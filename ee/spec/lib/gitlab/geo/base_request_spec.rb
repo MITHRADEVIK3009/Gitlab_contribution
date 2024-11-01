@@ -2,7 +2,8 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Geo::BaseRequest, :geo do
+RSpec.describe Gitlab::Geo::BaseRequest,
+  feature_category: :geo_replication do
   include ::EE::GeoHelpers
 
   let(:geo_node) { create(:geo_node) }
@@ -21,13 +22,11 @@ RSpec.describe Gitlab::Geo::BaseRequest, :geo do
 
     it 'token is formatted properly' do
       expect(access_key).to eq(geo_node.access_key)
-      expect(token).to start_with(Gitlab::Geo::BaseRequest::GITLAB_GEO_AUTH_TOKEN_TYPE)
+      expect(token).to start_with(described_class::GITLAB_GEO_AUTH_TOKEN_TYPE)
     end
 
-    it 'defaults to 1-minute expiration time' do
-      freeze_time do
-        expect(jwt.first['exp']).to eq((Time.now + 1.minute).to_i)
-      end
+    it 'defaults to 1-minute expiration time', :freeze_time do
+      expect(jwt.first['exp']).to eq(1.minute.from_now.to_i)
     end
   end
 end

@@ -1,5 +1,5 @@
 %section.saml-group-links
-  = form_for [group, SamlGroupLink.new] do |f|
+  = gitlab_ui_form_for [group, SamlGroupLink.new], { data: { testid: 'new-saml-group-link' } } do |f|
     .form-holder
       .form-group.row
         .col-sm-2.col-form-label
@@ -13,9 +13,9 @@
         .col-sm-2.col-form-label
           = f.label :access_level, "Access Level"
         .col-sm-10
-          = f.select :access_level, options_for_select(SamlGroupLink.access_levels.keys), {}, class: 'form-control'
+          .js-group-link-role-selector{ data: { group_link_role_selector_data: group_link_role_selector_data(group, current_user).to_json }.merge(saml_group_link_input_names) }
           .form-text.text-muted
             = s_('GroupSAML|Role to assign members of this SAML group.')
 
     .form-actions.gl-mb-5
-      = f.submit _('Save'), class: 'btn gl-button btn-success'
+      = f.submit _('Save'), pajamas_button: true

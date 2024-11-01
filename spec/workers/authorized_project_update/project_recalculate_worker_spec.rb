@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe AuthorizedProjectUpdate::ProjectRecalculateWorker do
+RSpec.describe AuthorizedProjectUpdate::ProjectRecalculateWorker, feature_category: :permissions do
   include ExclusiveLeaseHelpers
 
   let_it_be(:project) { create(:project) }
@@ -43,7 +43,7 @@ RSpec.describe AuthorizedProjectUpdate::ProjectRecalculateWorker do
     end
 
     context 'exclusive lease' do
-      let(:lock_key) { "#{described_class.name.underscore}/#{project.root_namespace.id}" }
+      let(:lock_key) { "#{described_class.name.underscore}/projects/#{project.id}" }
       let(:timeout) { 10.seconds }
 
       context 'when exclusive lease has not been taken' do

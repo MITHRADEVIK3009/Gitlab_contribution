@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'User Cluster', :js do
+RSpec.describe 'User Cluster', :js, feature_category: :deployment_management do
   include GoogleApi::CloudPlatformHelpers
 
   let(:project) { create(:project) }
@@ -25,8 +25,8 @@ RSpec.describe 'User Cluster', :js do
     before do
       visit project_clusters_path(project)
 
-      click_link 'Integrate with a cluster certificate'
-      click_link 'Connect existing cluster'
+      click_button(class: 'gl-new-dropdown-toggle', text: 'Connect a cluster (agent)')
+      click_link 'Connect a cluster (certificate - deprecated)'
     end
 
     context 'when user filled form with valid parameters' do
@@ -81,16 +81,7 @@ RSpec.describe 'User Cluster', :js do
       expect(page).to have_button('Save changes')
     end
 
-    context 'when user disables the cluster' do
-      before do
-        page.find(:css, '.js-cluster-enable-toggle-area .js-project-feature-toggle').click
-        page.within('.js-cluster-details-form') { click_button 'Save changes' }
-      end
-
-      it 'user sees the successful message' do
-        expect(page).to have_content('Kubernetes cluster was successfully updated.')
-      end
-    end
+    include_examples "user disables a cluster"
 
     context 'when user changes cluster parameters' do
       before do
@@ -109,15 +100,34 @@ RSpec.describe 'User Cluster', :js do
     context 'when user destroys the cluster' do
       before do
         click_link 'Advanced Settings'
-        click_button 'Remove integration and resources'
+        find_by_testid('remove-integration-button').click
         fill_in 'confirm_cluster_name_input', with: cluster.name
-        click_button 'Remove integration'
+        find_by_testid('remove-integration-modal-button').click
+        click_link 'Certificate'
       end
 
       it 'user sees creation form with the successful message' do
         expect(page).to have_content('Kubernetes cluster integration was successfully removed.')
-        expect(page).to have_link('Integrate with a cluster certificate')
       end
+    end
+  end
+
+  context 'when signed in user is an admin in admin_mode' do
+    let(:admin) { create(:admin) }
+
+    before do
+      # signs out the user with `maintainer` role in the project
+      gitlab_sign_out
+
+      gitlab_sign_in(admin)
+      enable_admin_mode!(admin)
+
+      visit project_clusters_path(project)
+    end
+
+    it 'can visit the clusters index page', :aggregate_failures do
+      expect(page).to have_title("Kubernetes Clusters · #{project.full_name} · #{_('GitLab')}")
+      expect(page).to have_content('Connect a cluster')
     end
   end
 end

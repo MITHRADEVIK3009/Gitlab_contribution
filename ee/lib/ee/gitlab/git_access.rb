@@ -8,6 +8,8 @@ module EE
       include PathLocksHelper
       include SubscribableBannerHelper
 
+      attr_accessor :allowed_namespace_path
+
       override :check
       def check(cmd, changes)
         check_maintenance_mode!(cmd)
@@ -23,6 +25,23 @@ module EE
         return true if geo?
 
         super
+      end
+
+      override :check_project_accessibility!
+      def check_project_accessibility!
+        super
+
+        # Deploy keys and tokens are unique in that we don't check
+        # against the project policy, where IP restrictions normally are
+        # checked. The existence of a project's associated key or
+        # token is enough to authenticate read access. To ensure deploy keys
+        # and tokens honor the IP allow list, we need to force a check here. We
+        # don't want to do this for all Git access because GitLab admin users
+        # aren't subject to this IP restriction, but deploy keys and tokens don't
+        # necessarily have an associated user.
+        return unless deploy_key? || deploy_token?
+
+        raise ::Gitlab::GitAccess::NotFoundError, not_found_message if ip_restricted?
       end
 
       def group?
@@ -46,6 +65,10 @@ module EE
 
       private
 
+      def ip_restricted?
+        !::Gitlab::IpRestriction::Enforcer.new(project.group).allows_current_ip? if project.group
+      end
+
       override :check_custom_action
       def check_custom_action
         geo_custom_action || super
@@ -67,6 +90,7 @@ module EE
 
       override :check_change_access!
       def check_change_access!
+        check_free_user_cap_over_limit! # order matters here, this needs to come before size check for storage limits
         check_size_before_push!
 
         check_if_license_blocks_changes!
@@ -74,6 +98,11 @@ module EE
         super
 
         check_push_size!
+      end
+
+      def check_free_user_cap_over_limit!
+        ::Namespaces::FreeUserCap::Enforcement.new(container.root_ancestor)
+                                              .git_check_over_limit!(::Gitlab::GitAccess::ForbiddenError)
       end
 
       override :check_active_user!
@@ -110,8 +139,8 @@ module EE
         return unless user.two_factor_enabled?
 
         if ::Gitlab::Auth::Otp::SessionEnforcer.new(actor).access_restricted?
-          message = "OTP verification is required to access the repository.\n\n"\
-          "   Use: #{build_ssh_otp_verify_command}"
+          message = "OTP verification is required to access the repository.\n\n   "\
+          "Use: #{build_ssh_otp_verify_command}"
 
           raise ::Gitlab::GitAccess::ForbiddenError, message
         end
@@ -119,6 +148,7 @@ module EE
 
       def check_sso_session!
         return true unless user && container
+        return if request_from_ci_build?
 
         return unless ::Gitlab::Auth::GroupSaml::SessionEnforcer.new(user, containing_group).access_restricted?
 
@@ -175,7 +205,8 @@ module EE
 
       def containing_group
         return group if group?
-        return project.group if project?
+
+        project.group if project?
       end
     end
   end

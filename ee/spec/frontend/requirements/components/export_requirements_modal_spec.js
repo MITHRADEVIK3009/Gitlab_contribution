@@ -3,6 +3,8 @@ import { shallowMount } from '@vue/test-utils';
 
 import ExportRequirementsModal from 'ee/requirements/components/export_requirements_modal.vue';
 
+const FIELDS = ExportRequirementsModal.fields;
+const TEST_INDEX = 0;
 const createComponent = ({ requirementCount = 42, email = 'admin@example.com' } = {}) =>
   shallowMount(ExportRequirementsModal, {
     propsData: {
@@ -14,113 +16,103 @@ const createComponent = ({ requirementCount = 42, email = 'admin@example.com' } 
 describe('ExportRequirementsModal', () => {
   let wrapper;
 
+  const findSelectAllCheckbox = () =>
+    wrapper.find('.scrollbox-header').findComponent(GlFormCheckbox);
+  const findFieldCheckboxes = () =>
+    wrapper.find('.scrollbox-body').findAllComponents(GlFormCheckbox);
+  const findFieldCheckbox = (index) => findFieldCheckboxes().at(index);
+  const toggleSelectAllCheckbox = () => findSelectAllCheckbox().vm.$emit('change');
+  const toggleFieldCheckbox = (index) => findFieldCheckbox(index).vm.$emit('change');
+  const expectAllFieldCheckboxesSelected = (selected = true) => {
+    findFieldCheckboxes().wrappers.forEach((fieldCheckbox) => {
+      if (selected) {
+        expect(fieldCheckbox.attributes('checked')).toBe('true');
+      } else {
+        expect(fieldCheckbox.attributes('checked')).toBeUndefined();
+      }
+    });
+  };
+  const emitModalPrimaryEvent = () => wrapper.findComponent(GlModal).vm.$emit('primary');
+
   beforeEach(() => {
     wrapper = createComponent();
   });
 
-  afterEach(() => {
-    wrapper.destroy();
+  describe('field checkbox', () => {
+    const field = FIELDS[TEST_INDEX];
+
+    it('is checked by default and the corresponding field key included in the emit', () => {
+      expect(findFieldCheckbox(TEST_INDEX).attributes('checked')).toBe('true');
+
+      emitModalPrimaryEvent();
+      expect(wrapper.emitted('export')[0][0].includes(field.key)).toBe(true);
+    });
+
+    it('is unchecks on click and the corresponding field key is included in the emit', async () => {
+      await toggleFieldCheckbox(TEST_INDEX);
+      expect(findFieldCheckbox(TEST_INDEX).attributes('checked')).toBeUndefined();
+
+      emitModalPrimaryEvent();
+      expect(wrapper.emitted('export')[0][0].includes(field.key)).not.toBe(true);
+    });
+
+    it('can be checked again and the corresponding field key is included back in the emit when the field has been unchecked', async () => {
+      await toggleFieldCheckbox(TEST_INDEX);
+      expect(findFieldCheckbox(TEST_INDEX).attributes('checked')).toBeUndefined();
+
+      await toggleFieldCheckbox(TEST_INDEX);
+      expect(findFieldCheckbox(TEST_INDEX).attributes('checked')).toBe('true');
+
+      emitModalPrimaryEvent();
+      expect(wrapper.emitted('export')[0][0].includes(field.key)).toBe(true);
+    });
   });
 
-  describe('methods', () => {
-    describe('handleExport', () => {
-      it('emits `export` event', () => {
-        wrapper.vm.handleExport();
+  describe('"Select all" toggle', () => {
+    it('selects all if few are selected', async () => {
+      await toggleFieldCheckbox(TEST_INDEX);
 
-        const emitted = wrapper.emitted('export');
-
-        expect(emitted).toBeDefined();
+      findFieldCheckboxes().wrappers.forEach((fieldCheckbox, index) => {
+        if (index === TEST_INDEX) {
+          expect(fieldCheckbox.attributes('checked')).toBeUndefined();
+        } else {
+          expect(fieldCheckbox.attributes('checked')).toBe('true');
+        }
       });
+
+      await toggleSelectAllCheckbox();
+      expectAllFieldCheckboxesSelected();
     });
 
-    describe('toggleField', () => {
-      it("removes field if it's already selected", async () => {
-        const [field] = wrapper.vm.$options.fields;
+    it('unchecks all if all are selected', async () => {
+      expectAllFieldCheckboxesSelected();
 
-        wrapper.vm.toggleField(field.key);
-
-        expect(wrapper.vm.selectedFields.includes(field)).toBe(false);
-      });
-
-      it("adds field if it's not selected", async () => {
-        const [field] = wrapper.vm.$options.fields;
-
-        await wrapper.setData({
-          selectedFields: wrapper.vm.$options.fields.slice(1).map((f) => f.key),
-        });
-
-        wrapper.vm.toggleField(field.key);
-
-        expect(wrapper.vm.selectedFields.includes(field.key)).toBe(true);
-      });
+      await toggleSelectAllCheckbox();
+      expectAllFieldCheckboxesSelected(false);
     });
 
-    describe('isFieldSelected', () => {
-      it('returns true when field is in selectedFields', () => {
-        const [field] = wrapper.vm.$options.fields;
+    it('selects all if none are selected', async () => {
+      await toggleSelectAllCheckbox();
+      expectAllFieldCheckboxesSelected(false);
 
-        expect(wrapper.vm.isFieldSelected(field.key)).toBe(true);
-      });
-
-      it('returns false when field is in selectedFields', async () => {
-        const [field] = wrapper.vm.$options.fields;
-
-        await wrapper.setData({
-          selectedFields: wrapper.vm.$options.fields.slice(1).map((f) => f.key),
-        });
-
-        expect(wrapper.vm.isFieldSelected(field.key)).toBe(false);
-      });
-    });
-
-    describe('toggleAllFields', () => {
-      it('selects all if few are selected', async () => {
-        await wrapper.setData({
-          selectedFields: wrapper.vm.$options.fields.slice(1).map((f) => f.key),
-        });
-
-        wrapper.vm.toggleAllFields();
-
-        expect(wrapper.vm.selectedFields).toHaveLength(wrapper.vm.$options.fields.length);
-      });
-
-      it('unchecks all if all are selected', () => {
-        wrapper.vm.toggleAllFields();
-
-        expect(wrapper.vm.selectedFields).toHaveLength(0);
-      });
-
-      it('selects all if none are selected', async () => {
-        await wrapper.setData({
-          selectedFields: [],
-        });
-
-        wrapper.vm.toggleAllFields();
-
-        expect(wrapper.vm.selectedFields).toHaveLength(wrapper.vm.$options.fields.length);
-      });
+      await toggleSelectAllCheckbox();
+      expectAllFieldCheckboxesSelected();
     });
   });
 
   describe('template', () => {
     it('GlModal open click emits export event', () => {
-      wrapper.find(GlModal).vm.$emit('ok');
+      emitModalPrimaryEvent();
 
-      const emitted = wrapper.emitted('export');
-
-      expect(emitted).toBeDefined();
+      expect(wrapper.emitted('export')).toHaveLength(1);
     });
 
     it('renders checkboxes for advanced exporting', () => {
-      const checkboxes = wrapper.find('.scrollbox-body').findAll(GlFormCheckbox);
-
-      expect(checkboxes).toHaveLength(wrapper.vm.$options.fields.length);
+      expect(findFieldCheckboxes()).toHaveLength(FIELDS.length);
     });
 
     it('renders Select all checkbox', () => {
-      const checkbox = wrapper.find('.scrollbox-header').findAll(GlFormCheckbox);
-
-      expect(checkbox).toHaveLength(1);
+      expect(findSelectAllCheckbox().exists()).toBe(true);
     });
   });
 });

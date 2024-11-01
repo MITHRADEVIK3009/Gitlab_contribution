@@ -2,11 +2,11 @@
 
 require 'spec_helper'
 
-RSpec.describe VulnerabilitiesHelper do
+RSpec.describe VulnerabilitiesHelper, feature_category: :vulnerability_management do
   let_it_be(:user) { create(:user) }
   let_it_be(:project) { create(:project, :repository, :public) }
   let_it_be(:pipeline) { create(:ci_pipeline, :success, project: project) }
-  let_it_be(:finding) { create(:vulnerabilities_finding, pipelines: [pipeline], project: project, severity: :high) }
+  let_it_be(:finding) { create(:vulnerabilities_finding, :with_pipeline, project: project, severity: :high) }
 
   let(:vulnerability) { create(:vulnerability, title: "My vulnerability", project: project, findings: [finding]) }
 
@@ -21,30 +21,32 @@ RSpec.describe VulnerabilitiesHelper do
         :title,
         :state,
         :severity,
-        :confidence,
         :report_type,
         :resolved_on_default_branch,
         :project_default_branch,
         :resolved_by_id,
         :dismissed_by_id,
-        :confirmed_by_id)
+        :confirmed_by_id
+      )
     end
 
     let(:finding_serializer_hash) do
-      finding.slice(:description,
-                    :identifiers,
-                    :links,
-                    :location,
-                    :name,
-                    :issue_feedback,
-                    :project,
-                    :remediations,
-                    :solution,
-                    :uuid,
-                    :details)
+      finding.slice(
+        :description,
+        :identifiers,
+        :links,
+        :location,
+        :name,
+        :issue_feedback,
+        :project,
+        :remediations,
+        :solution,
+        :uuid,
+        :details
+      )
     end
 
-    let(:desired_serializer_fields) { %i[metadata identifiers name issue_feedback merge_request_feedback project project_fingerprint scanner uuid details dismissal_feedback] }
+    let(:desired_serializer_fields) { %i[metadata identifiers name issue_feedback merge_request_feedback project project_fingerprint scanner uuid details dismissal_feedback false_positive state_transitions issue_links merge_request_links] }
 
     before do
       vulnerability_serializer_stub = instance_double("VulnerabilitySerializer")
@@ -65,9 +67,8 @@ RSpec.describe VulnerabilitiesHelper do
         timestamp: Time.now.to_i,
         new_issue_url: "/#{project.full_path}/-/issues/new?vulnerability_id=#{vulnerability.id}",
         create_jira_issue_url: nil,
-        related_jira_issues_path: "/#{project.full_path}/-/integrations/jira/issues?vulnerability_ids%5B%5D=#{vulnerability.id}",
-        jira_integration_settings_path: "/#{project.full_path}/-/services/jira/edit",
-        has_mr: anything,
+        related_jira_issues_path: "/#{project.full_path}/-/integrations/jira/issues?state=all&vulnerability_ids%5B%5D=#{vulnerability.id}",
+        jira_integration_settings_path: "/#{project.full_path}/-/settings/integrations/jira/edit",
         create_mr_url: "/#{project.full_path}/-/vulnerability_feedback",
         discussions_url: "/#{project.full_path}/-/security/vulnerabilities/#{vulnerability.id}/discussions",
         notes_url: "/#{project.full_path}/-/security/vulnerabilities/#{vulnerability.id}/notes",
@@ -88,6 +89,33 @@ RSpec.describe VulnerabilitiesHelper do
     end
   end
 
+  describe '#vulnerability_details_app_data' do
+    subject { helper.vulnerability_details_app_data(vulnerability, pipeline, project) }
+
+    let(:jira_integration) do
+      create(:jira_integration, project: project, issues_enabled: true, project_key: 'FE', project_keys: %w[FE BE],
+        vulnerabilities_enabled: true, vulnerabilities_issuetype: '10001', customize_jira_issue_enabled: false)
+    end
+
+    before do
+      allow(helper).to receive(:can?).and_return(true)
+      allow(vulnerability.project).to receive(:jira_integration).and_return(jira_integration)
+      allow(jira_integration).to receive(:new_issue_url_with_predefined_fields).and_return('https://jira.example.com/new')
+    end
+
+    it 'returns details app data' do
+      expect(subject).to match(
+        a_hash_including(
+          project_full_path: %r{namespace\d+\/project-\d+},
+          commit_path_template: %r{\/namespace\d+\/project-\d+\/\-\/commit\/\$COMMIT_SHA},
+          can_view_false_positive: 'false',
+          customize_jira_issue_enabled: 'false'
+        )
+      )
+      expect(Gitlab::Json.parse(subject[:vulnerability])['severity']).to eq('high')
+    end
+  end
+
   describe '#vulnerability_details' do
     before do
       allow(helper).to receive(:can?).and_return(true)
@@ -103,7 +131,7 @@ RSpec.describe VulnerabilitiesHelper do
 
         context 'when user can manage related issues' do
           before do
-            project.add_developer(user)
+            project.add_maintainer(user)
           end
 
           it { is_expected.to include(can_modify_related_issues: true) }
@@ -121,6 +149,24 @@ RSpec.describe VulnerabilitiesHelper do
         end
 
         it { is_expected.to include(can_modify_related_issues: false) }
+      end
+    end
+
+    describe '[:can_admin]' do
+      before do
+        stub_licensed_features(security_dashboard: true)
+      end
+
+      context 'when user can admin vulnerabilities' do
+        before do
+          project.add_maintainer(user)
+        end
+
+        it { is_expected.to include(can_admin: true) }
+      end
+
+      context 'when user can not admin vulnerabilities' do
+        it { is_expected.to include(can_admin: false) }
       end
     end
 
@@ -148,22 +194,6 @@ RSpec.describe VulnerabilitiesHelper do
       end
     end
 
-    describe '[:has_mr]' do
-      subject { helper.vulnerability_details(vulnerability, pipeline)[:has_mr] }
-
-      context 'with existing merge request feedback' do
-        before do
-          create(:vulnerability_feedback, :merge_request, project: project, pipeline: pipeline, project_fingerprint: finding.project_fingerprint)
-        end
-
-        it { is_expected.to be_truthy }
-      end
-
-      context 'without feedback' do
-        it { is_expected.to be_falsey }
-      end
-    end
-
     context 'dismissal descriptions' do
       let(:expected_descriptions) do
         {
@@ -175,14 +205,22 @@ RSpec.describe VulnerabilitiesHelper do
         }
       end
 
-      it 'incldues dismissal descriptions' do
-        expect(subject[:dismissal_descriptions]).to eq(expected_descriptions)
+      let(:translated_descriptions) do
+        # Use dynamic translations via N_(...)
+        expected_descriptions.values.map { |description| _(description) }
+      end
+
+      it 'includes translated dismissal descriptions' do
+        Gitlab::I18n.with_locale(:zh_CN) do
+          expect(subject[:dismissal_descriptions].keys).to eq(expected_descriptions.keys)
+          expect(subject[:dismissal_descriptions].values).to eq(translated_descriptions)
+        end
       end
     end
   end
 
   describe '#create_jira_issue_url_for' do
-    subject { helper.vulnerability_details(vulnerability, pipeline) }
+    subject { helper.create_jira_issue_url_for(vulnerability) }
 
     let(:jira_integration) { double('Integrations::Jira', new_issue_url_with_predefined_fields: 'https://jira.example.com/new') }
 
@@ -197,58 +235,133 @@ RSpec.describe VulnerabilitiesHelper do
         allow(project).to receive(:configured_to_create_issues_from_vulnerabilities?).and_return(true)
       end
 
-      let(:expected_jira_issue_description) do
-        <<-JIRA.strip_heredoc
-          Issue created from vulnerability [#{vulnerability.id}|http://localhost/#{project.full_path}/-/security/vulnerabilities/#{vulnerability.id}]
+      context 'when the given object is a vulnerability' do
+        let(:expected_jira_issue_description) do
+          <<-JIRA.strip_heredoc
+            Issue created from vulnerability [#{vulnerability.id}|http://localhost/#{project.full_path}/-/security/vulnerabilities/#{vulnerability.id}]
 
-          h3. Description:
+            h3. Description:
 
-          Description of My vulnerability
+            Description of My vulnerability
 
-          * Severity: high
-          * Confidence: medium
-          * Location: [maven/src/main/java/com/gitlab/security_products/tests/App.java:29|http://localhost/#{project.full_path}/-/blob/b83d6e391c22777fca1ed3012fce84f633d7fed0/maven/src/main/java/com/gitlab/security_products/tests/App.java#L29]
+            * Severity: high
+            * Location: [maven/src/main/java/com/gitlab/security_products/tests/App.java:29|http://localhost/#{project.full_path}/-/blob/b83d6e391c22777fca1ed3012fce84f633d7fed0/maven/src/main/java/com/gitlab/security_products/tests/App.java#L29]
 
-          ### Solution:
+            #### Evidence
 
-          See vulnerability [#{vulnerability.id}|http://localhost/#{project.full_path}/-/security/vulnerabilities/#{vulnerability.id}] for any Solution details.
+            * Method: `GET`
+            * URL: http://goat:8080/WebGoat/logout
+
+            ##### Request:
+
+            ```
+            Accept : */*
+            ```
+
+            ##### Response:
+
+            ```
+            Content-Length : 0
+            ```
+
+            ### Solution:
+
+            See vulnerability [#{vulnerability.id}|http://localhost/#{project.full_path}/-/security/vulnerabilities/#{vulnerability.id}] for any Solution details.
 
 
-          h3. Links:
+            h3. Links:
 
-          * [Cipher does not check for integrity first?|https://crypto.stackexchange.com/questions/31428/pbewithmd5anddes-cipher-does-not-check-for-integrity-first]
+            * [Cipher does not check for integrity first?|https://crypto.stackexchange.com/questions/31428/pbewithmd5anddes-cipher-does-not-check-for-integrity-first]
 
 
-          h3. Scanner:
+            h3. Scanner:
 
-          * Name: Find Security Bugs
-        JIRA
-      end
-
-      it 'renders description using dedicated template' do
-        expect(ApplicationController).to receive(:render).with(template: 'vulnerabilities/jira_issue_description.md.erb', locals: { vulnerability: an_instance_of(VulnerabilityPresenter) })
-
-        subject
-      end
-
-      it 'delegates rendering URL to Integrations::Jira' do
-        expect(jira_integration).to receive(:new_issue_url_with_predefined_fields).with("Investigate vulnerability: #{vulnerability.title}", expected_jira_issue_description)
-
-        subject
-      end
-
-      it 'generates url to create issue in Jira' do
-        expect(subject[:create_jira_issue_url]).to eq('https://jira.example.com/new')
-      end
-
-      context 'when scan property is empty' do
-        before do
-          vulnerability.finding.scan = nil
+            * Name: Find Security Bugs
+          JIRA
         end
 
-        it 'renders description using dedicated template without raising error' do
-          expect(ApplicationController).to receive(:render).with(template: 'vulnerabilities/jira_issue_description.md.erb', locals: { vulnerability: an_instance_of(VulnerabilityPresenter) })
-          expect {subject}.not_to raise_error
+        it 'delegates rendering URL to Integrations::Jira' do
+          expect(jira_integration).to receive(:new_issue_url_with_predefined_fields).with("Investigate vulnerability: #{vulnerability.title}", expected_jira_issue_description)
+
+          subject
+        end
+
+        context 'when scan property is empty' do
+          before do
+            vulnerability.finding.scan = nil
+          end
+
+          it 'renders description using dedicated template without raising error' do
+            expect(jira_integration).to receive(:new_issue_url_with_predefined_fields).with("Investigate vulnerability: #{vulnerability.title}", expected_jira_issue_description)
+
+            subject
+          end
+        end
+      end
+
+      context 'when the given object is an unpersisted finding' do
+        let(:vulnerability) { build(:vulnerabilities_finding, :with_remediation, project: project) }
+        let(:expected_jira_issue_description) do
+          <<~TEXT
+            h3. Description:
+
+            The cipher does not provide data integrity update 1
+
+            * Severity: high
+            * Location: [maven/src/main/java/com/gitlab/security_products/tests/App.java:29|maven/src/main/java/com/gitlab/security_products/tests/App.java:29]
+
+
+            h3. Links:
+
+            * [Cipher does not check for integrity first?|https://crypto.stackexchange.com/questions/31428/pbewithmd5anddes-cipher-does-not-check-for-integrity-first]
+
+
+            h3. Scanner:
+
+            * Name: Find Security Bugs
+          TEXT
+        end
+
+        it 'delegates rendering URL to Integrations::Jira' do
+          expect(jira_integration).to receive(:new_issue_url_with_predefined_fields).with("Investigate vulnerability: #{vulnerability.name}", expected_jira_issue_description)
+
+          subject
+        end
+      end
+
+      context 'when the given object is a Security::Finding' do
+        let(:pipeline) { create(:ci_pipeline, project: project) }
+        let(:scan) { create(:security_scan, pipeline: pipeline) }
+        let(:vulnerability) { create(:security_finding, :with_finding_data, scan: scan) }
+        let(:expected_jira_issue_description) do
+          <<~TEXT
+            h3. Description:
+
+            The cipher does not provide data integrity update 1
+
+            * Severity: critical
+
+            h3. Identifiers:
+
+            * find_sec_bugs_type-PREDICTABLE_RANDOM
+            * [CWE-259|https://cwe.mitre.org/data/definitions/259.html]
+
+            h3. Links:
+
+            * [Cipher does not check for integrity first?|https://crypto.stackexchange.com/questions/31428/pbewithmd5anddes-cipher-does-not-check-for-integrity-first]
+
+
+            h3. Scanner:
+
+            * Name: Find Security Bugs
+            * Type: dast
+          TEXT
+        end
+
+        it 'delegates rendering URL to Integrations::Jira' do
+          expect(jira_integration).to receive(:new_issue_url_with_predefined_fields).with("Investigate vulnerability: #{vulnerability.name}", expected_jira_issue_description)
+
+          subject
         end
       end
     end
@@ -259,7 +372,7 @@ RSpec.describe VulnerabilitiesHelper do
         allow(project).to receive(:configured_to_create_issues_from_vulnerabilities?).and_return(false)
       end
 
-      it { expect(subject[:create_jira_issue_url]).to be_nil }
+      it { is_expected.to be_nil }
     end
   end
 
@@ -269,6 +382,7 @@ RSpec.describe VulnerabilitiesHelper do
     it 'returns finding information' do
       expect(subject.to_h).to match(
         description: finding.description,
+        description_html: match(%r{p data-sourcepos.*?\<\/p}),
         identifiers: kind_of(Array),
         issue_feedback: anything,
         links: finding.links,
@@ -279,6 +393,7 @@ RSpec.describe VulnerabilitiesHelper do
         project_fingerprint: finding.project_fingerprint,
         remediations: finding.remediations,
         solution: kind_of(String),
+        solution_html: match(%r{p data-sourcepos.*?\<\/p}),
         evidence: kind_of(String),
         scanner: kind_of(Grape::Entity::Exposure::NestingExposure::OutputBuilder),
         request: kind_of(Grape::Entity::Exposure::NestingExposure::OutputBuilder),
@@ -288,7 +403,13 @@ RSpec.describe VulnerabilitiesHelper do
         supporting_messages: kind_of(Array),
         uuid: kind_of(String),
         details: kind_of(Hash),
-        dismissal_feedback: anything
+        dismissal_feedback: anything,
+        state_transitions: kind_of(Array),
+        issue_links: kind_of(Array),
+        merge_request_links: kind_of(Array),
+        ai_explanation_available: finding.ai_explanation_available?,
+        ai_resolution_available: finding.ai_resolution_available?,
+        ai_resolution_enabled: finding.ai_resolution_enabled?
       )
 
       expect(subject[:location]['blob_path']).to match(kind_of(String))
@@ -305,13 +426,51 @@ RSpec.describe VulnerabilitiesHelper do
       end
     end
 
-    context 'with existing dismissal feedback' do
-      let_it_be(:feedback) { create(:vulnerability_feedback, :comment, :dismissal, project: project, pipeline: pipeline, project_fingerprint: finding.project_fingerprint) }
+    context 'with existing vulnerability_state_transition, issue link and merge request link' do
+      let_it_be(:feedback) { create(:vulnerability_feedback, :comment, :dismissal, project: project, pipeline: pipeline, finding_uuid: finding.uuid) }
+      let!(:vulnerability_state_transition) { create(:vulnerability_state_transition, vulnerability: vulnerability, to_state: :dismissed, comment: "Dismissal Comment", dismissal_reason: :false_positive) }
+      let!(:vulnerabilities_issue_link) { create(:vulnerabilities_issue_link, vulnerability: vulnerability) }
+      let!(:vulnerabilities_merge_request_link) { create(:vulnerabilities_merge_request_link, vulnerability: vulnerability) }
 
+      it 'returns finding link associations', :aggregate_failures do
+        expect(subject[:state_transitions].first[:comment]).to eq vulnerability_state_transition.comment
+        expect(subject[:issue_links].first[:issue_iid]).to eq vulnerabilities_issue_link.issue.iid
+        expect(subject[:merge_request_links].first[:merge_request_iid]).to eq vulnerabilities_merge_request_link.merge_request.iid
+      end
+
+      # Deprecated information is still returned but should not be used.
       it 'returns dismissal feedback information', :aggregate_failures do
         dismissal_feedback = subject[:dismissal_feedback]
         expect(dismissal_feedback[:dismissal_reason]).to eq(feedback.dismissal_reason)
         expect(dismissal_feedback[:comment_details][:comment]).to eq(feedback.comment)
+      end
+    end
+
+    context 'with markdown field for description' do
+      context 'when vulnerability has no description and finding has description' do
+        before do
+          vulnerability.description = nil
+          vulnerability.finding.description = '# Finding'
+        end
+
+        it 'returns finding information' do
+          rendered_markdown = '<h1 data-sourcepos="1:1-1:9" dir="auto">&#x000A;<a href="#finding" aria-hidden="true" class="anchor" id="user-content-finding"></a>Finding</h1>'
+
+          expect(subject[:description_html]).to eq(rendered_markdown)
+        end
+      end
+
+      context 'when vulnerability has description and finding has description' do
+        before do
+          vulnerability.description = '# Vulnerability'
+          vulnerability.finding.description = '# Finding'
+        end
+
+        it 'returns finding information' do
+          rendered_markdown = '<h1 data-sourcepos="1:1-1:15" dir="auto">&#x000A;<a href="#vulnerability" aria-hidden="true" class="anchor" id="user-content-vulnerability"></a>Vulnerability</h1>'
+
+          expect(subject[:description_html]).to eq(rendered_markdown)
+        end
       end
     end
   end

@@ -2,11 +2,11 @@
 
 require 'spec_helper'
 
-RSpec.describe Ci::CreatePipelineService do
+RSpec.describe Ci::CreatePipelineService, feature_category: :job_artifacts do
   subject(:execute) { service.execute(:push) }
 
   let_it_be(:project) { create(:project, :repository) }
-  let_it_be(:user) { project.owner }
+  let_it_be(:user) { project.first_owner }
 
   let(:service) do
     described_class.new(project, user, { ref: 'refs/heads/master' })
@@ -71,7 +71,8 @@ RSpec.describe Ci::CreatePipelineService do
     let(:other_project) { create(:project, :repository) }
 
     let(:other_pipeline) do
-      create(:ci_pipeline, project: other_project,
+      create(:ci_pipeline,
+        project: other_project,
         sha: other_project.commit.id,
         ref: other_project.default_branch,
         status: 'success',
@@ -79,9 +80,10 @@ RSpec.describe Ci::CreatePipelineService do
     end
 
     let!(:dependency) do
+      deploy_stage = create(:ci_stage, name: 'deploy', pipeline: other_pipeline, position: 3)
       create(:ci_build, :success,
         pipeline: other_pipeline, ref: other_pipeline.ref,
-        name: 'dependency', stage_idx: 3, stage: 'deploy', user: user
+        name: 'dependency', stage_idx: deploy_stage.position, stage: deploy_stage, user: user
       )
     end
 
@@ -191,6 +193,16 @@ RSpec.describe Ci::CreatePipelineService do
 
     it_behaves_like 'supported cross project artifacts definitions'
     it_behaves_like 'broken artifacts definitions'
+    it_behaves_like 'mixed artifacts definitions' do
+      let(:expected_dependencies) { dependencies_when_license_is_available }
+    end
+  end
+
+  context 'when feature is available through usage ping features' do
+    before do
+      stub_usage_ping_features(true)
+    end
+
     it_behaves_like 'mixed artifacts definitions' do
       let(:expected_dependencies) { dependencies_when_license_is_available }
     end

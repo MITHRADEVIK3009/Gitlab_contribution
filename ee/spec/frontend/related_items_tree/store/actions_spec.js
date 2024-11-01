@@ -1,20 +1,25 @@
 import MockAdapter from 'axios-mock-adapter';
-import { ChildType, ChildState } from 'ee/related_items_tree/constants';
+import mockProjects from 'test_fixtures_static/projects.json';
+import {
+  ChildType,
+  trackingAddedIssue,
+  EPIC_CREATE_ERROR_MESSAGE,
+} from 'ee/related_items_tree/constants';
 import * as actions from 'ee/related_items_tree/store/actions';
 import * as types from 'ee/related_items_tree/store/mutation_types';
 import createDefaultState from 'ee/related_items_tree/store/state';
 
 import * as epicUtils from 'ee/related_items_tree/utils/epic_utils';
 
+import { InternalEvents } from '~/tracking';
+
 import testAction from 'helpers/vuex_action_helper';
 import { TEST_HOST } from 'spec/test_constants';
-import createFlash from '~/flash';
+import { createAlert } from '~/alert';
+import { STATUS_OPEN, TYPE_EPIC } from '~/issues/constants';
 import axios from '~/lib/utils/axios_utils';
-import {
-  issuableTypesMap,
-  itemAddFailureTypesMap,
-  PathIdSeparator,
-} from '~/related_issues/constants';
+import { HTTP_STATUS_INTERNAL_SERVER_ERROR, HTTP_STATUS_OK } from '~/lib/utils/http_status';
+import { itemAddFailureTypesMap, PathIdSeparator } from '~/related_issues/constants';
 
 import {
   mockInitialConfig,
@@ -26,15 +31,14 @@ import {
   mockEpics,
   mockIssues,
   mockEpic1,
+  mockDefaultProjectForIssueCreation,
 } from '../mock_data';
 
-const mockProjects = getJSONFixture('static/projects.json');
-
-jest.mock('~/flash');
+jest.mock('~/alert');
 
 describe('RelatedItemTree', () => {
   afterEach(() => {
-    createFlash.mockClear();
+    createAlert.mockClear();
   });
 
   describe('store', () => {
@@ -50,7 +54,7 @@ describe('RelatedItemTree', () => {
 
       describe('setInitialConfig', () => {
         it('should set initial config on state', () => {
-          testAction(
+          return testAction(
             actions.setInitialConfig,
             mockInitialConfig,
             {},
@@ -62,7 +66,7 @@ describe('RelatedItemTree', () => {
 
       describe('setInitialParentItem', () => {
         it('should set initial parentItem on state', () => {
-          testAction(
+          return testAction(
             actions.setInitialParentItem,
             mockParentItem,
             {},
@@ -74,7 +78,7 @@ describe('RelatedItemTree', () => {
 
       describe('setChildrenCount', () => {
         it('should set initial descendantCounts on state', () => {
-          testAction(
+          return testAction(
             actions.setChildrenCount,
             mockParentItem.descendantCounts,
             {},
@@ -85,7 +89,7 @@ describe('RelatedItemTree', () => {
 
         it('should persist non overwritten descendantCounts state', () => {
           const descendantCounts = { openedEpics: 9 };
-          testAction(
+          return testAction(
             actions.setChildrenCount,
             descendantCounts,
             { descendantCounts: mockParentItem.descendantCounts },
@@ -106,7 +110,7 @@ describe('RelatedItemTree', () => {
         const mockIssuesWithType = mockIssues.map((item) => ({ ...item, type: ChildType.Issue }));
 
         it('should update openedEpics, by incrementing it', () => {
-          testAction(
+          return testAction(
             actions.updateChildrenCount,
             { item: mockEpicsWithType[0], isRemoved: false },
             { descendantCounts: mockParentItem.descendantCounts },
@@ -121,7 +125,7 @@ describe('RelatedItemTree', () => {
         });
 
         it('should update openedIssues, by incrementing it', () => {
-          testAction(
+          return testAction(
             actions.updateChildrenCount,
             { item: mockIssuesWithType[0], isRemoved: false },
             { descendantCounts: mockParentItem.descendantCounts },
@@ -136,7 +140,7 @@ describe('RelatedItemTree', () => {
         });
 
         it('should update openedEpics, by decrementing it', () => {
-          testAction(
+          return testAction(
             actions.updateChildrenCount,
             { item: mockEpicsWithType[0], isRemoved: true },
             { descendantCounts: mockParentItem.descendantCounts },
@@ -151,7 +155,7 @@ describe('RelatedItemTree', () => {
         });
 
         it('should update openedIssues, by decrementing it', () => {
-          testAction(
+          return testAction(
             actions.updateChildrenCount,
             { item: mockIssuesWithType[0], isRemoved: true },
             { descendantCounts: mockParentItem.descendantCounts },
@@ -168,13 +172,19 @@ describe('RelatedItemTree', () => {
 
       describe('expandItem', () => {
         it('should set `itemExpanded` to true on state.childrenFlags', () => {
-          testAction(actions.expandItem, {}, {}, [{ type: types.EXPAND_ITEM, payload: {} }], []);
+          return testAction(
+            actions.expandItem,
+            {},
+            {},
+            [{ type: types.EXPAND_ITEM, payload: {} }],
+            [],
+          );
         });
       });
 
       describe('collapseItem', () => {
         it('should set `itemExpanded` to false on state.childrenFlags', () => {
-          testAction(
+          return testAction(
             actions.collapseItem,
             {},
             {},
@@ -193,7 +203,7 @@ describe('RelatedItemTree', () => {
         };
 
         it('should set provided `children` values on state.children with provided parentItem.reference key', () => {
-          testAction(
+          return testAction(
             actions.setItemChildren,
             mockPayload,
             {},
@@ -210,7 +220,7 @@ describe('RelatedItemTree', () => {
         it('should set provided `children` values on state.children with provided parentItem.reference key and also dispatch action `expandItem` when isSubItem param is true', () => {
           mockPayload.isSubItem = true;
 
-          testAction(
+          return testAction(
             actions.setItemChildren,
             mockPayload,
             {},
@@ -232,7 +242,7 @@ describe('RelatedItemTree', () => {
 
       describe('setItemChildrenFlags', () => {
         it('should set `state.childrenFlags` for every item in provided children param', () => {
-          testAction(
+          return testAction(
             actions.setItemChildrenFlags,
             { children: [{ reference: '&1' }] },
             {},
@@ -246,7 +256,7 @@ describe('RelatedItemTree', () => {
         it('should set `epicEndCursor` and `hasMoreEpics` to `state.childrenFlags`', () => {
           const { pageInfo } = mockQueryResponse.data.group.epic.children;
 
-          testAction(
+          return testAction(
             actions.setEpicPageInfo,
             { parentItem: mockParentItem, pageInfo },
             {},
@@ -265,7 +275,7 @@ describe('RelatedItemTree', () => {
         it('should set `issueEndCursor` and `hasMoreIssues` to `state.childrenFlags`', () => {
           const { pageInfo } = mockQueryResponse.data.group.epic.issues;
 
-          testAction(
+          return testAction(
             actions.setIssuePageInfo,
             { parentItem: mockParentItem, pageInfo },
             {},
@@ -283,7 +293,7 @@ describe('RelatedItemTree', () => {
       describe('setWeightSum', () => {
         it('set weightSum', () => {
           const descendantWeightSum = mockQueryResponse.data.group.epic;
-          testAction(
+          return testAction(
             actions.setWeightSum,
             descendantWeightSum,
             {},
@@ -300,7 +310,7 @@ describe('RelatedItemTree', () => {
 
       describe('requestItems', () => {
         it('should set `state.itemsFetchInProgress` to true', () => {
-          testAction(
+          return testAction(
             actions.requestItems,
             {},
             {},
@@ -312,7 +322,7 @@ describe('RelatedItemTree', () => {
 
       describe('receiveItemsSuccess', () => {
         it('should set `state.itemsFetchInProgress` to false', () => {
-          testAction(
+          return testAction(
             actions.receiveItemsSuccess,
             {},
             {},
@@ -324,7 +334,7 @@ describe('RelatedItemTree', () => {
 
       describe('receiveItemsFailure', () => {
         it('should set `state.itemsFetchInProgress` to false', () => {
-          testAction(
+          return testAction(
             actions.receiveItemsFailure,
             {},
             {},
@@ -333,7 +343,7 @@ describe('RelatedItemTree', () => {
           );
         });
 
-        it('should show flash error with message "Something went wrong while fetching child epics."', () => {
+        it('should show alert error with message "Something went wrong while fetching child epics."', () => {
           const message = 'Something went wrong while fetching child epics.';
           actions.receiveItemsFailure(
             {
@@ -342,29 +352,14 @@ describe('RelatedItemTree', () => {
             {},
           );
 
-          expect(createFlash).toHaveBeenCalledWith({
+          expect(createAlert).toHaveBeenCalledWith({
             message,
           });
         });
       });
 
       describe('fetchItems', () => {
-        it('should dispatch `requestItems` action', () => {
-          testAction(
-            actions.fetchItems,
-            { parentItem: mockParentItem, isSubItem: false },
-            {},
-            [],
-            [
-              {
-                type: 'requestItems',
-                payload: { parentItem: mockParentItem, isSubItem: false },
-              },
-            ],
-          );
-        });
-
-        it('should dispatch `receiveItemsSuccess`, `setItemChildren`, `setItemChildrenFlags`, `setEpicPageInfo` and `setIssuePageInfo` on request success', () => {
+        it('should dispatch `receiveItemsSuccess`, `setItemChildren`, `setItemChildrenFlags`, `setEpicPageInfo` and `setIssuePageInfo` on request `requestItems` success', () => {
           jest.spyOn(epicUtils.gqClient, 'query').mockReturnValue(
             Promise.resolve({
               data: mockQueryResponse.data,
@@ -381,7 +376,7 @@ describe('RelatedItemTree', () => {
             healthStatus,
           } = mockQueryResponse.data.group.epic;
 
-          testAction(
+          return testAction(
             actions.fetchItems,
             { parentItem: mockParentItem, isSubItem: false },
             {},
@@ -413,6 +408,10 @@ describe('RelatedItemTree', () => {
                   isSubItem: false,
                   children,
                 },
+              },
+              {
+                type: 'setDefaultProjectForIssueCreation',
+                payload: mockDefaultProjectForIssueCreation,
               },
               {
                 type: 'setEpicPageInfo',
@@ -448,10 +447,79 @@ describe('RelatedItemTree', () => {
           );
         });
 
+        it('should not dispatch `setWeightSum`, `setChildrenCount`, `setHealthStatus` when isSubItem is true', () => {
+          jest.spyOn(epicUtils.gqClient, 'query').mockReturnValue(
+            Promise.resolve({
+              data: mockQueryResponse.data,
+            }),
+          );
+
+          const children = epicUtils.processQueryResponse(mockQueryResponse.data.group);
+
+          const {
+            children: { pageInfo: epicPageInfo },
+            issues: { pageInfo: issuesPageInfo },
+          } = mockQueryResponse.data.group.epic;
+
+          return testAction(
+            actions.fetchItems,
+            { parentItem: mockParentItem, isSubItem: true },
+            {},
+            [],
+            [
+              {
+                type: 'requestItems',
+                payload: { parentItem: mockParentItem, isSubItem: true },
+              },
+              {
+                type: 'receiveItemsSuccess',
+                payload: {
+                  parentItem: mockParentItem,
+                  isSubItem: true,
+                  children,
+                },
+              },
+              {
+                type: 'setItemChildren',
+                payload: {
+                  parentItem: mockParentItem,
+                  isSubItem: true,
+                  children,
+                },
+              },
+              {
+                type: 'setItemChildrenFlags',
+                payload: {
+                  isSubItem: true,
+                  children,
+                },
+              },
+              {
+                type: 'setDefaultProjectForIssueCreation',
+                payload: mockDefaultProjectForIssueCreation,
+              },
+              {
+                type: 'setEpicPageInfo',
+                payload: {
+                  parentItem: mockParentItem,
+                  pageInfo: epicPageInfo,
+                },
+              },
+              {
+                type: 'setIssuePageInfo',
+                payload: {
+                  parentItem: mockParentItem,
+                  pageInfo: issuesPageInfo,
+                },
+              },
+            ],
+          );
+        });
+
         it('should dispatch `receiveItemsFailure` on request failure', () => {
           jest.spyOn(epicUtils.gqClient, 'query').mockReturnValue(Promise.reject());
 
-          testAction(
+          return testAction(
             actions.fetchItems,
             { parentItem: mockParentItem, isSubItem: false },
             {},
@@ -474,7 +542,7 @@ describe('RelatedItemTree', () => {
       });
 
       describe('receiveNextPageItemsFailure', () => {
-        it('should show flash error with message "Something went wrong while fetching child epics."', () => {
+        it('should show alert error with message "Something went wrong while fetching child epics."', () => {
           const message = 'Something went wrong while fetching child epics.';
           actions.receiveNextPageItemsFailure(
             {
@@ -483,7 +551,7 @@ describe('RelatedItemTree', () => {
             {},
           );
 
-          expect(createFlash).toHaveBeenCalledWith({
+          expect(createAlert).toHaveBeenCalledWith({
             message,
           });
         });
@@ -500,7 +568,7 @@ describe('RelatedItemTree', () => {
           const epicPageInfo = mockQueryResponse.data.group.epic.children.pageInfo;
           const issuesPageInfo = mockQueryResponse.data.group.epic.issues.pageInfo;
 
-          testAction(
+          return testAction(
             actions.fetchNextPageItems,
             { parentItem: mockParentItem, isSubItem: false },
             { childrenFlags: { 'gitlab-org&1': {} } },
@@ -543,7 +611,7 @@ describe('RelatedItemTree', () => {
         it('should dispatch `receiveNextPageItemsFailure` on request failure', () => {
           jest.spyOn(epicUtils.gqClient, 'query').mockReturnValue(Promise.reject());
 
-          testAction(
+          return testAction(
             actions.fetchNextPageItems,
             { parentItem: mockParentItem, isSubItem: false },
             { childrenFlags: { 'gitlab-org&1': {} } },
@@ -572,7 +640,7 @@ describe('RelatedItemTree', () => {
             itemExpanded: false,
           };
 
-          testAction(
+          return testAction(
             actions.toggleItem,
             data,
             state,
@@ -592,7 +660,7 @@ describe('RelatedItemTree', () => {
           };
           state.children[data.parentItem.reference] = ['foo'];
 
-          testAction(
+          return testAction(
             actions.toggleItem,
             data,
             state,
@@ -611,7 +679,7 @@ describe('RelatedItemTree', () => {
             itemExpanded: true,
           };
 
-          testAction(
+          return testAction(
             actions.toggleItem,
             data,
             state,
@@ -628,7 +696,7 @@ describe('RelatedItemTree', () => {
 
       describe('setRemoveItemModalProps', () => {
         it('should set values on `state.removeItemModalProps` for initializing modal', () => {
-          testAction(
+          return testAction(
             actions.setRemoveItemModalProps,
             {},
             {},
@@ -640,7 +708,7 @@ describe('RelatedItemTree', () => {
 
       describe('requestRemoveItem', () => {
         it('should set `state.childrenFlags[ref].itemRemoveInProgress` to true', () => {
-          testAction(
+          return testAction(
             actions.requestRemoveItem,
             {},
             {},
@@ -652,7 +720,7 @@ describe('RelatedItemTree', () => {
 
       describe('receiveRemoveItemSuccess', () => {
         it('should set `state.childrenFlags[ref].itemRemoveInProgress` to false', () => {
-          testAction(
+          return testAction(
             actions.receiveRemoveItemSuccess,
             {},
             {},
@@ -664,21 +732,21 @@ describe('RelatedItemTree', () => {
 
       describe('receiveRemoveItemFailure', () => {
         it('should set `state.childrenFlags[ref].itemRemoveInProgress` to false', () => {
-          testAction(
+          return testAction(
             actions.receiveRemoveItemFailure,
             { item: { type: ChildType.Epic } },
             {},
             [
               {
                 type: types.RECEIVE_REMOVE_ITEM_FAILURE,
-                payload: { type: ChildType.Epic },
+                payload: { item: { type: ChildType.Epic } },
               },
             ],
             [],
           );
         });
 
-        it('should show flash error with message "An error occurred while removing epics."', () => {
+        it('should show alert error with message "An error occurred while removing epics."', () => {
           actions.receiveRemoveItemFailure(
             {
               commit: () => {},
@@ -688,7 +756,7 @@ describe('RelatedItemTree', () => {
             },
           );
 
-          expect(createFlash).toHaveBeenCalledWith({
+          expect(createAlert).toHaveBeenCalledWith({
             message: 'An error occurred while removing epics.',
           });
         });
@@ -703,6 +771,7 @@ describe('RelatedItemTree', () => {
 
         beforeEach(() => {
           mock = new MockAdapter(axios);
+          state.parentItem = mockParentItem;
         });
 
         afterEach(() => {
@@ -710,9 +779,9 @@ describe('RelatedItemTree', () => {
         });
 
         it('should dispatch `requestRemoveItem` and `receiveRemoveItemSuccess` actions on request success', () => {
-          mock.onDelete(data.item.relationPath).replyOnce(200, {});
+          mock.onDelete(data.item.relationPath).replyOnce(HTTP_STATUS_OK, {});
 
-          testAction(
+          return testAction(
             actions.removeItem,
             { ...data },
             state,
@@ -727,17 +796,17 @@ describe('RelatedItemTree', () => {
                 payload: { parentItem: data.parentItem, item: data.item },
               },
               {
-                type: 'updateChildrenCount',
-                payload: { item: data.item, isRemoved: true },
+                type: 'fetchItems',
+                payload: { parentItem: mockParentItem },
               },
             ],
           );
         });
 
         it('should dispatch `requestRemoveItem` and `receiveRemoveItemFailure` actions on request failure', () => {
-          mock.onDelete(data.item.relationPath).replyOnce(500, {});
+          mock.onDelete(data.item.relationPath).replyOnce(HTTP_STATUS_INTERNAL_SERVER_ERROR, {});
 
-          testAction(
+          return testAction(
             actions.removeItem,
             { ...data },
             state,
@@ -758,7 +827,7 @@ describe('RelatedItemTree', () => {
 
       describe('toggleAddItemForm', () => {
         it('should set `state.showAddItemForm` to true', () => {
-          testAction(
+          return testAction(
             actions.toggleAddItemForm,
             {},
             {},
@@ -770,7 +839,7 @@ describe('RelatedItemTree', () => {
 
       describe('toggleCreateEpicForm', () => {
         it('should set `state.showCreateEpicForm` to true', () => {
-          testAction(
+          return testAction(
             actions.toggleCreateEpicForm,
             {},
             {},
@@ -782,7 +851,7 @@ describe('RelatedItemTree', () => {
 
       describe('toggleCreateIssueForm', () => {
         it('should set `state.showCreateIssueForm` to true and `state.showAddItemForm` to false', () => {
-          testAction(
+          return testAction(
             actions.toggleCreateIssueForm,
             {},
             {},
@@ -794,7 +863,7 @@ describe('RelatedItemTree', () => {
 
       describe('setPendingReferences', () => {
         it('should set param value to `state.pendingReference`', () => {
-          testAction(
+          return testAction(
             actions.setPendingReferences,
             {},
             {},
@@ -806,7 +875,7 @@ describe('RelatedItemTree', () => {
 
       describe('addPendingReferences', () => {
         it('should add param value to `state.pendingReference`', () => {
-          testAction(
+          return testAction(
             actions.addPendingReferences,
             {},
             {},
@@ -818,7 +887,7 @@ describe('RelatedItemTree', () => {
 
       describe('removePendingReference', () => {
         it('should remove param value to `state.pendingReference`', () => {
-          testAction(
+          return testAction(
             actions.removePendingReference,
             {},
             {},
@@ -830,7 +899,7 @@ describe('RelatedItemTree', () => {
 
       describe('setItemInputValue', () => {
         it('should set param value to `state.itemInputValue`', () => {
-          testAction(
+          return testAction(
             actions.setItemInputValue,
             {},
             {},
@@ -842,22 +911,22 @@ describe('RelatedItemTree', () => {
 
       describe('requestAddItem', () => {
         it('should set `state.itemAddInProgress` to true', () => {
-          testAction(actions.requestAddItem, {}, {}, [{ type: types.REQUEST_ADD_ITEM }], []);
+          return testAction(actions.requestAddItem, {}, {}, [{ type: types.REQUEST_ADD_ITEM }], []);
         });
       });
 
       describe('receiveAddItemSuccess', () => {
         it('should set `state.itemAddInProgress` to false and dispatches actions `setPendingReferences`, `setItemInputValue` and `toggleAddItemForm`', () => {
-          state.issuableType = issuableTypesMap.EPIC;
+          state.issuableType = TYPE_EPIC;
           state.isEpic = true;
 
           const mockEpicsWithoutPerm = mockEpics.map((item) => ({
             ...item,
             pathIdSeparator: PathIdSeparator.Epic,
-            userPermissions: { adminEpic: undefined },
+            userPermissions: { canAdmin: undefined },
           }));
 
-          testAction(
+          return testAction(
             actions.receiveAddItemSuccess,
             { rawItems: mockEpicsWithoutPerm },
             state,
@@ -871,14 +940,6 @@ describe('RelatedItemTree', () => {
               },
             ],
             [
-              {
-                type: 'updateChildrenCount',
-                payload: { item: mockEpicsWithoutPerm[0] },
-              },
-              {
-                type: 'updateChildrenCount',
-                payload: { item: mockEpicsWithoutPerm[1] },
-              },
               {
                 type: 'setItemChildrenFlags',
                 payload: { children: mockEpicsWithoutPerm, isSubItem: false },
@@ -902,7 +963,7 @@ describe('RelatedItemTree', () => {
 
       describe('receiveAddItemFailure', () => {
         it('should set `state.itemAddInProgress` to false', () => {
-          testAction(
+          return testAction(
             actions.receiveAddItemFailure,
             {
               itemAddFailureType: itemAddFailureTypesMap.NOT_FOUND,
@@ -923,7 +984,7 @@ describe('RelatedItemTree', () => {
         });
 
         it('should set `state.itemAddInProgress` to false, no payload', () => {
-          testAction(
+          return testAction(
             actions.receiveAddItemFailure,
             undefined,
             {},
@@ -943,6 +1004,7 @@ describe('RelatedItemTree', () => {
 
         beforeEach(() => {
           mock = new MockAdapter(axios);
+          state.parentItem = mockParentItem;
         });
 
         afterEach(() => {
@@ -950,14 +1012,14 @@ describe('RelatedItemTree', () => {
         });
 
         it('should dispatch `requestAddItem` and `receiveAddItemSuccess` actions on request success', () => {
-          state.issuableType = issuableTypesMap.EPIC;
+          state.issuableType = TYPE_EPIC;
           state.epicsEndpoint = '/foo/bar';
           state.pendingReferences = ['foo'];
           state.isEpic = true;
 
-          mock.onPost(state.epicsEndpoint).replyOnce(200, { issuables: [mockEpic1] });
+          mock.onPost(state.epicsEndpoint).replyOnce(HTTP_STATUS_OK, { issuables: [mockEpic1] });
 
-          testAction(
+          return testAction(
             actions.addItem,
             {},
             state,
@@ -970,18 +1032,39 @@ describe('RelatedItemTree', () => {
                 type: 'receiveAddItemSuccess',
                 payload: { rawItems: [mockEpic1] },
               },
+              {
+                type: 'fetchItems',
+                payload: { parentItem: mockParentItem },
+              },
             ],
           );
         });
 
+        it('should track Snowplow event', async () => {
+          jest.spyOn(InternalEvents, 'trackEvent');
+          state.epicsEndpoint = '/foo/bar';
+          state.parentItem = { groupId: 1 };
+
+          const getters = {
+            isEpic: true,
+          };
+
+          mock.onPost(state.epicsEndpoint).replyOnce(HTTP_STATUS_OK, { issuables: [] });
+
+          actions.addItem({ state, dispatch: () => {}, getters });
+          await axios.waitForAll();
+
+          expect(InternalEvents.trackEvent).toHaveBeenCalledWith(trackingAddedIssue);
+        });
+
         it('should dispatch `requestAddItem` and `receiveAddItemFailure` actions on request failure', () => {
-          state.issuableType = issuableTypesMap.EPIC;
+          state.issuableType = TYPE_EPIC;
           state.epicsEndpoint = '/foo/bar';
           state.pendingReferences = ['foo'];
 
-          mock.onPost(state.epicsEndpoint).replyOnce(500, {});
+          mock.onPost(state.epicsEndpoint).replyOnce(HTTP_STATUS_INTERNAL_SERVER_ERROR, {});
 
-          testAction(
+          return testAction(
             actions.addItem,
             {},
             state,
@@ -1003,7 +1086,13 @@ describe('RelatedItemTree', () => {
 
       describe('requestCreateItem', () => {
         it('should set `state.itemCreateInProgress` to true', () => {
-          testAction(actions.requestCreateItem, {}, {}, [{ type: types.REQUEST_CREATE_ITEM }], []);
+          return testAction(
+            actions.requestCreateItem,
+            {},
+            {},
+            [{ type: types.REQUEST_CREATE_ITEM }],
+            [],
+          );
         });
       });
 
@@ -1018,10 +1107,10 @@ describe('RelatedItemTree', () => {
           state.parentItem = {
             fullPath: createdEpic.group.fullPath,
           };
-          state.issuableType = issuableTypesMap.EPIC;
+          state.issuableType = TYPE_EPIC;
           state.isEpic = true;
 
-          testAction(
+          return testAction(
             actions.receiveCreateItemSuccess,
             { rawItem: mockEpic1 },
             state,
@@ -1051,7 +1140,7 @@ describe('RelatedItemTree', () => {
 
       describe('receiveCreateItemFailure', () => {
         it('should set `state.itemCreateInProgress` to false', () => {
-          testAction(
+          return testAction(
             actions.receiveCreateItemFailure,
             {},
             {},
@@ -1060,8 +1149,8 @@ describe('RelatedItemTree', () => {
           );
         });
 
-        it('should show flash error with message "Something went wrong while creating child epics."', () => {
-          const message = 'Something went wrong while creating child epics.';
+        it('should show alert error with message from API', () => {
+          const message = 'Error message from API';
           actions.receiveCreateItemFailure(
             {
               commit: () => {},
@@ -1072,8 +1161,24 @@ describe('RelatedItemTree', () => {
             },
           );
 
-          expect(createFlash).toHaveBeenCalledWith({
+          expect(createAlert).toHaveBeenCalledWith({
             message,
+          });
+        });
+
+        it('should show alert error without message from API', () => {
+          actions.receiveCreateItemFailure(
+            {
+              commit: () => {},
+              state: {},
+            },
+            {
+              message: undefined,
+            },
+          );
+
+          expect(createAlert).toHaveBeenCalledWith({
+            message: EPIC_CREATE_ERROR_MESSAGE,
           });
         });
       });
@@ -1084,7 +1189,7 @@ describe('RelatedItemTree', () => {
         beforeEach(() => {
           mock = new MockAdapter(axios);
           state.parentItem = mockParentItem;
-          state.issuableType = issuableTypesMap.EPIC;
+          state.issuableType = TYPE_EPIC;
         });
 
         afterEach(() => {
@@ -1092,9 +1197,9 @@ describe('RelatedItemTree', () => {
         });
 
         it('should dispatch `requestCreateItem` and `receiveCreateItemSuccess` actions on request success', () => {
-          mock.onPost(/(.*)/).replyOnce(200, mockEpic1);
+          mock.onPost(/(.*)/).replyOnce(HTTP_STATUS_OK, mockEpic1);
 
-          testAction(
+          return testAction(
             actions.createItem,
             { itemTitle: 'Sample child epic' },
             state,
@@ -1106,7 +1211,7 @@ describe('RelatedItemTree', () => {
               {
                 type: 'receiveCreateItemSuccess',
                 payload: {
-                  rawItem: { ...mockEpic1, path: '', state: ChildState.Open, created_at: '' },
+                  rawItem: { ...mockEpic1, path: '', state: STATUS_OPEN, created_at: '' },
                 },
               },
               {
@@ -1122,9 +1227,9 @@ describe('RelatedItemTree', () => {
         });
 
         it('should dispatch `requestCreateItem` and `receiveCreateItemFailure` actions on request failure', () => {
-          mock.onPost(/(.*)/).replyOnce(500, {});
+          mock.onPost(/(.*)/).replyOnce(HTTP_STATUS_INTERNAL_SERVER_ERROR, {});
 
-          testAction(
+          return testAction(
             actions.createItem,
             { itemTitle: 'Sample child epic' },
             state,
@@ -1135,6 +1240,9 @@ describe('RelatedItemTree', () => {
               },
               {
                 type: 'receiveCreateItemFailure',
+                payload: {
+                  message: undefined,
+                },
               },
             ],
           );
@@ -1143,7 +1251,7 @@ describe('RelatedItemTree', () => {
 
       describe('receiveReorderItemFailure', () => {
         it('should revert reordered item back to its original position via REORDER_ITEM mutation', () => {
-          testAction(
+          return testAction(
             actions.receiveReorderItemFailure,
             {},
             {},
@@ -1152,7 +1260,7 @@ describe('RelatedItemTree', () => {
           );
         });
 
-        it('should show flash error with message "Something went wrong while ordering item."', () => {
+        it('should show alert error with message "Something went wrong while ordering item."', () => {
           const message = 'Something went wrong while ordering item.';
           actions.receiveReorderItemFailure(
             {
@@ -1163,7 +1271,7 @@ describe('RelatedItemTree', () => {
             },
           );
 
-          expect(createFlash).toHaveBeenCalledWith({
+          expect(createAlert).toHaveBeenCalledWith({
             message,
           });
         });
@@ -1177,7 +1285,7 @@ describe('RelatedItemTree', () => {
             }),
           );
 
-          testAction(
+          return testAction(
             actions.reorderItem,
             {
               treeReorderMutation: mockEpicTreeReorderInput.moved,
@@ -1214,7 +1322,7 @@ describe('RelatedItemTree', () => {
             }),
           );
 
-          testAction(
+          return testAction(
             actions.reorderItem,
             {
               treeReorderMutation: mockEpicTreeReorderInput.moved,
@@ -1252,7 +1360,7 @@ describe('RelatedItemTree', () => {
         it('should perform REORDER_ITEM mutation before request and dispatch `receiveReorderItemFailure` on request failure', () => {
           jest.spyOn(epicUtils.gqClient, 'mutate').mockReturnValue(Promise.reject());
 
-          testAction(
+          return testAction(
             actions.reorderItem,
             {
               treeReorderMutation: mockEpicTreeReorderInput.moved,
@@ -1290,7 +1398,7 @@ describe('RelatedItemTree', () => {
 
       describe('receiveMoveItemFailure', () => {
         it('should revert moved item back to its original position on its original parent via MOVE_ITEM_FAILURE mutation', () => {
-          testAction(
+          return testAction(
             actions.receiveMoveItemFailure,
             {},
             {},
@@ -1299,7 +1407,7 @@ describe('RelatedItemTree', () => {
           );
         });
 
-        it('should show flash error with message "Something went wrong while ordering item."', () => {
+        it('should show alert error with message "Something went wrong while ordering item."', () => {
           const message = 'Something went wrong while moving item.';
           actions.receiveMoveItemFailure(
             {
@@ -1310,7 +1418,7 @@ describe('RelatedItemTree', () => {
             },
           );
 
-          expect(createFlash).toHaveBeenCalledWith({
+          expect(createAlert).toHaveBeenCalledWith({
             message,
           });
         });
@@ -1328,7 +1436,7 @@ describe('RelatedItemTree', () => {
             }),
           );
 
-          testAction(
+          return testAction(
             actions.moveItem,
             {
               oldParentItem: mockParentItem,
@@ -1364,7 +1472,7 @@ describe('RelatedItemTree', () => {
 
           state.children[mockParentItem2.parentReference] = [{ id: '33' }];
 
-          testAction(
+          return testAction(
             actions.moveItem,
             {
               oldParentItem: mockParentItem,
@@ -1411,7 +1519,7 @@ describe('RelatedItemTree', () => {
             oldIndex: 0,
           };
 
-          testAction(
+          return testAction(
             actions.moveItem,
             payload,
             state,
@@ -1448,7 +1556,7 @@ describe('RelatedItemTree', () => {
             oldIndex: 0,
           };
 
-          testAction(
+          return testAction(
             actions.moveItem,
             payload,
             state,
@@ -1477,7 +1585,7 @@ describe('RelatedItemTree', () => {
 
       describe('receiveCreateIssueSuccess', () => {
         it('should set `state.itemCreateInProgress` & `state.itemsFetchResultEmpty` to false', () => {
-          testAction(
+          return testAction(
             actions.receiveCreateIssueSuccess,
             { insertAt: 0, items: [] },
             {},
@@ -1489,7 +1597,7 @@ describe('RelatedItemTree', () => {
 
       describe('receiveCreateIssueFailure', () => {
         it('should set `state.itemCreateInProgress` to false', () => {
-          testAction(
+          return testAction(
             actions.receiveCreateIssueFailure,
             {},
             {},
@@ -1498,7 +1606,7 @@ describe('RelatedItemTree', () => {
           );
         });
 
-        it('should show flash error with message "Something went wrong while creating issue."', () => {
+        it('should show alert error with message "Something went wrong while creating issue."', () => {
           const message = 'Something went wrong while creating issue.';
           actions.receiveCreateIssueFailure(
             {
@@ -1509,7 +1617,7 @@ describe('RelatedItemTree', () => {
             },
           );
 
-          expect(createFlash).toHaveBeenCalledWith({
+          expect(createAlert).toHaveBeenCalledWith({
             message,
           });
         });
@@ -1560,6 +1668,20 @@ describe('RelatedItemTree', () => {
         });
 
         describe('for successful request', () => {
+          it('should track Internal Event', async () => {
+            jest.spyOn(InternalEvents, 'trackEvent');
+            state.parentItem = { id: '1' };
+            const data = { author: { id: 1 }, epic: { group_id: 2 } };
+
+            axiosMock.reset();
+            axiosMock.onPost(issuesEndpoint).replyOnce(HTTP_STATUS_OK, data);
+
+            actions.createNewIssue({ state, dispatch: () => {} }, { issuesEndpoint, title: '' });
+            await axios.waitForAll();
+
+            expect(InternalEvents.trackEvent).toHaveBeenCalledWith(trackingAddedIssue);
+          });
+
           beforeEach(() => {
             requestSpy.mockReturnValue([201, '']);
           });
@@ -1574,42 +1696,45 @@ describe('RelatedItemTree', () => {
                 expect.objectContaining({ parentItem }),
               );
 
-              expect(createFlash).not.toHaveBeenCalled();
+              expect(createAlert).not.toHaveBeenCalled();
             });
           });
         });
 
         describe('for failed request', () => {
           beforeEach(() => {
-            requestSpy.mockReturnValue([500, '']);
+            requestSpy.mockReturnValue([HTTP_STATUS_INTERNAL_SERVER_ERROR, '']);
           });
 
-          it('fails and shows flash message', (done) => {
-            return actions
-              .createNewIssue(context, payload)
-              .then(() => done.fail('expected action to throw error!'))
-              .catch(() => {
-                expect(requestSpy).toHaveBeenCalledWith(expectedRequest);
-                expect(context.dispatch).toHaveBeenCalledWith('receiveCreateIssueFailure');
-                done();
-              });
+          it('fails and shows alert message', async () => {
+            await expect(actions.createNewIssue(context, payload)).rejects.toEqual(
+              new Error('Request failed with status code 500'),
+            );
+            expect(requestSpy).toHaveBeenCalledWith(expectedRequest);
+            expect(context.dispatch).toHaveBeenCalledWith('receiveCreateIssueFailure');
           });
         });
       });
 
       describe('requestProjects', () => {
         it('should set `state.projectsFetchInProgress` to true', () => {
-          testAction(actions.requestProjects, {}, {}, [{ type: types.REQUEST_PROJECTS }], []);
+          return testAction(
+            actions.requestProjects,
+            {},
+            {},
+            [{ type: types.REQUEST_PROJECTS }],
+            [],
+          );
         });
       });
 
       describe('receiveProjectsSuccess', () => {
         it('should set `state.projectsFetchInProgress` to false and set provided `projects` param to state', () => {
-          testAction(
+          return testAction(
             actions.receiveProjectsSuccess,
             mockProjects,
             {},
-            [{ type: types.RECIEVE_PROJECTS_SUCCESS, payload: mockProjects }],
+            [{ type: types.RECEIVE_PROJECTS_SUCCESS, payload: mockProjects }],
             [],
           );
         });
@@ -1617,16 +1742,16 @@ describe('RelatedItemTree', () => {
 
       describe('receiveProjectsFailure', () => {
         it('should set `state.projectsFetchInProgress` to false', () => {
-          testAction(
+          return testAction(
             actions.receiveProjectsFailure,
             {},
             {},
-            [{ type: types.RECIEVE_PROJECTS_FAILURE }],
+            [{ type: types.RECEIVE_PROJECTS_FAILURE }],
             [],
           );
         });
 
-        it('should show flash error with message "Something went wrong while fetching projects."', () => {
+        it('should show alert error with message "Something went wrong while fetching projects."', () => {
           const message = 'Something went wrong while fetching projects.';
           actions.receiveProjectsFailure(
             {
@@ -1637,7 +1762,7 @@ describe('RelatedItemTree', () => {
             },
           );
 
-          expect(createFlash).toHaveBeenCalledWith({
+          expect(createAlert).toHaveBeenCalledWith({
             message,
           });
         });
@@ -1649,7 +1774,7 @@ describe('RelatedItemTree', () => {
         beforeEach(() => {
           mock = new MockAdapter(axios);
           state.parentItem = mockParentItem;
-          state.issuableType = issuableTypesMap.EPIC;
+          state.issuableType = TYPE_EPIC;
         });
 
         afterEach(() => {
@@ -1657,9 +1782,9 @@ describe('RelatedItemTree', () => {
         });
 
         it('should dispatch `requestProjects` and `receiveProjectsSuccess` actions on request success', () => {
-          mock.onGet(/(.*)/).replyOnce(200, mockProjects);
+          mock.onGet(/(.*)/).replyOnce(HTTP_STATUS_OK, mockProjects);
 
-          testAction(
+          return testAction(
             actions.fetchProjects,
             '',
             state,
@@ -1677,9 +1802,9 @@ describe('RelatedItemTree', () => {
         });
 
         it('should dispatch `requestProjects` and `receiveProjectsFailure` actions on request failure', () => {
-          mock.onGet(/(.*)/).replyOnce(500, {});
+          mock.onGet(/(.*)/).replyOnce(HTTP_STATUS_INTERNAL_SERVER_ERROR, {});
 
-          testAction(
+          return testAction(
             actions.fetchProjects,
             '',
             state,
@@ -1692,6 +1817,23 @@ describe('RelatedItemTree', () => {
                 type: 'receiveProjectsFailure',
               },
             ],
+          );
+        });
+      });
+
+      describe('setDefaultProjectForIssueCreation', () => {
+        it('should set defaultProjectForIssueCreation on state', () => {
+          return testAction(
+            actions.setDefaultProjectForIssueCreation,
+            mockDefaultProjectForIssueCreation,
+            {},
+            [
+              {
+                type: types.SET_DEFAULT_PROJECT_FOR_ISSUE_CREATION,
+                payload: mockDefaultProjectForIssueCreation,
+              },
+            ],
+            [],
           );
         });
       });

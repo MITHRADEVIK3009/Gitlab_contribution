@@ -1,18 +1,20 @@
+<!-- eslint-disable vue/multi-word-component-names -->
 <script>
-import { GlLoadingIcon, GlButton, GlAlert, GlLink, GlSprintf } from '@gitlab/ui';
+import { GlButton, GlAlert, GlLink, GlSprintf } from '@gitlab/ui';
+import { GlBreakpointInstance } from '@gitlab/ui/dist/utils';
 import VueDraggable from 'vuedraggable';
 import permissionsQuery from 'shared_queries/design_management/design_permissions.query.graphql';
 import getDesignListQuery from 'shared_queries/design_management/get_design_list.query.graphql';
-import createFlash, { FLASH_TYPES } from '~/flash';
-import { getFilename } from '~/lib/utils/file_upload';
-import { __, s__, sprintf } from '~/locale';
+import { getFilename, validateImageName } from '~/lib/utils/file_upload';
+import { __, s__ } from '~/locale';
 import DesignDropzone from '~/vue_shared/components/upload_dropzone/upload_dropzone.vue';
+import CrudComponent from '~/vue_shared/components/crud_component.vue';
 import DeleteButton from '../components/delete_button.vue';
 import DesignDestroyer from '../components/design_destroyer.vue';
 import Design from '../components/list/item.vue';
 import UploadButton from '../components/upload/button.vue';
 import DesignVersionDropdown from '../components/upload/design_version_dropdown.vue';
-import { VALID_DESIGN_FILE_MIMETYPE } from '../constants';
+import { MAXIMUM_FILE_UPLOAD_LIMIT, VALID_DESIGN_FILE_MIMETYPE } from '../constants';
 import moveDesignMutation from '../graphql/mutations/move_design.mutation.graphql';
 import uploadDesignMutation from '../graphql/mutations/upload_design.mutation.graphql';
 import allDesignsMixin from '../mixins/all_designs';
@@ -34,18 +36,22 @@ import {
   UPLOAD_DESIGN_INVALID_FILETYPE_ERROR,
   designUploadSkippedWarning,
   designDeletionError,
+  MAXIMUM_FILE_UPLOAD_LIMIT_REACHED,
 } from '../utils/error_messages';
 import { trackDesignCreate, trackDesignUpdate } from '../utils/tracking';
 
-const MAXIMUM_FILE_UPLOAD_LIMIT = 10;
+export const i18n = {
+  dropzoneDescriptionText: __('Drag your designs here or %{linkStart}click to upload%{linkEnd}.'),
+  designLoadingError: __('An error occurred while loading designs. Please try again.'),
+};
 
 export default {
   components: {
-    GlLoadingIcon,
     GlAlert,
     GlButton,
     GlSprintf,
     GlLink,
+    CrudComponent,
     UploadButton,
     Design,
     DesignDestroyer,
@@ -86,6 +92,7 @@ export default {
       isDraggingDesign: false,
       reorderedDesigns: null,
       isReorderingInProgress: false,
+      uploadError: null,
     };
   },
   computed: {
@@ -97,11 +104,14 @@ export default {
     isSaving() {
       return this.filesToBeSaved.length > 0;
     },
+    isMobile() {
+      return GlBreakpointInstance.getBreakpointSize() === 'xs';
+    },
     canCreateDesign() {
       return this.permissions.createDesign;
     },
     showToolbar() {
-      return this.canCreateDesign && this.allVersions.length > 0;
+      return this.allVersions.length > 0;
     },
     hasDesigns() {
       return this.designs.length > 0;
@@ -130,15 +140,22 @@ export default {
       return this.designCollection && this.designCollection.copyState === 'IN_PROGRESS';
     },
     designDropzoneWrapperClass() {
-      return this.isDesignListEmpty
-        ? 'col-12'
-        : 'gl-flex-direction-column col-md-6 col-lg-3 gl-mb-3';
+      if (!this.isDesignListEmpty) {
+        return 'gl-flex-col col-md-6 col-lg-3 gl-mt-5';
+      }
+      if (this.showToolbar) {
+        return 'col-12 gl-mt-5';
+      }
+      return 'col-12';
     },
   },
   mounted() {
     if (this.$route.path === '/designs') {
       this.$el.scrollIntoView();
     }
+  },
+  beforeDestroy() {
+    document.removeEventListener('paste', this.onDesignPaste);
   },
   methods: {
     resetFilesToBeSaved() {
@@ -152,16 +169,7 @@ export default {
       if (!this.canCreateDesign) return false;
 
       if (files.length > MAXIMUM_FILE_UPLOAD_LIMIT) {
-        createFlash({
-          message: sprintf(
-            s__(
-              'DesignManagement|The maximum number of designs allowed to be uploaded is %{upload_limit}. Please try again.',
-            ),
-            {
-              upload_limit: MAXIMUM_FILE_UPLOAD_LIMIT,
-            },
-          ),
-        });
+        this.uploadError = MAXIMUM_FILE_UPLOAD_LIMIT_REACHED;
 
         return false;
       }
@@ -199,7 +207,7 @@ export default {
       const skippedFiles = res?.data?.designManagementUpload?.skippedDesigns || [];
       const skippedWarningMessage = designUploadSkippedWarning(this.filesToBeSaved, skippedFiles);
       if (skippedWarningMessage) {
-        createFlash({ message: skippedWarningMessage, types: FLASH_TYPES.WARNING });
+        this.uploadError = skippedWarningMessage;
       }
 
       // if this upload resulted in a new version being created, redirect user to the latest version
@@ -222,7 +230,7 @@ export default {
     },
     onUploadDesignError() {
       this.resetFilesToBeSaved();
-      createFlash({ message: UPLOAD_DESIGN_ERROR });
+      this.uploadError = UPLOAD_DESIGN_ERROR;
     },
     changeSelectedDesigns(filename) {
       if (this.isDesignSelected(filename)) {
@@ -252,22 +260,22 @@ export default {
       if (this.$route.query.version) this.$router.push({ name: DESIGNS_ROUTE_NAME });
     },
     onDesignDeleteError() {
-      const errorMessage = designDeletionError({ singular: this.selectedDesigns.length === 1 });
-      createFlash({ message: errorMessage });
+      const errorMessage = designDeletionError(this.selectedDesigns.length);
+      this.uploadError = errorMessage;
     },
     onDesignDropzoneError() {
-      createFlash({ message: UPLOAD_DESIGN_INVALID_FILETYPE_ERROR });
+      this.uploadError = UPLOAD_DESIGN_INVALID_FILETYPE_ERROR;
     },
     onExistingDesignDropzoneChange(files, existingDesignFilename) {
       const filesArr = Array.from(files);
 
       if (filesArr.length > 1) {
-        createFlash({ message: EXISTING_DESIGN_DROP_MANY_FILES_MESSAGE });
+        this.uploadError = EXISTING_DESIGN_DROP_MANY_FILES_MESSAGE;
         return;
       }
 
       if (!filesArr.some(({ name }) => existingDesignFilename === name)) {
-        createFlash({ message: EXISTING_DESIGN_DROP_INVALID_FILENAME_MESSAGE });
+        this.uploadError = EXISTING_DESIGN_DROP_INVALID_FILENAME_MESSAGE;
         return;
       }
 
@@ -281,12 +289,16 @@ export default {
           return;
         }
         event.preventDefault();
-        let filename = getFilename(event);
-        if (!filename || filename === 'image.png') {
-          filename = `design_${Date.now()}.png`;
-        }
-        const newFile = new File([files[0]], filename);
-        this.onUploadDesign([newFile]);
+        const fileList = [...files];
+        fileList.forEach((file) => {
+          let filename = getFilename(file);
+          filename = validateImageName(file);
+          if (!filename || filename === 'image.png') {
+            filename = `design_${Date.now()}.png`;
+          }
+          const newFile = new File([file], filename);
+          this.onUploadDesign([newFile]);
+        });
       }
     },
     toggleOnPasteListener() {
@@ -318,7 +330,7 @@ export default {
           optimisticResponse: moveDesignOptimisticResponse(this.reorderedDesigns),
         })
         .catch(() => {
-          createFlash({ message: MOVE_DESIGN_ERROR });
+          this.uploadError = MOVE_DESIGN_ERROR;
         })
         .finally(() => {
           this.isReorderingInProgress = false;
@@ -327,45 +339,52 @@ export default {
     onDesignMove(designs) {
       this.reorderedDesigns = designs;
     },
+    unsetUpdateError() {
+      this.uploadError = null;
+    },
   },
   dragOptions: {
     animation: 200,
-    ghostClass: 'gl-visibility-hidden',
+    ghostClass: 'gl-invisible',
   },
-  i18n: {
-    dropzoneDescriptionText: __('Drag your designs here or %{linkStart}click to upload%{linkEnd}.'),
-  },
+  i18n,
 };
 </script>
 
 <template>
   <div
     data-testid="designs-root"
-    class="gl-mt-5"
     @mouseenter="toggleOnPasteListener"
     @mouseleave="toggleOffPasteListener"
   >
-    <header
-      v-if="showToolbar"
-      class="row-content-block gl-border-t-0 gl-py-3 gl-display-flex"
+    <crud-component
+      :title="s__('DesignManagement|Designs')"
+      class="!gl-mt-3"
+      :class="{ 'gl-border-0 gl-bg-transparent': !showToolbar }"
+      :header-class="{ 'gl-hidden': !showToolbar }"
+      :body-class="{
+        '!gl-my-0': showToolbar && !isLoading,
+        '!gl-m-0 !gl-p-0': !showToolbar && !isLoading,
+      }"
+      :is-loading="isLoading && !error"
+      is-collapsible
       data-testid="design-toolbar-wrapper"
     >
-      <div
-        class="gl-display-flex gl-justify-content-space-between gl-align-items-center gl-w-full gl-flex-wrap"
-      >
-        <div class="gl-display-flex gl-align-items-center gl-my-2">
-          <span class="gl-font-weight-bold gl-mr-3">{{ s__('DesignManagement|Designs') }}</span>
-          <design-version-dropdown />
-        </div>
+      <template v-if="showToolbar" #title>
+        <design-version-dropdown />
+      </template>
+
+      <template v-if="showToolbar" #actions>
         <div
+          v-if="canCreateDesign"
           v-show="hasDesigns"
-          class="qa-selector-toolbar gl-display-flex gl-align-items-center gl-my-2"
+          class="gl-flex gl-items-center gl-gap-3"
+          data-testid="design-selector-toolbar"
         >
           <gl-button
             v-if="isLatestVersion"
-            variant="link"
+            category="tertiary"
             size="small"
-            class="gl-mr-3"
             data-testid="select-all-designs-button"
             @click="toggleDesignsSelection"
             >{{ selectAllButtonText }}
@@ -380,9 +399,8 @@ export default {
               v-if="isLatestVersion"
               :is-deleting="loading"
               button-variant="default"
-              button-class="gl-mr-3"
               button-size="small"
-              data-qa-selector="archive_button"
+              data-testid="archive-button"
               :loading="loading"
               :has-selected-designs="hasSelectedDesigns"
               @delete-selected-designs="mutate()"
@@ -397,102 +415,114 @@ export default {
             @upload="onUploadDesign"
           />
         </div>
-      </div>
-    </header>
-    <div class="gl-mt-6">
-      <gl-loading-icon v-if="isLoading" size="md" />
-      <gl-alert v-else-if="error" variant="danger" :dismissible="false">
-        {{ __('An error occurred while loading designs. Please try again.') }}
-      </gl-alert>
-      <header
-        v-else-if="isDesignCollectionCopying"
-        class="card"
-        data-testid="design-collection-is-copying"
-      >
-        <div class="card-header design-card-header gl-border-b-0">
-          <div class="card-title gl-display-flex gl-align-items-center gl-my-0 gl-h-7">
-            {{
-              s__(
-                'DesignManagement|Your designs are being copied and are on their way… Please refresh to update.',
-              )
-            }}
-          </div>
-        </div>
-      </header>
-      <vue-draggable
-        v-else
-        :value="designs"
-        :disabled="!isLatestVersion || isReorderingInProgress"
-        v-bind="$options.dragOptions"
-        tag="ol"
-        draggable=".js-design-tile"
-        class="list-unstyled row"
-        @start="isDraggingDesign = true"
-        @end="isDraggingDesign = false"
-        @change="reorderDesigns"
-        @input="onDesignMove"
-      >
-        <li
-          v-for="design in designs"
-          :key="design.id"
-          class="col-md-6 col-lg-3 gl-mb-3 gl-bg-transparent gl-shadow-none js-design-tile"
-        >
-          <design-dropzone
-            :display-as-card="hasDesigns"
-            :enable-drag-behavior="isDraggingDesign"
-            v-bind="$options.dropzoneProps"
-            @change="onExistingDesignDropzoneChange($event, design.filename)"
-            @error="onDesignDropzoneError"
-          >
-            <design
-              v-bind="design"
-              :is-uploading="isDesignToBeSaved(design.filename)"
-              class="gl-bg-white"
-            />
-            <template #upload-text="{ openFileUpload }">
-              <gl-sprintf :message="$options.i18n.dropzoneDescriptionText">
-                <template #link="{ content }">
-                  <gl-link @click.stop="openFileUpload">
-                    {{ content }}
-                  </gl-link>
-                </template>
-              </gl-sprintf>
-            </template>
-          </design-dropzone>
+      </template>
 
-          <input
-            v-if="canSelectDesign(design.filename)"
-            :checked="isDesignSelected(design.filename)"
-            type="checkbox"
-            class="design-checkbox"
-            data-qa-selector="design_checkbox"
-            :data-qa-design="design.filename"
-            @change="changeSelectedDesigns(design.filename)"
-          />
-        </li>
-        <template #header>
-          <li :class="designDropzoneWrapperClass" data-testid="design-dropzone-wrapper">
+      <gl-alert
+        v-if="uploadError"
+        variant="danger"
+        class="gl-mt-3"
+        data-testid="design-update-alert"
+        @dismiss="unsetUpdateError"
+      >
+        {{ uploadError }}
+      </gl-alert>
+
+      <div>
+        <gl-alert v-if="error" variant="danger" :dismissible="false">
+          {{ $options.i18n.designLoadingError }}
+        </gl-alert>
+
+        <span
+          v-else-if="isDesignCollectionCopying"
+          class="gl-inline-block gl-py-4 gl-text-subtle"
+          data-testid="design-collection-is-copying"
+        >
+          {{
+            s__(
+              'DesignManagement|Your designs are being copied and are on their way… Please refresh to update.',
+            )
+          }}
+        </span>
+
+        <vue-draggable
+          v-else
+          :value="designs"
+          :disabled="!isLatestVersion || isReorderingInProgress || isMobile"
+          v-bind="$options.dragOptions"
+          tag="ol"
+          draggable=".js-design-tile"
+          class="list-unstyled row"
+          @start="isDraggingDesign = true"
+          @end="isDraggingDesign = false"
+          @change="reorderDesigns"
+          @input="onDesignMove"
+        >
+          <li
+            v-for="design in designs"
+            :key="design.id"
+            class="col-md-6 col-lg-3 js-design-tile gl-mt-5 gl-bg-transparent gl-shadow-none"
+          >
             <design-dropzone
-              :enable-drag-behavior="isDraggingDesign"
-              :class="{ 'design-list-item design-list-item-new': !isDesignListEmpty }"
               :display-as-card="hasDesigns"
+              :enable-drag-behavior="isDraggingDesign"
               v-bind="$options.dropzoneProps"
-              data-qa-selector="design_dropzone_content"
-              @change="onUploadDesign"
+              @change="onExistingDesignDropzoneChange($event, design.filename)"
               @error="onDesignDropzoneError"
             >
+              <design
+                v-bind="design"
+                :is-uploading="isDesignToBeSaved(design.filename)"
+                class="gl-bg-white"
+              />
               <template #upload-text="{ openFileUpload }">
                 <gl-sprintf :message="$options.i18n.dropzoneDescriptionText">
                   <template #link="{ content }">
-                    <gl-link @click.stop="openFileUpload">{{ content }}</gl-link>
+                    <gl-link @click.stop="openFileUpload">
+                      {{ content }}
+                    </gl-link>
                   </template>
                 </gl-sprintf>
               </template>
             </design-dropzone>
+
+            <input
+              v-if="canSelectDesign(design.filename)"
+              :checked="isDesignSelected(design.filename)"
+              type="checkbox"
+              class="design-checkbox gl-absolute gl-left-6 gl-top-4 gl-ml-2"
+              data-testid="design-checkbox"
+              :data-qa-design="design.filename"
+              @change="changeSelectedDesigns(design.filename)"
+            />
           </li>
-        </template>
-      </vue-draggable>
-    </div>
-    <router-view :key="$route.fullPath" />
+          <template #header>
+            <li
+              v-if="canCreateDesign"
+              :class="designDropzoneWrapperClass"
+              data-testid="design-dropzone-wrapper"
+            >
+              <design-dropzone
+                :enable-drag-behavior="isDraggingDesign"
+                :class="{ 'design-list-item': !isDesignListEmpty }"
+                :display-as-card="hasDesigns"
+                v-bind="$options.dropzoneProps"
+                data-testid="design-dropzone-content"
+                @change="onUploadDesign"
+                @error="onDesignDropzoneError"
+              >
+                <template #upload-text="{ openFileUpload }">
+                  <gl-sprintf :message="$options.i18n.dropzoneDescriptionText">
+                    <template #link="{ content }">
+                      <gl-link @click.stop="openFileUpload">{{ content }}</gl-link>
+                    </template>
+                  </gl-sprintf>
+                </template>
+              </design-dropzone>
+            </li>
+          </template>
+        </vue-draggable>
+      </div>
+      <router-view :key="$route.fullPath" />
+    </crud-component>
   </div>
 </template>

@@ -1,53 +1,110 @@
 import Vue from 'vue';
-import { mapActions } from 'vuex';
+import VueApollo from 'vue-apollo';
 
 import { parseBoolean, convertObjectPropsToCamelCase } from '~/lib/utils/common_utils';
-// eslint-disable-next-line import/no-deprecated
-import { visitUrl, mergeUrlParams, urlParamsToObject } from '~/lib/utils/url_utility';
+import { queryToObject } from '~/lib/utils/url_utility';
 import Translate from '~/vue_shared/translate';
 
-import EpicItem from './components/epic_item.vue';
-import EpicItemContainer from './components/epic_item_container.vue';
+import RoadmapApp from './components/roadmap_app.vue';
+import localRoadmapSettingsQuery from './queries/local_roadmap_settings.query.graphql';
+import { defaultClient } from './graphql';
+import {
+  DATE_RANGES,
+  PROGRESS_WEIGHT,
+  UNSUPPORTED_ROADMAP_PARAMS,
+  MILESTONES_ALL,
+  ALLOWED_SORT_VALUES,
+} from './constants';
 
-import roadmapApp from './components/roadmap_app.vue';
-import { PRESET_TYPES, EPIC_DETAILS_CELL_WIDTH } from './constants';
-
-import createStore from './store';
-import { getTimeframeForPreset } from './utils/roadmap_utils';
+import {
+  getPresetTypeForTimeframeRangeType,
+  getTimeframeForRangeType,
+} from './utils/roadmap_utils';
 
 Vue.use(Translate);
+Vue.use(VueApollo);
 
 export default () => {
   const el = document.getElementById('js-roadmap');
-  const presetButtonsContainer = document.querySelector('.js-btn-roadmap-presets');
 
   if (!el) {
     return false;
   }
 
-  // This event handler is to be removed in 11.1 once
-  // we allow user to save selected preset in db
-  if (presetButtonsContainer) {
-    presetButtonsContainer.addEventListener('click', (e) => {
-      const presetType = e.target.querySelector('input[name="presetType"]').value;
+  const { dataset } = el;
 
-      visitUrl(mergeUrlParams({ layout: presetType }, window.location.href));
-    });
-  }
+  const rawFilterParams = queryToObject(window.location.search, {
+    gatherArrays: true,
+  });
 
-  Vue.component('EpicItem', EpicItem);
-  Vue.component('EpicItemContainer', EpicItemContainer);
+  const filterParams = {
+    ...convertObjectPropsToCamelCase(rawFilterParams, {
+      dropKeys: UNSUPPORTED_ROADMAP_PARAMS,
+    }),
+    // We shall put parsed value of `confidential` only
+    // when it is defined.
+    ...(rawFilterParams.confidential && {
+      confidential: parseBoolean(rawFilterParams.confidential),
+    }),
+
+    ...(rawFilterParams.epicIid && {
+      epicIid: rawFilterParams.epicIid,
+    }),
+  };
+
+  const timeframeRangeType =
+    Object.keys(DATE_RANGES).indexOf(dataset.timeframeRangeType) > -1
+      ? dataset.timeframeRangeType
+      : DATE_RANGES.CURRENT_QUARTER;
+  const presetType = getPresetTypeForTimeframeRangeType(timeframeRangeType, dataset.presetType);
+  const timeframe = getTimeframeForRangeType({
+    timeframeRangeType,
+    presetType,
+  });
+
+  defaultClient.cache.writeQuery({
+    query: localRoadmapSettingsQuery,
+    data: {
+      localRoadmapSettings: {
+        __typename: 'LocalRoadmapSettings',
+        filterParams,
+        sortedBy: ALLOWED_SORT_VALUES.includes(dataset.sortedBy)
+          ? dataset.sortedBy
+          : ALLOWED_SORT_VALUES[0],
+        bufferSize: 0,
+        epicsState: dataset.epicsState,
+        timeframe,
+        timeframeRangeType,
+        progressTracking: rawFilterParams.progress || PROGRESS_WEIGHT,
+        milestonesType: rawFilterParams.milestones_type || MILESTONES_ALL,
+        isShowingMilestones:
+          rawFilterParams.show_milestones === undefined
+            ? true
+            : parseBoolean(rawFilterParams.show_milestones),
+        isShowingLabels: rawFilterParams.show_labels
+          ? parseBoolean(rawFilterParams.show_milestones)
+          : false,
+        presetType,
+        isProgressTrackingActive:
+          rawFilterParams.show_progress === undefined
+            ? true
+            : parseBoolean(rawFilterParams.show_progress),
+      },
+    },
+  });
+
+  const apolloProvider = new VueApollo({
+    defaultClient,
+  });
 
   return new Vue({
     el,
-    apolloProvider: {},
-    store: createStore(),
+    name: 'RoadmapRoot',
+    apolloProvider,
     components: {
-      roadmapApp,
+      RoadmapApp,
     },
     provide() {
-      const { dataset } = this.$options.el;
-
       return {
         newEpicPath: dataset.newEpicPath,
         listEpicsPath: dataset.listEpicsPath,
@@ -55,80 +112,19 @@ export default () => {
         groupFullPath: dataset.fullPath,
         groupLabelsPath: dataset.groupLabelsEndpoint,
         groupMilestonesPath: dataset.groupMilestonesEndpoint,
-      };
-    },
-    data() {
-      const supportedPresetTypes = Object.keys(PRESET_TYPES);
-      const { dataset } = this.$options.el;
-      const presetType =
-        supportedPresetTypes.indexOf(dataset.presetType) > -1
-          ? dataset.presetType
-          : PRESET_TYPES.MONTHS;
-      // eslint-disable-next-line import/no-deprecated
-      const rawFilterParams = urlParamsToObject(window.location.search.substring(1));
-      const filterParams = {
-        ...convertObjectPropsToCamelCase(rawFilterParams, {
-          dropKeys: ['scope', 'utf8', 'state', 'sort', 'layout'], // These keys are unsupported/unnecessary
-        }),
-        // We shall put parsed value of `confidential` only
-        // when it is defined.
-        ...(rawFilterParams.confidential && {
-          confidential: parseBoolean(rawFilterParams.confidential),
-        }),
-
-        ...(rawFilterParams.epicIid && {
-          epicIid: rawFilterParams.epicIid,
-        }),
-      };
-      const timeframe = getTimeframeForPreset(
-        presetType,
-        window.innerWidth - el.offsetLeft - EPIC_DETAILS_CELL_WIDTH,
-      );
-
-      return {
+        canCreateEpic: parseBoolean(dataset.canCreateEpic),
         emptyStateIllustrationPath: dataset.emptyStateIllustration,
-        hasFiltersApplied: parseBoolean(dataset.hasFiltersApplied),
-        allowSubEpics: parseBoolean(dataset.allowSubEpics),
-        defaultInnerHeight: Number(dataset.innerHeight),
-        isChildEpics: parseBoolean(dataset.childEpics),
-        currentGroupId: parseInt(dataset.groupId, 10),
-        basePath: dataset.epicsPath,
         fullPath: dataset.fullPath,
         epicIid: dataset.iid,
-        epicsState: dataset.epicsState,
-        sortedBy: dataset.sortedBy,
-        filterParams,
-        presetType,
-        timeframe,
+        allowSubEpics: parseBoolean(dataset.allowSubEpics),
+        allowScopedLabels: dataset.allowScopedLabels,
+        hasScopedLabelsFeature: dataset.allowScopedLabels,
+        isChildEpics: parseBoolean(dataset.childEpics),
+        currentGroupId: parseInt(dataset.groupId, 10),
       };
     },
-    created() {
-      this.setInitialData({
-        currentGroupId: this.currentGroupId,
-        fullPath: this.fullPath,
-        epicIid: this.epicIid,
-        sortedBy: this.sortedBy,
-        presetType: this.presetType,
-        epicsState: this.epicsState,
-        timeframe: this.timeframe,
-        basePath: this.basePath,
-        filterParams: this.filterParams,
-        defaultInnerHeight: this.defaultInnerHeight,
-        isChildEpics: this.isChildEpics,
-        hasFiltersApplied: this.hasFiltersApplied,
-        allowSubEpics: this.allowSubEpics,
-      });
-    },
-    methods: {
-      ...mapActions(['setInitialData']),
-    },
     render(createElement) {
-      return createElement('roadmap-app', {
-        props: {
-          presetType: this.presetType,
-          emptyStateIllustrationPath: this.emptyStateIllustrationPath,
-        },
-      });
+      return createElement('roadmap-app');
     },
   });
 };

@@ -2,13 +2,11 @@
 
 module Elastic
   class MigrationRecord
+    include Gitlab::Loggable
+
     attr_reader :version, :name, :filename
 
-    delegate :migrate, :skip_migration?, :completed?, :batched?, :throttle_delay, :pause_indexing?,
-      :space_requirements?, :space_required_bytes, :obsolete?,
-      to: :migration
-
-    ELASTICSEARCH_SIZE = 25
+    ELASTICSEARCH_SIZE = 1000
 
     def initialize(version:, name:, filename:)
       @version = version
@@ -20,15 +18,18 @@ module Elastic
     def save!(completed:)
       raise 'Migrations index is not found' unless helper.index_exists?(index_name: index_name)
 
-      data = { completed: completed, state: load_state }.merge(timestamps(completed: completed))
-
-      client.index index: index_name, type: '_doc', id: version, body: data
+      client.index index: index_name, refresh: true, type: '_doc', id: version, body: to_h(completed: completed)
     end
 
     def save_state!(state)
-      completed = load_from_index&.dig('_source', 'completed')
+      source = load_from_index&.dig('_source')&.with_indifferent_access || {}
+      current_state = source['state']&.with_indifferent_access || {}
+      completed = source['completed']
 
-      client.index index: index_name, type: '_doc', id: version, body: { completed: completed, state: load_state.merge(state) }
+      source.delete(:state)
+      body = source.merge(state: current_state.merge(state), completed: completed)
+
+      client.index index: index_name, refresh: true, type: '_doc', id: version, body: body
     end
 
     def started?
@@ -37,8 +38,10 @@ module Elastic
 
     def load_from_index
       client.get(index: index_name, id: version)
+    rescue Elasticsearch::Transport::Transport::Errors::NotFound
+      nil # do not report index not found errors
     rescue StandardError => e
-      logger.error("[Elastic::MigrationRecord]: #{e.class}: #{e.message}")
+      logger.error(build_structured_payload(message: "[#{self.class.name}]: #{e.class}: #{e.message}"))
       nil
     end
 
@@ -50,27 +53,103 @@ module Elastic
       !!load_state&.dig('halted')
     end
 
-    def halt!(additional_options = {})
+    def failed?
+      !!load_state&.dig('failed')
+    end
+
+    def previous_attempts
+      load_state[:previous_attempts].to_i
+    end
+
+    def current_attempt
+      previous_attempts + 1
+    end
+
+    def halt(additional_options = {})
       state = { halted: true, halted_indexing_unpaused: false }.merge(additional_options)
       save_state!(state)
+    end
+
+    def fail(additional_options = {})
+      halt(additional_options.merge(failed: true))
     end
 
     def name_for_key
       name.underscore
     end
 
-    def self.load_versions(completed:)
-      helper = Gitlab::Elastic::Helper.default
-      helper.client
-            .search(index: helper.migrations_index_name, body: { query: { term: { completed: completed } }, size: ELASTICSEARCH_SIZE })
-            .dig('hits', 'hits')
-            .map { |v| v['_id'].to_i }
-    rescue StandardError
-      []
+    def running?
+      started? && !stopped?
     end
 
-    def running?
-      started? && !halted? && !completed?
+    def stopped?
+      halted? || completed?
+    end
+
+    # Determines if a migration should be executed based on skip_if proc
+    # Skippable obsolete migrations should always be skipped
+    def skip?
+      return false unless skippable?
+      return true if obsolete?
+
+      skip_migration?
+    end
+
+    def started_at
+      started_at = load_from_index&.dig('_source', 'started_at')
+      return unless started_at
+
+      DateTime.parse(started_at)
+    end
+
+    def completed_at
+      completed_at = load_from_index&.dig('_source', 'completed_at')
+      return unless completed_at
+
+      DateTime.parse(completed_at)
+    end
+
+    def load_completed_from_index
+      load_from_index&.dig('_source', 'completed')
+    end
+
+    def method_missing(method, *args, &block)
+      if migration.respond_to?(method)
+        migration.public_send(method, *args, &block) # rubocop: disable GitlabSecurity/PublicSend
+      else
+        super
+      end
+    end
+
+    def respond_to_missing?(method, include_private = false)
+      migration.respond_to?(method) || super
+    end
+
+    def self.load_versions(completed:)
+      helper = Gitlab::Elastic::Helper.default
+      body = { query: { term: { completed: completed } }, size: ELASTICSEARCH_SIZE }
+      helper.client
+            .search(index: helper.migrations_index_name, body: body)
+            .dig('hits', 'hits')
+            .map { |v| v['_id'].to_i }
+            .sort
+    end
+
+    def self.completed_versions
+      load_versions(completed: true)
+    end
+
+    def self.current_migration
+      completed_migrations = completed_versions
+
+      # use exclude to support new migrations which do not exist in the index yet
+      Elastic::DataMigrationService # rubocop: disable CodeReuse/ServiceClass
+        .migrations(exclude_skipped: true)
+        .find { |migration| completed_migrations.exclude?(migration.version) }
+    end
+
+    def to_h(completed:)
+      { completed: completed, state: load_state, name: name }.merge(timestamps(completed: completed))
     end
 
     private

@@ -30,12 +30,11 @@ export default {
   },
   methods: {
     getSubItemValueClass(subItem) {
-      // Show dark color text only for current & upcoming dates
+      // Show dark color text only for the current date
       if (subItem.getTime() === this.$options.currentDate.getTime()) {
-        return 'label-dark label-bold';
-      } else if (subItem > this.$options.currentDate) {
-        return 'label-dark';
+        return '!gl-text-gray-900 gl-font-bold';
       }
+
       return '';
     },
     getSubItemValue(subItem) {
@@ -46,20 +45,20 @@ export default {
 </script>
 
 <template>
-  <div class="item-sublabel" data-testid="week-item-sublabel">
+  <div class="item-sublabel week-item-sublabel gl-relative gl-flex gl-pb-3">
     <span
       v-for="(subItem, index) in headerSubItems"
       :key="index"
       ref="weeklyDayCell"
       :class="getSubItemValueClass(subItem)"
-      class="sublabel-value"
+      class="sublabel-value gl-grow gl-basis-0 gl-text-center gl-font-normal gl-text-gray-700"
       data-testid="sublabel-value"
       >{{ getSubItemValue(subItem) }}</span
     >
     <span
       v-if="hasToday"
       :style="getIndicatorStyles($options.PRESET_TYPES.WEEKS, timeframeItem)"
-      class="current-day-indicator-header preset-weeks"
+      class="current-day-indicator-header preset-weeks gl-absolute gl-bottom-0 gl-rounded-full gl-bg-red-500"
     ></span>
   </div>
 </template>

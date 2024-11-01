@@ -6,8 +6,12 @@ module EE
       extend ActiveSupport::Concern
 
       prepended do
-        feature_category :epics, [:epics]
+        feature_category :portfolio_management, [:epics]
+        feature_category :team_planning, [:iterations]
+        feature_category :wiki, [:wikis]
+        urgency :medium, [:epics, :iterations]
         feature_category :vulnerability_management, [:vulnerabilities]
+        urgency :low, [:vulnerabilities]
       end
 
       def epics
@@ -17,11 +21,25 @@ module EE
         )
       end
 
+      def wikis
+        render json: autocomplete_service.wikis
+      end
+
+      def iterations
+        return render_404 unless group.licensed_feature_available?(:iterations)
+
+        render json: iteration_serializer.represent(autocomplete_service.iterations)
+      end
+
       def vulnerabilities
         render json: vulnerability_serializer.represent(autocomplete_service.vulnerabilities, parent_group: group)
       end
 
       private
+
+      def iteration_serializer
+        ::Autocomplete::IterationSerializer.new
+      end
 
       def vulnerability_serializer
         GroupVulnerabilityAutocompleteSerializer.new

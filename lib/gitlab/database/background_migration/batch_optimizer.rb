@@ -17,10 +17,11 @@ module Gitlab
       class BatchOptimizer
         # Target time efficiency for a job
         # Time efficiency is defined as: job duration / interval
-        TARGET_EFFICIENCY = (0.9..0.95).freeze
+        TARGET_EFFICIENCY = (0.9..0.95)
 
         # Lower and upper bound for the batch size
-        ALLOWED_BATCH_SIZE = (1_000..2_000_000).freeze
+        MIN_BATCH_SIZE = 1_000
+        MAX_BATCH_SIZE = 2_000_000
 
         # Limit for the multiplier of the batch size
         MAX_MULTIPLIER = 1.2
@@ -40,12 +41,16 @@ module Gitlab
         end
 
         def optimize!
-          return unless Feature.enabled?(:optimize_batched_migrations, type: :ops, default_enabled: :yaml)
+          return unless Feature.enabled?(:optimize_batched_migrations, type: :ops)
 
-          if multiplier = batch_size_multiplier
-            migration.batch_size = (migration.batch_size * multiplier).to_i.clamp(ALLOWED_BATCH_SIZE)
-            migration.save!
-          end
+          multiplier = batch_size_multiplier
+          return if multiplier.nil?
+
+          max_batch = migration.max_batch_size || MAX_BATCH_SIZE
+          min_batch = [max_batch, MIN_BATCH_SIZE].min
+
+          migration.batch_size = (migration.batch_size * multiplier).to_i.clamp(min_batch, max_batch)
+          migration.save!
         end
 
         private

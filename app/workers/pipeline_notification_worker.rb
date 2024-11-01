@@ -3,13 +3,12 @@
 class PipelineNotificationWorker # rubocop:disable Scalability/IdempotentWorker
   include ApplicationWorker
 
-  data_consistency :always
-
   sidekiq_options retry: 3
   include PipelineQueue
 
   urgency :high
   worker_resource_boundary :cpu
+  data_consistency :delayed
 
   def perform(pipeline_id, args = {})
     case args
@@ -24,6 +23,7 @@ class PipelineNotificationWorker # rubocop:disable Scalability/IdempotentWorker
 
     pipeline = Ci::Pipeline.find_by_id(pipeline_id)
     return unless pipeline
+    return if pipeline.user&.blocked?
 
     NotificationService.new.pipeline_finished(pipeline, ref_status: ref_status, recipients: recipients)
   end

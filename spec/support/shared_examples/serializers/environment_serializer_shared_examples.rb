@@ -6,8 +6,13 @@ RSpec.shared_examples 'avoid N+1 on environments serialization' do
     control = ActiveRecord::QueryRecorder.new { serialize(grouping: true) }
 
     create_environment_with_associations(project)
+    create_environment_with_associations(project)
 
-    expect { serialize(grouping: true) }.not_to exceed_query_limit(control.count)
+    # See issue: https://gitlab.com/gitlab-org/gitlab/-/issues/363317
+    # See also: https://gitlab.com/gitlab-org/gitlab/-/issues/373151
+    relax_count = 4
+
+    expect { serialize(grouping: true) }.not_to exceed_query_limit(control).with_threshold(relax_count)
   end
 
   it 'avoids N+1 database queries without grouping', :request_store do
@@ -16,8 +21,13 @@ RSpec.shared_examples 'avoid N+1 on environments serialization' do
     control = ActiveRecord::QueryRecorder.new { serialize(grouping: false) }
 
     create_environment_with_associations(project)
+    create_environment_with_associations(project)
 
-    expect { serialize(grouping: false) }.not_to exceed_query_limit(control.count)
+    # See issue: https://gitlab.com/gitlab-org/gitlab/-/issues/363317
+    # See also: https://gitlab.com/gitlab-org/gitlab/-/issues/373151
+    relax_count = 5
+
+    expect { serialize(grouping: false) }.not_to exceed_query_limit(control).with_threshold(relax_count)
   end
 
   it 'does not preload for environments that does not exist in the page', :request_store do
@@ -35,10 +45,10 @@ RSpec.shared_examples 'avoid N+1 on environments serialization' do
   end
 
   def serialize(grouping:, query: nil)
-    query ||= { page: 1, per_page: 1 }
+    query ||= { page: 1, per_page: 20 }
     request = double(url: "#{Gitlab.config.gitlab.url}:8080/api/v4/projects?#{query.to_query}", query_parameters: query)
 
-    EnvironmentSerializer.new(current_user: user, project: project).yield_self do |serializer|
+    EnvironmentSerializer.new(current_user: user, project: project).then do |serializer|
       serializer.within_folders if grouping
       serializer.with_pagination(request, spy('response'))
       serializer.represent(Environment.where(project: project))

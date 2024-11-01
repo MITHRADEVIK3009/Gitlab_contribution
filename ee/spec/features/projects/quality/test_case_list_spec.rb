@@ -2,13 +2,13 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Test Cases', :js do
+RSpec.describe 'Test cases', :js, feature_category: :quality_management do
   let_it_be(:user) { create(:user) }
   let_it_be(:project) { create(:project, :repository) }
   let_it_be(:label) { create(:label, project: project, title: 'bug') }
   let_it_be(:test_case1) { create(:quality_test_case, project: project, author: user, created_at: 5.days.ago, updated_at: 2.days.ago, labels: [label]) }
   let_it_be(:test_case2) { create(:quality_test_case, project: project, author: user, created_at: 6.days.ago, updated_at: 2.days.ago) }
-  let_it_be(:test_case3) { create(:quality_test_case, project: project, author: user, created_at: 7.days.ago, updated_at: 2.days.ago) }
+  let_it_be(:test_case_confidential) { create(:quality_test_case, project: project, author: user, created_at: 7.days.ago, updated_at: 2.days.ago, confidential: true) }
   let_it_be(:test_case_archived) { create(:quality_test_case, project: project, author: user, created_at: 7.days.ago, updated_at: 2.days.ago, state: :closed) }
 
   before do
@@ -49,9 +49,8 @@ RSpec.describe 'Test Cases', :js do
         expect(page).to have_selector('.gl-search-box-by-click')
         expect(page.find('.gl-filtered-search-term-input')[:placeholder]).to eq('Search test cases')
 
-        expect(page).to have_selector('.sort-dropdown-container')
-        page.find('.sort-dropdown-container button.gl-dropdown-toggle').click
-        expect(page.find('.sort-dropdown-container')).to have_selector('li', count: 2)
+        click_button 'Created date'
+        expect(page).to have_selector('[role="option"]', count: 2)
       end
     end
 
@@ -66,6 +65,8 @@ RSpec.describe 'Test Cases', :js do
     end
 
     context 'open tab' do
+      let(:confidential_icon_selector) { '[data-testid="eye-slash-icon"]' }
+
       it 'shows list of all open test cases' do
         page.within('.issuable-list-container .issuable-list') do
           expect(page).to have_selector('li.issue', count: 3)
@@ -74,12 +75,18 @@ RSpec.describe 'Test Cases', :js do
 
       it 'shows test cases title and metadata' do
         page.within('.issuable-list-container .issuable-list li.issue', match: :first) do
-          expect(page.find('.issue-title')).to have_content(test_case1.title)
-          expect(page.find('.issuable-reference')).to have_content("##{test_case1.iid}")
-          expect(page.find('.issuable-info')).to have_link(label.title, href: "?label_name[]=#{label.title}")
-          expect(page.find('.issuable-authored')).to have_content('created 5 days ago by')
-          expect(page.find('.author')).to have_content(user.name)
-          expect(page.find('div.issuable-updated-at')).to have_content('updated 2 days ago')
+          expect(page).not_to have_selector(confidential_icon_selector)
+          expect(page).to have_link(test_case1.title)
+          expect(page).to have_text("##{test_case1.iid}")
+          expect(page).to have_link(label.title, href: "?label_name[]=#{label.title}")
+          expect(page).to have_text("created 5 days ago by #{user.name}")
+          expect(page).to have_text('updated 2 days ago')
+        end
+      end
+
+      it 'shows confidential icon for confidential test case' do
+        page.within(".issuable-list-container .issuable-list #issuable_#{test_case_confidential.id}") do
+          expect(page).to have_selector(confidential_icon_selector)
         end
       end
     end

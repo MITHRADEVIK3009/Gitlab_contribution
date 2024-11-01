@@ -2,17 +2,21 @@
 
 require 'spec_helper'
 
-RSpec.describe Sidebars::Projects::Menus::AnalyticsMenu do
-  let_it_be(:project) { create(:project, :repository) }
+RSpec.describe Sidebars::Projects::Menus::AnalyticsMenu, feature_category: :navigation do
+  let_it_be_with_refind(:project) { create(:project, :repository) }
+  let_it_be(:guest) do
+    create(:user, guest_of: project)
+  end
 
-  let(:user) { project.owner }
-  let(:context) { Sidebars::Projects::Context.new(current_user: user, container: project, current_ref: project.repository.root_ref) }
+  let(:owner) { project.first_owner }
+  let(:current_user) { owner }
+  let(:context) { Sidebars::Projects::Context.new(current_user: current_user, container: project, current_ref: project.repository.root_ref) }
 
   subject { described_class.new(context) }
 
   describe '#render?' do
     context 'whe user cannot read analytics' do
-      let(:user) { nil }
+      let(:current_user) { nil }
 
       it 'returns false' do
         expect(subject.render?).to be false
@@ -79,7 +83,7 @@ RSpec.describe Sidebars::Projects::Menus::AnalyticsMenu do
       end
 
       describe 'when the user does not have access' do
-        let(:user) { nil }
+        let(:current_user) { guest }
 
         specify { is_expected.to be_nil }
       end
@@ -98,8 +102,14 @@ RSpec.describe Sidebars::Projects::Menus::AnalyticsMenu do
         specify { is_expected.to be_nil }
       end
 
+      describe 'when a user does not have access to repository graphs' do
+        let(:current_user) { guest }
+
+        specify { is_expected.to be_nil }
+      end
+
       describe 'when the user does not have access' do
-        let(:user) { nil }
+        let(:current_user) { nil }
 
         specify { is_expected.to be_nil }
       end
@@ -111,7 +121,35 @@ RSpec.describe Sidebars::Projects::Menus::AnalyticsMenu do
       specify { is_expected.not_to be_nil }
 
       describe 'when the user does not have access' do
-        let(:user) { nil }
+        let(:current_user) { nil }
+
+        specify { is_expected.to be_nil }
+      end
+
+      describe 'when issues are disabled' do
+        before do
+          project.issues_enabled = false
+          project.save!
+        end
+
+        specify { is_expected.not_to be_nil }
+      end
+
+      describe 'when merge requests are disabled' do
+        before do
+          project.merge_requests_enabled = false
+          project.save!
+        end
+
+        specify { is_expected.not_to be_nil }
+      end
+
+      describe 'when the issues and merge requests are disabled' do
+        before do
+          project.issues_enabled = false
+          project.merge_requests_enabled = false
+          project.save!
+        end
 
         specify { is_expected.to be_nil }
       end

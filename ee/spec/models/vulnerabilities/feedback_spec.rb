@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Vulnerabilities::Feedback do
+RSpec.describe Vulnerabilities::Feedback, feature_category: :vulnerability_management do
   it {
     is_expected.to(
       define_enum_for(:feedback_type)
@@ -10,6 +10,7 @@ RSpec.describe Vulnerabilities::Feedback do
       .with_prefix(:for)
     )
   }
+
   it { is_expected.to define_enum_for(:category) }
   it { is_expected.to define_enum_for(:dismissal_reason) }
 
@@ -20,16 +21,19 @@ RSpec.describe Vulnerabilities::Feedback do
     it { is_expected.to belong_to(:issue) }
     it { is_expected.to belong_to(:merge_request) }
     it { is_expected.to belong_to(:pipeline).class_name('Ci::Pipeline').with_foreign_key('pipeline_id') }
+    it { is_expected.to belong_to(:finding).with_primary_key('uuid').class_name('Vulnerabilities::Finding').with_foreign_key('finding_uuid') }
+    it { is_expected.to belong_to(:security_finding).with_primary_key('uuid').class_name('Security::Finding').with_foreign_key('finding_uuid') }
   end
 
   describe 'validations' do
+    let_it_be(:project) { create(:project) }
+
     it { is_expected.to validate_presence_of(:project) }
     it { is_expected.to validate_presence_of(:author) }
     it { is_expected.to validate_presence_of(:feedback_type) }
     it { is_expected.to validate_presence_of(:category) }
     it { is_expected.to validate_presence_of(:project_fingerprint) }
-
-    let_it_be(:project) { create(:project) }
+    it { is_expected.to validate_length_of(:comment).is_at_most(50_000) }
 
     context 'pipeline is nil' do
       let(:feedback) { build(:vulnerability_feedback, project: project, pipeline_id: nil) }
@@ -62,13 +66,13 @@ RSpec.describe Vulnerabilities::Feedback do
       let(:feedback) { build(:vulnerability_feedback, project: project, pipeline: pipeline) }
 
       it 'is invalid' do
-        expect(feedback.project_id).not_to eq(feedback.pipeline_id)
+        expect(feedback.project_id).not_to eq(pipeline.project_id)
         expect(feedback).not_to be_valid
       end
     end
 
     context 'comment is set' do
-      let(:feedback) { build(:vulnerability_feedback, project: project, comment: 'a comment' ) }
+      let(:feedback) { build(:vulnerability_feedback, project: project, comment: 'a comment') }
 
       it 'validates presence of comment_timestamp' do
         expect(feedback).to validate_presence_of(:comment_timestamp)
@@ -97,7 +101,7 @@ RSpec.describe Vulnerabilities::Feedback do
 
         context 'when pipeline is assigned to feedback' do
           before do
-            feedback.update(pipeline: pipeline)
+            feedback.update!(pipeline: pipeline)
           end
 
           context 'when pipeline was updated less than 5 minutes ago' do
@@ -127,7 +131,7 @@ RSpec.describe Vulnerabilities::Feedback do
               end
 
               it 'does not raise an error' do
-                expect {subject}.not_to raise_error
+                expect { subject }.not_to raise_error
               end
             end
           end
@@ -159,6 +163,15 @@ RSpec.describe Vulnerabilities::Feedback do
     end
   end
 
+  describe '.by_finding_uuid' do
+    let(:feedback_1) { create(:vulnerability_feedback) }
+    let(:feedback_2) { create(:vulnerability_feedback) }
+
+    subject { described_class.by_finding_uuid([feedback_2.finding_uuid]) }
+
+    it { is_expected.to eq([feedback_2]) }
+  end
+
   describe '.with_category' do
     it 'filters by category' do
       described_class.categories.each do |category, _|
@@ -186,26 +199,6 @@ RSpec.describe Vulnerabilities::Feedback do
 
       expect(feedback.length).to eq 1
       expect(feedback.first.feedback_type).to eq 'issue'
-    end
-  end
-
-  # TODO remove once filtered data has been cleaned
-  describe '::only_valid_feedback' do
-    let(:project) { create(:project) }
-    let(:pipeline) { create(:ci_pipeline, project: project) }
-
-    let!(:feedback) { create(:vulnerability_feedback, :dismissal, :sast, project: project, pipeline: pipeline) }
-    let!(:invalid_feedback) do
-      feedback = build(:vulnerability_feedback, project: project, pipeline: create(:ci_pipeline))
-
-      feedback.save(validate: false)
-    end
-
-    it 'filters out invalid feedback' do
-      feedback_records = described_class.only_valid_feedback
-
-      expect(feedback_records.length).to eq 1
-      expect(feedback_records.first).to eq feedback
     end
   end
 
@@ -241,15 +234,21 @@ RSpec.describe Vulnerabilities::Feedback do
     let(:project) { create(:project, :public, :repository, namespace: group) }
     let(:user) { create(:user) }
     let(:pipeline) { create(:ci_pipeline, project: project) }
+    let(:finding_uuid) { SecureRandom.uuid }
+    let(:project_fingerprint) { '418291a26024a1445b23fe64de9380cdcdfd1fa8' }
 
     let(:feedback_params) do
       {
-        feedback_type: 'dismissal', pipeline_id: pipeline.id, category: 'sast',
-        project_fingerprint: '418291a26024a1445b23fe64de9380cdcdfd1fa8',
+        finding_uuid: finding_uuid,
+        feedback_type: 'dismissal',
+        pipeline_id: pipeline.id,
+        category: 'sast',
+        project_fingerprint: project_fingerprint,
         author: user,
         vulnerability_data: {
           category: 'sast',
-          priority: 'Low', line: '41',
+          priority: 'Low',
+          line: '41',
           file: 'subdir/src/main/java/com/gitlab/security_products/tests/App.java',
           cve: '818bf5dacb291e15d9e6dc3c5ac32178:PREDICTABLE_RANDOM',
           name: 'Predictable pseudorandom number generator',
@@ -262,56 +261,23 @@ RSpec.describe Vulnerabilities::Feedback do
     context 'when params are valid' do
       subject(:feedback) { described_class.find_or_init_for(feedback_params) }
 
-      before do
-        feedback.project = project
-      end
-
-      it 'inits the feedback' do
-        is_expected.to be_new_record
-      end
-
-      it 'finds the existing feedback' do
-        feedback.save!
-
-        existing_feedback = described_class.find_or_init_for(feedback_params)
-
-        expect(existing_feedback).to eq(feedback)
-      end
-
-      context 'when a finding_uuid is provided' do
-        let(:finding) { create(:vulnerabilities_finding) }
-        let(:feedback_params_with_finding) { feedback_params.merge(finding_uuid: finding.uuid) }
-
-        subject(:feedback) { described_class.find_or_init_for(feedback_params_with_finding) }
-
-        it 'sets finding_uuid' do
-          feedback.save!
-
-          expect(feedback.finding_uuid).to eq(finding.uuid)
+      context 'when there is no record for the given params' do
+        it 'inits the feedback' do
+          is_expected.to have_attributes(id: nil, finding_uuid: finding_uuid, feedback_type: 'dismissal', category: 'sast', author: user)
         end
       end
 
-      context 'when the finding_uuid provided is nil' do
-        let(:finding) { create(:vulnerabilities_finding) }
-        let(:feedback_params_with_finding) { feedback_params.merge(finding_uuid: nil) }
+      context 'when there is a record for the given params' do
+        context 'when the existing record matches by finding_uuid' do
+          let!(:existing_feedback) { create(:vulnerability_feedback, :dismissal, finding_uuid: finding_uuid, project_fingerprint: 'foo') }
 
-        subject(:feedback) { described_class.find_or_init_for(feedback_params_with_finding) }
-
-        it 'sets finding_uuid as nil' do
-          feedback.save!
-
-          expect(feedback.finding_uuid).to be_nil
+          it { is_expected.to eq(existing_feedback) }
         end
-      end
 
-      context 'when attempting to save duplicate' do
-        it 'raises ActiveRecord::RecordInvalid' do
-          duplicate = described_class.find_or_init_for(feedback_params)
-          duplicate.project = project
+        context 'when the existing record does not match by finding uuid' do
+          let!(:existing_feedback) { create(:vulnerability_feedback, :dismissal, finding_uuid: nil, project_fingerprint: project_fingerprint) }
 
-          feedback.save!
-
-          expect { duplicate.save! }.to raise_error(ActiveRecord::RecordInvalid)
+          it { is_expected.to eq(existing_feedback) }
         end
       end
     end
@@ -331,35 +297,47 @@ RSpec.describe Vulnerabilities::Feedback do
     end
   end
 
-  describe '#occurrence_key' do
-    let(:project) { create(:project) }
-    let(:category) { 'sast' }
-    let(:project_fingerprint) { Digest::SHA1.hexdigest('foo') }
-    let(:feedback) { build(:vulnerability_feedback, project: project, category: category, project_fingerprint: project_fingerprint) }
-
-    subject { feedback.finding_key }
-
-    it { is_expected.to eq({ project_id: project.id, category: category, project_fingerprint: project_fingerprint }) }
+  context 'loose foreign key on vulnerability_feedback.pipeline_id' do
+    it_behaves_like 'cleanup by a loose foreign key' do
+      let!(:parent) { create(:ci_pipeline) }
+      let!(:model) { create(:vulnerability_feedback, project: parent.project, pipeline: parent) }
+    end
   end
 
-  describe '#finding' do
-    let_it_be(:feedback) { create(:vulnerability_feedback) }
-
-    subject { feedback.finding }
-
-    context 'when the is no finding persisted' do
-      it { is_expected.to be_nil }
+  context 'with loose foreign key on vulnerability_feedback.merge_request_id' do
+    it_behaves_like 'cleanup by a loose foreign key' do
+      let_it_be(:parent) { create(:merge_request) }
+      let_it_be(:model) { create(:vulnerability_feedback, merge_request: parent) }
     end
+  end
 
-    context 'when there is a persisted finding' do
-      let!(:finding) do
-        create(:vulnerabilities_finding,
-               project: feedback.project,
-               report_type: feedback.category,
-               project_fingerprint: feedback.project_fingerprint)
-      end
+  context 'with loose foreign key on vulnerability_feedback.comment_author_id' do
+    it_behaves_like 'cleanup by a loose foreign key' do
+      let_it_be(:parent) { create(:user) }
+      let_it_be(:model) { create(:vulnerability_feedback, comment_author: parent) }
+      let_it_be(:lfk_column) { :comment_author_id }
+    end
+  end
 
-      it { is_expected.to eq(finding) }
+  context 'with loose foreign key on vulnerability_feedback.author_id' do
+    it_behaves_like 'cleanup by a loose foreign key' do
+      let_it_be(:parent) { create(:user) }
+      let_it_be(:model) { create(:vulnerability_feedback, author: parent) }
+      let_it_be(:lfk_column) { :author_id }
+    end
+  end
+
+  context 'with loose foreign key on vulnerability_feedback.issue_id' do
+    it_behaves_like 'cleanup by a loose foreign key' do
+      let_it_be(:parent) { create(:issue) }
+      let_it_be(:model) { create(:vulnerability_feedback, issue: parent) }
+    end
+  end
+
+  context 'with loose foreign key on vulnerability_feedback.project_id' do
+    it_behaves_like 'cleanup by a loose foreign key' do
+      let_it_be(:parent) { create(:project) }
+      let_it_be(:model) { create(:vulnerability_feedback, project: parent) }
     end
   end
 end

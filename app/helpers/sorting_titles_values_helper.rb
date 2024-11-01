@@ -1,6 +1,10 @@
 # frozen_string_literal: true
 
 module SortingTitlesValuesHelper
+  SORT_NAME = 'name_asc'
+  SORT_UPDATED_OLDEST = 'updated_asc'
+  SORT_UPDATED_RECENT = 'updated_desc'
+
   # Titles.
   def sort_title_created_date
     s_('SortOptions|Created date')
@@ -38,6 +42,18 @@ module SortingTitlesValuesHelper
     s_('SortOptions|Merged earlier')
   end
 
+  def sort_title_closed_date
+    s_('SortOptions|Closed date')
+  end
+
+  def sort_title_closed_recently
+    s_('SortOptions|Closed recently')
+  end
+
+  def sort_title_closed_earlier
+    s_('SortOptions|Closed earlier')
+  end
+
   def sort_title_largest_group
     s_('SortOptions|Largest group')
   end
@@ -47,7 +63,7 @@ module SortingTitlesValuesHelper
   end
 
   def sort_title_latest_activity
-    s_('SortOptions|Last updated')
+    _('Updated date')
   end
 
   def sort_title_milestone
@@ -72,6 +88,14 @@ module SortingTitlesValuesHelper
 
   def sort_title_name_desc
     s_('SortOptions|Name, descending')
+  end
+
+  def sort_title_version_desc
+    s_('SortOptions|Latest version')
+  end
+
+  def sort_title_version_asc
+    s_('SortOptions|Oldest version')
   end
 
   def sort_title_oldest_activity
@@ -115,7 +139,7 @@ module SortingTitlesValuesHelper
   end
 
   def sort_title_recently_updated
-    s_('SortOptions|Last updated')
+    _('Updated date')
   end
 
   def sort_title_start_date_later
@@ -124,6 +148,10 @@ module SortingTitlesValuesHelper
 
   def sort_title_start_date_soon
     s_('SortOptions|Start soon')
+  end
+
+  def sort_title_title
+    s_('SortOptions|Title')
   end
 
   def sort_title_upvotes
@@ -162,6 +190,10 @@ module SortingTitlesValuesHelper
     s_('SortOptions|Expired date')
   end
 
+  def sort_title_relevance
+    s_('SortOptions|Relevance')
+  end
+
   # Values.
   def sort_value_created_date
     'created_date'
@@ -197,6 +229,18 @@ module SortingTitlesValuesHelper
 
   def sort_value_merged_earlier
     'merged_at_asc'
+  end
+
+  def sort_value_closed_date
+    'closed_at'
+  end
+
+  def sort_value_closed_recently
+    'closed_at_desc'
+  end
+
+  def sort_value_closed_earlier
+    'closed_at_asc'
   end
 
   def sort_value_largest_group
@@ -247,6 +291,14 @@ module SortingTitlesValuesHelper
     'updated_asc'
   end
 
+  def sort_value_version_asc
+    'version_asc'
+  end
+
+  def sort_value_version_desc
+    'version_desc'
+  end
+
   def sort_value_popularity
     'popularity'
   end
@@ -283,6 +335,14 @@ module SortingTitlesValuesHelper
     'start_date_asc'
   end
 
+  def sort_value_title
+    'title_asc'
+  end
+
+  def sort_value_title_desc
+    'title_desc'
+  end
+
   def sort_value_upvotes
     'upvotes_desc'
   end
@@ -317,6 +377,10 @@ module SortingTitlesValuesHelper
 
   def sort_value_expire_date
     'expired_asc'
+  end
+
+  def sort_value_relevance
+    'relevance'
   end
 end
 

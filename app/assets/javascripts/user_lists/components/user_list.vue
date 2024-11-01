@@ -6,6 +6,7 @@ import {
   GlLoadingIcon,
   GlModalDirective as GlModal,
 } from '@gitlab/ui';
+// eslint-disable-next-line no-restricted-imports
 import { mapActions, mapState } from 'vuex';
 import { s__, __ } from '~/locale';
 import { states, ADD_USER_MODAL_ID } from '../constants/show';
@@ -38,13 +39,13 @@ export default {
     ),
     userIdLabel: s__('UserLists|User IDs'),
     userIdColumnHeader: s__('UserLists|User ID'),
-    errorMessage: __('Something went wrong on our end. Please try again!'),
+    errorMessage: __('Unable to load user list. Reload the page and try again.'),
     editButtonLabel: s__('UserLists|Edit'),
   },
   classes: {
     headerClasses: [
-      'gl-display-flex',
-      'gl-justify-content-space-between',
+      'gl-flex',
+      'gl-justify-between',
       'gl-pb-5',
       'gl-border-b-1',
       'gl-border-b-solid',
@@ -53,9 +54,9 @@ export default {
     tableHeaderClasses: commonTableClasses.join(' '),
     tableRowClasses: [
       ...commonTableClasses,
-      'gl-display-flex',
-      'gl-justify-content-space-between',
-      'gl-align-items-center',
+      'gl-flex',
+      'gl-justify-between',
+      'gl-items-center',
     ].join(' '),
   },
   ADD_USER_MODAL_ID,
@@ -105,7 +106,7 @@ export default {
           <gl-button
             v-gl-modal="$options.ADD_USER_MODAL_ID"
             data-testid="add-users"
-            variant="success"
+            variant="confirm"
           >
             {{ $options.translations.addUserButtonLabel }}
           </gl-button>
@@ -137,6 +138,7 @@ export default {
         :title="$options.translations.emptyStateTitle"
         :description="$options.translations.emptyStateDescription"
         :svg-path="emptyStatePath"
+        :svg-height="150"
       />
     </div>
   </div>

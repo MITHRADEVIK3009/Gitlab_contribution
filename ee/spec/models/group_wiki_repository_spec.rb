@@ -24,18 +24,25 @@ RSpec.describe GroupWikiRepository, :geo do
   describe 'Geo Replication' do
     include EE::GeoHelpers
 
-    let(:node) { create(:geo_node) }
+    let(:node) { create(:geo_node, :secondary) }
 
     before do
       stub_current_geo_node(node)
     end
 
+    include_examples 'a replicable model with a separate table for verification state' do
+      let_it_be(:group) { create(:group) }
+
+      let(:verifiable_model_record) { build(:group_wiki_repository, group: group) }
+      let(:unverifiable_model_record) { nil }
+    end
+
     context 'with root group and subgroup wikis' do
-      let_it_be(:root_group) { create(:group) }
-      let_it_be(:subgroup) { create(:group, parent: root_group) }
-      let_it_be(:root_group_wiki_repository) { create(:group_wiki_repository, group: root_group) }
-      let_it_be(:subgroup_wiki_repository) { create(:group_wiki_repository, group: subgroup) }
-      let_it_be(:broken_wiki_repository) { create(:group_wiki_repository, shard_name: 'broken') }
+      let_it_be_with_refind(:root_group) { create(:group) }
+      let_it_be_with_refind(:subgroup) { create(:group, parent: root_group) }
+      let_it_be_with_refind(:root_group_wiki_repository) { create(:group_wiki_repository, group: root_group) }
+      let_it_be_with_refind(:subgroup_wiki_repository) { create(:group_wiki_repository, group: subgroup) }
+      let_it_be_with_refind(:broken_wiki_repository) { create(:group_wiki_repository, shard_name: 'broken') }
 
       describe '#in_replicables_for_current_secondary?' do
         it 'all returns true if all are replicated' do
@@ -70,9 +77,6 @@ RSpec.describe GroupWikiRepository, :geo do
           it 'returns true for groups in the shard' do
             expect(root_group_wiki_repository.in_replicables_for_current_secondary?).to be true
             expect(subgroup_wiki_repository.in_replicables_for_current_secondary?).to be true
-          end
-
-          it 'returns false for group wiki repositories not in an included shard' do
             expect(broken_wiki_repository.in_replicables_for_current_secondary?).to be false
           end
         end
@@ -80,29 +84,32 @@ RSpec.describe GroupWikiRepository, :geo do
 
       describe '#replicables_for_current_secondary' do
         it 'returns all group wiki repositories without selective sync' do
-          expect(described_class.replicables_for_current_secondary(1..described_class.last.id)).to match_array([
-            root_group_wiki_repository,
-            subgroup_wiki_repository,
-            broken_wiki_repository
-          ])
+          expect(described_class.replicables_for_current_secondary(1..described_class.last.id)).to match_array(
+            [
+              root_group_wiki_repository,
+              subgroup_wiki_repository,
+              broken_wiki_repository
+            ])
         end
 
         context 'with selective sync by namespace' do
           it 'returns group wiki repositories that belong to the namespaces and descendants' do
             node.update!(selective_sync_type: 'namespaces', namespaces: [root_group])
 
-            expect(described_class.replicables_for_current_secondary(1..described_class.last.id)).to match_array([
-              root_group_wiki_repository,
-              subgroup_wiki_repository
-            ])
+            expect(described_class.replicables_for_current_secondary(1..described_class.last.id)).to match_array(
+              [
+                root_group_wiki_repository,
+                subgroup_wiki_repository
+              ])
           end
 
           it 'returns group wiki repositories that belong to the namespace' do
             node.update!(selective_sync_type: 'namespaces', namespaces: [subgroup])
 
-            expect(described_class.replicables_for_current_secondary(1..described_class.last.id)).to match_array([
-              subgroup_wiki_repository
-            ])
+            expect(described_class.replicables_for_current_secondary(1..described_class.last.id)).to match_array(
+              [
+                subgroup_wiki_repository
+              ])
           end
         end
 
@@ -110,10 +117,11 @@ RSpec.describe GroupWikiRepository, :geo do
           it 'returns group wiki repositories that belong to the shards' do
             node.update!(selective_sync_type: 'shards', selective_sync_shards: ['default'])
 
-            expect(described_class.replicables_for_current_secondary(1..described_class.last.id)).to match_array([
-              root_group_wiki_repository,
-              subgroup_wiki_repository
-            ])
+            expect(described_class.replicables_for_current_secondary(1..described_class.last.id)).to match_array(
+              [
+                root_group_wiki_repository,
+                subgroup_wiki_repository
+              ])
           end
         end
 

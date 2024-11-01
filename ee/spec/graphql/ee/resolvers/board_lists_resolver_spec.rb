@@ -6,7 +6,7 @@ RSpec.describe Resolvers::BoardListsResolver do
   include GraphqlHelpers
 
   let_it_be(:user)          { create(:user) }
-  let_it_be(:project)       { create(:project, creator_id: user.id, namespace: user.namespace ) }
+  let_it_be(:project)       { create(:project, creator_id: user.id, namespace: user.namespace) }
   let_it_be(:group)         { create(:group, :private) }
   let_it_be(:project_milestone) { create(:milestone, project: project) }
   let_it_be(:group_milestone)   { create(:milestone, group: group) }
@@ -27,8 +27,8 @@ RSpec.describe Resolvers::BoardListsResolver do
     it 'returns a list of board lists' do
       lists = resolve_board_lists
 
-      expect(lists.count).to eq 3
-      expect(lists.map(&:list_type)).to eq %w(closed assignee milestone)
+      expect(lists.count).to eq 4
+      expect(lists.map(&:list_type)).to eq %w[backlog closed assignee milestone]
     end
   end
 
@@ -50,9 +50,8 @@ RSpec.describe Resolvers::BoardListsResolver do
 
   def resolve_board_lists(args: {}, current_user: user)
     context = GraphQL::Query::Context.new(
-      query: OpenStruct.new(schema: nil),
-      values: { current_user: current_user },
-      object: nil
+      query: query_double(schema: nil),
+      values: { current_user: current_user }
     )
 
     resolve(described_class, obj: board, args: args, ctx: context)

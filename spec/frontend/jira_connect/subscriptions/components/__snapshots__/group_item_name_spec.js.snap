@@ -2,16 +2,16 @@
 
 exports[`GroupItemName template matches the snapshot 1`] = `
 <div
-  class="gl-display-flex gl-align-items-center"
+  class="gl-flex gl-items-center"
 >
   <gl-icon-stub
     class="gl-mr-3"
-    name="folder-o"
+    name="folder"
     size="16"
+    variant="current"
   />
-   
   <div
-    class="gl-display-none gl-flex-shrink-0 gl-sm-display-flex gl-mr-3"
+    class="gl-hidden gl-mr-3 gl-shrink-0 sm:gl-flex"
   >
     <gl-avatar-stub
       alt="avatar"
@@ -22,19 +22,15 @@ exports[`GroupItemName template matches the snapshot 1`] = `
       src="avatar.png"
     />
   </div>
-   
   <div>
     <span
-      class="gl-mr-3 gl-text-gray-900! gl-font-weight-bold"
+      class="!gl-text-gray-900 gl-font-bold gl-mr-3"
     >
-      
       Gitlab Org
-    
     </span>
-     
     <div>
       <p
-        class="gl-mt-2! gl-mb-0 gl-text-gray-600"
+        class="!gl-mt-2 gl-mb-0 gl-text-gray-600"
       >
         Open source software to collaborate on code
       </p>

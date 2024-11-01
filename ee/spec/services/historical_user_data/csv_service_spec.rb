@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe HistoricalUserData::CsvService do
+RSpec.describe HistoricalUserData::CsvService, feature_category: :user_management do
   subject(:csv) { CSV.parse(csv_service.generate) }
 
   let_it_be(:csv_service) { described_class.new(HistoricalData.all) }
@@ -32,7 +32,12 @@ RSpec.describe HistoricalUserData::CsvService do
       end
 
       it 'shows the license key' do
-        expect(csv[0][1]).to eq(current_license.data)
+        license = create(:license, data: current_license.data.gsub("\n", "\r\n"))
+
+        allow(License).to receive(:current).and_return(license)
+
+        expect(license.data).not_to eq(license.normalized_data)
+        expect(csv[0][1]).to eq(license.normalized_data)
       end
     end
 
@@ -52,7 +57,7 @@ RSpec.describe HistoricalUserData::CsvService do
       end
 
       it 'shows the license start date' do
-        expect(csv[2][1]).to eq(license_start_date.to_s(:csv))
+        expect(csv[2][1]).to eq(license_start_date.to_fs(:csv))
       end
     end
 
@@ -62,7 +67,7 @@ RSpec.describe HistoricalUserData::CsvService do
       end
 
       it 'shows the license end date' do
-        expect(csv[3][1]).to eq(license_end_date.to_s(:csv))
+        expect(csv[3][1]).to eq(license_end_date.to_fs(:csv))
       end
     end
 
@@ -82,8 +87,15 @@ RSpec.describe HistoricalUserData::CsvService do
       end
 
       it 'shows the CSV generation time' do
-        expect(csv[5][1]).to eq(datetime.to_s(:csv))
+        expect(csv[5][1]).to eq(datetime.utc.to_fs(:csv))
       end
+    end
+  end
+
+  context 'Empty Row' do
+    it 'adds an empty row between the License Information Header and the User Count Table' do
+      expect(csv[6][0]).to eq('')
+      expect(csv[6][1]).to eq('')
     end
   end
 
@@ -97,16 +109,16 @@ RSpec.describe HistoricalUserData::CsvService do
     end
 
     it 'shows the header for the user counts table' do
-      expect(csv[7]).to contain_exactly('Date', 'Active User Count')
+      expect(csv[7]).to contain_exactly('Date', 'Billable User Count')
     end
 
     it 'includes proper values for each column type', :aggregate_failures do
       expect(csv[8]).to contain_exactly(
-        historical_datum.recorded_at.to_s(:db),
+        historical_datum.recorded_at.utc.to_fs(:csv),
         historical_datum.active_user_count.to_s
       )
       expect(csv[9]).to contain_exactly(
-        historical_datum2.recorded_at.to_s(:db),
+        historical_datum2.recorded_at.utc.to_fs(:csv),
         historical_datum2.active_user_count.to_s
       )
     end

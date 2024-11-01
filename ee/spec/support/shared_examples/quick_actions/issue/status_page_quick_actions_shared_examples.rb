@@ -4,7 +4,7 @@ RSpec.shared_examples 'status page quick actions' do
   describe '/publish' do
     let_it_be(:status_page_setting) { create(:status_page_setting, :enabled, project: project) }
 
-    let(:user) { project.owner }
+    let(:user) { project.first_owner }
 
     before do
       stub_licensed_features(status_page: true)
@@ -41,7 +41,7 @@ RSpec.shared_examples 'status page quick actions' do
         wait_for_requests
 
         expect(page).to have_content('Published issue')
-        expect(page).to have_content("#{user.username} published this issue to the status page")
+        expect(page).to have_content("#{user.name} published this issue to the status page")
       end
     end
 
@@ -51,7 +51,7 @@ RSpec.shared_examples 'status page quick actions' do
 
         add_note('/publish')
 
-        expect(page).not_to have_content("#{user.username} published this issue to the status page")
+        expect(page).not_to have_content("#{user.name} published this issue to the status page")
         expect(page).to have_content('Failed to publish issue on status page.')
       end
     end

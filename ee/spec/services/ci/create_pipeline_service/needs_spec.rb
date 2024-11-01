@@ -2,11 +2,11 @@
 
 require 'spec_helper'
 
-RSpec.describe Ci::CreatePipelineService do
-  let_it_be(:downstream_project) { create(:project, name: 'project', namespace: create(:namespace, name: 'some')) }
+RSpec.describe Ci::CreatePipelineService, feature_category: :pipeline_composition do
+  let_it_be(:downstream_project) { create(:project, path: 'project', namespace: create(:namespace, path: 'some')) }
 
   let(:project) { create(:project, :repository) }
-  let(:user) { project.owner }
+  let(:user) { project.first_owner }
   let(:service) { described_class.new(project, user, { ref: 'refs/heads/master' }) }
 
   let(:config) do
@@ -90,6 +90,7 @@ RSpec.describe Ci::CreatePipelineService do
 
   context 'with cross pipeline artifacts' do
     let!(:dependency) { create(:ci_build, :success, name: 'dependency', project: downstream_project) }
+    let!(:job_artifact) { create(:ci_job_artifact, :dotenv, job: dependency, accessibility: 'public') }
     let!(:dependency_variable) { create(:ci_job_variable, :dotenv_source, job: dependency) }
 
     let(:config) do
@@ -115,13 +116,31 @@ RSpec.describe Ci::CreatePipelineService do
       stub_licensed_features(cross_project_pipelines: true)
     end
 
-    it 'has dependencies and variables', :aggregate_failures do
-      pipeline = create_pipeline!
-      job = pipeline.builds.first
+    shared_examples 'job with dependencies and variables' do
+      it 'has dependencies and variables', :aggregate_failures do
+        pipeline = create_pipeline!
+        job = pipeline.builds.first
 
-      expect(job).to be_present
-      expect(job.all_dependencies).to include(dependency)
-      expect(job.scoped_variables.to_hash).to include(dependency_variable.key => dependency_variable.value)
+        expect(job).to be_present
+        expect(job.all_dependencies).to include(dependency)
+        expect(job.scoped_variables.to_hash).to include(dependency_variable.key => dependency_variable.value)
+      end
+    end
+
+    context 'when feature is available through license' do
+      before do
+        stub_licensed_features(cross_project_pipelines: true)
+      end
+
+      it_behaves_like 'job with dependencies and variables'
+    end
+
+    context 'when feature is available through usage ping features' do
+      before do
+        stub_usage_ping_features(true)
+      end
+
+      it_behaves_like 'job with dependencies and variables'
     end
   end
 

@@ -1,6 +1,6 @@
 #import "~/graphql_shared/fragments/author.fragment.graphql"
 #import "~/graphql_shared/fragments/label.fragment.graphql"
-#import "~/graphql_shared/fragments/pageInfo.fragment.graphql"
+#import "~/graphql_shared/fragments/page_info.fragment.graphql"
 
 query projectIssues(
   $projectPath: ID!
@@ -16,6 +16,7 @@ query projectIssues(
   $nextPageCursor: String = ""
 ) {
   project(fullPath: $projectPath) {
+    id
     name
     issueStatusCounts(
       types: $types
@@ -40,12 +41,15 @@ query projectIssues(
       before: $prevPageCursor
     ) {
       nodes {
+        id
         iid
         title
         description
         createdAt
         updatedAt
         webUrl
+        type
+        confidential
         author {
           ...Author
         }

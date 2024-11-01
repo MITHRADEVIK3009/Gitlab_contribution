@@ -37,16 +37,16 @@ module Gitlab
         project = project_member.project || Project.unscoped.find(project_member.source_id)
 
         {
-          project_name:                 project.name,
-          project_path:                 project.path,
-          project_path_with_namespace:  project.full_path,
-          project_id:                   project.id,
-          user_username:                project_member.user.username,
-          user_name:                    project_member.user.name,
-          user_email:                   project_member.user.email,
-          user_id:                      project_member.user.id,
-          access_level:                 project_member.human_access,
-          project_visibility:           project.visibility
+          project_name: project.name,
+          project_path: project.path,
+          project_path_with_namespace: project.full_path,
+          project_id: project.id,
+          user_username: project_member.user.username,
+          user_name: project_member.user.name,
+          user_email: project_member.user.webhook_email,
+          user_id: project_member.user.id,
+          access_level: project_member.human_access,
+          project_visibility: project.visibility
         }
       end
 
@@ -58,6 +58,10 @@ module Gitlab
                         'user_remove_from_team'
                       when :update
                         'user_update_for_team'
+                      when :request
+                        'user_access_request_to_project'
+                      when :revoke
+                        'user_access_request_revoked_for_project'
                       end
         { event_name: event_name }
       end

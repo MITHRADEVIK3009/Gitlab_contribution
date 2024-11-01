@@ -66,7 +66,7 @@ RSpec.describe Gitlab::StatusPage::Storage::S3Client, :aws_s3 do
 
   describe '#recursive_delete' do
     let(:key_prefix) { 'key_prefix/' }
-    let(:aws_client) { client.send('client') }
+    let(:aws_client) { client.send(:client) }
 
     subject(:result) { client.recursive_delete(key_prefix) }
 
@@ -168,7 +168,7 @@ RSpec.describe Gitlab::StatusPage::Storage::S3Client, :aws_s3 do
   end
 
   def error_message(error_class, **args)
-    %{Error occurred "Aws::S3::Errors::#{error_class}" } \
+    %(Error occurred "Aws::S3::Errors::#{error_class}" ) \
       "for bucket #{bucket_name.inspect}. Arguments: #{args.inspect}"
   end
 
@@ -182,7 +182,7 @@ RSpec.describe Gitlab::StatusPage::Storage::S3Client, :aws_s3 do
     }
   end
 
-  def list_objects_data(key_list:, next_continuation_token:, is_truncated: )
+  def list_objects_data(key_list:, next_continuation_token:, is_truncated:)
     contents = key_list.map { |key| Aws::S3::Types::Object.new(key: key) }
     Aws::S3::Types::ListObjectsV2Output.new(
       contents: contents,

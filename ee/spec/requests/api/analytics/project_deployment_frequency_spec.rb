@@ -2,20 +2,20 @@
 
 require 'spec_helper'
 
-RSpec.describe API::Analytics::ProjectDeploymentFrequency do
+RSpec.describe API::Analytics::ProjectDeploymentFrequency, feature_category: :value_stream_management do
   let_it_be(:group) { create(:group, :private) }
   let_it_be(:project) { create(:project, :repository, namespace: group) }
   let_it_be(:prod) { create(:environment, project: project, name: "prod") }
   let_it_be(:dev) { create(:environment, project: project, name: "dev") }
   let_it_be(:anonymous_user) { create(:user) }
-  let_it_be(:reporter) { create(:user).tap { |u| project.add_reporter(u) } }
+  let_it_be(:reporter) { create(:user, reporter_of: project) }
 
   def make_deployment(finished_at, env)
     create(:deployment,
-           status: :success,
-           project: project,
-           environment: env,
-           finished_at: finished_at)
+      status: :success,
+      project: project,
+      environment: env,
+      finished_at: finished_at)
   end
 
   let_it_be(:deployment_2020_01_01) { make_deployment(DateTime.new(2020, 1, 1), prod) }
@@ -130,10 +130,11 @@ RSpec.describe API::Analytics::ProjectDeploymentFrequency do
     end
 
     it 'returns the expected deployment frequencies' do
-      expect(response.parsed_body).to eq([
-        { "from" => "2020-02-01", "to" => "2020-03-01", "value" => 4 },
-        { "from" => "2020-03-01", "to" => "2020-04-01", "value" => 4 }
-      ])
+      expect(response.parsed_body).to eq(
+        [
+          { "from" => "2020-02-01", "to" => "2020-03-01", "value" => 4 },
+          { "from" => "2020-03-01", "to" => "2020-04-01", "value" => 4 }
+        ])
     end
   end
 
@@ -148,16 +149,17 @@ RSpec.describe API::Analytics::ProjectDeploymentFrequency do
     end
 
     it 'returns the expected deployment frequencies' do
-      expect(response.parsed_body).to eq([
-        { "from" => "2020-02-01", "to" => "2020-02-02", "value" => 1 },
-        { "from" => "2020-02-02", "to" => "2020-02-03", "value" => 1 },
-        { "from" => "2020-02-04", "to" => "2020-02-05", "value" => 1 },
-        { "from" => "2020-02-05", "to" => "2020-02-06", "value" => 1 },
-        { "from" => "2020-03-01", "to" => "2020-03-02", "value" => 1 },
-        { "from" => "2020-03-02", "to" => "2020-03-03", "value" => 1 },
-        { "from" => "2020-03-04", "to" => "2020-03-05", "value" => 1 },
-        { "from" => "2020-03-05", "to" => "2020-03-06", "value" => 1 }
-      ])
+      expect(response.parsed_body).to eq(
+        [
+          { "from" => "2020-02-01", "to" => "2020-02-02", "value" => 1 },
+          { "from" => "2020-02-02", "to" => "2020-02-03", "value" => 1 },
+          { "from" => "2020-02-04", "to" => "2020-02-05", "value" => 1 },
+          { "from" => "2020-02-05", "to" => "2020-02-06", "value" => 1 },
+          { "from" => "2020-03-01", "to" => "2020-03-02", "value" => 1 },
+          { "from" => "2020-03-02", "to" => "2020-03-03", "value" => 1 },
+          { "from" => "2020-03-04", "to" => "2020-03-05", "value" => 1 },
+          { "from" => "2020-03-05", "to" => "2020-03-06", "value" => 1 }
+        ])
     end
   end
 

@@ -2,22 +2,27 @@
 import {
   GlEmptyState,
   GlLoadingIcon,
-  GlDropdown,
-  GlDropdownItem,
+  GlCollapsibleListbox,
   GlButton,
   GlTooltipDirective,
   GlIcon,
   GlAlert,
 } from '@gitlab/ui';
 import { GlColumnChart } from '@gitlab/ui/dist/charts';
-import dateFormat from 'dateformat';
+// eslint-disable-next-line no-restricted-imports
 import { mapState, mapActions, mapGetters } from 'vuex';
 import { dateFormats } from '~/analytics/shared/constants';
+import { getDataZoomOption } from '~/analytics/shared/utils';
+import dateFormat from '~/lib/dateformat';
 import { beginOfDayTime, endOfDayTime } from '~/lib/utils/datetime_utility';
+import UrlSync from '~/vue_shared/components/url_sync.vue';
 import featureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import Scatterplot from '../../shared/components/scatterplot.vue';
-import urlSyncMixin from '../../shared/mixins/url_sync_mixin';
-import { chartKeys } from '../constants';
+import {
+  chartKeys,
+  defaultMaxColumnChartItemsPerPage,
+  maxColumnChartItemsPerPage,
+} from '../constants';
 import MetricChart from './metric_chart.vue';
 import MergeRequestTable from './mr_table.vue';
 
@@ -25,8 +30,7 @@ export default {
   components: {
     GlEmptyState,
     GlLoadingIcon,
-    GlDropdown,
-    GlDropdownItem,
+    GlCollapsibleListbox,
     GlColumnChart,
     GlButton,
     GlIcon,
@@ -34,11 +38,12 @@ export default {
     MetricChart,
     Scatterplot,
     MergeRequestTable,
+    UrlSync,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
   },
-  mixins: [featureFlagsMixin(), urlSyncMixin],
+  mixins: [featureFlagsMixin()],
   props: {
     emptyStateSvgPath: {
       type: String,
@@ -47,11 +52,6 @@ export default {
     noAccessSvgPath: {
       type: String,
       required: true,
-    },
-    hideGroupDropDown: {
-      type: Boolean,
-      required: false,
-      default: false,
     },
   },
   data() {
@@ -68,15 +68,23 @@ export default {
       'milestoneTitle',
       'startDate',
       'endDate',
+      'notMilestoneTitle',
+      'notAuthorUsername',
+      'notLabelName',
     ]),
-    ...mapState('table', ['isLoadingTable', 'mergeRequests', 'pageInfo', 'columnMetric']),
+    ...mapState('table', [
+      'isLoadingTable',
+      'mergeRequests',
+      'pageInfo',
+      'columnMetric',
+      'sortField',
+    ]),
     ...mapGetters(['getMetricTypes']),
     ...mapGetters('charts', [
       'chartLoading',
       'chartErrorCode',
       'chartHasData',
       'getColumnChartData',
-      'getColumnChartDatazoomOption',
       'getScatterPlotMainData',
       'getScatterPlotMedianData',
       'getMetricLabel',
@@ -92,8 +100,10 @@ export default {
       'sortTooltipTitle',
       'tableSortOptions',
       'columnMetricLabel',
-      'isSelectedSortField',
     ]),
+    tableSortOptionsListBoxItems() {
+      return this.tableSortOptions?.map(({ key, label }) => ({ value: key, text: label })) || [];
+    },
     showAppContent() {
       return this.groupNamespace && !this.hasNoAccessError;
     },
@@ -108,13 +118,16 @@ export default {
     },
     query() {
       return {
-        group_id: !this.hideGroupDropDown ? this.groupNamespace : null,
+        group_id: this.groupNamespace,
         project_id: this.projectPath,
         author_username: this.authorUsername,
         'label_name[]': this.labelName,
         milestone_title: this.milestoneTitle,
         merged_after: `${dateFormat(this.startDate, dateFormats.isoDate)}${beginOfDayTime}`,
         merged_before: `${dateFormat(this.endDate, dateFormats.isoDate)}${endOfDayTime}`,
+        'not[author_username]': this.notAuthorUsername,
+        'not[milestone_title]': this.notMilestoneTitle,
+        'not[label_name][]': this.notLabelName,
       };
     },
   },
@@ -131,6 +144,10 @@ export default {
       this.updateSelectedItems({ chartKey: this.chartKeys.main, item: itemValue });
     },
     getColumnChartOption(chartKey) {
+      const totalItems = this.getColumnChartData(chartKey).length;
+      const maxItemsPerPage = maxColumnChartItemsPerPage[chartKey]
+        ? maxColumnChartItemsPerPage[chartKey]
+        : defaultMaxColumnChartItemsPerPage;
       return {
         yAxis: {
           axisLabel: {
@@ -138,7 +155,7 @@ export default {
           },
           minInterval: 1,
         },
-        ...this.getColumnChartDatazoomOption(chartKey),
+        ...getDataZoomOption({ totalItems, maxItemsPerPage }),
       };
     },
   },
@@ -172,12 +189,12 @@ export default {
       "
     />
     <template v-if="showAppContent">
-      <div class="d-flex justify-content-between">
+      <div class="justify-content-between gl-flex">
         <h4>{{ s__('ProductivityAnalytics|Merge Requests') }}</h4>
         <gl-button
           v-if="isFilteringByDaysToMerge"
           ref="clearChartFiltersBtn"
-          class="btn-link float-right"
+          class="btn-link gl-float-right"
           type="button"
           variant="default"
           @click="resetMainChartSelection()"
@@ -196,7 +213,9 @@ export default {
         :chart-data="getColumnChartData(chartKeys.main)"
       >
         <gl-column-chart
-          :bars="[{ name: 'full', data: getColumnChartData(chartKeys.main) }]"
+          :bars="/* eslint-disable @gitlab/vue-no-new-non-primitive-in-template */ [
+            { name: 'full', data: getColumnChartData(chartKeys.main) },
+          ] /* eslint-enable @gitlab/vue-no-new-non-primitive-in-template */"
           :option="getColumnChartOption(chartKeys.main)"
           :y-axis-title="__('Merge requests')"
           :x-axis-title="__('Days')"
@@ -247,7 +266,9 @@ export default {
               "
             >
               <gl-column-chart
-                :bars="[{ name: 'full', data: getColumnChartData(chartKeys.timeBasedHistogram) }]"
+                :bars="/* eslint-disable @gitlab/vue-no-new-non-primitive-in-template */ [
+                  { name: 'full', data: getColumnChartData(chartKeys.timeBasedHistogram) },
+                ] /* eslint-enable @gitlab/vue-no-new-non-primitive-in-template */"
                 :option="getColumnChartOption(chartKeys.timeBasedHistogram)"
                 :y-axis-title="s__('ProductivityAnalytics|Merge requests')"
                 :x-axis-title="s__('ProductivityAnalytics|Hours')"
@@ -273,7 +294,9 @@ export default {
               "
             >
               <gl-column-chart
-                :bars="[{ name: 'full', data: getColumnChartData(chartKeys.commitBasedHistogram) }]"
+                :bars="/* eslint-disable @gitlab/vue-no-new-non-primitive-in-template */ [
+                  { name: 'full', data: getColumnChartData(chartKeys.commitBasedHistogram) },
+                ] /* eslint-enable @gitlab/vue-no-new-non-primitive-in-template */"
                 :option="getColumnChartOption(chartKeys.commitBasedHistogram)"
                 :y-axis-title="s__('ProductivityAanalytics|Merge requests')"
                 :x-axis-title="getMetricLabel(chartKeys.commitBasedHistogram)"
@@ -283,39 +306,27 @@ export default {
           </div>
 
           <div
-            class="js-mr-table-sort d-flex flex-column flex-md-row align-items-md-center justify-content-between mb-2"
+            class="js-mr-table-sort flex-column flex-md-row align-items-md-center justify-content-between mb-2 gl-flex"
           >
             <h5>{{ s__('ProductivityAnalytics|List') }}</h5>
             <div
               v-if="showMergeRequestTable"
-              class="d-flex flex-column flex-md-row align-items-md-center"
+              class="flex-column flex-md-row align-items-md-center gl-flex"
             >
-              <strong class="mr-2">{{ __('Sort by') }}</strong>
-              <div class="d-flex">
-                <gl-dropdown
-                  class="mr-2 flex-grow"
+              <strong class="gl-mr-3">{{ __('Sort by') }}</strong>
+              <div class="gl-flex">
+                <gl-collapsible-listbox
+                  block
+                  class="gl-mr-3 gl-grow"
+                  fluid-width
+                  is-check-centered
+                  placement="bottom-end"
                   toggle-class="dropdown-menu-toggle"
-                  :text="sortFieldDropdownLabel"
-                >
-                  <gl-dropdown-item
-                    v-for="metric in tableSortOptions"
-                    :key="metric.key"
-                    active-class="is-active"
-                    class="w-100"
-                    @click="setSortField(metric.key)"
-                  >
-                    <span class="d-flex">
-                      <gl-icon
-                        class="flex-shrink-0 gl-mr-2"
-                        :class="{
-                          invisible: !isSelectedSortField(metric.key),
-                        }"
-                        name="mobile-issue-close"
-                      />
-                      {{ metric.label }}
-                    </span>
-                  </gl-dropdown-item>
-                </gl-dropdown>
+                  :selected="sortField"
+                  :toggle-text="sortFieldDropdownLabel"
+                  :items="tableSortOptionsListBoxItems"
+                  @select="setSortField"
+                />
                 <gl-button
                   v-gl-tooltip.hover
                   :title="sortTooltipTitle"
@@ -330,7 +341,7 @@ export default {
         </div>
 
         <div class="js-mr-table">
-          <gl-loading-icon v-if="isLoadingTable" size="md" class="my-4 py-4" />
+          <gl-loading-icon v-if="isLoadingTable" size="lg" class="my-4 py-4" />
           <merge-request-table
             v-if="showMergeRequestTable"
             :merge-requests="mergeRequests"
@@ -347,5 +358,6 @@ export default {
         </div>
       </template>
     </template>
+    <url-sync :query="query" url-params-update-strategy="set" />
   </div>
 </template>

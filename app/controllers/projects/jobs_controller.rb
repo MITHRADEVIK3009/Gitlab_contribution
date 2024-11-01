@@ -1,54 +1,59 @@
 # frozen_string_literal: true
 
 class Projects::JobsController < Projects::ApplicationController
+  include Ci::AuthBuildTrace
   include SendFileUpload
   include ContinueParams
+  include ProjectStatsRefreshConflictsGuard
 
-  before_action :find_job_as_build, except: [:index, :play]
-  before_action :find_job_as_processable, only: [:play]
-  before_action :authorize_read_build_trace!, only: [:trace, :raw]
-  before_action :authorize_read_build!
+  urgency :low, [:index, :show, :trace, :retry, :play, :cancel, :unschedule, :erase, :viewer, :raw, :test_report_summary]
+
+  before_action :find_job_as_build, except: [:index, :play, :retry, :show]
+  before_action :find_job_as_processable, only: [:play, :retry, :show]
+  before_action :authorize_read_build_trace!, only: [:trace, :viewer, :raw]
+  before_action :authorize_read_build!, except: [:test_report_summary]
+  before_action :authorize_read_build_report_results!, only: [:test_report_summary]
   before_action :authorize_update_build!,
-    except: [:index, :show, :status, :raw, :trace, :erase]
+    except: [:index, :show, :viewer, :raw, :trace, :erase, :cancel, :unschedule, :test_report_summary]
+  before_action :authorize_cancel_build!, only: [:cancel]
   before_action :authorize_erase_build!, only: [:erase]
   before_action :authorize_use_build_terminal!, only: [:terminal, :terminal_websocket_authorize]
   before_action :verify_api_request!, only: :terminal_websocket_authorize
   before_action :authorize_create_proxy_build!, only: :proxy_websocket_authorize
   before_action :verify_proxy_request!, only: :proxy_websocket_authorize
-  before_action :push_jobs_table_vue, only: [:index]
-
-  before_action do
-    push_frontend_feature_flag(:infinitely_collapsible_sections, @project, default_enabled: :yaml)
-  end
-
+  before_action :reject_if_build_artifacts_size_refreshing!, only: [:erase]
+  before_action :push_filter_by_name, only: [:index]
   layout 'project'
 
   feature_category :continuous_integration
+  urgency :low
 
-  def index
-    # We need all builds for tabs counters
-    @all_builds = Ci::JobsFinder.new(current_user: current_user, project: @project).execute
+  def index; end
 
-    @scope = params[:scope]
-    @builds = Ci::JobsFinder.new(current_user: current_user, project: @project, params: params).execute
-    @builds = @builds.eager_load_everything
-    @builds = @builds.page(params[:page]).per(30).without_count
-  end
-
-  # rubocop: disable CodeReuse/ActiveRecord
   def show
+    if @build.instance_of?(::Ci::Bridge)
+      redirect_to project_pipeline_path(@build.downstream_pipeline.project, @build.downstream_pipeline.id)
+    end
+
     respond_to do |format|
       format.html
       format.json do
         Gitlab::PollingInterval.set_header(response, interval: 10_000)
 
-        render json: BuildSerializer
+        render json: Ci::JobSerializer
           .new(project: @project, current_user: @current_user)
-          .represent(@build, {}, BuildDetailsEntity)
+          .represent(
+            @build.present(current_user: current_user),
+            {
+              # Pipeline will show all failed builds by default if not using disable_failed_builds
+              disable_coverage: true,
+              disable_failed_builds: true
+            },
+            BuildDetailsEntity
+          )
       end
     end
   end
-  # rubocop: enable CodeReuse/ActiveRecord
 
   def trace
     @build.trace.being_watched! if @build.running?
@@ -74,10 +79,19 @@ class Projects::JobsController < Projects::ApplicationController
   end
 
   def retry
-    return respond_422 unless @build.retryable?
+    Gitlab::QueryLimiting.disable!('https://gitlab.com/gitlab-org/gitlab/-/issues/424184')
 
-    build = Ci::Build.retry(@build, current_user)
-    redirect_to build_path(build)
+    response = Ci::RetryJobService.new(project, current_user).execute(@build)
+
+    if response.success?
+      if @build.is_a?(::Ci::Build)
+        redirect_to build_path(response[:job])
+      else
+        head :ok
+      end
+    else
+      respond_422
+    end
   end
 
   def play
@@ -93,45 +107,44 @@ class Projects::JobsController < Projects::ApplicationController
   end
 
   def cancel
-    return respond_422 unless @build.cancelable?
+    service_response = Ci::BuildCancelService.new(@build, current_user).execute
 
-    @build.cancel
-
-    if continue_params[:to]
-      redirect_to continue_params[:to]
+    if service_response.success?
+      destination = continue_params[:to].presence || builds_project_pipeline_path(@project, @build.pipeline.id)
+      redirect_to destination
+    elsif service_response.http_status == :forbidden
+      access_denied!
     else
-      redirect_to builds_project_pipeline_path(@project, @build.pipeline.id)
+      head service_response.http_status
     end
   end
 
   def unschedule
-    return respond_422 unless @build.scheduled?
+    service_response = Ci::BuildUnscheduleService.new(@build, current_user).execute
 
-    @build.unschedule!
-    redirect_to build_path(@build)
-  end
-
-  def status
-    render json: BuildSerializer
-      .new(project: @project, current_user: @current_user)
-      .represent_status(@build)
+    if service_response.success?
+      redirect_to build_path(@build)
+    elsif service_response.http_status == :forbidden
+      access_denied!
+    else
+      head service_response.http_status
+    end
   end
 
   def erase
-    if @build.erase(erased_by: current_user)
-      redirect_to project_job_path(project, @build),
-                notice: _("Job has been successfully erased!")
+    service_response = Ci::BuildEraseService.new(@build, current_user).execute
+
+    if service_response.success?
+      redirect_to project_job_path(project, @build), notice: _("Job has been successfully erased!")
     else
-      respond_422
+      head service_response.http_status
     end
   end
 
   def raw
-    if trace_artifact_file
+    if @build.trace.archived?
       workhorse_set_content_type!
-      send_upload(trace_artifact_file,
-                  send_params: raw_send_params,
-                  redirect_params: raw_redirect_params)
+      send_upload(@build.job_artifacts_trace.file, send_params: raw_send_params, redirect_params: raw_redirect_params, proxy: params[:proxy])
     else
       @build.trace.read do |stream|
         if stream.file?
@@ -149,8 +162,23 @@ class Projects::JobsController < Projects::ApplicationController
     end
   end
 
-  def terminal
+  def viewer; end
+
+  def test_report_summary
+    return not_found unless @build.report_results.present?
+
+    summary = Gitlab::Ci::Reports::TestReportSummary.new(@build.report_results)
+
+    respond_to do |format|
+      format.json do
+        render json: TestReportSummarySerializer
+                       .new(project: project, current_user: @current_user)
+                       .represent(summary)
+      end
+    end
   end
+
+  def terminal; end
 
   # GET .../terminal.ws : implemented in gitlab-workhorse
   def terminal_websocket_authorize
@@ -164,32 +192,30 @@ class Projects::JobsController < Projects::ApplicationController
 
   private
 
-  def authorize_read_build_trace!
-    return if can?(current_user, :read_build_trace, @build)
+  attr_reader :build
 
-    msg = _(
-      "You must have developer or higher permissions in the associated project to view job logs when debug trace is enabled. To disable debug trace, set the 'CI_DEBUG_TRACE' variable to 'false' in your pipeline configuration or CI/CD settings. " \
-      "If you need to view this job log, a project maintainer must add you to the project with developer permissions or higher."
-    )
-    return access_denied!(msg) if @build.debug_mode?
-
-    access_denied!(_('The current user is not authorized to access the job log.'))
+  def authorize_read_build_report_results!
+    access_denied! unless can?(current_user, :read_build_report_results, build)
   end
 
   def authorize_update_build!
-    return access_denied! unless can?(current_user, :update_build, @build)
+    access_denied! unless can?(current_user, :update_build, @build)
+  end
+
+  def authorize_cancel_build!
+    access_denied! unless can?(current_user, :cancel_build, @build)
   end
 
   def authorize_erase_build!
-    return access_denied! unless can?(current_user, :erase_build, @build)
+    access_denied! unless can?(current_user, :erase_build, @build)
   end
 
   def authorize_use_build_terminal!
-    return access_denied! unless can?(current_user, :create_build_terminal, @build)
+    access_denied! unless can?(current_user, :create_build_terminal, @build)
   end
 
   def authorize_create_proxy_build!
-    return access_denied! unless can?(current_user, :create_build_service_proxy, @build)
+    access_denied! unless can?(current_user, :create_build_service_proxy, @build)
   end
 
   def verify_api_request!
@@ -213,13 +239,8 @@ class Projects::JobsController < Projects::ApplicationController
     params.permit(job_variables_attributes: %i[key secret_value])
   end
 
-  def trace_artifact_file
-    @trace_artifact_file ||= @build.job_artifacts_trace&.file
-  end
-
   def find_job_as_build
     @build = project.builds.find(params[:id])
-      .present(current_user: current_user)
   end
 
   def find_job_as_processable
@@ -240,10 +261,12 @@ class Projects::JobsController < Projects::ApplicationController
   end
 
   def build_service_specification
-    @build.service_specification(service: params['service'],
-                                 port: params['port'],
-                                 path: params['path'],
-                                 subprotocols: proxy_subprotocol)
+    @build.service_specification(
+      service: params['service'],
+      port: params['port'],
+      path: params['path'],
+      subprotocols: proxy_subprotocol
+    )
   end
 
   def proxy_subprotocol
@@ -262,7 +285,9 @@ class Projects::JobsController < Projects::ApplicationController
     ::Gitlab::Workhorse.channel_websocket(service)
   end
 
-  def push_jobs_table_vue
-    push_frontend_feature_flag(:jobs_table_vue, @project, default_enabled: :yaml)
+  def push_filter_by_name
+    push_frontend_feature_flag(:populate_and_use_build_names_table, @project)
   end
 end
+
+Projects::JobsController.prepend_mod_with('Projects::JobsController')

@@ -23,14 +23,26 @@ class UserPolicy < BasePolicy
     enable :destroy_user
     enable :update_user
     enable :update_user_status
+    enable :create_saved_replies
+    enable :update_saved_replies
+    enable :destroy_saved_replies
     enable :read_user_personal_access_tokens
     enable :read_group_count
+    enable :read_user_groups
+    enable :read_user_organizations
+    enable :read_saved_replies
+    enable :read_user_email_address
+    enable :admin_user_email_address
+    enable :make_profile_private
+    enable :read_user_preference
   end
 
   rule { default }.enable :read_user_profile
   rule { (private_profile | blocked_user | unconfirmed_user) & ~(user_is_self | admin) }.prevent :read_user_profile
   rule { user_is_self | admin }.enable :disable_two_factor
   rule { (user_is_self | admin) & ~blocked }.enable :create_user_personal_access_token
+  rule { (user_is_self | admin) & ~blocked }.enable :manage_user_personal_access_token
+  rule { (user_is_self | admin) & ~blocked }.enable :get_user_associations_count
 end
 
 UserPolicy.prepend_mod_with('UserPolicy')

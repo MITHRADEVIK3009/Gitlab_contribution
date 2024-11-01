@@ -3,7 +3,6 @@
 require 'spec_helper'
 
 RSpec.describe Banzai::Filter::CrossProjectIssuableInformationFilter do
-  include ActionView::Helpers::UrlHelper
   include FilterSpecHelper
 
   let(:user) { create(:user) }
@@ -13,18 +12,21 @@ RSpec.describe Banzai::Filter::CrossProjectIssuableInformationFilter do
 
   def create_link(issuable)
     type = issuable.class.name.underscore.downcase
-    link_to(issuable.to_reference, '',
-            class: 'gfm has-tooltip',
-            title: issuable.title,
-            data: {
-              reference_type: type,
-              "#{type}": issuable.id
-            })
+    ActionController::Base.helpers.link_to(
+      issuable.to_reference,
+      '',
+      class: 'gfm has-tooltip',
+      title: issuable.title,
+      data: {
+        reference_type: type,
+        "#{type}": issuable.id
+      }
+    )
   end
 
   context 'when the user cannot read cross project' do
     before do
-      allow(Ability).to receive(:allowed?) { false }
+      allow(Ability).to receive(:allowed?).and_return(false)
     end
 
     it 'skips links to issues within the same project' do

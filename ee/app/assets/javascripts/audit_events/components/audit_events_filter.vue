@@ -19,6 +19,11 @@ export default {
       default: () => AUDIT_FILTER_CONFIGS,
       validator: filterTokenOptionsValidator,
     },
+    viewOnly: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
   },
   data() {
     return {
@@ -58,14 +63,15 @@ export default {
 </script>
 
 <template>
-  <div class="input-group bg-white flex-grow-1" data-testid="audit-events-filter">
+  <div class="input-group gl-flex-grow gl-bg-white" data-testid="audit-events-filter">
     <gl-filtered-search
       :value="value"
       :placeholder="__('Search')"
       :clear-button-title="__('Clear')"
       :close-button-title="__('Close')"
       :available-tokens="enabledTokens"
-      class="gl-h-32 w-100"
+      :view-only="viewOnly"
+      class="gl-w-full"
       @submit="onSubmit"
       @input="onInput"
     />

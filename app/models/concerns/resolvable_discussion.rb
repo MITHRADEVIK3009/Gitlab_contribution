@@ -24,15 +24,18 @@ module ResolvableDiscussion
     )
 
     delegate :potentially_resolvable?,
-             :noteable_id,
-             :noteable_type,
-             to: :first_note
+      :noteable_id,
+      :noteable_type,
+      to: :first_note
 
-    delegate  :resolved_at,
-              :resolved_by,
-              :resolved_by_push?,
-              to: :last_resolved_note,
-              allow_nil: true
+    delegate :resolved_at,
+      :resolved_by,
+      to: :last_resolved_note,
+      allow_nil: true
+  end
+
+  def resolved_by_push?
+    !!last_resolved_note&.resolved_by_push?
   end
 
   def resolvable?
@@ -81,8 +84,7 @@ module ResolvableDiscussion
     return false unless current_user
     return false unless resolvable?
 
-    current_user == self.noteable.try(:author) ||
-      current_user.can?(:resolve_note, self.project)
+    current_user.can?(:resolve_note, self.noteable)
   end
 
   def resolve!(current_user)
@@ -94,7 +96,13 @@ module ResolvableDiscussion
   def unresolve!
     return unless resolvable?
 
-    update { |notes| notes.unresolve! }
+    update(&:unresolve!)
+  end
+
+  def clear_memoized_values
+    self.class.memoized_values.each do |name|
+      clear_memoization(name)
+    end
   end
 
   private
@@ -108,8 +116,8 @@ module ResolvableDiscussion
     # Set the notes array to the updated notes
     @notes = notes_relation.fresh.to_a # rubocop:disable Gitlab/ModuleWithInstanceVariables
 
-    self.class.memoized_values.each do |name|
-      clear_memoization(name)
-    end
+    noteable.broadcast_notes_changed
+
+    clear_memoized_values
   end
 end

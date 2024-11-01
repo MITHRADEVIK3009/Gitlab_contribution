@@ -1,21 +1,28 @@
 <script>
-import { GlButton, GlIcon, GlTooltipDirective } from '@gitlab/ui';
+import { GlButton, GlTooltipDirective, GlAnimatedTodoIcon } from '@gitlab/ui';
 import { produce } from 'immer';
-import createFlash from '~/flash';
+import { createAlert } from '~/alert';
+import { TYPE_MERGE_REQUEST } from '~/issues/constants';
 import { __, sprintf } from '~/locale';
-import { todoQueries, TodoMutationTypes, todoMutations } from '~/sidebar/constants';
-import { todoLabel } from '~/vue_shared/components/sidebar/todo_toggle//utils';
-import TodoButton from '~/vue_shared/components/sidebar/todo_toggle/todo_button.vue';
+import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import Tracking from '~/tracking';
+import { todoMutationTypes } from '../../constants';
+import { todoQueries, todoMutations } from '../../queries/constants';
+import { todoLabel } from '../../utils';
+import TodoButton from './todo_button.vue';
+
+const trackingMixin = Tracking.mixin();
 
 export default {
   components: {
     GlButton,
-    GlIcon,
     TodoButton,
+    GlAnimatedTodoIcon,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
   },
+  mixins: [glFeatureFlagsMixin(), trackingMixin],
   inject: {
     isClassicSidebar: {
       default: false,
@@ -41,6 +48,7 @@ export default {
   },
   data() {
     return {
+      todoId: null,
       loading: false,
     };
   },
@@ -55,24 +63,49 @@ export default {
           iid: String(this.issuableIid),
         };
       },
+      skip() {
+        return !this.issuableIid;
+      },
       update(data) {
         return data.workspace?.issuable?.currentUserTodos.nodes[0]?.id;
       },
       result({ data }) {
+        if (!data) {
+          return;
+        }
+
         const currentUserTodos = data.workspace?.issuable?.currentUserTodos?.nodes ?? [];
         this.todoId = currentUserTodos[0]?.id;
         this.$emit('todoUpdated', currentUserTodos.length > 0);
       },
       error() {
-        createFlash({
+        createAlert({
           message: sprintf(__('Something went wrong while setting %{issuableType} to-do item.'), {
             issuableType: this.issuableType,
           }),
         });
       },
+      subscribeToMore: {
+        document() {
+          return todoQueries[this.issuableType].subscription;
+        },
+        variables() {
+          return {
+            issuableId: this.issuableId,
+          };
+        },
+        skip() {
+          return (
+            !this.glFeatures.realtimeIssuableTodo || !todoQueries[this.issuableType].subscription
+          );
+        },
+      },
     },
   },
   computed: {
+    isMergeRequest() {
+      return this.issuableType === TYPE_MERGE_REQUEST;
+    },
     todoIdQuery() {
       return todoQueries[this.issuableType].query;
     },
@@ -90,15 +123,15 @@ export default {
     },
     todoMutationType() {
       if (this.hasTodo) {
-        return TodoMutationTypes.MarkDone;
+        return todoMutationTypes.markDone;
       }
-      return TodoMutationTypes.Create;
-    },
-    collapsedButtonIcon() {
-      return this.hasTodo ? 'todo-done' : 'todo-add';
+      return todoMutationTypes.create;
     },
     tootltipTitle() {
       return todoLabel(this.hasTodo);
+    },
+    isNotificationsTodosButtons() {
+      return this.glFeatures.notificationsTodosButtons;
     },
   },
   methods: {
@@ -125,7 +158,6 @@ export default {
               query: this.todoIdQuery,
               variables: this.todoIdQueryVariables,
             };
-
             const sourceData = store.readQuery(queryProps);
             const data = produce(sourceData, (draftState) => {
               draftState.workspace.issuable.currentUserTodos.nodes = this.hasTodo ? [] : [todo];
@@ -143,14 +175,18 @@ export default {
             },
           }) => {
             if (errors.length) {
-              createFlash({
+              createAlert({
                 message: errors[0],
               });
             }
+            this.track('click_todo', {
+              label: 'right_sidebar',
+              property: this.hasTodo,
+            });
           },
         )
         .catch(() => {
-          createFlash({
+          createAlert({
             message: sprintf(__('Something went wrong while setting %{issuableType} to-do item.'), {
               issuableType: this.issuableType,
             }),
@@ -165,31 +201,41 @@ export default {
 </script>
 
 <template>
-  <div data-testid="sidebar-todo">
+  <div data-testid="sidebar-todo" :class="{ 'inline-block': !isMergeRequest }">
     <todo-button
+      v-if="isNotificationsTodosButtons"
+      v-gl-tooltip.hover.top
+      :title="tootltipTitle"
+      :issuable-type="issuableType"
+      :issuable-id="issuableId"
+      :is-todo="hasTodo"
+      :disabled="isLoading"
+      :is-icon-button="true"
+      class="hide-collapsed"
+      @click.stop.prevent="toggleTodo"
+    >
+      <gl-animated-todo-icon :class="{ '!gl-text-blue-500': hasTodo }" :is-on="hasTodo" />
+    </todo-button>
+    <todo-button
+      v-else
       :issuable-type="issuableType"
       :issuable-id="issuableId"
       :is-todo="hasTodo"
       :loading="isLoading"
-      size="small"
+      :size="isMergeRequest ? 'medium' : 'small'"
       class="hide-collapsed"
       @click.stop.prevent="toggleTodo"
     />
     <gl-button
-      v-if="isClassicSidebar"
+      v-if="isClassicSidebar && !isMergeRequest"
+      v-gl-tooltip.left.viewport
+      :title="tootltipTitle"
       category="tertiary"
       type="reset"
-      class="sidebar-collapsed-icon sidebar-collapsed-container gl-rounded-0! gl-shadow-none!"
+      class="sidebar-collapsed-icon sidebar-collapsed-container !gl-rounded-none !gl-shadow-none"
       @click.stop.prevent="toggleTodo"
     >
-      <gl-icon
-        v-gl-tooltip.left.viewport
-        :title="tootltipTitle"
-        :size="16"
-        :class="{ 'todo-undone': hasTodo }"
-        :name="collapsedButtonIcon"
-        :aria-label="collapsedButtonIcon"
-      />
+      <gl-animated-todo-icon :is-on="hasTodo" />
     </gl-button>
   </div>
 </template>

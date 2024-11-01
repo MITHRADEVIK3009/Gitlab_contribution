@@ -2,44 +2,47 @@ import { GlModal } from '@gitlab/ui';
 import { within } from '@testing-library/dom';
 import { mount, shallowMount, createWrapper } from '@vue/test-utils';
 import { merge } from 'lodash';
+import { nextTick } from 'vue';
 import DastProfilesList from 'ee/security_configuration/dast_profiles/components/dast_profiles_list.vue';
 import { createMockDirective, getBinding } from 'helpers/vue_mock_directive';
-import { siteProfiles as profiles, policySiteProfile } from '../mocks/mock_data';
+import { siteProfiles as profiles, policySiteProfiles } from '../mocks/mock_data';
 
 const TEST_ERROR_MESSAGE = 'something went wrong';
 
 describe('EE - DastProfilesList', () => {
   let wrapper;
 
-  const createComponentFactory = (mountFn = shallowMount) => (options = {}) => {
-    const defaultProps = {
-      profiles: [],
-      tableLabel: 'Profiles Table',
-      fields: [{ key: 'profileName' }, { key: 'targetUrl' }, { key: 'validationStatus' }],
-      noProfilesMessage: 'no profiles created yet',
-      hasMorePages: false,
-      profilesPerPage: 10,
-      errorMessage: '',
-      errorDetails: [],
-      fullPath: '/namespace/project',
-    };
+  const createComponentFactory =
+    (mountFn = shallowMount) =>
+    (options = {}) => {
+      const defaultProps = {
+        profiles: [],
+        tableLabel: 'Profiles Table',
+        fields: [{ key: 'profileName' }, { key: 'targetUrl' }, { key: 'validationStatus' }],
+        noProfilesMessage: 'no profiles created yet',
+        hasMorePages: false,
+        profilesPerPage: 10,
+        errorMessage: '',
+        errorDetails: [],
+        fullPath: '/namespace/project',
+      };
 
-    wrapper = mountFn(
-      DastProfilesList,
-      merge(
-        {},
-        {
-          propsData: defaultProps,
-        },
-        options,
-        {
-          directives: {
-            GlTooltip: createMockDirective(),
+      wrapper = mountFn(
+        DastProfilesList,
+        merge(
+          {},
+          {
+            propsData: defaultProps,
           },
-        },
-      ),
-    );
-  };
+          options,
+          {
+            directives: {
+              GlTooltip: createMockDirective('gl-tooltip'),
+            },
+          },
+        ),
+      );
+    };
 
   const createComponent = createComponentFactory();
   const createFullComponent = createComponentFactory(mount);
@@ -59,13 +62,8 @@ describe('EE - DastProfilesList', () => {
   const getErrorDetails = () => withinComponent().queryByRole('list', { name: /error details/i });
   const getDeleteButtonWithin = (element) =>
     createWrapper(within(element).queryByTestId('dast-profile-delete-button'));
-  const getModal = () => wrapper.find(GlModal);
+  const getModal = () => wrapper.findComponent(GlModal);
   const getDeleteTooltip = () => wrapper.find('[data-testid="dast-profile-delete-tooltip"');
-
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
 
   describe('when loading', () => {
     const profilesPerPage = 10;
@@ -82,7 +80,7 @@ describe('EE - DastProfilesList', () => {
 
     describe('with profiles and more to load', () => {
       beforeEach(() => {
-        createComponent({
+        createFullComponent({
           propsData: {
             isLoading: true,
             profilesPerPage,
@@ -96,7 +94,7 @@ describe('EE - DastProfilesList', () => {
         expect(getAllLoadingIndicators()).toHaveLength(0);
       });
 
-      it('sets the the "load more" button into a loading state', () => {
+      it('sets the "load more" button into a loading state', () => {
         expect(getLoadMoreButton().props('loading')).toBe(true);
       });
     });
@@ -136,7 +134,8 @@ describe('EE - DastProfilesList', () => {
         expect(targetUrlCell.innerText).toContain(profile.targetUrl);
         expect(within(actionsCell).queryByTestId('dast-profile-delete-button')).not.toBe(null);
 
-        const editLink = within(actionsCell).getByRole('link', { name: /edit/i });
+        const editLink = within(actionsCell).queryByTestId('dast-edit-action');
+
         expect(editLink).not.toBe(null);
         expect(editLink.getAttribute('href')).toBe(profile.editPath);
       });
@@ -204,7 +203,7 @@ describe('EE - DastProfilesList', () => {
 
         getCurrentProfileDeleteButton().trigger('click');
 
-        await wrapper.vm.$nextTick();
+        await nextTick();
 
         expect(
           within(getModal().element).getByText(/are you sure you want to delete this profile/i),
@@ -216,7 +215,7 @@ describe('EE - DastProfilesList', () => {
 
         getCurrentProfileDeleteButton().trigger('click');
 
-        await wrapper.vm.$nextTick();
+        await nextTick();
 
         getModal().vm.$emit('ok');
 
@@ -259,15 +258,15 @@ describe('EE - DastProfilesList', () => {
 
   describe('profile referenced in a security policy', () => {
     it('disables the delete button', () => {
-      createFullComponent({ propsData: { profiles: policySiteProfile } });
+      createFullComponent({ propsData: { profiles: policySiteProfiles } });
       const disabledRow = getAllTableRows()[0];
       const deleteButton = getDeleteButtonWithin(disabledRow);
-      expect(deleteButton.attributes('disabled')).toBe('disabled');
+      expect(deleteButton.attributes('disabled')).toBeDefined();
       expect(deleteButton.attributes('aria-disabled')).toBe('true');
     });
 
     it('shows the correct tooltip text', () => {
-      createFullComponent({ propsData: { profiles: policySiteProfile } });
+      createFullComponent({ propsData: { profiles: policySiteProfiles } });
       expect(getBinding(getDeleteTooltip().element, 'gl-tooltip')).not.toBe(undefined);
       expect(getDeleteTooltip().attributes('title')).toBe(
         'This profile is currently being used in a policy.',

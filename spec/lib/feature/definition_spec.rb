@@ -25,13 +25,16 @@ RSpec.describe Feature::Definition do
     using RSpec::Parameterized::TableSyntax
 
     where(:param, :value, :result) do
+      :name            | 'colon:separated'          | /Feature flag 'colon:separated' is invalid/
+      :name            | 'space separated'          | /Feature flag 'space separated' is invalid/
+      :name            | 'ALL_CAPS'                 | /Feature flag 'ALL_CAPS' is invalid/
       :name            | nil                        | /Feature flag is missing name/
       :path            | nil                        | /Feature flag 'feature_flag' is missing path/
-      :type            | nil                        | /Feature flag 'feature_flag' is missing type/
+      :type            | nil                        | /Feature flag 'feature_flag' is missing `type`/
       :type            | 'invalid'                  | /Feature flag 'feature_flag' type 'invalid' is invalid/
       :path            | 'development/invalid.yml'  | /Feature flag 'feature_flag' has an invalid path/
-      :path            | 'invalid/feature_flag.yml' | /Feature flag 'feature_flag' has an invalid type/
-      :default_enabled | nil                        | /Feature flag 'feature_flag' is missing default_enabled/
+      :path            | 'invalid/feature_flag.yml' | /Feature flag 'feature_flag' has an invalid path/
+      :default_enabled | nil                        | /Feature flag 'feature_flag' is missing `default_enabled`/
     end
 
     with_them do
@@ -52,23 +55,22 @@ RSpec.describe Feature::Definition do
   end
 
   describe '#valid_usage!' do
-    context 'validates type' do
-      it 'raises exception for invalid type' do
-        expect { definition.valid_usage!(type_in_code: :invalid, default_enabled_in_code: false) }
-          .to raise_error(/The `type:` of `feature_flag` is not equal to config/)
-      end
+    let(:attributes) do
+      { name: 'feature_flag',
+        type: 'beta',
+        default_enabled: true }
     end
 
-    context 'validates default enabled' do
-      it 'raises exception for different value' do
-        expect { definition.valid_usage!(type_in_code: :development, default_enabled_in_code: false) }
-          .to raise_error(/The `default_enabled:` of `feature_flag` is not equal to config/)
-      end
+    let(:path) { File.join('beta', 'feature_flag.yml') }
 
-      it 'allows passing `default_enabled: :yaml`' do
-        expect { definition.valid_usage!(type_in_code: :development, default_enabled_in_code: :yaml) }
-          .not_to raise_error
-      end
+    it 'raises exception for invalid type' do
+      expected_error_message = "The given `type: :invalid` for `feature_flag` is not equal to the " \
+                               ":beta set in its definition file. Ensure to use a valid type " \
+                               "in beta/feature_flag.yml or ensure that you use a valid syntax:\n\n" \
+                               "Feature.enabled?(:my_feature_flag, project, type: :beta)\n" \
+                               "push_frontend_feature_flag(:my_feature_flag, project)\n"
+      expect { definition.valid_usage!(type_in_code: :invalid) }
+        .to raise_error(Feature::InvalidFeatureFlagError, expected_error_message)
     end
   end
 
@@ -123,6 +125,11 @@ RSpec.describe Feature::Definition do
 
     subject { described_class.send(:load_all!) }
 
+    after do
+      FileUtils.rm_rf(store1)
+      FileUtils.rm_rf(store2)
+    end
+
     it "when there's no feature flags a list of definitions is empty" do
       is_expected.to be_empty
     end
@@ -148,9 +155,12 @@ RSpec.describe Feature::Definition do
         .to raise_error(/Feature flag is missing name/)
     end
 
-    after do
-      FileUtils.rm_rf(store1)
-      FileUtils.rm_rf(store2)
+    it "when one flag has an invalid milestone it does raise exception" do
+      attributes['milestone'] = 17.1
+      write_feature_flag(store1, path, yaml_content)
+
+      expect { subject }
+        .to raise_error(/Feature flag 'feature_flag' milestone must be a string/)
     end
 
     def write_feature_flag(store, path, content)
@@ -158,6 +168,37 @@ RSpec.describe Feature::Definition do
       dir = File.dirname(path)
       FileUtils.mkdir_p(dir)
       File.write(path, content)
+    end
+  end
+
+  describe '.for_upcoming_milestone?' do
+    using RSpec::Parameterized::TableSyntax
+
+    let(:definition) do
+      described_class.new("development/enabled_feature_flag.yml",
+                          name: :enabled_feature_flag,
+                          type: 'development',
+                          milestone: milestone,
+                          default_enabled: false)
+    end
+
+    before do
+      allow(Gitlab).to receive(:version_info).and_return(Gitlab::VersionInfo.parse(current_milestone))
+    end
+
+    subject { definition.for_upcoming_milestone? }
+
+    where(:ctx, :milestone, :current_milestone, :expected) do
+      'no milestone'               | nil     | '1.0.0'   | false
+      'upcoming milestone - major' | '2.3'   | '1.9.999' | true
+      'upcoming milestone - minor' | '2.3'   | '2.2.999' | true
+      'current milestone'          | '2.3'   | '2.3.999' | true
+      'past milestone - major'     | '1.9'   | '2.3.999' | false
+      'past milestone - minor'     | '2.2'   | '2.3.999' | false
+    end
+
+    with_them do
+      it { is_expected.to be(expected) }
     end
   end
 
@@ -172,7 +213,7 @@ RSpec.describe Feature::Definition do
       it 'validates it usage' do
         expect(definition).to receive(:valid_usage!)
 
-        described_class.valid_usage!(:feature_flag, type: :development, default_enabled: false)
+        described_class.valid_usage!(:feature_flag, type: :development)
       end
     end
 
@@ -186,7 +227,7 @@ RSpec.describe Feature::Definition do
 
         it 'raises exception' do
           expect do
-            described_class.valid_usage!(:unknown_feature_flag, type: :development, default_enabled: false)
+            described_class.valid_usage!(:unknown_feature_flag, type: :development)
           end.to raise_error(/Missing feature definition for `unknown_feature_flag`/)
         end
       end
@@ -200,7 +241,7 @@ RSpec.describe Feature::Definition do
 
         it 'does not raise exception' do
           expect do
-            described_class.valid_usage!(:unknown_feature_flag, type: :development, default_enabled: false)
+            described_class.valid_usage!(:unknown_feature_flag, type: :development)
           end.not_to raise_error
         end
       end
@@ -208,18 +249,54 @@ RSpec.describe Feature::Definition do
       context 'for an unknown type' do
         it 'raises exception' do
           expect do
-            described_class.valid_usage!(:unknown_feature_flag, type: :unknown_type, default_enabled: false)
+            described_class.valid_usage!(:unknown_feature_flag, type: :unknown_type)
           end.to raise_error(/Unknown feature flag type used: `unknown_type`/)
         end
       end
     end
   end
 
-  describe '.defaul_enabled?' do
-    subject { described_class.default_enabled?(key) }
+  describe '.log_states?' do
+    using RSpec::Parameterized::TableSyntax
+
+    let(:definition) do
+      described_class.new("development/enabled_feature_flag.yml",
+                          name: :enabled_feature_flag,
+                          type: 'development',
+                          milestone: milestone,
+                          log_state_changes: log_state_change,
+                          default_enabled: false)
+    end
+
+    before do
+      stub_feature_flag_definition(:enabled_feature_flag,
+        milestone: milestone,
+        log_state_changes: log_state_change)
+
+      allow(Gitlab).to receive(:version_info).and_return(Gitlab::VersionInfo.new(10, 0, 0))
+    end
+
+    subject { described_class.log_states?(key) }
+
+    where(:ctx, :key, :milestone, :log_state_change, :expected) do
+      'When flag does not exist'                    | :no_flag              | "0.0"  | true  | false
+      'When flag is old, and logging is not forced' | :enabled_feature_flag | "0.0"  | false | false
+      'When flag is old, but logging is forced'     | :enabled_feature_flag | "0.0"  | true  | true
+      'When flag is current'                        | :enabled_feature_flag | "10.0" | true  | true
+      'Flag is upcoming'                            | :enabled_feature_flag | "10.0" | true  | true
+    end
+
+    with_them do
+      it { is_expected.to be(expected) }
+    end
+  end
+
+  describe '.default_enabled?' do
+    subject { described_class.default_enabled?(key, default_enabled_if_undefined: default_value) }
 
     context 'when feature flag exist' do
       let(:key) { definition.key }
+      let(:default_value) { nil }
 
       before do
         allow(described_class).to receive(:definitions) do
@@ -249,21 +326,33 @@ RSpec.describe Feature::Definition do
     context 'when feature flag does not exist' do
       let(:key) { :unknown_feature_flag }
 
-      context 'when on dev or test environment' do
-        it 'raises an error' do
-          expect { subject }.to raise_error(
-            Feature::InvalidFeatureFlagError,
-            "The feature flag YAML definition for 'unknown_feature_flag' does not exist")
+      context 'when passing default value' do
+        let(:default_value) { false }
+
+        it 'returns default value' do
+          expect(subject).to eq(default_value)
         end
       end
 
-      context 'when on production environment' do
-        before do
-          allow(Gitlab::ErrorTracking).to receive(:should_raise_for_dev?).and_return(false)
+      context 'when default value is undefined' do
+        let(:default_value) { nil }
+
+        context 'when on dev or test environment' do
+          it 'raises an error' do
+            expect { subject }.to raise_error(
+              Feature::InvalidFeatureFlagError,
+              "The feature flag YAML definition for 'unknown_feature_flag' does not exist")
+          end
         end
 
-        it 'returns false' do
-          expect(subject).to eq(false)
+        context 'when on production environment' do
+          before do
+            allow(Gitlab::ErrorTracking).to receive(:should_raise_for_dev?).and_return(false)
+          end
+
+          it 'returns false' do
+            expect(subject).to eq(false)
+          end
         end
       end
     end

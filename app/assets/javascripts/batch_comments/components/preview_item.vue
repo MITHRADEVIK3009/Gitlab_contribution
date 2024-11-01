@@ -1,5 +1,6 @@
 <script>
 import { GlSprintf, GlIcon } from '@gitlab/ui';
+// eslint-disable-next-line no-restricted-imports
 import { mapGetters } from 'vuex';
 import { IMAGE_DIFF_POSITION_TYPE } from '~/diffs/constants';
 import { sprintf, __ } from '~/locale';
@@ -67,6 +68,7 @@ export default {
     },
     content() {
       const el = document.createElement('div');
+      // eslint-disable-next-line no-unsanitized/property
       el.innerHTML = this.draft.note_html;
 
       return el.textContent;
@@ -101,7 +103,7 @@ export default {
   <span>
     <span class="review-preview-item-header">
       <gl-icon class="flex-shrink-0" :name="iconName" />
-      <span class="bold text-nowrap gl-align-items-center">
+      <span class="text-nowrap gl-items-center gl-font-bold">
         <span class="review-preview-item-header-text block-truncated gl-ml-2">
           {{ titleText }}
         </span>

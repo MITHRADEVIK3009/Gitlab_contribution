@@ -6,12 +6,13 @@ module API
     include PaginationParams
 
     feature_category :vulnerability_management
+    urgency :low
 
     helpers ::API::Helpers::VulnerabilitiesHelpers
 
     helpers do
       def vulnerabilities_by(project)
-        Security::VulnerabilitiesFinder.new(project).execute
+        ::Security::VulnerabilityReadsFinder.new(project).execute.as_vulnerabilities
       end
 
       def find_vulnerability!
@@ -45,10 +46,15 @@ module API
       desc 'Resolve a vulnerability' do
         success EE::API::Entities::Vulnerability
       end
+      params do
+        optional :comment,
+          type: String,
+          desc: 'Comment why vulnerability was reverted to detected (maximum 50,000 characters).'
+      end
       post ':id/resolve' do
         not_modified! if @vulnerability.resolved?
 
-        @vulnerability = ::Vulnerabilities::ResolveService.new(current_user, @vulnerability).execute
+        @vulnerability = ::Vulnerabilities::ResolveService.new(current_user, @vulnerability, params[:comment]).execute
         render_vulnerability(@vulnerability)
       end
 
@@ -65,26 +71,33 @@ module API
       desc 'Confirm a vulnerability' do
         success EE::API::Entities::Vulnerability
       end
+      params do
+        optional :comment, type: String
+      end
       post ':id/confirm' do
         not_modified! if @vulnerability.confirmed?
 
-        @vulnerability = ::Vulnerabilities::ConfirmService.new(current_user, @vulnerability).execute
+        @vulnerability = ::Vulnerabilities::ConfirmService.new(current_user, @vulnerability, params[:comment]).execute
         render_vulnerability(@vulnerability)
       end
 
       desc 'Revert a vulnerability to a detected state' do
         success EE::API::Entities::Vulnerability
       end
+      params do
+        optional :comment, type: String
+      end
       post ':id/revert' do
         not_modified! if @vulnerability.detected?
 
-        @vulnerability = ::Vulnerabilities::RevertToDetectedService.new(current_user, @vulnerability).execute
+        @vulnerability = ::Vulnerabilities::RevertToDetectedService.new(current_user, @vulnerability,
+          params[:comment]).execute
         render_vulnerability(@vulnerability)
       end
     end
 
     params do
-      requires :id, type: String, desc: 'The ID of a project'
+      requires :id, types: [String, Integer], desc: 'The ID or URL-encoded path of the project'
     end
     resource :projects, requirements: API::NAMESPACE_OR_PROJECT_REQUIREMENTS do
       desc 'Get a list of project vulnerabilities' do
@@ -110,7 +123,7 @@ module API
         requires :finding_id, type: Integer, desc: 'The id of confirmed vulnerability finding'
       end
       post ':id/vulnerabilities' do
-        authorize! :create_vulnerability, user_project
+        authorize! :admin_vulnerability, user_project
 
         vulnerability = ::Vulnerabilities::CreateService.new(
           user_project, current_user, finding_id: params[:finding_id]

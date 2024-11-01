@@ -2,8 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Admin::AuditLogs', :js do
-  include Select2Helper
+RSpec.describe 'Admin::AuditLogs', :js, feature_category: :audit_events do
   include AdminModeHelper
 
   let(:user) { create(:user) }
@@ -11,7 +10,7 @@ RSpec.describe 'Admin::AuditLogs', :js do
 
   before do
     sign_in(admin)
-    gitlab_enable_admin_mode_sign_in(admin)
+    enable_admin_mode!(admin)
   end
 
   context 'unlicensed' do
@@ -33,10 +32,10 @@ RSpec.describe 'Admin::AuditLogs', :js do
       stub_licensed_features(admin_audit_log: true)
     end
 
-    it 'has Audit Events button in head nav bar' do
+    it 'has audit events button in head nav bar' do
       visit admin_audit_logs_path
 
-      expect(page).to have_link('Audit Events', href: admin_audit_logs_path)
+      expect(page).to have_link('Audit events', href: admin_audit_logs_path)
     end
 
     describe 'release created events' do
@@ -104,6 +103,29 @@ RSpec.describe 'Admin::AuditLogs', :js do
       end
     end
 
+    describe 'instance events' do
+      let(:destination) { create(:instance_external_audit_event_destination) }
+
+      before do
+        audit_context = {
+          name: "create_instance_event_streaming_destination",
+          author: admin,
+          scope: Gitlab::Audit::InstanceScope.new,
+          target: destination,
+          message: "Create instance event streaming destination #{destination.destination_url}"
+        }
+
+        ::Gitlab::Audit::Auditor.audit(audit_context)
+
+        visit admin_audit_logs_path
+      end
+
+      it 'has instance audit event' do
+        expect(page).to have_content('gitlab_instance')
+        expect(page).to have_content('Create instance event streaming destination')
+      end
+    end
+
     describe 'filter by date' do
       let_it_be(:audit_event_1) { create(:user_audit_event, created_at: 5.days.ago) }
       let_it_be(:audit_event_2) { create(:user_audit_event, created_at: 3.days.ago) }
@@ -124,10 +146,12 @@ RSpec.describe 'Admin::AuditLogs', :js do
       end
 
       context 'create personal access token' do
+        let(:organization) { create(:organization) }
         let(:personal_access_token_params) { { name: 'Test token', impersonation: false, scopes: [:api], expires_at: Date.today + 1.month } }
         let(:personal_access_token) do
           PersonalAccessTokens::CreateService.new(
-            current_user: admin, target_user: user, params: personal_access_token_params
+            current_user: admin, target_user: user, organization_id: organization.id,
+            params: personal_access_token_params
           ).execute.payload[:personal_access_token]
         end
 
@@ -144,8 +168,10 @@ RSpec.describe 'Admin::AuditLogs', :js do
 
         context 'when creation fails' do
           before do
-            allow_any_instance_of(ServiceResponse).to receive(:success?).and_return(false)
-            allow_any_instance_of(ServiceResponse).to receive(:message).and_return('error')
+            allow_next_instance_of(ServiceResponse) do |instance|
+              allow(instance).to receive(:success?).and_return(false)
+              allow(instance).to receive(:message).and_return('error')
+            end
             personal_access_token
           end
 
@@ -173,8 +199,10 @@ RSpec.describe 'Admin::AuditLogs', :js do
           let(:message) { "Attempted to revoke personal access token with id #{personal_access_token.id} but failed with message: error" }
 
           before do
-            allow_any_instance_of(ServiceResponse).to receive(:success?).and_return(false)
-            allow_any_instance_of(ServiceResponse).to receive(:message).and_return('error')
+            allow_next_instance_of(ServiceResponse) do |instance|
+              allow(instance).to receive(:success?).and_return(false)
+              allow(instance).to receive(:message).and_return('error')
+            end
             PersonalAccessTokens::RevokeService.new(admin, token: personal_access_token).execute
           end
 
@@ -190,7 +218,7 @@ RSpec.describe 'Admin::AuditLogs', :js do
         click_link 'Impersonate'
 
         visit(new_project_path)
-        find('[data-qa-panel-name="blank_project"]').click
+        click_link 'Create blank project'
 
         fill_in(:project_name, with: 'Gotham City')
 
@@ -198,11 +226,8 @@ RSpec.describe 'Admin::AuditLogs', :js do
           click_button('Create project')
         end
 
-        wait_for('Creation to complete') do
-          page.has_content?('was successfully created', wait: 0)
-        end
-
-        click_link 'Stop impersonation'
+        visit(new_project_path)
+        click_link 'Stop impersonating'
 
         visit admin_audit_logs_path
 
@@ -219,7 +244,7 @@ RSpec.describe 'Admin::AuditLogs', :js do
       click_link type
       click_link name
 
-      find('button[type="button"]:not([name="clear"]):not([aria-label="Close"]').click
+      find('button[type="button"]:not([name="clear"]):not([aria-label="Remove"]').click
     end
 
     wait_for_requests

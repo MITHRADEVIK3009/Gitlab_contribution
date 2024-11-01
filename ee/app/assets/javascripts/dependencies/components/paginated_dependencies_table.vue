@@ -1,6 +1,9 @@
 <script>
+// eslint-disable-next-line no-restricted-imports
 import { mapActions, mapState } from 'vuex';
-import Pagination from '~/vue_shared/components/pagination_links.vue';
+import { GlKeysetPagination } from '@gitlab/ui';
+import TablePagination from '~/vue_shared/components/pagination/table_pagination.vue';
+import { setUrlParams, updateHistory } from '~/lib/utils/url_utility';
 import { DEPENDENCY_LIST_TYPES } from '../store/constants';
 import DependenciesTable from './dependencies_table.vue';
 
@@ -8,8 +11,10 @@ export default {
   name: 'PaginatedDependenciesTable',
   components: {
     DependenciesTable,
-    Pagination,
+    GlKeysetPagination,
+    TablePagination,
   },
+  inject: ['vulnerabilitiesEndpoint'],
   props: {
     namespace: {
       type: String,
@@ -25,7 +30,14 @@ export default {
       },
       shouldShowPagination() {
         const { isLoading, errorLoading, pageInfo } = this.module;
-        return Boolean(!isLoading && !errorLoading && pageInfo && pageInfo.total);
+        return Boolean(!isLoading && !errorLoading && !this.showKeysetPagination && pageInfo);
+      },
+      showKeysetPagination() {
+        const { isLoading, errorLoading, pageInfo } = this.module;
+
+        if (isLoading || errorLoading || !pageInfo) return false;
+
+        return pageInfo.hasNextPage || pageInfo.hasPreviousPage;
       },
     }),
   },
@@ -34,6 +46,16 @@ export default {
       fetchPage(dispatch, page) {
         return dispatch(`${this.namespace}/fetchDependencies`, { page });
       },
+      fetchCursorPage(dispatch, cursor) {
+        updateHistory({ url: setUrlParams({ cursor }) });
+        return dispatch(`${this.namespace}/fetchDependencies`, { cursor });
+      },
+      fetchVulnerabilities(dispatch, item) {
+        return dispatch(`${this.namespace}/fetchVulnerabilities`, {
+          item,
+          vulnerabilitiesEndpoint: this.vulnerabilitiesEndpoint,
+        });
+      },
     }),
   },
 };
@@ -41,13 +63,26 @@ export default {
 
 <template>
   <div>
-    <dependencies-table :dependencies="module.dependencies" :is-loading="module.isLoading" />
+    <dependencies-table
+      :dependencies="module.dependencies"
+      :vulnerability-info="module.vulnerabilityInfo"
+      :vulnerability-items-loading="module.vulnerabilityItemsLoading"
+      :is-loading="module.isLoading"
+      @row-click="fetchVulnerabilities"
+    />
 
-    <pagination
+    <table-pagination
       v-if="shouldShowPagination"
       :change="fetchPage"
       :page-info="module.pageInfo"
-      class="justify-content-center gl-mt-3"
+      align="center"
     />
+    <div v-if="showKeysetPagination" class="gl-mt-5 gl-text-center">
+      <gl-keyset-pagination
+        v-bind="module.pageInfo"
+        @prev="fetchCursorPage"
+        @next="fetchCursorPage"
+      />
+    </div>
   </div>
 </template>

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::ApplicationContext do
+RSpec.describe Gitlab::ApplicationContext, :request_store do
   describe '#to_lazy_hash' do
     let(:user) { build(:user) }
     let(:project) { create(:project) }
@@ -24,7 +24,7 @@ RSpec.describe Gitlab::ApplicationContext do
 
       expect(result(context))
         .to include(root_namespace: namespace.full_path,
-                    subscription_plan: 'free')
+          subscription_plan: 'free')
     end
 
     it 'falls back to a projects namespace plan when a project is passed but no namespace' do
@@ -34,8 +34,8 @@ RSpec.describe Gitlab::ApplicationContext do
 
       expect(result(context))
         .to include(project: project.full_path,
-                    root_namespace: project.full_path_components.first,
-                    subscription_plan: 'premium')
+          root_namespace: project.full_path_components.first,
+          subscription_plan: 'premium')
     end
   end
 
@@ -43,20 +43,21 @@ RSpec.describe Gitlab::ApplicationContext do
     using RSpec::Parameterized::TableSyntax
 
     where(:provided_options, :expected_context_keys) do
-      [:user, :namespace, :project] | [:user, :project, :root_namespace, :client_id, :subscription_plan]
-      [:user, :project]             | [:user, :project, :root_namespace, :client_id, :subscription_plan]
-      [:user, :namespace]           | [:user, :root_namespace, :client_id, :subscription_plan]
-      [:user]                       | [:user, :client_id]
+      [:user, :namespace, :project] | [:user, :project, :root_namespace, :client_id, :subscription_plan, :user_id]
+      [:user, :project]             | [:user, :project, :root_namespace, :client_id, :subscription_plan, :user_id]
+      [:user, :namespace]           | [:user, :root_namespace, :client_id, :subscription_plan, :user_id]
+      [:user]                       | [:user, :client_id, :user_id]
       [:remote_ip]                  | [:remote_ip, :client_id]
       [:runner]                     | [:project, :root_namespace, :client_id, :subscription_plan]
       [:caller_id]                  | [:caller_id]
+      [:ai_resource]                | [:ai_resource]
       []                            | []
     end
 
     with_them do
       specify do
         # Build a hash that has all `provided_options` as keys, and `nil` as value
-        provided_values = provided_options.to_h { |key| [key, nil] }
+        provided_values = provided_options.index_with { |key| nil }
         context = described_class.new(**provided_values)
 
         expect(context.to_lazy_hash.keys).to contain_exactly(*expected_context_keys)

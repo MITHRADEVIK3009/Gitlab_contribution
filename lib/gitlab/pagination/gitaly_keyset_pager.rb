@@ -4,6 +4,7 @@ module Gitlab
   module Pagination
     class GitalyKeysetPager
       attr_reader :request_context, :project
+
       delegate :params, to: :request_context
 
       def initialize(request_context, project)
@@ -11,31 +12,55 @@ module Gitlab
         @project = project
       end
 
-      # It is expected that the given finder will respond to `execute` method with `gitaly_pagination: true` option
+      # It is expected that the given finder will respond to `execute` method with `gitaly_pagination:` option
       # and supports pagination via gitaly.
       def paginate(finder)
-        return paginate_via_gitaly(finder) if keyset_pagination_enabled?
-        return paginate_first_page_via_gitaly(finder) if paginate_first_page?
+        return finder.execute(gitaly_pagination: false) if no_pagination?(finder)
 
-        branches = ::Kaminari.paginate_array(finder.execute)
+        return paginate_via_gitaly(finder) if keyset_pagination_enabled?(finder)
+        return paginate_first_page_via_gitaly(finder) if paginate_first_page?(finder)
+
+        records = ::Kaminari.paginate_array(finder.execute)
         Gitlab::Pagination::OffsetPagination
           .new(request_context)
-          .paginate(branches)
+          .paginate(records)
       end
 
       private
 
-      def keyset_pagination_enabled?
-        Feature.enabled?(:branch_list_keyset_pagination, project, default_enabled: :yaml) && params[:pagination] == 'keyset'
+      def no_pagination?(finder)
+        params[:pagination] == 'none' && finder.is_a?(::Repositories::TreeFinder)
       end
 
-      def paginate_first_page?
-        Feature.enabled?(:branch_list_keyset_pagination, project, default_enabled: :yaml) && (params[:page].blank? || params[:page].to_i == 1)
+      def keyset_pagination_enabled?(finder)
+        return false unless params[:pagination] == "keyset"
+
+        case finder
+        when BranchesFinder
+          Feature.enabled?(:branch_list_keyset_pagination, project)
+        when TagsFinder
+          true
+        when ::Repositories::TreeFinder
+          true
+        end
+      end
+
+      def paginate_first_page?(finder)
+        return false unless params[:page].blank? || params[:page].to_i == 1
+
+        case finder
+        when BranchesFinder
+          Feature.enabled?(:branch_list_keyset_pagination, project)
+        when TagsFinder
+          true
+        when ::Repositories::TreeFinder
+          true
+        end
       end
 
       def paginate_via_gitaly(finder)
         finder.execute(gitaly_pagination: true).tap do |records|
-          apply_headers(records)
+          apply_headers(records, finder.next_cursor)
         end
       end
 
@@ -43,30 +68,30 @@ module Gitlab
       # Headers are added to immitate offset pagination, while it is the default option
       def paginate_first_page_via_gitaly(finder)
         finder.execute(gitaly_pagination: true).tap do |records|
-          total = project.repository.branch_count
+          total = finder.total
           per_page = params[:per_page].presence || Kaminari.config.default_per_page
+          total_pages = (total / per_page.to_f).ceil
+          next_page = total_pages > 1 ? 2 : nil
 
           Gitlab::Pagination::OffsetHeaderBuilder.new(
-            request_context: request_context, per_page: per_page, page: 1, next_page: 2,
-            total: total, total_pages: total / per_page + 1
+            request_context: request_context, per_page: per_page, page: 1, next_page: next_page,
+            total: total, total_pages: total_pages
           ).execute
         end
       end
 
-      def apply_headers(records)
-        if records.count == params[:per_page]
+      def apply_headers(records, next_cursor)
+        if records.count == params[:per_page] && next_cursor.present?
           Gitlab::Pagination::Keyset::HeaderBuilder
             .new(request_context)
             .add_next_page_header(
-              query_params_for(records.last)
+              query_params_for(next_cursor)
             )
         end
       end
 
-      def query_params_for(record)
-        # NOTE: page_token is name for now, but it could be dynamic if we have other gitaly finders
-        # that is based on something other than name
-        { page_token: record.name }
+      def query_params_for(next_cursor)
+        { page_token: next_cursor }
       end
     end
   end

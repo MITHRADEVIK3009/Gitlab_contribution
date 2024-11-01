@@ -1,64 +1,83 @@
 ---
-type: reference
-stage: Manage
+stage: Plan
 group: Optimize
-info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/engineering/ux/technical-writing/#assignments
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
-# Contribution Analytics **(PREMIUM)**
+# Contribution analytics
 
-> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/3090) in GitLab 12.2 for subgroups.
+DETAILS:
+**Tier:** Premium, Ultimate
+**Offering:** GitLab.com, Self-managed, GitLab Dedicated
 
-With Contribution Analytics you can get an overview of the [contribution actions](../../../api/events.md#action-types) in your
-group.
+Contribution analytics provide an overview of the
+[contribution events](../../profile/contributions_calendar.md#user-contribution-events) made by your group's members.
 
-To view the Contribution Analytics, go to your group and select **Analytics > Contribution**.
+Use contribution analytics data visualizations to:
 
-## Use cases
+- Analyze your group's contributions over a period of time.
+- Identify group members who are high-performers or may benefit from additional support.
 
-- Analyze your team's contributions over a period of time, and offer a bonus for the top
-  contributors.
-- Identify opportunities for improvement with group members who may benefit from additional
-  support.
+## View contribution analytics
 
-## Using Contribution Analytics
+To view contribution analytics:
 
-There are three main bar graphs that illustrate the number of contributions per group
-member for the following:
+1. On the left sidebar, select **Search or go to** and find your group.
+1. Select **Analyze > Contribution analytics**.
+
+Three bar charts and a table illustrate the number of contributions made by each group member:
 
 - Push events
-- Merge requests
-- Closed issues
+- Created, merged, and closed merge requests
+- Created and closed issues
 
-Hover over each bar to display the number of events for a specific group member.
+### View a member's contributions
 
-![Contribution analytics bar graphs](img/group_stats_graph.png)
+You can view the number of events associated with a specific group member.
 
-## Changing the period time
+To do this, hover over the bar with the member's name.
 
-You can choose from the following three periods:
+![Contribution analytics bar graphs](img/group_stats_graph_v15_9.png)
+
+### Zoom in on a chart
+
+You can zoom in on a bar chart to display only a subset of group members.
+
+To do this, select the sliders (**{status-paused}**) below the chart and slide them along the axis.
+
+### Sort contributions
+
+Contributions per group member are also displayed in tabular format.
+The table columns include the members' names and the number of contributions for different events.
+
+To sort the table by a column, select the column header or the chevron (**{chevron-lg-down}**
+for descending order, **{chevron-lg-up}** for ascending order).
+
+## Change the time period
+
+You can display contribution analytics over different time periods:
 
 - Last week (default)
 - Last month
 - Last three months
 
-Select the desired period from the calendar dropdown.
+To change the time period of the contribution analytics, select one of the three tabs
+under **Contribution Analytics**.
 
-![Contribution analytics choose period](img/group_stats_cal.png)
+The selected time period applies to all charts and the table.
 
-## Sorting by different factors
+## Contribution analytics with ClickHouse
 
-Contributions per group member are also presented in tabular format. Click a column header to sort the table by that column:
+On GitLab.com, contribution analytics run through the ClickHouse Cloud cluster.
+On GitLab self-managed, when you configure the ClickHouse integration, the ClickHouse `events` table is automatically populated from the PostgreSQL `events` table. This process might take some time for large installations. After the table is fully synchronized, new events become available in ClickHouse with a delay of about three minutes.
 
-- Member name
-- Number of pushed events
-- Number of opened issues
-- Number of closed issues
-- Number of opened MRs
-- Number of merged MRs
-- Number of closed MRs
-- Number of total contributions
+For more information, see:
 
-![Contribution analytics contributions table](img/group_stats_table.png)
+- [ClickHouse integration guidelines](../../../integration/clickhouse.md)
+- [ClickHouse usage at GitLab](https://handbook.gitlab.com/handbook/engineering/architecture/design-documents/clickhouse_usage/)
+
+## Contribution analytics GraphQL API
+
+To retrieve metrics for user contributions, use the [GraphQL](../../../api/graphql/reference/index.md#groupcontributions) API.
 
 <!-- ## Troubleshooting
 
@@ -68,6 +87,6 @@ important to describe those, too. Think of things that may go wrong and include 
 This is important to minimize requests for support, and to avoid doc comments with
 questions that you know someone might ask.
 
-Each scenario can be a third-level heading, e.g. `### Getting error message X`.
+Each scenario can be a third-level heading, for example `### Getting error message X`.
 If you have none to add when creating a doc, leave this section in place
 but commented out to help encourage others to add to it in the future. -->

@@ -5,10 +5,9 @@ import environments from './mock_data';
 
 describe('Environments', () => {
   let wrapper;
-  let propsData;
 
-  beforeEach(() => {
-    propsData = {
+  const createComponent = (props = {}) => {
+    const propsData = {
       environments: [],
       environmentsHelpPath: 'path/to/environments',
       clustersHelpPath: 'path/to/clusters',
@@ -17,17 +16,16 @@ describe('Environments', () => {
     };
 
     wrapper = mount(Environments, {
-      propsData,
+      propsData: { ...propsData, environments, ...props },
+      stubs: { deploymentInstance: { template: '<div class="js-deployment-instance"></div>' } },
     });
-  });
-
-  afterEach(() => {
-    wrapper.destroy();
-  });
+  };
 
   it('renders an empty state if no deployments are found', () => {
-    const emptyState = wrapper.find(GlEmptyState);
-    const emptyStateText = emptyState.text();
+    createComponent({ environments: [] });
+
+    const emptyState = wrapper.findComponent(GlEmptyState);
+    const emptyStateText = emptyState.text().replace(/\s+/g, ' ');
 
     expect(emptyState.exists()).toBe(true);
     expect(emptyStateText).toContain(
@@ -39,13 +37,9 @@ describe('Environments', () => {
   describe('environments table', () => {
     let table;
 
-    beforeAll(() => {
-      wrapper = mount(Environments, {
-        propsData: { ...propsData, environments },
-        stubs: { deploymentInstance: { template: '<div class="js-deployment-instance"></div>' } },
-      });
-
-      table = wrapper.find(GlTable);
+    beforeEach(() => {
+      createComponent();
+      table = wrapper.findComponent(GlTable);
     });
 
     it('renders a table component', () => {
@@ -53,7 +47,7 @@ describe('Environments', () => {
     });
 
     it('renders the correct table headers', () => {
-      const tableHeaders = ['Project', 'Environment', 'Job', `Pods in use 2`, 'Last updated'];
+      const tableHeaders = ['Project', 'Environment', 'Job', `Pods in use  2`, 'Last updated'];
       const headers = table.findAll('th');
 
       expect(headers).toHaveLength(tableHeaders.length);
@@ -68,7 +62,9 @@ describe('Environments', () => {
     describe('deployment instances', () => {
       let tableRows;
 
-      beforeAll(() => {
+      beforeEach(() => {
+        createComponent();
+        table = wrapper.findComponent(GlTable);
         tableRows = table.findAll('tbody tr');
       });
 
@@ -77,7 +73,7 @@ describe('Environments', () => {
           const { status } = environment.rolloutStatus;
 
           if (status === 'loading') {
-            const loader = tableRows.at(i).find(GlLoadingIcon);
+            const loader = tableRows.at(i).findComponent(GlLoadingIcon);
 
             expect(loader.exists()).toBe(true);
           }
@@ -101,7 +97,7 @@ describe('Environments', () => {
 
           if (status !== 'loading' && instances.length === 0) {
             const emptyState = tableRows.at(i).find('.deployments-empty');
-            const emptyStateIcon = emptyState.find(GlIcon);
+            const emptyStateIcon = emptyState.findComponent(GlIcon);
 
             expect(emptyState.exists()).toBe(true);
             expect(emptyStateIcon.exists()).toBe(true);

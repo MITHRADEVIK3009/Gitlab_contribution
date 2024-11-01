@@ -1,122 +1,108 @@
-import Vue from 'vue';
-
+import { mount } from '@vue/test-utils';
+import { useFakeDate } from 'helpers/fake_date';
 import WeeksHeaderItemComponent from 'ee/roadmap/components/preset_weeks/weeks_header_item.vue';
-import { getTimeframeForWeeksView } from 'ee/roadmap/utils/roadmap_utils';
-
-import mountComponent from 'helpers/vue_mount_component_helper';
+import { getTimeframeForRangeType } from 'ee/roadmap/utils/roadmap_utils';
+import { DATE_RANGES, PRESET_TYPES } from 'ee/roadmap/constants';
 import { mockTimeframeInitialDate } from '../../mock_data';
 
 const mockTimeframeIndex = 0;
-const mockTimeframeWeeks = getTimeframeForWeeksView(mockTimeframeInitialDate);
-
-const createComponent = ({
-  timeframeIndex = mockTimeframeIndex,
-  timeframeItem = mockTimeframeWeeks[mockTimeframeIndex],
-  timeframe = mockTimeframeWeeks,
-}) => {
-  const Component = Vue.extend(WeeksHeaderItemComponent);
-
-  return mountComponent(Component, {
-    timeframeIndex,
-    timeframeItem,
-    timeframe,
-  });
-};
+const mockTimeframeWeeks = getTimeframeForRangeType({
+  timeframeRangeType: DATE_RANGES.CURRENT_QUARTER,
+  presetType: PRESET_TYPES.WEEKS,
+  initialDate: mockTimeframeInitialDate,
+});
 
 describe('WeeksHeaderItemComponent', () => {
-  let vm;
+  let wrapper;
 
-  afterEach(() => {
-    vm.$destroy();
-  });
+  const createComponent = ({
+    timeframeIndex = mockTimeframeIndex,
+    timeframeItem = mockTimeframeWeeks[mockTimeframeIndex],
+    timeframe = mockTimeframeWeeks,
+  } = {}) => {
+    wrapper = mount(WeeksHeaderItemComponent, {
+      propsData: {
+        timeframeIndex,
+        timeframeItem,
+        timeframe,
+      },
+    });
+  };
 
-  describe('data', () => {
-    it('returns default data props', () => {
-      vm = createComponent({});
-      const currentDate = new Date();
+  const findItemLabel = () => wrapper.find('.item-label');
 
-      expect(vm.currentDate.getDate()).toBe(currentDate.getDate());
+  describe('timeline header label', () => {
+    it('contains Year, Month and Date for first timeframe item of the entire timeframe', () => {
+      createComponent({});
+
+      expect(wrapper.text()).toContain('2017 Dec 31');
+    });
+
+    it('contains Year, Month and Date for timeframe item when it is first week of the year', () => {
+      createComponent({
+        timeframeIndex: 3,
+        timeframeItem: new Date(2019, 0, 6),
+      });
+
+      expect(wrapper.text()).toContain('2019 Jan 6');
+    });
+
+    it('contains only Month and Date for timeframe item when it is somewhere in the middle of timeframe', () => {
+      createComponent({
+        timeframeIndex: mockTimeframeIndex + 2,
+        timeframeItem: mockTimeframeWeeks[mockTimeframeIndex + 2],
+      });
+
+      expect(wrapper.text()).toContain('Jan 14');
     });
   });
 
-  describe('computed', () => {
-    describe('lastDayOfCurrentWeek', () => {
-      it('returns date object representing last day of the week as set in `timeframeItem`', () => {
-        expect(vm.lastDayOfCurrentWeek.getDate()).toBe(
-          mockTimeframeWeeks[mockTimeframeIndex].getDate() + 7,
-        );
+  describe('timeline header class', () => {
+    it('does not include `label-dark label-bold` when timeframeItem week is less than current week', () => {
+      createComponent();
+
+      expect(findItemLabel().classes('label-dark')).toBe(false);
+      expect(findItemLabel().classes('label-bold')).toBe(false);
+    });
+
+    describe('when current week is the same as timeframeItem week', () => {
+      useFakeDate(mockTimeframeWeeks[mockTimeframeIndex]);
+
+      it('returns string containing `label-dark label-bold`', () => {
+        createComponent({});
+
+        expect(findItemLabel().classes('label-dark')).toBe(true);
+        expect(findItemLabel().classes('label-bold')).toBe(true);
       });
     });
 
-    describe('timelineHeaderLabel', () => {
-      it('returns string containing Year, Month and Date for first timeframe item of the entire timeframe', () => {
-        vm = createComponent({});
+    describe('when the current week is less than timeframeItem week', () => {
+      useFakeDate(mockTimeframeWeeks[0]);
 
-        expect(vm.timelineHeaderLabel).toBe('2017 Dec 17');
-      });
-
-      it('returns string containing Year, Month and Date for timeframe item when it is first week of the year', () => {
-        vm = createComponent({
-          timeframeIndex: 3,
-          timeframeItem: new Date(2019, 0, 6),
-        });
-
-        expect(vm.timelineHeaderLabel).toBe('2019 Jan 6');
-      });
-
-      it('returns string containing only Month and Date timeframe item when it is somewhere in the middle of timeframe', () => {
-        vm = createComponent({
-          timeframeIndex: mockTimeframeIndex + 1,
-          timeframeItem: mockTimeframeWeeks[mockTimeframeIndex + 1],
-        });
-
-        expect(vm.timelineHeaderLabel).toBe('Dec 24');
-      });
-    });
-
-    describe('timelineHeaderClass', () => {
-      it('returns empty string when timeframeItem week is less than current week', () => {
-        vm = createComponent({});
-
-        expect(vm.timelineHeaderClass).toBe('');
-      });
-
-      it('returns string containing `label-dark label-bold` when current week is same as timeframeItem week', () => {
-        vm = createComponent({});
-        vm.currentDate = mockTimeframeWeeks[mockTimeframeIndex];
-
-        expect(vm.timelineHeaderClass).toBe('label-dark label-bold');
-      });
-
-      it('returns string containing `label-dark` when current week is less than timeframeItem week', () => {
+      it('returns string containing `label-dark`', () => {
         const timeframeIndex = 2;
         const timeframeItem = mockTimeframeWeeks[timeframeIndex];
-        vm = createComponent({
+        createComponent({
           timeframeIndex,
           timeframeItem,
         });
 
-        [vm.currentDate] = mockTimeframeWeeks;
-
-        expect(vm.timelineHeaderClass).toBe('label-dark');
+        expect(findItemLabel().classes('label-dark')).toBe(true);
+        expect(findItemLabel().classes('label-bold')).toBe(false);
       });
     });
   });
 
-  describe('template', () => {
-    beforeEach(() => {
-      vm = createComponent({});
-    });
+  it('renders component container element with class `timeline-header-item`', () => {
+    createComponent();
 
-    it('renders component container element with class `timeline-header-item`', () => {
-      expect(vm.$el.classList.contains('timeline-header-item')).toBeTruthy();
-    });
+    expect(wrapper.classes('timeline-header-item')).toBe(true);
+  });
 
-    it('renders item label element class `item-label` and value as `timelineHeaderLabel`', () => {
-      const itemLabelEl = vm.$el.querySelector('.item-label');
+  it('renders item label element class `item-label` and value as `timelineHeaderLabel`', () => {
+    createComponent();
 
-      expect(itemLabelEl).not.toBeNull();
-      expect(itemLabelEl.innerText.trim()).toBe('2017 Dec 17');
-    });
+    expect(findItemLabel().exists()).toBe(true);
+    expect(findItemLabel().text()).toBe('2017 Dec 31');
   });
 });

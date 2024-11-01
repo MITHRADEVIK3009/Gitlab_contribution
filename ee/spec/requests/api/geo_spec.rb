@@ -2,7 +2,8 @@
 
 require 'spec_helper'
 
-RSpec.describe API::Geo do
+RSpec.describe API::Geo, :aggregate_failures, feature_category: :geo_replication do
+  include GitlabShellHelpers
   include TermsHelper
   include ApiHelpers
   include WorkhorseHelpers
@@ -105,180 +106,6 @@ RSpec.describe API::Geo do
     end
   end
 
-  describe 'GET /geo/transfers' do
-    before do
-      stub_current_geo_node(secondary_node)
-    end
-
-    describe 'allowed IPs' do
-      let(:note) { create(:note, :with_attachment) }
-      let(:resource) { Upload.find_by(model: note, uploader: 'AttachmentUploader') }
-      let(:transfer) { Gitlab::Geo::Replication::FileTransfer.new(:attachment, resource) }
-      let(:req_header) { Gitlab::Geo::TransferRequest.new(transfer.request_data).headers }
-
-      it 'responds with 401 when IP is not allowed' do
-        stub_application_setting(geo_node_allowed_ips: '192.34.34.34')
-
-        get api("/geo/transfers/attachment/#{resource.id}"), headers: req_header
-
-        expect(response).to have_gitlab_http_status(:unauthorized)
-      end
-
-      it 'responds with 200 when IP is allowed' do
-        stub_application_setting(geo_node_allowed_ips: '127.0.0.1')
-
-        get api("/geo/transfers/attachment/#{resource.id}"), headers: req_header
-
-        expect(response).to have_gitlab_http_status(:ok)
-      end
-    end
-
-    shared_examples 'validate geo transfer requests' do |api_path|
-      before do
-        allow_next_instance_of(Gitlab::Geo::TransferRequest) do |instance|
-          allow(instance).to receive(:requesting_node).and_return(secondary_node)
-        end
-      end
-
-      it 'responds with 401 when an invalid auth header is provided' do
-        path = File.join(api_path, resource.id.to_s)
-        get api(path), headers: invalid_geo_auth_header
-
-        expect(response).to have_gitlab_http_status(:unauthorized)
-      end
-
-      context 'with mismatched params in auth headers' do
-        let(:transfer) { Gitlab::Geo::Replication::FileTransfer.new(:wrong, resource) }
-
-        it 'responds with 401' do
-          path = File.join(api_path, resource.id.to_s)
-          get api(path), headers: req_header
-
-          expect(response).to have_gitlab_http_status(:unauthorized)
-        end
-      end
-
-      context 'resource does not exist' do
-        it 'responds with 404' do
-          path = File.join(api_path, '100000')
-          get api(path), headers: not_found_req_header
-
-          expect(response).to have_gitlab_http_status(:not_found)
-        end
-      end
-    end
-
-    describe 'GET /geo/transfers/attachment/:id' do
-      let(:note) { create(:note, :with_attachment) }
-      let(:resource) { Upload.find_by(model: note, uploader: 'AttachmentUploader') }
-      let(:transfer) { Gitlab::Geo::Replication::FileTransfer.new(:attachment, resource) }
-      let(:req_header) { Gitlab::Geo::TransferRequest.new(transfer.request_data).headers }
-
-      it_behaves_like 'validate geo transfer requests', '/geo/transfers/attachment/'
-
-      context 'when attachment file exists' do
-        subject(:request) { get api("/geo/transfers/attachment/#{resource.id}"), headers: req_header }
-
-        it 'responds with 200 with X-Sendfile' do
-          request
-
-          expect(response).to have_gitlab_http_status(:ok)
-          expect(response.headers['Content-Type']).to eq('application/octet-stream')
-          expect(response.headers['X-Sendfile']).to eq(note.attachment.path)
-        end
-
-        it_behaves_like 'with terms enforced'
-      end
-
-      context 'when attachment has mount_point nil' do
-        it 'responds with 200 with X-Sendfile' do
-          resource.update!(mount_point: nil)
-
-          get api("/geo/transfers/attachment/#{resource.id}"), headers: req_header
-
-          expect(response).to have_gitlab_http_status(:ok)
-          expect(response.headers['Content-Type']).to eq('application/octet-stream')
-          expect(response.headers['X-Sendfile']).to eq(note.attachment.path)
-        end
-      end
-    end
-
-    describe 'GET /geo/transfers/avatar/1' do
-      let(:user) { create(:user, avatar: fixture_file_upload('spec/fixtures/dk.png', 'image/png')) }
-      let(:resource) { Upload.find_by(model: user, uploader: 'AvatarUploader') }
-      let(:transfer) { Gitlab::Geo::Replication::FileTransfer.new(:avatar, resource) }
-      let(:req_header) { Gitlab::Geo::TransferRequest.new(transfer.request_data).headers }
-
-      it_behaves_like 'validate geo transfer requests', '/geo/transfers/avatar/'
-
-      context 'avatar file exists' do
-        subject(:request) { get api("/geo/transfers/avatar/#{resource.id}"), headers: req_header }
-
-        it 'responds with 200 with X-Sendfile' do
-          request
-
-          expect(response).to have_gitlab_http_status(:ok)
-          expect(response.headers['Content-Type']).to eq('application/octet-stream')
-          expect(response.headers['X-Sendfile']).to eq(user.avatar.path)
-        end
-
-        it_behaves_like 'with terms enforced'
-      end
-
-      context 'avatar has mount_point nil' do
-        it 'responds with 200 with X-Sendfile' do
-          resource.update!(mount_point: nil)
-
-          get api("/geo/transfers/avatar/#{resource.id}"), headers: req_header
-
-          expect(response).to have_gitlab_http_status(:ok)
-          expect(response.headers['Content-Type']).to eq('application/octet-stream')
-          expect(response.headers['X-Sendfile']).to eq(user.avatar.path)
-        end
-      end
-    end
-
-    describe 'GET /geo/transfers/file/1' do
-      let(:project) { create(:project) }
-      let(:resource) { Upload.find_by(model: project, uploader: 'FileUploader') }
-      let(:transfer) { Gitlab::Geo::Replication::FileTransfer.new(:file, resource) }
-      let(:req_header) { Gitlab::Geo::TransferRequest.new(transfer.request_data).headers }
-
-      it_behaves_like 'validate geo transfer requests', '/geo/transfers/file/'
-
-      before do
-        FileUploader.new(project).store!(fixture_file_upload('spec/fixtures/dk.png', 'image/png'))
-      end
-
-      context 'when the Upload record exists' do
-        context 'when the file exists' do
-          subject(:request) { get api("/geo/transfers/file/#{resource.id}"), headers: req_header }
-
-          it 'responds with 200 with X-Sendfile' do
-            request
-
-            expect(response).to have_gitlab_http_status(:ok)
-            expect(response.headers['Content-Type']).to eq('application/octet-stream')
-            expect(response.headers['X-Sendfile']).to end_with('dk.png')
-          end
-
-          it_behaves_like 'with terms enforced'
-        end
-
-        context 'file does not exist' do
-          it 'responds with 404 and a specific geo code' do
-            File.unlink(resource.absolute_path)
-
-            get api("/geo/transfers/file/#{resource.id}"), headers: req_header
-
-            expect(response).to have_gitlab_http_status(:not_found)
-            expect(json_response['geo_code']).to eq(Gitlab::Geo::Replication::FILE_NOT_FOUND_GEO_CODE)
-          end
-        end
-      end
-    end
-  end
-
   describe 'POST /geo/status' do
     let(:geo_base_request) { Gitlab::Geo::BaseRequest.new(scope: ::Gitlab::Geo::API_SCOPE) }
 
@@ -292,41 +119,18 @@ RSpec.describe API::Geo do
         cursor_last_event_id: 1,
         cursor_last_event_date: Time.now.utc,
         event_log_max_id: 555,
-        repository_created_max_id: 43,
-        repository_updated_max_id: 132,
-        repository_deleted_max_id: 23,
-        repository_renamed_max_id: 11,
-        repositories_changed_max_id: 109,
         status: {
           projects_count: 10,
-          repositories_synced_count: 1,
-          repositories_failed_count: 2,
-          wikis_synced_count: 2,
-          wikis_failed_count: 3,
           lfs_objects_count: 100,
           lfs_objects_synced_count: 50,
           lfs_objects_failed_count: 12,
-          lfs_objects_synced_missing_on_primary_count: 4,
           job_artifacts_count: 100,
           job_artifacts_synced_count: 50,
           job_artifacts_failed_count: 12,
-          job_artifacts_synced_missing_on_primary_count: 5,
           container_repositories_count: 100,
           container_repositories_synced_count: 50,
           container_repositories_failed_count: 12,
-          design_repositories_count: 100,
-          design_repositories_synced_count: 50,
-          design_repositories_failed_count: 12,
-          attachments_count: 30,
-          attachments_synced_count: 30,
-          attachments_failed_count: 25,
-          attachments_synced_missing_on_primary_count: 6,
-          attachments_replication_enabled: false,
-          container_repositories_replication_enabled: true,
-          design_repositories_replication_enabled: false,
-          job_artifacts_replication_enabled: true,
-          repositories_replication_enabled: true,
-          repository_verification_enabled: true
+          container_repositories_replication_enabled: true
         }
       }
     end
@@ -410,7 +214,7 @@ RSpec.describe API::Geo do
     describe 'POST /geo/proxy_git_ssh/info_refs_upload_pack' do
       context 'with all required params missing' do
         it 'responds with 400' do
-          post api('/geo/proxy_git_ssh/info_refs_upload_pack'), params: nil
+          post api('/geo/proxy_git_ssh/info_refs_upload_pack'), params: nil, headers: gitlab_shell_internal_api_request_header
 
           expect(response).to have_gitlab_http_status(:bad_request)
           expect(json_response['error']).to eql('secret_token is missing, data is missing, data[gl_id] is missing, data[primary_repo] is missing')
@@ -424,9 +228,9 @@ RSpec.describe API::Geo do
           allow(Gitlab::Geo::GitSSHProxy).to receive(:new).with(data).and_return(git_push_ssh_proxy)
         end
 
-        context 'with an invalid secret_token' do
+        context 'with an invalid jwt token' do
           it 'responds with 401' do
-            post(api('/geo/proxy_git_ssh/info_refs_upload_pack'), params: { secret_token: 'invalid', data: data })
+            post(api('/geo/proxy_git_ssh/info_refs_upload_pack'), params: { secret_token: 'invalid', data: data }, headers: gitlab_shell_internal_api_request_header(issuer: 'gitlab-workhorse'))
 
             expect(response).to have_gitlab_http_status(:unauthorized)
             expect(json_response['error']).to be_nil
@@ -437,7 +241,7 @@ RSpec.describe API::Geo do
           it 'responds with 500' do
             expect(git_push_ssh_proxy).to receive(:info_refs_upload_pack).and_raise('deliberate exception raised')
 
-            post api('/geo/proxy_git_ssh/info_refs_upload_pack'), params: { secret_token: secret_token, data: data }
+            post api('/geo/proxy_git_ssh/info_refs_upload_pack'), params: { secret_token: secret_token, data: data }, headers: gitlab_shell_internal_api_request_header
 
             expect(response).to have_gitlab_http_status(:internal_server_error)
             expect(json_response['message']).to include('RuntimeError (deliberate exception raised)')
@@ -458,7 +262,7 @@ RSpec.describe API::Geo do
           it 'responds with 200' do
             expect(git_push_ssh_proxy).to receive(:info_refs_upload_pack).and_return(api_response)
 
-            post api('/geo/proxy_git_ssh/info_refs_upload_pack'), params: { secret_token: secret_token, data: data }
+            post api('/geo/proxy_git_ssh/info_refs_upload_pack'), params: { secret_token: secret_token, data: data }, headers: gitlab_shell_internal_api_request_header
 
             expect(response).to have_gitlab_http_status(:ok)
             expect(Base64.decode64(json_response['result'])).to eql('something here')
@@ -485,9 +289,9 @@ RSpec.describe API::Geo do
           allow(Gitlab::Geo::GitSSHProxy).to receive(:new).with(data).and_return(git_push_ssh_proxy)
         end
 
-        context 'with an invalid secret_token' do
+        context 'with an invalid jwt token' do
           it 'responds with 401' do
-            post(api('/geo/proxy_git_ssh/upload_pack'), params: { secret_token: 'invalid', data: data, output: output })
+            post(api('/geo/proxy_git_ssh/upload_pack'), params: { secret_token: 'invalid', data: data, output: output }, headers: gitlab_shell_internal_api_request_header(issuer: 'gitlab-workhorse'))
 
             expect(response).to have_gitlab_http_status(:unauthorized)
             expect(json_response['error']).to be_nil
@@ -497,7 +301,7 @@ RSpec.describe API::Geo do
         context 'where an exception occurs' do
           it 'responds with 500' do
             expect(git_push_ssh_proxy).to receive(:upload_pack).and_raise('deliberate exception raised')
-            post api('/geo/proxy_git_ssh/upload_pack'), params: { secret_token: secret_token, data: data, output: output }
+            post api('/geo/proxy_git_ssh/upload_pack'), params: { secret_token: secret_token, data: data, output: output }, headers: gitlab_shell_internal_api_request_header
 
             expect(response).to have_gitlab_http_status(:internal_server_error)
             expect(json_response['message']).to include('RuntimeError (deliberate exception raised)')
@@ -518,7 +322,7 @@ RSpec.describe API::Geo do
           it 'responds with 201' do
             expect(git_push_ssh_proxy).to receive(:upload_pack).with(output).and_return(api_response)
 
-            post api('/geo/proxy_git_ssh/upload_pack'), params: { secret_token: secret_token, data: data, output: output }
+            post api('/geo/proxy_git_ssh/upload_pack'), params: { secret_token: secret_token, data: data, output: output }, headers: gitlab_shell_internal_api_request_header
 
             expect(response).to have_gitlab_http_status(:created)
             expect(Base64.decode64(json_response['result'])).to eql('something here')
@@ -530,7 +334,7 @@ RSpec.describe API::Geo do
     describe 'POST /geo/proxy_git_ssh/info_refs_receive_pack' do
       context 'with all required params missing' do
         it 'responds with 400' do
-          post api('/geo/proxy_git_ssh/info_refs_receive_pack'), params: nil
+          post api('/geo/proxy_git_ssh/info_refs_receive_pack'), params: nil, headers: gitlab_shell_internal_api_request_header
 
           expect(response).to have_gitlab_http_status(:bad_request)
           expect(json_response['error']).to eql('secret_token is missing, data is missing, data[gl_id] is missing, data[primary_repo] is missing')
@@ -544,9 +348,18 @@ RSpec.describe API::Geo do
           allow(Gitlab::Geo::GitSSHProxy).to receive(:new).with(data).and_return(git_push_ssh_proxy)
         end
 
-        context 'with an invalid secret_token' do
+        context 'with an invalid jwt token issuer' do
           it 'responds with 401' do
-            post(api('/geo/proxy_git_ssh/info_refs_receive_pack'), params: { secret_token: 'invalid', data: data })
+            post(api('/geo/proxy_git_ssh/info_refs_receive_pack'), params: { secret_token: '', data: data }, headers: gitlab_shell_internal_api_request_header(issuer: 'gitlab-workhorse'))
+
+            expect(response).to have_gitlab_http_status(:unauthorized)
+            expect(json_response['error']).to be_nil
+          end
+        end
+
+        context 'with a jwt token encoded by a different secret_token' do
+          it 'responds with 401' do
+            post(api('/geo/proxy_git_ssh/info_refs_receive_pack'), params: { secret_token: '', data: data }, headers: gitlab_shell_internal_api_request_header(secret_token: 'invalid'))
 
             expect(response).to have_gitlab_http_status(:unauthorized)
             expect(json_response['error']).to be_nil
@@ -557,7 +370,7 @@ RSpec.describe API::Geo do
           it 'responds with 500' do
             expect(git_push_ssh_proxy).to receive(:info_refs_receive_pack).and_raise('deliberate exception raised')
 
-            post api('/geo/proxy_git_ssh/info_refs_receive_pack'), params: { secret_token: secret_token, data: data }
+            post api('/geo/proxy_git_ssh/info_refs_receive_pack'), params: { secret_token: secret_token, data: data }, headers: gitlab_shell_internal_api_request_header
 
             expect(response).to have_gitlab_http_status(:internal_server_error)
             expect(json_response['message']).to include('RuntimeError (deliberate exception raised)')
@@ -578,7 +391,7 @@ RSpec.describe API::Geo do
           it 'responds with 200' do
             expect(git_push_ssh_proxy).to receive(:info_refs_receive_pack).and_return(api_response)
 
-            post api('/geo/proxy_git_ssh/info_refs_receive_pack'), params: { secret_token: secret_token, data: data }
+            post api('/geo/proxy_git_ssh/info_refs_receive_pack'), params: { secret_token: secret_token, data: data }, headers: gitlab_shell_internal_api_request_header
 
             expect(response).to have_gitlab_http_status(:ok)
             expect(Base64.decode64(json_response['result'])).to eql('something here')
@@ -605,9 +418,9 @@ RSpec.describe API::Geo do
           allow(Gitlab::Geo::GitSSHProxy).to receive(:new).with(data).and_return(git_push_ssh_proxy)
         end
 
-        context 'with an invalid secret_token' do
+        context 'with an invalid jwt token' do
           it 'responds with 401' do
-            post(api('/geo/proxy_git_ssh/receive_pack'), params: { secret_token: 'invalid', data: data, output: output })
+            post(api('/geo/proxy_git_ssh/receive_pack'), params: { secret_token: 'invalid', data: data, output: output }, headers: gitlab_shell_internal_api_request_header(issuer: 'gitlab-workhorse'))
 
             expect(response).to have_gitlab_http_status(:unauthorized)
             expect(json_response['error']).to be_nil
@@ -617,7 +430,7 @@ RSpec.describe API::Geo do
         context 'where an exception occurs' do
           it 'responds with 500' do
             expect(git_push_ssh_proxy).to receive(:receive_pack).and_raise('deliberate exception raised')
-            post api('/geo/proxy_git_ssh/receive_pack'), params: { secret_token: secret_token, data: data, output: output }
+            post api('/geo/proxy_git_ssh/receive_pack'), params: { secret_token: secret_token, data: data, output: output }, headers: gitlab_shell_internal_api_request_header
 
             expect(response).to have_gitlab_http_status(:internal_server_error)
             expect(json_response['message']).to include('RuntimeError (deliberate exception raised)')
@@ -638,7 +451,7 @@ RSpec.describe API::Geo do
           it 'responds with 201' do
             expect(git_push_ssh_proxy).to receive(:receive_pack).with(output).and_return(api_response)
 
-            post api('/geo/proxy_git_ssh/receive_pack'), params: { secret_token: secret_token, data: data, output: output }
+            post api('/geo/proxy_git_ssh/receive_pack'), params: { secret_token: secret_token, data: data, output: output }, headers: gitlab_shell_internal_api_request_header
 
             expect(response).to have_gitlab_http_status(:created)
             expect(Base64.decode64(json_response['result'])).to eql('something here')
@@ -651,6 +464,28 @@ RSpec.describe API::Geo do
   describe 'GET /geo/proxy' do
     subject { get api('/geo/proxy'), headers: workhorse_headers }
 
+    let(:non_proxy_response_schema) do
+      {
+        'type' => 'object',
+        'additionalProperties' => false,
+        'required' => %w[geo_enabled],
+        'properties' => {
+          'geo_enabled' => { 'type' => 'boolean' }
+        }
+      }
+    end
+
+    let(:proxy_response_schema) do
+      non_proxy_response_schema.merge({
+        'required' => %w[geo_enabled geo_proxy_url geo_proxy_extra_data],
+        'properties' => {
+          'geo_enabled' => { 'type' => 'boolean' },
+          'geo_proxy_url' => { 'type' => 'string' },
+          'geo_proxy_extra_data' => { 'type' => 'string' }
+        }
+      })
+    end
+
     include_context 'workhorse headers'
 
     context 'with valid auth' do
@@ -661,7 +496,8 @@ RSpec.describe API::Geo do
           subject
 
           expect(response).to have_gitlab_http_status(:ok)
-          expect(json_response).to be_empty
+          expect(json_response).to match_schema(non_proxy_response_schema)
+          expect(json_response['geo_enabled']).to be_falsey
         end
       end
 
@@ -672,21 +508,33 @@ RSpec.describe API::Geo do
           subject
 
           expect(response).to have_gitlab_http_status(:ok)
-          expect(json_response).to be_empty
+          expect(json_response).to match_schema(non_proxy_response_schema)
+          expect(json_response['geo_enabled']).to be_truthy
         end
       end
 
-      context 'when this is a secondary site' do
+      context 'when this is a secondary site with unified URL' do
+        let_it_be(:unified_url_secondary_node) { create(:geo_node, url: primary_node.url) }
+
         before do
-          stub_current_geo_node(secondary_node)
+          stub_current_geo_node(unified_url_secondary_node)
         end
 
         context 'when a primary exists' do
-          it 'returns the primary internal URL' do
+          it 'returns the primary internal URL and extra proxy data' do
             subject
 
             expect(response).to have_gitlab_http_status(:ok)
+            expect(json_response).to match_schema(proxy_response_schema)
+            expect(json_response['geo_enabled']).to be_truthy
             expect(json_response['geo_proxy_url']).to match(primary_node.internal_url)
+
+            proxy_extra_data = json_response['geo_proxy_extra_data']
+            jwt = JWT.decode(proxy_extra_data.split(':').second, unified_url_secondary_node.secret_access_key)
+            extra_data = Gitlab::Json.parse(jwt.first['data'])
+
+            expect(proxy_extra_data.split(':').first).to match(unified_url_secondary_node.access_key)
+            expect(extra_data).to eq({})
           end
         end
 
@@ -697,21 +545,59 @@ RSpec.describe API::Geo do
             subject
 
             expect(response).to have_gitlab_http_status(:ok)
-            expect(json_response).to be_empty
+            expect(json_response).to match_schema(non_proxy_response_schema)
+            expect(json_response['geo_enabled']).to be_truthy
           end
         end
       end
 
-      context 'when geo_secondary_proxy feature flag is disabled' do
+      context 'when this is a secondary site with separate URLs' do
         before do
-          stub_feature_flags(geo_secondary_proxy: false)
+          stub_current_geo_node(secondary_node)
         end
 
-        it 'returns empty data' do
-          subject
+        context 'when a primary does not exist' do
+          it 'returns empty data' do
+            allow(::Gitlab::Geo).to receive(:primary_node_configured?).and_return(false)
 
-          expect(response).to have_gitlab_http_status(:ok)
-          expect(json_response).to be_empty
+            subject
+
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(json_response).to match_schema(non_proxy_response_schema)
+            expect(json_response['geo_enabled']).to be_truthy
+          end
+        end
+
+        context 'when geo_secondary_proxy_separate_urls feature flag is disabled' do
+          before do
+            stub_feature_flags(geo_secondary_proxy_separate_urls: false)
+          end
+
+          it 'returns empty data' do
+            subject
+
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(json_response).to match_schema(non_proxy_response_schema)
+            expect(json_response['geo_enabled']).to be_truthy
+          end
+        end
+
+        context 'when geo_secondary_proxy_separate_urls feature flag is enabled' do
+          it 'returns the primary internal URL and extra proxy data' do
+            subject
+
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(json_response).to match_schema(proxy_response_schema)
+            expect(json_response['geo_enabled']).to be_truthy
+            expect(json_response['geo_proxy_url']).to match(primary_node.internal_url)
+
+            proxy_extra_data = json_response['geo_proxy_extra_data']
+            jwt = JWT.decode(proxy_extra_data.split(':').second, secondary_node.secret_access_key)
+            extra_data = Gitlab::Json.parse(jwt.first['data'])
+
+            expect(proxy_extra_data.split(':').first).to match(secondary_node.access_key)
+            expect(extra_data).to eq({})
+          end
         end
       end
     end
@@ -722,6 +608,70 @@ RSpec.describe API::Geo do
       subject
 
       expect(response).to have_gitlab_http_status(:forbidden)
+    end
+  end
+
+  describe 'POST /geo/node_proxy/:id/graphql' do
+    let(:headers) { { 'Content-Type' => 'application/json' } }
+    let(:unexisting_node_id) { non_existing_record_id }
+
+    before do
+      stub_current_geo_node(primary_node)
+    end
+
+    it_behaves_like '404 response' do
+      let(:request) { post api("/geo/node_proxy/#{unexisting_node_id}/graphql", admin, admin_mode: true) }
+    end
+
+    it 'denies access if not admin' do
+      post api("/geo/node_proxy/#{secondary_node.id}/graphql", user)
+
+      expect(response).to have_gitlab_http_status(:forbidden)
+    end
+
+    it 'requests the graphql endpoint with the post body and returns the output' do
+      stub_request(:post, secondary_node.graphql_url)
+        .with(body: { input: 'test' })
+        .to_return(status: 200, body: { testResponse: 'result' }.to_json, headers: headers)
+
+      post api("/geo/node_proxy/#{secondary_node.id}/graphql", admin, admin_mode: true), params: { input: 'test' }.to_json, headers: headers
+
+      expect(response).to have_gitlab_http_status(:ok)
+      expect(json_response).to eq('testResponse' => 'result')
+    end
+
+    it 'returns empty output if remote fails' do
+      stub_request(:post, secondary_node.graphql_url)
+        .with(body: { input: 'test' })
+        .to_return(status: 500)
+
+      post api("/geo/node_proxy/#{secondary_node.id}/graphql", admin, admin_mode: true), params: { input: 'test' }.to_json, headers: headers
+
+      expect(response).to have_gitlab_http_status(:ok)
+      expect(json_response).to be_empty
+    end
+  end
+
+  describe 'GET /geo/repositories/:gl_repository/pipeline_refs' do
+    let_it_be(:project) { create(:project, :pipeline_refs) }
+    let_it_be(:api_path) { "/geo/repositories/project-#{project.id}/pipeline_refs" }
+    let(:pipeline_refs) { Array.new(10) { |x| "refs/pipelines/#{x}" } }
+    let(:geo_base_request) { Gitlab::Geo::BaseRequest.new(scope: ::Gitlab::Geo::API_SCOPE) }
+
+    before do
+      stub_current_geo_node(primary_node)
+      allow(geo_base_request).to receive(:requesting_node) { secondary_node }
+    end
+
+    it 'returns an error if not authenticated' do
+      get api(api_path)
+      expect(response).to have_gitlab_http_status(:unauthorized)
+    end
+
+    it 'returns a list of pipelines' do
+      get api(api_path), headers: geo_base_request.headers
+      expect(response).to have_gitlab_http_status(:ok)
+      expect(json_response['pipeline_refs']).to eq(pipeline_refs)
     end
   end
 end

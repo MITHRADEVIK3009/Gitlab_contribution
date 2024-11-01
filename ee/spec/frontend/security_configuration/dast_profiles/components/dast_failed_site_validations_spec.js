@@ -1,6 +1,7 @@
 import { GlAlert } from '@gitlab/ui';
 import { within } from '@testing-library/dom';
-import { mount, shallowMount, createLocalVue } from '@vue/test-utils';
+import { mount, shallowMount } from '@vue/test-utils';
+import Vue, { nextTick } from 'vue';
 import { merge } from 'lodash';
 import VueApollo from 'vue-apollo';
 import DastFailedSiteValidations from 'ee/security_configuration/dast_profiles/components/dast_failed_site_validations.vue';
@@ -8,7 +9,8 @@ import dastFailedSiteValidationsQuery from 'ee/security_configuration/dast_profi
 import dastSiteValidationRevokeMutation from 'ee/security_configuration/dast_site_validation/graphql/dast_site_validation_revoke.mutation.graphql';
 import createApolloProvider from 'helpers/mock_apollo_helper';
 import { extendedWrapper } from 'helpers/vue_test_utils_helper';
-import { dastSiteValidationRevoke as dastSiteValidationRevokeResponse } from '../../dast_site_validation/mock_data/apollo_mock';
+import waitForPromises from 'helpers/wait_for_promises';
+import { dastSiteValidationRevoke as dastSiteValidationRevokeResponse } from '../dast_site_validation/mock_data/apollo_mock';
 import { dastSiteValidations as dastSiteValidationsResponse } from '../mocks/apollo_mock';
 import { failedSiteValidations } from '../mocks/mock_data';
 
@@ -20,14 +22,12 @@ const GlModal = {
   },
 };
 
-const localVue = createLocalVue();
-
 describe('EE - DastFailedSiteValidations', () => {
   let wrapper;
   let requestHandlers;
 
   const createMockApolloProvider = (handlers) => {
-    localVue.use(VueApollo);
+    Vue.use(VueApollo);
     requestHandlers = handlers;
     return createApolloProvider([
       [dastFailedSiteValidationsQuery, requestHandlers.dastFailedSiteValidations],
@@ -35,28 +35,29 @@ describe('EE - DastFailedSiteValidations', () => {
     ]);
   };
 
-  const createComponentFactory = (mountFn = shallowMount) => (options = {}, handlers) => {
-    const defaultProps = {
-      fullPath: TEST_PROJECT_FULL_PATH,
-    };
+  const createComponentFactory =
+    (mountFn = shallowMount) =>
+    (options = {}, handlers) => {
+      const defaultProps = {
+        fullPath: TEST_PROJECT_FULL_PATH,
+      };
 
-    wrapper = extendedWrapper(
-      mountFn(
-        DastFailedSiteValidations,
-        merge(
-          {
-            propsData: defaultProps,
-            localVue,
-            apolloProvider: createMockApolloProvider(handlers),
-            stubs: {
-              GlModal,
+      wrapper = extendedWrapper(
+        mountFn(
+          DastFailedSiteValidations,
+          merge(
+            {
+              propsData: defaultProps,
+              apolloProvider: createMockApolloProvider(handlers),
+              stubs: {
+                GlModal,
+              },
             },
-          },
-          options,
+            options,
+          ),
         ),
-      ),
-    );
-  };
+      );
+    };
 
   const createFullComponent = createComponentFactory(mount);
 
@@ -67,12 +68,8 @@ describe('EE - DastFailedSiteValidations', () => {
     withinComponent().getAllByRole('button', { name: /dismiss/i })[0];
   const findValidationModal = () => wrapper.findByTestId('validation-modal');
 
-  afterEach(() => {
-    wrapper.destroy();
-  });
-
   describe('with failed site validations', () => {
-    beforeEach(() => {
+    beforeEach(async () => {
       createFullComponent(
         {},
         {
@@ -82,6 +79,7 @@ describe('EE - DastFailedSiteValidations', () => {
           dastSiteValidationRevoke: jest.fn().mockResolvedValue(dastSiteValidationRevokeResponse()),
         },
       );
+      await waitForPromises();
     });
 
     it('triggers the dastSiteValidations query', () => {
@@ -108,7 +106,7 @@ describe('EE - DastFailedSiteValidations', () => {
       expect(findValidationModal().exists()).toBe(false);
 
       findFirstRetryButton().click();
-      await wrapper.vm.$nextTick();
+      await nextTick();
       const modal = findValidationModal();
 
       expect(modal.exists()).toBe(true);
@@ -117,20 +115,20 @@ describe('EE - DastFailedSiteValidations', () => {
 
     it('destroys the modal after it has been hidden', async () => {
       findFirstRetryButton().click();
-      await wrapper.vm.$nextTick();
+      await nextTick();
       const modal = findValidationModal();
 
       expect(modal.exists()).toBe(true);
 
       modal.vm.$emit('hidden');
-      await wrapper.vm.$nextTick();
+      await nextTick();
 
       expect(modal.exists()).toBe(false);
     });
 
     it('triggers the dastSiteValidationRevoke GraphQL mutation', async () => {
       findFirstDismissButton().click();
-      await wrapper.vm.$nextTick();
+      await nextTick();
 
       expect(wrapper.findAllComponents(GlAlert)).toHaveLength(1);
       expect(requestHandlers.dastSiteValidationRevoke).toHaveBeenCalledWith({

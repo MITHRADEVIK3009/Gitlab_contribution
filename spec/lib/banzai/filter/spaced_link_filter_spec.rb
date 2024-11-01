@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Banzai::Filter::SpacedLinkFilter do
+RSpec.describe Banzai::Filter::SpacedLinkFilter, feature_category: :markdown do
   include FilterSpecHelper
 
   let(:link)  { '[example](page slug)' }
@@ -63,6 +63,16 @@ RSpec.describe Banzai::Filter::SpacedLinkFilter do
     end
   end
 
+  it 'does not process malicious input' do
+    Timeout.timeout(BANZAI_FILTER_TIMEOUT_MAX) do
+      doc = filter('[ (](' * 60_000)
+
+      found_links = doc.css('a')
+
+      expect(found_links.size).to eq(0)
+    end
+  end
+
   it 'converts multiple URLs' do
     link1 = '[first](slug one)'
     link2 = '[second](http://example.com/slug two)'
@@ -90,4 +100,6 @@ RSpec.describe Banzai::Filter::SpacedLinkFilter do
       expect(filter(act).to_html).to eq exp
     end
   end
+
+  it_behaves_like 'pipeline timing check'
 end

@@ -4,24 +4,100 @@ module Projects
   module Security
     class PoliciesController < Projects::ApplicationController
       include SecurityAndCompliancePermissions
+      include GovernUsageProjectTracking
 
-      before_action :authorize_security_orchestration_policies!
+      before_action :authorize_read_security_orchestration_policies!, except: :edit
+      before_action :authorize_modify_security_policy!, only: :edit
+      before_action :validate_policy_configuration, only: :edit
 
       before_action do
-        push_frontend_feature_flag(:security_orchestration_policies_configuration, project)
-        check_feature_flag!
+        push_frontend_feature_flag(:vulnerability_management_policy_type, project)
+        push_frontend_feature_flag(:scan_result_policy_block_group_branch_modification, project)
+        push_frontend_feature_flag(:scan_execution_policy_action_limit, project)
       end
 
-      feature_category :security_orchestration
+      feature_category :security_policy_management
+      urgency :default, [:edit]
+      urgency :low, [:index, :new]
+      track_govern_activity 'security_policies', :index, :edit, :new
 
-      def show
-        render :show, locals: { project: project }
+      def index
+        render :index, locals: { project: project }
+      end
+
+      def new
+        @policy_type = params[:type]
+      end
+
+      def edit
+        @policy_name = URI.decode_www_form_component(params[:id])
+        @policy = policy
+        @approvers = approvers
+
+        render_404 if @policy.nil?
+      end
+
+      def schema
+        render json: ::Security::OrchestrationPolicyConfiguration::POLICY_SCHEMA_JSON
       end
 
       private
 
-      def check_feature_flag!
-        render_404 if Feature.disabled?(:security_orchestration_policies_configuration, project)
+      def validate_policy_configuration
+        @policy_type = params[:type].presence&.to_sym
+        result = ::Security::SecurityOrchestrationPolicies::PolicyConfigurationValidationService.new(
+          policy_configuration: policy_configuration,
+          type: @policy_type
+        ).execute
+
+        if result[:status] == :error
+          case result[:invalid_component]
+          when :policy_configuration, :parameter
+            redirect_to project_security_policies_path(project), alert: result[:message]
+          when :policy_project
+            redirect_to project_path(policy_configuration.security_policy_management_project)
+          when :policy_yaml
+            policy_management_project = policy_configuration.security_policy_management_project
+            policy_path = File.join(policy_management_project.default_branch, ::Security::OrchestrationPolicyConfiguration::POLICY_PATH)
+
+            redirect_to project_blob_path(policy_management_project, policy_path), alert: result[:message]
+          else
+            redirect_to project_security_policies_path(project), alert: result[:message]
+          end
+        end
+      end
+
+      def policy
+        result = ::Security::SecurityOrchestrationPolicies::FetchPolicyService.new(
+          policy_configuration: policy_configuration,
+          name: @policy_name,
+          type: @policy_type
+        ).execute
+
+        result[:policy].presence
+      end
+
+      def policy_configuration
+        @policy_configuration ||= project.security_orchestration_policy_configuration
+      end
+
+      def approvers
+        return unless ::Security::ScanResultPolicy::SCAN_RESULT_POLICY_TYPES.include?(@policy_type)
+
+        result = ::Security::SecurityOrchestrationPolicies::FetchPolicyApproversService.new(
+          policy: @policy,
+          container: project,
+          current_user: @current_user
+        ).execute
+
+        return unless result[:status] == :success
+
+        {
+          single_approvers: API::Entities::UserBasic.represent(result[:users]) +
+            API::Entities::PublicGroupDetails.represent(result[:groups]) +
+            result[:roles],
+          action_approvers: API::Entities::PolicyApprovers.represent(result[:approvers])
+        }
       end
     end
   end

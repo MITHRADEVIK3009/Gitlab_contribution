@@ -2,19 +2,21 @@
 
 require 'spec_helper'
 
-RSpec.describe Projects::MirrorsController do
+RSpec.describe Projects::MirrorsController, feature_category: :source_code_management do
   include ReactiveCachingHelpers
 
   describe 'setting up a remote mirror' do
     let_it_be(:project) { create(:project, :repository) }
+    let_it_be(:first_owner) { project.first_owner }
 
     let(:url) { 'http://foo.com' }
 
     context 'when the current project is a mirror' do
       let(:project) { create(:project, :repository, :mirror) }
+      let(:first_owner) { project.first_owner }
 
       before do
-        sign_in(project.owner)
+        sign_in(first_owner)
       end
 
       it 'allows to create a remote mirror' do
@@ -22,13 +24,37 @@ RSpec.describe Projects::MirrorsController do
           do_put(project, remote_mirrors_attributes: { '0' => { 'enabled' => 1, 'url' => url } })
         end.to change { RemoteMirror.count }.to(1)
       end
+
+      it 'allows to create a remote mirror with mirror_branch_regex' do
+        expect do
+          do_put(project, remote_mirrors_attributes: { '0' => { enabled: 1, url: url, mirror_branch_regex: 'test' } })
+        end.to change { RemoteMirror.where(mirror_branch_regex: 'test').count }.to(1)
+      end
+
+      it 'allows only mirror protected branches' do
+        expect do
+          do_put(project, remote_mirrors_attributes: { '0' => { enabled: 1, url: url, only_protected_branches: true } })
+        end.to change { RemoteMirror.where(only_protected_branches: true, mirror_branch_regex: nil).count }.to(1)
+      end
+
+      it 'allows mirror all branches' do
+        expect do
+          do_put(project, remote_mirrors_attributes: { '0' => { enabled: 1, url: url } })
+        end.to change { RemoteMirror.where(only_protected_branches: false, mirror_branch_regex: nil).count }.to(1)
+      end
+
+      it 'do not allow invalid regex' do
+        do_put(project, remote_mirrors_attributes: { '0' => { enabled: 1, url: url, mirror_branch_regex: '\\' } })
+        expect(response).to redirect_to(project_settings_repository_path(project, anchor: 'js-push-remote-settings'))
+        expect(flash[:alert]).to match(/Mirror branch regex not valid RE2 syntax: trailing/)
+      end
     end
 
     context 'when the current project has a remote mirror' do
       let(:remote_mirror) { project.remote_mirrors.create!(enabled: 1, url: 'http://local.dev') }
 
       before do
-        sign_in(project.owner)
+        sign_in(first_owner)
       end
 
       context 'mirror_user is unset' do
@@ -40,7 +66,7 @@ RSpec.describe Projects::MirrorsController do
 
           expect(project.mirror).to eq(true)
           expect(project.import_url).to eq('http://local.dev')
-          expect(project.mirror_user).to eq(project.owner)
+          expect(project.mirror_user).to eq(first_owner)
         end
       end
 
@@ -53,7 +79,7 @@ RSpec.describe Projects::MirrorsController do
 
           expect(project.mirror).to eq(true)
           expect(project.import_url).to eq('http://local.dev')
-          expect(project.mirror_user).to eq(project.owner)
+          expect(project.mirror_user).to eq(first_owner)
         end
       end
     end
@@ -62,6 +88,7 @@ RSpec.describe Projects::MirrorsController do
   describe 'setting up a mirror' do
     let(:url) { 'http://foo.com' }
     let(:project) { create(:project, :repository) }
+    let(:first_owner) { project.first_owner }
 
     context 'when mirrors are disabled' do
       before do
@@ -82,7 +109,7 @@ RSpec.describe Projects::MirrorsController do
 
       context 'when user is not an admin' do
         it 'does not create a new mirror' do
-          sign_in(project.owner)
+          sign_in(first_owner)
 
           expect do
             do_put(project, mirror: true, import_url: url)
@@ -93,13 +120,13 @@ RSpec.describe Projects::MirrorsController do
 
     context 'when mirrors are enabled' do
       before do
-        sign_in(project.owner)
+        sign_in(first_owner)
       end
 
       context 'when project does not have a mirror' do
         it 'allows to create a mirror' do
           expect do
-            do_put(project, mirror: true, mirror_user_id: project.owner.id, import_url: url)
+            do_put(project, mirror: true, mirror_user_id: first_owner.id, import_url: url)
           end.to change { Project.mirror.count }.to(1)
         end
       end
@@ -117,7 +144,7 @@ RSpec.describe Projects::MirrorsController do
   describe 'forcing an update on a pull mirror' do
     it 'forces update' do
       project = create(:project, :mirror)
-      sign_in(project.owner)
+      sign_in(project.first_owner)
 
       Sidekiq::Testing.fake! do
         expect { put :update_now, params: { namespace_id: project.namespace.to_param, project_id: project.to_param } }
@@ -129,10 +156,11 @@ RSpec.describe Projects::MirrorsController do
 
   describe '#update' do
     let(:project) { create(:project, :repository, :mirror, :remote_mirror) }
-    let(:attributes) { { project: { mirror_user_id: project.owner.id, mirror_trigger_builds: 0 }, namespace_id: project.namespace.to_param, project_id: project.to_param } }
+    let(:first_owner) { project.first_owner }
+    let(:attributes) { { project: { mirror_user_id: first_owner.id, mirror_trigger_builds: 0 }, namespace_id: project.namespace.to_param, project_id: project.to_param } }
 
     before do
-      sign_in(project.owner)
+      sign_in(first_owner)
     end
 
     around do |example|
@@ -141,42 +169,42 @@ RSpec.describe Projects::MirrorsController do
 
     context 'JSON' do
       it 'processes a successful update' do
-        do_put(project, { import_url: 'https://updated.example.com' }, format: :json)
+        do_put(project, { mirror: true, import_url: 'https://updated.example.com' }, format: :json)
 
         expect(response).to have_gitlab_http_status(:ok)
         expect(json_response['import_url']).to eq('https://updated.example.com')
       end
 
       it 'processes an unsuccessful update' do
-        do_put(project, { import_url: 'ftp://invalid.invalid' }, format: :json)
+        do_put(project, { mirror: true, import_url: 'ftp://invalid.invalid' }, format: :json)
 
         expect(response).to have_gitlab_http_status(:unprocessable_entity)
-        expect(json_response['import_url'].first).to match /is blocked/
+        expect(json_response['import_url'].first).to match(/is blocked/)
       end
 
       it "preserves the import_data object when the ID isn't in the request" do
         import_data_id = project.import_data.id
 
-        do_put(project, { import_data_attributes: { password: 'update' } }, format: :json)
+        do_put(project, { mirror: true, import_data_attributes: { password: 'update' } }, format: :json)
 
         expect(response).to have_gitlab_http_status(:ok)
         expect(project.reload_import_data.id).to eq(import_data_id)
       end
 
       it 'sets ssh_known_hosts_verified_at and verified_by when the update sets known hosts' do
-        do_put(project, { import_data_attributes: { ssh_known_hosts: 'update' } }, format: :json)
+        do_put(project, { mirror: true, import_data_attributes: { ssh_known_hosts: 'update' } }, format: :json)
 
         expect(response).to have_gitlab_http_status(:ok)
 
         import_data = project.reload_import_data
         expect(import_data.ssh_known_hosts_verified_at).to be_within(1.minute).of(Time.current)
-        expect(import_data.ssh_known_hosts_verified_by).to eq(project.owner)
+        expect(import_data.ssh_known_hosts_verified_by).to eq(first_owner)
       end
 
       it 'unsets ssh_known_hosts_verified_at and verified_by when the update unsets known hosts' do
         project.import_data.update!(ssh_known_hosts: 'foo')
 
-        do_put(project, { import_data_attributes: { ssh_known_hosts: '' } }, format: :json)
+        do_put(project, { mirror: true, import_data_attributes: { ssh_known_hosts: '' } }, format: :json)
 
         expect(response).to have_gitlab_http_status(:ok)
 
@@ -189,15 +217,15 @@ RSpec.describe Projects::MirrorsController do
         other_user = create(:user)
         project.add_maintainer(other_user)
 
-        do_put(project, { mirror_user_id: other_user.id }, format: :json)
+        do_put(project, { mirror: true, mirror_user_id: other_user.id }, format: :json)
 
-        expect(project.reload.mirror_user).to eq(project.owner)
+        expect(project.reload.mirror_user).to eq(first_owner)
       end
     end
 
     context 'with a valid URL for a pull' do
       it 'processes a successful update' do
-        do_put(project, username_only_import_url: "https://updated.example.com")
+        do_put(project, mirror: true, username_only_import_url: "https://updated.example.com")
 
         expect(response).to redirect_to(project_settings_repository_path(project, anchor: 'js-push-remote-settings'))
         expect(flash[:notice]).to match(/successfully updated/)
@@ -206,10 +234,49 @@ RSpec.describe Projects::MirrorsController do
 
     context 'with a invalid URL for a pull' do
       it 'processes an unsuccessful update' do
-        do_put(project, username_only_import_url: "ftp://invalid.invalid'")
+        do_put(project, mirror: true, username_only_import_url: "ftp://invalid.invalid'")
 
         expect(response).to redirect_to(project_settings_repository_path(project, anchor: 'js-push-remote-settings'))
         expect(flash[:alert]).to match(/is blocked/)
+      end
+    end
+
+    context 'with an invalid port for a pull' do
+      it 'processes an unsuccessful update' do
+        do_put(project, mirror: true, username_only_import_url: 'https://updated.example.com:wrong_port')
+
+        expect(response).to redirect_to(project_settings_repository_path(project, anchor: 'js-push-remote-settings'))
+        expect(flash[:alert]).to match(/is blocked/)
+      end
+    end
+
+    context 'setting up project mirror branches setting' do
+      it 'mirror all branches' do
+        do_put(project, mirror: true, only_mirror_protected_branches: false, mirror_branch_regex: nil)
+        project.reload
+        expect(project.only_mirror_protected_branches).to be_falsey
+        expect(project.mirror_branch_regex).to be_nil
+      end
+
+      it 'enable mirror_branch_regex would ignore only_mirror_protected_branches' do
+        do_put(project, mirror: true, only_mirror_protected_branches: true, mirror_branch_regex: 'text')
+        project.reload
+        expect(project.only_mirror_protected_branches).to be_falsey
+        expect(project.mirror_branch_regex).to eq('text')
+      end
+
+      it 'enable mirror_branch_regex would disable only_protected_branches' do
+        project.update!(only_mirror_protected_branches: true)
+        do_put(project, mirror: true, mirror_branch_regex: 'text')
+        project.reload
+        expect(project.only_mirror_protected_branches).to be_falsey
+        expect(project.mirror_branch_regex).to eq 'text'
+      end
+
+      it 'do not allow invalid regex' do
+        do_put(project, mirror: true, mirror_branch_regex: '\\')
+        expect(response).to redirect_to(project_settings_repository_path(project, anchor: 'js-push-remote-settings'))
+        expect(flash[:alert]).to match(/Project setting mirror branch regex not valid RE2 syntax: trailing/)
       end
     end
   end

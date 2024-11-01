@@ -13,32 +13,44 @@ module EE
     end
 
     override :discussions_path
-    def discussions_path(issuable)
-      return discussions_group_epic_path(issuable.group, issuable, format: :json) if issuable.is_a?(Epic)
-      return discussions_project_security_vulnerability_path(issuable.project, issuable, format: :json) if issuable.is_a?(Vulnerability)
+    def discussions_path(issuable, **params)
+      return discussions_group_epic_path(issuable.group, issuable, params.merge(format: :json)) if issuable.is_a?(Epic)
+      return discussions_project_security_vulnerability_path(issuable.project, issuable, params.merge(format: :json)) if issuable.is_a?(Vulnerability)
 
       super
     end
 
     def description_diff_path(issuable, version_id)
+      url_helper = ::Gitlab::Routing.url_helpers
+
       case issuable
       when Issue
-        description_diff_project_issue_path(issuable.project, issuable, version_id)
+        if issuable.project.blank?
+          url_helper.description_diff_group_work_item_path(issuable.resource_parent, issuable.iid, version_id)
+        else
+          url_helper.description_diff_project_issue_path(issuable.project, issuable, version_id)
+        end
       when MergeRequest
-        description_diff_project_merge_request_path(issuable.project, issuable, version_id)
+        url_helper.description_diff_project_merge_request_path(issuable.project, issuable, version_id)
       when Epic
-        description_diff_group_epic_path(issuable.group, issuable, version_id)
+        url_helper.description_diff_group_epic_path(issuable.group, issuable, version_id)
       end
     end
 
     def delete_description_version_path(issuable, version_id)
+      url_helper = ::Gitlab::Routing.url_helpers
+
       case issuable
       when Issue
-        delete_description_version_project_issue_path(issuable.project, issuable, version_id)
+        if issuable.project.blank?
+          url_helper.delete_description_version_group_work_item_path(issuable.resource_parent, issuable.iid, version_id)
+        else
+          url_helper.delete_description_version_project_issue_path(issuable.project, issuable, version_id)
+        end
       when MergeRequest
-        delete_description_version_project_merge_request_path(issuable.project, issuable, version_id)
+        url_helper.delete_description_version_project_merge_request_path(issuable.project, issuable, version_id)
       when Epic
-        delete_description_version_group_epic_path(issuable.group, issuable, version_id)
+        url_helper.delete_description_version_group_epic_path(issuable.group, issuable, version_id)
       end
     end
   end

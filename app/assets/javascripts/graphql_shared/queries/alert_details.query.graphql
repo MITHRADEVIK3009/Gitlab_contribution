@@ -2,8 +2,10 @@
 
 query alertDetails($fullPath: ID!, $alertId: String) {
   project(fullPath: $fullPath) {
+    id
     alertManagementAlerts(iid: $alertId) {
       nodes {
+        id
         ...AlertDetailItem
       }
     }

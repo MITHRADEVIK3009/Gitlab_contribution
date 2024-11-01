@@ -1,4 +1,4 @@
-package zipartifacts_test
+package zipartifacts
 
 import (
 	"archive/zip"
@@ -7,13 +7,10 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"io/ioutil"
 	"os"
 	"testing"
 
 	"github.com/stretchr/testify/require"
-
-	"gitlab.com/gitlab-org/gitlab/workhorse/internal/zipartifacts"
 )
 
 func generateTestArchive(w io.Writer) error {
@@ -41,7 +38,7 @@ func validateMetadata(r io.Reader) error {
 		return err
 	}
 
-	meta, err := ioutil.ReadAll(gz)
+	meta, err := io.ReadAll(gz)
 	if err != nil {
 		return err
 	}
@@ -49,8 +46,13 @@ func validateMetadata(r io.Reader) error {
 	paths := []string{"file1", "some/", "some/file/", "some/file/dir/", "some/file/dir/file2"}
 	for _, path := range paths {
 		if !bytes.Contains(meta, []byte(path+"\x00")) {
-			return fmt.Errorf(fmt.Sprintf("zipartifacts: metadata for path %q not found", path))
+			return fmt.Errorf("zipartifacts: metadata for path %q not found", path)
 		}
+	}
+
+	emptyEntry := `{"crc":0,"size":0,"zipped":0}`
+	if !bytes.Contains(meta, []byte(emptyEntry)) {
+		return fmt.Errorf("zipartifacts: metadata for empty file not found")
 	}
 
 	return nil
@@ -59,7 +61,7 @@ func validateMetadata(r io.Reader) error {
 func TestGenerateZipMetadataFromFile(t *testing.T) {
 	var metaBuffer bytes.Buffer
 
-	f, err := ioutil.TempFile("", "workhorse-metadata.zip-")
+	f, err := os.CreateTemp("", "workhorse-metadata.zip-")
 	if f != nil {
 		defer os.Remove(f.Name())
 	}
@@ -73,10 +75,10 @@ func TestGenerateZipMetadataFromFile(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	archive, err := zipartifacts.OpenArchive(ctx, f.Name())
+	archive, err := OpenArchive(ctx, f.Name())
 	require.NoError(t, err, "zipartifacts: OpenArchive failed")
 
-	err = zipartifacts.GenerateZipMetadata(&metaBuffer, archive)
+	err = GenerateZipMetadata(&metaBuffer, archive)
 	require.NoError(t, err, "zipartifacts: GenerateZipMetadata failed")
 
 	err = validateMetadata(&metaBuffer)
@@ -84,7 +86,7 @@ func TestGenerateZipMetadataFromFile(t *testing.T) {
 }
 
 func TestErrNotAZip(t *testing.T) {
-	f, err := ioutil.TempFile("", "workhorse-metadata.zip-")
+	f, err := os.CreateTemp("", "workhorse-metadata.zip-")
 	if f != nil {
 		defer os.Remove(f.Name())
 	}
@@ -97,6 +99,6 @@ func TestErrNotAZip(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	_, err = zipartifacts.OpenArchive(ctx, f.Name())
-	require.Equal(t, zipartifacts.ErrorCode[zipartifacts.CodeNotZip], err, "OpenArchive requires a zip file")
+	_, err = OpenArchive(ctx, f.Name())
+	require.Equal(t, ErrorCode[CodeNotZip], err, "OpenArchive requires a zip file")
 }

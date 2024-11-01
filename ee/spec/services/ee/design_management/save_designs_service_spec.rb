@@ -1,14 +1,14 @@
 # frozen_string_literal: true
 require 'spec_helper'
 
-RSpec.describe DesignManagement::SaveDesignsService do
+RSpec.describe DesignManagement::SaveDesignsService, feature_category: :design_management do
   include DesignManagementTestHelpers
 
   let_it_be(:project) { create(:project) }
   let_it_be(:issue) { create(:issue, project: project) }
   let_it_be(:user) { create(:user) }
   let_it_be(:design_file) { fixture_file_upload('spec/fixtures/rails_sample.jpg') }
-  let_it_be(:design_repository) { ::Gitlab::GlRepository::DESIGN.repository_resolver.call(project)}
+  let_it_be(:design_repository) { project.find_or_create_design_management_repository.repository }
 
   subject { described_class.new(project, user, issue: issue, files: [design_file]) }
 
@@ -27,7 +27,7 @@ RSpec.describe DesignManagement::SaveDesignsService do
 
     context 'when service is successful' do
       before do
-        project.add_developer(user)
+        project.add_reporter(user)
       end
 
       it 'calls repository#log_geo_updated_event', :aggregate_failures do

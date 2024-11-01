@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Creating an iteration cadence' do
+RSpec.describe 'Creating an iteration cadence', feature_category: :team_planning do
   include GraphqlHelpers
 
   let_it_be(:current_user) { create(:user) }
@@ -15,7 +15,7 @@ RSpec.describe 'Creating an iteration cadence' do
       start_date: start_date,
       duration_in_weeks: 1,
       iterations_in_advance: 1,
-      automatic: false,
+      automatic: true,
       active: false,
       roll_over: true,
       description: 'Iteration cadence description'
@@ -59,8 +59,8 @@ RSpec.describe 'Creating an iteration cadence' do
       end
 
       it_behaves_like 'a mutation that returns top-level errors',
-                      errors: ['The resource that you are attempting to access does not '\
-                 'exist or you don\'t have permission to perform this action']
+        errors: ['The resource that you are attempting to access does not '\
+   'exist or you don\'t have permission to perform this action']
     end
 
     context 'when iterations feature is enabled' do
@@ -78,19 +78,19 @@ RSpec.describe 'Creating an iteration cadence' do
         end
       end
 
-      context 'when iteration_cadences feature flag is disabled' do
-        before do
-          stub_feature_flags(iteration_cadences: false)
-        end
+      context 'when creating a manual iteration cadence' do
+        let(:attributes) { { title: 'automatic cadence', duration_in_weeks: 1, active: true, automatic: false } }
 
-        it_behaves_like 'a mutation that returns errors in the response', errors: ["Operation not allowed"]
+        it 'creates an iteration cadence' do
+          expect { post_graphql_mutation(mutation, current_user: current_user) }.to change(Iterations::Cadence, :count).by(1)
+        end
       end
 
       context 'when there are ActiveRecord validation errors' do
-        let(:attributes) { { title: '', duration_in_weeks: 1, active: false, automatic: false } }
+        let(:attributes) { { title: '', duration_in_weeks: 1, active: false, automatic: true } }
 
         it_behaves_like 'a mutation that returns errors in the response',
-                        errors: ["Start date can't be blank", "Title can't be blank"]
+          errors: ["Iterations in advance can't be blank", "Start date can't be blank", "Title can't be blank"]
 
         it 'does not create the iteration cadence' do
           expect { post_graphql_mutation(mutation, current_user: current_user) }.not_to change(Iterations::Cadence, :count)

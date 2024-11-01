@@ -1,18 +1,19 @@
-import { getByRole } from '@testing-library/dom';
-import { shallowMount, createLocalVue } from '@vue/test-utils';
+import { nextTick } from 'vue';
+import { GlBadge } from '@gitlab/ui';
+import { shallowMount } from '@vue/test-utils';
 import { stubComponent } from 'helpers/stub_component';
 import DraftNote from '~/batch_comments/components/draft_note.vue';
 import { createStore } from '~/batch_comments/stores';
 import NoteableNote from '~/notes/components/noteable_note.vue';
-import '~/behaviors/markdown/render_gfm';
 import { createDraft } from '../mock_data';
 
-const localVue = createLocalVue();
+jest.mock('~/behaviors/markdown/render_gfm');
 
 const NoteableNoteStub = stubComponent(NoteableNote, {
   template: `
     <div>
       <slot name="note-header-info">Test</slot>
+      <slot name="after-note-body">Test</slot>
     </div>
   `,
 });
@@ -28,91 +29,54 @@ describe('Batch comments draft note component', () => {
     },
   };
 
-  const getList = () => getByRole(wrapper.element, 'list');
-
-  const createComponent = (propsData = { draft }) => {
-    wrapper = shallowMount(localVue.extend(DraftNote), {
+  const createComponent = (propsData = { draft }, glFeatures = {}) => {
+    wrapper = shallowMount(DraftNote, {
       store,
       propsData,
-      localVue,
       stubs: {
         NoteableNote: NoteableNoteStub,
       },
+      provide: {
+        glFeatures,
+      },
     });
 
-    jest.spyOn(wrapper.vm.$store, 'dispatch').mockImplementation();
+    jest.spyOn(store, 'dispatch').mockImplementation();
   };
+
+  const findNoteableNote = () => wrapper.findComponent(NoteableNote);
 
   beforeEach(() => {
     store = createStore();
     draft = createDraft();
   });
 
-  afterEach(() => {
-    wrapper.destroy();
-  });
-
   it('renders template', () => {
     createComponent();
-    expect(wrapper.find('.draft-pending-label').exists()).toBe(true);
+    expect(wrapper.findComponent(GlBadge).exists()).toBe(true);
 
-    const note = wrapper.find(NoteableNote);
-
-    expect(note.exists()).toBe(true);
-    expect(note.props().note).toEqual(draft);
-  });
-
-  describe('add comment now', () => {
-    it('dispatches publishSingleDraft when clicking', () => {
-      createComponent();
-      const publishNowButton = wrapper.find({ ref: 'publishNowButton' });
-      publishNowButton.vm.$emit('click');
-
-      expect(wrapper.vm.$store.dispatch).toHaveBeenCalledWith(
-        'batchComments/publishSingleDraft',
-        1,
-      );
-    });
-
-    it('sets as loading when draft is publishing', (done) => {
-      createComponent();
-      wrapper.vm.$store.state.batchComments.currentlyPublishingDrafts.push(1);
-
-      wrapper.vm.$nextTick(() => {
-        const publishNowButton = wrapper.find({ ref: 'publishNowButton' });
-
-        expect(publishNowButton.props().loading).toBe(true);
-
-        done();
-      });
-    });
+    expect(findNoteableNote().exists()).toBe(true);
+    expect(findNoteableNote().props('note')).toEqual(draft);
   });
 
   describe('update', () => {
-    it('dispatches updateDraft', (done) => {
+    it('dispatches updateDraft', async () => {
       createComponent();
-      const note = wrapper.find(NoteableNote);
+      findNoteableNote().vm.$emit('handleEdit');
 
-      note.vm.$emit('handleEdit');
+      await nextTick();
+      const formData = {
+        note: draft,
+        noteText: 'a',
+        resolveDiscussion: false,
+        callback: jest.fn(),
+        parentElement: wrapper.vm.$el,
+        errorCallback: jest.fn(),
+      };
 
-      wrapper.vm
-        .$nextTick()
-        .then(() => {
-          const formData = {
-            note: draft,
-            noteText: 'a',
-            resolveDiscussion: false,
-          };
+      findNoteableNote().vm.$emit('handleUpdateNote', formData);
 
-          note.vm.$emit('handleUpdateNote', formData);
-
-          expect(wrapper.vm.$store.dispatch).toHaveBeenCalledWith(
-            'batchComments/updateDraft',
-            formData,
-          );
-        })
-        .then(done)
-        .catch(done.fail);
+      expect(store.dispatch).toHaveBeenCalledWith('batchComments/updateDraft', formData);
     });
   });
 
@@ -121,18 +85,15 @@ describe('Batch comments draft note component', () => {
       createComponent();
       jest.spyOn(window, 'confirm').mockImplementation(() => true);
 
-      const note = wrapper.find(NoteableNote);
+      findNoteableNote().vm.$emit('handleDeleteNote', draft);
 
-      note.vm.$emit('handleDeleteNote', draft);
-
-      expect(wrapper.vm.$store.dispatch).toHaveBeenCalledWith('batchComments/deleteDraft', draft);
+      expect(store.dispatch).toHaveBeenCalledWith('batchComments/deleteDraft', draft);
     });
   });
 
   describe('quick actions', () => {
-    it('renders referenced commands', (done) => {
-      createComponent();
-      wrapper.setProps({
+    it('renders referenced commands', async () => {
+      createComponent({
         draft: {
           ...draft,
           references: {
@@ -141,34 +102,36 @@ describe('Batch comments draft note component', () => {
         },
       });
 
-      wrapper.vm.$nextTick(() => {
-        const referencedCommands = wrapper.find('.referenced-commands');
+      await nextTick();
+      const referencedCommands = wrapper.find('.draft-note-referenced-commands');
 
-        expect(referencedCommands.exists()).toBe(true);
-        expect(referencedCommands.text()).toContain('test command');
-
-        done();
-      });
+      expect(referencedCommands.exists()).toBe(true);
+      expect(referencedCommands.text()).toContain('test command');
     });
   });
 
   describe('multiline comments', () => {
-    describe.each`
-      desc                          | props                 | event           | expectedCalls
-      ${'with `draft.position`'}    | ${draftWithLineRange} | ${'mouseenter'} | ${[['setSelectedCommentPositionHover', LINE_RANGE]]}
-      ${'with `draft.position`'}    | ${draftWithLineRange} | ${'mouseleave'} | ${[['setSelectedCommentPositionHover']]}
-      ${'without `draft.position`'} | ${{}}                 | ${'mouseenter'} | ${[]}
-      ${'without `draft.position`'} | ${{}}                 | ${'mouseleave'} | ${[]}
-    `('$desc', ({ props, event, expectedCalls }) => {
-      beforeEach(() => {
-        createComponent({ draft: { ...draft, ...props } });
-        jest.spyOn(store, 'dispatch');
-      });
+    it(`calls store with draft.position with mouseenter`, () => {
+      createComponent({ draft: { ...draft, ...draftWithLineRange } });
+      findNoteableNote().trigger('mouseenter');
 
-      it(`calls store ${expectedCalls.length} times on ${event}`, () => {
-        getList().dispatchEvent(new MouseEvent(event, { bubbles: true }));
-        expect(store.dispatch.mock.calls).toEqual(expectedCalls);
-      });
+      expect(store.dispatch).toHaveBeenCalledWith('setSelectedCommentPositionHover', LINE_RANGE);
+    });
+
+    it(`calls store with draft.position and mouseleave`, () => {
+      createComponent({ draft: { ...draft, ...draftWithLineRange } });
+      findNoteableNote().trigger('mouseleave');
+
+      expect(store.dispatch).toHaveBeenCalledWith('setSelectedCommentPositionHover');
+    });
+
+    it(`does not call store without draft position`, () => {
+      createComponent({ draft });
+
+      findNoteableNote().trigger('mouseenter');
+      findNoteableNote().trigger('mouseleave');
+
+      expect(store.dispatch).not.toHaveBeenCalled();
     });
   });
 });

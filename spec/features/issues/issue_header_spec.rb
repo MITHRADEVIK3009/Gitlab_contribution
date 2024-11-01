@@ -2,9 +2,10 @@
 
 require 'spec_helper'
 
-RSpec.describe 'issue header', :js do
+RSpec.describe 'issue header', :js, feature_category: :team_planning do
   let_it_be(:user) { create(:user) }
-  let_it_be(:project) { create(:project) }
+  let_it_be(:group) { create(:group) }
+  let_it_be(:project) { create(:project, group: group) }
   let_it_be(:issue) { create(:issue, project: project) }
   let_it_be(:closed_issue) { create(:issue, :closed, project: project) }
   let_it_be(:closed_locked_issue) { create(:issue, :closed, :locked, project: project) }
@@ -12,7 +13,7 @@ RSpec.describe 'issue header', :js do
 
   context 'when user has permission to update' do
     before do
-      project.add_maintainer(user)
+      group.add_owner(user)
       sign_in(user)
     end
 
@@ -24,9 +25,10 @@ RSpec.describe 'issue header', :js do
         click_button 'Issue actions'
       end
 
-      it 'only shows the "New issue" and "Report abuse" items', :aggregate_failures do
-        expect(page).to have_link 'New issue'
-        expect(page).to have_link 'Report abuse'
+      it 'shows the "New related issue", "Report abuse", and "Delete issue" items', :aggregate_failures do
+        expect(page).to have_link 'New related issue'
+        expect(page).to have_button 'Report abuse'
+        expect(page).to have_button 'Delete issue'
         expect(page).not_to have_link 'Submit as spam'
       end
     end
@@ -66,10 +68,10 @@ RSpec.describe 'issue header', :js do
         visit project_issue_path(project, authored_issue)
       end
 
-      it 'does not show "Report abuse" link in dropdown' do
+      it 'does not show "Report abuse" button in dropdown' do
         click_button 'Issue actions'
 
-        expect(page).not_to have_link 'Report abuse'
+        expect(page).not_to have_button 'Report abuse'
       end
     end
   end
@@ -112,10 +114,11 @@ RSpec.describe 'issue header', :js do
         click_button 'Issue actions'
       end
 
-      it 'only shows the "New issue" and "Report abuse" items', :aggregate_failures do
-        expect(page).to have_link 'New issue'
-        expect(page).to have_link 'Report abuse'
+      it 'only shows the "New related issue" and "Report abuse" items', :aggregate_failures do
+        expect(page).to have_link 'New related issue'
+        expect(page).to have_button 'Report abuse'
         expect(page).not_to have_link 'Submit as spam'
+        expect(page).not_to have_button 'Delete issue'
       end
     end
 
@@ -154,10 +157,10 @@ RSpec.describe 'issue header', :js do
         visit project_issue_path(project, authored_issue)
       end
 
-      it 'does not show "Report abuse" link in dropdown' do
+      it 'does not show "Report abuse" button in dropdown' do
         click_button 'Issue actions'
 
-        expect(page).not_to have_link 'Report abuse'
+        expect(page).not_to have_button 'Report abuse'
       end
     end
   end

@@ -10,25 +10,27 @@ class Discussion
   # Bump this if we need to refresh the cached versions of discussions
   CACHE_VERSION = 1
 
-  attr_reader :notes, :context_noteable
+  attr_reader :context_noteable
+  attr_accessor :notes
 
-  delegate  :created_at,
-            :project,
-            :author,
-            :noteable,
-            :commit_id,
-            :confidential?,
-            :for_commit?,
-            :for_design?,
-            :for_merge_request?,
-            :noteable_ability_name,
-            :to_ability_name,
-            :editable?,
-            :resolved_by_id,
-            :system_note_with_references_visible_for?,
-            :resource_parent,
-            :save,
-            to: :first_note
+  delegate :created_at,
+    :project,
+    :namespace,
+    :author,
+    :noteable,
+    :commit_id,
+    :confidential?,
+    :for_commit?,
+    :for_design?,
+    :for_merge_request?,
+    :noteable_ability_name,
+    :to_ability_name,
+    :editable?,
+    :resolved_by_id,
+    :system_note_visible_for?,
+    :resource_parent,
+    :save,
+    to: :first_note
 
   def declarative_policy_delegate
     first_note
@@ -47,9 +49,17 @@ class Discussion
     grouped_notes.values.map { |notes| build(notes, context_noteable) }
   end
 
+  def self.build_discussions(discussion_ids, context_noteable = nil, preload_note_diff_file: false)
+    notes = model_class.where(discussion_id: discussion_ids).fresh
+    notes = notes.inc_note_diff_file if preload_note_diff_file
+
+    grouped_notes = notes.group_by { |n| n.discussion_id }
+    grouped_notes.transform_values { |notes| Discussion.build(notes, context_noteable) }
+  end
+
   def self.lazy_find(discussion_id)
     BatchLoader.for(discussion_id).batch do |discussion_ids, loader|
-      results = Note.where(discussion_id: discussion_ids).fresh.to_a.group_by(&:discussion_id)
+      results = model_class.where(discussion_id: discussion_ids).fresh.to_a.group_by(&:discussion_id)
       results.each do |discussion_id, notes|
         next if notes.empty?
 
@@ -92,6 +102,10 @@ class Discussion
 
   def self.note_class
     DiscussionNote
+  end
+
+  def self.model_class
+    Note
   end
 
   def initialize(notes, context_noteable = nil)
@@ -163,17 +177,31 @@ class Discussion
   end
 
   def cache_key
-    # Need this so cache will be invalidated when note within a discussion
-    # has been deleted.
-    notes_sha = Digest::SHA1.hexdigest(notes.map(&:id).join(':'))
+    # Need to use the notes' cache key so cache will be invalidated when note
+    # within a discussion has been deleted or has different data after post
+    # processing of content.
+    notes_sha = Digest::SHA1.hexdigest(notes.map(&:post_processed_cache_key).join(':'))
 
     [
       CACHE_VERSION,
-      notes.last.latest_cached_markdown_version,
       id,
       notes_sha,
-      notes.max_by(&:updated_at).updated_at,
       resolved_at
     ].join(':')
+  end
+
+  # Consolidate discussions GID. There is no need to have different GID for different class names as the discussion_id
+  # hash is already unique per discussion. This also fixes the issue where same discussion may return different GIDs
+  # depending on number of notes it has.
+  def to_global_id(options = {})
+    GlobalID.new(::Gitlab::GlobalId.build(model_name: discussion_class.to_s, id: id))
+  end
+
+  def discussion_class
+    ::Discussion
+  end
+
+  def noteable_collection_name
+    noteable.class.underscore.pluralize
   end
 end

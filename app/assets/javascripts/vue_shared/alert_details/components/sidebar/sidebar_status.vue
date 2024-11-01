@@ -49,7 +49,7 @@ export default {
   },
   computed: {
     dropdownClass() {
-      return this.isDropdownShowing ? 'show' : 'gl-display-none';
+      return this.isDropdownShowing ? 'show' : 'gl-hidden';
     },
   },
   methods: {
@@ -58,9 +58,10 @@ export default {
     },
     toggleFormDropdown() {
       this.isDropdownShowing = !this.isDropdownShowing;
-      const { dropdown } = this.$refs.status.$refs.dropdown.$refs;
+      const { dropdown } = this.$refs.status.$refs;
+
       if (dropdown && this.isDropdownShowing) {
-        dropdown.show();
+        dropdown.open();
       }
     },
     handleUpdating(isMutationInProgress) {
@@ -76,7 +77,7 @@ export default {
 <template>
   <div
     class="alert-status gl-py-5"
-    :class="{ 'gl-border-b-1 gl-border-b-solid gl-border-b-gray-100': !sidebarCollapsed }"
+    :class="{ 'gl-border-b-1 gl-border-b-gray-100 gl-border-b-solid': !sidebarCollapsed }"
   >
     <template v-if="sidebarCollapsed">
       <div ref="status" class="gl-ml-6" data-testid="status-icon" @click="$emit('toggle-sidebar')">
@@ -93,14 +94,13 @@ export default {
     </template>
 
     <div v-else>
-      <p
-        class="gl-text-gray-900 gl-mb-2 gl-line-height-20 gl-display-flex gl-justify-content-space-between"
-      >
+      <p class="gl-mb-2 gl-flex gl-justify-between gl-leading-20 gl-text-default">
         {{ s__('AlertManagement|Status') }}
         <gl-button
           v-if="isEditable"
-          class="gl-text-black-normal!"
-          variant="link"
+          class="!gl-text-default"
+          category="tertiary"
+          size="small"
           @click="toggleFormDropdown"
           @keydown.esc="hideDropdown"
         >

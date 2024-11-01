@@ -8,120 +8,56 @@ exports[`MergeRequestTable component matches the snapshot 1`] = `
     class="card"
   >
     <div
-      class="card-header border-bottom-0"
+      class="border-bottom-0 card-header"
     >
       <div
-        class="gl-responsive-table-row table-row-header d-flex py-0"
+        class="gl-flex gl-responsive-table-row py-0 table-row-header"
         role="row"
       >
         <div
-          class="table-section section-50 d-none d-md-flex"
+          class="gl-hidden md:gl-flex section-50 table-section"
           role="rowheader"
         >
-          
           Title
-        
         </div>
-         
         <div
-          class="table-section section-50"
+          class="section-50 table-section"
           role="rowheader"
         >
           <div
-            class="d-flex"
+            class="gl-flex"
           >
             <span
-              class="d-none d-md-flex metric-col"
+              class="gl-hidden md:gl-flex metric-col"
             >
               Time to merge
             </span>
-             
-            <gl-dropdown-stub
+            <gl-collapsible-listbox-stub
+              block="true"
               category="primary"
-              class="w-100 metric-col"
+              class="metric-col"
+              fluidwidth="true"
               headertext=""
-              hideheaderborder="true"
-              menu-class="w-100 mw-100"
+              icon=""
+              ischeckcentered="true"
+              items="[object Object],[object Object],[object Object]"
+              noresultstext="No results found"
+              placement="bottom-end"
+              positioningstrategy="absolute"
+              resetbuttonlabel=""
+              searchplaceholder="Search"
+              selected="time_to_last_commit"
+              showselectallbuttonlabel=""
               size="medium"
-              text="Time from first comment to last commit"
-              toggleclass="dropdown-menu-toggle w-100"
+              sronlyresultslabel="[Function]"
+              toggleclass="dropdown-menu-toggle !gl-w-full"
+              toggletext="Time from first comment to last commit"
               variant="default"
-            >
-              <gl-dropdown-item-stub
-                active-class="is-active"
-                avatarurl=""
-                class="w-100"
-                iconcolor=""
-                iconname=""
-                iconrightarialabel=""
-                iconrightname=""
-                secondarytext=""
-              >
-                <span
-                  class="d-flex"
-                >
-                  <gl-icon-stub
-                    class="flex-shrink-0 gl-mr-2 invisible"
-                    name="mobile-issue-close"
-                    size="16"
-                  />
-                  
-                  Time from first commit until first comment
-                
-                </span>
-              </gl-dropdown-item-stub>
-              <gl-dropdown-item-stub
-                active-class="is-active"
-                avatarurl=""
-                class="w-100"
-                iconcolor=""
-                iconname=""
-                iconrightarialabel=""
-                iconrightname=""
-                secondarytext=""
-              >
-                <span
-                  class="d-flex"
-                >
-                  <gl-icon-stub
-                    class="flex-shrink-0 gl-mr-2"
-                    name="mobile-issue-close"
-                    size="16"
-                  />
-                  
-                  Time from first comment to last commit
-                
-                </span>
-              </gl-dropdown-item-stub>
-              <gl-dropdown-item-stub
-                active-class="is-active"
-                avatarurl=""
-                class="w-100"
-                iconcolor=""
-                iconname=""
-                iconrightarialabel=""
-                iconrightname=""
-                secondarytext=""
-              >
-                <span
-                  class="d-flex"
-                >
-                  <gl-icon-stub
-                    class="flex-shrink-0 gl-mr-2 invisible"
-                    name="mobile-issue-close"
-                    size="16"
-                  />
-                  
-                  Time from last commit to merge
-                
-                </span>
-              </gl-dropdown-item-stub>
-            </gl-dropdown-stub>
+            />
           </div>
         </div>
       </div>
     </div>
-     
     <div
       class="card-body py-0"
     >
@@ -137,7 +73,5 @@ exports[`MergeRequestTable component matches the snapshot 1`] = `
       />
     </div>
   </div>
-   
-  <!---->
 </div>
 `;

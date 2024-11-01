@@ -1,27 +1,30 @@
 <script>
-import { GlButton } from '@gitlab/ui';
-import StatusIcon from '~/vue_merge_request_widget/components/mr_widget_status_icon.vue';
+import { s__ } from '~/locale';
+import StateContainer from '~/vue_merge_request_widget/components/state_container.vue';
+import BoldText from '~/vue_merge_request_widget/components/bold_text.vue';
+
+const message = s__(
+  'mrWidget|%{boldStart}Merge blocked:%{boldEnd} denied licenses must be removed.',
+);
 
 export default {
   name: 'MRWidgetPolicyViolation',
+  message,
   components: {
-    GlButton,
-    StatusIcon,
+    BoldText,
+    StateContainer,
+  },
+  props: {
+    mr: {
+      type: Object,
+      required: true,
+    },
   },
 };
 </script>
+
 <template>
-  <div class="mr-widget-body media">
-    <div class="space-children gl-display-flex">
-      <status-icon status="warning" />
-      <gl-button category="primary" variant="success" disabled size="small">
-        {{ s__('mrWidget|Merge') }}
-      </gl-button>
-    </div>
-    <div class="media-body">
-      <strong class="gl-font-weight-bold gl-text-gray-700 gl-pl-2">
-        {{ s__('mrWidget|You can merge after removing denied licenses') }}
-      </strong>
-    </div>
-  </div>
+  <state-container status="failed" is-collapsible>
+    <bold-text :message="$options.message" />
+  </state-container>
 </template>

@@ -2,19 +2,16 @@
 
 require 'spec_helper'
 
-RSpec.describe Repositories::GitHttpController, type: :request do
+RSpec.describe Repositories::GitHttpController, type: :request, feature_category: :source_code_management do
   include GitHttpHelpers
   include ::EE::GeoHelpers
 
   let_it_be(:user) { create(:user) }
-  let_it_be(:project) { create(:project, :repository, :private) }
+  let_it_be(:user_personal_key) { create(:personal_key, user: user) }
+  let_it_be(:project) { create(:project, :repository, :private, developers: user) }
 
   let(:env) { { user: user.username, password: user.password } }
   let(:path) { "#{project.full_path}.git" }
-
-  before do
-    project.add_developer(user)
-  end
 
   describe 'POST #git_upload_pack' do
     context 'geo pulls a personal snippet' do
@@ -41,6 +38,173 @@ RSpec.describe Repositories::GitHttpController, type: :request do
         expect(response).to have_gitlab_http_status(:unauthorized)
       end
     end
+
+    context 'when ssh certificates are enforced for the top-level group' do
+      let_it_be(:group) { create(:group) }
+      let_it_be(:project) { create(:project, :public, :repository, group: group) }
+      let_it_be(:user) { create(:enterprise_user, enterprise_group: group) }
+
+      before do
+        stub_licensed_features(ssh_certificates: group)
+
+        group.namespace_settings.enforce_ssh_certificates = true
+        group.save!
+
+        group.add_developer(user)
+      end
+
+      context 'and repository is cloned from build' do
+        let_it_be(:job, reload: true) { create(:ci_build, status: :running, user: user) }
+
+        let(:env) { { user: Gitlab::Auth::CI_JOB_USER, password: job.token } }
+
+        it 'executes successfully' do
+          clone_get(path, **env)
+
+          expect(response).to have_gitlab_http_status(:ok)
+        end
+      end
+    end
+  end
+
+  describe 'POST #ssh_upload_pack' do
+    subject(:make_request) { post "/#{path}/ssh-upload-pack", headers: headers }
+
+    let(:geo_node) { create(:geo_node, :primary) }
+    let(:headers) { workhorse_header.merge(geo_header) }
+    let(:workhorse_header) { workhorse_internal_api_request_header }
+    let(:geo_header) { Gitlab::Geo::BaseRequest.new(scope: project.full_path, gl_id: "key-#{user_personal_key.id}").headers }
+
+    before do
+      stub_current_geo_node(geo_node)
+    end
+
+    it 'allows access' do
+      make_request
+
+      expect(response).to have_gitlab_http_status(:ok)
+      expect(json_response).to include(
+        "GL_ID" => "user-#{user.id}",
+        "GL_REPOSITORY" => "project-#{project.id}",
+        "GL_USERNAME" => user.username,
+        "NeedAudit" => false,
+        "ShowAllRefs" => true
+      )
+    end
+
+    context 'when Workhorse header is missing' do
+      let(:workhorse_header) { {} }
+
+      it 'returns an error' do
+        make_request
+
+        expect(response).to have_gitlab_http_status(:forbidden)
+        expect(response.body).to eq 'Nil JSON web token'
+      end
+    end
+
+    context 'when Workhorse header is incorrect' do
+      let(:workhorse_header) { { Gitlab::Workhorse::INTERNAL_API_REQUEST_HEADER => 'wrong' } }
+
+      it 'returns an error' do
+        make_request
+
+        expect(response).to have_gitlab_http_status(:forbidden)
+        expect(response.body).to eq 'Not enough or too many segments'
+      end
+    end
+
+    context 'when Geo auth header is missing' do
+      let(:geo_header) { {} }
+
+      it 'returns an error' do
+        make_request
+
+        expect(response).to have_gitlab_http_status(:unauthorized)
+        expect(response.body).to include 'HTTP Basic: Access denied.'
+      end
+    end
+
+    context 'when Geo auth header is invalid' do
+      let(:geo_header) { { 'Authorization' => 'GL-Geo wrong' } }
+
+      it 'returns an error' do
+        make_request
+
+        expect(response).to have_gitlab_http_status(:unauthorized)
+        expect(response.body).to eq 'Geo JWT authentication failed: Bad token'
+      end
+    end
+  end
+
+  describe 'POST #ssh_receive_pack' do
+    subject(:make_request) { post "/#{path}/ssh-receive-pack", headers: headers }
+
+    let(:geo_node) { create(:geo_node, :primary) }
+    let(:headers) { workhorse_header.merge(geo_header) }
+    let(:workhorse_header) { workhorse_internal_api_request_header }
+    let(:geo_header) { Gitlab::Geo::BaseRequest.new(scope: project.full_path, gl_id: "key-#{user_personal_key.id}").headers }
+
+    before do
+      stub_current_geo_node(geo_node)
+    end
+
+    it 'allows access' do
+      make_request
+
+      expect(response).to have_gitlab_http_status(:ok)
+      expect(json_response).to include(
+        "GL_ID" => "user-#{user.id}",
+        "GL_REPOSITORY" => "project-#{project.id}",
+        "GL_USERNAME" => user.username,
+        "NeedAudit" => false,
+        "ShowAllRefs" => true
+      )
+    end
+
+    context 'when Workhorse header is missing' do
+      let(:workhorse_header) { {} }
+
+      it 'returns an error' do
+        make_request
+
+        expect(response).to have_gitlab_http_status(:forbidden)
+        expect(response.body).to eq 'Nil JSON web token'
+      end
+    end
+
+    context 'when Workhorse header is incorrect' do
+      let(:workhorse_header) { { Gitlab::Workhorse::INTERNAL_API_REQUEST_HEADER => 'wrong' } }
+
+      it 'returns an error' do
+        make_request
+
+        expect(response).to have_gitlab_http_status(:forbidden)
+        expect(response.body).to eq 'Not enough or too many segments'
+      end
+    end
+
+    context 'when Geo auth header is missing' do
+      let(:geo_header) { {} }
+
+      it 'returns an error' do
+        make_request
+
+        expect(response).to have_gitlab_http_status(:unauthorized)
+        expect(response.body).to include 'HTTP Basic: Access denied.'
+      end
+    end
+
+    context 'when Geo auth header is invalid' do
+      let(:geo_header) { { 'Authorization' => 'GL-Geo wrong' } }
+
+      it 'returns an error' do
+        make_request
+
+        expect(response).to have_gitlab_http_status(:unauthorized)
+        expect(response.body).to eq 'Geo JWT authentication failed: Bad token'
+      end
+    end
   end
 
   describe 'GET #info_refs' do
@@ -54,14 +218,14 @@ RSpec.describe Repositories::GitHttpController, type: :request do
         project.add_developer(user)
       end
 
-      context 'user with a smartcard session', :clean_gitlab_redis_shared_state do
+      context 'user with a smartcard session', :clean_gitlab_redis_sessions do
         let(:session_id) { '42' }
         let(:stored_session) do
           { 'smartcard_signins' => { 'last_signin_at' => 5.minutes.ago } }
         end
 
         before do
-          Gitlab::Redis::SharedState.with do |redis|
+          Gitlab::Redis::Sessions.with do |redis|
             redis.set("session:gitlab:#{session_id}", Marshal.dump(stored_session))
             redis.sadd("session:lookup:user:gitlab:#{user.id}", [session_id])
           end

@@ -1,12 +1,12 @@
 import Vue from 'vue';
 import VueApollo from 'vue-apollo';
-import { ITEM_TYPE } from '~/groups/constants';
+import { WORKSPACE_GROUP, WORKSPACE_PROJECT } from '~/issues/constants';
 import createDefaultClient from '~/lib/graphql';
 import { getParameterValues } from '~/lib/utils/url_utility';
-import { urlQueryToFilter } from '~/vue_shared/components/filtered_search_bar/filtered_search_utils';
+import { extractFilterQueryParameters } from '~/analytics/shared/utils';
 import MergeRequestAnalyticsApp from './components/app.vue';
 import createStore from './store';
-import { parseAndValidateDates } from './utils';
+import { toDateRange } from './utils';
 
 Vue.use(VueApollo);
 
@@ -25,27 +25,29 @@ export default () => {
   store.dispatch('filters/setEndpoints', {
     milestonesEndpoint: milestonePath,
     labelsEndpoint: labelsPath,
-    groupEndpoint: type === ITEM_TYPE.GROUP ? fullPath : null,
-    projectEndpoint: type === ITEM_TYPE.PROJECT ? fullPath : null,
-  });
-  const {
-    source_branch_name = null,
-    target_branch_name = null,
-    assignee_username = null,
-    author_username = null,
-    milestone_title = null,
-    label_name = [],
-  } = urlQueryToFilter(window.location.search);
-  store.dispatch('filters/initialize', {
-    selectedSourceBranch: source_branch_name,
-    selectedTargetBranch: target_branch_name,
-    selectedAssignee: assignee_username,
-    selectedAuthor: author_username,
-    selectedMilestone: milestone_title,
-    selectedLabelList: label_name,
+    groupEndpoint: type === WORKSPACE_GROUP ? fullPath : null,
+    projectEndpoint: type === WORKSPACE_PROJECT ? fullPath : null,
   });
 
-  const { startDate, endDate } = parseAndValidateDates(
+  const {
+    selectedSourceBranch,
+    selectedTargetBranch,
+    selectedAssignee,
+    selectedAuthor,
+    selectedMilestone,
+    selectedLabelList,
+  } = extractFilterQueryParameters(window.location.search);
+
+  store.dispatch('filters/initialize', {
+    selectedSourceBranch,
+    selectedTargetBranch,
+    selectedAssignee,
+    selectedAuthor,
+    selectedMilestone,
+    selectedLabelList,
+  });
+
+  const { startDate, endDate } = toDateRange(
     getParameterValues('start_date'),
     getParameterValues('end_date'),
   );

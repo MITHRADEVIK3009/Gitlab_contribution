@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe ImportHelper do
+RSpec.describe ImportHelper, feature_category: :importers do
   describe '#sanitize_project_name' do
     it 'removes leading tildes' do
       expect(helper.sanitize_project_name('~~root')).to eq('root')
@@ -47,6 +47,22 @@ RSpec.describe ImportHelper do
 
     it 'appends repo full path to provider host url' do
       expect(helper.provider_project_link_url(host_url, full_path)).to match('http://provider.com/repo/path')
+    end
+  end
+
+  describe '#import_configure_github_admin_message' do
+    subject { helper.import_configure_github_admin_message }
+
+    it 'returns note for admin' do
+      allow(helper).to receive(:current_user) { instance_double('User', can_admin_all_resources?: true) }
+
+      is_expected.to have_text('Note: As an administrator')
+    end
+
+    it 'returns note for other user' do
+      allow(helper).to receive(:current_user) { instance_double('User', can_admin_all_resources?: false) }
+
+      is_expected.to have_text('Note: Consider asking your GitLab administrator')
     end
   end
 end

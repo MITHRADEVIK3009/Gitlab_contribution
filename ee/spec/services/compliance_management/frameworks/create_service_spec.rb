@@ -2,8 +2,9 @@
 
 require 'spec_helper'
 
-RSpec.describe ComplianceManagement::Frameworks::CreateService do
-  let_it_be_with_refind(:namespace) { create(:namespace) }
+RSpec.describe ComplianceManagement::Frameworks::CreateService, feature_category: :compliance_management do
+  let_it_be_with_refind(:namespace) { create(:group) }
+  let_it_be(:current_user) { create(:user, owner_of: namespace) }
 
   let(:params) do
     {
@@ -18,7 +19,7 @@ RSpec.describe ComplianceManagement::Frameworks::CreateService do
       stub_licensed_features(custom_compliance_frameworks: false)
     end
 
-    subject { described_class.new(namespace: namespace, params: params, current_user: namespace.owner) }
+    subject { described_class.new(namespace: namespace, params: params, current_user: current_user) }
 
     it 'does not create a new compliance framework' do
       expect { subject.execute }.not_to change { ComplianceManagement::Framework.count }
@@ -56,7 +57,7 @@ RSpec.describe ComplianceManagement::Frameworks::CreateService do
     end
 
     context 'when using invalid parameters' do
-      subject { described_class.new(namespace: namespace, params: params.except(:name), current_user: namespace.owner) }
+      subject { described_class.new(namespace: namespace, params: params.except(:name), current_user: current_user) }
 
       let(:response) { subject.execute }
 
@@ -79,7 +80,7 @@ RSpec.describe ComplianceManagement::Frameworks::CreateService do
     end
 
     context 'when pipeline_configuration_full_path parameter is used and feature is not available' do
-      subject { described_class.new(namespace: namespace, params: params, current_user: namespace.owner) }
+      subject { described_class.new(namespace: namespace, params: params, current_user: current_user) }
 
       before do
         params[:pipeline_configuration_full_path] = '.compliance-gitlab-ci.yml@compliance/hipaa'
@@ -95,7 +96,11 @@ RSpec.describe ComplianceManagement::Frameworks::CreateService do
     end
 
     context 'when using parameters for a valid compliance framework' do
-      subject { described_class.new(namespace: namespace, params: params, current_user: namespace.owner) }
+      subject { described_class.new(namespace: namespace, params: params, current_user: current_user) }
+
+      it 'audits the changes' do
+        expect { subject.execute }.to change { AuditEvent.count }.by(1)
+      end
 
       it 'creates a new compliance framework' do
         expect { subject.execute }.to change { ComplianceManagement::Framework.count }.by(1)
@@ -123,6 +128,40 @@ RSpec.describe ComplianceManagement::Frameworks::CreateService do
           framework = subject.execute.payload[:framework]
 
           expect(framework.pipeline_configuration_full_path).to eq('.compliance-gitlab-ci.yml@compliance/hipaa')
+        end
+      end
+
+      context 'when default param is used' do
+        context 'when true' do
+          before do
+            params[:default] = true
+            namespace.namespace_settings.update!(default_compliance_framework_id: nil)
+          end
+
+          it 'sets the new framework as the default framework for the namespace' do
+            expect_next_instance_of(::Groups::UpdateService) do |group_update_service|
+              expect(group_update_service).to receive(:execute).and_call_original
+            end
+
+            framework = subject.execute.payload[:framework]
+
+            expect(namespace.reload.namespace_settings.default_compliance_framework_id).to eq(framework.id)
+          end
+        end
+
+        context 'when false' do
+          before do
+            params[:default] = false
+            namespace.namespace_settings.update!(default_compliance_framework_id: nil)
+          end
+
+          it 'does not set the new framework as the default framework for the namespace' do
+            expect(::Groups::UpdateService).not_to receive(:new)
+
+            subject.execute
+
+            expect(namespace.namespace_settings.default_compliance_framework_id).to be_nil
+          end
         end
       end
     end

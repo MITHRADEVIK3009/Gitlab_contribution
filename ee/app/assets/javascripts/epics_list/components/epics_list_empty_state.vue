@@ -1,9 +1,9 @@
 <script>
 import { GlEmptyState } from '@gitlab/ui';
-import { IssuableStates } from '~/issuable_list/constants';
+import { STATUS_ALL } from '~/issues/constants';
 import { __ } from '~/locale';
 
-import { FilterStateEmptyMessage } from '../constants';
+import { filterStateEmptyMessage } from '../constants';
 
 export default {
   components: {
@@ -22,21 +22,21 @@ export default {
   },
   computed: {
     emptyStateTitle() {
-      return this.epicsCount[IssuableStates.All]
-        ? FilterStateEmptyMessage[this.currentState]
+      return this.epicsCount[STATUS_ALL]
+        ? filterStateEmptyMessage[this.currentState]
         : __(
             'Epics let you manage your portfolio of projects more efficiently and with less effort',
           );
     },
     showDescription() {
-      return !this.epicsCount[IssuableStates.All];
+      return !this.epicsCount[STATUS_ALL];
     },
   },
 };
 </script>
 
 <template>
-  <gl-empty-state :svg-path="emptyStatePath" :title="emptyStateTitle">
+  <gl-empty-state :svg-path="emptyStatePath" :svg-height="null" :title="emptyStateTitle">
     <template v-if="showDescription" #description>
       {{ __('Track groups of issues that share a theme, across projects and milestones') }}
     </template>

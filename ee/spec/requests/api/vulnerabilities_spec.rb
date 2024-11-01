@@ -2,13 +2,14 @@
 
 require 'spec_helper'
 
-RSpec.describe API::Vulnerabilities do
+RSpec.describe API::Vulnerabilities, feature_category: :vulnerability_management do
   include AccessMatchersForRequest
 
   before do
     stub_licensed_features(security_dashboard: true)
   end
 
+  let(:comment) { "wheee" }
   let_it_be(:user) { create(:user) }
 
   let(:project_vulnerabilities_path) { "/projects/#{project.id}/vulnerabilities" }
@@ -20,10 +21,10 @@ RSpec.describe API::Vulnerabilities do
 
     context 'with an authorized user with proper permissions' do
       before do
-        project.add_developer(user)
+        project.add_maintainer(user)
       end
 
-      it 'returns all vulnerabilities of a project' do
+      it 'returns all vulnerabilities of a project', :aggregate_failures do
         get_vulnerabilities
 
         expect(response).to have_gitlab_http_status(:ok)
@@ -33,20 +34,22 @@ RSpec.describe API::Vulnerabilities do
       end
 
       context 'with pagination' do
-        let(:project_vulnerabilities_path) { "#{super()}?page=2&per_page=1" }
+        let(:project_vulnerabilities_path) { "#{super()}?page=3&per_page=1" }
 
-        it 'paginates the vulnerabilities according to the pagination params' do
+        it 'paginates the vulnerabilities according to the pagination params', :aggregate_failures do
+          low_severity_vulnerability = create(:vulnerability, :with_finding, project: project, severity: :low)
+
           get_vulnerabilities
 
           expect(response).to have_gitlab_http_status(:ok)
-          expect(json_response.map { |v| v['id'] }).to contain_exactly(project.vulnerabilities.order_severity_desc.second.id)
+          expect(json_response.map { |v| v['id'] }).to contain_exactly(low_severity_vulnerability.id)
         end
       end
 
       it_behaves_like 'forbids access to vulnerability API endpoint in case of disabled features'
     end
 
-    describe 'permissions' do
+    describe 'permissions', :enable_admin_mode do
       it { expect { get_vulnerabilities }.to be_allowed_for(:admin) }
       it { expect { get_vulnerabilities }.to be_allowed_for(:owner).of(project) }
       it { expect { get_vulnerabilities }.to be_allowed_for(:maintainer).of(project) }
@@ -62,7 +65,6 @@ RSpec.describe API::Vulnerabilities do
   describe 'GET /vulnerabilities/:id' do
     let_it_be(:project) { create(:project, :with_vulnerabilities) }
     let_it_be(:vulnerability) { project.vulnerabilities.first }
-    let_it_be(:finding) { create(:vulnerabilities_finding, vulnerability: vulnerability) }
 
     let(:vulnerability_id) { vulnerability.id }
 
@@ -70,10 +72,10 @@ RSpec.describe API::Vulnerabilities do
 
     context 'with an authorized user with proper permissions' do
       before do
-        project.add_developer(user)
+        project.add_maintainer(user)
       end
 
-      it 'returns the desired vulnerability' do
+      it 'returns the desired vulnerability', :aggregate_failures do
         get_vulnerability
 
         expect(response).to have_gitlab_http_status(:ok)
@@ -81,19 +83,19 @@ RSpec.describe API::Vulnerabilities do
         expect(json_response['id']).to eq vulnerability_id
       end
 
-      it 'returns the desired findings' do
+      it 'returns the desired findings', :aggregate_failures do
         get_vulnerability
 
         expect(response).to have_gitlab_http_status(:ok)
         expect(response).to match_response_schema('public_api/v4/vulnerability', dir: 'ee')
-        expect(json_response['finding']['id']).to eq finding.id
+        expect(json_response['finding']['id']).to eq vulnerability.finding.id
       end
 
       it_behaves_like 'responds with "not found" for an unknown vulnerability ID'
       it_behaves_like 'forbids access to vulnerability API endpoint in case of disabled features'
     end
 
-    describe 'permissions' do
+    describe 'permissions', :enable_admin_mode do
       it { expect { get_vulnerability }.to be_allowed_for(:admin) }
       it { expect { get_vulnerability }.to be_allowed_for(:owner).of(project) }
       it { expect { get_vulnerability }.to be_allowed_for(:maintainer).of(project) }
@@ -117,10 +119,10 @@ RSpec.describe API::Vulnerabilities do
 
     context 'with an authorized user with proper permissions' do
       before do
-        project.add_developer(user)
+        project.add_maintainer(user)
       end
 
-      it 'creates a vulnerability from finding and attaches it to the vulnerability' do
+      it 'creates a vulnerability from finding and attaches it to the vulnerability', :aggregate_failures do
         expect { subject }.to change { project.vulnerabilities.count }.by(1)
         expect(project.vulnerabilities.last).to(
           have_attributes(
@@ -129,7 +131,6 @@ RSpec.describe API::Vulnerabilities do
             state: 'detected',
             severity: finding.severity,
             severity_overridden: false,
-            confidence: finding.confidence,
             confidence_overridden: false,
             report_type: finding.report_type
           ))
@@ -141,7 +142,7 @@ RSpec.describe API::Vulnerabilities do
       context 'when finding id is unknown' do
         let(:finding_id) { 0 }
 
-        it 'responds with expected error' do
+        it 'responds with expected error', :aggregate_failures do
           subject
 
           expect(response).to have_gitlab_http_status(:bad_request)
@@ -154,7 +155,7 @@ RSpec.describe API::Vulnerabilities do
           create(:vulnerability, findings: [finding], project: finding.project)
         end
 
-        it 'rejects creation of a new vulnerability from this finding' do
+        it 'rejects creation of a new vulnerability from this finding', :aggregate_failures do
           subject
 
           expect(response).to have_gitlab_http_status(:bad_request)
@@ -165,11 +166,11 @@ RSpec.describe API::Vulnerabilities do
       it_behaves_like 'forbids access to vulnerability API endpoint in case of disabled features'
     end
 
-    describe 'permissions' do
+    describe 'permissions', :enable_admin_mode do
       it { expect { create_vulnerability }.to be_allowed_for(:admin) }
       it { expect { create_vulnerability }.to be_allowed_for(:owner).of(project) }
       it { expect { create_vulnerability }.to be_allowed_for(:maintainer).of(project) }
-      it { expect { create_vulnerability }.to be_allowed_for(:developer).of(project) }
+      it { expect { create_vulnerability }.to be_denied_for(:developer).of(project) }
 
       it { expect { create_vulnerability }.to be_denied_for(:auditor) }
       it { expect { create_vulnerability }.to be_denied_for(:reporter).of(project) }
@@ -192,20 +193,7 @@ RSpec.describe API::Vulnerabilities do
 
     context 'with an authorized user with proper permissions' do
       before do
-        project.add_developer(user)
-      end
-
-      it 'dismisses a vulnerability and its associated findings' do
-        freeze_time do
-          dismiss_vulnerability
-
-          expect(response).to have_gitlab_http_status(:created)
-          expect(response).to match_response_schema('public_api/v4/vulnerability', dir: 'ee')
-
-          expect(vulnerability.reload).to(
-            have_attributes(state: 'dismissed', dismissed_by: user, dismissed_at: be_like_time(Time.current)))
-          expect(vulnerability.findings).to all have_vulnerability_dismissal_feedback
-        end
+        project.add_maintainer(user)
       end
 
       it_behaves_like 'responds with "not found" for an unknown vulnerability ID'
@@ -232,7 +220,7 @@ RSpec.describe API::Vulnerabilities do
           Grape::Endpoint.before_each nil
         end
 
-        it 'responds with error' do
+        it 'responds with error', :aggregate_failures do
           dismiss_vulnerability
 
           expect(response).to have_gitlab_http_status(:bad_request)
@@ -241,7 +229,7 @@ RSpec.describe API::Vulnerabilities do
       end
 
       context 'if a vulnerability is already dismissed' do
-        let(:vulnerability) { create(:vulnerability, :dismissed, project: project) }
+        let(:vulnerability) { create(:vulnerability, :with_findings, :dismissed, project: project) }
 
         it 'responds with 304 Not Modified' do
           dismiss_vulnerability
@@ -253,11 +241,11 @@ RSpec.describe API::Vulnerabilities do
       it_behaves_like 'forbids access to vulnerability API endpoint in case of disabled features'
     end
 
-    describe 'permissions' do
+    describe 'permissions', :enable_admin_mode do
       it { expect { dismiss_vulnerability }.to be_allowed_for(:admin) }
       it { expect { dismiss_vulnerability }.to be_allowed_for(:owner).of(project) }
       it { expect { dismiss_vulnerability }.to be_allowed_for(:maintainer).of(project) }
-      it { expect { dismiss_vulnerability }.to be_allowed_for(:developer).of(project) }
+      it { expect { dismiss_vulnerability }.to be_denied_for(:developer).of(project) }
 
       it { expect { dismiss_vulnerability }.to be_denied_for(:auditor) }
       it { expect { dismiss_vulnerability }.to be_denied_for(:reporter).of(project) }
@@ -280,26 +268,41 @@ RSpec.describe API::Vulnerabilities do
 
     context 'with an authorized user with proper permissions' do
       before do
-        project.add_developer(user)
+        project.add_maintainer(user)
       end
 
-      it 'resolves a vulnerability and its associated findings' do
-        freeze_time do
+      it 'resolves a vulnerability and its associated findings', :freeze_time, :aggregate_failures do
+        resolve_vulnerability
+
+        expect(response).to have_gitlab_http_status(:created)
+        expect(response).to match_response_schema('public_api/v4/vulnerability', dir: 'ee')
+
+        expect(vulnerability.reload).to(
+          have_attributes(state: 'resolved', resolved_by: user, resolved_at: be_like_time(Time.current)))
+        expect(vulnerability.findings).to all have_attributes(state: 'resolved')
+      end
+
+      context 'with a comment' do
+        let(:comment) { 'Vulnerability Resolved' }
+
+        subject(:resolve_vulnerability) do
+          post api("/vulnerabilities/#{vulnerability_id}/resolve", user), params: { comment: comment }
+        end
+
+        it 'adds the comment to the vulnerability state transition', :aggregate_failures do
           resolve_vulnerability
 
           expect(response).to have_gitlab_http_status(:created)
           expect(response).to match_response_schema('public_api/v4/vulnerability', dir: 'ee')
 
-          expect(vulnerability.reload).to(
-            have_attributes(state: 'resolved', resolved_by: user, resolved_at: be_like_time(Time.current)))
-          expect(vulnerability.findings).to all have_attributes(state: 'resolved')
+          expect(vulnerability.reload.state_transitions.last.comment).to eq comment
         end
       end
 
       it_behaves_like 'responds with "not found" for an unknown vulnerability ID'
 
       context 'when the vulnerability is already resolved' do
-        let(:vulnerability) { create(:vulnerability, :resolved, project: project) }
+        let(:vulnerability) { create(:vulnerability, :with_findings, :resolved, project: project) }
 
         it 'responds with 304 Not Modified response' do
           resolve_vulnerability
@@ -311,11 +314,11 @@ RSpec.describe API::Vulnerabilities do
       it_behaves_like 'forbids access to vulnerability API endpoint in case of disabled features'
     end
 
-    describe 'permissions' do
+    describe 'permissions', :enable_admin_mode do
       it { expect { resolve_vulnerability }.to be_allowed_for(:admin) }
       it { expect { resolve_vulnerability }.to be_allowed_for(:owner).of(project) }
       it { expect { resolve_vulnerability }.to be_allowed_for(:maintainer).of(project) }
-      it { expect { resolve_vulnerability }.to be_allowed_for(:developer).of(project) }
+      it { expect { resolve_vulnerability }.to be_denied_for(:developer).of(project) }
 
       it { expect { resolve_vulnerability }.to be_denied_for(:auditor) }
       it { expect { resolve_vulnerability }.to be_denied_for(:reporter).of(project) }
@@ -334,30 +337,34 @@ RSpec.describe API::Vulnerabilities do
     let(:vulnerability) { project.vulnerabilities.first }
     let(:vulnerability_id) { vulnerability.id }
 
-    subject(:confirm_vulnerability) { post api("/vulnerabilities/#{vulnerability_id}/confirm", user) }
+    subject(:confirm_vulnerability) do
+      post(
+        api("/vulnerabilities/#{vulnerability_id}/confirm", user),
+        params: { comment: comment }
+      )
+    end
 
     context 'with an authorized user with proper permissions' do
       before do
-        project.add_developer(user)
+        project.add_maintainer(user)
       end
 
-      it 'confirms a vulnerability and its associated findings' do
-        freeze_time do
-          confirm_vulnerability
+      it 'confirms a vulnerability and its associated findings', :freeze_time, :aggregate_failures do
+        confirm_vulnerability
 
-          expect(response).to have_gitlab_http_status(:created)
-          expect(response).to match_response_schema('public_api/v4/vulnerability', dir: 'ee')
+        expect(response).to have_gitlab_http_status(:created)
+        expect(response).to match_response_schema('public_api/v4/vulnerability', dir: 'ee')
 
-          expect(vulnerability.reload).to(
-            have_attributes(state: 'confirmed', confirmed_by: user, confirmed_at: be_like_time(Time.current)))
-          expect(vulnerability.findings).to all have_attributes(state: 'confirmed')
-        end
+        expect(vulnerability.reload).to(
+          have_attributes(state: 'confirmed', confirmed_by: user, confirmed_at: be_like_time(Time.current)))
+        expect(vulnerability.findings).to all have_attributes(state: 'confirmed')
+        expect(vulnerability.state_transitions.last.comment).to eq(comment)
       end
 
       it_behaves_like 'responds with "not found" for an unknown vulnerability ID'
 
       context 'when the vulnerability is already confirmed' do
-        let(:vulnerability) { create(:vulnerability, :confirmed, project: project) }
+        let(:vulnerability) { create(:vulnerability, :with_findings, :confirmed, project: project) }
 
         it 'responds with 304 Not Modified response' do
           confirm_vulnerability
@@ -369,11 +376,11 @@ RSpec.describe API::Vulnerabilities do
       it_behaves_like 'forbids access to vulnerability API endpoint in case of disabled features'
     end
 
-    describe 'permissions' do
+    describe 'permissions', :enable_admin_mode do
       it { expect { confirm_vulnerability }.to be_allowed_for(:admin) }
       it { expect { confirm_vulnerability }.to be_allowed_for(:owner).of(project) }
       it { expect { confirm_vulnerability }.to be_allowed_for(:maintainer).of(project) }
-      it { expect { confirm_vulnerability }.to be_allowed_for(:developer).of(project) }
+      it { expect { confirm_vulnerability }.to be_denied_for(:developer).of(project) }
 
       it { expect { confirm_vulnerability }.to be_denied_for(:auditor) }
       it { expect { confirm_vulnerability }.to be_denied_for(:reporter).of(project) }
@@ -388,28 +395,32 @@ RSpec.describe API::Vulnerabilities do
     end
 
     let_it_be(:project) { create(:project) }
-    let_it_be(:vulnerability) { create(:vulnerability, :dismissed, project: project) }
+    let_it_be(:vulnerability) { create(:vulnerability, :with_findings, :dismissed, project: project) }
 
     let(:vulnerability_id) { vulnerability.id }
 
-    subject(:revert_vulnerability_to_detected) { post api("/vulnerabilities/#{vulnerability_id}/revert", user) }
+    subject(:revert_vulnerability_to_detected) do
+      post(
+        api("/vulnerabilities/#{vulnerability_id}/revert", user),
+        params: { comment: comment }
+      )
+    end
 
     context 'with an authorized user with proper permissions' do
       before do
-        project.add_developer(user)
+        project.add_maintainer(user)
       end
 
-      it 'reverts a vulnerability and its associated findings to detected state' do
-        freeze_time do
-          revert_vulnerability_to_detected
+      it 'reverts a vulnerability and its associated findings to detected state', :freeze_time, :aggregate_failures do
+        revert_vulnerability_to_detected
 
-          expect(response).to have_gitlab_http_status(:created)
-          expect(response).to match_response_schema('public_api/v4/vulnerability', dir: 'ee')
+        expect(response).to have_gitlab_http_status(:created)
+        expect(response).to match_response_schema('public_api/v4/vulnerability', dir: 'ee')
 
-          expect(vulnerability.reload).to(
-            have_attributes(state: 'detected', dismissed_by: nil, dismissed_at: nil))
-          expect(vulnerability.findings).to all not_have_vulnerability_dismissal_feedback
-        end
+        expect(vulnerability.reload).to(
+          have_attributes(state: 'detected', dismissed_by: nil, dismissed_at: nil))
+        expect(vulnerability.findings).to all not_have_vulnerability_dismissal_feedback
+        expect(vulnerability.state_transitions.last.comment).to eq(comment)
       end
 
       it_behaves_like 'responds with "not found" for an unknown vulnerability ID'
@@ -436,7 +447,7 @@ RSpec.describe API::Vulnerabilities do
           Grape::Endpoint.before_each nil
         end
 
-        it 'responds with error' do
+        it 'responds with error', :aggregate_failures do
           revert_vulnerability_to_detected
 
           expect(response).to have_gitlab_http_status(:bad_request)
@@ -445,7 +456,7 @@ RSpec.describe API::Vulnerabilities do
       end
 
       context 'if a vulnerability is already in detected state' do
-        let(:vulnerability) { create(:vulnerability, :detected, project: project) }
+        let(:vulnerability) { create(:vulnerability, :with_findings, :detected, project: project) }
 
         it 'responds with 304 Not Modified' do
           revert_vulnerability_to_detected
@@ -457,11 +468,11 @@ RSpec.describe API::Vulnerabilities do
       it_behaves_like 'forbids access to vulnerability API endpoint in case of disabled features'
     end
 
-    describe 'permissions' do
+    describe 'permissions', :enable_admin_mode do
       it { expect { revert_vulnerability_to_detected }.to be_allowed_for(:admin) }
       it { expect { revert_vulnerability_to_detected }.to be_allowed_for(:owner).of(project) }
       it { expect { revert_vulnerability_to_detected }.to be_allowed_for(:maintainer).of(project) }
-      it { expect { revert_vulnerability_to_detected }.to be_allowed_for(:developer).of(project) }
+      it { expect { revert_vulnerability_to_detected }.to be_denied_for(:developer).of(project) }
 
       it { expect { revert_vulnerability_to_detected }.to be_denied_for(:auditor) }
       it { expect { revert_vulnerability_to_detected }.to be_denied_for(:reporter).of(project) }

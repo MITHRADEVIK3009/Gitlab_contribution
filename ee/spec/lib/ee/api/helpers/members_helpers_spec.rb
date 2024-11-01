@@ -10,32 +10,6 @@ RSpec.describe EE::API::Helpers::MembersHelpers do
     allow(members_helpers).to receive(:current_user).and_return(create(:user))
   end
 
-  shared_examples 'creates security_event' do |source_type|
-    context "with :source_type == #{source_type.pluralize}" do
-      it 'creates security_event' do
-        security_event = members_helpers.log_audit_event(member)
-
-        expect(security_event.entity_id).to eq(source.id)
-        expect(security_event.entity_type).to eq(source_type.capitalize)
-        expect(security_event.details.fetch(:target_id)).to eq(member.id)
-      end
-    end
-  end
-
-  describe '#log_audit_event' do
-    subject { members_helpers }
-
-    it_behaves_like 'creates security_event', 'group' do
-      let(:source) { create(:group) }
-      let(:member) { create(:group_member, :owner, group: source, user: create(:user)) }
-    end
-
-    it_behaves_like 'creates security_event', 'project' do
-      let(:source) { create(:project) }
-      let(:member) { create(:project_member, project: source, user: create(:user)) }
-    end
-  end
-
   describe '.member_sort_options' do
     it 'lists all keys available in group member view' do
       sort_options = %w[
@@ -44,6 +18,78 @@ RSpec.describe EE::API::Helpers::MembersHelpers do
       ]
 
       expect(described_class.member_sort_options).to match_array sort_options
+    end
+  end
+
+  describe '.billable_member?' do
+    let_it_be(:group) { build(:group) }
+    let_it_be(:user) { build(:user) }
+
+    subject(:billable_member) { members_helpers.billable_member?(group, user) }
+
+    before do
+      expect_next_instance_of(BilledUsersFinder, group) do |finder|
+        expect(finder).to receive(:execute).and_return({ users: found_users })
+      end
+    end
+
+    context 'when member is billable' do
+      let(:found_users) { [user] }
+
+      it { is_expected.to eq(true) }
+    end
+
+    context 'when member is not billable' do
+      let(:found_users) { [] }
+
+      it { is_expected.to eq(false) }
+    end
+  end
+
+  describe '.retrieve_members' do
+    let(:klazz) do
+      klazz = Class.new do
+        def initialize(user)
+          @user = user
+        end
+
+        def current_user
+          @user
+        end
+
+        def can?(user, ability, members_source)
+          user == @user && ability == :read_group_saml_identity
+        end
+      end
+
+      klazz.prepend(API::Helpers::MembersHelpers)
+    end
+
+    subject(:retrieve_members) { klazz.new(user).retrieve_members(group, params: params) }
+
+    let_it_be(:group) { create(:group) }
+    let_it_be(:user) { create(:user) }
+    let_it_be(:group_member) { create(:group_member, group: group, user: user) }
+    let_it_be(:params) { {} }
+
+    it 'includes user as member' do
+      expect(retrieve_members).to include(group_member)
+    end
+
+    context 'with skip_users present' do
+      let_it_be(:params) { { skip_users: [user.id] } }
+
+      it 'does not include user as member' do
+        expect(retrieve_members).not_to include(group_member)
+      end
+    end
+  end
+
+  describe '.member_access_levels' do
+    it 'return all access levels including minimal access' do
+      expect(API::Helpers::MembersHelpers.member_access_levels).to eq(
+        ::Gitlab::Access.all_values + [::Gitlab::Access::MINIMAL_ACCESS]
+      )
     end
   end
 end

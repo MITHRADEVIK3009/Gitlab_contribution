@@ -2,15 +2,16 @@
 
 require 'spec_helper'
 
-RSpec.describe Search::GlobalService do
+RSpec.describe Search::GlobalService, feature_category: :global_search do
   include SearchResultHelpers
   include ProjectHelpers
-  using RSpec::Parameterized::TableSyntax
+  include UserHelpers
 
-  let(:user) { create(:user) }
+  let_it_be(:user) { create(:user) }
 
   before do
     stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
+    stub_feature_flags(search_uses_match_queries: false)
   end
 
   it_behaves_like 'EE search service shared examples', ::Gitlab::SearchResults, ::Gitlab::Elastic::SearchResults do
@@ -18,33 +19,83 @@ RSpec.describe Search::GlobalService do
     let(:service) { described_class.new(user, params) }
   end
 
-  context 'merge_requests search' do
-    let(:results) { described_class.new(nil, search: '*').execute.objects('merge_requests') }
+  describe '#search_type' do
+    let(:search_service) { described_class.new(user, scope: scope) }
 
-    it_behaves_like 'search query applies joins based on migrations shared examples', :add_new_data_to_merge_requests_documents
-  end
+    subject(:search_type) { search_service.search_type }
 
-  context 'visibility', :elastic_delete_by_query, :clean_gitlab_redis_shared_state, :sidekiq_inline do
-    include_context 'ProjectPolicyTable context'
+    using RSpec::Parameterized::TableSyntax
 
-    shared_examples 'search respects visibility' do
-      it 'respects visibility' do
-        enable_admin_mode!(user) if admin_mode
-        update_feature_access_level(project, feature_access_level)
-        ensure_elasticsearch_index!
+    where(:use_zoekt, :use_elasticsearch, :scope, :expected_type) do
+      true   | true  | 'blobs'  | 'zoekt'
+      false  | true  | 'blobs'  | 'advanced'
+      false  | false | 'blobs'  | 'basic'
+      true   | true  | 'issues' | 'advanced'
+      true   | false | 'issues' | 'basic'
+    end
 
-        expect_search_results(user, scope, expected_count: expected_count) do |user|
-          described_class.new(user, search: search).execute
+    with_them do
+      before do
+        allow(search_service).to receive(:scope).and_return(scope)
+        allow(search_service).to receive(:use_zoekt?).and_return(use_zoekt)
+        allow(search_service).to receive(:use_elasticsearch?).and_return(use_elasticsearch)
+      end
+
+      it { is_expected.to eq(expected_type) }
+
+      %w[basic advanced zoekt].each do |search_type|
+        context "with search_type param #{search_type}" do
+          let(:search_service) { described_class.new(user, { scope: scope, search_type: search_type }) }
+
+          it { is_expected.to eq(search_type) }
         end
       end
     end
+  end
 
-    let_it_be(:group) { create(:group) }
+  context 'for has_parent usage', :elastic do
+    shared_examples 'search does not use has_parent' do |scope|
+      let(:results) { described_class.new(nil, search: '*').execute.objects(scope) }
+      let(:es_host) { Gitlab::CurrentSettings.elasticsearch_url.first }
+      let(:search_url) { %r{#{es_host}/[\w-]+/_search} }
 
-    let(:project) { create(:project, project_level, namespace: group) }
+      it 'does not use joins to apply permissions' do
+        request = a_request(:post, search_url).with do |req|
+          expect(req.body).not_to include("has_parent")
+        end
+
+        results
+
+        expect(request).to have_been_made
+      end
+    end
+
+    it_behaves_like 'search does not use has_parent', 'merge_requests'
+    it_behaves_like 'search does not use has_parent', 'issues'
+    it_behaves_like 'search does not use has_parent', 'notes'
+  end
+
+  context 'when projects search has an empty search term', :elastic do
+    subject { service.execute.objects('projects') }
+
+    let(:service) { described_class.new(nil, search: nil) }
+
+    it 'does not raise exception' do
+      is_expected.to be_empty
+    end
+  end
+
+  context 'for visibility', :elastic_delete_by_query do
+    include_context 'ProjectPolicyTable context'
+
+    let_it_be_with_reload(:group) { create(:group) }
+    let_it_be_with_reload(:project) { create(:project, namespace: group) }
+    let(:projects) { [project] }
+
     let(:user) { create_user_from_membership(project, membership) }
+    let(:user_in_group) { create_user_from_membership(group, membership) }
 
-    context 'merge request' do
+    context 'on merge request' do
       let!(:merge_request) { create :merge_request, target_project: project, source_project: project }
       let(:scope) { 'merge_requests' }
       let(:search) { merge_request.title }
@@ -56,63 +107,23 @@ RSpec.describe Search::GlobalService do
       with_them do
         it_behaves_like 'search respects visibility'
       end
-
-      # Since newly created indices automatically have all migrations as
-      # finished we need a test to verify the old style searches work for
-      # instances which haven't finished the migration yet
-      context 'when add_new_data_to_merge_requests_documents migration is not finished' do
-        before do
-          set_elasticsearch_migration_to :add_new_data_to_merge_requests_documents, including: false
-        end
-
-        # merge_request cannot be defined prior to the migration mocks because it
-        # will cause the incorrect value to be passed to `use_separate_indices` when creating
-        # the proxy
-        let!(:merge_request) { create(:merge_request, target_project: project, source_project: project) }
-
-        where(:project_level, :feature_access_level, :membership, :admin_mode, :expected_count) do
-          permission_table_for_reporter_feature_access
-        end
-
-        with_them do
-          it_behaves_like 'search respects visibility'
-        end
-      end
     end
 
-    context 'blob and commit' do
-      let!(:project) { create(:project, project_level, :repository, namespace: group ) }
-
-      where(:project_level, :feature_access_level, :membership, :admin_mode, :expected_count) do
-        permission_table_for_guest_feature_access_and_non_private_project_only
-      end
-
-      with_them do
-        before do
-          project.repository.index_commits_and_blobs
-        end
-
-        it_behaves_like 'search respects visibility' do
-          let(:scope) { 'commits' }
-          let(:search) { 'initial' }
-        end
-
-        it_behaves_like 'search respects visibility' do
-          let(:scope) { 'blobs' }
-          let(:search) { '.gitmodules' }
-        end
-      end
-    end
-
-    context 'note' do
+    context 'on note' do
       let(:scope) { 'notes' }
       let(:search) { note.note }
 
       context 'on issues' do
         let!(:note) { create :note_on_issue, project: project }
+        let!(:confidential_note) do
+          note_author_and_assignee = user || project.creator
+          issue = create(:issue, project: project, assignees: [note_author_and_assignee])
+          create(:note, note: note.note, confidential: true, project: project, noteable: issue,
+            author: note_author_and_assignee)
+        end
 
         where(:project_level, :feature_access_level, :membership, :admin_mode, :expected_count) do
-          permission_table_for_guest_feature_access
+          permission_table_for_notes_feature_access
         end
 
         with_them do
@@ -133,7 +144,8 @@ RSpec.describe Search::GlobalService do
       end
 
       context 'on commits' do
-        let!(:project) { create(:project, project_level, :repository, namespace: group ) }
+        let_it_be_with_reload(:project) { create(:project, :repository, namespace: group) }
+
         let!(:note) { create :note_on_commit, project: project }
 
         where(:project_level, :feature_access_level, :membership, :admin_mode, :expected_count) do
@@ -162,11 +174,11 @@ RSpec.describe Search::GlobalService do
       end
     end
 
-    context 'issue' do
+    context 'on issue' do
       let(:scope) { 'issues' }
-      let(:search) { issue.title }
 
-      let!(:issue) { create :issue, project: project }
+      let!(:work_item) { create :work_item, project: project }
+      let(:search) { work_item.title }
 
       where(:project_level, :feature_access_level, :membership, :admin_mode, :expected_count) do
         permission_table_for_guest_feature_access
@@ -177,40 +189,110 @@ RSpec.describe Search::GlobalService do
       end
     end
 
-    context 'wiki' do
-      let!(:project) { create(:project, project_level, :wiki_repo) }
-      let(:scope) { 'wiki_blobs' }
-      let(:search) { 'term' }
+    context 'on epic', :sidekiq_inline do # sidekiq is needed for the group association worker updates
+      let(:scope) { 'epics' }
+      let(:search) { 'chosen epic title' }
+      let!(:epic) do
+        create(:work_item, :group_level, :epic_with_legacy_epic, namespace: group, title: 'chosen epic title')
+      end
 
-      where(:project_level, :feature_access_level, :membership, :admin_mode, :expected_count) do
-        permission_table_for_guest_feature_access
+      where(:group_level, :membership, :admin_mode, :expected_count) do
+        permission_table_for_epics_access
       end
 
       with_them do
-        before do
-          project.wiki.create_page('test.md', "# #{search}")
-          project.wiki.index_wiki_blobs
-        end
+        it 'respects visibility' do
+          enable_admin_mode!(user_in_group) if admin_mode
 
-        it_behaves_like 'search respects visibility' do
-          let(:projects) { [project] }
+          group.update!(visibility_level: Gitlab::VisibilityLevel.level_value(group_level.to_s))
+          ensure_elasticsearch_index!
+          expect_search_results(user_in_group, scope, expected_count: expected_count) do |user|
+            described_class.new(user, search: search).execute
+          end
         end
       end
     end
 
-    context 'milestone' do
-      let!(:milestone) { create :milestone, project: project }
+    context 'on wiki', :sidekiq_inline do
+      let(:scope) { 'wiki_blobs' }
+      let(:search) { 'term' }
 
-      where(:project_level, :issues_access_level, :merge_requests_access_level, :membership, :admin_mode, :expected_count) do
+      context 'for project wikis' do
+        let_it_be_with_reload(:project) { create(:project, :wiki_repo) }
+
+        where(:project_level, :feature_access_level, :membership, :admin_mode, :expected_count) do
+          permission_table_for_guest_feature_access
+        end
+
+        with_them do
+          before do
+            project.wiki.create_page('test.md', "# #{search}")
+            project.wiki.index_wiki_blobs
+          end
+
+          it_behaves_like 'search respects visibility'
+        end
+      end
+
+      context 'for group wikis' do
+        let_it_be_with_reload(:group) { create(:group, :public, :wiki_enabled) }
+        let_it_be_with_reload(:group2) { create(:group, :public, :wiki_enabled) }
+        let(:user) { create_user_from_membership(group, membership) }
+        let_it_be(:group_wiki) { create(:group_wiki, container: group) }
+        let_it_be(:group_wiki2) { create(:group_wiki, container: group2) }
+
+        where(:group_level, :feature_access_level, :membership, :admin_mode, :expected_count) do
+          permission_table_for_guest_feature_access
+        end
+
+        with_them do
+          before do
+            [group_wiki, group_wiki2].each do |wiki|
+              wiki.create_page('test.md', "# term")
+              wiki.index_wiki_blobs
+            end
+            group2.add_member(user, membership) if %i[admin anonymous non_member].exclude?(membership)
+          end
+
+          it 'respects visibility' do
+            enable_admin_mode!(user) if admin_mode
+            [group, group2].each do |g|
+              g.update!(
+                visibility_level: Gitlab::VisibilityLevel.level_value(group_level.to_s),
+                wiki_access_level: feature_access_level.to_s
+              )
+            end
+
+            ensure_elasticsearch_index!
+
+            expect_search_results(user, scope, expected_count: expected_count * 2) do |user|
+              described_class.new(user, search: search).execute
+            end
+          end
+        end
+      end
+    end
+
+    context 'on milestone', :sidekiq_inline do
+      let_it_be_with_reload(:milestone) { create :milestone, project: project }
+
+      before do
+        Elastic::ProcessInitialBookkeepingService.track!(milestone)
+        ensure_elasticsearch_index!
+      end
+
+      where(:project_level, :issues_access_level, :merge_requests_access_level, :membership, :admin_mode,
+        :expected_count) do
         permission_table_for_milestone_access
       end
 
       with_them do
-        it "respects visibility" do
+        it 'respects visibility' do
           enable_admin_mode!(user) if admin_mode
           project.update!(
-            'issues_access_level' => issues_access_level,
-            'merge_requests_access_level' => merge_requests_access_level
+            visibility_level: Gitlab::VisibilityLevel.level_value(project_level.to_s),
+            issues_access_level: issues_access_level,
+            merge_requests_access_level: merge_requests_access_level
           )
           ensure_elasticsearch_index!
 
@@ -221,14 +303,11 @@ RSpec.describe Search::GlobalService do
       end
     end
 
-    context 'project' do
-      where(:project_level, :membership, :expected_count) do
-        permission_table_for_project_access
-      end
+    context 'on project' do
+      shared_examples 'a search that respects visibility' do
+        it 'respects visibility' do
+          project.update!(visibility_level: Gitlab::VisibilityLevel.level_value(project_level.to_s))
 
-      with_them do
-        it "respects visibility" do
-          ElasticCommitIndexerWorker.new.perform(project.id)
           ensure_elasticsearch_index!
 
           expected_objects = expected_count == 1 ? [project] : []
@@ -243,24 +322,46 @@ RSpec.describe Search::GlobalService do
           end
         end
       end
+
+      where(:project_level, :membership, :expected_count) do
+        permission_table_for_project_access
+      end
+
+      with_them do
+        it_behaves_like 'a search that respects visibility'
+
+        context 'when search_project_query_builder flag is false' do
+          before do
+            stub_feature_flags(search_project_query_builder: false)
+          end
+
+          it_behaves_like 'a search that respects visibility'
+        end
+      end
     end
   end
 
-  context 'sorting', :elastic, :clean_gitlab_redis_shared_state, :sidekiq_inline do
-    context 'issue' do
+  context 'for sorting', :elastic do
+    let_it_be_with_reload(:project) { create(:project, :public) }
+
+    before do
+      Elastic::ProcessInitialBookkeepingService.backfill_projects!(project)
+      ensure_elasticsearch_index!
+    end
+
+    context 'on issue' do
       let(:scope) { 'issues' }
-      let_it_be(:project) { create(:project, :public) }
 
-      let!(:old_result) { create(:issue, project: project, title: 'sorted old', created_at: 1.month.ago) }
-      let!(:new_result) { create(:issue, project: project, title: 'sorted recent', created_at: 1.day.ago) }
-      let!(:very_old_result) { create(:issue, project: project, title: 'sorted very old', created_at: 1.year.ago) }
+      let_it_be(:old_result) { create(:issue, project: project, title: 'sorted old', created_at: 1.month.ago) }
+      let_it_be(:new_result) { create(:issue, project: project, title: 'sorted recent', created_at: 1.day.ago) }
+      let_it_be(:very_old_result) do
+        create(:issue, project: project, title: 'sorted very old', created_at: 1.year.ago)
+      end
 
-      let!(:old_updated) { create(:issue, project: project, title: 'updated old', updated_at: 1.month.ago) }
-      let!(:new_updated) { create(:issue, project: project, title: 'updated recent', updated_at: 1.day.ago) }
-      let!(:very_old_updated) { create(:issue, project: project, title: 'updated very old', updated_at: 1.year.ago) }
-
-      before do
-        ensure_elasticsearch_index!
+      let_it_be(:old_updated) { create(:issue, project: project, title: 'updated old', updated_at: 1.month.ago) }
+      let_it_be(:new_updated) { create(:issue, project: project, title: 'updated recent', updated_at: 1.day.ago) }
+      let_it_be(:very_old_updated) do
+        create(:issue, project: project, title: 'updated very old', updated_at: 1.year.ago)
       end
 
       include_examples 'search results sorted' do
@@ -269,20 +370,37 @@ RSpec.describe Search::GlobalService do
       end
     end
 
-    context 'merge request' do
+    context 'on merge request' do
       let(:scope) { 'merge_requests' }
-      let(:project) { create(:project, :public) }
 
-      let!(:old_result) { create(:merge_request, :opened, source_project: project, source_branch: 'old-1', title: 'sorted old', created_at: 1.month.ago) }
-      let!(:new_result) { create(:merge_request, :opened, source_project: project, source_branch: 'new-1', title: 'sorted recent', created_at: 1.day.ago) }
-      let!(:very_old_result) { create(:merge_request, :opened, source_project: project, source_branch: 'very-old-1', title: 'sorted very old', created_at: 1.year.ago) }
+      let_it_be(:old_result) do
+        create(:merge_request, :opened, source_project: project, source_branch: 'old-1', title: 'sorted old',
+          created_at: 1.month.ago)
+      end
 
-      let!(:old_updated) { create(:merge_request, :opened, source_project: project, source_branch: 'updated-old-1', title: 'updated old', updated_at: 1.month.ago) }
-      let!(:new_updated) { create(:merge_request, :opened, source_project: project, source_branch: 'updated-new-1', title: 'updated recent', updated_at: 1.day.ago) }
-      let!(:very_old_updated) { create(:merge_request, :opened, source_project: project, source_branch: 'updated-very-old-1', title: 'updated very old', updated_at: 1.year.ago) }
+      let_it_be(:new_result) do
+        create(:merge_request, :opened, source_project: project, source_branch: 'new-1', title: 'sorted recent',
+          created_at: 1.day.ago)
+      end
 
-      before do
-        ensure_elasticsearch_index!
+      let_it_be(:very_old_result) do
+        create(:merge_request, :opened, source_project: project, source_branch: 'very-old-1', title: 'sorted very old',
+          created_at: 1.year.ago)
+      end
+
+      let_it_be(:old_updated) do
+        create(:merge_request, :opened, source_project: project, source_branch: 'updated-old-1', title: 'updated old',
+          updated_at: 1.month.ago)
+      end
+
+      let_it_be(:new_updated) do
+        create(:merge_request, :opened, source_project: project, source_branch: 'updated-new-1',
+          title: 'updated recent', updated_at: 1.day.ago)
+      end
+
+      let_it_be(:very_old_updated) do
+        create(:merge_request, :opened, source_project: project, source_branch: 'updated-very-old-1',
+          title: 'updated very old', updated_at: 1.year.ago)
       end
 
       include_examples 'search results sorted' do
@@ -330,6 +448,41 @@ RSpec.describe Search::GlobalService do
         end
       end
     end
+
+    context 'for blobs scope' do
+      context 'when elasticearch_search is disabled and zoekt is disabled' do
+        before do
+          stub_ee_application_setting(elasticsearch_search: false)
+          allow(::Search::Zoekt).to receive(:enabled_for_user?).and_return(false)
+        end
+
+        it 'does not include blobs scope' do
+          expect(described_class.new(user, {}).allowed_scopes).not_to include('blobs')
+        end
+      end
+
+      context 'when elasticsearch_search is enabled and zoekt is disabled' do
+        before do
+          stub_ee_application_setting(elasticsearch_search: true)
+          allow(::Search::Zoekt).to receive(:enabled_for_user?).and_return(false)
+        end
+
+        it 'includes blobs scope' do
+          expect(described_class.new(user, {}).allowed_scopes).to include('blobs')
+        end
+      end
+
+      context 'when elasticsearch_search is disabled and zoekt is enabled' do
+        before do
+          stub_ee_application_setting(elasticsearch_search: false)
+          allow(::Search::Zoekt).to receive(:enabled_for_user?).and_return(true)
+        end
+
+        it 'includes blobs scope' do
+          expect(described_class.new(user, {}).allowed_scopes).to include('blobs')
+        end
+      end
+    end
   end
 
   describe '#elastic_projects' do
@@ -364,6 +517,26 @@ RSpec.describe Search::GlobalService do
       it 'returns the projects the user has access to' do
         expect(elastic_projects).to eq([project.id])
       end
+
+      it 'fetches authorized projects with cache' do
+        expect(::Search::Cache).to receive(:lookup).and_call_original
+
+        expect(elastic_projects).to eq([project.id])
+      end
+
+      context 'when search_cache_authorizations feature flag is disabled' do
+        before do
+          stub_feature_flags(search_cache_authorizations: false)
+        end
+
+        it 'fetches authorized projects with cache with enabled: false' do
+          expect(::Search::Cache).to receive(:lookup)
+            .with(resource: user, action: anything, expires_in: anything, enabled: false)
+            .and_call_original
+
+          expect(elastic_projects).to eq([project.id])
+        end
+      end
     end
 
     context 'when there is no user' do
@@ -375,25 +548,13 @@ RSpec.describe Search::GlobalService do
     end
   end
 
-  context 'confidential notes' do
-    let(:project) { create(:project, :public, :repository) }
+  context 'on confidential notes' do
+    let_it_be(:project) { create(:project, :public, :repository) }
 
     context 'with notes on issues' do
-      let(:noteable) { create :issue, project: project }
+      let_it_be(:noteable) { create(:issue, project: project) }
 
-      it_behaves_like 'search notes shared examples', :note_on_issue
-    end
-
-    context 'with notes on merge requests' do
-      let(:noteable) { create :merge_request, target_project: project, source_project: project }
-
-      it_behaves_like 'search notes shared examples', :note_on_merge_request
-    end
-
-    context 'with notes on commits' do
-      let(:noteable) { create(:commit, project: project) }
-
-      it_behaves_like 'search notes shared examples', :note_on_commit
+      it_behaves_like 'search confidential notes shared examples', :note_on_issue
     end
   end
 end

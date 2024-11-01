@@ -22,53 +22,9 @@ RSpec.describe MergeRequestPollWidgetEntity do
       .to eq(resource.default_merge_commit_message(include_description: true))
   end
 
-  describe 'merge_pipeline' do
-    before do
-      stub_feature_flags(merge_request_cached_merge_pipeline_serializer: false)
-    end
-
-    it 'returns nil' do
-      expect(subject[:merge_pipeline]).to be_nil
-    end
-
-    context 'when is merged' do
-      let_it_be(:resource) { create(:merged_merge_request, source_project: project, merge_commit_sha: project.commit.id) }
-      let_it_be(:pipeline) { create(:ci_empty_pipeline, project: project, ref: resource.target_branch, sha: resource.merge_commit_sha) }
-
-      before do
-        project.add_maintainer(user)
-      end
-
-      context 'when user cannot read pipelines on target project' do
-        before do
-          project.team.truncate
-        end
-
-        it 'returns nil' do
-          expect(subject[:merge_pipeline]).to be_nil
-        end
-      end
-
-      it 'returns merge_pipeline' do
-        pipeline_payload =
-          MergeRequests::PipelineEntity
-            .represent(pipeline, request: request)
-            .as_json
-
-        expect(subject[:merge_pipeline]).to eq(pipeline_payload)
-      end
-
-      context 'when merge_request_cached_merge_pipeline_serializer is enabled' do
-        before do
-          stub_feature_flags(merge_request_cached_merge_pipeline_serializer: true)
-        end
-
-        it 'returns nil' do
-          expect(subject[:merge_pipeline]).to be_nil
-        end
-      end
-    end
-  end
+  it { is_expected.to include(ff_only_enabled: false) }
+  it { is_expected.to include(ff_merge_possible: false) }
+  it { is_expected.to include(retargeted: false) }
 
   describe 'new_blob_path' do
     context 'when user can push to project' do
@@ -96,7 +52,17 @@ RSpec.describe MergeRequestPollWidgetEntity do
       let(:resource) { create(:merge_request, :merge_when_pipeline_succeeds) }
 
       it 'returns auto merge related information' do
-        expect(subject[:auto_merge_strategy]).to eq('merge_when_pipeline_succeeds')
+        expect(subject[:auto_merge_strategy]).to eq('merge_when_checks_pass')
+      end
+
+      context 'when merge_when_checks_pass is false' do
+        before do
+          stub_feature_flags(merge_when_checks_pass: false)
+        end
+
+        it 'returns auto merge related information' do
+          expect(subject[:auto_merge_strategy]).to eq('merge_when_pipeline_succeeds')
+        end
       end
     end
 
@@ -110,14 +76,22 @@ RSpec.describe MergeRequestPollWidgetEntity do
 
     context 'when head pipeline is running' do
       before do
-        create(:ci_pipeline, :running, project: project,
-                                       ref: resource.source_branch,
-                                       sha: resource.diff_head_sha)
+        create(:ci_pipeline, :running, project: project, ref: resource.source_branch, sha: resource.diff_head_sha)
         resource.update_head_pipeline
       end
 
       it 'returns available auto merge strategies' do
-        expect(subject[:available_auto_merge_strategies]).to eq(%w[merge_when_pipeline_succeeds])
+        expect(subject[:available_auto_merge_strategies]).to eq(%w[merge_when_checks_pass])
+      end
+
+      context 'when the merge_when_checks_pass is false' do
+        before do
+          stub_feature_flags(merge_when_checks_pass: false)
+        end
+
+        it 'returns available auto merge strategies' do
+          expect(subject[:available_auto_merge_strategies]).to eq(%w[merge_when_pipeline_succeeds])
+        end
       end
     end
 
@@ -144,9 +118,7 @@ RSpec.describe MergeRequestPollWidgetEntity do
 
     context 'when head pipeline is finished' do
       before do
-        create(:ci_pipeline, :success, project: project,
-                                       ref: resource.source_branch,
-                                       sha: resource.diff_head_sha)
+        create(:ci_pipeline, :success, project: project, ref: resource.source_branch, sha: resource.diff_head_sha)
         resource.update_head_pipeline
       end
 
@@ -200,17 +172,19 @@ RSpec.describe MergeRequestPollWidgetEntity do
 
   describe '#builds_with_coverage' do
     it 'serializes the builds with coverage' do
-      allow(resource).to receive(:head_pipeline_builds_with_coverage).and_return([
-        double(name: 'rspec', coverage: 91.5),
-        double(name: 'jest', coverage: 94.1)
-      ])
+      allow(resource).to receive(:head_pipeline_builds_with_coverage).and_return(
+        [
+          double(name: 'rspec', coverage: 91.5),
+          double(name: 'jest', coverage: 94.1)
+        ])
 
       result = subject[:builds_with_coverage]
 
-      expect(result).to eq([
-        { name: 'rspec', coverage: 91.5 },
-        { name: 'jest', coverage: 94.1 }
-      ])
+      expect(result).to eq(
+        [
+          { name: 'rspec', coverage: 91.5 },
+          { name: 'jest', coverage: 94.1 }
+        ])
     end
   end
 
@@ -228,16 +202,32 @@ RSpec.describe MergeRequestPollWidgetEntity do
       it 'calculates mergeability and returns true' do
         expect(subject[:mergeable]).to eq(true)
       end
+    end
+  end
 
-      context 'when check_mergeability_async_in_widget is disabled' do
-        before do
-          stub_feature_flags(check_mergeability_async_in_widget: false)
-        end
+  describe '#jenkins_integration_active' do
+    let_it_be_with_reload(:project_with_integration) { create :project, :repository }
+    let_it_be_with_reload(:integration) { create(:jenkins_integration, push_events: true, project: project_with_integration) }
+    let_it_be_with_reload(:resource) { create(:merge_request, source_project: project_with_integration, target_project: project_with_integration) }
 
-        it 'calculates mergeability and returns true' do
-          expect(subject[:mergeable]).to eq(true)
-        end
-      end
+    subject do
+      described_class.new(resource, { request: request }.merge(options)).as_json
+    end
+
+    before do
+      integration.update!(active: active)
+    end
+
+    context 'with active Jenkins integration' do
+      let(:active) { true }
+
+      it { expect(subject[:jenkins_integration_active]).to eq(true) }
+    end
+
+    context 'with inactive Jenkins integration' do
+      let(:active) { false }
+
+      it { expect(subject[:jenkins_integration_active]).to eq(false) }
     end
   end
 end

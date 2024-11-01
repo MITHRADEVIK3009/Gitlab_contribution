@@ -1,45 +1,41 @@
 import { GlIcon } from '@gitlab/ui';
-import { mount, createLocalVue } from '@vue/test-utils';
+import { mount } from '@vue/test-utils';
 import DiffDiscussions from '~/diffs/components/diff_discussions.vue';
 import { createStore } from '~/mr_notes/stores';
 import DiscussionNotes from '~/notes/components/discussion_notes.vue';
 import NoteableDiscussion from '~/notes/components/noteable_discussion.vue';
 import TimelineEntryItem from '~/vue_shared/components/notes/timeline_entry_item.vue';
-import '~/behaviors/markdown/render_gfm';
 import discussionsMockData from '../mock_data/diff_discussions';
 
-const localVue = createLocalVue();
+jest.mock('~/behaviors/markdown/render_gfm');
 
 describe('DiffDiscussions', () => {
   let store;
   let wrapper;
   const getDiscussionsMockData = () => [{ ...discussionsMockData }];
 
-  const createComponent = (props) => {
+  const createComponent = (props, discussions = getDiscussionsMockData()) => {
     store = createStore();
-    wrapper = mount(localVue.extend(DiffDiscussions), {
+    wrapper = mount(DiffDiscussions, {
       store,
       propsData: {
-        discussions: getDiscussionsMockData(),
+        discussions,
         ...props,
       },
-      localVue,
     });
   };
 
-  afterEach(() => {
-    wrapper.destroy();
-  });
+  const findNoteableDiscussion = () => wrapper.findComponent(NoteableDiscussion);
 
   describe('template', () => {
     it('should have notes list', () => {
       createComponent();
 
-      expect(wrapper.find(NoteableDiscussion).exists()).toBe(true);
-      expect(wrapper.find(DiscussionNotes).exists()).toBe(true);
-      expect(wrapper.find(DiscussionNotes).findAll(TimelineEntryItem).length).toBe(
-        discussionsMockData.notes.length,
-      );
+      expect(findNoteableDiscussion().exists()).toBe(true);
+      expect(wrapper.findComponent(DiscussionNotes).exists()).toBe(true);
+      expect(
+        wrapper.findComponent(DiscussionNotes).findAllComponents(TimelineEntryItem).length,
+      ).toBe(discussionsMockData.notes.length);
     });
   });
 
@@ -47,51 +43,53 @@ describe('DiffDiscussions', () => {
     const findDiffNotesToggle = () => wrapper.find('.js-diff-notes-toggle');
 
     it('renders collapsible discussion button', () => {
-      createComponent({ shouldCollapseDiscussions: true });
+      const discussions = getDiscussionsMockData();
+      discussions[0].expandedOnDiff = true;
+      createComponent({ shouldCollapseDiscussions: true }, discussions);
       const diffNotesToggle = findDiffNotesToggle();
 
       expect(diffNotesToggle.exists()).toBe(true);
-      expect(diffNotesToggle.find(GlIcon).exists()).toBe(true);
+      expect(diffNotesToggle.findComponent(GlIcon).exists()).toBe(true);
       expect(diffNotesToggle.classes('diff-notes-collapse')).toBe(true);
     });
 
     it('dispatches toggleDiscussion when clicking collapse button', () => {
-      createComponent({ shouldCollapseDiscussions: true });
-      jest.spyOn(wrapper.vm.$store, 'dispatch').mockImplementation();
-      const diffNotesToggle = findDiffNotesToggle();
-      diffNotesToggle.trigger('click');
+      const discussions = getDiscussionsMockData();
+      discussions[0].expandedOnDiff = true;
+      createComponent({ shouldCollapseDiscussions: true }, discussions);
+      jest.spyOn(store, 'dispatch').mockImplementation();
 
-      expect(wrapper.vm.$store.dispatch).toHaveBeenCalledWith('toggleDiscussion', {
-        discussionId: discussionsMockData.id,
-      });
+      findDiffNotesToggle().trigger('click');
+
+      expect(store.dispatch).toHaveBeenCalledWith('diffs/toggleFileDiscussion', discussions[0]);
     });
 
     it('renders expand button when discussion is collapsed', () => {
       const discussions = getDiscussionsMockData();
-      discussions[0].expanded = false;
+      discussions[0].expandedOnDiff = false;
       createComponent({ discussions, shouldCollapseDiscussions: true });
       const diffNotesToggle = findDiffNotesToggle();
 
       expect(diffNotesToggle.text().trim()).toBe('1');
       expect(diffNotesToggle.classes()).toEqual(
-        expect.arrayContaining(['btn-transparent', 'badge', 'badge-pill']),
+        expect.arrayContaining(['js-diff-notes-toggle', '-gl-translate-x-1/2', 'design-note-pin']),
       );
     });
 
     it('hides discussion when collapsed', () => {
       const discussions = getDiscussionsMockData();
-      discussions[0].expanded = false;
+      discussions[0].expandedOnDiff = false;
       createComponent({ discussions, shouldCollapseDiscussions: true });
 
-      expect(wrapper.find(NoteableDiscussion).isVisible()).toBe(false);
+      expect(findNoteableDiscussion().isVisible()).toBe(false);
     });
 
     it('renders badge on avatar', () => {
       createComponent({ renderAvatarBadge: true });
-      const noteableDiscussion = wrapper.find(NoteableDiscussion);
+      const noteableDiscussion = findNoteableDiscussion();
 
-      expect(noteableDiscussion.find('.badge-pill').exists()).toBe(true);
-      expect(noteableDiscussion.find('.badge-pill').text().trim()).toBe('1');
+      expect(noteableDiscussion.find('.design-note-pin').exists()).toBe(true);
+      expect(noteableDiscussion.find('.design-note-pin').text().trim()).toBe('1');
     });
   });
 });

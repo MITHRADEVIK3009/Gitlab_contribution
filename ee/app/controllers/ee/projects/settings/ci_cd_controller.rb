@@ -22,11 +22,23 @@ module EE
           super
         end
 
+        override :permitted_project_params
+        def permitted_project_params
+          attrs = %i[
+            allow_pipeline_trigger_approve_deployment
+          ]
+          attrs << :restrict_pipeline_cancellation_role if @project.ci_cancellation_restriction.feature_available?
+
+          super + attrs
+        end
+
         private
 
         def define_protected_env_variables
           @protected_environments = @project.protected_environments.with_environment_id.sorted_by_name
           @protected_environment = ProtectedEnvironment.new(project: @project)
+          # ignoring Layout/LineLength because if we break this into multiple lines, we cause Style/GuardClause errors
+          @group_protected_environments = ProtectedEnvironment.for_groups(@project.group.self_and_ancestor_ids) if @project.group # rubocop:disable Layout/LineLength
         end
 
         def assign_variables_to_gon

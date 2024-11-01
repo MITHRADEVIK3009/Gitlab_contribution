@@ -1,17 +1,23 @@
 import { GlButton } from '@gitlab/ui';
-import { shallowMount } from '@vue/test-utils';
-import { createMockDirective, getBinding } from 'helpers/vue_mock_directive';
+import { mountExtended } from 'helpers/vue_test_utils_helper';
+import { stubComponent } from 'helpers/stub_component';
 import BlobButtonGroup from '~/repository/components/blob_button_group.vue';
-import DeleteBlobModal from '~/repository/components/delete_blob_modal.vue';
+import CommitChangesModal from '~/repository/components/commit_changes_modal.vue';
 import UploadBlobModal from '~/repository/components/upload_blob_modal.vue';
 
 const DEFAULT_PROPS = {
   name: 'some name',
   path: 'some/path',
   canPushCode: true,
+  canPushToBranch: true,
   replacePath: 'some/replace/path',
   deletePath: 'some/delete/path',
   emptyRepo: false,
+  projectPath: 'some/project/path',
+  isLocked: false,
+  canLock: true,
+  showForkSuggestion: false,
+  isUsingLfs: true,
 };
 
 const DEFAULT_INJECT = {
@@ -22,8 +28,25 @@ const DEFAULT_INJECT = {
 describe('BlobButtonGroup component', () => {
   let wrapper;
 
+  let showUploadBlobModalMock;
+  let showDeleteBlobModalMock;
+
   const createComponent = (props = {}) => {
-    wrapper = shallowMount(BlobButtonGroup, {
+    showUploadBlobModalMock = jest.fn();
+    showDeleteBlobModalMock = jest.fn();
+
+    const UploadBlobModalStub = stubComponent(UploadBlobModal, {
+      methods: {
+        show: showUploadBlobModalMock,
+      },
+    });
+    const DeleteBlobModalStub = stubComponent(CommitChangesModal, {
+      methods: {
+        show: showDeleteBlobModalMock,
+      },
+    });
+
+    wrapper = mountExtended(BlobButtonGroup, {
       propsData: {
         ...DEFAULT_PROPS,
         ...props,
@@ -31,19 +54,17 @@ describe('BlobButtonGroup component', () => {
       provide: {
         ...DEFAULT_INJECT,
       },
-      directives: {
-        GlModal: createMockDirective(),
+      stubs: {
+        UploadBlobModal: UploadBlobModalStub,
+        CommitChangesModal: DeleteBlobModalStub,
       },
     });
   };
 
-  afterEach(() => {
-    wrapper.destroy();
-  });
-
-  const findDeleteBlobModal = () => wrapper.findComponent(DeleteBlobModal);
+  const findDeleteBlobModal = () => wrapper.findComponent(CommitChangesModal);
   const findUploadBlobModal = () => wrapper.findComponent(UploadBlobModal);
-  const findReplaceButton = () => wrapper.findAll(GlButton).at(0);
+  const findDeleteButton = () => wrapper.findByTestId('delete');
+  const findReplaceButton = () => wrapper.findByTestId('replace');
 
   it('renders component', () => {
     createComponent();
@@ -62,19 +83,44 @@ describe('BlobButtonGroup component', () => {
     });
 
     it('renders both the replace and delete button', () => {
-      expect(wrapper.findAll(GlButton)).toHaveLength(2);
+      expect(wrapper.findAllComponents(GlButton)).toHaveLength(2);
     });
 
     it('renders the buttons in the correct order', () => {
-      expect(wrapper.findAll(GlButton).at(0).text()).toBe('Replace');
-      expect(wrapper.findAll(GlButton).at(1).text()).toBe('Delete');
+      expect(wrapper.findAllComponents(GlButton).at(0).text()).toBe('Replace');
+      expect(wrapper.findAllComponents(GlButton).at(1).text()).toBe('Delete');
     });
 
     it('triggers the UploadBlobModal from the replace button', () => {
-      const { value } = getBinding(findReplaceButton().element, 'gl-modal');
-      const modalId = findUploadBlobModal().props('modalId');
+      findReplaceButton().vm.$emit('click');
 
-      expect(modalId).toEqual(value);
+      expect(showUploadBlobModalMock).toHaveBeenCalled();
+    });
+
+    it('triggers the CommitChangesModal from the delete button', () => {
+      findDeleteButton().vm.$emit('click');
+
+      expect(showDeleteBlobModalMock).toHaveBeenCalled();
+    });
+
+    describe('showForkSuggestion set to true', () => {
+      beforeEach(() => {
+        createComponent({ showForkSuggestion: true });
+      });
+
+      it('does not trigger the UploadBlobModal from the replace button', () => {
+        findReplaceButton().vm.$emit('click');
+
+        expect(showUploadBlobModalMock).not.toHaveBeenCalled();
+        expect(wrapper.emitted().fork).toHaveLength(1);
+      });
+
+      it('does not trigger the DeleteBlobModal from the delete button', () => {
+        findDeleteButton().vm.$emit('click');
+
+        expect(showDeleteBlobModalMock).not.toHaveBeenCalled();
+        expect(wrapper.emitted().fork).toHaveLength(1);
+      });
     });
   });
 
@@ -97,21 +143,21 @@ describe('BlobButtonGroup component', () => {
     });
   });
 
-  it('renders DeleteBlobModel', () => {
+  it('renders CommitChangesModal for delete', () => {
     createComponent();
 
     const { targetBranch, originalBranch } = DEFAULT_INJECT;
-    const { name, canPushCode, deletePath, emptyRepo } = DEFAULT_PROPS;
+    const { name, canPushCode, deletePath, emptyRepo, isUsingLfs } = DEFAULT_PROPS;
     const title = `Delete ${name}`;
 
     expect(findDeleteBlobModal().props()).toMatchObject({
-      modalTitle: title,
       commitMessage: title,
       targetBranch,
       originalBranch,
       canPushCode,
       deletePath,
       emptyRepo,
+      isUsingLfs,
     });
   });
 });

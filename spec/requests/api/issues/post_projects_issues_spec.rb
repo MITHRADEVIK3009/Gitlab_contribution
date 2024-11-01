@@ -2,21 +2,21 @@
 
 require 'spec_helper'
 
-RSpec.describe API::Issues do
+RSpec.describe API::Issues, :aggregate_failures, feature_category: :team_planning do
   let_it_be(:user) { create(:user) }
   let_it_be(:project, reload: true) do
-    create(:project, :public, creator_id: user.id, namespace: user.namespace)
+    create(:project, :public, creator_id: user.id, namespace: user.namespace, reporters: user)
   end
 
-  let(:user2)             { create(:user) }
-  let(:non_member)        { create(:user) }
-  let_it_be(:guest)       { create(:user) }
-  let_it_be(:author)      { create(:author) }
-  let_it_be(:assignee)    { create(:assignee) }
-  let(:admin)             { create(:user, :admin) }
-  let(:issue_title)       { 'foo' }
-  let(:issue_description) { 'closed' }
-  let!(:closed_issue) do
+  let_it_be(:user2) { create(:user) }
+  let_it_be(:non_member) { create(:user) }
+  let_it_be(:guest) { create(:user, guest_of: project) }
+  let_it_be(:author) { create(:author) }
+  let_it_be(:milestone) { create(:milestone, title: '1.0.0', project: project) }
+  let_it_be(:assignee) { create(:assignee) }
+  let_it_be(:admin) { create(:user, :admin) }
+
+  let_it_be(:closed_issue) do
     create :closed_issue,
       author: user,
       assignees: [user],
@@ -28,7 +28,7 @@ RSpec.describe API::Issues do
       closed_at: 1.hour.ago
   end
 
-  let!(:confidential_issue) do
+  let_it_be(:confidential_issue) do
     create :issue,
       :confidential,
       project: project,
@@ -38,7 +38,7 @@ RSpec.describe API::Issues do
       updated_at: 2.hours.ago
   end
 
-  let!(:issue) do
+  let_it_be(:issue) do
     create :issue,
       author: user,
       assignees: [user],
@@ -46,29 +46,23 @@ RSpec.describe API::Issues do
       milestone: milestone,
       created_at: generate(:past_time),
       updated_at: 1.hour.ago,
-      title: issue_title,
-      description: issue_description
+      title: 'foo',
+      description: 'closed'
   end
+
+  let_it_be(:note) { create(:note_on_issue, author: user, project: project, noteable: issue) }
 
   let_it_be(:label) do
     create(:label, title: 'label', color: '#FFAABB', project: project)
   end
 
   let!(:label_link) { create(:label_link, label: label, target: issue) }
-  let(:milestone) { create(:milestone, title: '1.0.0', project: project) }
   let_it_be(:empty_milestone) do
     create(:milestone, title: '2.0.0', project: project)
   end
 
-  let!(:note) { create(:note_on_issue, author: user, project: project, noteable: issue) }
-
   let(:no_milestone_title) { 'None' }
   let(:any_milestone_title) { 'Any' }
-
-  before_all do
-    project.add_reporter(user)
-    project.add_guest(guest)
-  end
 
   before do
     stub_licensed_features(multiple_issue_assignees: false, issue_weights: false)
@@ -124,7 +118,7 @@ RSpec.describe API::Issues do
     context 'an internal ID is provided' do
       context 'by an admin' do
         it 'sets the internal ID on the new issue' do
-          post api("/projects/#{project.id}/issues", admin),
+          post api("/projects/#{project.id}/issues", admin, admin_mode: true),
             params: { title: 'new issue', iid: 9001 }
 
           expect(response).to have_gitlab_http_status(:created)
@@ -168,7 +162,7 @@ RSpec.describe API::Issues do
 
       context 'when an issue with the same IID exists on database' do
         it 'returns 409' do
-          post api("/projects/#{project.id}/issues", admin),
+          post api("/projects/#{project.id}/issues", admin, admin_mode: true),
             params: { title: 'new issue', iid: issue.iid }
 
           expect(response).to have_gitlab_http_status(:conflict)
@@ -184,7 +178,7 @@ RSpec.describe API::Issues do
       expect(response).to have_gitlab_http_status(:created)
       expect(json_response['title']).to eq('new issue')
       expect(json_response['description']).to be_nil
-      expect(json_response['labels']).to eq(%w(label label2))
+      expect(json_response['labels']).to eq(%w[label label2])
       expect(json_response['confidential']).to be_falsy
       expect(json_response['assignee']['name']).to eq(user2.name)
       expect(json_response['assignees'].first['name']).to eq(user2.name)
@@ -192,12 +186,12 @@ RSpec.describe API::Issues do
 
     it 'creates a new project issue with labels param as array' do
       post api("/projects/#{project.id}/issues", user),
-        params: { title: 'new issue', labels: %w(label label2), weight: 3, assignee_ids: [user2.id] }
+        params: { title: 'new issue', labels: %w[label label2], weight: 3, assignee_ids: [user2.id] }
 
       expect(response).to have_gitlab_http_status(:created)
       expect(json_response['title']).to eq('new issue')
       expect(json_response['description']).to be_nil
-      expect(json_response['labels']).to eq(%w(label label2))
+      expect(json_response['labels']).to eq(%w[label label2])
       expect(json_response['confidential']).to be_falsy
       expect(json_response['assignee']['name']).to eq(user2.name)
       expect(json_response['assignees'].first['name']).to eq(user2.name)
@@ -275,9 +269,7 @@ RSpec.describe API::Issues do
       post api("/projects/#{project.id}/issues", user),
         params: { title: 'g' * 256 }
       expect(response).to have_gitlab_http_status(:bad_request)
-      expect(json_response['message']['title']).to eq([
-        'is too long (maximum is 255 characters)'
-      ])
+      expect(json_response['message']['title']).to eq(['is too long (maximum is 255 characters)'])
     end
 
     context 'resolving discussions' do
@@ -293,7 +285,7 @@ RSpec.describe API::Issues do
         before do
           post api("/projects/#{project.id}/issues", user),
             params: {
-              title: 'New Issue',
+              title: 'New issue',
               merge_request_to_resolve_discussions_of: merge_request.iid
             }
         end
@@ -305,7 +297,7 @@ RSpec.describe API::Issues do
         before do
           post api("/projects/#{project.id}/issues", user),
             params: {
-              title: 'New Issue',
+              title: 'New issue',
               merge_request_to_resolve_discussions_of: merge_request.iid,
               discussion_to_resolve: discussion.id
             }
@@ -317,7 +309,7 @@ RSpec.describe API::Issues do
 
     context 'with due date' do
       it 'creates a new project issue' do
-        due_date = 2.weeks.from_now.strftime('%Y-%m-%d')
+        due_date = 2.weeks.from_now.to_date.iso8601
 
         post api("/projects/#{project.id}/issues", user),
           params: { title: 'new issue', due_date: due_date }
@@ -340,7 +332,7 @@ RSpec.describe API::Issues do
 
       context 'by an admin' do
         it 'sets the creation time on the new issue' do
-          post api("/projects/#{project.id}/issues", admin), params: params
+          post api("/projects/#{project.id}/issues", admin, admin_mode: true), params: params
 
           expect(response).to have_gitlab_http_status(:created)
           expect(Time.parse(json_response['created_at'])).to be_like_time(creation_time)
@@ -394,22 +386,21 @@ RSpec.describe API::Issues do
 
       it 'cannot create new labels with labels param as array' do
         expect do
-          post api("/projects/#{project.id}/issues", non_member), params: { title: 'new issue', labels: %w(label label2) }
+          post api("/projects/#{project.id}/issues", non_member), params: { title: 'new issue', labels: %w[label label2] }
         end.not_to change { project.labels.count }
       end
     end
 
     context 'when request exceeds the rate limit' do
-      before do
-        allow(::Gitlab::ApplicationRateLimiter).to receive(:throttled?).and_return(true)
-      end
-
       it 'prevents users from creating more issues' do
+        allow(::Gitlab::ApplicationRateLimiter).to receive(:throttled?).and_return(true)
+
         post api("/projects/#{project.id}/issues", user),
-        params: { title: 'new issue', labels: 'label, label2', weight: 3, assignee_ids: [user2.id] }
+          params: { title: 'new issue', labels: 'label, label2', weight: 3, assignee_ids: [user2.id] }
+
+        expect(json_response['message']['error']).to eq('This endpoint has been requested too many times. Try again later.')
 
         expect(response).to have_gitlab_http_status(:too_many_requests)
-        expect(json_response['message']['error']).to eq('This endpoint has been requested too many times. Try again later.')
       end
     end
   end
@@ -420,11 +411,12 @@ RSpec.describe API::Issues do
     end
 
     before do
-      expect_next_instance_of(Spam::SpamActionService) do |spam_service|
-        expect(spam_service).to receive_messages(check_for_spam?: true)
+      expect_next_instance_of(Issue) do |instance|
+        expect(instance).to receive(:check_for_spam).with(user: user, action: :create).and_call_original
       end
+
       expect_next_instance_of(Spam::AkismetService) do |akismet_service|
-        expect(akismet_service).to receive_messages(spam?: true)
+        expect(akismet_service).to receive(:spam?).and_return(true)
       end
     end
 
@@ -436,11 +428,7 @@ RSpec.describe API::Issues do
       }
     end
 
-    context 'when allow_possible_spam feature flag is false' do
-      before do
-        stub_feature_flags(allow_possible_spam: false)
-      end
-
+    context 'when allow_possible_spam application setting is false' do
       it 'does not create a new project issue' do
         expect { post_issue }.not_to change(Issue, :count)
       end
@@ -449,7 +437,7 @@ RSpec.describe API::Issues do
         post_issue
 
         expect(response).to have_gitlab_http_status(:bad_request)
-        expect(json_response['message']).to eq({ 'error' => 'Spam detected' })
+        expect(json_response['message']['base']).to match_array([/issue has been recognized as spam/])
       end
 
       it 'creates a new spam log entry' do
@@ -458,7 +446,11 @@ RSpec.describe API::Issues do
       end
     end
 
-    context 'when allow_possible_spam feature flag is true' do
+    context 'when allow_possible_spam application setting is true' do
+      before do
+        stub_application_setting(allow_possible_spam: true)
+      end
+
       it 'does creates a new project issue' do
         expect { post_issue }.to change(Issue, :count).by(1)
       end
@@ -477,11 +469,17 @@ RSpec.describe API::Issues do
   end
 
   describe '/projects/:id/issues/:issue_iid/move' do
-    let!(:target_project) { create(:project, creator_id: user.id, namespace: user.namespace ) }
-    let!(:target_project2) { create(:project, creator_id: non_member.id, namespace: non_member.namespace ) }
+    let!(:target_project) { create(:project, creator_id: user.id, namespace: user.namespace) }
+    let!(:target_project2) { create(:project, creator_id: non_member.id, namespace: non_member.namespace) }
+    let(:path) { "/projects/#{project.id}/issues/#{issue.iid}/move" }
+
+    it_behaves_like 'POST request permissions for admin mode' do
+      let(:params) { { to_project_id: target_project2.id } }
+      let(:failed_status_code) { 400 }
+    end
 
     it 'moves an issue' do
-      post api("/projects/#{project.id}/issues/#{issue.iid}/move", user),
+      post api(path, user),
         params: { to_project_id: target_project.id }
 
       expect(response).to have_gitlab_http_status(:created)
@@ -490,7 +488,7 @@ RSpec.describe API::Issues do
 
     context 'when source and target projects are the same' do
       it 'returns 400 when trying to move an issue' do
-        post api("/projects/#{project.id}/issues/#{issue.iid}/move", user),
+        post api(path, user),
           params: { to_project_id: project.id }
 
         expect(response).to have_gitlab_http_status(:bad_request)
@@ -500,7 +498,7 @@ RSpec.describe API::Issues do
 
     context 'when the user does not have the permission to move issues' do
       it 'returns 400 when trying to move an issue' do
-        post api("/projects/#{project.id}/issues/#{issue.iid}/move", user),
+        post api(path, user),
           params: { to_project_id: target_project2.id }
 
         expect(response).to have_gitlab_http_status(:bad_request)
@@ -509,7 +507,7 @@ RSpec.describe API::Issues do
     end
 
     it 'moves the issue to another namespace if I am admin' do
-      post api("/projects/#{project.id}/issues/#{issue.iid}/move", admin),
+      post api(path, admin, admin_mode: true),
         params: { to_project_id: target_project2.id }
 
       expect(response).to have_gitlab_http_status(:created)
@@ -517,7 +515,7 @@ RSpec.describe API::Issues do
     end
 
     context 'when using the issue ID instead of iid' do
-      it 'returns 404 when trying to move an issue' do
+      it 'returns 404 when trying to move an issue', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/341520' do
         post api("/projects/#{project.id}/issues/#{issue.id}/move", user),
           params: { to_project_id: target_project.id }
 
@@ -548,11 +546,119 @@ RSpec.describe API::Issues do
 
     context 'when target project does not exist' do
       it 'returns 404 when trying to move an issue' do
-        post api("/projects/#{project.id}/issues/#{issue.iid}/move", user),
+        post api(path, user),
           params: { to_project_id: 0 }
 
         expect(response).to have_gitlab_http_status(:not_found)
       end
+    end
+  end
+
+  describe '/projects/:id/issues/:issue_iid/clone' do
+    let_it_be(:valid_target_project) { create(:project) }
+    let_it_be(:invalid_target_project) { create(:project) }
+
+    before_all do
+      valid_target_project.add_maintainer(user)
+    end
+
+    context 'when user can admin the issue' do
+      context 'when the user can admin the target project' do
+        it 'clones the issue' do
+          expect do
+            post_clone_issue(user, issue, valid_target_project)
+          end.to change { valid_target_project.issues.count }.by(1)
+
+          cloned_issue = Issue.last
+
+          expect(cloned_issue.notes.count).to eq(2)
+          expect(cloned_issue.notes.pluck(:note)).not_to include(issue.notes.first.note)
+          expect(response).to have_gitlab_http_status(:created)
+          expect(json_response['id']).to eq(cloned_issue.id)
+          expect(json_response['project_id']).to eq(valid_target_project.id)
+        end
+
+        context 'when target project is the same source project' do
+          it 'clones the issue' do
+            expect do
+              post_clone_issue(user, issue, issue.project)
+            end.to change { issue.reset.project.issues.count }.by(1)
+
+            cloned_issue = Issue.last
+
+            expect(cloned_issue.notes.count).to eq(2)
+            expect(cloned_issue.notes.pluck(:note)).not_to include(issue.notes.first.note)
+            expect(response).to have_gitlab_http_status(:created)
+            expect(json_response['id']).to eq(cloned_issue.id)
+            expect(json_response['project_id']).to eq(issue.project.id)
+          end
+        end
+      end
+    end
+
+    context 'when the user does not have the permission to clone issues' do
+      it 'returns 400' do
+        post api("/projects/#{project.id}/issues/#{issue.iid}/clone", user),
+          params: { to_project_id: invalid_target_project.id }
+
+        expect(response).to have_gitlab_http_status(:bad_request)
+        expect(json_response['message']).to eq(s_('CloneIssue|Cannot clone issue due to insufficient permissions!'))
+      end
+    end
+
+    context 'when using the issue ID instead of iid' do
+      it 'returns 404', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/341520' do
+        post api("/projects/#{project.id}/issues/#{issue.id}/clone", user),
+          params: { to_project_id: valid_target_project.id }
+
+        expect(response).to have_gitlab_http_status(:not_found)
+        expect(json_response['message']).to eq('404 Issue Not Found')
+      end
+    end
+
+    context 'when issue does not exist' do
+      it 'returns 404' do
+        post api("/projects/#{project.id}/issues/12300/clone", user),
+          params: { to_project_id: valid_target_project.id }
+
+        expect(response).to have_gitlab_http_status(:not_found)
+        expect(json_response['message']).to eq('404 Issue Not Found')
+      end
+    end
+
+    context 'when source project does not exist' do
+      it 'returns 404' do
+        post api("/projects/0/issues/#{issue.iid}/clone", user),
+          params: { to_project_id: valid_target_project.id }
+
+        expect(response).to have_gitlab_http_status(:not_found)
+        expect(json_response['message']).to eq('404 Project Not Found')
+      end
+    end
+
+    context 'when target project does not exist' do
+      it 'returns 404' do
+        post api("/projects/#{project.id}/issues/#{issue.iid}/clone", user),
+          params: { to_project_id: 0 }
+
+        expect(response).to have_gitlab_http_status(:not_found)
+        expect(json_response['message']).to eq('404 Project Not Found')
+      end
+    end
+
+    it 'clones the issue with notes when with_notes is true' do
+      expect do
+        post api("/projects/#{project.id}/issues/#{issue.iid}/clone", user),
+          params: { to_project_id: valid_target_project.id, with_notes: true }
+      end.to change { valid_target_project.issues.count }.by(1)
+
+      cloned_issue = Issue.last
+
+      expect(cloned_issue.notes.count).to eq(3)
+      expect(cloned_issue.notes.pluck(:note)).to include(issue.notes.first.note)
+      expect(response).to have_gitlab_http_status(:created)
+      expect(json_response['id']).to eq(cloned_issue.id)
+      expect(json_response['project_id']).to eq(valid_target_project.id)
     end
   end
 
@@ -576,7 +682,7 @@ RSpec.describe API::Issues do
       expect(response).to have_gitlab_http_status(:not_found)
     end
 
-    it 'returns 404 if the issue ID is used instead of the iid' do
+    it 'returns 404 if the issue ID is used instead of the iid', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/341520' do
       post api("/projects/#{project.id}/issues/#{issue.id}/subscribe", user)
 
       expect(response).to have_gitlab_http_status(:not_found)
@@ -609,7 +715,7 @@ RSpec.describe API::Issues do
       expect(response).to have_gitlab_http_status(:not_found)
     end
 
-    it 'returns 404 if using the issue ID instead of iid' do
+    it 'returns 404 if using the issue ID instead of iid', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/341520' do
       post api("/projects/#{project.id}/issues/#{issue.id}/unsubscribe", user)
 
       expect(response).to have_gitlab_http_status(:not_found)
@@ -620,5 +726,10 @@ RSpec.describe API::Issues do
 
       expect(response).to have_gitlab_http_status(:not_found)
     end
+  end
+
+  def post_clone_issue(current_user, issue, target_project)
+    post api("/projects/#{issue.project.id}/issues/#{issue.iid}/clone", current_user),
+      params: { to_project_id: target_project.id }
   end
 end

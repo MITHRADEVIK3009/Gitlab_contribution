@@ -28,7 +28,9 @@ RSpec.describe Resolvers::LabelsResolver do
   describe '#resolve' do
     context 'with unauthorized user' do
       it 'returns no labels' do
-        expect { resolve_labels(project) }.to raise_error(Gitlab::Graphql::Errors::ResourceNotAvailable)
+        expect_graphql_error_to_be_created(Gitlab::Graphql::Errors::ResourceNotAvailable) do
+          resolve_labels(project)
+        end
       end
     end
 
@@ -43,6 +45,54 @@ RSpec.describe Resolvers::LabelsResolver do
     context 'without parent' do
       it 'returns no labels' do
         expect(resolve_labels(nil)).to be_empty
+      end
+    end
+
+    context 'with mutually exclusive arguments' do
+      let(:params) do
+        {
+          title: 'matching', search_term: 'anything'
+        }
+      end
+
+      it 'returns a top-level error' do
+        expect_graphql_error_to_be_created(GraphQL::Schema::Validator::ValidationFailedError) do
+          resolve_labels(project, params)
+        end
+      end
+    end
+
+    describe 'association preloading' do
+      let_it_be(:project) { create(:project, :private, group: sub_subgroup) }
+
+      let(:params) do
+        {
+          include_ancestor_groups: true
+        }
+      end
+
+      before do
+        group.add_developer(current_user)
+
+        # warmup
+        resolve_labels(project, params).to_a
+      end
+
+      it 'prevents N+1 queries' do
+        control = Gitlab::SafeRequestStore.ensure_request_store do
+          ActiveRecord::QueryRecorder.new { resolve_labels(project, params).to_a }
+        end
+
+        another_project = create(:project, :private, group: subgroup)
+        another_subgroup = create(:group, :private, parent: group)
+        create(:label, project: another_project, name: 'another project feature')
+        create(:group_label, group: another_subgroup, name: 'another group feature')
+
+        expect do
+          Gitlab::SafeRequestStore.ensure_request_store do
+            resolve_labels(project, params).to_a
+          end
+        end.not_to exceed_query_limit(control)
       end
     end
 

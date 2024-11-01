@@ -8,10 +8,6 @@ module EE
       # We need to define the methods on the prepender directly because:
       # https://github.com/rails/rails/blob/3faf7485623da55215d6d7f3dcb2eed92c59c699/actionmailer/lib/action_mailer/preview.rb#L73
       prepended do
-        def add_merge_request_approver_email
-          ::Notify.add_merge_request_approver_email(user.id, merge_request.id, user.id).message
-        end
-
         def approved_merge_request_email
           ::Notify.approved_merge_request_email(user.id, merge_request.id, approver.id).message
         end
@@ -51,12 +47,45 @@ module EE
           ).message
         end
 
-        def new_group_member_with_confirmation_email
-          ::Notify.provisioned_member_access_granted_email(member.id).message
+        def user_associated_with_enterprise_group_email
+          cleanup do
+            associate_user_with_enterprise_group(user, group)
+
+            ::Notify.user_associated_with_enterprise_group_email(user.id).message
+          end
         end
 
         def new_epic_email
           ::Notify.new_epic_email(user.id, epic.id).message
+        end
+
+        def merge_commits_csv_email
+          ::Notify.merge_commits_csv_email(
+            user,
+            project.group,
+            'one,two,three',
+            'filename.csv'
+          ).message
+        end
+
+        def user_auto_banned_instance_email
+          ::Notify.user_auto_banned_email(user.id, user.id, max_project_downloads: 5, within_seconds: 600, auto_ban_enabled: true).message
+        end
+
+        def user_auto_banned_namespace_email
+          ::Notify.user_auto_banned_email(user.id, user.id, max_project_downloads: 5, within_seconds: 600, auto_ban_enabled: true, group: group).message
+        end
+
+        def user_cap_reached
+          ::Notify.user_cap_reached(user.id).message
+        end
+
+        def confirmation_instructions_email
+          ::Notify.confirmation_instructions_email(user.email, token: '123456').message
+        end
+
+        def no_more_seats
+          ::Notify.no_more_seats(user.id, member.user_id, project, ['Patrick Jane', 'Thomas McAllister']).message
         end
       end
 
@@ -68,6 +97,10 @@ module EE
 
       def epic
         @epic ||= project.group.epics.first
+      end
+
+      def associate_user_with_enterprise_group(user, group)
+        user.user_detail.update!(enterprise_group_id: group.id, enterprise_group_associated_at: Time.current)
       end
     end
   end

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Epic show', :js do
+RSpec.describe 'Epic show', :js, feature_category: :portfolio_management do
   let_it_be(:user) { create(:user, name: 'Rick Sanchez', username: 'rick.sanchez') }
   let_it_be(:group) { create(:group, :public) }
   let_it_be(:public_project) { create(:project, :public, group: group) }
@@ -21,16 +21,47 @@ RSpec.describe 'Epic show', :js do
     MARKDOWN
   end
 
-  let_it_be(:epic) { create(:epic, group: group, title: epic_title, description: markdown, author: user) }
+  let_it_be(:ancestor_epic) { create(:epic, group: group, title: 'Ancestor epic') }
+  let_it_be(:parent_epic) { create(:epic, group: group, title: 'Parent epic', parent: ancestor_epic) }
+  let_it_be(:epic) { create(:epic, group: group, title: epic_title, description: markdown, author: user, parent: parent_epic) }
   let_it_be(:not_child) { create(:epic, group: group, title: 'not child epic', description: markdown, author: user, start_date: 50.days.ago, end_date: 10.days.ago) }
-  let_it_be(:child_epic_a) { create(:epic, group: group, title: 'Child epic A', description: markdown, parent: epic, start_date: 50.days.ago, end_date: 10.days.ago) }
-  let_it_be(:child_epic_b) { create(:epic, group: group, title: 'Child epic B', description: markdown, parent: epic, start_date: 100.days.ago, end_date: 20.days.ago) }
+  let_it_be(:child_epic_a) { create(:epic, group: group, title: 'Child epic A', description: markdown, parent: epic, start_date: 50.days.ago, end_date: 20.days.from_now) }
+  let_it_be(:child_epic_b) { create(:epic, group: group, title: 'Child epic B', description: markdown, parent: epic, start_date: 100.days.ago, end_date: 10.days.from_now, labels: [label1]) }
   let_it_be(:child_issue_a) { create(:epic_issue, epic: epic, issue: public_issue, relative_position: 1) }
 
   before do
     group.add_developer(user)
     stub_licensed_features(epics: true, subepics: true)
+    stub_feature_flags(namespace_level_work_items: false, work_item_epics: false)
     sign_in(user)
+  end
+
+  def add_existing_issue
+    button_name = 'Add an existing issue'
+
+    page.within('.related-items-tree-container') do
+      click_button 'Add'
+      click_button button_name
+      fill_in "Enter issue URL", with: '#'
+      wait_for_requests
+    end
+  end
+
+  def add_existing_epic
+    button_name = 'Add an existing epic'
+
+    page.within('.related-items-tree-container') do
+      click_button 'Add'
+      click_button button_name
+      fill_in "Enter epic URL", with: '&'
+      wait_for_requests
+    end
+  end
+
+  def open_colors_dropdown
+    page.within('aside.right-sidebar [data-testid="colors-select"]') do
+      click_button 'Edit'
+    end
   end
 
   describe 'when sub-epics feature is available' do
@@ -39,36 +70,66 @@ RSpec.describe 'Epic show', :js do
     end
 
     describe 'Epic metadata' do
-      it 'shows epic tabs `Epics and Issues` and `Roadmap`' do
-        page.within('.js-epic-tabs-container') do
-          expect(find('.epic-tabs #tree-tab')).to have_content('Epics and Issues')
-          expect(find('.epic-tabs #roadmap-tab')).to have_content('Roadmap')
-        end
+      it 'shows buttons `Tree view` and `Roadmap view`' do
+        expect(find_by_testid('tree-view-button')).to have_content('Tree view')
+        expect(find_by_testid('roadmap-view-button')).to have_content('Roadmap view')
       end
     end
 
     describe 'Epics and Issues tab' do
       it 'shows Related items tree with child epics' do
-        page.within('.js-epic-tabs-content #tree') do
+        page.within('.js-epic-container') do
           expect(page).to have_selector('.related-items-tree-container')
 
-          page.within('.related-items-tree-container') do
-            expect(page.find('.issue-count-badge', text: '2')).to be_present
+          within_testid('legacy-related-items-tree') do
+            expect(find_by_testid('crud-count', text: '2')).to be_present
             expect(find('.tree-item:nth-child(1) .sortable-link')).to have_content('Child epic B')
             expect(find('.tree-item:nth-child(2) .sortable-link')).to have_content('Child epic A')
           end
+        end
+      end
+
+      it 'toggles epic labels' do
+        within_testid('legacy-related-items-tree') do
+          expect(find('.tree-item:nth-child(1)')).to have_selector('.gl-label')
+
+          toggle_labels = find_by_testid('show-labels-toggle')
+
+          toggle_labels.find('button').click
+
+          wait_for_requests
+
+          expect(find('.tree-item:nth-child(1)')).not_to have_selector('.gl-label')
+        end
+      end
+
+      it 'autocompletes issues when "#" is input in the add item form', :aggregate_failures do
+        add_existing_issue
+        page.within('#atwho-ground-add-related-issues-form-input') do
+          expect(page).to have_selector('#at-view-issues', visible: true)
+          expect(page).not_to have_selector('#at-view-epics')
+          expect(page).to have_selector('.atwho-view-ul li', count: 1)
+        end
+      end
+
+      it 'autocompletes epics when "&" is input in the add item form', :aggregate_failures do
+        add_existing_epic
+        page.within('#atwho-ground-add-related-issues-form-input') do
+          expect(page).not_to have_selector('#at-view-issues')
+          expect(page).to have_selector('#at-view-epics', visible: true)
+          expect(page).to have_selector('.atwho-view-ul li', count: 5)
         end
       end
     end
 
     describe 'Roadmap tab' do
       before do
-        find('.js-epic-tabs-container #roadmap-tab').click
+        click_button 'Roadmap view'
         wait_for_requests
       end
 
-      it 'shows Roadmap timeline with child epics', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/299298' do
-        page.within('.js-epic-tabs-content #roadmap') do
+      it 'shows Roadmap timeline with child epics' do
+        page.within('.related-items-tree-container #roadmap') do
           expect(page).to have_selector('.roadmap-container .js-roadmap-shell')
 
           page.within('.js-roadmap-shell .epics-list-section') do
@@ -80,36 +141,56 @@ RSpec.describe 'Epic show', :js do
       end
 
       it 'does not show thread filter dropdown' do
-        expect(find('.js-noteable-awards')).to have_selector('.js-discussion-filter-container', visible: false)
+        expect(find('#notes')).to have_selector('.js-discussion-filter-container', visible: false)
       end
 
-      it 'has no limit on container width', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/299440' do
-        expect(find('.content-wrapper .container-fluid:not(.breadcrumbs)')[:class]).not_to include('container-limited')
+      it 'has no limit on container width' do
+        expect(find('.roadmap-container')[:class]).not_to include('container-limited')
+      end
+    end
+
+    it 'switches between Epics and Issues tab and Roadmap tab when clicking on tab links' do
+      click_button 'Roadmap view'
+      wait_for_all_requests
+
+      page.within('.related-items-tree-container') do
+        expect(page).to have_selector('#roadmap', visible: true)
+        expect(page).not_to have_selector('[data-testid="related-items-tree"]')
+      end
+
+      click_button 'Tree view'
+      wait_for_all_requests
+
+      page.within('.related-items-tree-container') do
+        expect(page).to have_selector('[data-testid="related-items-tree"]', visible: true)
+        expect(page).not_to have_selector('#roadmap')
       end
     end
   end
 
-  describe 'when sub-epics feature not is available' do
+  describe 'when the sub-epics feature is not available' do
     before do
+      stub_licensed_features(epics: true, subepics: false)
       visit group_epic_path(group, epic)
     end
 
     describe 'Epic metadata' do
       it 'shows epic tab `Issues`' do
-        page.within('.js-epic-tabs-container') do
-          expect(find('.epic-tabs #tree-tab')).to have_content('Issues')
+        page.within('.related-items-tree-container') do
+          expect(find('h2.gl-text-base')).to have_content('Issues')
         end
+      end
+
+      it 'does not show buttons `Tree view` and `Roadmap view`' do
+        expect(find('.related-items-tree-container')).not_to have_content('Tree view')
+        expect(find('.related-items-tree-container')).not_to have_content('Roadmap view')
       end
     end
 
     describe 'Issues tab' do
       it 'shows Related items tree with child epics' do
-        page.within('.js-epic-tabs-content #tree') do
-          expect(page).to have_selector('.related-items-tree-container')
-
-          page.within('.related-items-tree-container') do
-            expect(page.find('.issue-count-badge', text: '1')).to be_present
-          end
+        page.within('.related-items-tree-container') do
+          expect(find_by_testid('crud-count', text: '1')).to be_present
         end
       end
     end
@@ -120,26 +201,27 @@ RSpec.describe 'Epic show', :js do
       visit group_epic_path(group, epic)
     end
 
-    it_behaves_like 'page meta description', 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Nos commodius agimus. Ex rebus enim timiditas, non ex vocabulis nascitur. Ita prorsus, inquam; Duo...'
+    it_behaves_like 'page meta description', 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Nos commodius agimus. Ex rebus enim timiditas, non ex vocabulis nascitur. Ita...'
 
-    it 'shows epic status, date and author in header' do
-      page.within('.epic-page-container .detail-page-header-body') do
-        expect(find('.issuable-status-box > span')).to have_content('Open')
-        expect(find('.issuable-meta')).to have_content('Created')
-        expect(find('.issuable-meta .js-user-avatar-link-username')).to have_content('Rick Sanchez')
+    it 'shows epic type, status, date and author in header' do
+      within('.detail-page-header-body') do
+        expect(page).to have_css('.gl-badge', text: 'Open')
+        expect(page).to have_text('Epic')
+        expect(page).to have_text('created')
+        expect(page).to have_link('Rick Sanchez')
       end
     end
 
     it 'shows epic title and description' do
       page.within('.epic-page-container .detail-page-description') do
-        expect(find('.title-container .title')).to have_content(epic_title)
+        expect(find('.title')).to have_content(epic_title)
         expect(find('.description .md')).to have_content('Lorem ipsum dolor sit amet, consectetur adipiscing elit. Nos commodius agimus. Ex rebus enim timiditas, non ex vocabulis nascitur. Ita prorsus, inquam; Duo Reges: constructio interrete.')
       end
     end
 
-    it 'shows epic thread filter dropdown' do
-      page.within('.js-noteable-awards') do
-        expect(find('#discussion-filter-dropdown')).to have_content('Show all activity')
+    it 'shows epic overview preferences dropdown' do
+      page.within('#notes') do
+        expect(find('#discussion-preferences-dropdown')).to have_content('Sort or filter')
       end
     end
 
@@ -147,9 +229,7 @@ RSpec.describe 'Epic show', :js do
       let!(:notes) { create_list(:note, 2, noteable: epic) }
 
       context 'when sorted by `Oldest first`' do
-        it 'shows comments in the correct order' do
-          expect(find('.js-dropdown-text')).to have_content('Oldest first')
-
+        it 'shows comments in the correct order', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/403208' do
           items = all('.timeline-entry .timeline-discussion-body .note-text')
           expect(items[0]).to have_content(notes[0].note)
           expect(items[1]).to have_content(notes[1].note)
@@ -158,14 +238,14 @@ RSpec.describe 'Epic show', :js do
 
       context 'when sorted by `Newest first`' do
         before do
-          page.within('[data-testid="sort-discussion-filter"]') do
-            find('.js-dropdown-text').click
-            find('.js-newest-first').click
+          within_testid('discussion-preferences') do
+            click_button 'Sort or filter'
+            click_button 'Newest first'
             wait_for_requests
           end
         end
 
-        it 'shows comments in the correct order' do
+        it 'shows comments in the correct order', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/390310' do
           items = all('.timeline-entry .timeline-discussion-body .note-text')
           expect(items[0]).to have_content(notes[1].note)
           expect(items[1]).to have_content(notes[0].note)
@@ -180,33 +260,22 @@ RSpec.describe 'Epic show', :js do
     end
 
     describe 'Labels select' do
-      it 'opens dropdown when `Edit` is clicked' do
-        page.within('aside.right-sidebar') do
-          find('.js-sidebar-dropdown-toggle').click
-        end
-
-        wait_for_requests
-
-        expect(page).to have_css('.js-labels-block .js-labels-list')
-      end
-
       context 'when dropdown is open' do
         before do
-          page.within('aside.right-sidebar') do
-            find('.js-sidebar-dropdown-toggle').click
+          page.within('aside.right-sidebar [data-testid="labels-select"]') do
+            click_button 'Edit'
           end
-          wait_for_requests
         end
 
         it 'shows labels within the label dropdown' do
-          page.within('.js-labels-list .dropdown-content') do
+          page.within('.js-labels-list [data-testid="dropdown-content"]') do
             expect(page).to have_selector('li', count: 3)
           end
         end
 
         it 'shows checkmark next to label when label is clicked' do
-          page.within('.js-labels-list .dropdown-content') do
-            find('li', text: label1.title).click
+          page.within('.js-labels-list [data-testid="dropdown-content"]') do
+            click_button label1.title
 
             expect(find('li', text: label1.title)).to have_selector('.gl-icon', visible: true)
           end
@@ -214,24 +283,21 @@ RSpec.describe 'Epic show', :js do
 
         it 'shows label create view when `Create group label` is clicked' do
           page.within('.js-labels-block') do
-            find('a', text: 'Create group label').click
+            click_button 'Create group label'
 
-            expect(page).to have_selector('.js-labels-create')
+            expect(page).to have_field _('Label name')
           end
         end
 
-        it 'creates new label using create view' do
+        it 'creates new label using create view', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/446136' do
           page.within('.js-labels-block') do
-            find('a', text: 'Create group label').click
-
-            find('.dropdown-input .gl-form-input').set('Test label')
-            find('.suggest-colors-dropdown a', match: :first).click
-            find('.dropdown-actions button', text: 'Create').click
-
-            wait_for_requests
+            click_button 'Create group label'
+            fill_in 'Label name', with: 'Test label'
+            click_link 'Magenta-pink'
+            click_button 'Create'
           end
 
-          page.within('.js-labels-list .dropdown-content') do
+          page.within('.js-labels-list [data-testid="dropdown-content"]') do
             expect(page).to have_selector('li', count: 4)
             expect(page).to have_content('Test label')
           end
@@ -239,10 +305,8 @@ RSpec.describe 'Epic show', :js do
 
         it 'shows labels list view when `Cancel` button is clicked from create view' do
           page.within('.js-labels-block') do
-            find('a', text: 'Create group label').click
-
-            find('.js-btn-cancel-create').click
-            wait_for_requests
+            click_button 'Create group label'
+            click_button 'Cancel'
 
             expect(page).to have_selector('.js-labels-list')
           end
@@ -250,43 +314,62 @@ RSpec.describe 'Epic show', :js do
 
         it 'shows labels list view when back button is clicked from create view' do
           page.within('.js-labels-block') do
-            find('a', text: 'Create group label').click
-
-            find('.js-btn-back').click
-            wait_for_requests
+            click_button 'Create group label'
+            click_button 'Go back'
 
             expect(page).to have_selector('.js-labels-list')
           end
         end
       end
     end
+
+    describe 'Colors select' do
+      it 'shows the color select dropdown' do
+        expect(page).to have_selector('[data-testid="colors-select"]')
+      end
+
+      it 'opens dropdown when `Edit` is clicked' do
+        open_colors_dropdown
+
+        expect(page).to have_css('.js-colors-block .js-colors-list')
+      end
+
+      context 'when dropdown is open' do
+        before do
+          open_colors_dropdown
+        end
+
+        it 'shows colors within the color dropdown' do
+          page.within('.js-colors-list [data-testid="dropdown-content"]') do
+            expect(page).to have_selector('li', count: 5)
+          end
+        end
+
+        it 'shows checkmark next to color after a new color has been selected' do
+          page.within('.js-colors-list [data-testid="dropdown-content"]') do
+            click_button 'Green'
+          end
+
+          open_colors_dropdown
+
+          page.within('.js-colors-list [data-testid="dropdown-content"]') do
+            expect(find('li', text: 'Green')).to have_selector('.gl-icon', visible: true)
+          end
+        end
+      end
+    end
+
+    describe 'Ancestor widget' do
+      it 'shows parent and ancestor epics' do
+        page.within('aside.right-sidebar [data-testid="sidebar-ancestors"]') do
+          expect(page).to have_link(ancestor_epic.title)
+          expect(page).to have_link(parent_epic.title)
+        end
+      end
+    end
   end
 
-  describe 'epic actions', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/297505' do
-    shared_examples 'epic closed' do |selector|
-      it 'can close an epic' do
-        expect(find('.status-box')).to have_content 'Open'
-
-        within selector do
-          click_button 'Close epic'
-        end
-
-        expect(find('.status-box')).to have_content 'Closed'
-      end
-    end
-
-    shared_examples 'epic reopened' do |selector|
-      it 'can reopen an epic' do
-        expect(find('.status-box')).to have_content 'Closed'
-
-        within selector do
-          click_button 'Reopen epic'
-        end
-
-        expect(find('.status-box')).to have_content 'Open'
-      end
-    end
-
+  describe 'epic actions' do
     describe 'when open' do
       context 'when clicking the top `Close epic` button', :aggregate_failures do
         let(:open_epic) { create(:epic, group: group) }
@@ -295,7 +378,16 @@ RSpec.describe 'Epic show', :js do
           visit group_epic_path(group, open_epic)
         end
 
-        it_behaves_like 'epic closed', '.detail-page-header'
+        it 'can close an epic' do
+          expect(page).to have_css('.gl-badge', text: 'Open')
+
+          within '.detail-page-description' do
+            click_button 'Epic actions'
+            click_button 'Close epic'
+          end
+
+          expect(page).to have_css('.gl-badge', text: 'Closed')
+        end
       end
 
       context 'when clicking the bottom `Close epic` button', :aggregate_failures do
@@ -305,7 +397,15 @@ RSpec.describe 'Epic show', :js do
           visit group_epic_path(group, open_epic)
         end
 
-        it_behaves_like 'epic closed', '.timeline-content-form'
+        it 'can close an epic' do
+          expect(page).to have_css('.gl-badge', text: 'Open')
+
+          within '.timeline-content-form' do
+            click_button 'Close epic'
+          end
+
+          expect(page).to have_css('.gl-badge', text: 'Closed')
+        end
       end
     end
 
@@ -317,7 +417,16 @@ RSpec.describe 'Epic show', :js do
           visit group_epic_path(group, closed_epic)
         end
 
-        it_behaves_like 'epic reopened', '.detail-page-header'
+        it 'can reopen an epic' do
+          expect(page).to have_css('.gl-badge', text: 'Closed')
+
+          within '.detail-page-description' do
+            click_button 'Epic actions'
+            click_button 'Reopen epic'
+          end
+
+          expect(page).to have_css('.gl-badge', text: 'Open')
+        end
       end
 
       context 'when clicking the bottom `Reopen epic` button', :aggregate_failures do
@@ -327,7 +436,15 @@ RSpec.describe 'Epic show', :js do
           visit group_epic_path(group, closed_epic)
         end
 
-        it_behaves_like 'epic reopened', '.timeline-content-form'
+        it 'can reopen an epic' do
+          expect(page).to have_css('.gl-badge', text: 'Closed')
+
+          within '.timeline-content-form' do
+            click_button 'Reopen epic'
+          end
+
+          expect(page).to have_css('.gl-badge', text: 'Open')
+        end
       end
     end
   end

@@ -40,7 +40,7 @@ RSpec.describe Gitlab::StatusPage::Storage::S3MultipartUpload, :aws_s3 do
       file.close
     end
 
-    context 'when sucessful' do
+    context 'when successful' do
       before do
         stub_responses(
           :upload_part,
@@ -103,12 +103,12 @@ RSpec.describe Gitlab::StatusPage::Storage::S3MultipartUpload, :aws_s3 do
 
   private
 
-  def stub_responses(*args)
-    s3_client.stub_responses(*args)
+  def stub_responses(...)
+    s3_client.stub_responses(...)
   end
 
   def error_message(error_class, **args)
-    %{Error occurred "Aws::S3::Errors::#{error_class}" } \
+    %(Error occurred "Aws::S3::Errors::#{error_class}" ) \
       "for bucket #{bucket_name.inspect}. Arguments: #{args.inspect}"
   end
 end

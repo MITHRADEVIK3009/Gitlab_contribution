@@ -7,12 +7,13 @@ module EE
       include ::Gitlab::Utils::StrongMemoize
       include ::Audit::Changes
 
-      attr_reader :group_id_for_saml
+      attr_reader :group_id_for_saml, :ldap_sync
 
       override :initialize
       def initialize(current_user, params = {})
         super
         @group_id_for_saml = params.delete(:group_id_for_saml)
+        @ldap_sync = params.delete(:ldap_sync)
         @params = params.dup
       end
 
@@ -21,12 +22,25 @@ module EE
       def notify_success(user_exists)
         notify_new_user(@user, nil) unless user_exists # rubocop:disable Gitlab/ModuleWithInstanceVariables
 
-        audit_changes(:email, as: 'email address')
-        audit_changes(:encrypted_password, as: 'password', skip_changes: true)
-        audit_changes(:username, as: 'username')
-        audit_changes(:admin, as: 'admin status')
+        audit_changes(:email, as: 'email address',
+                              event_type: 'user_email_address_updated')
 
-        success
+        audit_changes(:encrypted_password, as: 'password',
+                                           skip_changes: true, event_type: 'user_password_updated')
+
+        audit_changes(:username, as: 'username',
+                                 event_type: 'user_username_updated')
+
+        audit_changes(:name, as: 'name',
+                                 event_type: 'user_name_updated')
+
+        audit_changes(:admin, as: 'admin status',
+                              event_type: 'user_admin_status_updated')
+
+        audit_changes(:auditor, as: 'auditor status',
+                              event_type: 'user_auditor_status_updated')
+
+        log_audit_events
       end
 
       def model
@@ -38,6 +52,15 @@ module EE
         super
 
         discard_name unless name_updatable?
+        discard_private_profile if params[:private_profile] && !can_make_profile_private?
+      end
+
+      override :synced_attributes
+      def synced_attributes
+        return super unless ldap_sync
+
+        # User email can be updated during LDAP sync if the email is updated on the LDAP server
+        super - [:email]
       end
 
       def discard_name
@@ -45,7 +68,7 @@ module EE
       end
 
       def name_updatable?
-        can?(current_user, :update_name, model)
+        params.delete(:force_name_change) || can?(current_user, :update_name, model)
       end
 
       override :identity_params
@@ -78,10 +101,20 @@ module EE
           if group_id_for_saml.present?
             group = GroupFinder.new(current_user).execute(id: group_id_for_saml)
             group&.saml_provider&.id
-          else
-            nil
           end
         end
+      end
+
+      def log_audit_events
+        Audit::UserSettingChangesAuditor.new(current_user).execute
+      end
+
+      def discard_private_profile
+        params.delete(:private_profile)
+      end
+
+      def can_make_profile_private?
+        can?(current_user, :make_profile_private, model)
       end
     end
   end

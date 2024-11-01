@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Profile > Account' do
+RSpec.describe 'Profile > Account', feature_category: :user_profile do
   let(:user) { create(:user) }
 
   before do
@@ -16,7 +16,7 @@ RSpec.describe 'Profile > Account' do
 
     def enable_group_saml
       stub_licensed_features(group_saml: true)
-      allow(Devise).to receive(:omniauth_providers).and_return(%i(group_saml))
+      allow(Devise).to receive(:omniauth_providers).and_return(%i[group_saml])
     end
 
     def create_linked_identity
@@ -37,7 +37,7 @@ RSpec.describe 'Profile > Account' do
       expect(page).to have_content unlink_label
       click_link "Disconnect"
 
-      expect(current_path).to eq profile_account_path
+      expect(page).to have_current_path profile_account_path, ignore_query: true
       expect(page).not_to have_content(unlink_label)
     end
 
@@ -47,7 +47,7 @@ RSpec.describe 'Profile > Account' do
       click_link "Disconnect"
 
       visit group_path(group)
-      expect(page).to have_content('Page Not Found')
+      expect(page).to have_content('Page not found')
     end
 
     context 'group has disabled SAML' do
@@ -61,7 +61,7 @@ RSpec.describe 'Profile > Account' do
         expect(page).to have_content unlink_label
         click_link "Disconnect"
 
-        expect(current_path).to eq profile_account_path
+        expect(page).to have_current_path profile_account_path, ignore_query: true
         expect(page).not_to have_content(unlink_label)
       end
     end
@@ -77,7 +77,7 @@ RSpec.describe 'Profile > Account' do
         expect(page).to have_content unlink_label
         click_link "Disconnect"
 
-        expect(current_path).to eq profile_account_path
+        expect(page).to have_current_path profile_account_path, ignore_query: true
         expect(page).not_to have_content(unlink_label)
       end
     end

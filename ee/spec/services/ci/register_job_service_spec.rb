@@ -2,38 +2,27 @@
 
 require 'spec_helper'
 
-RSpec.describe Ci::RegisterJobService, '#execute' do
+RSpec.describe Ci::RegisterJobService, '#execute', feature_category: :continuous_integration do
+  include ::Ci::MinutesHelpers
+
   let_it_be_with_refind(:shared_runner) { create(:ci_runner, :instance) }
 
-  let!(:project) { create(:project, shared_runners_enabled: true) }
+  let!(:project_timeout) { 3699 }
+  let!(:namespace) { create(:namespace) }
+  let!(:project) do
+    create(:project, shared_runners_enabled: true, namespace: namespace, build_timeout: project_timeout)
+  end
+
   let!(:pipeline) { create(:ci_empty_pipeline, project: project) }
   let!(:pending_build) { create(:ci_build, :pending, :queued, pipeline: pipeline) }
 
   shared_examples 'namespace minutes quota' do
     context 'shared runners minutes limit' do
-      subject { described_class.new(shared_runner).execute.build }
+      subject { described_class.new(shared_runner, nil).execute.build }
 
       shared_examples 'returns a build' do |runners_minutes_used|
         before do
-          project.namespace.create_namespace_statistics(
-            shared_runners_seconds: runners_minutes_used * 60)
-        end
-
-        context 'with traversal_ids enabled' do
-          before do
-            stub_feature_flags(sync_traversal_ids: true)
-            stub_feature_flags(traversal_ids_for_quota_calculation: true)
-          end
-
-          it { is_expected.to be_kind_of(Ci::Build) }
-        end
-
-        context 'with traversal_ids disabled' do
-          before do
-            stub_feature_flags(traversal_ids_for_quota_calculation: false)
-          end
-
-          it { is_expected.to be_kind_of(Ci::Build) }
+          set_ci_minutes_used(project.namespace, runners_minutes_used)
         end
 
         it 'when in disaster recovery it ignores quota and returns anyway' do
@@ -41,29 +30,15 @@ RSpec.describe Ci::RegisterJobService, '#execute' do
 
           is_expected.to be_kind_of(Ci::Build)
         end
+
+        it { is_expected.to be_kind_of(Ci::Build) }
       end
 
       shared_examples 'does not return a build' do |runners_minutes_used|
         before do
-          project.namespace.create_namespace_statistics(
-            shared_runners_seconds: runners_minutes_used * 60)
-        end
-
-        context 'with traversal_ids enabled' do
-          before do
-            stub_feature_flags(sync_traversal_ids: true)
-            stub_feature_flags(traversal_ids_for_quota_calculation: true)
-          end
-
-          it { is_expected.to be_nil }
-        end
-
-        context 'with traversal_ids disabled' do
-          before do
-            stub_feature_flags(traversal_ids_for_quota_calculation: false)
-          end
-
-          it { is_expected.to be_nil }
+          set_ci_minutes_used(project.namespace, runners_minutes_used)
+          pending_build.reload
+          pending_build.create_queuing_entry!
         end
 
         it 'when in disaster recovery it ignores quota and returns anyway' do
@@ -71,6 +46,8 @@ RSpec.describe Ci::RegisterJobService, '#execute' do
 
           is_expected.to be_kind_of(Ci::Build)
         end
+
+        it { is_expected.to be_nil }
       end
 
       context 'when limit set at global level' do
@@ -195,8 +172,7 @@ RSpec.describe Ci::RegisterJobService, '#execute' do
             group.update_columns(shared_runners_minutes_limit: 20)
 
             root_ancestor.update!(shared_runners_minutes_limit: 10)
-            root_ancestor.create_namespace_statistics(
-              shared_runners_seconds: 60 * 11)
+            set_ci_minutes_used(root_ancestor, 11)
           end
 
           it_behaves_like 'does not return a build', 11
@@ -207,7 +183,7 @@ RSpec.describe Ci::RegisterJobService, '#execute' do
     context 'secrets' do
       let(:params) { { info: { features: { vault_secrets: true } } } }
 
-      subject(:service) { described_class.new(shared_runner) }
+      subject(:service) { described_class.new(shared_runner, nil) }
 
       before do
         stub_licensed_features(ci_secrets_management: true)
@@ -228,19 +204,6 @@ RSpec.describe Ci::RegisterJobService, '#execute' do
           )
         end
 
-        context 'when there is no Vault server provided' do
-          it 'does not pick the build and drops the build' do
-            result = service.execute(params).build
-
-            aggregate_failures do
-              expect(result).to be_nil
-              expect(pending_build.reload).to be_failed
-              expect(pending_build.failure_reason).to eq('secrets_provider_not_found')
-              expect(pending_build).to be_secrets_provider_not_found
-            end
-          end
-        end
-
         context 'when there is Vault server provided' do
           it 'picks the build' do
             create(:ci_variable, project: project, key: 'VAULT_SERVER_URL', value: 'https://vault.example.com')
@@ -252,6 +215,30 @@ RSpec.describe Ci::RegisterJobService, '#execute' do
               expect(build).to be_running
             end
           end
+        end
+
+        context 'when build has id_tokens defined and there is secrets provider defined' do
+          before do
+            rsa_key = OpenSSL::PKey::RSA.generate(3072).to_s
+            stub_application_setting(ci_jwt_signing_key: rsa_key)
+
+            pending_build.metadata.update!(
+              id_tokens: { 'TEST_ID_TOKEN' => { aud: 'https://client.test' } }
+            )
+            create(:ci_variable, project: project, key: 'VAULT_SERVER_URL', value: 'https://vault.example.com')
+          end
+
+          shared_examples 'it injects to JWT an expiry time eq' do |expiry_time|
+            it do
+              build = service.execute(params).build
+
+              masked_id_token = build.variables['TEST_ID_TOKEN'].value
+              id_token = JWT.decode(masked_id_token, nil, false).first
+              expect(id_token['exp'] - id_token['iat']).to eq(expiry_time)
+            end
+          end
+
+          it_behaves_like 'it injects to JWT an expiry time eq', 3699
         end
       end
 
@@ -268,19 +255,123 @@ RSpec.describe Ci::RegisterJobService, '#execute' do
     end
   end
 
-  context 'when legacy queuing is being used' do
-    before do
-      stub_feature_flags(ci_pending_builds_queue_source: false)
+  include_examples 'namespace minutes quota'
+
+  describe 'ensure plan limitation', :saas do
+    let_it_be(:premium_plan) { create(:premium_plan) }
+    let_it_be(:ultimate_plan) { create(:ultimate_plan) }
+
+    let(:allowed_plan_ids) { [] }
+    let(:plan_check_runner) { create(:ci_runner, :instance, allowed_plan_ids: allowed_plan_ids) }
+
+    subject { described_class.new(plan_check_runner, nil).execute.build }
+
+    context 'when namespace has no plan attached' do
+      context 'runner does not define allowed plans' do
+        it { is_expected.to be_kind_of(Ci::Build) }
+      end
+
+      context 'runner defines allowed plans' do
+        let(:allowed_plan_ids) { [premium_plan.id] }
+
+        it { is_expected.to be_nil }
+      end
     end
 
-    include_examples 'namespace minutes quota'
+    context 'when namespace has plan attached' do
+      let(:namespace) { create(:namespace_with_plan, plan: :premium_plan) }
+
+      context 'runner does not define allowed plans' do
+        it { is_expected.to be_kind_of(Ci::Build) }
+      end
+
+      context 'runner defines allowed plans' do
+        let(:allowed_plan_ids) { [premium_plan.id] }
+
+        it { is_expected.to be_kind_of(Ci::Build) }
+
+        context 'allowed plans do not match namespace plan' do
+          let(:allowed_plan_ids) { [ultimate_plan.id] }
+
+          it { is_expected.to be_nil }
+
+          context 'when in disaster recovery' do
+            it 'ignores quota and returns anyway' do
+              stub_feature_flags(ci_queuing_disaster_recovery_disable_allowed_plans: true)
+
+              is_expected.to be_kind_of(Ci::Build)
+            end
+          end
+        end
+      end
+    end
   end
 
-  context 'when new pending builds table is used' do
+  describe 'when group has IP address restrictions' do
+    let(:group) { create(:group) }
+    let(:project) { create :project, shared_runners_enabled: true, group: group }
+    let(:group_ip_restriction) { true }
+
     before do
-      stub_feature_flags(ci_pending_builds_queue_source: true)
+      allow(Gitlab::IpAddressState).to receive(:current).and_return('192.168.0.2')
+      stub_licensed_features(group_ip_restriction: group_ip_restriction)
+
+      create(:ip_restriction, group: group, range: range)
     end
 
-    include_examples 'namespace minutes quota'
+    subject(:result) { described_class.new(shared_runner, nil).execute.build }
+
+    shared_examples 'drops the build' do
+      it 'does not pick the build', :aggregate_failures do
+        expect(result).to be_nil
+        expect(pending_build.reload).to be_failed
+        expect(pending_build.failure_reason).to eq('ip_restriction_failure')
+      end
+    end
+
+    shared_examples 'does not drop the build' do
+      it 'picks the build', :aggregate_failures do
+        expect(result).to be_kind_of(Ci::Build)
+        expect(result).to be_running
+      end
+    end
+
+    context 'address is within the range' do
+      let(:range) { '192.168.0.0/24' }
+
+      it_behaves_like 'does not drop the build'
+
+      context 'when group is subgroup' do
+        let(:sub_group) { create(:group, parent: group) }
+        let(:project) { create :project, shared_runners_enabled: true, group: sub_group }
+
+        it_behaves_like 'does not drop the build'
+      end
+
+      context 'when group_ip_restriction is not available' do
+        let(:group_ip_restriction) { false }
+
+        it_behaves_like 'does not drop the build'
+      end
+    end
+
+    context 'address is outside the range' do
+      let(:range) { '10.0.0.0/8' }
+
+      it_behaves_like 'drops the build'
+
+      context 'when group is subgroup' do
+        let(:sub_group) { create(:group, parent: group) }
+        let(:project) { create :project, shared_runners_enabled: true, group: sub_group }
+
+        it_behaves_like 'drops the build'
+      end
+
+      context 'when group_ip_restriction is not available' do
+        let(:group_ip_restriction) { false }
+
+        it_behaves_like 'does not drop the build'
+      end
+    end
   end
 end

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Burnup charts', :js do
+RSpec.describe 'Burnup charts', :js, feature_category: :team_planning do
   let_it_be(:burnup_chart_selector) { '.js-burnup-chart' }
   let_it_be(:burndown_chart_selector) { '.js-burndown-chart' }
 
@@ -53,7 +53,7 @@ RSpec.describe 'Burnup charts', :js do
   end
 
   def burnup_chart_points
-    fill_color = "#5772ff"
+    fill_color = "#617ae2"
     burnup_chart.all("path[fill='#{fill_color}']", count: 12)
   end
 

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe StatusPage::MarkForPublicationService do
+RSpec.describe StatusPage::MarkForPublicationService, feature_category: :incident_management do
   let_it_be(:user) { create(:user) }
   let_it_be(:group) { create(:group) }
   let_it_be(:project, refind: true) { create(:project, group: group) }
@@ -55,10 +55,8 @@ RSpec.describe StatusPage::MarkForPublicationService do
         specify { expect { subject }.to change { issue.notes.count }.by(1) }
         specify { expect(subject).to be_success }
 
-        it 'increments the publish counter' do
-          expect(Gitlab::StatusPage::UsageDataCounters::IncidentCounter).to receive(:count).with(:publishes).once
-
-          subject
+        it_behaves_like 'internal event tracking' do
+          let(:event) { 'status_page_incident_published' }
         end
       end
 

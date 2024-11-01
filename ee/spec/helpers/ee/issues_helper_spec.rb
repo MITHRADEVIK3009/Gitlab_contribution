@@ -2,47 +2,10 @@
 
 require "spec_helper"
 
-RSpec.describe EE::IssuesHelper do
+RSpec.describe EE::IssuesHelper, feature_category: :team_planning do
   let(:group) { create :group }
   let(:project) { create :project, group: group }
   let(:issue) { create :issue, project: project }
-
-  describe '#issue_closed_link' do
-    let(:new_epic) { create(:epic) }
-    let(:user)     { create(:user) }
-
-    context 'with linked issue' do
-      context 'with promoted issue' do
-        before do
-          issue.update!(promoted_to_epic: new_epic)
-        end
-
-        context 'when user has permission to see new epic' do
-          before do
-            expect(helper).to receive(:can?).with(user, :read_epic, new_epic) { true }
-          end
-
-          let(:css_class) { 'text-white text-underline' }
-
-          it 'returns link' do
-            link = "<a class=\"#{css_class}\" href=\"/groups/#{new_epic.group.full_path}/-/epics/#{new_epic.iid}\">(promoted)</a>"
-
-            expect(helper.issue_closed_link(issue, user, css_class: css_class)).to match(link)
-          end
-        end
-
-        context 'when user has no permission to see new epic' do
-          before do
-            expect(helper).to receive(:can?).with(user, :read_epic, new_epic) { false }
-          end
-
-          it 'returns nil' do
-            expect(helper.issue_closed_link(issue, user)).to be_nil
-          end
-        end
-      end
-    end
-  end
 
   describe '#issue_in_subepic?' do
     let_it_be(:epic) { create(:epic) }
@@ -88,6 +51,18 @@ RSpec.describe EE::IssuesHelper do
         end
 
         it { is_expected.to be_truthy }
+
+        context 'when issue is created at the group level' do
+          let(:issue) { build_stubbed(:issue, :incident, :group_level) }
+
+          it { is_expected.to be_truthy }
+        end
+
+        context 'when issue is created at the user namespace level' do
+          let(:issue) { build_stubbed(:issue, :incident, :user_namespace_level) }
+
+          it { is_expected.to be_truthy }
+        end
       end
     end
   end
@@ -124,9 +99,8 @@ RSpec.describe EE::IssuesHelper do
     end
   end
 
-  describe '#issues_list_data' do
+  describe '#project_issues_list_data' do
     let(:current_user) { double.as_null_object }
-    let(:finder) { double.as_null_object }
 
     before do
       allow(helper).to receive(:current_user).and_return(current_user)
@@ -137,7 +111,16 @@ RSpec.describe EE::IssuesHelper do
 
     context 'when features are enabled' do
       before do
-        stub_licensed_features(epics: true, iterations: true, issue_weights: true, issuable_health_status: true, blocked_issues: true, multiple_issue_assignees: true)
+        stub_licensed_features(
+          blocked_issues: true,
+          epics: true,
+          issuable_health_status: true,
+          issue_weights: true,
+          iterations: true,
+          okrs: true,
+          quality_management: true,
+          scoped_labels: true
+        )
       end
 
       it 'returns data with licensed features enabled' do
@@ -146,25 +129,36 @@ RSpec.describe EE::IssuesHelper do
           has_issuable_health_status_feature: 'true',
           has_issue_weights_feature: 'true',
           has_iterations_feature: 'true',
-          has_multiple_issue_assignees_feature: 'true',
-          group_epics_path: group_epics_path(project.group, format: :json)
+          has_okrs_feature: 'true',
+          has_quality_management_feature: 'true',
+          has_scoped_labels_feature: 'true',
+          group_path: project.group.full_path
         }
 
-        expect(helper.issues_list_data(project, current_user, finder)).to include(expected)
+        expect(helper.project_issues_list_data(project, current_user)).to include(expected)
       end
 
       context 'when project does not have group' do
         let(:project_with_no_group) { create :project }
 
-        it 'does not return group_epics_path' do
-          expect(helper.issues_list_data(project_with_no_group, current_user, finder)).not_to include(:group_epics_path)
+        it 'does not return group_path' do
+          expect(helper.project_issues_list_data(project_with_no_group, current_user)).not_to include(:group_path)
         end
       end
     end
 
     context 'when features are disabled' do
       before do
-        stub_licensed_features(epics: false, iterations: false, issue_weights: false, issuable_health_status: false, blocked_issues: false, multiple_issue_assignees: false)
+        stub_licensed_features(
+          blocked_issues: false,
+          epics: false,
+          issuable_health_status: false,
+          issue_weights: false,
+          iterations: false,
+          okrs: false,
+          quality_management: false,
+          scoped_labels: false
+        )
       end
 
       it 'returns data with licensed features disabled' do
@@ -173,13 +167,153 @@ RSpec.describe EE::IssuesHelper do
           has_issuable_health_status_feature: 'false',
           has_issue_weights_feature: 'false',
           has_iterations_feature: 'false',
-          has_multiple_issue_assignees_feature: 'false'
+          has_okrs_feature: 'false',
+          has_quality_management_feature: 'false',
+          has_scoped_labels_feature: 'false'
         }
 
-        result = helper.issues_list_data(project, current_user, finder)
+        result = helper.project_issues_list_data(project, current_user)
 
         expect(result).to include(expected)
-        expect(result).not_to include(:group_epics_path)
+        expect(result).not_to include(:group_path)
+      end
+    end
+  end
+
+  describe '#group_issues_list_data' do
+    let(:current_user) { double.as_null_object }
+
+    before do
+      allow(helper).to receive(:current_user).and_return(current_user)
+      allow(helper).to receive(:can?).and_return(true)
+      allow(helper).to receive(:url_for).and_return('#')
+    end
+
+    context 'when features are enabled' do
+      before do
+        stub_licensed_features(
+          blocked_issues: true,
+          epics: true,
+          group_bulk_edit: true,
+          issuable_health_status: true,
+          issue_weights: true,
+          iterations: true,
+          okrs: true,
+          quality_management: true,
+          scoped_labels: true
+        )
+      end
+
+      it 'returns data with licensed features enabled' do
+        expected = {
+          can_bulk_update: 'true',
+          has_blocked_issues_feature: 'true',
+          has_issuable_health_status_feature: 'true',
+          has_issue_weights_feature: 'true',
+          has_iterations_feature: 'true',
+          has_okrs_feature: 'true',
+          has_quality_management_feature: 'true',
+          has_scoped_labels_feature: 'true',
+          group_path: project.group.full_path
+        }
+
+        expect(helper.group_issues_list_data(group, current_user)).to include(expected)
+      end
+    end
+
+    context 'when features are disabled' do
+      before do
+        stub_licensed_features(
+          blocked_issues: false,
+          epics: false,
+          group_bulk_edit: false,
+          issuable_health_status: false,
+          issue_weights: false,
+          iterations: false,
+          okrs: false,
+          quality_management: false,
+          scoped_labels: false
+        )
+      end
+
+      it 'returns data with licensed features disabled' do
+        expected = {
+          can_bulk_update: 'false',
+          has_blocked_issues_feature: 'false',
+          has_issuable_health_status_feature: 'false',
+          has_issue_weights_feature: 'false',
+          has_iterations_feature: 'false',
+          has_okrs_feature: 'false',
+          has_quality_management_feature: 'false',
+          has_scoped_labels_feature: 'false'
+        }
+
+        result = helper.group_issues_list_data(group, current_user)
+
+        expect(result).to include(expected)
+        expect(result).not_to include(:group_path)
+      end
+    end
+  end
+
+  describe '#dashboard_issues_list_data' do
+    let(:current_user) { double.as_null_object }
+
+    before do
+      allow(helper).to receive(:current_user).and_return(current_user)
+      allow(helper).to receive(:image_path).and_return('#')
+      allow(helper).to receive(:url_for).and_return('#')
+    end
+
+    context 'when features are enabled' do
+      before do
+        stub_licensed_features(
+          blocked_issues: true,
+          issuable_health_status: true,
+          issue_weights: true,
+          okrs: true,
+          quality_management: true,
+          scoped_labels: true
+        )
+      end
+
+      it 'returns data with licensed features enabled' do
+        expected = {
+          has_blocked_issues_feature: 'true',
+          has_issuable_health_status_feature: 'true',
+          has_issue_weights_feature: 'true',
+          has_okrs_feature: 'true',
+          has_quality_management_feature: 'true',
+          has_scoped_labels_feature: 'true'
+        }
+
+        expect(helper.dashboard_issues_list_data(current_user)).to include(expected)
+      end
+    end
+
+    context 'when features are disabled' do
+      before do
+        stub_licensed_features(
+          blocked_issues: false,
+          issuable_health_status: false,
+          issue_weights: false,
+          okrs: false,
+          quality_management: false,
+          scoped_labels: false
+        )
+      end
+
+      it 'returns data with licensed features disabled' do
+        expected = {
+          has_blocked_issues_feature: 'false',
+          has_issuable_health_status_feature: 'false',
+          has_issue_weights_feature: 'false',
+          has_okrs_feature: 'false',
+          has_quality_management_feature: 'false',
+          has_scoped_labels_feature: 'false'
+        }
+
+        expect(helper.dashboard_issues_list_data(current_user)).to include(expected)
       end
     end
   end

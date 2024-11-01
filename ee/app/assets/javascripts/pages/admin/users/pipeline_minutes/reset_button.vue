@@ -1,11 +1,12 @@
 <script>
-import { GlButton } from '@gitlab/ui';
+import { GlAlert, GlButton } from '@gitlab/ui';
 import axios from '~/lib/utils/axios_utils';
-import statusCodes from '~/lib/utils/http_status';
+import { HTTP_STATUS_OK } from '~/lib/utils/http_status';
 import { __ } from '~/locale';
 
 export default {
   components: {
+    GlAlert,
     GlButton,
   },
   inject: {
@@ -13,34 +14,44 @@ export default {
       default: '',
     },
   },
+  data() {
+    return {
+      loading: false,
+    };
+  },
   methods: {
-    resetPipelineMinutes() {
-      axios
-        .post(this.resetMinutesPath)
-        .then((resp) => {
-          if (resp.status === statusCodes.OK) {
-            this.$toast.show(__('User pipeline minutes were successfully reset.'));
-          }
-        })
-        .catch(() => this.$toast.show(__('There was an error resetting user pipeline minutes.')));
+    async resetPipelineMinutes() {
+      this.loading = true;
+      try {
+        const response = await axios.post(this.resetMinutesPath);
+        if (response.status === HTTP_STATUS_OK) {
+          this.$toast.show(__('Successfully reset compute usage for namespace.'));
+        }
+      } catch (e) {
+        this.$toast.show(__('An error occurred while resetting the compute usage.'));
+      } finally {
+        this.loading = false;
+      }
     },
   },
 };
 </script>
 <template>
-  <div class="bs-callout clearfix gl-mt-0 gl-mb-0">
-    <h4>
-      {{ s__('SharedRunnersMinutesSettings|Reset used pipeline minutes') }}
-    </h4>
-    <p>
-      {{
-        s__(
-          'SharedRunnersMinutesSettings|By resetting the pipeline minutes for this namespace, the currently used minutes will be set to zero.',
-        )
-      }}
-    </p>
-    <gl-button @click="resetPipelineMinutes">
-      {{ s__('SharedRunnersMinutesSettings|Reset pipeline minutes') }}
-    </gl-button>
-  </div>
+  <gl-alert
+    class="gl-mb-5"
+    variant="info"
+    :title="s__('SharedRunnersMinutesSettings|Reset compute usage')"
+    :dismissible="false"
+  >
+    {{
+      s__(
+        'SharedRunnersMinutesSettings|When you reset the compute usage for this namespace, the compute usage changes to zero.',
+      )
+    }}
+    <template #actions>
+      <gl-button variant="confirm" :loading="loading" @click="resetPipelineMinutes">
+        {{ s__('SharedRunnersMinutesSettings|Reset compute usage') }}
+      </gl-button>
+    </template>
+  </gl-alert>
 </template>

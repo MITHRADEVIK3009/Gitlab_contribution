@@ -10,8 +10,8 @@ module Mutations
       ERROR_MSG = 'Error deleting the vulnerability external issue link'
 
       argument :id, ::Types::GlobalIDType[::Vulnerabilities::ExternalIssueLink],
-               required: true,
-               description: 'The global ID of the vulnerability external issue link.'
+        required: true,
+        description: 'Global ID of the vulnerability external issue link.'
 
       def resolve(id:)
         vulnerability_external_issue_link = authorized_find!(id: id)
@@ -22,15 +22,6 @@ module Mutations
         {
           errors: errors
         }
-      end
-
-      private
-
-      def find_object(id:)
-        # TODO: remove this line once the compatibility layer is removed.
-        # See: https://gitlab.com/gitlab-org/gitlab/-/issues/257883
-        id = ::Types::GlobalIDType[::Vulnerabilities::ExternalIssueLink].coerce_isolated_input(id)
-        GitlabSchema.find_by_gid(id)
       end
     end
   end

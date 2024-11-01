@@ -1,7 +1,5 @@
-import { GlLink } from '@gitlab/ui';
-import { shallowMount } from '@vue/test-utils';
-import { each } from 'lodash';
-import { trimText } from 'helpers/text_helper';
+import { GlAvatarLink } from '@gitlab/ui';
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import { TEST_HOST } from 'spec/test_constants';
 import UserAvatarImage from '~/vue_shared/components/user_avatar/user_avatar_image.vue';
 import UserAvatarLink from '~/vue_shared/components/user_avatar/user_avatar_link.vue';
@@ -9,9 +7,11 @@ import UserAvatarLink from '~/vue_shared/components/user_avatar/user_avatar_link
 describe('User Avatar Link Component', () => {
   let wrapper;
 
+  const findUserName = () => wrapper.findByTestId('user-avatar-link-username');
+
   const defaultProps = {
     linkHref: `${TEST_HOST}/myavatarurl.com`,
-    imgSize: 99,
+    imgSize: 32,
     imgSrc: `${TEST_HOST}/myavatarurl.com`,
     imgAlt: 'mydisplayname',
     imgCssClasses: 'myextraavatarclass',
@@ -20,11 +20,12 @@ describe('User Avatar Link Component', () => {
     username: 'username',
   };
 
-  const createWrapper = (props) => {
-    wrapper = shallowMount(UserAvatarLink, {
+  const createWrapper = (props, slots) => {
+    wrapper = shallowMountExtended(UserAvatarLink, {
       propsData: {
         ...defaultProps,
         ...props,
+        ...slots,
       },
     });
   };
@@ -33,75 +34,80 @@ describe('User Avatar Link Component', () => {
     createWrapper();
   });
 
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
-
-  it('should have user-avatar-image registered as child component', () => {
-    expect(wrapper.vm.$options.components.userAvatarImage).toBeDefined();
-  });
-
-  it('user-avatar-link should have user-avatar-image as child component', () => {
-    expect(wrapper.find(UserAvatarImage).exists()).toBe(true);
-  });
-
-  it('should render GlLink as a child element', () => {
-    const link = wrapper.find(GlLink);
-
+  it('should render GlLink with correct props', () => {
+    const link = wrapper.findComponent(GlAvatarLink);
     expect(link.exists()).toBe(true);
     expect(link.attributes('href')).toBe(defaultProps.linkHref);
   });
 
-  it('should return necessary props as defined', () => {
-    each(defaultProps, (val, key) => {
-      expect(wrapper.vm[key]).toBeDefined();
+  it('should render UserAvatarImage and provide correct props to it', () => {
+    expect(wrapper.findComponent(UserAvatarImage).exists()).toBe(true);
+    expect(wrapper.findComponent(UserAvatarImage).props()).toEqual({
+      cssClasses: defaultProps.imgCssClasses,
+      imgAlt: defaultProps.imgAlt,
+      imgSrc: defaultProps.imgSrc,
+      lazy: false,
+      pseudo: false,
+      size: defaultProps.imgSize,
+      tooltipPlacement: defaultProps.tooltipPlacement,
+      tooltipText: '',
     });
   });
 
-  describe('no username', () => {
+  describe('when username provided', () => {
     beforeEach(() => {
-      createWrapper({
-        username: '',
+      createWrapper({ username: defaultProps.username });
+    });
+
+    it('should render provided username', () => {
+      expect(findUserName().text()).toBe(defaultProps.username);
+    });
+
+    it('should provide the tooltip data for the username', () => {
+      expect(findUserName().attributes()).toEqual(
+        expect.objectContaining({
+          title: defaultProps.tooltipText,
+          'tooltip-placement': defaultProps.tooltipPlacement,
+        }),
+      );
+    });
+  });
+
+  describe('when username is NOT provided', () => {
+    beforeEach(() => {
+      createWrapper({ username: '' });
+    });
+
+    it('should NOT render username', () => {
+      expect(findUserName().exists()).toBe(false);
+    });
+  });
+
+  describe('avatar-badge slot', () => {
+    const badge = '<span>User badge</span>';
+
+    beforeEach(() => {
+      createWrapper(defaultProps, {
+        'avatar-badge': badge,
       });
     });
 
-    it('should only render image tag in link', () => {
-      const childElements = wrapper.vm.$el.childNodes;
-
-      expect(wrapper.find('img')).not.toBe('null');
-
-      // Vue will render the hidden component as <!---->
-      expect(childElements[1].tagName).toBeUndefined();
-    });
-
-    it('should render avatar image tooltip', () => {
-      expect(wrapper.vm.shouldShowUsername).toBe(false);
-      expect(wrapper.vm.avatarTooltipText).toEqual(defaultProps.tooltipText);
+    it('should render provided `avatar-badge` slot content', () => {
+      expect(wrapper.html()).toContain(badge);
     });
   });
 
-  describe('username', () => {
-    it('should not render avatar image tooltip', () => {
-      expect(wrapper.find('.js-user-avatar-image-tooltip').exists()).toBe(false);
+  describe('when popover props provided', () => {
+    beforeEach(() => {
+      createWrapper({ popoverUserId: 1, popoverUsername: defaultProps.username });
     });
 
-    it('should render username prop in <span>', () => {
-      expect(trimText(wrapper.find('.js-user-avatar-link-username').text())).toEqual(
-        defaultProps.username,
-      );
-    });
-
-    it('should render text tooltip for <span>', () => {
-      expect(wrapper.find('.js-user-avatar-link-username').attributes('title')).toEqual(
-        defaultProps.tooltipText,
-      );
-    });
-
-    it('should render text tooltip placement for <span>', () => {
-      expect(wrapper.find('.js-user-avatar-link-username').attributes('tooltip-placement')).toBe(
-        defaultProps.tooltipPlacement,
-      );
+    it('should render GlAvatarLink with popover support', () => {
+      expect(wrapper.attributes()).toMatchObject({
+        href: defaultProps.linkHref,
+        'data-user-id': '1',
+        'data-username': `${defaultProps.username}`,
+      });
     });
   });
 });

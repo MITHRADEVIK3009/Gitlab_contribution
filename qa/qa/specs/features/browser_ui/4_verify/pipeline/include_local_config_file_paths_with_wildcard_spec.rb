@@ -1,18 +1,11 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Verify', :requires_admin do
-    describe 'Include local config file paths with wildcard' do
-      let(:feature_flag) { :ci_wildcard_file_paths }
-
-      let(:project) do
-        Resource::Project.fabricate_via_api! do |project|
-          project.name = 'project-with-pipeline'
-        end
-      end
+  RSpec.describe 'Verify' do
+    describe 'Include local config file paths with wildcard', :blocking, product_group: :pipeline_authoring do
+      let(:project) { create(:project, name: 'project-with-pipeline') }
 
       before do
-        Runtime::Feature.enable(feature_flag)
         Flow::Login.sign_in
         add_files_to_project
         project.visit!
@@ -20,11 +13,10 @@ module QA
       end
 
       after do
-        Runtime::Feature.disable(feature_flag)
         project.remove_via_api!
       end
 
-      it 'runs the pipeline with composed config', testcase: 'https://gitlab.com/gitlab-org/quality/testcases/-/issues/1757' do
+      it 'runs the pipeline with composed config', testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/348002' do
         Page::Project::Pipeline::Show.perform do |pipeline|
           aggregate_failures 'pipeline has all expected jobs' do
             expect(pipeline).to have_job('build')
@@ -37,15 +29,14 @@ module QA
       private
 
       def add_files_to_project
-        Resource::Repository::Commit.fabricate_via_api! do |commit|
-          commit.project = project
-          commit.commit_message = 'Add CI and local files'
-          commit.add_files([build_config_file, test_config_file, non_detectable_file, main_ci_file])
-        end
+        create(:commit, project: project, commit_message: 'Add CI and local files', actions: [
+          build_config_file, test_config_file, non_detectable_file, main_ci_file
+        ])
       end
 
       def main_ci_file
         {
+          action: 'create',
           file_path: '.gitlab-ci.yml',
           content: <<~YAML
             include: 'configs/*.yml'
@@ -55,6 +46,7 @@ module QA
 
       def build_config_file
         {
+          action: 'create',
           file_path: 'configs/builds.yml',
           content: <<~YAML
             build:
@@ -66,6 +58,7 @@ module QA
 
       def test_config_file
         {
+          action: 'create',
           file_path: 'configs/tests.yml',
           content: <<~YAML
             test:
@@ -77,6 +70,7 @@ module QA
 
       def non_detectable_file
         {
+          action: 'create',
           file_path: 'configs/not_included.yaml', # we only include `*.yml` not `*.yaml`
           content: <<~YAML
             deploy:

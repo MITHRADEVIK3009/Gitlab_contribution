@@ -24,7 +24,9 @@ module EE
     def filter_items(items)
       issues = by_weight(super)
       issues = by_epic(issues)
-      by_iteration(issues)
+      issues = by_iteration(issues)
+      issues = by_iteration_cadence(issues)
+      by_health_status(issues)
     end
 
     private
@@ -63,11 +65,29 @@ module EE
       elsif params.filter_by_any_iteration?
         items.any_iteration
       elsif params.filter_by_current_iteration? && get_current_iteration
-        items.in_iterations(get_current_iteration)
+        items.in_iteration_scope(get_current_iteration)
       elsif params.filter_by_iteration_title?
         items.with_iteration_title(params[:iteration_title])
       else
         items.in_iterations(params[:iteration_id])
+      end
+    end
+
+    def by_iteration_cadence(items)
+      return items unless params.by_iteration_cadence?
+
+      items.in_iteration_cadences(params.iteration_cadence_id)
+    end
+
+    def by_health_status(items)
+      return items unless params.by_health_status?
+
+      if params.filter_by_no_health_status?
+        items.with_no_health_status
+      elsif params.filter_by_any_health_status?
+        items.with_any_health_status
+      else
+        items.with_health_status(params[:health_status])
       end
     end
 
@@ -76,6 +96,7 @@ module EE
       items = by_negated_epic(items)
       items = by_negated_iteration(items)
       items = by_negated_weight(items)
+      items = by_negated_health_status(items)
 
       super(items)
     end
@@ -90,6 +111,12 @@ module EE
       return items unless not_params[:epic_id].present?
 
       items.not_in_epics(not_params[:epic_id].to_i)
+    end
+
+    def by_negated_health_status(items)
+      return items unless not_params[:health_status_filter].present?
+
+      items.without_health_status(not_params[:health_status_filter])
     end
 
     def by_negated_iteration(items)
@@ -108,7 +135,7 @@ module EE
       strong_memoize(:current_iteration) do
         next unless params.parent
 
-        IterationsFinder.new(current_user, iterations_finder_params).execute.first
+        IterationsFinder.new(current_user, iterations_finder_params).execute
       end
     end
 
@@ -116,9 +143,7 @@ module EE
       {
         parent: params.parent,
         include_ancestors: true,
-        state: 'opened',
-        start_date: Date.today,
-        end_date: Date.today
+        iteration_wildcard_id: ::Iteration::Predefined::Current.title
       }
     end
   end

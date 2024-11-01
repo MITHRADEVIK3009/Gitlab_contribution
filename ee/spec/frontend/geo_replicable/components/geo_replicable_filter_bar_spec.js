@@ -1,12 +1,12 @@
-import { GlDropdown, GlDropdownItem, GlSearchBoxByType, GlButton, GlModal } from '@gitlab/ui';
-import { shallowMount } from '@vue/test-utils';
+import { GlCollapsibleListbox, GlSearchBoxByType, GlModal, GlSprintf } from '@gitlab/ui';
 import Vue from 'vue';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import GeoReplicableFilterBar from 'ee/geo_replicable/components/geo_replicable_filter_bar.vue';
-import { DEFAULT_SEARCH_DELAY, RESYNC_MODAL_ID } from 'ee/geo_replicable/constants';
-import { getStoreConfig } from 'ee/geo_replicable/store';
-import { createMockDirective, getBinding } from 'helpers/vue_mock_directive';
-import { MOCK_REPLICABLE_TYPE } from '../mock_data';
+import { FILTER_OPTIONS, FILTER_STATES, ACTION_TYPES } from 'ee/geo_replicable/constants';
+import { createMockDirective } from 'helpers/vue_mock_directive';
+import { MOCK_REPLICABLE_TYPE, MOCK_BASIC_GRAPHQL_DATA } from '../mock_data';
 
 Vue.use(Vuex);
 
@@ -15,131 +15,166 @@ describe('GeoReplicableFilterBar', () => {
 
   const actionSpies = {
     setSearch: jest.fn(),
-    setFilter: jest.fn(),
+    setStatusFilter: jest.fn(),
     fetchReplicableItems: jest.fn(),
-    initiateAllReplicableSyncs: jest.fn(),
+    initiateAllReplicableAction: jest.fn(),
   };
 
-  const createComponent = () => {
-    const fakeStore = new Vuex.Store({
-      ...getStoreConfig({ replicableType: MOCK_REPLICABLE_TYPE, graphqlFieldName: null }),
+  const defaultState = {
+    replicableItems: MOCK_BASIC_GRAPHQL_DATA,
+    verificationEnabled: true,
+  };
+
+  const createComponent = (initialState = {}, featureFlags = {}) => {
+    const store = new Vuex.Store({
+      state: { ...defaultState, ...initialState },
       actions: actionSpies,
-    });
-    wrapper = shallowMount(GeoReplicableFilterBar, {
-      store: fakeStore,
-      directives: {
-        GlModalDirective: createMockDirective(),
+      getters: {
+        replicableTypeName: () => MOCK_REPLICABLE_TYPE,
       },
     });
+
+    wrapper = shallowMountExtended(GeoReplicableFilterBar, {
+      store,
+      directives: {
+        GlModalDirective: createMockDirective('gl-modal-directive'),
+      },
+      provide: { glFeatures: { ...featureFlags } },
+      stubs: { GlModal, GlSprintf },
+    });
   };
 
-  afterEach(() => {
-    wrapper.destroy();
-  });
-
   const findNavContainer = () => wrapper.find('nav');
-  const findGlDropdown = () => findNavContainer().findComponent(GlDropdown);
-  const findGlDropdownItems = () => findNavContainer().findAllComponents(GlDropdownItem);
-  const findDropdownItemsText = () => findGlDropdownItems().wrappers.map((w) => w.text());
+  const findGlCollapsibleListbox = () => findNavContainer().findComponent(GlCollapsibleListbox);
   const findGlSearchBox = () => findNavContainer().findComponent(GlSearchBoxByType);
-  const findGlButton = () => findNavContainer().findComponent(GlButton);
+  const findResyncAllButton = () => wrapper.findByTestId('geo-resync-all');
+  const findReverifyAllButton = () => wrapper.findByTestId('geo-reverify-all');
   const findGlModal = () => findNavContainer().findComponent(GlModal);
+
+  const getFilterItems = (filters) => {
+    return filters.map((filter) => {
+      if (filter.value === FILTER_STATES.ALL.value) {
+        return { ...filter, text: `${filter.label} ${MOCK_REPLICABLE_TYPE}` };
+      }
+
+      return { ...filter, text: filter.label };
+    });
+  };
 
   describe('template', () => {
     beforeEach(() => {
       createComponent();
     });
 
-    it('renders nav container always', () => {
+    it('renders the nav container', () => {
       expect(findNavContainer().exists()).toBe(true);
     });
 
-    it('renders dropdown always', () => {
-      expect(findGlDropdown().exists()).toBe(true);
+    it('renders the GlCollapsibleListbox', () => {
+      expect(findGlCollapsibleListbox().exists()).toBe(true);
     });
 
-    describe('Filter options', () => {
-      it('renders a dropdown item for each filterOption', () => {
-        expect(findDropdownItemsText()).toStrictEqual(
-          wrapper.vm.filterOptions.map((n) => {
-            if (n.label === 'All') {
-              return `${n.label} ${MOCK_REPLICABLE_TYPE}`;
-            }
-
-            return n.label;
-          }),
-        );
-      });
-
-      it('clicking a dropdown item calls setFilter with its index', () => {
-        const index = 1;
-        findGlDropdownItems().at(index).vm.$emit('click');
-
-        expect(actionSpies.setFilter).toHaveBeenCalledWith(expect.any(Object), index);
-      });
+    it('properly formats the dropdownItems', () => {
+      expect(findGlCollapsibleListbox().props('items')).toStrictEqual(
+        getFilterItems(FILTER_OPTIONS),
+      );
     });
 
-    describe('Search box', () => {
-      it('renders always', () => {
-        expect(findGlSearchBox().exists()).toBe(true);
-      });
+    it('does not render search box', () => {
+      expect(findGlSearchBox().exists()).toBe(false);
+    });
 
-      it('has debounce prop', () => {
-        expect(findGlSearchBox().attributes('debounce')).toBe(DEFAULT_SEARCH_DELAY.toString());
-      });
-
-      describe('onSearch', () => {
-        const testSearch = 'test search';
-
+    describe.each`
+      replicableItems            | verificationEnabled | showResyncAll | showReverifyAll
+      ${[]}                      | ${false}            | ${false}      | ${false}
+      ${MOCK_BASIC_GRAPHQL_DATA} | ${false}            | ${true}       | ${false}
+      ${[]}                      | ${true}             | ${false}      | ${false}
+      ${MOCK_BASIC_GRAPHQL_DATA} | ${true}             | ${true}       | ${true}
+    `(
+      'Bulk Actions',
+      ({ replicableItems, verificationEnabled, showResyncAll, showReverifyAll }) => {
         beforeEach(() => {
-          findGlSearchBox().vm.$emit('input', testSearch);
+          createComponent({ replicableItems, verificationEnabled });
         });
 
-        it('calls fetchSyncNamespaces when input event is fired from GlSearchBoxByType', () => {
-          expect(actionSpies.setSearch).toHaveBeenCalledWith(expect.any(Object), testSearch);
-          expect(actionSpies.fetchReplicableItems).toHaveBeenCalled();
+        it(`does ${showResyncAll ? '' : 'not '}render Resync All Button`, () => {
+          expect(findResyncAllButton().exists()).toBe(showResyncAll);
         });
-      });
+
+        it(`does ${showReverifyAll ? '' : 'not '}render Reverify All Button`, () => {
+          expect(findReverifyAllButton().exists()).toBe(showReverifyAll);
+        });
+      },
+    );
+  });
+
+  describe('Filter Selected', () => {
+    beforeEach(() => {
+      createComponent();
     });
 
-    describe('Re-sync all button', () => {
-      it('renders always', () => {
-        expect(findGlButton().exists()).toBe(true);
-      });
+    it('clicking a filter item calls setStatusFilter with value and fetchReplicableItems', () => {
+      const index = 1;
+      findGlCollapsibleListbox().vm.$emit('select', FILTER_OPTIONS[index].value);
 
-      it('triggers GlModal', () => {
-        const binding = getBinding(findGlButton().element, 'gl-modal-directive');
-
-        expect(binding.value).toBe(RESYNC_MODAL_ID);
-      });
-    });
-
-    describe('GlModal', () => {
-      it('renders always', () => {
-        expect(findGlModal().exists()).toBe(true);
-      });
-
-      it('calls initiateAllReplicableSyncs when primary action is emitted', () => {
-        findGlModal().vm.$emit('primary');
-        expect(actionSpies.initiateAllReplicableSyncs).toHaveBeenCalled();
-      });
+      expect(actionSpies.setStatusFilter).toHaveBeenCalledWith(
+        expect.any(Object),
+        FILTER_OPTIONS[index].value,
+      );
+      expect(actionSpies.fetchReplicableItems).toHaveBeenCalled();
     });
   });
 
-  describe('filterChange', () => {
-    const testValue = 2;
-
+  // To be implemented via https://gitlab.com/gitlab-org/gitlab/-/issues/411982
+  describe('Search box actions', () => {
     beforeEach(() => {
       createComponent();
-      wrapper.vm.filterChange(testValue);
     });
 
-    it('should call setFilter with the filterIndex', () => {
-      expect(actionSpies.setFilter).toHaveBeenCalledWith(expect.any(Object), testValue);
+    it('does not render GlSearchBox', () => {
+      expect(findGlSearchBox().exists()).toBe(false);
+    });
+  });
+
+  describe('Bulk actions modal', () => {
+    describe('Resync All', () => {
+      beforeEach(() => {
+        createComponent({});
+        findResyncAllButton().vm.$emit('click');
+      });
+
+      it('properly populates the modal data', () => {
+        expect(findGlModal().props('title')).toBe(`Resync all ${MOCK_REPLICABLE_TYPE}`);
+        expect(findGlModal().text()).toContain(`This will resync all ${MOCK_REPLICABLE_TYPE}.`);
+      });
+
+      it('dispatches initiateAllReplicableAction when confirmed', () => {
+        findGlModal().vm.$emit('primary');
+
+        expect(actionSpies.initiateAllReplicableAction).toHaveBeenCalledWith(expect.any(Object), {
+          action: ACTION_TYPES.RESYNC_ALL,
+        });
+      });
     });
 
-    it('should call fetchReplicableItems', () => {
-      expect(actionSpies.fetchReplicableItems).toHaveBeenCalled();
+    describe('Reverify All', () => {
+      beforeEach(() => {
+        createComponent({});
+        findReverifyAllButton().vm.$emit('click');
+      });
+
+      it('properly populates the modal data', () => {
+        expect(findGlModal().props('title')).toBe(`Reverify all ${MOCK_REPLICABLE_TYPE}`);
+        expect(findGlModal().text()).toContain(`This will reverify all ${MOCK_REPLICABLE_TYPE}.`);
+      });
+
+      it('dispatches initiateAllReplicableAction when confirmed', () => {
+        findGlModal().vm.$emit('primary');
+
+        expect(actionSpies.initiateAllReplicableAction).toHaveBeenCalledWith(expect.any(Object), {
+          action: ACTION_TYPES.REVERIFY_ALL,
+        });
+      });
     });
   });
 });

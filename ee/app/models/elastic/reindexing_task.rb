@@ -1,23 +1,25 @@
 # frozen_string_literal: true
 
 class Elastic::ReindexingTask < ApplicationRecord
-  include IgnorableColumns
+  include EachBatch
 
   self.table_name = 'elastic_reindexing_tasks'
 
   validates :max_slices_running, presence: true
   validates :slice_multiplier, presence: true
+  validates :options, json_schema: { filename: 'elastic_reindexing_task_options' }
 
-  ignore_columns %i[documents_count index_name_from index_name_to elastic_task documents_count_target], remove_with: '14.0', remove_after: '2021-04-22'
+  attribute :options, :ind_jsonb # for indifferent access
 
-  has_many :subtasks, class_name: 'Elastic::ReindexingSubtask', foreign_key: :elastic_reindexing_task_id
+  has_many :subtasks, class_name: 'Search::Elastic::ReindexingSubtask',
+    foreign_key: :elastic_reindexing_task_id, inverse_of: :elastic_reindexing_task
 
   enum state: {
-    initial:                0,
-    indexing_paused:        1,
-    reindexing:             2,
-    success:                10, # states less than 10 are considered in_progress
-    failure:                11,
+    initial: 0,
+    indexing_paused: 1,
+    reindexing: 2,
+    success: 10, # states less than 10 are considered in_progress
+    failure: 11,
     original_index_deleted: 12
   }
 
@@ -41,6 +43,12 @@ class Elastic::ReindexingTask < ApplicationRecord
       end
       task.update!(state: :original_index_deleted)
     end
+  end
+
+  def target_classes
+    return ::Gitlab::Elastic::Helper::INDEXED_CLASSES if targets.blank?
+
+    targets.map(&:constantize)
   end
 
   private

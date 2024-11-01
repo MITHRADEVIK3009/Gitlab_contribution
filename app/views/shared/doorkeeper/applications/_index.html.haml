@@ -1,88 +1,95 @@
-- @content_class = "limit-container-width" unless fluid_layout
+- @force_desktop_expanded_sidebar = true
+- hide_class = 'gl-hidden' if form_errors(@application)
 
-.row.gl-mt-3
-  .col-lg-4.profile-settings-sidebar
-    %h4.gl-mt-0
-      = page_title
-    %p
-      - if oauth_applications_enabled
-        - if oauth_authorized_applications_enabled
-          = _("Manage applications that can use GitLab as an OAuth provider, and applications that you've authorized to use your account.")
-        - else
-          = _("Manage applications that can use GitLab as an OAuth provider.")
+= render ::Layouts::SettingsSectionComponent.new(page_title,
+  options: { class: 'gl-mt-5 js-search-settings-section' }) do |c|
+  - c.with_description do
+    - if oauth_applications_enabled
+      - if oauth_authorized_applications_enabled
+        = _("Manage applications that can use GitLab as an OAuth provider, and applications that you've authorized to use your account.")
       - else
-        = _("Manage applications that you've authorized to use your account.")
-  .col-lg-8
-    - if oauth_applications_enabled
-      %h5.gl-mt-0
-        = _('Add new application')
-      = render 'shared/doorkeeper/applications/form', url: form_url
-      %hr
+        = _("Manage applications that use GitLab as an OAuth provider.")
     - else
-      .bs-callout.bs-callout-disabled
-        = _('Adding new applications is disabled in your GitLab instance. Please contact your GitLab administrator to get the permission')
-    - if oauth_applications_enabled
-      .oauth-applications
-        %h5
-          = _("Your applications (%{size})") % { size: @applications.size }
-        - if @applications.any?
-          .table-responsive
-            %table.table
-              %thead
-                %tr
-                  %th= _('Name')
-                  %th= _('Callback URL')
-                  %th= _('Clients')
-                  %th.last-heading
-              %tbody
-                - @applications.each do |application|
-                  %tr{ id: "application_#{application.id}" }
-                    %td= link_to application.name, application_url.call(application)
-                    %td
-                      - application.redirect_uri.split.each do |uri|
-                        %div= uri
-                    %td= application.access_tokens.count
-                    %td.gl-display-flex
-                      = link_to edit_application_url.call(application), class: "gl-button btn btn-default btn-icon gl-mr-3" do
-                        %span.sr-only
-                          = _('Edit')
-                        = sprite_icon('pencil')
-                      = render 'shared/doorkeeper/applications/delete_form', path: application_url.call(application), small: true
-        - else
-          .settings-message.text-center
-            = _("You don't have any applications")
-    - if oauth_authorized_applications_enabled
-      .oauth-authorized-applications.prepend-top-20.gl-mb-3
-        - if oauth_applications_enabled
-          %h5
-            = _("Authorized applications (%{size})") % { size: @authorized_apps.size + @authorized_anonymous_tokens.size }
+      = _("Manage applications that you've authorized to use your account.")
 
-        - if @authorized_tokens.any?
-          .table-responsive
-            %table.table.table-striped
-              %thead
-                %tr
-                  %th= _('Name')
-                  %th= _('Authorized At')
-                  %th= _('Scope')
-                  %th
-              %tbody
-                - @authorized_apps.each do |app|
-                  - token = app.authorized_tokens.order('created_at desc').first # rubocop: disable CodeReuse/ActiveRecord
-                  %tr{ id: "application_#{app.id}" }
-                    %td= app.name
-                    %td= token.created_at
-                    %td= token.scopes
-                    %td= render 'doorkeeper/authorized_applications/delete_form', application: app
-                - @authorized_anonymous_tokens.each do |token|
+  - c.with_body do
+    - if oauth_applications_enabled
+      = render ::Layouts::CrudComponent.new(_('Your applications'),
+        icon: 'applications',
+        count: @applications.size,
+        toggle_text: _('Add new application'),
+        toggle_options: { class: hide_class },
+        form_options: { form_errors: form_errors(@application) },
+        options: { class: 'gl-mt-3', data: { testid: 'oauth-applications' } }) do |c|
+        - c.with_form do
+          %h4.gl-mt-0
+            = _('Add new application')
+          = render 'shared/doorkeeper/applications/form', url: form_url, cancel: true
+        - c.with_body do
+          - if @applications.any?
+            .table-holder
+              %table.table.b-table.gl-table.b-table-stacked-sm.-gl-mt-1.-gl-mb-2
+                %thead.gl-hidden.md:gl-table-header-group
                   %tr
-                    %td
-                      = _('Anonymous')
-                      .form-text.text-muted
-                        %em= _("Authorization was granted by entering your username and password in the application.")
-                    %td= token.created_at
-                    %td= token.scopes
-                    %td= render 'doorkeeper/authorized_applications/delete_form', token: token
-        - else
-          .settings-message.text-center
-            = _("You don't have any authorized applications")
+                    %th= _('Name')
+                    %th= _('Callback URL')
+                    %th= _('Clients')
+                    %th.gl-w-4
+                %tbody
+                  - @applications.each do |application|
+                    %tr{ id: "application_#{application.id}" }
+                      %td{ data: { label: _('Name') } }
+                        = link_to application.name, application_url.call(application)
+                      %td{ data: { label: _('Callback URL') } }
+                        - application.redirect_uri.split.each do |uri|
+                          = uri
+                      %td{ data: { label: _('Clients') } }
+                        = application.access_tokens.count
+                      %td{ class: '!gl-py-3', data: { label: _('Actions') } }
+                        %div{ class: '!gl-flex !gl-pl-0' }
+                          = render Pajamas::ButtonComponent.new(category: :tertiary, href: edit_application_url.call(application), icon: 'pencil', button_options: { class: 'has-tooltip gl-mr-3', 'title': _('Edit'), 'aria-label': _('Edit') })
+                          = render 'shared/doorkeeper/applications/delete_form', path: application_url.call(application), small: true
+          - else
+            .gl-text-secondary= _("You don't have any applications.")
+
+    - else
+      = render Pajamas::AlertComponent.new(variant: :warning, dismissible: false, alert_options: { class: 'gl-mb-5' }) do |c|
+        - c.with_body do
+          = s_('Adding new applications is disabled in your GitLab instance. Please contact your GitLab administrator to get the permission.')
+
+    - if oauth_authorized_applications_enabled
+      = render ::Layouts::CrudComponent.new(_('Authorized applications'),
+        icon: 'applications',
+        count: @authorized_tokens.size,
+        options: { class: 'gl-mt-5', data: { testid: 'oauth-authorized-applications' } }) do |c|
+        - c.with_body do
+          - if @authorized_tokens.any?
+            .table-holder
+              %table.table.b-table.gl-table.b-table-stacked-sm.-gl-mt-1.-gl-mb-2
+                %thead.gl-hidden.md:gl-table-header-group
+                  %tr
+                    %th= _('Name')
+                    %th= _('Authorized At')
+                    %th= _('Scope')
+                    %th
+                %tbody
+                  - @authorized_tokens.each do |token|
+                    %tr{ id: ("application_#{token.application.id}" if token.application) }
+                      %td{ data: { label: _('Name') } }
+                        - if token.application
+                          = token.application.name
+                        - else
+                          = _('Anonymous')
+                          .form-text.text-muted
+                            %em= _("Authorization was granted by entering your username and password in the application.")
+                      %td{ data: { label: _('Authorized At') } }
+                        = token.created_at
+                      %td{ data: { label: _('Scope') } }
+                        = token.scopes
+                      %td{ class: '!gl-py-3', data: { label: _('Actions') } }
+                        - if token.application
+                          = render 'doorkeeper/authorized_applications/delete_form', application: token.application
+                        - else
+                          = render 'doorkeeper/authorized_applications/delete_form', token: token
+          - else
+            .gl-text-secondary= _("You don't have any authorized applications.")

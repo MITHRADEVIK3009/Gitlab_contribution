@@ -5,29 +5,30 @@ import {
   GlModal,
   GlSkeletonLoader,
   GlTable,
-  GlSafeHtmlDirective,
   GlTooltipDirective,
-  GlDropdown,
-  GlDropdownItem,
-  GlIcon,
+  GlDisclosureDropdown,
+  GlDisclosureDropdownItem,
 } from '@gitlab/ui';
 import { uniqueId } from 'lodash';
+import SafeHtml from '~/vue_shared/directives/safe_html';
 import { visitUrl } from '~/lib/utils/url_utility';
-import { s__ } from '~/locale';
+import { s__, __ } from '~/locale';
+import { DAST_EDIT_ACTION, DAST_DELETE_ACTION } from '../constants';
 
 export default {
+  DAST_EDIT_ACTION,
+  DAST_DELETE_ACTION,
   components: {
     GlAlert,
     GlButton,
     GlModal,
     GlSkeletonLoader,
     GlTable,
-    GlDropdown,
-    GlDropdownItem,
-    GlIcon,
+    GlDisclosureDropdown,
+    GlDisclosureDropdownItem,
   },
   directives: {
-    SafeHtml: GlSafeHtmlDirective,
+    SafeHtml,
     GlTooltip: GlTooltipDirective,
   },
   props: {
@@ -102,8 +103,8 @@ export default {
       return `dast-profiles-list-${uniqueId()}`;
     },
     tableFields() {
-      const defaultClasses = ['gl-word-break-all'];
-      const defaultThClasses = ['gl-bg-transparent!', 'gl-text-black-normal'];
+      const defaultClasses = ['gl-break-all'];
+      const defaultThClasses = ['!gl-bg-transparent', 'gl-text-default'];
 
       const dataFields = this.fields.map(({ key, label }) => ({
         key,
@@ -139,12 +140,40 @@ export default {
     navigateToProfile({ editPath }) {
       return visitUrl(editPath);
     },
+    cssDeleteActionClasses(item) {
+      // eslint-disable-next-line @gitlab/require-i18n-strings
+      return `!gl-text-red-500 ${
+        this.isPolicyProfile(item) ? 'disabled !gl-cursor-default gl-button' : ''
+      }`;
+    },
+    actionDisclosureItemsConfig(item) {
+      return {
+        [DAST_EDIT_ACTION]: {
+          text: __('Edit'),
+          href: item.editPath,
+          extraAttrs: {
+            'data-testid': 'dast-edit-action',
+            title: s__('DastProfiles|Edit profile'),
+          },
+        },
+        [DAST_DELETE_ACTION]: {
+          text: __('Delete'),
+          action: () => this.prepareProfileDeletion(item.id),
+          extraAttrs: {
+            class: this.cssDeleteActionClasses(item),
+            disabled: this.isPolicyProfile(item),
+            ariaDisabled: this.isPolicyProfile(item),
+            title: this.deleteTitle(item),
+          },
+        },
+      };
+    },
   },
 };
 </script>
 <template>
   <section>
-    <div v-if="shouldShowTable">
+    <div v-if="shouldShowTable" class="gl-mt-6">
       <gl-table
         :aria-label="tableLabel"
         :busy="isLoadingInitialProfiles"
@@ -153,8 +182,8 @@ export default {
         stacked="md"
         fixed
         hover
-        thead-class="gl-border-b-solid gl-border-gray-100 gl-border-1 gl-pt-3!"
-        tbody-tr-class="gl-hover-cursor-pointer gl-hover-bg-blue-50!"
+        thead-class="gl-border-b-solid gl-border-gray-100 gl-border-1 !gl-pt-3"
+        tbody-tr-class="hover:gl-cursor-pointer hover:!gl-bg-blue-50"
         @row-clicked="navigateToProfile"
       >
         <template v-if="hasError" #top-row>
@@ -163,8 +192,8 @@ export default {
               {{ errorMessage }}
               <ul
                 v-if="hasErrorDetails"
-                :aria-label="__('DastProfiles|Error Details')"
-                class="gl-p-0 gl-m-0"
+                :aria-label="s__('DastProfiles|Error Details')"
+                class="gl-m-0 gl-p-0"
               >
                 <li
                   v-for="errorDetail in errorDetails"
@@ -177,7 +206,7 @@ export default {
         </template>
 
         <template #cell(profileName)="{ value }">
-          <div class="gl-overflow-hidden gl-white-space-nowrap gl-text-overflow-ellipsis">
+          <div class="gl-overflow-hidden gl-text-ellipsis gl-whitespace-nowrap">
             {{ value }}
           </div>
         </template>
@@ -190,59 +219,38 @@ export default {
           <div class="gl-text-right">
             <slot name="actions" :profile="item"></slot>
 
-            <gl-dropdown
+            <gl-disclosure-dropdown
               v-gl-tooltip
-              class="gl-display-none gl-md-display-inline-flex!"
-              toggle-class="gl-border-0! gl-shadow-none! gl-pl-2!"
-              no-caret
-              right
-              category="tertiary"
-              size="small"
+              class="gl-hidden md:!gl-inline-flex"
+              toggle-class="!gl-border-0 !gl-shadow-none"
+              text-sr-only
+              :toggle-text="__('More actions')"
               :title="__('More actions')"
+              no-caret
+              category="tertiary"
+              icon="ellipsis_v"
+              placement="bottom-end"
+              size="small"
             >
-              <template #button-content>
-                <gl-icon name="ellipsis_v" class="gl-mr-0!" />
-                <span class="gl-sr-only">{{ __('Actions') }}</span>
-              </template>
-
-              <gl-dropdown-item
+              <gl-disclosure-dropdown-item
                 v-if="item.editPath"
-                :href="item.editPath"
-                :title="s__('DastProfiles|Edit profile')"
-              >
-                {{ __('Edit') }}
-              </gl-dropdown-item>
-
-              <gl-dropdown-item
+                :item="actionDisclosureItemsConfig(item)[$options.DAST_EDIT_ACTION]"
+              />
+              <gl-disclosure-dropdown-item
                 v-gl-tooltip="{
                   boundary: 'viewport',
                   placement: 'bottom',
                   disabled: !isPolicyProfile(item),
                 }"
-                boundary="viewport"
-                :class="{
-                  'gl-cursor-default': isPolicyProfile(item),
-                }"
-                :disabled="isPolicyProfile(item)"
-                :aria-disabled="isPolicyProfile(item)"
-                variant="danger"
-                :title="deleteTitle(item)"
-                @click="prepareProfileDeletion(item.id)"
-              >
-                <span
-                  :class="{
-                    'gl-text-gray-200!': isPolicyProfile(item),
-                  }"
-                >
-                  {{ __('Delete') }}
-                </span>
-              </gl-dropdown-item>
-            </gl-dropdown>
+                :item="actionDisclosureItemsConfig(item)[$options.DAST_DELETE_ACTION]"
+              />
+            </gl-disclosure-dropdown>
+
             <gl-button
               v-if="item.editPath"
               :href="item.editPath"
               category="tertiary"
-              class="gl-ml-3 gl-my-1 gl-md-display-none"
+              class="gl-my-1 gl-ml-3 md:gl-hidden"
               size="small"
             >
               {{ __('Edit') }}
@@ -257,7 +265,7 @@ export default {
                 icon="remove"
                 variant="danger"
                 size="small"
-                class="gl-mx-3 gl-my-1 gl-md-display-none"
+                class="gl-mx-3 gl-my-1 md:gl-hidden"
                 data-testid="dast-profile-delete-button"
                 :disabled="isPolicyProfile(item)"
                 :aria-disabled="isPolicyProfile(item)"
@@ -280,7 +288,7 @@ export default {
         </template>
       </gl-table>
 
-      <p v-if="hasMoreProfilesToLoad" class="gl-display-flex gl-justify-content-center">
+      <p v-if="hasMoreProfilesToLoad" class="gl-flex gl-justify-center">
         <gl-button
           data-testid="loadMore"
           :loading="isLoading && !hasError"
@@ -303,7 +311,7 @@ export default {
       :static="true"
       :lazy="true"
       ok-variant="danger"
-      body-class="gl-display-none"
+      body-class="gl-hidden"
       @ok="handleDelete"
       @cancel="handleCancel"
     />

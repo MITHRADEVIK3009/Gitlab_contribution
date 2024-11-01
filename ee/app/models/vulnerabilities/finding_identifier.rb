@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module Vulnerabilities
-  class FindingIdentifier < ApplicationRecord
+  class FindingIdentifier < Gitlab::Database::SecApplicationRecord
     self.table_name = "vulnerability_occurrence_identifiers"
 
     alias_attribute :finding_id, :occurrence_id
@@ -12,5 +12,7 @@ module Vulnerabilities
     validates :finding, presence: true
     validates :identifier, presence: true
     validates :identifier_id, uniqueness: { scope: [:occurrence_id] }
+
+    scope :by_finding_id, ->(finding_ids) { where(finding: finding_ids) }
   end
 end

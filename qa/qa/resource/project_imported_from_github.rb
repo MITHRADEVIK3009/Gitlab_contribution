@@ -1,10 +1,13 @@
 # frozen_string_literal: true
 
-require 'octokit'
-
 module QA
   module Resource
     class ProjectImportedFromGithub < Resource::Project
+      attr_accessor :issue_events_import,
+        :full_notes_import,
+        :attachments_import,
+        :allow_partial_import
+
       attribute :github_repo_id do
         github_client.repository(github_repository_path).id
       end
@@ -18,9 +21,17 @@ module QA
 
         Page::Project::Import::Github.perform do |import_page|
           import_page.add_personal_access_token(github_personal_access_token)
-          import_page.import!(github_repository_path, name)
-          import_page.go_to_project(name)
+
+          import_page.select_advanced_option(:single_endpoint_issue_events_import) if issue_events_import
+          import_page.select_advanced_option(:single_endpoint_notes_import) if full_notes_import
+          import_page.select_advanced_option(:attachments_import) if attachments_import
+
+          import_page.import!(github_repository_path, group.full_path, name)
+          import_page.wait_for_success(github_repository_path, wait: 240, allow_partial_import: allow_partial_import)
         end
+
+        reload!
+        visit!
       end
 
       def go_to_import_page
@@ -33,7 +44,7 @@ module QA
       def fabricate_via_api!
         super
       rescue ResourceURLMissingError
-        "#{Runtime::Scenario.gitlab_address}/#{group.full_path}/#{name}"
+        "#{Runtime::Scenario.gitlab_address}/#{full_path}"
       end
 
       def api_post_path
@@ -48,10 +59,15 @@ module QA
         {
           repo_id: github_repo_id,
           new_name: name,
-          target_namespace: group.full_path,
+          target_namespace: @personal_namespace || group.full_path,
           personal_access_token: github_personal_access_token,
-          ci_cd_only: false
-        }
+          ci_cd_only: false,
+          optional_stages: {
+            single_endpoint_issue_events_import: issue_events_import,
+            single_endpoint_notes_import: full_notes_import,
+            attachments_import: attachments_import
+          }
+        }.compact
       end
 
       def transform_api_resource(api_resource)
@@ -65,7 +81,7 @@ module QA
           response = post(request_url(api_trigger_mirror_pull_path), nil)
 
           Runtime::Logger.info "Mirror pull request response: #{response}"
-          response.code == Support::Api::HTTP_STATUS_OK
+          response.code == Support::API::HTTP_STATUS_OK
         end
       end
 

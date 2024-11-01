@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 module Vulnerabilities
-  class Remediation < ApplicationRecord
+  class Remediation < Gitlab::Database::SecApplicationRecord
+    include EachBatch
     include FileStoreMounter
     include ShaAttribute
 
@@ -20,7 +21,7 @@ module Vulnerabilities
     validates :file, presence: true
     validates :checksum, presence: true
 
-    scope :by_checksum, -> (checksum) { where(checksum: checksum) }
+    scope :by_checksum, ->(checksum) { where(checksum: checksum) }
 
     def diff
       @diff ||= file.read

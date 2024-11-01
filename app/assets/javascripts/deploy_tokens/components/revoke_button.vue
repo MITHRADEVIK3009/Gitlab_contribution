@@ -17,9 +17,6 @@ export default {
     revokePath: {
       default: '',
     },
-    buttonClass: {
-      default: '',
-    },
   },
   computed: {
     modalId() {
@@ -38,31 +35,28 @@ export default {
   <div>
     <gl-button
       v-gl-modal="modalId"
-      :class="buttonClass"
-      category="primary"
+      category="secondary"
       variant="danger"
-      class="float-right"
+      size="small"
       data-testid="revoke-button"
       >{{ s__('DeployTokens|Revoke') }}</gl-button
     >
     <gl-modal ref="modal" :modal-id="modalId">
       <template #modal-title>
-        <gl-sprintf :message="s__(`DeployTokens|Revoke %{boldStart}${token.name}%{boldEnd}?`)">
-          <template #bold="{ content }"
-            ><b>{{ content }}</b></template
+        <gl-sprintf :message="s__('DeployTokens|Revoke %{tokenName}?')">
+          <template #tokenName
+            ><b>{{ token.name }}</b></template
           >
         </gl-sprintf>
       </template>
-      <gl-sprintf
-        :message="s__(`DeployTokens|You are about to revoke %{boldStart}${token.name}%{boldEnd}.`)"
-      >
-        <template #bold="{ content }">
-          <b>{{ content }}</b>
+      <gl-sprintf :message="s__('DeployTokens|You are about to revoke %{tokenName}.')">
+        <template #tokenName>
+          <b>{{ token.name }}</b>
         </template>
       </gl-sprintf>
       {{ s__('DeployTokens|This action cannot be undone.') }}
       <template #modal-footer>
-        <gl-button category="secondary" @click="cancelHandler">{{ s__('Cancel') }}</gl-button>
+        <gl-button category="secondary" @click="cancelHandler">{{ __('Cancel') }}</gl-button>
         <gl-button
           category="primary"
           variant="danger"

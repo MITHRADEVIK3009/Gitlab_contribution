@@ -4,12 +4,13 @@ import createStore from 'ee/vue_shared/dashboards/store/index';
 import * as types from 'ee/vue_shared/dashboards/store/mutation_types';
 import { mockHeaders, mockText, mockProjectData } from 'ee_jest/vue_shared/dashboards/mock_data';
 import testAction from 'helpers/vuex_action_helper';
-import createFlash from '~/flash';
+import { createAlert } from '~/alert';
 import axios from '~/lib/utils/axios_utils';
+import { HTTP_STATUS_INTERNAL_SERVER_ERROR, HTTP_STATUS_OK } from '~/lib/utils/http_status';
 
 import clearState from '../helpers';
 
-jest.mock('~/flash');
+jest.mock('~/alert');
 
 describe('actions', () => {
   const mockAddEndpoint = 'mock-add_endpoint';
@@ -36,7 +37,7 @@ describe('actions', () => {
       store.state.projectEndpoints.add = mockAddEndpoint;
       store.state.selectedProjects = mockProjects;
 
-      mockAxios.onPost(mockAddEndpoint).replyOnce(200, mockResponse);
+      mockAxios.onPost(mockAddEndpoint).replyOnce(HTTP_STATUS_OK, mockResponse);
 
       return testAction(
         actions.addProjectsToDashboard,
@@ -53,7 +54,7 @@ describe('actions', () => {
     });
 
     it('calls addProjectsToDashboard error handler on error', () => {
-      mockAxios.onPost(mockAddEndpoint).replyOnce(500);
+      mockAxios.onPost(mockAddEndpoint).replyOnce(HTTP_STATUS_INTERNAL_SERVER_ERROR);
 
       return testAction(
         actions.addProjectsToDashboard,
@@ -139,7 +140,7 @@ describe('actions', () => {
       selectProjects(1);
       addInvalidProjects([0]);
 
-      expect(createFlash).toHaveBeenCalledWith({
+      expect(createAlert).toHaveBeenCalledWith({
         message: `Unable to add mock-name. ${errorMessage}`,
       });
     });
@@ -148,7 +149,7 @@ describe('actions', () => {
       selectProjects(2);
       addInvalidProjects([0, 1]);
 
-      expect(createFlash).toHaveBeenCalledWith({
+      expect(createAlert).toHaveBeenCalledWith({
         message: `Unable to add mock-name and mock-name. ${errorMessage}`,
       });
     });
@@ -157,7 +158,7 @@ describe('actions', () => {
       selectProjects(3);
       addInvalidProjects([0, 1, 2]);
 
-      expect(createFlash).toHaveBeenCalledWith({
+      expect(createAlert).toHaveBeenCalledWith({
         message: `Unable to add mock-name, mock-name, and mock-name. ${errorMessage}`,
       });
     });
@@ -167,7 +168,7 @@ describe('actions', () => {
     it('shows error message', () => {
       store.dispatch('receiveAddProjectsToDashboardError');
 
-      expect(createFlash).toHaveBeenCalledWith({
+      expect(createAlert).toHaveBeenCalledWith({
         message: mockText.ADD_PROJECTS_ERROR,
       });
     });
@@ -200,7 +201,7 @@ describe('actions', () => {
             page,
           },
         })
-        .replyOnce(200, { projects: mockProjects }, mockHeaders);
+        .replyOnce(HTTP_STATUS_OK, { projects: mockProjects }, mockHeaders);
 
       return testAction(
         actions.fetchProjects,
@@ -225,7 +226,7 @@ describe('actions', () => {
 
     it('handles response errors', () => {
       store.state.projectEndpoints.list = mockListEndpoint;
-      mockAxios.onGet(mockListEndpoint).replyOnce(500);
+      mockAxios.onGet(mockListEndpoint).replyOnce(HTTP_STATUS_INTERNAL_SERVER_ERROR);
 
       return testAction(
         actions.fetchProjects,
@@ -265,7 +266,7 @@ describe('actions', () => {
         [],
       );
 
-      expect(createFlash).toHaveBeenCalledWith({
+      expect(createAlert).toHaveBeenCalledWith({
         message: mockText.RECEIVE_PROJECTS_ERROR,
       });
     });
@@ -275,7 +276,7 @@ describe('actions', () => {
     const mockRemovePath = 'mock-removePath';
 
     it('calls project removal path and fetches projects on success', () => {
-      mockAxios.onDelete(mockRemovePath).replyOnce(200);
+      mockAxios.onDelete(mockRemovePath).replyOnce(HTTP_STATUS_OK);
 
       return testAction(
         actions.removeProject,
@@ -287,7 +288,7 @@ describe('actions', () => {
     });
 
     it('passes off handling of project removal errors', () => {
-      mockAxios.onDelete(mockRemovePath).replyOnce(500);
+      mockAxios.onDelete(mockRemovePath).replyOnce(HTTP_STATUS_INTERNAL_SERVER_ERROR);
 
       return testAction(
         actions.removeProject,
@@ -314,7 +315,7 @@ describe('actions', () => {
   describe('receiveRemoveProjectError', () => {
     it('displays project removal error', () => {
       return testAction(actions.receiveRemoveProjectError, null, null, [], []).then(() => {
-        expect(createFlash).toHaveBeenCalledWith({
+        expect(createAlert).toHaveBeenCalledWith({
           message: mockText.REMOVE_PROJECT_ERROR,
         });
       });
@@ -386,7 +387,7 @@ describe('actions', () => {
     });
 
     it(`dispatches the correct actions when the query is valid`, () => {
-      mockAxios.onAny().reply(200, mockProjects, mockHeaders);
+      mockAxios.onAny().reply(HTTP_STATUS_OK, mockProjects, mockHeaders);
       store.state.searchQuery = 'mock-query';
 
       return testAction(
@@ -409,7 +410,7 @@ describe('actions', () => {
 
   describe('fetchNextPage', () => {
     it(`fetches the next page`, () => {
-      mockAxios.onAny().reply(200, mockProjects, mockHeaders);
+      mockAxios.onAny().reply(HTTP_STATUS_OK, mockProjects, mockHeaders);
       store.state.pageInfo = mockHeaders.pageInfo;
 
       return testAction(
@@ -427,7 +428,7 @@ describe('actions', () => {
     });
 
     it(`stops fetching if current page is the last page`, () => {
-      mockAxios.onAny().reply(200, mockProjects, mockHeaders);
+      mockAxios.onAny().reply(HTTP_STATUS_OK, mockProjects, mockHeaders);
       store.state.pageInfo.totalPages = 3;
       store.state.pageInfo.currentPage = 3;
 

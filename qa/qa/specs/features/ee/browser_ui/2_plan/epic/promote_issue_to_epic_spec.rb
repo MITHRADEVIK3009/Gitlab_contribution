@@ -1,20 +1,21 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Plan', :reliable do
+  RSpec.describe 'Plan', :blocking, product_group: :product_planning do
     describe 'promote issue to epic' do
-      it 'promotes issue to epic', testcase: 'https://gitlab.com/gitlab-org/quality/testcases/-/issues/1143' do
+      include_context 'work item epics migration'
+
+      let(:project) do
+        create(:project, name: 'promote-issue-to-epic', description: 'Project to promote issue to epic')
+      end
+
+      let(:issue) { create(:issue, project: project) }
+
+      before do
         Flow::Login.sign_in
+      end
 
-        project = Resource::Project.fabricate_via_api! do |project|
-          project.name = 'promote-issue-to-epic'
-          project.description = 'Project to promote issue to epic'
-        end
-
-        issue = Resource::Issue.fabricate_via_api! do |issue|
-          issue.project = project
-        end
-
+      it 'promotes issue to epic', testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347970' do
         issue.visit!
 
         Page::Project::Issue::Show.perform do |show|
@@ -29,10 +30,19 @@ module QA
           show.comment('/promote ')
         end
 
+        work_item_epics_enabled = work_item_epics_enabled_for_group?(project.group)
+
         project.group.visit!
-        Page::Group::Menu.perform(&:click_group_epics_link)
-        QA::EE::Page::Group::Epic::Index.perform do |index|
-          expect(index).to have_epic_title(issue.title)
+        Page::Group::Menu.perform(&:go_to_epics)
+
+        if work_item_epics_enabled
+          QA::EE::Page::Group::WorkItem::Epic::Index.perform do |index|
+            expect(index).to have_epic_title(issue.title)
+          end
+        else
+          QA::EE::Page::Group::Epic::Index.perform do |index|
+            expect(index).to have_epic_title(issue.title)
+          end
         end
       end
     end

@@ -24,8 +24,12 @@ module Gitlab
           instance.project_job_url(object.project, object, **options)
         when Commit
           commit_url(object, **options)
+        when Compare
+          compare_url(object, **options)
         when Group
           instance.group_canonical_url(object, **options)
+        when WorkItem
+          instance.work_item_url(object, **options)
         when Issue
           instance.issue_url(object, **options)
         when MergeRequest
@@ -34,20 +38,32 @@ module Gitlab
           instance.milestone_url(object, **options)
         when Note
           note_url(object, **options)
+        when AntiAbuse::Reports::Note
+          abuse_report_note_url(object, **options)
         when Release
           instance.release_url(object, **options)
+        when Organizations::Organization
+          instance.organization_url(object, **options)
         when Project
           instance.project_url(object, **options)
         when Snippet
           snippet_url(object, **options)
         when User
           instance.user_url(object, **options)
+        when Namespaces::UserNamespace
+          instance.user_url(object.owner, **options)
+        when Namespaces::ProjectNamespace
+          instance.project_url(object.project, **options)
         when Wiki
           wiki_url(object, **options)
         when WikiPage
           wiki_page_url(object.wiki, object, **options)
         when ::DesignManagement::Design
           design_url(object, **options)
+        when ::Packages::Package
+          package_url(object, **options)
+        when ::Key
+          instance.user_settings_ssh_key_url(object)
         else
           raise NotImplementedError, "No URL builder defined for #{object.inspect}"
         end
@@ -68,6 +84,12 @@ module Gitlab
         instance.commit_url(commit, **options)
       end
 
+      def compare_url(compare, **options)
+        return '' unless compare.project
+
+        instance.project_compare_url(compare.project, **options.merge(compare.to_param))
+      end
+
       def note_url(note, **options)
         if note.for_commit?
           return '' unless note.project
@@ -79,7 +101,15 @@ module Gitlab
           instance.merge_request_url(note.noteable, anchor: dom_id(note), **options)
         elsif note.for_snippet?
           instance.gitlab_snippet_url(note.noteable, anchor: dom_id(note), **options)
+        elsif note.for_abuse_report?
+          instance.admin_abuse_report_url(note.noteable, anchor: dom_id(note), **options)
+        elsif note.for_wiki_page?
+          instance.project_wiki_page_url(note.noteable, anchor: dom_id(note), **options)
         end
+      end
+
+      def abuse_report_note_url(note, **options)
+        instance.admin_abuse_report_url(note.abuse_report, anchor: dom_id(note), **options)
       end
 
       def snippet_url(snippet, **options)
@@ -122,6 +152,17 @@ module Gitlab
         else
           instance.project_design_management_designs_raw_image_url(design.project, design, ref, **options)
         end
+      end
+
+      def package_url(package, **options)
+        project = package.project
+
+        if package.terraform_module?
+          return instance.project_infrastructure_registry_url(project, package,
+**options)
+        end
+
+        instance.project_package_url(project, package, **options)
       end
     end
   end

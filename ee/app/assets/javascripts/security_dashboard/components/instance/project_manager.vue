@@ -6,7 +6,7 @@ import deleteProjectFromSecurityDashboard from 'ee/security_dashboard/graphql/mu
 import getProjects from 'ee/security_dashboard/graphql/queries/get_projects.query.graphql';
 import instanceProjectsQuery from 'ee/security_dashboard/graphql/queries/instance_projects.query.graphql';
 import { createInvalidProjectMessage } from 'ee/security_dashboard/utils/project_manager_utils';
-import createFlash from '~/flash';
+import { createAlert } from '~/alert';
 import { __, s__, sprintf } from '~/locale';
 import ProjectSelector from '~/vue_shared/components/project_selector/project_selector.vue';
 import ProjectList from './project_list.vue';
@@ -77,12 +77,9 @@ export default {
               const newProject = results.addProjectToSecurityDashboard.project;
 
               const data = produce(sourceData, (draftData) => {
-                draftData.instanceSecurityDashboard.projects.nodes = [
-                  ...draftData.instanceSecurityDashboard.projects.nodes,
-                  {
-                    ...newProject,
-                    vulnerabilitySeveritiesCount: newProject.vulnerabilitySeveritiesCount || null,
-                  },
+                draftData.instance.projects.edges = [
+                  ...draftData.instance.projects.edges,
+                  { node: newProject },
                 ];
               });
 
@@ -111,7 +108,7 @@ export default {
           this.$emit('handleProjectManipulation', false);
 
           if (invalidProjects.length) {
-            const invalidProjectsByErrorMessage = response.reduce((acc, value) => {
+            const invalidProjectsByErrorMessage = invalidProjects.reduce((acc, value) => {
               acc[value.error] = acc[value.error] ?? [];
               acc[value.error].push(value.project);
 
@@ -131,8 +128,8 @@ export default {
               },
             );
 
-            createFlash({
-              message: errorMessages.join('<br/>'),
+            createAlert({
+              message: errorMessages.join(' '),
             });
           }
         })
@@ -153,8 +150,8 @@ export default {
             const sourceData = store.readQuery({ query: instanceProjectsQuery });
 
             const data = produce(sourceData, (draftData) => {
-              draftData.instanceSecurityDashboard.projects.nodes = draftData.instanceSecurityDashboard.projects.nodes.filter(
-                (curr) => curr.id !== id,
+              draftData.instance.projects.edges = draftData.instance.projects.edges.filter(
+                (curr) => curr.node.id !== id,
               );
             });
 
@@ -165,7 +162,7 @@ export default {
           this.$emit('handleProjectManipulation', false);
         })
         .catch(() =>
-          createFlash({
+          createAlert({
             message: __('Something went wrong, unable to delete project'),
           }),
         );
@@ -247,7 +244,7 @@ export default {
   <section class="container">
     <div class="row justify-content-center mt-md-4">
       <div class="col col-lg-7">
-        <h3 class="gl-font-lg gl-font-weight-bold gl-mt-0">
+        <h3 class="gl-mt-0 gl-text-lg gl-font-bold">
           {{ s__('SecurityReports|Monitored projects') }}
         </h3>
         <p class="gl-mb-4 gl-pb-3">
@@ -257,9 +254,9 @@ export default {
             )
           }}
         </p>
-        <div class="d-flex flex-column flex-md-row">
+        <div class="flex-column flex-md-row gl-flex">
           <project-selector
-            class="flex-grow mr-md-2"
+            class="mr-md-2 gl-grow"
             :project-search-results="projectSearchResults"
             :selected-projects="selectedProjects"
             :show-no-results-message="messages.noResults"
@@ -273,7 +270,7 @@ export default {
           <div class="mb-3">
             <gl-button
               :disabled="!canAddProjects"
-              variant="success"
+              variant="confirm"
               category="primary"
               @click="addProjects"
             >

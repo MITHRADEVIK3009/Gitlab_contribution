@@ -23,11 +23,6 @@ export default {
       required: true,
       default: () => [],
     },
-    canReadEnvironment: {
-      type: Boolean,
-      required: false,
-      default: false,
-    },
   },
   data() {
     return {
@@ -72,7 +67,7 @@ export default {
           spacing: 'section-10',
         },
         autoStop: {
-          title: s__('Environments|Auto stop in'),
+          title: s__('Environments|Auto stop'),
           spacing: 'section-10',
         },
         actions: {
@@ -151,14 +146,8 @@ export default {
         {{ tableData.autoStop.title }}
       </div>
     </div>
-    <template v-for="(model, i) in sortedEnvironments" :model="model">
-      <environment-item
-        :key="`environment-item-${i}`"
-        :model="model"
-        :can-read-environment="canReadEnvironment"
-        :table-data="tableData"
-        data-qa-selector="environment_item"
-      />
+    <template v-for="(model, i) in sortedEnvironments">
+      <environment-item :key="`environment-item-${i}`" :model="model" :table-data="tableData" />
 
       <div
         v-if="shouldRenderDeployBoard(model)"
@@ -170,7 +159,6 @@ export default {
             :deploy-board-data="model.deployBoardData"
             :is-loading="model.isLoadingDeployBoard"
             :is-empty="model.isEmptyDeployBoard"
-            :logs-path="model.logs_path"
             @changeCanaryWeight="changeCanaryWeight(model, $event)"
           />
         </div>
@@ -183,7 +171,7 @@ export default {
 
       <template v-if="shouldRenderFolderContent(model)">
         <div v-if="model.isLoadingFolderContent" :key="`loading-item-${i}`">
-          <gl-loading-icon size="md" class="gl-mt-5" />
+          <gl-loading-icon size="lg" class="gl-mt-5" />
         </div>
 
         <template v-else>
@@ -191,9 +179,7 @@ export default {
             <environment-item
               :key="`environment-row-${i}-${index}`"
               :model="child"
-              :can-read-environment="canReadEnvironment"
               :table-data="tableData"
-              data-qa-selector="environment_item"
             />
 
             <div
@@ -206,7 +192,6 @@ export default {
                   :deploy-board-data="child.deployBoardData"
                   :is-loading="child.isLoadingDeployBoard"
                   :is-empty="child.isEmptyDeployBoard"
-                  :logs-path="child.logs_path"
                   @changeCanaryWeight="changeCanaryWeight(child, $event)"
                 />
               </div>

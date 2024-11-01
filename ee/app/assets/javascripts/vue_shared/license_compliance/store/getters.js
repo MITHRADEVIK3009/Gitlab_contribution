@@ -1,4 +1,4 @@
-import { n__, s__, sprintf } from '~/locale';
+import { __, n__, s__, sprintf } from '~/locale';
 import { LICENSE_APPROVAL_STATUS, REPORT_GROUPS } from '../constants';
 import { addLicensesMatchingReportGroupStatus, reportGroupHasAtLeastOneLicense } from './utils';
 
@@ -7,11 +7,10 @@ export const isLoading = (state) =>
   state.isLoadingLicenseReport ||
   state.isLoadingLicenseCheckApprovalRule;
 
-export const isLicenseBeingUpdated = (state) => (id = null) => state.pendingLicenses.includes(id);
-
-export const isAddingNewLicense = (_, getters) => getters.isLicenseBeingUpdated();
-
-export const hasPendingLicenses = (state) => state.pendingLicenses.length > 0;
+export const isLicenseBeingUpdated =
+  (state) =>
+  (id = null) =>
+    state.pendingLicenses.includes(id);
 
 export const licenseReport = (state) => state.newLicenses;
 
@@ -35,13 +34,13 @@ export const licenseReportLength = (_, getters) => {
 export const licenseSummaryText = (state, getters) => {
   if (getters.isLoading) {
     return sprintf(s__('ciReport|Loading %{reportName} report'), {
-      reportName: s__('License Compliance'),
+      reportName: __('License Compliance'),
     });
   }
 
   if (state.loadLicenseReportError) {
     return sprintf(s__('ciReport|Failed to load %{reportName} report'), {
-      reportName: s__('License Compliance'),
+      reportName: __('License Compliance'),
     });
   }
 
@@ -62,7 +61,7 @@ export const licenseSummaryText = (state, getters) => {
 
 export const summaryTextWithLicenseCheck = (_, getters) => {
   if (!getters.baseReportHasLicenses) {
-    return getters.reportContainsBlacklistedLicense
+    return getters.reportContainsDeniedLicense
       ? n__(
           'LicenseCompliance|License Compliance detected %d license and policy violation for the source branch only; approval required',
           'LicenseCompliance|License Compliance detected %d licenses and policy violations for the source branch only; approval required',
@@ -75,7 +74,7 @@ export const summaryTextWithLicenseCheck = (_, getters) => {
         );
   }
 
-  return getters.reportContainsBlacklistedLicense
+  return getters.reportContainsDeniedLicense
     ? n__(
         'LicenseCompliance|License Compliance detected %d new license and policy violation; approval required',
         'LicenseCompliance|License Compliance detected %d new licenses and policy violations; approval required',
@@ -90,20 +89,20 @@ export const summaryTextWithLicenseCheck = (_, getters) => {
 
 export const summaryTextWithoutLicenseCheck = (_, getters) => {
   if (!getters.baseReportHasLicenses) {
-    return getters.reportContainsBlacklistedLicense
+    return getters.reportContainsDeniedLicense
       ? n__(
-          'LicenseCompliance|License Compliance detected %d license and policy violation for the source branch only',
-          'LicenseCompliance|License Compliance detected %d licenses and policy violations for the source branch only',
+          'LicenseCompliance|License Compliance detected %d license and policy violation',
+          'LicenseCompliance|License Compliance detected %d licenses and policy violations',
           getters.licenseReportLength,
         )
       : n__(
-          'LicenseCompliance|License Compliance detected %d license for the source branch only',
-          'LicenseCompliance|License Compliance detected %d licenses for the source branch only',
+          'LicenseCompliance|License Compliance detected %d license',
+          'LicenseCompliance|License Compliance detected %d licenses',
           getters.licenseReportLength,
         );
   }
 
-  return getters.reportContainsBlacklistedLicense
+  return getters.reportContainsDeniedLicense
     ? n__(
         'LicenseCompliance|License Compliance detected %d new license and policy violation',
         'LicenseCompliance|License Compliance detected %d new licenses and policy violations',
@@ -116,7 +115,7 @@ export const summaryTextWithoutLicenseCheck = (_, getters) => {
       );
 };
 
-export const reportContainsBlacklistedLicense = (_, getters) =>
+export const reportContainsDeniedLicense = (_, getters) =>
   (getters.licenseReport || []).some(
     (license) => license.approvalStatus === LICENSE_APPROVAL_STATUS.DENIED,
   );

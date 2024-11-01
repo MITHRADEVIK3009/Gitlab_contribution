@@ -7,6 +7,7 @@ module Gitlab
     AVAILABLE_LANGUAGES = {
       'bg' => 'Bulgarian - български',
       'cs_CZ' => 'Czech - čeština',
+      'da_DK' => 'Danish - dansk',
       'de' => 'German - Deutsch',
       'en' => 'English',
       'eo' => 'Esperanto - esperanto',
@@ -18,10 +19,13 @@ module Gitlab
       'it' => 'Italian - italiano',
       'ja' => 'Japanese - 日本語',
       'ko' => 'Korean - 한국어',
+      'nb_NO' => 'Norwegian (Bokmål) - norsk (bokmål)',
       'nl_NL' => 'Dutch - Nederlands',
       'pl_PL' => 'Polish - polski',
       'pt_BR' => 'Portuguese (Brazil) - português (Brasil)',
-      'ru' => 'Russian - Русский',
+      'ro_RO' => 'Romanian - română',
+      'ru' => 'Russian - русский',
+      'si_LK' => 'Sinhalese - සිංහල',
       'tr_TR' => 'Turkish - Türkçe',
       'uk' => 'Ukrainian - українська',
       'zh_CN' => 'Chinese, Simplified - 简体中文',
@@ -38,39 +42,50 @@ module Gitlab
     # Currently monthly updated manually by ~group::import PM.
     # https://gitlab.com/gitlab-org/gitlab/-/issues/18923
     TRANSLATION_LEVELS = {
-      'bg' => 1,
-      'cs_CZ' => 1,
-      'de' => 17,
+      'bg' => 0,
+      'cs_CZ' => 0,
+      'da_DK' => 21,
+      'de' => 90,
       'en' => 100,
-      'eo' => 1,
-      'es' => 38,
-      'fil_PH' => 1,
-      'fr' => 12,
-      'gl_ES' => 1,
+      'eo' => 0,
+      'es' => 25,
+      'fil_PH' => 0,
+      'fr' => 97,
+      'gl_ES' => 0,
       'id_ID' => 0,
-      'it' => 2,
-      'ja' => 42,
-      'ko' => 13,
-      'nl_NL' => 1,
-      'pl_PL' => 5,
-      'pt_BR' => 21,
-      'ru' => 29,
-      'tr_TR' => 16,
-      'uk' => 41,
-      'zh_CN' => 67,
-      'zh_HK' => 2,
-      'zh_TW' => 3
+      'it' => 79,
+      'ja' => 91,
+      'ko' => 18,
+      'nb_NO' => 15,
+      'nl_NL' => 0,
+      'pl_PL' => 2,
+      'pt_BR' => 93,
+      'ro_RO' => 53,
+      'ru' => 16,
+      'si_LK' => 10,
+      'tr_TR' => 6,
+      'uk' => 40,
+      'zh_CN' => 96,
+      'zh_HK' => 1,
+      'zh_TW' => 93
     }.freeze
     private_constant :TRANSLATION_LEVELS
 
-    def selectable_locales
+    def selectable_locales(minimum_translation_level = MINIMUM_TRANSLATION_LEVEL)
       AVAILABLE_LANGUAGES.reject do |code, _name|
-        percentage_translated_for(code) < MINIMUM_TRANSLATION_LEVEL
+        percentage_translated_for(code) < minimum_translation_level
       end
     end
 
     def percentage_translated_for(code)
       TRANSLATION_LEVELS.fetch(code, 0)
+    end
+
+    def trimmed_language_name(code)
+      language_name = AVAILABLE_LANGUAGES[code]
+      return if language_name.blank?
+
+      language_name.sub(/\s-\s.*/, '')
     end
 
     def available_locales
@@ -107,6 +122,49 @@ module Gitlab
 
     def with_default_locale(&block)
       with_locale(::I18n.default_locale, &block)
+    end
+
+    def setup(domain:, default_locale:)
+      custom_pluralization
+      setup_repositories(domain)
+      setup_default_locale(default_locale)
+    end
+
+    private
+
+    def custom_pluralization
+      Gitlab::I18n::Pluralization.install_on(FastGettext)
+    end
+
+    def setup_repositories(domain)
+      translation_repositories = [
+        (po_repository(domain, 'jh/locale') if Gitlab.jh?),
+        po_repository(domain, 'locale')
+      ].compact
+
+      FastGettext.add_text_domain(
+        domain,
+        type: :chain,
+        chain: translation_repositories,
+        ignore_fuzzy: true
+      )
+
+      FastGettext.default_text_domain = domain
+    end
+
+    def po_repository(domain, path)
+      FastGettext::TranslationRepository.build(
+        domain,
+        path: Rails.root.join(path),
+        type: :po,
+        ignore_fuzzy: true
+      )
+    end
+
+    def setup_default_locale(locale)
+      FastGettext.default_locale = locale
+      FastGettext.default_available_locales = available_locales
+      ::I18n.available_locales = available_locales
     end
   end
 end

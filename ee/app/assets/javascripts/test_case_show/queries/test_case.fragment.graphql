@@ -19,6 +19,7 @@ fragment TestCase on Issue {
   confidential
   moved
   movedTo {
+    id
     webUrl
   }
   author {
@@ -34,9 +35,5 @@ fragment TestCase on Issue {
       id
       state
     }
-  }
-  taskCompletionStatus {
-    count
-    completedCount
   }
 }

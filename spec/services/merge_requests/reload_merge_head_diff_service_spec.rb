@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe MergeRequests::ReloadMergeHeadDiffService do
+RSpec.describe MergeRequests::ReloadMergeHeadDiffService, feature_category: :code_review_workflow do
   let(:merge_request) { create(:merge_request) }
 
   subject { described_class.new(merge_request).execute }
@@ -45,16 +45,6 @@ RSpec.describe MergeRequests::ReloadMergeHeadDiffService do
       it 'recreates merge head diff' do
         expect(subject[:status]).to eq(:success)
         expect(merge_request.reload.merge_head_diff).not_to eq(existing_merge_head_diff)
-      end
-    end
-
-    context 'when default_merge_ref_for_diffs feature flag is disabled' do
-      before do
-        stub_feature_flags(default_merge_ref_for_diffs: false)
-      end
-
-      it 'returns error' do
-        expect(subject[:status]).to eq(:error)
       end
     end
   end

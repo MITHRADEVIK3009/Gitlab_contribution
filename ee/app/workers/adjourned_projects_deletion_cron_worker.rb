@@ -5,12 +5,11 @@ class AdjournedProjectsDeletionCronWorker # rubocop:disable Scalability/Idempote
 
   data_consistency :always
 
-  sidekiq_options retry: 3
   include CronjobQueue
 
   INTERVAL = 10.seconds.to_i
 
-  feature_category :authentication_and_authorization
+  feature_category :compliance_management
 
   def perform
     deletion_cutoff = Gitlab::CurrentSettings.deletion_adjourned_period.days.ago.to_date

@@ -5,22 +5,17 @@ module ApprovalRules
     def initialize(approval_rule, user)
       @rule = approval_rule
 
-      super(@rule.project, user, params)
+      super(container: @rule.project, current_user: user, params: params)
     end
 
     def action
-      @rule.destroy
+      return ServiceResponse.error(message: "Merge request already merged") if rule.merge_request.merged?
 
-      if @rule.destroyed?
-        success
-      else
-        error(rule.errors.messages)
-      end
+      rule.destroy ? success : error
     end
 
     def success
-      merge_request_activity_counter
-        .track_approval_rule_deleted_action(user: current_user)
+      merge_request_activity_counter.track_approval_rule_deleted_action(user: current_user)
 
       super
     end

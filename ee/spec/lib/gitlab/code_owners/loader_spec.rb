@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::CodeOwners::Loader do
+RSpec.describe Gitlab::CodeOwners::Loader, feature_category: :source_code_management do
   include FakeBlobHelpers
   let_it_be(:group) { create(:group) }
   let_it_be(:project) { create(:project, namespace: group) }
@@ -31,7 +31,7 @@ RSpec.describe Gitlab::CodeOwners::Loader do
     project.add_developer(documentation_owner)
     project.add_developer(test_owner)
 
-    create(:email, user: email_owner, email: 'owner2@gitlab.org')
+    create(:email, :confirmed, user: email_owner, email: 'owner2@gitlab.org')
 
     allow(project.repository).to receive(:code_owners_blob).and_return(codeowner_blob)
   end
@@ -74,21 +74,25 @@ RSpec.describe Gitlab::CodeOwners::Loader do
         expect(loader.entries).to contain_exactly(expected_entry, other_entry)
       end
 
-      it 'performs 6 query for users and groups' do
+      it 'performs 10 queries for users and groups' do
         test_group = create(:group, path: 'test-group')
         test_group.add_developer(create(:user))
 
         another_group = create(:group, parent: test_group, path: 'nested-group')
         another_group.add_developer(create(:user))
 
-        project.invited_groups << [test_group, another_group]
+        create(:project_group_link, project: project, group: test_group)
+        create(:project_group_link, project: project, group: another_group)
 
-        # - 1 query for users
-        # - 1 for the emails to later divide them across the entries
-        # - 2 for groups with joined routes and users
-        # - 2 for loading the users for the parent group(s)
-        #
-        expect { loader.entries }.not_to exceed_query_limit(6)
+        # 1 for users matching conditions
+        # 3 for emails
+        # 2 for routes to find routes.source_id of groups matching paths
+        # 1 for groups belonging to the above routes
+        # 1 for preloading routes of the above groups
+        # 1 for members
+        # 1 for users
+        # Total = 10
+        expect { loader.entries }.not_to exceed_query_limit(10)
       end
     end
 
@@ -98,7 +102,7 @@ RSpec.describe Gitlab::CodeOwners::Loader do
 
       it 'loads group members as code owners' do
         test_group = create(:group, path: 'test-group')
-        project.invited_groups << test_group
+        create(:project_group_link, project: project, group: test_group)
 
         group_user = create(:user)
 
@@ -214,6 +218,77 @@ RSpec.describe Gitlab::CodeOwners::Loader do
     context 'when file content exists' do
       it 'returns false' do
         expect(loader.empty_code_owners?).to eq(false)
+      end
+    end
+  end
+
+  describe '#has_code_owners_file?' do
+    subject(:loader) { described_class.new(project, project.default_branch) }
+
+    let(:files) { {} }
+    let(:project) { create(:project, :custom_repo, files: files) }
+
+    context 'when repository is not present' do
+      let(:project) { create(:project) }
+
+      it 'returns false' do
+        expect(loader).not_to have_code_owners_file
+      end
+    end
+
+    context 'when file does not exist' do
+      let(:files) { { 'file' => 'other file' } }
+
+      it 'returns false' do
+        expect(loader).not_to have_code_owners_file
+      end
+    end
+
+    context 'when file is empty' do
+      let(:files) { { 'CODEOWNERS' => '' } }
+
+      it 'returns true' do
+        expect(loader).to have_code_owners_file
+      end
+    end
+
+    context 'when file content exists' do
+      let(:files) { { 'CODEOWNERS' => 'README.md @root' } }
+
+      it 'returns true' do
+        expect(loader).to have_code_owners_file
+      end
+    end
+  end
+
+  describe '#track_file_validation' do
+    subject { loader.track_file_validation }
+
+    context 'when file has no linting error' do
+      it 'sends no snowplow event' do
+        subject
+
+        expect_no_snowplow_event(category: described_class.name)
+      end
+    end
+
+    context 'when file has linting error' do
+      let(:codeowner_content) do
+        <<~CODEOWNERS
+        [Documentation]
+        docs/*
+        docs/CODEOWNERS @owner-1 owner2@gitlab.org @owner-3 @documentation-owner
+        [Testing
+        spec/* @test-owner @test-group @test-group/nested-group
+        CODEOWNERS
+      end
+
+      it 'sends the expected snowplow event' do
+        subject
+
+        expect_snowplow_event(category: described_class.name, action: 'file_validation', label: 'missing_entry_owner', project: project, extra: { file_path: "CODEOWNERS", line_number: 2 })
+        expect_snowplow_event(category: described_class.name, action: 'file_validation', label: 'invalid_section_format', project: project, extra: { file_path: "CODEOWNERS", line_number: 4 })
+        expect_snowplow_event(category: described_class.name, action: 'file_validation', label: 'missing_entry_owner', project: project, extra: { file_path: "CODEOWNERS", line_number: 4 })
       end
     end
   end

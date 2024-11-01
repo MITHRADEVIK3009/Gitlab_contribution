@@ -5,11 +5,17 @@ module Integrations
     extend ActiveSupport::Concern
 
     ALLOWED_PARAMS_CE = [
+      :app_store_issuer_id,
+      :app_store_key_id,
+      :app_store_private_key,
+      :app_store_private_key_file_name,
+      :app_store_protected_refs,
       :active,
-      :add_pusher,
       :alert_events,
       :api_key,
+      :api_token,
       :api_url,
+      :archive_trace_events,
       :bamboo_url,
       :branches_to_be_notified,
       :labels_to_be_notified,
@@ -28,14 +34,24 @@ module Integrations
       :datadog_site,
       :datadog_env,
       :datadog_service,
+      :datadog_tags,
       :default_irc_uri,
       :device,
       :disable_diffs,
+      :diffblue_access_token_name,
+      :diffblue_access_token_secret,
+      :diffblue_license_key,
       :drone_url,
       :enable_ssl_verification,
+      :exclude_service_accounts,
       :external_wiki_url,
       :google_iap_service_account_json,
       :google_iap_audience_client_id,
+      :google_play_protected_refs,
+      :group_confidential_mention_events,
+      :group_mention_events,
+      :hostname,
+      :incident_events,
       :inherit_from_id,
       # We're using `issues_events` and `merge_requests_events`
       # in the view so we still need to explicitly state them
@@ -46,14 +62,21 @@ module Integrations
       :issues_events,
       :issues_url,
       :jenkins_url,
+      :jira_auth_type,
+      :jira_issue_prefix,
+      :jira_issue_regex,
       :jira_issue_transition_automatic,
       :jira_issue_transition_id,
+      :jira_cloud_app_service_ids,
+      :jira_cloud_app_enable_deployment_gating,
+      :jira_cloud_app_deployment_gating_environments,
       :manual_configuration,
       :merge_requests_events,
       :mock_service_url,
       :namespace,
       :new_issue_url,
       :notify_only_broken_pipelines,
+      :package_name,
       :password,
       :priority,
       :project_key,
@@ -66,29 +89,40 @@ module Integrations
       :server,
       :server_host,
       :server_port,
+      :service_account_key,
+      :service_account_key_file_name,
       :sound,
       :subdomain,
       :teamcity_url,
+      :thread,
       :token,
       :type,
       :url,
       :user_key,
       :username,
-      :webhook
+      :webhook,
+      :zentao_product_xid
     ].freeze
 
-    # Parameters to ignore if no value is specified
-    FILTER_BLANK_PARAMS = [:password].freeze
-
     def integration_params
-      dynamic_params = @integration.event_channel_names + @integration.event_names # rubocop:disable Gitlab/ModuleWithInstanceVariables
+      dynamic_params = integration.event_channel_names + integration.event_names
       allowed = allowed_integration_params + dynamic_params
       return_value = params.permit(:id, integration: allowed, service: allowed)
       return_value[:integration] ||= return_value.delete(:service)
       param_values = return_value[:integration]
 
       if param_values.is_a?(ActionController::Parameters)
-        FILTER_BLANK_PARAMS.each do |param|
+        if %w[update test].include?(action_name) && integration.chat?
+          param_values.delete('webhook') if param_values['webhook'] == BaseChatNotification::SECRET_MASK
+
+          if integration.try(:mask_configurable_channels?)
+            integration.event_channel_names.each do |channel|
+              param_values.delete(channel) if param_values[channel] == BaseChatNotification::SECRET_MASK
+            end
+          end
+        end
+
+        integration.secret_fields.each do |param|
           param_values.delete(param) if param_values[param].blank?
         end
       end

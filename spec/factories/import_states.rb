@@ -11,7 +11,7 @@ FactoryBot.define do
     end
 
     trait :repository do
-      association :project, factory: [:project, :repository]
+      association :project, :repository
     end
 
     trait :none do
@@ -32,6 +32,10 @@ FactoryBot.define do
 
     trait :failed do
       status { :failed }
+    end
+
+    trait :canceled do
+      status { :canceled }
     end
 
     after(:create) do |import_state, evaluator|

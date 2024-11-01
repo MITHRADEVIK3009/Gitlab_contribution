@@ -10,6 +10,8 @@ FactoryBot.define do
     exception_class { 'RuntimeError' }
     exception_message { 'Something went wrong' }
     source { 'method_call' }
+    relation_key { 'issues' }
+    relation_index { 1 }
     correlation_id_value { SecureRandom.uuid }
 
     trait :hard_failure do
@@ -18,6 +20,10 @@ FactoryBot.define do
 
     trait :soft_failure do
       retry_count { 1 }
+    end
+
+    trait :github_import_failure do
+      external_identifiers { { iid: 2, object_type: 'pull_request', title: 'Implement cool feature' } }
     end
   end
 end

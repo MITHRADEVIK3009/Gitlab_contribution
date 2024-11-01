@@ -10,46 +10,57 @@ module Packages
 
       def initialize(search)
         @search = search
-        @package_versions = {}
       end
 
       def data
-        strong_memoize(:data) do
-          @search.results.group_by(&:name).map do |package_name, packages|
-            latest_version = latest_version(packages)
-            latest_package = packages.find { |pkg| pkg.version == latest_version }
+        return [] if total_count == 0
 
-            {
-              type: 'Package',
-              authors: '',
-              name: package_name,
-              version: latest_version,
-              versions: build_package_versions(packages),
-              summary: '',
-              total_downloads: 0,
-              verified: true,
-              tags: tags_for(latest_package),
-              metadatum: metadatum_for(latest_package)
-            }
-          end
+        grouped_packages.map do |package_name, packages|
+          package_versions, latest_version, latest_package = extract_package_details(packages)
+
+          {
+            type: 'Package',
+            name: package_name,
+            version: latest_version,
+            versions: package_versions,
+            total_downloads: 0,
+            verified: true,
+            tags: tags_for(latest_package),
+            metadatum: metadatum_for(latest_package)
+          }
         end
       end
+      strong_memoize_attr :data
 
       private
 
-      def build_package_versions(packages)
-        packages.map do |pkg|
-          {
+      def grouped_packages
+        @search
+          .results
+          .preload_nuget_metadatum
+          .preload_tags
+          .group_by(&:name)
+      end
+
+      def extract_package_details(packages)
+        package_versions = []
+        latest_version = nil
+        latest_package = nil
+
+        packages.each do |pkg|
+          package_versions << {
             json_url: json_url_for(pkg),
             downloads: 0,
             version: pkg.version
           }
-        end
-      end
 
-      def latest_version(packages)
-        versions = packages.map(&:version).compact
-        VersionSorter.sort(versions).last # rubocop: disable Style/RedundantSort
+          if sort_versions([latest_version, pkg.version]).last == pkg.version
+            latest_version = pkg.version
+            latest_package = pkg
+          end
+        end
+
+        [package_versions, latest_version, latest_package]
       end
     end
   end

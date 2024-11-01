@@ -20,14 +20,13 @@ module EE
         end
 
         def validate_code_owners?
-          return false if updated_from_web?
-          return false if ::Feature.enabled?(:push_rules_supersede_code_owners, project, default_enabled: true) && user_access.can_push_to_branch?(branch_name)
+          return false if updated_from_web? || user_access.can_push_to_branch?(branch_name)
 
           project.branch_requires_code_owner_approval?(branch_name)
         end
 
         def validate_code_owners
-          lambda do |paths|
+          ->(paths) do
             validator = ::Gitlab::CodeOwners::Validator.new(project, branch_name, paths)
 
             validator.execute
@@ -57,18 +56,19 @@ module EE
         end
 
         def path_locks_validation
-          lambda do |changed_path|
+          ->(changed_path) do
             path = changed_path.path
             lock_info = project.find_path_lock(path)
 
             if lock_info && lock_info.user != user_access.user
-              return "The path '#{lock_info.path}' is locked by #{lock_info.user.name}"
+              return format(_("'%{lock_path}' is locked by @%{lock_user_name}"),
+                lock_path: lock_info.path, lock_user_name: lock_info.user.username)
             end
           end
         end
 
         def file_name_validation
-          lambda do |changed_path|
+          ->(changed_path) do
             if changed_path.new_file? && denylisted_regex = push_rule.filename_denylisted?(changed_path.path)
               return unless denylisted_regex.present?
 

@@ -4,11 +4,7 @@ require 'spec_helper'
 
 RSpec.describe Issues::LinkedIssueFeatureFlagEntity do
   let_it_be(:project) { create(:project) }
-  let_it_be(:developer) { create(:user) }
-
-  before_all do
-    project.add_developer(developer)
-  end
+  let_it_be(:developer) { create(:user, developer_of: project) }
 
   describe '#as_json' do
     it 'returns json' do
@@ -23,7 +19,7 @@ RSpec.describe Issues::LinkedIssueFeatureFlagEntity do
 
       expect(entity.as_json.slice(:link_type, :path, :reference)).to eq({
         link_type: 'relates_to',
-        path: "/#{project.full_path}/-/feature_flags/#{feature_flag.iid}",
+        path: "/#{project.full_path}/-/feature_flags/#{feature_flag.iid}/edit",
         reference: "[feature_flag:#{feature_flag.iid}]"
       })
     end

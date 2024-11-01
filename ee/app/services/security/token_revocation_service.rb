@@ -1,6 +1,9 @@
 # frozen_string_literal: true
 
 module Security
+  # https://docs.gitlab.com/ee/development/sec/token_revocation_api.html#get-v1revocable_token_types
+  GLPAT_KEY_TYPE = 'gitleaks_rule_id_gitlab_personal_access_token'
+
   # Service for alerting revocation service of leaked security tokens
   #
   class TokenRevocationService < ::BaseService
@@ -11,9 +14,13 @@ module Security
     end
 
     def execute
+      glpats, @revocable_keys = @revocable_keys.partition { |key| key[:type] == GLPAT_KEY_TYPE }
+
+      revoke_glpats(glpats)
+
+      return success if @revocable_keys.empty? || !external_token_revocation_enabled?
       raise RevocationFailedError, 'Missing revocation token data' if missing_token_data?
 
-      return error('Token revocation is disabled') unless token_revocation_enabled?
       return success if revoke_token_body.blank?
 
       response = revoke_tokens
@@ -27,7 +34,37 @@ module Security
 
     private
 
-    def token_revocation_enabled?
+    # Deduplicate pats before revocation regardless of file location
+    def revoke_glpats(tokens)
+      tokens
+        .uniq { |pat| pat[:token] }
+        .each { |token| revoke_glpat(token) }
+    end
+
+    def revoke_glpat(token)
+      pat = PersonalAccessToken.active.find_by_token(token[:token])
+
+      return unless pat
+      return unless AccessTokenValidationService.new(pat).validate == :valid
+
+      result = PersonalAccessTokens::RevokeService.new(
+        Users::Internal.security_bot,
+        token: pat,
+        source: :secret_detection
+      ).execute
+
+      raise RevocationFailedError, result[:message] if result[:status] == :error
+
+      return unless token[:vulnerability].present?
+
+      SystemNoteService.change_vulnerability_state(
+        token[:vulnerability],
+        Users::Internal.security_bot,
+        revocation_comment
+      )
+    end
+
+    def external_token_revocation_enabled?
       ::Gitlab::CurrentSettings.secret_detection_token_revocation_enabled?
     end
 
@@ -36,8 +73,8 @@ module Security
         token_revocation_url,
         body: revoke_token_body,
         headers: {
-         'Content-Type' => 'application/json',
-         'Authorization' => revocation_api_token
+          'Content-Type' => 'application/json',
+          'Authorization' => revocation_api_token
         }
       )
     end
@@ -87,5 +124,12 @@ module Security
     def revocation_api_token
       ::Gitlab::CurrentSettings.secret_detection_token_revocation_token
     end
+
+    # rubocop:disable Layout/LineLength
+    def revocation_comment
+      s_("TokenRevocation|This personal access token has been automatically revoked on detection. " \
+         "Consider investigating and rotating before marking this vulnerability as resolved.")
+    end
+    # rubocop:enable Layout/LineLength
   end
 end

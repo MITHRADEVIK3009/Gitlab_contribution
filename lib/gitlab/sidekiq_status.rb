@@ -7,11 +7,15 @@ module Gitlab
   # To check if a job has been completed, simply pass the job ID to the
   # `completed?` method:
   #
-  #     job_id = SomeWorker.perform_async(...)
+  #     job_id = SomeWorker.with_status.perform_async(...)
   #
   #     if Gitlab::SidekiqStatus.completed?(job_id)
   #       ...
   #     end
+  #
+  # If you do not use `with_status`, and the worker class does not declare
+  # `status_expiration` in its `sidekiq_options`, then this status will not be
+  # stored.
   #
   # For each job ID registered a separate key is stored in Redis, making lookups
   # much faster than using Sidekiq's built-in job finding/status API. These keys
@@ -30,8 +34,10 @@ module Gitlab
     # jid - The Sidekiq job ID
     # expire - The expiration time of the Redis key.
     def self.set(jid, expire = DEFAULT_EXPIRATION)
-      Sidekiq.redis do |redis|
-        redis.set(key_for(jid), 1, ex: expire)
+      return unless expire
+
+      with_redis do |redis|
+        redis.set(key_for(jid), 1, ex: expire.to_i)
       end
     end
 
@@ -39,8 +45,18 @@ module Gitlab
     #
     # jid - The Sidekiq job ID to remove.
     def self.unset(jid)
-      Sidekiq.redis do |redis|
+      with_redis do |redis|
         redis.del(key_for(jid))
+      end
+    end
+
+    # Refreshes the timeout on the key if it exists
+    #
+    # jid = The Sidekiq job ID
+    # expire - The expiration time of the Redis key.
+    def self.expire(jid, expire = DEFAULT_EXPIRATION)
+      with_redis do |redis|
+        redis.expire(key_for(jid), expire.to_i)
       end
     end
 
@@ -84,13 +100,21 @@ module Gitlab
     # true = job is still running or enqueued
     # false = job completed
     def self.job_status(job_ids)
+      return [] if job_ids.empty?
+
       keys = job_ids.map { |jid| key_for(jid) }
 
-      Sidekiq.redis do |redis|
-        redis.pipelined do
-          keys.each { |key| redis.exists(key) }
+      status = with_redis do |redis|
+        Gitlab::Instrumentation::RedisClusterValidator.allow_cross_slot_commands do
+          if Gitlab::Redis::ClusterUtil.cluster?(redis)
+            Gitlab::Redis::ClusterUtil.batch_get(keys, redis)
+          else
+            redis.mget(*keys)
+          end
         end
       end
+
+      status.map { |result| !result.nil? }
     end
 
     # Returns the JIDs that are completed
@@ -112,5 +136,10 @@ module Gitlab
     def self.key_for(jid)
       STATUS_KEY % jid
     end
+
+    def self.with_redis
+      Redis::QueuesMetadata.with { |redis| yield redis }
+    end
+    private_class_method :with_redis
   end
 end

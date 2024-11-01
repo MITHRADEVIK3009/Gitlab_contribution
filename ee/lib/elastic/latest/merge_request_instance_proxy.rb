@@ -3,7 +3,8 @@
 module Elastic
   module Latest
     class MergeRequestInstanceProxy < ApplicationInstanceProxy
-      def as_indexed_json(options = {})
+      SCHEMA_VERSION = 24_08
+      def as_indexed_json(_options = {})
         # We don't use as_json(only: ...) because it calls all virtual and serialized attributtes
         # https://gitlab.com/gitlab-org/gitlab/issues/349
         data = {}
@@ -29,16 +30,26 @@ module Elastic
 
         data['visibility_level'] = target.project.visibility_level
         data['merge_requests_access_level'] = safely_read_project_feature_for_elasticsearch(:merge_requests)
+        data['hashed_root_namespace_id'] = target_project.namespace.hashed_root_namespace_id
+
+        # Use target.hidden? once the FF hide_merge_requests_from_banned_users is fully rolled out
+        # https://gitlab.com/gitlab-org/gitlab/-/issues/410671
+        data['hidden'] = target.author&.banned?
+        data['archived'] = target.project.archived?
+
+        # Schema version. The format is Date.today.strftime('%y_%m')
+        # Please update if you're changing the schema of the document
+        data['schema_version'] = SCHEMA_VERSION
+
+        if ::Elastic::DataMigrationService.migration_has_finished?(:add_label_ids_to_merge_request)
+          data['label_ids'] = target.label_ids.map(&:to_s)
+        end
 
         data.merge(generic_attributes)
       end
 
       def generic_attributes
-        if Elastic::DataMigrationService.migration_has_finished?(:migrate_merge_requests_to_separate_index)
-          super.except('join_field')
-        else
-          super
-        end
+        super.except('join_field')
       end
     end
   end

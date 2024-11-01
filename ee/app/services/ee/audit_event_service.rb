@@ -13,7 +13,8 @@ module EE
     def for_member(member)
       action = @details[:action]
       old_access_level = @details[:old_access_level]
-      user_id = member.id
+      user_id = member.user_id
+      member_id = member.id
       user_name = member.user ? member.user.name : 'Deleted User'
       target_type = 'User'
 
@@ -24,6 +25,7 @@ module EE
             remove: "user_access",
             author_name: @author.name,
             target_id: user_id,
+            member_id: member_id,
             target_type: target_type,
             target_details: user_name
           }
@@ -32,6 +34,7 @@ module EE
             remove: "user_access",
             author_name: member.created_by ? member.created_by.name : 'Deleted User',
             target_id: user_id,
+            member_id: member_id,
             target_type: target_type,
             target_details: user_name,
             system_event: true,
@@ -43,6 +46,7 @@ module EE
             as: ::Gitlab::Access.options_with_owner.key(member.access_level.to_i),
             author_name: @author.name,
             target_id: user_id,
+            member_id: member_id,
             target_type: target_type,
             target_details: user_name
           }
@@ -55,43 +59,11 @@ module EE
             expiry_to: member.expires_at,
             author_name: @author.name,
             target_id: user_id,
+            member_id: member_id,
             target_type: target_type,
             target_details: user_name
           }
         end
-
-      self
-    end
-
-    # Builds the @details attribute for project group link
-    #
-    # This expects [String] :action of :destroy, :create, :update to be
-    #   specified in @details attribute
-    #
-    # @param [ProjectGroupLink] group_link object being audited
-    #
-    # @return [AuditEventService]
-    def for_project_group_link(group_link)
-      @details = custom_project_link_group_attributes(group_link)
-                 .merge(author_name: @author.name,
-                        target_id: group_link.project.id,
-                        target_type: 'Project',
-                        target_details: group_link.project.full_path)
-
-      self
-    end
-
-    # Builds the @details attribute for a failed login
-    #
-    # @return [AuditEventService]
-    def for_failed_login
-      auth = @details[:with] || 'STANDARD'
-
-      @details = {
-        failed_login: auth.upcase,
-        author_name: @author.name,
-        target_details: @author.name
-      }
 
       self
     end
@@ -144,9 +116,13 @@ module EE
         details: @details
       }
 
-      payload[:ip_address] = ip_address if admin_audit_log_enabled?
+      payload[:ip_address] = ip_address if admin_audit_event_enabled?
 
-      ::AuditEvent.create(payload)
+      event = ::AuditEvent.create(payload)
+
+      log_to_new_tables([event], event.class.to_s) if event.persisted?
+
+      event
     end
 
     # Builds the @details attribute for user
@@ -199,7 +175,7 @@ module EE
     end
 
     def enabled?
-      admin_audit_log_enabled? ||
+      admin_audit_event_enabled? ||
         audit_events_enabled? ||
         entity_audit_events_enabled?
     end
@@ -213,7 +189,7 @@ module EE
       @details[:with] || License.feature_available?(:extended_audit_events)
     end
 
-    def admin_audit_log_enabled?
+    def admin_audit_event_enabled?
       License.feature_available?(:admin_audit_log)
     end
 
@@ -229,11 +205,27 @@ module EE
 
     private
 
+    override :stream_event_to_external_destinations
+    def stream_event_to_external_destinations(event)
+      return if event.is_a?(AuthenticationEvent)
+
+      if event.entity_is_group_or_project?
+        event.run_after_commit_or_now { event.stream_to_external_destinations(use_json: !!event.entity&.destroyed?) }
+      end
+    end
+
     override :base_payload
     def base_payload
       super.tap do |payload|
-        payload[:ip_address] = ip_address if admin_audit_log_enabled?
+        payload[:ip_address] = ip_address if admin_audit_event_enabled?
       end
+    end
+
+    override :build_event
+    def build_event
+      event = super
+      event.entity = @entity
+      event
     end
 
     def for_custom_model(model:, target_details:, target_id:)
@@ -273,7 +265,7 @@ module EE
     end
 
     def add_security_event_admin_details!
-      return unless admin_audit_log_enabled?
+      return unless admin_audit_event_enabled?
 
       @details.merge!(
         ip_address: ip_address,
@@ -282,30 +274,13 @@ module EE
     end
 
     def add_impersonation_details!
-      return unless admin_audit_log_enabled?
+      return unless admin_audit_event_enabled?
 
       if @author.is_a?(::Gitlab::Audit::ImpersonatedAuthor)
         @details.merge!(impersonated_by: @author.impersonated_by)
       end
     end
 
-    def custom_project_link_group_attributes(group_link)
-      case @details[:action]
-      when :destroy
-        { remove: 'project_access' }
-      when :create
-        {
-          add: 'project_access',
-          as: group_link.human_access
-        }
-      when :update
-        {
-          change: 'access_level',
-          from: @details[:old_access_level],
-          to: group_link.human_access
-        }
-      end
-    end
     # rubocop:enable Gitlab/ModuleWithInstanceVariables
   end
 end

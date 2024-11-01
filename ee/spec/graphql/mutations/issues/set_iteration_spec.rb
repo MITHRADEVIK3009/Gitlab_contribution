@@ -3,13 +3,16 @@
 require 'spec_helper'
 
 RSpec.describe Mutations::Issues::SetIteration do
-  let(:issue) { create(:issue) }
-  let(:user) { create(:user) }
+  include GraphqlHelpers
+  let_it_be(:cadence) { create(:iterations_cadence) }
 
-  subject(:mutation) { described_class.new(object: nil, context: { current_user: user }, field: nil) }
+  let(:issue) { create(:issue) }
+  let(:current_user) { create(:user) }
+
+  subject(:mutation) { described_class.new(object: nil, context: query_context, field: nil) }
 
   describe '#resolve' do
-    let(:iteration) { create(:iteration, :skip_project_validation, project: issue.project) }
+    let(:iteration) { create(:iteration, iterations_cadence: cadence) }
     let(:mutated_issue) { subject[:issue] }
 
     subject { mutation.resolve(project_path: issue.project.full_path, iid: issue.iid, iteration: iteration) }
@@ -18,7 +21,7 @@ RSpec.describe Mutations::Issues::SetIteration do
 
     context 'when the user can update the issue' do
       before do
-        issue.project.add_developer(user)
+        issue.project.add_developer(current_user)
       end
 
       it 'returns the issue with the iteration' do
@@ -38,7 +41,7 @@ RSpec.describe Mutations::Issues::SetIteration do
         let(:iteration) { nil }
 
         it 'removes the iteration' do
-          issue.update!(iteration: create(:iteration, :skip_project_validation, project: issue.project))
+          issue.update!(iteration: create(:iteration, iterations_cadence: cadence))
 
           expect(mutated_issue.iteration).to eq(nil)
         end

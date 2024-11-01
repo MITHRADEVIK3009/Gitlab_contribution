@@ -1,7 +1,14 @@
+/*
+Package roundtripper provides a custom HTTP roundtripper for handling requests.
+
+This package implements a custom HTTP transport for handling HTTP requests
+with additional features such as logging, tracing, and error handling.
+*/
 package roundtripper
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
 	"net"
 	"net/http"
@@ -15,10 +22,6 @@ import (
 )
 
 func mustParseAddress(address, scheme string) string {
-	if scheme == "https" {
-		panic("TLS is not supported for backend connections")
-	}
-
 	for _, suffix := range []string{"", ":" + scheme} {
 		address += suffix
 		if host, port, err := net.SplitHostPort(address); err == nil && host != "" && port != "" {
@@ -31,20 +34,40 @@ func mustParseAddress(address, scheme string) string {
 
 // NewBackendRoundTripper returns a new RoundTripper instance using the provided values
 func NewBackendRoundTripper(backend *url.URL, socket string, proxyHeadersTimeout time.Duration, developmentMode bool) http.RoundTripper {
-	// Copied from the definition of http.DefaultTransport. We can't literally copy http.DefaultTransport because of its hidden internal state.
-	transport, dialer := newBackendTransport()
-	transport.ResponseHeaderTimeout = proxyHeadersTimeout
+	var tlsConf *tls.Config
 
-	if backend != nil && socket == "" {
+	if developmentMode {
+		// GitLab Observability Backend uses a LetsEncyrpt staging cert during development.
+		// We do not want to add them to the trust store: https://letsencrypt.org/docs/staging-environment/
+		//nolint:gosec
+		tlsConf = &tls.Config{
+			InsecureSkipVerify: true,
+		}
+	}
+	return newBackendRoundTripper(backend, socket, proxyHeadersTimeout, developmentMode, tlsConf)
+}
+
+func newBackendRoundTripper(backend *url.URL, socket string, proxyHeadersTimeout time.Duration, developmentMode bool, tlsConf *tls.Config) http.RoundTripper {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.ResponseHeaderTimeout = proxyHeadersTimeout
+	transport.TLSClientConfig = tlsConf
+
+	// Puma does not support http/2, there's no point in reconnecting
+	transport.ForceAttemptHTTP2 = false
+
+	dial := transport.DialContext
+
+	switch {
+	case backend != nil && socket == "":
 		address := mustParseAddress(backend.Host, backend.Scheme)
-		transport.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
-			return dialer.DialContext(ctx, "tcp", address)
+		transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return dial(ctx, "tcp", address)
 		}
-	} else if socket != "" {
-		transport.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
-			return dialer.DialContext(ctx, "unix", socket)
+	case socket != "":
+		transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return dial(ctx, "unix", socket)
 		}
-	} else {
+	default:
 		panic("backend is nil and socket is empty")
 	}
 

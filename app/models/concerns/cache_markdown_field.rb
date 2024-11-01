@@ -24,6 +24,9 @@ module CacheMarkdownField
     true
   end
 
+  attr_accessor :skip_markdown_cache_validation
+  alias_method :skip_markdown_cache_validation?, :skip_markdown_cache_validation
+
   # Returns the default Banzai render context for the cached markdown field.
   def banzai_render_context(field)
     raise ArgumentError, "Unknown field: #{field.inspect}" unless
@@ -37,11 +40,7 @@ module CacheMarkdownField
     # Banzai is less strict about authors, so don't always have an author key
     context[:author] = self.author if self.respond_to?(:author)
 
-    context[:markdown_engine] = :common_mark
-
-    if Feature.enabled?(:personal_snippet_reference_filters, context[:author])
-      context[:user] = self.parent_user
-    end
+    context[:user] = self.parent_user if Feature.enabled?(:personal_snippet_reference_filters, context[:author])
 
     context
   end
@@ -91,7 +90,7 @@ module CacheMarkdownField
   end
 
   def invalidated_markdown_cache?
-    cached_markdown_fields.html_fields.any? {|html_field| attribute_invalidated?(html_field) }
+    cached_markdown_fields.html_fields.any? { |html_field| attribute_invalidated?(html_field) }
   end
 
   def attribute_invalidated?(attr)
@@ -128,28 +127,14 @@ module CacheMarkdownField
   end
 
   def latest_cached_markdown_version
-    @latest_cached_markdown_version ||= (Gitlab::MarkdownCache::CACHE_COMMONMARK_VERSION << 16) | local_version
-  end
+    # because local_markdown_version is stored in application_settings which uses
+    # cached_markdown_version too, we check explicitly to avoid an endless loop.
+    local_version = local_markdown_version if respond_to?(:has_attribute?) && has_attribute?(:local_markdown_version)
 
-  def local_version
-    # because local_markdown_version is stored in application_settings which
-    # uses cached_markdown_version too, we check explicitly to avoid
-    # endless loop
-    return local_markdown_version if respond_to?(:has_attribute?) && has_attribute?(:local_markdown_version)
-
-    settings = Gitlab::CurrentSettings.current_application_settings
-
-    # Following migrations are not properly isolated and
-    # use real models (by calling .ghost method), in these migrations
-    # local_markdown_version attribute doesn't exist yet, so we
-    # use a default value:
-    # db/migrate/20170825104051_migrate_issues_to_ghost_user.rb
-    # db/migrate/20171114150259_merge_requests_author_id_foreign_key.rb
-    if settings.respond_to?(:local_markdown_version)
-      settings.local_markdown_version
-    else
-      0
-    end
+    # rubocop:disable Gitlab/ModuleWithInstanceVariables -- acceptable use case
+    # See https://docs.gitlab.com/ee/development/module_with_instance_variables.html#acceptable-use
+    @latest_cached_markdown_version ||= Gitlab::MarkdownCache.latest_cached_markdown_version(local_version: local_version)
+    # rubocop:enable Gitlab/ModuleWithInstanceVariables
   end
 
   def parent_user
@@ -160,34 +145,33 @@ module CacheMarkdownField
     # We can only store mentions if the mentionable is a database object
     return unless self.is_a?(ApplicationRecord)
 
+    identifier = user_mention_identifier
+
+    # this may happen due to notes polymorphism, so noteable_id may point to a record
+    # that no longer exists as we cannot have FK on noteable_id
+    return if identifier.blank?
+
     refs = all_references(self.author)
 
     references = {}
-    references[:mentioned_users_ids] = refs.mentioned_user_ids.presence
+    references[:mentioned_users_ids] = mentioned_filtered_user_ids_for(refs)
     references[:mentioned_groups_ids] = refs.mentioned_group_ids.presence
     references[:mentioned_projects_ids] = refs.mentioned_project_ids.presence
 
-    # One retry is enough as next time `model_user_mention` should return the existing mention record,
-    # that threw the `ActiveRecord::RecordNotUnique` exception in first place.
-    self.class.safe_ensure_unique(retries: 1) do
-      user_mention = model_user_mention
-
-      # this may happen due to notes polymorphism, so noteable_id may point to a record
-      # that no longer exists as we cannot have FK on noteable_id
-      break if user_mention.blank?
-
-      user_mention.mentioned_users_ids = references[:mentioned_users_ids]
-      user_mention.mentioned_groups_ids = references[:mentioned_groups_ids]
-      user_mention.mentioned_projects_ids = references[:mentioned_projects_ids]
-
-      if user_mention.has_mentions?
-        user_mention.save!
-      else
-        user_mention.destroy!
-      end
+    if references.compact.any?
+      user_mention_class.upsert(references.merge(identifier), unique_by: identifier.compact.keys)
+    else
+      user_mention_class.delete_by(identifier)
     end
 
     true
+  end
+
+  # Overriden on objects that needs to filter
+  # mentioned users that cannot read them, for example,
+  # guest users that are referenced on a confidential note.
+  def mentioned_filtered_user_ids_for(refs)
+    refs.mentioned_user_ids.presence
   end
 
   def mentionable_attributes_changed?(changes = saved_changes)
@@ -226,6 +210,8 @@ module CacheMarkdownField
       # The HTML becomes invalid if any dependent fields change. For now, assume
       # author and project invalidate the cache in all circumstances.
       define_method(invalidation_method) do
+        return false if skip_markdown_cache_validation?
+
         changed_fields = changed_attributes.keys
         invalidations  = changed_fields & [markdown_field.to_s, *INVALIDATED_BY]
         !invalidations.empty? || !cached_html_up_to_date?(markdown_field)
@@ -233,3 +219,5 @@ module CacheMarkdownField
     end
   end
 end
+
+CacheMarkdownField.prepend_mod

@@ -7,8 +7,8 @@ module Users
     end
 
     def execute(user)
-      return error(_('You are not allowed to reject a user')) unless allowed?
-      return error(_('This user does not have a pending request')) unless user.blocked_pending_approval?
+      return error(_('You are not allowed to reject a user'), :forbidden) unless allowed?
+      return error(_('User does not have a pending request'), :conflict) unless user.blocked_pending_approval?
 
       user.delete_async(deleted_by: current_user, params: { hard_delete: true })
 
@@ -18,7 +18,7 @@ module Users
 
       log_event(user)
 
-      success
+      success(message: 'Success', http_status: :ok)
     end
 
     private
@@ -34,7 +34,14 @@ module Users
     end
 
     def log_event(user)
-      Gitlab::AppLogger.info(message: "User instance access request rejected", user: "#{user.username}", email: "#{user.email}", rejected_by: "#{current_user.username}", ip_address: "#{current_user.current_sign_in_ip}")
+      Gitlab::AppLogger.info(
+        message: "User instance access request rejected",
+        username: user.username.to_s,
+        user_id: user.id,
+        email: user.email.to_s,
+        rejected_by: current_user.username.to_s,
+        ip_address: current_user.current_sign_in_ip.to_s
+      )
     end
   end
 end

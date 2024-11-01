@@ -1,73 +1,56 @@
 <script>
 import { GlAlert, GlLink, GlSprintf } from '@gitlab/ui';
-import {
-  manualSyncFailureText,
-  connectivityIssue,
-  manualSyncPendingTitle,
-  subscriptionSyncStatus,
-  manualSyncPendingText,
-} from '../constants';
+// eslint-disable-next-line no-restricted-imports
+import { mapActions, mapGetters } from 'vuex';
+import { s__ } from '~/locale';
 
-export const INFO_ALERT_DISMISSED_EVENT = 'info-alert-dismissed';
-
-const subscriptionSyncStatusValidator = (value) =>
-  !value || Object.values(subscriptionSyncStatus).includes(value);
+export const i18n = Object.freeze({
+  CONNECTIVITY_ERROR_TITLE: s__('SuperSonics|There is a connectivity issue'),
+  MANUAL_SYNC_SUCCESS_TEXT: s__(
+    'SuperSonics|Subscription detail synchronization has started and will complete soon.',
+  ),
+  MANUAL_SYNC_SUCCESS_TITLE: s__('SuperSonics|Synchronization started'),
+  MANUAL_SYNC_FAILURE_TEXT: s__(
+    'SuperSonics|Subscription details did not synchronize due to a possible connectivity issue with GitLab servers. %{connectivityHelpLinkStart}How do I check connectivity%{connectivityHelpLinkEnd}?',
+  ),
+});
 
 export default {
   name: 'SubscriptionSyncNotifications',
-  i18n: {
-    manualSyncPendingText,
-    manualSyncPendingTitle,
-    manualSyncFailureText,
-    connectivityIssue,
-  },
   components: {
     GlAlert,
     GlLink,
     GlSprintf,
   },
   inject: ['connectivityHelpURL'],
-  props: {
-    syncStatus: {
-      type: String,
-      required: true,
-      validator: subscriptionSyncStatusValidator,
-    },
-  },
   computed: {
-    isSyncPending() {
-      return this.syncStatus === subscriptionSyncStatus.SYNC_PENDING;
-    },
-    syncDidFail() {
-      return this.syncStatus === subscriptionSyncStatus.SYNC_FAILURE;
-    },
+    ...mapGetters(['didSyncFail', 'didSyncSucceed']),
   },
   methods: {
-    didDismissInfoAlert() {
-      this.$emit(INFO_ALERT_DISMISSED_EVENT);
-    },
+    ...mapActions(['dismissAlert']),
   },
+  i18n,
 };
 </script>
 
 <template>
   <div>
     <gl-alert
-      v-if="isSyncPending"
+      v-if="didSyncSucceed"
       variant="info"
-      :title="$options.i18n.manualSyncPendingTitle"
-      data-testid="sync-info-alert"
-      @dismiss="didDismissInfoAlert"
-      >{{ $options.i18n.manualSyncPendingText }}</gl-alert
+      :title="$options.i18n.MANUAL_SYNC_SUCCESS_TITLE"
+      data-testid="sync-success-alert"
+      @dismiss="dismissAlert"
+      >{{ $options.i18n.MANUAL_SYNC_SUCCESS_TEXT }}</gl-alert
     >
     <gl-alert
-      v-else-if="syncDidFail"
+      v-else-if="didSyncFail"
       variant="danger"
       :dismissible="false"
-      :title="$options.i18n.connectivityIssue"
+      :title="$options.i18n.CONNECTIVITY_ERROR_TITLE"
       data-testid="sync-failure-alert"
     >
-      <gl-sprintf :message="$options.i18n.manualSyncFailureText">
+      <gl-sprintf :message="$options.i18n.MANUAL_SYNC_FAILURE_TEXT">
         <template #connectivityHelpLink="{ content }">
           <gl-link :href="connectivityHelpURL" target="_blank">{{ content }}</gl-link>
         </template>

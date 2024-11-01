@@ -9,6 +9,7 @@ module Projects
       before_action :scanned_resources
 
       feature_category :dynamic_application_security_testing
+      urgency :low
 
       def index
         respond_to do |format|
@@ -33,14 +34,14 @@ module Projects
       end
 
       def render_csv
-        CsvBuilders::SingleBatch.new(
+        CsvBuilder::SingleBatch.new(
           @scanned_resources,
           {
-            'Method': 'request_method',
-            'Scheme': 'url_scheme',
-            'Host': 'url_host',
-            'Port': 'url_port',
-            'Path': 'url_path',
+            Method: 'request_method',
+            Scheme: 'url_scheme',
+            Host: 'url_host',
+            Port: 'url_port',
+            Path: 'url_path',
             'Query String': 'url_query'
           }
         ).render

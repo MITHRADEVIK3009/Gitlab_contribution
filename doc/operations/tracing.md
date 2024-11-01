@@ -1,40 +1,106 @@
 ---
 stage: Monitor
-group: Monitor
-info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/engineering/ux/technical-writing/#assignments
+group: Platform Insights
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# Tracing **(FREE)**
+# Distributed tracing
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/7903) in GitLab Ultimate 11.5.
-> - [Moved](https://gitlab.com/gitlab-org/gitlab/-/issues/42645) to GitLab Free in 13.5.
+DETAILS:
+**Tier:** Ultimate
+**Offering:** GitLab.com, Self-managed
+**Status:** Beta
 
-Tracing provides insight into the performance and health of a deployed application, tracking each
-function or microservice that handles a given request. Tracing makes it easy to understand the
-end-to-end flow of a request, regardless of whether you are using a monolithic or distributed
-system.
+> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/124966) in GitLab 16.2 [with a flag](../administration/feature_flags.md) named `observability_tracing`. Disabled by default. This feature is in [beta](../policy/experiment-beta-support.md#beta).
+> - Feature flag [changed](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/158786) in GitLab 17.3 to the `observability_features` [feature flag](../administration/feature_flags.md), disabled by default. The previous feature flag `observability_tracing` was removed.
+> - [Introduced](https://gitlab.com/groups/gitlab-org/opstrace/-/epics/100) for self-managed in GitLab 17.3.
 
-## Install Jaeger
+FLAG:
+The availability of this feature is controlled by a feature flag.
+For more information, see the history.
+This feature is available for testing, but not ready for production use.
 
-[Jaeger](https://www.jaegertracing.io/) is an open source, end-to-end distributed tracing system
-used for monitoring and troubleshooting microservices-based distributed systems. To learn more about
-installing Jaeger, read the official
-[Getting Started documentation](https://www.jaegertracing.io/docs/latest/getting-started/).
+With distributed tracing, you can troubleshoot application performance issues by inspecting how a request moves through different services and systems, the timing of each operation, and any errors or logs as they occur. Tracing is particularly useful in the context of microservice applications, which group multiple independent services collaborating to fulfill user requests.
 
-See also:
+This feature is in [beta](../policy/experiment-beta-support.md). For more information, see the [group direction page](https://about.gitlab.com/direction/monitor/observability/). To leave feedback about tracing bugs or functionality, comment in the [feedback issue](https://gitlab.com/gitlab-org/opstrace/opstrace/-/issues/2590) or open a [new issue](https://gitlab.com/gitlab-org/opstrace/opstrace/-/issues/new).
 
-- An [all-in-one Docker image](https://www.jaegertracing.io/docs/latest/getting-started/#all-in-one).
-- Deployment options for:
-  - [Kubernetes](https://github.com/jaegertracing/jaeger-kubernetes).
-  - [OpenShift](https://github.com/jaegertracing/jaeger-openshift).
+## Tracing ingestion limits
 
-## Link to Jaeger
+Tracing ingests a maximum of 102,400 bytes per minute.
+When the limit is exceeded, a `429 Too Many Requests` response is returned.
 
-GitLab provides an easy way to open the Jaeger UI from within your project:
+To request a limit increase to 1,048,576 bytes per minute, contact [GitLab support](https://about.gitlab.com/support/).
 
-1. [Set up Jaeger](https://www.jaegertracing.io) and configure your application using one of the
-   [client libraries](https://www.jaegertracing.io/docs/latest/client-libraries/).
-1. Navigate to your project's **Settings > Monitor** and provide the Jaeger URL.
-1. Click **Save changes** for the changes to take effect.
-1. You can now visit **Monitor > Tracing** in your project's sidebar and GitLab redirects you to
-   the configured Jaeger URL.
+## Data retention
+
+GitLab retains all traces for 30 days.
+
+## Configure distributed tracing for a project
+
+Configure distributed tracing to enable it for a project.
+
+Prerequisites:
+
+- You must have at least the Maintainer role for the project.
+
+1. Create an access token:
+   1. On the left sidebar, select **Search or go to** and find your project.
+   1. Select **Settings > Access tokens**.
+   1. Create an access token with the `api` scope and **Developer** role or greater.
+      Save the access token value for later.
+1. To configure your application to send GitLab traces, set the following environment variables:
+
+   ```shell
+   OTEL_EXPORTER = "otlphttp"
+   OTEL_EXPORTER_OTLP_ENDPOINT = "https://gitlab.example.com/api/v4/projects/<gitlab-project-id>/observability/"
+   OTEL_EXPORTER_OTLP_HEADERS = "PRIVATE-TOKEN=<gitlab-access-token>"
+   ```
+
+   Use the following values:
+
+   - `gitlab.example.com` - The hostname for your self-managed instance, or `gitlab.com`
+   - `gitlab-project-id` - The project ID.
+   - `gitlab-access-token` - The access token you created
+
+When your application is configured, run it, and the OpenTelemetry exporter attempts to send
+traces to GitLab.
+
+## View your traces
+
+If your traces are exported successfully, you can see them in the project.
+
+To view the list of traces:
+
+1. On the left sidebar, select **Search or go to** and find your project.
+1. Select **Monitor > Traces**.
+1. Optional. To view the details of a trace, select it from the list.
+
+   ![list of traces](img/tracing_list_v16.11.png)
+
+   The trace details page and a list of spans are displayed.
+
+   ![tracing details](img/tracing_details_v16_7.png)
+
+1. Optional. To view the attributes for a single span, select it from the list.
+
+   ![tracing drawer](img/tracing_drawer_v16_7.png)
+
+## Create an issue for a trace
+
+You can create an issue to track any action taken to resolve or investigate a trace. To create an issue for a trace:
+
+1. On the left sidebar, select **Search or go to** and find your project.
+1. Select **Monitor > Traces**.
+1. From the list of traces, select a trace.
+1. Select **Create issue**.
+
+The issue is created in the selected project and pre-filled with information from the trace.
+You can edit the issue title and description.
+
+## View issues related to a trace
+
+1. On the left sidebar, select **Search or go to** and find your project.
+1. Select **Monitor > Traces**.
+1. From the list of traces, select a trace.
+1. Scroll to **Related issues**.
+1. Optional. To view the issue details, select an issue.

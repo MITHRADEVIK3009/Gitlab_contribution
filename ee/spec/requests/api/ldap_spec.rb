@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe API::Ldap do
+RSpec.describe API::Ldap, feature_category: :system_access do
   include ApiHelpers
   include LdapHelpers
 
@@ -13,8 +13,8 @@ RSpec.describe API::Ldap do
 
   before do
     groups = [
-      OpenStruct.new(cn: 'developers'),
-      OpenStruct.new(cn: 'students')
+      instance_double(EE::Gitlab::Auth::Ldap::Group, cn: 'developers'),
+      instance_double(EE::Gitlab::Auth::Ldap::Group, cn: 'students')
     ]
 
     allow(Gitlab::Auth::Ldap::Config).to receive(:enabled?).and_return(true)

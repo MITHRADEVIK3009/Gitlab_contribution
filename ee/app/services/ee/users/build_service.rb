@@ -31,16 +31,7 @@ module EE
 
       override :signup_params
       def signup_params
-        super + email_opted_in_params + name_params
-      end
-
-      def email_opted_in_params
-        [
-          :email_opted_in,
-          :email_opted_in_ip,
-          :email_opted_in_source_id,
-          :email_opted_in_at
-        ]
+        super + name_params
       end
 
       def name_params
@@ -48,6 +39,29 @@ module EE
           :first_name,
           :last_name
         ]
+      end
+
+      # rubocop:disable Gitlab/ModuleWithInstanceVariables
+      override :assign_common_user_params
+      def assign_common_user_params
+        super
+
+        @user_params.delete(:provisioned_by_group_id) unless service_account?
+      end
+      # rubocop:enable Gitlab/ModuleWithInstanceVariables
+
+      override :allowed_user_type?
+      def allowed_user_type?
+        super || service_account?
+      end
+
+      def service_account?
+        user_params[:user_type]&.to_sym == :service_account
+      end
+
+      override :admin_create_params
+      def admin_create_params
+        super + [:auditor, :provisioned_by_group_id]
       end
 
       override :identity_attributes
@@ -102,10 +116,23 @@ module EE
       end
 
       def set_pending_approval_state
-        return unless ::Gitlab::CurrentSettings.should_apply_user_signup_cap?
-        return unless user.human?
+        return unless ::User.user_cap_reached?
+
+        if ::Feature.enabled?(:activate_nonbillable_users_over_instance_user_cap, type: :wip)
+          return unless will_be_billable?(user)
+        else
+          return unless user.human?
+        end
 
         user.state = ::User::BLOCKED_PENDING_APPROVAL_STATE
+      end
+
+      def will_be_billable?(user)
+        user.human? && (all_humans_are_billable? || user.pending_billable_invitations.any?)
+      end
+
+      def all_humans_are_billable?
+        !::License.current.exclude_guests_from_active_count?
       end
     end
   end

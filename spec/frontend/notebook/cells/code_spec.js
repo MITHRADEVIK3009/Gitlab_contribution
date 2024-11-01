@@ -1,55 +1,39 @@
-import Vue from 'vue';
-import CodeComponent from '~/notebook/cells/code.vue';
-
-const Component = Vue.extend(CodeComponent);
+import { mount } from '@vue/test-utils';
+import fixture from 'test_fixtures/blob/notebook/basic.json';
+import Code from '~/notebook/cells/code.vue';
 
 describe('Code component', () => {
-  let vm;
+  let wrapper;
   let json;
 
+  const mountComponent = (cell) => mount(Code, { propsData: { cell } });
+
   beforeEach(() => {
-    json = getJSONFixture('blob/notebook/basic.json');
+    // Clone fixture as it could be modified by tests
+    json = JSON.parse(JSON.stringify(fixture));
   });
 
-  const setupComponent = (cell) => {
-    const comp = new Component({
-      propsData: {
-        cell,
-      },
-    });
-    comp.$mount();
-    return comp;
-  };
-
   describe('without output', () => {
-    beforeEach((done) => {
-      vm = setupComponent(json.cells[0]);
-
-      setImmediate(() => {
-        done();
-      });
+    beforeEach(() => {
+      wrapper = mountComponent(json.cells[0]);
     });
 
     it('does not render output prompt', () => {
-      expect(vm.$el.querySelectorAll('.prompt').length).toBe(1);
+      expect(wrapper.findAll('.prompt')).toHaveLength(1);
     });
   });
 
   describe('with output', () => {
-    beforeEach((done) => {
-      vm = setupComponent(json.cells[2]);
-
-      setImmediate(() => {
-        done();
-      });
+    beforeEach(() => {
+      wrapper = mountComponent(json.cells[2]);
     });
 
     it('does not render output prompt', () => {
-      expect(vm.$el.querySelectorAll('.prompt').length).toBe(2);
+      expect(wrapper.findAll('.prompt')).toHaveLength(2);
     });
 
     it('renders output cell', () => {
-      expect(vm.$el.querySelector('.output')).toBeDefined();
+      expect(wrapper.find('.output').exists()).toBe(true);
     });
   });
 
@@ -59,16 +43,15 @@ describe('Code component', () => {
       const cell = json.cells[2];
       cell.outputs[0].text = cell.outputs[0].text.join('');
 
-      vm = setupComponent(cell);
-      return vm.$nextTick();
+      wrapper = mountComponent(cell);
     });
 
     it('does not render output prompt', () => {
-      expect(vm.$el.querySelectorAll('.prompt').length).toBe(2);
+      expect(wrapper.findAll('.prompt')).toHaveLength(2);
     });
 
     it('renders output cell', () => {
-      expect(vm.$el.querySelector('.output')).toBeDefined();
+      expect(wrapper.find('.output').exists()).toBe(true);
     });
   });
 
@@ -76,15 +59,11 @@ describe('Code component', () => {
     beforeEach(() => {
       const cell = json.cells[0];
       cell.source = cell.source.join('');
-
-      vm = setupComponent(cell);
-      return vm.$nextTick();
+      wrapper = mountComponent(cell);
     });
 
     it('renders the same input as when cell.source is an array', () => {
-      const expected = "console.log('test')";
-
-      expect(vm.$el.querySelector('.input').innerText).toContain(expected);
+      expect(wrapper.find('.input').text()).toContain("console.log('test')");
     });
   });
 });

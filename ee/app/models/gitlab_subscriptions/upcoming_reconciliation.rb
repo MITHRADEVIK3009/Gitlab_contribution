@@ -2,14 +2,20 @@
 
 module GitlabSubscriptions
   class UpcomingReconciliation < ApplicationRecord
-    include BulkInsertSafe
+    include SafelyChangeColumnDefault
+
+    columns_changing_default :organization_id
+
+    self.table_name = 'upcoming_reconciliations'
 
     belongs_to :namespace, inverse_of: :upcoming_reconciliation, optional: true
+    belongs_to :organization, class_name: 'Organizations::Organization'
 
     # Validate presence of namespace_id if this is running on a GitLab instance
     # that has paid namespaces.
-    validates :namespace, uniqueness: { unless: proc { ::Gitlab::CurrentSettings.should_check_namespace_plan? } },
-              presence: { if: proc { ::Gitlab::CurrentSettings.should_check_namespace_plan? } }
+    validates :namespace,
+      uniqueness: { unless: proc { ::Gitlab::CurrentSettings.should_check_namespace_plan? } },
+      presence: { if: proc { ::Gitlab::CurrentSettings.should_check_namespace_plan? } }
     validates :next_reconciliation_date, :display_alert_from, presence: true
 
     scope :by_namespace_ids, ->(namespace_ids) { where(namespace_id: namespace_ids) }

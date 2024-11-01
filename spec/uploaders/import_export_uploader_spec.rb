@@ -5,11 +5,25 @@ require 'spec_helper'
 RSpec.describe ImportExportUploader do
   let(:model) { build_stubbed(:import_export_upload) }
   let(:upload) { create(:upload, model: model) }
-  let(:import_export_upload) { ImportExportUpload.new }
+  let(:import_export_upload) { build(:import_export_upload) }
 
   subject { described_class.new(model, :import_file) }
 
   context 'local store' do
+    describe '#move_to_cache' do
+      it 'returns false' do
+        expect(subject.move_to_cache).to be false
+      end
+
+      context 'with project export' do
+        subject { described_class.new(model, :export_file) }
+
+        it 'returns true' do
+          expect(subject.move_to_cache).to be true
+        end
+      end
+    end
+
     describe '#move_to_store' do
       it 'returns true' do
         expect(subject.move_to_store).to be true
@@ -25,12 +39,26 @@ RSpec.describe ImportExportUploader do
     include_context 'with storage', described_class::Store::REMOTE
 
     patterns = {
-      store_dir: %r[import_export_upload/import_file/],
-      upload_path: %r[import_export_upload/import_file/]
+      store_dir: %r{import_export_upload/import_file/},
+      upload_path: %r{import_export_upload/import_file/}
     }
 
     it_behaves_like 'builds correct paths', patterns do
       let(:fixture) { File.join('spec', 'fixtures', 'group_export.tar.gz') }
+    end
+
+    describe '#move_to_cache' do
+      it 'returns false' do
+        expect(subject.move_to_cache).to be false
+      end
+
+      context 'with project export' do
+        subject { described_class.new(model, :export_file) }
+
+        it 'returns true' do
+          expect(subject.move_to_cache).to be false
+        end
+      end
     end
 
     describe '#move_to_store' do

@@ -3,23 +3,30 @@ import {
   GlAlert,
   GlButton,
   GlCollapse,
-  GlDropdown,
-  GlDropdownItem,
+  GlDisclosureDropdown,
   GlIcon,
   GlInfiniteScroll,
   GlModal,
   GlSkeletonLoader,
 } from '@gitlab/ui';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
+import { STATUS_CLOSED, WORKSPACE_GROUP, WORKSPACE_PROJECT } from '~/issues/constants';
+import { fetchPolicies } from '~/lib/graphql';
 import { __, s__ } from '~/locale';
-import { Namespace } from '../constants';
+import { DEFAULT_PAGE_SIZE } from '~/vue_shared/issuable/list/constants';
+import { getIterationPeriod } from '../utils';
+import { CADENCE_AND_DUE_DATE_DESC } from '../constants';
 import groupQuery from '../queries/group_iterations_in_cadence.query.graphql';
 import projectQuery from '../queries/project_iterations_in_cadence.query.graphql';
-
-const pageSize = 20;
+import TimeboxStatusBadge from './timebox_status_badge.vue';
 
 const i18n = Object.freeze({
-  noResults: s__('Iterations|No iterations in cadence.'),
+  noResults: {
+    opened: s__('Iterations|No open iterations.'),
+    closed: s__('Iterations|No closed iterations.'),
+    all: s__('Iterations|No iterations in cadence.'),
+  },
+  addIteration: s__('Iterations|Add iteration'),
   error: __('Error loading iterations'),
 
   deleteCadence: s__('Iterations|Delete cadence'),
@@ -37,15 +44,16 @@ export default {
     GlAlert,
     GlButton,
     GlCollapse,
-    GlDropdown,
-    GlDropdownItem,
+    GlDisclosureDropdown,
     GlIcon,
     GlInfiniteScroll,
     GlModal,
     GlSkeletonLoader,
+    TimeboxStatusBadge,
   },
   apollo: {
     workspace: {
+      fetchPolicy: fetchPolicies.NETWORK_ONLY,
       skip() {
         return !this.expanded;
       },
@@ -60,7 +68,7 @@ export default {
       },
     },
   },
-  inject: ['fullPath', 'canEditCadence', 'namespaceType'],
+  inject: ['fullPath', 'canEditCadence', 'canCreateIteration', 'namespaceType'],
   props: {
     title: {
       type: String,
@@ -84,6 +92,11 @@ export default {
       type: String,
       required: true,
     },
+    showStateBadge: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
   },
   data() {
     return {
@@ -104,11 +117,38 @@ export default {
     };
   },
   computed: {
+    actionItems() {
+      const items = [
+        {
+          text: s__('Iterations|Edit cadence'),
+          action: () => this.goTo('edit'),
+        },
+        {
+          text: i18n.deleteCadence,
+          action: this.showModal,
+          extraAttrs: {
+            'data-testid': 'delete-cadence',
+          },
+        },
+      ];
+
+      if (this.showAddIteration) {
+        items.unshift({
+          text: i18n.addIteration,
+          action: () => this.goTo('newIteration'),
+          extraAttrs: {
+            'data-testid': 'add-cadence',
+          },
+        });
+      }
+
+      return items;
+    },
     query() {
-      if (this.namespaceType === Namespace.Group) {
+      if (this.namespaceType === WORKSPACE_GROUP) {
         return groupQuery;
       }
-      if (this.namespaceType === Namespace.Project) {
+      if (this.namespaceType === WORKSPACE_PROJECT) {
         return projectQuery;
       }
       throw new Error('Must provide a namespaceType');
@@ -117,8 +157,9 @@ export default {
       return {
         fullPath: this.fullPath,
         iterationCadenceId: this.cadenceId,
-        firstPageSize: pageSize,
+        firstPageSize: DEFAULT_PAGE_SIZE,
         state: this.iterationState,
+        sort: this.iterationSortOrder,
       };
     },
     pageInfo() {
@@ -133,24 +174,33 @@ export default {
     loading() {
       return this.$apollo.queries.workspace.loading;
     },
-    editCadence() {
-      return {
-        name: 'edit',
-        params: {
-          cadenceId: getIdFromGraphQLId(this.cadenceId),
-        },
-      };
+    showAddIteration() {
+      return !this.automatic && this.canCreateIteration;
     },
-    newIteration() {
-      return {
-        name: 'newIteration',
-        params: {
-          cadenceId: getIdFromGraphQLId(this.cadenceId),
-        },
-      };
+    showDurationBadget() {
+      return this.automatic && this.durationInWeeks;
+    },
+    iterationSortOrder() {
+      return this.iterationState === STATUS_CLOSED ? CADENCE_AND_DUE_DATE_DESC : null;
     },
   },
+  created() {
+    if (
+      `${this.$router.currentRoute?.query.createdCadenceId}` ===
+      `${getIdFromGraphQLId(this.cadenceId)}`
+    ) {
+      this.expanded = true;
+    }
+  },
   methods: {
+    goTo(name) {
+      this.$router.push({
+        name,
+        params: {
+          cadenceId: getIdFromGraphQLId(this.cadenceId),
+        },
+      });
+    },
     fetchMore() {
       if (this.iterations.length === 0 || !this.hasNextPage || this.loading) {
         return;
@@ -196,51 +246,44 @@ export default {
     focusMenu() {
       this.$refs.menu.$el.focus();
     },
+    getIterationPeriod,
   },
 };
 </script>
-
 <template>
-  <li class="gl-py-0!">
-    <div class="gl-display-flex gl-align-items-center">
+  <li class="!gl-py-0">
+    <div class="gl-flex gl-items-center">
       <gl-button
         variant="link"
-        class="gl-font-weight-bold gl-text-body! gl-py-5! gl-px-3! gl-mr-auto gl-min-w-0"
+        class="gl-mr-auto gl-min-w-0 !gl-px-3 !gl-py-5 gl-font-bold !gl-text-primary"
         :aria-expanded="expanded"
         @click="expanded = !expanded"
       >
         <gl-icon
           name="chevron-right"
-          class="gl-transition-medium"
+          class="gl-transition-all"
           :class="{ 'gl-rotate-90': expanded }"
-        />
-        {{ title }}
+        /><span class="gl-ml-2">{{ title }}</span>
       </gl-button>
-
-      <span v-if="durationInWeeks" class="gl-mr-5 gl-display-none gl-sm-display-inline-block">
+      <span
+        v-if="showDurationBadget"
+        class="gl-mr-5 gl-hidden sm:gl-inline-block"
+        data-testid="duration-badge"
+      >
         <gl-icon name="clock" class="gl-mr-3" />
         {{ n__('Every week', 'Every %d weeks', durationInWeeks) }}</span
       >
-      <gl-dropdown
+      <gl-disclosure-dropdown
         v-if="canEditCadence"
         ref="menu"
-        icon="ellipsis_v"
         category="tertiary"
-        right
-        text-sr-only
+        data-testid="cadence-options-button"
+        icon="ellipsis_v"
+        placement="bottom-end"
         no-caret
-      >
-        <gl-dropdown-item v-if="!automatic" :to="newIteration">
-          {{ s__('Iterations|Add iteration') }}
-        </gl-dropdown-item>
-
-        <gl-dropdown-item :to="editCadence">
-          {{ s__('Iterations|Edit cadence') }}
-        </gl-dropdown-item>
-        <gl-dropdown-item data-testid="delete-cadence" @click="showModal">
-          {{ i18n.deleteCadence }}
-        </gl-dropdown-item>
-      </gl-dropdown>
+        text-sr-only
+        :items="actionItems"
+      />
       <gl-modal
         ref="modal"
         :modal-id="`${cadenceId}-delete-modal`"
@@ -274,11 +317,16 @@ export default {
             <li
               v-for="iteration in iterations"
               :key="iteration.id"
-              class="gl-bg-gray-10 gl-p-5 gl-border-t-solid gl-border-gray-100 gl-border-t-1 gl-list-style-position-inside"
+              class="gl-border-t-1 gl-border-gray-100 gl-bg-gray-10 gl-p-5 gl-border-t-solid"
             >
-              <router-link :to="path(iteration.id)">
-                {{ iteration.title }}
+              <router-link
+                :to="path(iteration.id)"
+                data-testid="iteration-item"
+                :data-qa-title="getIterationPeriod(iteration)"
+              >
+                {{ getIterationPeriod(iteration) }}
               </router-link>
+              <timebox-status-badge v-if="showStateBadge" :state="iteration.state" />
             </li>
           </ol>
           <div v-if="loading" class="gl-p-5">
@@ -286,9 +334,9 @@ export default {
           </div>
         </template>
       </gl-infinite-scroll>
-      <p v-else-if="!loading" class="gl-px-5">
-        {{ i18n.noResults }}
-      </p>
+      <template v-else-if="!loading">
+        <p class="gl-px-7">{{ i18n.noResults[iterationState] }}</p>
+      </template>
     </gl-collapse>
   </li>
 </template>

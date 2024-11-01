@@ -1,19 +1,25 @@
-import { GlButton, GlLink, GlIcon } from '@gitlab/ui';
-import { shallowMount, createLocalVue } from '@vue/test-utils';
+import { GlButton, GlLabel, GlLink, GlIcon, GlTooltip } from '@gitlab/ui';
+import { shallowMount } from '@vue/test-utils';
+import Vue, { nextTick } from 'vue';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
+import VueApollo from 'vue-apollo';
+import createMockApollo from 'helpers/mock_apollo_helper';
 
-import ItemWeight from 'ee/boards/components/issue_card_weight.vue';
-
+import ItemWeight from 'ee_component/issues/components/issue_weight.vue';
+import EpicHealthStatus from 'ee/related_items_tree/components/epic_health_status.vue';
+import IssueHealthStatus from 'ee/related_items_tree/components/issue_health_status.vue';
 import StateTooltip from 'ee/related_items_tree/components/state_tooltip.vue';
 import TreeItemBody from 'ee/related_items_tree/components/tree_item_body.vue';
-
-import { ChildType, ChildState } from 'ee/related_items_tree/constants';
+import { ChildType } from 'ee/related_items_tree/constants';
 import createDefaultStore from 'ee/related_items_tree/store';
 import * as epicUtils from 'ee/related_items_tree/utils/epic_utils';
 import ItemDueDate from '~/boards/components/issue_due_date.vue';
+import isShowingLabelsQuery from '~/graphql_shared/client/is_showing_labels.query.graphql';
 import { PathIdSeparator } from '~/related_issues/constants';
-import ItemAssignees from '~/vue_shared/components/issue/issue_assignees.vue';
-import ItemMilestone from '~/vue_shared/components/issue/issue_milestone.vue';
+import ItemAssignees from '~/issuable/components/issue_assignees.vue';
+import ItemMilestone from '~/issuable/components/issue_milestone.vue';
+import { STATUS_CLOSED, STATUS_OPEN } from '~/issues/constants';
 
 import {
   mockParentItem,
@@ -28,10 +34,11 @@ import {
   mockEpicMeta3,
 } from '../mock_data';
 
-const localVue = createLocalVue();
-localVue.use(Vuex);
+Vue.use(Vuex);
+Vue.use(VueApollo);
 
 let mockItem;
+let store;
 
 const createIssueItem = (mockIssue = mockIssue1) => {
   return {
@@ -39,6 +46,7 @@ const createIssueItem = (mockIssue = mockIssue1) => {
     type: ChildType.Issue,
     pathIdSeparator: PathIdSeparator.Issue,
     assignees: epicUtils.extractIssueAssignees(mockIssue.assignees),
+    labels: epicUtils.extractLabels(mockIssue.labels),
   };
 };
 
@@ -48,44 +56,65 @@ const createEpicItem = (mockEpic = mockOpenEpic, mockEpicMeta = mockEpicMeta1) =
     type: ChildType.Epic,
     pathIdSeparator: PathIdSeparator.Epic,
     ...mockEpicMeta,
+    labels: epicUtils.extractLabels(mockEpic.labels),
   };
-};
-
-const createComponent = (parentItem = mockParentItem, item = mockItem) => {
-  const store = createDefaultStore();
-  const children = epicUtils.processQueryResponse(mockQueryResponse.data.group);
-
-  store.dispatch('setInitialParentItem', mockParentItem);
-  store.dispatch('setInitialConfig', mockInitialConfig);
-  store.dispatch('setItemChildren', {
-    parentItem: mockParentItem,
-    isSubItem: false,
-    children,
-  });
-  store.dispatch('setItemChildrenFlags', {
-    isSubItem: false,
-    children,
-  });
-
-  return shallowMount(TreeItemBody, {
-    localVue,
-    store,
-    propsData: {
-      parentItem,
-      item,
-    },
-  });
 };
 
 describe('RelatedItemsTree', () => {
   describe('TreeItemBody', () => {
     let wrapper;
+    const mockApollo = createMockApollo();
 
-    const findCountBadge = () => wrapper.find({ ref: 'countBadge' });
-    const findIssueHealthStatus = () => wrapper.find('[data-testid="issue-health-status"]');
-    const findEpicHealthStatus = () => wrapper.find('[data-testid="epic-health-status"]');
+    const createComponent = ({
+      parentItem = mockParentItem,
+      item = mockItem,
+      isShowingLabels = true,
+    } = {}) => {
+      store = createDefaultStore();
+      const children = epicUtils.processQueryResponse(mockQueryResponse.data.group);
+
+      store.dispatch('setInitialParentItem', mockParentItem);
+      store.dispatch('setInitialConfig', mockInitialConfig);
+      store.dispatch('setItemChildren', {
+        parentItem: mockParentItem,
+        isSubItem: false,
+        children,
+      });
+      store.dispatch('setItemChildrenFlags', {
+        isSubItem: false,
+        children,
+      });
+      mockApollo.clients.defaultClient.cache.writeQuery({
+        query: isShowingLabelsQuery,
+        data: {
+          isShowingLabels,
+        },
+      });
+
+      wrapper = shallowMount(TreeItemBody, {
+        apolloProvider: mockApollo,
+        store,
+        propsData: {
+          parentItem,
+          item,
+        },
+      });
+    };
+
+    const findStateTooltip = () => wrapper.findAllComponents(StateTooltip);
+    const findRemoveButton = () => wrapper.findComponent(GlButton);
+    const findChildLabels = () => wrapper.findAllComponents(GlLabel);
+    const findTooltip = () => wrapper.findComponent(GlTooltip);
+    const findItemMilestone = () => wrapper.findComponent(ItemMilestone);
+    const findItemAssignees = () => wrapper.findComponent(ItemAssignees);
+    const findAllIcons = () => wrapper.findAllComponents(GlIcon);
+    const findCountBadge = () => wrapper.findComponent({ ref: 'countBadge' });
+    const findEpicHealthStatus = () => wrapper.findComponent(EpicHealthStatus);
+    const findIssueHealthStatus = () => wrapper.findComponent(IssueHealthStatus);
+    const findIssueIcon = () => wrapper.findComponent({ ref: 'stateIconMd' });
+    const findLink = () => wrapper.findComponent(GlLink);
     const enableHealthStatus = () => {
-      wrapper.vm.$store.commit('SET_INITIAL_CONFIG', {
+      store.commit('SET_INITIAL_CONFIG', {
         ...mockInitialConfig,
         allowIssuableHealthStatus: true,
       });
@@ -93,151 +122,171 @@ describe('RelatedItemsTree', () => {
 
     beforeEach(() => {
       mockItem = createIssueItem();
-      wrapper = createComponent();
+      createComponent();
     });
 
-    afterEach(() => {
-      wrapper.destroy();
-    });
-
-    describe('computed', () => {
+    describe('Component state', () => {
       describe('itemReference', () => {
-        it('returns value of `item.reference` prop', () => {
-          expect(wrapper.vm.itemReference).toBe(mockItem.reference);
+        it('renders value of `item.reference` prop in tooltip path', () => {
+          expect(findStateTooltip().at(0).props('path')).toBe(mockItem.reference);
         });
       });
 
-      describe('itemWebPath', () => {
+      describe('WebPath', () => {
         const mockPath = '/foo/bar';
 
-        it('returns value of `item.path`', () => {
-          wrapper.setProps({
+        it('renders value of `item.path` for a link', () => {
+          createComponent({
             item: { ...mockItem, path: mockPath, webPath: undefined },
           });
 
-          return wrapper.vm.$nextTick(() => {
-            expect(wrapper.vm.itemWebPath).toBe(mockPath);
-          });
+          expect(findLink().attributes('href')).toBe(mockPath);
         });
 
-        it('returns value of `item.webPath` when `item.path` is undefined', () => {
-          wrapper.setProps({
-            item: { ...mockItem, path: undefined, webPath: mockPath },
+        it('renders value of `item.webPath` when `item.path` is undefined for a link', () => {
+          createComponent({
+            item: { ...mockItem, path: mockPath, webPath: undefined },
           });
 
-          return wrapper.vm.$nextTick(() => {
-            expect(wrapper.vm.itemWebPath).toBe(mockPath);
-          });
+          expect(findLink().attributes('href')).toBe(mockPath);
         });
       });
 
       describe('isOpen', () => {
-        it('returns true when `item.state` value is `opened`', () => {
-          wrapper.setProps({
-            item: { ...mockItem, state: ChildState.Open },
+        it('correctly sets icon name attribute when `item.state` value is `opened`', () => {
+          createComponent({
+            item: { ...mockItem, state: STATUS_OPEN },
           });
 
-          return wrapper.vm.$nextTick(() => {
-            expect(wrapper.vm.isOpen).toBe(true);
+          expect(findIssueIcon().attributes('name')).toBe('issues');
+        });
+      });
+
+      describe('isBlocked', () => {
+        it('correctly sets icon name attribute entity-blocked when `item.blocked` value is `true`', () => {
+          createComponent({
+            item: { ...mockItem, blocked: true },
           });
+
+          expect(findIssueIcon().attributes('name')).toBe('entity-blocked');
         });
       });
 
       describe('isClosed', () => {
-        it('returns true when `item.state` value is `closed`', () => {
-          wrapper.setProps({
-            item: { ...mockItem, state: ChildState.Closed },
+        it('correctly sets icon name attribute when `item.state` value is `closed`', () => {
+          createComponent({
+            item: { ...mockItem, state: STATUS_CLOSED },
           });
 
-          return wrapper.vm.$nextTick(() => {
-            expect(wrapper.vm.isClosed).toBe(true);
-          });
+          expect(findIssueIcon().attributes('name')).toBe('issue-closed');
         });
       });
 
-      describe('hasMilestone', () => {
-        it('returns true when `item.milestone` is defined and has values', () => {
-          expect(wrapper.vm.hasMilestone).toBe(true);
+      describe('milestones', () => {
+        it('renders milestone component `item.milestone` is defined and has values', () => {
+          expect(findItemMilestone().exists()).toBe(true);
         });
       });
 
-      describe('hasAssignees', () => {
-        it('returns true when `item.assignees` is defined and has values', () => {
-          expect(wrapper.vm.hasAssignees).toBe(true);
+      describe('assignees', () => {
+        it('renders assignees component when assignees defined and has values', () => {
+          expect(findItemAssignees().exists()).toBe(true);
         });
       });
 
-      describe('stateText', () => {
-        it('returns string `Opened` when `item.state` value is `opened`', () => {
-          wrapper.setProps({
-            item: { ...mockItem, state: ChildState.Open },
-          });
+      describe('when toggling labels on', () => {
+        it('renders labels `item.labels` is defined and has values', async () => {
+          createComponent({ isShowingLabels: true });
 
-          return wrapper.vm.$nextTick(() => {
-            expect(wrapper.vm.stateText).toBe('Opened');
-          });
-        });
+          await nextTick();
 
-        it('returns string `Closed` when `item.state` value is `closed`', () => {
-          wrapper.setProps({
-            item: { ...mockItem, state: ChildState.Closed },
-          });
+          const labels = findChildLabels();
 
-          return wrapper.vm.$nextTick(() => {
-            expect(wrapper.vm.stateText).toBe('Closed');
-          });
+          expect(labels).toHaveLength(1);
+
+          const firstLabel = labels.at(0);
+
+          expect(firstLabel.props('backgroundColor')).toBe(mockIssue1.labels.nodes[0].color);
+          expect(firstLabel.props('description')).toBe(mockIssue1.labels.nodes[0].description);
+          expect(firstLabel.props('title')).toBe(mockIssue1.labels.nodes[0].title);
         });
       });
 
-      describe('stateIconClass', () => {
-        it('returns string `issue-token-state-icon-open gl-text-green-500` when `item.state` value is `opened`', () => {
-          wrapper.setProps({
-            item: { ...mockItem, state: ChildState.Open },
-          });
+      describe('when toggling labels off', () => {
+        it('does not render labels when `item.labels` is defined and has values', async () => {
+          createComponent({ isShowingLabels: false });
 
-          return wrapper.vm.$nextTick(() => {
-            expect(wrapper.vm.stateIconClass).toBe('issue-token-state-icon-open gl-text-green-500');
-          });
-        });
+          await nextTick();
 
-        it('returns string `issue-token-state-icon-closed gl-text-blue-500` when `item.state` value is `closed`', () => {
-          wrapper.setProps({
-            item: { ...mockItem, state: ChildState.Closed },
-          });
-
-          return wrapper.vm.$nextTick(() => {
-            expect(wrapper.vm.stateIconClass).toBe(
-              'issue-token-state-icon-closed gl-text-blue-500',
-            );
-          });
+          expect(findChildLabels()).toHaveLength(0);
         });
       });
 
-      describe('itemId', () => {
-        it('returns string containing item id', () => {
-          expect(wrapper.vm.itemId).toBe('8');
+      describe('state text', () => {
+        it('renders `Created` aria label for an icon when `item.state` value is `created`', () => {
+          createComponent({
+            item: { ...mockItem, state: STATUS_OPEN },
+          });
+
+          expect(findIssueIcon().props('ariaLabel')).toBe('Created');
+        });
+
+        it('renders `Closed` aria label for an icon when `item.state` value is `closed`', () => {
+          createComponent({
+            item: { ...mockItem, state: STATUS_CLOSED },
+          });
+
+          expect(findIssueIcon().props('ariaLabel')).toBe('Closed');
         });
       });
 
-      describe('itemPath', () => {
-        it('returns string containing item path', () => {
-          expect(wrapper.vm.itemPath).toBe('gitlab-org/gitlab-shell');
+      describe('icons', () => {
+        it('applies correct icon styling when `item.state` value is `opened`', () => {
+          createComponent({
+            item: { ...mockItem, state: STATUS_OPEN },
+          });
+
+          expect(findIssueIcon().attributes('class')).toContain(
+            'issue-token-state-icon-open gl-text-green-500',
+          );
+        });
+
+        it('applies correct icon styling when `item.blocked` value is `true`', () => {
+          createComponent({
+            item: { ...mockItem, blocked: true },
+          });
+
+          expect(findIssueIcon().attributes('class')).toContain('gl-text-red-500');
+        });
+
+        it('applies correct icon styling when `item.state` value is `closed`', () => {
+          createComponent({
+            item: { ...mockItem, state: STATUS_CLOSED },
+          });
+
+          expect(findIssueIcon().attributes('class')).toContain(
+            'issue-token-state-icon-closed gl-text-blue-500',
+          );
+        });
+      });
+
+      describe('itemHierarchy', () => {
+        it('renders correct tooltip path', () => {
+          expect(findStateTooltip().at(0).props('path')).toBe('gitlab-org/gitlab-shell#8');
         });
       });
 
       describe('computedPath', () => {
-        it('returns value of `itemWebPath` when it is defined', () => {
-          expect(wrapper.vm.computedPath).toBe(mockItem.webPath);
+        it('renders `itemWebPath` as tooltip path when path it is defined', () => {
+          expect(findLink().attributes('href')).toBe(mockItem.webPath);
         });
 
-        it('returns `null` when `itemWebPath` is empty', () => {
-          wrapper.setProps({
+        it('does not render href when both `path` and `itemWebPath` are not defined', () => {
+          createComponent({
             item: { ...mockItem, webPath: '' },
           });
 
-          return wrapper.vm.$nextTick(() => {
-            expect(wrapper.vm.computedPath).toBeNull();
-          });
+          expect(findLink().attributes('href')).toBeUndefined();
         });
       });
 
@@ -248,12 +297,12 @@ describe('RelatedItemsTree', () => {
       `(`when dependent on item type`, ({ createItem, isEpic, itemType }) => {
         beforeEach(() => {
           mockItem = createItem();
-          wrapper = createComponent();
+          createComponent();
         });
 
         describe('isEpic', () => {
-          it(`returns ${isEpic} when item type is ${itemType}`, () => {
-            expect(wrapper.vm.isEpic).toBe(isEpic);
+          it(`renders tooltip when item type is ${itemType}`, () => {
+            expect(findTooltip().exists()).toBe(isEpic);
           });
         });
       });
@@ -270,30 +319,45 @@ describe('RelatedItemsTree', () => {
         });
 
         describe('stateIconName', () => {
-          it(`returns string \`${stateIconName}\` when ${testDesc}`, async () => {
-            wrapper.setProps({
+          it(`renders \`${stateIconName}\` as icon name when ${testDesc}`, () => {
+            createComponent({
               item: mockItem,
             });
 
-            await wrapper.vm.$nextTick();
-
-            expect(wrapper.vm.stateIconName).toBe(stateIconName);
+            expect(findIssueIcon().props('name')).toBe(stateIconName);
           });
         });
       });
     });
 
-    describe('methods', () => {
-      describe('handleRemoveClick', () => {
+    describe('interactions', () => {
+      describe('removing', () => {
         it('calls `setRemoveItemModalProps` action with params `parentItem` and `item`', () => {
-          jest.spyOn(wrapper.vm, 'setRemoveItemModalProps');
+          jest.spyOn(store, 'dispatch');
+          findRemoveButton().vm.$emit('click');
 
-          wrapper.vm.handleRemoveClick();
-
-          expect(wrapper.vm.setRemoveItemModalProps).toHaveBeenCalledWith({
+          expect(store.dispatch).toHaveBeenCalledWith('setRemoveItemModalProps', {
             parentItem: mockParentItem,
             item: mockItem,
           });
+        });
+      });
+
+      describe.each`
+        createItem         | expectedFilterUrl                                         | itemType
+        ${createEpicItem}  | ${`${mockInitialConfig.epicsWebUrl}?label_name[]=Label`}  | ${'epic'}
+        ${createIssueItem} | ${`${mockInitialConfig.issuesWebUrl}?label_name[]=Label`} | ${'issue'}
+      `('labels', ({ createItem, expectedFilterUrl, itemType }) => {
+        beforeEach(() => {
+          mockItem = createItem();
+          createComponent({
+            item: createItem(),
+            isShowingLabels: true,
+          });
+        });
+
+        it(`label target for ${itemType} should be ${expectedFilterUrl}`, () => {
+          expect(findChildLabels().at(0).props('target')).toBe(expectedFilterUrl);
         });
       });
     });
@@ -308,76 +372,97 @@ describe('RelatedItemsTree', () => {
       });
 
       it('renders item state icon for large screens', () => {
-        const statusIcon = wrapper.findAll(GlIcon).at(0);
-
-        expect(statusIcon.props('name')).toBe('issues');
+        expect(findAllIcons().at(0).props('name')).toBe('issues');
       });
 
       it('renders item state tooltip for large screens', () => {
-        const stateTooltip = wrapper.findAll(StateTooltip).at(0);
-
-        expect(stateTooltip.props('state')).toBe(mockItem.state);
+        expect(findStateTooltip().at(0).props('state')).toBe(mockItem.state);
       });
 
       it('renders item path in tooltip for large screens', () => {
-        const stateTooltip = wrapper.findAll(StateTooltip).at(0);
+        const path = 'gitlab-org/gitlab-shell#8';
 
-        const { itemPath, itemId } = wrapper.vm;
-        const path = itemPath + mockItem.pathIdSeparator + itemId;
-
-        expect(stateTooltip.props('path')).toBe(path);
+        expect(findStateTooltip().at(0).props('path')).toBe(path);
         expect(path).toContain('gitlab-org/gitlab-shell');
       });
 
       it('renders confidential icon when `item.confidential` is true', () => {
-        const confidentialIcon = wrapper.findAll(GlIcon).at(1);
+        const confidentialIcon = findAllIcons().at(1);
 
         expect(confidentialIcon.isVisible()).toBe(true);
         expect(confidentialIcon.props('name')).toBe('eye-slash');
       });
 
       it('renders item link', () => {
-        const link = wrapper.find(GlLink);
-
-        expect(link.attributes('href')).toBe(mockItem.webPath);
-        expect(link.text()).toBe(mockItem.title);
+        expect(findLink().attributes('href')).toBe(mockItem.webPath);
+        expect(findLink().text()).toBe(mockItem.title);
       });
 
       it('renders item state tooltip for medium and small screens', () => {
-        const stateTooltip = wrapper.findAll(StateTooltip).at(0);
-
-        expect(stateTooltip.props('state')).toBe(mockItem.state);
+        expect(findStateTooltip().at(0).props('state')).toBe(mockItem.state);
       });
 
       it('renders item milestone when it has milestone', () => {
-        const milestone = wrapper.find(ItemMilestone);
-
-        expect(milestone.isVisible()).toBe(true);
+        expect(findItemMilestone().isVisible()).toBe(true);
       });
 
       it('renders item due date when it has due date', () => {
-        const dueDate = wrapper.find(ItemDueDate);
+        const dueDate = wrapper.findComponent(ItemDueDate);
 
         expect(dueDate.isVisible()).toBe(true);
       });
 
+      it('does not render red icon for overdue issue that is closed', () => {
+        createComponent({
+          item: {
+            ...mockItem,
+            closedAt: '2018-12-01T00:00:00.00Z',
+          },
+        });
+
+        expect(wrapper.findComponent(ItemDueDate).props('closed')).toBe(true);
+      });
+
       it('renders item weight when it has weight', () => {
-        const weight = wrapper.find(ItemWeight);
+        const weight = wrapper.findComponent(ItemWeight);
 
         expect(weight.isVisible()).toBe(true);
       });
 
-      it('renders item assignees when it has assignees', () => {
-        const assignees = wrapper.find(ItemAssignees);
+      it('renders item weight when it has weight of 0', () => {
+        createComponent({
+          item: {
+            ...mockItem,
+            weight: 0,
+          },
+        });
 
-        expect(assignees.isVisible()).toBe(true);
+        const weight = wrapper.findComponent(ItemWeight);
+
+        expect(weight.isVisible()).toBe(true);
+        expect(weight.props('weight')).toBe(0);
       });
 
-      it('renders item remove button when `item.userPermissions.adminEpic` is true', () => {
-        const removeButton = wrapper.find(GlButton);
+      it('renders item assignees when it has assignees', () => {
+        expect(findItemAssignees().isVisible()).toBe(true);
+      });
 
-        expect(removeButton.isVisible()).toBe(true);
-        expect(removeButton.attributes('title')).toBe('Remove');
+      it('renders remove button when item is issue and user can admin relation', () => {
+        mockItem = createIssueItem();
+        mockParentItem.userPermissions.canAdminRelation = true;
+
+        createComponent();
+
+        expect(findRemoveButton().isVisible()).toBe(true);
+      });
+
+      it('renders remove button when item is epic and user can read relation', () => {
+        mockItem = createEpicItem();
+        mockParentItem.userPermissions.canReadRelation = true;
+
+        createComponent();
+
+        expect(findRemoveButton().isVisible()).toBe(true);
       });
 
       describe.each`
@@ -387,7 +472,7 @@ describe('RelatedItemsTree', () => {
       `('issue count badge', ({ createItem, countBadgeExists, itemType }) => {
         beforeEach(() => {
           mockItem = createItem();
-          wrapper = createComponent();
+          createComponent();
         });
 
         it(`${
@@ -403,7 +488,7 @@ describe('RelatedItemsTree', () => {
 
           enableHealthStatus();
 
-          await wrapper.vm.$nextTick();
+          await nextTick();
 
           expect(findIssueHealthStatus().exists()).toBe(true);
         });
@@ -415,7 +500,7 @@ describe('RelatedItemsTree', () => {
         `("for '$mockIssue.state' issue", ({ mockIssue, showHealthStatus }) => {
           beforeEach(() => {
             mockItem = createIssueItem(mockIssue);
-            wrapper = createComponent();
+            createComponent();
             enableHealthStatus();
           });
 
@@ -437,7 +522,7 @@ describe('RelatedItemsTree', () => {
             beforeEach(() => {
               mockItem = createEpicItem(mockEpic, mockEpicMeta);
 
-              wrapper = createComponent();
+              createComponent();
               enableHealthStatus();
             });
 

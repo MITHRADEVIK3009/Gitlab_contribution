@@ -2,14 +2,14 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Geo::Oauth::Session, :geo do
+RSpec.describe Gitlab::Geo::Oauth::Session, :geo, feature_category: :geo_replication do
   include EE::GeoHelpers
 
   # This spec doesn't work with a relative_url_root https://gitlab.com/gitlab-org/gitlab/issues/11261
   let!(:primary_node) { create(:geo_node, :primary, url: 'http://primary') }
   let(:secondary_node) { create(:geo_node) }
   let(:oauth_application) { secondary_node.oauth_application }
-  let(:access_token) { create(:doorkeeper_access_token, application: oauth_application) }
+  let(:access_token) { create(:oauth_access_token, application: oauth_application) }
 
   before do
     stub_current_geo_node(secondary_node)

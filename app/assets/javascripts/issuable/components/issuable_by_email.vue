@@ -9,6 +9,7 @@ import {
   GlFormInputGroup,
   GlIcon,
 } from '@gitlab/ui';
+import { TYPE_ISSUE } from '~/issues/constants';
 import axios from '~/lib/utils/axios_utils';
 import { sprintf, __ } from '~/locale';
 import ModalCopyButton from '~/vue_shared/components/modal_copy_button.vue';
@@ -36,7 +37,7 @@ export default {
       default: null,
     },
     issuableType: {
-      default: 'issue',
+      default: TYPE_ISSUE,
     },
     emailsHelpPagePath: {
       default: '',
@@ -54,8 +55,7 @@ export default {
   data() {
     return {
       email: this.initialEmail,
-      // eslint-disable-next-line @gitlab/require-i18n-strings
-      issuableName: this.issuableType === 'issue' ? 'issue' : 'merge request',
+      issuableName: this.issuableType === TYPE_ISSUE ? __('issue') : __('merge request'),
     };
   },
   computed: {
@@ -66,7 +66,6 @@ export default {
       const body = sprintf(__('Enter the %{name} description'), {
         name: this.issuableName,
       });
-      // eslint-disable-next-line @gitlab/require-i18n-strings
       return `mailto:${this.email}?subject=${subject}&body=${body}`;
     },
   },
@@ -166,7 +165,7 @@ export default {
         </gl-sprintf>
       </p>
       <template #modal-footer>
-        <gl-button category="secondary" @click="cancelHandler">{{ s__('Cancel') }}</gl-button>
+        <gl-button category="secondary" @click="cancelHandler">{{ __('Cancel') }}</gl-button>
       </template>
     </gl-modal>
   </div>

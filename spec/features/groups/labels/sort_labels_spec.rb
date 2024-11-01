@@ -2,7 +2,9 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Sort labels', :js do
+RSpec.describe 'Sort labels', :js, feature_category: :team_planning do
+  include ListboxHelpers
+
   let(:user) { create(:user) }
   let(:group) { create(:group) }
   let!(:label1) { create(:group_label, title: 'Foo', description: 'Lorem ipsum', group: group) }
@@ -20,29 +22,29 @@ RSpec.describe 'Sort labels', :js do
 
     # assert default sorting
     within '.other-labels' do
-      expect(page.all('.label-list-item').first.text).to include('Bar')
-      expect(page.all('.label-list-item').last.text).to include('Foo')
+      expect(page.all('.js-label-list-item').first.text).to include('Bar')
+      expect(page.all('.js-label-list-item').last.text).to include('Foo')
     end
   end
 
   it 'sorts by date' do
     click_button 'Name'
 
-    sort_options = find('ul.dropdown-menu-sort li').all('a').collect(&:text)
+    expect_listbox_items([
+      'Name',
+      'Name, descending',
+      'Last created',
+      'Oldest created',
+      'Updated date',
+      'Oldest updated'
+    ])
 
-    expect(sort_options[0]).to eq('Name')
-    expect(sort_options[1]).to eq('Name, descending')
-    expect(sort_options[2]).to eq('Last created')
-    expect(sort_options[3]).to eq('Oldest created')
-    expect(sort_options[4]).to eq('Last updated')
-    expect(sort_options[5]).to eq('Oldest updated')
-
-    click_link 'Name, descending'
+    select_listbox_item('Name, descending')
 
     # assert default sorting
     within '.other-labels' do
-      expect(page.all('.label-list-item').first.text).to include('Foo')
-      expect(page.all('.label-list-item').last.text).to include('Bar')
+      expect(page.all('.js-label-list-item').first.text).to include('Foo')
+      expect(page.all('.js-label-list-item').last.text).to include('Bar')
     end
   end
 end

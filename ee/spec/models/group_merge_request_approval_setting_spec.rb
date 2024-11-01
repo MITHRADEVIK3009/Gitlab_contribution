@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe GroupMergeRequestApprovalSetting do
+RSpec.describe GroupMergeRequestApprovalSetting, feature_category: :compliance_managment do
   describe 'Associations' do
     it { is_expected.to belong_to :group }
   end
@@ -10,25 +10,15 @@ RSpec.describe GroupMergeRequestApprovalSetting do
   describe 'Validations' do
     let_it_be(:setting) { create(:group_merge_request_approval_setting) }
 
-    subject { setting }
+    subject(:approval_setting) { setting }
 
     it { is_expected.to validate_presence_of(:group) }
-    it { is_expected.not_to allow_value(nil).for(:allow_author_approval) }
-    it { is_expected.to allow_value(true, false).for(:allow_author_approval) }
-    it { is_expected.not_to allow_value(nil).for(:allow_committer_approval) }
-    it { is_expected.to allow_value(true, false).for(:allow_committer_approval) }
-    it { is_expected.not_to allow_value(nil).for(:allow_overrides_to_approver_list_per_merge_request) }
-    it { is_expected.to allow_value(true, false).for(:allow_overrides_to_approver_list_per_merge_request) }
-    it { is_expected.not_to allow_value(nil).for(:retain_approvals_on_push) }
-    it { is_expected.to allow_value(true, false).for(:retain_approvals_on_push) }
-    it { is_expected.not_to allow_value(nil).for(:require_password_to_approve) }
-    it { is_expected.to allow_value(true, false).for(:require_password_to_approve) }
   end
 
   describe '.find_or_initialize_by_group' do
     let_it_be(:group) { create(:group) }
 
-    subject { described_class.find_or_initialize_by_group(group) }
+    subject(:approval_setting_for_group) { described_class.find_or_initialize_by_group(group) }
 
     context 'with no existing setting' do
       it { is_expected.to be_a_new_record }
@@ -38,6 +28,49 @@ RSpec.describe GroupMergeRequestApprovalSetting do
       let_it_be(:setting) { create(:group_merge_request_approval_setting, group: group) }
 
       it { is_expected.to eq(setting) }
+    end
+  end
+
+  describe 'require authentication for approval' do
+    let(:setting) { build(:group_merge_request_approval_setting) }
+
+    it 'sets require_reauthentication_to_approve along with require_password_to_approve' do
+      setting.require_password_to_approve = false
+
+      expect(setting.require_reauthentication_to_approve).to be_falsy
+      expect(setting.require_password_to_approve).to be_falsy
+
+      setting.require_password_to_approve = true
+
+      expect(setting.require_reauthentication_to_approve).to be_truthy
+      expect(setting.require_password_to_approve).to be_truthy
+
+      setting.save!
+      setting.reload
+
+      # persisted the change
+      expect(setting.require_reauthentication_to_approve).to be_truthy
+      expect(setting.require_password_to_approve).to be_truthy
+    end
+
+    it 'sets require_password_to_approve along with require_reauthentication_to_approve' do
+      setting.require_reauthentication_to_approve = false
+
+      expect(setting.require_reauthentication_to_approve).to be_falsy
+      expect(setting.require_password_to_approve).to be_falsy
+
+      setting.require_reauthentication_to_approve = true
+
+      expect(setting.require_password_to_approve).to be_truthy
+      expect(setting.require_reauthentication_to_approve).to be_truthy
+
+      expect(setting).to be_valid
+      setting.save!
+      setting.reload
+
+      # persisted the change
+      expect(setting.require_password_to_approve).to be_truthy
+      expect(setting.require_reauthentication_to_approve).to be_truthy
     end
   end
 end

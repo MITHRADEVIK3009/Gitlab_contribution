@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 require 'spec_helper'
 
-RSpec.describe 'getting Alert Management Integrations' do
+RSpec.describe 'getting Alert Management Integrations', feature_category: :incident_management do
   include ::Gitlab::Routing.url_helpers
   include GraphqlHelpers
 
@@ -43,9 +43,7 @@ RSpec.describe 'getting Alert Management Integrations' do
         post_graphql(query, current_user: current_user)
       end
 
-      it_behaves_like 'a working graphql query'
-
-      specify { expect(integrations).to be_nil }
+      it_behaves_like 'a working graphql query that returns no data'
     end
 
     context 'with project permissions' do
@@ -54,7 +52,7 @@ RSpec.describe 'getting Alert Management Integrations' do
         post_graphql(query, current_user: current_user)
       end
 
-      it_behaves_like 'a working graphql query'
+      it_behaves_like 'a working graphql query that returns data'
 
       specify { expect(integrations.size).to eq(3) }
 

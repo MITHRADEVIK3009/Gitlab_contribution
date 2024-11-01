@@ -8,6 +8,8 @@ class Projects::Quality::TestCasesController < Projects::ApplicationController
   before_action :authorize_create_test_case!, only: [:new]
 
   feature_category :quality_management
+  urgency :low, [:index]
+  urgency :default, [:new, :show]
 
   def index
     respond_to do |format|
@@ -26,7 +28,7 @@ class Projects::Quality::TestCasesController < Projects::ApplicationController
                   .execute
                   .iid_in(params[:id])
                   .without_order
-                  .first
+                  .take! # rubocop: disable CodeReuse/ActiveRecord
 
     serializer = IssueSerializer.new(current_user: current_user, project: project)
 

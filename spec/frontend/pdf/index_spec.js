@@ -1,62 +1,37 @@
-import Vue from 'vue';
-
+import { shallowMount } from '@vue/test-utils';
+import { GlobalWorkerOptions } from 'pdfjs-dist/legacy/build/pdf';
 import { FIXTURES_PATH } from 'spec/test_constants';
 import PDFLab from '~/pdf/index.vue';
 
-jest.mock('pdfjs-dist/webpack', () => {
-  return { default: jest.requireActual('pdfjs-dist/build/pdf') };
-});
+describe('PDFLab component', () => {
+  let wrapper;
 
-const pdf = `${FIXTURES_PATH}/blob/pdf/test.pdf`;
-
-const Component = Vue.extend(PDFLab);
-
-describe('PDF component', () => {
-  let vm;
-
-  const checkLoaded = (done) => {
-    if (vm.loading) {
-      setTimeout(() => {
-        checkLoaded(done);
-      }, 100);
-    } else {
-      done();
-    }
-  };
+  const mountComponent = ({ pdf }) => shallowMount(PDFLab, { propsData: { pdf } });
 
   describe('without PDF data', () => {
-    beforeEach((done) => {
-      vm = new Component({
-        propsData: {
-          pdf: '',
-        },
-      });
-
-      vm.$mount();
-
-      checkLoaded(done);
+    beforeEach(() => {
+      wrapper = mountComponent({ pdf: '' });
     });
 
     it('does not render', () => {
-      expect(vm.$el.tagName).toBeUndefined();
+      expect(wrapper.isVisible()).toBe(false);
     });
   });
 
   describe('with PDF data', () => {
-    beforeEach((done) => {
-      vm = new Component({
-        propsData: {
-          pdf,
-        },
-      });
-
-      vm.$mount();
-
-      checkLoaded(done);
+    beforeEach(() => {
+      wrapper = mountComponent({ pdf: `${FIXTURES_PATH}/blob/pdf/test.pdf` });
     });
 
-    it('renders pdf component', () => {
-      expect(vm.$el.tagName).toBeDefined();
+    it('renders', () => {
+      expect(wrapper.isVisible()).toBe(true);
+    });
+
+    it('gets worker file path from environment var', () => {
+      expect(GlobalWorkerOptions).toEqual({
+        workerPort: null,
+        workerSrc: 'mock/path/pdf.worker.js',
+      });
     });
   });
 });

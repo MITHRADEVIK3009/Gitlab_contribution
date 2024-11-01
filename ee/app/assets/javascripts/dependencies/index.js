@@ -1,27 +1,68 @@
 import Vue from 'vue';
+import { parseBoolean, convertObjectPropsToCamelCase } from '~/lib/utils/common_utils';
 import DependenciesApp from './components/app.vue';
 import createStore from './store';
+import apolloProvider from './graphql/provider';
+import { NAMESPACE_GROUP } from './constants';
 
-export default () => {
+export default (namespaceType) => {
   const el = document.querySelector('#js-dependencies-app');
-  const { endpoint, emptyStateSvgPath, documentationPath, supportDocumentationPath } = el.dataset;
+
+  const {
+    hasDependencies,
+    emptyStateSvgPath,
+    documentationPath,
+    endpoint,
+    licensesEndpoint,
+    exportEndpoint,
+    vulnerabilitiesEndpoint,
+    locationsEndpoint,
+    belowGroupLimit,
+    pageInfo,
+    sbomReportsErrors,
+    latestSuccessfulScanPath,
+    scanFinishedAt,
+    groupFullPath,
+  } = el.dataset;
 
   const store = createStore();
 
+  const provide = {
+    hasDependencies: parseBoolean(hasDependencies),
+    emptyStateSvgPath,
+    documentationPath,
+    endpoint,
+    licensesEndpoint,
+    exportEndpoint,
+    vulnerabilitiesEndpoint,
+    namespaceType,
+    pageInfo: pageInfo ? convertObjectPropsToCamelCase(JSON.parse(pageInfo)) : {},
+    belowGroupLimit: parseBoolean(belowGroupLimit),
+    latestSuccessfulScanPath,
+    scanFinishedAt,
+  };
+
+  if (namespaceType === NAMESPACE_GROUP) {
+    provide.locationsEndpoint = locationsEndpoint;
+    provide.groupFullPath = groupFullPath;
+  }
+
+  const props = {
+    sbomReportsErrors: sbomReportsErrors ? JSON.parse(sbomReportsErrors) : [],
+  };
+
   return new Vue({
     el,
-    store,
+    name: 'DependenciesAppRoot',
     components: {
       DependenciesApp,
     },
+    store,
+    apolloProvider,
+    provide,
     render(createElement) {
       return createElement(DependenciesApp, {
-        props: {
-          endpoint,
-          emptyStateSvgPath,
-          documentationPath,
-          supportDocumentationPath,
-        },
+        props,
       });
     },
   });

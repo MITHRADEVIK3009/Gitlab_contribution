@@ -2,8 +2,9 @@
 
 module RendersNotes
   # rubocop:disable Gitlab/ModuleWithInstanceVariables
-  def prepare_notes_for_rendering(notes, noteable = nil)
+  def prepare_notes_for_rendering(notes)
     preload_noteable_for_regular_notes(notes)
+    preload_note_namespace(notes)
     preload_max_access_for_authors(notes, @project)
     preload_author_status(notes)
     Notes::RenderService.new(current_user).execute(notes)
@@ -14,6 +15,10 @@ module RendersNotes
 
   private
 
+  def preload_note_namespace(notes)
+    ActiveRecord::Associations::Preloader.new(records: notes, associations: :namespace).call
+  end
+
   def preload_max_access_for_authors(notes, project)
     return unless project
 
@@ -22,15 +27,11 @@ module RendersNotes
     project.team.contribution_check_for_user_ids(access)
   end
 
-  # rubocop: disable CodeReuse/ActiveRecord
   def preload_noteable_for_regular_notes(notes)
-    ActiveRecord::Associations::Preloader.new.preload(notes.reject(&:for_commit?), :noteable)
+    ActiveRecord::Associations::Preloader.new(records: notes.reject(&:for_commit?), associations: :noteable).call
   end
-  # rubocop: enable CodeReuse/ActiveRecord
 
-  # rubocop: disable CodeReuse/ActiveRecord
   def preload_author_status(notes)
-    ActiveRecord::Associations::Preloader.new.preload(notes, { author: :status })
+    ActiveRecord::Associations::Preloader.new(records: notes, associations: { author: :status }).call
   end
-  # rubocop: enable CodeReuse/ActiveRecord
 end

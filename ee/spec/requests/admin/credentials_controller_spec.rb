@@ -2,18 +2,27 @@
 
 require 'spec_helper'
 
-RSpec.describe Admin::CredentialsController, type: :request do
+RSpec.describe Admin::CredentialsController, type: :request, feature_category: :user_management do
   include AdminModeHelper
 
   let_it_be(:admin) { create(:admin) }
   let_it_be(:user) { create(:user) }
   let_it_be(:personal_access_token) { create(:personal_access_token, user: user) }
+  let_it_be(:project) { create(:project, :in_group) }
+  let_it_be(:group) { project.group }
+  let_it_be(:project_bot) { create(:user, :project_bot, created_by_id: user.id) }
+  let_it_be(:group_bot) { create(:user, :project_bot, created_by_id: user.id) }
+  let_it_be(:project_member) { create(:project_member, source: project, user: project_bot) }
+  let_it_be(:group_member) { create(:group_member, source: group, user: group_bot) }
+  let_it_be(:project_access_token) { create(:personal_access_token, user: project_bot) }
+  let_it_be(:group_access_token) { create(:personal_access_token, user: group_bot) }
 
   describe 'GET #index' do
     context 'admin user' do
       before do
         login_as(admin)
         enable_admin_mode!(admin)
+        group.add_maintainer(group_bot)
       end
 
       context 'when `credentials_inventory` feature is enabled' do
@@ -27,6 +36,15 @@ RSpec.describe Admin::CredentialsController, type: :request do
           expect(response).to have_gitlab_http_status(:ok)
         end
 
+        it_behaves_like 'internal event tracking' do
+          subject(:admin_credentials_request) { get admin_credentials_path }
+
+          let(:event) { 'visit_compliance_credential_inventory' }
+          let(:user) { admin }
+          let(:project) { nil }
+          let(:namespace) { nil }
+        end
+
         describe 'filtering by type of credential' do
           let_it_be(:personal_access_tokens) { create_list(:personal_access_token, 2, user: user) }
 
@@ -34,7 +52,7 @@ RSpec.describe Admin::CredentialsController, type: :request do
             specify do
               get admin_credentials_path(filter: filter)
 
-              expect(assigns(:credentials)).to match_array(user.personal_access_tokens)
+              expect(assigns(:credentials)).to match_array([user.personal_access_tokens].flatten)
             end
           end
 
@@ -66,6 +84,16 @@ RSpec.describe Admin::CredentialsController, type: :request do
             end
           end
 
+          context 'credential type specified as `resource_access_tokens`' do
+            it 'filters by project and group access tokens' do
+              get admin_credentials_path(filter: 'resource_access_tokens')
+
+              expect(assigns(:credentials)).to match_array(
+                [project_access_token, group_access_token]
+              )
+            end
+          end
+
           context 'credential type specified as `gpg_keys`' do
             it 'filters by gpg keys' do
               gpg_key = create(:gpg_key)
@@ -89,13 +117,13 @@ RSpec.describe Admin::CredentialsController, type: :request do
 
               control = ActiveRecord::QueryRecorder.new(skip_cached: false) do
                 get admin_credentials_path(filter: 'gpg_keys')
-              end.count
+              end
 
               create(:gpg_key, user: new_user, key: GpgHelpers::User2.public_key)
 
               expect do
                 get admin_credentials_path(filter: 'gpg_keys')
-              end.not_to exceed_query_limit(control + 1)
+              end.not_to exceed_query_limit(control).with_threshold(1)
             end
           end
         end
@@ -140,6 +168,18 @@ RSpec.describe Admin::CredentialsController, type: :request do
 
         expect(response).to have_gitlab_http_status(:not_found)
       end
+
+      it do
+        put admin_credential_resource_revoke_path(credential_id: token_id, resource_id: project.id, resource_type: 'Project')
+
+        expect(response).to have_gitlab_http_status(:not_found)
+      end
+
+      it do
+        put admin_credential_resource_revoke_path(credential_id: project_access_token.id, resource_id: project.id, resource_type: 'InvalidType')
+
+        expect(response).to have_gitlab_http_status(:not_found)
+      end
     end
 
     shared_examples_for 'displays the flash success message' do
@@ -148,6 +188,40 @@ RSpec.describe Admin::CredentialsController, type: :request do
 
         expect(response).to redirect_to(admin_credentials_path)
         expect(flash[:notice]).to start_with 'Revoked personal access token '
+      end
+
+      it :aggregate_failures do
+        put admin_credential_resource_revoke_path(credential_id: project_access_token.id, resource_id: project.id, resource_type: 'Project')
+
+        expect(response).to redirect_to(admin_credentials_path)
+        expect(flash[:notice]).to eq "Access token #{project_access_token.name} has been revoked."
+      end
+
+      it :aggregate_failures do
+        put admin_credential_resource_revoke_path(credential_id: group_access_token.id, resource_id: group.id, resource_type: 'Group')
+
+        expect(response).to redirect_to(admin_credentials_path)
+        expect(flash[:notice]).to eq "Access token #{group_access_token.name} has been revoked."
+      end
+
+      context 'when retain_bot_user feature flag is disabled' do
+        before do
+          stub_feature_flags(retain_resource_access_token_user_after_revoke: false)
+        end
+
+        it :aggregate_failures do
+          put admin_credential_resource_revoke_path(credential_id: project_access_token.id, resource_id: project.id, resource_type: 'Project')
+
+          expect(response).to redirect_to(admin_credentials_path)
+          expect(flash[:notice]).to eq "Access token #{project_access_token.name} has been revoked and the bot user has been scheduled for deletion."
+        end
+
+        it :aggregate_failures do
+          put admin_credential_resource_revoke_path(credential_id: group_access_token.id, resource_id: group.id, resource_type: 'Group')
+
+          expect(response).to redirect_to(admin_credentials_path)
+          expect(flash[:notice]).to eq "Access token #{group_access_token.name} has been revoked and the bot user has been scheduled for deletion."
+        end
       end
     end
 
@@ -183,6 +257,7 @@ RSpec.describe Admin::CredentialsController, type: :request do
               allow(Ability).to receive(:allowed?).with(admin, :log_in, :global) { true }
               allow(Ability).to receive(:allowed?).with(admin, :revoke_token, personal_access_token) { false }
               allow(Ability).to receive(:allowed?).with(admin, :update_name, admin).and_call_original
+              allow(Ability).to receive(:allowed?).with(admin, :admin_all_resources, :global).and_call_original
             end
 
             let(:token_id) { personal_access_token.id }

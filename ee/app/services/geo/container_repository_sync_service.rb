@@ -15,6 +15,10 @@ module Geo
     end
 
     def execute
+      # We need this call to avoid possible race condition when new event has come but
+      # the other one still is in process.
+      registry.pending!
+
       try_obtain_lease do
         sync_repository
       end
@@ -22,7 +26,7 @@ module Geo
 
     def sync_repository
       log_info('Marking sync as started')
-      registry.start_sync!
+      registry.start!
 
       Geo::ContainerRepositorySync.new(container_repository).execute
 
@@ -36,13 +40,13 @@ module Geo
     private
 
     def mark_sync_as_successful
-      persisted = registry.finish_sync!
+      persisted = registry.synced!
 
       reschedule_sync unless persisted
     end
 
     def reschedule_sync
-      log_info("Reschedule container sync because a ContainerRepositoryUpdatedEvent was processed during the sync")
+      log_info("Reschedule container sync because an update event was processed during the sync")
 
       Geo::ContainerRepositorySyncWorker.perform_async(container_repository.id)
     end
@@ -50,7 +54,21 @@ module Geo
     def fail_registry_sync!(message, error)
       log_error(message, error)
 
-      registry.fail_sync!(message, error)
+      extra = {
+        container_repository_name: container_repository.name,
+        project_path: container_repository.project.full_path,
+        project_id: container_repository.project_id,
+        primary_api_url: primary_api_url_for_log
+      }
+
+      Gitlab::ErrorTracking.track_exception(error, extra)
+
+      registry.failed!(message: message, error: error)
+    end
+
+    def primary_api_url_for_log
+      Gitlab.config&.geo&.registry_replication&.primary_api_url
+    rescue StandardError
     end
 
     def lease_key
@@ -63,11 +81,9 @@ module Geo
 
     # rubocop: disable CodeReuse/ActiveRecord
     def registry
-      @registry ||= begin
-        Geo::ContainerRepositoryRegistry.find_or_initialize_by(
-          container_repository_id: container_repository.id
-        )
-      end
+      @registry ||= Geo::ContainerRepositoryRegistry.find_or_initialize_by(
+        container_repository_id: container_repository.id
+      )
     end
     # rubocop: enable CodeReuse/ActiveRecord
   end

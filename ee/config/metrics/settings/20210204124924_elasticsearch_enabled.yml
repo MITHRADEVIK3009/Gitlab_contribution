@@ -1,13 +1,10 @@
 ---
-data_category: Optional
+data_category: optional
 key_path: elasticsearch_enabled
 description: Whether Elasticsearch is enabled
-product_section: enablement
-product_stage: enablement
-product_group: group::global search
-product_category: global_search
+product_group: global_search
 value_type: boolean
-status: data_available
+status: active
 time_frame: none
 data_source: system
 distribution:
@@ -15,3 +12,9 @@ distribution:
 tier:
 - premium
 - ultimate
+tiers:
+- premium
+- ultimate
+performance_indicator_type: []
+milestone: "<13.9"
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/54332

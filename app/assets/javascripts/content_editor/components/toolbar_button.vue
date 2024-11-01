@@ -1,21 +1,19 @@
 <script>
 import { GlButton, GlTooltipDirective as GlTooltip } from '@gitlab/ui';
-import { Editor as TiptapEditor } from '@tiptap/vue-2';
+import EditorStateObserver from './editor_state_observer.vue';
 
 export default {
   components: {
     GlButton,
+    EditorStateObserver,
   },
   directives: {
     GlTooltip,
   },
+  inject: ['tiptapEditor'],
   props: {
     iconName: {
       type: String,
-      required: true,
-    },
-    tiptapEditor: {
-      type: TiptapEditor,
       required: true,
     },
     contentType: {
@@ -31,18 +29,46 @@ export default {
       required: false,
       default: '',
     },
-  },
-  computed: {
-    isActive() {
-      return this.tiptapEditor.isActive(this.contentType) && this.tiptapEditor.isFocused;
+    editorCommandParams: {
+      type: Object,
+      required: false,
+      default: undefined,
+    },
+    variant: {
+      type: String,
+      required: false,
+      default: 'default',
+    },
+    category: {
+      type: String,
+      required: false,
+      default: 'tertiary',
+    },
+    size: {
+      type: String,
+      required: false,
+      default: 'small',
+    },
+    showActiveState: {
+      type: Boolean,
+      required: false,
+      default: true,
     },
   },
+  data() {
+    return {
+      isActive: null,
+    };
+  },
   methods: {
+    updateActive({ editor }) {
+      this.isActive = editor.isActive(this.contentType) && editor.isFocused;
+    },
     execute() {
       const { contentType } = this;
 
       if (this.editorCommand) {
-        this.tiptapEditor.chain()[this.editorCommand]().focus().run();
+        this.tiptapEditor.chain()[this.editorCommand](this.editorCommandParams).focus().run();
       }
 
       this.$emit('execute', { contentType });
@@ -51,15 +77,18 @@ export default {
 };
 </script>
 <template>
-  <gl-button
-    v-gl-tooltip
-    category="tertiary"
-    size="small"
-    class="gl-mx-2"
-    :class="{ active: isActive }"
-    :aria-label="label"
-    :title="label"
-    :icon="iconName"
-    @click="execute"
-  />
+  <editor-state-observer @transaction="updateActive">
+    <gl-button
+      v-gl-tooltip
+      :variant="variant"
+      :category="category"
+      :size="size"
+      :class="{ '!gl-bg-gray-100': showActiveState && isActive }"
+      :aria-label="label"
+      :title="label"
+      :icon="iconName"
+      class="gl-mr-2"
+      @click="execute"
+    />
+  </editor-state-observer>
 </template>

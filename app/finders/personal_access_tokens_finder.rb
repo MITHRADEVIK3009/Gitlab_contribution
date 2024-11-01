@@ -17,6 +17,15 @@ class PersonalAccessTokensFinder
     tokens = by_users(tokens)
     tokens = by_impersonation(tokens)
     tokens = by_state(tokens)
+    tokens = by_owner_type(tokens)
+    tokens = by_revoked_state(tokens)
+    tokens = by_created_before(tokens)
+    tokens = by_created_after(tokens)
+    tokens = by_last_used_before(tokens)
+    tokens = by_last_used_after(tokens)
+    tokens = by_search(tokens)
+    tokens = by_organization(tokens)
+    tokens = tokens.allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/436657")
 
     sort(tokens)
   end
@@ -26,10 +35,22 @@ class PersonalAccessTokensFinder
   attr_reader :current_user
 
   def by_current_user(tokens)
-    return tokens if current_user.nil? || current_user.admin?
-    return PersonalAccessToken.none unless Ability.allowed?(current_user, :read_user_personal_access_tokens, params[:user])
+    return tokens if current_user.nil? || current_user.can_admin_all_resources?
+
+    unless Ability.allowed?(current_user, :read_user_personal_access_tokens, params[:user])
+      return PersonalAccessToken.none
+    end
 
     tokens
+  end
+
+  def by_owner_type(tokens)
+    case @params[:owner_type]
+    when 'human'
+      tokens.owner_is_human
+    else
+      tokens
+    end
   end
 
   def by_user(tokens)
@@ -69,10 +90,51 @@ class PersonalAccessTokensFinder
       tokens.active
     when 'inactive'
       tokens.inactive
-    when 'active_or_expired'
-      tokens.not_revoked.expired.or(tokens.active)
     else
       tokens
     end
+  end
+
+  def by_revoked_state(tokens)
+    return tokens unless params.has_key?(:revoked)
+
+    params[:revoked] ? tokens.revoked : tokens.not_revoked
+  end
+
+  def by_created_before(tokens)
+    return tokens unless params[:created_before]
+
+    tokens.created_before(params[:created_before])
+  end
+
+  def by_created_after(tokens)
+    return tokens unless params[:created_after]
+
+    tokens.created_after(params[:created_after])
+  end
+
+  def by_last_used_before(tokens)
+    return tokens unless params[:last_used_before]
+
+    tokens.last_used_before(params[:last_used_before])
+  end
+
+  def by_last_used_after(tokens)
+    return tokens unless params[:last_used_after]
+
+    tokens.last_used_after(params[:last_used_after])
+  end
+
+  def by_search(tokens)
+    return tokens unless params[:search]
+
+    tokens.search(params[:search])
+  end
+
+  def by_organization(tokens)
+    return tokens unless params[:organization]
+    return tokens unless Feature.enabled?('pat_organization_filter', current_user)
+
+    tokens.for_organization(params[:organization])
   end
 end

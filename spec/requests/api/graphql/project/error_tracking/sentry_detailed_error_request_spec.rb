@@ -1,13 +1,13 @@
 # frozen_string_literal: true
 require 'spec_helper'
 
-RSpec.describe 'getting a detailed sentry error' do
+RSpec.describe 'getting a detailed sentry error', feature_category: :observability do
   include GraphqlHelpers
 
   let_it_be(:project) { create(:project, :repository) }
   let_it_be(:project_setting) { create(:project_error_tracking_setting, project: project) }
-  let_it_be(:current_user) { project.owner }
-  let_it_be(:sentry_detailed_error) { build(:detailed_error_tracking_error) }
+  let_it_be(:current_user) { project.first_owner }
+  let_it_be(:sentry_detailed_error) { build(:error_tracking_sentry_detailed_error) }
 
   let(:sentry_gid) { sentry_detailed_error.to_global_id.to_s }
   let(:fields) do
@@ -34,6 +34,8 @@ RSpec.describe 'getting a detailed sentry error' do
 
   context 'when data is loading via reactive cache' do
     before do
+      expect(Gitlab::UsageDataCounters::HLLRedisCounter).not_to receive(:track_event)
+
       post_graphql(query, current_user: current_user)
     end
 
@@ -47,6 +49,10 @@ RSpec.describe 'getting a detailed sentry error' do
       expect_any_instance_of(ErrorTracking::ProjectErrorTrackingSetting)
         .to receive(:issue_details)
         .and_return({ issue: sentry_detailed_error })
+
+      expect(Gitlab::UsageDataCounters::HLLRedisCounter)
+        .to receive(:track_event)
+        .with('error_tracking_view_details', values: current_user.id)
 
       post_graphql(query, current_user: current_user)
     end

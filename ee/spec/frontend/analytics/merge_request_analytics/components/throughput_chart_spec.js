@@ -1,9 +1,15 @@
 import { GlAlert } from '@gitlab/ui';
 import { GlAreaChart } from '@gitlab/ui/dist/charts';
-import { shallowMount, createLocalVue } from '@vue/test-utils';
+import { shallowMount } from '@vue/test-utils';
+import Vue, { nextTick } from 'vue';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
+import VueApollo from 'vue-apollo';
+import createMockApollo from 'helpers/mock_apollo_helper';
+import waitForPromises from 'helpers/wait_for_promises';
 import ThroughputChart from 'ee/analytics/merge_request_analytics/components/throughput_chart.vue';
 import ThroughputStats from 'ee/analytics/merge_request_analytics/components/throughput_stats.vue';
+import throughputChartQueryBuilder from 'ee/analytics/merge_request_analytics/graphql/throughput_chart_query_builder';
 import { THROUGHPUT_CHART_STRINGS } from 'ee/analytics/merge_request_analytics/constants';
 import store from 'ee/analytics/merge_request_analytics/store';
 import ChartSkeletonLoader from '~/vue_shared/components/resizable_chart/skeleton_loader.vue';
@@ -15,9 +21,10 @@ import {
   fullPath,
 } from '../mock_data';
 
-const localVue = createLocalVue();
-localVue.use(Vuex);
+Vue.use(Vuex);
+Vue.use(VueApollo);
 
+const defaultQueryResolver = jest.fn().mockResolvedValue({ data: { throughputChartData: [] } });
 const defaultQueryVariables = {
   assigneeUsername: null,
   authorUsername: null,
@@ -25,51 +32,42 @@ const defaultQueryVariables = {
   labels: null,
 };
 
-const defaultMocks = {
-  $apollo: {
-    queries: {
-      throughputChartData: {},
-    },
-  },
-};
-
 describe('ThroughputChart', () => {
   let wrapper;
 
   function displaysComponent(component, visible) {
-    const element = wrapper.find(component);
+    const element = wrapper.findComponent(component);
 
     expect(element.exists()).toBe(visible);
   }
 
-  function createComponent(options = {}) {
-    const { mocks = defaultMocks } = options;
-    return shallowMount(ThroughputChart, {
-      localVue,
+  function createWrapper({ queryResolver = null } = {}) {
+    const query = throughputChartQueryBuilder(startDate, endDate);
+    const apolloProvider = createMockApollo([[query, queryResolver || defaultQueryResolver]]);
+
+    wrapper = shallowMount(ThroughputChart, {
       store,
-      mocks,
+      apolloProvider,
       provide: {
         fullPath,
       },
-      props: {
+      propsData: {
         startDate,
         endDate,
       },
     });
   }
 
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
+  const findAlert = () => wrapper.findComponent(GlAlert);
 
   describe('default state', () => {
-    beforeEach(() => {
-      wrapper = createComponent();
+    beforeEach(async () => {
+      createWrapper();
+      await waitForPromises();
     });
 
     it('displays the throughput stats component', () => {
-      expect(wrapper.find(ThroughputStats).exists()).toBe(true);
+      expect(wrapper.findComponent(ThroughputStats).exists()).toBe(true);
     });
 
     it('displays the chart title', () => {
@@ -85,8 +83,7 @@ describe('ThroughputChart', () => {
     });
 
     it('displays an empty state message when there is no data', () => {
-      const alert = wrapper.find(GlAlert);
-
+      const alert = findAlert();
       expect(alert.exists()).toBe(true);
       expect(alert.text()).toBe(THROUGHPUT_CHART_STRINGS.NO_DATA);
     });
@@ -101,16 +98,8 @@ describe('ThroughputChart', () => {
   });
 
   describe('while loading', () => {
-    const apolloLoading = {
-      queries: {
-        throughputChartData: {
-          loading: true,
-        },
-      },
-    };
-
     beforeEach(() => {
-      wrapper = createComponent({ mocks: { ...defaultMocks, $apollo: apolloLoading } });
+      createWrapper();
     });
 
     it('displays a skeleton loader', () => {
@@ -127,9 +116,10 @@ describe('ThroughputChart', () => {
   });
 
   describe('with data', () => {
-    beforeEach(() => {
-      wrapper = createComponent();
-      wrapper.setData({ throughputChartData });
+    beforeEach(async () => {
+      const queryResolver = jest.fn().mockResolvedValue({ data: { throughputChartData } });
+      createWrapper({ queryResolver });
+      await waitForPromises();
     });
 
     it('displays the chart', () => {
@@ -146,9 +136,12 @@ describe('ThroughputChart', () => {
   });
 
   describe('with no data in the response', () => {
-    beforeEach(() => {
-      wrapper = createComponent();
-      wrapper.setData({ throughputChartData: throughputChartNoData });
+    beforeEach(async () => {
+      const queryResolver = jest
+        .fn()
+        .mockResolvedValue({ data: { throughputChartData: throughputChartNoData } });
+      createWrapper({ queryResolver });
+      await waitForPromises();
     });
 
     it('does not display a skeleton loader', () => {
@@ -160,7 +153,7 @@ describe('ThroughputChart', () => {
     });
 
     it('displays an empty state message when there is no data', () => {
-      const alert = wrapper.find(GlAlert);
+      const alert = findAlert();
 
       expect(alert.exists()).toBe(true);
       expect(alert.text()).toBe(THROUGHPUT_CHART_STRINGS.NO_DATA);
@@ -168,9 +161,10 @@ describe('ThroughputChart', () => {
   });
 
   describe('with errors', () => {
-    beforeEach(() => {
-      wrapper = createComponent();
-      wrapper.setData({ hasError: true });
+    beforeEach(async () => {
+      const queryResolver = jest.fn().mockRejectedValue();
+      createWrapper({ queryResolver });
+      await waitForPromises();
     });
 
     it('does not display the chart', () => {
@@ -182,7 +176,7 @@ describe('ThroughputChart', () => {
     });
 
     it('displays an error message', () => {
-      const alert = wrapper.find(GlAlert);
+      const alert = findAlert();
 
       expect(alert.exists()).toBe(true);
       expect(alert.text()).toBe(THROUGHPUT_CHART_STRINGS.ERROR_FETCHING_DATA);
@@ -190,8 +184,9 @@ describe('ThroughputChart', () => {
   });
 
   describe('when fetching data', () => {
-    beforeEach(() => {
-      wrapper = createComponent();
+    beforeEach(async () => {
+      createWrapper();
+      await waitForPromises();
     });
 
     it('has initial variables set', () => {
@@ -216,7 +211,7 @@ describe('ThroughputChart', () => {
           { value: labels[1], operator },
         ],
       });
-      await wrapper.vm.$nextTick();
+      await nextTick();
       expect(
         wrapper.vm.$options.apollo.throughputChartData.variables.bind(wrapper.vm)(),
       ).toMatchObject({

@@ -1,8 +1,8 @@
 <script>
 import {
   GlTooltipDirective,
-  GlSafeHtmlDirective,
   GlIcon,
+  GlBadge,
   GlButton,
   GlButtonGroup,
   GlDropdown,
@@ -12,16 +12,17 @@ import {
   GlLoadingIcon,
 } from '@gitlab/ui';
 import { escape } from 'lodash';
+// eslint-disable-next-line no-restricted-imports
 import { mapActions, mapGetters, mapState } from 'vuex';
+import SafeHtml from '~/vue_shared/directives/safe_html';
 import { IdState } from 'vendor/vue-virtual-scroller';
-import { diffViewerModes } from '~/ide/constants';
 import { scrollToElement } from '~/lib/utils/common_utils';
 import { truncateSha } from '~/lib/utils/text_utility';
 import { __, s__, sprintf } from '~/locale';
 import ClipboardButton from '~/vue_shared/components/clipboard_button.vue';
-import FileIcon from '~/vue_shared/components/file_icon.vue';
 import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 
+import { createFileUrl, fileContentsId } from '~/diffs/components/diff_row_utils';
 import { DIFF_FILE_AUTOMATIC_COLLAPSE } from '../constants';
 import { DIFF_FILE_HEADER } from '../i18n';
 import { collapsedType, isCollapsed } from '../utils/diff_file';
@@ -33,8 +34,8 @@ export default {
   components: {
     ClipboardButton,
     GlIcon,
-    FileIcon,
     DiffStats,
+    GlBadge,
     GlButton,
     GlButtonGroup,
     GlDropdown,
@@ -45,12 +46,13 @@ export default {
   },
   directives: {
     GlTooltip: GlTooltipDirective,
-    SafeHtml: GlSafeHtmlDirective,
+    SafeHtml,
   },
-  mixins: [glFeatureFlagsMixin(), IdState({ idProp: (vm) => vm.diffFile.file_hash })],
+  mixins: [IdState({ idProp: (vm) => vm.diffFile.file_hash }), glFeatureFlagsMixin()],
   i18n: {
     ...DIFF_FILE_HEADER,
-    compareButtonLabel: s__('Compare submodule commit revisions'),
+    compareButtonLabel: __('Compare submodule commit revisions'),
+    fileModeTooltip: __('File permissions'),
   },
   props: {
     discussionPath: {
@@ -96,11 +98,6 @@ export default {
       required: false,
       default: false,
     },
-    codequalityDiff: {
-      type: Array,
-      required: false,
-      default: () => [],
-    },
   },
   idState() {
     return {
@@ -110,17 +107,20 @@ export default {
   computed: {
     ...mapState('diffs', ['latestDiff']),
     ...mapGetters('diffs', ['diffHasExpandedDiscussions', 'diffHasDiscussions']),
+    ...mapGetters(['getNoteableData']),
     diffContentIDSelector() {
-      return `#diff-content-${this.diffFile.file_hash}`;
+      return fileContentsId(this.diffFile);
     },
-
+    diffUrl() {
+      return createFileUrl(this.diffFile);
+    },
     titleLink() {
       if (this.diffFile.submodule) {
         return this.diffFile.submodule_tree_url || this.diffFile.submodule_link;
       }
 
       if (!this.discussionPath) {
-        return this.diffContentIDSelector;
+        return this.diffUrl;
       }
 
       return this.discussionPath;
@@ -130,7 +130,7 @@ export default {
         const truncatedOldSha = escape(truncateSha(this.diffFile.submodule_compare.old_sha));
         const truncatedNewSha = escape(truncateSha(this.diffFile.submodule_compare.new_sha));
         return sprintf(
-          s__('Compare %{oldCommitId}...%{newCommitId}'),
+          __('Compare %{oldCommitId}...%{newCommitId}'),
           {
             oldCommitId: `<span class="commit-sha">${truncatedOldSha}</span>`,
             newCommitId: `<span class="commit-sha">${truncatedNewSha}</span>`,
@@ -181,7 +181,7 @@ export default {
       return this.diffFile.renamed_file;
     },
     isModeChanged() {
-      return this.diffFile.viewer.name === diffViewerModes.mode_changed;
+      return this.diffFile.mode_changed;
     },
     expandDiffToFullFileTitle() {
       if (this.diffFile.isShowingFullFile) {
@@ -202,30 +202,28 @@ export default {
     externalUrlLabel() {
       return sprintf(__('View on %{url}'), { url: this.diffFile.formatted_external_url });
     },
-  },
-  watch: {
-    'idState.moreActionsShown': {
-      handler(val) {
-        const el = this.$el.closest('.vue-recycle-scroller__item-view');
-
-        if (this.glFeatures.diffsVirtualScrolling && el) {
-          // We can't add a style with Vue because of the way the virtual
-          // scroller library renders the diff files
-          el.style.zIndex = val ? '1' : null;
-        }
-      },
+    labelToggleFile() {
+      return this.expanded ? __('Hide file contents') : __('Show file contents');
+    },
+    showCommentButton() {
+      return this.getNoteableData.current_user.can_create_note;
     },
   },
   methods: {
     ...mapActions('diffs', [
-      'toggleFileDiscussions',
       'toggleFileDiscussionWrappers',
       'toggleFullDiff',
-      'toggleActiveFileByHash',
+      'setCurrentFileHash',
       'reviewFile',
       'setFileCollapsedByUser',
+      'setFileForcedOpen',
+      'toggleFileCommentForm',
     ]),
     handleToggleFile() {
+      this.setFileForcedOpen({
+        filePath: this.diffFile.file_path,
+        forced: false,
+      });
       this.$emit('toggleFile');
     },
     showForkMessage(e) {
@@ -244,7 +242,7 @@ export default {
         scrollToElement(document.querySelector(selector));
         window.location.hash = selector;
         if (!this.viewDiffsFileByFile) {
-          this.toggleActiveFileByHash(this.diffFile.file_hash);
+          this.setCurrentFileHash(this.diffFile.file_hash);
         }
       }
     },
@@ -252,6 +250,8 @@ export default {
       this.idState.moreActionsShown = val;
     },
     toggleReview(newReviewedStatus) {
+      // this is the easiest way to hide an already open tooltip that triggers on focus
+      document.activeElement.blur();
       const autoCollapsed =
         this.isCollapsed && collapsedType(this.diffFile) === DIFF_FILE_AUTOMATIC_COLLAPSE;
       const open = this.expanded;
@@ -268,6 +268,10 @@ export default {
       }
 
       if ((open && reviewed) || (closed && !reviewed)) {
+        this.setFileForcedOpen({
+          filePath: this.diffFile.file_path,
+          forced: false,
+        });
         this.$emit('toggleFile');
       }
     },
@@ -278,35 +282,32 @@ export default {
 <template>
   <div
     ref="header"
-    :class="{ 'gl-z-dropdown-menu!': idState.moreActionsShown }"
+    :class="{
+      'gl-z-dropdown-menu!': idState.moreActionsShown,
+    }"
     class="js-file-title file-title file-title-flex-parent"
-    data-qa-selector="file_title_container"
+    data-testid="file-title-container"
     :data-qa-file-name="filePath"
     @click.self="handleToggleFile"
   >
     <div class="file-header-content">
-      <gl-icon
+      <gl-button
         v-if="collapsible"
-        ref="collapseIcon"
-        :name="collapseIcon"
-        :size="16"
-        class="diff-toggle-caret gl-mr-2"
+        ref="collapseButton"
+        class="gl-mr-2"
+        category="tertiary"
+        size="small"
+        :icon="collapseIcon"
+        :aria-label="labelToggleFile"
         @click.stop="handleToggleFile"
       />
       <a
-        ref="titleWrapper"
         :v-once="!viewDiffsFileByFile"
-        class="gl-mr-2 gl-text-decoration-none! gl-word-break-all"
+        class="gl-mr-2 gl-break-all !gl-no-underline"
         :href="titleLink"
+        data-testid="file-title"
         @click="handleFileNameClick"
       >
-        <file-icon
-          :file-name="filePath"
-          :size="16"
-          aria-hidden="true"
-          css-classes="gl-mr-2"
-          :submodule="diffFile.submodule"
-        />
         <span v-if="isFileRenamed">
           <strong
             v-gl-tooltip
@@ -329,7 +330,7 @@ export default {
           :title="filePath"
           class="file-title-name"
           data-container="body"
-          data-qa-selector="file_name_content"
+          data-testid="file-name-content"
         >
           {{ filePath }}
         </strong>
@@ -339,23 +340,32 @@ export default {
         :title="__('Copy file path')"
         :text="diffFile.file_path"
         :gfm="gfmCopyText"
+        size="small"
         data-testid="diff-file-copy-clipboard"
         category="tertiary"
-        data-track-event="click_copy_file_button"
+        data-track-action="click_copy_file_button"
         data-track-label="diff_copy_file_path_button"
         data-track-property="diff_copy_file"
       />
 
-      <small v-if="isModeChanged" ref="fileMode" class="mr-1">
+      <small
+        v-if="isModeChanged"
+        ref="fileMode"
+        v-gl-tooltip.hover.focus
+        class="mr-1"
+        :title="$options.i18n.fileModeTooltip"
+      >
         {{ diffFile.a_mode }} → {{ diffFile.b_mode }}
       </small>
 
-      <span v-if="isUsingLfs" class="badge label label-lfs gl-mr-2"> {{ __('LFS') }} </span>
+      <gl-badge v-if="isUsingLfs" variant="neutral" class="gl-mr-2" data-testid="label-lfs">{{
+        __('LFS')
+      }}</gl-badge>
     </div>
 
     <div
       v-if="!diffFile.submodule && addMergeRequestButtons"
-      class="file-actions d-flex align-items-center gl-ml-auto gl-align-self-start"
+      class="file-actions gl-ml-auto gl-flex gl-items-center gl-self-start"
     >
       <diff-stats
         :diff-file="diffFile"
@@ -364,35 +374,50 @@ export default {
       />
       <gl-form-checkbox
         v-if="isReviewable && showLocalFileReviews"
-        v-gl-tooltip.hover
+        v-gl-tooltip.hover.focus.left
         data-testid="fileReviewCheckbox"
-        class="gl-mr-5 gl-display-flex gl-align-items-center"
+        class="-gl-mb-3 gl-mr-5 gl-flex gl-items-center"
         :title="$options.i18n.fileReviewTooltip"
         :checked="reviewed"
         @change="toggleReview"
       >
         {{ $options.i18n.fileReviewLabel }}
       </gl-form-checkbox>
-      <gl-button-group class="gl-pt-0!">
+      <gl-button
+        v-if="showCommentButton"
+        v-gl-tooltip.hover.focus
+        :title="__('Comment on this file')"
+        :aria-label="__('Comment on this file')"
+        icon="comment"
+        category="tertiary"
+        size="small"
+        class="btn-icon gl-mr-3"
+        data-testid="comment-files-button"
+        @click="toggleFileCommentForm(diffFile.file_path)"
+      />
+      <gl-button-group class="!gl-pt-0">
         <gl-button
           v-if="diffFile.external_url"
           ref="externalLink"
-          v-gl-tooltip.hover
+          v-gl-tooltip.hover.focus
           :href="diffFile.external_url"
           :title="externalUrlLabel"
           :aria-label="externalUrlLabel"
           target="_blank"
-          data-track-event="click_toggle_external_button"
+          data-track-action="click_toggle_external_button"
           data-track-label="diff_toggle_external_button"
           data-track-property="diff_toggle_external"
           icon="external-link"
         />
         <gl-dropdown
           v-gl-tooltip.hover.focus="$options.i18n.optionsDropdownTitle"
+          size="small"
+          category="tertiary"
           right
           toggle-class="btn-icon js-diff-more-actions"
-          class="gl-pt-0!"
-          data-qa-selector="dropdown_button"
+          class="!gl-pt-0"
+          data-testid="options-dropdown-button"
+          lazy
           @show="setMoreActionsShown(true)"
           @hidden="setMoreActionsShown(false)"
         >
@@ -400,14 +425,6 @@ export default {
             <gl-icon name="ellipsis_v" class="mr-0" />
             <span class="sr-only">{{ $options.i18n.optionsDropdownTitle }}</span>
           </template>
-          <gl-dropdown-item
-            v-if="diffFile.replaced_view_path"
-            ref="replacedFileButton"
-            :href="diffFile.replaced_view_path"
-            target="_blank"
-          >
-            {{ viewReplacedFileButtonText }}
-          </gl-dropdown-item>
           <gl-dropdown-item ref="viewButton" :href="diffFile.view_path" target="_blank">
             {{ viewFileButtonText }}
           </gl-dropdown-item>
@@ -426,9 +443,18 @@ export default {
               ref="ideEditButton"
               :href="diffFile.ide_edit_path"
               class="js-ide-edit-blob"
-              data-qa-selector="edit_in_ide_button"
+              data-testid="edit-in-ide-button"
+              target="_blank"
             >
-              {{ __('Edit in Web IDE') }}
+              {{ __('Open in Web IDE') }}
+            </gl-dropdown-item>
+            <gl-dropdown-item
+              v-if="diffFile.replaced_view_path"
+              ref="replacedFileButton"
+              :href="diffFile.replaced_view_path"
+              target="_blank"
+            >
+              {{ viewReplacedFileButtonText }}
             </gl-dropdown-item>
           </template>
 
@@ -440,7 +466,7 @@ export default {
             <gl-dropdown-item
               v-if="diffHasDiscussions(diffFile)"
               ref="toggleDiscussionsButton"
-              data-qa-selector="toggle_comments_button"
+              data-testid="toggle-comments-button"
               @click="toggleFileDiscussionWrappers(diffFile)"
             >
               <template v-if="diffHasExpandedDiscussions(diffFile)">
@@ -466,12 +492,12 @@ export default {
 
     <div
       v-if="diffFile.submodule_compare"
-      class="file-actions d-none d-sm-flex align-items-center flex-wrap"
+      class="file-actions gl-hidden gl-flex-wrap gl-items-center sm:gl-flex"
     >
       <gl-button
         v-gl-tooltip.hover
         v-safe-html="submoduleDiffCompareLinkText"
-        class="submodule-compare"
+        class="submodule-compare gl-inline-block"
         :title="$options.i18n.compareButtonLabel"
         :aria-label="$options.i18n.compareButtonLabel"
         :href="diffFile.submodule_compare.url"

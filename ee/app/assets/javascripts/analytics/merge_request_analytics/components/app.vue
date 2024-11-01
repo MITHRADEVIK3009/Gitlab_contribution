@@ -1,8 +1,9 @@
 <script>
-import dateFormat from 'dateformat';
 import DateRange from '~/analytics/shared/components/daterange.vue';
 import { dateFormats } from '~/analytics/shared/constants';
+import dateFormat from '~/lib/dateformat';
 import UrlSync from '~/vue_shared/components/url_sync.vue';
+import PageHeading from '~/vue_shared/components/page_heading.vue';
 import { DEFAULT_NUMBER_OF_DAYS } from '../constants';
 import FilterBar from './filter_bar.vue';
 import ThroughputChart from './throughput_chart.vue';
@@ -11,6 +12,7 @@ import ThroughputTable from './throughput_table.vue';
 export default {
   name: 'MergeRequestAnalyticsApp',
   components: {
+    PageHeading,
     DateRange,
     FilterBar,
     ThroughputChart,
@@ -48,16 +50,16 @@ export default {
 </script>
 <template>
   <div class="merge-request-analytics-wrapper">
-    <h3 data-testid="pageTitle" class="gl-mb-5">{{ __('Merge Request Analytics') }}</h3>
+    <page-heading :heading="__('Merge request analytics')" />
     <div
-      class="gl-display-flex gl-flex-direction-column gl-lg-flex-direction-row gl-justify-content-space-between gl-bg-gray-10 gl-border-t-solid gl-border-t-1 gl-border-t-gray-100 gl-border-b-solid gl-border-b-1 gl-border-b-gray-100 gl-py-3"
+      class="gl-flex gl-flex-col gl-justify-between gl-border-b-1 gl-border-t-1 gl-border-b-gray-100 gl-border-t-gray-100 gl-bg-gray-10 gl-py-3 gl-border-b-solid gl-border-t-solid lg:gl-flex-row"
     >
-      <filter-bar class="gl-flex-grow-1 gl-lg-ml-3 gl-mb-2 gl-lg-mb-0" />
+      <filter-bar class="gl-mb-2 gl-grow lg:gl-mb-0 lg:gl-ml-3" />
       <date-range
         :start-date="startDate"
         :end-date="endDate"
         :max-date-range="$options.dateRangeLimit"
-        class="gl-lg-mx-3"
+        class="lg:gl-mx-3"
         @change="setDateRange"
       />
     </div>

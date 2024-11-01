@@ -1,11 +1,20 @@
 # frozen_string_literal: true
 
 class GraphqlController < ApplicationController
+  extend ::Gitlab::Utils::Override
+
   # Unauthenticated users have access to the API for public data
   skip_before_action :authenticate_user!
 
   # Header can be passed by tests to disable SQL query limits.
   DISABLE_SQL_QUERY_LIMIT_HEADER = 'HTTP_X_GITLAB_DISABLE_SQL_QUERY_LIMIT'
+
+  # Max size of the query text in characters
+  MAX_QUERY_SIZE = 10_000
+
+  # The query string of a standard IntrospectionQuery, used to compare incoming requests for caching
+  CACHED_INTROSPECTION_QUERY_STRING = CachedIntrospectionQuery.query_string
+  INTROSPECTION_QUERY_OPERATION_NAME = 'IntrospectionQuery'
 
   # If a user is using their session to access GraphQL, we need to have session
   # storage, since the admin-mode check is session wide.
@@ -21,12 +30,18 @@ class GraphqlController < ApplicationController
   protect_from_forgery with: :null_session, only: :execute
 
   # must come first: current_user is set up here
-  before_action(only: [:execute]) { authenticate_sessionless_user!(:api) }
+  before_action(only: [:execute]) { authenticate_sessionless_user!(:graphql_api) }
 
   before_action :authorize_access_api!
   before_action :set_user_last_activity
   before_action :track_vs_code_usage
+  before_action :track_jetbrains_usage
+  before_action :track_jetbrains_bundled_usage
+  before_action :track_gitlab_cli_usage
+  before_action :track_visual_studio_usage
+  before_action :track_neovim_plugin_usage
   before_action :disable_query_limiting
+  before_action :limit_query_size
 
   before_action :disallow_mutations_for_get
 
@@ -35,21 +50,49 @@ class GraphqlController < ApplicationController
   # callback execution order here
   around_action :sessionless_bypass_admin_mode!, if: :sessionless_user?
 
-  feature_category :not_owned
+  # The default feature category is overridden to read from request
+  feature_category :not_owned # rubocop:todo Gitlab/AvoidFeatureCategoryNotOwned
+
+  # We don't know what the query is going to be, so we can't set a high urgency
+  # See https://gitlab.com/groups/gitlab-org/-/epics/5841 for the work that will
+  # allow us to specify an urgency per query.
+  # Currently, all queries have a default urgency. And this is measured in the `graphql_queries`
+  # SLI. But queries could be multiplexed, so the total duration could be longer.
+  urgency :low, [:execute]
 
   def execute
-    result = multiplex? ? execute_multiplex : execute_query
+    result = if multiplex?
+               execute_multiplex
+             else
+               introspection_query? ? execute_introspection_query : execute_query
+             end
+
     render json: result
   end
 
   rescue_from StandardError do |exception|
+    @exception_object = exception
+
     log_exception(exception)
 
     if Rails.env.test? || Rails.env.development?
-      render_error("Internal server error: #{exception.message}")
+      render_error("Internal server error: #{exception.message}", raised_at: exception.backtrace[0..10].join(' <-- '))
     else
       render_error("Internal server error")
     end
+  end
+
+  rescue_from Gitlab::Auth::TooManyIps do |exception|
+    log_exception(exception)
+
+    render_error(exception.message, status: :forbidden)
+  end
+
+  rescue_from Gitlab::Git::ResourceExhaustedError do |exception|
+    log_exception(exception)
+
+    response.headers.merge!(exception.headers)
+    render_error(exception.message, status: :service_unavailable)
   end
 
   rescue_from Gitlab::Graphql::Variables::Invalid do |exception|
@@ -60,17 +103,49 @@ class GraphqlController < ApplicationController
     render_error(exception.message, status: :unprocessable_entity)
   end
 
-  rescue_from ::GraphQL::CoercionError do |exception|
-    render_error(exception.message, status: :unprocessable_entity)
+  rescue_from ActiveRecord::QueryAborted do |exception|
+    log_exception(exception)
+
+    error = "Request timed out. Please try a less complex query or a smaller set of records."
+    render_error(error, status: :service_unavailable)
+  end
+
+  override :feature_category
+  def feature_category
+    ::Gitlab::FeatureCategories.default.from_request(request) || super
   end
 
   private
+
+  def permitted_params
+    @permitted_params ||= multiplex? ? permitted_multiplex_params : permitted_standalone_query_params
+  end
+
+  def permitted_standalone_query_params
+    params.permit(:query, :operationName, :remove_deprecated, variables: {}).tap do |permitted_params|
+      permitted_params[:variables] = params[:variables]
+    end
+  end
+
+  def permitted_multiplex_params
+    params.permit(:remove_deprecated, _json: [:query, :operationName, { variables: {} }])
+  end
 
   def disallow_mutations_for_get
     return unless request.get? || request.head?
     return unless any_mutating_query?
 
     raise ::Gitlab::Graphql::Errors::ArgumentError, "Mutations are forbidden in #{request.request_method} requests"
+  end
+
+  def limit_query_size
+    total_size = if multiplex?
+                   multiplex_param.sum { _1[:query].size }
+                 else
+                   query.size
+                 end
+
+    raise ::Gitlab::Graphql::Errors::ArgumentError, "Query too large" if total_size > MAX_QUERY_SIZE
   end
 
   def any_mutating_query?
@@ -81,7 +156,7 @@ class GraphqlController < ApplicationController
     end
   end
 
-  def mutation?(query_string, operation_name = params[:operationName])
+  def mutation?(query_string, operation_name = permitted_params[:operationName])
     ::GraphQL::Query.new(GitlabSchema, query_string, operation_name: operation_name).mutation?
   end
 
@@ -89,20 +164,52 @@ class GraphqlController < ApplicationController
   def disable_query_limiting
     return unless Gitlab::QueryLimiting.enabled_for_env?
 
-    disable_issue = request.headers[DISABLE_SQL_QUERY_LIMIT_HEADER]
-    return unless disable_issue
+    disable_reference = request.headers[DISABLE_SQL_QUERY_LIMIT_HEADER]
+    return unless disable_reference
 
-    Gitlab::QueryLimiting.disable!(disable_issue)
+    first, second = disable_reference.split(',')
+
+    if first.match?(/^\d+$/)
+      Gitlab::QueryLimiting.disable!(second, new_threshold: first&.to_i)
+    else
+      Gitlab::QueryLimiting.disable!(first)
+    end
   end
 
   def set_user_last_activity
     return unless current_user
 
-    Users::ActivityService.new(current_user).execute
+    # TODO: add namespace & project - https://gitlab.com/gitlab-org/gitlab/-/issues/387951
+    Users::ActivityService.new(author: current_user).execute
   end
 
   def track_vs_code_usage
     Gitlab::UsageDataCounters::VSCodeExtensionActivityUniqueCounter
+      .track_api_request_when_trackable(user_agent: request.user_agent, user: current_user)
+  end
+
+  def track_jetbrains_usage
+    Gitlab::UsageDataCounters::JetBrainsPluginActivityUniqueCounter
+      .track_api_request_when_trackable(user_agent: request.user_agent, user: current_user)
+  end
+
+  def track_jetbrains_bundled_usage
+    Gitlab::UsageDataCounters::JetBrainsBundledPluginActivityUniqueCounter
+      .track_api_request_when_trackable(user_agent: request.user_agent, user: current_user)
+  end
+
+  def track_visual_studio_usage
+    Gitlab::UsageDataCounters::VisualStudioExtensionActivityUniqueCounter
+      .track_api_request_when_trackable(user_agent: request.user_agent, user: current_user)
+  end
+
+  def track_neovim_plugin_usage
+    Gitlab::UsageDataCounters::NeovimPluginActivityUniqueCounter
+      .track_api_request_when_trackable(user_agent: request.user_agent, user: current_user)
+  end
+
+  def track_gitlab_cli_usage
+    Gitlab::UsageDataCounters::GitLabCliActivityUniqueCounter
       .track_api_request_when_trackable(user_agent: request.user_agent, user: current_user)
   end
 
@@ -111,18 +218,21 @@ class GraphqlController < ApplicationController
   end
 
   def execute_query
-    variables = build_variables(params[:variables])
-    operation_name = params[:operationName]
-
+    variables = build_variables(permitted_params[:variables])
+    operation_name = permitted_params[:operationName]
     GitlabSchema.execute(query, variables: variables, context: context, operation_name: operation_name)
   end
 
   def query
-    params[:query]
+    GraphQL::Language.escape_single_quoted_newlines(permitted_params.fetch(:query, ''))
+  end
+
+  def multiplex_param
+    permitted_multiplex_params[:_json]
   end
 
   def multiplex_queries
-    params[:_json].map do |single_query_info|
+    multiplex_param.map do |single_query_info|
       {
         query: single_query_info[:query],
         variables: build_variables(single_query_info[:variables]),
@@ -140,7 +250,8 @@ class GraphqlController < ApplicationController
       current_user: current_user,
       is_sessionless_user: api_user,
       request: request,
-      scope_validator: ::Gitlab::Auth::ScopeValidator.new(api_user, request_authenticator)
+      scope_validator: ::Gitlab::Auth::ScopeValidator.new(api_user, request_authenticator),
+      remove_deprecated: Gitlab::Utils.to_boolean(permitted_params[:remove_deprecated], default: false)
     }
   end
 
@@ -148,11 +259,18 @@ class GraphqlController < ApplicationController
     Gitlab::Graphql::Variables.new(variable_info).to_h
   end
 
+  # We support Apollo-style query batching where an array of queries will be in the `_json:` key.
+  # https://graphql-ruby.org/queries/multiplex.html#apollo-query-batching
   def multiplex?
-    params[:_json].present?
+    params[:_json].is_a?(Array)
   end
 
   def authorize_access_api!
+    if current_user.nil? &&
+        request_authenticator.authentication_token_present?
+      return render_error('Invalid token', status: :unauthorized)
+    end
+
     return if can?(current_user, :access_api)
 
     render_error('API not accessible for user', status: :forbidden)
@@ -164,8 +282,9 @@ class GraphqlController < ApplicationController
     render_error("Not found!", status: :not_found)
   end
 
-  def render_error(message, status: 500)
+  def render_error(message, status: 500, raised_at: nil)
     error = { errors: [message: message] }
+    error[:errors].first['raisedAt'] = raised_at if raised_at
 
     render json: error, status: status
   end
@@ -175,11 +294,56 @@ class GraphqlController < ApplicationController
 
     # Merging to :metadata will ensure these are logged as top level keys
     payload[:metadata] ||= {}
-    payload[:metadata].merge!(graphql: logs)
+    payload[:metadata][:graphql] = logs
+
+    payload[:exception_object] = @exception_object if @exception_object
   end
 
   def logs
     RequestStore.store[:graphql_logs].to_a
-                .map { |log| log.except(:duration_s, :query_string) }
+  end
+
+  def execute_introspection_query
+    context[:introspection] = true
+
+    if introspection_query_can_use_cache?
+      # Context for caching: https://gitlab.com/gitlab-org/gitlab/-/issues/409448
+      Rails.cache.fetch(
+        introspection_query_cache_key,
+        expires_in: 1.day) do
+          execute_query.to_json
+        end
+    else
+      execute_query
+    end
+  end
+
+  def introspection_query_can_use_cache?
+    return false if Gitlab.dev_or_test_env?
+
+    CACHED_INTROSPECTION_QUERY_STRING == graphql_query_object.query_string.squish
+  end
+
+  def introspection_query_cache_key
+    # We use context[:remove_deprecated] here as an introspection query result can differ based on the
+    # visibility of schema items. Visibility can be affected by the remove_deprecated param. For more context, see:
+    # https://gitlab.com/gitlab-org/gitlab/-/issues/409448#note_1377558096
+    ['introspection-query-cache', Gitlab.revision, context[:remove_deprecated]]
+  end
+
+  def introspection_query?
+    if permitted_params.key?(:operationName)
+      permitted_params[:operationName] == INTROSPECTION_QUERY_OPERATION_NAME
+    else
+      # If we don't provide operationName param, we infer it from the query
+      graphql_query_object.selected_operation_name == INTROSPECTION_QUERY_OPERATION_NAME
+    end
+  end
+
+  def graphql_query_object
+    @graphql_query_object ||= GraphQL::Query.new(GitlabSchema, query: query,
+      variables: build_variables(permitted_params[:variables]))
   end
 end
+
+GraphqlController.prepend_mod_with('GraphqlController')

@@ -1,6 +1,10 @@
+import { GlSprintf } from '@gitlab/ui';
 import { GlBreakpointInstance } from '@gitlab/ui/dist/utils';
+import { nextTick } from 'vue';
+import ProtectedBadge from '~/vue_shared/components/badges/protected_badge.vue';
+import { createMockDirective, getBinding } from 'helpers/vue_mock_directive';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
-import PackageTags from '~/packages/shared/components/package_tags.vue';
+import PackageTags from '~/packages_and_registries/shared/components/package_tags.vue';
 import PackageTitle from '~/packages_and_registries/package_registry/components/details/package_title.vue';
 import {
   PACKAGE_TYPE_CONAN,
@@ -9,6 +13,7 @@ import {
   PACKAGE_TYPE_NUGET,
 } from '~/packages_and_registries/package_registry/constants';
 import TitleArea from '~/vue_shared/components/registry/title_area.vue';
+import TimeAgoTooltip from '~/vue_shared/components/time_ago_tooltip.vue';
 
 import { packageData, packageFiles, packageTags, packagePipelines } from '../../mock_data';
 
@@ -18,49 +23,71 @@ const packageWithTags = {
   packageFiles: { nodes: packageFiles() },
 };
 
+const defaultProvide = {
+  isGroupPage: false,
+};
+
 describe('PackageTitle', () => {
   let wrapper;
 
-  function createComponent(packageEntity = packageWithTags) {
+  async function createComponent(packageEntity = packageWithTags, provide = defaultProvide) {
     wrapper = shallowMountExtended(PackageTitle, {
       propsData: { packageEntity },
       stubs: {
         TitleArea,
+        GlSprintf,
+      },
+      provide,
+      directives: {
+        GlResizeObserver: createMockDirective('gl-resize-observer'),
       },
     });
-    return wrapper.vm.$nextTick();
+    await nextTick();
   }
 
   const findTitleArea = () => wrapper.findComponent(TitleArea);
   const findPackageType = () => wrapper.findByTestId('package-type');
-  const findPackageSize = () => wrapper.findByTestId('package-size');
   const findPipelineProject = () => wrapper.findByTestId('pipeline-project');
   const findPackageRef = () => wrapper.findByTestId('package-ref');
+  const findPackageLastDownloadedAt = () => wrapper.findByTestId('package-last-downloaded-at');
   const findPackageTags = () => wrapper.findComponent(PackageTags);
   const findPackageBadges = () => wrapper.findAllByTestId('tag-badge');
-
-  afterEach(() => {
-    wrapper.destroy();
-  });
+  const findSubHeaderText = () => wrapper.findByTestId('sub-header');
+  const findSubHeaderTimeAgo = () => wrapper.findComponent(TimeAgoTooltip);
 
   describe('renders', () => {
     it('without tags', async () => {
-      await createComponent();
+      await createComponent({ ...packageData(), packageFiles: { nodes: packageFiles() } });
 
-      expect(wrapper.element).toMatchSnapshot();
+      expect(findPackageTags().exists()).toBe(false);
     });
 
     it('with tags', async () => {
       await createComponent();
 
-      expect(wrapper.element).toMatchSnapshot();
+      expect(findPackageTags().exists()).toBe(true);
     });
 
     it('with tags on mobile', async () => {
       jest.spyOn(GlBreakpointInstance, 'isDesktop').mockReturnValue(false);
-      await createComponent();
-      await wrapper.vm.$nextTick();
 
+      await createComponent();
+
+      await nextTick();
+
+      expect(findPackageBadges()).toHaveLength(packageTags().length);
+    });
+
+    it('when the page is resized', async () => {
+      await createComponent();
+
+      expect(findPackageBadges()).toHaveLength(0);
+
+      jest.spyOn(GlBreakpointInstance, 'isDesktop').mockReturnValue(false);
+      const { value } = getBinding(wrapper.element, 'gl-resize-observer');
+      value();
+
+      await nextTick();
       expect(findPackageBadges()).toHaveLength(packageTags().length);
     });
   });
@@ -93,6 +120,19 @@ describe('PackageTitle', () => {
     });
   });
 
+  describe('sub-header', () => {
+    it('has a text showing version', async () => {
+      await createComponent();
+
+      expect(findSubHeaderText().text()).toMatchInterpolatedText('v1.0.0 published');
+    });
+
+    it('has a time ago tooltip component', async () => {
+      await createComponent();
+      expect(findSubHeaderTimeAgo().props('time')).toBe(packageWithTags.createdAt);
+    });
+  });
+
   describe.each`
     packageType           | text
     ${PACKAGE_TYPE_CONAN} | ${'Conan'}
@@ -104,20 +144,6 @@ describe('PackageTitle', () => {
 
     it(`${packageType} should render ${text}`, () => {
       expect(findPackageType().props()).toEqual(expect.objectContaining({ text, icon: 'package' }));
-    });
-  });
-
-  describe('calculates the package size', () => {
-    it('correctly calculates when there is only 1 file', async () => {
-      await createComponent({ ...packageData(), packageFiles: { nodes: [packageFiles()[0]] } });
-
-      expect(findPackageSize().props()).toMatchObject({ text: '400.00 KiB', icon: 'disk' });
-    });
-
-    it('correctly calculates when there are multiple files', async () => {
-      await createComponent();
-
-      expect(findPackageSize().props('text')).toBe('800.00 KiB');
     });
   });
 
@@ -161,15 +187,84 @@ describe('PackageTitle', () => {
       expect(findPipelineProject().exists()).toBe(false);
     });
 
-    it('correctly shows the pipeline project if there is one', async () => {
+    it('does not display the pipeline project on project page even if it exists', async () => {
       await createComponent({
         ...packageData(),
         pipelines: { nodes: packagePipelines() },
       });
+      expect(findPipelineProject().exists()).toBe(false);
+    });
+
+    it('correctly shows the pipeline project on group page if there is one', async () => {
+      await createComponent(
+        {
+          ...packageData(),
+          pipelines: { nodes: packagePipelines() },
+        },
+        { isGroupPage: true },
+      );
       expect(findPipelineProject().props()).toMatchObject({
         text: packagePipelines()[0].project.name,
         icon: 'review-list',
         link: packagePipelines()[0].project.webUrl,
+      });
+    });
+  });
+
+  describe('package last downloaded at', () => {
+    it('does not display the data if missing', async () => {
+      await createComponent({
+        ...packageData(),
+        lastDownloadedAt: null,
+      });
+
+      expect(findPackageLastDownloadedAt().exists()).toBe(false);
+    });
+
+    it('correctly shows the data if present', async () => {
+      await createComponent();
+
+      expect(findPackageLastDownloadedAt().props()).toMatchObject({
+        text: 'Last downloaded Aug 17, 2021',
+        icon: 'download',
+        size: 'm',
+      });
+    });
+  });
+
+  describe('badge "protected"', () => {
+    const createComponentForBadgeProtected = async ({
+      packageEntityProtectionRuleExists = true,
+    } = {}) => {
+      await createComponent(
+        {
+          ...packageWithTags,
+          protectionRuleExists: packageEntityProtectionRuleExists,
+        },
+        {
+          ...defaultProvide,
+        },
+      );
+    };
+
+    const findProtectedBadge = () => wrapper.findComponent(ProtectedBadge);
+
+    describe('when a protection rule exists for the given package', () => {
+      it('shows badge', () => {
+        createComponentForBadgeProtected();
+
+        expect(findProtectedBadge().exists()).toBe(true);
+        expect(findProtectedBadge().props('tooltipText')).toMatch(
+          'A protection rule exists for this package.',
+        );
+      });
+    });
+
+    describe('when no protection rule exists for the given package', () => {
+      it('does not show badge', () => {
+        createComponentForBadgeProtected({ packageEntityProtectionRuleExists: false });
+
+        expect(findProtectedBadge().exists()).toBe(false);
       });
     });
   });

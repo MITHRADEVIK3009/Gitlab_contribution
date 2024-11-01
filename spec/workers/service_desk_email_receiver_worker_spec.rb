@@ -2,7 +2,7 @@
 
 require "spec_helper"
 
-RSpec.describe ServiceDeskEmailReceiverWorker, :mailer do
+RSpec.describe ServiceDeskEmailReceiverWorker, :mailer, feature_category: :service_desk do
   describe '#perform' do
     let(:worker) { described_class.new }
     let(:email) { fixture_file('emails/service_desk_custom_address.eml') }
@@ -22,7 +22,7 @@ RSpec.describe ServiceDeskEmailReceiverWorker, :mailer do
       context 'when service desk receiver raises an exception' do
         before do
           allow_next_instance_of(Gitlab::Email::ServiceDeskReceiver) do |receiver|
-            allow(receiver).to receive(:find_handler).and_return(nil)
+            allow(receiver).to receive(:handler).and_return(nil)
           end
           expect(Sidekiq.logger).to receive(:error).with(hash_including('exception.class' => Gitlab::Email::UnknownIncomingEmail.to_s)).and_call_original
         end

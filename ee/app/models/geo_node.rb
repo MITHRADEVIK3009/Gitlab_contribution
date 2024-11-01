@@ -8,9 +8,9 @@ class GeoNode < ApplicationRecord
   SELECTIVE_SYNC_TYPES = %w[namespaces shards].freeze
 
   # Array of repository storages to synchronize for selective sync by shards
-  serialize :selective_sync_shards, Array # rubocop:disable Cop/ActiveRecordSerialize
+  serialize :selective_sync_shards, Array
 
-  belongs_to :oauth_application, class_name: 'Doorkeeper::Application', dependent: :destroy, autosave: true # rubocop: disable Cop/ActiveRecordDependent
+  belongs_to :oauth_application, class_name: 'Doorkeeper::Application', dependent: :destroy, autosave: true
 
   has_many :geo_node_namespace_links
   has_many :namespaces, through: :geo_node_namespace_links
@@ -41,26 +41,26 @@ class GeoNode < ApplicationRecord
   validate :require_current_node_to_be_primary, if: :secondary?
   validate :require_hashed_storage, on: :create
 
-  after_save :expire_cache!
-  after_destroy :expire_cache!
-
   before_validation :update_dependents_attributes
   before_validation :ensure_access_keys!
+  after_destroy :expire_cache!
+  after_save :expire_cache!
 
   alias_method :repair, :save # the `update_dependents_attributes` hook will take care of it
 
   scope :with_url_prefix, ->(prefix) { where('url LIKE ?', "#{prefix}%") }
   scope :secondary_nodes, -> { where(primary: false) }
-  scope :name_in, -> (names) { where(name: names) }
+  scope :name_in, ->(names) { where(name: names) }
   scope :ordered, -> { order(:id) }
+  scope :enabled, -> { where(enabled: true) }
 
   attr_encrypted :secret_access_key,
-                 key: Settings.attr_encrypted_db_key_base_32,
-                 algorithm: 'aes-256-gcm',
-                 mode: :per_attribute_iv,
-                 encode: true
+    key: Settings.attr_encrypted_db_key_base_32,
+    algorithm: 'aes-256-gcm',
+    mode: :per_attribute_iv,
+    encode: true
 
-  strip_attributes :name
+  strip_attributes! :name
 
   class << self
     # Set in gitlab.rb as external_url
@@ -175,6 +175,10 @@ class GeoNode < ApplicationRecord
     @internal_uri ||= URI.parse(internal_url) if internal_url.present?
   end
 
+  def omniauth_host_url
+    read_without_ending_slash(:url)
+  end
+
   # Geo API endpoint for retrieving a replicable item
   #
   # @param [String] replicable_name
@@ -183,21 +187,16 @@ class GeoNode < ApplicationRecord
     geo_api_url("retrieve/#{replicable_name}/#{replicable_id}")
   end
 
-  # Geo API endpoint for retrieving a file based on Uploads
-  #
-  # @deprecated
-  # @param [String] file_type
-  # @param [Integer] file_id
-  def geo_transfers_url(file_type, file_id)
-    geo_api_url("transfers/#{file_type}/#{file_id}")
-  end
-
   def status_url
     geo_api_url('status')
   end
 
   def node_api_url(node)
     api_url("geo_nodes/#{node.id}")
+  end
+
+  def graphql_url
+    geo_api_url('graphql')
   end
 
   def snapshot_url(repository)
@@ -219,10 +218,16 @@ class GeoNode < ApplicationRecord
     Gitlab::Routing.url_helpers.oauth_geo_logout_url(url_helper_args.merge(state: state))
   end
 
-  def geo_projects_url
+  def geo_replication_details_url
     return unless self.secondary?
 
-    Gitlab::Routing.url_helpers.admin_geo_projects_url(url_helper_args)
+    replicator_class =
+      ::Gitlab::Geo.replication_enabled_replicator_classes.first || ::Gitlab::Geo.verification_enabled_replicator_classes.first
+
+    # redirect to the replicables for the first SSF data type
+    Gitlab::Routing.url_helpers.site_replicables_admin_geo_node_url(
+      id: self.id, replicable_name_plural: replicator_class.replicable_name_plural, **url_helper_args
+    )
   end
 
   def missing_oauth_application?
@@ -299,33 +304,33 @@ class GeoNode < ApplicationRecord
   def replication_slots_count
     return unless primary?
 
-    PgReplicationSlot.count
+    Postgresql::ReplicationSlot.count
   end
 
   def replication_slots_used_count
     return unless primary?
 
-    PgReplicationSlot.used_slots_count
+    Postgresql::ReplicationSlot.used_slots_count
   end
 
   def replication_slots_max_retained_wal_bytes
     return unless primary?
 
-    PgReplicationSlot.max_retained_wal
+    Postgresql::ReplicationSlot.max_retained_wal
   end
 
   def find_or_build_status
     status || build_status
   end
 
+  def api_url(suffix)
+    Gitlab::Utils.append_path(internal_uri.to_s, "api/#{API::API.version}/#{suffix}")
+  end
+
   private
 
   def geo_api_url(suffix)
     api_url("geo/#{suffix}")
-  end
-
-  def api_url(suffix)
-    Gitlab::Utils.append_path(internal_uri.to_s, "api/#{API::API.version}/#{suffix}")
   end
 
   def ensure_access_keys!
@@ -405,6 +410,12 @@ class GeoNode < ApplicationRecord
     add_ending_slash(value)
   end
 
+  def read_without_ending_slash(attribute)
+    value = read_attribute(attribute)
+
+    remove_ending_slash(value)
+  end
+
   def write_with_ending_slash(attribute, value)
     value = add_ending_slash(value)
 
@@ -416,6 +427,12 @@ class GeoNode < ApplicationRecord
     return value if value.end_with?('/')
 
     "#{value}/"
+  end
+
+  def remove_ending_slash(value)
+    return value if value.blank?
+
+    value.sub(%r{/$}, '')
   end
 
   def projects_for_selected_namespaces

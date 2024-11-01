@@ -1,9 +1,11 @@
 <script>
-import { GlIcon } from '@gitlab/ui';
+import { GlAvatar, GlIcon } from '@gitlab/ui';
+import { TYPE_ISSUE, TYPE_MERGE_REQUEST } from '~/issues/constants';
 import { __, sprintf } from '~/locale';
 
 export default {
   components: {
+    GlAvatar,
     GlIcon,
   },
   props: {
@@ -18,7 +20,7 @@ export default {
     issuableType: {
       type: String,
       required: false,
-      default: 'issue',
+      default: TYPE_ISSUE,
     },
   },
   computed: {
@@ -31,24 +33,24 @@ export default {
       );
     },
     isMergeRequest() {
-      return this.issuableType === 'merge_request';
+      return this.issuableType === TYPE_MERGE_REQUEST;
     },
     hasMergeIcon() {
-      return this.isMergeRequest && !this.user.can_merge;
+      const canMerge = this.user.mergeRequestInteraction?.canMerge || this.user.can_merge;
+      return this.isMergeRequest && !canMerge;
     },
   },
 };
 </script>
 
 <template>
-  <span class="position-relative">
-    <img
-      :alt="assigneeAlt"
+  <span class="gl-relative">
+    <gl-avatar
+      :label="user.name"
       :src="avatarUrl"
-      :width="imgSize"
-      :class="`s${imgSize}`"
-      class="avatar avatar-inline m-0"
-      data-qa-selector="avatar_image"
+      :size="imgSize"
+      :alt="assigneeAlt"
+      data-testid="avatar-image"
     />
     <gl-icon v-if="hasMergeIcon" name="warning-solid" aria-hidden="true" class="merge-icon" />
   </span>

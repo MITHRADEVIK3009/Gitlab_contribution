@@ -30,10 +30,10 @@ module Projects
           # Deletes the dummy image
           # All created tag digests are the same since they all have the same dummy image.
           # a single delete is sufficient to remove all tags with it
-          if deleted_tags.any? && @container_repository.delete_tag_by_digest(deleted_tags.each_value.first)
+          if deleted_tags.any? && @container_repository.delete_tag(deleted_tags.each_value.first)
             success(deleted: deleted_tags.keys)
           else
-            error('could not delete tags')
+            error("could not delete tags: #{@tag_names.join(', ')}".truncate(1000))
           end
         end
 
@@ -41,14 +41,12 @@ module Projects
 
         # update the manifests of the tags with the new dummy image
         def replace_tag_manifests(dummy_manifest)
-          deleted_tags = {}
-
-          @tag_names.each do |name|
+          deleted_tags = @tag_names.map do |name|
             digest = @container_repository.client.put_tag(@container_repository.path, name, dummy_manifest)
             next unless digest
 
-            deleted_tags[name] = digest
-          end
+            [name, digest]
+          end.compact.to_h
 
           # make sure the digests are the same (it should always be)
           digests = deleted_tags.values.uniq

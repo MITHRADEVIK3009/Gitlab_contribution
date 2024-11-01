@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+# `returned_issue` needs to be defined in the context calling this example
 RSpec.shared_examples 'issue with epic_id parameter' do
   before do
     stub_licensed_features(epics: true)
@@ -17,19 +18,18 @@ RSpec.shared_examples 'issue with epic_id parameter' do
     let(:params) { { title: 'issue1', epic_id: 0 } }
 
     it 'does not assign any epic' do
-      issue = execute
-
-      expect(issue.reload).to be_persisted
-      expect(issue.epic).to be_nil
+      expect(returned_issue.reload).to be_persisted
+      expect(returned_issue.epic).to be_nil
     end
   end
 
   context 'when user can not add issues to the epic' do
-    before do
-      project.add_maintainer(user)
-    end
-
     let(:params) { { title: 'issue1', epic_id: epic.id } }
+
+    before do
+      allow(Ability).to receive(:allowed?).and_call_original
+      allow(Ability).to receive(:allowed?).with(user, :admin_issue_relation, anything).and_return(false)
+    end
 
     it 'raises an exception' do
       expect { execute }.to raise_error(Gitlab::Access::AccessDeniedError)
@@ -52,10 +52,8 @@ RSpec.shared_examples 'issue with epic_id parameter' do
 
     context 'when a project is a direct child of the epic group' do
       it 'creates epic issue link' do
-        issue = execute
-
-        expect(issue.reload).to be_persisted
-        expect(issue.epic).to eq(epic)
+        expect(returned_issue.reload).to be_persisted
+        expect(returned_issue.epic).to eq(epic)
       end
 
       it 'calls EpicIssues::CreateService' do
@@ -66,10 +64,18 @@ RSpec.shared_examples 'issue with epic_id parameter' do
         execute
       end
 
-      it 'tracks usage data for added to epic action' do
-        expect(Gitlab::UsageDataCounters::IssueActivityUniqueCounter).to receive(:track_issue_added_to_epic_action).with(author: user)
+      describe 'events tracking', :snowplow do
+        it 'tracks usage data for added to epic action' do
+          expect(Gitlab::UsageDataCounters::IssueActivityUniqueCounter).to receive(:track_issue_added_to_epic_action)
+                                                                             .with(author: user, project: project)
+          execute
+        end
 
-        execute
+        it_behaves_like 'internal event tracking' do
+          let(:event) { Gitlab::UsageDataCounters::IssueActivityUniqueCounter::ISSUE_ADDED_TO_EPIC }
+          let(:namespace) { project.namespace }
+          subject(:service_action) { execute }
+        end
       end
     end
 
@@ -79,10 +85,8 @@ RSpec.shared_examples 'issue with epic_id parameter' do
         let(:params) { { title: 'issue1', epic: epic, epic_id: other_epic.id } }
 
         it 'creates epic issue link based on the epic param' do
-          issue = execute
-
-          expect(issue.reload).to be_persisted
-          expect(issue.epic).to eq(epic)
+          expect(returned_issue.reload).to be_persisted
+          expect(returned_issue.epic).to eq(epic)
         end
       end
 
@@ -90,10 +94,8 @@ RSpec.shared_examples 'issue with epic_id parameter' do
         let(:params) { { title: 'issue1', epic: epic, epic_id: '' } }
 
         it 'creates epic issue link based on the epic param' do
-          issue = execute
-
-          expect(issue.reload).to be_persisted
-          expect(issue.epic).to eq(epic)
+          expect(returned_issue.reload).to be_persisted
+          expect(returned_issue.epic).to eq(epic)
         end
       end
     end
@@ -106,16 +108,22 @@ RSpec.shared_examples 'issue with epic_id parameter' do
       end
 
       it 'creates epic issue link' do
-        issue = execute
-
-        expect(issue.reload).to be_persisted
-        expect(issue.epic).to eq(epic)
+        expect(returned_issue.reload).to be_persisted
+        expect(returned_issue.epic).to eq(epic)
       end
 
-      it 'tracks usage data for added to epic action' do
-        expect(Gitlab::UsageDataCounters::IssueActivityUniqueCounter).to receive(:track_issue_added_to_epic_action).with(author: user)
+      describe 'events tracking', :snowplow do
+        it 'tracks usage data for added to epic action' do
+          expect(Gitlab::UsageDataCounters::IssueActivityUniqueCounter).to receive(:track_issue_added_to_epic_action)
+                                                                             .with(author: user, project: project)
+          execute
+        end
 
-        execute
+        it_behaves_like 'internal event tracking' do
+          let(:event) { Gitlab::UsageDataCounters::IssueActivityUniqueCounter::ISSUE_ADDED_TO_EPIC }
+          let(:namespace) { project.namespace }
+          subject(:service_action) { execute }
+        end
       end
     end
   end

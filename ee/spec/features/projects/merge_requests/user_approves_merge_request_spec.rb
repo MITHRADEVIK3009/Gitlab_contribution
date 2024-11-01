@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'User approves a merge request', :js do
+RSpec.describe 'User approves a merge request', :js, feature_category: :code_review_workflow do
   let(:merge_request) { create(:merge_request, source_project: project, target_project: project) }
   let(:project) { create(:project, :repository, :public, approvals_before_merge: 1) }
   let(:user) { create(:user) }
@@ -21,11 +21,11 @@ RSpec.describe 'User approves a merge request', :js do
 
     it 'approves a merge request' do
       page.within('.mr-state-widget') do
-        expect(page).to have_button('Merge', disabled: true)
+        expect(page).not_to have_button('Merge', exact: true)
 
         click_button('Approve')
 
-        expect(page).to have_button('Merge', disabled: false)
+        expect(page).to have_button('Merge')
       end
     end
   end
@@ -85,9 +85,9 @@ RSpec.describe 'User approves a merge request', :js do
 
     it 'does not approves a merge request' do
       page.within('.mr-state-widget') do
-        expect(page).to have_button('Merge', disabled: true)
+        expect(page).not_to have_button('Merge', exact: true)
         expect(page).not_to have_button('Approve')
-        expect(page).to have_content('Requires approval')
+        expect(page).to have_content('Requires 1 approval from eligible users.')
       end
     end
   end

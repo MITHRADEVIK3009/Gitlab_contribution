@@ -12,12 +12,11 @@ module Geo
     include CronjobQueue # rubocop:disable Scalability/CronWorkerContext
 
     idempotent!
-    sidekiq_options retry: false, dead: false
+    sidekiq_options retry: false
     feature_category :geo_replication
-    tags :exclude_from_kubernetes, :exclude_from_gitlab_com
 
     def perform
-      Gitlab::Geo.enabled_replicator_classes.each do |replicator_class|
+      Gitlab::Geo.replication_enabled_replicator_classes.each do |replicator_class|
         replicator_class.fail_sync_timeouts
       end
     end

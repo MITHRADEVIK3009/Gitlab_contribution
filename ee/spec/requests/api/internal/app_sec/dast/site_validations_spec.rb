@@ -2,11 +2,12 @@
 
 require 'spec_helper'
 
-RSpec.describe API::Internal::AppSec::Dast::SiteValidations do
+RSpec.describe API::Internal::AppSec::Dast::SiteValidations, feature_category: :dynamic_application_security_testing do
   include AfterNextHelpers
+  include Ci::JobTokenScopeHelpers
 
   let_it_be(:project) { create(:project) }
-  let_it_be(:developer) { create(:user, developer_projects: [project]) }
+  let_it_be(:developer) { create(:user, developer_of: project) }
   let_it_be(:site_validation) { create(:dast_site_validation, dast_site_token: create(:dast_site_token, project: project)) }
   let_it_be(:job) { create(:ci_build, :running, project: project, user: developer) }
 
@@ -68,10 +69,14 @@ RSpec.describe API::Internal::AppSec::Dast::SiteValidations do
       context 'when site validation and job are associated with different projects' do
         let_it_be(:job) { create(:ci_build, :running, user: developer) }
 
+        before do
+          make_project_fully_accessible(job.project, project)
+        end
+
         it 'returns 400', :aggregate_failures do
           subject
 
-          expect(response).to have_gitlab_http_status(:bad_request) # Temporarily forcing job_token_scope_enabled false
+          expect(response).to have_gitlab_http_status(:bad_request)
         end
 
         context 'when the job project belongs to the same job token scope' do
@@ -101,19 +106,6 @@ RSpec.describe API::Internal::AppSec::Dast::SiteValidations do
           end
         end
 
-        context 'when the feature flag is disabled' do
-          before do
-            stub_feature_flags(dast_runner_site_validation: false)
-          end
-
-          it 'returns 404 and a contextual error message', :aggregate_failures do
-            subject
-
-            expect(response).to have_gitlab_http_status(:not_found)
-            expect(json_response).to eq('message' => '404 Feature flag disabled: :dast_runner_site_validation')
-          end
-        end
-
         context 'when user has access to the site validation' do
           context 'when the state transition is unknown' do
             let(:event_param) { :unknown_transition }
@@ -135,8 +127,19 @@ RSpec.describe API::Internal::AppSec::Dast::SiteValidations do
             end
           end
 
-          shared_examples 'it transitions' do |event|
+          shared_examples 'it transitions' do |event, initial_state|
             let(:event_param) { event }
+
+            before do
+              site_validation.update_column(:state, initial_state)
+            end
+
+            it 'returns 200 and the new state', :aggregate_failures do
+              subject
+
+              expect(response).to have_gitlab_http_status(:ok)
+              expect(json_response).to eq('state' => site_validation.reload.state)
+            end
 
             it "calls the underlying transition method: ##{event}", :aggregate_failures do
               expect(DastSiteValidation).to receive(:find).with(String(site_validation.id)).and_return(site_validation)
@@ -153,10 +156,10 @@ RSpec.describe API::Internal::AppSec::Dast::SiteValidations do
               expect { subject }.to change { site_validation.reload.state }.from('pending').to('inprogress')
             end
 
-            it_behaves_like 'it transitions', :start
-            it_behaves_like 'it transitions', :fail_op
-            it_behaves_like 'it transitions', :retry
-            it_behaves_like 'it transitions', :pass
+            it_behaves_like 'it transitions', :start, :pending
+            it_behaves_like 'it transitions', :fail_op, :inprogress
+            it_behaves_like 'it transitions', :retry, :failed
+            it_behaves_like 'it transitions', :pass, :inprogress
           end
         end
       end

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Elastic::IndexingControlService, :clean_gitlab_redis_shared_state do
+RSpec.describe Elastic::IndexingControlService, :clean_gitlab_redis_shared_state, feature_category: :global_search do
   let(:worker_class) do
     Class.new do
       def self.name
@@ -26,6 +26,10 @@ RSpec.describe Elastic::IndexingControlService, :clean_gitlab_redis_shared_state
   let(:worker_args) { [1, 2] }
 
   subject { described_class.new(worker_class) }
+
+  before do
+    stub_const(worker_class.name, worker_class)
+  end
 
   describe '.initialize' do
     it 'raises an exception when passed wrong worker' do
@@ -153,6 +157,10 @@ RSpec.describe Elastic::IndexingControlService, :clean_gitlab_redis_shared_state
     end
 
     let(:other_subject) { described_class.new(second_worker_class) }
+
+    before do
+      stub_const(second_worker_class.name, second_worker_class)
+    end
 
     it 'allows to use queues independently of each other' do
       expect { subject.add_to_waiting_queue!(worker_args, worker_context) }.to change { subject.queue_size }.from(0).to(1)

@@ -1,10 +1,11 @@
 <script>
-import { GlButton } from '@gitlab/ui';
+import { GlButtonGroup, GlButton } from '@gitlab/ui';
 import { n__ } from '~/locale';
 
 export default {
   name: 'VulnerabilityChartButtons',
   components: {
+    GlButtonGroup,
     GlButton,
   },
   props: {
@@ -18,28 +19,27 @@ export default {
     },
   },
   computed: {
-    buttonContent() {
-      return (days) => n__('1 Day', '%d Days', days);
+    buttons() {
+      return this.days.map((day) => ({ text: n__('1 Day', '%d Days', day), day }));
     },
   },
   methods: {
-    clickHandler(days) {
-      this.$emit('click', days);
+    inputHandler(days) {
+      this.$emit('days-selected', days);
     },
   },
 };
 </script>
 
 <template>
-  <div class="btn-group w-100">
+  <gl-button-group class="gl-flex">
     <gl-button
-      v-for="day in days"
+      v-for="{ text, day } in buttons"
       :key="day"
-      :class="{ selected: activeDay === day }"
-      :data-days="day"
-      @click="clickHandler(day)"
+      :selected="day === activeDay"
+      @click="inputHandler(day)"
     >
-      {{ buttonContent(day) }}
+      {{ text }}
     </gl-button>
-  </div>
+  </gl-button-group>
 </template>

@@ -1,11 +1,13 @@
 <script>
 import { s__ } from '~/locale';
+import CrudComponent from '~/vue_shared/components/crud_component.vue';
 import IntegrationsTable from './integrations_table.vue';
 
 export default {
   name: 'IntegrationsList',
   components: {
     IntegrationsTable,
+    CrudComponent,
   },
   props: {
     integrations: {
@@ -40,20 +42,21 @@ export default {
 
 <template>
   <div>
-    <h4>{{ $options.i18n.activeIntegrationsHeading }}</h4>
-    <integrations-table
-      class="gl-mb-7!"
-      :integrations="integrationsGrouped.active"
-      :empty-text="$options.i18n.activeTableEmptyText"
-      show-updated-at
-      data-testid="active-integrations-table"
-    />
-
-    <h4>{{ $options.i18n.inactiveIntegrationsHeading }}</h4>
-    <integrations-table
-      :integrations="integrationsGrouped.inactive"
-      :empty-text="$options.i18n.inactiveTableEmptyText"
-      data-testid="inactive-integrations-table"
-    />
+    <crud-component :title="$options.i18n.activeIntegrationsHeading" class="gl-mb-5">
+      <integrations-table
+        :integrations="integrationsGrouped.active"
+        :empty-text="$options.i18n.activeTableEmptyText"
+        show-updated-at
+        data-testid="active-integrations-table"
+      />
+    </crud-component>
+    <crud-component :title="$options.i18n.inactiveIntegrationsHeading">
+      <integrations-table
+        inactive
+        :integrations="integrationsGrouped.inactive"
+        :empty-text="$options.i18n.inactiveTableEmptyText"
+        data-testid="inactive-integrations-table"
+      />
+    </crud-component>
   </div>
 </template>

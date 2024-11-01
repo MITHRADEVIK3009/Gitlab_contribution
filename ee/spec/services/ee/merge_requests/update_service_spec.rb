@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe MergeRequests::UpdateService, :mailer do
+RSpec.describe MergeRequests::UpdateService, :mailer, feature_category: :code_review_workflow do
   include ProjectForksHelper
 
   let(:project) { create(:project, :repository) }
@@ -11,6 +11,7 @@ RSpec.describe MergeRequests::UpdateService, :mailer do
   let(:user3) { create(:user) }
   let(:label) { create(:label, project: project) }
   let(:label2) { create(:label) }
+  let(:current_user) { user }
 
   let(:merge_request) do
     create(
@@ -36,13 +37,28 @@ RSpec.describe MergeRequests::UpdateService, :mailer do
       let(:parent) { project }
     end
 
+    context 'when MR is merged' do
+      let(:issuable) { create(:merge_request, :simple, :merged, source_project: project) }
+      let(:parent) { project }
+
+      it_behaves_like 'merged MR with scoped labels and lock_on_merge'
+
+      context 'when feature flag is disabled' do
+        before do
+          stub_feature_flags(enforce_locked_labels_on_merge: false)
+        end
+
+        it_behaves_like 'existing issuable with scoped labels'
+      end
+    end
+
     it_behaves_like 'service with multiple reviewers' do
       let(:opts) { {} }
       let(:execute) { update_merge_request(opts) }
     end
 
     def update_merge_request(opts)
-      described_class.new(project: project, current_user: user, params: opts).execute(merge_request)
+      described_class.new(project: project, current_user: current_user, params: opts).execute(merge_request)
     end
 
     context 'when code owners changes' do
@@ -80,7 +96,7 @@ RSpec.describe MergeRequests::UpdateService, :mailer do
         let(:project) { create(:project, :repository, approvals_before_merge: project_value) }
 
         it "does not update" do
-          merge_request.update(approvals_before_merge: mr_before_value)
+          merge_request.update!(approvals_before_merge: mr_before_value)
           rule = create(:approval_merge_request_rule, merge_request: merge_request)
 
           update_merge_request(approvals_before_merge: mr_after_value)
@@ -90,12 +106,63 @@ RSpec.describe MergeRequests::UpdateService, :mailer do
       end
     end
 
+    context 'for override requested changes' do
+      context 'for user can not merge' do
+        let(:current_user) { merge_request.author }
+
+        it 'does not update' do
+          expect do
+            update_merge_request(override_requested_changes: true)
+          end.not_to change { merge_request.override_requested_changes? }
+        end
+      end
+
+      it 'updates override_requested_changes' do
+        expect do
+          update_merge_request(override_requested_changes: true)
+        end.to change { merge_request.override_requested_changes? }.from(false).to(true)
+      end
+
+      it 'calls SystemNoteService.override_requested_changes' do
+        expect_next_instance_of(::SystemNotes::MergeRequestsService) do |service|
+          expect(service).to receive(:override_requested_changes).with(true)
+        end
+
+        update_merge_request(override_requested_changes: true)
+      end
+
+      it 'publishes a OverrideRequestedChanges state event' do
+        expect do
+          update_merge_request(override_requested_changes: true)
+        end.to publish_event(MergeRequests::OverrideRequestedChangesStateEvent).with({
+          current_user_id: current_user.id,
+          merge_request_id: merge_request.id
+        })
+      end
+
+      context 'when merge_when_checks_pass ff is off' do
+        before do
+          stub_feature_flags(merge_when_checks_pass: false)
+        end
+
+        it 'does not publish a OverrideRequestedChanges state event' do
+          expect do
+            update_merge_request(override_requested_changes: true)
+          end.not_to publish_event(MergeRequests::OverrideRequestedChangesStateEvent)
+        end
+      end
+
+      it_behaves_like 'triggers GraphQL subscription mergeRequestMergeStatusUpdated' do
+        let(:action) { update_merge_request(override_requested_changes: true) }
+      end
+    end
+
     context 'merge' do
       let(:opts) { { merge: merge_request.diff_head_sha } }
 
       context 'when not approved' do
         before do
-          merge_request.update(approvals_before_merge: 1)
+          merge_request.update!(approvals_before_merge: 1)
 
           perform_enqueued_jobs do
             update_merge_request(opts)
@@ -109,8 +176,8 @@ RSpec.describe MergeRequests::UpdateService, :mailer do
 
       context 'when approved' do
         before do
-          merge_request.update(approvals_before_merge: 1)
-          merge_request.approvals.create(user: user)
+          merge_request.update!(approvals_before_merge: 1)
+          merge_request.approvals.create!(user: user)
 
           perform_enqueued_jobs do
             update_merge_request(opts)
@@ -119,6 +186,7 @@ RSpec.describe MergeRequests::UpdateService, :mailer do
         end
 
         it { expect(@merge_request).to be_valid }
+
         it 'is in the "merge" state', :sidekiq_might_not_need_inline do
           expect(@merge_request.state).to eq('merged')
         end
@@ -139,7 +207,6 @@ RSpec.describe MergeRequests::UpdateService, :mailer do
           update_merge_request(approver_ids: [existing_approver, removed_approver].map(&:id).join(','))
         end
 
-        Todo.where(action: Todo::APPROVAL_REQUIRED).destroy_all # rubocop: disable Cop/DestroyAll
         ActionMailer::Base.deliveries.clear
       end
 
@@ -150,18 +217,15 @@ RSpec.describe MergeRequests::UpdateService, :mailer do
           end
         end
 
-        it 'adds todos for and sends emails to the new approvers' do
-          expect(Todo.where(user: new_approver, action: Todo::APPROVAL_REQUIRED)).not_to be_empty
-          should_email(new_approver)
+        it 'does not send emails to the new approvers' do
+          should_not_email(new_approver)
         end
 
-        it 'does not add todos for or send emails to the existing approvers' do
-          expect(Todo.where(user: existing_approver, action: Todo::APPROVAL_REQUIRED)).to be_empty
+        it 'does not send emails to the existing approvers' do
           should_not_email(existing_approver)
         end
 
-        it 'does not add todos for or send emails to the removed approvers' do
-          expect(Todo.where(user: removed_approver, action: Todo::APPROVAL_REQUIRED)).to be_empty
+        it 'does not send emails to the removed approvers' do
           should_not_email(removed_approver)
         end
       end
@@ -193,18 +257,39 @@ RSpec.describe MergeRequests::UpdateService, :mailer do
           update_merge_request(approver_ids: "#{existing_approver.id},#{new_approver.id}")
         end
 
-        merge_request.target_project.update(reset_approvals_on_push: true)
-        merge_request.approvals.create(user_id: existing_approver.id)
+        merge_request.approvals.create!(user_id: existing_approver.id, patch_id_sha: merge_request.current_patch_id_sha)
       end
 
-      it 'resets approvals when target_branch is changed' do
-        update_merge_request(target_branch: 'video')
+      shared_examples 'reset all approvals' do
+        it 'resets approvals when target_branch is changed' do
+          update_merge_request(target_branch: 'video')
 
-        expect(merge_request.reload.approvals).to be_empty
+          expect(merge_request.reload.approvals).to be_empty
+        end
+
+        it 'does not publish MergeRequests::ApprovalsResetEvent' do
+          expect { update_merge_request(target_branch: 'video') }
+            .not_to publish_event(MergeRequests::ApprovalsResetEvent)
+        end
       end
 
-      it 'creates new todos for the approvers' do
-        expect(Todo.where(action: Todo::APPROVAL_REQUIRED).map(&:user)).to contain_exactly(new_approver, existing_approver)
+      context 'when reset_approvals_on_push is set to true' do
+        before do
+          merge_request.target_project.update!(reset_approvals_on_push: true)
+        end
+
+        it_behaves_like 'reset all approvals'
+      end
+
+      context 'when selective_code_owner_removals is set to true' do
+        before do
+          merge_request.target_project.update!(
+            reset_approvals_on_push: false,
+            project_setting_attributes: { selective_code_owner_removals: true }
+          )
+        end
+
+        it_behaves_like 'reset all approvals'
       end
     end
 
@@ -264,29 +349,60 @@ RSpec.describe MergeRequests::UpdateService, :mailer do
 
         context 'when set to true' do
           context 'and approval_rules_attributes param is not set' do
-            before do
-              update_merge_request(reset_approval_rules_to_defaults: true)
+            context 'when MR is not merged' do
+              before do
+                update_merge_request(reset_approval_rules_to_defaults: true)
+              end
+
+              it 'deletes existing approval rules' do
+                expect(rules).to be_empty
+              end
             end
 
-            it 'deletes existing approval rules' do
-              expect(rules).to be_empty
+            context 'when MR is merged' do
+              let(:merge_request) { create(:merge_request) }
+
+              before do
+                merge_request.mark_as_merged!
+
+                update_merge_request(reset_approval_rules_to_defaults: true)
+              end
+
+              it_behaves_like 'undeletable existing approval rules'
             end
           end
 
           context 'and approval_rules_attributes param is set' do
-            before do
-              update_merge_request(
-                reset_approval_rules_to_defaults: true,
-                approval_rules_attributes: [{ name: 'New Rule', approvals_required: 1 }]
-              )
+            context 'when MR is not merged' do
+              before do
+                update_merge_request(
+                  reset_approval_rules_to_defaults: true,
+                  approval_rules_attributes: [{ name: 'New Rule', approvals_required: 1 }]
+                )
+              end
+
+              it 'deletes existing approval rules and creates new one' do
+                aggregate_failures do
+                  expect(rules.size).to eq(1)
+                  expect(rules).not_to include(existing_any_rule)
+                  expect(rules).not_to include(existing_rule)
+                end
+              end
             end
 
-            it 'deletes existing approval rules and creates new one' do
-              aggregate_failures do
-                expect(rules.size).to eq(1)
-                expect(rules).not_to include(existing_any_rule)
-                expect(rules).not_to include(existing_rule)
+            context 'when MR is merged' do
+              let(:merge_request) { create(:merge_request) }
+
+              before do
+                merge_request.mark_as_merged!
+
+                update_merge_request(
+                  reset_approval_rules_to_defaults: true,
+                  approval_rules_attributes: [{ name: 'New Rule', approvals_required: 1 }]
+                )
               end
+
+              it_behaves_like 'undeletable existing approval rules'
             end
           end
         end
@@ -304,20 +420,252 @@ RSpec.describe MergeRequests::UpdateService, :mailer do
 
     context 'when called inside an ActiveRecord transaction' do
       it 'does not attempt to update code owner approval rules' do
-        allow(ActiveRecord::Base.connection).to receive(:transaction_open?).and_return(true)
         expect(::MergeRequests::SyncCodeOwnerApprovalRulesWorker).not_to receive(:perform_async)
 
         update_merge_request(title: 'Title')
       end
     end
 
-    context 'updating reviewers_ids' do
+    context 'updating reviewer_ids' do
       it 'updates the tracking when user ids are valid' do
         expect(Gitlab::UsageDataCounters::MergeRequestActivityUniqueCounter)
           .to receive(:track_users_review_requested)
           .with(users: [user, user2])
 
         update_merge_request(reviewer_ids: [user.id, user2.id])
+      end
+
+      it 'sets reviewer state as requested changes if user has previously requested changes' do
+        create(:merge_request_requested_changes, merge_request: merge_request, project: merge_request.project,
+          user: user)
+
+        update_merge_request(reviewer_ids: [user.id, user2.id])
+
+        expect(merge_request.find_reviewer(user)).to be_requested_changes
+        expect(merge_request.find_reviewer(user2)).to be_unreviewed
+      end
+    end
+
+    describe 'capture suggested_reviewer_ids', feature_category: :code_review_workflow do
+      shared_examples 'not capturing suggested_reviewer_ids' do
+        it 'does not capture the suggested_reviewer_ids and raise update error', :aggregate_failures do
+          expect(MergeRequests::CaptureSuggestedReviewersAcceptedWorker).not_to receive(:perform_async)
+
+          expect { update_merge_request(opts) }.not_to raise_error
+        end
+      end
+
+      context 'when reviewer_ids is present' do
+        context 'when suggested_reviewer_ids is present' do
+          let(:opts) { { reviewer_ids: [user.id, user2.id], suggested_reviewer_ids: [user.id] } }
+
+          it 'captures the suggested_reviewer_ids and does not raise update error', :aggregate_failures do
+            expect(MergeRequests::CaptureSuggestedReviewersAcceptedWorker)
+              .to receive(:perform_async)
+              .with(merge_request.id, [user.id])
+
+            expect { update_merge_request(opts) }.not_to raise_error
+          end
+        end
+
+        context 'when suggested_reviewer_ids is blank' do
+          let(:opts) { { reviewer_ids: [user.id, user2.id] } }
+
+          it_behaves_like 'not capturing suggested_reviewer_ids'
+        end
+      end
+
+      context 'when reviewer_ids is blank' do
+        let(:opts) { { reviewer_ids: [], suggested_reviewer_ids: [user.id] } }
+
+        it_behaves_like 'not capturing suggested_reviewer_ids'
+      end
+    end
+
+    describe '#sync_any_merge_request_approval_rules' do
+      let(:opts) { { target_branch: 'feature-2' } }
+      let!(:any_merge_request_approval_rule) do
+        create(:report_approver_rule, :any_merge_request, merge_request: merge_request)
+      end
+
+      subject(:execute) { update_merge_request(opts) }
+
+      it 'enqueues SyncAnyMergeRequestApprovalRulesWorker' do
+        expect(Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker).to(
+          receive(:perform_async).with(merge_request.id)
+        )
+
+        execute
+      end
+
+      context 'when target_branch is not changing' do
+        let(:opts) { {} }
+
+        it 'does not enqueue SyncAnyMergeRequestApprovalRulesWorker' do
+          expect(Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker).not_to receive(:perform_async)
+
+          execute
+        end
+      end
+
+      context 'without any_merge_request rule' do
+        let!(:any_merge_request_approval_rule) { nil }
+
+        it 'does not enqueue SyncAnyMergeRequestApprovalRulesWorker' do
+          expect(Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker).not_to receive(:perform_async)
+
+          execute
+        end
+      end
+    end
+
+    describe '#notify_for_policy_violations' do
+      let(:opts) { { target_branch: 'feature-2' } }
+
+      subject(:execute) { update_merge_request(opts) }
+
+      it 'enqueues Security::SyncPolicyViolationCommentWorker' do
+        expect(Security::SyncPolicyViolationCommentWorker).to receive(:perform_async).with(merge_request.id)
+
+        execute
+      end
+
+      context 'when target_branch is not changing' do
+        let(:opts) { {} }
+
+        it 'does not enqueue Security::SyncPolicyViolationCommentWorker' do
+          expect(Security::SyncPolicyViolationCommentWorker).not_to receive(:perform_async)
+
+          execute
+        end
+      end
+    end
+
+    describe "merge request webhooks" do
+      let(:service) { described_class.new(project: project, current_user: user, params: opts) }
+
+      let(:opts) do
+        {
+          title: 'New title',
+          description: 'Also please fix',
+          assignee_ids: [user.id],
+          reviewer_ids: [],
+          state_event: 'close',
+          label_ids: [label.id],
+          target_branch: 'target',
+          force_remove_source_branch: '1',
+          discussion_locked: true
+        }
+      end
+
+      before do
+        allow(service).to receive(:execute_hooks)
+
+        perform_enqueued_jobs do
+          @merge_request = service.execute(merge_request)
+          @merge_request.reload
+        end
+      end
+
+      it 'executes hooks with update action' do
+        expect(service).to have_received(:execute_hooks)
+          .with(
+            @merge_request,
+            'update',
+            old_associations: {
+              approval_rules: [],
+              labels: [],
+              mentioned_users: [],
+              assignees: [user3],
+              closing_issues_ids: [],
+              reviewers: [],
+              target_branch: "master",
+              milestone: nil,
+              total_time_spent: 0,
+              time_change: 0,
+              description: "FYI #{user2.to_reference}"
+            }
+          )
+      end
+    end
+
+    describe 'JiraTitleDescriptionUpdateEvent' do
+      let(:has_jira_key) { true }
+
+      before do
+        allow(merge_request).to receive(:has_jira_issue_keys?).and_return(has_jira_key)
+      end
+
+      context 'when the merge_when_checks_pass feature flag is on' do
+        context 'when the description changes' do
+          context 'when the description or title has a jira key' do
+            it 'publishes a JiraTitleDescriptionUpdateEvent' do
+              expected_data = {
+                current_user_id: user.id,
+                merge_request_id: merge_request.id
+              }
+
+              expect do
+                update_merge_request(description: 'New description')
+              end.to publish_event(MergeRequests::JiraTitleDescriptionUpdateEvent).with(expected_data)
+            end
+          end
+
+          context 'when the description or title does not have a jira key' do
+            let(:has_jira_key) { false }
+
+            it 'does not publish a JiraTitleDescriptionUpdateEvent' do
+              expect do
+                update_merge_request(description: 'New description')
+              end.not_to publish_event(MergeRequests::JiraTitleDescriptionUpdateEvent)
+            end
+          end
+        end
+
+        context 'when the title changes' do
+          it 'publishes a JiraTitleDescriptionUpdateEvent' do
+            expected_data = {
+              current_user_id: user.id,
+              merge_request_id: merge_request.id
+            }
+
+            expect do
+              update_merge_request(title: 'New title')
+            end.to publish_event(MergeRequests::JiraTitleDescriptionUpdateEvent).with(expected_data)
+          end
+
+          context 'when the description or title does not have a jira key' do
+            let(:has_jira_key) { false }
+
+            it 'does not publish a JiraTitleDescriptionUpdateEvent' do
+              expect do
+                update_merge_request(description: 'New description')
+              end.not_to publish_event(MergeRequests::JiraTitleDescriptionUpdateEvent)
+            end
+          end
+        end
+      end
+
+      context 'when the merge_when_checks_pass feature flag is off' do
+        before do
+          stub_feature_flags(merge_when_checks_pass: false)
+        end
+
+        context 'when the description changes' do
+          it 'does not publish a JiraTitleDescriptionUpdateEvent' do
+            expect do
+              update_merge_request(description: 'New description')
+            end.not_to publish_event(MergeRequests::JiraTitleDescriptionUpdateEvent)
+          end
+        end
+
+        context 'when the title changes' do
+          it 'publishes a JiraTitleDescriptionUpdateEvent' do
+            expect do
+              update_merge_request(title: 'New title')
+            end.not_to publish_event(MergeRequests::JiraTitleDescriptionUpdateEvent)
+          end
+        end
       end
     end
   end

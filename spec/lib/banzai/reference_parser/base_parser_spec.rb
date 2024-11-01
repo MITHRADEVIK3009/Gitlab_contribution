@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Banzai::ReferenceParser::BaseParser do
+RSpec.describe Banzai::ReferenceParser::BaseParser, feature_category: :markdown do
   include ReferenceParserHelpers
 
   let(:user) { create(:user) }
@@ -18,6 +18,29 @@ RSpec.describe Banzai::ReferenceParser::BaseParser do
     parser_class.new(context)
   end
 
+  describe '.reference_class' do
+    context 'when the method is not defined' do
+      it 'build the reference class' do
+        dummy = Class.new(described_class)
+        dummy.reference_type = :issue
+
+        expect(dummy.reference_class).to eq(Issue)
+      end
+    end
+
+    context 'when the method is redefined' do
+      it 'uses specified reference class' do
+        dummy = Class.new(described_class) do
+          def self.reference_class
+            AlertManagement::Alert
+          end
+        end
+
+        expect(dummy.reference_class).to eq(AlertManagement::Alert)
+      end
+    end
+  end
+
   describe '.reference_type=' do
     it 'sets the reference type' do
       dummy = Class.new(described_class)
@@ -29,10 +52,10 @@ RSpec.describe Banzai::ReferenceParser::BaseParser do
 
   describe '#project_for_node' do
     it 'returns the Project for a node' do
-      document = instance_double('document', fragment?: false)
-      project = instance_double('project')
-      object = instance_double('object', project: project)
-      node = instance_double('node', document: document)
+      document = double('document', fragment?: false)
+      project = instance_double('Project')
+      object = double('object', project: project)
+      node = double('node', document: document)
 
       context.associate_document(document, object)
 
@@ -63,7 +86,7 @@ RSpec.describe Banzai::ReferenceParser::BaseParser do
 
     context 'when the link does not have a data-project attribute' do
       it 'returns the nodes' do
-        expect(subject.nodes_visible_to_user(user, [link])).to eq([link])
+        expect(subject.nodes_visible_to_user(user, [link])).to match_array([link])
       end
     end
   end
@@ -93,7 +116,7 @@ RSpec.describe Banzai::ReferenceParser::BaseParser do
           links = Nokogiri::HTML.fragment("<a data-foo='1'></a><a data-foo='2'></a>").children
 
           expect(subject).not_to receive(:references_relation)
-          expect(subject.referenced_by(links, ids_only: true)).to eq(%w(1 2))
+          expect(subject.referenced_by(links, ids_only: true)).to eq(%w[1 2])
         end
 
         context 'and the html fragment does not contain any attributes' do
@@ -247,15 +270,15 @@ RSpec.describe Banzai::ReferenceParser::BaseParser do
       end
     end
 
-    it 'returns referenceable and visible objects, alongside nodes that are referenceable but not visible' do
-      expect(subject.gather_references(nodes)).to match(
-        visible: contain_exactly(6, 8, 10),
-        not_visible: match_array(nodes.select { |n| n.id.even? && n.id <= 5 })
-      )
+    it 'returns referenceable and visible objects, alongside all and visible nodes' do
+      referenceable = nodes.select { |n| n.id.even? }
+      visible = nodes.select { |n| [6, 8, 10].include?(n.id) }
+
+      expect_gathered_references(subject.gather_references(nodes), [6, 8, 10], referenceable, visible)
     end
 
     it 'is always empty if the input is empty' do
-      expect(subject.gather_references([])) .to match(visible: be_empty, not_visible: be_empty)
+      expect_gathered_references(subject.gather_references([]), [], [], [])
     end
   end
 

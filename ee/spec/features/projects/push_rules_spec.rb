@@ -2,10 +2,10 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Projects > Push Rules', :js do
+RSpec.describe 'Projects > Push rules', :js, feature_category: :code_review_workflow do
   let(:user) { create(:user) }
   let(:project) { create(:project, :repository, namespace: user.namespace) }
-  let(:foo) {{ reject_unsigned_commits: 'Reject unsigned commits' }}
+  let(:foo) { { reject_unsigned_commits: 'Reject unsigned commits' } }
 
   before do
     project.add_maintainer(user)
@@ -45,7 +45,7 @@ RSpec.describe 'Projects > Push Rules', :js do
           expect(page).to have_content(title)
         end
 
-        describe 'with GL.com plans' do
+        describe 'with GL.com plans', :saas do
           before do
             stub_application_setting(check_namespace_plan: true)
           end

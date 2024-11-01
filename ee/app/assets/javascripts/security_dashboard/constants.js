@@ -1,10 +1,102 @@
+import { __, s__ } from '~/locale';
+import { helpPagePath } from '~/helpers/help_page_helper';
+
 export const COLLAPSE_SECURITY_REPORTS_SUMMARY_LOCAL_STORAGE_KEY =
   'hide_pipelines_security_reports_summary_details';
 
-export const SURVEY_BANNER_LOCAL_STORAGE_KEY = 'vulnerability_management_survey_request';
-// NOTE: This string needs to parse to an invalid date. Do not put any characters in between the
-// word 'survey' and the number, or else it will parse to a valid date.
-export const SURVEY_BANNER_CURRENT_ID = 'survey1';
-
 export const DEFAULT_SCANNER = 'GitLab';
 export const SCANNER_ID_PREFIX = 'gid://gitlab/Vulnerabilities::Scanner/';
+
+export const DOC_PATH_APPLICATION_SECURITY = helpPagePath('user/application_security/index');
+export const DOC_PATH_VULNERABILITY_DETAILS = helpPagePath(
+  'user/application_security/vulnerabilities/index',
+);
+export const DOC_PATH_VULNERABILITY_REPORT = helpPagePath(
+  'user/application_security/vulnerability_report/index',
+);
+export const DOC_PATH_SECURITY_CONFIGURATION = helpPagePath(
+  'user/application_security/configuration/index',
+);
+export const DOC_PATH_SECURITY_SCANNER_INTEGRATION_REPORT = helpPagePath(
+  'development/integrations/secure',
+  { anchor: 'report' },
+);
+export const DOC_PATH_SECURITY_SCANNER_INTEGRATION_RETENTION_PERIOD = helpPagePath(
+  'user/application_security/vulnerability_report/pipeline',
+  { anchor: 'retention-period-for-findings' },
+);
+
+export const DOC_PATH_PROJECT_SECURITY_DASHBOARD = helpPagePath(
+  'user/application_security/security_dashboard/index',
+  { anchor: 'project-security-dashboard' },
+);
+
+export const severityLevels = {
+  CRITICAL: 'critical',
+  HIGH: 'high',
+  UNKNOWN: 'unknown',
+  MEDIUM: 'medium',
+  LOW: 'low',
+  NONE: 'none',
+};
+
+export const severityLevelsTranslations = {
+  [severityLevels.CRITICAL]: s__('severity|Critical'),
+  [severityLevels.HIGH]: s__('severity|High'),
+  [severityLevels.UNKNOWN]: s__('severity|Unknown'),
+  [severityLevels.MEDIUM]: s__('severity|Medium'),
+  [severityLevels.LOW]: s__('severity|Low'),
+  [severityLevels.NONE]: s__('severity|None'),
+};
+
+export const SEVERITY_LEVELS_ORDERED_BY_SEVERITY = [
+  severityLevels.CRITICAL,
+  severityLevels.HIGH,
+  severityLevels.UNKNOWN,
+  severityLevels.MEDIUM,
+  severityLevels.LOW,
+  severityLevels.NONE,
+];
+
+export const severityGroupTypes = {
+  F: 'F',
+  D: 'D',
+  C: 'C',
+  B: 'B',
+  A: 'A',
+};
+
+export const SEVERITY_GROUPS = [
+  {
+    type: severityGroupTypes.F,
+    description: __('Projects with critical vulnerabilities'),
+    warning: __('Critical vulnerabilities present'),
+    severityLevels: [severityLevels.CRITICAL],
+  },
+  {
+    type: severityGroupTypes.D,
+    description: __('Projects with high or unknown vulnerabilities'),
+    warning: __('High or unknown vulnerabilities present'),
+    severityLevels: [severityLevels.HIGH, severityLevels.UNKNOWN],
+  },
+  {
+    type: severityGroupTypes.C,
+    description: __('Projects with medium vulnerabilities'),
+    warning: __('Medium vulnerabilities present'),
+    severityLevels: [severityLevels.MEDIUM],
+  },
+  {
+    type: severityGroupTypes.B,
+    description: __('Projects with low vulnerabilities'),
+    warning: __('Low vulnerabilities present'),
+    severityLevels: [severityLevels.LOW],
+  },
+  {
+    type: severityGroupTypes.A,
+    description: __('Projects with no vulnerabilities and security scanning enabled'),
+    warning: __('No vulnerabilities present'),
+    severityLevels: [severityLevels.NONE],
+  },
+];
+
+export const VULNERABILITY_DETAIL_CODE_FLOWS = 'VulnerabilityDetailCodeFlows';

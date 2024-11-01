@@ -1,11 +1,23 @@
+import Vue from 'vue';
+import VueApollo from 'vue-apollo';
 import { shallowMount } from '@vue/test-utils';
+
+import createMockApollo from 'helpers/mock_apollo_helper';
+
 import EpicItemTimelineComponent from 'ee/roadmap/components/epic_item_timeline.vue';
-import { PRESET_TYPES } from 'ee/roadmap/constants';
-import { getTimeframeForWeeksView } from 'ee/roadmap/utils/roadmap_utils';
+import { DATE_RANGES, PRESET_TYPES } from 'ee/roadmap/constants';
+import { getTimeframeForRangeType } from 'ee/roadmap/utils/roadmap_utils';
 
 import { mockTimeframeInitialDate, mockEpic } from 'ee_jest/roadmap/mock_data';
+import { setLocalSettingsInCache } from '../local_cache_helpers';
 
-const mockTimeframeWeeks = getTimeframeForWeeksView(mockTimeframeInitialDate);
+Vue.use(VueApollo);
+
+const mockTimeframeWeeks = getTimeframeForRangeType({
+  timeframeRangeType: DATE_RANGES.CURRENT_QUARTER,
+  presetType: PRESET_TYPES.WEEKS,
+  initialDate: mockTimeframeInitialDate,
+});
 
 describe('WeeksPresetMixin', () => {
   let wrapper;
@@ -16,22 +28,22 @@ describe('WeeksPresetMixin', () => {
     timeframeItem = mockTimeframeWeeks[0],
     epic = mockEpic,
   } = {}) => {
+    const apolloProvider = createMockApollo();
+    setLocalSettingsInCache(apolloProvider, {
+      presetType,
+      timeframe,
+    });
+
     return shallowMount(EpicItemTimelineComponent, {
       propsData: {
-        presetType,
-        timeframe,
         timeframeItem,
         epic,
         startDate: epic.startDate,
         endDate: epic.endDate,
       },
+      apolloProvider,
     });
   };
-
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
 
   describe('methods', () => {
     describe('hasStartDateForWeek', () => {
@@ -59,9 +71,9 @@ describe('WeeksPresetMixin', () => {
         wrapper = createComponent();
         const lastDayOfWeek = wrapper.vm.getLastDayOfWeek(mockTimeframeWeeks[0]);
 
-        expect(lastDayOfWeek.getDate()).toBe(23);
-        expect(lastDayOfWeek.getMonth()).toBe(11);
-        expect(lastDayOfWeek.getFullYear()).toBe(2017);
+        expect(lastDayOfWeek.getDate()).toBe(6);
+        expect(lastDayOfWeek.getMonth()).toBe(0);
+        expect(lastDayOfWeek.getFullYear()).toBe(2018);
       });
     });
 
@@ -81,7 +93,7 @@ describe('WeeksPresetMixin', () => {
             For example, the item 2017-12-17 represents -
             the timeframe representing the week starting on Dec 17, 2017
 
-          mockTimeframeWeeks = 
+          mockTimeframeWeeks =
           [
             2017-12-17, <- the epic starting on Jan 3, 2018 is in this timeframe
             2017-12-24,
@@ -103,7 +115,7 @@ describe('WeeksPresetMixin', () => {
         /*
           Visual illustration of the example spec:
 
-          mockTimeframeWeeks = 
+          mockTimeframeWeeks =
           [
             2017-12-17, <- the epic starting on Jan 3, 2018 is in this timeframe
             2017-12-24,
@@ -179,17 +191,17 @@ describe('WeeksPresetMixin', () => {
 
         /*
           Visual illustration of the example spec:
-          
+
           - Each timeframe is 180px wide.
           - The timebar width should be approximately 540px + 154.3px + 154.3px or 849px.
           - In the below, [2017-12-31] is understood as a timeframe that covers -
             the week starting on Dec 31, 2017 (ending on Jan 6, 2018).
 
-          mockTimeframeWeeks = 
+          mockTimeframeWeeks =
              Epic start date                                  Epic end date
              Jan 1, 2018                                      Feb 2, 2018
                .                                                   .
-               .                                                   .                           
+               .                                                   .
           [ [2017-12-31][2018-01-07][2018-01-14][2018-01-21][2018-01-28] ]
                <--------------- timeline bar width ---------------->
                <--   --><---- 180px * 3 frames = 540px ----><--  -->
@@ -197,7 +209,7 @@ describe('WeeksPresetMixin', () => {
              approximately 154px                                ^
                                                         ~ approximately 154px
         */
-        const expectedTimelineBarWidth = 848; // in px;
+        const expectedTimelineBarWidth = 462; // in px;
 
         expect(Math.floor(wrapper.vm.getTimelineBarWidthForWeeks())).toBe(expectedTimelineBarWidth);
       });

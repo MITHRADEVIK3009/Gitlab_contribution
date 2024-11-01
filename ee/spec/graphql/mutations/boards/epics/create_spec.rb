@@ -5,7 +5,10 @@ require 'spec_helper'
 RSpec.describe Mutations::Boards::Epics::Create do
   include GraphqlHelpers
 
-  let_it_be(:user) { create(:user) }
+  let_it_be(:current_user) { create(:user) }
+  let(:mutation) { described_class.new(object: nil, context: query_context, field: nil) }
+  let(:default_params) { { group_path: group.path, board_id: global_id_of(board), list_id: global_id_of(list), title: title } }
+  let(:epic_create_params) { default_params }
   let_it_be(:group) { create(:group, :private) }
   let_it_be(:board) { create(:epic_board, group: group) }
   let_it_be(:label) do
@@ -20,16 +23,12 @@ RSpec.describe Mutations::Boards::Epics::Create do
     stub_licensed_features(epics: true)
   end
 
-  let(:mutation) { described_class.new(object: nil, context: { current_user: user }, field: nil) }
-  let(:default_params) { { group_path: group.path, board_id: global_id_of(board), list_id: global_id_of(list), title: title } }
-  let(:epic_create_params) { default_params }
-
   subject { mutation.resolve(**epic_create_params) }
 
   context 'field tests' do
     subject { described_class }
 
-    it { is_expected.to have_graphql_arguments(:boardId, :listId, :title, :groupPath) }
+    it { is_expected.to have_graphql_arguments(:clientMutationId, :boardId, :listId, :title, :groupPath) }
     it { is_expected.to have_graphql_fields(:epic).at_least }
   end
 
@@ -43,7 +42,7 @@ RSpec.describe Mutations::Boards::Epics::Create do
   describe '#resolve' do
     context 'with proper permissions' do
       before_all do
-        group.add_maintainer(user)
+        group.add_maintainer(current_user)
       end
 
       describe 'create epic via label list' do
@@ -65,7 +64,7 @@ RSpec.describe Mutations::Boards::Epics::Create do
         end
 
         context 'when board not found' do
-          let(:epic_create_params) { default_params.merge({ board_id: "gid://gitlab/Boards::EpicBoard/#{non_existing_record_id}" })}
+          let(:epic_create_params) { default_params.merge({ board_id: "gid://gitlab/Boards::EpicBoard/#{non_existing_record_id}" }) }
 
           it 'returns an error' do
             expect(subject[:errors]).to include "Board not found"
@@ -73,7 +72,7 @@ RSpec.describe Mutations::Boards::Epics::Create do
         end
 
         context 'when list not found' do
-          let(:epic_create_params) { default_params.merge({ list_id: "gid://gitlab/Boards::EpicList/#{non_existing_record_id}" })}
+          let(:epic_create_params) { default_params.merge({ list_id: "gid://gitlab/Boards::EpicList/#{non_existing_record_id}" }) }
 
           it 'returns an error' do
             expect(subject[:errors]).to include "List not found"
@@ -83,7 +82,7 @@ RSpec.describe Mutations::Boards::Epics::Create do
         context 'when list is not under that board' do
           let_it_be(:other_board_list) { create(:epic_list) }
 
-          let(:epic_create_params) { default_params.merge({ list_id: "gid://gitlab/Boards::EpicList/#{other_board_list.id}" })}
+          let(:epic_create_params) { default_params.merge({ list_id: "gid://gitlab/Boards::EpicList/#{other_board_list.id}" }) }
 
           it 'returns an error' do
             expect(subject[:errors]).to include "List not found"
@@ -94,7 +93,7 @@ RSpec.describe Mutations::Boards::Epics::Create do
           let(:epic_create_params) { default_params.merge({ title: "" }) }
 
           it 'returns an error' do
-            expect(subject[:errors]).to include "Title can't be blank"
+            expect(subject[:errors]).to include "Title can't be blank, Work item can't be blank"
           end
         end
 
@@ -102,7 +101,7 @@ RSpec.describe Mutations::Boards::Epics::Create do
           let(:epic_create_params) { default_params.merge({ title: nil }) }
 
           it 'returns an error' do
-            expect(subject[:errors]).to include "Title can't be blank"
+            expect(subject[:errors]).to include "Title can't be blank, Work item can't be blank"
           end
         end
       end
@@ -118,7 +117,7 @@ RSpec.describe Mutations::Boards::Epics::Create do
 
     context 'without proper permissions' do
       before_all do
-        group.add_guest(user)
+        group.add_guest(current_user)
       end
 
       it_behaves_like 'epic creation error'

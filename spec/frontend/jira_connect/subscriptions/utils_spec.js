@@ -5,7 +5,6 @@ import {
   persistAlert,
   retrieveAlert,
   getJwt,
-  getLocation,
   reloadPage,
   sizeToParent,
 } from '~/jira_connect/subscriptions/utils';
@@ -65,29 +64,6 @@ describe('JiraConnect utils', () => {
 
         expect(getTokenSpy).not.toHaveBeenCalled();
         expect(jwt).toBeUndefined();
-      });
-    });
-
-    describe('getLocation', () => {
-      const mockLocation = 'test/location';
-      const getLocationSpy = jest.fn((callback) => callback(mockLocation));
-
-      it('resolves to the function call when AP.getLocation is a function', async () => {
-        global.AP = {
-          getLocation: getLocationSpy,
-        };
-
-        const location = await getLocation();
-
-        expect(getLocationSpy).toHaveBeenCalled();
-        expect(location).toBe(mockLocation);
-      });
-
-      it('resolves to undefined when AP.getLocation is not a function', async () => {
-        const location = await getLocation();
-
-        expect(getLocationSpy).not.toHaveBeenCalled();
-        expect(location).toBeUndefined();
       });
     });
 

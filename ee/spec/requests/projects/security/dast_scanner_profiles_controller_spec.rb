@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Projects::Security::DastScannerProfilesController, type: :request do
+RSpec.describe Projects::Security::DastScannerProfilesController, type: :request, feature_category: :dynamic_application_security_testing do
   let_it_be(:project) { create(:project) }
   let_it_be(:user) { create(:user) }
   let_it_be(:dast_scanner_profile) { create(:dast_scanner_profile, project: project) }
@@ -14,7 +14,7 @@ RSpec.describe Projects::Security::DastScannerProfilesController, type: :request
   end
 
   shared_context 'user authorized' do
-    before(:all) do
+    before_all do
       project.add_developer(user)
     end
 
@@ -24,7 +24,7 @@ RSpec.describe Projects::Security::DastScannerProfilesController, type: :request
   end
 
   shared_examples 'a GET request' do
-    include_context '"Security & Compliance" permissions' do
+    include_context '"Security and compliance" permissions' do
       let(:valid_request) { get path }
 
       before_request do
@@ -75,7 +75,7 @@ RSpec.describe Projects::Security::DastScannerProfilesController, type: :request
 
   describe 'GET #new' do
     it_behaves_like 'a GET request' do
-      let(:path) { new_project_security_configuration_dast_scans_dast_scanner_profile_path(project) }
+      let(:path) { new_project_security_configuration_profile_library_dast_scanner_profile_path(project) }
     end
   end
 
@@ -83,7 +83,7 @@ RSpec.describe Projects::Security::DastScannerProfilesController, type: :request
     include_context 'user authorized'
     include_context 'on-demand scans feature available'
 
-    let(:edit_path) { edit_project_security_configuration_dast_scans_dast_scanner_profile_path(project, dast_scanner_profile) }
+    let(:edit_path) { edit_project_security_configuration_profile_library_dast_scanner_profile_path(project, dast_scanner_profile) }
 
     it_behaves_like 'a GET request' do
       let(:path) { edit_path }
@@ -96,6 +96,19 @@ RSpec.describe Projects::Security::DastScannerProfilesController, type: :request
 
     context 'record does not exist' do
       let(:dast_scanner_profile) { 0 }
+
+      it 'sees a 404 error' do
+        get edit_path
+
+        expect(response).to have_gitlab_http_status(:not_found)
+      end
+    end
+
+    context 'can not edit scan' do
+      let_it_be(:project, reload: true) { create(:project, :repository) }
+      let_it_be(:protected_branch) { create(:protected_branch, authorize_user_to_push: nil, authorize_user_to_merge: nil, project: project, name: 'master') }
+      let_it_be(:dast_profile) { create(:dast_profile, project: project, branch_name: protected_branch.name) }
+      let_it_be(:dast_scanner_profile) { dast_profile.dast_scanner_profile }
 
       it 'sees a 404 error' do
         get edit_path

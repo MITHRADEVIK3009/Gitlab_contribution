@@ -1,10 +1,7 @@
-
-- if runner.instance_type?
-  %span.badge.badge-pill.gl-badge.badge-success
-    = s_('Runners|shared')
-- elsif runner.group_type?
-  %span.badge.badge-pill.gl-badge.badge-success
-    = s_('Runners|group')
-- else
-  %span.badge.badge-pill.gl-badge.badge-info
-    = s_('Runners|specific')
+.gl-ml-2
+  - if runner.instance_type?
+    = gl_badge_tag s_('Runners|shared'), variant: :success
+  - elsif runner.group_type?
+    = gl_badge_tag s_('Runners|group'), variant: :success
+  - else
+    = gl_badge_tag s_('Runners|project'), variant: :info

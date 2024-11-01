@@ -6,12 +6,16 @@ module Projects
       layout 'project_settings'
       before_action :authorize_admin_project!
       before_action :define_variables, only: [:create_deploy_token]
+
       before_action do
-        push_frontend_feature_flag(:ajax_new_deploy_token, @project)
+        push_frontend_feature_flag(:edit_branch_rules, @project)
+        push_frontend_ability(ability: :admin_project, resource: @project, user: current_user)
+        push_frontend_ability(ability: :admin_protected_branch, resource: @project, user: current_user)
       end
 
-      feature_category :source_code_management, [:show, :cleanup]
+      feature_category :source_code_management, [:show, :cleanup, :update]
       feature_category :continuous_delivery, [:create_deploy_token]
+      urgency :low, [:show, :create_deploy_token]
 
       def show
         render_show
@@ -24,7 +28,7 @@ module Projects
         if result[:status] == :success
           flash[:notice] = _('Repository cleanup has started. You will receive an email once the cleanup operation is complete.')
         else
-          flash[:alert] = status.fetch(:message, _('Failed to upload object map file'))
+          flash[:alert] = result.fetch(:message, _('Failed to upload object map file'))
         end
 
         redirect_to project_settings_repository_path(project)
@@ -32,13 +36,13 @@ module Projects
 
       def create_deploy_token
         result = Projects::DeployTokens::CreateService.new(@project, current_user, deploy_token_params).execute
-        @new_deploy_token = result[:deploy_token]
 
         if result[:status] == :success
+          @created_deploy_token = result[:deploy_token]
           respond_to do |format|
             format.json do
               # IMPORTANT: It's a security risk to expose the token value more than just once here!
-              json = API::Entities::DeployTokenWithToken.represent(@new_deploy_token).as_json
+              json = API::Entities::DeployTokenWithToken.represent(@created_deploy_token).as_json
               render json: json, status: result[:http_status]
             end
             format.html do
@@ -47,6 +51,7 @@ module Projects
             end
           end
         else
+          @new_deploy_token = result[:deploy_token]
           respond_to do |format|
             format.json { render json: { message: result[:message] }, status: result[:http_status] }
             format.html do
@@ -55,6 +60,19 @@ module Projects
             end
           end
         end
+      end
+
+      def update
+        result = ::Projects::UpdateService.new(@project, current_user, project_params).execute
+
+        if result[:status] == :success
+          flash[:notice] = _("Project settings were successfully updated.")
+        else
+          flash[:alert] = result[:message]
+          @project.reset
+        end
+
+        redirect_to project_settings_repository_path(project)
       end
 
       private
@@ -75,17 +93,19 @@ module Projects
 
       # rubocop: disable CodeReuse/ActiveRecord
       def define_protected_refs
-        @protected_branches = @project.protected_branches.order(:name).page(params[:page])
-        @protected_tags = @project.protected_tags.order(:name).page(params[:page])
+        @protected_branches = fetch_protected_branches(@project).preload_access_levels
+        @protected_tags = @project.protected_tags.preload_access_levels.order(:name).page(pagination_params[:page])
         @protected_branch = @project.protected_branches.new
         @protected_tag = @project.protected_tags.new
 
-        @protected_branches_count = @protected_branches.reduce(0) { |sum, branch| sum + branch.matching(@project.repository.branches).size }
-        @protected_tags_count = @protected_tags.reduce(0) { |sum, tag| sum + tag.matching(@project.repository.tags).size }
-
+        @protected_tags_count = @protected_tags.reduce(0) { |sum, tag| sum + tag.matching(@project.repository.tag_names).size }
         load_gon_index
       end
       # rubocop: enable CodeReuse/ActiveRecord
+
+      def fetch_protected_branches(project)
+        project.protected_branches.sorted_by_name.page(pagination_params[:page])
+      end
 
       def remote_mirror
         @remote_mirror = project.remote_mirrors.first_or_initialize
@@ -95,19 +115,16 @@ module Projects
         params.require(:deploy_token).permit(:name, :expires_at, :read_repository, :read_registry, :write_registry, :read_package_registry, :write_package_registry, :username)
       end
 
-      def access_levels_options
-        {
-          create_access_levels: levels_for_dropdown,
-          push_access_levels: levels_for_dropdown,
-          merge_access_levels: levels_for_dropdown
-        }
+      def project_params
+        params.require(:project).permit(project_params_attributes)
       end
 
-      def levels_for_dropdown
-        roles = ProtectedRefAccess::HUMAN_ACCESS_LEVELS.map do |id, text|
-          { id: id, text: text, before_divider: true }
-        end
-        { roles: roles }
+      def project_params_attributes
+        [
+          :issue_branch_template,
+          :default_branch,
+          :autoclose_referenced_issues
+        ]
       end
 
       def protectable_tags_for_dropdown
@@ -127,7 +144,7 @@ module Projects
       def load_gon_index
         gon.push(protectable_tags_for_dropdown)
         gon.push(protectable_branches_for_dropdown)
-        gon.push(access_levels_options)
+        gon.push(helpers.protected_access_levels_for_dropdowns)
         gon.push(current_project_id: project.id) if project
       end
     end

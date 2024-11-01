@@ -2,15 +2,13 @@
 
 require 'spec_helper'
 
-RSpec.describe API::Ci::Jobs do
+RSpec.describe API::Ci::Jobs, feature_category: :continuous_integration do
   let_it_be(:project) do
     create(:project, :repository, public_builds: false)
   end
 
   let_it_be(:pipeline) do
-    create(:ci_pipeline, project: project,
-                         sha: project.commit.id,
-                         ref: project.default_branch)
+    create(:ci_pipeline, project: project, sha: project.commit.id, ref: project.default_branch)
   end
 
   let(:developer) { create(:user) }
@@ -18,95 +16,11 @@ RSpec.describe API::Ci::Jobs do
   let(:download_headers) do
     { 'Content-Transfer-Encoding' => 'binary',
       'Content-Disposition' =>
-    %Q(attachment; filename="#{job.artifacts_file.filename}"; filename*=UTF-8''#{job.artifacts_file.filename}) }
+    %(attachment; filename="#{job.artifacts_file.filename}"; filename*=UTF-8''#{job.artifacts_file.filename}) }
   end
 
   before do
     project.add_developer(developer)
-  end
-
-  describe 'GET /job/allowed_agents' do
-    let_it_be(:agent) { create(:cluster_agent, project: project) }
-
-    let(:api_user) { developer }
-    let(:headers) { { API::Ci::Helpers::Runner::JOB_TOKEN_HEADER => job.token } }
-    let(:job) { create(:ci_build, :artifacts, pipeline: pipeline, user: api_user, status: job_status) }
-    let(:job_status) { 'running' }
-    let(:params) { {} }
-
-    subject do
-      get api('/job/allowed_agents'), headers: headers, params: params
-    end
-
-    before do
-      stub_licensed_features(cluster_agents: true)
-      agent
-      subject
-    end
-
-    context 'when token is valid and user is authorized' do
-      it 'returns agent info', :aggregate_failures do
-        expect(response).to have_gitlab_http_status(:ok)
-
-        expect(json_response.dig('job', 'id')).to eq(job.id)
-        expect(json_response.dig('pipeline', 'id')).to eq(job.pipeline_id)
-        expect(json_response.dig('project', 'id')).to eq(job.project_id)
-        expect(json_response.dig('user', 'username')).to eq(api_user.username)
-        expect(json_response['allowed_agents']).to match_array([
-          { 'id' => agent.id, 'config_project' => a_hash_including('id' => agent.project_id) }
-        ])
-      end
-
-      context 'when passing the token as params' do
-        let(:headers) { {} }
-        let(:params) { { job_token: job.token } }
-
-        it 'returns agent info', :aggregate_failures do
-          expect(response).to have_gitlab_http_status(:ok)
-
-          expect(json_response.dig('job', 'id')).to eq(job.id)
-          expect(json_response.dig('pipeline', 'id')).to eq(job.pipeline_id)
-          expect(json_response.dig('project', 'id')).to eq(job.project_id)
-          expect(json_response.dig('user', 'username')).to eq(api_user.username)
-          expect(json_response['allowed_agents']).to match_array([
-            { 'id' => agent.id, 'config_project' => a_hash_including('id' => agent.project_id) }
-          ])
-        end
-      end
-    end
-
-    context 'when user is anonymous' do
-      let(:api_user) { nil }
-
-      it 'returns unauthorized' do
-        expect(response).to have_gitlab_http_status(:unauthorized)
-      end
-    end
-
-    context 'when token is invalid because job has finished' do
-      let(:job_status) { 'success' }
-
-      it 'returns unauthorized' do
-        expect(response).to have_gitlab_http_status(:unauthorized)
-      end
-    end
-
-    context 'when token is invalid' do
-      let(:headers) { { API::Ci::Helpers::Runner::JOB_TOKEN_HEADER => 'bad_token' } }
-
-      it 'returns unauthorized' do
-        expect(response).to have_gitlab_http_status(:unauthorized)
-      end
-    end
-
-    context 'when token is valid but not CI_JOB_TOKEN' do
-      let(:token) { create(:personal_access_token, user: developer) }
-      let(:headers) { { 'Private-Token' => token.token } }
-
-      it 'returns not found' do
-        expect(response).to have_gitlab_http_status(:not_found)
-      end
-    end
   end
 
   describe 'GET /projects/:id/jobs/:job_id/artifacts' do
@@ -117,11 +31,7 @@ RSpec.describe API::Ci::Jobs do
         get api("/projects/#{project.id}/jobs/#{job.id}/artifacts"), params: { job_token: job.token }
       end
 
-      context 'when cross-project pipelines are enabled' do
-        before do
-          stub_licensed_features(cross_project_pipelines: true)
-        end
-
+      shared_examples 'enabled cross-project pipelines' do
         context 'user is developer' do
           let(:api_user) { developer }
 
@@ -144,6 +54,22 @@ RSpec.describe API::Ci::Jobs do
             expect(response).to have_gitlab_http_status(:not_found)
           end
         end
+      end
+
+      context 'when cross-project pipelines are enabled through license' do
+        before do
+          stub_licensed_features(cross_project_pipelines: true)
+        end
+
+        it_behaves_like 'enabled cross-project pipelines'
+      end
+
+      context 'when cross-project pipelines are enabled through usage ping features' do
+        before do
+          stub_usage_ping_features(true)
+        end
+
+        it_behaves_like 'enabled cross-project pipelines'
       end
 
       context 'when cross-project pipeline are disabled' do
@@ -181,11 +107,7 @@ RSpec.describe API::Ci::Jobs do
         get api("/projects/#{project.id}/jobs/artifacts/#{pipeline.ref}/download"), params: { job: job.name, job_token: running_job.token }
       end
 
-      context 'when cross-project pipelines are enabled' do
-        before do
-          stub_licensed_features(cross_project_pipelines: true)
-        end
-
+      shared_examples 'enabled cross-project pipelines' do
         context 'when user is developer' do
           let(:api_user) { developer }
 
@@ -227,9 +149,25 @@ RSpec.describe API::Ci::Jobs do
           it 'does not allow to see that artfiact is present' do
             subject
 
-            expect(response).to have_gitlab_http_status(:not_found)
+            expect(response).to have_gitlab_http_status(:forbidden)
           end
         end
+      end
+
+      context 'when cross-project pipelines are enabled through license' do
+        before do
+          stub_licensed_features(cross_project_pipelines: true)
+        end
+
+        it_behaves_like 'enabled cross-project pipelines'
+      end
+
+      context 'when cross-project pipelines are enabled through usage ping features' do
+        before do
+          stub_usage_ping_features(true)
+        end
+
+        it_behaves_like 'enabled cross-project pipelines'
       end
     end
   end

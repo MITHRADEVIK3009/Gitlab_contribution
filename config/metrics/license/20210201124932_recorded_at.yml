@@ -1,13 +1,10 @@
 ---
-data_category: Standard
+data_category: standard
 key_path: recorded_at
 description: When the Usage Ping computation was started
-product_section: growth
-product_stage: growth
-product_group: group::product intelligence
-product_category: collection
+product_group: analytics_instrumentation
 value_type: string
-status: data_available
+status: active
 milestone: "8.10"
 introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/557
 time_frame: none
@@ -19,3 +16,8 @@ tier:
 - free
 - premium
 - ultimate
+tiers:
+- free
+- premium
+- ultimate
+performance_indicator_type: []

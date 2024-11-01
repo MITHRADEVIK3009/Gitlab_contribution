@@ -1,46 +1,63 @@
 <script>
-import {
-  GlFormGroup,
-  GlModal,
-  GlDropdown,
-  GlDropdownItem,
-  GlDatepicker,
-  GlLink,
-  GlSprintf,
-  GlButton,
-  GlFormInput,
-} from '@gitlab/ui';
-import { partition, isString } from 'lodash';
+import { GlAlert, GlButton, GlCollapse, GlIcon } from '@gitlab/ui';
+import { partition, isString, uniqueId, isEmpty } from 'lodash';
+import SafeHtml from '~/vue_shared/directives/safe_html';
+import InviteModalBase from 'ee_else_ce/invite_members/components/invite_modal_base.vue';
 import Api from '~/api';
-import ExperimentTracking from '~/experimentation/experiment_tracking';
+import Tracking from '~/tracking';
 import { BV_SHOW_MODAL, BV_HIDE_MODAL } from '~/lib/utils/constants';
-import { s__, sprintf } from '~/locale';
-import { INVITE_MEMBERS_IN_COMMENT, GROUP_FILTERS } from '../constants';
-import eventHub from '../event_hub';
+import { n__, sprintf } from '~/locale';
+import { memberName, triggerExternalAlert } from 'ee_else_ce/invite_members/utils/member_utils';
+import { responseFromSuccess } from 'ee_else_ce/invite_members/utils/response_message_parser';
+import { captureException } from '~/ci/runner/sentry_utils';
+import { helpPagePath } from '~/helpers/help_page_helper';
 import {
-  responseMessageFromError,
-  responseMessageFromSuccess,
-} from '../utils/response_message_parser';
-import GroupSelect from './group_select.vue';
+  BLOCKED_SEAT_OVERAGES_ERROR_REASON,
+  BLOCKED_SEAT_OVERAGES_BODY,
+  BLOCKED_SEAT_OVERAGES_CTA,
+  USERS_FILTER_ALL,
+  MEMBER_MODAL_LABELS,
+  INVITE_MEMBER_MODAL_TRACKING_CATEGORY,
+} from '../constants';
+import eventHub from '../event_hub';
+import { getInvalidFeedbackMessage } from '../utils/get_invalid_feedback_message';
+import {
+  displaySuccessfulInvitationAlert,
+  reloadOnInvitationSuccess,
+} from '../utils/trigger_successful_invite_alert';
+import ModalConfetti from './confetti.vue';
 import MembersTokenSelect from './members_token_select.vue';
+import UserLimitNotification from './user_limit_notification.vue';
 
 export default {
   name: 'InviteMembersModal',
   components: {
-    GlFormGroup,
-    GlDatepicker,
-    GlLink,
-    GlModal,
-    GlDropdown,
-    GlDropdownItem,
-    GlSprintf,
+    GlAlert,
     GlButton,
-    GlFormInput,
+    GlCollapse,
+    GlIcon,
+    InviteModalBase,
     MembersTokenSelect,
-    GroupSelect,
+    ModalConfetti,
+    UserLimitNotification,
+    ActiveTrialNotification: () =>
+      import('ee_component/invite_members/components/active_trial_notification.vue'),
+  },
+  directives: {
+    SafeHtml,
+  },
+  mixins: [Tracking.mixin({ category: INVITE_MEMBER_MODAL_TRACKING_CATEGORY })],
+  inject: {
+    addSeatsHref: {
+      default: '',
+    },
   },
   props: {
     id: {
+      type: String,
+      required: true,
+    },
+    rootId: {
       type: String,
       required: true,
     },
@@ -60,12 +77,7 @@ export default {
       type: Number,
       required: true,
     },
-    groupSelectFilter: {
-      type: String,
-      required: false,
-      default: GROUP_FILTERS.ALL,
-    },
-    groupSelectParentId: {
+    defaultMemberRoleId: {
       type: Number,
       required: false,
       default: null,
@@ -74,66 +86,151 @@ export default {
       type: String,
       required: true,
     },
+    usersFilter: {
+      type: String,
+      required: false,
+      default: USERS_FILTER_ALL,
+    },
+    filterId: {
+      type: Number,
+      required: false,
+      default: null,
+    },
+    fullPath: {
+      type: String,
+      required: true,
+    },
+    usersLimitDataset: {
+      type: Object,
+      required: false,
+      default: () => ({}),
+    },
+    activeTrialDataset: {
+      type: Object,
+      required: false,
+      default: () => ({}),
+    },
+    reloadPageOnSubmit: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
   },
   data() {
     return {
-      visible: true,
-      modalId: 'invite-members-modal',
-      selectedAccessLevel: this.defaultAccessLevel,
-      inviteeType: 'members',
-      newUsersToInvite: [],
-      selectedDate: undefined,
-      groupToBeSharedWith: {},
-      source: 'unknown',
+      errorReason: '',
       invalidFeedbackMessage: '',
+      isLoading: false,
+      modalId: uniqueId('invite-members-modal-'),
+      newUsersToInvite: [],
+      usersWithWarning: {},
+      warningTitle: '',
+      invalidMembers: {},
+      source: 'unknown',
+      mode: 'default',
+      errorsLimit: 2,
+      isErrorsSectionExpanded: false,
+      shouldShowEmptyInvitesAlert: false,
     };
   },
   computed: {
-    validationState() {
-      return this.invalidFeedbackMessage === '' ? null : false;
+    isCelebration() {
+      return this.mode === 'celebrate';
     },
-    isInviteGroup() {
-      return this.inviteeType === 'group';
+    modalTitle() {
+      return this.$options.labels.modal[this.mode].title;
     },
-    introText() {
-      const inviteTo = this.isProject ? 'toProject' : 'toGroup';
-
-      return sprintf(this.$options.labels[this.inviteeType][inviteTo].introText, {
-        name: this.name,
+    inviteTo() {
+      return this.isProject ? 'toProject' : 'toGroup';
+    },
+    labelIntroText() {
+      return this.$options.labels[this.inviteTo][this.mode].introText;
+    },
+    accessExpirationHelpLink() {
+      return this.isProject
+        ? helpPagePath('user/project/members/index', { anchor: 'add-users-to-a-project' })
+        : helpPagePath('user/group/index', { anchor: 'add-users-to-a-group' });
+    },
+    isEmptyInvites() {
+      return Boolean(this.newUsersToInvite.length);
+    },
+    hasUsersWithWarning() {
+      return !isEmpty(this.usersWithWarning);
+    },
+    hasInvalidMembers() {
+      return !isEmpty(this.invalidMembers);
+    },
+    memberErrorTitle() {
+      return n__(
+        "InviteMembersModal|The following member couldn't be invited",
+        "InviteMembersModal|The following %d members couldn't be invited",
+        this.errorList.length,
+      );
+    },
+    showUserLimitNotification() {
+      return !isEmpty(this.usersLimitDataset.alertVariant);
+    },
+    staticRoles() {
+      return { validRoles: this.accessLevels };
+    },
+    limitVariant() {
+      return this.usersLimitDataset.alertVariant;
+    },
+    errorList() {
+      return Object.entries(this.invalidMembers).map(([member, error]) => {
+        return { member, displayedMemberName: this.tokenName(member), message: error };
       });
     },
-    toastOptions() {
-      return {
-        onComplete: () => {
-          this.selectedAccessLevel = this.defaultAccessLevel;
-          this.newUsersToInvite = [];
-          this.groupToBeSharedWith = {};
-        },
-      };
+    errorsLimited() {
+      return this.errorList.slice(0, this.errorsLimit);
     },
-    basePostData() {
-      return {
-        expires_at: this.selectedDate,
-        format: 'json',
-      };
+    errorsExpanded() {
+      return this.errorList.slice(this.errorsLimit);
     },
-    selectedRoleName() {
-      return Object.keys(this.accessLevels).find(
-        (key) => this.accessLevels[key] === Number(this.selectedAccessLevel),
-      );
+    shouldErrorsSectionExpand() {
+      return Boolean(this.errorsExpanded.length);
     },
-    inviteDisabled() {
-      return (
-        this.newUsersToInvite.length === 0 && Object.keys(this.groupToBeSharedWith).length === 0
-      );
+    errorCollapseText() {
+      if (this.isErrorsSectionExpanded) {
+        return this.$options.labels.expandedErrors;
+      }
+
+      return sprintf(this.$options.labels.collapsedErrors, {
+        count: this.errorsExpanded.length,
+      });
+    },
+    formGroupDescription() {
+      return this.invalidFeedbackMessage ? null : this.$options.labels.placeHolder;
+    },
+    shouldShowSeatOverageNotification() {
+      return this.errorReason === BLOCKED_SEAT_OVERAGES_ERROR_REASON && this.addSeatsHref;
+    },
+  },
+  watch: {
+    isEmptyInvites: {
+      handler(updatedValue) {
+        // nothing to do if the invites are **still** empty and the emptyInvites were never set from submit
+        if (!updatedValue && !this.shouldShowEmptyInvitesAlert) {
+          return;
+        }
+
+        this.clearEmptyInviteError();
+      },
     },
   },
   mounted() {
+    if (this.reloadPageOnSubmit) {
+      displaySuccessfulInvitationAlert();
+    }
+
     eventHub.$on('openModal', (options) => {
       this.openModal(options);
     });
   },
   methods: {
+    showInvalidFeedbackMessage(response) {
+      this.invalidFeedbackMessage = getInvalidFeedbackMessage(response);
+    },
     partitionNewUsersToInvite() {
       const [usersToInviteByEmail, usersToAddById] = partition(
         this.newUsersToInvite,
@@ -145,273 +242,291 @@ export default {
         usersToAddById.map((user) => user.id).join(','),
       ];
     },
-    openModal({ inviteeType, source }) {
-      this.inviteeType = inviteeType;
+    openModal({ mode = 'default', source = 'unknown' }) {
+      this.mode = mode;
       this.source = source;
 
       this.$root.$emit(BV_SHOW_MODAL, this.modalId);
+      this.track('render', { label: this.source });
     },
     closeModal() {
-      this.resetFields();
       this.$root.$emit(BV_HIDE_MODAL, this.modalId);
     },
-    sendInvite() {
-      if (this.isInviteGroup) {
-        this.submitShareWithGroup();
-      } else {
-        this.submitInviteMembers();
-      }
+    showEmptyInvitesAlert() {
+      this.invalidFeedbackMessage = this.$options.labels.placeHolder;
+      this.shouldShowEmptyInvitesAlert = true;
+      this.$refs.alerts.focus();
     },
-    trackInvite() {
-      if (this.source === INVITE_MEMBERS_IN_COMMENT) {
-        const tracking = new ExperimentTracking(INVITE_MEMBERS_IN_COMMENT);
-        tracking.event('comment_invite_success');
-      }
-    },
-    resetFields() {
-      this.selectedAccessLevel = this.defaultAccessLevel;
-      this.selectedDate = undefined;
-      this.newUsersToInvite = [];
-      this.groupToBeSharedWith = {};
-      this.invalidFeedbackMessage = '';
-    },
-    changeSelectedItem(item) {
-      this.selectedAccessLevel = item;
-    },
-    submitShareWithGroup() {
-      const apiShareWithGroup = this.isProject
-        ? Api.projectShareWithGroup.bind(Api)
-        : Api.groupShareWithGroup.bind(Api);
-
-      apiShareWithGroup(this.id, this.shareWithGroupPostData(this.groupToBeSharedWith.id))
-        .then(this.showToastMessageSuccess)
-        .catch(this.showInvalidFeedbackMessage);
-    },
-    submitInviteMembers() {
-      this.invalidFeedbackMessage = '';
-
+    getInvitePayload({ accessLevel, expiresAt, memberRoleId }) {
       const [usersToInviteByEmail, usersToAddById] = this.partitionNewUsersToInvite();
-      const promises = [];
 
-      if (usersToInviteByEmail !== '') {
-        const apiInviteByEmail = this.isProject
-          ? Api.inviteProjectMembersByEmail.bind(Api)
-          : Api.inviteGroupMembersByEmail.bind(Api);
+      const email = usersToInviteByEmail !== '' ? { email: usersToInviteByEmail } : {};
+      const userId = usersToAddById !== '' ? { user_id: usersToAddById } : {};
 
-        promises.push(apiInviteByEmail(this.id, this.inviteByEmailPostData(usersToInviteByEmail)));
-      }
-
-      if (usersToAddById !== '') {
-        const apiAddByUserId = this.isProject
-          ? Api.addProjectMembersByUserId.bind(Api)
-          : Api.addGroupMembersByUserId.bind(Api);
-
-        promises.push(apiAddByUserId(this.id, this.addByUserIdPostData(usersToAddById)));
-      }
-      this.trackInvite();
-
-      Promise.all(promises)
-        .then(this.conditionallyShowToastSuccess)
-        .catch(this.showInvalidFeedbackMessage);
-    },
-    inviteByEmailPostData(usersToInviteByEmail) {
       return {
-        ...this.basePostData,
-        email: usersToInviteByEmail,
-        access_level: this.selectedAccessLevel,
+        format: 'json',
+        expires_at: expiresAt,
+        access_level: accessLevel,
+        member_role_id: memberRoleId,
         invite_source: this.source,
+        ...email,
+        ...userId,
       };
     },
-    addByUserIdPostData(usersToAddById) {
-      return {
-        ...this.basePostData,
-        user_id: usersToAddById,
-        access_level: this.selectedAccessLevel,
-        invite_source: this.source,
-      };
-    },
-    shareWithGroupPostData(groupToBeSharedWith) {
-      return {
-        ...this.basePostData,
-        group_id: groupToBeSharedWith,
-        group_access: this.selectedAccessLevel,
-      };
-    },
-    conditionallyShowToastSuccess(response) {
-      const message = responseMessageFromSuccess(response);
+    async sendInvite({ accessLevel, expiresAt, memberRoleId }) {
+      this.isLoading = true;
+      this.clearValidation();
 
-      if (message === '') {
-        this.showToastMessageSuccess();
-
+      if (!this.isEmptyInvites) {
+        this.showEmptyInvitesAlert();
         return;
       }
 
-      this.invalidFeedbackMessage = message;
+      const apiAddByInvite = this.isProject
+        ? Api.inviteProjectMembers.bind(Api)
+        : Api.inviteGroupMembers.bind(Api);
+
+      try {
+        const payload = this.getInvitePayload({ accessLevel, expiresAt, memberRoleId });
+        const response = await apiAddByInvite(this.id, payload);
+
+        const { error, message, usersWithWarning, warningTitle } = responseFromSuccess(response);
+
+        this.usersWithWarning = usersWithWarning;
+        this.warningTitle = warningTitle;
+
+        if (error) {
+          this.errorReason = response.data.reason;
+          this.showErrors(message);
+        }
+
+        if (!this.hasInvalidMembers && !this.hasUsersWithWarning) {
+          this.onInviteSuccess();
+        }
+      } catch (error) {
+        captureException({ error, component: this.$options.name });
+        this.showInvalidFeedbackMessage(error);
+      } finally {
+        this.isLoading = false;
+      }
     },
-    showToastMessageSuccess() {
-      this.$toast.show(this.$options.labels.toastMessageSuccessful, this.toastOptions);
+    showErrors(message) {
+      if (isString(message)) {
+        this.invalidFeedbackMessage = message;
+      } else {
+        this.invalidMembers = message;
+        this.$refs.alerts.focus();
+      }
+    },
+    tokenName(username) {
+      // initial token creation hits this and nothing is found... so safe navigation
+      return this.newUsersToInvite.find((member) => memberName(member) === username)?.name;
+    },
+    onCancel() {
+      this.track('click_cancel', { label: this.source });
+    },
+    onClose() {
+      this.track('click_x', { label: this.source });
+    },
+    resetFields() {
+      this.clearValidation();
+      this.isLoading = false;
+      this.shouldShowEmptyInvitesAlert = false;
+      this.newUsersToInvite = [];
+    },
+    onInviteSuccess() {
+      this.track('invite_successful', { label: this.source });
+
+      if (this.reloadPageOnSubmit) {
+        reloadOnInvitationSuccess();
+      } else {
+        this.showSuccessMessage();
+      }
+    },
+    showSuccessMessage() {
+      if (!triggerExternalAlert(this.source)) {
+        this.$toast.show(this.$options.labels.toastMessageSuccessful);
+      }
+
       this.closeModal();
     },
-    showInvalidFeedbackMessage(response) {
-      this.invalidFeedbackMessage =
-        responseMessageFromError(response) || this.$options.labels.invalidFeedbackMessageDefault;
-    },
-    handleMembersTokenSelectClear() {
+    clearValidation() {
+      this.errorReason = '';
       this.invalidFeedbackMessage = '';
+      this.usersWithWarning = {};
+      this.warningTitle = '';
+      this.invalidMembers = {};
+    },
+    clearEmptyInviteError() {
+      this.invalidFeedbackMessage = '';
+      this.shouldShowEmptyInvitesAlert = false;
+    },
+    removeToken(token) {
+      delete this.invalidMembers[memberName(token)];
+      this.invalidMembers = { ...this.invalidMembers };
+    },
+    toggleErrorExpansion() {
+      this.isErrorsSectionExpanded = !this.isErrorsSectionExpanded;
     },
   },
-  labels: {
-    members: {
-      modalTitle: s__('InviteMembersModal|Invite members'),
-      searchField: s__('InviteMembersModal|GitLab member or email address'),
-      placeHolder: s__('InviteMembersModal|Select members or type email addresses'),
-      toGroup: {
-        introText: s__(
-          "InviteMembersModal|You're inviting members to the %{strongStart}%{name}%{strongEnd} group.",
-        ),
-      },
-      toProject: {
-        introText: s__(
-          "InviteMembersModal|You're inviting members to the %{strongStart}%{name}%{strongEnd} project.",
-        ),
-      },
-    },
-    group: {
-      modalTitle: s__('InviteMembersModal|Invite a group'),
-      searchField: s__('InviteMembersModal|Select a group to invite'),
-      placeHolder: s__('InviteMembersModal|Search for a group to invite'),
-      toGroup: {
-        introText: s__(
-          "InviteMembersModal|You're inviting a group to the %{strongStart}%{name}%{strongEnd} group.",
-        ),
-      },
-      toProject: {
-        introText: s__(
-          "InviteMembersModal|You're inviting a group to the %{strongStart}%{name}%{strongEnd} project.",
-        ),
-      },
-    },
-    accessLevel: s__('InviteMembersModal|Select a role'),
-    accessExpireDate: s__('InviteMembersModal|Access expiration date (optional)'),
-    toastMessageSuccessful: s__('InviteMembersModal|Members were successfully added'),
-    invalidFeedbackMessageDefault: s__('InviteMembersModal|Something went wrong'),
-    readMoreText: s__(`InviteMembersModal|%{linkStart}Read more%{linkEnd} about role permissions`),
-    inviteButtonText: s__('InviteMembersModal|Invite'),
-    cancelButtonText: s__('InviteMembersModal|Cancel'),
-    headerCloseLabel: s__('InviteMembersModal|Close invite team members'),
+  labels: MEMBER_MODAL_LABELS,
+  i18n: {
+    BLOCKED_SEAT_OVERAGES_BODY,
+    BLOCKED_SEAT_OVERAGES_CTA,
   },
-  membersTokenSelectLabelId: 'invite-members-input',
 };
 </script>
 <template>
-  <gl-modal
+  <invite-modal-base
     :modal-id="modalId"
-    size="sm"
-    data-qa-selector="invite_members_modal_content"
-    :title="$options.labels[inviteeType].modalTitle"
-    :header-close-label="$options.labels.headerCloseLabel"
-    @close="resetFields"
+    :modal-title="modalTitle"
+    :name="name"
+    :access-levels="staticRoles"
+    :default-access-level="defaultAccessLevel"
+    :default-member-role-id="defaultMemberRoleId"
+    :help-link="helpLink"
+    :access-expiration-help-link="accessExpirationHelpLink"
+    :label-intro-text="labelIntroText"
+    :label-search-field="$options.labels.searchField"
+    :form-group-description="formGroupDescription"
+    :invalid-feedback-message="invalidFeedbackMessage"
+    :is-loading="isLoading"
+    :is-project="isProject"
+    :new-users-to-invite="newUsersToInvite"
+    :root-group-id="rootId"
+    :users-limit-dataset="usersLimitDataset"
+    :full-path="fullPath"
+    @close="onClose"
+    @cancel="onCancel"
+    @reset="resetFields"
+    @submit="sendInvite"
   >
-    <div>
-      <p ref="introText">
-        <gl-sprintf :message="introText">
-          <template #strong="{ content }">
-            <strong>{{ content }}</strong>
-          </template>
-        </gl-sprintf>
-      </p>
-
-      <gl-form-group
-        class="gl-mt-2"
-        :invalid-feedback="invalidFeedbackMessage"
-        :state="validationState"
-        :description="$options.labels[inviteeType].placeHolder"
-        data-testid="members-form-group"
-      >
-        <label :id="$options.membersTokenSelectLabelId" class="col-form-label">{{
-          $options.labels[inviteeType].searchField
-        }}</label>
-        <members-token-select
-          v-if="!isInviteGroup"
-          v-model="newUsersToInvite"
-          :validation-state="validationState"
-          :aria-labelledby="$options.membersTokenSelectLabelId"
-          @clear="handleMembersTokenSelectClear"
-        />
-        <group-select
-          v-if="isInviteGroup"
-          v-model="groupToBeSharedWith"
-          :groups-filter="groupSelectFilter"
-          :parent-group-id="groupSelectParentId"
-        />
-      </gl-form-group>
-
-      <label class="gl-font-weight-bold gl-mt-3">{{ $options.labels.accessLevel }}</label>
-      <div class="gl-mt-2 gl-w-half gl-xs-w-full">
-        <gl-dropdown
-          class="gl-shadow-none gl-w-full"
-          data-qa-selector="access_level_dropdown"
-          v-bind="$attrs"
-          :text="selectedRoleName"
-        >
-          <template v-for="(key, item) in accessLevels">
-            <gl-dropdown-item
-              :key="key"
-              active-class="is-active"
-              is-check-item
-              :is-checked="key === selectedAccessLevel"
-              @click="changeSelectedItem(key)"
-            >
-              <div>{{ item }}</div>
-            </gl-dropdown-item>
-          </template>
-        </gl-dropdown>
-      </div>
-
-      <div class="gl-mt-2 gl-w-half gl-xs-w-full">
-        <gl-sprintf :message="$options.labels.readMoreText">
-          <template #link="{ content }">
-            <gl-link :href="helpLink" target="_blank">{{ content }}</gl-link>
-          </template>
-        </gl-sprintf>
-      </div>
-
-      <label class="gl-font-weight-bold gl-mt-5 gl-display-block" for="expires_at">{{
-        $options.labels.accessExpireDate
-      }}</label>
-      <div class="gl-mt-2 gl-w-half gl-xs-w-full gl-display-inline-block">
-        <gl-datepicker
-          v-model="selectedDate"
-          class="gl-display-inline!"
-          :min-date="new Date()"
-          :target="null"
-        >
-          <template #default="{ formattedDate }">
-            <gl-form-input
-              class="gl-w-full"
-              :value="formattedDate"
-              :placeholder="__(`YYYY-MM-DD`)"
-            />
-          </template>
-        </gl-datepicker>
-      </div>
-    </div>
-
-    <template #modal-footer>
-      <div class="gl-display-flex gl-flex-direction-row gl-justify-content-end gl-flex-wrap gl-m-0">
-        <gl-button data-testid="cancel-button" @click="closeModal">
-          {{ $options.labels.cancelButtonText }}
-        </gl-button>
-        <div class="gl-mr-3"></div>
-        <gl-button
-          :disabled="inviteDisabled"
-          variant="success"
-          data-qa-selector="invite_button"
-          data-testid="invite-button"
-          @click="sendInvite"
-          >{{ $options.labels.inviteButtonText }}</gl-button
-        >
+    <template #intro-text-before>
+      <div v-if="isCelebration" class="gl-p-4 gl-text-size-h1">
+        <gl-emoji data-name="tada" />
       </div>
     </template>
-  </gl-modal>
+    <template #intro-text-after>
+      <br />
+      <span v-if="isCelebration">{{ $options.labels.modal.celebrate.intro }} </span>
+      <modal-confetti v-if="isCelebration" />
+    </template>
+
+    <template #alert>
+      <div ref="alerts" tabindex="-1">
+        <gl-alert
+          v-if="shouldShowEmptyInvitesAlert"
+          id="empty-invites-alert"
+          class="gl-mb-4"
+          variant="danger"
+          :dismissible="false"
+          data-testid="empty-invites-alert"
+        >
+          {{ $options.labels.emptyInvitesAlertText }}
+        </gl-alert>
+        <gl-alert
+          v-if="hasInvalidMembers"
+          class="gl-mb-4"
+          variant="danger"
+          :dismissible="false"
+          :title="memberErrorTitle"
+          data-testid="alert-member-error"
+        >
+          {{ $options.labels.memberErrorListText }}
+          <ul class="gl-mb-0 gl-pl-5">
+            <li
+              v-for="error in errorsLimited"
+              :key="error.member"
+              data-testid="errors-limited-item"
+            >
+              <strong>{{ error.displayedMemberName }}:</strong>
+              <span v-safe-html="error.message"></span>
+            </li>
+          </ul>
+          <template v-if="shouldErrorsSectionExpand">
+            <gl-collapse v-model="isErrorsSectionExpanded">
+              <ul class="gl-mb-0 gl-pl-5">
+                <li
+                  v-for="error in errorsExpanded"
+                  :key="error.member"
+                  data-testid="errors-expanded-item"
+                >
+                  <strong>{{ error.displayedMemberName }}:</strong>
+                  <span v-safe-html="error.message"></span>
+                </li>
+              </ul>
+            </gl-collapse>
+            <gl-button
+              class="gl-mt-3 !gl-no-underline !gl-shadow-none"
+              data-testid="accordion-button"
+              variant="link"
+              @click="toggleErrorExpansion"
+            >
+              {{ errorCollapseText }}
+              <gl-icon
+                name="chevron-down"
+                class="gl-transition-all"
+                :class="{ 'gl-rotate-180': isErrorsSectionExpanded }"
+              />
+            </gl-button>
+          </template>
+        </gl-alert>
+        <gl-alert
+          v-if="hasUsersWithWarning"
+          class="gl-mb-4"
+          variant="warning"
+          :dismissible="false"
+          :title="warningTitle"
+          data-testid="alert-member-warning"
+        >
+          <ul class="gl-mb-0 gl-pl-5">
+            <li v-for="(warningMessage, user) in usersWithWarning" :key="user">
+              <strong>{{ tokenName(user) }}:</strong> {{ warningMessage }}
+            </li>
+          </ul>
+        </gl-alert>
+        <user-limit-notification
+          v-else-if="showUserLimitNotification"
+          class="gl-mb-5"
+          :limit-variant="limitVariant"
+          :users-limit-dataset="usersLimitDataset"
+        />
+      </div>
+    </template>
+
+    <template #active-trial-alert>
+      <active-trial-notification v-if="!isCelebration" :active-trial-dataset="activeTrialDataset" />
+    </template>
+
+    <template #select="{ exceptionState, inputId }">
+      <members-token-select
+        v-model="newUsersToInvite"
+        class="gl-mb-2"
+        aria-labelledby="empty-invites-alert"
+        :input-id="inputId"
+        :exception-state="exceptionState"
+        :users-filter="usersFilter"
+        :filter-id="filterId"
+        :users-with-warning="usersWithWarning"
+        :invalid-members="invalidMembers"
+        @clear="clearValidation"
+        @token-remove="removeToken"
+      />
+    </template>
+
+    <template #after-members-input>
+      <gl-alert
+        v-if="shouldShowSeatOverageNotification"
+        id="seat-overages-alert"
+        class="gl-mb-4"
+        dismissable
+        data-testid="seat-overages-alert"
+        :primary-button-link="addSeatsHref"
+        :primary-button-text="$options.i18n.BLOCKED_SEAT_OVERAGES_CTA"
+        @dismiss="errorReason = false"
+      >
+        {{ $options.i18n.BLOCKED_SEAT_OVERAGES_BODY }}
+      </gl-alert>
+    </template>
+  </invite-modal-base>
 </template>

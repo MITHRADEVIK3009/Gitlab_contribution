@@ -3,13 +3,14 @@
 module Integrations
   class Mattermost < BaseChatNotification
     include SlackMattermostNotifier
-    include ActionView::Helpers::UrlHelper
+    include SlackMattermostFields
+    include HasAvatar
 
-    def title
-      s_('Mattermost notifications')
+    def self.title
+      _('Mattermost notifications')
     end
 
-    def description
+    def self.description
       s_('Send notifications about project events to Mattermost channels.')
     end
 
@@ -17,17 +18,23 @@ module Integrations
       'mattermost'
     end
 
-    def help
-      docs_link = link_to _('Learn more.'), Rails.application.routes.url_helpers.help_page_url('user/project/integrations/mattermost'), target: '_blank', rel: 'noopener noreferrer'
-      s_('Send notifications about project events to Mattermost channels. %{docs_link}').html_safe % { docs_link: docs_link.html_safe }
+    def self.help
+      build_help_page_url(
+        'user/project/integrations/mattermost.md', s_("Send notifications about project events to Mattermost channels.")
+      )
     end
 
     def default_channel_placeholder
       'my-channel'
     end
 
-    def webhook_placeholder
-      'http://mattermost.example.com/hooks/'
+    def self.webhook_help
+      'http://mattermost.example.com/hooks/...'
+    end
+
+    override :configurable_channels?
+    def configurable_channels?
+      true
     end
   end
 end

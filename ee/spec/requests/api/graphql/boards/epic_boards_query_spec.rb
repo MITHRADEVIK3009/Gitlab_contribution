@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'get list of epic boards' do
+RSpec.describe 'get list of epic boards', feature_category: :portfolio_management do
   include GraphqlHelpers
 
   let_it_be(:current_user) { create(:user) }
@@ -36,16 +36,15 @@ RSpec.describe 'get list of epic boards' do
 
     describe 'sorting and pagination' do
       let(:data_path) { [:group, :epicBoards] }
-      let(:expected_results) { [board2.to_global_id.to_s, board3.to_global_id.to_s, board1.to_global_id.to_s] }
+      let(:all_records) { [board2.to_global_id.to_s, board3.to_global_id.to_s, board1.to_global_id.to_s] }
 
       def pagination_results_data(nodes)
         nodes.map { |board| board['id'] }
       end
 
       it_behaves_like 'sorted paginated query' do
-        # currently we don't support custom sorting for epic boards,
-        # nil value will be ignored by ::Graphql::Arguments
-        let(:sort_param) { nil }
+        include_context 'no sort argument'
+
         let(:first_param) { 2 }
       end
     end
@@ -59,6 +58,7 @@ RSpec.describe 'get list of epic boards' do
         <<~QUERY
         hideBacklogList
         hideClosedList
+        displayColors
         QUERY
       end
 
@@ -67,6 +67,7 @@ RSpec.describe 'get list of epic boards' do
 
         expect(graphql_data.dig('group', 'epicBoard', 'hideBacklogList')).to eq board1.hide_backlog_list
         expect(graphql_data.dig('group', 'epicBoard', 'hideClosedList')).to eq board1.hide_closed_list
+        expect(graphql_data.dig('group', 'epicBoard', 'displayColors')).to eq board1.display_colors
       end
     end
   end

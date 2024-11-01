@@ -2,6 +2,10 @@
 
 module PersonalAccessTokens
   class LastUsedService
+    include ExclusiveLeaseGuard
+
+    LEASE_TIMEOUT = 60.seconds.to_i
+
     def initialize(personal_access_token)
       @personal_access_token = personal_access_token
     end
@@ -12,17 +16,34 @@ module PersonalAccessTokens
 
       # We _only_ want to update last_used_at and not also updated_at (which
       # would be updated when using #touch).
-      @personal_access_token.update_column(:last_used_at, Time.zone.now) if update?
+      return unless update?
+
+      lb = @personal_access_token.load_balancer
+      try_obtain_lease do
+        ::Gitlab::Database::LoadBalancing::SessionMap.current(lb).without_sticky_writes do
+          @personal_access_token.update_column(:last_used_at, Time.zone.now)
+        end
+      end
     end
 
     private
+
+    def lease_timeout
+      LEASE_TIMEOUT
+    end
+
+    def lease_key
+      @lease_key ||= "pat:last_used_update_lock:#{@personal_access_token.id}"
+    end
 
     def update?
       return false if ::Gitlab::Database.read_only?
 
       last_used = @personal_access_token.last_used_at
 
-      last_used.nil? || (last_used <= 1.day.ago)
+      return true if last_used.nil?
+
+      last_used <= 10.minutes.ago
     end
   end
 end

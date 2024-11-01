@@ -1,16 +1,18 @@
 ---
-data_category: Operational
+data_category: operational
 key_path: counts.ci_external_pipelines
 description: Total pipelines in external repositories
-product_section: ops
-product_stage: verify
-product_group: group::pipeline execution
-product_category: continuous_integration
+product_group: pipeline_execution
 value_type: number
-status: data_available
+status: active
 time_frame: all
 data_source: database
 distribution:
 - ce
 tier:
 - free
+performance_indicator_type:
+- customer_health_score
+- devops_report
+milestone: "<13.9"
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/54332

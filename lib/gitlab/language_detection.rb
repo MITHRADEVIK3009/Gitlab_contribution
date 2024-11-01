@@ -18,7 +18,7 @@ module Gitlab
     end
 
     # Newly detected languages, returned in a structure accepted by
-    # Gitlab::Database.bulk_insert
+    # ApplicationRecord.legacy_bulk_insert
     def insertions(programming_languages)
       lang_to_id = programming_languages.to_h { |p| [p.name, p.id] }
 
@@ -45,11 +45,11 @@ module Gitlab
     # Returns the ids of the programming languages that do not occur in the detection
     # as current repository languages
     def deletions
-      @repository_languages.map do |repo_lang|
+      @repository_languages.filter_map do |repo_lang|
         next if detection.key?(repo_lang.name)
 
         repo_lang.programming_language_id
-      end.compact
+      end
     end
 
     private
@@ -63,7 +63,7 @@ module Gitlab
         @repository
         .languages
         .first(MAX_LANGUAGES)
-        .to_h { |l| [l[:label], l] }
+        .index_by { |l| l[:label] }
     end
   end
 end

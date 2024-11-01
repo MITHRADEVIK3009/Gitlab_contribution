@@ -7,8 +7,23 @@ module API
         module ApiHelpers
           include Gitlab::Utils::StrongMemoize
 
+          def check_username_channel
+            username = declared(params)[:package_username]
+            channel = declared(params)[:package_channel]
+
+            if username == ::Packages::Conan::Metadatum::NONE_VALUE && package_scope == :instance
+              # at the instance level, username must not be empty (naming convention)
+              # don't try to process the empty username and eagerly return not found.
+              not_found!
+            end
+
+            ::Packages::Conan::Metadatum.validate_username_and_channel(username, channel) do |none_field|
+              bad_request!("#{none_field} can't be solely blank")
+            end
+          end
+
           def present_download_urls(entity)
-            authorize!(:read_package, project)
+            authorize_read_package!(project)
 
             presenter = ::Packages::Conan::PackagePresenter.new(
               package,
@@ -32,14 +47,14 @@ module API
           end
 
           def recipe_upload_urls
-            { upload_urls: file_names.select(&method(:recipe_file?)).to_h do |file_name|
-                             [file_name, build_recipe_file_upload_url(file_name)]
+            { upload_urls: file_names.select(&method(:recipe_file?)).index_with do |file_name|
+                             build_recipe_file_upload_url(file_name)
                            end }
           end
 
           def package_upload_urls
-            { upload_urls: file_names.select(&method(:package_file?)).to_h do |file_name|
-                             [file_name, build_package_file_upload_url(file_name)]
+            { upload_urls: file_names.select(&method(:package_file?)).index_with do |file_name|
+                             build_package_file_upload_url(file_name)
                            end }
           end
 
@@ -54,7 +69,7 @@ module API
           def build_package_file_upload_url(file_name)
             options = url_options(file_name).merge(
               conan_package_reference: params[:conan_package_reference],
-              package_revision: ::Packages::Conan::FileMetadatum::DEFAULT_PACKAGE_REVISION
+              package_revision: ::Packages::Conan::FileMetadatum::DEFAULT_REVISION
             )
 
             package_file_url(options)
@@ -71,7 +86,7 @@ module API
               package_username: params[:package_username],
               package_channel: params[:package_channel],
               file_name: file_name,
-              recipe_revision: ::Packages::Conan::FileMetadatum::DEFAULT_RECIPE_REVISION
+              recipe_revision: ::Packages::Conan::FileMetadatum::DEFAULT_REVISION
             }
           end
 
@@ -110,42 +125,42 @@ module API
           end
 
           def project
-            strong_memoize(:project) do
-              case package_scope
-              when :project
-                find_project!(params[:id])
-              when :instance
-                full_path = ::Packages::Conan::Metadatum.full_path_from(package_username: params[:package_username])
-                find_project!(full_path)
-              end
+            case package_scope
+            when :project
+              user_project(action: :read_package)
+            when :instance
+              full_path = ::Packages::Conan::Metadatum.full_path_from(package_username: params[:package_username])
+              find_project!(full_path)
             end
           end
+          strong_memoize_attr :project
 
           def package
-            strong_memoize(:package) do
-              project.packages
-                .conan
-                .with_name(params[:package_name])
-                .with_version(params[:package_version])
-                .with_conan_username(params[:package_username])
-                .with_conan_channel(params[:package_channel])
-                .order_created
-                .last
-            end
+            ::Packages::Conan::Package
+              .for_projects(project)
+              .with_name(params[:package_name])
+              .with_version(params[:package_version])
+              .with_conan_username(params[:package_username])
+              .with_conan_channel(params[:package_channel])
+              .order_created
+              .not_pending_destruction
+              .last
           end
+          strong_memoize_attr :package
 
           def token
-            strong_memoize(:token) do
-              token = nil
-              token = ::Gitlab::ConanToken.from_personal_access_token(access_token) if access_token
-              token = ::Gitlab::ConanToken.from_deploy_token(deploy_token_from_request) if deploy_token_from_request
-              token = ::Gitlab::ConanToken.from_job(find_job_from_token) if find_job_from_token
-              token
+            if find_personal_access_token
+              ::Gitlab::ConanToken.from_personal_access_token(access_token_from_request, find_personal_access_token)
+            elsif deploy_token_from_request
+              ::Gitlab::ConanToken.from_deploy_token(deploy_token_from_request)
+            else
+              ::Gitlab::ConanToken.from_job(find_job_from_token)
             end
           end
+          strong_memoize_attr :token
 
           def download_package_file(file_type)
-            authorize!(:read_package, project)
+            authorize_read_package!(project)
 
             package_file = ::Packages::Conan::PackageFileFinder
               .new(
@@ -155,35 +170,46 @@ module API
                 conan_package_reference: params[:conan_package_reference]
               ).execute!
 
-            track_package_event('pull_package', :conan, category: 'API::ConanPackages', user: current_user, project: project, namespace: project.namespace) if params[:file_name] == ::Packages::Conan::FileMetadatum::PACKAGE_BINARY
+            track_package_event('pull_package', :conan, category: 'API::ConanPackages', project: project, namespace: project.namespace) if params[:file_name] == ::Packages::Conan::FileMetadatum::PACKAGE_BINARY
 
-            present_carrierwave_file!(package_file.file)
+            present_package_file!(package_file)
           end
 
           def find_or_create_package
-            package || ::Packages::Conan::CreatePackageService.new(
+            return package if package
+
+            service_response = ::Packages::Conan::CreatePackageService.new(
               project,
               current_user,
               params.merge(build: current_authenticated_job)
             ).execute
+
+            bad_request!(service_response.message) if service_response.error?
+
+            service_response[:package]
           end
 
           def track_push_package_event
-            if params[:file_name] == ::Packages::Conan::FileMetadatum::PACKAGE_BINARY && params[:file].size > 0 # rubocop: disable Style/ZeroLengthPredicate
-              track_package_event('push_package', :conan, category: 'API::ConanPackages', user: current_user, project: project, namespace: project.namespace)
+            if params[:file_name] == ::Packages::Conan::FileMetadatum::PACKAGE_BINARY
+              track_package_event('push_package', :conan, category: 'API::ConanPackages', project: project, namespace: project.namespace)
             end
           end
 
           def file_names
             json_payload = Gitlab::Json.parse(request.body.read)
-
-            bad_request!(nil) unless json_payload.is_a?(Hash)
-
             json_payload.keys
+          rescue JSON::ParserError,
+            Encoding::UndefinedConversionError,
+            Encoding::InvalidByteSequenceError,
+            Encoding::CompatibilityError
+            nil
+          rescue StandardError => e
+            Gitlab::ErrorTracking.track_exception(e)
+            bad_request!(nil)
           end
 
           def create_package_file_with_type(file_type, current_package)
-            unless params[:file].size == 0 # rubocop: disable Style/ZeroLengthPredicate
+            unless params[:file].empty_size?
               # conan sends two upload requests, the first has no file, so we skip record creation if file.size == 0
               ::Packages::Conan::CreatePackageFileService.new(
                 current_package,
@@ -199,7 +225,7 @@ module API
 
             current_package = find_or_create_package
 
-            track_push_package_event
+            track_push_package_event unless params[:file].empty_size?
 
             create_package_file_with_type(file_type, current_package)
           rescue ObjectStorage::RemoteStoreError => e
@@ -208,9 +234,25 @@ module API
             forbidden!
           end
 
+          # We override this method from auth_finders because we need to
+          # extract the token from the Conan JWT which is specific to the Conan API
           def find_personal_access_token
+            PersonalAccessToken.active.find_by_token(access_token_from_request)
+          end
+          strong_memoize_attr :find_personal_access_token
+
+          def access_token_from_request
             find_personal_access_token_from_conan_jwt ||
-              find_personal_access_token_from_http_basic_auth
+              find_password_from_basic_auth
+          end
+          strong_memoize_attr :access_token_from_request
+
+          def find_password_from_basic_auth
+            return unless route_authentication_setting[:basic_auth_personal_access_token]
+            return unless has_basic_credentials?(current_request)
+
+            _username, password = user_name_and_password(current_request)
+            password
           end
 
           def find_user_from_job_token
@@ -232,15 +274,14 @@ module API
 
           # We need to override this one because it
           # looks into Bearer authorization header
-          def find_oauth_access_token
-          end
+          def find_oauth_access_token; end
 
           def find_personal_access_token_from_conan_jwt
             token = decode_oauth_token_from_jwt
 
             return unless token
 
-            PersonalAccessToken.find_by_id_and_user_id(token.access_token_id, token.user_id)
+            token.access_token_id
           end
 
           def find_deploy_token_from_conan_jwt

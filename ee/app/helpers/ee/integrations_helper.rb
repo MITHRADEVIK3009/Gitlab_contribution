@@ -10,53 +10,108 @@ module EE
     end
 
     override :integration_form_data
-    def integration_form_data(integration, group: nil)
+    def integration_form_data(integration, project: nil, group: nil)
       form_data = super
 
       if integration.is_a?(Integrations::Jira)
         form_data.merge!(
-          show_jira_issues_integration: @project&.jira_issues_integration_available?.to_s,
+          show_jira_issues_integration: (project || group)&.jira_issues_integration_available?.to_s,
           show_jira_vulnerabilities_integration: integration.jira_vulnerabilities_integration_available?.to_s,
           enable_jira_issues: integration.issues_enabled.to_s,
           enable_jira_vulnerabilities: integration.jira_vulnerabilities_integration_enabled?.to_s,
           project_key: integration.project_key,
+          project_keys: integration.project_keys_as_string,
           vulnerabilities_issuetype: integration.vulnerabilities_issuetype,
-          gitlab_issues_enabled: @project&.issues_enabled?.to_s,
-          upgrade_plan_path: @project && ::Gitlab::CurrentSettings.should_check_namespace_plan? ? upgrade_plan_path(@project.group) : nil,
-          edit_project_path: @project ? edit_project_path(@project, anchor: 'js-shared-permissions') : nil
+          customize_jira_issue_enabled: integration.customize_jira_issue_enabled.to_s
         )
+      end
+
+      if integration.is_a?(::Integrations::GoogleCloudPlatform::ArtifactRegistry)
+        form_data.merge!(
+          artifact_registry_path: project_google_cloud_artifact_registry_index_path(project),
+          operating: integration.operating?.to_s
+        )
+
+        if project.google_cloud_platform_workload_identity_federation_integration&.operating?
+          form_data.merge!(
+            workload_identity_federation_project_number: project.google_cloud_platform_workload_identity_federation_integration.workload_identity_federation_project_number,
+            workload_identity_pool_id: project.google_cloud_platform_workload_identity_federation_integration.workload_identity_pool_id
+          )
+        else
+          form_data.merge!(
+            editable: 'false',
+            workload_identity_federation_path: edit_project_settings_integration_path(
+              project, :google_cloud_platform_workload_identity_federation
+            )
+          )
+        end
+      end
+
+      if integration.is_a?(::Integrations::GoogleCloudPlatform::WorkloadIdentityFederation)
+        form_data[:wlif_issuer] = ::Integrations::GoogleCloudPlatform::WorkloadIdentityFederation.wlif_issuer_url(group || project)
+        form_data[:jwt_claims] = ::Integrations::GoogleCloudPlatform::WorkloadIdentityFederation.jwt_claim_mapping_script_value
       end
 
       form_data
     end
 
-    def add_to_slack_link(project, slack_app_id)
-      "https://slack.com/oauth/authorize?scope=commands&client_id=#{slack_app_id}&redirect_uri=#{slack_auth_project_settings_slack_url(project)}&state=#{escaped_form_authenticity_token}"
-    end
-
-    def add_to_slack_data(projects)
-      {
-        projects: projects.as_json(only: [:id, :name]),
-        sign_in_path: new_session_path(:user, redirect_to_referer: 'yes'),
-        is_signed_in: current_user.present?,
-        slack_link_profile_slack_path: slack_link_profile_slack_path,
-        gitlab_for_slack_gif_path: image_path('gitlab_for_slack.gif'),
-        gitlab_logo_path: image_path('illustrations/gitlab_logo.svg'),
-        slack_logo_path: image_path('illustrations/slack_logo.svg'),
-        docs_path: help_page_path('user/project/integrations/gitlab_slack_application.md')
-      }.to_json.html_safe
-    end
-
-    def escaped_form_authenticity_token
-      CGI.escape(form_authenticity_token)
-    end
-
     def jira_issues_show_data
       {
-        issue_labels_path: labels_project_integrations_jira_issue_path(@project, params[:id]),
         issues_show_path: project_integrations_jira_issue_path(@project, params[:id], format: :json),
         issues_list_path: project_integrations_jira_issues_path(@project)
       }
+    end
+
+    override :integration_event_title
+    def integration_event_title(event)
+      return _('Vulnerability') if event == 'vulnerability'
+
+      super
+    end
+
+    override :default_integration_event_description
+    def default_integration_event_description(event)
+      return s_("ProjectService|Trigger event when a new, unique vulnerability is recorded. (Note: This feature requires an Ultimate plan.)") if event == 'vulnerability'
+
+      super
+    end
+
+    def jira_issue_breadcrumb_link(issue_reference)
+      external_issue_breadcrumb_link('illustrations/logos/jira.svg', issue_reference, '')
+    end
+
+    def zentao_issue_breadcrumb_link(issue)
+      external_issue_breadcrumb_link('logos/zentao.svg', issue[:id], issue[:web_url], target: '_blank')
+    end
+
+    def zentao_issues_show_data
+      {
+        issues_show_path: project_integrations_zentao_issue_path(@project, params[:id], format: :json),
+        issues_list_path: project_integrations_zentao_issues_path(@project)
+      }
+    end
+
+    private
+
+    # Use this method when dealing with issue data from external services
+    # (like Jira or ZenTao).
+    # Returns a sanitized `ActiveSupport::SafeBuffer` link.
+    def external_issue_breadcrumb_link(img, text, href, options = {})
+      icon = image_tag image_path(img), width: 15, height: 15, class: 'gl-mr-2'
+      link = sanitize(
+        link_to(
+          strip_tags(text),
+          strip_tags(href),
+          options.merge(
+            rel: 'noopener noreferrer',
+            class: 'gl-flex gl-items-center gl-whitespace-nowrap'
+          )
+        ),
+        tags: %w[a img],
+        attributes: %w[target href src loading rel class width height]
+      )
+
+      [icon, link].join.html_safe
     end
   end
 end

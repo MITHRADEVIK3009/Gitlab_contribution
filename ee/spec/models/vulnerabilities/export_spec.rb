@@ -2,12 +2,13 @@
 
 require 'spec_helper'
 
-RSpec.describe Vulnerabilities::Export do
+RSpec.describe Vulnerabilities::Export, feature_category: :vulnerability_management do
   it { is_expected.to define_enum_for(:format) }
 
   describe 'associations' do
     it { is_expected.to belong_to(:project) }
     it { is_expected.to belong_to(:group) }
+    it { is_expected.to belong_to(:organization) }
     it { is_expected.to belong_to(:author).class_name('User').required }
   end
 
@@ -143,35 +144,61 @@ RSpec.describe Vulnerabilities::Export do
   end
 
   describe '#exportable=' do
-    let(:vulnerability_export) { build(:vulnerability_export) }
+    let_it_be(:author_namespace) { create(:namespace) }
+    let_it_be(:author) { create(:user, namespace: author_namespace) }
+
+    let(:vulnerability_export) { build(:vulnerability_export, author: author) }
 
     subject(:set_exportable) { vulnerability_export.exportable = exportable }
 
     context 'when the exportable is a Project' do
-      let(:exportable) { build(:project) }
+      let_it_be(:exportable) { create(:project) }
 
       it 'changes the exportable of the export to given project' do
         expect { set_exportable }.to change { vulnerability_export.exportable }.to(exportable)
       end
+
+      it 'sets the organization of the export' do
+        expect { set_exportable }.to change { vulnerability_export.organization_id }
+          .to(exportable.namespace.organization_id)
+      end
     end
 
     context 'when the exportable is a Group' do
-      let(:exportable) { build(:group) }
+      let(:exportable) { create(:group) }
 
       it 'changes the exportable of the export to given group' do
         expect { set_exportable }.to change { vulnerability_export.exportable }.to(exportable)
       end
+
+      it 'sets the organization of the export' do
+        expect { set_exportable }.to change { vulnerability_export.organization_id }.to(exportable.organization_id)
+      end
     end
 
     context 'when the exportable is an InstanceSecurityDashboard' do
-      let(:exportable) { InstanceSecurityDashboard.new(vulnerability_export.author) }
+      let(:exportable) { InstanceSecurityDashboard.new(author) }
 
       before do
-        allow(vulnerability_export.author).to receive(:security_dashboard).and_return(exportable)
+        allow(author).to receive(:security_dashboard).and_return(exportable)
       end
 
       it 'changes the exportable of the export to security dashboard of the author' do
         expect { set_exportable }.to change { vulnerability_export.exportable }.to(exportable)
+      end
+
+      it 'sets the organization of the export' do
+        expect { set_exportable }.to change { vulnerability_export.organization_id }
+          .to(author_namespace.organization_id)
+      end
+
+      context 'when the author of the export is not yet assigned' do
+        let(:vulnerability_export) { build(:vulnerability_export, author: nil) }
+
+        it 'sets the organization of the export' do
+          expect { set_exportable }.to change { vulnerability_export.organization_id }
+            .to(author_namespace.organization_id)
+        end
       end
     end
 
@@ -207,6 +234,88 @@ RSpec.describe Vulnerabilities::Export do
       subject { build(:vulnerability_export, :failed) }
 
       it { is_expected.to be_completed }
+    end
+  end
+
+  describe '#export_service' do
+    let(:export) { build(:vulnerability_export) }
+
+    it 'instantiates an export service for the instance' do
+      expect(export.export_service).to be_an_instance_of(::VulnerabilityExports::ExportService)
+    end
+  end
+
+  describe '#retrive_upload' do
+    subject(:export) { create(:vulnerability_export) }
+
+    before do
+      file = Tempfile.new
+      file.print "Hello World!"
+      export.update!(file: file)
+    end
+
+    it 'retrieves the file associated with the vulnerability export' do
+      expect(export.file.read).to eq("Hello World!")
+    end
+  end
+
+  describe '#schedule_export_deletion' do
+    let(:export) { create(:vulnerability_export) }
+
+    subject(:schedule_export_deletion) { export.schedule_export_deletion }
+
+    it 'schedules the export deletion' do
+      expect(VulnerabilityExports::ExportDeletionWorker).to receive(:perform_in).with(1.hour, export.id)
+
+      schedule_export_deletion
+    end
+  end
+
+  describe '#timed_out?' do
+    let(:created_at) { (Vulnerabilities::Export::MAX_EXPORT_DURATION - 1.hour).ago }
+    let(:export) do
+      create(:vulnerability_export,
+        created_at: created_at)
+    end
+
+    subject { export.timed_out? }
+
+    context 'when the export has not been running for too long' do
+      it { is_expected.to be_falsey }
+    end
+
+    context 'when the export has been running for too long' do
+      let(:created_at) { (Vulnerabilities::Export::MAX_EXPORT_DURATION + 1.hour).ago }
+
+      it { is_expected.to be_truthy }
+    end
+  end
+
+  context 'with loose foreign key on vulnerability_exports.organization_id' do
+    it_behaves_like 'cleanup by a loose foreign key' do
+      let_it_be(:parent) { create(:organization) }
+      let_it_be(:model) { create(:vulnerability_export, organization: parent) }
+    end
+  end
+
+  context 'with loose foreign key on vulnerability_exports.group_id' do
+    it_behaves_like 'cleanup by a loose foreign key' do
+      let_it_be(:parent) { create(:namespace) }
+      let_it_be(:model) { create(:vulnerability_export, group_id: parent.id) }
+    end
+  end
+
+  context 'with loose foreign key on vulnerability_exports.project_id' do
+    it_behaves_like 'cleanup by a loose foreign key' do
+      let_it_be(:parent) { create(:project) }
+      let_it_be(:model) { create(:vulnerability_export, project: parent) }
+    end
+  end
+
+  context 'with loose foreign key on vulnerability_exports.author_id' do
+    it_behaves_like 'cleanup by a loose foreign key' do
+      let_it_be(:parent) { create(:user) }
+      let_it_be(:model) { create(:vulnerability_export, author_id: parent.id) }
     end
   end
 end

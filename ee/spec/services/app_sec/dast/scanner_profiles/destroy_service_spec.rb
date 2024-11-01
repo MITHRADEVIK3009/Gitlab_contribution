@@ -2,7 +2,8 @@
 
 require 'spec_helper'
 
-RSpec.describe AppSec::Dast::ScannerProfiles::DestroyService do
+RSpec.describe AppSec::Dast::ScannerProfiles::DestroyService, :dynamic_analysis,
+  feature_category: :dynamic_application_security_testing do
   let_it_be(:user) { create(:user) }
   let_it_be(:dast_profile, reload: true) { create(:dast_scanner_profile, target_timeout: 200, spider_timeout: 5000) }
 
@@ -64,6 +65,8 @@ RSpec.describe AppSec::Dast::ScannerProfiles::DestroyService do
           expect(audit_event.target_details).to eq(profile.name)
           expect(audit_event.details).to eq({
             author_name: user.name,
+            author_class: user.class.name,
+            event_name: 'dast_scanner_profile_destroy',
             custom_message: 'Removed DAST scanner profile',
             target_id: profile.id,
             target_type: 'DastScannerProfile',

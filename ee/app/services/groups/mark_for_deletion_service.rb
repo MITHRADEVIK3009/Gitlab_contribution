@@ -3,7 +3,7 @@
 module Groups
   class MarkForDeletionService < Groups::BaseService
     def execute
-      return error(_('You are not authorized to perform this action')) unless can?(current_user, :admin_group, group)
+      return error(_('You are not authorized to perform this action')) unless can?(current_user, :remove_group, group)
       return error(_('Group has been already marked for deletion')) if group.marked_for_deletion?
 
       result = create_deletion_schedule
@@ -31,12 +31,15 @@ module Groups
     end
 
     def log_audit_event
-      AuditEvents::CustomAuditEventService.new(
-        current_user,
-        group,
-        nil,
-        'Group marked for deletion'
-      ).for_group.security_event
+      audit_context = {
+        name: 'group_deletion_marked',
+        author: current_user,
+        scope: group,
+        target: group,
+        message: 'Group marked for deletion'
+      }
+
+      ::Gitlab::Audit::Auditor.audit(audit_context)
     end
   end
 end

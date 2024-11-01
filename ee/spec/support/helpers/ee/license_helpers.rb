@@ -15,8 +15,7 @@ module EE
 
     prepended do
       def stub_licensed_features(features)
-        # EEU_FEATURES contains all the features we know about
-        missing_features = features.keys.map(&:to_sym) - License::EEU_FEATURES
+        missing_features = features.keys.map(&:to_sym) - GitlabSubscriptions::Features::ALL_FEATURES
 
         if missing_features.any?
           subject = missing_features.join(', ')
@@ -44,14 +43,26 @@ module EE
       end
 
       def create_current_license(gitlab_license_options = {}, license_options = {})
-        License.current.destroy!
+        License.current&.destroy!
 
         gl_license = create(:gitlab_license, gitlab_license_options)
 
         create(:license, license_options.merge(data: gl_license.export))
       end
 
+      def create_current_license_without_expiration(gitlab_license_options = {}, license_options = {})
+        gitlab_license_options[:licensee] = {
+          'Name' => 'Team Member',
+          'Email' => 'team_member@gitlab.com',
+          'Company' => 'GitLab'
+        }
+        gitlab_license_options[:expires_at] = nil
+
+        create_current_license(gitlab_license_options, license_options)
+      end
+
       ::Project.prepend ClearLicensedFeatureAvailableCache
+      ::Namespace.prepend ClearLicensedFeatureAvailableCache
     end
 
     # This patch helps `stub_licensed_features` to work properly

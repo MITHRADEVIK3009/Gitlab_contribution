@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Packages' do
+RSpec.describe 'Packages', feature_category: :package_registry do
   let_it_be(:user) { create(:user) }
   let_it_be(:project) { create(:project) }
 
@@ -31,27 +31,27 @@ RSpec.describe 'Packages' do
     end
 
     context 'when there are packages' do
-      let_it_be(:npm_package) { create(:npm_package, project: project, name: 'zzz', created_at: 1.day.ago, version: '1.0.0') }
+      let_it_be(:npm_package) { create(:npm_package, :with_build, project: project, name: 'zzz', created_at: 1.day.ago, version: '1.0.0') }
       let_it_be(:maven_package) { create(:maven_package, project: project, name: 'aaa', created_at: 2.days.ago, version: '2.0.0') }
       let_it_be(:packages) { [npm_package, maven_package] }
 
+      let(:package) { packages.first }
+      let(:package_details_path) { project_package_path(project, package) }
+
       it_behaves_like 'packages list'
 
-      context 'when package_details_apollo feature flag is off' do
-        before do
-          stub_feature_flags(package_details_apollo: false)
-        end
+      it_behaves_like 'pipelines on packages list'
 
-        it_behaves_like 'package details link'
-      end
+      it_behaves_like 'package details link'
 
       context 'deleting a package' do
         let_it_be(:project) { create(:project) }
         let_it_be(:package) { create(:package, project: project) }
 
         it 'allows you to delete a package' do
-          first('[title="Remove package"]').click
-          click_button('Delete package')
+          find_by_testid('delete-dropdown').click
+          find_by_testid('action-delete').click
+          click_button('Permanently delete')
 
           expect(page).to have_content 'Package deleted successfully'
           expect(page).not_to have_content(package.name)
@@ -61,6 +61,13 @@ RSpec.describe 'Packages' do
       it_behaves_like 'shared package sorting' do
         let_it_be(:package_one) { maven_package }
         let_it_be(:package_two) { npm_package }
+      end
+
+      context 'filtering' do
+        it_behaves_like 'shared package filtering' do
+          let_it_be(:package_one) { maven_package }
+          let_it_be(:package_two) { npm_package }
+        end
       end
     end
 

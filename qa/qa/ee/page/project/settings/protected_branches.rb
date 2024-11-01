@@ -12,25 +12,19 @@ module QA
               super
 
               base.class_eval do
-                view 'ee/app/views/projects/protected_branches/ee/_code_owner_approval_table.html.haml' do
-                  element :code_owner_toggle_button
+                view 'ee/app/views/protected_branches/ee/_code_owner_approval_table.html.haml' do
+                  element 'protected-branch-code-owner-toggle'
                 end
 
-                view 'ee/app/views/projects/protected_branches/ee/_create_protected_branch.html.haml' do
-                  element :allowed_to_push_select
-                  element :allowed_to_push_dropdown
-                  element :allowed_to_merge_select
-                  element :allowed_to_merge_dropdown
-                end
-
-                view 'ee/app/views/projects/protected_branches/ee/_protected_branch_access_summary.html.haml' do
-                  element :allowed_to_merge
+                view 'app/assets/javascripts/protected_branches/protected_branch_create.js' do
+                  element 'allowed-to-push-dropdown'
+                  element 'allowed-to-merge-dropdown'
                 end
               end
             end
 
             def require_code_owner_approval(branch)
-              toggle = find_element(:code_owner_toggle_button, branch_name: branch)
+              toggle = find_element('protected-branch-code-owner-toggle', branch_name: branch).find_button('button')
               toggle.click unless toggle[:class].include?('is-checked')
             end
 
@@ -40,7 +34,9 @@ module QA
               super
 
               # Click the select element again to close the dropdown
-              click_element(:"allowed_to_#{action}_select")
+              within_element("allowed-to-#{action}-dropdown") do
+                click_element ".js-allowed-to-#{action}"
+              end
             end
           end
         end

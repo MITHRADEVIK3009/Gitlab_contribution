@@ -4,10 +4,10 @@ import ProjectList from 'ee/security_dashboard/components/instance/project_list.
 import ProjectManager from 'ee/security_dashboard/components/instance/project_manager.vue';
 import getProjects from 'ee/security_dashboard/graphql/queries/get_projects.query.graphql';
 import waitForPromises from 'helpers/wait_for_promises';
-import createFlash from '~/flash';
+import { createAlert } from '~/alert';
 import ProjectSelector from '~/vue_shared/components/project_selector/project_selector.vue';
 
-jest.mock('~/flash');
+jest.mock('~/alert');
 
 const mockProject = { id: 1, name: 'Sample Project 1' };
 const singleProjectList = [mockProject];
@@ -47,14 +47,9 @@ describe('Project Manager component', () => {
     });
   };
 
-  const findAddProjectsButton = () => wrapper.find(GlButton);
-  const findProjectList = () => wrapper.find(ProjectList);
-  const findProjectSelector = () => wrapper.find(ProjectSelector);
-
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
+  const findAddProjectsButton = () => wrapper.findComponent(GlButton);
+  const findProjectList = () => wrapper.findComponent(ProjectList);
+  const findProjectSelector = () => wrapper.findComponent(ProjectSelector);
 
   describe('it renders', () => {
     beforeEach(() => createWrapper({}));
@@ -138,12 +133,12 @@ describe('Project Manager component', () => {
   describe('adding projects', () => {
     it('disables the add project button if no projects are selected', () => {
       createWrapper({});
-      expect(findAddProjectsButton().attributes('disabled')).toBe('true');
+      expect(findAddProjectsButton().attributes('disabled')).toBeDefined();
     });
 
     it('enables the add project button if projects are selected', () => {
       createWrapper({ data: { selectedProjects: singleProjectList } });
-      expect(findAddProjectsButton().attributes('disabled')).toBeFalsy();
+      expect(findAddProjectsButton().attributes('disabled')).toBeUndefined();
     });
 
     it('adding a project successfully updates the projects list', () => {
@@ -152,24 +147,24 @@ describe('Project Manager component', () => {
       expect(spyMutate).toHaveBeenCalledTimes(1);
     });
 
-    it('adding a project unsuccessfully shows a flash', () => {
+    it('adding projects only shows an alert message for failed projects', async () => {
       const mocks = {
         $apollo: {
-          mutate: jest.fn().mockRejectedValue(),
+          mutate: jest.fn().mockRejectedValueOnce().mockResolvedValueOnce({}),
         },
       };
-      createWrapper({ data: { selectedProjects: singleProjectList }, mocks });
+      createWrapper({ data: { selectedProjects: multipleProjectsList }, mocks });
       findAddProjectsButton().vm.$emit('click');
-      return waitForPromises().then(() => {
-        expect(createFlash).toHaveBeenCalledTimes(1);
-        expect(createFlash).toHaveBeenCalledWith({
-          message:
-            'Unable to add Sample Project 1: Project was not found or you do not have permission to add this project to Security Dashboards.',
-        });
+      await waitForPromises();
+
+      expect(createAlert).toHaveBeenCalledTimes(1);
+      expect(createAlert).toHaveBeenCalledWith({
+        message:
+          'Unable to add Sample Project 2: Project was not found or you do not have permission to add this project to Security Dashboards.',
       });
     });
 
-    it('adding many projects unsuccessfully shows a flash', () => {
+    it('adding many projects unsuccessfully shows an alert', () => {
       const mocks = {
         $apollo: {
           mutate: jest.fn().mockRejectedValue(),
@@ -178,8 +173,8 @@ describe('Project Manager component', () => {
       createWrapper({ data: { selectedProjects: multipleProjectsList }, mocks });
       findAddProjectsButton().vm.$emit('click');
       return waitForPromises().then(() => {
-        expect(createFlash).toHaveBeenCalledTimes(1);
-        expect(createFlash).toHaveBeenCalledWith({
+        expect(createAlert).toHaveBeenCalledTimes(1);
+        expect(createAlert).toHaveBeenCalledWith({
           message:
             'Unable to add Sample Project 2 and Sample Project 3: Project was not found or you do not have permission to add this project to Security Dashboards.',
         });
@@ -188,13 +183,13 @@ describe('Project Manager component', () => {
   });
 
   describe('removing projects', () => {
-    it('removing a project calls the mutatation', () => {
+    it('removing a project calls the mutation', () => {
       createWrapper({ props: { projects: singleProjectList } });
       findProjectList().vm.$emit('projectRemoved', mockProject);
       expect(spyMutate).toHaveBeenCalledTimes(1);
     });
 
-    it('removing a project unsuccessfully shows a flash', () => {
+    it('removing a project unsuccessfully shows an alert', () => {
       const mocks = {
         $apollo: {
           mutate: jest.fn().mockRejectedValue(),
@@ -203,7 +198,7 @@ describe('Project Manager component', () => {
       createWrapper({ props: { selectedProjects: multipleProjectsList }, mocks });
       findProjectList().vm.$emit('projectRemoved', mockProject);
       return waitForPromises().then(() => {
-        expect(createFlash).toHaveBeenCalledTimes(1);
+        expect(createAlert).toHaveBeenCalledTimes(1);
       });
     });
   });

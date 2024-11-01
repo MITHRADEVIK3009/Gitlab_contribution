@@ -8,7 +8,6 @@ module Ci
       def execute(schedule, fallback_method:)
         @schedule = schedule
 
-        return fallback_method.call unless ::Feature.enabled?(:ci_daily_limit_for_pipeline_schedules, project, default_enabled: :yaml)
         return fallback_method.call unless plan_cron&.cron_valid?
 
         now = Time.zone.now
@@ -36,7 +35,7 @@ module Ci
 
       def worker_cron
         strong_memoize(:worker_cron) do
-          Gitlab::Ci::CronParser.new(worker_cron_expression, Time.zone.name)
+          Gitlab::Ci::CronParser.new(@schedule.worker_cron_expression, Time.zone.name)
         end
       end
 
@@ -48,12 +47,14 @@ module Ci
 
           every_x_minutes = (1.day.in_minutes / daily_limit).to_i
 
-          Gitlab::Ci::CronParser.parse_natural("every #{every_x_minutes} minutes", Time.zone.name)
+          begin
+            Gitlab::Ci::CronParser.parse_natural("every #{every_x_minutes} minutes", Time.zone.name)
+          rescue ZeroDivisionError
+            # Fugit returns ZeroDivision Error if provided a number
+            # less than 1 in the expression.
+            nil
+          end
         end
-      end
-
-      def worker_cron_expression
-        Settings.cron_jobs['pipeline_schedule_worker']['cron']
       end
     end
   end

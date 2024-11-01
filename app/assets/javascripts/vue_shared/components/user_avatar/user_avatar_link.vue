@@ -9,7 +9,7 @@
     :link-href="userProfileUrl"
     :img-src="userAvatarSrc"
     :img-alt="tooltipText"
-    :img-size="20"
+    :img-size="32"
     :tooltip-text="tooltipText"
     :tooltip-placement="top"
     :username="username"
@@ -17,19 +17,25 @@
 
 */
 
-import { GlLink, GlTooltipDirective } from '@gitlab/ui';
-import userAvatarImage from './user_avatar_image.vue';
+import { GlAvatarLink, GlTooltipDirective } from '@gitlab/ui';
+import { getIdFromGraphQLId } from '~/graphql_shared/utils';
+import UserAvatarImage from './user_avatar_image.vue';
 
 export default {
-  name: 'UserAvatarLink',
+  name: 'UserAvatarLinkNew',
   components: {
-    GlLink,
-    userAvatarImage,
+    UserAvatarImage,
+    GlAvatarLink,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
   },
   props: {
+    lazy: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
     linkHref: {
       type: String,
       required: false,
@@ -50,10 +56,14 @@ export default {
       required: false,
       default: '',
     },
-    imgSize: {
-      type: Number,
+    imgCssWrapperClasses: {
+      type: String,
       required: false,
-      default: 20,
+      default: '',
+    },
+    imgSize: {
+      type: [Number, Object],
+      required: true,
     },
     tooltipText: {
       type: String,
@@ -65,6 +75,16 @@ export default {
       required: false,
       default: 'top',
     },
+    popoverUserId: {
+      type: [String, Number],
+      required: false,
+      default: '',
+    },
+    popoverUsername: {
+      type: String,
+      required: false,
+      default: '',
+    },
     username: {
       type: String,
       required: false,
@@ -72,10 +92,17 @@ export default {
     },
   },
   computed: {
+    userId() {
+      return getIdFromGraphQLId(this.popoverUserId);
+    },
     shouldShowUsername() {
       return this.username.length > 0;
     },
     avatarTooltipText() {
+      // Prevent showing tooltip when popoverUserId is present
+      if (this.popoverUserId) {
+        return '';
+      }
       return this.shouldShowUsername ? '' : this.tooltipText;
     },
   },
@@ -83,23 +110,37 @@ export default {
 </script>
 
 <template>
-  <gl-link :href="linkHref" class="user-avatar-link">
+  <gl-avatar-link
+    :href="linkHref"
+    :data-user-id="userId"
+    :data-username="popoverUsername"
+    class="user-avatar-link js-user-link"
+    @click.stop
+  >
     <user-avatar-image
+      :class="imgCssWrapperClasses"
       :img-src="imgSrc"
       :img-alt="imgAlt"
       :css-classes="imgCssClasses"
       :size="imgSize"
       :tooltip-text="avatarTooltipText"
       :tooltip-placement="tooltipPlacement"
+      :lazy="lazy"
     >
-      <slot></slot> </user-avatar-image
-    ><span
+      <slot></slot>
+    </user-avatar-image>
+
+    <span
       v-if="shouldShowUsername"
       v-gl-tooltip
       :title="tooltipText"
       :tooltip-placement="tooltipPlacement"
-      class="js-user-avatar-link-username"
-      >{{ username }}</span
-    ><slot name="avatar-badge"></slot>
-  </gl-link>
+      class="gl-ml-1"
+      data-testid="user-avatar-link-username"
+    >
+      {{ username }}
+    </span>
+
+    <slot name="avatar-badge"></slot>
+  </gl-avatar-link>
 </template>

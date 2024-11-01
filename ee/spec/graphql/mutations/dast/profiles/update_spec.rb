@@ -2,14 +2,24 @@
 
 require 'spec_helper'
 
-RSpec.describe Mutations::Dast::Profiles::Update do
+RSpec.describe Mutations::Dast::Profiles::Update, :dynamic_analysis,
+  feature_category: :dynamic_application_security_testing do
   include GraphqlHelpers
 
   let_it_be(:project) { create(:project, :repository) }
-  let_it_be(:user) { create(:user) }
-  let_it_be(:dast_profile, reload: true) { create(:dast_profile, project: project) }
+  let_it_be(:current_user) { create(:user) }
+  let_it_be(:old_tags) do
+    [create(:ci_tag, name: 'ruby'), create(:ci_tag, name: 'postgres')]
+  end
+
+  let_it_be(:dast_profile, reload: true) { create(:dast_profile, project: project, tags: old_tags) }
   let_it_be(:new_dast_site_profile) { create(:dast_site_profile, project: project) }
   let_it_be(:new_dast_scanner_profile) { create(:dast_scanner_profile, project: project) }
+
+  let_it_be(:new_tags) { [create(:ci_tag, name: 'rails'), create(:ci_tag, name: 'docker')] }
+  let_it_be(:new_tag_list) { new_tags.map(&:name) }
+
+  let(:dast_profile_schedule_attrs) { nil }
 
   let(:dast_profile_gid) { dast_profile.to_global_id }
   let(:run_after_update) { false }
@@ -22,11 +32,13 @@ RSpec.describe Mutations::Dast::Profiles::Update do
       branch_name: project.default_branch,
       dast_site_profile_id: global_id_of(new_dast_site_profile),
       dast_scanner_profile_id: global_id_of(new_dast_scanner_profile),
-      run_after_update: run_after_update
+      run_after_update: run_after_update,
+      dast_profile_schedule: dast_profile_schedule_attrs,
+      tag_list: new_tag_list
     }
   end
 
-  subject(:mutation) { described_class.new(object: nil, context: { current_user: user }, field: nil) }
+  subject(:mutation) { described_class.new(object: nil, context: query_context, field: nil) }
 
   before do
     stub_licensed_features(security_on_demand_scans: true)
@@ -35,7 +47,7 @@ RSpec.describe Mutations::Dast::Profiles::Update do
   specify { expect(described_class).to require_graphql_authorizations(:create_on_demand_dast_scan) }
 
   describe '#resolve' do
-    subject { mutation.resolve(**params.merge(full_path: project.full_path)) }
+    subject { mutation.resolve(**params) }
 
     shared_examples 'an unrecoverable failure' do |parameter|
       it 'raises an exception' do
@@ -60,7 +72,7 @@ RSpec.describe Mutations::Dast::Profiles::Update do
 
       context 'when the user can update a DAST profile' do
         before do
-          project.add_developer(user)
+          project.add_developer(current_user)
         end
 
         it 'returns the profile' do
@@ -78,6 +90,67 @@ RSpec.describe Mutations::Dast::Profiles::Update do
             expect(updated_dast_profile.name).to eq(params[:name])
             expect(updated_dast_profile.description).to eq(params[:description])
             expect(updated_dast_profile.branch_name).to eq(params[:branch_name])
+            expect(updated_dast_profile.tags).to match_array(new_tags)
+          end
+        end
+
+        context 'when associated dast profile schedule is present' do
+          before do
+            create(:dast_profile_schedule, dast_profile: dast_profile)
+          end
+
+          context 'when dast_profile_schedule param is present' do
+            let(:new_dast_profile_schedule) { attributes_for(:dast_profile_schedule) }
+
+            subject do
+              mutation.resolve(**params.merge(dast_profile_schedule: new_dast_profile_schedule))
+            end
+
+            it 'updates the profile schedule' do
+              subject
+
+              updated_schedule = dast_profile.reload.dast_profile_schedule
+
+              aggregate_failures do
+                expect(updated_schedule.timezone).to eq(new_dast_profile_schedule[:timezone])
+                expect(updated_schedule.starts_at.to_i).to eq(new_dast_profile_schedule[:starts_at].to_i)
+                expect(updated_schedule.cadence).to eq(new_dast_profile_schedule[:cadence].stringify_keys)
+              end
+            end
+          end
+
+          context 'when dast_profile_schedule param is not passed' do
+            it 'does not updates the profile schedule' do
+              schedule_before_update = dast_profile.dast_profile_schedule
+
+              subject
+
+              expect(schedule_before_update).to eq(dast_profile.dast_profile_schedule.reload)
+            end
+          end
+        end
+
+        context 'when associated dast profile schedule is not present' do
+          context 'when dast_profile_schedule param is present' do
+            let(:new_dast_profile_schedule) { create(:dast_profile_schedule_input_type) }
+            let(:new_dast_profile_schedule_h) { new_dast_profile_schedule.to_h }
+
+            subject do
+              mutation.resolve(**params.merge(dast_profile_schedule: new_dast_profile_schedule))
+            end
+
+            it 'creates the profile schedule' do
+              subject
+
+              new_schedule = dast_profile.reload.dast_profile_schedule
+
+              aggregate_failures do
+                expect(new_schedule.timezone).to eq(new_dast_profile_schedule_h[:timezone])
+                expect(new_schedule.starts_at.to_i).to eq(new_dast_profile_schedule_h[:starts_at].to_i)
+                expect(new_schedule.cadence[:duration]).to eq(new_dast_profile_schedule_h[:cadence][:duration])
+                expect(new_schedule.cadence[:unit]).to eq(new_dast_profile_schedule_h[:cadence][:unit])
+              end
+            end
           end
         end
 
@@ -96,7 +169,7 @@ RSpec.describe Mutations::Dast::Profiles::Update do
         end
 
         context 'when the dast_profile does not exist' do
-          let(:dast_profile_gid) { Gitlab::GlobalId.build(nil, model_name: 'Dast::Profile', id: 'does_not_exist') }
+          let(:dast_profile_gid) { global_id_of(model_name: 'Dast::Profile', id: 'does_not_exist') }
 
           it_behaves_like 'an unrecoverable failure'
         end
@@ -110,6 +183,32 @@ RSpec.describe Mutations::Dast::Profiles::Update do
             end
 
             expect(subject[:errors]).to include('Profile failed to update')
+          end
+        end
+
+        context 'when the tagList is an empty list' do
+          let(:new_tag_list) { [] }
+
+          it 'deletes the tag_list' do
+            subject
+
+            updated_dast_profile = dast_profile.reload
+
+            expect(updated_dast_profile.tags).to be_empty
+          end
+        end
+
+        context 'when the tagList attribute is not present' do
+          before do
+            params.delete(:tag_list)
+          end
+
+          it 'does not update the tag_list' do
+            subject
+
+            updated_dast_profile = dast_profile.reload
+
+            expect(updated_dast_profile.tags).to match_array(old_tags)
           end
         end
       end

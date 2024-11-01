@@ -1,6 +1,7 @@
 <script>
 import { GlFormSelect, GlSprintf } from '@gitlab/ui';
-import { mapActions, mapState } from 'vuex';
+// eslint-disable-next-line no-restricted-imports
+import { mapActions } from 'vuex';
 import { getSymbol, getLineClasses } from './multiline_comment_utils';
 
 export default {
@@ -27,13 +28,12 @@ export default {
     };
   },
   computed: {
-    ...mapState({ selectedCommentPosition: ({ notes }) => notes.selectedCommentPosition }),
     lineNumber() {
       return this.commentLineOptions[this.commentLineOptions.length - 1].text;
     },
   },
   created() {
-    const line = this.selectedCommentPosition?.start || this.lineRange?.start || this.line;
+    const line = this.lineRange?.start || this.line;
 
     this.commentLineStart = {
       line_code: line.line_code,
@@ -42,7 +42,6 @@ export default {
       new_line: line.new_line,
     };
 
-    if (this.selectedCommentPosition) return;
     this.highlightSelection();
   },
   destroyed() {
@@ -75,7 +74,7 @@ export default {
 </script>
 
 <template>
-  <div>
+  <div class="gl-flex gl-flex-wrap gl-items-center gl-gap-2">
     <gl-sprintf
       :message="
         s__('MergeRequestDiffs|Commenting on lines %{selectStart}start%{selectEnd} to %{end}')
@@ -89,8 +88,8 @@ export default {
           id="comment-line-start"
           :value="commentLineStart"
           :options="commentLineOptions"
-          size="sm"
-          class="gl-w-auto gl-vertical-align-baseline"
+          width="sm"
+          class="gl-w-auto"
           @change="updateCommentLineStart"
         />
       </template>

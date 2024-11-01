@@ -2,19 +2,23 @@
 
 require 'spec_helper'
 
-RSpec.describe Groups::SyncService do
-  let(:user) { create(:user) }
+RSpec.describe Groups::SyncService, feature_category: :system_access do
+  let_it_be(:user) { create(:user) }
 
   describe '#execute' do
     let_it_be(:top_level_group) { create(:group) }
     let_it_be(:group1) { create(:group, parent: top_level_group) }
     let_it_be(:group2) { create(:group, parent: top_level_group) }
+    let_it_be(:member_role) do
+      create(:member_role, namespace: top_level_group, base_access_level: Gitlab::Access::DEVELOPER)
+    end
 
     let_it_be(:group_links) do
       [
-        create(:saml_group_link, group: top_level_group, access_level: 'Guest'),
-        create(:saml_group_link, group: group1, access_level: 'Reporter'),
-        create(:saml_group_link, group: group1, access_level: 'Developer')
+        create(:saml_group_link, group: top_level_group, access_level: Gitlab::Access::GUEST),
+        create(:saml_group_link, group: group1, access_level: Gitlab::Access::REPORTER),
+        create(:saml_group_link, group: group1, access_level: Gitlab::Access::DEVELOPER),
+        create(:saml_group_link, group: group1, access_level: Gitlab::Access::DEVELOPER, member_role: member_role)
       ]
     end
 
@@ -53,10 +57,59 @@ RSpec.describe Groups::SyncService do
       expect(sync.payload).to include({ added: 2, removed: 0, updated: 0 })
     end
 
+    context 'when a subgroup has no group links' do
+      let_it_be(:subgroup) { create(:group, parent: group2, maintainers: user) }
+
+      context 'when the user is a member to be removed from a parent group' do
+        before_all do
+          group2.add_developer(user)
+        end
+
+        it 'does not affect the subgroup member' do
+          sync
+
+          expect(subgroup.members.reload.find_by(user_id: user.id).access_level)
+            .to eq(::Gitlab::Access::MAINTAINER)
+        end
+      end
+    end
+
+    describe 'custom roles', feature_category: :permissions do
+      before do
+        stub_licensed_features(custom_roles: true)
+      end
+
+      context 'when custom roles are enabled' do
+        it 'adds the user to group1 with a custom role' do
+          expect(sync.payload).to include({ added: 2, removed: 0, updated: 0 })
+
+          member = group1.member(user)
+
+          expect(member.access_level).to eq(::Gitlab::Access::DEVELOPER)
+          expect(member.member_role).to eq(member_role)
+        end
+      end
+
+      context 'when custom roles are not enabled' do
+        before do
+          stub_licensed_features(custom_roles: false)
+        end
+
+        it 'adds the user to group1 without a custom role' do
+          expect(sync.payload).to include({ added: 2, removed: 0, updated: 0 })
+
+          member = group1.member(user)
+
+          expect(member.access_level).to eq(::Gitlab::Access::DEVELOPER)
+          expect(member.member_role).to eq(nil)
+        end
+      end
+    end
+
     context 'when the user is already a member' do
       context 'with the correct access level' do
         before do
-          group1.add_user(user, ::Gitlab::Access::DEVELOPER)
+          group1.add_member(user, ::Gitlab::Access::DEVELOPER)
         end
 
         it 'does not change group member count' do
@@ -80,7 +133,7 @@ RSpec.describe Groups::SyncService do
       context 'with a different access level' do
         context 'when the user is not the last owner' do
           before do
-            top_level_group.add_user(user, ::Gitlab::Access::MAINTAINER)
+            top_level_group.add_member(user, ::Gitlab::Access::MAINTAINER)
           end
 
           it 'does not change the group member count' do
@@ -101,7 +154,7 @@ RSpec.describe Groups::SyncService do
 
         context 'when the user is the last owner' do
           before do
-            top_level_group.add_user(user, ::Gitlab::Access::OWNER)
+            top_level_group.add_member(user, ::Gitlab::Access::OWNER)
           end
 
           it 'does not change the group member count' do
@@ -121,69 +174,30 @@ RSpec.describe Groups::SyncService do
         end
       end
 
-      context 'but should no longer be a member' do
-        shared_examples 'removes the member' do
-          before do
-            group2.add_user(user, ::Gitlab::Access::DEVELOPER)
-          end
-
-          it 'reduces group member count by 1' do
-            expect { sync }.to change { group2.members.count }.by(-1)
-          end
-
-          it 'removes the matching user' do
-            sync
-
-            expect(group2.members).not_to include(user)
-          end
-
-          it 'returns sync stats as payload' do
-            expect(sync.payload).to include({ added: 2, removed: 1, updated: 0 })
-          end
+      context 'with a custom role' do
+        let_it_be(:member_role) do
+          create(:member_role, namespace: top_level_group, base_access_level: ::Gitlab::Access::GUEST)
         end
-
-        context 'when manage_group_ids is present' do
-          let_it_be(:manage_group_ids) { [group2.id] }
-
-          include_examples 'removes the member'
-        end
-
-        context 'when manage_group_ids is empty' do
-          let_it_be(:manage_group_ids) { [] }
-
-          include_examples 'removes the member'
-        end
-
-        context 'when manage_groups_ids is nil' do
-          let_it_be(:manage_group_ids) { nil }
-
-          include_examples 'removes the member'
-        end
-      end
-
-      context 'in a group that is not managed' do
-        let_it_be(:manage_group_ids) { [top_level_group.id, group1.id] }
 
         before do
-          group2.add_user(user, ::Gitlab::Access::REPORTER)
+          stub_licensed_features(custom_roles: true)
+          top_level_group.add_member(user, ::Gitlab::Access::GUEST, member_role_id: member_role.id)
         end
 
-        it 'does not change the group member count' do
-          expect { sync }.not_to change { group2.members.count }
-        end
+        it 'retains the correct access level, but removes the member_role connection' do
+          expect(sync.payload).to include({ added: 1, removed: 0, updated: 1 })
 
-        it 'retains the correct access level' do
-          sync
+          member = top_level_group.member(user)
 
-          expect(group2.members.find_by(user_id: user.id).access_level)
-            .to eq(::Gitlab::Access::REPORTER)
+          expect(member.access_level).to eq(::Gitlab::Access::GUEST)
+          expect(member.member_role).to eq(nil)
         end
       end
 
-      context 'but should no longer be a member' do
+      context 'when a group has no group links' do
         shared_examples 'removes the member' do
           before do
-            group2.add_user(user, ::Gitlab::Access::DEVELOPER)
+            group2.add_member(user, ::Gitlab::Access::DEVELOPER)
           end
 
           it 'reduces group member count by 1' do
@@ -195,44 +209,61 @@ RSpec.describe Groups::SyncService do
 
             expect(group2.members.pluck(:user_id)).not_to include(user.id)
           end
+
+          it 'returns sync stats as payload' do
+            expect(sync.payload).to include({ added: 2, removed: 1, updated: 0 })
+          end
+        end
+
+        shared_examples 'retains the member' do
+          before do
+            group2.add_member(user, ::Gitlab::Access::REPORTER)
+          end
+
+          it 'does not change the group member count' do
+            expect { sync }.not_to change { group2.members.count }
+          end
+
+          it 'retains the correct access level' do
+            sync
+
+            expect(group2.members.find_by(user_id: user.id).access_level)
+              .to eq(::Gitlab::Access::REPORTER)
+          end
         end
 
         context 'when manage_group_ids is present' do
           let_it_be(:manage_group_ids) { [group2.id] }
 
-          include_examples 'removes the member'
+          it_behaves_like 'removes the member'
         end
 
-        context 'when manage_group_ids is empty' do
+        context 'in a group that is not managed' do
+          let_it_be(:manage_group_ids) { [top_level_group.id, group1.id] }
+
+          it_behaves_like 'retains the member'
+        end
+
+        context 'when no groups are managed' do
           let_it_be(:manage_group_ids) { [] }
 
-          include_examples 'removes the member'
-        end
-
-        context 'when manage_groups_ids is nil' do
-          let_it_be(:manage_group_ids) { nil }
-
-          include_examples 'removes the member'
+          it_behaves_like 'retains the member'
         end
       end
+    end
 
-      context 'in a group that is not managed' do
-        let_it_be(:manage_group_ids) { [top_level_group.id, group1.id] }
+    context 'when the user has an access request' do
+      before do
+        create(:group_member, :access_request, group: group1, user: user)
+      end
 
-        before do
-          group2.add_user(user, ::Gitlab::Access::REPORTER)
-        end
+      it 'accepts the access request successfully' do
+        expect(group1.members.find_by(user_id: user.id)).to be_nil
 
-        it 'does not change the group member count' do
-          expect { sync }.not_to change { group2.members.count }
-        end
+        sync
 
-        it 'retains the correct access level' do
-          sync
-
-          expect(group2.members.find_by(user_id: user.id).access_level)
-            .to eq(::Gitlab::Access::REPORTER)
-        end
+        expect(group1.members.find_by(user_id: user.id).access_level)
+          .to eq(::Gitlab::Access::DEVELOPER)
       end
     end
   end

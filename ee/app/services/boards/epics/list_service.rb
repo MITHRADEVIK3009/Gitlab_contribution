@@ -16,6 +16,17 @@ module Boards
         super(items)
       end
 
+      def metadata_fields(required_fields)
+        fields = super
+
+        if required_fields&.include?(:total_weight)
+          fields[:total_weight] = Arel.sql('COALESCE(SUM(total_opened_issue_weight+total_closed_issue_weight), 0)')
+        end
+
+        fields[:epics_count] = Arel.sql('COUNT(distinct epics.id)') if required_fields&.include?(:epics_count)
+        fields
+      end
+
       def filter_by_from_id(items)
         return items unless params[:from_id].present?
 
@@ -33,13 +44,13 @@ module Boards
       end
 
       def board
-        @board ||= parent.epic_boards.find(params[:board_id])
+        @board ||= params[:board].presence || parent.epic_boards.find(params[:board_id])
       end
 
       def order(items)
         items = items.join_board_position(board.id) if needs_board_position?
 
-        return items.order_closed_date_desc if list&.closed?
+        return items.order_closed_at_desc if list&.closed?
 
         items.order_relative_position_on_board(board.id)
       end

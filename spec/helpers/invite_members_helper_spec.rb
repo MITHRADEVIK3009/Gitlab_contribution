@@ -6,12 +6,65 @@ RSpec.describe InviteMembersHelper do
   include Devise::Test::ControllerHelpers
 
   let_it_be(:project) { create(:project) }
-  let_it_be(:developer) { create(:user, developer_projects: [project]) }
+  let_it_be(:group) { create(:group, projects: [project]) }
+  let_it_be(:developer) { create(:user, developer_of: project) }
 
   let(:owner) { project.owner }
 
-  before do
-    helper.extend(Gitlab::Experimentation::ControllerConcern)
+  describe '#common_invite_group_modal_data' do
+    it 'has expected common attributes' do
+      attributes = {
+        id: project.id,
+        root_id: project.root_ancestor.id,
+        name: project.name,
+        default_access_level: Gitlab::Access::GUEST,
+        invalid_groups: project.related_group_ids,
+        help_link: help_page_url('user/permissions.md'),
+        is_project: 'true',
+        access_levels: ProjectMember.access_level_roles.to_json,
+        full_path: project.full_path
+      }
+
+      expect(helper.common_invite_group_modal_data(project, ProjectMember, 'true')).to include(attributes)
+    end
+
+    context 'when sharing with groups outside the hierarchy is disabled' do
+      let_it_be(:group) { create(:group) }
+
+      before do
+        group.update!(prevent_sharing_groups_outside_hierarchy: true)
+      end
+
+      it 'provides the correct attributes' do
+        expect(helper.common_invite_group_modal_data(group, GroupMember, 'false'))
+          .to include({ groups_filter: 'descendant_groups', parent_id: group.id })
+      end
+    end
+
+    context 'when sharing with groups outside the hierarchy is enabled' do
+      before do
+        group.update!(prevent_sharing_groups_outside_hierarchy: false)
+      end
+
+      it 'does not return filter attributes' do
+        expect(helper.common_invite_group_modal_data(project.group, ProjectMember, 'true').keys)
+          .not_to include(:groups_filter, :parent_id)
+      end
+    end
+  end
+
+  describe '#common_invite_modal_dataset' do
+    it 'has expected common attributes' do
+      attributes = {
+        id: project.id,
+        root_id: project.root_ancestor.id,
+        name: project.name,
+        default_access_level: Gitlab::Access::GUEST,
+        full_path: project.full_path
+      }
+
+      expect(helper.common_invite_modal_dataset(project)).to include(attributes)
+    end
   end
 
   context 'with project' do
@@ -21,96 +74,45 @@ RSpec.describe InviteMembersHelper do
     end
 
     describe "#can_invite_members_for_project?" do
-      context 'when the user can_manage_project_members' do
+      context 'when the user can_admin_project_member' do
         before do
-          allow(helper).to receive(:can_manage_project_members?).and_return(true)
+          allow(helper).to receive(:can?).with(owner, :admin_project_member, project).and_return(true)
         end
 
-        it 'returns true' do
+        it 'returns true', :aggregate_failures do
           expect(helper.can_invite_members_for_project?(project)).to eq true
-          expect(helper).to have_received(:can_manage_project_members?)
-        end
-
-        context 'when feature flag is disabled' do
-          before do
-            stub_feature_flags(invite_members_group_modal: false)
-          end
-
-          it 'returns false' do
-            expect(helper.can_invite_members_for_project?(project)).to eq false
-            expect(helper).not_to have_received(:can_manage_project_members?)
-          end
+          expect(helper).to have_received(:can?).with(owner, :admin_project_member, project)
         end
       end
 
       context 'when the user can not manage project members' do
-        before do
-          expect(helper).to receive(:can_manage_project_members?).and_return(false)
-        end
-
         it 'returns false' do
+          expect(helper).to receive(:can?).with(owner, :admin_project_member, project).and_return(false)
+
           expect(helper.can_invite_members_for_project?(project)).to eq false
-        end
-      end
-    end
-
-    describe "#directly_invite_members?" do
-      context 'when the user is an owner' do
-        before do
-          allow(helper).to receive(:current_user) { owner }
-        end
-
-        it 'returns true' do
-          expect(helper.directly_invite_members?).to eq true
-        end
-      end
-
-      context 'when the user is a developer' do
-        before do
-          allow(helper).to receive(:current_user) { developer }
-        end
-
-        it 'returns false' do
-          expect(helper.directly_invite_members?).to eq false
         end
       end
     end
   end
 
-  context 'with group' do
-    let_it_be(:group) { create(:group) }
+  describe '#invite_accepted_notice' do
+    context 'for group invites' do
+      let_it_be(:group) { create(:group, name: 'My group') }
+      let_it_be(:member) { build(:group_member, :guest, group: group) }
 
-    describe "#invite_group_members?" do
-      context 'when the user is an owner' do
-        before do
-          group.add_owner(owner)
-          allow(helper).to receive(:current_user) { owner }
-        end
-
-        it 'returns false' do
-          allow(helper).to receive(:experiment_enabled?).with(:invite_members_empty_group_version_a) { false }
-
-          expect(helper.invite_group_members?(group)).to eq false
-        end
-
-        it 'returns true' do
-          allow(helper).to receive(:experiment_enabled?).with(:invite_members_empty_group_version_a) { true }
-
-          expect(helper.invite_group_members?(group)).to eq true
-        end
+      it 'returns the expected message' do
+        expect(helper.invite_accepted_notice(member))
+          .to eq('You have been granted access to the My group group with the following role: Guest.')
       end
+    end
 
-      context 'when the user is a developer' do
-        before do
-          group.add_developer(developer)
-          allow(helper).to receive(:current_user) { developer }
-        end
+    context 'for project invites' do
+      let_it_be(:project) { create(:project, name: 'My project') }
+      let_it_be(:member) { build(:project_member, :guest, project: project) }
 
-        it 'returns false' do
-          allow(helper).to receive(:experiment_enabled?).with(:invite_members_empty_group_version_a) { true }
-
-          expect(helper.invite_group_members?(group)).to eq false
-        end
+      it 'returns the expected message' do
+        expect(helper.invite_accepted_notice(member))
+          .to eq('You have been granted access to the My project project with the following role: Guest.')
       end
     end
   end

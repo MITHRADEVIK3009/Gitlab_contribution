@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe SystemCheck::Geo::CurrentNodeCheck, :geo, :silence_stdout do
+RSpec.describe SystemCheck::Geo::CurrentNodeCheck, :geo, :silence_stdout, feature_category: :geo_replication do
   describe '#check?' do
     context 'when the current machine has a matching GeoNode' do
       it 'returns true' do
@@ -22,7 +22,7 @@ RSpec.describe SystemCheck::Geo::CurrentNodeCheck, :geo, :silence_stdout do
   end
 
   describe '.check_pass' do
-    it 'outputs additional helpful info' do
+    it 'outputs additional helpful info', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/411332' do
       allow(GeoNode).to receive(:current_node_name).and_return('Foo')
       create(:geo_node, :primary, name: GeoNode.current_node_name)
 

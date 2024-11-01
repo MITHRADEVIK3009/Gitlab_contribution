@@ -3,24 +3,24 @@
 module Mutations
   module DastSiteValidations
     class Revoke < BaseMutation
-      include FindsProject
-
       graphql_name 'DastSiteValidationRevoke'
 
-      argument :full_path, GraphQL::ID_TYPE,
-               required: true,
-               description: 'The project the site validation belongs to.'
+      include FindsProject
 
-      argument :normalized_target_url, GraphQL::STRING_TYPE,
-               required: true,
-               description: 'Normalized URL of the target to be revoked.'
+      argument :full_path, GraphQL::Types::ID,
+        required: true,
+        description: 'Project the site validation belongs to.'
+
+      argument :normalized_target_url, GraphQL::Types::String,
+        required: true,
+        description: 'Normalized URL of the target to be revoked.'
 
       authorize :create_on_demand_dast_scan
 
       def resolve(full_path:, normalized_target_url:)
         project = authorized_find!(full_path)
 
-        response = ::DastSiteValidations::RevokeService.new(
+        response = ::AppSec::Dast::SiteValidations::RevokeService.new(
           container: project,
           params: { url_base: normalized_target_url }
         ).execute

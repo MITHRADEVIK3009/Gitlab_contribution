@@ -1,3 +1,4 @@
+import { isEqual } from 'lodash';
 import { totalDaysInQuarter, dayInQuarter } from '~/lib/utils/datetime_utility';
 
 export default {
@@ -54,7 +55,8 @@ export default {
         (roadmapItem.startDateUndefined && roadmapItem.endDateOutOfRange)
       ) {
         return '';
-      } else if (startDay === 1) {
+      }
+      if (startDay === 1) {
         /* eslint-disable-next-line @gitlab/require-i18n-strings */
         return 'left: 0;';
       }
@@ -88,7 +90,10 @@ export default {
     getTimelineBarWidthForQuarters(roadmapItem) {
       let timelineBarWidth = 0;
 
-      const indexOfCurrentQuarter = this.timeframe.indexOf(this.timeframeItem);
+      const indexOfCurrentQuarter = this.timeframe.findIndex((item) =>
+        isEqual(item, this.timeframeItem),
+      );
+
       const { cellWidth } = this.$options;
       const itemStartDate = roadmapItem.startDate;
       const itemEndDate = roadmapItem.endDate;

@@ -1,15 +1,15 @@
 ---
-data_category: Optional
+data_category: standard
 key_path: version
 description: Version of GitLab instance
-product_section: enablement
-product_stage: enablement
-product_group: group::distribution
-product_category: collection
+product_group: distribution_deploy
 value_type: string
-status: data_available
+status: active
+milestone: "<13.9"
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/51974
 time_frame: none
 data_source: system
+instrumentation_class: VersionMetric
 distribution:
 - ce
 - ee
@@ -17,4 +17,8 @@ tier:
 - free
 - premium
 - ultimate
-skip_validation: true
+tiers:
+- free
+- premium
+- ultimate
+performance_indicator_type: []

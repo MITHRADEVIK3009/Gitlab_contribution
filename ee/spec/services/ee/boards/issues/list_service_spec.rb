@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Boards::Issues::ListService, services: true do
+RSpec.describe Boards::Issues::ListService, services: true, feature_category: :portfolio_management do
   describe '#execute' do
     let_it_be(:user)    { create(:user) }
     let_it_be(:group) { create(:group) }
@@ -22,12 +22,12 @@ RSpec.describe Boards::Issues::ListService, services: true do
     let_it_be(:p3) { create(:group_label, title: 'P3', group: group) }
 
     let_it_be(:milestone) { create(:milestone, group: group) }
-    let_it_be(:iteration) { create(:iteration, group: group) }
+    let_it_be(:iteration) { create(:iteration, iterations_cadence: create(:iterations_cadence, group: group)) }
 
     let_it_be(:opened_issue1) { create(:labeled_issue, project: project, milestone: m1, weight: 9, title: 'Issue 1', labels: [bug]) }
     let_it_be(:opened_issue2) { create(:labeled_issue, project: project, milestone: m2, weight: 1, title: 'Issue 2', labels: [p2]) }
     let_it_be(:opened_issue3) { create(:labeled_issue, project: project, milestone: m2, title: 'Assigned Issue', labels: [p3]) }
-    let_it_be(:reopened_issue1) { create(:issue, state: 'opened', project: project, title: 'Issue 3', closed_at: Time.current ) }
+    let_it_be(:reopened_issue1) { create(:issue, state: 'opened', project: project, title: 'Issue 3', closed_at: Time.current) }
 
     let_it_be(:list1_issue1) { create(:labeled_issue, project: project, milestone: m1, labels: [p2, development]) }
     let_it_be(:list1_issue2) { create(:labeled_issue, project: project, milestone: m2, labels: [development]) }
@@ -53,10 +53,10 @@ RSpec.describe Boards::Issues::ListService, services: true do
       let!(:user_list) { create(:user_list, board: board, position: 2) }
       let!(:milestone_list) { create(:milestone_list, board: board, position: 3, milestone: milestone) }
       let!(:iteration_list) { create(:iteration_list, board: board, position: 4, iteration: iteration) }
-      let!(:backlog)   { create(:backlog_list, board: board) }
+      let!(:backlog)   { board.lists.backlog.first }
       let!(:list1)     { create(:list, board: board, label: development, position: 0) }
       let!(:list2)     { create(:list, board: board, label: testing, position: 1) }
-      let!(:closed)    { create(:closed_list, board: board) }
+      let!(:closed)    { board.lists.closed.first }
 
       context 'milestone lists' do
         let!(:milestone_issue) { create(:labeled_issue, project: project, milestone: milestone_list.milestone, labels: [p3]) }
@@ -75,9 +75,11 @@ RSpec.describe Boards::Issues::ListService, services: true do
 
             issues = described_class.new(parent, user, params).execute
 
-            expect(issues).to contain_exactly(opened_issue1, # milestone from this issue is not in a list
-                                              opened_issue2, # milestone from this issue is not in a list
-                                              reopened_issue1) # has no milestone
+            expect(issues).to contain_exactly(
+              opened_issue1, # milestone from this issue is not in a list
+              opened_issue2, # milestone from this issue is not in a list
+              reopened_issue1 # has no milestone
+            )
           end
         end
       end
@@ -109,16 +111,6 @@ RSpec.describe Boards::Issues::ListService, services: true do
               expect(issues).to include(iteration_issue)
             end
           end
-
-          context 'when feature flag is disabled' do
-            before do
-              stub_feature_flags(iteration_board_lists: false)
-            end
-
-            it 'includes issues in the iteration list' do
-              expect(issues).to include(iteration_issue)
-            end
-          end
         end
       end
 
@@ -141,6 +133,26 @@ RSpec.describe Boards::Issues::ListService, services: true do
 
           expect(metadata[:size]).to eq(0)
           expect(metadata[:total_weight]).to eq(0)
+        end
+
+        context 'when total_issue_weight is not included in the required_fields' do
+          it 'returns only issue count' do
+            params = { board_id: board.id, id: backlog.id }
+
+            metadata = described_class.new(parent, user, params).metadata([:issue_count])
+
+            expect(metadata).to eq(size: 3)
+          end
+        end
+
+        context 'when required_fields array is empty' do
+          it 'returns empty hash' do
+            params = { board_id: board.id, id: backlog.id }
+
+            metadata = described_class.new(parent, user, params).metadata([])
+
+            expect(metadata).to eq({})
+          end
         end
       end
 
@@ -171,7 +183,7 @@ RSpec.describe Boards::Issues::ListService, services: true do
 
             context 'as upcoming' do
               before do
-                board.update(milestone_id: Milestone::Upcoming.id)
+                board.update!(milestone_id: Milestone::Upcoming.id)
               end
 
               it 'returns open issue for backlog without board label or assignees' do
@@ -183,7 +195,7 @@ RSpec.describe Boards::Issues::ListService, services: true do
 
             context 'as started' do
               before do
-                board.update(milestone_id: Milestone::Started.id)
+                board.update!(milestone_id: Milestone::Started.id)
               end
 
               it 'returns open issue for backlog without board label or assignees' do
@@ -209,14 +221,7 @@ RSpec.describe Boards::Issues::ListService, services: true do
 
       context 'when search param is present' do
         it 'returns correct issues' do
-          params = { board_id: board.id, search: 'Iss' }
-
-          issues = described_class.new(parent, user, params).execute
-          expect(issues).to contain_exactly(opened_issue1, opened_issue2, reopened_issue1)
-        end
-
-        it 'returns correct issues using 2 characters' do
-          params = { board_id: board.id, search: 'Is' }
+          params = { board_id: board.id, search: 'Issue' }
 
           issues = described_class.new(parent, user, params).execute
           expect(issues).to contain_exactly(opened_issue1, opened_issue2, reopened_issue1)

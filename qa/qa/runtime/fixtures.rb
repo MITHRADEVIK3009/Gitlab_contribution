@@ -5,7 +5,7 @@ require 'tmpdir'
 module QA
   module Runtime
     module Fixtures
-      include Support::Api
+      include Support::API
 
       TemplateNotFoundError = Class.new(RuntimeError)
 
@@ -14,7 +14,8 @@ module QA
         response = get(request.url)
 
         unless response.code == HTTP_STATUS_OK
-          raise TemplateNotFoundError, "Template at #{request.mask_url} could not be found (#{response.code}): `#{response}`."
+          raise TemplateNotFoundError,
+            "Template at #{request.mask_url} could not be found (#{response.code}): `#{response}`."
         end
 
         parse_body(response)[:content]
@@ -33,6 +34,14 @@ module QA
         FileUtils.remove_entry(dir, true)
       end
 
+      def read_fixture(fixture_path, file_name)
+        File.read(Runtime::Path.fixture(fixture_path, file_name))
+      end
+
+      def read_ee_fixture(fixture_path, file_name)
+        File.read(File.join(EE::Runtime::Path.fixtures_path, fixture_path, file_name))
+      end
+
       private
 
       def api_client
@@ -41,3 +50,5 @@ module QA
     end
   end
 end
+
+QA::Runtime::Fixtures.prepend_mod_with('Runtime::Fixtures', namespace: QA)

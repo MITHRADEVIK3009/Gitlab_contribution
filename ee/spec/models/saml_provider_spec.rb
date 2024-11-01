@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe SamlProvider do
+RSpec.describe SamlProvider, feature_category: :system_access do
   let(:group) { create(:group) }
 
   subject(:saml_provider) { create(:saml_provider, group: group) }
@@ -153,6 +153,20 @@ RSpec.describe SamlProvider do
 
     it 'includes SSO URL' do
       expect(settings[:idp_sso_target_url]).to eq saml_provider.sso_url
+    end
+
+    it 'includes default attribute statements' do
+      expect(settings[:attribute_statements]).to eq(::Gitlab::Auth::Saml::Config.default_attribute_statements)
+    end
+
+    context 'when saml_message_max_byte_size present in gitlab settings ' do
+      before do
+        stub_omniauth_setting(saml_message_max_byte_size: 1_000_000)
+      end
+
+      it 'includes saml_message_max_byte_size' do
+        expect(settings[:message_max_bytesize]).to eq 1_000_000
+      end
     end
   end
 
@@ -341,5 +355,9 @@ RSpec.describe SamlProvider do
         end
       end
     end
+  end
+
+  it_behaves_like 'model with member role relation' do
+    subject(:model) { build(:saml_provider) }
   end
 end

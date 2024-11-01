@@ -1,7 +1,8 @@
+<!-- eslint-disable vue/multi-word-component-names -->
 <script>
-/* eslint-disable vue/no-v-html */
 import katex from 'katex';
-import marked from 'marked';
+import { marked } from 'marked';
+import SafeHtml from '~/vue_shared/directives/safe_html';
 import { sanitize } from '~/lib/dompurify';
 import { hasContent, markdownConfig } from '~/lib/utils/text_utility';
 import Prompt from './prompt.vue';
@@ -45,7 +46,7 @@ function deHTMLify(t) {
 }
 function renderKatex(t) {
   let text = t;
-  let numInline = 0; // number of successfull converted math formulas
+  let numInline = 0; // number of successful converted math formulas
 
   if (typeof katex !== 'undefined') {
     const katexString = text
@@ -95,7 +96,16 @@ renderer.image = function image(href, title, text) {
   const attachmentHeader = `attachment:`; // eslint-disable-line @gitlab/require-i18n-strings
 
   if (!this.attachments || !href.startsWith(attachmentHeader)) {
-    return this.originalImage(href, title, text);
+    let relativeHref = href;
+
+    // eslint-disable-next-line @gitlab/require-i18n-strings
+    if (!(href.startsWith('http') || href.startsWith('data:'))) {
+      // These are images within the repo. This will only work if the image
+      // is relative to the path where the file is located
+      relativeHref = this.relativeRawPath + href;
+    }
+
+    return this.originalImage(relativeHref, title, text);
   }
 
   let img = ``;
@@ -128,28 +138,45 @@ marked.setOptions({
 
 export default {
   components: {
-    prompt: Prompt,
+    Prompt,
   },
+  directives: {
+    SafeHtml,
+  },
+  inject: ['relativeRawPath'],
   props: {
     cell: {
       type: Object,
       required: true,
     },
+    hidePrompt: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
   },
   computed: {
     markdown() {
       renderer.attachments = this.cell.attachments;
+      renderer.relativeRawPath = this.relativeRawPath;
 
-      return sanitize(marked(this.cell.source.join('').replace(/\\/g, '\\\\')), markdownConfig);
+      let { source } = this.cell;
+
+      if (Array.isArray(source)) {
+        source = source.join('');
+      }
+
+      return marked(source.replace(/\\/g, '\\\\'));
     },
   },
+  markdownConfig,
 };
 </script>
 
 <template>
   <div class="cell text-cell">
-    <prompt />
-    <div class="markdown" v-html="markdown"></div>
+    <prompt v-if="!hidePrompt" />
+    <div v-safe-html:[$options.markdownConfig]="markdown" class="markdown"></div>
   </div>
 </template>
 

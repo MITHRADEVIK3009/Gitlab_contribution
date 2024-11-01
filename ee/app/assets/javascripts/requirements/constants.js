@@ -1,17 +1,20 @@
-import { __ } from '~/locale';
+import { __, s__ } from '~/locale';
 
-export const FilterState = {
+export const STATE_FAILED = 'FAILED';
+export const STATE_PASSED = 'PASSED';
+
+export const filterState = {
   opened: 'OPENED',
   archived: 'ARCHIVED',
   all: 'ALL',
 };
 
-export const FilterStateEmptyMessage = {
+export const filterStateEmptyMessage = {
   OPENED: __('There are no open requirements'),
   ARCHIVED: __('There are no archived requirements'),
 };
 
-export const AvailableSortOptions = [
+export const availableSortOptions = [
   {
     id: 1,
     title: __('Created date'),
@@ -22,7 +25,7 @@ export const AvailableSortOptions = [
   },
   {
     id: 2,
-    title: __('Last updated'),
+    title: __('Updated date'),
     sortDirection: {
       descending: 'updated_desc',
       ascending: 'updated_asc',
@@ -30,17 +33,20 @@ export const AvailableSortOptions = [
   },
 ];
 
-export const TestReportStatus = {
-  Passed: 'PASSED',
-  Failed: 'FAILED',
-};
-
-export const TestReportStatusToValue = {
+export const testReportStatusToValue = {
   satisfied: 'PASSED',
   failed: 'FAILED',
   missing: 'MISSING',
 };
 
-export const DEFAULT_PAGE_SIZE = 20;
+export const I18N_LEGACY_REFERENCE_DEPRECATION_NOTE_TITLE = s__(
+  'Requirement|Legacy requirement ID: %{legacyId}',
+);
 
-export const MAX_TITLE_LENGTH = 255;
+export const I18N_LEGACY_REFERENCE_DEPRECATION_NOTE_POPOVER = s__(
+  `Requirement|Legacy requirement IDs are being deprecated. Update your links to reference this item's new ID %{id}. %{linkStart}Learn more%{linkEnd}.`,
+);
+
+export const I18N_LEGACY_REFERENCE_DEPRECATION_NOTE_DETAIL = s__(
+  `Requirement|Requirements have become work items and the legacy requirement IDs are being deprecated. Update your links to reference this item's new ID %{id}. %{linkStart}Learn more%{linkEnd}.`,
+);

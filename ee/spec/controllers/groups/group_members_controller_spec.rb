@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Groups::GroupMembersController do
+RSpec.describe Groups::GroupMembersController, feature_category: :groups_and_projects do
   include ExternalAuthorizationServiceHelpers
 
   let_it_be(:user) { create(:user) }
@@ -11,6 +11,68 @@ RSpec.describe Groups::GroupMembersController do
   before do
     group.add_owner(user)
     sign_in(user)
+  end
+
+  describe 'PUT update' do
+    let_it_be(:member, reload: true) { create(:group_member, :guest, group: group) }
+    let_it_be(:member_role) { create(:member_role, :guest, namespace: group) }
+
+    let(:member_params) { { member_role_id: member_role.id } }
+    let(:params) do
+      { group_member: member_params, group_id: group, id: member }
+    end
+
+    subject { put :update, params: params, format: :json }
+
+    context 'when assigning custom role to a user' do
+      context 'when custom roles feature is enabled' do
+        before do
+          stub_licensed_features(custom_roles: true)
+          stub_saas_features(gitlab_com_subscriptions: true)
+        end
+
+        it 'returns success' do
+          subject
+
+          expect(response).to have_gitlab_http_status(:ok)
+        end
+
+        it 'assigns the member role' do
+          expect { subject }.to change { member.reload.member_role }.from(nil).to(member_role)
+        end
+      end
+
+      context 'when custom roles feature is disabled' do
+        before do
+          stub_licensed_features(custom_roles: false)
+        end
+
+        it 'returns success' do
+          subject
+
+          expect(response).to have_gitlab_http_status(:ok)
+        end
+
+        it 'does not assign the member role' do
+          expect { subject }.not_to change { member.reload.member_role }
+        end
+      end
+    end
+
+    context 'when promotion management is enabled' do
+      let(:requester) { create(:group_member, :access_request, group: group) }
+      let(:requester2) { create(:group_member, :access_request, group: group) }
+
+      let(:params) do
+        {
+          group_member: { access_level: Gitlab::Access::MAINTAINER },
+          group_id: group,
+          id: requester
+        }
+      end
+
+      it_behaves_like 'member promotion management'
+    end
   end
 
   describe 'GET #index' do
@@ -27,13 +89,14 @@ RSpec.describe Groups::GroupMembersController do
         create_list(:group_member, 5, group: group, created_by: user)
         create_list(:group_member, 5, :invited, group: group, created_by: user)
         create_list(:group_member, 5, :access_request, group: group)
+
         # locally 39 vs 43 GDK vs 48 CI
         unresolved_n_plus_ones = 4 # still have a few queries created by can_update/can_remove that could be reduced
         multiple_members_threshold = 5 # GDK vs CI difference
 
         expect do
           get :index, params: { group_id: group.reload }
-        end.not_to exceed_all_query_limit(control.count).with_threshold(multiple_members_threshold + unresolved_n_plus_ones)
+        end.not_to exceed_all_query_limit(control).with_threshold(multiple_members_threshold + unresolved_n_plus_ones)
       end
 
       it 'avoids extra group_link database queries utilizing pre-loading' do
@@ -43,15 +106,72 @@ RSpec.describe Groups::GroupMembersController do
         expect(count_queries).to be(false)
       end
     end
-  end
 
-  describe 'POST #create' do
-    it 'creates an audit event' do
-      expect do
-        post :create, params: { group_id: group,
-                                user_ids: user.id,
-                                access_level: Gitlab::Access::GUEST }
-      end.to change(AuditEvent, :count).by(1)
+    context 'when querying customizable roles' do
+      let_it_be(:root_group, reload: true) { create(:group) }
+      let_it_be(:sub_group, reload: true) { create(:group, parent: root_group) }
+      let_it_be(:sub_2_group, reload: true) { create(:group, parent: sub_group) }
+      let_it_be(:sub_3_group, reload: true) { create(:group, parent: sub_2_group) }
+
+      before do
+        sign_in(user)
+      end
+
+      context 'when there is no customizable role' do
+        it 'returns no membership' do
+          user = create(:user)
+
+          create(:group_member, user: user, group: sub_2_group, access_level: Gitlab::Access::OWNER)
+          create(:group_member, user: user, group: sub_group, access_level: Gitlab::Access::MAINTAINER)
+          create(:group_member, user: user, group: root_group, access_level: Gitlab::Access::DEVELOPER)
+
+          get :index, params: { group_id: sub_3_group }
+
+          expect(assigns(:memberships_with_custom_role)).to be_empty
+        end
+      end
+
+      context 'when there are customizable roles defined' do
+        let_it_be(:member_user) { create(:user) }
+        let_it_be(:sub_group_membership) do
+          maintainer_member_role = create(:member_role, { name: 'custom maintainer',
+                                                          namespace: root_group,
+                                                          base_access_level: ::Gitlab::Access::MAINTAINER })
+          create(:group_member, { user: member_user,
+                                  group: sub_group,
+                                  access_level: Gitlab::Access::MAINTAINER,
+                                  member_role: maintainer_member_role })
+        end
+
+        let_it_be(:custom_owner_role) do
+          create(:member_role, { name: 'custom owner',
+                                 namespace: root_group,
+                                 base_access_level: ::Gitlab::Access::OWNER })
+        end
+
+        let_it_be(:sub_2_group_membership) do
+          create(:group_member, { user: member_user,
+                                  group: sub_2_group,
+                                  access_level: Gitlab::Access::OWNER,
+                                  member_role: custom_owner_role })
+        end
+
+        let_it_be(:invited_membership) do
+          create(:group_member, :invited, { user: member_user,
+                                            group: sub_3_group,
+                                            access_level: Gitlab::Access::OWNER,
+                                            member_role: custom_owner_role })
+        end
+
+        it 'queries all customizable role of a user' do
+          create(:group_member, user: member_user, group: root_group, access_level: Gitlab::Access::DEVELOPER)
+
+          get :index, params: { group_id: sub_3_group }
+
+          expect(assigns(:memberships_with_custom_role).map(&:id))
+            .to(contain_exactly(sub_group_membership.id, sub_2_group_membership.id))
+        end
+      end
     end
   end
 
@@ -62,13 +182,13 @@ RSpec.describe Groups::GroupMembersController do
         group.add_developer(developer)
         sign_in(developer)
 
-        expect { delete :leave, params: { group_id: group } }.to change(AuditEvent, :count).by(1)
+        expect { delete :leave, params: { group_id: group } }.to change { AuditEvent.count }.by(1)
       end
     end
 
     context 'when member is an owner' do
       it 'does not create an audit event' do
-        expect { delete :leave, params: { group_id: group } }.not_to change(AuditEvent, :count)
+        expect { delete :leave, params: { group_id: group } }.not_to change { AuditEvent.count }
       end
     end
 
@@ -78,7 +198,7 @@ RSpec.describe Groups::GroupMembersController do
         group.request_access(requester)
         sign_in(requester)
 
-        expect { delete :leave, params: { group_id: group } }.to change(AuditEvent, :count).by(1)
+        expect { delete :leave, params: { group_id: group } }.to change { AuditEvent.count }.by(1)
       end
     end
   end
@@ -94,17 +214,15 @@ RSpec.describe Groups::GroupMembersController do
 
       before do
         allow(Ability).to receive(:allowed?).and_call_original
-        allow(Ability).to receive(:allowed?).with(user, :override_group_member, membership) { true }
+        allow(Ability).to receive(:allowed?).with(user, :override_group_member, membership).and_return(true)
       end
 
       it 'is successful' do
-        post :override,
-             params: {
-               group_id: group,
-               id: membership,
-               group_member: { override: true }
-             },
-             format: :js
+        post :override, params: {
+          group_id: group,
+          id: membership,
+          group_member: { override: true }
+        }, format: :js
 
         expect(response).to have_gitlab_http_status(:ok)
       end
@@ -113,13 +231,11 @@ RSpec.describe Groups::GroupMembersController do
         let_it_be(:membership) { create(:group_member, :minimal_access, source: group, user: create(:user)) }
 
         it 'is not successful' do
-          post :override,
-               params: {
-                 group_id: group,
-                 id: membership,
-                 group_member: { override: true }
-               },
-               format: :js
+          post :override, params: {
+            group_id: group,
+            id: membership,
+            group_member: { override: true }
+          }, format: :js
 
           expect(response).to have_gitlab_http_status(:not_found)
         end
@@ -130,13 +246,11 @@ RSpec.describe Groups::GroupMembersController do
           end
 
           it 'is successful' do
-            post :override,
-                 params: {
-                   group_id: group,
-                   id: membership,
-                   group_member: { override: true }
-                 },
-                 format: :js
+            post :override, params: {
+              group_id: group,
+              id: membership,
+              group_member: { override: true }
+            }, format: :js
 
             expect(response).to have_gitlab_http_status(:ok)
           end
@@ -158,7 +272,7 @@ RSpec.describe Groups::GroupMembersController do
         expect(controller).to set_flash.to 'Your request for access has been queued for review.'
         expect(response).to redirect_to(group_path(group))
         expect(group.requesters.exists?(user_id: requesting_user)).to be_truthy
-        expect(group.users).not_to include requesting_user
+        expect(group).not_to have_user(requesting_user)
       end
     end
 
@@ -173,7 +287,7 @@ RSpec.describe Groups::GroupMembersController do
 
     context 'when users with unconfirmed emails are allowed to log-in' do
       before do
-        stub_feature_flags(soft_email_confirmation: true)
+        stub_application_setting_enum('email_confirmation_setting', 'soft')
       end
 
       context 'when group has email domain feature enabled' do
@@ -189,10 +303,10 @@ RSpec.describe Groups::GroupMembersController do
             post :request_access, params: { group_id: group }
 
             expect(controller).to set_flash.to "Your request for access could not be processed: "\
-              "User email 'unverified@gitlab.com' is not a verified email."
+              "The member's email address is not verified."
             expect(response).to redirect_to(group_path(group))
             expect(group.requesters.exists?(user_id: requesting_user)).to be_falsey
-            expect(group.users).not_to include requesting_user
+            expect(group).not_to have_user(requesting_user)
           end
         end
 
@@ -223,7 +337,7 @@ RSpec.describe Groups::GroupMembersController do
 
     context 'when users with unconfirmed emails are not allowed to log-in' do
       before do
-        stub_feature_flags(soft_email_confirmation: false)
+        stub_application_setting_enum('email_confirmation_setting', 'hard')
       end
 
       shared_examples_for 'does not create a new access request due to user pending confirmation' do
@@ -233,7 +347,7 @@ RSpec.describe Groups::GroupMembersController do
           expect(response).to redirect_to(new_user_session_path)
           expect(controller).to set_flash.to I18n.t('devise.failure.unconfirmed')
           expect(group.requesters.exists?(user_id: requesting_user)).to be_falsey
-          expect(group.users).not_to include requesting_user
+          expect(group).not_to have_user(requesting_user)
         end
       end
 
@@ -271,6 +385,86 @@ RSpec.describe Groups::GroupMembersController do
         end
 
         it_behaves_like 'creates access request for a verified user with email belonging to the allowed domain'
+      end
+    end
+  end
+
+  describe 'GET #export_csv' do
+    context 'when feature is unlicensed' do
+      before do
+        stub_licensed_features(export_user_permissions: false)
+      end
+
+      it 'responds with :not_found' do
+        get :export_csv, params: { group_id: group.id }
+
+        expect(response).to have_gitlab_http_status(:not_found)
+      end
+    end
+
+    context 'when feature is licensed' do
+      before do
+        stub_licensed_features(export_user_permissions: true)
+      end
+
+      it 'enqueues a worker job' do
+        expect(::Groups::ExportMembershipsWorker).to receive(:perform_async).once
+
+        get :export_csv, params: { group_id: group }
+      end
+
+      context 'current user is a group maintainer' do
+        let_it_be(:maintainer) { create(:user) }
+
+        before do
+          group.add_member(maintainer, Gitlab::Access::MAINTAINER)
+        end
+
+        it 'returns a 404' do
+          get :export_csv, params: { group_id: group.id }
+
+          expect(response).to have_gitlab_http_status(:not_found)
+        end
+      end
+
+      context 'current user is a group developer' do
+        let_it_be(:maintainer) { create(:user) }
+
+        before do
+          group.add_member(maintainer, Gitlab::Access::DEVELOPER)
+        end
+
+        it 'returns a 404' do
+          get :export_csv, params: { group_id: group.id }
+
+          expect(response).to have_gitlab_http_status(:not_found)
+        end
+      end
+
+      context 'current user is a group guest' do
+        let_it_be(:maintainer) { create(:user) }
+
+        before do
+          group.add_member(maintainer, Gitlab::Access::GUEST)
+        end
+
+        it 'returns a 404' do
+          get :export_csv, params: { group_id: group.id }
+
+          expect(response).to have_gitlab_http_status(:not_found)
+        end
+      end
+    end
+
+    context 'when feature is enabled through usage ping features' do
+      before do
+        stub_usage_ping_features(true)
+      end
+
+      it 'enqueues a worker job' do
+        expect(::Groups::ExportMembershipsWorker).to receive(:perform_async).once
+
+        get :export_csv, params: { group_id: group }
       end
     end
   end

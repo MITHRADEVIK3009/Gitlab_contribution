@@ -2,17 +2,17 @@
 
 require 'spec_helper'
 
-RSpec.describe Vulnerabilities::DestroyDismissalFeedbackService do
+RSpec.describe Vulnerabilities::DestroyDismissalFeedbackService, feature_category: :vulnerability_management do
   let_it_be(:user) { create(:user) }
   let_it_be(:project) { create(:project) }
   let_it_be(:vulnerability) { create(:vulnerability, project: project) }
 
-  before(:all) do
+  before_all do
     finding_1 = create(:vulnerabilities_finding, project: project)
     finding_2 = create(:vulnerabilities_finding, project: project)
 
-    create(:vulnerability_feedback, project: project, category: finding_1.report_type, project_fingerprint: finding_1.project_fingerprint)
-    create(:vulnerability_feedback, project: project, category: finding_2.report_type, project_fingerprint: finding_2.project_fingerprint)
+    create(:vulnerability_feedback, project: project, category: finding_1.report_type, finding_uuid: finding_1.uuid)
+    create(:vulnerability_feedback, project: project, category: finding_2.report_type, finding_uuid: finding_2.uuid)
     create(:vulnerability_feedback)
 
     vulnerability.findings << finding_1
@@ -21,6 +21,10 @@ RSpec.describe Vulnerabilities::DestroyDismissalFeedbackService do
 
   describe '#execute' do
     subject(:destroy_feedback) { described_class.new(user, vulnerability).execute }
+
+    before do
+      stub_licensed_features(security_dashboard: true)
+    end
 
     context 'without necessary permissions' do
       it 'raises `Gitlab::Access::AccessDeniedError` error' do
@@ -31,7 +35,7 @@ RSpec.describe Vulnerabilities::DestroyDismissalFeedbackService do
 
     context 'with necessary permissions' do
       before do
-        project.add_developer(user)
+        project.add_maintainer(user)
       end
 
       it 'destroys the feedback records associated with the findings of the given vulnerability' do

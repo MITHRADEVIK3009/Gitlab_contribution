@@ -10,14 +10,37 @@ module Packages
     private
 
     def packages_for_project(project)
-      project.packages.installable
+      packages_class.for_projects(project).installable
     end
 
-    def packages_visible_to_user(user, within_group:)
+    # /!\ This function doesn't check user permissions
+    # at the package level.
+    def packages_for(user, within_group:)
       return ::Packages::Package.none unless within_group
       return ::Packages::Package.none unless Ability.allowed?(user, :read_group, within_group)
 
+      projects = if user.is_a?(DeployToken)
+                   user.accessible_projects
+                 else
+                   within_group.all_projects
+                 end
+
+      ::Packages::Package.for_projects(projects).installable
+    end
+
+    def packages_visible_to_user(user, within_group:, with_package_registry_enabled: false)
+      return packages_class.none unless within_group
+      return packages_class.none unless Ability.allowed?(user, :read_group, within_group)
+
       projects = projects_visible_to_reporters(user, within_group: within_group)
+      projects = projects.with_package_registry_enabled if with_package_registry_enabled
+
+      packages_class.for_projects(projects.select(:id)).installable
+    end
+
+    def packages_visible_to_user_including_public_registries(user, within_group:)
+      projects = projects_visible_to_user_including_public_registries(user, within_group: within_group)
+
       ::Packages::Package.for_projects(projects.select(:id)).installable
     end
 
@@ -28,13 +51,26 @@ module Packages
       projects_visible_to_reporters(user, within_group: within_group)
     end
 
-    def projects_visible_to_reporters(user, within_group:)
-      if user.is_a?(DeployToken)
-        user.accessible_projects
-      else
-        within_group.all_projects
-                    .public_or_visible_to_user(user, ::Gitlab::Access::REPORTER)
+    def projects_visible_to_user_including_public_registries(user, within_group:)
+      return ::Project.none unless within_group
+
+      return ::Project.none unless Ability.allowed?(user, :read_package_within_public_registries,
+        within_group.packages_policy_subject)
+
+      projects_visible_to_reporters(user, within_group: within_group, within_public_package_registry: true)
+    end
+
+    def projects_visible_to_reporters(user, within_group:, within_public_package_registry: false)
+      return user.accessible_projects if user.is_a?(DeployToken)
+
+      unless within_public_package_registry
+        return within_group.all_projects.public_or_visible_to_user(user, ::Gitlab::Access::REPORTER)
       end
+
+      ::Project
+        .public_or_visible_to_user(user, Gitlab::Access::REPORTER)
+        .or(::Project.with_public_package_registry)
+        .in_namespace(within_group.self_and_descendants)
     end
 
     def package_type
@@ -54,6 +90,12 @@ module Packages
       packages.search_by_name(params[:package_name])
     end
 
+    def filter_by_exact_package_name(packages)
+      return packages unless params[:package_name].present?
+
+      packages.with_name(params[:package_name])
+    end
+
     def filter_by_package_version(packages)
       return packages unless params[:package_version].present?
 
@@ -71,6 +113,10 @@ module Packages
       raise InvalidStatusError unless Package.statuses.key?(params[:status])
 
       packages.with_status(params[:status])
+    end
+
+    def packages_class
+      ::Packages::Package
     end
   end
 end

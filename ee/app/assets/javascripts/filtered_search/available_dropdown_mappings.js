@@ -2,13 +2,13 @@ import AvailableDropdownMappingsCE from '~/filtered_search/available_dropdown_ma
 import DropdownAjaxFilter from '~/filtered_search/dropdown_ajax_filter';
 import DropdownNonUser from '~/filtered_search/dropdown_non_user';
 import DropdownUser from '~/filtered_search/dropdown_user';
-import { sortMilestonesByDueDate } from '~/milestones/milestone_utils';
+import { sortMilestonesByDueDate } from '~/milestones/utils';
+import { mergeUrlParams } from '~/lib/utils/url_utility';
 import DropdownWeight from './dropdown_weight';
 
 export default class AvailableDropdownMappings {
   constructor({
     container,
-    runnerTagsEndpoint,
     labelsEndpoint,
     milestonesEndpoint,
     iterationsEndpoint,
@@ -20,7 +20,6 @@ export default class AvailableDropdownMappings {
     includeDescendantGroups,
   }) {
     this.container = container;
-    this.runnerTagsEndpoint = runnerTagsEndpoint;
     this.labelsEndpoint = labelsEndpoint;
     this.milestonesEndpoint = milestonesEndpoint;
     this.iterationsEndpoint = iterationsEndpoint;
@@ -94,6 +93,9 @@ export default class AvailableDropdownMappings {
   }
 
   getEpicEndpoint() {
-    return `${this.epicsEndpoint}.json`;
+    return mergeUrlParams(
+      { include_ancestor_groups: true, include_descendant_groups: true },
+      this.epicsEndpoint,
+    );
   }
 }

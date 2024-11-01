@@ -1,10 +1,16 @@
+import { HTTP_STATUS_FORBIDDEN } from '~/lib/utils/http_status';
 import * as types from 'ee/analytics/cycle_analytics/store/mutation_types';
 import mutations from 'ee/analytics/cycle_analytics/store/mutations';
-import { createdAfter, createdBefore, selectedProjects } from 'jest/cycle_analytics/mock_data';
+import {
+  createdAfter,
+  createdBefore,
+  selectedProjects,
+  predefinedDateRange,
+} from 'jest/analytics/cycle_analytics/mock_data';
 import {
   PAGINATION_SORT_DIRECTION_DESC,
-  PAGINATION_SORT_FIELD_END_EVENT,
-} from '~/cycle_analytics/constants';
+  PAGINATION_SORT_FIELD_DURATION,
+} from '~/analytics/cycle_analytics/constants';
 import {
   issueStage,
   planStage,
@@ -15,6 +21,7 @@ import {
   valueStreams,
   rawCustomStageEvents,
   camelCasedStageEvents,
+  groupLabels,
 } from '../mock_data';
 
 let state = null;
@@ -62,6 +69,8 @@ describe('Value Stream Analytics mutations', () => {
     ${types.INITIALIZE_VALUE_STREAM_SUCCESS}     | ${'isLoading'}               | ${false}
     ${types.REQUEST_STAGE_COUNTS}                | ${'stageCounts'}             | ${{}}
     ${types.RECEIVE_STAGE_COUNTS_ERROR}          | ${'stageCounts'}             | ${{}}
+    ${types.REQUEST_GROUP_LABELS}                | ${'defaultGroupLabels'}      | ${[]}
+    ${types.RECEIVE_GROUP_LABELS_ERROR}          | ${'defaultGroupLabels'}      | ${[]}
     ${types.SET_STAGE_EVENTS}                    | ${'formEvents'}              | ${[]}
   `('$mutation will set $stateKey=$value', ({ mutation, stateKey, value }) => {
     mutations[mutation](state);
@@ -88,6 +97,7 @@ describe('Value Stream Analytics mutations', () => {
     mutation                                     | payload                                                  | expectedState
     ${types.SET_SELECTED_PROJECTS}               | ${selectedProjects}                                      | ${{ selectedProjects }}
     ${types.SET_DATE_RANGE}                      | ${{ createdAfter, createdBefore }}                       | ${{ createdAfter, createdBefore }}
+    ${types.SET_PREDEFINED_DATE_RANGE}           | ${predefinedDateRange}                                   | ${{ predefinedDateRange }}
     ${types.SET_SELECTED_STAGE}                  | ${{ id: 'first-stage' }}                                 | ${{ selectedStage: { id: 'first-stage' } }}
     ${types.RECEIVE_CREATE_VALUE_STREAM_ERROR}   | ${valueStreamErrors}                                     | ${{ createValueStreamErrors: expectedValueStreamErrors, isCreatingValueStream: false }}
     ${types.RECEIVE_UPDATE_VALUE_STREAM_ERROR}   | ${valueStreamErrors}                                     | ${{ createValueStreamErrors: expectedValueStreamErrors, isEditingValueStream: false }}
@@ -96,7 +106,8 @@ describe('Value Stream Analytics mutations', () => {
     ${types.SET_SELECTED_VALUE_STREAM}           | ${valueStreams[1].id}                                    | ${{ selectedValueStream: {} }}
     ${types.RECEIVE_CREATE_VALUE_STREAM_SUCCESS} | ${valueStreams[1]}                                       | ${{ selectedValueStream: valueStreams[1] }}
     ${types.RECEIVE_UPDATE_VALUE_STREAM_SUCCESS} | ${valueStreams[1]}                                       | ${{ selectedValueStream: valueStreams[1] }}
-    ${types.SET_PAGINATION}                      | ${pagination}                                            | ${{ pagination: { ...pagination, sort: PAGINATION_SORT_FIELD_END_EVENT, direction: PAGINATION_SORT_DIRECTION_DESC } }}
+    ${types.RECEIVE_GROUP_LABELS_SUCCESS}        | ${groupLabels}                                           | ${{ defaultGroupLabels: groupLabels }}
+    ${types.SET_PAGINATION}                      | ${pagination}                                            | ${{ pagination: { ...pagination, sort: PAGINATION_SORT_FIELD_DURATION, direction: PAGINATION_SORT_DIRECTION_DESC } }}
     ${types.SET_PAGINATION}                      | ${{ ...pagination, sort: 'duration', direction: 'asc' }} | ${{ pagination: { ...pagination, sort: 'duration', direction: 'asc' } }}
     ${types.SET_STAGE_EVENTS}                    | ${rawCustomStageEvents}                                  | ${{ formEvents: camelCasedStageEvents }}
   `(
@@ -167,7 +178,7 @@ describe('Value Stream Analytics mutations', () => {
 
   describe(`${types.RECEIVE_VALUE_STREAM_DATA_ERROR}`, () => {
     it('sets errorCode correctly', () => {
-      const errorCode = 403;
+      const errorCode = HTTP_STATUS_FORBIDDEN;
 
       mutations[types.RECEIVE_VALUE_STREAM_DATA_ERROR](state, errorCode);
 
@@ -189,11 +200,11 @@ describe('Value Stream Analytics mutations', () => {
     });
 
     it('formats each stage median for display in the path navigation', () => {
-      expect(state.medians).toMatchObject({ 1: '2h', 2: '5d' });
+      expect(state.medians).toMatchObject({ 1: '2 hours', 2: '5 days' });
     });
 
     it('calculates the overview median', () => {
-      expect(state.medians).toMatchObject({ overview: '5d' });
+      expect(state.medians).toMatchObject({ overview: '5 days' });
     });
   });
 
@@ -222,7 +233,7 @@ describe('Value Stream Analytics mutations', () => {
       createdBefore: '2020-01-01',
       pagination: {
         page: 1,
-        sort: PAGINATION_SORT_FIELD_END_EVENT,
+        sort: PAGINATION_SORT_FIELD_DURATION,
         direction: PAGINATION_SORT_DIRECTION_DESC,
       },
     };
@@ -243,7 +254,7 @@ describe('Value Stream Analytics mutations', () => {
     it.each`
       stateKey       | expectedState
       ${'page'}      | ${1}
-      ${'sort'}      | ${PAGINATION_SORT_FIELD_END_EVENT}
+      ${'sort'}      | ${PAGINATION_SORT_FIELD_DURATION}
       ${'direction'} | ${PAGINATION_SORT_DIRECTION_DESC}
     `('$stateKey will be set to $expectedState', ({ stateKey, expectedState }) => {
       state = {};

@@ -11,36 +11,30 @@ class RemoteMirror < ApplicationRecord
   UNPROTECTED_BACKOFF_DELAY = 5.minutes
 
   attr_encrypted :credentials,
-                 key: Settings.attr_encrypted_db_key_base,
-                 marshal: true,
-                 encode: true,
-                 mode: :per_attribute_iv_and_salt,
-                 insecure_mode: true,
-                 algorithm: 'aes-256-cbc'
+    key: Settings.attr_encrypted_db_key_base,
+    marshal: true,
+    encode: true,
+    mode: :per_attribute_iv_and_salt,
+    insecure_mode: true,
+    algorithm: 'aes-256-cbc'
 
   belongs_to :project, inverse_of: :remote_mirrors
 
-  validates :url, presence: true, public_url: { schemes: %w(ssh git http https), allow_blank: true, enforce_user: true }
-
-  before_save :set_new_remote_name, if: :mirror_url_changed?
-
-  after_save :set_override_remote_mirror_available, unless: -> { Gitlab::CurrentSettings.current_application_settings.mirror_available }
-  after_save :refresh_remote, if: :saved_change_to_mirror_url?
-  after_update :reset_fields, if: :saved_change_to_mirror_url?
-
-  after_commit :remove_remote, on: :destroy
+  validates :project, presence: true
+  validates :url, presence: true, public_url: { schemes: Project::VALID_MIRROR_PROTOCOLS, allow_blank: true, enforce_user: true }
+  validates :only_protected_branches, inclusion: { in: [true, false], message: :blank }
 
   before_validation :store_credentials
+  after_update :reset_fields, if: :saved_change_to_mirror_url?
+  after_save :set_override_remote_mirror_available, unless: -> { Gitlab::CurrentSettings.current_application_settings.mirror_available }
 
   scope :enabled, -> { where(enabled: true) }
   scope :started, -> { with_update_status(:started) }
 
   scope :stuck, -> do
     started
-      .where('(last_update_started_at < ? AND last_update_at IS NOT NULL)',
-             MAX_INCREMENTAL_RUNTIME.ago)
-      .or(where('(last_update_started_at < ? AND last_update_at IS NULL)',
-                MAX_FIRST_RUNTIME.ago))
+      .where('(last_update_started_at < ? AND last_update_at IS NOT NULL)', MAX_INCREMENTAL_RUNTIME.ago)
+      .or(where('(last_update_started_at < ? AND last_update_at IS NULL)', MAX_FIRST_RUNTIME.ago))
   end
 
   state_machine :update_status, initial: :none do
@@ -88,10 +82,6 @@ class RemoteMirror < ApplicationRecord
     end
   end
 
-  def remote_name
-    super || fallback_remote_name
-  end
-
   def update_failed?
     update_status == 'failed'
   end
@@ -100,11 +90,10 @@ class RemoteMirror < ApplicationRecord
     update_status == 'started'
   end
 
-  def update_repository(inmemory_remote:)
+  def update_repository
     Gitlab::Git::RemoteMirror.new(
       project.repository.raw,
-      remote_name,
-      inmemory_remote ? remote_url : nil,
+      remote_url,
       **options_for_update
     ).update
   end
@@ -138,7 +127,7 @@ class RemoteMirror < ApplicationRecord
   def sync
     return unless sync?
 
-    if recently_scheduled?
+    if schedule_with_delay?
       RepositoryUpdateRemoteMirrorWorker.perform_in(backoff_delay, self.id, Time.current)
     else
       RepositoryUpdateRemoteMirrorWorker.perform_async(self.id, Time.current)
@@ -150,6 +139,7 @@ class RemoteMirror < ApplicationRecord
     return false unless project.remote_mirror_available?
     return false unless project.repository_exists?
     return false if project.pending_delete?
+    return false if Gitlab::SilentMode.enabled?
 
     true
   end
@@ -227,15 +217,6 @@ class RemoteMirror < ApplicationRecord
     Gitlab::UrlSanitizer.new(read_attribute(:url)).full_url
   end
 
-  def ensure_remote!
-    return unless project
-    return unless remote_name && remote_url
-
-    # If this fails or the remote already exists, we won't know due to
-    # https://gitlab.com/gitlab-org/gitaly/issues/1317
-    project.repository.add_remote(remote_name, remote_url)
-  end
-
   def after_sent_notification
     update_column(:error_notification_sent, true)
   end
@@ -280,13 +261,8 @@ class RemoteMirror < ApplicationRecord
     super
   end
 
-  def fallback_remote_name
-    return unless id
-
-    "remote_mirror_#{id}"
-  end
-
-  def recently_scheduled?
+  def schedule_with_delay?
+    return false if Feature.enabled?(:remote_mirror_no_delay, project, type: :ops)
     return false unless self.last_update_started_at
 
     self.last_update_started_at >= Time.current - backoff_delay
@@ -306,29 +282,6 @@ class RemoteMirror < ApplicationRecord
     enabled = read_attribute(:enabled)
 
     project.update(remote_mirror_available_overridden: enabled)
-  end
-
-  def set_new_remote_name
-    self.remote_name = "remote_mirror_#{SecureRandom.hex}"
-  end
-
-  def refresh_remote
-    return unless project
-
-    # Before adding a new remote we have to delete the data from
-    # the previous remote name
-    prev_remote_name = remote_name_before_last_save || fallback_remote_name
-    run_after_commit do
-      project.repository.async_remove_remote(prev_remote_name)
-    end
-
-    project.repository.add_remote(remote_name, remote_url)
-  end
-
-  def remove_remote
-    return unless project # could be pending to delete so don't need to touch the git repository
-
-    project.repository.async_remove_remote(remote_name)
   end
 
   def mirror_url_changed?

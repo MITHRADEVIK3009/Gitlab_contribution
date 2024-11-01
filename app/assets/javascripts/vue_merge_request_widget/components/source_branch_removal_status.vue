@@ -1,10 +1,10 @@
 <script>
 import { GlIcon, GlTooltipDirective } from '@gitlab/ui';
-import { __ } from '../../locale';
+import { __ } from '~/locale';
 
 export default {
   i18n: {
-    removesBranchText: __('The source branch will be deleted'),
+    removesBranchText: __('Deletes the source branch'),
     tooltipTitle: __('A user with write access to the source branch selected this option'),
   },
   components: {
@@ -17,7 +17,7 @@ export default {
 </script>
 
 <template>
-  <p v-once class="mr-info-list gl-ml-7 gl-pb-5 gl-mb-0">
+  <p v-once class="mr-info-list gl-mb-0 gl-ml-7 gl-pb-5">
     <span class="status-text">
       {{ $options.i18n.removesBranchText }}
     </span>

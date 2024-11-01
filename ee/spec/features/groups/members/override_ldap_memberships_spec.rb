@@ -2,9 +2,11 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Groups > Members > Maintainer/Owner can override LDAP access levels' do
+RSpec.describe 'Groups > Members > Maintainer/Owner can override LDAP access levels', feature_category: :system_access do
+  include ListboxHelpers
   include WaitForRequests
-  include Spec::Support::Helpers::Features::MembersHelpers
+  include Features::MembersHelpers
+  include Spec::Support::Helpers::ModalHelpers
 
   let(:johndoe)  { create(:user, name: 'John Doe') }
   let(:maryjane) { create(:user, name: 'Mary Jane') }
@@ -21,6 +23,7 @@ RSpec.describe 'Groups > Members > Maintainer/Owner can override LDAP access lev
     # We need to actually activate the LDAP config otherwise `Group#ldap_synced?` will always be false!
     allow(Gitlab.config.ldap).to receive_messages(enabled: true)
 
+    stub_feature_flags(show_role_details_in_drawer: false)
     sign_in(owner)
   end
 
@@ -56,46 +59,47 @@ RSpec.describe 'Groups > Members > Maintainer/Owner can override LDAP access lev
     within first_row do
       expect(page).to have_content 'LDAP'
       expect(page).to have_button 'Guest', disabled: true
-      expect(page).to have_button 'Edit permissions'
-
-      click_button 'Edit permissions'
+      show_actions
+      expect(page).to have_button s_('Members|Edit permissions')
+      click_button s_('Members|Edit permissions')
     end
 
-    page.within('[role="dialog"]') do
+    within_modal do
       expect(page).to have_content ldap_override_message
-      click_button 'Edit permissions'
+      click_button s_('Members|Edit permissions')
     end
 
     expect(page).not_to have_content ldap_override_message
 
     within first_row do
-      expect(page).not_to have_button 'Edit permissions'
+      expect(page).not_to have_selector user_action_dropdown
       expect(page).to have_button 'Guest', disabled: false
     end
 
     refresh # controls should still be enabled after a refresh
 
     within first_row do
-      expect(page).not_to have_button 'Edit permissions'
+      expect(page).not_to have_selector user_action_dropdown
       expect(page).to have_button 'Guest', disabled: false
 
       click_button 'Guest'
-      click_button 'Revert to LDAP group sync settings'
+      click_button 'Revert to LDAP synced settings'
 
       wait_for_requests
 
       expect(page).to have_button 'Guest', disabled: true
-      expect(page).to have_button 'Edit permissions'
+      show_actions
+      expect(page).to have_button s_('Members|Edit permissions')
     end
 
-    within third_row do
+    within second_row do
       expect(page).not_to have_content 'LDAP'
-      expect(page).not_to have_button 'Edit permissions'
+      expect(page).not_to have_selector user_action_dropdown
       expect(page).to have_button 'Guest', disabled: false
 
       click_button 'Guest'
 
-      expect(page).not_to have_content 'Revert to LDAP group sync settings'
+      expect(page).not_to have_content 'Revert to LDAP synced settings'
     end
   end
 end

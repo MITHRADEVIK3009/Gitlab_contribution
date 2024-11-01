@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe API::GoProxy do
+RSpec.describe API::GoProxy, feature_category: :package_registry do
   include PackagesManagerApiSpecHelpers
   include HttpBasicAuthHelpers
 
@@ -16,12 +16,12 @@ RSpec.describe API::GoProxy do
 
   let_it_be(:modules) do
     commits = [
-      create(:go_module_commit, :files,   project: project, tag: 'v1.0.0', files: { 'README.md' => 'Hi' }       ),
-      create(:go_module_commit, :module,  project: project, tag: 'v1.0.1'                                       ),
-      create(:go_module_commit, :package, project: project, tag: 'v1.0.2', path: 'pkg'                          ),
-      create(:go_module_commit, :module,  project: project, tag: 'v1.0.3', name: 'mod'                          ),
-      create(:go_module_commit, :files,   project: project,                files: { 'y.go' => "package a\n" }   ),
-      create(:go_module_commit, :module,  project: project,                name: 'v2'                           ),
+      create(:go_module_commit, :files,   project: project, tag: 'v1.0.0', files: { 'README.md' => 'Hi' }),
+      create(:go_module_commit, :module,  project: project, tag: 'v1.0.1'),
+      create(:go_module_commit, :package, project: project, tag: 'v1.0.2', path: 'pkg'),
+      create(:go_module_commit, :module,  project: project, tag: 'v1.0.3', name: 'mod'),
+      create(:go_module_commit, :files,   project: project,                files: { 'y.go' => "package a\n" }),
+      create(:go_module_commit, :module,  project: project,                name: 'v2'),
       create(:go_module_commit, :files,   project: project, tag: 'v2.0.0', files: { 'v2/x.go' => "package a\n" })
     ]
 
@@ -173,6 +173,12 @@ RSpec.describe API::GoProxy do
     end
 
     context 'with a URL encoded relative path component' do
+      before do
+        # TODO: remove spec once the feature flag is removed
+        # https://gitlab.com/gitlab-org/gitlab/-/issues/415460
+        stub_feature_flags(check_path_traversal_middleware_reject_requests: false)
+      end
+
       it_behaves_like 'a missing module version list resource', path: '/%2E%2E%2Fxyz'
     end
 
@@ -288,10 +294,10 @@ RSpec.describe API::GoProxy do
     let_it_be(:base) { "#{Settings.build_gitlab_go_url}/#{project.full_path}" }
 
     let_it_be(:modules) do
-      create(:go_module_commit, :files, project: project,                files: { 'a.go' => "package\a" }                   )
+      create(:go_module_commit, :files, project: project,                files: { 'a.go' => "package\a" })
       create(:go_module_commit, :files, project: project, tag: 'v1.0.0', files: { 'go.mod' => "module not/a/real/module\n" })
-      create(:go_module_commit, :files, project: project,                files: { 'v2/a.go' => "package a\n" }              )
-      create(:go_module_commit, :files, project: project, tag: 'v2.0.0', files: { 'v2/go.mod' => "module #{base}\n" }       )
+      create(:go_module_commit, :files, project: project,                files: { 'v2/a.go' => "package a\n" })
+      create(:go_module_commit, :files, project: project, tag: 'v2.0.0', files: { 'v2/go.mod' => "module #{base}\n" })
     end
 
     describe 'GET /projects/:id/packages/go/*module_name/@v/list' do
@@ -318,7 +324,7 @@ RSpec.describe API::GoProxy do
   context 'with a case sensitive project and versions' do
     let_it_be(:project) { create :project_empty_repo, :public, creator: user, path: 'MyGoLib' }
     let_it_be(:base) { "#{Settings.build_gitlab_go_url}/#{project.full_path}" }
-    let_it_be(:base_encoded) { base.gsub(/[A-Z]/) { |s| "!#{s.downcase}"} }
+    let_it_be(:base_encoded) { base.gsub(/[A-Z]/) { |s| "!#{s.downcase}" } }
 
     let_it_be(:modules) do
       create(:go_module_commit, :files,   project: project, files: { 'README.md' => "Hi" })
@@ -376,7 +382,7 @@ RSpec.describe API::GoProxy do
       end
 
       it 'returns ok with a job token' do
-        get_resource(oauth_access_token: job)
+        get_resource(access_token: job)
 
         expect(response).to have_gitlab_http_status(:ok)
       end
@@ -395,7 +401,7 @@ RSpec.describe API::GoProxy do
 
       it 'returns unauthorized with a failed job token' do
         job.update!(status: :failed)
-        get_resource(oauth_access_token: job)
+        get_resource(access_token: job)
 
         expect(response).to have_gitlab_http_status(:unauthorized)
       end
@@ -405,6 +411,19 @@ RSpec.describe API::GoProxy do
 
         expect(response).to have_gitlab_http_status(:unauthorized)
       end
+    end
+
+    context 'with access to package registry for everyone' do
+      let_it_be(:user) { nil }
+
+      before do
+        project.reload.project_feature.update!(package_registry_access_level: ProjectFeature::PUBLIC)
+      end
+
+      it_behaves_like 'a module version list resource', 'v1.0.1', 'v1.0.2', 'v1.0.3'
+      it_behaves_like 'a module version information resource', 'v1.0.1'
+      it_behaves_like 'a module file resource', 'v1.0.1'
+      it_behaves_like 'a module archive resource', 'v1.0.1', ['README.md', 'go.mod', 'a.go']
     end
   end
 
@@ -445,7 +464,7 @@ RSpec.describe API::GoProxy do
       end
 
       it 'returns not found with a job token' do
-        get_resource(oauth_access_token: job)
+        get_resource(access_token: job)
 
         expect(response).to have_gitlab_http_status(:not_found)
       end

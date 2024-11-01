@@ -28,10 +28,10 @@ describe('DefaultStageFields', () => {
         stage,
         errors,
         stageEvents,
+        stageLabel: 'Stage 1',
       },
       stubs: {
         'labels-selector': false,
-        'gl-form-text': false,
       },
     });
   }
@@ -47,18 +47,13 @@ describe('DefaultStageFields', () => {
     wrapper = createComponent();
   });
 
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
-
   it('renders the stage field name', () => {
     expect(findStageFieldNameInput().exists()).toBe(true);
     expect(findStageFieldNameInput().html()).toContain(defaultStage.name);
   });
 
   it('disables input for the stage field name', () => {
-    expect(findStageFieldNameInput().attributes('disabled')).toBe('disabled');
+    expect(findStageFieldNameInput().attributes('disabled')).toBeDefined();
   });
 
   it('renders the field start event', () => {

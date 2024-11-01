@@ -1,18 +1,20 @@
 ---
-data_category: Optional
+data_category: optional
 key_path: redis_hll_counters.pipeline_authoring.pipeline_authoring_total_unique_counts_monthly
-name: "0"
-description:
-product_section:
-product_stage:
-product_group:
-product_category:
+description: Unique users doing commits or push MRs which contains CI cifig file
+product_group: pipeline_authoring
 value_type: number
-status: data_available
+status: active
 milestone: "13.12"
-introduced_by_url:
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/51201
 time_frame: 28d
-data_source:
+data_source: redis_hll
+instrumentation_class: RedisHLLMetric
+events:
+- name: commit_change_to_ciconfigfile
+  unique: user.id
+- name: o_pipeline_authoring_unique_users_pushing_mr_ciconfigfile
+  unique: user.id
 distribution:
 - ce
 - ee
@@ -20,4 +22,7 @@ tier:
 - free
 - premium
 - ultimate
-skip_validation: true
+tiers:
+- free
+- premium
+- ultimate

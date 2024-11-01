@@ -3,12 +3,12 @@
 module Types
   module AlertManagement
     class PrometheusIntegrationType < ::Types::BaseObject
-      include ::Gitlab::Routing
-
       graphql_name 'AlertManagementPrometheusIntegration'
       description 'An endpoint and credentials used to accept Prometheus alerts for a project'
 
-      implements(Types::AlertManagement::IntegrationType)
+      include ::Gitlab::Routing
+
+      implements Types::AlertManagement::IntegrationType
 
       authorize :admin_project
 

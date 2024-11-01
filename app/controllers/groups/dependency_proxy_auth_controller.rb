@@ -1,9 +1,8 @@
 # frozen_string_literal: true
 
-class Groups::DependencyProxyAuthController < ApplicationController
-  include DependencyProxy::Auth
-
-  feature_category :dependency_proxy
+class Groups::DependencyProxyAuthController < ::Groups::DependencyProxy::ApplicationController
+  feature_category :virtual_registry
+  urgency :low
 
   def authenticate
     render plain: '', status: :ok

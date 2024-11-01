@@ -8,21 +8,7 @@ class Groups::ScimOauthController < Groups::ApplicationController
   before_action :check_group_saml_available!
   before_action :check_group_saml_configured
 
-  feature_category :authentication_and_authorization
-
-  def show
-    scim_token = ScimOauthAccessToken.find_by_group_id(@group.id)
-
-    respond_to do |format|
-      format.json do
-        if scim_token
-          render json: scim_token.as_entity_json
-        else
-          render json: {}
-        end
-      end
-    end
-  end
+  feature_category :system_access
 
   # rubocop: disable CodeReuse/ActiveRecord
   def create

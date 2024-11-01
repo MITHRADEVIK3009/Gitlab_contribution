@@ -1,16 +1,16 @@
-import { createLocalVue, shallowMount } from '@vue/test-utils';
-import { nextTick } from 'vue';
+import { shallowMount } from '@vue/test-utils';
+import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
 import getIncidentStateQuery from 'ee/graphql_shared/queries/get_incident_state.query.graphql';
 import ServiceLevelAgreementCell from 'ee/vue_shared/components/incidents/service_level_agreement.vue';
 import createMockApollo from 'helpers/mock_apollo_helper';
+import waitForPromises from 'helpers/wait_for_promises';
 import { calculateRemainingMilliseconds, formatTime } from '~/lib/utils/datetime_utility';
-
-const localVue = createLocalVue();
 
 const formatTimeActual = jest.requireActual('~/lib/utils/datetime_utility').formatTime;
 
 jest.mock('~/lib/utils/datetime_utility', () => ({
+  ...jest.requireActual('~/lib/utils/datetime_utility'),
   calculateRemainingMilliseconds: jest.fn(() => 1000),
   formatTime: jest.fn(),
 }));
@@ -27,7 +27,7 @@ const MINUTES = {
 };
 
 const issueStateResponse = (state = 'opened') => ({
-  data: { project: { issue: { state, id: '1' } } },
+  data: { project: { id: 'project-1', issue: { state, id: '1' } } },
 });
 
 describe('Service Level Agreement', () => {
@@ -39,7 +39,7 @@ describe('Service Level Agreement', () => {
   };
 
   function createMockApolloProvider(issueState) {
-    localVue.use(VueApollo);
+    Vue.use(VueApollo);
 
     const requestHandlers = [
       [getIncidentStateQuery, jest.fn().mockResolvedValue(issueStateResponse(issueState))],
@@ -50,7 +50,6 @@ describe('Service Level Agreement', () => {
 
   function mountComponent({ mockApollo, props } = {}) {
     wrapper = shallowMount(ServiceLevelAgreementCell, {
-      localVue,
       apolloProvider: mockApollo,
       propsData: {
         ...props,
@@ -60,13 +59,6 @@ describe('Service Level Agreement', () => {
     });
   }
 
-  afterEach(() => {
-    if (wrapper) {
-      wrapper.destroy();
-      wrapper = null;
-    }
-  });
-
   beforeEach(() => {
     formatTime.mockImplementation(formatTimeActual);
   });
@@ -75,13 +67,13 @@ describe('Service Level Agreement', () => {
     it('renders an empty cell by default', () => {
       mountComponent();
 
-      expect(wrapper.html()).toBe('');
+      expect(wrapper.find('*').exists()).toBe(false);
     });
 
     it('renders a empty cell for an invalid date', () => {
       mountComponent({ props: { slaDueAt: 'dfsgsdfg' } });
 
-      expect(wrapper.html()).toBe('');
+      expect(wrapper.find('*').exists()).toBe(false);
     });
   });
 
@@ -94,7 +86,7 @@ describe('Service Level Agreement', () => {
       ${5}  | ${7}    | ${'5 hours, 7 minutes remaining'}
       ${5}  | ${0}    | ${'5 hours, 0 minutes remaining'}
       ${0}  | ${7}    | ${'7 minutes remaining'}
-      ${0}  | ${0}    | ${''}
+      ${0}  | ${0}    | ${'Missed SLA'}
     `(
       'returns the correct message for: hours: "$hours", minutes: "$minutes"',
       ({ hours, minutes, expectedMessage }) => {
@@ -167,7 +159,7 @@ describe('Service Level Agreement', () => {
         const mockApollo = createMockApolloProvider(issueState);
         mountComponent({ props: { slaDueAt: mockDateString }, mockApollo });
 
-        await nextTick();
+        await waitForPromises();
 
         expect(wrapper.text()).toBe('Missed SLA');
       });
@@ -177,7 +169,7 @@ describe('Service Level Agreement', () => {
         const mockApollo = createMockApolloProvider(issueState);
         mountComponent({ props: { slaDueAt: mockDateString }, mockApollo });
 
-        await nextTick();
+        await waitForPromises();
 
         expect(wrapper.text()).toBe('Achieved SLA');
       });

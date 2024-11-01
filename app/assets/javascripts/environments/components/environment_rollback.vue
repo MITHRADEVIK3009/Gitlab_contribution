@@ -5,16 +5,16 @@
  *
  * Makes a post request when the button is clicked.
  */
-import { GlTooltipDirective, GlModalDirective, GlButton } from '@gitlab/ui';
+import { GlDisclosureDropdownItem, GlModalDirective } from '@gitlab/ui';
 import { s__ } from '~/locale';
 import eventHub from '../event_hub';
+import setEnvironmentToRollback from '../graphql/mutations/set_environment_to_rollback.mutation.graphql';
 
 export default {
   components: {
-    GlButton,
+    GlDisclosureDropdownItem,
   },
   directives: {
-    GlTooltip: GlTooltipDirective,
     GlModal: GlModalDirective,
   },
   props: {
@@ -33,46 +33,45 @@ export default {
       type: String,
       required: true,
     },
-  },
-  data() {
-    return {
-      isLoading: false,
-    };
+
+    graphql: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
   },
 
-  computed: {
-    title() {
-      return this.isLastDeployment
-        ? s__('Environments|Re-deploy to environment')
-        : s__('Environments|Rollback environment');
-    },
+  data() {
+    return {
+      item: {
+        text: this.isLastDeployment
+          ? s__('Environments|Re-deploy to environment')
+          : s__('Environments|Rollback environment'),
+      },
+    };
   },
 
   methods: {
     onClick() {
-      eventHub.$emit('requestRollbackEnvironment', {
+      const rollbackEnvironmentData = {
         ...this.environment,
         retryUrl: this.retryUrl,
         isLastDeployment: this.isLastDeployment,
-      });
-      eventHub.$on('rollbackEnvironment', (environment) => {
-        if (environment.id === this.environment.id) {
-          this.isLoading = true;
-        }
-      });
+      };
+      if (this.graphql) {
+        this.$apollo.mutate({
+          mutation: setEnvironmentToRollback,
+          variables: {
+            environment: rollbackEnvironmentData,
+          },
+        });
+      } else {
+        eventHub.$emit('requestRollbackEnvironment', rollbackEnvironmentData);
+      }
     },
   },
 };
 </script>
 <template>
-  <gl-button
-    v-gl-tooltip
-    v-gl-modal.confirm-rollback-modal
-    class="gl-display-none gl-md-display-block text-secondary"
-    :loading="isLoading"
-    :title="title"
-    :aria-label="title"
-    :icon="isLastDeployment ? 'repeat' : 'redo'"
-    @click="onClick"
-  />
+  <gl-disclosure-dropdown-item v-gl-modal.confirm-rollback-modal :item="item" @action="onClick" />
 </template>

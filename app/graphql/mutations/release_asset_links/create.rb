@@ -3,26 +3,25 @@
 module Mutations
   module ReleaseAssetLinks
     class Create < BaseMutation
-      include FindsProject
-
       graphql_name 'ReleaseAssetLinkCreate'
+
+      include FindsProject
+      include Types::ReleaseAssetLinkSharedInputArguments
 
       authorize :create_release
 
-      include Types::ReleaseAssetLinkSharedInputArguments
-
       argument :project_path, GraphQL::Types::ID,
-               required: true,
-               description: 'Full path of the project the asset link is associated with.'
+        required: true,
+        description: 'Full path of the project the asset link is associated with.'
 
       argument :tag_name, GraphQL::Types::String,
-               required: true, as: :tag,
-               description: "Name of the associated release's tag."
+        required: true, as: :tag,
+        description: "Name of the associated release's tag."
 
       field :link,
-            Types::ReleaseAssetLinkType,
-            null: true,
-            description: 'The asset link after mutation.'
+        Types::ReleaseAssetLinkType,
+        null: true,
+        description: 'Asset link after mutation.'
 
       def resolve(project_path:, tag:, **link_attrs)
         project = authorized_find!(project_path)
@@ -33,17 +32,17 @@ module Mutations
           return { link: nil, errors: [message] }
         end
 
-        unless Ability.allowed?(current_user, :update_release, release)
-          raise_resource_not_available_error!
+        raise_resource_not_available_error! unless Ability.allowed?(current_user, :update_release, release)
+
+        result = ::Releases::Links::CreateService
+          .new(release, current_user, link_attrs)
+          .execute
+
+        if result.success?
+          { link: result.payload[:link], errors: [] }
+        else
+          { link: nil, errors: result.message }
         end
-
-        new_link = release.links.create(link_attrs)
-
-        unless new_link.persisted?
-          return { link: nil, errors: new_link.errors.full_messages }
-        end
-
-        { link: new_link, errors: [] }
       end
     end
   end

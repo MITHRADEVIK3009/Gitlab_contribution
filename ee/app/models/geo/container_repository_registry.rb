@@ -2,90 +2,81 @@
 
 class Geo::ContainerRepositoryRegistry < Geo::BaseRegistry
   include ::Delay
+  include ::Geo::ReplicableRegistry
+  include ::Geo::VerifiableRegistry
+  extend ::Gitlab::Utils::Override
 
   MODEL_CLASS = ::ContainerRepository
   MODEL_FOREIGN_KEY = :container_repository_id
 
   belongs_to :container_repository
 
-  scope :failed, -> { with_state(:failed) }
-  scope :needs_sync_again, -> { failed.retry_due }
-  scope :never_attempted_sync, -> { with_state(:pending).where(last_synced_at: nil) }
-  scope :retry_due, -> { where(arel_table[:retry_at].eq(nil).or(arel_table[:retry_at].lt(Time.current))) }
-  scope :synced, -> { with_state(:synced) }
-
-  state_machine :state, initial: :pending do
-    state :started
-    state :synced
-    state :failed
-    state :pending
-
-    before_transition any => :started do |registry, _|
-      registry.last_synced_at = Time.current
-    end
-
-    before_transition any => :pending do |registry, _|
-      registry.retry_at    = 0
-      registry.retry_count = 0
-    end
-
-    event :start_sync! do
-      transition [:synced, :failed, :pending] => :started
-    end
-
-    event :repository_updated! do
-      transition [:synced, :failed, :started] => :pending
+  ### Remove it after data migration
+  # Issue: https://gitlab.com/gitlab-org/gitlab/-/issues/371667
+  #
+  # rubocop:disable Gitlab/NoCodeCoverageComment
+  # :nocov: undercoverage spec keeps failing here but this method is covered with tests
+  def state
+    case value = read_attribute('state')
+    when '0', 'pending', nil
+      0
+    when '1', 'started'
+      1
+    when '2', 'synced'
+      2
+    when '3', 'failed'
+      3
+    else
+      value
     end
   end
+  # :nocov:
+  # rubocop:enable Gitlab/NoCodeCoverageComment
+  ### Remove it after data migration
 
-  def self.find_registries_needs_sync_again(batch_size:, except_ids: [])
-    super.order(Gitlab::Database.nulls_first_order(:last_synced_at))
-  end
+  class << self
+    include Delay
+    extend ::Gitlab::Utils::Override
 
-  def self.delete_for_model_ids(container_repository_ids)
-    where(container_repository_id: container_repository_ids).delete_all
+    ### Remove it after data migration
+    # Issue: https://gitlab.com/gitlab-org/gitlab/-/issues/371667
+    #
+    def without_state(state)
+      value = set_state(state)
 
-    container_repository_ids
-  end
+      where.not(state: value)
+    end
 
-  def self.pluck_container_repository_key
-    where(nil).pluck(:container_repository_id)
-  end
+    def with_state(state)
+      value = set_state(state)
 
-  def self.replication_enabled?
-    Gitlab.config.geo.registry_replication.enabled
-  end
+      where(state: value)
+    end
 
-  def fail_sync!(message, error)
-    new_retry_count = retry_count + 1
+    def set_state(state)
+      case state.to_sym
+      when :pending
+        %w[0 pending]
+      when :started
+        %w[1 started]
+      when :synced
+        %w[2 synced]
+      when :failed
+        %w[3 failed]
+      end
+    end
+    ### Remove it after data migration
 
-    update!(
-      state: :failed,
-      last_sync_failure: "#{message}: #{error.message}",
-      retry_count: new_retry_count,
-      retry_at: next_retry_time(new_retry_count)
-    )
-  end
+    def find_registries_needs_sync_again(batch_size:, except_ids: [])
+      super.order(arel_table[:last_synced_at].asc.nulls_first)
+    end
 
-  def finish_sync!
-    update!(
-      retry_count: 0,
-      last_sync_failure: nil,
-      retry_at: nil
-    )
+    def pluck_container_repository_key
+      where(nil).pluck(:container_repository_id)
+    end
 
-    mark_synced_atomically
-  end
-
-  def mark_synced_atomically
-    # We can only update registry if state is started.
-    # If state is set to pending that means that repository_updated! was called
-    # during the sync so we need to reschedule new sync
-    num_rows = self.class
-                   .where(container_repository_id: container_repository_id)
-                   .where(state: 'started')
-                   .update_all(state: 'synced')
-
-    num_rows > 0
+    def replication_enabled?
+      Gitlab.config.geo.registry_replication.enabled
+    end
   end
 end

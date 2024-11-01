@@ -2,38 +2,35 @@
 
 exports[`Blob Header Filepath rendering matches the snapshot 1`] = `
 <div
-  class="file-header-content d-flex align-items-center lh-100"
+  class="file-header-content gl-flex gl-items-center gl-leading-1"
 >
-   
   <file-icon-stub
     aria-hidden="true"
-    cssclasses="mr-2"
+    cssclasses="gl-mr-3"
     filemode=""
     filename="foo/bar/dummy.md"
     size="16"
   />
-   
   <strong
-    class="file-title-name mr-1 js-blob-header-filepath"
-    data-qa-selector="file_title_content"
+    class="!gl-no-underline file-title-name gl-break-all js-blob-header-filepath mr-1"
+    data-testid="file-title-content"
   >
     foo/bar/dummy.md
   </strong>
-   
-  <small
-    class="mr-2"
-  >
-    a lot
-  </small>
-   
   <clipboard-button-stub
     category="tertiary"
-    cssclass="btn-clipboard btn-transparent lh-100 position-static"
+    cssclass="gl-mr-2"
     gfm="\`foo/bar/dummy.md\`"
     size="medium"
     text="foo/bar/dummy.md"
     title="Copy file path"
     tooltipplacement="top"
+    variant="default"
   />
+  <small
+    class="gl-mr-3"
+  >
+    a lot
+  </small>
 </div>
 `;

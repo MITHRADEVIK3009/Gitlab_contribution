@@ -1,8 +1,17 @@
 <script>
-import { GlButton, GlSafeHtmlDirective as SafeHtml, GlLoadingIcon } from '@gitlab/ui';
+import { GlButton, GlLoadingIcon } from '@gitlab/ui';
+import SafeHtml from '~/vue_shared/directives/safe_html';
+import createNoteMutation from 'ee/security_dashboard/graphql/mutations/note_create.mutation.graphql';
+import destroyNoteMutation from 'ee/security_dashboard/graphql/mutations/note_destroy.mutation.graphql';
+import updateNoteMutation from 'ee/security_dashboard/graphql/mutations/note_update.mutation.graphql';
 import EventItem from 'ee/vue_shared/security_reports/components/event_item.vue';
-import createFlash from '~/flash';
-import axios from '~/lib/utils/axios_utils';
+import { createAlert } from '~/alert';
+import {
+  TYPENAME_NOTE,
+  TYPENAME_DISCUSSION,
+  TYPENAME_VULNERABILITY,
+} from '~/graphql_shared/constants';
+import { convertToGraphQLId } from '~/graphql_shared/utils';
 import { __, s__ } from '~/locale';
 import HistoryCommentEditor from './history_comment_editor.vue';
 
@@ -18,6 +27,8 @@ export default {
     SafeHtml,
   },
 
+  inject: ['vulnerabilityId'],
+
   props: {
     comment: {
       type: Object,
@@ -28,10 +39,6 @@ export default {
       type: String,
       required: false,
       default: undefined,
-    },
-    notesUrl: {
-      type: String,
-      required: true,
     },
   },
 
@@ -60,21 +67,13 @@ export default {
       ];
     },
     initialComment() {
-      return this.comment && this.comment.note;
+      return this.comment?.body;
     },
     canEditComment() {
-      return this.comment.currentUser?.canEdit;
+      return this.comment.userPermissions?.adminNote;
     },
     noteHtml() {
-      return this.isSavingComment ? undefined : this.comment.noteHtml;
-    },
-  },
-
-  watch: {
-    'comment.updatedAt': {
-      handler() {
-        this.isSavingComment = false;
-      },
+      return this.isSavingComment ? undefined : this.comment.bodyHtml;
     },
   },
 
@@ -82,58 +81,89 @@ export default {
     showCommentInput() {
       this.isEditingComment = true;
     },
-    getSaveConfig(note) {
-      const isUpdatingComment = Boolean(this.comment);
-      const method = isUpdatingComment ? 'put' : 'post';
-      const url = isUpdatingComment ? this.comment.path : this.notesUrl;
-      const data = { note: { note } };
-      const emitName = isUpdatingComment ? 'onCommentUpdated' : 'onCommentAdded';
+    async insertComment(body) {
+      const { data } = await this.$apollo.mutate({
+        mutation: createNoteMutation,
+        variables: {
+          noteableId: convertToGraphQLId(TYPENAME_VULNERABILITY, this.vulnerabilityId),
+          discussionId: convertToGraphQLId(TYPENAME_DISCUSSION, this.discussionId),
+          body,
+        },
+      });
 
-      // If we're saving a new comment, use the discussion ID in the request data.
-      if (!isUpdatingComment) {
-        data.in_reply_to_discussion_id = this.discussionId;
+      const { errors } = data.createNote;
+
+      if (errors?.length > 0) {
+        throw errors;
       }
-
-      return { method, url, data, emitName };
     },
-    saveComment(note) {
+    async updateComment(body) {
+      const { data } = await this.$apollo.mutate({
+        mutation: updateNoteMutation,
+        variables: {
+          id: convertToGraphQLId(TYPENAME_NOTE, this.comment.id),
+          body,
+        },
+      });
+
+      const { errors } = data.updateNote;
+
+      if (errors?.length > 0) {
+        throw errors;
+      }
+    },
+    async saveComment(body) {
       this.isSavingComment = true;
-      const { method, url, data, emitName } = this.getSaveConfig(note);
+      const isUpdatingComment = Boolean(this.comment);
 
-      // note: this direct API call will be replaced when migrating the vulnerability details page to GraphQL
-      // related epic: https://gitlab.com/groups/gitlab-org/-/epics/3657
-      axios({ method, url, data })
-        .then(({ data: responseData }) => {
-          this.isEditingComment = false;
-          this.$emit(emitName, responseData, this.comment);
-        })
-        .catch(() => {
-          createFlash({
-            message: s__(
-              'VulnerabilityManagement|Something went wrong while trying to save the comment. Please try again later.',
-            ),
-          });
+      try {
+        if (isUpdatingComment) {
+          await this.updateComment(body);
+        } else {
+          await this.insertComment(body);
+        }
+
+        this.$emit('onCommentUpdated', () => {
+          this.isSavingComment = false;
+          this.cancelEditingComment();
         });
-    },
-    deleteComment() {
-      this.isDeletingComment = true;
-      const deleteUrl = this.comment.path;
+      } catch {
+        this.isSavingComment = false;
 
-      axios
-        .delete(deleteUrl)
-        .then(() => {
-          this.$emit('onCommentDeleted', this.comment);
-        })
-        .catch(() =>
-          createFlash({
-            message: s__(
-              'VulnerabilityManagement|Something went wrong while trying to delete the comment. Please try again later.',
-            ),
-          }),
-        )
-        .finally(() => {
+        createAlert({
+          message: s__(
+            'VulnerabilityManagement|Something went wrong while trying to save the comment. Please try again later.',
+          ),
+        });
+      }
+    },
+    async deleteComment() {
+      this.isDeletingComment = true;
+
+      try {
+        const { data } = await this.$apollo.mutate({
+          mutation: destroyNoteMutation,
+          variables: {
+            id: convertToGraphQLId(TYPENAME_NOTE, this.comment.id),
+          },
+        });
+
+        if (data.errors?.length > 0) {
+          throw data.errors;
+        }
+
+        this.$emit('onCommentUpdated', () => {
           this.isDeletingComment = false;
         });
+      } catch {
+        this.isDeletingComment = false;
+
+        createAlert({
+          message: s__(
+            'VulnerabilityManagement|Something went wrong while trying to delete the comment. Please try again later.',
+          ),
+        });
+      }
     },
     cancelEditingComment() {
       this.isEditingComment = false;
@@ -151,7 +181,7 @@ export default {
 <template>
   <history-comment-editor
     v-if="isEditingComment"
-    class="discussion-reply-holder"
+    class="discussion-reply-holder gl-px-5 gl-pb-4"
     :initial-comment="initialComment"
     :is-saving="isSavingComment"
     @onSave="saveComment"
@@ -168,7 +198,7 @@ export default {
     :action-buttons="actionButtons"
     icon-name="comment"
     icon-class="timeline-icon m-0"
-    class="m-3"
+    class="gl-border-t gl-border-gray-50 gl-p-5"
   >
     <div v-safe-html="noteHtml" class="md">
       <gl-loading-icon size="sm" />
@@ -176,17 +206,17 @@ export default {
 
     <template #right-content>
       <gl-button
-        ref="confirmDeleteButton"
         variant="danger"
         :loading="isDeletingComment"
+        data-testid="confirm-delete-button"
         @click="deleteComment"
       >
         {{ __('Delete') }}
       </gl-button>
       <gl-button
-        ref="cancelDeleteButton"
         class="ml-2"
         :disabled="isDeletingComment"
+        data-testid="cancel-delete-button"
         @click="cancelDeleteConfirmation"
       >
         {{ __('Cancel') }}
@@ -194,14 +224,13 @@ export default {
     </template>
   </event-item>
 
-  <div v-else class="discussion-reply-holder">
-    <button
-      ref="addCommentButton"
-      class="btn btn-text-field"
-      type="button"
-      @click="showCommentInput"
-    >
-      {{ s__('vulnerability|Add a comment') }}
-    </button>
+  <div v-else class="discussion-reply-holder gl-px-5 gl-pb-4">
+    <textarea
+      rows="1"
+      :placeholder="s__('vulnerability|Add a comment')"
+      class="reply-placeholder-text-field"
+      data-testid="add-comment-textarea"
+      @focus="showCommentInput"
+    ></textarea>
   </div>
 </template>

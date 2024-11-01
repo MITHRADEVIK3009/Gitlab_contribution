@@ -10,17 +10,15 @@ module InjectEnterpriseEditionModule
   end
 
   def extend_mod_with(constant_name, namespace: Object)
-    each_extension_for(
-      constant_name,
-      namespace,
-      &method(:extend))
+    each_extension_for(constant_name, namespace) do |constant|
+      extend constant
+    end
   end
 
   def include_mod_with(constant_name, namespace: Object)
-    each_extension_for(
-      constant_name,
-      namespace,
-      &method(:include))
+    each_extension_for(constant_name, namespace) do |constant|
+      include constant
+    end
   end
 
   def prepend_mod(with_descendants: false)
@@ -35,6 +33,12 @@ module InjectEnterpriseEditionModule
     include_mod_with(name) # rubocop: disable Cop/InjectEnterpriseEditionModule
   end
 
+  def gitlab_extensions
+    extensions = [self]
+    each_extension_for(name, Object) { |c| extensions << c }
+    extensions
+  end
+
   private
 
   def prepend_module(mod, with_descendants)
@@ -46,7 +50,7 @@ module InjectEnterpriseEditionModule
   end
 
   def each_extension_for(constant_name, namespace)
-    Gitlab.extensions.each do |extension_name|
+    GitlabEdition.extensions.each do |extension_name|
       extension_namespace =
         const_get_maybe_false(namespace, extension_name.upcase)
 
@@ -58,15 +62,7 @@ module InjectEnterpriseEditionModule
   end
 
   def const_get_maybe_false(mod, name)
-    # We're still heavily relying on Rails autoloading instead of zeitwerk,
-    # therefore this check: `mod.const_defined?(name, false)`
-    # Is not reliable, which may return false while it's defined.
-    # After we moved everything over to zeitwerk we can avoid rescuing
-    # NameError and just check if const_defined?
-    # mod && mod.const_defined?(name, false) && mod.const_get(name, false)
-    mod && mod.const_get(name, false)
-  rescue NameError
-    false
+    mod && mod.const_defined?(name, false) && mod.const_get(name, false)
   end
 end
 

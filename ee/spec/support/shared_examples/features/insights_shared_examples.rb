@@ -14,14 +14,15 @@ RSpec.shared_examples 'Insights page' do
 
     context 'with correct license' do
       before do
-        stub_licensed_features(insights: true)
+        stub_licensed_features(insights: true, dora4_analytics: true)
       end
 
-      it 'has correct title' do
-        visit route
-
-        expect(page).to have_gitlab_http_status(:ok)
-        expect(page).to have_content('Insights')
+      it 'has correct title', :js do
+        visit path
+        wait_for_requests
+        page.within(".insights-container") do
+          expect(page).to have_content('Insights')
+        end
       end
 
       context 'navigation' do
@@ -50,6 +51,7 @@ RSpec.shared_examples 'Insights page' do
           it 'loads the correct page', :js do
             page.within(".insights-container") do
               expect(page).to have_content(non_default_tab_title)
+              expect(page.find('.js-insights-dropdown')).to have_text non_default_tab_title
             end
           end
         end

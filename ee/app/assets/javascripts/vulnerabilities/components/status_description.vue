@@ -2,21 +2,24 @@
 import {
   GlLink,
   GlSprintf,
-  GlDeprecatedSkeletonLoading as GlSkeletonLoading,
+  GlSkeletonLoader,
   GlLoadingIcon,
+  GlAvatarLink,
+  GlAvatarLabeled,
 } from '@gitlab/ui';
 import { s__ } from '~/locale';
 import TimeAgoTooltip from '~/vue_shared/components/time_ago_tooltip.vue';
-import UserAvatarLink from '~/vue_shared/components/user_avatar/user_avatar_link.vue';
+import { DISMISSAL_REASONS } from '../constants';
 
 export default {
   components: {
     GlLink,
     GlSprintf,
     TimeAgoTooltip,
-    GlSkeletonLoading,
+    GlSkeletonLoader,
     GlLoadingIcon,
-    UserAvatarLink,
+    GlAvatarLink,
+    GlAvatarLabeled,
   },
 
   props: {
@@ -47,71 +50,98 @@ export default {
   },
 
   computed: {
+    state() {
+      return this.vulnerability.state;
+    },
+
     time() {
-      const { state } = this.vulnerability;
-      return state === 'detected'
-        ? this.vulnerability.pipeline.createdAt
-        : this.vulnerability[`${this.vulnerability.state}At`];
+      return this.state === 'detected' && !this.isVulnerabilityScanner
+        ? this.vulnerability.pipeline?.createdAt
+        : this.vulnerability[`${this.state}At`];
     },
 
     statusText() {
-      const { state } = this.vulnerability;
-
-      switch (state) {
+      switch (this.state) {
         case 'detected':
+          if (this.isVulnerabilityScanner) {
+            return s__('VulnerabilityManagement|%{statusStart}Detected%{statusEnd} · %{timeago}');
+          }
           return s__(
-            'VulnerabilityManagement|%{statusStart}Detected%{statusEnd} %{timeago} in pipeline %{pipelineLink}',
+            'VulnerabilityManagement|%{statusStart}Detected%{statusEnd} · %{timeago} in pipeline %{pipelineLink}',
           );
         case 'confirmed':
           return s__(
-            'VulnerabilityManagement|%{statusStart}Confirmed%{statusEnd} %{timeago} by %{user}',
+            'VulnerabilityManagement|%{statusStart}Confirmed%{statusEnd} · %{timeago} by %{user}',
           );
         case 'dismissed':
+          if (this.hasDismissalReason) {
+            return s__(
+              'VulnerabilityManagement|%{statusStart}Dismissed%{statusEnd}: %{dismissalReason} · %{timeago} by %{user}',
+            );
+          }
           return s__(
-            'VulnerabilityManagement|%{statusStart}Dismissed%{statusEnd} %{timeago} by %{user}',
+            'VulnerabilityManagement|%{statusStart}Dismissed%{statusEnd} · %{timeago} by %{user}',
           );
         case 'resolved':
           return s__(
-            'VulnerabilityManagement|%{statusStart}Resolved%{statusEnd} %{timeago} by %{user}',
+            'VulnerabilityManagement|%{statusStart}Resolved%{statusEnd} · %{timeago} by %{user}',
           );
         default:
           return '%timeago';
       }
+    },
+
+    dismissalReason() {
+      return this.vulnerability.stateTransitions?.at(-1)?.dismissalReason;
+    },
+
+    hasDismissalReason() {
+      return this.state === 'dismissed' && Boolean(this.dismissalReason);
+    },
+
+    dismissalReasonText() {
+      return DISMISSAL_REASONS[this.dismissalReason];
+    },
+    isVulnerabilityScanner() {
+      return this.vulnerability.scanner?.isVulnerabilityScanner;
     },
   },
 };
 </script>
 
 <template>
-  <span>
-    <gl-skeleton-loading v-if="isLoadingVulnerability" :lines="2" class="h-auto" />
-    <gl-sprintf v-else :message="statusText">
+  <div class="gl-flex gl-flex-wrap gl-items-center gl-whitespace-pre-wrap">
+    <gl-skeleton-loader v-if="isLoadingVulnerability" :lines="1" class="gl-h-auto" />
+    <!-- there are cases in which `time` is undefined (e.g.: manually submitted vulnerabilities in "needs triage" state) -->
+    <gl-sprintf v-else-if="time" :message="statusText">
       <template #status="{ content }">
-        <span :class="{ 'gl-font-weight-bold': isStatusBolded }" data-testid="status">
-          {{ content }}
-        </span>
+        <span :class="{ 'gl-font-bold': isStatusBolded }" data-testid="status">{{ content }}</span>
+      </template>
+      <template #dismissalReason>
+        <span :class="{ 'gl-font-bold': isStatusBolded }" data-testid="dismissal-reason">{{
+          dismissalReasonText
+        }}</span>
       </template>
       <template #timeago>
         <time-ago-tooltip ref="timeAgo" :time="time" />
       </template>
       <template #user>
-        <gl-loading-icon v-if="isLoadingUser" class="d-inline ml-1" size="sm" />
-        <user-avatar-link
+        <gl-loading-icon v-if="isLoadingUser" class="gl-ml-2 gl-inline" size="sm" />
+        <gl-avatar-link
           v-else-if="user"
-          :link-href="user.user_path"
-          :img-src="user.avatar_url"
-          :img-size="24"
-          :username="user.name"
+          :href="user.web_url"
           :data-user-id="user.id"
-          class="font-weight-bold js-user-link"
-          img-css-classes="avatar-inline"
-        />
+          :data-username="user.username"
+          class="js-user-link gl-ml-2 gl-font-bold"
+        >
+          <gl-avatar-labeled :src="user.avatar_url" :label="user.name" :size="24" />
+        </gl-avatar-link>
       </template>
       <template v-if="vulnerability.pipeline" #pipelineLink>
-        <gl-link :href="vulnerability.pipeline.url" target="_blank" class="link">
-          {{ vulnerability.pipeline.id }}
-        </gl-link>
+        <gl-link :href="vulnerability.pipeline.url" target="_blank" class="link">{{
+          vulnerability.pipeline.id
+        }}</gl-link>
       </template>
     </gl-sprintf>
-  </span>
+  </div>
 </template>

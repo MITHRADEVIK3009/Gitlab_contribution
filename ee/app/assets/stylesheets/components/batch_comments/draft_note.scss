@@ -1,75 +1,58 @@
-$draft-actions-left-margin: 40px + $gl-padding;
+:root {
+  --timeline-entry-draft-note-background-color: var(--gl-color-orange-50);
+}
 
-.draft-note-component {
+// stylelint-disable-next-line gitlab/no-gl-class
+:root.gl-dark {
+  --timeline-entry-draft-note-background-color: #453522;
+}
+
+.draft-note {
+  .note-header-info {
+    padding: $gl-spacing-scale-2 $gl-spacing-scale-3;
+  }
+
+  .timeline-content {
+    background-color: var(--timeline-entry-draft-note-background-color) !important;
+    padding: $gl-spacing-scale-2 $gl-spacing-scale-3;
+    margin-left: $gl-spacing-scale-8;
+    border-radius: $gl-border-radius-base;
+  }
+}
+
+.draft-note-referenced-commands p {
   margin: 0;
-  background: $orange-50;
+}
 
-  .referenced-commands.draft-note-commands {
-    background: $orange-50;
-    font-size: $label-font-size;
-    margin: 0 0 $gl-padding $draft-actions-left-margin;
+
+// Draft notes on diffs on both tabs; draft notes on regular replies on overview tab
+
+.diff-content,
+.card {
+  .draft-note .timeline-content {
+    margin-left: 0;
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
   }
+}
 
-  .timeline-entry {
-    background-color: transparent;
-  }
 
-  .draft-note-actions {
-    margin: 0;
+// Draft notes on diffs on changes tab
 
-    @include notes-media('min', map-get($grid-breakpoints, sm)) {
-      margin-left: $draft-actions-left-margin;
+.files {
+  .draft-note {
+    margin: 0 -1px;
+
+    .timeline-entry-inner {
+      border: 1px solid $orange-400 !important;
     }
-  }
-}
 
-button[disabled] {
-  &,
-  &:focus,
-  &:hover {
-    .gl-badge {
-      background: $gray-100;
-      color: $gray-500;
+    .timeline-content {
+      border-radius: 0;
     }
-  }
-}
 
-.draft-pending-label {
-  background: $orange-500;
-  color: $white;
-  vertical-align: text-top;
-}
-
-.note.draft-note {
-  margin: 0 0 $gl-padding;
-  padding: 0;
-  border: 0;
-
-  &.is-editing {
-    margin-bottom: 0;
-  }
-}
-
-.discussion-body,
-.diff-file {
-  .notes_holder {
-    .notes-content {
-      .notes {
-        &.draft-notes {
-          &::before {
-            border: 0;
-          }
-
-          background-color: transparent;
-        }
-      }
+    .timeline-avatar {
+      margin: $gl-spacing-scale-3 0 0 $gl-spacing-scale-5;
     }
-  }
-}
-
-.frame,
-.diff-discussions {
-  .badge.is-draft {
-    background-color: $orange-500;
   }
 }

@@ -2,10 +2,10 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Geo::LogCursor::Logger, :geo do
+RSpec.describe Gitlab::Geo::LogCursor::Logger, :geo, feature_category: :geo_replication do
   subject(:logger) { described_class.new(LoggerSpec) }
 
-  let(:data) { { pid: 111, class: 'LoggerSpec', host: 'localhost', message: 'Test' } }
+  let(:data) { { pid: 111, class: 'LoggerSpec', gitlab_host: 'localhost', message: 'Test' } }
 
   before do
     stub_const('LoggerSpec', Class.new)
@@ -13,30 +13,34 @@ RSpec.describe Gitlab::Geo::LogCursor::Logger, :geo do
   end
 
   it 'logs an info event' do
-    expect(::Gitlab::Logger).to receive(:info).with(data)
+    expect(::Gitlab::JsonLogger).to receive(:info).with(data)
 
     logger.info('Test')
   end
 
   it 'logs a warning event' do
-    expect(::Gitlab::Logger).to receive(:warn).with(data)
+    expect(::Gitlab::JsonLogger).to receive(:warn).with(data)
 
     logger.warn('Test')
   end
 
   it 'logs an error event' do
-    expect(::Gitlab::Logger).to receive(:error).with(data)
+    expect(::Gitlab::JsonLogger).to receive(:error).with(data)
 
     logger.error('Test')
   end
 
   describe '.event_info' do
     it 'logs an info event' do
-      expect(::Gitlab::Logger).to receive(:info).with(pid: 111,
-                                                      class: "LoggerSpec",
-                                                      host: 'localhost',
-                                                      message: 'Test',
-                                                      cursor_delay_s: 0.0)
+      expect(::Gitlab::JsonLogger).to receive(:info).with(
+        {
+          pid: 111,
+          class: "LoggerSpec",
+          gitlab_host: 'localhost',
+          message: 'Test',
+          cursor_delay_s: be_within(0.01).of(0)
+        }
+      )
 
       logger.event_info(Time.now, 'Test')
     end

@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module QuickActions
-  class InterpretService < BaseService
+  class InterpretService < BaseContainerService
     include Gitlab::Utils::StrongMemoize
     include Gitlab::QuickActions::Dsl
     include Gitlab::QuickActions::IssueActions
@@ -11,6 +11,7 @@ module QuickActions
     include Gitlab::QuickActions::CommitActions
     include Gitlab::QuickActions::CommonActions
     include Gitlab::QuickActions::RelateActions
+    include Gitlab::QuickActions::WorkItemActions
 
     attr_reader :quick_action_target
 
@@ -31,6 +32,9 @@ module QuickActions
       end.compact
     end
 
+    # IMPORTANT: unsafe! Use `execute_with_original_text` instead as it handles cleanup of any residual quick actions
+    # left in the original description.
+    #
     # Takes a text and interprets the commands that are extracted from it.
     # Returns the content without commands, a hash of changes to be applied to a record
     # and a string containing the execution_message to show to the user.
@@ -44,45 +48,79 @@ module QuickActions
       content, commands = extractor.extract_commands(content, only: only)
       extract_updates(commands)
 
-      [content, @updates, execution_messages_for(commands)]
+      [content, @updates, execution_messages_for(commands), command_names(commands)]
+    end
+
+    # Similar to `execute` except also tries to extract any quick actions from original_text,
+    # and if found removes them from the main list of quick actions.
+    def execute_with_original_text(new_text, quick_action_target, only: nil, original_text: nil)
+      sanitized_new_text, new_command_params, execution_messages, command_names = execute(
+        new_text, quick_action_target, only: only
+      )
+
+      if original_text
+        _, original_command_params = self.class.new(
+          container: container,
+          current_user: current_user,
+          params: params
+        ).execute(original_text, quick_action_target, only: only)
+
+        new_command_params = (new_command_params.to_a - original_command_params.to_a).to_h if original_command_params
+      end
+
+      [sanitized_new_text, new_command_params, execution_messages, command_names]
     end
 
     # Takes a text and interprets the commands that are extracted from it.
     # Returns the content without commands, and array of changes explained.
-    def explain(content, quick_action_target)
+    # `keep_actions: true` will keep the quick actions in the content.
+    def explain(content, quick_action_target, keep_actions: false)
       return [content, []] unless current_user.can?(:use_quick_actions)
 
       @quick_action_target = quick_action_target
 
-      content, commands = extractor.extract_commands(content)
+      content, commands = extractor(keep_actions).extract_commands(content)
       commands = explain_commands(commands)
       [content, commands]
     end
 
     private
 
-    def extractor
-      Gitlab::QuickActions::Extractor.new(self.class.command_definitions)
+    def failed_parse(message)
+      raise Gitlab::QuickActions::CommandDefinition::ParseError, message
     end
 
-    # rubocop: disable CodeReuse/ActiveRecord
+    def extractor(keep_actions = false)
+      Gitlab::QuickActions::Extractor.new(self.class.command_definitions, keep_actions: keep_actions)
+    end
+
+    # Find users for commands like /assign
+    #
+    # eg. /assign me and @jane and jack
     def extract_users(params)
-      return [] if params.nil?
+      Gitlab::QuickActions::UsersExtractor
+        .new(current_user, project: project, group: group, target: quick_action_target, text: params)
+        .execute
 
-      users = extract_references(params, :user)
-
-      if users.empty?
-        users =
-          if params.strip == 'me'
-            [current_user]
-          else
-            User.where(username: params.split(' ').map(&:strip))
-          end
-      end
-
-      users
+    rescue Gitlab::QuickActions::UsersExtractor::Error => err
+      extract_users_failed(err)
     end
-    # rubocop: enable CodeReuse/ActiveRecord
+
+    def extract_users_failed(err)
+      case err
+      when Gitlab::QuickActions::UsersExtractor::MissingError
+        failed_parse(format(_("Failed to find users for %{missing}"), missing: err.message))
+      when Gitlab::QuickActions::UsersExtractor::TooManyRefsError
+        failed_parse(format(_('Too many references. Quick actions are limited to at most %{max_count} user references'),
+          max_count: err.limit))
+      when Gitlab::QuickActions::UsersExtractor::TooManyFoundError
+        failed_parse(format(_("Too many users found. Quick actions are limited to at most %{max_count} users"),
+          max_count: err.limit))
+      else
+        Gitlab::ErrorTracking.track_and_raise_for_dev_exception(err)
+        failed_parse(_('Something went wrong'))
+      end
+    end
 
     def find_milestones(project, params = {})
       group_ids = project.group.self_and_ancestors.select(:id) if project.group
@@ -92,12 +130,6 @@ module QuickActions
 
     def parent
       project || group
-    end
-
-    def group
-      strong_memoize(:group) do
-        quick_action_target.group if quick_action_target.respond_to?(:group)
-      end
     end
 
     def find_labels(labels_params = nil)
@@ -145,16 +177,25 @@ module QuickActions
     end
 
     def map_commands(commands, method)
-      commands.map do |name, arg|
-        definition = self.class.definition_by_name(name)
+      commands.flat_map do |name_or_alias, arg|
+        definition = self.class.definition_by_name(name_or_alias)
         next unless definition
 
         case method
         when :explain
           definition.explain(self, arg)
         when :execute_message
-          @execution_message[name.to_sym] || definition.execute_message(self, arg)
+          @execution_message[definition.name.to_sym] || definition.execute_message(self, arg)
         end
+      end.compact
+    end
+
+    def command_names(commands)
+      commands.flatten.map do |name|
+        definition = self.class.definition_by_name(name)
+        next unless definition
+
+        name
       end.compact
     end
 
@@ -164,7 +205,7 @@ module QuickActions
         next unless definition
 
         definition.execute(self, arg)
-        usage_ping_tracking(name, arg)
+        usage_ping_tracking(definition.name, arg)
       end
     end
 
@@ -181,13 +222,23 @@ module QuickActions
     # rubocop: enable CodeReuse/ActiveRecord
 
     def usage_ping_tracking(quick_action_name, arg)
+      # Need to add this guard clause as `duo_code_review` quick action will fail
+      # if we continue to track its usage. This is because we don't have a metric
+      # for it and this is something that can change soon (e.g. quick action may
+      # be replaced by a UI component).
+      return if quick_action_name == :duo_code_review
+
       Gitlab::UsageDataCounters::QuickActionActivityUniqueCounter.track_unique_action(
-        quick_action_name,
+        quick_action_name.to_s,
         args: arg&.strip,
         user: current_user
       )
     end
+
+    def can?(ability, object)
+      Ability.allowed?(current_user, ability, object)
+    end
   end
 end
 
-QuickActions::InterpretService.prepend_mod_with('QuickActions::InterpretService')
+QuickActions::InterpretService.prepend_mod

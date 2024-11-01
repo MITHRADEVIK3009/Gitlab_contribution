@@ -80,3 +80,89 @@ export const configData = {
     key: 'key',
   },
 };
+
+export const doraSeries = [
+  {
+    data: [
+      ['January', null],
+      ['February', null],
+    ],
+    itemStyle: {
+      color: '#a4a3a8',
+    },
+    lineStyle: {
+      color: '#a4a3a8',
+      type: 'dashed',
+    },
+    name: 'No data available',
+    showSymbol: false,
+  },
+  {
+    data: [
+      ['January', 1],
+      ['February', 2],
+    ],
+    itemStyle: {
+      color: '#617ae2',
+    },
+    lineStyle: {
+      color: '#617ae2',
+    },
+    name: 'Issues',
+    showAllSymbol: true,
+    showSymbol: true,
+    symbolSize: 8,
+  },
+];
+
+export const groupedChartItem = {
+  params: {
+    name: 'January 2024',
+    seriesName: 'S::1',
+  },
+};
+
+export const undefinedChartItem = {
+  params: {
+    name: 'January 2024',
+    seriesName: 'undefined',
+  },
+};
+
+export const ungroupedChartItem = {
+  params: {
+    name: 'S::1',
+    seriesName: 'all',
+  },
+};
+
+export const mockFilterLabels = ['bug', 'regression'];
+
+export const mockCollectionLabels = ['S::1', 'S::2', 'S::3', 'S::4'];
+
+export const mockGroupBy = 'month';
+
+export const createLoadingChartData = () => {
+  return pageInfo.charts.reduce((memo, chart) => {
+    return { ...memo, [chart.title]: {} };
+  }, {});
+};
+
+export const createLoadedChartData = ({ dataSourceType = 'issue' } = {}) => {
+  return pageInfo.charts.reduce((memo, chart) => {
+    return {
+      ...memo,
+      [chart.title]: {
+        loaded: true,
+        type: chart.type,
+        description: '',
+        data: barChartData,
+        dataSourceType,
+        filterLabels: mockFilterLabels,
+        collectionLabels: mockCollectionLabels,
+        groupBy: mockGroupBy,
+        error: null,
+      },
+    };
+  }, {});
+};

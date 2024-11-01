@@ -1,18 +1,17 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Create' do
+  RSpec.describe 'Create', product_group: :source_code do
     describe 'Snippet repository storage', :requires_admin, :orchestrated, :repository_storage do
       let(:source_storage) { { type: :gitaly, name: 'default' } }
       let(:destination_storage) { { type: :gitaly, name: QA::Runtime::Env.additional_repository_storage } }
 
       let(:snippet) do
-        Resource::Snippet.fabricate_via_api! do |snippet|
-          snippet.title = 'Snippet to move storage of'
-          snippet.file_name = 'original_file'
-          snippet.file_content = 'Original file content'
-          snippet.api_client = Runtime::API::Client.as_admin
-        end
+        create(:project_snippet,
+          title: 'Snippet to move storage of',
+          file_name: 'original_file',
+          file_content: 'Original file content',
+          api_client: Runtime::API::Client.as_admin)
       end
 
       praefect_manager = Service::PraefectManager.new
@@ -21,7 +20,7 @@ module QA
         praefect_manager.gitlab = 'gitlab'
       end
 
-      it 'moves snippet repository from one Gitaly storage to another', testcase: 'https://gitlab.com/gitlab-org/quality/testcases/-/issues/1700' do
+      it 'moves snippet repository from one Gitaly storage to another', testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347645' do
         expect(snippet).to have_file('original_file')
         expect { snippet.change_repository_storage(destination_storage[:name]) }.not_to raise_error
         expect { praefect_manager.verify_storage_move(source_storage, destination_storage, repo_type: :snippet) }.not_to raise_error

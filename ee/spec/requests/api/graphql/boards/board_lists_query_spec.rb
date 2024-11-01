@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'get board lists' do
+RSpec.describe 'get board lists', feature_category: :team_planning do
   include GraphqlHelpers
 
   let_it_be(:current_user)       { create(:user) }
@@ -15,10 +15,10 @@ RSpec.describe 'get board lists' do
   let_it_be(:assignee)           { create(:assignee) }
   let_it_be(:assignee2)          { create(:assignee) }
   let_it_be(:label)              { create(:group_label, group: group) }
-  let_it_be(:label2)             { create(:group_label, group: group) }
 
   let(:params)            { '' }
-  let(:board)             { }
+  let(:board)             {}
+  let(:fields)            { all_graphql_fields_for('board_lists'.classify) }
   let(:board_parent_type) { board_parent.class.to_s.downcase }
   let(:board_data)        { graphql_data[board_parent_type]['boards']['edges'].first['node'] }
   let(:lists_data)        { board_data['lists']['edges'] }
@@ -44,7 +44,7 @@ RSpec.describe 'get board lists' do
               }
               edges {
                 node {
-                  #{all_graphql_fields_for('board_lists'.classify)}
+                  #{fields}
                 }
               }
             }
@@ -80,22 +80,26 @@ RSpec.describe 'get board lists' do
           )
         end
 
+        # rubocop:disable RSpec/MultipleMemoizedHelpers
         context 'when using default sorting' do
           let!(:milestone_list)  { create(:milestone_list, board: board, milestone: milestone, position: 10) }
           let!(:milestone_list2) { create(:milestone_list, board: board, milestone: milestone2, position: 2) }
           let!(:assignee_list)   { create(:user_list, board: board, user: assignee, position: 5) }
           let!(:assignee_list2)  { create(:user_list, board: board, user: assignee2, position: 1) }
+          let(:backlog_list)     { board.lists.find_by(list_type: :backlog) }
           let(:closed_list)      { board.lists.find_by(list_type: :closed) }
-          let(:lists)            { [closed_list, assignee_list2, assignee_list, milestone_list2, milestone_list] }
+          let(:lists)            { [backlog_list, closed_list, assignee_list2, assignee_list, milestone_list2, milestone_list] }
 
           context 'when ascending' do
             it_behaves_like 'sorted paginated query' do
-              let(:sort_param)       { }
-              let(:first_param)      { 2 }
-              let(:expected_results) { lists.map { |list| global_id_of(list) } }
+              include_context 'no sort argument'
+
+              let(:first_param) { 2 }
+              let(:all_records) { lists.map { |list| global_id_of(list).to_s } }
             end
           end
         end
+        # rubocop:enable RSpec/MultipleMemoizedHelpers
       end
 
       describe 'limit metric settings' do
@@ -118,6 +122,8 @@ RSpec.describe 'get board lists' do
       end
 
       describe 'total issue count and weight' do
+        let(:label2) { create(:group_label, group: group) }
+
         it 'returns total count and weight of issues matching issue filters' do
           label_list = create(:list, board: board, label: label, position: 10)
           create(:issue, project: project, labels: [label, label2], weight: 2)
@@ -130,7 +136,37 @@ RSpec.describe 'get board lists' do
 
             expect(list_node['title']).to eq label_list.title
             expect(list_node['issuesCount']).to eq 1
-            expect(list_node['totalWeight']).to eq 2
+            expect(list_node['totalIssueWeight']).to eq 2.to_s
+          end
+        end
+      end
+
+      describe 'totalIssueWeight field with very large total weight values' do
+        let!(:label3) { create(:group_label, group: group) }
+        let!(:label_list) { create(:list, board: board, label: label3, position: 10) }
+
+        before do
+          create(:issue, project: project, labels: [label3], weight: GraphQL::Types::Int::MAX)
+          create(:issue, project: project, labels: [label3], weight: 1)
+        end
+
+        context 'when requesting totalIssueWeight field' do
+          let(:fields) do
+            <<~GQL
+            title
+            totalIssueWeight
+            GQL
+          end
+
+          it 'returns large value successfully' do
+            post_graphql(query(id: global_id_of(label_list), issueFilters: { labelName: label3.title }), current_user: current_user)
+
+            aggregate_failures do
+              list_node = lists_data[0]['node']
+
+              expect(list_node['title']).to eq label_list.title
+              expect(list_node['totalIssueWeight']).to eq (GraphQL::Types::Int::MAX + 1).to_s
+            end
           end
         end
       end

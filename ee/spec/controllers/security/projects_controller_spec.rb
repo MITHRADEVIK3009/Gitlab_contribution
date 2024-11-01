@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Security::ProjectsController do
+RSpec.describe Security::ProjectsController, feature_category: :vulnerability_management do
   let_it_be(:user) { create(:user) }
   let_it_be(:project) { create(:project) }
 
@@ -146,16 +146,6 @@ RSpec.describe Security::ProjectsController do
       context 'and the instance does not have an Ultimate license' do
         it '404s' do
           stub_licensed_features(security_dashboard: false)
-
-          subject
-
-          expect(response).to have_gitlab_http_status(:not_found)
-        end
-      end
-
-      context 'and the security dashboard feature is disabled' do
-        it '404s' do
-          stub_feature_flags(instance_security_dashboard: false)
 
           subject
 

@@ -2,46 +2,52 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Update Epic', :js do
+RSpec.describe 'Update Epic', :js, feature_category: :portfolio_management do
   include DropzoneHelper
 
-  let(:user) { create(:user) }
-  let(:group) { create(:group, :public) }
+  let_it_be(:non_member) { create(:user) }
+  let_it_be(:developer) { create(:user) }
+  let_it_be(:public_group) { create(:group, :public).tap { |g| g.add_developer(developer) } }
 
-  let(:markdown) do
+  let_it_be(:markdown) do
     <<-MARKDOWN.strip_heredoc
     This is a task list:
 
     - [ ] Incomplete entry 1
+    - [ ] Incomplete entry 2
     MARKDOWN
   end
 
-  let(:epic) { create(:epic, group: group, description: markdown) }
-
   before do
     stub_licensed_features(epics: true)
-
-    sign_in(user)
+    stub_feature_flags(namespace_level_work_items: false, work_item_epics: false)
   end
 
   context 'when user who is not a group member displays the epic' do
+    let_it_be(:group) { public_group }
+    let_it_be(:epic) { create(:epic, group: group, description: markdown) }
+
+    before do
+      sign_in(non_member)
+    end
+
     it 'does not show the Edit button' do
       visit group_epic_path(group, epic)
 
-      expect(page).not_to have_selector('.btn-edit')
+      expect(page).not_to have_selector('.js-issuable-edit')
     end
   end
 
-  context 'when user with developer access displays the epic' do
+  shared_examples 'updates epic' do
     before do
-      group.add_developer(user)
+      sign_in(developer)
       visit group_epic_path(group, epic)
       wait_for_requests
     end
 
     context 'update form' do
       before do
-        find('.btn-edit').click
+        find('.js-issuable-edit').click
       end
 
       it 'updates the epic' do
@@ -49,13 +55,13 @@ RSpec.describe 'Update Epic', :js do
         fill_in 'issue-description', with: 'New epic description'
 
         page.within('.detail-page-description') do
-          click_button('Preview')
+          click_button("Preview")
           expect(find('.md-preview-holder')).to have_content('New epic description')
         end
 
         click_button 'Save changes'
 
-        expect(find('.issuable-details h2.title')).to have_content('New epic title')
+        expect(find('.issuable-details h1.title')).to have_content('New epic title')
         expect(find('.issuable-details .description')).to have_content('New epic description')
       end
 
@@ -63,20 +69,18 @@ RSpec.describe 'Update Epic', :js do
         fill_in 'issue-description', with: 'New epic description'
 
         page.within('.detail-page-description') do
-          click_button('Preview')
+          click_button("Preview")
           expect(find('.md-preview-holder')).to have_content('New epic description')
         end
 
-        visit group_epic_path(group, epic)
+        visit group_epic_path(group, epic) do
+          page.driver.browser.switch_to.alert.accept
+        end
 
-        # Deal with the beforeunload browser popup
-        page.driver.browser.switch_to.alert.accept
-
-        wait_for_requests
-        find('.btn-edit').click
+        find('.js-issuable-edit').click
 
         page.within('.detail-page-description') do
-          click_button('Preview')
+          click_button("Preview")
           expect(find('.md-preview-holder')).to have_content('New epic description')
         end
       end
@@ -89,7 +93,7 @@ RSpec.describe 'Update Epic', :js do
 
         click_button 'Save changes'
 
-        expect(find('.issuable-details h2.title')).to have_content('title')
+        expect(find('.issuable-details h1.title')).to have_content('title')
 
         visit dashboard_todos_path
 
@@ -99,12 +103,12 @@ RSpec.describe 'Update Epic', :js do
 
         visit dashboard_todos_path
 
-        page.within '.header-content .todos-count' do
+        within_testid('todos-shortcut-button') do
           expect(page).to have_content '1'
         end
         expect(page).to have_selector('.todos-list .todo', count: 1)
         within first('.todo') do
-          expect(page).to have_content "epic #{epic.to_reference} \"#{epic.title}\" at #{epic.group.name}"
+          expect(page).to have_content "#{epic.reload.title} · #{epic.group.name} #{epic.to_reference}"
         end
       end
 
@@ -116,13 +120,13 @@ RSpec.describe 'Update Epic', :js do
 
       it 'uploads a file when dragging into textarea' do
         link_css = 'a.no-attachment-icon img.js-lazy-loaded[alt="banana_sample"]'
-        link_match = %r{/groups/#{Regexp.escape(group.full_path)}/-/uploads/\h{32}/banana_sample\.gif\z}
+        link_match = %r{/-/group/#{group.id}/uploads/\h{32}/banana_sample\.gif\z}
         dropzone_file Rails.root.join('spec', 'fixtures', 'banana_sample.gif')
 
         expect(page.find_field("issue-description").value).to have_content('banana_sample')
 
         page.within('.detail-page-description') do
-          click_button('Preview')
+          click_button("Preview")
           wait_for_requests
 
           within('.md-preview-holder') do
@@ -140,7 +144,7 @@ RSpec.describe 'Update Epic', :js do
 
       describe 'autocomplete enabled' do
         it 'opens atwho container' do
-          find('#issue-description').native.send_keys('@')
+          find('#issue-description').native.send_keys("\n\n@")
           expect(page).to have_selector('.atwho-container')
         end
       end
@@ -148,36 +152,70 @@ RSpec.describe 'Update Epic', :js do
 
     context 'epic sidebar' do
       it 'opens datepicker when clicking Edit button' do
-        page.within('.issuable-sidebar .block.start-date') do
+        page.within('.issuable-sidebar [data-testid="start-date"]') do
           click_button('Edit')
-          expect(find('.value-type-fixed')).to have_selector('.gl-datepicker')
-          expect(find('.value-type-fixed')).to have_selector('.gl-datepicker .pika-single.is-bound')
+          expect(find_by_testid('expanded-content')).to have_selector('.gl-datepicker')
+          expect(find_by_testid('expanded-content')).to have_selector('.gl-datepicker .pika-single.is-bound')
         end
       end
     end
 
     it 'updates the tasklist' do
       expect(page).to have_selector('ul.task-list',      count: 1)
-      expect(page).to have_selector('li.task-list-item', count: 1)
+      expect(page).to have_selector('li.task-list-item', count: 2)
       expect(page).to have_selector('ul input[checked]', count: 0)
 
       find('.task-list .task-list-item', text: 'Incomplete entry 1').find('input').click
 
       expect(page).to have_selector('ul input[checked]', count: 1)
     end
+
+    it 'shows drag icons on hover of list item' do
+      expect(page).to have_selector('.drag-icon', visible: false)
+
+      first('li.task-list-item').hover
+
+      expect(page).to have_selector('.drag-icon', visible: true)
+    end
   end
 
-  context 'when user with owner access displays the epic' do
-    before do
-      group.add_owner(user)
-      visit group_epic_path(group, epic)
-      wait_for_requests
+  context 'when user with developer access displays the epic' do
+    it_behaves_like 'updates epic' do
+      let_it_be(:group) { public_group }
+      let_it_be(:epic) { create(:epic, group: group, description: markdown) }
     end
+  end
 
-    it 'shows delete button inside the edit form' do
-      find('.btn-edit').click
+  context 'when user with developer access displays the epic when group name has dot(.)' do
+    it_behaves_like 'updates epic' do
+      let_it_be(:group) { create(:group, :public, name: 'test.group').tap { |g| g.add_developer(developer) } }
+      let_it_be(:epic) { create(:epic, group: group, description: markdown) }
+    end
+  end
 
-      expect(page).to have_selector('.issuable-details .btn-danger')
+  context 'when user with developer access displays the epic when sub-group has dot(.)' do
+    it_behaves_like 'updates epic' do
+      let_it_be(:group) { create(:group, :public, parent: public_group, name: 'test.subgroup') }
+      let_it_be(:epic) { create(:epic, group: group, description: markdown) }
+    end
+  end
+
+  # As we have used recurring regex in routes to have 1+ level sub groups
+  # tested 2 level subgroup here
+  context 'when user with developer access displays the epic when 2 level subgroup name has dot(.)' do
+    it_behaves_like 'updates epic' do
+      let_it_be(:group) do
+        create(:group, :public, parent: create(:group, :public, parent: public_group), name: 'test.subgroup2')
+      end
+
+      let_it_be(:epic) { create(:epic, group: group, description: markdown) }
+    end
+  end
+
+  context 'when user with developer access displays the epic from a subgroup' do
+    it_behaves_like 'updates epic' do
+      let_it_be(:group) { create(:group, parent: public_group) }
+      let_it_be(:epic) { create(:epic, group: group, description: markdown) }
     end
   end
 end

@@ -1,4 +1,6 @@
 import $ from 'jquery';
+import { parseBoolean } from '~/lib/utils/common_utils';
+import { InternalEvents } from '~/tracking';
 import { __ } from './locale';
 
 /**
@@ -16,23 +18,37 @@ export function isExpanded(sectionArg) {
 
 export function expandSection(sectionArg) {
   const $section = $(sectionArg);
+  const title = $section.find('.js-settings-toggle-trigger-only').text();
 
-  $section.find('.js-settings-toggle:not(.js-settings-toggle-trigger-only)').text(__('Collapse'));
-  // eslint-disable-next-line @gitlab/no-global-event-off
-  $section.find('.settings-content').off('scroll.expandSection').scrollTop(0);
+  $section
+    .find('.js-settings-toggle:not(.js-settings-toggle-trigger-only) .gl-button-text')
+    .text(__('Collapse'));
+  $section
+    .find('.js-settings-toggle:not(.js-settings-toggle-trigger-only)')
+    .attr('aria-label', `${__('Collapse')} ${title}`);
   $section.addClass('expanded');
   if (!$section.hasClass('no-animate')) {
     $section
       .addClass('animating')
       .one('animationend.animateSection', () => $section.removeClass('animating'));
   }
+
+  InternalEvents.trackEvent('click_expand_panel_on_settings', {
+    label: $section.find('.settings-title').text(),
+  });
 }
 
 export function closeSection(sectionArg) {
   const $section = $(sectionArg);
+  const title = $section.find('.js-settings-toggle-trigger-only').text();
 
-  $section.find('.js-settings-toggle:not(.js-settings-toggle-trigger-only)').text(__('Expand'));
-  $section.find('.settings-content').on('scroll.expandSection', () => expandSection($section));
+  $section
+    .find('.js-settings-toggle:not(.js-settings-toggle-trigger-only) .gl-button-text')
+    .text(__('Expand'));
+  $section
+    .find('.js-settings-toggle:not(.js-settings-toggle-trigger-only)')
+    .attr('aria-label', `${__('Expand')} ${title}`);
+
   $section.removeClass('expanded');
   if (!$section.hasClass('no-animate')) {
     $section
@@ -50,23 +66,51 @@ export function toggleSection($section) {
   }
 }
 
+export function initTrackProductAnalyticsExpanded() {
+  const $analyticsSection = $('#js-product-analytics-settings');
+  $analyticsSection.on('click.toggleSection', '.js-settings-toggle', () => {
+    if (isExpanded($analyticsSection)) {
+      InternalEvents.trackEvent('user_viewed_cluster_configuration');
+    }
+  });
+}
+
+function initGlobalProtectionOptions() {
+  const globalProtectionProtectedOption = document.querySelectorAll('.js-global-protection-levels');
+  const protectionSettingsSection = document.querySelector(
+    '.js-global-protection-levels-protected',
+  );
+
+  globalProtectionProtectedOption.forEach((option) => {
+    const isProtected = parseBoolean(option.value);
+    option.addEventListener('change', () => {
+      protectionSettingsSection.classList.toggle('gl-hidden', !isProtected);
+    });
+
+    if (option.checked) {
+      protectionSettingsSection.classList.toggle('gl-hidden', !isProtected);
+    }
+  });
+}
+
 export default function initSettingsPanels() {
   $('.settings').each((i, elm) => {
     const $section = $(elm);
     $section.on('click.toggleSection', '.js-settings-toggle', () => toggleSection($section));
 
-    if (!isExpanded($section)) {
-      $section.find('.settings-content').on('scroll.expandSection', () => {
-        $section.removeClass('no-animate');
+    if (window.location.hash) {
+      const $target = $(window.location.hash);
+      if (
+        $target.length &&
+        !isExpanded($section) &&
+        ($section.is($target) || $section.find($target).length)
+      ) {
+        $section.addClass('no-animate');
         expandSection($section);
-      });
+      }
     }
   });
 
-  if (window.location.hash) {
-    const $target = $(window.location.hash);
-    if ($target.length && $target.hasClass('settings')) {
-      expandSection($target);
-    }
-  }
+  initTrackProductAnalyticsExpanded();
+  initGlobalProtectionOptions();
 }

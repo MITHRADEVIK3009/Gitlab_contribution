@@ -5,11 +5,11 @@ module Types
     graphql_name 'ReleaseSource'
     description 'Represents the source code attached to a release in a particular format'
 
-    authorize :download_code
+    authorize :read_code
 
-    field :format, GraphQL::STRING_TYPE, null: true,
-          description: 'Format of the source.'
-    field :url, GraphQL::STRING_TYPE, null: true,
-          description: 'Download URL of the source.'
+    field :format, GraphQL::Types::String, null: true,
+      description: 'Format of the source.'
+    field :url, GraphQL::Types::String, null: true,
+      description: 'Download URL of the source.'
   end
 end

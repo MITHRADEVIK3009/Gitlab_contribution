@@ -5,8 +5,8 @@
   // for Snippets is introduced and Clone button is relocated, we won't
   // need this style.
   // Issue for the refactoring: https://gitlab.com/gitlab-org/gitlab/-/issues/213327
-  &.gl-new-dropdown button.dropdown-toggle {
-    @include gl-display-inline-flex;
+  &.gl-dropdown button.dropdown-toggle {
+    display: inline-flex;
   }
 
   .btn-link {
@@ -19,11 +19,6 @@
 @mixin set-visible {
   transform: translateY(0);
   display: block;
-}
-
-@mixin set-invisible {
-  transform: translateY(-10px);
-  display: none;
 }
 
 .show.dropdown {
@@ -41,28 +36,32 @@
       max-height: $extended-max-height;
 
       // See comment below for explanation
-      .gl-new-dropdown-inner {
+      .gl-dropdown-inner {
         max-height: $extended-max-height - 2px;
       }
+    }
+
+    &.dropdown-reduced-height {
+      max-height: $dropdown-max-height;
     }
 
     @include media-breakpoint-down(xs) {
       width: 100%;
     }
 
-    // `GlDropdown` specifies the `max-height` of `.gl-new-dropdown-inner`
+    // `GlDropdown` specifies the `max-height` of `.gl-dropdown-inner`
     // as `$dropdown-max-height`, but the `max-height` rule above forces
     // the parent `.dropdown-menu` to be _slightly_ too small because of
     // the 1px borders. The workaround below overrides the @gitlab/ui style
     // to avoid a double scroll bar.
-    .gl-new-dropdown-inner {
+    .gl-dropdown-inner {
       max-height: $dropdown-max-height - 2px;
     }
   }
 
   .dropdown-toggle,
   .dropdown-menu-toggle {
-    border-color: $gray-darkest;
+    border-color: $gray-200;
   }
 
   [data-toggle='dropdown'] {
@@ -70,28 +69,29 @@
   }
 }
 
-// Get search dropdown to line up with other nav dropdowns
-.search-input-container .dropdown-menu {
-  margin-top: 11px;
+.dropdown-toggle,
+.dropdown-menu-toggle,
+.dropdown-menu-close {
+  &:active,
+  &:focus {
+    @apply gl-focus;
+  }
 }
 
 .dropdown-toggle,
+.dropdown-menu-toggle,
 .confidential-merge-request-fork-group .dropdown-toggle {
   padding: 6px 8px 6px 10px;
   background-color: $white;
   color: $gl-text-color;
   font-size: 14px;
   text-align: left;
-  border: 1px solid $border-color;
+  border: 1px solid $gray-200;
   border-radius: $border-radius-base;
   white-space: nowrap;
 
   &:disabled.read-only {
     color: $gl-text-color !important;
-  }
-
-  &.no-outline {
-    outline: 0;
   }
 
   &.large {
@@ -115,12 +115,8 @@
     padding-right: 25px;
   }
 
-  .fa {
-    color: $gray-darkest;
-  }
-
   &:hover {
-    border-color: $gray-darkest;
+    border-color: $gray-200;
   }
 
   &:focus:active {
@@ -131,16 +127,24 @@
 
 // This is double classed to solve a specificity issue with the gitlab ui buttons
 .dropdown-menu-toggle.dropdown-menu-toggle {
-  @extend .dropdown-toggle;
   justify-content: flex-start;
   overflow: hidden;
+  padding-top: #{$gl-padding-8 - 1};
+  padding-bottom: #{$gl-padding-8 - 1};
   padding-right: 25px;
   position: relative;
   text-overflow: ellipsis;
+  line-height: $gl-line-height;
   width: 160px;
 
-  .fa {
-    position: absolute;
+  &:hover {
+    @apply gl-shadow-inner-1-gray-400;
+  }
+
+  &:hover,
+  &:focus {
+    background-color: $gray-50;
+    border-color: $gray-400;
   }
 
   .gl-spinner {
@@ -152,7 +156,7 @@
   .dropdown-menu-toggle-icon {
     position: absolute;
     right: $gl-padding-8;
-    color: $gray-darkest;
+    color: $gray-500;
   }
 }
 
@@ -172,8 +176,8 @@
 }
 
 @mixin dropdown-item-hover {
-  background-color: $gray-darker;
-  color: $gl-text-color;
+  background-color: var(--gl-dropdown-option-background-color-unselected-hover);
+  color: var(--gl-dropdown-option-text-color-hover);
   outline: 0;
 }
 
@@ -206,6 +210,13 @@
     text-decoration: none;
   }
 
+  &:active,
+  &:focus,
+  &:focus:active,
+  &.is-focused {
+    @include gl-focus($inset: true);
+  }
+
   &.dropdown-menu-user-link {
     line-height: 16px;
     padding-top: 10px;
@@ -215,13 +226,6 @@
     .dropdown-menu-user-username {
       display: block;
     }
-  }
-
-  .icon-play {
-    fill: $gl-text-color-secondary;
-    margin-right: 6px;
-    height: 12px;
-    width: 11px;
   }
 }
 
@@ -247,11 +251,6 @@
     margin-bottom: $dropdown-vertical-offset;
   }
 
-  &.dropdown-open-left {
-    right: 0;
-    left: auto;
-  }
-
   &.is-loading {
     .dropdown-content {
       display: none;
@@ -259,6 +258,23 @@
 
     .dropdown-loading {
       display: block;
+    }
+  }
+
+  .non-blocking-loader & {
+    &.is-loading{
+      .dropdown-content {
+        display: block;
+        height: 2rem;
+
+        ul{
+          display: none;
+        }
+      }
+    }
+
+    .dropdown-loading{
+      position: relative;
     }
   }
 
@@ -271,10 +287,9 @@
     display: block;
     text-align: left;
     list-style: none;
-    padding: 0 1px;
 
     > a,
-    button,
+    > button,
     .gl-button.btn-link,
     .menu-item {
       @include dropdown-link;
@@ -319,12 +334,6 @@
     text-transform: capitalize;
   }
 
-  .dropdown-bold-header {
-    font-weight: $gl-font-weight-bold;
-    line-height: $gl-line-height;
-    padding: $dropdown-item-padding-y $dropdown-item-padding-x;
-  }
-
   .unclickable {
     cursor: not-allowed;
     padding: 5px 8px;
@@ -334,10 +343,6 @@
   .badge.badge-pill + span:not(.badge):not(.badge-pill) {
     // Expects up to 3 digits on the badge
     margin-right: 40px;
-  }
-
-  .dropdown-menu-content {
-    padding: $dropdown-item-padding-y $dropdown-item-padding-x;
   }
 }
 
@@ -372,10 +377,6 @@
         margin: 0;
         text-align: left;
         text-overflow: inherit;
-
-        &.btn .fa:not(:last-child) {
-          margin-left: 5px;
-        }
       }
 
       > button.dropdown-epic-button {
@@ -425,21 +426,6 @@
   }
 }
 
-.dropdown-menu-drop-up {
-  top: auto;
-  bottom: 100%;
-}
-
-.dropdown-menu-large {
-  width: 340px;
-}
-
-.dropdown-menu-no-wrap {
-  a {
-    white-space: normal;
-  }
-}
-
 .dropdown-menu-full-width {
   width: 100%;
 }
@@ -473,6 +459,13 @@
     height: 2 * $gl-padding;
     margin: 0 10px 0 0;
   }
+
+  .sidebar-participant {
+    .merge-icon {
+      top: calc(50% + 5px);
+      left: 3rem;
+    }
+  }
 }
 
 .dropdown-menu-user-full-name {
@@ -504,7 +497,7 @@
   li {
     a,
     button,
-    .dropdown-item:not(.open-with-link) {
+    .dropdown-item {
       padding: 8px 40px;
       position: relative;
 
@@ -514,6 +507,7 @@
 
         &.dropdown-menu-user-link::before {
           top: 50%;
+          transform: translateY(-50%);
         }
       }
 
@@ -531,8 +525,22 @@
       }
 
       &.is-active {
-        /* stylelint-disable-next-line function-url-quotes */
-        background: url(asset_path('checkmark.png')) no-repeat 14px center;
+        position: relative;
+
+        &::before {
+          content: '';
+          display: block;
+          position: absolute;
+          top: 0.5rem;
+          left: 1rem;
+          width: 1rem;
+          height: 1rem;
+          mask-image: url('icons-stacked.svg#check');
+          mask-repeat: no-repeat;
+          mask-size: cover;
+          mask-position: center center;
+          background: $black-normal;
+        }
       }
     }
   }
@@ -608,32 +616,26 @@
   }
 }
 
-.dropdown-input-field,
-.default-dropdown-input {
-  background-color: $input-bg;
+.dropdown-input-field {
+  background-color: var(--gl-control-background-color-default);
   display: block;
   width: 100%;
   min-height: 30px;
-  padding: 0 7px;
+  padding-top: 0;
+  padding-bottom: 0;
+  padding-left: $gl-spacing-scale-3;
+  padding-right: $gl-spacing-scale-3;
   color: $gray-700;
   line-height: 30px;
-  border: 1px solid $dropdown-divider-bg;
-  border-radius: 2px;
+  border: 1px solid var(--gl-control-border-color-default);
+  border-radius: $gl-border-radius-base;
   outline: 0;
 
   &:focus {
-    color: $gray-700;
-    border-color: $blue-300;
-    box-shadow: 0 0 4px $dropdown-input-focus-shadow;
-
-    ~ .fa,
-    ~ .dropdown-input-clear {
-      color: $gray-700;
-    }
+    @apply gl-focus;
   }
 
   &:hover {
-    ~ .fa,
     ~ .dropdown-input-clear {
       color: $gray-700;
     }
@@ -660,13 +662,6 @@
 .dropdown-footer-content {
   padding-left: 10px;
   padding-right: 10px;
-}
-
-.dropdown-due-date-footer {
-  padding-top: 0;
-  margin-left: 10px;
-  margin-right: 10px;
-  border-top: 0;
 }
 
 .dropdown-footer-list {
@@ -698,24 +693,16 @@
   z-index: 9;
   background-color: $dropdown-loading-bg;
   font-size: 28px;
-
-  .fa {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    margin-top: -14px;
-    margin-left: -14px;
-  }
 }
 
 .dropdown-label-box {
-  position: relative;
-  top: 3px;
-  margin-right: 5px;
+  margin-right: $gl-spacing-scale-3;
+  margin-top: $gl-spacing-scale-2;
   display: inline-block;
-  width: 15px;
-  height: 15px;
+  width: $gl-spacing-scale-5;
+  height: $gl-spacing-scale-3;
   border-radius: $border-radius-base;
+  border: 1px solid var(--white, $white);
 }
 
 .git-revision-dropdown {
@@ -742,24 +729,6 @@
   }
 }
 
-.dropdown-menu-due-date {
-  .dropdown-content {
-    max-height: 230px;
-  }
-
-  .pika-single {
-    position: relative !important;
-    top: 0 !important;
-    border: 0;
-    box-shadow: none;
-  }
-
-  .pika-lendar {
-    margin-top: -5px;
-    margin-bottom: 0;
-  }
-}
-
 .dropdown-menu-inner-title {
   display: block;
   color: $gl-text-color;
@@ -773,7 +742,7 @@
 
 .dropdown-toggle-text {
   &.is-default {
-    color: $gl-text-color-secondary;
+    color: var(--gl-text-color-subtle);
   }
 }
 
@@ -793,141 +762,9 @@
   @include set-visible;
 
   &.is-hidden {
-    @include set-invisible;
+    transform: translateY(-10px);
+    display: none;
     overflow: hidden;
-  }
-}
-
-@include media-breakpoint-down(xs) {
-  .navbar-gitlab {
-    li.dropdown {
-      position: static;
-
-      &.user-counter {
-        margin-left: 8px !important;
-
-        > a {
-          padding: 0 4px !important;
-        }
-      }
-    }
-  }
-
-  header.navbar-gitlab .dropdown {
-    .dropdown-menu {
-      width: 100%;
-      min-width: 100%;
-    }
-  }
-
-  header.navbar-gitlab-new .header-content .dropdown {
-    .dropdown-menu {
-      left: 0;
-      min-width: 100%;
-    }
-  }
-}
-
-.frequent-items-dropdown-container {
-  display: flex;
-  flex-direction: row;
-  height: $grid-size * 40;
-
-  .frequent-items-dropdown-content {
-    @include gl-pt-3;
-  }
-
-  .loading-animation {
-    color: $almost-black;
-  }
-
-  .frequent-items-dropdown-content {
-    position: relative;
-    width: 70%;
-  }
-
-  .section-header,
-  .frequent-items-list-container li.section-empty {
-    color: $gl-text-color-secondary;
-    font-size: $gl-font-size;
-  }
-
-  .frequent-items-list-container {
-    padding: 8px 0;
-    overflow-y: auto;
-
-    li.section-empty.section-failure {
-      color: $red-700;
-    }
-
-    .frequent-items-list-item-container a {
-      display: flex;
-    }
-  }
-
-  .section-header {
-    font-weight: 700;
-    margin-top: 8px;
-  }
-}
-
-.frequent-items-list-item-container {
-  .frequent-items-item-metadata-container {
-    display: flex;
-    flex-shrink: 0;
-    flex-direction: column;
-    justify-content: center;
-  }
-
-  .frequent-items-item-title,
-  .frequent-items-item-namespace {
-    max-width: 250px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .frequent-items-item-title {
-    font-size: $gl-font-size;
-    font-weight: 400;
-    line-height: 16px;
-  }
-
-  .frequent-items-item-namespace {
-    margin-top: 4px;
-    font-size: 12px;
-    line-height: 12px;
-    color: $gl-text-color-secondary;
-  }
-
-  @include media-breakpoint-down(xs) {
-    .frequent-items-item-metadata-container {
-      float: none;
-    }
-  }
-}
-
-.dropdown-content-faded-mask {
-  position: relative;
-
-  .dropdown-list {
-    max-height: $dropdown-max-height;
-    overflow-y: auto;
-    position: relative;
-  }
-
-  &::after {
-    height: $dropdown-fade-mask-height;
-    width: 100%;
-    position: absolute;
-    bottom: 0;
-    background: linear-gradient(to top, $white 0, rgba($white, 0));
-    transition: opacity $fade-mask-transition-duration $fade-mask-transition-curve;
-    content: '';
-    pointer-events: none;
-  }
-
-  &.fade-out::after {
-    opacity: 0;
   }
 }
 
@@ -995,17 +832,6 @@
   .label-item {
     padding: 8px 20px;
   }
-
-  .color-input-container {
-    .dropdown-label-color-preview {
-      border: 1px solid $gray-100;
-      border-right: 0;
-
-      &[style] {
-        border-color: transparent;
-      }
-    }
-  }
 }
 
 .bulk-update {
@@ -1035,7 +861,7 @@
 
 // This class won't be needed once we can add a prop for this in the GitLab UI component
 // https://gitlab.com/gitlab-org/gitlab-ui/-/issues/966
-.gl-new-dropdown {
+.gl-dropdown {
   .gl-dropdown-menu-wide {
     width: $gl-dropdown-width-wide;
   }
@@ -1043,8 +869,22 @@
 
 // This class won't be needed once we can add a prop for this in the GitLab UI component
 // https://gitlab.com/gitlab-org/gitlab-ui/-/issues/966
-.gl-new-dropdown.gl-dropdown-menu-full-width {
+.gl-dropdown.gl-dropdown-menu-full-width {
   .dropdown-menu {
     width: 100%;
   }
+}
+
+.group-namespace-dropdown .gl-new-dropdown-custom-toggle {
+  display: flex;
+  flex: auto;
+
+  .gl-button-text {
+    display: flex;
+    width: 100%;
+  }
+}
+
+.group-namespace-dropdown .gl-new-dropdown-item-text-wrapper {
+  word-break: break-word;
 }

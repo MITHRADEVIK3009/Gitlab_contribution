@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe CreateCommitSignatureWorker do
+RSpec.describe CreateCommitSignatureWorker, feature_category: :source_code_management do
   let(:project) { create(:project, :repository) }
   let(:commits) { project.repository.commits('HEAD', limit: 3).commits }
   let(:commit_shas) { commits.map(&:id) }
@@ -10,8 +10,8 @@ RSpec.describe CreateCommitSignatureWorker do
   let(:x509_commit) { instance_double(Gitlab::X509::Commit) }
 
   before do
-    allow(Project).to receive(:find_by).with(id: project.id).and_return(project)
-    allow(project).to receive(:commits_by).with(oids: commit_shas).and_return(commits)
+    allow(Project).to receive(:find_by).with({ id: project.id }).and_return(project)
+    allow(project).to receive(:commits_by).with({ oids: commit_shas }).and_return(commits)
   end
 
   subject { described_class.new.perform(commit_shas, project.id) }
@@ -143,7 +143,7 @@ RSpec.describe CreateCommitSignatureWorker do
       let(:type) { :X509 }
 
       it 'performs a single query for commit signatures' do
-        expect(X509CommitSignature).to receive(:by_commit_sha).with(commit_shas).once.and_return([])
+        expect(CommitSignatures::X509CommitSignature).to receive(:by_commit_sha).with(commit_shas).once.and_return([])
 
         subject
       end
@@ -153,7 +153,7 @@ RSpec.describe CreateCommitSignatureWorker do
       let(:type) { :PGP }
 
       it 'performs a single query for commit signatures' do
-        expect(GpgSignature).to receive(:by_commit_sha).with(commit_shas).once.and_return([])
+        expect(CommitSignatures::GpgSignature).to receive(:by_commit_sha).with(commit_shas).once.and_return([])
 
         subject
       end

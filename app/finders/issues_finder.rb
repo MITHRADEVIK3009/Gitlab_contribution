@@ -11,83 +11,80 @@
 #     state: 'opened' or 'closed' or 'all'
 #     group_id: integer
 #     project_id: integer
-#     milestone_title: string
+#     milestone_title: string (cannot be simultaneously used with milestone_wildcard_id)
+#     milestone_wildcard_id: 'none', 'any', 'upcoming', 'started' (cannot be simultaneously used with milestone_title)
 #     assignee_id: integer
+#     closed_by_id: integer
 #     search: string
 #     in: 'title', 'description', or a string joining them with comma
 #     label_name: string
 #     sort: string
 #     my_reaction_emoji: string
-#     public_only: boolean
 #     due_date: date or '0', '', 'overdue', 'week', or 'month'
+#     due_after: datetime
+#     due_before: datetime
 #     created_after: datetime
 #     created_before: datetime
 #     updated_after: datetime
 #     updated_before: datetime
 #     confidential: boolean
-#     issue_types: array of strings (one of Issue.issue_types)
+#     issue_types: array of strings (one of WorkItems::Type.base_types)
 #
 class IssuesFinder < IssuableFinder
-  CONFIDENTIAL_ACCESS_LEVEL = Gitlab::Access::REPORTER
+  extend ::Gitlab::Utils::Override
 
   def self.scalar_params
     @scalar_params ||= super + [:due_date]
   end
 
-  # rubocop: disable CodeReuse/ActiveRecord
   def klass
-    Issue.includes(:author)
+    Issue
   end
-  # rubocop: enable CodeReuse/ActiveRecord
 
   def params_class
     self.class.const_get(:Params, false)
   end
 
-  # rubocop: disable CodeReuse/ActiveRecord
-  def with_confidentiality_access_check
-    return Issue.all if params.user_can_see_all_confidential_issues?
-
-    # If already filtering by assignee we can skip confidentiality since a user
-    # can always see confidential issues assigned to them. This is just an
-    # optimization since a very common usecase of this Finder is to load the
-    # count of issues assigned to the user for the header bar.
-    return Issue.all if current_user && assignee_filter.includes_user?(current_user)
-
-    return Issue.where('issues.confidential IS NOT TRUE') if params.user_cannot_see_confidential_issues?
-
-    Issue.where('
-      issues.confidential IS NOT TRUE
-      OR (issues.confidential = TRUE
-        AND (issues.author_id = :user_id
-          OR EXISTS (SELECT TRUE FROM issue_assignees WHERE user_id = :user_id AND issue_id = issues.id)
-          OR EXISTS (:authorizations)))',
-      user_id: current_user.id,
-      authorizations: current_user.authorizations_for_projects(min_access_level: CONFIDENTIAL_ACCESS_LEVEL, related_project_column: "issues.project_id"))
-  end
-  # rubocop: enable CodeReuse/ActiveRecord
-
   private
-
-  def init_collection
-    if params.public_only?
-      Issue.public_only
-    else
-      with_confidentiality_access_check
-    end
-  end
 
   def filter_items(items)
     issues = super
     issues = by_due_date(issues)
+    issues = by_due_after_or_before(issues)
     issues = by_confidential(issues)
     by_issue_types(issues)
   end
 
-  def by_confidential(items)
-    return items if params[:confidential].nil?
+  # Negates all params found in `negatable_params`
+  def filter_negated_items(items)
+    issues = super
+    by_negated_issue_types(issues)
+  end
 
-    params[:confidential] ? items.confidential_only : items.public_only
+  override :filter_by_full_text_search
+  def filter_by_full_text_search(items)
+    # This project condition is used as a hint to PG about the partitions that need searching
+    # because the search data is partitioned by project.
+    # In certain cases, like the recent items search, the query plan is much better without this condition.
+    return super if params[:skip_full_text_search_project_condition].present?
+
+    super.with_projects_matching_search_data
+  end
+
+  def by_confidential(items)
+    Issues::ConfidentialityFilter.new(
+      current_user: current_user,
+      params: original_params,
+      parent: params.parent,
+      assignee_filter: assignee_filter
+    ).filter(items)
+  end
+
+  def by_due_after_or_before(items)
+    items = items.due_after(params[:due_after]) if params[:due_after].present?
+    items = items.due_before(params[:due_before]) if params[:due_before].present?
+
+    items
   end
 
   def by_due_date(items)
@@ -95,8 +92,14 @@ class IssuesFinder < IssuableFinder
 
     if params.filter_by_no_due_date?
       items.without_due_date
+    elsif params.filter_by_any_due_date?
+      items.with_due_date
     elsif params.filter_by_overdue?
       items.due_before(Date.today)
+    elsif params.filter_by_due_today?
+      items.due_today
+    elsif params.filter_by_due_tomorrow?
+      items.due_tomorrow
     elsif params.filter_by_due_this_week?
       items.due_between(Date.today.beginning_of_week, Date.today.end_of_week)
     elsif params.filter_by_due_this_month?
@@ -111,9 +114,16 @@ class IssuesFinder < IssuableFinder
   def by_issue_types(items)
     issue_type_params = Array(params[:issue_types]).map(&:to_s)
     return items if issue_type_params.blank?
-    return Issue.none unless (Issue.issue_types.keys & issue_type_params).sort == issue_type_params.sort
+    return klass.none unless (WorkItems::Type.base_types.keys & issue_type_params).sort == issue_type_params.sort
 
     items.with_issue_type(params[:issue_types])
+  end
+
+  def by_negated_issue_types(items)
+    issue_type_params = Array(not_params[:issue_types]).map(&:to_s) & WorkItems::Type.base_types.keys
+    return items if issue_type_params.blank?
+
+    items.without_issue_type(issue_type_params)
   end
 end
 

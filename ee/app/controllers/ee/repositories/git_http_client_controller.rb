@@ -8,6 +8,10 @@ module EE
       # This module is responsible for determining if an incoming Geo secondary
       # bound HTTP request should be redirected to the Primary.
       #
+      # How? When #geo_redirect? returns true, we return a call to the push_to_secondary
+      # API on the same host. This call will be intercepted by workhorse, and proxied
+      # to the primary node.
+      #
       # Why?  A secondary is not allowed to perform any write actions, so any
       # request of this type needs to be sent through to the Primary.  By
       # redirecting within code, we allow clients to git pull/push using their
@@ -34,15 +38,28 @@ module EE
       #   * POST  /namespace/repo.git/info/lfs/objects/batch (and we examine
       #     params[:operation] to ensure we're dealing with an upload request)
       #
+      # Redirects can be disabled by setting http.followRedirects to false in
+      # the git config. If this is set, requests to an out of date secondary repository will error.
+      #
       # For more detail, see the following links:
       #
       # git: https://git-scm.com/book/en/v2/Git-Internals-Transfer-Protocols
       # git-lfs: https://github.com/git-lfs/git-lfs/blob/master/docs/api
+      # git-config: https://git-scm.com/docs/git-config#Documentation/git-config.txt-httpfollowRedirects
       #
+
       prepended do
         prepend_before_action do
-          redirect_to(geo_primary_full_url) if geo_redirect?
+          redirect_to(geo_redirect_path) if geo_redirect?
         end
+
+        # Order of ActionController filters are important. IP must be set prior
+        # to using it in IpRestriction::Enforcer.
+        # However, Repositories::GitHttpClientController#authenticate_user
+        # (triggered via a controller filter) evaluates policies before setting
+        # the IP. The evaluated policies are cached, so IP enforcement is not
+        # checked anymore - even if IP is set at this point.
+        prepend_around_action :set_current_ip_address
       end
 
       private
@@ -51,15 +68,15 @@ module EE
         attr_reader :controller_name, :action_name
 
         CONTROLLER_AND_ACTIONS_TO_REDIRECT = {
-          'git_http' => %w{git_receive_pack},
-          'lfs_locks_api' => %w{create unlock verify}
+          'git_http' => %w[git_receive_pack]
         }.freeze
 
-        def initialize(project, controller_name, action_name, service)
+        def initialize(project, controller_name, action_name, service, synchronous_request_required)
           @project = project
           @controller_name = controller_name
           @action_name = action_name
           @service = service
+          @synchronous_request_required = synchronous_request_required
         end
 
         def match?(c_name, a_name)
@@ -70,18 +87,18 @@ module EE
           !!CONTROLLER_AND_ACTIONS_TO_REDIRECT[controller_name]&.include?(action_name) ||
             git_receive_pack_request? ||
             redirect_to_avoid_enumeration? ||
-            not_yet_replicated_redirect?
+            out_of_date_redirect?
         end
 
-        def not_yet_replicated_redirect?
+        def out_of_date_redirect?
           return false unless project
 
-          git_upload_pack_request? && !::Geo::ProjectRegistry.repository_replicated_for?(project.id)
+          git_upload_pack_request? && repository_out_of_date?(project)
         end
 
         private
 
-        attr_reader :project, :service
+        attr_reader :project, :service, :synchronous_request_required
 
         # Examples:
         #
@@ -128,16 +145,25 @@ module EE
         def redirect_to_avoid_enumeration?
           project.nil?
         end
+
+        def repository_out_of_date?(project)
+          ::Geo::ProjectRepositoryRegistry.repository_out_of_date?(project.id, synchronous_request_required)
+        end
       end
 
       class GeoGitLFSHelper
         MINIMUM_GIT_LFS_VERSION = '2.4.2'
 
-        def initialize(project, geo_route_helper, operation, current_version)
+        # param [String] operation the operation to perform
+        # param [Array] objects the objects to work with
+        # See the git-lfs docs for a detailed explanation
+        # https://github.com/git-lfs/git-lfs/blob/main/docs/api/batch.md#requests
+        def initialize(project, geo_route_helper, operation, current_version, objects = {})
           @project = project
           @geo_route_helper = geo_route_helper
           @operation = operation
           @current_version = current_version
+          @objects = objects
         end
 
         def incorrect_version_response
@@ -150,7 +176,7 @@ module EE
 
         def redirect?
           return true if batch_upload?
-          return true if not_yet_replicated_redirect?
+          return true if out_of_date_redirect?
 
           false
         end
@@ -163,7 +189,7 @@ module EE
 
         private
 
-        attr_reader :project, :geo_route_helper, :operation, :current_version
+        attr_reader :project, :geo_route_helper, :operation, :current_version, :objects
 
         def incorrect_version_message
           translation = _("You need git-lfs version %{min_git_lfs_version} (or greater) to continue. Please visit https://git-lfs.github.com")
@@ -182,14 +208,16 @@ module EE
           batch_request? && operation == 'download'
         end
 
-        def transfer_download?
-          geo_route_helper.match?('lfs_storage', 'download')
-        end
-
-        def not_yet_replicated_redirect?
+        def out_of_date_redirect?
           return false unless project
 
-          (batch_download? || transfer_download?) && !::Geo::ProjectRegistry.repository_replicated_for?(project.id)
+          batch_download? && batch_out_of_date?
+        end
+
+        # Returns false if any of the objects in the batch request are not synced to the secondary
+        def batch_out_of_date?
+          requested_oids = objects.pluck(:oid) # rubocop:disable CodeReuse/ActiveRecord -- objects is not a type of ActiveRecord
+          !::Geo::LfsObjectRegistry.oids_synced?(requested_oids)
         end
 
         def wanted_version
@@ -198,12 +226,12 @@ module EE
       end
 
       def geo_route_helper
-        @geo_route_helper ||= GeoRouteHelper.new(project, controller_name, action_name, params[:service])
+        @geo_route_helper ||= GeoRouteHelper.new(project, controller_name, action_name, params[:service], synchronous_request_required?)
       end
 
       def geo_git_lfs_helper
         # params[:operation] explained: https://github.com/git-lfs/git-lfs/blob/master/docs/api/batch.md#requests
-        @geo_git_lfs_helper ||= GeoGitLFSHelper.new(project, geo_route_helper, params[:operation], request.headers['User-Agent'])
+        @geo_git_lfs_helper ||= GeoGitLFSHelper.new(project, geo_route_helper, params[:operation], request.headers['User-Agent'], params[:objects])
       end
 
       def geo_request_fullpath_for_primary
@@ -211,16 +239,8 @@ module EE
         request.fullpath.sub(relative_url_root, '')
       end
 
-      def geo_primary_full_url
-        path = if geo_route_helper.not_yet_replicated_redirect?
-                 # git clone/pull
-                 geo_request_fullpath_for_primary
-               else
-                 # git push
-                 File.join(geo_secondary_referrer_path_prefix, geo_request_fullpath_for_primary)
-               end
-
-        ::Gitlab::Utils.append_path(::Gitlab::Geo.primary_node.internal_url, path)
+      def geo_redirect_path
+        File.join(geo_secondary_referrer_path_prefix, geo_request_fullpath_for_primary)
       end
 
       def geo_secondary_referrer_path_prefix
@@ -243,6 +263,11 @@ module EE
         end
 
         false
+      end
+
+      # If this request comes from a gitlab runner, allow some checks that are synchronous
+      def synchronous_request_required?
+        !!request.headers['user-agent']&.include?('gitlab-runner')
       end
     end
   end

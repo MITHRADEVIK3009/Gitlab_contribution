@@ -1,20 +1,28 @@
-import dateFormat from 'dateformat';
-import { isNumber } from 'lodash';
 import { dateFormats } from '~/analytics/shared/constants';
-import { OVERVIEW_STAGE_ID, PAGINATION_TYPE } from '~/cycle_analytics/constants';
-import { pathNavigationData as basePathNavigationData } from '~/cycle_analytics/store/getters';
-import { filterStagesByHiddenStatus } from '~/cycle_analytics/utils';
+import { OVERVIEW_STAGE_ID } from '~/analytics/cycle_analytics/constants';
+import { filterStagesByHiddenStatus } from '~/analytics/cycle_analytics/utils';
+import {
+  pathNavigationData as basePathNavigationData,
+  paginationParams as basePaginationParams,
+} from '~/analytics/cycle_analytics/store/getters';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
-import httpStatus from '~/lib/utils/http_status';
+import dateFormat from '~/lib/dateformat';
+import { HTTP_STATUS_FORBIDDEN } from '~/lib/utils/http_status';
 import { filterToQueryObject } from '~/vue_shared/components/filtered_search_bar/filtered_search_utils';
 import { DEFAULT_VALUE_STREAM_ID, OVERVIEW_STAGE_CONFIG } from '../constants';
+import { NAMESPACE_TYPES } from '../../../vue_shared/components/runner_tags_dropdown/constants';
 
-export const hasNoAccessError = (state) => state.errorCode === httpStatus.FORBIDDEN;
+export const isProjectNamespace = ({ namespace }) =>
+  Boolean(namespace.type?.toLowerCase() === NAMESPACE_TYPES.PROJECT);
+
+export const namespacePath = ({ namespace }) => namespace?.fullPath || null;
+
+export const hasNoAccessError = (state) => state.errorCode === HTTP_STATUS_FORBIDDEN;
+
+export const hasValueStreams = ({ valueStreams }) => Boolean(valueStreams?.length);
 
 export const currentValueStreamId = ({ selectedValueStream }) =>
   selectedValueStream?.id || DEFAULT_VALUE_STREAM_ID;
-
-export const currentGroupPath = ({ currentGroup }) => currentGroup?.fullPath || null;
 
 export const selectedProjectIds = ({ selectedProjects }) =>
   selectedProjects?.map(({ id }) => getIdFromGraphQLId(id)) || [];
@@ -39,25 +47,17 @@ export const cycleAnalyticsRequestParams = (state, getters) => {
   });
 
   return {
-    project_ids: getters.selectedProjectIds,
+    project_ids: getters.selectedProjectIds?.length ? getters.selectedProjectIds : null,
     created_after: createdAfter ? dateFormat(createdAfter, dateFormats.isoDate) : null,
     created_before: createdBefore ? dateFormat(createdBefore, dateFormats.isoDate) : null,
     ...filterBarQuery,
   };
 };
 
-export const paginationParams = ({ pagination: { page, sort, direction } }) => ({
-  pagination: PAGINATION_TYPE,
-  sort,
-  direction,
-  page,
-});
+export const paginationParams = basePaginationParams;
 
 export const hiddenStages = ({ stages }) => filterStagesByHiddenStatus(stages);
 export const activeStages = ({ stages }) => filterStagesByHiddenStatus(stages, false);
-
-export const enableCustomOrdering = ({ stages, errorSavingStageOrder }) =>
-  stages.some((stage) => isNumber(stage.id)) && !errorSavingStageOrder;
 
 export const customStageFormActive = ({ isCreatingCustomStage, isEditingCustomStage }) =>
   Boolean(isCreatingCustomStage || isEditingCustomStage);

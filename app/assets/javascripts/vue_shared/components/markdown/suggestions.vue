@@ -1,7 +1,8 @@
+<!-- eslint-disable vue/multi-word-component-names -->
 <script>
-import { GlSafeHtmlDirective as SafeHtml } from '@gitlab/ui';
 import Vue from 'vue';
-import createFlash from '~/flash';
+import SafeHtml from '~/vue_shared/directives/safe_html';
+import { createAlert } from '~/alert';
 import { __ } from '~/locale';
 import SuggestionDiff from './suggestion_diff.vue';
 
@@ -40,12 +41,18 @@ export default {
     },
     defaultCommitMessage: {
       type: String,
-      required: true,
+      required: false,
+      default: null,
     },
     suggestionsCount: {
       type: Number,
       required: false,
       default: 0,
+    },
+    failedToLoadMetadata: {
+      type: Boolean,
+      required: false,
+      default: false,
     },
   },
   data() {
@@ -60,6 +67,9 @@ export default {
     noteHtml() {
       this.reset();
     },
+    failedToLoadMetadata() {
+      this.reset();
+    },
   },
   mounted() {
     this.renderSuggestions();
@@ -67,6 +77,10 @@ export default {
   beforeDestroy() {
     if (this.suggestionsWatch) {
       this.suggestionsWatch();
+    }
+
+    if (this.defaultCommitMessageWatch) {
+      this.defaultCommitMessageWatch();
     }
   },
   methods: {
@@ -79,7 +93,7 @@ export default {
       const suggestionElements = container.querySelectorAll('.js-render-suggestion');
 
       if (this.lineType === 'old') {
-        createFlash({
+        createAlert({
           message: __('Unable to apply suggestions to a deleted line.'),
           parent: this.$el,
         });
@@ -101,6 +115,7 @@ export default {
         helpPagePath,
         defaultCommitMessage,
         suggestionsCount,
+        failedToLoadMetadata,
       } = this;
       const suggestion =
         suggestions && suggestions[suggestionIndex] ? suggestions[suggestionIndex] : {};
@@ -111,8 +126,9 @@ export default {
           suggestion,
           batchSuggestionsInfo,
           helpPagePath,
-          defaultCommitMessage,
+          defaultCommitMessage: defaultCommitMessage || '',
           suggestionsCount,
+          failedToLoadMetadata,
         },
       });
 
@@ -123,12 +139,16 @@ export default {
         suggestionDiff.suggestionsCount = this.suggestionsCount;
       });
 
+      this.defaultCommitMessageWatch = this.$watch('defaultCommitMessage', () => {
+        suggestionDiff.defaultCommitMessage = this.defaultCommitMessage;
+      });
+
       suggestionDiff.$on('apply', ({ suggestionId, callback, message }) => {
         this.$emit('apply', { suggestionId, callback, flashContainer: this.$el, message });
       });
 
-      suggestionDiff.$on('applyBatch', () => {
-        this.$emit('applyBatch', { flashContainer: this.$el });
+      suggestionDiff.$on('applyBatch', (message) => {
+        this.$emit('applyBatch', { message, flashContainer: this.$el });
       });
 
       suggestionDiff.$on('addToBatch', (suggestionId) => {
@@ -145,6 +165,7 @@ export default {
       // resets the container HTML (replaces it with the updated noteHTML)
       // calls `renderSuggestions` once the updated noteHTML is added to the DOM
 
+      // eslint-disable-next-line no-unsanitized/property
       this.$refs.container.innerHTML = this.noteHtml;
       this.isRendered = false;
       this.renderSuggestions();
@@ -156,7 +177,13 @@ export default {
 
 <template>
   <div>
-    <div class="flash-container js-suggestions-flash"></div>
-    <div v-show="isRendered" ref="container" v-safe-html="noteHtml" class="md"></div>
+    <div class="flash-container js-suggestions-flash gl-whitespace-pre-line"></div>
+    <div
+      v-show="isRendered"
+      ref="container"
+      v-safe-html="noteHtml"
+      data-testid="suggestions-container"
+      class="md suggestions"
+    ></div>
   </div>
 </template>

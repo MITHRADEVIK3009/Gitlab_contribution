@@ -1,107 +1,148 @@
 ---
 stage: Create
 group: Source Code
-info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/engineering/ux/technical-writing/#assignments
-description: 'This article describes how to install Git on macOS, Ubuntu Linux and Windows.'
-type: howto
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+description: "How to install Git on your local machine."
 ---
 
-# Installing Git **(FREE)**
+# Install Git
 
-To begin contributing to GitLab projects,
-you must install the Git client on your computer.
+To contribute to GitLab projects, you must download and install the Git client on your local machine.
+This page explains how to install and configure Git on macOS and Ubuntu Linux.
 
-This article shows you how to install Git on macOS, Ubuntu Linux and Windows.
+For information on downloading and installing Git on other operating systems, see the
+[official Git website](https://git-scm.com/downloads).
 
-Information on [installing Git](https://git-scm.com/book/en/v2/Getting-Started-Installing-Git)
-is also available at the official Git website.
+After you install and configure Git, [generate and add an SSH key pair](../../../user/ssh.md#generate-an-ssh-key-pair)
+to your GitLab account. GitLab uses the SSH protocol to securely communicate with Git.
+With SSH, you can authenticate to the GitLab remote server without entering your username and password each time.
 
-## Install Git on macOS using the Homebrew package manager
+## Install and update Git
 
-Although you can use the version of Git shipped with macOS or install the latest
-version of Git on macOS by downloading it from the project website, we recommend
-installing Git with Homebrew to get access to an extensive selection of
-dependency-managed libraries and applications.
+::Tabs
 
-If you don't need access to any additional development libraries or don't have
-approximately 15 GB of available disk space for Xcode and Homebrew, use one of
-the previously mentioned methods.
+:::TabTitle macOS
 
-### Installing Xcode
+Though a version of Git is supplied by macOS, you should install the latest version of Git. A common way to
+install Git is with [Homebrew](https://brew.sh/index.html).
 
-To build dependencies, Homebrew needs the XCode Command Line Tools. Install
-it by running in your terminal:
+To install the latest version of Git on macOS with Homebrew:
 
-```shell
-xcode-select --install
-```
+1. If you've never installed Homebrew before, follow the
+   [Homebrew installation instructions](https://brew.sh/index.html).
+1. In a terminal, install Git by running `brew install git`.
+1. Verify that Git works on your local machine:
 
-Click **Install** to download and install it. Alternatively, you can install
-the entire [XCode](https://developer.apple.com/xcode/) package through the
-macOS App Store.
+   ```shell
+   git --version
+   ```
 
-### Installing Homebrew
-
-With Xcode installed, browse to the [Homebrew website](https://brew.sh/index.html)
-for the official Homebrew installation instructions.
-
-### Installing Git via Homebrew
-
-With Homebrew installed, you are now ready to install Git.
-Open a terminal and enter the following command:
+Keep Git up to date by periodically running the following command:
 
 ```shell
-brew install git
+brew update && brew upgrade git
 ```
 
-Congratulations! You should now have Git installed via Homebrew.
+:::TabTitle Ubuntu Linux
 
-To verify that Git works on your system, run:
+Though a version of Git is supplied by Ubuntu, you should install the latest version of Git. The latest version is
+available using a Personal Package Archive (PPA).
+
+To install the latest version of Git on Ubuntu Linux with a PPA:
+
+1. In a terminal, configure the required PPA, update the list of Ubuntu packages, and install `git`:
+
+   ```shell
+   sudo apt-add-repository ppa:git-core/ppa
+   sudo apt-get update
+   sudo apt-get install git
+   ```
+
+1. Verify that Git works on your local machine:
+
+   ```shell
+   git --version
+   ```
+
+Keep Git up to date by periodically running the following command:
 
 ```shell
-git --version
+sudo apt-get update && sudo apt-get install git
 ```
 
-Next, read our article on [adding an SSH key to GitLab](../../../ssh/index.md).
+::EndTabs
 
-## Install Git on Ubuntu Linux
+## Configure Git
 
-On Ubuntu and other Linux operating systems
-it is recommended to use the built-in package manager to install Git.
+To start using Git from your local machine, you must enter your credentials
+to identify yourself as the author of your work.
 
-Open a terminal and enter the following commands
-to install the latest Git from the official Git maintained package archives:
+You can configure your Git identity locally or globally:
+
+- Locally: Use for the current project only.
+- Globally: Use for all current and future projects.
+
+::Tabs
+
+:::TabTitle Local setup
+
+Configure your Git identity locally to use it for the current project only.
+
+The full name and email address should match the ones you use in GitLab.
+
+1. In your terminal, add your full name. For example:
+
+   ```shell
+   git config --local user.name "Alex Smith"
+   ```
+
+1. Add your email address. For example:
+
+   ```shell
+   git config --local user.email "your_email_address@example.com"
+   ```
+
+1. To check the configuration, run:
+
+   ```shell
+   git config --local --list
+   ```
+
+:::TabTitle Global setup
+
+Configure your Git identity globally to use it for all current and future projects on your machine.
+
+The full name and email address should match the ones you use in GitLab.
+
+1. In your terminal, add your full name. For example:
+
+   ```shell
+   git config --global user.name "Sidney Jones"
+   ```
+
+1. Add your email address. For example:
+
+   ```shell
+   git config --global user.email "your_email_address@example.com"
+   ```
+
+1. To check the configuration, run:
+
+   ```shell
+   git config --global --list
+   ```
+
+::EndTabs
+
+### Check Git configuration settings
+
+To check your configured Git settings, run:
 
 ```shell
-sudo apt-add-repository ppa:git-core/ppa
-sudo apt-get update
-sudo apt-get install git
+git config user.name && git config user.email
 ```
 
-Congratulations! You should now have Git installed via the Ubuntu package manager.
+## Related topics
 
-To verify that Git works on your system, run:
-
-```shell
-git --version
-```
-
-Next, read our article on [adding an SSH key to GitLab](../../../ssh/index.md).
-
-## Installing Git on Windows from the Git website
-
-Open the [Git website](https://git-scm.com/) and download and install Git for Windows.
-
-Next, read our article on [adding an SSH key to GitLab](../../../ssh/index.md).
-
-<!-- ## Troubleshooting
-
-Include any troubleshooting steps that you can foresee. If you know beforehand what issues
-one might have when setting this up, or when something is changed, or on upgrading, it's
-important to describe those, too. Think of things that may go wrong and include them here.
-This is important to minimize requests for support, and to avoid doc comments with
-questions that you know someone might ask.
-
-Each scenario can be a third-level heading, e.g. `### Getting error message X`.
-If you have none to add when creating a doc, leave this section in place
-but commented out to help encourage others to add to it in the future. -->
+- [Git configuration documentation](https://git-scm.com/book/en/v2/Customizing-Git-Git-Configuration)
+- [Use SSH keys to communicate with GitLab](../../../user/ssh.md)

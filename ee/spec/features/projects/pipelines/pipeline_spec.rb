@@ -2,15 +2,13 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Pipeline', :js do
+RSpec.describe 'Pipeline', :js, feature_category: :continuous_integration do
   let_it_be(:user) { create(:user) }
   let_it_be(:namespace) { create(:namespace) }
   let_it_be(:project, reload: true) { create(:project, :repository, namespace: namespace) }
 
   before do
-    stub_feature_flags(graphql_pipeline_details_users: false)
     sign_in(user)
-
     project.add_developer(user)
   end
 
@@ -31,155 +29,157 @@ RSpec.describe 'Pipeline', :js do
         create_link(pipeline, downstream_pipeline)
       end
 
-      context 'when :graphql_pipeline_details flag is on' do
-        context 'expands the upstream pipeline on click' do
-          it 'renders upstream pipeline' do
-            subject
-
-            expect(page).to have_content(upstream_pipeline.id)
-            expect(page).to have_content(upstream_pipeline.project.name)
-          end
-
-          it 'expands the upstream on click' do
-            subject
-
-            page.find(".js-pipeline-expand-#{upstream_pipeline.id}").click
-            wait_for_requests
-            expect(page).to have_selector("#pipeline-links-container-#{upstream_pipeline.id}")
-          end
-
-          it 'closes the expanded upstream on click' do
-            subject
-
-            # open
-            page.find(".js-pipeline-expand-#{upstream_pipeline.id}").click
-            wait_for_requests
-
-            # close
-            page.find(".js-pipeline-expand-#{upstream_pipeline.id}").click
-
-            expect(page).not_to have_selector("#pipeline-links-container-#{upstream_pipeline.id}")
-          end
-        end
-
-        it 'renders downstream pipeline' do
+      context 'expands the upstream pipeline on click' do
+        it 'renders upstream pipeline' do
           subject
 
-          expect(page).to have_content(downstream_pipeline.id)
-          expect(page).to have_content(downstream_pipeline.project.name)
+          expect(page).to have_content(upstream_pipeline.id)
+          expect(page).to have_content(upstream_pipeline.project.name)
         end
 
-        context 'expands the downstream pipeline on click' do
-          it 'expands the downstream on click' do
-            subject
+        it 'expands the upstream on click' do
+          subject
 
-            page.find(".js-pipeline-expand-#{downstream_pipeline.id}").click
-            wait_for_requests
-            expect(page).to have_selector("#pipeline-links-container-#{downstream_pipeline.id}")
-          end
+          page.find(".js-pipeline-expand-#{upstream_pipeline.id}").click
+          wait_for_requests
+          expect(page).to have_selector("#pipeline-links-container-#{upstream_pipeline.id}")
+        end
 
-          it 'closes the expanded downstream on click' do
-            subject
+        it 'closes the expanded upstream on click' do
+          subject
 
-            # open
-            page.find(".js-pipeline-expand-#{downstream_pipeline.id}").click
-            wait_for_requests
+          # open
+          page.find(".js-pipeline-expand-#{upstream_pipeline.id}").click
+          wait_for_requests
 
-            # close
-            page.find(".js-pipeline-expand-#{downstream_pipeline.id}").click
+          # close
+          page.find(".js-pipeline-expand-#{upstream_pipeline.id}").click
 
-            expect(page).not_to have_selector("#pipeline-links-container-#{downstream_pipeline.id}")
-          end
+          expect(page).not_to have_selector("#pipeline-links-container-#{upstream_pipeline.id}")
         end
       end
 
-      # remove when :graphql_pipeline_details flag is removed
-      # https://gitlab.com/gitlab-org/gitlab/-/issues/299112
-      context 'when :graphql_pipeline_details flag is off' do
-        before do
-          stub_feature_flags(graphql_pipeline_details: false)
-          stub_feature_flags(graphql_pipeline_details_users: false)
+      it 'renders downstream pipeline' do
+        subject
+
+        expect(page).to have_content(downstream_pipeline.id)
+        expect(page).to have_content(downstream_pipeline.project.name)
+      end
+
+      context 'expands the downstream pipeline on click' do
+        it 'expands the downstream on click' do
+          subject
+
+          page.find(".js-pipeline-expand-#{downstream_pipeline.id}").click
+          wait_for_requests
+          expect(page).to have_selector("#pipeline-links-container-#{downstream_pipeline.id}")
         end
 
-        context 'expands the upstream pipeline on click' do
-          it 'expands the upstream on click' do
-            subject
-            page.find(".js-pipeline-expand-#{upstream_pipeline.id}").click
-            wait_for_requests
-            expect(page).to have_selector(".js-upstream-pipeline-#{upstream_pipeline.id}")
-          end
+        it 'closes the expanded downstream on click' do
+          subject
 
-          it 'closes the expanded upstream on click' do
-            subject
+          # open
+          page.find(".js-pipeline-expand-#{downstream_pipeline.id}").click
+          wait_for_requests
 
-            # open
-            page.find(".js-pipeline-expand-#{upstream_pipeline.id}").click
-            wait_for_requests
+          # close
+          page.find(".js-pipeline-expand-#{downstream_pipeline.id}").click
 
-            # close
-            page.find(".js-pipeline-expand-#{upstream_pipeline.id}").click
-
-            expect(page).not_to have_selector(".js-upstream-pipeline-#{upstream_pipeline.id}")
-          end
-        end
-
-        context 'expands the downstream pipeline on click' do
-          it 'expands the downstream on click' do
-            subject
-
-            page.find(".js-pipeline-expand-#{downstream_pipeline.id}").click
-            wait_for_requests
-            expect(page).to have_selector(".js-downstream-pipeline-#{downstream_pipeline.id}")
-          end
-
-          it 'closes the expanded downstream on click' do
-            subject
-
-            # open
-            page.find(".js-pipeline-expand-#{downstream_pipeline.id}").click
-            wait_for_requests
-
-            # close
-            page.find(".js-pipeline-expand-#{downstream_pipeline.id}").click
-
-            expect(page).not_to have_selector(".js-downstream-pipeline-#{downstream_pipeline.id}")
-          end
+          expect(page).not_to have_selector("#pipeline-links-container-#{downstream_pipeline.id}")
         end
       end
     end
 
-    context 'when :ci_require_credit_card_on_free_plan flag is on' do
-      before do
-        allow(::Gitlab).to receive(:com?).and_return(true)
-        create(:gitlab_subscription, namespace: namespace, hosted_plan: create(:free_plan))
+    describe 'identity verification requirement', :saas do
+      include IdentityVerificationHelpers
 
-        stub_feature_flags(ci_require_credit_card_on_free_plan: true)
+      let_it_be(:user) { create(:user, :identity_verification_eligible) }
+
+      before do
+        stub_saas_features(identity_verification: true)
       end
 
-      context 'on free plan' do
-        it 'does not show an alert to verify an account with a credit card' do
+      shared_examples 'does not show an alert prompting the user to verify their account' do
+        it 'does not show an alert prompting the user to verify their account' do
           subject
 
-          expect(page).not_to have_selector('[data-testid="creditCardValidationRequiredAlert"]')
+          expect(page).not_to have_content('Before you can run pipelines, we need to verify your account.')
+        end
+      end
+
+      it_behaves_like 'does not show an alert prompting the user to verify their account'
+
+      context 'when pipeline failed with user_not_verified status' do
+        let_it_be(:pipeline) do
+          create(
+            :ci_empty_pipeline,
+            project: project,
+            ref: 'master',
+            status: 'failed',
+            failure_reason: 'user_not_verified',
+            sha: project.commit.id,
+            user: user
+          )
         end
 
-        context 'when failed' do
-          let!(:pipeline) do
-            create(
-              :ci_empty_pipeline,
-              project: project,
-              ref: 'master',
-              status: 'failed',
-              failure_reason: 'user_not_verified',
-              sha: project.commit.id,
-              user: user
-            )
+        it 'prompts the user to verify their account', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/467777' do
+          subject
+
+          expect(page).to have_content('Before you can run pipelines, we need to verify your account.')
+
+          click_on 'Verify my account'
+
+          wait_for_requests
+
+          expect_to_see_identity_verification_page
+
+          solve_arkose_verify_challenge
+
+          verify_phone_number
+
+          click_link 'Next'
+
+          wait_for_requests
+
+          expect(page).not_to have_content('Before you can run pipelines, we need to verify your account.')
+        end
+      end
+    end
+
+    describe 'pipeline stats text' do
+      let_it_be_with_reload(:finished_pipeline) do
+        create(:ci_pipeline, :success, project: project,
+          ref: 'master', sha: project.commit.id, user: user)
+      end
+
+      before do
+        finished_pipeline.update!(started_at: "2023-01-01 01:01:05", created_at: "2023-01-01 01:01:01",
+          finished_at: "2023-01-01 01:01:10", duration: 9)
+      end
+
+      context 'pipeline has finished and has compute minutes' do
+        it 'shows pipeline compute minutes and time ago' do
+          allow_next_found_instance_of(Ci::Pipeline) do |pipeline|
+            allow(pipeline).to receive(:total_ci_minutes_consumed).and_return 25
           end
 
-          it 'shows an alert to verify an account with a credit card' do
-            subject
+          visit project_pipeline_path(project, finished_pipeline)
 
-            expect(page).to have_selector('[data-testid="creditCardValidationRequiredAlert"]')
+          within_testid('pipeline-header') do
+            expect(find_by_testid('compute-minutes')).to have_content("25")
+            expect(page).to have_selector('[data-testid="compute-minutes"]')
+            expect(page).to have_selector('[data-testid="pipeline-finished-time-ago"]')
+          end
+        end
+      end
+
+      context 'pipeline has not finished and does not have compute minutes' do
+        it 'does not show pipeline compute minutes and time ago' do
+          subject
+
+          within_testid('pipeline-header') do
+            expect(page).not_to have_selector('[data-testid="compute-minutes"]')
+            expect(page).not_to have_selector('[data-testid="pipeline-finished-time-ago"]')
           end
         end
       end
@@ -200,13 +200,13 @@ RSpec.describe 'Pipeline', :js do
         visit security_project_pipeline_path(project, pipeline)
       end
 
-      it 'shows jobs tab pane as active' do
+      it 'shows security tab pane as active' do
         expect(page).to have_content('Security')
-        expect(page).to have_css('#js-tab-security')
+        expect(page).to have_selector('[data-testid="security-tab"]')
       end
 
       it 'shows security dashboard' do
-        expect(page).to have_css('.js-security-dashboard-table')
+        expect(page).to have_css('[data-testid="pipeline-vulnerability-report"]')
       end
     end
 
@@ -216,8 +216,8 @@ RSpec.describe 'Pipeline', :js do
       end
 
       it 'displays the pipeline graph' do
-        expect(current_path).to eq(pipeline_path(pipeline))
-        expect(page).not_to have_css('#js-tab-security')
+        expect(page).to have_current_path(pipeline_path(pipeline), ignore_query: true)
+        expect(page).not_to have_selector('[data-testid="security-tab"]')
         expect(page).to have_selector('.js-pipeline-graph')
       end
     end
@@ -230,31 +230,41 @@ RSpec.describe 'Pipeline', :js do
       stub_licensed_features(license_scanning: true)
     end
 
-    context 'with a License Compliance artifact' do
+    context 'with CycloneDX artifacts' do
       before do
-        create(:ee_ci_build, :license_scanning, pipeline: pipeline)
+        create(:ee_ci_build, :cyclonedx, pipeline: pipeline)
+        create(:pm_package_version_license, :with_all_relations, name: "activesupport", purl_type: "gem",
+          version: "5.1.4", license_name: "MIT")
+        create(:pm_package_version_license, :with_all_relations, name: "github.com/sirupsen/logrus",
+          purl_type: "golang", version: "v1.4.2", license_name: "MIT")
+        create(:pm_package_version_license, :with_all_relations, name: "github.com/sirupsen/logrus",
+          purl_type: "golang", version: "v1.4.2", license_name: "BSD-3-Clause")
+        create(:pm_package_version_license, :with_all_relations, name: "org.apache.logging.log4j/log4j-api",
+          purl_type: "maven", version: "2.6.1", license_name: "BSD-3-Clause")
+        create(:pm_package_version_license, :with_all_relations, name: "yargs", purl_type: "npm", version: "11.1.0",
+          license_name: "unknown")
 
         visit licenses_project_pipeline_path(project, pipeline)
       end
 
-      it 'shows jobs tab pane as active' do
+      it 'shows license tab pane as active' do
         expect(page).to have_content('Licenses')
-        expect(page).to have_css('#js-tab-licenses')
-        expect(find('.js-licenses-counter')).to have_content('4')
+        expect(page).to have_selector('[data-testid="license-tab"]')
+        expect(find_by_testid('license-tab')).to have_content('4')
       end
 
-      it 'shows security report section' do
+      it 'shows security report section', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/375026' do
         expect(page).to have_content('Loading License Compliance report')
       end
     end
 
-    context 'without License Compliance artifact' do
+    context 'without CycloneDX artifacts' do
       before do
         visit licenses_project_pipeline_path(project, pipeline)
       end
 
       it 'displays the pipeline graph' do
-        expect(current_path).to eq(pipeline_path(pipeline))
+        expect(page).to have_current_path(pipeline_path(pipeline), ignore_query: true)
         expect(page).not_to have_content('Licenses')
         expect(page).to have_selector('.js-pipeline-graph')
       end
@@ -271,18 +281,33 @@ RSpec.describe 'Pipeline', :js do
         context 'with code quality artifact' do
           before do
             create(:ee_ci_build, :codequality, pipeline: pipeline)
-            visit codequality_report_project_pipeline_path(project, pipeline)
           end
 
-          it 'shows code quality tab pane as active, quality issue with link to file, and events for data tracking' do
-            expect(page).to have_content('Code Quality')
-            expect(page).to have_css('#js-tab-codequality')
+          context 'when navigating directly to the code quality tab' do
+            before do
+              visit codequality_report_project_pipeline_path(project, pipeline)
+            end
 
-            expect(page).to have_content('Method `new_array` has 12 arguments (exceeds 4 allowed). Consider refactoring.')
-            expect(find_link('foo.rb:10')[:href]).to end_with(project_blob_path(project, File.join(pipeline.commit.id, 'foo.rb')) + '#L10')
+            it_behaves_like 'an active code quality tab'
+          end
 
-            expect(page).to have_selector('[data-track-event="click_button"]')
-            expect(page).to have_selector('[data-track-label="get_codequality_report"]')
+          context 'when starting from the pipeline tab' do
+            before do
+              visit project_pipeline_path(project, pipeline)
+            end
+
+            it 'shows the code quality tab as inactive' do
+              expect(page).to have_content('Code Quality')
+              expect(page).not_to have_css('#js-tab-codequality')
+            end
+
+            context 'when the code quality tab is clicked' do
+              before do
+                click_link 'Code Quality'
+              end
+
+              it_behaves_like 'an active code quality tab'
+            end
           end
         end
 
@@ -311,6 +336,18 @@ RSpec.describe 'Pipeline', :js do
           expect(page).not_to have_content('Code Quality')
           expect(page).not_to have_css('#js-tab-codequality')
         end
+      end
+    end
+
+    shared_examples_for 'an active code quality tab' do
+      it 'shows code quality tab pane as active, quality issue with link to file, and events for data tracking' do
+        expect(page).to have_content('Code Quality')
+
+        expect(page).to have_content('Method `new_array` has 12 arguments (exceeds 4 allowed). Consider refactoring.')
+        expect(find_link('foo.rb:10')[:href]).to end_with(project_blob_path(project, File.join(pipeline.commit.id, 'foo.rb')) + '#L10')
+
+        expect(page).to have_selector('[data-track-action="click_button"]')
+        expect(page).to have_selector('[data-track-label="get_codequality_report"]')
       end
     end
 

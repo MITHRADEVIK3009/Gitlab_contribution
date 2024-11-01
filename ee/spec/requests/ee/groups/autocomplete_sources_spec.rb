@@ -2,14 +2,10 @@
 
 require 'spec_helper'
 
-RSpec.describe 'groups autocomplete' do
+RSpec.describe 'groups autocomplete', feature_category: :groups_and_projects do
   let_it_be(:user) { create(:user) }
-  let_it_be_with_reload(:group) { create(:group, :private) }
+  let_it_be_with_reload(:group) { create(:group, :private, developers: user) }
   let_it_be(:epic) { create(:epic, group: group) }
-
-  before_all do
-    group.add_developer(user)
-  end
 
   before do
     stub_licensed_features(epics: true)
@@ -23,8 +19,8 @@ RSpec.describe 'groups autocomplete' do
     let_it_be(:test_case) { create(:quality_test_case, project: project) }
 
     where(:issue_types, :expected) do
-      nil         | :test_case
-      ''          | :test_case
+      nil         | [:test_case, :epic]
+      ''          | [:test_case, :epic]
       'invalid'   | []
       'test_case' | :test_case
     end
@@ -71,9 +67,62 @@ RSpec.describe 'groups autocomplete' do
     end
   end
 
+  describe '#iterations', :freeze_time, feature_category: :team_planning do
+    let_it_be(:cadence) { create(:iterations_cadence, group: group) }
+    let_it_be(:open_iteration) { create(:iteration, iterations_cadence: cadence) }
+    let_it_be(:closed_iteration) { create(:iteration, :closed, iterations_cadence: cadence) }
+
+    context 'when iterations feature is disabled' do
+      before do
+        stub_licensed_features(iterations: false)
+      end
+
+      it 'returns 404 status' do
+        visit
+
+        expect(response).to have_gitlab_http_status(:not_found)
+      end
+    end
+
+    context 'when iterations feature is enabled' do
+      before do
+        stub_licensed_features(iterations: true)
+      end
+
+      describe '#iterations' do
+        it 'returns the correct response', :aggregate_failures do
+          iteration_json_response = {
+            'id' => open_iteration.id,
+            'title' => open_iteration.display_text,
+            'reference' => open_iteration.to_reference
+          }
+
+          visit
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response).to be_an(Array)
+          expect(json_response.count).to eq(1)
+          expect(json_response.first).to include(iteration_json_response)
+        end
+      end
+
+      it 'avoids N+1 queries', :use_sql_query_cache do
+        control = ActiveRecord::QueryRecorder.new(skip_cached: false) { visit }
+
+        create(:iteration, iterations_cadence: cadence)
+
+        expect { visit }.not_to exceed_all_query_limit(control)
+      end
+    end
+
+    def visit
+      get iterations_group_autocomplete_sources_path(group)
+    end
+  end
+
   describe '#vulnerabilities' do
     let_it_be_with_reload(:project) { create(:project, :private, group: group) }
-    let_it_be(:vulnerability) { create(:vulnerability, project: project) }
+    let_it_be(:vulnerability) { create(:vulnerability, :with_finding, project: project) }
 
     before do
       project.add_developer(user)

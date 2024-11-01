@@ -1,214 +1,357 @@
-import { GlDropdown, GlLoadingIcon, GlDropdownSectionHeader } from '@gitlab/ui';
-import { mount } from '@vue/test-utils';
-import MockAdapter from 'axios-mock-adapter';
-import { nextTick } from 'vue';
+import { GlCollapsibleListbox, GlButton } from '@gitlab/ui';
+import Vue, { nextTick } from 'vue';
+import VueApollo from 'vue-apollo';
+import waitForPromises from 'helpers/wait_for_promises';
 import { TEST_HOST } from 'spec/test_constants';
+import { formType } from '~/boards/constants';
 import BoardsSelector from '~/boards/components/boards_selector.vue';
-import axios from '~/lib/utils/axios_utils';
+import BoardForm from '~/boards/components/board_form.vue';
+import groupBoardsQuery from '~/boards/graphql/group_boards.query.graphql';
+import projectBoardsQuery from '~/boards/graphql/project_boards.query.graphql';
+import groupRecentBoardsQuery from '~/boards/graphql/group_recent_boards.query.graphql';
+import projectRecentBoardsQuery from '~/boards/graphql/project_recent_boards.query.graphql';
+import * as cacheUpdates from '~/boards/graphql/cache_updates';
+import { WORKSPACE_GROUP, WORKSPACE_PROJECT } from '~/issues/constants';
+import createMockApollo from 'helpers/mock_apollo_helper';
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
+import {
+  mockBoard,
+  mockGroupAllBoardsResponse,
+  mockProjectAllBoardsResponse,
+  mockGroupRecentBoardsResponse,
+  mockProjectRecentBoardsResponse,
+  mockSmallProjectAllBoardsResponse,
+  mockEmptyProjectRecentBoardsResponse,
+  boards,
+  recentIssueBoards,
+} from '../mock_data';
 
 const throttleDuration = 1;
 
-function boardGenerator(n) {
-  return new Array(n).fill().map((board, index) => {
-    const id = `${index}`;
-    const name = `board${id}`;
-
-    return {
-      id,
-      name,
-    };
-  });
-}
+Vue.use(VueApollo);
 
 describe('BoardsSelector', () => {
   let wrapper;
-  let allBoardsResponse;
-  let recentBoardsResponse;
-  let mock;
-  const boards = boardGenerator(20);
-  const recentBoards = boardGenerator(5);
+  let fakeApollo;
 
-  const fillSearchBox = (filterTerm) => {
-    const searchBox = wrapper.find({ ref: 'searchBox' });
-    const searchBoxInput = searchBox.find('input');
-    searchBoxInput.setValue(filterTerm);
-    searchBoxInput.trigger('input');
+  const findDropdown = () => wrapper.findComponent(GlCollapsibleListbox);
+  const findBoardForm = () => wrapper.findComponent(BoardForm);
+
+  const fillSearchBox = async (filterTerm) => {
+    await findDropdown().vm.$emit('search', filterTerm);
   };
 
-  const getDropdownItems = () => wrapper.findAll('.js-dropdown-item');
-  const getDropdownHeaders = () => wrapper.findAll(GlDropdownSectionHeader);
-  const getLoadingIcon = () => wrapper.find(GlLoadingIcon);
-  const findDropdown = () => wrapper.find(GlDropdown);
+  const projectBoardsQueryHandlerSuccess = jest
+    .fn()
+    .mockResolvedValue(mockProjectAllBoardsResponse);
+  const groupBoardsQueryHandlerSuccess = jest.fn().mockResolvedValue(mockGroupAllBoardsResponse);
 
-  beforeEach(() => {
-    mock = new MockAdapter(axios);
-    const $apollo = {
-      queries: {
-        boards: {
-          loading: false,
-        },
-      },
-    };
+  const projectRecentBoardsQueryHandlerSuccess = jest
+    .fn()
+    .mockResolvedValue(mockProjectRecentBoardsResponse);
+  const groupRecentBoardsQueryHandlerSuccess = jest
+    .fn()
+    .mockResolvedValue(mockGroupRecentBoardsResponse);
 
-    allBoardsResponse = Promise.resolve({
-      data: {
-        group: {
-          boards: {
-            edges: boards.map((board) => ({ node: board })),
-          },
-        },
-      },
-    });
-    recentBoardsResponse = Promise.resolve({
-      data: recentBoards,
-    });
+  const smallBoardsQueryHandlerSuccess = jest
+    .fn()
+    .mockResolvedValue(mockSmallProjectAllBoardsResponse);
+  const emptyRecentBoardsQueryHandlerSuccess = jest
+    .fn()
+    .mockResolvedValue(mockEmptyProjectRecentBoardsResponse);
 
-    wrapper = mount(BoardsSelector, {
+  const boardsHandlerFailure = jest.fn().mockRejectedValue(new Error('error'));
+
+  const createComponent = ({
+    projectBoardsQueryHandler = projectBoardsQueryHandlerSuccess,
+    projectRecentBoardsQueryHandler = projectRecentBoardsQueryHandlerSuccess,
+    groupBoardsQueryHandler = groupBoardsQueryHandlerSuccess,
+    isGroupBoard = false,
+    isProjectBoard = false,
+    provide = {},
+    props = {},
+  } = {}) => {
+    fakeApollo = createMockApollo([
+      [projectBoardsQuery, projectBoardsQueryHandler],
+      [groupBoardsQuery, groupBoardsQueryHandler],
+      [projectRecentBoardsQuery, projectRecentBoardsQueryHandler],
+      [groupRecentBoardsQuery, groupRecentBoardsQueryHandlerSuccess],
+    ]);
+
+    wrapper = shallowMountExtended(BoardsSelector, {
+      apolloProvider: fakeApollo,
       propsData: {
         throttleDuration,
-        currentBoard: {
-          id: 1,
-          name: 'Development',
-          milestone_id: null,
-          weight: null,
-          assignee_id: null,
-          labels: [],
-        },
+        board: mockBoard,
+        ...props,
+      },
+      attachTo: document.body,
+      provide: {
+        fullPath: '',
         boardBaseUrl: `${TEST_HOST}/board/base/url`,
         hasMissingBoards: false,
         canAdminBoard: true,
         multipleIssueBoardsAvailable: true,
-        labelsPath: `${TEST_HOST}/labels/path`,
-        labelsWebUrl: `${TEST_HOST}/labels`,
-        projectId: 42,
-        groupId: 19,
         scopedIssueBoardFeatureEnabled: true,
         weights: [],
+        boardType: isGroupBoard ? 'group' : 'project',
+        isGroupBoard,
+        isProjectBoard,
+        isIssueBoard: true,
+        ...provide,
       },
-      mocks: { $apollo },
-      attachTo: document.body,
-      provide: {
-        fullPath: '',
-        recentBoardsEndpoint: `${TEST_HOST}/recent`,
-      },
+      stubs: { BoardForm },
     });
+  };
 
-    wrapper.vm.$apollo.addSmartQuery = jest.fn((_, options) => {
-      wrapper.setData({
-        [options.loadingKey]: true,
-      });
-    });
-
-    mock.onGet(`${TEST_HOST}/recent`).replyOnce(200, recentBoards);
-
-    // Emits gl-dropdown show event to simulate the dropdown is opened at initialization time
-    findDropdown().vm.$emit('show');
+  beforeEach(() => {
+    cacheUpdates.setError = jest.fn();
   });
 
   afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-    mock.restore();
+    fakeApollo = null;
   });
 
-  describe('loading', () => {
-    // we are testing loading state, so don't resolve responses until after the tests
-    afterEach(() => {
-      return Promise.all([allBoardsResponse, recentBoardsResponse]).then(() => nextTick());
+  describe('template', () => {
+    beforeEach(() => {
+      createComponent({ isProjectBoard: true });
     });
 
-    it('shows loading spinner', () => {
-      expect(getDropdownHeaders()).toHaveLength(0);
-      expect(getDropdownItems()).toHaveLength(0);
-      expect(getLoadingIcon().exists()).toBe(true);
+    describe('loading', () => {
+      // we are testing loading state, so don't resolve responses until after the tests
+      afterEach(async () => {
+        await waitForPromises();
+      });
+
+      it('displays loading state of dropdown while current board is being fetched', () => {
+        createComponent({
+          props: { isCurrentBoardLoading: true },
+        });
+        expect(findDropdown().props('loading')).toBe(true);
+        expect(findDropdown().props('toggleText')).toBe('Select board');
+      });
+
+      it('shows loading spinner', async () => {
+        createComponent({
+          props: {
+            isCurrentBoardLoading: true,
+          },
+        });
+        // Emits gl-dropdown show event to simulate the dropdown is opened at initialization time
+        findDropdown().vm.$emit('shown');
+        await nextTick();
+
+        expect(findDropdown().props('loading')).toBe(true);
+      });
+    });
+
+    describe('loaded', () => {
+      beforeEach(async () => {
+        // Wait for current board to be loaded
+        await nextTick();
+
+        // Emits gl-dropdown show event to simulate the dropdown is opened at initialization time
+        findDropdown().vm.$emit('shown');
+
+        await nextTick();
+      });
+
+      it('fetches all issue boards', () => {
+        expect(projectBoardsQueryHandlerSuccess).toHaveBeenCalled();
+      });
+
+      it('hides loading spinner', () => {
+        expect(findDropdown().props('loading')).toBe(false);
+      });
+
+      describe('filtering', () => {
+        beforeEach(async () => {
+          await nextTick();
+        });
+
+        it('shows all boards without filtering', () => {
+          expect(findDropdown().props('items')[0].text).toBe('Recent');
+          expect(findDropdown().props('items')[0].options).toHaveLength(recentIssueBoards.length);
+          expect(findDropdown().props('items')[1].text).toBe('All');
+          expect(findDropdown().props('items')[1].options).toHaveLength(
+            boards.length - recentIssueBoards.length,
+          );
+        });
+
+        it('shows only matching boards when filtering', async () => {
+          const filterTerm = 'board1';
+          const expectedCount = boards.filter((board) => board.name.includes(filterTerm)).length;
+
+          await fillSearchBox(filterTerm);
+          expect(findDropdown().props('items')).toHaveLength(expectedCount);
+        });
+
+        it('shows message if there are no matching boards', async () => {
+          await fillSearchBox('does not exist');
+
+          expect(findDropdown().props('noResultsText')).toBe('No matching boards found');
+        });
+      });
+
+      describe('recent boards section', () => {
+        it('shows only when boards are greater than 10', async () => {
+          await nextTick();
+          expect(projectRecentBoardsQueryHandlerSuccess).toHaveBeenCalled();
+
+          expect(findDropdown().props('items')).toHaveLength(2);
+          expect(findDropdown().props('items')[0].text).toBe('Recent');
+          expect(findDropdown().props('items')[1].text).toBe('All');
+        });
+
+        it('does not show when boards are less than 10', async () => {
+          createComponent({ projectBoardsQueryHandler: smallBoardsQueryHandlerSuccess });
+
+          await nextTick();
+
+          expect(findDropdown().props('items')).toHaveLength(0);
+        });
+
+        it('does not show when recentIssueBoards api returns empty array', async () => {
+          createComponent({
+            projectRecentBoardsQueryHandler: emptyRecentBoardsQueryHandlerSuccess,
+          });
+
+          await nextTick();
+          expect(findDropdown().props('items')).toHaveLength(0);
+        });
+
+        it('does not show when search is active', async () => {
+          fillSearchBox('Random string');
+
+          await nextTick();
+          expect(findDropdown().props('items')).toHaveLength(0);
+        });
+      });
     });
   });
 
-  describe('loaded', () => {
-    beforeEach(async () => {
-      await wrapper.setData({
-        loadingBoards: false,
+  describe('fetching all boards', () => {
+    it.each`
+      boardType            | queryHandler                        | notCalledHandler
+      ${WORKSPACE_GROUP}   | ${groupBoardsQueryHandlerSuccess}   | ${projectBoardsQueryHandlerSuccess}
+      ${WORKSPACE_PROJECT} | ${projectBoardsQueryHandlerSuccess} | ${groupBoardsQueryHandlerSuccess}
+    `('fetches $boardType boards', async ({ boardType, queryHandler, notCalledHandler }) => {
+      createComponent({
+        isGroupBoard: boardType === WORKSPACE_GROUP,
+        isProjectBoard: boardType === WORKSPACE_PROJECT,
       });
-      return Promise.all([allBoardsResponse, recentBoardsResponse]).then(() => nextTick());
+
+      await nextTick();
+
+      // Emits gl-dropdown show event to simulate the dropdown is opened at initialization time
+      findDropdown().vm.$emit('shown');
+
+      await nextTick();
+
+      expect(queryHandler).toHaveBeenCalled();
+      expect(notCalledHandler).not.toHaveBeenCalled();
     });
 
-    it('hides loading spinner', async () => {
-      await wrapper.vm.$nextTick();
-      expect(getLoadingIcon().exists()).toBe(false);
+    it.each`
+      boardType
+      ${WORKSPACE_GROUP}
+      ${WORKSPACE_PROJECT}
+    `('sets error when fetching $boardType boards fails', async ({ boardType }) => {
+      createComponent({
+        isGroupBoard: boardType === WORKSPACE_GROUP,
+        isProjectBoard: boardType === WORKSPACE_PROJECT,
+        projectBoardsQueryHandler: boardsHandlerFailure,
+        groupBoardsQueryHandler: boardsHandlerFailure,
+      });
+
+      await nextTick();
+
+      // Emits gl-dropdown show event to simulate the dropdown is opened at initialization time
+      findDropdown().vm.$emit('shown');
+
+      await waitForPromises();
+
+      expect(cacheUpdates.setError).toHaveBeenCalled();
     });
+  });
 
-    describe('filtering', () => {
-      beforeEach(() => {
-        wrapper.setData({
-          boards,
-        });
-
-        return nextTick();
-      });
-
-      it('shows all boards without filtering', () => {
-        expect(getDropdownItems()).toHaveLength(boards.length + recentBoards.length);
-      });
-
-      it('shows only matching boards when filtering', () => {
-        const filterTerm = 'board1';
-        const expectedCount = boards.filter((board) => board.name.includes(filterTerm)).length;
-
-        fillSearchBox(filterTerm);
-
-        return nextTick().then(() => {
-          expect(getDropdownItems()).toHaveLength(expectedCount);
-        });
-      });
-
-      it('shows message if there are no matching boards', () => {
-        fillSearchBox('does not exist');
-
-        return nextTick().then(() => {
-          expect(getDropdownItems()).toHaveLength(0);
-          expect(wrapper.text().includes('No matching boards found')).toBe(true);
-        });
+  describe('dropdown visibility', () => {
+    describe('when multipleIssueBoardsAvailable is enabled', () => {
+      it('show dropdown', () => {
+        createComponent({ provide: { multipleIssueBoardsAvailable: true } });
+        expect(findDropdown().exists()).toBe(true);
+        expect(findDropdown().props('toggleText')).toBe('Select board');
       });
     });
 
-    describe('recent boards section', () => {
-      it('shows only when boards are greater than 10', () => {
-        wrapper.setData({
-          boards,
+    describe('when multipleIssueBoardsAvailable is disabled but it hasMissingBoards', () => {
+      it('show dropdown', () => {
+        createComponent({
+          provide: { multipleIssueBoardsAvailable: false, hasMissingBoards: true },
         });
+        expect(findDropdown().exists()).toBe(true);
+        expect(findDropdown().props('toggleText')).toBe('Select board');
+      });
+    });
 
-        return nextTick().then(() => {
-          expect(getDropdownHeaders()).toHaveLength(2);
+    describe("when multipleIssueBoardsAvailable is disabled and it dosn't hasMissingBoards", () => {
+      it('hide dropdown', () => {
+        createComponent({
+          provide: { multipleIssueBoardsAvailable: false, hasMissingBoards: false },
         });
+        expect(findDropdown().exists()).toBe(false);
+      });
+    });
+  });
+
+  describe('board form', () => {
+    it('does not show board form by default', () => {
+      createComponent();
+      expect(findBoardForm().exists()).toBe(false);
+    });
+
+    it('shows board form when boardModalForm prop is set', () => {
+      createComponent({
+        props: {
+          boardModalForm: formType.new,
+        },
+      });
+      expect(findBoardForm().exists()).toBe(true);
+    });
+
+    it('emits showBoardModal when BoardForm emits cancel', async () => {
+      createComponent({
+        props: {
+          boardModalForm: formType.new,
+        },
       });
 
-      it('does not show when boards are less than 10', () => {
-        wrapper.setData({
-          boards: boards.slice(0, 5),
-        });
+      findBoardForm().vm.$emit('cancel');
+      await nextTick();
 
-        return nextTick().then(() => {
-          expect(getDropdownHeaders()).toHaveLength(0);
-        });
+      expect(wrapper.emitted('showBoardModal')).toEqual([['']]);
+    });
+
+    it('emits showBoardModal with new when clicking on create board button', async () => {
+      createComponent({ isProjectBoard: true });
+
+      findDropdown().vm.$emit('shown');
+      await waitForPromises();
+
+      wrapper.findComponent(GlButton).vm.$emit('click');
+      expect(wrapper.emitted('showBoardModal')).toEqual([[formType.new]]);
+    });
+
+    it('emits showBoardModal when BoardForm emits showBoardModal', () => {
+      createComponent({
+        isProjectBoard: true,
+        props: {
+          boardModalForm: formType.edit,
+        },
       });
 
-      it('does not show when recentBoards api returns empty array', () => {
-        wrapper.setData({
-          recentBoards: [],
-        });
-
-        return nextTick().then(() => {
-          expect(getDropdownHeaders()).toHaveLength(0);
-        });
-      });
-
-      it('does not show when search is active', () => {
-        fillSearchBox('Random string');
-
-        return nextTick().then(() => {
-          expect(getDropdownHeaders()).toHaveLength(0);
-        });
-      });
+      findBoardForm().vm.$emit('showBoardModal', formType.delete);
+      expect(wrapper.emitted('showBoardModal')).toEqual([[formType.delete]]);
     });
   });
 });

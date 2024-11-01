@@ -1,50 +1,61 @@
 import Vue from 'vue';
 import VueApollo from 'vue-apollo';
-import loadAwardsHandler from '~/awards_handler';
+import { s__ } from '~/locale';
+import { addShortcutsExtension } from '~/behaviors/shortcuts';
 import ShortcutsIssuable from '~/behaviors/shortcuts/shortcuts_issuable';
-import initPipelines from '~/commit/pipelines/pipelines_bundle';
-import initIssuableSidebar from '~/init_issuable_sidebar';
-import StatusBox from '~/issuable/components/status_box.vue';
+import { initPipelineCountListener } from '~/commit/pipelines/utils';
+import { initIssuableSidebar } from '~/issuable';
+import MergeRequestHeader from '~/merge_requests/components/merge_request_header.vue';
 import createDefaultClient from '~/lib/graphql';
-import { handleLocationHash } from '~/lib/utils/common_utils';
+import { parseBoolean } from '~/lib/utils/common_utils';
 import initSourcegraph from '~/sourcegraph';
 import ZenMode from '~/zen_mode';
+import initAwardsApp from '~/emoji/awards_app';
+import { initMrExperienceSurvey } from '~/surveys/merge_request_experience';
+import toast from '~/vue_shared/plugins/global_toast';
 import getStateQuery from './queries/get_state.query.graphql';
+import initCheckoutModal from './init_checkout_modal';
 
-export default function initMergeRequestShow() {
-  const awardEmojiEl = document.getElementById('js-vue-awards-block');
-
+export default function initMergeRequestShow(store) {
   new ZenMode(); // eslint-disable-line no-new
-  initIssuableSidebar();
-  initPipelines();
-  new ShortcutsIssuable(true); // eslint-disable-line no-new
-  handleLocationHash();
+  initPipelineCountListener(document.querySelector('#commit-pipeline-table-view'));
+  addShortcutsExtension(ShortcutsIssuable);
   initSourcegraph();
-  if (awardEmojiEl) {
-    import('~/emoji/awards_app')
-      .then((m) => m.default(awardEmojiEl))
-      .catch(() => {});
-  } else {
-    loadAwardsHandler();
-  }
+  initIssuableSidebar();
+  initAwardsApp(document.getElementById('js-vue-awards-block'));
+  initMrExperienceSurvey();
+  initCheckoutModal();
 
-  const el = document.querySelector('.js-mr-status-box');
-  const apolloProvider = new VueApollo({ defaultClient: createDefaultClient() });
+  const el = document.querySelector('.js-mr-header');
+  const { hidden, imported, iid, projectPath, state } = el.dataset;
+
   // eslint-disable-next-line no-new
   new Vue({
     el,
-    apolloProvider,
+    name: 'MergeRequestHeaderRoot',
+    store,
+    apolloProvider: new VueApollo({
+      defaultClient: createDefaultClient(),
+    }),
     provide: {
       query: getStateQuery,
-      projectPath: el.dataset.projectPath,
-      iid: el.dataset.iid,
+      hidden: parseBoolean(hidden),
+      iid,
+      projectPath,
     },
-    render(h) {
-      return h(StatusBox, {
+    render(createElement) {
+      return createElement(MergeRequestHeader, {
         props: {
-          initialState: el.dataset.state,
+          initialState: state,
+          isImported: parseBoolean(imported),
         },
       });
     },
+  });
+
+  const copyReferenceButton = document.querySelector('.js-copy-reference');
+
+  copyReferenceButton?.addEventListener('click', () => {
+    toast(s__('MergeRequests|Reference copied'));
   });
 }

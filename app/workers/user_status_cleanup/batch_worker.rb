@@ -5,15 +5,13 @@ module UserStatusCleanup
   class BatchWorker
     include ApplicationWorker
 
-    data_consistency :always
+    data_consistency :sticky
 
-    sidekiq_options retry: 3
     # rubocop:disable Scalability/CronWorkerContext
     include CronjobQueue
     # rubocop:enable Scalability/CronWorkerContext
 
-    feature_category :users
-    tags :exclude_from_kubernetes
+    feature_category :user_profile
 
     idempotent!
 

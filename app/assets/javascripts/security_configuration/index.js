@@ -1,48 +1,59 @@
 import Vue from 'vue';
 import VueApollo from 'vue-apollo';
+import { GlToast } from '@gitlab/ui';
 import createDefaultClient from '~/lib/graphql';
 import { parseBooleanDataAttributes } from '~/lib/utils/dom_utils';
 import SecurityConfigurationApp from './components/app.vue';
-import { securityFeatures, complianceFeatures } from './components/constants';
-import RedesignedSecurityConfigurationApp from './components/redesigned_app.vue';
 import { augmentFeatures } from './utils';
 
-export const initRedesignedSecurityConfiguration = (el) => {
+export const initSecurityConfiguration = (el) => {
+  if (!el) {
+    return null;
+  }
+
   Vue.use(VueApollo);
+  Vue.use(GlToast);
 
   const apolloProvider = new VueApollo({
     defaultClient: createDefaultClient(),
   });
 
   const {
-    projectPath,
+    projectFullPath,
     upgradePath,
     features,
     latestPipelinePath,
     gitlabCiHistoryPath,
     autoDevopsHelpPagePath,
     autoDevopsPath,
+    vulnerabilityTrainingDocsPath,
+    containerScanningForRegistryEnabled,
+    secretDetectionConfigurationPath,
   } = el.dataset;
 
-  const { augmentedSecurityFeatures, augmentedComplianceFeatures } = augmentFeatures(
-    securityFeatures,
-    complianceFeatures,
-    features ? JSON.parse(features) : [],
-  );
+  const { augmentedSecurityFeatures } = augmentFeatures(features ? JSON.parse(features) : []);
 
   return new Vue({
     el,
     apolloProvider,
+    name: 'SecurityConfigurationRoot',
     provide: {
-      projectPath,
+      projectFullPath,
       upgradePath,
       autoDevopsHelpPagePath,
       autoDevopsPath,
+      vulnerabilityTrainingDocsPath,
+      containerScanningForRegistryEnabled,
+      secretDetectionConfigurationPath,
+      ...parseBooleanDataAttributes(el, [
+        'preReceiveSecretDetectionAvailable',
+        'preReceiveSecretDetectionEnabled',
+        'userIsProjectAdmin',
+      ]),
     },
     render(createElement) {
-      return createElement(RedesignedSecurityConfigurationApp, {
+      return createElement(SecurityConfigurationApp, {
         props: {
-          augmentedComplianceFeatures,
           augmentedSecurityFeatures,
           latestPipelinePath,
           gitlabCiHistoryPath,
@@ -50,39 +61,10 @@ export const initRedesignedSecurityConfiguration = (el) => {
             'gitlabCiPresent',
             'autoDevopsEnabled',
             'canEnableAutoDevops',
+            'securityTrainingEnabled',
           ]),
         },
       });
-    },
-  });
-};
-
-export const initCESecurityConfiguration = (el) => {
-  if (!el) {
-    return null;
-  }
-
-  if (gon.features?.securityConfigurationRedesign) {
-    return initRedesignedSecurityConfiguration(el);
-  }
-
-  Vue.use(VueApollo);
-
-  const apolloProvider = new VueApollo({
-    defaultClient: createDefaultClient(),
-  });
-
-  const { projectPath, upgradePath } = el.dataset;
-
-  return new Vue({
-    el,
-    apolloProvider,
-    provide: {
-      projectPath,
-      upgradePath,
-    },
-    render(createElement) {
-      return createElement(SecurityConfigurationApp);
     },
   });
 };

@@ -2,68 +2,66 @@
 
 class SearchService
   include Gitlab::Allowable
+  include Gitlab::Utils::StrongMemoize
 
-  SEARCH_TERM_LIMIT = 64
-  SEARCH_CHAR_LIMIT = 4096
   DEFAULT_PER_PAGE = Gitlab::SearchResults::DEFAULT_PER_PAGE
   MAX_PER_PAGE = 200
 
+  attr_reader :params
+
   def initialize(current_user, params = {})
     @current_user = current_user
-    @params = params.dup
+    @params = Gitlab::Search::Params.new(params, detect_abuse: true)
   end
 
   # rubocop: disable CodeReuse/ActiveRecord
   def project
-    return @project if defined?(@project)
+    return unless params[:project_id].present? && valid_request?
 
-    @project =
-      if params[:project_id].present?
-        the_project = Project.find_by(id: params[:project_id])
-        can?(current_user, :read_project, the_project) ? the_project : nil
-      else
-        nil
-      end
+    the_project = Project.find_by(id: params[:project_id])
+    can?(current_user, :read_project, the_project) ? the_project : nil
   end
+  strong_memoize_attr :project
   # rubocop: enable CodeReuse/ActiveRecord
 
   # rubocop: disable CodeReuse/ActiveRecord
   def group
-    return @group if defined?(@group)
+    return unless params[:group_id].present? && valid_request?
 
-    @group =
-      if params[:group_id].present?
-        the_group = Group.find_by(id: params[:group_id])
-        can?(current_user, :read_group, the_group) ? the_group : nil
-      else
-        nil
-      end
+    the_group = Group.find_by(id: params[:group_id])
+    can?(current_user, :read_group, the_group) ? the_group : nil
   end
+  strong_memoize_attr :group
   # rubocop: enable CodeReuse/ActiveRecord
 
   def projects
     # overridden in EE
   end
 
+  def search_type_errors
+    # overridden in EE
+  end
+
+  def global_search?
+    project.blank? && group.blank?
+  end
+
+  def search_type
+    'basic'
+  end
+
   def show_snippets?
-    return @show_snippets if defined?(@show_snippets)
-
-    @show_snippets = params[:snippets] == 'true'
+    params[:snippets] == 'true'
   end
-
-  def valid_query_length?
-    params[:search].length <= SEARCH_CHAR_LIMIT
-  end
-
-  def valid_terms_count?
-    params[:search].split.count { |word| word.length >= 3 } <= SEARCH_TERM_LIMIT
-  end
+  strong_memoize_attr :show_snippets?
 
   delegate :scope, to: :search_service
+  delegate :valid_terms_count?, :valid_query_length?, to: :params
 
   def search_results
-    @search_results ||= search_service.execute
+    abuse_detected? ? ::Search::EmptySearchResults.new : search_service.execute
   end
+  strong_memoize_attr :search_results
 
   def search_objects(preload_method = nil)
     @search_objects ||= redact_unauthorized_results(
@@ -73,6 +71,60 @@ class SearchService
 
   def search_highlight
     search_results.highlight_map(scope)
+  end
+
+  def search_aggregations
+    search_results.aggregations(scope)
+  end
+
+  def abuse_detected?
+    params.abusive?
+  end
+  strong_memoize_attr :abuse_detected?
+
+  def abuse_messages
+    return [] unless params.abusive?
+
+    params.abuse_detection.errors.full_messages
+  end
+
+  def valid_request?
+    params.valid?
+  end
+  strong_memoize_attr :valid_request?
+
+  def level
+    @level ||=
+      if project
+        'project'
+      elsif group
+        'group'
+      else
+        'global'
+      end
+  end
+
+  def global_search_enabled_for_scope?
+    return false if show_snippets? && Feature.disabled?(:global_search_snippet_titles_tab, current_user, type: :ops)
+
+    case params[:scope]
+    when 'blobs'
+      Feature.enabled?(:global_search_code_tab, current_user, type: :ops)
+    when 'commits'
+      Feature.enabled?(:global_search_commits_tab, current_user, type: :ops)
+    when 'issues'
+      Feature.enabled?(:global_search_issues_tab, current_user, type: :ops)
+    when 'merge_requests'
+      Feature.enabled?(:global_search_merge_requests_tab, current_user, type: :ops)
+    when 'snippet_titles'
+      Feature.enabled?(:global_search_snippet_titles_tab, current_user, type: :ops)
+    when 'wiki_blobs'
+      Feature.enabled?(:global_search_wiki_tab, current_user, type: :ops)
+    when 'users'
+      Feature.enabled?(:global_search_users_tab, current_user, type: :ops)
+    else
+      true
+    end
   end
 
   private
@@ -121,7 +173,17 @@ class SearchService
   end
 
   def log_redacted_search_results(filtered_results)
-    logger.error(message: "redacted_search_results", filtered: filtered_results, current_user_id: current_user&.id, query: params[:search])
+    request_info = {
+      class: self.class.name,
+      message: 'redacted_search_results',
+      filtered: filtered_results,
+      current_user_id: current_user&.id,
+      query: params[:search],
+      "meta.search.type": search_type,
+      "meta.search.level": level
+    }
+
+    logger.error(request_info)
   end
 
   def logger
@@ -131,7 +193,7 @@ class SearchService
   def search_service
     @search_service ||=
       if project
-        Search::ProjectService.new(project, current_user, params)
+        Search::ProjectService.new(current_user, project, params)
       elsif show_snippets?
         Search::SnippetService.new(current_user, params)
       elsif group
@@ -141,7 +203,7 @@ class SearchService
       end
   end
 
-  attr_reader :current_user, :params
+  attr_reader :current_user
 end
 
 SearchService.prepend_mod_with('SearchService')

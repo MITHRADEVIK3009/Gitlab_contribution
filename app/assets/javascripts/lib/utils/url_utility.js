@@ -1,17 +1,58 @@
-const PATH_SEPARATOR = '/';
+import { getGlobalAlerts, setGlobalAlerts } from './global_alerts';
+
+export const DASH_SCOPE = '-';
+
+export const PATH_SEPARATOR = '/';
 const PATH_SEPARATOR_LEADING_REGEX = new RegExp(`^${PATH_SEPARATOR}+`);
 const PATH_SEPARATOR_ENDING_REGEX = new RegExp(`${PATH_SEPARATOR}+$`);
 const SHA_REGEX = /[\da-f]{40}/gi;
 
-// Reset the cursor in a Regex so that multiple uses before a recompile don't fail
+// GitLab default domain (override in jh)
+export const DOMAIN = 'gitlab.com';
+
+// Following URLs will be overwritten in jh
+export const FORUM_URL = `https://forum.${DOMAIN}/`; // forum.gitlab.com
+export const DOCS_URL = `https://docs.${DOMAIN}`; // docs.gitlab.com
+
+// About GitLab default host
+export const PROMO_HOST = `about.${DOMAIN}`; // about.gitlab.com
+
+// About Gitlab default url
+export const PROMO_URL = `https://${PROMO_HOST}`;
+
+// eslint-disable-next-line no-restricted-syntax
+export const DOCS_URL_IN_EE_DIR = `${DOCS_URL}/ee`;
+
+/**
+ * Reset the cursor in a Regex so that multiple uses before a recompile don't fail
+ * @param {RegExp} regex
+ */
 function resetRegExp(regex) {
   regex.lastIndex = 0; /* eslint-disable-line no-param-reassign */
 
   return regex;
 }
 
-// Returns a decoded url parameter value
-// - Treats '+' as '%20'
+/**
+ * Returns the absolute pathname for a relative or absolute URL string.
+ * @param {string} url
+ *
+ * A few examples of inputs and outputs:
+ * 1) 'http://a.com/b/c/d' => '/b/c/d'
+ * 2) '/b/c/d' => '/b/c/d'
+ * 3) 'b/c/d' => '/b/c/d' or '[path]/b/c/d' depending of the current path of the
+ *    document.location
+ */
+export const parseUrlPathname = (url) => {
+  const { pathname } = new URL(url, document.location.href);
+  return pathname;
+};
+
+/**
+ * Returns a decoded url parameter value
+ * - Treats '+' as '%20'
+ * @param {string} val
+ */
 function decodeUrlParameter(val) {
   return decodeURIComponent(val.replace(/\+/g, '%20'));
 }
@@ -60,11 +101,17 @@ export function encodeSaferUrl(potentiallyUnsafePath) {
   return saferPath;
 }
 
+/**
+ * @param {string} path
+ */
 export function cleanLeadingSeparator(path) {
   return path.replace(PATH_SEPARATOR_LEADING_REGEX, '');
 }
 
-function cleanEndingSeparator(path) {
+/**
+ * @param {string} path
+ */
+export function cleanEndingSeparator(path) {
   return path.replace(PATH_SEPARATOR_ENDING_REGEX, '');
 }
 
@@ -75,8 +122,8 @@ function cleanEndingSeparator(path) {
  * - `joinPaths('abc/', '/def') === 'abc/def'`
  * - `joinPaths(null, 'abc/def', 'zoo) === 'abc/def/zoo'`
  *
- * @param  {...String} paths
- * @returns {String}
+ * @param  {...string} paths
+ * @returns {string}
  */
 export function joinPaths(...paths) {
   return paths.reduce((acc, path) => {
@@ -114,10 +161,10 @@ export function getParameterValues(sParam, url = window.location) {
  * Also removes `null` param values from the resulting URL.
  *
  * @param {Object} params - url keys and value to merge
- * @param {String} url
- * @param {Object} options
- * @param {Boolean} options.spreadArrays - split array values into separate key/value-pairs
- * @param {Boolean} options.sort - alphabetically sort params in the returned url (in asc order, i.e., a-z)
+ * @param {string} url
+ * @param {Object} [options]
+ * @param {boolean} [options.spreadArrays] - split array values into separate key/value-pairs
+ * @param {boolean} [options.sort] - alphabetically sort params in the returned url (in asc order, i.e., a-z)
  */
 export function mergeUrlParams(params, url, options = {}) {
   const { spreadArrays = false, sort = false } = options;
@@ -156,7 +203,7 @@ export function mergeUrlParams(params, url, options = {}) {
   const mergedKeys = sort ? Object.keys(merged).sort() : Object.keys(merged);
 
   const newQuery = mergedKeys
-    .filter((key) => merged[key] !== null)
+    .filter((key) => merged[key] !== null && merged[key] !== undefined)
     .map((key) => {
       let value = merged[key];
       const encodedKey = encodeURIComponent(key);
@@ -209,10 +256,15 @@ export function removeParams(params, url = window.location.href, skipEncoding = 
   return `${root}${writableQuery}${writableFragment}`;
 }
 
-export const getLocationHash = (hash = window.location.hash) => hash.split('#')[1];
+/**
+ * Returns value after the '#' in the location hash
+ * @returns Current value of the hash, undefined if not set
+ */
+export const getLocationHash = () => window.location.hash?.split('#')[1];
 
 /**
  * Returns a boolean indicating whether the URL hash contains the given string value
+ * @param {string} hashName
  */
 export function doesHashExistInUrl(hashName) {
   const hash = getLocationHash();
@@ -247,18 +299,6 @@ export const setUrlFragment = (url, fragment) => {
   return `${rootUrl}#${encodedFragment}`;
 };
 
-export function visitUrl(url, external = false) {
-  if (external) {
-    // Simulate `target="_blank" rel="noopener noreferrer"`
-    // See https://mathiasbynens.github.io/rel-noopener/
-    const otherWindow = window.open();
-    otherWindow.opener = null;
-    otherWindow.location = url;
-  } else {
-    window.location.href = url;
-  }
-}
-
 export function updateHistory({ state = {}, title = '', url, replace = false, win = window } = {}) {
   if (win.history) {
     if (replace) {
@@ -269,21 +309,15 @@ export function updateHistory({ state = {}, title = '', url, replace = false, wi
   }
 }
 
-export function refreshCurrentPage() {
-  visitUrl(window.location.href);
-}
-
-export function redirectTo(url) {
-  return window.location.assign(url);
-}
-
 export const escapeFileUrl = (fileUrl) => encodeURIComponent(fileUrl).replace(/%2F/g, '/');
 
 export function webIDEUrl(route = undefined) {
   let returnUrl = `${gon.relative_url_root || ''}/-/ide/`;
+
   if (route) {
-    returnUrl += `project${route.replace(new RegExp(`^${gon.relative_url_root || ''}`), '')}`;
+    returnUrl += `project${route.replace(new RegExp(`^${gon.relative_url_root || ''}/`), '/')}`;
   }
+
   return escapeFileUrl(returnUrl);
 }
 
@@ -293,15 +327,6 @@ export function webIDEUrl(route = undefined) {
 export function getBaseURL() {
   const { protocol, host } = window.location;
   return `${protocol}//${host}`;
-}
-
-/**
- * Takes a URL and returns content from the start until the final '/'
- *
- * @param {String} url - full url, including protocol and host
- */
-export function stripFinalUrlSegment(url) {
-  return new URL('.', url).href;
 }
 
 /**
@@ -350,17 +375,39 @@ export function isAbsoluteOrRootRelative(url) {
 }
 
 /**
- * Returns true if url is an external URL
+ * Returns a list of path segments of the given URL instance.
  *
- * @param {String} url
- * @returns {Boolean}
+ * @param {URL} url - URL instance (not a string!)
+ * @returns {Array<string>} List of path segments of the given URL
+ */
+export function pathSegments(url) {
+  const pathname = url.pathname.endsWith(PATH_SEPARATOR) ? url.pathname.slice(0, -1) : url.pathname;
+  return pathname.split(PATH_SEPARATOR).slice(1);
+}
+
+/**
+ * Returns `true` if the `url` is an external URL.
+ * The query and hash of the url are ignored.
+ *
+ * @param {string} url
+ * @returns {boolean}
  */
 export function isExternal(url) {
-  if (isRootRelative(url)) {
-    return false;
+  const gitlabURL = new URL(gon.gitlab_url);
+  const newURL = new URL(url, window.location.href);
+
+  if (gitlabURL.origin !== newURL.origin) {
+    return true;
   }
 
-  return !url.includes(gon.gitlab_url);
+  const gitlabURLpathSegments = pathSegments(gitlabURL);
+  const newURLpathSegments = pathSegments(newURL);
+
+  const isInternal = gitlabURLpathSegments.every(
+    (pathSegment, i) => pathSegment === newURLpathSegments[i],
+  );
+
+  return !isInternal;
 }
 
 /**
@@ -375,16 +422,24 @@ export function relativePathToAbsolute(path, basePath) {
   const absolute = isAbsolute(basePath);
   const base = absolute ? basePath : `file:///${basePath}`;
   const url = new URL(path, base);
+  url.pathname = url.pathname.replace(/\/\/+/g, '/');
   return absolute ? url.href : decodeURIComponent(url.pathname);
 }
 
 /**
- * Checks if the provided URL is a safe URL (absolute http(s) or root-relative URL)
+ * Checks if the provided URL is a valid URL. Valid URLs are
+ * - absolute URLs (`http(s)://...`)
+ * - root-relative URLs (`/path/...`)
+ * - parsable by the `URL` constructor
+ * - has http or https protocol
+ *
+ * Relative URLs (`../path`), queries (`?...`), and hashes (`#...`) are not
+ * considered valid.
  *
  * @param {String} url that will be checked
  * @returns {Boolean}
  */
-export function isSafeURL(url) {
+export function isValidURL(url) {
   if (!isAbsoluteOrRootRelative(url)) {
     return false;
   }
@@ -396,6 +451,24 @@ export function isSafeURL(url) {
     return false;
   }
 }
+
+/**
+ * Returns a normalized url
+ *
+ * https://gitlab.com/foo/../baz => https://gitlab.com/baz
+ *
+ * @param {String} url - URL to be transformed
+ * @param {String?} baseUrl - current base URL
+ * @returns {String}
+ */
+export const getNormalizedURL = (url, baseUrl) => {
+  const base = baseUrl || getBaseURL();
+  try {
+    return new URL(url, base).href;
+  } catch (e) {
+    return '';
+  }
+};
 
 export function getWebSocketProtocol() {
   return window.location.protocol.replace('http', 'ws');
@@ -418,43 +491,6 @@ export const urlParamsToArray = (path = '') =>
 export const getUrlParamsArray = () => urlParamsToArray(window.location.search);
 
 /**
- * Accepts encoding string which includes query params being
- * sent to URL.
- *
- * @param {string} path Query param string
- *
- * @returns {object} Query params object containing key-value pairs
- *                   with both key and values decoded into plain string.
- *
- * @deprecated Please use `queryToObject(query, { gatherArrays: true });` instead. See https://gitlab.com/gitlab-org/gitlab/-/issues/328845
- */
-export const urlParamsToObject = (path = '') =>
-  splitPath(path).reduce((dataParam, filterParam) => {
-    if (filterParam === '') {
-      return dataParam;
-    }
-
-    const data = dataParam;
-    let [key, value] = filterParam.split('=');
-    key = /%\w+/g.test(key) ? decodeURIComponent(key) : key;
-    const isArray = key.includes('[]');
-    key = key.replace('[]', '');
-    value = decodeURIComponent(value.replace(/\+/g, ' '));
-
-    if (isArray) {
-      if (!data[key]) {
-        data[key] = [];
-      }
-
-      data[key].push(value);
-    } else {
-      data[key] = value;
-    }
-
-    return data;
-  }, {});
-
-/**
  * Convert search query into an object
  *
  * @param {String} query from "document.location.search"
@@ -474,19 +510,17 @@ export function queryToObject(query, { gatherArrays = false, legacySpacesDecode 
     }
 
     const decodedValue = legacySpacesDecode ? decodeURIComponent(value) : decodeUrlParameter(value);
+    const decodedKey = legacySpacesDecode ? decodeURIComponent(key) : decodeUrlParameter(key);
 
-    if (gatherArrays && key.endsWith('[]')) {
-      const decodedKey = legacySpacesDecode
-        ? decodeURIComponent(key.slice(0, -2))
-        : decodeUrlParameter(key.slice(0, -2));
+    if (gatherArrays && decodedKey.endsWith('[]')) {
+      const decodedArrayKey = decodedKey.slice(0, -2);
 
-      if (!Array.isArray(accumulator[decodedKey])) {
-        accumulator[decodedKey] = [];
+      if (!Array.isArray(accumulator[decodedArrayKey])) {
+        accumulator[decodedArrayKey] = [];
       }
-      accumulator[decodedKey].push(decodedValue);
-    } else {
-      const decodedKey = legacySpacesDecode ? decodeURIComponent(key) : decodeUrlParameter(key);
 
+      accumulator[decodedArrayKey].push(decodedValue);
+    } else {
       accumulator[decodedKey] = decodedValue;
     }
 
@@ -538,6 +572,7 @@ export const setUrlParams = (
   clearParams = false,
   railsArraySyntax = false,
   decodeParams = false,
+  // eslint-disable-next-line max-params
 ) => {
   const urlObj = new URL(url);
   const queryString = urlObj.search;
@@ -626,4 +661,133 @@ export function isSameOriginUrl(url) {
     // Invalid URLs cannot have the same origin
     return false;
   }
+}
+
+/**
+ * Returns a URL to WebIDE considering the current user's position in
+ * repository's tree. If not MR `iid` has been passed, the URL is fetched
+ * from the global `gl.webIDEPath`.
+ *
+ * @param sourceProjectFullPath Source project's full path. Used in MRs
+ * @param targetProjectFullPath Target project's full path. Used in MRs
+ * @param iid                   MR iid
+ * @returns {string}
+ */
+
+export function constructWebIDEPath({
+  sourceProjectFullPath,
+  targetProjectFullPath = '',
+  iid,
+} = {}) {
+  if (!iid || !sourceProjectFullPath) {
+    return window.gl?.webIDEPath;
+  }
+  return mergeUrlParams(
+    {
+      target_project: sourceProjectFullPath !== targetProjectFullPath ? targetProjectFullPath : '',
+    },
+    webIDEUrl(`/${sourceProjectFullPath}/merge_requests/${iid}`),
+  );
+}
+
+/**
+ * Examples
+ *
+ * http://gitlab.com => gitlab.com
+ * https://gitlab.com => gitlab.com
+ *
+ * @param {String} url
+ * @returns A url without a protocol / scheme
+ */
+export const removeUrlProtocol = (url) => url.replace(/^\w+:\/?\/?/, '');
+
+/**
+ * Examples
+ *
+ * https://www.gitlab.com/path/ => https://www.gitlab.com/path
+ * https://www.gitlab.com/?query=search => https://www.gitlab.com?query=search
+ * https://www.gitlab.com/#fragment => https://www.gitlab.com#fragment
+ *
+ * @param {String} url
+ * @returns A URL that does not have a path that ends with slash
+ */
+export const removeLastSlashInUrlPath = (url) =>
+  url.replace(/\/$/, '').replace(/\/(\?|#){1}([^/]*)$/, '$1$2');
+
+/**
+ * Navigates to a URL.
+ *
+ * If destination is a querystring, it will be automatically transformed into a fully qualified URL.
+ * If the URL is not valid (see isValidURL implementation), this function will log an exception into Sentry.
+ * If the URL is external it calls window.open so it has no referrer header or reference to its opener.
+ *
+ * @param {*} destination - url to navigate to. This can be a fully qualified URL or a querystring.
+ * @param {*} openWindow - if true, open a new window or tab
+ */
+export function visitUrl(destination, openWindow = false) {
+  let url = destination;
+
+  if (destination.startsWith('?')) {
+    const currentUrl = new URL(window.location.href);
+    currentUrl.search = destination;
+    url = currentUrl.toString();
+  }
+
+  if (!isValidURL(url)) {
+    throw new RangeError(`Only http and https protocols are allowed: ${url}`);
+  }
+
+  if (isExternal(url)) {
+    const target = openWindow ? '_blank' : '_self';
+    // Sets window.opener to null and avoids leaking referrer information.
+    // eslint-disable-next-line no-restricted-properties
+    window.open(url, target, 'noreferrer');
+  } else if (openWindow) {
+    // eslint-disable-next-line no-restricted-properties
+    window.open(url);
+  } else {
+    window.location.assign(url);
+  }
+}
+
+/**
+ * Navigates to a URL and display alerts.
+ *
+ * If destination is a querystring, it will be automatically transformed into a fully qualified URL.
+ * If the URL is not valid (see isValidURL implementation), this function will log an exception into Sentry.
+ *
+ * @param {*} destination - url to navigate to. This can be a fully qualified URL or a querystring.
+ * @param {{id: String, title?: String, message: String, variant: String, dismissible?: Boolean, persistOnPages?: String[]}[]} alerts - Alerts to display
+ */
+export function visitUrlWithAlerts(destination, alerts) {
+  setGlobalAlerts([...getGlobalAlerts(), ...alerts]);
+  visitUrl(destination);
+}
+
+export function refreshCurrentPage() {
+  visitUrl(window.location.href);
+}
+
+// Adds a ref_type param to the path if refType is available
+export function buildURLwithRefType({ base = window.location.origin, path, refType = null }) {
+  const url = new URL('', base);
+  url.pathname = path; // This assignment does proper _escapes_
+
+  if (refType) {
+    url.searchParams.set('ref_type', refType.toLowerCase());
+  } else {
+    url.searchParams.delete('ref_type');
+  }
+  return url.pathname + url.search;
+}
+
+export function stripRelativeUrlRootFromPath(path) {
+  const relativeUrlRoot = joinPaths(window.gon.relative_url_root, '/');
+
+  // If we have no relative url root or path doesn't start with it, just return the path
+  if (relativeUrlRoot === '/' || !path.startsWith(relativeUrlRoot)) {
+    return path;
+  }
+
+  return joinPaths('/', path.substring(relativeUrlRoot.length));
 }

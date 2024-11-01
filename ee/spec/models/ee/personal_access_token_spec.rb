@@ -2,13 +2,38 @@
 
 require 'spec_helper'
 
-RSpec.describe PersonalAccessToken do
+RSpec.describe PersonalAccessToken, feature_category: :system_access do
+  using RSpec::Parameterized::TableSyntax
+
+  describe 'associations' do
+    subject { create(:personal_access_token) }
+
+    it do
+      is_expected
+        .to have_one(:workspace)
+              .class_name('RemoteDevelopment::Workspace')
+              .inverse_of(:personal_access_token)
+              .with_foreign_key(:personal_access_token_id)
+    end
+
+    it 'has a bidirectional relationship with a workspace' do
+      workspace = create(:workspace, personal_access_token: subject)
+
+      expect(workspace.personal_access_token).to eq(subject)
+    end
+  end
+
   describe 'scopes' do
+    let_it_be(:expiration_date) { 30.days.from_now }
+    let_it_be(:pat) { create(:personal_access_token, expires_at: expiration_date) }
     let_it_be(:expired_token) { create(:personal_access_token, expires_at: 1.day.ago) }
     let_it_be(:valid_token) { create(:personal_access_token, expires_at: 1.day.from_now) }
-    let_it_be(:long_expiry_token) { create(:personal_access_token, expires_at: '999999-12-31'.to_date) }
-
-    let!(:pat) { create(:personal_access_token, expires_at: expiration_date) }
+    let_it_be(:long_expiry_token) do
+      create(
+        :personal_access_token,
+        expires_at: Date.current + described_class::MAX_PERSONAL_ACCESS_TOKEN_LIFETIME_IN_DAYS
+      )
+    end
 
     describe 'with_expires_at_after' do
       subject { described_class.with_expires_at_after(2.days.from_now) }
@@ -28,28 +53,8 @@ RSpec.describe PersonalAccessToken do
       end
     end
 
-    describe 'with_no_expires_at' do
-      subject { described_class.with_expires_at_after(2.days.from_now) }
-
-      let(:expiration_date) { nil }
-
-      it 'includes the tokens with nil expires_at' do
-        expect(described_class.with_no_expires_at).to contain_exactly(pat)
-      end
-
-      it "doesn't contain expired tokens" do
-        expect(subject).not_to include(expired_token)
-      end
-
-      it "doesn't contain tokens within the expiration time" do
-        expect(subject).not_to include(valid_token)
-      end
-    end
-
     describe 'expires_in' do
       subject { described_class.expires_in(1.day.from_now) }
-
-      let(:expiration_date) { nil }
 
       it 'only includes one token' do
         expect(subject).to contain_exactly(valid_token)
@@ -61,53 +66,22 @@ RSpec.describe PersonalAccessToken do
     let(:user) { build(:user) }
     let(:personal_access_token) { build(:personal_access_token, user: user) }
 
-    it 'allows to define expires_at' do
-      personal_access_token.expires_at = 1.day.from_now
-
-      expect(personal_access_token).to be_valid
-    end
-
-    it "allows to don't define expires_at" do
-      personal_access_token.expires_at = nil
-
-      expect(personal_access_token).to be_valid
-    end
-
-    context 'with expiration policy' do
+    context 'with max token lifetime configured' do
       let(:instance_level_pat_expiration_policy) { 30 }
-      let(:instance_level_max_expiration_date) { instance_level_pat_expiration_policy.days.from_now }
+      let(:instance_level_max_expiration_date) { Date.current + instance_level_pat_expiration_policy }
 
       before do
         stub_ee_application_setting(max_personal_access_token_lifetime: instance_level_pat_expiration_policy)
       end
 
-      shared_examples_for 'PAT expiry rules are not enforced' do
-        it 'allows expiry to be after the max_personal_access_token_lifetime' do
-          personal_access_token.expires_at = max_expiration_date + 1.day
-
-          expect(personal_access_token).to be_valid
-        end
-
-        it 'can be blank' do
-          personal_access_token.expires_at = nil
-
-          expect(personal_access_token).to be_valid
-        end
-      end
-
       shared_examples_for 'PAT expiry rules are enforced' do
-        it 'requires to be less or equal than the max_personal_access_token_lifetime' do
-          personal_access_token.expires_at = max_expiration_date + 1.day
+        it 'requires to be less or equal than the max_personal_access_token_lifetime', :freeze_time do
+          personal_access_token.expires_at = max_expiration_date + 1
 
           expect(personal_access_token).not_to be_valid
-          expect(personal_access_token.errors[:expires_at].first).to eq('is invalid')
-        end
-
-        it "can't be blank" do
-          personal_access_token.expires_at = nil
-
-          expect(personal_access_token).not_to be_valid
-          expect(personal_access_token.errors[:expires_at].first).to eq("can't be blank")
+          expect(personal_access_token.errors.full_messages.to_sentence).to include(
+            "Expiration date must be before #{max_expiration_date}"
+          )
         end
       end
 
@@ -132,7 +106,7 @@ RSpec.describe PersonalAccessToken do
 
           context 'when the group has enforced a PAT expiry rule' do
             let(:group_level_pat_expiration_policy) { 20 }
-            let(:group_level_max_expiration_date) { group_level_pat_expiration_policy.days.from_now }
+            let(:group_level_max_expiration_date) { Date.current + group_level_pat_expiration_policy }
 
             it_behaves_like 'PAT expiry rules are enforced' do
               let(:max_expiration_date) { group_level_max_expiration_date }
@@ -145,27 +119,71 @@ RSpec.describe PersonalAccessToken do
                 let(:max_expiration_date) { instance_level_max_expiration_date }
               end
             end
-
-            context 'when the instance does not enforce a PAT expiry setting' do
-              before do
-                stub_ee_application_setting(max_personal_access_token_lifetime: nil)
-              end
-
-              it_behaves_like 'PAT expiry rules are not enforced' do
-                let(:max_expiration_date) { instance_level_max_expiration_date }
-              end
-            end
           end
         end
       end
+    end
 
-      context 'when the feature is not available' do
+    context 'with conditional presence validation on token expiry' do
+      before do
+        personal_access_token.expires_at = nil
+      end
+
+      context 'user is not service accounts' do
+        it 'is invalid' do
+          expect(personal_access_token).not_to be_valid
+          expect(personal_access_token.errors[:expires_at]).to include("can't be blank")
+        end
+      end
+
+      context 'user is service accounts' do
         before do
-          stub_licensed_features(personal_access_token_expiration_policy: false)
+          stub_licensed_features(service_accounts: true)
         end
 
-        it_behaves_like 'PAT expiry rules are not enforced' do
-          let(:max_expiration_date) { instance_level_max_expiration_date }
+        context 'for group-level service accounts token expiry setting on saas', :saas do
+          let(:group) { create(:group) }
+          let(:user) { create(:service_account, provisioned_by_group: group) }
+
+          where(:require_token_expiry, :require_token_expiry_for_service_accounts, :is_valid) do
+            true | true | false
+            true | false | true
+            false | true | false
+            false | false | true
+          end
+          with_them do
+            before do
+              stub_application_setting(require_personal_access_token_expiry: require_token_expiry)
+              group.namespace_settings.update!(
+                service_access_tokens_expiration_enforced: require_token_expiry_for_service_accounts)
+            end
+
+            it 'validates the token' do
+              expect(personal_access_token.valid?).to eq(is_valid)
+            end
+          end
+        end
+
+        context 'for instance-level service accounts token expiry setting' do
+          let(:user) { build(:service_account) }
+
+          where(:require_token_expiry, :require_token_expiry_for_service_accounts, :is_valid) do
+            true | true | false
+            true | false | true
+            false | true | false
+            false | false | true
+          end
+          with_them do
+            before do
+              stub_application_setting(require_personal_access_token_expiry: require_token_expiry)
+              stub_ee_application_setting(
+                service_access_tokens_expiration_enforced: require_token_expiry_for_service_accounts)
+            end
+
+            it 'validates the token' do
+              expect(personal_access_token.valid?).to eq(is_valid)
+            end
+          end
         end
       end
     end
@@ -184,10 +202,9 @@ RSpec.describe PersonalAccessToken do
     subject { described_class.with_invalid_expires_at(2.days.from_now) }
 
     it 'includes the tokens with invalid expires_at' do
-      pat_with_no_expires_at = create(:personal_access_token, expires_at: nil)
       pat_with_longer_expires_at = create(:personal_access_token, expires_at: 3.days.from_now)
 
-      expect(subject).to contain_exactly(pat_with_no_expires_at, pat_with_longer_expires_at)
+      expect(subject).to contain_exactly(pat_with_longer_expires_at)
     end
 
     it "doesn't include valid tokens" do
@@ -209,62 +226,39 @@ RSpec.describe PersonalAccessToken do
     end
   end
 
-  shared_examples 'enforcement of personal access token expiry' do
-    using RSpec::Parameterized::TableSyntax
+  describe '.find_by_token' do
+    let!(:token) { create(:personal_access_token) }
 
-    where(:licensed, :application_setting, :result) do
-      true  | true   | true
-      true  | false  | false
-      false | true   | true
-      false | false  | true
+    it 'finds the token' do
+      expect(described_class.find_by_token(token.token)).to eq(token)
     end
 
-    with_them do
+    context 'when disable_personal_access_tokens feature is available' do
       before do
-        stub_licensed_features(enforce_personal_access_token_expiration: licensed)
-        stub_application_setting(enforce_pat_expiration: application_setting)
+        stub_licensed_features(disable_personal_access_tokens: true)
       end
 
-      it { expect(subject).to be result }
-    end
-  end
+      context 'when personal access tokens are disabled' do
+        before do
+          stub_application_setting(disable_personal_access_tokens: true)
+        end
 
-  describe '.expiration_enforced??' do
-    subject { described_class.expiration_enforced? }
-
-    it_behaves_like 'enforcement of personal access token expiry'
-  end
-
-  describe '#expired?' do
-    let_it_be(:expired_token) { create(:personal_access_token, expires_at: 1.week.ago) }
-
-    subject { expired_token.expired? }
-
-    it_behaves_like 'enforcement of personal access token expiry'
-  end
-
-  describe '.enforce_pat_expiration_feature_available?' do
-    using RSpec::Parameterized::TableSyntax
-
-    subject { described_class.enforce_pat_expiration_feature_available? }
-
-    where(:licensed, :result) do
-      true   | true
-      false  | false
-    end
-
-    with_them do
-      before do
-        stub_licensed_features(enforce_personal_access_token_expiration: licensed)
+        it 'does not find the token' do
+          expect(described_class.find_by_token(token.token)).to be_nil
+        end
       end
 
-      it { expect(subject).to be result }
+      context 'when personal access tokens are not disabled' do
+        it 'finds the token' do
+          expect(described_class.find_by_token(token.token)).to eq(token)
+        end
+      end
     end
   end
 
   shared_context 'write to cache' do
     let_it_be(:pat) { create(:personal_access_token) }
-    let_it_be(:cache_keys) { %w(token_expired_rotation token_expiring_rotation) }
+    let_it_be(:cache_keys) { %w[token_expired_rotation token_expiring_rotation] }
 
     before do
       cache_keys.each do |key|

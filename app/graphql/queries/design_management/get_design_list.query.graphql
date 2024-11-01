@@ -1,9 +1,10 @@
-query getDesignList($fullPath: ID!, $iid: String!, $atVersion: ID) {
+query getDesignList($fullPath: ID!, $iid: String!, $atVersion: DesignManagementVersionID) {
   project(fullPath: $fullPath) {
     __typename
     id
     issue(iid: $iid) {
       __typename
+      id
       designCollection {
         __typename
         copyState
@@ -32,6 +33,13 @@ query getDesignList($fullPath: ID!, $iid: String!, $atVersion: ID) {
             __typename
             id
             sha
+            createdAt
+            author {
+              __typename
+              id
+              name
+              avatarUrl
+            }
           }
         }
       }

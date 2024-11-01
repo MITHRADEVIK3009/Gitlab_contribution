@@ -32,12 +32,14 @@ module Ci
       end.to_i
     end
 
+    def repo_object_format
+      project.repository_object_format.to_s
+    end
+
     def runner_variables
-      if Feature.enabled?(:variable_inside_variable, project)
-        variables.sort_and_expand_all(project, keep_undefined: true).to_runner_variables
-      else
-        variables.to_runner_variables
-      end
+      variables
+        .sort_and_expand_all(keep_undefined: true, expand_file_refs: false, expand_raw_refs: false)
+        .to_runner_variables
     end
 
     def refspecs
@@ -55,52 +57,71 @@ module Ci
       specs
     end
 
-    # rubocop: disable CodeReuse/ActiveRecord
     def all_dependencies
       dependencies = super
-
-      if Feature.enabled?(:preload_associations_jobs_request_api_endpoint, project, default_enabled: :yaml)
-        ActiveRecord::Associations::Preloader.new.preload(dependencies, :job_artifacts_archive)
-      end
-
+      ActiveRecord::Associations::Preloader.new(records: dependencies, associations: :job_artifacts_archive).call
       dependencies
     end
-    # rubocop: enable CodeReuse/ActiveRecord
+
+    def project_jobs_running_on_instance_runners_count
+      # if not instance runner we don't care about that value and present `+Inf` as a placeholder for Prometheus
+      return '+Inf' unless runner.instance_type?
+
+      return project.instance_runner_running_jobs_count.to_s if
+        project.instance_runner_running_jobs_count < Project::INSTANCE_RUNNER_RUNNING_JOBS_MAX_BUCKET
+
+      "#{Project::INSTANCE_RUNNER_RUNNING_JOBS_MAX_BUCKET}+"
+    end
 
     private
 
     def create_archive(artifacts)
       return unless artifacts[:untracked] || artifacts[:paths]
 
-      archive = {
-        artifact_type: :archive,
-        artifact_format: :zip,
-        name: artifacts[:name],
-        untracked: artifacts[:untracked],
-        paths: artifacts[:paths],
-        when: artifacts[:when],
-        expire_in: artifacts[:expire_in]
-      }
-
-      if artifacts.dig(:exclude).present?
-        archive.merge(exclude: artifacts[:exclude])
-      else
-        archive
+      BuildArtifact.for_archive(artifacts).to_h.tap do |artifact|
+        artifact.delete(:exclude) unless artifact[:exclude].present?
       end
     end
 
     def create_reports(reports, expire_in:)
       return unless reports&.any?
 
-      reports.map do |report_type, report_paths|
-        {
-          artifact_type: report_type.to_sym,
-          artifact_format: ::Ci::JobArtifact::TYPE_AND_FORMAT_PAIRS.fetch(report_type.to_sym),
-          name: ::Ci::JobArtifact::DEFAULT_FILE_NAMES.fetch(report_type.to_sym),
-          paths: report_paths,
+      reports.map { |report| BuildArtifact.for_report(report, expire_in).to_h.compact }
+    end
+
+    BuildArtifact = Struct.new(:name, :untracked, :paths, :exclude, :when, :expire_in, :artifact_type, :artifact_format, keyword_init: true) do
+      def self.for_archive(artifacts)
+        self.new(
+          artifact_type: :archive,
+          artifact_format: :zip,
+          name: artifacts[:name],
+          untracked: artifacts[:untracked],
+          paths: artifacts[:paths],
+          when: artifacts[:when],
+          expire_in: artifacts[:expire_in],
+          exclude: artifacts[:exclude]
+        )
+      end
+
+      def self.for_report(report, expire_in)
+        type, params = report
+
+        if type == :coverage_report
+          artifact_type = params[:coverage_format].to_sym
+          paths = [params[:path]]
+        else
+          artifact_type = type
+          paths = params
+        end
+
+        self.new(
+          artifact_type: artifact_type,
+          artifact_format: ::Enums::Ci::JobArtifact.type_and_format_pairs.fetch(artifact_type),
+          name: ::Enums::Ci::JobArtifact.default_file_names.fetch(artifact_type),
+          paths: paths,
           when: 'always',
           expire_in: expire_in
-        }
+        )
       end
     end
 
@@ -113,10 +134,7 @@ module Ci
     end
 
     def refspec_for_persistent_ref
-      # Use persistent_ref.sha because it sometimes causes 'git fetch' to do
-      # less work. See
-      # https://gitlab.com/gitlab-com/gl-infra/scalability/-/issues/746.
-      "+#{pipeline.persistent_ref.sha}:#{pipeline.persistent_ref.path}"
+      "+#{pipeline.persistent_ref.path}:#{pipeline.persistent_ref.path}"
     end
 
     def persistent_ref_exist?

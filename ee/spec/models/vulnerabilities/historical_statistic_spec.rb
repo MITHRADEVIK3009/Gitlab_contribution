@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Vulnerabilities::HistoricalStatistic do
+RSpec.describe Vulnerabilities::HistoricalStatistic, feature_category: :vulnerability_management do
   describe 'associations' do
     it { is_expected.to belong_to(:project).required(true) }
   end
@@ -17,7 +17,7 @@ RSpec.describe Vulnerabilities::HistoricalStatistic do
     it { is_expected.to validate_numericality_of(:low).is_greater_than_or_equal_to(0) }
     it { is_expected.to validate_numericality_of(:unknown).is_greater_than_or_equal_to(0) }
     it { is_expected.to validate_numericality_of(:info).is_greater_than_or_equal_to(0) }
-    it { is_expected.to define_enum_for(:letter_grade).with_values(%i(a b c d f)) }
+    it { is_expected.to define_enum_for(:letter_grade).with_values(%i[a b c d f]) }
   end
 
   describe '.older_than' do
@@ -94,5 +94,12 @@ RSpec.describe Vulnerabilities::HistoricalStatistic do
     end
 
     it { is_expected.to match_array(expected_collection) }
+  end
+
+  context 'with loose foreign key on vulnerability_historical_statistics.project_id' do
+    it_behaves_like 'cleanup by a loose foreign key' do
+      let_it_be(:parent) { create(:project) }
+      let_it_be(:model) { create(:vulnerability_historical_statistic, project: parent) }
+    end
   end
 end

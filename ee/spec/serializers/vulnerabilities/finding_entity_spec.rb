@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Vulnerabilities::FindingEntity do
+RSpec.describe Vulnerabilities::FindingEntity, feature_category: :vulnerability_management do
   let_it_be(:user) { build(:user) }
   let_it_be_with_refind(:project) { create(:project) }
 
@@ -23,18 +23,37 @@ RSpec.describe Vulnerabilities::FindingEntity do
       scanner: scanner,
       scan: scan,
       project: project,
-      identifiers: identifiers
+      identifiers: identifiers,
+      vulnerability_flags: flags
     )
   end
 
+  let(:vulnerability) do
+    build(
+      :vulnerability,
+      project: project,
+      finding_id: occurrence.id
+    )
+  end
+
+  let(:flags) do
+    [
+      build(:vulnerabilities_flag)
+    ]
+  end
+
   let(:dismiss_feedback) do
-    build(:vulnerability_feedback, :sast, :dismissal,
-           project: project, project_fingerprint: occurrence.project_fingerprint)
+    build(
+      :vulnerability_feedback, :sast, :dismissal,
+      project: project, project_fingerprint: occurrence.project_fingerprint
+    )
   end
 
   let(:issue_feedback) do
-    build(:vulnerability_feedback, :sast, :issue,
-           project: project, project_fingerprint: occurrence.project_fingerprint)
+    build(
+      :vulnerability_feedback, :sast, :issue,
+      project: project, project_fingerprint: occurrence.project_fingerprint
+    )
   end
 
   let(:request) { double('request') }
@@ -44,23 +63,42 @@ RSpec.describe Vulnerabilities::FindingEntity do
   end
 
   describe '#as_json' do
-    subject { entity.as_json }
+    subject do
+      Gitlab::Database.allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/480731') do
+        entity.as_json
+      end
+    end
 
     before do
+      stub_licensed_features(sast_fp_reduction: true)
       allow(request).to receive(:current_user).and_return(user)
     end
 
     it 'contains required fields' do
       expect(subject).to include(:id)
-      expect(subject).to include(:name, :report_type, :severity, :confidence, :project_fingerprint)
+      expect(subject).to include(:name, :report_type, :severity, :project_fingerprint)
       expect(subject).to include(:scanner, :project, :identifiers)
       expect(subject).to include(:dismissal_feedback, :issue_feedback)
       expect(subject).to include(:description, :links, :location, :remediations, :solution, :evidence)
       expect(subject).to include(:blob_path, :request, :response)
       expect(subject).to include(:scan)
+      expect(subject).to include(:false_positive)
       expect(subject).to include(:assets, :evidence_source, :supporting_messages)
       expect(subject).to include(:uuid)
       expect(subject).to include(:details)
+      expect(subject).to include(:ai_resolution_enabled)
+    end
+
+    context 'false-positive' do
+      it 'finds the vulnerability_finding as false_positive' do
+        expect(subject[:false_positive]).to be(true)
+      end
+
+      it 'does not contain false_positive field if license is not available' do
+        stub_licensed_features(sast_fp_reduction: false)
+
+        expect(subject).not_to include(:false_positive)
+      end
     end
 
     context 'when not allowed to admin vulnerability feedback' do
@@ -98,7 +136,7 @@ RSpec.describe Vulnerabilities::FindingEntity do
       end
 
       context 'when jira service is configured' do
-        let_it_be(:jira_integration) { create(:jira_integration, project: project, issues_enabled: true, project_key: 'FE', vulnerabilities_enabled: true, vulnerabilities_issuetype: '10001') }
+        let_it_be(:jira_integration) { create(:jira_integration, project: project, project_key: 'FE', vulnerabilities_enabled: true, vulnerabilities_issuetype: '10001') }
 
         before do
           stub_licensed_features(jira_vulnerabilities_integration: true)
@@ -109,6 +147,65 @@ RSpec.describe Vulnerabilities::FindingEntity do
 
         it 'does contains create jira issue path' do
           expect(subject[:create_jira_issue_url]).to be_present
+        end
+
+        context 'and an external link to a Vulnerability is present' do
+          let!(:external_issue_link) do
+            create(
+              :vulnerabilities_external_issue_link,
+              vulnerability: vulnerability,
+              author: user
+            )
+          end
+
+          let(:reporter) do
+            {
+              'displayName' => 'reporter',
+              'avatarUrls' => { '48x48' => 'http://reporter.avatar' },
+              'name' => 'reporter@reporter.com'
+            }
+          end
+
+          let(:assignee) do
+            {
+              'displayName' => 'assignee',
+              'avatarUrls' => { '48x48' => 'http://assignee.avatar' },
+              'name' => 'assignee@assignee.com'
+            }
+          end
+
+          let(:jira_issue_attributes) do
+            {
+              summary: 'Title with <h1>HTML</h1>',
+              created: '2020-06-25T15:39:30.000+0000',
+              updated: '2020-06-26T15:38:32.000+0000',
+              resolutiondate: '2020-06-27T13:23:51.000+0000',
+              labels: ['backend'],
+              fields: {
+                'reporter' => reporter,
+                'assignee' => assignee
+              },
+              project: {
+                key: 'GL'
+              },
+              key: 'GL-5',
+              status: {
+                name: 'To Do'
+              }
+            }
+          end
+
+          let(:new_entity) { instance_double('Vulnerabilities::ExternalIssueLinkEntity') }
+
+          before do
+            occurrence.vulnerability = vulnerability
+            allow(Vulnerabilities::ExternalIssueLinkEntity).to receive(:new).and_return(new_entity)
+            allow(new_entity).to receive(:presented).and_return(jira_issue_attributes)
+          end
+
+          it 'contains the external issue details' do
+            expect(subject[:external_issue_links]).not_to be_empty
+          end
         end
       end
 
@@ -150,6 +247,18 @@ RSpec.describe Vulnerabilities::FindingEntity do
         it 'contains vulnerability feedback dismissal path' do
           expect(subject).to include(:create_vulnerability_feedback_dismissal_path)
         end
+      end
+    end
+
+    describe 'found_by_pipeline' do
+      context 'when the serialized object is a vulnerability finding' do
+        it { is_expected.to have_key(:found_by_pipeline) }
+      end
+
+      context 'when the serialized object is a security finding' do
+        let(:occurrence) { build(:security_finding, :with_finding_data) }
+
+        it { is_expected.not_to have_key(:found_by_pipeline) }
       end
     end
   end

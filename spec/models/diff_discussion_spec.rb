@@ -14,8 +14,9 @@ RSpec.describe DiffDiscussion do
   describe '#reply_attributes' do
     it 'includes position and original_position' do
       attributes = subject.reply_attributes
-      expect(attributes[:position]).to eq(diff_note.position.to_json)
-      expect(attributes[:original_position]).to eq(diff_note.original_position.to_json)
+      expect(attributes[:position]).to eq(Gitlab::Json.dump(diff_note.position.to_h))
+      expect(attributes[:original_position]).to eq(Gitlab::Json.dump(diff_note.original_position.to_h))
+      expect(attributes[:line_code]).to eq(subject.line_code)
     end
   end
 
@@ -128,11 +129,20 @@ RSpec.describe DiffDiscussion do
   end
 
   describe '#cache_key' do
-    it 'returns the cache key with the position sha' do
-      notes_sha = Digest::SHA1.hexdigest("#{diff_note.id}")
-      position_sha = Digest::SHA1.hexdigest(diff_note.position.to_json)
+    let(:notes_sha) { Digest::SHA1.hexdigest(diff_note.post_processed_cache_key.to_s) }
+    let(:position_sha) { Digest::SHA1.hexdigest(diff_note.position.to_json) }
 
-      expect(subject.cache_key).to eq("#{described_class::CACHE_VERSION}:#{diff_note.latest_cached_markdown_version}:#{subject.id}:#{notes_sha}:#{diff_note.updated_at}::#{position_sha}")
+    it 'returns the cache key with the position sha' do
+      expect(subject.cache_key).to eq("#{described_class::CACHE_VERSION}:#{subject.id}:#{notes_sha}::#{position_sha}:")
+    end
+
+    context 'when first note of discussion has diff_note_position' do
+      let!(:diff_note_position) { create(:diff_note_position, note: diff_note) }
+      let(:positions_sha) { Digest::SHA1.hexdigest(diff_note_position.position.to_json) }
+
+      it 'includes sha of diff_note_positions position' do
+        expect(subject.cache_key).to eq("#{described_class::CACHE_VERSION}:#{subject.id}:#{notes_sha}::#{position_sha}:#{positions_sha}")
+      end
     end
   end
 end

@@ -6,7 +6,7 @@ module Gitlab
       class CodequalityReports
         attr_reader :degradations, :error_message
 
-        SEVERITY_PRIORITIES = %w(blocker critical major minor info).map.with_index.to_h.freeze # { "blocker" => 0, "critical" => 1 ... }
+        SEVERITY_PRIORITIES = %w[blocker critical major minor info unknown].map.with_index.to_h.freeze # { "blocker" => 0, "critical" => 1 ... }
         CODECLIMATE_SCHEMA_PATH = Rails.root.join('app', 'validators', 'json_schemas', 'codeclimate.json').to_s
 
         def initialize
@@ -15,7 +15,7 @@ module Gitlab
         end
 
         def add_degradation(degradation)
-          valid_degradation?(degradation) && @degradations[degradation.dig('fingerprint')] = degradation
+          valid_degradation?(degradation) && @degradations[degradation['fingerprint']] = degradation
         end
 
         def set_error_message(error)
@@ -32,16 +32,27 @@ module Gitlab
 
         def sort_degradations!
           @degradations = @degradations.sort_by do |_fingerprint, degradation|
-            SEVERITY_PRIORITIES[degradation.dig(:severity)]
+            severity = degradation[:severity]&.downcase
+            SEVERITY_PRIORITIES[severity] || SEVERITY_PRIORITIES['unknown']
           end.to_h
         end
-
-        private
 
         def valid_degradation?(degradation)
           JSONSchemer.schema(Pathname.new(CODECLIMATE_SCHEMA_PATH)).valid?(degradation)
         rescue StandardError => _
           false
+        end
+
+        def code_quality_report_summary
+          report_degradations = @degradations.presence
+          return if report_degradations.nil?
+
+          summary = ::Gitlab::Ci::Reports::CodequalityReports::SEVERITY_PRIORITIES.keys.index_with(0)
+          report_degradations.each_value do |degradation|
+            summary[degradation[:severity]] += 1
+          end
+          summary['count'] = summary.values.sum
+          summary
         end
       end
     end

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Issuable::BulkUpdateService do
+RSpec.describe Issuable::BulkUpdateService, feature_category: :team_planning do
   let_it_be(:user)  { create(:user) }
   let_it_be(:group) { create(:group) }
   let_it_be(:project1) { create(:project, :repository, group: group) }
@@ -80,7 +80,7 @@ RSpec.describe Issuable::BulkUpdateService do
         end
 
         context 'when epic param is incorrect' do
-          let(:external_epic) { create(:epic, group: create(:group, :private))}
+          let(:external_epic) { create(:epic, group: create(:group, :private)) }
           let(:params) do
             {
               issuable_ids: issuables.map(&:id),
@@ -141,7 +141,7 @@ RSpec.describe Issuable::BulkUpdateService do
 
       context 'at group level' do
         let_it_be(:group) { create(:group) }
-        let_it_be(:iteration) { create(:iteration, group: group) }
+        let_it_be(:iteration) { create(:iteration, iterations_cadence: create(:iterations_cadence, group: group)) }
         let_it_be(:project)   { create(:project, :repository, group: group) }
 
         let(:parent) { group }
@@ -159,7 +159,7 @@ RSpec.describe Issuable::BulkUpdateService do
         let_it_be(:group) { create(:group) }
         let_it_be(:project) { create(:project, group: group) }
         let_it_be(:issuables) { [create(:issue, project: project)] }
-        let_it_be(:iteration) { create(:iteration, group: group) }
+        let_it_be(:iteration) { create(:iteration, iterations_cadence: create(:iterations_cadence, group: group)) }
 
         let(:parent) { project }
 
@@ -203,6 +203,53 @@ RSpec.describe Issuable::BulkUpdateService do
         let(:new_value) { [label2, label3] }
 
         it_behaves_like 'updates issuables attribute', :labels
+
+        context 'when epics have different labels' do
+          let(:label4) { create(:group_label, group: group, title: 'feature') }
+          let(:epic1) { create(:epic, group: group, labels: [label1, label4]) }
+
+          it 'keeps existing labels' do
+            expect(subject.success?).to be_truthy
+            expect(subject.payload[:count]).to eq(issuables.count)
+
+            expect(epic1.reload.labels).to contain_exactly(label4, label2, label3)
+            expect(epic2.reload.labels).to contain_exactly(label2, label3)
+          end
+        end
+
+        context 'when labels are spread across epic and epic work item' do
+          # epic1 and epic2 have label1
+          # epic1 work_item - has label2
+          # epic2 work_item - has label3
+          # we'll remove label1 and label2 and we'll add label4 to both epics
+          let(:label4) { create(:group_label, group: group, title: 'feature') }
+
+          let(:params) do
+            {
+              issuable_ids: issuables.map(&:id).join(','),
+              add_label_ids: [label4.id],
+              remove_label_ids: [label1.id, label2.id]
+            }
+          end
+
+          before do
+            epic1.work_item.labels = [label2]
+            epic2.work_item.labels = [label3]
+          end
+
+          it 'keeps existing labels' do
+            # sanity check
+            expect(epic1.reload.labels).to match_array([label1, label2])
+            expect(epic2.reload.labels).to match_array([label1, label3])
+
+            # bulk update
+            expect(subject.success?).to be_truthy
+            expect(subject.payload[:count]).to eq(issuables.count)
+
+            expect(epic1.reload.labels).to contain_exactly(label4)
+            expect(epic2.reload.labels).to contain_exactly(label3, label4)
+          end
+        end
       end
 
       context 'when epics are disabled' do

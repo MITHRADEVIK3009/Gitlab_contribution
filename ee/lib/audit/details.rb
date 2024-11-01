@@ -4,8 +4,8 @@ module Audit
   class Details
     ACTIONS = %i[add remove failed_login change updated_ref custom_message].freeze
 
-    def self.humanize(*args)
-      new(*args).humanize
+    def self.humanize(...)
+      new(...).humanize
     end
 
     def initialize(details)
@@ -37,11 +37,11 @@ module Audit
     def action_text
       action_name, action_info = @details.slice(*ACTIONS).first
 
-      case action_name
+      case action_name.to_sym
       when :add
-        "Added #{target_name}#{@details[:as] ? " as #{@details[:as]}" : ''}"
+        "Added #{target_name}#{@details[:as] && " as #{@details[:as]}"}"
       when :remove
-        "Removed #{target_name}"
+        "Removed #{target_name}#{@details[:as] && " as #{@details[:as]}"}"
       when :failed_login
         "Failed to login with #{oauth_label} authentication"
       when :updated_ref

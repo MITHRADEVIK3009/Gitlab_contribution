@@ -1,60 +1,82 @@
-import { GlLoadingIcon, GlTable } from '@gitlab/ui';
+import { GlSkeletonLoader, GlTableLite } from '@gitlab/ui';
 import { mount } from '@vue/test-utils';
-import axios from 'axios';
-import MockAdapter from 'axios-mock-adapter';
+import Vue, { nextTick } from 'vue';
+import VueApollo from 'vue-apollo';
+import { createAlert } from '~/alert';
+import createMockApollo from 'helpers/mock_apollo_helper';
+import { TEST_HOST } from 'helpers/test_constants';
 import IssuesAnalyticsTable from 'ee/issues_analytics/components/issues_analytics_table.vue';
-import waitForPromises from 'helpers/wait_for_promises';
-import createFlash from '~/flash';
-import httpStatusCodes from '~/lib/utils/http_status';
-import { mockIssuesApiResponse, tableHeaders, endpoints } from '../mock_data';
+import getIssuesAnalyticsData from 'ee/issues_analytics/graphql/queries/issues_analytics.query.graphql';
+import { useFakeDate } from 'helpers/fake_date';
+import {
+  mockIssuesApiResponse,
+  tableHeaders,
+  getQueryIssuesAnalyticsResponse,
+  mockFilters,
+} from '../mock_data';
 
-jest.mock('~/flash');
+Vue.use(VueApollo);
+jest.mock('~/alert');
 
 describe('IssuesAnalyticsTable', () => {
-  let wrapper;
-  let mock;
+  useFakeDate(2020, 0, 8);
 
-  const createComponent = () => {
-    return mount(IssuesAnalyticsTable, {
+  let wrapper;
+  let fakeApollo;
+
+  const getQueryIssuesAnalyticsSuccess = jest
+    .fn()
+    .mockResolvedValue(getQueryIssuesAnalyticsResponse);
+  const issuesPageEndpoint = `${TEST_HOST}/issues/page`;
+  const mockStartDate = new Date('2020-01-02');
+  const mockEndDate = new Date('2020-01-08');
+
+  const createComponent = ({
+    props = {},
+    startDate = mockStartDate,
+    endDate = mockEndDate,
+    apolloHandlers = [getIssuesAnalyticsData, getQueryIssuesAnalyticsSuccess],
+    type = 'group',
+  } = {}) => {
+    fakeApollo = createMockApollo([apolloHandlers]);
+
+    wrapper = mount(IssuesAnalyticsTable, {
+      apolloProvider: fakeApollo,
+      provide: { fullPath: 'gitlab-org', type, issuesPageEndpoint },
       propsData: {
-        endpoints,
+        startDate,
+        endDate,
+        ...props,
       },
     });
   };
 
-  const findTable = () => wrapper.find(GlTable);
+  const findTable = () => wrapper.findComponent(GlTableLite);
 
   const findIssueDetailsCol = (rowIndex) =>
     findTable().findAll('[data-testid="detailsCol"]').at(rowIndex);
 
+  const findIterationCol = (rowIndex) =>
+    findTable().findAll('[data-testid="iterationCol"]').at(rowIndex);
+
   const findAgeCol = (rowIndex) => findTable().findAll('[data-testid="ageCol"]').at(rowIndex);
 
-  const findStatusCol = (rowIndex) => findTable().findAll('[data-testid="statusCol"]').at(rowIndex);
+  const findStatusCells = () => findTable().findAll('[data-testid="statusCol"]');
 
-  beforeEach(() => {
-    jest.spyOn(Date, 'now').mockImplementation(() => new Date('2020-01-08'));
-
-    mock = new MockAdapter(axios);
-    mock.onGet().reply(httpStatusCodes.OK, mockIssuesApiResponse);
-
-    wrapper = createComponent();
-
-    return waitForPromises();
-  });
+  const findStatusCellAt = (rowIndex) => findStatusCells().at(rowIndex);
 
   afterEach(() => {
-    mock.restore();
-    wrapper.destroy();
-    wrapper = null;
+    fakeApollo = null;
   });
 
   describe('while fetching data', () => {
-    beforeEach(() => {
-      wrapper = createComponent();
+    beforeEach(async () => {
+      createComponent({ apolloHandlers: [getIssuesAnalyticsData, () => new Promise(() => {})] });
+      await nextTick();
     });
 
-    it('displays a loading icon', () => {
-      expect(wrapper.find(GlLoadingIcon).exists()).toBe(true);
+    it('displays a skeleton loader', () => {
+      expect(wrapper.findComponent(GlSkeletonLoader).exists()).toBe(true);
     });
 
     it('does not display the table', () => {
@@ -63,8 +85,13 @@ describe('IssuesAnalyticsTable', () => {
   });
 
   describe('fetching data completed', () => {
+    beforeEach(async () => {
+      createComponent();
+      await nextTick();
+    });
+
     it('hides the loading state', () => {
-      expect(wrapper.find(GlLoadingIcon).exists()).toBe(false);
+      expect(wrapper.findComponent(GlSkeletonLoader).exists()).toBe(false);
     });
 
     it('displays the table', () => {
@@ -86,6 +113,23 @@ describe('IssuesAnalyticsTable', () => {
         expect(findIssueDetailsCol(0).text()).toBe(`${title} #${iid} &${epic.iid}`);
       });
 
+      it('displays the correct issue details labels', () => {
+        const { iid } = mockIssuesApiResponse[1];
+        const firstDetails = findIssueDetailsCol(1);
+        const labelsId = firstDetails.findComponent('[data-testid="labels"]').attributes('id');
+        const labelsPopoverTarget = firstDetails
+          .findComponent('[data-testid="labelsPopover"]')
+          .props('target');
+
+        expect(labelsId).toBe(`${iid}-labels`);
+        expect(labelsId).toBe(labelsPopoverTarget);
+      });
+
+      it('displays the correct issue iteration', () => {
+        expect(findIterationCol(0).text()).toBe('');
+        expect(findIterationCol(2).text()).toBe('Iteration 1');
+      });
+
       it('displays the correct issue age', () => {
         expect(findAgeCol(0).text()).toBe('0 days');
         expect(findAgeCol(1).text()).toBe('1 day');
@@ -93,21 +137,67 @@ describe('IssuesAnalyticsTable', () => {
       });
 
       it('capitalizes the status', () => {
-        expect(findStatusCol(0).text()).toBe('Closed');
+        expect(findStatusCellAt(0).text()).toBe('Closed');
+      });
+
+      it('should only display supported issue states', () => {
+        expect(mockIssuesApiResponse.map(({ state }) => state)).toEqual([
+          'closed',
+          'opened',
+          'opened',
+          'locked',
+        ]);
+
+        const statusCells = findStatusCells().wrappers.map((statusCell) => statusCell.text());
+
+        expect(statusCells).toEqual(['Closed', 'Opened', 'Opened']);
+      });
+    });
+  });
+
+  describe.each(['group', 'project'])('%s issues analytics query', (type) => {
+    const defaultVariables = {
+      fullPath: 'gitlab-org',
+      isGroup: type === 'group',
+      isProject: type === 'project',
+      createdAfter: mockStartDate,
+      createdBefore: mockEndDate,
+      state: 'opened',
+    };
+
+    it('calls the query with the correct default variables', () => {
+      createComponent({ type });
+
+      expect(getQueryIssuesAnalyticsSuccess).toHaveBeenCalledWith(defaultVariables);
+    });
+
+    it('calls the query with the correct variables when filters have been applied', () => {
+      createComponent({ props: { filters: mockFilters }, type });
+
+      expect(getQueryIssuesAnalyticsSuccess).toHaveBeenCalledWith({
+        ...defaultVariables,
+        ...mockFilters,
+      });
+    });
+
+    it('calls the query with the correct variables when completed issues are supported', () => {
+      createComponent({ props: { hasCompletedIssues: true }, type });
+
+      expect(getQueryIssuesAnalyticsSuccess).toHaveBeenCalledWith({
+        ...defaultVariables,
+        state: 'all',
       });
     });
   });
 
   describe('error fetching data', () => {
-    beforeEach(() => {
-      mock.onGet().reply(httpStatusCodes.NOT_FOUND, mockIssuesApiResponse);
-      wrapper = createComponent();
-
-      return waitForPromises();
+    beforeEach(async () => {
+      createComponent({ apolloHandlers: [getIssuesAnalyticsData, jest.fn().mockRejectedValue()] });
+      await nextTick();
     });
 
     it('displays an error', () => {
-      expect(createFlash).toHaveBeenCalledWith({
+      expect(createAlert).toHaveBeenCalledWith({
         message: 'Failed to load issues. Please try again.',
       });
     });

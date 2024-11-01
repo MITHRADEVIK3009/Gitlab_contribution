@@ -1,11 +1,24 @@
+import Vue from 'vue';
+import VueApollo from 'vue-apollo';
 import { shallowMount } from '@vue/test-utils';
+
+import createMockApollo from 'helpers/mock_apollo_helper';
+
 import EpicItemTimelineComponent from 'ee/roadmap/components/epic_item_timeline.vue';
-import { PRESET_TYPES } from 'ee/roadmap/constants';
-import { getTimeframeForQuartersView } from 'ee/roadmap/utils/roadmap_utils';
+import { DATE_RANGES, PRESET_TYPES } from 'ee/roadmap/constants';
+
+import { getTimeframeForRangeType } from 'ee/roadmap/utils/roadmap_utils';
 
 import { mockTimeframeInitialDate, mockEpic } from 'ee_jest/roadmap/mock_data';
+import { setLocalSettingsInCache } from '../local_cache_helpers';
 
-const mockTimeframeQuarters = getTimeframeForQuartersView(mockTimeframeInitialDate);
+Vue.use(VueApollo);
+
+const mockTimeframeQuarters = getTimeframeForRangeType({
+  timeframeRangeType: DATE_RANGES.THREE_YEARS,
+  presetType: PRESET_TYPES.QUARTERS,
+  initialDate: mockTimeframeInitialDate,
+});
 
 describe('QuartersPresetMixin', () => {
   let wrapper;
@@ -16,10 +29,15 @@ describe('QuartersPresetMixin', () => {
     timeframeItem = mockTimeframeQuarters[0],
     epic = mockEpic,
   } = {}) => {
+    const apolloProvider = createMockApollo();
+    setLocalSettingsInCache(apolloProvider, {
+      presetType,
+      timeframe,
+    });
+
     return shallowMount(EpicItemTimelineComponent, {
+      apolloProvider,
       propsData: {
-        presetType,
-        timeframe,
         timeframeItem,
         epic,
         startDate: epic.startDate,
@@ -28,17 +46,12 @@ describe('QuartersPresetMixin', () => {
     });
   };
 
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
-
   describe('methods', () => {
     describe('hasStartDateForQuarter', () => {
       it('returns true when Epic.startDate falls within timeframeItem', () => {
         wrapper = createComponent({
           epic: { ...mockEpic, startDate: mockTimeframeQuarters[1].range[0] },
-          timeframeItem: mockTimeframeQuarters[1],
+          timeframeItem: mockTimeframeQuarters[0],
         });
 
         expect(wrapper.vm.hasStartDateForQuarter(mockTimeframeQuarters[1])).toBe(true);

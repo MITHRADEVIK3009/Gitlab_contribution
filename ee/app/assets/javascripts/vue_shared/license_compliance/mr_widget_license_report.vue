@@ -1,21 +1,23 @@
 <script>
-import { GlLink, GlIcon, GlButton } from '@gitlab/ui';
+// eslint-disable-next-line no-restricted-imports
 import { mapState, mapGetters, mapActions } from 'vuex';
-import { componentNames, iconComponentNames } from 'ee/reports/components/issue_body';
+import { GlLink, GlIcon, GlButton } from '@gitlab/ui';
+import api from '~/api';
+import { s__ } from '~/locale';
+import { InternalEvents } from '~/tracking';
+import { componentNames, iconComponentNames } from 'ee/ci/reports/components/issue_body';
 import { LICENSE_MANAGEMENT } from 'ee/vue_shared/license_compliance/store/constants';
 import reportsMixin from 'ee/vue_shared/security_reports/mixins/reports_mixin';
-import ReportItem from '~/reports/components/report_item.vue';
-import ReportSection from '~/reports/components/report_section.vue';
+import SbomReportsErrorsAlert from 'ee/dependencies/components/sbom_reports_errors_alert.vue';
+import ReportItem from '~/ci/reports/components/report_item.vue';
+import ReportSection from '~/ci/reports/components/report_section.vue';
 import SmartVirtualList from '~/vue_shared/components/smart_virtual_list.vue';
-import createStore from './store';
-
-const store = createStore();
+import { setupStore } from './store';
 
 export default {
   name: 'MrWidgetLicenses',
   componentNames,
   iconComponentNames,
-  store,
   components: {
     GlButton,
     GlLink,
@@ -23,15 +25,11 @@ export default {
     ReportSection,
     SmartVirtualList,
     GlIcon,
+    SbomReportsErrorsAlert,
   },
-  mixins: [reportsMixin],
+  mixins: [reportsMixin, InternalEvents.mixin()],
   props: {
     fullReportPath: {
-      type: String,
-      required: false,
-      default: null,
-    },
-    licenseManagementSettingsPath: {
       type: String,
       required: false,
       default: null,
@@ -69,6 +67,15 @@ export default {
       required: false,
       default: '',
     },
+    securityPoliciesPath: {
+      type: String,
+      required: false,
+      default: '',
+    },
+    sbomReportsErrors: {
+      type: Array,
+      required: true,
+    },
   },
   typicalReportItemHeight: 26,
   maxShownReportItems: 20,
@@ -78,7 +85,7 @@ export default {
       'licenseReport',
       'isLoading',
       'licenseSummaryText',
-      'reportContainsBlacklistedLicense',
+      'reportContainsDeniedLicense',
       'licenseReportGroups',
     ]),
     hasLicenseReportIssues() {
@@ -89,13 +96,24 @@ export default {
       return this.checkReportStatus(this.isLoading, this.loadLicenseReportError);
     },
     showActionButtons() {
-      return this.licenseManagementSettingsPath !== null || this.fullReportPath !== null;
+      return this.securityPoliciesPath !== null || this.fullReportPath !== null;
     },
+    showSbomErrors() {
+      return this.sbomReportsErrors.length > 0;
+    },
+  },
+  i18n: {
+    sbomReportsErrorsDescription: s__(
+      'LicenseScanningReport|The following SBOM reports could not be parsed. Therefore the list of components and their licenses may be incomplete.',
+    ),
   },
   watch: {
     licenseReport() {
       this.$emit('updateBadgeCount', this.licenseReport.length);
     },
+  },
+  beforeCreate() {
+    setupStore(this.$store);
   },
   mounted() {
     const { apiUrl, canManageLicenses, licensesApiPath, approvalsApiPath } = this;
@@ -108,19 +126,28 @@ export default {
     });
 
     this.fetchParsedLicenseReport();
-    this.fetchLicenseCheckApprovalRule();
   },
   methods: {
-    ...mapActions(LICENSE_MANAGEMENT, [
-      'setAPISettings',
-      'fetchParsedLicenseReport',
-      'fetchLicenseCheckApprovalRule',
-    ]),
+    trackVisitedPath(trackAction) {
+      api.trackRedisHllUserEvent(trackAction);
+    },
+    trackFullReportClick() {
+      api.trackRedisHllUserEvent('users_visiting_testing_license_compliance_full_report');
+      this.trackEvent('click_full_report_license_compliance');
+    },
+    ...mapActions(LICENSE_MANAGEMENT, ['setAPISettings', 'fetchParsedLicenseReport']),
   },
 };
 </script>
 <template>
   <div>
+    <sbom-reports-errors-alert
+      v-if="showSbomErrors"
+      :errors="sbomReportsErrors"
+      :error-description="$options.i18n.sbomReportsErrorsDescription"
+      class="gl-mt-5"
+    />
+
     <report-section
       :status="licenseReportStatus"
       :loading-text="licenseSummaryText"
@@ -129,9 +156,9 @@ export default {
       :has-issues="hasLicenseReportIssues"
       :component="$options.componentNames.LicenseIssueBody"
       :class="reportSectionClass"
+      track-action="users_expanding_testing_license_compliance_report"
       :always-open="alwaysOpen"
       class="license-report-widget mr-report"
-      data-qa-selector="license_report_widget"
     >
       <template #body>
         <smart-virtual-list
@@ -145,10 +172,9 @@ export default {
         >
           <template v-for="(licenseReportGroup, index) in licenseReportGroups">
             <li
-              ref="reportHeading"
               :key="licenseReportGroup.name"
-              :class="{ 'mt-3': index > 0 }"
-              class="mx-1 mb-1"
+              :class="['mx-1', 'mb-1', index > 0 ? 'mt-3' : '']"
+              data-testid="report-heading"
             >
               <h2 class="h5 m-0">{{ licenseReportGroup.name }}</h2>
               <p class="m-0">{{ licenseReportGroup.description }}</p>
@@ -171,12 +197,12 @@ export default {
         <div class="pr-3">
           {{ licenseSummaryText }}
           <gl-link
-            v-if="reportContainsBlacklistedLicense && licenseComplianceDocsPath"
+            v-if="reportContainsDeniedLicense && licenseComplianceDocsPath"
             :href="licenseComplianceDocsPath"
             data-testid="security-approval-help-link"
             target="_blank"
           >
-            <gl-icon :size="12" name="question" />
+            <gl-icon :size="12" name="question-o" />
           </gl-link>
         </div>
       </template>
@@ -184,19 +210,20 @@ export default {
         <gl-button
           v-if="fullReportPath"
           :href="fullReportPath"
-          target="_blank"
-          data-testid="full-report-button"
           class="gl-mr-3"
           icon="external-link"
+          target="_blank"
+          data-testid="full-report-button"
+          @click="trackFullReportClick"
         >
           {{ s__('ciReport|View full report') }}
         </gl-button>
         <gl-button
-          v-if="licenseManagementSettingsPath"
+          v-if="securityPoliciesPath"
           data-testid="manage-licenses-button"
           :class="{ 'gl-mr-3': isCollapsible }"
-          :href="licenseManagementSettingsPath"
-          data-qa-selector="manage_licenses_button"
+          :href="securityPoliciesPath"
+          @click="trackVisitedPath('users_visiting_testing_manage_license_compliance')"
         >
           {{ s__('ciReport|Manage licenses') }}
         </gl-button>

@@ -11,12 +11,15 @@ module Gitlab
 
     included do
       scope :public_only,               -> { where(visibility_level: PUBLIC) }
-      scope :public_and_internal_only,  -> { where(visibility_level: [PUBLIC, INTERNAL] ) }
+      scope :public_and_internal_only,  -> { where(visibility_level: [PUBLIC, INTERNAL]) }
+      scope :private_only,              -> { where(visibility_level: PRIVATE) }
       scope :non_public_only,           -> { where.not(visibility_level: PUBLIC) }
 
-      scope :public_to_user, -> (user = nil) do
+      scope :public_to_user, ->(user = nil) do
         where(visibility_level: VisibilityLevel.levels_for_user(user))
       end
+
+      alias_method :visibility_level=, :visibility=
     end
 
     PRIVATE  = 0 unless const_defined?(:PRIVATE)
@@ -44,17 +47,17 @@ module Gitlab
 
       def options
         {
-          s_('VisibilityLevel|Private')  => PRIVATE,
+          s_('VisibilityLevel|Private') => PRIVATE,
           s_('VisibilityLevel|Internal') => INTERNAL,
-          s_('VisibilityLevel|Public')   => PUBLIC
+          s_('VisibilityLevel|Public') => PUBLIC
         }
       end
 
       def string_options
         {
-          'private'  => PRIVATE,
+          'private' => PRIVATE,
           'internal' => INTERNAL,
-          'public'   => PUBLIC
+          'public' => PUBLIC
         }
       end
 
@@ -79,6 +82,23 @@ module Gitlab
       # Return true if the specified level is allowed for the current user.
       def allowed_level?(level)
         valid_level?(level) && non_restricted_level?(level)
+      end
+
+      def allowed_levels_for_user(user, subject)
+        return [] if user.nil?
+
+        visibility_levels = if user.can_admin_all_resources?
+                              # admin can create groups even with restricted visibility levels
+                              self.values
+                            else
+                              self.allowed_levels
+                            end
+
+        # visibility_level_allowed? is not supporting root-groups, so we have to create a dummy sub-group.
+        subgroup = Group.new(parent_id: subject.id)
+
+        # return the allowed visibility levels for the subject
+        visibility_levels.select { |level| subgroup.visibility_level_allowed?(level) }
       end
 
       def non_restricted_level?(level)
@@ -107,10 +127,10 @@ module Gitlab
         options.key(level.to_i) || s_('VisibilityLevel|Unknown')
       end
 
-      def level_value(level)
+      def level_value(level, fallback_value: PRIVATE)
         return level.to_i if level.to_i.to_s == level.to_s && string_options.key(level.to_i)
 
-        string_options[level] || PRIVATE
+        string_options[level] || fallback_value
       end
 
       def string_level(level)
@@ -152,6 +172,14 @@ module Gitlab
       end
 
       false
+    end
+
+    def visibility_attribute_value(attributes)
+      visibility_level_attributes.each do |attr|
+        return attributes[attr] if attributes.has_key?(attr)
+      end
+
+      nil
     end
 
     def visibility_level_attributes

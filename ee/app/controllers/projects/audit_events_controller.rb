@@ -5,13 +5,18 @@ class Projects::AuditEventsController < Projects::ApplicationController
   include Gitlab::Utils::StrongMemoize
   include LicenseHelper
   include AuditEvents::EnforcesValidDateParams
-  include AuditEvents::AuditLogsParams
+  include AuditEvents::AuditEventsParams
   include AuditEvents::Sortable
   include AuditEvents::DateRange
+  include GovernUsageProjectTracking
 
   before_action :check_audit_events_available!
 
+  track_govern_activity 'audit_events', :index
+
   feature_category :audit_events
+
+  urgency :low
 
   def index
     @is_last_page = events.last_page?
@@ -30,17 +35,17 @@ class Projects::AuditEventsController < Projects::ApplicationController
   def events
     strong_memoize(:events) do
       level = Gitlab::Audit::Levels::Project.new(project: project)
-      events = AuditLogFinder
+      events = AuditEventFinder
         .new(level: level, params: audit_params)
         .execute
-        .page(params[:page])
+        .page(pagination_params[:page])
         .without_count
 
       Gitlab::Audit::Events::Preloader.preload!(events)
     end
   end
 
-  def filter_by_author(params)
-    can?(current_user, :admin_project, project) ? params : params.merge(author_id: current_user.id)
+  def can_view_events_from_all_members?(user)
+    can?(user, :admin_project, project) || user.auditor?
   end
 end

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Projects::Quality::TestCasesController do
+RSpec.describe Projects::Quality::TestCasesController, feature_category: :quality_management do
   let_it_be(:project) { create(:project) }
   let_it_be(:non_member) { create(:user) }
   let_it_be(:guest) { create(:project_member, :guest, project: project).user }
@@ -107,6 +107,16 @@ RSpec.describe Projects::Quality::TestCasesController do
 
           expect(assigns(:test_case)).to eq(test_case)
           expect(assigns(:issuable_sidebar)).to be_present
+        end
+
+        context 'when test case is not found' do
+          let(:test_case) { non_existing_record_id }
+
+          it 'returns 404' do
+            subject
+
+            expect(response).to have_gitlab_http_status(:not_found)
+          end
         end
       end
     end

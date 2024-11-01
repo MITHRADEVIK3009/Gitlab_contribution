@@ -5,11 +5,16 @@ module Gitlab
     class File
       include ::Gitlab::Utils::StrongMemoize
 
-      SECTION_HEADER_REGEX = /(\^)?\[(.*?)\]/.freeze
+      # `FNM_DOTMATCH` makes sure we also match files starting with a `.`
+      # `FNM_PATHNAME` makes sure ** matches path separators
+      FNMATCH_FLAGS = (::File::FNM_DOTMATCH | ::File::FNM_PATHNAME).freeze
 
       def initialize(blob)
         @blob = blob
+        @errors = []
       end
+
+      attr_reader :errors
 
       def parsed_data
         @parsed_data ||= get_parsed_data
@@ -50,7 +55,7 @@ module Gitlab
         entries.present? && entries.all?(&:optional?)
       end
 
-      def entry_for_path(path)
+      def entries_for_path(path)
         path = "/#{path}" unless path.start_with?('/')
 
         matches = []
@@ -66,60 +71,71 @@ module Gitlab
         matches
       end
 
+      def valid?
+        parsed_data
+
+        errors.none?
+      end
+
+      private
+
       def data
-        if @blob && !@blob.binary?
-          @blob.data
-        else
-          ""
-        end
+        return "" if @blob.nil? || @blob.binary?
+
+        @blob.data
       end
 
       def get_parsed_data
-        parsed_sectional_data = {}
-        canonical_section_name = ::Gitlab::CodeOwners::Entry::DEFAULT_SECTION
-        section_optional = false
+        current_section = Section.new(name: Section::DEFAULT)
+        parsed_sectional_data = {
+          current_section.name => {}
+        }
 
-        parsed_sectional_data[canonical_section_name] = {}
-
-        data.lines.each do |line|
+        data.lines.each.with_index(1) do |line, line_number|
           line = line.strip
 
           next if skip?(line)
 
-          # Detect section headers, and if found, make sure data structure is
-          #   set up to hold the entries it contains, and proceed to the next
-          #   line in the file.
-          #
-          _, optional, name = line.match(SECTION_HEADER_REGEX).to_a
-          if name
-            canonical_section_name = find_section_name(name, parsed_sectional_data)
-            section_optional = optional.present?
+          section_parser = SectionParser.new(line, parsed_sectional_data)
+          parsed_section = section_parser.execute
 
-            parsed_sectional_data[canonical_section_name] ||= {}
+          # Report errors even if the section is successfully parsed
+          unless section_parser.valid?
+            section_parser.errors.each { |error| add_error(error, line_number) }
+          end
+
+          # Detect section headers and consider next lines in the file as part ot the section.
+          if parsed_section
+            current_section = parsed_section
+            parsed_sectional_data[current_section.name] ||= {}
 
             next
           end
 
-          extract_entry_and_populate_parsed_data(line, parsed_sectional_data, canonical_section_name, section_optional)
+          parse_entry(line, parsed_sectional_data, current_section, line_number)
         end
 
         parsed_sectional_data
       end
 
-      def find_section_name(section, parsed_sectional_data)
-        section_headers = parsed_sectional_data.keys
-
-        return section if section_headers.last == ::Gitlab::CodeOwners::Entry::DEFAULT_SECTION
-
-        section_headers.find { |k| k.casecmp?(section) } || section
-      end
-
-      def extract_entry_and_populate_parsed_data(line, parsed, section, optional)
-        pattern, _separator, owners = line.partition(/(?<!\\)\s+/)
-
+      def parse_entry(line, parsed, section, line_number)
+        pattern, _separator, entry_owners = line.partition(/(?<!\\)\s+/)
         normalized_pattern = normalize_pattern(pattern)
 
-        parsed[section][normalized_pattern] = Entry.new(pattern, owners, section, optional)
+        if entry_owners.present? && ReferenceExtractor.new(entry_owners).references.blank?
+          add_error(Error::INVALID_ENTRY_OWNER_FORMAT, line_number)
+        end
+
+        owners = entry_owners.presence || section.default_owners
+
+        add_error(Error::MISSING_ENTRY_OWNER, line_number) if owners.blank?
+
+        parsed[section.name][normalized_pattern] = Entry.new(
+          pattern,
+          owners,
+          section.name,
+          section.optional,
+          section.approvals)
       end
 
       def skip?(line)
@@ -127,14 +143,14 @@ module Gitlab
       end
 
       def normalize_pattern(pattern)
+        return '/**/*' if pattern == '*'
+
         # Remove `\` when escaping `\#`
         pattern = pattern.sub(/\A\\#/, '#')
         # Replace all whitespace preceded by a \ with a regular whitespace
         pattern = pattern.gsub(/\\\s+/, ' ')
 
-        return '/**/*' if pattern == '*'
-
-        unless pattern.starts_with?('/')
+        unless pattern.start_with?('/')
           pattern = "/**/#{pattern}"
         end
 
@@ -146,11 +162,11 @@ module Gitlab
       end
 
       def path_matches?(pattern, path)
-        # `FNM_DOTMATCH` makes sure we also match files starting with a `.`
-        # `FNM_PATHNAME` makes sure ** matches path separators
-        flags = ::File::FNM_DOTMATCH | ::File::FNM_PATHNAME
+        ::File.fnmatch?(pattern, path, FNMATCH_FLAGS)
+      end
 
-        ::File.fnmatch?(pattern, path, flags)
+      def add_error(message, line_number)
+        errors << Error.new(message: message, line_number: line_number, path: path)
       end
     end
   end

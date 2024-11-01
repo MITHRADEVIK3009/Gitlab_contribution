@@ -2,13 +2,23 @@
 
 require 'spec_helper'
 
-RSpec.describe EE::NotificationService, :mailer do
+RSpec.describe EE::NotificationService, :mailer, feature_category: :team_planning do
   include EmailSpec::Matchers
   include NotificationHelpers
 
   let(:subject) { NotificationService.new }
 
   let(:mailer) { double(deliver_later: true) }
+
+  describe '.permitted_actions' do
+    it 'includes public methods' do
+      expect(NotificationService.permitted_actions).to include(:mirror_was_hard_failed)
+    end
+
+    it 'excludes protected and private methods' do
+      expect(NotificationService.permitted_actions).not_to include(:oncall_user_removed_recipients)
+    end
+  end
 
   context 'new review' do
     let(:project) { create(:project, :repository) }
@@ -25,12 +35,14 @@ RSpec.describe EE::NotificationService, :mailer do
       project.add_maintainer(reviewer)
       merge_request.assignees.each { |assignee| project.add_maintainer(assignee) }
 
-      create(:diff_note_on_merge_request,
-             project: project,
-             noteable: merge_request,
-             author: reviewer,
-             review: review,
-             note: "cc @mention")
+      create(
+        :diff_note_on_merge_request,
+        project: project,
+        noteable: merge_request,
+        author: reviewer,
+        review: review,
+        note: "cc @mention"
+      )
     end
 
     it 'sends emails' do
@@ -72,6 +84,7 @@ RSpec.describe EE::NotificationService, :mailer do
       # subscribers
       @subscriber = create :user
       @unsubscriber = create :user
+      @unsubscribed_mentioned = create(:user, username: 'unsubscribed_mentioned')
       @subscribed_participant = create_global_setting_for(create(:user, username: 'subscribed_participant'), :participating)
       @watcher_and_subscriber = create_global_setting_for(create(:user), :watch)
 
@@ -97,12 +110,12 @@ RSpec.describe EE::NotificationService, :mailer do
       project.add_maintainer(@subscribed_participant)
       project.add_maintainer(@watcher_and_subscriber)
 
-      merge_request.subscriptions.create(user: @unsubscribed_mentioned, subscribed: false)
-      merge_request.subscriptions.create(user: @subscriber, subscribed: true)
-      merge_request.subscriptions.create(user: @subscribed_participant, subscribed: true)
-      merge_request.subscriptions.create(user: @unsubscriber, subscribed: false)
+      merge_request.subscriptions.create!(user: @unsubscribed_mentioned, subscribed: false)
+      merge_request.subscriptions.create!(user: @subscriber, subscribed: true)
+      merge_request.subscriptions.create!(user: @subscribed_participant, subscribed: true)
+      merge_request.subscriptions.create!(user: @unsubscriber, subscribed: false)
       # Make the watcher a subscriber to detect dupes
-      merge_request.subscriptions.create(user: @watcher_and_subscriber, subscribed: true)
+      merge_request.subscriptions.create!(user: @watcher_and_subscriber, subscribed: true)
     end
   end
 
@@ -114,7 +127,7 @@ RSpec.describe EE::NotificationService, :mailer do
       let!(:project_member) { create(:project_member, :invited, project: project) }
 
       it 'sends email' do
-        expect(Notify).to receive(:mirror_was_hard_failed_email).with(project.id, project.owner.id).and_call_original
+        expect(Notify).to receive(:mirror_was_hard_failed_email).with(project.id, project.first_owner.id).and_call_original
 
         subject.mirror_was_hard_failed(project)
       end
@@ -133,7 +146,7 @@ RSpec.describe EE::NotificationService, :mailer do
       let(:project) { create(:project, :mirror, :import_hard_failed) }
 
       it 'sends email' do
-        expect(Notify).to receive(:mirror_was_hard_failed_email).with(project.id, project.owner.id).and_call_original
+        expect(Notify).to receive(:mirror_was_hard_failed_email).with(project.id, project.first_owner.id).and_call_original
 
         subject.mirror_was_hard_failed(project)
       end
@@ -180,7 +193,7 @@ RSpec.describe EE::NotificationService, :mailer do
         project = create(:project, :mirror, :import_hard_failed)
         project.add_maintainer(user)
 
-        expect(Notify).to receive(:mirror_was_hard_failed_email).with(project.id, project.owner.id).and_call_original
+        expect(Notify).to receive(:mirror_was_hard_failed_email).with(project.id, project.first_owner.id).and_call_original
         expect(Notify).to receive(:mirror_was_hard_failed_email).with(project.id, user.id).and_call_original
 
         subject.mirror_was_hard_failed(project)
@@ -238,7 +251,7 @@ RSpec.describe EE::NotificationService, :mailer do
       let!(:project_member) { create(:project_member, :invited, project: project) }
 
       it 'sends email' do
-        expect(Notify).to receive(:mirror_was_disabled_email).with(project.id, project.owner.id, deleted_username).and_call_original
+        expect(Notify).to receive(:mirror_was_disabled_email).with(project.id, project.first_owner.id, deleted_username).and_call_original
 
         subject.mirror_was_disabled(project, deleted_username)
       end
@@ -255,7 +268,7 @@ RSpec.describe EE::NotificationService, :mailer do
 
     context 'when user is owner' do
       it 'sends email' do
-        expect(Notify).to receive(:mirror_was_disabled_email).with(project.id, project.owner.id, deleted_username).and_call_original
+        expect(Notify).to receive(:mirror_was_disabled_email).with(project.id, project.first_owner.id, deleted_username).and_call_original
 
         subject.mirror_was_disabled(project, deleted_username)
       end
@@ -301,7 +314,7 @@ RSpec.describe EE::NotificationService, :mailer do
       it 'sends email' do
         project.add_maintainer(user)
 
-        expect(Notify).to receive(:mirror_was_disabled_email).with(project.id, project.owner.id, deleted_username).and_call_original
+        expect(Notify).to receive(:mirror_was_disabled_email).with(project.id, project.first_owner.id, deleted_username).and_call_original
         expect(Notify).to receive(:mirror_was_disabled_email).with(project.id, user.id, deleted_username).and_call_original
 
         subject.mirror_was_disabled(project, deleted_username)
@@ -417,7 +430,7 @@ RSpec.describe EE::NotificationService, :mailer do
       let(:mailer_method) { :removed_iteration_issue_email }
 
       context do
-        let(:iteration) { create(:iteration, group: group, issues: [issue]) }
+        let(:iteration) { create(:iteration, iterations_cadence: create(:iterations_cadence, group: group), issues: [issue]) }
         let!(:subscriber_to_new_iteration) { create(:user) { |u| issue.toggle_subscription(u, project) } }
 
         it_behaves_like 'altered iteration notification on issue' do
@@ -440,7 +453,7 @@ RSpec.describe EE::NotificationService, :mailer do
         let(:guest) { create(:user) }
         let(:admin) { create(:admin) }
         let(:confidential_issue) { create(:issue, :confidential, project: project, title: 'Confidential issue', author: author, assignees: [assignee]) }
-        let(:iteration) { create(:iteration, :skip_project_validation, project: project, issues: [confidential_issue]) }
+        let(:iteration) { create(:iteration, issues: [confidential_issue]) }
 
         it "emails subscribers of the issue's iteration that can read the issue" do
           project.add_developer(member)
@@ -471,7 +484,7 @@ RSpec.describe EE::NotificationService, :mailer do
       let(:mailer_method) { :changed_iteration_issue_email }
 
       context do
-        let(:new_iteration) { create(:iteration, :skip_project_validation, project: project, issues: [issue]) }
+        let(:new_iteration) { create(:iteration, issues: [issue]) }
         let!(:subscriber_to_new_iteration) { create(:user) { |u| issue.toggle_subscription(u, project) } }
 
         it_behaves_like 'altered iteration notification on issue' do
@@ -494,7 +507,7 @@ RSpec.describe EE::NotificationService, :mailer do
         let(:guest) { create(:user) }
         let(:admin) { create(:admin) }
         let(:confidential_issue) { create(:issue, :confidential, project: project, title: 'Confidential issue', author: author, assignees: [assignee]) }
-        let(:new_iteration) { create(:iteration, :skip_project_validation, project: project, issues: [confidential_issue]) }
+        let(:new_iteration) { create(:iteration, issues: [confidential_issue]) }
 
         it "emails subscribers of the issue's iteration that can read the issue" do
           project.add_developer(member)
@@ -621,7 +634,7 @@ RSpec.describe EE::NotificationService, :mailer do
       end
 
       it 'sends notification to watcher and a participator' do
-        epic.subscriptions.create(user: participating, subscribed: true)
+        epic.subscriptions.create!(user: participating, subscribed: true)
 
         execute
 
@@ -729,12 +742,12 @@ RSpec.describe EE::NotificationService, :mailer do
     create(:group_member, group: group, user: @watcher_and_subscriber)
     create(:group_member, group: group, user: @unsubscribed_mentioned)
 
-    issuable.subscriptions.create(user: @unsubscribed_mentioned, subscribed: false)
-    issuable.subscriptions.create(user: @subscriber, subscribed: true)
-    issuable.subscriptions.create(user: @subscribed_participant, subscribed: true)
-    issuable.subscriptions.create(user: @unsubscriber, subscribed: false)
+    issuable.subscriptions.create!(user: @unsubscribed_mentioned, subscribed: false)
+    issuable.subscriptions.create!(user: @subscriber, subscribed: true)
+    issuable.subscriptions.create!(user: @subscribed_participant, subscribed: true)
+    issuable.subscriptions.create!(user: @unsubscriber, subscribed: false)
     # Make the watcher a subscriber to detect dupes
-    issuable.subscriptions.create(user: @watcher_and_subscriber, subscribed: true)
+    issuable.subscriptions.create!(user: @watcher_and_subscriber, subscribed: true)
   end
 
   context 'Merge Requests' do
@@ -776,7 +789,7 @@ RSpec.describe EE::NotificationService, :mailer do
 
       context 'when the target project has approvers set' do
         let(:project_approvers) { create_list(:user, 3) }
-        let!(:rule) { create(:approval_project_rule, project: project, users: project_approvers, approvals_required: 1 )}
+        let!(:rule) { create(:approval_project_rule, project: project, users: project_approvers, approvals_required: 1) }
 
         before do
           reset_delivered_emails!
@@ -802,7 +815,7 @@ RSpec.describe EE::NotificationService, :mailer do
 
         context 'when the merge request has approvers set' do
           let(:mr_approvers) { create_list(:user, 3) }
-          let!(:mr_rule) { create(:approval_merge_request_rule, merge_request: merge_request, users: mr_approvers, approvals_required: 1 )}
+          let!(:mr_rule) { create(:approval_merge_request_rule, merge_request: merge_request, users: mr_approvers, approvals_required: 1) }
 
           before do
             reset_delivered_emails!
@@ -863,39 +876,16 @@ RSpec.describe EE::NotificationService, :mailer do
         project.add_maintainer(user)
       end
 
-      issuable.subscriptions.create(user: @unsubscribed_mentioned, project: project, subscribed: false)
-      issuable.subscriptions.create(user: @subscriber, project: project, subscribed: true)
-      issuable.subscriptions.create(user: @subscribed_participant, project: project, subscribed: true)
-      issuable.subscriptions.create(user: @unsubscriber, project: project, subscribed: false)
+      issuable.subscriptions.create!(user: @unsubscribed_mentioned, project: project, subscribed: false)
+      issuable.subscriptions.create!(user: @subscriber, project: project, subscribed: true)
+      issuable.subscriptions.create!(user: @subscribed_participant, project: project, subscribed: true)
+      issuable.subscriptions.create!(user: @unsubscriber, project: project, subscribed: false)
       # Make the watcher a subscriber to detect dupes
-      issuable.subscriptions.create(user: @watcher_and_subscriber, project: project, subscribed: true)
+      issuable.subscriptions.create!(user: @watcher_and_subscriber, project: project, subscribed: true)
     end
   end
 
-  context 'Members' do
-    describe '#new_group_member_with_confirmation' do
-      let(:added_user) { create(:user) }
-      let(:group) { create(:group) }
-
-      around do |example|
-        perform_enqueued_jobs do
-          example.run
-        end
-      end
-
-      before do
-        reset_delivered_emails!
-        added_user.user_detail.update!(provisioned_by_group_id: group.id)
-      end
-
-      it 'sends a notification' do
-        group.add_guest(added_user)
-        should_only_email(added_user)
-      end
-    end
-  end
-
-  context 'IncidentManagement::Oncall' do
+  context 'IncidentManagement' do
     let_it_be(:user) { create(:user) }
 
     describe '#notify_oncall_users_of_alert' do
@@ -929,10 +919,129 @@ RSpec.describe EE::NotificationService, :mailer do
       let_it_be(:participant) { create(:incident_management_oncall_participant, rotation: rotation) }
 
       it 'sends an email to the owner and participants' do
-        expect(Notify).to receive(:user_removed_from_rotation_email).with(user, rotation, [schedule.project.owner]).once.and_call_original
+        expect(Notify).to receive(:user_removed_from_rotation_email).with(user, rotation, [schedule.project.first_owner]).once.and_call_original
         expect(Notify).to receive(:user_removed_from_rotation_email).with(user, rotation, [participant.user]).once.and_call_original
 
         subject.oncall_user_removed(rotation, user)
+      end
+
+      it 'sends the email inline when async = false' do
+        expect { subject.oncall_user_removed(rotation, user, false) }.to change(ActionMailer::Base.deliveries, :size).by(2)
+      end
+    end
+
+    describe '#user_escalation_rule_deleted' do
+      let(:project) { create(:project) }
+      let(:user) { create(:user) }
+      let(:rules) { [rule_1, rule_2] }
+      let!(:rule_1) { create(:incident_management_escalation_rule, :with_user, project: project, user: user) }
+      let!(:rule_2) { create(:incident_management_escalation_rule, :with_user, :resolved, project: project, user: user) }
+
+      it 'immediately sends an email to the project owner' do
+        expect(Notify).to receive(:user_escalation_rule_deleted_email).with(user, project, rules, project.first_owner).once.and_call_original
+        expect(Notify).not_to receive(:user_escalation_rule_deleted_email).with(user, project, rules, user)
+
+        expect { subject.user_escalation_rule_deleted(project, user, rules) }.to change(ActionMailer::Base.deliveries, :size).by(1)
+      end
+
+      context 'when project owner is the removed user' do
+        let(:user) { project.first_owner }
+
+        it 'does not send an email' do
+          expect(Notify).not_to receive(:user_escalation_rule_deleted_email)
+
+          subject.user_escalation_rule_deleted(project, user, rules)
+        end
+      end
+
+      context 'with a group' do
+        let(:group) { create(:group) }
+        let(:project) { create(:project, group: group) }
+        let(:owner) { create(:user) }
+        let(:blocked_owner) { create(:user, :blocked) }
+
+        before do
+          group.add_owner(owner)
+          group.add_owner(blocked_owner)
+          group.add_owner(user)
+        end
+
+        it 'immediately sends an email to the eligable project owners' do
+          expect(Notify).to receive(:user_escalation_rule_deleted_email).with(user, project, rules, owner).once.and_call_original
+          expect(Notify).not_to receive(:user_escalation_rule_deleted_email).with(user, project, rules, blocked_owner)
+          expect(Notify).not_to receive(:user_escalation_rule_deleted_email).with(user, project, rules, user)
+
+          expect { subject.user_escalation_rule_deleted(project, user, rules) }.to change(ActionMailer::Base.deliveries, :size).by(1)
+        end
+      end
+    end
+  end
+
+  describe '#added_as_approver' do
+    let_it_be(:project) { create(:project, :public) }
+    let_it_be(:merge_request) { create(:merge_request, source_project: project, target_project: project) }
+    let_it_be(:recipients) { create_list(:user, 3) }
+    let_it_be(:setting) { create(:notification_setting, source: project, user: recipients[0], level: :custom) }
+
+    subject(:execute) { NotificationService.new.added_as_approver(recipients, merge_request) }
+
+    before_all do
+      setting.update!(approver: true)
+    end
+
+    it 'sends emails and adds todos for each recipient' do
+      allow(Notify).to receive(:added_as_approver_email).with(Integer, Integer, Integer).and_return(mailer)
+
+      expect(mailer).to receive(:deliver_later)
+
+      expect_next_instance_of(TodoService) do |service|
+        expect(service).to receive(:added_approver).with([recipients[0]], merge_request)
+      end
+
+      execute
+    end
+  end
+
+  describe '#no_more_seats' do
+    let_it_be(:namespace) { create(:namespace) }
+    let_it_be(:namespace_limit) { create(:namespace_limit, namespace: namespace) }
+    let_it_be(:recipient) { create(:user) }
+    let_it_be(:user) { create(:user) }
+    let_it_be(:required_members) { ['Patrick Jane', 'Thomas McAllister'] }
+
+    subject(:execute) { NotificationService.new.no_more_seats(namespace, [recipient], user, required_members) }
+
+    it 'sends emails and update the last_at value' do
+      expect(Notify).to receive(:no_more_seats).with(recipient.id, user.id, namespace, required_members).and_return(mailer)
+
+      expect(mailer).to receive(:deliver_later)
+
+      execute
+    end
+
+    context 'when last_seat_all_used_seats_notification_at is not nil' do
+      let_it_be(:notification_at) { Time.current }
+
+      before do
+        namespace_limit.update!(last_seat_all_used_seats_notification_at: notification_at)
+      end
+
+      it 'does not send email' do
+        expect(Notify).not_to receive(:no_more_seats).with(recipient.id, user.id, namespace, required_members)
+
+        execute
+      end
+
+      context 'when last_seat_all_used_seats_notification_at is more than 1 day ago' do
+        let_it_be(:notification_at) { 2.days.ago }
+
+        it 'sends emails and update the last_at value' do
+          expect(Notify).to receive(:no_more_seats).with(recipient.id, user.id, namespace, required_members).and_return(mailer)
+
+          expect(mailer).to receive(:deliver_later)
+
+          execute
+        end
       end
     end
   end

@@ -1,28 +1,26 @@
-import { GlIcon } from '@gitlab/ui';
-import { shallowMount } from '@vue/test-utils';
+import { GlIcon, GlSprintf } from '@gitlab/ui';
+import { shallowMount, mount } from '@vue/test-utils';
+import { nextTick } from 'vue';
 import NoteableWarning from '~/vue_shared/components/notes/noteable_warning.vue';
 
 describe('Issue Warning Component', () => {
   let wrapper;
 
-  const findIcon = (w = wrapper) => w.find(GlIcon);
-  const findLockedBlock = (w = wrapper) => w.find({ ref: 'locked' });
-  const findConfidentialBlock = (w = wrapper) => w.find({ ref: 'confidential' });
-  const findLockedAndConfidentialBlock = (w = wrapper) => w.find({ ref: 'lockedAndConfidential' });
+  const findIcon = (w = wrapper) => w.findComponent(GlIcon);
+  const findLockedBlock = (w = wrapper) => w.findComponent({ ref: 'locked' });
+  const findConfidentialBlock = (w = wrapper) => w.findComponent({ ref: 'confidential' });
+  const findLockedAndConfidentialBlock = (w = wrapper) =>
+    w.findComponent({ ref: 'lockedAndConfidential' });
 
-  const createComponent = (props) =>
-    shallowMount(NoteableWarning, {
+  const createComponent = (props, mountFn = shallowMount) =>
+    mountFn(NoteableWarning, {
       propsData: {
         ...props,
       },
+      stubs: {
+        GlSprintf,
+      },
     });
-
-  afterEach(() => {
-    if (wrapper) {
-      wrapper.destroy();
-      wrapper = null;
-    }
-  });
 
   describe('when issue is locked but not confidential', () => {
     beforeEach(() => {
@@ -64,12 +62,12 @@ describe('Issue Warning Component', () => {
       expect(findConfidentialBlock().exists()).toBe(true);
       expect(findConfidentialBlock().element).toMatchSnapshot();
 
-      await wrapper.vm.$nextTick();
+      await nextTick();
       expect(findConfidentialBlock(wrapper).text()).toContain('This is a confidential issue.');
     });
 
     it('renders warning icon', () => {
-      expect(wrapper.find(GlIcon).exists()).toBe(true);
+      expect(wrapper.findComponent(GlIcon).exists()).toBe(true);
     });
 
     it('does not render information about locked noteable', () => {
@@ -95,7 +93,7 @@ describe('Issue Warning Component', () => {
     });
 
     it('does not render warning icon', () => {
-      expect(wrapper.find(GlIcon).exists()).toBe(false);
+      expect(wrapper.findComponent(GlIcon).exists()).toBe(false);
     });
 
     it('does not render information about locked noteable', () => {
@@ -113,33 +111,38 @@ describe('Issue Warning Component', () => {
     let wrapperLockedAndConfidential;
 
     beforeEach(() => {
-      wrapperLocked = createComponent({
-        isLocked: true,
-        isConfidential: false,
-      });
-      wrapperConfidential = createComponent({
-        isLocked: false,
-        isConfidential: true,
-      });
-      wrapperLockedAndConfidential = createComponent({
-        isLocked: true,
-        isConfidential: true,
-      });
-    });
-
-    afterEach(() => {
-      wrapperLocked.destroy();
-      wrapperConfidential.destroy();
-      wrapperLockedAndConfidential.destroy();
+      wrapperLocked = createComponent(
+        {
+          isLocked: true,
+          isConfidential: false,
+        },
+        mount,
+      );
+      wrapperConfidential = createComponent(
+        {
+          isLocked: false,
+          isConfidential: true,
+        },
+        mount,
+      );
+      wrapperLockedAndConfidential = createComponent(
+        {
+          isLocked: true,
+          isConfidential: true,
+        },
+        mount,
+      );
     });
 
     it('renders confidential & locked messages with noteable "issue"', () => {
-      expect(findLockedBlock(wrapperLocked).text()).toContain('This issue is locked.');
+      expect(findLockedBlock(wrapperLocked).text()).toContain(
+        'The discussion in this issue is locked.',
+      );
       expect(findConfidentialBlock(wrapperConfidential).text()).toContain(
         'This is a confidential issue.',
       );
       expect(findLockedAndConfidentialBlock(wrapperLockedAndConfidential).text()).toContain(
-        'This issue is confidential and locked.',
+        'This issue is confidential and its discussion is locked.',
       );
     });
 
@@ -154,17 +157,20 @@ describe('Issue Warning Component', () => {
         noteableType: 'Epic',
       });
 
-      await wrapperLocked.vm.$nextTick();
-      expect(findLockedBlock(wrapperLocked).text()).toContain('This epic is locked.');
+      await nextTick();
 
-      await wrapperConfidential.vm.$nextTick();
+      expect(findLockedBlock(wrapperLocked).text()).toContain(
+        'The discussion in this epic is locked.',
+      );
+
+      await nextTick();
       expect(findConfidentialBlock(wrapperConfidential).text()).toContain(
         'This is a confidential epic.',
       );
 
-      await wrapperLockedAndConfidential.vm.$nextTick();
+      await nextTick();
       expect(findLockedAndConfidentialBlock(wrapperLockedAndConfidential).text()).toContain(
-        'This epic is confidential and locked.',
+        'This epic is confidential and its discussion is locked.',
       );
     });
 
@@ -179,17 +185,19 @@ describe('Issue Warning Component', () => {
         noteableType: 'MergeRequest',
       });
 
-      await wrapperLocked.vm.$nextTick();
-      expect(findLockedBlock(wrapperLocked).text()).toContain('This merge request is locked.');
+      await nextTick();
+      expect(findLockedBlock(wrapperLocked).text()).toContain(
+        'The discussion in this merge request is locked.',
+      );
 
-      await wrapperConfidential.vm.$nextTick();
+      await nextTick();
       expect(findConfidentialBlock(wrapperConfidential).text()).toContain(
         'This is a confidential merge request.',
       );
 
-      await wrapperLockedAndConfidential.vm.$nextTick();
+      await nextTick();
       expect(findLockedAndConfidentialBlock(wrapperLockedAndConfidential).text()).toContain(
-        'This merge request is confidential and locked.',
+        'This merge request is confidential and its discussion is locked.',
       );
     });
   });

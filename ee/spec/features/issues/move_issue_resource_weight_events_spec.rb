@@ -3,8 +3,8 @@
 require 'spec_helper'
 
 # Regression test for https://gitlab.com/gitlab-org/gitlab/merge_requests/22461
-RSpec.describe 'Resource weight events', :js do
-  include Spec::Support::Helpers::Features::NotesHelpers
+RSpec.describe 'Resource weight events', :js, feature_category: :team_planning do
+  include Features::NotesHelpers
 
   describe 'move issue by quick action' do
     let(:user) { create(:user) }
@@ -40,14 +40,14 @@ RSpec.describe 'Resource weight events', :js do
         visit project_issue_path(target_project, issue)
         wait_for_all_requests
 
-        expect(page).to have_content('changed weight to 2', count: 1)
-        expect(page).to have_content('changed weight to 3', count: 1)
+        expect(page).to have_content('set weight to 2', count: 1)
+        expect(page).to have_content('changed weight to 3 from 2', count: 1)
 
         visit project_issue_path(project, issue)
         wait_for_all_requests
 
-        expect(page).to have_content('changed weight to 2', count: 1)
-        expect(page).to have_content('changed weight to 3', count: 1)
+        expect(page).to have_content('set weight to 2', count: 1)
+        expect(page).to have_content('changed weight to 3 from 2', count: 1)
         expect(page).to have_content 'Closed'
       end
     end

@@ -2,8 +2,6 @@
 
 module Gitlab
   class DeviseFailure < Devise::FailureApp
-    include ::SessionsHelper
-
     # If the request format is not known, send a redirect instead of a 401
     # response, since this is the outcome we're most likely to want
     def http_auth?
@@ -11,9 +9,13 @@ module Gitlab
     end
 
     def respond
-      limit_session_time
-
-      super
+      if warden_options[:reason] == :too_many_requests
+        self.status = 403
+      else
+        super
+      end
     end
   end
 end
+
+Gitlab::DeviseFailure.prepend_mod

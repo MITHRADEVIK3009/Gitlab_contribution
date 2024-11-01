@@ -2,18 +2,20 @@
 
 require 'spec_helper'
 
-RSpec.describe GemExtensions::Elasticsearch::Model::Indexing::InstanceMethods do
+RSpec.describe GemExtensions::Elasticsearch::Model::Indexing::InstanceMethods,
+  feature_category: :global_search do
   describe '#index_document' do
-    let(:project) { Project.new(id: 1) }
+    let_it_be(:project) { create(:project) }
 
-    it 'overrides _id with type being prepended' do
+    it 'overrides _id' do
       proxy = Elastic::Latest::ProjectInstanceProxy.new(project)
 
       expect(proxy.client).to receive(:index).with(
-        index: 'gitlab-test',
-        type: 'doc',
-        id: 'project_1',
-        body: proxy.as_indexed_json
+        {
+          index: 'gitlab-test',
+          id: "project_#{project.id}",
+          body: proxy.as_indexed_json
+        }
       )
 
       proxy.index_document

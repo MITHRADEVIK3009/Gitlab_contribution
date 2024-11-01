@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'get list of boards' do
+RSpec.describe 'get list of boards', feature_category: :portfolio_management do
   include GraphqlHelpers
 
   include_context 'group and project boards query context'
@@ -40,6 +40,27 @@ RSpec.describe 'get list of boards' do
           epic_query
         )
       )
+    end
+
+    def board_milestone_query(board)
+      graphql_query_for(
+        board_parent_type,
+        { 'fullPath' => board_parent.full_path },
+        query_graphql_field(
+          'board', { id: global_id_of(board) },
+          'milestone { id }'
+        )
+      )
+    end
+
+    context 'when board is scoped to a wildcard milestone' do
+      it 'returns milestone global ID in the correct format' do
+        board = create(:board, resource_parent: board_parent, milestone_id: -3)
+
+        post_graphql(board_milestone_query(board), current_user: current_user)
+
+        expect(graphql_data.dig(board_parent_type, "board", "milestone", "id")).to eq("gid://gitlab/Milestone/-3")
+      end
     end
 
     it 'returns open epics referenced by issues in the board' do

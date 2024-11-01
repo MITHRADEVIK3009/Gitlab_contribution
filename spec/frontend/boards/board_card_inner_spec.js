@@ -1,17 +1,29 @@
-import { GlLabel, GlLoadingIcon, GlTooltip } from '@gitlab/ui';
+import { GlLabel, GlLoadingIcon } from '@gitlab/ui';
 import { range } from 'lodash';
-import Vuex from 'vuex';
+import Vue, { nextTick } from 'vue';
+import VueApollo from 'vue-apollo';
+import createMockApollo from 'helpers/mock_apollo_helper';
+import setWindowLocation from 'helpers/set_window_location_helper';
+import { createMockDirective, getBinding } from 'helpers/vue_mock_directive';
 import { mountExtended } from 'helpers/vue_test_utils_helper';
-import BoardBlockedIcon from '~/boards/components/board_blocked_icon.vue';
+import UserAvatarLink from '~/vue_shared/components/user_avatar/user_avatar_link.vue';
+import IssuableBlockedIcon from '~/vue_shared/components/issuable_blocked_icon/issuable_blocked_icon.vue';
 import BoardCardInner from '~/boards/components/board_card_inner.vue';
-import { issuableTypes } from '~/boards/constants';
-import eventHub from '~/boards/eventhub';
-import defaultStore from '~/boards/stores';
+import isShowingLabelsQuery from '~/graphql_shared/client/is_showing_labels.query.graphql';
+import WorkItemTypeIcon from '~/work_items/components/work_item_type_icon.vue';
+import { TYPE_ISSUE } from '~/issues/constants';
 import { updateHistory } from '~/lib/utils/url_utility';
-import { mockLabelList, mockIssue } from './mock_data';
+import {
+  mockLabelList,
+  mockIssue,
+  mockIssueFullPath,
+  mockIssueDirectNamespace,
+  mockMilestone,
+} from './mock_data';
 
 jest.mock('~/lib/utils/url_utility');
-jest.mock('~/boards/eventhub');
+
+Vue.use(VueApollo);
 
 describe('Board card component', () => {
   const user = {
@@ -32,55 +44,46 @@ describe('Board card component', () => {
   let wrapper;
   let issue;
   let list;
-  let store;
 
-  const findBoardBlockedIcon = () => wrapper.find(BoardBlockedIcon);
+  const findIssuableBlockedIcon = () => wrapper.findComponent(IssuableBlockedIcon);
   const findLoadingIcon = () => wrapper.findComponent(GlLoadingIcon);
-  const findEpicCountablesTotalTooltip = () => wrapper.findComponent(GlTooltip);
-  const findEpicCountables = () => wrapper.findByTestId('epic-countables');
-  const findEpicCountablesBadgeIssues = () => wrapper.findByTestId('epic-countables-counts-issues');
-  const findEpicCountablesBadgeWeight = () => wrapper.findByTestId('epic-countables-weight-issues');
-  const findEpicBadgeProgress = () => wrapper.findByTestId('epic-progress');
-  const findEpicCountablesTotalWeight = () => wrapper.findByTestId('epic-countables-total-weight');
-  const findEpicProgressTooltip = () => wrapper.findByTestId('epic-progress-tooltip-content');
+  const findHiddenIssueIcon = () => wrapper.findByTestId('hidden-icon');
+  const findWorkItemIcon = () => wrapper.findComponent(WorkItemTypeIcon);
+  const findUserAvatar = () => wrapper.findComponent(UserAvatarLink);
 
-  const createStore = ({ isEpicBoard = false } = {}) => {
-    store = new Vuex.Store({
-      ...defaultStore,
-      state: {
-        ...defaultStore.state,
-        issuableType: issuableTypes.issue,
-      },
-      getters: {
-        isGroupBoard: () => true,
-        isEpicBoard: () => isEpicBoard,
-        isProjectBoard: () => false,
+  const mockApollo = createMockApollo();
+
+  const createWrapper = ({ props = {}, isGroupBoard = true } = {}) => {
+    mockApollo.clients.defaultClient.cache.writeQuery({
+      query: isShowingLabelsQuery,
+      data: {
+        isShowingLabels: true,
       },
     });
-  };
 
-  const createWrapper = (props = {}) => {
     wrapper = mountExtended(BoardCardInner, {
-      store,
+      apolloProvider: mockApollo,
       propsData: {
         list,
         item: issue,
+        index: 0,
         ...props,
       },
       stubs: {
-        GlLabel: true,
         GlLoadingIcon: true,
+        BoardCardMoveToPosition: true,
       },
-      mocks: {
-        $apollo: {
-          queries: {
-            blockingIssuables: { loading: false },
-          },
-        },
+      directives: {
+        GlTooltip: createMockDirective('gl-tooltip'),
       },
       provide: {
         rootPath: '/',
         scopedLabelsAvailable: false,
+        isEpicBoard: false,
+        allowSubEpics: false,
+        issuableType: TYPE_ISSUE,
+        isGroupBoard,
+        disabled: false,
       },
     });
   };
@@ -94,15 +97,7 @@ describe('Board card component', () => {
       weight: 1,
     };
 
-    createStore();
-    createWrapper({ item: issue, list });
-  });
-
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-    store = null;
-    jest.clearAllMocks();
+    createWrapper({ props: { item: issue, list } });
   });
 
   it('renders issue title', () => {
@@ -121,6 +116,20 @@ describe('Board card component', () => {
     expect(wrapper.find('.confidential-icon').exists()).toBe(false);
   });
 
+  it('does not render hidden issue icon', () => {
+    expect(findHiddenIssueIcon().exists()).toBe(false);
+  });
+
+  it('does not render the work type icon by default', () => {
+    expect(findWorkItemIcon().exists()).toBe(false);
+  });
+
+  it('renders the work type icon when props is passed', () => {
+    createWrapper({ props: { item: issue, list, showWorkItemTypeIcon: true } });
+    expect(findWorkItemIcon().exists()).toBe(true);
+    expect(findWorkItemIcon().props('workItemType')).toBe(issue.type);
+  });
+
   it('renders issue ID with #', () => {
     expect(wrapper.find('.board-card-number').text()).toContain(`#${issue.iid}`);
   });
@@ -133,36 +142,73 @@ describe('Board card component', () => {
     expect(wrapper.findComponent(GlLoadingIcon).exists()).toBe(false);
   });
 
-  describe('blocked', () => {
-    it('renders blocked icon if issue is blocked', async () => {
+  it('does not render item reference path', () => {
+    createWrapper({ isGroupBoard: false });
+
+    expect(wrapper.find('.board-card-number').text()).not.toContain(mockIssueDirectNamespace);
+    expect(wrapper.find('.board-item-path').exists()).toBe(false);
+  });
+
+  it('renders item direct namespace path with full reference path in a tooltip', () => {
+    expect(wrapper.find('.board-item-path').text()).toBe(mockIssueDirectNamespace);
+    expect(wrapper.find('.board-item-path').attributes('title')).toBe(mockIssueFullPath);
+  });
+
+  describe('milestone', () => {
+    it('does not render milestone if issue has no milestone', () => {
+      expect(wrapper.findByTestId('issue-milestone').exists()).toBe(false);
+    });
+
+    it('renders milestone if issue has a milestone assigned', () => {
       createWrapper({
-        item: {
-          ...issue,
-          blocked: true,
+        props: {
+          item: {
+            ...issue,
+            milestone: mockMilestone,
+          },
         },
       });
 
-      expect(findBoardBlockedIcon().exists()).toBe(true);
+      expect(wrapper.findByTestId('issue-milestone').exists()).toBe(true);
+    });
+  });
+
+  describe('blocked', () => {
+    it('renders blocked icon if issue is blocked', () => {
+      createWrapper({
+        props: {
+          item: {
+            ...issue,
+            blocked: true,
+          },
+        },
+      });
+
+      expect(findIssuableBlockedIcon().exists()).toBe(true);
     });
 
     it('does not show blocked icon if issue is not blocked', () => {
       createWrapper({
-        item: {
-          ...issue,
-          blocked: false,
+        props: {
+          item: {
+            ...issue,
+            blocked: false,
+          },
         },
       });
 
-      expect(findBoardBlockedIcon().exists()).toBe(false);
+      expect(findIssuableBlockedIcon().exists()).toBe(false);
     });
   });
 
   describe('confidential issue', () => {
     beforeEach(() => {
-      wrapper.setProps({
-        item: {
-          ...wrapper.props('item'),
-          confidential: true,
+      createWrapper({
+        props: {
+          item: {
+            ...wrapper.props('item'),
+            confidential: true,
+          },
         },
       });
     });
@@ -172,22 +218,47 @@ describe('Board card component', () => {
     });
   });
 
+  describe('hidden issue', () => {
+    beforeEach(() => {
+      createWrapper({
+        props: {
+          item: {
+            ...wrapper.props('item'),
+            hidden: true,
+          },
+        },
+      });
+    });
+
+    it('renders hidden issue icon', () => {
+      expect(findHiddenIssueIcon().exists()).toBe(true);
+    });
+
+    it('displays a tooltip which explains the meaning of the icon', () => {
+      const tooltip = getBinding(findHiddenIssueIcon().element, 'gl-tooltip');
+
+      expect(tooltip).toBeDefined();
+      expect(findHiddenIssueIcon().attributes('title')).toBe(
+        'This issue is hidden because its author has been banned.',
+      );
+    });
+  });
+
   describe('with assignee', () => {
     describe('with avatar', () => {
       beforeEach(() => {
-        wrapper.setProps({
-          item: {
-            ...wrapper.props('item'),
-            assignees: [user],
-            updateData(newData) {
-              Object.assign(this, newData);
+        createWrapper({
+          props: {
+            item: {
+              ...wrapper.props('item'),
+              assignees: [user],
             },
           },
         });
       });
 
       it('renders assignee', () => {
-        expect(wrapper.find('.board-card-assignee .avatar').exists()).toBe(true);
+        expect(wrapper.find('.board-card-assignee .gl-avatar').exists()).toBe(true);
       });
 
       it('sets title', () => {
@@ -202,25 +273,25 @@ describe('Board card component', () => {
         expect(wrapper.find('.board-card-assignee img').exists()).toBe(true);
       });
 
-      it('renders the avatar using avatarUrl property', async () => {
-        wrapper.props('item').updateData({
-          ...wrapper.props('item'),
-          assignees: [
-            {
-              id: '1',
-              name: 'test',
-              state: 'active',
-              username: 'test_name',
-              avatarUrl: 'test_image_from_avatar_url',
+      it('renders the avatar using avatarUrl property', () => {
+        createWrapper({
+          props: {
+            item: {
+              ...wrapper.props('item'),
+              assignees: [
+                {
+                  id: '1',
+                  name: 'test',
+                  state: 'active',
+                  username: 'test_name',
+                  avatarUrl: 'test_image_from_avatar_url',
+                },
+              ],
             },
-          ],
+          },
         });
 
-        await wrapper.vm.$nextTick();
-
-        expect(wrapper.find('.board-card-assignee img').attributes('src')).toBe(
-          'test_image_from_avatar_url?width=24',
-        );
+        expect(findUserAvatar().props('imgSrc')).toBe('test_image_from_avatar_url');
       });
     });
 
@@ -228,64 +299,61 @@ describe('Board card component', () => {
       beforeEach(() => {
         global.gon.default_avatar_url = 'default_avatar';
 
-        wrapper.setProps({
-          item: {
-            ...wrapper.props('item'),
-            assignees: [
-              {
-                id: 1,
-                name: 'testing 123',
-                username: 'test',
-              },
-            ],
+        createWrapper({
+          props: {
+            item: {
+              ...wrapper.props('item'),
+              assignees: [
+                {
+                  id: 1,
+                  name: 'testing 123',
+                  username: 'test',
+                },
+              ],
+            },
           },
         });
       });
 
-      afterEach(() => {
-        global.gon.default_avatar_url = null;
-      });
-
       it('displays defaults avatar if users avatar is null', () => {
-        expect(wrapper.find('.board-card-assignee img').exists()).toBe(true);
-        expect(wrapper.find('.board-card-assignee img').attributes('src')).toBe(
-          'default_avatar?width=24',
-        );
+        expect(findUserAvatar().props('imgSrc')).toBe('default_avatar');
       });
     });
   });
 
   describe('multiple assignees', () => {
     beforeEach(() => {
-      wrapper.setProps({
-        item: {
-          ...wrapper.props('item'),
-          assignees: [
-            {
-              id: 2,
-              name: 'user2',
-              username: 'user2',
-              avatarUrl: 'test_image',
-            },
-            {
-              id: 3,
-              name: 'user3',
-              username: 'user3',
-              avatarUrl: 'test_image',
-            },
-            {
-              id: 4,
-              name: 'user4',
-              username: 'user4',
-              avatarUrl: 'test_image',
-            },
-          ],
+      createWrapper({
+        props: {
+          item: {
+            ...wrapper.props('item'),
+            assignees: [
+              {
+                id: 2,
+                name: 'user2',
+                username: 'user2',
+                avatarUrl: 'test_image',
+              },
+              {
+                id: 3,
+                name: 'user3',
+                username: 'user3',
+                avatarUrl: 'test_image',
+              },
+              {
+                id: 4,
+                name: 'user4',
+                username: 'user4',
+                avatarUrl: 'test_image',
+              },
+            ],
+          },
         },
       });
     });
 
     it('renders all three assignees', () => {
-      expect(wrapper.findAll('.board-card-assignee .avatar').length).toEqual(3);
+      expect(wrapper.findAll('.board-card-assignee .gl-avatar').length).toEqual(3);
     });
 
     describe('more than three assignees', () => {
@@ -298,10 +366,12 @@ describe('Board card component', () => {
           avatarUrl: 'test_image',
         });
 
-        wrapper.setProps({
-          item: {
-            ...wrapper.props('item'),
-            assignees,
+        createWrapper({
+          props: {
+            item: {
+              ...wrapper.props('item'),
+              assignees,
+            },
           },
         });
       });
@@ -311,7 +381,7 @@ describe('Board card component', () => {
       });
 
       it('renders two assignees', () => {
-        expect(wrapper.findAll('.board-card-assignee .avatar').length).toEqual(2);
+        expect(wrapper.findAll('.board-card-assignee .gl-avatar').length).toEqual(2);
       });
 
       it('renders 99+ avatar counter', async () => {
@@ -324,14 +394,16 @@ describe('Board card component', () => {
             avatarUrl: 'test_image',
           })),
         ];
-        wrapper.setProps({
-          item: {
-            ...wrapper.props('item'),
-            assignees,
+        createWrapper({
+          props: {
+            item: {
+              ...wrapper.props('item'),
+              assignees,
+            },
           },
         });
 
-        await wrapper.vm.$nextTick();
+        await nextTick();
 
         expect(wrapper.find('.board-card-assignee .avatar-counter').text().trim()).toEqual('99+');
       });
@@ -340,189 +412,83 @@ describe('Board card component', () => {
 
   describe('labels', () => {
     beforeEach(() => {
-      wrapper.setProps({ item: { ...issue, labels: [list.label, label1] } });
+      createWrapper({ props: { item: { ...issue, labels: [list.label, label1] } } });
     });
 
     it('does not render list label but renders all other labels', () => {
-      expect(wrapper.findAll(GlLabel).length).toBe(1);
-      const label = wrapper.find(GlLabel);
+      expect(wrapper.findAllComponents(GlLabel).length).toBe(1);
+      const label = wrapper.findComponent(GlLabel);
       expect(label.props('title')).toEqual(label1.title);
       expect(label.props('description')).toEqual(label1.description);
       expect(label.props('backgroundColor')).toEqual(label1.color);
     });
 
     it('does not render label if label does not have an ID', async () => {
-      wrapper.setProps({ item: { ...issue, labels: [label1, { title: 'closed' }] } });
+      createWrapper({ props: { item: { ...issue, labels: [label1, { title: 'closed' }] } } });
 
-      await wrapper.vm.$nextTick();
+      await nextTick();
 
-      expect(wrapper.findAll(GlLabel).length).toBe(1);
+      expect(wrapper.findAllComponents(GlLabel).length).toBe(1);
       expect(wrapper.text()).not.toContain('closed');
     });
   });
 
   describe('filterByLabel method', () => {
     beforeEach(() => {
-      delete window.location;
-
-      wrapper.setProps({
-        updateFilters: true,
+      createWrapper({
+        props: {
+          item: {
+            ...issue,
+            labels: [label1],
+          },
+          updateFilters: true,
+        },
       });
     });
 
     describe('when selected label is not in the filter', () => {
       beforeEach(() => {
-        jest.spyOn(wrapper.vm, 'performSearch').mockImplementation(() => {});
-        window.location = { search: '' };
-        wrapper.vm.filterByLabel(label1);
+        setWindowLocation('?');
+        wrapper.findComponent(GlLabel).vm.$emit('click', label1);
       });
 
       it('calls updateHistory', () => {
         expect(updateHistory).toHaveBeenCalledTimes(1);
       });
 
-      it('dispatches performSearch vuex action', () => {
-        expect(wrapper.vm.performSearch).toHaveBeenCalledTimes(1);
-      });
-
-      it('emits updateTokens event', () => {
-        expect(eventHub.$emit).toHaveBeenCalledTimes(1);
-        expect(eventHub.$emit).toHaveBeenCalledWith('updateTokens');
+      it('emits setFilters event', () => {
+        expect(wrapper.emitted('setFilters').length).toBe(1);
       });
     });
 
     describe('when selected label is already in the filter', () => {
       beforeEach(() => {
-        jest.spyOn(wrapper.vm, 'performSearch').mockImplementation(() => {});
-        window.location = { search: '?label_name[]=testing%20123' };
-        wrapper.vm.filterByLabel(label1);
+        setWindowLocation('?label_name[]=testing%20123');
+        wrapper.findComponent(GlLabel).vm.$emit('click', label1);
       });
 
       it('does not call updateHistory', () => {
         expect(updateHistory).not.toHaveBeenCalled();
       });
 
-      it('does not dispatch performSearch vuex action', () => {
-        expect(wrapper.vm.performSearch).not.toHaveBeenCalled();
-      });
-
-      it('does not emit updateTokens event', () => {
-        expect(eventHub.$emit).not.toHaveBeenCalled();
+      it('does not emit setFilters event', () => {
+        expect(wrapper.emitted('setFilters')).toBeUndefined();
       });
     });
   });
 
   describe('loading', () => {
-    it('renders loading icon', async () => {
+    it('renders loading icon', () => {
       createWrapper({
-        item: {
-          ...issue,
-          isLoading: true,
+        props: {
+          item: {
+            ...issue,
+            isLoading: true,
+          },
         },
       });
 
       expect(findLoadingIcon().exists()).toBe(true);
-    });
-  });
-
-  describe('is an epic board', () => {
-    const descendantCounts = {
-      closedEpics: 0,
-      closedIssues: 0,
-      openedEpics: 0,
-      openedIssues: 0,
-    };
-
-    const descendantWeightSum = {
-      closedIssues: 0,
-      openedIssues: 0,
-    };
-
-    beforeEach(() => {
-      createStore({ isEpicBoard: true });
-    });
-
-    it('should render if the item has issues', () => {
-      createWrapper({
-        item: {
-          ...issue,
-          descendantCounts,
-          descendantWeightSum,
-          hasIssues: true,
-        },
-      });
-
-      expect(findEpicCountables().exists()).toBe(true);
-    });
-
-    it('should not render if the item does not have issues', () => {
-      createWrapper({
-        item: {
-          ...issue,
-          descendantCounts,
-          descendantWeightSum,
-          hasIssues: false,
-        },
-      });
-
-      expect(findEpicCountablesBadgeIssues().exists()).toBe(false);
-    });
-
-    it('shows render item countBadge, weights, and progress correctly', () => {
-      createWrapper({
-        item: {
-          ...issue,
-          descendantCounts: {
-            ...descendantCounts,
-            openedIssues: 1,
-          },
-          descendantWeightSum: {
-            closedIssues: 10,
-            openedIssues: 5,
-          },
-          hasIssues: true,
-        },
-      });
-
-      expect(findEpicCountablesBadgeIssues().text()).toBe('1');
-      expect(findEpicCountablesBadgeWeight().text()).toBe('15');
-      expect(findEpicBadgeProgress().text()).toBe('67%');
-    });
-
-    it('does not render progress when weight is zero', () => {
-      createWrapper({
-        item: {
-          ...issue,
-          descendantCounts: {
-            ...descendantCounts,
-            openedIssues: 1,
-          },
-          descendantWeightSum,
-          hasIssues: true,
-        },
-      });
-
-      expect(findEpicBadgeProgress().exists()).toBe(false);
-    });
-
-    it('renders the tooltip with the correct data', () => {
-      createWrapper({
-        item: {
-          ...issue,
-          descendantCounts,
-          descendantWeightSum: {
-            closedIssues: 10,
-            openedIssues: 5,
-          },
-          hasIssues: true,
-        },
-      });
-
-      const tooltip = findEpicCountablesTotalTooltip();
-      expect(tooltip).toBeDefined();
-
-      expect(findEpicCountablesTotalWeight().text()).toBe('15');
-      expect(findEpicProgressTooltip().text()).toBe('10 of 15 weight completed');
     });
   });
 });

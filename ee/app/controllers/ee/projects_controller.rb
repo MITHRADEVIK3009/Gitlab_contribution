@@ -6,15 +6,22 @@ module EE
     extend ::Gitlab::Utils::Override
 
     prepended do
+      include GeoInstrumentation
+      include GitlabSubscriptions::SeatCountAlert
+
       before_action :log_download_export_audit_event, only: [:download_export]
       before_action :log_archive_audit_event, only: [:archive]
       before_action :log_unarchive_audit_event, only: [:unarchive]
 
       before_action only: :show do
-        push_frontend_feature_flag(:cve_id_request_button, project)
+        @seat_count_data = generate_seat_count_alert_data(@project)
       end
 
-      feature_category :projects, [:restore]
+      before_action do
+        push_licensed_feature(:remote_development)
+      end
+
+      feature_category :groups_and_projects, [:restore]
     end
 
     def restore
@@ -23,7 +30,7 @@ module EE
       result = ::Projects::RestoreService.new(project, current_user, {}).execute
 
       if result[:status] == :success
-        flash[:notice] = _("Project '%{project_name}' is restored.") % { project_name: project.full_name }
+        flash[:notice] = format(_("Project '%{project_name}' has been successfully restored."), project_name: project.full_name)
 
         redirect_to(edit_project_path(project))
       else
@@ -35,17 +42,18 @@ module EE
 
     override :destroy
     def destroy
-      return super unless project.adjourned_deletion?
-      return super if project.marked_for_deletion? && params[:permanently_delete].present?
+      return super unless License.feature_available?(:adjourned_deletion_for_projects_and_groups)
+      return super unless project.adjourned_deletion_configured?
+      return super if project.marked_for_deletion_at? && params[:permanently_delete].present?
 
       return access_denied! unless can?(current_user, :remove_project, project)
 
       result = ::Projects::MarkForDeletionService.new(project, current_user, {}).execute
-      if result[:status] == :success
-        date = permanent_deletion_date(project.marked_for_deletion_at)
-        flash[:notice] = _("Project '%{project_name}' will be deleted on %{date}") % { date: date, project_name: project.full_name }
 
-        redirect_to(project_path(project), status: :found)
+      if result[:status] == :success
+        adjourned_deletion = project.licensed_feature_available?(:adjourned_deletion_for_projects_and_groups)
+        path = adjourned_deletion ? project_path(project) : dashboard_projects_path
+        redirect_to path, status: :found
       else
         flash.now[:alert] = result[:message]
 
@@ -81,13 +89,28 @@ module EE
 
     override :project_setting_attributes
     def project_setting_attributes
-      proj_setting_attrs = super + [:prevent_merge_without_jira_issue]
+      attributes = %i[
+        prevent_merge_without_jira_issue
+        cve_id_request_enabled
+        product_analytics_data_collector_host
+        cube_api_base_url
+        cube_api_key
+        product_analytics_configurator_connection_string
+      ]
 
-      if ::Feature.enabled?(:cve_id_request_button, project)
-        proj_setting_attrs << :cve_id_request_enabled
+      if project&.licensed_feature_available?(:external_status_checks)
+        attributes << :only_allow_merge_if_all_status_checks_passed
       end
 
-      proj_setting_attrs
+      if project&.licensed_feature_available?(:security_orchestration_policies)
+        attributes << :spp_repository_pipeline_access
+      end
+
+      unless project&.project_setting&.duo_features_enabled_locked?
+        attributes << :duo_features_enabled
+      end
+
+      super + attributes
     end
 
     def project_params_ee
@@ -105,15 +128,18 @@ module EE
         group_with_project_templates_id
       ]
 
-      attrs << %i[merge_pipelines_enabled] if allow_merge_pipelines_params?
-      attrs << %i[merge_trains_enabled] if allow_merge_trains_params?
+      attrs << :merge_pipelines_enabled if allow_merge_pipelines_params?
+      attrs << :merge_trains_enabled if allow_merge_trains_params?
+      attrs << :merge_trains_skip_train_allowed if allow_merge_trains_params?
 
       attrs += merge_request_rules_params
 
-      attrs += compliance_framework_params
-
       if project&.feature_available?(:auto_rollback)
         attrs << :auto_rollback_enabled
+      end
+
+      if project&.feature_available?(:project_level_analytics_dashboard)
+        attrs << { analytics_dashboards_pointer_attributes: [:id, :target_project_id, :_destroy] }
       end
 
       if allow_mirror_params?
@@ -164,31 +190,31 @@ module EE
       project&.feature_available?(:merge_trains)
     end
 
-    def compliance_framework_params
-      return [] unless current_user.can?(:admin_compliance_framework, project)
+    def log_audit_event(message:, event_type:)
+      audit_context = {
+        name: event_type,
+        author: current_user,
+        target: project,
+        scope: project,
+        message: message,
+        ip_address: request.remote_ip
+      }
 
-      [compliance_framework_setting_attributes: [:framework]]
-    end
-
-    def log_audit_event(message:)
-      AuditEvents::CustomAuditEventService.new(
-        current_user,
-        project,
-        request.remote_ip,
-        message
-      ).for_project.security_event
+      ::Gitlab::Audit::Auditor.audit(audit_context)
     end
 
     def log_download_export_audit_event
-      log_audit_event(message: 'Export file download started')
+      return if current_user.can_admin_all_resources? && ::Gitlab::CurrentSettings.silent_admin_exports_enabled?
+
+      log_audit_event(message: 'Export file download started', event_type: 'project_export_file_download_started')
     end
 
     def log_archive_audit_event
-      log_audit_event(message: 'Project archived')
+      log_audit_event(message: 'Project archived', event_type: 'project_archived')
     end
 
     def log_unarchive_audit_event
-      log_audit_event(message: 'Project unarchived')
+      log_audit_event(message: 'Project unarchived', event_type: 'project_unarchived')
     end
   end
 end

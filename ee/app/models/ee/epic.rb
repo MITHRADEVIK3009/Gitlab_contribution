@@ -19,26 +19,46 @@ module EE
       include Presentable
       include IdInOrdered
       include Todoable
+      include SortableTitle
+      include EachBatch
+      include ::Exportable
+      include Epics::MetadataCacheUpdate
+      include ::Search::Elastic::EpicsSearch
+      include Elastic::UpdateAssociatedEpicsOnDateChange
 
-      enum state_id: {
-        opened: ::Epic.available_states[:opened],
-        closed: ::Epic.available_states[:closed]
-      }
+      # we'd need to make sure these override the existing associations so we prepend this.
+      include ::WorkItems::EpicAsWorkItem
 
-      alias_attribute :state, :state_id
+      DEFAULT_COLOR = ::Gitlab::Color.of('#1068bf')
+      MAX_HIERARCHY_DEPTH = 7
+      MAX_CHILDREN_COUNT = 5000
+
+      attribute :color, ::Gitlab::Database::Type::Color.new, default: DEFAULT_COLOR
+      validates :color, color: true, presence: true
 
       belongs_to :closed_by, class_name: 'User'
+      belongs_to :work_item_parent_link, class_name: 'WorkItems::ParentLink', inverse_of: :epic, optional: true
 
-      def reopen
-        return if opened?
+      state_machine :state_id, initial: :opened, initialize: false do
+        event :close do
+          transition [:opened] => :closed
+        end
 
-        update(state: :opened, closed_at: nil, closed_by: nil)
-      end
+        event :reopen do
+          transition closed: :opened
+        end
 
-      def close
-        return if closed?
+        state :opened, value: ::Epic.available_states[:opened]
+        state :closed, value: ::Epic.available_states[:closed]
 
-        update(state: :closed, closed_at: Time.zone.now)
+        before_transition any => :closed do |epic|
+          epic.closed_at = Time.zone.now
+        end
+
+        before_transition closed: :opened do |epic|
+          epic.closed_at = nil
+          epic.closed_by = nil
+        end
       end
 
       belongs_to :assignee, class_name: "User"
@@ -49,39 +69,66 @@ module EE
       belongs_to :due_date_sourcing_epic, class_name: 'Epic'
       belongs_to :parent, class_name: "Epic"
       has_many :children, class_name: "Epic", foreign_key: :parent_id
-      has_many :events, as: :target, dependent: :delete_all # rubocop:disable Cop/ActiveRecordDependent
+      belongs_to :work_item, foreign_key: 'issue_id', inverse_of: :synced_epic, dependent: :destroy
+      belongs_to :sync_object, foreign_key: 'issue_id', class_name: 'WorkItem', inverse_of: :sync_object
 
       has_internal_id :iid, scope: :group
 
       has_many :epic_issues
       has_many :issues, through: :epic_issues
-      has_many :user_mentions, class_name: "EpicUserMention", dependent: :delete_all # rubocop:disable Cop/ActiveRecordDependent
+      has_many :user_mentions, class_name: "EpicUserMention", dependent: :delete_all
       has_many :boards_epic_user_preferences, class_name: 'Boards::EpicUserPreference', inverse_of: :epic
-      has_many :epic_board_positions, class_name: 'Boards::EpicBoardPosition', inverse_of: :epic_board
+      has_many :epic_board_positions, class_name: 'Boards::EpicBoardPosition', foreign_key: :epic_id, inverse_of: :epic
 
       validates :group, presence: true
       validate :validate_parent, on: :create
       validate :validate_confidential_issues_and_subepics
       validate :validate_confidential_parent
+      validate :validate_children_count
+
+      validates :total_opened_issue_weight,
+        :total_closed_issue_weight,
+        :total_opened_issue_count,
+        :total_closed_issue_count,
+        presence: true,
+        numericality: { only_integer: true }
+
+      validates :work_item, presence: true
 
       alias_attribute :parent_ids, :parent_id
+      alias_attribute :issuing_parent_id, :group_id
+      alias_attribute :issue, :work_item
       alias_method :issuing_parent, :group
+      alias_method :namespace, :group
 
-      scope :in_parents, -> (parent_ids) { where(parent_id: parent_ids) }
+      scope :in_parents, ->(parent_ids) { where(parent_id: parent_ids) }
       scope :inc_group, -> { includes(:group) }
-      scope :in_selected_groups, -> (groups) { where(group_id: groups) }
-      scope :in_milestone, -> (milestone_id) { joins(:issues).where(issues: { milestone_id: milestone_id }).distinct }
-      scope :in_issues, -> (issues) { joins(:epic_issues).where(epic_issues: { issue_id: issues }).distinct }
+      scope :in_selected_groups, ->(groups) { where(group_id: groups) }
+      scope :in_milestone, ->(milestone_id) { joins(:issues).where(issues: { milestone_id: milestone_id }).distinct }
+      scope :in_issues, ->(issues) { joins(:epic_issues).where(epic_issues: { issue_id: issues }).distinct }
       scope :has_parent, -> { where.not(parent_id: nil) }
-      scope :iid_starts_with, -> (query) { where("CAST(iid AS VARCHAR) LIKE ?", "#{sanitize_sql_like(query)}%") }
-      scope :from_id, -> (epic_id) { where('epics.id >= ?', epic_id) }
+      scope :iid_starts_with, ->(query) { where("CAST(iid AS VARCHAR) LIKE ?", "#{sanitize_sql_like(query)}%") }
+      scope :from_id, ->(epic_id, inclusive: true) do
+        inclusive ? where('epics.id >= ?', epic_id) : where('epics.id > ?', epic_id)
+      end
 
       scope :with_web_entity_associations, -> { preload(:author, group: [:ip_restrictions, :route]) }
+      scope :with_api_entity_associations, -> do
+        preload(:author, :sync_object, :labels, :parent, group: [:saml_provider, :route])
+      end
+      scope :preload_for_indexing, -> do
+        includes(:author, :sync_object, :group, :start_date_sourcing_epic, :due_date_sourcing_epic,
+          :start_date_sourcing_milestone, :due_date_sourcing_milestone)
+      end
+      scope :preload_group_and_routables, -> { preload(group: [:route, :ip_restrictions, :saml_provider]) }
 
-      scope :within_timeframe, -> (start_date, end_date) do
-        where('start_date is not NULL or end_date is not NULL')
-          .where('start_date is NULL or start_date <= ?', end_date)
-          .where('end_date is NULL or end_date >= ?', start_date)
+      scope :with_work_item, -> { preload(:work_item) }
+
+      scope :within_timeframe, ->(start_date, end_date) do
+        epics = ::Epic.arel_table
+        where(epics[:start_date].not_eq(nil).or(epics[:end_date].not_eq(nil)))
+          .where(epics[:start_date].eq(nil).or(epics[:start_date].lteq(end_date)))
+          .where(epics[:end_date].eq(nil).or(epics[:end_date].gteq(start_date)))
       end
 
       scope :order_start_or_end_date_asc, -> do
@@ -112,15 +159,8 @@ module EE
         reorder(keyset_order)
       end
 
-      scope :order_title_asc, -> do
-        reorder(title: :asc)
-      end
-
-      scope :order_title_desc, -> do
-        reorder(title: :desc)
-      end
-
-      scope :order_closed_date_desc, -> { reorder(closed_at: :desc) }
+      scope :order_closed_at_asc, -> { reorder(arel_table[:closed_at].asc.nulls_last) }
+      scope :order_closed_at_desc, -> { reorder(arel_table[:closed_at].desc.nulls_last) }
 
       scope :order_relative_position, -> do
         reorder('relative_position ASC', 'id DESC')
@@ -137,14 +177,13 @@ module EE
       end
 
       scope :order_relative_position_on_board, ->(board_id) do
-        reorder(::Gitlab::Database.nulls_last_order('boards_epic_board_positions.relative_position', 'ASC'), 'epics.id DESC')
+        reorder(::Boards::EpicBoardPosition.arel_table[:relative_position].asc.nulls_last, 'epics.id DESC')
       end
 
       scope :without_board_position, ->(board_id) do
         where(boards_epic_board_positions: { relative_position: nil })
       end
 
-      scope :with_api_entity_associations, -> { preload(:author, :labels, group: :route) }
       scope :start_date_inherited, -> { where(start_date_is_fixed: [nil, false]) }
       scope :due_date_inherited, -> { where(due_date_is_fixed: [nil, false]) }
 
@@ -152,19 +191,22 @@ module EE
 
       scope :public_only, -> { where(confidential: false) }
       scope :confidential, -> { where(confidential: true) }
-      scope :not_confidential_or_in_groups, -> (groups) do
+      scope :not_confidential_or_in_groups, ->(groups) do
         public_only.or(where(confidential: true, group_id: groups))
       end
 
-      MAX_HIERARCHY_DEPTH = 7
+      scope :with_group_route, -> { preload([group: :route]) }
 
-      def etag_caching_enabled?
+      def real_time_notes_enabled?
         true
       end
 
       before_save :set_fixed_start_date, if: :start_date_is_fixed?
       before_save :set_fixed_due_date, if: :due_date_is_fixed?
       after_create_commit :usage_ping_record_epic_creation
+      after_save :set_epic_id_to_update_cache
+      after_destroy :set_epic_id_to_update_cache
+      after_commit :expire_etag_cache
 
       def epic_tree_root?
         parent_id.nil?
@@ -194,22 +236,13 @@ module EE
         end
       end
 
-      private
+      def epic_link_type
+        return unless respond_to?(:related_epic_link_type_value) && respond_to?(:related_epic_link_source_id)
 
-      def set_fixed_start_date
-        self.start_date = start_date_fixed
-        self.start_date_sourcing_milestone = nil
-        self.due_date_sourcing_epic = nil
-      end
+        type = ::Epic::RelatedEpicLink.link_types.key(related_epic_link_type_value) || ::Epic::RelatedEpicLink::TYPE_RELATES_TO
+        return type if related_epic_link_source_id == id
 
-      def set_fixed_due_date
-        self.end_date = due_date_fixed
-        self.due_date_sourcing_milestone = nil
-        self.due_date_sourcing_epic = nil
-      end
-
-      def usage_ping_record_epic_creation
-        ::Gitlab::UsageDataCounters::EpicActivityUniqueCounter.track_epic_created_action(author: author)
+        ::Epic::RelatedEpicLink.inverse_link_type(type)
       end
     end
 
@@ -227,10 +260,10 @@ module EE
           group_regexp = %r{
             (?<!\w)
             (?<group>#{::Gitlab::PathRegex::FULL_NAMESPACE_FORMAT_REGEX})
-          }x
+          }xo
           %r{
             (#{group_regexp})?
-            (?:#{combined_prefix})(?<epic>\d+)
+            (?:#{combined_prefix})#{::Gitlab::Regex.epic}
           }x
         end
       end
@@ -245,7 +278,7 @@ module EE
             #{Regexp.escape(::Gitlab.config.gitlab.url)}
             \/groups\/(?<group>#{::Gitlab::PathRegex::FULL_NAMESPACE_FORMAT_REGEX})
             \/-\/epics
-            \/(?<epic>\d+)
+            \/#{::Gitlab::Regex.epic}
             (?<path>
               (\/[a-z0-9_=-]+)*\/*
             )?
@@ -280,20 +313,13 @@ module EE
             'start_date_asc' => -> { order_start_date_asc },
             'start_date_desc' => -> { order_start_date_desc },
             'end_date_asc' => -> { order_end_date_asc },
-            'end_date_desc' => -> { order_end_date_desc },
-            'title_asc' => -> { order_title_asc },
-            'title_desc' => -> { order_title_desc }
+            'end_date_desc' => -> { order_end_date_desc }
           }
         )
       end
 
       def parent_class
         ::Group
-      end
-
-      def nullify_lost_group_parents(groups, lost_groups)
-        epics_to_update = in_selected_groups(groups).where(parent: in_selected_groups(lost_groups))
-        epics_to_update.update_all(parent_id: nil)
       end
 
       # Return the deepest relation level for an epic.
@@ -323,39 +349,76 @@ module EE
         fuzzy_search(query, [:title, :description])
       end
 
+      override :use_separate_indices?
+      def use_separate_indices?
+        true
+      end
+
       def ids_for_base_and_decendants(epic_ids)
         ::Gitlab::ObjectHierarchy.new(self.id_in(epic_ids)).base_and_descendants.pluck(:id)
       end
 
-      def issue_metadata_for_epics(epic_ids:, limit:)
+      def issue_metadata_for_epics(epic_ids:, limit:, count_health_status: false)
+        columns = [
+          "epics.id", "epics.iid", "epics.parent_id", "epics.state_id AS epic_state_id", "issues.state_id AS issues_state_id",
+          "COUNT(issues) AS issues_count",
+          "SUM(COALESCE(issues.weight, 0)) AS issues_weight_sum",
+          "epics.start_date", "epics.end_date"
+        ]
+
+        if count_health_status
+          issues_health_status = ::Issue.arel_table[:health_status]
+          columns += [
+            "COUNT(issues) FILTER (WHERE #{issues_health_status.eq(::Issue.health_statuses[:on_track]).to_sql}) AS issues_on_track",
+            "COUNT(issues) FILTER (WHERE #{issues_health_status.eq(::Issue.health_statuses[:needs_attention]).to_sql}) AS issues_needs_attention",
+            "COUNT(issues) FILTER (WHERE #{issues_health_status.eq(::Issue.health_statuses[:at_risk]).to_sql}) AS issues_at_risk"
+          ]
+        end
+
         records = self.id_in(epic_ids)
           .left_joins(epic_issues: :issue)
           .group("epics.id", "epics.iid", "epics.parent_id", "epics.state_id", "issues.state_id")
-          .select("epics.id, epics.iid, epics.parent_id, epics.state_id AS epic_state_id, issues.state_id AS issues_state_id, COUNT(issues) AS issues_count, SUM(COALESCE(issues.weight, 0)) AS issues_weight_sum")
+          .select(columns)
           .limit(limit)
 
         records.map { |record| record.attributes.with_indifferent_access }
       end
 
       def keyset_pagination_for(column_name:, direction: 'ASC')
-        reverse_direction = direction == 'ASC' ? 'DESC' : 'ASC'
+        column_expression = ::Epic.arel_table[column_name]
+        column_expression_with_direction = direction == 'ASC' ? column_expression.asc : column_expression.desc
 
-        ::Gitlab::Pagination::Keyset::Order.build([
-          ::Gitlab::Pagination::Keyset::ColumnOrderDefinition.new(
-            attribute_name: column_name.to_s,
-            column_expression: ::Epic.arel_table[column_name],
-            order_expression: ::Gitlab::Database.nulls_last_order(column_name, direction),
-            reversed_order_expression: ::Gitlab::Database.nulls_last_order(column_name, reverse_direction),
-            order_direction: direction,
-            distinct: false,
-            nullable: :nulls_last
-          ),
-          ::Gitlab::Pagination::Keyset::ColumnOrderDefinition.new(
-            attribute_name: 'id',
-            order_expression: ::Epic.arel_table[:id].desc
-          )
-        ])
+        ::Gitlab::Pagination::Keyset::Order.build(
+          [
+            ::Gitlab::Pagination::Keyset::ColumnOrderDefinition.new(
+              attribute_name: column_name.to_s,
+              column_expression: column_expression,
+              order_expression: column_expression_with_direction.nulls_last,
+              nullable: :nulls_last
+            ),
+            ::Gitlab::Pagination::Keyset::ColumnOrderDefinition.new(
+              attribute_name: 'id',
+              order_expression: ::Epic.arel_table[:id].desc
+            )
+          ])
       end
+
+      def epics_readable_by_user(epics, user = nil)
+        DeclarativePolicy.user_scope do
+          epics.select { |epic| epic.readable_by?(user) }
+        end
+      end
+
+      # Note: overwrite the `epics` internal id usage to lookup the group level `issues` usage
+      # this would help us to have epics iids in sync with group level work items and have a smooth iid
+      # transition from legacy epics to work item epics
+      def internal_id_scope_usage
+        :issues
+      end
+    end
+
+    def text_color
+      color.contrast
     end
 
     def resource_parent
@@ -432,10 +495,10 @@ module EE
       end
     end
 
-    def ancestors
+    def ancestors(hierarchy_order: :asc)
       return self.class.none unless parent_id
 
-      hierarchy.ancestors(hierarchy_order: :asc)
+      hierarchy.ancestors(hierarchy_order: hierarchy_order)
     end
 
     def max_hierarchy_depth_achieved?
@@ -475,33 +538,24 @@ module EE
     end
 
     # we don't support project epics for epics yet, planned in the future #4019
-    def update_project_counter_caches
-    end
+    def update_project_counter_caches; end
 
-    def valid_parent?(parent_epic: nil, parent_group_descendants: nil)
+    def valid_parent?(parent_epic: nil)
       self.parent = parent_epic if parent_epic
 
-      validate_parent(parent_group_descendants)
+      validate_parent
 
       errors.empty?
     end
 
-    def validate_parent(preloaded_parent_group_and_descendants = nil)
+    def validate_parent
       return unless parent
 
-      preloaded_parent_group_and_descendants ||= parent.group.self_and_descendants
+      validate_parent_epic
+    end
 
-      if self == parent
-        errors.add :parent, "This epic cannot be added. An epic cannot be added to itself."
-      elsif parent.children.to_a.include?(self)
-        errors.add :parent, "This epic cannot be added. It is already assigned to the parent epic."
-      elsif parent.has_ancestor?(self)
-        errors.add :parent, "This epic cannot be added. It is already an ancestor of the parent epic."
-      elsif !preloaded_parent_group_and_descendants.include?(group)
-        errors.add :parent, "This epic cannot be added. An epic must belong to the same group or subgroup as its parent epic."
-      elsif level_depth_exceeded?(parent)
-        errors.add :parent, "This epic cannot be added. One or more epics would exceed the maximum depth (#{MAX_HIERARCHY_DEPTH}) from its most distant ancestor."
-      end
+    def use_elasticsearch?
+      group.use_elasticsearch?
     end
 
     def issues_readable_by(current_user, preload: nil)
@@ -522,11 +576,6 @@ module EE
       super.merge(label_url_method: :group_epics_url)
     end
 
-    def level_depth_exceeded?(parent_epic)
-      hierarchy.max_descendants_depth.to_i + parent_epic.base_and_ancestors.count >= MAX_HIERARCHY_DEPTH
-    end
-    private :level_depth_exceeded?
-
     def base_and_ancestors
       return self.class.none unless parent_id
 
@@ -536,13 +585,18 @@ module EE
     def validate_confidential_issues_and_subepics
       return unless confidential?
 
-      if issues.public_only.any?
-        errors.add :confidential, _('Cannot make the epic confidential if it contains non-confidential issues')
-      end
+      confidentiality_errors.each { |error| errors.add(:confidential, error) }
+    end
+
+    def confidentiality_errors
+      errors = []
+      errors << _('Cannot make the epic confidential if it contains non-confidential issues') if issues.public_only.any?
 
       if children.public_only.any?
-        errors.add :confidential, _('Cannot make the epic confidential if it contains non-confidential child epics')
+        errors << _('Cannot make the epic confidential if it contains non-confidential child epics')
       end
+
+      errors
     end
 
     def validate_confidential_parent
@@ -551,6 +605,189 @@ module EE
       if !confidential? && parent.confidential?
         errors.add :confidential, _('A non-confidential epic cannot be assigned to a confidential parent epic')
       end
+    end
+
+    def unauthorized_related_epics
+      return ::Epic.none if new_record?
+
+      select_for_related_epics =
+        ::Epic.select(['epics.*', 'related_epic_links.id AS related_epic_link_id',
+                       'related_epic_links.link_type as related_epic_link_type_value',
+                       'related_epic_links.target_id as related_epic_link_source_id',
+                       'related_epic_links.created_at as related_epic_link_created_at',
+                       'related_epic_links.updated_at as related_epic_link_updated_at'])
+
+      target_epics = select_for_related_epics
+        .joins("INNER JOIN related_epic_links ON related_epic_links.target_id = epics.id")
+        .where(related_epic_links: { source_id: id })
+
+      source_epics = select_for_related_epics
+        .joins("INNER JOIN related_epic_links ON related_epic_links.source_id = epics.id")
+        .where(related_epic_links: { target_id: id })
+
+      ::Epic.from_union([target_epics, source_epics])
+        .reorder('related_epic_link_id')
+    end
+
+    def related_epics(current_user, preload: nil)
+      related_epics = unauthorized_related_epics.preload(preload)
+      related_epics = yield related_epics if block_given?
+
+      self.class.epics_readable_by_user(related_epics, current_user)
+    end
+
+    def blocked_by_epics_for(user)
+      blocking_epics_ids = ::Epic::RelatedEpicLink.blocking_issuables_ids_for(self)
+
+      return self.class.none if blocking_epics_ids.empty?
+
+      unfiltered_epics = self.class.where(id: blocking_epics_ids)
+      self.class.epics_readable_by_user(unfiltered_epics, user)
+    end
+
+    def linked_items_count
+      unauthorized_related_epics.count
+    end
+
+    def total_issue_weight_and_count
+      subepic_sums = subepics_weight_and_count
+      issue_sums = issues_weight_and_count
+
+      {
+        total_opened_issue_weight: subepic_sums[:opened_issue_weight] + issue_sums[:opened_issue_weight],
+        total_closed_issue_weight: subepic_sums[:closed_issue_weight] + issue_sums[:closed_issue_weight],
+        total_opened_issue_count: subepic_sums[:opened_issue_count] + issue_sums[:opened_issue_count],
+        total_closed_issue_count: subepic_sums[:closed_issue_count] + issue_sums[:closed_issue_count]
+      }
+    end
+
+    def subepics_weight_and_count
+      sum = children.select(
+        'SUM(total_opened_issue_weight) AS opened_issue_weight',
+        'SUM(total_closed_issue_weight) AS closed_issue_weight',
+        'SUM(total_opened_issue_count) AS opened_issue_count',
+        'SUM(total_closed_issue_count) AS closed_issue_count'
+      )[0]
+
+      {
+        opened_issue_weight: sum.opened_issue_weight.to_i,
+        closed_issue_weight: sum.closed_issue_weight.to_i,
+        opened_issue_count: sum.opened_issue_count.to_i,
+        closed_issue_count: sum.closed_issue_count.to_i
+      }
+    end
+
+    def issues_weight_and_count
+      state_sums = issues
+        .select(
+          'issues.state_id AS issues_state_id',
+          'SUM(COALESCE(issues.weight, 0)) AS issues_weight_sum',
+          'COUNT(issues.id) AS issues_count'
+        )
+        .reorder(nil)
+        .group("issues.state_id")
+
+      by_state = state_sums.each_with_object({}) do |state_sum, result|
+        key = ::Issue.available_states.key(state_sum.issues_state_id)
+        result[key] = state_sum
+      end
+
+      {
+        opened_issue_weight: by_state['opened']&.issues_weight_sum.to_i,
+        closed_issue_weight: by_state['closed']&.issues_weight_sum.to_i,
+        opened_issue_count: by_state['opened']&.issues_count.to_i,
+        closed_issue_count: by_state['closed']&.issues_count.to_i
+      }
+    end
+
+    def propagate_issue_metadata_change?
+      return false unless parent_id
+      return true if destroyed?
+
+      attrs = %w[total_opened_issue_weight total_closed_issue_weight
+                 total_opened_issue_count total_closed_issue_count
+                 parent_id]
+
+      (previous_changes.keys & attrs).any?
+    end
+
+    def set_epic_id_to_update_cache
+      register_epic_id_for_cache_update(parent_id) if parent_id && propagate_issue_metadata_change?
+
+      if parent_id_previously_changed? && parent_id_previously_was
+        register_epic_id_for_cache_update(parent_id_previously_was)
+      end
+    end
+
+    def max_children_count_achieved?
+      (children.count + issues.count) >= MAX_CHILDREN_COUNT
+    end
+
+    def validate_children_count
+      return unless parent_id.present? && parent_id_changed?
+      return unless parent.max_children_count_achieved?
+
+      errors.add(:parent, _('You cannot add any more epics. This epic already has maximum number of child issues & epics.'))
+    end
+
+    def supports_confidentiality?
+      true
+    end
+
+    def exportable_restricted_associations
+      super + [:notes]
+    end
+
+    # When syncing an epic and its associated work item the column updated_at may become out of sync due to
+    # further actions executed outside the nested transaction (e.g. when creating system notes).
+    # To account for this mismatch we call this method on the updated epic to set the same updated_at value on the
+    # work item while bypassing validations and callbacks
+    def sync_work_item_updated_at
+      return unless work_item
+
+      work_item.update_column(:updated_at, updated_at)
+    end
+
+    private
+
+    def validate_parent_epic
+      if self == parent
+        errors.add :parent, _("This epic cannot be added. An epic cannot be added to itself.")
+      elsif parent.children.to_a.include?(self)
+        errors.add :parent, _("This epic cannot be added. It is already assigned to the parent epic.")
+      elsif parent.has_ancestor?(self)
+        errors.add :parent, _("This epic cannot be added. It is already an ancestor of the parent epic.")
+      elsif level_depth_exceeded?(parent)
+        errors.add(:parent,
+          format(
+            _('This epic cannot be added. One or more epics would exceed the maximum '\
+              "depth (%{max_depth}) from its most distant ancestor."),
+            max_depth: MAX_HIERARCHY_DEPTH
+          )
+        )
+      end
+    end
+
+    def set_fixed_start_date
+      self.start_date = start_date_fixed
+    end
+
+    def set_fixed_due_date
+      self.end_date = due_date_fixed
+    end
+
+    def usage_ping_record_epic_creation
+      ::Gitlab::UsageDataCounters::EpicActivityUniqueCounter.track_epic_created_action(author: author, namespace: group)
+    end
+
+    def level_depth_exceeded?(parent_epic)
+      # The epic's depth (minimum 1, for the epic itself) + the depth of its parent
+      (hierarchy.max_descendants_depth || 1) + parent_epic.ancestors.count >= MAX_HIERARCHY_DEPTH
+    end
+
+    def expire_etag_cache
+      key = ::Gitlab::Routing.url_helpers.realtime_changes_group_epic_path(group, self)
+      ::Gitlab::EtagCaching::Store.new.touch(key)
     end
   end
 end

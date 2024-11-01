@@ -1,24 +1,31 @@
 <script>
 import { GlAlert, GlButton, GlButtonGroup } from '@gitlab/ui';
-import dateFormat from 'dateformat';
-import BurnupQuery from 'shared_queries/burndown_chart/burnup.query.graphql';
-import createFlash from '~/flash';
+import { cloneDeep } from 'lodash';
+import BurnupQueryIteration from 'shared_queries/burndown_chart/burnup.iteration.query.graphql';
+import BurnupQueryMilestone from 'shared_queries/burndown_chart/burnup.milestone.query.graphql';
+import SegmentedControlButtonGroup from '~/vue_shared/components/segmented_control_button_group.vue';
+import { createAlert } from '~/alert';
+import { STATUS_CLOSED, WORKSPACE_GROUP } from '~/issues/constants';
+import dateFormat from '~/lib/dateformat';
 import axios from '~/lib/utils/axios_utils';
-import { getDayDifference, nDaysAfter, newDateAsLocaleTime } from '~/lib/utils/datetime_utility';
+import { getDayDifference, nDaysAfter, newDate } from '~/lib/utils/datetime_utility';
 import { __ } from '~/locale';
 import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import BurndownChartData from '../burn_chart_data';
-import { Namespace } from '../constants';
 import BurndownChart from './burndown_chart.vue';
 import BurnupChart from './burnup_chart.vue';
 import OpenTimeboxSummary from './open_timebox_summary.vue';
 import TimeboxSummaryCards from './timebox_summary_cards.vue';
+
+export const FILTER_BY_ISSUES = 'issues';
+export const FILTER_BY_ISSUE_WEIGHT = 'issue_weight';
 
 export default {
   components: {
     GlAlert,
     GlButton,
     GlButtonGroup,
+    SegmentedControlButtonGroup,
     BurndownChart,
     BurnupChart,
     OpenTimeboxSummary,
@@ -57,7 +64,7 @@ export default {
     namespaceType: {
       type: String,
       required: false,
-      default: Namespace.Group,
+      default: WORKSPACE_GROUP,
     },
     burndownEventsPath: {
       type: String,
@@ -75,12 +82,17 @@ export default {
       skip() {
         return !this.milestoneId && !this.iterationId;
       },
-      query: BurnupQuery,
+      query() {
+        return this.iterationId ? BurnupQueryIteration : BurnupQueryMilestone;
+      },
       variables() {
+        const fullPath = this.isIterationReport ? { fullPath: this.fullPath } : {};
+
         return {
-          id: this.iterationId || this.milestoneId,
-          isIteration: Boolean(this.iterationId),
+          iterationId: this.iterationId,
+          milestoneId: this.milestoneId,
           weight: !this.issuesSelected,
+          ...fullPath,
         };
       },
       update(data) {
@@ -125,6 +137,9 @@ export default {
     burnupData() {
       return this.report.burnupData;
     },
+    isIterationReport() {
+      return this.iterationId && !this.milestoneId;
+    },
     columns() {
       return [
         {
@@ -139,6 +154,9 @@ export default {
     },
     displayValue() {
       return this.issuesSelected ? 'count' : 'weight';
+    },
+    isClosed() {
+      return this.iterationState === STATUS_CLOSED;
     },
     parent() {
       return this.iterationId ? 'iteration' : 'milestone';
@@ -161,6 +179,9 @@ export default {
       }
       return this.pluckBurnupDataProperties('scopeWeight', 'completedWeight');
     },
+    filterBySelectedValue() {
+      return this.issuesSelected ? FILTER_BY_ISSUES : FILTER_BY_ISSUE_WEIGHT;
+    },
   },
   methods: {
     fetchLegacyBurndownEvents() {
@@ -181,7 +202,7 @@ export default {
         })
         .catch(() => {
           this.fetchedLegacyData = false;
-          createFlash({
+          createAlert({
             message: __('Error loading burndown chart data'),
           });
         });
@@ -200,10 +221,12 @@ export default {
     setIssueSelected(selected) {
       this.issuesSelected = selected;
     },
-    padSparseBurnupData(sparseBurnupData) {
+    padSparseBurnupData(data) {
       // if we don't have data for the startDate, we still want to draw a point at 0
       // on the chart, so add an item to the start of the array
+      const sparseBurnupData = cloneDeep(data);
       const hasDataForStartDate = sparseBurnupData.find((d) => d.date === this.startDate);
+
       if (!hasDataForStartDate) {
         sparseBurnupData.unshift({
           date: this.startDate,
@@ -218,7 +241,9 @@ export default {
       const lastDate = dateFormat(
         Math.min(Date.parse(this.dueDate), Date.parse(new Date())),
         'yyyy-mm-dd',
+        true, // use UTC
       );
+
       // similar to the startDate padding, if we don't have a value for the
       // last item in the array, we should add one. If no events occur on
       // a day then we don't get any data for that day in the response
@@ -256,14 +281,14 @@ export default {
       if (date !== this.startDate) {
         const { date: prevDate, ...previousValues } = acc[acc.length - 1] || {};
 
-        const currentDateUTC = newDateAsLocaleTime(date);
-        const prevDateUTC = newDateAsLocaleTime(prevDate);
+        const currentDate = newDate(date);
+        const previousDate = newDate(prevDate);
 
-        const gap = getDayDifference(prevDateUTC, currentDateUTC);
+        const gap = getDayDifference(previousDate, currentDate);
 
         for (let i = 1; i < gap; i += 1) {
           acc.push({
-            date: dateFormat(nDaysAfter(prevDateUTC, i), 'yyyy-mm-dd'),
+            date: dateFormat(nDaysAfter(previousDate, i), 'yyyy-mm-dd'),
             ...previousValues,
           });
         }
@@ -273,60 +298,51 @@ export default {
 
       return acc;
     },
+    handleFilterByChanged(value) {
+      this.setIssueSelected(value === FILTER_BY_ISSUES);
+    },
   },
+  filterByOptions: [
+    { value: FILTER_BY_ISSUES, text: __('Issue count'), props: { 'data-testid': 'issue-button' } },
+    {
+      value: FILTER_BY_ISSUE_WEIGHT,
+      text: __('Issue weight'),
+      props: { 'data-testid': 'weight-button' },
+    },
+  ],
 };
 </script>
 
 <template>
   <div>
-    <div class="burndown-header gl-display-flex gl-align-items-center gl-flex-wrap">
-      <strong ref="filterLabel">{{ __('Filter by') }}</strong>
-      <gl-button-group>
-        <gl-button
-          ref="totalIssuesButton"
-          :category="issueButtonCategory"
-          variant="info"
-          size="small"
-          @click="setIssueSelected(true)"
-        >
-          {{ __('Issues') }}
-        </gl-button>
-        <gl-button
-          ref="totalWeightButton"
-          :category="weightButtonCategory"
-          variant="info"
-          size="small"
-          data-qa-selector="weight_button"
-          @click="setIssueSelected(false)"
-        >
-          {{ __('Issue weight') }}
-        </gl-button>
-      </gl-button-group>
+    <div class="burndown-header gl-flex gl-flex-wrap gl-items-center gl-gap-2">
+      <strong ref="filterLabel">{{ __('Display by') }}</strong>
+      <segmented-control-button-group
+        :value="filterBySelectedValue"
+        :options="$options.filterByOptions"
+        @input="handleFilterByChanged"
+      />
 
-      <gl-button-group v-if="showNewOldBurndownToggle">
-        <gl-button
-          ref="oldBurndown"
-          :category="useLegacyBurndown ? 'primary' : 'secondary'"
-          variant="info"
-          size="small"
-          @click="toggleLegacyBurndown(true)"
-        >
-          {{ __('Legacy burndown chart') }}
-        </gl-button>
+      <gl-button-group v-if="showNewOldBurndownToggle" class="gl-pl-2">
         <gl-button
           ref="newBurndown"
-          :category="useLegacyBurndown ? 'secondary' : 'primary'"
-          variant="info"
-          size="small"
+          :selected="!useLegacyBurndown"
           @click="toggleLegacyBurndown(false)"
         >
           {{ __('Fixed burndown chart') }}
+        </gl-button>
+        <gl-button
+          ref="oldBurndown"
+          :selected="useLegacyBurndown"
+          @click="toggleLegacyBurndown(true)"
+        >
+          {{ __('Legacy burndown chart') }}
         </gl-button>
       </gl-button-group>
     </div>
     <template v-if="iterationId">
       <timebox-summary-cards
-        v-if="iterationState === 'closed'"
+        v-if="isClosed"
         :columns="columns"
         :loading="loading"
         :total="report.stats.total"

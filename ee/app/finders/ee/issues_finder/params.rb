@@ -6,6 +6,10 @@ module EE
       extend ActiveSupport::Concern
       extend ::Gitlab::Utils::Override
 
+      VALID_HEALTH_STATUS_PARAMS = [::Issue.health_statuses.keys,
+                                    ::IssuableFinder::Params::FILTER_NONE,
+                                    ::IssuableFinder::Params::FILTER_ANY].flatten.freeze
+
       def by_epic?
         params[:epic_id].present?
       end
@@ -42,6 +46,14 @@ module EE
         params[:iteration_id].present? || params[:iteration_title].present?
       end
 
+      def iteration_cadence_id
+        params[:iteration_cadence_id]
+      end
+
+      def by_iteration_cadence?
+        iteration_cadence_id.present?
+      end
+
       def filter_by_no_iteration?
         params[:iteration_id].to_s.downcase == ::IssuableFinder::Params::FILTER_NONE
       end
@@ -56,6 +68,18 @@ module EE
 
       def filter_by_iteration_title?
         params[:iteration_title].present?
+      end
+
+      def by_health_status?
+        params[:health_status].present?
+      end
+
+      def filter_by_no_health_status?
+        params[:health_status].to_s.downcase == ::IssuableFinder::Params::FILTER_NONE
+      end
+
+      def filter_by_any_health_status?
+        params[:health_status].to_s.downcase == ::IssuableFinder::Params::FILTER_ANY
       end
     end
   end

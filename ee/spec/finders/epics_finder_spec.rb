@@ -2,15 +2,16 @@
 
 require 'spec_helper'
 
-RSpec.describe EpicsFinder do
+RSpec.describe EpicsFinder, feature_category: :team_planning do
   let_it_be(:user) { create(:user) }
   let_it_be(:search_user) { create(:user) }
   let_it_be(:group) { create(:group, :private) }
   let_it_be(:another_group) { create(:group) }
   let_it_be(:reference_time) { Time.parse('2020-09-15 01:00') } # Arbitrary time used for time/date range filters
   let_it_be(:epic1) { create(:epic, :opened, group: group, title: 'This is awesome epic', created_at: 1.week.before(reference_time), end_date: 10.days.before(reference_time)) }
-  let_it_be(:epic2) { create(:epic, :opened, group: group, created_at: 4.days.before(reference_time), author: user, start_date: 2.days.before(reference_time), end_date: 3.days.since(reference_time), parent: epic1) }
-  let_it_be(:epic3) { create(:epic, :closed, group: group, description: 'not so awesome', start_date: 5.days.before(reference_time), end_date: 3.days.before(reference_time), parent: epic2) }
+  let_it_be(:epic3, reload: true) { create(:epic, :closed, group: group, description: 'not so awesome', start_date: 5.days.before(reference_time), end_date: 3.days.before(reference_time)) }
+  let_it_be(:epic2, reload: true) { create(:epic, :opened, group: group, created_at: 4.days.before(reference_time), author: user, start_date: 2.days.before(reference_time), end_date: 3.days.since(reference_time)) }
+  let_it_be(:epic5) { create(:epic, group: group, start_date: 6.days.before(reference_time), end_date: 6.days.before(reference_time), parent: epic3) }
   let_it_be(:epic4) { create(:epic, :closed, group: another_group) }
 
   describe '#execute' do
@@ -51,24 +52,24 @@ RSpec.describe EpicsFinder do
 
       context 'with correct params' do
         before do
-          group.add_developer(search_user)
+          group.add_developer(search_user) if search_user
         end
 
         it 'returns all epics that belong to the given group' do
-          expect(epics).to contain_exactly(epic1, epic2, epic3)
+          expect(epics).to contain_exactly(epic1, epic2, epic3, epic5)
         end
 
-        it 'does not execute more than 5 SQL queries' do
-          expect { epics.to_a }.not_to exceed_all_query_limit(5)
+        it 'does not execute more than 6 SQL queries' do
+          expect { epics.to_a }.not_to exceed_all_query_limit(6)
         end
 
         context 'sorting' do
           it 'sorts correctly when supported sorting param provided' do
-            expect(epics(sort: :start_date_asc)).to eq([epic3, epic2, epic1])
+            expect(epics(sort: :start_date_asc)).to eq([epic5, epic3, epic2, epic1])
           end
 
           it 'sorts by id when not supported sorting param provided' do
-            expect(epics(sort: :not_supported_param)).to eq([epic3, epic2, epic1])
+            expect(epics(sort: :not_supported_param)).to eq([epic5, epic2, epic3, epic1])
           end
         end
 
@@ -78,7 +79,7 @@ RSpec.describe EpicsFinder do
           end
 
           it 'returns all epics created after the given date' do
-            expect(epics(created_after: 2.days.before(reference_time))).to contain_exactly(epic3)
+            expect(epics(created_after: 2.days.before(reference_time))).to contain_exactly(epic3, epic5)
           end
 
           it 'returns all epics created within the given interval' do
@@ -94,10 +95,25 @@ RSpec.describe EpicsFinder do
 
         context 'by user reaction emoji' do
           it 'returns epics reacted to by user' do
-            create(:award_emoji, name: 'thumbsup', awardable: epic1, user: search_user )
-            create(:award_emoji, name: 'star', awardable: epic3, user: search_user )
+            create(:award_emoji, name: AwardEmoji::THUMBS_UP, awardable: epic1, user: search_user)
+            create(:award_emoji, name: 'star', awardable: epic3, user: search_user)
 
             expect(epics(my_reaction_emoji: 'star')).to contain_exactly(epic3)
+          end
+
+          context 'when emojis are present on its associated work item' do
+            let_it_be(:group) { create(:group) }
+
+            let_it_be(:object1) { create(:epic, group: group) }
+            let_it_be(:object2) { create(:epic, group: group) }
+            let_it_be(:object3) { create(:epic, group: group) }
+            let_it_be(:object4) { create(:epic, group: group) }
+
+            before do
+              group.add_developer(user)
+            end
+
+            it_behaves_like 'filter by unified emoji association'
           end
         end
 
@@ -110,16 +126,6 @@ RSpec.describe EpicsFinder do
             it 'returns all epics authored by any of the given users' do
               expect(epics(or: { author_username: [epic2.author.username, epic3.author.username] })).to contain_exactly(epic2, epic3)
             end
-
-            context 'when feature flag is disabled' do
-              before do
-                stub_feature_flags(or_issuable_queries: false)
-              end
-
-              it 'does not add any filter' do
-                expect(epics(or: { author_username: [epic2.author.username, epic3.author.username] })).to contain_exactly(epic1, epic2, epic3)
-              end
-            end
           end
         end
 
@@ -129,6 +135,22 @@ RSpec.describe EpicsFinder do
 
           it 'returns all epics with given label' do
             expect(epics(label_name: label.title)).to contain_exactly(labeled_epic)
+          end
+
+          context 'with scoped label wildcard' do
+            let_it_be(:scoped_label_1) { create(:group_label, group: group, title: 'devops::plan') }
+            let_it_be(:scoped_label_2) { create(:group_label, group: group, title: 'devops::create') }
+
+            let_it_be(:scoped_labeled_epic_1) { create(:labeled_epic, group: group, labels: [scoped_label_1]) }
+            let_it_be(:scoped_labeled_epic_2) { create(:labeled_epic, group: group, labels: [scoped_label_2]) }
+
+            before do
+              stub_licensed_features(epics: true, scoped_labels: true)
+            end
+
+            it 'returns all epics that match the wildcard' do
+              expect(epics(label_name: 'devops::*')).to contain_exactly(scoped_labeled_epic_1, scoped_labeled_epic_2)
+            end
           end
         end
 
@@ -144,13 +166,20 @@ RSpec.describe EpicsFinder do
           let_it_be(:subgroup2) { create(:group, :private, parent: subgroup) }
           let_it_be(:subgroup_epic) { create(:epic, group: subgroup) }
           let_it_be(:subgroup2_epic) { create(:epic, group: subgroup2) }
+          let_it_be(:confidential_epic) { create(:epic, :confidential, group: subgroup2) }
 
           before do
             subgroup.add_guest(subgroup_guest)
           end
 
           it 'returns all epics that belong to the given group and its subgroups' do
-            expect(epics).to contain_exactly(epic1, epic2, epic3, subgroup_epic, subgroup2_epic)
+            expect(epics)
+              .to contain_exactly(epic1, epic2, epic3, subgroup_epic, subgroup2_epic, epic5, confidential_epic)
+          end
+
+          it 'does not return confidential epic if user has no permissions to read them' do
+            expect(described_class.new(subgroup_guest, { group_id: subgroup.id }).execute)
+              .to contain_exactly(subgroup_epic, subgroup2_epic)
           end
 
           describe 'hierarchy params' do
@@ -159,7 +188,55 @@ RSpec.describe EpicsFinder do
             subject { epics(finder_params.merge(group_id: subgroup.id)) }
 
             it 'excludes ancestor groups and includes descendant groups by default' do
-              is_expected.to contain_exactly(subgroup_epic, subgroup2_epic)
+              is_expected.to contain_exactly(subgroup_epic, subgroup2_epic, confidential_epic)
+            end
+
+            context 'when user is a member of a subgroup project' do
+              let_it_be(:subgroup3) { create(:group, :private, parent: group) }
+              let_it_be(:subgroup3_epic) { create(:epic, group: subgroup3) }
+              let_it_be(:subgroup3_project) { create(:project, group: subgroup3) }
+              let_it_be(:project_member) { create(:user) }
+
+              let(:finder) { described_class.new(project_member, finder_params) }
+              let(:finder_params) { { include_descendant_groups: true, include_ancestor_groups: true, group_id: group.id } }
+
+              before do
+                subgroup3_project.add_reporter(project_member)
+              end
+
+              subject { finder.execute }
+
+              it 'gets only epics from the project ancestor groups' do
+                is_expected.to contain_exactly(epic1, epic2, epic3, subgroup3_epic, epic5)
+              end
+            end
+
+            context 'when user is a member of an ancestor group that is not the root ancestor' do
+              let_it_be(:subgroup_reporter) { create(:user) }
+
+              let(:finder) { described_class.new(subgroup_reporter, finder_params) }
+              let(:finder_params) { { include_descendant_groups: false, group_id: subgroup2.id } }
+
+              before do
+                subgroup.add_reporter(subgroup_reporter)
+              end
+
+              context 'when include_ancestor_groups is false' do
+                it 'includes subgroups confidential epics and no epics from ancestors' do
+                  finder_params[:include_ancestor_groups] = false
+
+                  expect(finder.execute).to contain_exactly(subgroup2_epic, confidential_epic)
+                end
+              end
+
+              context 'when include_ancestor_groups is true' do
+                it 'includes subgroups confidential epics and epics from ancestors' do
+                  finder_params[:include_ancestor_groups] = true
+
+                  expect(finder.execute)
+                    .to contain_exactly(subgroup_epic, subgroup2_epic, confidential_epic)
+                end
+              end
             end
 
             context 'when include_descendant_groups is false' do
@@ -172,7 +249,7 @@ RSpec.describe EpicsFinder do
               context 'and include_ancestor_groups is true' do
                 let(:finder_params) { { include_descendant_groups: false, include_ancestor_groups: true } }
 
-                it { is_expected.to contain_exactly(subgroup_epic, epic1, epic2, epic3) }
+                it { is_expected.to contain_exactly(subgroup_epic, epic1, epic2, epic3, epic5) }
 
                 context "when user does not have permission to view ancestor groups" do
                   let(:finder_params) { { group_id: subgroup.id, include_descendant_groups: false, include_ancestor_groups: true } }
@@ -188,13 +265,13 @@ RSpec.describe EpicsFinder do
               context 'and include_ancestor_groups is false' do
                 let(:finder_params) { { include_ancestor_groups: false } }
 
-                it { is_expected.to contain_exactly(subgroup_epic, subgroup2_epic) }
+                it { is_expected.to contain_exactly(subgroup_epic, subgroup2_epic, confidential_epic) }
               end
 
               context 'and include_ancestor_groups is true' do
                 let(:finder_params) { { include_ancestor_groups: true } }
 
-                it { is_expected.to contain_exactly(subgroup_epic, subgroup2_epic, epic1, epic2, epic3) }
+                it { is_expected.to contain_exactly(subgroup_epic, subgroup2_epic, epic1, epic2, epic3, epic5, confidential_epic) }
 
                 context "when user does not have permission to view ancestor groups" do
                   let(:finder_params) { { group_id: subgroup.id, include_ancestor_groups: true } }
@@ -211,35 +288,39 @@ RSpec.describe EpicsFinder do
                 GroupMember.where(user_id: search_user.id).delete_all
                 group.add_guest(search_user)
 
+                epics.to_a # cache warm up
+                ::Gitlab::SafeRequestStore.clear!
+
                 control = ActiveRecord::QueryRecorder.new(skip_cached: false) { epics.to_a }
 
                 create_list(:group, 5, :private, parent: group)
+                ::Gitlab::SafeRequestStore.clear!
 
                 expect { epics.to_a }.not_to exceed_all_query_limit(control)
               end
             end
           end
 
-          it 'does not execute more than 5 SQL queries' do
-            expect { epics.to_a }.not_to exceed_all_query_limit(5)
+          it 'does not execute more than 6 SQL queries' do
+            expect { epics.to_a }.not_to exceed_all_query_limit(6)
           end
 
-          it 'does not execute more than 6 SQL queries when checking namespace plans' do
+          it 'does not execute more than 7 SQL queries when checking namespace plans', :saas do
             allow(Gitlab::CurrentSettings)
               .to receive(:should_check_namespace_plan?)
               .and_return(true)
 
             create(:gitlab_subscription, :ultimate, namespace: group)
 
-            expect { epics.to_a }.not_to exceed_all_query_limit(6)
+            expect { epics.to_a }.not_to exceed_all_query_limit(7)
           end
         end
 
         context 'by timeframe' do
           it 'returns epics which start in the timeframe' do
             params = {
-              start_date: 2.days.before(reference_time).strftime('%Y-%m-%d'),
-              end_date: 1.day.before(reference_time).strftime('%Y-%m-%d')
+              start_date: 2.days.before(reference_time).to_date.iso8601,
+              end_date: 1.day.before(reference_time).to_date.iso8601
             }
 
             expect(epics(params)).to contain_exactly(epic2)
@@ -247,8 +328,8 @@ RSpec.describe EpicsFinder do
 
           it 'returns epics which end in the timeframe' do
             params = {
-              start_date: 4.days.before(reference_time).strftime('%Y-%m-%d'),
-              end_date: 3.days.before(reference_time).strftime('%Y-%m-%d')
+              start_date: 4.days.before(reference_time).to_date.iso8601,
+              end_date: 3.days.before(reference_time).to_date.iso8601
             }
 
             expect(epics(params)).to contain_exactly(epic3)
@@ -256,8 +337,8 @@ RSpec.describe EpicsFinder do
 
           it 'returns epics which start before and end after the timeframe' do
             params = {
-              start_date: 4.days.before(reference_time).strftime('%Y-%m-%d'),
-              end_date: 4.days.before(reference_time).strftime('%Y-%m-%d')
+              start_date: 4.days.before(reference_time).to_date.iso8601,
+              end_date: 4.days.before(reference_time).to_date.iso8601
             }
 
             expect(epics(params)).to contain_exactly(epic3)
@@ -265,13 +346,13 @@ RSpec.describe EpicsFinder do
 
           describe 'when one of the timeframe params are missing' do
             it 'does not filter by timeframe if start_date is missing' do
-              only_end_date = epics(end_date: 1.year.before(reference_time).strftime('%Y-%m-%d'))
+              only_end_date = epics(end_date: 1.year.before(reference_time).to_date.iso8601)
 
               expect(only_end_date).to eq(epics)
             end
 
             it 'does not filter by timeframe if end_date is missing' do
-              only_start_date = epics(start_date: 1.year.since(reference_time).strftime('%Y-%m-%d'))
+              only_start_date = epics(start_date: 1.year.since(reference_time).to_date.iso8601)
 
               expect(only_start_date).to eq(epics)
             end
@@ -279,18 +360,104 @@ RSpec.describe EpicsFinder do
         end
 
         context 'by parent' do
+          before do
+            epic3.update!(parent_id: epic2.id)
+            epic2.update!(parent_id: epic1.id)
+          end
+
           it 'returns direct children of the parent' do
             params = { parent_id: epic1.id }
 
             expect(epics(params)).to contain_exactly(epic2)
           end
+
+          context 'when `top_level_hierarchy_only` param is true' do
+            let_it_be(:ancestor) { create(:group) }
+            let_it_be(:base_group) { create(:group, parent: ancestor) }
+            let_it_be(:descendant) { create(:group, parent: base_group) }
+            let_it_be(:parent_base) { create(:epic, group: base_group) }
+            let_it_be(:parent_ancestor) { create(:epic, group: ancestor) }
+            let_it_be(:parent_other) { create(:epic, group: another_group) }
+            let_it_be(:parent_descendant) { create(:epic, group: descendant) }
+            let_it_be(:with_ancestor_parent) { create(:epic, group: base_group, parent: parent_ancestor) }
+            let_it_be(:with_other_parent) { create(:epic, group: base_group, parent: parent_other) }
+            let_it_be(:with_descendant_parent) { create(:epic, group: base_group, parent: parent_descendant) }
+            let_it_be(:with_group_parent) { create(:epic, group: base_group, parent: parent_base) }
+            let_it_be(:with_no_parent) { create(:epic, group: base_group) }
+
+            let(:params) { { group_id: base_group.id, top_level_hierarchy_only: true } }
+
+            shared_examples 'epics excluding children in group hierarchy' do
+              it 'excludes children with parents in scoped groups' do
+                expected = [parent_base, with_other_parent, with_no_parent]
+                epics = epics(finder_params)
+
+                expect(epics).to match_array(expected + expected_by_params)
+              end
+            end
+
+            context 'when include_descendant_groups is true' do
+              let(:epic_params) { params.merge(include_descendant_groups: true) }
+
+              it_behaves_like 'epics excluding children in group hierarchy' do
+                let(:finder_params) { epic_params }
+
+                let(:expected_by_params) { [parent_descendant, with_ancestor_parent] }
+              end
+
+              context 'when include_ancestor_groups is true' do
+                let(:finder_params) { epic_params.merge(include_ancestor_groups: true) }
+
+                it_behaves_like 'epics excluding children in group hierarchy' do
+                  let(:expected_by_params) { [parent_descendant, parent_ancestor] }
+                end
+              end
+            end
+
+            context 'when include_descendant_groups is false' do
+              let(:epic_params) { params.merge(include_descendant_groups: false) }
+
+              it_behaves_like 'epics excluding children in group hierarchy' do
+                let(:finder_params) { epic_params }
+
+                let(:expected_by_params) { [with_ancestor_parent, with_descendant_parent] }
+              end
+
+              context 'when include_ancestor_groups is true' do
+                let(:finder_params) { epic_params.merge(include_ancestor_groups: true) }
+
+                it_behaves_like 'epics excluding children in group hierarchy' do
+                  let(:expected_by_params) { [parent_ancestor, with_descendant_parent] }
+                end
+              end
+            end
+
+            context 'when `parent_id` param is present' do
+              let(:epic_params) { params.merge({ exclude_group_children: true, parent_id: parent_base.id }) }
+
+              it 'ignores top_level_hierarchy_only param and returns direct children of the parent' do
+                expect(epics(epic_params)).to contain_exactly(with_group_parent)
+              end
+            end
+          end
         end
 
         context 'by child' do
-          it 'returns ancestors of the child epic' do
-            params = { child_id: epic3.id }
+          before do
+            epic3.update!(parent_id: epic2.id)
+            epic2.update!(parent_id: epic1.id)
+          end
 
-            expect(epics(params)).to contain_exactly(epic1, epic2)
+          it 'returns ancestors of the child epic ordered from the bottom' do
+            params = { child_id: epic5.id, hierarchy_order: :asc }
+
+            expect(epics(params)).to eq([epic3, epic2, epic1])
+          end
+
+          it 'returns ancestors of the child epic ordered from the top if requested' do
+            params = { child_id: epic5.id, hierarchy_order: :desc }
+
+            expect(epics(params)).to eq([epic1, epic2, epic3])
           end
         end
 
@@ -336,14 +503,11 @@ RSpec.describe EpicsFinder do
           let_it_be(:base_epic2) { create(:epic, group: base_group) }
           let_it_be(:base_group_milestone) { create(:milestone, group: base_group) }
           let_it_be(:base_project_milestone) { create(:milestone, project: base_group_project) }
-          let_it_be(:project2) { base_group_project }
 
-          shared_examples 'filtered by milestone' do |milestone_type|
+          shared_examples 'filtered by milestone' do
             it 'returns expected epics' do
-              project3 = milestone_type == :group ? project2 : project
-
               create(:issue, project: project, milestone: milestone, epic: epic)
-              create(:issue, project: project3, milestone: milestone, epic: epic2)
+              create(:issue, project: project, milestone: milestone, epic: epic2)
 
               params[:milestone_title] = milestone.title
 
@@ -357,17 +521,17 @@ RSpec.describe EpicsFinder do
             let_it_be(:epic2) { base_epic2 }
             let_it_be(:params) do
               {
-                  group_id: base_group.id,
-                  include_descendant_groups: false,
-                  include_ancestor_groups: false
+                group_id: base_group.id,
+                include_descendant_groups: false,
+                include_ancestor_groups: false
               }
             end
 
-            it_behaves_like 'filtered by milestone', :group do
+            it_behaves_like 'filtered by milestone' do
               let_it_be(:milestone) { base_group_milestone }
             end
 
-            it_behaves_like 'filtered by milestone', :project do
+            it_behaves_like 'filtered by milestone' do
               let_it_be(:milestone) { base_project_milestone }
             end
 
@@ -460,10 +624,7 @@ RSpec.describe EpicsFinder do
 
               context 'when a project is restricted' do
                 let_it_be(:issue) do
-                  create(:issue, project: subgroup_project,
-                    epic: subgroup_epic1,
-                    milestone: subgroup_project_milestone
-                  )
+                  create(:issue, project: subgroup_project, epic: subgroup_epic1, milestone: subgroup_project_milestone)
                 end
 
                 before do
@@ -479,7 +640,7 @@ RSpec.describe EpicsFinder do
 
                 it 'does not return epics if user can not access project issues' do
                   subgroup_project
-                    .project_feature.update!( issues_access_level: ProjectFeature::DISABLED)
+                    .project_feature.update!(issues_access_level: ProjectFeature::DISABLED)
 
                   expect(epics(params)).to be_empty
                 end
@@ -526,21 +687,183 @@ RSpec.describe EpicsFinder do
         end
 
         context 'when using group cte for search' do
-          context 'and two labels more search string are present' do
-            let_it_be(:label1) { create(:group_label, group: group) }
-            let_it_be(:label2) { create(:group_label, group: group) }
-            let_it_be(:labeled_epic) { create(:labeled_epic, group: group, title: 'filtered epic', labels: [label1, label2]) }
+          let_it_be(:label1) { create(:group_label, group: group) }
+          let_it_be(:label2) { create(:group_label, group: group) }
+          let_it_be(:labeled_epic1) { create(:labeled_epic, group: group, title: 'filtered epic', labels: [label1, label2]) }
 
+          context 'and two labels more search string are present' do
             it 'returns correct epics' do
               filtered_epics =
                 epics(attempt_group_search_optimizations: true, label_name: [label1.title, label2.title], search: 'filtered')
 
-              expect(filtered_epics).to contain_exactly(labeled_epic)
+              expect(filtered_epics).to contain_exactly(labeled_epic1)
             end
 
             it 'filters correctly by short expressions when sorting by due date' do
               expect(epics(attempt_group_search_optimizations: true, search: 'aw', sort: 'end_date_desc'))
                 .to eq([epic3, epic1])
+            end
+          end
+
+          context 'when epic labels are split across epic and epic work item' do
+            let_it_be(:label3) { create(:group_label, group: group) }
+            let_it_be(:label4) { create(:group_label, group: group) }
+            let_it_be(:label5) { create(:group_label, group: group) }
+            let_it_be(:labeled_epic2) { create(:labeled_epic, group: group, title: 'filtered epic2', labels: [label4]) }
+            let_it_be(:labeled_epic3) { create(:labeled_epic, group: group, title: 'filtered epic3') }
+            let_it_be(:epic_work_item1) { labeled_epic1.work_item }
+            let_it_be(:epic_work_item2) { labeled_epic2.work_item }
+            let_it_be(:epic_work_item3) { labeled_epic3.work_item }
+
+            let(:filtering_params) { {} }
+            let(:params) { { attempt_group_search_optimizations: true } }
+
+            before do
+              epic_work_item1.labels << label3
+              epic_work_item2.labels << label5
+              epic_work_item3.labels << label5
+            end
+
+            subject(:filtered_epics) { epics(params.merge(filtering_params)) }
+
+            context 'when epic_and_work_item_associations_unification FF is enabled' do
+              context 'when searching by NONE' do
+                let(:filtering_params) { { label_name: ['None'] } }
+
+                it 'returns correct epics' do
+                  # these epics have no labels neither on epic or epic work item side, e.g.
+                  # labeled_epic3 does not have a label on epic side, but has one on epic work item side
+                  expect(filtered_epics).to contain_exactly(epic1, epic2, epic3, epic5)
+                end
+              end
+
+              context 'with `and` search' do
+                context 'when searching by label assigned only to epic work item' do
+                  let(:filtering_params) { { label_name: [label3.title] } }
+
+                  it 'returns correct epics' do
+                    expect(filtered_epics).to contain_exactly(labeled_epic1)
+                  end
+                end
+
+                context 'when searching by a combination of labels assigned to epic and epic work item' do
+                  let(:filtering_params) { { label_name: [label3.title, label1.title] } }
+
+                  it 'returns correct epics' do
+                    expect(filtered_epics).to contain_exactly(labeled_epic1)
+                  end
+                end
+              end
+
+              context 'with `or` search' do
+                context 'when searching by label assigned to epic work item' do
+                  let(:filtering_params) { { or: { label_name: [label3.title, label5.title] } } }
+
+                  it 'returns correct epics' do
+                    expect(filtered_epics).to contain_exactly(labeled_epic1, labeled_epic2, labeled_epic3)
+                  end
+                end
+
+                context 'when searching by a combination of labels assigned to epic and epic work item' do
+                  let(:filtering_params) { { or: { label_name: [label3.title, label4.title] } } }
+
+                  it 'returns correct epics' do
+                    expect(filtered_epics).to contain_exactly(labeled_epic1, labeled_epic2)
+                  end
+                end
+              end
+
+              context 'with `not` search' do
+                context 'when searching by label assigned to epic work item' do
+                  let(:filtering_params) { { not: { label_name: [label3.title, label5.title] } } }
+
+                  it 'returns correct epics' do
+                    expect(filtered_epics).to contain_exactly(
+                      *(group.epics.to_a - [labeled_epic1, labeled_epic2, labeled_epic3])
+                    )
+                  end
+                end
+
+                context 'when searching by a combination of labels assigned to epic and epic work item' do
+                  let(:filtering_params) { { not: { label_name: [label3.title, label4.title] } } }
+
+                  it 'returns correct epics' do
+                    expect(filtered_epics).to contain_exactly(*(group.epics.to_a - [labeled_epic1, labeled_epic2]))
+                  end
+                end
+              end
+            end
+
+            context 'when epic_and_work_item_associations_unification FF is disabled' do
+              before do
+                stub_feature_flags(epic_and_work_item_associations_unification: false)
+              end
+
+              context 'when searching by NONE' do
+                let(:filtering_params) { { label_name: ['None'] } }
+
+                it 'returns correct epics' do
+                  # epics epic1, epic2, epic3, epic5 have no labels neither on epic or epic work item side, e.g.
+                  # labeled_epic3 does not have a label on epic side, but has one on epic work item side
+                  expect(filtered_epics).to contain_exactly(epic1, epic2, epic3, epic5, labeled_epic3)
+                end
+              end
+
+              context 'with `and` search' do
+                context 'when searching by label assigned only to epic work item' do
+                  let(:filtering_params) { { label_name: [label3.title] } }
+
+                  it 'returns correct epics' do
+                    expect(filtered_epics).to be_empty
+                  end
+                end
+
+                context 'when searching by a combination of labels assigned to epic and epic work item' do
+                  let(:filtering_params) { { label_name: [label3.title, label2.title] } }
+
+                  it 'returns correct epics' do
+                    expect(filtered_epics).to be_empty
+                  end
+                end
+              end
+
+              context 'with `or` search' do
+                context 'when searching by label assigned to epic work item' do
+                  let(:filtering_params) { { or: { label_name: [label3.title, label5.title] } } }
+
+                  it 'returns correct epics' do
+                    # because we search by labels that are assigned just to epic work item, we get no result
+                    expect(filtered_epics).to be_empty
+                  end
+                end
+
+                context 'when searching by a combination of labels assigned to epic and epic work item' do
+                  let(:filtering_params) { { or: { label_name: [label3.title, label4.title] } } }
+
+                  it 'returns correct epics' do
+                    # because the label4 is assigned to the epic we get that epic as a result
+                    expect(filtered_epics).to contain_exactly(labeled_epic2)
+                  end
+                end
+              end
+
+              context 'with `not` search' do
+                context 'when searching by label assigned to epic work item' do
+                  let(:filtering_params) { { not: { label_name: [label3.title, label5.title] } } }
+
+                  it 'returns correct epics' do
+                    expect(filtered_epics).to contain_exactly(*group.epics.to_a)
+                  end
+                end
+
+                context 'when searching by a combination of labels assigned to epic and epic work item' do
+                  let(:filtering_params) { { not: { label_name: [label3.title, label4.title] } } }
+
+                  it 'returns correct epics' do
+                    expect(filtered_epics).to contain_exactly(*(group.epics.to_a - [labeled_epic2]))
+                  end
+                end
+              end
             end
           end
         end
@@ -676,11 +999,11 @@ RSpec.describe EpicsFinder do
           let_it_be(:params) { { not: { label_name: [label.title, label2.title].join(',') } } }
 
           it 'returns all epics if no negated labels are present' do
-            expect(epics).to contain_exactly(negated_epic, negated_epic2, epic1, epic2, epic3)
+            expect(epics).to contain_exactly(negated_epic, negated_epic2, epic1, epic2, epic3, epic5)
           end
 
           it 'returns all epics without negated label' do
-            expect(epics(params)).to contain_exactly(epic1, epic2, epic3)
+            expect(epics(params)).to contain_exactly(epic1, epic2, epic3, epic5)
           end
         end
 
@@ -690,20 +1013,20 @@ RSpec.describe EpicsFinder do
           let_it_be(:params) { { not: { author_id: author.id } } }
 
           it 'returns all epics if no negated author is present' do
-            expect(epics).to contain_exactly(authored_epic, epic1, epic2, epic3)
+            expect(epics).to contain_exactly(authored_epic, epic1, epic2, epic3, epic5)
           end
 
           it 'returns all epics without given author' do
-            expect(epics(params)).to contain_exactly(epic1, epic2, epic3)
+            expect(epics(params)).to contain_exactly(epic1, epic2, epic3, epic5)
           end
         end
 
         context 'with negated reaction emoji' do
-          let_it_be(:awarded_emoji) { create(:award_emoji, name: 'thumbsup', awardable: epic3, user: search_user) }
+          let_it_be(:awarded_emoji) { create(:award_emoji, name: AwardEmoji::THUMBS_UP, awardable: epic3, user: search_user) }
           let_it_be(:params) { { not: { my_reaction_emoji: awarded_emoji.name } } }
 
           it 'returns all epics without given emoji name' do
-            expect(epics(params)).to contain_exactly(epic1, epic2)
+            expect(epics(params)).to contain_exactly(epic1, epic2, epic5)
           end
         end
       end
@@ -755,7 +1078,7 @@ RSpec.describe EpicsFinder do
     it 'returns correct counts' do
       results = described_class.new(search_user, group_id: group.id).count_by_state
 
-      expect(results).to eq('opened' => 2, 'closed' => 1, 'all' => 3)
+      expect(results).to eq('opened' => 3, 'closed' => 1, 'all' => 4)
     end
 
     it 'returns -1 if the query times out' do

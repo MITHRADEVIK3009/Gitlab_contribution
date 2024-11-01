@@ -1,14 +1,15 @@
 import { GlBadge, GlLoadingIcon } from '@gitlab/ui';
-import { createLocalVue, shallowMount } from '@vue/test-utils';
+import { shallowMount } from '@vue/test-utils';
+import Vue from 'vue';
 import VueApollo from 'vue-apollo';
 import ProjectList from 'ee/security_dashboard/components/instance/project_list.vue';
 import projectsQuery from 'ee/security_dashboard/graphql/queries/instance_projects.query.graphql';
 import createMockApollo from 'helpers/mock_apollo_helper';
+import waitForPromises from 'helpers/wait_for_promises';
 import { extendedWrapper } from 'helpers/vue_test_utils_helper';
-import ProjectAvatar from '~/vue_shared/components/deprecated_project_avatar/default.vue';
+import ProjectAvatar from '~/vue_shared/components/project_avatar.vue';
 
-const localVue = createLocalVue();
-localVue.use(VueApollo);
+Vue.use(VueApollo);
 
 const generateMockProjects = (count) => {
   const projects = [];
@@ -18,6 +19,7 @@ const generateMockProjects = (count) => {
       id: i,
       name: `project${i}`,
       nameWithNamespace: `group/project${i}`,
+      avatarUrl: '/avatar',
     });
   }
 
@@ -29,9 +31,10 @@ describe('Project List component', () => {
 
   const getMockData = (projects) => ({
     data: {
-      instanceSecurityDashboard: {
+      instance: {
         projects: {
-          nodes: projects,
+          edges: projects.map((node) => ({ node })),
+          pageInfo: { hasNextPage: false, endCursor: null },
         },
       },
     },
@@ -42,7 +45,6 @@ describe('Project List component', () => {
 
     wrapper = extendedWrapper(
       shallowMount(ProjectList, {
-        localVue,
         apolloProvider: createMockApollo([[projectsQuery, jest.fn().mockResolvedValue(mockData)]]),
       }),
     );
@@ -53,11 +55,9 @@ describe('Project List component', () => {
   const getFirstRemoveButton = () => getFirstProjectItem().find('.js-projects-list-project-remove');
   const getLoadingIcon = () => wrapper.findComponent(GlLoadingIcon);
 
-  afterEach(() => wrapper.destroy());
-
   it('shows an empty state if there are no projects', async () => {
     createWrapper({ projects: [] });
-    await wrapper.vm.$nextTick();
+    await waitForPromises();
 
     expect(wrapper.findByTestId('empty-message').exists()).toBe(true);
   });
@@ -71,7 +71,7 @@ describe('Project List component', () => {
 
     it('hides the loading indicator when query is not loading', async () => {
       createWrapper({ projects: [] });
-      await wrapper.vm.$nextTick();
+      await waitForPromises();
 
       expect(getLoadingIcon().exists()).toBe(false);
     });
@@ -81,10 +81,10 @@ describe('Project List component', () => {
     'renders a list of projects and displays the correct count for %s projects',
     async (projectsCount) => {
       createWrapper({ projects: generateMockProjects(projectsCount) });
-      await wrapper.vm.$nextTick();
+      await waitForPromises();
 
       expect(getAllProjectItems()).toHaveLength(projectsCount);
-      expect(wrapper.find(GlBadge).text()).toBe(projectsCount.toString());
+      expect(wrapper.findComponent(GlBadge).text()).toBe(projectsCount.toString());
     },
   );
 
@@ -93,10 +93,19 @@ describe('Project List component', () => {
 
     beforeEach(() => {
       createWrapper({ projects });
+      return waitForPromises();
     });
 
     it('renders a project item with an avatar', () => {
-      expect(getFirstProjectItem().find(ProjectAvatar).exists()).toBe(true);
+      const projectAvatar = getFirstProjectItem().findComponent(ProjectAvatar);
+      const project = projects[0];
+
+      expect(projectAvatar.exists()).toBe(true);
+      expect(projectAvatar.props()).toMatchObject({
+        projectId: project.id,
+        projectName: project.name,
+        projectAvatarUrl: project.avatarUrl,
+      });
     });
 
     it('renders a project item with a project name', () => {

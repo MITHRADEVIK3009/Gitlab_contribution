@@ -8,13 +8,11 @@ module Geo
 
     data_consistency :always
 
-    sidekiq_options retry: 3
     include CronjobQueue # rubocop:disable Scalability/CronWorkerContext
-    include ::Gitlab::Geo::LogHelpers
     include ExclusiveLeaseGuard
+    include ::Gitlab::Geo::LogHelpers
 
     feature_category :geo_replication
-    tags :exclude_from_kubernetes, :exclude_from_gitlab_com
 
     def perform
       return unless Gitlab::Geo.secondary?

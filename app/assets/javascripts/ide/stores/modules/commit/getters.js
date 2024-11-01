@@ -1,14 +1,13 @@
-import { sprintf, n__, __ } from '../../../../locale';
+import { __ } from '~/locale';
 import { COMMIT_TO_NEW_BRANCH } from './constants';
 
 const BRANCH_SUFFIX_COUNT = 5;
 const createTranslatedTextForFiles = (files, text) => {
   if (!files.length) return null;
 
-  return sprintf(n__('%{text} %{files}', '%{text} %{files} files', files.length), {
-    files: files.reduce((acc, val) => acc.concat(val.path), []).join(', '),
-    text,
-  });
+  const filesPart = files.reduce((acc, val) => acc.concat(val.path), []).join(', ');
+
+  return `${text} ${filesPart}`;
 };
 
 export const discardDraftButtonDisabled = (state) =>
@@ -50,12 +49,14 @@ export const preBuiltCommitMessage = (state, _, rootState) => {
 
 export const isCreatingNewBranch = (state) => state.commitAction === COMMIT_TO_NEW_BRANCH;
 
+// eslint-disable-next-line max-params
 export const shouldHideNewMrOption = (_state, getters, _rootState, rootGetters) =>
   !getters.isCreatingNewBranch &&
   (rootGetters.hasMergeRequest ||
     (!rootGetters.hasMergeRequest && rootGetters.isOnDefaultBranch)) &&
   rootGetters.canPushToBranch;
 
+// eslint-disable-next-line max-params
 export const shouldDisableNewMrOption = (state, getters, rootState, rootGetters) =>
   !rootGetters.canCreateMergeRequests || rootGetters.emptyRepo;
 

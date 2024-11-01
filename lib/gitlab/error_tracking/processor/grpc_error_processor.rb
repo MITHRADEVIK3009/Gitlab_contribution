@@ -4,7 +4,10 @@ module Gitlab
   module ErrorTracking
     module Processor
       module GrpcErrorProcessor
-        DEBUG_ERROR_STRING_REGEX = RE2('(.*) debug_error_string:(.*)')
+        extend Gitlab::ErrorTracking::Processor::Concerns::ProcessesExceptions
+
+        # Braces added by gRPC Ruby code: https://github.com/grpc/grpc/blob/0e38b075ffff72ab2ad5326e3f60ba6dcc234f46/src/ruby/lib/grpc/errors.rb#L46
+        DEBUG_ERROR_STRING_REGEX = RE2('(.*) debug_error_string:\{(.*)\}')
 
         class << self
           def call(event)
@@ -18,10 +21,7 @@ module Gitlab
           # only the first one since that's what is used for grouping.
           def process_first_exception_value(event)
             # Better in new version, will be event.exception.values
-            exceptions = event.instance_variable_get(:@interfaces)[:exception]&.values
-
-            return unless exceptions.is_a?(Array)
-
+            exceptions = extract_exceptions_from(event)
             exception = exceptions.first
 
             return unless valid_exception?(exception)
@@ -37,7 +37,9 @@ module Gitlab
             # instance variable
             if message.present?
               exceptions.each do |exception|
-                exception.value = message if valid_exception?(exception)
+                next unless valid_exception?(exception)
+
+                set_exception_message(exception, message)
               end
             end
 
@@ -53,8 +55,6 @@ module Gitlab
             fingerprint[1] = message if message
           end
 
-          private
-
           def custom_grpc_fingerprint?(fingerprint)
             fingerprint.is_a?(Array) && fingerprint.length == 2 && fingerprint[0].start_with?('GRPC::')
           end
@@ -67,15 +67,6 @@ module Gitlab
             return unless match
 
             [match[1], match[2]]
-          end
-
-          def valid_exception?(exception)
-            case exception
-            when Raven::SingleExceptionInterface
-              exception&.value
-            else
-              false
-            end
           end
         end
       end

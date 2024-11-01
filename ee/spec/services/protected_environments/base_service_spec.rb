@@ -26,6 +26,11 @@ RSpec.describe ProtectedEnvironments::BaseService, '#execute' do
               { group_id: group.id },
               { group_id: other_group.id },
               { group_id: child_group.id }
+            ],
+            approval_rules_attributes: [
+              { group_id: group.id },
+              { group_id: other_group.id },
+              { group_id: child_group.id }
             ]
           }
         end
@@ -35,8 +40,75 @@ RSpec.describe ProtectedEnvironments::BaseService, '#execute' do
             deploy_access_levels_attributes: [
               { group_id: group.id },
               { group_id: child_group.id }
+            ],
+            approval_rules_attributes: [
+              { group_id: group.id },
+              { group_id: child_group.id }
             ]
           )
+        end
+
+        context 'with invited groups' do
+          let_it_be(:linked_group) { create(:group) }
+          let_it_be(:group_link) { create(:group_group_link, shared_group: group, shared_with_group: linked_group) }
+
+          let(:params) do
+            {
+              deploy_access_levels_attributes: [
+                { group_id: group.id },
+                { group_id: linked_group.id }
+              ],
+              approval_rules_attributes: [
+                { group_id: group.id },
+                { group_id: linked_group.id }
+              ]
+            }
+          end
+
+          it 'includes invited groups' do
+            is_expected.to eq(
+              deploy_access_levels_attributes: [
+                { group_id: group.id },
+                { group_id: linked_group.id }
+              ],
+              approval_rules_attributes: [
+                { group_id: group.id },
+                { group_id: linked_group.id }
+              ]
+            )
+          end
+        end
+
+        context 'with delete flag' do
+          let(:params) do
+            {
+              deploy_access_levels_attributes: [
+                { group_id: group.id },
+                { group_id: other_group.id, '_destroy' => 1 },
+                { group_id: child_group.id }
+              ],
+              approval_rules_attributes: [
+                { group_id: group.id },
+                { group_id: other_group.id, '_destroy' => 1 },
+                { group_id: child_group.id }
+              ]
+            }
+          end
+
+          it 'contains inappropriate group id for deleting it' do
+            is_expected.to eq(
+              deploy_access_levels_attributes: [
+                { group_id: group.id },
+                { group_id: other_group.id, '_destroy' => 1 },
+                { group_id: child_group.id }
+              ],
+              approval_rules_attributes: [
+                { group_id: group.id },
+                { group_id: other_group.id, '_destroy' => 1 },
+                { group_id: child_group.id }
+              ]
+            )
+          end
         end
       end
 
@@ -44,6 +116,12 @@ RSpec.describe ProtectedEnvironments::BaseService, '#execute' do
         let(:params) do
           {
             deploy_access_levels_attributes: [
+              { user_id: group_maintainer.id },
+              { user_id: group_developer.id },
+              { user_id: other_group_maintainer.id },
+              { user_id: child_group_maintainer.id }
+            ],
+            approval_rules_attributes: [
               { user_id: group_maintainer.id },
               { user_id: group_developer.id },
               { user_id: other_group_maintainer.id },
@@ -68,8 +146,34 @@ RSpec.describe ProtectedEnvironments::BaseService, '#execute' do
           is_expected.to eq(
             deploy_access_levels_attributes: [
               { user_id: group_maintainer.id }
+            ],
+            approval_rules_attributes: [
+              { user_id: group_maintainer.id }
             ]
           )
+        end
+
+        context 'with delete flag' do
+          let(:params) do
+            {
+              deploy_access_levels_attributes: [
+                { user_id: group_maintainer.id },
+                { user_id: group_developer.id, '_destroy' => 1 },
+                { user_id: other_group_maintainer.id, '_destroy' => 1 },
+                { user_id: child_group_maintainer.id, '_destroy' => 1 }
+              ],
+              approval_rules_attributes: [
+                { user_id: group_maintainer.id },
+                { user_id: group_developer.id, '_destroy' => 1 },
+                { user_id: other_group_maintainer.id, '_destroy' => 1 },
+                { user_id: child_group_maintainer.id, '_destroy' => 1 }
+              ]
+            }
+          end
+
+          it 'contains inappropriate user ids for deleting it' do
+            is_expected.to eq(params)
+          end
         end
       end
     end

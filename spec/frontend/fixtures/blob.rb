@@ -5,15 +5,11 @@ require 'spec_helper'
 RSpec.describe Projects::BlobController, '(JavaScript fixtures)', type: :controller do
   include JavaScriptFixturesHelpers
 
-  let(:namespace) { create(:namespace, name: 'frontend-fixtures' )}
+  let(:namespace) { create(:namespace, name: 'frontend-fixtures') }
   let(:project) { create(:project, :repository, namespace: namespace, path: 'branches-project') }
-  let(:user) { project.owner }
+  let(:user) { project.first_owner }
 
   render_views
-
-  before(:all) do
-    clean_frontend_fixtures('blob/')
-  end
 
   before do
     sign_in(user)
@@ -38,7 +34,7 @@ RSpec.describe Projects::BlobController, '(JavaScript fixtures)', type: :control
     get(:show, params: {
       namespace_id: project.namespace,
       project_id: project,
-      id: 'master/README.md'
+      id: "#{project.default_branch}/README.md"
     })
 
     expect(response).to be_successful

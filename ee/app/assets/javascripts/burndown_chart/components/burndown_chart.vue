@@ -1,15 +1,11 @@
 <script>
-import { GlResizeObserverDirective as GlResizeObserver } from '@gitlab/ui';
 import { GlLineChart } from '@gitlab/ui/dist/charts';
-import dateFormat from 'dateformat';
 import { merge } from 'lodash';
+import dateFormat from '~/lib/dateformat';
 import { __, n__, s__, sprintf } from '~/locale';
 import commonChartOptions from './common_chart_options';
 
 export default {
-  directives: {
-    GlResizeObserver,
-  },
   components: {
     GlLineChart,
   },
@@ -58,14 +54,12 @@ export default {
   },
   computed: {
     dataSeries() {
-      let name;
+      const name = s__('BurndownChartLabel|Remaining');
       let data;
 
       if (this.issuesSelected) {
-        name = s__('BurndownChartLabel|Open issues');
         data = this.openIssuesCount;
       } else {
-        name = s__('BurndownChartLabel|Open issue weight');
         data = this.openIssuesWeight;
       }
 
@@ -104,7 +98,7 @@ export default {
           max: this.dueDate,
         },
         yAxis: {
-          name: this.issuesSelected ? __('Total issues') : __('Total weight'),
+          name: this.issuesSelected ? __('Issues') : __('Weight'),
         },
       });
     },
@@ -112,9 +106,6 @@ export default {
   methods: {
     setChart(chart) {
       this.chart = chart;
-    },
-    onResize() {
-      this.chart?.resize();
     },
     formatTooltipText(params) {
       const [seriesData] = params.seriesData;
@@ -125,9 +116,9 @@ export default {
       this.tooltip.title = dateFormat(params.value, 'dd mmm yyyy');
 
       if (this.issuesSelected) {
-        this.tooltip.content = n__('%d open issue', '%d open issues', seriesData.value[1]);
+        this.tooltip.content = n__('%d remaining', '%d remaining', seriesData.value[1]);
       } else {
-        this.tooltip.content = sprintf(__('%{total} open issue weight'), {
+        this.tooltip.content = sprintf(__('%{total} remaining issue weight'), {
           total: seriesData.value[1],
         });
       }
@@ -137,13 +128,13 @@ export default {
 </script>
 
 <template>
-  <div data-qa-selector="burndown_chart">
-    <div v-if="showTitle" class="burndown-header d-flex align-items-center">
+  <div data-testid="burndown-chart">
+    <div v-if="showTitle" class="burndown-header gl-flex gl-items-center">
       <h3>{{ __('Burndown chart') }}</h3>
     </div>
     <gl-line-chart
       v-if="!loading"
-      v-gl-resize-observer="onResize"
+      :responsive="true"
       class="burndown-chart js-burndown-chart"
       :data="dataSeries"
       :option="options"

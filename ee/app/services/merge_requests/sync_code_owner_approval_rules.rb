@@ -7,36 +7,47 @@ module MergeRequests
     def initialize(merge_request, params = {})
       @merge_request = merge_request
       @previous_diff = params[:previous_diff]
+      @expire_unapproved_key = params[:expire_unapproved_key].presence
     end
 
     def execute
       return already_merged if merge_request.merged?
 
-      delete_outdated_code_owner_rules
+      rules_by_pattern_and_section =
+        merge_request.approval_rules.matching_pattern(patterns).index_by do |rule|
+          [rule.name, rule.section]
+        end
 
-      existing_rules = merge_request.approval_rules.matching_pattern(patterns).to_a
+      matched_rule_ids =
+        code_owner_entries.filter_map do |entry|
+          rule = rules_by_pattern_and_section.fetch([entry.pattern, entry.section]) do
+            create_rule(entry)
+          end
 
-      code_owner_entries.each do |entry|
-        rule = existing_rules.detect { |rule| rule.name == entry.pattern }
-        rule ||= create_rule(entry)
+          rule.users = entry.users
+          rule.groups = entry.groups
+          rule.approvals_required = entry.approvals_required
 
-        rule.users = entry.users
-        rule.groups = entry.groups
+          rule.save
 
-        rule.save
-      end
+          rule.id
+        end
+
+      delete_outdated_code_owner_rules(matched_rule_ids)
+
+      expire_unapproved_key! if expire_unapproved_key
     end
 
     private
 
-    attr_reader :merge_request, :previous_diff
+    attr_reader :merge_request, :previous_diff, :expire_unapproved_key
 
     def create_rule(entry)
       ApprovalMergeRequestRule.find_or_create_code_owner_rule(merge_request, entry)
     end
 
-    def delete_outdated_code_owner_rules
-      merge_request.approval_rules.not_matching_pattern(patterns).delete_all
+    def delete_outdated_code_owner_rules(matched_rule_ids)
+      merge_request.approval_rules.not_matching_id(matched_rule_ids).delete_all
     end
 
     def patterns
@@ -56,6 +67,12 @@ module MergeRequests
         project_id: merge_request.project_id
       )
       nil
+    end
+
+    def expire_unapproved_key!
+      merge_request.approval_state.expire_unapproved_key!
+      GraphqlTriggers.merge_request_merge_status_updated(merge_request)
+      GraphqlTriggers.merge_request_approval_state_updated(merge_request)
     end
   end
 end

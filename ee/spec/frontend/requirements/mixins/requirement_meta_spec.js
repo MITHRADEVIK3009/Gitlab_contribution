@@ -1,8 +1,8 @@
 import { shallowMount } from '@vue/test-utils';
 
+import { nextTick } from 'vue';
 import RequirementItem from 'ee/requirements/components/requirement_item.vue';
-import { FilterState } from 'ee/requirements/constants';
-
+import { filterState } from 'ee/requirements/constants';
 import { mockAuthor, mockTestReport, requirement1 as mockRequirement } from '../mock_data';
 
 const createComponent = (requirement = mockRequirement) =>
@@ -19,17 +19,7 @@ describe('RequirementMeta Mixin', () => {
     wrapper = createComponent();
   });
 
-  afterEach(() => {
-    wrapper.destroy();
-  });
-
   describe('computed', () => {
-    describe('reference', () => {
-      it('returns string containing `requirement.iid` prefixed with `REQ-`', () => {
-        expect(wrapper.vm.reference).toBe(`REQ-${mockRequirement.iid}`);
-      });
-    });
-
     describe('titleHtml', () => {
       it('returns value of `requirement.titleHtml`', () => {
         expect(wrapper.vm.titleHtml).toBe(mockRequirement.titleHtml);
@@ -47,11 +37,11 @@ describe('RequirementMeta Mixin', () => {
         wrapper.setProps({
           requirement: {
             ...mockRequirement,
-            state: FilterState.archived,
+            state: filterState.archived,
           },
         });
 
-        await wrapper.vm.$nextTick();
+        await nextTick();
 
         expect(wrapper.vm.isArchived).toBe(true);
       });
@@ -63,7 +53,7 @@ describe('RequirementMeta Mixin', () => {
 
     describe('author', () => {
       it('returns value of `requirement.author`', () => {
-        expect(wrapper.vm.author).toBe(mockAuthor);
+        expect(wrapper.vm.author).toStrictEqual(mockAuthor);
       });
     });
 
@@ -85,7 +75,7 @@ describe('RequirementMeta Mixin', () => {
 
     describe('testReport', () => {
       it('returns testReport object from reports array within `requirement`', () => {
-        expect(wrapper.vm.testReport).toBe(mockTestReport);
+        expect(wrapper.vm.testReport).toStrictEqual(mockTestReport);
       });
     });
 

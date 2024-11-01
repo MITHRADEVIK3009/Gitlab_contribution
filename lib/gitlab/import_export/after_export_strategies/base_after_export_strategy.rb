@@ -12,22 +12,23 @@ module Gitlab
 
         private
 
-        attr_reader :project, :current_user, :lock_file
+        attr_reader :project, :current_user, :lock_file, :logger
 
         public
 
         def initialize(attributes = {})
-          @options = OpenStruct.new(attributes)
+          @options = attributes
+          @logger = Gitlab::Export::Logger.build
+        end
 
-          self.class.instance_eval do
-            def_delegators :@options, *attributes.keys
-          end
+        def method_missing(method, *args)
+          @options[method]
         end
 
         def execute(current_user, project)
           @project = project
 
-          ensure_export_ready!
+          ensure_export_ready!(current_user)
           ensure_lock_files_path!
           @lock_file = File.join(lock_files_path, SecureRandom.hex)
           @current_user = current_user
@@ -43,11 +44,15 @@ module Gitlab
 
           true
         rescue StandardError => e
+          payload = { message: "After export strategy failed" }
+          Gitlab::ExceptionLogFormatter.format!(e, payload)
+          log_error(payload)
+
           project.import_export_shared.error(e)
           false
         ensure
           delete_after_export_lock
-          delete_export_file
+          delete_export_file(current_user)
           delete_archive_path
         end
 
@@ -55,8 +60,8 @@ module Gitlab
           @options.to_h.merge!(klass: self.class.name).to_json
         end
 
-        def ensure_export_ready!
-          raise StrategyError unless project.export_file_exists?
+        def ensure_export_ready!(current_user)
+          raise StrategyError unless project.export_file_exists?(current_user)
         end
 
         def ensure_lock_files_path!
@@ -87,10 +92,10 @@ module Gitlab
 
         private
 
-        def delete_export_file
+        def delete_export_file(current_user)
           return if locks_present? || !delete_export?
 
-          project.remove_exports
+          project.remove_export_for_user(current_user)
         end
 
         def delete_archive_path
@@ -107,6 +112,18 @@ module Gitlab
 
         def log_validation_errors
           errors.full_messages.each { |msg| project.import_export_shared.add_error_message(msg) }
+        end
+
+        def log_info(params)
+          logger.info(log_default_params.merge(params))
+        end
+
+        def log_error(params)
+          logger.error(log_default_params.merge(params))
+        end
+
+        def log_default_params
+          { project_name: project.name, project_id: project.id }
         end
       end
     end

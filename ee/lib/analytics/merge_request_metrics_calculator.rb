@@ -17,14 +17,12 @@ module Analytics
       }
     end
 
-    # rubocop: disable CodeReuse/ActiveRecord
     def line_counts_data
       {
         added_lines: raw_diff_files.sum(&:added_lines),
         removed_lines: raw_diff_files.sum(&:removed_lines)
       }
     end
-    # rubocop: enable CodeReuse/ActiveRecord
 
     # rubocop: disable CodeReuse/ActiveRecord
     def first_comment_at
@@ -36,7 +34,7 @@ module Analytics
 
     # rubocop: disable CodeReuse/ActiveRecord
     def first_approved_at
-      merge_request.approvals.order(id: :asc).limit(1).pluck(:created_at).first
+      merge_request.approvals.order(id: :asc).pick(:created_at)
     end
     # rubocop: enable CodeReuse/ActiveRecord
 
@@ -44,8 +42,8 @@ module Analytics
     def first_reassigned_at
       merge_request.merge_request_assignees
         .where.not(assignee: merge_request.author)
-        .order(id: :asc).limit(1)
-        .pluck(:created_at).first
+        .order(id: :asc)
+        .pick(:created_at)
     end
     # rubocop: enable CodeReuse/ActiveRecord
 

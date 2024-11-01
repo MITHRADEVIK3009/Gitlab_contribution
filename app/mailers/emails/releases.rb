@@ -9,11 +9,12 @@ module Emails
         namespace_id: @project.namespace,
         project_id: @project
       )
+      @recipient = User.find(user_id)
 
-      user = User.find(user_id)
+      add_project_headers
 
-      mail(
-        to: user.notification_email_for(@project.group),
+      mail_with_locale(
+        to: @recipient.notification_email_for(@project.group),
         subject: subject(release_email_subject)
       )
     end

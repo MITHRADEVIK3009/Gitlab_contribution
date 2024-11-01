@@ -1,72 +1,60 @@
 import { GlLoadingIcon } from '@gitlab/ui';
 import { shallowMount } from '@vue/test-utils';
+import Vue from 'vue';
+import VueApollo from 'vue-apollo';
+import createMockApollo from 'helpers/mock_apollo_helper';
 import { handleLocationHash } from '~/lib/utils/common_utils';
+import waitForPromises from 'helpers/wait_for_promises';
 import Preview from '~/repository/components/preview/index.vue';
+
+const PROPS_DATA = {
+  blob: {
+    webPath: 'http://test.com',
+    name: 'README.md',
+  },
+};
+
+const MOCK_README_DATA = {
+  __typename: 'ReadmeFile',
+  html: '<div class="blob">test</div>',
+};
 
 jest.mock('~/lib/utils/common_utils');
 
-let vm;
-let $apollo;
+Vue.use(VueApollo);
 
-function factory(blob) {
-  $apollo = {
-    query: jest.fn().mockReturnValue(Promise.resolve({})),
-  };
+let wrapper;
+let mockApollo;
+let mockReadmeData;
 
-  vm = shallowMount(Preview, {
-    propsData: {
-      blob,
-    },
-    mocks: {
-      $apollo,
-    },
+const mockResolvers = {
+  Query: {
+    readme: () => mockReadmeData(),
+  },
+};
+
+function createComponent() {
+  mockApollo = createMockApollo([], mockResolvers);
+
+  return shallowMount(Preview, {
+    propsData: PROPS_DATA,
+    apolloProvider: mockApollo,
   });
 }
 
 describe('Repository file preview component', () => {
-  afterEach(() => {
-    vm.destroy();
+  beforeEach(() => {
+    mockReadmeData = jest.fn();
+    wrapper = createComponent();
+    mockReadmeData.mockResolvedValue(MOCK_README_DATA);
   });
 
-  it('renders file HTML', () => {
-    factory({
-      webPath: 'http://test.com',
-      name: 'README.md',
-    });
-
-    vm.setData({ readme: { html: '<div class="blob">test</div>' } });
-
-    return vm.vm.$nextTick(() => {
-      expect(vm.element).toMatchSnapshot();
-    });
-  });
-
-  it('handles hash after render', () => {
-    factory({
-      webPath: 'http://test.com',
-      name: 'README.md',
-    });
-
-    vm.setData({ readme: { html: '<div class="blob">test</div>' } });
-
-    return vm.vm
-      .$nextTick()
-      .then(vm.vm.$nextTick())
-      .then(() => {
-        expect(handleLocationHash).toHaveBeenCalled();
-      });
+  it('handles hash after render', async () => {
+    await waitForPromises();
+    expect(handleLocationHash).toHaveBeenCalled();
   });
 
   it('renders loading icon', () => {
-    factory({
-      webPath: 'http://test.com',
-      name: 'README.md',
-    });
-
-    vm.setData({ loading: 1 });
-
-    return vm.vm.$nextTick(() => {
-      expect(vm.find(GlLoadingIcon).exists()).toBe(true);
-    });
+    expect(wrapper.findComponent(GlLoadingIcon).exists()).toBe(true);
   });
 });

@@ -10,10 +10,11 @@ module EE
       has_many :dora_daily_metrics, class_name: 'Dora::DailyMetrics'
 
       # Returns environments where its latest deployment is to a cluster
-      scope :deployed_to_cluster, -> (cluster) do
+      scope :deployed_to_cluster, ->(cluster) do
         environments = model.arel_table
         deployments = ::Deployment.arel_table
         later_deployments = ::Deployment.arel_table.alias('latest_deployments')
+
         join_conditions = later_deployments[:environment_id]
           .eq(deployments[:environment_id])
           .and(deployments[:id].lt(later_deployments[:id]))
@@ -22,18 +23,21 @@ module EE
           .join(later_deployments, Arel::Nodes::OuterJoin)
           .on(join_conditions)
 
-        joins(:successful_deployments)
+        joins(successful_deployments: :deployment_cluster)
           .joins(join.join_sources)
           .where(later_deployments[:id].eq(nil))
-          .where(deployments[:cluster_id].eq(cluster.id))
+          .where('deployment_cluster.cluster_id' => cluster.id)
           .where(deployments[:project_id].eq(environments[:project_id]))
       end
 
       scope :preload_for_cluster_environment_entity, -> do
-        preload(
-          last_deployment: [:deployable],
-          project: [:route, { namespace: :route }]
-        )
+        preload({ project: [:route, { namespace: :route }] })
+      end
+
+      scope :without_protected, ->(project) do
+        names = ProtectedEnvironment.names_for_projects(project.id)
+        tiers = ProtectedEnvironment.tiers_for_groups(project.ancestors_upto_ids)
+        without_names(names).without_tiers(tiers)
       end
     end
 
@@ -79,6 +83,49 @@ module EE
       protected_environment_accesses(user).all? { |access, _| access == true }
     end
 
+    def needs_approval?
+      required_approval_count > 0
+    end
+
+    def required_approval_count
+      return 0 unless protected?
+      return 0 unless has_approval_rules?
+
+      associated_approval_rules.sum(&:required_approvals)
+    end
+
+    def has_approval_rules?
+      associated_approval_rules.any?
+    end
+
+    def find_approval_rule_for(user, represented_as: nil)
+      associated_approval_rules.find do |rule|
+        next if represented_as && rule.humanize.exclude?(represented_as)
+
+        rule.check_access(user)
+      end
+    end
+
+    def associated_approval_rules
+      strong_memoize(:associated_approval_rules) do
+        # Return Array instead of AR relationship, otherwise `associated_approval_rules.any?`
+        # and `associated_approval_rules.sum(:required_approvals)` executes a new query
+        ::ProtectedEnvironments::ApprovalRule
+          .where(protected_environment: associated_protected_environments).to_a
+      end
+    end
+
+    # Use ProtectedEnvironmentPreloader to fetch associated protected environments in batch
+    def associated_protected_environments=(protected_environments)
+      strong_memoize(:associated_protected_environments) { protected_environments }
+    end
+
+    def associated_protected_environments
+      strong_memoize(:associated_protected_environments) do
+        ::ProtectedEnvironment.for_environment(self)
+      end
+    end
+
     private
 
     def protected_environment_accesses(user)
@@ -88,12 +135,6 @@ module EE
         associated_protected_environments.group_by do |pe|
           pe.accessible_to?(user)
         end
-      end
-    end
-
-    def associated_protected_environments
-      strong_memoize(:associated_protected_environments) do
-        ::ProtectedEnvironment.for_environment(self)
       end
     end
   end

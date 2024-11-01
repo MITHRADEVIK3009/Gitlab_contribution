@@ -22,12 +22,13 @@ class PersonalProjectsFinder < UnionFinder
 
     segments = all_projects(current_user)
 
-    find_union(segments, Project).with_namespace.order_updated_desc
+    find_union(segments, Project).with_namespace.sorted_by_activity
   end
 
   private
 
   def all_projects(current_user)
+    return [@user.personal_projects] if current_user && current_user.can_read_all_resources?
     return [projects_with_min_access_level(current_user)] if current_user && min_access_level?
 
     projects = []

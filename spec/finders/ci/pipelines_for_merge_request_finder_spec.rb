@@ -17,8 +17,10 @@ RSpec.describe Ci::PipelinesForMergeRequestFinder do
     let_it_be(:forked_project) { fork_project(parent_project, nil, repository: true, target_project: create(:project, :private, :repository)) }
 
     let(:merge_request) do
-      create(:merge_request, source_project: forked_project, source_branch: 'feature',
-                             target_project: parent_project, target_branch: 'master')
+      create(
+        :merge_request, source_project: forked_project, source_branch: 'feature',
+        target_project: parent_project, target_branch: 'master'
+      )
     end
 
     let!(:pipeline_in_parent) do
@@ -44,7 +46,7 @@ RSpec.describe Ci::PipelinesForMergeRequestFinder do
       let(:actor) { developer_in_both }
 
       it 'returns all pipelines' do
-        is_expected.to eq([pipeline_in_fork, pipeline_in_parent])
+        is_expected.to match_array([pipeline_in_fork, pipeline_in_parent])
       end
     end
 
@@ -52,7 +54,7 @@ RSpec.describe Ci::PipelinesForMergeRequestFinder do
       let(:actor) { reporter_in_parent_and_developer_in_fork }
 
       it 'returns all pipelines' do
-        is_expected.to eq([pipeline_in_fork, pipeline_in_parent])
+        is_expected.to match_array([pipeline_in_fork, pipeline_in_parent])
       end
     end
 
@@ -60,7 +62,7 @@ RSpec.describe Ci::PipelinesForMergeRequestFinder do
       let(:actor) { developer_in_parent }
 
       it 'returns pipelines in parent' do
-        is_expected.to eq([pipeline_in_parent])
+        is_expected.to match_array([pipeline_in_parent])
       end
     end
 
@@ -68,7 +70,7 @@ RSpec.describe Ci::PipelinesForMergeRequestFinder do
       let(:actor) { developer_in_fork }
 
       it 'returns pipelines in fork' do
-        is_expected.to eq([pipeline_in_fork])
+        is_expected.to match_array([pipeline_in_fork])
       end
     end
 
@@ -97,7 +99,7 @@ RSpec.describe Ci::PipelinesForMergeRequestFinder do
 
     shared_examples 'returning pipelines with proper ordering' do
       let!(:all_pipelines) do
-        merge_request.all_commit_shas.map do |sha|
+        merge_request.recent_diff_head_shas.map do |sha|
           create(:ci_empty_pipeline,
             project: project, sha: sha, ref: merge_request.source_branch)
         end
@@ -125,8 +127,10 @@ RSpec.describe Ci::PipelinesForMergeRequestFinder do
       let(:merge_request) { build(:merge_request, source_project: create(:project, :repository)) }
 
       let!(:pipeline) do
-        create(:ci_empty_pipeline, project: project,
-          sha: merge_request.diff_head_sha, ref: merge_request.source_branch)
+        create(
+          :ci_empty_pipeline, project: project,
+          sha: merge_request.diff_head_sha, ref: merge_request.source_branch
+        )
       end
 
       it 'returns pipelines from diff_head_sha' do
@@ -139,8 +143,10 @@ RSpec.describe Ci::PipelinesForMergeRequestFinder do
       let(:target_ref) { 'master' }
 
       let!(:branch_pipeline) do
-        create(:ci_pipeline, source: :push, project: project,
-          ref: source_ref, sha: shas.second)
+        create(
+          :ci_pipeline, source: :push, project: project,
+          ref: source_ref, sha: merge_request.merge_request_diff.head_commit_sha
+        )
       end
 
       let!(:tag_pipeline) do
@@ -148,89 +154,91 @@ RSpec.describe Ci::PipelinesForMergeRequestFinder do
       end
 
       let!(:detached_merge_request_pipeline) do
-        create(:ci_pipeline, source: :merge_request_event, project: project,
-          ref: source_ref, sha: shas.second, merge_request: merge_request)
+        create(
+          :ci_pipeline, source: :merge_request_event, project: project,
+          ref: source_ref, sha: shas.second, merge_request: merge_request
+        )
       end
 
       let(:merge_request) do
-        create(:merge_request, source_project: project, source_branch: source_ref,
-          target_project: project, target_branch: target_ref)
+        create(
+          :merge_request, source_project: project, source_branch: source_ref,
+          target_project: project, target_branch: target_ref
+        )
       end
 
       let(:project) { create(:project, :repository) }
       let(:shas) { project.repository.commits(source_ref, limit: 2).map(&:id) }
 
-      before do
-        create(:merge_request_diff_commit,
-          merge_request_diff: merge_request.merge_request_diff,
-          sha: shas.second, relative_order: 1)
-      end
-
       it 'returns merge request pipeline first' do
-        expect(subject.all).to eq([detached_merge_request_pipeline, branch_pipeline])
+        expect(subject.all).to match_array([detached_merge_request_pipeline, branch_pipeline])
       end
 
       context 'when there are a branch pipeline and a merge request pipeline' do
         let!(:branch_pipeline_2) do
-          create(:ci_pipeline, source: :push, project: project,
-            ref: source_ref, sha: shas.first)
+          create(:ci_pipeline, source: :push, project: project, ref: source_ref, sha: shas.first)
         end
 
         let!(:detached_merge_request_pipeline_2) do
-          create(:ci_pipeline, source: :merge_request_event, project: project,
-            ref: source_ref, sha: shas.first, merge_request: merge_request)
+          create(
+            :ci_pipeline, source: :merge_request_event, project: project,
+            ref: source_ref, sha: shas.first, merge_request: merge_request
+          )
         end
 
         it 'returns merge request pipelines first' do
           expect(subject.all)
-            .to eq([detached_merge_request_pipeline_2,
-                    detached_merge_request_pipeline,
-                    branch_pipeline_2,
-                    branch_pipeline])
+            .to match_array([detached_merge_request_pipeline_2, detached_merge_request_pipeline, branch_pipeline_2, branch_pipeline])
         end
       end
 
       context 'when there are multiple merge request pipelines from the same branch' do
         let!(:branch_pipeline_2) do
-          create(:ci_pipeline, source: :push, project: project,
-            ref: source_ref, sha: shas.first)
+          create(:ci_pipeline, source: :push, project: project, ref: source_ref, sha: shas.first)
+        end
+
+        let!(:branch_pipeline_with_sha_not_belonging_to_merge_request) do
+          create(:ci_pipeline, source: :push, project: project, ref: source_ref)
         end
 
         let!(:detached_merge_request_pipeline_2) do
-          create(:ci_pipeline, source: :merge_request_event, project: project,
-            ref: source_ref, sha: shas.first, merge_request: merge_request_2)
+          create(
+            :ci_pipeline, source: :merge_request_event, project: project,
+            ref: source_ref, sha: shas.first, merge_request: merge_request_2
+          )
         end
 
         let(:merge_request_2) do
-          create(:merge_request, source_project: project, source_branch: source_ref,
-            target_project: project, target_branch: 'stable')
+          create(
+            :merge_request, source_project: project, source_branch: source_ref,
+            target_project: project, target_branch: 'stable'
+          )
         end
 
         before do
           shas.each.with_index do |sha, index|
-            create(:merge_request_diff_commit,
+            create(
+              :merge_request_diff_commit,
               merge_request_diff: merge_request_2.merge_request_diff,
-              sha: sha, relative_order: index)
+              sha: sha, relative_order: index
+            )
           end
         end
 
         it 'returns only related merge request pipelines' do
-          expect(subject.all)
-            .to eq([detached_merge_request_pipeline,
-                    branch_pipeline_2,
-                    branch_pipeline])
+          expect(subject.all).to match_array([detached_merge_request_pipeline, branch_pipeline_2, branch_pipeline])
 
           expect(described_class.new(merge_request_2, nil).all)
-            .to eq([detached_merge_request_pipeline_2,
-                    branch_pipeline_2,
-                    branch_pipeline])
+            .to match_array([detached_merge_request_pipeline_2, branch_pipeline_2, branch_pipeline])
         end
       end
 
       context 'when detached merge request pipeline is run on head ref of the merge request' do
         let!(:detached_merge_request_pipeline) do
-          create(:ci_pipeline, source: :merge_request_event, project: project,
-            ref: merge_request.ref_path, sha: shas.second, merge_request: merge_request)
+          create(
+            :ci_pipeline, source: :merge_request_event, project: project,
+            ref: merge_request.ref_path, sha: shas.second, merge_request: merge_request
+          )
         end
 
         it 'sets the head ref of the merge request to the pipeline ref' do

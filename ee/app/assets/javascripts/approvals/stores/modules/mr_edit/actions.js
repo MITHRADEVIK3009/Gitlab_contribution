@@ -1,6 +1,6 @@
 import { memoize, uniqBy, uniqueId, flatten } from 'lodash';
 import Api from '~/api';
-import createFlash from '~/flash';
+import { createAlert } from '~/alert';
 import axios from '~/lib/utils/axios_utils';
 import { __ } from '~/locale';
 import { RULE_TYPE_ANY_APPROVER } from '../../../constants';
@@ -56,7 +56,7 @@ export const receiveRulesSuccess = ({ commit }, { resetToDefault, settings }) =>
 };
 
 export const receiveRulesError = () => {
-  createFlash({
+  createAlert({
     message: __('An error occurred fetching the approval rules.'),
   });
 };
@@ -89,28 +89,26 @@ export const fetchRules = (
     .catch(() => dispatch('receiveRulesError'));
 };
 
-export const postRule = ({ commit, dispatch }, rule) =>
+export const postRule = ({ commit }, rule) =>
   seedLocalRule(rule)
     .then(seedNewRule)
     .then((newRule) => {
       commit(types.POST_RULE, newRule);
-      dispatch('createModal/close');
     })
     .catch((e) => {
-      createFlash({
+      createAlert({
         message: __('An error occurred fetching the approvers for the new rule.'),
       });
       throw e;
     });
 
-export const putRule = ({ commit, dispatch }, rule) =>
+export const putRule = ({ commit }, rule) =>
   seedLocalRule(rule)
     .then((newRule) => {
       commit(types.PUT_RULE, newRule);
-      dispatch('createModal/close');
     })
     .catch((e) => {
-      createFlash({
+      createAlert({
         message: __('An error occurred fetching the approvers for the new rule.'),
       });
       throw e;
@@ -121,29 +119,37 @@ export const deleteRule = ({ commit, dispatch }, id) => {
   dispatch('deleteModal/close');
 };
 
-export const putFallbackRule = ({ commit, dispatch }, fallback) => {
+export const putFallbackRule = ({ commit }, fallback) => {
   commit(types.SET_FALLBACK_RULE, fallback);
-  dispatch('createModal/close');
+};
+
+export const openCreateDrawer = ({ commit }, rule) => {
+  commit(types.SET_DRAWER_OPEN, true);
+  commit(types.SET_EDIT_RULE, rule);
+};
+
+export const closeCreateDrawer = ({ commit }) => {
+  commit(types.SET_DRAWER_OPEN, false);
+  commit(types.SET_EDIT_RULE, null);
 };
 
 export const requestEditRule = ({ dispatch }, rule) => {
-  dispatch('createModal/open', rule);
+  dispatch('openCreateDrawer', rule);
 };
 
 export const requestDeleteRule = ({ dispatch }, rule) => {
   dispatch('deleteRule', rule.id);
 };
 
-export const postRegularRule = ({ commit, dispatch }, rule) =>
+export const postRegularRule = ({ commit }, rule) =>
   seedLocalRule(rule)
     .then(seedNewRule)
     .then((newRule) => {
       commit(types.POST_REGULAR_RULE, newRule);
       commit(types.DELETE_ANY_RULE);
-      dispatch('createModal/close');
     })
     .catch((e) => {
-      createFlash({
+      createAlert({
         message: __('An error occurred fetching the approvers for the new rule.'),
       });
       throw e;

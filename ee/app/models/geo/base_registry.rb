@@ -24,8 +24,16 @@ class Geo::BaseRegistry < Geo::TrackingBase
     where.not(self::MODEL_FOREIGN_KEY => ids)
   end
 
-  def self.replication_enabled?
-    true
+  def self.ordered_by_id
+    order(:id)
+  end
+
+  def self.after_bulk_mark_update_cursor(bulk_mark_update_cursor)
+    where("id > ?", bulk_mark_update_cursor)
+  end
+
+  def self.before_bulk_mark_update_row_scan_max(bulk_mark_update_cursor, bulk_mark_update_row_scan_max)
+    where("id < ?", bulk_mark_update_cursor + bulk_mark_update_row_scan_max)
   end
 
   def self.insert_for_model_ids(ids)
@@ -79,6 +87,21 @@ class Geo::BaseRegistry < Geo::TrackingBase
 
   def self.has_create_events?
     true
+  end
+
+  # Method to generate a GraphQL enum key based on registry class.
+  def self.graphql_enum_key
+    self.to_s.gsub('Geo::', '').underscore.upcase
+  end
+
+  # Search for a list of records associated with registries,
+  # based on the query given in `query`.
+  #
+  # @param [String] query term that will search over replicable registries
+  def self.with_search(query)
+    return all if query.empty?
+
+    where(self::MODEL_FOREIGN_KEY => self::MODEL_CLASS.search(query).limit(1000).pluck_primary_key)
   end
 
   def model_record_id

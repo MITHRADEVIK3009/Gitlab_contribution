@@ -10,17 +10,18 @@ module EE
         def configure_menus
           super
 
-          if jira_menu.render?
-            replace_menu(::Sidebars::Projects::Menus::ExternalIssueTrackerMenu, jira_menu)
+          insert_menu_after(
+            ::Sidebars::Projects::Menus::ProjectInformationMenu,
+            ::Sidebars::Projects::Menus::LearnGitlabMenu.new(context)
+          )
+
+          if ::Sidebars::Projects::Menus::IssuesMenu.new(context).show_jira_menu_items?
+            remove_menu(::Sidebars::Projects::Menus::ExternalIssueTrackerMenu)
           end
 
-          insert_menu_after(::Sidebars::Projects::Menus::MergeRequestsMenu, ::Sidebars::Projects::Menus::RequirementsMenu.new(context))
-        end
-
-        private
-
-        def jira_menu
-          @jira_menu ||= ::Sidebars::Projects::Menus::JiraMenu.new(context)
+          if ::Sidebars::Projects::Menus::IssuesMenu.new(context).show_zentao_menu_items?
+            remove_menu(::Sidebars::Projects::Menus::ZentaoMenu)
+          end
         end
       end
     end

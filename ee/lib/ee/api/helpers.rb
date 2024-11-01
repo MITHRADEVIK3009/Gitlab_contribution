@@ -65,33 +65,33 @@ module EE
         authenticate!
 
         forbidden! unless current_user.admin? ||
-            ::Gitlab::CurrentSettings.current_application_settings
-              .allow_group_owners_to_manage_ldap
+          ::Gitlab::CurrentSettings.current_application_settings
+            .allow_group_owners_to_manage_ldap
       end
 
-      override :find_project!
-      def find_project!(id)
-        project = find_project(id)
-
-        return forbidden! unless authorized_project_scope?(project)
-
+      override :read_project_ability
+      def read_project_ability
         # CI job token authentication:
         # this method grants limited privileged for admin users
         # admin users can only access project if they are direct member
-        ability = job_token_authentication? ? :build_read_project : :read_project
-
-        return project if can?(current_user, ability, project)
-        return unauthorized! if authenticate_non_public?
-
-        not_found!('Project')
+        job_token_authentication? ? :build_read_project : super
       end
 
       override :find_group!
-      def find_group!(id)
+      def find_group!(id, organization: nil)
         # CI job token authentication:
         # currently we do not allow any group access for CI job token
         if job_token_authentication?
           not_found!('Group')
+        else
+          super
+        end
+      end
+
+      override :find_pipeline!
+      def find_pipeline!(id)
+        if job_token_authentication?
+          not_found!('Pipeline')
         else
           super
         end
@@ -103,24 +103,58 @@ module EE
       end
       # rubocop: enable CodeReuse/ActiveRecord
 
+      def find_or_create_subscription_add_on!(name, namespace = nil)
+        not_found!('Subscription Add-on') unless GitlabSubscriptions::AddOn.names[name]
+
+        GitlabSubscriptions::AddOn.find_or_create_by_name(name, namespace)
+      end
+
+      # rubocop: disable CodeReuse/ActiveRecord
+      def find_subscription_add_on_purchase!(namespace, add_on)
+        GitlabSubscriptions::AddOnPurchase.find_by!(
+          namespace: namespace,
+          add_on: add_on
+        )
+      end
+      # rubocop: enable CodeReuse/ActiveRecord
+
+      def user_pipeline
+        @pipeline ||= find_pipeline!(params[:id])
+      end
+
       private
 
       override :project_finder_params_ee
       def project_finder_params_ee
-        if params[:with_security_reports].present?
-          { with_security_reports: true }
-        else
-          {}
+        finder_params = {}
+
+        finder_params[:include_hidden] = declared_params[:include_hidden] if declared_params[:include_hidden]
+        finder_params[:with_security_reports] = true if params[:with_security_reports].present?
+
+        if declared_params[:marked_for_deletion_on].present?
+          finder_params[:marked_for_deletion_on] = declared_params[:marked_for_deletion_on]
         end
+
+        finder_params
       end
 
       override :send_git_archive
       def send_git_archive(repository, **kwargs)
-        AuditEvents::RepositoryDownloadStartedAuditEventService.new(
-          current_user,
-          repository.project,
-          ip_address
-        ).for_project.security_event
+        result = ::Users::Abuse::ProjectsDownloadBanCheckService.execute(current_user, repository.project)
+        forbidden!(_('You are not allowed to download code from this project.')) if result.error?
+
+        project = repository.project
+        audit_event_type = project.public? ? 'public_repository_download_operation' : 'repository_download_operation'
+        audit_context = {
+          name: audit_event_type,
+          ip_address: ip_address,
+          author: current_user || ::Gitlab::Audit::UnauthenticatedAuthor.new,
+          target: project,
+          scope: project,
+          message: "Repository Download Started",
+          target_details: project.full_path
+        }
+        ::Gitlab::Audit::Auditor.audit(audit_context)
 
         super
       end
@@ -153,6 +187,10 @@ module EE
 
       def check_group_saml_configured
         forbidden!('Group SAML not enabled.') unless ::Gitlab::Auth::GroupSaml::Config.enabled?
+      end
+
+      def check_instance_saml_configured
+        forbidden!('SAML not enabled.') unless ::Gitlab::Auth::Saml::Config.enabled?
       end
     end
   end

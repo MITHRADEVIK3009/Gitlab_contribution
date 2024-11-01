@@ -4,6 +4,10 @@ module Repositories
   class LfsLocksApiController < Repositories::GitHttpClientController
     include LfsRequest
 
+    # added here as a part of the refactor, will be removed
+    # https://gitlab.com/gitlab-org/gitlab/-/issues/328692
+    delegate :deploy_token, :user, to: :authentication_result, allow_nil: true
+
     def create
       @result = Lfs::LockFileService.new(project, user, lfs_params).execute
 
@@ -33,9 +37,7 @@ module Repositories
     private
 
     def render_json(data, process = true)
-      render json: build_payload(data, process),
-            content_type: LfsRequest::CONTENT_TYPE,
-            status: @result[:http_status]
+      render json: build_payload(data, process), content_type: LfsRequest::CONTENT_TYPE, status: @result[:http_status]
     end
 
     def build_payload(data, process)
@@ -68,7 +70,7 @@ module Repositories
     end
 
     def upload_request?
-      %w(create unlock verify).include?(params[:action])
+      %w[create unlock verify].include?(params[:action])
     end
 
     def lfs_params

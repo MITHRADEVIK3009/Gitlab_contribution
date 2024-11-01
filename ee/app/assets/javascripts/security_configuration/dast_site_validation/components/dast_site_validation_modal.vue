@@ -10,8 +10,10 @@ import {
   GlModal,
   GlSkeletonLoader,
   GlTruncate,
+  GlLink,
 } from '@gitlab/ui';
-import * as Sentry from '@sentry/browser';
+import * as Sentry from '~/sentry/sentry_browser_wrapper';
+import { helpPagePath } from '~/helpers/help_page_helper';
 import download from '~/lib/utils/downloader';
 import { cleanLeadingSeparator, joinPaths, stripPathTail } from '~/lib/utils/url_utility';
 import { __, s__ } from '~/locale';
@@ -21,6 +23,7 @@ import {
   DAST_SITE_VALIDATION_HTTP_HEADER_KEY,
   DAST_SITE_VALIDATION_METHOD_HTTP_HEADER,
   DAST_SITE_VALIDATION_METHOD_TEXT_FILE,
+  DAST_SITE_VALIDATION_METHOD_META_TAG,
   DAST_SITE_VALIDATION_METHODS,
 } from '../constants';
 import dastSiteTokenCreateMutation from '../graphql/dast_site_token_create.mutation.graphql';
@@ -41,6 +44,7 @@ export default {
     GlModal,
     GlSkeletonLoader,
     GlTruncate,
+    GlLink,
   },
   props: {
     fullPath: {
@@ -60,21 +64,24 @@ export default {
       tokenId: null,
       validationMethod: DAST_SITE_VALIDATION_METHOD_TEXT_FILE,
       validationPath: '',
+      helpUrl: helpPagePath('user/application_security/dast/on-demand_scan', {
+        anchor: 'site-profile-validation',
+      }),
     };
   },
   computed: {
     modalProps() {
       return {
         id: DAST_SITE_VALIDATION_MODAL_ID,
-        title: s__('DastSiteValidation|Validate target site'),
+        title: s__('DastSiteValidation|Validate site'),
         primaryProps: {
           text: s__('DastSiteValidation|Validate'),
-          attributes: [
-            { disabled: this.hasErrors },
-            { variant: 'confirm' },
-            { category: 'primary' },
-            { 'data-testid': 'validate-dast-site-button' },
-          ],
+          attributes: {
+            disabled: this.hasErrors,
+            variant: 'confirm',
+            category: 'primary',
+            'data-testid': 'validate-dast-site-button',
+          },
         },
         cancelProps: {
           text: __('Cancel'),
@@ -103,6 +110,9 @@ export default {
     isHttpHeaderValidation() {
       return this.validationMethod === DAST_SITE_VALIDATION_METHOD_HTTP_HEADER;
     },
+    isMetaTagValidation() {
+      return this.validationMethod === DAST_SITE_VALIDATION_METHOD_META_TAG;
+    },
     textFileName() {
       return `GitLab-DAST-Site-Validation-${this.token}.txt`;
     },
@@ -111,6 +121,9 @@ export default {
     },
     httpHeader() {
       return `${DAST_SITE_VALIDATION_HTTP_HEADER_KEY}: ${this.token}`;
+    },
+    metaTag() {
+      return `<meta name="gitlab-dast-validation" content="${this.token}">`;
     },
   },
   watch: {
@@ -222,19 +235,31 @@ export default {
       {{ s__('DastSiteValidation|Could not create validation token. Please try again.') }}
     </gl-alert>
     <template v-else>
-      <gl-form-group :label="s__('DastSiteValidation|Step 1 - Choose site validation method')">
+      <p>
+        {{
+          s__(
+            'DastSiteValidation|To run an active scan, validate your site. Site profile validation reduces the risk of running an active scan against the wrong website. All site profiles that share the same base URL share the same validation status.',
+          )
+        }}
+        <gl-link :href="helpUrl" target="_blank">{{ __('Learn more.') }}</gl-link>
+      </p>
+      <gl-form-group :label="s__('DastSiteValidation|Step 1 - Choose site validation method.')">
         <gl-form-radio-group v-model="validationMethod" :options="validationMethodOptions" />
       </gl-form-group>
       <gl-form-group
         v-if="isTextFileValidation"
-        :label="s__('DastSiteValidation|Step 2 - Add following text to the target site')"
+        :label="
+          s__(
+            'DastSiteValidation|Step 2 - Download the following text file, then upload it to the target site.',
+          )
+        "
       >
         <gl-button
           variant="confirm"
           category="secondary"
           size="small"
           icon="download"
-          class="gl-display-inline-flex gl-max-w-full"
+          class="gl-inline-flex gl-max-w-full"
           data-testid="download-dast-text-file-validation-button"
           :aria-label="s__('DastSiteValidation|Download validation text file')"
           @click="downloadTextFile()"
@@ -244,16 +269,27 @@ export default {
       </gl-form-group>
       <gl-form-group
         v-else-if="isHttpHeaderValidation"
-        :label="s__('DastSiteValidation|Step 2 - Add following HTTP header to your site')"
+        :label="s__('DastSiteValidation|Step 2 - Add the following HTTP header to your site.')"
       >
-        <code class="gl-p-3 gl-bg-black gl-text-white">{{ httpHeader }}</code>
+        <code class="gl-bg-black gl-p-3 gl-text-white">{{ httpHeader }}</code>
         <modal-copy-button
           :text="httpHeader"
           :title="s__('DastSiteValidation|Copy HTTP header to clipboard')"
           :modal-id="modalProps.id"
         />
       </gl-form-group>
-      <gl-form-group :label="locationStepLabel" class="mw-460">
+      <gl-form-group
+        v-else-if="isMetaTagValidation"
+        :label="s__('DastSiteValidation|Step 2 - Add the following meta tag to your site.')"
+      >
+        <code class="gl-bg-black gl-p-3 gl-text-white">{{ metaTag }}</code>
+        <modal-copy-button
+          :text="metaTag"
+          :title="s__('DastSiteValidation|Copy Meta tag to clipboard')"
+          :modal-id="modalProps.id"
+        />
+      </gl-form-group>
+      <gl-form-group :label="locationStepLabel" class="gl-max-w-62">
         <gl-form-input-group>
           <template #prepend>
             <gl-input-group-text data-testid="dast-site-validation-path-prefix">{{
@@ -262,7 +298,7 @@ export default {
           </template>
           <gl-form-input
             v-model="validationPath"
-            class="gl-bg-white!"
+            class="!gl-bg-white"
             data-testid="dast-site-validation-path-input"
             @input="onValidationPathInput()"
           />

@@ -38,10 +38,11 @@ export default {
     :size="size"
     target="_blank"
     rel="noopener noreferrer nofollow"
+    is-unsafe-link
     :class="cssClass"
-    data-track-event="open_review_app"
+    data-track-action="open_review_app"
     data-track-label="review_app"
   >
-    {{ display.text }} <gl-icon class="fgray" name="external-link" />
+    {{ display.text }} <gl-icon variant="subtle" name="external-link" />
   </gl-button>
 </template>

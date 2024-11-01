@@ -1,7 +1,7 @@
 ---
-stage: Manage
-group: Import
-info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/engineering/ux/technical-writing/#assignments
+stage: Foundations
+group: Import and Integrate
+info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
 ---
 
 # Translate GitLab to your language
@@ -29,11 +29,15 @@ strings.
 
 See [Externalization for GitLab](externalization.md).
 
+### Editing externalized strings
+
+If you edit externalized strings in GitLab, you must [update the `pot` file](externalization.md#updating-the-po-files-with-the-new-content) before pushing your changes.
+
 ## Translate strings
 
-The translation process is managed at [https://translate.gitlab.com](https://translate.gitlab.com)
-using [CrowdIn](https://crowdin.com/).
-You must create a CrowdIn account before you can submit translations. Once you are signed in, select
+The translation process is managed at [https://crowdin.com/project/gitlab-ee](https://crowdin.com/project/gitlab-ee)
+using [Crowdin](https://crowdin.com/).
+You must create a Crowdin account before you can submit translations. Once you are signed in, select
 the language you wish to contribute translations to.
 
 Voting for translations is also valuable, helping to confirm good translations and flag inaccurate
@@ -54,4 +58,4 @@ instructions on becoming a proofreader yourself.
 
 Translations are typically included in the next major or minor release.
 
-See [Merging translations from CrowdIn](merging_translations.md).
+See [Merging translations from Crowdin](merging_translations.md).

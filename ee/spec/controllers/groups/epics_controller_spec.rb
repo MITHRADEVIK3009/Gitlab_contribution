@@ -2,7 +2,9 @@
 
 require 'spec_helper'
 
-RSpec.describe Groups::EpicsController do
+RSpec.describe Groups::EpicsController, feature_category: :portfolio_management do
+  using RSpec::Parameterized::TableSyntax
+
   let(:group) { create(:group, :private) }
   let(:epic) { create(:epic, group: group) }
   let(:user)  { create(:user) }
@@ -64,145 +66,6 @@ RSpec.describe Groups::EpicsController do
 
         expect(response).to have_gitlab_http_status(:ok)
       end
-
-      context 'when there is no logged in user' do
-        it 'stores sorting param in a cookie' do
-          group.update!(visibility_level: Gitlab::VisibilityLevel::PUBLIC)
-          sign_out(user)
-
-          get :index, params: { group_id: group, sort: 'start_date_asc' }
-
-          expect(cookies['epic_sort']).to eq('start_date_asc')
-          expect(response).to have_gitlab_http_status(:ok)
-        end
-      end
-
-      context 'when there is a logged in user' do
-        context 'when epics_sort is nil' do
-          it 'stores sorting param in user preferences' do
-            get :index, params: { group_id: group, sort: 'start_date_asc' }
-
-            expect(user.user_preference.epics_sort).to eq('start_date_asc')
-            expect(response).to have_gitlab_http_status(:ok)
-          end
-        end
-
-        context 'when epics_sort is present' do
-          it 'update epics_sort with current value' do
-            user.user_preference.update!(epics_sort: 'created_desc')
-
-            get :index, params: { group_id: group, sort: 'start_date_asc' }
-
-            expect(user.reload.user_preference.epics_sort).to eq('start_date_asc')
-            expect(response).to have_gitlab_http_status(:ok)
-          end
-        end
-      end
-
-      context 'with page param' do
-        let(:last_page) { group.epics.page.total_pages }
-
-        before do
-          allow(Kaminari.config).to receive(:default_per_page).and_return(1)
-        end
-
-        it 'redirects to last_page if page number is larger than number of pages' do
-          get :index, params: { group_id: group, page: (last_page + 1).to_param }
-
-          expect(response).to redirect_to(group_epics_path(page: last_page, state: controller.params[:state], scope: controller.params[:scope]))
-        end
-
-        it 'renders the specified page' do
-          get :index, params: { group_id: group, page: last_page.to_param }
-
-          expect(assigns(:epics).current_page).to eq(last_page)
-          expect(response).to have_gitlab_http_status(:ok)
-        end
-
-        it_behaves_like 'disabled when using an external authorization service' do
-          subject { get :index, params: { group_id: group } }
-        end
-      end
-
-      context "when epic has multiple labels" do
-        render_views
-
-        let(:label) { create(:label) }
-        let!(:labeled_epic) { create(:labeled_epic, group: group, labels: [label]) }
-
-        it 'does not cause N+1 queries' do
-          get :index, params: { group_id: group }
-
-          control_count = ActiveRecord::QueryRecorder.new do
-            get :index, params: { group_id: group }
-          end
-
-          label = create(:label)
-          create(:labeled_epic, group: group, labels: [label])
-
-          expect { get :index, params: { group_id: group } }.not_to exceed_query_limit(control_count)
-        end
-      end
-
-      context 'when format is JSON' do
-        before do
-          allow(Kaminari.config).to receive(:default_per_page).and_return(1)
-        end
-
-        def list_epics
-          get :index, params: { group_id: group }, format: :json
-        end
-
-        it 'returns a list of epics' do
-          list_epics
-
-          expect(json_response).to be_an Array
-        end
-
-        it 'does not use pagination' do
-          list_epics
-
-          expect(json_response.size).to eq(2)
-        end
-
-        it 'returns correct epic attributes' do
-          list_epics
-          item = json_response.first
-          epic = Epic.find(item['id'])
-
-          expect(item['group_id']).to eq(group.id)
-          expect(item['start_date']).to eq(epic.start_date)
-          expect(item['end_date']).to eq(epic.end_date)
-          expect(item['web_url']).to eq(group_epic_path(group, epic))
-        end
-
-        context 'with parent_id filter' do
-          let(:parent_epic) { create(:epic, group: group) }
-
-          it 'returns child epics of the given parent' do
-            child_epics = create_list(:epic, 2, group: group, parent: parent_epic)
-            # descendant epic that should not be included
-            create(:epic, group: group, parent: child_epics.first)
-
-            get :index, params: { group_id: group, parent_id: parent_epic.id }, format: :json
-
-            expect(json_response.size).to eq(2)
-            expect(json_response.map { |e| e['id'] }).to match_array(child_epics.map(&:id))
-          end
-        end
-
-        context 'using label_name filter' do
-          let(:label) { create(:group_label, group: group) }
-          let!(:labeled_epic) { create(:labeled_epic, group: group, labels: [label]) }
-
-          it 'returns all epics with given label' do
-            get :index, params: { group_id: group, label_name: label.title }, format: :json
-
-            expect(json_response.size).to eq(1)
-            expect(json_response.first['id']).to eq(labeled_epic.id)
-          end
-        end
-      end
     end
 
     describe 'GET #discussions' do
@@ -239,7 +102,7 @@ RSpec.describe Groups::EpicsController do
 
         describe 'project group namespace' do
           it_behaves_like 'issue link presence' do
-            let(:project) {create(:project, namespace: group)}
+            let(:project) { create(:project, namespace: group) }
           end
         end
       end
@@ -255,11 +118,28 @@ RSpec.describe Groups::EpicsController do
     end
 
     describe 'GET #new' do
-      it 'renders template' do
-        group.add_developer(user)
-        get :new, params: { group_id: group }
+      context 'with authenticated user' do
+        before do
+          group.add_developer(user)
+        end
 
-        expect(response).to render_template 'groups/epics/new'
+        it 'renders template' do
+          get :new, params: { group_id: group }
+
+          expect(response).to render_template 'groups/work_items/show'
+        end
+
+        context 'when work_item_epics is disabled' do
+          before do
+            stub_feature_flags(work_item_epics: false, namespace_level_work_items: false)
+          end
+
+          it 'renders template' do
+            get :new, params: { group_id: group }
+
+            expect(response).to render_template 'groups/epics/new'
+          end
+        end
       end
 
       context 'with unauthorized user' do
@@ -277,24 +157,75 @@ RSpec.describe Groups::EpicsController do
       end
 
       context 'when format is HTML' do
-        it 'renders template' do
-          group.add_developer(user)
-          show_epic
+        context 'when authorized' do
+          before do
+            group.add_developer(user)
+          end
 
-          expect(response.media_type).to eq 'text/html'
-          expect(response).to render_template 'groups/epics/show'
-        end
+          context 'when work_item_epics is disabled' do
+            before do
+              stub_feature_flags(work_item_epics: false, namespace_level_work_items: false)
+            end
 
-        it 'logs the view with Gitlab::Search::RecentEpics' do
-          group.add_developer(user)
+            it 'renders template' do
+              show_epic
 
-          recent_epics_double = instance_double(::Gitlab::Search::RecentEpics, log_view: nil)
-          expect(::Gitlab::Search::RecentEpics).to receive(:new).with(user: user).and_return(recent_epics_double)
+              expect(response.media_type).to eq 'text/html'
+              expect(response).to render_template 'groups/epics/show'
+            end
+          end
 
-          show_epic
+          context 'work_item_epics_list' do
+            where(:work_item_epics_list_ff, :expected_template) do
+              false | 'groups/work_items/show'
+              true  | 'groups/epics/work_items_index'
+            end
 
-          expect(response).to be_successful
-          expect(recent_epics_double).to have_received(:log_view).with(epic)
+            with_them do
+              before do
+                stub_feature_flags(
+                  work_item_epics_list: work_item_epics_list_ff,
+                  namespace_level_work_items: false
+                )
+              end
+
+              it 'renders work item template' do
+                show_epic
+
+                expect(response.media_type).to eq 'text/html'
+                expect(response).to render_template expected_template
+              end
+
+              it 'renders legacy template when forcing it' do
+                get :show, params: { group_id: group, id: epic.to_param, force_legacy_view: true }
+
+                expect(response).to render_template 'groups/epics/show'
+              end
+            end
+          end
+
+          context 'when work_item_epics is false' do
+            before do
+              stub_feature_flags(work_item_epics: false, namespace_level_work_items: false)
+            end
+
+            it 'renders work item template' do
+              show_epic
+
+              expect(response.media_type).to eq 'text/html'
+              expect(response).to render_template 'groups/epics/show'
+            end
+          end
+
+          it 'logs the view with Gitlab::Search::RecentEpics' do
+            recent_epics_double = instance_double(::Gitlab::Search::RecentEpics, log_view: nil)
+            expect(::Gitlab::Search::RecentEpics).to receive(:new).with(user: user).and_return(recent_epics_double)
+
+            show_epic
+
+            expect(response).to be_successful
+            expect(recent_epics_double).to have_received(:log_view).with(epic)
+          end
         end
 
         context 'with unauthorized user' do
@@ -453,12 +384,12 @@ RSpec.describe Groups::EpicsController do
             expect(response).to have_gitlab_http_status(:ok)
           end
 
-          it 'creates a new epic' do
-            expect { subject }.to change { Epic.count }.from(0).to(1)
+          it 'creates a new epic with a synced work item' do
+            expect { subject }.to change { Epic.count }.from(0).to(1).and change { WorkItem.count }.by(1)
           end
 
           it 'assigns labels to the new epic' do
-            expect { subject }.to change { LabelLink.count }.from(0).to(1)
+            expect { subject }.to change { LabelLink.count }.by(1)
           end
 
           it 'returns the correct json' do
@@ -481,6 +412,35 @@ RSpec.describe Groups::EpicsController do
 
           it 'does not create a new epic' do
             expect(Epic.count).to eq(0)
+          end
+        end
+
+        context 'when the endpoint receives requests above the limit', :freeze_time, :clean_gitlab_redis_rate_limiting do
+          before do
+            stub_application_setting(issues_create_limit: 1)
+          end
+
+          it 'prevents from creating more epics' do
+            2.times { post :create, params: { group_id: group, epic: { title: 'new epic', description: 'description' } } }
+
+            expect(response.body).to eq(_('This endpoint has been requested too many times. Try again later.'))
+            expect(response).to have_gitlab_http_status(:too_many_requests)
+          end
+
+          it 'logs the event on auth.log' do
+            attributes = {
+              message: 'Application_Rate_Limiter_Request',
+              env: :issues_create_request_limit,
+              remote_ip: '0.0.0.0',
+              request_method: 'POST',
+              path: group_epics_path(group),
+              user_id: user.id,
+              username: user.username
+            }
+
+            expect(Gitlab::AuthLogger).to receive(:error).with(attributes).once
+
+            2.times { post :create, params: { group_id: group, epic: { title: 'new epic', description: 'description' } } }
           end
         end
       end
@@ -511,7 +471,7 @@ RSpec.describe Groups::EpicsController do
         group.add_owner(user)
         delete :destroy, params: { group_id: group, id: epic.to_param, destroy_confirm: true }
 
-        expect(response).to have_gitlab_http_status(:found)
+        expect(response).to have_gitlab_http_status(:see_other)
         expect(controller).to set_flash[:notice].to(/The epic was successfully deleted\./)
       end
     end
@@ -520,8 +480,8 @@ RSpec.describe Groups::EpicsController do
       context 'with correct params' do
         subject { post :bulk_update, params: params, format: :json }
 
-        let(:label1) { create(:group_label, group: group)}
-        let(:label2) { create(:group_label, group: group)}
+        let(:label1) { create(:group_label, group: group) }
+        let(:label2) { create(:group_label, group: group) }
         let(:epics)  { create_list(:epic, 2, group: group, labels: [label1]) }
         let(:params) do
           {
@@ -554,7 +514,7 @@ RSpec.describe Groups::EpicsController do
           it 'does not update merge requests milestone' do
             subject
 
-            epics.each { |epic| expect(epic.reload.labels).to eq([label1])}
+            epics.each { |epic| expect(epic.reload.labels).to eq([label1]) }
           end
         end
 
@@ -572,7 +532,7 @@ RSpec.describe Groups::EpicsController do
           it 'updates epics labels' do
             subject
 
-            epics.each {|epic| expect(epic.reload.labels).to eq([label2]) }
+            epics.each { |epic| expect(epic.reload.labels).to eq([label2]) }
           end
         end
       end
@@ -582,6 +542,20 @@ RSpec.describe Groups::EpicsController do
   it_behaves_like DescriptionDiffActions do
     let_it_be(:group)    { create(:group, :public) }
     let_it_be(:issuable) { create(:epic, group: group) }
+    let_it_be(:version_1) { create(:description_version, issuable.base_class_name.underscore.to_sym => issuable) }
+    let_it_be(:version_2) { create(:description_version, issuable.base_class_name.underscore.to_sym => issuable) }
+    let_it_be(:version_3) { create(:description_version, issuable.base_class_name.underscore.to_sym => issuable) }
+
+    let(:base_params) { { group_id: group, id: issuable } }
+  end
+
+  it_behaves_like DescriptionDiffActions do
+    let_it_be(:group) { create(:group, :public) }
+    let_it_be(:epic) { create(:epic, group: group) }
+    let_it_be(:issuable) { epic.work_item }
+    let_it_be(:version_1) { create(:description_version, epic.base_class_name.underscore.to_sym => epic) }
+    let_it_be(:version_2) { create(:description_version, issuable.base_class_name.underscore.to_sym => issuable) }
+    let_it_be(:version_3) { create(:description_version, epic.base_class_name.underscore.to_sym => epic) }
 
     let(:base_params) { { group_id: group, id: issuable } }
   end

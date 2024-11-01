@@ -3,37 +3,38 @@
 module StatusPage
   class ProjectSetting < ApplicationRecord
     # AWS validations. See https://gitlab.com/gitlab-org/gitlab/-/merge_requests/25863#note_295772553
-    AWS_BUCKET_NAME_REGEXP = /\A[a-z0-9][a-z0-9\-.]*\z/.freeze
-    AWS_ACCESS_KEY_REGEXP  = /\A[A-Z0-9]{20}\z/.freeze
-    AWS_SECRET_KEY_REGEXP  = /\A[A-Za-z0-9\/+=]{40}\z/.freeze
+    AWS_BUCKET_NAME_REGEXP = /\A[a-z0-9][a-z0-9\-.]*\z/
+    AWS_ACCESS_KEY_REGEXP  = /\A[A-Z0-9]{20}\z/
+    AWS_SECRET_KEY_REGEXP  = %r{\A[A-Za-z0-9/+=]{40}\z}
 
     self.table_name = 'status_page_settings'
 
-    belongs_to :project
+    belongs_to :project,
+      inverse_of: :status_page_setting
 
     attr_encrypted :aws_secret_key,
-      mode:      :per_attribute_iv,
+      mode: :per_attribute_iv,
       algorithm: 'aes-256-gcm',
-      key:       Settings.attr_encrypted_db_key_base_32
+      key: Settings.attr_encrypted_db_key_base_32
 
     before_validation :check_secret_changes
 
     validates :status_page_url,
-              length: { maximum: 1024 },
-              addressable_url: { enforce_sanitization: true, ascii_only: true },
-              allow_nil: true
+      length: { maximum: 1024 },
+      addressable_url: { enforce_sanitization: true, ascii_only: true },
+      allow_nil: true
     validates :aws_s3_bucket_name,
-              length: { minimum: 3, maximum: 63 },
-              presence: true,
-              format: { with: AWS_BUCKET_NAME_REGEXP }
+      length: { minimum: 3, maximum: 63 },
+      presence: true,
+      format: { with: AWS_BUCKET_NAME_REGEXP }
     validates :aws_access_key,
-              presence: true,
-              format: { with: AWS_ACCESS_KEY_REGEXP }
+      presence: true,
+      format: { with: AWS_ACCESS_KEY_REGEXP }
     validates :aws_secret_key,
-              presence: true,
-              format: { with: AWS_SECRET_KEY_REGEXP }
+      presence: true,
+      format: { with: AWS_SECRET_KEY_REGEXP }
     validates :project, :aws_region, :encrypted_aws_secret_key,
-              presence: true
+      presence: true
     validates :enabled, inclusion: { in: [true, false] }
 
     scope :enabled, -> { where(enabled: true) }

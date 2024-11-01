@@ -8,35 +8,30 @@ RSpec.describe Mutations::Boards::Lists::Create do
   let_it_be(:group)     { create(:group, :private) }
   let_it_be(:board)     { create(:board, group: group) }
   let_it_be(:milestone) { create(:milestone, group: group) }
-  let_it_be(:user)      { create(:user) }
-  let_it_be(:guest)     { create(:user) }
+  let_it_be(:user)      { create(:user, reporter_of: group) }
+  let_it_be(:guest)     { create(:user, guest_of: group) }
 
   let(:current_user) { user }
-  let(:mutation) { described_class.new(object: nil, context: { current_user: current_user }, field: nil) }
+  let(:mutation) { described_class.new(object: nil, context: query_context, field: nil) }
   let(:list_create_params) { {} }
-
-  before_all do
-    group.add_reporter(user)
-    group.add_guest(guest)
-  end
 
   before do
     stub_licensed_features(board_assignee_lists: true, board_milestone_lists: true, board_iteration_lists: true)
   end
 
-  subject { mutation.resolve(board_id: board.to_global_id.to_s, **list_create_params) }
+  subject { mutation.resolve(board_id: board.to_global_id, **list_create_params) }
 
   describe '#ready?' do
     it 'raises an error if required arguments are missing' do
       expect { mutation.ready?(board_id: 'some id') }
         .to raise_error(Gitlab::Graphql::Errors::ArgumentError,
-                        'one and only one of backlog or labelId or milestoneId or iterationId or assigneeId is required')
+          'one and only one of backlog or labelId or milestoneId or iterationId or assigneeId is required')
     end
 
     it 'raises an error if too many required arguments are specified' do
       expect { mutation.ready?(board_id: 'some id', milestone_id: 'some milestone', assignee_id: 'some label') }
         .to raise_error(Gitlab::Graphql::Errors::ArgumentError,
-                        'one and only one of backlog or labelId or milestoneId or iterationId or assigneeId is required')
+          'one and only one of backlog or labelId or milestoneId or iterationId or assigneeId is required')
     end
   end
 
@@ -54,7 +49,7 @@ RSpec.describe Mutations::Boards::Lists::Create do
         end
 
         it 'creates a new issue board list for milestones' do
-          expect { subject }.to change { board.lists.count }.from(1).to(2)
+          expect { subject }.to change { board.lists.count }.by(1)
 
           new_list = subject[:list]
 
@@ -84,7 +79,7 @@ RSpec.describe Mutations::Boards::Lists::Create do
         end
 
         it 'creates a new issue board list for assignees' do
-          expect { subject }.to change { board.lists.count }.from(1).to(2)
+          expect { subject }.to change { board.lists.count }.by(1)
 
           new_list = subject[:list]
 
@@ -103,7 +98,7 @@ RSpec.describe Mutations::Boards::Lists::Create do
       end
 
       describe 'iteration list' do
-        let(:iteration) { create(:iteration, group: group) }
+        let(:iteration) { create(:iteration, iterations_cadence: create(:iterations_cadence, group: group)) }
         let(:list_create_params) { { iteration_id: iteration.to_global_id.to_s } }
 
         context 'when feature unavailable' do
@@ -114,20 +109,12 @@ RSpec.describe Mutations::Boards::Lists::Create do
           end
         end
 
-        context 'when feature flag is disabled' do
-          it 'returns an error' do
-            stub_feature_flags(iteration_board_lists: false)
-
-            expect(subject[:errors]).to include 'iteration_board_lists feature flag is disabled'
-          end
-        end
-
         it 'creates a new issue board list for the iteration' do
-          expect { subject }.to change { board.lists.count }.from(1).to(2)
+          expect { subject }.to change { board.lists.count }.by(1)
 
           new_list = subject[:list]
 
-          expect(new_list.title).to eq "#{iteration.title}"
+          expect(new_list.title).to eq iteration.display_text
           expect(new_list.iteration_id).to eq iteration.id
           expect(new_list.position).to eq 0
         end

@@ -14,6 +14,14 @@ unless Rails.env.production?
       Gitlab::Utils::Override.verify!
     end
 
+    desc "GitLab | Lint | Static verification with database"
+    task static_verification_with_database: %w[
+      lint:static_verification_env
+      dev:load
+    ] do
+      Gitlab::Utils::DelegatorOverride.verify!
+    end
+
     desc "GitLab | Lint | Lint JavaScript files using ESLint"
     task :javascript do
       Rake::Task['eslint'].invoke
@@ -24,6 +32,11 @@ unless Rails.env.production?
       Rake::Task['haml_lint'].invoke
     rescue RuntimeError # The haml_lint tasks raise a RuntimeError
       exit(1)
+    end
+
+    desc "GitLab | Lint | Lint docs Markdown files"
+    task :markdown do
+      sh "./scripts/lint-doc.sh"
     end
 
     desc "GitLab | Lint | Run several lint checks"

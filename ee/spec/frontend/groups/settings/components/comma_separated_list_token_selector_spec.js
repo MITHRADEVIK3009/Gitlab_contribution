@@ -25,12 +25,12 @@ describe('CommaSeparatedListTokenSelector', () => {
       ...options,
       propsData: {
         ...defaultProps,
-        ...(options?.propsData || {}),
+        ...options?.propsData,
       },
     });
   };
 
-  const findTokenSelector = () => wrapper.find(GlTokenSelector);
+  const findTokenSelector = () => wrapper.findComponent(GlTokenSelector);
 
   const findTokenSelectorInput = () => findTokenSelector().find('input[type="text"]');
 
@@ -63,8 +63,6 @@ describe('CommaSeparatedListTokenSelector', () => {
   });
 
   afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
     div.remove();
     input.remove();
   });
@@ -84,7 +82,7 @@ describe('CommaSeparatedListTokenSelector', () => {
 
         await nextTick();
 
-        wrapper.findAll(GlToken).wrappers.forEach((tokenWrapper, index) => {
+        wrapper.findAllComponents(GlToken).wrappers.forEach((tokenWrapper, index) => {
           expect(tokenWrapper.text()).toBe(expectedTokens[index]);
         });
       },
@@ -109,13 +107,10 @@ describe('CommaSeparatedListTokenSelector', () => {
       ];
 
       createComponent();
-
-      return wrapper.setData({
-        selectedTokens: tokens,
-      });
+      findTokenSelector().vm.$emit('input', tokens);
     };
 
-    it('sets input value ', async () => {
+    it('sets input value', async () => {
       await setup();
 
       expect(input.value).toBe('gitlab.com,gitlab.org,gitlab.ninja');

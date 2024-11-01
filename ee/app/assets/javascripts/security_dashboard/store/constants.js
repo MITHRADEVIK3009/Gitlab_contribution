@@ -1,25 +1,57 @@
 import { s__ } from '~/locale';
 
-export const VULNERABILITIES_PER_PAGE = 20;
+export const DETECTION_METHODS = [
+  s__('Vulnerability|GitLab Security Report'),
+  s__('Vulnerability|External Security Report'),
+  s__('Vulnerability|Bug Bounty'),
+  s__('Vulnerability|Code Review'),
+  s__('Vulnerability|Security Audit'),
+];
 
 export const SEVERITY_LEVELS = {
   critical: s__('severity|Critical'),
   high: s__('severity|High'),
   medium: s__('severity|Medium'),
   low: s__('severity|Low'),
-  unknown: s__('severity|Unknown'),
   info: s__('severity|Info'),
+  unknown: s__('severity|Unknown'),
 };
 
-export const REPORT_TYPES = {
+export const SEVERITY_LEVELS_KEYS = Object.keys(SEVERITY_LEVELS);
+
+// The GraphQL type (`VulnerabilitySeverity`) for severities is an enum with uppercase values
+export const SEVERITY_LEVELS_GRAPHQL = Object.keys(SEVERITY_LEVELS).map((k) => k.toUpperCase());
+
+export const REPORT_TYPES_DEFAULT = {
+  api_fuzzing: s__('ciReport|API Fuzzing'),
   container_scanning: s__('ciReport|Container Scanning'),
-  cluster_image_scanning: s__('ciReport|Cluster Image Scanning'),
+  coverage_fuzzing: s__('ciReport|Coverage Fuzzing'),
   dast: s__('ciReport|DAST'),
   dependency_scanning: s__('ciReport|Dependency Scanning'),
   sast: s__('ciReport|SAST'),
   secret_detection: s__('ciReport|Secret Detection'),
-  coverage_fuzzing: s__('ciReport|Coverage Fuzzing'),
-  api_fuzzing: s__('ciReport|API Fuzzing'),
+};
+
+export const REPORT_TYPES_DEFAULT_KEYS = Object.keys(REPORT_TYPES_DEFAULT);
+
+export const REPORT_TYPES_CONTAINER_SCANNING_FOR_REGISTRY = {
+  container_scanning_for_registry: s__('ciReport|Container Scanning for Registry'),
+};
+
+export const REPORT_TYPES_WITH_CLUSTER_IMAGE = {
+  ...REPORT_TYPES_DEFAULT,
+  cluster_image_scanning: s__('ciReport|Cluster Image Scanning'),
+};
+
+export const REPORT_TYPES_WITH_MANUALLY_ADDED = {
+  ...REPORT_TYPES_DEFAULT,
+  generic: s__('ciReport|Manually added'),
+};
+
+export const REPORT_TYPES_ALL = {
+  ...REPORT_TYPES_DEFAULT,
+  ...REPORT_TYPES_WITH_CLUSTER_IMAGE,
+  ...REPORT_TYPES_WITH_MANUALLY_ADDED,
 };
 
 export const DASHBOARD_TYPES = {
@@ -28,13 +60,6 @@ export const DASHBOARD_TYPES = {
   GROUP: 'group',
   INSTANCE: 'instance',
 };
-
-export const UNSCANNED_PROJECTS_DATE_RANGES = [
-  { description: s__('UnscannedProjects|5 or more days'), fromDay: 5, toDay: 15 },
-  { description: s__('UnscannedProjects|15 or more days'), fromDay: 15, toDay: 30 },
-  { description: s__('UnscannedProjects|30 or more days'), fromDay: 30, toDay: 60 },
-  { description: s__('UnscannedProjects|60 or more days'), fromDay: 60, toDay: Infinity },
-];
 
 export const PRIMARY_IDENTIFIER_TYPE = 'cve';
 

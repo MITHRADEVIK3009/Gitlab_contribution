@@ -5,13 +5,13 @@ export const sortOrders = {
   CHRONOLOGICAL: 'chronological',
 };
 
-export const sortOrderOptions = [
-  {
+export const sortOrderOptions = {
+  [sortOrders.DURATION]: {
     value: sortOrders.DURATION,
     text: s__('PerformanceBar|Sort by duration'),
   },
-  {
+  [sortOrders.CHRONOLOGICAL]: {
     value: sortOrders.CHRONOLOGICAL,
     text: s__('PerformanceBar|Sort chronologically'),
   },
-];
+};

@@ -3,23 +3,21 @@
 module Mutations
   module Boards
     module EpicBoards
-      class Create < ::Mutations::BaseMutation
+      class Create < Base
+        graphql_name 'EpicBoardCreate'
+
         include Mutations::ResolvesGroup
         include Mutations::Boards::CommonMutationArguments
         prepend Mutations::Boards::ScopedBoardMutation
 
-        graphql_name 'EpicBoardCreate'
-
-        authorize :admin_epic_board
-
-        argument :group_path, GraphQL::ID_TYPE,
-                 required: false,
-                 description: 'Full path of the group with which the resource is associated.'
+        argument :group_path, GraphQL::Types::ID,
+          required: false,
+          description: 'Full path of the group with which the resource is associated.'
 
         field :epic_board,
-              Types::Boards::EpicBoardType,
-              null: true,
-              description: 'The created epic board.'
+          Types::Boards::EpicBoardType,
+          null: true,
+          description: 'Created epic board.'
 
         def resolve(args)
           group_path = args.delete(:group_path)

@@ -2,16 +2,39 @@
 
 module Gitlab
   module BackgroundMigration
-    # Backfill project_settings for a range of projects
+    # Back-fill project settings for projects that do not yet have one.
     class BackfillProjectSettings
-      def perform(start_id, end_id)
-        ActiveRecord::Base.connection.execute <<~SQL
-          INSERT INTO project_settings (project_id, created_at, updated_at)
-            SELECT projects.id, now(), now()
-            FROM projects
-            WHERE projects.id BETWEEN #{start_id} AND #{end_id}
-          ON CONFLICT (project_id) DO NOTHING;
-        SQL
+      include Gitlab::Database::DynamicModelHelpers
+
+      def perform(start_id, end_id, batch_table, batch_column, sub_batch_size, pause_ms)
+        batch_relation = relation_scoped_to_range(batch_table, batch_column, start_id, end_id)
+
+        batch_relation.each_batch(column: batch_column, of: sub_batch_size) do |sub_batch|
+          insert_sql = <<~SQL
+            INSERT INTO project_settings (project_id, created_at, updated_at)
+            #{sub_batch.where(project_settings: { project_id: nil })
+                       .select('projects.id, NOW(), NOW()')
+                       .to_sql}
+            ON CONFLICT (project_id) DO NOTHING
+          SQL
+
+          connection.execute(insert_sql)
+
+          pause_ms = 0 if pause_ms < 0
+          sleep(pause_ms * 0.001)
+        end
+      end
+
+      private
+
+      def connection
+        ApplicationRecord.connection
+      end
+
+      def relation_scoped_to_range(source_table, source_key_column, start_id, stop_id)
+        define_batchable_model(:projects, connection: connection)
+          .where(source_key_column => start_id..stop_id)
+          .joins("LEFT OUTER JOIN project_settings ON project_settings.project_id = projects.id")
       end
     end
   end

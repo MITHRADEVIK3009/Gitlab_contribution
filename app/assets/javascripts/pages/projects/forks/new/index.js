@@ -1,61 +1,53 @@
 import Vue from 'vue';
+import VueApollo from 'vue-apollo';
+import createDefaultClient from '~/lib/graphql';
 import App from './components/app.vue';
-import ForkGroupsList from './components/fork_groups_list.vue';
 
 const mountElement = document.getElementById('fork-groups-mount-element');
 
-if (gon.features.forkProjectForm) {
-  const {
-    forkIllustration,
-    endpoint,
+const {
+  forkIllustration,
+  endpoint,
+  newGroupPath,
+  projectFullPath,
+  visibilityHelpPath,
+  cancelPath,
+  projectId,
+  projectName,
+  projectPath,
+  projectDefaultBranch,
+  projectDescription,
+  projectVisibility,
+  restrictedVisibilityLevels,
+} = mountElement.dataset;
+
+Vue.use(VueApollo);
+
+// eslint-disable-next-line no-new
+new Vue({
+  el: mountElement,
+  apolloProvider: new VueApollo({
+    defaultClient: createDefaultClient(),
+  }),
+  provide: {
     newGroupPath,
-    projectFullPath,
     visibilityHelpPath,
+    cancelPath,
+    endpoint,
+    projectFullPath,
     projectId,
     projectName,
     projectPath,
     projectDescription,
+    projectDefaultBranch,
     projectVisibility,
-    restrictedVisibilityLevels,
-  } = mountElement.dataset;
-
-  // eslint-disable-next-line no-new
-  new Vue({
-    el: mountElement,
-    provide: {
-      newGroupPath,
-      visibilityHelpPath,
-    },
-    render(h) {
-      return h(App, {
-        props: {
-          forkIllustration,
-          endpoint,
-          newGroupPath,
-          projectFullPath,
-          visibilityHelpPath,
-          projectId,
-          projectName,
-          projectPath,
-          projectDescription,
-          projectVisibility,
-          restrictedVisibilityLevels: JSON.parse(restrictedVisibilityLevels),
-        },
-      });
-    },
-  });
-} else {
-  const { endpoint } = mountElement.dataset;
-
-  // eslint-disable-next-line no-new
-  new Vue({
-    el: mountElement,
-    render(h) {
-      return h(ForkGroupsList, {
-        props: {
-          endpoint,
-        },
-      });
-    },
-  });
-}
+    restrictedVisibilityLevels: JSON.parse(restrictedVisibilityLevels),
+  },
+  render(h) {
+    return h(App, {
+      props: {
+        forkIllustration,
+      },
+    });
+  },
+});

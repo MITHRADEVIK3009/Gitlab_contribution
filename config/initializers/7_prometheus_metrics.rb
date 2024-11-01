@@ -1,7 +1,9 @@
 # frozen_string_literal: true
 
+require Rails.root.join('metrics_server', 'metrics_server')
+
 # Keep separate directories for separate processes
-def prometheus_default_multiproc_dir
+def metrics_temp_dir
   return unless Rails.env.development? || Rails.env.test?
 
   if Gitlab::Runtime.sidekiq?
@@ -13,12 +15,36 @@ def prometheus_default_multiproc_dir
   end
 end
 
+def prometheus_metrics_dir
+  ENV['prometheus_multiproc_dir'] || metrics_temp_dir
+end
+
+def puma_master?
+  Prometheus::PidProvider.worker_id == 'puma_master'
+end
+
+# Whether a dedicated process should run that serves Rails application metrics, as opposed
+# to using a Rails controller.
+def puma_dedicated_metrics_server?
+  Settings.monitoring.web_exporter.enabled
+end
+
+if puma_master?
+  # The following is necessary to ensure stale Prometheus metrics don't accumulate over time.
+  # It needs to be done as early as possible to ensure new metrics aren't being deleted.
+  #
+  # Note that this should not happen for Sidekiq. Since Sidekiq workers are spawned from the
+  # sidekiq-cluster script, we perform this cleanup in `sidekiq_cluster/cli.rb` instead,
+  # since it must happen prior to any worker processes or the metrics server starting up.
+  Prometheus::CleanupMultiprocDirService.new(prometheus_metrics_dir).execute
+
+  ::Prometheus::Client.reinitialize_on_pid_change(force: true)
+end
+
 ::Prometheus::Client.configure do |config|
   config.logger = Gitlab::AppLogger
 
-  config.initial_mmap_file_size = 4 * 1024
-
-  config.multiprocess_files_dir = ENV['prometheus_multiproc_dir'] || prometheus_default_multiproc_dir
+  config.multiprocess_files_dir = prometheus_metrics_dir
 
   config.pid_provider = ::Prometheus::PidProvider.method(:worker_id)
 end
@@ -28,90 +54,79 @@ Gitlab::Application.configure do |config|
   config.middleware.insert_after(Labkit::Middleware::Rack, Gitlab::Metrics::RequestsRackMiddleware)
 end
 
-Sidekiq.configure_server do |config|
-  config.on(:startup) do
-    # Do not clean the metrics directory here - the supervisor script should
-    # have already taken care of that
-    Gitlab::Metrics::Exporter::SidekiqExporter.instance.start
+# Any actions beyond this check should only execute outside of tests, when running in an application
+# context (i.e. not in the Rails console or rspec) and when users have enabled metrics.
+return if Rails.env.test? || !Gitlab::Runtime.application? || !Gitlab::Metrics.prometheus_metrics_enabled?
+
+Gitlab::Cluster::LifecycleEvents.on_master_start do
+  Gitlab::Metrics.gauge(:deployments, 'GitLab Version', {}, :max).set({ version: Gitlab::VERSION, revision: Gitlab.revision }, 1)
+
+  if Gitlab::Runtime.puma?
+    [
+      Gitlab::Metrics::Samplers::RubySampler,
+      Gitlab::Metrics::Samplers::ThreadsSampler
+    ].each { |sampler| sampler.instance(logger: Gitlab::AppLogger).start }
+
+    Gitlab::Metrics::Samplers::PumaSampler.instance.start
+
+    MetricsServer.start_for_puma if puma_dedicated_metrics_server?
   end
+
+  Gitlab::Ci::Parsers.instrument!
+rescue IOError => e
+  Gitlab::ErrorTracking.track_exception(e)
+  Gitlab::Metrics.error_detected!
 end
 
-if !Rails.env.test? && Gitlab::Metrics.prometheus_metrics_enabled?
-  # When running Puma in a Single mode, `on_master_start` and `on_worker_start` are the same.
-  # Thus, we order these events to run `reinitialize_on_pid_change` with `force: true` first.
-  Gitlab::Cluster::LifecycleEvents.on_master_start do
-    ::Prometheus::Client.reinitialize_on_pid_change(force: true)
+Gitlab::Cluster::LifecycleEvents.on_worker_start do
+  defined?(::Prometheus::Client.reinitialize_on_pid_change) && ::Prometheus::Client.reinitialize_on_pid_change
+  logger = Gitlab::AppLogger
+  # Since we also run these samplers in the Puma primary, we need to re-create them each time we fork.
+  # For Sidekiq, this does not make any difference, since there is no primary.
+  [
+    Gitlab::Metrics::Samplers::RubySampler,
+    Gitlab::Metrics::Samplers::ThreadsSampler
+  ].each { |sampler| sampler.initialize_instance(logger: logger, recreate: true).start }
 
-    if Gitlab::Runtime.puma?
-      Gitlab::Metrics::Samplers::PumaSampler.instance.start
-    end
+  Gitlab::Metrics::Samplers::DatabaseSampler.initialize_instance(logger: logger).start
 
-    Gitlab::Metrics.gauge(:deployments, 'GitLab Version', {}, :max).set({ version: Gitlab::VERSION, revision: Gitlab.revision }, 1)
+  if Gitlab::Runtime.puma?
+    # Since we are observing a metrics server from the Puma primary, we would inherit
+    # this supervision thread after forking into workers, so we need to explicitly stop it here.
+    ::MetricsServer::PumaProcessSupervisor.instance.stop if puma_dedicated_metrics_server?
 
-    unless Gitlab::Runtime.sidekiq?
-      Gitlab::Metrics::RequestsRackMiddleware.initialize_metrics
-    end
-
-    Gitlab::Ci::Parsers.instrument!
-  rescue IOError => e
-    Gitlab::ErrorTracking.track_exception(e)
-    Gitlab::Metrics.error_detected!
+    Gitlab::Metrics::Samplers::ActionCableSampler.instance(logger: logger).start
   end
 
-  Gitlab::Cluster::LifecycleEvents.on_worker_start do
-    defined?(::Prometheus::Client.reinitialize_on_pid_change) && ::Prometheus::Client.reinitialize_on_pid_change
-
-    Gitlab::Metrics::Samplers::RubySampler.initialize_instance.start
-    Gitlab::Metrics::Samplers::DatabaseSampler.initialize_instance.start
-    Gitlab::Metrics::Samplers::ThreadsSampler.initialize_instance.start
-
-    if Gitlab::Runtime.action_cable?
-      Gitlab::Metrics::Samplers::ActionCableSampler.instance.start
-    end
-
-    if Gitlab.ee? && Gitlab::Runtime.sidekiq?
-      Gitlab::Metrics::Samplers::GlobalSearchSampler.instance.start
-    end
-
-    Gitlab::Ci::Parsers.instrument!
-  rescue IOError => e
-    Gitlab::ErrorTracking.track_exception(e)
-    Gitlab::Metrics.error_detected!
+  if Gitlab::Runtime.sidekiq?
+    Gitlab::Metrics::Samplers::ConcurrencyLimitSampler.instance(logger: logger).start
+    Gitlab::Metrics::Samplers::GlobalSearchSampler.instance(logger: logger).start if Gitlab.ee?
   end
+
+  Gitlab::Ci::Parsers.instrument!
+
+  # We intentionally defer this instrumentation to occur after `reinitialize_on_pid_change`.
+  # Otherwise `ConnectionPool.after_fork` will result in the instrumentation being called early,
+  # before we had a chance to re-initialize prometheus mmapped metrics.
+  ConnectionPool.prepend(Gitlab::Instrumentation::ConnectionPool)
+rescue IOError => e
+  Gitlab::ErrorTracking.track_exception(e)
+  Gitlab::Metrics.error_detected!
 end
 
-if Gitlab::Runtime.web_server?
-  Gitlab::Cluster::LifecycleEvents.on_master_start do
-    Gitlab::Metrics::Exporter::WebExporter.instance.start
-  end
-
-  # DEPRECATED: TO BE REMOVED
-  # This is needed to implement blackout period of `web_exporter`
-  # https://gitlab.com/gitlab-org/gitlab/issues/35343#note_238479057
-  Gitlab::Cluster::LifecycleEvents.on_before_blackout_period do
-    Gitlab::Metrics::Exporter::WebExporter.instance.mark_as_not_running!
-  end
-
+if Gitlab::Runtime.puma? && puma_dedicated_metrics_server?
   Gitlab::Cluster::LifecycleEvents.on_before_graceful_shutdown do
     # We need to ensure that before we re-exec or shutdown server
-    # we do stop the exporter
-    Gitlab::Metrics::Exporter::WebExporter.instance.stop
+    # we also stop the metrics server
+    ::MetricsServer::PumaProcessSupervisor.instance.shutdown
   end
 
   Gitlab::Cluster::LifecycleEvents.on_before_master_restart do
     # We need to ensure that before we re-exec server
-    # we do stop the exporter
+    # we also stop the metrics server
     #
     # We do it again, for being extra safe,
     # but it should not be needed
-    Gitlab::Metrics::Exporter::WebExporter.instance.stop
-  end
-
-  Gitlab::Cluster::LifecycleEvents.on_worker_start do
-    # The `#close_on_exec=` takes effect only on `execve`
-    # but this does not happen for Ruby fork
-    #
-    # This does stop server, as it is running on master.
-    Gitlab::Metrics::Exporter::WebExporter.instance.stop
+    ::MetricsServer::PumaProcessSupervisor.instance.shutdown
   end
 end

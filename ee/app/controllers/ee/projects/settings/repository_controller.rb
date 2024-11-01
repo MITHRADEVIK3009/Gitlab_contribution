@@ -8,7 +8,10 @@ module EE
         extend ::Gitlab::Utils::Override
 
         prepended do
-          before_action :push_rule, only: [:show, :create_deploy_token]
+          skip_before_action :authorize_admin_project!, only: [:show, :create_deploy_token]
+          before_action :authorize_view_repository_settings!, only: :show
+          before_action :authorize_create_deploy_token!, only: :create_deploy_token
+          before_action :push_rule, only: :show
         end
 
         private
@@ -25,9 +28,10 @@ module EE
         end
 
         # rubocop:disable Gitlab/ModuleWithInstanceVariables
-        override :access_levels_options
-        def access_levels_options
-          super.merge(
+        override :load_gon_index
+        def load_gon_index
+          super
+          gon.push(
             selected_merge_access_levels: @protected_branch.merge_access_levels.map { |access_level| access_level.user_id || access_level.access_level },
             selected_push_access_levels: @protected_branch.push_access_levels.map { |access_level| access_level.user_id || access_level.access_level },
             selected_create_access_levels: @protected_tag.create_access_levels.map { |access_level| access_level.user_id || access_level.access_level }
@@ -37,8 +41,59 @@ module EE
 
         def render_show
           push_rule
+          default_branch_blocked_by_security_policy
 
           super
+        end
+
+        override :fetch_protected_branches
+        def fetch_protected_branches(project)
+          return super unless group_protected_branches_feature_available?
+
+          project.all_protected_branches.sorted_by_namespace_and_name.page(pagination_params[:page])
+        end
+
+        def fetch_branches_protected_from_push(project)
+          return [] unless project.licensed_feature_available?(:security_orchestration_policies)
+
+          ::Security::SecurityOrchestrationPolicies::ProtectedBranchesUnprotectService
+            .new(project: project)
+            .execute
+        end
+
+        # rubocop: disable Gitlab/ModuleWithInstanceVariables
+        override :define_protected_refs
+        def define_protected_refs
+          super
+          @branches_protected_from_push = fetch_branches_protected_from_push(@project)
+
+          protected_branches_protected_from_deletion =
+            ::Security::SecurityOrchestrationPolicies::ProtectedBranchesDeletionCheckService
+              .new(project: project)
+              .execute(@protected_branches)
+
+          @protected_branches.each do |protected_branch|
+            protected_branch.protected_from_deletion = protected_branch.in?(protected_branches_protected_from_deletion)
+          end
+        end
+
+        def default_branch_blocked_by_security_policy
+          @default_branch_blocked_by_security_policy = ::Security::SecurityOrchestrationPolicies::DefaultBranchUpdationCheckService
+            .new(project: @project)
+            .execute
+        end
+        # rubocop:enable Gitlab/ModuleWithInstanceVariables
+
+        def group_protected_branches_feature_available?
+          ::License.feature_available?(:group_protected_branches)
+        end
+
+        def authorize_view_repository_settings!
+          return if can?(current_user, :admin_push_rules, project) ||
+            can?(current_user, :manage_deploy_tokens, project) ||
+            can?(current_user, :admin_protected_branch, project)
+
+          authorize_admin_project!
         end
       end
     end

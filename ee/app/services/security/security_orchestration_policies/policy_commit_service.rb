@@ -2,14 +2,19 @@
 
 module Security
   module SecurityOrchestrationPolicies
-    class PolicyCommitService < ::BaseProjectService
+    class PolicyCommitService < ::BaseContainerService
       def execute
-        @policy_configuration = project.security_orchestration_policy_configuration
+        @policy_configuration = container.security_orchestration_policy_configuration
 
         return error('Security Policy Project does not exist') unless policy_configuration.present?
 
-        result = commit_policy(process_policy_yaml)
+        validation_result = validate_policy_yaml
+        return validation_result if validation_result[:status] != :success
 
+        process_policy_result = process_policy
+        return process_policy_result if process_policy_result[:status] != :success
+
+        result = commit_policy(process_policy_result[:policy_hash])
         return error(result[:message], :bad_request) if result[:status] != :success
 
         success({ branch: branch_name })
@@ -19,17 +24,36 @@ module Security
 
       private
 
-      def process_policy_yaml
-        policy = Gitlab::Config::Loader::Yaml.new(params[:policy_yaml]).load!
-        updated_policy = ProcessPolicyService.new(
-          policy_configuration: policy_configuration,
-          params: { operation: params[:operation], policy: policy, type: policy.delete(:type)&.to_sym }
-        ).execute
+      def validate_policy_yaml
+        params = {
+          policy: policy,
+          validate_approvals_required: validate_approvals_required?
+        }
 
-        YAML.dump(updated_policy.deep_stringify_keys)
+        Security::SecurityOrchestrationPolicies::ValidatePolicyService
+          .new(container: container, current_user: current_user, params: params)
+          .execute
       end
 
-      def commit_policy(policy_yaml)
+      def validate_approvals_required?
+        params[:operation] != :remove
+      end
+
+      def process_policy
+        ProcessPolicyService.new(
+          policy_configuration: policy_configuration,
+          params: {
+            operation: params[:operation],
+            name: params[:name],
+            policy: policy,
+            type: policy.delete(:type)&.to_sym
+          }
+        ).execute
+      end
+
+      def commit_policy(policy_hash)
+        policy_yaml = YAML.dump(policy_hash.deep_stringify_keys)
+
         return create_commit(::Files::UpdateService, policy_yaml) if policy_configuration.policy_configuration_exists?
 
         create_commit(::Files::CreateService, policy_yaml)
@@ -60,10 +84,14 @@ module Security
       end
 
       def branch_name
-        @branch_name ||= "update-policy-#{Time.now.to_i}"
+        @branch_name ||= params[:branch_name] || "update-policy-#{Time.now.to_i}"
       end
 
-      attr_reader :project, :policy_configuration
+      def policy
+        @policy ||= Gitlab::Config::Loader::Yaml.new(params[:policy_yaml]).load!
+      end
+
+      attr_reader :policy_configuration
     end
   end
 end

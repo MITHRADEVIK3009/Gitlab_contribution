@@ -8,11 +8,14 @@ module Gitlab
           :assign,
           :create,
           :description,
+          :draft,
           :label,
           :merge_when_pipeline_succeeds,
           :milestone,
           :remove_source_branch,
+          :squash,
           :target,
+          :target_project,
           :title,
           :unassign,
           :unlabel
@@ -20,6 +23,15 @@ module Gitlab
       },
       ci: {
         keys: [:skip, :variable]
+      },
+      integrations: {
+        keys: [:skip_ci]
+      },
+      secret_detection: {
+        keys: [:skip_all]
+      },
+      secret_push_protection: {
+        keys: [:skip_all]
       }
     }).freeze
 
@@ -35,7 +47,7 @@ module Gitlab
       mr: :merge_request
     }).freeze
 
-    OPTION_MATCHER = /(?<namespace>[^\.]+)\.(?<key>[^=]+)=?(?<value>.*)/.freeze
+    OPTION_MATCHER = Gitlab::UntrustedRegexp.new('(?<namespace>[^\.]+)\.(?<key>[^=]+)=?(?<value>.*)')
 
     CI_SKIP = 'ci.skip'
 
@@ -45,8 +57,8 @@ module Gitlab
       @options = parse_options(options)
     end
 
-    def get(*args)
-      options.dig(*args)
+    def get(...)
+      options.dig(...)
     end
 
     # Allow #to_json serialization
@@ -82,20 +94,27 @@ module Gitlab
     end
 
     def option_multi_value?(namespace, key)
-      MULTI_VALUE_OPTIONS.any? { |arr| arr == [namespace, key] }
+      MULTI_VALUE_OPTIONS.any?([namespace, key])
     end
 
     def parse_option(option)
       parts = OPTION_MATCHER.match(option)
       return unless parts
 
-      namespace, key, value = parts.values_at(:namespace, :key, :value).map(&:strip)
+      namespace = extract_match(parts, :namespace)
+      key = extract_match(parts, :key)
+      value = extract_match(parts, :value)
+
       namespace = NAMESPACE_ALIASES[namespace] if NAMESPACE_ALIASES[namespace]
       value = value.presence || true
 
       return unless valid_option?(namespace, key)
 
       [namespace, key, value]
+    end
+
+    def extract_match(parts, key)
+      parts[key].to_s.strip
     end
 
     def valid_option?(namespace, key)

@@ -1,5 +1,6 @@
 <script>
 import { GlBadge, GlLoadingIcon, GlEmptyState, GlPagination } from '@gitlab/ui';
+// eslint-disable-next-line no-restricted-imports
 import { mapState, mapActions } from 'vuex';
 import FilterBar from './filter_bar.vue';
 import MergeRequestTable from './merge_request_table.vue';
@@ -62,32 +63,27 @@ export default {
 <template>
   <div>
     <filter-bar :project-path="projectPath" />
-    <div class="mt-2">
-      <gl-loading-icon v-show="isLoading" size="md" class="mt-3" />
+    <div class="gl-mt-3">
+      <gl-loading-icon v-show="isLoading" size="lg" class="gl-mt-5" />
       <template v-if="!isLoading">
         <gl-empty-state
           v-if="!totalItems"
-          :title="__(`You don't have any open merge requests`)"
+          :title="__(`No open merge requests`)"
           :primary-button-text="__('New merge request')"
           :primary-button-link="newMergeRequestUrl"
           :svg-path="emptyStateSvgPath"
+          :svg-height="150"
         >
           <template #description>
-            <div class="text-center">
-              <p>
-                {{
-                  __(
-                    'Code Review Analytics displays a table of open merge requests considered to be in code review. There are currently no merge requests in review for this project and/or filters.',
-                  )
-                }}
-              </p>
+            <div class="gl-text-center">
+              <p>{{ __('Create a merge request, or edit your criteria and try again.') }}</p>
             </div>
           </template>
         </gl-empty-state>
         <template v-else>
           <div>
-            <span class="font-weight-bold">{{ __('Merge Requests in Review') }}</span>
-            <gl-badge size="sm">{{ totalItems }}</gl-badge>
+            <span class="gl-font-bold">{{ __('Merge Requests in Review') }}</span>
+            <gl-badge>{{ totalItems }}</gl-badge>
           </div>
           <merge-request-table />
           <gl-pagination
@@ -95,7 +91,7 @@ export default {
             :per-page="perPage"
             :total-items="totalItems"
             align="center"
-            class="w-100"
+            class="gl-w-full"
           />
         </template>
       </template>

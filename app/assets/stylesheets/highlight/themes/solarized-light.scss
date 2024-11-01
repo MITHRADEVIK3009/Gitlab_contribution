@@ -1,10 +1,12 @@
 /* https://gist.github.com/qguv/7936275 */
 
 @import '../common';
+@import 'highlight.js/styles/base16/solarized-light';
 
 /*
 * Solarized light syntax colors
 */
+$solarized-light-code-mark: #d3e3f4;
 $solarized-light-matchline-bg: rgba(255, 255, 255, 0.4);
 $solarized-light-new-bg: rgba(133, 153, 0, 0.2);
 $solarized-light-new-idiff: rgba(133, 153, 0, 0.25);
@@ -20,7 +22,6 @@ $solarized-light-line-color-new: #a1a080;
 $solarized-light-line-color-old: #ad9186;
 $solarized-light-highlight: #eee8d5;
 $solarized-light-hll-bg: #ddd8c5;
-$solarized-light-over-bg: #ded7fc;
 $solarized-light-expanded-border: #d2cdbd;
 $solarized-light-expanded-bg: #ece6d4;
 $solarized-light-coverage: #859900;
@@ -38,6 +39,7 @@ $solarized-light-cm: #93a1a1;
 $solarized-light-cp: #859900;
 $solarized-light-c1: #93a1a1;
 $solarized-light-cs: #859900;
+$solarized-light-cd: #93a1a1;
 $solarized-light-gd: #2aa198;
 $solarized-light-ge: #586e75;
 $solarized-light-gr: #dc322f;
@@ -94,19 +96,40 @@ $solarized-light-vg: #268bd2;
 $solarized-light-vi: #268bd2;
 $solarized-light-il: #2aa198;
 
+:root {
+  --default-diff-color-deletion: #dc322f;
+  --default-diff-color-addition: #859900;
+}
+
 @mixin match-line {
-  color: $black-transparent;
+  color: $t-gray-a-24;
   background: $solarized-light-matchline-bg;
 }
 
 .code.solarized-light {
+  // Highlight.js theme overrides (https://gitlab.com/gitlab-org/gitlab/-/issues/365167)
+  // We should be able to remove the overrides once the upstream issue is fixed (https://github.com/sourcegraph/sourcegraph/issues/23251)
+  @include hljs-override('keyword', $solarized-light-k);
+  @include hljs-override('title\\.class_\\.inherited__', $solarized-light-no);
+  @include hljs-override('title\\.class\\.inherited', $solarized-light-no);
+  @include hljs-override('title\\.class', $solarized-light-nc);
+  @include hljs-override('title\\.function', $solarized-light-nf);
+  @include hljs-override('variable\\.constant', $solarized-light-no);
+  @include hljs-override('variable\\.language', $solarized-light-nb);
+  @include hljs-override('params', $solarized-light-nb);
+
   // Line numbers
-  .file-line-num {
-    @include line-number-link($solarized-light-line-color);
+  .file-line-blame {
+    @include line-link($black, 'git');
+  }
+
+  .line-links {
+    @include line-hover-bg($solarized-light-pre-bg);
   }
 
   .line-numbers,
-  .diff-line-num {
+  .diff-line-num,
+  .code-search-line {
     background-color: $solarized-light-line-bg;
   }
 
@@ -128,8 +151,8 @@ $solarized-light-il: #2aa198;
     color: $solarized-light-pre-color;
   }
 
-  .line_expansion {
-    @include diff-expansion($solarized-light-line-bg, $solarized-light-border, $solarized-light-kd);
+  .diff-line-expand-button {
+    @include diff-expansion($gray-100, $gray-700, $gray-200, $gray-800);
   }
 
   // Diff line
@@ -140,13 +163,21 @@ $solarized-light-il: #2aa198;
       @include match-line;
     }
 
-    .diff-td.diff-line-num.hll:not(.empty-cell),
-    .diff-td.line-coverage.hll:not(.empty-cell),
-    .diff-td.line-codequality.hll:not(.empty-cell),
-    .diff-td.line_content.hll:not(.empty-cell),
-    td.diff-line-num.hll:not(.empty-cell),
-    td.line-coverage.hll:not(.empty-cell),
-    td.line_content.hll:not(.empty-cell) {
+    &.diff-grid-row {
+      --diff-expansion-background-color: #{$gray-100};
+    }
+
+    &.diff-grid-row.expansion .diff-td {
+      background-color: $solarized-light-matchline-bg;
+    }
+
+    .diff-td.diff-line-num.hll,
+    .diff-td.line-coverage.hll,
+    .diff-td.line-inline-findings.hll,
+    .diff-td.line_content.hll,
+    td.diff-line-num.hll,
+    td.line-coverage.hll,
+    td.line_content.hll {
       background-color: $solarized-light-hll-bg;
       border-color: darken($solarized-light-hll-bg, 15%);
     }
@@ -157,8 +188,12 @@ $solarized-light-il: #2aa198;
 
     .diff-line-num.new,
     .line-coverage.new,
-    .line-codequality.new,
-    .line_content.new {
+    .line-inline-findings.new,
+    .line_content.new,
+    .diff-line-num.new-nomappinginraw,
+    .line-coverage.new-nomappinginraw,
+    .line-inline-findings.new-nomappinginraw,
+    .line_content.new-nomappinginraw {
       @include diff-background($solarized-light-new-bg,
       $solarized-light-new-idiff, $solarized-light-border);
 
@@ -168,17 +203,22 @@ $solarized-light-il: #2aa198;
       }
     }
 
-    .diff-grid-left:hover,
-    .diff-grid-right:hover {
+    &:not(.match) .diff-grid-left:hover,
+    &:not(.match) .diff-grid-right:hover,
+    &.code-search-line:hover {
       .diff-line-num:not(.empty-cell) {
-        @include line-number-hover($solarized-light-over-bg);
+        @include line-number-hover;
       }
     }
 
     .diff-line-num.old,
     .line-coverage.old,
-    .line-codequality.old,
-    .line_content.old {
+    .line-inline-findings.old,
+    .line_content.old,
+    .diff-line-num.old-nomappinginraw,
+    .line-coverage.old-nomappinginraw,
+    .line-inline-findings.old-nomappinginraw,
+    .line_content.old-nomappinginraw {
       @include diff-background($solarized-light-old-bg, $solarized-light-old-idiff, $solarized-light-border);
 
       &::before,
@@ -190,7 +230,7 @@ $solarized-light-il: #2aa198;
     .diff-line-num {
       &.is-over,
       &.hll:not(.empty-cell).is-over {
-        @include line-number-hover($solarized-light-over-bg);
+        @include line-number-hover;
       }
     }
 
@@ -222,6 +262,27 @@ $solarized-light-il: #2aa198;
   // highlight line via anchor
   pre .hll {
     background-color: $solarized-light-hll-bg !important;
+  }
+
+  // mark lines via mark_multiple_lines
+  pre.solarized-light code {
+    .selected-inline-section-marker {
+      background: $solarized-light-code-mark !important;
+    }
+
+    .inline-section-marker {
+      background: $solarized-light-hll-bg;
+    }
+  }
+
+  .file-holder div.code.solarized-light {
+    .selected-inline-number-mark {
+      color: $gray-600;
+    }
+
+    .unselected-inline-number-mark {
+      color: $gray-200;
+    }
   }
 
   // Search result highlight
@@ -265,6 +326,7 @@ $solarized-light-il: #2aa198;
   .cp { color: $solarized-light-cp; } /* Comment.Preproc */
   .c1 { color: $solarized-light-c1; } /* Comment.Single */
   .cs { color: $solarized-light-cs; } /* Comment.Special */
+  .cd { color: $solarized-light-cd; } /* Comment.Doc */
   .gd { color: $solarized-light-gd; } /* Generic.Deleted */
   .ge { /* Generic.Emph */
     color: $solarized-light-ge;

@@ -7,19 +7,17 @@ module Projects
         include RecordUserLastActivity
         include SortingHelper
         include SortingPreference
-        include RedisTracking
+        include ProductAnalyticsTracking
 
-        track_redis_hll_event :index,
-          name: 'i_ecosystem_jira_service_list_issues'
+        track_event :index,
+          name: 'i_ecosystem_jira_service_list_issues',
+          action: Integration::SNOWPLOW_EVENT_ACTION,
+          label: Integration::SNOWPLOW_EVENT_LABEL,
+          destinations: %i[redis_hll snowplow]
 
         before_action :check_feature_enabled!
-        before_action only: :show do
-          push_frontend_feature_flag(:jira_issue_details_edit_status, project, default_enabled: :yaml)
-          push_frontend_feature_flag(:jira_issue_details_edit_labels, project, default_enabled: :yaml)
-        end
 
-        rescue_from ::Projects::Integrations::Jira::IssuesFinder::IntegrationError, with: :render_integration_error
-        rescue_from ::Projects::Integrations::Jira::IssuesFinder::RequestError, with: :render_request_error
+        rescue_from ::Projects::Integrations::Jira::IssuesFinder::Error, with: :render_error
 
         feature_category :integrations
 
@@ -35,19 +33,16 @@ module Projects
         end
 
         def show
+          return render_404 if issue_json.nil?
+
           respond_to do |format|
             format.html do
-              @issue_json = issue_json
+              issue_json
             end
             format.json do
               render json: issue_json
             end
           end
-        end
-
-        def labels
-          # This implementation is just to mock the endpoint, to be implemented https://gitlab.com/gitlab-org/gitlab/-/issues/330778
-          render json: issue_json[:labels]
         end
 
         private
@@ -69,8 +64,16 @@ module Projects
         end
 
         def issue_json
-          ::Integrations::JiraSerializers::IssueDetailSerializer.new
-            .represent(project.jira_integration.find_issue(params[:id], rendered_fields: true), project: project)
+          @issue_json ||= ::Integrations::JiraSerializers::IssueDetailSerializer.new
+            .represent(
+              project.jira_integration.find_issue(
+                params[:id],
+                rendered_fields: true,
+                restrict_project_key: true
+              ),
+              current_user: current_user,
+              project: project
+            )
         end
 
         def finder
@@ -101,21 +104,27 @@ module Projects
         protected
 
         def check_feature_enabled!
-          return render_404 unless project.jira_issues_integration_available? && project.jira_integration.issues_enabled
+          return render_404 unless project.jira_issues_integration_available? &&
+            jira_integration&.active &&
+            (jira_integration&.issues_enabled || jira_integration&.vulnerabilities_enabled)
         end
 
-        # Return the informational message to the user
-        def render_integration_error(exception)
+        def jira_integration
+          @jira_integration ||= project.jira_integration
+        end
+
+        def render_error(exception)
           log_exception(exception)
 
           render json: { errors: [exception.message] }, status: :bad_request
         end
 
-        # Log the specific request error details and return generic message
-        def render_request_error(exception)
-          log_exception(exception)
+        def tracking_namespace_source
+          project.namespace
+        end
 
-          render json: { errors: [_('An error occurred while requesting data from the Jira service.')] }, status: :bad_request
+        def tracking_project_source
+          project
         end
       end
     end

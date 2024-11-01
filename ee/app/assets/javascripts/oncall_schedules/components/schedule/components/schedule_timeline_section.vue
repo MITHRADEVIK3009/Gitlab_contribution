@@ -52,13 +52,13 @@ export default {
 </script>
 
 <template>
-  <div class="timeline-section clearfix">
-    <span class="timeline-header-blank"></span>
-    <div
-      ref="timelineHeaderWrapper"
-      v-gl-resize-observer="updateShiftStyles"
-      data-testid="timeline-header-wrapper"
-    >
+  <div class="timeline-section clearfix gl-sticky gl-top-0">
+    <div>
+      <span class="timeline-header-label gl-float-left gl-text-gray-700">{{
+        presetIsDay ? __('Hour') : __('Date')
+      }}</span>
+    </div>
+    <div ref="timelineHeaderWrapper" v-gl-resize-observer="updateShiftStyles">
       <days-header-item v-if="presetIsDay" :timeframe-item="timeframe[0]" />
       <weeks-header-item
         v-for="(timeframeItem, index) in timeframe"

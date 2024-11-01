@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Groups::SamlProvidersController do
+RSpec.describe Groups::SamlProvidersController, feature_category: :system_access do
   let(:saml_provider) { create(:saml_provider, group: group) }
   let(:group) { create(:group, :private, parent_id: nil) }
   let(:user) { create(:user) }
@@ -12,7 +12,7 @@ RSpec.describe Groups::SamlProvidersController do
   end
 
   def stub_saml_config(enabled:)
-    providers = enabled ? %i(group_saml) : []
+    providers = enabled ? %i[group_saml] : []
     allow(Devise).to receive(:omniauth_providers).and_return(providers)
   end
 
@@ -121,6 +121,7 @@ RSpec.describe Groups::SamlProvidersController do
           {
             group_id: group,
             saml_provider: {
+              disable_password_authentication_for_enterprise_users: 'true',
               enforced_sso: 'true',
               default_membership_role: Gitlab::Access::MAINTAINER
             }
@@ -136,6 +137,7 @@ RSpec.describe Groups::SamlProvidersController do
           subject
           saml_provider.reload
         end.to change { saml_provider.enforced_sso? }.to(true)
+        .and change { saml_provider.disable_password_authentication_for_enterprise_users }.to(true)
         .and change { saml_provider.default_membership_role }.to(Gitlab::Access::MAINTAINER)
       end
 
@@ -185,6 +187,46 @@ RSpec.describe Groups::SamlProvidersController do
             subject
             saml_provider.reload
           end.not_to change { saml_provider.enforced_group_managed_accounts? }
+        end
+      end
+
+      context 'setting a member_role' do
+        let(:member_role) { create(:member_role, namespace: group) }
+
+        subject do
+          put :update, params:
+            {
+              group_id: group,
+              saml_provider: {
+                member_role_id: member_role.id
+              }
+            }
+        end
+
+        before do
+          stub_licensed_features(group_saml: true, custom_roles: custom_roles_enabled)
+        end
+
+        context 'custom roles are not enabled' do
+          let(:custom_roles_enabled) { false }
+
+          it 'does not update the member_role' do
+            expect do
+              subject
+              saml_provider.reload
+            end.not_to change { saml_provider.member_role }
+          end
+        end
+
+        context 'custom roles are enabled' do
+          let(:custom_roles_enabled) { true }
+
+          it 'updates the member_role' do
+            expect do
+              subject
+              saml_provider.reload
+            end.to change { saml_provider.member_role }.to(member_role)
+          end
         end
       end
     end

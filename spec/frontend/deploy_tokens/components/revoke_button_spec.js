@@ -52,10 +52,6 @@ describe('RevokeButton', () => {
     );
   }
 
-  afterEach(() => {
-    wrapper.destroy();
-  });
-
   const findRevokeButton = () => wrapper.findByTestId('revoke-button');
   const findModal = () => wrapper.findComponent(GlModal);
   const findPrimaryModalButton = () => wrapper.findByTestId('primary-revoke-btn');
@@ -68,11 +64,6 @@ describe('RevokeButton', () => {
     describe('revoke button', () => {
       it('displays the revoke button', () => {
         expect(findRevokeButton().exists()).toBe(true);
-      });
-
-      it('passes the buttonClass to the button', () => {
-        wrapper = createComponent({ buttonClass: 'my-revoke-button' });
-        expect(findRevokeButton().classes()).toContain('my-revoke-button');
       });
 
       it('opens the modal', () => {

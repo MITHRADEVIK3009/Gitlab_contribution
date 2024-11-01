@@ -2,8 +2,10 @@
 
 require 'spec_helper'
 
-RSpec.describe Ci::Pipelines::AddJobService do
-  let_it_be(:pipeline) { create(:ci_pipeline) }
+RSpec.describe Ci::Pipelines::AddJobService, feature_category: :continuous_integration do
+  include ExclusiveLeaseHelpers
+
+  let_it_be_with_reload(:pipeline) { create(:ci_pipeline) }
 
   let(:job) { build(:ci_build) }
 
@@ -29,7 +31,15 @@ RSpec.describe Ci::Pipelines::AddJobService do
         execute
       end.to change { job.slice(:pipeline, :project, :ref) }.to(
         pipeline: pipeline, project: pipeline.project, ref: pipeline.ref
-      )
+      ).and change { job.metadata.project }.to(pipeline.project)
+    end
+
+    it 'assigns partition_id to job and metadata' do
+      pipeline.partition_id = ci_testing_partition_id
+
+      expect { execute }
+        .to change(job, :partition_id).to(pipeline.partition_id)
+        .and change { job.metadata.partition_id }.to(pipeline.partition_id)
     end
 
     it 'returns a service response with the job as payload' do
@@ -57,15 +67,23 @@ RSpec.describe Ci::Pipelines::AddJobService do
       end
     end
 
-    context 'when the FF ci_fix_commit_status_retried is disabled' do
+    context 'exclusive lock' do
+      let(:lock_uuid) { 'test' }
+      let(:lock_key) { "ci:pipelines:#{pipeline.id}:add-job" }
+      let(:lock_timeout) { 1.minute }
+
       before do
-        stub_feature_flags(ci_fix_commit_status_retried: false)
+        # "Please stub a default value first if message might be received with other args as well."
+        allow(Gitlab::ExclusiveLease).to receive(:new).and_call_original
       end
 
-      it 'does not call update_older_statuses_retried!' do
-        expect(job).not_to receive(:update_older_statuses_retried!)
+      it 'uses exclusive lock' do
+        lease = stub_exclusive_lease(lock_key, lock_uuid, timeout: lock_timeout)
+        expect(lease).to receive(:try_obtain)
+        expect(lease).to receive(:cancel)
 
-        execute
+        expect(execute).to be_success
+        expect(execute.payload[:job]).to eq(job)
       end
     end
   end

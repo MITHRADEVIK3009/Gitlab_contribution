@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Query.project(fullPath).dastScannerProfiles' do
+RSpec.describe 'Query.project(fullPath).dastScannerProfiles', feature_category: :dynamic_application_security_testing do
   include GraphqlHelpers
 
   let_it_be(:dast_scanner_profile) { create(:dast_scanner_profile) }
@@ -36,7 +36,7 @@ RSpec.describe 'Query.project(fullPath).dastScannerProfiles' do
 
   context 'when a user does not have access to the project' do
     describe 'project response' do
-      subject { response_data.dig('project') }
+      subject { response_data['project'] }
 
       it { is_expected.to be_nil }
     end

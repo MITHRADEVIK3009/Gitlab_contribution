@@ -2,7 +2,9 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Profile account page', :js do
+RSpec.describe 'Profile account page', :js, feature_category: :user_profile do
+  include Spec::Support::Helpers::ModalHelpers
+
   let(:user) { create(:user) }
 
   before do
@@ -25,17 +27,19 @@ RSpec.describe 'Profile account page', :js do
       expect(User.exists?(user.id)).to be_truthy
     end
 
-    it 'deletes user', :js, :sidekiq_might_not_need_inline do
+    it 'deletes user', :js, :sidekiq_inline do
       click_button 'Delete account'
 
-      fill_in 'password', with: '12345678'
+      fill_in 'password', with: user.password
 
       page.within '.modal' do
         click_button 'Delete account'
       end
 
       expect(page).to have_content('Account scheduled for removal')
-      expect(User.exists?(user.id)).to be_falsy
+      expect(
+        Users::GhostUserMigration.where(user: user, initiator_user: user)
+      ).to be_exists
     end
 
     it 'shows invalid password flash message', :js do
@@ -61,38 +65,81 @@ RSpec.describe 'Profile account page', :js do
     end
   end
 
-  describe 'when I reset feed token' do
-    before do
-      visit profile_personal_access_tokens_path
+  describe 'when I reset my feed token' do
+    context 'when resetting succeeds' do
+      it 'allows resetting of feed token' do
+        visit user_settings_personal_access_tokens_path
+
+        previous_token = ''
+
+        within_testid('feed-token-container') do
+          previous_token = find_field('Feed token').value
+
+          click_link('reset this token')
+        end
+
+        accept_gl_confirm
+
+        expect(page).to have_content('Feed token was successfully reset')
+
+        within_testid('feed-token-container') do
+          click_button('Click to reveal')
+
+          expect(find_field('Feed token').value).not_to eq(previous_token)
+        end
+      end
     end
 
-    it 'resets feed token' do
-      within('.feed-token-reset') do
-        previous_token = find("#feed_token").value
-
-        accept_confirm { find('[data-testid="reset_feed_token_link"]').click }
-
-        expect(find('#feed_token').value).not_to eq(previous_token)
+    context 'when resetting fails' do
+      before do
+        allow_next_instance_of(Users::UpdateService) do |service|
+          allow(service).to receive(:execute).and_return({ status: :error })
+        end
       end
 
-      expect(page).to have_content 'Feed token was successfully reset'
+      it 'shows an error and the old feed token' do
+        visit user_settings_personal_access_tokens_path
+
+        previous_token = ''
+
+        within_testid('feed-token-container') do
+          previous_token = find_field('Feed token').value
+
+          click_link('reset this token')
+        end
+
+        accept_gl_confirm
+
+        expect(page).to have_content('Feed token could not be reset')
+
+        within_testid('feed-token-container') do
+          click_button('Click to reveal')
+
+          expect(find_field('Feed token').value).to eq(previous_token)
+        end
+      end
     end
   end
 
-  describe 'when I reset incoming email token' do
-    before do
-      allow(Gitlab.config.incoming_email).to receive(:enabled).and_return(true)
-      visit profile_personal_access_tokens_path
+  it 'allows resetting of incoming email token' do
+    allow(Gitlab.config.incoming_email).to receive(:enabled).and_return(true)
+
+    visit user_settings_personal_access_tokens_path
+
+    previous_token = ''
+
+    within_testid('incoming-email-token-container') do
+      previous_token = find_field('Incoming email token').value
+
+      click_link('reset this token')
     end
 
-    it 'resets incoming email token' do
-      within('.incoming-email-token-reset') do
-        previous_token = find('#incoming_email_token').value
+    accept_gl_confirm
 
-        accept_confirm { find('[data-testid="reset_email_token_link"]').click }
+    within_testid('incoming-email-token-container') do
+      click_button('Click to reveal')
 
-        expect(find('#incoming_email_token').value).not_to eq(previous_token)
-      end
+      expect(find_field('Incoming email token').value).not_to eq(previous_token)
     end
   end
 
@@ -104,7 +151,7 @@ RSpec.describe 'Profile account page', :js do
     it 'changes my username' do
       fill_in 'username-change-input', with: 'new-username'
 
-      page.find('[data-testid="username-change-confirmation-modal"]').click
+      find_by_testid('username-change-confirmation-modal').click
 
       page.within('.modal') do
         find('.js-modal-action-primary').click

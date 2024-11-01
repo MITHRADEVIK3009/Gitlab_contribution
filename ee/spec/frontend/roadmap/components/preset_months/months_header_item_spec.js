@@ -1,113 +1,103 @@
-import Vue from 'vue';
+import { mount } from '@vue/test-utils';
 
 import MonthsHeaderItemComponent from 'ee/roadmap/components/preset_months/months_header_item.vue';
-import { getTimeframeForMonthsView } from 'ee/roadmap/utils/roadmap_utils';
+import { getTimeframeForRangeType } from 'ee/roadmap/utils/roadmap_utils';
+import { DATE_RANGES, PRESET_TYPES } from 'ee/roadmap/constants';
 
-import mountComponent from 'helpers/vue_mount_component_helper';
 import { mockTimeframeInitialDate } from '../../mock_data';
 
-const mockTimeframeMonths = getTimeframeForMonthsView(mockTimeframeInitialDate);
+const mockTimeframeMonths = getTimeframeForRangeType({
+  timeframeRangeType: DATE_RANGES.CURRENT_YEAR,
+  presetType: PRESET_TYPES.MONTHS,
+  initialDate: mockTimeframeInitialDate,
+});
 const mockTimeframeIndex = 0;
 
-const createComponent = ({
-  timeframeIndex = mockTimeframeIndex,
-  timeframeItem = mockTimeframeMonths[mockTimeframeIndex],
-  timeframe = mockTimeframeMonths,
-}) => {
-  const Component = Vue.extend(MonthsHeaderItemComponent);
-
-  return mountComponent(Component, {
-    timeframeIndex,
-    timeframeItem,
-    timeframe,
-  });
-};
-
 describe('MonthsHeaderItemComponent', () => {
-  let vm;
+  let wrapper;
 
-  afterEach(() => {
-    vm.$destroy();
-  });
-
-  describe('data', () => {
-    it('returns default data props', () => {
-      vm = createComponent({});
-      const currentDate = new Date();
-
-      expect(vm.currentDate.getDate()).toBe(currentDate.getDate());
-      expect(vm.currentYear).toBe(currentDate.getFullYear());
-      expect(vm.currentMonth).toBe(currentDate.getMonth());
+  const createComponent = ({
+    timeframeIndex = mockTimeframeIndex,
+    timeframeItem = mockTimeframeMonths[mockTimeframeIndex],
+    timeframe = mockTimeframeMonths,
+  } = {}) => {
+    wrapper = mount(MonthsHeaderItemComponent, {
+      propsData: {
+        timeframeIndex,
+        timeframeItem,
+        timeframe,
+      },
     });
-  });
+  };
 
-  describe('computed', () => {
-    describe('timelineHeaderLabel', () => {
-      it('returns string containing Year and Month for current timeline header item', () => {
-        vm = createComponent({});
+  const findTimelineHeader = () => wrapper.find('.item-label');
+  describe('timeline header label', () => {
+    it('is string containing Year and Month for current timeline header item', () => {
+      createComponent();
 
-        expect(vm.timelineHeaderLabel).toBe('2017 Nov');
-      });
-
-      it('returns string containing only Month for current timeline header item when previous header contained Year', () => {
-        vm = createComponent({
-          timeframeIndex: mockTimeframeIndex + 1,
-          timeframeItem: mockTimeframeMonths[mockTimeframeIndex + 1],
-        });
-
-        expect(vm.timelineHeaderLabel).toBe('Dec');
-      });
+      expect(findTimelineHeader().text()).toBe('2018 Jan');
     });
 
-    describe('timelineHeaderClass', () => {
-      it('returns empty string when timeframeItem year or month is less than current year or month', () => {
-        vm = createComponent({});
-
-        expect(vm.timelineHeaderClass).toBe('');
+    it('is string containing only Month for current timeline header item when previous header contained Year', () => {
+      createComponent({
+        timeframeIndex: mockTimeframeIndex + 1,
+        timeframeItem: mockTimeframeMonths[mockTimeframeIndex + 1],
       });
 
-      it('returns string containing `label-dark label-bold` when current year and month is same as timeframeItem year and month', () => {
-        vm = createComponent({
-          timeframeItem: new Date(),
-        });
-
-        expect(vm.timelineHeaderClass).toBe('label-dark label-bold');
-      });
-
-      it('returns string containing `label-dark` when current year and month is less than timeframeItem year and month', () => {
-        const timeframeIndex = 2;
-        const timeframeItem = new Date(
-          mockTimeframeMonths[timeframeIndex].getFullYear(),
-          mockTimeframeMonths[timeframeIndex].getMonth() + 2,
-          1,
-        );
-        vm = createComponent({
-          timeframeIndex,
-          timeframeItem,
-        });
-
-        vm.currentYear = mockTimeframeMonths[timeframeIndex].getFullYear();
-        vm.currentMonth = mockTimeframeMonths[timeframeIndex].getMonth() + 1;
-
-        expect(vm.timelineHeaderClass).toBe('label-dark');
-      });
+      expect(findTimelineHeader().text()).toBe('Feb');
     });
   });
 
-  describe('template', () => {
-    beforeEach(() => {
-      vm = createComponent({});
+  describe('timeline header class', () => {
+    it('is empty string when timeframeItem year or month is less than current year or month', () => {
+      createComponent();
+
+      expect(findTimelineHeader().classes()).toStrictEqual(['item-label']);
     });
 
-    it('renders component container element with class `timeline-header-item`', () => {
-      expect(vm.$el.classList.contains('timeline-header-item')).toBeTruthy();
+    it('includes `label-dark label-bold` when current year and month is same as timeframeItem year and month', () => {
+      createComponent({
+        timeframeItem: new Date(),
+      });
+
+      expect(findTimelineHeader().classes()).toHaveLength(3);
+      expect(findTimelineHeader().classes()).toContain('label-dark');
+      expect(findTimelineHeader().classes()).toContain('label-bold');
     });
 
-    it('renders item label element class `item-label` and value as `timelineHeaderLabel`', () => {
-      const itemLabelEl = vm.$el.querySelector('.item-label');
+    it('includes `label-dark` when current year and month is less than timeframeItem year and month', () => {
+      const timeframeIndex = 2;
+      const timeframeItem = new Date(
+        mockTimeframeMonths[timeframeIndex].getFullYear(),
+        mockTimeframeMonths[timeframeIndex].getMonth() + 2,
+        1,
+      );
+      const currentYear = mockTimeframeMonths[timeframeIndex].getFullYear();
+      const currentMonth = mockTimeframeMonths[timeframeIndex].getMonth() + 1;
 
-      expect(itemLabelEl).not.toBeNull();
-      expect(itemLabelEl.innerText.trim()).toBe('2017 Nov');
+      jest.useFakeTimers({ legacyFakeTimers: false });
+      jest.setSystemTime(new Date(`${currentYear}-0${currentMonth}-01T00:00:00Z`));
+
+      createComponent({
+        timeframeIndex,
+        timeframeItem,
+      });
+
+      expect(findTimelineHeader().classes()).toHaveLength(2);
+      expect(findTimelineHeader().classes()).toContain('label-dark');
     });
+  });
+
+  it('renders component container element with class `timeline-header-item`', () => {
+    createComponent();
+    expect(wrapper.classes()).toContain('timeline-header-item');
+  });
+
+  it('renders item label element class `item-label`', () => {
+    createComponent();
+
+    const itemLabelEl = wrapper.find('.item-label');
+
+    expect(itemLabelEl.exists()).toBe(true);
   });
 });

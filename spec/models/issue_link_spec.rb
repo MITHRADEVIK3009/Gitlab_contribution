@@ -2,59 +2,31 @@
 
 require 'spec_helper'
 
-RSpec.describe IssueLink do
-  describe 'Associations' do
-    it { is_expected.to belong_to(:source).class_name('Issue') }
-    it { is_expected.to belong_to(:target).class_name('Issue') }
+RSpec.describe IssueLink, feature_category: :portfolio_management do
+  let_it_be(:project) { create(:project) }
+
+  it_behaves_like 'issuable link' do
+    let_it_be_with_reload(:issuable_link) { create(:issue_link) }
+    let_it_be(:issuable) { create(:issue, project: project) }
+    let_it_be(:issuable2) { create(:issue, project: project) }
+    let_it_be(:issuable3) { create(:issue, project: project) }
+    let(:issuable_class) { 'Issue' }
+    let(:issuable_link_factory) { :issue_link }
   end
 
-  describe 'link_type' do
-    it { is_expected.to define_enum_for(:link_type).with_values(relates_to: 0, blocks: 1) }
-
-    it 'provides the "related" as default link_type' do
-      expect(create(:issue_link).link_type).to eq 'relates_to'
-    end
+  describe '.issuable_type' do
+    it { expect(described_class.issuable_type).to eq(:issue) }
   end
 
-  describe 'Validation' do
-    subject { create :issue_link }
+  describe '.issuable_name' do
+    it { expect(described_class.issuable_name).to eq('issue') }
+  end
 
-    it { is_expected.to validate_presence_of(:source) }
-    it { is_expected.to validate_presence_of(:target) }
-    it do
-      is_expected.to validate_uniqueness_of(:source)
-                       .scoped_to(:target_id)
-                       .with_message(/already related/)
-    end
-
-    it 'is not valid if an opposite link already exists' do
-      issue_link = build(:issue_link, source: subject.target, target: subject.source)
-
-      expect(issue_link).to be_invalid
-      expect(issue_link.errors[:source]).to include('is already related to this issue')
-    end
-
-    context 'when it relates to itself' do
-      let(:issue) { create :issue }
-
-      context 'cannot be validated' do
-        it 'does not invalidate object with self relation error' do
-          issue_link = build :issue_link, source: issue, target: nil
-
-          issue_link.valid?
-
-          expect(issue_link.errors[:source]).to be_empty
-        end
-      end
-
-      context 'can be invalidated' do
-        it 'invalidates object' do
-          issue_link = build :issue_link, source: issue, target: issue
-
-          expect(issue_link).to be_invalid
-          expect(issue_link.errors[:source]).to include('cannot be related to itself')
-        end
-      end
-    end
+  it_behaves_like 'includes LinkableItem concern' do
+    let_it_be(:item) { create(:issue, project: project) }
+    let_it_be(:item1) { create(:issue, project: project) }
+    let_it_be(:item2) { create(:issue, project: project) }
+    let_it_be(:link_factory) { :issue_link }
+    let_it_be(:item_type) { 'issue' }
   end
 end

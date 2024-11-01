@@ -2,8 +2,9 @@
 
 require 'spec_helper'
 
-RSpec.describe API::Ci::Runner, :clean_gitlab_redis_shared_state do
-  let_it_be(:group) { create(:group, shared_runners_minutes_limit: 100) }
+RSpec.describe API::Ci::Runner, :clean_gitlab_redis_shared_state, feature_category: :runner do
+  let_it_be(:minutes_used) { 95 + Ci::Minutes::TrackLiveConsumptionService::CONSUMPTION_THRESHOLD.abs }
+  let_it_be(:group) { create(:group, :with_ci_minutes, ci_minutes_limit: 100, ci_minutes_used: minutes_used) }
   let_it_be(:project) { create(:project, :private, namespace: group, shared_runners_enabled: true) }
   let_it_be(:pipeline) { create(:ci_pipeline, project: project, ref: 'master') }
   let_it_be(:runner) { create(:ci_runner, :instance) }
@@ -24,47 +25,33 @@ RSpec.describe API::Ci::Runner, :clean_gitlab_redis_shared_state do
         pipeline: pipeline)
     end
 
-    let(:minutes_already_consumed) do
-      95 + Ci::Minutes::TrackLiveConsumptionService::CONSUMPTION_THRESHOLD.abs
-    end
-
-    let!(:statistics) do
-      create(:namespace_statistics,
-        namespace: group,
-        shared_runners_seconds: minutes_already_consumed.minutes)
-    end
-
-    it 'tracks CI minutes usage of running job' do
+    it 'tracks compute minutes usage of running job' do
       expect(Ci::Minutes::TrackLiveConsumptionService).to receive(:new).with(job).and_call_original
 
       update_job(state: 'running')
     end
 
-    context 'when CI minutes usage is exceeded' do
-      it 'drops the job' do
-        freeze_time do
-          Ci::Minutes::TrackLiveConsumptionService.new(job).time_last_tracked_consumption!(10.minutes.ago)
-          update_job(state: 'running')
+    context 'when compute minutes usage is exceeded' do
+      it 'drops the job', :freeze_time do
+        Ci::Minutes::TrackLiveConsumptionService.new(job).time_last_tracked_consumption!(10.minutes.ago)
+        update_job(state: 'running')
 
-          expect(response).to have_gitlab_http_status(:ok)
+        expect(response).to have_gitlab_http_status(:ok)
 
-          expect(job.reload).to be_failed
-          expect(job.failure_reason).to eq('ci_quota_exceeded')
-        end
+        expect(job.reload).to be_failed
+        expect(job.failure_reason).to eq('ci_quota_exceeded')
       end
     end
 
-    context 'when CI minutes usage is not exceeded' do
-      it 'does not drop the job' do
-        freeze_time do
-          Ci::Minutes::TrackLiveConsumptionService.new(job).time_last_tracked_consumption!(2.minutes.ago)
+    context 'when compute minutes usage is not exceeded' do
+      it 'does not drop the job', :freeze_time do
+        Ci::Minutes::TrackLiveConsumptionService.new(job).time_last_tracked_consumption!(2.minutes.ago)
 
-          update_job(state: 'running')
+        update_job(state: 'running')
 
-          expect(response).to have_gitlab_http_status(:ok)
+        expect(response).to have_gitlab_http_status(:ok)
 
-          expect(job.reload).to be_running
-        end
+        expect(job.reload).to be_running
       end
     end
 

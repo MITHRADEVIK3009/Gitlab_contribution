@@ -10,8 +10,9 @@
 
   height: $performance-bar-height;
   background: $black;
+  font-size: $gl-font-size-small;
   line-height: $performance-bar-height;
-  color: $gray-100;
+  color: $gray-50;
 
   select {
     width: 200px;
@@ -24,11 +25,21 @@
   select,
   input {
     color: inherit;
-    background-color: inherit;
+    background-color: rgba($white, 0.2);
+
+    &::placeholder {
+      color: rgba($white, 0.7);
+    }
   }
 
   option {
     color: initial;
+  }
+
+  // stylelint-disable-next-line gitlab/no-gl-class
+  .gl-link,
+  .gl-button {
+    color: $white;
   }
 
   &.disabled {
@@ -45,6 +56,11 @@
 
   &.development {
     background-color: $perf-bar-development;
+
+    // stylelint-disable-next-line gitlab/no-gl-class
+    .gl-dark & {
+      background-color: $red-950;
+    }
   }
 
   // UI Elements
@@ -67,7 +83,7 @@
     }
   }
 
-  .current-host.canary {
+  .canary {
     color: $perf-bar-canary-text;
   }
 
@@ -88,7 +104,6 @@
   }
 
   .view {
-    margin-right: 15px;
     flex-shrink: 0;
 
     &:last-child {
@@ -96,20 +111,19 @@
     }
   }
 
-  .css-truncate {
-    &.css-truncate-target,
-    .css-truncate-target {
-      display: inline-block;
-      max-width: 125px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      vertical-align: top;
-    }
+  .view-performance-container,
+  .view-reports-container {
+    margin-right: $gl-padding-24;
 
-    &.expandable:hover .css-truncate-target,
-    &.expandable:hover.css-truncate-target {
-      max-width: 10000px !important;
+    .view:not(:first-child) {
+      margin-right: 0;
+
+      &::before {
+        content: '•';
+        opacity: .5;
+        display: inline-block;
+        margin: 0 $gl-padding-8;
+      }
     }
   }
 
@@ -128,6 +142,3 @@
   color: $black;
 }
 
-html.with-performance-bar .nav-sidebar {
-  top: $header-height + $performance-bar-height;
-}

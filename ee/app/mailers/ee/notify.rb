@@ -10,9 +10,19 @@ module EE
     # See https://gitlab.com/gitlab-org/gitlab/issues/7846
     prepended do
       include ::Emails::Epics
+      include ::Emails::EnterpriseUsers
       include ::Emails::Requirements
       include ::Emails::UserCap
       include ::Emails::OncallRotation
+      include ::Emails::GroupMemberships
+      include ::Emails::MergeCommits
+      include ::Emails::ComplianceProjectFrameworks
+      include ::Emails::ComplianceViolations
+      include ::Emails::ComplianceStandards
+      include ::Emails::ComplianceFrameworks
+      include ::Emails::Okr
+      include ::Emails::CiRunnerUsageByProject
+      include ::Emails::BlockSeatOverages
     end
 
     attr_reader :group

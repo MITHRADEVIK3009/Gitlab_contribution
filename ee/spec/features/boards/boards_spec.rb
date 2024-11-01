@@ -2,10 +2,11 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Project issue boards', :js do
+RSpec.describe 'Project issue boards', :js, feature_category: :portfolio_management do
   include DragTo
 
-  let(:user) { create(:user) }
+  let_it_be(:user) { create(:user) }
+
   let(:project) { create(:project, :public) }
   let!(:board) { create(:board, project: project) }
   let(:milestone) { create(:milestone, title: "v2.2", project: project) }
@@ -27,51 +28,11 @@ RSpec.describe 'Project issue boards', :js do
       board_name = board.name
       new_board_name = board_name + '-Test'
 
-      click_button 'Edit board'
+      find_by_testid('boards-config-button').click
       fill_in 'board-new-name', with: new_board_name
       click_button 'Save changes'
 
       expect(page).to have_content new_board_name
-    end
-  end
-
-  context 'add list dropdown' do
-    let(:group) { create(:group) }
-    let(:project) { create(:project, :public, namespace: group) }
-
-    before do
-      stub_feature_flags(board_new_list: false)
-      project.add_maintainer(user)
-      group.add_reporter(user)
-      login_as(user)
-    end
-
-    it 'shows tabbed dropdown with labels list and assignees list' do
-      stub_licensed_features(board_assignee_lists: true)
-
-      visit_board_page
-
-      page.within('#js-add-list') do
-        page.find('.js-new-board-list').click
-        wait_for_requests
-        expect(page).to have_css('.dropdown-menu.dropdown-menu-tabs')
-        expect(page).to have_css('.js-tab-button-labels')
-        expect(page).to have_css('.js-tab-button-assignees')
-      end
-    end
-
-    it 'shows simple dropdown with only labels list' do
-      stub_licensed_features(board_assignee_lists: false)
-
-      visit_board_page
-
-      page.within('#js-add-list') do
-        page.find('.js-new-board-list').click
-        wait_for_requests
-        expect(page).to have_css('.dropdown-menu.js-tab-container-labels')
-        expect(page).to have_content('Create lists from labels. Issues with that label appear in that list.')
-        expect(page).not_to have_css('.js-tab-button-assignees')
-      end
     end
   end
 
@@ -81,18 +42,20 @@ RSpec.describe 'Project issue boards', :js do
         stub_licensed_features(swimlanes: true)
       end
 
-      it 'does not show Group by dropdown when user is not logged in' do
+      it 'does not show Epic swimlanes toggle when user is not logged in' do
         visit_board_page
 
         expect(page).to have_css('.filtered-search-block')
-        expect(page).not_to have_css('.board-swimlanes-toggle-wrapper')
+        page.find("[data-testid='board-options-dropdown'] button").click
+        expect(page).not_to have_css('[data-testid="epic-swimlanes-toggle-item"]')
       end
 
-      it 'shows Group by dropdown when user is logged in' do
+      it 'shows Epic swimlanes toggle when user is logged in' do
         login_as(user)
         visit_board_page
 
-        expect(page).to have_css('.board-swimlanes-toggle-wrapper')
+        page.find("[data-testid='board-options-dropdown'] button").click
+        expect(page).to have_css('[data-testid="epic-swimlanes-toggle-item"]')
       end
     end
 
@@ -101,19 +64,23 @@ RSpec.describe 'Project issue boards', :js do
         stub_licensed_features(swimlanes: false)
       end
 
-      it 'does not show Group by dropdown when user is not logged in' do
+      it 'does not show Epic swimlanes toggle when user is not logged in' do
         visit_board_page
 
         expect(page).to have_css('.filtered-search-block')
-        expect(page).not_to have_css('.board-swimlanes-toggle-wrapper')
+
+        page.find("[data-testid='board-options-dropdown'] button").click
+        expect(page).not_to have_css('[data-testid="epic-swimlanes-toggle-item"]')
       end
 
-      it 'does not show Group by dropdown when user is logged in' do
+      it 'does not show Epic swimlanes toggle when user is logged in' do
         login_as(user)
         visit_board_page
 
         expect(page).to have_css('.filtered-search-block')
-        expect(page).not_to have_css('.board-swimlanes-toggle-wrapper')
+
+        page.find("[data-testid='board-options-dropdown'] button").click
+        expect(page).not_to have_css('[data-testid="epic-swimlanes-toggle-item"]')
       end
     end
   end
@@ -121,8 +88,9 @@ RSpec.describe 'Project issue boards', :js do
   context 'total weight' do
     let!(:label) { create(:label, project: project, name: 'Label 1') }
     let!(:list) { create(:list, board: board, label: label, position: 0) }
-    let!(:issue) { create(:issue, project: project, weight: 3) }
-    let!(:issue_2) { create(:issue, project: project, weight: 2) }
+    let!(:issue) { create(:issue, project: project, weight: 3, relative_position: 2) }
+    let!(:issue_2) { create(:issue, project: project, weight: 2, relative_position: 1) }
+    let!(:issue_3) { create(:issue, project: project, relative_position: 3) }
 
     before do
       project.add_developer(user)
@@ -140,15 +108,39 @@ RSpec.describe 'Project issue boards', :js do
       from = board.lists.first
       to = list
 
-      drag_to(selector: '.board-list',
-              scrollable: '#board-app',
-              list_from_index: 0,
-              from_index: 0,
-              to_index: 0,
-              list_to_index: 1)
+      expect(list_weight_badge(from)).to have_content('3 5', exact: true)
+      expect(list_weight_badge(to)).to have_content('0 0', exact: true)
+
+      drag_to(
+        selector: '.board-list',
+        scrollable: '#board-app',
+        list_from_index: 0,
+        from_index: 0,
+        to_index: 0,
+        list_to_index: 1
+      )
 
       expect(card_weight_badge(from)).to have_content('3')
       expect(card_weight_badge(to)).to have_content('2')
+      expect(list_weight_badge(from)).to have_content('2 3', exact: true)
+      expect(list_weight_badge(to)).to have_content('1 2', exact: true)
+    end
+
+    it 'maintains weight if null when moving to list' do
+      from = board.lists.first
+      to = list
+
+      drag_to(
+        selector: '.board-list',
+        scrollable: '#board-app',
+        list_from_index: 0,
+        from_index: 1,
+        to_index: 0,
+        list_to_index: 1
+      )
+
+      expect(card_weight_badge(from)).to have_content('2')
+      expect(card_weight_badge(to)).to have_content('3')
     end
 
     context 'unlicensed' do
@@ -158,12 +150,12 @@ RSpec.describe 'Project issue boards', :js do
       end
 
       it 'hides weight' do
-        expect(page).not_to have_text('2 issues')
+        expect(page).not_to have_text('3 issues')
 
         backlog = board.lists.first
         list_weight_badge(backlog).hover
 
-        expect(page).to have_text('2 issues')
+        expect(page).to have_text('3 issues')
       end
     end
   end
@@ -185,9 +177,9 @@ RSpec.describe 'Project issue boards', :js do
         let(:total_development_issues) { "1" }
 
         it 'displays issue and max issue size' do
-          page.within(find(".board:nth-child(2)")) do
-            expect(page.find('[data-testid="board-items-count"]')).to have_text(total_development_issues)
-            expect(page.find('.js-max-issue-size')).to have_text(max_issue_count)
+          page.within("[data-testid='board-list']:nth-child(2)") do
+            expect(find_by_testid('board-items-count')).to have_text(total_development_issues)
+            expect(page.find('.max-issue-size')).to have_text(max_issue_count)
           end
         end
       end
@@ -210,14 +202,16 @@ RSpec.describe 'Project issue boards', :js do
       end
 
       it 'shows the list settings button' do
-        expect(page).to have_selector(:button, "List settings")
+        page.within(find("[data-testid='board-list']:nth-child(2)")) do
+          expect(page).to have_selector(:button, "Edit list settings")
+        end
         expect(page).not_to have_selector(".js-board-settings-sidebar")
       end
 
       context 'when settings button is clicked' do
         it 'shows the board list settings sidebar' do
-          page.within(find(".board:nth-child(2)")) do
-            click_button('List settings')
+          page.within(find("[data-testid='board-list']:nth-child(2)")) do
+            click_button('Edit list settings')
           end
 
           expect(page.find('.js-board-settings-sidebar').find('.gl-label-text')).to have_text("Brount")
@@ -226,8 +220,8 @@ RSpec.describe 'Project issue boards', :js do
 
       context 'when boards setting sidebar is open' do
         before do
-          page.within(find(".board:nth-child(2)")) do
-            click_button('List settings')
+          page.within(find("[data-testid='board-list']:nth-child(2)")) do
+            click_button('Edit list settings')
           end
         end
 
@@ -247,11 +241,11 @@ RSpec.describe 'Project issue boards', :js do
           end
 
           it "sets max issue count to zero" do
-            page.find('.js-remove-limit').click
+            click_button _('Remove limit')
 
             wait_for_requests
 
-            expect(page.find('.js-wip-limit')).to have_text("None")
+            expect(find_by_testid('wip-limit')).to have_text("None")
           end
         end
 
@@ -271,11 +265,11 @@ RSpec.describe 'Project issue boards', :js do
 
             wait_for_requests
 
-            page.within(find(".board:nth-child(2)")) do
-              click_button('List settings')
+            page.within(find("[data-testid='board-list']:nth-child(2)")) do
+              click_button('Edit list settings')
             end
 
-            expect(page.find('.js-wip-limit')).to have_text(max_issue_count)
+            expect(find_by_testid('wip-limit')).to have_text(max_issue_count)
           end
         end
 
@@ -293,7 +287,7 @@ RSpec.describe 'Project issue boards', :js do
 
             wait_for_requests
 
-            expect(page.find('.js-wip-limit')).to have_text(max_issue_count)
+            expect(find_by_testid('wip-limit')).to have_text(max_issue_count)
           end
 
           context "When user sets max issue count to 0" do
@@ -310,7 +304,7 @@ RSpec.describe 'Project issue boards', :js do
 
               wait_for_requests
 
-              expect(page.find('.js-wip-limit')).to have_text("None")
+              expect(find_by_testid('wip-limit')).to have_text("None")
             end
           end
         end
@@ -325,7 +319,7 @@ RSpec.describe 'Project issue boards', :js do
 
             wait_for_requests
 
-            expect(page.find('.js-wip-limit')).to have_text(1)
+            expect(find_by_testid('wip-limit')).to have_text(1)
           end
         end
       end
@@ -338,18 +332,55 @@ RSpec.describe 'Project issue boards', :js do
       end
 
       it 'does not show the list settings button' do
-        expect(page).to have_no_selector(:button, "List settings")
+        expect(page).to have_no_selector(:button, "Edit list settings")
         expect(page).not_to have_selector(".js-board-settings-sidebar")
       end
     end
   end
 
+  context 'blocking issues' do
+    let_it_be(:user) { create(:user) }
+    let_it_be(:project) { create(:project, :public) }
+    let_it_be(:issue1) { create(:issue, project: project, title: 'Blocked issue') }
+    let_it_be(:issue2) { create(:issue, project: project, title: 'Blocking issue') }
+
+    before_all do
+      create(:issue_link, source: issue2, target: issue1, link_type: IssueLink::TYPE_BLOCKS)
+      project.add_developer(user)
+    end
+
+    before do
+      login_as(user)
+      visit_board_page
+    end
+
+    it 'displays blocked icon on blocked issue card displayed info on hover' do
+      page.within(find('[data-testid="board-list"]:nth-child(1)')) do
+        page.within(first('.board-card')) do
+          expect(page).to have_content(issue1.title)
+          expect(page).to have_selector('[data-testid="issuable-blocked-icon"]')
+
+          find_by_testid('issuable-blocked-icon').hover
+        end
+      end
+
+      page.within(find('.gl-popover')) do
+        expect(page).to have_content('Blocked by 1 issue')
+        expect(page).to have_content(issue2.title)
+      end
+    end
+  end
+
   def list_weight_badge(list)
-    find(".board[data-id='gid://gitlab/List/#{list.id}'] [data-testid='issue-count-badge']")
+    within("[data-testid='board-list'][data-list-id='gid://gitlab/List/#{list.id}']") do
+      find_by_testid('issue-count-badge')
+    end
   end
 
   def card_weight_badge(list)
-    find(".board[data-id='gid://gitlab/List/#{list.id}'] [data-testid='board-card-weight']")
+    within("[data-testid='board-list'][data-list-id='gid://gitlab/List/#{list.id}']") do
+      find_by_testid('board-card-weight')
+    end
   end
 
   def visit_board_page

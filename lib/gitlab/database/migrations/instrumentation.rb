@@ -4,50 +4,54 @@ module Gitlab
   module Database
     module Migrations
       class Instrumentation
-        RESULT_DIR = Rails.root.join('tmp', 'migration-testing').freeze
         STATS_FILENAME = 'migration-stats.json'
 
-        attr_reader :observations
-
-        def initialize(observers = ::Gitlab::Database::Migrations::Observers.all_observers)
-          @observers = observers
-          @observations = []
+        def initialize(result_dir:, observer_classes: ::Gitlab::Database::Migrations::Observers.all_observers)
+          @observer_classes = observer_classes
+          @result_dir = result_dir
         end
 
-        def observe(migration, &block)
-          observation = Observation.new(migration)
+        def observe(version:, name:, connection:, meta: {}, &block)
+          observation = Observation.new(version: version, name: name, success: false, meta: meta)
+
+          per_migration_result_dir = File.join(@result_dir, name)
+
+          FileUtils.mkdir_p(per_migration_result_dir)
+
+          observers = observer_classes.map { |c| c.new(observation, per_migration_result_dir, connection) }
+
+          on_each_observer(observers) { |observer| observer.before }
+
+          start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
+          yield
+
           observation.success = true
 
-          exception = nil
-
-          on_each_observer { |observer| observer.before }
-
-          observation.walltime = Benchmark.realtime do
-            yield
-          rescue StandardError => e
-            exception = e
-            observation.success = false
-          end
-
-          on_each_observer { |observer| observer.after }
-          on_each_observer { |observer| observer.record(observation) }
-
-          record_observation(observation)
-
-          raise exception if exception
-
           observation
+        rescue StandardError => error
+          observation.error_message = error.message
+
+          raise
+        ensure
+          observation.walltime = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start
+
+          on_each_observer(observers) { |observer| observer.after }
+          on_each_observer(observers) { |observer| observer.record }
+
+          record_observation(observation, destination_dir: per_migration_result_dir)
         end
 
         private
 
-        attr_reader :observers
+        attr_reader :observer_classes
 
-        def record_observation(observation)
-          @observations << observation
+        def record_observation(observation, destination_dir:)
+          stats_file_location = File.join(destination_dir, STATS_FILENAME)
+          File.write(stats_file_location, observation.to_json)
         end
 
-        def on_each_observer(&block)
+        def on_each_observer(observers, &block)
           observers.each do |observer|
             yield observer
           rescue StandardError => e

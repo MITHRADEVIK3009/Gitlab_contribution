@@ -7,11 +7,13 @@ module Banzai
       # similar functionality in reference filtering.
       class AbstractReferenceFilter < ReferenceFilter
         include CrossProjectReference
+        prepend Concerns::TimeoutFilterHandler
+        prepend Concerns::PipelineTimingCheck
 
         def initialize(doc, context = nil, result = nil)
           super
 
-          @reference_cache = ReferenceCache.new(self, context)
+          @reference_cache = ReferenceCache.new(self, context, result)
         end
 
         # REFERENCE_PLACEHOLDER is used for re-escaping HTML text except found
@@ -20,7 +22,7 @@ module Banzai
         # transitory value (it never gets saved) we can initialize once, and it
         # doesn't matter if it changes on a restart.
         REFERENCE_PLACEHOLDER = "_reference_#{SecureRandom.hex(16)}_"
-        REFERENCE_PLACEHOLDER_PATTERN = %r{#{REFERENCE_PLACEHOLDER}(\d+)}.freeze
+        REFERENCE_PLACEHOLDER_PATTERN = %r{#{REFERENCE_PLACEHOLDER}(\d+)}
 
         # Public: Find references in text (like `!123` for merge requests)
         #
@@ -36,11 +38,12 @@ module Banzai
         #
         # Returns a String replaced with the return of the block.
         def references_in(text, pattern = object_class.reference_pattern)
-          text.gsub(pattern) do |match|
-            if ident = identifier($~)
-              yield match, ident, $~[:project], $~[:namespace], $~
+          Gitlab::Utils::Gsub.gsub_with_limit(text, pattern, limit: Banzai::Filter::FILTER_ITEM_LIMIT) do |match_data|
+            if ident = identifier(match_data)
+              yield match_data[0], ident, match_data.named_captures['project'], match_data.named_captures['namespace'],
+                match_data
             else
-              match
+              match_data[0]
             end
           end
         end
@@ -118,7 +121,7 @@ module Banzai
         def call
           return doc unless project || group || user
 
-          reference_cache.load_reference_cache(nodes) if respond_to?(:parent_records)
+          reference_cache.load_reference_cache(nodes) if respond_to?(:parent_records) && nodes.present?
 
           ref_pattern = object_reference_pattern
           link_pattern = object_class.link_reference_pattern
@@ -138,7 +141,7 @@ module Banzai
               yield_valid_link(node) do |link, inner_html|
                 if ref_pattern && link =~ ref_pattern_anchor
                   replace_link_node_with_href(node, index, link) do
-                    object_link_filter(link, ref_pattern, link_content: inner_html)
+                    object_link_filter(link, ref_pattern_anchor, link_content: inner_html)
                   end
 
                   next
@@ -148,15 +151,15 @@ module Banzai
 
                 if link == inner_html && inner_html =~ link_pattern_start
                   replace_link_node_with_text(node, index) do
-                    object_link_filter(inner_html, link_pattern, link_reference: true)
+                    object_link_filter(inner_html, link_pattern_start, link_reference: true)
                   end
 
                   next
                 end
 
-                if link =~ link_pattern_anchor
+                if link_pattern_anchor.match?(link)
                   replace_link_node_with_href(node, index, link) do
-                    object_link_filter(link, link_pattern, link_content: inner_html, link_reference: true)
+                    object_link_filter(link, link_pattern_anchor, link_content: inner_html, link_reference: true)
                   end
 
                   next
@@ -183,8 +186,10 @@ module Banzai
           references_in(text, pattern) do |match, id, project_ref, namespace_ref, matches|
             parent_path = if parent_type == :group
                             reference_cache.full_group_path(namespace_ref)
+                          elsif parent_type == :namespace
+                            reference_cache.full_namespace_path(matches)
                           else
-                            reference_cache.full_project_path(namespace_ref, project_ref)
+                            reference_cache.full_project_path(namespace_ref, project_ref, matches)
                           end
 
             parent = from_ref_cached(parent_path)
@@ -202,9 +207,16 @@ module Banzai
               title = object_link_title(object, matches)
               klass = reference_class(object_sym)
 
-              data_attributes = data_attributes_for(link_content || match, parent, object,
-                                                    link_content: !!link_content,
-                                                    link_reference: link_reference)
+              data_attributes = data_attributes_for(
+                link_content || match,
+                parent,
+                object,
+                link_content: !!link_content,
+                link_reference: link_reference
+              )
+              data_attributes[:reference_format] = matches[:format] if matches.names.include?("format")
+              data_attributes.merge!(additional_object_attributes(object))
+
               data = data_attribute(data_attributes)
 
               url =
@@ -213,6 +225,8 @@ module Banzai
                 else
                   url_for_object_cached(object, parent)
                 end
+
+              url.chomp!(matches[:format]) if matches.names.include?("format")
 
               content = link_content || object_link_text(object, matches)
 
@@ -232,15 +246,21 @@ module Banzai
         end
 
         def data_attributes_for(text, parent, object, link_content: false, link_reference: false)
-          object_parent_type = parent.is_a?(Group) ? :group : :project
+          parent_id = case parent
+                      when Group
+                        { group: parent.id, namespace: parent.id }
+                      when Project
+                        { project: parent.id }
+                      when Namespaces::ProjectNamespace
+                        { namespace: parent.id, project: parent.project.id }
+                      end
 
           {
-            original:             escape_html_entities(text),
-            link:                 link_content,
-            link_reference:       link_reference,
-            object_parent_type => parent.id,
-            object_sym =>         object.id
-          }
+            original: escape_html_entities(text),
+            link: link_content,
+            link_reference: link_reference,
+            object_sym => object.id
+          }.merge(parent_id)
         end
 
         def object_link_text_extras(object, matches)
@@ -289,6 +309,10 @@ module Banzai
           escaped.gsub(REFERENCE_PLACEHOLDER_PATTERN) do |match|
             placeholder_data[Regexp.last_match(1).to_i]
           end
+        end
+
+        def additional_object_attributes(object)
+          {}
         end
       end
     end

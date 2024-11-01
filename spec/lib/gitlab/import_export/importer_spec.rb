@@ -6,8 +6,8 @@ RSpec.describe Gitlab::ImportExport::Importer do
   let(:user) { create(:user) }
   let(:test_path) { "#{Dir.tmpdir}/importer_spec" }
   let(:shared) { project.import_export_shared }
-  let(:project) { create(:project) }
   let(:import_file) { fixture_file_upload('spec/features/projects/import_export/test_project_export.tar.gz') }
+  let(:project) { create(:project, creator: user) }
 
   subject(:importer) { described_class.new(project) }
 
@@ -17,7 +17,7 @@ RSpec.describe Gitlab::ImportExport::Importer do
     stub_uploads_object_storage(FileUploader)
 
     FileUtils.mkdir_p(shared.export_path)
-    ImportExportUpload.create(project: project, import_file: import_file)
+    ImportExportUpload.create!(project: project, import_file: import_file, user: user)
     allow(FileUtils).to receive(:rm_rf).and_call_original
   end
 
@@ -80,7 +80,7 @@ RSpec.describe Gitlab::ImportExport::Importer do
 
       context 'with sample_data_template' do
         it 'initializes the Sample::TreeRestorer' do
-          project.create_or_update_import_data(data: { sample_data: true })
+          project.build_or_assign_import_data(data: { sample_data: true })
 
           expect(Gitlab::ImportExport::Project::Sample::TreeRestorer).to receive(:new).and_call_original
 
@@ -101,7 +101,7 @@ RSpec.describe Gitlab::ImportExport::Importer do
 
         importer.execute
 
-        expect(project.import_export_upload.import_file&.file).to be_nil
+        expect(project.import_export_upload_by_user(user).import_file&.file).to be_nil
       end
 
       it 'removes tmp files' do
@@ -112,7 +112,7 @@ RSpec.describe Gitlab::ImportExport::Importer do
       end
 
       it 'sets the correct visibility_level when visibility level is a string' do
-        project.create_or_update_import_data(
+        project.build_or_assign_import_data(
           data: { override_params: { visibility_level: Gitlab::VisibilityLevel::PRIVATE.to_s } }
         )
 

@@ -11,9 +11,11 @@ import { GlFormGroup, GlFormInput } from '../stubs';
 describe('SharedForm', () => {
   let wrapper;
   const defaultPropsData = {
-    groupEditPath: 'group-1',
-    pipelineConfigurationFullPathEnabled: true,
     submitButtonText: 'Save changes',
+  };
+  const defaultProvideData = {
+    pipelineConfigurationFullPathEnabled: true,
+    pipelineConfigurationEnabled: true,
   };
 
   const findForm = () => wrapper.findComponent(GlForm);
@@ -28,12 +30,20 @@ describe('SharedForm', () => {
   const findColorPicker = () => wrapper.findComponent(ColorPicker);
   const findSubmitBtn = () => wrapper.find('[data-testid="submit-btn"]');
   const findCancelBtn = () => wrapper.find('[data-testid="cancel-btn"]');
+  const findDisabledPopover = () =>
+    wrapper.find('[data-testid="disabled-pipeline-configuration-input-popover"]');
+  const findDisabledPipelineConfigurationGroup = () =>
+    wrapper.find('[data-testid="disabled-pipeline-configuration-input-group"]');
 
-  function createComponent(props = {}) {
+  function createComponent(props = {}, provide = {}) {
     return shallowMount(SharedForm, {
       propsData: {
         ...defaultPropsData,
         ...props,
+      },
+      provide: {
+        ...defaultProvideData,
+        ...provide,
       },
       stubs: {
         GlFormGroup,
@@ -47,26 +57,17 @@ describe('SharedForm', () => {
     gon.suggested_label_colors = suggestedLabelColors;
   });
 
-  afterEach(() => {
-    wrapper.destroy();
-  });
-
   describe('Fields', () => {
     it('shows the correct input and button fields', () => {
       wrapper = createComponent();
 
-      expect(findNameInput()).toExist();
-      expect(findDescriptionInput()).toExist();
-      expect(findPipelineConfigurationInput()).toExist();
-      expect(findColorPicker()).toExist();
-      expect(findSubmitBtn()).toExist();
-      expect(findCancelBtn()).toExist();
-    });
-
-    it('shows the name input description', () => {
-      wrapper = createComponent();
-
-      expect(findNameGroup().text()).toContain('Use :: to create a scoped set (eg. SOX::AWS)');
+      expect(findNameInput().exists()).toBe(true);
+      expect(findDescriptionInput().exists()).toBe(true);
+      expect(findPipelineConfigurationInput().exists()).toBe(true);
+      expect(findColorPicker().exists()).toBe(true);
+      expect(findSubmitBtn().exists()).toBe(true);
+      expect(findCancelBtn().exists()).toBe(true);
+      expect(findDisabledPipelineConfigurationGroup().exists()).toBe(false);
     });
 
     it('sets the submit button text from the property', () => {
@@ -78,11 +79,19 @@ describe('SharedForm', () => {
     it.each([true, false])(
       'renders the pipeline configuration correctly when enabled is %s',
       (enabled) => {
-        wrapper = createComponent({ pipelineConfigurationFullPathEnabled: enabled });
+        wrapper = createComponent({}, { pipelineConfigurationFullPathEnabled: enabled });
 
         expect(findPipelineConfigurationGroup().exists()).toBe(enabled);
       },
     );
+
+    describe('When pipeline configuration is not enabled', () => {
+      it('renders disabled pipeline configuration input', () => {
+        wrapper = createComponent({}, { pipelineConfigurationEnabled: false });
+
+        expect(findDisabledPopover().exists()).toBe(true);
+      });
+    });
   });
 
   describe('Validation', () => {
@@ -112,8 +121,8 @@ describe('SharedForm', () => {
 
     it.each`
       pipelineConfigurationFullPath | message
-      ${'foobar'}                   | ${'Invalid format: it should follow the format [PATH].y(a)ml@[GROUP]/[PROJECT]'}
-      ${'foo.yml@bar/baz'}          | ${'Could not find this configuration location, please try a different location'}
+      ${'foobar'}                   | ${'Invalid format'}
+      ${'foo.yml@bar/baz'}          | ${'Configuration not found'}
     `(
       'sets the correct invalid message to the group',
       async ({ pipelineConfigurationFullPath, message }) => {
@@ -188,7 +197,7 @@ describe('SharedForm', () => {
 
         await waitForPromises();
 
-        expect(findSubmitBtn().attributes('disabled')).toBe(disabled);
+        expect(findSubmitBtn().attributes().disabled).toBe(disabled);
       },
     );
   });
@@ -242,6 +251,16 @@ describe('SharedForm', () => {
        * https://gitlab.com/gitlab-org/gitlab/-/merge_requests/56013#note_524874122
        */
       expect(Utils.fetchPipelineConfigurationFileExists).toHaveBeenCalledWith('foo.yaml@bar/baz');
+    });
+  });
+
+  describe('on cancelling', () => {
+    it('should emit a cancel event', () => {
+      wrapper = createComponent();
+
+      findCancelBtn().vm.$emit('click', new MouseEvent('click'));
+
+      expect(wrapper.emitted('cancel')).toHaveLength(1);
     });
   });
 });

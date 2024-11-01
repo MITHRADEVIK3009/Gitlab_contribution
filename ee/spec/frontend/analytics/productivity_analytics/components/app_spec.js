@@ -1,30 +1,27 @@
-import {
-  GlEmptyState,
-  GlLoadingIcon,
-  GlDropdown,
-  GlDropdownItem,
-  GlButton,
-  GlAlert,
-} from '@gitlab/ui';
+import { GlEmptyState, GlLoadingIcon, GlCollapsibleListbox, GlButton, GlAlert } from '@gitlab/ui';
 import { GlColumnChart } from '@gitlab/ui/dist/charts';
-import { createLocalVue, shallowMount } from '@vue/test-utils';
+import { shallowMount } from '@vue/test-utils';
 import axios from 'axios';
 import MockAdapter from 'axios-mock-adapter';
+import Vue, { nextTick } from 'vue';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
+import UrlSync from '~/vue_shared/components/url_sync.vue';
 import ProductivityApp from 'ee/analytics/productivity_analytics/components/app.vue';
 import MetricChart from 'ee/analytics/productivity_analytics/components/metric_chart.vue';
 import MergeRequestTable from 'ee/analytics/productivity_analytics/components/mr_table.vue';
 import { chartKeys } from 'ee/analytics/productivity_analytics/constants';
 import { getStoreConfig } from 'ee/analytics/productivity_analytics/store';
 import Scatterplot from 'ee/analytics/shared/components/scatterplot.vue';
-import UrlSyncMixin from 'ee/analytics/shared/mixins/url_sync_mixin';
 import { TEST_HOST } from 'helpers/test_constants';
-import * as commonUtils from '~/lib/utils/common_utils';
-import httpStatusCodes from '~/lib/utils/http_status';
-import * as urlUtils from '~/lib/utils/url_utility';
+import {
+  HTTP_STATUS_FORBIDDEN,
+  HTTP_STATUS_INTERNAL_SERVER_ERROR,
+  HTTP_STATUS_OK,
+} from '~/lib/utils/http_status';
+import { mockFilters } from '../mock_data';
 
-const localVue = createLocalVue();
-localVue.use(Vuex);
+Vue.use(Vuex);
 
 describe('ProductivityApp component', () => {
   let wrapper;
@@ -75,9 +72,7 @@ describe('ProductivityApp component', () => {
       },
     });
     wrapper = shallowMount(ProductivityApp, {
-      localVue,
       store: mockStore,
-      mixins: [UrlSyncMixin],
       propsData: {
         ...propsData,
         ...props,
@@ -94,27 +89,26 @@ describe('ProductivityApp component', () => {
   });
 
   afterEach(() => {
-    wrapper.destroy();
     mock.restore();
   });
 
-  const findMainMetricChart = () => wrapper.find({ ref: 'mainChart' });
-  const findClearFilterButton = () => wrapper.find({ ref: 'clearChartFiltersBtn' });
-  const findSecondaryChartsSection = () => wrapper.find({ ref: 'secondaryCharts' });
-  const findTimeBasedMetricChart = () => wrapper.find({ ref: 'timeBasedChart' });
-  const findCommitBasedMetricChart = () => wrapper.find({ ref: 'commitBasedChart' });
-  const findScatterplotMetricChart = () => wrapper.find({ ref: 'scatterplot' });
+  const findMainMetricChart = () => wrapper.findComponent({ ref: 'mainChart' });
+  const findClearFilterButton = () => wrapper.findComponent({ ref: 'clearChartFiltersBtn' });
+  const findSecondaryChartsSection = () => wrapper.findComponent({ ref: 'secondaryCharts' });
+  const findTimeBasedMetricChart = () => wrapper.findComponent({ ref: 'timeBasedChart' });
+  const findCommitBasedMetricChart = () => wrapper.findComponent({ ref: 'commitBasedChart' });
+  const findScatterplotMetricChart = () => wrapper.findComponent({ ref: 'scatterplot' });
   const findMrTableSortSection = () => wrapper.find('.js-mr-table-sort');
-  const findSortFieldDropdown = () => findMrTableSortSection().find(GlDropdown);
-  const findSortOrderToggle = () => findMrTableSortSection().find(GlButton);
+  const findSortFieldDropdown = () => findMrTableSortSection().findComponent(GlCollapsibleListbox);
+  const findSortOrderToggle = () => findMrTableSortSection().findComponent(GlButton);
   const findMrTableSection = () => wrapper.find('.js-mr-table');
-  const findMrTable = () => findMrTableSection().find(MergeRequestTable);
+  const findMrTable = () => findMrTableSection().findComponent(MergeRequestTable);
 
   describe('template', () => {
     describe('without a group being selected', () => {
       it('renders the empty state illustration', () => {
         createComponent();
-        const emptyState = wrapper.find(GlEmptyState);
+        const emptyState = wrapper.findComponent(GlEmptyState);
         expect(emptyState.exists()).toBe(true);
 
         expect(emptyState.props('svgPath')).toBe(propsData.emptyStateSvgPath);
@@ -131,22 +125,22 @@ describe('ProductivityApp component', () => {
           },
         });
         mockStore.dispatch('filters/setGroupNamespace', 'gitlab-org');
-        mock.onGet(mockStore.state.endpoint).replyOnce(200);
+        mock.onGet(mockStore.state.endpoint).replyOnce(HTTP_STATUS_OK);
       });
 
       describe('user has no access to the group', () => {
         beforeEach(() => {
           createComponent();
-          const error = { response: { status: 403 } };
+          const error = { response: { status: HTTP_STATUS_FORBIDDEN } };
           mockStore.dispatch('charts/receiveChartDataError', {
             chartKey: chartKeys.main,
             error,
           });
-          mockStore.state.charts.charts[chartKeys.main].errorCode = 403;
+          mockStore.state.charts.charts[chartKeys.main].errorCode = HTTP_STATUS_FORBIDDEN;
         });
 
         it('renders the no access illustration', () => {
-          const emptyState = wrapper.find(GlEmptyState);
+          const emptyState = wrapper.findComponent(GlEmptyState);
           expect(emptyState.exists()).toBe(true);
 
           expect(emptyState.props('svgPath')).toBe(propsData.noAccessSvgPath);
@@ -154,10 +148,10 @@ describe('ProductivityApp component', () => {
       });
 
       describe('user has access to the group', () => {
-        beforeEach(() => {
+        beforeEach(async () => {
           mockStore.state.charts.charts[chartKeys.main].errorCode = null;
 
-          return wrapper.vm.$nextTick();
+          await nextTick();
         });
 
         describe('when the main chart is loading', () => {
@@ -215,7 +209,9 @@ describe('ProductivityApp component', () => {
                   },
                 };
 
-                findMainMetricChart().find(GlColumnChart).vm.$emit('chartItemClicked', data);
+                findMainMetricChart()
+                  .findComponent(GlColumnChart)
+                  .vm.$emit('chartItemClicked', data);
               });
 
               it('dispatches updateSelectedItems action', () => {
@@ -304,10 +300,10 @@ describe('ProductivityApp component', () => {
                   });
 
                   describe('when the user changes the metric', () => {
-                    beforeEach(() => {
+                    beforeEach(async () => {
                       jest.spyOn(mockStore, 'dispatch');
                       findCommitBasedMetricChart().vm.$emit('metricTypeChange', 'loc_per_commit');
-                      return wrapper.vm.$nextTick();
+                      await nextTick();
                     });
 
                     it('should call setMetricType  when `metricTypeChange` is emitted on the metric chart', () => {
@@ -318,7 +314,7 @@ describe('ProductivityApp component', () => {
                     });
 
                     it("should update the chart's x axis label", () => {
-                      const columnChart = findCommitBasedMetricChart().find(GlColumnChart);
+                      const columnChart = findCommitBasedMetricChart().findComponent(GlColumnChart);
                       expect(columnChart.props('xAxisTitle')).toBe('Number of LOCs per commit');
                     });
                   });
@@ -356,10 +352,10 @@ describe('ProductivityApp component', () => {
                   });
 
                   describe('when the user changes the metric', () => {
-                    beforeEach(() => {
+                    beforeEach(async () => {
                       jest.spyOn(mockStore, 'dispatch');
                       findScatterplotMetricChart().vm.$emit('metricTypeChange', 'loc_per_commit');
-                      return wrapper.vm.$nextTick();
+                      await nextTick();
                     });
 
                     it('should call setMetricType  when `metricTypeChange` is emitted on the metric chart', () => {
@@ -370,7 +366,7 @@ describe('ProductivityApp component', () => {
                     });
 
                     it("should update the chart's y axis label", () => {
-                      const scatterplot = findScatterplotMetricChart().find(Scatterplot);
+                      const scatterplot = findScatterplotMetricChart().findComponent(Scatterplot);
                       expect(scatterplot.props('yAxisTitle')).toBe('Number of LOCs per commit');
                     });
                   });
@@ -385,7 +381,7 @@ describe('ProductivityApp component', () => {
                 });
 
                 it('renders a loading indicator', () => {
-                  expect(findMrTableSection().find(GlLoadingIcon).exists()).toBe(true);
+                  expect(findMrTableSection().findComponent(GlLoadingIcon).exists()).toBe(true);
                 });
               });
 
@@ -403,10 +399,10 @@ describe('ProductivityApp component', () => {
                   });
 
                   it('doesn’t render a "no data" message', () => {
-                    expect(findMrTableSection().find(GlAlert).exists()).toBe(false);
+                    expect(findMrTableSection().findComponent(GlAlert).exists()).toBe(false);
                   });
 
-                  it('should change the column metric', async () => {
+                  it('should change the column metric', () => {
                     findMrTable().vm.$emit('columnMetricChange', 'time_to_first_comment');
                     const { calls } = tableActionSpies.setColumnMetric.mock;
                     expect(calls[calls.length - 1][1]).toBe('time_to_first_comment');
@@ -426,7 +422,7 @@ describe('ProductivityApp component', () => {
                     });
 
                     it('should change the sort field', () => {
-                      findSortFieldDropdown().findAll(GlDropdownItem).at(0).vm.$emit('click');
+                      findSortFieldDropdown().vm.$emit('select');
 
                       expect(tableActionSpies.setSortField).toHaveBeenCalled();
                     });
@@ -447,7 +443,7 @@ describe('ProductivityApp component', () => {
                   });
 
                   it('renders a "no data" message', () => {
-                    expect(findMrTableSection().find(GlAlert).exists()).toBe(true);
+                    expect(findMrTableSection().findComponent(GlAlert).exists()).toBe(true);
                   });
 
                   it('doesn`t render the MR table', () => {
@@ -501,7 +497,7 @@ describe('ProductivityApp component', () => {
               });
               mockStore.dispatch('charts/receiveChartDataError', {
                 chartKey: chartKeys.main,
-                error: { response: { status: httpStatusCodes.INTERNAL_SERVER_ERROR } },
+                error: { response: { status: HTTP_STATUS_INTERNAL_SERVER_ERROR } },
               });
             });
 
@@ -511,7 +507,7 @@ describe('ProductivityApp component', () => {
 
             it('passes a 500 status code to the metric chart', () => {
               expect(findMainMetricChart().props('errorCode')).toBe(
-                httpStatusCodes.INTERNAL_SERVER_ERROR,
+                HTTP_STATUS_INTERNAL_SERVER_ERROR,
               );
             });
 
@@ -535,6 +531,9 @@ describe('ProductivityApp component', () => {
       author_username: null,
       milestone_title: null,
       label_name: [],
+      'not[author_username]': null,
+      'not[milestone_title]': null,
+      'not[label_name]': [],
     };
 
     const defaultResults = {
@@ -545,17 +544,17 @@ describe('ProductivityApp component', () => {
       'label_name[]': [],
       author_username: null,
       milestone_title: null,
+      'not[author_username]': null,
+      'not[milestone_title]': null,
+      'not[label_name][]': [],
     };
 
     const shouldSetUrlParams = (result) => {
-      expect(urlUtils.setUrlParams).toHaveBeenCalledWith(result, window.location.href, true);
-      expect(commonUtils.historyPushState).toHaveBeenCalled();
+      const urlSync = wrapper.findComponent(UrlSync);
+      expect(urlSync.props('query')).toStrictEqual(result);
     };
 
     beforeEach(() => {
-      commonUtils.historyPushState = jest.fn();
-      urlUtils.setUrlParams = jest.fn();
-
       createComponent();
       mockStore.dispatch('filters/setInitialData', {
         skipFetch: true,
@@ -570,39 +569,27 @@ describe('ProductivityApp component', () => {
       shouldSetUrlParams(defaultResults);
     });
 
-    describe('with hideGroupDropDown=true', () => {
+    describe('with filter parameters', () => {
       beforeEach(() => {
-        commonUtils.historyPushState = jest.fn();
-        urlUtils.setUrlParams = jest.fn();
-
-        createComponent({ props: { hideGroupDropDown: true } });
+        createComponent();
         mockStore.dispatch('filters/setInitialData', {
-          skipFetch: true,
           data: {
             mergedAfter: new Date('2019-09-01'),
             mergedBefore: new Date('2019-09-02'),
+            ...mockFilters,
           },
         });
-
-        mockStore.dispatch('filters/setGroupNamespace', 'earth-special-forces');
       });
 
-      it('does not set the group_id', () => {
+      it('sets filter parameters', () => {
         shouldSetUrlParams({
           ...defaultResults,
-        });
-      });
-    });
-
-    describe('with a group selected', () => {
-      beforeEach(() => {
-        mockStore.dispatch('filters/setGroupNamespace', 'earth-special-forces');
-      });
-
-      it('sets the group_id', () => {
-        shouldSetUrlParams({
-          ...defaultResults,
-          group_id: 'earth-special-forces',
+          author_username: mockFilters.authorUsername,
+          milestone_title: mockFilters.milestoneTitle,
+          'label_name[]': mockFilters.labelName,
+          'not[author_username]': mockFilters.notAuthorUsername,
+          'not[milestone_title]': mockFilters.notMilestoneTitle,
+          'not[label_name][]': mockFilters.notLabelName,
         });
       });
     });
@@ -621,10 +608,13 @@ describe('ProductivityApp component', () => {
     });
 
     describe.each`
-      paramKey             | resultKey            | value
-      ${'milestone_title'} | ${'milestone_title'} | ${'final-form'}
-      ${'author_username'} | ${'author_username'} | ${'piccolo'}
-      ${'label_name'}      | ${'label_name[]'}    | ${['who-will-win']}
+      paramKey                  | resultKey                 | value
+      ${'milestone_title'}      | ${'milestone_title'}      | ${'final-form'}
+      ${'author_username'}      | ${'author_username'}      | ${'piccolo'}
+      ${'label_name'}           | ${'label_name[]'}         | ${['who-will-win']}
+      ${'not[milestone_title]'} | ${'not[milestone_title]'} | ${'not-final-form'}
+      ${'not[author_username]'} | ${'not[author_username]'} | ${'not-piccolo'}
+      ${'not[label_name]'}      | ${'not[label_name][]'}    | ${['not-who-will-win']}
     `('with the $paramKey filter set', ({ paramKey, resultKey, value }) => {
       beforeEach(() => {
         mockStore.dispatch('filters/setFilters', {

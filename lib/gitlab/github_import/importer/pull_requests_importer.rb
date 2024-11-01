@@ -19,7 +19,7 @@ module Gitlab
         end
 
         def id_for_already_imported_cache(pr)
-          pr.number
+          pr[:number]
         end
 
         def object_type
@@ -38,17 +38,13 @@ module Gitlab
           # deliberate. If we were to update this column after the fetch we may
           # miss out on changes pushed during the fetch or between the fetch and
           # updating the timestamp.
-          project.update_column(:last_repository_updated_at, Time.zone.now)
+          project.touch(:last_repository_updated_at)
 
-          if Feature.enabled?(:fetch_remote_params, project, default_enabled: :yaml)
-            project.repository.fetch_remote('github', url: project.import_url, refmap: Gitlab::GithubImport.refmap, forced: false)
-          else
-            project.repository.fetch_remote('github', forced: false)
-          end
+          project.repository.fetch_remote(project.import_url, refmap: Gitlab::GithubImport.refmap, forced: true)
 
           pname = project.path_with_namespace
 
-          Gitlab::Import::Logger.info(
+          Logger.info(
             message: 'GitHub importer finished updating repository',
             project_name: pname
           )
@@ -59,11 +55,11 @@ module Gitlab
         def update_repository?(pr)
           last_update = project.last_repository_updated_at || project.created_at
 
-          return false if pr.updated_at < last_update
+          return false if pr[:updated_at] < last_update
 
           # PRs may be updated without there actually being new commits, thus we
           # check to make sure we only re-fetch if truly necessary.
-          !(commit_exists?(pr.head.sha) && commit_exists?(pr.base.sha))
+          !(commit_exists?(pr.dig(:head, :sha)) && commit_exists?(pr.dig(:base, :sha)))
         end
 
         def commit_exists?(sha)
@@ -76,6 +72,12 @@ module Gitlab
 
         def collection_options
           { state: 'all', sort: 'created', direction: 'asc' }
+        end
+
+        # To avoid overloading Gitaly, we use a smaller limit for pull requests than the one defined in the
+        # application settings.
+        def parallel_import_batch
+          { size: 200, delay: 1.minute }
         end
 
         def repository_updates_counter

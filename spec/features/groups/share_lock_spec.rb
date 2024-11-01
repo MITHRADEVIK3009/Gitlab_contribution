@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Group share with group lock' do
+RSpec.describe 'Group share with group lock', feature_category: :groups_and_projects do
   let(:root_owner) { create(:user) }
   let(:root_group) { create(:group) }
 
@@ -60,14 +60,14 @@ RSpec.describe 'Group share with group lock' do
   end
 
   def enable_group_lock
-    page.within('.gs-permissions') do
+    within_testid('permissions-settings') do
       check 'group_share_with_group_lock'
       click_on 'Save changes'
     end
   end
 
   def disable_group_lock
-    page.within('.gs-permissions') do
+    within_testid('permissions-settings') do
       uncheck 'group_share_with_group_lock'
       click_on 'Save changes'
     end

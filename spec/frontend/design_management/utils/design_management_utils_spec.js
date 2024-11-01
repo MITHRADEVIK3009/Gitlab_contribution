@@ -89,6 +89,8 @@ describe('optimistic responses', () => {
             id: -1,
             image: '',
             imageV432x230: '',
+            description: '',
+            descriptionHtml: '',
             filename: 'test',
             fullPath: '',
             notesCount: 0,
@@ -101,7 +103,13 @@ describe('optimistic responses', () => {
             discussions: { __typename: 'DesignDiscussion', nodes: [] },
             versions: {
               __typename: 'DesignVersionConnection',
-              nodes: { __typename: 'DesignVersion', id: -1, sha: -1 },
+              nodes: {
+                __typename: 'DesignVersion',
+                id: expect.anything(),
+                sha: expect.anything(),
+                createdAt: '',
+                author: { __typename: 'UserCore', avatarUrl: '', name: '', id: expect.anything() },
+              },
             },
           },
         ],

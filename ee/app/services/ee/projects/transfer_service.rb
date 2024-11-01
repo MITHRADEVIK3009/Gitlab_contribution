@@ -11,13 +11,7 @@ module EE
       def execute_system_hooks
         super
 
-        EE::Audit::ProjectChangesAuditor.new(current_user, project).execute
-
-        ::Geo::RepositoryRenamedEventStore.new(
-          project,
-          old_path: project.path,
-          old_path_with_namespace: old_path
-        ).create!
+        Audit::ProjectChangesAuditor.new(current_user, project).execute
       end
 
       override :transfer_missing_group_resources
@@ -28,36 +22,72 @@ module EE
       end
 
       override :post_update_hooks
-      def post_update_hooks(project)
+      def post_update_hooks(project, old_group)
         super
 
-        update_elasticsearch_hooks
-      end
+        ::Search::Elastic::DeleteWorker.perform_async(
+          task: :delete_project_associations,
+          traversal_id: project.namespace.elastic_namespace_ancestry,
+          project_id: project.id
+        )
+        ::Elastic::ProjectTransferWorker.perform_async(project.id, old_namespace.id, new_namespace.id)
+        ::Search::Zoekt::ProjectTransferWorker.perform_async(project.id, old_namespace.id)
 
-      def update_elasticsearch_hooks
-        return unless ::Gitlab::CurrentSettings.elasticsearch_limit_indexing?
-
-        # handle when project is moved to a new namespace with different elasticsearch settings
-        # than the old namespace
-        if old_namespace.use_elasticsearch? != new_namespace.use_elasticsearch?
-          project.invalidate_elasticsearch_indexes_cache!
-
-          ::Elastic::ProcessInitialBookkeepingService.backfill_projects!(project) if project.maintaining_elasticsearch?
-        end
+        delete_scan_result_policies(old_group)
+        unassign_policy_project
+        sync_new_group_policies
+        delete_compliance_framework_setting(old_group)
+        update_compliance_standards_adherence
       end
 
       override :remove_paid_features
       def remove_paid_features
-        revoke_project_access_tokens
+        ::EE::Projects::RemovePaidFeaturesService.new(project).execute(new_namespace)
       end
 
-      def revoke_project_access_tokens
-        return if new_namespace.feature_available_non_trial?(:resource_access_token)
+      def unassign_policy_project
+        return unless project.security_orchestration_policy_configuration
 
-        PersonalAccessTokensFinder
-          .new(user: project.bots, impersonation: false)
-          .execute
-          .update_all(revoked: true)
+        ::Security::Orchestration::UnassignService.new(container: project, current_user: current_user).execute
+      end
+
+      def delete_scan_result_policies(old_group)
+        project.all_security_orchestration_policy_configurations.each do |configuration|
+          configuration.delete_scan_finding_rules_for_project(project.id)
+          configuration.delete_merge_request_rules_for_project(project.id)
+        end
+        return unless old_group
+
+        old_group.all_security_orchestration_policy_configurations.each do |configuration|
+          configuration.delete_scan_finding_rules_for_project(project.id)
+          configuration.delete_merge_request_rules_for_project(project.id)
+        end
+      end
+
+      def sync_new_group_policies
+        return unless project.licensed_feature_available?(:security_orchestration_policies)
+
+        ::Security::ScanResultPolicies::SyncProjectWorker.perform_async(project.id)
+
+        project.all_security_orchestration_policy_configurations.each do |configuration|
+          if configuration.persist_policies?
+            ::Security::SyncProjectPoliciesWorker.perform_async(project.id, configuration.id)
+          end
+        end
+      end
+
+      def delete_compliance_framework_setting(old_group)
+        return if old_group&.root_ancestor == project.group&.root_ancestor
+
+        deleted_framework_settings = project.compliance_framework_settings.each(&:delete)
+
+        deleted_framework_settings.each do |framework_setting|
+          Audit::ComplianceFrameworkChangesAuditor.new(current_user, framework_setting, project).execute
+        end
+      end
+
+      def update_compliance_standards_adherence
+        project.compliance_standards_adherence.update_all(namespace_id: new_namespace.id)
       end
     end
   end

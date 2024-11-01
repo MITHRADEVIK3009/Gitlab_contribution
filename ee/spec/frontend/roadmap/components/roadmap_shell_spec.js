@@ -1,116 +1,160 @@
-import { shallowMount, createLocalVue } from '@vue/test-utils';
-import Vuex from 'vuex';
+import Vue, { nextTick } from 'vue';
+import VueApollo from 'vue-apollo';
 
-import EpicsListSection from 'ee/roadmap/components/epics_list_section.vue';
-import MilestonesListSection from 'ee/roadmap/components/milestones_list_section.vue';
-import MonthsHeaderItem from 'ee/roadmap/components/preset_months/months_header_item.vue';
-import MonthsHeaderSubItem from 'ee/roadmap/components/preset_months/months_header_sub_item.vue';
+import { createAlert } from '~/alert';
+import waitForPromises from 'helpers/wait_for_promises';
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
+import createMockApollo from 'helpers/mock_apollo_helper';
+
 import RoadmapShell from 'ee/roadmap/components/roadmap_shell.vue';
-import RoadmapTimelineSection from 'ee/roadmap/components/roadmap_timeline_section.vue';
-import { PRESET_TYPES } from 'ee/roadmap/constants';
+import MilestonesListSection from 'ee/roadmap/components/milestones_list_section.vue';
+import { DATE_RANGES, PRESET_TYPES } from 'ee/roadmap/constants';
 import eventHub from 'ee/roadmap/event_hub';
-import createStore from 'ee/roadmap/store';
-import { getTimeframeForMonthsView } from 'ee/roadmap/utils/roadmap_utils';
+import { getTimeframeForRangeType } from 'ee/roadmap/utils/roadmap_utils';
+
+import groupMilestonesQuery from 'ee/roadmap/queries/group_milestones.query.graphql';
 
 import {
   mockEpic,
   mockTimeframeInitialDate,
-  mockGroupId,
-  mockMilestone,
+  mockGroupMilestonesQueryResponse,
+  mockGroupMilestonesQueryResponseWithInvalidDates,
 } from 'ee_jest/roadmap/mock_data';
+import { setLocalSettingsInCache } from '../local_cache_helpers';
 
-const mockTimeframeMonths = getTimeframeForMonthsView(mockTimeframeInitialDate);
+jest.mock('~/alert');
+
+Vue.use(VueApollo);
+
+const mockTimeframeMonths = getTimeframeForRangeType({
+  timeframeRangeType: DATE_RANGES.CURRENT_YEAR,
+  presetType: PRESET_TYPES.MONTHS,
+  initialDate: mockTimeframeInitialDate,
+});
+
+const groupMilestonesQueryHandler = jest.fn().mockResolvedValue(mockGroupMilestonesQueryResponse);
 
 describe('RoadmapShell', () => {
-  const localVue = createLocalVue();
-  localVue.use(Vuex);
-
-  let store;
   let wrapper;
+  let apolloProvider;
 
-  const storeFactory = ({ defaultInnerHeight = 0 }) => {
-    store = createStore();
-    store.dispatch('setInitialData', {
-      defaultInnerHeight,
-      childrenFlags: { 1: { itemExpanded: false } },
+  const findRoadmapShellWrapper = () => wrapper.findByTestId('roadmap-shell');
+  const findMilestonesListSection = () => wrapper.findComponent(MilestonesListSection);
+
+  const createComponent = ({
+    epics = [mockEpic],
+    timeframe = mockTimeframeMonths,
+    isShowingMilestones = false,
+  } = {}) => {
+    apolloProvider = createMockApollo([[groupMilestonesQuery, groupMilestonesQueryHandler]]);
+    setLocalSettingsInCache(apolloProvider, {
+      timeframeRangeType: DATE_RANGES.CURRENT_YEAR,
+      presetType: PRESET_TYPES.MONTHS,
+      timeframe,
+      isShowingMilestones,
     });
-  };
 
-  const createComponent = (
-    {
-      epics = [mockEpic],
-      milestones = [mockMilestone],
-      timeframe = mockTimeframeMonths,
-      currentGroupId = mockGroupId,
-      hasFiltersApplied = false,
-    },
-    el,
-  ) => {
-    wrapper = shallowMount(RoadmapShell, {
-      localVue,
-      store,
-      attachTo: el,
+    wrapper = shallowMountExtended(RoadmapShell, {
+      attachTo: document.body,
       propsData: {
-        presetType: PRESET_TYPES.MONTHS,
         epics,
-        milestones,
-        timeframe,
-        currentGroupId,
-        hasFiltersApplied,
+        epicsFetchNextPageInProgress: false,
+        hasNextPage: false,
       },
-      stubs: {
-        RoadmapTimelineSection,
-        MilestonesListSection,
-        EpicsListSection,
-        MonthsHeaderItem,
-        MonthsHeaderSubItem,
+      provide: {
+        fullPath: 'gitlab-org',
+        epicIid: null,
       },
+      apolloProvider,
     });
   };
 
-  beforeEach(() => {
-    storeFactory({});
-    createComponent({});
+  it('sets container styles on component mount', async () => {
+    createComponent();
+    await nextTick();
+
+    expect(findRoadmapShellWrapper().attributes('style')).toBe('height: calc(100vh - 0px);');
   });
 
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-    store = null;
-  });
+  it('emits `epicListScrolled` event via event hub on scroll', () => {
+    jest.spyOn(eventHub, '$emit').mockImplementation();
 
-  describe('data', () => {
-    it('returns default data props', () => {
-      expect(wrapper.vm.timeframeStartOffset).toBe(0);
+    createComponent();
+    findRoadmapShellWrapper().trigger('scroll');
+
+    expect(eventHub.$emit).toHaveBeenCalledWith('epicsListScrolled', {
+      clientHeight: 0,
+      scrollHeight: 0,
+      scrollLeft: 0,
+      scrollTop: 0,
     });
   });
 
-  describe('methods', () => {
-    beforeEach(() => {
-      document.body.innerHTML +=
-        '<div class="roadmap-container"><div data-testid="roadmap-shell"></div></div>';
-      createComponent({}, document.querySelector('[data-testid="roadmap-shell"]'));
+  it('does not call milestones query if milestones are not shown', () => {
+    createComponent();
+
+    expect(groupMilestonesQueryHandler).not.toHaveBeenCalled();
+  });
+
+  describe('when milestones are shown', () => {
+    it('calls the groupMilestonesQuery with the correct timeframe', async () => {
+      createComponent({ isShowingMilestones: true });
+      await waitForPromises();
+
+      expect(groupMilestonesQueryHandler).toHaveBeenCalledWith(
+        expect.objectContaining({
+          timeframe: {
+            end: '2018-12-31',
+            start: '2018-01-01',
+          },
+        }),
+      );
     });
 
-    afterEach(() => {
-      document.querySelector('.roadmap-container').remove();
-    });
+    describe('when milestones query is successful', () => {
+      it('renders the MilestonesListSection component', async () => {
+        createComponent({ isShowingMilestones: true });
+        await waitForPromises();
 
-    describe('handleScroll', () => {
-      it('emits `epicsListScrolled` event via eventHub', async () => {
-        jest.spyOn(eventHub, '$emit').mockImplementation(() => {});
+        expect(findMilestonesListSection().exists()).toBe(true);
+      });
 
-        await wrapper.vm.$nextTick();
-        wrapper.vm.handleScroll();
+      it('passes the correct number of milestones to the MilestonesListSection component', async () => {
+        createComponent({ isShowingMilestones: true });
+        await waitForPromises();
 
-        expect(eventHub.$emit).toHaveBeenCalledWith('epicsListScrolled', expect.any(Object));
+        expect(findMilestonesListSection().props('milestones')).toHaveLength(2);
+      });
+
+      it('filters away a milestone with invalid dates', async () => {
+        groupMilestonesQueryHandler.mockResolvedValue(
+          mockGroupMilestonesQueryResponseWithInvalidDates,
+        );
+
+        createComponent({ isShowingMilestones: true });
+        await waitForPromises();
+
+        expect(findMilestonesListSection().props('milestones')).toHaveLength(1);
       });
     });
-  });
 
-  describe('template', () => {
-    it('renders component container element with class `js-roadmap-shell`', () => {
-      expect(wrapper.find('.js-roadmap-shell').exists()).toBe(true);
+    describe('when milestones query is unsuccessful', () => {
+      beforeEach(async () => {
+        groupMilestonesQueryHandler.mockRejectedValue('Houston, we have a problem');
+
+        createComponent({ isShowingMilestones: true });
+        await waitForPromises();
+      });
+
+      it('does not render the MilestonesListSection component', () => {
+        expect(findMilestonesListSection().exists()).toBe(false);
+      });
+
+      it('creates an alert', () => {
+        expect(createAlert).toHaveBeenCalledWith({
+          message: 'Something went wrong while fetching milestones',
+        });
+      });
     });
   });
 });

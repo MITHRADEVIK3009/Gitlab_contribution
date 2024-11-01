@@ -1,18 +1,18 @@
-import { mount } from '@vue/test-utils';
+import { mountExtended } from 'helpers/vue_test_utils_helper';
 import ProjectPipeline from 'ee/vue_shared/dashboards/components/project_pipeline.vue';
 import { mockPipelineData } from 'ee_jest/vue_shared/dashboards/mock_data';
+import CiIcon from '~/vue_shared/components/ci_icon/ci_icon.vue';
 
 describe('project pipeline component', () => {
   let wrapper;
 
   const mountComponent = (propsData = {}) =>
-    mount(ProjectPipeline, {
+    mountExtended(ProjectPipeline, {
       propsData,
+      stubs: {
+        CiIcon,
+      },
     });
-
-  afterEach(() => {
-    wrapper.destroy();
-  });
 
   describe('current pipeline only', () => {
     it('should render success badge', () => {
@@ -21,7 +21,7 @@ describe('project pipeline component', () => {
         hasPipelineFailed: false,
       });
 
-      expect(wrapper.find('.js-ci-status-icon-success').exists()).toBe(true);
+      expect(wrapper.findByTestId('status_success_borderless-icon').exists()).toBe(true);
     });
 
     it('should render failed badge', () => {
@@ -30,7 +30,7 @@ describe('project pipeline component', () => {
         hasPipelineFailed: true,
       });
 
-      expect(wrapper.find('.js-ci-status-icon-failed').exists()).toBe(true);
+      expect(wrapper.findByTestId('status_failed_borderless-icon').exists()).toBe(true);
     });
 
     it('should render running badge', () => {
@@ -39,7 +39,7 @@ describe('project pipeline component', () => {
         hasPipelineFailed: false,
       });
 
-      expect(wrapper.find('.js-ci-status-icon-running').exists()).toBe(true);
+      expect(wrapper.findByTestId('status_running_borderless-icon').exists()).toBe(true);
     });
   });
 
@@ -52,9 +52,11 @@ describe('project pipeline component', () => {
         hasPipelineFailed: false,
       });
 
-      expect(wrapper.find('.js-upstream-pipeline-status.js-ci-status-icon-success').exists()).toBe(
-        true,
-      );
+      expect(
+        wrapper
+          .find('.js-upstream-pipeline-status [data-testid="status_success_borderless-icon"]')
+          .exists(),
+      ).toBe(true);
     });
   });
 
@@ -68,7 +70,9 @@ describe('project pipeline component', () => {
       });
 
       expect(
-        wrapper.find('.js-downstream-pipeline-status.js-ci-status-icon-success').exists(),
+        wrapper
+          .find('.js-downstream-pipeline-status [data-testid="status_success_borderless-icon"]')
+          .exists(),
       ).toBe(true);
     });
 
@@ -80,9 +84,11 @@ describe('project pipeline component', () => {
         hasPipelineFailed: false,
       });
 
-      expect(wrapper.find('.js-downstream-pipeline-status.js-ci-status-icon-failed').exists()).toBe(
-        true,
-      );
+      expect(
+        wrapper
+          .find('.js-downstream-pipeline-status [data-testid="status_failed_borderless-icon"]')
+          .exists(),
+      ).toBe(true);
     });
 
     it('should render downstream running badge', () => {
@@ -94,7 +100,9 @@ describe('project pipeline component', () => {
       });
 
       expect(
-        wrapper.find('.js-downstream-pipeline-status.js-ci-status-icon-running').exists(),
+        wrapper
+          .find('.js-downstream-pipeline-status [data-testid="status_running_borderless-icon"]')
+          .exists(),
       ).toBe(true);
     });
 

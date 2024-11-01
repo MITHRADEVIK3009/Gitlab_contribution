@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Groups::ImportExport::ExportService do
+RSpec.describe Groups::ImportExport::ExportService, feature_category: :importers do
   let_it_be(:user) { create(:user) }
   let_it_be(:group) do
     create(:group).tap do |g|
@@ -19,7 +19,7 @@ RSpec.describe Groups::ImportExport::ExportService do
   let(:shared) { Gitlab::ImportExport::Shared.new(group) }
   let(:archive_path) { shared.archive_path }
 
-  subject(:export_service) { described_class.new(group: group, user: user, params: { shared: shared }) }
+  subject(:export_service) { described_class.new(group: group, user: user, exported_by_admin: false, params: { shared: shared }) }
 
   after do
     FileUtils.rm_rf(archive_path)
@@ -45,16 +45,6 @@ RSpec.describe Groups::ImportExport::ExportService do
 
       expect(File.exist?(Gitlab::ImportExport.group_wiki_repo_bundle_full_path(shared, group.id))).to eq true
       expect(File.exist?(Gitlab::ImportExport.group_wiki_repo_bundle_full_path(shared, subgroup.id))).to eq true
-    end
-
-    context 'when ndjson is not enabled' do
-      it 'does not export group wiki repositories' do
-        allow(export_service).to receive(:ndjson?).and_return(false)
-
-        expect(::Gitlab::ImportExport::Group::GroupAndDescendantsRepoRestorer).not_to receive(:new)
-
-        export_service.execute
-      end
     end
   end
 end

@@ -2,23 +2,14 @@
 
 module QA
   RSpec.describe 'Create' do
-    # TODO: Remove :requires_admin meta when the `Runtime::Feature.enable` method call is removed
-    describe 'Codeowners', :requires_admin do
+    describe 'Codeowners', product_group: :source_code do
       # Create one user to be the assigned approver and another user who will not be an approver
       let(:approver) { Resource::User.fabricate_or_use(Runtime::Env.gitlab_qa_username_1, Runtime::Env.gitlab_qa_password_1) }
       let(:non_approver) { Resource::User.fabricate_or_use(Runtime::Env.gitlab_qa_username_2, Runtime::Env.gitlab_qa_password_2) }
-
-      let(:project) do
-        Resource::Project.fabricate_via_api! do |project|
-          project.name = "assign-approvers"
-          project.initialize_with_readme = true
-        end
-      end
-
+      let(:project) { create(:project, :with_readme, name: 'assign-approvers') }
       let(:branch_name) { 'protected-branch' }
 
       before do
-        Runtime::Feature.enable(:invite_members_group_modal, project: project)
         project.add_member(approver, Resource::Members::AccessLevel::DEVELOPER)
         project.add_member(non_approver, Resource::Members::AccessLevel::DEVELOPER)
 
@@ -27,22 +18,18 @@ module QA
         project.visit!
       end
 
-      it 'merge request assigns code owners as approvers', testcase: 'https://gitlab.com/gitlab-org/quality/testcases/-/issues/605' do
+      it 'merge request assigns code owners as approvers', :blocking,
+        testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347776' do
         # Commit CODEOWNERS to default branch
-        Resource::Repository::Commit.fabricate_via_api! do |commit|
-          commit.project = project
-          commit.commit_message = 'Add CODEOWNERS and test files'
-          commit.add_files(
-            [
-              {
-                file_path: 'CODEOWNERS',
-                content: <<~CONTENT
-                  CODEOWNERS @#{approver.username}
-                CONTENT
-              }
-            ]
-          )
-        end
+        create(:commit, project: project, commit_message: 'Add CODEOWNERS and test files', actions: [
+          {
+            action: 'create',
+            file_path: 'CODEOWNERS',
+            content: <<~CONTENT
+              CODEOWNERS @#{approver.username}
+            CONTENT
+          }
+        ])
 
         # Create a projected branch that requires approval from code owners
         Resource::ProtectedBranch.fabricate_via_browser_ui! do |protected_branch|
@@ -62,13 +49,17 @@ module QA
         end
 
         # Create a merge request
-        Resource::MergeRequest.fabricate! do |merge_request|
+        mr = Resource::MergeRequest.fabricate! do |merge_request|
           merge_request.project = project
           merge_request.target_new_branch = false
           merge_request.source_branch = branch_name + '-patch'
           merge_request.target_branch = branch_name
           merge_request.no_preparation = true
-        end.visit!
+        end
+
+        # TODO: remove `skip_finished_loading_check: true` when the following issue is resolved
+        # https://gitlab.com/gitlab-org/gitlab/-/issues/398559
+        mr.visit!(skip_finished_loading_check: true)
 
         # Check that the merge request assigns the original code owner as an
         # approver (because the current CODEOWNERS file in the default branch

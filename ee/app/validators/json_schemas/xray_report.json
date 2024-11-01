@@ -1,0 +1,13 @@
+{
+  "definitions": {
+    "file_path": {
+      "type": "string"
+    },
+    "libs": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    }
+  }
+}

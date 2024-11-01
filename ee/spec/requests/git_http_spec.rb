@@ -2,9 +2,10 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Git HTTP requests' do
+RSpec.describe 'Git HTTP requests', feature_category: :source_code_management do
   include GitHttpHelpers
   include WorkhorseHelpers
+  include NamespaceStorageHelpers
 
   shared_examples_for 'pulls are allowed' do
     specify do
@@ -33,7 +34,7 @@ RSpec.describe 'Git HTTP requests' do
       let(:env) { { spnego_request_token: 'opaque_request_token' } }
 
       before do
-        allow_any_instance_of(Repositories::GitHttpController).to receive(:allow_kerberos_spnego_auth?).and_return(true)
+        allow_any_instance_of(Repositories::GitHttpController).to receive(:allow_kerberos_auth?).and_return(true)
       end
 
       context "when authentication fails because of invalid Kerberos token" do
@@ -154,10 +155,13 @@ RSpec.describe 'Git HTTP requests' do
     it_behaves_like 'pulls are allowed'
   end
 
-  describe 'when user cannot use password-based login' do
-    let_it_be(:group) { create(:group) }
-    let_it_be(:project) { create(:project, :repository, :private, group: group) }
-    let_it_be(:user) { create(:user, provisioned_by_group: group) }
+  context 'when password authentication disabled by enterprise group' do
+    let_it_be(:enterprise_group) { create(:group) }
+    let_it_be(:saml_provider) { create(:saml_provider, group: enterprise_group, enabled: true, disable_password_authentication_for_enterprise_users: true) }
+
+    let_it_be(:user) { create(:enterprise_user, enterprise_group: enterprise_group) }
+
+    let_it_be(:project) { create(:project, :repository, :private, group: enterprise_group) }
 
     let(:env) { { user: user.username, password: user.password } }
     let(:path) { "#{project.full_path}.git" }
@@ -166,89 +170,54 @@ RSpec.describe 'Git HTTP requests' do
       project.add_developer(user)
     end
 
-    context 'with feature flag switched off' do
-      before do
-        stub_feature_flags(block_password_auth_for_saml_users: false)
+    it 'responds with status 401 Unauthorized for pull action' do
+      download(path, **env) do |response|
+        expect(response).to have_gitlab_http_status(:unauthorized)
       end
+    end
+
+    it 'responds with status 401 Unauthorized for push action' do
+      upload(path, **env) do |response|
+        expect(response).to have_gitlab_http_status(:unauthorized)
+      end
+    end
+
+    context 'when username and personal access token are provided' do
+      let(:access_token) { create(:personal_access_token, user: user) }
+      let(:env) { { user: user.username, password: access_token.token } }
 
       it_behaves_like 'pulls are allowed'
       it_behaves_like 'pushes are allowed'
     end
+  end
 
-    context 'with feature flag switched on' do
-      it 'responds with status 401 Unauthorized for pull action' do
-        download(path, **env) do |response|
-          expect(response).to have_gitlab_http_status(:unauthorized)
-        end
+  describe 'when namespace storage limits are enforced', :saas do
+    let_it_be(:user) { create(:user) }
+    let_it_be(:group, refind: true) { create(:group) }
+    let_it_be(:project) { create(:project, :repository, :private, group: group) }
+
+    let(:path) { "#{project.full_path}.git" }
+    let(:env) { { user: user.username, password: user.password } }
+
+    before_all do
+      create(:gitlab_subscription, :ultimate, namespace: group)
+      create(:namespace_root_storage_statistics, namespace: group)
+      project.add_developer(user)
+    end
+
+    before do
+      enforce_namespace_storage_limit(group)
+      set_enforcement_limit(group, megabytes: 8)
+    end
+
+    it_behaves_like 'pushes are allowed'
+
+    context 'when the limit has been exceeded' do
+      before do
+        set_used_storage(group, megabytes: 14)
       end
 
-      it 'responds with status 401 Unauthorized for push action' do
-        upload(path, **env) do |response|
-          expect(response).to have_gitlab_http_status(:unauthorized)
-        end
-      end
-
-      context 'when username and personal access token are provided' do
-        let(:user) { create(:user, provisioned_by_group: group) }
-        let(:access_token) { create(:personal_access_token, user: user) }
-        let(:env) { { user: user.username, password: access_token.token } }
-
-        it_behaves_like 'pulls are allowed'
-        it_behaves_like 'pushes are allowed'
-      end
-
-      context 'when user has 2FA enabled' do
-        let(:user) { create(:user, :two_factor, provisioned_by_group: group) }
-        let(:access_token) { create(:personal_access_token, user: user) }
-
-        context 'when username and personal access token are provided' do
-          let(:env) { { user: user.username, password: access_token.token } }
-
-          it_behaves_like 'pulls are allowed'
-          it_behaves_like 'pushes are allowed'
-
-          it 'rejects the push attempt for read_repository scope' do
-            read_access_token = create(:personal_access_token, user: user, scopes: [:read_repository])
-
-            upload(path, user: user.username, password: read_access_token.token) do |response|
-              expect(response).to have_gitlab_http_status(:forbidden)
-              expect(response.body).to include('You are not allowed to upload code')
-            end
-          end
-
-          it 'accepts the push attempt for write_repository scope' do
-            write_access_token = create(:personal_access_token, user: user, scopes: [:write_repository])
-
-            upload(path, user: user.username, password: write_access_token.token) do |response|
-              expect(response).to have_gitlab_http_status(:ok)
-            end
-          end
-
-          it 'accepts the pull attempt for read_repository scope' do
-            read_access_token = create(:personal_access_token, user: user, scopes: [:read_repository])
-
-            download(path, user: user.username, password: read_access_token.token) do |response|
-              expect(response).to have_gitlab_http_status(:ok)
-            end
-          end
-
-          it 'accepts the pull attempt for api scope' do
-            read_access_token = create(:personal_access_token, user: user, scopes: [:api])
-
-            download(path, user: user.username, password: read_access_token.token) do |response|
-              expect(response).to have_gitlab_http_status(:ok)
-            end
-          end
-
-          it 'accepts the push attempt for api scope' do
-            write_access_token = create(:personal_access_token, user: user, scopes: [:api])
-
-            upload(path, user: user.username, password: write_access_token.token) do |response|
-              expect(response).to have_gitlab_http_status(:ok)
-            end
-          end
-        end
-      end
+      it_behaves_like 'pushes are allowed'
     end
   end
 end

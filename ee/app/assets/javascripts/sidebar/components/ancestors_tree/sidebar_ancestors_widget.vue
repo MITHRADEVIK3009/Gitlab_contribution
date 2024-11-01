@@ -1,6 +1,6 @@
 <script>
 import { __ } from '~/locale';
-import { ancestorsQueries } from '../../constants';
+import { ancestorsQueries } from '../../queries/constants';
 import Ancestors from './ancestors_tree.vue';
 
 export default {
@@ -43,6 +43,9 @@ export default {
       update(data) {
         return data.workspace?.issuable?.ancestors.nodes || [];
       },
+      skip() {
+        return !this.iid;
+      },
       error(error) {
         this.$emit('fetch-error', {
           message: this.$options.i18n.fetchingError,
@@ -60,5 +63,10 @@ export default {
 </script>
 
 <template>
-  <ancestors :is-fetching="isLoading" :ancestors="ancestors" class="block ancestors" />
+  <ancestors
+    :is-fetching="isLoading"
+    :ancestors="ancestors"
+    class="block ancestors"
+    data-testid="sidebar-ancestors"
+  />
 </template>

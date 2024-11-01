@@ -1,29 +1,33 @@
 import { mount } from '@vue/test-utils';
-import { isExperimentVariant } from '~/experimentation/utils';
-import InviteMembersTrigger from '~/invite_members/components/invite_members_trigger.vue';
-import { INVITE_MEMBERS_IN_COMMENT } from '~/invite_members/constants';
 import Toolbar from '~/vue_shared/components/markdown/toolbar.vue';
+import EditorModeSwitcher from '~/vue_shared/components/markdown/editor_mode_switcher.vue';
+import { updateText } from '~/lib/utils/text_markdown';
+import { setHTMLFixture, resetHTMLFixture } from 'helpers/fixtures';
 
-jest.mock('~/experimentation/utils', () => ({ isExperimentVariant: jest.fn() }));
+jest.mock('~/lib/utils/text_markdown');
 
 describe('toolbar', () => {
   let wrapper;
 
-  const createMountedWrapper = (props = {}) => {
+  const createWrapper = (props = {}, attachTo = document.body) => {
     wrapper = mount(Toolbar, {
+      attachTo,
       propsData: { markdownDocsPath: '', ...props },
-      stubs: { 'invite-members-trigger': true },
+      mocks: {
+        $apollo: {
+          queries: {
+            currentUser: {
+              loading: false,
+            },
+          },
+        },
+      },
     });
   };
 
-  afterEach(() => {
-    wrapper.destroy();
-    isExperimentVariant.mockReset();
-  });
-
   describe('user can attach file', () => {
     beforeEach(() => {
-      createMountedWrapper();
+      createWrapper();
     });
 
     it('should render uploading-container', () => {
@@ -33,7 +37,7 @@ describe('toolbar', () => {
 
   describe('user cannot attach file', () => {
     beforeEach(() => {
-      createMountedWrapper({ canAttachFile: false });
+      createWrapper({ canAttachFile: false });
     });
 
     it('should not render uploading-container', () => {
@@ -41,35 +45,42 @@ describe('toolbar', () => {
     });
   });
 
-  describe('user can invite member', () => {
-    const findInviteLink = () => wrapper.find(InviteMembersTrigger);
+  describe('comment tool bar settings', () => {
+    it('does not show comment tool bar div', () => {
+      createWrapper({ showCommentToolBar: false });
 
-    beforeEach(() => {
-      isExperimentVariant.mockReturnValue(true);
-      createMountedWrapper();
+      expect(wrapper.find('.comment-toolbar').exists()).toBe(false);
     });
 
-    it('should render the invite members trigger', () => {
-      expect(findInviteLink().exists()).toBe(true);
-    });
+    it('shows comment tool bar by default', () => {
+      createWrapper();
 
-    it('should have correct props', () => {
-      expect(findInviteLink().props().displayText).toBe('Invite Member');
-      expect(findInviteLink().props().trackExperiment).toBe(INVITE_MEMBERS_IN_COMMENT);
-      expect(findInviteLink().props().triggerSource).toBe(INVITE_MEMBERS_IN_COMMENT);
+      expect(wrapper.find('.comment-toolbar').exists()).toBe(true);
     });
   });
 
-  describe('user can not invite member', () => {
-    const findInviteLink = () => wrapper.find(InviteMembersTrigger);
-
+  describe('with content editor switcher', () => {
     beforeEach(() => {
-      isExperimentVariant.mockReturnValue(false);
-      createMountedWrapper();
+      setHTMLFixture(
+        '<div class="md-area"><textarea>some value</textarea><div id="root"></div></div>',
+      );
+      createWrapper(
+        {
+          showContentEditorSwitcher: true,
+        },
+        '#root',
+      );
     });
 
-    it('should render the invite members trigger', () => {
-      expect(findInviteLink().exists()).toBe(false);
+    afterEach(() => {
+      resetHTMLFixture();
+    });
+
+    it('re-emits event from switcher', () => {
+      wrapper.findComponent(EditorModeSwitcher).vm.$emit('switch');
+
+      expect(wrapper.emitted('enableContentEditor')).toEqual([[]]);
+      expect(updateText).not.toHaveBeenCalled();
     });
   });
 });

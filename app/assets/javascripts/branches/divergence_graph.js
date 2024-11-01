@@ -1,9 +1,10 @@
 import Vue from 'vue';
-import createFlash from '~/flash';
-import axios from '../lib/utils/axios_utils';
-import { __ } from '../locale';
+import { createAlert } from '~/alert';
+import axios from '~/lib/utils/axios_utils';
+import { __ } from '~/locale';
 import DivergenceGraph from './components/divergence_graph.vue';
 
+// eslint-disable-next-line max-params
 export function createGraphVueApp(el, data, maxCommits, defaultBranch) {
   return new Vue({
     el,
@@ -51,7 +52,7 @@ export default (endpoint, defaultBranch) => {
       });
     })
     .catch(() =>
-      createFlash({
+      createAlert({
         message: __('Error fetching diverging counts for branches. Please try again.'),
       }),
     );

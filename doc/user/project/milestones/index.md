@@ -1,137 +1,261 @@
 ---
-type: index, reference
 stage: Plan
 group: Project Management
-info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/engineering/ux/technical-writing/#assignments
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# Milestones **(FREE)**
+# Milestones
 
-Milestones in GitLab are a way to track issues and merge requests created to achieve a broader goal in a certain period of time.
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** GitLab.com, Self-managed, GitLab Dedicated
+
+Milestones in GitLab are a way to track issues and merge requests created to achieve a broader goal
+in a certain period of time, such as a program increment or upcoming release.
+When you use milestones together with [iterations](../../group/iterations/index.md), you can track
+work across two concurrent timeboxes with different start and end dates.
 
 Milestones allow you to organize issues and merge requests into a cohesive group, with an optional start date and an optional due date.
 
-## Milestones as Agile sprints
-
-Milestones can be used as Agile sprints so that you can track all issues and merge requests related to a particular sprint. To do so:
-
-1. Set the milestone start date and due date to represent the start and end of your Agile sprint.
-1. Set the milestone title to the name of your Agile sprint, such as `November 2018 sprint`.
-1. Add an issue to your Agile sprint by associating the desired milestone from the issue's right-hand sidebar.
-
 ## Milestones as releases
 
-Similarly, milestones can be used as releases. To do so:
+Milestones can be used to track releases. To do so:
 
-1. Set the milestone due date to represent the release date of your release and leave the milestone start date blank.
+1. Set the milestone due date to represent the release date of your release.
+   If you do not have a defined start date for your release cycle, you can leave the milestone start
+   date blank.
 1. Set the milestone title to the version of your release, such as `Version 9.4`.
-1. Add an issue to your release by associating the desired milestone from the issue's right-hand sidebar.
+1. Add issues to your release by selecting the milestone from the issue's right sidebar.
 
-Additionally, you can integrate milestones with the [Releases feature](../releases/index.md#associate-milestones-with-a-release).
+Additionally, to automatically generate release evidence when you create your release, integrate
+milestones with the [Releases feature](../releases/index.md#associate-milestones-with-a-release).
 
 ## Project milestones and group milestones
 
+A milestone can belong to [project](../index.md) or [group](../../group/index.md).
+
 You can assign **project milestones** to issues or merge requests in that project only.
-To view the project milestone list, in a project, go to **{issues}** **Issues > Milestones**.
-
 You can assign **group milestones** to any issue or merge request of any project in that group.
-To view the group milestone list, in a group, go to **{issues}** **Issues > Milestones**.
-
-You can also view all milestones you have access to in the dashboard milestones list.
-To view both project milestones and group milestones you have access to, select **Menu > Milestones**
-on the top bar.
 
 For information about project and group milestones API, see:
 
 - [Project Milestones API](../../../api/milestones.md)
 - [Group Milestones API](../../../api/group_milestones.md)
 
-NOTE:
-If you're in a group and select **Issues > Milestones**, GitLab displays group milestones
-and the milestones of projects in this group.
-If you're in a project and select **Issues > Milestones**, GitLab displays only this project's milestones.
+### View project or group milestones
 
-## Creating milestones
+To view the milestone list:
 
-NOTE:
-A permission level of [Developer or higher](../../permissions.md) is required to create milestones.
+1. On the left sidebar, select **Search or go to** and find your project or group.
+1. Select **Plan > Milestones**.
 
-### New project milestone
+In a project, GitLab displays milestones that belong to the project.
+In a group, GitLab displays milestones that belong to the group and all projects and subgroups in the group.
 
-To create a project milestone:
+### View milestones in a project with issues turned off
 
-1. In a project, go to **{issues}** **Issues > Milestones**.
+If a project has issue tracking
+[turned off](../settings/index.md#configure-project-features-and-permissions),
+to get to the milestones page, enter its URL.
+
+To do so:
+
+1. Go to your project.
+1. Add: `/-/milestones` to your project URL.
+   For example `https://gitlab.com/gitlab-org/sample-data-templates/sample-gitlab-project/-/milestones`.
+
+Alternatively, this project's issues are visible in the group's milestone page.
+
+Improving this experience is tracked in issue [339009](https://gitlab.com/gitlab-org/gitlab/-/issues/339009).
+
+### View all milestones
+
+You can view all the milestones you have access to in the entire GitLab namespace.
+You might not see some milestones because they're in projects or groups you're not a member of.
+
+To do so:
+
+1. On the left sidebar, select **Search or go to**.
+1. Select **Your work**.
+1. On the left sidebar, select **Milestones**.
+
+### View milestone details
+
+To view more information about a milestone,
+in the **Milestones** page, select the title of the milestone you want to view.
+
+The milestone view shows the title and description.
+The tabs below the title and description show the following:
+
+- **Issues**: Shows all issues assigned to the milestone. Issues are displayed in three columns named:
+  - Unstarted Issues (open and unassigned)
+  - Ongoing Issues (open and assigned)
+  - Completed Issues (closed)
+- **Merge Requests**: Shows all merge requests assigned to the milestone. Merge requests are displayed in four columns named:
+  - Work in progress (open and unassigned)
+  - Waiting for merge (open and assigned)
+  - Rejected (closed)
+  - Merged
+- **Participants**: Shows all assignees of issues assigned to the milestone.
+- **Labels**: Shows all labels that are used in issues assigned to the milestone.
+
+#### Burndown charts
+
+The milestone view contains a [burndown and burnup chart](burndown_and_burnup_charts.md),
+showing the progress of completing a milestone.
+
+![burndown and burnup chart](img/burndown_and_burnup_charts_v15_3.png)
+
+#### Milestone sidebar
+
+The sidebar on the milestone view shows the following:
+
+- Percentage complete, which is calculated as number of closed issues divided by total number of issues.
+- The start date and due date.
+- The total time spent on all issues and merge requests assigned to the milestone.
+- The total issue weight of all issues assigned to the milestone.
+- The count of total, open, closed, and merged merge requests.
+- Links to associated releases.
+- The milestone's reference you can copy to your clipboard.
+
+![Project milestone page](img/milestones_project_milestone_page_sidebar_v13_11.png)
+
+## Create a milestone
+
+> - [Changed](https://gitlab.com/gitlab-org/gitlab/-/issues/343889) the minimum user role from Developer to Reporter in GitLab 15.0.
+
+You can create a milestone either in a project or a group.
+
+Prerequisites:
+
+- You must have at least the Reporter role for the project or group the milestone belongs to.
+
+To create a milestone:
+
+1. On the left sidebar, select **Search or go to** and find your project or group.
+1. Select **Plan > Milestones**.
 1. Select **New milestone**.
-1. Enter the title, an optional description, an optional start date, and an optional due date.
+1. Enter the title.
+1. Optional. Enter description, start date, and due date.
 1. Select **New milestone**.
 
-![New project milestone](img/milestones_new_project_milestone.png)
+![New milestone](img/milestones_new_project_milestone_v16_11.png)
 
-### New group milestone
+## Edit a milestone
 
-To create a group milestone:
+> - [Changed](https://gitlab.com/gitlab-org/gitlab/-/issues/343889) the minimum user role from Developer to Reporter in GitLab 15.0.
 
-1. In a group, go to **{issues}** **Issues > Milestones**.
-1. Select **New milestone**.
-1. Enter the title, an optional description, an optional start date, and an optional due date.
-1. Select **New milestone**.
+Prerequisites:
 
-![New group milestone](img/milestones_new_group_milestone_v13_5.png)
-
-## Editing milestones
-
-NOTE:
-A permission level of [Developer or higher](../../permissions.md) is required to edit milestones.
+- You must have at least the Reporter role for the project or group the milestone belongs to.
 
 To edit a milestone:
 
-1. In a project or group, go to **{issues}** **Issues > Milestones**.
+1. On the left sidebar, select **Search or go to** and find your project or group.
+1. Select **Plan > Milestones**.
 1. Select a milestone's title.
-1. Select **Edit**.
+1. In the upper-right corner, select **Milestone actions** (**{ellipsis_v}**) and then select **Edit**.
+1. Edit the title, start date, due date, or description.
+1. Select **Save changes**.
 
-You can delete a milestone by selecting the **Delete** button.
+## Close a milestone
 
-### Promoting project milestones to group milestones
+> - [Changed](https://gitlab.com/gitlab-org/gitlab/-/issues/343889) the minimum user role from Developer to Reporter in GitLab 15.0.
+
+Prerequisites:
+
+- You must have at least the Reporter role for the project or group the milestone belongs to.
+
+To close a milestone:
+
+1. On the left sidebar, select **Search or go to** and find your project or group.
+1. Select **Plan > Milestones**.
+1. Either:
+   - Next to the milestone you want to close, select **Milestone actions** (**{ellipsis_v}**) > **Close**.
+   - Select the milestone title, and then select **Close**.
+
+## Delete a milestone
+
+> - [Changed](https://gitlab.com/gitlab-org/gitlab/-/issues/343889) the minimum user role from Developer to Reporter in GitLab 15.0.
+
+Prerequisites:
+
+- You must have at least the Reporter role for the project or group the milestone belongs to.
+
+To delete a milestone:
+
+1. On the left sidebar, select **Search or go to** and find your project or group.
+1. Select **Plan > Milestones**.
+1. Either:
+   - Next to the milestone you want to delete, select **Milestone actions** (**{ellipsis_v}**) > **Delete**.
+   - Select the milestone title, and then select **Milestone actions** (**{ellipsis_v}**) > **Delete**.
+1. Select **Delete milestone**.
+
+## Promote a project milestone to a group milestone
 
 If you are expanding the number of projects in a group, you might want to share the same milestones
-among this group's projects. You can also promote project milestones to group milestones in order to
+among this group's projects.
+You can promote project milestones to the parent group to
 make them available to other projects in the same group.
 
-From the project milestone list page, you can promote a project milestone to a group milestone.
-This merges all project milestones across all projects in this group with the same name into a single
-group milestones. All issues and merge requests that were previously assigned to one of these project
-milestones is assigned the new group milestones. This action cannot be reversed and the changes are
-permanent.
+Promoting a milestone merges all project milestones across all projects in this group with the same
+name into a single group milestone.
+All issues and merge requests that were previously assigned to one of these project
+milestones become assigned to the new group milestone.
 
 WARNING:
-From GitLab 12.4 and earlier, some information is lost when you promote a project milestone to a
-group milestone. Not all features on the project milestone view are available on the group milestone
-view. If you promote a project milestone to a group milestone, you lose these features. Visit
-[Milestone view](#milestone-view) to learn which features are missing from the group milestone view.
+This action cannot be reversed and the changes are permanent.
 
-![Promote milestone](img/milestones_promote_milestone.png)
+Prerequisites:
 
-## Assigning milestones from the sidebar
+- You must have at least the Reporter role for the group.
 
-Every issue and merge request can be assigned a milestone. The milestones are visible on every issue and merge request page, in the sidebar. They are also visible in the issue board. From the sidebar, you can assign or unassign a milestones to the object. You can also perform this as a [quick action](../quick_actions.md) in a comment. [As mentioned](#project-milestones-and-group-milestones), for a given issue or merge request, both project milestones and group milestones can be selected and assigned to the object.
+To promote a project milestone:
 
-## Filtering issues and merge requests by milestone
+1. On the left sidebar, select **Search or go to** and find your project.
+1. Select **Plan > Milestones**.
+1. Either:
+   - Next to the milestone you want to promote, select **Milestone actions** (**{ellipsis_v}**) > **Promote**.
+   - Select the milestone title, and then select **Milestone actions** (**{ellipsis_v}**) > **Promote**.
+1. Select **Promote Milestone**.
 
-### Filtering in list pages
+## Assign a milestone to an issue or merge request
 
-From the project and group issue/merge request list pages, you can [filter](../../search/index.md#issues-and-merge-requests) by both group and project milestones.
+Every issue and merge request can be assigned one milestone.
+The milestones are visible on every issue and merge request page, on the right sidebar.
+They are also visible in the issue board.
 
-### Filtering in issue boards
+To assign or unassign a milestone:
+
+1. View an issue or a merge request.
+1. On the right sidebar, next to **Milestones**, select **Edit**.
+1. In the **Assign milestone** list, search for a milestone by typing its name.
+   You can select from both project and group milestones.
+1. Select the milestone you want to assign.
+
+To assign or unassign a milestone, you can also:
+
+- Use the `/milestone` [quick action](../quick_actions.md) in a comment or description
+- Drag an issue to a [milestone list](../issue_board.md#milestone-lists) in a board
+- [Bulk edit issues](../issues/managing_issues.md#bulk-edit-issues-from-a-project) from the issues list
+
+## Filter issues and merge requests by milestone
+
+### Filters in list pages
+
+You can filter by both group and project milestones from the project and group issue/merge request list pages.
+
+### Filters in issue boards
 
 From [project issue boards](../issue_board.md), you can filter by both group milestones and project
 milestones in:
 
-- [Search and filter bar](../../search/index.md#issue-boards)
+- [Search and filter bar](../issue_board.md#filter-issues)
 - [Issue board configuration](../issue_board.md#configurable-issue-boards)
 
 From [group issue boards](../issue_board.md#group-issue-boards), you can filter by only group milestones in:
 
-- [Search and filter bar](../../search/index.md#issue-boards)
+- [Search and filter bar](../issue_board.md#filter-issues)
 - [Issue board configuration](../issue_board.md#configurable-issue-boards)
 
 ### Special milestone filters
@@ -143,47 +267,6 @@ When filtering by milestone, in addition to choosing a specific project mileston
 - **Upcoming**: Show issues or merge requests that have been assigned the open milestone and has the nearest due date in the future.
 - **Started**: Show issues or merge requests that have an open assigned milestone with a start date that is before today.
 
-## Milestone view
-
-The milestone view shows the title and description.
-
-There are also tabs below these that show the following:
-
-- **Issues**: Shows all issues assigned to the milestone. These are displayed in three columns named:
-  - Unstarted Issues (open and unassigned)
-  - Ongoing Issues (open and assigned)
-  - Completed Issues (closed)
-- **Merge Requests**: Shows all merge requests assigned to the milestone. These are displayed in four columns named:
-  - Work in progress (open and unassigned)
-  - Waiting for merge (open and unassigned)
-  - Rejected (closed)
-  - Merged
-- **Participants**: Shows all assignees of issues assigned to the milestone.
-- **Labels**: Shows all labels that are used in issues assigned to the milestone.
-
-### Project Burndown Charts
-
-For project milestones, a [burndown chart](burndown_and_burnup_charts.md) is in the milestone view,
-showing the progress of completing a milestone.
-
-![burndown chart](img/burndown_chart_v13_6.png)
-
-### Group Burndown Charts
-
-For group milestones, a [burndown chart](burndown_and_burnup_charts.md) is in the milestone view,
-showing the progress of completing a milestone.
-
-### Milestone sidebar
-
-The milestone sidebar on the milestone view shows the following:
-
-- Percentage complete, which is calculated as number of closed issues divided by total number of issues.
-- The start date and due date.
-- The total time spent on all issues and merge requests assigned to the milestone.
-- The total issue weight of all issues assigned to the milestone.
-
-![Project milestone page](img/milestones_project_milestone_page_sidebar_v13_11.png)
-
 <!-- ## Troubleshooting
 
 Include any troubleshooting steps that you can foresee. If you know beforehand what issues
@@ -192,6 +275,6 @@ important to describe those, too. Think of things that may go wrong and include 
 This is important to minimize requests for support, and to avoid doc comments with
 questions that you know someone might ask.
 
-Each scenario can be a third-level heading, e.g. `### Getting error message X`.
+Each scenario can be a third-level heading, for example `### Getting error message X`.
 If you have none to add when creating a doc, leave this section in place
 but commented out to help encourage others to add to it in the future. -->

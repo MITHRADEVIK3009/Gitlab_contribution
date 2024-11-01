@@ -22,7 +22,7 @@ module QA
       end
 
       def fabricate!
-        Page::Dashboard::Snippet::Index.perform(&:go_to_new_snippet_page)
+        Page::Main::Menu.perform(&:go_to_create_snippet)
 
         Page::Dashboard::Snippet::New.perform do |new_page|
           new_page.fill_title(@title)
@@ -38,12 +38,8 @@ module QA
           end
           new_page.click_create_snippet_button
         end
-      end
 
-      def fabricate_via_api!
-        resource_web_url(api_post)
-      rescue ResourceNotFoundError
-        super
+        @id = Page::Dashboard::Snippet::Show.perform(&:snippet_id)
       end
 
       def api_get_path

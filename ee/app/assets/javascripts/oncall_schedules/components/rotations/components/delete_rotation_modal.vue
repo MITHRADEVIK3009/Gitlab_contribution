@@ -48,7 +48,7 @@ export default {
     primaryProps() {
       return {
         text: this.$options.i18n.deleteRotation,
-        attributes: [{ category: 'primary' }, { variant: 'danger' }, { loading: this.loading }],
+        attributes: { category: 'primary', variant: 'danger', loading: this.loading },
       };
     },
     cancelProps() {
@@ -93,7 +93,7 @@ export default {
           if (error) {
             throw error;
           }
-          this.$emit('fetch-rotation-shifts');
+          this.$emit('rotation-deleted');
           this.$refs.deleteRotationModal.hide();
         })
         .catch((error) => {
@@ -122,7 +122,7 @@ export default {
     @primary.prevent="deleteRotation"
     @cancel="$emit('set-rotation-to-update', {})"
   >
-    <gl-alert v-if="error" variant="danger" class="gl-mt-n3 gl-mb-3" @dismiss="hideErrorAlert">
+    <gl-alert v-if="error" variant="danger" class="-gl-mt-3 gl-mb-3" @dismiss="hideErrorAlert">
       {{ error || $options.i18n.errorMsg }}
     </gl-alert>
     <gl-sprintf :message="$options.i18n.deleteRotationMessage">

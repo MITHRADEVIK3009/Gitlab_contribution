@@ -1,16 +1,22 @@
 # frozen_string_literal: true
 
 constraints(::Constraints::ProjectUrlConstrainer.new) do
-  scope(path: '*namespace_id',
-        as: :namespace,
-        namespace_id: Gitlab::PathRegex.full_namespace_route_regex) do
-    scope(path: ':project_id',
-          constraints: { project_id: Gitlab::PathRegex.project_route_regex },
-          module: :projects,
-          as: :project) do
+  scope(
+    path: '*namespace_id',
+    as: :namespace,
+    namespace_id: Gitlab::PathRegex.full_namespace_route_regex
+  ) do
+    scope(
+      path: ':project_id',
+      constraints: { project_id: Gitlab::PathRegex.project_route_regex },
+      module: :projects,
+      as: :project
+    ) do
       # Begin of the /-/ scope.
       # Use this scope for all new project routes.
       scope '-' do
+        draw :google_cloud
+
         namespace :requirements_management do
           resources :requirements, only: [:index] do
             collection do
@@ -27,21 +33,21 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
         resources :autocomplete_sources, only: [] do
           collection do
             get 'epics'
+            get 'iterations'
             get 'vulnerabilities'
           end
         end
 
-        namespace :settings do
-          resource :slack, only: [:destroy, :edit, :update] do
-            get :slack_auth
-          end
-        end
+        resources :target_branch_rules, only: [:index, :create, :destroy]
+
+        resources :comment_templates, only: [:index, :show], action: :index
+
+        resources :automations, only: [:index]
 
         resources :subscriptions, only: [:create, :destroy]
 
-        resource :threat_monitoring, only: [:show], controller: :threat_monitoring do
-          get '/alerts/:iid', action: 'alert_details', constraints: { iid: /\d+/ }, as: :threat_monitoring_alert
-          resources :policies, only: [:new, :edit], controller: :threat_monitoring, constraints: { id: %r{[^/]+} }
+        resource :learn_gitlab, only: :show, controller: :learn_gitlab, param: :project_id do
+          get :end_tutorial, on: :member
         end
 
         resources :protected_environments, only: [:create, :update, :destroy], constraints: { id: /\d+/ } do
@@ -53,32 +59,31 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
         resources :audit_events, only: [:index]
 
         namespace :security do
-          resources :network_policies, only: [:index, :create, :update, :destroy], constraints: { id: %r{[^/]+} } do
-            get :summary, on: :collection
-          end
-
           resources :dashboard, only: [:index], controller: :dashboard
           resources :vulnerability_report, only: [:index], controller: :vulnerability_report
-
-          resource :policy, only: [:show]
+          resource :compliance_dashboard, path: 'compliance_dashboard(/*vueroute)', only: [:show]
+          resources :policies, only: [:index, :new, :edit], constraints: { id: %r{[^/]+} } do
+            collection do
+              get :schema
+            end
+          end
 
           resource :configuration, only: [], controller: :configuration do
-            post :auto_fix, on: :collection
             resource :corpus_management, only: [:show], controller: :corpus_management
-            resource :sast, only: [:show], controller: :sast_configuration
             resource :api_fuzzing, only: :show, controller: :api_fuzzing_configuration
-            resource :dast_scans, only: [:show], controller: :dast_profiles do
+            resource :profile_library, only: [:show], controller: :dast_profiles do
               resources :dast_site_profiles, only: [:new, :edit]
               resources :dast_scanner_profiles, only: [:new, :edit]
             end
             resource :dast, only: :show, controller: :dast_configuration
+            resource :secret_detection, only: :show, controller: :secret_detection_configuration
           end
 
           resource :discover, only: [:show], controller: :discover
 
           resources :scanned_resources, only: [:index]
 
-          resources :vulnerabilities, only: [:show] do
+          resources :vulnerabilities, only: [:show, :new] do
             member do
               get :discussions, format: :json
             end
@@ -93,8 +98,11 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
           resources :code_reviews, only: [:index]
           resource :issues_analytics, only: [:show]
           resource :merge_request_analytics, only: :show
+          resources :dashboards, only: [:index], path: 'dashboards(/*vueroute)', format: false
 
           scope module: :cycle_analytics, as: 'cycle_analytics', path: 'value_stream_analytics' do
+            resources :value_streams
+            get '/value_streams/:value_stream_id/stages/:id/average_duration_chart' => 'stages#average_duration_chart', as: 'average_duration_chart'
             get '/time_summary' => 'summary#time_summary'
           end
         end
@@ -103,8 +111,14 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
         resources :approver_groups, only: :destroy
         resources :push_rules, constraints: { id: /\d+/ }, only: [:update]
         resources :vulnerability_feedback, only: [:index, :create, :update, :destroy], constraints: { id: /\d+/ }
-        resources :dependencies, only: [:index]
-        resources :licenses, only: [:index, :create, :update]
+        namespace :vulnerability_feedback do
+          get :count
+        end
+        resources :dependencies, only: [:index] do
+          collection do
+            get :licenses, format: :json
+          end
+        end
 
         resources :feature_flags, param: :iid do
           resources :feature_flag_issues, only: [:index, :create, :destroy], as: 'issues', path: 'issues'
@@ -114,18 +128,13 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
 
         namespace :integrations do
           namespace :jira do
-            resources :issues, only: [:index, :show] do
-              member do
-                get :labels
-              end
-            end
+            resources :issues, only: [:index, :show]
+          end
+
+          namespace :zentao do
+            resources :issues, only: [:index, :show]
           end
         end
-
-        # Added for backward compatibility with https://gitlab.com/gitlab-org/gitlab/-/merge_requests/39543
-        # TODO: Cleanup https://gitlab.com/gitlab-org/gitlab/-/issues/320814
-        get 'iterations/inherited/:id', to: redirect('%{namespace_id}/%{project_id}/-/iterations/%{id}'),
-            as: :legacy_project_iterations_inherited
 
         resources :iterations, only: [:index, :show], constraints: { id: /\d+/ }
 
@@ -138,7 +147,23 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
           resources :escalation_policies, only: [:index], path: 'escalation_policies'
         end
 
-        resources :cluster_agents, only: [:show], param: :name
+        namespace :settings do
+          resource :analytics, only: [:show, :update]
+        end
+
+        resources :secrets, path: 'secrets(/*vueroute)', only: [:index]
+
+        resources :tracing, only: [:index, :show], controller: :tracing
+
+        resources :metrics, only: [:index, :show], constraints: { id: %r{[^/]+}, type: /\w+/ }, controller: :metrics
+
+        resources :logs, only: [:index], controller: :logs
+
+        namespace :ml do
+          resources :agents, path: 'agents(/*vueroute)', action: :index
+        end
+
+        resources :merge_trains, only: [:index]
       end
       # End of the /-/ scope.
 
@@ -154,7 +179,7 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
 
       post '/restore' => '/projects#restore', as: :restore
 
-      resource :insights, only: [:show], trailing_slash: true do
+      resource :insights, only: [:show], defaults: { trailing_slash: true } do
         collection do
           post :query
         end

@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require 'securerandom'
-
 module QA
   module Resource
     class User < Base
@@ -9,19 +7,26 @@ module QA
 
       attr_reader :unique_id
       attr_writer :username, :password
-      attr_accessor :admin, :provider, :extern_uid, :expect_fabrication_success, :hard_delete_on_api_removal
+      attr_accessor :admin,
+        :provider,
+        :extern_uid,
+        :expect_fabrication_success,
+        :hard_delete_on_api_removal,
+        :access_level,
+        :email_domain
 
-      attribute :id
-      attribute :name
-      attribute :first_name
-      attribute :last_name
-      attribute :email
+      attributes :id,
+        :name,
+        :first_name,
+        :last_name,
+        :email
 
       def initialize
         @admin = false
         @hard_delete_on_api_removal = false
         @unique_id = SecureRandom.hex(8)
         @expect_fabrication_success = true
+        @email_domain = 'example.com'
       end
 
       def self.default
@@ -41,7 +46,7 @@ module QA
       alias_method :ldap_username, :username
 
       def password
-        @password || 'password'
+        @password ||= "Pa$$w0rd"
       end
       alias_method :ldap_password, :password
 
@@ -60,15 +65,15 @@ module QA
       def email
         @email ||= begin
           api_email = api_resource&.dig(:email)
-          api_email && !api_email.empty? ? api_email : "#{username}@example.com"
+          api_email && !api_email.empty? ? api_email : "#{username}@#{email_domain}"
         end
       end
 
-      def public_email
-        @public_email ||= begin
-          api_public_email = api_resource&.dig(:public_email)
+      def commit_email
+        @commit_email ||= begin
+          api_commit_email = api_resource&.dig(:commit_email)
 
-          api_public_email && !api_public_email.empty? ? api_public_email : Runtime::User.default_email
+          api_commit_email && !api_commit_email.empty? ? api_commit_email : Runtime::User.default_email
         end
       end
 
@@ -76,11 +81,23 @@ module QA
         defined?(@username) && defined?(@password)
       end
 
+      def has_user?(user)
+        Flow::Login.while_signed_in_as_admin do
+          Page::Main::Menu.perform(&:go_to_admin_area)
+          Page::Admin::Menu.perform(&:go_to_users_overview)
+          Page::Admin::Overview::Users::Index.perform do |index|
+            index.choose_search_user(user.username)
+            index.click_search
+            index.has_username?(user.username)
+          end
+        end
+      end
+
       def fabricate!
         # Don't try to log-out if we're not logged-in
         Page::Main::Menu.perform(&:sign_out) if Page::Main::Menu.perform { |p| p.has_personal_area?(wait: 0) }
 
-        if credentials_given?
+        if credentials_given? || has_user?(self)
           Page::Main::Login.perform do |login|
             login.sign_in_using_credentials(user: self)
           end
@@ -95,10 +112,10 @@ module QA
         super
       end
 
-      def api_delete
-        super
-
-        QA::Runtime::Logger.debug("Deleted user '#{username}'")
+      def exists?
+        api_get
+      rescue ResourceNotFoundError
+        false
       end
 
       def api_delete_path
@@ -117,8 +134,16 @@ module QA
         '/users'
       end
 
+      def api_put_path
+        "/users/#{id}"
+      end
+
       def api_block_path
         "/users/#{id}/block"
+      end
+
+      def api_approve_path
+        "/users/#{id}/approve"
       end
 
       def api_post_body
@@ -133,7 +158,7 @@ module QA
       end
 
       def self.fabricate_or_use(username = nil, password = nil)
-        if Runtime::Env.signup_disabled?
+        if Runtime::Env.signup_disabled? && !Runtime::Env.personal_access_tokens_disabled?
           fabricate_via_api! do |user|
             user.username = username
             user.password = password
@@ -146,11 +171,52 @@ module QA
         end
       end
 
+      # Get users from the API
+      #
+      # @param [Integer] per_page the number of pages to traverse (used for pagination)
+      # @return [Array<Hash>] parsed response body
+      def self.all(per_page: 100)
+        response = nil
+        Resource::User.init do |user|
+          response = user.get(Runtime::API::Request.new(
+            Runtime::API::Client.as_admin, '/users', per_page: per_page.to_s
+          ).url)
+
+          raise ResourceQueryError unless response.code == 200
+        end.parse_body(response)
+      end
+
+      def approve!
+        response = post(Runtime::API::Request.new(api_client, api_approve_path).url, nil)
+        return if response.code == 201
+
+        raise ResourceUpdateFailedError, "Failed to approve user. Request returned (#{response.code}): `#{response}`"
+      end
+
       def block!
         response = post(Runtime::API::Request.new(api_client, api_block_path).url, nil)
         return if response.code == HTTP_STATUS_CREATED
 
         raise ResourceUpdateFailedError, "Failed to block user. Request returned (#{response.code}): `#{response}`."
+      end
+
+      def set_public_email
+        response = put(Runtime::API::Request.new(api_client, api_put_path).url, { public_email: email })
+        return if response.code == HTTP_STATUS_OK
+
+        raise(
+          ResourceUpdateFailedError,
+          "Failed to set public email. Request returned (#{response.code}): `#{response}`."
+        )
+      end
+
+      protected
+
+      # Compare users by username and password
+      #
+      # @return [Array]
+      def comparable
+        [username, password]
       end
 
       private
@@ -175,8 +241,11 @@ module QA
       end
 
       def fetching_own_data?
-        api_user&.username == username || Runtime::User.username == username
+        runtime_username = Runtime::User.ldap_user? ? Runtime::User.ldap_username : Runtime::User.username
+        api_user&.username == username || runtime_username == username
       end
     end
   end
 end
+
+QA::Resource::User.prepend_mod_with('Resource::User', namespace: QA)

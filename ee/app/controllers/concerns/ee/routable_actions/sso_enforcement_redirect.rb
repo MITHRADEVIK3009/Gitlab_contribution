@@ -6,10 +6,11 @@ module EE
       include ::Gitlab::Routing
       include ::Gitlab::Utils::StrongMemoize
 
-      attr_reader :routable
+      attr_reader :routable, :full_path
 
-      def initialize(routable)
+      def initialize(routable, full_path)
         @routable = routable
+        @full_path = full_path
       end
 
       def should_redirect_to_group_saml_sso?(current_user, request)
@@ -25,8 +26,8 @@ module EE
 
       module ControllerActions
         def self.on_routable_not_found
-          lambda do |routable|
-            redirector = SsoEnforcementRedirect.new(routable)
+          ->(routable, full_path) do
+            redirector = SsoEnforcementRedirect.new(routable, full_path)
 
             if redirector.should_redirect_to_group_saml_sso?(current_user, request)
               redirect_to redirector.sso_redirect_url
@@ -63,7 +64,7 @@ module EE
       def url_params
         {
           token: root_group.saml_discovery_token,
-          redirect: "/#{routable.full_path}"
+          redirect: full_path
         }
       end
     end

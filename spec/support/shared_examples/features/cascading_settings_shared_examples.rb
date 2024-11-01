@@ -6,7 +6,8 @@ RSpec.shared_examples 'a cascading setting' do
       visit group_path
 
       page.within form_group_selector do
-        find(setting_field_selector).check
+        enable_setting.call
+
         find('[data-testid="enforce-for-all-subgroups-checkbox"]').check
       end
 
@@ -23,28 +24,20 @@ RSpec.shared_examples 'a cascading setting' do
 
     include_examples 'subgroup settings are disabled'
 
-    context 'when use_traversal_ids_for_ancestors is disabled' do
-      before do
-        stub_feature_flags(use_traversal_ids_for_ancestors: false)
-      end
-
-      include_examples 'subgroup settings are disabled'
-    end
-
     it 'does not show enforcement checkbox in subgroups' do
       visit subgroup_path
 
       expect(page).not_to have_selector '[data-testid="enforce-for-all-subgroups-checkbox"]'
     end
 
-    it 'displays lock icon with popover', :js do
+    it 'displays lock icon with tooltip', :js do
       visit subgroup_path
 
       page.within form_group_selector do
         find('[data-testid="cascading-settings-lock-icon"]').click
       end
 
-      page.within '[data-testid="cascading-settings-lock-popover"]' do
+      page.within '[data-testid="cascading-settings-lock-tooltip"]' do
         expect(page).to have_text 'This setting has been enforced by an owner of Foo bar.'
         expect(page).to have_link 'Foo bar', href: setting_path
       end

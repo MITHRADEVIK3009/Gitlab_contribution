@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Iterations::RollOverIssuesService do
+RSpec.describe Iterations::RollOverIssuesService, feature_category: :team_planning do
   let_it_be(:user) { create(:user) }
   let_it_be(:group) { create(:group) }
   let_it_be(:closed_iteration1) { create(:closed_iteration, group: group) }
@@ -51,31 +51,37 @@ RSpec.describe Iterations::RollOverIssuesService do
       end
 
       context 'when user is a bot other than automation bot' do
-        let(:user) { User.security_bot }
+        let(:user) { Users::Internal.security_bot }
 
         it { is_expected.to be_error }
       end
 
-      context 'when user is a team member' do
+      context 'when user is a Guest' do
         before do
-          group.add_reporter(user)
+          group.add_guest(user)
         end
 
         it { is_expected.to be_error }
+
+        it 'does not triggers note created subscription' do
+          expect(GraphqlTriggers).not_to receive(:work_item_note_created)
+
+          subject
+        end
       end
     end
 
     context 'when user has permissions to roll-over issues' do
-      context 'when user is a team member' do
+      context 'when user is a Reporter' do
         before do
-          group.add_developer(user)
+          group.add_reporter(user)
         end
 
         it { is_expected.not_to be_error }
       end
 
       context 'when user is the automation bot' do
-        let(:user) { User.automation_bot }
+        let(:user) { Users::Internal.automation_bot }
 
         it { is_expected.not_to be_error }
 
@@ -87,6 +93,15 @@ RSpec.describe Iterations::RollOverIssuesService do
 
           expect(current_iteration.reload.issues).to match_array(open_issues)
           expect(closed_iteration1.reload.issues).to match_array(closed_issues)
+        end
+
+        it 'triggers note created subscription' do
+          # since we have one open issue it gets 2 events:
+          # 1. for the removed closed iteration
+          # 2. for the new current iteration
+          expect(GraphqlTriggers).to receive(:work_item_note_created).twice
+
+          subject
         end
       end
     end

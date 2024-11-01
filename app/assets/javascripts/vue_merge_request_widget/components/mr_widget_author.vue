@@ -1,8 +1,12 @@
 <script>
-import { GlTooltipDirective } from '@gitlab/ui';
+import { GlAvatar, GlLink, GlTooltipDirective } from '@gitlab/ui';
 
 export default {
   name: 'MrWidgetAuthor',
+  components: {
+    GlAvatar,
+    GlLink,
+  },
   directives: {
     GlTooltip: GlTooltipDirective,
   },
@@ -28,8 +32,16 @@ export default {
 };
 </script>
 <template>
-  <a v-gl-tooltip :href="authorUrl" :title="author.name" class="author-link inline">
-    <img :src="avatarUrl" class="avatar avatar-inline s16" />
-    <span v-if="showAuthorName" class="author">{{ author.name }}</span>
-  </a>
+  <gl-link
+    v-gl-tooltip
+    :href="authorUrl"
+    :title="showAuthorName ? null : author.name"
+    class="mr-widget-author"
+  >
+    <gl-avatar :src="avatarUrl" :size="16" :alt="author.name" /><span
+      v-if="showAuthorName"
+      class="author gl-ml-2"
+      >{{ author.name }}</span
+    >
+  </gl-link>
 </template>

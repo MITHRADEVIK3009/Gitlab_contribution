@@ -2,7 +2,9 @@
 
 require 'spec_helper'
 
-RSpec.describe 'DAST-API.gitlab-ci.yml' do
+RSpec.describe 'DAST-API.gitlab-ci.yml', feature_category: :continuous_integration do
+  include Ci::PipelineMessageHelpers
+
   subject(:template) { Gitlab::Template::GitlabCiYmlTemplate.find('DAST-API') }
 
   specify { expect(template).not_to be_nil }
@@ -10,8 +12,8 @@ RSpec.describe 'DAST-API.gitlab-ci.yml' do
   describe 'the template file' do
     let(:template_filename) { Rails.root.join("lib/gitlab/ci/templates/" + template.full_name) }
     let(:contents) { File.read(template_filename) }
-    let(:production_registry) { '$SECURE_ANALYZERS_PREFIX/api-fuzzing:$DAST_API_VERSION' }
-    let(:staging_registry) { '$SECURE_ANALYZERS_PREFIX/api-fuzzing-src:$DAST_API_VERSION' }
+    let(:production_registry) { 'DAST_API_IMAGE: api-security' }
+    let(:staging_registry) { 'DAST_API_IMAGE: api-fuzzing-src' }
 
     # Make sure future changes to the template use the production container registry.
     #
@@ -33,9 +35,9 @@ RSpec.describe 'DAST-API.gitlab-ci.yml' do
     let(:pipeline_branch) { default_branch }
     let_it_be(:project) { create(:project, :custom_repo, files: { 'README.txt' => '' }) }
 
-    let(:user) { project.owner }
-    let(:service) { Ci::CreatePipelineService.new(project, user, ref: pipeline_branch ) }
-    let(:pipeline) { service.execute!(:push).payload }
+    let(:user) { project.first_owner }
+    let(:service) { Ci::CreatePipelineService.new(project, user, ref: pipeline_branch) }
+    let(:pipeline) { service.execute(:push).payload }
     let(:build_names) { pipeline.builds.pluck(:name) }
 
     before do
@@ -95,7 +97,34 @@ RSpec.describe 'DAST-API.gitlab-ci.yml' do
           end
 
           it 'includes no jobs' do
-            expect { pipeline }.to raise_error(Ci::CreatePipelineService::CreateError)
+            expect(build_names).to be_empty
+            expect(pipeline.errors.full_messages).to match_array([sanitize_message(Ci::Pipeline.rules_failure_message)])
+          end
+        end
+
+        context 'when CI_GITLAB_FIPS_MODE=false' do
+          let(:build_dast_api) { pipeline.builds.find_by(name: 'dast_api') }
+          let(:build_variables) { build_dast_api.variables.pluck(:key, :value) }
+
+          before do
+            create(:ci_variable, project: project, key: 'CI_GITLAB_FIPS_MODE', value: 'false')
+          end
+
+          it 'sets DAST_API_IMAGE_SUFFIX to ""' do
+            expect(build_variables).to be_include(['DAST_API_IMAGE_SUFFIX', ''])
+          end
+        end
+
+        context 'when CI_GITLAB_FIPS_MODE=true' do
+          let(:build_dast_api) { pipeline.builds.find_by(name: 'dast_api') }
+          let(:build_variables) { build_dast_api.variables.pluck(:key, :value) }
+
+          before do
+            create(:ci_variable, project: project, key: 'CI_GITLAB_FIPS_MODE', value: 'true')
+          end
+
+          it 'sets DAST_API_IMAGE_SUFFIX to "-fips"' do
+            expect(build_variables).to be_include(['DAST_API_IMAGE_SUFFIX', '-fips'])
           end
         end
       end

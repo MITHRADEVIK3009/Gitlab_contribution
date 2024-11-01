@@ -1,30 +1,29 @@
-import * as Sentry from '@sentry/browser';
-import { createLocalVue, shallowMount } from '@vue/test-utils';
+import { shallowMount } from '@vue/test-utils';
+import Vue from 'vue';
 import VueApollo from 'vue-apollo';
+import * as Sentry from '~/sentry/sentry_browser_wrapper';
 
 import CreateForm from 'ee/groups/settings/compliance_frameworks/components/create_form.vue';
 import FormStatus from 'ee/groups/settings/compliance_frameworks/components/form_status.vue';
 import SharedForm from 'ee/groups/settings/compliance_frameworks/components/shared_form.vue';
 import { SAVE_ERROR } from 'ee/groups/settings/compliance_frameworks/constants';
 import createComplianceFrameworkMutation from 'ee/groups/settings/compliance_frameworks/graphql/queries/create_compliance_framework.mutation.graphql';
+import getComplianceFrameworkQuery from 'ee/graphql_shared/queries/get_compliance_framework.query.graphql';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
-import { visitUrl } from '~/lib/utils/url_utility';
+import { errorCreateResponse, validCreateResponse, validFetchResponse } from '../mock_data';
 
-import { validCreateResponse, errorCreateResponse } from '../mock_data';
-
-const localVue = createLocalVue();
-localVue.use(VueApollo);
+Vue.use(VueApollo);
 
 jest.mock('~/lib/utils/url_utility');
 
 describe('CreateForm', () => {
   let wrapper;
 
-  const propsData = {
+  const provideData = {
     groupPath: 'group-1',
-    groupEditPath: 'group-1/edit',
     pipelineConfigurationFullPathEnabled: true,
+    pipelineConfigurationEnabled: true,
   };
 
   const sentryError = new Error('Network error');
@@ -33,24 +32,25 @@ describe('CreateForm', () => {
   const create = jest.fn().mockResolvedValue(validCreateResponse);
   const createWithNetworkErrors = jest.fn().mockRejectedValue(sentryError);
   const createWithErrors = jest.fn().mockResolvedValue(errorCreateResponse);
+  const refetchFrameworks = jest.fn().mockResolvedValue(validFetchResponse);
 
   const findForm = () => wrapper.findComponent(SharedForm);
   const findFormStatus = () => wrapper.findComponent(FormStatus);
 
   function createMockApolloProvider(requestHandlers) {
-    localVue.use(VueApollo);
+    Vue.use(VueApollo);
 
     return createMockApollo(requestHandlers);
   }
 
   function createComponent(requestHandlers = []) {
     return shallowMount(CreateForm, {
-      localVue,
       apolloProvider: createMockApolloProvider(requestHandlers),
-      propsData,
+      provide: provideData,
     });
   }
 
+  // eslint-disable-next-line max-params
   async function submitForm(name, description, pipelineConfiguration, color) {
     await waitForPromises();
 
@@ -62,10 +62,6 @@ describe('CreateForm', () => {
 
     await waitForPromises();
   }
-
-  afterEach(() => {
-    wrapper.destroy();
-  });
 
   describe('initialized', () => {
     beforeEach(() => {
@@ -104,40 +100,58 @@ describe('CreateForm', () => {
       },
     };
 
-    it('passes the error to the form status when saving causes an exception and does not redirect', async () => {
+    it('passes the error to the form status when saving causes an exception', async () => {
       const captureExceptionSpy = jest.spyOn(Sentry, 'captureException');
-      wrapper = createComponent([[createComplianceFrameworkMutation, createWithNetworkErrors]]);
+      wrapper = createComponent([
+        [createComplianceFrameworkMutation, createWithNetworkErrors],
+        [getComplianceFrameworkQuery, refetchFrameworks],
+      ]);
 
       await submitForm(name, description, pipelineConfigurationFullPath, color);
 
       expect(createWithNetworkErrors).toHaveBeenCalledWith(creationProps);
       expect(findFormStatus().props('loading')).toBe(false);
-      expect(visitUrl).not.toHaveBeenCalled();
       expect(findFormStatus().props('error')).toBe(SAVE_ERROR);
       expect(captureExceptionSpy.mock.calls[0][0].networkError).toStrictEqual(sentryError);
     });
 
-    it('passes the errors to the form status when saving fails and does not redirect', async () => {
+    it('passes the errors to the form status when saving fails', async () => {
       const captureExceptionSpy = jest.spyOn(Sentry, 'captureException');
-      wrapper = createComponent([[createComplianceFrameworkMutation, createWithErrors]]);
+      wrapper = createComponent([
+        [createComplianceFrameworkMutation, createWithErrors],
+        [getComplianceFrameworkQuery, refetchFrameworks],
+      ]);
 
       await submitForm(name, description, pipelineConfigurationFullPath, color);
 
       expect(createWithErrors).toHaveBeenCalledWith(creationProps);
       expect(findFormStatus().props('loading')).toBe(false);
-      expect(visitUrl).not.toHaveBeenCalled();
       expect(findFormStatus().props('error')).toBe('Invalid values given');
       expect(captureExceptionSpy).toHaveBeenCalledWith(sentrySaveError);
     });
 
-    it('saves inputted values, redirects and continues to show loading while redirecting', async () => {
-      wrapper = createComponent([[createComplianceFrameworkMutation, create]]);
+    it('saves inputted values', async () => {
+      wrapper = createComponent([
+        [createComplianceFrameworkMutation, create],
+        [getComplianceFrameworkQuery, refetchFrameworks],
+      ]);
 
       await submitForm(name, description, pipelineConfigurationFullPath, color);
 
       expect(create).toHaveBeenCalledWith(creationProps);
       expect(findFormStatus().props('loading')).toBe(true);
-      expect(visitUrl).toHaveBeenCalledWith(propsData.groupEditPath);
+    });
+  });
+
+  describe('onCancel', () => {
+    beforeEach(() => {
+      wrapper = createComponent();
+    });
+
+    it('should emit a cancel event', () => {
+      findForm().vm.$emit('cancel');
+
+      expect(wrapper.emitted('cancel')).toHaveLength(1);
     });
   });
 });

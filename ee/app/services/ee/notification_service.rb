@@ -3,24 +3,7 @@
 module EE
   module NotificationService
     include ::Gitlab::Utils::UsageData
-
-    # When we add approvers to a merge request we should send an email to:
-    #
-    #  * the new approvers
-    #
-    def add_merge_request_approvers(merge_request, new_approvers, current_user)
-      return if merge_request.project.emails_disabled?
-
-      add_mr_approvers_email(merge_request, new_approvers, current_user)
-    end
-
-    def approve_mr(merge_request, current_user)
-      approve_mr_email(merge_request, merge_request.target_project, current_user)
-    end
-
-    def unapprove_mr(merge_request, current_user)
-      unapprove_mr_email(merge_request, merge_request.target_project, current_user)
-    end
+    extend ::Gitlab::Utils::Override
 
     def mirror_was_hard_failed(project)
       return if project.emails_disabled?
@@ -64,10 +47,6 @@ module EE
       changed_iteration_resource_email(issue, new_iteration, current_user)
     end
 
-    def new_group_member_with_confirmation(group_member)
-      mailer.provisioned_member_access_granted_email(group_member.id).deliver_later
-    end
-
     def notify_oncall_users_of_alert(users, alert)
       track_usage_event(:i_incident_management_oncall_notification_sent, users.map(&:id))
 
@@ -76,43 +55,82 @@ module EE
       end
     end
 
-    def oncall_user_removed(rotation, user)
-      project_owners_and_participants(rotation, user).each do |recipient|
-        mailer.user_removed_from_rotation_email(user, rotation, [recipient]).deliver_later
+    def notify_oncall_users_of_incident(users, issue)
+      track_usage_event(:i_incident_management_oncall_notification_sent, users.map(&:id))
+
+      users.each do |user|
+        mailer.incident_escalation_fired_email(issue.project, user, issue).deliver_later
+      end
+    end
+
+    def oncall_user_removed(rotation, user, async_notification = true)
+      oncall_user_removed_recipients(rotation, user).each do |recipient|
+        email = mailer.user_removed_from_rotation_email(user, rotation, [recipient])
+
+        async_notification ? email.deliver_later : email.deliver_now
+      end
+    end
+
+    def user_escalation_rule_deleted(project, user, rules)
+      user_escalation_rule_deleted_recipients(project, user).map do |recipient|
+        # Deliver now as rules (& maybe user) are being deleted
+        mailer.user_escalation_rule_deleted_email(user, project, rules, recipient).deliver_now
+      end
+    end
+
+    def added_as_approver(recipients, merge_request)
+      recipients = notifiable_users(recipients, :custom, custom_action: :approver, project: merge_request.project)
+
+      recipients.each do |recipient|
+        mailer.added_as_approver_email(
+          recipient.id,
+          merge_request.id,
+          merge_request.author.id
+        ).deliver_later
+      end
+
+      ::TodoService.new.added_approver(recipients, merge_request)
+    end
+
+    def no_more_seats(namespace, recipients, user, requested_member_list)
+      namespace_limit = namespace.namespace_limit
+
+      updated = namespace_limit.with_lock do
+        all_seats_used_notification_at = namespace_limit.last_seat_all_used_seats_notification_at
+
+        next unless all_seats_used_notification_at.nil? || all_seats_used_notification_at < 1.day.ago
+
+        namespace_limit.update!(last_seat_all_used_seats_notification_at: Time.current)
+      end
+
+      return unless updated
+
+      recipients.each do |recipient|
+        ::Notify.no_more_seats(recipient.id, user.id, namespace, requested_member_list).deliver_later
       end
     end
 
     private
 
-    def project_owners_and_participants(rotation, user)
-      project = rotation.project
-
-      owners = project.owner.is_a?(Group) ? project.owner.owners : [project.owner]
-      member_owners = project.members.owners
-
-      (owners + member_owners + rotation.participants.map(&:user) - [user]).compact.uniq
+    def oncall_user_removed_recipients(rotation, removed_user)
+      incident_management_owners(rotation.project)
+       .including(rotation.participating_users)
+       .excluding(removed_user)
+       .uniq
     end
 
-    def add_mr_approvers_email(merge_request, approvers, current_user)
-      approvers.each do |approver|
-        mailer.add_merge_request_approver_email(approver.id, merge_request.id, current_user.id).deliver_later
-      end
+    def user_escalation_rule_deleted_recipients(project, removed_user)
+      incident_management_owners(project).excluding(removed_user)
     end
 
-    def approve_mr_email(merge_request, project, current_user)
-      recipients = ::NotificationRecipients::BuildService.build_recipients(merge_request, current_user, action: 'approve')
+    def incident_management_owners(project)
+      return project.owners if project.personal?
 
-      recipients.each do |recipient|
-        mailer.approved_merge_request_email(recipient.user.id, merge_request.id, current_user.id).deliver_later
-      end
-    end
-
-    def unapprove_mr_email(merge_request, project, current_user)
-      recipients = ::NotificationRecipients::BuildService.build_recipients(merge_request, current_user, action: 'unapprove')
-
-      recipients.each do |recipient|
-        mailer.unapproved_merge_request_email(recipient.user.id, merge_request.id, current_user.id).deliver_later
-      end
+      ::MembersFinder
+        .new(project, nil, params: { active_without_invites_and_requests: true })
+        .execute
+        .owners
+        .map(&:user)
     end
 
     def removed_iteration_resource_email(target, current_user)

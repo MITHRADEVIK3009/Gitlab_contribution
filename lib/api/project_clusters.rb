@@ -4,17 +4,26 @@ module API
   class ProjectClusters < ::API::Base
     include PaginationParams
 
-    before { authenticate! }
+    before do
+      authenticate!
+      ensure_feature_enabled!
+    end
 
-    feature_category :kubernetes_management
+    feature_category :deployment_management
+    urgency :low
 
     params do
-      requires :id, type: String, desc: 'The ID of the project'
+      requires :id, types: [String, Integer], desc: 'The ID or URL-encoded path of the project'
     end
     resource :projects, requirements: API::NAMESPACE_OR_PROJECT_REQUIREMENTS do
-      desc 'Get all clusters from the project' do
-        detail 'This feature was introduced in GitLab 11.7.'
+      desc 'List project clusters' do
+        detail 'This feature was introduced in GitLab 11.7. Returns a list of project clusters.'
         success Entities::Cluster
+        failure [
+          { code: 403, message: 'Forbidden' }
+        ]
+        is_array true
+        tags %w[clusters]
       end
       params do
         use :pagination
@@ -25,9 +34,14 @@ module API
         present paginate(clusters_for_current_user), with: Entities::Cluster
       end
 
-      desc 'Get specific cluster for the project' do
-        detail 'This feature was introduced in GitLab 11.7.'
+      desc 'Get a single project cluster' do
+        detail 'This feature was introduced in GitLab 11.7. Gets a single project cluster.'
         success Entities::ClusterProject
+        failure [
+          { code: 403, message: 'Forbidden' },
+          { code: 404, message: 'Not found' }
+        ]
+        tags %w[clusters]
       end
       params do
         requires :cluster_id, type: Integer, desc: 'The cluster ID'
@@ -38,9 +52,15 @@ module API
         present cluster, with: Entities::ClusterProject
       end
 
-      desc 'Adds an existing cluster' do
-        detail 'This feature was introduced in GitLab 11.7.'
+      desc 'Add existing cluster to project' do
+        detail 'This feature was introduced in GitLab 11.7. Adds an existing Kubernetes cluster to the project.'
         success Entities::ClusterProject
+        failure [
+          { code: 400, message: 'Validation error' },
+          { code: 403, message: 'Forbidden' },
+          { code: 404, message: 'Not found' }
+        ]
+        tags %w[clusters]
       end
       params do
         requires :name, type: String, desc: 'Cluster name'
@@ -50,7 +70,7 @@ module API
         optional :namespace_per_environment, default: true, type: Boolean, desc: 'Deploy each environment to a separate Kubernetes namespace'
         optional :management_project_id, type: Integer, desc: 'The ID of the management project'
         optional :managed, type: Boolean, default: true, desc: 'Determines if GitLab will manage namespaces and service accounts for this cluster, defaults to true'
-        requires :platform_kubernetes_attributes, type: Hash, desc: %q(Platform Kubernetes data) do
+        requires :platform_kubernetes_attributes, type: Hash, desc: 'Platform Kubernetes data' do
           requires :api_url, type: String, allow_blank: false, desc: 'URL to access the Kubernetes API'
           requires :token, type: String, desc: 'Token to authenticate against Kubernetes'
           optional :ca_cert, type: String, desc: 'TLS certificate (needed if API is using a self-signed TLS certificate)'
@@ -72,9 +92,15 @@ module API
         end
       end
 
-      desc 'Update an existing cluster' do
-        detail 'This feature was introduced in GitLab 11.7.'
+      desc 'Edit project cluster' do
+        detail 'This feature was introduced in GitLab 11.7. Updates an existing project cluster.'
         success Entities::ClusterProject
+        failure [
+          { code: 400, message: 'Validation error' },
+          { code: 403, message: 'Forbidden' },
+          { code: 404, message: 'Not found' }
+        ]
+        tags %w[clusters]
       end
       params do
         requires :cluster_id, type: Integer, desc: 'The cluster ID'
@@ -85,7 +111,7 @@ module API
         optional :management_project_id, type: Integer, desc: 'The ID of the management project'
         optional :enabled, type: Boolean, desc: 'Determines if cluster is active or not'
         optional :managed, type: Boolean, desc: 'Determines if GitLab will manage namespaces and service accounts for this cluster'
-        optional :platform_kubernetes_attributes, type: Hash, desc: %q(Platform Kubernetes data) do
+        optional :platform_kubernetes_attributes, type: Hash, desc: 'Platform Kubernetes data' do
           optional :api_url, type: String, desc: 'URL to access the Kubernetes API'
           optional :token, type: String, desc: 'Token to authenticate against Kubernetes'
           optional :ca_cert, type: String, desc: 'TLS certificate (needed if API is using a self-signed TLS certificate)'
@@ -104,9 +130,14 @@ module API
         end
       end
 
-      desc 'Remove a cluster' do
-        detail 'This feature was introduced in GitLab 11.7.'
+      desc 'Delete project cluster' do
+        detail 'This feature was introduced in GitLab 11.7. Deletes an existing project cluster. Does not remove existing resources within the connected Kubernetes cluster.'
         success Entities::ClusterProject
+        failure [
+          { code: 403, message: 'Forbidden' },
+          { code: 404, message: 'Not found' }
+        ]
+        tags %w[clusters]
       end
       params do
         requires :cluster_id, type: Integer, desc: 'The Cluster ID'
@@ -137,6 +168,12 @@ module API
 
       def update_cluster_params
         declared_params(include_missing: false).without(:cluster_id)
+      end
+
+      def ensure_feature_enabled!
+        namespace = user_project.namespace
+
+        not_found! unless namespace.certificate_based_clusters_enabled?
       end
     end
   end

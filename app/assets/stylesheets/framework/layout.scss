@@ -1,30 +1,6 @@
 html {
-  overflow-y: scroll;
-
   &.touch .tooltip {
     display: none !important;
-  }
-}
-
-body {
-  // Improves readability for dyslexic users; supported only in Chrome/Safari so far
-  text-decoration-skip: ink;
-
-  &.navless {
-    background-color: $white !important;
-  }
-
-  &.board-card-content {
-    background-color: $gray-darker;
-
-    .content-wrapper {
-      padding: 0;
-
-      .container-fluid,
-      .container-limited {
-        background-color: $gray-darker;
-      }
-    }
   }
 }
 
@@ -38,12 +14,14 @@ body {
   }
 }
 
-.content-wrapper-margin {
-  margin-top: $header-height;
+.layout-page {
+  padding-top: $calc-application-bars-height;
+  padding-bottom: $calc-application-footer-height;
 }
 
 .content-wrapper {
-  padding-bottom: 100px;
+  padding-top: var(--top-bar-height);
+  padding-bottom: $content-wrapper-padding;
 }
 
 .container {
@@ -63,11 +41,6 @@ body {
   }
 }
 
-.navless-container {
-  margin-top: $header-height;
-  padding-top: $gl-padding * 2;
-}
-
 .container-limited {
   max-width: $fixed-layout-width;
 
@@ -76,15 +49,13 @@ body {
   }
 }
 
-.alert-wrapper {
-  .alert {
-    margin-bottom: 0;
-
-    &:last-child {
-      margin-bottom: $gl-padding;
-    }
+.alert-wrapper-top-space {
+  .gl-alert:first-child {
+    @apply gl-mt-3;
   }
+}
 
+.alert-wrapper {
   .alert-link-group {
     float: right;
   }
@@ -139,8 +110,10 @@ body {
   }
 }
 
-.with-performance-bar .layout-page {
-  margin-top: $header-height + $performance-bar-height;
+.gl--flex-full {
+  display: flex;
+  align-items: stretch;
+  overflow: hidden;
 }
 
 .fullscreen-layout {
@@ -153,7 +126,7 @@ body {
   overflow: hidden;
 
   > #js-peek,
-  > .navbar-gitlab {
+  > .header-logged-out {
     position: static;
     top: auto;
   }
@@ -163,14 +136,36 @@ body {
     margin-bottom: 0;
   }
 
-  .alert-wrapper .flash-container .flash-alert:last-child,
-  .alert-wrapper .flash-container .flash-notice:last-child {
-    margin-bottom: 0;
-  }
-
   .content-wrapper {
     padding-bottom: 0;
     flex: 1;
     min-height: 0;
+  }
+}
+
+.gl-drawer-responsive {
+  // Both width & min-width
+  // are defined as per Pajamas
+  // See https://gitlab.com/gitlab-org/gitlab/-/merge_requests/44902#note_429056182
+  width: 28%;
+  min-width: 400px;
+  padding-left: $gl-padding;
+  padding-right: $gl-padding;
+  box-shadow: none;
+  background-color: $gray-10;
+  border-left: 1px solid $gray-100;
+
+  @include media-breakpoint-down(sm) {
+    min-width: unset;
+    width: 100%;
+  }
+
+  // These overrides should not happen here,
+  // we should ideally have support for custom
+  // header and body classes in `GlDrawer`.
+  .gl-drawer-header,
+  .gl-drawer-body > * {
+    padding-left: 0;
+    padding-right: 0;
   }
 }

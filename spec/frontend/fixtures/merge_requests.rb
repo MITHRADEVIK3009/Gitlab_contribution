@@ -2,14 +2,19 @@
 
 require 'spec_helper'
 
-RSpec.describe Projects::MergeRequestsController, '(JavaScript fixtures)', type: :controller do
+RSpec
+  .describe(
+    Projects::MergeRequestsController,
+    '(JavaScript fixtures)',
+    type: :controller,
+    feature_category: :code_review_workflow
+  ) do
   include JavaScriptFixturesHelpers
 
-  let(:namespace) { create(:namespace, name: 'frontend-fixtures' )}
+  let(:namespace) { create(:namespace, name: 'frontend-fixtures') }
   let(:project) { create(:project, :repository, namespace: namespace, path: 'merge-requests-project') }
-  let(:user) { project.owner }
+  let(:user) { project.first_owner }
 
-  # rubocop: disable Layout/TrailingWhitespace
   let(:description) do
     <<~MARKDOWN.strip_heredoc
     - [ ] Task List Item
@@ -17,7 +22,6 @@ RSpec.describe Projects::MergeRequestsController, '(JavaScript fixtures)', type:
     - [ ] Task List Item 2
     MARKDOWN
   end
-  # rubocop: enable Layout/TrailingWhitespace
 
   let(:merge_request) do
     create(
@@ -49,10 +53,6 @@ RSpec.describe Projects::MergeRequestsController, '(JavaScript fixtures)', type:
 
   render_views
 
-  before(:all) do
-    clean_frontend_fixtures('merge_requests/')
-  end
-
   before do
     sign_in(user)
     allow(Discussion).to receive(:build_discussion_id).and_return(['discussionid:ceterumcenseo'])
@@ -65,7 +65,7 @@ RSpec.describe Projects::MergeRequestsController, '(JavaScript fixtures)', type:
   it 'merge_requests/merge_request_with_single_assignee_feature.html' do
     stub_licensed_features(multiple_merge_request_assignees: false)
 
-    render_merge_request(merge_request)
+    render_merge_request_edit(merge_request)
   end
 
   it 'merge_requests/merge_request_of_current_user.html' do
@@ -118,8 +118,105 @@ RSpec.describe Projects::MergeRequestsController, '(JavaScript fixtures)', type:
     let(:group) { create(:group) }
     let(:description) { "@#{group.full_path} @all @#{user.username}" }
 
+    before do
+      stub_feature_flags(disable_all_mention: false)
+    end
+
     it 'merge_requests/merge_request_with_mentions.html' do
       render_merge_request(merge_request)
+    end
+  end
+
+  it 'merge_requests/merge_request_list.html' do
+    stub_feature_flags(vue_merge_request_list: false)
+
+    create(:merge_request, source_project: project, target_project: project)
+
+    get :index, params: {
+      namespace_id: project.namespace.to_param,
+      project_id: project
+    }
+
+    expect(response).to be_successful
+  end
+
+  describe GraphQL::Query, type: :request do
+    include ApiHelpers
+    include GraphqlHelpers
+
+    context 'merge request in state readyToMerge query' do
+      base_input_path = 'vue_merge_request_widget/queries/states/'
+      base_output_path = 'graphql/merge_requests/states/'
+      query_name = 'ready_to_merge.query.graphql'
+
+      it "#{base_output_path}#{query_name}.json" do
+        query = get_graphql_query_as_string("#{base_input_path}#{query_name}", ee: Gitlab.ee?)
+
+        post_graphql(query, current_user: user, variables: { projectPath: project.full_path, iid: merge_request.iid.to_s })
+
+        expect_graphql_errors_to_be_empty
+      end
+    end
+
+    context 'merge request with no approvals' do
+      base_input_path = 'vue_merge_request_widget/components/approvals/queries/'
+      base_output_path = 'graphql/merge_requests/approvals/'
+      query_name = 'approvals.query.graphql'
+
+      it "#{base_output_path}#{query_name}_no_approvals.json" do
+        query = get_graphql_query_as_string("#{base_input_path}#{query_name}", ee: Gitlab.ee?)
+
+        post_graphql(query, current_user: user, variables: { projectPath: project.full_path, iid: merge_request.iid.to_s })
+
+        expect_graphql_errors_to_be_empty
+      end
+    end
+
+    context 'merge request approved by current user' do
+      base_input_path = 'vue_merge_request_widget/components/approvals/queries/'
+      base_output_path = 'graphql/merge_requests/approvals/'
+      query_name = 'approvals.query.graphql'
+
+      it "#{base_output_path}#{query_name}.json" do
+        merge_request.approved_by_users << user
+
+        query = get_graphql_query_as_string("#{base_input_path}#{query_name}", ee: Gitlab.ee?)
+
+        post_graphql(query, current_user: user, variables: { projectPath: project.full_path, iid: merge_request.iid.to_s })
+
+        expect_graphql_errors_to_be_empty
+      end
+    end
+
+    context 'merge request approved by multiple users' do
+      base_input_path = 'vue_merge_request_widget/components/approvals/queries/'
+      base_output_path = 'graphql/merge_requests/approvals/'
+      query_name = 'approvals.query.graphql'
+
+      it "#{base_output_path}#{query_name}_multiple_users.json" do
+        merge_request.approved_by_users << user
+        merge_request.approved_by_users << create(:user)
+
+        query = get_graphql_query_as_string("#{base_input_path}#{query_name}", ee: Gitlab.ee?)
+
+        post_graphql(query, current_user: user, variables: { projectPath: project.full_path, iid: merge_request.iid.to_s })
+
+        expect_graphql_errors_to_be_empty
+      end
+    end
+
+    context 'merge request in state getState query' do
+      base_input_path = 'vue_merge_request_widget/queries/'
+      base_output_path = 'graphql/merge_requests/'
+      query_name = 'get_state.query.graphql'
+
+      it "#{base_output_path}#{query_name}.json" do
+        query = get_graphql_query_as_string("#{base_input_path}#{query_name}")
+
+        post_graphql(query, current_user: user, variables: { projectPath: project.full_path, iid: merge_request.iid.to_s })
+
+        expect_graphql_errors_to_be_empty
+      end
     end
   end
 
@@ -135,6 +232,16 @@ RSpec.describe Projects::MergeRequestsController, '(JavaScript fixtures)', type:
 
   def render_merge_request(merge_request)
     get :show, params: {
+      namespace_id: project.namespace.to_param,
+      project_id: project,
+      id: merge_request.to_param
+    }, format: :html
+
+    expect(response).to be_successful
+  end
+
+  def render_merge_request_edit(merge_request)
+    get :edit, params: {
       namespace_id: project.namespace.to_param,
       project_id: project,
       id: merge_request.to_param

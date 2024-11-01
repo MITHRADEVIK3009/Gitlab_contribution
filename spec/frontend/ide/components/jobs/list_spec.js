@@ -1,11 +1,12 @@
 import { GlLoadingIcon } from '@gitlab/ui';
-import { shallowMount, mount, createLocalVue } from '@vue/test-utils';
+import { shallowMount, mount } from '@vue/test-utils';
+import Vue from 'vue';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
 import StageList from '~/ide/components/jobs/list.vue';
 import Stage from '~/ide/components/jobs/stage.vue';
 
-const localVue = createLocalVue();
-localVue.use(Vuex);
+Vue.use(Vuex);
 const storeActions = {
   fetchJobs: jest.fn(),
   toggleStageCollapsed: jest.fn(),
@@ -42,7 +43,6 @@ describe('IDE stages list', () => {
         ...defaultProps,
         ...props,
       },
-      localVue,
       store,
     });
   };
@@ -51,37 +51,32 @@ describe('IDE stages list', () => {
     Object.values(storeActions).forEach((actionMock) => actionMock.mockClear());
   });
 
-  afterAll(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
-
   it('renders loading icon when no stages & loading', () => {
     createComponent({ loading: true, stages: [] });
 
-    expect(wrapper.find(GlLoadingIcon).exists()).toBe(true);
+    expect(wrapper.findComponent(GlLoadingIcon).exists()).toBe(true);
   });
 
   it('renders stages components for each stage', () => {
     createComponent({ stages });
-    expect(wrapper.findAll(Stage).length).toBe(stages.length);
+    expect(wrapper.findAllComponents(Stage).length).toBe(stages.length);
   });
 
   it('triggers fetchJobs action when stage emits fetch event', () => {
     createComponent({ stages });
-    wrapper.find(Stage).vm.$emit('fetch');
+    wrapper.findComponent(Stage).vm.$emit('fetch');
     expect(storeActions.fetchJobs).toHaveBeenCalled();
   });
 
   it('triggers toggleStageCollapsed action when stage emits toggleCollapsed event', () => {
     createComponent({ stages });
-    wrapper.find(Stage).vm.$emit('toggleCollapsed');
+    wrapper.findComponent(Stage).vm.$emit('toggleCollapsed');
     expect(storeActions.toggleStageCollapsed).toHaveBeenCalled();
   });
 
   it('triggers setDetailJob action when stage emits clickViewLog event', () => {
     createComponent({ stages });
-    wrapper.find(Stage).vm.$emit('clickViewLog');
+    wrapper.findComponent(Stage).vm.$emit('clickViewLog');
     expect(storeActions.setDetailJob).toHaveBeenCalled();
   });
 
@@ -92,7 +87,6 @@ describe('IDE stages list', () => {
       wrapper = mount(StageList, {
         propsData: { ...defaultProps, stages },
         store,
-        localVue,
       });
     });
 

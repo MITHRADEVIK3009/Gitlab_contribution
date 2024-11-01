@@ -1,94 +1,101 @@
 ---
-stage: Manage
+stage: Plan
 group: Optimize
-info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/engineering/ux/technical-writing/#assignments
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# Group DevOps Adoption **(ULTIMATE)**
+# DevOps adoption by group
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/321083) in GitLab 13.11 as a [Beta feature](https://about.gitlab.com/handbook/product/gitlab-the-product/#beta).
-> - [Feature flag removed](https://gitlab.com/gitlab-org/gitlab/-/issues/333556) in GitLab 14.1.
-> - The Overview tab [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/330401) in GitLab 14.1.
-> - DAST and SAST metrics [added](https://gitlab.com/gitlab-org/gitlab/-/issues/328033) in GitLab 14.1.
-> - Fuzz Testing metrics [added](https://gitlab.com/gitlab-org/gitlab/-/issues/330398) in GitLab 14.2.
+DETAILS:
+**Tier:** Ultimate
+**Offering:** GitLab.com, Self-managed, GitLab Dedicated
+
+> - [Added](https://gitlab.com/gitlab-org/gitlab/-/issues/367093) to the [Registration Features Program](../../../administration/settings/usage_statistics.md#registration-features-program) in GitLab 16.6.
+
+DevOps adoption shows you how groups in your organization adopt and use GitLab features.
+This information is available for groups and [instances](../../../administration/analytics/dev_ops_reports.md).
+
+Use DevOps adoption for groups to:
+
+- Identify subgroups that are lagging in their adoption of GitLab features, so you can guide them on
+  their DevOps journey.
+- Find subgroups that have adopted certain features, and provide guidance to other subgroups on
+  how to use those features.
+- Verify if you are getting the return on investment that you expected from GitLab.
+
+## Feature adoption
+
+DevOps adoption shows feature adoption for development, security, and operations.
+
+| Category    | Feature |
+|-------------|---------|
+| Development | Approvals<br>Code owners<br>Issues<br>Merge requests |
+| Security    | DAST<br>Dependency Scanning<br>Fuzz Testing<br>SAST |
+| Operations  | Deployments<br>Pipelines<br>Runners |
+
+A feature shows as **adopted** when a group or subgroup has used the feature in a project in the last full calendar month.
+For example, if an issue was created in a project in a group, the group has adopted issues in that time.
+
+The DevOps adoption report excludes:
+
+- Dormant projects. The number of projects that use a feature is not considered. Having many dormant projects doesn't lower the adoption.
+- New GitLab features. Adoption is the total number of features adopted, not the percent of features.
+
+## Data processing
+
+A weekly task processes data for DevOps adoption.
+This task is disabled until you access DevOps adoption for a group for the first time.
+
+The data processing task updates the data on the first day of each month.
+If the monthly update fails, the task tries daily until it succeeds.
+
+DevOps adoption data may take up to a minute to appear while GitLab processes the group's data.
+
+## View DevOps adoption for groups
 
 Prerequisites:
 
-- You must have at least the [Reporter role](../../permissions.md) for the group.
+- You must have at least the Reporter role for the group.
 
-To access Group DevOps Adoption, go to your group and select **Analytics > DevOps Adoption**.
+To view DevOps adoption:
 
-Group DevOps Adoption shows you how individual groups and sub-groups within your organization use the following features:
+1. On the left sidebar, select **Search or go to** and find your group.
+1. Select **Analyze > DevOps adoption**.
 
-- Dev
-  - Approvals
-  - Code owners
-  - Issues
-  - Merge requests
-- Sec
-  - DAST
-  - SAST
-  - Fuzz Testing
-- Ops
-  - Deployments
-  - Pipelines
-  - Runners
+The **Overview** tab displays the:
 
-When managing groups in the UI, you can add your sub-groups with the **Add sub-group to table**
-button, in the top right hand section of your Groups pages.
+- Total number of features adopted.
+- Features adopted in each category.
+- Number of features adopted in each category by month in the **Adoption over time** chart.
+The chart shows only data from the date you enabled DevOps adoption for the group.
+- Number of features adopted in each category by subgroup in the **Adoption by subgroup** table.
 
-With DevOps Adoption you can:
+The **Dev**, **Sec**, and **Ops** tabs display the features adopted in development, security, and operations by subgroup.
 
-- Verify whether you are getting the return on investment that you expected from GitLab.
-- Identify specific sub-groups that are lagging in their adoption of GitLab so you can help them along in their DevOps journey.
-- Find the sub-groups that have adopted certain features and can provide guidance to other sub-groups on how to use those features.
+## Add a subgroup to DevOps adoption
 
-![DevOps Report](img/group_devops_adoption_v14_1.png)
+Prerequisites:
 
-## Enable data processing
+- You must have at least the Reporter role for the group.
 
-Group DevOps Adoption relies on data that has been gathered by a weekly data processing task.
-This task is disabled by default.
+To add a subgroup to the DevOps adoption report:
 
-To begin using Group DevOps Adoption, access the feature for the first time. GitLab automatically
-enables the data processing for that group. The group data doesn't appear immediately, because
-GitLab requires around a minute to process it.
+1. On the left sidebar, select **Search or go to** and find your group.
+1. Select **Analyze > DevOps adoption**.
+1. From the **Add or remove subgroups** dropdown list, select the subgroup you want to add.
 
-## What is displayed
+## Remove a subgroup from DevOps adoption
 
-DevOps Adoption displays feature adoption data for the given group
-and any added sub-groups for the current calendar month.
-Each group appears as a separate row in the table.
-For each row, a feature is considered "adopted" if it has been used in a project in the given group
-during the time period (including projects in any sub-groups of the given group).
+Prerequisites:
 
-## When is a feature considered adopted
+- You must have at least the Reporter role for the group.
 
-A feature is considered "adopted" if it has been used anywhere in the group in the specified time.
-For example, if an issue was created in one project in a group, the group is considered to have
-"adopted" issues in that time.
+To remove a subgroup from the DevOps adoption report:
 
-## No penalties for common adoption patterns
+1. On the left sidebar, select **Search or go to** and find your group.
+1. Select **Analyze > DevOps adoption**.
+1. Either:
 
-DevOps Adoption is designed not to penalize for any circumstances or practices that are common in DevOps.
-Following this guideline, GitLab doesn't penalize for:
-
-1. Having dormant projects. It's common for groups to have a mix of active and dormant projects,
-   so we should not consider adoption to be low if there are relatively many dormant projects.
-   This means we should not measure adoption by how many projects in the group have used a feature,
-   only by whether a feature was used anywhere in the group.
-1. GitLab adding new features over time. It's common for group feature usage to be consistent
-   over time, so we should not consider adoption to have decreased if GitLab adds features.
-   This means we should not measure adoption by percentages, only total counts.
-
-## Add a sub-group
-
-DevOps Adoption can also display data for sub-groups within the given group,
-to show you differences in adoption across the group.
-To add a sub-group to your Group DevOps Adoption report:
-
-1. Select **Add/remove sub-groups**.
-1. Select the sub-group you want to add and select **Save changes**.
-
-The sub-group data might not appear immediately, because GitLab requires around a minute to collect
-the data.
+- From the **Add or remove subgroups** dropdown list, clear the subgroup you want to remove.
+- From the **Adoption by subgroup** table, in the row of the group you want to remove, select
+**Remove Group from the table** (**{remove}**).

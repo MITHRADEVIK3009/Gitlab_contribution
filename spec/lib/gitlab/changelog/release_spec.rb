@@ -8,9 +8,10 @@ RSpec.describe Gitlab::Changelog::Release do
     let(:commit) { build_stubbed(:commit) }
     let(:author) { build_stubbed(:user) }
     let(:mr) { build_stubbed(:merge_request) }
+    let(:version) { '1.0.0' }
     let(:release) do
       described_class
-        .new(version: '1.0.0', date: Time.utc(2021, 1, 5), config: config)
+        .new(version: version, date: Time.utc(2021, 1, 5), config: config)
     end
 
     context 'when there are no entries' do
@@ -41,11 +42,38 @@ RSpec.describe Gitlab::Changelog::Release do
 
           ### fixed (1 change)
 
-          - [Entry title](#{commit.to_reference(full: true)}) \
+          - [Entry title](#{Gitlab::UrlBuilder.build(commit)}) \
           by #{author.to_reference(full: true)} \
-          ([merge request](#{mr.to_reference(full: true)}))
+          ([merge request](#{Gitlab::UrlBuilder.build(mr)}))
 
         OUT
+      end
+
+      context 'when version starts with "v"' do
+        let(:version) { 'v1.0.0' }
+
+        it 'includes all data' do
+          allow(config).to receive(:contributor?).with(author).and_return(true)
+
+          release.add_entry(
+            title: 'Entry title',
+            commit: commit,
+            category: 'fixed',
+            author: author,
+            merge_request: mr
+          )
+
+          expect(release.to_markdown).to eq(<<~OUT)
+            ## 1.0.0 (2021-01-05)
+
+            ### fixed (1 change)
+
+            - [Entry title](#{Gitlab::UrlBuilder.build(commit)}) \
+            by #{author.to_reference(full: true)} \
+            ([merge request](#{Gitlab::UrlBuilder.build(mr)}))
+
+          OUT
+        end
       end
     end
 
@@ -65,7 +93,7 @@ RSpec.describe Gitlab::Changelog::Release do
 
           ### fixed (1 change)
 
-          - [Entry title](#{commit.to_reference(full: true)}) \
+          - [Entry title](#{Gitlab::UrlBuilder.build(commit)}) \
           by #{author.to_reference(full: true)}
 
         OUT
@@ -88,7 +116,31 @@ RSpec.describe Gitlab::Changelog::Release do
 
           ### fixed (1 change)
 
-          - [Entry title](#{commit.to_reference(full: true)})
+          - [Entry title](#{Gitlab::UrlBuilder.build(commit)})
+
+        OUT
+      end
+    end
+
+    context 'when the author should always be credited' do
+      it 'includes the author' do
+        allow(config).to receive(:contributor?).with(author).and_return(false)
+        allow(config).to receive(:always_credit_author?).with(author).and_return(true)
+
+        release.add_entry(
+          title: 'Entry title',
+          commit: commit,
+          category: 'fixed',
+          author: author
+        )
+
+        expect(release.to_markdown).to eq(<<~OUT)
+          ## 1.0.0 (2021-01-05)
+
+          ### fixed (1 change)
+
+          - [Entry title](#{Gitlab::UrlBuilder.build(commit)}) \
+          by #{author.to_reference(full: true)}
 
         OUT
       end
@@ -110,9 +162,19 @@ RSpec.describe Gitlab::Changelog::Release do
 
           ### Bug fixes (1 change)
 
-          - [Entry title](#{commit.to_reference(full: true)})
+          - [Entry title](#{Gitlab::UrlBuilder.build(commit)})
 
         OUT
+      end
+    end
+
+    context 'when template parser raises an error' do
+      before do
+        allow(config).to receive(:template).and_raise(Gitlab::TemplateParser::Error)
+      end
+
+      it 'raises a Changelog error' do
+        expect { release.to_markdown }.to raise_error(Gitlab::Changelog::Error)
       end
     end
   end

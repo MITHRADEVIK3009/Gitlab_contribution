@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'getting compliance frameworks for a collection of projects' do
+RSpec.describe 'getting compliance frameworks for a collection of projects', feature_category: :compliance_management do
   include GraphqlHelpers
 
   let_it_be(:current_user) { create(:user) }
@@ -17,7 +17,7 @@ RSpec.describe 'getting compliance frameworks for a collection of projects' do
 
   before_all do
     project_members.map(&:project).each do |project|
-      project.compliance_framework_setting = create(:compliance_framework_project_setting)
+      project.compliance_framework_settings = [create(:compliance_framework_project_setting)]
     end
   end
 
@@ -29,9 +29,9 @@ RSpec.describe 'getting compliance frameworks for a collection of projects' do
     end
 
     it 'avoids N+1 queries', :use_sql_query_cache do
-      query_count = ActiveRecord::QueryRecorder.new(skip_cached: false) { post_graphql(query, current_user: current_user) }.count
+      control = ActiveRecord::QueryRecorder.new(skip_cached: false) { post_graphql(query, current_user: current_user) }
 
-      expect { post_graphql(single_project_query, current_user: current_user) }.not_to exceed_all_query_limit(query_count)
+      expect { post_graphql(single_project_query, current_user: current_user) }.not_to exceed_all_query_limit(control)
     end
 
     it 'contains the expected compliance framework' do
@@ -55,7 +55,7 @@ RSpec.describe 'getting compliance frameworks for a collection of projects' do
     end
 
     before do
-      projects.each { |p| create(:project_member, :maintainer, source: p, user: current_user)}
+      projects.each { |p| create(:project_member, :maintainer, source: p, user: current_user) }
       post_graphql(query, current_user: current_user)
     end
 
@@ -70,8 +70,8 @@ RSpec.describe 'getting compliance frameworks for a collection of projects' do
 
   context 'projects that share the same compliance framework' do
     let_it_be(:framework) { create(:compliance_framework) }
-    let_it_be(:project_1) { create(:project, compliance_framework_setting: create(:compliance_framework_project_setting, compliance_management_framework: framework )) }
-    let_it_be(:project_2) { create(:project, compliance_framework_setting: create(:compliance_framework_project_setting, compliance_management_framework: framework )) }
+    let_it_be(:project_1) { create(:project, compliance_framework_settings: create_list(:compliance_framework_project_setting, 1, compliance_management_framework: framework)) }
+    let_it_be(:project_2) { create(:project, compliance_framework_settings: create_list(:compliance_framework_project_setting, 1, compliance_management_framework: framework)) }
 
     let(:projects) { [project_1, project_2] }
     let(:project_ids) { projects.map { |p| global_id_of(p) } }
@@ -82,7 +82,7 @@ RSpec.describe 'getting compliance frameworks for a collection of projects' do
     end
 
     before do
-      projects.each { |p| create(:project_member, :maintainer, source: p, user: current_user)}
+      projects.each { |p| create(:project_member, :maintainer, source: p, user: current_user) }
       post_graphql(query, current_user: current_user)
     end
 

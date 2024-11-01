@@ -1,28 +1,75 @@
 <script>
 import { GlSprintf } from '@gitlab/ui';
-import { componentNames } from 'ee/reports/components/issue_body';
+import { componentNames } from 'ee/ci/reports/components/issue_body';
+import { TYPENAME_MERGE_REQUEST } from '~/graphql_shared/constants';
+import { convertToGraphQLId } from '~/graphql_shared/utils';
+import mergeRequestQueryVariablesMixin from '~/vue_merge_request_widget/mixins/merge_request_query_variables';
+import getStateSubscription from '~/vue_merge_request_widget/queries/get_state.subscription.graphql';
+import { DETAILED_MERGE_STATUS } from '~/vue_merge_request_widget/constants';
+import { STATUS_CLOSED, STATUS_MERGED } from '~/issues/constants';
 import { n__, sprintf } from '~/locale';
-import ReportSection from '~/reports/components/report_section.vue';
-import { status as reportStatus } from '~/reports/constants';
+import ReportSection from '~/ci/reports/components/report_section.vue';
+import { status as reportStatus } from '~/ci/reports/constants';
+import blockingMergeRequestsQuery from '../../queries/blocking_merge_requests.query.graphql';
 
 export default {
   name: 'BlockingMergeRequestsReport',
+  apollo: {
+    $subscribe: {
+      // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
+      state: {
+        query: getStateSubscription,
+        skip() {
+          return !this.mr?.id;
+        },
+        variables() {
+          return {
+            issuableId: convertToGraphQLId(TYPENAME_MERGE_REQUEST, this.mr?.id),
+          };
+        },
+        result({ data: { mergeRequestMergeStatusUpdated } }) {
+          if (
+            mergeRequestMergeStatusUpdated?.detailedMergeStatus ===
+            DETAILED_MERGE_STATUS.BLOCKED_STATUS
+          ) {
+            this.$apollo.queries.blockingMergeRequests.refetch();
+          }
+        },
+      },
+    },
+    blockingMergeRequests: {
+      query: blockingMergeRequestsQuery,
+      variables() {
+        return this.mergeRequestQueryVariables;
+      },
+      update: (data) => data.project?.mergeRequest?.blockingMergeRequests,
+    },
+  },
   components: { ReportSection, GlSprintf },
+  mixins: [mergeRequestQueryVariablesMixin],
   props: {
     mr: {
       type: Object,
       required: true,
     },
   },
+  data() {
+    return {
+      blockingMergeRequests: {},
+    };
+  },
   computed: {
-    blockingMergeRequests() {
-      return this.mr.blockingMergeRequests || {};
-    },
     visibleMergeRequests() {
-      return this.blockingMergeRequests.visible_merge_requests || {};
+      return this.blockingMergeRequests.visibleMergeRequests?.reduce((acc, mr) => {
+        if (!acc[mr.state]) acc[mr.state] = [];
+
+        acc[mr.state].push(mr);
+
+        return acc;
+      }, {});
     },
     shouldRenderBlockingMergeRequests() {
-      return this.blockingMergeRequests.total_count > 0;
+      return this.blockingMergeRequests?.totalCount > 0;
     },
     openBlockingMergeRequests() {
       return this.visibleMergeRequests.opened || [];
@@ -35,33 +82,33 @@ export default {
     },
     unmergedBlockingMergeRequests() {
       return Object.keys(this.visibleMergeRequests)
-        .filter((state) => state !== 'merged')
+        .filter((state) => state !== STATUS_MERGED)
         .reduce(
           (unmergedBlockingMRs, state) =>
-            state === 'closed'
+            state === STATUS_CLOSED
               ? [...this.visibleMergeRequests[state], ...unmergedBlockingMRs]
               : [...unmergedBlockingMRs, ...this.visibleMergeRequests[state]],
           [],
         );
     },
     unresolvedIssues() {
-      return this.blockingMergeRequests.hidden_count > 0
+      return this.blockingMergeRequests.hiddenCount > 0
         ? [
-            { hiddenCount: this.blockingMergeRequests.hidden_count },
+            { hiddenCount: this.blockingMergeRequests.hiddenCount },
             ...this.unmergedBlockingMergeRequests,
           ]
         : this.unmergedBlockingMergeRequests;
     },
     isBlocked() {
       return (
-        this.blockingMergeRequests.hidden_count > 0 || this.unmergedBlockingMergeRequests.length > 0
+        this.blockingMergeRequests.hiddenCount > 0 || this.unmergedBlockingMergeRequests.length > 0
       );
     },
     closedCount() {
       return this.closedBlockingMergeRequests.length;
     },
     unmergedCount() {
-      return this.unmergedBlockingMergeRequests.length + this.blockingMergeRequests.hidden_count;
+      return this.unmergedBlockingMergeRequests.length + this.blockingMergeRequests.hiddenCount;
     },
     blockedByText() {
       if (this.closedCount > 0 && this.closedCount === this.unmergedCount) {
@@ -82,7 +129,11 @@ export default {
       );
 
       return this.closedCount > 0
-        ? `${mainText} <strong>${n__('(%d closed)', '(%d closed)', this.closedCount)}</strong>`
+        ? `${mainText} %{strongStart}${n__(
+            '(%d closed)',
+            '(%d closed)',
+            this.closedCount,
+          )}%{strongEnd}`
         : mainText;
     },
     status() {
@@ -109,10 +160,10 @@ export default {
   >
     <template #success>
       {{ __('All merge request dependencies have been merged') }}
-      <span class="text-secondary">
+      <span class="gl-ml-1 gl-text-subtle">
         {{
           sprintf(__('(%{mrCount} merged)'), {
-            mrCount: blockingMergeRequests.total_count - unmergedBlockingMergeRequests.length,
+            mrCount: blockingMergeRequests.totalCount - unmergedBlockingMergeRequests.length,
           })
         }}
       </span>

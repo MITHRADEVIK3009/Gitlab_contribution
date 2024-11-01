@@ -1,22 +1,20 @@
-import { shallowMount } from '@vue/test-utils';
 import { nextTick } from 'vue';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
-
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import EpicSidebar from 'ee/epic/components/epic_sidebar.vue';
-import { dateTypes } from 'ee/epic/constants';
 import { getStoreConfig } from 'ee/epic/store';
 
-import epicUtils from 'ee/epic/utils/epic_utils';
+import SidebarAncestorsWidget from 'ee_component/sidebar/components/ancestors_tree/sidebar_ancestors_widget.vue';
 
-import { parsePikadayDate } from '~/lib/utils/datetime_utility';
+import LabelsSelectWidget from '~/sidebar/components/labels/labels_select_widget/labels_select_root.vue';
+import SidebarParticipantsWidget from '~/sidebar/components/participants/sidebar_participants_widget.vue';
+import SidebarTodoWidget from '~/sidebar/components/todo_toggle/sidebar_todo_widget.vue';
+import { newDate } from '~/lib/utils/datetime_utility';
 
-import SidebarReferenceWidget from '~/sidebar/components/reference/sidebar_reference_widget.vue';
-import SidebarSubscriptionsWidget from '~/sidebar/components/subscriptions/sidebar_subscriptions_widget.vue';
-
-import { mockEpicMeta, mockEpicData, mockAncestors } from '../mock_data';
+import { mockEpicMeta, mockEpicData } from '../mock_data';
 
 describe('EpicSidebarComponent', () => {
-  const originalUserId = gon.current_user_id;
   let wrapper;
   let store;
 
@@ -28,13 +26,12 @@ describe('EpicSidebarComponent', () => {
         ...state,
         ...mockEpicMeta,
         ...mockEpicData,
-        ancestors: mockAncestors,
       },
 
       actions: { ...actions, ...actionMocks },
     });
 
-    return shallowMount(EpicSidebar, {
+    return shallowMountExtended(EpicSidebar, {
       store,
       provide: {
         iid: '1',
@@ -42,125 +39,14 @@ describe('EpicSidebarComponent', () => {
     });
   };
 
-  beforeEach(() => {
-    wrapper = createComponent();
-  });
-
-  afterEach(() => {
-    wrapper.destroy();
-  });
-
-  describe('methods', () => {
-    describe('getDateFromMilestonesTooltip', () => {
-      it('calls `epicUtils.getDateFromMilestonesTooltip` with `dateType` param', () => {
-        jest.spyOn(epicUtils, 'getDateFromMilestonesTooltip');
-
-        wrapper.vm.getDateFromMilestonesTooltip(dateTypes.start);
-
-        expect(epicUtils.getDateFromMilestonesTooltip).toHaveBeenCalledWith(
-          expect.objectContaining({
-            dateType: dateTypes.start,
-          }),
-        );
-      });
-    });
-
-    describe('changeStartDateType', () => {
-      it('calls `toggleStartDateType` on component with `dateTypeIsFixed` param', () => {
-        jest.spyOn(wrapper.vm, 'toggleStartDateType');
-
-        wrapper.vm.changeStartDateType({ dateTypeIsFixed: true, typeChangeOnEdit: true });
-
-        expect(wrapper.vm.toggleStartDateType).toHaveBeenCalledWith(
-          expect.objectContaining({
-            dateTypeIsFixed: true,
-          }),
-        );
-      });
-
-      it('calls `saveDate` on component when `typeChangeOnEdit` param false', () => {
-        jest.spyOn(wrapper.vm, 'saveDate');
-
-        wrapper.vm.changeStartDateType({ dateTypeIsFixed: true, typeChangeOnEdit: false });
-
-        expect(wrapper.vm.saveDate).toHaveBeenCalledWith(
-          expect.objectContaining({
-            dateTypeIsFixed: true,
-            dateType: dateTypes.start,
-            newDate: '2018-06-01',
-          }),
-        );
-      });
-    });
-
-    describe('saveStartDate', () => {
-      it('calls `saveDate` on component with `date` param set to `newDate`', () => {
-        jest.spyOn(wrapper.vm, 'saveDate');
-
-        wrapper.vm.saveStartDate('2018-1-1');
-
-        expect(wrapper.vm.saveDate).toHaveBeenCalledWith(
-          expect.objectContaining({
-            dateTypeIsFixed: true,
-            dateType: dateTypes.start,
-            newDate: '2018-1-1',
-          }),
-        );
-      });
-    });
-
-    describe('changeDueDateType', () => {
-      it('calls `toggleDueDateType` on component with `dateTypeIsFixed` param', () => {
-        jest.spyOn(wrapper.vm, 'toggleDueDateType');
-
-        wrapper.vm.changeDueDateType({ dateTypeIsFixed: true, typeChangeOnEdit: true });
-
-        expect(wrapper.vm.toggleDueDateType).toHaveBeenCalledWith(
-          expect.objectContaining({
-            dateTypeIsFixed: true,
-          }),
-        );
-      });
-
-      it('calls `saveDate` on component when `typeChangeOnEdit` param false', () => {
-        jest.spyOn(wrapper.vm, 'saveDate');
-
-        wrapper.vm.changeDueDateType({ dateTypeIsFixed: true, typeChangeOnEdit: false });
-
-        expect(wrapper.vm.saveDate).toHaveBeenCalledWith(
-          expect.objectContaining({
-            dateTypeIsFixed: true,
-            dateType: dateTypes.due,
-            newDate: '2018-08-01',
-          }),
-        );
-      });
-    });
-
-    describe('saveDueDate', () => {
-      it('calls `saveDate` on component with `date` param set to `newDate`', () => {
-        jest.spyOn(wrapper.vm, 'saveDate');
-
-        wrapper.vm.saveDueDate('2018-1-1');
-
-        expect(wrapper.vm.saveDate).toHaveBeenCalledWith(
-          expect.objectContaining({
-            dateTypeIsFixed: true,
-            dateType: dateTypes.due,
-            newDate: '2018-1-1',
-          }),
-        );
-      });
-    });
-  });
+  const findStartDateEl = () => wrapper.findByTestId('start-date');
+  const findDueDateEl = () => wrapper.findByTestId('due-date');
 
   describe('template', () => {
-    beforeAll(() => {
+    beforeEach(() => {
       gon.current_user_id = 1;
-    });
 
-    afterAll(() => {
-      gon.current_user_id = originalUserId;
+      wrapper = createComponent();
     });
 
     it('renders component container element with classes `right-sidebar-expanded`, `right-sidebar` & `epic-sidebar`', async () => {
@@ -177,50 +63,47 @@ describe('EpicSidebarComponent', () => {
       expect(wrapper.find('.issuable-sidebar.js-issuable-update').exists()).toBe(true);
     });
 
-    it('renders Todo toggle button element when sidebar is collapsed and user is signed in', async () => {
-      store.dispatch('toggleSidebarFlag', true);
-
-      await nextTick();
-
-      expect(wrapper.find('[data-testid="todo"]').exists()).toBe(true);
-    });
-
     it('renders Start date & Due date elements when sidebar is expanded', async () => {
-      wrapper.vm.$store.dispatch('toggleSidebarFlag', false);
+      store.dispatch('toggleSidebarFlag', false);
 
       await nextTick();
 
-      const startDateEl = wrapper.find('[data-testid="start-date"]');
-      const dueDateEl = wrapper.find('[data-testid="due-date"]');
-
-      expect(startDateEl.exists()).toBe(true);
-      expect(startDateEl.props()).toMatchObject({
-        label: 'Start date',
-        dateFixed: parsePikadayDate(mockEpicMeta.startDateFixed),
+      expect(findStartDateEl().exists()).toBe(true);
+      expect(findStartDateEl().props()).toMatchObject({
+        iid: '1',
+        fullPath: 'frontend-fixtures-group',
+        issuableType: 'epic',
+        dateType: 'startDate',
+        canInherit: true,
       });
 
-      expect(dueDateEl.exists()).toBe(true);
-      expect(dueDateEl.props()).toMatchObject({
-        label: 'Due date',
-        dateFixed: parsePikadayDate(mockEpicMeta.dueDateFixed),
+      expect(findDueDateEl().exists()).toBe(true);
+      expect(findDueDateEl().props()).toMatchObject({
+        iid: '1',
+        fullPath: 'frontend-fixtures-group',
+        issuableType: 'epic',
+        dateType: 'dueDate',
+        canInherit: true,
       });
     });
 
     it('renders labels select element', () => {
-      expect(wrapper.find('[data-testid="labels-select"]').exists()).toBe(true);
+      expect(wrapper.findComponent(LabelsSelectWidget).exists()).toBe(true);
     });
 
-    it('renders SidebarSubscriptionsWidget', () => {
-      expect(wrapper.find(SidebarSubscriptionsWidget).exists()).toBe(true);
+    it('renders SidebarTodoWidget when user is signed in', () => {
+      const todoWidget = wrapper.findComponent(SidebarTodoWidget);
+      expect(todoWidget.exists()).toBe(true);
+      expect(todoWidget.props()).toMatchObject({
+        issuableId: `gid://gitlab/Epic/${mockEpicMeta.epicId}`,
+        issuableIid: '1',
+        fullPath: 'frontend-fixtures-group',
+        issuableType: 'epic',
+      });
     });
 
-    it('renders SidebarReferenceWidget', () => {
-      expect(wrapper.find(SidebarReferenceWidget).exists()).toBe(true);
-    });
-
-    describe('when sub-epics feature is available', () => {
-      it('renders ancestors list', async () => {
-        store.dispatch('toggleSidebarFlag', false);
+    describe('when sub-epics feature is not available', () => {
+      it('does not renders ancestors list', async () => {
         store.dispatch('setEpicMeta', {
           ...mockEpicMeta,
           allowSubEpics: false,
@@ -228,33 +111,36 @@ describe('EpicSidebarComponent', () => {
 
         await nextTick();
 
-        expect(wrapper.find('.block.ancestors').exists()).toBe(false);
+        expect(wrapper.findComponent(SidebarAncestorsWidget).exists()).toBe(false);
       });
     });
 
-    describe('when sub-epics feature is not available', () => {
-      it('does not render ancestors list', async () => {
-        wrapper.vm.$store.dispatch('toggleSidebarFlag', false);
-
-        await nextTick();
-
-        const ancestorsEl = wrapper.find('[data-testid="ancestors"]');
-
-        expect(ancestorsEl.exists()).toBe(true);
-        expect(ancestorsEl.props('ancestors')).toEqual([...mockAncestors].reverse());
+    describe('when sub-epics feature is available', () => {
+      it('renders ancestors list', () => {
+        expect(wrapper.findComponent(SidebarAncestorsWidget).exists()).toBe(true);
       });
     });
 
-    it('renders participants list element', () => {
-      expect(wrapper.find('.block.participants').exists()).toBe(true);
+    it('renders participants widget', () => {
+      expect(wrapper.findComponent(SidebarParticipantsWidget).exists()).toBe(true);
+    });
+  });
+
+  describe('when user is not signed in', () => {
+    beforeEach(() => {
+      wrapper = createComponent();
     });
 
-    it('renders subscription toggle element', () => {
-      expect(wrapper.find('[data-testid="subscribe"]').exists()).toBe(true);
+    it('does not render SidebarTodoWidget', () => {
+      expect(wrapper.findComponent(SidebarTodoWidget).exists()).toBe(false);
     });
   });
 
   describe('mounted', () => {
+    beforeEach(() => {
+      wrapper = createComponent();
+    });
+
     it('makes request to get epic details', () => {
       const actionSpies = {
         fetchEpicDetails: jest.fn(),
@@ -267,6 +153,26 @@ describe('EpicSidebarComponent', () => {
       expect(actionSpies.fetchEpicDetails).toHaveBeenCalled();
 
       wrapperWithMethod.destroy();
+    });
+  });
+
+  describe('sidebardatewidget dates', () => {
+    const mockDate = '2023-03-01';
+
+    beforeEach(() => {
+      wrapper = createComponent();
+    });
+
+    it('sets min date when start date is selected', async () => {
+      await findStartDateEl().vm.$emit('startDateUpdated', mockDate);
+
+      expect(findDueDateEl().props('minDate')).toStrictEqual(newDate(mockDate));
+    });
+
+    it('sets max date when due date is selected', async () => {
+      await findDueDateEl().vm.$emit('dueDateUpdated', mockDate);
+
+      expect(findStartDateEl().props('maxDate')).toStrictEqual(newDate(mockDate));
     });
   });
 });

@@ -1,11 +1,10 @@
--# rubocop: disable CodeReuse/ActiveRecord
+-# rubocop:disable CodeReuse/ActiveRecord
 - return unless Gitlab::CurrentSettings.should_check_namespace_plan?
 
-.form-group.row
-  .col-sm-2.col-form-label
-    = f.label :plan
-  .col-sm-10
-    = f.fields_for :gitlab_subscription do |f|
-      = f.select :hosted_plan_id, Plan.pluck(:title, :id),
-        { include_blank: _('No plan') },
-        class: 'form-control', data: { qa_selector: 'plan_dropdown' }
+.form-group.gl-form-group{ role: 'group' }
+  = f.label :plan, class: 'gl-block col-form-label'
+  = f.fields_for :gitlab_subscription do |f|
+    = f.select :hosted_plan_id, Plan.pluck(:title, :id),
+      { include_blank: _('No plan') },
+      class: 'gl-form-select custom-select', data: { testid: 'plan-dropdown' }
+-# rubocop:enable CodeReuse/ActiveRecord

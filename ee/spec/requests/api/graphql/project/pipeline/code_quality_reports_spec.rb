@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Query.project(fullPath).pipeline(iid).codeQualityReports' do
+RSpec.describe 'Query.project(fullPath).pipeline(iid).codeQualityReports', feature_category: :continuous_integration do
   include GraphqlHelpers
 
   let_it_be(:project) { create(:project, :repository) }
@@ -49,6 +49,8 @@ RSpec.describe 'Query.project(fullPath).pipeline(iid).codeQualityReports' do
           expect(degradation['severity']).not_to be_nil
           expect(degradation['path']).not_to be_nil
           expect(degradation['line']).not_to be_nil
+          expect(degradation['webUrl']).not_to be_nil
+          expect(degradation['engineName']).not_to be_nil
         end
       end
 

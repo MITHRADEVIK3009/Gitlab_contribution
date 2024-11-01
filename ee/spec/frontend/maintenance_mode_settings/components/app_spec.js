@@ -1,11 +1,12 @@
 import { GlToggle, GlFormTextarea, GlForm, GlLoadingIcon } from '@gitlab/ui';
-import { createLocalVue, shallowMount } from '@vue/test-utils';
+import { shallowMount } from '@vue/test-utils';
+import Vue from 'vue';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
 import MaintenanceModeSettingsApp from 'ee/maintenance_mode_settings/components/app.vue';
 import { MOCK_BASIC_SETTINGS_DATA } from '../mock_data';
 
-const localVue = createLocalVue();
-localVue.use(Vuex);
+Vue.use(Vuex);
 
 describe('MaintenanceModeSettingsApp', () => {
   let wrapper;
@@ -26,20 +27,14 @@ describe('MaintenanceModeSettingsApp', () => {
     });
 
     wrapper = shallowMount(MaintenanceModeSettingsApp, {
-      localVue,
       store,
     });
   };
 
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
-
-  const findMaintenanceModeSettingsForm = () => wrapper.find(GlForm);
-  const findGlLoadingIcon = () => wrapper.find(GlLoadingIcon);
-  const findGlToggle = () => wrapper.find(GlToggle);
-  const findGlFormTextarea = () => wrapper.find(GlFormTextarea);
+  const findMaintenanceModeSettingsForm = () => wrapper.findComponent(GlForm);
+  const findGlLoadingIcon = () => wrapper.findComponent(GlLoadingIcon);
+  const findGlToggle = () => wrapper.findComponent(GlToggle);
+  const findGlFormTextarea = () => wrapper.findComponent(GlFormTextarea);
   const findSubmitButton = () => findMaintenanceModeSettingsForm().find('[type="submit"]');
 
   describe('template', () => {
@@ -70,7 +65,7 @@ describe('MaintenanceModeSettingsApp', () => {
         expect(findMaintenanceModeSettingsForm().exists()).toBe(true);
       });
 
-      it('renders the Submit Button', () => {
+      it('renders the submit button', () => {
         expect(findSubmitButton().exists()).toBe(true);
       });
     });

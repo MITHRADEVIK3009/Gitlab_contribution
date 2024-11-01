@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Creation of a new release' do
+RSpec.describe 'Creation of a new release', feature_category: :release_orchestration do
   include GraphqlHelpers
   include Presentable
 
@@ -11,12 +11,12 @@ RSpec.describe 'Creation of a new release' do
   let_it_be(:milestone_12_3) { create(:milestone, project: project, title: '12.3') }
   let_it_be(:milestone_12_4) { create(:milestone, project: project, title: '12.4') }
   let_it_be(:group_milestone) { create(:milestone, group: group, title: '13.1') }
-  let_it_be(:developer) { create(:user) }
+  let_it_be(:developer) { create(:user, developer_of: project) }
 
   let(:mutation_name) { :release_create }
 
-  let(:tag_name) { 'v7.12.5'}
-  let(:ref) { 'master'}
+  let(:tag_name) { 'v7.12.5' }
+  let(:ref) { 'master' }
   let(:milestones) { [milestone_12_3.title, milestone_12_4.title, group_milestone.title] }
 
   let(:mutation_arguments) do
@@ -44,10 +44,6 @@ RSpec.describe 'Creation of a new release' do
   let(:create_release) { post_graphql_mutation(mutation, current_user: developer) }
   let(:mutation_response) { graphql_mutation_response(mutation_name)&.with_indifferent_access }
 
-  before do
-    project.add_developer(developer)
-  end
-
   context 'when the provided milestones include a group milestone' do
     context 'when the group milestone association feature is licensed' do
       before do
@@ -66,11 +62,12 @@ RSpec.describe 'Creation of a new release' do
         returned_milestone_titles = mutation_response.dig(:release, :milestones, :nodes)
                                                      .map { |m| m[:title] }
 
-        expect(returned_milestone_titles).to eq([
-          milestone_12_3.title,
-          milestone_12_4.title,
-          group_milestone.title
-        ])
+        expect(returned_milestone_titles).to eq(
+          [
+            milestone_12_3.title,
+            milestone_12_4.title,
+            group_milestone.title
+          ])
       end
     end
 

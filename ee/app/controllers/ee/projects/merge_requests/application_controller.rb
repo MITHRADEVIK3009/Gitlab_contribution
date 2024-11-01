@@ -30,7 +30,8 @@ module EE
             :approvals_before_merge,
             :approver_group_ids,
             :approver_ids,
-            :reset_approval_rules_to_defaults
+            :reset_approval_rules_to_defaults,
+            { suggested_reviewer_ids: [] }
           )
         end
 
@@ -41,6 +42,7 @@ module EE
               :name,
               { user_ids: [] },
               { group_ids: [] },
+              { usernames: [] },
               :approvals_required,
               :approval_project_rule_id,
               :remove_hidden_groups,

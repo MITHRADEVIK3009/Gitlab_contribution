@@ -1,195 +1,109 @@
-import { GlAlert, GlKeysetPagination, GlLoadingIcon, GlSprintf, GlTab } from '@gitlab/ui';
-import { createLocalVue, shallowMount } from '@vue/test-utils';
-import VueApollo from 'vue-apollo';
+import { GlTab } from '@gitlab/ui';
+import { shallowMount } from '@vue/test-utils';
+import { stubComponent } from 'helpers/stub_component';
+import { extendedWrapper } from 'helpers/vue_test_utils_helper';
+import AgentWorkspacesList from 'ee/workspaces/agent/components/agent_workspaces_list.vue';
 import ClusterAgentShow from 'ee/clusters/agents/components/show.vue';
-import TokenTable from 'ee/clusters/agents/components/token_table.vue';
-import getAgentQuery from 'ee/clusters/agents/graphql/queries/get_cluster_agent.query.graphql';
-import { useFakeDate } from 'helpers/fake_date';
-import createMockApollo from 'helpers/mock_apollo_helper';
-import waitForPromises from 'helpers/wait_for_promises';
-import TimeAgoTooltip from '~/vue_shared/components/time_ago_tooltip.vue';
-
-const localVue = createLocalVue();
-localVue.use(VueApollo);
+import AgentShowPage from '~/clusters/agents/components/show.vue';
+import AgentVulnerabilityReport from 'ee/security_dashboard/components/agent/agent_vulnerability_report.vue';
 
 describe('ClusterAgentShow', () => {
   let wrapper;
-  useFakeDate([2021, 2, 15]);
 
-  const propsData = {
-    agentName: 'cluster-agent',
-    projectPath: 'path/to/project',
-  };
+  const clusterAgentId = 'gid://gitlab/Clusters::Agent/1';
 
-  const defaultClusterAgent = {
-    id: '1',
-    createdAt: '2021-02-13T00:00:00Z',
-    createdByUser: {
-      name: 'user-1',
+  // FIXME: We should try to use the real AgentShowPage since we're quite coupled to it
+  const AgentShowPageStub = stubComponent(AgentShowPage, {
+    inject: ['agentName', 'projectPath', 'clusterAgentId'],
+    template: `<div>
+          <slot name="ee-security-tab" :cluster-agent-id="clusterAgentId"></slot>
+          <slot name="ee-workspaces-tab" :agent-name="agentName" :project-path="projectPath"></slot>
+        </div>`,
+  });
+
+  const createWrapper = ({
+    glFeatures = {
+      kubernetesClusterVulnerabilities: true,
+      remoteDevelopment: true,
     },
-    name: 'token-1',
-    tokens: {
-      count: 1,
-      nodes: [],
-      pageInfo: null,
-    },
+  } = {}) => {
+    wrapper = extendedWrapper(
+      shallowMount(ClusterAgentShow, {
+        provide: {
+          glFeatures,
+          agentName: 'test-agent',
+          projectPath: 'test-project',
+          clusterAgentId,
+        },
+        stubs: {
+          AgentShowPage: AgentShowPageStub,
+        },
+      }),
+    );
   };
 
-  const createWrapper = ({ clusterAgent, queryResponse = null }) => {
-    const agentQueryResponse =
-      queryResponse || jest.fn().mockResolvedValue({ data: { project: { clusterAgent } } });
-    const apolloProvider = createMockApollo([[getAgentQuery, agentQueryResponse]]);
+  const createEmptyWrapper = () => wrapper.find('does-not-exist');
+  const findTab = (title) =>
+    wrapper.findAllComponents(GlTab).wrappers.find((x) => x.attributes('title') === title) ||
+    createEmptyWrapper();
 
-    wrapper = shallowMount(ClusterAgentShow, {
-      localVue,
-      apolloProvider,
-      propsData,
-      stubs: { GlSprintf, TimeAgoTooltip, GlTab },
-    });
-  };
+  describe('security tab', () => {
+    const findSecurityTab = () => findTab('Security');
+    const findAgentVulnerabilityReport = () =>
+      findSecurityTab().findComponent(AgentVulnerabilityReport);
 
-  const createWrapperWithoutApollo = ({ clusterAgent, loading = false }) => {
-    const $apollo = { queries: { clusterAgent: { loading } } };
-
-    wrapper = shallowMount(ClusterAgentShow, {
-      propsData,
-      mocks: { $apollo, clusterAgent },
-      stubs: { GlTab },
-    });
-  };
-
-  const findCreatedText = () => wrapper.find('[data-testid="cluster-agent-create-info"]').text();
-  const findLoadingIcon = () => wrapper.find(GlLoadingIcon);
-  const findPaginationButtons = () => wrapper.find(GlKeysetPagination);
-  const findTokenCount = () => wrapper.find('[data-testid="cluster-agent-token-count"]').text();
-
-  afterEach(() => {
-    wrapper.destroy();
-  });
-
-  describe('default behaviour', () => {
-    beforeEach(() => {
-      return createWrapper({ clusterAgent: defaultClusterAgent });
-    });
-
-    it('displays the agent name', () => {
-      expect(wrapper.text()).toContain(propsData.agentName);
-    });
-
-    it('displays agent create information', () => {
-      expect(findCreatedText()).toMatchInterpolatedText('Created by user-1 2 days ago');
-    });
-
-    it('displays token count', () => {
-      expect(findTokenCount()).toMatchInterpolatedText(
-        `${ClusterAgentShow.i18n.tokens} ${defaultClusterAgent.tokens.count}`,
-      );
-    });
-
-    it('renders token table', () => {
-      expect(wrapper.find(TokenTable).exists()).toBe(true);
-    });
-
-    it('should not render pagination buttons when there are no additional pages', () => {
-      expect(findPaginationButtons().exists()).toBe(false);
-    });
-  });
-
-  describe('when create user is unknown', () => {
-    const missingUser = {
-      ...defaultClusterAgent,
-      createdByUser: null,
-    };
-
-    beforeEach(() => {
-      return createWrapper({ clusterAgent: missingUser });
-    });
-
-    it('displays agent create information with unknown user', () => {
-      expect(findCreatedText()).toMatchInterpolatedText('Created by Unknown user 2 days ago');
-    });
-  });
-
-  describe('when token count is missing', () => {
-    const missingTokens = {
-      ...defaultClusterAgent,
-      tokens: null,
-    };
-
-    beforeEach(() => {
-      return createWrapper({ clusterAgent: missingTokens });
-    });
-
-    it('displays token header with no count', () => {
-      expect(findTokenCount()).toMatchInterpolatedText(`${ClusterAgentShow.i18n.tokens}`);
-    });
-  });
-
-  describe('when the token list has additional pages', () => {
-    const pageInfo = {
-      hasNextPage: true,
-      hasPreviousPage: false,
-      startCursor: 'prev',
-      endCursor: 'next',
-    };
-
-    const tokenPagination = {
-      ...defaultClusterAgent,
-      tokens: {
-        ...defaultClusterAgent.tokens,
-        pageInfo,
-      },
-    };
-
-    beforeEach(() => {
-      return createWrapper({ clusterAgent: tokenPagination });
-    });
-
-    it('should render pagination buttons', () => {
-      expect(findPaginationButtons().exists()).toBe(true);
-    });
-
-    it('should pass pageInfo to the pagination component', () => {
-      expect(findPaginationButtons().props()).toMatchObject(pageInfo);
-    });
-  });
-
-  describe('when the agent query is loading', () => {
-    describe('when the clusterAgent is missing', () => {
+    describe('when a user does have permission', () => {
       beforeEach(() => {
-        return createWrapper({
-          clusterAgent: null,
-          queryResponse: jest.fn().mockReturnValue(new Promise(() => {})),
+        createWrapper();
+      });
+
+      it('does not display the tab', () => {
+        expect(findSecurityTab().exists()).toBe(true);
+      });
+
+      it('does display the cluster agent id', () => {
+        expect(findAgentVulnerabilityReport().props('clusterAgentId')).toBe(clusterAgentId);
+      });
+    });
+
+    describe('without access', () => {
+      beforeEach(() => {
+        createWrapper({ glFeatures: { kubernetesClusterVulnerabilities: false } });
+      });
+
+      it('when a user does not have permission', () => {
+        expect(findSecurityTab().exists()).toBe(false);
+      });
+    });
+  });
+
+  describe('workspaces tab', () => {
+    const findAgentWorkspacesTab = () => findTab('Workspaces');
+    const findAgentWorkspacesList = () =>
+      findAgentWorkspacesTab().findComponent(AgentWorkspacesList);
+
+    describe('when remote development feature is enabled', () => {
+      beforeEach(() => {
+        createWrapper({ glFeatures: { remoteDevelopment: true } });
+      });
+
+      it('shows the tab', () => {
+        expect(findAgentWorkspacesList().exists()).toBe(true);
+        expect(findAgentWorkspacesList().props()).toEqual({
+          agentName: 'test-agent',
+          projectPath: 'test-project',
         });
       });
-
-      it('displays a loading icon and hides the token tab', () => {
-        expect(findLoadingIcon().exists()).toBe(true);
-        expect(wrapper.text()).not.toContain(ClusterAgentShow.i18n.tokens);
-      });
     });
 
-    describe('when the clusterAgent is present', () => {
+    describe('when remote development feature is disabled', () => {
       beforeEach(() => {
-        createWrapperWithoutApollo({ clusterAgent: defaultClusterAgent, loading: true });
+        createWrapper({ glFeatures: { remoteDevelopment: false } });
       });
 
-      it('displays a loading icon and token tab', () => {
-        expect(findLoadingIcon().exists()).toBe(true);
-        expect(wrapper.text()).toContain(ClusterAgentShow.i18n.tokens);
+      it('does not show the tab', () => {
+        expect(findAgentWorkspacesTab().exists()).toBe(false);
       });
-    });
-  });
-
-  describe('when the agent query has errored', () => {
-    beforeEach(() => {
-      createWrapper({ clusterAgent: null, queryResponse: jest.fn().mockRejectedValue() });
-      return waitForPromises();
-    });
-
-    it('displays an alert message', () => {
-      expect(wrapper.find(GlAlert).exists()).toBe(true);
-      expect(wrapper.text()).toContain(ClusterAgentShow.i18n.loadingError);
     });
   });
 });

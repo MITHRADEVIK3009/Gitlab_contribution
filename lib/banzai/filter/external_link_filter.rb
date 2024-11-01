@@ -2,8 +2,11 @@
 
 module Banzai
   module Filter
-    # HTML Filter to modify the attributes of external links
+    # HTML Filter to modify the attributes of external links.
+    # This is considered a sanitization filter.
     class ExternalLinkFilter < HTML::Pipeline::Filter
+      prepend Concerns::TimeoutFilterHandler
+
       SCHEMES      = ['http', 'https', nil].freeze
       RTLO         = "\u202E"
       ENCODED_RTLO = '%E2%80%AE'
@@ -22,18 +25,29 @@ module Banzai
             addressable_uri = nil
           end
 
-          unless internal_url?(addressable_uri)
-            punycode_autolink_node!(addressable_uri, node)
-            sanitize_link_text!(node)
-            add_malicious_tooltip!(addressable_uri, node)
-            add_nofollow!(addressable_uri, node)
-          end
+          next if internal_url?(addressable_uri)
+
+          punycode_autolink_node!(addressable_uri, node)
+          sanitize_link_text!(node)
+          add_malicious_tooltip!(addressable_uri, node)
+          add_nofollow!(addressable_uri, node)
         end
 
         doc
       end
 
       private
+
+      def render_timeout
+        SANITIZATION_RENDER_TIMEOUT
+      end
+
+      # Since this filter does a level of sanitization, we can not return
+      # partial un-sanitized results.
+      # It's ok to allow any following filters to run since this is safe HTML.
+      def returned_timeout_value
+        HTML::Pipeline.parse(Banzai::Filter::SanitizeLinkFilter::TIMEOUT_MARKDOWN_MESSAGE)
+      end
 
       # if this is a link to a proxied image, then `src` is already the correct
       # proxied url, so work with the `data-canonical-src`
@@ -64,8 +78,8 @@ module Banzai
 
       def internal_url?(uri)
         return false if uri.nil?
-        # Relative URLs miss a hostname
-        return true unless uri.hostname
+        # Relative URLs miss a hostname AND a scheme
+        return true if !uri.hostname && !uri.scheme
 
         uri.hostname == internal_url.hostname
       end
@@ -112,7 +126,9 @@ module Banzai
 
       def add_nofollow!(uri, node)
         if SCHEMES.include?(uri&.scheme)
+          license = true if node.attribute('rel')&.value == 'license'
           node.set_attribute('rel', 'nofollow noreferrer noopener')
+          node.kwattr_append('rel', 'license') if license
           node.set_attribute('target', '_blank')
         end
       end

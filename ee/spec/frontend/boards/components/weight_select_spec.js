@@ -1,14 +1,15 @@
-import { GlButton, GlDropdown, GlDropdownItem } from '@gitlab/ui';
+import { GlCollapsibleListbox, GlListboxItem, GlButton } from '@gitlab/ui';
 import { mount } from '@vue/test-utils';
 import WeightSelect from 'ee/boards/components/weight_select.vue';
 
 describe('WeightSelect', () => {
   let wrapper;
 
-  const editButton = () => wrapper.find(GlButton);
-  const valueContainer = () => wrapper.find('.value');
-  const weightDropdown = () => wrapper.find(GlDropdown);
-  const getWeightItemAtIndex = (index) => weightDropdown().findAll(GlDropdownItem).at(index);
+  const editButton = () => wrapper.findComponent(GlButton);
+  const valueContainer = () => wrapper.find('[data-testid="selected-weight"]');
+  const weightDropdown = () => wrapper.findComponent(GlCollapsibleListbox);
+  const getWeightItemAtIndex = (index) =>
+    weightDropdown().findAllComponents(GlListboxItem).at(index);
   const defaultProps = {
     weights: ['Any', 'None', 0, 1, 2, 3],
     board: {
@@ -26,10 +27,6 @@ describe('WeightSelect', () => {
     });
   };
 
-  afterEach(() => {
-    wrapper.destroy();
-  });
-
   describe('when no weight has been selected', () => {
     beforeEach(() => {
       createComponent();
@@ -40,7 +37,7 @@ describe('WeightSelect', () => {
     });
 
     it('hides the weight dropdown', () => {
-      expect(weightDropdown().isVisible()).toBeFalsy();
+      expect(weightDropdown().exists()).toBe(false);
     });
   });
 
@@ -50,7 +47,7 @@ describe('WeightSelect', () => {
     });
 
     it('does not render the edit button', () => {
-      expect(editButton().exists()).toBeFalsy();
+      expect(editButton().exists()).toBe(false);
     });
   });
 
@@ -60,7 +57,7 @@ describe('WeightSelect', () => {
     });
 
     it('shows the edit button', () => {
-      expect(editButton().isVisible()).toBeTruthy();
+      expect(editButton().exists()).toBe(true);
     });
 
     describe('and the edit button is clicked', () => {
@@ -70,11 +67,11 @@ describe('WeightSelect', () => {
 
       describe('and no weight has been selected yet', () => {
         it('hides the value text', () => {
-          expect(valueContainer().isVisible()).toBeFalsy();
+          expect(valueContainer().exists()).toBe(false);
         });
 
         it('shows the weight dropdown', () => {
-          expect(weightDropdown().isVisible()).toBeTruthy();
+          expect(weightDropdown().exists()).toBe(true);
         });
       });
 
@@ -85,11 +82,11 @@ describe('WeightSelect', () => {
         });
 
         it('shows the value text', () => {
-          expect(valueContainer().isVisible()).toBe(true);
+          expect(valueContainer().exists()).toBe(true);
         });
 
         it('hides the weight dropdown', () => {
-          expect(weightDropdown().isVisible()).toBe(false);
+          expect(weightDropdown().exists()).toBe(false);
         });
       });
     });

@@ -1,6 +1,6 @@
 <script>
 import { GlIcon } from '@gitlab/ui';
-import { n__ } from '../../locale';
+import { n__ } from '~/locale';
 import { MAX_CHILDREN_COUNT } from '../constants';
 
 export default {
@@ -39,7 +39,8 @@ export default {
 </script>
 
 <template>
-  <ul class="groups-list group-list-tree">
+  <ul class="groups-list group-list-tree gl-m-0 gl-flex gl-flex-col">
+    <!-- eslint-disable-next-line vue/no-undef-components -->
     <group-item
       v-for="(group, index) in groups"
       :key="index"
@@ -48,7 +49,7 @@ export default {
       :action="action"
     />
     <li v-if="hasMoreChildren" class="group-row">
-      <a :href="parentGroup.relativePath" class="group-row-contents has-more-items py-2">
+      <a :href="parentGroup.relativePath" class="group-row-contents has-more-items gl-py-3">
         <gl-icon name="external-link" /> {{ moreChildrenStats }}
       </a>
     </li>

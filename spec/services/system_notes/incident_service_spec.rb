@@ -2,14 +2,14 @@
 
 require 'spec_helper'
 
-RSpec.describe ::SystemNotes::IncidentService do
+RSpec.describe ::SystemNotes::IncidentService, feature_category: :incident_management do
   let_it_be(:author) { create(:user) }
   let_it_be(:project) { create(:project) }
   let_it_be(:noteable) { create(:incident, project: project) }
   let_it_be(:issuable_severity) { create(:issuable_severity, issue: noteable, severity: :medium) }
 
   describe '#change_incident_severity' do
-    subject(:change_severity) { described_class.new(noteable: noteable, project: project, author: author).change_incident_severity }
+    subject(:change_severity) { described_class.new(noteable: noteable, container: project, author: author).change_incident_severity }
 
     before do
       allow(Gitlab::AppLogger).to receive(:error).and_call_original
@@ -53,6 +53,30 @@ RSpec.describe ::SystemNotes::IncidentService do
           noteable_id: noteable.id,
           severity: invalid_severity
         )
+      end
+    end
+  end
+
+  describe '#change_incident_status' do
+    let_it_be(:escalation_status) { create(:incident_management_issuable_escalation_status, issue: noteable) }
+
+    let(:service) { described_class.new(noteable: noteable, container: project, author: author) }
+
+    context 'with a provided reason' do
+      subject(:change_incident_status) { service.change_incident_status(' by changing the alert status') }
+
+      it 'creates a new note for an incident status change', :aggregate_failures do
+        expect { change_incident_status }.to change { noteable.notes.count }.by(1)
+        expect(noteable.notes.last.note).to eq("changed the incident status to **Triggered** by changing the alert status")
+      end
+    end
+
+    context 'without provided reason' do
+      subject(:change_incident_status) { service.change_incident_status(nil) }
+
+      it 'creates a new note for an incident status change', :aggregate_failures do
+        expect { change_incident_status }.to change { noteable.notes.count }.by(1)
+        expect(noteable.notes.last.note).to eq("changed the incident status to **Triggered**")
       end
     end
   end

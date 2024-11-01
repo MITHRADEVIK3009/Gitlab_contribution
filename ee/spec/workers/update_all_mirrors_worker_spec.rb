@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe UpdateAllMirrorsWorker do
+RSpec.describe UpdateAllMirrorsWorker, feature_category: :source_code_management do
   include ExclusiveLeaseHelpers
 
   subject(:worker) { described_class.new }
@@ -11,14 +11,18 @@ RSpec.describe UpdateAllMirrorsWorker do
     stub_exclusive_lease
   end
 
-  it_behaves_like 'worker with data consistency',
-                  described_class,
-                  feature_flag: :load_balancing_for_update_all_mirrors_worker,
-                  data_consistency: :sticky
+  it_behaves_like 'worker with data consistency', described_class, data_consistency: :sticky
 
   describe '#perform' do
     it 'does nothing if the database is read-only' do
       allow(Gitlab::Database).to receive(:read_only?).and_return(true)
+      expect(worker).not_to receive(:schedule_mirrors!)
+
+      worker.perform
+    end
+
+    it 'does nothing if silent mode is enabled' do
+      allow(Gitlab::SilentMode).to receive(:enabled?).and_return(true)
       expect(worker).not_to receive(:schedule_mirrors!)
 
       worker.perform
@@ -49,7 +53,7 @@ RSpec.describe UpdateAllMirrorsWorker do
 
       worker.perform
 
-      expect(inner_context).to eq(outer_context.slice('correlation_id'))
+      expect(inner_context).to eq(outer_context.slice('correlation_id', 'meta.sidekiq_destination_shard_redis'))
     end
 
     it 'schedules mirrors' do
@@ -61,10 +65,18 @@ RSpec.describe UpdateAllMirrorsWorker do
     context 'when updates were scheduled' do
       before do
         allow(worker).to receive(:schedule_mirrors!).and_return(1)
+        count = 3
+        allow(Gitlab::Mirror).to receive(:current_scheduling) { |_| count -= 1 }
+      end
+
+      it 'waits until ProjectImportScheduleWorker job tracker returns 0' do
+        worker.perform
+
+        expect(Gitlab::Mirror).to have_received(:current_scheduling).exactly(3).times
       end
 
       it 'sleeps a bit after scheduling mirrors' do
-        expect(Kernel).to receive(:sleep).with(described_class::RESCHEDULE_WAIT)
+        expect(worker).to receive(:sleep).with(described_class::RESCHEDULE_WAIT).exactly(3).times
 
         worker.perform
       end
@@ -105,10 +117,73 @@ RSpec.describe UpdateAllMirrorsWorker do
 
         worker.perform
       end
+
+      it 'does not wait' do
+        expect(worker).not_to receive(:sleep)
+
+        worker.perform
+      end
     end
   end
 
-  describe '#schedule_mirrors!' do
+  describe '#fail_stuck_mirrors!', :freeze_time do
+    let_it_be_with_reload(:project) { create(:project, :mirror) }
+
+    before do
+      project.import_state.update_columns(status: :scheduled, last_update_scheduled_at: 1.hour.ago)
+    end
+
+    context 'when project import state has exceeded the stuck threshold' do
+      it 'updates import state to failed' do
+        expect(project.import_state.scheduled?).to be(true)
+
+        worker.fail_stuck_mirrors!
+
+        expect(project.import_state.reload.failed?).to be(true)
+      end
+    end
+
+    context 'when project import state has yet to exceed the stuck threshold' do
+      before do
+        stub_const("#{described_class.name}::STUCK_JOBS_DURATION_THRESHOLD", 2.hours.ago)
+      end
+
+      it 'does not update import state' do
+        expect(project.import_state.scheduled?).to be(true)
+
+        worker.fail_stuck_mirrors!
+
+        expect(project.import_state.reload.scheduled?).to be(true)
+      end
+    end
+
+    context 'when fail_stuck_mirrors feature flag is disabled' do
+      before do
+        stub_feature_flags(fail_stuck_mirrors: false)
+      end
+
+      it 'does not update import state' do
+        expect(project.import_state.scheduled?).to be(true)
+
+        worker.fail_stuck_mirrors!
+
+        expect(project.import_state.reload.scheduled?).to be(true)
+      end
+    end
+  end
+
+  describe '#schedule_mirrors!', :clean_gitlab_redis_shared_state do
+    before do
+      # This tests the ability of this worker to clean the state before
+      # scheduling mirrors
+      Gitlab::Redis::SharedState.with do |redis|
+        redis.sadd(Gitlab::Mirror::SCHEDULING_TRACKING_KEY, [1, 2, 3])
+      end
+
+      allow(Gitlab::Mirror).to receive(:track_scheduling).and_call_original
+      allow(Gitlab::Mirror).to receive(:untrack_scheduling).and_call_original
+    end
+
     def schedule_mirrors!(capacity:)
       allow(Gitlab::Mirror).to receive_messages(available_capacity: capacity)
 
@@ -127,8 +202,34 @@ RSpec.describe UpdateAllMirrorsWorker do
       projects.each { |project| expect_import_status(project, 'scheduled') }
     end
 
+    def expect_import_failed(*projects)
+      projects.each { |project| expect_import_status(project, 'failed') }
+    end
+
     def expect_import_not_scheduled(*projects)
       projects.each { |project| expect_import_status(project, 'none') }
+    end
+
+    def expect_mirror_scheduling_tracked(*project_batches)
+      # Expect that Gitlab::Mirror tracks the project IDs
+      project_batches.each do |project_batch|
+        expect(Gitlab::Mirror).to have_received(:track_scheduling).ordered.with(
+          match(project_batch.map(&:id))
+        )
+      end
+      # rubocop:disable Style/CombinableLoops
+      # And then each project is untracked individually when the status switched
+      # to scheduled.  We need to loop these batches twice to ensure the
+      # ordering of the `track_scheduling` invocations don't mingle with the
+      # `untrack_scheduling` invocation.
+      project_batches.each do |project_batch|
+        project_batch.each do |project|
+          expect(Gitlab::Mirror).to have_received(:untrack_scheduling).with(project.id).at_least(:once)
+        end
+      end
+      # rubocop:enable Style/CombinableLoops
+
+      expect(::Gitlab::Mirror.current_scheduling).to eq(0)
     end
 
     context 'when the instance is unlicensed' do
@@ -158,11 +259,13 @@ RSpec.describe UpdateAllMirrorsWorker do
           schedule_mirrors!(capacity: 3)
 
           expect_import_scheduled(project1, project2)
+
+          expect_mirror_scheduling_tracked([project1, project2])
         end
       end
     end
 
-    context 'when the instance checks namespace plans' do
+    context 'when the instance checks namespace plans', :saas do
       def scheduled_mirror(at:, licensed:, public: false, subgroup: nil)
         group_args = [:group, :public, subgroup && :nested].compact
         namespace = create(*group_args) # rubocop:disable Rails/SaveBang
@@ -189,43 +292,15 @@ RSpec.describe UpdateAllMirrorsWorker do
 
       let(:unlicensed_projects) { [unlicensed_project1, unlicensed_project2, unlicensed_project3, unlicensed_project4] }
 
-      context 'when using SQL to filter projects' do
-        before do
-          allow(subject).to receive(:check_mirror_plans_in_query?).and_return(true)
-        end
-
-        context 'when capacity is in excess' do
-          it 'schedules all available mirrors' do
-            schedule_mirrors!(capacity: 4)
-
-            expect_import_scheduled(licensed_project1, licensed_project2, public_project)
-            expect_import_not_scheduled(*unlicensed_projects)
-          end
-        end
-
-        context 'when capacity is exactly sufficient' do
-          it 'does not include unlicensed non-public projects in batches' do
-            # We expect that all three eligible projects will be
-            # included in the first batch because the query will only
-            # return eligible projects.
-            expect(subject).to receive(:pull_mirrors_batch).with(hash_including(batch_size: 6)).and_call_original.once
-
-            schedule_mirrors!(capacity: 3)
-          end
-        end
-      end
-
       context 'when checking licenses on each record individually' do
-        before do
-          allow(subject).to receive(:check_mirror_plans_in_query?).and_return(false)
-        end
-
         context 'when capacity is in excess' do
           it "schedules all available mirrors" do
             schedule_mirrors!(capacity: 4)
 
             expect_import_scheduled(licensed_project1, licensed_project2, public_project)
             expect_import_not_scheduled(*unlicensed_projects)
+
+            expect_mirror_scheduling_tracked([licensed_project1, licensed_project2, public_project])
           end
 
           it 'requests as many batches as necessary' do
@@ -244,6 +319,8 @@ RSpec.describe UpdateAllMirrorsWorker do
             expect_import_scheduled(licensed_project2, public_project)
             expect_import_not_scheduled(licensed_project1)
             expect_import_not_scheduled(*unlicensed_projects)
+
+            expect_mirror_scheduling_tracked([licensed_project2, public_project])
           end
 
           it "does not schedule a mirror of an pending_delete project" do
@@ -254,6 +331,8 @@ RSpec.describe UpdateAllMirrorsWorker do
             expect_import_scheduled(licensed_project2, public_project)
             expect_import_not_scheduled(licensed_project1)
             expect_import_not_scheduled(*unlicensed_projects)
+
+            expect_mirror_scheduling_tracked([licensed_project2, public_project])
           end
         end
 
@@ -263,6 +342,8 @@ RSpec.describe UpdateAllMirrorsWorker do
 
             expect_import_scheduled(licensed_project1, licensed_project2, public_project)
             expect_import_not_scheduled(*unlicensed_projects)
+
+            expect_mirror_scheduling_tracked([licensed_project1, licensed_project2], [public_project])
           end
 
           it 'requests as many batches as necessary' do
@@ -280,6 +361,8 @@ RSpec.describe UpdateAllMirrorsWorker do
 
             expect_import_scheduled(licensed_project1, licensed_project2)
             expect_import_not_scheduled(*unlicensed_projects, public_project)
+
+            expect_mirror_scheduling_tracked([licensed_project1], [licensed_project2])
           end
 
           it 'requests as many batches as necessary' do
@@ -297,6 +380,8 @@ RSpec.describe UpdateAllMirrorsWorker do
 
             expect_import_scheduled(licensed_project1)
             expect_import_not_scheduled(*unlicensed_projects, licensed_project2, public_project)
+
+            expect_mirror_scheduling_tracked([licensed_project1])
           end
 
           it 'requests as many batches as necessary' do

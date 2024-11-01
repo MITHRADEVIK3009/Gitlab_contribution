@@ -2,9 +2,11 @@
 
 require 'spec_helper'
 
-RSpec.describe Banzai::Pipeline::GfmPipeline do
+RSpec.describe Banzai::Pipeline::GfmPipeline, feature_category: :markdown do
+  it_behaves_like 'sanitize pipeline'
+
   describe 'integration between parsing regular and external issue references' do
-    let(:project) { create(:redmine_project, :public) }
+    let_it_be(:project) { create(:project, :with_redmine_integration, :public) }
 
     context 'when internal issue tracker is enabled' do
       context 'when shorthand pattern #ISSUE_ID is used' do
@@ -21,11 +23,12 @@ RSpec.describe Banzai::Pipeline::GfmPipeline do
         end
       end
 
-      it 'executes :each_node only once for first reference filter', :aggregate_failures do
+      it 'executes :each_node only once for first reference filter' do
         issue = create(:issue, project: project)
         markdown = "text #{issue.to_reference(project, full: true)}"
 
-        expect_any_instance_of(Banzai::Filter::References::ReferenceFilter).to receive(:each_node).once
+        # The pipeline is run twice, once for the issue title, another for the markdown.
+        expect_any_instance_of(Banzai::Filter::References::ReferenceFilter).to receive(:each_node).twice.and_call_original
 
         described_class.call(markdown, project: project)
       end
@@ -167,6 +170,21 @@ RSpec.describe Banzai::Pipeline::GfmPipeline do
     end
   end
 
+  context 'when label reference is similar to a commit SHA' do
+    let(:numeric_commit_sha) { '8634272' }
+    let(:project) { create(:project, :repository) }
+    let(:label) { create(:label, project: project, id: numeric_commit_sha) }
+
+    it 'renders a label reference' do
+      expect(project.commit_by(oid: numeric_commit_sha)).to be_present
+
+      output = described_class.to_html(label.to_reference(format: :id), project: project)
+
+      expect(output).to include(label.name)
+      expect(output).to include(Gitlab::Routing.url_helpers.project_issues_path(project, label_name: label.name))
+    end
+  end
+
   describe 'asset proxy' do
     let(:project) { create(:project, :public) }
     let(:image)   { '![proxy](http://example.com/test.png)' }
@@ -177,7 +195,7 @@ RSpec.describe Banzai::Pipeline::GfmPipeline do
       stub_asset_proxy_setting(enabled: true)
       stub_asset_proxy_setting(secret_key: 'shared-secret')
       stub_asset_proxy_setting(url: 'https://assets.example.com')
-      stub_asset_proxy_setting(allowlist: %W(gitlab.com *.mydomain.com #{Gitlab.config.gitlab.host}))
+      stub_asset_proxy_setting(allowlist: %W[gitlab.com *.mydomain.com #{Gitlab.config.gitlab.host}])
       stub_asset_proxy_setting(domain_regexp: Banzai::Filter::AssetProxyFilter.compile_allowlist(Gitlab.config.asset_proxy.allowlist))
     end
 

@@ -1,7 +1,7 @@
 #import "~/alerts_settings/graphql/fragments/http_integration_item.fragment.graphql"
 
-mutation updateHttpIntegration(
-  $id: ID!
+mutation updateHttpIntegrationEE(
+  $id: AlertManagementHttpIntegrationID!
   $name: String!
   $active: Boolean!
   $payloadExample: JsonString

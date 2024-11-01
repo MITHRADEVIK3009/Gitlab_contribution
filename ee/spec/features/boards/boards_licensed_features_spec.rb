@@ -2,12 +2,16 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Boards licensed features', :js do
+RSpec.describe 'Boards licensed features', :js, feature_category: :portfolio_management do
   include BoardHelpers
 
   let_it_be(:user) { create(:user) }
 
-  let(:card) { find('.board:nth-child(1)').find('[data-testid="board_card"]') }
+  let(:card) do
+    within '[data-testid="board-list"]:nth-child(1)' do
+      find_by_testid('board-card')
+    end
+  end
 
   before do
     sign_in user
@@ -34,10 +38,9 @@ RSpec.describe 'Boards licensed features', :js do
     shared_context "project issue board" do
       let_it_be(:issue) { create(:issue, project: project) }
       let_it_be(:board) { create(:board, project: project) }
-      let_it_be(:list) { create(:backlog_list, board: board) }
     end
 
-    context "GitLab SaaS" do
+    context "GitLab SaaS", :saas do
       let_it_be(:plan_license) { :free }
       let_it_be(:global_license) { create(:license) }
 
@@ -46,8 +49,8 @@ RSpec.describe 'Boards licensed features', :js do
         allow(License).to receive(:current).and_return(global_license)
         allow(global_license).to receive(:features).and_return([
           :epics,
-          :iterations
-          ])
+                                                                 :iterations
+        ])
       end
 
       context "Public project under Free plan under group namespace" do

@@ -3,30 +3,39 @@
 class UpdateAllMirrorsWorker # rubocop:disable Scalability/IdempotentWorker
   include ApplicationWorker
 
-  sidekiq_options retry: 3
   include CronjobQueue
 
   feature_category :source_code_management
-  data_consistency :sticky, feature_flag: :load_balancing_for_update_all_mirrors_worker
+  data_consistency :sticky
 
   LEASE_TIMEOUT = 5.minutes
-  SCHEDULE_WAIT_TIMEOUT = 4.minutes
+  SCHEDULE_WAIT_TIMEOUT = 2.minutes
   LEASE_KEY = 'update_all_mirrors'
   RESCHEDULE_WAIT = 1.second
+  STUCK_JOBS_DURATION_THRESHOLD = 30.minutes.ago
+  STUCK_JOBS_LIMIT = 3000
 
   def perform
     return if Gitlab::Database.read_only?
+    return if Gitlab::SilentMode.enabled?
 
     scheduled = 0
     with_lease do
+      fail_stuck_mirrors!
       scheduled = schedule_mirrors!
+
+      if scheduled > 0
+        # Wait for all ProjectImportScheduleWorker jobs to be picked up
+        deadline = Time.current + SCHEDULE_WAIT_TIMEOUT
+        sleep 1 while pending_project_import_scheduling? && Time.current < deadline
+      end
     end
 
     # If we didn't get the lease, or no updates were scheduled, exit early
     return unless scheduled > 0
 
     # Wait to give some jobs a chance to complete
-    Kernel.sleep(RESCHEDULE_WAIT)
+    sleep(RESCHEDULE_WAIT)
 
     # If there's capacity left now (some jobs completed),
     # reschedule this job to enqueue more work.
@@ -35,8 +44,29 @@ class UpdateAllMirrorsWorker # rubocop:disable Scalability/IdempotentWorker
     UpdateAllMirrorsWorker.perform_async if Gitlab::Mirror.reschedule_immediately?
   end
 
+  # This was introduced because Sidekiq/Redis incidents can leave scheduled jobs stuck. This allows us to not wait
+  # for how long it takes StuckImportJob to run, and instead mark them as failed on the next run of this worker.
+  # See https://gitlab.com/gitlab-org/gitlab/-/issues/477716.
+  def fail_stuck_mirrors!
+    return unless Feature.enabled?(:fail_stuck_mirrors, Feature.current_request)
+
+    Project.stuck_mirrors(STUCK_JOBS_DURATION_THRESHOLD, STUCK_JOBS_LIMIT).each do |project|
+      project.import_state.mark_as_failed('Project import state stuck in scheduled for too long')
+    end
+  end
+
   # rubocop: disable CodeReuse/ActiveRecord
   def schedule_mirrors!
+    # Clean up mirror scheduling counter before schedule mirrors. After this job is executed, there are some cases:
+    # - There are no projects to be scheduled, the job exits early, the counter is not used.
+    # - All projects transition to scheduled states. The counter must be equal to 0.
+    # - The timeout of 4 minutes is exceeded. In this case, another job will be
+    #   rescheduled, regardless of the value of the counter.
+    # Therefore, the scheduling counter should reset the counter before entering
+    # the scheduling phase. In addition, this clean-up task prevents a project
+    # id from being stuck in the list forever.
+    ::Gitlab::Mirror.reset_scheduling
+
     capacity = Gitlab::Mirror.available_capacity
 
     # Ignore mirrors that become due for scheduling once work begins, so we
@@ -62,6 +92,7 @@ class UpdateAllMirrorsWorker # rubocop:disable Scalability/IdempotentWorker
       break if projects.empty?
 
       projects_to_schedule = projects.lazy.select(&:mirror?).take(capacity).force
+
       capacity -= projects_to_schedule.size
 
       schedule_projects_in_batch(projects_to_schedule)
@@ -74,12 +105,6 @@ class UpdateAllMirrorsWorker # rubocop:disable Scalability/IdempotentWorker
       last = projects.last.import_state.next_execution_timestamp
     end
 
-    if scheduled > 0
-      # Wait for all ProjectImportScheduleWorker jobs to complete
-      deadline = Time.current + SCHEDULE_WAIT_TIMEOUT
-      sleep 1 while ProjectImportScheduleWorker.queue_size > 0 && Time.current < deadline
-    end
-
     scheduled
   end
   # rubocop: enable CodeReuse/ActiveRecord
@@ -87,9 +112,8 @@ class UpdateAllMirrorsWorker # rubocop:disable Scalability/IdempotentWorker
   private
 
   def with_lease
-    if lease_uuid = try_obtain_lease
-      yield
-    end
+    lease_uuid = try_obtain_lease
+    yield if lease_uuid
 
     lease_uuid
   ensure
@@ -117,35 +141,24 @@ class UpdateAllMirrorsWorker # rubocop:disable Scalability/IdempotentWorker
 
     relation = relation.where('import_state.next_execution_timestamp > ?', offset_at) if offset_at
 
-    if check_mirror_plans_in_query?
-      root_namespaces_sql = Gitlab::ObjectHierarchy
-        .new(Namespace.where('id = projects.namespace_id'))
-        .roots
-        .select(:id)
-        .to_sql
-
-      root_namespaces_join = "INNER JOIN namespaces AS root_namespaces ON root_namespaces.id = (#{root_namespaces_sql})"
-
-      relation = relation
-        .joins(root_namespaces_join)
-        .joins('LEFT JOIN gitlab_subscriptions ON gitlab_subscriptions.namespace_id = root_namespaces.id')
-        .joins('LEFT JOIN plans ON plans.id = gitlab_subscriptions.hosted_plan_id')
-        .where(['plans.name IN (?) OR projects.visibility_level = ?', ::Plan::PAID_HOSTED_PLANS, ::Gitlab::VisibilityLevel::PUBLIC])
-    end
-
     relation
   end
   # rubocop: enable CodeReuse/ActiveRecord
 
   def schedule_projects_in_batch(projects)
+    return if projects.empty?
+
+    # projects were materialized at this stage
+    ::Gitlab::Mirror.track_scheduling(projects.map(&:id))
+
     ProjectImportScheduleWorker.bulk_perform_async_with_contexts(
       projects,
-      arguments_proc: -> (project) { project.id },
-      context_proc: -> (project) { { project: project } }
+      arguments_proc: ->(project) { project.id },
+      context_proc: ->(project) { { project: project } }
     )
   end
 
-  def check_mirror_plans_in_query?
-    ::Gitlab::CurrentSettings.should_check_namespace_plan?
+  def pending_project_import_scheduling?
+    ::Gitlab::Mirror.current_scheduling > 0
   end
 end

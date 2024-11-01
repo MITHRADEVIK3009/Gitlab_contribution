@@ -9,12 +9,12 @@ RSpec.describe Gitlab::TreeSummary do
 
   let(:commit) { project.repository.head_commit }
 
-  subject { described_class.new(commit, project, user).summarize.first }
+  subject { described_class.new(commit, project, user).summarize }
 
   describe '#summarize (entries)' do
     it 'includes path locks in entries' do
       is_expected.to contain_exactly(
-        a_hash_including(file_name: 'a.txt', lock_label: "Locked by #{path_lock.user.name}")
+        a_hash_including(file_name: 'a.txt', lock_label: "Locked by #{path_lock.user.username}")
       )
     end
   end

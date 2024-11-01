@@ -2,181 +2,56 @@
 
 require 'spec_helper'
 
-RSpec.describe Projects::ProjectMembersHelper do
+RSpec.describe Projects::ProjectMembersHelper, feature_category: :groups_and_projects do
   include MembersPresentation
 
   let_it_be(:current_user) { create(:user) }
-  let_it_be(:project) { create(:project) }
-
-  let(:allow_admin_project) { nil }
+  let_it_be(:project) { create(:project, group: create(:group)) }
 
   before do
     allow(helper).to receive(:current_user).and_return(current_user)
-    allow(helper).to receive(:can?).with(current_user, :admin_project_member, project).and_return(allow_admin_project)
-  end
-
-  shared_examples 'when `current_user` does not have `admin_project_member` permissions' do
-    let(:allow_admin_project) { false }
-
-    it { is_expected.to be(false) }
-  end
-
-  describe '#can_manage_project_members?' do
-    subject { helper.can_manage_project_members?(project) }
-
-    context 'when `current_user` has `admin_project_member` permissions' do
-      let(:allow_admin_project) { true }
-
-      it { is_expected.to be(true) }
-    end
-
-    include_examples 'when `current_user` does not have `admin_project_member` permissions'
-  end
-
-  describe '#show_groups?' do
-    subject { helper.show_groups?(project.project_group_links) }
-
-    context 'when group links exist' do
-      let!(:project_group_link) { create(:project_group_link, project: project) }
-
-      it { is_expected.to be(true) }
-    end
-
-    context 'when `search_groups` param is set' do
-      before do
-        allow(helper).to receive(:params).and_return({ search_groups: 'foo' })
-      end
-
-      it { is_expected.to be(true) }
-    end
-
-    context 'when `search_groups` param is not set and group links do not exist' do
-      it { is_expected.to be(false) }
-    end
-  end
-
-  describe '#show_invited_members?' do
-    subject { helper.show_invited_members?(project, project.project_members.invite) }
-
-    context 'when `current_user` has `admin_project_member` permissions' do
-      let(:allow_admin_project) { true }
-
-      context 'when invited members exist' do
-        let!(:invite) { create(:project_member, :invited, project: project) }
-
-        it { is_expected.to be(true) }
-      end
-
-      context 'when invited members do not exist' do
-        it { is_expected.to be(false) }
-      end
-    end
-
-    include_examples 'when `current_user` does not have `admin_project_member` permissions'
-  end
-
-  describe '#show_access_requests?' do
-    subject { helper.show_access_requests?(project, project.requesters) }
-
-    context 'when `current_user` has `admin_project_member` permissions' do
-      let(:allow_admin_project) { true }
-
-      context 'when access requests exist' do
-        let!(:access_request) { create(:project_member, :access_request, project: project) }
-
-        it { is_expected.to be(true) }
-      end
-
-      context 'when access requests do not exist' do
-        it { is_expected.to be(false) }
-      end
-    end
-
-    include_examples 'when `current_user` does not have `admin_project_member` permissions'
-  end
-
-  describe '#groups_tab_active?' do
-    subject { helper.groups_tab_active? }
-
-    context 'when `search_groups` param is set' do
-      before do
-        allow(helper).to receive(:params).and_return({ search_groups: 'foo' })
-      end
-
-      it { is_expected.to be(true) }
-    end
-
-    context 'when `search_groups` param is not set' do
-      it { is_expected.to be(false) }
-    end
-  end
-
-  describe '#current_user_is_group_owner?' do
-    let(:group) { create(:group) }
-
-    subject { helper.current_user_is_group_owner?(project2) }
-
-    describe "when current user is the owner of the project's parent group" do
-      let(:project2) { create(:project, namespace: group) }
-
-      before do
-        group.add_owner(current_user)
-      end
-
-      it { is_expected.to be(true) }
-    end
-
-    describe "when current user is not the owner of the project's parent group" do
-      let_it_be(:user) { create(:user) }
-
-      let(:project2) { create(:project, namespace: group) }
-
-      before do
-        group.add_owner(user)
-      end
-
-      it { is_expected.to be(false) }
-    end
-
-    describe "when project does not have a parent group" do
-      let(:user) { create(:user) }
-      let(:project2) { create(:project, namespace: user.namespace) }
-
-      it { is_expected.to be(false) }
-    end
   end
 
   describe 'project members' do
     let_it_be(:members) { create_list(:project_member, 2, project: project) }
-    let_it_be(:group_links) { create_list(:project_group_link, 1, project: project) }
     let_it_be(:invited) { create_list(:project_member, 2, :invited, project: project) }
     let_it_be(:access_requests) { create_list(:project_member, 2, :access_request, project: project) }
+    let(:available_roles) do
+      Gitlab::Access.options_with_owner.map { |name, access_level| { title: name, value: "static-#{access_level}" } }
+    end
 
     let(:members_collection) { members }
 
     describe '#project_members_app_data_json' do
-      let(:allow_admin_project) { true }
-
       subject do
         Gitlab::Json.parse(
           helper.project_members_app_data_json(
             project,
             members: present_members(members_collection),
-            group_links: group_links,
             invited: present_members(invited),
-            access_requests: present_members(access_requests)
+            access_requests: present_members(access_requests),
+            include_relations: [:inherited, :direct],
+            search: nil,
+            pending_members_count: []
           )
         )
       end
 
       before do
         allow(helper).to receive(:project_project_member_path).with(project, ':id').and_return('/foo-bar/-/project_members/:id')
+        project.add_maintainer(current_user)
       end
 
       it 'returns expected json' do
         expected = {
           source_id: project.id,
-          can_manage_members: true
+          can_manage_members: true,
+          can_manage_access_requests: true,
+          group_name: project.group.name,
+          group_path: project.group.path,
+          project_path: project.full_path,
+          can_approve_access_requests: true,
+          available_roles: available_roles
         }.as_json
 
         expect(subject).to include(expected)
@@ -218,6 +93,100 @@ RSpec.describe Projects::ProjectMembersHelper do
 
           expect(subject['user']['pagination']).to match(expected)
         end
+      end
+
+      context 'group links' do
+        let_it_be(:shared_with_group) { create(:group) }
+        let_it_be(:group_link) { create(:project_group_link, project: project, group: shared_with_group) }
+
+        before do
+          allow(helper).to receive(:project_group_link_path).with(project, ':id').and_return('/foo-group/foo-project/-/group_links/:id')
+        end
+
+        it 'sets `group.members` property that matches json schema' do
+          expect(subject['group']['members'].to_json).to match_schema('group_link/project_group_links')
+        end
+
+        it 'sets `member_path` property' do
+          expect(subject['group']['member_path']).to eq('/foo-group/foo-project/-/group_links/:id')
+        end
+
+        context 'inherited' do
+          let_it_be(:shared_with_group_1) { create(:group) }
+          let_it_be(:shared_with_group_2) { create(:group) }
+          let_it_be(:shared_with_group_3) { create(:group) }
+          let_it_be(:shared_with_group_4) { create(:group) }
+          let_it_be(:shared_with_group_5) { create(:group) }
+          let_it_be(:top_group) { create(:group) }
+          let_it_be(:sub_group) { create(:group, parent: top_group) }
+          let_it_be(:project) { create(:project, group: sub_group) }
+          let_it_be(:members) { create_list(:project_member, 2, project: project) }
+          let_it_be(:invited) { create_list(:project_member, 2, :invited, project: project) }
+          let_it_be(:access_requests) { create_list(:project_member, 2, :access_request, project: project) }
+          let_it_be(:group_link_1) { create(:group_group_link, shared_group: top_group, shared_with_group: shared_with_group_1, group_access: Gitlab::Access::GUEST) }
+          let_it_be(:group_link_2) { create(:group_group_link, shared_group: top_group, shared_with_group: shared_with_group_4, group_access: Gitlab::Access::GUEST) }
+          let_it_be(:group_link_3) { create(:group_group_link, shared_group: top_group, shared_with_group: shared_with_group_5, group_access: Gitlab::Access::DEVELOPER) }
+          let_it_be(:group_link_4) { create(:group_group_link, shared_group: sub_group, shared_with_group: shared_with_group_2, group_access: Gitlab::Access::DEVELOPER) }
+          let_it_be(:group_link_5) { create(:group_group_link, shared_group: sub_group, shared_with_group: shared_with_group_4, group_access: Gitlab::Access::DEVELOPER) }
+          let_it_be(:group_link_6) { create(:group_group_link, shared_group: sub_group, shared_with_group: shared_with_group_5, group_access: Gitlab::Access::GUEST) }
+          let_it_be(:group_link_7) { create(:project_group_link, project: project, group: shared_with_group_1, group_access: Gitlab::Access::DEVELOPER) }
+          let_it_be(:group_link_8) { create(:project_group_link, project: project, group: shared_with_group_2, group_access: Gitlab::Access::GUEST) }
+          let_it_be(:group_link_9) { create(:project_group_link, project: project, group: shared_with_group_3, group_access: Gitlab::Access::REPORTER) }
+
+          subject do
+            Gitlab::Json.parse(
+              helper.project_members_app_data_json(
+                project,
+                members: present_members(members_collection),
+                invited: present_members(invited),
+                access_requests: present_members(access_requests),
+                include_relations: include_relations,
+                search: nil,
+                pending_members_count: []
+              )
+            )
+          end
+
+          using RSpec::Parameterized::TableSyntax
+
+          where(:include_relations, :result) do
+            [:inherited, :direct] | lazy { [group_link_7, group_link_4, group_link_9, group_link_5, group_link_3].map(&:id) }
+            [:inherited] | lazy { [group_link_1, group_link_4, group_link_5, group_link_3].map(&:id) }
+            [:direct] | lazy { [group_link_7, group_link_8, group_link_9].map(&:id) }
+          end
+
+          with_them do
+            it 'returns correct group links' do
+              expect(subject['group']['members'].map { |link| link['id'] }).to match_array(result)
+            end
+          end
+        end
+      end
+    end
+  end
+
+  describe '#project_member_header_subtext' do
+    before do
+      allow(helper).to receive(:can?).with(current_user, :admin_project_member, project).and_return(can_admin_member)
+    end
+
+    context 'when user can admin project members' do
+      let(:can_admin_member) { true }
+
+      before do
+        assign(:project, project)
+      end
+
+      it 'contains expected text' do
+        expect(helper.project_member_header_subtext(project)).to match('You can invite a new member to')
+      end
+    end
+
+    context 'when user cannot admin project members' do
+      let(:can_admin_member) { false }
+
+      it 'contains expected text' do
+        expect(helper.project_member_header_subtext(project)).to match('Members can be added by project')
       end
     end
   end

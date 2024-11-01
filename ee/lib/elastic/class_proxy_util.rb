@@ -11,15 +11,9 @@ module Elastic
     def initialize(target, use_separate_indices: false)
       super(target)
 
-      const_name = if use_separate_indices
-                     if target.superclass.abstract_class?
-                       "#{target.name}Config"
-                     else
-                       "#{target.superclass.name}Config"
-                     end
-                   else
-                     'Config'
-                   end
+      # use_separate_indices check is needed to load custom mappings for AR and non-AR classes
+      # For example, Issue and Commit
+      const_name = use_separate_indices ? "#{target.base_class}Config" : 'Config'
 
       config = version_namespace.const_get(const_name, false)
 
@@ -40,11 +34,11 @@ module Elastic
 
     class_methods do
       def methods_for_all_write_targets
-        %i(refresh_index!)
+        %i[refresh_index!]
       end
 
       def methods_for_one_write_target
-        %i(import create_index! delete_index!)
+        %i[import create_index! delete_index!]
       end
     end
   end

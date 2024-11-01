@@ -3,10 +3,6 @@
 module BitbucketServer
   module Representation
     class Repo < Representation::Base
-      def initialize(raw)
-        super(raw)
-      end
-
       def project_key
         raw.dig('project', 'key')
       end
@@ -30,7 +26,7 @@ module BitbucketServer
       end
 
       def description
-        project['description']
+        raw['description']
       end
 
       def full_name

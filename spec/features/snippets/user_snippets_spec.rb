@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'User Snippets' do
+RSpec.describe 'User Snippets', feature_category: :source_code_management do
   let(:author) { create(:user) }
   let!(:public_snippet) { create(:personal_snippet, :public, author: author, title: "This is a public snippet") }
   let!(:internal_snippet) { create(:personal_snippet, :internal, author: author, title: "This is an internal snippet") }
@@ -20,7 +20,7 @@ RSpec.describe 'User Snippets' do
   end
 
   it 'view my public snippets' do
-    page.within('.snippet-scope-menu') do
+    page.within('.js-snippets-nav-tabs') do
       click_link "Public"
     end
 
@@ -30,7 +30,7 @@ RSpec.describe 'User Snippets' do
   end
 
   it 'view my internal snippets' do
-    page.within('.snippet-scope-menu') do
+    page.within('.js-snippets-nav-tabs') do
       click_link "Internal"
     end
 
@@ -40,7 +40,7 @@ RSpec.describe 'User Snippets' do
   end
 
   it 'view my private snippets' do
-    page.within('.snippet-scope-menu') do
+    page.within('.js-snippets-nav-tabs') do
       click_link "Private"
     end
 

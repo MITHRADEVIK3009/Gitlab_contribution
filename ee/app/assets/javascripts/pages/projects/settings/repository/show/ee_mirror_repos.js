@@ -1,6 +1,5 @@
 import $ from 'jquery';
-import createFlash from '~/flash';
-import { loadCSSFile } from '~/lib/utils/css_utils';
+import { createAlert } from '~/alert';
 import { __ } from '~/locale';
 import MirrorRepos from '~/mirrors/mirror_repos';
 
@@ -8,6 +7,11 @@ export default class EEMirrorRepos extends MirrorRepos {
   constructor(...args) {
     super(...args);
 
+    this.$mirrorBranchSettingInput = $('.js-mirror-branch-setting', this.$form);
+    this.$mirrorBranchRegexInput = $('.js-mirror-branch-regex', this.$form);
+    this.mirrorOnlyBranchesMatchRegexEnabled = this.$form.data(
+      'mirrorOnlyBranchesMatchRegexEnabled',
+    );
     this.$mirrorDirectionSelect = $('.js-mirror-direction', this.$form);
     this.$insertionPoint = $('.js-form-insertion-point', this.$form);
     this.$repoCount = $('.js-mirrored-repo-count', this.$container);
@@ -32,7 +36,7 @@ export default class EEMirrorRepos extends MirrorRepos {
         this.showForm();
       })
       .catch(() => {
-        createFlash({
+        createAlert({
           message: __('Something went wrong on our end.'),
         });
       });
@@ -40,12 +44,15 @@ export default class EEMirrorRepos extends MirrorRepos {
 
   hideForm() {
     return new Promise((resolve) => {
-      if (!this.$insertionPoint.html()) return resolve();
+      if (!this.$insertionPoint.html()) {
+        resolve();
+      }
 
       this.$insertionPoint.one('hidden.bs.collapse', () => {
         resolve();
       });
-      return this.$insertionPoint.collapse('hide');
+
+      this.$insertionPoint.collapse('hide');
     });
   }
 
@@ -75,28 +82,41 @@ export default class EEMirrorRepos extends MirrorRepos {
 
   initMirrorPull() {
     this.initMirrorSSH();
-    this.initSelect2();
   }
 
-  initSelect2() {
-    import(/* webpackChunkName: 'select2' */ 'select2/select2')
-      .then(() => {
-        // eslint-disable-next-line promise/no-nesting
-        loadCSSFile(gon.select2_css_path)
-          .then(() => {
-            $('.js-mirror-user', this.$form).select2({
-              width: 'resolve',
-              dropdownAutoWidth: true,
-            });
-          })
-          .catch(() => {});
-      })
-      .catch(() => {});
+  updateProtectedBranches() {
+    if (this.mirrorOnlyBranchesMatchRegexEnabled) {
+      return;
+    }
+    super.updateProtectedBranches();
+  }
+  updateMirrorBranchSetting(event) {
+    if (!this.mirrorOnlyBranchesMatchRegexEnabled) {
+      return;
+    }
+    const mirrorBy = $(event.target).val();
+    const isOnlyProtectedBranches = mirrorBy === 'protected' ? '1' : '0';
+    const isNotByRegex = mirrorBy !== 'regex';
+    this.$mirrorBranchRegexInput.attr('disabled', isNotByRegex);
+
+    $('.js-mirror-protected-hidden', this.$form).val(isOnlyProtectedBranches);
+  }
+
+  updateMirrorBranchRegex() {
+    if (!this.mirrorOnlyBranchesMatchRegexEnabled) {
+      return;
+    }
+    const isRegexInputDisabled = this.$mirrorBranchRegexInput.attr('disabled');
+    const regexValue = isRegexInputDisabled ? '' : this.$mirrorBranchRegexInput.val();
+    $('.js-mirror-branch-regex-hidden', this.$form).val(regexValue);
   }
 
   registerUpdateListeners() {
     super.registerUpdateListeners();
     this.$mirrorDirectionSelect.on('change', () => this.handleUpdate());
+    this.$mirrorBranchSettingInput.on('change', (event) => this.updateMirrorBranchSetting(event));
+    this.$mirrorBranchRegexInput.on('change', () => this.updateMirrorBranchRegex());
+    this.$form.on('submit', () => this.updateMirrorBranchRegex());
   }
 
   deleteMirror(event) {
@@ -121,6 +141,6 @@ export default class EEMirrorRepos extends MirrorRepos {
     super.removeRow($target);
 
     const currentCount = parseInt(this.$repoCount.text().replace(/(\(|\))/, ''), 10);
-    this.$repoCount.text(`(${currentCount - 1})`);
+    this.$repoCount.text(`${currentCount - 1}`);
   }
 }

@@ -2,26 +2,20 @@
 
 module QA
   RSpec.describe 'Create' do
-    describe 'Default merge request templates' do
-      let(:default_template_project) do
-        Resource::Project.fabricate_via_api! do |project|
-          project.name = 'default-mr-template-project'
-        end
-      end
-
+    describe 'Default merge request templates', :blocking, product_group: :code_review do
+      let(:default_template_project) { create(:project, name: 'default-mr-template-project') }
       let(:template_content) { 'This is a default merge request template' }
 
       before do
         Flow::Login.sign_in
       end
 
-      it 'uses default template when creating a merge request', testcase: 'https://gitlab.com/gitlab-org/quality/testcases/-/issues/1232' do
+      it 'uses default template when creating a merge request', testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347721' do
         default_template_project.visit!
 
-        Page::Project::Menu.perform(&:go_to_general_settings)
-        Page::Project::Settings::Main.perform(&:expand_merge_requests_settings)
-        Page::Project::Settings::MergeRequest.perform do |mr_settings|
-          mr_settings.set_default_merge_request_template(template_content)
+        Page::Project::Menu.perform(&:go_to_merge_request_settings)
+        Page::Project::Settings::MergeRequest.perform do |settings|
+          settings.set_default_merge_request_template(template_content)
         end
 
         Resource::MergeRequest.fabricate_via_browser_ui! do |merge_request|

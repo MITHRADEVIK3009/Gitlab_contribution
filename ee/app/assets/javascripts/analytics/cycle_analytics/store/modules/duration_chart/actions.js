@@ -1,6 +1,6 @@
-import Api from 'ee/api';
+import { getDurationChart } from 'ee/api/analytics_api';
 import { __ } from '~/locale';
-import { checkForDataError, flashErrorIfStatusNotOk } from '../../../utils';
+import { checkForDataError, alertErrorIfStatusNotOk } from '../../../utils';
 import * as types from './mutation_types';
 
 export const setLoading = ({ commit }, loading) => commit(types.SET_LOADING, loading);
@@ -8,7 +8,7 @@ export const setLoading = ({ commit }, loading) => commit(types.SET_LOADING, loa
 export const requestDurationData = ({ commit }) => commit(types.REQUEST_DURATION_DATA);
 
 export const receiveDurationDataError = ({ commit }, error) => {
-  flashErrorIfStatusNotOk({
+  alertErrorIfStatusNotOk({
     error,
     message: __('There was an error while fetching value stream analytics duration data.'),
   });
@@ -17,48 +17,22 @@ export const receiveDurationDataError = ({ commit }, error) => {
 
 export const fetchDurationData = ({ dispatch, commit, rootGetters }) => {
   dispatch('requestDurationData');
-  const {
-    cycleAnalyticsRequestParams,
-    activeStages,
-    currentGroupPath,
-    currentValueStreamId,
-  } = rootGetters;
+  const { cycleAnalyticsRequestParams, activeStages, namespacePath, currentValueStreamId } =
+    rootGetters;
   return Promise.all(
     activeStages.map((stage) => {
-      const { slug } = stage;
+      const { id, name } = stage;
 
-      return Api.cycleAnalyticsDurationChart({
-        groupId: currentGroupPath,
+      return getDurationChart({
+        namespacePath,
         valueStreamId: currentValueStreamId,
-        stageId: slug,
+        stageId: id,
         params: cycleAnalyticsRequestParams,
       })
         .then(checkForDataError)
-        .then(({ data }) => ({ slug, selected: true, data }));
+        .then(({ data }) => ({ id, name, selected: true, data }));
     }),
   )
     .then((data) => commit(types.RECEIVE_DURATION_DATA_SUCCESS, data))
     .catch((error) => dispatch('receiveDurationDataError', error));
-};
-
-export const updateSelectedDurationChartStages = ({ state, commit }, stages) => {
-  const setSelectedPropertyOnStages = (data) =>
-    data.map((stage) => {
-      const selected = stages.reduce((result, object) => {
-        if (object.slug === stage.slug) return true;
-        return result;
-      }, false);
-
-      return {
-        ...stage,
-        selected,
-      };
-    });
-
-  const { durationData } = state;
-  const updatedDurationStageData = setSelectedPropertyOnStages(durationData);
-
-  commit(types.UPDATE_SELECTED_DURATION_CHART_STAGES, {
-    updatedDurationStageData,
-  });
 };

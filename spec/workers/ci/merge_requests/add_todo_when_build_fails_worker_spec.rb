@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Ci::MergeRequests::AddTodoWhenBuildFailsWorker do
+RSpec.describe Ci::MergeRequests::AddTodoWhenBuildFailsWorker, feature_category: :code_review_workflow do
   describe '#perform' do
     let_it_be(:project) { create(:project) }
     let_it_be(:pipeline) { create(:ci_pipeline, :detached_merge_request_pipeline) }
@@ -24,16 +24,6 @@ RSpec.describe Ci::MergeRequests::AddTodoWhenBuildFailsWorker do
 
     context 'when job does not exist' do
       let(:job_args) { 0 }
-
-      it 'returns nil' do
-        expect(described_class.new.perform(job_args)).to eq(nil)
-      end
-    end
-
-    context 'when project does not exist' do
-      before do
-        job.update!(project_id: nil)
-      end
 
       it 'returns nil' do
         expect(described_class.new.perform(job_args)).to eq(nil)

@@ -8,8 +8,10 @@ import {
   GlFormInput,
   GlFormCheckbox,
 } from '@gitlab/ui';
+// eslint-disable-next-line no-restricted-imports
 import { mapActions, mapState } from 'vuex';
 import { helpPagePath } from '~/helpers/help_page_helper';
+import SettingsBlock from '~/vue_shared/components/settings/settings_block.vue';
 import { __, s__ } from '~/locale';
 import { mapComputed } from '~/vuex_shared/bindings';
 
@@ -22,6 +24,7 @@ export default {
     GlFormInput,
     GlIcon,
     GlFormCheckbox,
+    SettingsBlock,
   },
   i18n: {
     headerText: s__('StatusPage|Status page'),
@@ -79,23 +82,16 @@ export default {
 </script>
 
 <template>
-  <section id="status-page" class="settings no-animate js-status-page-settings">
-    <div class="settings-header">
-      <h4
-        ref="sectionHeader"
-        class="settings-title js-settings-toggle js-settings-toggle-trigger-only"
-      >
-        {{ $options.i18n.headerText }}
-      </h4>
-      <gl-button ref="toggleBtn" class="js-settings-toggle">{{
-        $options.i18n.expandBtnLabel
-      }}</gl-button>
-      <p ref="sectionSubHeader">
-        {{ $options.i18n.subHeaderText }}
-      </p>
-    </div>
+  <settings-block
+    id="status-page"
+    :title="$options.i18n.headerText"
+    class="js-status-page-settings"
+  >
+    <template #description>
+      <span ref="sectionSubHeader">{{ $options.i18n.subHeaderText }}</span>
+    </template>
 
-    <div class="settings-content">
+    <template #default>
       <!-- eslint-disable @gitlab/vue-require-i18n-attribute-strings -->
       <p>
         <gl-sprintf :message="$options.i18n.introText">
@@ -107,9 +103,9 @@ export default {
         </gl-sprintf>
       </p>
       <form ref="settingsForm" @submit.prevent="updateStatusPageSettings">
-        <gl-form-group class="gl-pl-0 mb-3">
+        <gl-form-group class="mb-3 gl-pl-0">
           <gl-form-checkbox v-model="enabled">
-            <span class="bold">{{ $options.i18n.activeLabel }}</span></gl-form-checkbox
+            <span class="gl-font-bold">{{ $options.i18n.activeLabel }}</span></gl-form-checkbox
           >
         </gl-form-group>
 
@@ -117,7 +113,7 @@ export default {
           :label="$options.i18n.url.label"
           label-size="sm"
           label-for="status-page-url"
-          class="col-8 col-md-9 gl-pl-0 mb-3"
+          class="col-8 col-md-9 mb-3 gl-pl-0"
         >
           <gl-form-input id="status-page-url" v-model="url" />
           <p class="form-text text-muted">
@@ -131,7 +127,7 @@ export default {
           :label="$options.i18n.bucket.label"
           label-size="sm"
           label-for="status-page-s3-bucket-name"
-          class="col-8 col-md-9 gl-pl-0 mb-3"
+          class="col-8 col-md-9 mb-3 gl-pl-0"
         >
           <gl-form-input id="status-page-s3-bucket-name" v-model="bucketName" />
           <p class="form-text text-muted">
@@ -153,7 +149,7 @@ export default {
           :label="$options.i18n.region.label"
           label-size="sm"
           label-for="status-page-aws-region"
-          class="col-8 col-md-9 gl-pl-0 mb-3"
+          class="col-8 col-md-9 mb-3 gl-pl-0"
         >
           <gl-form-input
             id="status-page-aws-region"
@@ -176,7 +172,7 @@ export default {
           :label="$options.i18n.accessKey.label"
           label-size="sm"
           label-for="status-page-aws-access-key"
-          class="col-8 col-md-9 gl-pl-0 mb-3"
+          class="col-8 col-md-9 mb-3 gl-pl-0"
         >
           <gl-form-input id="status-page-aws-access-key " v-model="awsAccessKey" />
         </gl-form-group>
@@ -185,7 +181,7 @@ export default {
           :label="$options.i18n.secretAccessKey.label"
           label-size="sm"
           label-for="status-page-aws-secret-access-key"
-          class="col-8 col-md-9 gl-pl-0 mb-3"
+          class="col-8 col-md-9 mb-3 gl-pl-0"
         >
           <gl-form-input id="status-page-aws-secret-access-key " v-model="awsSecretKey" />
         </gl-form-group>
@@ -200,6 +196,6 @@ export default {
           {{ $options.i18n.saveBtnLabel }}
         </gl-button>
       </form>
-    </div>
-  </section>
+    </template>
+  </settings-block>
 </template>

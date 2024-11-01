@@ -1,5 +1,6 @@
 import { shallowMount } from '@vue/test-utils';
 import Vue from 'vue';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
 import DiffRow from '~/diffs/components/diff_row.vue';
 import diffsModule from '~/diffs/store/modules';
@@ -9,7 +10,7 @@ Vue.use(Vuex);
 describe('EE DiffRow', () => {
   let wrapper;
 
-  const findIcon = () => wrapper.find('[data-testid="codeQualityIcon"]');
+  const findIcon = () => wrapper.find('[data-testid="inlineFindingsIcon"]');
 
   const defaultProps = {
     fileHash: 'abc',
@@ -45,11 +46,6 @@ describe('EE DiffRow', () => {
   };
 
   afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-
-    window.gon = {};
-
     Object.values(DiffRow).forEach(({ cache }) => {
       if (cache) {
         cache.clear();

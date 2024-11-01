@@ -3,9 +3,9 @@
 require 'spec_helper'
 
 RSpec.describe InstanceSecurityDashboard do
-  let_it_be(:project1) { create(:project) }
-  let_it_be(:project2) { create(:project) }
-  let_it_be(:project3) { create(:project) }
+  let_it_be(:project1) { create(:project, :with_duo_features_disabled) }
+  let_it_be(:project2) { create(:project, :with_duo_features_disabled) }
+  let_it_be(:project3) { create(:project, :with_duo_features_disabled) }
   let_it_be(:pipeline1) { create(:ci_pipeline, project: project1) }
   let_it_be(:pipeline2) { create(:ci_pipeline, project: project2) }
   let_it_be(:pipeline3) { create(:ci_pipeline, project: project3) }
@@ -19,7 +19,7 @@ RSpec.describe InstanceSecurityDashboard do
     user.security_dashboard_projects << [project1, project2, project3]
   end
 
-  subject { described_class.new(user, project_ids: project_ids) }
+  subject(:instance_dashboard) { described_class.new(user, project_ids: project_ids) }
 
   describe '#project_ids_with_security_reports' do
     context 'when given project IDs' do
@@ -79,51 +79,107 @@ RSpec.describe InstanceSecurityDashboard do
   end
 
   describe '#projects' do
-    context 'when the user cannot read all resources' do
+    subject { instance_dashboard.projects }
+
+    before do
+      project1.team.truncate
+    end
+
+    shared_examples_for 'project permissions' do
+      context 'when the `security_and_compliance` is disabled for the project' do
+        before do
+          ProjectFeature.update_all(security_and_compliance_access_level: Featurable::DISABLED)
+        end
+
+        it { is_expected.to be_empty }
+      end
+
       context 'when the `security_and_compliance` is enabled for the project' do
         before do
           ProjectFeature.update_all(security_and_compliance_access_level: Featurable::ENABLED)
         end
 
-        it 'returns only projects on their dashboard that they can read' do
-          expect(subject.projects).to contain_exactly(project1)
-        end
-      end
-
-      context 'when the `security_and_compliance` is disabled for the project' do
-        before do
-          project1.project_feature.update_column(:security_and_compliance_access_level, Featurable::DISABLED)
-        end
-
-        it 'returns only projects on their dashboard that they can read' do
-          expect(subject.projects).to be_empty
-        end
+        it { is_expected.to match_array(expected_projects) }
       end
     end
 
-    context 'when the user can read all resources' do
-      let(:project_ids) { [project1.id, project2.id] }
+    context 'when the user is auditor' do
       let(:user) { create(:auditor) }
 
-      context 'when the `security_and_compliance` is enabled for the project' do
-        before do
-          ProjectFeature.update_all(security_and_compliance_access_level: Featurable::ENABLED)
-        end
+      it_behaves_like 'project permissions' do
+        let(:expected_projects) { [project1, project2, project3] }
+      end
+    end
 
-        it "returns all projects on the user's dashboard" do
-          expect(subject.projects).to contain_exactly(project1, project2, project3)
+    context 'when the user is not an auditor' do
+      context 'when the user is project owner' do
+        let(:user) { project1.first_owner }
+
+        it_behaves_like 'project permissions' do
+          let(:expected_projects) { project1 }
         end
       end
 
-      context 'when the `security_and_compliance` is disabled for the project' do
-        before do
-          project1.project_feature.update_column(:security_and_compliance_access_level, Featurable::DISABLED)
+      context 'when the user is not project owner' do
+        shared_examples_for 'user with project role' do |as:, permitted:|
+          let(:expected_projects) { permitted ? project1 : [] }
+
+          before do
+            project1.add_role(user, as)
+          end
+
+          it_behaves_like 'project permissions'
         end
 
-        it "returns only the feature enabled projects on the user's dashboard" do
-          expect(subject.projects).to contain_exactly(project2, project3)
-        end
+        all_roles = Gitlab::Access.sym_options.keys
+        permitted_roles = %i[developer maintainer].freeze
+        unpermitted_roles = all_roles - permitted_roles
+
+        permitted_roles.each { |role| it_behaves_like 'user with project role', as: role, permitted: true }
+        unpermitted_roles.each { |role| it_behaves_like 'user with project role', as: role, permitted: false }
       end
+    end
+  end
+
+  describe '#duo_features_enabled' do
+    subject { instance_dashboard.duo_features_enabled }
+
+    let(:user) { create(:auditor) }
+
+    context 'when a duo enabled project does not exist' do
+      it { is_expected.to eq false }
+
+      it "avoids N+1 database queries" do
+        control = ActiveRecord::QueryRecorder.new do
+          described_class.new(user).duo_features_enabled?
+        end
+
+        user.security_dashboard_projects << create(:project, :with_duo_features_disabled)
+
+        expect do
+          described_class.new(user).duo_features_enabled?
+        end.to issue_same_number_of_queries_as(control)
+      end
+    end
+
+    context 'when a duo enabled project exists' do
+      before do
+        user.security_dashboard_projects << create(:project, :with_duo_features_enabled)
+      end
+
+      it { is_expected.to eq true }
+    end
+
+    it "avoids N+1 database queries" do
+      control = ActiveRecord::QueryRecorder.new do
+        described_class.new(user).duo_features_enabled?
+      end
+
+      user.security_dashboard_projects << create(:project, :with_duo_features_enabled)
+
+      expect do
+        described_class.new(user).duo_features_enabled?
+      end.to issue_same_number_of_queries_as(control)
     end
   end
 
@@ -142,6 +198,25 @@ RSpec.describe InstanceSecurityDashboard do
 
       it "returns vulnerabilities from all projects on the user's dashboard" do
         expect(subject.vulnerabilities).to contain_exactly(vulnerability1, vulnerability2)
+      end
+    end
+  end
+
+  describe '#vulnerability_reads' do
+    let_it_be(:vulnerability1) { create(:vulnerability, :with_findings, project: project1) }
+    let_it_be(:vulnerability2) { create(:vulnerability, :with_findings, project: project2) }
+
+    context 'when the user cannot read all resources' do
+      it 'returns only vulnerability_reads from projects on their dashboard that they can read' do
+        expect(subject.vulnerability_reads).to contain_exactly(vulnerability1.vulnerability_read)
+      end
+    end
+
+    context 'when the user can read all resources' do
+      let(:user) { create(:auditor) }
+
+      it "returns vulnerability_reads from all projects on the user's dashboard" do
+        expect(subject.vulnerability_reads).to contain_exactly(vulnerability1.vulnerability_read, vulnerability2.vulnerability_read)
       end
     end
   end
@@ -171,7 +246,10 @@ RSpec.describe InstanceSecurityDashboard do
 
     context 'when the user cannot read all resources' do
       it 'returns only vulnerability scanners from projects on their dashboard that they can read' do
-        expect(subject.vulnerability_historical_statistics).to contain_exactly(vulnerability_historical_statistic_1)
+        temp_result_variable = subject.vulnerability_historical_statistics
+                                      .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/474140')
+
+        expect(temp_result_variable).to contain_exactly(vulnerability_historical_statistic_1)
       end
     end
 
@@ -179,8 +257,28 @@ RSpec.describe InstanceSecurityDashboard do
       let(:user) { create(:auditor) }
 
       it "returns vulnerability scanners from all projects on the user's dashboard" do
-        expect(subject.vulnerability_historical_statistics).to contain_exactly(vulnerability_historical_statistic_1, vulnerability_historical_statistic_2)
+        temp_result_variable = subject.vulnerability_historical_statistics
+                                      .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/474140')
+
+        expect(temp_result_variable).to contain_exactly(vulnerability_historical_statistic_1, vulnerability_historical_statistic_2)
       end
+    end
+  end
+
+  describe '#cluster_agents' do
+    let_it_be(:cluster_agent_for_project_1) { create(:cluster_agent, project: project1) }
+    let_it_be(:cluster_agent_for_project_3) { create(:cluster_agent, project: project3) }
+
+    context 'when instance security dashboard has projects added' do
+      it { expect(instance_dashboard.cluster_agents).to contain_exactly(cluster_agent_for_project_1) }
+    end
+
+    context 'when instance security dashboard does not have any projects added' do
+      let_it_be(:other_user) { create(:user) }
+
+      subject(:instance_dashboard) { described_class.new(other_user, project_ids: []) }
+
+      it { expect(instance_dashboard.cluster_agents).to be_empty }
     end
   end
 

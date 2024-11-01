@@ -1,136 +1,176 @@
-import $ from 'jquery';
-import { Rails } from '~/lib/utils/rails_ujs';
+import axios from '~/lib/utils/axios_utils';
+import eventHub from '~/projects/new/event_hub';
 import projectNew from '~/projects/project_new';
+import { sanitize } from '~/lib/dompurify';
+
+const INSTANCE_TAB_CONTENT_SELECTOR = '.js-custom-instance-project-templates-tab-content';
+const GROUP_TAB_CONTENT_SELECTOR = '.js-custom-group-project-templates-tab-content';
 
 const bindEvents = () => {
-  const $newProjectForm = $('#new_project');
-  const $useCustomTemplateBtn = $('.custom-template-button > input');
-  const $projectFieldsForm = $('.project-fields-form');
-  const $selectedIcon = $('.selected-icon');
-  const $selectedTemplateText = $('.selected-template');
-  const $templateProjectNameInput = $('#template-project-name #project_path');
-  const $changeTemplateBtn = $('.change-template');
-  const $projectTemplateButtons = $('.project-templates-buttons');
-  const $projectFieldsFormInput = $('.project-fields-form input#project_use_custom_template');
-  const $subgroupWithTemplatesIdInput = $('.js-project-group-with-project-templates-id');
-  const $namespaceSelect = $projectFieldsForm.find('.js-select-namespace');
+  const useCustomTemplateBtn = document.querySelectorAll('.custom-template-button > input');
+  const projectTemplateButtons = document.querySelectorAll('.project-templates-buttons');
+
+  const projectFieldsForm = document.querySelector('.project-fields-form');
+  const selectedIcon = document.querySelector('.selected-icon');
+  const selectedTemplateText = document.querySelector('.selected-template');
+  const templateProjectNameInput = document.querySelector('#template-project-name #project_path');
+  const changeTemplateBtn = document.querySelector('.change-template');
+  const projectFieldsFormInput = document.querySelector(
+    '.project-fields-form input#project_use_custom_template',
+  );
+  const subgroupWithTemplatesIdInput = document.querySelector(
+    '.js-project-group-with-project-templates-id',
+  );
+
+  const pagination = document.querySelector('.gl-pagination');
   let hasUserDefinedProjectName = false;
 
-  if ($newProjectForm.length !== 1 || $useCustomTemplateBtn.length === 0) {
+  if (useCustomTemplateBtn.length === 0) {
     return;
   }
 
   function enableCustomTemplate() {
-    $projectFieldsFormInput.val(true);
+    projectFieldsFormInput.value = true;
   }
 
   function disableCustomTemplate() {
-    $projectFieldsFormInput.val(false);
+    projectFieldsFormInput.value = false;
   }
 
-  function hideNonRootParentPathOptions() {
-    const rootParent = `/${
-      $namespaceSelect.find('option:selected').data('show-path').split('/')[1]
-    }`;
+  function chooseTemplate(e) {
+    const el = e.currentTarget;
+    const { subgroupId, parentGroupId, templateName } = el.dataset;
 
-    $namespaceSelect
-      .find('option')
-      .filter(function doesNotMatchParent() {
-        return !$(this).data('show-path').includes(rootParent);
-      })
-      .addClass('hidden');
-  }
-
-  function hideOptionlessOptgroups() {
-    $namespaceSelect
-      .find('optgroup')
-      .filter(function noVisibleOptions() {
-        return !$(this).find('option:not(.hidden)').length;
-      })
-      .addClass('hidden');
-  }
-
-  function chooseTemplate() {
-    const subgroupId = $(this).data('subgroup-id');
-    const groupId = $(this).data('parent-group-id');
-    const templateName = $(this).data('template-name');
+    const activeTabProjectName = document.querySelector('.tab-pane.active #project_name');
+    const activeTabProjectPath = document.querySelector('.tab-pane.active #project_path');
+    const clonedTemplate = el
+      .closest('.template-option')
+      .querySelector('.gl-avatar')
+      .cloneNode(true);
 
     if (subgroupId) {
-      $subgroupWithTemplatesIdInput.val(subgroupId);
-      $namespaceSelect.val(groupId).trigger('change');
+      const { subgroupFullPath, targetGroupFullPath } = el.dataset;
+      eventHub.$emit(
+        'select-template',
+        targetGroupFullPath ? parentGroupId : null,
+        targetGroupFullPath || subgroupFullPath,
+      );
 
-      hideNonRootParentPathOptions();
-
-      hideOptionlessOptgroups();
+      subgroupWithTemplatesIdInput.value = subgroupId;
     }
 
-    $projectTemplateButtons.addClass('hidden');
-    $projectFieldsForm.addClass('selected');
-    $selectedIcon.empty();
+    projectTemplateButtons.forEach((btn) => {
+      btn.classList.add('hidden');
+    });
+    projectFieldsForm.classList.add('selected');
 
-    $selectedTemplateText.text(templateName);
+    selectedIcon.innerHTML = '';
+    selectedTemplateText.textContent = templateName;
 
-    $(this)
-      .parents('.template-option')
-      .find('.avatar')
-      .clone()
-      .addClass('d-block')
-      .removeClass('s40')
-      .appendTo($selectedIcon);
+    clonedTemplate.classList.replace('s40', '!gl-block');
+    selectedIcon.append(clonedTemplate);
 
-    $templateProjectNameInput.focus();
+    templateProjectNameInput.focus();
     enableCustomTemplate();
 
-    const $activeTabProjectName = $('.tab-pane.active #project_name');
-    const $activeTabProjectPath = $('.tab-pane.active #project_path');
-    $activeTabProjectName.focus();
-    $activeTabProjectName.on('keyup', () => {
-      projectNew.onProjectNameChange($activeTabProjectName, $activeTabProjectPath);
-      hasUserDefinedProjectName = $activeTabProjectName.val().trim().length > 0;
+    activeTabProjectName.focus();
+    activeTabProjectName.addEventListener('keyup', () => {
+      projectNew.onProjectNameChange(activeTabProjectName, activeTabProjectPath);
+      hasUserDefinedProjectName = activeTabProjectName.value.trim().length > 0;
     });
-    $activeTabProjectPath.on('keyup', () =>
+    activeTabProjectPath.addEventListener('keyup', () =>
       projectNew.onProjectPathChange(
-        $activeTabProjectName,
-        $activeTabProjectPath,
+        activeTabProjectName,
+        activeTabProjectPath,
         hasUserDefinedProjectName,
       ),
     );
-
-    $projectFieldsForm.find('.js-select-namespace').first().val(groupId);
   }
 
-  $useCustomTemplateBtn.on('change', chooseTemplate);
+  useCustomTemplateBtn.forEach((btn) => {
+    btn.addEventListener('change', (e) => {
+      chooseTemplate(e);
+    });
+  });
 
-  $changeTemplateBtn.on('click', () => {
-    $projectTemplateButtons.removeClass('hidden');
-    $useCustomTemplateBtn.prop('checked', false);
-    $namespaceSelect
-      .val($namespaceSelect.find('option[data-options-parent="users"]').val())
-      .trigger('change');
-    $namespaceSelect.find('option, optgroup').removeClass('hidden');
+  changeTemplateBtn.addEventListener('click', () => {
+    projectTemplateButtons.forEach((btn) => {
+      btn.classList.remove('hidden');
+    });
+
+    useCustomTemplateBtn.forEach((btn) => {
+      // eslint-disable-next-line no-param-reassign
+      btn.checked = false;
+    });
+
     disableCustomTemplate();
   });
 
-  $(document).on('click', '.js-template-group-options', function toggleExpandedClass() {
-    $(this).toggleClass('expanded');
+  pagination?.addEventListener('ajax:success', (event) => {
+    const tabContent = pagination.closest(
+      [INSTANCE_TAB_CONTENT_SELECTOR, GROUP_TAB_CONTENT_SELECTOR].join(','),
+    );
+    const doc = event.detail[0];
+    const element = document.adoptNode(doc.body.firstElementChild);
+
+    tabContent.innerHTML = '';
+    tabContent.append(element);
+    bindEvents();
+  });
+
+  document.querySelectorAll('.js-template-group-options').forEach((tmplEl) => {
+    tmplEl.addEventListener('click', (el) => {
+      el.currentTarget.classList.toggle('expanded');
+    });
+  });
+
+  document.querySelector('.js-create-project-button').addEventListener('click', (e) => {
+    projectNew.validateGroupNamespaceDropdown(e);
   });
 };
 
 export default () => {
-  const $navElement = $('.js-custom-instance-project-templates-nav-link');
-  const $tabContent = $('.js-custom-instance-project-templates-tab-content');
-  const $groupNavElement = $('.js-custom-group-project-templates-nav-link');
-  const $groupTabContent = $('.js-custom-group-project-templates-tab-content');
+  const navElement = document.querySelector('.js-custom-instance-project-templates-nav-link');
+  const tabContent = document.querySelector(INSTANCE_TAB_CONTENT_SELECTOR);
+  const groupNavElement = document.querySelector('.js-custom-group-project-templates-nav-link');
+  const groupTabContent = document.querySelector(GROUP_TAB_CONTENT_SELECTOR);
+  const findActiveTab = (selector) => document.querySelector(`${selector}.active`);
+  const findPagination = (selector) => findActiveTab(selector)?.querySelector('.gl-pagination');
 
-  $tabContent.on('ajax:success', bindEvents);
-  $groupTabContent.on('ajax:success', bindEvents);
+  const initPagination = (handler) => {
+    // This is a temporary workaround as part of a P1 bug fix
+    // In a future iteration the pagination should be implemented on the frontend
+    const pagination =
+      findPagination(INSTANCE_TAB_CONTENT_SELECTOR) || findPagination(GROUP_TAB_CONTENT_SELECTOR);
+    if (!pagination) return;
 
-  $navElement.one('click', () => {
-    Rails.ajax({ url: $tabContent.data('initialTemplates'), type: 'GET' });
-  });
+    pagination.querySelectorAll('a').forEach((anchor) => anchor.addEventListener('click', handler));
+  };
 
-  $groupNavElement.one('click', () => {
-    Rails.ajax({ url: $groupTabContent.data('initialTemplates'), type: 'GET' });
+  const handlePaginate = async (e) => {
+    e.preventDefault();
+    const response = await axios.get(e.currentTarget.href);
+    const secureContent = sanitize(response.data);
+    const activeTabContent =
+      findActiveTab(INSTANCE_TAB_CONTENT_SELECTOR) || findActiveTab(GROUP_TAB_CONTENT_SELECTOR);
+
+    activeTabContent.innerHTML = secureContent;
+    initPagination(handlePaginate);
+    bindEvents();
+  };
+
+  const fetchHtmlForTabContent = async (content) => {
+    const response = await axios.get(content.dataset.initialTemplates);
+    const secureContent = sanitize(response.data);
+    // eslint-disable-next-line no-param-reassign
+    content.innerHTML = secureContent;
+    initPagination(handlePaginate);
+    bindEvents();
+  };
+
+  navElement?.addEventListener('click', () => fetchHtmlForTabContent(tabContent), { once: true });
+  groupNavElement?.addEventListener('click', () => fetchHtmlForTabContent(groupTabContent), {
+    once: true,
   });
 
   bindEvents();

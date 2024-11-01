@@ -2,8 +2,8 @@
 
 require 'spec_helper'
 
-RSpec.describe Namespace::TraversalHierarchy, type: :model do
-  let_it_be(:root, reload: true) { create(:group, :with_hierarchy) }
+RSpec.describe Namespace::TraversalHierarchy, type: :model, feature_category: :groups_and_projects do
+  let!(:root) { create(:group, :with_hierarchy) }
 
   describe '.for_namespace' do
     let(:hierarchy) { described_class.for_namespace(group) }
@@ -21,7 +21,7 @@ RSpec.describe Namespace::TraversalHierarchy, type: :model do
     end
 
     context 'with group outside of hierarchy' do
-      let(:group) { create(:namespace) }
+      let(:group) { create(:group) }
 
       it { expect(hierarchy.root).not_to eq root }
     end
@@ -62,13 +62,36 @@ RSpec.describe Namespace::TraversalHierarchy, type: :model do
 
     it { expect(hierarchy.incorrect_traversal_ids).to be_empty }
 
-    it_behaves_like 'hierarchy with traversal_ids'
-    it_behaves_like 'locked row' do
+    it_behaves_like 'hierarchy with traversal_ids' do
+      before do
+        subject
+      end
+    end
+
+    it_behaves_like 'locked row', timeout: true do
       let(:recorded_queries) { ActiveRecord::QueryRecorder.new }
       let(:row) { root }
 
       before do
         recorded_queries.record { subject }
+      end
+    end
+
+    context 'when record is already locked' do
+      let(:msg) { 'PG::QueryCanceled: ERROR:  canceling statement due to statement timeout' }
+
+      before do
+        allow(root).to receive(:lock!).and_raise(ActiveRecord::QueryCanceled.new(msg))
+      end
+
+      it { expect { subject }.to raise_error(ActiveRecord::QueryCanceled, msg) }
+
+      it 'increment db_query_timeout counter' do
+        expect do
+          subject
+        rescue StandardError
+          nil
+        end.to change { db_query_timeout_total('Namespace#sync_traversal_ids!') }.by(1)
       end
     end
 
@@ -80,9 +103,19 @@ RSpec.describe Namespace::TraversalHierarchy, type: :model do
       it { expect { subject }.to raise_error(ActiveRecord::Deadlocked) }
 
       it 'increment db_deadlock counter' do
-        expect { subject rescue nil }.to change { db_deadlock_total('Namespace#sync_traversal_ids!') }.by(1)
+        expect do
+          subject
+        rescue StandardError
+          nil
+        end.to change { db_deadlock_total('Namespace#sync_traversal_ids!') }.by(1)
       end
     end
+  end
+
+  def db_query_timeout_total(source)
+    Gitlab::Metrics
+      .counter(:db_query_timeout, 'Counts the times the query timed out')
+      .get(source: source)
   end
 
   def db_deadlock_total(source)

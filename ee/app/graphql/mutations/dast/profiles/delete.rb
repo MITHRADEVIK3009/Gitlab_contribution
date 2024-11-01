@@ -9,13 +9,13 @@ module Mutations
         ProfileID = ::Types::GlobalIDType[::Dast::Profile]
 
         argument :id, ProfileID,
-                 required: true,
-                 description: 'ID of the profile to be deleted.'
+          required: true,
+          description: 'ID of the profile to be deleted.'
 
         authorize :create_on_demand_dast_scan
 
         def resolve(id:)
-          dast_profile = authorized_find!(id)
+          dast_profile = authorized_find!(id: id)
 
           response = ::AppSec::Dast::Profiles::DestroyService.new(
             container: dast_profile.project,
@@ -24,16 +24,6 @@ module Mutations
           ).execute
 
           { errors: response.errors }
-        end
-
-        private
-
-        def find_object(id)
-          # TODO: remove this line when the compatibility layer is removed
-          # See: https://gitlab.com/gitlab-org/gitlab/-/issues/257883
-          id = ProfileID.coerce_isolated_input(id)
-
-          GitlabSchema.find_by_gid(id)
         end
       end
     end

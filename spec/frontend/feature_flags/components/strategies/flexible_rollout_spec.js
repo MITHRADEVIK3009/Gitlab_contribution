@@ -1,5 +1,6 @@
 import { GlFormInput, GlFormSelect } from '@gitlab/ui';
-import { mount } from '@vue/test-utils';
+import { shallowMount } from '@vue/test-utils';
+import { nextTick } from 'vue';
 import FlexibleRollout from '~/feature_flags/components/strategies/flexible_rollout.vue';
 import ParameterFormGroup from '~/feature_flags/components/strategies/parameter_form_group.vue';
 import { PERCENT_ROLLOUT_GROUP_ID } from '~/feature_flags/constants';
@@ -17,15 +18,7 @@ describe('feature_flags/components/strategies/flexible_rollout.vue', () => {
   let stickinessSelect;
 
   const factory = (props = {}) =>
-    mount(FlexibleRollout, { propsData: { ...DEFAULT_PROPS, ...props } });
-
-  afterEach(() => {
-    if (wrapper?.destroy) {
-      wrapper.destroy();
-    }
-
-    wrapper = null;
-  });
+    shallowMount(FlexibleRollout, { propsData: { ...DEFAULT_PROPS, ...props } });
 
   describe('with valid percentage', () => {
     beforeEach(() => {
@@ -33,25 +26,28 @@ describe('feature_flags/components/strategies/flexible_rollout.vue', () => {
 
       percentageFormGroup = wrapper
         .find('[data-testid="strategy-flexible-rollout-percentage"]')
-        .find(ParameterFormGroup);
-      percentageInput = percentageFormGroup.find(GlFormInput);
+        .findComponent(ParameterFormGroup);
+      percentageInput = percentageFormGroup.findComponent(GlFormInput);
       stickinessFormGroup = wrapper
         .find('[data-testid="strategy-flexible-rollout-stickiness"]')
-        .find(ParameterFormGroup);
-      stickinessSelect = stickinessFormGroup.find(GlFormSelect);
+        .findComponent(ParameterFormGroup);
+      stickinessSelect = stickinessFormGroup.findComponent(GlFormSelect);
     });
 
     it('displays the current percentage value', () => {
-      expect(percentageInput.element.value).toBe(flexibleRolloutStrategy.parameters.rollout);
+      expect(percentageInput.attributes('value')).toBe(flexibleRolloutStrategy.parameters.rollout);
     });
 
     it('displays the current stickiness value', () => {
-      expect(stickinessSelect.element.value).toBe(flexibleRolloutStrategy.parameters.stickiness);
+      expect(stickinessSelect.attributes('value')).toBe(
+        flexibleRolloutStrategy.parameters.stickiness,
+      );
     });
 
     it('emits a change when the percentage value changes', async () => {
-      percentageInput.setValue('75');
-      await wrapper.vm.$nextTick();
+      percentageInput.vm.$emit('input', '75');
+
+      await nextTick();
       expect(wrapper.emitted('change')).toEqual([
         [
           {
@@ -66,15 +62,15 @@ describe('feature_flags/components/strategies/flexible_rollout.vue', () => {
     });
 
     it('emits a change when the stickiness value changes', async () => {
-      stickinessSelect.setValue('USERID');
-      await wrapper.vm.$nextTick();
+      stickinessSelect.vm.$emit('change', 'userId');
+      await nextTick();
       expect(wrapper.emitted('change')).toEqual([
         [
           {
             parameters: {
               rollout: flexibleRolloutStrategy.parameters.rollout,
               groupId: PERCENT_ROLLOUT_GROUP_ID,
-              stickiness: 'USERID',
+              stickiness: 'userId',
             },
           },
         ],
@@ -94,7 +90,7 @@ describe('feature_flags/components/strategies/flexible_rollout.vue', () => {
     it('shows errors', () => {
       const formGroup = wrapper
         .find('[data-testid="strategy-flexible-rollout-percentage"]')
-        .find(ParameterFormGroup);
+        .findComponent(ParameterFormGroup);
 
       expect(formGroup.attributes('state')).toBeUndefined();
     });
@@ -108,7 +104,7 @@ describe('feature_flags/components/strategies/flexible_rollout.vue', () => {
     it('shows errors', () => {
       const formGroup = wrapper
         .find('[data-testid="strategy-flexible-rollout-percentage"]')
-        .find(ParameterFormGroup);
+        .findComponent(ParameterFormGroup);
 
       expect(formGroup.attributes('state')).toBeUndefined();
     });

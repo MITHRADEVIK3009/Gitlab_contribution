@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe "Git HTTP requests (Geo)", :geo do
+RSpec.describe "Git HTTP requests (Geo)", :geo, feature_category: :geo_replication do
   include TermsHelper
   include ::EE::GeoHelpers
   include GitHttpHelpers
@@ -11,10 +11,12 @@ RSpec.describe "Git HTTP requests (Geo)", :geo do
 
   let_it_be(:project_with_repo) { create(:project, :repository, :private) }
   let_it_be(:project_no_repo) { create(:project, :private) }
+  let_it_be(:project_registry_with_repo) { create(:geo_project_repository_registry, :verification_succeeded, project: project_with_repo, last_synced_at: project_with_repo.last_repository_updated_at + 10.seconds) }
 
   let_it_be(:primary_url) { 'http://primary.example.com' }
+  let_it_be(:primary_internal_url) { 'http://primary-internal.example.com' }
   let_it_be(:secondary_url) { 'http://secondary.example.com' }
-  let_it_be(:primary) { create(:geo_node, :primary, url: primary_url) }
+  let_it_be(:primary) { create(:geo_node, :primary, url: primary_url, internal_url: primary_internal_url) }
   let_it_be(:secondary) { create(:geo_node, url: secondary_url) }
 
   let!(:user) { create(:user) }
@@ -30,8 +32,6 @@ RSpec.describe "Git HTTP requests (Geo)", :geo do
   before do
     project_with_repo.add_maintainer(user)
     project_with_repo.add_guest(user_without_push_access)
-    create(:geo_project_registry, :synced, project: project_with_repo)
-
     project_no_repo.add_maintainer(user)
     project_no_repo.add_guest(user_without_push_access)
 
@@ -86,7 +86,7 @@ RSpec.describe "Git HTTP requests (Geo)", :geo do
         is_expected.to have_gitlab_http_status(:redirect)
 
         expect(response.media_type).to eq('text/html')
-        expect(response.headers['Location']).to eq(redirect_url)
+        expect(response).to redirect_to(redirect_url)
       end
     end
   end
@@ -142,10 +142,11 @@ RSpec.describe "Git HTTP requests (Geo)", :geo do
             let_it_be(:project_with_repo_but_not_synced) { create(:project, :repository, :private) }
             let_it_be(:project) { project_with_repo_but_not_synced }
 
-            let(:redirect_url) { "#{primary_url}/#{project_with_repo_but_not_synced.full_path}.git/info/refs?service=git-upload-pack" }
+            let(:endpoint_path) { "/#{project_with_repo_but_not_synced.full_path}.git/info/refs?service=git-upload-pack" }
+            let(:redirect_url) { full_redirected_url }
 
             before do
-              create(:geo_project_registry, :synced, project: project_with_repo_but_not_synced, last_repository_successful_sync_at: nil)
+              create(:geo_project_repository_registry, :synced, project: project_with_repo_but_not_synced, last_synced_at: nil)
             end
 
             it_behaves_like 'a Geo 302 redirect to Primary'
@@ -179,7 +180,8 @@ RSpec.describe "Git HTTP requests (Geo)", :geo do
         context 'when the repository does not exist' do
           let_it_be(:project) { project_no_repo }
 
-          let(:redirect_url) { "#{primary_url}/#{project.full_path}.git/info/refs?service=git-upload-pack" }
+          let(:endpoint_path) { "/#{project.full_path}.git/info/refs?service=git-upload-pack" }
+          let(:redirect_url) { full_redirected_url }
 
           it_behaves_like 'a Geo 302 redirect to Primary'
 
@@ -202,7 +204,7 @@ RSpec.describe "Git HTTP requests (Geo)", :geo do
           let(:auth_token) { nil }
           let(:non_existent_project_path) { 'non-existent-namespace/non-existent-project' }
           let(:endpoint_path) { "/#{non_existent_project_path}.git/info/refs?service=git-upload-pack" }
-          let(:redirect_url) { redirected_primary_url }
+          let(:redirect_url) { full_redirected_url }
 
           # To avoid enumeration of private projects not in selective sync,
           # this response must be the same as a private project without a repo.
@@ -226,7 +228,7 @@ RSpec.describe "Git HTTP requests (Geo)", :geo do
         let_it_be(:project) { project_with_repo }
 
         let(:endpoint_path) { "/#{project.full_path}.git/info/refs" }
-        let(:redirect_url) { "#{redirected_primary_url}?service=git-receive-pack" }
+        let(:redirect_url) { "#{full_redirected_url}?service=git-receive-pack" }
 
         subject do
           make_request
@@ -261,7 +263,8 @@ RSpec.describe "Git HTTP requests (Geo)", :geo do
       context 'when the repository does not exist' do
         let_it_be(:project) { project_no_repo }
 
-        let(:redirect_url) { "#{primary_url}/#{project.full_path}.git/git-upload-pack" }
+        let(:endpoint_path) { "/#{project.full_path}.git/git-upload-pack" }
+        let(:redirect_url) { full_redirected_url }
 
         it_behaves_like 'a Geo 302 redirect to Primary'
 
@@ -300,7 +303,7 @@ RSpec.describe "Git HTTP requests (Geo)", :geo do
 
           context 'operation upload' do
             let(:args) { { 'operation' => 'upload' }.to_json }
-            let(:redirect_url) { redirected_primary_url }
+            let(:redirect_url) { full_redirected_url }
 
             context 'with a valid git-lfs version' do
               before do
@@ -350,6 +353,12 @@ RSpec.describe "Git HTTP requests (Geo)", :geo do
 
             context 'when the repository exists' do
               let_it_be(:project) { project_with_repo }
+              let_it_be(:registry) { create(:geo_lfs_object_registry, :synced) }
+              let_it_be(:lfs_object) { registry.lfs_object }
+
+              before do
+                project.lfs_objects << lfs_object
+              end
 
               it 'is handled by the secondary' do
                 is_expected.to have_gitlab_http_status(:ok)
@@ -359,9 +368,34 @@ RSpec.describe "Git HTTP requests (Geo)", :geo do
             context 'when the repository does not exist' do
               let_it_be(:project) { project_no_repo }
 
-              let(:redirect_url) { redirected_primary_url }
+              let(:redirect_url) { full_redirected_url }
 
               it_behaves_like 'a Geo 302 redirect to Primary'
+            end
+
+            context 'batch requests' do
+              let_it_be(:project) { project_with_repo }
+
+              context 'objects are in sync' do
+                let_it_be(:registry) { create(:geo_lfs_object_registry, :synced) }
+                let_it_be(:lfs_object) { registry.lfs_object }
+
+                before do
+                  project.lfs_objects << lfs_object
+                end
+
+                it 'is handled by the secondary' do
+                  is_expected.to have_gitlab_http_status(:ok)
+                end
+              end
+
+              context 'objects are not in sync' do
+                let(:redirect_url) { full_redirected_url }
+                let(:registry) { create(:geo_lfs_object_registry, :started) }
+                let(:lfs_object) { registry.lfs_object }
+
+                it_behaves_like 'a Geo 302 redirect to Primary'
+              end
             end
 
             where(:description, :version) do
@@ -370,9 +404,13 @@ RSpec.describe "Git HTTP requests (Geo)", :geo do
             end
 
             with_them do
+              let(:registry) { create(:geo_lfs_object_registry, :synced) }
+              let(:lfs_object) { registry.lfs_object }
+
               context "with an #{description} git-lfs version" do
                 before do
                   env['User-Agent'] = "#{version} (GitHub; darwin amd64; go 1.10.2)"
+                  project.lfs_objects << lfs_object
                 end
 
                 it 'is handled by the secondary' do
@@ -416,47 +454,28 @@ RSpec.describe "Git HTTP requests (Geo)", :geo do
             it_behaves_like 'a Geo 200 git-lfs request'
           end
 
-          context 'when the repository does not exist' do
-            let_it_be(:project) { project_no_repo }
-
-            let(:redirect_url) { redirected_primary_url }
-
-            it_behaves_like 'a Geo 302 redirect to Primary'
-          end
-        end
-      end
-
-      context 'Locks API' do
-        where(:description, :path, :args) do
-          'create' | 'info/lfs/locks'          | {}
-          'verify' | 'info/lfs/locks/verify'   | {}
-          'unlock' | 'info/lfs/locks/1/unlock' | { id: 1 }
-        end
-
-        with_them do
-          describe "POST #{description}" do
-            def make_request
-              post endpoint_path, params: args, headers: env
-            end
-
+          context 'when the repository has been updated' do
             let_it_be(:project) { project_with_repo }
 
-            let(:endpoint_path) { "/#{project.full_path}.git/#{path}" }
-            let(:redirect_url) { redirected_primary_url }
+            before do
+              stub_feature_flags(geo_project_repository_replication: true)
 
-            subject do
-              make_request
-              response
+              allow(::Geo::ProjectRepositoryRegistry)
+                .to receive(:repository_out_of_date?)
+                .with(project.id)
+                .and_return(true)
             end
 
-            it_behaves_like 'a Geo 302 redirect to Primary'
+            it 'is handled by the secondary' do
+              is_expected.to have_gitlab_http_status(:ok)
+            end
           end
         end
       end
     end
 
-    def redirected_primary_url
-      "#{primary.url.chomp('/')}#{::Gitlab::Geo::GitPushHttp::PATH_PREFIX}/#{secondary.id}#{endpoint_path}"
+    def full_redirected_url
+      "#{::Gitlab::Geo::GitPushHttp::PATH_PREFIX}/#{secondary.id}#{endpoint_path}"
     end
   end
 

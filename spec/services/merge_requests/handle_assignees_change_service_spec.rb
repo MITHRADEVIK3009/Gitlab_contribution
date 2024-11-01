@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe MergeRequests::HandleAssigneesChangeService do
+RSpec.describe MergeRequests::HandleAssigneesChangeService, feature_category: :code_review_workflow do
   let_it_be(:project) { create(:project, :repository) }
   let_it_be(:user) { create(:user) }
   let_it_be(:assignee) { create(:user) }
@@ -101,8 +101,20 @@ RSpec.describe MergeRequests::HandleAssigneesChangeService do
       execute
     end
 
+    context 'when merge_request_dashboard feature flag is enabled' do
+      before do
+        stub_feature_flags(merge_request_dashboard: true)
+      end
+
+      it 'invalidates cache counts' do
+        expect(merge_request.assignees).to all(receive(:invalidate_merge_request_cache_counts))
+
+        execute
+      end
+    end
+
     context 'when execute_hooks option is set to true' do
-      let(:options) { { execute_hooks: true } }
+      let(:options) { { 'execute_hooks' => true } }
 
       it 'executes hooks and integrations' do
         expect(merge_request.project).to receive(:execute_hooks).with(anything, :merge_request_hooks)

@@ -1,5 +1,35 @@
-import { Code } from '@tiptap/extension-code';
-import { defaultMarkdownSerializer } from 'prosemirror-markdown/src/to_markdown';
+import { Mark } from '@tiptap/core';
+import { Fragment } from '@tiptap/pm/model';
+import Code from '@tiptap/extension-code';
+import { EXTENSION_PRIORITY_LOWER } from '../constants';
 
-export const tiptapExtension = Code;
-export const serializer = defaultMarkdownSerializer.marks.code;
+export default Code.extend({
+  excludes: null,
+
+  /**
+   * Reduce the rendering priority of the code mark to
+   * ensure the bold, italic, and strikethrough marks
+   * are rendered first.
+   */
+  priority: EXTENSION_PRIORITY_LOWER,
+
+  parseHTML() {
+    return [
+      {
+        tag: 'code',
+        preserveWhitespace: true,
+        getContent(element, schema) {
+          return Fragment.from(schema.text(element.textContent));
+        },
+      },
+    ];
+  },
+
+  addKeyboardShortcuts() {
+    return {
+      ArrowRight: () => {
+        return Mark.handleExit({ editor: this.editor, mark: this });
+      },
+    };
+  },
+});

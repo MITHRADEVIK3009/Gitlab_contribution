@@ -1,14 +1,12 @@
 <script>
+// eslint-disable-next-line no-restricted-imports
 import { mapActions } from 'vuex';
 
-import ToggleSidebar from '~/vue_shared/components/sidebar/toggle_sidebar.vue';
-
-import SidebarTodo from './sidebar_todo.vue';
+import ToggleSidebar from '~/sidebar/components/toggle/toggle_sidebar.vue';
 
 export default {
   components: {
     ToggleSidebar,
-    SidebarTodo,
   },
   props: {
     sidebarCollapsed: {
@@ -23,13 +21,12 @@ export default {
 </script>
 
 <template>
-  <div class="block issuable-sidebar-header">
-    <span class="issuable-header-text hide-collapsed float-left">{{ __('To Do') }}</span>
+  <div class="issuable-sidebar-header">
     <toggle-sidebar
       :collapsed="sidebarCollapsed"
-      css-classes="float-right"
+      css-classes="gl-float-right"
       @toggle="toggleSidebar({ sidebarCollapsed })"
     />
-    <sidebar-todo v-show="!sidebarCollapsed" :sidebar-collapsed="sidebarCollapsed" />
+    <slot></slot>
   </div>
 </template>

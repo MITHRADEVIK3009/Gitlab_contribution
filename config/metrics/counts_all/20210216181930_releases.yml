@@ -1,17 +1,18 @@
 ---
-data_category: Optional
+data_category: optional
 key_path: usage_activity_by_stage.release.releases
 description: Unique users creating release tags
-product_section: ops
-product_stage:
-product_group: group::release
-product_category:
+product_group: environments
 value_type: number
-status: data_available
+status: active
 time_frame: all
-data_source:
+data_source: database
 distribution:
 - ce
+- ee
 tier:
 - free
-skip_validation: true
+- premium
+- ultimate
+milestone: "<13.9"
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/54332

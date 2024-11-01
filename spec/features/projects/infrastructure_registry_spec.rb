@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Infrastructure Registry' do
+RSpec.describe 'Infrastructure Registry', feature_category: :package_registry do
   let_it_be(:user) { create(:user) }
   let_it_be(:project) { create(:project) }
 
@@ -11,9 +11,9 @@ RSpec.describe 'Infrastructure Registry' do
     project.add_maintainer(user)
   end
 
-  context 'when feature is not available' do
+  context 'when packages registry is not enabled' do
     before do
-      stub_feature_flags(infrastructure_registry_page: false)
+      stub_config(packages: { enabled: false })
     end
 
     it 'gives 404' do
@@ -23,7 +23,7 @@ RSpec.describe 'Infrastructure Registry' do
     end
   end
 
-  context 'when feature is available', :js do
+  context 'when packages registry is enabled', :js do
     before do
       visit_project_infrastructure_registry
     end
@@ -43,12 +43,10 @@ RSpec.describe 'Infrastructure Registry' do
 
           expect(page).to have_current_path(project_infrastructure_registry_path(terraform_module.project, terraform_module))
 
-          expect(page).to have_css('.packages-app h1[data-testid="title"]', text: terraform_module.name)
+          expect(page).to have_css('.packages-app h1[data-testid="page-heading"]', text: terraform_module.name)
 
-          page.within(%Q([name="#{terraform_module.name}"])) do
-            expect(page).to have_content('Provision instructions')
-            expect(page).to have_content('Registry setup')
-          end
+          expect(page).to have_content('Provision instructions')
+          expect(page).to have_content('Registry setup')
         end
       end
 
@@ -59,7 +57,7 @@ RSpec.describe 'Infrastructure Registry' do
         it 'allows you to delete a module', :aggregate_failures do
           # this is still using the package copy in the UI too
           click_button('Remove package')
-          click_button('Delete package')
+          click_button('Permanently delete')
 
           expect(page).to have_content 'Package deleted successfully'
           expect(page).not_to have_content(terraform_module.name)

@@ -1,62 +1,65 @@
 ---
-stage: Enablement
+stage: Systems
 group: Distribution
-info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/engineering/ux/technical-writing/#assignments
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# Project import/export administration **(FREE SELF)**
+# Project import and export Rake tasks
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab-foss/-/issues/3050) in GitLab 8.9.
-> - From GitLab 11.3, import/export can use object storage automatically.
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** Self-managed
 
-GitLab provides Rake tasks relating to project import and export. For more information, see:
+GitLab provides Rake tasks for [project import and export](../../user/project/settings/import_export.md).
 
-- [Project import/export documentation](../../user/project/settings/import_export.md).
-- [Project import/export API](../../api/project_import_export.md).
-- [Developer documentation: project import/export](../../development/import_export.md)
-
-## Project import status
-
-You can query an import through the [Project import/export API](../../api/project_import_export.md#import-status).
-As described in the API documentation, the query may return an import error or exceptions.
+You can only import from a [compatible](../../user/project/settings/import_export.md#compatibility) GitLab instance.
 
 ## Import large projects
 
-If you have a larger project, consider using a Rake task, as described in our [developer documentation](../../development/import_project.md#importing-via-a-rake-task).
+The [Rake task](https://gitlab.com/gitlab-org/gitlab/-/blob/master/lib/tasks/gitlab/import_export/import.rake) is used for importing large GitLab project exports.
 
-## Import/export tasks
+As part of this task, we also disable direct upload. This avoids uploading a huge archive to GCS, which can cause idle transaction timeouts.
 
-The GitLab import/export version can be checked by using the following command:
+We can run this task from the terminal:
+
+Parameters:
+
+| Attribute | Type | Required | Description |
+| --------- | ---- | -------- | ----------- |
+| `username`      | string | yes | User name |
+| `namespace_path` | string | yes | Namespace path |
+| `project_path` | string | yes | Project path |
+| `archive_path` | string | yes | Path to the exported project tarball you want to import |
+
+::Tabs
+
+:::TabTitle Linux package (Omnibus)
 
 ```shell
-# Omnibus installations
-sudo gitlab-rake gitlab:import_export:version
-
-# Installations from source
-bundle exec rake gitlab:import_export:version RAILS_ENV=production
+gitlab-rake "gitlab:import_export:import[root, group/subgroup, testingprojectimport, /path/to/file.tar.gz]"
 ```
 
-The current list of DB tables to export can be listed by using the following command:
+:::TabTitle Self-compiled (source)
 
 ```shell
-# Omnibus installations
-sudo gitlab-rake gitlab:import_export:data
-
-# Installations from source
-bundle exec rake gitlab:import_export:data RAILS_ENV=production
+bundle exec rake "gitlab:import_export:import[root, group/subgroup, testingprojectimport, /path/to/file.tar.gz]" RAILS_ENV=production
 ```
 
-Note the following:
+::EndTabs
 
-- Importing is only possible if the version of the import and export GitLab instances are
-  compatible as described in the [Version history](../../user/project/settings/import_export.md#version-history).
-- The project import option must be enabled:
+## Export large projects
 
-  1. On the top bar, select **Menu >** **{admin}** **Admin**.
-  1. On the left sidebar, select **Settings > General**.
-  1. Expand **Visibility and access controls**.
-  1. Under **Import sources**, check the "Project export enabled" option.
-  1. Select **Save changes**.
+You can use a Rake task to export large project.
 
-- The exports are stored in a temporary directory and are deleted every
-  24 hours by a specific worker.
+Parameters:
+
+| Attribute | Type | Required | Description |
+| --------- | ---- | -------- | ----------- |
+| `username`      | string | yes | User name |
+| `namespace_path` | string | yes | Namespace path |
+| `project_path` | string | yes | Project name |
+| `archive_path` | string | yes | Path to file to store the export project tarball |
+
+```shell
+gitlab-rake "gitlab:import_export:export[username, namespace_path, project_path, archive_path]"
+```

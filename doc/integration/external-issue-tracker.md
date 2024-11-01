@@ -1,36 +1,51 @@
 ---
-stage: Create
-group: Ecosystem
-info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/engineering/ux/technical-writing/#assignments
+stage: Foundations
+group: Import and Integrate
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# External issue tracker **(FREE)**
+# External issue trackers
 
-GitLab has a great [issue tracker](../user/project/issues/index.md) but you can also use an external
-one. External issue trackers are configurable per GitLab project.
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** GitLab.com, Self-managed, GitLab Dedicated
 
-Once configured, you can reference external issues using the format `CODE-123`, where:
+GitLab has its own [issue tracker](../user/project/issues/index.md),
+but you can also configure an external issue tracker per GitLab project.
+You can then use:
+
+- The external issue tracker with the GitLab issue tracker
+- The external issue tracker only
+
+With an external tracker, you can use the format `CODE-123` to mention
+external issues in GitLab merge requests, commits, and comments where:
 
 - `CODE` is a unique code for the tracker.
 - `123` is the issue number in the tracker.
 
-These references in GitLab merge requests, commits, or comments are automatically converted to links to the issues.
+References are displayed as issue links.
 
-You can keep the GitLab issue tracker enabled in parallel or disable it. When enabled, the **Issues** link in the
-GitLab menu always opens the internal issue tracker. When disabled, the link is not visible in the menu.
+## Disable the GitLab issue tracker
 
-## Configuration
+To disable the GitLab issue tracker for a project:
 
-The configuration is done via a project's **Settings > Integrations**.
+1. On the left sidebar, select **Search or go to** and find your project.
+1. Select **Settings > General**.
+1. Expand **Visibility, project features, permissions**.
+1. Under **Issues**, turn off the toggle.
+1. Select **Save changes**.
 
-### Integration
+After you disable the GitLab issue tracker, **Issues** is not visible on the left sidebar of your project.
 
-To enable an external issue tracker you must configure the appropriate **Integration**.
-Visit the links below for details:
+## Configure an external issue tracker
+
+You can configure any of the following external issue trackers:
 
 - [Bugzilla](../user/project/integrations/bugzilla.md)
-- [Custom Issue Tracker](../user/project/integrations/custom_issue_tracker.md)
-- [Engineering Workflow Management](../user/project/integrations/ewm.md)
+- [ClickUp](../user/project/integrations/clickup.md)
+- [Custom issue tracker](../user/project/integrations/custom_issue_tracker.md)
+- [Engineering Workflow Management (EWM)](../user/project/integrations/ewm.md)
 - [Jira](../integration/jira/index.md)
+- [Phorge](../user/project/integrations/phorge.md)
 - [Redmine](../user/project/integrations/redmine.md)
 - [YouTrack](../user/project/integrations/youtrack.md)

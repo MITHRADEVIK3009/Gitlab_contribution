@@ -2,17 +2,12 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Edit group settings' do
-  include Select2Helper
+RSpec.describe 'Edit group settings', :js, feature_category: :groups_and_projects do
+  include ListboxHelpers
 
   let_it_be(:user) { create(:user) }
   let_it_be(:developer) { create(:user) }
-  let_it_be(:group) { create(:group, name: 'Foo bar', path: 'foo') }
-
-  before_all do
-    group.add_owner(user)
-    group.add_developer(developer)
-  end
+  let_it_be(:group, refind: true) { create(:group, name: 'Foo bar', path: 'foo', owners: user, developers: developer) }
 
   before do
     sign_in(user)
@@ -21,14 +16,18 @@ RSpec.describe 'Edit group settings' do
   describe 'navbar' do
     context 'with LDAP enabled' do
       before do
-        allow_any_instance_of(EE::Group).to receive(:ldap_synced?).and_return(true)
+        allow_next_found_instance_of(Group) do |instance|
+          allow(instance).to receive(:ldap_synced?).and_return(true)
+        end
         allow(Gitlab::Auth::Ldap::Config).to receive(:enabled?).and_return(true)
       end
 
       it 'is able to navigate to LDAP group section' do
         visit edit_group_path(group)
 
-        expect(find('.nav-sidebar')).to have_content('LDAP Synchronization')
+        within_testid('super-sidebar') do
+          expect(page).to have_content('LDAP Synchronization')
+        end
       end
 
       context 'with owners not being able to manage LDAP' do
@@ -37,7 +36,9 @@ RSpec.describe 'Edit group settings' do
 
           visit edit_group_path(group)
 
-          expect(find('.nav-sidebar')).not_to have_content('LDAP Synchronization')
+          within_testid('super-sidebar') do
+            expect(page).not_to have_content('LDAP Synchronization')
+          end
         end
       end
     end
@@ -49,7 +50,7 @@ RSpec.describe 'Edit group settings' do
 
       visit edit_group_path(group)
 
-      within('.nav-sidebar') do
+      within_testid('super-sidebar') do
         expect(page).to have_link('Webhooks')
       end
     end
@@ -61,22 +62,48 @@ RSpec.describe 'Edit group settings' do
 
       visit edit_group_path(group)
 
-      within('.nav-sidebar') do
+      within_testid('super-sidebar') do
         expect(page).not_to have_link('Webhooks')
       end
     end
   end
 
   describe 'Member Lock setting' do
+    let(:membership_lock_text) { 'Users cannot be added to projects in this group' }
+
     context 'without a license key' do
       before do
-        License.delete_all
+        License.destroy_all # rubocop: disable Cop/DestroyAll
       end
 
       it 'is not visible' do
         visit edit_group_path(group)
 
-        expect(page).not_to have_content('Member lock')
+        expect(page).not_to have_content(membership_lock_text)
+      end
+
+      context 'available through usage ping features' do
+        before do
+          stub_usage_ping_features(true)
+        end
+
+        it 'is visible' do
+          visit edit_group_path(group)
+
+          expect(page).to have_content(membership_lock_text)
+        end
+
+        context 'when current user is not the Owner' do
+          before do
+            sign_in(developer)
+          end
+
+          it 'is not visible' do
+            visit edit_group_path(group)
+
+            expect(page).not_to have_content(membership_lock_text)
+          end
+        end
       end
     end
 
@@ -84,7 +111,7 @@ RSpec.describe 'Edit group settings' do
       it 'is visible' do
         visit edit_group_path(group)
 
-        expect(page).to have_content('Member lock')
+        expect(page).to have_content(membership_lock_text)
       end
 
       context 'when current user is not the Owner' do
@@ -95,22 +122,46 @@ RSpec.describe 'Edit group settings' do
         it 'is not visible' do
           visit edit_group_path(group)
 
-          expect(page).not_to have_content('Member lock')
+          expect(page).not_to have_content(membership_lock_text)
         end
       end
     end
   end
 
-  describe 'Group file templates setting' do
+  describe 'Group file templates setting', :js do
     context 'without a license key' do
       before do
-        stub_licensed_features(custom_file_templates_for_namespace: false)
+        allow(License).to receive(:current).and_return(nil)
       end
 
       it 'is not visible' do
         visit edit_group_path(group)
 
         expect(page).not_to have_content('Select a template repository')
+      end
+
+      context 'available through usage ping features' do
+        before do
+          stub_usage_ping_features(true)
+        end
+
+        it 'is visible' do
+          visit edit_group_path(group)
+
+          expect(page).to have_content('Select a template repository')
+        end
+
+        context 'when current user is not the Owner' do
+          before do
+            sign_in(developer)
+          end
+
+          it 'is not visible' do
+            visit edit_group_path(group)
+
+            expect(page).not_to have_content('Select a template repository')
+          end
+        end
       end
     end
 
@@ -131,7 +182,7 @@ RSpec.describe 'Edit group settings' do
         visit edit_group_path(group)
 
         page.within('section#js-templates') do |page|
-          select2(project.id, from: '#group_file_template_project_id')
+          select_from_listbox(project.name_with_namespace, from: 'Search for project')
           click_button 'Save changes'
           wait_for_requests
 
@@ -153,21 +204,38 @@ RSpec.describe 'Edit group settings' do
     end
   end
 
-  context 'enable delayed project removal' do
+  context 'delayed project deletion' do
+    let(:form_group_selector) { '[data-testid="delayed-project-removal-form-group"]' }
+
     before do
       stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
     end
 
-    let_it_be(:subgroup) { create(:group, parent: group) }
+    describe 'immediately deleting a project marked for deletion', :js do
+      before do
+        create(:group_deletion_schedule, group: group, marked_for_deletion_on: 2.days.from_now)
 
-    let(:form_group_selector) { '[data-testid="delayed-project-removal-form-group"]' }
-    let(:setting_field_selector) { '[data-testid="delayed-project-removal-checkbox"]' }
-    let(:setting_path) { edit_group_path(group, anchor: 'js-permissions-settings') }
-    let(:group_path) { edit_group_path(group) }
-    let(:subgroup_path) { edit_group_path(subgroup) }
-    let(:click_save_button) { save_permissions_group }
+        visit edit_group_path(group)
+      end
 
-    it_behaves_like 'a cascading setting'
+      it 'deletes the project immediately', :sidekiq_inline do
+        expect { remove_with_confirm('Delete group', group.path) }.to change { Group.count }.by(-1)
+
+        expect(page).to have_content "is being deleted"
+      end
+
+      def remove_with_confirm(button_text, confirm_with, confirm_button_text = 'Confirm')
+        click_button button_text
+        fill_in 'confirm_name_input', with: confirm_with
+        click_button confirm_button_text
+      end
+    end
+
+    it 'does not display delayed project removal field at group level', :js do
+      visit edit_group_path(group)
+
+      expect(page).not_to have_css(form_group_selector)
+    end
   end
 
   context 'when custom_project_templates feature' do
@@ -180,24 +248,10 @@ RSpec.describe 'Edit group settings' do
       end
 
       context 'group selection menu', :js do
-        before do
-          slow_requests do
-            find('#s2id_group_custom_project_templates_group_id').click
-            wait_for_all_requests
-          end
-        end
-
         it 'shows only the subgroups' do
-          # the default value of 0.2 from the slow_requests helper isn't
-          # enough when this spec is exec along with other feature specs.
-          sleep 0.5
+          click_button 'Search for a group'
 
-          page.within('.select2-drop .select2-results') do
-            results = find_all('.select2-result')
-
-            expect(results.count).to eq(1)
-            expect(results.last.text).to eq "#{nested_group.full_name}\n#{nested_group.full_path}"
-          end
+          expect_listbox_items(["#{nested_group.full_name}\n#{nested_group.full_path}"])
         end
       end
     end
@@ -229,12 +283,12 @@ RSpec.describe 'Edit group settings' do
       end
     end
 
-    context 'namespace plan is checked' do
+    context 'namespace plan is checked', :saas do
       before do
         create(:gitlab_subscription, namespace: group, hosted_plan: plan)
         stub_licensed_features(group_project_templates: true)
         allow(Gitlab::CurrentSettings.current_application_settings)
-          .to receive(:should_check_namespace_plan?) { true }
+          .to receive(:should_check_namespace_plan?).and_return(true)
 
         visit edit_group_path(selected_group)
       end
@@ -299,10 +353,9 @@ RSpec.describe 'Edit group settings' do
       create(:group_merge_request_approval_setting, group: group, allow_author_approval: false)
     end
 
-    context 'when feature flag is enabled and group is licensed' do
+    context 'when group is licensed' do
       before do
-        stub_feature_flags(group_merge_request_approval_settings_feature_flag: true)
-        stub_licensed_features(group_merge_request_approval_settings: true)
+        stub_licensed_features(merge_request_approvers: true)
       end
 
       it 'allows to save settings' do
@@ -311,7 +364,7 @@ RSpec.describe 'Edit group settings' do
 
         expect(page).to have_content('Merge request approvals')
 
-        within('[data-testid="merge-request-approval-settings"]') do
+        within_testid('merge-request-approval-settings') do
           click_button 'Expand'
           checkbox = find('[data-testid="prevent-author-approval"] > input')
 
@@ -325,17 +378,16 @@ RSpec.describe 'Edit group settings' do
         visit edit_group_path(group)
         wait_for_all_requests
 
-        within('[data-testid="merge-request-approval-settings"]') do
+        within_testid('merge-request-approval-settings') do
           click_button 'Expand'
           expect(find('[data-testid="prevent-author-approval"] > input')).not_to be_checked
         end
       end
     end
 
-    context 'when feature flag is disabled and group is not licensed' do
+    context 'when group is not licensed' do
       before do
-        stub_feature_flags(group_merge_request_approval_settings_feature_flag: false)
-        stub_licensed_features(group_merge_request_approval_settings: false)
+        stub_licensed_features(merge_request_approvers: false)
       end
 
       it 'is not visible' do
@@ -346,8 +398,431 @@ RSpec.describe 'Edit group settings' do
     end
   end
 
+  describe 'permissions and group features', :js do
+    context 'for service access token enforced setting' do
+      context 'when saas', :saas do
+        context 'when service accounts feature enabled' do
+          before do
+            stub_licensed_features(service_accounts: true)
+          end
+
+          it 'renders service access token enforced checkbox' do
+            visit edit_group_path(group)
+            wait_for_all_requests
+
+            expect(page).to have_content('Service account token expiration')
+
+            within(permissions_selector) do
+              checkbox = find(service_access_token_expiration_enforced_selector)
+
+              expect(checkbox).to be_checked
+
+              checkbox.set(false)
+              click_button 'Save changes'
+              wait_for_all_requests
+            end
+
+            visit edit_group_path(group)
+            wait_for_all_requests
+
+            within(permissions_selector) do
+              expect(find(service_access_token_expiration_enforced_selector)).not_to be_checked
+            end
+          end
+
+          context 'when group is not the root group' do
+            let(:subgroup) { create(:group, parent: group) }
+
+            it "does not render service account token enforced checkbox" do
+              visit edit_group_path(subgroup)
+              wait_for_all_requests
+
+              expect(page).not_to have_content('Service account token expiration')
+            end
+          end
+        end
+
+        context 'when service accounts feature not enabled' do
+          it 'renders service access token enforced checkbox' do
+            visit edit_group_path(group)
+            wait_for_all_requests
+
+            expect(page).not_to have_content('Service account token expiration')
+          end
+        end
+      end
+
+      context 'when not saas' do
+        it "does not render service access token enforced checkbox" do
+          visit edit_group_path(group)
+          wait_for_all_requests
+
+          expect(page).not_to have_content('Service account token expiration')
+        end
+      end
+
+      def service_access_token_expiration_enforced_selector
+        '[data-testid="service_access_tokens_expiration_enforced_checkbox"]'
+      end
+    end
+
+    def permissions_selector
+      '[data-testid="permissions-settings"]'
+    end
+  end
+
+  describe 'email domain validation', :js do
+    let(:domain_field_selector) { '[placeholder="example.com"]' }
+
+    before do
+      stub_licensed_features(group_allowed_email_domains: true)
+    end
+
+    def update_email_domains(new_domain)
+      visit edit_group_path(group)
+
+      find(domain_field_selector).set(new_domain)
+      find(domain_field_selector).send_keys(:enter)
+    end
+
+    it 'is visible' do
+      visit edit_group_path(group)
+
+      expect(page).to have_content("Restrict membership by email domain")
+    end
+
+    it 'displays an error for invalid emails' do
+      new_invalid_domain = "gitlab./com!"
+
+      update_email_domains(new_invalid_domain)
+
+      expect(page).to have_content("The domain you entered is misformatted")
+    end
+
+    it 'will save valid domains' do
+      new_domain = "gitlab.com"
+
+      update_email_domains(new_domain)
+
+      expect(page).not_to have_content("The domain you entered is misformatted")
+
+      click_button 'Save changes'
+      wait_for_requests
+
+      expect(page).to have_content("Group 'Foo bar' was successfully updated.")
+    end
+  end
+
+  describe 'seat control settings' do
+    let(:user_cap_available) { true }
+
+    before do
+      allow_next_found_instance_of(Group) do |instance|
+        allow(instance).to receive(:user_cap_available?).and_return user_cap_available
+      end
+    end
+
+    context 'when user cap feature is unavailable' do
+      let(:user_cap_available) { false }
+
+      before do
+        visit edit_group_path(group)
+      end
+
+      it 'is not visible' do
+        expect(page).not_to have_content('Seat controls')
+        expect(page).not_to have_content('Restricted access')
+        expect(page).not_to have_content('Set user cap')
+      end
+    end
+
+    context 'when user cap feature is available', :js do
+      let(:user_caps_selector) { '[name="group[new_user_signups_cap]"]' }
+
+      context 'when group is not the root group' do
+        let(:subgroup) { create(:group, parent: group) }
+
+        before do
+          visit edit_group_path(subgroup)
+        end
+
+        it 'is not visible' do
+          expect(page).not_to have_content('Seat controls')
+          expect(page).not_to have_content('Restricted access')
+          expect(page).not_to have_content('Set user cap')
+        end
+      end
+
+      context 'when the group is the root group' do
+        before do
+          visit edit_group_path(group)
+        end
+
+        it 'is visible' do
+          expect(page).to have_content('Seat controls')
+          expect(page).to have_content('Set user cap')
+          expect(page).to have_content('Restricted access')
+        end
+
+        it 'will save positive numbers for the user cap' do
+          find_by_testid("seat-control-user-cap-radio").click
+
+          find(user_caps_selector).set(5)
+
+          click_button 'Save changes'
+          wait_for_requests
+
+          expect(page).to have_content("Group 'Foo bar' was successfully updated.")
+        end
+
+        it 'will not allow a negative number for the user cap' do
+          find_by_testid("seat-control-user-cap-radio").click
+
+          find(user_caps_selector).set(-5)
+
+          click_button 'Save changes'
+          expect(page).to have_content('This field is required.')
+
+          wait_for_requests
+
+          expect(page).not_to have_content("Group 'Foo bar' was successfully updated.")
+        end
+
+        it 'requires a number' do
+          find_by_testid("seat-control-user-cap-radio").click
+
+          expect(find(user_caps_selector).value).to eq("")
+
+          click_button 'Save changes'
+          expect(page).to have_content('This field is required.')
+
+          wait_for_requests
+
+          expect(page).not_to have_content("Group 'Foo bar' was successfully updated.")
+        end
+
+        it 'hides the required error when the user selects open access' do
+          find_by_testid("seat-control-user-cap-radio").click
+
+          expect(find(user_caps_selector).value).to eq("")
+
+          click_button 'Save changes'
+          expect(page).to have_content('This field is required.')
+          expect(page).to have_css("#{user_caps_selector}.gl-field-error-outline")
+
+          find_by_testid("seat-control-off-radio").click
+
+          expect(page).not_to have_content('This field is required.')
+          expect(page).not_to have_css("#{user_caps_selector}.gl-field-error-outline")
+        end
+
+        it 'disables the user cap input field when open access is selected' do
+          expect(find('#group_new_user_signups_cap')).to be_disabled
+        end
+
+        it 'will save restricted access' do
+          choose 'Restricted access'
+
+          click_button 'Save changes'
+
+          expect(page).to have_content("Group 'Foo bar' was successfully updated.")
+          expect(page).to have_checked_field 'Restricted access'
+        end
+
+        context 'when the group cannot set a user cap or block seat overages' do
+          before do
+            create(:group_group_link, shared_group: group)
+          end
+
+          it 'will disable both options' do
+            visit edit_group_path(group)
+
+            expect(find('#group_seat_control_block_overages')).to be_disabled
+            expect(find('#group_seat_control_user_cap')).to be_disabled
+            expect(find(user_caps_selector)).to be_disabled
+            expect(page).to have_content 'Restricted access and user cap cannot be turned on. ' \
+              'The group or one of its subgroups or projects is shared externally.'
+          end
+
+          context 'when the block_seat_overages flag is disabled' do
+            before do
+              stub_feature_flags(block_seat_overages: false)
+            end
+
+            it 'mentions only user caps in the help text' do
+              visit edit_group_path(group)
+
+              expect(page).to have_content 'User cap cannot be turned on. ' \
+                'The group or one of its subgroups or projects is shared externally.'
+            end
+          end
+        end
+
+        context 'when the block_seat_overages flag is disabled' do
+          before do
+            stub_feature_flags(block_seat_overages: false)
+          end
+
+          it 'shows user cap, but not restricted access' do
+            visit edit_group_path(group)
+
+            expect(page).to have_content('Seat controls')
+            expect(page).not_to have_content('Restricted access')
+            expect(page).to have_content('Set user cap')
+          end
+        end
+      end
+    end
+
+    describe 'form submit button', :js do
+      def fill_in_new_user_signups_cap(new_user_signups_cap_value)
+        page.within('#js-permissions-settings') do
+          fill_in 'group[new_user_signups_cap]', with: new_user_signups_cap_value
+          click_button 'Save changes'
+        end
+      end
+
+      shared_examples 'successful form submit' do
+        it 'shows form submit successful message' do
+          fill_in_new_user_signups_cap(new_user_signups_cap_value)
+
+          expect(page).to have_content("Group 'Foo bar' was successfully updated.")
+        end
+      end
+
+      before do
+        group.namespace_settings.update!(seat_control: :user_cap, new_user_signups_cap: group.group_members.count)
+      end
+
+      context 'when changing seat control setting from user cap to off' do
+        before do
+          group.namespace_settings.update!(seat_control: :user_cap, new_user_signups_cap: 5)
+          visit edit_group_path(group, anchor: 'js-permissions-settings')
+        end
+
+        it 'shows a confirmation modal' do
+          find_by_testid("seat-control-off-radio").click
+
+          save_permissions_group
+
+          expect(page).to have_selector('#confirm-general-permissions-changes')
+          expect(page).to have_css('#confirm-general-permissions-changes .modal-body', text: 'By making this change, you will automatically approve all users who are pending approval.')
+        end
+
+        it 'saves the new setting' do
+          find_by_testid("seat-control-off-radio").click
+
+          save_permissions_group
+
+          click_button 'Approve users'
+
+          expect(page).to have_checked_field("group_seat_control_off")
+        end
+      end
+
+      context 'when the auto approve pending users feature flag is enabled' do
+        before do
+          stub_feature_flags(saas_user_caps_auto_approve_pending_users_on_cap_increase: true)
+          visit edit_group_path(group, anchor: 'js-permissions-settings')
+        end
+
+        context 'should show confirmation modal' do
+          context 'if user cap increases' do
+            let(:new_user_signups_cap_value) { group.namespace_settings.new_user_signups_cap + 1 }
+
+            it 'shows #confirm-general-permissions-changes modal' do
+              fill_in_new_user_signups_cap(new_user_signups_cap_value)
+
+              expect(page).to have_selector('#confirm-general-permissions-changes')
+              expect(page).to have_css('#confirm-general-permissions-changes .modal-body', text: 'By making this change, you will automatically approve all users who are pending approval.')
+            end
+          end
+        end
+
+        context 'should not show confirmation modal' do
+          context 'if user cap decreases' do
+            it_behaves_like 'successful form submit' do
+              let(:new_user_signups_cap_value) { group.namespace_settings.new_user_signups_cap - 1 }
+            end
+          end
+
+          context 'if user cap changes from unlimited to limited' do
+            before do
+              group.namespace_settings.update!(seat_control: :off, new_user_signups_cap: nil)
+              visit edit_group_path(group, anchor: 'js-permissions-settings')
+            end
+
+            it 'shows form submit successful message' do
+              find_by_testid("seat-control-user-cap-radio").click
+
+              fill_in_new_user_signups_cap(1)
+
+              expect(page).to have_content("Group 'Foo bar' was successfully updated.")
+            end
+          end
+        end
+      end
+
+      context 'when the auto approve pending users feature flag is disabled' do
+        before do
+          stub_feature_flags(saas_user_caps_auto_approve_pending_users_on_cap_increase: false)
+          visit edit_group_path(group, anchor: 'js-permissions-settings')
+        end
+
+        context 'should not show confirmation modal' do
+          context 'if user cap increases' do
+            it_behaves_like 'successful form submit' do
+              let(:new_user_signups_cap_value) { group.namespace_settings.new_user_signups_cap + 1 }
+            end
+          end
+
+          context 'if user cap decreases' do
+            it_behaves_like 'successful form submit' do
+              let(:new_user_signups_cap_value) { group.namespace_settings.new_user_signups_cap - 1 }
+            end
+          end
+
+          context 'if user cap changes from unlimited to limited' do
+            before do
+              group.namespace_settings.update!(seat_control: :off, new_user_signups_cap: nil)
+              visit edit_group_path(group, anchor: 'js-permissions-settings')
+            end
+
+            it 'shows form submit successful message' do
+              find_by_testid("seat-control-user-cap-radio").click
+
+              fill_in_new_user_signups_cap(1)
+
+              expect(page).to have_content("Group 'Foo bar' was successfully updated.")
+            end
+          end
+        end
+      end
+    end
+  end
+
+  describe 'prevent project sharing setting', :saas do
+    context 'when user cap is enabled' do
+      before do
+        group.namespace_settings.update!(seat_control: :user_cap, new_user_signups_cap: 10)
+      end
+
+      it 'forces the setting on' do
+        visit edit_group_path(group, anchor: 'js-permissions-settings')
+
+        uncheck 'group_share_with_group_lock'
+
+        page.within('#js-permissions-settings') do
+          click_button 'Save changes'
+        end
+
+        expect(page).to have_checked_field('group_share_with_group_lock')
+      end
+    end
+  end
+
   def save_permissions_group
-    page.within('.gs-permissions') do
+    within_testid('permissions-settings') do
       click_button 'Save changes'
     end
   end

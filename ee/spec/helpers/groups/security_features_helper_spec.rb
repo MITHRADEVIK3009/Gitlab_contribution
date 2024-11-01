@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Groups::SecurityFeaturesHelper do
+RSpec.describe Groups::SecurityFeaturesHelper, feature_category: :user_management do
   using RSpec::Parameterized::TableSyntax
 
   let_it_be(:group, refind: true) { create(:group) }
@@ -14,24 +14,7 @@ RSpec.describe Groups::SecurityFeaturesHelper do
   end
 
   describe '#group_level_security_dashboard_available?' do
-    where(:security_dashboard_feature_enabled, :result) do
-      true  | true
-      false | false
-    end
-
-    with_them do
-      before do
-        stub_licensed_features(security_dashboard: security_dashboard_feature_enabled)
-      end
-
-      it 'returns the expected result' do
-        expect(helper.group_level_security_dashboard_available?(group)).to eq(result)
-      end
-    end
-  end
-
-  describe '#group_level_security_dashboard_available?' do
-    where(:group_level_compliance_dashboard_enabled, :read_group_compliance_dashboard_permission, :result) do
+    where(:group_level_compliance_dashboard_enabled, :read_compliance_dashboard_permission, :result) do
       false | false | false
       true  | false | false
       false | true  | false
@@ -41,7 +24,7 @@ RSpec.describe Groups::SecurityFeaturesHelper do
     with_them do
       before do
         stub_licensed_features(group_level_compliance_dashboard: group_level_compliance_dashboard_enabled)
-        allow(helper).to receive(:can?).with(user, :read_group_compliance_dashboard, group).and_return(read_group_compliance_dashboard_permission)
+        allow(helper).to receive(:can?).with(user, :read_compliance_dashboard, group).and_return(read_compliance_dashboard_permission)
       end
 
       it 'returns the expected result' do
@@ -50,105 +33,41 @@ RSpec.describe Groups::SecurityFeaturesHelper do
     end
   end
 
-  describe '#group_level_credentials_inventory_available?' do
-    where(:credentials_inventory_feature_enabled, :enforced_group_managed_accounts, :read_group_credentials_inventory_permission, :result) do
-      true  | false | false | false
-      true  | true  | false | false
-      true  | false | true  | false
-      true  | true  | true  | true
-      false | false | false | false
-      false | false | false | false
-      false | false | true  | false
-      false | true  | true  | false
+  describe '#group_level_credentials_inventory_available?', :aggregate_failures, feature_category: :system_access do
+    using RSpec::Parameterized::TableSyntax
+
+    where(:group_owner?, :saas?, :licensed?, :feature_flag_enabled?, :result) do
+      false | false | false | false | false
+      false | false | false | true  | false
+      false | false | true  | false | false
+      false | false | true  | true  | false
+      false | true  | false | false | false
+      false | true  | false | true  | false
+      false | true  | true  | false | false
+      false | true  | true  | true  | false
+      true  | false | false | false | false
+      true  | false | false | true  | false
+      true  | false | true  | false | false
+      true  | false | true  | true  | false
+      true  | true  | false | false | false
+      true  | true  | false | true  | false
+      true  | true  | true  | false | false
+      true  | true  | true  | true  | true
     end
+
+    subject { helper.group_level_credentials_inventory_available?(group) }
 
     with_them do
       before do
-        stub_licensed_features(credentials_inventory: credentials_inventory_feature_enabled)
-        allow(group).to receive(:enforced_group_managed_accounts?).and_return(enforced_group_managed_accounts)
-        allow(helper).to receive(:can?).with(user, :read_group_credentials_inventory, group).and_return(read_group_credentials_inventory_permission)
+        access_level = group_owner? ? :owner : :maintainer
+        group.add_member(user, access_level)
+        stub_licensed_features(credentials_inventory: licensed?)
+        stub_feature_flags(group_credentials_inventory: feature_flag_enabled?)
+        allow(helper).to receive(:can?).with(user, :read_group_credentials_inventory, group).and_call_original
       end
 
-      it 'returns the expected result' do
-        expect(helper.group_level_credentials_inventory_available?(group)).to eq(result)
-      end
-    end
-  end
-
-  describe '#group_level_audit_events_available?' do
-    where(:audit_events_feature_enabled, :read_group_audit_events_permission, :result) do
-      true  | false | false
-      true  | true  | true
-      false | false | false
-      false | true  | false
-    end
-
-    with_them do
-      before do
-        stub_licensed_features(audit_events: audit_events_feature_enabled)
-        allow(helper).to receive(:can?).with(user, :read_group_audit_events, group)
-          .and_return(read_group_audit_events_permission)
-      end
-
-      it 'returns the expected result' do
-        expect(helper.group_level_audit_events_available?(group)).to eq(result)
-      end
-    end
-  end
-
-  describe '#primary_group_level_security_feature_path' do
-    subject { helper.primary_group_level_security_feature_path(group) }
-
-    context 'group_level_security_dashboard is available' do
-      before do
-        allow(helper).to receive(:group_level_security_dashboard_available?).with(group).and_return(true)
-      end
-
-      it 'returns path to security dashboard' do
-        expect(subject).to eq(group_security_dashboard_path(group))
-      end
-    end
-
-    context 'group_level_compliance_dashboard is available' do
-      before do
-        allow(helper).to receive(:group_level_compliance_dashboard_available?).with(group).and_return(true)
-      end
-
-      it 'returns path to compliance dashboard' do
-        expect(subject).to eq(group_security_compliance_dashboard_path(group))
-      end
-    end
-
-    context 'group_level_credentials_inventory is available' do
-      before do
-        allow(helper).to receive(:group_level_credentials_inventory_available?).with(group).and_return(true)
-      end
-
-      it 'returns path to credentials inventory dashboard' do
-        expect(subject).to eq(group_security_credentials_path(group))
-      end
-    end
-
-    context 'group_level_audit_events is available' do
-      before do
-        allow(helper).to receive(:group_level_audit_events_available?).with(group).and_return(true)
-      end
-
-      it 'returns path to audit events' do
-        expect(subject).to eq(group_audit_events_path(group))
-      end
-    end
-
-    context 'when no security features are available' do
-      before do
-        allow(helper).to receive(:group_level_security_dashboard_available?).with(group).and_return(false)
-        allow(helper).to receive(:group_level_compliance_dashboard_available?).with(group).and_return(false)
-        allow(helper).to receive(:group_level_credentials_inventory_available?).with(group).and_return(false)
-        allow(helper).to receive(:group_level_audit_events_available?).with(group).and_return(false)
-      end
-
-      it 'returns nil' do
-        expect(subject).to be_nil
+      context 'for user', saas: params[:saas?] do
+        it { is_expected.to eq(result) }
       end
     end
   end
@@ -161,20 +80,76 @@ RSpec.describe Groups::SecurityFeaturesHelper do
       allow(helper).to receive(:can?).and_return(true)
     end
 
+    let(:has_projects) { 'false' }
+    let(:dismissal_descriptions_json) do
+      Gitlab::Json.parse(fixture_file('vulnerabilities/dismissal_descriptions.json', dir: 'ee')).to_json
+    end
+
     let(:expected_data) do
       {
         projects_endpoint: "http://localhost/api/v4/groups/#{group.id}/projects",
         group_full_path: group.full_path,
-        no_vulnerabilities_svg_path: helper.image_path('illustrations/issues.svg'),
-        empty_state_svg_path: helper.image_path('illustrations/security-dashboard-empty-state.svg'),
-        survey_request_svg_path: helper.image_path('illustrations/security-dashboard_empty.svg'),
-        dashboard_documentation: help_page_path('user/application_security/security_dashboard/index'),
+        no_vulnerabilities_svg_path: helper.image_path('illustrations/empty-state/empty-search-md.svg'),
+        empty_state_svg_path: helper.image_path('illustrations/empty-state/empty-dashboard-md.svg'),
+        security_dashboard_empty_svg_path: helper.image_path('illustrations/empty-state/empty-secure-md.svg'),
         vulnerabilities_export_endpoint: "/api/v4/security/groups/#{group.id}/vulnerability_exports",
-        scanners: '[]',
-        can_admin_vulnerability: 'true'
+        can_admin_vulnerability: 'true',
+        can_view_false_positive: 'false',
+        has_projects: has_projects,
+        dismissal_descriptions: dismissal_descriptions_json
       }
     end
 
-    it { is_expected.to eq(expected_data) }
+    context 'when it does not have projects' do
+      it { is_expected.to eq(expected_data) }
+    end
+
+    context 'when it has projects' do
+      let(:has_projects) { 'true' }
+
+      before do
+        create(:project, :public, group: group)
+      end
+
+      it { is_expected.to eq(expected_data) }
+    end
+
+    context 'when it does not have projects but has subgroups that do' do
+      let(:subgroup) { create(:group, parent: group) }
+      let(:has_projects) { 'true' }
+
+      before do
+        create(:project, :public, group: subgroup)
+      end
+
+      it { is_expected.to eq(expected_data) }
+    end
+  end
+
+  describe '#group_security_discover_data' do
+    let_it_be(:group) { create(:group) }
+
+    let(:content) { 'discover-group-security' }
+
+    let(:expected_group_security_discover_data) do
+      {
+        group: {
+          id: group.id,
+          name: group.name
+        },
+        link: {
+          main: new_trial_registration_path(glm_source: 'gitlab.com', glm_content: content),
+          secondary: group_billings_path(group.root_ancestor, source: content)
+        }
+      }
+    end
+
+    subject(:group_security_discover_data) do
+      helper.group_security_discover_data(group)
+    end
+
+    it 'builds correct hash' do
+      expect(group_security_discover_data).to eq(expected_group_security_discover_data)
+    end
   end
 end

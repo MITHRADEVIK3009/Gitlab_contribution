@@ -2,9 +2,11 @@
 
 require 'spec_helper'
 
-RSpec.describe API::UserCounts do
-  let(:user) { create(:user) }
-  let(:project) { create(:project, :public) }
+RSpec.describe API::UserCounts, feature_category: :service_ping do
+  let_it_be(:user) { create(:user) }
+  let_it_be(:project) { create(:project, :public) }
+  let_it_be(:issue) { create(:issue, project: project, author: user, assignees: [user]) }
+  let_it_be(:todo) { create(:todo, :pending, user: user, project: project) }
 
   let!(:merge_request) { create(:merge_request, :simple, author: user, assignees: [user], source_project: project, title: "Test") }
 
@@ -18,7 +20,13 @@ RSpec.describe API::UserCounts do
     end
 
     context 'when authenticated' do
-      it 'returns open counts for current user' do
+      it 'returns assigned issue counts for current_user' do
+        get api('/user_counts', user)
+
+        expect(json_response['assigned_issues']).to eq(1)
+      end
+
+      it 'returns assigned MR counts for current user' do
         get api('/user_counts', user)
 
         expect(response).to have_gitlab_http_status(:ok)
@@ -34,6 +42,12 @@ RSpec.describe API::UserCounts do
         expect(response).to have_gitlab_http_status(:ok)
         expect(json_response).to be_a Hash
         expect(json_response['merge_requests']).to eq(2)
+      end
+
+      it 'returns pending todo counts for current_user' do
+        get api('/user_counts', user)
+
+        expect(json_response['todos']).to eq(1)
       end
     end
   end

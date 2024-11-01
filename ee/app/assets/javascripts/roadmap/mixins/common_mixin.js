@@ -1,17 +1,20 @@
 import {
-  dateInWords,
-  totalDaysInMonth,
   dayInQuarter,
+  localeDateFormat,
+  totalDaysInMonth,
   totalDaysInQuarter,
 } from '~/lib/utils/datetime_utility';
 import { s__, sprintf } from '~/locale';
 
+import { getLocaleOffsetDays } from '../utils/roadmap_utils';
 import { PRESET_TYPES, DAYS_IN_WEEK } from '../constants';
 
 export default {
   computed: {
     roadmapItem() {
-      return this.epic ? this.epic : this.milestone;
+      // TODO: refactor to remove potentially undefined property
+      // https://gitlab.com/gitlab-org/gitlab/-/issues/432995
+      return 'epic' in this ? this.epic : this.milestone;
     },
     startDateValues() {
       const { startDate } = this.roadmapItem;
@@ -50,9 +53,11 @@ export default {
     hasStartDate() {
       if (this.presetTypeQuarters) {
         return this.hasStartDateForQuarter(this.timeframeItem);
-      } else if (this.presetTypeMonths) {
+      }
+      if (this.presetTypeMonths) {
         return this.hasStartDateForMonth(this.timeframeItem);
-      } else if (this.presetTypeWeeks) {
+      }
+      if (this.presetTypeWeeks) {
         return this.hasStartDateForWeek(this.timeframeItem);
       }
       return false;
@@ -64,9 +69,11 @@ export default {
       return this.timeframe.findIndex((item) => {
         if (this.presetTypeQuarters) {
           return this.hasStartDateForQuarter(item);
-        } else if (this.presetTypeMonths) {
+        }
+        if (this.presetTypeMonths) {
           return this.hasStartDateForMonth(item);
-        } else if (this.presetTypeWeeks) {
+        }
+        if (this.presetTypeWeeks) {
           return this.hasStartDateForWeek(item);
         }
         return false;
@@ -79,7 +86,8 @@ export default {
         return (
           this.currentDate >= timeframeItem.range[0] && this.currentDate <= timeframeItem.range[2]
         );
-      } else if (this.presetTypeMonths) {
+      }
+      if (this.presetTypeMonths) {
         return (
           this.currentDate.getMonth() === timeframeItem.getMonth() &&
           this.currentDate.getFullYear() === timeframeItem.getFullYear()
@@ -114,7 +122,9 @@ export default {
           (this.currentDate.getDate() / totalDaysInMonth(this.timeframeItem)) * 100,
         );
       } else if (this.presetTypeWeeks) {
-        left = Math.floor(((this.currentDate.getDay() + 1) / DAYS_IN_WEEK) * 100 - DAYS_IN_WEEK);
+        left = Math.floor(
+          ((this.currentDate.getDay() + getLocaleOffsetDays()) / DAYS_IN_WEEK) * 100 - DAYS_IN_WEEK,
+        );
       }
 
       return {
@@ -124,29 +134,18 @@ export default {
     timeframeString(roadmapItem) {
       if (roadmapItem.startDateUndefined && roadmapItem.endDateUndefined) {
         return sprintf(s__('GroupRoadmap|No start and end date'));
-      } else if (roadmapItem.startDateUndefined) {
+      }
+      if (roadmapItem.startDateUndefined) {
         return sprintf(s__('GroupRoadmap|No start date – %{dateWord}'), {
-          dateWord: dateInWords(this.endDate, true),
-        });
-      } else if (roadmapItem.endDateUndefined) {
-        return sprintf(s__('GroupRoadmap|%{dateWord} – No end date'), {
-          dateWord: dateInWords(this.startDate, true),
+          dateWord: localeDateFormat.asDate.format(this.endDate),
         });
       }
-
-      // In case both start and end date fall in same year
-      // We should hide year from start date
-      const startDateInWords = dateInWords(
-        this.startDate,
-        true,
-        this.startDate.getFullYear() === this.endDate.getFullYear(),
-      );
-
-      const endDateInWords = dateInWords(this.endDate, true);
-      return sprintf(s__('GroupRoadmap|%{startDateInWords} – %{endDateInWords}'), {
-        startDateInWords,
-        endDateInWords,
-      });
+      if (roadmapItem.endDateUndefined) {
+        return sprintf(s__('GroupRoadmap|%{dateWord} – No end date'), {
+          dateWord: localeDateFormat.asDate.format(this.startDate),
+        });
+      }
+      return localeDateFormat.asDate.formatRange(this.startDate, this.endDate);
     },
     timelineBarStyles(roadmapItem) {
       let barStyles = {};
@@ -167,6 +166,13 @@ export default {
         barStyles = `width: ${this.getTimelineBarWidthForWeeks()}px; ${this.getTimelineBarStartOffsetForWeeks(
           roadmapItem,
         )}`;
+      }
+
+      if (roadmapItem.color) {
+        // eslint-disable-next-line @gitlab/require-i18n-strings
+        barStyles += `; --epic-color: ${roadmapItem.color}`;
+        // eslint-disable-next-line @gitlab/require-i18n-strings
+        barStyles += `; --epic-text-color: ${roadmapItem.textColor}`;
       }
 
       return barStyles;

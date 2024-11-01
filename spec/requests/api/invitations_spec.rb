@@ -2,15 +2,17 @@
 
 require 'spec_helper'
 
-RSpec.describe API::Invitations do
+RSpec.describe API::Invitations, feature_category: :user_profile do
   let_it_be(:maintainer) { create(:user, username: 'maintainer_user') }
+  let_it_be(:maintainer2) { create(:user, username: 'user-with-maintainer-role') }
   let_it_be(:developer) { create(:user) }
   let_it_be(:access_requester) { create(:user) }
   let_it_be(:stranger) { create(:user) }
+  let_it_be(:unconfirmed_stranger) { create(:user, :unconfirmed) }
   let(:email) { 'email1@example.com' }
   let(:email2) { 'email2@example.com' }
 
-  let_it_be(:project) do
+  let_it_be(:project, reload: true) do
     create(:project, :public, creator_id: maintainer.id, namespace: maintainer.namespace) do |project|
       project.add_developer(developer)
       project.add_maintainer(maintainer)
@@ -30,8 +32,8 @@ RSpec.describe API::Invitations do
     api("/#{source.model_name.plural}/#{source.id}/invitations", user)
   end
 
-  def invite_member_by_email(source, source_type, email, created_by)
-    create(:"#{source_type}_member", invite_token: '123', invite_email: email, source: source, user: nil, created_by: created_by)
+  def invite_member_by_email(source, source_type, email, created_by, access_level: :developer)
+    create(:"#{source_type}_member", access_level, invite_token: '123', invite_email: email, source: source, user: nil, created_by: created_by)
   end
 
   shared_examples 'POST /:source_type/:id/invitations' do |source_type|
@@ -39,19 +41,46 @@ RSpec.describe API::Invitations do
       it_behaves_like 'a 404 response when source is private' do
         let(:route) do
           post invitations_url(source, stranger),
-               params: { email: email, access_level: Member::MAINTAINER }
+            params: { email: email, access_level: Member::MAINTAINER }
         end
       end
 
-      context 'when authenticated as a non-member or member with insufficient rights' do
-        %i[access_requester stranger developer].each do |type|
-          context "as a #{type}" do
-            it 'returns 403' do
-              user = public_send(type)
+      context 'when authenticated as a non-member or member with insufficient membership management rights' do
+        context 'when the user does not have rights to manage members' do
+          %i[access_requester stranger developer].each do |type|
+            context "as a #{type}" do
+              it_behaves_like 'a 403 response when user does not have rights to manage members of a specific access level' do
+                let(:route) do
+                  post invitations_url(source, public_send(type)),
+                    params: { email: email, access_level: Member::MAINTAINER }
+                end
+              end
+            end
+          end
+        end
 
-              post invitations_url(source, user), params: { email: email, access_level: Member::MAINTAINER }
+        context 'when the user has the rights to manage members but tries to manage members with a higher access level' do
+          let(:maintainer) { maintainer2 }
 
-              expect(response).to have_gitlab_http_status(:forbidden)
+          before do
+            source.add_maintainer(maintainer)
+          end
+
+          context 'when an invitee is added as OWNER' do
+            it_behaves_like 'a 403 response when user does not have rights to manage members of a specific access level' do
+              let(:route) do
+                post invitations_url(source, maintainer),
+                  params: { email: email, access_level: Member::OWNER }
+              end
+            end
+          end
+
+          context 'when an access_requester is added as OWNER' do
+            it_behaves_like 'a 403 response when user does not have rights to manage members of a specific access level' do
+              let(:route) do
+                post invitations_url(source, maintainer),
+                  params: { user_id: access_requester.email, access_level: Member::OWNER }
+              end
             end
           end
         end
@@ -59,23 +88,95 @@ RSpec.describe API::Invitations do
 
       context 'when authenticated as a maintainer/owner' do
         context 'and new member is already a requester' do
-          it 'does not transform the requester into a proper member' do
+          it 'transforms the requester into a proper member' do
             expect do
               post invitations_url(source, maintainer),
-                   params: { email: access_requester.email, access_level: Member::MAINTAINER }
+                params: { email: access_requester.email, access_level: Member::MAINTAINER }
 
               expect(response).to have_gitlab_http_status(:created)
-            end.not_to change { source.members.count }
+            end.to change { source.members.count }.by(1)
           end
         end
 
-        it 'invites a new member' do
+        context 'when invitee is already an invited member' do
+          it 'updates the member for that email' do
+            member = source.add_developer(email)
+
+            expect do
+              post invitations_url(source, maintainer),
+                params: { email: email, access_level: Member::MAINTAINER }
+
+              expect(response).to have_gitlab_http_status(:created)
+            end.to change { member.reset.access_level }.from(Member::DEVELOPER).to(Member::MAINTAINER)
+                                                       .and not_change { source.members.invite.count }
+          end
+        end
+
+        it 'adds a new member by email' do
           expect do
             post invitations_url(source, maintainer),
-                 params: { email: email, access_level: Member::DEVELOPER }
+              params: { email: email, access_level: Member::DEVELOPER }
 
             expect(response).to have_gitlab_http_status(:created)
           end.to change { source.members.invite.count }.by(1)
+        end
+
+        it 'adds a new member by confirmed primary email' do
+          expect do
+            post invitations_url(source, maintainer),
+              params: { email: stranger.email, access_level: Member::DEVELOPER }
+
+            expect(response).to have_gitlab_http_status(:created)
+          end.to change { source.members.non_invite.count }.by(1)
+        end
+
+        it 'adds a new member by confirmed secondary email' do
+          secondary_email = create(:email, :confirmed, email: 'secondary@example.com', user: stranger)
+
+          expect do
+            post invitations_url(source, maintainer),
+              params: { email: secondary_email.email, access_level: Member::DEVELOPER }
+
+            expect(response).to have_gitlab_http_status(:created)
+          end.to change { source.members.non_invite.count }.by(1)
+        end
+
+        it 'adds a new member as an invite for unconfirmed primary email' do
+          expect do
+            post invitations_url(source, maintainer),
+              params: { email: unconfirmed_stranger.email, access_level: Member::DEVELOPER }
+
+            expect(response).to have_gitlab_http_status(:created)
+          end.to change { source.members.invite.count }.by(1).and change { source.members.non_invite.count }.by(0)
+        end
+
+        it 'adds a new member as an invite for unconfirmed secondary email' do
+          secondary_email = create(:email, email: 'secondary@example.com', user: stranger)
+
+          expect do
+            post invitations_url(source, maintainer),
+              params: { email: secondary_email.email, access_level: Member::DEVELOPER }
+
+            expect(response).to have_gitlab_http_status(:created)
+          end.to change { source.members.invite.count }.by(1).and change { source.members.non_invite.count }.by(0)
+        end
+
+        it 'adds a new member by user_id' do
+          expect do
+            post invitations_url(source, maintainer),
+              params: { user_id: stranger.id, access_level: Member::DEVELOPER }
+
+            expect(response).to have_gitlab_http_status(:created)
+          end.to change { source.members.non_invite.count }.by(1)
+        end
+
+        it 'adds new members with email and user_id' do
+          expect do
+            post invitations_url(source, maintainer),
+              params: { email: email, user_id: stranger.id, access_level: Member::DEVELOPER }
+
+            expect(response).to have_gitlab_http_status(:created)
+          end.to change { source.members.invite.count }.by(1).and change { source.members.non_invite.count }.by(1)
         end
 
         it 'invites a list of new email addresses' do
@@ -83,10 +184,23 @@ RSpec.describe API::Invitations do
             email_list = [email, email2].join(',')
 
             post invitations_url(source, maintainer),
-                 params: { email: email_list, access_level: Member::DEVELOPER }
+              params: { email: email_list, access_level: Member::DEVELOPER }
 
             expect(response).to have_gitlab_http_status(:created)
           end.to change { source.members.invite.count }.by(2)
+        end
+
+        it 'invites a list of new email addresses and user ids' do
+          expect do
+            stranger2 = create(:user)
+            email_list = [email, email2].join(',')
+            user_id_list = "#{stranger.id},#{stranger2.id}"
+
+            post invitations_url(source, maintainer),
+              params: { email: email_list, user_id: user_id_list, access_level: Member::DEVELOPER }
+
+            expect(response).to have_gitlab_http_status(:created)
+          end.to change { source.members.invite.count }.by(2).and change { source.members.non_invite.count }.by(2)
         end
       end
 
@@ -99,7 +213,7 @@ RSpec.describe API::Invitations do
           parent.add_developer(stranger)
 
           post invitations_url(source, maintainer),
-               params: { email: stranger.email, access_level: Member::REPORTER }
+            params: { email: stranger.email, access_level: Member::REPORTER }
 
           expect(response).to have_gitlab_http_status(:created)
           expect(json_response['message'][stranger.email])
@@ -114,7 +228,7 @@ RSpec.describe API::Invitations do
           parent.add_developer(stranger)
 
           post invitations_url(source, maintainer),
-               params: { email: stranger.email, access_level: Member::MAINTAINER }
+            params: { email: stranger.email, access_level: Member::MAINTAINER }
 
           expect(response).to have_gitlab_http_status(:created)
         end
@@ -123,7 +237,7 @@ RSpec.describe API::Invitations do
       context 'access expiry date' do
         subject do
           post invitations_url(source, maintainer),
-               params: { email: email, access_level: Member::DEVELOPER, expires_at: expires_at }
+            params: { email: email, access_level: Member::DEVELOPER, expires_at: expires_at }
         end
 
         context 'when set to a date in the past' do
@@ -149,20 +263,6 @@ RSpec.describe API::Invitations do
 
             expect(response).to have_gitlab_http_status(:created)
           end
-        end
-      end
-
-      context 'with areas_of_focus', :snowplow do
-        it 'tracks the areas_of_focus from params' do
-          post invitations_url(source, maintainer),
-               params: { email: email, access_level: Member::DEVELOPER, areas_of_focus: 'Other' }
-
-          expect_snowplow_event(
-            category: 'Members::InviteService',
-            action: 'area_of_focus',
-            label: 'Other',
-            property: source.members.last.id.to_s
-          )
         end
       end
 
@@ -194,47 +294,84 @@ RSpec.describe API::Invitations do
         end
       end
 
-      it "returns a message if member already exists" do
-        post invitations_url(source, maintainer),
-             params: { email: developer.email, access_level: Member::MAINTAINER }
+      context 'when adding project bot' do
+        let_it_be(:project_bot) { create(:user, :project_bot) }
 
-        expect(response).to have_gitlab_http_status(:created)
-        expect(json_response['message'][developer.email]).to eq("User already exists in source")
+        before do
+          unrelated_project = create(:project)
+          unrelated_project.add_maintainer(project_bot)
+        end
+
+        it 'returns error' do
+          expect do
+            post invitations_url(source, maintainer),
+              params: { email: project_bot.email, access_level: Member::DEVELOPER }
+
+            expect(json_response['status']).to eq 'error'
+            expect(json_response['message'][project_bot.email]).to include('User project bots cannot be added to other groups / projects')
+          end.not_to change { source.members.count }
+        end
       end
 
-      it 'returns 404 when the email is not valid' do
+      it "updates an already existing active member" do
         post invitations_url(source, maintainer),
-             params: { email: '', access_level: Member::MAINTAINER }
+          params: { email: developer.email, access_level: Member::MAINTAINER }
 
         expect(response).to have_gitlab_http_status(:created)
-        expect(json_response['message']).to eq('Emails cannot be blank')
+        expect(json_response['status']).to eq("success")
+        expect(source.members.find_by(user: developer).access_level).to eq Member::MAINTAINER
       end
 
-      it 'returns 404 when the email list is not a valid format' do
+      it 'returns 400 when the invite params of email and user_id are not sent' do
         post invitations_url(source, maintainer),
-             params: { email: 'email1@example.com,not-an-email', access_level: Member::MAINTAINER }
+          params: { access_level: Member::MAINTAINER }
+
+        expect(response).to have_gitlab_http_status(:bad_request)
+        expect(json_response['message']).to eq('400 Bad request - Must provide either email or user_id as a parameter')
+      end
+
+      it 'returns 400 when the email is blank' do
+        post invitations_url(source, maintainer),
+          params: { email: '', access_level: Member::MAINTAINER }
+
+        expect(response).to have_gitlab_http_status(:bad_request)
+        expect(json_response['message']).to eq('400 Bad request - Must provide either email or user_id as a parameter')
+      end
+
+      it 'returns 400 when the user_id is blank' do
+        post invitations_url(source, maintainer),
+          params: { user_id: '', access_level: Member::MAINTAINER }
+
+        expect(response).to have_gitlab_http_status(:bad_request)
+        expect(json_response['message']).to eq('400 Bad request - Must provide either email or user_id as a parameter')
+      end
+
+      it 'returns 400 when the email list is not a valid format' do
+        post invitations_url(source, maintainer),
+          params: { email: %w[email1@example.com not-an-email], access_level: Member::MAINTAINER }
 
         expect(response).to have_gitlab_http_status(:bad_request)
         expect(json_response['error']).to eq('email contains an invalid email address')
       end
 
-      it 'returns 400 when email is not given' do
+      it 'returns 400 when the comma-separated email list is not a valid format' do
         post invitations_url(source, maintainer),
-             params: { access_level: Member::MAINTAINER }
+          params: { email: 'email1@example.com,not-an-email', access_level: Member::MAINTAINER }
 
         expect(response).to have_gitlab_http_status(:bad_request)
+        expect(json_response['error']).to eq('email contains an invalid email address')
       end
 
       it 'returns 400 when access_level is not given' do
         post invitations_url(source, maintainer),
-             params: { email: email }
+          params: { email: email }
 
         expect(response).to have_gitlab_http_status(:bad_request)
       end
 
       it 'returns 400 when access_level is not valid' do
         post invitations_url(source, maintainer),
-             params: { email: email, access_level: non_existing_record_access_level }
+          params: { email: email, access_level: non_existing_record_access_level }
 
         expect(response).to have_gitlab_http_status(:bad_request)
       end
@@ -245,11 +382,109 @@ RSpec.describe API::Invitations do
     it_behaves_like 'POST /:source_type/:id/invitations', 'project' do
       let(:source) { project }
     end
+
+    it 'does not exceed expected queries count for emails', :request_store, :use_sql_query_cache do
+      post invitations_url(project, maintainer), params: { email: email, access_level: Member::DEVELOPER }
+
+      control = ActiveRecord::QueryRecorder.new(skip_cached: false) do
+        post invitations_url(project, maintainer), params: { email: email2, access_level: Member::DEVELOPER }
+      end
+
+      emails = 'email3@example.com,email4@example.com,email5@example.com,email6@example.com,email7@example.com'
+
+      unresolved_n_plus_ones = 40 # currently there are 10 queries added per email
+
+      expect do
+        post invitations_url(project, maintainer), params: { email: emails, access_level: Member::DEVELOPER }
+      end.not_to exceed_all_query_limit(control).with_threshold(unresolved_n_plus_ones)
+    end
+
+    it 'does not exceed expected queries count for user_ids', :request_store, :use_sql_query_cache do
+      stranger2 = create(:user)
+
+      post invitations_url(project, maintainer), params: { user_id: stranger.id, access_level: Member::DEVELOPER }
+
+      control = ActiveRecord::QueryRecorder.new(skip_cached: false) do
+        post invitations_url(project, maintainer), params: { user_id: stranger2.id, access_level: Member::DEVELOPER }
+      end
+
+      users = create_list(:user, 5)
+
+      unresolved_n_plus_ones = 136 # 54 for 1 vs 190 for 5 - currently there are 34 queries added per user
+
+      expect do
+        post invitations_url(project, maintainer), params: { user_id: users.map(&:id).join(','), access_level: Member::DEVELOPER }
+      end.not_to exceed_all_query_limit(control).with_threshold(unresolved_n_plus_ones)
+    end
+
+    it 'does not exceed expected queries count with secondary emails', :request_store, :use_sql_query_cache do
+      create(:email, :confirmed, email: email, user: create(:user))
+
+      post invitations_url(project, maintainer), params: { email: email, access_level: Member::DEVELOPER }
+
+      create(:email, :confirmed, email: email2, user: create(:user))
+
+      control = ActiveRecord::QueryRecorder.new(skip_cached: false) do
+        post invitations_url(project, maintainer), params: { email: email2, access_level: Member::DEVELOPER }
+      end
+
+      create(:email, :confirmed, email: 'email4@example.com', user: create(:user))
+      create(:email, :confirmed, email: 'email6@example.com', user: create(:user))
+      create(:email, :confirmed, email: 'email8@example.com', user: create(:user))
+
+      emails = 'email3@example.com,email4@example.com,email5@example.com,email6@example.com,email7@example.com,' \
+        'EMAIL8@EXamPle.com'
+
+      unresolved_n_plus_ones = 80 # currently there are 10 queries added per email, checking if we should dispatch AuthorizationsAddedEvent makes 1 query per event (3 events dispatched)
+
+      expect do
+        post invitations_url(project, maintainer), params: { email: emails, access_level: Member::DEVELOPER }
+      end.not_to exceed_all_query_limit(control).with_threshold(unresolved_n_plus_ones)
+    end
   end
 
   describe 'POST /groups/:id/invitations' do
     it_behaves_like 'POST /:source_type/:id/invitations', 'group' do
       let(:source) { group }
+    end
+
+    it 'does not exceed expected queries count for emails', :request_store, :use_sql_query_cache do
+      post invitations_url(group, maintainer), params: { email: email, access_level: Member::DEVELOPER }
+
+      control = ActiveRecord::QueryRecorder.new(skip_cached: false) do
+        post invitations_url(group, maintainer), params: { email: email2, access_level: Member::DEVELOPER }
+      end
+
+      emails = 'email3@example.com,email4@example.com,email5@example.com,email6@example.com,email7@example.com'
+
+      unresolved_n_plus_ones = 36 # currently there are 9 queries added per email
+
+      expect do
+        post invitations_url(group, maintainer), params: { email: emails, access_level: Member::DEVELOPER }
+      end.not_to exceed_all_query_limit(control).with_threshold(unresolved_n_plus_ones)
+    end
+
+    it 'does not exceed expected queries count for secondary emails', :request_store, :use_sql_query_cache do
+      create(:email, email: email, user: create(:user))
+
+      post invitations_url(group, maintainer), params: { email: email, access_level: Member::DEVELOPER }
+
+      create(:email, email: email2, user: create(:user))
+
+      control = ActiveRecord::QueryRecorder.new(skip_cached: false) do
+        post invitations_url(group, maintainer), params: { email: email2, access_level: Member::DEVELOPER }
+      end
+
+      create(:email, email: 'email4@example.com', user: create(:user))
+      create(:email, email: 'email6@example.com', user: create(:user))
+
+      emails = 'email3@example.com,email4@example.com,email5@example.com,email6@example.com,email7@example.com'
+
+      unresolved_n_plus_ones = 56 # currently there are 8 queries added per email
+
+      expect do
+        post invitations_url(group, maintainer), params: { email: emails, access_level: Member::DEVELOPER }
+      end.not_to exceed_all_query_limit(control).with_threshold(unresolved_n_plus_ones)
     end
   end
 
@@ -259,38 +494,29 @@ RSpec.describe API::Invitations do
         let(:route) { get invitations_url(source, stranger) }
       end
 
-      %i[maintainer developer access_requester stranger].each do |type|
-        context "when authenticated as a #{type}" do
-          it 'returns 200' do
-            user = public_send(type)
+      context "when authenticated as a maintainer" do
+        it 'returns 200' do
+          get invitations_url(source, maintainer)
 
-            get invitations_url(source, user)
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(response).to include_pagination_headers
+          expect(json_response).to be_an Array
+          expect(json_response.size).to eq(0)
+        end
+      end
 
-            expect(response).to have_gitlab_http_status(:ok)
-            expect(response).to include_pagination_headers
-            expect(json_response).to be_an Array
-            expect(json_response.size).to eq(0)
+      %i[access_requester stranger developer].each do |type|
+        context "as a #{type}" do
+          it_behaves_like 'a 403 response when user does not have rights to manage members of a specific access level' do
+            let(:route) do
+              get invitations_url(source, public_send(type))
+            end
           end
         end
       end
 
-      it 'avoids N+1 queries' do
-        # Establish baseline
-        get invitations_url(source, maintainer)
-
-        control = ActiveRecord::QueryRecorder.new do
-          get invitations_url(source, maintainer)
-        end
-
-        invite_member_by_email(source, source_type, email, maintainer)
-
-        expect do
-          get invitations_url(source, maintainer)
-        end.not_to exceed_query_limit(control)
-      end
-
       it 'does not find confirmed members' do
-        get invitations_url(source, developer)
+        get invitations_url(source, maintainer)
 
         expect(response).to have_gitlab_http_status(:ok)
         expect(response).to include_pagination_headers
@@ -300,10 +526,10 @@ RSpec.describe API::Invitations do
       end
 
       it 'finds all members with no query string specified' do
-        invite_member_by_email(source, source_type, email, developer)
-        invite_member_by_email(source, source_type, email2, developer)
+        invite_member_by_email(source, source_type, email, maintainer)
+        invite_member_by_email(source, source_type, email2, maintainer)
 
-        get invitations_url(source, developer), params: { query: '' }
+        get invitations_url(source, maintainer), params: { query: '' }
 
         expect(response).to have_gitlab_http_status(:ok)
         expect(response).to include_pagination_headers
@@ -314,17 +540,17 @@ RSpec.describe API::Invitations do
       end
 
       it 'finds the invitation by invite_email with query string' do
-        invite_member_by_email(source, source_type, email, developer)
-        invite_member_by_email(source, source_type, email2, developer)
+        invite_member_by_email(source, source_type, email, maintainer)
+        invite_member_by_email(source, source_type, email2, maintainer)
 
-        get invitations_url(source, developer), params: { query: email }
+        get invitations_url(source, maintainer), params: { query: email }
 
         expect(response).to have_gitlab_http_status(:ok)
         expect(response).to include_pagination_headers
         expect(json_response).to be_an Array
         expect(json_response.count).to eq(1)
         expect(json_response.first['invite_email']).to eq(email)
-        expect(json_response.first['created_by_name']).to eq(developer.name)
+        expect(json_response.first['created_by_name']).to eq(maintainer.name)
         expect(json_response.first['user_name']).to eq(nil)
       end
     end
@@ -355,14 +581,14 @@ RSpec.describe API::Invitations do
       end
 
       context 'when authenticated as a non-member or member with insufficient rights' do
-        %i[access_requester stranger].each do |type|
-          context "as a #{type}" do
-            it 'returns 403' do
-              user = public_send(type)
-
-              delete invite_api(source, user, invite.invite_email)
-
-              expect(response).to have_gitlab_http_status(:forbidden)
+        context 'when the user does not have rights to manage members' do
+          %i[access_requester stranger].each do |type|
+            context "as a #{type}" do
+              it_behaves_like 'a 403 response when user does not have rights to manage members of a specific access level' do
+                let(:route) do
+                  delete invite_api(source, public_send(type), invite.invite_email)
+                end
+              end
             end
           end
         end
@@ -385,6 +611,23 @@ RSpec.describe API::Invitations do
 
             expect(response).to have_gitlab_http_status(:no_content)
           end.to change { source.members.count }.by(-1)
+        end
+
+        context 'when MAINTAINER tries to remove invitation of an OWNER' do
+          let_it_be(:maintainer) { maintainer2 }
+          let!(:owner_invite) do
+            invite_member_by_email(source, source_type, 'owner@owner.com', developer, access_level: :owner)
+          end
+
+          before do
+            source.add_maintainer(maintainer)
+          end
+
+          it_behaves_like 'a 403 response when user does not have rights to manage members of a specific access level' do
+            let(:route) do
+              delete invite_api(source, maintainer, owner_invite.invite_email)
+            end
+          end
         end
       end
 
@@ -418,13 +661,15 @@ RSpec.describe API::Invitations do
     end
   end
 
-  shared_examples 'PUT /:source_type/:id/invitations/:email' do |source_type|
+  describe 'PUT /groups/:id/invitations' do
+    let(:source) { group }
+
     def update_api(source, user, email)
       api("/#{source.model_name.plural}/#{source.id}/invitations/#{email}", user)
     end
 
-    context "with :source_type == #{source_type.pluralize}" do
-      let!(:invite) { invite_member_by_email(source, source_type, developer.email, maintainer) }
+    context "with :source_type == 'groups'" do
+      let!(:invite) { invite_member_by_email(source, 'group', developer.email, maintainer) }
 
       it_behaves_like 'a 404 response when source is private' do
         let(:route) do
@@ -433,14 +678,15 @@ RSpec.describe API::Invitations do
       end
 
       context 'when authenticated as a non-member or member with insufficient rights' do
-        %i[access_requester stranger].each do |type|
-          context "as a #{type}" do
-            it 'returns 403' do
-              user = public_send(type)
-
-              put update_api(source, user, invite.invite_email), params: { access_level: Member::MAINTAINER }
-
-              expect(response).to have_gitlab_http_status(:forbidden)
+        context 'when the user does not have rights to manage members' do
+          %i[access_requester stranger].each do |type|
+            context "as a #{type}" do
+              it_behaves_like 'a 403 response when user does not have rights to manage members of a specific access level' do
+                let(:route) do
+                  put update_api(source, public_send(type), invite.invite_email),
+                    params: { access_level: Member::MAINTAINER }
+                end
+              end
             end
           end
         end
@@ -454,6 +700,21 @@ RSpec.describe API::Invitations do
             expect(response).to have_gitlab_http_status(:ok)
             expect(json_response['access_level']).to eq(Member::MAINTAINER)
             expect(invite.reload.access_level).to eq(Member::MAINTAINER)
+          end
+
+          context 'MAINTAINER tries to update access level to OWNER' do
+            let_it_be(:maintainer) { maintainer2 }
+
+            before do
+              source.add_maintainer(maintainer)
+            end
+
+            it_behaves_like 'a 403 response when user does not have rights to manage members of a specific access level' do
+              let(:route) do
+                put update_api(source, maintainer, invite.invite_email),
+                  params: { access_level: Member::OWNER }
+              end
+            end
           end
         end
 
@@ -477,7 +738,7 @@ RSpec.describe API::Invitations do
       end
 
       context 'updating access expiry date' do
-        subject do
+        subject(:put_request) do
           put update_api(source, maintainer, invite.invite_email), params: { expires_at: expires_at }
         end
 
@@ -485,7 +746,7 @@ RSpec.describe API::Invitations do
           let(:expires_at) { 2.days.ago.to_date }
 
           it 'does not update the member' do
-            subject
+            put_request
 
             expect(response).to have_gitlab_http_status(:bad_request)
             expect(json_response['message']).to eq({ 'expires_at' => ['cannot be a date in the past'] })
@@ -496,25 +757,13 @@ RSpec.describe API::Invitations do
           let(:expires_at) { 2.days.from_now.to_date }
 
           it 'updates the member' do
-            subject
+            put_request
 
             expect(response).to have_gitlab_http_status(:ok)
             expect(json_response['expires_at']).to eq(expires_at.to_s)
           end
         end
       end
-    end
-  end
-
-  describe 'PUT /projects/:id/invitations' do
-    it_behaves_like 'PUT /:source_type/:id/invitations/:email', 'project' do
-      let(:source) { project }
-    end
-  end
-
-  describe 'PUT /groups/:id/invitations' do
-    it_behaves_like 'PUT /:source_type/:id/invitations/:email', 'group' do
-      let(:source) { group }
     end
   end
 end

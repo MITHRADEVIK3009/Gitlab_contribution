@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'User adds to merge train when pipeline succeeds', :js do
+RSpec.describe 'User adds to merge train when pipeline succeeds', :js, feature_category: :merge_trains do
   let(:project) { create(:project, :repository) }
   let(:user) { create(:user) }
 
@@ -15,7 +15,7 @@ RSpec.describe 'User adds to merge train when pipeline succeeds', :js do
   let(:pipeline) { merge_request.all_pipelines.first }
 
   before do
-    stub_feature_flags(disable_merge_trains: false)
+    stub_feature_flags(merge_when_checks_pass_merge_train: false)
     stub_licensed_features(merge_pipelines: true, merge_trains: true)
     project.add_maintainer(user)
     project.update!(merge_pipelines_enabled: true, merge_trains_enabled: true)
@@ -25,16 +25,17 @@ RSpec.describe 'User adds to merge train when pipeline succeeds', :js do
     sign_in(user)
   end
 
-  it 'shows Start merge train when pipeline succeeds button and helper texts' do
+  it 'shows Start merge train when pipeline succeeds button and helper icon' do
     visit project_merge_request_path(project, merge_request)
 
-    expect(page).to have_button('Start merge train when pipeline succeeds')
+    expect(page).to have_button('Set to auto-merge')
+    expect(page).to have_selector('[data-testid="auto-merge-helper-text"]')
 
-    within('.js-merge-train-helper-text') do
-      expect(page).to have_content("This action will start a merge train when pipeline ##{pipeline.id} succeeds.")
-      expect(page).to have_link('More information',
-        href: MergeRequestPresenter.new(merge_request).merge_train_when_pipeline_succeeds_docs_path)
+    within_testid('ready_to_merge_state') do
+      find_by_testid('auto-merge-helper-text-icon').hover
     end
+
+    expect(page).to have_link('merge train')
   end
 
   context 'when merge_trains EEP license is not available' do
@@ -45,46 +46,39 @@ RSpec.describe 'User adds to merge train when pipeline succeeds', :js do
     it 'does not show Start merge train when pipeline succeeds button' do
       visit project_merge_request_path(project, merge_request)
 
-      expect(page).not_to have_button('Start merge train when pipeline succeeds')
+      expect(page).to have_button('Set to auto-merge')
+      expect(page).to have_content('Merge when all merge checks pass')
     end
   end
 
   context "when user clicks 'Start merge train when pipeline succeeds' button" do
     before do
       visit project_merge_request_path(project, merge_request)
-      click_button 'Start merge train when pipeline succeeds'
+      click_button 'Set to auto-merge'
+
+      wait_for_requests
     end
 
     it 'informs merge request that auto merge is enabled' do
-      within('.mr-widget-section') do
+      page.within('.mr-state-widget') do
         expect(page).to have_content("Set by #{user.name} to start a merge train when the pipeline succeeds")
-        expect(page).to have_content('The source branch will not be deleted')
-        expect(page).to have_link('Cancel')
-        expect(page).to have_link('Delete source branch')
+        expect(page).to have_content('Source branch will not be deleted.')
+        expect(page).to have_button('Cancel auto-merge')
       end
     end
 
     context "when user clicks 'Cancel' button" do
       before do
-        click_link 'Cancel'
+        click_button 'Cancel auto-merge'
+
+        wait_for_requests
       end
 
       it 'cancels automatic merge' do
-        within('.mr-widget-section') do
+        page.within('.mr-state-widget') do
           expect(page).not_to have_content("Set by #{user.name} to start a merge train when the pipeline succeeds")
-          expect(page).to have_button('Start merge train when pipeline succeeds')
-        end
-      end
-    end
-
-    context "when user clicks 'Delete source branch" do
-      before do
-        click_link 'Delete source branch'
-      end
-
-      it 'updates the merge option' do
-        within('.mr-widget-section') do
-          expect(page).to have_content('The source branch will be deleted')
+          expect(page).to have_button('Set to auto-merge')
+          expect(page).to have_content('Add to merge train when pipeline succeeds')
         end
       end
     end
@@ -100,7 +94,8 @@ RSpec.describe 'User adds to merge train when pipeline succeeds', :js do
     it 'shows Add to merge train when pipeline succeeds button' do
       visit project_merge_request_path(project, merge_request)
 
-      expect(page).to have_button('Add to merge train when pipeline succeeds')
+      expect(page).to have_button('Set to auto-merge')
+      expect(page).to have_content('Add to merge train when pipeline succeeds')
     end
   end
 end

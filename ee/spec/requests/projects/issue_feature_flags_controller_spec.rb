@@ -2,15 +2,10 @@
 
 require 'spec_helper'
 
-RSpec.describe Projects::IssueFeatureFlagsController do
+RSpec.describe Projects::IssueFeatureFlagsController, feature_category: :feature_flags do
   let_it_be(:project) { create(:project) }
-  let_it_be(:developer) { create(:user) }
-  let_it_be(:reporter) { create(:user) }
-
-  before_all do
-    project.add_developer(developer)
-    project.add_reporter(reporter)
-  end
+  let_it_be(:developer) { create(:user, developer_of: project) }
+  let_it_be(:reporter) { create(:user, reporter_of: project) }
 
   before do
     stub_licensed_features(feature_flags_related_issues: true)
@@ -68,14 +63,14 @@ RSpec.describe Projects::IssueFeatureFlagsController do
       feature_flag, _, _ = setup
       sign_in(developer)
 
-      control_count = ActiveRecord::QueryRecorder.new { get_request(project, feature_flag) }.count
+      control = ActiveRecord::QueryRecorder.new { get_request(project, feature_flag) }
 
       issue_b = create(:issue, project: project)
       issue_c = create(:issue, project: project)
       create(:feature_flag_issue, feature_flag: feature_flag, issue: issue_b)
       create(:feature_flag_issue, feature_flag: feature_flag, issue: issue_c)
 
-      expect { get_request(project, feature_flag) }.not_to exceed_query_limit(control_count)
+      expect { get_request(project, feature_flag) }.not_to exceed_query_limit(control)
     end
 
     context 'when feature flag related issues feature is unlicensed' do
@@ -88,6 +83,17 @@ RSpec.describe Projects::IssueFeatureFlagsController do
         sign_in(developer)
 
         get_request(project, feature_flag)
+
+        expect(response).to have_gitlab_http_status(:not_found)
+      end
+    end
+
+    context 'when feature flag related issue has been deleted' do
+      it 'returns not found' do
+        _, issue, _ = setup
+        sign_in(developer)
+
+        get_request(project, issue.delete)
 
         expect(response).to have_gitlab_http_status(:not_found)
       end

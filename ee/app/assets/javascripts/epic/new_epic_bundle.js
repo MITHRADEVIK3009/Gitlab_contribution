@@ -16,22 +16,18 @@ export function initEpicForm() {
     return null;
   }
 
-  const {
-    groupPath,
-    groupEpicsPath,
-    labelsFetchPath,
-    labelsManagePath,
-    markdownDocsPath,
-    markdownPreviewPath,
-  } = el.dataset;
+  const { groupPath, groupEpicsPath, labelsManagePath, markdownDocsPath, markdownPreviewPath } =
+    el.dataset;
 
   return new Vue({
     el,
+    name: 'EpicCreateRoot',
     apolloProvider,
     provide: {
       groupPath,
+      fullPath: groupPath,
+      allowLabelCreate: true,
       groupEpicsPath,
-      labelsFetchPath,
       labelsManagePath,
       markdownDocsPath,
       markdownPreviewPath,

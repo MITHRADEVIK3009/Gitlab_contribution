@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Dora::DailyMetrics, type: :model do
+RSpec.describe Dora::DailyMetrics, type: :model, feature_category: :value_stream_management do
   describe 'associations' do
     it { is_expected.to belong_to(:environment) }
   end
@@ -58,134 +58,107 @@ RSpec.describe Dora::DailyMetrics, type: :model do
   end
 
   describe '.refresh!' do
-    subject { described_class.refresh!(environment, date) }
+    subject { described_class.refresh!(environment, date.to_date) }
 
     around do |example|
       freeze_time { example.run }
     end
 
     let_it_be(:project) { create(:project, :repository) }
-    let_it_be(:environment) { create(:environment, project: project) }
+    let_it_be(:environment) { create(:environment, :production, project: project) }
 
-    let(:date) { 1.day.ago.to_date }
+    let_it_be(:date) { 1.day.ago }
 
-    context 'with finished deployments' do
-      before do
-        # Deployment finished before the date
-        previous_date = date - 1.day
-        create(:deployment, :success, environment: environment, finished_at: previous_date)
-        create(:deployment, :failed, environment: environment, finished_at: previous_date)
-
-        # Deployment finished on the date
-        create(:deployment, :success, environment: environment, finished_at: date)
-        create(:deployment, :failed, environment: environment, finished_at: date)
-
-        # Deployment finished after the date
-        next_date = date + 1.day
-        create(:deployment, :success, environment: environment, finished_at: next_date)
-        create(:deployment, :failed, environment: environment, finished_at: next_date)
+    before do
+      expect_next_instance_of(Dora::DeploymentFrequencyMetric) do |instance|
+        expect(instance).to receive(:data_queries).and_return(deployment_frequency: Arel.sql('1'))
       end
-
-      it 'inserts the daily metrics' do
-        expect { subject }.to change { Dora::DailyMetrics.count }.by(1)
-
-        metrics = environment.dora_daily_metrics.find_by_date(date)
-        expect(metrics.deployment_frequency).to eq(1)
-        expect(metrics.lead_time_for_changes_in_seconds).to be_nil
+      expect_next_instance_of(Dora::LeadTimeForChangesMetric) do |instance|
+        expect(instance).to receive(:data_queries).and_return(lead_time_for_changes_in_seconds: Arel.sql('2'))
       end
-
-      context 'when there is an existing daily metric' do
-        before do
-          create(:dora_daily_metrics, environment: environment, date: date, deployment_frequency: 0)
-        end
-
-        it 'updates the daily metrics' do
-          expect { subject }.not_to change { Dora::DailyMetrics.count }
-
-          metrics = environment.dora_daily_metrics.find_by_date(date)
-          expect(metrics.deployment_frequency).to eq(1)
-        end
+      expect_next_instance_of(Dora::TimeToRestoreServiceMetric) do |instance|
+        expect(instance).to receive(:data_queries).and_return(time_to_restore_service_in_seconds: Arel.sql('3'))
+      end
+      expect_next_instance_of(Dora::ChangeFailureRateMetric) do |instance|
+        expect(instance).to receive(:data_queries).and_return(deployment_frequency: Arel.sql('1'), incidents_count: Arel.sql('4'))
       end
     end
 
-    context 'with finished deployments and merged MRs' do
-      before do
-        merge_requests = []
+    it 'refreshes with whatever metrics return' do
+      subject
 
-        # Merged 1 day ago
-        merge_requests << create(:merge_request, :with_merged_metrics, project: project).tap do |merge_request|
-          merge_request.metrics.update!(merged_at: date - 1.day)
-        end
+      metric = described_class.for_environments(environment).first!
 
-        # Merged 2 days ago
-        merge_requests << create(:merge_request, :with_merged_metrics, project: project).tap do |merge_request|
-          merge_request.metrics.update!(merged_at: date - 2.days)
-        end
+      expect(metric).to have_attributes(
+        deployment_frequency: 1,
+        lead_time_for_changes_in_seconds: 2,
+        time_to_restore_service_in_seconds: 3,
+        incidents_count: 4
+      )
+    end
 
-        # Merged 3 days ago
-        merge_requests << create(:merge_request, :with_merged_metrics, project: project).tap do |merge_request|
-          merge_request.metrics.update!(merged_at: date - 3.days)
-        end
+    context 'for production environment' do
+      it 'recalculates performance scores' do
+        expect(Dora::PerformanceScore).to receive(:refresh!).with(project, date.to_date)
 
-        # Deployment finished on the date
-        create(:deployment, :success, environment: environment, finished_at: date, merge_requests: merge_requests)
-      end
-
-      it 'inserts the daily metrics' do
         subject
-
-        metrics = environment.dora_daily_metrics.find_by_date(date)
-        expect(metrics.lead_time_for_changes_in_seconds).to eq(2.days.to_i) # median
-      end
-
-      context 'when there is an existing daily metric' do
-        let!(:dora_daily_metrics) { create(:dora_daily_metrics, environment: environment, date: date, lead_time_for_changes_in_seconds: nil) }
-
-        it 'updates the daily metrics' do
-          expect { subject }
-            .to change { dora_daily_metrics.reload.lead_time_for_changes_in_seconds }
-            .from(nil)
-            .to(2.days.to_i)
-        end
       end
     end
 
-    context 'when date is invalid type' do
-      let(:date) { '2021-02-03' }
+    context 'for non-production environment' do
+      let(:environment) { create(:environment, :staging, project: project) }
 
-      it 'raises an error' do
-        expect { subject }.to raise_error(ArgumentError)
+      it 'does not for scores recalculation' do
+        expect(Dora::PerformanceScore).not_to receive(:refresh!)
+
+        subject
       end
+    end
+
+    it 'when there is an existing metric already overwrites data' do
+      create(
+        :dora_daily_metrics,
+        date: date,
+        environment: environment,
+        deployment_frequency: 90,
+        lead_time_for_changes_in_seconds: 90,
+        time_to_restore_service_in_seconds: 90,
+        incidents_count: 90
+      )
+
+      subject
+
+      metric = described_class.for_environments(environment).first!
+
+      expect(metric).to have_attributes(
+        deployment_frequency: 1,
+        lead_time_for_changes_in_seconds: 2,
+        time_to_restore_service_in_seconds: 3,
+        incidents_count: 4
+      )
     end
   end
 
-  describe '.aggregate_for!' do
-    subject { described_class.aggregate_for!(metric, interval) }
+  describe '.aggregate_for!', :freeze_time do
+    subject { described_class.aggregate_for!([metric], interval) }
 
-    around do |example|
-      freeze_time do
-        example.run
-      end
-    end
+    let_it_be(:environment) { create :environment }
 
     context 'when metric is deployment frequency' do
       before_all do
-        create(:dora_daily_metrics, deployment_frequency: 3, date: '2021-01-01')
-        create(:dora_daily_metrics, deployment_frequency: 3, date: '2021-01-01')
-        create(:dora_daily_metrics, deployment_frequency: 2, date: '2021-01-02')
-        create(:dora_daily_metrics, deployment_frequency: 2, date: '2021-01-02')
-        create(:dora_daily_metrics, deployment_frequency: 1, date: '2021-01-03')
-        create(:dora_daily_metrics, deployment_frequency: 1, date: '2021-01-03')
-        create(:dora_daily_metrics, deployment_frequency: nil, date: '2021-01-04')
+        create(:dora_daily_metrics, environment: environment, deployment_frequency: 3, date: '2021-01-01')
+        create(:dora_daily_metrics, environment: environment, deployment_frequency: 2, date: '2021-01-02')
+        create(:dora_daily_metrics, environment: environment, deployment_frequency: 1, date: '2021-01-03')
+        create(:dora_daily_metrics, environment: environment, deployment_frequency: nil, date: '2021-01-04')
       end
 
-      let(:metric) { described_class::METRIC_DEPLOYMENT_FREQUENCY }
+      let(:metric) { 'deployment_frequency' }
 
       context 'when interval is all' do
         let(:interval) { described_class::INTERVAL_ALL }
 
         it 'aggregates the rows' do
-          is_expected.to eq(12)
+          is_expected.to eq([{ 'date' => nil, metric => 6 }])
         end
       end
 
@@ -193,7 +166,7 @@ RSpec.describe Dora::DailyMetrics, type: :model do
         let(:interval) { described_class::INTERVAL_MONTHLY }
 
         it 'aggregates the rows' do
-          is_expected.to eq([{ 'date' => '2021-01-01', 'value' => 12 }])
+          is_expected.to eq([{ 'date' => Date.parse('2021-01-01'), metric => 6 }])
         end
       end
 
@@ -201,10 +174,106 @@ RSpec.describe Dora::DailyMetrics, type: :model do
         let(:interval) { described_class::INTERVAL_DAILY }
 
         it 'aggregates the rows' do
-          is_expected.to eq([{ 'date' => '2021-01-01', 'value' => 6 },
-                             { 'date' => '2021-01-02', 'value' => 4 },
-                             { 'date' => '2021-01-03', 'value' => 2 },
-                             { 'date' => '2021-01-04', 'value' => nil }])
+          is_expected.to eq([{ 'date' => Date.parse('2021-01-01'), metric => 3 },
+                             { 'date' => Date.parse('2021-01-02'), metric => 2 },
+                             { 'date' => Date.parse('2021-01-03'), metric => 1 },
+                             { 'date' => Date.parse('2021-01-04'), metric => nil }])
+        end
+      end
+
+      context 'when interval is unknown' do
+        let(:interval) { 'unknown' }
+
+        it { expect { subject }.to raise_error(ArgumentError, 'Unknown interval') }
+      end
+    end
+
+    context 'when metric is change_failure_rate' do
+      before_all do
+        create(:dora_daily_metrics, environment: environment, deployment_frequency: 4, incidents_count: 3, date: '2021-01-01')
+        create(:dora_daily_metrics, environment: environment, deployment_frequency: 2, incidents_count: 0, date: '2021-01-02')
+        create(:dora_daily_metrics, environment: environment, deployment_frequency: 2, incidents_count: nil, date: '2021-01-03')
+        create(:dora_daily_metrics, environment: environment, deployment_frequency: 0, incidents_count: 1, date: '2021-01-04')
+        create(:dora_daily_metrics, environment: environment, deployment_frequency: nil, incidents_count: nil, date: '2021-01-05')
+        create(:dora_daily_metrics, environment: environment, deployment_frequency: 0, incidents_count: 0, date: '2021-01-06')
+      end
+
+      let(:metric) { 'change_failure_rate' }
+
+      context 'when interval is all' do
+        let(:interval) { described_class::INTERVAL_ALL }
+
+        it 'aggregates the rows' do
+          is_expected.to eq([{ 'date' => nil, metric => 0.5 }])
+        end
+      end
+
+      context 'when interval is monthly' do
+        let(:interval) { described_class::INTERVAL_MONTHLY }
+
+        it 'aggregates the rows' do
+          is_expected.to eq([{ 'date' => Date.parse('2021-01-01'), metric => 0.5 }])
+        end
+      end
+
+      context 'when interval is daily' do
+        let(:interval) { described_class::INTERVAL_DAILY }
+
+        it 'aggregates the rows' do
+          is_expected.to eq([{ 'date' => Date.parse('2021-01-01'), metric => 0.75 },
+                             { 'date' => Date.parse('2021-01-02'), metric => 0.0 },
+                             { 'date' => Date.parse('2021-01-03'), metric => nil },
+                             { 'date' => Date.parse('2021-01-04'), metric => 1.0 },
+                             { 'date' => Date.parse('2021-01-05'), metric => nil },
+                             { 'date' => Date.parse('2021-01-06'), metric => 0.0 }])
+        end
+      end
+
+      context 'when interval is unknown' do
+        let(:interval) { 'unknown' }
+
+        it { expect { subject }.to raise_error(ArgumentError, 'Unknown interval') }
+      end
+    end
+
+    shared_examples 'median metric' do |metric|
+      subject { described_class.aggregate_for!([metric], interval) }
+
+      before_all do
+        column_name = :"#{metric}_in_seconds"
+
+        create(:dora_daily_metrics, environment: environment, column_name => 100, :date => '2021-01-01')
+        create(:dora_daily_metrics, environment: environment, column_name => 80, :date => '2021-01-02')
+        create(:dora_daily_metrics, environment: environment, column_name => 60, :date => '2021-01-03')
+        create(:dora_daily_metrics, environment: environment, column_name => 50, :date => '2021-01-04')
+        create(:dora_daily_metrics, environment: environment, column_name => nil, :date => '2021-01-05')
+      end
+
+      context 'when interval is all' do
+        let(:interval) { described_class::INTERVAL_ALL }
+
+        it 'calculates the median' do
+          is_expected.to eq([{ 'date' => nil, metric => 70 }])
+        end
+      end
+
+      context 'when interval is monthly' do
+        let(:interval) { described_class::INTERVAL_MONTHLY }
+
+        it 'calculates the median' do
+          is_expected.to eq([{ 'date' => Date.parse('2021-01-01'), metric => 70 }])
+        end
+      end
+
+      context 'when interval is daily' do
+        let(:interval) { described_class::INTERVAL_DAILY }
+
+        it 'calculates the median' do
+          is_expected.to eq([{ 'date' => Date.parse('2021-01-01'), metric => 100 },
+                             { 'date' => Date.parse('2021-01-02'), metric => 80 },
+                             { 'date' => Date.parse('2021-01-03'), metric => 60 },
+                             { 'date' => Date.parse('2021-01-04'), metric => 50 },
+                             { 'date' => Date.parse('2021-01-05'), metric => nil }])
         end
       end
 
@@ -216,50 +285,11 @@ RSpec.describe Dora::DailyMetrics, type: :model do
     end
 
     context 'when metric is lead time for changes' do
-      before_all do
-        create(:dora_daily_metrics, lead_time_for_changes_in_seconds: 100, date: '2021-01-01')
-        create(:dora_daily_metrics, lead_time_for_changes_in_seconds: 90, date: '2021-01-01')
-        create(:dora_daily_metrics, lead_time_for_changes_in_seconds: 80, date: '2021-01-02')
-        create(:dora_daily_metrics, lead_time_for_changes_in_seconds: 70, date: '2021-01-02')
-        create(:dora_daily_metrics, lead_time_for_changes_in_seconds: 60, date: '2021-01-03')
-        create(:dora_daily_metrics, lead_time_for_changes_in_seconds: 50, date: '2021-01-03')
-        create(:dora_daily_metrics, lead_time_for_changes_in_seconds: nil, date: '2021-01-04')
-      end
+      include_examples 'median metric', 'lead_time_for_changes'
+    end
 
-      let(:metric) { described_class::METRIC_LEAD_TIME_FOR_CHANGES }
-
-      context 'when interval is all' do
-        let(:interval) { described_class::INTERVAL_ALL }
-
-        it 'calculates the median' do
-          is_expected.to eq(75)
-        end
-      end
-
-      context 'when interval is monthly' do
-        let(:interval) { described_class::INTERVAL_MONTHLY }
-
-        it 'calculates the median' do
-          is_expected.to eq([{ 'date' => '2021-01-01', 'value' => 75 }])
-        end
-      end
-
-      context 'when interval is daily' do
-        let(:interval) { described_class::INTERVAL_DAILY }
-
-        it 'calculates the median' do
-          is_expected.to eq([{ 'date' => '2021-01-01', 'value' => 95 },
-                             { 'date' => '2021-01-02', 'value' => 75 },
-                             { 'date' => '2021-01-03', 'value' => 55 },
-                             { 'date' => '2021-01-04', 'value' => nil }])
-        end
-      end
-
-      context 'when interval is unknown' do
-        let(:interval) { 'unknown' }
-
-        it { expect { subject }.to raise_error(ArgumentError, 'Unknown interval') }
-      end
+    context 'when metric is time_to_restore_service' do
+      include_examples 'median metric', 'time_to_restore_service'
     end
 
     context 'when metric is unknown' do
@@ -267,6 +297,44 @@ RSpec.describe Dora::DailyMetrics, type: :model do
       let(:interval) { described_class::INTERVAL_ALL }
 
       it { expect { subject }.to raise_error(ArgumentError, 'Unknown metric') }
+    end
+
+    context 'with multiple metrics' do
+      before_all do
+        create(:dora_daily_metrics, environment: environment, deployment_frequency: 4, incidents_count: 3, date: '2021-01-01')
+        create(:dora_daily_metrics, environment: environment, deployment_frequency: 2, incidents_count: 0, date: '2021-01-02')
+        create(:dora_daily_metrics, environment: environment, deployment_frequency: 0, incidents_count: 1, date: '2021-01-03')
+        create(:dora_daily_metrics, environment: environment, deployment_frequency: 0, incidents_count: 0, date: '2021-01-04')
+      end
+
+      subject { described_class.aggregate_for!(%w[deployment_frequency change_failure_rate], interval) }
+
+      context 'when interval is all' do
+        let(:interval) { described_class::INTERVAL_ALL }
+
+        it 'aggregates the rows' do
+          is_expected.to match_array([{ 'date' => nil, 'deployment_frequency' => 6, 'change_failure_rate' => be_within(0.005).of(4.0 / 6) }])
+        end
+      end
+
+      context 'when interval is monthly' do
+        let(:interval) { described_class::INTERVAL_MONTHLY }
+
+        it 'aggregates the rows' do
+          is_expected.to match_array([{ 'date' => Date.parse('2021-01-01'), 'deployment_frequency' => 6, 'change_failure_rate' => be_within(0.005).of(4.0 / 6) }])
+        end
+      end
+
+      context 'when interval is daily' do
+        let(:interval) { described_class::INTERVAL_DAILY }
+
+        it 'aggregates the rows' do
+          is_expected.to match_array([{ 'date' => Date.parse('2021-01-01'), 'deployment_frequency' => 4, 'change_failure_rate' => be_within(0.005).of(3.0 / 4) },
+                             { 'date' => Date.parse('2021-01-02'), 'deployment_frequency' => 2, 'change_failure_rate' => 0 },
+                             { 'date' => Date.parse('2021-01-03'), 'deployment_frequency' => 0, 'change_failure_rate' => 1 },
+                             { 'date' => Date.parse('2021-01-04'), 'deployment_frequency' => 0, 'change_failure_rate' => 0 }])
+        end
+      end
     end
   end
 end

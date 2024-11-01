@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Rack Attack EE throttles' do
+RSpec.describe 'Rack Attack EE throttles', feature_category: :system_access do
   include RackAttackSpecHelpers
 
   let(:project) { create(:project) }
@@ -12,7 +12,7 @@ RSpec.describe 'Rack Attack EE throttles' do
   shared_examples_for 'incident management rate limiting' do
     let(:settings) { Gitlab::CurrentSettings.current_application_settings }
 
-    let(:token) { double(token: '123456') }
+    let(:token) { double(plaintext_token: '123456') }
     let(:period) { period_in_seconds.seconds }
 
     let(:settings_to_set) do
@@ -26,6 +26,10 @@ RSpec.describe 'Rack Attack EE throttles' do
     let(:post_args) { { headers: oauth_token_headers(token) } }
 
     before do
+      allow_next_instance_of(Projects::Alerting::NotifyService) do |instance|
+        allow(instance).to receive(:execute).and_return(ServiceResponse.success)
+      end
+
       stub_application_setting(settings_to_set)
     end
 
@@ -55,6 +59,7 @@ RSpec.describe 'Rack Attack EE throttles' do
 
           expect_rejection { post(path, **post_args) }
 
+          travel_back
           travel_to(period.from_now) do
             requests_per_period.times do
               post(path, **post_args)
@@ -85,36 +90,18 @@ RSpec.describe 'Rack Attack EE throttles' do
   end
 
   describe 'requests to prometheus alert notify endpoint with oauth token' do
-    before do
-      allow_next_instance_of(Projects::Prometheus::Alerts::NotifyService) do |instance|
-        allow(instance).to receive(:execute).and_return(ServiceResponse.success)
-      end
-    end
-
     it_behaves_like 'incident management rate limiting' do
       let(:path) { "/#{project.full_path}/prometheus/alerts/notify" }
     end
   end
 
   describe 'requests to generic alert notify endpoint with oauth token' do
-    before do
-      allow_next_instance_of(Projects::Alerting::NotifyService) do |instance|
-        allow(instance).to receive(:execute).and_return(ServiceResponse.success)
-      end
-    end
-
     it_behaves_like 'incident management rate limiting' do
       let(:path) { "/#{project.full_path}/alerts/notify" }
     end
   end
 
   describe 'requests to AlertManagement::HttpIntegration notify endpoint with oauth token' do
-    before do
-      allow_next_instance_of(Projects::Alerting::NotifyService) do |instance|
-        allow(instance).to receive(:execute).and_return(ServiceResponse.success)
-      end
-    end
-
     it_behaves_like 'incident management rate limiting' do
       let(:path) { "/#{project.full_path}/alerts/notify/http-integration-name/eddd36969b2d3d6a" }
     end

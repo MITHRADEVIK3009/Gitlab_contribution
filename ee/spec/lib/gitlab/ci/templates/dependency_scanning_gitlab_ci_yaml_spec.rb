@@ -2,16 +2,125 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Dependency-Scanning.gitlab-ci.yml' do
+RSpec.shared_examples 'language detection' do
+  using RSpec::Parameterized::TableSyntax
+
+  where(:case_name, :files, :include_build_names) do
+    'Go'                             | { 'go.sum' => '' }                        | %w[gemnasium-dependency_scanning]
+    'Java'                           | { 'pom.xml' => '' }                       | %w[gemnasium-maven-dependency_scanning]
+    'Java Gradle'                    | { 'build.gradle' => '' }                  | %w[gemnasium-maven-dependency_scanning]
+    'Java Gradle Kotlin DSL'         | { 'build.gradle.kts' => '' }              | %w[gemnasium-maven-dependency_scanning]
+    'Javascript package-lock.json'   | { 'package-lock.json' => '' }             | %w[gemnasium-dependency_scanning]
+    'Javascript yarn.lock'           | { 'yarn.lock' => '' }                     | %w[gemnasium-dependency_scanning]
+    'Javascript npm-shrinkwrap.json' | { 'npm-shrinkwrap.json' => '' }           | %w[gemnasium-dependency_scanning]
+    'Multiple languages'             | { 'pom.xml' => '', 'package-lock.json' => '' } | %w[gemnasium-maven-dependency_scanning gemnasium-dependency_scanning]
+    'NuGet'                          | { 'packages.lock.json' => '' }            | %w[gemnasium-dependency_scanning]
+    'Conan'                          | { 'conan.lock' => '' }                    | %w[gemnasium-dependency_scanning]
+    'PHP'                            | { 'composer.lock' => '' }                 | %w[gemnasium-dependency_scanning]
+    'Python requirements.txt'        | { 'requirements.txt' => '' }              | %w[gemnasium-python-dependency_scanning]
+    'Python requirements.pip'        | { 'requirements.pip' => '' }              | %w[gemnasium-python-dependency_scanning]
+    'Python Pipfile'                 | { 'Pipfile' => '' }                       | %w[gemnasium-python-dependency_scanning]
+    'Python requires.txt'            | { 'requires.txt' => '' }                  | %w[gemnasium-python-dependency_scanning]
+    'Python with setup.py'           | { 'setup.py' => '' }                      | %w[gemnasium-python-dependency_scanning]
+    'Python with poetry.lock'        | { 'poetry.lock' => '' }                   | %w[gemnasium-python-dependency_scanning]
+    'Ruby Gemfile.lock'              | { 'Gemfile.lock' => '' }                  | %w[gemnasium-dependency_scanning]
+    'Ruby gems.locked'               | { 'gems.locked' => '' }                   | %w[gemnasium-dependency_scanning]
+    'Scala'                          | { 'build.sbt' => '' }                     | %w[gemnasium-maven-dependency_scanning]
+  end
+
+  with_them do
+    let(:project) { create(:project, :custom_repo, files: files_at_depth_x) }
+
+    context 'with file at root' do
+      let(:files_at_depth_x) { files }
+
+      it 'creates a pipeline with the expected jobs' do
+        expect(build_names).to include(*include_build_names)
+      end
+
+      include_examples 'predefined image suffix'
+    end
+
+    context 'with file at depth 1' do
+      # prepend a directory to files (e.g. convert go.sum to foo/go.sum)
+      let(:files_at_depth_x) { files.transform_keys { |k| "foo/#{k}" } }
+
+      it 'creates a pipeline with the expected jobs' do
+        expect(build_names).to include(*include_build_names)
+      end
+
+      include_examples 'predefined image suffix'
+    end
+
+    context 'with file at depth 2' do
+      # prepend a directory to files (e.g. convert go.sum to foo/bar/go.sum)
+      let(:files_at_depth_x) { files.transform_keys { |k| "foo/bar/#{k}" } }
+
+      it 'creates a pipeline with the expected jobs' do
+        expect(build_names).to include(*include_build_names)
+      end
+
+      include_examples 'predefined image suffix'
+    end
+
+    context 'with file at depth > 2' do
+      let(:files_at_depth_x) { files.transform_keys { |k| "foo/bar/baz/#{k}" } }
+
+      it 'creates a pipeline with the expected jobs' do
+        expect(build_names).to include(*include_build_names)
+      end
+
+      include_examples 'predefined image suffix'
+    end
+  end
+end
+
+RSpec.shared_examples 'PIP_REQUIREMENTS_FILE support' do
+  context 'when PIP_REQUIREMENTS_FILE is defined' do
+    before do
+      create(:ci_variable, project: project, key: 'PIP_REQUIREMENTS_FILE', value: '/some/path/requirements.txt')
+    end
+
+    it 'creates a pipeline with the expected jobs' do
+      expect(build_names).to include('gemnasium-python-dependency_scanning')
+    end
+
+    include_examples 'predefined image suffix'
+  end
+end
+
+RSpec.shared_examples 'predefined image suffix' do
+  it 'sets the image suffix as expected' do
+    pipeline.builds.each do |build|
+      expect(build.image.name).to end_with('$DS_IMAGE_SUFFIX')
+      expect(String(build.variables.to_hash['DS_IMAGE_SUFFIX'])).to eql(expected_image_suffix)
+    end
+  end
+end
+
+RSpec.shared_examples 'DS_REMEDIATE default value' do |expected|
+  context 'project supported by gemnasium analyzer' do
+    let(:project) { create(:project, :custom_repo, files: { 'yarn.lock' => '' }) }
+
+    it 'sets default value for DS_REMEDIATE' do
+      build = pipeline.builds.first
+      expect(String(build.variables.to_hash['DS_REMEDIATE'])).to eql(expected)
+    end
+  end
+end
+
+RSpec.describe 'Dependency-Scanning.gitlab-ci.yml', feature_category: :continuous_integration do
+  include Ci::PipelineMessageHelpers
+
   subject(:template) { Gitlab::Template::GitlabCiYmlTemplate.find('Dependency-Scanning') }
 
   describe 'the created pipeline' do
     let(:default_branch) { 'master' }
     let(:files) { { 'README.txt' => '' } }
     let(:project) { create(:project, :custom_repo, files: files) }
-    let(:user) { project.owner }
+    let(:user) { project.first_owner }
     let(:service) { Ci::CreatePipelineService.new(project, user, ref: 'master') }
-    let(:pipeline) { service.execute!(:push).payload }
+    let(:pipeline) { service.execute(:push).payload }
     let(:build_names) { pipeline.builds.pluck(:name) }
 
     before do
@@ -24,7 +133,8 @@ RSpec.describe 'Dependency-Scanning.gitlab-ci.yml' do
 
     context 'when project has no license' do
       it 'includes no jobs' do
-        expect { pipeline }.to raise_error(Ci::CreatePipelineService::CreateError)
+        expect(build_names).to be_empty
+        expect(pipeline.errors.full_messages).to match_array([sanitize_message(Ci::Pipeline.rules_failure_message)])
       end
     end
 
@@ -41,7 +151,8 @@ RSpec.describe 'Dependency-Scanning.gitlab-ci.yml' do
         end
 
         it 'includes no jobs' do
-          expect { pipeline }.to raise_error(Ci::CreatePipelineService::CreateError)
+          expect(build_names).to be_empty
+          expect(pipeline.errors.full_messages).to match_array([sanitize_message(Ci::Pipeline.rules_failure_message)])
         end
       end
 
@@ -52,15 +163,13 @@ RSpec.describe 'Dependency-Scanning.gitlab-ci.yml' do
           using RSpec::Parameterized::TableSyntax
 
           where(:case_name, :excluded_analyzers, :included_build_names) do
-            'nothing'          | []                                                    | %w(gemnasium-dependency_scanning gemnasium-maven-dependency_scanning gemnasium-python-dependency_scanning bundler-audit-dependency_scanning retire-js-dependency_scanning)
-            'gemnasium'        | %w(gemnasium)                                         | %w(gemnasium-maven-dependency_scanning gemnasium-python-dependency_scanning bundler-audit-dependency_scanning retire-js-dependency_scanning)
-            'gemnasium-maven'  | %w(gemnasium-maven)                                   | %w(gemnasium-dependency_scanning gemnasium-python-dependency_scanning bundler-audit-dependency_scanning retire-js-dependency_scanning)
-            'gemnasium-python' | %w(gemnasium-python)                                  | %w(gemnasium-dependency_scanning gemnasium-maven-dependency_scanning bundler-audit-dependency_scanning retire-js-dependency_scanning)
-            'bundler-audit'    | %w(bundler-audit)                                     | %w(gemnasium-dependency_scanning gemnasium-maven-dependency_scanning gemnasium-python-dependency_scanning retire-js-dependency_scanning)
-            'retire.js'        | %w(retire.js)                                         | %w(gemnasium-dependency_scanning gemnasium-maven-dependency_scanning gemnasium-python-dependency_scanning bundler-audit-dependency_scanning)
-            'two'              | %w(gemnasium bundler-audit)                           | %w(gemnasium-maven-dependency_scanning gemnasium-python-dependency_scanning retire-js-dependency_scanning)
-            'three'            | %w(gemnasium-maven retire.js gemnasium)               | %w(gemnasium-python-dependency_scanning bundler-audit-dependency_scanning)
-            'four'             | %w(gemnasium-maven retire.js gemnasium bundler-audit) | %w(gemnasium-python-dependency_scanning)
+            'nothing'          | []                                                    | %w[gemnasium-dependency_scanning gemnasium-maven-dependency_scanning gemnasium-python-dependency_scanning]
+            'gemnasium'        | %w[gemnasium]                                         | %w[gemnasium-maven-dependency_scanning gemnasium-python-dependency_scanning]
+            'gemnasium-maven'  | %w[gemnasium-maven]                                   | %w[gemnasium-dependency_scanning gemnasium-python-dependency_scanning]
+            'gemnasium-python' | %w[gemnasium-python]                                  | %w[gemnasium-dependency_scanning gemnasium-maven-dependency_scanning]
+            'two'              | %w[gemnasium]                                         | %w[gemnasium-maven-dependency_scanning gemnasium-python-dependency_scanning]
+            'three'            | %w[gemnasium-maven gemnasium]                         | %w[gemnasium-python-dependency_scanning]
+            'four'             | %w[gemnasium-maven gemnasium]                         | %w[gemnasium-python-dependency_scanning]
           end
 
           with_them do
@@ -75,91 +184,31 @@ RSpec.describe 'Dependency-Scanning.gitlab-ci.yml' do
 
           context 'all analyzers excluded' do
             before do
-              create(:ci_variable, project: project, key: 'DS_EXCLUDED_ANALYZERS', value: 'gemnasium-maven, retire.js, gemnasium-python, gemnasium, bundler-audit')
+              create(:ci_variable, project: project, key: 'DS_EXCLUDED_ANALYZERS', value: 'gemnasium-maven, gemnasium-python, gemnasium')
             end
 
             it 'creates a pipeline excluding jobs from specified analyzers' do
-              expect { build_names }.to raise_error(Ci::CreatePipelineService::CreateError, %r(No stages / jobs for this pipeline.))
+              expect(build_names).to be_empty
+              expect(pipeline.errors.full_messages).to match_array([sanitize_message(Ci::Pipeline.rules_failure_message)])
             end
           end
         end
       end
 
-      context 'by default' do
-        describe 'language detection' do
-          using RSpec::Parameterized::TableSyntax
+      context 'by default', fips_mode: false do
+        let(:expected_image_suffix) { "" }
 
-          where(:case_name, :files, :include_build_names) do
-            'Go'                             | { 'go.sum' => '' }                        | %w(gemnasium-dependency_scanning)
-            'Java'                           | { 'pom.xml' => '' }                       | %w(gemnasium-maven-dependency_scanning)
-            'Java Gradle'                    | { 'build.gradle' => '' }                  | %w(gemnasium-maven-dependency_scanning)
-            'Java Gradle Kotlin DSL'         | { 'build.gradle.kts' => '' }              | %w(gemnasium-maven-dependency_scanning)
-            'Javascript'                     | { 'package.json' => '' }                  | %w(retire-js-dependency_scanning)
-            'Javascript package-lock.json'   | { 'package-lock.json' => '' }             | %w(gemnasium-dependency_scanning)
-            'Javascript yarn.lock'           | { 'yarn.lock' => '' }                     | %w(gemnasium-dependency_scanning)
-            'Javascript npm-shrinkwrap.json' | { 'npm-shrinkwrap.json' => '' }           | %w(gemnasium-dependency_scanning)
-            'Multiple languages'             | { 'pom.xml' => '', 'package.json' => '' } | %w(gemnasium-maven-dependency_scanning retire-js-dependency_scanning)
-            'NuGet'                          | { 'packages.lock.json' => '' }            | %w(gemnasium-dependency_scanning)
-            'Conan'                          | { 'conan.lock' => '' }                    | %w(gemnasium-dependency_scanning)
-            'PHP'                            | { 'composer.lock' => '' }                 | %w(gemnasium-dependency_scanning)
-            'Python requirements.txt'        | { 'requirements.txt' => '' }              | %w(gemnasium-python-dependency_scanning)
-            'Python requirements.pip'        | { 'requirements.pip' => '' }              | %w(gemnasium-python-dependency_scanning)
-            'Python Pipfile'                 | { 'Pipfile' => '' }                       | %w(gemnasium-python-dependency_scanning)
-            'Python requires.txt'            | { 'requires.txt' => '' }                  | %w(gemnasium-python-dependency_scanning)
-            'Python with setup.py'           | { 'setup.py' => '' }                      | %w(gemnasium-python-dependency_scanning)
-            'Ruby Gemfile.lock'              | { 'Gemfile.lock' => '' }                  | %w(bundler-audit-dependency_scanning gemnasium-dependency_scanning)
-            'Ruby gems.locked'               | { 'gems.locked' => '' }                   | %w(gemnasium-dependency_scanning)
-            'Scala'                          | { 'build.sbt' => '' }                     | %w(gemnasium-maven-dependency_scanning)
-          end
+        include_examples 'language detection'
+        include_examples 'PIP_REQUIREMENTS_FILE support'
+        include_examples 'DS_REMEDIATE default value', ""
+      end
 
-          with_them do
-            let(:project) { create(:project, :custom_repo, files: files_at_depth_x) }
+      context 'when FIPS mode is enabled', :fips_mode do
+        let(:expected_image_suffix) { "-fips" }
 
-            context 'with file at root' do
-              let(:files_at_depth_x) { files }
-
-              it 'creates a pipeline with the expected jobs' do
-                expect(build_names).to include(*include_build_names)
-              end
-            end
-
-            context 'with file at depth 1' do
-              # prepend a directory to files (e.g. convert go.sum to foo/go.sum)
-              let(:files_at_depth_x) { files.transform_keys { |k| "foo/#{k}"} }
-
-              it 'creates a pipeline with the expected jobs' do
-                expect(build_names).to include(*include_build_names)
-              end
-            end
-
-            context 'with file at depth 2' do
-              # prepend a directory to files (e.g. convert go.sum to foo/bar/go.sum)
-              let(:files_at_depth_x) { files.transform_keys { |k| "foo/bar/#{k}"} }
-
-              it 'creates a pipeline with the expected jobs' do
-                expect(build_names).to include(*include_build_names)
-              end
-            end
-
-            context 'with file at depth > 2' do
-              let(:files_at_depth_x) { files.transform_keys { |k| "foo/bar/baz/#{k}"} }
-
-              it 'includes no job' do
-                expect { pipeline }.to raise_error(Ci::CreatePipelineService::CreateError)
-              end
-            end
-          end
-        end
-
-        context 'when PIP_REQUIREMENTS_FILE is defined' do
-          before do
-            create(:ci_variable, project: project, key: 'PIP_REQUIREMENTS_FILE', value: '/some/path/requirements.txt')
-          end
-
-          it 'creates a pipeline with the expected jobs' do
-            expect(build_names).to include('gemnasium-python-dependency_scanning')
-          end
-        end
+        include_examples 'language detection'
+        include_examples 'PIP_REQUIREMENTS_FILE support'
+        include_examples 'DS_REMEDIATE default value', "false"
       end
     end
   end

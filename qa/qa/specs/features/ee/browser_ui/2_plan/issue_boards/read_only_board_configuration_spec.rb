@@ -1,8 +1,7 @@
 # frozen_string_literal: true
 
 module QA
-  # TODO: Remove :requires_admin meta when the `Runtime::Feature.enable` method call is removed
-  RSpec.describe 'Plan', :reliable, :requires_admin do
+  RSpec.describe 'Plan', :blocking, product_group: :project_management do
     describe 'Read-only board configuration' do
       let(:qa_user) do
         Resource::User.fabricate_or_use(Runtime::Env.gitlab_qa_username_1, Runtime::Env.gitlab_qa_password_1)
@@ -13,21 +12,17 @@ module QA
       end
 
       before do
-        Runtime::Feature.enable(:invite_members_group_modal, project: label_board_list.project)
-
         Flow::Login.sign_in
 
         label_board_list.project.add_member(qa_user, Resource::Members::AccessLevel::GUEST)
 
-        Page::Main::Login.perform do |login|
-          login.sign_out_and_sign_in_as user: qa_user
-        end
+        Flow::Login.sign_in(as: qa_user, skip_page_validation: true)
 
         label_board_list.project.visit!
-        Page::Project::Menu.perform(&:go_to_boards)
+        Page::Project::Menu.perform(&:go_to_issue_boards)
       end
 
-      it 'shows board configuration to user without edit permission', testcase: 'https://gitlab.com/gitlab-org/quality/testcases/-/issues/1687' do
+      it 'shows board configuration to user without edit permission', testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347959' do
         Page::Component::IssueBoard::Show.perform do |show|
           show.click_boards_config_button
 

@@ -2,11 +2,16 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Issues > Bulk edit issues' do
+RSpec.describe 'Issues > Bulk edit issues', feature_category: :team_planning do
+  include ListboxHelpers
+
   let_it_be(:user) { create(:user) }
   let_it_be(:group) { create(:group, :public) }
   let_it_be(:epic) { create(:epic, group: group) }
-  let_it_be(:iteration) { create(:iteration, group: group, title: "Iteration 1") }
+  let_it_be(:iteration) do
+    create(:iteration, iterations_cadence: create(:iterations_cadence, group: group), title: "Iteration 1")
+  end
+
   let_it_be(:project) { create(:project, :public, group: group) }
   let_it_be(:project_without_group) { create(:project, :public) }
 
@@ -72,8 +77,7 @@ RSpec.describe 'Issues > Bulk edit issues' do
       context 'to all issues' do
         before do
           check 'Select all'
-          click_button 'Select health status'
-          click_button 'On track'
+          select_from_listbox 'On track', from: 'Select health status'
           update_issues
         end
 
@@ -86,8 +90,7 @@ RSpec.describe 'Issues > Bulk edit issues' do
       context 'to an issue' do
         before do
           check issue1.title
-          click_button 'Select health status'
-          click_button 'At risk'
+          select_from_listbox 'At risk', from: 'Select health status'
           update_issues
         end
 
@@ -104,12 +107,13 @@ RSpec.describe 'Issues > Bulk edit issues' do
       before do
         enable_bulk_update(context)
       end
+
       context 'to all issues' do
         before do
           check 'Select all'
           click_button 'Select iteration'
           wait_for_requests
-          click_button 'Iteration 1'
+          select_listbox_item('Iteration 1')
           update_issues
         end
 
@@ -149,7 +153,7 @@ RSpec.describe 'Issues > Bulk edit issues' do
 
   shared_examples 'bulk edit health_status with insufficient permissions' do
     it 'cannot bulk assign health_status', :aggregate_failures do
-      expect(page).not_to have_button 'Edit issues'
+      expect(page).not_to have_button 'Bulk edit'
       expect(page).not_to have_unchecked_field 'Select all'
       expect(page).not_to have_unchecked_field issue1.title
     end
@@ -169,7 +173,7 @@ RSpec.describe 'Issues > Bulk edit issues' do
     context 'at group level' do
       before do
         # avoid raising QueryLimiting exception for bulk inserts
-        stub_const("::Gitlab::QueryLimiting::Transaction::THRESHOLD", 110)
+        allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(110)
       end
 
       it_behaves_like 'bulk edit option in sidebar', :group
@@ -214,14 +218,15 @@ RSpec.describe 'Issues > Bulk edit issues' do
   end
 
   def update_issues
-    click_button 'Update all'
+    click_button 'Update selected'
     wait_for_requests
   end
 
   def enable_bulk_update(context)
-    if context == :project
+    case context
+    when :project
       visit project_issues_path(project)
-    elsif context == :project_without_group
+    when :project_without_group
       visit project_issues_path(project_without_group)
     else
       visit issues_group_path(group)
@@ -229,6 +234,6 @@ RSpec.describe 'Issues > Bulk edit issues' do
 
     wait_for_requests
 
-    click_button 'Edit issues'
+    click_button 'Bulk edit'
   end
 end

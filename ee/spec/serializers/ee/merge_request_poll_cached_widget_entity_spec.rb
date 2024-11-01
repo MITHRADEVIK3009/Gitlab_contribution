@@ -11,16 +11,8 @@ RSpec.describe MergeRequestPollCachedWidgetEntity do
 
   subject { described_class.new(resource, request: request).as_json }
 
-  it 'includes docs path for merge trains' do
-    is_expected.to include(:merge_train_when_pipeline_succeeds_docs_path)
-  end
-
   it 'includes policy violation status' do
     is_expected.to include(:policy_violation)
-  end
-
-  it 'includes missing security scan types' do
-    is_expected.to include(:missing_security_scan_types)
   end
 
   context 'jira_associations' do
@@ -29,7 +21,6 @@ RSpec.describe MergeRequestPollCachedWidgetEntity do
 
       before do
         stub_licensed_features(jira_issues_integration: true, jira_issue_association_enforcement: true)
-        stub_feature_flags(jira_issue_association_on_merge_request: true)
       end
 
       it { is_expected.to include(:jira_associations) }
@@ -90,16 +81,11 @@ RSpec.describe MergeRequestPollCachedWidgetEntity do
     context 'when feature is NOT available' do
       using RSpec::Parameterized::TableSyntax
 
-      where(:licensed, :feature_flag) do
-        false | true
-        true  | false
-        false | false
-      end
+      where(licensed: [true, false])
 
       with_them do
         before do
           stub_licensed_features(jira_issue_association_enforcement: licensed)
-          stub_feature_flags(jira_issue_association_on_merge_request: feature_flag)
         end
 
         it { is_expected.not_to include(:jira_associations) }

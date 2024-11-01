@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe ProjectMirrorEntity do
+RSpec.describe ProjectMirrorEntity, feature_category: :source_code_management do
   subject(:entity) { described_class.new(project).as_json.deep_symbolize_keys }
 
   describe 'pull mirror' do
@@ -33,7 +33,8 @@ RSpec.describe ProjectMirrorEntity do
             ssh_known_hosts_verified_by_id: nil,
             ssh_public_key: nil
           },
-          remote_mirrors_attributes: []
+          remote_mirrors_attributes: [],
+          mirror_branch_regex: project.mirror_branch_regex
         )
       end
 
@@ -45,7 +46,7 @@ RSpec.describe ProjectMirrorEntity do
     context 'SSH public-key authentication' do
       before do
         project.import_url = "ssh://example.com"
-        import_data.update!(auth_method: 'ssh_public_key', ssh_known_hosts: "example.com #{SSHKeygen.generate}")
+        import_data.update!(auth_method: 'ssh_public_key', ssh_known_hosts: "example.com #{SSHData::PrivateKey::RSA.generate(3072).public_key.openssh}")
       end
 
       it 'represents the pull mirror' do
@@ -67,7 +68,8 @@ RSpec.describe ProjectMirrorEntity do
             ssh_known_hosts_verified_by_id: import_data.ssh_known_hosts_verified_by_id,
             ssh_public_key: import_data.ssh_public_key
           },
-          remote_mirrors_attributes: []
+          remote_mirrors_attributes: [],
+          mirror_branch_regex: project.mirror_branch_regex
         )
       end
     end

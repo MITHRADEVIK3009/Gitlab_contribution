@@ -5,10 +5,12 @@ module Gitlab
     module Migrations
       module Observers
         class MigrationObserver
-          attr_reader :connection
+          attr_reader :connection, :observation, :output_dir
 
-          def initialize
-            @connection = ActiveRecord::Base.connection
+          def initialize(observation, output_dir, connection)
+            @connection = connection
+            @observation = observation
+            @output_dir = output_dir
           end
 
           def before
@@ -19,7 +21,7 @@ module Gitlab
             # implement in subclass
           end
 
-          def record(observation)
+          def record
             raise NotImplementedError, 'implement in subclass'
           end
         end

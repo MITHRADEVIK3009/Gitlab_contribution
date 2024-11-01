@@ -2,9 +2,9 @@
 
 require 'spec_helper'
 
-RSpec.describe MergeRequests::RefreshService do
+RSpec.describe MergeRequests::RefreshService, feature_category: :code_review_workflow do
   include ProjectForksHelper
-  include ProjectHelpers
+  include UserHelpers
 
   let(:group) { create(:group) }
   let(:project) { create(:project, :repository, namespace: group, approvals_before_merge: 1, reset_approvals_on_push: true) }
@@ -55,7 +55,7 @@ RSpec.describe MergeRequests::RefreshService do
     end
 
     context 'when branch is deleted' do
-      let(:newrev) { Gitlab::Git::BLANK_SHA }
+      let(:newrev) { Gitlab::Git::SHA1_BLANK_SHA }
 
       it 'does not check merge train status' do
         expect(MergeTrains::CheckStatusService).not_to receive(:new)
@@ -105,12 +105,14 @@ RSpec.describe MergeRequests::RefreshService do
 
             context 'when on the merge train' do
               let(:merge_request) do
-                create(:merge_request,
-                   :on_train,
-                   source_project: project,
-                   source_branch: source_branch,
-                   target_branch: 'master',
-                   target_project: project)
+                create(
+                  :merge_request,
+                  :on_train,
+                  source_project: project,
+                  source_branch: source_branch,
+                  target_branch: 'master',
+                  target_project: project
+                )
               end
 
               it_behaves_like 'does not refresh the code owner rules'
@@ -124,13 +126,13 @@ RSpec.describe MergeRequests::RefreshService do
           end
 
           context 'when the branch is deleted' do
-            let(:newrev) { Gitlab::Git::BLANK_SHA }
+            let(:newrev) { Gitlab::Git::SHA1_BLANK_SHA }
 
             it_behaves_like 'does not refresh the code owner rules'
           end
 
           context 'when the branch is created' do
-            let(:oldrev) { Gitlab::Git::BLANK_SHA }
+            let(:oldrev) { Gitlab::Git::SHA1_BLANK_SHA }
 
             it_behaves_like 'does not refresh the code owner rules'
           end
@@ -150,13 +152,176 @@ RSpec.describe MergeRequests::RefreshService do
       end
     end
 
+    describe '#trigger_suggested_reviewers_fetch' do
+      using RSpec::Parameterized::TableSyntax
+
+      where(:project_can_suggest, :merge_request_can_suggest, :triggered) do
+        true  | true  | true
+        true  | false | false
+        false | true  | false
+        false | false | false
+      end
+
+      with_them do
+        before do
+          allow(project).to receive(:can_suggest_reviewers?).and_return(project_can_suggest)
+
+          allow(merge_request).to receive(:can_suggest_reviewers?).and_return(merge_request_can_suggest)
+          allow(service).to receive(:merge_requests_for_source_branch).and_return([merge_request])
+        end
+
+        it do
+          if triggered
+            expect(::MergeRequests::FetchSuggestedReviewersWorker).to receive(:perform_async).with(merge_request.id)
+          else
+            expect(::MergeRequests::FetchSuggestedReviewersWorker).not_to receive(:perform_async).with(merge_request.id)
+          end
+
+          subject
+        end
+      end
+    end
+
+    describe '#sync_any_merge_request_approval_rules' do
+      let(:irrelevant_merge_request) { another_merge_request }
+      let(:relevant_merge_request) { merge_request }
+
+      let!(:any_merge_request_approval_rule) do
+        create(:report_approver_rule, :any_merge_request, merge_request: relevant_merge_request)
+      end
+
+      it 'enqueues SyncAnyMergeRequestApprovalRulesWorker' do
+        expect(Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker).to(
+          receive(:perform_async).with(relevant_merge_request.id)
+        )
+        expect(Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker).not_to(
+          receive(:perform_async).with(irrelevant_merge_request.id)
+        )
+
+        subject
+      end
+
+      context 'without any_merge_request rule' do
+        let!(:any_merge_request_approval_rule) { nil }
+
+        it 'enqueues SyncAnyMergeRequestApprovalRulesWorker' do
+          expect(Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker).not_to receive(:perform_async)
+
+          subject
+        end
+      end
+    end
+
+    describe '#sync_unenforceable_approval_rules' do
+      shared_examples 'it enqueues the UnenforceablePolicyRulesNotificationWorker' do
+        it 'enqueues the expected UnenforceablePolicyRulesNotificationWorker' do
+          expect(Security::UnenforceablePolicyRulesNotificationWorker).to(
+            receive(:perform_async).with(merge_request.id)
+          )
+
+          subject
+        end
+      end
+
+      shared_examples 'it does not enqueue the UnenforceablePolicyRulesNotificationWorker' do
+        it 'does not enqueue the UnenforceablePolicyRulesNotificationWorker' do
+          expect(Security::UnenforceablePolicyRulesNotificationWorker).not_to(
+            receive(:perform_async).with(merge_request.id)
+          )
+
+          subject
+        end
+      end
+
+      context 'when the merge request has no pipeline' do
+        let(:merge_request) do
+          create(:merge_request,
+            source_project: project,
+            source_branch: source_branch,
+            target_branch: 'master',
+            target_project: project)
+        end
+
+        it_behaves_like 'it enqueues the UnenforceablePolicyRulesNotificationWorker'
+      end
+
+      context 'when the merge request has a pipeline' do
+        let(:merge_request) do
+          create(:merge_request,
+            :with_head_pipeline,
+            source_project: project,
+            source_branch: source_branch,
+            target_branch: 'master',
+            target_project: project)
+        end
+
+        it_behaves_like 'it does not enqueue the UnenforceablePolicyRulesNotificationWorker'
+      end
+
+      context 'when the merge request is created for a different source branch' do
+        let(:merge_request) do
+          create(:merge_request,
+            source_project: project,
+            source_branch: 'feature',
+            target_branch: 'master',
+            target_project: project
+          )
+        end
+
+        it_behaves_like 'it does not enqueue the UnenforceablePolicyRulesNotificationWorker'
+      end
+    end
+
+    describe '#sync_preexisting_states_approval_rules' do
+      let(:irrelevant_merge_request) { another_merge_request }
+      let(:relevant_merge_request) { merge_request }
+
+      let!(:scan_finding_rule) do
+        create(:report_approver_rule, :scan_finding, merge_request: relevant_merge_request)
+      end
+
+      it 'enqueues SyncPreexistingStatesApprovalRulesWorker' do
+        expect(Security::ScanResultPolicies::SyncPreexistingStatesApprovalRulesWorker).to(
+          receive(:perform_async).with(relevant_merge_request.id)
+        )
+        expect(Security::ScanResultPolicies::SyncPreexistingStatesApprovalRulesWorker).not_to(
+          receive(:perform_async).with(irrelevant_merge_request.id)
+        )
+
+        subject
+      end
+
+      context 'with license_finding rule' do
+        let!(:license_finding_rule) do
+          create(:report_approver_rule, :license_scanning, merge_request: relevant_merge_request)
+        end
+
+        it 'enqueues SyncPreexistingStatesApprovalRulesWorker' do
+          expect(Security::ScanResultPolicies::SyncPreexistingStatesApprovalRulesWorker).to(
+            receive(:perform_async).with(relevant_merge_request.id)
+          )
+
+          subject
+        end
+      end
+
+      context 'without scan_finding rule' do
+        let!(:scan_finding_rule) { nil }
+
+        it 'does not enqueue SyncPreexistingStatesApprovalRulesWorker' do
+          expect(Security::ScanResultPolicies::SyncPreexistingStatesApprovalRulesWorker).not_to receive(:perform_async)
+
+          subject
+        end
+      end
+    end
+
     describe '#update_approvers_for_source_branch_merge_requests' do
       let(:owner) { create(:user, username: 'default-codeowner') }
       let(:current_user) { merge_request.author }
       let(:service) { described_class.new(project: project, current_user: current_user) }
       let(:enable_code_owner) { true }
       let(:enable_report_approver_rules) { true }
-      let(:todo_service) { double(:todo_service, add_merge_request_approvers: true) }
       let(:notification_service) { double(:notification_service) }
 
       before do
@@ -166,7 +331,6 @@ RSpec.describe MergeRequests::RefreshService do
         allow(service).to receive(:mark_pending_todos_done)
         allow(service).to receive(:notify_about_push)
         allow(service).to receive(:execute_hooks)
-        allow(service).to receive(:todo_service).and_return(todo_service)
         allow(service).to receive(:notification_service).and_return(notification_service)
 
         group.add_maintainer(fork_user)
@@ -215,7 +379,7 @@ RSpec.describe MergeRequests::RefreshService do
           end
 
           it_behaves_like 'creates an approval rule based on current diff' do
-            let(:approval_rules_size) { 7 }
+            let(:approval_rules_size) { 9 }
           end
         end
       end
@@ -251,7 +415,7 @@ RSpec.describe MergeRequests::RefreshService do
 
         it 'refreshes the report_approver rules for all relevant merge requests' do
           relevant_merge_requests.each do |merge_request|
-            expect_next_instance_of(::MergeRequests::SyncReportApproverApprovalRules, merge_request) do |service|
+            expect_next_instance_of(::MergeRequests::SyncReportApproverApprovalRules, merge_request, current_user) do |service|
               expect(service).to receive(:execute)
             end
           end
@@ -263,6 +427,7 @@ RSpec.describe MergeRequests::RefreshService do
 
     describe 'Pipelines for merge requests', :sidekiq_inline do
       let(:service) { described_class.new(project: project, current_user: current_user) }
+      let(:project) { create(:project, :repository, namespace: group, reset_approvals_on_push: true) }
       let(:current_user) { merge_request.author }
 
       let(:config) do
@@ -277,7 +442,7 @@ RSpec.describe MergeRequests::RefreshService do
 
       before do
         project.add_developer(current_user)
-        project.update(merge_pipelines_enabled: true)
+        project.update!(merge_pipelines_enabled: true)
         stub_licensed_features(merge_pipelines: true)
         stub_ci_pipeline_yaml_file(YAML.dump(config))
       end
@@ -332,14 +497,14 @@ RSpec.describe MergeRequests::RefreshService do
       before do
         group.add_owner(user)
 
-        merge_request.approvals.create(user_id: user.id)
-        forked_merge_request.approvals.create(user_id: user.id)
+        merge_request.approvals.create!(user_id: user.id)
+        forked_merge_request.approvals.create!(user_id: user.id)
 
         project.add_developer(approver)
 
         perform_enqueued_jobs do
-          merge_request.update(approver_ids: [approver].map(&:id).join(','))
-          forked_merge_request.update(approver_ids: [approver].map(&:id).join(','))
+          merge_request.update!(approver_ids: [approver].map(&:id).join(','))
+          forked_merge_request.update!(approver_ids: [approver].map(&:id).join(','))
         end
       end
 
@@ -355,14 +520,45 @@ RSpec.describe MergeRequests::RefreshService do
           allow(NotificationService).to receive(:new) { notification_service }
         end
 
-        it 'resets approvals' do
+        it 'resets approvals and does not create approval todos for regular and for merge request' do
           service.execute(oldrev, newrev, 'refs/heads/master')
           reload_mrs
 
           expect(merge_request.approvals).to be_empty
           expect(forked_merge_request.approvals).not_to be_empty
-          expect(approval_todos(merge_request).map(&:user)).to contain_exactly(approver)
+          expect(approval_todos(merge_request).map(&:user)).to be_empty
           expect(approval_todos(forked_merge_request)).to be_empty
+        end
+
+        context "in the time it takes to reset approvals" do
+          before do
+            allow(MergeRequestResetApprovalsWorker).to receive(:perform_in).and_return(nil)
+            # Running the approval refresh service would normally run this worker and remove
+            # the flag after 10 seconds, but in our test environment "perform_in" happens
+            # instantly... so for testing we're just simulating a long run by returning nil
+
+            service.execute(oldrev, newrev, 'refs/heads/master')
+          end
+
+          it "prevents merging" do
+            expect(merge_request.approval_state.temporarily_unapproved?).to be_truthy
+          end
+
+          it "removes the unmergeable flag after the allotted time" do
+            merge_request.approval_state.expire_unapproved_key!
+
+            expect(merge_request.approval_state.temporarily_unapproved?).to be_falsey
+          end
+        end
+
+        context "with a merge request on a merge train" do
+          before do
+            allow_any_instance_of(MergeRequest).to receive(:merge_train_car).and_return(true)
+          end
+
+          it "does not add an umergeable flag" do
+            expect(merge_request.approval_state.temporarily_unapproved?).to be_falsey
+          end
         end
       end
 
@@ -392,13 +588,13 @@ RSpec.describe MergeRequests::RefreshService do
         end
 
         context 'open fork merge request' do
-          it 'resets approvals', :sidekiq_might_not_need_inline do
+          it 'resets approvals and does not create approval todo in fork', :sidekiq_might_not_need_inline do
             refresh
 
             expect(merge_request.approvals).not_to be_empty
             expect(forked_merge_request.approvals).to be_empty
             expect(approval_todos(merge_request)).to be_empty
-            expect(approval_todos(forked_merge_request).map(&:user)).to contain_exactly(approver)
+            expect(approval_todos(forked_merge_request)).to be_empty
           end
         end
 
@@ -436,7 +632,7 @@ RSpec.describe MergeRequests::RefreshService do
 
       context 'push to origin repo target branch after fork project was removed' do
         before do
-          forked_project.destroy
+          forked_project.destroy!
           service.execute(oldrev, newrev, 'refs/heads/feature')
           reload_mrs
         end
@@ -452,21 +648,21 @@ RSpec.describe MergeRequests::RefreshService do
       context 'resetting approvals if they are enabled', :sidekiq_inline do
         context 'when approvals_before_merge is disabled' do
           before do
-            project.update(approvals_before_merge: 0)
+            project.update!(approvals_before_merge: 0)
             allow(service).to receive(:execute_hooks)
             service.execute(oldrev, newrev, 'refs/heads/master')
             reload_mrs
           end
 
-          it 'resets approvals' do
+          it 'resets approvals and does not create approval todo for approver' do
             expect(merge_request.approvals).to be_empty
-            expect(approval_todos(merge_request).map(&:user)).to contain_exactly(approver)
+            expect(approval_todos(merge_request)).to be_empty
           end
         end
 
         context 'when reset_approvals_on_push is disabled' do
           before do
-            project.update(reset_approvals_on_push: false)
+            project.update!(reset_approvals_on_push: false)
             allow(service).to receive(:execute_hooks)
             service.execute(oldrev, newrev, 'refs/heads/master')
             reload_mrs
@@ -476,11 +672,43 @@ RSpec.describe MergeRequests::RefreshService do
             expect(merge_request.approvals).not_to be_empty
             expect(approval_todos(merge_request)).to be_empty
           end
+
+          context 'when enforced by policy' do
+            let(:configuration) { create(:security_orchestration_policy_configuration) }
+
+            let(:scan_result_policy_read) do
+              create(
+                :scan_result_policy_read,
+                :remove_approvals_with_new_commit,
+                security_orchestration_policy_configuration: configuration,
+                project: project)
+            end
+
+            let!(:violation) do
+              create(
+                :scan_result_policy_violation,
+                merge_request: merge_request,
+                scan_result_policy_read: scan_result_policy_read)
+            end
+
+            let!(:approval_rule) do
+              create(
+                :report_approver_rule,
+                merge_request: merge_request,
+                scan_result_policy_read: scan_result_policy_read)
+            end
+
+            it 'resets approvals' do
+              service.execute(oldrev, newrev, 'refs/heads/master')
+
+              expect(merge_request.approvals).to be_empty
+            end
+          end
         end
 
         context 'when the rebase_commit_sha on the MR matches the pushed SHA' do
           before do
-            merge_request.update(rebase_commit_sha: newrev)
+            merge_request.update!(rebase_commit_sha: newrev)
             allow(service).to receive(:execute_hooks)
             service.execute(oldrev, newrev, 'refs/heads/master')
             reload_mrs
@@ -516,7 +744,7 @@ RSpec.describe MergeRequests::RefreshService do
 
             it 'resets the approvals' do
               expect(merge_request.approvals).to be_empty
-              expect(approval_todos(merge_request).map(&:user)).to contain_exactly(approver)
+              expect(approval_todos(merge_request)).to be_empty
             end
           end
         end
@@ -535,21 +763,28 @@ RSpec.describe MergeRequests::RefreshService do
     let_it_be(:user) { create(:user) }
 
     let_it_be(:merge_request, refind: true) do
-      create(:merge_request,
-             author: author,
-             source_project: project,
-             source_branch: 'feature',
-             target_branch: 'master',
-             target_project: project,
-             auto_merge_enabled: true,
-             merge_user: user)
+      create(
+        :merge_request,
+        author: author,
+        source_project: project,
+        source_branch: 'feature',
+        target_branch: 'master',
+        target_project: project,
+        auto_merge_enabled: true,
+        merge_user: user
+      )
     end
 
     let_it_be(:newrev) do
       project
         .repository
-        .create_file(user, 'test1.txt', 'Test data',
-                     message: 'Test commit', branch_name: 'master')
+        .create_file(
+          user,
+          'test1.txt',
+          'Test data',
+          message: 'Test commit',
+          branch_name: 'master'
+        )
     end
 
     let_it_be(:oldrev) do
@@ -569,18 +804,26 @@ RSpec.describe MergeRequests::RefreshService do
       merge_request.reload
     end
 
+    context 'with add to merge train when checks pass strategy' do
+      let(:auto_merge_strategy) do
+        AutoMergeService::STRATEGY_ADD_TO_MERGE_TRAIN_WHEN_CHECKS_PASS
+      end
+
+      it_behaves_like 'maintained merge requests for auto merges'
+    end
+
     context 'with add to merge train when pipeline succeeds strategy' do
       let(:auto_merge_strategy) do
         AutoMergeService::STRATEGY_ADD_TO_MERGE_TRAIN_WHEN_PIPELINE_SUCCEEDS
       end
 
-      it_behaves_like 'maintained merge requests for MWPS'
+      it_behaves_like 'maintained merge requests for auto merges'
     end
 
     context 'with merge train strategy' do
       let(:auto_merge_strategy) { AutoMergeService::STRATEGY_MERGE_TRAIN }
 
-      it_behaves_like 'maintained merge requests for MWPS'
+      it_behaves_like 'maintained merge requests for auto merges'
     end
   end
 end

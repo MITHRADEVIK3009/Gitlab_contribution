@@ -1,0 +1,27 @@
+# frozen_string_literal: true
+
+module EE
+  module Ci
+    module JobArtifacts
+      module CreateService
+        extend ::Gitlab::Utils::Override
+
+        METRICS_REPORT_UPLOAD_EVENT_NAME = 'i_testing_metrics_report_artifact_uploaders'
+
+        override :track_artifact_uploader
+        def track_artifact_uploader(artifact)
+          super
+
+          if artifact.file_type == 'metrics'
+            track_usage_event(METRICS_REPORT_UPLOAD_EVENT_NAME, job.user_id)
+          elsif ::Feature.enabled?(:enable_adherence_check_for_scanners, project) &&
+              artifact.file_type == 'sast' &&
+              artifact.job.pipeline.ref == artifact.project.default_branch
+            ::ComplianceManagement::Standards::Gitlab::SastWorker
+              .perform_async({ 'project_id' => project.id, 'user_id' => job.user_id })
+          end
+        end
+      end
+    end
+  end
+end

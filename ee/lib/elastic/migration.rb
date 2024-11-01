@@ -4,6 +4,7 @@ module Elastic
   class Migration
     include Elastic::MigrationOptions
     include Elastic::MigrationState
+    include Gitlab::Loggable
 
     attr_reader :version
 
@@ -41,18 +42,28 @@ module Elastic
       Elastic::DataMigrationService[version]
     end
 
-    def fail_migration_halt_error!(retry_attempt: 0)
-      log "Halting migration on retry_attempt #{retry_attempt}"
+    def fail_migration_halt_error!(options = {})
+      log "Halting migration with #{options}"
 
-      migration_record.halt!(retry_attempt: retry_attempt)
+      migration_record.fail(options)
     end
 
-    def log(message)
-      logger.info "[Elastic::Migration: #{self.version}] #{message}"
+    def log(message, payload = {})
+      logger.info(build_structured_payload(
+        **payload.merge(message: "[Elastic::Migration: #{self.version}] #{message}")
+      ))
     end
 
-    def log_raise(message)
-      logger.error "[Elastic::Migration: #{self.version}] #{message}"
+    def log_warn(message, payload = {})
+      logger.warn(build_structured_payload(
+        **payload.merge(message: "[Elastic::Migration: #{self.version}] #{message}")
+      ))
+    end
+
+    def log_raise(message, payload = {})
+      logger.error(build_structured_payload(
+        **payload.merge(message: "[Elastic::Migration: #{self.version}] #{message}")
+      ))
       raise message
     end
 

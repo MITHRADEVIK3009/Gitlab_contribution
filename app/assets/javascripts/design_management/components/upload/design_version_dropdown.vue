@@ -1,17 +1,26 @@
 <script>
-import { GlDropdown, GlDropdownItem, GlSprintf } from '@gitlab/ui';
+import { GlAvatar, GlCollapsibleListbox } from '@gitlab/ui';
+import defaultAvatarUrl from 'images/no_avatar.png';
 import { __, sprintf } from '~/locale';
+import TimeAgo from '~/vue_shared/components/time_ago_tooltip.vue';
 import allVersionsMixin from '../../mixins/all_versions';
 import { findVersionId } from '../../utils/design_management_utils';
 
 export default {
   components: {
-    GlDropdown,
-    GlDropdownItem,
-    GlSprintf,
+    GlAvatar,
+    GlCollapsibleListbox,
+    TimeAgo,
   },
   mixins: [allVersionsMixin],
   computed: {
+    allVersionsList() {
+      return this.allVersions.map(({ id, ...item }, index) => ({
+        value: id,
+        index,
+        ...item,
+      }));
+    },
     queryVersion() {
       return this.$route.query.version;
     },
@@ -26,17 +35,11 @@ export default {
       // then return the latest version (index 0)
       return idx !== -1 ? idx : 0;
     },
-    currentVersionId() {
-      if (this.queryVersion) return this.queryVersion;
-
-      const currentVersion = this.allVersions[this.currentVersionIdx];
-      return this.findVersionId(currentVersion.id);
-    },
     dropdownText() {
       if (this.isLatestVersion) {
         return __('Showing latest version');
       }
-      // allVersions is sorted in reverse chronological order (latest first)
+      // allVersions is sorted in reverse chronological order (the latest first)
       const currentVersionNumber = this.allVersions.length - this.currentVersionIdx;
 
       return sprintf(__('Showing version #%{versionNumber}'), {
@@ -52,30 +55,49 @@ export default {
         query: { version: this.findVersionId(versionId) },
       });
     },
-    versionText(versionId) {
-      if (this.findVersionId(versionId) === this.latestVersionId) {
-        return __('Version %{versionNumber} (latest)');
-      }
-      return __('Version %{versionNumber}');
+    versionText(item) {
+      const versionNumber = this.allVersions.length - item.index;
+      const message =
+        this.findVersionId(item.value) === this.latestVersionId
+          ? __('Version %{versionNumber} (latest)')
+          : __('Version %{versionNumber}');
+      return sprintf(message, { versionNumber });
+    },
+    getAvatarUrl(version) {
+      return version?.author?.avatarUrl || defaultAvatarUrl;
+    },
+    getAuthorName(author) {
+      return author?.name;
     },
   },
 };
 </script>
 
 <template>
-  <gl-dropdown :text="dropdownText" size="small">
-    <gl-dropdown-item
-      v-for="(version, index) in allVersions"
-      :key="version.id"
-      :is-check-item="true"
-      :is-checked="findVersionId(version.id) === currentVersionId"
-      @click="routeToVersion(version.id)"
-    >
-      <gl-sprintf :message="versionText(version.id)">
-        <template #versionNumber>
-          {{ allVersions.length - index }}
-        </template>
-      </gl-sprintf>
-    </gl-dropdown-item>
-  </gl-dropdown>
+  <gl-collapsible-listbox
+    is-check-centered
+    :items="allVersionsList"
+    :toggle-text="dropdownText"
+    :selected="designsVersion"
+    size="small"
+    @select="routeToVersion"
+  >
+    <template #list-item="{ item }">
+      <span class="gl-flex gl-items-center gl-gap-3">
+        <gl-avatar
+          :alt="getAuthorName(item.author)"
+          :size="32"
+          :src="getAvatarUrl(item)"
+          class="gl-self-start"
+        />
+        <span class="gl-flex gl-flex-col">
+          <span class="gl-font-bold">{{ versionText(item) }}</span>
+          <span v-if="item.author" class="gl-mt-1 gl-text-sm gl-text-subtle">
+            <span class="gl-block">{{ getAuthorName(item.author) }}</span>
+            <time-ago v-if="item.createdAt" :time="item.createdAt" tooltip-placement="bottom" />
+          </span>
+        </span>
+      </span>
+    </template>
+  </gl-collapsible-listbox>
 </template>

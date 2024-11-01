@@ -1,40 +1,47 @@
 import { GlButton } from '@gitlab/ui';
-import { createLocalVue, shallowMount } from '@vue/test-utils';
+import Vue, { nextTick } from 'vue';
+import VueApollo from 'vue-apollo';
 import VueRouter from 'vue-router';
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
+import createMockApollo from 'helpers/mock_apollo_helper';
+import waitForPromises from 'helpers/wait_for_promises';
+import permissionsQuery from 'shared_queries/design_management/design_permissions.query.graphql';
 import DeleteButton from '~/design_management/components/delete_button.vue';
+import DesignTodoButton from '~/design_management/components/design_todo_button.vue';
 import Toolbar from '~/design_management/components/toolbar/index.vue';
-import { DESIGNS_ROUTE_NAME } from '~/design_management/router/constants';
+import CloseButton from '~/design_management/components/toolbar/close_button.vue';
+import { getPermissionsQueryResponse } from '../../mock_data/apollo_mock';
+import design from '../../mock_data/design';
 
-const localVue = createLocalVue();
-localVue.use(VueRouter);
+Vue.use(VueRouter);
+Vue.use(VueApollo);
 const router = new VueRouter();
-
-const RouterLinkStub = {
-  props: {
-    to: {
-      type: Object,
-    },
-  },
-  render(createElement) {
-    return createElement('a', {}, this.$slots.default);
-  },
-};
 
 describe('Design management toolbar component', () => {
   let wrapper;
 
-  function createComponent(isLoading = false, createDesign = true, props) {
+  // eslint-disable-next-line max-params
+  function createComponent(isLoading = false, createDesign = true, props, isLoggedIn = true) {
+    if (isLoggedIn) {
+      window.gon.current_user_id = 1;
+    }
+
     const updatedAt = new Date();
     updatedAt.setHours(updatedAt.getHours() - 1);
 
-    wrapper = shallowMount(Toolbar, {
-      localVue,
+    const mockApollo = createMockApollo([
+      [permissionsQuery, jest.fn().mockResolvedValue(getPermissionsQueryResponse(createDesign))],
+    ]);
+
+    wrapper = shallowMountExtended(Toolbar, {
+      apolloProvider: mockApollo,
       router,
       propsData: {
         id: '1',
         isLatestVersion: true,
         isLoading,
         isDeleting: false,
+        design,
         filename: 'test.jpg',
         updatedAt: updatedAt.toString(),
         updatedBy: {
@@ -43,83 +50,95 @@ describe('Design management toolbar component', () => {
         image: '/-/designs/306/7f747adcd4693afadbe968d7ba7d983349b9012d',
         ...props,
       },
-      stubs: {
-        'router-link': RouterLinkStub,
-      },
-    });
-
-    wrapper.setData({
-      permissions: {
-        createDesign,
-      },
     });
   }
 
-  afterEach(() => {
-    wrapper.destroy();
-  });
-
-  it('renders design and updated data', () => {
+  it('renders design and updated data', async () => {
     createComponent();
 
-    return wrapper.vm.$nextTick().then(() => {
-      expect(wrapper.element).toMatchSnapshot();
-    });
+    await waitForPromises();
+
+    expect(wrapper.element).toMatchSnapshot();
   });
 
-  it('links back to designs list', () => {
+  it('renders issue title', async () => {
     createComponent();
 
-    return wrapper.vm.$nextTick().then(() => {
-      const link = wrapper.find('a');
+    await waitForPromises();
 
-      expect(link.props('to')).toEqual({
-        name: DESIGNS_ROUTE_NAME,
-        query: {
-          version: undefined,
-        },
-      });
-    });
+    expect(wrapper.find('h2').text()).toContain(design.issue.title);
   });
 
-  it('renders delete button on latest designs version with logged in user', () => {
+  it('renders close button', async () => {
     createComponent();
 
-    return wrapper.vm.$nextTick().then(() => {
-      expect(wrapper.find(DeleteButton).exists()).toBe(true);
-    });
+    await waitForPromises();
+    expect(wrapper.findComponent(CloseButton).exists()).toBe(true);
   });
 
-  it('does not render delete button on non-latest version', () => {
+  it('renders delete button on latest designs version with logged in user', async () => {
+    createComponent();
+
+    await waitForPromises();
+
+    expect(wrapper.findComponent(DeleteButton).exists()).toBe(true);
+  });
+
+  it('does not render delete button on non-latest version', async () => {
     createComponent(false, true, { isLatestVersion: false });
 
-    return wrapper.vm.$nextTick().then(() => {
-      expect(wrapper.find(DeleteButton).exists()).toBe(false);
-    });
+    await waitForPromises();
+
+    expect(wrapper.findComponent(DeleteButton).exists()).toBe(false);
   });
 
-  it('does not render delete button when user is not logged in', () => {
+  it('does not render delete button when user is not logged in', async () => {
     createComponent(false, false);
 
-    return wrapper.vm.$nextTick().then(() => {
-      expect(wrapper.find(DeleteButton).exists()).toBe(false);
-    });
+    await waitForPromises();
+
+    expect(wrapper.findComponent(DeleteButton).exists()).toBe(false);
   });
 
-  it('emits `delete` event on deleteButton `delete-selected-designs` event', () => {
+  it('renders To-Do button', () => {
     createComponent();
 
-    return wrapper.vm.$nextTick().then(() => {
-      wrapper.find(DeleteButton).vm.$emit('delete-selected-designs');
-      expect(wrapper.emitted().delete).toBeTruthy();
-    });
+    expect(wrapper.findComponent(DesignTodoButton).exists()).toBe(true);
   });
 
-  it('renders download button with correct link', () => {
+  it('does not render To-Do button when user is not logged in', async () => {
+    createComponent(false, false, {}, false);
+
+    await waitForPromises();
+
+    expect(wrapper.findComponent(DesignTodoButton).exists()).toBe(false);
+  });
+
+  it('emits `delete` event on deleteButton `delete-selected-designs` event', async () => {
     createComponent();
 
-    expect(wrapper.find(GlButton).attributes('href')).toBe(
+    await waitForPromises();
+
+    wrapper.findComponent(DeleteButton).vm.$emit('delete-selected-designs');
+    expect(wrapper.emitted().delete).toHaveLength(1);
+  });
+
+  it('renders download button with correct link', async () => {
+    createComponent();
+
+    await waitForPromises();
+
+    expect(wrapper.findComponent(GlButton).attributes('href')).toBe(
       '/-/designs/306/7f747adcd4693afadbe968d7ba7d983349b9012d',
     );
+  });
+
+  it('emits toggle-sidebar event when clicking on toggle sidebar button', async () => {
+    createComponent();
+
+    wrapper.findByTestId('toggle-design-sidebar').vm.$emit('click');
+    await nextTick();
+
+    expect(wrapper.emitted('toggle-sidebar')).toHaveLength(1);
   });
 });

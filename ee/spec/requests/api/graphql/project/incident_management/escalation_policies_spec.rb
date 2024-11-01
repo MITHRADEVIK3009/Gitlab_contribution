@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'getting Incident Management escalation policies' do
+RSpec.describe 'getting Incident Management escalation policies', feature_category: :incident_management do
   include GraphqlHelpers
   let_it_be(:current_user) { create(:user) }
   let_it_be(:project) { create(:project) }
@@ -118,7 +118,8 @@ RSpec.describe 'getting Incident Management escalation policies' do
                   'name' => last_policy_rule.oncall_schedule.name,
                   'description' => last_policy_rule.oncall_schedule.description,
                   'timezone' => last_policy_rule.oncall_schedule.timezone
-                }
+                },
+                'user' => nil
               }
             ]
           )

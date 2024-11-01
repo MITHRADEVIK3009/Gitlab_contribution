@@ -1,15 +1,15 @@
 # frozen_string_literal: true
 require 'spec_helper'
 
-RSpec.describe Mutations::Vulnerabilities::Dismiss do
+RSpec.describe Mutations::Vulnerabilities::Dismiss, feature_category: :vulnerability_management do
   include GraphqlHelpers
 
-  let(:mutation) { described_class.new(object: nil, context: { current_user: user }, field: nil) }
+  let(:mutation) { described_class.new(object: nil, context: query_context, field: nil) }
 
   describe '#resolve' do
     let_it_be(:vulnerability) { create(:vulnerability, :with_findings) }
-    let_it_be(:user) { create(:user) }
-    let_it_be(:vulnerability_id) { GitlabSchema.id_from_object(vulnerability).to_s }
+    let_it_be(:current_user) { create(:user) }
+    let_it_be(:vulnerability_id) { GitlabSchema.id_from_object(vulnerability) }
 
     let(:comment) { 'Dismissal Feedback' }
     let(:mutated_vulnerability) { subject[:vulnerability] }
@@ -27,17 +27,9 @@ RSpec.describe Mutations::Vulnerabilities::Dismiss do
         end
       end
 
-      context 'with invalid params' do
-        let(:vulnerability_id) { global_id_of(user) }
-
-        it 'raises an error' do
-          expect { subject }.to raise_error(::GraphQL::CoercionError)
-        end
-      end
-
       context 'when user has access to the project' do
         before do
-          vulnerability.project.add_developer(user)
+          vulnerability.project.add_maintainer(current_user)
         end
 
         it 'returns the dismissed vulnerability' do

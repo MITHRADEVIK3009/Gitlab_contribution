@@ -5,12 +5,12 @@ import SidebarInheritDate from '~/sidebar/components/date/sidebar_inherit_date.v
 
 describe('SidebarInheritDate', () => {
   let wrapper;
-  const findFixedFormattedDate = () => wrapper.findAll(SidebarFormattedDate).at(0);
-  const findInheritFormattedDate = () => wrapper.findAll(SidebarFormattedDate).at(1);
-  const findFixedRadio = () => wrapper.findAll(GlFormRadio).at(0);
-  const findInheritRadio = () => wrapper.findAll(GlFormRadio).at(1);
+  const findFixedFormattedDate = () => wrapper.findAllComponents(SidebarFormattedDate).at(0);
+  const findInheritFormattedDate = () => wrapper.findAllComponents(SidebarFormattedDate).at(1);
+  const findFixedRadio = () => wrapper.findAllComponents(GlFormRadio).at(0);
+  const findInheritRadio = () => wrapper.findAllComponents(GlFormRadio).at(1);
 
-  const createComponent = () => {
+  const createComponent = ({ dueDateIsFixed = false } = {}) => {
     wrapper = shallowMount(SidebarInheritDate, {
       provide: {
         canUpdate: true,
@@ -18,11 +18,10 @@ describe('SidebarInheritDate', () => {
       propsData: {
         issuable: {
           dueDate: '2021-04-15',
-          dueDateIsFixed: true,
+          dueDateIsFixed,
           dueDateFixed: '2021-04-15',
           dueDateFromMilestones: '2021-05-15',
         },
-        isLoading: false,
         dateType: 'dueDate',
       },
     });
@@ -32,17 +31,20 @@ describe('SidebarInheritDate', () => {
     createComponent();
   });
 
-  afterEach(() => {
-    wrapper.destroy();
-  });
-
   it('displays formatted fixed and inherited dates with radio buttons', () => {
-    expect(wrapper.findAll(SidebarFormattedDate)).toHaveLength(2);
-    expect(wrapper.findAll(GlFormRadio)).toHaveLength(2);
+    expect(wrapper.findAllComponents(SidebarFormattedDate)).toHaveLength(2);
+    expect(wrapper.findAllComponents(GlFormRadio)).toHaveLength(2);
     expect(findFixedFormattedDate().props('formattedDate')).toBe('Apr 15, 2021');
     expect(findInheritFormattedDate().props('formattedDate')).toBe('May 15, 2021');
     expect(findFixedRadio().text()).toBe('Fixed:');
     expect(findInheritRadio().text()).toBe('Inherited:');
+  });
+
+  it('does not emit set-date if fixed value does not change', () => {
+    createComponent({ dueDateIsFixed: true });
+    findFixedRadio().vm.$emit('input', true);
+
+    expect(wrapper.emitted('set-date')).toBeUndefined();
   });
 
   it('emits set-date event on click on radio button', () => {

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Vulnerabilities::FindingSerializer do
+RSpec.describe Vulnerabilities::FindingSerializer, feature_category: :vulnerability_management do
   let_it_be(:project) { create(:project, :repository) }
   let_it_be(:user) { create(:user) }
 
@@ -10,9 +10,11 @@ RSpec.describe Vulnerabilities::FindingSerializer do
     described_class.new(current_user: user)
   end
 
-  subject { serializer.represent(resource) }
+  let(:opts) { {} }
 
-  describe '#represent' do
+  subject { serializer.represent(resource, opts) }
+
+  shared_examples '#represent' do
     context 'when used without pagination' do
       it 'created a not paginated serializer' do
         expect(serializer).not_to be_paginated
@@ -95,4 +97,6 @@ RSpec.describe Vulnerabilities::FindingSerializer do
       end
     end
   end
+
+  include_examples '#represent'
 end

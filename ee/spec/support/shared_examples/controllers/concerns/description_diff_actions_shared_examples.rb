@@ -4,10 +4,6 @@ RSpec.shared_examples DescriptionDiffActions do
   let(:base_params) { { namespace_id: project.namespace, project_id: project, id: issuable } }
 
   describe do
-    let_it_be(:version_1) { create(:description_version, issuable.class.name.underscore => issuable) }
-    let_it_be(:version_2) { create(:description_version, issuable.class.name.underscore => issuable) }
-    let_it_be(:version_3) { create(:description_version, issuable.class.name.underscore => issuable) }
-
     def get_description_diff(extra_params = {})
       get :description_diff, params: base_params.merge(extra_params)
     end
@@ -16,11 +12,7 @@ RSpec.shared_examples DescriptionDiffActions do
       delete :delete_description_version, params: base_params.merge(extra_params)
     end
 
-    context 'when license is available' do
-      before do
-        stub_licensed_features(epics: true, description_diffs: true)
-      end
-
+    shared_examples 'description diff actions' do
       context 'GET description_diff' do
         it 'returns the diff with the previous version' do
           expect(Gitlab::Diff::CharDiff).to receive(:new).with(version_2.description, version_3.description).and_call_original
@@ -127,6 +119,14 @@ RSpec.shared_examples DescriptionDiffActions do
           end
         end
       end
+    end
+
+    context 'when license is available' do
+      before do
+        stub_licensed_features(epics: true, description_diffs: true)
+      end
+
+      it_behaves_like 'description diff actions'
     end
 
     context 'when license is not available' do

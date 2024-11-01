@@ -2,6 +2,8 @@
 
 module ResourceAccessTokens
   class CreateService < BaseService
+    include Gitlab::Utils::StrongMemoize
+
     def initialize(current_user, resource, params = {})
       @resource_type = resource.class.name.downcase
       @resource = resource
@@ -12,16 +14,24 @@ module ResourceAccessTokens
     def execute
       return error("User does not have permission to create #{resource_type} access token") unless has_permission_to_create?
 
+      access_level = params[:access_level] || Gitlab::Access::MAINTAINER
+      return error("Could not provision owner access to project access token") if do_not_allow_owner_access_level_for_project_bot?(access_level)
+
+      return error("Access level of the token can't be greater the access level of the user who created the token") unless validate_access_level(access_level)
+
+      return error(s_('AccessTokens|Access token limit reached')) if reached_access_token_limit?
+
       user = create_user
 
       return error(user.errors.full_messages.to_sentence) unless user.persisted?
 
-      access_level = params[:access_level] || Gitlab::Access::MAINTAINER
+      user.update!(external: true) if current_user.external?
+
       member = create_membership(resource, user, access_level)
 
       unless member.persisted?
         delete_failed_user(user)
-        return error("Could not provision #{Gitlab::Access.human_access(access_level).downcase} access to project access token")
+        return error("Could not provision #{Gitlab::Access.human_access(access_level.to_i).downcase} access to the access token. ERROR: #{member.errors.full_messages.to_sentence}")
       end
 
       token_response = create_personal_access_token(user)
@@ -39,54 +49,50 @@ module ResourceAccessTokens
 
     attr_reader :resource_type, :resource
 
+    def reached_access_token_limit?
+      false
+    end
+
+    def username_and_email_generator
+      Gitlab::Utils::UsernameAndEmailGenerator.new(
+        username_prefix: "#{resource_type}_#{resource.id}_bot",
+        email_domain: "noreply.#{Gitlab.config.gitlab.host}"
+      )
+    end
+    strong_memoize_attr :username_and_email_generator
+
     def has_permission_to_create?
-      %w(project group).include?(resource_type) && can?(current_user, :create_resource_access_tokens, resource)
+      %w[project group].include?(resource_type) && can?(current_user, :create_resource_access_tokens, resource)
     end
 
     def create_user
-      # Even project maintainers can create project access tokens, which in turn
+      # Even project maintainers/owners can create project access tokens, which in turn
       # creates a bot user, and so it becomes necessary to  have `skip_authorization: true`
-      # since someone like a project maintainer does not inherently have the ability
+      # since someone like a project maintainer/owner does not inherently have the ability
       # to create a new user in the system.
 
       ::Users::AuthorizedCreateService.new(current_user, default_user_params).execute
     end
 
     def delete_failed_user(user)
-      DeleteUserWorker.perform_async(current_user.id, user.id, hard_delete: true, skip_authorization: true)
+      DeleteUserWorker.perform_async(current_user.id, user.id, hard_delete: true, skip_authorization: true, reason_for_deletion: "Access token creation failed")
     end
 
     def default_user_params
       {
         name: params[:name] || "#{resource.name.to_s.humanize} bot",
-        email: generate_email,
-        username: generate_username,
-        user_type: "#{resource_type}_bot".to_sym,
-        skip_confirmation: true # Bot users should always have their emails confirmed.
+        email: username_and_email_generator.email,
+        username: username_and_email_generator.username,
+        user_type: :project_bot,
+        skip_confirmation: true, # Bot users should always have their emails confirmed.
+        organization_id: resource.organization_id
       }
     end
 
-    def generate_username
-      base_username = "#{resource_type}_#{resource.id}_bot"
-
-      uniquify.string(base_username) { |s| User.find_by_username(s) }
-    end
-
-    def generate_email
-      email_pattern = "#{resource_type}#{resource.id}_bot%s@example.com"
-
-      uniquify.string(-> (n) { Kernel.sprintf(email_pattern, n) }) do |s|
-        User.find_by_email(s)
-      end
-    end
-
-    def uniquify
-      Uniquify.new
-    end
-
     def create_personal_access_token(user)
+      organization_id = resource.organization_id || params[:organization_id]
       PersonalAccessTokens::CreateService.new(
-        current_user: user, target_user: user, params: personal_access_token_params
+        current_user: user, target_user: user, organization_id: organization_id, params: personal_access_token_params
       ).execute
     end
 
@@ -95,7 +101,7 @@ module ResourceAccessTokens
         name: params[:name] || "#{resource_type}_bot",
         impersonation: false,
         scopes: params[:scopes] || default_scopes,
-        expires_at: params[:expires_at] || nil
+        expires_at: pat_expiration
       }
     end
 
@@ -104,7 +110,21 @@ module ResourceAccessTokens
     end
 
     def create_membership(resource, user, access_level)
-      resource.add_user(user, access_level, expires_at: params[:expires_at])
+      if Feature.enabled?(:retain_resource_access_token_user_after_revoke, resource.root_ancestor)
+        resource.add_member(user, access_level)
+      else
+        resource.add_member(user, access_level, expires_at: pat_expiration)
+      end
+    end
+
+    def pat_expiration
+      return params[:expires_at] if params[:expires_at].present?
+
+      if Gitlab::CurrentSettings.require_personal_access_token_expiry?
+        return PersonalAccessToken::MAX_PERSONAL_ACCESS_TOKEN_LIFETIME_IN_DAYS.days.from_now
+      end
+
+      nil
     end
 
     def log_event(token)
@@ -117,6 +137,19 @@ module ResourceAccessTokens
 
     def success(access_token)
       ServiceResponse.success(payload: { access_token: access_token })
+    end
+
+    def validate_access_level(access_level)
+      return true if current_user.bot?
+      return true if current_user.can?(:owner_access, resource)
+
+      resource.member?(current_user, access_level.to_i)
+    end
+
+    def do_not_allow_owner_access_level_for_project_bot?(access_level)
+      resource.is_a?(Project) &&
+        access_level.to_i == Gitlab::Access::OWNER &&
+        !current_user.can?(:manage_owners, resource)
     end
   end
 end

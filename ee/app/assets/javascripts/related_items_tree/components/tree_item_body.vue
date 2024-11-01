@@ -1,23 +1,28 @@
 <script>
 import {
-  GlTooltipDirective,
-  GlModalDirective,
-  GlLink,
-  GlIcon,
   GlButton,
+  GlIcon,
+  GlLabel,
+  GlLink,
+  GlModalDirective,
   GlTooltip,
+  GlTooltipDirective,
 } from '@gitlab/ui';
-import { isEmpty } from 'lodash';
+import { isEmpty, isNumber } from 'lodash';
+// eslint-disable-next-line no-restricted-imports
 import { mapState, mapActions } from 'vuex';
 
-import ItemWeight from 'ee/boards/components/issue_card_weight.vue';
+import ItemWeight from 'ee_component/issues/components/issue_weight.vue';
 import ItemDueDate from '~/boards/components/issue_due_date.vue';
 import { __ } from '~/locale';
+import { isScopedLabel } from '~/lib/utils/common_utils';
 
-import ItemAssignees from '~/vue_shared/components/issue/issue_assignees.vue';
-import ItemMilestone from '~/vue_shared/components/issue/issue_milestone.vue';
+import isShowingLabelsQuery from '~/graphql_shared/client/is_showing_labels.query.graphql';
+import ItemAssignees from '~/issuable/components/issue_assignees.vue';
+import ItemMilestone from '~/issuable/components/issue_milestone.vue';
+import { STATUS_CLOSED, STATUS_OPEN } from '~/issues/constants';
 
-import { ChildType, ChildState, itemRemoveModalId } from '../constants';
+import { ChildType, itemRemoveModalId } from '../constants';
 import EpicHealthStatus from './epic_health_status.vue';
 import IssueHealthStatus from './issue_health_status.vue';
 
@@ -27,6 +32,7 @@ export default {
   itemRemoveModalId,
   components: {
     GlIcon,
+    GlLabel,
     GlLink,
     GlTooltip,
     GlButton,
@@ -47,13 +53,33 @@ export default {
       type: Object,
       required: true,
     },
+    labelsFilterParam: {
+      type: String,
+      required: false,
+      default: 'label_name',
+    },
     item: {
       type: Object,
       required: true,
     },
   },
+  apollo: {
+    // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
+    isShowingLabels: {
+      query: isShowingLabelsQuery,
+      update: (data) => data.isShowingLabels,
+    },
+  },
   computed: {
-    ...mapState(['childrenFlags', 'userSignedIn', 'allowSubEpics', 'allowIssuableHealthStatus']),
+    ...mapState([
+      'allowIssuableHealthStatus',
+      'allowScopedLabels',
+      'allowSubEpics',
+      'childrenFlags',
+      'epicsWebUrl',
+      'issuesWebUrl',
+      'userSignedIn',
+    ]),
     itemReference() {
       return this.item.reference;
     },
@@ -64,10 +90,13 @@ export default {
       return this.item.path || this.item.webPath;
     },
     isOpen() {
-      return this.item.state === ChildState.Open;
+      return this.item.state === STATUS_OPEN;
+    },
+    isBlocked() {
+      return this.item.blocked;
     },
     isClosed() {
-      return this.item.state === ChildState.Closed;
+      return this.item.state === STATUS_CLOSED;
     },
     hasMilestone() {
       return !isEmpty(this.item.milestone);
@@ -75,16 +104,28 @@ export default {
     hasAssignees() {
       return this.item.assignees && this.item.assignees.length > 0;
     },
+    hasWeight() {
+      return isNumber(this.item.weight);
+    },
+    showLabels() {
+      return this.isShowingLabels && this.item.labels?.length > 0;
+    },
     stateText() {
-      return this.isOpen ? __('Opened') : __('Closed');
+      return this.isOpen ? __('Created') : __('Closed');
     },
     stateIconName() {
       if (this.item.type === ChildType.Epic) {
         return this.isOpen ? 'epic' : 'epic-closed';
       }
+      if (this.isBlocked && this.isOpen) {
+        return 'entity-blocked';
+      }
       return this.isOpen ? 'issues' : 'issue-closed';
     },
     stateIconClass() {
+      if (this.isBlocked && this.isOpen) {
+        return 'gl-text-red-500';
+      }
       return this.isOpen
         ? 'issue-token-state-icon-open gl-text-green-500'
         : 'issue-token-state-icon-closed gl-text-blue-500';
@@ -101,6 +142,13 @@ export default {
     computedPath() {
       return this.itemWebPath.length ? this.itemWebPath : null;
     },
+    canAdminRelation() {
+      if (this.isEpic) {
+        return this.parentItem.userPermissions.canReadRelation;
+      }
+
+      return this.parentItem.userPermissions.canAdminRelation;
+    },
     itemActionInProgress() {
       return (
         this.childrenFlags[this.itemReference].itemChildrenFetchInProgress ||
@@ -108,7 +156,7 @@ export default {
       );
     },
     showEmptySpacer() {
-      return !this.parentItem.userPermissions.adminEpic && this.userSignedIn;
+      return !this.canAdminRelation && this.userSignedIn;
     },
     totalEpicsCount() {
       const { descendantCounts: { openedEpics = 0, closedEpics = 0 } = {} } = this.item;
@@ -147,27 +195,37 @@ export default {
         item,
       });
     },
+    showScopedLabel(label) {
+      return isScopedLabel(label) && this.allowScopedLabels;
+    },
+    labelFilterUrl(label) {
+      let basePath = this.issuesWebUrl;
+
+      if (this.isEpic) {
+        basePath = this.epicsWebUrl;
+      }
+
+      return `${basePath}?${this.labelsFilterParam}[]=${encodeURIComponent(label.title)}`;
+    },
   },
 };
 </script>
 
 <template>
-  <div class="card card-slim sortable-row gl-flex-grow-1">
+  <div class="sortable-row gl-grow">
     <div
-      class="item-body card-body gl-display-flex gl-align-items-center gl-pr-2 gl-pl-3 gl-py-2"
+      class="item-body -gl-mx-2 gl-flex gl-items-center gl-py-2 gl-pl-3 gl-pr-2"
       :class="{
         'item-logged-out': !userSignedIn,
         'item-closed': isClosed,
       }"
     >
-      <div
-        class="item-contents gl-display-flex gl-align-items-center gl-flex-wrap gl-flex-grow-1 flex-xl-nowrap"
-      >
-        <div class="item-title-wrapper gl-flex-grow-1 gl-mr-3">
-          <div class="item-title gl-display-flex gl-mb-0 gl-pt-2 gl-pb-2">
+      <div class="gl-flex gl-grow gl-flex-nowrap gl-items-center">
+        <div class="item-title-wrapper gl-mr-3 gl-grow">
+          <div class="item-title gl-mb-0 gl-flex gl-py-1">
             <gl-icon
               ref="stateIconMd"
-              class="gl-display-block gl-mr-3"
+              class="gl-mr-3 gl-block"
               :class="stateIconClass"
               :name="stateIconName"
               :aria-label="stateText"
@@ -186,26 +244,24 @@ export default {
               :title="__('Confidential')"
               :aria-label="__('Confidential')"
               name="eye-slash"
-              class="confidential-icon gl-mr-2 align-self-baseline align-self-md-auto mt-xl-0"
+              class="confidential-icon align-self-baseline align-self-md-auto mt-xl-0 gl-mr-2"
             />
             <gl-link
               v-gl-tooltip.hover
               :aria-label="item.title"
               :title="item.title"
               :href="computedPath"
-              class="sortable-link ws-normal gl-font-weight-bold"
+              class="sortable-link ws-normal gl-font-bold"
               >{{ item.title }}</gl-link
             >
           </div>
 
-          <div
-            class="item-meta gl-display-flex gl-flex-wrap mt-xl-0 flex-xl-nowrap gl-align-items-center gl-py-2 gl-ml-6"
-          >
-            <span class="gl-mr-5">{{ itemHierarchy }}</span>
+          <div class="item-meta mt-xl-0 gl-ml-6 gl-flex gl-flex-wrap gl-items-center gl-text-sm">
+            <span class="gl-mb-1 gl-mr-4">{{ itemHierarchy }}</span>
             <gl-tooltip v-if="isEpic" :target="() => $refs.countBadge">
-              <p v-if="allowSubEpics" class="gl-font-weight-bold gl-m-0">
+              <p v-if="allowSubEpics" class="gl-m-0 gl-font-bold">
                 {{ __('Epics') }} &#8226;
-                <span class="text-secondary-400 gl-font-weight-normal"
+                <span class="gl-font-normal gl-text-gray-400"
                   >{{
                     sprintf(__('%{openedEpics} open, %{closedEpics} closed'), {
                       openedEpics: item.descendantCounts && item.descendantCounts.openedEpics,
@@ -214,9 +270,9 @@ export default {
                   }}
                 </span>
               </p>
-              <p class="gl-font-weight-bold gl-m-0">
+              <p class="gl-m-0 gl-font-bold">
                 {{ __('Issues') }} &#8226;
-                <span class="text-secondary-400 gl-font-weight-normal"
+                <span class="gl-font-normal gl-text-gray-400"
                   >{{
                     sprintf(__('%{openedIssues} open, %{closedIssues} closed'), {
                       openedIssues: item.descendantCounts && item.descendantCounts.openedIssues,
@@ -230,16 +286,13 @@ export default {
             <div
               v-if="isEpic"
               ref="countBadge"
-              class="issue-count-badge text-secondary gl-display-inline-flex gl-py-0 p-lg-0"
+              class="p-lg-0 gl-inline-flex gl-py-0 gl-text-gray-500"
             >
-              <span
-                v-if="allowSubEpics"
-                class="gl-display-inline-flex gl-align-items-center gl-mr-5"
-              >
+              <span v-if="allowSubEpics" class="gl-mb-1 gl-mr-4 gl-inline-flex gl-items-center">
                 <gl-icon name="epic" class="gl-mr-2" />
                 {{ totalEpicsCount }}
               </span>
-              <span class="gl-display-inline-flex gl-align-items-center gl-mr-5">
+              <span class="gl-mb-1 gl-mr-4 gl-inline-flex gl-items-center">
                 <gl-icon name="issues" class="gl-mr-2" />
                 {{ totalIssuesCount }}
               </span>
@@ -248,55 +301,68 @@ export default {
             <item-milestone
               v-if="hasMilestone"
               :milestone="item.milestone"
-              class="item-milestone gl-display-flex gl-align-items-center gl-mr-5"
+              class="item-milestone gl-mb-1 gl-mr-4 gl-flex gl-items-center"
             />
 
             <item-due-date
               v-if="item.dueDate"
               :date="item.dueDate"
+              :closed="Boolean(item.closedAt)"
               tooltip-placement="top"
-              css-class="item-due-date gl-display-flex gl-align-items-center gl-mr-5!"
+              css-class="item-due-date gl-flex gl-items-center !gl-mr-4 gl-mb-1"
             />
 
             <item-weight
-              v-if="item.weight"
+              v-if="hasWeight"
               :weight="item.weight"
-              class="item-weight gl-display-flex gl-align-items-center gl-mr-5!"
-              tag-name="span"
+              class="item-weight !gl-mr-4 gl-mb-1 gl-flex gl-items-center"
             />
 
             <item-assignees
               v-if="hasAssignees"
               :assignees="item.assignees"
-              class="item-assignees gl-display-inline-flex gl-align-items-center gl-mr-5 mb-md-0 flex-xl-grow-0"
+              class="item-assignees flex-xl-grow-0 gl-mb-1 gl-mr-4 gl-inline-flex gl-items-center"
             />
 
             <epic-health-status
               v-if="showEpicHealthStatus"
               :health-status="item.healthStatus"
-              data-testid="epic-health-status"
-              class="issuable-tag-valign"
+              class="gl-mb-1 gl-mr-4"
             />
             <issue-health-status
               v-if="showIssueHealthStatus"
               :health-status="item.healthStatus"
-              data-testid="issue-health-status"
-              class="issuable-tag-valign"
+              class="gl-mb-1 gl-mr-4"
             />
+
+            <template v-if="showLabels">
+              <gl-label
+                v-for="label in item.labels"
+                :key="label.id"
+                :background-color="label.color"
+                :description="label.description"
+                :scoped="showScopedLabel(label)"
+                :target="labelFilterUrl(label)"
+                :title="label.title"
+                class="gl-mb-1 gl-mr-2"
+                tooltip-placement="top"
+              />
+            </template>
           </div>
         </div>
 
         <gl-button
-          v-if="parentItem.userPermissions.adminEpic"
+          v-if="canAdminRelation"
           v-gl-tooltip.hover
           v-gl-modal-directive="$options.itemRemoveModalId"
           category="tertiary"
+          size="small"
           :title="__('Remove')"
           :aria-label="__('Remove')"
           :disabled="itemActionInProgress"
           icon="close"
-          class="js-issue-item-remove-button gl-align-self-start"
-          data-qa-selector="remove_issue_button"
+          class="js-issue-item-remove-button gl-self-start"
+          data-testid="remove-issue-button"
           @click="handleRemoveClick"
         />
         <span v-if="showEmptySpacer" class="gl-p-3"></span>

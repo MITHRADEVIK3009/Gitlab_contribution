@@ -1,12 +1,23 @@
-import initSidebarBundle from 'ee/sidebar/sidebar_bundle';
-import { initReviewBar } from '~/batch_comments';
-import initMrNotes from '~/mr_notes';
-import store from '~/mr_notes/stores';
-import initShow from '~/pages/projects/merge_requests/init_merge_request_show';
-import initIssuableHeaderWarning from '~/vue_shared/components/issuable/init_issuable_header_warning';
+import '~/pages/projects/merge_requests/show';
+import Vue from 'vue';
+import PipelineAccountVerificationAlert from 'ee/vue_shared/components/pipeline_account_verification_alert.vue';
+import { parseBoolean } from '~/lib/utils/common_utils';
 
-initShow();
-initSidebarBundle();
-initMrNotes();
-initReviewBar();
-initIssuableHeaderWarning(store);
+const initVerificationAlert = (el) => {
+  return new Vue({
+    el,
+    name: 'PipelineAccountVerificationAlertRoot',
+    provide: {
+      identityVerificationRequired: parseBoolean(el.dataset.identityVerificationRequired),
+      identityVerificationPath: el.dataset.identityVerificationPath,
+    },
+    render(createElement) {
+      return createElement(PipelineAccountVerificationAlert, { class: 'gl-mt-3' });
+    },
+  });
+};
+
+const el = document.querySelector('.js-verification-alert');
+if (el) {
+  initVerificationAlert(el);
+}

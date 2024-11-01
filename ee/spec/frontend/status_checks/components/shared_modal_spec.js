@@ -1,13 +1,14 @@
 import { GlButton, GlModal } from '@gitlab/ui';
 import Vue from 'vue';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
-import Form from 'ee/status_checks/components/form.vue';
+import StatusCheckForm from 'ee/status_checks/components/status_check_form.vue';
 import SharedModal from 'ee/status_checks/components/shared_modal.vue';
 import { EMPTY_STATUS_CHECK } from 'ee/status_checks/constants';
 import { stubComponent } from 'helpers/stub_component';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import waitForPromises from 'helpers/wait_for_promises';
-import { TEST_PROTECTED_BRANCHES } from '../../vue_shared/components/branches_selector/mock_data';
+import { TEST_PROTECTED_BRANCHES } from 'ee_jest/vue_shared/components/branches_selector/mock_data';
 
 Vue.use(Vuex);
 
@@ -20,11 +21,14 @@ const statusCheck = {
   id: 1,
   name: 'Foo',
   protectedBranches: TEST_PROTECTED_BRANCHES,
+  sharedSecret: 'secret',
+  hmac: true,
 };
 const formData = {
   branches: statusCheck.protectedBranches,
   name: statusCheck.name,
   url: statusCheck.externalUrl,
+  sharedSecret: statusCheck.sharedSecret,
 };
 
 describe('Shared modal', () => {
@@ -32,6 +36,8 @@ describe('Shared modal', () => {
   let store;
   const glModalDirective = jest.fn();
   const action = jest.fn();
+  const hideMock = jest.fn();
+  const submitMock = jest.fn();
 
   const createWrapper = (props = {}) => {
     store = new Vuex.Store({
@@ -61,19 +67,22 @@ describe('Shared modal', () => {
         GlButton: stubComponent(GlButton, {
           props: ['v-gl-modal', 'loading'],
         }),
+        GlModal: stubComponent(GlModal, {
+          methods: {
+            hide: hideMock,
+          },
+        }),
+        StatusCheckForm: stubComponent(StatusCheckForm, {
+          methods: {
+            submit: submitMock,
+          },
+        }),
       },
     });
-
-    wrapper.vm.$refs.modal.hide = jest.fn();
-    wrapper.vm.$refs.form.submit = jest.fn();
   };
 
-  afterEach(() => {
-    wrapper.destroy();
-  });
-
   const findModal = () => wrapper.findComponent(GlModal);
-  const findForm = () => wrapper.findComponent(Form);
+  const findForm = () => wrapper.findComponent(StatusCheckForm);
 
   describe('Modal', () => {
     describe('defaults', () => {
@@ -83,7 +92,7 @@ describe('Shared modal', () => {
 
       it('sets the modals props', () => {
         expect(findModal().props()).toMatchObject({
-          actionPrimary: { text: title, attributes: [{ variant: 'confirm', loading: false }] },
+          actionPrimary: { text: title, attributes: { variant: 'confirm', loading: false } },
           actionCancel: { text: 'Cancel' },
           modalId,
           size: 'sm',
@@ -126,15 +135,16 @@ describe('Shared modal', () => {
         await findForm().vm.$emit('submit', formData);
         await waitForPromises();
 
-        expect(wrapper.vm.$refs.form.submit).toHaveBeenCalled();
+        expect(submitMock).toHaveBeenCalled();
         expect(action).toHaveBeenCalledWith({
           externalUrl: formData.url,
           id: expected?.id,
           name: formData.name,
           protectedBranchIds: formData.branches.map(({ id }) => id),
+          ...(given?.hmac ? {} : { sharedSecret: formData.sharedSecret }),
         });
 
-        expect(wrapper.vm.$refs.modal.hide).toHaveBeenCalled();
+        expect(hideMock).toHaveBeenCalled();
       });
 
       it('submits the values, the API fails and does not hide the modal', async () => {
@@ -148,16 +158,17 @@ describe('Shared modal', () => {
         await findForm().vm.$emit('submit', formData);
         await waitForPromises();
 
-        expect(wrapper.vm.$refs.form.submit).toHaveBeenCalled();
+        expect(submitMock).toHaveBeenCalled();
 
         expect(action).toHaveBeenCalledWith({
           externalUrl: formData.url,
           id: expected?.id,
           name: formData.name,
+          ...(given?.hmac ? {} : { sharedSecret: formData.sharedSecret }),
           protectedBranchIds: formData.branches.map(({ id }) => id),
         });
 
-        expect(wrapper.vm.$refs.modal.hide).not.toHaveBeenCalled();
+        expect(hideMock).not.toHaveBeenCalled();
 
         expect(findForm().props()).toMatchObject({
           projectId,

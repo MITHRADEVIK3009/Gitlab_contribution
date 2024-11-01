@@ -4,17 +4,18 @@
 module EE
   module Admin
     module GroupsController
+      extend ActiveSupport::Concern
       extend ::Gitlab::Utils::Override
+
+      prepended do
+        feature_category :continuous_integration, [:reset_runners_minutes]
+      end
 
       def reset_runners_minutes
         group
 
-        if ClearNamespaceSharedRunnersMinutesService.new(@group).execute
-          redirect_to [:admin, @group], notice: _('Group pipeline minutes were successfully reset.')
-        else
-          flash.now[:error] = _('There was an error resetting group pipeline minutes.')
-          render "edit"
-        end
+        ::Ci::Minutes::ResetUsageService.new(@group).execute
+        redirect_to [:admin, @group], notice: _('Group compute minutes were successfully reset.')
       end
 
       private
@@ -23,7 +24,7 @@ module EE
         super + [
           :repository_size_limit,
           :shared_runners_minutes_limit,
-          gitlab_subscription_attributes: [:hosted_plan_id]
+          { gitlab_subscription_attributes: [:hosted_plan_id] }
         ]
       end
 

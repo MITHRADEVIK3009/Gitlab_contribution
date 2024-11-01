@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Projects::Security::DashboardController do
+RSpec.describe Projects::Security::DashboardController, feature_category: :vulnerability_management do
   let_it_be(:group)   { create(:group) }
   let_it_be(:project) { create(:project, :repository, :public, namespace: group) }
   let_it_be(:user)    { create(:user) }
@@ -12,7 +12,7 @@ RSpec.describe Projects::Security::DashboardController do
     stub_licensed_features(security_dashboard: true)
   end
 
-  include_context '"Security & Compliance" permissions' do
+  include_context '"Security and compliance" permissions' do
     let(:valid_request) { get :index, params: { namespace_id: project.namespace, project_id: project } }
 
     before_request do
@@ -60,6 +60,10 @@ RSpec.describe Projects::Security::DashboardController do
         expect(response).to render_template(:index)
         expect(response.body).to have_css('div#js-project-security-dashboard[data-has-vulnerabilities="true"]')
       end
+    end
+
+    it_behaves_like 'tracks govern usage event', 'users_visiting_security_dashboard' do
+      let(:request) { show_security_dashboard }
     end
   end
 end

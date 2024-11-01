@@ -3,23 +3,20 @@ import EventItem from 'ee/vue_shared/security_reports/components/event_item.vue'
 import HistoryComment from './history_comment.vue';
 
 export default {
-  components: { EventItem, HistoryComment },
+  components: {
+    EventItem,
+    HistoryComment,
+  },
   props: {
     discussion: {
       type: Object,
       required: true,
     },
-    notesUrl: {
-      type: String,
-      required: true,
-    },
-  },
-  data() {
-    return {
-      notes: this.discussion.notes,
-    };
   },
   computed: {
+    notes() {
+      return this.discussion.notes;
+    },
     systemNote() {
       return this.notes.find((x) => x.system === true);
     },
@@ -27,66 +24,34 @@ export default {
       return this.notes.filter((x) => x !== this.systemNote);
     },
   },
-  watch: {
-    discussion(newDiscussion) {
-      this.notes = newDiscussion.notes;
-    },
-  },
-  methods: {
-    addComment(comment) {
-      this.notes.push(comment);
-    },
-    updateComment(data, comment) {
-      const index = this.notes.indexOf(comment);
-
-      if (index > -1) {
-        this.notes.splice(index, 1, { ...comment, ...data });
-      }
-    },
-    removeComment(comment) {
-      const index = this.notes.indexOf(comment);
-
-      if (index > -1) {
-        this.notes.splice(index, 1);
-      }
-    },
-  },
 };
 </script>
 
 <template>
-  <li v-if="systemNote" class="card border-bottom system-note p-0">
+  <div v-if="systemNote" class="card border-bottom system-note p-0">
     <event-item
       :id="systemNote.id"
       :author="systemNote.author"
-      :created-at="systemNote.updatedAt"
+      :created-at="systemNote.createdAt"
       :icon-name="systemNote.systemNoteIconName"
       icon-class="timeline-icon m-0"
       class="m-3"
     >
-      <template #header-message>{{ systemNote.note }}</template>
+      <template #header-message>{{ systemNote.body }}</template>
     </event-item>
-
-    <template v-if="comments.length" ref="existingComments">
-      <hr class="m-3" />
-      <history-comment
-        v-for="comment in comments"
-        :key="comment.id"
-        ref="existingComment"
-        :comment="comment"
-        :discussion-id="discussion.replyId"
-        :notes-url="notesUrl"
-        @onCommentUpdated="updateComment"
-        @onCommentDeleted="removeComment"
-      />
-    </template>
-
     <history-comment
-      v-else
-      ref="newComment"
+      v-for="comment in comments"
+      :key="comment.id"
+      :comment="comment"
       :discussion-id="discussion.replyId"
-      :notes-url="notesUrl"
-      @onCommentAdded="addComment"
+      data-testid="existing-comment"
+      v-on="$listeners"
     />
-  </li>
+    <history-comment
+      v-if="!comments.length"
+      :discussion-id="discussion.replyId"
+      data-testid="new-comment"
+      v-on="$listeners"
+    />
+  </div>
 </template>

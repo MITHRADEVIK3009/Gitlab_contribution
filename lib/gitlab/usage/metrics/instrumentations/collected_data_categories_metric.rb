@@ -6,7 +6,7 @@ module Gitlab
       module Instrumentations
         class CollectedDataCategoriesMetric < GenericMetric
           value do
-            ::ServicePing::PermitDataCategoriesService.new.execute
+            ::ServicePing::PermitDataCategories.new.execute.to_a
           end
         end
       end

@@ -1,5 +1,7 @@
 import { GlLoadingIcon, GlEmptyState, GlBadge, GlPagination } from '@gitlab/ui';
-import { createLocalVue, shallowMount } from '@vue/test-utils';
+import { shallowMount } from '@vue/test-utils';
+import Vue, { nextTick } from 'vue';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
 import CodeReviewAnalyticsApp from 'ee/analytics/code_review_analytics/components/app.vue';
 import FilterBar from 'ee/analytics/code_review_analytics/components/filter_bar.vue';
@@ -9,8 +11,7 @@ import createMergeRequestsState from 'ee/analytics/code_review_analytics/store/m
 import { TEST_HOST } from 'helpers/test_constants';
 import createFiltersState from '~/vue_shared/components/filtered_search_bar/store/modules/filters/state';
 
-const localVue = createLocalVue();
-localVue.use(Vuex);
+Vue.use(Vuex);
 
 describe('CodeReviewAnalyticsApp component', () => {
   let wrapper;
@@ -57,7 +58,6 @@ describe('CodeReviewAnalyticsApp component', () => {
 
   const createComponent = (store) =>
     shallowMount(CodeReviewAnalyticsApp, {
-      localVue,
       store,
       propsData: {
         projectId: 1,
@@ -72,10 +72,6 @@ describe('CodeReviewAnalyticsApp component', () => {
   beforeEach(() => {
     setPage = jest.fn();
     fetchMergeRequests = jest.fn();
-  });
-
-  afterEach(() => {
-    wrapper.destroy();
   });
 
   const findFilterBar = () => wrapper.findComponent(FilterBar);
@@ -181,13 +177,15 @@ describe('CodeReviewAnalyticsApp component', () => {
   });
 
   describe('changing the page', () => {
-    beforeEach(() => {
+    beforeEach(async () => {
       vuexStore = createStore(
         { mergeRequests: { isLoading: false, pageInfo } },
         { showMrCount: () => true },
       );
       wrapper = createComponent(vuexStore);
-      wrapper.vm.currentPage = 2;
+
+      findPagination().vm.$emit('input', 2);
+      await nextTick();
     });
 
     it('should call the setPage action', () => {
@@ -195,7 +193,7 @@ describe('CodeReviewAnalyticsApp component', () => {
     });
 
     it('should call fetchMergeRequests action', () => {
-      expect(fetchMergeRequests).toHaveBeenCalled();
+      expect(fetchMergeRequests).toHaveBeenCalledTimes(2);
     });
   });
 });

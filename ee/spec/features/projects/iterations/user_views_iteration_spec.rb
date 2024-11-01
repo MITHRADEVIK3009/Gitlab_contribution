@@ -2,8 +2,10 @@
 
 require 'spec_helper'
 
-RSpec.describe 'User views iteration' do
-  let_it_be(:now) { Time.now }
+RSpec.describe 'User views iteration', feature_category: :team_planning do
+  include Features::IterationHelpers
+
+  let_it_be(:now) { Time.zone.now }
   let_it_be(:group) { create(:group) }
   let_it_be(:project) { create(:project, group: group) }
   let_it_be(:project_2) { create(:project, group: group) }
@@ -23,8 +25,7 @@ RSpec.describe 'User views iteration' do
         aggregate_failures 'shows iteration info and dates' do
           expect(page).to have_content(iteration.title)
           expect(page).to have_content(iteration.description)
-          expect(page).to have_content(iteration.start_date.strftime('%b %-d, %Y'))
-          expect(page).to have_content(iteration.due_date.strftime('%b %-d, %Y'))
+          expect(page).to have_content(iteration_period_display(iteration))
         end
 
         aggregate_failures 'shows correct summary information' do
@@ -58,6 +59,7 @@ RSpec.describe 'User views iteration' do
     before do
       stub_licensed_features(iterations: true)
       sign_in(user)
+
       visit url
       wait_for_requests
     end
@@ -66,15 +68,6 @@ RSpec.describe 'User views iteration' do
 
     context 'when grouping by label' do
       it_behaves_like 'iteration report group by label'
-    end
-
-    context 'with old routes' do
-      # for backward compatibility we redirect /-/iterations/inherited/ID to /-/iterations/ID and render iteration page
-      let(:url) { "#{project_path(project)}/-/iterations/inherited/#{iteration.id}" }
-
-      it { expect(current_path).to eq("#{project_path(project)}/-/iterations/#{iteration.id}") }
-
-      it_behaves_like 'render iteration page'
     end
   end
 
@@ -88,7 +81,7 @@ RSpec.describe 'User views iteration' do
       visit project_iteration_path(project, iteration.id)
 
       expect(page).to have_title('Not Found')
-      expect(page).to have_content('Page Not Found')
+      expect(page).to have_content('Page not found')
     end
   end
 end

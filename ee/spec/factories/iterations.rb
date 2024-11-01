@@ -6,16 +6,20 @@ FactoryBot.define do
   end
 
   factory :iteration do
-    title
     start_date { generate(:sequential_date) }
     due_date { generate(:sequential_date) }
 
     transient do
+      iterations_cadence { nil }
       project { nil }
       group { nil }
       project_id { nil }
       group_id { nil }
       resource_parent { nil }
+    end
+
+    trait :with_title do
+      title
     end
 
     trait :upcoming do
@@ -28,6 +32,8 @@ FactoryBot.define do
 
     trait :closed do
       state_enum { Iteration::STATE_ENUM_MAP[:closed] }
+      start_date { 1.week.ago }
+      due_date   { 1.week.ago + 4.days }
     end
 
     trait(:skip_future_date_validation) do
@@ -36,9 +42,9 @@ FactoryBot.define do
       end
     end
 
-    trait(:skip_project_validation) do
-      after(:stub, :build) do |iteration|
-        iteration.skip_project_validation = true
+    trait(:with_due_date) do
+      after(:stub, :build) do |iteration, evaluator|
+        iteration.due_date = evaluator.start_date + 4.days if evaluator.start_date.present?
       end
     end
 
@@ -56,6 +62,16 @@ FactoryBot.define do
         evaluator.resource_parent.is_a?(Group) ? evaluator.group_id = id : evaluator.project_id = id
       else
         iteration.group = create(:group)
+      end
+
+      if evaluator.iterations_cadence.present?
+        iteration.iterations_cadence = evaluator.iterations_cadence
+        # TODO https://gitlab.com/gitlab-org/gitlab/-/issues/296100
+        # group_id will be removed from sprints and we won't need this feature.
+        iteration.group = evaluator.iterations_cadence.group unless evaluator.group.present?
+      else
+        iteration.iterations_cadence = iteration.group.iterations_cadences.first || create(:iterations_cadence, group: iteration.group) if iteration.group
+        iteration.iterations_cadence = create(:iterations_cadence, group_id: iteration.group_id) if iteration.group_id
       end
     end
 

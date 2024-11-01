@@ -2,22 +2,18 @@
 
 require 'spec_helper'
 
-RSpec.describe API::Boards do
+RSpec.describe API::Boards, feature_category: :portfolio_management do
   let_it_be(:user) { create(:user) }
-  let_it_be(:group) { create(:group, :public) }
-  let_it_be(:board_parent) { create(:project, :public, group: group ) }
+  let_it_be(:group) { create(:group, :public, maintainers: user) }
+  let_it_be(:board_parent) { create(:project, :public, group: group) }
   let_it_be(:milestone) { create(:milestone, project: board_parent) }
   let_it_be(:board) { create(:board, project: board_parent, milestone: milestone, assignee: user) }
-
-  before_all do
-    group.add_maintainer(user)
-  end
-
-  it_behaves_like 'multiple and scoped issue boards', "/projects/:id/boards"
 
   before do
     stub_licensed_features(swimlanes: true)
   end
+
+  it_behaves_like 'multiple and scoped issue boards', "/projects/:id/boards"
 
   describe 'POST /projects/:id/boards/:board_id/lists' do
     let(:url) { "/projects/#{board_parent.id}/boards/#{board.id}/lists" }
@@ -25,7 +21,7 @@ RSpec.describe API::Boards do
     it_behaves_like 'milestone board list'
     it_behaves_like 'assignee board list'
     it_behaves_like 'iteration board list' do
-      let_it_be(:iteration) { create(:iteration, group: group) }
+      let_it_be(:iteration) { create(:iteration, iterations_cadence: create(:iterations_cadence, group: group)) }
     end
   end
 

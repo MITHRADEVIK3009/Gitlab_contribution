@@ -1,13 +1,9 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Plan' do
+  RSpec.describe 'Plan', :smoke, product_group: :project_management do
     describe 'Default issue templates' do
-      let(:default_template_project) do
-        Resource::Project.fabricate_via_api! do |project|
-          project.name = "default-issue-template-project"
-        end
-      end
+      let(:default_template_project) { create(:project, name: 'default-issue-template-project') }
 
       let(:template) { 'This is a default issue template' }
 
@@ -15,7 +11,7 @@ module QA
         Flow::Login.sign_in
       end
 
-      it 'uses default template when creating an issue', testcase: 'https://gitlab.com/gitlab-org/quality/testcases/-/issues/1231' do
+      it 'uses default template when creating an issue', testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347944' do
         default_template_project.visit!
 
         Page::Project::Menu.perform(&:go_to_general_settings)
@@ -24,9 +20,8 @@ module QA
           issue_settings.set_default_issue_template(template)
         end
 
-        Resource::Issue.fabricate_via_api! do |issue|
-          issue.project = default_template_project
-        end.visit!
+        # Clears default description so as not to overwrite default template
+        create(:issue, description: nil, project: default_template_project).visit!
 
         expect(page).to have_content(template)
       end

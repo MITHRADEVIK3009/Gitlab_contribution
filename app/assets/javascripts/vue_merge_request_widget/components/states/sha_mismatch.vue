@@ -1,24 +1,44 @@
 <script>
-import statusIcon from '../mr_widget_status_icon.vue';
+import { GlButton } from '@gitlab/ui';
+import BoldText from '~/vue_merge_request_widget/components/bold_text.vue';
+import { I18N_SHA_MISMATCH } from '../../i18n';
+import StateContainer from '../state_container.vue';
 
 export default {
   name: 'ShaMismatch',
   components: {
-    statusIcon,
+    BoldText,
+    GlButton,
+    StateContainer,
+  },
+  i18n: {
+    I18N_SHA_MISMATCH,
+  },
+  props: {
+    mr: {
+      type: Object,
+      required: true,
+    },
   },
 };
 </script>
 
 <template>
-  <div class="mr-widget-body media">
-    <status-icon :show-disabled-button="true" status="warning" />
-    <div class="media-body space-children">
-      <span class="bold" data-qa-selector="head_mismatch_content">
-        {{
-          s__(`mrWidget|The source branch HEAD has recently changed.
-Please reload the page and review the changes before merging`)
-        }}
-      </span>
-    </div>
-  </div>
+  <state-container status="failed" is-collapsible>
+    <span class="!gl-ml-0 gl-grow !gl-text-primary md:gl-mr-3" data-testid="head-mismatch-content">
+      <bold-text :message="$options.i18n.I18N_SHA_MISMATCH.warningMessage" />
+    </span>
+    <template #actions>
+      <gl-button
+        data-testid="action-button"
+        size="small"
+        category="primary"
+        variant="confirm"
+        class="gl-self-start"
+        :href="mr.mergeRequestDiffsPath"
+      >
+        {{ $options.i18n.I18N_SHA_MISMATCH.actionButtonLabel }}
+      </gl-button>
+    </template>
+  </state-container>
 </template>

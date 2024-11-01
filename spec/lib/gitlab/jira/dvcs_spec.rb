@@ -24,8 +24,8 @@ RSpec.describe Gitlab::Jira::Dvcs do
   end
 
   describe '.encode_project_name' do
-    let(:group) { create(:group)}
-    let(:project) { create(:project, group: group)}
+    let(:group) { create(:group) }
+    let(:project) { create(:project, group: group) }
 
     context 'root group' do
       it 'returns project path' do
@@ -34,7 +34,7 @@ RSpec.describe Gitlab::Jira::Dvcs do
     end
 
     context 'nested group' do
-      let(:group) { create(:group, :nested)}
+      let(:group) { create(:group, :nested) }
 
       it 'returns encoded project full path' do
         expect(described_class.encode_project_name(project)).to eq(described_class.encode_slash(project.full_path))
@@ -46,6 +46,10 @@ RSpec.describe Gitlab::Jira::Dvcs do
     context 'project name is an encoded full path' do
       it 'returns decoded project path' do
         expect(described_class.restore_full_path(namespace: 'group1', project: 'group1@group2@project1')).to eq('group1/group2/project1')
+      end
+
+      it 'does not return full path starting with slash' do
+        expect(described_class.restore_full_path(namespace: 'group1', project: '@group1/project1')).to eq('group1/project1')
       end
     end
 

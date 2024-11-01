@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-RSpec.shared_examples_for 'license type fields' do |keys|
+RSpec.shared_examples_for 'license type fields' do
   include GraphqlHelpers
 
   context 'with license type fields' do
@@ -48,13 +48,13 @@ RSpec.shared_examples_for 'license type fields' do |keys|
       describe 'id' do
         let(:field_name) { :id }
 
-        it { is_expected.to eq(license.to_global_id) }
+        it { is_expected.to include(license.license_id.to_s) }
       end
 
       describe 'type' do
         let(:field_name) { :type }
 
-        it { is_expected.to eq(License::CLOUD_LICENSE_TYPE) }
+        it { is_expected.to eq(License::ONLINE_CLOUD_TYPE) }
       end
 
       describe 'plan' do
@@ -109,6 +109,12 @@ RSpec.shared_examples_for 'license type fields' do |keys|
         let(:field_name) { :users_in_license_count }
 
         it { is_expected.to eq(25) }
+      end
+
+      describe 'created_at' do
+        let(:field_name) { :created_at }
+
+        it { is_expected.to eq(license.created_at) }
       end
     end
   end

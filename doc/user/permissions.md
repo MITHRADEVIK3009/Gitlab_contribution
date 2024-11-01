@@ -1,546 +1,628 @@
 ---
-stage: Manage
-group: Access
-info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/engineering/ux/technical-writing/#assignments
+stage: Govern
+group: Authorization
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
 # Permissions and roles
 
-Users have different abilities depending on the role they have in a
-particular group or project. If a user is both in a project's group and the
-project itself, the highest role is used.
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** GitLab.com, Self-managed, GitLab Dedicated
 
-On [public and internal projects](../api/projects.md#project-visibility-level), the Guest role
-(not to be confused with [Guest user](#free-guest-users)) is not enforced.
+When you add a user to a project or group, you assign them a role.
+The role determines which actions they can take in GitLab.
 
-When a member leaves a team's project, all the assigned [issues](project/issues/index.md) and
-[merge requests](project/merge_requests/index.md) are automatically unassigned.
+If you add a user to both a project's group and the
+project itself, the higher role is used.
 
-GitLab [administrators](../administration/index.md) receive all permissions.
+GitLab [administrators](../administration/index.md) have all permissions.
 
-To add or import a user, you can follow the
-[project members documentation](project/members/index.md).
+<!-- Keep these tables sorted according the following rules in order:
+1. By minimum role.
+2. By the object being accessed (for example, issue, security dashboard, or pipeline)
+3. By the action: view, create, change, edit, manage, run, delete, all others
+4. Alphabetically.
 
-## Principles behind permissions
+List only one action (for example, view, create, or delete) per line.
+It's okay to list multiple related objects per line (for example, "View pipelines and pipeline details").
+-->
 
-See our [product handbook on permissions](https://about.gitlab.com/handbook/product/gitlab-the-product/#permissions-in-gitlab).
+## Roles
 
-## Instance-wide user permissions
+You can assign users a default role or a [custom role](custom_roles.md).
 
-By default, users can create top-level groups and change their
-usernames. A GitLab administrator can configure the GitLab instance to
-[modify this behavior](../administration/user_settings.md).
+The available default roles are:
+
+- Guest (This role applies to [private and internal projects](../user/public_access.md) only.)
+- Reporter
+- Developer
+- Maintainer
+- Owner
+- Minimal Access (available for the top-level group only)
+
+A user assigned the Guest role has the least permissions,
+and the Owner has the most.
+
+By default, all users can create top-level groups and change their
+usernames. A GitLab administrator can [change this behavior](../administration/user_settings.md)
+for the GitLab instance.
 
 ## Project members permissions
 
-> The Master role was renamed to Maintainer in GitLab 11.0.
+A user's role determines what permissions they have on a project. The Owner role provides all permissions but is
+available only:
 
-The Owner role is only available at the group or personal namespace level (and for instance administrators) and is inherited by its projects.
-While Maintainer is the highest project-level role, some actions can only be performed by a personal namespace or group owner, or an instance administrator, who receives all permissions.
-For more information, see [projects members documentation](project/members/index.md).
+- For group and project Owners.
+- For Administrators.
 
-The following table lists project permissions available for each role:
+Personal [namespace](namespace/index.md) owners:
 
-| Action                                            | Guest   | Reporter   | Developer   |Maintainer| Owner  |
-|---------------------------------------------------|---------|------------|-------------|----------|--------|
-| Create confidential issue                         | ✓       | ✓          | ✓           | ✓        | ✓      |
-| Create new issue                                  | ✓       | ✓          | ✓           | ✓        | ✓      |
-| Download and browse job artifacts                 | ✓ (*3*) | ✓          | ✓           | ✓        | ✓      |
-| Download project                                  | ✓ (*1*) | ✓          | ✓           | ✓        | ✓      |
-| Leave comments                                    | ✓       | ✓          | ✓           | ✓        | ✓      |
-| Manage user-starred metrics dashboards (*7*)      | ✓       | ✓          | ✓           | ✓        | ✓      |
-| Pull project code                                 | ✓ (*1*) | ✓          | ✓           | ✓        | ✓      |
-| Reposition comments on images (posted by any user)| ✓ (*10*)| ✓ (*10*)   |  ✓ (*10*)   | ✓        | ✓      |
-| See a job log                                     | ✓ (*3*) | ✓          | ✓           | ✓        | ✓      |
-| See a list of jobs                                | ✓ (*3*) | ✓          | ✓           | ✓        | ✓      |
-| See linked issues                                 | ✓       | ✓          | ✓           | ✓        | ✓      |
-| View [Design Management](project/issues/design_management.md) pages | ✓   | ✓   | ✓    | ✓        | ✓      |
-| View [Releases](project/releases/index.md)        | ✓ (*6*) | ✓          | ✓           | ✓        | ✓      |
-| View a time tracking report                       | ✓ (*1*) | ✓          | ✓           | ✓        | ✓      |
-| View allowed and denied licenses **(ULTIMATE)**   | ✓ (*1*) | ✓          | ✓           | ✓        | ✓      |
-| View GitLab Pages protected by [access control](project/pages/introduction.md#gitlab-pages-access-control) | ✓       | ✓          | ✓           | ✓        | ✓      |
-| View Insights **(ULTIMATE)**                      | ✓       | ✓          | ✓           | ✓        | ✓      |
-| View Issue analytics **(PREMIUM)**                | ✓       | ✓          | ✓           | ✓        | ✓      |
-| View License Compliance reports **(ULTIMATE)**    | ✓ (*1*) | ✓          | ✓           | ✓        | ✓      |
-| View licenses in Dependency list **(ULTIMATE)**   | ✓ (*1*) | ✓          | ✓           | ✓        | ✓      |
-| View Merge Request analytics **(PREMIUM)**        | ✓       | ✓          | ✓           | ✓        | ✓      |
-| View project code                                 | ✓ (*1*) | ✓          | ✓           | ✓        | ✓      |
-| View requirements **(ULTIMATE)**                  | ✓       | ✓          | ✓           | ✓        | ✓      |
-| View Security reports **(ULTIMATE)**              | ✓ (*3*) | ✓          | ✓           | ✓        | ✓      |
-| View Value Stream analytics                       | ✓       | ✓          | ✓           | ✓        | ✓      |
-| View wiki pages                                   | ✓       | ✓          | ✓           | ✓        | ✓      |
-| Archive [test case](../ci/test_cases/index.md)    |         | ✓          | ✓           | ✓        | ✓      |
-| Archive/reopen requirements **(ULTIMATE)**        |         | ✓          | ✓           | ✓        | ✓      |
-| Assign issues                                     |         | ✓          | ✓           | ✓        | ✓      |
-| Assign reviewers                                  |         | ✓          | ✓           | ✓        | ✓      |
-| Create code snippets                              |         | ✓          | ✓           | ✓        | ✓      |
-| Create new [test case](../ci/test_cases/index.md) |         | ✓          | ✓           | ✓        | ✓      |
-| Create/edit requirements **(ULTIMATE)**           |         | ✓          | ✓           | ✓        | ✓      |
-| Import/export requirements **(ULTIMATE)**         |         | ✓          | ✓           | ✓        | ✓      |
-| Label issues                                      |         | ✓          | ✓           | ✓        | ✓      |
-| Lock issue threads                                |         | ✓          | ✓           | ✓        | ✓      |
-| Manage issue tracker                              |         | ✓          | ✓           | ✓        | ✓      |
-| Manage labels                                     |         | ✓          | ✓           | ✓        | ✓      |
-| Manage linked issues                              |         | ✓          | ✓           | ✓        | ✓      |
-| Move [test case](../ci/test_cases/index.md)       |         | ✓          | ✓           | ✓        | ✓      |
-| Pull [packages](packages/index.md)                | ✓ (*1*) | ✓          | ✓           | ✓        | ✓      |
-| Reopen [test case](../ci/test_cases/index.md)     |         | ✓          | ✓           | ✓        | ✓      |
-| See [DORA metrics](analytics/ci_cd_analytics.md)  |         | ✓          | ✓           | ✓        | ✓      |
-| See a commit status                               |         | ✓          | ✓           | ✓        | ✓      |
-| See a container registry                          |         | ✓          | ✓           | ✓        | ✓      |
-| See a list of merge requests                      |         | ✓          | ✓           | ✓        | ✓      |
-| See environments                                  |         | ✓          | ✓           | ✓        | ✓      |
-| [Set issue estimate and record time spent](project/time_tracking.md) | | ✓ | ✓         | ✓        | ✓      |
-| Set issue weight                                  |         | ✓          | ✓           | ✓        | ✓      |
-| View CI/CD analytics                              |         | ✓          | ✓           | ✓        | ✓      |
-| View Code Review analytics **(PREMIUM)**          |         | ✓          | ✓           | ✓        | ✓      |
-| View confidential issues                          | (*2*)   | ✓          | ✓           | ✓        | ✓      |
-| View Error Tracking list                          |         | ✓          | ✓           | ✓        | ✓      |
-| View License list **(ULTIMATE)**                  |         | ✓          | ✓           | ✓        | ✓      |
-| View metrics dashboard annotations                |         | ✓          | ✓           | ✓        | ✓      |
-| View project statistics                           |         | ✓          | ✓           | ✓        | ✓      |
-| View Repository analytics                         |         | ✓          | ✓           | ✓        | ✓      |
-| Add tags                                          |         |            | ✓           | ✓        | ✓      |
-| Apply code change suggestions                     |         |            | ✓           | ✓        | ✓      |
-| Approve merge requests (*9*)                      |         |            | ✓           | ✓        | ✓      |
-| Assign merge requests                             |         |            | ✓           | ✓        | ✓      |
-| Cancel and retry jobs                             |         |            | ✓           | ✓        | ✓      |
-| Create and edit wiki pages                        |         |            | ✓           | ✓        | ✓      |
-| Create and run [on-demand DAST scans](application_security/dast/#on-demand-scans) | | | ✓ | ✓     | ✓      |
-| Create issue from vulnerability finding **(ULTIMATE)** |    |            | ✓           | ✓        | ✓      |
-| Create new branches                               |         |            | ✓           | ✓        | ✓      |
-| Create new environments                           |         |            | ✓           | ✓        | ✓      |
-| Create new merge request                          |         |            | ✓           | ✓        | ✓      |
-| Create or update commit status                    |         |            | ✓ (*5*)     | ✓        | ✓      |
-| Create vulnerability from vulnerability finding **(ULTIMATE)** |   |     | ✓           | ✓        | ✓      |
-| Create/edit/delete [releases](project/releases/index.md)|   |            | ✓ (*13*)    | ✓ (*13*) | ✓ (*13*) |
-| Create/edit/delete a Cleanup policy               |         |            | ✓           | ✓        | ✓      |
-| Create/edit/delete metrics dashboard annotations  |         |            | ✓           | ✓        | ✓      |
-| Create/edit/delete project milestones             |         |            | ✓           | ✓        | ✓      |
-| Dismiss vulnerability **(ULTIMATE)**              |         |            | ✓           | ✓        | ✓      |
-| Dismiss vulnerability finding **(ULTIMATE)**      |         |            | ✓           | ✓        | ✓      |
-| Enable Review Apps                                |         |            | ✓           | ✓        | ✓      |
-| Force push to non-protected branches              |         |            | ✓           | ✓        | ✓      |
-| Label merge requests                              |         |            | ✓           | ✓        | ✓      |
-| Lock merge request threads                        |         |            | ✓           | ✓        | ✓      |
-| Manage Feature Flags **(PREMIUM)**                |         |            | ✓           | ✓        | ✓      |
-| Manage security policy **(ULTIMATE)**             |         |            | ✓           | ✓        | ✓      |
-| Manage/Accept merge requests                      |         |            | ✓           | ✓        | ✓      |
-| Publish [packages](packages/index.md)             |         |            | ✓           | ✓        | ✓      |
-| Push to non-protected branches                    |         |            | ✓           | ✓        | ✓      |
-| Read Terraform state                              |         |            | ✓           | ✓        | ✓      |
-| Remove a container registry image                 |         |            | ✓           | ✓        | ✓      |
-| Remove non-protected branches                     |         |            | ✓           | ✓        | ✓      |
-| Resolve vulnerability **(ULTIMATE)**              |         |            | ✓           | ✓        | ✓      |
-| Revert vulnerability to detected state **(ULTIMATE)** |     |            | ✓           | ✓        | ✓      |
-| Rewrite/remove Git tags                           |         |            | ✓           | ✓        | ✓      |
-| Run CI/CD pipeline against a protected branch     |         |            | ✓ (*5*)     | ✓        | ✓      |
-| See a job with [debug logging](../ci/variables/index.md#debug-logging) | | | ✓         | ✓        | ✓      |
-| Stop environments                                 |         |            | ✓           | ✓        | ✓      |
-| Update a container registry                       |         |            | ✓           | ✓        | ✓      |
-| Upload [Design Management](project/issues/design_management.md) files |  |  | ✓        | ✓        | ✓      |
-| Use security dashboard **(ULTIMATE)**             |         |            | ✓           | ✓        | ✓      |
-| View [Threats list](application_security/threat_monitoring/#threat-monitoring) **(ULTIMATE)** |         |            | ✓           | ✓        | ✓      |
-| View Dependency list **(ULTIMATE)**               |         |            | ✓           | ✓        | ✓      |
-| View Pods logs                                    |         |            | ✓           | ✓        | ✓      |
-| View project Audit Events                         |         |            | ✓ (*11*)    | ✓        | ✓      |
-| View vulnerability **(ULTIMATE)**                 |         |            | ✓           | ✓        | ✓      |
-| View vulnerability findings in Dependency list **(ULTIMATE)** |    |     | ✓           | ✓        | ✓      |
-| Add deploy keys to project                        |         |            |             | ✓        | ✓      |
-| Add new team members                              |         |            |             | ✓        | ✓      |
-| Configure project hooks                           |         |            |             | ✓        | ✓      |
-| Change project features visibility level          |         |            |             | ✓ (14)   | ✓      |
-| Delete [packages](packages/index.md)              |         |            |             | ✓        | ✓      |
-| Delete wiki pages                                 |         |            |             | ✓        | ✓      |
-| Edit comments (posted by any user)                |         |            |             | ✓        | ✓      |
-| Edit project badges                               |         |            |             | ✓        | ✓      |
-| Edit project settings                             |         |            |             | ✓        | ✓      |
-| Enable/disable branch protection                  |         |            |             | ✓        | ✓      |
-| Enable/disable tag protections                    |         |            |             | ✓        | ✓      |
-| Export project                                    |         |            |             | ✓        | ✓      |
-| Manage [project access tokens](project/settings/project_access_tokens.md) **(FREE SELF)** **(PREMIUM SAAS)** (*12*) |         |            |             | ✓        | ✓      |
-| Manage [push rules](../push_rules/push_rules.md)  |         |            |             | ✓        | ✓      |
-| Manage CI/CD variables                            |         |            |             | ✓        | ✓      |
-| Manage clusters                                   |         |            |             | ✓        | ✓      |
-| Manage Error Tracking                             |         |            |             | ✓        | ✓      |
-| Manage GitLab Pages                               |         |            |             | ✓        | ✓      |
-| Manage GitLab Pages domains and certificates      |         |            |             | ✓        | ✓      |
-| Manage job triggers                               |         |            |             | ✓        | ✓      |
-| Manage license policy **(ULTIMATE)**              |         |            |             | ✓        | ✓      |
-| Manage merge approval rules (project settings)    |         |            |             | ✓        | ✓      |
-| Manage Project Operations                         |         |            |             | ✓        | ✓      |
-| Manage runners                                    |         |            |             | ✓        | ✓      |
-| Manage Terraform state                            |         |            |             | ✓        | ✓      |
-| Push to protected branches                        |         |            |             | ✓        | ✓      |
-| Remove GitLab Pages                               |         |            |             | ✓        | ✓      |
-| Request a CVE ID **(FREE SAAS)**                  |         |            |             | ✓        | ✓      |
-| Run Web IDE's Interactive Web Terminals **(ULTIMATE SELF)** |     |      |             | ✓        | ✓      |
-| Share (invite) projects with groups               |         |            |             | ✓ (*8*)  | ✓ (*8*)|
-| Turn on/off protected branch push for developers  |         |            |             | ✓        | ✓      |
-| Use environment terminals                         |         |            |             | ✓        | ✓      |
-| View 2FA status of members                        |         |            |             | ✓        | ✓      |
-| Administer project compliance frameworks          |         |            |             |          | ✓      |
-| Archive project                                   |         |            |             |          | ✓      |
-| Change project visibility level                   |         |            |             |          | ✓      |
-| Create or assign security policy project **(ULTIMATE)** |   |            |             |          | ✓      |
-| Delete issues                                     |         |            |             |          | ✓      |
-| Delete merge request                              |         |            |             |          | ✓      |
-| Delete pipelines                                  |         |            |             |          | ✓      |
-| Delete project                                    |         |            |             |          | ✓      |
-| Disable notification emails                       |         |            |             |          | ✓      |
-| Remove fork relationship                          |         |            |             |          | ✓      |
-| Rename project                                    |         |            |             |          | ✓      |
-| Transfer project to another namespace             |         |            |             |          | ✓      |
-| Force push to protected branches (*4*)            |         |            |             |          |        |
-| Remove protected branches (*4*)                   |         |            |             |          |        |
+- Are displayed as having the Maintainer role on projects in the namespace, but have the same permissions as a user with the Owner role.
+- For new projects in the namespace, are displayed as having the Owner role.
 
-1. Guest users are able to perform this action on public and internal projects, but not private projects. This doesn't apply to [external users](#external-users) where explicit access must be given even if the project is internal.
-1. Guest users can only view the confidential issues they created themselves.
-1. If **Public pipelines** is enabled in **Project Settings > CI/CD**.
-1. Not allowed for Guest, Reporter, Developer, Maintainer, or Owner. See [protected branches](project/protected_branches.md).
-1. If the [branch is protected](project/protected_branches.md), this depends on the access Developers and Maintainers are given.
-1. Guest users can access GitLab [**Releases**](project/releases/index.md) for downloading assets but are not allowed to download the source code nor see repository information like tags and commits.
-1. Actions are limited only to records owned (referenced) by user.
-1. When [Share Group Lock](group/index.md#prevent-a-project-from-being-shared-with-groups) is enabled the project can't be shared with other groups. It does not affect group with group sharing.
-1. For information on eligible approvers for merge requests, see
-   [Eligible approvers](project/merge_requests/approvals/rules.md#eligible-approvers).
-1. Applies only to comments on [Design Management](project/issues/design_management.md) designs.
-1. Users can only view events based on their individual actions.
-1. Project access tokens are supported for self-managed instances on Free and above. They are also
-   supported on GitLab SaaS Premium and above (excluding [trial licenses](https://about.gitlab.com/free-trial/)).
-1. If the [tag is protected](#release-permissions-with-protected-tags), this depends on the access Developers and Maintainers are given.
-1. A Maintainer can't change project features visibility level if
-   [project visibility](../public_access/public_access.md) is set to private.
+For more information about how to manage project members, see
+[members of a project](project/members/index.md).
 
-## Project features permissions
+The following tables list the project permissions available for each role.
 
-### Wiki and issues
+### Analytics
 
-Project features like [wikis](project/wiki/index.md) and issues can be hidden from users depending on
-which visibility level you select on project settings.
+Project permissions for [analytics](../user/analytics/index.md) features including value streams, usage trends, product analytics, and insights.
 
-- Disabled: disabled for everyone
-- Only team members: only team members can see even if your project is public or internal
-- Everyone with access: everyone can see depending on your project's visibility level
-- Everyone: enabled for everyone (only available for GitLab Pages)
+| Action                                                                                     | Guest | Reporter | Developer | Maintainer | Owner | Notes |
+| ------------------------------------------------------------------------------------------ | :---: | :------: | :-------: | :--------: | :---: | ----- |
+| View [issue analytics](group/issues_analytics/index.md)                                    |   ✓   |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| View [value stream analytics](group/value_stream_analytics/index.md)                       |   ✓   |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| View [CI/CD analytics](analytics/ci_cd_analytics.md)                                       |       |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| View [code review analytics](analytics/code_review_analytics.md)                           |       |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| View [DORA metrics](analytics/ci_cd_analytics.md)                                          |       |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| View [merge request analytics](analytics/merge_request_analytics.md)                       |       |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| View [repository analytics](analytics/repository_analytics.md)                             |       |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| View [Value Streams Dashboard & AI Impact analytics](analytics/value_streams_dashboard.md) |       |    ✓     |     ✓     |     ✓      |   ✓   |       |
 
-### Protected branches
+### Application security
 
-Additional restrictions can be applied on a per-branch basis with [protected branches](project/protected_branches.md).
-Additionally, you can customize permissions to allow or prevent project
-Maintainers and Developers from pushing to a protected branch. Read through the documentation on
-[protected branches](project/protected_branches.md)
-to learn more.
+Project permissions for [application security](application_security/secure_your_application.md) features including dependency management, security analyzers, security policies, and vulnerability management.
 
-### Value Stream Analytics permissions
+| Action                                                                                    | Guest | Reporter | Developer | Maintainer | Owner | Notes |
+|-------------------------------------------------------------------------------------------|:-----:|:--------:|:---------:|:----------:|:-----:|-------|
+| View [dependency list](application_security/dependency_list/index.md)                     |       |          |     ✓     |     ✓      |   ✓   |       |
+| View licenses in [dependency list](application_security/dependency_list/index.md)         |       |          |     ✓     |     ✓      |   ✓   |       |
+| View [security dashboard](application_security/security_dashboard/index.md)               |       |          |     ✓     |     ✓      |   ✓   |       |
+| View [vulnerability report](application_security/vulnerability_report/index.md)           |       |          |     ✓     |     ✓      |   ✓   |       |
+| Create [vulnerability manually](application_security/vulnerability_report/index.md#manually-add-a-vulnerability)                   |       |          |     ✓     |     ✓      |   ✓   |       |
+| Create [issue](application_security/vulnerabilities/index.md#create-a-gitlab-issue-for-a-vulnerability) from vulnerability finding |       |          |     ✓     |     ✓      |   ✓   |       |
+| Create [on-demand DAST scans](application_security/dast/on-demand_scan.md)                |       |          |     ✓     |     ✓      |   ✓   |       |
+| Run [on-demand DAST scans](application_security/dast/on-demand_scan.md)                   |       |          |     ✓     |     ✓      |   ✓   |       |
+| Create [individual security policies](application_security/policies/index.md)             |       |          |     ✓     |     ✓      |   ✓   |       |
+| Change [individual security policies](application_security/policies/index.md)             |       |          |     ✓     |     ✓      |   ✓   |       |
+| Delete [individual security policies](application_security/policies/index.md)             |       |          |     ✓     |     ✓      |   ✓   |       |
+| Create [CVE ID request](application_security/cve_id_request.md)                           |       |          |           |     ✓      |   ✓   |       |
+| Change vulnerability status                                                               |       |          |           |     ✓      |   ✓   | The `admin_vulnerability` permission was [removed](https://gitlab.com/gitlab-org/gitlab/-/issues/412693) from the Developer role in GitLab 17.0. |
+| Create or assign [security policy project](application_security/policies/index.md)        |       |          |           |            |   ✓   |       |
+| Manage [security configurations](application_security/configuration/index.md)             |       |          |           |            |   ✓   |       |
 
-Find the current permissions on the Value Stream Analytics dashboard, as described in
-[related documentation](analytics/value_stream_analytics.md#permissions).
+### CI/CD
 
-### Issue Board permissions
+[GitLab CI/CD](../ci/index.md) permissions for some roles can be modified by these settings:
 
-Find the current permissions for interacting with the Issue Board feature in the
-[Issue Boards permissions page](project/issue_board.md#permissions).
+- [Public pipelines](../ci/pipelines/settings.md#change-which-users-can-view-your-pipelines):
+  When set to public, gives access to certain CI/CD features to *Guest* project members.
+- [Pipeline visibility](../ci/pipelines/settings.md#change-pipeline-visibility-for-non-project-members-in-public-projects):
+  When set to **Everyone with Access**, gives access to certain CI/CD "view" features to *non-project* members.
 
-### File Locking permissions **(PREMIUM)**
+Project Owners can perform any listed action, and can delete pipelines:
 
-The user that locks a file or directory is the only one that can edit and push their changes back to the repository where the locked objects are located.
+| Action                                                           | Non-member | Guest | Reporter | Developer | Maintainer | Notes |
+|------------------------------------------------------------------|:----------:|:-----:|:--------:|:---------:|:----------:|-------|
+| View existing artifacts                                          |     ✓      |   ✓   |    ✓     |     ✓     |     ✓      | Non-members and guests: Only if the project is public. |
+| View list of jobs                                                |     ✓      |   ✓   |    ✓     |     ✓     |     ✓      | Non-members: Only if the project is public and **Public pipelines** is enabled in **Project Settings > CI/CD**.<br>Guests: Only if **Public pipelines** is enabled in **Project Settings > CI/CD**. |
+| View artifacts                                                   |     ✓      |   ✓   |    ✓     |     ✓     |     ✓      | Non-members: Only if the project is public, **Public pipelines** is enabled in **Project Settings > CI/CD**, and [`artifacts:public: false`](../ci/yaml/index.md#artifactspublic) is not set on the job.<br>Guests: Only if **Public pipelines** is enabled in **Project Settings > CI/CD** and `artifacts:public: false` is not set on the job.<br>Reporters: Only if `artifacts:public: false` is not set on the job. |
+| Download artifacts                                               |     ✓      |   ✓   |    ✓     |     ✓     |     ✓      | Non-members: Only if the project is public, **Public pipelines** is enabled in **Project Settings > CI/CD**, and [`artifacts:public: false`](../ci/yaml/index.md#artifactspublic) is not set on the job.<br>Guests: Only if **Public pipelines** is enabled in **Project Settings > CI/CD** and `artifacts:public: false` is not set on the job.<br>Reporters: Only if `artifacts:public: false` is not set on the job. |
+| View [environments](../ci/environments/index.md)                 |     ✓      |   ✓   |    ✓     |     ✓     |     ✓      | Non-members and guests: Only if the project is public. |
+| View job logs and job details page                               |     ✓      |   ✓   |    ✓     |     ✓     |     ✓      | Non-members: Only if the project is public and **Public pipelines** is enabled in **Project Settings > CI/CD**.<br>Guests: Only if **Public pipelines** is enabled in **Project Settings > CI/CD**. |
+| View pipelines and pipeline details pages                        |     ✓      |   ✓   |    ✓     |     ✓     |     ✓      | Non-members: Only if the project is public and **Public pipelines** is enabled in **Project Settings > CI/CD**.<br>Guests: Only if **Public pipelines** is enabled in **Project Settings > CI/CD**. |
+| View pipelines tab in MR                                         |     ✓      |   ✓   |    ✓     |     ✓     |     ✓      | Non-members and guests: Only if the project is public. |
+| View [vulnerabilities in a pipeline](application_security/vulnerability_report/pipeline.md#view-vulnerabilities-in-a-pipeline) |            |   ✓   |    ✓     |     ✓     |     ✓      | Guests: Only if **Public pipelines** is enabled in **Project Settings > CI/CD**. |
+| Run deployment job for a protected environment                   |            |       |    ✓     |     ✓     |     ✓      | Reporters: Only if the user is [part of a group with access to the protected environment](../ci/environments/protected_environments.md#deployment-only-access-to-protected-environments).<br>Developers and maintainers: Only if the user is [allowed to deploy to the protected branch](../ci/environments/protected_environments.md#protecting-environments). |
+| View [agents for Kubernetes](clusters/agent/index.md)            |            |       |          |     ✓     |     ✓      |       |
+| View project [Secure Files](../api/secure_files.md)              |            |       |          |     ✓     |     ✓      |       |
+| Download project [Secure Files](../api/secure_files.md)          |            |       |          |     ✓     |     ✓      |       |
+| View a job with [debug logging](../ci/variables/index.md#enable-debug-logging)                                                 |            |       |          |     ✓     |     ✓      |       |
+| Create [environments](../ci/environments/index.md)               |            |       |          |     ✓     |     ✓      |       |
+| Delete [environments](../ci/environments/index.md)               |            |       |          |     ✓     |     ✓      |       |
+| Stop [environments](../ci/environments/index.md)                 |            |       |          |     ✓     |     ✓      |       |
+| Run CI/CD pipeline                                               |            |       |          |     ✓     |     ✓      |       |
+| Run CI/CD pipeline for a protected branch                        |            |       |          |     ✓     |     ✓      | Developers and maintainers: Only if the user is [allowed to merge or push to the protected branch](../ci/pipelines/index.md#pipeline-security-on-protected-branches). |
+| Run CI/CD job                                                    |            |       |          |     ✓     |     ✓      |       |
+| Delete job logs or job artifacts                                 |            |       |          |     ✓     |     ✓      | Developers: Only if the job was triggered by the user and runs for a non-protected branch. |
+| Enable [review apps](../ci/review_apps/index.md)                 |            |       |          |     ✓     |     ✓      |       |
+| Cancel jobs                                                      |            |       |          |     ✓     |     ✓      | Cancellation permissions can be [restricted in the pipeline settings](../ci/pipelines/settings.md#restrict-roles-that-can-cancel-pipelines-or-jobs). |
+| Retry jobs                                                       |            |       |          |     ✓     |     ✓      |       |
+| Read [Terraform](infrastructure/index.md) state                  |            |       |          |     ✓     |     ✓      |       |
+| Run [interactive web terminals](../ci/interactive_web_terminal/index.md)                                                       |            |       |          |     ✓     |     ✓      |       |
+| Use pipeline editor                                              |            |       |          |     ✓     |     ✓      |       |
+| Manage [agents for Kubernetes](clusters/agent/index.md)          |            |       |          |           |     ✓      |       |
+| Manage CI/CD settings                                            |            |       |          |           |     ✓      |       |
+| Manage job triggers                                              |            |       |          |           |     ✓      |       |
+| Manage project CI/CD variables                                   |            |       |          |           |     ✓      |       |
+| Manage project [Secure Files](../api/secure_files.md)            |            |       |          |           |     ✓      |       |
+| Manage [Terraform](infrastructure/index.md) state                |            |       |          |           |     ✓      |       |
+| Add project runners to project                                   |            |       |          |           |     ✓      |       |
+| Clear runner caches manually                                     |            |       |          |           |     ✓      |       |
+| Enable instance runners in project                               |            |       |          |           |     ✓      |       |
 
-Read through the documentation on [permissions for File Locking](project/file_lock.md#permissions) to learn more.
+This table shows granted privileges for jobs triggered by specific roles.
 
-### Confidential Issues permissions
+Project Owners can do any listed action, but no users can push source and LFS together.
+Guest users and members with the Reporter role cannot do any of these actions.
 
-Confidential issues can be accessed by users with reporter and higher permission levels,
-as well as by guest users that create a confidential issue. To learn more,
-read through the documentation on [permissions and access to confidential issues](project/issues/confidential_issues.md#permissions-and-access-to-confidential-issues).
+| Action                                       | Developer | Maintainer | Notes |
+|----------------------------------------------|:---------:|:----------:|-------|
+| Clone source and LFS from current project    |     ✓     |     ✓      |       |
+| Clone source and LFS from public projects    |     ✓     |     ✓      |       |
+| Clone source and LFS from internal projects  |     ✓     |     ✓      | Developers and Maintainers: Only if the triggering user is not an external user. |
+| Clone source and LFS from private projects   |     ✓     |     ✓      | Only if the triggering user is a member of the project. See also [Usage of private Docker images with `if-not-present` pull policy](https://docs.gitlab.com/runner/security/index.html#usage-of-private-docker-images-with-if-not-present-pull-policy). |
+| Pull container images from current project   |     ✓     |     ✓      |       |
+| Pull container images from public projects   |     ✓     |     ✓      |       |
+| Pull container images from internal projects |     ✓     |     ✓      | Developers and Maintainers: Only if the triggering user is not an external user. |
+| Pull container images from private projects  |     ✓     |     ✓      | Only if the triggering user is a member of the project. See also [Usage of private Docker images with `if-not-present` pull policy](https://docs.gitlab.com/runner/security/index.html#usage-of-private-docker-images-with-if-not-present-pull-policy). |
+| Push container images to current project     |     ✓     |     ✓      | You cannot push container images to other projects. |
+
+### Compliance
+
+Project permissions for [compliance](compliance/index.md) features including compliance center, audit events, compliance frameworks, and licenses.
+
+| Action                                                                                            | Guest | Reporter | Developer | Maintainer | Owner | Notes |
+|---------------------------------------------------------------------------------------------------|:-----:|:--------:|:---------:|:----------:|:-----:|-------|
+| View [allowed and denied licenses in MR](compliance/license_scanning_of_cyclonedx_files/index.md) |   ✓   |    ✓     |     ✓     |     ✓      |   ✓   | On self-managed GitLab instances, users with the Guest role are able to perform this action only on public and internal projects (not on private projects). [External users](../administration/external_users.md) must be have at least the Reporter role, even if the project is internal. Users with the Guest role on GitLab.com are able to perform this action only on public projects because internal visibility is not available. |
+| View [audit events](../administration/audit_event_reports.md)                                     |       |          |     ✓     |     ✓      |   ✓   | Users can only view events based on their individual actions. |
+| View licenses in [dependency list](application_security/dependency_list/index.md)                 |       |          |     ✓     |     ✓      |   ✓   |       |
+| Manage [audit streams](compliance/audit_event_streaming.md)                                       |       |          |           |            |   ✓   |       |
+
+### Machine learning model registry and experiment
+
+Access to the model registry is based on a combination of the user's access level for the project, the model registry, and to experiments.
+
+More updates to this documentation are planned for GitLab 17.6.
+
+### Monitoring
+
+Project permissions for monitoring including [error tracking](../operations/error_tracking.md) and [incident management](../operations/incident_management/index.md):
+
+| Action                                                                                                              | Guest | Reporter | Developer | Maintainer | Owner | Notes |
+|---------------------------------------------------------------------------------------------------------------------| :----:| :------: | :-------: | :--------: | :---: | :---: |
+| View an [incident](../operations/incident_management/incidents.md)                                                  | ✓     | ✓        | ✓         | ✓          | ✓     |       |
+| Assign an [incident management](../operations/incident_management/index.md) alert                                   | ✓     | ✓        | ✓         | ✓          | ✓     |       |
+| Participate in on-call rotation for [Incident Management](../operations/incident_management/index.md)               | ✓     | ✓        | ✓         | ✓          | ✓     |       |
+| View [alerts](../operations/incident_management/alerts.md)                                                          |       | ✓        | ✓         | ✓          | ✓     |       |
+| View [error tracking](../operations/error_tracking.md) list                                                         |       | ✓        | ✓         | ✓          | ✓     |       |
+| View [escalation policies](../operations/incident_management/escalation_policies.md)                                |       | ✓        | ✓         | ✓          | ✓     |       |
+| View [on-call schedules](../operations/incident_management/oncall_schedules.md)                                     |       | ✓        | ✓         | ✓          | ✓     |       |
+| Create [incident](../operations/incident_management/incidents.md)                                                   |       | ✓        | ✓         | ✓          | ✓     |       |
+| Change [alert status](../operations/incident_management/alerts.md#change-an-alerts-status)                          |       | ✓        | ✓         | ✓          | ✓     |       |
+| Change [incident severity](../operations/incident_management/manage_incidents.md#change-severity)                   |       | ✓        | ✓         | ✓          | ✓     |       |
+| Change [incident escalation status](../operations/incident_management/manage_incidents.md#change-status)            |       |          | ✓         | ✓          | ✓     |       |
+| Change [incident escalation policy](../operations/incident_management/manage_incidents.md#change-escalation-policy) |       |          | ✓         | ✓          | ✓     |       |
+| Manage [error tracking](../operations/error_tracking.md)                                                            |       |          |           | ✓          | ✓     |       |
+| Manage [escalation policies](../operations/incident_management/escalation_policies.md)                              |       |          |           | ✓          | ✓     |       |
+| Manage [on-call schedules](../operations/incident_management/oncall_schedules.md)                                   |       |          |           | ✓          | ✓     |       |
+
+### Project planning
+
+Project permissions for [issues](project/issues/index.md):
+
+| Action                                                                | Guest | Reporter | Developer | Maintainer | Owner | Notes |
+|-----------------------------------------------------------------------|:-----:|:--------:|:---------:|:----------:|:-----:|-------|
+| View issues                                                           |   ✓   |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| Create issues                                                         |   ✓   |    ✓     |     ✓     |     ✓      |   ✓   | Authors and assignees can modify the title and description even if they don't have the Reporter role. |
+| View [confidential issues](project/issues/confidential_issues.md)     |       |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| Update metadata on issues                                             |       |    ✓     |     ✓     |     ✓      |   ✓   | Metadata includes labels, assignees, milestones, epics, weight, confidentiality, time tracking, and more.<br /><br />Guest users can only set metadata when creating an issue. They cannot change the metadata on existing issues. |
+| Close / reopen issues                                                 |       |    ✓     |     ✓     |     ✓      |   ✓   | Authors and assignees can close and reopen issues even if they don't have the Reporter role. |
+| Manage [design management](project/issues/design_management.md) files |       |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| View email addresses of [external participants](project/service_desk/external_participants.md) |       |    ✓     |     ✓     |     ✓      |   ✓   | Email addresses of external participants are obfuscated for Guest users and non-members. |
+| Manage [issue boards](project/issue_board.md)                         |       |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| Manage [milestones](project/milestones/index.md)                      |       |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| Archive or reopen [requirements](project/requirements/index.md)       |       |    ✓     |     ✓     |     ✓      |   ✓   | Authors and assignees can archive and re-open even if they don't have the Reporter role. |
+| Create or edit [requirements](project/requirements/index.md)          |       |    ✓     |     ✓     |     ✓      |   ✓   | Authors and assignees can modify the title and description even if they don't have the Reporter role.|
+| Import or export [requirements](project/requirements/index.md)        |       |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| Archive [test cases](../ci/test_cases/index.md)                       |       |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| Create [test cases](../ci/test_cases/index.md)                        |       |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| Move [test cases](../ci/test_cases/index.md)                          |       |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| Reopen [test cases](../ci/test_cases/index.md)                        |       |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| Manage [Feature flags](../operations/feature_flags.md)                |       |          |     ✓     |     ✓      |   ✓   |       |
+| Delete issues                                                         |       |          |           |            |   ✓   |       |
+
+Project permissions for [tasks](tasks.md):
+
+| Action            | Guest | Reporter | Developer | Maintainer | Owner | Notes |
+|-------------------|:-----:|:--------:|:---------:|:----------:|:-----:|-------|
+| View tasks        |   ✓   |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| Create tasks      |   ✓   |    ✓     |     ✓     |     ✓      |   ✓   | Guest users can create tasks for issues they authored. Authors and assignees can modify the title and description even if they don't have the Reporter role. |
+| Add a linked item |   ✓   |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| Remove from issue |   ✓   |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| Edit tasks        |       |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| Delete tasks      |       |          |           |            |   ✓   | Authors of tasks can delete them even if they don't have the Owner role. |
+
+Project permissions for [OKRs](okrs.md):
+
+| Action                        | Guest | Reporter | Developer | Maintainer | Owner | Notes |
+|-------------------------------|:-----:|:--------:|:---------:|:----------:|:-----:|-------|
+| View OKRs                     |   ✓   |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| Create OKRs                   |   ✓   |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| Add a child OKR               |   ✓   |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| Add a linked item             |   ✓   |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| Edit OKRs                     |       |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| Change confidentiality in OKR |       |    ✓     |     ✓     |     ✓      |   ✓   |       |
+
+Project permissions for [wikis](project/wiki/index.md):
+
+| Action            | Guest | Reporter | Developer | Maintainer | Owner | Notes |
+| ----------------- | :---: | :------: | :-------: | :--------: | :---: | ----- |
+| View wiki         |   ✓   |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| Create wiki pages |       |          |     ✓     |     ✓      |   ✓   |       |
+| Edit wiki pages   |       |          |     ✓     |     ✓      |   ✓   |       |
+| Delete wiki pages |       |          |     ✓     |     ✓      |   ✓   |       |
+
+### Packages and registry
+
+Project permissions for [container registry](../user/packages/index.md):
+
+| Action                                    | Guest | Reporter | Developer | Maintainer | Owner | Notes |
+|-------------------------------------------|:-----:|:--------:|:---------:|:----------:|:-----:|-------|
+| Pull an image from the container registry |   ✓   |    ✓     |     ✓     |     ✓      |   ✓   | The ability to view the container registry and pull images is controlled by the [container registry's visibility permissions](packages/container_registry/index.md#container-registry-visibility-permissions). |
+| Push an image to the container registry   |       |          |     ✓     |     ✓      |   ✓   |       |
+| Delete a container registry image         |       |          |     ✓     |     ✓      |   ✓   |       |
+| Manage cleanup policies                   |       |          |           |     ✓      |   ✓   |       |
+
+Project permissions for [package registry](../user/packages/index.md):
+
+| Action                                  | Guest | Reporter | Developer | Maintainer | Owner | Notes |
+|-----------------------------------------|:-----:|:--------:|:---------:|:----------:|:-----:|-------|
+| Pull a package                          |   ✓   |    ✓     |     ✓     |     ✓      |   ✓   | On self-managed GitLab instances, users with the Guest role are able to perform this action only on public and internal projects (not on private projects). [External users](../administration/external_users.md) must be given explicit access (at least the **Reporter** role) even if the project is internal. Users with the Guest role on GitLab.com are only able to perform this action on public projects because internal visibility is not available. |
+| Publish a package                       |       |          |     ✓     |     ✓      |   ✓   |       |
+| Delete a package                        |       |          |           |     ✓      |   ✓   |       |
+| Delete a file associated with a package |       |          |           |     ✓      |   ✓   |       |
+
+### Projects
+
+Project permissions for [project features](project/organize_work_with_projects.md):
+
+| Action                                                                    | Guest | Reporter | Developer | Maintainer | Owner | Notes |
+|---------------------------------------------------------------------------|:-----:|:--------:|:---------:|:----------:|:-----:|-------|
+| Download project                                                          |   ✓   |    ✓     |     ✓     |     ✓      |   ✓   | On self-managed GitLab instances, users with the Guest role are able to perform this action only on public and internal projects (not on private projects). [External users](../administration/external_users.md) must be given explicit access (at least the **Reporter** role) even if the project is internal. Users with the Guest role on GitLab.com are only able to perform this action on public projects because internal visibility is not available. |
+| Leave comments                                                            |   ✓   |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| Reposition comments on images (posted by any user)                        |   ✓   |    ✓     |     ✓     |     ✓      |   ✓   | Applies only to comments on [Design Management](project/issues/design_management.md) designs. |
+| View [Insights](project/insights/index.md)                                |   ✓   |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| View [Requirements](project/requirements/index.md)                        |   ✓   |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| View [time tracking](project/time_tracking.md) reports                    |   ✓   |    ✓     |     ✓     |     ✓      |   ✓   | On self-managed GitLab instances, users with the Guest role are able to perform this action only on public and internal projects (not on private projects). [External users](../administration/external_users.md) must be given explicit access (at least the **Reporter** role) even if the project is internal. Users with the Guest role on GitLab.com are only able to perform this action on public projects because internal visibility is not available. |
+| View [snippets](snippets.md)                                              |   ✓   |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| View [project traffic statistics](../api/project_statistics.md)           |       |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| Create [snippets](snippets.md)                                            |       |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| View [releases](project/releases/index.md)                                |       |          |     ✓     |     ✓      |   ✓   | Guest users can access GitLab [**Releases**](project/releases/index.md) for downloading assets but are not allowed to download the source code nor see [repository information like commits and release evidence](project/releases/index.md#view-a-release-and-download-assets). |
+| Manage [releases](project/releases/index.md)                              |       |          |           |     ✓      |   ✓   | If the [tag is protected](project/protected_tags.md), this depends on the access given to Developers and Maintainers. |
+| Configure [webhooks](project/integrations/webhooks.md)                    |       |          |           |     ✓      |   ✓   |       |
+| Manage [project access tokens](project/settings/project_access_tokens.md) |       |          |           |     ✓      |   ✓   | For self-managed GitLab, project access tokens are available in all tiers. For GitLab.com, project access tokens are supported in the Premium and Ultimate tier (excluding [trial licenses](https://about.gitlab.com/free-trial/)). |
+| [Export project](project/settings/import_export.md)                       |       |          |           |     ✓      |   ✓   |       |
+| Rename project                                                            |       |          |           |     ✓      |   ✓   |       |
+| Edit project badges                                                       |       |          |           |     ✓      |   ✓   |       |
+| Edit project settings                                                     |       |          |           |     ✓      |   ✓   |       |
+| Change [project features visibility](public_access.md) level              |       |          |           |     ✓      |   ✓   | A Maintainer or Owner can't change project features visibility level if [project visibility](public_access.md) is set to private. |
+| Edit comments (posted by any user)                                        |       |          |           |     ✓      |   ✓   |       |
+| Add [deploy keys](project/deploy_keys/index.md)                           |       |          |           |     ✓      |   ✓   |       |
+| Manage [Project Operations](../operations/index.md)                       |       |          |           |     ✓      |   ✓   |       |
+| View [Usage Quotas](storage_usage_quotas.md) page                         |       |          |           |     ✓      |   ✓   |       |
+| Globally delete [snippets](snippets.md)                                   |       |          |           |     ✓      |   ✓   |       |
+| Globally edit [snippets](snippets.md)                                     |       |          |           |     ✓      |   ✓   |       |
+| Archive project                                                           |       |          |           |            |   ✓   |       |
+| Change project visibility level                                           |       |          |           |            |   ✓   |       |
+| Delete project                                                            |       |          |           |            |   ✓   |       |
+| Disable notification emails                                               |       |          |           |            |   ✓   |       |
+| Transfer project                                                          |       |          |           |            |   ✓   |       |
+
+Project permissions for [GitLab Pages](project/pages/index.md):
+
+| Action                                                                                  | Guest | Reporter | Developer | Maintainer | Owner | Notes |
+|-----------------------------------------------------------------------------------------|:-----:|:--------:|:---------:|:----------:|:-----:|-------|
+| View GitLab Pages protected by [access control](project/pages/pages_access_control.md)  | ✓     | ✓        | ✓         | ✓          | ✓     |       |
+| Manage GitLab Pages                                                                     |       |          |           | ✓          | ✓     |       |
+| Manage GitLab Pages domain and certificates                                             |       |          |           | ✓          | ✓     |       |
+| Remove GitLab Pages                                                                     |       |          |           | ✓          | ✓     |       |
+
+### Repository
+
+Project permissions for [repository](project/repository/index.md) features including source code, branches, push rules, and more:
+
+| Action                                                                | Guest | Reporter | Developer | Maintainer | Owner | Notes |
+|-----------------------------------------------------------------------|:-----:|:--------:|:---------:|:----------:|:-----:|-------|
+| View project code                                                     |   ✓   |    ✓     |     ✓     |     ✓      |   ✓   | On self-managed GitLab instances, users with the Guest role are able to perform this action only on public and internal projects (not on private projects). [External users](../administration/external_users.md) must be given explicit access (at least the **Reporter** role) even if the project is internal. Users with the Guest role on GitLab.com are only able to perform this action on public projects because internal visibility is not available. In GitLab 15.9 and later, users with the Guest role and an Ultimate license can view private repository content if an administrator (on self-managed or GitLab Dedicated) or group owner (on GitLab.com) gives those users permission. The administrator or group owner can create a [custom role](custom_roles.md) through the API or UI and assign that role to the users. |
+| Pull project code                                                      |   ✓   |    ✓     |     ✓     |     ✓      |   ✓   | On self-managed GitLab instances, users with the Guest role are able to perform this action only on public and internal projects (not on private projects). [External users](../administration/external_users.md) must be given explicit access (at least the **Reporter** role) even if the project is internal. Users with the Guest role on GitLab.com are only able to perform this action on public projects because internal visibility is not available. |
+| View commit status                                                     |       |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| Create commit status                                                   |       |          |     ✓     |     ✓      |   ✓   | If the [branch is protected](project/repository/branches/protected.md), this depends on the access given to Developers and Maintainers. |
+| Update commit status                                                   |       |          |     ✓     |     ✓      |   ✓   | If the [branch is protected](project/repository/branches/protected.md), this depends on the access given to Developers and Maintainers. |
+| Create [Git tags](project/repository/tags/index.md)                    |       |          |     ✓     |     ✓      |   ✓   |       |
+| Delete [Git tags](project/repository/tags/index.md)                    |       |          |     ✓     |     ✓      |   ✓   |       |
+| Create new [branches](project/repository/branches/index.md)            |       |          |     ✓     |     ✓      |   ✓   |       |
+| Delete non-protected branches                                          |       |          |     ✓     |     ✓      |   ✓   |       |
+| Force push to non-protected branches                                   |       |          |     ✓     |     ✓      |   ✓   |       |
+| Push to non-protected branches                                         |       |          |     ✓     |     ✓      |   ✓   |       |
+| Manage [protected branches](project/repository/branches/protected.md)  |       |          |           |     ✓      |   ✓   |       |
+| Delete protected branches                                              |       |          |           |     ✓      |   ✓   |       |
+| Push to protected branches                                             |       |          |           |     ✓      |   ✓   | If the [branch is protected](project/repository/branches/protected.md), this depends on the access given to Developers and Maintainers. |
+| Manage [protected tags](project/protected_tags.md)                     |       |          |           |     ✓      |   ✓   |       |
+| Manage [push rules](project/repository/push_rules.md)                  |       |          |           |     ✓      |   ✓   |       |
+| Remove fork relationship                                               |       |          |           |            |   ✓   |       |
+| Force push to protected branches                                       |       |          |           |            |       | Not allowed for Guest, Reporter, Developer, Maintainer, or Owner. See [protected branches](project/repository/branches/protected.md#allow-force-push-on-a-protected-branch). |
+
+Project permissions for [merge requests](project/merge_requests/index.md):
+
+| Action                                                                                                       | Guest | Reporter | Developer | Maintainer | Owner | Notes |
+|--------------------------------------------------------------------------------------------------------------|:-----:|:--------:|:---------:|:----------:|:-----:|-------|
+| [View](project/merge_requests/index.md#view-merge-requests) a merge request                                  |   ✓   |    ✓     |     ✓     |     ✓      |   ✓   | On self-managed GitLab instances, users with the Guest role are able to perform this action only on public and internal projects (not on private projects). [External users](../administration/external_users.md) must be given explicit access (at least the **Reporter** role) even if the project is internal. Users with the Guest role on GitLab.com are only able to perform this action on public projects because internal visibility is not available. |
+| Create [snippets](snippets.md)                                                                               |       |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| Create [merge request](project/merge_requests/creating_merge_requests.md)                                    |       |          |     ✓     |     ✓      |   ✓   | In projects that accept contributions from external members, users can create, edit, and close their own merge requests. For **private** projects, this excludes the Guest role as those users [cannot clone private projects](public_access.md#private-projects-and-groups). For **internal** projects, includes users with read-only access to the project, as [they can clone internal projects](public_access.md#internal-projects-and-groups). |
+| Update merge request including assign, review, Code Suggestions, approve, labels, lock and resolve threads   |       |          |     ✓     |     ✓      |   ✓   | For information on eligible approvers for merge requests, see [Eligible approvers](project/merge_requests/approvals/rules.md#eligible-approvers). |
+| Manage [merge request settings](project/merge_requests/approvals/settings.md)                                |       |          |           |     ✓      |   ✓   |       |
+| Manage [merge request approval rules](project/merge_requests/approvals/rules.md)                             |       |          |           |     ✓      |   ✓   |       |
+| Delete merge request                                                                                         |       |          |           |            |   ✓   |       |
+
+### User management
+
+Project permissions for [user management](project/members/index.md).
+
+| Action                                          | Guest | Reporter | Developer | Maintainer | Owner | Notes |
+|-------------------------------------------------|:-----:|:--------:|:---------:|:----------:|:-----:|-------|
+| Manage [team members](project/members/index.md) |       |          |           |     ✓      |   ✓   | Maintainers cannot create, demote, or remove Owners, and they cannot promote users to the Owner role. They also cannot approve Owner role access requests. |
+| Share (invite) projects with groups             |       |          |           |     ✓      |   ✓   | When [Share Group Lock](project/members/sharing_projects_groups.md#prevent-a-project-from-being-shared-with-groups) is enabled the project can't be shared with other groups. It does not affect group with group sharing. |
+| View 2FA status of members                      |       |          |           |     ✓      |   ✓   |       |
+
+### GitLab Duo
+
+Project permissions for [GitLab Duo](gitlab_duo/index.md):
+
+| Action                                                                                 | Non-member | Guest | Reporter | Developer | Maintainer | Owner | Notes |
+| -------------------------------------------------------------------------------------- | ---------- | ----- | -------- | --------- | ---------- | ----- | ----- |
+| Use Duo features                                                                       |            | ✓     | ✓        | ✓         | ✓          | ✓     | Code Suggestions requires a [user being assigned a seat to gain access to a Duo add-on](../subscriptions/subscription-add-ons.md#assign-gitlab-duo-seats). |
+| Configure [Duo feature availability](gitlab_duo/turn_on_off.md#turn-off-for-a-project) |            |       |          |           | ✓          | ✓     |       |
 
 ## Group members permissions
 
-NOTE:
-In GitLab 11.0, the Master role was renamed to Maintainer.
-
-Any user can remove themselves from a group, unless they are the last Owner of
+Any user can remove themselves from a group, unless they are the only Owner of
 the group.
 
 The following table lists group permissions available for each role:
 
-| Action                                                 | Guest | Reporter | Developer | Maintainer | Owner |
-|--------------------------------------------------------|-------|----------|-----------|------------|-------|
-| Browse group                                           | ✓     | ✓        | ✓         | ✓          | ✓     |
-| Edit SAML SSO Billing **(PREMIUM SAAS)**               | ✓     | ✓        | ✓         | ✓          | ✓ (4) |
-| View Contribution analytics                            | ✓     | ✓        | ✓         | ✓          | ✓     |
-| View group epic **(PREMIUM)**                          | ✓     | ✓        | ✓         | ✓          | ✓     |
-| View group wiki pages **(PREMIUM)**                    | ✓ (6) | ✓        | ✓         | ✓          | ✓     |
-| View Insights **(ULTIMATE)**                           | ✓     | ✓        | ✓         | ✓          | ✓     |
-| View Insights charts **(ULTIMATE)**                    | ✓     | ✓        | ✓         | ✓          | ✓     |
-| View Issue analytics **(PREMIUM)**                     | ✓     | ✓        | ✓         | ✓          | ✓     |
-| View Value Stream analytics                            | ✓     | ✓        | ✓         | ✓          | ✓     |
-| Create/edit group epic **(PREMIUM)**                   |       | ✓        | ✓         | ✓          | ✓     |
-| Create/edit/delete epic boards **(PREMIUM)**           |       | ✓        | ✓         | ✓          | ✓     |
-| Manage group labels                                    |       | ✓        | ✓         | ✓          | ✓     |
-| Pull [packages](packages/index.md)                     |       | ✓        | ✓         | ✓          | ✓     |
-| View a container registry                              |       | ✓        | ✓         | ✓          | ✓     |
-| View Group DevOps Adoption **(ULTIMATE)**              |       | ✓        | ✓         | ✓          | ✓     |
-| View metrics dashboard annotations                     |       | ✓        | ✓         | ✓          | ✓     |
-| View Productivity analytics **(PREMIUM)**              |       | ✓        | ✓         | ✓          | ✓     |
-| Create and edit group wiki pages **(PREMIUM)**         |       |          | ✓         | ✓          | ✓     |
-| Create project in group                                |       |          | ✓ (3)(5)  | ✓ (3)      | ✓ (3) |
-| Create/edit/delete group milestones                    |       |          | ✓         | ✓          | ✓     |
-| Create/edit/delete iterations                          |       |          | ✓         | ✓          | ✓     |
-| Create/edit/delete metrics dashboard annotations       |       |          | ✓         | ✓          | ✓     |
-| Enable/disable a dependency proxy                      |       |          | ✓         | ✓          | ✓     |
-| Publish [packages](packages/index.md)                  |       |          | ✓         | ✓          | ✓     |
-| Use security dashboard **(ULTIMATE)**                  |       |          | ✓         | ✓          | ✓     |
-| View group Audit Events                                |       |          | ✓ (7)     | ✓ (7)      | ✓     |
-| Create subgroup                                        |       |          |           | ✓ (1)      | ✓     |
-| Delete group wiki pages **(PREMIUM)**                  |       |          |           | ✓          | ✓     |
-| Edit epic comments (posted by any user) **(ULTIMATE)** |       |          |           | ✓ (2)      | ✓ (2) |
-| List group deploy tokens                               |       |          |           | ✓          | ✓     |
-| Manage [group push rules](group/index.md#group-push-rules) **(PREMIUM)** | | |        | ✓          | ✓     |
-| View/manage group-level Kubernetes cluster             |       |          |           | ✓          | ✓     |
-| Administer project compliance frameworks               |       |          |           |            | ✓     |
-| Create/Delete group deploy tokens                      |       |          |           |            | ✓     |
-| Delete group                                           |       |          |           |            | ✓     |
-| Delete group epic **(PREMIUM)**                        |       |          |           |            | ✓     |
-| Disable notification emails                            |       |          |           |            | ✓     |
-| Edit group settings                                    |       |          |           |            | ✓     |
-| Filter members by 2FA status                           |       |          |           |            | ✓     |
-| Manage group level CI/CD variables                     |       |          |           |            | ✓     |
-| Manage group members                                   |       |          |           |            | ✓     |
-| Share (invite) groups with groups                      |       |          |           |            | ✓     |
-| View 2FA status of members                             |       |          |           |            | ✓     |
-| View Billing **(FREE SAAS)**                           |       |          |           |            | ✓ (4) |
-| View Usage Quotas **(FREE SAAS)**                      |       |          |           |            | ✓ (4) |
+### Analytics group permissions
 
-1. Groups can be set to [allow either Owners or Owners and
-  Maintainers to create subgroups](group/subgroups/index.md#creating-a-subgroup)
-1. Introduced in GitLab 12.2.
-1. Default project creation role can be changed at:
-   - The [instance level](admin_area/settings/visibility_and_access_controls.md#default-project-creation-protection).
-   - The [group level](group/index.md#specify-who-can-add-projects-to-a-group).
-1. Does not apply to subgroups.
-1. Developers can push commits to the default branch of a new project only if the [default branch protection](group/index.md#change-the-default-branch-protection-of-a-group) is set to "Partially protected" or "Not protected".
-1. In addition, if your group is public or internal, all users who can see the group can also see group wiki pages.
-1. Users can only view events based on their individual actions.
+Group permission for [analytics](../user/analytics/index.md) features including value streams, product analytics, and insights:
 
-### Subgroup permissions
+| Action                                                                                  | Guest | Reporter | Developer | Maintainer | Owner | Notes |
+|-----------------------------------------------------------------------------------------|:-----:|:--------:|:---------:|:----------:|:-----:|-------|
+| View [Insights](project/insights/index.md)                                              | ✓     | ✓        | ✓         | ✓          | ✓     |       |
+| View [Insights](project/insights/index.md) charts                                       | ✓     | ✓        | ✓         | ✓          | ✓     |       |
+| View [Issue analytics](group/issues_analytics/index.md)                                 | ✓     | ✓        | ✓         | ✓          | ✓     |       |
+| View Contribution analytics                                                             | ✓     | ✓        | ✓         | ✓          | ✓     |       |
+| View value stream analytics                                                             | ✓     | ✓        | ✓         | ✓          | ✓     |       |
+| View [Productivity analytics](analytics/productivity_analytics.md)                      |       | ✓        | ✓         | ✓          | ✓     |       |
+| View [Group DevOps Adoption](group/devops_adoption/index.md)                            |       | ✓        | ✓         | ✓          | ✓     |       |
+| View metrics dashboard annotations                                                      |       | ✓        | ✓         | ✓          | ✓     |       |
+| Create/edit/delete metrics dashboard annotations                                        |       |          | ✓         | ✓          | ✓     |       |
+
+### Application security group permissions
+
+Group permissions for [Application Security](application_security/secure_your_application.md) features including dependency management, security analyzers, security policies, and vulnerability management.
+
+| Action                                                                             | Guest | Reporter | Developer | Maintainer | Owner | Notes |
+|------------------------------------------------------------------------------------|:-----:|:--------:|:---------:|:----------:|:-----:|-------|
+| View [dependency list](application_security/dependency_list/index.md)              |       |          |     ✓     |     ✓      |   ✓   |       |
+| View [vulnerability report](application_security/vulnerability_report/index.md)    |       |          |     ✓     |     ✓      |   ✓   |       |
+| View [security dashboard](application_security/security_dashboard/index.md)        |       |          |     ✓     |     ✓      |   ✓   |       |
+| Create [security policy project](application_security/policies/index.md)           |       |          |           |            |   ✓   |       |
+| Assign [security policy project](application_security/policies/index.md)           |       |          |           |            |   ✓   |       |
+
+### CI/CD group permissions
+
+Group permissions for [CI/CD](../ci/index.md) features including runners, variables, and protected environments:
+
+| Action                                | Guest | Reporter | Developer | Maintainer | Owner | Notes |
+|---------------------------------------|:-----:|:--------:|:---------:|:----------:|:-----:|-------|
+| View group runners                    |       |          |           |     ✓      |   ✓   |       |
+| Manage group-level Kubernetes cluster |       |          |           |     ✓      |   ✓   |       |
+| Manage group runners                  |       |          |           |            |   ✓   |       |
+| Manage group level CI/CD variables    |       |          |           |            |   ✓   |       |
+| Manage group protected environments   |       |          |           |            |   ✓   |       |
+
+### Compliance group permissions
+
+Group permissions for [compliance](compliance/index.md) features including compliance center, audit events, compliance frameworks, and licenses.
+
+| Action                                                                                | Guest | Reporter | Developer | Maintainer | Owner | Notes |
+|---------------------------------------------------------------------------------------|:-----:|:--------:|:---------:|:----------:|:-----:|-------|
+| View [audit events](../administration/audit_event_reports.md)                         |       |          |     ✓     |     ✓      |   ✓   | Users can view only events based on their individual actions. |
+| View licenses in the [dependency list](application_security/dependency_list/index.md) |       |          |     ✓     |     ✓      |   ✓   |       |
+| View the [compliance center](compliance/compliance_center/index.md)                   |       |          |           |            |   ✓   |       |
+| Manage [compliance frameworks](group/compliance_frameworks.md)                        |       |          |           |            |   ✓   |       |
+| Assign [compliance frameworks](group/compliance_frameworks.md) to projects            |       |          |           |            |   ✓   |       |
+| Manage [audit streams](compliance/audit_event_streaming.md)                           |       |          |           |            |   ✓   |       |
+
+### GitLab Duo group permissions
+
+Group permissions for [GitLab Duo](../user/gitlab_duo/index.md):
+
+| Action                                                                                                    | Non-member | Guest | Reporter | Developer | Maintainer | Owner | Notes |
+| --------------------------------------------------------------------------------------------------------- | ---------- | ----- | -------- | --------- | ---------- | ----- | ----- |
+| Use Duo features                                                                                          |            |       | ✓        | ✓         | ✓          | ✓     | Requires [user being assigned a seat to gain access to a Duo add-on](../subscriptions/subscription-add-ons.md#assign-gitlab-duo-seats). |
+| Configure [Duo feature availability](gitlab_duo/turn_on_off.md#turn-off-for-a-group)                      |            |       |          |           | ✓          | ✓     |       |
+| Configure [self-hosted models](../administration/self_hosted_models/configure_duo_features.md)            |            |       |          |           |            | ✓     |       |
+| Enable [beta and experimental features](gitlab_duo/turn_on_off.md#turn-on-beta-and-experimental-features) |            |       |          |           |            | ✓     |       |
+| Purchase [Duo seats](../subscriptions/subscription-add-ons.md#purchase-additional-gitlab-duo-seats)       |            |       |          |           |            | ✓     |       |
+
+### Groups group permissions
+
+Group permissions for [group features](../user/group/index.md):
+
+| Action                                                                                     | Guest | Reporter | Developer | Maintainer | Owner | Notes |
+|--------------------------------------------------------------------------------------------|-------|----------|-----------|------------|-------|-------|
+| Browse group                                                                               | ✓     | ✓        | ✓         | ✓          | ✓     |       |
+| Create project in group                                                                    |       |          | ✓         | ✓          | ✓     | Developers, Maintainers and Owners: Only if the project creation role is set at the [instance level](../administration/settings/visibility_and_access_controls.md#define-which-roles-can-create-projects) or the [group level](group/index.md#specify-who-can-add-projects-to-a-group).<br><br>Developers: Developers can push commits to the default branch of a new project only if the [default branch protection](group/manage.md#change-the-default-branch-protection-of-a-group) is set to "Partially protected" or "Not protected". |
+| View group audit events                                                                    |       |          | ✓         | ✓          | ✓     | Developers and Maintainers can only view events based on their individual actions. |
+| Create subgroup                                                                            |       |          |           | ✓          | ✓     | Maintainers: Only if users with the Maintainer role [can create subgroups](group/subgroups/index.md#change-who-can-create-subgroups). |
+| Edit [epic](group/epics/index.md) comments (posted by any user)                            |       |          |           | ✓          | ✓     |       |
+| Fork project into a group                                                                  |       |          |           | ✓          | ✓     |       |
+| View [Billing](../subscriptions/gitlab_com/index.md#view-gitlabcom-subscription)           |       |          |           |            | ✓     | Does not apply to subgroups |
+| View group [Usage Quotas](storage_usage_quotas.md) page                                    |       |          |           |            | ✓     | Does not apply to subgroups |
+| [Migrate group](group/import/index.md)                                                     |       |          |           |            | ✓     |       |
+| Delete group                                                                               |       |          |           |            | ✓     |       |
+| Manage [subscriptions, storage, and compute minutes](../subscriptions/gitlab_com/index.md) |       |          |           |            | ✓     |       |
+| Manage [group access tokens](group/settings/group_access_tokens.md)                        |       |          |           |            | ✓     |       |
+| Change group visibility level                                                              |       |          |           |            | ✓     |       |
+| Edit group settings                                                                        |       |          |           |            | ✓     |       |
+| Configure project templates                                                                |       |          |           |            | ✓     |       |
+| Configure [SAML SSO](group/saml_sso/index.md)                                              |       |          |           |            | ✓     | Does not apply to subgroups |
+| Disable notification emails                                                                |       |          |           |            | ✓     |       |
+
+### Project planning group permissions
+
+Group permissions for project planning features including iterations, milestones, and labels:
+
+| Action                  | Guest | Reporter | Developer | Maintainer | Owner | Notes |
+|-------------------------|:-----:|:--------:|:---------:|:----------:|:-----:|-------|
+| Manage group labels     |       |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| Manage group milestones |       |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| Manage iterations       |       |    ✓     |     ✓     |     ✓      |   ✓   |       |
+
+Group permissions for [epics](group/epics/index.md):
+
+| Action                                                                        | Guest | Reporter | Developer | Maintainer | Owner | Notes |
+|:------------------------------------------------------------------------------|:------|:---------|:----------|:-----------|:------|:------|
+| View epic                                                                     | ✓     | ✓        | ✓         | ✓          | ✓     |       |
+| Create epic                                                                   |       | ✓        | ✓         | ✓          | ✓     |       |
+| Edit epic                                                                     |       | ✓        | ✓         | ✓          | ✓     |       |
+| Delete epic                                                                   |       |          |           |            | ✓     |       |
+| Manage [epic boards](group/epics/epic_boards.md)                              |       | ✓        | ✓         | ✓          | ✓     |       |
+| Add issue to an [epic](group/epics/index.md)                                  | ✓     | ✓        | ✓         | ✓          | ✓     | You must have permission to [view the epic](group/epics/manage_epics.md#who-can-view-an-epic) and edit the issue. |
+| Add/remove [child epics](group/epics/manage_epics.md#multi-level-child-epics) | ✓     | ✓        | ✓         | ✓          | ✓     | You must have permission to [view](group/epics/manage_epics.md#who-can-view-an-epic) the parent and child epics. |
+
+Group permissions for [wikis](project/wiki/group.md):
+
+| Action                           | Guest | Reporter | Developer | Maintainer | Owner | Notes |
+|----------------------------------|:-----:|:--------:|:---------:|:----------:|:-----:|-------|
+| View group wiki                  |   ✓   |    ✓     |     ✓     |     ✓      |   ✓   | Guests: In addition, if your group is public or internal, all users who can see the group can also see group wiki pages. |
+| Create group wiki pages          |       |          |     ✓     |     ✓      |   ✓   |       |
+| Edit group wiki pages            |       |          |     ✓     |     ✓      |   ✓   |       |
+| Delete group wiki pages          |       |          |     ✓     |     ✓      |   ✓   |       |
+
+### Packages and registries group permissions
+
+Group permissions for [container registry](../user/packages/index.md):
+
+| Action                                            | Guest | Reporter | Developer | Maintainer | Owner | Notes |
+|---------------------------------------------------|:-----:|:--------:|:---------:|:----------:|:-----:|-------|
+| Pull a container registry image                   |   ✓   |    ✓     |     ✓     |     ✓      |   ✓   | Guests can only view events based on their individual actions. |
+| Pull a container image using the dependency proxy |   ✓   |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| Delete a container registry image                 |       |          |     ✓     |     ✓      |   ✓   |       |
+
+Group permissions for [package registry](../user/packages/index.md):
+
+| Action                                   | Guest | Reporter | Developer | Maintainer | Owner | Notes |
+| ---------------------------------------- | :---: | :------: | :-------: | :--------: | :---: | ----- |
+| Pull packages                            |       |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| Publish packages                         |       |          |     ✓     |     ✓      |   ✓   |       |
+| Delete packages                          |       |          |           |     ✓      |   ✓   |       |
+| Manage package settings                  |       |          |           |            |   ✓   |       |
+| Manage dependency proxy cleanup policies |       |          |           |            |   ✓   |       |
+| Enable dependency proxy                  |       |          |           |            |   ✓   |       |
+| Disable dependency proxy                 |       |          |           |            |   ✓   |       |
+| Purge the dependency proxy for a group   |       |          |           |            |   ✓   |       |
+| Enable package request forwarding        |       |          |           |            |   ✓   |       |
+| Disable package request forwarding       |       |          |           |            |   ✓   |       |
+
+### Repository group permissions
+
+Group permissions for [repository](project/repository/index.md) features including merge requests, push rules, and deploy tokens.
+
+| Action                                                                                 | Guest | Reporter | Developer | Maintainer | Owner | Notes |
+|----------------------------------------------------------------------------------------|:-----:|:--------:|:---------:|:----------:|:-----:|-------|
+| Manage [deploy tokens](project/deploy_tokens/index.md)                                 |       |          |           |            |   ✓   |       |
+| Manage [merge request settings](group/manage.md#group-merge-request-approval-settings) |       |          |           |            |   ✓   |       |
+| Manage [push rules](group/access_and_permissions.md#group-push-rules)                  |       |          |           |            |   ✓   |       |
+
+### User management group permissions
+
+Group permissions for user management:
+
+| Action                          | Guest | Reporter | Developer | Maintainer | Owner | Notes |
+| ------------------------------- | :---: | :------: | :-------: | :--------: | :---: | ----- |
+| View 2FA status of members      |       |          |           |            |   ✓   |       |
+| Manage group members            |       |          |           |            |   ✓   |       |
+| Manage group-level custom roles |       |          |           |            |   ✓   |       |
+| Share (invite) groups to groups |       |          |           |            |   ✓   |       |
+| Filter members by 2FA status    |       |          |           |            |   ✓   |       |
+
+### Workspace group permissions
+
+Groups permissions for workspaces:
+
+| Action                                                    | Guest | Reporter | Developer | Maintainer | Owner | Notes |
+| --------------------------------------------------------- | :---: | :------: | :-------: | :--------: | :---: | ----- |
+| View workspace cluster agents mapped to a group           |       |          |           |     ✓      |   ✓   |       |
+| Map or unmap workspace cluster agents to and from a group |       |          |           |            |   ✓   |       |
+
+## Subgroup permissions
 
 When you add a member to a subgroup, they inherit the membership and
-permission level from the parent group(s). This model allows access to
+permission level from the parent groups. This model allows access to
 nested groups if you have membership in one of its parents.
 
-To learn more, read through the documentation on
-[subgroups memberships](group/subgroups/index.md#membership).
+For more information, see
+[subgroup memberships](group/subgroups/index.md#subgroup-membership).
 
-## External users **(FREE SELF)**
+## Users with Minimal Access
 
-In cases where it is desired that a user has access only to some internal or
-private projects, there is the option of creating **External Users**. This
-feature may be useful when for example a contractor is working on a given
-project and should only have access to that project.
+DETAILS:
+**Tier:** Premium, Ultimate
+**Offering:** GitLab.com, Self-managed, GitLab Dedicated
 
-External users:
+> - Support for inviting users with Minimal Access role [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/106438) in GitLab 15.9.
 
-- Can only create projects (including forks), subgroups, and snippets within the top-level group to which they belong.
-- Can only access public projects and projects to which they are explicitly granted access,
-  thus hiding all other internal or private ones from them (like being
-  logged out).
-- Can only access public groups and groups to which they are explicitly granted access,
-  thus hiding all other internal or private ones from them (like being
-  logged out).
-- Can only access public snippets.
+Users with the Minimal Access role do not:
 
-Access can be granted by adding the user as member to the project or group.
-Like usual users, they receive a role in the project or group with all
-the abilities that are mentioned in the [permissions table above](#project-members-permissions).
-For example, if an external user is added as Guest, and your project is internal or
-private, they do not have access to the code; you need to grant the external
-user access at the Reporter level or above if you want them to have access to the code. You should
-always take into account the
-[project's visibility and permissions settings](project/settings/index.md#sharing-and-permissions)
-as well as the permission level of the user.
+- Automatically have access to projects and subgroups in that root group.
+- Count as licensed seats on self-managed Ultimate subscriptions or any GitLab.com subscriptions, provided the user has no other role anywhere in the instance or in the GitLab.com namespace.
 
-NOTE:
-External users still count towards a license seat.
+Owners must explicitly add these users to the specific subgroups and
+projects.
 
-An administrator can flag a user as external by either of the following methods:
+You can use the Minimal Access role with [SAML SSO for GitLab.com groups](group/saml_sso/index.md)
+to control access to groups and projects in the group hierarchy. You can set the default role to
+Minimal Access for members automatically added to the root group through SSO.
 
-- [Through the API](../api/users.md#user-modification).
-- Using the GitLab UI:
-  1. On the top bar, select **Menu >** **{admin}** **Admin**.
-  1. On the left sidebar, select **Overview > Users** to create a new user or edit an existing one.
-     There, you can find the option to flag the user as external.
+1. On the left sidebar, select **Search or go to** and find your group.
+1. Select **Settings > SAML SSO**.
+1. From the **Default membership role** dropdown list, select **Minimal Access**.
+1. Select **Save changes**.
 
-Additionally users can be set as external users using [SAML groups](../integration/saml.md#external-groups)
-and [LDAP groups](../administration/auth/ldap/index.md#external-groups).
+### Minimal access users receive 404 errors
 
-### Setting new users to external
+Because of an [outstanding issue](https://gitlab.com/gitlab-org/gitlab/-/issues/267996), when a user with the Minimal Access role:
 
-By default, new users are not set as external users. This behavior can be changed
-by an administrator:
+- Signs in with standard web authentication, they receive a `404` error when accessing the parent group.
+- Signs in with Group SSO, they receive a `404` error immediately because they are redirected to the parent group page.
 
-1. On the top bar, select **Menu >** **{admin}** **Admin**.
-1. On the left sidebar, select **Settings > General**.
-1. Expand the **Account and limit** section.
+To work around the issue, give these users the Guest role or higher to any project or subgroup in the parent group. Guest users consume a license seat in the Premium tier but do not in the Ultimate tier.
 
-If you change the default behavior of creating new users as external, you
-have the option to narrow it down by defining a set of internal users.
-The **Internal users** field allows specifying an email address regex pattern to
-identify default internal users. New users whose email address matches the regex
-pattern are set to internal by default rather than an external collaborator.
+## Related topics
 
-The regex pattern format is in Ruby, but it needs to be convertible to JavaScript,
-and the ignore case flag is set (`/regex pattern/i`). Here are some examples:
-
-- Use `\.internal@domain\.com$` to mark email addresses ending with
-  `.internal@domain.com` as internal.
-- Use `^(?:(?!\.ext@domain\.com).)*$\r?` to mark users with email addresses
-  NOT including `.ext@domain.com` as internal.
-
-WARNING:
-Be aware that this regex could lead to a
-[regular expression denial of service (ReDoS) attack](https://en.wikipedia.org/wiki/ReDoS).
-
-## Free Guest users **(ULTIMATE)**
-
-When a user is given Guest permissions on a project, group, or both, and holds no
-higher permission level on any other project or group on the GitLab instance,
-the user is considered a guest user by GitLab and does not consume a license seat.
-There is no other specific "guest" designation for newly created users.
-
-If the user is assigned a higher role on any projects or groups, the user
-takes a license seat. If a user creates a project, the user becomes a Maintainer
-on the project, resulting in the use of a license seat. Also, note that if your
-project is internal or private, Guest users have all the abilities that are
-mentioned in the [permissions table above](#project-members-permissions) (they
-are unable to browse the project's repository, for example).
-
-NOTE:
-To prevent a guest user from creating projects, as an admin, you can edit the
-user's profile to mark the user as [external](#external-users).
-Beware though that even if a user is external, if they already have Reporter or
-higher permissions in any project or group, they are **not** counted as a
-free guest user.
-
-## Auditor users **(PREMIUM SELF)**
-
->[Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/998) in [GitLab Premium](https://about.gitlab.com/pricing/) 8.17.
-
-Auditor users are given read-only access to all projects, groups, and other
-resources on the GitLab instance.
-
-An Auditor user should be able to access all projects and groups of a GitLab instance
-with the permissions described on the documentation on [auditor users permissions](../administration/auditor_users.md#permissions-and-restrictions-of-an-auditor-user).
-
-[Read more about Auditor users.](../administration/auditor_users.md)
-
-## Users with minimal access **(PREMIUM)**
-
->[Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/40942) in [GitLab Premium](https://about.gitlab.com/pricing/) 13.4.
-
-Owners can add members with a "minimal access" role to a parent group. Such users don't
-automatically have access to projects and subgroups underneath. To support such access, owners must explicitly add these "minimal access" users to the specific subgroups/projects.
-
-Users with minimal access can list the group in the UI and through the API. However, they cannot see
-details such as projects or subgroups. They do not have access to the group's page or list any of its subgroups or projects.
-
-### Minimal access users take license seats
-
-Users with even a "minimal access" role are counted against your number of license seats. This
-requirement does not apply for [GitLab Ultimate](https://about.gitlab.com/pricing/)
-subscriptions.
-
-## Project features
-
-Project features like wiki and issues can be hidden from users depending on
-which visibility level you select on project settings.
-
-- Disabled: disabled for everyone
-- Only team members: only team members will see even if your project is public or internal
-- Everyone with access: everyone can see depending on your project visibility level
-- Everyone: enabled for everyone (only available for GitLab Pages)
-
-## GitLab CI/CD permissions
-
-NOTE:
-In GitLab 11.0, the Master role was renamed to Maintainer.
-
-GitLab CI/CD permissions rely on the role the user has in GitLab. There are four
-roles:
-
-- Administrator
-- Maintainer
-- Developer
-- Guest/Reporter
-
-The Administrator role can perform any action on GitLab CI/CD in scope of the GitLab
-instance and project.
-
-| Action                                | Guest, Reporter | Developer   |Maintainer| Administrator |
-|---------------------------------------|-----------------|-------------|----------|---------------|
-| See commits and jobs                  | ✓               | ✓           | ✓        | ✓             |
-| Retry or cancel job                   |                 | ✓           | ✓        | ✓             |
-| Erase job artifacts and job logs      |                 | ✓ (*1*)     | ✓        | ✓             |
-| Delete project                        |                 |             | ✓        | ✓             |
-| Create project                        |                 |             | ✓        | ✓             |
-| Change project configuration           |                 |             | ✓        | ✓             |
-| Add specific runners                   |                 |             | ✓        | ✓             |
-| Add shared runners                    |                 |             |          | ✓             |
-| See events in the system              |                 |             |          | ✓             |
-| Admin Area                            |                 |             |          | ✓             |
-
-1. Only if the job was:
-   - Triggered by the user
-   - [In GitLab 13.0](https://gitlab.com/gitlab-org/gitlab/-/issues/35069) and later, run for a non-protected branch.
-
-### Job permissions
-
-NOTE:
-In GitLab 11.0, the Master role was renamed to Maintainer.
-
-This table shows granted privileges for jobs triggered by specific types of
-users:
-
-| Action                                      | Guest, Reporter | Developer   |Maintainer| Admin   |
-|---------------------------------------------|-----------------|-------------|----------|---------|
-| Run CI job                                  |                 | ✓           | ✓        | ✓       |
-| Clone source and LFS from current project   |                 | ✓           | ✓        | ✓       |
-| Clone source and LFS from public projects   |                 | ✓           | ✓        | ✓       |
-| Clone source and LFS from internal projects |                 | ✓ (*1*)     | ✓  (*1*) | ✓       |
-| Clone source and LFS from private projects  |                 | ✓ (*2*)     | ✓  (*2*) | ✓ (*2*) |
-| Pull container images from current project  |                 | ✓           | ✓        | ✓       |
-| Pull container images from public projects  |                 | ✓           | ✓        | ✓       |
-| Pull container images from internal projects|                 | ✓ (*1*)     | ✓  (*1*) | ✓       |
-| Pull container images from private projects |                 | ✓ (*2*)     | ✓  (*2*) | ✓ (*2*) |
-| Push container images to current project    |                 | ✓           | ✓        | ✓       |
-| Push container images to other projects     |                 |             |          |         |
-| Push source and LFS                         |                 |             |          |         |
-
-1. Only if the user is not an external one
-1. Only if the user is a member of the project
-
-## Running pipelines on protected branches
-
-The permission to merge or push to protected branches is used to define if a user can
-run CI/CD pipelines and execute actions on jobs that are related to those branches.
-
-See [Security on protected branches](../ci/pipelines/index.md#pipeline-security-on-protected-branches)
-for details about the pipelines security model.
-
-## Release permissions with protected tags
-
-[The permission to create tags](project/protected_tags.md) is used to define if a user can
-create, edit, and delete [Releases](project/releases/index.md).
-
-See [Release permissions](project/releases/index.md#release-permissions)
-for more information.
-
-## LDAP users permissions
-
-In GitLab 8.15 and later, LDAP user permissions can now be manually overridden by an admin user.
-Read through the documentation on [LDAP users permissions](group/index.md#manage-group-memberships-via-ldap) to learn more.
-
-## Project aliases
-
-Project aliases can only be read, created and deleted by a GitLab administrator.
-Read through the documentation on [Project aliases](../user/project/import/index.md#project-aliases) to learn more.
+- [Custom roles](custom_roles.md)
+- [The GitLab principles behind permissions](https://handbook.gitlab.com/handbook/product/categories/gitlab-the-product/#permissions-in-gitlab)
+- [Members](project/members/index.md)
+- Customize permissions on [protected branches](project/repository/branches/protected.md)
+- [LDAP user permissions](group/access_and_permissions.md#manage-group-memberships-with-ldap)
+- [Value stream analytics permissions](group/value_stream_analytics/index.md#access-permissions-for-value-stream-analytics)
+- [Project aliases](../user/project/working_with_projects.md#project-aliases)
+- [Auditor users](../administration/auditor_users.md)
+- [Confidential issues](project/issues/confidential_issues.md)
+- [Container registry permissions](packages/container_registry/index.md#container-registry-visibility-permissions)
+- [Release permissions](project/releases/index.md#release-permissions)
+- [Read-only namespaces](../user/read_only_namespaces.md)

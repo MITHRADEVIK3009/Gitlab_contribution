@@ -6,11 +6,11 @@ RSpec.describe "Custom file template classes" do
   files = {
     'Dockerfile/foo.dockerfile' => 'CustomDockerfileTemplate Foo',
     'Dockerfile/bar.dockerfile' => 'CustomDockerfileTemplate Bar',
-    'Dockerfile/bad.xyz'        => 'CustomDockerfileTemplate Bad',
+    'Dockerfile/bad.xyz' => 'CustomDockerfileTemplate Bad',
 
     'gitignore/foo.gitignore' => 'CustomGitignoreTemplate Foo',
     'gitignore/bar.gitignore' => 'CustomGitignoreTemplate Bar',
-    'gitignore/bad.xyz'       => 'CustomGitignoreTemplate Bad',
+    'gitignore/bad.xyz' => 'CustomGitignoreTemplate Bad',
 
     'gitlab-ci/foo.yml' => 'CustomGitlabCiYmlTemplate Foo',
     'gitlab-ci/bar.yml' => 'CustomGitlabCiYmlTemplate Bar',
@@ -20,14 +20,10 @@ RSpec.describe "Custom file template classes" do
     'LICENSE/bar.txt' => 'CustomLicenseTemplate Bar',
     'LICENSE/bad.xyz' => 'CustomLicenseTemplate Bad',
 
-    'metrics-dashboards/foo.yml' => 'CustomMetricsDashboardYmlTemplate Foo',
-    'metrics-dashboards/bar.yml' => 'CustomMetricsDashboardYmlTemplate Bar',
-    'metrics-dashboards/bad.xyz' => 'CustomMetricsDashboardYmlTemplate Bad',
-
     'Dockerfile/category/baz.txt' => 'CustomDockerfileTemplate category baz',
-    'gitignore/category/baz.txt'  => 'CustomGitignoreTemplate category baz',
-    'gitlab-ci/category/baz.yml'  => 'CustomGitlabCiYmlTemplate category baz',
-    'LICENSE/category/baz.txt'    => 'CustomLicenseTemplate category baz',
+    'gitignore/category/baz.txt' => 'CustomGitignoreTemplate category baz',
+    'gitlab-ci/category/baz.yml' => 'CustomGitlabCiYmlTemplate category baz',
+    'LICENSE/category/baz.txt' => 'CustomLicenseTemplate category baz',
 
     '.gitlab/issue_templates/bar.md' => 'IssueTemplate Bar',
     '.gitlab/issue_templates/foo.md' => 'IssueTemplate Foo',
@@ -47,7 +43,6 @@ RSpec.describe "Custom file template classes" do
     { class_name: ::Gitlab::Template::CustomGitignoreTemplate, category: 'Custom' },
     { class_name: ::Gitlab::Template::CustomGitlabCiYmlTemplate, category: 'Custom' },
     { class_name: ::Gitlab::Template::CustomLicenseTemplate, category: 'Custom' },
-    { class_name: ::Gitlab::Template::CustomMetricsDashboardYmlTemplate, category: 'Custom' },
     { class_name: ::Gitlab::Template::IssueTemplate, category: 'Project Templates' },
     { class_name: ::Gitlab::Template::MergeRequestTemplate, category: 'Project Templates' }
   ].freeze

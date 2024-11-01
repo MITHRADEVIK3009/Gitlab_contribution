@@ -1,25 +1,47 @@
 package redis
 
 import (
+	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"net"
-	"net/url"
+	"os"
 	"time"
 
-	"github.com/FZambia/sentinel"
-	"github.com/gomodule/redigo/redis"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
-	"gitlab.com/gitlab-org/labkit/log"
+	redis "github.com/redis/go-redis/v9"
 
 	"gitlab.com/gitlab-org/gitlab/workhorse/internal/config"
-	"gitlab.com/gitlab-org/gitlab/workhorse/internal/helper"
 )
 
 var (
-	pool  *redis.Pool
-	sntnl *sentinel.Sentinel
+	// found in https://github.com/redis/go-redis/blob/c7399b6a17d7d3e2a57654528af91349f2468529/sentinel.go#L626
+	errSentinelMasterAddr = errors.New("redis: all sentinels specified in configuration are unreachable")
+
+	// TotalConnections tracks the total number of Redis connections opened by workhorse.
+	TotalConnections = promauto.NewCounter(
+		prometheus.CounterOpts{
+			Name: "gitlab_workhorse_redis_total_connections",
+			Help: "How many connections gitlab-workhorse has opened in total. Can be used to track Redis connection rate for this process",
+		},
+	)
+
+	// ErrorCounter counts different types of Redis errors by type and destination (redis or sentinel).
+	ErrorCounter = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "gitlab_workhorse_redis_errors",
+			Help: "Counts different types of Redis errors encountered by workhorse, by type and destination (redis, sentinel)",
+		},
+		[]string{"type", "dst"},
+	)
+
+	errSentinelTLSNotDefined            = fmt.Errorf("configuration Sentinel or Sentinel.tls not defined")
+	errSentinelTLSCertificateNotDefined = fmt.Errorf("configuration Sentinel.tls.certificate not defined")
+	errSentinelTLSKeyNotDefined         = fmt.Errorf("configuration Sentinel.tls.key not defined")
+	errSentinelTLSCannotAppendPEM       = fmt.Errorf("cannot append PEM certificate from CACertificate path")
 )
 
 const (
@@ -37,241 +59,259 @@ const (
 	//  If you _actually_ hit this timeout often, you should consider turning of
 	//  redis-support since it's not necessary at that point...
 	defaultIdleTimeout = 3 * time.Minute
-	// KeepAlivePeriod is to keep a TCP connection open for an extended period of
-	//  time without being killed. This is used both in the pool, and in the
-	//  worker-connection.
-	//  See https://en.wikipedia.org/wiki/Keepalive#TCP_keepalive for more
-	//  information.
-	defaultKeepAlivePeriod = 5 * time.Minute
 )
 
-var (
-	totalConnections = promauto.NewCounter(
-		prometheus.CounterOpts{
-			Name: "gitlab_workhorse_redis_total_connections",
-			Help: "How many connections gitlab-workhorse has opened in total. Can be used to track Redis connection rate for this process",
-		},
-	)
+// SentinelOptions contains grouped, related values
+type SentinelOptions struct {
+	SentinelUsername  string
+	SentinelPassword  string
+	Sentinels         []string
+	SentinelTLSConfig *tls.Config
+}
 
-	errorCounter = promauto.NewCounterVec(
-		prometheus.CounterOpts{
-			Name: "gitlab_workhorse_redis_errors",
-			Help: "Counts different types of Redis errors encountered by workhorse, by type and destination (redis, sentinel)",
-		},
-		[]string{"type", "dst"},
-	)
-)
+// createDialer references https://github.com/redis/go-redis/blob/b1103e3d436b6fe98813ecbbe1f99dc8d59b06c9/options.go#L214
+// it intercepts the error and tracks it via a Prometheus counter
+func createDialer(sentinels []string, tlsConfig *tls.Config) func(ctx context.Context, network, addr string) (net.Conn, error) {
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		var isSentinel bool
+		for _, sentinelAddr := range sentinels {
+			if sentinelAddr == addr {
+				isSentinel = true
+				break
+			}
+		}
 
-func sentinelConn(master string, urls []config.TomlURL) *sentinel.Sentinel {
-	if len(urls) == 0 {
-		return nil
-	}
-	var addrs []string
-	for _, url := range urls {
-		h := url.URL.String()
-		log.WithFields(log.Fields{
-			"scheme": url.URL.Scheme,
-			"host":   url.URL.Host,
-		}).Printf("redis: using sentinel")
-		addrs = append(addrs, h)
-	}
-	return &sentinel.Sentinel{
-		Addrs:      addrs,
-		MasterName: master,
-		Dial: func(addr string) (redis.Conn, error) {
+		dialTimeout := 5 * time.Second // go-redis default
+		destination := "redis"
+		if isSentinel {
 			// This timeout is recommended for Sentinel-support according to the guidelines.
 			//  https://redis.io/topics/sentinel-clients#redis-service-discovery-via-sentinel
 			//  For every address it should try to connect to the Sentinel,
 			//  using a short timeout (in the order of a few hundreds of milliseconds).
-			timeout := 500 * time.Millisecond
-			url := helper.URLMustParse(addr)
-
-			var c redis.Conn
-			var err error
-			options := []redis.DialOption{
-				redis.DialConnectTimeout(timeout),
-				redis.DialReadTimeout(timeout),
-				redis.DialWriteTimeout(timeout),
-			}
-
-			if url.Scheme == "redis" || url.Scheme == "rediss" {
-				c, err = redis.DialURL(addr, options...)
-			} else {
-				c, err = redis.Dial("tcp", url.Host, options...)
-			}
-
-			if err != nil {
-				errorCounter.WithLabelValues("dial", "sentinel").Inc()
-				return nil, err
-			}
-			return c, nil
-		},
-	}
-}
-
-var poolDialFunc func() (redis.Conn, error)
-var workerDialFunc func() (redis.Conn, error)
-
-func timeoutDialOptions(cfg *config.RedisConfig) []redis.DialOption {
-	return []redis.DialOption{
-		redis.DialReadTimeout(defaultReadTimeout),
-		redis.DialWriteTimeout(defaultWriteTimeout),
-	}
-}
-
-func dialOptionsBuilder(cfg *config.RedisConfig, setTimeouts bool) []redis.DialOption {
-	var dopts []redis.DialOption
-	if setTimeouts {
-		dopts = timeoutDialOptions(cfg)
-	}
-	if cfg == nil {
-		return dopts
-	}
-	if cfg.Password != "" {
-		dopts = append(dopts, redis.DialPassword(cfg.Password))
-	}
-	if cfg.DB != nil {
-		dopts = append(dopts, redis.DialDatabase(*cfg.DB))
-	}
-	return dopts
-}
-
-func keepAliveDialer(network, address string) (net.Conn, error) {
-	addr, err := net.ResolveTCPAddr(network, address)
-	if err != nil {
-		return nil, err
-	}
-	tc, err := net.DialTCP(network, nil, addr)
-	if err != nil {
-		return nil, err
-	}
-	if err := tc.SetKeepAlive(true); err != nil {
-		return nil, err
-	}
-	if err := tc.SetKeepAlivePeriod(defaultKeepAlivePeriod); err != nil {
-		return nil, err
-	}
-	return tc, nil
-}
-
-type redisDialerFunc func() (redis.Conn, error)
-
-func sentinelDialer(dopts []redis.DialOption) redisDialerFunc {
-	return func() (redis.Conn, error) {
-		address, err := sntnl.MasterAddr()
-		if err != nil {
-			errorCounter.WithLabelValues("master", "sentinel").Inc()
-			return nil, err
-		}
-		dopts = append(dopts, redis.DialNetDial(keepAliveDialer))
-		return redisDial("tcp", address, dopts...)
-	}
-}
-
-func defaultDialer(dopts []redis.DialOption, url url.URL) redisDialerFunc {
-	return func() (redis.Conn, error) {
-		if url.Scheme == "unix" {
-			return redisDial(url.Scheme, url.Path, dopts...)
+			destination = "sentinel"
+			dialTimeout = 500 * time.Millisecond
 		}
 
-		dopts = append(dopts, redis.DialNetDial(keepAliveDialer))
-
-		// redis.DialURL only works with redis[s]:// URLs
-		if url.Scheme == "redis" || url.Scheme == "rediss" {
-			return redisURLDial(url, dopts...)
+		netDialer := &net.Dialer{
+			Timeout:   dialTimeout,
+			KeepAlive: 5 * time.Minute,
 		}
 
-		return redisDial(url.Scheme, url.Host, dopts...)
-	}
-}
+		var conn net.Conn
+		var err error
 
-func redisURLDial(url url.URL, options ...redis.DialOption) (redis.Conn, error) {
-	log.WithFields(log.Fields{
-		"scheme":  url.Scheme,
-		"address": url.Host,
-	}).Printf("redis: dialing")
-
-	return redis.DialURL(url.String(), options...)
-}
-
-func redisDial(network, address string, options ...redis.DialOption) (redis.Conn, error) {
-	log.WithFields(log.Fields{
-		"network": network,
-		"address": address,
-	}).Printf("redis: dialing")
-
-	return redis.Dial(network, address, options...)
-}
-
-func countDialer(dialer redisDialerFunc) redisDialerFunc {
-	return func() (redis.Conn, error) {
-		c, err := dialer()
-		if err != nil {
-			errorCounter.WithLabelValues("dial", "redis").Inc()
+		if tlsConfig != nil {
+			conn, err = tls.DialWithDialer(netDialer, network, addr, tlsConfig)
 		} else {
-			totalConnections.Inc()
+			conn, err = netDialer.DialContext(ctx, network, addr)
 		}
-		return c, err
+
+		if err != nil {
+			ErrorCounter.WithLabelValues("dial", destination).Inc()
+		} else if !isSentinel {
+			TotalConnections.Inc()
+		}
+
+		return conn, err
 	}
 }
 
-// DefaultDialFunc should always used. Only exception is for unit-tests.
-func DefaultDialFunc(cfg *config.RedisConfig, setReadTimeout bool) func() (redis.Conn, error) {
-	dopts := dialOptionsBuilder(cfg, setReadTimeout)
-	if sntnl != nil {
-		return countDialer(sentinelDialer(dopts))
+// implements the redis.Hook interface for instrumentation
+type sentinelInstrumentationHook struct{}
+
+func (s sentinelInstrumentationHook) DialHook(next redis.DialHook) redis.DialHook {
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		conn, err := next(ctx, network, addr)
+		if err != nil && err.Error() == errSentinelMasterAddr.Error() {
+			// check for non-dialer error
+			ErrorCounter.WithLabelValues("master", "sentinel").Inc()
+		}
+		return conn, err
 	}
-	return countDialer(defaultDialer(dopts, cfg.URL.URL))
+}
+
+// ProcessHook is a no-op hook for Redis command processing.
+func (s sentinelInstrumentationHook) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
+	return func(ctx context.Context, cmd redis.Cmder) error {
+		return next(ctx, cmd)
+	}
+}
+
+// ProcessPipelineHook is a no-op hook for Redis pipeline command processing.
+func (s sentinelInstrumentationHook) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
+	return func(ctx context.Context, cmds []redis.Cmder) error {
+		return next(ctx, cmds)
+	}
 }
 
 // Configure redis-connection
-func Configure(cfg *config.RedisConfig, dialFunc func(*config.RedisConfig, bool) func() (redis.Conn, error)) {
+func Configure(cfg *config.Config) (*redis.Client, error) {
 	if cfg == nil {
-		return
+		return nil, nil
 	}
-	maxIdle := defaultMaxIdle
-	if cfg.MaxIdle != nil {
-		maxIdle = *cfg.MaxIdle
+
+	if cfg.Redis == nil {
+		return nil, nil
 	}
-	maxActive := defaultMaxActive
-	if cfg.MaxActive != nil {
-		maxActive = *cfg.MaxActive
+
+	var rdb *redis.Client
+	var err error
+
+	if len(cfg.Redis.Sentinel) > 0 {
+		rdb, err = configureSentinel(cfg)
+	} else {
+		rdb, err = configureRedis(cfg.Redis)
 	}
-	sntnl = sentinelConn(cfg.SentinelMaster, cfg.Sentinel)
-	workerDialFunc = dialFunc(cfg, false)
-	poolDialFunc = dialFunc(cfg, true)
-	pool = &redis.Pool{
-		MaxIdle:     maxIdle,            // Keep at most X hot connections
-		MaxActive:   maxActive,          // Keep at most X live connections, 0 means unlimited
-		IdleTimeout: defaultIdleTimeout, // X time until an unused connection is closed
-		Dial:        poolDialFunc,
-		Wait:        true,
+
+	return rdb, err
+}
+
+func configureRedis(cfg *config.RedisConfig) (*redis.Client, error) {
+	if cfg.URL.Scheme == "tcp" {
+		cfg.URL.Scheme = "redis"
 	}
-	if sntnl != nil {
-		pool.TestOnBorrow = func(c redis.Conn, t time.Time) error {
-			if !sentinel.TestRole(c, "master") {
-				return errors.New("role check failed")
+
+	opt, err := redis.ParseURL(cfg.URL.String())
+	if err != nil {
+		return nil, err
+	}
+
+	opt.DB = getOrDefault(cfg.DB, 0)
+	if cfg.Password != "" {
+		opt.Password = cfg.Password
+	}
+
+	opt.PoolSize = getOrDefault(cfg.MaxActive, defaultMaxActive)
+	opt.MaxIdleConns = getOrDefault(cfg.MaxIdle, defaultMaxIdle)
+	opt.ConnMaxIdleTime = defaultIdleTimeout
+	opt.ReadTimeout = defaultReadTimeout
+	opt.WriteTimeout = defaultWriteTimeout
+
+	// ParseURL seeds TLSConfig if schems is rediss
+	opt.Dialer = createDialer([]string{}, opt.TLSConfig)
+
+	return redis.NewClient(opt), nil
+}
+
+func configureSentinel(cfg *config.Config) (*redis.Client, error) {
+	options, err := sentinelOptions(cfg)
+	if err != nil {
+		return nil, err
+	}
+
+	redisCfg := cfg.Redis
+
+	client := redis.NewFailoverClient(&redis.FailoverOptions{
+		MasterName:       redisCfg.SentinelMaster,
+		SentinelAddrs:    options.Sentinels,
+		Password:         redisCfg.Password,
+		SentinelUsername: options.SentinelUsername,
+		SentinelPassword: options.SentinelPassword,
+		DB:               getOrDefault(redisCfg.DB, 0),
+
+		PoolSize:        getOrDefault(redisCfg.MaxActive, defaultMaxActive),
+		MaxIdleConns:    getOrDefault(redisCfg.MaxIdle, defaultMaxIdle),
+		ConnMaxIdleTime: defaultIdleTimeout,
+
+		ReadTimeout:  defaultReadTimeout,
+		WriteTimeout: defaultWriteTimeout,
+
+		Dialer: createDialer(options.Sentinels, options.SentinelTLSConfig),
+	})
+
+	client.AddHook(sentinelInstrumentationHook{})
+
+	return client, nil
+}
+
+// sentinelOptions extracts the sentinel username and password from the URLs
+// and addresses in <host>:<port> format.
+// the order of priority for the passwords is: SentinelPassword -> first password-in-url
+// SentinelUsername will be the username associated with SentinelPassword.
+func sentinelOptions(cfg *config.Config) (SentinelOptions, error) {
+	redisCfg := cfg.Redis
+
+	sentinels := make([]string, len(redisCfg.Sentinel))
+	sentinelUsername := redisCfg.SentinelUsername
+	sentinelPassword := redisCfg.SentinelPassword
+
+	for i := range redisCfg.Sentinel {
+		sentinelDetails := redisCfg.Sentinel[i]
+		sentinels[i] = fmt.Sprintf("%s:%s", sentinelDetails.Hostname(), sentinelDetails.Port())
+
+		if pw, exist := sentinelDetails.User.Password(); exist && len(sentinelPassword) == 0 {
+			// sets password using the first non-empty password
+			sentinelPassword = pw
+
+			// If a password is specified, a username is optional. Ensure that we use the
+			// username associated with the password.
+			if username := sentinelDetails.User.Username(); username != "" && sentinelUsername == "" {
+				sentinelUsername = username
 			}
-			return nil
 		}
 	}
+
+	var err error
+	var sentinelTLSConfig *tls.Config
+	sentinelCfg := cfg.Sentinel
+
+	if sentinelCfg != nil && sentinelCfg.TLS != nil {
+		sentinelTLSConfig, err = sentinelTLSOptions(sentinelCfg)
+		if err != nil {
+			return SentinelOptions{}, err
+		}
+	}
+
+	return SentinelOptions{sentinelUsername, sentinelPassword, sentinels, sentinelTLSConfig}, nil
 }
 
-// Get a connection for the Redis-pool
-func Get() redis.Conn {
-	if pool != nil {
-		return pool.Get()
+func sentinelTLSOptions(sentinelCfg *config.SentinelConfig) (*tls.Config, error) {
+	var tlsConfig *tls.Config
+
+	if sentinelCfg == nil || sentinelCfg.TLS == nil {
+		return tlsConfig, errSentinelTLSNotDefined
 	}
-	return nil
+
+	if sentinelCfg.TLS.Certificate == "" {
+		return tlsConfig, errSentinelTLSCertificateNotDefined
+	}
+
+	if sentinelCfg.TLS.Key == "" {
+		return tlsConfig, errSentinelTLSKeyNotDefined
+	}
+
+	cert, err := tls.LoadX509KeyPair(sentinelCfg.TLS.Certificate, sentinelCfg.TLS.Key)
+	if err != nil {
+		return tlsConfig, err
+	}
+
+	certPool := x509.NewCertPool()
+
+	if sentinelCfg.TLS.CACertificate != "" {
+		certs, err := os.ReadFile(sentinelCfg.TLS.CACertificate)
+		if err != nil {
+			return tlsConfig, err
+		}
+
+		ok := certPool.AppendCertsFromPEM(certs)
+		if !ok {
+			return tlsConfig, errSentinelTLSCannotAppendPEM
+		}
+	}
+
+	tlsConfig = &tls.Config{ //nolint:gosec
+		Certificates: []tls.Certificate{cert},
+		RootCAs:      certPool,
+		MinVersion:   config.TLSVersions[sentinelCfg.TLS.MinVersion],
+		MaxVersion:   config.TLSVersions[sentinelCfg.TLS.MaxVersion],
+	}
+
+	return tlsConfig, nil
 }
 
-// GetString fetches the value of a key in Redis as a string
-func GetString(key string) (string, error) {
-	conn := Get()
-	if conn == nil {
-		return "", fmt.Errorf("redis: could not get connection from pool")
+func getOrDefault(ptr *int, val int) int {
+	if ptr != nil {
+		return *ptr
 	}
-	defer conn.Close()
-
-	return redis.String(conn.Do("GET", key))
+	return val
 }

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Geo::VerificationCronWorker, :geo do
+RSpec.describe Geo::VerificationCronWorker, :geo, feature_category: :geo_replication do
   describe '#perform' do
     it 'calls trigger_background_verification on enabled Replicators' do
       replicator = double('replicator')
@@ -16,8 +16,8 @@ RSpec.describe Geo::VerificationCronWorker, :geo do
 
   it 'uses a cronjob queue' do
     expect(subject.sidekiq_options_hash).to include(
-      'queue' => 'cronjob:geo_verification_cron',
       'queue_namespace' => :cronjob
     )
+    expect(subject.class.generated_queue_name).to include('cronjob:geo_verification_cron')
   end
 end

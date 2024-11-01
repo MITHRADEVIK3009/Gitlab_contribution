@@ -1,94 +1,84 @@
+// eslint-disable-next-line no-restricted-imports
 import { mapGetters, mapActions, mapState } from 'vuex';
-import { scrollToElementWithContext, scrollToElement } from '~/lib/utils/common_utils';
-import eventHub from '../event_hub';
+import { scrollToElement, contentTop } from '~/lib/utils/common_utils';
 
-/**
- * @param {string} selector
- * @returns {boolean}
- */
-function scrollTo(selector, { withoutContext = false } = {}) {
-  const el = document.querySelector(selector);
-  const scrollFunction = withoutContext ? scrollToElement : scrollToElementWithContext;
-
-  if (el) {
-    scrollFunction(el);
-    return true;
-  }
-
-  return false;
+function isOverviewPage() {
+  return window.mrTabs?.currentAction === 'show';
 }
 
-/**
- * @param {object} self Component instance with mixin applied
- * @param {string} id Discussion id we are jumping to
- */
-function diffsJump({ expandDiscussion }, id) {
-  const selector = `ul.notes[data-discussion-id="${id}"]`;
-  eventHub.$once('scrollToDiscussion', () => scrollTo(selector));
-  expandDiscussion({ discussionId: id });
+function getAllDiscussionElements() {
+  const containerEl = isOverviewPage() ? '.tab-pane.notes' : '.diffs';
+  return Array.from(
+    document.querySelectorAll(
+      `${containerEl} div[data-discussion-id][data-discussion-resolvable]:not([data-discussion-resolved])`,
+    ),
+  );
 }
 
-/**
- * @param {object} self Component instance with mixin applied
- * @param {string} id Discussion id we are jumping to
- * @returns {boolean}
- */
-function discussionJump({ expandDiscussion }, id) {
-  const selector = `div.discussion[data-discussion-id="${id}"]`;
-  expandDiscussion({ discussionId: id });
-  return scrollTo(selector, { withoutContext: true });
+function hasReachedPageEnd() {
+  return document.body.scrollHeight <= Math.ceil(window.scrollY + window.innerHeight);
 }
 
-/**
- * @param {object} self Component instance with mixin applied
- * @param {string} id Discussion id we are jumping to
- */
-function switchToDiscussionsTabAndJumpTo(self, id) {
-  window.mrTabs.eventHub.$once('MergeRequestTabChange', () => {
-    setTimeout(() => discussionJump(self, id), 0);
+function findNextClosestVisibleDiscussion(discussionElements) {
+  const offsetHeight = contentTop();
+  let isActive;
+  const index = discussionElements.findIndex((element) => {
+    const { y } = element.getBoundingClientRect();
+    const visibleHorizontalOffset = Math.ceil(y) - offsetHeight;
+    // handle rect rounding errors
+    isActive = visibleHorizontalOffset < 2;
+    return visibleHorizontalOffset >= 0;
   });
-
-  window.mrTabs.tabShown('show');
+  return [discussionElements[index], index, isActive];
 }
 
-/**
- * @param {object} self Component instance with mixin applied
- * @param {object} discussion Discussion we are jumping to
- */
-function jumpToDiscussion(self, discussion) {
-  const { id, diff_discussion: isDiffDiscussion } = discussion;
-  if (id) {
-    const activeTab = window.mrTabs.currentAction;
-
-    if (activeTab === 'diffs' && isDiffDiscussion) {
-      diffsJump(self, id);
-    } else if (activeTab === 'show') {
-      discussionJump(self, id);
-    } else {
-      switchToDiscussionsTabAndJumpTo(self, id);
-    }
+function getNextDiscussion() {
+  const discussionElements = getAllDiscussionElements();
+  const firstDiscussion = discussionElements[0];
+  if (hasReachedPageEnd()) {
+    return firstDiscussion;
   }
+  const [nextClosestDiscussion, index, isActive] =
+    findNextClosestVisibleDiscussion(discussionElements);
+  if (nextClosestDiscussion && !isActive) {
+    return nextClosestDiscussion;
+  }
+  const nextDiscussion = discussionElements[index + 1];
+  if (!nextClosestDiscussion || !nextDiscussion) {
+    return firstDiscussion;
+  }
+  return nextDiscussion;
 }
 
-/**
- * @param {object} self Component instance with mixin applied
- * @param {function} fn Which function used to get the target discussion's id
- * @param {string} [discussionId=this.currentDiscussionId] Current discussion id, will be null if discussions have not been traversed yet
- */
-function handleDiscussionJump(self, fn, discussionId = self.currentDiscussionId) {
-  const isDiffView = window.mrTabs.currentAction === 'diffs';
-  const targetId = fn(discussionId, isDiffView);
-  const discussion = self.getDiscussion(targetId);
-  const discussionFilePath = discussion?.diff_file?.file_path;
+function getPreviousDiscussion() {
+  const discussionElements = getAllDiscussionElements();
+  const lastDiscussion = discussionElements[discussionElements.length - 1];
+  const [, index] = findNextClosestVisibleDiscussion(discussionElements);
+  const previousDiscussion = discussionElements[index - 1];
+  if (previousDiscussion) {
+    return previousDiscussion;
+  }
+  return lastDiscussion;
+}
 
-  if (discussionFilePath) {
-    self.scrollToFile(discussionFilePath);
+// eslint-disable-next-line max-params
+function handleJumpForBothPages(getDiscussion, ctx, fn, scrollOptions) {
+  const discussion = getDiscussion();
+
+  if (!isOverviewPage() && !discussion) {
+    window.mrTabs?.eventHub.$once('NotesAppReady', () => {
+      handleJumpForBothPages(getDiscussion, ctx, fn, scrollOptions);
+    });
+    window.mrTabs?.setCurrentAction('show');
+    window.mrTabs?.tabShown('show', undefined, false);
+    return;
   }
 
-  self.$nextTick(() => {
-    jumpToDiscussion(self, discussion);
-    self.setCurrentDiscussionId(targetId);
-  });
+  if (discussion) {
+    const id = discussion.dataset.discussionId;
+    ctx.expandDiscussion({ discussionId: id });
+    scrollToElement(discussion, scrollOptions);
+  }
 }
 
 export default {
@@ -104,14 +94,28 @@ export default {
   },
   methods: {
     ...mapActions(['expandDiscussion', 'setCurrentDiscussionId']),
-    ...mapActions('diffs', ['scrollToFile']),
+    ...mapActions('diffs', ['scrollToFile', 'disableVirtualScroller']),
 
-    jumpToNextDiscussion() {
-      handleDiscussionJump(this, this.nextUnresolvedDiscussionId);
+    async jumpToNextDiscussion(scrollOptions) {
+      await this.disableVirtualScroller();
+
+      handleJumpForBothPages(
+        getNextDiscussion,
+        this,
+        this.nextUnresolvedDiscussionId,
+        scrollOptions,
+      );
     },
 
-    jumpToPreviousDiscussion() {
-      handleDiscussionJump(this, this.previousUnresolvedDiscussionId);
+    async jumpToPreviousDiscussion(scrollOptions) {
+      await this.disableVirtualScroller();
+
+      handleJumpForBothPages(
+        getPreviousDiscussion,
+        this,
+        this.previousUnresolvedDiscussionId,
+        scrollOptions,
+      );
     },
 
     jumpToFirstUnresolvedDiscussion() {
@@ -120,14 +124,6 @@ export default {
           this.jumpToNextDiscussion();
         })
         .catch(() => {});
-    },
-
-    /**
-     * Go to the next discussion from the given discussionId
-     * @param {String} discussionId The id we are jumping from
-     */
-    jumpToNextRelativeDiscussion(discussionId) {
-      handleDiscussionJump(this, this.nextUnresolvedDiscussionId, discussionId);
     },
   },
 };

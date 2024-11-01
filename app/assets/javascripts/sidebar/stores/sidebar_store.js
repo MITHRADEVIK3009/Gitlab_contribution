@@ -1,9 +1,12 @@
+import { parseBoolean } from '~/lib/utils/common_utils';
+
 export default class SidebarStore {
   constructor(options) {
     if (!SidebarStore.singleton) {
       this.initSingleton(options);
     }
 
+    // eslint-disable-next-line no-constructor-return
     return SidebarStore.singleton;
   }
 
@@ -11,7 +14,7 @@ export default class SidebarStore {
     const { currentUser, rootPath, editable, timeTrackingLimitToHours } = options;
     this.currentUser = currentUser;
     this.rootPath = rootPath;
-    this.editable = editable;
+    this.editable = parseBoolean(editable);
     this.timeEstimate = 0;
     this.totalTimeSpent = 0;
     this.humanTimeEstimate = '';
@@ -22,18 +25,17 @@ export default class SidebarStore {
     this.isFetching = {
       assignees: true,
       reviewers: true,
-      participants: true,
-      subscriptions: true,
     };
     this.isLoading = {};
     this.autocompleteProjects = [];
     this.moveToProjectId = 0;
     this.isLockDialogOpen = false;
     this.participants = [];
-    this.projectEmailsDisabled = false;
+    this.projectEmailsEnabled = true;
     this.subscribeDisabledDescription = '';
     this.subscribed = null;
     this.changing = false;
+    this.issuableType = options.issuableType;
 
     SidebarStore.singleton = this;
   }
@@ -63,18 +65,6 @@ export default class SidebarStore {
     this.humanTotalTimeSpent = data.human_total_time_spent;
   }
 
-  setParticipantsData(data) {
-    this.isFetching.participants = false;
-    this.participants = data.participants || [];
-  }
-
-  setSubscriptionsData(data) {
-    this.projectEmailsDisabled = data.project_emails_disabled || false;
-    this.subscribeDisabledDescription = data.subscribe_disabled_description;
-    this.isFetching.subscriptions = false;
-    this.subscribed = data.subscribed || false;
-  }
-
   setFetchingState(key, value) {
     this.isFetching[key] = value;
   }
@@ -96,12 +86,24 @@ export default class SidebarStore {
     }
   }
 
-  updateReviewer(id) {
+  updateAssignee(id, stateKey) {
+    const assignee = this.findAssignee({ id });
+
+    if (assignee) {
+      assignee[stateKey] = !assignee[stateKey];
+    }
+  }
+
+  updateReviewer(id, stateKey) {
     const reviewer = this.findReviewer({ id });
 
     if (reviewer) {
-      reviewer.reviewed = false;
+      reviewer[stateKey] = !reviewer[stateKey];
     }
+  }
+
+  overwrite(key, newData) {
+    this[key] = newData;
   }
 
   findAssignee(findAssignee) {
@@ -136,6 +138,10 @@ export default class SidebarStore {
 
   setAssigneesFromRealtime(data) {
     this.assignees = data;
+  }
+
+  setReviewersFromRealtime(data) {
+    this.reviewers = data;
   }
 
   setAutocompleteProjects(projects) {

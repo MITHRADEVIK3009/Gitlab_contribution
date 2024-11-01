@@ -2,29 +2,32 @@
 
 require 'spec_helper'
 
-RSpec.describe 'User page' do
+RSpec.describe 'User page', feature_category: :user_profile do
   include ExternalAuthorizationServiceHelpers
 
-  let_it_be(:user) { create(:user, bio: '**Lorem** _ipsum_ dolor sit [amet](https://example.com)') }
+  let_it_be(:user) { create(:user, bio: '<b>Lorem</b> <i>ipsum</i> dolor sit <a href="https://example.com">amet</a>') }
 
   subject(:visit_profile) { visit(user_path(user)) }
 
-  context 'with public profile' do
-    it 'shows all the tabs' do
-      subject
+  it 'shows copy user id action in the dropdown', :js do
+    subject
 
-      page.within '.nav-links' do
-        expect(page).to have_link('Overview')
-        expect(page).to have_link('Activity')
-        expect(page).to have_link('Groups')
-        expect(page).to have_link('Contributed projects')
-        expect(page).to have_link('Personal projects')
-        expect(page).to have_link('Snippets')
-        expect(page).to have_link('Followers')
-        expect(page).to have_link('Following')
-      end
+    page.within('.cover-controls') do
+      find_by_testid('base-dropdown-toggle').click
     end
 
+    expect(page).to have_content("Copy user ID: #{user.id}")
+  end
+
+  it 'shows name on breadcrumbs', :js do
+    subject
+
+    within_testid('breadcrumb-links') do
+      expect(page).to have_content(user.name)
+    end
+  end
+
+  context 'with public profile' do
     it 'does not show private profile message' do
       subject
 
@@ -57,38 +60,117 @@ RSpec.describe 'User page' do
       end
     end
 
-    context 'follow/unfollow and followers/following' do
+    context 'location' do
+      let_it_be(:location) { 'San Francisco, CA' }
+
+      context 'when location is set' do
+        let_it_be(:user) { create(:user, location: location) }
+
+        it 'shows location' do
+          subject
+
+          expect(page).to have_content(location)
+        end
+      end
+
+      context 'when location is not set' do
+        it 'does not show location' do
+          subject
+
+          expect(page).not_to have_content(location)
+        end
+      end
+    end
+
+    context 'timezone' do
+      let_it_be(:timezone) { 'America/Los_Angeles' }
+      let_it_be(:local_time_selector) { '[data-testid="user-local-time"]' }
+
+      before do
+        travel_to Time.find_zone(timezone).local(2021, 7, 20, 15, 30, 45)
+      end
+
+      context 'when timezone is set' do
+        let_it_be(:user) { create(:user, timezone: timezone) }
+
+        it 'shows local time' do
+          subject
+
+          within local_time_selector do
+            expect(page).to have_content('3:30 PM')
+          end
+        end
+      end
+
+      context 'when timezone is not set' do
+        let_it_be(:user) { create(:user, timezone: nil) }
+
+        it 'does not show local time' do
+          subject
+
+          expect(page).not_to have_selector(local_time_selector)
+        end
+      end
+
+      context 'when timezone is invalid' do
+        let_it_be(:user) { create(:user, timezone: 'Foo/Bar') }
+
+        it 'shows local time using the configured default timezone (UTC in this case)' do
+          subject
+
+          within local_time_selector do
+            expect(page).to have_content('10:30 PM')
+          end
+        end
+      end
+    end
+
+    context 'follow/unfollow and followers/following', :js do
       let_it_be(:followee) { create(:user) }
       let_it_be(:follower) { create(:user) }
 
-      it 'does not show link to follow' do
+      it 'does not show button to follow' do
         subject
 
-        expect(page).not_to have_link(text: 'Follow', class: 'gl-button')
+        expect(page).not_to have_button(text: 'Follow', class: 'gl-button')
       end
 
-      it 'shows 0 followers and 0 following' do
-        subject
+      shared_examples 'follower links with count badges' do
+        it 'shows no count if no followers / following' do
+          subject
 
-        expect(page).to have_content('0 followers')
-        expect(page).to have_content('0 following')
+          within_testid('super-sidebar') do
+            expect(page).to have_link(text: 'Followers')
+            expect(page).to have_link(text: 'Following')
+          end
+        end
+
+        it 'shows count if followers / following' do
+          follower.follow(user)
+          user.follow(followee)
+
+          subject
+
+          within_testid('super-sidebar') do
+            expect(page).to have_link(text: 'Followers 1')
+            expect(page).to have_link(text: 'Following 1')
+          end
+        end
       end
 
-      it 'shows 1 followers and 1 following' do
-        follower.follow(user)
-        user.follow(followee)
+      context 'with profile_tabs_vue feature flag disabled' do
+        before do
+          stub_feature_flags(profile_tabs_vue: false)
+        end
 
-        subject
-
-        expect(page).to have_content('1 follower')
-        expect(page).to have_content('1 following')
+        it_behaves_like 'follower links with count badges'
       end
 
-      it 'does show link to follow' do
+      it 'does show button to follow' do
         sign_in(user)
         visit user_path(followee)
 
-        expect(page).to have_link(text: 'Follow', class: 'gl-button')
+        expect(page).to have_button(text: 'Follow', class: 'gl-button')
       end
 
       it 'does show link to unfollow' do
@@ -97,7 +179,7 @@ RSpec.describe 'User page' do
 
         visit user_path(followee)
 
-        expect(page).to have_link(text: 'Unfollow', class: 'gl-button')
+        expect(page).to have_button(text: 'Unfollow', class: 'gl-button')
       end
     end
   end
@@ -105,11 +187,11 @@ RSpec.describe 'User page' do
   context 'with private profile' do
     let_it_be(:user) { create(:user, private_profile: true) }
 
-    it 'shows no tab' do
+    it 'shows no page content container' do
       subject
 
       expect(page).to have_css("div.profile-header")
-      expect(page).not_to have_css("ul.nav-links")
+      expect(page).not_to have_css("#js-legacy-tabs-container")
     end
 
     it 'shows private profile message' do
@@ -117,62 +199,71 @@ RSpec.describe 'User page' do
 
       expect(page).to have_content("This user has a private profile")
     end
-
-    it 'shows own tabs' do
-      sign_in(user)
-      subject
-
-      page.within '.nav-links' do
-        expect(page).to have_link('Overview')
-        expect(page).to have_link('Activity')
-        expect(page).to have_link('Groups')
-        expect(page).to have_link('Contributed projects')
-        expect(page).to have_link('Personal projects')
-        expect(page).to have_link('Snippets')
-        expect(page).to have_link('Followers')
-        expect(page).to have_link('Following')
-      end
-    end
   end
 
   context 'with blocked profile' do
-    let_it_be(:user) { create(:user, state: :blocked) }
+    let_it_be(:user) do
+      create(
+        :user,
+        state: :blocked,
+        organization: 'GitLab - work info test',
+        job_title: 'Frontend Engineer',
+        pronunciation: 'pruh-nuhn-see-ay-shn',
+        bio: 'My personal bio'
+      )
+    end
 
-    it 'shows no tab' do
-      subject
+    let_it_be(:status) { create(:user_status, user: user, message: "Working hard!") }
 
-      expect(page).to have_css("div.profile-header")
-      expect(page).not_to have_css("ul.nav-links")
+    before do
+      visit_profile
+    end
+
+    it 'shows no content container' do
+      expect(page).not_to have_css("div.profile-header")
+      expect(page).not_to have_css("#js-legacy-tabs-container")
+    end
+
+    it 'shows no sidebar' do
+      expect(page).not_to have_css(".user-profile-sidebar")
     end
 
     it 'shows blocked message' do
-      subject
-
       expect(page).to have_content("This user is blocked")
     end
 
     it 'shows user name as blocked' do
-      subject
-
-      expect(page).to have_css(".cover-title", text: 'Blocked user')
+      expect(page).to have_css('[data-testid="user-profile-header"]', text: 'Blocked user')
     end
 
     it 'shows no additional fields' do
-      subject
-
       expect(page).not_to have_css(".profile-user-bio")
-      expect(page).not_to have_css(".profile-link-holder")
+      expect(page).not_to have_content('GitLab - work info test')
+      expect(page).not_to have_content('Frontend Engineer')
+      expect(page).not_to have_content('Working hard!')
+      expect(page).not_to have_content("Pronounced as: pruh-nuhn-see-ay-shn")
     end
 
     it 'shows username' do
-      subject
-
       expect(page).to have_content("@#{user.username}")
     end
+
+    it_behaves_like 'default brand title page meta description'
   end
 
   context 'with unconfirmed user' do
-    let_it_be(:user) { create(:user, :unconfirmed) }
+    let_it_be(:user) do
+      create(
+        :user,
+        :unconfirmed,
+        organization: 'GitLab - work info test',
+        job_title: 'Frontend Engineer',
+        pronunciation: 'pruh-nuhn-see-ay-shn',
+        bio: 'My personal bio'
+      )
+    end
+
+    let_it_be(:status) { create(:user_status, user: user, message: "Working hard!") }
 
     shared_examples 'unconfirmed user profile' do
       before do
@@ -180,22 +271,27 @@ RSpec.describe 'User page' do
       end
 
       it 'shows user name as unconfirmed' do
-        expect(page).to have_css(".cover-title", text: 'Unconfirmed user')
+        expect(page).to have_css('[data-testid="user-profile-header"]', text: 'Unconfirmed user')
       end
 
-      it 'shows no tab' do
-        expect(page).to have_css("div.profile-header")
-        expect(page).not_to have_css("ul.nav-links")
+      it 'shows no content container' do
+        expect(page).to have_css('[data-testid="user-profile-header"]')
+        expect(page).not_to have_css("#js-legacy-tabs-container")
       end
 
       it 'shows no additional fields' do
         expect(page).not_to have_css(".profile-user-bio")
-        expect(page).not_to have_css(".profile-link-holder")
+        expect(page).not_to have_content('GitLab - work info test')
+        expect(page).not_to have_content('Frontend Engineer')
+        expect(page).not_to have_content('Working hard!')
+        expect(page).not_to have_content("Pronounced as: pruh-nuhn-see-ay-shn")
       end
 
       it 'shows private profile message' do
         expect(page).to have_content("This user has a private profile")
       end
+
+      it_behaves_like 'default brand title page meta description'
     end
 
     context 'when visited by an authenticated user' do
@@ -225,7 +321,15 @@ RSpec.describe 'User page' do
 
     subject
 
-    expect(page).to have_content("(they/them)")
+    expect(page).to have_content("Pronouns: they/them")
+  end
+
+  it 'shows the pronunctiation of the user if there was one' do
+    user.user_detail.update_column(:pronunciation, 'pruh-nuhn-see-ay-shn')
+
+    subject
+
+    expect(page).to have_content("Pronounced as: pruh-nuhn-see-ay-shn")
   end
 
   context 'signup disabled' do
@@ -234,8 +338,9 @@ RSpec.describe 'User page' do
 
       subject
 
-      page.within '.navbar-nav' do
+      within_testid('navbar') do
         expect(page).to have_link('Sign in')
+        expect(page).not_to have_link('Register')
       end
     end
   end
@@ -246,17 +351,16 @@ RSpec.describe 'User page' do
 
       subject
 
-      page.within '.navbar-nav' do
-        expect(page).to have_link('Sign in / Register')
+      within_testid('navbar') do
+        expect(page).to have_link(_('Sign in'), exact: true)
+        expect(page).to have_link(_('Register'), exact: true)
       end
     end
   end
 
   context 'most recent activity' do
-    it 'shows the most recent activity' do
-      subject
-
-      expect(page).to have_content('Most Recent Activity')
+    before do
+      stub_feature_flags(profile_tabs_vue: false)
     end
 
     context 'when external authorization is enabled' do
@@ -280,54 +384,8 @@ RSpec.describe 'User page' do
     it_behaves_like 'page meta description', 'Lorem ipsum dolor sit amet'
   end
 
-  context 'with a bot user' do
-    let_it_be(:user) { create(:user, user_type: :security_bot) }
-
-    describe 'feature flag enabled' do
-      before do
-        stub_feature_flags(security_auto_fix: true)
-      end
-
-      it 'only shows Overview and Activity tabs' do
-        subject
-
-        page.within '.nav-links' do
-          expect(page).to have_link('Overview')
-          expect(page).to have_link('Activity')
-          expect(page).not_to have_link('Groups')
-          expect(page).not_to have_link('Contributed projects')
-          expect(page).not_to have_link('Personal projects')
-          expect(page).not_to have_link('Snippets')
-          expect(page).not_to have_link('Followers')
-          expect(page).not_to have_link('Following')
-        end
-      end
-    end
-
-    describe 'feature flag disabled' do
-      before do
-        stub_feature_flags(security_auto_fix: false)
-      end
-
-      it 'only shows Overview and Activity tabs' do
-        subject
-
-        page.within '.nav-links' do
-          expect(page).to have_link('Overview')
-          expect(page).to have_link('Activity')
-          expect(page).to have_link('Groups')
-          expect(page).to have_link('Contributed projects')
-          expect(page).to have_link('Personal projects')
-          expect(page).to have_link('Snippets')
-          expect(page).to have_link('Followers')
-          expect(page).to have_link('Following')
-        end
-      end
-    end
-  end
-
   context 'structured markup' do
-    let_it_be(:user) { create(:user, website_url: 'https://gitlab.com', organization: 'GitLab', job_title: 'Frontend Engineer', email: 'public@example.com', public_email: 'public@example.com', location: 'Country', created_at: Time.now, updated_at: Time.now) }
+    let_it_be(:user) { create(:user, website_url: 'https://gitlab.com', organization: 'GitLab', job_title: 'Frontend Engineer', email: 'public@example.com', public_email: 'public@example.com', location: 'Country', created_at: Time.zone.now, updated_at: Time.zone.now) }
 
     it 'shows Person structured markup' do
       subject
@@ -342,6 +400,61 @@ RSpec.describe 'User page' do
         expect(page).to have_selector('[itemprop="email"]')
         expect(page).to have_selector('span[itemprop="jobTitle"]')
         expect(page).to have_selector('span[itemprop="worksFor"]')
+      end
+    end
+  end
+
+  context 'GPG keys' do
+    context 'when user has verified GPG keys' do
+      let_it_be(:user) { create(:user, email: GpgHelpers::User1.emails.first) }
+      let_it_be(:gpg_key) { create(:gpg_key, user: user, key: GpgHelpers::User1.public_key) }
+      let_it_be(:gpg_key2) { create(:gpg_key, user: user, key: GpgHelpers::User1.public_key2) }
+
+      it 'shows link to public GPG keys' do
+        subject
+
+        expect(page).to have_link('View public GPG keys', href: user_gpg_keys_path(user))
+      end
+    end
+
+    context 'when user does not have verified GPG keys' do
+      it 'does not show link to public GPG keys' do
+        subject
+
+        expect(page).not_to have_link('View public GPG key', href: user_gpg_keys_path(user))
+        expect(page).not_to have_link('View public GPG keys', href: user_gpg_keys_path(user))
+      end
+    end
+  end
+
+  context 'achievements' do
+    it 'renders the user achievements mount point' do
+      subject
+
+      expect(page).to have_selector('#js-user-achievements')
+    end
+
+    context 'when the user has chosen not to display achievements' do
+      let(:user) { create(:user) }
+
+      before do
+        user.update!(achievements_enabled: false)
+      end
+
+      it 'does not render the user achievements mount point' do
+        subject
+
+        expect(page).not_to have_selector('#js-user-achievements')
+      end
+    end
+
+    context 'when the profile is private' do
+      let(:user) { create(:user, private_profile: true) }
+
+      it 'does not render the user achievements mount point' do
+        subject
+
+        expect(page).not_to have_selector('#js-user-achievements')
       end
     end
   end

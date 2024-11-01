@@ -10,7 +10,7 @@ RSpec.describe 'shared/_mirror_status.html.haml' do
   before do
     @project = project # for the view
 
-    sign_in(project.owner)
+    sign_in(project.first_owner)
   end
 
   context 'when mirror has not updated yet' do
@@ -66,7 +66,7 @@ RSpec.describe 'shared/_mirror_status.html.haml' do
       it 'renders hard failed message' do
         render 'shared/mirror_status', raw_message: true
 
-        expect(rendered).to have_content("Repository mirroring has been paused due to too many failed attempts. It can be resumed by a project maintainer.")
+        expect(rendered).to have_content("Repository mirroring has been paused due to too many failed attempts. It can be resumed by a project maintainer or owner.")
       end
     end
   end

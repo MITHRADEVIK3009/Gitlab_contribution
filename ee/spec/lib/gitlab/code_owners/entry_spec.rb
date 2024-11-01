@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 require 'spec_helper'
 
-RSpec.describe Gitlab::CodeOwners::Entry do
+RSpec.describe Gitlab::CodeOwners::Entry, feature_category: :source_code_management do
   subject(:entry) do
     described_class.new(
       "/**/file",
@@ -116,14 +116,56 @@ RSpec.describe Gitlab::CodeOwners::Entry do
       expect(entry.users).to contain_exactly(user, second_user)
     end
 
-    it 'adds users by secondary email, case-insensitively' do
-      second_user = create(:user)
-      second_user.emails.create!(email: 'JaNe@GitLab.org')
-      second_user.emails.load
+    context 'adding users by secondary email, case-insensitively' do
+      it 'finds both users when the email address is confirmed/verified' do
+        second_user = create(:user)
+        second_user.emails.create!(email: 'JaNe@GitLab.org', confirmed_at: Time.current)
+        second_user.emails.load
 
-      entry.add_matching_users_from([second_user, user])
+        entry.add_matching_users_from([second_user, user])
 
-      expect(entry.users).to contain_exactly(user, second_user)
+        expect(entry.users).to contain_exactly(user, second_user)
+      end
+
+      it 'finds only the first user when the email address for the second is unconfirmed/unverified' do
+        second_user = create(:user)
+        second_user.emails.create!(email: 'JaNe@GitLab.org')
+        second_user.emails.load
+
+        entry.add_matching_users_from([second_user, user])
+
+        expect(entry.users).to contain_exactly(user)
+      end
+    end
+  end
+
+  describe "approvals_required" do
+    context 'when there has approvals_required params' do
+      let(:entry) do
+        described_class.new(
+          "/**/file",
+          "@user jane@gitlab.org @group @group/nested-group",
+          "Documentation",
+          false,
+          2)
+      end
+
+      it 'returns 2' do
+        expect(entry.approvals_required).to eq(2)
+      end
+    end
+
+    context 'when there has no approvals_required params' do
+      let(:entry) do
+        described_class.new(
+          "/**/file",
+          "@user jane@gitlab.org @group @group/nested-group",
+          "Documentation")
+      end
+
+      it 'returns 0' do
+        expect(entry.approvals_required).to eq(0)
+      end
     end
   end
 end

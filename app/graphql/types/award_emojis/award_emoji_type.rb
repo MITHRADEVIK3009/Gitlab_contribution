@@ -11,34 +11,34 @@ module Types
       present_using AwardEmojiPresenter
 
       field :name,
-            GraphQL::STRING_TYPE,
-            null: false,
-            description: 'The emoji name.'
+        GraphQL::Types::String,
+        null: false,
+        description: 'Emoji name.'
 
       field :description,
-            GraphQL::STRING_TYPE,
-            null: false,
-            description: 'The emoji description.'
+        GraphQL::Types::String,
+        null: false,
+        description: 'Emoji description.'
 
       field :unicode,
-            GraphQL::STRING_TYPE,
-            null: false,
-            description: 'The emoji in Unicode.'
+        GraphQL::Types::String,
+        null: false,
+        description: 'Emoji in Unicode.'
 
       field :emoji,
-            GraphQL::STRING_TYPE,
-            null: false,
-            description: 'The emoji as an icon.'
+        GraphQL::Types::String,
+        null: false,
+        description: 'Emoji as an icon.'
 
       field :unicode_version,
-            GraphQL::STRING_TYPE,
-            null: false,
-            description: 'The Unicode version for this emoji.'
+        GraphQL::Types::String,
+        null: false,
+        description: 'Unicode version for the emoji.'
 
       field :user,
-            Types::UserType,
-            null: false,
-            description: 'The user who awarded the emoji.'
+        Types::UserType,
+        null: false,
+        description: 'User who awarded the emoji.'
 
       def user
         Gitlab::Graphql::Loaders::BatchModelLoader.new(User, object.user_id).find

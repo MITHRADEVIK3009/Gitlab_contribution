@@ -1,9 +1,13 @@
 <script>
-import { GlButton, GlDropdown, GlDropdownItem, GlIcon, GlTooltipDirective } from '@gitlab/ui';
+import { GlSorting } from '@gitlab/ui';
+// eslint-disable-next-line no-restricted-imports
 import { mapActions, mapState } from 'vuex';
 import { __ } from '~/locale';
+import { setUrlParams, updateHistory } from '~/lib/utils/url_utility';
+import GroupDependenciesFilteredSearch from 'ee/dependencies/components/filtered_search/group_dependencies_filtered_search.vue';
+import { NAMESPACE_PROJECT } from '../constants';
 import { DEPENDENCY_LIST_TYPES } from '../store/constants';
-import { SORT_FIELDS, SORT_ORDER } from '../store/modules/list/constants';
+import { SORT_FIELDS, SORT_ASCENDING } from '../store/modules/list/constants';
 
 export default {
   i18n: {
@@ -11,14 +15,10 @@ export default {
   },
   name: 'DependenciesActions',
   components: {
-    GlButton,
-    GlDropdown,
-    GlDropdownItem,
-    GlIcon,
+    GlSorting,
+    GroupDependenciesFilteredSearch,
   },
-  directives: {
-    GlTooltip: GlTooltipDirective,
-  },
+  inject: ['namespaceType'],
   props: {
     namespace: {
       type: String,
@@ -27,12 +27,10 @@ export default {
         Object.values(DEPENDENCY_LIST_TYPES).some(({ namespace }) => value === namespace),
     },
   },
-  data() {
-    return {
-      sortFields: SORT_FIELDS,
-    };
-  },
   computed: {
+    isSortAscending() {
+      return this.sortOrder === SORT_ASCENDING;
+    },
     ...mapState({
       sortField(state) {
         return state[this.namespace].sortField;
@@ -40,67 +38,55 @@ export default {
       sortOrder(state) {
         return state[this.namespace].sortOrder;
       },
-      downloadEndpoint(state, getters) {
-        return getters[`${this.namespace}/downloadEndpoint`];
-      },
     }),
     sortFieldName() {
-      return this.sortFields[this.sortField];
+      return SORT_FIELDS[this.sortField];
     },
-    sortOrderIcon() {
-      return this.sortOrder === SORT_ORDER.ascending ? 'sort-lowest' : 'sort-highest';
+    sortOptions() {
+      return Object.keys(SORT_FIELDS).map((key) => ({
+        text: SORT_FIELDS[key],
+        value: key,
+      }));
+    },
+    isProjectNamespace() {
+      return this.namespaceType === NAMESPACE_PROJECT;
     },
   },
   methods: {
     ...mapActions({
       setSortField(dispatch, field) {
+        this.clearCursorParam();
         dispatch(`${this.namespace}/setSortField`, field);
       },
       toggleSortOrder(dispatch) {
+        this.clearCursorParam();
         dispatch(`${this.namespace}/toggleSortOrder`);
       },
     }),
-    isCurrentSortField(id) {
-      return id === this.sortField;
+    clearCursorParam() {
+      updateHistory({ url: setUrlParams({ cursor: null }) });
     },
   },
 };
 </script>
 
 <template>
-  <div class="btn-toolbar">
-    <div class="btn-group flex-grow-1 mr-2">
-      <gl-dropdown :text="sortFieldName" class="flex-grow-1 text-center" right>
-        <gl-dropdown-item v-for="(name, id) in sortFields" :key="id" @click="setSortField(id)">
-          <span class="d-flex">
-            <gl-icon
-              class="flex-shrink-0 gl-mr-2"
-              :class="{ invisible: !isCurrentSortField(id) }"
-              name="mobile-issue-close"
-            />
-            {{ name }}
-          </span>
-        </gl-dropdown-item>
-      </gl-dropdown>
-      <gl-button
-        v-gl-tooltip
-        :title="$options.i18n.sortDirectionLabel"
-        :aria-label="$options.i18n.sortDirectionLabel"
-        class="flex-grow-0 js-sort-order"
-        @click="toggleSortOrder"
-      >
-        <gl-icon :name="sortOrderIcon" />
-      </gl-button>
-    </div>
-    <gl-button
-      v-gl-tooltip
-      :href="downloadEndpoint"
-      download="dependencies.json"
-      :title="s__('Dependencies|Export as JSON')"
-      class="js-download"
-      icon="export"
-    >
-      {{ __('Export') }}
-    </gl-button>
+  <div
+    class="gl-flex gl-items-start gl-border-t-1 gl-border-gray-100 gl-bg-gray-10 gl-p-5 gl-border-t-solid"
+  >
+    <group-dependencies-filtered-search
+      v-if="!isProjectNamespace"
+      class="gl-mr-3 gl-min-w-0 gl-grow"
+    />
+    <gl-sorting
+      :text="sortFieldName"
+      :is-ascending="isSortAscending"
+      :sort-direction-tool-tip="$options.i18n.sortDirectionLabel"
+      :sort-options="sortOptions"
+      :sort-by="sortField"
+      class="gl-ml-auto"
+      @sortDirectionChange="toggleSortOrder"
+      @sortByChange="setSortField"
+    />
   </div>
 </template>

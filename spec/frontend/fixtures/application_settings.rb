@@ -8,20 +8,17 @@ RSpec.describe Admin::ApplicationSettingsController, '(JavaScript fixtures)', ty
   include AdminModeHelper
 
   let(:admin) { create(:admin) }
-  let(:namespace) { create(:namespace, name: 'frontend-fixtures' )}
+  let(:namespace) { create(:namespace, name: 'frontend-fixtures') }
   let(:project) { create(:project_empty_repo, namespace: namespace, path: 'application-settings') }
 
   before do
     stub_env('IN_MEMORY_APPLICATION_SETTINGS', 'false')
+    allow(Gitlab::Metrics).to receive(:metrics_folder_present?).and_return(true)
     sign_in(admin)
     enable_admin_mode!(admin)
   end
 
   render_views
-
-  before(:all) do
-    clean_frontend_fixtures('application_settings/')
-  end
 
   after do
     remove_repository(project)
@@ -37,6 +34,7 @@ RSpec.describe Admin::ApplicationSettingsController, '(JavaScript fixtures)', ty
 
   it 'application_settings/usage.html' do
     stub_application_setting(usage_ping_enabled: false)
+    stub_application_setting(include_optional_metrics_in_service_ping: false)
 
     get :metrics_and_profiling
 

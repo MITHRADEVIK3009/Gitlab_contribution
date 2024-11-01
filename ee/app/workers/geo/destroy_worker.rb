@@ -10,9 +10,10 @@ module Geo
     include GeoQueue
     include ::Gitlab::Geo::LogHelpers
 
+    # Do not execute (in fact, don't even enqueue) another instance of this Worker with the same args
+    deduplicate :until_executed, including_scheduled: true
     idempotent!
 
-    tags :exclude_from_kubernetes, :exclude_from_gitlab_com
     loggable_arguments 0
 
     def perform(replicable_name, replicable_id)

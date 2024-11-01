@@ -14,7 +14,7 @@ RSpec.describe ProjectImportData do
   subject(:import_data) { project.import_data }
 
   describe 'validations' do
-    it { is_expected.to validate_inclusion_of(:auth_method).in_array([nil, '', 'password', 'ssh_public_key']) }
+    it { is_expected.to validate_inclusion_of(:auth_method).in_array(%w[password ssh_public_key]).allow_nil.allow_blank }
   end
 
   describe '#ssh_key_auth?' do
@@ -35,7 +35,7 @@ RSpec.describe ProjectImportData do
   end
 
   describe '#ssh_known_hosts_verified_by' do
-    subject { import_data.ssh_known_hosts_verified_by }
+    subject(:ssh_known_hosts_verified_by) { import_data.ssh_known_hosts_verified_by }
 
     it 'is a user when ssh_known_hosts_verified_by_id is a valid id' do
       import_data.ssh_known_hosts_verified_by_id = user.id
@@ -49,8 +49,15 @@ RSpec.describe ProjectImportData do
       is_expected.to be_nil
     end
 
-    it 'is nil when ssh_known_hosts_verified_by_id is nil' do
-      is_expected.to be_nil
+    context 'when ssh_known_hosts_verified_by_id is nil' do
+      it { is_expected.to be_nil }
+
+      it 'does not try to fetch a user' do
+        # warm-up
+        project
+
+        expect { ssh_known_hosts_verified_by }.not_to exceed_query_limit(0)
+      end
     end
   end
 
@@ -143,9 +150,9 @@ RSpec.describe ProjectImportData do
 
       it 'returns the public counterpart of the SSH private key' do
         comment = "git@#{::Gitlab.config.gitlab.host}"
-        expected = SSHKey.new(import_data.ssh_private_key, comment: comment)
+        public_counterpart = SSHData::PrivateKey.parse(import_data.ssh_private_key).first.public_key.openssh(comment: comment)
 
-        is_expected.to eq(expected.ssh_public_key)
+        is_expected.to eq(public_counterpart)
       end
     end
   end

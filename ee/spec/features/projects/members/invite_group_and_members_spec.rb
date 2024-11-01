@@ -2,37 +2,23 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Project > Members > Invite group and members' do
-  include Select2Helper
+RSpec.describe 'Project > Members > Invite group and members', feature_category: :groups_and_projects do
   include ActionView::Helpers::DateHelper
-  include Spec::Support::Helpers::Features::MembersHelpers
+  include Features::MembersHelpers
 
   let(:maintainer) { create(:user) }
 
-  using RSpec::Parameterized::TableSyntax
+  it 'displays the invite modal button triggers' do
+    project = create(:project, namespace: create(:group))
 
-  where(:invite_members_group_modal_enabled, :expected_invite_member_selector, :expected_invite_group_selector, :expected_import_button_text) do
-    true  | '.js-invite-members-trigger' | '.js-invite-group-trigger' | 'Import a project'
-    false | '#invite-member-tab'         | '#invite-group-tab'        | 'Import'
-  end
+    project.add_maintainer(maintainer)
+    sign_in(maintainer)
 
-  with_them do
-    before do
-      stub_feature_flags(invite_members_group_modal: invite_members_group_modal_enabled)
-    end
+    visit project_project_members_path(project)
 
-    it 'displays either the invite modal button triggers or the form with tabs based on the feature flag' do
-      project = create(:project, namespace: create(:group))
-
-      project.add_maintainer(maintainer)
-      sign_in(maintainer)
-
-      visit project_project_members_path(project)
-
-      expect(page).to have_selector(expected_invite_member_selector)
-      expect(page).to have_selector(expected_invite_group_selector)
-      expect(page).to have_link(expected_import_button_text)
-    end
+    expect(page).to have_selector('.js-invite-members-trigger')
+    expect(page).to have_selector('.js-invite-group-trigger')
+    expect(page).to have_selector('.js-import-project-members-trigger')
   end
 
   describe 'Share group lock' do
@@ -88,7 +74,7 @@ RSpec.describe 'Project > Members > Invite group and members' do
 
       context 'when the group has "Share with group lock" enabled' do
         before do
-          project.namespace.update_column(:share_with_group_lock, true)
+          project.namespace.update!(share_with_group_lock: true)
         end
 
         it_behaves_like 'the project cannot be shared with groups'
@@ -96,7 +82,7 @@ RSpec.describe 'Project > Members > Invite group and members' do
 
       context 'when the group has membership lock enabled' do
         before do
-          project.namespace.update_column(:membership_lock, true)
+          project.namespace.update!(membership_lock: true)
         end
 
         it_behaves_like 'the project cannot be shared with members'
@@ -128,7 +114,7 @@ RSpec.describe 'Project > Members > Invite group and members' do
 
         context 'when the subgroup has "Share with group lock" enabled' do
           before do
-            subgroup.update_column(:share_with_group_lock, true)
+            subgroup.update!(share_with_group_lock: true)
           end
 
           it_behaves_like 'the project cannot be shared with groups'
@@ -136,7 +122,7 @@ RSpec.describe 'Project > Members > Invite group and members' do
 
         context 'when the subgroup has membership lock enabled' do
           before do
-            subgroup.update_column(:membership_lock, true)
+            subgroup.update!(membership_lock: true)
           end
 
           it_behaves_like 'the project cannot be shared with members'
@@ -173,7 +159,7 @@ RSpec.describe 'Project > Members > Invite group and members' do
         # See: https://gitlab.com/gitlab-org/gitlab-foss/issues/42093
         context 'when the subgroup has membership lock enabled (parent overridden)' do
           before do
-            subgroup.update_column(:membership_lock, true)
+            subgroup.update!(membership_lock: true)
           end
 
           it_behaves_like 'the project cannot be shared with groups and members'
@@ -181,7 +167,7 @@ RSpec.describe 'Project > Members > Invite group and members' do
 
         context 'when the subgroup has "Share with group lock" enabled (parent overridden)' do
           before do
-            subgroup.update_column(:share_with_group_lock, true)
+            subgroup.update!(share_with_group_lock: true)
           end
 
           it_behaves_like 'the project cannot be shared with groups'
@@ -195,6 +181,24 @@ RSpec.describe 'Project > Members > Invite group and members' do
           it_behaves_like 'the project cannot be shared with groups and members'
         end
       end
+    end
+  end
+
+  context 'when over free user limit', :saas do
+    subject(:visit_page) { visit project_project_members_path(project) }
+
+    context 'with group namespace' do
+      let(:role) { :owner }
+      let_it_be(:user) { create(:user) }
+      let_it_be(:group) { create(:group_with_plan, :private, plan: :free_plan) }
+      let_it_be(:project) { create(:project, :private, group: group) }
+
+      before do
+        group.add_member(user, role)
+        sign_in(user)
+      end
+
+      it_behaves_like 'over the free user limit alert'
     end
   end
 end

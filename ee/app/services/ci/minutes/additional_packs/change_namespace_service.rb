@@ -3,23 +3,22 @@
 module Ci
   module Minutes
     module AdditionalPacks
-      class ChangeNamespaceService < ::Ci::Minutes::AdditionalPacks::BaseService
+      class ChangeNamespaceService
+        include BaseServiceUtility
+
         ChangeNamespaceError = Class.new(StandardError)
 
-        def initialize(current_user, namespace, target)
-          @current_user = current_user
+        def initialize(namespace, target)
           @namespace = namespace
           @target = target
         end
 
         def execute
-          authorize_current_user!
-
           validate_namespaces!
-          validate_owners!
 
           Ci::Minutes::AdditionalPack.transaction do
             update_packs
+            reset_ci_minutes!
 
             success
           end
@@ -29,7 +28,7 @@ module Ci
 
         private
 
-        attr_reader :current_user, :namespace, :target
+        attr_reader :namespace, :target
 
         def additional_packs
           @additional_packs ||= namespace.ci_minutes_additional_packs
@@ -46,12 +45,12 @@ module Ci
           raise ChangeNamespaceError, 'Target namespace must be provided' unless target.present?
           raise ChangeNamespaceError, 'Namespace must be a top-level namespace' unless namespace.root?
           raise ChangeNamespaceError, 'Target namespace must be a top-level namespace' unless target.root?
+          raise ChangeNamespaceError, 'Namespace and target must be different' if namespace == target
         end
 
-        def validate_owners!
-          shared_ids = namespace.owner_ids & target.owner_ids
-
-          raise ChangeNamespaceError, 'Both namespaces must share the same owner' unless shared_ids.any?
+        def reset_ci_minutes!
+          ::Ci::Minutes::RefreshCachedDataService.new(namespace).execute
+          ::Ci::Minutes::RefreshCachedDataService.new(target).execute
         end
       end
     end

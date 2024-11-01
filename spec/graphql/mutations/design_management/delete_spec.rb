@@ -2,26 +2,27 @@
 
 require 'spec_helper'
 
-RSpec.describe Mutations::DesignManagement::Delete do
+RSpec.describe Mutations::DesignManagement::Delete, feature_category: :api do
   include DesignManagementTestHelpers
+  include GraphqlHelpers
 
   let(:issue) { create(:issue) }
   let(:current_designs) { issue.designs.current }
-  let(:user) { issue.author }
+  let(:current_user) { issue.author }
   let(:project) { issue.project }
   let(:design_a) { create(:design, :with_file, issue: issue) }
   let(:design_b) { create(:design, :with_file, issue: issue) }
   let(:design_c) { create(:design, :with_file, issue: issue) }
   let(:filenames) { [design_a, design_b, design_c].map(&:filename) }
 
-  let(:mutation) { described_class.new(object: nil, context: { current_user: user }, field: nil) }
+  let(:mutation) { described_class.new(object: nil, context: context, field: nil) }
 
   before do
     stub_const('Errors', Gitlab::Graphql::Errors, transfer_nested_constants: true)
   end
 
   def run_mutation
-    mutation = described_class.new(object: nil, context: { current_user: user }, field: nil)
+    mutation = described_class.new(object: nil, context: query_context, field: nil)
     mutation.resolve(project_path: project.full_path, iid: issue.iid, filenames: filenames)
   end
 
@@ -54,7 +55,7 @@ RSpec.describe Mutations::DesignManagement::Delete do
       end
 
       context "when the user is not allowed to delete designs" do
-        let(:user) { create(:user) }
+        let(:current_user) { create(:user) }
 
         it_behaves_like "resource not available"
       end
@@ -86,39 +87,49 @@ RSpec.describe Mutations::DesignManagement::Delete do
           end
         end
 
-        it 'runs no more than 28 queries' do
+        it 'runs no more than 34 queries' do
+          allow(Gitlab::Tracking).to receive(:event) # rubocop:disable RSpec/ExpectGitlabTracking
+          allow(Gitlab::InternalEvents).to receive(:track_event)
+
           filenames.each(&:present?) # ignore setup
-          # Queries: as of 2019-08-28
+          # Queries: as of 2022-12-01
           # -------------
-          # 01. routing query
-          # 02. find project by id
-          # 03. project.project_features
-          # 04. find namespace by id and type
-          # 05,06. project.authorizations for user (same query twice)
-          # 07. find issue by iid
-          # 08. find project by id
-          # 09. find namespace by id
-          # 10. find group namespace by id
-          # 11. project.authorizations for user (same query as 5)
-          # 12. project.project_features (same query as 3)
-          # 13. project.authorizations for user (same query as 5)
-          # 14. current designs by filename and issue
-          # 15, 16 project.authorizations for user (same query as 5)
-          # 17. find route by id and source_type
+          # 01. for routes to find routes.source_id of projects matching paths
+          # 02. Find projects with the above source id.
+          # 03. preload routes of the above projects
+          # 04. policy query: find namespace by type and id
+          # 05. policy query: namespace_bans
+          # 06. policy query: project.project_feature
+          # 07,08. project.authorizations for user (same query twice)
+          # 09. find issue by iid
+          # 10. find project by id
+          # 11. find namespace by id
+          # 12. policy query: find namespace by type and id (same query as 4)
+          # 13. project.authorizations for user (same query as 7)
+          # 14. find user by id
+          # 15. project.project_features (same query as 6)
+          # 16. project.authorizations for user (same query as 7)
+          # 17. current designs by filename and issue
+          # 18, 19 project.authorizations for user (same query as 7)
+          # 20. find design_management_repository for project
+          # 21. find route by source_id and source_type
           # ------------- our queries are below:
-          # 18. start transaction 1
-          # 19.   start transaction 2
-          # 20.     find version by sha and issue
-          # 21.     exists version with sha and issue?
-          # 22.   leave transaction 2
+          # 22. start transaction
           # 23.   create version with sha and issue
           # 24.   create design-version links
           # 25.   validate version.actions.present?
-          # 26.   validate version.issue.present?
-          # 27.   validate version.sha is unique
-          # 28. leave transaction 1
+          # 26.   validate version.sha is unique
+          # 27.   validate version.issue.present?
+          # 28. leave transaction
+          # 29. find project by id (same query as 10)
+          # 30. find namespace by id (same query as 11)
+          # 31. find project by id (same query as 10)
+          # 32. find project by id (same query as 10)
+          # 33. create event
+          # 34. find plan for standard context
+          # 35. find issue(work item) type, after query 09
           #
-          expect { run_mutation }.not_to exceed_query_limit(28)
+          expect { run_mutation }.not_to exceed_query_limit(35)
         end
       end
 

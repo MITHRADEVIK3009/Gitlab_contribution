@@ -1,71 +1,47 @@
 import MockAdapter from 'axios-mock-adapter';
-import * as valueStreamAnalyticsConstants from 'ee/analytics/cycle_analytics/constants';
 import Api from 'ee/api';
-import * as analyticsMockData from 'ee_jest/analytics/cycle_analytics/mock_data';
 import axios from '~/lib/utils/axios_utils';
-import { ContentTypeMultipartFormData } from '~/lib/utils/headers';
-import httpStatus from '~/lib/utils/http_status';
+import { contentTypeMultipartFormData } from '~/lib/utils/headers';
+import { HTTP_STATUS_CREATED, HTTP_STATUS_OK } from '~/lib/utils/http_status';
 
 describe('Api', () => {
   const dummyApiVersion = 'v3000';
   const dummyUrlRoot = '/gitlab';
-  const dummyGon = {
-    api_version: dummyApiVersion,
-    relative_url_root: dummyUrlRoot,
-  };
-  const mockEpics = [
-    {
-      id: 1,
-      iid: 10,
-      group_id: 2,
-      title: 'foo',
-    },
-    {
-      id: 2,
-      iid: 11,
-      group_id: 2,
-      title: 'bar',
-    },
-  ];
 
-  let originalGon;
   let mock;
 
   beforeEach(() => {
     mock = new MockAdapter(axios);
-    originalGon = window.gon;
-    window.gon = { ...dummyGon };
+    window.gon = {
+      api_version: dummyApiVersion,
+      relative_url_root: dummyUrlRoot,
+    };
   });
 
   afterEach(() => {
     mock.restore();
-    window.gon = originalGon;
   });
 
   describe('ldapGroups', () => {
-    it('calls callback on completion', (done) => {
+    it('calls callback on completion', async () => {
       const query = 'query';
       const provider = 'provider';
       const callback = jest.fn();
       const expectedUrl = `${dummyUrlRoot}/api/${dummyApiVersion}/ldap/${provider}/groups.json`;
 
-      mock.onGet(expectedUrl).reply(httpStatus.OK, [
+      mock.onGet(expectedUrl).reply(HTTP_STATUS_OK, [
         {
           name: 'test',
         },
       ]);
 
-      Api.ldapGroups(query, provider, callback)
-        .then((response) => {
-          expect(callback).toHaveBeenCalledWith(response);
-        })
-        .then(done)
-        .catch(done.fail);
+      const response = await Api.ldapGroups(query, provider, callback);
+      expect(callback).toHaveBeenCalledWith(response);
     });
   });
 
   describe('createChildEpic', () => {
-    it('calls `axios.post` using params `groupId`, `parentEpicIid` and title', (done) => {
+    it('calls `axios.post` using params `groupId`, `parentEpicIid` and title', async () => {
       const groupId = 'gitlab-org';
       const parentEpicId = 1;
       const title = 'Sample epic';
@@ -76,423 +52,12 @@ describe('Api', () => {
         parentId: 5,
       };
 
-      mock.onPost(expectedUrl).reply(httpStatus.OK, expectedRes);
+      mock.onPost(expectedUrl).reply(HTTP_STATUS_OK, expectedRes);
 
-      Api.createChildEpic({ groupId, parentEpicId, title })
-        .then(({ data }) => {
-          expect(data.title).toBe(expectedRes.title);
-          expect(data.id).toBe(expectedRes.id);
-          expect(data.parentId).toBe(expectedRes.parentId);
-        })
-        .then(done)
-        .catch(done.fail);
-    });
-  });
-
-  describe('groupEpics', () => {
-    it('calls `axios.get` using param `groupId`', (done) => {
-      const groupId = 2;
-      const expectedUrl = `${dummyUrlRoot}/api/${dummyApiVersion}/groups/${groupId}/epics`;
-
-      mock
-        .onGet(expectedUrl, {
-          params: {
-            include_ancestor_groups: false,
-            include_descendant_groups: true,
-          },
-        })
-        .reply(httpStatus.OK, mockEpics);
-
-      Api.groupEpics({ groupId })
-        .then(({ data }) => {
-          data.forEach((epic, index) => {
-            expect(epic.id).toBe(mockEpics[index].id);
-            expect(epic.iid).toBe(mockEpics[index].iid);
-            expect(epic.group_id).toBe(mockEpics[index].group_id);
-            expect(epic.title).toBe(mockEpics[index].title);
-          });
-        })
-        .then(done)
-        .catch(done.fail);
-    });
-
-    it('calls `axios.get` using param `search` when it is provided', (done) => {
-      const groupId = 2;
-      const expectedUrl = `${dummyUrlRoot}/api/${dummyApiVersion}/groups/${groupId}/epics`;
-
-      mock
-        .onGet(expectedUrl, {
-          params: {
-            include_ancestor_groups: false,
-            include_descendant_groups: true,
-            search: 'foo',
-          },
-        })
-        .reply(httpStatus.OK, mockEpics);
-
-      Api.groupEpics({ groupId, search: 'foo' })
-        .then(({ data }) => {
-          data.forEach((epic, index) => {
-            expect(epic.id).toBe(mockEpics[index].id);
-            expect(epic.iid).toBe(mockEpics[index].iid);
-            expect(epic.group_id).toBe(mockEpics[index].group_id);
-            expect(epic.title).toBe(mockEpics[index].title);
-          });
-        })
-        .then(done)
-        .catch(done.fail);
-    });
-  });
-
-  describe('addEpicIssue', () => {
-    it('calls `axios.post` using params `groupId`, `epicIid` and `issueId`', (done) => {
-      const groupId = 2;
-      const mockIssue = {
-        id: 20,
-      };
-      const expectedUrl = `${dummyUrlRoot}/api/${dummyApiVersion}/groups/${groupId}/epics/${mockEpics[0].iid}/issues/${mockIssue.id}`;
-      const expectedRes = {
-        id: 30,
-        epic: mockEpics[0],
-        issue: mockIssue,
-      };
-
-      mock.onPost(expectedUrl).reply(httpStatus.OK, expectedRes);
-
-      Api.addEpicIssue({ groupId, epicIid: mockEpics[0].iid, issueId: mockIssue.id })
-        .then(({ data }) => {
-          expect(data.id).toBe(expectedRes.id);
-          expect(data.epic).toEqual(expect.objectContaining({ ...expectedRes.epic }));
-          expect(data.issue).toEqual(expect.objectContaining({ ...expectedRes.issue }));
-        })
-        .then(done)
-        .catch(done.fail);
-    });
-  });
-
-  describe('removeEpicIssue', () => {
-    it('calls `axios.delete` using params `groupId`, `epicIid` and `epicIssueId`', (done) => {
-      const groupId = 2;
-      const mockIssue = {
-        id: 20,
-        epic_issue_id: 40,
-      };
-      const expectedUrl = `${dummyUrlRoot}/api/${dummyApiVersion}/groups/${groupId}/epics/${mockEpics[0].iid}/issues/${mockIssue.epic_issue_id}`;
-      const expectedRes = {
-        id: 30,
-        epic: mockEpics[0],
-        issue: mockIssue,
-      };
-
-      mock.onDelete(expectedUrl).reply(httpStatus.OK, expectedRes);
-
-      Api.removeEpicIssue({
-        groupId,
-        epicIid: mockEpics[0].iid,
-        epicIssueId: mockIssue.epic_issue_id,
-      })
-        .then(({ data }) => {
-          expect(data.id).toBe(expectedRes.id);
-          expect(data.epic).toEqual(expect.objectContaining({ ...expectedRes.epic }));
-          expect(data.issue).toEqual(expect.objectContaining({ ...expectedRes.issue }));
-        })
-        .then(done)
-        .catch(done.fail);
-    });
-  });
-
-  describe('Value Stream Analytics', () => {
-    const createdBefore = '2019-11-18';
-    const createdAfter = '2019-08-18';
-    const groupId = 'counting-54321';
-    const stageId = 'thursday';
-    const valueStreamId = 'a-city-by-the-light-divided';
-    const dummyValueStreamAnalyticsUrlRoot = `${dummyUrlRoot}/groups/${groupId}/-/analytics/value_stream_analytics`;
-    const defaultParams = {
-      created_after: createdAfter,
-      created_before: createdBefore,
-    };
-    const valueStreamBaseUrl = ({ resource = '', id = null }) =>
-      [dummyValueStreamAnalyticsUrlRoot, id ? `value_streams/${id}/${resource}` : resource].join(
-        '/',
-      );
-
-    const expectRequestWithCorrectParameters = (responseObj, { params, expectedUrl, response }) => {
-      const {
-        data,
-        config: { params: reqParams, url },
-      } = responseObj;
-      expect(data).toEqual(response);
-      expect(reqParams).toEqual(params);
-      expect(url).toEqual(expectedUrl);
-    };
-
-    describe('cycleAnalyticsTasksByType', () => {
-      it('fetches tasks by type data', (done) => {
-        const tasksByTypeResponse = [
-          {
-            label: {
-              id: 9,
-              title: 'Thursday',
-              color: '#7F8C8D',
-              description: 'What are you waiting for?',
-              group_id: 2,
-              project_id: null,
-              template: false,
-              text_color: '#FFFFFF',
-              created_at: '2019-08-20T05:22:49.046Z',
-              updated_at: '2019-08-20T05:22:49.046Z',
-            },
-            series: [['2019-11-03', 5]],
-          },
-        ];
-        const labelIds = [10, 9, 8, 7];
-        const params = {
-          ...defaultParams,
-          project_ids: null,
-          subject: valueStreamAnalyticsConstants.TASKS_BY_TYPE_SUBJECT_ISSUE,
-          label_ids: labelIds,
-        };
-        const expectedUrl = analyticsMockData.endpoints.tasksByTypeData;
-        mock.onGet(expectedUrl).reply(httpStatus.OK, tasksByTypeResponse);
-
-        Api.cycleAnalyticsTasksByType(groupId, params)
-          .then(({ data, config: { params: reqParams } }) => {
-            expect(data).toEqual(tasksByTypeResponse);
-            expect(reqParams).toEqual(params);
-          })
-          .then(done)
-          .catch(done.fail);
-      });
-    });
-
-    describe('cycleAnalyticsTopLabels', () => {
-      it('fetches top group level labels', (done) => {
-        const response = [];
-        const labelIds = [10, 9, 8, 7];
-        const params = {
-          ...defaultParams,
-          project_ids: null,
-          subject: valueStreamAnalyticsConstants.TASKS_BY_TYPE_SUBJECT_ISSUE,
-          label_ids: labelIds,
-        };
-
-        const expectedUrl = analyticsMockData.endpoints.tasksByTypeTopLabelsData;
-        mock.onGet(expectedUrl).reply(httpStatus.OK, response);
-
-        Api.cycleAnalyticsTopLabels(groupId, params)
-          .then(({ data, config: { url, params: reqParams } }) => {
-            expect(data).toEqual(response);
-            expect(url).toMatch(expectedUrl);
-            expect(reqParams).toEqual(params);
-          })
-          .then(done)
-          .catch(done.fail);
-      });
-    });
-
-    describe('cycleAnalyticsSummaryData', () => {
-      it('fetches value stream analytics summary data', (done) => {
-        const response = [
-          { value: 0, title: 'New Issues' },
-          { value: 0, title: 'Deploys' },
-        ];
-        const params = { ...defaultParams };
-        const expectedUrl = `${dummyValueStreamAnalyticsUrlRoot}/summary`;
-        mock.onGet(expectedUrl).reply(httpStatus.OK, response);
-
-        Api.cycleAnalyticsSummaryData(groupId, params)
-          .then((responseObj) =>
-            expectRequestWithCorrectParameters(responseObj, {
-              response,
-              params,
-              expectedUrl,
-            }),
-          )
-          .then(done)
-          .catch(done.fail);
-      });
-    });
-
-    describe('cycleAnalyticsTimeSummaryData', () => {
-      it('fetches value stream analytics summary data', (done) => {
-        const response = [
-          { value: '10.0', title: 'Lead time', unit: 'per day' },
-          { value: '2.0', title: 'Cycle Time', unit: 'per day' },
-        ];
-        const params = { ...defaultParams };
-
-        const expectedUrl = `${dummyValueStreamAnalyticsUrlRoot}/time_summary`;
-        mock.onGet(expectedUrl).reply(httpStatus.OK, response);
-
-        Api.cycleAnalyticsTimeSummaryData(groupId, params)
-          .then((responseObj) =>
-            expectRequestWithCorrectParameters(responseObj, {
-              response,
-              params,
-              expectedUrl,
-            }),
-          )
-          .then(done)
-          .catch(done.fail);
-      });
-    });
-
-    describe('cycleAnalyticsValueStreams', () => {
-      it('fetches custom value streams', (done) => {
-        const response = [{ name: 'value stream 1', id: 1 }];
-        const expectedUrl = valueStreamBaseUrl({ resource: 'value_streams' });
-        mock.onGet(expectedUrl).reply(httpStatus.OK, response);
-
-        Api.cycleAnalyticsValueStreams(groupId)
-          .then((responseObj) =>
-            expectRequestWithCorrectParameters(responseObj, {
-              response,
-              expectedUrl,
-            }),
-          )
-          .then(done)
-          .catch(done.fail);
-      });
-    });
-
-    describe('cycleAnalyticsCreateValueStream', () => {
-      it('submit the custom value stream data', (done) => {
-        const response = {};
-        const customValueStream = { name: 'cool-value-stream-stage' };
-        const expectedUrl = valueStreamBaseUrl({ resource: 'value_streams' });
-        mock.onPost(expectedUrl).reply(httpStatus.OK, response);
-
-        Api.cycleAnalyticsCreateValueStream(groupId, customValueStream)
-          .then(({ data, config: { data: reqData, url } }) => {
-            expect(data).toEqual(response);
-            expect(JSON.parse(reqData)).toMatchObject(customValueStream);
-            expect(url).toEqual(expectedUrl);
-          })
-          .then(done)
-          .catch(done.fail);
-      });
-    });
-
-    describe('cycleAnalyticsUpdateValueStream', () => {
-      it('updates the custom value stream data', (done) => {
-        const response = {};
-        const customValueStream = { name: 'cool-value-stream-stage', stages: [] };
-        const expectedUrl = valueStreamBaseUrl({ resource: `value_streams/${valueStreamId}` });
-        mock.onPut(expectedUrl).reply(httpStatus.OK, response);
-
-        Api.cycleAnalyticsUpdateValueStream({ groupId, valueStreamId, data: customValueStream })
-          .then(({ data, config: { data: reqData, url } }) => {
-            expect(data).toEqual(response);
-            expect(JSON.parse(reqData)).toMatchObject(customValueStream);
-            expect(url).toEqual(expectedUrl);
-          })
-          .then(done)
-          .catch(done.fail);
-      });
-    });
-
-    describe('cycleAnalyticsDeleteValueStream', () => {
-      it('delete the custom value stream', (done) => {
-        const response = {};
-        const expectedUrl = valueStreamBaseUrl({ resource: `value_streams/${valueStreamId}` });
-        mock.onDelete(expectedUrl).reply(httpStatus.OK, response);
-
-        Api.cycleAnalyticsDeleteValueStream(groupId, valueStreamId)
-          .then(({ data, config: { url } }) => {
-            expect(data).toEqual(response);
-            expect(url).toEqual(expectedUrl);
-          })
-          .then(done)
-          .catch(done.fail);
-      });
-    });
-
-    describe('cycleAnalyticsGroupStagesAndEvents', () => {
-      it('fetches custom stage events and all stages', (done) => {
-        const response = { events: [], stages: [] };
-        const params = {
-          group_id: groupId,
-          'cycle_analytics[created_after]': createdAfter,
-          'cycle_analytics[created_before]': createdBefore,
-        };
-        const expectedUrl = valueStreamBaseUrl({ id: valueStreamId, resource: 'stages' });
-        mock.onGet(expectedUrl).reply(httpStatus.OK, response);
-
-        Api.cycleAnalyticsGroupStagesAndEvents({ groupId, valueStreamId, params })
-          .then((responseObj) =>
-            expectRequestWithCorrectParameters(responseObj, {
-              response,
-              params,
-              expectedUrl,
-            }),
-          )
-          .then(done)
-          .catch(done.fail);
-      });
-    });
-
-    describe('cycleAnalyticsStageEvents', () => {
-      it('fetches stage events', (done) => {
-        const response = { events: [] };
-        const params = { ...defaultParams };
-        const expectedUrl = valueStreamBaseUrl({
-          id: valueStreamId,
-          resource: `stages/${stageId}/records`,
-        });
-        mock.onGet(expectedUrl).reply(httpStatus.OK, response);
-
-        Api.cycleAnalyticsStageEvents({ groupId, valueStreamId, stageId, params })
-          .then((responseObj) =>
-            expectRequestWithCorrectParameters(responseObj, {
-              response,
-              params,
-              expectedUrl,
-            }),
-          )
-          .then(done)
-          .catch(done.fail);
-      });
-    });
-
-    describe('cycleAnalyticsDurationChart', () => {
-      it('fetches stage duration data', (done) => {
-        const response = [];
-        const params = { ...defaultParams };
-        const expectedUrl = valueStreamBaseUrl({
-          id: valueStreamId,
-          resource: `stages/${stageId}/average_duration_chart`,
-        });
-        mock.onGet(expectedUrl).reply(httpStatus.OK, response);
-
-        Api.cycleAnalyticsDurationChart({ groupId, valueStreamId, stageId, params })
-          .then((responseObj) =>
-            expectRequestWithCorrectParameters(responseObj, {
-              response,
-              params,
-              expectedUrl,
-            }),
-          )
-          .then(done)
-          .catch(done.fail);
-      });
-    });
-
-    describe('cycleAnalyticsGroupLabels', () => {
-      it('fetches group level labels', (done) => {
-        const response = [];
-        const expectedUrl = `${dummyUrlRoot}/groups/${groupId}/-/labels.json`;
-
-        mock.onGet(expectedUrl).reply(httpStatus.OK, response);
-
-        Api.cycleAnalyticsGroupLabels(groupId)
-          .then(({ data, config: { url } }) => {
-            expect(data).toEqual(response);
-            expect(url).toEqual(expectedUrl);
-          })
-          .then(done)
-          .catch(done.fail);
-      });
+      const { data } = await Api.createChildEpic({ groupId, parentEpicId, title });
+      expect(data.title).toBe(expectedRes.title);
+      expect(data.id).toBe(expectedRes.id);
+      expect(data.parentId).toBe(expectedRes.parentId);
     });
   });
 
@@ -506,7 +71,7 @@ describe('Api', () => {
 
         jest.spyOn(Api, 'buildUrl').mockReturnValue(expectedUrl);
         jest.spyOn(axios, 'get');
-        mock.onGet(expectedUrl).reply(httpStatus.OK, response);
+        mock.onGet(expectedUrl).reply(HTTP_STATUS_OK, response);
 
         return Api.groupActivityMergeRequestsCount(groupId).then(({ data }) => {
           expect(data).toEqual(response);
@@ -516,18 +81,17 @@ describe('Api', () => {
     });
 
     describe('groupActivityIssuesCount', () => {
-      it('fetches the number of issues created for a given group', () => {
+      it('fetches the number of issues created for a given group', async () => {
         const response = { issues_count: 20 };
         const expectedUrl = `${dummyUrlRoot}/api/${dummyApiVersion}/analytics/group_activity/issues_count`;
 
         jest.spyOn(Api, 'buildUrl').mockReturnValue(expectedUrl);
         jest.spyOn(axios, 'get');
-        mock.onGet(expectedUrl).replyOnce(httpStatus.OK, response);
+        mock.onGet(expectedUrl).replyOnce(HTTP_STATUS_OK, response);
 
-        return Api.groupActivityIssuesCount(groupId).then(({ data }) => {
-          expect(data).toEqual(response);
-          expect(axios.get).toHaveBeenCalledWith(expectedUrl, { params: { group_path: groupId } });
-        });
+        const { data } = await Api.groupActivityIssuesCount(groupId);
+        expect(data).toEqual(response);
+        expect(axios.get).toHaveBeenCalledWith(expectedUrl, { params: { group_path: groupId } });
       });
     });
 
@@ -538,89 +102,11 @@ describe('Api', () => {
 
         jest.spyOn(Api, 'buildUrl').mockReturnValue(expectedUrl);
         jest.spyOn(axios, 'get');
-        mock.onGet(expectedUrl).reply(httpStatus.OK, response);
+        mock.onGet(expectedUrl).reply(HTTP_STATUS_OK, response);
 
         return Api.groupActivityNewMembersCount(groupId).then(({ data }) => {
           expect(data).toEqual(response);
           expect(axios.get).toHaveBeenCalledWith(expectedUrl, { params: { group_path: groupId } });
-        });
-      });
-    });
-  });
-
-  describe('GeoReplicable', () => {
-    let expectedUrl;
-    let apiResponse;
-    let mockParams;
-    let mockReplicableType;
-
-    beforeEach(() => {
-      mockReplicableType = 'designs';
-      expectedUrl = `${dummyUrlRoot}/api/${dummyApiVersion}/geo_replication/${mockReplicableType}`;
-    });
-
-    describe('getGeoReplicableItems', () => {
-      it('fetches replicableItems based on replicableType', () => {
-        apiResponse = [
-          { id: 1, name: 'foo' },
-          { id: 2, name: 'bar' },
-        ];
-        mockParams = { page: 1 };
-
-        jest.spyOn(Api, 'buildUrl').mockReturnValue(expectedUrl);
-        jest.spyOn(axios, 'get');
-        mock.onGet(expectedUrl).replyOnce(httpStatus.OK, apiResponse);
-
-        return Api.getGeoReplicableItems(mockReplicableType, mockParams).then(({ data }) => {
-          expect(data).toEqual(apiResponse);
-          expect(axios.get).toHaveBeenCalledWith(expectedUrl, { params: mockParams });
-        });
-      });
-    });
-
-    describe('initiateAllGeoReplicableSyncs', () => {
-      it('POSTs with correct action', () => {
-        apiResponse = [{ status: 'ok' }];
-        mockParams = {};
-
-        const mockAction = 'reverify';
-
-        jest.spyOn(Api, 'buildUrl').mockReturnValue(expectedUrl);
-        jest.spyOn(axios, 'post');
-        mock.onPost(`${expectedUrl}/${mockAction}`).replyOnce(httpStatus.CREATED, apiResponse);
-
-        return Api.initiateAllGeoReplicableSyncs(mockReplicableType, mockAction).then(
-          ({ data }) => {
-            expect(data).toEqual(apiResponse);
-            expect(axios.post).toHaveBeenCalledWith(`${expectedUrl}/${mockAction}`, mockParams);
-          },
-        );
-      });
-    });
-
-    describe('initiateGeoReplicableSync', () => {
-      it('PUTs with correct action and projectId', () => {
-        apiResponse = [{ status: 'ok' }];
-        mockParams = {};
-
-        const mockAction = 'reverify';
-        const mockProjectId = 1;
-
-        jest.spyOn(Api, 'buildUrl').mockReturnValue(expectedUrl);
-        jest.spyOn(axios, 'put');
-        mock
-          .onPut(`${expectedUrl}/${mockProjectId}/${mockAction}`)
-          .replyOnce(httpStatus.CREATED, apiResponse);
-
-        return Api.initiateGeoReplicableSync(mockReplicableType, {
-          projectId: mockProjectId,
-          action: mockAction,
-        }).then(({ data }) => {
-          expect(data).toEqual(apiResponse);
-          expect(axios.put).toHaveBeenCalledWith(
-            `${expectedUrl}/${mockProjectId}/${mockAction}`,
-            mockParams,
-          );
         });
       });
     });
@@ -636,7 +122,7 @@ describe('Api', () => {
       const expectedUrl = `${dummyUrlRoot}/api/${dummyApiVersion}/vulnerabilities/${id}/${action}`;
       const expectedResponse = { id, action, test: 'test' };
 
-      mock.onPost(expectedUrl).replyOnce(httpStatus.OK, expectedResponse);
+      mock.onPost(expectedUrl).replyOnce(HTTP_STATUS_OK, expectedResponse);
 
       return Api.changeVulnerabilityState(id, action).then(({ data }) => {
         expect(mock.history.post).toContainEqual(expect.objectContaining({ url: expectedUrl }));
@@ -645,130 +131,67 @@ describe('Api', () => {
     });
   });
 
-  describe('GeoNode', () => {
+  describe('GeoSite', () => {
     let expectedUrl;
-    let mockNode;
+    let mockSite;
 
     beforeEach(() => {
+      // geo_nodes API to be renamed geo_sites API => https://gitlab.com/gitlab-org/gitlab/-/issues/369140
       expectedUrl = `${dummyUrlRoot}/api/${dummyApiVersion}/geo_nodes`;
     });
 
-    describe('createGeoNode', () => {
+    describe('createGeoSite', () => {
       it('POSTs with correct action', () => {
-        mockNode = {
-          name: 'Mock Node',
-          url: 'https://mock_node.gitlab.com',
+        mockSite = {
+          name: 'Mock Site',
+          url: 'https://mock_site.gitlab.com',
           primary: false,
         };
 
         jest.spyOn(Api, 'buildUrl').mockReturnValue(expectedUrl);
         jest.spyOn(axios, 'post');
-        mock.onPost(expectedUrl).replyOnce(httpStatus.CREATED, mockNode);
+        mock.onPost(expectedUrl).replyOnce(HTTP_STATUS_CREATED, mockSite);
 
-        return Api.createGeoNode(mockNode).then(({ data }) => {
-          expect(data).toEqual(mockNode);
-          expect(axios.post).toHaveBeenCalledWith(expectedUrl, mockNode);
+        return Api.createGeoSite(mockSite).then(({ data }) => {
+          expect(data).toEqual(mockSite);
+          expect(axios.post).toHaveBeenCalledWith(expectedUrl, mockSite);
         });
       });
     });
 
-    describe('updateGeoNode', () => {
+    describe('updateGeoSite', () => {
       it('PUTs with correct action', () => {
-        mockNode = {
+        mockSite = {
           id: 1,
-          name: 'Mock Node',
-          url: 'https://mock_node.gitlab.com',
+          name: 'Mock Site',
+          url: 'https://mock_site.gitlab.com',
           primary: false,
         };
 
         jest.spyOn(Api, 'buildUrl').mockReturnValue(expectedUrl);
         jest.spyOn(axios, 'put');
-        mock.onPut(`${expectedUrl}/${mockNode.id}`).replyOnce(httpStatus.CREATED, mockNode);
+        mock.onPut(`${expectedUrl}/${mockSite.id}`).replyOnce(HTTP_STATUS_CREATED, mockSite);
 
-        return Api.updateGeoNode(mockNode).then(({ data }) => {
-          expect(data).toEqual(mockNode);
-          expect(axios.put).toHaveBeenCalledWith(`${expectedUrl}/${mockNode.id}`, mockNode);
+        return Api.updateGeoSite(mockSite).then(({ data }) => {
+          expect(data).toEqual(mockSite);
+          expect(axios.put).toHaveBeenCalledWith(`${expectedUrl}/${mockSite.id}`, mockSite);
         });
       });
     });
 
-    describe('removeGeoNode', () => {
+    describe('removeGeoSite', () => {
       it('DELETES with correct ID', () => {
-        mockNode = {
+        mockSite = {
           id: 1,
         };
 
-        jest.spyOn(Api, 'buildUrl').mockReturnValue(`${expectedUrl}/${mockNode.id}`);
+        jest.spyOn(Api, 'buildUrl').mockReturnValue(`${expectedUrl}/${mockSite.id}`);
         jest.spyOn(axios, 'delete');
-        mock.onDelete(`${expectedUrl}/${mockNode.id}`).replyOnce(httpStatus.OK, {});
+        mock.onDelete(`${expectedUrl}/${mockSite.id}`).replyOnce(HTTP_STATUS_OK, {});
 
-        return Api.removeGeoNode(mockNode.id).then(() => {
-          expect(axios.delete).toHaveBeenCalledWith(`${expectedUrl}/${mockNode.id}`);
+        return Api.removeGeoSite(mockSite.id).then(() => {
+          expect(axios.delete).toHaveBeenCalledWith(`${expectedUrl}/${mockSite.id}`);
         });
-      });
-    });
-  });
-
-  describe('Application Settings', () => {
-    const expectedUrl = `${dummyUrlRoot}/api/${dummyApiVersion}/application/settings`;
-    const apiResponse = { mock_setting: 1, mock_setting2: 2, mock_setting3: 3 };
-
-    describe('getApplicationSettings', () => {
-      it('fetches applications settings', () => {
-        jest.spyOn(Api, 'buildUrl').mockReturnValue(expectedUrl);
-        jest.spyOn(axios, 'get');
-        mock.onGet(expectedUrl).replyOnce(httpStatus.OK, apiResponse);
-
-        return Api.getApplicationSettings().then(({ data }) => {
-          expect(data).toEqual(apiResponse);
-          expect(axios.get).toHaveBeenCalledWith(expectedUrl);
-        });
-      });
-    });
-
-    describe('updateApplicationSettings', () => {
-      const mockReq = { mock_setting: 10 };
-
-      it('updates applications settings', () => {
-        jest.spyOn(Api, 'buildUrl').mockReturnValue(expectedUrl);
-        jest.spyOn(axios, 'put');
-        mock.onPut(expectedUrl).replyOnce(httpStatus.CREATED, apiResponse);
-
-        return Api.updateApplicationSettings(mockReq).then(({ data }) => {
-          expect(data).toEqual(apiResponse);
-          expect(axios.put).toHaveBeenCalledWith(expectedUrl, mockReq);
-        });
-      });
-    });
-  });
-
-  describe('Billable members list', () => {
-    const namespaceId = 1000;
-
-    describe('fetchBillableGroupMembersList', () => {
-      const expectedUrl = `${dummyUrlRoot}/api/${dummyApiVersion}/groups/${namespaceId}/billable_members`;
-
-      it('GETs the right url', () => {
-        mock.onGet(expectedUrl).replyOnce(httpStatus.OK, []);
-
-        return Api.fetchBillableGroupMembersList(namespaceId).then(({ data }) => {
-          expect(data).toEqual([]);
-        });
-      });
-    });
-
-    describe('fetchBillableGroupMemberMemberships', () => {
-      const memberId = 2;
-      const expectedUrl = `${dummyUrlRoot}/api/${dummyApiVersion}/groups/${namespaceId}/billable_members/${memberId}/memberships`;
-
-      it('fetches memberships for the member', async () => {
-        jest.spyOn(axios, 'get');
-        mock.onGet(expectedUrl).replyOnce(httpStatus.OK, []);
-
-        const { data } = await Api.fetchBillableGroupMemberMemberships(namespaceId, memberId);
-
-        expect(data).toEqual([]);
-        expect(axios.get).toHaveBeenCalledWith(expectedUrl);
       });
     });
   });
@@ -781,7 +204,7 @@ describe('Api', () => {
 
     describe('deploymentFrequencies', () => {
       it('GETs the right url', async () => {
-        mock.onGet(expectedUrl, { params }).replyOnce(httpStatus.OK, []);
+        mock.onGet(expectedUrl, { params }).replyOnce(HTTP_STATUS_OK, []);
 
         const { data } = await Api.deploymentFrequencies(projectPath, params);
 
@@ -798,7 +221,7 @@ describe('Api', () => {
     describe('fetchIssueMetricImages', () => {
       it('fetches a list of images', async () => {
         jest.spyOn(axios, 'get');
-        mock.onGet(expectedUrl).replyOnce(httpStatus.OK, []);
+        mock.onGet(expectedUrl).replyOnce(HTTP_STATUS_OK, []);
 
         await Api.fetchIssueMetricImages({ issueIid, id: projectId }).then(({ data }) => {
           expect(data).toEqual([]);
@@ -810,19 +233,212 @@ describe('Api', () => {
     describe('uploadIssueMetricImage', () => {
       const file = 'mock file';
       const url = 'mock url';
+      const urlText = 'mock urlText';
 
       it('uploads an image', async () => {
         jest.spyOn(axios, 'post');
-        mock.onPost(expectedUrl).replyOnce(httpStatus.OK, {});
+        mock.onPost(expectedUrl).replyOnce(HTTP_STATUS_OK, {});
 
-        await Api.uploadIssueMetricImage({ issueIid, id: projectId, file, url }).then(
+        await Api.uploadIssueMetricImage({ issueIid, id: projectId, file, url, urlText }).then(
           ({ data }) => {
             expect(data).toEqual({});
             expect(axios.post.mock.calls[0][2]).toEqual({
-              headers: { ...ContentTypeMultipartFormData },
+              headers: { ...contentTypeMultipartFormData },
             });
           },
         );
+      });
+    });
+  });
+
+  describe('deployment approvals', () => {
+    const projectId = 1;
+    const deploymentId = 2;
+    const expectedUrl = `${dummyUrlRoot}/api/${dummyApiVersion}/projects/${projectId}/deployments/${deploymentId}/approval`;
+    const representedAs = 'Maintainers';
+    const comment = 'comment';
+
+    it('sends an approval when approve is true', async () => {
+      mock
+        .onPost(expectedUrl, { status: 'approved', represented_as: representedAs, comment })
+        .replyOnce(HTTP_STATUS_OK);
+
+      await Api.deploymentApproval({
+        id: projectId,
+        deploymentId,
+        approve: true,
+        representedAs,
+        comment,
+      });
+
+      expect(mock.history.post.length).toBe(1);
+      expect(mock.history.post[0].data).toBe(
+        JSON.stringify({ status: 'approved', represented_as: representedAs, comment }),
+      );
+    });
+
+    it('sends a rejection when approve is false', async () => {
+      mock
+        .onPost(expectedUrl, { status: 'rejected', represented_as: representedAs, comment })
+        .replyOnce(HTTP_STATUS_OK);
+
+      await Api.deploymentApproval({
+        id: projectId,
+        deploymentId,
+        approve: false,
+        representedAs,
+        comment,
+      });
+
+      expect(mock.history.post.length).toBe(1);
+      expect(mock.history.post[0].data).toBe(
+        JSON.stringify({ status: 'rejected', represented_as: representedAs, comment }),
+      );
+    });
+  });
+
+  describe('validatePaymentMethod', () => {
+    it('submits the custom value stream data', () => {
+      const response = {};
+      const expectedUrl = '/gitlab/-/subscriptions/validate_payment_method';
+      mock.onPost(expectedUrl).reply(HTTP_STATUS_OK, response);
+
+      return Api.validatePaymentMethod('id', 'user_id').then((res) => {
+        expect(res.data).toEqual(response);
+        expect(res.config.url).toEqual(expectedUrl);
+      });
+    });
+  });
+
+  describe('protectedEnvironments', () => {
+    it('fetches all protected environments for projects', () => {
+      const response = [{ name: 'staging ' }];
+      const expectedUrl = `${dummyUrlRoot}/api/${dummyApiVersion}/projects/1/protected_environments/`;
+      mock.onGet(expectedUrl).reply(HTTP_STATUS_OK, response);
+
+      return Api.protectedEnvironments(1, 'projects').then(({ data, config }) => {
+        expect(data).toEqual(response);
+        expect(config.url).toEqual(expectedUrl);
+      });
+    });
+
+    it('fetches all protected environments for groups', () => {
+      const response = [{ name: 'staging ' }];
+      const expectedUrl = `${dummyUrlRoot}/api/${dummyApiVersion}/groups/1/protected_environments/`;
+      mock.onGet(expectedUrl).reply(HTTP_STATUS_OK, response);
+
+      return Api.protectedEnvironments(1, 'groups').then(({ data, config }) => {
+        expect(data).toEqual(response);
+        expect(config.url).toEqual(expectedUrl);
+      });
+    });
+  });
+
+  describe('updateProtectedEnvironment', () => {
+    it('puts changes to a protected environment for projects', () => {
+      const response = { name: 'staging' };
+      const expectedUrl = `${dummyUrlRoot}/api/${dummyApiVersion}/projects/1/protected_environments/staging`;
+      mock.onPut(expectedUrl, response).reply(HTTP_STATUS_OK, response);
+
+      return Api.updateProtectedEnvironment(1, 'projects', response).then(({ data, config }) => {
+        expect(data).toEqual(response);
+        expect(config.url).toBe(expectedUrl);
+      });
+    });
+
+    it('puts changes to a protected environment for groups', () => {
+      const response = { name: 'staging' };
+      const expectedUrl = `${dummyUrlRoot}/api/${dummyApiVersion}/groups/1/protected_environments/staging`;
+      mock.onPut(expectedUrl, response).reply(HTTP_STATUS_OK, response);
+
+      return Api.updateProtectedEnvironment(1, 'groups', response).then(({ data, config }) => {
+        expect(data).toEqual(response);
+        expect(config.url).toBe(expectedUrl);
+      });
+    });
+  });
+
+  describe('deleteProtectedEnvironment', () => {
+    it('deletes a protected environment for projects', () => {
+      const environment = { name: 'staging' };
+      const response = {};
+      const expectedUrl = `${dummyUrlRoot}/api/${dummyApiVersion}/projects/1/protected_environments/staging`;
+      mock.onDelete(expectedUrl, environment).reply(HTTP_STATUS_OK, response);
+
+      return Api.deleteProtectedEnvironment(1, 'projects', environment).then(({ data, config }) => {
+        expect(data).toEqual(response);
+        expect(config.url).toBe(expectedUrl);
+      });
+    });
+
+    it('deletes a protected environment for groups', () => {
+      const environment = { name: 'staging' };
+      const response = {};
+      const expectedUrl = `${dummyUrlRoot}/api/${dummyApiVersion}/groups/1/protected_environments/staging`;
+      mock.onDelete(expectedUrl, environment).reply(HTTP_STATUS_OK, response);
+
+      return Api.deleteProtectedEnvironment(1, 'groups', environment).then(({ data, config }) => {
+        expect(data).toEqual(response);
+        expect(config.url).toBe(expectedUrl);
+      });
+    });
+  });
+
+  describe('AI endpoints', () => {
+    const model = 'test-model';
+    const prompt = 'test-prompt';
+    const msg = 'foo bar';
+    const rest = { max_tokens: 50, temperature: 0.5 };
+
+    describe('requestAICompletions', () => {
+      it('queries the completions AI endpoint', () => {
+        const expectedUrl = Api.buildUrl(Api.aiCompletionsPath);
+        const expectedResponse = { choices: { text: msg } };
+        mock.onPost(expectedUrl).reply(HTTP_STATUS_OK, expectedResponse);
+
+        return Api.requestAICompletions({ model, prompt, ...rest }).then((res) => {
+          expect(res.data).toEqual(expectedResponse);
+          expect(res.config.url).toEqual(expectedUrl);
+        });
+      });
+    });
+
+    describe('requestAIEmbeddings', () => {
+      it('queries the completions AI endpoint', () => {
+        const expectedUrl = Api.buildUrl(Api.aiEmbeddingsPath);
+        const expectedResponse = { data: [{ embedding: [msg] }] };
+        mock.onPost(expectedUrl).reply(HTTP_STATUS_OK, expectedResponse);
+
+        return Api.requestAIEmbeddings({ model, input: prompt, ...rest }).then((res) => {
+          expect(res.data).toEqual(expectedResponse);
+          expect(res.config.url).toEqual(expectedUrl);
+        });
+      });
+    });
+
+    describe('requestAIChat', () => {
+      it('queries the completions AI endpoint', () => {
+        const expectedUrl = Api.buildUrl(Api.aiChatPath);
+        const expectedResponse = { choices: { message: msg } };
+        mock.onPost(expectedUrl).reply(HTTP_STATUS_OK, expectedResponse);
+
+        return Api.requestAIChat({ model, messages: [msg], ...rest }).then((res) => {
+          expect(res.data).toEqual(expectedResponse);
+          expect(res.config.url).toEqual(expectedUrl);
+        });
+      });
+    });
+
+    describe('requestTanukiBotResponse', () => {
+      it('sends a POST request to the tanuki bot endpoint', () => {
+        const expectedUrl = Api.buildUrl(Api.tanukiBotAskPath);
+        const expectedResponse = { msg };
+        mock.onPost(expectedUrl).reply(HTTP_STATUS_OK, expectedResponse);
+
+        return Api.requestTanukiBotResponse(msg).then((res) => {
+          expect(res.data).toEqual(expectedResponse);
+          expect(res.config.url).toEqual(expectedUrl);
+        });
       });
     });
   });

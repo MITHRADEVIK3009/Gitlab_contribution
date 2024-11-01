@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Releases::DestroyService do
+RSpec.describe Releases::DestroyService, feature_category: :release_orchestration do
   let(:project) { create(:project, :repository) }
   let(:mainatiner) { create(:user) }
   let(:repoter) { create(:user) }
@@ -29,18 +29,23 @@ RSpec.describe Releases::DestroyService do
         is_expected.to include(status: :success, release: release)
       end
 
-      context 'when tag is protected and user does not have access to it' do
-        let!(:protected_tag) { create(:protected_tag, :no_one_can_create, name: '*', project: project) }
+      context 'when the release is for a catalog resource' do
+        let!(:catalog_resource) { create(:ci_catalog_resource, :published, project: project) }
+        let!(:version) { create(:ci_catalog_resource_version, catalog_resource: catalog_resource, release: release) }
 
-        it 'track the error event' do
-          stub_feature_flags(evalute_protected_tag_for_release_permissions: false)
+        it 'does not update the catalog resources if there are still releases' do
+          second_release = create(:release, project: project, tag: '1.2.0')
+          create(:ci_catalog_resource_version, catalog_resource: catalog_resource, release: second_release)
 
-          expect(Gitlab::ErrorTracking).to receive(:log_exception).with(
-            kind_of(described_class::ReleaseProtectedTagAccessError),
-            project_id: project.id,
-            user_id: user.id)
+          subject
 
-          service.execute
+          expect(catalog_resource.reload.state).to eq('published')
+        end
+
+        it 'updates the catalog resource if there are no more releases' do
+          subject
+
+          expect(catalog_resource.reload.state).to eq('unpublished')
         end
       end
     end
@@ -54,12 +59,10 @@ RSpec.describe Releases::DestroyService do
     end
 
     context 'when release is not found' do
-      let!(:release) { }
+      let!(:release) {}
 
       it 'returns an error' do
-        is_expected.to include(status: :error,
-                               message: 'Release does not exist',
-                               http_status: 404)
+        is_expected.to include(status: :error, message: 'Release does not exist', http_status: 404)
       end
     end
 
@@ -67,9 +70,7 @@ RSpec.describe Releases::DestroyService do
       let(:user) { repoter }
 
       it 'returns an error' do
-        is_expected.to include(status: :error,
-                               message: 'Access Denied',
-                               http_status: 403)
+        is_expected.to include(status: :error, message: 'Access Denied', http_status: 403)
       end
     end
 
@@ -81,6 +82,12 @@ RSpec.describe Releases::DestroyService do
         expect { subject }.not_to change { Milestone.count }
         expect(milestone.reload).to be_persisted
       end
+    end
+
+    it 'executes hooks' do
+      expect(service.release).to receive(:execute_hooks).with('delete')
+
+      service.execute
     end
   end
 end

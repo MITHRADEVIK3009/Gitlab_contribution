@@ -1,118 +1,82 @@
 <script>
-import { GlLoadingIcon, GlButton, GlBadge } from '@gitlab/ui';
-import fetchHeaderVulnerabilityQuery from 'ee/security_dashboard/graphql/header_vulnerability.graphql';
+import { GlLoadingIcon, GlTooltipDirective as GlTooltip } from '@gitlab/ui';
+import { v4 as uuidv4 } from 'uuid';
+import glAbilitiesMixin from '~/vue_shared/mixins/gl_abilities_mixin';
+import { sendDuoChatCommand } from 'ee/ai/utils';
 import vulnerabilityStateMutations from 'ee/security_dashboard/graphql/mutate_vulnerability_state';
-import SplitButton from 'ee/vue_shared/security_reports/components/split_button.vue';
-import createFlash from '~/flash';
+import StatusBadge from 'ee/vue_shared/security_reports/components/status_badge.vue';
+import { createAlert } from '~/alert';
+import { convertToGraphQLId } from '~/graphql_shared/utils';
+import { TYPENAME_USER, TYPENAME_VULNERABILITY } from '~/graphql_shared/constants';
 import axios from '~/lib/utils/axios_utils';
 import { convertObjectPropsToSnakeCase } from '~/lib/utils/common_utils';
 import download from '~/lib/utils/downloader';
-import { redirectTo } from '~/lib/utils/url_utility';
+import { visitUrl } from '~/lib/utils/url_utility';
 import UsersCache from '~/lib/utils/users_cache';
 import { s__ } from '~/locale';
-import {
-  VULNERABILITY_STATE_OBJECTS,
-  FEEDBACK_TYPES,
-  HEADER_ACTION_BUTTONS,
-  gidPrefix,
-} from '../constants';
-import { normalizeGraphQLVulnerability } from '../helpers';
+import aiResponseSubscription from 'ee/graphql_shared/subscriptions/ai_completion_response.subscription.graphql';
+import aiResolveVulnerability from '../graphql/ai_resolve_vulnerability.mutation.graphql';
+import { VULNERABILITY_STATE_OBJECTS, FEEDBACK_TYPES } from '../constants';
+import { normalizeGraphQLVulnerability, normalizeGraphQLLastStateTransition } from '../helpers';
 import ResolutionAlert from './resolution_alert.vue';
 import StatusDescription from './status_description.vue';
+import VulnerabilityActionsDropdown from './vulnerability_actions_dropdown.vue';
 import VulnerabilityStateDropdown from './vulnerability_state_dropdown.vue';
+
+export const CREATE_MR_AI_ACTION = {
+  name: s__('ciReport|Resolve with merge request'),
+  tagline: s__('ciReport|Use GitLab Duo AI to generate a merge request with a suggested solution'),
+  action: 'start-subscription',
+  icon: 'tanuki-ai',
+  category: 'primary',
+};
+
+export const EXPLAIN_VULNERABILITY_AI_ACTION = {
+  name: s__('ciReport|Explain vulnerability'),
+  tagline: s__(
+    'ciReport|Use GitLab Duo AI to provide insights about the vulnerability and suggested solutions',
+  ),
+  action: 'explain-vulnerability',
+  icon: 'tanuki-ai',
+  category: 'primary',
+};
+
+export const CLIENT_SUBSCRIPTION_ID = uuidv4();
 
 export default {
   name: 'VulnerabilityHeader',
-
   components: {
     GlLoadingIcon,
-    GlButton,
-    GlBadge,
+    StatusBadge,
     ResolutionAlert,
-    VulnerabilityStateDropdown,
-    SplitButton,
     StatusDescription,
+    VulnerabilityStateDropdown,
+    VulnerabilityActionsDropdown,
   },
-
+  directives: {
+    GlTooltip,
+  },
+  mixins: [glAbilitiesMixin()],
   props: {
-    initialVulnerability: {
+    vulnerability: {
       type: Object,
       required: true,
     },
   },
-
   data() {
     return {
       isProcessingAction: false,
       isLoadingVulnerability: false,
       isLoadingUser: false,
-      // Spread operator because the header could modify the `project`
-      // prop leading to an error in the footer component.
-      vulnerability: { ...this.initialVulnerability },
       user: undefined,
-      shouldRefreshVulnerability: false,
+      errorAlert: null,
     };
   },
-
-  badgeVariants: {
-    confirmed: 'danger',
-    resolved: 'success',
-    detected: 'warning',
-  },
-
-  apollo: {
-    vulnerability: {
-      query: fetchHeaderVulnerabilityQuery,
-      manual: true,
-      fetchPolicy: 'no-cache',
-      variables() {
-        return {
-          id: `${gidPrefix}${this.vulnerability.id}`,
-        };
-      },
-      result({ data: { vulnerability } }) {
-        this.shouldRefreshVulnerability = false;
-        this.isLoadingVulnerability = false;
-
-        this.vulnerability = {
-          ...this.vulnerability,
-          ...normalizeGraphQLVulnerability(vulnerability),
-        };
-      },
-      error() {
-        createFlash({
-          message: s__(
-            'VulnerabilityManagement|Something went wrong while trying to refresh the vulnerability. Please try again later.',
-          ),
-        });
-      },
-      skip() {
-        return !this.shouldRefreshVulnerability;
-      },
-    },
-  },
-
   computed: {
-    stateVariant() {
-      return this.$options.badgeVariants[this.vulnerability.state] || 'neutral';
-    },
-    actionButtons() {
-      const buttons = [];
-
-      if (this.canCreateMergeRequest) {
-        buttons.push(HEADER_ACTION_BUTTONS.mergeRequestCreation);
-      }
-
-      if (this.canDownloadPatch) {
-        buttons.push(HEADER_ACTION_BUTTONS.patchDownload);
-      }
-
-      return buttons;
-    },
     canDownloadPatch() {
       return (
         this.vulnerability.state !== VULNERABILITY_STATE_OBJECTS.resolved.state &&
-        !this.vulnerability.hasMr &&
+        !this.mergeRequest &&
         this.hasRemediation
       );
     },
@@ -120,14 +84,22 @@ export default {
       return Boolean(this.vulnerability.issueFeedback?.issueIid);
     },
     hasRemediation() {
-      const { remediations } = this.vulnerability;
-      return Boolean(remediations && remediations[0]?.diff?.length > 0);
+      return this.vulnerability.remediations?.[0]?.diff?.length > 0;
+    },
+    mergeRequest() {
+      return this.vulnerability.mergeRequestLinks.at(-1);
     },
     canCreateMergeRequest() {
+      return !this.mergeRequest && this.vulnerability.createMrUrl && this.hasRemediation;
+    },
+    canResolveWithAi() {
       return (
-        !this.vulnerability.mergeRequestFeedback?.mergeRequestPath &&
-        Boolean(this.vulnerability.createMrUrl) &&
-        this.hasRemediation
+        this.glAbilities.resolveVulnerabilityWithAi && this.vulnerability.aiResolutionAvailable
+      );
+    },
+    canExplainWithAi() {
+      return (
+        this.glAbilities.explainVulnerabilityWithAi && this.vulnerability.aiExplanationAvailable
       );
     },
     showResolutionAlert() {
@@ -136,8 +108,16 @@ export default {
         this.vulnerability.state !== VULNERABILITY_STATE_OBJECTS.resolved.state
       );
     },
+    initialDismissalReason() {
+      return this.vulnerability.stateTransitions?.at(-1)?.dismissalReason;
+    },
+    disabledChangeState() {
+      return !this.vulnerability.canAdmin;
+    },
+    vulnerabilityGraphqlId() {
+      return convertToGraphQLId(TYPENAME_VULNERABILITY, this.vulnerability.id);
+    },
   },
-
   watch: {
     'vulnerability.state': {
       immediate: true,
@@ -155,7 +135,7 @@ export default {
             this.user = userData;
           })
           .catch(() => {
-            createFlash({
+            createAlert({
               message: s__('VulnerabilityManagement|Something went wrong, could not get user.'),
             });
           })
@@ -165,31 +145,60 @@ export default {
       },
     },
   },
-
-  methods: {
-    triggerClick(action) {
-      const fn = this[action];
-      if (typeof fn === 'function') fn();
+  apollo: {
+    $subscribe: {
+      // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
+      aiCompletionResponse: {
+        query: aiResponseSubscription,
+        skip: true, // We manually start and stop the subscription.
+        variables() {
+          return {
+            resourceId: this.vulnerabilityGraphqlId,
+            userId: convertToGraphQLId(TYPENAME_USER, gon.current_user_id),
+            clientSubscriptionId: CLIENT_SUBSCRIPTION_ID,
+          };
+        },
+        async result({ data }) {
+          const { errors, content } = data.aiCompletionResponse || {};
+          // Once the subscription is ready, we will receive a null aiCompletionResponse. Once we get this, it's safe to
+          // start the AI request mutation. Otherwise, it's possible that backend will send the AI response before the
+          // subscription is ready, and the AI response will be lost.
+          if (!data.aiCompletionResponse) {
+            this.resolveVulnerability();
+          } else if (errors?.length) {
+            this.handleError(errors[0]);
+          } else if (content) {
+            this.stopSubscription();
+            visitUrl(content);
+          }
+        },
+        error(e) {
+          this.handleError(e?.message || e.toString());
+        },
+      },
     },
-
-    async changeVulnerabilityState({ action, payload }) {
+  },
+  methods: {
+    async changeVulnerabilityState({ action, dismissalReason }) {
       this.isLoadingVulnerability = true;
 
       try {
         const { data } = await this.$apollo.mutate({
           mutation: vulnerabilityStateMutations[action],
-          variables: { id: `${gidPrefix}${this.vulnerability.id}`, ...payload },
+          variables: {
+            id: convertToGraphQLId(TYPENAME_VULNERABILITY, this.vulnerability.id),
+            dismissalReason,
+          },
         });
         const [queryName] = Object.keys(data);
 
-        this.vulnerability = {
+        this.$emit('vulnerability-state-change', {
           ...this.vulnerability,
           ...normalizeGraphQLVulnerability(data[queryName].vulnerability),
-        };
-
-        this.$emit('vulnerability-state-change');
+          ...normalizeGraphQLLastStateTransition(data[queryName].vulnerability, this.vulnerability),
+        });
       } catch (error) {
-        createFlash({
+        createAlert({
           message: {
             error,
             captureError: true,
@@ -202,7 +211,31 @@ export default {
         this.isLoadingVulnerability = false;
       }
     },
-
+    explainVulnerability() {
+      sendDuoChatCommand({
+        question: '/vulnerability_explain',
+        resourceId: this.vulnerabilityGraphqlId,
+      });
+    },
+    resolveVulnerability() {
+      this.$apollo
+        .mutate({
+          mutation: aiResolveVulnerability,
+          variables: {
+            clientSubscriptionId: CLIENT_SUBSCRIPTION_ID,
+            resourceId: this.vulnerabilityGraphqlId,
+          },
+        })
+        .then(({ data }) => {
+          const error = data.aiAction.errors[0];
+          if (error) {
+            this.handleError(error);
+          }
+        })
+        .catch((e) => {
+          this.handleError(e.message);
+        });
+    },
     createMergeRequest() {
       this.isProcessingAction = true;
 
@@ -210,6 +243,7 @@ export default {
         reportType: category,
         pipeline: { sourceBranch },
         projectFingerprint,
+        uuid,
       } = this.vulnerability;
 
       // note: this direct API call will be replaced when migrating the vulnerability details page to GraphQL
@@ -220,6 +254,7 @@ export default {
             feedback_type: FEEDBACK_TYPES.MERGE_REQUEST,
             category,
             project_fingerprint: projectFingerprint,
+            finding_uuid: uuid,
             vulnerability_data: {
               ...convertObjectPropsToSnakeCase(this.vulnerability),
               category,
@@ -227,12 +262,14 @@ export default {
             },
           },
         })
-        .then(({ data: { merge_request_path: mergeRequestPath } }) => {
-          redirectTo(mergeRequestPath);
+        .then(({ data }) => {
+          const mergeRequestPath = data.merge_request_links.at(-1).merge_request_path;
+
+          visitUrl(mergeRequestPath);
         })
         .catch(() => {
           this.isProcessingAction = false;
-          createFlash({
+          createAlert({
             message: s__(
               'ciReport|There was an error creating the merge request. Please try again.',
             ),
@@ -245,33 +282,38 @@ export default {
         fileName: `remediation.patch`,
       });
     },
-    refreshVulnerability() {
-      this.isLoadingVulnerability = true;
-      this.shouldRefreshVulnerability = true;
+    startSubscription() {
+      this.isProcessingAction = true;
+      this.errorAlert?.dismiss();
+      this.$apollo.subscriptions.aiCompletionResponse.start();
+    },
+    stopSubscription() {
+      this.$apollo.subscriptions.aiCompletionResponse.stop();
+    },
+    handleError(error) {
+      this.stopSubscription();
+      this.isProcessingAction = false;
+      this.errorAlert = createAlert({ message: error });
     },
   },
 };
 </script>
 
 <template>
-  <div data-qa-selector="vulnerability_header">
+  <div data-testid="vulnerability-header">
     <resolution-alert
       v-if="showResolutionAlert"
       :vulnerability-id="vulnerability.id"
       :default-branch-name="vulnerability.projectDefaultBranch"
     />
     <div class="detail-page-header">
-      <div
-        class="detail-page-header-body align-items-center"
-        data-testid="vulnerability-detail-body"
-      >
-        <gl-loading-icon v-if="isLoadingVulnerability" size="sm" class="mr-2" />
-        <gl-badge v-else class="gl-mr-4 text-capitalize" :variant="stateVariant">
-          {{ vulnerability.state }}
-        </gl-badge>
-
+      <div class="detail-page-header-body" data-testid="vulnerability-detail-body">
+        <status-badge
+          :state="vulnerability.state"
+          :loading="isLoadingVulnerability"
+          class="gl-mr-3"
+        />
         <status-description
-          class="issuable-meta"
           :vulnerability="vulnerability"
           :user="user"
           :is-loading-vulnerability="isLoadingVulnerability"
@@ -279,32 +321,28 @@ export default {
         />
       </div>
 
-      <div class="detail-page-header-actions align-items-center">
-        <label class="mb-0 mx-2">{{ __('Status') }}</label>
-        <gl-loading-icon v-if="isLoadingVulnerability" size="sm" class="d-inline" />
+      <div class="detail-page-header-actions gl-flex gl-flex-wrap gl-items-center gl-gap-3">
+        <label class="gl-mb-0">{{ __('Status') }}</label>
+        <gl-loading-icon v-if="isLoadingVulnerability" size="sm" class="gl-inline" />
         <vulnerability-state-dropdown
           v-else
-          :initial-state="vulnerability.state"
+          :state="vulnerability.state"
+          :dismissal-reason="initialDismissalReason"
+          :disabled="disabledChangeState"
           @change="changeVulnerabilityState"
         />
-        <split-button
-          v-if="actionButtons.length > 1"
-          :buttons="actionButtons"
-          :disabled="isProcessingAction"
-          class="js-split-button"
-          @createMergeRequest="createMergeRequest"
-          @downloadPatch="downloadPatch"
-        />
-        <gl-button
-          v-else-if="actionButtons.length > 0"
-          class="ml-2"
-          variant="success"
-          category="secondary"
+        <vulnerability-actions-dropdown
           :loading="isProcessingAction"
-          @click="triggerClick(actionButtons[0].action)"
-        >
-          {{ actionButtons[0].name }}
-        </gl-button>
+          :show-download-patch="canDownloadPatch"
+          :show-create-merge-request="canCreateMergeRequest"
+          :show-resolve-with-ai="canResolveWithAi"
+          :show-explain-with-ai="canExplainWithAi"
+          :ai-resolution-enabled="vulnerability.aiResolutionEnabled"
+          @create-merge-request="createMergeRequest"
+          @download-patch="downloadPatch"
+          @explain-vulnerability="explainVulnerability"
+          @resolve-vulnerability="startSubscription"
+        />
       </div>
     </div>
   </div>

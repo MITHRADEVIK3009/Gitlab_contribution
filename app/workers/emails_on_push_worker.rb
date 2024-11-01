@@ -17,8 +17,8 @@ class EmailsOnPushWorker # rubocop:disable Scalability/IdempotentWorker
   def perform(project_id, recipients, push_data, options = {})
     options.symbolize_keys!
     options.reverse_merge!(
-      send_from_committer_email:  false,
-      disable_diffs:              false
+      send_from_committer_email: false,
+      disable_diffs: false
     )
     send_from_committer_email = options[:send_from_committer_email]
     disable_diffs = options[:disable_diffs]
@@ -64,14 +64,14 @@ class EmailsOnPushWorker # rubocop:disable Scalability/IdempotentWorker
       send_email(
         recipient,
         project_id,
-        author_id:                 author_id,
-        ref:                       ref,
-        action:                    action,
-        compare:                   compare,
-        reverse_compare:           reverse_compare,
-        diff_refs:                 diff_refs,
+        author_id: author_id,
+        ref: ref,
+        action: action,
+        compare: compare,
+        reverse_compare: reverse_compare,
+        diff_refs: diff_refs,
         send_from_committer_email: send_from_committer_email,
-        disable_diffs:             disable_diffs
+        disable_diffs: disable_diffs
       )
 
     # These are input errors and won't be corrected even if Sidekiq retries
@@ -87,13 +87,14 @@ class EmailsOnPushWorker # rubocop:disable Scalability/IdempotentWorker
   private
 
   def send_email(recipient, project_id, options)
-    # Generating the body of this email can be expensive, so only do it once
-    @skip_premailer ||= email.present?
-    @email ||= Notify.repository_push_email(project_id, options)
+    @email ||= Notify.repository_push_email(project_id, options).tap do |mail|
+      Premailer::Rails::Hook.perform(mail)
+    end
 
-    email.to = recipient
-    email.add_message_id
-    email.header[:skip_premailer] = true if skip_premailer
-    email.deliver_now
+    current_email = email.dup
+    current_email.to = recipient
+    current_email.add_message_id
+    current_email.header[:skip_premailer] = true
+    current_email.deliver_now
   end
 end

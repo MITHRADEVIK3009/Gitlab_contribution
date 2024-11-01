@@ -1,5 +1,6 @@
 import * as getters from 'ee/vue_shared/license_compliance/store/getters';
 import createState from 'ee/vue_shared/license_compliance/store/state';
+import { LICENSE_APPROVAL_STATUS } from 'ee/vue_shared/license_compliance/constants';
 
 import { licenseReport as licenseReportMock } from '../mock_data';
 
@@ -25,60 +26,6 @@ describe('getters', () => {
       state.isLoadingLicenseReport = false;
 
       expect(getters.isLoading(state)).toBe(false);
-    });
-  });
-
-  describe('isLicenseBeingUpdated', () => {
-    beforeEach(() => {
-      state = createState();
-    });
-
-    it.each([5, null])('returns true if given license is being updated', (licenseId) => {
-      state.pendingLicenses = [licenseId];
-
-      expect(getters.isLicenseBeingUpdated(state)(licenseId)).toBe(true);
-    });
-
-    it('returns true if a new license is being added and no param is passed to the getter', () => {
-      state.pendingLicenses = [null];
-
-      expect(getters.isLicenseBeingUpdated(state)()).toBe(true);
-    });
-
-    it.each`
-      pendingLicenses | queriedLicense
-      ${[null]}       | ${5}
-      ${[5]}          | ${null}
-      ${[5]}          | ${undefined}
-    `(
-      'returns false if given license is not being updated',
-      ({ pendingLicenses, queriedLicense }) => {
-        state.pendingLicenses = pendingLicenses;
-        expect(getters.isLicenseBeingUpdated(state)(queriedLicense)).toBe(false);
-      },
-    );
-  });
-
-  describe('isAddingNewLicense', () => {
-    it.each([true, false])('calls isLicenseBeingUpdated internally', (returnValue) => {
-      const isLicenseBeingUpdatedMock = jest.fn().mockImplementation(() => returnValue);
-      expect(
-        getters.isAddingNewLicense({}, { isLicenseBeingUpdated: isLicenseBeingUpdatedMock }),
-      ).toBe(returnValue);
-    });
-  });
-
-  describe('hasPendingLicenses', () => {
-    it('returns true if there are some pending licenses', () => {
-      state = createState();
-      state.pendingLicenses = [null];
-      expect(getters.hasPendingLicenses(state)).toBe(true);
-    });
-
-    it('returns false if there are no pending licenses', () => {
-      state = createState();
-      state.pendingLicenses = [];
-      expect(getters.hasPendingLicenses(state)).toBe(false);
     });
   });
 
@@ -130,7 +77,7 @@ describe('getters', () => {
     });
 
     it.each(['failed', 'neutral', 'success'])(
-      `it filters report-groups that don't have the given status: %s`,
+      `filters report-groups that don't have the given status: %s`,
       (status) => {
         const newLicenses = [{ status }];
 
@@ -220,11 +167,11 @@ describe('getters', () => {
         };
       });
 
-      describe('when blacklisted licenses exist on the HEAD', () => {
+      describe('when denied licenses exist on the HEAD', () => {
         describe('when a single license is detected', () => {
           it('should return "License Compliance detected 1 new license and policy violation; approval required"', () => {
             const mockGetters = {
-              reportContainsBlacklistedLicense: true,
+              reportContainsDeniedLicense: true,
               baseReportHasLicenses: true,
               licenseReportLength: 1,
             };
@@ -238,7 +185,7 @@ describe('getters', () => {
         describe('when multiple licenses are detected', () => {
           it('should return License Compliance detected 2 new licenses and policy violations; approval required', () => {
             const mockGetters = {
-              reportContainsBlacklistedLicense: true,
+              reportContainsDeniedLicense: true,
               baseReportHasLicenses: true,
               licenseReportLength: 2,
             };
@@ -250,11 +197,11 @@ describe('getters', () => {
         });
       });
 
-      describe('when blacklisted licenses are not detected on the HEAD', () => {
+      describe('when denied licenses are not detected on the HEAD', () => {
         describe('when a single license is detected', () => {
           it('should return "License Compliance detected 1 new license"', () => {
             const mockGetters = {
-              reportContainsBlacklistedLicense: false,
+              reportContainsDeniedLicense: false,
               baseReportHasLicenses: true,
               licenseReportLength: 1,
             };
@@ -268,7 +215,7 @@ describe('getters', () => {
         describe('when multiple licenses are detected', () => {
           it('should return "License Compliance detected 2 new licenses"', () => {
             const mockGetters = {
-              reportContainsBlacklistedLicense: false,
+              reportContainsDeniedLicense: false,
               baseReportHasLicenses: true,
               licenseReportLength: 2,
             };
@@ -288,11 +235,11 @@ describe('getters', () => {
         };
       });
 
-      describe('when blacklisted licenses exist on the HEAD', () => {
+      describe('when denied licenses exist on the HEAD', () => {
         describe('when a single license is detected', () => {
           it('should return "License Compliance detected 1 license and policy violation for the source branch only; approval required"', () => {
             const mockGetters = {
-              reportContainsBlacklistedLicense: true,
+              reportContainsDeniedLicense: true,
               baseReportHasLicenses: false,
               licenseReportLength: 1,
             };
@@ -306,7 +253,7 @@ describe('getters', () => {
         describe('when multiple licenses are detected', () => {
           it('should return "License Compliance detected 2 licenses and policy violations for the source branch only; approval required"', () => {
             const mockGetters = {
-              reportContainsBlacklistedLicense: true,
+              reportContainsDeniedLicense: true,
               baseReportHasLicenses: false,
               licenseReportLength: 2,
             };
@@ -318,11 +265,11 @@ describe('getters', () => {
         });
       });
 
-      describe('when blacklisted licenses are not detected on the HEAD', () => {
+      describe('when denied licenses are not detected on the HEAD', () => {
         describe('when a single license is detected', () => {
           it('should return "License Compliance detected 1 license for the source branch only"', () => {
             const mockGetters = {
-              reportContainsBlacklistedLicense: false,
+              reportContainsDeniedLicense: false,
               baseReportHasLicenses: false,
               licenseReportLength: 1,
             };
@@ -336,7 +283,7 @@ describe('getters', () => {
         describe('when multiple licenses are detected', () => {
           it('should return "License Compliance detected 2 licenses for the source branch only"', () => {
             const mockGetters = {
-              reportContainsBlacklistedLicense: false,
+              reportContainsDeniedLicense: false,
               baseReportHasLicenses: false,
               licenseReportLength: 2,
             };
@@ -358,11 +305,11 @@ describe('getters', () => {
         };
       });
 
-      describe('when blacklisted licenses exist on the HEAD', () => {
+      describe('when denied licenses exist on the HEAD', () => {
         describe('when a single license is detected', () => {
           it('should return "License Compliance detected 1 new license and policy violation"', () => {
             const mockGetters = {
-              reportContainsBlacklistedLicense: true,
+              reportContainsDeniedLicense: true,
               baseReportHasLicenses: true,
               licenseReportLength: 1,
             };
@@ -376,7 +323,7 @@ describe('getters', () => {
         describe('when multiple licenses are detected', () => {
           it('should return "License Compliance detected 2 new licenses and policy violations"', () => {
             const mockGetters = {
-              reportContainsBlacklistedLicense: true,
+              reportContainsDeniedLicense: true,
               baseReportHasLicenses: true,
               licenseReportLength: 2,
             };
@@ -388,11 +335,11 @@ describe('getters', () => {
         });
       });
 
-      describe('when blacklisted licenses are not detected on the HEAD', () => {
+      describe('when denied licenses are not detected on the HEAD', () => {
         describe('when a single license is detected', () => {
           it('should return "License Compliance detected 1 new license"', () => {
             const mockGetters = {
-              reportContainsBlacklistedLicense: false,
+              reportContainsDeniedLicense: false,
               baseReportHasLicenses: true,
               licenseReportLength: 1,
             };
@@ -406,7 +353,7 @@ describe('getters', () => {
         describe('when multiple licenses are detected', () => {
           it('should return "License Compliance detected 2 new licenses"', () => {
             const mockGetters = {
-              reportContainsBlacklistedLicense: false,
+              reportContainsDeniedLicense: false,
               baseReportHasLicenses: true,
               licenseReportLength: 2,
             };
@@ -426,61 +373,61 @@ describe('getters', () => {
         };
       });
 
-      describe('when blacklisted licenses exist on the HEAD', () => {
+      describe('when denied licenses exist on the HEAD', () => {
         describe('when a single license is detected', () => {
-          it('should return "License Compliance detected 1 license and policy violation for the source branch only"', () => {
+          it('should return "License Compliance detected 1 license and policy violation"', () => {
             const mockGetters = {
-              reportContainsBlacklistedLicense: true,
+              reportContainsDeniedLicense: true,
               baseReportHasLicenses: false,
               licenseReportLength: 1,
             };
 
             expect(getters.summaryTextWithoutLicenseCheck(state, mockGetters)).toBe(
-              'License Compliance detected 1 license and policy violation for the source branch only',
+              'License Compliance detected 1 license and policy violation',
             );
           });
         });
 
         describe('when multiple licenses are detected', () => {
-          it('should return "License Compliance detected 2 licenses and policy violations for the source branch only"', () => {
+          it('should return "License Compliance detected 2 licenses and policy violations"', () => {
             const mockGetters = {
-              reportContainsBlacklistedLicense: true,
+              reportContainsDeniedLicense: true,
               baseReportHasLicenses: false,
               licenseReportLength: 2,
             };
 
             expect(getters.summaryTextWithoutLicenseCheck(state, mockGetters)).toBe(
-              'License Compliance detected 2 licenses and policy violations for the source branch only',
+              'License Compliance detected 2 licenses and policy violations',
             );
           });
         });
       });
 
-      describe('when blacklisted licenses are not detected on the HEAD', () => {
+      describe('when denied licenses are not detected on the HEAD', () => {
         describe('when a single license is detected', () => {
-          it('should return "License Compliance detected 1 license for the source branch only"', () => {
+          it('should return "License Compliance detected 1 license"', () => {
             const mockGetters = {
-              reportContainsBlacklistedLicense: false,
+              reportContainsDeniedLicense: false,
               baseReportHasLicenses: false,
               licenseReportLength: 1,
             };
 
             expect(getters.summaryTextWithoutLicenseCheck(state, mockGetters)).toBe(
-              'License Compliance detected 1 license for the source branch only',
+              'License Compliance detected 1 license',
             );
           });
         });
 
         describe('when multiple licenses are detected', () => {
-          it('should return "License Compliance detected 2 licenses for the source branch only"', () => {
+          it('should return "License Compliance detected 2 licenses"', () => {
             const mockGetters = {
-              reportContainsBlacklistedLicense: false,
+              reportContainsDeniedLicense: false,
               baseReportHasLicenses: false,
               licenseReportLength: 2,
             };
 
             expect(getters.summaryTextWithoutLicenseCheck(state, mockGetters)).toBe(
-              'License Compliance detected 2 licenses for the source branch only',
+              'License Compliance detected 2 licenses',
             );
           });
         });
@@ -488,24 +435,24 @@ describe('getters', () => {
     });
   });
 
-  describe('reportContainsBlacklistedLicense', () => {
-    it('should be false if the report does not contain blacklisted licenses', () => {
+  describe('reportContainsDeniedLicense', () => {
+    it('should be false if the report does not contain denied licenses', () => {
       const mockGetters = {
         licenseReport: [licenseReportMock[0], licenseReportMock[0]],
       };
 
-      expect(getters.reportContainsBlacklistedLicense(state, mockGetters)).toBe(false);
+      expect(getters.reportContainsDeniedLicense(state, mockGetters)).toBe(false);
     });
 
-    it('should be true if the report contains blacklisted licenses', () => {
+    it('should be true if the report contains denied licenses', () => {
       const mockGetters = {
         licenseReport: [
           licenseReportMock[0],
-          { ...licenseReportMock[0], approvalStatus: 'blacklisted' },
+          { ...licenseReportMock[0], approvalStatus: LICENSE_APPROVAL_STATUS.DENIED },
         ],
       };
 
-      expect(getters.reportContainsBlacklistedLicense(state, mockGetters)).toBe(true);
+      expect(getters.reportContainsDeniedLicense(state, mockGetters)).toBe(true);
     });
   });
 });

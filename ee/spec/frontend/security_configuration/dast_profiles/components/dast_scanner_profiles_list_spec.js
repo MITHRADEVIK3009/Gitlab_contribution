@@ -20,31 +20,29 @@ describe('EE - DastScannerProfileList', () => {
     isLoading: false,
   };
 
-  const wrapperFactory = (mountFn = shallowMount) => (options = {}) => {
-    wrapper = mountFn(
-      Component,
-      merge(
-        {
-          propsData: defaultProps,
-        },
-        options,
-      ),
-    );
-  };
+  const wrapperFactory =
+    (mountFn = shallowMount) =>
+    (options = {}) => {
+      wrapper = mountFn(
+        Component,
+        merge(
+          {
+            propsData: defaultProps,
+          },
+          options,
+        ),
+      );
+    };
   const createFullComponent = wrapperFactory(mount);
 
-  const findProfileList = () => wrapper.find(ProfilesList);
-
-  afterEach(() => {
-    wrapper.destroy();
-  });
+  const findProfileList = () => wrapper.findComponent(ProfilesList);
 
   it('renders profile list properly', () => {
     createFullComponent({
       propsData: { profiles: scannerProfiles },
     });
 
-    expect(findProfileList()).toExist();
+    expect(findProfileList().exists()).toBe(true);
   });
 
   it('passes down the props properly', () => {

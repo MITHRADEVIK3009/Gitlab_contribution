@@ -1,44 +1,47 @@
-import dateFormat from 'dateformat';
-import { isString, mapValues, reduce } from 'lodash';
-import { s__, n__, __ } from '../../../locale';
+import { isString, mapValues, reduce, isDate, unescape } from 'lodash';
+import dateFormat from '~/lib/dateformat';
+import { roundToNearestHalf } from '~/lib/utils/common_utils';
+import { localeDateFormat } from '~/lib/utils/datetime/locale_dateformat';
+import { sanitize } from '~/lib/dompurify';
+import { s__, n__, __, sprintf } from '~/locale';
 
 /**
  * Returns i18n month names array.
  * If `abbreviated` is provided, returns abbreviated
  * name.
  *
- * @param {Boolean} abbreviated
+ * @param {boolean} abbreviated
  */
 export const getMonthNames = (abbreviated) => {
   if (abbreviated) {
     return [
-      s__('Jan'),
-      s__('Feb'),
-      s__('Mar'),
-      s__('Apr'),
-      s__('May'),
-      s__('Jun'),
-      s__('Jul'),
-      s__('Aug'),
-      s__('Sep'),
-      s__('Oct'),
-      s__('Nov'),
-      s__('Dec'),
+      __('Jan'),
+      __('Feb'),
+      __('Mar'),
+      __('Apr'),
+      __('May'),
+      __('Jun'),
+      __('Jul'),
+      __('Aug'),
+      __('Sep'),
+      __('Oct'),
+      __('Nov'),
+      __('Dec'),
     ];
   }
   return [
-    s__('January'),
-    s__('February'),
-    s__('March'),
-    s__('April'),
-    s__('May'),
-    s__('June'),
-    s__('July'),
-    s__('August'),
-    s__('September'),
-    s__('October'),
-    s__('November'),
-    s__('December'),
+    __('January'),
+    __('February'),
+    __('March'),
+    __('April'),
+    __('May'),
+    __('June'),
+    __('July'),
+    __('August'),
+    __('September'),
+    __('October'),
+    __('November'),
+    __('December'),
   ];
 };
 
@@ -46,7 +49,7 @@ export const getMonthNames = (abbreviated) => {
  * Returns month name based on provided date.
  *
  * @param {Date} date
- * @param {Boolean} abbreviated
+ * @param {boolean} abbreviated
  */
 export const monthInWords = (date, abbreviated = false) => {
   if (!date) {
@@ -54,21 +57,6 @@ export const monthInWords = (date, abbreviated = false) => {
   }
 
   return getMonthNames(abbreviated)[date.getMonth()];
-};
-
-export const dateInWords = (date, abbreviated = false, hideYear = false) => {
-  if (!date) return date;
-
-  const month = date.getMonth();
-  const year = date.getFullYear();
-
-  const monthName = getMonthNames(abbreviated)[month];
-
-  if (hideYear) {
-    return `${monthName} ${date.getDate()}`;
-  }
-
-  return `${monthName} ${date.getDate()}, ${year}`;
 };
 
 /**
@@ -83,23 +71,27 @@ export const dateInWords = (date, abbreviated = false, hideYear = false) => {
  *
  * The largest supported unit is "days".
  *
- * @param {Number} intervalInSeconds The time interval in seconds
- * @returns {String} A humanized description of the time interval
+ * @param   {number} intervalInSeconds The time interval in seconds
+ * @param   {Object} [params]
+ * @param   {boolean} [params.abbreviated] Abbreviate the returned units (seconds = s, days = d, etc)
+ * @returns {string} A humanized description of the time interval
  */
-export const humanizeTimeInterval = (intervalInSeconds) => {
+export const humanizeTimeInterval = (intervalInSeconds, { abbreviated = false } = {}) => {
   if (intervalInSeconds < 60 /* = 1 minute */) {
     const seconds = Math.round(intervalInSeconds * 10) / 10;
-    return n__('%d second', '%d seconds', seconds);
-  } else if (intervalInSeconds < 3600 /* = 1 hour */) {
+    return abbreviated ? `${seconds}s` : n__('%d second', '%d seconds', seconds);
+  }
+  if (intervalInSeconds < 3600 /* = 1 hour */) {
     const minutes = Math.round(intervalInSeconds / 6) / 10;
-    return n__('%d minute', '%d minutes', minutes);
-  } else if (intervalInSeconds < 86400 /* = 1 day */) {
+    return abbreviated ? `${minutes}min` : n__('%d minute', '%d minutes', minutes);
+  }
+  if (intervalInSeconds < 86400 /* = 1 day */) {
     const hours = Math.round(intervalInSeconds / 360) / 10;
-    return n__('%d hour', '%d hours', hours);
+    return abbreviated ? `${hours}h` : n__('%d hour', '%d hours', hours);
   }
 
   const days = Math.round(intervalInSeconds / 8640) / 10;
-  return n__('%d day', '%d days', days);
+  return abbreviated ? `${days}d` : n__('%d day', '%d days', days);
 };
 
 /**
@@ -117,19 +109,20 @@ export const getWeekdayNames = () => [
 
 /**
  * Given a date object returns the day of the week in English
- * @param {date} date
- * @returns {String}
+ * @param   {Date} date
+ * @returns {string}
  */
 export const getDayName = (date) => getWeekdayNames()[date.getDay()];
 
 /**
  * Returns the i18n month name from a given date
  * @example
- * formatDateAsMonth(new Date('2020-06-28')) -> 'Jun'
- * @param  {String} datetime where month is extracted from
- * @param  {Object} options
- * @param  {Boolean} options.abbreviated whether to use the abbreviated month string, or not
- * @return {String} the i18n month name
+ * // returns 'Jun'
+ * formatDateAsMonth(new Date('2020-06-28'))
+ * @param  {string} datetime where month is extracted from
+ * @param  {Object} [options]
+ * @param  {boolean} [options.abbreviated] whether to use the abbreviated month string, or not
+ * @return {string} the i18n month name
  */
 export function formatDateAsMonth(datetime, options = {}) {
   const { abbreviated = true } = options;
@@ -139,11 +132,12 @@ export function formatDateAsMonth(datetime, options = {}) {
 
 /**
  * @example
- * dateFormat('2017-12-05','mmm d, yyyy h:MMtt Z' ) -> "Dec 5, 2017 12:00am UTC"
- * @param {date} datetime
- * @param {String} format
- * @param {Boolean} UTC convert local time to UTC
- * @returns {String}
+ * // returns "Dec 5, 2017 12:00am UTC"
+ * formatDate('2017-12-05','mmm d, yyyy h:MMtt Z' )
+ * @param   {(Date|string|number)} [datetime]
+ * @param   {string} format
+ * @param   {boolean} UTC convert local time to UTC
+ * @returns {string}
  */
 export const formatDate = (datetime, format = 'mmm d, yyyy h:MMtt Z', utc = false) => {
   if (isString(datetime) && datetime.match(/\d+-\d+\d+ /)) {
@@ -156,28 +150,36 @@ export const formatDate = (datetime, format = 'mmm d, yyyy h:MMtt Z', utc = fals
  * Formats milliseconds as timestamp (e.g. 01:02:03).
  * This takes durations longer than a day into account (e.g. two days would be 48:00:00).
  *
- * @param milliseconds
+ * @param   {number} milliseconds
  * @returns {string}
  */
 export const formatTime = (milliseconds) => {
-  const remainingSeconds = Math.floor(milliseconds / 1000) % 60;
-  const remainingMinutes = Math.floor(milliseconds / 1000 / 60) % 60;
-  const remainingHours = Math.floor(milliseconds / 1000 / 60 / 60);
+  const seconds = Math.round(milliseconds / 1000);
+  const absSeconds = Math.abs(seconds);
+
+  const remainingSeconds = Math.floor(absSeconds) % 60;
+  const remainingMinutes = Math.floor(absSeconds / 60) % 60;
+  const hours = Math.floor(absSeconds / 60 / 60);
+
   let formattedTime = '';
-  if (remainingHours < 10) formattedTime += '0';
-  formattedTime += `${remainingHours}:`;
+  if (hours < 10) formattedTime += '0';
+  formattedTime += `${hours}:`;
   if (remainingMinutes < 10) formattedTime += '0';
   formattedTime += `${remainingMinutes}:`;
   if (remainingSeconds < 10) formattedTime += '0';
   formattedTime += remainingSeconds;
+
+  if (seconds < 0) {
+    return `-${formattedTime}`;
+  }
   return formattedTime;
 };
 
 /**
  * Port of ruby helper time_interval_in_words.
  *
- * @param  {Number} seconds
- * @return {String}
+ * @param  {number} seconds
+ * @return {string}
  */
 export const timeIntervalInWords = (intervalInSeconds) => {
   const secondsInteger = parseInt(intervalInSeconds, 10);
@@ -201,7 +203,7 @@ export const stringifyTime = (timeObject, fullNameFormat = false) => {
       const isNonZero = Boolean(unitValue);
 
       if (fullNameFormat && isNonZero) {
-        // Remove traling 's' if unit value is singular
+        // Remove trailing 's' if unit value is singular
         const formattedUnitName = unitValue > 1 ? unitName : unitName.replace(/s$/, '');
         return `${memo} ${unitValue} ${formattedUnitName}`;
       }
@@ -217,6 +219,8 @@ export const stringifyTime = (timeObject, fullNameFormat = false) => {
  * Accepts seconds and returns a timeObject { weeks: #, days: #, hours: #, minutes: # }
  * Seconds can be negative or positive, zero or non-zero. Can be configured for any day
  * or week length.
+ *
+ * @param {number} seconds
  */
 export const parseSeconds = (
   seconds,
@@ -257,4 +261,252 @@ export const parseSeconds = (
 
     return periodCount;
   });
+};
+
+/**
+ * Pads given items with zeros to reach a length of 2 characters.
+ *
+ * @param   {...any} args Items to be padded.
+ * @returns {Array<String>} Padded items.
+ */
+export const padWithZeros = (...args) => args.map((arg) => `${arg}`.padStart(2, '0'));
+
+/**
+ * This removes the timezone from an ISO date string.
+ * This can be useful when populating date/time fields along with a distinct timezone selector, in
+ * which case we'd want to ignore the timezone's offset when populating the date and time.
+ *
+ * @example
+ * // returns '2021-08-16T00:00:00.000'
+ * stripTimezoneFromISODate('2021-08-16T00:00:00.000-02:00')
+ * @example
+ * // returns '2021-08-16T00:00:00.000'
+ * stripTimezoneFromISODate('2021-08-16T00:00:00.000Z')
+ *
+ * @param   {string} date The ISO date string representation.
+ * @returns {string} The ISO date string without the timezone.
+ */
+export const stripTimezoneFromISODate = (date) => {
+  if (Number.isNaN(Date.parse(date))) {
+    return null;
+  }
+  return date.replace(/(Z|[+-]\d{2}:\d{2})$/, '');
+};
+
+/**
+ * Extracts the year, month and day from a Date instance and returns them in an object.
+ *
+ * @example
+ * // returns { year: '2021', month: '08', day: '16' }
+ * dateToYearMonthDate(new Date('2021-08-16'))
+ *
+ * @param {Date} date The date to be parsed
+ * @returns An object containing the extracted year, month and day.
+ */
+export const dateToYearMonthDate = (date) => {
+  if (!isDate(date)) {
+    // eslint-disable-next-line @gitlab/require-i18n-strings
+    throw new Error('Argument should be a Date instance');
+  }
+  const [month, day] = padWithZeros(date.getMonth() + 1, date.getDate());
+  return {
+    year: `${date.getFullYear()}`,
+    month,
+    day,
+  };
+};
+
+/**
+ * Extracts the hours and minutes from a string representing a time.
+ *
+ * @example
+ * // returns { hours: '12', minutes: '46' }
+ * timeToHoursMinutes('12:46')
+ *
+ * @param {string} time The time to be parsed in the form HH:MM.
+ * @returns An object containing the hours and minutes.
+ */
+export const timeToHoursMinutes = (time = '') => {
+  if (!time || !time.match(/\d{1,2}:\d{1,2}/)) {
+    // eslint-disable-next-line @gitlab/require-i18n-strings
+    throw new Error('Invalid time provided');
+  }
+  const [hours, minutes] = padWithZeros(...time.split(':'));
+  return { hours, minutes };
+};
+
+/**
+ * Converts a Date object to a date-only string in the ISO format `yyyy-mm-dd`
+ *
+ * @param {Date} date A Date object
+ * @returns {string} A string in the format `yyyy-mm-dd`
+ */
+export const toISODateFormat = (date) => {
+  const day = padWithZeros(date.getDate());
+  const month = padWithZeros(date.getMonth() + 1);
+  const year = date.getFullYear();
+  return `${year}-${month}-${day}`;
+};
+
+/**
+ * This combines a date and a time and returns the computed Date's ISO string representation.
+ *
+ * @param   {Date}   date Date object representing the base date.
+ * @param   {string} time String representing the time to be used, in the form HH:MM.
+ * @param   {string} offset An optional Date-compatible offset.
+ * @returns {string} The combined Date's ISO string representation.
+ */
+export const dateAndTimeToISOString = (date, time, offset = '') => {
+  const { year, month, day } = dateToYearMonthDate(date);
+  const { hours, minutes } = timeToHoursMinutes(time);
+  const dateString = `${year}-${month}-${day}T${hours}:${minutes}:00.000${offset || 'Z'}`;
+  if (Number.isNaN(Date.parse(dateString))) {
+    // eslint-disable-next-line @gitlab/require-i18n-strings
+    throw new Error('Could not initialize date');
+  }
+  return dateString;
+};
+
+/**
+ * Converts a Date instance to time input-compatible value consisting in a 2-digits hours and
+ * minutes, separated by a semi-colon, in the 24-hours format.
+ *
+ * @param   {Date} date Date to be converted
+ * @returns {string} time input-compatible string in the form HH:MM.
+ */
+export const dateToTimeInputValue = (date) => {
+  if (!isDate(date)) {
+    // eslint-disable-next-line @gitlab/require-i18n-strings
+    throw new Error('Argument should be a Date instance');
+  }
+  return date.toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+};
+
+/**
+ * Formats a given amount of time units
+ *
+ * @example
+ * // returns '42 days'
+ * formatTimeAsSummary({ days: 42 });
+ *
+ * @param {Object} config object containing exactly one property to format
+ * @param {number} [config.seconds]
+ * @param {number} [config.minutes]
+ * @param {number} [config.hours]
+ * @param {number} [config.days]
+ * @param {number} [config.weeks]
+ * @param {number} [config.months]
+ */
+export const formatTimeAsSummary = ({ seconds, hours, days, minutes, weeks, months }) => {
+  if (months) {
+    const value = roundToNearestHalf(months);
+    return sprintf(
+      n__('ValueStreamAnalytics|%{value} month', 'ValueStreamAnalytics|%{value} months', value),
+      {
+        value,
+      },
+    );
+  }
+  if (weeks) {
+    const value = roundToNearestHalf(weeks);
+    return sprintf(
+      n__('ValueStreamAnalytics|%{value} week', 'ValueStreamAnalytics|%{value} weeks', value),
+      {
+        value,
+      },
+    );
+  }
+  if (days) {
+    const value = roundToNearestHalf(days);
+    return sprintf(
+      n__('ValueStreamAnalytics|%{value} day', 'ValueStreamAnalytics|%{value} days', value),
+      {
+        value,
+      },
+    );
+  }
+  if (hours) {
+    return sprintf(
+      n__('ValueStreamAnalytics|%{value} hour', 'ValueStreamAnalytics|%{value} hours', hours),
+      {
+        value: hours,
+      },
+    );
+  }
+  if (minutes) {
+    return sprintf(
+      n__('ValueStreamAnalytics|%{value} minute', 'ValueStreamAnalytics|%{value} minutes', minutes),
+      {
+        value: minutes,
+      },
+    );
+  }
+  if (seconds) {
+    return unescape(sanitize(s__('ValueStreamAnalytics|&lt;1 minute'), { ALLOWED_TAGS: [] }));
+  }
+  return '-';
+};
+
+/**
+ * Converts a numeric utc offset in seconds to +/- hours
+ * ie -32400 => -9 hours
+ * ie -12600 => -3.5 hours
+ *
+ * @param   {number} offset UTC offset in seconds as a integer
+ * @returns {string} the + or - offset in hours, e.g. `-10`, ` 0`, `+4`
+ */
+export const formatUtcOffset = (offset) => {
+  const parsed = parseInt(offset, 10);
+  if (Number.isNaN(parsed) || parsed === 0) {
+    return ` 0`;
+  }
+  const prefix = offset > 0 ? '+' : '-';
+  return `${prefix}${Math.abs(offset / 3600)}`;
+};
+
+/**
+ * Returns formatted timezone
+ *
+ * @param   {Object} timezone item with offset and name
+ * @returns {string} the UTC timezone with the offset, e.g. `[UTC+2] Berlin, [UTC 0] London`
+ */
+export const formatTimezone = ({ offset, name }) => `[UTC${formatUtcOffset(offset)}] ${name}`;
+
+/**
+ * Returns humanized string showing date range from provided start and due dates.
+ *
+ * @param {Date} startDate
+ * @param {Date} dueDate
+ */
+export const humanTimeframe = (startDate, dueDate) => {
+  if (startDate && dueDate) {
+    return localeDateFormat.asDate.formatRange(startDate, dueDate);
+  }
+  if (startDate && !dueDate) {
+    return sprintf(__('%{startDate} – No due date'), {
+      startDate: localeDateFormat.asDate.format(startDate),
+    });
+  }
+  if (!startDate && dueDate) {
+    return sprintf(__('No start date – %{dueDate}'), {
+      dueDate: localeDateFormat.asDate.format(dueDate),
+    });
+  }
+  return '';
+};
+
+/**
+ * Formats seconds into a human readable value of elapsed time,
+ * optionally limiting it to hours.
+ * @param {Number} seconds Seconds to format
+ * @param {Boolean} limitToHours Whether or not to limit the elapsed time to be expressed in hours
+ * @return {String} Provided seconds in human readable elapsed time format
+ */
+export const formatTimeSpent = (seconds, limitToHours) => {
+  const negative = seconds < 0;
+  return (negative ? '- ' : '') + stringifyTime(parseSeconds(seconds, { limitToHours }));
 };

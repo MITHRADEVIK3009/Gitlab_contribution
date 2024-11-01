@@ -2,21 +2,31 @@ import $ from 'jquery';
 import GfmAutoCompleteEE from 'ee/gfm_auto_complete';
 import { TEST_HOST } from 'helpers/test_constants';
 import GfmAutoComplete from '~/gfm_auto_complete';
+import { setHTMLFixture, resetHTMLFixture } from 'helpers/fixtures';
+import { iterationsMock } from 'ee_jest/gfm_auto_complete/mock_data';
+import { ISSUABLE_EPIC } from '~/work_items/constants';
+
+const mockSpriteIcons = '/icons.svg';
 
 describe('GfmAutoCompleteEE', () => {
   const dataSources = {
     labels: `${TEST_HOST}/autocomplete_sources/labels`,
+    iterations: `${TEST_HOST}/autocomplete_sources/iterations`,
   };
+
   let instance;
-  const $input = $('<input type="text" />');
 
   beforeEach(() => {
-    instance = new GfmAutoCompleteEE(dataSources);
-    instance.setup($input);
+    window.gon = { sprite_icons: mockSpriteIcons };
   });
 
   it('should have enableMap', () => {
+    instance = new GfmAutoCompleteEE(dataSources);
+    instance.setup($('<input type="text" />'));
+
     expect(instance.enableMap).not.toBeNull();
+
+    instance.destroy();
   });
 
   describe('Issues.templateFunction', () => {
@@ -33,7 +43,79 @@ describe('GfmAutoCompleteEE', () => {
           title: 'Another Epic',
           reference: 'foo&42',
         }),
-      ).toBe('<li><small>foo&42</small> Another Epic</li>');
+      ).toBe('<li><small>foo&amp;42</small> Another Epic</li>');
+    });
+
+    it('should include the epic svg image when iconName is provided', () => {
+      const expectedHtml = `<li><svg class="gl-text-secondary s16 gl-mr-2"><use xlink:href="/icons.svg#epic" /></svg><small>5</small> Some Work Item Epic</li>`;
+      expect(
+        GfmAutoComplete.Issues.templateFunction({
+          id: 5,
+          title: 'Some Work Item Epic',
+          iconName: ISSUABLE_EPIC,
+        }),
+      ).toBe(expectedHtml);
+    });
+  });
+
+  describe('Iterations', () => {
+    let $textarea;
+
+    beforeEach(() => {
+      setHTMLFixture('<textarea></textarea>');
+      $textarea = $('textarea');
+      instance = new GfmAutoCompleteEE(dataSources);
+      instance.setup($textarea, { iterations: true });
+    });
+
+    afterEach(() => {
+      instance.destroy();
+      resetHTMLFixture();
+    });
+
+    const triggerDropdown = (text) => {
+      $textarea.trigger('focus').val(text).caret('pos', -1);
+      $textarea.trigger('keyup');
+
+      jest.runOnlyPendingTimers();
+    };
+
+    const getDropdownItems = () => {
+      const dropdown = document.getElementById('at-view-iterations');
+      const items = dropdown.getElementsByTagName('li');
+      return [].map.call(items, (item) => item.textContent.trim());
+    };
+
+    it("should list iterations when '/iteration *iteration:' is typed", () => {
+      instance.cachedData['*iteration:'] = [...iterationsMock];
+
+      const { id, title } = iterationsMock[0];
+      const expectedDropdownItems = [`*iteration:${id} ${title}`];
+
+      triggerDropdown('/iteration *iteration:');
+
+      expect(getDropdownItems()).toEqual(expectedDropdownItems);
+    });
+
+    describe('templateFunction', () => {
+      const { templateFunction } = GfmAutoCompleteEE.Iterations;
+
+      it('should return html with id and title', () => {
+        expect(templateFunction({ id: 42, title: 'Foobar Iteration' })).toBe(
+          '<li><small>*iteration:42</small> Foobar Iteration</li>',
+        );
+      });
+
+      it.each`
+        xssPayload                                           | escapedPayload
+        ${'<script>alert(1)</script>'}                       | ${'&lt;script&gt;alert(1)&lt;/script&gt;'}
+        ${'%3Cscript%3E alert(1) %3C%2Fscript%3E'}           | ${'&lt;script&gt; alert(1) &lt;/script&gt;'}
+        ${'%253Cscript%253E alert(1) %253C%252Fscript%253E'} | ${'&lt;script&gt; alert(1) &lt;/script&gt;'}
+      `('escapes title correctly', ({ xssPayload, escapedPayload }) => {
+        expect(templateFunction({ id: 42, title: xssPayload })).toBe(
+          `<li><small>*iteration:42</small> ${escapedPayload}</li>`,
+        );
+      });
     });
   });
 });

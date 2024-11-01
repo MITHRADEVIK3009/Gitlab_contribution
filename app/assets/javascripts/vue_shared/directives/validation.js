@@ -1,5 +1,5 @@
-import { merge } from 'lodash';
-import { s__ } from '~/locale';
+import { __ } from '~/locale';
+import { getInstanceFromDirective } from '~/lib/utils/vue3compat/get_instance_from_directive';
 
 /**
  * Validation messages will take priority based on the property order.
@@ -13,16 +13,23 @@ import { s__ } from '~/locale';
 const defaultFeedbackMap = {
   valueMissing: {
     isInvalid: (el) => el.validity?.valueMissing,
-    message: s__('Please fill out this field.'),
+    message: __('Please fill out this field.'),
   },
   urlTypeMismatch: {
     isInvalid: (el) => el.type === 'url' && el.validity?.typeMismatch,
-    message: s__('Please enter a valid URL format, ex: http://www.example.com/home'),
+    message: __('Please enter a valid URL format, ex: http://www.example.com/home'),
   },
 };
 
-const getFeedbackForElement = (feedbackMap, el) =>
-  Object.values(feedbackMap).find((f) => f.isInvalid(el))?.message || el.validationMessage;
+const getFeedbackForElement = (feedbackMap, el) => {
+  const field = Object.values(feedbackMap).find((f) => f.isInvalid(el));
+  let elMessage = null;
+  if (field) {
+    elMessage = el.getAttribute('validation-message');
+  }
+
+  return field?.message || elMessage || el.validationMessage;
+};
 
 const focusFirstInvalidInput = (e) => {
   const { target: formEl } = e;
@@ -39,35 +46,38 @@ const getInputElement = (el) => {
 
 const isEveryFieldValid = (form) => Object.values(form.fields).every(({ state }) => state === true);
 
-const createValidator = (context, feedbackMap) => ({ el, reportInvalidInput = false }) => {
-  const { form } = context;
-  const { name } = el;
+const createValidator =
+  (feedbackMap) =>
+  ({ el, form, reportInvalidInput = false }) => {
+    const { name } = el;
 
-  if (!name) {
-    if (process.env.NODE_ENV === 'development') {
-      // eslint-disable-next-line no-console
-      console.warn(
-        '[gitlab] the validation directive requires the given input to have "name" attribute',
-      );
+    if (!name) {
+      if (process.env.NODE_ENV === 'development') {
+        // eslint-disable-next-line no-console
+        console.warn(
+          '[gitlab] the validation directive requires the given input to have "name" attribute',
+        );
+      }
+      return;
     }
-    return;
-  }
 
-  const formField = form.fields[name];
-  const isValid = el.checkValidity();
+    const formField = form.fields[name];
+    const isValid = el.checkValidity();
 
-  // This makes sure we always report valid fields - this can be useful for cases where the consuming
-  // component's logic depends on certain fields being in a valid state.
-  // Invalid input, on the other hand, should only be reported once we want to display feedback to the user.
-  // (eg.: After a field has been touched and moved away from, a submit-button has been clicked, ...)
-  formField.state = reportInvalidInput ? isValid : isValid || null;
-  formField.feedback = reportInvalidInput ? getFeedbackForElement(feedbackMap, el) : '';
+    // This makes sure we always report valid fields - this can be useful for cases where the consuming
+    // component's logic depends on certain fields being in a valid state.
+    // Invalid input, on the other hand, should only be reported once we want to display feedback to the user.
+    // (eg.: After a field has been touched and moved away from, a submit-button has been clicked, ...)
+    formField.state = reportInvalidInput ? isValid : isValid || null;
+    formField.feedback = reportInvalidInput ? getFeedbackForElement(feedbackMap, el) : '';
 
-  form.state = isEveryFieldValid(form);
-};
+    // eslint-disable-next-line no-param-reassign
+    form.state = isEveryFieldValid(form);
+  };
 
 /**
  * Takes an object that allows to add or change custom feedback messages.
+ * See possibilities here: https://developer.mozilla.org/en-US/docs/Web/API/ValidityState
  *
  * The passed in object will be merged with the built-in feedback
  * so it is possible to override a built-in message.
@@ -75,7 +85,7 @@ const createValidator = (context, feedbackMap) => ({ el, reportInvalidInput = fa
  * @example
  * validate({
  *   tooLong: {
- *     check: el => el.validity.tooLong === true,
+ *     isInvalid: el => el.validity.tooLong === true,
  *     message: 'Your custom feedback'
  *   }
  * })
@@ -91,16 +101,17 @@ const createValidator = (context, feedbackMap) => ({ el, reportInvalidInput = fa
  * @returns {{ inserted: function, update: function }} validateDirective
  */
 export default function initValidation(customFeedbackMap = {}) {
-  const feedbackMap = merge(defaultFeedbackMap, customFeedbackMap);
+  const feedbackMap = { ...defaultFeedbackMap, ...customFeedbackMap };
   const elDataMap = new WeakMap();
 
   return {
-    inserted(element, binding, { context }) {
+    inserted(element, binding, vnode) {
       const { arg: showGlobalValidation } = binding;
       const el = getInputElement(element);
       const { form: formEl } = el;
+      const instance = getInstanceFromDirective({ binding, vnode });
 
-      const validate = createValidator(context, feedbackMap);
+      const validate = createValidator(feedbackMap);
       const elData = { validate, isTouched: false, isBlurred: false };
 
       elDataMap.set(el, elData);
@@ -114,7 +125,7 @@ export default function initValidation(customFeedbackMap = {}) {
       el.addEventListener('blur', function markAsBlurred({ target }) {
         if (elData.isTouched) {
           elData.isBlurred = true;
-          validate({ el: target, reportInvalidInput: true });
+          validate({ el: target, form: instance.form, reportInvalidInput: true });
           // this event handler can be removed, since the live-feedback in `update` takes over
           el.removeEventListener('blur', markAsBlurred);
         }
@@ -124,15 +135,16 @@ export default function initValidation(customFeedbackMap = {}) {
         formEl.addEventListener('submit', focusFirstInvalidInput);
       }
 
-      validate({ el, reportInvalidInput: showGlobalValidation });
+      validate({ el, form: instance.form, reportInvalidInput: showGlobalValidation });
     },
-    update(element, binding) {
+    update(element, binding, vnode) {
       const el = getInputElement(element);
       const { arg: showGlobalValidation } = binding;
       const { validate, isTouched, isBlurred } = elDataMap.get(el);
       const showValidationFeedback = showGlobalValidation || (isTouched && isBlurred);
 
-      validate({ el, reportInvalidInput: showValidationFeedback });
+      const instance = getInstanceFromDirective({ binding, vnode });
+      validate({ el, form: instance.form, reportInvalidInput: showValidationFeedback });
     },
   };
 }
@@ -142,7 +154,7 @@ export default function initValidation(customFeedbackMap = {}) {
  * @param {*} fieldValues
  * @returns formObject
  */
-const initFormField = ({ value, required = true, skipValidation = false }) => ({
+export const initFormField = ({ value, required = true, skipValidation = false }) => ({
   value,
   required,
   state: skipValidation ? true : null,

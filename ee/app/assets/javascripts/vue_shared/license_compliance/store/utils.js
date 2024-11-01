@@ -1,7 +1,7 @@
 import { groupBy } from 'lodash';
 import { LICENSE_APPROVAL_STATUS } from 'ee/vue_shared/license_compliance/constants';
-import { s__, n__, sprintf } from '~/locale';
-import { STATUS_FAILED, STATUS_NEUTRAL, STATUS_SUCCESS } from '~/reports/constants';
+import { n__, sprintf } from '~/locale';
+import { STATUS_FAILED, STATUS_NEUTRAL, STATUS_SUCCESS } from '~/ci/reports/constants';
 
 /**
  *
@@ -19,19 +19,11 @@ export const normalizeLicense = (license) => {
   };
 };
 
-export const getStatusTranslationsFromLicenseStatus = (approvalStatus) => {
-  if (approvalStatus === LICENSE_APPROVAL_STATUS.ALLOWED) {
-    return s__('LicenseCompliance|Allowed');
-  } else if (approvalStatus === LICENSE_APPROVAL_STATUS.DENIED) {
-    return s__('LicenseCompliance|Denied');
-  }
-  return '';
-};
-
 export const getIssueStatusFromLicenseStatus = (approvalStatus) => {
   if (approvalStatus === LICENSE_APPROVAL_STATUS.ALLOWED) {
     return STATUS_SUCCESS;
-  } else if (approvalStatus === LICENSE_APPROVAL_STATUS.DENIED) {
+  }
+  if (approvalStatus === LICENSE_APPROVAL_STATUS.DENIED) {
     return STATUS_FAILED;
   }
   return STATUS_NEUTRAL;

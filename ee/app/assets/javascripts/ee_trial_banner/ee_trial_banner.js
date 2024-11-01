@@ -1,12 +1,9 @@
-import Cookies from 'js-cookie';
-import { parseBoolean } from '~/lib/utils/common_utils';
+import { getCookie, setCookie, parseBoolean } from '~/lib/utils/common_utils';
 
 export default class EETrialBanner {
   constructor($trialBanner) {
     this.COOKIE_KEY = 'show_ee_trial_banner';
     this.$trialBanner = $trialBanner;
-    this.$mainNavbar = this.$trialBanner.siblings('.js-navbar-gitlab');
-    this.$secondaryNavbar = this.$mainNavbar.siblings('.js-page-with-sidebar');
 
     this.licenseExpiresOn = new Date(this.$trialBanner.data('licenseExpiry'));
   }
@@ -55,56 +52,40 @@ export default class EETrialBanner {
     const today = new Date();
 
     // Check if Cookie is defined
-    if (!Cookies.get(this.COOKIE_KEY)) {
+    if (!getCookie(this.COOKIE_KEY)) {
       // Cookie was not defined, let's define with default value
 
       // Check if License is yet to expire
       if (today < this.licenseExpiresOn) {
         // License has not expired yet, we show initial banner of 7 days
         // with cookie set to validity same as license expiry
-        Cookies.set(this.COOKIE_KEY, 'true', { expires: this.licenseExpiresOn });
+        setCookie(this.COOKIE_KEY, 'true', { expires: this.licenseExpiresOn });
       } else {
         // License is already expired so we show final Banner with cookie set to 20 years validity.
-        Cookies.set(this.COOKIE_KEY, 'true', { expires: 7300 });
+        setCookie(this.COOKIE_KEY, 'true', { expires: 7300 });
       }
 
       this.toggleBanner(true);
     } else {
       // Cookie was defined, let's read value and show/hide banner
-      this.toggleBanner(parseBoolean(Cookies.get(this.COOKIE_KEY)));
-    }
-  }
-
-  toggleMainNavbarMargin(state) {
-    if (this.$mainNavbar.length) {
-      this.$mainNavbar.toggleClass('has-trial-banner', state);
-    }
-  }
-
-  toggleSecondaryNavbarMargin(state) {
-    if (this.$secondaryNavbar.length) {
-      this.$secondaryNavbar.toggleClass('has-trial-banner', state);
+      this.toggleBanner(parseBoolean(getCookie(this.COOKIE_KEY)));
     }
   }
 
   toggleBanner(state) {
     this.$trialBanner.toggleClass('hidden', !state);
-    this.toggleMainNavbarMargin(state);
-    this.toggleSecondaryNavbarMargin(state);
   }
 
   handleTrialBannerDismiss(element) {
-    // Check if a close button was clicked inside the parent element
-    if (!element.classList.contains('js-close')) {
+    // Check if a close button or an element inside it was clicked inside the parent alert component
+    if (!element.closest('.js-close')) {
       return;
     }
 
     // A closed button has been clicked, dismiss the banner and handle setting the cookie
     this.toggleBanner(false);
-    this.toggleMainNavbarMargin(false);
-    this.toggleSecondaryNavbarMargin(false);
-    if (Cookies.get(this.COOKIE_KEY)) {
-      Cookies.set(this.COOKIE_KEY, 'false');
+    if (getCookie(this.COOKIE_KEY)) {
+      setCookie(this.COOKIE_KEY, 'false');
     }
   }
 }

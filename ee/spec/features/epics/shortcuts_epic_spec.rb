@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Epic shortcuts', :js do
+RSpec.describe 'Epic shortcuts', :js, feature_category: :portfolio_management do
   let(:user) { create(:user) }
   let(:group) { create(:group, :public) }
   let(:label) { create(:group_label, group: group, title: 'bug') }
@@ -20,17 +20,21 @@ RSpec.describe 'Epic shortcuts', :js do
 
   before do
     group.add_developer(user)
+    stub_feature_flags(namespace_level_work_items: false, work_item_epics: false)
     stub_licensed_features(epics: true)
     sign_in(user)
 
     visit group_epic_path(group, epic)
+
+    # Ensure that the shortcuts code has initialized
+    find('.js-awards-block')
   end
 
   describe 'pressing "l"' do
     it "opens labels dropdown for editing" do
       find('body').native.send_key('l')
 
-      expect(find('.js-labels-block')).to have_selector('.labels-select-dropdown-contents')
+      expect(find('.js-labels-block')).to have_selector('[data-testid="labels-select-dropdown-contents"]')
     end
   end
 
@@ -38,14 +42,21 @@ RSpec.describe 'Epic shortcuts', :js do
     before do
       create(:note, noteable: epic, note: note_text)
       visit group_epic_path(group, epic)
-      wait_for_requests
+
+      # Wait again for shortcuts code to be initialize
+      find('.js-awards-block')
     end
 
     it "quotes the selected text", quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/11057' do
-      select_element('.note-text')
+      # This functionality now requires that the reply component has already been opened.
+      click_on('Reply to comment')
+
+      note = find('.note-body')
+      highlight_content(note)
+
       find('body').native.send_key('r')
 
-      expect(find('.js-main-target-form .js-vue-comment-form').value).to include(note_text)
+      expect(page).to have_field('note_note', with: "> #{note_text}\n\n", type: 'textarea')
     end
   end
 

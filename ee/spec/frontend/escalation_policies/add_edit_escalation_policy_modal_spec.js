@@ -1,38 +1,58 @@
 import { GlModal, GlAlert } from '@gitlab/ui';
 import { shallowMount } from '@vue/test-utils';
 import { cloneDeep } from 'lodash';
+import Vue, { nextTick } from 'vue';
+import VueApollo from 'vue-apollo';
 import AddEscalationPolicyForm from 'ee/escalation_policies/components/add_edit_escalation_policy_form.vue';
 import AddEscalationPolicyModal, {
   i18n,
 } from 'ee/escalation_policies/components/add_edit_escalation_policy_modal.vue';
-
 import {
   addEscalationPolicyModalId,
   editEscalationPolicyModalId,
+  EMAIL_ONCALL_SCHEDULE_USER,
 } from 'ee/escalation_policies/constants';
 import createEscalationPolicyMutation from 'ee/escalation_policies/graphql/mutations/create_escalation_policy.mutation.graphql';
 import updateEscalationPolicyMutation from 'ee/escalation_policies/graphql/mutations/update_escalation_policy.mutation.graphql';
+import { stubComponent } from 'helpers/stub_component';
+import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import mockPolicies from './mocks/mockPolicies.json';
 
 describe('AddEditsEscalationPolicyModal', () => {
   let wrapper;
+  let requestHandlers;
   const projectPath = 'group/project';
-  const mockHideModal = jest.fn();
-  const mutate = jest.fn();
+  const modalHideSpy = jest.fn();
   const mockEscalationPolicy = cloneDeep(mockPolicies[0]);
   const updatedName = 'Policy name';
   const updatedDescription = 'Policy description';
   const updatedRules = [{ status: 'RESOLVED', elapsedTimeMinutes: 1, oncallScheduleIid: 1 }];
   const serializedRules = [{ status: 'RESOLVED', elapsedTimeSeconds: 60, oncallScheduleIid: 1 }];
 
-  const createComponent = ({ escalationPolicy, isEditMode = false, modalId, data } = {}) => {
+  const defaultHandlers = {
+    createEscalationPolicyHandler: jest.fn().mockResolvedValue({}),
+    updateEscalationPolicyHandler: jest.fn().mockResolvedValue({}),
+  };
+
+  const createMockApolloProvider = (handlers) => {
+    Vue.use(VueApollo);
+    requestHandlers = handlers;
+
+    return createMockApollo([
+      [createEscalationPolicyMutation, handlers.createEscalationPolicyHandler],
+      [updateEscalationPolicyMutation, handlers.updateEscalationPolicyHandler],
+    ]);
+  };
+
+  const createComponent = ({
+    escalationPolicy,
+    isEditMode = false,
+    modalId,
+    handlers = defaultHandlers,
+  } = {}) => {
     wrapper = shallowMount(AddEscalationPolicyModal, {
-      data() {
-        return {
-          ...data,
-        };
-      },
+      apolloProvider: createMockApolloProvider(handlers),
       propsData: {
         escalationPolicy,
         isEditMode,
@@ -41,19 +61,15 @@ describe('AddEditsEscalationPolicyModal', () => {
       provide: {
         projectPath,
       },
-      mocks: {
-        $apollo: {
-          mutate,
-        },
+      stubs: {
+        GlModal: stubComponent(GlModal, {
+          methods: {
+            hide: modalHideSpy,
+          },
+        }),
       },
     });
-
-    wrapper.vm.$refs.addUpdateEscalationPolicyModal.hide = mockHideModal;
   };
-
-  afterEach(() => {
-    wrapper.destroy();
-  });
 
   const findModal = () => wrapper.findComponent(GlModal);
   const findEscalationPolicyForm = () => wrapper.findComponent(AddEscalationPolicyForm);
@@ -89,28 +105,21 @@ describe('AddEditsEscalationPolicyModal', () => {
     });
 
     it('makes a request with form data to create an escalation policy', () => {
-      mutate.mockResolvedValueOnce({});
       updateForm();
       findModal().vm.$emit('primary', { preventDefault: jest.fn() });
-      expect(mutate).toHaveBeenCalledWith(
-        expect.objectContaining({
-          mutation: createEscalationPolicyMutation,
-          variables: {
-            input: {
-              projectPath,
-              name: updatedName,
-              description: updatedDescription,
-              rules: serializedRules,
-            },
-          },
-          update: expect.any(Function),
-        }),
-      );
+      expect(requestHandlers.createEscalationPolicyHandler).toHaveBeenCalledWith({
+        input: {
+          projectPath,
+          name: updatedName,
+          description: updatedDescription,
+          rules: serializedRules,
+        },
+      });
     });
 
     it('clears the form on modal cancel', async () => {
       updateForm();
-      await wrapper.vm.$nextTick();
+      await nextTick();
       expect(findEscalationPolicyForm().props('form')).toMatchObject({
         name: updatedName,
         description: updatedDescription,
@@ -118,7 +127,7 @@ describe('AddEditsEscalationPolicyModal', () => {
       });
 
       findModal().vm.$emit('canceled', { preventDefault: jest.fn() });
-      await wrapper.vm.$nextTick();
+      await nextTick();
       expect(findEscalationPolicyForm().props('form')).toMatchObject({
         name: '',
         description: '',
@@ -129,18 +138,18 @@ describe('AddEditsEscalationPolicyModal', () => {
     it('clears the validation state on modal cancel', async () => {
       const form = findEscalationPolicyForm();
       const getNameValidationState = () => form.props('validationState').name;
-      expect(getNameValidationState()).toBe(null);
+      expect(getNameValidationState()).toBe(false);
 
       form.vm.$emit('update-escalation-policy-form', {
         field: 'name',
         value: '',
       });
-      await wrapper.vm.$nextTick();
+      await nextTick();
       expect(getNameValidationState()).toBe(false);
 
       findModal().vm.$emit('canceled', { preventDefault: jest.fn() });
-      await wrapper.vm.$nextTick();
-      expect(getNameValidationState()).toBe(null);
+      await nextTick();
+      expect(getNameValidationState()).toBe(false);
     });
   });
 
@@ -160,28 +169,21 @@ describe('AddEditsEscalationPolicyModal', () => {
     });
 
     it('makes a request with form data to update an escalation policy', () => {
-      mutate.mockResolvedValueOnce({});
       updateForm();
       findModal().vm.$emit('primary', { preventDefault: jest.fn() });
-      expect(mutate).toHaveBeenCalledWith(
-        expect.objectContaining({
-          mutation: updateEscalationPolicyMutation,
-          variables: {
-            input: {
-              name: updatedName,
-              description: updatedDescription,
-              rules: serializedRules,
-              id: mockEscalationPolicy.id,
-            },
-          },
-          update: expect.any(Function),
-        }),
-      );
+      expect(requestHandlers.updateEscalationPolicyHandler).toHaveBeenCalledWith({
+        input: {
+          name: updatedName,
+          description: updatedDescription,
+          rules: serializedRules,
+          id: mockEscalationPolicy.id,
+        },
+      });
     });
 
     it('clears the form on modal cancel', async () => {
       updateForm();
-      await wrapper.vm.$nextTick();
+      await nextTick();
       const getForm = () => findEscalationPolicyForm().props('form');
       expect(getForm()).toMatchObject({
         name: updatedName,
@@ -192,7 +194,7 @@ describe('AddEditsEscalationPolicyModal', () => {
       findModal().vm.$emit('canceled', { preventDefault: jest.fn() });
       const { name, description, rules } = mockEscalationPolicy;
 
-      await wrapper.vm.$nextTick();
+      await nextTick();
 
       expect(getForm()).toMatchObject({
         name,
@@ -204,42 +206,60 @@ describe('AddEditsEscalationPolicyModal', () => {
     it('clears the validation state on modal cancel', async () => {
       const form = findEscalationPolicyForm();
       const getNameValidationState = () => form.props('validationState').name;
-      expect(getNameValidationState()).toBe(null);
+      expect(getNameValidationState()).toBe(true);
 
-      expect(wrapper.vm.validationState.name).toBe(null);
+      expect(findEscalationPolicyForm().props('validationState').name).toBe(true);
 
       form.vm.$emit('update-escalation-policy-form', {
         field: 'name',
         value: '',
       });
-      await wrapper.vm.$nextTick();
+      await nextTick();
       expect(getNameValidationState()).toBe(false);
 
       findModal().vm.$emit('canceled', { preventDefault: jest.fn() });
-      await wrapper.vm.$nextTick();
-      expect(getNameValidationState()).toBe(null);
+      await nextTick();
+      expect(getNameValidationState()).toBe(true);
     });
   });
 
   describe('Create/update success/failure', () => {
-    beforeEach(() => {
-      createComponent({ modalId: addEscalationPolicyModalId });
-    });
-
     it('hides the modal on successful policy creation', async () => {
-      mutate.mockResolvedValueOnce({ data: { escalationPolicyCreate: { errors: [] } } });
+      createComponent({
+        modalId: addEscalationPolicyModalId,
+        handlers: {
+          ...defaultHandlers,
+          createEscalationPolicyHandler: jest.fn().mockResolvedValue({
+            data: {
+              escalationPolicyCreate: { escalationPolicy: mockEscalationPolicy, errors: [] },
+            },
+          }),
+        },
+      });
+
       findModal().vm.$emit('primary', { preventDefault: jest.fn() });
       await waitForPromises();
-      expect(mockHideModal).toHaveBeenCalled();
+
+      expect(requestHandlers.createEscalationPolicyHandler).toHaveBeenCalled();
+      expect(findModal().props('visible')).toBe(false);
     });
 
     it("doesn't hide a modal and shows error alert on creation failure", async () => {
       const error = 'some error';
-      mutate.mockResolvedValueOnce({ data: { escalationPolicyCreate: { errors: [error] } } });
+      createComponent({
+        modalId: addEscalationPolicyModalId,
+        handlers: {
+          ...defaultHandlers,
+          createEscalationPolicyHandler: jest
+            .fn()
+            .mockResolvedValue({ data: { escalationPolicyCreate: { errors: [error] } } }),
+        },
+      });
+
       findModal().vm.$emit('primary', { preventDefault: jest.fn() });
       await waitForPromises();
       const alert = findAlert();
-      expect(mockHideModal).not.toHaveBeenCalled();
+      expect(modalHideSpy).not.toHaveBeenCalled();
       expect(alert.exists()).toBe(true);
       expect(alert.text()).toContain(error);
     });
@@ -255,8 +275,8 @@ describe('AddEditsEscalationPolicyModal', () => {
         field: 'name',
         value: '',
       });
-      await wrapper.vm.$nextTick();
-      expect(findModal().props('actionPrimary').attributes).toContainEqual({ disabled: true });
+      await nextTick();
+      expect(findModal().props('actionPrimary').attributes.disabled).toBe(true);
     });
 
     it('should enable primary button when form is valid', async () => {
@@ -267,10 +287,17 @@ describe('AddEditsEscalationPolicyModal', () => {
       });
       form.vm.$emit('update-escalation-policy-form', {
         field: 'rules',
-        value: [{ status: 'RESOLVED', elapsedTimeMinutes: 1, oncallScheduleIid: 1 }],
+        value: [
+          {
+            status: 'RESOLVED',
+            elapsedTimeMinutes: 1,
+            action: EMAIL_ONCALL_SCHEDULE_USER,
+            oncallScheduleIid: 1,
+          },
+        ],
       });
-      await wrapper.vm.$nextTick();
-      expect(findModal().props('actionPrimary').attributes).toContainEqual({ disabled: false });
+      await nextTick();
+      expect(findModal().props('actionPrimary').attributes.disabled).toBe(false);
     });
   });
 });

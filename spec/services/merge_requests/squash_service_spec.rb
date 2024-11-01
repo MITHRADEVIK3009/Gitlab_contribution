@@ -2,34 +2,41 @@
 
 require 'spec_helper'
 
-RSpec.describe MergeRequests::SquashService do
-  include GitHelpers
+RSpec.describe MergeRequests::SquashService, feature_category: :source_code_management do
+  let_it_be(:project) { create(:project, :repository) }
+  let_it_be(:user) { project.first_owner }
 
-  let(:service) { described_class.new(project: project, current_user: user, params: { merge_request: merge_request }) }
-  let(:user) { project.owner }
-  let(:project) { create(:project, :repository) }
+  let(:service) { described_class.new(merge_request: merge_request, current_user: user, commit_message: commit_message) }
+  let(:commit_message) { nil }
   let(:repository) { project.repository.raw }
   let(:log_error) { "Failed to squash merge request #{merge_request.to_reference(full: true)}:" }
+
   let(:squash_dir_path) do
     File.join(Gitlab.config.shared.path, 'tmp/squash', repository.gl_repository, merge_request.id.to_s)
   end
 
-  let(:merge_request_with_one_commit) do
-    create(:merge_request,
-           source_branch: 'feature', source_project: project,
-           target_branch: 'master', target_project: project)
+  let_it_be(:merge_request_with_one_commit) do
+    create(
+      :merge_request,
+      source_branch: 'feature', source_project: project,
+      target_branch: 'master', target_project: project
+    )
   end
 
-  let(:merge_request_with_only_new_files) do
-    create(:merge_request,
-           source_branch: 'video', source_project: project,
-           target_branch: 'master', target_project: project)
+  let_it_be(:merge_request_with_only_new_files) do
+    create(
+      :merge_request,
+      source_branch: 'video', source_project: project,
+      target_branch: 'master', target_project: project
+    )
   end
 
-  let(:merge_request_with_large_files) do
-    create(:merge_request,
-           source_branch: 'squash-large-files', source_project: project,
-           target_branch: 'master', target_project: project)
+  let_it_be(:merge_request_with_large_files) do
+    create(
+      :merge_request,
+      source_branch: 'squash-large-files', source_project: project,
+      target_branch: 'master', target_project: project
+    )
   end
 
   shared_examples 'the squash succeeds' do
@@ -55,22 +62,46 @@ RSpec.describe MergeRequests::SquashService do
         expect(merge_request).to receive(:commits_count).at_least(:once).and_return(1)
       end
 
-      it 'will skip performing the squash, as the outcome would be the same' do
-        expect(merge_request.target_project.repository).not_to receive(:squash)
-
-        service.execute
-      end
-
-      it 'will still perform the squash when a custom squash commit message has been provided' do
-        service = described_class.new(project: project, current_user: user, params: { merge_request: merge_request, squash_commit_message: 'A custom commit message' })
-
+      it 'will still perform the squash' do
         expect(merge_request.target_project.repository).to receive(:squash).and_return('sha')
 
         service.execute
       end
+
+      context 'when squash message matches commit message' do
+        let(:commit_message) { merge_request.first_commit.safe_message }
+
+        it 'returns that commit SHA' do
+          result = service.execute
+
+          expect(result).to match(status: :success, squash_sha: merge_request.diff_head_sha)
+        end
+
+        it 'does not perform any git actions' do
+          expect(repository).not_to receive(:squash)
+
+          service.execute
+        end
+      end
+
+      context 'when squash message matches commit message but without trailing new line' do
+        let(:commit_message) { merge_request.first_commit.safe_message.strip }
+
+        it 'returns that commit SHA' do
+          result = service.execute
+
+          expect(result).to match(status: :success, squash_sha: merge_request.diff_head_sha)
+        end
+
+        it 'does not perform any git actions' do
+          expect(repository).not_to receive(:squash)
+
+          service.execute
+        end
+      end
     end
 
-    context 'the squashed commit' do
+    describe 'the squashed commit' do
       let(:squash_sha) { service.execute[:squash_sha] }
       let(:squash_commit) { project.repository.commit(squash_sha) }
 
@@ -85,11 +116,10 @@ RSpec.describe MergeRequests::SquashService do
       end
 
       it 'has the same diff as the merge request, but a different SHA' do
-        rugged = rugged_repo(project.repository)
-        mr_diff = rugged.diff(merge_request.diff_base_sha, merge_request.diff_head_sha)
-        squash_diff = rugged.diff(merge_request.diff_start_sha, squash_sha)
+        mr_diff = project.repository.diff(merge_request.diff_base_sha, merge_request.diff_head_sha)
+        squash_diff = project.repository.diff(merge_request.diff_start_sha, squash_sha)
 
-        expect(squash_diff.patch.length).to eq(mr_diff.patch.length)
+        expect(squash_diff.size).to eq(mr_diff.size)
         expect(squash_commit.sha).not_to eq(merge_request.diff_head_sha)
       end
 
@@ -98,7 +128,7 @@ RSpec.describe MergeRequests::SquashService do
       end
 
       context 'if a message was provided' do
-        let(:service) { described_class.new(project: project, current_user: user, params: { merge_request: merge_request, squash_commit_message: message }) }
+        let(:commit_message) { message }
         let(:message) { 'My custom message' }
         let(:squash_sha) { service.execute[:squash_sha] }
 
@@ -113,17 +143,7 @@ RSpec.describe MergeRequests::SquashService do
     context 'when there is only one commit in the merge request' do
       let(:merge_request) { merge_request_with_one_commit }
 
-      it 'returns that commit SHA' do
-        result = service.execute
-
-        expect(result).to match(status: :success, squash_sha: merge_request.diff_head_sha)
-      end
-
-      it 'does not perform any git actions' do
-        expect(repository).not_to receive(:popen)
-
-        service.execute
-      end
+      include_examples 'the squash succeeds'
     end
 
     context 'when squashing only new files' do
@@ -154,7 +174,7 @@ RSpec.describe MergeRequests::SquashService do
       it 'raises a squash error' do
         expect(service.execute).to match(
           status: :error,
-          message: a_string_including('does not allow squashing commits when merge requests are accepted'))
+          message: a_string_including('allow you to squash commits when merging'))
       end
     end
 
@@ -174,7 +194,7 @@ RSpec.describe MergeRequests::SquashService do
       include_examples 'the squash succeeds'
     end
 
-    context 'git errors' do
+    describe 'git errors' do
       let(:merge_request) { merge_request_with_only_new_files }
       let(:error) { 'A test error' }
 
@@ -191,24 +211,7 @@ RSpec.describe MergeRequests::SquashService do
         end
 
         it 'returns an error' do
-          expect(service.execute).to match(status: :error, message: a_string_including('squash'))
-        end
-      end
-
-      context 'with an error in squash in progress check' do
-        before do
-          allow(repository).to receive(:squash_in_progress?)
-            .and_raise(Gitlab::Git::Repository::GitError, error)
-        end
-
-        it 'logs the stage and output' do
-          expect(service).to receive(:log_error).with(exception: an_instance_of(Gitlab::Git::Repository::GitError), message: 'Failed to check squash in progress')
-
-          service.execute
-        end
-
-        it 'returns an error' do
-          expect(service.execute).to match(status: :error, message: 'An error occurred while checking whether another squash is in progress.')
+          expect(service.execute).to match(status: :error, message: a_string_including('Squash'))
         end
       end
     end
@@ -225,17 +228,19 @@ RSpec.describe MergeRequests::SquashService do
       it 'logs the error' do
         expect(service).to receive(:log_error).with(exception: exception, message: 'Failed to squash merge request').and_call_original
         expect(Gitlab::ErrorTracking).to receive(:track_exception).with(exception,
-          class: described_class.to_s,
-          merge_request: merge_request_ref,
-          merge_request_id: merge_request.id,
-          message: 'Failed to squash merge request',
-          save_message_on_model: false).and_call_original
+          {
+            class: described_class.to_s,
+            merge_request: merge_request_ref,
+            merge_request_id: merge_request.id,
+            message: 'Failed to squash merge request',
+            save_message_on_model: false
+          }).and_call_original
 
         service.execute
       end
 
       it 'returns an error' do
-        expect(service.execute).to match(status: :error, message: a_string_including('squash'))
+        expect(service.execute).to match(status: :error, message: a_string_including('Squash'))
       end
 
       it 'cleans up the temporary directory' do

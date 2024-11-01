@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe EE::Gitlab::Checks::PushRules::BranchCheck do
+RSpec.describe EE::Gitlab::Checks::PushRules::BranchCheck, feature_category: :source_code_management do
   include_context 'push rules checks context'
 
   describe '#validate!' do
@@ -10,9 +10,10 @@ RSpec.describe EE::Gitlab::Checks::PushRules::BranchCheck do
     let(:ref) { 'refs/heads/a-branch-that-is-not-allowed' }
 
     it_behaves_like 'check ignored when push rule unlicensed'
+    it_behaves_like 'use predefined push rules'
 
     it 'rejects the branch that is not allowed' do
-      expect { subject.validate! }.to raise_error(Gitlab::GitAccess::ForbiddenError, "Branch name does not follow the pattern '^(w*)$'")
+      expect { subject.validate! }.to raise_error(Gitlab::GitAccess::ForbiddenError, "Branch name 'a-branch-that-is-not-allowed' does not follow the pattern '^(w*)$'")
     end
 
     it 'returns an error if the regex is invalid' do
@@ -31,11 +32,11 @@ RSpec.describe EE::Gitlab::Checks::PushRules::BranchCheck do
 
     context 'when no commits are present' do
       before do
-        allow(project.repository).to receive(:new_commits) { [] }
+        allow(project.repository).to receive(:new_commits).and_return([])
       end
 
       it 'rejects the branch that is not allowed' do
-        expect { subject.validate! }.to raise_error(Gitlab::GitAccess::ForbiddenError, "Branch name does not follow the pattern '^(w*)$'")
+        expect { subject.validate! }.to raise_error(Gitlab::GitAccess::ForbiddenError, "Branch name 'a-branch-that-is-not-allowed' does not follow the pattern '^(w*)$'")
       end
     end
 

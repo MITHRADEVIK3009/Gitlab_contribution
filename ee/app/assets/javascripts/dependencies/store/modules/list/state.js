@@ -1,20 +1,23 @@
-import { FILTER, REPORT_STATUS, SORT_ORDER } from './constants';
+import { FILTER } from './constants';
 
 export default () => ({
   endpoint: '',
+  exportEndpoint: '',
+  vulnerabilityInfo: {},
+  vulnerabilityItemsLoading: [],
+  fetchingInProgress: false,
   initialized: false,
   isLoading: false,
   errorLoading: false,
   dependencies: [],
+  namespaceType: '',
   pageInfo: {
     total: 0,
   },
-  reportInfo: {
-    status: REPORT_STATUS.ok,
-    jobPath: '',
-    generatedAt: '',
-  },
   filter: FILTER.all,
-  sortField: 'severity',
-  sortOrder: SORT_ORDER.descending,
+  searchFilterParameters: {},
+  sortField: null,
+  sortOrder: null,
+  licenses: [],
+  fetchingLicensesInProgress: false,
 });

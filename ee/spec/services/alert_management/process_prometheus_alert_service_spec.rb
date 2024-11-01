@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe AlertManagement::ProcessPrometheusAlertService do
+RSpec.describe AlertManagement::ProcessPrometheusAlertService, feature_category: :incident_management do
   let_it_be(:project, refind: true) { create(:project) }
 
   describe '#execute' do
@@ -21,49 +21,70 @@ RSpec.describe AlertManagement::ProcessPrometheusAlertService do
         {
           'status' => 'firing',
           'labels' => { 'alertname' => 'GitalyFileServerDown' },
-          'annotations' => { 'title' => title },
+          'annotations' => { 'title' => title, 'alt_title' => "alt-#{title}" },
           'startsAt' => starts_at,
           'endsAt' => '2020-04-27T10:20:22.265949279Z',
           'generatorURL' => 'http://8d467bd4607a:9090/graph?g0.expr=vector%281%29&g0.tab=1'
         }
       end
 
-      context 'with on-call schedule' do
-        let_it_be(:schedule) { create(:incident_management_oncall_schedule, project: project) }
-        let_it_be(:rotation) { create(:incident_management_oncall_rotation, schedule: schedule) }
-        let_it_be(:participant) { create(:incident_management_oncall_participant, :with_developer_access, rotation: rotation) }
+      it_behaves_like 'does not create or delete any escalations'
 
-        let(:users) { [participant.user] }
+      context 'with escalation policies feature enabled' do
+        let_it_be(:policy) { create(:incident_management_escalation_policy, project: project) }
 
         before do
-          stub_licensed_features(oncall_schedules: project)
+          stub_licensed_features(oncall_schedules: true, escalation_policies: true)
         end
 
-        include_examples 'oncall users are correctly notified of firing alert'
+        include_examples 'creates an escalation'
 
-        context 'with resolving payload' do
-          let(:payload) { raw_payload.merge('status' => 'resolved') }
+        context 'with an existing alert' do
+          let!(:target) { create(:alert_management_alert, :from_payload, project: project, payload: payload, fingerprint: gitlab_fingerprint) }
+          let!(:pending_escalation) { create(:incident_management_pending_alert_escalation, alert: target) }
 
-          include_examples 'oncall users are correctly notified of recovery alert'
-        end
+          it_behaves_like 'does not create or delete any escalations'
 
-        context 'with escalation policies ready' do
-          let_it_be(:project) { schedule.project }
-          let_it_be(:policy) { create(:incident_management_escalation_policy, project: project) }
-
-          before do
-            stub_licensed_features(oncall_schedules: true, escalation_policies: true)
-          end
-
-          it_behaves_like 'does not send on-call notification'
-          include_examples 'creates an escalation', 1
-
-          context 'existing alert is now resolved' do
+          context 'with resolving payload' do
             let(:payload) { raw_payload.merge('status' => 'resolved') }
-            let!(:target) { create(:alert_management_alert, :from_payload, project: project, payload: payload, fingerprint: gitlab_fingerprint) }
-            let!(:pending_escalation) { create(:incident_management_pending_alert_escalation, alert: target) }
 
             include_examples "deletes the target's escalations"
+          end
+        end
+      end
+
+      context 'with HTTP integration provided' do
+        let_it_be(:payload_example) { { 'annotations' => { 'alt_title' => 'alt-title' } } }
+        let_it_be(:payload_attribute_mapping) do
+          { 'title' => { 'path' => %w[annotations alt_title], 'type' => 'string' } }
+        end
+
+        let_it_be(:integration) do
+          create(
+            :alert_management_prometheus_integration,
+            project: project,
+            payload_attribute_mapping: payload_attribute_mapping,
+            payload_example: payload_example
+          )
+        end
+
+        let(:service) { described_class.new(project, payload, integration: integration) }
+
+        it 'ignores the custom mapping' do
+          execute
+
+          expect(AlertManagement::Alert.last!.title).to eq(title)
+        end
+
+        context 'with custom mappings feature enabled' do
+          before do
+            stub_licensed_features(multiple_alert_http_integrations: true)
+          end
+
+          it 'respects the custom mapping' do
+            execute
+
+            expect(AlertManagement::Alert.last!.title).to eq("alt-#{title}")
           end
         end
       end

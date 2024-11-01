@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 require 'spec_helper'
 
-RSpec.describe Admin::Geo::NodesController do
+RSpec.describe Admin::Geo::NodesController, :geo, feature_category: :geo_replication do
   shared_examples 'unlicensed geo action' do
     it 'redirects to the 403 page' do
       expect(response).to have_gitlab_http_status(:forbidden)
@@ -46,7 +46,9 @@ RSpec.describe Admin::Geo::NodesController do
 
       it 'does not show license alert' do
         expect(response).to render_template(partial: '_license_alert')
-        expect(response.body).not_to include('Geo is only available for users who have at least a Premium license.')
+        expect(response.body).not_to include(
+          'Geo is only available for users who have at least a Premium subscription.'
+        )
       end
     end
 
@@ -58,7 +60,7 @@ RSpec.describe Admin::Geo::NodesController do
 
       it 'does show license alert' do
         expect(response).to render_template(partial: '_license_alert')
-        expect(response.body).to include('Geo is only available for users who have at least a Premium license.')
+        expect(response.body).to include('Geo is only available for users who have at least a Premium subscription.')
       end
 
       it 'does not redirects to the 403 page' do
@@ -76,7 +78,7 @@ RSpec.describe Admin::Geo::NodesController do
 
     context 'without add-on license' do
       before do
-        allow(Gitlab::Geo).to receive(:license_allows?) { false }
+        allow(Gitlab::Geo).to receive(:license_allows?).and_return(false)
         go
       end
 
@@ -89,7 +91,9 @@ RSpec.describe Admin::Geo::NodesController do
       end
 
       it 'delegates the create of the Geo node to Geo::NodeCreateService' do
-        expect_any_instance_of(Geo::NodeCreateService).to receive(:execute).once.and_call_original
+        expect_next_instance_of(Geo::NodeCreateService) do |instance|
+          expect(instance).to receive(:execute).once.and_call_original
+        end
 
         go
       end
@@ -113,7 +117,7 @@ RSpec.describe Admin::Geo::NodesController do
 
     context 'without add-on license' do
       before do
-        allow(Gitlab::Geo).to receive(:license_allows?) { false }
+        allow(Gitlab::Geo).to receive(:license_allows?).and_return(false)
         go
       end
 
@@ -135,7 +139,9 @@ RSpec.describe Admin::Geo::NodesController do
       end
 
       it 'delegates the update of the Geo node to Geo::NodeUpdateService' do
-        expect_any_instance_of(Geo::NodeUpdateService).to receive(:execute).once
+        expect_next_instance_of(Geo::NodeUpdateService) do |instance|
+          expect(instance).to receive(:execute).once
+        end
 
         go
       end

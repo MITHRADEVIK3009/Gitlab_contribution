@@ -3,7 +3,7 @@
 class SitemapController < ApplicationController
   skip_before_action :authenticate_user!
 
-  feature_category :metrics
+  feature_category :not_owned # rubocop:todo Gitlab/AvoidFeatureCategoryNotOwned
 
   def show
     return render_404 unless Gitlab.com?
@@ -18,7 +18,7 @@ class SitemapController < ApplicationController
                      xml_error(response.message)
                    end
 
-        render inline: xml_data
+        render xml: xml_data
       end
     end
   end

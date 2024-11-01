@@ -1,6 +1,5 @@
 <script>
 import { GlModal } from '@gitlab/ui';
-import { mapGetters } from 'vuex';
 
 import { __ } from '~/locale';
 
@@ -8,23 +7,12 @@ export default {
   components: {
     GlModal,
   },
-  computed: {
-    ...mapGetters(['isDisabled']),
-    primaryProps() {
-      return {
-        text: __('Reset'),
-        attributes: [
-          { variant: 'warning' },
-          { category: 'primary' },
-          { disabled: this.isDisabled },
-        ],
-      };
-    },
-    cancelProps() {
-      return {
-        text: __('Cancel'),
-      };
-    },
+  primaryProps: {
+    text: __('Reset'),
+    attributes: { variant: 'danger', category: 'primary' },
+  },
+  cancelProps: {
+    text: __('Cancel'),
   },
   methods: {
     onReset() {
@@ -39,8 +27,8 @@ export default {
     modal-id="confirmResetIntegration"
     size="sm"
     :title="s__('Integrations|Reset integration?')"
-    :action-primary="primaryProps"
-    :action-cancel="cancelProps"
+    :action-primary="$options.primaryProps"
+    :action-cancel="$options.cancelProps"
     @primary="onReset"
   >
     <p>

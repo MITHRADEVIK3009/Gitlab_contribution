@@ -8,81 +8,118 @@ module EE
   module Ci::JobArtifact
     include ::Gitlab::Utils::StrongMemoize
     extend ActiveSupport::Concern
-
-    SECURITY_REPORT_FILE_TYPES = %w[sast secret_detection dependency_scanning container_scanning cluster_image_scanning dast coverage_fuzzing api_fuzzing].freeze
+    extend ::Gitlab::Utils::Override
 
     prepended do
-      # After destroy callbacks are often skipped because of FastDestroyAll.
-      # All destroy callbacks should be implemented in `Ci::JobArtifacts::DestroyBatchService`
-      # See https://gitlab.com/gitlab-org/gitlab/-/issues/297472
-      after_destroy :log_geo_deleted_event
+      include ::Geo::ReplicableModel
+      include ::Geo::VerifiableModel
 
-      LICENSE_SCANNING_REPORT_FILE_TYPES = %w[license_scanning].freeze
-      DEPENDENCY_LIST_REPORT_FILE_TYPES = %w[dependency_scanning].freeze
-      METRICS_REPORT_FILE_TYPES = %w[metrics].freeze
-      CONTAINER_SCANNING_REPORT_TYPES = %w[container_scanning].freeze
-      CLUSTER_IMAGE_SCANNING_REPORT_TYPES = %w[cluster_image_scanning].freeze
-      DAST_REPORT_TYPES = %w[dast].freeze
-      REQUIREMENTS_REPORT_FILE_TYPES = %w[requirements].freeze
-      COVERAGE_FUZZING_REPORT_TYPES = %w[coverage_fuzzing].freeze
-      API_FUZZING_REPORT_TYPES = %w[api_fuzzing].freeze
-      BROWSER_PERFORMANCE_REPORT_FILE_TYPES = %w[browser_performance performance].freeze
+      delegate(*::Geo::VerificationState::VERIFICATION_METHODS, to: :job_artifact_state)
 
-      scope :security_reports, -> (file_types: SECURITY_REPORT_FILE_TYPES) do
+      with_replicator ::Geo::JobArtifactReplicator
+
+      has_one :job_artifact_state,
+        ->(artifact) { in_partition(artifact) },
+        autosave: false,
+        inverse_of: :job_artifact,
+        partition_foreign_key: :partition_id,
+        class_name: '::Geo::JobArtifactState'
+
+      EE_REPORT_FILE_TYPES = EE::Enums::Ci::JobArtifact.ee_report_file_types
+
+      scope :security_reports, ->(file_types: EE::Enums::Ci::JobArtifact.security_report_file_types) do
         requested_file_types = *file_types
 
-        with_file_types(requested_file_types & SECURITY_REPORT_FILE_TYPES)
+        with_file_types(requested_file_types & EE::Enums::Ci::JobArtifact.security_report_file_types)
       end
 
-      scope :license_scanning_reports, -> do
-        with_file_types(LICENSE_SCANNING_REPORT_FILE_TYPES)
-      end
+      scope :with_files_stored_locally, -> { where(file_store: ::ObjectStorage::Store::LOCAL) }
+      scope :with_files_stored_remotely, -> { where(file_store: ::ObjectStorage::Store::REMOTE) }
+      scope :with_verification_state, ->(state) { joins(:job_artifact_state).where(verification_arel_table[:verification_state].eq(verification_state_value(state))) }
+      scope :checksummed, -> { joins(:job_artifact_state).where.not(verification_arel_table[:verification_checksum].eq(nil)) }
+      scope :not_checksummed, -> { joins(:job_artifact_state).where(verification_arel_table[:verification_checksum].eq(nil)) }
 
-      scope :dependency_list_reports, -> do
-        with_file_types(DEPENDENCY_LIST_REPORT_FILE_TYPES)
-      end
+      scope :available_verifiables, -> { joins(:job_artifact_state) }
 
-      scope :container_scanning_reports, -> do
-        with_file_types(CONTAINER_SCANNING_REPORT_TYPES)
-      end
+      scope :repository_xray_reports, -> { with_file_types(%w[repository_xray]) }
 
-      scope :cluster_image_scanning_reports, -> do
-        with_file_types(CLUSTER_IMAGE_SCANNING_REPORT_TYPES)
-      end
-
-      scope :dast_reports, -> do
-        with_file_types(DAST_REPORT_TYPES)
-      end
-
-      scope :metrics_reports, -> do
-        with_file_types(METRICS_REPORT_FILE_TYPES)
-      end
-
-      scope :coverage_fuzzing_reports, -> do
-        with_file_types(COVERAGE_FUZZING_REPORT_TYPES)
-      end
-
-      scope :api_fuzzing_reports, -> do
-        with_file_types(API_FUZZING_REPORT_TYPES)
-      end
-
-      delegate :validate_schema?, to: :job
+      skip_callback :commit, :after, :geo_create_event!, if: :store_after_commit?
     end
 
     class_methods do
       extend ::Gitlab::Utils::Override
 
+      # Search for a list of projects associated, based on the query given in `query`.
+      #
+      # @param [String] query term that will search over projects :path, :name and :description
+      #
+      # @return [ActiveRecord::Relation<Ci::JobArtifact>] a collection of job artifacts
+      def search(query)
+        return all if query.empty?
+
+        # This is divided into two separate queries, one for the CI and one for the main database
+        for_project(::Project.search(query).limit(1000).pluck_primary_key)
+      end
+
       override :associated_file_types_for
       def associated_file_types_for(file_type)
-        return LICENSE_SCANNING_REPORT_FILE_TYPES if LICENSE_SCANNING_REPORT_FILE_TYPES.include?(file_type)
-        return BROWSER_PERFORMANCE_REPORT_FILE_TYPES if BROWSER_PERFORMANCE_REPORT_FILE_TYPES.include?(file_type)
+        return file_types_for_report(:license_scanning) if file_types_for_report(:license_scanning).include?(file_type)
+        return file_types_for_report(:browser_performance) if file_types_for_report(:browser_performance).include?(file_type)
 
         super
       end
+
+      override :verification_state_table_class
+      def verification_state_table_class
+        ::Geo::JobArtifactState
+      end
+
+      override :file_types_for_report
+      def file_types_for_report(report_type)
+        EE_REPORT_FILE_TYPES.fetch(report_type) { super }
+      end
+
+      override :create_verification_details_for
+      def create_verification_details_for(primary_keys)
+        job_artifacts = find(primary_keys)
+
+        rows = job_artifacts.map do |artifact|
+          { verification_state_model_key => artifact.id, :partition_id => artifact.partition_id }
+        end
+
+        verification_state_table_class.insert_all(rows)
+      end
+    end
+
+    override :file_stored_after_transaction_hooks
+    def file_stored_after_transaction_hooks
+      super
+
+      is_being_created = previous_changes.key?(:id) && previous_changes[:id].first.nil?
+
+      geo_create_event! if is_being_created
+
+      save_verification_details
+    end
+
+    override :file_stored_in_transaction_hooks
+    def file_stored_in_transaction_hooks
+      super
+
+      save_verification_details
+    end
+
+    def job_artifact_state
+      super || build_job_artifact_state
+    end
+
+    def verification_state_object
+      job_artifact_state
     end
 
     def log_geo_deleted_event
-      ::Geo::JobArtifactDeletedEventStore.new(self).create!
+      # Keep empty for now. Should be addressed in future
+      # by https://gitlab.com/gitlab-org/gitlab/-/issues/232917
     end
 
     # Ideally we would have a method to return an instance of
@@ -91,11 +128,13 @@ module EE
     # specific method here for now.
     def security_report(validate: false)
       strong_memoize(:security_report) do
-        next unless file_type.in?(SECURITY_REPORT_FILE_TYPES)
+        next unless file_type.in?(EE::Enums::Ci::JobArtifact.security_report_file_types)
+
+        signatures_enabled = project.licensed_feature_available?(:vulnerability_finding_signatures)
 
         report = ::Gitlab::Ci::Reports::Security::Report.new(file_type, job.pipeline, nil).tap do |report|
           each_blob do |blob|
-            ::Gitlab::Ci::Parsers.fabricate!(file_type, blob, report, validate: (validate && validate_schema?)).parse!
+            ::Gitlab::Ci::Parsers.fabricate!(file_type, blob, report, signatures_enabled: signatures_enabled, validate: validate).parse!
           end
         rescue StandardError
           report.add_error('ParsingError')

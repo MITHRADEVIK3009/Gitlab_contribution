@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module Vulnerabilities
-  class HistoricalStatistic < ApplicationRecord
+  class HistoricalStatistic < Gitlab::Database::SecApplicationRecord
     include EachBatch
 
     self.table_name = 'vulnerability_historical_statistics'
@@ -21,8 +21,9 @@ module Vulnerabilities
     enum letter_grade: Vulnerabilities::Statistic.letter_grades
 
     scope :older_than, ->(days:) { where('"vulnerability_historical_statistics"."date" < now() - interval ?', "#{days} days") }
-    scope :between_dates, -> (start_date, end_date) { where(arel_table[:date].between(start_date..end_date)) }
-    scope :for_project, -> (project) { where(project: project) }
+    scope :between_dates, ->(start_date, end_date) { where(arel_table[:date].between(start_date..end_date)) }
+    scope :for_project, ->(project) { where(project: project).allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/474140') }
+    scope :by_projects, ->(values) { where(project_id: values).allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/474140') }
     scope :aggregated_by_date, -> do
       select(
         arel_table[:date],
@@ -30,7 +31,7 @@ module Vulnerabilities
         *::Enums::Vulnerability.severity_levels.map { |severity, _| arel_table[severity].sum.as(severity.to_s) }
       )
     end
-    scope :grouped_by_date, -> (sort = :asc) do
+    scope :grouped_by_date, ->(sort = :asc) do
       group(:date)
         .order(date: sort)
     end

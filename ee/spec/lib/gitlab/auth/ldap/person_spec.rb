@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Auth::Ldap::Person do
+RSpec.describe Gitlab::Auth::Ldap::Person, feature_category: :system_access do
   include LdapHelpers
 
   let(:entry) { ldap_user_entry('john.doe') }
@@ -54,6 +54,20 @@ RSpec.describe Gitlab::Auth::Ldap::Person do
       expect(adapter).to receive(:user_by_certificate_assertion).with("{ serialNumber #{serial}, issuer \"#{issuer_dn}\" }")
 
       described_class.find_by_certificate_issuer_and_serial(issuer_dn, serial, adapter)
+    end
+  end
+
+  describe '.find_by_ad_certificate_field' do
+    let(:smartcard_ad_cert_field) { 'extensionAttribute1' }
+
+    it 'searches by active directory certificate assertion' do
+      stub_ldap_config(smartcard_ad_cert_field: smartcard_ad_cert_field)
+
+      filter_term = 'X509:<I>issuer_dn<SR>2a'
+      adapter = ldap_adapter
+      expect(adapter).to receive(:user).with(smartcard_ad_cert_field, filter_term)
+
+      described_class.find_by_ad_certificate_field(filter_term, adapter)
     end
   end
 
@@ -125,13 +139,13 @@ RSpec.describe Gitlab::Auth::Ldap::Person do
     def stub_sync_ssh_keys(value)
       stub_ldap_config(
         options: {
-          'uid'          => nil,
-          'attributes'   => {
-            'name'       => 'cn',
-            'email'      => 'mail',
-            'username'   => %w(uid mail),
+          'uid' => nil,
+          'attributes' => {
+            'name' => 'cn',
+            'email' => 'mail',
+            'username' => %w[uid mail],
             'first_name' => 'name',
-            'last_name'  => 'surname'
+            'last_name' => 'surname'
           },
           'sync_ssh_keys' => value
         }
@@ -140,7 +154,7 @@ RSpec.describe Gitlab::Auth::Ldap::Person do
 
     let(:config) { Gitlab::Auth::Ldap::Config.new('ldapmain') }
     let(:ldap_attributes) { described_class.ldap_attributes(config) }
-    let(:expected_attributes) { %w(dn cn uid mail memberof name surname) }
+    let(:expected_attributes) { %w[dn cn uid mail memberof name surname] }
 
     it 'includes a real attribute name' do
       stub_sync_ssh_keys('my-ssh-attribute')
@@ -259,10 +273,10 @@ RSpec.describe Gitlab::Auth::Ldap::Person do
 
     it 'returns the values of `memberof` if the field was present' do
       example_memberof = ['CN=Group Policy Creator Owners,CN=Users,DC=Vosmaer,DC=com',
-                          'CN=Domain Admins,CN=Users,DC=Vosmaer,DC=com',
-                          'CN=Enterprise Admins,CN=Users,DC=Vosmaer,DC=com',
-                          'CN=Schema Admins,CN=Users,DC=Vosmaer,DC=com',
-                          'CN=Administrators,CN=Builtin,DC=Vosmaer,DC=com']
+        'CN=Domain Admins,CN=Users,DC=Vosmaer,DC=com',
+        'CN=Enterprise Admins,CN=Users,DC=Vosmaer,DC=com',
+        'CN=Schema Admins,CN=Users,DC=Vosmaer,DC=com',
+        'CN=Administrators,CN=Builtin,DC=Vosmaer,DC=com']
       entry['memberof'] = example_memberof
       person = described_class.new(entry, 'ldapmain')
 
@@ -296,7 +310,7 @@ RSpec.describe Gitlab::Auth::Ldap::Person do
   describe '#group_cns' do
     it 'returns only CNs from the memberof values' do
       example_memberof = ['CN=Group Policy Creator Owners,CN=Users,DC=Vosmaer,DC=com',
-                          'CN=Administrators,CN=Builtin,DC=Vosmaer,DC=com']
+        'CN=Administrators,CN=Builtin,DC=Vosmaer,DC=com']
       entry['memberof'] = example_memberof
       person = described_class.new(entry, 'ldapmain')
 

@@ -2,12 +2,12 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Merge request > User creates MR with multiple assignees' do
+RSpec.describe 'Merge request > User creates MR with multiple assignees', feature_category: :code_review_workflow do
   include_context 'merge request create context'
 
   before do
     stub_licensed_features(multiple_merge_request_assignees: true)
   end
 
-  it_behaves_like 'multiple assignees merge request', 'creates', 'Create merge request'
+  it_behaves_like 'multiple assignees widget merge request', 'creates', 'Create merge request'
 end

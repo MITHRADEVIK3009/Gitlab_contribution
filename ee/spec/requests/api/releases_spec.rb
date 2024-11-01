@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe API::Releases do
+RSpec.describe API::Releases, feature_category: :release_orchestration do
   let(:project) { create(:project, :repository, :private) }
   let(:maintainer) { create(:user) }
   let(:reporter) { create(:user) }
@@ -40,10 +40,12 @@ RSpec.describe API::Releases do
 
         release = project.releases.last
 
-        expect(subject[:custom_message]).to eq("Created Release #{release.tag}")
-        expect(subject[:target_type]).to eq('Release')
-        expect(subject[:target_id]).to eq(release.id)
-        expect(subject[:target_details]).to eq(release.name)
+        expect(subject).to include({
+          custom_message: "Created release #{release.tag}",
+          target_type: "Release",
+          target_id: release.id,
+          target_details: release.name
+        })
       end
 
       context 'with milestone' do
@@ -56,10 +58,12 @@ RSpec.describe API::Releases do
 
           release = project.releases.last
 
-          expect(subject[:custom_message]).to eq("Created Release v0.1 with Milestone v1.0")
-          expect(subject[:target_type]).to eq('Release')
-          expect(subject[:target_id]).to eq(release.id)
-          expect(subject[:target_details]).to eq(release.name)
+          expect(subject).to include({
+            custom_message: "Created release #{release.tag} with Milestone #{milestone.title}",
+            target_type: "Release",
+            target_id: release.id,
+            target_details: release.name
+          })
         end
       end
     end
@@ -74,14 +78,14 @@ RSpec.describe API::Releases do
         params.merge!(milestone_params)
       end
 
-      context 'succesfully adds a group milestone' do
+      context 'successfully adds a group milestone' do
         let(:milestone_params) { { milestones: [group_milestone.title] } }
 
         it 'adds the milestone', :aggregate_failures do
           post api("/projects/#{project.id}/releases", maintainer), params: params
 
           expect(response).to have_gitlab_http_status(:created)
-          expect(json_response['milestones'].map {|m| m['title']}).to match_array(['g1'])
+          expect(json_response['milestones'].map { |m| m['title'] }).to match_array(['g1'])
         end
       end
 
@@ -104,7 +108,7 @@ RSpec.describe API::Releases do
           post api("/projects/#{project.id}/releases", maintainer), params: params
 
           expect(response).to have_gitlab_http_status(:created)
-          expect(json_response['milestones'].map {|m| m['title']}).to match_array(['g1', 'v1.0'])
+          expect(json_response['milestones'].map { |m| m['title'] }).to match_array(['g1', 'v1.0'])
         end
       end
 
@@ -133,12 +137,14 @@ RSpec.describe API::Releases do
     let(:params) { { description: 'Best release ever!' } }
 
     let!(:release) do
-      create(:release,
-             project: project,
-             tag: 'v0.1',
-             name: 'New release',
-             released_at: '2018-03-01T22:00:00Z',
-             description: 'Super nice release')
+      create(
+        :release,
+        project: project,
+        tag: 'v0.1',
+        name: 'New release',
+        released_at: '2018-03-01T22:00:00Z',
+        description: 'Super nice release'
+      )
     end
 
     it 'creates an AuditEvent when a release is updated' do
@@ -150,7 +156,7 @@ RSpec.describe API::Releases do
 
       release = project.releases.last
 
-      expect(AuditEvent.last.details[:custom_message]).to eq("Updated Release #{release.tag}")
+      expect(AuditEvent.last.details[:custom_message]).to eq("Updated release #{release.tag}")
     end
 
     shared_examples 'update with milestones' do
@@ -161,7 +167,7 @@ RSpec.describe API::Releases do
 
         release = project.releases.last
 
-        expect(AuditEvent.first.details[:custom_message]).to eq("Updated Release #{release.tag}")
+        expect(AuditEvent.first.details[:custom_message]).to eq("Updated release #{release.tag}")
         expect(AuditEvent.second.details[:custom_message]).to eq(milestone_message)
       end
     end
@@ -234,7 +240,7 @@ RSpec.describe API::Releases do
         context 'when there is no project milestone' do
           it 'adds the group milestone', :aggregate_failures do
             expect(response).to have_gitlab_http_status(:ok)
-            expect(json_response['milestones'].map {|m| m['title']}).to match_array([group_milestone.title])
+            expect(json_response['milestones'].map { |m| m['title'] }).to match_array([group_milestone.title])
           end
         end
 
@@ -247,7 +253,7 @@ RSpec.describe API::Releases do
 
           it 'replaces the project milestone with the group milestone', :aggregate_failures do
             expect(response).to have_gitlab_http_status(:ok)
-            expect(json_response['milestones'].map {|m| m['title']}).to match_array([group_milestone.title])
+            expect(json_response['milestones'].map { |m| m['title'] }).to match_array([group_milestone.title])
           end
         end
       end
@@ -257,15 +263,25 @@ RSpec.describe API::Releases do
   describe 'POST /projects/:id/releases/:tag_name/evidence' do
     let(:tag_name) { 'v0.1' }
     let!(:release) do
-      create(:release,
-             project: project,
-             tag: 'v0.1',
-             name: 'New release',
-             description: 'Super nice release')
+      create(
+        :release,
+        project: project,
+        tag: 'v0.1',
+        name: 'New release',
+        description: 'Super nice release'
+      )
     end
 
     it 'accepts the request' do
       post api("/projects/#{project.id}/releases/#{tag_name}/evidence", maintainer)
+
+      expect(response).to have_gitlab_http_status(:accepted)
+    end
+
+    it 'accepts the request when using JOB-TOKEN auth' do
+      job = create(:ci_build, :running, project: project, user: maintainer)
+
+      post api("/projects/#{project.id}/releases/#{tag_name}/evidence"), params: { job_token: job.token }
 
       expect(response).to have_gitlab_http_status(:accepted)
     end
@@ -318,6 +334,33 @@ RSpec.describe API::Releases do
           expect(response).to have_gitlab_http_status(:forbidden)
         end
       end
+    end
+  end
+
+  describe 'DELETE /projects/:id/releases/:tag_name' do
+    let!(:release) do
+      create(
+        :release,
+        project: project,
+        tag: 'v0.1',
+        name: 'New release',
+        description: 'Super nice release'
+      )
+    end
+
+    it 'creates an AuditEvent when a release is deleted' do
+      expect do
+        delete api("/projects/#{project.id}/releases/v0.1", maintainer)
+      end.to change { AuditEvent.count }.by(1)
+
+      expect(AuditEvent.last.details).to include({
+        author_name: maintainer.name,
+        author_class: "User",
+        target_id: release.id,
+        target_type: "Release",
+        target_details: release.name,
+        custom_message: "Deleted release #{release.tag}"
+      })
     end
   end
 end

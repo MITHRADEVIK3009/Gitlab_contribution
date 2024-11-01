@@ -2,9 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Ci::Config do
-  include Ci::TemplateHelpers
-
+RSpec.describe Gitlab::Ci::Config, feature_category: :pipeline_composition do
   let_it_be(:ci_yml) do
     <<-EOS
     sample_job:
@@ -25,50 +23,55 @@ RSpec.describe Gitlab::Ci::Config do
       EOS
     end
 
-    subject(:config) { described_class.new(ci_yml) }
+    let_it_be_with_refind(:project) { create(:project, :repository) }
+
+    subject(:config) { described_class.new(ci_yml, project: project) }
 
     before do
       stub_application_setting(file_template_project: template_repository, required_instance_ci_template: template_name)
       stub_licensed_features(custom_file_templates: true, required_ci_templates: true)
     end
 
-    it 'processes the required includes' do
-      expect(config.to_hash[:sample_job][:script]).to eq(["echo 'not test'"])
+    context 'when feature flag is enabled' do
+      before do
+        stub_feature_flags(required_pipelines: true)
+      end
+
+      it 'processes the required includes' do
+        expect(config.to_hash[:sample_job][:script]).to eq(["echo 'not test'"])
+      end
+    end
+
+    context 'when feature flag is disabled' do
+      before do
+        stub_feature_flags(required_pipelines: false)
+      end
+
+      it 'does not process the required includes' do
+        expect(config.to_hash[:sample_job][:script]).to eq(["echo 'test'"])
+      end
     end
   end
 
   describe 'with security orchestration policy' do
     let(:source) { 'push' }
 
-    let_it_be(:ref) { 'master' }
+    let(:ref) { 'master' }
     let_it_be_with_refind(:project) { create(:project, :repository) }
 
     let_it_be(:policies_repository) { create(:project, :repository) }
     let_it_be(:security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, project: project, security_policy_management_project: policies_repository) }
+    let_it_be(:policy_yaml) { build(:orchestration_policy_yaml, scan_execution_policy: [build(:scan_execution_policy)]) }
 
-    let_it_be(:policy_yml) do
-      <<-EOS
-      scan_execution_policy:
-       -  name: Run DAST in every pipeline
-          description: This policy enforces to run DAST for every pipeline within the project
-          enabled: true
-          rules:
-          - type: pipeline
-            branches:
-            - "production"
-          actions:
-          - scan: dast
-            site_profile: Site Profile
-            scanner_profile: Scanner Profile
-      EOS
-    end
+    let(:pipeline) { build(:ci_pipeline, project: project, ref: ref) }
+    let(:pipeline_policy_context) { nil }
 
-    subject(:config) { described_class.new(ci_yml, ref: ref, project: project, source: source) }
+    subject(:config) { described_class.new(ci_yml, pipeline: pipeline, project: project, source: source, pipeline_policy_context: pipeline_policy_context) }
 
     before do
       allow_next_instance_of(Repository) do |repository|
         # allow(repository).to receive(:ls_files).and_return(['.gitlab/security-policies/enforce-dast.yml'])
-        allow(repository).to receive(:blob_data_at).and_return(policy_yml)
+        allow(repository).to receive(:blob_data_at).and_return(policy_yaml)
       end
     end
 
@@ -83,85 +86,185 @@ RSpec.describe Gitlab::Ci::Config do
         stub_licensed_features(security_orchestration_policies: true)
       end
 
-      context 'when feature is not enabled' do
-        before do
-          stub_feature_flags(security_orchestration_policies_configuration: false)
-        end
+      context 'when policy is not applicable on branch from the pipeline' do
+        let(:ref) { 'another-branch' }
 
         it 'does not modify the config' do
           expect(config.to_hash).to eq(sample_job: { script: ["echo 'test'"] })
         end
       end
 
-      context 'when feature is enabled' do
-        before do
-          stub_feature_flags(security_orchestration_policies_configuration: true)
-        end
+      context 'when policy is applicable on branch from the pipeline' do
+        let(:ref) { 'master' }
 
-        context 'when policy is not applicable on branch from the pipeline' do
-          it 'does not modify the config' do
-            expect(config.to_hash).to eq(sample_job: { script: ["echo 'test'"] })
+        context 'when DAST profiles are not found' do
+          it 'adds a job with error message' do
+            expect(config.to_hash).to eq(
+              stages: [".pre", "build", "test", "deploy", "dast", ".post"],
+              sample_job: { script: ["echo 'test'"] },
+              'dast-on-demand-0': { allow_failure: true, script: 'echo "Error during On-Demand Scan execution: Dast site profile was not provided" && false' }
+            )
           end
         end
 
-        context 'when policy is not applicable on branch from the pipeline' do
-          let_it_be(:ref) { 'production' }
+        context 'when DAST profiles are found' do
+          let_it_be(:dast_scanner_profile) { create(:dast_scanner_profile, project: project, name: 'Scanner Profile') }
+          let_it_be(:dast_site_profile) { create(:dast_site_profile, project: project, name: 'Site Profile') }
 
-          context 'when DAST profiles are not found' do
-            it 'adds a job with error message' do
-              expect(config.to_hash).to eq(
-                sample_job: { script: ["echo 'test'"] },
-                'dast-on-demand-0': { allow_failure: true, script: 'echo "Error during On-Demand Scan execution: Dast site profile was not provided" && false' }
+          let(:expected_configuration) do
+            {
+              sample_job: {
+                script: ["echo 'test'"]
+              },
+              'dast-on-demand-0': {
+                stage: 'dast',
+                image: { name: '$SECURE_ANALYZERS_PREFIX/dast:$DAST_VERSION$DAST_IMAGE_SUFFIX' },
+                variables: {
+                  DAST_VERSION: 5,
+                  SECURE_ANALYZERS_PREFIX: '$CI_TEMPLATE_REGISTRY_HOST/security-products',
+                  GIT_STRATEGY: 'none'
+                },
+                allow_failure: true,
+                script: ['/analyze'],
+                artifacts: { access: 'developer', reports: { dast: 'gl-dast-report.json' } },
+                dast_configuration: {
+                  site_profile: dast_site_profile.name,
+                  scanner_profile: dast_scanner_profile.name
+                },
+                rules: [
+                  { if: '$CI_GITLAB_FIPS_MODE == "true"', variables: { DAST_IMAGE_SUFFIX: "-fips" } },
+                  { if: '$CI_GITLAB_FIPS_MODE != "true"', variables: { DAST_IMAGE_SUFFIX: "" } }
+                ]
+              }
+            }
+          end
+
+          it 'extends config with additional jobs' do
+            expect(config.to_hash).to include(expected_configuration)
+          end
+
+          context 'when scan_settings is provided with ignore_default_before_after_script set to false' do
+            let_it_be(:actions) do
+              [
+                {
+                  scan: 'dast',
+                  site_profile: 'Site Profile',
+                  scanner_profile: 'Scanner Profile',
+                  scan_settings: {
+                    ignore_default_before_after_script: false
+                  }
+                }
+              ]
+            end
+
+            let_it_be(:policy_yaml) { build(:orchestration_policy_yaml, scan_execution_policy: [build(:scan_execution_policy, actions: actions)]) }
+
+            it 'does not override before_script and after_script with empty array' do
+              expect(config.to_hash[:'dast-on-demand-0']).not_to include(before_script: [], after_script: [])
+            end
+          end
+
+          context 'when scan_settings is provided with ignore_default_before_after_script set to true' do
+            let_it_be(:actions) do
+              [
+                {
+                  scan: 'dast',
+                  site_profile: 'Site Profile',
+                  scanner_profile: 'Scanner Profile',
+                  scan_settings: {
+                    ignore_default_before_after_script: true
+                  }
+                }
+              ]
+            end
+
+            let_it_be(:policy_yaml) { build(:orchestration_policy_yaml, scan_execution_policy: [build(:scan_execution_policy, actions: actions)]) }
+
+            it 'overrides before_script and after_script with empty array' do
+              expect(config.to_hash[:'dast-on-demand-0']).to include(before_script: [], after_script: [])
+            end
+          end
+
+          context 'when in execution_policy_mode' do
+            let(:pipeline_policy_context) do
+              Gitlab::Ci::Pipeline::PipelineExecutionPolicies::PipelineContext.new(project: project, command: command)
+            end
+
+            let(:command) do
+              Gitlab::Ci::Pipeline::Chain::Command.new(
+                project: project,
+                execution_policy_dry_run: true,
+                execution_policy_pipelines: []
               )
             end
+
+            it 'does not modify the config' do
+              expect(config.to_hash).not_to have_key(:'dast-on-demand-0')
+            end
           end
 
-          context 'when DAST profiles are found' do
-            let_it_be(:dast_scanner_profile) { create(:dast_scanner_profile, project: project, name: 'Scanner Profile') }
-            let_it_be(:dast_site_profile) { create(:dast_site_profile, project: project, name: 'Site Profile') }
+          context 'when source is ondemand_dast_scan' do
+            let(:source) { 'ondemand_dast_scan' }
 
-            let(:expected_configuration) do
-              {
-                sample_job: {
-                  script: ["echo 'test'"]
-                },
-                'dast-on-demand-0': {
-                  stage: 'test',
-                  image: { name: '$SECURE_ANALYZERS_PREFIX/dast:$DAST_VERSION' },
-                  variables: {
-                    DAST_AUTH_URL: dast_site_profile.auth_url,
-                    DAST_VERSION: 2,
-                    SECURE_ANALYZERS_PREFIX: secure_analyzers_prefix,
-                    DAST_WEBSITE: dast_site_profile.dast_site.url,
-                    DAST_FULL_SCAN_ENABLED: 'false',
-                    DAST_USE_AJAX_SPIDER: 'false',
-                    DAST_DEBUG: 'false',
-                    DAST_USERNAME:  dast_site_profile.auth_username,
-                    DAST_EXCLUDE_URLS: dast_site_profile.excluded_urls.join(','),
-                    DAST_USERNAME_FIELD: 'session[username]',
-                    DAST_PASSWORD_FIELD: 'session[password]'
-               },
-                  allow_failure: true,
-                  script: ['/analyze'],
-                  artifacts: { reports: { dast: 'gl-dast-report.json' } }
-                }
-              }
-            end
-
-            it 'extends config with additional jobs' do
-              expect(config.to_hash).to include(expected_configuration)
-            end
-
-            context 'when source is ondemand_dast_scan' do
-              let(:source) { 'ondemand_dast_scan' }
-
-              it 'does not modify the config' do
-                expect(config.to_hash).to eq(sample_job: { script: ["echo 'test'"] })
-              end
+            it 'does not modify the config' do
+              expect(config.to_hash).to eq(sample_job: { script: ["echo 'test'"] })
             end
           end
         end
       end
+    end
+  end
+
+  describe '#inject_pipeline_execution_policy_stages' do
+    subject(:config) { described_class.new(ci_yml, project: project, pipeline_policy_context: pipeline_policy_context) }
+
+    include_context 'with pipeline policy context'
+
+    let(:ci_yml) do
+      YAML.dump(
+        rspec: {
+          script: 'rspec'
+        }
+      )
+    end
+
+    it 'does not inject the reserved stages by default' do
+      expect(config.stages).to contain_exactly('.pre', 'build', 'deploy', 'test', '.post')
+    end
+
+    shared_examples_for 'injects reserved policy stages' do
+      let(:default_stages) { %w[.pre build test deploy .post] }
+
+      it 'injects reserved stages into yaml_processor_result' do
+        expect(config.stages).to eq(['.pipeline-policy-pre', *default_stages, '.pipeline-policy-post'])
+      end
+
+      context 'when the config already specifies reserved stages' do
+        let(:ci_yml) do
+          YAML.dump(
+            stages: ['.pipeline-policy-pre', *default_stages, '.pipeline-policy-post'],
+            rspec: {
+              script: 'rspec'
+            }
+          )
+        end
+
+        it 'does not inject the reserved stages multiple times' do
+          expect(config.stages).to eq(['.pipeline-policy-pre', *default_stages, '.pipeline-policy-post'])
+        end
+      end
+    end
+
+    context 'when execution_policy_mode is true' do
+      let(:execution_policy_dry_run) { true }
+
+      it_behaves_like 'injects reserved policy stages'
+    end
+
+    context 'when execution_policy_pipelines are present' do
+      let(:execution_policy_pipelines) { build_list(:pipeline_execution_policy_pipeline, 2) }
+
+      it_behaves_like 'injects reserved policy stages'
     end
   end
 end

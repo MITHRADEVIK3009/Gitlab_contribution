@@ -1,12 +1,20 @@
-import dateFormat from 'dateformat';
 import { dateFormats } from '~/analytics/shared/constants';
+import dateFormat from '~/lib/dateformat';
+import { sprintf, __ } from '~/locale';
+import { createAlert, VARIANT_WARNING } from '~/alert';
 import {
   getMonthNames,
   getDateInPast,
   getDayDifference,
   secondsToDays,
+  isValidDate,
 } from '~/lib/utils/datetime_utility';
-import { THROUGHPUT_CHART_STRINGS, DEFAULT_NUMBER_OF_DAYS, UNITS } from './constants';
+import {
+  THROUGHPUT_CHART_STRINGS,
+  DEFAULT_NUMBER_OF_DAYS,
+  UNITS,
+  EXCLUDED_DATA_KEYS,
+} from './constants';
 
 /**
  * A utility function which accepts a date range and returns
@@ -60,10 +68,9 @@ export const computeMonthRangeData = (startDate, endDate, format = dateFormats.i
  */
 export const formatThroughputChartData = (chartData) => {
   if (!chartData) return [];
-
   const data = Object.keys(chartData)
-    .slice(0, -1) // Remove the __typeName key
-    .map((value) => [value.split('_').join(' '), chartData[value].count]); // key: Aug_2020 => Aug 2020
+    .filter((key) => !EXCLUDED_DATA_KEYS.includes(key.toLowerCase()))
+    .map((key) => [key.split('_').join(' '), chartData[key].count]); // key: Aug_2020 => Aug 2020
 
   return [
     {
@@ -100,13 +107,27 @@ export const computeMttmData = (rawData) => {
       },
     );
 
-  // GlSingleStat expects a String for the 'value' prop
-  // https://gitlab.com/gitlab-org/gitlab-ui/-/issues/1152
+  const value =
+    mttmData.totalTimeToMerge && mttmData.count
+      ? secondsToDays(mttmData.totalTimeToMerge / mttmData.count)
+      : '-';
   return {
     title: THROUGHPUT_CHART_STRINGS.MTTM,
-    value: `${secondsToDays(mttmData.totalTimeToMerge / mttmData.count)}`,
     unit: UNITS.DAYS,
+    value,
   };
+};
+
+/**
+ * A utility function which returns the default date range for Merge Request Analytics.
+ *
+ * @return {Object} an object containing the default startDate and endDate.
+ */
+export const getDefaultDateRange = () => {
+  const startDate = getDateInPast(new Date(), DEFAULT_NUMBER_OF_DAYS);
+  const endDate = new Date();
+
+  return { startDate, endDate };
 };
 
 /**
@@ -117,16 +138,50 @@ export const computeMttmData = (rawData) => {
  * @param {Date} endDate the endDate for the data range
  *
  * @return {Object} an object containing the startDate and endDate
+ *
+ *  @throws {Error} throws an error whether:
+ * - startDate and/or endDate are invalid.
+ * - date range (startDate <-> endDate) is too large.
  */
 export const parseAndValidateDates = (startDateParam, endDateParam) => {
-  let startDate = new Date(startDateParam);
-  let endDate = new Date(endDateParam);
-  const numberOfDays = getDayDifference(startDate, endDate);
+  const startDate = new Date(startDateParam);
+  const endDate = new Date(endDateParam);
 
-  if (!startDateParam.length || numberOfDays > DEFAULT_NUMBER_OF_DAYS || endDate < startDate) {
-    startDate = getDateInPast(new Date(), DEFAULT_NUMBER_OF_DAYS);
-    endDate = new Date();
+  if (!isValidDate(startDate) || !isValidDate(endDate) || endDate < startDate) {
+    throw new Error(__('Invalid dates set'));
+  }
+
+  const numberOfDays = getDayDifference(startDate, endDate);
+  if (numberOfDays > DEFAULT_NUMBER_OF_DAYS || endDate < startDate) {
+    throw new Error(__('Date range too large'));
   }
 
   return { startDate, endDate };
+};
+
+/**
+ * A utility function which accepts start and end date params
+ * and returns a date range that does not exceed the bounds.
+ *
+ * @param {Date} startDate the startDate for the data range
+ * @param {Date} endDate the endDate for the data range
+ *
+ * @return {Object} an object containing the startDate and endDate
+ */
+export const toDateRange = (startDateParam, endDateParam) => {
+  if (!startDateParam.length && !endDateParam.length) {
+    return getDefaultDateRange();
+  }
+
+  try {
+    return parseAndValidateDates(startDateParam, endDateParam);
+  } catch (error) {
+    createAlert({
+      message: sprintf(__('%{errorMessage}, defaulting to 365 days.'), {
+        errorMessage: error.message,
+      }),
+      variant: VARIANT_WARNING,
+    });
+    return getDefaultDateRange();
+  }
 };

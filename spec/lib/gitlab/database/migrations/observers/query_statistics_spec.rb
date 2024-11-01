@@ -2,9 +2,10 @@
 require 'spec_helper'
 
 RSpec.describe Gitlab::Database::Migrations::Observers::QueryStatistics do
-  subject { described_class.new }
+  subject { described_class.new(observation, double("unused path"), connection) }
 
-  let(:connection) { ActiveRecord::Base.connection }
+  let(:observation) { Gitlab::Database::Migrations::Observation.new }
+  let(:connection) { ActiveRecord::Migration.connection }
 
   def mock_pgss(enabled: true)
     if enabled
@@ -37,12 +38,18 @@ RSpec.describe Gitlab::Database::Migrations::Observers::QueryStatistics do
   end
 
   describe '#record' do
-    let(:observation) { Gitlab::Database::Migrations::Observation.new }
     let(:result) { double }
     let(:pgss_query) do
       <<~SQL
-        SELECT query, calls, total_time, max_time, mean_time, rows
+        SELECT
+          query,
+          calls,
+          total_exec_time + total_plan_time AS total_time,
+          max_exec_time + max_plan_time AS max_time,
+          mean_exec_time + mean_plan_time AS mean_time,
+          "rows"
         FROM pg_stat_statements
+        WHERE pg_get_userbyid(userid) = current_user
         ORDER BY total_time DESC
       SQL
     end
@@ -52,7 +59,7 @@ RSpec.describe Gitlab::Database::Migrations::Observers::QueryStatistics do
         mock_pgss(enabled: true)
         expect(connection).to receive(:execute).with(pgss_query).once.and_return(result)
 
-        expect { subject.record(observation) }.to change { observation.query_statistics }.from(nil).to(result)
+        expect { subject.record }.to change { observation.query_statistics }.from(nil).to(result)
       end
     end
 
@@ -61,7 +68,7 @@ RSpec.describe Gitlab::Database::Migrations::Observers::QueryStatistics do
         mock_pgss(enabled: false)
         expect(connection).not_to receive(:execute)
 
-        expect { subject.record(observation) }.not_to change { observation.query_statistics }
+        expect { subject.record }.not_to change { observation.query_statistics }
       end
     end
   end

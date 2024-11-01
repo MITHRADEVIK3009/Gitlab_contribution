@@ -1,0 +1,17 @@
+query getAgentsWithMappingStatus($namespace: ID!) {
+  namespace(fullPath: $namespace) {
+    id
+    mappedAgents: remoteDevelopmentClusterAgents(filter: DIRECTLY_MAPPED) {
+      nodes {
+        id
+        name
+      }
+    }
+    unmappedAgents: remoteDevelopmentClusterAgents(filter: UNMAPPED) {
+      nodes {
+        id
+        name
+      }
+    }
+  }
+}

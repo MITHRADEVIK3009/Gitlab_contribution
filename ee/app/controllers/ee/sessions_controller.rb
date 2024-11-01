@@ -4,9 +4,14 @@ module EE
   module SessionsController
     extend ActiveSupport::Concern
     extend ::Gitlab::Utils::Override
+    include ::Gitlab::Utils::StrongMemoize
 
     prepended do
+      include GoogleAnalyticsCSP
+      include GoogleSyndicationCSP
+
       before_action :gitlab_geo_logout, only: [:destroy]
+      prepend_before_action :complete_identity_verification, only: :create
     end
 
     override :new
@@ -64,10 +69,32 @@ module EE
     override :log_failed_login
     def log_failed_login
       login = request.filtered_parameters.dig('user', 'login')
-      audit_event_service = ::AuditEventService.new(login, nil)
-      audit_event_service.for_failed_login.unauth_security_event
+      Audit::UnauthenticatedSecurityEventAuditor.new(login).execute
 
       super
     end
+
+    def complete_identity_verification
+      user = ::User.find_by_login(user_params[:login].to_s)
+
+      return if !user || !user.valid_password?(user_params[:password]) || user.access_locked?
+      return if ::Gitlab::Qa.request?(request.user_agent)
+      return if !user.signup_identity_verification_enabled? || user.signup_identity_verified?
+
+      # When identity verification is enabled, store the user id in the session and redirect to the
+      # identity verification page instead of displaying a Devise flash alert on the sign in page.
+      session[:verification_user_id] = user.id
+      redirect_to signup_identity_verification_path
+    end
+
+    override :onboarding_status_tracking_label
+    def onboarding_status_tracking_label
+      onboarding_status.preregistration_tracking_label
+    end
+
+    def onboarding_status
+      ::Onboarding::Status.new(params.to_unsafe_h.deep_symbolize_keys, session, resource)
+    end
+    strong_memoize_attr :onboarding_status
   end
 end

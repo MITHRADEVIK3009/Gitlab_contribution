@@ -5,17 +5,18 @@ require 'spec_helper'
 RSpec.describe Gitlab::Graphql::Loaders::BulkEpicAggregateLoader do
   include_context 'includes EpicAggregate constants'
 
-  let_it_be(:group) { create(:group, :public) }
-  let_it_be(:subgroup) { create(:group, :private, parent: group)}
+  let_it_be(:ancestor) { create(:group, :public) }
+  let_it_be(:group) { create(:group, :public, parent: ancestor) }
+  let_it_be(:subgroup) { create(:group, :private, parent: group) }
 
   let_it_be(:project) { create(:project, namespace: group) }
   let_it_be(:subproject) { create(:project, namespace: subgroup) }
 
-  let_it_be(:parent_epic) { create(:epic, group: group, title: 'parent epic') }
-  let_it_be(:epic_with_issues) { create(:epic, group: subgroup, parent: parent_epic, state: :opened, title: 'epic with issues') }
+  let_it_be(:parent_epic) { create(:epic, group: ancestor, title: 'parent epic') }
+  let_it_be(:epic_with_issues) { create(:epic, group: group, parent: parent_epic, state: :opened, title: 'epic with issues') }
 
   # closed, no issues
-  let_it_be(:epic_without_issues) { create(:epic, group: subgroup, parent: parent_epic, state: :closed, title: 'epic without issues') }
+  let_it_be(:epic_without_issues) { create(:epic, group: group, parent: parent_epic, state: :closed, title: 'epic without issues') }
 
   # open, public
   let_it_be(:issue1) { create(:issue, project: project, weight: 1, state: :opened) }
@@ -61,9 +62,9 @@ RSpec.describe Gitlab::Graphql::Loaders::BulkEpicAggregateLoader do
     it 'sums all the weights, even confidential, or in private groups' do
       expected_result = {
         parent_epic.id => [
-            result_for(parent_epic, issues_state: OPENED_ISSUE_STATE, issues_count: 5, issues_weight_sum: 4),
-            result_for(parent_epic, issues_state: CLOSED_ISSUE_STATE, issues_count: 1, issues_weight_sum: 1)
-          ],
+          result_for(parent_epic, issues_state: OPENED_ISSUE_STATE, issues_count: 5, issues_weight_sum: 4),
+          result_for(parent_epic, issues_state: CLOSED_ISSUE_STATE, issues_count: 1, issues_weight_sum: 1)
+        ],
         epic_with_issues.id => [
           result_for(epic_with_issues, issues_state: OPENED_ISSUE_STATE, issues_count: 5, issues_weight_sum: 4),
           result_for(epic_with_issues, issues_state: CLOSED_ISSUE_STATE, issues_count: 1, issues_weight_sum: 1)
@@ -85,6 +86,22 @@ RSpec.describe Gitlab::Graphql::Loaders::BulkEpicAggregateLoader do
 
       # epic_without_issues is included, even if it has none
       expect(result.keys).to match_array([parent_epic.id, epic_with_issues.id, epic_without_issues.id])
+    end
+
+    it 'loads epic issues metadata in batches' do
+      stub_const("#{described_class}::EPIC_BATCH_SIZE", 1)
+      allow(Epic).to receive(:issue_metadata_for_epics).and_return([])
+
+      ids_batch_1 = [parent_epic.id]
+      ids_batch_2 = [epic_with_issues.id]
+      ids_batch_3 = [epic_without_issues.id]
+      limit = described_class::MAXIMUM_LOADABLE
+
+      expect(::Epic).to receive(:issue_metadata_for_epics).with(epic_ids: ids_batch_1, limit: limit, count_health_status: false)
+      expect(::Epic).to receive(:issue_metadata_for_epics).with(epic_ids: ids_batch_2, limit: limit, count_health_status: false)
+      expect(::Epic).to receive(:issue_metadata_for_epics).with(epic_ids: ids_batch_3, limit: limit, count_health_status: false)
+
+      subject.execute
     end
 
     it 'errors when the number of retrieved records exceeds the maximum' do
@@ -131,10 +148,12 @@ RSpec.describe Gitlab::Graphql::Loaders::BulkEpicAggregateLoader do
 
   context 'when no epic ids are provided' do
     [nil, [], ""].each do |empty_arg|
-      let(:target_ids) { empty_arg }
+      context "with #{empty_arg}" do
+        let(:target_ids) { empty_arg }
 
-      it 'returns an empty set' do
-        expect(subject.execute).to eq({})
+        it 'returns an empty set' do
+          expect(subject.execute).to eq({})
+        end
       end
     end
   end
@@ -147,7 +166,9 @@ RSpec.describe Gitlab::Graphql::Loaders::BulkEpicAggregateLoader do
       issues_weight_sum: issues_weight_sum,
       parent_id: epic.parent_id,
       issues_state_id: issues_state,
-      epic_state_id: Epic.available_states[epic.state_id]
+      epic_state_id: epic.state_id,
+      start_date: epic.start_date,
+      end_date: epic.end_date
     }.stringify_keys
   end
 end

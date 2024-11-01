@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 require 'spec_helper'
 
-RSpec.describe Projects::ProtectedEnvironmentsController do
+RSpec.describe Projects::ProtectedEnvironmentsController, feature_category: :continuous_delivery do
   let(:project) { create(:project) }
   let(:current_user) { create(:user) }
   let(:maintainer_access) { Gitlab::Access::MAINTAINER }
@@ -12,8 +12,11 @@ RSpec.describe Projects::ProtectedEnvironmentsController do
 
   describe '#POST create' do
     let(:params) do
-      attributes_for(:protected_environment,
-                     deploy_access_levels_attributes: [{ access_level: maintainer_access }])
+      attributes_for(
+        :protected_environment,
+        deploy_access_levels_attributes: [{ access_level: maintainer_access }],
+        required_approval_count: 1
+      )
     end
 
     subject do
@@ -34,7 +37,7 @@ RSpec.describe Projects::ProtectedEnvironmentsController do
         it 'creates a new ProtectedEnvironment' do
           expect do
             subject
-          end.to change(ProtectedEnvironment, :count).by(1)
+          end.to change { ProtectedEnvironment.count }.by(1)
         end
 
         it 'sets a flash' do
@@ -52,15 +55,17 @@ RSpec.describe Projects::ProtectedEnvironmentsController do
 
       context 'with invalid params' do
         let(:params) do
-          attributes_for(:protected_environment,
-                         name: '',
-                         deploy_access_levels_attributes: [{ access_level: maintainer_access }])
+          attributes_for(
+            :protected_environment,
+            name: '',
+            deploy_access_levels_attributes: [{ access_level: maintainer_access }]
+          )
         end
 
         it 'does not create a new ProtectedEnvironment' do
           expect do
             subject
-          end.not_to change(ProtectedEnvironment, :count)
+          end.not_to change { ProtectedEnvironment.count }
         end
 
         it 'redirects to CI/CD settings' do
@@ -87,24 +92,32 @@ RSpec.describe Projects::ProtectedEnvironmentsController do
   describe '#PUT update' do
     let(:protected_environment) { create(:protected_environment, project: project) }
     let(:deploy_access_level) { protected_environment.deploy_access_levels.first }
+    let(:deploy_access_level_to_destroy) do
+      create(:protected_environment_deploy_access_level, protected_environment: protected_environment)
+    end
+
+    let(:access_levels_params) do
+      {
+        deploy_access_levels_attributes: [
+          { id: deploy_access_level.id, access_level: Gitlab::Access::DEVELOPER, user_id: nil },
+          { id: deploy_access_level_to_destroy.id, _destroy: true },
+          { access_level: maintainer_access }
+        ],
+        required_approval_count: 3
+      }
+    end
 
     let(:params) do
       {
-        deploy_access_levels_attributes: [
-          { id: deploy_access_level.id, access_level: Gitlab::Access::DEVELOPER },
-          { access_level: maintainer_access }
-        ]
+        namespace_id: project.namespace.to_param,
+        project_id: project.to_param,
+        id: protected_environment.id,
+        protected_environment: access_levels_params
       }
     end
 
     subject do
-      put :update,
-        params: {
-          namespace_id: project.namespace.to_param,
-          project_id: project.to_param,
-          id: protected_environment.id,
-          protected_environment: params
-        }
+      put :update, params: params, as: :json
     end
 
     context 'when the user is authorized' do
@@ -118,8 +131,15 @@ RSpec.describe Projects::ProtectedEnvironmentsController do
         expect(assigns(:protected_environment)).to eq(protected_environment)
       end
 
-      it 'updates the protected environment' do
+      it 'updates the protected environment', :aggregate_failures do
+        protected_environment.reload
+        deploy_access_level.reload
+
+        expect(deploy_access_level.access_level).to eq(Gitlab::Access::DEVELOPER)
+        expect(deploy_access_level.user_id).to be_nil
         expect(protected_environment.deploy_access_levels.count).to eq(2)
+        expect(protected_environment.required_approval_count).to eq(3)
+        expect(ProtectedEnvironments::DeployAccessLevel.find_by_id(deploy_access_level_to_destroy.id)).to be_nil
       end
 
       it 'is successful' do

@@ -1,5 +1,4 @@
 <script>
-import { GlCard } from '@gitlab/ui';
 import RepoDropdown from './repo_dropdown.vue';
 import RevisionDropdown from './revision_dropdown.vue';
 
@@ -7,7 +6,6 @@ export default {
   components: {
     RepoDropdown,
     RevisionDropdown,
-    GlCard,
   },
   props: {
     refsProjectPath: {
@@ -41,25 +39,25 @@ export default {
 </script>
 
 <template>
-  <gl-card header-class="gl-py-2 gl-px-3 gl-font-weight-bold" body-class="gl-px-3">
-    <template #header>
-      {{ s__(`CompareRevisions|${revisionText}`) }}
-    </template>
-    <div class="gl-sm-display-flex gl-align-items-center">
+  <div class="revision-card gl-min-w-0 gl-basis-1/2">
+    <h2 class="gl-mt-0 gl-text-base">
+      {{ revisionText }}
+    </h2>
+    <div class="gl-flex gl-flex-col gl-gap-3 sm:gl-flex-row">
       <repo-dropdown
-        class="gl-sm-w-half"
+        class="gl-min-w-0 gl-max-w-full gl-basis-1/2"
         :params-name="paramsName"
         :projects="projects"
         :selected-project="selectedProject"
         v-on="$listeners"
       />
       <revision-dropdown
-        class="gl-sm-w-half gl-mt-3 gl-sm-mt-0"
+        class="gl-min-w-0 gl-max-w-full gl-basis-1/2"
         :refs-project-path="refsProjectPath"
         :params-name="paramsName"
         :params-branch="paramsBranch"
         v-on="$listeners"
       />
     </div>
-  </gl-card>
+  </div>
 </template>

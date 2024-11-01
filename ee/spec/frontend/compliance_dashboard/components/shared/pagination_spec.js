@@ -1,74 +1,75 @@
-import { GlPagination } from '@gitlab/ui';
-import { shallowMount } from '@vue/test-utils';
+import { GlKeysetPagination } from '@gitlab/ui';
+import { mount } from '@vue/test-utils';
+
+import { extendedWrapper } from 'helpers/vue_test_utils_helper';
+import PageSizeSelector from '~/vue_shared/components/page_size_selector.vue';
 
 import Pagination from 'ee/compliance_dashboard/components/shared/pagination.vue';
 
 describe('Pagination component', () => {
   let wrapper;
 
-  const findGlPagination = () => wrapper.find(GlPagination);
-  const getLink = (query) => wrapper.find(query).element.getAttribute('href');
-  const findPrevPageLink = () => getLink('a.prev-page-item');
-  const findNextPageLink = () => getLink('a.next-page-item');
-
-  const createComponent = (isLastPage = false) => {
-    return shallowMount(Pagination, {
-      propsData: {
-        isLastPage,
-      },
-      stubs: {
-        GlPagination,
-      },
-    });
+  const pageInfo = {
+    endCursor: 'abc',
+    hasNextPage: true,
+    hasPreviousPage: true,
+    startCursor: 'abc',
+    __typename: 'PageInfo',
   };
 
-  beforeEach(() => {
-    delete window.location;
-    window.location = new URL('https://localhost');
-  });
+  const findKeysetPagination = () => wrapper.findComponent(GlKeysetPagination);
+  const findNextButton = () => wrapper.findByText('Next');
+  const findPrevButton = () => wrapper.findByText('Previous');
+  const findPageSizeSelector = () => wrapper.findComponent(PageSizeSelector);
 
-  afterEach(() => {
-    wrapper.destroy();
-  });
+  const createComponent = (props = {}) => {
+    return extendedWrapper(
+      mount(Pagination, {
+        propsData: {
+          ...props,
+        },
+      }),
+    );
+  };
 
-  describe('when initialized', () => {
+  describe('default behavior', () => {
     beforeEach(() => {
-      window.location.search = '?page=2';
-      wrapper = createComponent();
+      wrapper = createComponent({
+        pageInfo,
+        isLoading: false,
+        perPage: 20,
+      });
     });
 
-    it('should get the page number from the URL', () => {
-      expect(findGlPagination().props().value).toBe(2);
+    it('passes props to keyset pagination component', () => {
+      expect(findKeysetPagination().exists()).toBe(true);
+      expect(findKeysetPagination().props()).toMatchObject(
+        expect.objectContaining({
+          endCursor: 'abc',
+          hasNextPage: true,
+          hasPreviousPage: true,
+          startCursor: 'abc',
+          disabled: false,
+        }),
+      );
     });
 
-    it('should create a link to the previous page', () => {
-      expect(findPrevPageLink()).toEqual('https://localhost/?page=1');
+    it('emits event when going to next page', () => {
+      findNextButton().trigger('click');
+
+      expect(wrapper.emitted('next').length).toBe(1);
     });
 
-    it('should create a link to the next page', () => {
-      expect(findNextPageLink()).toEqual('https://localhost/?page=3');
-    });
-  });
+    it('emits event when going to prev page', () => {
+      findPrevButton().trigger('click');
 
-  describe('when on last page', () => {
-    beforeEach(() => {
-      window.location.search = '?page=2';
-      wrapper = createComponent(true);
+      expect(wrapper.emitted('prev').length).toBe(1);
     });
 
-    it('should not have a nextPage if on the last page', () => {
-      expect(findGlPagination().props().nextPage).toBe(null);
-    });
-  });
+    it('emits even when changing page size', () => {
+      findPageSizeSelector().vm.$emit('input');
 
-  describe('when there is only one page', () => {
-    beforeEach(() => {
-      window.location.search = '?page=1';
-      wrapper = createComponent(true);
-    });
-
-    it('should not display if there is only one page of results', () => {
-      expect(findGlPagination().exists()).toEqual(false);
+      expect(wrapper.emitted('page-size-change').length).toBe(1);
     });
   });
 });

@@ -23,8 +23,23 @@ module Vulnerabilities
       SQL
 
       STATS_SQL = <<~SQL
+        WITH project_ids AS (
+          SELECT
+            id AS project_id
+          FROM
+            projects
+          WHERE
+            projects.id IN (%{project_ids})
+        )
         SELECT
-          severity_counts.*,
+          project_ids.project_id AS project_id,
+          COALESCE(severity_counts.total, 0) AS total,
+          COALESCE(severity_counts.info, 0) AS info,
+          COALESCE(severity_counts.unknown, 0) AS unknown,
+          COALESCE(severity_counts.low, 0) AS low,
+          COALESCE(severity_counts.medium, 0) AS medium,
+          COALESCE(severity_counts.high, 0) AS high,
+          COALESCE(severity_counts.critical, 0) AS critical,
           (
             CASE
             WHEN severity_counts.critical > 0 THEN
@@ -41,9 +56,11 @@ module Vulnerabilities
           ) AS letter_grade,
           now() AS created_at,
           now() AS updated_at
-        FROM (
+        FROM
+          project_ids
+        LEFT OUTER JOIN(
           SELECT
-            vulnerabilities.project_id AS project_id,
+            vulnerability_reads.project_id AS project_id,
             COUNT(*) AS total,
             COUNT(*) FILTER (WHERE severity = #{Vulnerability.severities['info']}) as info,
             COUNT(*) FILTER (WHERE severity = #{Vulnerability.severities['unknown']}) as unknown,
@@ -51,10 +68,12 @@ module Vulnerabilities
             COUNT(*) FILTER (WHERE severity = #{Vulnerability.severities['medium']}) as medium,
             COUNT(*) FILTER (WHERE severity = #{Vulnerability.severities['high']}) as high,
             COUNT(*) FILTER (WHERE severity = #{Vulnerability.severities['critical']}) as critical
-          FROM vulnerabilities
-          WHERE vulnerabilities.project_id IN (%{project_ids}) AND state IN (%{active_states})
-          GROUP BY vulnerabilities.project_id
-        ) AS severity_counts
+          FROM vulnerability_reads
+          WHERE
+            vulnerability_reads.project_id IN (%{project_ids}) AND
+            vulnerability_reads.state IN (%{active_states})
+          GROUP BY vulnerability_reads.project_id
+        ) AS severity_counts ON severity_counts.project_id = project_ids.project_id
       SQL
 
       MAX_PROJECTS = 1_000
@@ -70,7 +89,9 @@ module Vulnerabilities
       end
 
       def execute
-        connection.execute(upsert_sql)
+        Gitlab::Database.allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/491176') do
+          connection.execute(upsert_sql)
+        end
       end
 
       private

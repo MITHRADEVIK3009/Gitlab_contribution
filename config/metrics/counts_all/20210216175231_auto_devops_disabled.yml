@@ -1,17 +1,19 @@
 ---
-data_category: Optional
+data_category: optional
 key_path: counts.auto_devops_disabled
 description: Projects with Auto DevOps template disabled
-product_section: ops
-product_stage:
-product_group: group::configure
-product_category: auto_devops
+product_group: environments
 value_type: number
-status: data_available
+status: active
 time_frame: all
 data_source: database
 distribution:
 - ce
+- ee
 tier:
 - free
-skip_validation: true
+- premium
+- ultimate
+performance_indicator_type: []
+milestone: "<13.9"
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/54332

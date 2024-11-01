@@ -12,12 +12,13 @@ module EE
           extend ActiveSupport::Concern
 
           def references_in(text, pattern = object_class.reference_pattern)
-            text.gsub(pattern) do |match|
-              symbol = $~[object_sym]
+            ::Gitlab::Utils::Gsub
+              .gsub_with_limit(text, pattern, limit: ::Banzai::Filter::FILTER_ITEM_LIMIT) do |match_data|
+              symbol = match_data[object_sym]
               if object_class.reference_valid?(symbol)
-                yield match, symbol.to_i, nil, $~[:group], $~
+                yield match_data[0], symbol.to_i, nil, match_data[:group], match_data
               else
-                match
+                match_data[0]
               end
             end
           end
@@ -27,13 +28,19 @@ module EE
             urls.group_epic_url(group, epic, only_path: context[:only_path])
           end
 
+          def reference_class(object_sym, tooltip: false)
+            super
+          end
+
           def data_attributes_for(text, group, object, link_content: false, link_reference: false)
             {
-              original:       escape_html_entities(text),
-              link:           link_content,
+              original: escape_html_entities(text),
+              link: link_content,
               link_reference: link_reference,
-              group:          group.id,
-              object_sym =>   object.id
+              group: group.id,
+              group_path: group.full_path,
+              iid: object.iid,
+              object_sym => object.id
             }
           end
 

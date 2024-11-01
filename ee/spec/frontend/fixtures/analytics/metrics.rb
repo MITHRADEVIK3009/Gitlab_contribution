@@ -2,6 +2,7 @@
 require 'spec_helper'
 
 RSpec.describe 'Analytics (JavaScript fixtures)', :sidekiq_inline do
+  include CycleAnalyticsHelpers
   include JavaScriptFixturesHelpers
 
   let_it_be(:group) { create(:group) }
@@ -23,14 +24,6 @@ RSpec.describe 'Analytics (JavaScript fixtures)', :sidekiq_inline do
     create_merge_request_closing_issue(user, project, issue_1)
     create_merge_request_closing_issue(user, project, issue_2)
     merge_merge_requests_closing_issue(user, project, issue_3)
-  end
-
-  around do |example|
-    freeze_time { example.run }
-  end
-
-  before(:all) do
-    clean_frontend_fixtures('analytics/metrics')
   end
 
   describe Groups::Analytics::CycleAnalytics::SummaryController, type: :controller do

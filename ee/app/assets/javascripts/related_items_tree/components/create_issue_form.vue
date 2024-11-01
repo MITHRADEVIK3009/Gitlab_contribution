@@ -11,16 +11,18 @@ import {
 } from '@gitlab/ui';
 import fuzzaldrinPlus from 'fuzzaldrin-plus';
 import { debounce } from 'lodash';
+// eslint-disable-next-line no-restricted-imports
 import { mapState, mapActions } from 'vuex';
 
 import Api from '~/api';
-import createFlash from '~/flash';
-import { STORAGE_KEY } from '~/frequent_items/constants';
-import { getTopFrequentItems } from '~/frequent_items/utils';
+import { createAlert } from '~/alert';
+import { STORAGE_KEY } from '~/super_sidebar/constants';
+import { getTopFrequentItems } from '~/super_sidebar/utils';
 import AccessorUtilities from '~/lib/utils/accessor';
+import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import { __ } from '~/locale';
 import ProjectAvatar from '~/vue_shared/components/project_avatar.vue';
-import { SEARCH_DEBOUNCE } from '../constants';
+import { SEARCH_DEBOUNCE, MAX_FREQUENT_PROJECTS } from '../constants';
 
 export default {
   components: {
@@ -36,15 +38,21 @@ export default {
   },
   data() {
     return {
-      recentItems: [],
+      frequentProjects: [],
       selectedProject: null,
       searchKey: '',
       title: '',
-      recentItemFetchInProgress: false,
+      frequentProjectFetchInProgress: false,
     };
   },
   computed: {
-    ...mapState(['projectsFetchInProgress', 'itemCreateInProgress', 'projects', 'parentItem']),
+    ...mapState([
+      'projectsFetchInProgress',
+      'itemCreateInProgress',
+      'projects',
+      'parentItem',
+      'defaultProjectForIssueCreation',
+    ]),
     dropdownToggleText() {
       if (this.selectedProject) {
         /** When selectedProject is fetched from localStorage
@@ -56,7 +64,11 @@ export default {
 
       return __('Select a project');
     },
+    isIssueCreationDisabled() {
+      return !this.selectedProject || this.itemCreateInProgress || !this.title;
+    },
   },
+
   watch: {
     /**
      * We're using `debounce` here as `GlSearchBoxByType` doesn't
@@ -65,7 +77,7 @@ export default {
      */
     searchKey: debounce(function debounceSearch() {
       this.fetchProjects(this.searchKey);
-      this.setRecentItems(this.searchKey);
+      this.setFrequentProjects(this.searchKey);
     }, SEARCH_DEBOUNCE),
     /**
      * As Issue Create Form already has `autofocus` set for
@@ -81,27 +93,54 @@ export default {
       }
     },
   },
+  mounted() {
+    this.selectedProject = this.dataForDefaultProject(this.defaultProjectForIssueCreation);
+  },
   methods: {
     ...mapActions(['fetchProjects']),
     cancel() {
       this.$emit('cancel');
     },
+    dataForDefaultProject(defaultProject) {
+      if (!defaultProject) {
+        return null;
+      }
+
+      const { id: globalId, nameWithNamespace } = defaultProject;
+
+      return {
+        id: getIdFromGraphQLId(globalId),
+        namespace: nameWithNamespace,
+      };
+    },
     createIssue() {
-      if (!this.selectedProject) {
+      if (this.isIssueCreationDisabled) {
         return;
       }
 
       const { selectedProject, title } = this;
-      const { issues: issuesEndpoint } = selectedProject._links;
-      this.$emit('submit', { issuesEndpoint, title });
+      const url = Api.buildUrl(Api.projectCreateIssuePath).replace(
+        ':id',
+        encodeURIComponent(selectedProject.id),
+      );
+
+      this.$emit('submit', { issuesEndpoint: url, title });
+      this.resetForm();
+    },
+    resetForm() {
+      /**
+       * We do not reset the selected project as it's common to create multiple
+       * issues in one project at once.
+       */
+      this.title = '';
     },
     handleDropdownShow() {
       this.searchKey = '';
-      this.setRecentItems();
+      this.setFrequentProjects();
       this.fetchProjects();
     },
-    handleRecentItemSelection(selectedProject) {
-      this.recentItemFetchInProgress = true;
+    handleFrequentProjectSelection(selectedProject) {
+      this.frequentProjectFetchInProgress = true;
       this.selectedProject = selectedProject;
 
       Api.project(selectedProject.id)
@@ -110,16 +149,16 @@ export default {
           this.selectedProject = data;
         })
         .catch(() => {
-          createFlash({
+          createAlert({
             message: __('Something went wrong while fetching details'),
           });
           this.selectedProject = null;
         })
         .finally(() => {
-          this.recentItemFetchInProgress = false;
+          this.frequentProjectFetchInProgress = false;
         });
     },
-    setRecentItems(searchTerm) {
+    setFrequentProjects(searchTerm) {
       const { current_username: currentUsername } = gon;
 
       if (!currentUsername) {
@@ -128,43 +167,47 @@ export default {
 
       const storageKey = `${currentUsername}/${STORAGE_KEY.projects}`;
 
-      if (!AccessorUtilities.isLocalStorageAccessSafe()) {
+      if (!AccessorUtilities.canUseLocalStorage()) {
         return [];
       }
 
       const storedRawItems = localStorage.getItem(storageKey);
 
-      let storedFrequentItems = storedRawItems ? JSON.parse(storedRawItems) : [];
+      let storedFrequentProjects = storedRawItems ? JSON.parse(storedRawItems) : [];
 
       /* Filter for the current group */
-      storedFrequentItems = storedFrequentItems.filter((item) => {
+      storedFrequentProjects = storedFrequentProjects.filter((item) => {
         return Boolean(item.webUrl?.slice(1)?.startsWith(this.parentItem.fullPath));
       });
 
       if (searchTerm) {
-        storedFrequentItems = fuzzaldrinPlus.filter(storedFrequentItems, searchTerm, {
+        storedFrequentProjects = fuzzaldrinPlus.filter(storedFrequentProjects, searchTerm, {
           key: ['namespace'],
         });
       }
 
-      this.recentItems = getTopFrequentItems(storedFrequentItems).map((item) => {
+      this.frequentProjects = getTopFrequentItems(
+        storedFrequentProjects,
+        MAX_FREQUENT_PROJECTS,
+      ).map((item) => {
         return { ...item, avatar_url: item.avatarUrl, web_url: item.webUrl };
       });
 
-      return this.recentItems;
+      return this.frequentProjects;
     },
   },
 };
 </script>
 
 <template>
-  <div>
+  <form data-testid="form" @submit.prevent="createIssue">
     <div class="row mb-3">
-      <div class="col-sm-6">
+      <div class="col-sm-6 gl-mb-3 sm:gl-mb-0">
         <label class="label-bold">{{ s__('Issue|Title') }}</label>
         <gl-form-input
           ref="titleInput"
           v-model.trim="title"
+          data-testid="title-input"
           :placeholder="
             parentItem.confidential ? __('New confidential issue title') : __('New issue title')
           "
@@ -176,9 +219,9 @@ export default {
         <gl-dropdown
           ref="dropdownButton"
           :text="dropdownToggleText"
-          class="gl-w-full projects-dropdown"
-          menu-class="gl-w-full! gl-overflow-hidden!"
-          toggle-class="gl-display-flex gl-align-items-center gl-justify-content-between gl-text-truncate"
+          class="projects-dropdown gl-w-full"
+          menu-class="!gl-w-full !gl-overflow-hidden"
+          toggle-class="gl-flex gl-items-center gl-justify-content-between gl-truncate"
           @show="handleDropdownShow"
         >
           <gl-search-box-by-type
@@ -188,74 +231,82 @@ export default {
             :disabled="projectsFetchInProgress"
           />
           <div class="dropdown-contents gl-overflow-auto gl-pb-2">
-            <gl-dropdown-section-header v-if="recentItems.length > 0">{{
+            <gl-dropdown-section-header v-if="frequentProjects.length > 0">{{
               __('Recently used')
             }}</gl-dropdown-section-header>
 
-            <div v-if="recentItems.length > 0" data-testid="recent-items-content">
+            <div v-if="frequentProjects.length > 0" data-testid="frequent-items-content">
               <gl-dropdown-item
-                v-for="project in recentItems"
-                :key="`recent-${project.id}`"
-                class="gl-w-full select-project-dropdown"
-                @click="() => handleRecentItemSelection(project)"
+                v-for="project in frequentProjects"
+                :key="`frequent-${project.id}`"
+                class="select-project-dropdown gl-w-full"
+                @click="() => handleFrequentProjectSelection(project)"
               >
-                <project-avatar
-                  :project-avatar-url="project.avatar_url"
-                  :project-name="project.name"
-                />
-                <span
-                  ><span class="block">{{ project.name }}</span>
-                  <span class="block text-secondary">{{ project.namespace }}</span></span
-                >
+                <div class="gl-flex">
+                  <project-avatar
+                    :project-id="project.id"
+                    :project-avatar-url="project.avatar_url"
+                    :project-name="project.name"
+                  />
+                  <span
+                    ><span class="block">{{ project.name }}</span>
+                    <span class="block text-secondary">{{ project.namespace }}</span></span
+                  >
+                </div>
               </gl-dropdown-item>
             </div>
 
-            <gl-dropdown-divider v-if="recentItems.length > 0" />
+            <gl-dropdown-divider v-if="frequentProjects.length > 0" />
             <template v-if="!projectsFetchInProgress">
-              <span v-if="!projects.length" class="gl-display-block text-center gl-p-3">{{
+              <span v-if="!projects.length" class="text-center gl-block gl-p-3">{{
                 __('No matches found')
               }}</span>
               <gl-dropdown-item
                 v-for="project in projects"
                 :key="project.id"
-                class="gl-w-full select-project-dropdown"
+                :data-testid="`project-item-${project.id}`"
+                class="select-project-dropdown gl-w-full"
                 @click="selectedProject = project"
               >
-                <project-avatar
-                  :project-avatar-url="project.avatar_url"
-                  :project-name="project.name"
-                />
-                <span
-                  ><span class="block">{{ project.name }}</span>
-                  <span class="block text-secondary">{{ project.namespace.name }}</span></span
-                >
+                <div class="gl-flex">
+                  <project-avatar
+                    :project-id="project.id"
+                    :project-avatar-url="project.avatar_url"
+                    :project-name="project.name"
+                  />
+                  <span
+                    ><span class="block">{{ project.name }}</span>
+                    <span class="block text-secondary">{{ project.namespace.name }}</span></span
+                  >
+                </div>
               </gl-dropdown-item>
             </template>
           </div>
           <gl-loading-icon
             v-show="projectsFetchInProgress"
-            class="projects-fetch-loading gl-align-items-center gl-p-3"
-            size="md"
+            class="projects-fetch-loading gl-items-center gl-p-3"
+            size="lg"
           />
         </gl-dropdown>
       </div>
     </div>
 
-    <div class="row my-1">
-      <div class="col-sm flex-sm-grow-0 mb-2 mb-sm-0">
-        <gl-button
-          class="w-100"
-          variant="success"
-          category="primary"
-          :disabled="!selectedProject || itemCreateInProgress"
-          :loading="itemCreateInProgress || recentItemFetchInProgress"
-          @click="createIssue"
-          >{{ __('Create issue') }}</gl-button
-        >
-      </div>
-      <div class="col-sm flex-sm-grow-0 ml-auto">
-        <gl-button class="w-100" @click="cancel">{{ __('Cancel') }}</gl-button>
-      </div>
+    <div>
+      <gl-button
+        variant="confirm"
+        category="primary"
+        size="small"
+        type="submit"
+        class="gl-mr-2"
+        data-testid="submit-button"
+        :disabled="isIssueCreationDisabled"
+        :loading="itemCreateInProgress || frequentProjectFetchInProgress"
+        @click="createIssue"
+        >{{ __('Create issue') }}</gl-button
+      >
+      <gl-button size="small" data-testId="cancel-btn" @click="cancel">{{
+        __('Cancel')
+      }}</gl-button>
     </div>
-  </div>
+  </form>
 </template>

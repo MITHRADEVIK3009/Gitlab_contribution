@@ -1,6 +1,6 @@
 <script>
 import { GlIcon, GlTooltipDirective } from '@gitlab/ui';
-import { __ } from '../../../../locale';
+import { __ } from '~/locale';
 
 const directions = {
   up: 'up',
@@ -53,7 +53,7 @@ export default {
   >
     <button
       :disabled="disabled"
-      class="btn-scroll btn-transparent btn-blank"
+      class="btn-scroll btn-transparent gl-rounded-none gl-border-none !gl-bg-transparent gl-p-0 !gl-shadow-none !gl-outline-none"
       type="button"
       :aria-label="tooltipTitle"
       @click="clickedScroll"

@@ -1,11 +1,14 @@
 # frozen_string_literal: true
 
 module Vulnerabilities
-  class Finding < ApplicationRecord
+  class Finding < Gitlab::Database::SecApplicationRecord
     include ShaAttribute
     include ::Gitlab::Utils::StrongMemoize
     include Presentable
     include ::VulnerabilityFindingHelpers
+    include EachBatch
+
+    ignore_columns :confidence, remove_with: '17.4', remove_after: '2024-09-22'
 
     # https://gitlab.com/groups/gitlab-org/-/epics/3148
     # https://gitlab.com/gitlab-org/gitlab/-/issues/214563#note_370782508 is why the table names are not renamed
@@ -13,16 +16,74 @@ module Vulnerabilities
 
     FINDINGS_PER_PAGE = 20
     MAX_NUMBER_OF_IDENTIFIERS = 20
+    REPORT_TYPES_WITH_LOCATION_IMAGE = %w[container_scanning cluster_image_scanning].freeze
+    SECRET_DETECTION_DEFAULT_COMMIT_SHA = "0000000"
+
+    AI_ALLOWED_REPORT_TYPES = %w[sast].freeze
+
+    # https://gitlab.com/gitlab-org/gitlab/-/issues/472861
+    HIGH_CONFIDENCE_AI_RESOLUTION_CWES = %w[
+      CWE-23
+      CWE-73
+      CWE-80
+      CWE-116
+      CWE-118
+      CWE-119
+      CWE-120
+      CWE-126
+      CWE-190
+      CWE-200
+      CWE-208
+      CWE-209
+      CWE-272
+      CWE-287
+      CWE-295
+      CWE-297
+      CWE-305
+      CWE-310
+      CWE-311
+      CWE-323
+      CWE-327
+      CWE-328
+      CWE-330
+      CWE-338
+      CWE-345
+      CWE-346
+      CWE-352
+      CWE-362
+      CWE-369
+      CWE-377
+      CWE-378
+      CWE-400
+      CWE-489
+      CWE-521
+      CWE-539
+      CWE-599
+      CWE-611
+      CWE-676
+      CWE-704
+      CWE-754
+      CWE-770
+      CWE-1004
+      CWE-1275
+    ].to_set.freeze
 
     paginates_per FINDINGS_PER_PAGE
 
     sha_attribute :project_fingerprint
     sha_attribute :location_fingerprint
 
+    attr_readonly :initial_pipeline_id
+
     belongs_to :project, inverse_of: :vulnerability_findings
     belongs_to :scanner, class_name: 'Vulnerabilities::Scanner'
     belongs_to :primary_identifier, class_name: 'Vulnerabilities::Identifier', inverse_of: :primary_findings, foreign_key: 'primary_identifier_id'
     belongs_to :vulnerability, class_name: 'Vulnerability', inverse_of: :findings, foreign_key: 'vulnerability_id'
+    has_one :one_vulnerability, class_name: 'Vulnerability', inverse_of: :vulnerability_finding
+    has_many :state_transitions, through: :vulnerability
+    has_many :issue_links, through: :vulnerability
+    has_many :external_issue_links, through: :vulnerability
+    has_many :merge_request_links, through: :vulnerability
 
     has_many :finding_identifiers, class_name: 'Vulnerabilities::FindingIdentifier', inverse_of: :finding, foreign_key: 'occurrence_id'
     has_many :identifiers, through: :finding_identifiers, class_name: 'Vulnerabilities::Identifier'
@@ -32,21 +93,30 @@ module Vulnerabilities
     has_many :finding_remediations, class_name: 'Vulnerabilities::FindingRemediation', inverse_of: :finding, foreign_key: 'vulnerability_occurrence_id'
     has_many :remediations, through: :finding_remediations
 
-    has_many :finding_pipelines, class_name: 'Vulnerabilities::FindingPipeline', inverse_of: :finding, foreign_key: 'occurrence_id'
-    has_many :pipelines, through: :finding_pipelines, class_name: 'Ci::Pipeline'
+    # rubocop: disable Rails/InverseOf -- these relations are not present on Ci::Pipeline
+    belongs_to :initial_finding_pipeline, class_name: '::Ci::Pipeline', foreign_key: 'initial_pipeline_id'
+    belongs_to :latest_finding_pipeline, class_name: '::Ci::Pipeline', foreign_key: 'latest_pipeline_id'
+    # rubocop:enable Rails/InverseOf
 
     has_many :signatures, class_name: 'Vulnerabilities::FindingSignature', inverse_of: :finding
 
     has_many :vulnerability_flags, class_name: 'Vulnerabilities::Flag', inverse_of: :finding, foreign_key: 'vulnerability_occurrence_id'
 
-    has_one :evidence, class_name: 'Vulnerabilities::Finding::Evidence', inverse_of: :finding, foreign_key: 'vulnerability_occurrence_id'
+    has_many :feedbacks, class_name: 'Vulnerabilities::Feedback', inverse_of: :finding, primary_key: 'uuid', foreign_key: 'finding_uuid'
 
-    serialize :config_options, Serializers::Json # rubocop:disable Cop/ActiveRecordSerialize
+    has_one :finding_evidence, class_name: 'Vulnerabilities::Finding::Evidence', inverse_of: :finding, foreign_key: 'vulnerability_occurrence_id'
+
+    has_many :security_findings,
+      class_name: 'Security::Finding',
+      primary_key: :uuid,
+      foreign_key: :uuid,
+      inverse_of: :vulnerability_finding
+
+    attribute :config_options, :ind_jsonb
 
     attr_writer :sha
-    attr_accessor :scan
+    attr_accessor :scan, :found_by_pipeline
 
-    enum confidence: ::Enums::Vulnerability.confidence_levels, _prefix: :confidence
     enum report_type: ::Enums::Vulnerability.report_types
     enum severity: ::Enums::Vulnerability.severity_levels, _prefix: :severity
     enum detection_method: ::Enums::Vulnerability.detection_methods
@@ -64,47 +134,79 @@ module Vulnerabilities
     validates :name, presence: true
     validates :report_type, presence: true
     validates :severity, presence: true
-    validates :confidence, presence: true
     validates :detection_method, presence: true
 
     validates :metadata_version, presence: true
     validates :raw_metadata, presence: true
     validates :details, json_schema: { filename: 'vulnerability_finding_details', draft: 7 }
 
-    validates :description, length: { maximum: 15000 }
-    validates :message, length: { maximum: 3000 }
-    validates :solution, length: { maximum: 7000 }
+    COLUMN_LENGTH_LIMITS = {
+      description: 15_000,
+      solution: 7_000
+    }.freeze
+
+    validates :description, length: { maximum: COLUMN_LENGTH_LIMITS[:description] }
+    validates :solution, length: { maximum: COLUMN_LENGTH_LIMITS[:solution] }
     validates :cve, length: { maximum: 48400 }
 
     delegate :name, :external_id, to: :scanner, prefix: true, allow_nil: true
 
-    scope :report_type, -> (type) { where(report_type: report_types[type]) }
-    scope :ordered, -> { order(severity: :desc, confidence: :desc, id: :asc) }
+    scope :report_type, ->(type) { where(report_type: report_types[type]) }
+    scope :ordered, -> { order(severity: :desc, id: :asc) }
 
-    scope :by_report_types, -> (values) { where(report_type: values) }
-    scope :by_projects, -> (values) { where(project_id: values) }
-    scope :by_scanners, -> (values) { where(scanner_id: values) }
-    scope :by_severities, -> (values) { where(severity: values) }
-    scope :by_confidences, -> (values) { where(confidence: values) }
-    scope :by_project_fingerprints, -> (values) { where(project_fingerprint: values) }
+    scope :by_vulnerability, ->(vulnerability_id) { where(vulnerability: vulnerability_id) }
+    scope :ids_by_vulnerability, ->(vulnerability_id) { by_vulnerability(vulnerability_id).pluck(:id) }
+    scope :by_report_types, ->(values) { where(report_type: values) }
+    scope :by_projects, ->(values) { where(project_id: values) }
+    scope :by_scanners, ->(values) { where(scanner_id: values) }
+    scope :by_severities, ->(values) { where(severity: values) }
+    scope :by_location_fingerprints, ->(values) { where(location_fingerprint: values) }
+    scope :by_uuid, ->(uuids) { where(uuid: uuids) }
+    scope :excluding_uuids, ->(uuids) { where.not(uuid: uuids) }
+    scope :eager_load_comparison_entities, -> { includes(:scanner, :primary_identifier) }
+    scope :by_primary_identifiers, ->(identifier_ids) { where(primary_identifier: identifier_ids) }
 
     scope :all_preloaded, -> do
-      preload(:scanner, :identifiers, project: [:namespace, :project_feature])
+      preload(:scanner, :identifiers, :feedbacks, project: [:namespace, :project_feature])
+    end
+
+    scope :with_false_positive, ->(false_positive) do
+      flags = ::Vulnerabilities::Flag.arel_table
+
+      where(
+        false_positive ? 'EXISTS (?)' : 'NOT EXISTS (?)',
+        ::Vulnerabilities::Flag.select(1).false_positive.where(flags[:vulnerability_occurrence_id].eq(arel_table[:id]))
+      )
+    end
+
+    scope :with_fix_available, ->(fix_available) do
+      remediation = ::Vulnerabilities::FindingRemediation.arel_table
+      solution_query = where(fix_available ? 'solution IS NOT NULL' : 'solution IS NULL')
+      exist_query = where(
+        fix_available ? 'EXISTS (?)' : 'NOT EXISTS (?)',
+        ::Vulnerabilities::FindingRemediation.select(1).where(remediation[:vulnerability_occurrence_id].eq(arel_table[:id]))
+      )
+
+      fix_available ? solution_query.or(exist_query) : solution_query.and(exist_query)
     end
 
     scope :scoped_project, -> { where('vulnerability_occurrences.project_id = projects.id') }
     scope :eager_load_vulnerability_flags, -> { includes(:vulnerability_flags) }
-
-    def self.for_pipelines_with_sha(pipelines)
-      joins(:pipelines)
-        .where(ci_pipelines: { id: pipelines })
-        .select("vulnerability_occurrences.*, ci_pipelines.sha")
+    scope :by_location_image, ->(images) do
+      where(report_type: REPORT_TYPES_WITH_LOCATION_IMAGE)
+        .where("vulnerability_occurrences.location -> 'image' ?| array[:images]", images: images)
+    end
+    scope :by_location_cluster, ->(cluster_ids) do
+      where(report_type: 'cluster_image_scanning')
+        .where("vulnerability_occurrences.location -> 'kubernetes_resource' -> 'cluster_id' ?| array[:cluster_ids]", cluster_ids: cluster_ids)
+    end
+    scope :by_location_cluster_agent, ->(agent_ids) do
+      where(report_type: 'cluster_image_scanning')
+        .where("vulnerability_occurrences.location -> 'kubernetes_resource' -> 'agent_id' ?| array[:agent_ids]", agent_ids: agent_ids)
     end
 
-    def self.for_pipelines(pipelines)
-      joins(:finding_pipelines)
-        .where(vulnerability_occurrence_pipelines: { pipeline_id: pipelines })
-    end
+    alias_method :declarative_policy_subject, :project
+    alias_attribute :finding_details, :details
 
     def self.counted_by_severity
       group(:severity).count.transform_keys do |severity|
@@ -114,12 +216,23 @@ module Vulnerabilities
 
     # sha can be sourced from a joined pipeline or set from the report
     def sha
-      self[:sha] || @sha
+      # Some analysers (like Secret Detection) that produce security findings may perform scans across Git history and
+      # attach specific commit information to the finding. When this is the case, we _must_ use the commit SHA specified
+      # in the security report to compute the blob URL, otherwise the URL will link to the incorrect revision of the file.
+      #
+      # We also need to ensure we _don't_ use the commit SHA from the report if it's the default placeholder value,
+      # which is defined in the `secrets` analyzer:
+      # https://gitlab.com/gitlab-org/security-products/analyzers/secrets/-/blob/7e1e03209495a209308f3e9e96c5a4a0d32e1d55/secret.go#L13-13
+      commit_sha = location.dig("commit", "sha")
+      if !commit_sha || commit_sha == SECRET_DETECTION_DEFAULT_COMMIT_SHA
+        # Two layers of fallbacks.
+        commit_sha = @sha || pipeline_branch
+      end
+
+      commit_sha
     end
 
     def state
-      return 'dismissed' if dismissal_feedback.present?
-
       if vulnerability.nil? || vulnerability.detected?
         'detected'
       elsif vulnerability.resolved?
@@ -131,12 +244,19 @@ module Vulnerabilities
       end
     end
 
+    def source_code?
+      source_code.present?
+    end
+
+    def vulnerable_code(lines: vulnerable_lines)
+      strong_memoize_with(:vulnerable_code, lines) do
+        source_code.lines[lines]&.join
+      end
+    end
+
     def self.related_dismissal_feedback
-      Feedback
-      .where(arel_table[:report_type].eq(Feedback.arel_table[:category]))
-      .where(arel_table[:project_id].eq(Feedback.arel_table[:project_id]))
-      .where(Arel::Nodes::NamedFunction.new('ENCODE', [arel_table[:project_fingerprint], Arel::Nodes::SqlLiteral.new("'HEX'")]).eq(Feedback.arel_table[:project_fingerprint]))
-      .for_dismissal
+      Feedback.where('vulnerability_occurrences.uuid = vulnerability_feedback.finding_uuid')
+              .for_dismissal
     end
     private_class_method :related_dismissal_feedback
 
@@ -148,49 +268,18 @@ module Vulnerabilities
       where('NOT EXISTS (?)', related_dismissal_feedback.select(1))
     end
 
-    def self.batch_count_by_project_and_severity(project_id, severity)
-      BatchLoader.for(project_id: project_id, severity: severity).batch(default_value: 0) do |items, loader|
-        project_ids = items.map { |i| i[:project_id] }.uniq
-        severities = items.map { |i| i[:severity] }.uniq
-
-        latest_pipelines = Ci::Pipeline
-          .where(project_id: project_ids)
-          .with_vulnerabilities
-          .latest_successful_ids_per_project
-
-        counts = for_pipelines(latest_pipelines)
-          .undismissed
-          .by_severities(severities)
-          .group(:project_id, :severity)
-          .count
-
-        counts.each do |(found_project_id, found_severity), count|
-          loader_key = { project_id: found_project_id, severity: found_severity }
-          loader.call(loader_key, count)
-        end
-      end
-    end
-
     def feedback(feedback_type:)
       load_feedback.find { |f| f.feedback_type == feedback_type }
     end
 
     def load_feedback
-      BatchLoader.for(finding_key).batch(replace_methods: false) do |finding_keys, loader|
-        project_ids = finding_keys.map { |key| key[:project_id] }
-        categories = finding_keys.map { |key| key[:category] }
-        fingerprints = finding_keys.map { |key| key[:project_fingerprint] }
+      BatchLoader.for(uuid).batch do |uuids, loader|
+        finding_feedbacks = Vulnerabilities::Feedback.all_preloaded.where(finding_uuid: uuids.uniq)
 
-        feedback = Vulnerabilities::Feedback.all_preloaded.where(
-          project_id: project_ids.uniq,
-          category: categories.uniq,
-          project_fingerprint: fingerprints.uniq
-        ).to_a
-
-        finding_keys.each do |finding_key|
+        uuids.each do |finding_uuid|
           loader.call(
-            finding_key,
-            feedback.select { |f| finding_key == f.finding_key }
+            finding_uuid,
+            finding_feedbacks.select { |f| finding_uuid == f.finding_uuid }
           )
         end
       end
@@ -222,11 +311,11 @@ module Vulnerabilities
     end
 
     def description
-      super.presence || metadata.dig('description')
+      super.presence || metadata['description']
     end
 
     def solution
-      super.presence || metadata.dig('solution') || remediations&.first&.dig('summary')
+      super.presence || metadata['solution'] || remediations&.first&.dig('summary')
     end
 
     def location
@@ -234,7 +323,11 @@ module Vulnerabilities
     end
 
     def file
-      location.dig('file')
+      location['file']
+    end
+
+    def image
+      location['image']
     end
 
     def links
@@ -244,7 +337,7 @@ module Vulnerabilities
     end
 
     def remediations
-      return metadata.dig('remediations') unless super.present?
+      return metadata['remediations'] unless super.present?
 
       super.as_json(only: [:summary], methods: [:diff])
     end
@@ -304,21 +397,21 @@ module Vulnerabilities
     end
 
     def evidence
+      evidence_data = finding_evidence.present? ? finding_evidence.data : metadata['evidence']
+
+      return if evidence_data.nil?
+
       {
-        summary: metadata.dig('evidence', 'summary'),
-        request: build_evidence_request(metadata.dig('evidence', 'request')),
-        response: build_evidence_response(metadata.dig('evidence', 'response')),
-        source: build_evidence_source(metadata.dig('evidence', 'source')),
-        supporting_messages: build_evidence_supporting_messages(metadata.dig('evidence', 'supporting_messages'))
+        summary: evidence_data&.dig('summary'),
+        request: build_evidence_request(evidence_data&.dig('request')),
+        response: build_evidence_response(evidence_data&.dig('response')),
+        source: build_evidence_source(evidence_data&.dig('source')),
+        supporting_messages: build_evidence_supporting_messages(evidence_data&.dig('supporting_messages'))
       }
     end
 
-    def message
-      super.presence || metadata.dig('message')
-    end
-
     def cve_value
-      cve || identifiers.find(&:cve?)&.name
+      identifiers.find(&:cve?)&.name
     end
 
     def cwe_value
@@ -343,9 +436,12 @@ module Vulnerabilities
 
     def eql?(other)
       return false unless other.is_a?(self.class)
-      return false unless other.report_type == report_type && other.primary_identifier_fingerprint == primary_identifier_fingerprint
 
-      if ::Feature.enabled?(:vulnerability_finding_tracking_signatures, project) && project.licensed_feature_available?(:vulnerability_finding_signatures)
+      unless other.report_type == report_type && other.primary_identifier_fingerprint == primary_identifier_fingerprint
+        return false
+      end
+
+      if project.licensed_feature_available?(:vulnerability_finding_signatures)
         matches_signatures(other.signatures, other.uuid)
       else
         other.location_fingerprint == location_fingerprint
@@ -367,10 +463,6 @@ module Vulnerabilities
       self.class.severities[self.severity]
     end
 
-    def confidence_value
-      self.class.confidences[self.confidence]
-    end
-
     # We will eventually have only UUIDv5 values for the `uuid`
     # attribute of the finding records.
     def uuid_v5
@@ -386,12 +478,72 @@ module Vulnerabilities
       end
     end
 
+    def self.pluck_uuids
+      pluck(:uuid)
+    end
+
+    def self.pluck_vulnerability_ids
+      pluck(:vulnerability_id)
+    end
+
     def pipeline_branch
-      pipelines&.last&.sha || project.default_branch
+      last_finding_pipeline&.sha || project.default_branch
     end
 
     def false_positive?
-      vulnerability_flags.false_positive.any?
+      vulnerability_flags.any?(&:false_positive?)
+    end
+
+    def first_finding_pipeline
+      initial_finding_pipeline
+    end
+
+    def last_finding_pipeline
+      latest_finding_pipeline
+    end
+
+    def vulnerable_lines
+      # -1 is a magic number here meaning an explicit value
+      # for start_line or end_line was not provided.  If neither
+      # were provided we return the entire file contents.
+      return (0..-1) if (start_line < 0) && (end_line < 0)
+
+      range_start = [start_line, 0].max
+      range_end = [end_line, range_start].max
+
+      (range_start..range_end)
+    end
+
+    def start_line
+      location["start_line"].to_i - 1
+    end
+
+    def end_line
+      location["end_line"].to_i - 1
+    end
+
+    def source_code
+      return "" unless file.present?
+
+      blob = project.repository.blob_at(pipeline_branch, file)
+      blob.present? ? blob.data : ""
+    end
+    strong_memoize_attr :source_code
+
+    def identifier_names
+      identifiers.pluck(:name)
+    end
+
+    def ai_explanation_available?
+      AI_ALLOWED_REPORT_TYPES.include?(report_type)
+    end
+
+    def ai_resolution_available?
+      AI_ALLOWED_REPORT_TYPES.include?(report_type)
+    end
+
+    def ai_resolution_enabled?
+      ai_resolution_available? && HIGH_CONFIDENCE_AI_RESOLUTION_CWES.include?(cwe_value&.upcase)
     end
 
     protected
@@ -399,15 +551,7 @@ module Vulnerabilities
     def primary_identifier_fingerprint
       identifiers.first&.fingerprint
     end
-
-    private
-
-    def finding_key
-      {
-        project_id: project_id,
-        category: report_type,
-        project_fingerprint: project_fingerprint
-      }
-    end
   end
 end
+
+Vulnerabilities::Finding.prepend_mod

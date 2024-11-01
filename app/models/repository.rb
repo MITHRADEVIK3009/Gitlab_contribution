@@ -2,11 +2,18 @@
 
 require 'securerandom'
 
+# Explicitly require licensee/license file in order to use Licensee::InvalidLicense class defined in
+# https://github.com/licensee/licensee/blob/v9.14.1/lib/licensee/license.rb#L6
+# The problem is that nested classes are not automatically preloaded which may lead to
+# uninitialized constant exception being raised: https://gitlab.com/gitlab-org/gitlab/-/issues/356658
+require 'licensee/license'
+
 class Repository
   REF_MERGE_REQUEST = 'merge-requests'
   REF_KEEP_AROUND = 'keep-around'
   REF_ENVIRONMENTS = 'environments'
   REF_PIPELINES = 'pipelines'
+  REF_TMP = 'tmp'
 
   ARCHIVE_CACHE_TIME = 60 # Cache archives referred to by a (mutable) ref for 1 minute
   ARCHIVE_CACHE_TIME_IMMUTABLE = 3600 # Cache archives referred to by an immutable reference for 1 hour
@@ -15,10 +22,14 @@ class Repository
     heads
     tags
     replace
+    #{REF_MERGE_REQUEST}
     #{REF_ENVIRONMENTS}
     #{REF_KEEP_AROUND}
     #{REF_PIPELINES}
   ].freeze
+
+  FORMAT_SHA1 = 'sha1'
+  FORMAT_SHA256 = 'sha256'
 
   include Gitlab::RepositoryCacheAdapter
 
@@ -39,30 +50,25 @@ class Repository
   #
   # For example, for entry `:commit_count` there's a method called `commit_count` which
   # stores its data in the `commit_count` cache key.
-  CACHED_METHODS = %i(size commit_count readme_path contribution_guide
-                      changelog license_blob license_key gitignore
-                      gitlab_ci_yml branch_names tag_names branch_count
-                      tag_count avatar exists? root_ref merged_branch_names
-                      has_visible_content? issue_template_names_hash merge_request_template_names_hash
-                      user_defined_metrics_dashboard_paths xcode_project? has_ambiguous_refs?).freeze
-
-  # Methods that use cache_method but only memoize the value
-  MEMOIZED_CACHED_METHODS = %i(license).freeze
+  CACHED_METHODS = %i[size recent_objects_size commit_count readme_path contribution_guide
+    changelog license_blob license_gitaly gitignore
+    branch_names tag_names branch_count
+    tag_count avatar exists? root_ref merged_branch_names
+    has_visible_content? issue_template_names_hash merge_request_template_names_hash
+    xcode_project? has_ambiguous_refs?].freeze
 
   # Certain method caches should be refreshed when certain types of files are
   # changed. This Hash maps file types (as returned by Gitlab::FileDetector) to
   # the corresponding methods to call for refreshing caches.
   METHOD_CACHES_FOR_FILE_TYPES = {
-    readme: %i(readme_path),
+    readme: %i[readme_path],
     changelog: :changelog,
-    license: %i(license_blob license_key license),
+    license: %i[license_blob license_gitaly],
     contributing: :contribution_guide,
     gitignore: :gitignore,
-    gitlab_ci: :gitlab_ci_yml,
     avatar: :avatar,
     issue_template: :issue_template_names_hash,
     merge_request_template: :merge_request_template_names_hash,
-    metrics_dashboard: :user_defined_metrics_dashboard_paths,
     xcode_config: :xcode_project?
   }.freeze
 
@@ -92,6 +98,10 @@ class Repository
   end
 
   alias_method :raw, :raw_repository
+
+  def flipper_id
+    raw_repository.flipper_id
+  end
 
   # Don't use this! It's going away. Use Gitaly to read or write from repos.
   def path_to_repo
@@ -142,7 +152,7 @@ class Repository
       ref: ref,
       path: opts[:path],
       author: opts[:author],
-      follow: Array(opts[:path]).length == 1,
+      follow: Array(opts[:path]).length == 1 && Feature.disabled?(:remove_file_commit_history_following, type: :ops),
       limit: opts[:limit],
       offset: opts[:offset],
       skip_merges: !!opts[:skip_merges],
@@ -152,7 +162,8 @@ class Repository
       first_parent: !!opts[:first_parent],
       order: opts[:order],
       literal_pathspec: opts.fetch(:literal_pathspec, true),
-      trailers: opts[:trailers]
+      trailers: opts[:trailers],
+      include_referenced_by: opts[:include_referenced_by]
     }
 
     commits = Gitlab::Git::Commit.where(options)
@@ -161,8 +172,8 @@ class Repository
     CommitCollection.new(container, commits, ref)
   end
 
-  def commits_between(from, to)
-    commits = Gitlab::Git::Commit.between(raw_repository, from, to)
+  def commits_between(from, to, limit: nil)
+    commits = Gitlab::Git::Commit.between(raw_repository, from, to, limit: limit)
     commits = Commit.decorate(commits, container) if commits.present?
     commits
   end
@@ -180,7 +191,19 @@ class Repository
       return []
     end
 
-    commits = raw_repository.find_commits_by_message(query, ref, path, limit, offset).map do |c|
+    commits = raw_repository.find_commits_by_message(query.strip, ref, path, limit, offset).map do |c|
+      commit(c)
+    end
+    CommitCollection.new(container, commits, ref)
+  end
+
+  def list_commits_by(query, ref, author: nil, before: nil, after: nil, limit: 1000)
+    return [] unless exists?
+    return [] unless has_visible_content?
+    return [] unless ref.present?
+
+    commits = raw_repository.list_commits_by(
+      query, ref, author: author, before: before, after: after, limit: limit).map do |c|
       commit(c)
     end
     CommitCollection.new(container, commits, ref)
@@ -191,7 +214,11 @@ class Repository
   end
 
   def find_tag(name)
-    tags.find { |tag| tag.name == name }
+    if @tags.blank?
+      raw_repository.find_tag(name)
+    else
+      tags.find { |tag| tag.name == name }
+    end
   end
 
   def ambiguous_ref?(ref)
@@ -232,10 +259,10 @@ class Repository
     end
   end
 
-  def add_branch(user, branch_name, ref)
+  def add_branch(user, branch_name, ref, expire_cache: true)
     branch = raw_repository.add_branch(branch_name, user: user, target: ref)
 
-    after_create_branch
+    after_create_branch(expire_cache: expire_cache)
 
     branch
   rescue Gitlab::Git::Repository::InvalidRef
@@ -248,10 +275,10 @@ class Repository
     false
   end
 
-  def rm_branch(user, branch_name)
+  def rm_branch(user, branch_name, target_sha: nil)
     before_remove_branch
 
-    raw_repository.rm_branch(branch_name, user: user)
+    raw_repository.rm_branch(branch_name, user: user, target_sha: target_sha)
 
     after_remove_branch
     true
@@ -288,6 +315,14 @@ class Repository
     false
   end
 
+  def branch_or_tag?(ref)
+    return false unless exists?
+
+    ref = Gitlab::Git.ref_name(ref, types: 'heads|tags')
+
+    branch_exists?(ref) || tag_exists?(ref)
+  end
+
   def search_branch_names(pattern)
     redis_set_cache.search('branch_names', pattern) { branch_names }
   end
@@ -298,8 +333,8 @@ class Repository
     raw_repository.languages(root_ref)
   end
 
-  def keep_around(*shas)
-    Gitlab::Git::KeepAround.execute(self, shas)
+  def keep_around(*shas, source:)
+    Gitlab::Git::KeepAround.execute(self, shas, source: source)
   end
 
   def archive_metadata(ref, storage_path, format = "tar.gz", append_sha:, path: nil)
@@ -318,20 +353,26 @@ class Repository
   end
 
   def expire_tags_cache
-    expire_method_caches(%i(tag_names tag_count has_ambiguous_refs?))
+    expire_method_caches(%i[tag_names tag_count has_ambiguous_refs?])
     @tags = nil
     @tag_names_include = nil
   end
 
   def expire_branches_cache
-    expire_method_caches(%i(branch_names merged_branch_names branch_count has_visible_content? has_ambiguous_refs?))
+    expire_method_caches(%i[branch_names merged_branch_names branch_count has_visible_content? has_ambiguous_refs?])
+    expire_protected_branches_cache
+
     @local_branches = nil
     @branch_exists_memo = nil
     @branch_names_include = nil
   end
 
+  def expire_protected_branches_cache
+    ProtectedBranches::CacheService.new(project).refresh if project # rubocop:disable CodeReuse/ServiceClass
+  end
+
   def expire_statistics_caches
-    expire_method_caches(%i(size commit_count))
+    expire_method_caches(%i[size recent_objects_size commit_count])
   end
 
   def expire_all_method_caches
@@ -339,7 +380,7 @@ class Repository
   end
 
   def expire_avatar_cache
-    expire_method_caches(%i(avatar))
+    expire_method_caches(%i[avatar])
   end
 
   # Refreshes the method caches of this repository.
@@ -380,19 +421,19 @@ class Repository
   end
 
   def expire_root_ref_cache
-    expire_method_caches(%i(root_ref))
+    expire_method_caches(%i[root_ref])
   end
 
   # Expires the cache(s) used to determine if a repository is empty or not.
   def expire_emptiness_caches
     return unless empty?
 
-    expire_method_caches(%i(has_visible_content?))
+    expire_method_caches(%i[has_visible_content?])
     raw_repository.expire_has_local_branches_cache
   end
 
   def expire_exists_cache
-    expire_method_caches(%i(exists?))
+    expire_method_caches(%i[exists?])
   end
 
   # expire cache that doesn't depend on repository data (when expiring)
@@ -502,8 +543,8 @@ class Repository
     end
   end
 
-  def blob_at(sha, path)
-    Blob.decorate(raw_repository.blob_at(sha, path), container)
+  def blob_at(sha, path, limit: Gitlab::Git::Blob::MAX_DATA_DISPLAY_SIZE)
+    Blob.decorate(raw_repository.blob_at(sha, path, limit: limit), container)
   rescue Gitlab::Git::Repository::NoRepository
     nil
   end
@@ -515,6 +556,8 @@ class Repository
     raw_repository.batch_blobs(items, blob_size_limit: blob_size_limit).map do |blob|
       Blob.decorate(blob, container)
     end
+  rescue Gitlab::Git::Repository::NoRepository
+    []
   end
 
   def root_ref
@@ -544,6 +587,12 @@ class Repository
     exists? ? raw_repository.size : 0.0
   end
   cache_method :size, fallback: 0.0
+
+  # The recent objects size of this repository in mebibytes.
+  def recent_objects_size
+    exists? ? raw_repository.recent_objects_size : 0.0
+  end
+  cache_method :recent_objects_size, fallback: 0.0
 
   def commit_count
     root_ref ? raw_repository.commit_count(root_ref) : 0
@@ -588,11 +637,6 @@ class Repository
   end
   cache_method :merge_request_template_names_hash, fallback: {}
 
-  def user_defined_metrics_dashboard_paths
-    Gitlab::Metrics::Dashboard::RepoDashboardFinder.list_dashboards(project)
-  end
-  cache_method :user_defined_metrics_dashboard_paths, fallback: []
-
   def readme
     head_tree&.readme
   end
@@ -618,28 +662,28 @@ class Repository
   cache_method :license_blob
 
   def license_key
-    return unless exists?
-
-    raw_repository.license_short_name
+    license&.key
   end
-  cache_method :license_key
 
   def license
-    return unless license_key
-
-    Licensee::License.new(license_key)
+    license_gitaly
   end
-  memoize_method :license
+
+  def license_gitaly
+    return unless exists?
+
+    raw_repository.license
+  end
+  cache_method :license_gitaly
 
   def gitignore
     file_on_head(:gitignore)
   end
   cache_method :gitignore
 
-  def gitlab_ci_yml
-    file_on_head(:gitlab_ci)
+  def jenkinsfile?
+    file_on_head(:jenkinsfile).present?
   end
-  cache_method :gitlab_ci_yml
 
   def xcode_project?
     file_on_head(:xcode_config, :tree).present?
@@ -650,24 +694,25 @@ class Repository
     @head_commit ||= commit(self.root_ref)
   end
 
-  def head_tree
-    if head_commit
-      @head_tree ||= Tree.new(self, head_commit.sha, nil)
-    end
+  def head_tree(skip_flat_paths: true)
+    return if empty? || root_ref.nil?
+
+    @head_tree ||= Tree.new(self, root_ref, nil, skip_flat_paths: skip_flat_paths, ref_type: 'heads')
   end
 
-  def tree(sha = :head, path = nil, recursive: false)
+  def tree(sha = :head, path = nil, recursive: false, skip_flat_paths: true, pagination_params: nil, ref_type: nil, rescue_not_found: true)
     if sha == :head
-      return unless head_commit
+      return if empty? || root_ref.nil?
 
       if path.nil?
-        return head_tree
+        return head_tree(skip_flat_paths: skip_flat_paths)
       else
         sha = head_commit.sha
+        ref_type = nil
       end
     end
 
-    Tree.new(self, sha, path, recursive: recursive)
+    Tree.new(self, sha, path, recursive: recursive, skip_flat_paths: skip_flat_paths, pagination_params: pagination_params, ref_type: ref_type, rescue_not_found: rescue_not_found)
   end
 
   def blob_at_branch(branch_name, path)
@@ -675,8 +720,6 @@ class Repository
 
     if last_commit
       blob_at(last_commit.sha, path)
-    else
-      nil
     end
   end
 
@@ -720,27 +763,16 @@ class Repository
     raw_repository.local_branches(sort_by: sort_by, pagination_params: pagination_params)
   end
 
-  def tags_sorted_by(value)
-    case value
-    when 'name_asc'
-      VersionSorter.sort(tags) { |tag| tag.name }
-    when 'name_desc'
-      VersionSorter.rsort(tags) { |tag| tag.name }
-    when 'updated_desc'
-      tags_sorted_by_committed_date.reverse
-    when 'updated_asc'
-      tags_sorted_by_committed_date
-    else
-      tags
-    end
+  def tags_sorted_by(value, pagination_params = nil)
+    raw_repository.tags(sort_by: value, pagination_params: pagination_params)
   end
 
   # Params:
   #
   # order_by: name|email|commits
   # sort: asc|desc default: 'asc'
-  def contributors(order_by: nil, sort: 'asc')
-    commits = self.commits(nil, limit: 2000, offset: 0, skip_merges: true)
+  def contributors(ref: nil, order_by: nil, sort: 'asc')
+    commits = self.commits(ref, limit: 2000, offset: 0, skip_merges: true)
 
     commits = commits.group_by(&:author_email).map do |email, commits|
       contributor = Gitlab::Contributor.new
@@ -759,12 +791,16 @@ class Repository
     Commit.order_by(collection: commits, order_by: order_by, sort: sort)
   end
 
-  def branch_names_contains(sha)
-    raw_repository.branch_names_contains_sha(sha)
+  def branch_names_contains(sha, limit: 0, exclude_refs: [])
+    refs = raw_repository.branch_names_contains_sha(sha, limit: adjust_containing_limit(limit: limit, exclude_refs: exclude_refs))
+
+    adjust_containing_refs(limit: limit, refs: refs - exclude_refs)
   end
 
-  def tag_names_contains(sha)
-    raw_repository.tag_names_contains_sha(sha)
+  def tag_names_contains(sha, limit: 0, exclude_refs: [])
+    refs = raw_repository.tag_names_contains_sha(sha, limit: adjust_containing_limit(limit: limit, exclude_refs: exclude_refs))
+
+    adjust_containing_refs(limit: limit, refs: refs - exclude_refs)
   end
 
   def local_branches
@@ -780,28 +816,59 @@ class Repository
   def create_dir(user, path, **options)
     options[:actions] = [{ action: :create_dir, file_path: path }]
 
-    multi_action(user, **options)
+    commit_files(user, **options)
+  end
+
+  def create_file_actions(path, content, execute_filemode: nil)
+    actions = [{ action: :create, file_path: path, content: content }]
+    actions << { action: :chmod, file_path: path, execute_filemode: execute_filemode } unless execute_filemode.nil?
+    actions
   end
 
   def create_file(user, path, content, **options)
-    options[:actions] = [{ action: :create, file_path: path, content: content }]
+    actions = create_file_actions(path, content, execute_filemode: options.delete(:execute_filemode))
+    commit_files(user, **options.merge(actions: actions))
+  end
 
-    multi_action(user, **options)
+  def update_file_actions(path, content, previous_path: nil, execute_filemode: nil)
+    action = previous_path && previous_path != path ? :move : :update
+    actions = [{ action: action, file_path: path, content: content, previous_path: previous_path }]
+    actions << { action: :chmod, file_path: path, execute_filemode: execute_filemode } unless execute_filemode.nil?
+    actions
   end
 
   def update_file(user, path, content, **options)
-    previous_path = options.delete(:previous_path)
-    action = previous_path && previous_path != path ? :move : :update
+    actions = update_file_actions(path, content, previous_path: options.delete(:previous_path), execute_filemode: options.delete(:execute_filemode))
+    commit_files(user, **options.merge(actions: actions))
+  end
 
-    options[:actions] = [{ action: action, file_path: path, previous_path: previous_path, content: content }]
+  def move_dir_files_actions(path, previous_path, branch_name: nil)
+    regex = Regexp.new("^#{Regexp.escape(previous_path + '/')}", 'i')
+    files = ls_files(branch_name)
 
-    multi_action(user, **options)
+    files.each_with_object([]) do |item, list|
+      next unless regex.match?(item)
+
+      list.push(
+        action: :move,
+        file_path: "#{path}/#{item[regex.match(item)[0].size..]}",
+        previous_path: item,
+        infer_content: true
+      )
+    end
+  end
+
+  def move_dir_files(user, path, previous_path, **options)
+    actions = move_dir_files_actions(path, previous_path, branch_name: options[:branch_name])
+    return if actions.blank?
+
+    commit_files(user, **options.merge(actions: actions))
   end
 
   def delete_file(user, path, **options)
     options[:actions] = [{ action: :delete, file_path: path }]
 
-    multi_action(user, **options)
+    commit_files(user, **options)
   end
 
   def with_cache_hooks
@@ -815,36 +882,63 @@ class Repository
     result.newrev
   end
 
-  def multi_action(user, **options)
+  def commit_files(user, **options)
     start_project = options.delete(:start_project)
 
     if start_project
       options[:start_repository] = start_project.repository.raw_repository
     end
 
-    with_cache_hooks { raw.multi_action(user, **options) }
+    skip_target_sha = options.delete(:skip_target_sha)
+    unless skip_target_sha
+      options[:target_sha] = self.commit(options[:branch_name])&.sha
+    end
+
+    with_cache_hooks { raw.commit_files(user, **options) }
   end
 
   def merge(user, source_sha, merge_request, message)
+    merge_to_branch(
+      user,
+      source_sha: source_sha,
+      target_branch: merge_request.target_branch,
+      message: message
+    ) do |commit_id|
+      merge_request.update_and_mark_in_progress_merge_commit_sha(commit_id)
+      nil # Return value does not matter.
+    end
+  end
+
+  def merge_to_branch(user, source_sha:, target_branch:, message:, target_sha: nil)
     with_cache_hooks do
-      raw_repository.merge(user, source_sha, merge_request.target_branch, message) do |commit_id|
-        merge_request.update_and_mark_in_progress_merge_commit_sha(commit_id)
-        nil # Return value does not matter.
+      raw_repository.merge(user,
+        source_sha: source_sha,
+        target_branch: target_branch,
+        message: message,
+        target_sha: target_sha
+      ) do |commit_id|
+        yield commit_id if block_given?
       end
     end
   end
 
-  def delete_refs(*ref_names)
-    raw.delete_refs(*ref_names)
+  def delete_refs(...)
+    raw.delete_refs(...)
   end
 
-  def ff_merge(user, source, target_branch, merge_request: nil)
+  def ff_merge(user, source, target_branch, target_sha: nil, merge_request: nil)
     their_commit_id = commit(source)&.id
     raise 'Invalid merge source' if their_commit_id.nil?
 
     merge_request&.update_and_mark_in_progress_merge_commit_sha(their_commit_id)
 
-    with_cache_hooks { raw.ff_merge(user, their_commit_id, target_branch) }
+    with_cache_hooks do
+      raw.ff_merge(user,
+        source_sha: their_commit_id,
+        target_branch: target_branch,
+        target_sha: target_sha
+      )
+    end
   end
 
   def revert(
@@ -866,7 +960,10 @@ class Repository
 
   def cherry_pick(
     user, commit, branch_name, message,
-    start_branch_name: nil, start_project: project, dry_run: false)
+    start_branch_name: nil, start_project: project,
+    author_name: nil, author_email: nil, dry_run: false)
+
+    target_sha = find_branch(branch_name)&.dereferenced_target&.id if branch_name.present?
 
     with_cache_hooks do
       raw_repository.cherry_pick(
@@ -876,25 +973,28 @@ class Repository
         message: message,
         start_branch_name: start_branch_name,
         start_repository: start_project.repository.raw_repository,
-        dry_run: dry_run
+        author_name: author_name,
+        author_email: author_email,
+        dry_run: dry_run,
+        target_sha: target_sha
       )
     end
   end
 
   def merged_to_root_ref?(branch_or_name)
+    return unless head_commit
+
     branch = Gitlab::Git::Branch.find(self, branch_or_name)
 
     if branch
       same_head = branch.target == root_ref_sha
       merged = ancestor?(branch.target, root_ref_sha)
       !same_head && merged
-    else
-      nil
     end
   end
 
   def root_ref_sha
-    @root_ref_sha ||= commit(root_ref).sha
+    @root_ref_sha ||= head_commit.sha
   end
 
   # If this method is not provided a set of branch names to check merge status,
@@ -930,7 +1030,7 @@ class Repository
   def ancestor?(ancestor_id, descendant_id)
     return false if ancestor_id.nil? || descendant_id.nil?
 
-    cache_key = "ancestor:#{ancestor_id}:#{descendant_id}"
+    cache_key = ancestor_cache_key(ancestor_id, descendant_id)
     request_store_cache.fetch(cache_key) do
       cache.fetch(cache_key) do
         raw_repository.ancestor?(ancestor_id, descendant_id)
@@ -938,33 +1038,18 @@ class Repository
     end
   end
 
-  def fetch_as_mirror(url, forced: false, refmap: :all_refs, remote_name: nil, prune: true)
-    return fetch_remote(remote_name, url: url, refmap: refmap, forced: forced, prune: prune) if Feature.enabled?(:fetch_remote_params, project, default_enabled: :yaml)
-
-    unless remote_name
-      remote_name = "tmp-#{SecureRandom.hex}"
-      tmp_remote_name = true
-    end
-
-    add_remote(remote_name, url, mirror_refmap: refmap)
-    fetch_remote(remote_name, forced: forced, prune: prune)
-  ensure
-    async_remove_remote(remote_name) if tmp_remote_name
+  def expire_ancestor_cache(ancestor_id, descendant_id)
+    cache_key = ancestor_cache_key(ancestor_id, descendant_id)
+    request_store_cache.expire(cache_key)
+    cache.expire(cache_key)
   end
 
-  def async_remove_remote(remote_name)
-    return unless remote_name
-    return unless project
+  def clone_as_mirror(url, http_authorization_header: "", resolved_address: "")
+    import_repository(url, http_authorization_header: http_authorization_header, mirror: true, resolved_address: resolved_address)
+  end
 
-    job_id = RepositoryRemoveRemoteWorker.perform_async(project.id, remote_name)
-
-    if job_id
-      Gitlab::AppLogger.info("Remove remote job scheduled for #{project.id} with remote name: #{remote_name} job ID #{job_id}.")
-    else
-      Gitlab::AppLogger.info("Remove remote job failed to create for #{project.id} with remote name #{remote_name}.")
-    end
-
-    job_id
+  def fetch_as_mirror(url, forced: false, refmap: :all_refs, prune: true, http_authorization_header: "", resolved_address: "")
+    fetch_remote(url, refmap: refmap, forced: forced, prune: prune, http_authorization_header: http_authorization_header, resolved_address: resolved_address)
   end
 
   def fetch_source_branch!(source_repository, source_branch, local_ref)
@@ -1008,16 +1093,6 @@ class Repository
     raw_repository.search_files_by_regexp("^#{regexp_string}$", ref)
   end
 
-  def copy_gitattributes(ref)
-    actual_ref = ref || root_ref
-    begin
-      raw_repository.copy_gitattributes(actual_ref)
-      true
-    rescue Gitlab::Git::Repository::InvalidRef
-      false
-    end
-  end
-
   def file_on_head(type, object_type = :blob)
     return unless head = tree(:head)
 
@@ -1040,16 +1115,16 @@ class Repository
     blob_data_at(sha, '.gitlab/route-map.yml')
   end
 
-  def gitlab_ci_yml_for(sha, path = '.gitlab-ci.yml')
-    blob_data_at(sha, path)
-  end
-
   def lfsconfig_for(sha)
     blob_data_at(sha, '.lfsconfig')
   end
 
-  def changelog_config(ref = 'HEAD')
-    blob_data_at(ref, Gitlab::Changelog::Config::FILE_PATH)
+  def has_gitattributes?
+    blob_data_at('HEAD', '.gitattributes').present?
+  end
+
+  def changelog_config(ref, path)
+    blob_data_at(ref, path)
   end
 
   def fetch_ref(source_repository, source_ref:, target_ref:)
@@ -1071,16 +1146,19 @@ class Repository
     ) do |commit_id|
       merge_request.update!(rebase_commit_sha: commit_id, merge_error: nil)
     end
-  rescue StandardError => error
+  rescue StandardError => e
     merge_request.update!(rebase_commit_sha: nil)
-    raise error
+    raise e
   end
 
   def squash(user, merge_request, message)
-    raw.squash(user, merge_request.id, start_sha: merge_request.diff_start_sha,
-                                       end_sha: merge_request.diff_head_sha,
-                                       author: merge_request.author,
-                                       message: message)
+    raw.squash(
+      user,
+      start_sha: merge_request.diff_start_sha,
+      end_sha: merge_request.diff_head_sha,
+      author: merge_request.author,
+      message: message
+    )
   end
 
   def submodule_links
@@ -1107,13 +1185,20 @@ class Repository
     blob.data
   end
 
-  def create_if_not_exists
+  def create_if_not_exists(default_branch = nil)
     return if exists?
 
-    raw.create_repository
+    raw.create_repository(default_branch)
     after_create
 
     true
+  rescue Gitlab::Git::Repository::RepositoryExists
+    # We do not want to call `#after_create` given that we didn't create the
+    # repo, but we obviously have a mismatch between what's in our exists cache
+    # and actual on-disk state as seen by Gitaly. Let's thus expire our caches.
+    expire_status_cache
+
+    nil
   end
 
   def create_from_bundle(bundle_path)
@@ -1147,15 +1232,123 @@ class Repository
     if branch_exists?(branch)
       before_change_head
       raw_repository.write_ref('HEAD', "refs/heads/#{branch}")
-      copy_gitattributes(branch)
       after_change_head
     else
-      container.errors.add(:base, _("Could not change HEAD: branch '%{branch}' does not exist") % { branch: branch })
+      container.after_change_head_branch_does_not_exist(branch)
+
       false
     end
   end
 
+  def cache
+    @cache ||= Gitlab::RepositoryCache.new(self)
+  end
+
+  def remove_prohibited_refs
+    return unless exists?
+
+    patterns = [Gitlab::Git::BRANCH_REF_PREFIX, Gitlab::Git::TAG_REF_PREFIX]
+
+    prohibited_refs = raw_repository.list_refs(patterns).select do |ref|
+      ref.name.match(Gitlab::Git::SHA_LIKE_REF)
+    end
+
+    return if prohibited_refs.blank?
+
+    raw_repository.delete_refs(*prohibited_refs.map(&:name))
+  end
+
+  def get_patch_id(old_revision, new_revision)
+    raw_repository.get_patch_id(old_revision, new_revision)
+  rescue Gitlab::Git::CommandError, Gitlab::Git::Repository::NoRepository => e
+    # This is expected when there are no differences between the old_revision and the new_revision.
+    # It's not ideal, but is simpler to handle this here than making breaking changes to gitaly.
+    return if e.message.match?(/no difference between old and new revision./)
+
+    Gitlab::ErrorTracking.track_exception(
+      e,
+      project_id: project.id,
+      old_revision: old_revision,
+      new_revision: new_revision
+    )
+
+    nil
+  end
+
+  def object_pool
+    gitaly_object_pool = raw.object_pool
+
+    return unless gitaly_object_pool
+
+    source_project = project&.pool_repository&.source_project
+
+    Gitlab::Git::ObjectPool.init_from_gitaly(gitaly_object_pool, source_project&.repository)
+  end
+
+  def get_file_attributes(revision, paths, attributes)
+    raw_repository
+      .get_file_attributes(revision, paths, attributes)
+      .map(&:to_h)
+  end
+
+  def object_format
+    cache_key = "object_format:#{full_path}"
+
+    request_store_cache.fetch(cache_key) do
+      case raw.object_format
+      when :OBJECT_FORMAT_SHA1
+        FORMAT_SHA1
+      when :OBJECT_FORMAT_SHA256
+        FORMAT_SHA256
+      end
+    end
+  rescue Gitlab::Git::Repository::NoRepository
+    nil
+  end
+
+  def empty_tree_id
+    return Gitlab::Git::SHA1_EMPTY_TREE_ID unless exists?
+
+    case object_format
+    when FORMAT_SHA1
+      Gitlab::Git::SHA1_EMPTY_TREE_ID
+    when FORMAT_SHA256
+      Gitlab::Git::SHA256_EMPTY_TREE_ID
+    end
+  end
+
+  def blank_ref
+    return Gitlab::Git::SHA1_BLANK_SHA unless exists?
+
+    case object_format
+    when FORMAT_SHA1
+      Gitlab::Git::SHA1_BLANK_SHA
+    when FORMAT_SHA256
+      Gitlab::Git::SHA256_BLANK_SHA
+    end
+  end
+
   private
+
+  # Increase the limit by number of excluded refs
+  # to prevent a situation when we return less refs than requested
+  def adjust_containing_limit(limit:, exclude_refs:)
+    return limit if limit == 0
+
+    limit + exclude_refs.size
+  end
+
+  # Limit number of returned refs
+  # in case the result has more refs than requested
+  def adjust_containing_refs(limit:, refs:)
+    return refs if limit == 0
+
+    refs.take(limit)
+  end
+
+  def ancestor_cache_key(ancestor_id, descendant_id)
+    "ancestor:#{ancestor_id}:#{descendant_id}"
+  end
 
   # TODO Genericize finder, later split this on finders by Ref or Oid
   # https://gitlab.com/gitlab-org/gitlab/issues/19877
@@ -1167,10 +1360,6 @@ class Repository
              end
 
     ::Commit.new(commit, container) if commit
-  end
-
-  def cache
-    @cache ||= Gitlab::RepositoryCache.new(self)
   end
 
   def redis_set_cache
@@ -1185,26 +1374,18 @@ class Repository
     @request_store_cache ||= Gitlab::RepositoryCache.new(self, backend: Gitlab::SafeRequestStore)
   end
 
-  def tags_sorted_by_committed_date
-    # Annotated tags can point to any object (e.g. a blob), but generally
-    # tags point to a commit. If we don't have a commit, then just default
-    # to putting the tag at the end of the list.
-    default = Time.current
-
-    tags.sort_by do |tag|
-      tag.dereferenced_target&.committed_date || default
-    end
-  end
-
   def repository_event(event, tags = {})
     Gitlab::Metrics.add_event(event, tags)
   end
 
   def initialize_raw_repository
-    Gitlab::Git::Repository.new(shard,
-                                disk_path + '.git',
-                                repo_type.identifier_for_container(container),
-                                container.full_path)
+    Gitlab::Git::Repository.new(
+      shard,
+      disk_path + '.git',
+      repo_type.identifier_for_container(container),
+      container.full_path,
+      container: container
+    )
   end
 end
 

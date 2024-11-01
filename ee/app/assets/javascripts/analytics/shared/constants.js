@@ -1,3 +1,5 @@
+import { DATA_VIZ_BLUE_500, GRAY_300, GRAY_50 } from '@gitlab/ui/src/tokens/build/js/tokens';
+import { defaultAreaOpacity } from '@gitlab/ui/dist/utils/charts/config';
 import { DEFAULT_DEBOUNCE_AND_THROTTLE_MS } from '~/lib/utils/constants';
 
 export const scatterChartLineProps = {
@@ -10,6 +12,54 @@ export const scatterChartLineProps = {
   },
 };
 
-export const NO_DRAG_CLASS = 'no-drag';
-
 export const DATA_REFETCH_DELAY = DEFAULT_DEBOUNCE_AND_THROTTLE_MS;
+
+export const BASE_SERIES_DATA_OPTIONS = {
+  showSymbol: true,
+  showAllSymbol: true,
+  symbolSize: 8,
+  lineStyle: {
+    color: DATA_VIZ_BLUE_500,
+  },
+  itemStyle: {
+    color: DATA_VIZ_BLUE_500,
+  },
+};
+
+export const DEFAULT_SERIES_DATA_OPTIONS = {
+  ...BASE_SERIES_DATA_OPTIONS,
+  areaStyle: {
+    opacity: 0,
+  },
+};
+
+export const BASE_NULL_SERIES_OPTIONS = {
+  showSymbol: false,
+  lineStyle: {
+    type: 'dashed',
+    color: GRAY_300,
+  },
+  itemStyle: {
+    color: GRAY_300,
+  },
+};
+
+export const DEFAULT_NULL_SERIES_OPTIONS = {
+  ...BASE_NULL_SERIES_OPTIONS,
+  areaStyle: {
+    color: 'none',
+  },
+};
+
+export const BASE_FORECAST_SERIES_OPTIONS = {
+  lineStyle: { type: 'dashed', color: DATA_VIZ_BLUE_500 },
+  areaStyle: { opacity: defaultAreaOpacity, color: GRAY_50 },
+};
+
+export const STACKED_AREA_CHART_SERIES_OPTIONS = {
+  stack: 'chart',
+};
+
+export const STACKED_AREA_CHART_NULL_SERIES_OPTIONS = {
+  stack: 'null',
+};

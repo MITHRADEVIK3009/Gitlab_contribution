@@ -1,44 +1,31 @@
-import '~/boards/models/list';
-import { shallowMount, createLocalVue } from '@vue/test-utils';
-import axios from 'axios';
-import MockAdapter from 'axios-mock-adapter';
-import Vuex from 'vuex';
+import { GlLabel } from '@gitlab/ui';
+import { shallowMount } from '@vue/test-utils';
 import BoardSettingsListTypes from 'ee_component/boards/components/board_settings_list_types.vue';
 import BoardSettingsWipLimit from 'ee_component/boards/components/board_settings_wip_limit.vue';
+import { mockLabelList, mockMilestoneList } from 'jest/boards/mock_data';
 import BoardSettingsSidebar from '~/boards/components/board_settings_sidebar.vue';
-import { LIST } from '~/boards/constants';
-import boardsStore from '~/boards/stores/boards_store';
-import getters from '~/boards/stores/getters';
-
-const localVue = createLocalVue();
-
-localVue.use(Vuex);
 
 describe('ee/BoardSettingsSidebar', () => {
   let wrapper;
-  let storeActions;
-  const labelTitle = 'test';
-  const labelColor = '#FFFF';
-  const listId = 1;
-  let mock;
 
-  const createComponent = (actions = {}, isWipLimitsOn = false) => {
-    storeActions = actions;
-
-    const store = new Vuex.Store({
-      state: { sidebarType: LIST, activeId: listId },
-      getters,
-      actions: storeActions,
-    });
-
+  const createComponent = ({ isWipLimitsOn = false, list = {}, provide = {} } = {}) => {
     wrapper = shallowMount(BoardSettingsSidebar, {
-      store,
-      localVue,
       provide: {
         glFeatures: {
           wipLimits: isWipLimitsOn,
         },
         canAdminList: false,
+        scopedLabelsAvailable: true,
+        isIssueBoard: true,
+        boardType: 'group',
+        issuableType: 'issue',
+        ...provide,
+      },
+      propsData: {
+        listId: list.id,
+        boardId: 'gid://gitlab/Board/1',
+        list,
+        queryVariables: {},
       },
       stubs: {
         'board-settings-sidebar-wip-limit': BoardSettingsWipLimit,
@@ -47,42 +34,23 @@ describe('ee/BoardSettingsSidebar', () => {
     });
   };
 
-  beforeEach(() => {
-    mock = new MockAdapter(axios);
-    boardsStore.create();
-  });
-
-  afterEach(() => {
-    mock.restore();
-    wrapper.destroy();
-  });
-
   it('confirms we render BoardSettingsSidebarWipLimit', () => {
-    boardsStore.addList({
-      id: listId,
-      label: { title: labelTitle, color: labelColor },
-      max_issue_count: 0,
-      list_type: 'label',
-    });
+    createComponent({ list: mockLabelList, isWipLimitsOn: true });
 
-    createComponent({}, true);
-
-    expect(wrapper.find(BoardSettingsWipLimit).exists()).toBe(true);
+    expect(wrapper.findComponent(BoardSettingsWipLimit).exists()).toBe(true);
   });
 
   it('confirms we render BoardSettingsListTypes', () => {
-    boardsStore.addList({
-      id: 1,
-      milestone: {
-        webUrl: 'https://gitlab.com/h5bp/html5-boilerplate/-/milestones/1',
-        title: 'Backlog',
-      },
-      max_issue_count: 1,
-      list_type: 'milestone',
+    createComponent({ list: mockMilestoneList });
+
+    expect(wrapper.findComponent(BoardSettingsListTypes).exists()).toBe(true);
+  });
+
+  it('passes scoped prop to label when label is scoped', () => {
+    createComponent({
+      list: { ...mockLabelList, label: { ...mockLabelList.label, title: 'foo::bar' } },
     });
 
-    createComponent();
-
-    expect(wrapper.find(BoardSettingsListTypes).exists()).toBe(true);
+    expect(wrapper.findComponent(GlLabel).props('scoped')).toBe(true);
   });
 });

@@ -23,17 +23,11 @@ describe('ee/oncall_schedules/components/schedule/components/preset_days/days_he
     mountComponent();
   });
 
-  afterEach(() => {
-    if (wrapper) {
-      wrapper.destroy();
-    }
-  });
+  const findHeaderItem = () => wrapper.findByTestId('timeline-header-item');
 
-  const findHeaderLabel = () => wrapper.findByTestId('timeline-header-label');
-
-  describe('timelineHeaderLabel', () => {
-    it('returns string containing Year, Month and Date for the current timeframe item', () => {
-      expect(findHeaderLabel().text()).toBe('January 1, 2018');
+  describe('timelineHeaderStyles', () => {
+    it('returns string containing width calculated based on timeline cell width', () => {
+      expect(findHeaderItem().attributes('style')).toContain('width: calc(');
     });
   });
 });

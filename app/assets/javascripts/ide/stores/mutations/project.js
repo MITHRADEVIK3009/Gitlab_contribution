@@ -24,4 +24,21 @@ export default {
       empty_repo: value,
     });
   },
+  [types.UPDATE_PROJECT](state, { projectPath, props }) {
+    const project = state.projects[projectPath];
+
+    if (!project || !props) {
+      return;
+    }
+
+    Object.keys(props).reduce((acc, key) => {
+      project[key] = props[key];
+      return project;
+    }, project);
+
+    state.projects = {
+      ...state.projects,
+      [projectPath]: project,
+    };
+  },
 };

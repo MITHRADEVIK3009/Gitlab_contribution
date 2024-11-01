@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Geo::GitSSHProxy, :geo do
+RSpec.describe Gitlab::Geo::GitSSHProxy, :geo, feature_category: :geo_replication do
   include ::EE::GeoHelpers
 
   # TODO This spec doesn't work with a relative_url_root https://gitlab.com/gitlab-org/gitlab/issues/11173
@@ -27,7 +27,7 @@ RSpec.describe Gitlab::Geo::GitSSHProxy, :geo do
     }
   end
 
-  let(:primary_repo_http) { geo_primary_http_url_to_repo(project) }
+  let(:primary_repo_http) { geo_primary_http_internal_url_to_repo(project) }
   let(:primary_repo_ssh) { geo_primary_ssh_url_to_repo(project) }
 
   let(:data) do
@@ -37,7 +37,7 @@ RSpec.describe Gitlab::Geo::GitSSHProxy, :geo do
     }
   end
 
-  let(:irrelevant_encoded_message) { Base64.encode64('irrelevant')}
+  let(:irrelevant_encoded_message) { Base64.encode64('irrelevant') }
 
   context 'instance methods' do
     subject { described_class.new(data) }
@@ -103,7 +103,7 @@ RSpec.describe Gitlab::Geo::GitSSHProxy, :geo do
             expect(subject.info_refs_upload_pack.body[:status]).to be_falsey
           end
 
-          it 'has a messsage' do
+          it 'has a message' do
             expect(subject.info_refs_upload_pack.body[:message]).to eql("Failed to contact primary #{primary_repo_http}\nError: #{error_msg}")
           end
 
@@ -131,7 +131,7 @@ RSpec.describe Gitlab::Geo::GitSSHProxy, :geo do
             expect(subject.info_refs_upload_pack.body[:status]).to be_falsey
           end
 
-          it 'has a messsage' do
+          it 'has a message' do
             expect(subject.info_refs_upload_pack.body[:message]).to eql("Failed to contact primary #{primary_repo_http}\nError: #{error_msg}")
           end
 
@@ -157,7 +157,7 @@ RSpec.describe Gitlab::Geo::GitSSHProxy, :geo do
             expect(subject.info_refs_upload_pack.body[:status]).to be_truthy
           end
 
-          it 'has no messsage' do
+          it 'has no message' do
             expect(subject.info_refs_upload_pack.body[:message]).to be_nil
           end
 
@@ -197,7 +197,7 @@ RSpec.describe Gitlab::Geo::GitSSHProxy, :geo do
             expect(subject.upload_pack(irrelevant_encoded_message)).to be_a(Gitlab::Geo::GitSSHProxy::FailedAPIResponse)
           end
 
-          it 'has a messsage' do
+          it 'has a message' do
             expect(subject.upload_pack(irrelevant_encoded_message).body[:message]).to eql("Failed to contact primary #{primary_repo_http}\nError: #{error_msg}")
           end
 
@@ -217,7 +217,7 @@ RSpec.describe Gitlab::Geo::GitSSHProxy, :geo do
             expect(subject.upload_pack(irrelevant_encoded_message)).to be_a(Gitlab::Geo::GitSSHProxy::APIResponse)
           end
 
-          it 'has a messsage' do
+          it 'has a message' do
             expect(subject.upload_pack(irrelevant_encoded_message).body[:message]).to eql("Failed to contact primary #{primary_repo_http}\nError: #{error_msg}")
           end
 
@@ -245,7 +245,7 @@ RSpec.describe Gitlab::Geo::GitSSHProxy, :geo do
               expect(subject.upload_pack(base64_encoded_response).code).to be(201)
             end
 
-            it 'has no messsage' do
+            it 'has no message' do
               expect(subject.upload_pack(base64_encoded_response).body[:message]).to be_nil
             end
 
@@ -272,7 +272,7 @@ RSpec.describe Gitlab::Geo::GitSSHProxy, :geo do
               expect(subject.upload_pack(base64_encoded_response).code).to be(201)
             end
 
-            it 'has no messsage' do
+            it 'has no message' do
               expect(subject.upload_pack(base64_encoded_response).body[:message]).to be_nil
             end
 
@@ -299,7 +299,7 @@ RSpec.describe Gitlab::Geo::GitSSHProxy, :geo do
 
         context 'authorization header is scoped' do
           it 'passes the scope when .info_refs_receive_pack is called' do
-            expect(Gitlab::Geo::BaseRequest).to receive(:new).with(scope: project.repository.full_path, gl_id: key_identifier )
+            expect(Gitlab::Geo::BaseRequest).to receive(:new).with(scope: project.repository.full_path, gl_id: key_identifier)
 
             subject.info_refs_receive_pack
           end
@@ -330,7 +330,7 @@ RSpec.describe Gitlab::Geo::GitSSHProxy, :geo do
             expect(subject.info_refs_receive_pack.body[:status]).to be_falsey
           end
 
-          it 'has a messsage' do
+          it 'has a message' do
             expect(subject.info_refs_receive_pack.body[:message]).to eql("Failed to contact primary #{primary_repo_http}\nError: #{error_msg}")
           end
 
@@ -358,7 +358,7 @@ RSpec.describe Gitlab::Geo::GitSSHProxy, :geo do
             expect(subject.info_refs_receive_pack.body[:status]).to be_falsey
           end
 
-          it 'has a messsage' do
+          it 'has a message' do
             expect(subject.info_refs_receive_pack.body[:message]).to eql("Failed to contact primary #{primary_repo_http}\nError: #{error_msg}")
           end
 
@@ -384,7 +384,7 @@ RSpec.describe Gitlab::Geo::GitSSHProxy, :geo do
             expect(subject.info_refs_receive_pack.body[:status]).to be_truthy
           end
 
-          it 'has no messsage' do
+          it 'has no message' do
             expect(subject.info_refs_receive_pack.body[:message]).to be_nil
           end
 
@@ -424,7 +424,7 @@ RSpec.describe Gitlab::Geo::GitSSHProxy, :geo do
             expect(subject.receive_pack(irrelevant_encoded_message)).to be_a(Gitlab::Geo::GitSSHProxy::FailedAPIResponse)
           end
 
-          it 'has a messsage' do
+          it 'has a message' do
             expect(subject.receive_pack(irrelevant_encoded_message).body[:message]).to eql("Failed to contact primary #{primary_repo_http}\nError: #{error_msg}")
           end
 
@@ -444,7 +444,7 @@ RSpec.describe Gitlab::Geo::GitSSHProxy, :geo do
             expect(subject.receive_pack(irrelevant_encoded_message)).to be_a(Gitlab::Geo::GitSSHProxy::APIResponse)
           end
 
-          it 'has a messsage' do
+          it 'has a message' do
             expect(subject.receive_pack(irrelevant_encoded_message).body[:message]).to eql("Failed to contact primary #{primary_repo_http}\nError: #{error_msg}")
           end
 
@@ -471,7 +471,7 @@ RSpec.describe Gitlab::Geo::GitSSHProxy, :geo do
             expect(subject.receive_pack(base64_encoded_response).code).to be(201)
           end
 
-          it 'has no messsage' do
+          it 'has no message' do
             expect(subject.receive_pack(base64_encoded_response).body[:message]).to be_nil
           end
 

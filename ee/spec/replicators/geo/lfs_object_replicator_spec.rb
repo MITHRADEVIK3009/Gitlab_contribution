@@ -2,8 +2,8 @@
 
 require 'spec_helper'
 
-RSpec.describe Geo::LfsObjectReplicator do
-  let(:model_record) { build(:lfs_object, :with_file) }
+RSpec.describe Geo::LfsObjectReplicator, feature_category: :geo_replication do
+  let(:model_record) { create(:lfs_object, :with_file) }
 
-  it_behaves_like 'a blob replicator'
+  include_examples 'a blob replicator'
 end

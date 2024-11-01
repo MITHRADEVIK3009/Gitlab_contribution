@@ -2,11 +2,23 @@
 
 require 'spec_helper'
 
-RSpec.describe ProjectCiCdSetting do
+RSpec.describe ProjectCiCdSetting, feature_category: :continuous_integration do
   using RSpec::Parameterized::TableSyntax
 
-  before do
-    stub_feature_flags(disable_merge_trains: false)
+  let_it_be(:project) { create_default(:project) }
+  let(:settings) { project.reload.ci_cd_settings }
+
+  describe '#restrict_pipeline_cancellation_role' do
+    it 'defines an enum' do
+      described_class.restrict_pipeline_cancellation_roles.each_key do |role|
+        settings.update!(restrict_pipeline_cancellation_role: role)
+        expect(settings.restrict_pipeline_cancellation_role).to eq role
+      end
+    end
+
+    it 'defaults to developer' do
+      expect(settings.restrict_pipeline_cancellation_role).to eq('developer')
+    end
   end
 
   describe '#merge_pipelines_enabled?' do
@@ -19,7 +31,7 @@ RSpec.describe ProjectCiCdSetting do
       project.merge_pipelines_enabled = merge_pipelines_enabled
     end
 
-    context 'when Merge pipelines (EEP) is available' do
+    context 'when Merge pipelines (EEP) is available through license' do
       before do
         stub_licensed_features(merge_pipelines: true)
       end
@@ -31,6 +43,28 @@ RSpec.describe ProjectCiCdSetting do
 
         it { is_expected.to be_falsy }
       end
+    end
+
+    context 'when Merge pipelines (EEP) is available through usage ping features' do
+      before do
+        stub_usage_ping_features(true)
+      end
+
+      it { is_expected.to be_truthy }
+
+      context 'when project setting is disabled' do
+        let(:merge_pipelines_enabled) { false }
+
+        it { is_expected.to be_falsy }
+      end
+    end
+
+    context 'when usage ping is disabled on free license' do
+      before do
+        stub_usage_ping_features(false)
+      end
+
+      it { is_expected.to be_falsy }
     end
 
     context 'when Merge pipelines (EEP) is unavailable' do
@@ -76,6 +110,44 @@ RSpec.describe ProjectCiCdSetting do
     end
   end
 
+  describe '#merge_trains_skip_train_allowed?' do
+    subject(:result) { project.merge_trains_skip_train_allowed? }
+
+    let(:project) { create(:project) }
+
+    where(:merge_pipelines_enabled, :merge_trains_enabled, :skip_train_allowed, :ff_only, :rebase, :feature_available,
+      :expected_result) do
+      true  | true  | true  | false | false | true  | true
+      false | true  | true  | false | false | true  | false
+      true  | false | true  | false | false | true  | false
+      true  | true  | false | false | false | true  | false
+      true  | true  | true  | false | false | false | false
+
+      # For flags rebase and ff_only
+      true  | true  | true  | true  | true  | true  | false
+      true  | true  | true  | false | true  | true  | false
+      true  | true  | true  | true  | false | true  | false
+    end
+
+    with_them do
+      before do
+        stub_licensed_features(merge_pipelines: feature_available, merge_trains: feature_available)
+      end
+
+      it 'returns true only if all of the related settings and features are true' do
+        project.update!(
+          merge_pipelines_enabled: merge_pipelines_enabled,
+          merge_trains_enabled: merge_trains_enabled,
+          merge_trains_skip_train_allowed: skip_train_allowed,
+          merge_requests_rebase_enabled: rebase,
+          merge_requests_ff_only_enabled: ff_only
+        )
+
+        expect(result).to eq(expected_result)
+      end
+    end
+  end
+
   describe '#auto_rollback_enabled?' do
     using RSpec::Parameterized::TableSyntax
 
@@ -115,12 +187,12 @@ RSpec.describe ProjectCiCdSetting do
 
     context 'when merge pipelines option was enabled' do
       before do
-        project.update(merge_pipelines_enabled: true)
+        project.update!(merge_pipelines_enabled: true)
       end
 
       context 'when merge pipelines option is disabled' do
         before do
-          project.update(merge_pipelines_enabled: false)
+          project.update!(merge_pipelines_enabled: false)
         end
 
         it { is_expected.to be true }
@@ -133,12 +205,12 @@ RSpec.describe ProjectCiCdSetting do
 
     context 'when merge pipelines option was disabled' do
       before do
-        project.update(merge_pipelines_enabled: false)
+        project.update!(merge_pipelines_enabled: false)
       end
 
       context 'when merge pipelines option is disabled' do
         before do
-          project.update(merge_pipelines_enabled: true)
+          project.update!(merge_pipelines_enabled: true)
         end
 
         it { is_expected.to be false }

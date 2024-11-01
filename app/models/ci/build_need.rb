@@ -1,28 +1,39 @@
 # frozen_string_literal: true
 
 module Ci
-  class BuildNeed < ApplicationRecord
-    extend Gitlab::Ci::Model
-
+  class BuildNeed < Ci::ApplicationRecord
+    include Ci::Partitionable
     include BulkInsertSafe
-    include IgnorableColumns
 
-    ignore_columns :build_id_convert_to_bigint, remove_with: '14.1', remove_after: '2021-07-22'
+    MAX_JOB_NAME_LENGTH = 255
 
-    belongs_to :build, class_name: "Ci::Processable", foreign_key: :build_id, inverse_of: :needs
+    before_validation :set_project_id, on: :create
+
+    belongs_to :build,
+      ->(need) { in_partition(need) },
+      class_name: 'Ci::Processable',
+      foreign_key: :build_id,
+      partition_foreign_key: :partition_id,
+      inverse_of: :needs
+
+    partitionable scope: :build
 
     validates :build, presence: true
-    validates :name, presence: true, length: { maximum: 128 }
+    validates :name, presence: true, length: { maximum: MAX_JOB_NAME_LENGTH }
     validates :optional, inclusion: { in: [true, false] }
+    validates :project_id, presence: true, on: :create
 
-    scope :scoped_build, -> { where('ci_builds.id=ci_build_needs.build_id') }
+    scope :scoped_build, -> {
+      where(arel_table[:build_id].eq(Ci::Build.arel_table[:id]))
+      .where(arel_table[:partition_id].eq(Ci::Build.arel_table[:partition_id]))
+    }
     scope :artifacts, -> { where(artifacts: true) }
 
-    # TODO: Remove once build_id_convert_to_bigint is not an "ignored" column anymore (see .ignore_columns above)
-    # There is a database-side trigger to populate this column. This is unexpected in the context
-    # of cloning an instance, e.g. when retrying the job. Hence we exclude the ignored column explicitly here.
-    def attributes
-      super.except('build_id_convert_to_bigint')
+    # TODO: This is temporary code to assist the backfilling of records for this epic: https://gitlab.com/groups/gitlab-org/-/epics/12323
+    # To be removed in 17.7: https://gitlab.com/gitlab-org/gitlab/-/issues/488163
+    #
+    def set_project_id
+      self.project_id ||= build&.project_id
     end
   end
 end

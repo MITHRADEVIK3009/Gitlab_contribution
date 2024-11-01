@@ -6,7 +6,8 @@ class Groups::EpicIssuesController < Groups::ApplicationController
   before_action :check_epics_available!
   before_action :authorize_issue_link_association!, only: [:destroy, :update]
 
-  feature_category :epics
+  feature_category :portfolio_management
+  urgency :default
 
   def update
     result = EpicIssues::UpdateService.new(link, current_user, params[:epic]).execute
@@ -37,6 +38,6 @@ class Groups::EpicIssuesController < Groups::ApplicationController
   end
 
   def authorized_object
-    'epic'
+    'epic_relation'
   end
 end

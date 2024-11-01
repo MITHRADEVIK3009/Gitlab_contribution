@@ -5,11 +5,11 @@ module EE
     extend ActiveSupport::Concern
     extend ::Gitlab::Utils::Override
 
-    def supports_epic?
-      false
+    prepended do
+      include Ai::Model
     end
 
-    def supports_health_status?
+    def supports_epic?
       false
     end
 
@@ -18,13 +18,17 @@ module EE
     end
 
     def weight_available?
-      supports_weight? && project&.feature_available?(:issue_weights)
+      supports_weight?
     end
 
     def sla_available?
-      return false unless ::IncidentManagement::IncidentSla.available_for?(project)
+      false
+    end
 
-      supports_sla?
+    def escalation_policies_available?
+      return false unless supports_escalation?
+
+      ::Gitlab::IncidentManagement.escalation_policies_available?(project)
     end
 
     def metric_images_available?
@@ -33,16 +37,63 @@ module EE
       supports_metric_images?
     end
 
+    def issuable_resource_links_available?
+      supports_resource_links? &&
+        ::Gitlab::IncidentManagement.issuable_resource_links_available?(project)
+    end
+
     def supports_sla?
-      incident?
+      incident_type_issue?
     end
 
     def supports_metric_images?
-      incident?
+      incident_type_issue?
+    end
+
+    def supports_resource_links?
+      incident_type_issue?
+    end
+
+    override :allows_scoped_labels?
+    def allows_scoped_labels?
+      resource_parent.licensed_feature_available?(:scoped_labels)
     end
 
     def supports_iterations?
       false
+    end
+
+    def supports_approval_rules?
+      is_a?(MergeRequest)
+    end
+
+    override :hook_association_changes
+    def hook_association_changes(old_associations)
+      changes = super
+
+      if supports_escalation? && escalation_status
+        current_escalation_policy = escalation_status.policy
+        old_escalation_policy = old_associations.fetch(:escalation_policy, current_escalation_policy)
+
+        if old_escalation_policy != current_escalation_policy
+          changes[:escalation_policy] = [old_escalation_policy&.hook_attrs, current_escalation_policy&.hook_attrs]
+        end
+      end
+
+      if supports_approval_rules?
+        approval_rules_hook_attributes = approval_rules.map(&:hook_attrs)
+        if old_approval_rules(old_associations) != approval_rules_hook_attributes
+          changes[:approval_rules] = [old_approval_rules(old_associations), approval_rules_hook_attributes]
+        end
+      end
+
+      changes
+    end
+
+    private
+
+    def old_approval_rules(assoc)
+      @_old_approval_rules ||= assoc.fetch(:approval_rules, approval_rules)
     end
   end
 end

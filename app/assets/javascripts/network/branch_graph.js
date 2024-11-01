@@ -1,8 +1,9 @@
 /* eslint-disable func-names, consistent-return */
 
 import $ from 'jquery';
-import axios from '../lib/utils/axios_utils';
-import { __ } from '../locale';
+import axios from '~/lib/utils/axios_utils';
+import { visitUrl } from '~/lib/utils/url_utility';
+import { __ } from '~/locale';
 import Raphael from './raphael';
 
 export default class BranchGraph {
@@ -98,6 +99,7 @@ export default class BranchGraph {
     let len = 0;
     let cuday = 0;
     let cumonth = '';
+    let cuyear = '';
     const { r } = this;
     r.rect(0, 0, 40, this.barHeight).attr({
       fill: '#222',
@@ -108,24 +110,21 @@ export default class BranchGraph {
     const ref = this.days;
     for (mm = 0, len = ref.length; mm < len; mm += 1) {
       const day = ref[mm];
-      if (cuday !== day[0] || cumonth !== day[1]) {
+      if (cuday !== day[0] || cumonth !== day[1] || cuyear !== day[2]) {
         // Dates
         r.text(55, this.offsetY + this.unitTime * mm, day[0]).attr({
           font: '12px Monaco, monospace',
           fill: '#BBB',
         });
-        [cuday] = day;
       }
-      if (cumonth !== day[1]) {
+      if (cumonth !== day[1] || cuyear !== day[2]) {
         // Months
         r.text(20, this.offsetY + this.unitTime * mm, day[1]).attr({
           font: '12px Monaco, monospace',
           fill: '#EEE',
         });
-
-        // eslint-disable-next-line prefer-destructuring
-        cumonth = day[1];
       }
+      [cuday, cumonth, cuyear] = day;
     }
     this.renderPartialGraph();
     return this.bindEvents();
@@ -240,7 +239,7 @@ export default class BranchGraph {
         opacity: 0,
         cursor: 'pointer',
       })
-      .click(() => window.open(options.commit_url.replace('%s', commit.id), '_blank'))
+      .click(() => visitUrl(options.commit_url.replace('%s', commit.id), true))
       .hover(
         function () {
           this.tooltip = r.commitTooltip(x + 5, y, commit);
@@ -272,6 +271,8 @@ export default class BranchGraph {
     return r
       .text(this.offsetX + this.unitSpace * this.mspace + 35, y, commit.message.split('\n')[0])
       .attr({
+        fill: 'currentColor',
+        class: 'gl-text-primary',
         'text-anchor': 'start',
         font: '14px Monaco, monospace',
       });

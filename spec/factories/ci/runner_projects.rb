@@ -2,7 +2,14 @@
 
 FactoryBot.define do
   factory :ci_runner_project, class: 'Ci::RunnerProject' do
-    runner factory: [:ci_runner, :project]
     project
+
+    after(:build) do |runner_project, evaluator|
+      if runner_project.runner.nil?
+        runner_project.project = evaluator.project
+        runner_project.runner =
+          build(:ci_runner, :project, runner_projects: [runner_project], sharding_key_id: evaluator.project.id)
+      end
+    end
   end
 end

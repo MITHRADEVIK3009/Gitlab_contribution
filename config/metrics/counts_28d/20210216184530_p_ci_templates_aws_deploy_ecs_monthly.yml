@@ -1,15 +1,17 @@
 ---
-data_category: Optional
+data_category: optional
 key_path: redis_hll_counters.ci_templates.p_ci_templates_aws_deploy_ecs_monthly
-description: "Count of projects using `AWS/Deploy-ECS.gitlab-ci.yml` template in last 28 days."
-product_section: ops
-product_stage: release
-product_group: "group::release"
-product_category: continuous_delivery
+description: Count of projects using `AWS/Deploy-ECS.gitlab-ci.yml` template in last
+  28 days.
+product_group: environments
 value_type: number
-status: data_available
+status: active
 time_frame: 28d
 data_source: redis_hll
+instrumentation_class: RedisHLLMetric
+options:
+  events:
+  - p_ci_templates_aws_deploy_ecs
 distribution:
 - ce
 - ee
@@ -17,3 +19,9 @@ tier:
 - free
 - premium
 - ultimate
+tiers:
+- free
+- premium
+- ultimate
+milestone: "<13.9"
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/54332

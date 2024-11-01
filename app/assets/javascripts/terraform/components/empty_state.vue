@@ -1,13 +1,27 @@
 <script>
-import { GlEmptyState, GlIcon, GlLink, GlSprintf } from '@gitlab/ui';
+import { GlEmptyState, GlButton, GlModalDirective } from '@gitlab/ui';
+import { s__ } from '~/locale';
+import { helpPagePath } from '~/helpers/help_page_helper';
+import InitCommandModal from './init_command_modal.vue';
 
 export default {
+  COMMAND_MODAL_ID: 'init-command-modal',
+  i18n: {
+    title: s__("Terraform|Your project doesn't have any Terraform state files"),
+    buttonDoc: s__('Terraform|Explore documentation'),
+    buttonCopy: s__('Terraform|Copy Terraform init command'),
+  },
+  docsUrl: helpPagePath('user/infrastructure/iac/terraform_state'),
   components: {
     GlEmptyState,
-    GlIcon,
-    GlLink,
-    GlSprintf,
+    GlButton,
+    InitCommandModal,
   },
+
+  directives: {
+    GlModalDirective,
+  },
+
   props: {
     image: {
       type: String,
@@ -18,27 +32,20 @@ export default {
 </script>
 
 <template>
-  <gl-empty-state :svg-path="image" :title="s__('Terraform|Get started with Terraform')">
-    <template #description>
-      <p>
-        <gl-sprintf
-          :message="
-            s__(
-              'Terraform|Find out how to use the %{linkStart}GitLab managed Terraform State%{linkEnd}',
-            )
-          "
-        >
-          <template #link="{ content }">
-            <gl-link
-              href="https://docs.gitlab.com/ee/user/infrastructure/index.html"
-              target="_blank"
-            >
-              {{ content }}
-              <gl-icon name="external-link" />
-            </gl-link>
-          </template>
-        </gl-sprintf>
-      </p>
+  <gl-empty-state :svg-path="image" :svg-height="null" :title="$options.i18n.title">
+    <template #actions>
+      <gl-button variant="confirm" :href="$options.docsUrl" class="gl-mx-2 gl-mb-3">
+        {{ $options.i18n.buttonDoc }}</gl-button
+      >
+      <gl-button
+        v-gl-modal-directive="$options.COMMAND_MODAL_ID"
+        class="gl-mx-2 gl-mb-3"
+        data-testid="terraform-state-copy-init-command"
+        icon="copy-to-clipboard"
+        >{{ $options.i18n.buttonCopy }}</gl-button
+      >
+
+      <init-command-modal :modal-id="$options.COMMAND_MODAL_ID" />
     </template>
   </gl-empty-state>
 </template>

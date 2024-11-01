@@ -1,6 +1,8 @@
 - breadcrumb_title _("Templates")
 - page_title _("Templates")
-- @content_class = "limit-container-width" unless fluid_layout
+- add_page_specific_style 'page_bundles/settings'
+
+%div{ data: { event_tracking_load: 'true', event_tracking: 'view_admin_application_settings_templates_pageload' } }
 
 = render_if_exists 'admin/application_settings/templates', expanded: expanded_by_default?
 

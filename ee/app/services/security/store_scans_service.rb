@@ -11,9 +11,18 @@ module Security
     end
 
     def execute
-      grouped_report_artifacts.each { |artifacts| StoreGroupedScansService.execute(artifacts) }
+      return if already_purged?
+
+      # StoreGroupedScansService returns true only when it creates a `security_scans` record.
+      # To avoid resource wastage we are skipping the reports ingestion when there are no new scans, but
+      # we sync the rules as it might cause inconsistent state if we skip.
+      results = grouped_report_artifacts.map { |artifacts| StoreGroupedScansService.execute(artifacts) }
+
+      sync_findings_to_approval_rules unless pipeline.default_branch?
+      return unless results.any?(true)
 
       schedule_store_reports_worker
+      schedule_scan_security_report_secrets_worker
     end
 
     private
@@ -21,6 +30,10 @@ module Security
     attr_reader :pipeline
 
     delegate :project, to: :pipeline, private: true
+
+    def already_purged?
+      pipeline.security_scans.purged.any?
+    end
 
     def grouped_report_artifacts
       pipeline.job_artifacts
@@ -35,7 +48,33 @@ module Security
     end
 
     def schedule_store_reports_worker
-      StoreSecurityReportsWorker.perform_async(pipeline.id) if pipeline.default_branch?
+      return unless pipeline.default_branch?
+
+      Gitlab::Redis::SharedState.with do |redis|
+        redis.set(Security::StoreSecurityReportsByProjectWorker.cache_key(project_id: project.id), pipeline.id)
+      end
+
+      Security::StoreSecurityReportsByProjectWorker.perform_async(project.id)
+    end
+
+    def schedule_scan_security_report_secrets_worker
+      ScanSecurityReportSecretsWorker.perform_async(pipeline.id) if revoke_secret_detection_token?
+    end
+
+    def revoke_secret_detection_token?
+      pipeline.project.public? &&
+        ::Gitlab::CurrentSettings.secret_detection_token_revocation_enabled? &&
+        secret_detection_scans_found?
+    end
+
+    def secret_detection_scans_found?
+      pipeline.security_scans.by_scan_types(:secret_detection).any?
+    end
+
+    def sync_findings_to_approval_rules
+      return unless project.licensed_feature_available?(:security_orchestration_policies)
+
+      Security::ScanResultPolicies::SyncFindingsToApprovalRulesWorker.perform_async(pipeline.id)
     end
   end
 end

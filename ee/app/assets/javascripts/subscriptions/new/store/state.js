@@ -6,14 +6,16 @@ const parsePlanData = (planData) =>
   JSON.parse(planData).map((plan) => ({
     value: plan.id,
     text: capitalizeFirstCharacter(plan.name),
-    pricePerUserPerYear: plan.price_per_year,
+    code: plan.code,
+    isEligibleToUsePromoCode: plan.eligible_to_use_promo_code,
+    maximumSeatLimit: plan.maximum_seat_limit,
   }));
 
 const parseGroupData = (groupData) =>
   JSON.parse(groupData).map((group) => ({
     value: group.id,
     text: group.name,
-    numberOfUsers: group.users,
+    fullPath: group.full_path,
   }));
 
 const determineSelectedPlan = (planId, plans) => {
@@ -21,20 +23,6 @@ const determineSelectedPlan = (planId, plans) => {
     return planId;
   }
   return plans[0] && plans[0].value;
-};
-
-const determineNumberOfUsers = (groupId, groups) => {
-  if (!groupId || !groups) {
-    return 1;
-  }
-
-  const chosenGroup = groups.find((group) => group.value === groupId);
-
-  if (chosenGroup?.numberOfUsers > 1) {
-    return chosenGroup.numberOfUsers;
-  }
-
-  return 1;
 };
 
 export default ({
@@ -46,14 +34,17 @@ export default ({
   newUser,
   groupData = '[]',
   source,
+  trial,
+  newTrialRegistrationPath,
 }) => {
   const availablePlans = parsePlanData(plansData);
   const isNewUser = parseBoolean(newUser);
   const groupId = parseInt(namespaceId, 10) || null;
   const groups = parseGroupData(groupData);
+  const isTrial = parseBoolean(trial);
 
   return {
-    isSetupForCompany: parseBoolean(setupForCompany) || !isNewUser,
+    isSetupForCompany: setupForCompany === '' ? !isNewUser : parseBoolean(setupForCompany),
     availablePlans,
     selectedPlan: determineSelectedPlan(planId, availablePlans),
     isNewUser,
@@ -61,7 +52,7 @@ export default ({
     groupData: groups,
     selectedGroup: groupId,
     organizationName: null,
-    numberOfUsers: determineNumberOfUsers(groupId, groups),
+    numberOfUsers: 1,
     country: null,
     streetAddressLine1: null,
     streetAddressLine2: null,
@@ -72,11 +63,16 @@ export default ({
     stateOptions: [],
     paymentFormParams: {},
     paymentMethodId: null,
+    promoCode: null,
     creditCardDetails: {},
     isLoadingPaymentMethod: false,
     isConfirmingOrder: false,
+    isInvoicePreviewLoading: false,
+    invoicePreview: null,
     taxRate: TAX_RATE,
     startDate: new Date(Date.now()),
     source,
+    isTrial,
+    newTrialRegistrationPath,
   };
 };

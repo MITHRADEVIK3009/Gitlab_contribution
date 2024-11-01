@@ -16,6 +16,5 @@ $(document).on('input.ssh_key', '#key_key', function () {
   }
 });
 
-new Profile(); // eslint-disable-line no-new
-
 initSearchSettings();
+new Profile(); // eslint-disable-line no-new

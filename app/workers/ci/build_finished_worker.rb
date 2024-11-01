@@ -4,7 +4,7 @@ module Ci
   class BuildFinishedWorker # rubocop:disable Scalability/IdempotentWorker
     include ApplicationWorker
 
-    data_consistency :always
+    data_consistency :sticky, feature_flag: :sticky_build_finished_worker
 
     sidekiq_options retry: 3
     include PipelineQueue
@@ -15,13 +15,13 @@ module Ci
 
     ARCHIVE_TRACES_IN = 2.minutes.freeze
 
-    # rubocop: disable CodeReuse/ActiveRecord
     def perform(build_id)
-      Ci::Build.find_by(id: build_id).try do |build|
-        process_build(build)
-      end
+      return unless build = Ci::Build.find_by_id(build_id)
+      return unless build.project
+      return if build.project.pending_delete?
+
+      process_build(build)
     end
-    # rubocop: enable CodeReuse/ActiveRecord
 
     private
 
@@ -33,15 +33,16 @@ module Ci
     # @param [Ci::Build] build The build to process.
     def process_build(build)
       # We execute these in sync to reduce IO.
-      build.parse_trace_sections!
       build.update_coverage
       Ci::BuildReportResultService.new.execute(build)
 
-      # We execute these async as these are independent operations.
-      BuildHooksWorker.perform_async(build.id)
+      build.execute_hooks
       ChatNotificationWorker.perform_async(build.id) if build.pipeline.chat?
+      build.track_deployment_usage
+      build.track_verify_environment_usage
+      build.remove_token!
 
-      if build.failed?
+      if build.failed? && !build.auto_retry_expected?
         ::Ci::MergeRequests::AddTodoWhenBuildFailsWorker.perform_async(build.id)
       end
 
@@ -57,15 +58,7 @@ module Ci
       # See https://gitlab.com/gitlab-org/gitlab/-/issues/267112 for more
       # details.
       #
-      archive_trace_worker_class(build).perform_in(ARCHIVE_TRACES_IN, build.id)
-    end
-
-    def archive_trace_worker_class(build)
-      if Feature.enabled?(:ci_build_finished_worker_namespace_changed, build.project, default_enabled: :yaml)
-        Ci::ArchiveTraceWorker
-      else
-        ::ArchiveTraceWorker
-      end
+      Ci::ArchiveTraceWorker.perform_in(ARCHIVE_TRACES_IN, build.id)
     end
   end
 end

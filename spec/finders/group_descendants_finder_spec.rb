@@ -2,34 +2,19 @@
 
 require 'spec_helper'
 
-RSpec.describe GroupDescendantsFinder do
+RSpec.describe GroupDescendantsFinder, feature_category: :groups_and_projects do
   let_it_be(:user) { create(:user) }
-  let_it_be(:group) { create(:group) }
+
+  let_it_be_with_reload(:group) do
+    create(:group).tap do |g|
+      g.add_owner(user)
+    end
+  end
 
   let(:params) { {} }
 
   subject(:finder) do
     described_class.new(current_user: user, parent_group: group, params: params)
-  end
-
-  before do
-    group.add_owner(user)
-  end
-
-  describe '#has_children?' do
-    it 'is true when there are projects' do
-      create(:project, namespace: group)
-
-      expect(finder.has_children?).to be_truthy
-    end
-
-    context 'when there are subgroups' do
-      it 'is true when there are projects' do
-        create(:group, parent: group)
-
-        expect(finder.has_children?).to be_truthy
-      end
-    end
   end
 
   describe '#execute' do
@@ -67,6 +52,13 @@ RSpec.describe GroupDescendantsFinder do
       expect(finder.execute).to be_empty
     end
 
+    it 'does not include projects aimed for deletion' do
+      _project_aimed_for_deletion =
+        create(:project, :archived, marked_for_deletion_at: 2.days.ago, pending_delete: false)
+
+      expect(finder.execute).to be_empty
+    end
+
     context 'with a filter' do
       let(:params) { { filter: 'test' } }
 
@@ -82,20 +74,16 @@ RSpec.describe GroupDescendantsFinder do
       project1 = create(:project, namespace: group, name: 'z')
       project2 = create(:project, namespace: group, name: 'a')
 
-      expect(subject.execute).to eq([project2, project1])
+      expect(finder.execute).to match_array([project2, project1])
     end
 
-    context 'sorting by name' do
-      let!(:project1) { create(:project, namespace: group, name: 'a', path: 'project-a') }
-      let!(:project2) { create(:project, namespace: group, name: 'z', path: 'project-z') }
-      let(:params) do
-        {
-          sort: 'name_asc'
-        }
-      end
+    context 'when sorting by name' do
+      let_it_be(:project1) { create(:project, namespace: group, name: 'a', path: 'project-a') }
+      let_it_be(:project2) { create(:project, namespace: group, name: 'z', path: 'project-z') }
+      let(:params) { { sort: 'name_asc' } }
 
       it 'sorts elements by name' do
-        expect(subject.execute).to eq(
+        expect(finder.execute).to eq(
           [
             project1,
             project2
@@ -104,11 +92,11 @@ RSpec.describe GroupDescendantsFinder do
       end
 
       context 'with nested groups' do
-        let!(:subgroup1) { create(:group, parent: group, name: 'a', path: 'sub-a') }
-        let!(:subgroup2) { create(:group, parent: group, name: 'z', path: 'sub-z') }
+        let_it_be(:subgroup1) { create(:group, parent: group, name: 'a', path: 'sub-a') }
+        let_it_be(:subgroup2) { create(:group, parent: group, name: 'z', path: 'sub-z') }
 
         it 'sorts elements by name' do
-          expect(subject.execute).to eq(
+          expect(finder.execute).to eq(
             [
               subgroup1,
               subgroup2,
@@ -123,8 +111,10 @@ RSpec.describe GroupDescendantsFinder do
     it 'does not include projects shared with the group' do
       project = create(:project, namespace: group)
       other_project = create(:project)
-      other_project.project_group_links.create!(group: group,
-                                               group_access: Gitlab::Access::MAINTAINER)
+      other_project.project_group_links.create!(
+        group: group,
+        group_access: Gitlab::Access::MAINTAINER
+      )
 
       expect(finder.execute).to contain_exactly(project)
     end
@@ -133,9 +123,11 @@ RSpec.describe GroupDescendantsFinder do
   context 'with shared groups' do
     let_it_be(:other_group) { create(:group) }
     let_it_be(:shared_group_link) do
-      create(:group_group_link,
-             shared_group: group,
-             shared_with_group: other_group)
+      create(
+        :group_group_link,
+        shared_group: group,
+        shared_with_group: other_group
+      )
     end
 
     context 'without common ancestor' do
@@ -147,11 +139,11 @@ RSpec.describe GroupDescendantsFinder do
       let_it_be(:other_group) { create(:group, parent: common_ancestor) }
       let_it_be(:group) { create(:group, parent: common_ancestor) }
 
-      context 'querying under the common ancestor' do
+      context 'when querying under the common ancestor' do
         it { expect(finder.execute).to be_empty }
       end
 
-      context 'querying the common ancestor' do
+      context 'when querying the common ancestor' do
         subject(:finder) do
           described_class.new(current_user: user, parent_group: common_ancestor, params: params)
         end
@@ -164,8 +156,8 @@ RSpec.describe GroupDescendantsFinder do
   end
 
   context 'with nested groups' do
-    let!(:project) { create(:project, namespace: group) }
-    let!(:subgroup) { create(:group, :private, parent: group) }
+    let_it_be(:project) { create(:project, namespace: group) }
+    let_it_be_with_reload(:subgroup) { create(:group, :private, parent: group) }
 
     describe '#execute' do
       it 'contains projects and subgroups' do
@@ -222,11 +214,23 @@ RSpec.describe GroupDescendantsFinder do
           other_user = create(:user)
           other_subgroup.add_developer(other_user)
 
-          finder = described_class.new(current_user: other_user,
-                                       parent_group: group,
-                                       params: params)
+          finder = described_class.new(
+            current_user: other_user,
+            parent_group: group,
+            params: params
+          )
 
           expect(finder.execute).to contain_exactly(other_subgroup, public_subgroup, other_subsubgroup)
+        end
+
+        context 'with page param' do
+          let_it_be(:params) { { page: 2, per_page: 1, filter: 'test' } }
+          let_it_be(:matching_subgroup1) { create(:group, :private, name: 'testgroup1', parent: group) }
+          let_it_be(:matching_subgroup2) { create(:group, :private, name: 'testgroup2', parent: group) }
+
+          it 'does not include items from previous pages' do
+            expect(finder.execute).to contain_exactly(matching_subgroup2)
+          end
         end
 
         context 'with matching children' do

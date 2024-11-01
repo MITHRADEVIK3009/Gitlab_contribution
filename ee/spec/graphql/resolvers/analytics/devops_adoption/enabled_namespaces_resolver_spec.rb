@@ -17,6 +17,7 @@ RSpec.describe Resolvers::Analytics::DevopsAdoption::EnabledNamespacesResolver d
 
   describe '#resolve' do
     let_it_be(:user) { create(:user) }
+    let(:params) { {} }
     let_it_be(:root_group_1) { create(:group, name: 'bbb') }
     let_it_be(:root_group_2) { create(:group, name: 'aaa') }
     let_it_be(:enabled_namespace_1) { create(:devops_adoption_enabled_namespace, namespace: root_group_1, display_namespace: root_group_1) }
@@ -26,22 +27,22 @@ RSpec.describe Resolvers::Analytics::DevopsAdoption::EnabledNamespacesResolver d
 
     subject(:resolved_enabled_namespaces) { resolve_enabled_namespaces(params, { current_user: current_user }) }
 
-    let(:params) { {} }
-
     context 'for instance level', :enable_admin_mode do
       let(:current_user) { admin_user }
 
       context 'as an admin user' do
         it 'returns enabled_namespaces for all groups without display_namespace' do
-          expect(resolved_enabled_namespaces).to match_array([enabled_namespace_2, enabled_namespace_4])
+          expect(resolved_enabled_namespaces.items).to match_array([enabled_namespace_2, enabled_namespace_4])
         end
       end
 
       context 'as a non-admin user' do
         let(:current_user) { user }
 
-        it 'raises ResourceNotAvailable error' do
-          expect { resolved_enabled_namespaces }.to raise_error(Gitlab::Graphql::Errors::ResourceNotAvailable)
+        it 'generates ResourceNotAvailable error' do
+          expect_graphql_error_to_be_created(Gitlab::Graphql::Errors::ResourceNotAvailable) do
+            resolved_enabled_namespaces
+          end
         end
       end
 
@@ -50,8 +51,10 @@ RSpec.describe Resolvers::Analytics::DevopsAdoption::EnabledNamespacesResolver d
           stub_licensed_features(instance_level_devops_adoption: false)
         end
 
-        it 'raises ResourceNotAvailable error' do
-          expect { resolved_enabled_namespaces }.to raise_error(Gitlab::Graphql::Errors::ResourceNotAvailable)
+        it 'generates ResourceNotAvailable error' do
+          expect_graphql_error_to_be_created(Gitlab::Graphql::Errors::ResourceNotAvailable) do
+            resolved_enabled_namespaces
+          end
         end
       end
     end
@@ -66,7 +69,7 @@ RSpec.describe Resolvers::Analytics::DevopsAdoption::EnabledNamespacesResolver d
         end
 
         it 'returns enabled_namespaces for given parent group and its descendants' do
-          expect(resolved_enabled_namespaces).to eq([enabled_namespace_1])
+          expect(resolved_enabled_namespaces.items).to eq([enabled_namespace_1])
         end
       end
 
@@ -75,8 +78,10 @@ RSpec.describe Resolvers::Analytics::DevopsAdoption::EnabledNamespacesResolver d
           root_group_1.add_guest(user)
         end
 
-        it 'raises ResourceNotAvailable error' do
-          expect { resolved_enabled_namespaces }.to raise_error(Gitlab::Graphql::Errors::ResourceNotAvailable)
+        it 'generates ResourceNotAvailable error' do
+          expect_graphql_error_to_be_created(Gitlab::Graphql::Errors::ResourceNotAvailable) do
+            resolved_enabled_namespaces
+          end
         end
       end
 
@@ -85,8 +90,10 @@ RSpec.describe Resolvers::Analytics::DevopsAdoption::EnabledNamespacesResolver d
           stub_licensed_features(instance_level_devops_adoption: false)
         end
 
-        it 'raises ResourceNotAvailable error' do
-          expect { resolved_enabled_namespaces }.to raise_error(Gitlab::Graphql::Errors::ResourceNotAvailable)
+        it 'generates ResourceNotAvailable error' do
+          expect_graphql_error_to_be_created(Gitlab::Graphql::Errors::ResourceNotAvailable) do
+            resolved_enabled_namespaces
+          end
         end
       end
     end

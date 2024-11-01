@@ -1,27 +1,48 @@
 import { GlFilteredSearchToken } from '@gitlab/ui';
-
+import { orderBy } from 'lodash';
 import Api from '~/api';
 import axios from '~/lib/utils/axios_utils';
-import { joinPaths } from '~/lib/utils/url_utility';
 import { __ } from '~/locale';
 
 import {
-  OPERATOR_IS_ONLY,
-  OPERATOR_IS_NOT,
+  FILTERED_SEARCH_TERM,
+  OPERATORS_IS,
+  OPERATOR_NOT,
   OPERATOR_IS,
-  OPERATOR_IS_AND_IS_NOT,
+  OPERATORS_IS_NOT,
+  OPERATORS_IS_NOT_OR,
+  OPERATOR_OR,
+  TOKEN_TITLE_AUTHOR,
+  TOKEN_TITLE_CONFIDENTIAL,
+  TOKEN_TITLE_GROUP,
+  TOKEN_TITLE_LABEL,
+  TOKEN_TITLE_MILESTONE,
+  TOKEN_TITLE_MY_REACTION,
+  TOKEN_TYPE_AUTHOR,
+  TOKEN_TYPE_CONFIDENTIAL,
+  TOKEN_TYPE_EPIC,
+  TOKEN_TYPE_GROUP,
+  TOKEN_TYPE_LABEL,
+  TOKEN_TYPE_MILESTONE,
+  TOKEN_TYPE_MY_REACTION,
+  TOKEN_TYPE_SEARCH_WITHIN,
 } from '~/vue_shared/components/filtered_search_bar/constants';
-import AuthorToken from '~/vue_shared/components/filtered_search_bar/tokens/author_token.vue';
+import UserToken from '~/vue_shared/components/filtered_search_bar/tokens/user_token.vue';
 import EmojiToken from '~/vue_shared/components/filtered_search_bar/tokens/emoji_token.vue';
-import EpicToken from '~/vue_shared/components/filtered_search_bar/tokens/epic_token.vue';
+import GroupToken from '~/vue_shared/components/filtered_search_bar/tokens/group_token.vue';
 import LabelToken from '~/vue_shared/components/filtered_search_bar/tokens/label_token.vue';
 import MilestoneToken from '~/vue_shared/components/filtered_search_bar/tokens/milestone_token.vue';
+import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import { TOKEN_TITLE_EPIC } from 'ee/vue_shared/components/filtered_search_bar/constants';
+import EpicToken from 'ee/vue_shared/components/filtered_search_bar/tokens/epic_token.vue';
 
 export default {
-  inject: ['groupFullPath', 'groupMilestonesPath', 'listEpicsPath'],
+  mixins: [glFeatureFlagMixin()],
+  inject: ['groupFullPath', 'groupMilestonesPath'],
   computed: {
     urlParams() {
       const {
+        in: searchWithin,
         search,
         authorUsername,
         labelName,
@@ -29,36 +50,52 @@ export default {
         confidential,
         myReactionEmoji,
         epicIid,
+        groupPath,
         'not[authorUsername]': notAuthorUsername,
         'not[myReactionEmoji]': notMyReactionEmoji,
         'not[labelName]': notLabelName,
+        'or[labelName]': orLabelName,
+        'or[authorUsername]': orAuthorUsername,
       } = this.filterParams || {};
-
+      // TODO: refactor to remove potentially undefined properties
+      // https://gitlab.com/gitlab-org/gitlab/-/issues/432995
       return {
+        in: searchWithin,
         state: this.currentState || this.epicsState,
         page: this.currentPage,
         sort: this.sortedBy,
         prev: this.prevPageCursor || undefined,
         next: this.nextPageCursor || undefined,
+        layout: 'presetType' in this ? this.presetType : undefined,
+        timeframe_range_type: 'timeframeRangeType' in this ? this.timeframeRangeType : undefined,
         author_username: authorUsername,
         'label_name[]': labelName,
         milestone_title: milestoneTitle,
         confidential,
         my_reaction_emoji: myReactionEmoji,
         epic_iid: epicIid,
+        group_path: groupPath,
         search,
         'not[author_username]': notAuthorUsername,
         'not[my_reaction_emoji]': notMyReactionEmoji,
         'not[label_name][]': notLabelName,
+        'or[label_name][]': orLabelName,
+        'or[author_username]': orAuthorUsername,
+        progress: 'progressTracking' in this ? this.progressTracking : undefined,
+        show_progress:
+          'isProgressTrackingActive' in this ? this.isProgressTrackingActive : undefined,
+        show_milestones: 'isShowingMilestones' in this ? this.isShowingMilestones : undefined,
+        milestones_type: 'milestonesType' in this ? this.milestonesType : undefined,
+        show_labels: 'isShowingLabels' in this ? this.isShowingLabels : undefined,
       };
     },
   },
   methods: {
     getFilteredSearchTokens({ supportsEpic = true } = {}) {
-      let preloadedAuthors = [];
+      let preloadedUsers = [];
 
       if (gon.current_user_id) {
-        preloadedAuthors = [
+        preloadedUsers = [
           {
             id: gon.current_user_id,
             name: gon.current_user_fullname,
@@ -70,25 +107,26 @@ export default {
 
       const tokens = [
         {
-          type: 'author_username',
+          type: TOKEN_TYPE_AUTHOR,
           icon: 'user',
-          title: __('Author'),
-          unique: true,
+          title: TOKEN_TITLE_AUTHOR,
+          unique: false,
           symbol: '@',
-          token: AuthorToken,
-          operators: OPERATOR_IS_AND_IS_NOT,
+          token: UserToken,
+          operators: OPERATORS_IS_NOT_OR,
           recentSuggestionsStorageKey: `${this.groupFullPath}-epics-recent-tokens-author_username`,
-          fetchAuthors: Api.users.bind(Api),
-          preloadedAuthors,
+          fetchUsers: Api.users.bind(Api),
+          defaultUsers: [],
+          preloadedUsers,
         },
         {
-          type: 'label_name',
+          type: TOKEN_TYPE_LABEL,
           icon: 'labels',
-          title: __('Label'),
+          title: TOKEN_TITLE_LABEL,
           unique: false,
           symbol: '~',
           token: LabelToken,
-          operators: OPERATOR_IS_AND_IS_NOT,
+          operators: OPERATORS_IS_NOT_OR,
           recentSuggestionsStorageKey: `${this.groupFullPath}-epics-recent-tokens-label_name`,
           fetchLabels: (search = '') => {
             const params = {
@@ -107,13 +145,14 @@ export default {
           },
         },
         {
-          type: 'milestone_title',
-          icon: 'clock',
-          title: __('Milestone'),
+          type: TOKEN_TYPE_MILESTONE,
+          icon: 'milestone',
+          title: TOKEN_TITLE_MILESTONE,
           unique: true,
           symbol: '%',
           token: MilestoneToken,
-          operators: OPERATOR_IS_ONLY,
+          operators: OPERATORS_IS,
+          defaultMilestones: [], // TODO: Add support for wildcards once https://gitlab.com/gitlab-org/gitlab/-/issues/356756 is resolved
           fetchMilestones: (search = '') => {
             return axios.get(this.groupMilestonesPath).then(({ data }) => {
               // TODO: Remove below condition check once either of the following is supported.
@@ -129,60 +168,53 @@ export default {
           },
         },
         {
-          type: 'confidential',
+          type: TOKEN_TYPE_CONFIDENTIAL,
           icon: 'eye-slash',
-          title: __('Confidential'),
+          title: TOKEN_TITLE_CONFIDENTIAL,
           unique: true,
           token: GlFilteredSearchToken,
-          operators: OPERATOR_IS_ONLY,
+          operators: OPERATORS_IS,
           options: [
             { icon: 'eye-slash', value: true, title: __('Yes') },
             { icon: 'eye', value: false, title: __('No') },
           ],
         },
+        {
+          type: TOKEN_TYPE_GROUP,
+          icon: 'group',
+          title: TOKEN_TITLE_GROUP,
+          unique: true,
+          token: GroupToken,
+          operators: OPERATORS_IS,
+          fullPath: this.groupFullPath,
+        },
       ];
 
       if (supportsEpic) {
         tokens.push({
-          type: 'epic_iid',
+          type: TOKEN_TYPE_EPIC,
           icon: 'epic',
-          title: __('Epic'),
+          title: TOKEN_TITLE_EPIC,
           unique: true,
+          idProperty: 'iid',
+          useIdValue: true,
           symbol: '&',
           token: EpicToken,
-          operators: OPERATOR_IS_ONLY,
-          defaultEpics: [],
-          fetchEpics: ({ epicPath = '', search = '' }) => {
-            const epicId = Number(search) || null;
-
-            // No search criteria or path has been provided, fetch all epics.
-            if (!epicPath && !search) {
-              return axios.get(this.listEpicsPath);
-            } else if (epicPath) {
-              // Just epicPath has been provided, fetch a specific epic.
-              return axios.get(epicPath).then(({ data }) => [data]);
-            } else if (!epicPath && epicId) {
-              // Exact epic ID provided, fetch the epic.
-              return axios
-                .get(joinPaths(this.listEpicsPath, String(epicId)))
-                .then(({ data }) => [data]);
-            }
-
-            // Search for an epic.
-            return axios.get(this.listEpicsPath, { params: { search } });
-          },
+          operators: OPERATORS_IS,
+          recentSuggestionsStorageKey: `${this.groupFullPath}-epics-recent-tokens-epic_iid`,
+          fullPath: this.groupFullPath,
         });
       }
 
       if (gon.current_user_id) {
         // Appending to tokens only when logged-in
         tokens.push({
-          type: 'my_reaction_emoji',
+          type: TOKEN_TYPE_MY_REACTION,
           icon: 'thumb-up',
-          title: __('My-Reaction'),
+          title: TOKEN_TITLE_MY_REACTION,
           unique: true,
           token: EmojiToken,
-          operators: OPERATOR_IS_AND_IS_NOT,
+          operators: OPERATORS_IS_NOT,
           fetchEmojis: (search = '') => {
             return axios
               .get(`${gon.relative_url_root || ''}/-/autocomplete/award_emojis`)
@@ -198,10 +230,11 @@ export default {
         });
       }
 
-      return tokens;
+      return orderBy(tokens, ['title']);
     },
     getFilteredSearchValue() {
       const {
+        in: searchWithin,
         authorUsername,
         labelName,
         milestoneTitle,
@@ -209,30 +242,47 @@ export default {
         myReactionEmoji,
         search,
         epicIid,
+        groupPath,
         'not[authorUsername]': notAuthorUsername,
         'not[myReactionEmoji]': notMyReactionEmoji,
         'not[labelName]': notLabelName,
+        'or[labelName]': orLabelName,
+        'or[authorUsername]': orAuthorUsername,
       } = this.filterParams || {};
       const filteredSearchValue = [];
 
       if (authorUsername) {
         filteredSearchValue.push({
-          type: 'author_username',
+          type: TOKEN_TYPE_AUTHOR,
           value: { data: authorUsername, operator: OPERATOR_IS },
+        });
+      }
+
+      if (searchWithin) {
+        filteredSearchValue.push({
+          type: TOKEN_TYPE_SEARCH_WITHIN,
+          value: { data: searchWithin, operator: OPERATOR_IS },
         });
       }
 
       if (notAuthorUsername) {
         filteredSearchValue.push({
-          type: 'author_username',
-          value: { data: notAuthorUsername, operator: OPERATOR_IS_NOT },
+          type: TOKEN_TYPE_AUTHOR,
+          value: { data: notAuthorUsername, operator: OPERATOR_NOT },
         });
       }
 
-      if (labelName?.length) {
+      if (orAuthorUsername?.length) {
+        filteredSearchValue.push({
+          type: TOKEN_TYPE_AUTHOR,
+          value: { data: orAuthorUsername, operator: OPERATOR_OR },
+        });
+      }
+
+      if (labelName?.length && Array.isArray(labelName)) {
         filteredSearchValue.push(
           ...labelName.map((label) => ({
-            type: 'label_name',
+            type: TOKEN_TYPE_LABEL,
             value: { data: label, operator: OPERATOR_IS },
           })),
         );
@@ -240,43 +290,58 @@ export default {
       if (notLabelName?.length) {
         filteredSearchValue.push(
           ...notLabelName.map((label) => ({
-            type: 'label_name',
-            value: { data: label, operator: OPERATOR_IS_NOT },
+            type: TOKEN_TYPE_LABEL,
+            value: { data: label, operator: OPERATOR_NOT },
+          })),
+        );
+      }
+      if (orLabelName?.length) {
+        filteredSearchValue.push(
+          ...orLabelName.map((label) => ({
+            type: TOKEN_TYPE_LABEL,
+            value: { data: label, operator: OPERATOR_OR },
           })),
         );
       }
 
       if (milestoneTitle) {
         filteredSearchValue.push({
-          type: 'milestone_title',
+          type: TOKEN_TYPE_MILESTONE,
           value: { data: milestoneTitle },
         });
       }
 
       if (confidential !== undefined) {
         filteredSearchValue.push({
-          type: 'confidential',
+          type: TOKEN_TYPE_CONFIDENTIAL,
           value: { data: confidential },
         });
       }
 
       if (myReactionEmoji) {
         filteredSearchValue.push({
-          type: 'my_reaction_emoji',
+          type: TOKEN_TYPE_MY_REACTION,
           value: { data: myReactionEmoji, operator: OPERATOR_IS },
         });
       }
       if (notMyReactionEmoji) {
         filteredSearchValue.push({
-          type: 'my_reaction_emoji',
-          value: { data: notMyReactionEmoji, operator: OPERATOR_IS_NOT },
+          type: TOKEN_TYPE_MY_REACTION,
+          value: { data: notMyReactionEmoji, operator: OPERATOR_NOT },
         });
       }
 
       if (epicIid) {
         filteredSearchValue.push({
-          type: 'epic_iid',
+          type: TOKEN_TYPE_EPIC,
           value: { data: epicIid },
+        });
+      }
+
+      if (groupPath) {
+        filteredSearchValue.push({
+          type: TOKEN_TYPE_GROUP,
+          value: { data: groupPath },
         });
       }
 
@@ -289,49 +354,66 @@ export default {
     getFilterParams(filters = []) {
       const filterParams = {};
       const labels = [];
+      const orAuthors = [];
       const notLabels = [];
-      const plainText = [];
+      const orLabels = [];
 
       filters.forEach((filter) => {
+        const { operator, data } = filter.value;
         switch (filter.type) {
-          case 'author_username': {
-            const key =
-              filter.value.operator === OPERATOR_IS_NOT ? 'not[authorUsername]' : 'authorUsername';
-            filterParams[key] = filter.value.data;
-            break;
-          }
-          case 'label_name':
-            if (filter.value.operator === OPERATOR_IS_NOT) {
-              notLabels.push(filter.value.data);
+          case TOKEN_TYPE_AUTHOR: {
+            if (operator === OPERATOR_NOT) {
+              filterParams['not[authorUsername]'] = data;
+            } else if (operator === OPERATOR_OR) {
+              orAuthors.push(data);
             } else {
-              labels.push(filter.value.data);
+              filterParams.authorUsername = data;
             }
             break;
-          case 'milestone_title':
-            filterParams.milestoneTitle = filter.value.data;
+          }
+          case TOKEN_TYPE_LABEL:
+            if (operator === OPERATOR_NOT) {
+              notLabels.push(data);
+            } else if (operator === OPERATOR_OR) {
+              orLabels.push(data);
+            } else {
+              labels.push(data);
+            }
             break;
-          case 'confidential':
-            filterParams.confidential = filter.value.data;
+          case TOKEN_TYPE_MILESTONE:
+            filterParams.milestoneTitle = data;
             break;
-          case 'my_reaction_emoji': {
-            const key =
-              filter.value.operator === OPERATOR_IS_NOT
-                ? 'not[myReactionEmoji]'
-                : 'myReactionEmoji';
+          case TOKEN_TYPE_CONFIDENTIAL:
+            filterParams.confidential = data;
+            break;
+          case TOKEN_TYPE_MY_REACTION: {
+            const key = operator === OPERATOR_NOT ? 'not[myReactionEmoji]' : 'myReactionEmoji';
 
-            filterParams[key] = filter.value.data;
+            filterParams[key] = data;
             break;
           }
-          case 'epic_iid':
-            filterParams.epicIid = filter.value.data;
+          case TOKEN_TYPE_EPIC:
+            filterParams.epicIid = data;
             break;
-          case 'filtered-search-term':
-            if (filter.value.data) plainText.push(filter.value.data);
+          case TOKEN_TYPE_GROUP:
+            filterParams.groupPath = data;
+            break;
+          case TOKEN_TYPE_SEARCH_WITHIN:
+            filterParams.in = data;
+            break;
+          case FILTERED_SEARCH_TERM:
+            if (filter.value.data) {
+              filterParams.search = data;
+            }
             break;
           default:
             break;
         }
       });
+
+      if (orAuthors.length) {
+        filterParams[`or[authorUsername]`] = orAuthors;
+      }
 
       if (labels.length) {
         filterParams.labelName = labels;
@@ -340,9 +422,8 @@ export default {
       if (notLabels.length) {
         filterParams[`not[labelName]`] = notLabels;
       }
-
-      if (plainText.length) {
-        filterParams.search = plainText.join(' ');
+      if (orLabels.length) {
+        filterParams[`or[labelName]`] = orLabels;
       }
 
       return filterParams;

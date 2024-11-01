@@ -4,17 +4,6 @@ require 'spec_helper'
 RSpec.describe Packages::PackageFile, type: :model do
   include ::EE::GeoHelpers
 
-  context 'new file' do
-    it 'calls checksum worker' do
-      stub_primary_node
-      allow(Geo::VerificationWorker).to receive(:perform_async)
-
-      package_file = create(:conan_package_file, :conan_recipe_file)
-
-      expect(Geo::VerificationWorker).to have_received(:perform_async).with('package_file', package_file.id)
-    end
-  end
-
   describe '.replicables_for_current_secondary' do
     subject { described_class.replicables_for_current_secondary(1..described_class.last.id) }
 
@@ -144,6 +133,52 @@ RSpec.describe Packages::PackageFile, type: :model do
 
             expect(subject).not_to include(package_file_in_root_group)
             expect(subject).not_to include(package_file_in_subgroup)
+          end
+        end
+      end
+    end
+  end
+
+  describe '.search' do
+    let_it_be(:package_file1) { create(:package_file) }
+    let_it_be(:package_file2) { create(:package_file) }
+
+    context 'when search query is empty' do
+      it 'returns all records' do
+        result = described_class.search('')
+
+        expect(result).to contain_exactly(package_file1, package_file2)
+      end
+    end
+
+    context 'when search query is not empty' do
+      context 'without matches' do
+        it 'filters all package files' do
+          result = described_class.search('something_that_does_not_exist')
+
+          expect(result).to be_empty
+        end
+      end
+
+      context 'with matches' do
+        context 'with matches by attributes' do
+          where(:searchable_attributes) { described_class::EE_SEARCHABLE_ATTRIBUTES }
+
+          before do
+            # Use update_column to bypass attribute validations like regex formatting, checksum, etc.
+            package_file1.update_column(searchable_attributes, 'any_keyword')
+          end
+
+          with_them do
+            it 'returns filtered package_files limited to 500 records' do
+              expect_any_instance_of(described_class) do |instance|
+                expect(instance).to receive(:limit).and_return(500)
+              end
+
+              result = described_class.search('any_keyword')
+
+              expect(result).to contain_exactly(package_file1)
+            end
           end
         end
       end

@@ -32,12 +32,10 @@ export default {
 </script>
 <template>
   <div class="js-file-title file-title-flex-parent">
-    <div class="gl-display-flex gl-align-items-center gl-w-full">
+    <div class="gl-flex gl-w-full gl-items-center">
       <gl-form-input
         v-model="name"
-        :placeholder="
-          s__('Snippets|Give your file a name to add code highlighting, e.g. example.rb for Ruby')
-        "
+        :placeholder="s__('Snippets|File name (e.g. test.rb)')"
         name="snippet_file_name"
         class="form-control js-snippet-file-name"
         type="text"
@@ -50,7 +48,7 @@ export default {
         variant="danger"
         category="secondary"
         :disabled="!canDelete"
-        data-qa-selector="delete_file_button"
+        data-testid="delete-file-button"
         @click="$emit('delete')"
         >{{ s__('Snippets|Delete file') }}</gl-button
       >

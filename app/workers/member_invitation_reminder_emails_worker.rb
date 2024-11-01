@@ -5,11 +5,9 @@ class MemberInvitationReminderEmailsWorker # rubocop:disable Scalability/Idempot
 
   data_consistency :always
 
-  sidekiq_options retry: 3
   include CronjobQueue # rubocop:disable Scalability/CronWorkerContext
 
-  feature_category :subgroups
-  tags :exclude_from_kubernetes
+  feature_category :groups_and_projects
   urgency :low
 
   def perform

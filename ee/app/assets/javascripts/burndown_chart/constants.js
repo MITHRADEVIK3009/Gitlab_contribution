@@ -1,6 +1,4 @@
-export { Namespace } from '../iterations/constants';
-
-export const Unit = {
+export const unit = {
   count: 'count',
   weight: 'weight',
 };

@@ -1,7 +1,8 @@
 <script>
-import { GlButton, GlEmptyState, GlTable } from '@gitlab/ui';
+import { GlButton, GlTableLite } from '@gitlab/ui';
 import { isEmpty } from 'lodash';
-import { mapMutations } from 'vuex';
+// eslint-disable-next-line no-restricted-imports
+import { mapMutations, mapState } from 'vuex';
 import { removeSubscription } from '~/jira_connect/subscriptions/api';
 import { reloadPage } from '~/jira_connect/subscriptions/utils';
 import { __, s__ } from '~/locale';
@@ -12,15 +13,9 @@ import GroupItemName from './group_item_name.vue';
 export default {
   components: {
     GlButton,
-    GlEmptyState,
-    GlTable,
+    GlTableLite,
     GroupItemName,
     TimeagoTooltip,
-  },
-  inject: {
-    subscriptions: {
-      default: [],
-    },
   },
   data() {
     return {
@@ -30,31 +25,32 @@ export default {
   fields: [
     {
       key: 'name',
-      label: s__('Integrations|Linked namespaces'),
+      label: s__('JiraConnect|Linked groups'),
     },
     {
       key: 'created_at',
-      label: __('Added'),
-      tdClass: 'gl-vertical-align-middle! gl-w-20p',
+      label: __('Created on'),
+      tdClass: '!gl-align-middle gl-w-2/10',
     },
     {
       key: 'actions',
       label: '',
-      tdClass: 'gl-text-right gl-vertical-align-middle! gl-pl-0!',
+      tdClass: 'gl-text-right !gl-align-middle !gl-pl-0',
     },
   ],
   i18n: {
-    emptyTitle: s__('Integrations|No linked namespaces'),
-    emptyDescription: s__(
-      'Integrations|Namespaces are the GitLab groups and subgroups you link to this Jira instance.',
-    ),
-    unlinkError: s__('Integrations|Failed to unlink namespace. Please try again.'),
+    unlinkError: s__('JiraConnect|Failed to unlink group. Please try again.'),
+  },
+  computed: {
+    ...mapState(['subscriptions']),
   },
   methods: {
     ...mapMutations({
       setAlert: SET_ALERT,
     }),
-    isEmpty,
+    isUnlinkButtonDisabled(item) {
+      return !isEmpty(item);
+    },
     isLoadingItem(item) {
       return this.loadingItem === item;
     },
@@ -81,29 +77,22 @@ export default {
 </script>
 
 <template>
-  <div>
-    <gl-empty-state
-      v-if="isEmpty(subscriptions)"
-      :title="$options.i18n.emptyTitle"
-      :description="$options.i18n.emptyDescription"
-    />
-    <gl-table v-else :items="subscriptions" :fields="$options.fields">
-      <template #cell(name)="{ item }">
-        <group-item-name :group="item.group" />
-      </template>
-      <template #cell(created_at)="{ item }">
-        <timeago-tooltip :time="item.created_at" />
-      </template>
-      <template #cell(actions)="{ item }">
-        <gl-button
-          :class="unlinkBtnClass(item)"
-          category="secondary"
-          :loading="isLoadingItem(item)"
-          :disabled="!isEmpty(loadingItem)"
-          @click.prevent="onClick(item)"
-          >{{ __('Unlink') }}</gl-button
-        >
-      </template>
-    </gl-table>
-  </div>
+  <gl-table-lite :items="subscriptions" :fields="$options.fields">
+    <template #cell(name)="{ item }">
+      <group-item-name :group="item.group" />
+    </template>
+    <template #cell(created_at)="{ item }">
+      <timeago-tooltip :time="item.created_at" />
+    </template>
+    <template #cell(actions)="{ item }">
+      <gl-button
+        :class="unlinkBtnClass(item)"
+        category="secondary"
+        :loading="isLoadingItem(item)"
+        :disabled="isUnlinkButtonDisabled(loadingItem)"
+        @click.prevent="onClick(item)"
+        >{{ __('Unlink') }}</gl-button
+      >
+    </template>
+  </gl-table-lite>
 </template>

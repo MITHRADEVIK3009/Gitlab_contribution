@@ -1,17 +1,14 @@
 <script>
-import { GlModal, GlModalDirective, GlFormInput, GlButton } from '@gitlab/ui';
-import { uniqueId } from 'lodash';
+import { GlButton, GlForm } from '@gitlab/ui';
 import csrf from '~/lib/utils/csrf';
 import { __ } from '~/locale';
+import DeleteModal from './delete_modal.vue';
 
 export default {
   components: {
-    GlModal,
-    GlFormInput,
     GlButton,
-  },
-  directives: {
-    GlModal: GlModalDirective,
+    GlForm,
+    DeleteModal,
   },
   props: {
     confirmPhrase: {
@@ -22,80 +19,77 @@ export default {
       type: String,
       required: true,
     },
+    isFork: {
+      type: Boolean,
+      required: true,
+    },
+    issuesCount: {
+      type: Number,
+      required: true,
+    },
+    mergeRequestsCount: {
+      type: Number,
+      required: true,
+    },
+    forksCount: {
+      type: Number,
+      required: true,
+    },
+    starsCount: {
+      type: Number,
+      required: true,
+    },
   },
   data() {
     return {
-      userInput: null,
-      modalId: uniqueId('delete-project-modal-'),
+      isModalVisible: false,
     };
   },
   computed: {
-    confirmDisabled() {
-      return this.userInput !== this.confirmPhrase;
-    },
     csrfToken() {
       return csrf.token;
-    },
-    modalActionProps() {
-      return {
-        primary: {
-          text: __('Yes, delete project'),
-          attributes: [{ variant: 'danger' }, { disabled: this.confirmDisabled }],
-        },
-        cancel: {
-          text: __('Cancel, keep project'),
-        },
-      };
     },
   },
   methods: {
     submitForm() {
-      this.$refs.form.submit();
+      this.$refs.form.$el.submit();
+    },
+    onButtonClick() {
+      this.isModalVisible = true;
     },
   },
-  strings: {
+  i18n: {
     deleteProject: __('Delete project'),
-    title: __('Delete project. Are you ABSOLUTELY SURE?'),
-    confirmText: __('Please type the following to confirm:'),
   },
 };
 </script>
 
 <template>
-  <form ref="form" :action="formPath" method="post">
+  <gl-form ref="form" :action="formPath" method="post">
     <input type="hidden" name="_method" value="delete" />
     <input :value="csrfToken" type="hidden" name="authenticity_token" />
 
-    <gl-button v-gl-modal="modalId" category="primary" variant="danger">{{
-      $options.strings.deleteProject
-    }}</gl-button>
-
-    <gl-modal
-      ref="removeModal"
-      :modal-id="modalId"
-      size="sm"
-      ok-variant="danger"
-      footer-class="gl-bg-gray-10 gl-p-5"
-      title-class="gl-text-red-500"
-      :action-primary="modalActionProps.primary"
-      :action-cancel="modalActionProps.cancel"
-      @ok="submitForm"
+    <delete-modal
+      v-model="isModalVisible"
+      :confirm-phrase="confirmPhrase"
+      :is-fork="isFork"
+      :issues-count="issuesCount"
+      :merge-requests-count="mergeRequestsCount"
+      :forks-count="forksCount"
+      :stars-count="starsCount"
+      @primary="submitForm"
     >
-      <template #modal-title>{{ $options.strings.title }}</template>
-      <div>
-        <slot name="modal-body"></slot>
-        <p class="gl-mb-1">{{ $options.strings.confirmText }}</p>
-        <p>
-          <code class="gl-white-space-pre-wrap">{{ confirmPhrase }}</code>
-        </p>
-        <gl-form-input
-          id="confirm_name_input"
-          v-model="userInput"
-          name="confirm_name_input"
-          type="text"
-        />
+      <template #modal-footer>
         <slot name="modal-footer"></slot>
-      </div>
-    </gl-modal>
-  </form>
+      </template>
+    </delete-modal>
+
+    <gl-button
+      category="primary"
+      variant="danger"
+      data-testid="delete-button"
+      @click="onButtonClick"
+      >{{ $options.i18n.deleteProject }}</gl-button
+    >
+  </gl-form>
 </template>

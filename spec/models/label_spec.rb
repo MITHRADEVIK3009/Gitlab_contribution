@@ -2,7 +2,9 @@
 
 require 'spec_helper'
 
-RSpec.describe Label do
+RSpec.describe Label, feature_category: :team_planning do
+  using RSpec::Parameterized::TableSyntax
+
   let_it_be(:project) { create(:project) }
 
   describe 'modules' do
@@ -17,40 +19,176 @@ RSpec.describe Label do
     it { is_expected.to have_many(:priorities).class_name('LabelPriority') }
   end
 
+  it_behaves_like 'BaseLabel'
+
   describe 'validation' do
     it { is_expected.to validate_uniqueness_of(:title).scoped_to([:group_id, :project_id]) }
 
-    it 'validates color code' do
-      is_expected.not_to allow_value('G-ITLAB').for(:color)
-      is_expected.not_to allow_value('AABBCC').for(:color)
-      is_expected.not_to allow_value('#AABBCCEE').for(:color)
-      is_expected.not_to allow_value('GGHHII').for(:color)
-      is_expected.not_to allow_value('#').for(:color)
-      is_expected.not_to allow_value('').for(:color)
+    describe 'description length' do
+      let(:invalid_description) { 'x' * (::Label::DESCRIPTION_LENGTH_MAX + 1) }
+      let(:valid_description) { 'short description' }
+      let(:label) { build(:label, project: project, description: description) }
 
-      is_expected.to allow_value('#AABBCC').for(:color)
-      is_expected.to allow_value('#abcdef').for(:color)
+      let(:error_message) do
+        format(
+          _('is too long (%{size}). The maximum size is %{max_size}.'),
+          size: ActiveSupport::NumberHelper.number_to_human_size(invalid_description.bytesize),
+          max_size: ActiveSupport::NumberHelper.number_to_human_size(::Label::DESCRIPTION_LENGTH_MAX)
+        )
+      end
+
+      subject(:validate) { label.validate }
+
+      context 'when label is a new record' do
+        context 'when description exceeds the maximum size' do
+          let(:description) { invalid_description }
+
+          it 'adds a description too long error' do
+            validate
+
+            expect(label.errors[:description]).to contain_exactly(error_message)
+          end
+        end
+
+        context 'when description is within the allowed limits' do
+          let(:description) { valid_description }
+
+          it 'does not add a validation error' do
+            validate
+
+            expect(label.errors).not_to have_key(:description)
+          end
+        end
+      end
+
+      context 'when label is an existing record' do
+        before do
+          label.description = existing_description
+          label.save!(validate: false)
+          label.description = description
+        end
+
+        context 'when record already had a valid description' do
+          let(:existing_description) { 'small difference so it triggers description_changed?' }
+
+          context 'when new description exceeds the maximum size' do
+            let(:description) { invalid_description }
+
+            it 'adds a description too long error' do
+              validate
+
+              expect(label.errors[:description]).to contain_exactly(error_message)
+            end
+          end
+
+          context 'when new description is within the allowed limits' do
+            let(:description) { valid_description }
+
+            it 'does not add a validation error' do
+              validate
+
+              expect(label.errors).not_to have_key(:description)
+            end
+          end
+        end
+
+        context 'when record existed with an invalid description' do
+          let(:existing_description) { "#{invalid_description} small difference so it triggers description_changed?" }
+
+          context 'when description is not changed' do
+            let(:description) { existing_description }
+
+            it 'does not add a validation error' do
+              validate
+
+              expect(label.errors).not_to have_key(:description)
+            end
+          end
+
+          context 'when new description exceeds the maximum size' do
+            context 'when new description is shorter than existing description' do
+              let(:description) { invalid_description }
+
+              it 'allows updating descriptions that already existed above the limit' do
+                validate
+
+                expect(label.errors).not_to have_key(:description)
+              end
+            end
+
+            context 'when new description is longer than existing description' do
+              let(:description) { "#{existing_description}1" }
+
+              it 'adds a description too long error' do
+                validate
+
+                expect(label.errors[:description]).to contain_exactly(error_message)
+              end
+            end
+          end
+
+          context 'when new description is within the allowed limits' do
+            let(:description) { valid_description }
+
+            it 'does not add a validation error' do
+              validate
+
+              expect(label.errors).not_to have_key(:description)
+            end
+          end
+        end
+      end
     end
+  end
 
-    it 'validates title' do
-      is_expected.not_to allow_value('G,ITLAB').for(:title)
-      is_expected.not_to allow_value('').for(:title)
-      is_expected.not_to allow_value('s' * 256).for(:title)
+  describe 'ensure_lock_on_merge_allowed' do
+    let(:validation_error) { 'can not be set for template labels' }
 
-      is_expected.to allow_value('GITLAB').for(:title)
-      is_expected.to allow_value('gitlab').for(:title)
-      is_expected.to allow_value('G?ITLAB').for(:title)
-      is_expected.to allow_value('G&ITLAB').for(:title)
-      is_expected.to allow_value("customer's request").for(:title)
-      is_expected.to allow_value('s' * 255).for(:title)
+    # rubocop:disable Rails/SaveBang
+    context 'when creating a label' do
+      let(:label) { described_class.create(title: 'test', template: template, lock_on_merge: lock_on_merge) }
+
+      where(:template, :lock_on_merge, :valid, :errors) do
+        false         | false        | true    | []
+        false         | true         | true    | []
+        true          | false        | true    | []
+        true          | true         | false   | [validation_error]
+        false         | true         | true    | []
+      end
+
+      with_them do
+        it 'validates lock_on_merge on label creation' do
+          expect(label.valid?).to be(valid)
+          expect(label.errors[:lock_on_merge]).to eq(errors)
+        end
+      end
+    end
+    # rubocop:enable Rails/SaveBang
+
+    context 'when updating a label' do
+      let_it_be(:template_label) { create(:label, template: true) }
+
+      where(:lock_on_merge, :valid, :errors) do
+        true         | false   | [validation_error]
+        false        | true    | []
+      end
+
+      with_them do
+        it 'validates lock_on_merge value if label is a template' do
+          template_label.update_column(:lock_on_merge, lock_on_merge)
+
+          expect(template_label.valid?).to be(valid)
+          expect(template_label.errors[:lock_on_merge]).to eq(errors)
+        end
+      end
     end
   end
 
   describe 'scopes' do
     describe '.on_board' do
       let(:board) { create(:board, project: project) }
-      let!(:list1)   { create(:list, board: board, label: development) }
-      let!(:list2)   { create(:list, board: board, label: testing) }
+      let!(:list1) { create(:list, board: board, label: development) }
+      let!(:list2) { create(:list, board: board, label: testing) }
 
       let!(:development) { create(:label, project: project, name: 'Development') }
       let!(:testing) { create(:label, project: project, name: 'Testing') }
@@ -60,52 +198,69 @@ RSpec.describe Label do
         expect(described_class.on_board(board.id)).to match_array([development, testing])
       end
     end
-  end
 
-  describe '#color' do
-    it 'strips color' do
-      label = described_class.new(color: '   #abcdef   ')
-      label.valid?
+    describe '.with_lock_on_merge' do
+      let(:label) { create(:label, project: project, name: 'Label') }
+      let(:label_locked) { create(:label, project: project, name: 'Label locked', lock_on_merge: true) }
 
-      expect(label.color).to eq('#abcdef')
-    end
-
-    it 'uses default color if color is missing' do
-      label = described_class.new(color: nil)
-
-      expect(label.color).to be(Label::DEFAULT_COLOR)
+      it 'return only locked labels' do
+        expect(described_class.with_lock_on_merge).to match_array([label_locked])
+      end
     end
   end
 
-  describe '#text_color' do
-    it 'uses default color if color is missing' do
-      expect(LabelsHelper).to receive(:text_color_for_bg).with(Label::DEFAULT_COLOR)
-        .and_return(spy)
+  describe 'destroying labels' do
+    context 'when lock_on_merge is true' do
+      it 'prevents label from being destroyed' do
+        label = create(:label, lock_on_merge: true)
 
-      label = described_class.new(color: nil)
+        expect(label.destroy).to be false
+        expect(label.errors.full_messages).to include("#{label.name} is locked and was not removed")
+      end
+    end
 
-      label.text_color
+    context 'when lock_on_merge is false' do
+      it 'allows label to be destroyed' do
+        label = create(:label, lock_on_merge: false)
+
+        expect(label.destroy).to eq label
+        expect(label.destroyed?).to be_truthy
+      end
     end
   end
 
-  describe '#title' do
-    it 'sanitizes title' do
-      label = described_class.new(title: '<b>foo & bar?</b>')
-      expect(label.title).to eq('foo & bar?')
+  describe '#hook_attrs' do
+    let_it_be(:label) { build_stubbed(:label) }
+
+    subject(:attrs) { label.hook_attrs }
+
+    it 'has the expected attributes' do
+      is_expected.to match(
+        {
+          id: label.id,
+          title: label.title,
+          color: label.color,
+          project_id: label.project.id,
+          created_at: be_like_time(label.created_at),
+          updated_at: be_like_time(label.updated_at),
+          template: label.template,
+          description: label.description,
+          type: label.type,
+          group_id: nil
+        }
+      )
     end
 
-    it 'strips title' do
-      label = described_class.new(title: '   label   ')
-      label.valid?
+    context 'when label has a group' do
+      let_it_be(:group) { build_stubbed(:group) }
 
-      expect(label.title).to eq('label')
-    end
-  end
+      before do
+        label.group_id = group.id
+      end
 
-  describe '#description' do
-    it 'sanitizes description' do
-      label = described_class.new(description: '<b>foo & bar?</b>')
-      expect(label.description).to eq('foo & bar?')
+      it 'has the group ID' do
+        is_expected.to include(group_id: group.id)
+      end
     end
   end
 
@@ -165,22 +320,6 @@ RSpec.describe Label do
     end
   end
 
-  describe '.search' do
-    let(:label) { create(:label, title: 'bug', description: 'incorrect behavior') }
-
-    it 'returns labels with a partially matching title' do
-      expect(described_class.search(label.title[0..2])).to eq([label])
-    end
-
-    it 'returns labels with a partially matching description' do
-      expect(described_class.search(label.description[0..5])).to eq([label])
-    end
-
-    it 'returns nothing' do
-      expect(described_class.search('feature')).to be_empty
-    end
-  end
-
   describe '.subscribed_by' do
     let!(:user)   { create(:user) }
     let!(:label)  { create(:label) }
@@ -224,6 +363,17 @@ RSpec.describe Label do
     end
   end
 
+  describe '.sorted_by_similarity_desc' do
+    context 'when sorted by similarity' do
+      it 'returns most relevant labels first' do
+        label1 = create(:label, title: 'exact')
+        label2 = create(:label, title: 'less exact')
+        label3 = create(:label, title: 'other', description: 'mentions exact')
+        expect(described_class.sorted_by_similarity_desc('exact')).to eq([label1, label2, label3])
+      end
+    end
+  end
+
   describe '.optionally_subscribed_by' do
     let!(:user)   { create(:user) }
     let!(:label)  { create(:label) }
@@ -252,6 +402,17 @@ RSpec.describe Label do
 
         expect(described_class.templates).to eq([valid_template_label])
       end
+    end
+  end
+
+  describe '.pluck_titles' do
+    subject(:pluck_titles) { described_class.pluck_titles }
+
+    it 'returns the audit event type of the event type filter' do
+      label1 =  create(:label, title: "TITLE1")
+      label2 = create(:label, title: "TITLE2")
+
+      expect(pluck_titles).to contain_exactly(label1.title, label2.title)
     end
   end
 end

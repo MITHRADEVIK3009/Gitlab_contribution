@@ -1,4 +1,4 @@
-import { GlIcon, GlLink } from '@gitlab/ui';
+import { GlIcon, GlLink, GlSprintf } from '@gitlab/ui';
 import { shallowMount } from '@vue/test-utils';
 import IssueLink from 'ee/vulnerabilities/components/issue_link.vue';
 import { getBinding, createMockDirective } from 'helpers/vue_mock_directive';
@@ -19,19 +19,16 @@ describe('IssueLink component', () => {
       shallowMount(IssueLink, {
         propsData,
         directives: {
-          GlTooltip: createMockDirective(),
+          GlTooltip: createMockDirective('gl-tooltip'),
         },
+        // this allows us to retrieve the rendered text
+        stubs: { GlSprintf },
       }),
     );
   };
 
   const findIssueLink = () => wrapper.findComponent(GlLink);
   const findIcon = () => wrapper.findComponent(GlIcon);
-
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
 
   describe.each([true, false])('internal and Jira issues with "isJira" set to "%s"', (isJira) => {
     const issue = createIssue();
@@ -53,16 +50,22 @@ describe('IssueLink component', () => {
 
   describe('internal issues', () => {
     describe.each`
-      state       | icon
-      ${'opened'} | ${'issue-open-m'}
-      ${'closed'} | ${'issue-close'}
-    `('with state "$state"', ({ state, icon }) => {
+      state       | icon              | shouldContainClosedText
+      ${'opened'} | ${'issues'}       | ${false}
+      ${'closed'} | ${'issue-closed'} | ${true}
+    `('with state "$state"', ({ state, icon, shouldContainClosedText }) => {
       beforeEach(() => {
         wrapper = createWrapper({ propsData: { issue: createIssue({ state }) } });
       });
 
       it('should contain the correct issue icon', () => {
         expect(findIcon().attributes('name')).toBe(icon);
+      });
+
+      it(`${
+        shouldContainClosedText ? 'should' : 'should not'
+      } contain a text that marks it as closed`, () => {
+        expect(findIssueLink().text().includes('closed')).toBe(shouldContainClosedText);
       });
     });
   });

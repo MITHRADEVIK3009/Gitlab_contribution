@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Milestones::DestroyService do
+RSpec.describe Milestones::DestroyService, feature_category: :team_planning do
   let(:user) { create(:user) }
   let(:project) { create(:project, :repository) }
   let(:milestone) { create(:milestone, title: 'Milestone v1.0', project: project) }
@@ -21,7 +21,7 @@ RSpec.describe Milestones::DestroyService do
       let!(:merge_request) { create(:merge_request, source_project: project, milestone: milestone) }
 
       it 'manually queues MergeRequests::SyncCodeOwnerApprovalRulesWorker jobs' do
-        expect(::MergeRequests::SyncCodeOwnerApprovalRulesWorker).to receive(:perform_async)
+        expect(::MergeRequests::SyncCodeOwnerApprovalRulesWorker).to receive(:perform_async).with(merge_request.id)
 
         service.execute(milestone)
       end

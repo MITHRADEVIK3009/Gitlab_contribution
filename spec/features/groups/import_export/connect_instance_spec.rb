@@ -2,104 +2,120 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Import/Export - Connect to another instance', :js do
+RSpec.describe 'Import/Export - Connect to another instance', :js, feature_category: :importers do
   let_it_be(:user) { create(:user) }
-  let_it_be(:group) { create(:group) }
+  let_it_be(:group) { create(:group, owners: user) }
 
-  before_all do
-    group.add_owner(user)
+  context 'when importing groups and projects by direct transfer is enabled' do
+    before do
+      stub_application_setting(bulk_import_enabled: true)
+
+      open_import_group
+    end
+
+    context 'when the user provides valid credentials' do
+      source_url = 'https://gitlab.com'
+
+      include_context 'bulk imports requests context', source_url
+
+      it 'successfully connects to remote instance' do
+        pat = 'demo-pat'
+
+        expect(page).to have_content 'Import groups by direct transfer'
+        expect(page).to have_content 'Not all group items are migrated'
+
+        fill_in :bulk_import_gitlab_url, with: source_url
+        fill_in :bulk_import_gitlab_access_token, with: pat
+
+        click_on 'Connect instance'
+
+        expect(page).to have_content 'Showing 1-1 of 42 groups that you own from %{url}' % { url: source_url }
+        expect(page).to have_content 'stub-group'
+
+        visit '/'
+
+        wait_for_all_requests
+      end
+    end
+
+    context 'when the user provides invalid url' do
+      it 'reports an error' do
+        source_url = 'invalid-url'
+        pat = 'demo-pat'
+
+        fill_in :bulk_import_gitlab_url, with: source_url
+        fill_in :bulk_import_gitlab_access_token, with: pat
+
+        click_on 'Connect instance'
+
+        expect(page).to have_content 'Specified URL cannot be used'
+      end
+    end
+
+    context 'when the user does not fill in source URL' do
+      it 'reports an error' do
+        pat = 'demo-pat'
+
+        fill_in :bulk_import_gitlab_access_token, with: pat
+
+        click_on 'Connect instance'
+
+        expect(page).to have_content 'Enter the URL for the source instance'
+      end
+    end
+
+    context 'when the user does not fill in access token' do
+      it 'reports an error' do
+        source_url = 'https://gitlab.com'
+
+        fill_in :bulk_import_gitlab_url, with: source_url
+
+        click_on 'Connect instance'
+
+        expect(page).to have_content 'Please fill in your personal access token'
+      end
+    end
   end
 
-  before do
+  context 'when importing groups and projects by direct transfer is disabled' do
+    before do
+      stub_application_setting(bulk_import_enabled: false)
+    end
+
+    context 'when the override_bulk_import_disabled feature flag is disabled' do
+      before do
+        stub_feature_flags(override_bulk_import_disabled: false)
+
+        open_import_group
+      end
+
+      it 'renders fields and button disabled' do
+        expect(page).to have_field('GitLab source instance base URL', disabled: true)
+        expect(page).to have_field('Personal access token', disabled: true)
+        expect(page).to have_button('Connect instance', disabled: true)
+      end
+    end
+
+    context 'when the override_bulk_import_disabled feature flag is enabled' do
+      before do
+        stub_feature_flags(override_bulk_import_disabled: true)
+
+        open_import_group
+      end
+
+      it 'renders fields and button enabled' do
+        expect(page).to have_field('GitLab source instance base URL', disabled: false)
+        expect(page).to have_field('Personal access token', disabled: false)
+        expect(page).to have_button('Connect instance', disabled: false)
+      end
+    end
+  end
+
+  def open_import_group
     gitlab_sign_in(user)
 
     visit new_group_path
 
     click_link 'Import group'
-  end
-
-  context 'when the user provides valid credentials' do
-    it 'successfully connects to remote instance' do
-      source_url = 'https://gitlab.com'
-      pat = 'demo-pat'
-      stub_path = 'stub-group'
-      total = 37
-
-      stub_request(:get, "%{url}/api/v4/groups?page=1&per_page=20&top_level_only=true&min_access_level=50&search=" % { url: source_url }).to_return(
-        body: [{
-          id: 2595438,
-          web_url: 'https://gitlab.com/groups/auto-breakfast',
-          name: 'Stub',
-          path: stub_path,
-          full_name: 'Stub',
-          full_path: stub_path
-        }].to_json,
-        headers: {
-          'Content-Type' => 'application/json',
-          'X-Next-Page' => 2,
-          'X-Page' => 1,
-          'X-Per-Page' => 20,
-          'X-Total' => total,
-          'X-Total-Pages' => 2
-        }
-      )
-
-      allow_next_instance_of(BulkImports::Clients::HTTP) do |client|
-        allow(client).to receive(:validate_instance_version!).and_return(true)
-      end
-
-      expect(page).to have_content 'Import groups from another instance of GitLab'
-      expect(page).to have_content 'Not all related objects are migrated'
-
-      fill_in :bulk_import_gitlab_url, with: source_url
-      fill_in :bulk_import_gitlab_access_token, with: pat
-
-      click_on 'Connect instance'
-
-      expect(page).to have_content 'Showing 1-1 of %{total} groups from %{url}' % { url: source_url, total: total }
-      expect(page).to have_content stub_path
-
-      visit '/'
-
-      wait_for_all_requests
-    end
-  end
-
-  context 'when the user provides invalid url' do
-    it 'reports an error' do
-      source_url = 'invalid-url'
-      pat = 'demo-pat'
-
-      fill_in :bulk_import_gitlab_url, with: source_url
-      fill_in :bulk_import_gitlab_access_token, with: pat
-
-      click_on 'Connect instance'
-
-      expect(page).to have_content 'Specified URL cannot be used'
-    end
-  end
-
-  context 'when the user does not fill in source URL' do
-    it 'reports an error' do
-      pat = 'demo-pat'
-
-      fill_in :bulk_import_gitlab_access_token, with: pat
-
-      click_on 'Connect instance'
-
-      expect(page).to have_content 'Please fill in GitLab source URL'
-    end
-  end
-
-  context 'when the user does not fill in access token' do
-    it 'reports an error' do
-      source_url = 'https://gitlab.com'
-
-      fill_in :bulk_import_gitlab_url, with: source_url
-
-      click_on 'Connect instance'
-
-      expect(page).to have_content 'Please fill in your personal access token'
-    end
   end
 end

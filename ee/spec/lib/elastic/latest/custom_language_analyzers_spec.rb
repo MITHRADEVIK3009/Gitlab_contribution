@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
-require 'fast_spec_helper'
-require 'rspec-parameterized'
+require 'spec_helper'
 
 RSpec.describe Elastic::Latest::CustomLanguageAnalyzers do
   describe '.custom_analyzers_mappings' do
@@ -13,14 +12,12 @@ RSpec.describe Elastic::Latest::CustomLanguageAnalyzers do
     it 'returns correct structure' do
       expect(described_class.custom_analyzers_mappings).to eq(
         {
-          doc: {
-            properties: {
-              title: {
-                fields: described_class.custom_analyzers_fields(type: :text)
-              },
-              description: {
-                fields: described_class.custom_analyzers_fields(type: :text)
-              }
+          properties: {
+            title: {
+              fields: described_class.custom_analyzers_fields(type: :text)
+            },
+            description: {
+              fields: described_class.custom_analyzers_fields(type: :text)
             }
           }
         }
@@ -53,15 +50,15 @@ RSpec.describe Elastic::Latest::CustomLanguageAnalyzers do
   describe '.add_custom_analyzers_fields' do
     using RSpec::Parameterized::TableSyntax
 
-    let!(:original_fields) { %w(title^2 confidential).freeze }
+    let!(:original_fields) { %w[title^2 confidential].freeze }
 
     where(:smartcn_enabled, :kuromoji_enabled, :smartcn_search, :kuromoji_search, :expected_additional_fields) do
       false | false | false | false  | []
       false | false | true  | true   | []
       true  | true  | false | false  | []
-      true  | true  | true  | false  | %w(title.smartcn)
-      true  | true  | false | true   | %w(title.kuromoji)
-      true  | true  | true  | true   | %w(title.smartcn title.kuromoji)
+      true  | true  | true  | false  | %w[title.smartcn]
+      true  | true  | false | true   | %w[title.kuromoji]
+      true  | true  | true  | true   | %w[title.smartcn title.kuromoji]
     end
 
     with_them do

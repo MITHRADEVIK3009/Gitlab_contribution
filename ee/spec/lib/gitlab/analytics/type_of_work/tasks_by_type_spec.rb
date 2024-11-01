@@ -4,7 +4,7 @@ require 'spec_helper'
 
 RSpec.describe Gitlab::Analytics::TypeOfWork::TasksByType do
   let_it_be(:user) { create(:user) }
-  let_it_be(:group) { create(:group) }
+  let_it_be(:group) { create(:group, reporters: user) }
   let_it_be(:other_group) { create(:group) }
   let_it_be(:subgroup) { create(:group, parent: group) }
   let_it_be(:label) { create(:group_label, group: group) }
@@ -13,12 +13,18 @@ RSpec.describe Gitlab::Analytics::TypeOfWork::TasksByType do
   let_it_be(:label_for_subgroup) { create(:group_label, group: group) }
   let_it_be(:other_label) { create(:group_label, group: other_group) }
   let_it_be(:project) { create(:project, group: group) }
+  let_it_be(:assignee) { create(:user, developer_of: group) }
+  let_it_be(:milestone) { create(:milestone, group: group) }
 
   let(:params) do
     {
       group: group,
-      params: { label_ids: [label.id, label_for_subgroup.id], created_after: 10.days.ago, created_before: Date.today },
-      current_user: user
+      current_user: user,
+      params: {
+        label_names: [label.name, label_for_subgroup.name],
+        created_after: 10.days.ago,
+        created_before: Date.today
+      }
     }
   end
 
@@ -30,15 +36,13 @@ RSpec.describe Gitlab::Analytics::TypeOfWork::TasksByType do
     freeze_time { example.run }
   end
 
-  before do
-    group.add_reporter(user)
-  end
-
   shared_examples '#counts_by_labels' do
     let!(:with_label) do
       create(factory_name, {
         :created_at => 3.days.ago,
         :labels => [label],
+        :assignees => [assignee],
+        :milestone => milestone,
         project_attribute_name => project
       })
     end
@@ -81,9 +85,9 @@ RSpec.describe Gitlab::Analytics::TypeOfWork::TasksByType do
     end
 
     it 'does not include count from outside of the group' do
-      label_ids = subject.map { |r| r.label.id }
+      label_names = subject.map { |r| r.label.name }
 
-      expect(label_ids).to contain_exactly(label.id, label_for_subgroup.id)
+      expect(label_names).to contain_exactly(label.name, label_for_subgroup.name)
     end
 
     context 'when group without any record is given' do
@@ -96,7 +100,7 @@ RSpec.describe Gitlab::Analytics::TypeOfWork::TasksByType do
 
     context 'when no labels are given' do
       before do
-        params[:params][:label_ids] = []
+        params[:params][:label_names] = []
       end
 
       it { expect(subject).to be_empty }
@@ -114,6 +118,30 @@ RSpec.describe Gitlab::Analytics::TypeOfWork::TasksByType do
     context 'when filtering by `project_ids`' do
       before do
         params[:params][:project_ids] = [project.id]
+      end
+
+      it { expect(label_count_for(label, subject)).to eq(1) }
+    end
+
+    context 'when filtering by `author_username`' do
+      before do
+        params[:params][:author_username] = with_label.author.username
+      end
+
+      it { expect(label_count_for(label, subject)).to eq(1) }
+    end
+
+    context 'when filtering by `assignee_username`' do
+      before do
+        params[:params][:assignee_username] = [assignee.username]
+      end
+
+      it { expect(label_count_for(label, subject)).to eq(1) }
+    end
+
+    context 'when filtering by `milestone_title`' do
+      before do
+        params[:params][:milestone_title] = milestone.title
       end
 
       it { expect(label_count_for(label, subject)).to eq(1) }

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe StatusPage::PublishService do
+RSpec.describe StatusPage::PublishService, feature_category: :incident_management do
   let_it_be(:user) { create(:user) }
   let_it_be(:project, refind: true) { create(:project) }
   let_it_be(:issue) { create(:issue, :published, project: project) }
@@ -37,6 +37,13 @@ RSpec.describe StatusPage::PublishService do
 
         it_behaves_like 'an incident management tracked event', :incident_management_incident_published do
           let(:current_user) { user }
+        end
+
+        it_behaves_like 'Snowplow event tracking with RedisHLL context' do
+          let(:namespace) { project.namespace }
+          let(:category) { described_class.to_s }
+          let(:action) { 'incident_management_incident_published' }
+          let(:label) { 'redis_hll_counters.incident_management.incident_management_total_unique_counts_monthly' }
         end
       end
 

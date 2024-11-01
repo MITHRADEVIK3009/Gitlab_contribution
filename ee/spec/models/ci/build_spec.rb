@@ -2,21 +2,27 @@
 
 require 'spec_helper'
 
-RSpec.describe Ci::Build do
+RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
+  using RSpec::Parameterized::TableSyntax
+
   let_it_be(:group) { create(:group_with_plan, plan: :bronze_plan) }
 
-  let(:project) { create(:project, :repository, group: group) }
+  let_it_be_with_refind(:project) { create(:project, :repository, group: group) }
 
-  let(:pipeline) do
-    create(:ci_pipeline, project: project,
-                         sha: project.commit.id,
-                         ref: project.default_branch,
-                         status: 'success')
+  let_it_be_with_refind(:pipeline) do
+    create(
+      :ci_pipeline,
+      project: project,
+      sha: project.commit.id,
+      ref: project.default_branch,
+      status: 'success'
+    )
   end
 
+  let(:stage) { build(:ci_stage) }
   let(:job) { create(:ci_build, pipeline: pipeline) }
   let(:artifact) { create(:ee_ci_job_artifact, :sast, job: job, project: job.project) }
-  let(:valid_secrets) do
+  let_it_be(:valid_secrets) do
     {
       DATABASE_PASSWORD: {
         vault: {
@@ -26,6 +32,12 @@ RSpec.describe Ci::Build do
         }
       }
     }
+  end
+
+  it_behaves_like 'has secrets', :ci_build
+
+  it_behaves_like 'a deployable job in EE' do
+    let(:job) { job }
   end
 
   describe '.license_scan' do
@@ -40,59 +52,53 @@ RSpec.describe Ci::Build do
     end
   end
 
-  describe 'associations' do
-    it { is_expected.to have_many(:security_scans) }
+  describe 'clone_accessors' do
+    it 'includes the cloneable extra accessors' do
+      expect(::Ci::Build.clone_accessors).to include(:secrets)
+    end
   end
 
-  describe '#shared_runners_minutes_limit_enabled?' do
-    subject { job.shared_runners_minutes_limit_enabled? }
+  describe 'associations' do
+    it { is_expected.to have_many(:security_scans).class_name('Security::Scan').with_foreign_key(:build_id) }
+    it { is_expected.to have_one(:dast_site_profiles_build).class_name('Dast::SiteProfilesBuild').with_foreign_key(:ci_build_id) }
+    it { is_expected.to have_one(:dast_site_profile).class_name('DastSiteProfile').through(:dast_site_profiles_build) }
+    it { is_expected.to have_one(:dast_scanner_profiles_build).class_name('Dast::ScannerProfilesBuild').with_foreign_key(:ci_build_id) }
+    it { is_expected.to have_one(:dast_scanner_profile).class_name('DastScannerProfile').through(:dast_scanner_profiles_build) }
+  end
 
-    shared_examples 'depends on runner presence and type' do
-      context 'for shared runner' do
-        before do
-          job.runner = create(:ci_runner, :instance)
-        end
+  describe '#cost_factor_enabled?', feature_category: :hosted_runners do
+    subject { job.cost_factor_enabled? }
 
-        context 'when project#shared_runners_minutes_limit_enabled? is true' do
-          specify do
-            expect(job.project).to receive(:shared_runners_minutes_limit_enabled?)
-              .and_return(true)
-
-            is_expected.to be_truthy
-          end
-        end
-
-        context 'when project#shared_runners_minutes_limit_enabled? is false' do
-          specify do
-            expect(job.project).to receive(:shared_runners_minutes_limit_enabled?)
-              .and_return(false)
-
-            is_expected.to be_falsey
-          end
-        end
-      end
-
-      context 'with specific runner' do
-        before do
-          job.runner = create(:ci_runner, :project)
-        end
-
-        it { is_expected.to be_falsey }
-      end
-
-      context 'without runner' do
-        it { is_expected.to be_falsey }
-      end
+    before do
+      allow(::Gitlab::CurrentSettings).to receive(:shared_runners_minutes) { 400 }
     end
 
-    it_behaves_like 'depends on runner presence and type'
+    context 'with shared runner' do
+      before do
+        job.runner = create(:ci_runner, :instance)
+      end
+
+      it { is_expected.to be_truthy }
+    end
+
+    context 'with project runner' do
+      before do
+        job.runner = create(:ci_runner, :project, projects: [job.project])
+      end
+
+      it { is_expected.to be_falsey }
+    end
+
+    context 'without runner' do
+      it { is_expected.to be_falsey }
+    end
   end
 
-  shared_context 'updates minutes' do
-    context 'updates pipeline minutes' do
-      let(:job) { create(:ci_build, :running, pipeline: pipeline) }
+  describe 'updates compute minutes', feature_category: :hosted_runners do
+    let(:job) { create(:ci_build, :running, pipeline: pipeline) }
 
-      %w(success drop cancel).each do |event|
+    context 'when cancelling supported' do
+      %w[success drop cancel].each do |event|
         it "for event #{event}" do
           expect(Ci::Minutes::UpdateBuildMinutesService)
             .to receive(:new).and_call_original
@@ -101,18 +107,25 @@ RSpec.describe Ci::Build do
         end
       end
     end
-  end
 
-  context 'when cancel_pipelines_prior_to_destroy is enabled' do
-    include_context 'updates minutes'
-  end
+    # TODO: ensure minutes are still tracked when set to
+    # canceled but not when transitioning to canceling
+    %w[success drop].each do |event|
+      it "for event #{event}" do
+        expect(Ci::Minutes::UpdateBuildMinutesService)
+          .to receive(:new).and_call_original
 
-  context 'when cancel_pipelines_prior_to_destroy is disabled', :sidekiq_inline do
-    before do
-      stub_feature_flags(cancel_pipelines_prior_to_destroy: false)
+        job.public_send(event)
+      end
+
+      it 'updates minutes after canceling transitions to canceled' do
+        expect(Ci::Minutes::UpdateBuildMinutesService)
+          .to receive(:new).and_call_original
+
+        job.public_send(:cancel)
+        job.public_send(:drop)
+      end
     end
-
-    include_context 'updates minutes'
   end
 
   describe '#variables' do
@@ -127,10 +140,10 @@ RSpec.describe Ci::Build do
         job.update!(environment: 'staging')
         create(:environment, name: 'staging', project: job.project)
 
-        variable =
-          build(:ci_variable,
-                environment_variable.slice(:key, :value)
-                  .merge(project: project, environment_scope: 'stag*'))
+        variable = build(
+          :ci_variable,
+          environment_variable.slice(:key, :value).merge(project: project, environment_scope: 'stag*')
+        )
 
         variable.save!
       end
@@ -143,13 +156,12 @@ RSpec.describe Ci::Build do
         end
       end
 
-      context 'dast' do
+      describe 'dast' do
         let_it_be(:project) { create(:project, :repository) }
-        let_it_be(:user) { create(:user, developer_projects: [project]) }
+        let_it_be(:user) { create(:user, developer_of: project) }
         let_it_be(:dast_site_profile) { create(:dast_site_profile, project: project) }
         let_it_be(:dast_scanner_profile) { create(:dast_scanner_profile, project: project) }
-        let_it_be(:dast_profile) { create(:dast_profile, project: project, dast_site_profile: dast_site_profile, dast_scanner_profile: dast_scanner_profile) }
-        let_it_be(:dast_site_profile_secret_variable) { create(:dast_site_profile_secret_variable, key: 'DAST_PASSWORD_BASE64', dast_site_profile: dast_site_profile) }
+        let_it_be(:dast_site_profile_secret_variable) { create(:dast_site_profile_secret_variable, :password, dast_site_profile: dast_site_profile) }
         let_it_be(:options) { { dast_configuration: { site_profile: dast_site_profile.name, scanner_profile: dast_scanner_profile.name } } }
 
         before do
@@ -172,37 +184,13 @@ RSpec.describe Ci::Build do
           let(:pipeline) { create(:ci_pipeline, project: project) }
           let(:job) { create(:ci_build, :running, pipeline: pipeline, dast_site_profile: dast_site_profile, user: user, options: options) }
 
-          context 'when feature is enabled' do
-            it_behaves_like 'it includes variables' do
-              let(:expected_variables) { dast_site_profile.ci_variables }
-            end
-
-            context 'when user has permission' do
-              it_behaves_like 'it includes variables' do
-                let(:expected_variables) { dast_site_profile.secret_ci_variables(user) }
-              end
-            end
-
-            context 'when user does not have permission' do
-              let_it_be(:user) { create(:user) }
-
-              before do
-                project.add_guest(user)
-              end
-
-              it_behaves_like 'it excludes variables' do
-                let(:expected_variables) { dast_site_profile.secret_ci_variables(user) }
-              end
-            end
+          it_behaves_like 'it includes variables' do
+            let(:expected_variables) { dast_site_profile.ci_variables }
           end
 
-          context 'when feature is disabled' do
-            before do
-              stub_feature_flags(dast_configuration_ui: false)
-            end
-
-            it_behaves_like 'it excludes variables' do
-              let(:expected_variables) { dast_site_profile.ci_variables.concat(dast_site_profile.secret_ci_variables(user)) }
+          context 'when user has permission' do
+            it_behaves_like 'it includes variables' do
+              let(:expected_variables) { dast_site_profile.secret_ci_variables(user) }
             end
           end
         end
@@ -211,20 +199,8 @@ RSpec.describe Ci::Build do
           let(:pipeline) { create(:ci_pipeline, project: project, user: user) }
           let(:job) { create(:ci_build, :running, pipeline: pipeline, dast_scanner_profile: dast_scanner_profile, options: options) }
 
-          context 'when feature is enabled' do
-            it_behaves_like 'it includes variables' do
-              let(:expected_variables) { dast_scanner_profile.ci_variables }
-            end
-          end
-
-          context 'when feature is disabled' do
-            before do
-              stub_feature_flags(dast_configuration_ui: false)
-            end
-
-            it_behaves_like 'it excludes variables' do
-              let(:expected_variables) { dast_scanner_profile.ci_variables }
-            end
+          it_behaves_like 'it includes variables' do
+            let(:expected_variables) { dast_scanner_profile.ci_variables }
           end
         end
 
@@ -270,54 +246,18 @@ RSpec.describe Ci::Build do
 
               subject
             end
-          end
-        end
 
-        context 'when there is a dast_profile associated with the pipeline' do
-          let(:pipeline) { create(:ci_pipeline, pipeline_params.merge!(project: project, dast_profile: dast_profile, user: user) ) }
-          let(:key) { dast_site_profile_secret_variable.key }
-          let(:value) { dast_site_profile_secret_variable.value }
-
-          shared_examples 'a record with no associated dast variables' do
-            it 'does not include variables associated with the profile' do
-              keys = subject.to_runner_variables.map { |var| var[:key] }
-
-              expect(keys).not_to include(key)
-            end
-          end
-
-          context 'when the on-demand pipeline is incorrectly configured' do
-            it_behaves_like 'a record with no associated dast variables' do
-              let(:pipeline_params) { { config_source: :parameter_source } }
-            end
-
-            it_behaves_like 'a record with no associated dast variables' do
-              let(:pipeline_params) { { source: :ondemand_dast_scan } }
-            end
-          end
-
-          context 'when the dast on-demand pipeline is correctly configured' do
-            let(:pipeline_params) { { source: :ondemand_dast_scan, config_source: :parameter_source } }
-
-            it 'includes variables associated with the profile' do
-              expect(subject.to_runner_variables).to include(key: key, value: value, public: false, masked: true)
-            end
-
-            context 'when user cannot read secrets' do
-              before do
-                stub_licensed_features(security_on_demand_scans: false)
-              end
-
-              it 'does not include variables associated with the profile' do
-                expect(subject.to_runner_variables).not_to include(key: key, value: value, public: false, masked: true)
+            context 'when dast_site_profile target_type is website' do
+              it_behaves_like 'it includes variables' do
+                let(:expected_variables) { dast_scanner_profile.ci_variables(dast_site_profile: dast_site_profile) }
               end
             end
 
-            context 'when there is no user associated with the pipeline' do
-              let_it_be(:user) { nil }
+            context 'when dast_site_profile target_type is api' do
+              let_it_be(:dast_site_profile) { create(:dast_site_profile, project: project, target_type: 'api') }
 
-              it 'does not include variables associated with the profile' do
-                expect(subject.to_runner_variables).not_to include(key: key, value: value, public: false, masked: true)
+              it_behaves_like 'it includes variables' do
+                let(:expected_variables) { dast_scanner_profile.ci_variables(dast_site_profile: dast_site_profile) }
               end
             end
           end
@@ -326,19 +266,37 @@ RSpec.describe Ci::Build do
     end
 
     describe 'variable CI_HAS_OPEN_REQUIREMENTS' do
+      before do
+        stub_licensed_features(requirements: true)
+      end
+
       it "is included with value 'true' if there are open requirements" do
-        create(:requirement, project: project)
+        create(:work_item, :requirement, project: project)
 
         expect(subject).to include({ key: 'CI_HAS_OPEN_REQUIREMENTS',
                                      value: 'true', public: true, masked: false })
       end
 
       it 'is not included if there are no open requirements' do
-        create(:requirement, project: project, state: :archived)
+        create(:work_item, :requirement, project: project, state: :closed)
 
         requirement_variable = subject.find { |var| var[:key] == 'CI_HAS_OPEN_REQUIREMENTS' }
 
         expect(requirement_variable).to be_nil
+      end
+
+      context 'when feature is not available' do
+        before do
+          stub_licensed_features(requirements: false)
+        end
+
+        it 'is not included even if there are open requirements' do
+          create(:work_item, :requirement, project: project)
+
+          requirement_variable = subject.find { |var| var[:key] == 'CI_HAS_OPEN_REQUIREMENTS' }
+
+          expect(requirement_variable).to be_nil
+        end
       end
     end
   end
@@ -394,92 +352,105 @@ RSpec.describe Ci::Build do
   describe '#collect_security_reports!' do
     let(:security_reports) { ::Gitlab::Ci::Reports::Security::Reports.new(pipeline) }
 
-    subject { job.collect_security_reports!(security_reports) }
-
     before do
       stub_licensed_features(sast: true, dependency_scanning: true, container_scanning: true, dast: true)
     end
 
-    context 'when build has a security report' do
-      context 'when there is a sast report' do
-        let!(:artifact) { create(:ee_ci_job_artifact, :sast, job: job, project: job.project) }
+    context 'when report types are given' do
+      let!(:ds_artifact) { create(:ee_ci_job_artifact, :dependency_scanning, job: job, project: job.project) }
+      let!(:cs_artifact) { create(:ee_ci_job_artifact, :container_scanning, job: job, project: job.project) }
 
-        it 'parses blobs and add the results to the report' do
-          subject
+      subject { job.collect_security_reports!(security_reports, report_types: %w[container_scanning]) }
 
-          expect(security_reports.get_report('sast', artifact).findings.size).to eq(5)
+      it 'parses blobs and add the results for given report types' do
+        subject
+
+        expect(security_reports.get_report('dependency_scanning', ds_artifact).findings.size).to eq(0)
+        expect(security_reports.get_report('container_scanning', cs_artifact).findings.size).to eq(8)
+      end
+    end
+
+    context 'when report types are not given' do
+      subject { job.collect_security_reports!(security_reports) }
+
+      context 'when build has a security report' do
+        context 'when there is a sast report' do
+          let!(:artifact) { create(:ee_ci_job_artifact, :sast, job: job, project: job.project) }
+
+          it 'parses blobs and add the results to the report' do
+            subject
+
+            expect(security_reports.get_report('sast', artifact).findings.size).to eq(5)
+          end
+
+          it 'adds the created date to the report' do
+            subject
+
+            expect(security_reports.get_report('sast', artifact).created_at.to_s).to eq(artifact.created_at.to_s)
+          end
         end
 
-        it 'adds the created date to the report' do
-          subject
+        context 'when there are multiple reports' do
+          let!(:sast_artifact) { create(:ee_ci_job_artifact, :sast, job: job, project: job.project) }
+          let!(:ds_artifact) { create(:ee_ci_job_artifact, :dependency_scanning, job: job, project: job.project) }
+          let!(:cs_artifact) { create(:ee_ci_job_artifact, :container_scanning, job: job, project: job.project) }
+          let!(:dast_artifact) { create(:ee_ci_job_artifact, :dast, job: job, project: job.project) }
 
-          expect(security_reports.get_report('sast', artifact).created_at.to_s).to eq(artifact.created_at.to_s)
+          it 'parses blobs and adds the results to the reports' do
+            subject
+
+            expect(security_reports.get_report('sast', sast_artifact).findings.size).to eq(5)
+            expect(security_reports.get_report('dependency_scanning', ds_artifact).findings.size).to eq(4)
+            expect(security_reports.get_report('container_scanning', cs_artifact).findings.size).to eq(8)
+            expect(security_reports.get_report('dast', dast_artifact).findings.size).to eq(20)
+          end
+        end
+
+        context 'when there is a corrupted sast report' do
+          let!(:artifact) { create(:ee_ci_job_artifact, :sast_with_corrupted_data, job: job, project: job.project) }
+
+          it 'stores an error' do
+            subject
+
+            expect(security_reports.get_report('sast', artifact)).to be_errored
+          end
+        end
+
+        describe 'vulnerability_finding_signatures' do
+          let!(:artifact) { create(:ee_ci_job_artifact, :sast, job: job, project: job.project) }
+
+          where(signatures_enabled: [true, false])
+          with_them do
+            it 'parses the report' do
+              stub_licensed_features(
+                sast: true,
+                vulnerability_finding_signatures: signatures_enabled
+              )
+
+              expect(::Gitlab::Ci::Parsers::Security::Sast).to receive(:new).with(
+                artifact.file.read,
+                kind_of(::Gitlab::Ci::Reports::Security::Report),
+                signatures_enabled: signatures_enabled
+              )
+
+              subject
+            end
+          end
         end
       end
 
-      context 'when there are multiple reports' do
-        let!(:sast_artifact) { create(:ee_ci_job_artifact, :sast, job: job, project: job.project) }
-        let!(:ds_artifact) { create(:ee_ci_job_artifact, :dependency_scanning, job: job, project: job.project) }
-        let!(:cs_artifact) { create(:ee_ci_job_artifact, :container_scanning, job: job, project: job.project) }
-        let!(:dast_artifact) { create(:ee_ci_job_artifact, :dast, job: job, project: job.project) }
+      context 'when there is unsupported file type' do
+        let!(:artifact) { create(:ee_ci_job_artifact, :codequality, job: job, project: job.project) }
 
-        it 'parses blobs and adds the results to the reports' do
-          subject
-
-          expect(security_reports.get_report('sast', sast_artifact).findings.size).to eq(5)
-          expect(security_reports.get_report('dependency_scanning', ds_artifact).findings.size).to eq(4)
-          expect(security_reports.get_report('container_scanning', cs_artifact).findings.size).to eq(8)
-          expect(security_reports.get_report('dast', dast_artifact).findings.size).to eq(20)
+        before do
+          allow(EE::Enums::Ci::JobArtifact).to receive(:security_report_file_types).and_return(%w[codequality])
         end
-      end
-
-      context 'when there is a corrupted sast report' do
-        let!(:artifact) { create(:ee_ci_job_artifact, :sast_with_corrupted_data, job: job, project: job.project) }
 
         it 'stores an error' do
           subject
 
-          expect(security_reports.get_report('sast', artifact)).to be_errored
+          expect(security_reports.get_report('codequality', artifact)).to be_errored
         end
-      end
-
-      context 'vulnerability_finding_tracking_signatures' do
-        let!(:artifact) { create(:ee_ci_job_artifact, :sast, job: job, project: job.project) }
-
-        where(vulnerability_finding_signatures_enabled: [true, false])
-        with_them do
-          it 'parses the report' do
-            stub_licensed_features(
-              sast: true,
-              vulnerability_finding_signatures: vulnerability_finding_signatures_enabled
-            )
-            stub_feature_flags(
-              vulnerability_finding_tracking_signatures: vulnerability_finding_signatures_enabled
-            )
-
-            expect(::Gitlab::Ci::Parsers::Security::Sast).to receive(:new).with(
-              artifact.file.read,
-              kind_of(::Gitlab::Ci::Reports::Security::Report),
-              vulnerability_finding_signatures_enabled
-            )
-
-            subject
-          end
-        end
-      end
-    end
-
-    context 'when there is unsupported file type' do
-      let!(:artifact) { create(:ee_ci_job_artifact, :codequality, job: job, project: job.project) }
-
-      before do
-        stub_const("Ci::JobArtifact::SECURITY_REPORT_FILE_TYPES", %w[codequality])
-      end
-
-      it 'stores an error' do
-        subject
-
-        expect(security_reports.get_report('codequality', artifact)).to be_errored
       end
     end
   end
@@ -536,89 +507,6 @@ RSpec.describe Ci::Build do
     end
   end
 
-  describe '#collect_dependency_list_reports!' do
-    let!(:dl_artifact) { create(:ee_ci_job_artifact, :dependency_list, job: job, project: job.project) }
-    let(:dependency_list_report) { Gitlab::Ci::Reports::DependencyList::Report.new }
-
-    subject { job.collect_dependency_list_reports!(dependency_list_report) }
-
-    context 'with available licensed feature' do
-      before do
-        stub_licensed_features(dependency_scanning: true)
-      end
-
-      it 'parses blobs and add the results to the report' do
-        subject
-        blob_path = "/#{project.full_path}/-/blob/#{job.sha}/yarn/yarn.lock"
-        mini_portile2 = dependency_list_report.dependencies[0]
-        yarn = dependency_list_report.dependencies[20]
-
-        expect(dependency_list_report.dependencies.count).to eq(21)
-        expect(mini_portile2[:name]).to eq('mini_portile2')
-        expect(yarn[:location][:blob_path]).to eq(blob_path)
-      end
-    end
-
-    context 'with different report format' do
-      let!(:dl_artifact) { create(:ee_ci_job_artifact, :dependency_scanning, job: job, project: job.project) }
-      let(:dependency_list_report) { Gitlab::Ci::Reports::DependencyList::Report.new }
-
-      before do
-        stub_licensed_features(dependency_scanning: true)
-      end
-
-      subject { job.collect_dependency_list_reports!(dependency_list_report) }
-
-      it 'parses blobs and add the results to the report' do
-        subject
-
-        expect(dependency_list_report.dependencies.count).to eq(0)
-      end
-    end
-
-    context 'with disabled licensed feature' do
-      it 'does NOT parse dependency list report' do
-        subject
-
-        expect(dependency_list_report.dependencies).to be_empty
-      end
-    end
-  end
-
-  describe '#collect_licenses_for_dependency_list!' do
-    let!(:license_scan_artifact) { create(:ee_ci_job_artifact, :license_scanning, job: job, project: job.project) }
-    let(:dependency_list_report) { Gitlab::Ci::Reports::DependencyList::Report.new }
-    let(:dependency) { build(:dependency, :nokogiri) }
-
-    subject { job.collect_licenses_for_dependency_list!(dependency_list_report) }
-
-    before do
-      dependency_list_report.add_dependency(dependency)
-    end
-
-    context 'with available licensed feature' do
-      before do
-        stub_licensed_features(dependency_scanning: true)
-      end
-
-      it 'parses blobs and add found license' do
-        subject
-        nokogiri = dependency_list_report.dependencies.first
-
-        expect(nokogiri&.dig(:licenses, 0, :name)).to eq('MIT')
-      end
-    end
-
-    context 'with unavailable licensed feature' do
-      it 'does not add licenses' do
-        subject
-        nokogiri = dependency_list_report.dependencies.first
-
-        expect(nokogiri[:licenses]).to be_empty
-      end
-    end
-  end
-
   describe '#collect_metrics_reports!' do
     subject { job.collect_metrics_reports!(metrics_report) }
 
@@ -660,7 +548,7 @@ RSpec.describe Ci::Build do
 
     context 'when there is a requirements report' do
       before do
-        create(:ee_ci_job_artifact, :all_passing_requirements, job: job, project: job.project)
+        create(:ee_ci_job_artifact, :all_passing_requirements_v2, job: job, project: job.project)
       end
 
       context 'when requirements are available' do
@@ -670,6 +558,7 @@ RSpec.describe Ci::Build do
 
         it 'parses blobs and adds the results to the report' do
           expect { subject }.to change { requirements_report.requirements.count }.from(0).to(1)
+          expect(requirements_report.requirements).to eq({ "*" => "passed" })
         end
       end
 
@@ -682,6 +571,60 @@ RSpec.describe Ci::Build do
           subject
 
           expect(requirements_report.requirements.count).to eq(0)
+        end
+      end
+    end
+
+    context 'when using legacy format' do
+      subject { job.collect_requirements_reports!(requirements_report, legacy: true) }
+
+      context 'when there is a requirements report' do
+        before do
+          create(:ee_ci_job_artifact, :all_passing_requirements, job: job, project: job.project)
+        end
+
+        context 'when requirements are available' do
+          before do
+            stub_licensed_features(requirements: true)
+          end
+
+          it 'parses blobs and adds the results to the report' do
+            expect { subject }.to change { requirements_report.requirements.count }.from(0).to(1)
+          end
+        end
+
+        context 'when requirements are not available' do
+          before do
+            stub_licensed_features(requirements: false)
+          end
+
+          it 'does not parse requirements report' do
+            subject
+
+            expect(requirements_report.requirements.count).to eq(0)
+          end
+        end
+      end
+    end
+  end
+
+  describe '#collect_sbom_reports!' do
+    subject { job.collect_sbom_reports!(sbom_reports_list) }
+
+    let(:sbom_reports_list) { Gitlab::Ci::Reports::Sbom::Reports.new }
+
+    context 'when there is an sbom report' do
+      let!(:cyclonedx_artifact) { create(:ee_ci_job_artifact, :cyclonedx, job: job, project: job.project) }
+
+      it 'adds each report to the reports list and parses it' do
+        subject
+
+        aggregate_failures do
+          expect(sbom_reports_list.reports.count).to eq(4)
+          expect(sbom_reports_list.reports[0].components.count).to eq(46)
+          expect(sbom_reports_list.reports[1].components.count).to eq(15)
+          expect(sbom_reports_list.reports[2].components.count).to eq(28)
+          expect(sbom_reports_list.reports[3].components.count).to eq(352)
         end
       end
     end
@@ -709,16 +652,66 @@ RSpec.describe Ci::Build do
     end
   end
 
-  describe 'ci_secrets_management_available?' do
-    subject { job.ci_secrets_management_available? }
+  describe ".sbom_generation" do
+    it 'returns only cyclonedx sbom artifacts' do
+      create(:ci_build, job_artifacts: [create(:ci_job_artifact, :zip)])
+      build_with_cyclonedx_sbom = create(:ci_build, job_artifacts: [create(:ee_ci_job_artifact, :cyclonedx)])
 
-    context 'when build has no project' do
-      before do
-        job.update!(project: nil)
+      expect(described_class.sbom_generation).to contain_exactly(build_with_cyclonedx_sbom)
+    end
+  end
+
+  describe '.recently_failed_on_instance_runner', :clean_gitlab_redis_shared_state, feature_category: :fleet_visibility do
+    subject(:recently_failed_on_instance_runner) do
+      described_class.recently_failed_on_instance_runner(failure_reason)
+    end
+
+    before do
+      stub_licensed_features(runner_performance_insights: true)
+    end
+
+    let_it_be(:instance_runner) { create(:ci_runner, :instance) }
+    let_it_be(:job_args) { { runner: instance_runner, failure_reason: :runner_system_failure } }
+    let_it_be(:job1) { create(:ci_build, :failed, finished_at: 1.minute.ago, **job_args) }
+    let_it_be(:job2) { create(:ci_build, :failed, finished_at: 2.minutes.ago, **job_args) }
+
+    context 'with failure_reason set to :runner_system_failure' do
+      let(:failure_reason) { :runner_system_failure }
+
+      it 'returns no builds' do
+        is_expected.to be_empty
       end
 
-      it { is_expected.to be false }
+      context 'with 2 jobs tracked' do
+        before do
+          ::Ci::InstanceRunnerFailedJobs.track(job2)
+          ::Ci::InstanceRunnerFailedJobs.track(job1)
+        end
+
+        it 'returns builds tracked by InstanceRunnerFailedJobs' do
+          is_expected.to match([
+            an_object_having_attributes(id: job1.id),
+            an_object_having_attributes(id: job2.id)
+          ])
+        end
+
+        it 'overrides the order of returned builds' do
+          expect(described_class.order(id: :asc).recently_failed_on_instance_runner(failure_reason)).to match([
+            an_object_having_attributes(id: job1.id),
+            an_object_having_attributes(id: job2.id)
+          ])
+
+          expect(described_class.order(id: :desc).recently_failed_on_instance_runner(failure_reason)).to match([
+            an_object_having_attributes(id: job1.id),
+            an_object_having_attributes(id: job2.id)
+          ])
+        end
+      end
     end
+  end
+
+  describe 'ci_secrets_management_available?' do
+    subject { job.ci_secrets_management_available? }
 
     context 'when secrets management feature is available' do
       before do
@@ -779,16 +772,109 @@ RSpec.describe Ci::Build do
     end
   end
 
-  describe "secrets management usage data" do
+  describe 'secrets management usage data' do
+    before do
+      allow(Gitlab::UsageDataCounters::HLLRedisCounter).to receive(:track_event).and_call_original
+    end
+
+    let_it_be(:user) { create(:user) }
+
+    let_it_be(:valid_secret_configs) do
+      {
+        vault: {
+          PASSWORD_1: {
+            vault: {
+              engine: { name: 'kv-v2', path: 'kv-v2' },
+              path: 'production/db',
+              field: 'password'
+            }
+          }
+        },
+        gcp_secret_manager: {
+          PASSWORD_2: {
+            gcp_secret_manager: {
+              name: 'my-secret'
+            },
+            token: '$ID_TOKEN'
+          }
+        },
+        azure_key_vault: {
+          PASSWORD_3: {
+            azure_key_vault: {
+              name: 'my-secret'
+            }
+          }
+        }
+      }
+    end
+
+    shared_examples 'not tracking usage for provider' do |provider:|
+      it 'does not track RedisHLL event' do
+        expect(::Gitlab::UsageDataCounters::HLLRedisCounter).not_to receive(:track_event).with("i_ci_secrets_management_#{provider}_build_created")
+
+        ci_build.save!
+      end
+
+      it 'does not track Snowplow event' do
+        ci_build.save!
+
+        expect_no_snowplow_event(category: described_class.to_s, action: "create_secrets_#{provider}")
+      end
+    end
+
+    shared_examples 'tracking usage for provider' do |provider:|
+      it 'tracks RedisHLL event with user_id' do
+        expect(::Gitlab::UsageDataCounters::HLLRedisCounter).to receive(:track_event)
+          .with("i_ci_secrets_management_#{provider}_build_created", values: user.id)
+
+        ci_build.save!
+      end
+
+      it 'tracks Snowplow event with RedisHLL context' do
+        params = {
+          category: described_class.to_s,
+          action: "create_secrets_#{provider}",
+          namespace: ci_build.namespace,
+          user: user,
+          label: "redis_hll_counters.ci_secrets_management.i_ci_secrets_management_#{provider}_build_created_monthly",
+          ultimate_namespace_id: ci_build.namespace.root_ancestor.id,
+          context: [::Gitlab::Tracking::ServicePingContext.new(
+            data_source: :redis_hll,
+            event: "i_ci_secrets_management_#{provider}_build_created"
+          ).to_context.to_json]
+        }
+
+        ci_build.save!
+
+        expect_snowplow_event(**params)
+      end
+
+      it 'does not track unused providers' do
+        unused_providers = (Gitlab::Ci::Config::Entry::Secret::SUPPORTED_PROVIDERS - [:akeyless]) - [provider]
+        unused_providers.each do |unused_provider|
+          expect(::Gitlab::UsageDataCounters::HLLRedisCounter).not_to receive(:track_event).with("i_ci_secrets_management_#{unused_provider}_build_created")
+        end
+
+        ci_build.save!
+
+        unused_providers.each do |unused_provider|
+          expect_no_snowplow_event(category: described_class.to_s, action: "create_secrets_#{unused_provider}")
+        end
+      end
+    end
+
     context 'when secrets management feature is not available' do
       before do
         stub_licensed_features(ci_secrets_management: false)
       end
 
-      it 'does not track unique users' do
-        expect(Gitlab::UsageDataCounters::HLLRedisCounter).not_to receive(:track_event)
+      (Gitlab::Ci::Config::Entry::Secret::SUPPORTED_PROVIDERS - [:akeyless, :gitlab_secrets_manager]).each do |provider|
+        context "when using #{provider}" do
+          let(:valid_secret) { valid_secret_configs.fetch(provider) }
+          let(:ci_build) { build(:ci_build, secrets: valid_secret, ci_stage: stage) }
 
-        create(:ci_build, secrets: valid_secrets)
+          it_behaves_like 'not tracking usage for provider', provider: provider
+        end
       end
     end
 
@@ -798,65 +884,273 @@ RSpec.describe Ci::Build do
       end
 
       context 'when there are secrets defined' do
-        context 'on create' do
-          it 'tracks unique users' do
-            ci_build = build(:ci_build, secrets: valid_secrets)
+        (Gitlab::Ci::Config::Entry::Secret::SUPPORTED_PROVIDERS - [:akeyless, :gitlab_secrets_manager]).each do |provider|
+          context "when using #{provider}" do
+            let(:valid_secret) { valid_secret_configs.fetch(provider) }
 
-            expect(Gitlab::UsageDataCounters::HLLRedisCounter).to receive(:track_event).with('i_ci_secrets_management_vault_build_created', values: ci_build.user_id)
+            context 'on create' do
+              let(:ci_build) { build(:ci_build, secrets: valid_secret, user: user, ci_stage: stage) }
 
-            ci_build.save!
+              it_behaves_like 'tracking usage for provider', provider: provider
+            end
+
+            context 'on update' do
+              let(:ci_build) { create(:ci_build, secrets: valid_secret, user: user) }
+
+              before do
+                ci_build.success
+              end
+
+              it_behaves_like 'not tracking usage for provider', provider: provider
+            end
           end
         end
 
-        context 'on update' do
-          it 'does not track unique users' do
-            ci_build = create(:ci_build, secrets: valid_secrets)
+        context 'when using multiple providers' do
+          let(:valid_secret) { valid_secret_configs.values.inject(:merge) }
 
-            expect(Gitlab::UsageDataCounters::HLLRedisCounter).not_to receive(:track_event)
+          let(:ci_build) { build(:ci_build, secrets: valid_secret, user: user, ci_stage: stage) }
+          let(:supported_providers_with_tracking) { Gitlab::Ci::Config::Entry::Secret::SUPPORTED_PROVIDERS - [:akeyless, :gitlab_secrets_manager] }
 
-            ci_build.success
+          it 'tracks RedisHLL event with user_id on all providers' do
+            supported_providers_with_tracking.each do |provider|
+              expect(::Gitlab::UsageDataCounters::HLLRedisCounter).to receive(:track_event)
+                .with("i_ci_secrets_management_#{provider}_build_created", values: user.id)
+            end
+
+            ci_build.save!
+          end
+
+          it 'tracks Snowplow event with RedisHLL context on all providers' do
+            ci_build.save!
+
+            supported_providers_with_tracking.each do |provider|
+              params = {
+                category: described_class.to_s,
+                action: "create_secrets_#{provider}",
+                namespace: ci_build.namespace,
+                user: user,
+                label: "redis_hll_counters.ci_secrets_management.i_ci_secrets_management_#{provider}_build_created_monthly",
+                ultimate_namespace_id: ci_build.namespace.root_ancestor.id,
+                context: [::Gitlab::Tracking::ServicePingContext.new(
+                  data_source: :redis_hll,
+                  event: "i_ci_secrets_management_#{provider}_build_created"
+                ).to_context.to_json]
+              }
+
+              expect_snowplow_event(**params)
+            end
+          end
+        end
+
+        context 'when using repeated providers' do
+          let(:valid_secret) do
+            {
+              PASSWORD_1: {
+                gcp_secret_manager: {
+                  name: 'my-secret-1'
+                },
+                token: '$ID_TOKEN'
+              },
+              PASSWORD_2: {
+                gcp_secret_manager: {
+                  name: 'my-secret-2'
+                },
+                token: '$ID_TOKEN'
+              }
+            }
+          end
+
+          let(:ci_build) { build(:ci_build, secrets: valid_secret, user: user, ci_stage: stage) }
+
+          it 'tracks a single RedisHLL event with user_id on the provider' do
+            expect(::Gitlab::UsageDataCounters::HLLRedisCounter).to receive(:track_event)
+              .with('i_ci_secrets_management_gcp_secret_manager_build_created', values: user.id).once
+
+            ci_build.save!
+          end
+
+          it 'tracks a single Snowplow event with RedisHLL context on all providers' do
+            ci_build.save!
+
+            params = {
+              category: described_class.to_s,
+              action: 'create_secrets_gcp_secret_manager',
+              namespace: ci_build.namespace,
+              user: user,
+              label: 'redis_hll_counters.ci_secrets_management.i_ci_secrets_management_gcp_secret_manager_build_created_monthly',
+              ultimate_namespace_id: ci_build.namespace.root_ancestor.id,
+              context: [::Gitlab::Tracking::ServicePingContext.new(
+                data_source: :redis_hll,
+                event: 'i_ci_secrets_management_gcp_secret_manager_build_created'
+              ).to_context.to_json]
+            }
+
+            expect_snowplow_event(**params)
           end
         end
       end
     end
 
     context 'when there are no secrets defined' do
-      let(:secrets) { {} }
+      let(:ci_build) { build(:ci_build, user: user, ci_stage: stage) }
 
-      it 'does not track unique users' do
-        expect(Gitlab::UsageDataCounters::HLLRedisCounter).not_to receive(:track_event)
-
-        create(:ci_build, secrets: {})
+      context 'on create' do
+        (Gitlab::Ci::Config::Entry::Secret::SUPPORTED_PROVIDERS - [:akeyless]).each do |provider|
+          it_behaves_like 'not tracking usage for provider', provider: provider
+        end
       end
     end
   end
 
-  describe '#validate_schema?' do
-    let(:ci_build) { build(:ci_build) }
+  describe '#secrets_provider?' do
+    it 'delegates to secrets_integration' do
+      expect(job).to delegate_method(:secrets_provider?).to(:secrets_integration)
+    end
+  end
 
-    subject { ci_build.validate_schema? }
+  describe 'build identity' do
+    let_it_be(:user) { create(:user) }
+
+    let(:identity) { 'google_cloud' }
+    let(:build) do
+      create(:ci_build, pipeline: pipeline, user: user, options: { identity: identity })
+    end
+
+    subject(:variables) { build.variables }
 
     before do
-      ci_build.yaml_variables = variables
+      rsa_key = OpenSSL::PKey::RSA.generate(3072)
+      stub_application_setting(ci_jwt_signing_key: rsa_key.to_s)
     end
 
-    context 'when the yaml variables does not have the configuration' do
-      let(:variables) { [] }
+    it 'does not include the gcloud file variables' do
+      runner_vars = variables.to_runner_variables.index_by { |v| v[:key] }
+      runner_var_names = runner_vars.keys
 
-      it { is_expected.to be_falsey }
+      expect(runner_var_names).not_to include('CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE')
+      expect(runner_var_names).not_to include('GOOGLE_APPLICATION_CREDENTIALS')
     end
 
-    context 'when the yaml variables has the configuration' do
-      context 'when the configuration is set as `false`' do
-        let(:variables) { [{ key: 'VALIDATE_SCHEMA', value: 'false' }] }
+    context 'with integration active' do
+      let!(:project) { create(:project) }
+      let!(:integration) { create(:google_cloud_platform_workload_identity_federation_integration, project: project) }
+      let!(:pipeline) { create(:ci_pipeline, project: project, status: 'success') }
 
-        it { is_expected.to be_falsey }
+      it 'includes the gcloud file variables' do
+        runner_vars = variables.to_runner_variables.index_by { |v| v[:key] }
+        runner_var_names = runner_vars.keys
+
+        expect(runner_var_names).to include('CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE')
+        expect(runner_var_names).to include('GOOGLE_APPLICATION_CREDENTIALS')
+        expect(runner_vars['GOOGLE_APPLICATION_CREDENTIALS']).to include(file: true)
+        expect(runner_vars['GOOGLE_APPLICATION_CREDENTIALS'].except(:key)).to eq(
+          runner_vars['CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE'].except(:key))
+
+        json = Gitlab::Json.parse(runner_vars['CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE'][:value])
+        expect(json).to match(
+          'type' => 'external_account',
+          'audience' => an_instance_of(String),
+          'subject_token_type' => 'urn:ietf:params:oauth:token-type:jwt',
+          'token_url' => 'https://sts.googleapis.com/v1/token',
+          'credential_source' => {
+            'url' => 'https://auth.gcp.gitlab.com/token',
+            'headers' => { 'Authorization' => an_instance_of(String) },
+            'format' => { 'type' => 'json', 'subject_token_field_name' => 'token' }
+          })
       end
 
-      context 'when the configuration is set as `true`' do
-        let(:variables) { [{ key: 'VALIDATE_SCHEMA', value: 'true' }] }
+      context 'when identity is unknown' do
+        let(:identity) { 'unknown' }
 
-        it { is_expected.to be_truthy }
+        it 'raises an error' do
+          expect { subject }.to raise_error ArgumentError, "Unknown identity value: #{identity}"
+        end
+      end
+    end
+  end
+
+  context 'with loose foreign keys for partitioned tables' do
+    before do
+      create(:security_scan, build: job)
+    end
+
+    it 'removes records through partitioned LFK' do
+      pipeline.destroy!
+
+      expect { LooseForeignKeys::ProcessDeletedRecordsService.new(connection: job.connection).execute }
+        .to change { Security::Scan.count }.by(-1)
+    end
+  end
+
+  describe '#pages', feature_category: :pages do
+    where(:pages_generator, :options, :result) do
+      false | {} | {}
+      false | { pages: { path_prefix: 'foo' } } | {}
+      true | { pages: { path_prefix: 'foo' } } | { path_prefix: 'foo' }
+      true | { pages: { path_prefix: nil } } | { path_prefix: '' }
+      true | { pages: { path_prefix: 'foo' } } | { path_prefix: 'foo' }
+      true | { pages: { path_prefix: '$CI_COMMIT_BRANCH' } } | { path_prefix: 'master' }
+      true | { pages: { path_prefix: 'foo', expire_in: '1d' } } | { path_prefix: 'foo', expire_in: '1d' }
+      true | { pages: { path_prefix: 'foo', expire_in: 'never' } } | { path_prefix: 'foo', expire_in: 'never' }
+    end
+
+    with_them do
+      before do
+        allow(job).to receive(:pages_generator?).and_return(pages_generator)
+        allow(job).to receive(:options).and_return(options)
+      end
+
+      subject(:pages_options) { job.pages }
+
+      it { is_expected.to eq(result) }
+    end
+  end
+
+  describe 'google artifact registry integration' do
+    subject(:variables) { job.variables.to_runner_variables }
+
+    shared_examples 'does not include environment variables' do
+      it 'does not include environment variables', :aggregate_failures do
+        var_names = subject.pluck(:key)
+
+        %w[
+          GOOGLE_ARTIFACT_REGISTRY_PROJECT_ID
+          GOOGLE_ARTIFACT_REGISTRY_REPOSITORY_NAME
+          GOOGLE_ARTIFACT_REGISTRY_REPOSITORY_LOCATION
+        ].each do |var_name|
+          expect(var_names).not_to include(var_name)
+        end
+      end
+    end
+
+    it_behaves_like "does not include environment variables"
+
+    context 'with saas only enabled' do
+      before do
+        stub_saas_features(google_cloud_support: true)
+      end
+
+      it_behaves_like "does not include environment variables"
+
+      context 'with integration active' do
+        let_it_be(:integration) { create(:google_cloud_platform_artifact_registry_integration) }
+        let_it_be(:pipeline) { create(:ci_pipeline, project: integration.project, status: 'success') }
+
+        it 'includes the environment variables', :aggregate_failures do
+          {
+            'GOOGLE_ARTIFACT_REGISTRY_PROJECT_ID' => integration.artifact_registry_project_id,
+            'GOOGLE_ARTIFACT_REGISTRY_REPOSITORY_NAME' => integration.artifact_registry_repository,
+            'GOOGLE_ARTIFACT_REGISTRY_REPOSITORY_LOCATION' => integration.artifact_registry_location
+          }.each do |var_name, var_value|
+            expect(subject).to include({
+              key: var_name,
+              value: var_value,
+              public: true,
+              masked: false
+            })
+          end
+        end
       end
     end
   end

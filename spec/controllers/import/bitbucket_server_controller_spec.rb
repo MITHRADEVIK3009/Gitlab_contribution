@@ -2,12 +2,13 @@
 
 require 'spec_helper'
 
-RSpec.describe Import::BitbucketServerController do
+RSpec.describe Import::BitbucketServerController, feature_category: :importers do
   let(:user) { create(:user) }
   let(:project_key) { 'test-project' }
   let(:repo_slug) { 'some-repo' }
   let(:repo_id) { "#{project_key}/#{repo_slug}" }
   let(:client) { instance_double(BitbucketServer::Client) }
+  let(:timeout_strategy) { "pessimistic" }
 
   def assign_session_tokens
     session[:bitbucket_server_url] = 'http://localhost:7990'
@@ -17,7 +18,7 @@ RSpec.describe Import::BitbucketServerController do
 
   before do
     sign_in(user)
-    allow(controller).to receive(:bitbucket_server_import_enabled?).and_return(true)
+    stub_application_setting(import_sources: ['bitbucket_server'])
   end
 
   describe 'GET new' do
@@ -30,8 +31,9 @@ RSpec.describe Import::BitbucketServerController do
     end
   end
 
-  describe 'POST create' do
+  describe 'POST create', :with_current_organization do
     let(:project_name) { "my-project_123" }
+    let(:params) { { repo_id: repo_id } }
 
     before do
       allow(controller).to receive(:client).and_return(client)
@@ -44,10 +46,11 @@ RSpec.describe Import::BitbucketServerController do
 
     it 'returns the new project' do
       allow(Gitlab::BitbucketServerImport::ProjectCreator)
-        .to receive(:new).with(project_key, repo_slug, anything, project_name, user.namespace, user, anything)
+        .to receive(:new).with(project_key, repo_slug, anything, project_name, user.namespace, user, anything, timeout_strategy)
         .and_return(double(execute: project))
+      expect(Import::BitbucketServerService).to receive(:new).with(client, user, hash_including(params.merge(organization_id: current_organization.id))).and_call_original
 
-      post :create, params: { repo_id: repo_id }, format: :json
+      post :create, params: params, format: :json
 
       expect(response).to have_gitlab_http_status(:ok)
     end
@@ -57,12 +60,41 @@ RSpec.describe Import::BitbucketServerController do
 
       it 'successfully creates a project' do
         allow(Gitlab::BitbucketServerImport::ProjectCreator)
-          .to receive(:new).with(project_key, repo_slug, anything, project_name, user.namespace, user, anything)
+          .to receive(:new).with(project_key, repo_slug, anything, project_name, user.namespace, user, anything, timeout_strategy)
           .and_return(double(execute: project))
 
-        post :create, params: { repo_id: repo_id }, format: :json
+        post :create, params: params, format: :json
 
         expect(response).to have_gitlab_http_status(:ok)
+      end
+    end
+
+    context 'when bitbucket server importer is not enabled' do
+      before do
+        stub_application_setting(import_sources: [])
+        stub_feature_flags(override_bitbucket_server_disabled: false)
+      end
+
+      it 'returns 404' do
+        post :create, params: params, format: :json
+
+        expect(response).to have_gitlab_http_status(:not_found)
+      end
+
+      context 'when the override_bitbucket_server_disabled flag is enabled' do
+        before do
+          stub_feature_flags(override_bitbucket_server_disabled: true)
+        end
+
+        it 'returns 200' do
+          allow_next_instance_of(Gitlab::BitbucketServerImport::ProjectCreator) do |service|
+            allow(service).to receive(:execute).and_return(project)
+          end
+
+          post :create, params: params, format: :json
+
+          expect(response).to have_gitlab_http_status(:ok)
+        end
       end
     end
 
@@ -81,17 +113,17 @@ RSpec.describe Import::BitbucketServerController do
     it 'returns an error when the project cannot be found' do
       allow(client).to receive(:repo).with(project_key, repo_slug).and_return(nil)
 
-      post :create, params: { repo_id: repo_id }, format: :json
+      post :create, params: params, format: :json
 
       expect(response).to have_gitlab_http_status(:unprocessable_entity)
     end
 
     it 'returns an error when the project cannot be saved' do
       allow(Gitlab::BitbucketServerImport::ProjectCreator)
-        .to receive(:new).with(project_key, repo_slug, anything, project_name, user.namespace, user, anything)
+        .to receive(:new).with(project_key, repo_slug, anything, project_name, user.namespace, user, anything, timeout_strategy)
         .and_return(double(execute: build(:project)))
 
-      post :create, params: { repo_id: repo_id }, format: :json
+      post :create, params: params, format: :json
 
       expect(response).to have_gitlab_http_status(:unprocessable_entity)
     end
@@ -99,7 +131,7 @@ RSpec.describe Import::BitbucketServerController do
     it "returns an error when the server can't be contacted" do
       allow(client).to receive(:repo).with(project_key, repo_slug).and_raise(::BitbucketServer::Connection::ConnectionError)
 
-      post :create, params: { repo_id: repo_id }, format: :json
+      post :create, params: params, format: :json
 
       expect(response).to have_gitlab_http_status(:unprocessable_entity)
     end
@@ -134,6 +166,15 @@ RSpec.describe Import::BitbucketServerController do
       expect(response).to have_gitlab_http_status(:found)
       expect(response).to redirect_to(status_import_bitbucket_server_path)
     end
+
+    it 'passes namespace_id to status page if provided' do
+      namespace_id = 5
+      allow(controller).to receive(:allow_local_requests?).and_return(true)
+
+      post :configure, params: { personal_access_token: token, bitbucket_server_username: username, bitbucket_server_url: url, namespace_id: namespace_id }
+
+      expect(response).to redirect_to(status_import_bitbucket_server_path(namespace_id: namespace_id))
+    end
   end
 
   describe 'GET status' do
@@ -158,6 +199,14 @@ RSpec.describe Import::BitbucketServerController do
       expect(json_response.dig("incompatible_repos", 0, "id")).to eq("#{@invalid_repo.project_key}/#{@invalid_repo.slug}")
       expect(json_response['provider_repos'].length).to eq(1)
       expect(json_response.dig("provider_repos", 0, "id")).to eq(@repo.full_name)
+    end
+
+    it 'redirects to connection form if session is missing auth data' do
+      session[:bitbucket_server_url] = nil
+
+      get :status, format: :html
+
+      expect(response).to redirect_to(new_import_bitbucket_server_path)
     end
 
     it_behaves_like 'import controller status' do

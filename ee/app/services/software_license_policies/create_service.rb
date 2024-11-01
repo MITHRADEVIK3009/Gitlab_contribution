@@ -1,6 +1,5 @@
 # frozen_string_literal: true
 
-# Managed license creation service. For use in the managed license controller.
 module SoftwareLicensePolicies
   class CreateService < ::BaseService
     def initialize(project, user, params)
@@ -8,9 +7,8 @@ module SoftwareLicensePolicies
     end
 
     def execute
-      return error("", 403) unless can?(@current_user, :admin_software_license_policy, @project)
-
-      success(software_license_policy: create_software_license_policy)
+      result = create_for_scan_result_policy
+      success(software_license_policy: result)
     rescue ActiveRecord::RecordInvalid => exception
       error(exception.record.errors.full_messages, 400)
     rescue ArgumentError => exception
@@ -20,14 +18,53 @@ module SoftwareLicensePolicies
 
     private
 
-    def create_software_license_policy
-      policy = SoftwareLicense.create_policy_for!(
-        project: project,
-        name: params[:name],
-        classification: SoftwareLicensePolicy.to_classification(params[:approval_status])
+    def create_for_scan_result_policy
+      if Feature.enabled?(:custom_software_license, project)
+        insert_software_license_policy
+      else
+        SoftwareLicense.unsafe_create_policy_for!(
+          project: project,
+          name: params[:name].strip,
+          classification: params[:approval_status],
+          scan_result_policy_read: params[:scan_result_policy_read],
+          approval_policy_rule_id: params[:approval_policy_rule_id]
+        )
+      end
+    end
+
+    def insert_software_license_policy
+      software_license = SoftwareLicense.find_by_name(params[:name])
+
+      if software_license
+        create_software_license_policies_with_software_license(software_license)
+      else
+        create_software_license_policies_with_custom_software_license(custom_software_license)
+      end
+    end
+
+    def create_software_license_policies_with_software_license(software_license)
+      project.software_license_policies.create!(
+        classification: params[:approval_status],
+        software_license: software_license,
+        scan_result_policy_read: params[:scan_result_policy_read],
+        approval_policy_rule_id: params[:approval_policy_rule_id]
       )
-      RefreshLicenseComplianceChecksWorker.perform_async(project.id)
-      policy
+    end
+
+    def create_software_license_policies_with_custom_software_license(custom_software_license)
+      project.software_license_policies.create!(
+        classification: params[:approval_status],
+        custom_software_license: custom_software_license,
+        scan_result_policy_read: params[:scan_result_policy_read],
+        approval_policy_rule_id: params[:approval_policy_rule_id]
+      )
+    end
+
+    def custom_software_license
+      response = Security::CustomSoftwareLicenses::FindOrCreateService.new(project: project,
+        params: params).execute
+
+      response.payload[:custom_software_license]
     end
   end
 end

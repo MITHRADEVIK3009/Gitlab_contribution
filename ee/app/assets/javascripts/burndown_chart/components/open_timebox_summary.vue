@@ -1,6 +1,7 @@
 <script>
+import { WORKSPACE_GROUP, WORKSPACE_PROJECT } from '~/issues/constants';
 import { __ } from '~/locale';
-import { Namespace, Unit } from '../constants';
+import { unit } from '../constants';
 import summaryStatsQuery from '../graphql/iteration_issues_summary.query.graphql';
 
 export default {
@@ -34,14 +35,14 @@ export default {
     namespaceType: {
       type: String,
       required: false,
-      default: Namespace.Group,
-      validator: (value) => Object.values(Namespace).includes(value),
+      default: WORKSPACE_GROUP,
+      validator: (value) => [WORKSPACE_GROUP, WORKSPACE_PROJECT].includes(value),
     },
     displayValue: {
       type: String,
       required: false,
-      default: Unit.count,
-      validator: (val) => Unit[val],
+      default: unit.count,
+      validator: (val) => unit[val],
     },
   },
   data() {
@@ -58,8 +59,8 @@ export default {
       return {
         fullPath: this.fullPath,
         id: this.iterationId,
-        isGroup: this.namespaceType === Namespace.Group,
-        weight: this.displayValue === Unit.weight,
+        isGroup: this.namespaceType === WORKSPACE_GROUP,
+        weight: this.displayValue === unit.weight,
       };
     },
     columns() {

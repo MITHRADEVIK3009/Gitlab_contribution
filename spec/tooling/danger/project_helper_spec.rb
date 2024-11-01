@@ -1,14 +1,15 @@
 # frozen_string_literal: true
 
+require 'fast_spec_helper'
 require 'rspec-parameterized'
-require 'gitlab-dangerfiles'
 require 'danger'
-require 'danger/plugins/helper'
+require 'danger/plugins/internal/helper'
 require 'gitlab/dangerfiles/spec_helper'
 
 require_relative '../../../danger/plugins/project_helper'
 
-RSpec.describe Tooling::Danger::ProjectHelper do
+RSpec.describe Tooling::Danger::ProjectHelper, feature_category: :tooling do
+  include StubENV
   include_context "with dangerfile"
 
   let(:fake_danger) { DangerSpecHelper.fake_danger.include(described_class) }
@@ -18,33 +19,23 @@ RSpec.describe Tooling::Danger::ProjectHelper do
 
   before do
     allow(project_helper).to receive(:helper).and_return(fake_helper)
-  end
-
-  describe '#changes' do
-    it 'returns an array of Change objects' do
-      expect(project_helper.changes).to all(be_an(Gitlab::Dangerfiles::Change))
-    end
-
-    it 'groups changes by change type' do
-      changes = project_helper.changes
-
-      expect(changes.added.files).to eq(added_files)
-      expect(changes.modified.files).to eq(modified_files)
-      expect(changes.deleted.files).to eq(deleted_files)
-      expect(changes.renamed_before.files).to eq([renamed_before_file])
-      expect(changes.renamed_after.files).to eq([renamed_after_file])
-    end
+    allow(fake_helper).to receive(:config).and_return(double(files_to_category: described_class::CATEGORIES))
   end
 
   describe '#categories_for_file' do
     using RSpec::Parameterized::TableSyntax
 
     before do
-      allow(fake_git).to receive(:diff_for_file).with('usage_data.rb') { double(:diff, patch: "+ count(User.active)") }
+      allow(fake_git).to receive(:diff_for_file).with(instance_of(String)) { double(:diff, patch: "+ count(User.active)") }
     end
 
     where(:path, :expected_categories) do
-      'usage_data.rb'   | [:database, :backend, :product_intelligence]
+      'doc/api/graphql/reference/index.md'               | [:docs, :backend]
+      'doc/api/graphql/reference/some_other_file.txt'    | [:docs, :backend]
+      'doc/api/openapi/openapi.yaml'                     | [:docs, :backend]
+      'doc/api/openapi/any_other_file.yaml'              | [:docs, :backend]
+
+      'usage_data.rb'   | [:database, :backend, :analytics_instrumentation]
       'doc/foo.md'      | [:docs]
       'CONTRIBUTING.md' | [:docs]
       'LICENSE'         | [:docs]
@@ -53,14 +44,13 @@ RSpec.describe Tooling::Danger::ProjectHelper do
       'PROCESS.md'      | [:docs]
       'README.md'       | [:docs]
 
-      'ee/doc/foo'      | [:unknown]
-      'ee/README'       | [:unknown]
+      'ee/doc/foo'      | [:none]
+      'ee/README'       | [:none]
 
       'app/assets/foo'                   | [:frontend]
-      'app/views/foo'                    | [:frontend]
+      'app/views/foo'                    | [:frontend, :backend]
       'public/foo'                       | [:frontend]
       'scripts/frontend/foo'             | [:frontend]
-      'spec/javascripts/foo'             | [:frontend]
       'spec/frontend/bar'                | [:frontend]
       'spec/frontend_integration/bar'    | [:frontend]
       'vendor/assets/foo'                | [:frontend]
@@ -71,13 +61,15 @@ RSpec.describe Tooling::Danger::ProjectHelper do
       'config/foo.js'                    | [:frontend]
       'config/deep/foo.js'               | [:frontend]
 
+      'app/components/pajamas/empty_state_component.html.haml'    | [:frontend, :backend]
+      'ee/app/components/pajamas/empty_state_component.html.haml' | [:frontend, :backend]
+      'app/components/diffs/overflow_warning_component.html.haml' | [:frontend, :backend]
+      'app/components/layouts/horizontal_section_component.rb'    | [:frontend, :backend]
+
       'ee/app/assets/foo'                | [:frontend]
-      'ee/app/views/foo'                 | [:frontend]
-      'ee/spec/javascripts/foo'          | [:frontend]
+      'ee/app/views/foo'                 | [:frontend, :backend]
       'ee/spec/frontend/bar'             | [:frontend]
       'ee/spec/frontend_integration/bar' | [:frontend]
-
-      '.gitlab/ci/frontend.gitlab-ci.yml' | %i[frontend engineering_productivity]
 
       'app/models/foo'             | [:backend]
       'bin/foo'                    | [:backend]
@@ -86,7 +78,8 @@ RSpec.describe Tooling::Danger::ProjectHelper do
       'rubocop/foo'                | [:backend]
       '.rubocop.yml'               | [:backend]
       '.rubocop_todo.yml'          | [:backend]
-      '.rubocop_manual_todo.yml'   | [:backend]
+      '.rubocop_todo/cop/name.yml' | [:backend]
+      'gems/foo/.rubocop.yml'      | [:backend]
       'spec/foo'                   | [:backend]
       'spec/foo/bar'               | [:backend]
 
@@ -94,6 +87,9 @@ RSpec.describe Tooling::Danger::ProjectHelper do
       'ee/bin/foo'      | [:backend]
       'ee/spec/foo'     | [:backend]
       'ee/spec/foo/bar' | [:backend]
+
+      'spec/migrations/foo'    | [:database]
+      'ee/spec/migrations/foo' | [:database]
 
       'spec/features/foo'                            | [:test]
       'ee/spec/features/foo'                         | [:test]
@@ -108,52 +104,36 @@ RSpec.describe Tooling::Danger::ProjectHelper do
       'vendor/languages.yml'    | [:backend]
       'file_hooks/examples/'    | [:backend]
 
-      'Gemfile'        | [:backend]
-      'Gemfile.lock'   | [:backend]
-      'Rakefile'       | [:backend]
-      'FOO_VERSION'    | [:backend]
-
-      'Dangerfile'                                            | [:engineering_productivity]
-      'danger/bundle_size/Dangerfile'                         | [:engineering_productivity]
-      'ee/danger/bundle_size/Dangerfile'                      | [:engineering_productivity]
-      'danger/bundle_size/'                                   | [:engineering_productivity]
-      'ee/danger/bundle_size/'                                | [:engineering_productivity]
-      '.gitlab-ci.yml'                                        | [:engineering_productivity]
-      '.gitlab/ci/cng.gitlab-ci.yml'                          | [:engineering_productivity]
-      '.gitlab/ci/ee-specific-checks.gitlab-ci.yml'           | [:engineering_productivity]
-      'scripts/foo'                                           | [:engineering_productivity]
-      'tooling/danger/foo'                                    | [:engineering_productivity]
-      'ee/tooling/danger/foo'                                 | [:engineering_productivity]
-      'lefthook.yml'                                          | [:engineering_productivity]
-      '.editorconfig'                                         | [:engineering_productivity]
-      'tooling/bin/find_foss_tests'                           | [:engineering_productivity]
-      '.codeclimate.yml'                                      | [:engineering_productivity]
-      '.gitlab/CODEOWNERS'                                    | [:engineering_productivity]
+      'Gemfile'          | [:backend]
+      'Gemfile.lock'     | [:backend]
+      'Gemfile.checksum' | [:backend]
+      'Rakefile'         | [:backend]
+      'FOO_VERSION'      | [:backend]
 
       'lib/gitlab/ci/templates/Security/SAST.gitlab-ci.yml'   | [:ci_template]
       'lib/gitlab/ci/templates/dotNET-Core.yml'               | [:ci_template]
 
-      'ee/FOO_VERSION' | [:unknown]
+      'ee/FOO_VERSION' | [:none]
 
-      'db/schema.rb'                                              | [:database]
-      'db/structure.sql'                                          | [:database]
-      'db/migrate/foo'                                            | [:database, :migration]
-      'db/post_migrate/foo'                                       | [:database, :migration]
-      'ee/db/geo/migrate/foo'                                     | [:database, :migration]
-      'ee/db/geo/post_migrate/foo'                                | [:database, :migration]
-      'app/models/project_authorization.rb'                       | [:database, :backend]
-      'app/services/users/refresh_authorized_projects_service.rb' | [:database, :backend]
+      'db/schema.rb'                                                                   | [:database]
+      'db/structure.sql'                                                               | [:database]
+      'db/docs/example.yml'                                                            | [:database]
+      'db/migrate/foo'                                                                 | [:database]
+      'db/post_migrate/foo'                                                            | [:database]
+      'ee/db/geo/migrate/foo'                                                          | [:database]
+      'ee/db/geo/post_migrate/foo'                                                     | [:database]
+      'app/models/project_authorization.rb'                                            | [:database, :backend]
+      'app/services/users/refresh_authorized_projects_service.rb'                      | [:database, :backend]
       'app/services/authorized_project_update/find_records_due_for_refresh_service.rb' | [:database, :backend]
-      'lib/gitlab/background_migration.rb'                        | [:database, :backend]
-      'lib/gitlab/background_migration/foo'                       | [:database, :backend]
-      'ee/lib/gitlab/background_migration/foo'                    | [:database, :backend]
-      'lib/gitlab/database.rb'                                    | [:database, :backend]
-      'lib/gitlab/database/foo'                                   | [:database, :backend]
-      'ee/lib/gitlab/database/foo'                                | [:database, :backend]
-      'lib/gitlab/github_import.rb'                               | [:database, :backend]
-      'lib/gitlab/github_import/foo'                              | [:database, :backend]
-      'lib/gitlab/sql/foo'                                        | [:database, :backend]
-      'rubocop/cop/migration/foo'                                 | [:database]
+      'lib/gitlab/background_migration.rb'                                             | [:database, :backend]
+      'lib/gitlab/background_migration/foo'                                            | [:database, :backend]
+      'ee/lib/gitlab/background_migration/foo'                                         | [:database, :backend]
+      'ee/lib/ee/gitlab/background_migration/foo'                                      | [:database, :backend]
+      'lib/gitlab/database.rb'                                                         | [:database, :backend]
+      'lib/gitlab/database/foo'                                                        | [:database, :backend]
+      'ee/lib/gitlab/database/foo'                                                     | [:database, :backend]
+      'lib/gitlab/sql/foo'                                                             | [:database, :backend]
+      'rubocop/cop/migration/foo'                                                      | [:database]
 
       'db/fixtures/foo.rb'                                 | [:backend]
       'ee/db/fixtures/foo.rb'                              | [:backend]
@@ -166,45 +146,131 @@ RSpec.describe Tooling::Danger::ProjectHelper do
 
       'locale/gitlab.pot' | [:none]
 
-      'FOO'          | [:unknown]
-      'foo'          | [:unknown]
+      'FOO'          | [:none]
+      'foo'          | [:none]
 
       'foo/bar.rb'  | [:backend]
       'foo/bar.js'  | [:frontend]
       'foo/bar.txt' | [:none]
       'foo/bar.md'  | [:none]
 
-      'ee/config/metrics/counts_7d/20210216174919_g_analytics_issues_weekly.yml' | [:product_intelligence]
-      'lib/gitlab/usage_data_counters/aggregated_metrics/common.yml' | [:product_intelligence]
-      'lib/gitlab/usage_data_counters/hll_redis_counter.rb' | [:backend, :product_intelligence]
-      'doc/development/usage_ping/dictionary.md' | [:docs, :product_intelligence]
-      'lib/gitlab/tracking.rb' | [:backend, :product_intelligence]
-      'spec/lib/gitlab/tracking_spec.rb' | [:backend, :product_intelligence]
-      'app/helpers/tracking_helper.rb' | [:backend, :product_intelligence]
-      'spec/helpers/tracking_helper_spec.rb' | [:backend, :product_intelligence]
-      'lib/generators/rails/usage_metric_definition_generator.rb' | [:backend, :product_intelligence]
-      'spec/lib/generators/usage_metric_definition_generator_spec.rb' | [:backend, :product_intelligence]
-      'config/metrics/schema.json' | [:product_intelligence]
-      'app/assets/javascripts/tracking/foo.js' | [:frontend, :product_intelligence]
-      'spec/frontend/tracking/foo.js' | [:frontend, :product_intelligence]
-      'spec/frontend/tracking_spec.js' | [:frontend, :product_intelligence]
+      'ee/config/metrics/counts_7d/20210216174919_g_analytics_issues_weekly.yml' | [:analytics_instrumentation]
+      'lib/gitlab/usage_data_counters/aggregated_metrics/common.yml' | [:analytics_instrumentation]
+      'lib/gitlab/usage_data_counters/hll_redis_counter.rb' | [:backend, :analytics_instrumentation]
+      'lib/gitlab/tracking.rb' | [:backend, :analytics_instrumentation]
+      'lib/gitlab/usage/service_ping_report.rb' | [:backend, :analytics_instrumentation]
+      'lib/gitlab/usage/metrics/key_path_processor.rb' | [:backend, :analytics_instrumentation]
+      'spec/lib/gitlab/tracking_spec.rb' | [:backend, :analytics_instrumentation]
+      'app/helpers/tracking_helper.rb' | [:backend, :analytics_instrumentation]
+      'spec/helpers/tracking_helper_spec.rb' | [:backend, :analytics_instrumentation]
+      'lib/generators/rails/usage_metric_definition_generator.rb' | [:backend, :analytics_instrumentation]
+      'spec/lib/generators/usage_metric_definition_generator_spec.rb' | [:backend, :analytics_instrumentation]
+      'config/metrics/schema.json' | [:analytics_instrumentation]
+      'app/assets/javascripts/tracking/foo.js' | [:frontend, :analytics_instrumentation]
+      'spec/frontend/tracking/foo.js' | [:frontend, :analytics_instrumentation]
+      'spec/frontend/tracking_spec.js' | [:frontend, :analytics_instrumentation]
       'lib/gitlab/usage_database/foo.rb' | [:backend]
+      'config/metrics/counts_7d/test_metric.yml' | [:analytics_instrumentation]
+      'config/events/snowplow_event.yml' | [:analytics_instrumentation]
+      'config/metrics/schema.json' | [:analytics_instrumentation]
+      'doc/api/usage_data.md' | [:analytics_instrumentation]
+      'spec/lib/gitlab/usage_data_spec.rb' | [:analytics_instrumentation]
+      'spec/lib/gitlab/usage/service_ping_report.rb' | [:backend, :analytics_instrumentation]
+      'spec/lib/gitlab/usage/metrics/key_path_processor.rb' | [:backend, :analytics_instrumentation]
+      'spec/support/matchers/internal_events_matchers.rb' | [:backend, :analytics_instrumentation]
+      'spec/support_specs/matchers/internal_events_matchers_spec.rb' | [:backend, :analytics_instrumentation]
+      'scripts/internal_events/cli/global_state.rb' | [:backend, :analytics_instrumentation]
+      'spec/scripts/internal_events/cli_spec.rb' | [:backend, :analytics_instrumentation]
+
+      'app/models/integration.rb' | [:import_integrate_be, :backend]
+      'ee/app/models/integrations/github.rb' | [:import_integrate_be, :backend]
+      'ee/app/models/ee/integrations/jira.rb' | [:import_integrate_be, :backend]
+      'app/models/integrations/chat_message/pipeline_message.rb' | [:import_integrate_be, :backend]
+      'app/models/jira_connect_subscription.rb' | [:import_integrate_be, :backend]
+      'app/models/hooks/service_hook.rb' | [:import_integrate_be, :backend]
+      'ee/app/models/ee/hooks/system_hook.rb' | [:import_integrate_be, :backend]
+      'app/services/concerns/integrations/project_test_data.rb' | [:import_integrate_be, :backend]
+      'ee/app/services/ee/integrations/test/project_service.rb' | [:import_integrate_be, :backend]
+      'app/controllers/concerns/integrations/actions.rb' | [:import_integrate_be, :backend]
+      'ee/app/controllers/concerns/ee/integrations/params.rb' | [:import_integrate_be, :backend]
+      'ee/app/controllers/projects/integrations/jira/issues_controller.rb' | [:import_integrate_be, :backend]
+      'app/controllers/projects/hooks_controller.rb' | [:import_integrate_be, :backend]
+      'app/controllers/admin/hook_logs_controller.rb' | [:import_integrate_be, :backend]
+      'app/controllers/groups/settings/integrations_controller.rb' | [:import_integrate_be, :backend]
+      'app/controllers/jira_connect/branches_controller.rb' | [:import_integrate_be, :backend]
+      'app/controllers/oauth/jira/authorizations_controller.rb' | [:import_integrate_be, :backend]
+      'ee/app/finders/projects/integrations/jira/by_ids_finder.rb' | [:import_integrate_be, :database, :backend]
+      'app/workers/jira_connect/sync_merge_request_worker.rb' | [:import_integrate_be, :backend]
+      'app/workers/propagate_integration_inherit_worker.rb' | [:import_integrate_be, :backend]
+      'app/workers/web_hooks/log_execution_worker.rb' | [:import_integrate_be, :backend]
+      'app/workers/web_hook_worker.rb' | [:import_integrate_be, :backend]
+      'app/workers/project_service_worker.rb' | [:import_integrate_be, :backend]
+      'lib/atlassian/jira_connect/serializers/commit_entity.rb' | [:import_integrate_be, :backend]
+      'lib/api/entities/project_integration.rb' | [:import_integrate_be, :backend]
+      'lib/gitlab/hook_data/note_builder.rb' | [:import_integrate_be, :backend]
+      'lib/gitlab/data_builder/note.rb' | [:import_integrate_be, :backend]
+      'lib/gitlab/slash_commands/run.rb' | [:import_integrate_be, :backend]
+      'lib/gitlab/web_hooks/recursion_detection.rb' | [:import_integrate_be, :backend]
+      'ee/lib/ee/gitlab/integrations/sti_type.rb' | [:import_integrate_be, :backend]
+      'ee/lib/ee/api/helpers/integrations_helpers.rb' | [:import_integrate_be, :backend]
+      'ee/app/serializers/integrations/jira_serializers/issue_entity.rb' | [:import_integrate_be, :backend]
+      'app/serializers/jira_connect/app_data_serializer.rb' | [:import_integrate_be, :backend]
+      'lib/api/github/entities.rb' | [:import_integrate_be, :backend]
+      'lib/api/v3/github.rb' | [:import_integrate_be, :backend]
+      'app/services/clusters/integrations/prometheus_health_check_service.rb' | [:backend]
+      'app/graphql/types/alert_management/integration_type.rb' | [:backend]
+
+      'app/views/jira_connect/branches/new.html.haml' | [:import_integrate_fe, :frontend]
+      'app/views/layouts/jira_connect.html.haml' | [:import_integrate_fe, :frontend]
+      'app/assets/javascripts/jira_connect/branches/pages/index.vue' | [:import_integrate_fe, :frontend]
+      'ee/app/views/projects/integrations/jira/issues/show.html.haml' | [:import_integrate_fe, :frontend]
+      'ee/app/assets/javascripts/integrations/zentao/issues_list/graphql/queries/get_zentao_issues.query.graphql' | [:import_integrate_fe, :frontend]
+      'app/assets/javascripts/pages/projects/settings/integrations/show/index.js' | [:import_integrate_fe, :frontend]
+      'ee/app/assets/javascripts/pages/groups/hooks/index.js' | [:import_integrate_fe, :frontend]
+      'app/views/clusters/clusters/_integrations_tab.html.haml' | [:frontend, :backend]
+      'app/assets/javascripts/alerts_settings/graphql/fragments/integration_item.fragment.graphql' | [:frontend]
+      'app/assets/javascripts/filtered_search/droplab/hook_input.js' | [:frontend]
+
+      'app/views/layouts/header/_default.html.haml' | [:frontend, :backend]
+      'app/views/layouts/header/_default.html.erb'  | [:frontend, :backend]
     end
 
     with_them do
-      subject { project_helper.categories_for_file(path) }
+      subject { project_helper.helper.categories_for_file(path) }
 
       it { is_expected.to eq(expected_categories) }
     end
 
-    context 'having specific changes' do
+    context 'when having specific changes' do
       where(:expected_categories, :patch, :changed_files) do
-        [:database, :backend, :product_intelligence] | '+ count(User.active)'                         | ['usage_data.rb', 'lib/gitlab/usage_data.rb', 'ee/lib/ee/gitlab/usage_data.rb']
-        [:database, :backend, :product_intelligence] | '+ estimate_batch_distinct_count(User.active)' | ['usage_data.rb']
-        [:backend, :product_intelligence]            | '+ alt_usage_data(User.active)'                | ['lib/gitlab/usage_data.rb']
-        [:backend, :product_intelligence]            | '+ count(User.active)'                         | ['lib/gitlab/usage_data/topology.rb']
-        [:backend, :product_intelligence]            | '+ foo_count(User.active)'                     | ['lib/gitlab/usage_data.rb']
-        [:backend]                                   | '+ count(User.active)'                         | ['user.rb']
+        [:analytics_instrumentation]                      | '+data-track-action'                           | ['components/welcome.vue']
+        [:analytics_instrumentation]                      | '+ data: { track_label:'                       | ['admin/groups/_form.html.haml']
+        [:analytics_instrumentation]                      | '+ Gitlab::Tracking.event'                     | ['dashboard/todos_controller.rb', 'admin/groups/_form.html.haml']
+        [:analytics_instrumentation]                      | '+ Gitlab::Tracking.event("c", "a")'           | ['dashboard/todos_controller.rb', 'admin/groups/_form.html.haml']
+        [:analytics_instrumentation]                      | '+ Gitlab::InternalEvents.track_event("c")'    | ['dashboard/todos_controller.rb', 'admin/groups/_form.html.haml']
+        [:analytics_instrumentation]                      | '+ include Gitlab::InternalEventsTracking'     | ['dashboard/todos_controller.rb', 'admin/groups/_form.html.haml']
+        [:analytics_instrumentation]                      | '+ track_internal_event("c")'                  | ['dashboard/todos_controller.rb', 'admin/groups/_form.html.haml']
+        [:database, :backend, :analytics_instrumentation] | '+ count(User.active)'                         | ['usage_data.rb', 'lib/gitlab/usage_data.rb', 'ee/lib/ee/gitlab/usage_data.rb']
+        [:database, :backend, :analytics_instrumentation] | '+ estimate_batch_distinct_count(User.active)' | ['usage_data.rb']
+        [:backend, :analytics_instrumentation]            | '+ alt_usage_data(User.active)'                | ['lib/gitlab/usage_data.rb']
+        [:backend, :analytics_instrumentation]            | '+ count(User.active)'                         | ['lib/gitlab/usage_data/topology.rb']
+        [:backend, :analytics_instrumentation]            | '+ foo_count(User.active)'                     | ['lib/gitlab/usage_data.rb']
+        [:backend]                                        | '+ count(User.active)'                         | ['user.rb']
+        [:database, :backend]                             | '+ User.upsert({ name: "blah" })'              | ['app/foo/bar.rb']
+        [:database, :backend]                             | '+ User.upsert('                               | ['app/foo/bar.rb']
+        [:database, :backend]                             | '+ Organizations::OrganizationUser.upsert({'   | ['app/foo/bar.rb']
+        [:database, :backend]                             | '+ upsert({ name: "blah" })'                   | ['app/foo/bar.rb']
+        [:database, :backend]                             | '+ .upsert({ name: "blah" })'                  | ['app/foo/bar.rb']
+        [:database, :backend]                             | '+ .delete_all'                                | ['app/foo/bar.rb']
+        [:database, :backend]                             | '+ .destroy_all'                               | ['app/foo/bar.rb']
+        [:import_integrate_be, :database]                 | '+ add_column :integrations, :foo, :text'      | ['db/migrate/foo.rb']
+        [:import_integrate_be, :database]                 | '+ create_table :zentao_tracker_data do |t|'   | ['ee/db/post_migrate/foo.rb']
+        [:import_integrate_be, :backend]                  | '+ Integrations::Foo'                          | ['app/foo/bar.rb']
+        [:import_integrate_be, :backend]                  | '+ project.execute_hooks(foo, :bar)'           | ['ee/lib/ee/foo.rb']
+        [:import_integrate_be, :backend]                  | '+ project.execute_integrations(foo, :bar)'    | ['app/foo.rb']
+        [:frontend, :analytics_instrumentation]           | '+ api.trackRedisCounterEvent("foo")'          | ['app/assets/javascripts/telemetry.js', 'ee/app/assets/javascripts/mr_widget.vue']
+        [:frontend, :analytics_instrumentation]           | '+ api.trackRedisHllUserEvent("bar")'          | ['app/assets/javascripts/telemetry.js', 'ee/app/assets/javascripts/mr_widget.vue']
+        [:frontend, :analytics_instrumentation]           | '+ InternalEvents.trackEvent("foo")'           | ['app/assets/javascripts/telemetry.js', 'ee/app/assets/javascripts/mr_widget.vue']
       end
 
       with_them do
@@ -212,72 +278,23 @@ RSpec.describe Tooling::Danger::ProjectHelper do
           changed_files.each do |file|
             allow(fake_git).to receive(:diff_for_file).with(file) { double(:diff, patch: patch) }
 
-            expect(project_helper.categories_for_file(file)).to eq(expected_categories)
+            expect(project_helper.helper.categories_for_file(file)).to eq(expected_categories)
           end
         end
       end
     end
   end
 
-  describe '.local_warning_message' do
-    it 'returns an informational message with rules that can run' do
-      expect(described_class.local_warning_message).to eq('==> Only the following Danger rules can be run locally: changelog, database, documentation, duplicate_yarn_dependencies, eslint, gitaly, karma, pajamas, pipeline, prettier, product_intelligence, utility_css, vue_shared_documentation')
-    end
-  end
+  describe '#file_lines' do
+    let(:filename) { 'spec/foo_spec.rb' }
+    let(:file_spy) { spy }
 
-  describe '.success_message' do
-    it 'returns an informational success message' do
-      expect(described_class.success_message).to eq('==> No Danger rule violations!')
-    end
-  end
+    it 'returns the chomped file lines' do
+      expect(project_helper).to receive(:read_file).with(filename).and_return(file_spy)
 
-  describe '#rule_names' do
-    context 'when running locally' do
-      before do
-        expect(fake_helper).to receive(:ci?).and_return(false)
-      end
+      project_helper.file_lines(filename)
 
-      it 'returns local only rules' do
-        expect(project_helper.rule_names).to match_array(described_class::LOCAL_RULES)
-      end
-    end
-
-    context 'when running under CI' do
-      before do
-        expect(fake_helper).to receive(:ci?).and_return(true)
-      end
-
-      it 'returns all rules' do
-        expect(project_helper.rule_names).to eq(described_class::LOCAL_RULES | described_class::CI_ONLY_RULES)
-      end
-    end
-  end
-
-  describe '#all_ee_changes' do
-    subject { project_helper.all_ee_changes }
-
-    it 'returns all changed files starting with ee/' do
-      changes = double
-      expect(project_helper).to receive(:changes).and_return(changes)
-      expect(changes).to receive(:files).and_return(%w[fr/ee/beer.rb ee/wine.rb ee/lib/ido.rb ee.k])
-
-      is_expected.to match_array(%w[ee/wine.rb ee/lib/ido.rb])
-    end
-  end
-
-  describe '#project_name' do
-    subject { project_helper.project_name }
-
-    it 'returns gitlab if ee? returns true' do
-      expect(project_helper).to receive(:ee?) { true }
-
-      is_expected.to eq('gitlab')
-    end
-
-    it 'returns gitlab-ce if ee? returns false' do
-      expect(project_helper).to receive(:ee?) { false }
-
-      is_expected.to eq('gitlab-foss')
+      expect(file_spy).to have_received(:lines).with(chomp: true)
     end
   end
 end

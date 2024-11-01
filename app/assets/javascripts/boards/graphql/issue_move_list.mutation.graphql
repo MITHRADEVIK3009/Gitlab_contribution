@@ -1,15 +1,15 @@
 #import "ee_else_ce/boards/graphql/issue.fragment.graphql"
 
-mutation IssueMoveList(
+mutation issueMoveList(
   $projectPath: ID!
   $iid: String!
-  $boardId: ID!
+  $boardId: BoardID!
   $fromListId: ID
   $toListId: ID
   $moveBeforeId: ID
   $moveAfterId: ID
 ) {
-  issueMoveList(
+  issuableMoveList: issueMoveList(
     input: {
       projectPath: $projectPath
       iid: $iid
@@ -20,8 +20,8 @@ mutation IssueMoveList(
       moveAfterId: $moveAfterId
     }
   ) {
-    issue {
-      ...IssueNode
+    issuable: issue {
+      ...Issue
     }
     errors
   }

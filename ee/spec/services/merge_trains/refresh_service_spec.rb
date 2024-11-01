@@ -2,14 +2,14 @@
 
 require 'spec_helper'
 
-RSpec.describe MergeTrains::RefreshService do
+RSpec.describe MergeTrains::RefreshService, feature_category: :merge_trains do
   include ExclusiveLeaseHelpers
 
   let(:project) { create(:project) }
   let_it_be(:maintainer_1) { create(:user) }
   let_it_be(:maintainer_2) { create(:user) }
 
-  let(:service) { described_class.new(project, maintainer_1) }
+  let(:service) { described_class.new(merge_request.target_project_id, merge_request.target_branch) }
 
   before do
     project.add_maintainer(maintainer_1)
@@ -17,16 +17,18 @@ RSpec.describe MergeTrains::RefreshService do
   end
 
   describe '#execute', :clean_gitlab_redis_queues do
-    subject { service.execute(merge_request.target_project_id, merge_request.target_branch) }
+    subject { service.execute }
 
     let!(:merge_request_1) do
-      create(:merge_request, :on_train, train_creator: maintainer_1,
+      create(:merge_request, :on_train,
+        train_creator: maintainer_1,
         source_branch: 'feature', source_project: project,
         target_branch: 'master', target_project: project)
     end
 
     let!(:merge_request_2) do
-      create(:merge_request, :on_train, train_creator: maintainer_2,
+      create(:merge_request, :on_train,
+        train_creator: maintainer_2,
         source_branch: 'signed-commits', source_project: project,
         target_branch: 'master', target_project: project)
     end
@@ -102,34 +104,15 @@ RSpec.describe MergeTrains::RefreshService do
 
       context 'when merge request 1 was on a merge train' do
         before do
-          allow(merge_request_1.merge_train).to receive(:cleanup_ref)
-          merge_request_1.merge_train.update_column(:status, MergeTrain.state_machines[:status].states[:merged].value)
+          allow(merge_request_1.merge_train_car).to receive(:cleanup_ref)
+          merge_request_1.merge_train_car.update_column(
+            :status,
+            MergeTrains::Car.state_machines[:status].states[:merged].value
+          )
         end
 
         it 'does not refresh' do
           expect(refresh_service_1).not_to receive(:execute).with(merge_request_1)
-
-          subject
-        end
-      end
-
-      context 'when the other thread has already been processing the merge train' do
-        let(:lock_key) { "batch_pop_queueing:lock:merge_trains:#{merge_request.target_project_id}:#{merge_request.target_branch}" }
-
-        before do
-          stub_exclusive_lease_taken(lock_key)
-        end
-
-        it 'does not refresh' do
-          expect(refresh_service_1).not_to receive(:execute).with(merge_request_1)
-
-          subject
-        end
-
-        it 'enqueues the merge request id to BatchPopQueueing' do
-          expect_next_instance_of(Gitlab::BatchPopQueueing) do |queuing|
-            expect(queuing).to receive(:enqueue).with([described_class::SIGNAL_FOR_REFRESH_REQUEST], anything).and_call_original
-          end
 
           subject
         end

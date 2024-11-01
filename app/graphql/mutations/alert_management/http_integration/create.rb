@@ -4,21 +4,21 @@ module Mutations
   module AlertManagement
     module HttpIntegration
       class Create < HttpIntegrationBase
-        include FindsProject
-
         graphql_name 'HttpIntegrationCreate'
 
-        argument :project_path, GraphQL::ID_TYPE,
-                 required: true,
-                 description: 'The project to create the integration in.'
+        include FindsProject
 
-        argument :name, GraphQL::STRING_TYPE,
-                 required: true,
-                 description: 'The name of the integration.'
+        argument :project_path, GraphQL::Types::ID,
+          required: true,
+          description: 'Project to create the integration in.'
 
-        argument :active, GraphQL::BOOLEAN_TYPE,
-                 required: true,
-                 description: 'Whether the integration is receiving alerts.'
+        argument :name, GraphQL::Types::String,
+          required: true,
+          description: 'Name of the integration.'
+
+        argument :active, GraphQL::Types::Boolean,
+          required: true,
+          description: 'Whether the integration is receiving alerts.'
 
         def resolve(args)
           project = authorized_find!(args[:project_path])

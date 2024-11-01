@@ -13,28 +13,22 @@ module FeatureApprovalHelper
     end
   end
 
-  def open_approver_select
-    within(modal_selector) do
-      find('.select2-input').click
-    end
-    wait_for_requests
-  end
-
-  def close_approver_select
-    within(modal_selector) do
-      find('.select2-input').send_keys :escape
+  def remove_approver(name, selector = modal_selector)
+    within(selector) do
+      find_button("Delete #{name}").click
     end
   end
 
-  def remove_approver(name)
-    el = page.find("#{modal_selector} .content-list li", text: /#{name}/i)
-    el.find('button').click
+  def search(name, testid)
+    within_testid(testid) do
+      fill_in 'Search', with: name
+    end
   end
 
   def expect_avatar(container, users)
     users = Array(users)
 
-    members = container.all('.js-members img.avatar').map do |member|
+    members = container.all('[data-testid="approvals-table-members"] img.gl-avatar').map do |member|
       member['alt']
     end
 

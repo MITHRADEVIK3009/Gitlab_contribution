@@ -1,8 +1,7 @@
 # frozen_string_literal: true
 
 module QA
-  # TODO: Remove :requires_admin meta when the `Runtime::Feature.enable` method call is removed
-  RSpec.describe 'Plan', :reliable, :requires_admin do
+  RSpec.describe 'Plan', :smoke, product_group: :project_management do
     describe 'Multiple assignees per issue' do
       before do
         Flow::Login.sign_in
@@ -12,32 +11,26 @@ module QA
         user_3 = Resource::User.fabricate_or_use(Runtime::Env.gitlab_qa_username_3, Runtime::Env.gitlab_qa_password_3)
         user_4 = Resource::User.fabricate_or_use(Runtime::Env.gitlab_qa_username_4, Runtime::Env.gitlab_qa_password_4)
 
-        project = Resource::Project.fabricate_via_api! do |project|
-          project.name = 'project-to-test-issue-with-multiple-assignees'
-        end
-
-        Runtime::Feature.enable(:invite_members_group_modal, project: project)
-
+        project = create(:project, name: 'project-to-test-issue-with-multiple-assignees')
         project.add_member(user_1)
         project.add_member(user_2)
         project.add_member(user_3)
         project.add_member(user_4)
 
-        Resource::Issue.fabricate_via_api! do |issue|
-          issue.project = project
-          issue.assignee_ids = [
+        create(:issue,
+          project: project,
+          assignee_ids: [
             user_1.id,
             user_2.id,
             user_3.id,
             user_4.id
-          ]
-        end
+          ])
 
         project.visit!
       end
 
-      it 'shows four assignees in the issues list', testcase: 'https://gitlab.com/gitlab-org/quality/testcases/-/issues/1718' do
-        Page::Project::Menu.perform(&:click_issues)
+      it 'shows four assignees in the issues list', testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347960' do
+        Page::Project::Menu.perform(&:go_to_issues)
 
         Page::Project::Issue::Index.perform do |index|
           expect(index).to have_assignee_link_count(4)

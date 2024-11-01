@@ -2,14 +2,14 @@
 
 require 'spec_helper'
 
-RSpec.describe 'getting test reports of a requirement' do
+RSpec.describe 'getting test reports of a requirement', feature_category: :requirements_management do
   include GraphqlHelpers
 
   let_it_be(:current_user) { create(:user) }
   let_it_be(:project) { create(:project) }
-  let_it_be(:requirement) { create(:requirement, project: project) }
-  let_it_be(:test_report_1) { create(:test_report, requirement: requirement, created_at: 3.days.from_now) }
-  let_it_be(:test_report_2) { create(:test_report, requirement: requirement, created_at: 2.days.from_now) }
+  let_it_be(:requirement) { create(:work_item, :requirement, project: project) }
+  let_it_be(:test_report_1) { create(:test_report, requirement_issue: requirement, created_at: 3.days.from_now) }
+  let_it_be(:test_report_2) { create(:test_report, requirement_issue: requirement, created_at: 2.days.from_now) }
 
   let(:test_reports_data) { graphql_data['project']['requirements']['edges'][0]['node']['testReports']['edges'] }
   let(:fields) do
@@ -55,13 +55,13 @@ RSpec.describe 'getting test reports of a requirement' do
       post_graphql(query, current_user: current_user)
 
       test_reports_ids = test_reports_data.map { |result| result['node']['id'] }
-      expected_results = [test_report_1.to_global_id.to_s, test_report_2.to_global_id.to_s]
-      expect(test_reports_ids).to match_array(expected_results)
+      all_records = [test_report_1.to_global_id.to_s, test_report_2.to_global_id.to_s]
+      expect(test_reports_ids).to match_array(all_records)
     end
 
     context 'with pagination' do
       let_it_be(:data_path) { [:project, :requirement, :testReports] }
-      let_it_be(:test_report_3) { create(:test_report, requirement: requirement, created_at: 4.days.ago) }
+      let_it_be(:test_report_3) { create(:test_report, requirement_issue: requirement, created_at: 4.days.ago) }
 
       def pagination_query(params)
         graphql_query_for(:project, { full_path: project.full_path },
@@ -76,16 +76,16 @@ RSpec.describe 'getting test reports of a requirement' do
       it_behaves_like 'sorted paginated query' do
         let(:sort_param)       { :CREATED_ASC }
         let(:first_param)      { 2 }
-        let(:expected_results) do
-          in_creation_order.map { |r| global_id_of(r) }
+        let(:all_records) do
+          in_creation_order.map { |r| global_id_of(r).to_s }
         end
       end
 
       it_behaves_like 'sorted paginated query' do
         let(:sort_param)       { :CREATED_DESC }
         let(:first_param)      { 2 }
-        let(:expected_results) do
-          in_creation_order.reverse.map { |r| global_id_of(r) }
+        let(:all_records) do
+          in_creation_order.reverse.map { |r| global_id_of(r).to_s }
         end
       end
     end

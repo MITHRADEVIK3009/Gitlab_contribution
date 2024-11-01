@@ -223,6 +223,7 @@ const mockData = {
 export const issueConfidentialityResponse = (confidential = false) => ({
   data: {
     workspace: {
+      id: '1',
       __typename: 'Project',
       issuable: {
         __typename: 'Issue',
@@ -236,11 +237,24 @@ export const issueConfidentialityResponse = (confidential = false) => ({
 export const issuableDueDateResponse = (dueDate = null) => ({
   data: {
     workspace: {
+      id: '1',
       __typename: 'Project',
       issuable: {
         __typename: 'Issue',
         id: 'gid://gitlab/Issue/4',
         dueDate,
+        dueDateFixed: dueDate,
+      },
+    },
+  },
+});
+
+export const issueDueDateSubscriptionResponse = () => ({
+  data: {
+    issuableDatesUpdated: {
+      issue: {
+        id: 'gid://gitlab/Issue/4',
+        dueDate: '2022-12-31',
       },
     },
   },
@@ -249,6 +263,7 @@ export const issuableDueDateResponse = (dueDate = null) => ({
 export const issuableStartDateResponse = (startDate = null) => ({
   data: {
     workspace: {
+      id: '1',
       __typename: 'Group',
       issuable: {
         __typename: 'Epic',
@@ -265,6 +280,7 @@ export const issuableStartDateResponse = (startDate = null) => ({
 export const epicParticipantsResponse = () => ({
   data: {
     workspace: {
+      id: '1',
       __typename: 'Group',
       issuable: {
         __typename: 'Epic',
@@ -272,13 +288,14 @@ export const epicParticipantsResponse = () => ({
         participants: {
           nodes: [
             {
+              __typename: 'UserCore',
               id: 'gid://gitlab/User/2',
               avatarUrl:
                 'https://www.gravatar.com/avatar/a95e5b71488f4b9d69ce5ff58bfd28d6?s=80\u0026d=identicon',
               name: 'Jacki Kub',
               username: 'francina.skiles',
               webUrl: '/franc',
-              status: null,
+              webPath: '/franc',
             },
           ],
         },
@@ -290,6 +307,7 @@ export const epicParticipantsResponse = () => ({
 export const issueReferenceResponse = (reference) => ({
   data: {
     workspace: {
+      id: '1',
       __typename: 'Project',
       issuable: {
         __typename: 'Issue',
@@ -303,6 +321,7 @@ export const issueReferenceResponse = (reference) => ({
 export const issueSubscriptionsResponse = (subscribed = false, emailsDisabled = false) => ({
   data: {
     workspace: {
+      id: '1',
       __typename: 'Project',
       issuable: {
         __typename: 'Issue',
@@ -314,23 +333,48 @@ export const issueSubscriptionsResponse = (subscribed = false, emailsDisabled = 
   },
 });
 
+export const mergeRequestSubscriptionMutationResponse = {
+  data: {
+    updateIssuableSubscription: {
+      issuable: {
+        __typename: 'MergeRequest',
+        id: 'gid://gitlab/MergeRequest/4',
+        subscribed: true,
+      },
+      errors: [],
+    },
+  },
+};
+
 export const issuableQueryResponse = {
   data: {
     workspace: {
       __typename: 'Project',
+      id: '1',
       issuable: {
         __typename: 'Issue',
         id: 'gid://gitlab/Issue/1',
         iid: '1',
+        author: {
+          id: '1',
+          avatarUrl: '/avatar',
+          name: 'root',
+          username: 'root',
+          webUrl: 'root',
+          webPath: '/root',
+          status: null,
+        },
         assignees: {
           nodes: [
             {
+              __typename: 'UserCore',
               id: 'gid://gitlab/User/2',
               avatarUrl:
                 'https://www.gravatar.com/avatar/a95e5b71488f4b9d69ce5ff58bfd28d6?s=80\u0026d=identicon',
               name: 'Jacki Kub',
               username: 'francina.skiles',
               webUrl: '/franc',
+              webPath: '/franc',
               status: null,
             },
           ],
@@ -344,6 +388,7 @@ export const searchQueryResponse = {
   data: {
     workspace: {
       __typename: 'Project',
+      id: '1',
       users: {
         nodes: [
           {
@@ -353,6 +398,7 @@ export const searchQueryResponse = {
               name: 'root',
               username: 'root',
               webUrl: 'root',
+              webPath: '/root',
               status: null,
             },
           },
@@ -363,11 +409,41 @@ export const searchQueryResponse = {
               name: 'rookie',
               username: 'rookie',
               webUrl: 'rookie',
+              webPath: '/rookie',
               status: null,
             },
           },
         ],
       },
+    },
+  },
+};
+
+export const searchAutocompleteQueryResponse = {
+  data: {
+    workspace: {
+      __typename: 'Project',
+      id: '',
+      users: [
+        {
+          id: '1',
+          avatarUrl: '/avatar',
+          name: 'root',
+          username: 'root',
+          webUrl: 'root',
+          webPath: '/root',
+          status: null,
+        },
+        {
+          id: '2',
+          avatarUrl: '/avatar2',
+          name: 'rookie',
+          username: 'rookie',
+          webUrl: 'rookie',
+          webPath: '/rookie',
+          status: null,
+        },
+      ],
     },
   },
 };
@@ -381,13 +457,14 @@ export const updateIssueAssigneesMutationResponse = {
         assignees: {
           nodes: [
             {
-              __typename: 'User',
+              __typename: 'UserCore',
               id: 'gid://gitlab/User/1',
               avatarUrl:
                 'https://www.gravatar.com/avatar/e64c7d89f26bd1972efa854d13d7dd61?s=80\u0026d=identicon',
               name: 'Administrator',
               username: 'root',
               webUrl: '/root',
+              webPath: '/root',
               status: null,
             },
           ],
@@ -405,36 +482,22 @@ export const subscriptionNullResponse = {
   },
 };
 
-const mockUser1 = {
-  id: 'gid://gitlab/User/1',
-  avatarUrl:
-    'https://www.gravatar.com/avatar/e64c7d89f26bd1972efa854d13d7dd61?s=80\u0026d=identicon',
-  name: 'Administrator',
-  username: 'root',
-  webUrl: '/root',
-  status: null,
-};
-
-const mockUser2 = {
-  id: 'gid://gitlab/User/4',
-  avatarUrl: '/avatar2',
-  name: 'rookie',
-  username: 'rookie',
-  webUrl: 'rookie',
-  status: null,
-};
-
-export const searchResponse = {
+export const subscriptionResponse = {
   data: {
-    workspace: {
-      __typename: 'Project',
-      users: {
+    issuableAssigneesUpdated: {
+      id: '1',
+      assignees: {
         nodes: [
           {
-            user: mockUser1,
-          },
-          {
-            user: mockUser2,
+            __typename: 'UserCore',
+            id: 'gid://gitlab/User/1',
+            avatarUrl:
+              'https://www.gravatar.com/avatar/e64c7d89f26bd1972efa854d13d7dd61?s=80\u0026d=identicon',
+            name: 'Administrator',
+            username: 'root',
+            webUrl: '/root',
+            webPath: '/root',
+            status: null,
           },
         ],
       },
@@ -442,30 +505,76 @@ export const searchResponse = {
   },
 };
 
-export const projectMembersResponse = {
+export const mockUser1 = {
+  __typename: 'UserCore',
+  id: 'gid://gitlab/User/1',
+  avatarUrl:
+    'https://www.gravatar.com/avatar/e64c7d89f26bd1972efa854d13d7dd61?s=80\u0026d=identicon',
+  name: 'Administrator',
+  username: 'root',
+  webUrl: '/root',
+  webPath: '/root',
+  status: null,
+  canMerge: false,
+};
+
+export const mockUser2 = {
+  __typename: 'UserCore',
+  id: 'gid://gitlab/User/5',
+  avatarUrl: '/avatar2',
+  name: 'rookie',
+  username: 'rookie',
+  webUrl: 'rookie',
+  webPath: '/rookie',
+  status: null,
+  canMerge: false,
+};
+
+export const searchResponse = {
   data: {
     workspace: {
       __typename: 'Project',
+      id: '1',
       users: {
         nodes: [
-          // Remove nulls https://gitlab.com/gitlab-org/gitlab/-/issues/329750
-          null,
-          null,
-          // Remove duplicated entry https://gitlab.com/gitlab-org/gitlab/-/issues/327822
-          mockUser1,
-          mockUser1,
-          mockUser2,
           {
-            user: {
-              id: 'gid://gitlab/User/2',
-              avatarUrl:
-                'https://www.gravatar.com/avatar/a95e5b71488f4b9d69ce5ff58bfd28d6?s=80\u0026d=identicon',
-              name: 'Jacki Kub',
-              username: 'francina.skiles',
-              webUrl: '/franc',
-              status: {
-                availability: 'BUSY',
-              },
+            id: 'gid://gitlab/User/1',
+            user: mockUser1,
+          },
+          {
+            id: 'gid://gitlab/User/4',
+            user: mockUser2,
+          },
+        ],
+        pageInfo: {
+          hasNextPage: false,
+          endCursor: null,
+          startCursor: null,
+        },
+      },
+    },
+  },
+};
+
+export const searchResponseOnMR = {
+  data: {
+    workspace: {
+      __typename: 'Project',
+      id: '1',
+      users: {
+        nodes: [
+          {
+            id: 'gid://gitlab/User/1',
+            user: mockUser1,
+            mergeRequestInteraction: {
+              canMerge: true,
+            },
+          },
+          {
+            id: 'gid://gitlab/User/4',
+            user: mockUser2,
+            mergeRequestInteraction: {
+              canMerge: false,
             },
           },
         ],
@@ -474,10 +583,116 @@ export const projectMembersResponse = {
   },
 };
 
+export const searchAutocompleteResponseOnMR = {
+  data: {
+    workspace: {
+      __typename: 'Project',
+      id: '1',
+      users: [
+        {
+          ...mockUser1,
+          mergeRequestInteraction: {
+            canMerge: true,
+          },
+        },
+        {
+          ...mockUser2,
+          mergeRequestInteraction: {
+            canMerge: false,
+          },
+        },
+      ],
+    },
+  },
+};
+
+export const projectMembersResponse = {
+  data: {
+    project: {
+      id: '1',
+      __typename: 'Project',
+      autocompleteUsers: [
+        mockUser1,
+        mockUser2,
+        {
+          __typename: 'UserCore',
+          id: 'gid://gitlab/User/2',
+          avatarUrl:
+            'https://www.gravatar.com/avatar/a95e5b71488f4b9d69ce5ff58bfd28d6?s=80\u0026d=identicon',
+          name: 'Jacki Kub',
+          username: 'francina.skiles',
+          webUrl: '/franc',
+          webPath: '/franc',
+          status: {
+            availability: 'BUSY',
+          },
+        },
+      ],
+    },
+  },
+};
+
+export const projectAutocompleteMembersResponse = {
+  data: {
+    workspace: {
+      id: '1',
+      __typename: 'Project',
+      users: [
+        // Remove nulls https://gitlab.com/gitlab-org/gitlab/-/issues/329750
+        null,
+        null,
+        // Remove duplicated entry https://gitlab.com/gitlab-org/gitlab/-/issues/327822
+        mockUser1,
+        mockUser1,
+        mockUser2,
+        {
+          __typename: 'UserCore',
+          id: 'gid://gitlab/User/2',
+          avatarUrl:
+            'https://www.gravatar.com/avatar/a95e5b71488f4b9d69ce5ff58bfd28d6?s=80\u0026d=identicon',
+          name: 'Jacki Kub',
+          username: 'francina.skiles',
+          webUrl: '/franc',
+          webPath: '/franc',
+          status: {
+            availability: 'BUSY',
+          },
+        },
+      ],
+    },
+  },
+};
+
+export const groupMembersResponse = {
+  data: {
+    group: {
+      id: '1',
+      __typename: 'Group',
+      autocompleteUsers: [
+        mockUser1,
+        {
+          __typename: 'UserCore',
+          id: 'gid://gitlab/User/2',
+          avatarUrl:
+            'https://www.gravatar.com/avatar/a95e5b71488f4b9d69ce5ff58bfd28d6?s=80\u0026d=identicon',
+          name: 'Jacki Kub',
+          username: 'francina.skiles',
+          webUrl: '/franc',
+          webPath: '/franc',
+          status: {
+            availability: 'BUSY',
+          },
+        },
+      ],
+    },
+  },
+};
+
 export const participantsQueryResponse = {
   data: {
     workspace: {
       __typename: 'Project',
+      id: '1',
       issuable: {
         __typename: 'Issue',
         id: 'gid://gitlab/Issue/1',
@@ -488,22 +703,26 @@ export const participantsQueryResponse = {
             mockUser1,
             mockUser1,
             {
+              __typename: 'UserCore',
               id: 'gid://gitlab/User/2',
               avatarUrl:
                 'https://www.gravatar.com/avatar/a95e5b71488f4b9d69ce5ff58bfd28d6?s=80\u0026d=identicon',
               name: 'Jacki Kub',
               username: 'francina.skiles',
               webUrl: '/franc',
+              webPath: '/franc',
               status: {
                 availability: 'BUSY',
               },
             },
             {
+              __typename: 'UserCore',
               id: 'gid://gitlab/User/3',
               avatarUrl: '/avatar',
               name: 'John Doe',
               username: 'rollie',
               webUrl: '/john',
+              webPath: '/john',
               status: null,
             },
           ],
@@ -531,6 +750,7 @@ export const mockMilestone1 = {
   webUrl: 'http://gdk.test:3000/groups/gitlab-org/-/milestones/1',
   state: 'active',
   expired: false,
+  dueDate: '2030-09-09',
 };
 
 export const mockMilestone2 = {
@@ -540,17 +760,32 @@ export const mockMilestone2 = {
   webUrl: 'http://gdk.test:3000/groups/gitlab-org/-/milestones/2',
   state: 'active',
   expired: false,
+  dueDate: '2030-09-09',
 };
 
 export const mockProjectMilestonesResponse = {
   data: {
     workspace: {
+      id: 'gid://gitlab/Project/1',
       attributes: {
         nodes: [mockMilestone1, mockMilestone2],
       },
       __typename: 'MilestoneConnection',
     },
     __typename: 'Project',
+  },
+};
+
+export const mockGroupMilestonesResponse = {
+  data: {
+    workspace: {
+      id: 'gid://gitlab/Group/1',
+      attributes: {
+        nodes: [mockMilestone1, mockMilestone2],
+      },
+      __typename: 'MilestoneConnection',
+    },
+    __typename: 'Group',
   },
 };
 
@@ -574,6 +809,7 @@ export const mockMilestoneMutationResponse = {
           title: 'Awesome Milestone',
           state: 'active',
           expired: false,
+          dueDate: '2030-09-09',
           __typename: 'Milestone',
         },
         __typename: 'Issue',
@@ -616,6 +852,7 @@ export const todosResponse = {
   data: {
     workspace: {
       __typename: 'Group',
+      id: '1',
       issuable: {
         __typename: 'Epic',
         id: 'gid://gitlab/Epic/4',
@@ -631,9 +868,26 @@ export const todosResponse = {
   },
 };
 
+export const noMergeRequestTodosResponse = {
+  data: {
+    workspace: {
+      id: '1',
+      __typename: 'Project',
+      issuable: {
+        __typename: 'MergeRequest',
+        id: 'gid://gitlab/MergeRequest/1',
+        currentUserTodos: {
+          nodes: [],
+        },
+      },
+    },
+  },
+};
+
 export const noTodosResponse = {
   data: {
     workspace: {
+      id: '1',
       __typename: 'Group',
       issuable: {
         __typename: 'Epic',

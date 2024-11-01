@@ -2,11 +2,11 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Groups > Members > Sort members', :js do
-  include Spec::Support::Helpers::Features::MembersHelpers
+RSpec.describe 'Groups > Members > Sort members', :js, feature_category: :groups_and_projects do
+  include Features::MembersHelpers
 
-  let(:owner)     { create(:user, name: 'John Doe') }
-  let(:developer) { create(:user, name: 'Mary Jane', last_sign_in_at: 5.days.ago) }
+  let(:owner)     { create(:user, name: 'John Doe', created_at: 5.days.ago, last_activity_on: Date.today) }
+  let(:developer) { create(:user, name: 'Mary Jane', created_at: 1.day.ago, last_sign_in_at: 5.days.ago, last_activity_on: Date.today - 5) }
   let(:group)     { create(:group) }
 
   before do
@@ -17,9 +17,9 @@ RSpec.describe 'Groups > Members > Sort members', :js do
   end
 
   def expect_sort_by(text, sort_direction)
-    within('[data-testid="members-sort-dropdown"]') do
-      expect(page).to have_css('button[aria-haspopup="true"]', text: text)
-      expect(page).to have_button("Sorting Direction: #{sort_direction == :asc ? 'Ascending' : 'Descending'}")
+    within_testid('members-sort-dropdown') do
+      expect(page).to have_css('button[aria-haspopup="listbox"]', text: text)
+      expect(page).to have_button("Sort direction: #{sort_direction == :asc ? 'Ascending' : 'Descending'}")
     end
   end
 
@@ -32,22 +32,58 @@ RSpec.describe 'Groups > Members > Sort members', :js do
     expect_sort_by('Account', :asc)
   end
 
-  it 'sorts by max role ascending' do
+  it 'sorts by role ascending' do
     visit_members_list(sort: :access_level_asc)
 
     expect(first_row.text).to include(developer.name)
     expect(second_row.text).to include(owner.name)
 
-    expect_sort_by('Max role', :asc)
+    expect_sort_by('Role', :asc)
   end
 
-  it 'sorts by max role descending' do
+  it 'sorts by role descending' do
     visit_members_list(sort: :access_level_desc)
 
     expect(first_row.text).to include(owner.name)
     expect(second_row.text).to include(developer.name)
 
-    expect_sort_by('Max role', :desc)
+    expect_sort_by('Role', :desc)
+  end
+
+  it 'sorts by user created on ascending' do
+    visit_members_list(sort: :oldest_created_user)
+
+    expect(first_row.text).to include(owner.name)
+    expect(second_row.text).to include(developer.name)
+
+    expect_sort_by('User created', :asc)
+  end
+
+  it 'sorts by user created on descending' do
+    visit_members_list(sort: :recent_created_user)
+
+    expect(first_row.text).to include(developer.name)
+    expect(second_row.text).to include(owner.name)
+
+    expect_sort_by('User created', :desc)
+  end
+
+  it 'sorts by last activity ascending' do
+    visit_members_list(sort: :oldest_last_activity)
+
+    expect(first_row.text).to include(developer.name)
+    expect(second_row.text).to include(owner.name)
+
+    expect_sort_by('Last activity', :asc)
+  end
+
+  it 'sorts by last activity descending' do
+    visit_members_list(sort: :recent_last_activity)
+
+    expect(first_row.text).to include(owner.name)
+    expect(second_row.text).to include(developer.name)
+
+    expect_sort_by('Last activity', :desc)
   end
 
   it 'sorts by access granted ascending' do

@@ -8,9 +8,13 @@ module Repositories
     prepend_before_action :deny_head_requests, only: [:info_refs]
 
     rescue_from Gitlab::GitAccess::ForbiddenError, with: :render_403_with_exception
+    rescue_from JWT::DecodeError, with: :render_403_with_exception
     rescue_from Gitlab::GitAccess::NotFoundError, with: :render_404_with_exception
     rescue_from Gitlab::GitAccessProject::CreationError, with: :render_422_with_exception
     rescue_from Gitlab::GitAccess::TimeoutError, with: :render_503_with_exception
+    rescue_from GRPC::Unavailable do |e|
+      render_503_with_exception(e, message: 'The git server, Gitaly, is not available at this time. Please contact your administrator.')
+    end
 
     # GET /foo/bar.git/info/refs?service=git-upload-pack (git pull)
     # GET /foo/bar.git/info/refs?service=git-receive-pack (git push)
@@ -32,6 +36,16 @@ module Repositories
       render_ok
     end
 
+    # POST /foo/bar.git/ssh-upload-pack" (git pull via SSH)
+    def ssh_upload_pack
+      render plain: "Not found", status: :not_found
+    end
+
+    # POST /foo/bar.git/ssh-receive-pack" (git push via SSH)
+    def ssh_receive_pack
+      render plain: "Not found", status: :not_found
+    end
+
     private
 
     def deny_head_requests
@@ -47,8 +61,13 @@ module Repositories
     end
 
     def git_command
-      if action_name == 'info_refs'
+      case action_name
+      when 'info_refs'
         params[:service]
+      when 'ssh_upload_pack'
+        'git-upload-pack'
+      when 'ssh_receive_pack'
+        'git-receive-pack'
       else
         action_name.dasherize
       end
@@ -71,17 +90,14 @@ module Repositories
       render plain: exception.message, status: :unprocessable_entity
     end
 
-    def render_503_with_exception(exception)
-      render plain: exception.message, status: :service_unavailable
+    def render_503_with_exception(exception, message: nil)
+      render plain: message || exception.message, status: :service_unavailable
     end
 
     def update_fetch_statistics
       return unless project
       return if Gitlab::Database.read_only?
       return unless repo_type.project?
-
-      OnboardingProgressService.async(project.namespace_id).execute(action: :git_pull)
-
       return if Feature.enabled?(:disable_git_http_fetch_writes)
 
       Projects::FetchStatisticsIncrementService.new(project).execute
@@ -97,15 +113,14 @@ module Repositories
 
     def access_actor
       return user if user
-      return :ci if ci?
+
+      :ci if ci?
     end
 
     def access_check
       access.check(git_command, Gitlab::GitAccess::ANY)
 
-      if repo_type.project? && !container
-        @project = @container = access.container
-      end
+      @project = @container = access.container if repo_type.project? && !container
     end
 
     def access_klass
@@ -113,7 +128,23 @@ module Repositories
     end
 
     def log_user_activity
-      Users::ActivityService.new(user).execute
+      Users::ActivityService.new(author: user, project: project, namespace: project&.namespace).execute
+
+      return unless project && user
+
+      Gitlab::EventStore.publish(
+        Users::ActivityEvent.new(data: {
+          user_id: user.id,
+          namespace_id: project.root_ancestor.id
+        })
+      )
+    end
+
+    def append_info_to_payload(payload)
+      super
+
+      payload[:metadata] ||= {}
+      payload[:metadata][:repository_storage] = project&.repository_storage
     end
   end
 end

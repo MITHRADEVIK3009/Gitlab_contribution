@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::SlashCommands::Deploy do
+RSpec.describe Gitlab::SlashCommands::Deploy, feature_category: :environment_management do
   describe '#execute' do
     let(:project) { create(:project, :repository) }
     let(:user) { create(:user) }
@@ -15,7 +15,7 @@ RSpec.describe Gitlab::SlashCommands::Deploy do
       project.add_developer(user)
 
       create(:protected_branch, :developers_can_merge,
-             name: 'master', project: project)
+        name: 'master', project: project)
     end
 
     subject do
@@ -32,7 +32,7 @@ RSpec.describe Gitlab::SlashCommands::Deploy do
     context 'with environment' do
       let!(:staging) { create(:environment, name: 'staging', project: project) }
       let!(:pipeline) { create(:ci_pipeline, project: project) }
-      let!(:build) { create(:ci_build, pipeline: pipeline) }
+      let!(:build) { create(:ci_build, pipeline: pipeline, environment: 'production') }
       let!(:deployment) { create(:deployment, :success, environment: staging, deployable: build) }
 
       context 'without actions' do
@@ -45,8 +45,8 @@ RSpec.describe Gitlab::SlashCommands::Deploy do
       context 'when single action has been matched' do
         before do
           create(:ci_build, :manual, pipeline: pipeline,
-                                     name: 'first',
-                                     environment: 'production')
+            name: 'first',
+            environment: 'production')
         end
 
         it 'returns success result' do
@@ -60,12 +60,12 @@ RSpec.describe Gitlab::SlashCommands::Deploy do
         context 'when there is no specific actions with a environment name' do
           before do
             create(:ci_build, :manual, pipeline: pipeline,
-                                       name: 'first',
-                                       environment: 'production')
+              name: 'first',
+              environment: 'production')
 
             create(:ci_build, :manual, pipeline: pipeline,
-                                       name: 'second',
-                                       environment: 'production')
+              name: 'second',
+              environment: 'production')
           end
 
           it 'returns error about too many actions defined' do
@@ -77,12 +77,12 @@ RSpec.describe Gitlab::SlashCommands::Deploy do
         context 'when one of the actions is environement specific action' do
           before do
             create(:ci_build, :manual, pipeline: pipeline,
-                                       name: 'first',
-                                       environment: 'production')
+              name: 'first',
+              environment: 'production')
 
             create(:ci_build, :manual, pipeline: pipeline,
-                                       name: 'production',
-                                       environment: 'production')
+              name: 'production',
+              environment: 'production')
           end
 
           it 'deploys to production' do
@@ -95,11 +95,11 @@ RSpec.describe Gitlab::SlashCommands::Deploy do
         context 'when one of the actions is a teardown action' do
           before do
             create(:ci_build, :manual, pipeline: pipeline,
-                                       name: 'first',
-                                       environment: 'production')
+              name: 'first',
+              environment: 'production')
 
             create(:ci_build, :manual, :teardown_environment,
-                   pipeline: pipeline, name: 'teardown', environment: 'production')
+              pipeline: pipeline, name: 'teardown', environment: 'production')
           end
 
           it 'deploys to production' do
@@ -107,6 +107,21 @@ RSpec.describe Gitlab::SlashCommands::Deploy do
               .to start_with('Deployment started from staging to production')
             expect(subject[:response_type]).to be(:in_channel)
           end
+        end
+      end
+
+      context 'with extra spaces in the deploy command' do
+        let(:regex_match) { described_class.match('deploy    staging     to    production    ') }
+
+        before do
+          create(:ci_build, :manual, pipeline: pipeline, name: 'production', environment: 'production')
+          create(:ci_build, :manual, pipeline: pipeline, name: 'not prod', environment: 'not prod')
+        end
+
+        it 'deploys to production' do
+          expect(subject[:text])
+            .to start_with('Deployment started from staging to production')
+          expect(subject[:response_type]).to be(:in_channel)
         end
       end
     end
@@ -118,6 +133,54 @@ RSpec.describe Gitlab::SlashCommands::Deploy do
 
       expect(match[:from]).to eq('staging')
       expect(match[:to]).to eq('production')
+    end
+
+    it 'matches the environment with spaces in it' do
+      match = described_class.match('deploy staging env to production env')
+
+      expect(match[:from]).to eq('staging env')
+      expect(match[:to]).to eq('production env')
+    end
+
+    it 'matches the environment name with surrounding spaces' do
+      match = described_class.match('deploy    staging    to    production    ')
+
+      # The extra spaces are stripped later in the code
+      expect(match[:from]).to eq('staging')
+      expect(match[:to]).to eq('production')
+    end
+
+    it 'returns nil for text that is not a deploy command' do
+      match = described_class.match('foo bar')
+
+      expect(match).to be_nil
+    end
+
+    it 'returns nil for a partial command' do
+      match = described_class.match('deploy staging to   ')
+
+      expect(match).to be_nil
+    end
+
+    context 'with ReDoS attempts' do
+      def duration_for(&block)
+        start = Time.zone.now
+        yield if block
+        Time.zone.now - start
+      end
+
+      it 'has smaller than linear execution time growth with a malformed "to"', :aggregate_failures,
+        quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/469617' do
+        expect do
+          Timeout.timeout(3.seconds) do
+            sample1 = duration_for { described_class.match("deploy abc t" + ("o" * 100000) + "X") }
+            sample2 = duration_for { described_class.match("deploy abc t" + ("o" * 400000) + "X") }
+
+            # Expectation uses 2x as linear function to allow for runtime variations and avoid flakyness
+            expect(sample2 / sample1).to be < 8
+          end
+        end.not_to raise_error
+      end
     end
   end
 end

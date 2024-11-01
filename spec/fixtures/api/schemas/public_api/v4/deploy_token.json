@@ -5,7 +5,9 @@
     "name",
     "username",
     "expires_at",
-    "scopes"
+    "scopes",
+    "revoked",
+    "expired"
   ],
   "properties": {
     "id": {
@@ -17,7 +19,9 @@
     "username": {
       "type": "string"
     },
-    "expires_at": { "type": "string" },
+    "expires_at": {
+      "type": "string"
+    },
     "scopes": {
       "type": "array",
       "items": {
@@ -26,6 +30,12 @@
     },
     "token": {
       "type": "string"
+    },
+    "revoked": {
+      "type": "boolean"
+    },
+    "expired": {
+      "type": "boolean"
     }
   }
 }

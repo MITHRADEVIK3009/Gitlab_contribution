@@ -10,7 +10,6 @@ module PersonalAccessTokens
     def execute
       # TODO: Change to `project.feature_available?` https://gitlab.com/gitlab-org/gitlab/-/issues/323908
       return unless ::License.feature_available?(:personal_access_token_expiration_policy)
-      return unless PersonalAccessToken.expiration_enforced?
       return unless expiration_date && user_affected?
 
       notify_user
@@ -41,7 +40,6 @@ module PersonalAccessTokens
     end
 
     def revoke_tokens!
-      personal_access_tokens.with_no_expires_at.update_all(revoked: true)
       personal_access_tokens.with_expires_at_after(expiration_date).update_all(revoked: true)
     end
 

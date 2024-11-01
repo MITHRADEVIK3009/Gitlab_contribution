@@ -92,8 +92,10 @@ RSpec.describe Resolvers::ExternalIssueResolver do
         end
       end
 
-      it 'raises a GraphQL exception' do
-        expect { batch_sync { resolve_external_issue({}) } }.to raise_error(GraphQL::ExecutionError, 'Jira service not configured.')
+      it 'generates an error' do
+        expect do
+          batch_sync { resolve_external_issue({}) }
+        end.to raise_error(GraphQL::ExecutionError, 'Jira service not configured.')
       end
     end
 
@@ -104,8 +106,10 @@ RSpec.describe Resolvers::ExternalIssueResolver do
         end
       end
 
-      it 'raises a GraphQL exception' do
-        expect { batch_sync { resolve_external_issue({}) } }.to raise_error(GraphQL::ExecutionError, 'Jira service unavailable.')
+      it 'generates an error' do
+        expect do
+          batch_sync { resolve_external_issue({}) }
+        end.to raise_error(GraphQL::ExecutionError, 'Jira service unavailable.')
       end
     end
 

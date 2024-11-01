@@ -1,6 +1,8 @@
-import { createLocalVue, shallowMount } from '@vue/test-utils';
+import { shallowMount } from '@vue/test-utils';
 import axios from 'axios';
 import MockAdapter from 'axios-mock-adapter';
+import Vue, { nextTick } from 'vue';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
 import FilterBar from 'ee/analytics/code_review_analytics/components/filter_bar.vue';
 import storeConfig from 'ee/analytics/code_review_analytics/store';
@@ -14,16 +16,19 @@ import {
 } from 'jest/vue_shared/components/filtered_search_bar/store/modules/filters/test_helper';
 import * as commonUtils from '~/lib/utils/common_utils';
 import * as urlUtils from '~/lib/utils/url_utility';
+import {
+  TOKEN_TYPE_LABEL,
+  TOKEN_TYPE_MILESTONE,
+} from '~/vue_shared/components/filtered_search_bar/constants';
 import FilteredSearchBar from '~/vue_shared/components/filtered_search_bar/filtered_search_bar_root.vue';
 import * as utils from '~/vue_shared/components/filtered_search_bar/filtered_search_utils';
 import initialFiltersState from '~/vue_shared/components/filtered_search_bar/store/modules/filters/state';
 import UrlSync from '~/vue_shared/components/url_sync.vue';
 
-const localVue = createLocalVue();
-localVue.use(Vuex);
+Vue.use(Vuex);
 
-const milestoneTokenType = 'milestone';
-const labelsTokenType = 'labels';
+const milestoneTokenType = TOKEN_TYPE_MILESTONE;
+const labelsTokenType = TOKEN_TYPE_LABEL;
 
 const initialFilterBarState = {
   selectedMilestone: null,
@@ -38,7 +43,7 @@ const defaultParams = {
 };
 
 async function shouldMergeUrlParams(wrapper, result) {
-  await wrapper.vm.$nextTick();
+  await nextTick();
   expect(urlUtils.mergeUrlParams).toHaveBeenCalledWith(result, window.location.href, {
     spreadArrays: true,
   });
@@ -81,7 +86,6 @@ describe('Filter bar', () => {
 
   function createComponent(initialStore) {
     return shallowMount(FilterBar, {
-      localVue,
       store: initialStore,
       propsData: {
         projectPath: 'foo',
@@ -97,7 +101,6 @@ describe('Filter bar', () => {
   });
 
   afterEach(() => {
-    wrapper.destroy();
     mock.restore();
   });
 
@@ -115,6 +118,10 @@ describe('Filter bar', () => {
 
     it('renders FilteredSearchBar component', () => {
       expect(findFilteredSearch().exists()).toBe(true);
+    });
+
+    it('passes the `terms-as-tokens` prop', () => {
+      expect(findFilteredSearch().props('termsAsTokens')).toBe(true);
     });
   });
 
@@ -160,10 +167,13 @@ describe('Filter bar', () => {
 
     it('clicks on the search button, setFilters is dispatched', () => {
       const filters = [
-        { type: 'milestone', value: getFilterParams(filterMilestones, { key: 'data' })[2] },
-        { type: 'labels', value: getFilterParams(filterLabels, { key: 'data' })[2] },
         {
-          type: 'labels',
+          type: TOKEN_TYPE_MILESTONE,
+          value: getFilterParams(filterMilestones, { key: 'data' })[2],
+        },
+        { type: TOKEN_TYPE_LABEL, value: getFilterParams(filterLabels, { key: 'data' })[2] },
+        {
+          type: TOKEN_TYPE_LABEL,
           value: getFilterParams(filterLabels, { key: 'data', operator: '!=' })[4],
         },
       ];

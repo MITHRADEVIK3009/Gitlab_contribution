@@ -4,9 +4,10 @@ module EE
   module AuthHelper
     extend ::Gitlab::Utils::Override
 
-    GROUP_LEVEL_PROVIDERS = %i(group_saml).freeze
-
-    delegate :slack_app_id, to: :'Gitlab::CurrentSettings.current_application_settings'
+    PROVIDERS_WITH_ICONS = %w[
+      kerberos
+    ].freeze
+    GROUP_LEVEL_PROVIDERS = %i[group_saml].freeze
 
     override :display_providers_on_profile?
     def display_providers_on_profile?
@@ -23,14 +24,14 @@ module EE
       super - GROUP_LEVEL_PROVIDERS
     end
 
+    override :provider_has_builtin_icon?
+    def provider_has_builtin_icon?(name)
+      super || PROVIDERS_WITH_ICONS.include?(name.to_s)
+    end
+
     override :form_based_provider_priority
     def form_based_provider_priority
       super << 'smartcard'
-    end
-
-    override :form_based_provider?
-    def form_based_provider?(name)
-      super || name.to_s == 'kerberos'
     end
 
     override :form_based_providers
@@ -40,6 +41,32 @@ module EE
       providers << :smartcard if smartcard_enabled?
 
       providers
+    end
+
+    def password_rule_list(basic)
+      if ::License.feature_available?(:password_complexity)
+        rules = []
+        rules << :common if basic && ::Feature.enabled?(:display_password_requirements, :instance, type: :wip)
+        rules << :number if ::Gitlab::CurrentSettings.password_number_required?
+        rules << :lowercase if ::Gitlab::CurrentSettings.password_lowercase_required?
+        rules << :uppercase if ::Gitlab::CurrentSettings.password_uppercase_required?
+        rules << :symbol if ::Gitlab::CurrentSettings.password_symbol_required?
+
+        rules
+      end
+    end
+
+    def google_tag_manager_enabled?
+      return false unless ::Gitlab::Saas.feature_available?(:marketing_google_tag_manager)
+
+      extra_config.has_key?('google_tag_manager_nonce_id') &&
+        extra_config.google_tag_manager_nonce_id.present?
+    end
+
+    def google_tag_manager_id
+      return unless google_tag_manager_enabled?
+
+      extra_config.google_tag_manager_nonce_id
     end
 
     def kerberos_enabled?
@@ -65,18 +92,22 @@ module EE
       truthy_values.include? server['smartcard_auth']
     end
 
-    def smartcard_login_button_classes(provider_name)
-      css_classes = %w[btn btn-success]
-      css_classes << 'btn-inverted' unless smartcard_enabled_for_ldap?(provider_name, required: true)
-      css_classes.join(' ')
+    def smartcard_login_button_category(provider_name)
+      return :secondary unless smartcard_enabled_for_ldap?(provider_name, required: true)
+
+      :primary
     end
 
     def group_saml_enabled?
       auth_providers.include?(:group_saml)
     end
 
-    def slack_redirect_uri(project)
-      slack_auth_project_settings_slack_url(project)
+    def saml_group_sync_enabled?
+      return true if group_saml_enabled?
+
+      saml_providers.any? do |provider|
+        ::Gitlab::Auth::Saml::Config.new(provider).group_sync_enabled?
+      end
     end
   end
 end

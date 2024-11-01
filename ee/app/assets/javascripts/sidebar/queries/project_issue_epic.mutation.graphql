@@ -2,11 +2,10 @@ mutation projectIssueEpicMutation($fullPath: ID!, $iid: String!, $attributeId: E
   issuableSetAttribute: issueSetEpic(
     input: { projectPath: $fullPath, iid: $iid, epicId: $attributeId }
   ) {
-    __typename
     errors
     issuable: issue {
-      __typename
       id
+      hasParent
       attribute: epic {
         title
         id

@@ -1,130 +1,142 @@
-import { shallowMount, createLocalVue } from '@vue/test-utils';
+import { shallowMount } from '@vue/test-utils';
+import Vue from 'vue';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
-import TasksByTypeChart from 'ee/analytics/cycle_analytics/components/tasks_by_type/tasks_by_type_chart.vue';
-import TasksByTypeFilters from 'ee/analytics/cycle_analytics/components/tasks_by_type/tasks_by_type_filters.vue';
+import waitForPromises from 'helpers/wait_for_promises';
+import TasksByTypeChart from 'ee/analytics/cycle_analytics/components/tasks_by_type/chart.vue';
+import TasksByTypeFilters from 'ee/analytics/cycle_analytics/components/tasks_by_type/filters.vue';
 import TypeOfWorkCharts from 'ee/analytics/cycle_analytics/components/type_of_work_charts.vue';
+import NoDataAvailableState from 'ee/analytics/cycle_analytics/components/no_data_available_state.vue';
+import typeOfWorkModule from 'ee/analytics/cycle_analytics/store/modules/type_of_work';
 import {
   TASKS_BY_TYPE_SUBJECT_MERGE_REQUEST,
   TASKS_BY_TYPE_FILTERS,
+  TASKS_BY_TYPE_SUBJECT_ISSUE,
 } from 'ee/analytics/cycle_analytics/constants';
-import ChartSkeletonLoader from '~/vue_shared/components/resizable_chart/skeleton_loader.vue';
-import { tasksByTypeData, taskByTypeFilters } from '../mock_data';
+import { tasksByTypeData, groupLabelNames } from '../mock_data';
 
-const localVue = createLocalVue();
-localVue.use(Vuex);
-
-const actionSpies = {
-  setTasksByTypeFilters: jest.fn(),
-};
-
-const fakeStore = ({ initialGetters, initialState }) =>
-  new Vuex.Store({
-    modules: {
-      typeOfWork: {
-        namespaced: true,
-        getters: {
-          tasksByTypeChartData: () => tasksByTypeData,
-          selectedTasksByTypeFilters: () => taskByTypeFilters,
-          currentGroupPath: () => 'fake/group/path',
-          ...initialGetters,
-        },
-        state: {
-          ...initialState,
-        },
-        actions: actionSpies,
-      },
-    },
-  });
+Vue.use(Vuex);
 
 describe('TypeOfWorkCharts', () => {
-  function createComponent({ stubs = {}, initialGetters, initialState } = {}) {
-    return shallowMount(TypeOfWorkCharts, {
-      localVue,
-      store: fakeStore({ initialGetters, initialState }),
+  let wrapper;
+
+  const createStore = (state, rootGetters) =>
+    new Vuex.Store({
+      state: {
+        namespace: {
+          name: 'Gitlab Org',
+        },
+        createdAfter: new Date('2019-12-11'),
+        createdBefore: new Date('2020-01-10'),
+      },
+      getters: {
+        selectedProjectIds: () => [],
+        ...rootGetters,
+      },
+      modules: {
+        typeOfWork: {
+          ...typeOfWorkModule,
+          state: {
+            subject: TASKS_BY_TYPE_SUBJECT_ISSUE,
+            ...typeOfWorkModule.state,
+            ...state,
+          },
+          getters: {
+            ...typeOfWorkModule.getters,
+            selectedLabelNames: () => groupLabelNames,
+          },
+        },
+      },
+    });
+
+  const createWrapper = ({ state = {}, rootGetters = {}, props = {} } = {}) => {
+    wrapper = shallowMount(TypeOfWorkCharts, {
+      store: createStore(state, rootGetters),
       stubs: {
         TasksByTypeChart: true,
         TasksByTypeFilters: true,
-        ...stubs,
+      },
+      propsData: {
+        chartData: tasksByTypeData,
+        ...props,
       },
     });
-  }
 
-  let wrapper = null;
+    return waitForPromises();
+  };
 
-  const findSubjectFilters = (_wrapper) => _wrapper.findComponent(TasksByTypeFilters);
-  const findTasksByTypeChart = (_wrapper) => _wrapper.findComponent(TasksByTypeChart);
-  const findLoader = (_wrapper) => _wrapper.findComponent(ChartSkeletonLoader);
-  const selectedFilterText =
-    "Type of work Showing data for group 'Gitlab Org' from Dec 11, 2019 to Jan 10, 2020";
-
-  afterEach(() => {
-    wrapper.destroy();
-  });
+  const findSubjectFilters = () => wrapper.findComponent(TasksByTypeFilters);
+  const findTasksByTypeChart = () => wrapper.findComponent(TasksByTypeChart);
+  const findNoDataAvailableState = () => wrapper.findComponent(NoDataAvailableState);
 
   describe('with data', () => {
     beforeEach(() => {
-      wrapper = createComponent();
+      createWrapper();
     });
 
     it('renders the task by type chart', () => {
-      expect(findTasksByTypeChart(wrapper).exists()).toBe(true);
+      expect(findTasksByTypeChart().props()).toEqual({
+        data: tasksByTypeData.data,
+        groupBy: tasksByTypeData.groupBy,
+      });
     });
 
     it('renders a description of the current filters', () => {
-      expect(wrapper.text()).toContain(selectedFilterText);
+      expect(wrapper.text()).toContain(
+        "Shows issues and 3 labels for group 'Gitlab Org' from Dec 11, 2019 to Jan 10, 2020",
+      );
     });
 
-    it('does not render the loading icon', () => {
-      expect(findLoader(wrapper).exists()).toBe(false);
+    it('renders the subject filters', () => {
+      expect(findSubjectFilters().props()).toEqual(
+        expect.objectContaining({
+          selectedLabelNames: groupLabelNames,
+          subjectFilter: TASKS_BY_TYPE_SUBJECT_ISSUE,
+        }),
+      );
+    });
+
+    it('emits the update-filter when a filter is selected', () => {
+      const payload = {
+        filter: TASKS_BY_TYPE_FILTERS.SUBJECT,
+        value: TASKS_BY_TYPE_SUBJECT_MERGE_REQUEST,
+      };
+
+      findSubjectFilters().vm.$emit('update-filter', payload);
+
+      expect(wrapper.emitted('update-filter')[0][0]).toEqual(payload);
+    });
+  });
+
+  describe('with selected projects', () => {
+    it('renders multiple selected project counts', () => {
+      createWrapper({ rootGetters: { selectedProjectIds: () => [1, 2] } });
+
+      expect(wrapper.text()).toContain(
+        "Shows issues and 3 labels for group 'Gitlab Org' and 2 projects from Dec 11, 2019 to Jan 10, 2020",
+      );
+    });
+
+    it('renders one selected project count', () => {
+      createWrapper({ rootGetters: { selectedProjectIds: () => [1] } });
+
+      expect(wrapper.text()).toContain(
+        "Shows issues and 3 labels for group 'Gitlab Org' and 1 project from Dec 11, 2019 to Jan 10, 2020",
+      );
     });
   });
 
   describe('with no data', () => {
     beforeEach(() => {
-      wrapper = createComponent({
-        initialGetters: {
-          tasksByTypeChartData: () => ({ groupBy: [], data: [] }),
-        },
-      });
+      createWrapper({ props: { chartData: { data: [] } } });
     });
 
     it('does not renders the task by type chart', () => {
-      expect(findTasksByTypeChart(wrapper).exists()).toBe(false);
+      expect(findTasksByTypeChart().exists()).toBe(false);
     });
 
     it('renders the no data available message', () => {
-      expect(wrapper.text()).toContain('There is no data available. Please change your selection.');
-    });
-  });
-
-  describe('when a filter is selected', () => {
-    const payload = {
-      filter: TASKS_BY_TYPE_FILTERS.SUBJECT,
-      value: TASKS_BY_TYPE_SUBJECT_MERGE_REQUEST,
-    };
-
-    beforeEach(() => {
-      wrapper = createComponent();
-      findSubjectFilters(wrapper).vm.$emit('update-filter', payload);
-      return wrapper.vm.$nextTick();
-    });
-
-    it('calls the setTasksByTypeFilters method', () => {
-      expect(actionSpies.setTasksByTypeFilters).toHaveBeenCalledWith(expect.any(Object), payload);
-    });
-  });
-
-  describe.each`
-    stateKey                                | value
-    ${'isLoadingTasksByTypeChart'}          | ${true}
-    ${'isLoadingTasksByTypeChartTopLabels'} | ${true}
-  `('when $stateKey=$value', ({ stateKey, value }) => {
-    beforeEach(() => {
-      wrapper = createComponent({ initialState: { [stateKey]: value } });
-    });
-
-    it('renders loading icon', () => {
-      expect(findLoader(wrapper).exists()).toBe(true);
+      expect(findNoDataAvailableState().exists()).toBe(true);
     });
   });
 });

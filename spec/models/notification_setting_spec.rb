@@ -5,6 +5,12 @@ require 'spec_helper'
 RSpec.describe NotificationSetting do
   it_behaves_like 'having unique enum values'
 
+  describe 'default values' do
+    subject(:notification_setting) { build(:notification_setting) }
+
+    it { expect(notification_setting.level).to eq('global') }
+  end
+
   describe "Associations" do
     it { is_expected.to belong_to(:user) }
     it { is_expected.to belong_to(:source) }
@@ -36,7 +42,7 @@ RSpec.describe NotificationSetting do
         notification_setting.merge_merge_request = "t"
         notification_setting.close_merge_request = "nil"
         notification_setting.reopen_merge_request = "false"
-        notification_setting.save
+        notification_setting.save!
       end
 
       it "parses boolean before saving" do
@@ -52,12 +58,12 @@ RSpec.describe NotificationSetting do
     context 'notification_email' do
       let_it_be(:user) { create(:user) }
 
-      subject { described_class.new(source_id: 1, source_type: 'Project', user_id: user.id) }
+      subject { build(:notification_setting, user_id: user.id) }
 
       it 'allows to change email to verified one' do
         email = create(:email, :confirmed, user: user)
 
-        subject.update(notification_email: email.email)
+        subject.notification_email = email.email
 
         expect(subject).to be_valid
       end
@@ -65,13 +71,13 @@ RSpec.describe NotificationSetting do
       it 'does not allow to change email to not verified one' do
         email = create(:email, user: user)
 
-        subject.update(notification_email: email.email)
+        subject.notification_email = email.email
 
         expect(subject).to be_invalid
       end
 
       it 'allows to change email to empty one' do
-        subject.update(notification_email: '')
+        subject.notification_email = ''
 
         expect(subject).to be_valid
       end
@@ -85,7 +91,7 @@ RSpec.describe NotificationSetting do
       1.upto(4) do |i|
         setting = create(:notification_setting, user: user)
 
-        setting.project.update(pending_delete: true) if i.even?
+        setting.project.update!(pending_delete: true) if i.even?
       end
     end
 
@@ -161,6 +167,24 @@ RSpec.describe NotificationSetting do
     end
   end
 
+  describe '.reset_email_for_user!' do
+    subject { described_class.reset_email_for_user!(email_1) }
+
+    let_it_be(:user) { create(:user) }
+    let_it_be(:email_1) { create(:email, :confirmed, user: user) }
+    let_it_be(:email_2) { create(:email, :confirmed, user: user) }
+    let(:notification_setting_1) { create(:notification_setting, notification_email: email_1.email, user: user) }
+    let(:notification_setting_2) { create(:notification_setting, notification_email: email_2.email, user: user) }
+
+    it 'replaces given email with nil' do
+      expect { subject }.to change { notification_setting_1.reload.notification_email }.from(email_1.email).to(nil)
+    end
+
+    it 'does not replace other emails' do
+      expect { subject }.not_to change { notification_setting_2.reload.notification_email }
+    end
+  end
+
   describe '.email_events' do
     subject { described_class.email_events }
 
@@ -187,7 +211,11 @@ RSpec.describe NotificationSetting do
     end
 
     it 'includes EXCLUDED_WATCHER_EVENTS' do
-      expect(subject).to include(*described_class::EXCLUDED_WATCHER_EVENTS)
+      expect(subject).to include(
+        :push_to_merge_request,
+        :issue_due,
+        :success_pipeline
+      )
     end
   end
 
@@ -214,5 +242,12 @@ RSpec.describe NotificationSetting do
     subject(:ordered_records) { described_class.where(id: ids, source: project).order_by_id_asc }
 
     it { is_expected.to eq([notification_setting_1, notification_setting_3]) }
+  end
+
+  context 'with loose foreign key on notification_settings.user_id' do
+    it_behaves_like 'cleanup by a loose foreign key' do
+      let_it_be(:parent) { create(:user) }
+      let_it_be(:model) { create(:notification_setting, user: parent) }
+    end
   end
 end

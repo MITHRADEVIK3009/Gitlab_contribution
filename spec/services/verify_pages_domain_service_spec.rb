@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe VerifyPagesDomainService do
+RSpec.describe VerifyPagesDomainService, feature_category: :pages do
   using RSpec::Parameterized::TableSyntax
   include EmailHelpers
 
@@ -269,56 +269,6 @@ RSpec.describe VerifyPagesDomainService do
       end
     end
 
-    context 'pages configuration updates' do
-      context 'enabling a disabled domain' do
-        let(:domain) { create(:pages_domain, :disabled) }
-
-        it 'schedules an update' do
-          stub_resolver(domain.domain => domain.verification_code)
-
-          expect(domain).to receive(:update_daemon)
-
-          service.execute
-        end
-      end
-
-      context 'verifying an enabled domain' do
-        let(:domain) { create(:pages_domain) }
-
-        it 'schedules an update' do
-          stub_resolver(domain.domain => domain.verification_code)
-
-          expect(domain).not_to receive(:update_daemon)
-
-          service.execute
-        end
-      end
-
-      context 'disabling an expired domain' do
-        let(:domain) { create(:pages_domain, :expired) }
-
-        it 'schedules an update' do
-          stub_resolver
-
-          expect(domain).to receive(:update_daemon)
-
-          service.execute
-        end
-      end
-
-      context 'failing to verify a disabled domain' do
-        let(:domain) { create(:pages_domain, :disabled) }
-
-        it 'does not schedule an update' do
-          stub_resolver
-
-          expect(domain).not_to receive(:update_daemon)
-
-          service.execute
-        end
-      end
-    end
-
     context 'no verification code' do
       let(:domain) { create(:pages_domain) }
 
@@ -361,20 +311,5 @@ RSpec.describe VerifyPagesDomainService do
 
   def disallow_resolver!
     expect(Resolv::DNS).not_to receive(:open)
-  end
-
-  def stub_resolver(stubbed_lookups = {})
-    resolver = instance_double('Resolv::DNS')
-    allow(resolver).to receive(:timeouts=)
-
-    expect(Resolv::DNS).to receive(:open).and_yield(resolver)
-
-    allow(resolver).to receive(:getresources) { [] }
-    stubbed_lookups.each do |domain, records|
-      records = Array(records).map { |txt| Resolv::DNS::Resource::IN::TXT.new(txt) }
-      allow(resolver).to receive(:getresources).with(domain, Resolv::DNS::Resource::IN::TXT) { records }
-    end
-
-    resolver
   end
 end

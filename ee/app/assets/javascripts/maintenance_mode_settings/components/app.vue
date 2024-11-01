@@ -1,5 +1,6 @@
 <script>
 import { GlForm, GlToggle, GlFormGroup, GlFormTextarea, GlButton, GlLoadingIcon } from '@gitlab/ui';
+// eslint-disable-next-line no-restricted-imports
 import { mapActions, mapState } from 'vuex';
 import { __ } from '~/locale';
 import { mapComputed } from '~/vuex_shared/bindings';
@@ -9,12 +10,11 @@ export default {
   i18n: {
     toggleLabel: __('Enable maintenance mode'),
     toggleHelpText: __(
-      'Non-admin users can sign in with read-only access and make read-only API requests.',
+      'Non-admin users are restricted to read-only access, in both GitLab UI and API.',
     ),
-    bannerMessagePlaceholder: __(
-      'GitLab is undergoing maintenance and is operating in a read-only mode.',
-    ),
+    bannerMessagePlaceholder: __('GitLab is undergoing maintenance'),
     buttonText: __('Save changes'),
+    bannerLabel: __('Banner message'),
   },
   components: {
     GlForm,
@@ -40,7 +40,7 @@ export default {
   <section>
     <gl-loading-icon v-if="loading" size="xl" />
     <gl-form v-else @submit.prevent="updateMaintenanceModeSettings">
-      <div class="gl-display-flex gl-align-items-center gl-mb-4">
+      <div class="gl-mb-4 gl-flex gl-items-center">
         <gl-toggle
           v-model="maintenanceEnabled"
           :label="$options.i18n.toggleLabel"
@@ -53,14 +53,15 @@ export default {
           </p>
         </div>
       </div>
-      <gl-form-group label="Banner Message" label-for="maintenanceBannerMessage">
+      <gl-form-group :label="$options.i18n.bannerLabel" label-for="maintenanceBannerMessage">
         <gl-form-textarea
           id="maintenanceBannerMessage"
           v-model="bannerMessage"
           :placeholder="$options.i18n.bannerMessagePlaceholder"
+          no-resize
         />
       </gl-form-group>
-      <gl-button variant="success" type="submit">{{ $options.i18n.buttonText }}</gl-button>
+      <gl-button variant="confirm" type="submit">{{ $options.i18n.buttonText }}</gl-button>
     </gl-form>
   </section>
 </template>

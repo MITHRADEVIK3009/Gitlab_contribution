@@ -2,99 +2,131 @@
 
 require 'spec_helper'
 
-RSpec.describe PagesDomain do
+RSpec.describe PagesDomain, feature_category: :pages do
   using RSpec::Parameterized::TableSyntax
 
   subject(:pages_domain) { described_class.new }
 
   describe 'associations' do
     it { is_expected.to belong_to(:project) }
-    it { is_expected.to have_many(:serverless_domain_clusters) }
   end
 
   describe '.for_project' do
     it 'returns domains assigned to project' do
-      domain = create(:pages_domain, :with_project)
+      domain = create(:pages_domain)
       create(:pages_domain) # unrelated domain
 
       expect(described_class.for_project(domain.project)).to eq([domain])
     end
   end
 
-  describe 'validate domain' do
+  describe '.verified' do
+    let!(:verified) { create(:pages_domain) }
+    let!(:unverified) { create(:pages_domain, :unverified) }
+
+    it 'finds verified' do
+      expect(described_class.verified).to match_array(verified)
+    end
+  end
+
+  describe 'domain validations' do
     subject(:pages_domain) { build(:pages_domain, domain: domain) }
 
-    context 'is unique' do
+    context 'when the domain is unique' do
       let(:domain) { 'my.domain.com' }
 
       it { is_expected.to validate_uniqueness_of(:domain).case_insensitive }
     end
 
-    describe "hostname" do
-      {
-        'my.domain.com'    => true,
-        '123.456.789'      => true,
-        '0x12345.com'      => true,
-        '0123123'          => true,
-        '_foo.com'         => false,
-        'reserved.com'     => false,
-        'a.reserved.com'   => false,
-        nil                => false
-      }.each do |value, validity|
-        context "domain #{value.inspect} validity" do
-          before do
-            allow(Settings.pages).to receive(:host).and_return('reserved.com')
-          end
+    context "with different domain names" do
+      before do
+        allow(Settings.pages).to receive(:host).and_return('reserved.com')
+      end
 
-          let(:domain) { value }
+      where(:domain, :expected) do
+        'my.domain.com'    | true
+        '123.456.789'      | true
+        '0x12345.com'      | true
+        '0123123'          | true
+        'a-reserved.com'   | true
+        'a.b-reserved.com' | true
+        'reserved.com'     | true
 
-          it { expect(pages_domain.valid?).to eq(validity) }
-        end
+        '_foo.com'         | false
+        'a.reserved.com'   | false
+        'a.b.reserved.com' | false
+        nil                | false
+      end
+
+      with_them do
+        it { is_expected.to have_attributes(valid?: expected) }
       end
     end
 
     describe "HTTPS-only" do
-      using RSpec::Parameterized::TableSyntax
-
       let(:domain) { 'my.domain.com' }
 
-      let(:project) do
-        instance_double(Project, pages_https_only?: pages_https_only)
+      let(:pages_domain) do
+        build(:pages_domain, certificate: certificate, key: key, auto_ssl_enabled: auto_ssl_enabled)
       end
 
-      let(:pages_domain) do
-        build(:pages_domain, certificate: certificate, key: key,
-              auto_ssl_enabled: auto_ssl_enabled).tap do |pd|
-          allow(pd).to receive(:project).and_return(project)
-          pd.valid?
+      before do
+        allow(pages_domain.project)
+          .to receive(:can_create_custom_domains?)
+                .and_return(true)
+      end
+
+      context 'when project is set to use pages https only' do
+        before do
+          allow(pages_domain.project)
+            .to receive(:pages_https_only?)
+                  .and_return(true)
+        end
+
+        where(:certificate, :key, :auto_ssl_enabled, :errors_on) do
+          attributes = attributes_for(:pages_domain)
+          cert, key = attributes.fetch_values(:certificate, :key)
+
+          nil  | nil | false | %i[certificate key]
+          nil  | nil | true  | []
+          cert | nil | false | %i[key]
+          cert | nil | true  | %i[key]
+          nil  | key | false | %i[certificate key]
+          nil  | key | true  | %i[key]
+          cert | key | false | []
+          cert | key | true  | []
+        end
+
+        with_them do
+          it "is adds the expected errors" do
+            pages_domain.valid?
+
+            expect(pages_domain.errors.attribute_names).to eq errors_on
+          end
         end
       end
 
-      where(:pages_https_only, :certificate, :key, :auto_ssl_enabled, :errors_on) do
-        attributes = attributes_for(:pages_domain)
-        cert, key = attributes.fetch_values(:certificate, :key)
+      context 'when project is not set to https only' do
+        where(:certificate, :key, :auto_ssl_enabled, :errors_on) do
+          attributes = attributes_for(:pages_domain)
+          cert, key = attributes.fetch_values(:certificate, :key)
 
-        true  | nil  | nil | false | %i(certificate key)
-        true  | nil  | nil | true  | []
-        true  | cert | nil | false | %i(key)
-        true  | cert | nil | true  | %i(key)
-        true  | nil  | key | false | %i(certificate key)
-        true  | nil  | key | true  | %i(key)
-        true  | cert | key | false | []
-        true  | cert | key | true  | []
-        false | nil  | nil | false | []
-        false | nil  | nil | true  | []
-        false | cert | nil | false | %i(key)
-        false | cert | nil | true  | %i(key)
-        false | nil  | key | false | %i(key)
-        false | nil  | key | true  | %i(key)
-        false | cert | key | false | []
-        false | cert | key | true  | []
-      end
+          nil  | nil | false | []
+          nil  | nil | true  | []
+          cert | nil | false | %i[key]
+          cert | nil | true  | %i[key]
+          nil  | key | false | %i[key]
+          nil  | key | true  | %i[key]
+          cert | key | false | []
+          cert | key | true  | []
+        end
 
-      with_them do
-        it "is adds the expected errors" do
-          expect(pages_domain.errors.keys).to eq errors_on
+        with_them do
+          it "is adds the expected errors" do
+            pages_domain.valid?
+
+            expect(pages_domain.errors.attribute_names).to eq errors_on
+          end
         end
       end
     end
@@ -104,7 +136,7 @@ RSpec.describe PagesDomain do
     let(:domain) { build(:pages_domain) }
 
     it 'saves validity time' do
-      domain.save
+      domain.save!
 
       expect(domain.certificate_valid_not_before).to be_like_time(Time.zone.parse("2020-03-16 14:20:34 UTC"))
       expect(domain.certificate_valid_not_after).to be_like_time(Time.zone.parse("2220-01-28 14:20:34 UTC"))
@@ -114,7 +146,7 @@ RSpec.describe PagesDomain do
   describe 'validate certificate' do
     subject { domain }
 
-    context 'serverless domain' do
+    context 'for serverless domain' do
       it 'requires certificate and key to be present' do
         expect(build(:pages_domain, :without_certificate, :without_key, usage: :serverless)).not_to be_valid
         expect(build(:pages_domain, :without_certificate, usage: :serverless)).not_to be_valid
@@ -147,43 +179,39 @@ RSpec.describe PagesDomain do
     end
 
     context 'when certificate is expired' do
-      let(:domain) do
-        build(:pages_domain, :with_trusted_expired_chain)
-      end
+      let(:domain) { build(:pages_domain, :with_trusted_expired_chain) }
 
       context 'when certificate is being changed' do
         it "adds error to certificate" do
           domain.valid?
 
-          expect(domain.errors.keys).to contain_exactly(:key, :certificate)
+          expect(domain.errors.attribute_names).to contain_exactly(:key)
         end
       end
 
       context 'when certificate is already saved' do
         it "doesn't add error to certificate" do
-          domain.save(validate: false)
+          domain.save!(validate: false)
 
           domain.valid?
 
-          expect(domain.errors.keys).to contain_exactly(:key)
+          expect(domain.errors.attribute_names).to contain_exactly(:key)
         end
       end
     end
 
     context 'with ecdsa certificate' do
-      it "is valid" do
-        domain = build(:pages_domain, :ecdsa)
+      let(:domain) { build(:pages_domain, :ecdsa) }
 
-        expect(domain).to be_valid
-      end
+      it { is_expected.to be_valid }
 
       context 'when curve is set explicitly by parameters' do
+        let(:domain) { build(:pages_domain, :explicit_ecdsa) }
+
         it 'adds errors to private key' do
-          domain = build(:pages_domain, :explicit_ecdsa)
+          is_expected.to be_invalid
 
-          expect(domain).to be_invalid
-
-          expect(domain.errors[:key]).not_to be_empty
+          expect(domain.errors[:key]).to be_present
         end
       end
     end
@@ -191,19 +219,42 @@ RSpec.describe PagesDomain do
 
   describe 'validations' do
     it { is_expected.to validate_presence_of(:verification_code) }
+
+    context 'when validating max certificate key length' do
+      it 'validates the certificate key length' do
+        valid_domain = build(:pages_domain, :key_length_8192)
+        expect(valid_domain).to be_valid
+      end
+
+      context 'when the key has more than 8192 bytes' do
+        let(:domain) do
+          build(:pages_domain, :extra_long_key)
+        end
+
+        it 'adds a human readable error' do
+          expect(domain).to be_invalid
+          expect(domain.errors[:key]).to include('Certificate Key is too long. (Max 8192 bytes)')
+        end
+
+        it 'does not run SSL key verification' do
+          allow(domain).to receive(:validate_intermediates)
+
+          domain.valid?
+
+          expect(domain).not_to have_received(:validate_intermediates)
+        end
+      end
+    end
   end
 
   describe 'default values' do
-    it 'defaults wildcard to false' do
-      expect(subject.wildcard).to eq(false)
-    end
-
-    it 'defaults scope to project' do
-      expect(subject.scope).to eq('project')
-    end
-
-    it 'defaults usage to pages' do
-      expect(subject.usage).to eq('pages')
+    it do
+      is_expected.to have_attributes(
+        wildcard: false,
+        auto_ssl_enabled: false,
+        scope: 'project',
+        usage: 'pages'
+      )
     end
   end
 
@@ -211,7 +262,7 @@ RSpec.describe PagesDomain do
     subject { pages_domain.verification_code }
 
     it 'is set automatically with 128 bits of SecureRandom data' do
-      expect(SecureRandom).to receive(:hex).with(16) { 'verification code' }
+      expect(SecureRandom).to receive(:hex).with(16).and_return('verification code')
 
       is_expected.to eq('verification code')
     end
@@ -263,8 +314,8 @@ RSpec.describe PagesDomain do
     end
   end
 
-  describe '#has_intermediates?' do
-    subject { domain.has_intermediates? }
+  describe '#has_valid_intermediates?' do
+    subject { domain.has_valid_intermediates? }
 
     context 'for self signed' do
       let(:domain) { build(:pages_domain) }
@@ -284,6 +335,14 @@ RSpec.describe PagesDomain do
       # It will be if ca-certificates is installed on Debian/Ubuntu/Alpine
 
       let(:domain) { build(:pages_domain, :with_trusted_chain) }
+
+      it { is_expected.to be_truthy }
+    end
+
+    context 'for chain with unknown root CA' do
+      # In cases where users use an origin certificate the CA does not necessarily need to be in
+      # the trust store, eg. in the case of Cloudflare Origin Certs.
+      let(:domain) { build(:pages_domain, :with_untrusted_root_ca_in_chain) }
 
       it { is_expected.to be_truthy }
     end
@@ -336,146 +395,19 @@ RSpec.describe PagesDomain do
     end
   end
 
-  describe '#update_daemon' do
-    let_it_be(:project) { create(:project).tap(&:mark_pages_as_deployed) }
-
-    context 'when usage is serverless' do
-      it 'does not call the UpdatePagesConfigurationService' do
-        expect(PagesUpdateConfigurationWorker).not_to receive(:perform_async)
-
-        create(:pages_domain, usage: :serverless)
-      end
-    end
-
-    it 'runs when the domain is created' do
-      domain = build(:pages_domain)
-
-      expect(domain).to receive(:update_daemon)
-
-      domain.save!
-    end
-
-    it 'runs when the domain is destroyed' do
-      domain = create(:pages_domain)
-
-      expect(domain).to receive(:update_daemon)
-
-      domain.destroy!
-    end
-
-    it "schedules a PagesUpdateConfigurationWorker" do
-      expect(PagesUpdateConfigurationWorker).to receive(:perform_async).with(project.id)
-
-      create(:pages_domain, project: project)
-    end
-
-    context "when the pages aren't deployed" do
-      let_it_be(:project) { create(:project).tap(&:mark_pages_as_not_deployed) }
-
-      it "does not schedule a PagesUpdateConfigurationWorker" do
-        expect(PagesUpdateConfigurationWorker).not_to receive(:perform_async).with(project.id)
-
-        create(:pages_domain, project: project)
-      end
-    end
-
-    context 'configuration updates when attributes change' do
-      let_it_be(:project1) { create(:project) }
-      let_it_be(:project2) { create(:project) }
-      let_it_be(:domain) { create(:pages_domain) }
-
-      where(:attribute, :old_value, :new_value, :update_expected) do
-        now = Time.current
-        future = now + 1.day
-
-        :project | nil       | :project1 | true
-        :project | :project1 | :project1 | false
-        :project | :project1 | :project2 | true
-        :project | :project1 | nil       | true
-
-        # domain can't be set to nil
-        :domain | 'a.com' | 'a.com' | false
-        :domain | 'a.com' | 'b.com' | true
-
-        # verification_code can't be set to nil
-        :verification_code | 'foo' | 'foo'  | false
-        :verification_code | 'foo' | 'bar'  | false
-
-        :verified_at | nil | now    | false
-        :verified_at | now | now    | false
-        :verified_at | now | future | false
-        :verified_at | now | nil    | false
-
-        :enabled_until | nil | now    | true
-        :enabled_until | now | now    | false
-        :enabled_until | now | future | false
-        :enabled_until | now | nil    | true
-      end
-
-      with_them do
-        it 'runs if a relevant attribute has changed' do
-          a = old_value.is_a?(Symbol) ? send(old_value) : old_value
-          b = new_value.is_a?(Symbol) ? send(new_value) : new_value
-
-          domain.update!(attribute => a)
-
-          if update_expected
-            expect(domain).to receive(:update_daemon)
-          else
-            expect(domain).not_to receive(:update_daemon)
-          end
-
-          domain.update!(attribute => b)
-        end
-      end
-
-      context 'TLS configuration' do
-        let_it_be(:domain_without_tls) { create(:pages_domain, :without_certificate, :without_key) }
-        let_it_be(:domain) { create(:pages_domain) }
-
-        let(:cert1) { domain.certificate }
-        let(:cert2) { cert1 + ' ' }
-        let(:key1) { domain.key }
-        let(:key2) { key1 + ' ' }
-
-        it 'updates when added' do
-          expect(domain_without_tls).to receive(:update_daemon)
-
-          domain_without_tls.update!(key: key1, certificate: cert1)
-        end
-
-        it 'updates when changed' do
-          expect(domain).to receive(:update_daemon)
-
-          domain.update!(key: key2, certificate: cert2)
-        end
-
-        it 'updates when removed' do
-          expect(domain).to receive(:update_daemon)
-
-          domain.update!(key: nil, certificate: nil)
-        end
-      end
-    end
-  end
-
   describe '#user_provided_key' do
     subject { domain.user_provided_key }
 
     context 'when certificate is provided by user' do
       let(:domain) { create(:pages_domain) }
 
-      it 'returns key' do
-        is_expected.to eq(domain.key)
-      end
+      it { is_expected.to eq domain.key }
     end
 
     context 'when certificate is provided by gitlab' do
       let(:domain) { create(:pages_domain, :letsencrypt) }
 
-      it 'returns nil' do
-        is_expected.to be_nil
-      end
+      it { is_expected.to be_nil }
     end
   end
 
@@ -485,24 +417,18 @@ RSpec.describe PagesDomain do
     context 'when certificate is provided by user' do
       let(:domain) { create(:pages_domain) }
 
-      it 'returns key' do
-        is_expected.to eq(domain.certificate)
-      end
+      it { is_expected.to eq domain.certificate }
     end
 
     context 'when certificate is provided by gitlab' do
       let(:domain) { create(:pages_domain, :letsencrypt) }
 
-      it 'returns nil' do
-        is_expected.to be_nil
-      end
+      it { is_expected.to be_nil }
     end
   end
 
   shared_examples 'certificate setter' do |attribute, setter_name, old_certificate_source, new_certificate_source|
-    let(:domain) do
-      create(:pages_domain, certificate_source: old_certificate_source)
-    end
+    let(:domain) { create(:pages_domain, certificate_source: old_certificate_source) }
 
     let(:old_value) { domain.public_send(attribute) }
 
@@ -512,15 +438,13 @@ RSpec.describe PagesDomain do
       let(:new_value) { 'new_value' }
 
       it "assignes new value to #{attribute}" do
-        expect do
-          subject
-        end.to change { domain.public_send(attribute) }.from(old_value).to('new_value')
+        expect { subject }
+          .to change { domain.public_send(attribute) }.from(old_value).to('new_value')
       end
 
       it 'changes certificate source' do
-        expect do
-          subject
-        end.to change { domain.certificate_source }.from(old_certificate_source).to(new_certificate_source)
+        expect { subject }
+          .to change { domain.certificate_source }.from(old_certificate_source).to(new_certificate_source)
       end
     end
 
@@ -536,23 +460,27 @@ RSpec.describe PagesDomain do
   end
 
   describe '#user_provided_key=' do
-    include_examples('certificate setter', 'key', 'user_provided_key=',
-                     'gitlab_provided', 'user_provided')
+    include_examples(
+      'certificate setter', 'key', 'user_provided_key=', 'gitlab_provided', 'user_provided'
+    )
   end
 
   describe '#gitlab_provided_key=' do
-    include_examples('certificate setter', 'key', 'gitlab_provided_key=',
-                     'user_provided', 'gitlab_provided')
+    include_examples(
+      'certificate setter', 'key', 'gitlab_provided_key=', 'user_provided', 'gitlab_provided'
+    )
   end
 
   describe '#user_provided_certificate=' do
-    include_examples('certificate setter', 'certificate', 'user_provided_certificate=',
-                     'gitlab_provided', 'user_provided')
+    include_examples(
+      'certificate setter', 'certificate', 'user_provided_certificate=', 'gitlab_provided', 'user_provided'
+    )
   end
 
   describe '#gitlab_provided_certificate=' do
-    include_examples('certificate setter', 'certificate', 'gitlab_provided_certificate=',
-                     'user_provided', 'gitlab_provided')
+    include_examples(
+      'certificate setter', 'certificate', 'gitlab_provided_certificate=', 'user_provided', 'gitlab_provided'
+    )
   end
 
   describe '#save' do
@@ -560,15 +488,11 @@ RSpec.describe PagesDomain do
       let(:domain) { create(:pages_domain, auto_ssl_enabled: true, auto_ssl_failed: true) }
 
       it 'clears failure if auto ssl is disabled' do
-        expect do
-          domain.update!(auto_ssl_enabled: false)
-        end.to change { domain.auto_ssl_failed }.from(true).to(false)
+        expect { domain.update!(auto_ssl_enabled: false) }.to change { domain.auto_ssl_failed }.from(true).to(false)
       end
 
       it 'does not clear failure on unrelated updates' do
-        expect do
-          domain.update!(verified_at: Time.current)
-        end.not_to change { domain.auto_ssl_failed }.from(true)
+        expect { domain.update!(verified_at: Time.current) }.not_to change { domain.auto_ssl_failed }.from(true)
       end
     end
   end
@@ -602,24 +526,16 @@ RSpec.describe PagesDomain do
   end
 
   describe '.instance_serverless' do
+    let_it_be(:domain_1) { create(:pages_domain, wildcard: true) }
+    let_it_be(:domain_2) { create(:pages_domain, :instance_serverless) }
+    let_it_be(:domain_3) { create(:pages_domain, scope: :instance) }
+    let_it_be(:domain_4) { create(:pages_domain, :instance_serverless) }
+    let_it_be(:domain_5) { create(:pages_domain, usage: :serverless) }
+
     subject { described_class.instance_serverless }
 
-    before do
-      create(:pages_domain, wildcard: true)
-      create(:pages_domain, :instance_serverless)
-      create(:pages_domain, scope: :instance)
-      create(:pages_domain, :instance_serverless)
-      create(:pages_domain, usage: :serverless)
-    end
-
     it 'returns domains that are wildcard, instance-level, and serverless' do
-      expect(subject.length).to eq(2)
-
-      subject.each do |domain|
-        expect(domain.wildcard).to eq(true)
-        expect(domain.usage).to eq('serverless')
-        expect(domain.scope).to eq('instance')
-      end
+      is_expected.to match_array [domain_2, domain_4]
     end
   end
 
@@ -654,34 +570,37 @@ RSpec.describe PagesDomain do
     end
   end
 
-  describe '#pages_virtual_domain' do
-    let(:project) { create(:project) }
-    let(:pages_domain) { create(:pages_domain, project: project) }
+  describe '#validate_custom_domain_count_per_project' do
+    let_it_be(:project) { create(:project) }
 
-    context 'when there are no pages deployed for the project' do
-      it 'returns nil' do
-        expect(pages_domain.pages_virtual_domain).to be_nil
+    context 'when max custom domain setting is set to 0' do
+      it 'returns without an error' do
+        pages_domain = create(:pages_domain, project: project)
+
+        expect(pages_domain).to be_valid
       end
     end
 
-    it 'returns the virual domain when there are pages deployed for the project' do
-      project.mark_pages_as_deployed
-      project.update_pages_deployment!(create(:pages_deployment, project: project))
+    context 'when max custom domain setting is not set to 0' do
+      it 'returns with an error for extra domains' do
+        Gitlab::CurrentSettings.update!(max_pages_custom_domains_per_project: 1)
 
-      expect(Pages::VirtualDomain).to receive(:new).with([project], domain: pages_domain).and_call_original
+        pages_domain = create(:pages_domain, project: project)
+        expect(pages_domain).to be_valid
 
-      virtual_domain = pages_domain.pages_virtual_domain
-
-      expect(virtual_domain).to be_an_instance_of(Pages::VirtualDomain)
-      expect(virtual_domain.lookup_paths).not_to be_empty
+        pages_domain = build(:pages_domain, project: project)
+        expect(pages_domain).not_to be_valid
+        expect(pages_domain.errors.full_messages)
+          .to contain_exactly('This project reached the limit of custom domains. (Max 1)')
+      end
     end
   end
 
   describe '.find_by_domain_case_insensitive' do
-    it 'lookup is case-insensitive' do
-      pages_domain = create(:pages_domain, domain: "Pages.IO")
+    let_it_be(:pages_domain) { create(:pages_domain, domain: "Pages.IO") }
 
-      expect(PagesDomain.find_by_domain_case_insensitive('pages.io')).to eq(pages_domain)
+    it 'lookup is case-insensitive' do
+      expect(described_class.find_by_domain_case_insensitive('pages.io')).to eq pages_domain
     end
   end
 end

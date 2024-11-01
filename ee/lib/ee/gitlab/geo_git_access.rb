@@ -17,7 +17,19 @@ module EE
           'action' => 'geo_proxy_to_primary',
           'data' => {
             'api_endpoints' => custom_action_api_endpoints_for(cmd),
-            'primary_repo' => primary_http_repo_url
+            'primary_repo' => primary_http_repo_internal_url,
+            'geo_proxy_direct_to_primary' => true,
+            'geo_proxy_fetch_direct_to_primary' => true,
+            'geo_proxy_fetch_direct_to_primary_with_options' => ::Feature.enabled?(
+              :geo_proxy_fetch_direct_to_primary_with_options
+            ),
+            'geo_proxy_fetch_ssh_direct_to_primary' => ::Feature.enabled?(
+              :geo_proxy_fetch_ssh_to_primary
+            ),
+            'geo_proxy_push_ssh_direct_to_primary' => ::Feature.enabled?(
+              :geo_proxy_push_ssh_to_primary
+            ),
+            'request_headers' => proxy_direct_to_primary_headers
           }
         }
 
@@ -28,13 +40,54 @@ module EE
         return unless ::Gitlab::Database.read_only?
         return unless ::Gitlab::Geo.secondary_with_primary?
 
-        receive_pack? || upload_pack_and_not_replicated?
+        receive_pack? || upload_pack_and_out_of_date?
       end
 
-      def upload_pack_and_not_replicated?
+      def upload_pack_and_out_of_date?
         return false unless project
 
-        upload_pack? && !::Geo::ProjectRegistry.repository_replicated_for?(project.id)
+        upload_pack? && geo_repository_out_of_date?(project)
+      end
+
+      def geo_repository_out_of_date?(project)
+        ::Geo::ProjectRepositoryRegistry.repository_out_of_date?(project.id)
+      end
+
+      def proxy_direct_to_primary_headers
+        proxy_direct_to_primary_base_request.headers
+      end
+
+      def proxy_direct_to_primary_base_request
+        ::Gitlab::Geo::BaseRequest.new({
+          scope: auth_scope,
+          gl_id: actor_gl_id
+        })
+      end
+
+      # @param [User, Key] actor a user or key which responds to `id`
+      def actor_gl_id
+        "#{actor_gl_id_prefix}-#{actor.id}"
+      end
+
+      def actor_gl_id_prefix
+        if key?
+          'key'
+        elsif actor.is_a?(User)
+          'user'
+        elsif geo?
+          raise ::Gitlab::GitAccess::ForbiddenError,
+            "Unexpected actor :geo. Secondary sites don't receive Git requests from other Geo sites."
+        elsif ci?
+          raise ::Gitlab::GitAccess::ForbiddenError,
+            'Unexpected actor :ci. CI requests use Git over HTTP.'
+        else
+          raise ::Gitlab::GitAccess::ForbiddenError,
+            'Unknown type of actor'
+        end
+      end
+
+      def auth_scope
+        URI.parse(primary_http_repo_internal_url).path.gsub(%r{^/|\.git$}, '')
       end
 
       def messages
@@ -46,8 +99,8 @@ module EE
         messages + ['', lag_message]
       end
 
-      def primary_http_repo_url
-        geo_primary_http_url_to_repo(container)
+      def primary_http_repo_internal_url
+        geo_primary_http_internal_url_to_repo(container)
       end
 
       def primary_ssh_url_to_repo
@@ -55,7 +108,8 @@ module EE
       end
 
       def current_replication_lag_message
-        return if ::Gitlab::Database.read_write? || current_replication_lag == 0
+        return unless ::Gitlab::Geo.secondary?
+        return if current_replication_lag.nil? || current_replication_lag == 0
 
         "Current replication lag: #{current_replication_lag} seconds"
       end
@@ -70,8 +124,8 @@ module EE
 
       def custom_action_pull_api_endpoints
         [
-         api_v4_geo_proxy_git_ssh_info_refs_upload_pack_path,
-         api_v4_geo_proxy_git_ssh_upload_pack_path
+          api_v4_geo_proxy_git_ssh_info_refs_upload_pack_path,
+          api_v4_geo_proxy_git_ssh_upload_pack_path
         ]
       end
 

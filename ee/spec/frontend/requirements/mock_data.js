@@ -1,6 +1,13 @@
 import StatusToken from 'ee/requirements/components/tokens/status_token.vue';
-import { OPERATOR_IS_ONLY } from '~/vue_shared/components/filtered_search_bar/constants';
-import AuthorToken from '~/vue_shared/components/filtered_search_bar/tokens/author_token.vue';
+import {
+  FILTERED_SEARCH_TERM,
+  OPERATORS_IS,
+  TOKEN_TITLE_AUTHOR,
+  TOKEN_TITLE_STATUS,
+  TOKEN_TYPE_AUTHOR,
+  TOKEN_TYPE_STATUS,
+} from '~/vue_shared/components/filtered_search_bar/constants';
+import UserToken from '~/vue_shared/components/filtered_search_bar/tokens/user_token.vue';
 
 export const mockUserPermissions = {
   updateRequirement: true,
@@ -8,10 +15,12 @@ export const mockUserPermissions = {
 };
 
 export const mockAuthor = {
+  id: 'user-1',
   name: 'Administrator',
   username: 'root',
   avatarUrl: 'https://www.gravatar.com/avatar/e64c7d89f26bd1972efa854d13d7dd61?s=80&d=identicon',
   webUrl: 'http://0.0.0.0:3000/root',
+  webPath: '/root',
 };
 
 export const mockTestReport = {
@@ -36,6 +45,7 @@ export const mockTestReportMissing = {
 };
 
 export const requirement1 = {
+  id: 'req-1',
   iid: '1',
   title: 'Virtutis, magnitudinis animi, patientiae, fortitudinis fomentis dolor mitigari solet.',
   titleHtml:
@@ -53,9 +63,11 @@ export const requirement1 = {
   testReports: {
     nodes: [mockTestReport],
   },
+  workItemIid: '1',
 };
 
 export const requirement2 = {
+  id: 'req-2',
   iid: '2',
   title: 'Est autem officium, quod ita factum est, ut eius facti probabilis ratio reddi possit.',
   titleHtml:
@@ -73,9 +85,11 @@ export const requirement2 = {
   testReports: {
     nodes: [mockTestReport],
   },
+  workItemIid: '2',
 };
 
 export const requirement3 = {
+  id: 'req-3',
   iid: '3',
   title: 'Non modo carum sibi quemque, verum etiam vehementer carum esse',
   titleHtml: 'Non modo carum sibi quemque, verum etiam vehementer carum esse',
@@ -92,9 +106,11 @@ export const requirement3 = {
   testReports: {
     nodes: [mockTestReport],
   },
+  workItemIid: '3',
 };
 
 export const requirementArchived = {
+  id: 'req-arch',
   iid: '23',
   title: 'Cuius quidem, quoniam Stoicus fuit',
   titleHtml: 'Cuius quidem, quoniam Stoicus fuit',
@@ -111,6 +127,7 @@ export const requirementArchived = {
   testReports: {
     nodes: [mockTestReport],
   },
+  workItemIid: '23',
 };
 
 export const mockRequirementsOpen = [requirement1, requirement2, requirement3];
@@ -125,55 +142,52 @@ export const mockRequirementsCount = {
   ALL: 4,
 };
 
-export const FilterState = {
-  opened: 'OPENED',
-  archived: 'ARCHIVED',
-  all: 'ALL',
-};
-
 export const mockPageInfo = {
+  __typename: 'PageInfo',
   startCursor: 'eyJpZCI6IjI1IiwiY3JlYXRlZF9hdCI6IjIwMjAtMDMtMzEgMTM6MzI6MTQgVVRDIn0',
   endCursor: 'eyJpZCI6IjIxIiwiY3JlYXRlZF9hdCI6IjIwMjAtMDMtMzEgMTM6MzE6MTUgVVRDIn0',
+  hasNextPage: true,
+  hasPreviousPage: false,
 };
 
 export const mockFilters = [
   {
-    type: 'author_username',
+    type: TOKEN_TYPE_AUTHOR,
     value: { data: 'root' },
   },
   {
-    type: 'author_username',
+    type: TOKEN_TYPE_AUTHOR,
     value: { data: 'john.doe' },
   },
   {
-    type: 'status',
+    type: TOKEN_TYPE_STATUS,
     value: { data: 'satisfied' },
   },
   {
-    type: 'filtered-search-term',
+    type: FILTERED_SEARCH_TERM,
     value: { data: 'foo' },
   },
 ];
 
 export const mockAuthorToken = {
-  type: 'author_username',
+  type: TOKEN_TYPE_AUTHOR,
   icon: 'user',
-  title: 'Author',
+  title: TOKEN_TITLE_AUTHOR,
   unique: false,
   symbol: '@',
-  token: AuthorToken,
-  operators: OPERATOR_IS_ONLY,
+  token: UserToken,
+  operators: OPERATORS_IS,
   fetchPath: 'gitlab-org/gitlab-shell',
-  fetchAuthors: expect.any(Function),
+  fetchUsers: expect.any(Function),
 };
 
 export const mockStatusToken = {
-  type: 'status',
+  type: TOKEN_TYPE_STATUS,
   icon: 'status',
-  title: 'Status',
+  title: TOKEN_TITLE_STATUS,
   unique: true,
   token: StatusToken,
-  operators: OPERATOR_IS_ONLY,
+  operators: OPERATORS_IS,
 };
 
 /*
@@ -189,6 +203,7 @@ export const mockInitialRequirementCounts = {
 export const mockProjectRequirementCounts = {
   data: {
     project: {
+      id: '1',
       requirementStatesCount: {
         opened: mockInitialRequirementCounts.OPENED,
         archived: mockInitialRequirementCounts.ARCHIVED,
@@ -222,6 +237,7 @@ export const mockEmptyTestReportConnection = {
 
 const projectRequirementBase = {
   __typename: 'Requirement',
+  id: 'req-2',
   iid: '1',
   title: 'Requirement 1',
   titleHtml: 'Requirement 1',
@@ -238,6 +254,7 @@ const projectRequirementBase = {
   author: {
     ...mockUser,
   },
+  workItemIid: '1',
 };
 
 export const mockProjectRequirementFailed = {
@@ -272,6 +289,28 @@ export const mockUpdateRequirementTitle = {
   },
 };
 
+export const mockExportRequirement = {
+  data: {
+    exportRequirements: {
+      errors: [],
+      __typename: 'ExportRequirements',
+    },
+  },
+};
+
+export const mockCreateRequirement = {
+  data: {
+    createRequirement: {
+      clientMutationId: '1',
+      errors: [],
+      requirement: {
+        id: '1',
+        iid: '1',
+      },
+    },
+  },
+};
+
 export const mockUpdateRequirementToFailed = {
   data: {
     updateRequirement: {
@@ -300,6 +339,7 @@ const mockRequirementConnection = {
 export const mockProjectRequirements = {
   data: {
     project: {
+      id: '1',
       requirements: {
         ...mockRequirementConnection,
         nodes: [{ ...mockProjectRequirementPassed }],

@@ -2,23 +2,23 @@
 
 require 'spec_helper'
 
-RSpec.describe 'CI shared runner settings' do
+RSpec.describe 'CI shared runner settings', feature_category: :fleet_visibility do
   include StubENV
 
   let(:admin) { create(:admin) }
-  let(:group) { create(:group, :with_build_minutes) }
+  let(:group) { create(:group, :with_ci_minutes, ci_minutes_limit: nil) }
   let!(:project) { create(:project, namespace: group, shared_runners_enabled: true) }
 
   before do
     stub_env('IN_MEMORY_APPLICATION_SETTINGS', 'false')
     sign_in(admin)
-    gitlab_enable_admin_mode_sign_in(admin)
+    enable_admin_mode!(admin)
   end
 
   context 'without global shared runners quota' do
     it 'displays ratio with global quota' do
       visit_admin_group_path
-      expect(page).to have_content("Pipeline minutes quota: 400 / Unlimited")
+      expect(page).to have_content("Compute quota: 400 / Unlimited")
       expect(page).to have_selector('.shared_runners_limit_disabled')
     end
   end
@@ -30,21 +30,21 @@ RSpec.describe 'CI shared runner settings' do
 
     it 'displays ratio with global quota' do
       visit_admin_group_path
-      expect(page).to have_content("Pipeline minutes quota: 400 / 500")
+      expect(page).to have_content("Compute quota: 400 / 500")
       expect(page).to have_selector('.shared_runners_limit_under_quota')
     end
 
     it 'displays new ratio with overridden group quota' do
       set_group_shared_runners_minutes 300
       visit_admin_group_path
-      expect(page).to have_content("Pipeline minutes quota: 400 / 300")
+      expect(page).to have_content("Compute quota: 400 / 300")
       expect(page).to have_selector('.shared_runners_limit_over_quota')
     end
 
     it 'displays unlimited ratio with overridden group quota' do
       set_group_shared_runners_minutes 0
       visit_admin_group_path
-      expect(page).to have_content("Pipeline minutes quota: 400 / Unlimited")
+      expect(page).to have_content("Compute quota: 400 / Unlimited")
       expect(page).to have_selector('.shared_runners_limit_disabled')
     end
   end
@@ -52,7 +52,7 @@ RSpec.describe 'CI shared runner settings' do
   def set_admin_shared_runners_minutes(limit)
     visit ci_cd_admin_application_settings_path
 
-    page.within('.as-ci-cd') do
+    within_testid('ci-cd-settings') do
       fill_in 'application_setting_shared_runners_minutes', with: limit
       click_on 'Save changes'
     end

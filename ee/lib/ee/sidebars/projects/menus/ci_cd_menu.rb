@@ -29,13 +29,14 @@ module EE
 
           def test_cases_menu_item
             if !context.project.licensed_feature_available?(:quality_management) ||
-              !can?(context.current_user, :read_issue, context.project)
+                !can?(context.current_user, :read_issue, context.project)
               return ::Sidebars::NilMenuItem.new(item_id: :test_cases)
             end
 
             ::Sidebars::MenuItem.new(
-              title: _('Test Cases'),
+              title: _('Test cases'),
               link: project_quality_test_cases_path(context.project),
+              super_sidebar_parent: ::Sidebars::Projects::SuperSidebarMenus::BuildMenu,
               container_html_options: { class: 'shortcuts-test-cases' },
               active_routes: { controller: :test_cases },
               item_id: :test_cases

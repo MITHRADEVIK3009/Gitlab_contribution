@@ -34,7 +34,7 @@ RSpec.describe ApprovalState do
   end
 
   let_it_be_with_refind(:project) { create(:project, :repository) }
-  let_it_be_with_refind(:merge_request) { create(:merge_request, source_project: project) }
+  let_it_be_with_refind(:merge_request) { create(:merge_request, source_project: project, target_project: project) }
   let_it_be(:approver1) { create(:user) }
   let_it_be(:approver2) { create(:user) }
   let_it_be(:approver3) { create(:user) }
@@ -77,6 +77,33 @@ RSpec.describe ApprovalState do
       it 'includes author' do
         expect(results).to include(merge_request.author)
       end
+
+      context 'when overridden by scan result policy' do
+        let(:policy) do
+          create(
+            :scan_result_policy_read,
+            :prevent_approval_by_author,
+            commits: :any,
+            project: merge_request.target_project)
+        end
+
+        before do
+          create(
+            :approval_merge_request_rule,
+            :any_merge_request,
+            merge_request: merge_request,
+            scan_result_policy_read: policy)
+          create(
+            :scan_result_policy_violation,
+            project: project,
+            merge_request: merge_request,
+            scan_result_policy_read: policy)
+        end
+
+        it 'returns false' do
+          expect(results).to exclude(merge_request.author)
+        end
+      end
     end
 
     context 'when committers approval is enabled on project' do
@@ -86,29 +113,65 @@ RSpec.describe ApprovalState do
       it 'includes committers' do
         expect(results).to include(*committers)
       end
-    end
 
-    context 'when committers approval is disabled on project' do
-      let(:merge_requests_author_approval) { true }
-      let(:merge_requests_disable_committers_approval) { true }
+      context 'when overridden by scan result policy' do
+        let(:policy) do
+          create(
+            :scan_result_policy_read,
+            :prevent_approval_by_commit_author,
+            commits: :any,
+            project: merge_request.target_project)
+        end
 
-      it 'excludes committers' do
-        expect(results).not_to include(*committers)
+        before do
+          create(
+            :approval_merge_request_rule,
+            :any_merge_request,
+            merge_request: merge_request,
+            scan_result_policy_read: policy)
+          create(
+            :scan_result_policy_violation,
+            project: project,
+            merge_request: merge_request,
+            scan_result_policy_read: policy)
+        end
+
+        it 'excludes committers' do
+          expect(results).to exclude(*committers)
+        end
+      end
+
+      context 'when committers approval is disabled on project' do
+        let(:merge_requests_author_approval) { true }
+        let(:merge_requests_disable_committers_approval) { true }
+
+        it 'excludes committers' do
+          expect(results).not_to include(*committers)
+        end
+
+        it 'passes the expected parameter to committers method' do
+          expect(merge_request)
+            .to receive(:committers)
+            .with(with_merge_commits: true, include_author_when_signed: true)
+            .and_return(User.where(id: committers))
+
+          results
+        end
       end
     end
   end
 
   shared_examples_for 'a MR that all members with write access can approve' do
-    it { expect(subject.can_approve?(developer)).to be_truthy }
-    it { expect(subject.can_approve?(reporter)).to be_falsey }
-    it { expect(subject.can_approve?(stranger)).to be_falsey }
-    it { expect(subject.can_approve?(nil)).to be_falsey }
+    it { expect(subject.eligible_for_approval_by?(developer)).to be_truthy }
+    it { expect(subject.eligible_for_approval_by?(reporter)).to be_falsey }
+    it { expect(subject.eligible_for_approval_by?(stranger)).to be_falsey }
+    it { expect(subject.eligible_for_approval_by?(nil)).to be_falsey }
   end
 
   shared_context 'project members' do
     def create_project_member(role, user_attrs = {})
       user = create(:user, user_attrs)
-      project.add_user(user, role)
+      project.add_member(user, role)
       user
     end
 
@@ -142,7 +205,10 @@ RSpec.describe ApprovalState do
           project.update!(disable_overriding_approvers_per_merge_request: true)
         end
 
-        it 'returns true' do
+        it 'returns false' do
+          # We reload here as the project was being cached on the MR so
+          # disabling_overriding wasn't returning the correct value
+          merge_request.reload
           expect(subject.approval_rules_overwritten?).to eq(false)
         end
       end
@@ -155,13 +221,36 @@ RSpec.describe ApprovalState do
     end
 
     describe '#wrapped_approval_rules' do
-      before do
-        2.times { create_rule }
+      let!(:rule_1) { create_rule(applicable_post_merge: false) }
+      let!(:rule_2) { create_rule(applicable_post_merge: true) }
+
+      let!(:invalid_not_enough_approvers_rule) do
+        create(:report_approver_rule, merge_request: merge_request, users: create_list(:user, 1), approvals_required: 2)
       end
 
-      it 'returns all rules in wrapper' do
-        expect(subject.wrapped_approval_rules).to all(be_an(ApprovalWrappedRule))
-        expect(subject.wrapped_approval_rules.size).to eq(2)
+      context 'when merge request is merged' do
+        let(:merge_request) do
+          create(:merge_request, source_project: project, target_project: project, source_branch:
+                 'test')
+        end
+
+        let!(:not_approved) { create_rule(approvals_required: 1) }
+
+        it 'returns only applicable post merge, and removes invalid rules and unapproved rules' do
+          merge_request.mark_as_merged!
+
+          expect(subject.wrapped_approval_rules.map(&:approval_rule)).to eq([rule_2])
+          expect(subject.wrapped_approval_rules).to all(be_an(ApprovalWrappedRule))
+          expect(subject.wrapped_approval_rules.size).to eq(1)
+        end
+      end
+
+      context 'when merge request is not merged' do
+        it 'includes invalid rules' do
+          expect(subject.wrapped_approval_rules.map(&:approval_rule)).to include(invalid_not_enough_approvers_rule)
+          expect(subject.wrapped_approval_rules).to all(be_an(ApprovalWrappedRule))
+          expect(subject.wrapped_approval_rules.size).to eq(3)
+        end
       end
 
       context 'when approval feature is unavailable' do
@@ -170,6 +259,42 @@ RSpec.describe ApprovalState do
 
           expect(subject.wrapped_approval_rules).to eq([])
         end
+      end
+    end
+
+    context 'with multiple scan_finding rules' do
+      before do
+        2.times { create_rule({ rule_type: :report_approver, report_type: :scan_finding }) }
+        2.times { create_rule({ rule_type: :report_approver, report_type: :scan_finding, orchestration_policy_idx: 1 }) }
+      end
+
+      it 'returns one rule for each orchestration_policy_idx' do
+        approval_rules = subject.wrapped_approval_rules
+
+        expect(approval_rules.count).to be(2)
+        expect(approval_rules).to all(be_instance_of(ApprovalWrappedRule))
+
+        policy_indices = approval_rules.map { |rule| rule.approval_rule.orchestration_policy_idx }
+
+        expect(policy_indices).to contain_exactly(nil, 1)
+      end
+    end
+
+    context 'with scan_finding and license_scanning rules together' do
+      before do
+        create_rule({ rule_type: :report_approver, report_type: :scan_finding })
+        create_rule({
+          rule_type: :report_approver,
+          report_type: :license_scanning,
+          scan_result_policy_read: create(:scan_result_policy_read)
+        })
+      end
+
+      it 'returns one rule' do
+        approval_rules = subject.wrapped_approval_rules
+
+        expect(approval_rules.count).to be(1)
+        expect(approval_rules).to all(be_instance_of(ApprovalWrappedRule))
       end
     end
 
@@ -232,6 +357,28 @@ RSpec.describe ApprovalState do
 
           it 'returns true' do
             expect(subject.approved?).to eq(true)
+          end
+
+          context "when there may be a temporary unapproval" do
+            context "there is not a temporary unapproval" do
+              before do
+                allow(subject).to receive(:temporarily_unapproved?).and_return(false)
+              end
+
+              it "returns true" do
+                expect(subject.approved?).to be(true)
+              end
+            end
+
+            context "there is a temporary unapproval" do
+              before do
+                allow(subject).to receive(:temporarily_unapproved?).and_return(true)
+              end
+
+              it "returns false" do
+                expect(subject.approved?).to be(false)
+              end
+            end
           end
         end
 
@@ -316,11 +463,55 @@ RSpec.describe ApprovalState do
         expect(subject.approvals_left).to eq(12)
       end
 
+      context 'with any approval rule' do
+        it 'sums approvals_left from regular rules' do
+          create_rule(rule_type: :any_approver, approvals_required: 20)
+
+          expect(subject.approvals_left).to eq(20)
+        end
+      end
+
+      context 'with report approver rule' do
+        it 'sums code_owner_rules_left from report approver rules' do
+          create_rule(rule_type: :report_approver, approvals_required: 20)
+
+          expect(subject.approvals_left).to eq(32)
+        end
+      end
+
       context 'when approval feature is unavailable' do
         it 'returns 0' do
           disable_feature
 
           expect(subject.approvals_left).to eq(0)
+        end
+      end
+    end
+
+    describe '#expire_unapproved_key!', :clean_gitlab_redis_shared_state do
+      it 'successfully removes a flag' do
+        subject.temporarily_unapprove!
+
+        subject.expire_unapproved_key!
+
+        expect(subject.temporarily_unapproved?).to eq(false)
+      end
+    end
+
+    describe '#temporarily_unapproved?', :clean_gitlab_redis_shared_state do
+      context 'checks redis for a temporary flag' do
+        context 'when there is not a flag' do
+          it 'returns false' do
+            expect(subject.temporarily_unapproved?).to eq(false)
+          end
+        end
+
+        context 'when there is a flag' do
+          it 'returns true' do
+            subject.temporarily_unapprove!
+
+            expect(subject.temporarily_unapproved?).to eq(true)
+          end
         end
       end
     end
@@ -353,6 +544,13 @@ RSpec.describe ApprovalState do
         create_rule(approvals_required: 10)
 
         expect(subject.approvals_required).to eq(13)
+      end
+
+      it "correctly sums any approver and other rules" do
+        create_rule(approvals_required: 3, rule_type: :any_approver)
+        create_rule(approvals_required: 10)
+
+        expect(subject.approvals_required).to eq(10)
       end
     end
 
@@ -416,21 +614,22 @@ RSpec.describe ApprovalState do
       end
     end
 
-    describe '#can_approve?' do
+    describe '#eligible_for_approval_by?' do
       shared_examples_for 'authors self-approval authorization' do
         context 'when authors are authorized to approve their own MRs' do
           before do
-            project.update!(merge_requests_author_approval: true)
+            merge_request.project.update!(merge_requests_author_approval: true)
+            merge_request.project.clear_memoization(:merge_requests_author_approval)
           end
 
           it 'allows the author to approve the MR if within the approvers list' do
-            expect(subject.can_approve?(author)).to be_truthy
+            expect(subject.eligible_for_approval_by?(author)).to be_truthy
           end
         end
 
         context 'when authors are not authorized to approve their own MRs' do
           it 'does not allow the author to approve the MR' do
-            expect(subject.can_approve?(author)).to be_falsey
+            expect(subject.eligible_for_approval_by?(author)).to be_falsey
           end
         end
       end
@@ -456,13 +655,13 @@ RSpec.describe ApprovalState do
           end
 
           it 'allows the author to approve the MR if within the approvers list' do
-            expect(subject.can_approve?(author)).to be_truthy
+            expect(subject.eligible_for_approval_by?(author)).to be_truthy
           end
 
           it 'allows the author to approve the MR if not within the approvers list' do
             allow(subject).to receive(:approvers).and_return([])
 
-            expect(subject.can_approve?(author)).to be_truthy
+            expect(subject.eligible_for_approval_by?(author)).to be_truthy
           end
 
           context 'when the author has approved the MR already' do
@@ -471,7 +670,7 @@ RSpec.describe ApprovalState do
             end
 
             it 'does not allow the author to approve the MR again' do
-              expect(subject.can_approve?(author)).to be_falsey
+              expect(subject.eligible_for_approval_by?(author)).to be_falsey
             end
           end
         end
@@ -484,13 +683,13 @@ RSpec.describe ApprovalState do
           it 'allows the author to approve the MR if within the approvers list' do
             allow(subject).to receive(:approvers).and_return([author])
 
-            expect(subject.can_approve?(author)).to be_truthy
+            expect(subject.eligible_for_approval_by?(author)).to be_truthy
           end
 
           it 'does not allow the author to approve the MR if not within the approvers list' do
             allow(subject).to receive(:approvers).and_return([])
 
-            expect(subject.can_approve?(author)).to be_falsey
+            expect(subject.eligible_for_approval_by?(author)).to be_falsey
           end
         end
 
@@ -502,13 +701,13 @@ RSpec.describe ApprovalState do
           it 'allows the committer to approve the MR if within the approvers list' do
             allow(subject).to receive(:approvers).and_return([committer])
 
-            expect(subject.can_approve?(committer)).to be_truthy
+            expect(subject.eligible_for_approval_by?(committer)).to be_truthy
           end
 
           it 'allows the committer to approve the MR if not within the approvers list' do
             allow(subject).to receive(:approvers).and_return([])
 
-            expect(subject.can_approve?(committer)).to be_truthy
+            expect(subject.eligible_for_approval_by?(committer)).to be_truthy
           end
 
           context 'when the committer has approved the MR already' do
@@ -517,7 +716,7 @@ RSpec.describe ApprovalState do
             end
 
             it 'does not allow the committer to approve the MR again' do
-              expect(subject.can_approve?(committer)).to be_falsey
+              expect(subject.eligible_for_approval_by?(committer)).to be_falsey
             end
           end
         end
@@ -530,13 +729,13 @@ RSpec.describe ApprovalState do
           it 'allows the committer to approve the MR if within the approvers list' do
             allow(subject).to receive(:approvers).and_return([committer])
 
-            expect(subject.can_approve?(committer)).to be_truthy
+            expect(subject.eligible_for_approval_by?(committer)).to be_truthy
           end
 
           it 'does not allow the committer to approve the MR if not within the approvers list' do
             allow(subject).to receive(:approvers).and_return([])
 
-            expect(subject.can_approve?(committer)).to be_falsey
+            expect(subject.eligible_for_approval_by?(committer)).to be_falsey
           end
         end
 
@@ -558,13 +757,13 @@ RSpec.describe ApprovalState do
             it 'allows the user to approve the MR if within the approvers list' do
               allow(subject).to receive(:approvers).and_return([user])
 
-              expect(subject.can_approve?(user)).to be_truthy
+              expect(subject.eligible_for_approval_by?(user)).to be_truthy
             end
 
             it 'does not allow the user to approve the MR if not within the approvers list' do
               allow(subject).to receive(:approvers).and_return([])
 
-              expect(subject.can_approve?(user)).to be_falsey
+              expect(subject.eligible_for_approval_by?(user)).to be_falsey
             end
           end
 
@@ -579,13 +778,13 @@ RSpec.describe ApprovalState do
             it 'allows the user to approve the MR if within the approvers list' do
               allow(subject).to receive(:approvers).and_return([user])
 
-              expect(subject.can_approve?(user)).to be_truthy
+              expect(subject.eligible_for_approval_by?(user)).to be_truthy
             end
 
             it 'does not allow the user to approve the MR if not within the approvers list' do
               allow(subject).to receive(:approvers).and_return([])
 
-              expect(subject.can_approve?(user)).to be_falsey
+              expect(subject.eligible_for_approval_by?(user)).to be_falsey
             end
           end
         end
@@ -601,11 +800,11 @@ RSpec.describe ApprovalState do
           it_behaves_like 'a MR that all members with write access can approve'
 
           it 'does not allow a logged-out user to approve the MR' do
-            expect(subject.can_approve?(nil)).to be_falsey
+            expect(subject.eligible_for_approval_by?(nil)).to be_falsey
           end
 
           it 'is not approved' do
-            expect(subject.approvals_left).to eq(2)
+            expect(subject.approvals_left).to eq(1)
             expect(subject.approved?).to eq(false)
           end
         end
@@ -626,11 +825,11 @@ RSpec.describe ApprovalState do
           end
 
           it 'allows any other other approver to approve the MR' do
-            expect(subject.can_approve?(approver)).to be_truthy
+            expect(subject.eligible_for_approval_by?(approver)).to be_truthy
           end
 
           it 'does not allow a logged-out user to approve the MR' do
-            expect(subject.can_approve?(nil)).to be_falsey
+            expect(subject.eligible_for_approval_by?(nil)).to be_falsey
           end
 
           context 'when self-approval is disabled and all of the valid approvers have approved the MR' do
@@ -646,20 +845,21 @@ RSpec.describe ApprovalState do
             end
 
             it 'does not allow the author to approve the MR' do
-              expect(subject.can_approve?(author)).to be_falsey
+              expect(subject.eligible_for_approval_by?(author)).to be_falsey
             end
 
             it 'does not allow the approvers to approve the MR again' do
-              expect(subject.can_approve?(approver)).to be_falsey
-              expect(subject.can_approve?(approver2)).to be_falsey
+              expect(subject.eligible_for_approval_by?(approver)).to be_falsey
+              expect(subject.eligible_for_approval_by?(approver2)).to be_falsey
             end
           end
 
           context 'when self-approval is enabled and all of the valid approvers have approved the MR' do
             before do
-              project.update!(merge_requests_author_approval: true)
+              merge_request.project.update!(merge_requests_author_approval: true)
               create(:approval, user: author, merge_request: merge_request)
               create(:approval, user: approver2, merge_request: merge_request)
+              merge_request.project.clear_memoization(:merge_requests_author_approval)
             end
 
             it 'requires the original number of approvals' do
@@ -667,14 +867,14 @@ RSpec.describe ApprovalState do
             end
 
             it 'does not allow the approvers to approve the MR again' do
-              expect(subject.can_approve?(author)).to be_falsey
-              expect(subject.can_approve?(approver2)).to be_falsey
+              expect(subject.eligible_for_approval_by?(author)).to be_falsey
+              expect(subject.eligible_for_approval_by?(approver2)).to be_falsey
             end
 
             it 'allows any other project member with write access to approve the MR' do
-              expect(subject.can_approve?(reporter)).to be_falsey
-              expect(subject.can_approve?(stranger)).to be_falsey
-              expect(subject.can_approve?(nil)).to be_falsey
+              expect(subject.eligible_for_approval_by?(reporter)).to be_falsey
+              expect(subject.eligible_for_approval_by?(stranger)).to be_falsey
+              expect(subject.eligible_for_approval_by?(nil)).to be_falsey
             end
           end
 
@@ -705,14 +905,14 @@ RSpec.describe ApprovalState do
           end
 
           it 'allows anyone with write access except for author to approve the MR' do
-            expect(subject.can_approve?(developer)).to be_truthy
-            expect(subject.can_approve?(approver)).to be_truthy
-            expect(subject.can_approve?(approver2)).to be_truthy
+            expect(subject.eligible_for_approval_by?(developer)).to be_truthy
+            expect(subject.eligible_for_approval_by?(approver)).to be_truthy
+            expect(subject.eligible_for_approval_by?(approver2)).to be_truthy
 
-            expect(subject.can_approve?(author)).to be_falsey
-            expect(subject.can_approve?(reporter)).to be_falsey
-            expect(subject.can_approve?(stranger)).to be_falsey
-            expect(subject.can_approve?(nil)).to be_falsey
+            expect(subject.eligible_for_approval_by?(author)).to be_falsey
+            expect(subject.eligible_for_approval_by?(reporter)).to be_falsey
+            expect(subject.eligible_for_approval_by?(stranger)).to be_falsey
+            expect(subject.eligible_for_approval_by?(nil)).to be_falsey
           end
         end
       end
@@ -772,36 +972,64 @@ RSpec.describe ApprovalState do
           end
         end
       end
+    end
 
-      context 'when approval feature is disabled' do
-        it 'delegates the call to merge request' do
-          stub_licensed_features(merge_request_approvers: false)
+    describe '#authors_can_approve?' do
+      context 'allow_author_approval is resolved to not be permitted' do
+        before do
+          allow_next_instance_of ComplianceManagement::MergeRequestApprovalSettings::Resolver do |instance|
+            allow(instance).to receive(:allow_author_approval).and_return(
+              ComplianceManagement::MergeRequestApprovalSettings::Setting.new(value: false, locked: false, inherited_from: nil)
+            )
+          end
+        end
 
-          expect(merge_request).to receive(:can_be_approved_by?).with(approver1)
+        it 'returns false' do
+          expect(subject.authors_can_approve?).to be false
+        end
+      end
 
-          subject.can_approve?(approver1)
+      context 'allow_author_approval is resolved to be permitted' do
+        before do
+          allow_next_instance_of ComplianceManagement::MergeRequestApprovalSettings::Resolver do |instance|
+            allow(instance).to receive(:allow_author_approval).and_return(
+              ComplianceManagement::MergeRequestApprovalSettings::Setting.new(value: true, locked: false, inherited_from: nil)
+            )
+          end
+        end
+
+        it 'returns true' do
+          expect(subject.authors_can_approve?).to be true
         end
       end
     end
 
-    describe '#authors_can_approve?' do
-      context 'when project allows author approval' do
+    describe '#committers_can_approve?' do
+      context 'allow_committer_approval is resolved to not be permitted' do
         before do
-          project.update!(merge_requests_author_approval: true)
+          allow_next_instance_of ComplianceManagement::MergeRequestApprovalSettings::Resolver do |instance|
+            allow(instance).to receive(:allow_committer_approval).and_return(
+              ComplianceManagement::MergeRequestApprovalSettings::Setting.new(value: false, locked: false, inherited_from: nil)
+            )
+          end
         end
 
-        it 'returns true' do
-          expect(subject.authors_can_approve?).to eq(true)
+        it 'returns false' do
+          expect(subject.committers_can_approve?).to be false
         end
       end
 
-      context 'when project disallows author approval' do
+      context 'allow_committer_approval is resolved to be permitted' do
         before do
-          project.update!(merge_requests_author_approval: false)
+          allow_next_instance_of ComplianceManagement::MergeRequestApprovalSettings::Resolver do |instance|
+            allow(instance).to receive(:allow_committer_approval).and_return(
+              ComplianceManagement::MergeRequestApprovalSettings::Setting.new(value: true, locked: false, inherited_from: nil)
+            )
+          end
         end
 
-        it 'returns true' do
-          expect(subject.authors_can_approve?).to eq(false)
+        it 'returns false' do
+          expect(subject.committers_can_approve?).to be true
         end
       end
     end
@@ -1111,21 +1339,22 @@ RSpec.describe ApprovalState do
       end
     end
 
-    describe '#can_approve?' do
+    describe '#eligible_for_approval_by?' do
       shared_examples_for 'authors self-approval authorization' do
         context 'when authors are authorized to approve their own MRs' do
           before do
-            project.update!(merge_requests_author_approval: true)
+            merge_request.project.update!(merge_requests_author_approval: true)
+            merge_request.project.clear_memoization(:merge_requests_author_approval)
           end
 
           it 'allows the author to approve the MR if within the approvers list' do
-            expect(subject.can_approve?(author)).to be_truthy
+            expect(subject.eligible_for_approval_by?(author)).to be_truthy
           end
         end
 
         context 'when authors are not authorized to approve their own MRs' do
           it 'does not allow the author to approve the MR' do
-            expect(subject.can_approve?(author)).to be_falsey
+            expect(subject.eligible_for_approval_by?(author)).to be_falsey
           end
         end
       end
@@ -1143,13 +1372,13 @@ RSpec.describe ApprovalState do
           it 'returns true when authors can approve' do
             project.update!(merge_requests_author_approval: true)
 
-            expect(subject.can_approve?(author)).to be true
+            expect(subject.eligible_for_approval_by?(author)).to be true
           end
 
           it 'returns false when authors cannot approve' do
             project.update!(merge_requests_author_approval: false)
 
-            expect(subject.can_approve?(author)).to be false
+            expect(subject.eligible_for_approval_by?(author)).to be false
           end
         end
 
@@ -1157,13 +1386,13 @@ RSpec.describe ApprovalState do
           it 'returns true when authors can approve' do
             project.update!(merge_requests_author_approval: true)
 
-            expect(subject.can_approve?(author)).to be true
+            expect(subject.eligible_for_approval_by?(author)).to be true
           end
 
           it 'returns false when authors cannot approve' do
             project.update!(merge_requests_author_approval: false)
 
-            expect(subject.can_approve?(author)).to be false
+            expect(subject.eligible_for_approval_by?(author)).to be false
           end
         end
       end
@@ -1183,13 +1412,13 @@ RSpec.describe ApprovalState do
           it 'return true when committers can approve' do
             project.update!(merge_requests_disable_committers_approval: false)
 
-            expect(subject.can_approve?(user)).to be true
+            expect(subject.eligible_for_approval_by?(user)).to be true
           end
 
           it 'return false when committers cannot approve' do
             project.update!(merge_requests_disable_committers_approval: true)
 
-            expect(subject.can_approve?(user)).to be false
+            expect(subject.eligible_for_approval_by?(user)).to be false
           end
         end
 
@@ -1197,13 +1426,13 @@ RSpec.describe ApprovalState do
           it 'return true when committers can approve' do
             project.update!(merge_requests_disable_committers_approval: false)
 
-            expect(subject.can_approve?(user)).to be true
+            expect(subject.eligible_for_approval_by?(user)).to be true
           end
 
           it 'return false when committers cannot approve' do
             project.update!(merge_requests_disable_committers_approval: true)
 
-            expect(subject.can_approve?(user)).to be false
+            expect(subject.eligible_for_approval_by?(user)).to be false
           end
         end
       end
@@ -1222,7 +1451,7 @@ RSpec.describe ApprovalState do
           end
 
           it 'does not allow a logged-out user to approve the MR' do
-            expect(subject.can_approve?(nil)).to be_falsey
+            expect(subject.eligible_for_approval_by?(nil)).to be_falsey
           end
 
           it 'is not approved' do
@@ -1246,11 +1475,11 @@ RSpec.describe ApprovalState do
           end
 
           it 'allows any other other approver to approve the MR' do
-            expect(subject.can_approve?(approver)).to be_truthy
+            expect(subject.eligible_for_approval_by?(approver)).to be_truthy
           end
 
           it 'does not allow a logged-out user to approve the MR' do
-            expect(subject.can_approve?(nil)).to be_falsey
+            expect(subject.eligible_for_approval_by?(nil)).to be_falsey
           end
 
           context 'when self-approval is disabled and all of the valid approvers have approved the MR' do
@@ -1266,20 +1495,21 @@ RSpec.describe ApprovalState do
             end
 
             it 'does not allow the author to approve the MR' do
-              expect(subject.can_approve?(author)).to be_falsey
+              expect(subject.eligible_for_approval_by?(author)).to be_falsey
             end
 
             it 'does not allow the approvers to approve the MR again' do
-              expect(subject.can_approve?(approver)).to be_falsey
-              expect(subject.can_approve?(approver2)).to be_falsey
+              expect(subject.eligible_for_approval_by?(approver)).to be_falsey
+              expect(subject.eligible_for_approval_by?(approver2)).to be_falsey
             end
           end
 
           context 'when self-approval is enabled and all of the valid approvers have approved the MR' do
             before do
-              project.update!(merge_requests_author_approval: true)
+              merge_request.project.update!(merge_requests_author_approval: true)
               create(:approval, user: author, merge_request: merge_request)
               create(:approval, user: approver2, merge_request: merge_request)
+              merge_request.project.clear_memoization(:merge_requests_author_approval)
             end
 
             it 'requires the original number of approvals' do
@@ -1287,14 +1517,14 @@ RSpec.describe ApprovalState do
             end
 
             it 'does not allow the approvers to approve the MR again' do
-              expect(subject.can_approve?(author)).to be_falsey
-              expect(subject.can_approve?(approver2)).to be_falsey
+              expect(subject.eligible_for_approval_by?(author)).to be_falsey
+              expect(subject.eligible_for_approval_by?(approver2)).to be_falsey
             end
 
             it 'allows any other project member with write access to approve the MR' do
-              expect(subject.can_approve?(reporter)).to be_falsey
-              expect(subject.can_approve?(stranger)).to be_falsey
-              expect(subject.can_approve?(nil)).to be_falsey
+              expect(subject.eligible_for_approval_by?(reporter)).to be_falsey
+              expect(subject.eligible_for_approval_by?(stranger)).to be_falsey
+              expect(subject.eligible_for_approval_by?(nil)).to be_falsey
             end
           end
 
@@ -1325,24 +1555,24 @@ RSpec.describe ApprovalState do
           end
 
           it 'allows anyone with write access except for author to approve the MR' do
-            expect(subject.can_approve?(developer)).to be_truthy
-            expect(subject.can_approve?(approver)).to be_truthy
-            expect(subject.can_approve?(approver2)).to be_truthy
+            expect(subject.eligible_for_approval_by?(developer)).to be_truthy
+            expect(subject.eligible_for_approval_by?(approver)).to be_truthy
+            expect(subject.eligible_for_approval_by?(approver2)).to be_truthy
 
-            expect(subject.can_approve?(author)).to be_falsey
-            expect(subject.can_approve?(reporter)).to be_falsey
-            expect(subject.can_approve?(guest)).to be_falsey
-            expect(subject.can_approve?(stranger)).to be_falsey
-            expect(subject.can_approve?(nil)).to be_falsey
+            expect(subject.eligible_for_approval_by?(author)).to be_falsey
+            expect(subject.eligible_for_approval_by?(reporter)).to be_falsey
+            expect(subject.eligible_for_approval_by?(guest)).to be_falsey
+            expect(subject.eligible_for_approval_by?(stranger)).to be_falsey
+            expect(subject.eligible_for_approval_by?(nil)).to be_falsey
           end
 
-          context 'when an approver does not have access to the merge request' do
+          context 'when an approver does not have access to the merge request', :sidekiq_inline do
             before do
               project.members.find_by(user_id: developer.id).destroy!
             end
 
             it 'the user cannot approver' do
-              expect(subject.can_approve?(developer)).to be_falsey
+              expect(subject.eligible_for_approval_by?(developer)).to be_falsey
             end
           end
         end
@@ -1373,15 +1603,13 @@ RSpec.describe ApprovalState do
   end
 
   describe '#user_defined_rules' do
-    context 'when approval rules are not overwritten' do
-      let!(:project_rule) { create(:approval_project_rule, project: project) }
-      let!(:another_project_rule) { create(:approval_project_rule, project: project) }
-
+    shared_examples 'project rules' do
       context 'and multiple approval rules is disabled' do
         it 'returns the first rule' do
-          expect(subject.user_defined_rules.map(&:approval_rule)).to match_array([
-            project_rule
-          ])
+          expect(subject.user_defined_rules.map(&:approval_rule)).to match_array(
+            [
+              rule
+            ])
         end
       end
 
@@ -1391,10 +1619,11 @@ RSpec.describe ApprovalState do
         end
 
         it 'returns the rules as is' do
-          expect(subject.user_defined_rules.map(&:approval_rule)).to match_array([
-            project_rule,
-            another_project_rule
-          ])
+          expect(subject.user_defined_rules.map(&:approval_rule)).to match_array(
+            [
+              rule,
+              another_rule
+            ])
         end
 
         context 'and rules are scoped by protected branches' do
@@ -1403,101 +1632,87 @@ RSpec.describe ApprovalState do
 
           before do
             merge_request.update!(target_branch: 'stable-1')
-            another_project_rule.update!(protected_branches: [protected_branch])
-            project_rule.update!(protected_branches: [another_protected_branch])
+            another_rule.update!(protected_branches: [protected_branch])
+            rule.update!(protected_branches: [another_protected_branch])
           end
 
           it 'returns the rules that are applicable to the merge request target branch' do
-            expect(subject.user_defined_rules.map(&:approval_rule)).to eq([
-              another_project_rule
-            ])
+            expect(subject.user_defined_rules.map(&:approval_rule)).to eq(
+              [
+                another_rule
+              ])
           end
 
           context 'and target_branch is specified' do
             subject { described_class.new(merge_request, target_branch: 'v1-stable') }
 
             it 'returns the rules that are applicable to the specified target_branch' do
-              expect(subject.user_defined_rules.map(&:approval_rule)).to eq([
-                project_rule
-              ])
+              expect(subject.user_defined_rules.map(&:approval_rule)).to eq(
+                [
+                  rule
+                ])
             end
           end
         end
       end
     end
 
-    context 'when approval rules are overwritten' do
-      let!(:mr_rule) { create(:approval_merge_request_rule, merge_request: merge_request) }
-      let!(:another_mr_rule) { create(:approval_merge_request_rule, merge_request: merge_request) }
+    context 'when approval rules are not overwritten' do
+      let!(:rule) { create(:approval_project_rule, project: project) }
+      let!(:another_rule) { create(:approval_project_rule, project: project) }
 
       before do
-        project.update!(disable_overriding_approvers_per_merge_request: false)
+        project.update!(disable_overriding_approvers_per_merge_request: true)
       end
 
-      context 'when multiple approval rules is disabled' do
-        it 'returns the first rule' do
-          expect(subject.user_defined_rules.map(&:approval_rule)).to match_array([
-            mr_rule
-          ])
-        end
-      end
+      it_behaves_like 'project rules'
 
-      context 'when multiple approval rules is enabled' do
-        before do
-          stub_licensed_features(multiple_approval_rules: true)
+      context 'when merge request is merged' do
+        let(:merge_request) do
+          create(:merge_request, source_project: project, target_project: project, source_branch:
+                 'test')
         end
 
-        it 'returns the rules as is' do
-          expect(subject.user_defined_rules.map(&:approval_rule)).to match_array([
-            mr_rule,
-            another_mr_rule
-          ])
-        end
+        context 'when merge request rules exist' do
+          let!(:rule_1) { create(:approval_merge_request_rule, merge_request: merge_request, applicable_post_merge: false) }
+          let!(:rule_2) { create(:approval_merge_request_rule, merge_request: merge_request, applicable_post_merge: true) }
+          let!(:rule_3) { create(:approval_merge_request_rule, merge_request: merge_request, applicable_post_merge: true) }
 
-        context 'and rules have source rules that are scoped by protected branches' do
-          let(:source_rule) { create(:approval_project_rule, project: project) }
-          let(:another_source_rule) { create(:approval_project_rule, project: project) }
-          let(:protected_branch) { create(:protected_branch, project: project, name: 'stable-*') }
-          let(:another_protected_branch) { create(:protected_branch, project: project, name: '*-stable') }
+          context 'when multiple approval rules is disabled' do
+            it 'returns the first post applicable rule' do
+              merge_request.mark_as_merged!
 
-          before do
-            merge_request.update!(target_branch: 'stable-1')
-            source_rule.update!(protected_branches: [protected_branch])
-            another_source_rule.update!(protected_branches: [another_protected_branch])
-
-            mr_rule.update!(
-              approval_project_rule: another_source_rule,
-              name: another_source_rule.name,
-              approvals_required: another_source_rule.approvals_required,
-              users: another_source_rule.users,
-              groups: another_source_rule.groups
-            )
-
-            another_mr_rule.update!(
-              approval_project_rule: source_rule,
-              name: source_rule.name,
-              approvals_required: source_rule.approvals_required,
-              users: source_rule.users,
-              groups: source_rule.groups
-            )
+              expect(subject.user_defined_rules.map(&:approval_rule)).to match_array(
+                [
+                  rule_2
+                ])
+            end
           end
 
-          it 'returns the rules that are applicable to the merge request target branch' do
-            expect(subject.user_defined_rules.map(&:approval_rule)).to eq([
-              another_mr_rule
-            ])
-          end
+          context 'when multiple approval rules is enabled' do
+            before do
+              stub_licensed_features(multiple_approval_rules: true)
+            end
 
-          context 'and target_branch is specified' do
-            subject { described_class.new(merge_request, target_branch: 'v1-stable') }
+            it 'returns only the applicable_post_merge rules' do
+              merge_request.mark_as_merged!
 
-            it 'returns the rules that are applicable to the specified target_branch' do
-              expect(subject.user_defined_rules.map(&:approval_rule)).to eq([
-                mr_rule
-              ])
+              expect(subject.user_defined_rules.map(&:approval_rule)).to match_array(
+                [
+                  rule_2,
+                  rule_3
+                ])
             end
           end
         end
+
+        context 'when merge request rules do not exist' do
+          it_behaves_like 'project rules'
+        end
+      end
+
+      context 'when the merge request is not merged' do
+        it_behaves_like 'project rules'
       end
     end
   end
@@ -1512,6 +1727,180 @@ RSpec.describe ApprovalState do
 
     it 'returns the total number of approvals (required + optional)' do
       expect(subject.total_approvals_count).to eq(2)
+    end
+  end
+
+  describe '#invalid_approvers_rules' do
+    subject { merge_request.approval_state.invalid_approvers_rules }
+
+    shared_examples 'invalid approver rules' do
+      context 'when the rule is valid' do
+        let!(:rule) { valid_rule }
+
+        it 'does not include the rule' do
+          approval_rules = subject.map(&:approval_rule)
+
+          expect(approval_rules).not_to include(rule)
+        end
+      end
+
+      context 'when invalid due to no approvers' do
+        let!(:rule) { invalid_no_approvers_rule }
+
+        it 'returns the rule' do
+          approval_rules = subject.map(&:approval_rule)
+
+          expect(approval_rules).to include(rule)
+        end
+      end
+
+      context 'when invalid due to not enough approvers' do
+        let!(:rule) { invalid_not_enough_approvers_rule }
+
+        it 'returns the rule' do
+          approval_rules = subject.map(&:approval_rule)
+
+          expect(approval_rules).to include(rule)
+        end
+      end
+    end
+
+    context 'when the rule is code owner' do
+      let(:valid_rule) { create(:code_owner_rule, merge_request: merge_request, users: create_list(:user, 1)) }
+      let(:invalid_no_approvers_rule) { create(:code_owner_rule, merge_request: merge_request) }
+      let(:invalid_not_enough_approvers_rule) do
+        create(:code_owner_rule, merge_request: merge_request, users: create_list(:user, 1), approvals_required: 2)
+      end
+
+      before do
+        stub_licensed_features(code_owner_approval_required: true)
+        create(:protected_branch, project: project, name: merge_request.target_branch, code_owner_approval_required: true)
+      end
+
+      context 'when branch_requires_code_owner_approval is false' do
+        let!(:rule) { create(:code_owner_rule, merge_request: merge_request) }
+
+        it 'does not include the rule' do
+          stub_licensed_features(code_owner_approval_required: false)
+
+          approval_rules = subject.map(&:approval_rule)
+
+          expect(approval_rules).not_to include(rule)
+        end
+      end
+
+      include_examples 'invalid approver rules'
+    end
+
+    context 'when the rule is any_approver' do
+      context 'when the rule has approvers' do
+        let!(:rule) { create(:any_approver_rule, merge_request: merge_request, users: create_list(:user, 1)) }
+
+        it 'is still valid and does not include the rule' do
+          approval_rules = subject.map(&:approval_rule)
+
+          expect(approval_rules).not_to include(rule)
+        end
+      end
+
+      context 'when the rule has required approvals' do
+        let!(:rule) { create(:any_approver_rule, merge_request: merge_request, approvals_required: 1) }
+
+        it 'is still valid does not include the rule' do
+          approval_rules = subject.map(&:approval_rule)
+
+          expect(approval_rules).not_to include(rule)
+        end
+      end
+    end
+
+    context 'when the rule is approval_merge_request_rule' do
+      let(:valid_rule) { create(:approval_merge_request_rule, merge_request: merge_request, users: create_list(:user, 1)) }
+      let(:invalid_no_approvers_rule) { create(:approval_merge_request_rule, merge_request: merge_request, approvals_required: 1) }
+      let(:invalid_not_enough_approvers_rule) do
+        create(:approval_merge_request_rule, merge_request: merge_request, users: create_list(:user, 1), approvals_required: 2)
+      end
+
+      context 'when approvals required is 0' do
+        let!(:rule) { create(:approval_merge_request_rule, merge_request: merge_request) }
+
+        it 'does not include the rule' do
+          approval_rules = subject.map(&:approval_rule)
+
+          expect(approval_rules).not_to include(rule)
+        end
+      end
+
+      include_examples 'invalid approver rules'
+    end
+
+    context 'when the rule is report_approver' do
+      let(:valid_rule) { create(:report_approver_rule, merge_request: merge_request, users: create_list(:user, 1)) }
+      let(:invalid_no_approvers_rule) { create(:report_approver_rule, merge_request: merge_request, approvals_required: 1) }
+      let(:invalid_not_enough_approvers_rule) do
+        create(:report_approver_rule, merge_request: merge_request, users: create_list(:user, 1), approvals_required: 2)
+      end
+
+      context 'when approvals required is 0' do
+        let!(:rule) { create(:report_approver_rule, merge_request: merge_request) }
+
+        it 'does not include the rule' do
+          approval_rules = subject.map(&:approval_rule)
+
+          expect(approval_rules).not_to include(rule)
+        end
+      end
+
+      include_examples 'invalid approver rules'
+    end
+  end
+
+  describe '.filter_committers' do
+    let(:user) { create(:user) }
+    let(:merge_request) { create(:merge_request) }
+    let!(:merge_request_diff) { create(:merge_request_diff, merge_request: merge_request) }
+    let(:mr_diff_commit_user) { create(:merge_request_diff_commit_user, email: user.email) }
+    let!(:mr_diff_commit) { create(:merge_request_diff_commit, merge_request_diff: merge_request_diff, committer: mr_diff_commit_user) }
+    let(:users) { User.where(id: [merge_request.author.id, user.id]) }
+
+    subject(:filtered_committers) { described_class.filter_committers(users, merge_request.reload) }
+
+    it 'does not filter by default' do
+      expect(filtered_committers).to eq(users)
+    end
+
+    context 'when commiters are not allowed to approve' do
+      before do
+        stub_ee_application_setting(prevent_merge_requests_committers_approval: true)
+      end
+
+      shared_examples_for 'filtered committers' do
+        it 'filters out committers' do
+          expect(filtered_committers).not_to include(user)
+        end
+
+        context 'when users are preloaded' do
+          before do
+            users.load
+          end
+
+          it 'filters out committers' do
+            expect(filtered_committers).not_to include(user)
+          end
+        end
+      end
+
+      it_behaves_like 'filtered committers'
+
+      context 'when commit is merge commit' do
+        before do
+          allow_next_instance_of(Commit) do |commit|
+            allow(commit).to receive(:merge_commit?).and_return(true)
+          end
+        end
+
+        it_behaves_like 'filtered committers'
+      end
     end
   end
 end

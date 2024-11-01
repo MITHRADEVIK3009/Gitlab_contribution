@@ -2,8 +2,8 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Projects members', :js do
-  include Spec::Support::Helpers::Features::MembersHelpers
+RSpec.describe 'Projects members', :js, feature_category: :groups_and_projects do
+  include Features::MembersHelpers
 
   let(:user) { create(:user) }
   let(:developer) { create(:user) }
@@ -76,7 +76,7 @@ RSpec.describe 'Projects members', :js do
     end
 
     it 'shows the project invitee' do
-      click_link 'Invited'
+      click_link 'Pending invitations'
 
       expect(members_table).to have_content('test1@abc.com')
       expect(members_table).not_to have_content('test2@abc.com')
@@ -92,7 +92,6 @@ RSpec.describe 'Projects members', :js do
 
   context 'with a group requester' do
     before do
-      stub_feature_flags(invite_members_group_modal: false)
       group.request_access(group_requester)
       visit project_project_members_path(project)
     end

@@ -2,10 +2,11 @@
 
 require 'spec_helper'
 
-RSpec.describe ApprovalRules::UpdateService do
+RSpec.describe ApprovalRules::UpdateService, feature_category: :code_review_workflow do
   let(:project) { create(:project) }
   let(:user) { project.creator }
   let(:approval_rule) { target.approval_rules.create!(name: 'foo', approvals_required: 2) }
+  let(:container) { project }
 
   shared_examples 'editable' do
     let(:new_approvers) { create_list(:user, 2) }
@@ -23,7 +24,6 @@ RSpec.describe ApprovalRules::UpdateService do
 
       it 'updates approval, excluding non-eligible users and groups' do
         expect(result[:status]).to eq(:success)
-
         rule = result[:rule]
 
         expect(rule.name).to eq('security')
@@ -42,7 +42,7 @@ RSpec.describe ApprovalRules::UpdateService do
 
     context 'when some users and groups are eligible' do
       before do
-        project.add_reporter new_approvers.first
+        container.add_reporter new_approvers.first
         new_groups.first.add_guest user
       end
 
@@ -145,10 +145,36 @@ RSpec.describe ApprovalRules::UpdateService do
     end
   end
 
+  shared_examples_for 'invokes compliance standards adherence workers' do
+    it 'invokes ComplianceManagement::Standards::Gitlab::AtLeastTwoApprovalsWorker' do
+      expect(::ComplianceManagement::Standards::Gitlab::AtLeastTwoApprovalsWorker)
+        .to receive(:perform_async).with({ 'project_id' => approval_rule.project.id, 'user_id' => user.id })
+                                   .and_call_original
+
+      described_class.new(approval_rule, user, {
+        name: 'security',
+        approvals_required: 1
+      }).execute
+    end
+
+    it 'invokes ComplianceManagement::Standards::Soc2::AtLeastOneNonAuthorApprovalWorker' do
+      expect(::ComplianceManagement::Standards::Soc2::AtLeastOneNonAuthorApprovalWorker)
+        .to receive(:perform_async).with({ 'project_id' => approval_rule.project.id, 'user_id' => user.id })
+                                   .and_call_original
+
+      described_class.new(approval_rule, user, {
+        name: 'security',
+        approvals_required: 1
+      }).execute
+    end
+  end
+
   context 'when target is project' do
     let(:target) { project }
 
     it_behaves_like "editable"
+
+    it_behaves_like "invokes compliance standards adherence workers"
 
     context 'when protected_branch_ids param is present' do
       let(:protected_branch) { create(:protected_branch, project: target) }
@@ -203,6 +229,10 @@ RSpec.describe ApprovalRules::UpdateService do
     end
 
     describe 'audit events' do
+      let_it_be(:user) { create(:user) }
+      let_it_be(:parent_group) { create(:group) }
+      let_it_be(:destination) { create(:external_audit_event_destination, group: parent_group) }
+      let_it_be(:project) { create(:project, creator: user, group: parent_group) }
       let_it_be(:approver) { create(:user, name: 'Batman') }
       let_it_be(:group) { create(:group, name: 'Justice League') }
       let_it_be(:new_approver) { create(:user, name: 'Spiderman') }
@@ -219,6 +249,7 @@ RSpec.describe ApprovalRules::UpdateService do
       end
 
       before do
+        parent_group.add_owner(user)
         project.add_reporter approver
         project.add_reporter new_approver
       end
@@ -226,6 +257,7 @@ RSpec.describe ApprovalRules::UpdateService do
       context 'when licensed' do
         before do
           stub_licensed_features(audit_events: true)
+          stub_licensed_features(external_audit_events: true)
         end
 
         context 'when rule update operation succeeds', :request_store do
@@ -233,6 +265,11 @@ RSpec.describe ApprovalRules::UpdateService do
             expect do
               described_class.new(approval_rule, user, approvals_required: 1).execute
             end.to change { AuditEvent.count }.by(1)
+          end
+
+          it_behaves_like 'sends correct event type in audit event stream' do
+            let_it_be(:event_type) { 'update_approval_rules' }
+            subject { described_class.new(approval_rule, user, approvals_required: 1).execute }
           end
 
           it 'audits the number of required approvals change' do
@@ -274,14 +311,166 @@ RSpec.describe ApprovalRules::UpdateService do
               "Removed User Batman from approval group on Gotham rule"
             )
           end
+
+          it 'audits the name change of a approval rule' do
+            described_class.new(approval_rule, user, name: 'Avenger').execute
+
+            expect(AuditEvent.last).to have_attributes(
+              author: user,
+              entity: project,
+              target_id: approval_rule.id,
+              target_type: approval_rule.class.name,
+              target_details: approval_rule.name,
+              details: include(custom_message: "Changed name from Gotham to Avenger")
+            )
+          end
+
+          context 'when changing target branch' do
+            before do
+              stub_licensed_features(multiple_approval_rules: true)
+            end
+
+            let(:protected_branch) { create(:protected_branch, project: target) }
+
+            context 'when new target branch is applied' do
+              subject(:execute) do
+                described_class.new(
+                  approval_rule,
+                  user,
+                  protected_branch_ids: [protected_branch.id]
+                ).execute
+              end
+
+              it 'calls auditor with correct args' do
+                expect(::Gitlab::Audit::Auditor).to receive(:audit).ordered.and_call_original
+
+                expect(::Gitlab::Audit::Auditor).to receive(:audit).with(
+                  hash_including(
+                    author: user,
+                    name: 'update_approval_rules',
+                    scope: project,
+                    target: approval_rule,
+                    message: "Changed target branch to #{protected_branch.name} branch"
+                  )
+                ).ordered
+
+                execute
+              end
+            end
+
+            context 'when target branch is changed to all branches' do
+              before do
+                approval_rule.update!(protected_branches: [protected_branch])
+              end
+
+              subject(:execute) do
+                described_class.new(
+                  approval_rule,
+                  user,
+                  protected_branch_ids: []
+                ).execute
+              end
+
+              it 'calls auditor with correct args' do
+                expect(::Gitlab::Audit::Auditor).to receive(:audit).ordered.and_call_original
+
+                expect(::Gitlab::Audit::Auditor).to receive(:audit).with(
+                  hash_including(
+                    author: user,
+                    name: 'update_approval_rules',
+                    scope: project,
+                    target: approval_rule,
+                    message: "Changed target branch to all branches"
+                  )
+                ).ordered
+
+                execute
+              end
+            end
+
+            context 'when target branch is changed to all protected branches' do
+              subject(:execute) do
+                described_class.new(
+                  approval_rule,
+                  user,
+                  applies_to_all_protected_branches: true
+                ).execute
+              end
+
+              it 'calls auditor with correct args' do
+                expect(::Gitlab::Audit::Auditor).to receive(:audit).ordered.and_call_original
+
+                expect(::Gitlab::Audit::Auditor).to receive(:audit).with(
+                  hash_including(
+                    author: user,
+                    name: 'update_approval_rules',
+                    scope: project,
+                    target: approval_rule,
+                    message: "Changed target branch to all protected branches"
+                  )
+                ).ordered
+
+                execute
+              end
+            end
+
+            context 'when target branch is changed from all protected branches to a protected branch' do
+              before do
+                approval_rule.update!(applies_to_all_protected_branches: true)
+              end
+
+              subject(:execute) do
+                described_class.new(
+                  approval_rule,
+                  user,
+                  protected_branch_ids: [protected_branch.id],
+                  applies_to_all_protected_branches: false
+                ).execute
+              end
+
+              it 'calls auditor with correct args' do
+                expect(::Gitlab::Audit::Auditor).to receive(:audit).ordered.and_call_original
+
+                expect(::Gitlab::Audit::Auditor).to receive(:audit).with(
+                  hash_including(
+                    author: user,
+                    name: 'update_approval_rules',
+                    scope: project,
+                    target: approval_rule,
+                    message: "Changed target branch to #{protected_branch.name} branch"
+                  )
+                ).ordered
+
+                execute
+              end
+            end
+          end
         end
 
-        context 'when rule update operation fails' do
-          before do
-            allow(approval_rule).to receive(:update).and_return(false)
+        context 'when rule update operation fails', :request_store do
+          context 'when user is added to approval group' do
+            it 'does not log any audit event' do
+              expect do
+                described_class.new(approval_rule, user,
+                  user_ids: [approver.id, new_approver.id],
+                  approvals_required: ApprovalRuleLike::APPROVALS_REQUIRED_MAX + 1).execute
+              end.not_to change { AuditEvent.count }
+            end
+          end
+
+          context 'when user is removed from approval group' do
+            it 'does not log any audit event' do
+              expect do
+                described_class.new(approval_rule, user,
+                  user_ids: [],
+                  approvals_required: ApprovalRuleLike::APPROVALS_REQUIRED_MAX + 1).execute
+              end.not_to change { AuditEvent.count }
+            end
           end
 
           it 'does not log any audit event' do
+            allow(approval_rule).to receive(:update).and_return(false)
+
             expect do
               described_class.new(approval_rule, user, approvals_required: 1).execute
             end.not_to change { AuditEvent.count }
@@ -311,5 +500,37 @@ RSpec.describe ApprovalRules::UpdateService do
     let(:target) { create(:merge_request, source_project: project, target_project: project) }
 
     it_behaves_like "editable"
+    it_behaves_like "invokes compliance standards adherence workers"
+  end
+
+  context 'when target is a group' do
+    let(:target) { create(:group) }
+    let(:container) { target }
+    let(:group_user) { create(:user) }
+    let(:user) { group_user }
+
+    before do
+      target.add_owner(group_user)
+    end
+
+    it_behaves_like "editable"
+
+    it 'does not invoke ComplianceManagement::Standards::Gitlab::AtLeastTwoApprovalsWorker' do
+      expect(::ComplianceManagement::Standards::Gitlab::AtLeastTwoApprovalsWorker).not_to receive(:perform_async)
+
+      described_class.new(approval_rule, user, {
+        name: 'security',
+        approvals_required: 1
+      }).execute
+    end
+
+    it 'does not invoke ComplianceManagement::Standards::Soc2::AtLeastOneNonAuthorApprovalWorker' do
+      expect(::ComplianceManagement::Standards::Soc2::AtLeastOneNonAuthorApprovalWorker).not_to receive(:perform_async)
+
+      described_class.new(approval_rule, user, {
+        name: 'security',
+        approvals_required: 1
+      }).execute
+    end
   end
 end

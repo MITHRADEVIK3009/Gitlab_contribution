@@ -4,25 +4,25 @@ module Mutations
   module IncidentManagement
     module EscalationPolicy
       class Create < Base
-        include ResolvesProject
-
         graphql_name 'EscalationPolicyCreate'
 
-        argument :project_path, GraphQL::ID_TYPE,
-                 required: true,
-                 description: 'The project to create the escalation policy for.'
+        include ResolvesProject
 
-        argument :name, GraphQL::STRING_TYPE,
-                 required: true,
-                 description: 'The name of the escalation policy.'
+        argument :project_path, GraphQL::Types::ID,
+          required: true,
+          description: 'Project to create the escalation policy for.'
 
-        argument :description, GraphQL::STRING_TYPE,
-                 required: false,
-                 description: 'The description of the escalation policy.'
+        argument :name, GraphQL::Types::String,
+          required: true,
+          description: 'Name of the escalation policy.'
+
+        argument :description, GraphQL::Types::String,
+          required: false,
+          description: 'Description of the escalation policy.'
 
         argument :rules, [Types::IncidentManagement::EscalationRuleInputType],
-                 required: true,
-                 description: 'The steps of the escalation policy.'
+          required: true,
+          description: 'Steps of the escalation policy.'
 
         def resolve(project_path:, **args)
           project = authorized_find!(project_path: project_path, **args)

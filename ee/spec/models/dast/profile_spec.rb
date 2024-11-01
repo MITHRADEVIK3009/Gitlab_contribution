@@ -2,19 +2,23 @@
 
 require 'spec_helper'
 
-RSpec.describe Dast::Profile, type: :model do
+RSpec.describe Dast::Profile, :dynamic_analysis,
+  feature_category: :dynamic_application_security_testing do
   let_it_be(:project) { create(:project) }
 
   subject { create(:dast_profile, project: project) }
+
+  it_behaves_like 'sanitizable', :dast_profile, %i[name description]
 
   describe 'associations' do
     it { is_expected.to belong_to(:project) }
     it { is_expected.to belong_to(:dast_site_profile) }
     it { is_expected.to belong_to(:dast_scanner_profile) }
     it { is_expected.to have_many(:secret_variables).through(:dast_site_profile).class_name('Dast::SiteProfileSecretVariable') }
-    it { is_expected.to have_many(:dast_profiles_pipelines).class_name('Dast::ProfilesPipeline').with_foreign_key(:dast_profile_id).inverse_of(:dast_profile) }
-    it { is_expected.to have_many(:ci_pipelines).through(:dast_profiles_pipelines).class_name('Ci::Pipeline') }
-    it { is_expected.to have_many(:dast_profile_schedules).class_name('Dast::ProfileSchedule').with_foreign_key(:dast_profile_id).inverse_of(:dast_profile) }
+    it { is_expected.to have_one(:dast_profile_schedule).class_name('Dast::ProfileSchedule').with_foreign_key(:dast_profile_id).inverse_of(:dast_profile) }
+    it { is_expected.to have_one(:dast_pre_scan_verification).class_name('Dast::PreScanVerification').with_foreign_key(:dast_profile_id).inverse_of(:dast_profile) }
+    it { is_expected.to have_many(:profile_runner_tags) }
+    it { is_expected.to have_many(:tags) }
   end
 
   describe 'validations' do
@@ -102,6 +106,33 @@ RSpec.describe Dast::Profile, type: :model do
         end
       end
     end
+
+    describe 'with_schedule' do
+      let_it_be(:another_dast_profile) { create(:dast_profile) }
+      let_it_be(:dast_profile_schedule) { create(:dast_profile_schedule, project: project, dast_profile: another_dast_profile) }
+
+      context 'when has_dast_profile_schedule is true' do
+        it 'includes the dast_profile with schedule' do
+          result = described_class.with_schedule(true)
+
+          aggregate_failures do
+            expect(result).to include(another_dast_profile)
+            expect(result).not_to include(subject)
+          end
+        end
+      end
+
+      context 'when has_dast_profile_schedule is false' do
+        it 'includes the dast_profile without schedule' do
+          result = described_class.with_schedule(false)
+
+          aggregate_failures do
+            expect(result).to include(subject)
+            expect(result).not_to include(another_dast_profile)
+          end
+        end
+      end
+    end
   end
 
   describe 'instance methods' do
@@ -125,6 +156,41 @@ RSpec.describe Dast::Profile, type: :model do
 
     describe '#secret_ci_variables' do
       it { is_expected.to delegate_method(:secret_ci_variables).to(:dast_site_profile) }
+    end
+
+    describe '#can_edit_scan?' do
+      using RSpec::Parameterized::TableSyntax
+
+      let_it_be(:user) { create(:user) }
+      let_it_be(:project) { create(:project, :repository) }
+
+      subject { create(:dast_profile, project: project, branch_name: 'master') }
+
+      before_all do
+        project.add_developer(user)
+      end
+
+      where(:can_push_to_branch, :result) do
+        false | false
+        true  | true
+      end
+
+      with_them do
+        it do
+          expect_next_instance_of(Gitlab::UserAccess) do |instance|
+            expect(instance).to receive(:can_push_to_branch?).with('master').and_return(can_push_to_branch)
+          end
+
+          expect(subject.can_edit_scan?(user)).to eq(result)
+        end
+      end
+    end
+  end
+
+  context 'with loose foreign key on dast_profiles.project_id' do
+    it_behaves_like 'cleanup by a loose foreign key' do
+      let_it_be(:parent) { create(:project) }
+      let_it_be(:model) { create(:dast_profile, project: parent) }
     end
   end
 end

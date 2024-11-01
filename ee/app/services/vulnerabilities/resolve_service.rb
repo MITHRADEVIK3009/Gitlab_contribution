@@ -1,19 +1,23 @@
 # frozen_string_literal: true
 
-require_dependency 'vulnerabilities/base_service'
+require_dependency 'vulnerabilities/base_state_transition_service'
 
 module Vulnerabilities
-  class ResolveService < BaseService
-    def execute
-      raise Gitlab::Access::AccessDeniedError unless authorized?
+  class ResolveService < BaseStateTransitionService
+    private
 
-      @vulnerability.transaction do
-        DestroyDismissalFeedbackService.new(@user, @vulnerability).execute
-
-        update_with_note(@vulnerability, state: Vulnerability.states[:resolved], resolved_by: @user, resolved_at: Time.current)
+    def update_vulnerability!
+      update_vulnerability_with(state: :resolved, resolved_by: @user, resolved_at: Time.current) do
+        DestroyDismissalFeedbackService.new(@user, @vulnerability).execute # we can remove this as part of https://gitlab.com/gitlab-org/gitlab/-/issues/324899
       end
+    end
 
-      @vulnerability
+    def to_state
+      :resolved
+    end
+
+    def can_transition?
+      !@vulnerability.resolved?
     end
   end
 end

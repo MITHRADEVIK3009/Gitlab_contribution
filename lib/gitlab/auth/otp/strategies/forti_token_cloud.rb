@@ -35,7 +35,7 @@ module Gitlab
           end
 
           def access_token
-            Gitlab::Json.parse(access_token_create_response)['access_token']
+            Gitlab::Json.parse(access_token_create_response.body)['access_token']
           end
 
           def verify_otp(otp_code)
@@ -43,7 +43,7 @@ module Gitlab
             # Uses the access token created via `access_token_create_response` as the auth token.
             post(
               url: url('/auth'),
-              headers: { 'Authorization': "Bearer #{access_token}" },
+              headers: { Authorization: "Bearer #{access_token}" },
               body: {
                       username: user.username,
                       token: otp_code

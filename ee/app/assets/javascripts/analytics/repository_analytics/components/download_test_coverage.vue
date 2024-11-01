@@ -1,17 +1,9 @@
 <script>
-import {
-  GlAlert,
-  GlButton,
-  GlCard,
-  GlDropdown,
-  GlDropdownSectionHeader,
-  GlDropdownItem,
-  GlModal,
-  GlModalDirective,
-} from '@gitlab/ui';
-import { pikadayToString } from '~/lib/utils/datetime_utility';
+import { GlAlert, GlButton, GlCollapsibleListbox, GlModal, GlModalDirective } from '@gitlab/ui';
+import { toISODateFormat } from '~/lib/utils/datetime_utility';
 import { mergeUrlParams } from '~/lib/utils/url_utility';
-import { __, s__ } from '~/locale';
+import { __, sprintf } from '~/locale';
+import { downloadi18n as i18n, lastXDays } from '../constants';
 import SelectProjectsDropdown from './select_projects_dropdown.vue';
 
 export default {
@@ -19,10 +11,7 @@ export default {
   components: {
     GlAlert,
     GlButton,
-    GlCard,
-    GlDropdown,
-    GlDropdownSectionHeader,
-    GlDropdownItem,
+    GlCollapsibleListbox,
     GlModal,
     SelectProjectsDropdown,
   },
@@ -50,9 +39,9 @@ export default {
     },
     csvReportPath() {
       const today = new Date();
-      const endDate = pikadayToString(today);
+      const endDate = toISODateFormat(today);
       today.setDate(today.getDate() - this.selectedDateRange.value);
-      const startDate = pikadayToString(today);
+      const startDate = toISODateFormat(today);
 
       const queryParams = {
         start_date: startDate,
@@ -70,15 +59,15 @@ export default {
     },
     downloadCSVModalButton() {
       return {
-        text: this.$options.text.downloadCSVModalButton,
-        attributes: [
-          { variant: 'info' },
-          { href: this.csvReportPath },
-          { rel: 'nofollow' },
-          { download: '' },
-          { disabled: this.isDownloadButtonDisabled },
-          { 'data-testid': 'group-code-coverage-download-button' },
-        ],
+        text: this.$options.i18n.downloadCSVModalButton,
+        attributes: {
+          variant: 'confirm',
+          href: this.csvReportPath,
+          rel: 'nofollow',
+          download: '',
+          disabled: this.isDownloadButtonDisabled,
+          'data-testid': 'group-code-coverage-download-button',
+        },
       };
     },
     isDownloadButtonDisabled() {
@@ -86,8 +75,10 @@ export default {
     },
   },
   methods: {
-    clickDateRange(dateRange) {
-      this.selectedDateRange = dateRange;
+    clickDateRange(dateRangeValue) {
+      this.selectedDateRange = this.$options.dateRangeOptions.find(
+        ({ value }) => value === dateRangeValue,
+      );
     },
     clickSelectAllProjects() {
       this.$refs.projectsDropdown.clickSelectAllProjects();
@@ -102,105 +93,82 @@ export default {
       this.allProjectsSelected = true;
       this.selectedProjectIds = [];
     },
-    selectProject({ parsedId }) {
+    selectProject(ids) {
       this.allProjectsSelected = false;
-      const index = this.selectedProjectIds.indexOf(parsedId);
-      if (index < 0) {
-        this.selectedProjectIds.push(parsedId);
-        return;
-      }
-      this.selectedProjectIds.splice(index, 1);
+      this.selectedProjectIds = ids;
     },
   },
-  text: {
-    downloadTestCoverageHeader: s__('RepositoriesAnalytics|Download historic test coverage data'),
-    downloadCSVButton: s__('RepositoriesAnalytics|Download historic test coverage data (.csv)'),
-    dateRangeHeader: __('Date range'),
-    downloadCSVModalButton: s__('RepositoriesAnalytics|Download test coverage data (.csv)'),
-    downloadCSVModalDescription: s__(
-      'RepositoriesAnalytics|Historic Test Coverage Data is available in raw format (.csv) for further analysis.',
-    ),
-    projectDropdownHeader: __('Projects'),
-    projectSelectAll: __('Select all'),
-    queryErrorMessage: s__('RepositoriesAnalytics|There was an error fetching the projects.'),
-  },
+  i18n,
   dateRangeOptions: [
     { value: 7, text: __('Last week') },
-    { value: 14, text: __('Last 2 weeks') },
-    { value: 30, text: __('Last 30 days') },
-    { value: 60, text: __('Last 60 days') },
-    { value: 90, text: __('Last 90 days') },
+    { value: 14, text: sprintf(__('Last 2 weeks')) },
+    { value: 30, text: sprintf(lastXDays, { days: 30 }) },
+    { value: 60, text: sprintf(lastXDays, { days: 60 }) },
+    { value: 90, text: sprintf(lastXDays, { days: 90 }) },
   ],
 };
 </script>
 
 <template>
-  <gl-card>
-    <template #header>
-      <h5>{{ $options.text.downloadTestCoverageHeader }}</h5>
-    </template>
-
+  <div class="gl-w-full sm:gl-ml-3 sm:gl-w-auto">
     <gl-button
       v-gl-modal-directive="'download-csv-modal'"
       category="primary"
-      variant="info"
+      variant="confirm"
+      class="gl-w-full sm:gl-w-auto"
       data-testid="group-code-coverage-modal-button"
-      >{{ $options.text.downloadCSVButton }}</gl-button
+      :aria-label="$options.i18n.downloadCSVButton"
+      >{{ $options.i18n.downloadCSVButton }}</gl-button
     >
 
     <gl-modal
       modal-id="download-csv-modal"
-      :title="$options.text.downloadTestCoverageHeader"
+      :title="$options.i18n.downloadTestCoverageHeader"
       no-fade
       :action-primary="downloadCSVModalButton"
       :action-cancel="cancelModalButton"
     >
-      <gl-alert
-        v-if="hasError"
-        variant="danger"
-        data-testid="group-code-coverage-projects-error"
-        @dismiss="dismissError"
-        >{{ $options.text.queryErrorMessage }}</gl-alert
-      >
-      <div>{{ $options.text.downloadCSVModalDescription }}</div>
+      <gl-alert v-if="hasError" variant="danger" @dismiss="dismissError">{{
+        $options.i18n.queryErrorMessage
+      }}</gl-alert>
+      <div>{{ $options.i18n.downloadCSVModalDescription }}</div>
       <div class="gl-my-4">
-        <label class="gl-display-block col-form-label-sm col-form-label">
-          {{ $options.text.projectDropdownHeader }}
+        <label class="col-form-label-sm col-form-label gl-block">
+          {{ $options.i18n.projectDropdownHeader }}
         </label>
-        <select-projects-dropdown
-          ref="projectsDropdown"
-          class="gl-w-half"
-          @projects-query-error="projectsQueryError"
-          @select-all-projects="selectAllProjects"
-          @select-project="selectProject"
-        />
+
+        <div class="gl-inline-block gl-w-1/2">
+          <select-projects-dropdown
+            ref="projectsDropdown"
+            @projects-query-error="projectsQueryError"
+            @select-all-projects="selectAllProjects"
+            @select-project="selectProject"
+          />
+        </div>
 
         <gl-button
           class="gl-ml-2"
           variant="link"
           data-testid="group-code-coverage-select-all-projects-button"
           @click="clickSelectAllProjects()"
-          >{{ $options.text.projectSelectAll }}</gl-button
+          >{{ $options.i18n.projectSelectAll }}</gl-button
         >
       </div>
 
       <div class="gl-my-4">
-        <label class="gl-display-block col-form-label-sm col-form-label">
-          {{ $options.text.dateRangeHeader }}
+        <label class="col-form-label-sm col-form-label gl-block">
+          {{ $options.i18n.dateRangeHeader }}
         </label>
-        <gl-dropdown :text="selectedDateRange.text" class="gl-w-half">
-          <gl-dropdown-section-header>
-            {{ $options.text.dateRangeHeader }}
-          </gl-dropdown-section-header>
-          <gl-dropdown-item
-            v-for="dateRange in $options.dateRangeOptions"
-            :key="dateRange.value"
-            :data-testid="`group-code-coverage-download-select-date-${dateRange.value}`"
-            @click="clickDateRange(dateRange)"
-            >{{ dateRange.text }}</gl-dropdown-item
-          >
-        </gl-dropdown>
+        <gl-collapsible-listbox
+          block
+          toggle-class="gl-w-1/2"
+          :header-text="$options.i18n.dateRangeHeader"
+          :items="$options.dateRangeOptions"
+          :selected="selectedDateRange.value"
+          :toggle-text="selectedDateRange.text"
+          @select="clickDateRange"
+        />
       </div>
     </gl-modal>
-  </gl-card>
+  </div>
 </template>

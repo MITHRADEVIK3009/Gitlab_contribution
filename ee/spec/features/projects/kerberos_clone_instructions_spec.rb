@@ -1,11 +1,11 @@
 # frozen_string_literal: true
 require 'spec_helper'
 
-RSpec.describe 'Kerberos clone instructions', :js do
+RSpec.describe 'Kerberos clone instructions', :js, feature_category: :system_access do
   include MobileHelpers
 
   let(:project) { create(:project, :empty_repo) }
-  let(:user) { project.owner }
+  let(:user) { project.first_owner }
 
   before do
     sign_in(user)
@@ -16,11 +16,13 @@ RSpec.describe 'Kerberos clone instructions', :js do
   it 'shows Kerberos clone url' do
     visit_project
 
-    find('.clone-dropdown-btn').click
+    click_link('Kerberos')
 
     expect(page).to have_content(project.kerberos_url_to_repo)
 
-    within('.git-clone-holder') do
+    find_by_testid('code-dropdown').click
+
+    within_testid('code-dropdown') do
       expect(page).to have_content('Clone with KRB5')
     end
   end

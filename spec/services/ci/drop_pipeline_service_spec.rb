@@ -2,15 +2,17 @@
 
 require 'spec_helper'
 
-RSpec.describe Ci::DropPipelineService do
+RSpec.describe Ci::DropPipelineService, feature_category: :continuous_integration do
   let_it_be(:user) { create(:user) }
 
   let(:failure_reason) { :user_blocked }
 
   let!(:cancelable_pipeline) { create(:ci_pipeline, :running, user: user) }
   let!(:running_build) { create(:ci_build, :running, pipeline: cancelable_pipeline) }
+  let!(:commit_status_running) { create(:commit_status, :running, pipeline: cancelable_pipeline) }
   let!(:success_pipeline) { create(:ci_pipeline, :success, user: user) }
   let!(:success_build) { create(:ci_build, :success, pipeline: success_pipeline) }
+  let!(:commit_status_success) { create(:commit_status, :success, pipeline: cancelable_pipeline) }
 
   describe '#execute_async_for_all' do
     subject { described_class.new.execute_async_for_all(user.pipelines, failure_reason, user) }
@@ -48,13 +50,14 @@ RSpec.describe Ci::DropPipelineService do
       end.count
 
       writes_per_build = 2
+      load_balancer_queries = 3
       expected_reads_count = control_count - writes_per_build
 
       create_list(:ci_build, 5, :running, pipeline: cancelable_pipeline)
 
       expect do
         drop_pipeline!(cancelable_pipeline)
-      end.not_to exceed_query_limit(expected_reads_count + (5 * writes_per_build))
+      end.not_to exceed_query_limit(expected_reads_count + (5 * writes_per_build) + load_balancer_queries)
     end
   end
 end

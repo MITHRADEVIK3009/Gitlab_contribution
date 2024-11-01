@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'MergeRequestReviewer' do
+RSpec.describe 'MergeRequestReviewer', feature_category: :code_review_workflow do
   include GraphqlHelpers
 
   let_it_be(:current_user) { create(:user) }
@@ -29,10 +29,10 @@ RSpec.describe 'MergeRequestReviewer' do
 
     let(:interaction) do
       graphql_data_at(:project,
-                      :merge_request,
-                      :reviewers,
-                      :nodes, 0,
-                      :merge_request_interaction)
+        :merge_request,
+        :reviewers,
+        :nodes, 0,
+        :merge_request_interaction)
     end
 
     before do
@@ -58,15 +58,20 @@ RSpec.describe 'MergeRequestReviewer' do
       end
 
       it 'returns appropriate data' do
-        the_rule = eq(
-          'id' => global_id_of(rule),
-          'name' => rule.name,
-          'type' => 'CODE_OWNER'
+        the_rule = a_graphql_entity_for(
+          rule, :name,
+          'type' => 'CODE_OWNER',
+          'approvalsRequired' => 0,
+          'approved' => true,
+          'containsHiddenGroups' => false,
+          'overridden' => false,
+          'section' => 'codeowners',
+          'sourceRule' => nil
         )
 
         post_graphql(query)
 
-        expect(interaction['applicableApprovalRules']).to contain_exactly(the_rule)
+        expect(interaction['applicableApprovalRules'].first).to match the_rule
       end
     end
   end

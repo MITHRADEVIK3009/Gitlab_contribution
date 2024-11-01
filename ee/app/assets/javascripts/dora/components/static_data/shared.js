@@ -1,7 +1,8 @@
-import dateFormat from 'dateformat';
 import { helpPagePath } from '~/helpers/help_page_helper';
+import dateFormat from '~/lib/dateformat';
+import { dateFormats } from '~/analytics/shared/constants';
 import { nDaysBefore, nMonthsBefore, getStartOfDay, dayAfter } from '~/lib/utils/datetime_utility';
-import { __, s__, sprintf } from '~/locale';
+import { __, sprintf } from '~/locale';
 
 export const environmentTierDocumentationHref = helpPagePath('ci/environments/index.html', {
   anchor: 'deployment-tier-of-environments',
@@ -10,7 +11,9 @@ export const environmentTierDocumentationHref = helpPagePath('ci/environments/in
 /* eslint-disable @gitlab/require-i18n-strings */
 export const LAST_WEEK = 'LAST_WEEK';
 export const LAST_MONTH = 'LAST_MONTH';
+export const LAST_30_DAYS = 'LAST_30_DAYS';
 export const LAST_90_DAYS = 'LAST_90_DAYS';
+export const LAST_180_DAYS = 'LAST_180_DAYS';
 /* eslint-enable @gitlab/require-i18n-strings */
 
 // Compute all relative dates based on the _beginning_ of today.
@@ -20,13 +23,23 @@ const startOfToday = getStartOfDay(new Date(), { utc: true });
 
 // We use this date as the "to" parameter for the API. This allows
 // us to get DORA 4 metrics about the current day.
-const startOfTomorrow = dayAfter(startOfToday, { utc: true });
+export const startOfTomorrow = dayAfter(startOfToday, { utc: true });
 
 const lastWeek = nDaysBefore(startOfTomorrow, 7, { utc: true });
 const lastMonth = nMonthsBefore(startOfTomorrow, 1, { utc: true });
+const last30Days = nDaysBefore(startOfTomorrow, 30, { utc: true });
 const last90Days = nDaysBefore(startOfTomorrow, 90, { utc: true });
-const apiDateFormatString = 'isoDateTime';
-const titleDateFormatString = 'mmm d';
+const last180Days = nDaysBefore(startOfTomorrow, 180, { utc: true });
+
+export const DORA_METRIC_QUERY_RANGES = {
+  LAST_WEEK: lastWeek,
+  LAST_MONTH: lastMonth,
+  LAST_30_DAYS: last30Days,
+  LAST_90_DAYS: last90Days,
+  LAST_180_DAYS: last180Days,
+};
+
+export const apiDateFormatString = 'isoDateTime';
 const sharedRequestParams = {
   interval: 'daily',
   end_date: dateFormat(startOfTomorrow, apiDateFormatString, true),
@@ -36,14 +49,25 @@ const sharedRequestParams = {
   per_page: 100,
 };
 
+export const averageSeriesOptions = {
+  areaStyle: {
+    opacity: 0,
+  },
+};
+
+const formatDateRangeString = (startDate) => {
+  const start = dateFormat(startDate, dateFormats.defaultDate, true);
+  const end = dateFormat(startOfToday, dateFormats.defaultDate, true);
+  return `${start} - ${end}`;
+};
+
+const lastXDays = __('Last %{days} days');
+
 export const allChartDefinitions = [
   {
     id: LAST_WEEK,
     title: __('Last week'),
-    range: sprintf(s__('DORA4Metrics|%{startDate} - %{endDate}'), {
-      startDate: dateFormat(lastWeek, titleDateFormatString, true),
-      endDate: dateFormat(startOfToday, titleDateFormatString, true),
-    }),
+    range: formatDateRangeString(lastWeek),
     startDate: lastWeek,
     endDate: startOfTomorrow,
     requestParams: {
@@ -54,10 +78,7 @@ export const allChartDefinitions = [
   {
     id: LAST_MONTH,
     title: __('Last month'),
-    range: sprintf(s__('DORA4Metrics|%{startDate} - %{endDate}'), {
-      startDate: dateFormat(lastMonth, titleDateFormatString, true),
-      endDate: dateFormat(startOfToday, titleDateFormatString, true),
-    }),
+    range: formatDateRangeString(lastMonth),
     startDate: lastMonth,
     endDate: startOfTomorrow,
     requestParams: {
@@ -67,16 +88,24 @@ export const allChartDefinitions = [
   },
   {
     id: LAST_90_DAYS,
-    title: __('Last 90 days'),
-    range: sprintf(s__('DORA4Metrics|%{startDate} - %{endDate}'), {
-      startDate: dateFormat(last90Days, titleDateFormatString, true),
-      endDate: dateFormat(startOfToday, titleDateFormatString, true),
-    }),
+    title: sprintf(lastXDays, { days: 90 }),
+    range: formatDateRangeString(last90Days),
     startDate: last90Days,
     endDate: startOfTomorrow,
     requestParams: {
       ...sharedRequestParams,
       start_date: dateFormat(last90Days, apiDateFormatString, true),
+    },
+  },
+  {
+    id: LAST_180_DAYS,
+    title: sprintf(lastXDays, { days: 180 }),
+    range: formatDateRangeString(last180Days),
+    startDate: last180Days,
+    endDate: startOfTomorrow,
+    requestParams: {
+      ...sharedRequestParams,
+      start_date: dateFormat(last180Days, apiDateFormatString, true),
     },
   },
 ];

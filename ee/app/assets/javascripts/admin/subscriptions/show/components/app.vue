@@ -1,34 +1,54 @@
 <script>
-import { GlAlert } from '@gitlab/ui';
+import { GlAlert, GlButton, GlSprintf } from '@gitlab/ui';
+import { isInFuture } from '~/lib/utils/datetime/date_calculation_utility';
+import PageHeading from '~/vue_shared/components/page_heading.vue';
+import { sprintf } from '~/locale';
+import { InternalEvents } from '~/tracking';
 import {
-  activateSubscription,
-  noActiveSubscription,
   subscriptionActivationNotificationText,
-  subscriptionHistoryQueries,
+  subscriptionActivationFutureDatedNotificationTitle,
+  subscriptionActivationFutureDatedNotificationMessage,
+  subscriptionHistoryFailedTitle,
+  subscriptionHistoryFailedMessage,
+  currentSubscriptionsEntryName,
+  pastSubscriptionsEntryName,
+  futureSubscriptionsEntryName,
   subscriptionMainTitle,
-  subscriptionQueries,
+  exportLicenseUsageBtnText,
+  customersPortalBtnText,
+  SUBSCRIPTION_ACTIVATION_SUCCESS_EVENT,
+  VIEW_ADMIN_SUBSCRIPTION_PAGELOAD,
 } from '../constants';
-import SubscriptionActivationCard from './subscription_activation_card.vue';
+import getCurrentLicense from '../graphql/queries/get_current_license.query.graphql';
+import getPastLicenseHistory from '../graphql/queries/get_past_license_history.query.graphql';
+import getFutureLicenseHistory from '../graphql/queries/get_future_license_history.query.graphql';
 import SubscriptionBreakdown from './subscription_breakdown.vue';
-import SubscriptionPurchaseCard from './subscription_purchase_card.vue';
-import SubscriptionTrialCard from './subscription_trial_card.vue';
+import NoActiveSubscription from './no_active_subscription.vue';
 
 export default {
   name: 'CloudLicenseApp',
   components: {
     GlAlert,
-    SubscriptionActivationCard,
+    GlButton,
+    GlSprintf,
+    PageHeading,
     SubscriptionBreakdown,
-    SubscriptionPurchaseCard,
-    SubscriptionTrialCard,
+    NoActiveSubscription,
   },
+  mixins: [InternalEvents.mixin()],
+  inject: ['customersPortalUrl'],
   i18n: {
-    activateSubscription,
-    noActiveSubscription,
-    subscriptionActivationNotificationText,
+    exportLicenseUsageBtnText,
+    customersPortalBtnText,
     subscriptionMainTitle,
+    subscriptionHistoryFailedTitle,
+    subscriptionHistoryFailedMessage,
   },
   props: {
+    licenseUsageFilePath: {
+      type: String,
+      required: true,
+    },
     hasActiveLicense: {
       type: Boolean,
       required: false,
@@ -37,28 +57,40 @@ export default {
   },
   apollo: {
     currentSubscription: {
-      query: subscriptionQueries.query,
+      query: getCurrentLicense,
       update({ currentLicense }) {
         return currentLicense || {};
       },
-      result({ data }) {
-        this.hasNewLicense = data?.currentLicense && !this.hasActiveLicense;
+      error() {
+        this.subscriptionFetchError = currentSubscriptionsEntryName;
       },
     },
-    subscriptionHistory: {
-      query: subscriptionHistoryQueries.query,
+    pastLicenseHistoryEntries: {
+      query: getPastLicenseHistory,
       update({ licenseHistoryEntries }) {
-        return licenseHistoryEntries.nodes || [];
+        return licenseHistoryEntries?.nodes || [];
+      },
+      error() {
+        this.subscriptionFetchError = pastSubscriptionsEntryName;
+      },
+    },
+    futureLicenseHistoryEntries: {
+      query: getFutureLicenseHistory,
+      update({ subscriptionFutureEntries }) {
+        return subscriptionFutureEntries?.nodes || [];
+      },
+      error() {
+        this.subscriptionFetchError = futureSubscriptionsEntryName;
       },
     },
   },
   data() {
     return {
       currentSubscription: {},
-      hasDismissedNotification: false,
-      hasNewLicense: false,
-      subscriptionHistory: [],
-      notification: null,
+      pastLicenseHistoryEntries: [],
+      futureLicenseHistoryEntries: [],
+      activationNotification: null,
+      subscriptionFetchError: null,
     };
   },
   computed: {
@@ -68,50 +100,100 @@ export default {
     canShowSubscriptionDetails() {
       return this.hasActiveLicense || this.hasValidSubscriptionData;
     },
-    shouldShowActivationNotification() {
-      return !this.hasDismissedNotification && this.hasNewLicense && this.hasValidSubscriptionData;
+    subscriptionHistory() {
+      return [...this.futureLicenseHistoryEntries, ...this.pastLicenseHistoryEntries];
+    },
+    activationListeners() {
+      return {
+        [SUBSCRIPTION_ACTIVATION_SUCCESS_EVENT]: this.displayActivationNotification,
+      };
     },
   },
+  mounted() {
+    this.trackEvent(VIEW_ADMIN_SUBSCRIPTION_PAGELOAD);
+  },
   methods: {
-    dismissSuccessAlert() {
-      this.hasDismissedNotification = true;
+    displayActivationNotification(license) {
+      if (isInFuture(new Date(license.startsAt))) {
+        this.activationNotification = {
+          title: subscriptionActivationFutureDatedNotificationTitle,
+          message: sprintf(subscriptionActivationFutureDatedNotificationMessage, {
+            date: license.startsAt,
+          }),
+        };
+      } else {
+        this.activationNotification = { title: subscriptionActivationNotificationText };
+      }
+      this.$apollo.queries.currentSubscription.refetch();
+      this.$apollo.queries.pastLicenseHistoryEntries.refetch();
+      this.$apollo.queries.futureLicenseHistoryEntries.refetch();
+    },
+    dismissActivationNotification() {
+      this.activationNotification = null;
+    },
+    dismissSubscriptionFetchError() {
+      this.subscriptionFetchError = null;
     },
   },
 };
 </script>
 
 <template>
-  <div class="gl-display-flex gl-justify-content-center gl-flex-direction-column">
-    <h4 data-testid="subscription-main-title">{{ $options.i18n.subscriptionMainTitle }}</h4>
-    <hr />
+  <div>
+    <page-heading :heading="$options.i18n.subscriptionMainTitle">
+      <template #actions>
+        <gl-button
+          v-if="canShowSubscriptionDetails"
+          class="gl-ml-auto"
+          data-testid="export-license-usage-btn"
+          :href="licenseUsageFilePath"
+          >{{ $options.i18n.exportLicenseUsageBtnText }}
+        </gl-button>
+        <gl-button
+          category="secondary"
+          variant="confirm"
+          icon="external-link"
+          target="_blank"
+          data-testid="customers-portal-btn"
+          :href="customersPortalUrl"
+          >{{ $options.i18n.customersPortalBtnText }}
+        </gl-button>
+      </template>
+    </page-heading>
     <gl-alert
-      v-if="shouldShowActivationNotification"
+      v-if="activationNotification"
       variant="success"
-      :title="$options.i18n.subscriptionActivationNotificationText"
-      class="mb-4"
+      :title="activationNotification.title"
+      class="gl-mb-6"
       data-testid="subscription-activation-success-alert"
-      @dismiss="dismissSuccessAlert"
-    />
+      @dismiss="dismissActivationNotification"
+    >
+      {{ activationNotification.message }}
+    </gl-alert>
+    <gl-alert
+      v-if="subscriptionFetchError"
+      :title="$options.i18n.subscriptionHistoryFailedTitle"
+      variant="danger"
+      class="gl-mb-6"
+      data-testid="subscription-fetch-error-alert"
+      @dismiss="dismissSubscriptionFetchError"
+    >
+      <gl-sprintf :message="$options.i18n.subscriptionHistoryFailedMessage">
+        <template #subscriptionEntryName>
+          {{ subscriptionFetchError }}
+        </template>
+      </gl-sprintf>
+    </gl-alert>
     <subscription-breakdown
       v-if="canShowSubscriptionDetails"
       :subscription="currentSubscription"
       :subscription-list="subscriptionHistory"
+      v-on="activationListeners"
     />
-    <div v-else class="row">
-      <div class="col-12 col-lg-8 offset-lg-2">
-        <h3 class="gl-mb-7 gl-mt-6 gl-text-center" data-testid="subscription-activation-title">
-          {{ $options.i18n.noActiveSubscription }}
-        </h3>
-        <subscription-activation-card />
-        <div class="row gl-mt-7">
-          <div class="col-lg-6">
-            <subscription-trial-card />
-          </div>
-          <div class="col-lg-6">
-            <subscription-purchase-card />
-          </div>
-        </div>
-      </div>
-    </div>
+    <no-active-subscription
+      v-else
+      :subscription-list="subscriptionHistory"
+      v-on="activationListeners"
+    />
   </div>
 </template>

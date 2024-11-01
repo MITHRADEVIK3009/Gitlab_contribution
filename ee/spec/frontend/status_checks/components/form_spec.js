@@ -1,17 +1,18 @@
 import { GlAlert, GlFormGroup, GlFormInput } from '@gitlab/ui';
-import * as Sentry from '@sentry/browser';
-import Form from 'ee/status_checks/components/form.vue';
+import * as Sentry from '~/sentry/sentry_browser_wrapper';
+import StatusCheckForm from 'ee/status_checks/components/status_check_form.vue';
 import { NAME_TAKEN_SERVER_ERROR, URL_TAKEN_SERVER_ERROR } from 'ee/status_checks/constants';
 import ProtectedBranchesSelector from 'ee/vue_shared/components/branches_selector/protected_branches_selector.vue';
 import { stubComponent } from 'helpers/stub_component';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
-import { TEST_PROTECTED_BRANCHES } from '../../vue_shared/components/branches_selector/mock_data';
+import { TEST_PROTECTED_BRANCHES } from 'ee_jest/vue_shared/components/branches_selector/mock_data';
 
 const projectId = '1';
 const statusCheck = {
   protectedBranches: TEST_PROTECTED_BRANCHES,
   name: 'Foo',
   externalUrl: 'https://foo.com',
+  sharedSecret: 'secret',
 };
 const sentryError = new Error('Network error');
 
@@ -19,7 +20,7 @@ describe('Status checks form', () => {
   let wrapper;
 
   const createWrapper = (props = {}) => {
-    wrapper = shallowMountExtended(Form, {
+    wrapper = shallowMountExtended(StatusCheckForm, {
       propsData: {
         projectId,
         ...props,
@@ -44,6 +45,7 @@ describe('Status checks form', () => {
   const findUrlInput = () => wrapper.findByTestId('url');
   const findUrlValidation = () => wrapper.findByTestId('url-group');
   const findBranchesValidation = () => wrapper.findByTestId('branches-group');
+  const findSharedSecretInput = () => wrapper.findByTestId('shared-secret');
   const findBranchesErrorAlert = () => wrapper.findComponent(GlAlert);
 
   const findValidations = () => [
@@ -53,10 +55,6 @@ describe('Status checks form', () => {
   ];
   const inputsAreValid = () => findValidations().every((x) => x.props('state'));
 
-  afterEach(() => {
-    wrapper.destroy();
-  });
-
   describe('initialization', () => {
     it('shows empty inputs when no initial data is given', () => {
       createWrapper();
@@ -64,6 +62,8 @@ describe('Status checks form', () => {
       expect(inputsAreValid()).toBe(true);
       expect(findNameInput().props('value')).toBe('');
       expect(findProtectedBranchesSelector().props('selectedBranches')).toStrictEqual([]);
+      expect(findProtectedBranchesSelector().props('multiple')).toBe(true);
+      expect(findSharedSecretInput().exists()).toBe(true);
       expect(findUrlInput().props('value')).toBe('');
     });
 
@@ -79,7 +79,7 @@ describe('Status checks form', () => {
     });
   });
 
-  describe('Validation', () => {
+  describe('validation', () => {
     it('shows the validation messages if invalid on submission', async () => {
       createWrapper({ branches: ['abc'] });
 
@@ -92,6 +92,19 @@ describe('Status checks form', () => {
         'Please select a valid target branch.',
       );
       expect(findUrlValidation().props('invalidFeedback')).toBe('Please provide a valid URL.');
+    });
+
+    it.each`
+      hmac     | description
+      ${false} | ${'Provide a shared secret to be used when sending a request for a status check to authenticate request using HMAC.'}
+      ${true}  | ${'There is currently a secret configured for this status check.'}
+    `('disables HMAC secret field when HMAC is enabled', ({ hmac, description }) => {
+      createWrapper({
+        statusCheck: { ...statusCheck, hmac },
+      });
+
+      expect(Boolean(findSharedSecretInput().attributes('disabled'))).toBe(hmac);
+      expect(findSharedSecretInput().attributes('description')).toBe(description);
     });
 
     it('shows the invalid URL error if the URL is unsafe', async () => {
@@ -119,6 +132,7 @@ describe('Status checks form', () => {
           branches: statusCheck.protectedBranches,
           name: statusCheck.name,
           url: statusCheck.externalUrl,
+          sharedSecret: statusCheck.sharedSecret,
         },
       ]);
 
@@ -139,13 +153,14 @@ describe('Status checks form', () => {
           branches: statusCheck.protectedBranches,
           name: statusCheck.name,
           url: statusCheck.externalUrl,
+          sharedSecret: 'secret',
         },
       ]);
       expect(inputsAreValid()).toBe(true);
     });
   });
 
-  describe('Branches error alert', () => {
+  describe('branches error alert', () => {
     beforeEach(() => {
       jest.spyOn(Sentry, 'captureException');
       createWrapper();

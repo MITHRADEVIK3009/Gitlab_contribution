@@ -1,7 +1,7 @@
 <script>
 import {
-  GlTable,
-  GlLoadingIcon,
+  GlTableLite,
+  GlSkeletonLoader,
   GlLink,
   GlIcon,
   GlAvatarLink,
@@ -11,27 +11,37 @@ import {
   GlPopover,
   GlLabel,
 } from '@gitlab/ui';
-
-import createFlash from '~/flash';
-import axios from '~/lib/utils/axios_utils';
+import { createAlert } from '~/alert';
+import { WORKSPACE_GROUP, WORKSPACE_PROJECT } from '~/issues/constants';
 import { getDayDifference } from '~/lib/utils/datetime_utility';
 import { capitalizeFirstCharacter } from '~/lib/utils/text_utility';
 import { mergeUrlParams } from '~/lib/utils/url_utility';
-import { s__, n__ } from '~/locale';
+import { s__, n__, __ } from '~/locale';
+import issueAnalyticsQuery from '../graphql/queries/issues_analytics.query.graphql';
 
-const DEFAULT_API_URL_PARAMS = { with_labels_details: true, per_page: 100 };
 const SYMBOL = {
   ISSUE: '#',
   EPIC: '&',
 };
+const MAX_VISIBLE_ASSIGNEES = 2;
 
 const TH_TEST_ID = { 'data-testid': 'header' };
+
+const ISSUABLE_STATE_OPENED = 'opened';
+const ISSUABLE_STATE_CLOSED = 'closed';
+const ISSUABLE_STATE_LOCKED = 'locked';
+const ISSUABLE_STATE_ALL = 'all';
+
+const ISSUE_STATE_I18N_MAP = {
+  [ISSUABLE_STATE_OPENED]: __('Opened'),
+  [ISSUABLE_STATE_CLOSED]: __('Closed'),
+};
 
 export default {
   name: 'IssuesAnalyticsTable',
   components: {
-    GlTable,
-    GlLoadingIcon,
+    GlTableLite,
+    GlSkeletonLoader,
     GlLink,
     GlIcon,
     GlAvatarLink,
@@ -43,21 +53,36 @@ export default {
   directives: {
     GlTooltip: GlTooltipDirective,
   },
+  inject: ['fullPath', 'type', 'issuesPageEndpoint'],
   props: {
-    endpoints: {
-      type: Object,
+    startDate: {
+      type: Date,
       required: true,
+    },
+    endDate: {
+      type: Date,
+      required: true,
+    },
+    filters: {
+      type: Object,
+      required: false,
+      default: () => ({}),
+    },
+    hasCompletedIssues: {
+      type: Boolean,
+      required: false,
+      default: false,
     },
   },
   tableHeaderFields: [
     {
-      key: 'issue_details',
+      key: 'issueDetails',
       label: s__('IssueAnalytics|Issue'),
       tdClass: 'issues-analytics-td',
       thAttr: TH_TEST_ID,
     },
     {
-      key: 'created_at',
+      key: 'createdAt',
       label: s__('IssueAnalytics|Age'),
       class: 'gl-text-left',
       thAttr: TH_TEST_ID,
@@ -73,13 +98,18 @@ export default {
       thAttr: TH_TEST_ID,
     },
     {
+      key: 'iteration',
+      label: s__('IssueAnalytics|Iteration'),
+      thAttr: TH_TEST_ID,
+    },
+    {
       key: 'weight',
       label: s__('IssueAnalytics|Weight'),
       class: 'gl-text-right',
       thAttr: TH_TEST_ID,
     },
     {
-      key: 'due_date',
+      key: 'dueDate',
       label: s__('IssueAnalytics|Due date'),
       class: 'gl-text-left',
       thAttr: TH_TEST_ID,
@@ -92,7 +122,7 @@ export default {
     },
     {
       key: 'author',
-      label: s__('IssueAnalytics|Opened by'),
+      label: s__('IssueAnalytics|Created by'),
       class: 'gl-text-left',
       thAttr: TH_TEST_ID,
     },
@@ -100,37 +130,53 @@ export default {
   data() {
     return {
       issues: [],
-      isLoading: true,
     };
   },
+  apollo: {
+    issues: {
+      query: issueAnalyticsQuery,
+      variables() {
+        const state = this.hasCompletedIssues ? ISSUABLE_STATE_ALL : ISSUABLE_STATE_OPENED;
+
+        return {
+          fullPath: this.fullPath,
+          isGroup: this.type === WORKSPACE_GROUP,
+          isProject: this.type === WORKSPACE_PROJECT,
+          createdAfter: this.startDate,
+          createdBefore: this.endDate,
+          state,
+          ...this.filters,
+        };
+      },
+      update(data) {
+        const issues = data.project?.issues.nodes || data.group?.issues.nodes || [];
+
+        return issues.filter(({ state }) => state !== ISSUABLE_STATE_LOCKED);
+      },
+      skip() {
+        return !this.fullPath || !this.type;
+      },
+      error() {
+        createAlert({
+          message: s__('IssueAnalytics|Failed to load issues. Please try again.'),
+        });
+      },
+    },
+  },
   computed: {
+    isLoading() {
+      return Boolean(this.$apollo.queries.issues?.loading);
+    },
     shouldDisplayTable() {
       return this.issues.length;
     },
   },
-  created() {
-    this.fetchIssues();
-  },
   methods: {
-    fetchIssues() {
-      return axios
-        .get(mergeUrlParams(DEFAULT_API_URL_PARAMS, this.endpoints.api))
-        .then(({ data }) => {
-          this.issues = data;
-          this.isLoading = false;
-        })
-        .catch(() => {
-          createFlash({
-            message: s__('IssueAnalytics|Failed to load issues. Please try again.'),
-          });
-          this.isLoading = false;
-        });
-    },
     formatAge(date) {
       return n__('%d day', '%d days', getDayDifference(new Date(date), new Date(Date.now())));
     },
     formatStatus(status) {
-      return capitalizeFirstCharacter(status);
+      return ISSUE_STATE_I18N_MAP[status] || capitalizeFirstCharacter(status);
     },
     formatIssueId(id) {
       return `${SYMBOL.ISSUE}${id}`;
@@ -139,52 +185,62 @@ export default {
       return `${SYMBOL.EPIC}${id}`;
     },
     labelTarget(name) {
-      return mergeUrlParams({ 'label_name[]': name }, this.endpoints.issuesPage);
+      return mergeUrlParams({ 'label_name[]': name }, this.issuesPageEndpoint);
+    },
+    assigneesBadgeSrOnlyText(assignees) {
+      return n__(
+        '%d additional assignee',
+        '%d additional assignees',
+        assignees.length - MAX_VISIBLE_ASSIGNEES,
+      );
     },
   },
   avatarSize: 24,
+  MAX_VISIBLE_ASSIGNEES,
 };
 </script>
 <template>
-  <gl-loading-icon v-if="isLoading" size="md" />
-  <gl-table
+  <gl-skeleton-loader v-if="isLoading" :width="400" :lines="4" />
+  <gl-table-lite
     v-else-if="shouldDisplayTable"
     :fields="$options.tableHeaderFields"
     :items="issues"
     stacked="sm"
-    thead-class="thead-white border-bottom"
-    striped
   >
-    <template #cell(issue_details)="{ item }">
-      <div class="gl-display-flex gl-flex-direction-column gl-flex-grow-1" data-testid="detailsCol">
+    <template #cell(issueDetails)="{ item }">
+      <div class="gl-flex gl-grow gl-flex-col" data-testid="detailsCol">
         <div class="issue-title str-truncated">
-          <gl-link :href="item.web_url" target="_blank" class="gl-font-weight-bold text-plain">{{
-            item.title
-          }}</gl-link>
+          <gl-link
+            :href="item.webUrl"
+            target="_blank"
+            class="gl-font-bold gl-text-default hover:gl-text-default"
+            >{{ item.title }}</gl-link
+          >
         </div>
-        <ul class="horizontal-list list-items-separated gl-mb-0">
+        <ul class="horizontal-list list-items-separated gl-mb-0 gl-mt-2">
           <li>{{ formatIssueId(item.iid) }}</li>
           <li v-if="item.epic">{{ formatEpicId(item.epic.iid) }}</li>
-          <li v-if="item.labels.length">
-            <span :id="`${item.id}-labels`" class="gl-display-flex gl-align-items-center">
+          <li v-if="item.labels.count">
+            <span :id="`${item.iid}-labels`" class="gl-flex gl-items-center" data-testid="labels">
               <gl-icon name="label" class="gl-mr-1" />
-              {{ item.labels.length }}
+              {{ item.labels.count }}
             </span>
             <gl-popover
-              :target="`${item.id}-labels`"
+              :target="`${item.iid}-labels`"
               placement="top"
               :css-classes="['issue-labels-popover']"
+              data-testid="labelsPopover"
             >
-              <div class="gl-display-flex gl-justify-content-start gl-flex-wrap gl-mr-1">
+              <div class="gl-mr-1 gl-flex gl-flex-wrap gl-justify-start">
                 <gl-label
-                  v-for="label in item.labels"
+                  v-for="label in item.labels.nodes"
                   :key="label.id"
-                  :title="label.name"
+                  :title="label.title"
                   :background-color="label.color"
                   :description="label.description"
-                  :scoped="label.name.includes('::')"
+                  :scoped="label.title.includes('::')"
                   class="gl-ml-1 gl-mt-1"
-                  :target="labelTarget(label.name)"
+                  :target="labelTarget(label.title)"
                 />
               </div>
             </gl-popover>
@@ -193,7 +249,7 @@ export default {
       </div>
     </template>
 
-    <template #cell(created_at)="{ value }">
+    <template #cell(createdAt)="{ value }">
       <div data-testid="ageCol">{{ formatAge(value) }}</div>
     </template>
 
@@ -209,25 +265,32 @@ export default {
       </template>
     </template>
 
+    <template #cell(iteration)="{ value }">
+      <div data-testid="iterationCol" class="iteration-title str-truncated">
+        {{ value.title }}
+      </div>
+    </template>
+
     <template #cell(assignees)="{ value }">
       <gl-avatars-inline
-        :avatars="value"
+        :avatars="value.nodes"
         :avatar-size="$options.avatarSize"
-        :max-visible="2"
+        :max-visible="$options.MAX_VISIBLE_ASSIGNEES"
+        :badge-sr-only-text="assigneesBadgeSrOnlyText(value.nodes)"
         collapsed
       >
         <template #avatar="{ avatar }">
-          <gl-avatar-link v-gl-tooltip target="_blank" :href="avatar.web_url" :title="avatar.name">
-            <gl-avatar :src="avatar.avatar_url" :size="$options.avatarSize" />
+          <gl-avatar-link v-gl-tooltip target="_blank" :href="avatar.webUrl" :title="avatar.name">
+            <gl-avatar :src="avatar.avatarUrl" :size="$options.avatarSize" />
           </gl-avatar-link>
         </template>
       </gl-avatars-inline>
     </template>
 
     <template #cell(author)="{ value }">
-      <gl-avatar-link v-gl-tooltip target="_blank" :href="value.web_url" :title="value.name">
-        <gl-avatar :size="$options.avatarSize" :src="value.avatar_url" :entity-name="value.name" />
+      <gl-avatar-link v-gl-tooltip target="_blank" :href="value.webUrl" :title="value.name">
+        <gl-avatar :size="$options.avatarSize" :src="value.avatarUrl" :entity-name="value.name" />
       </gl-avatar-link>
     </template>
-  </gl-table>
+  </gl-table-lite>
 </template>

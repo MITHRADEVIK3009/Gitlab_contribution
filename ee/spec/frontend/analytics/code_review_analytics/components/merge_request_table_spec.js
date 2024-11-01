@@ -1,12 +1,13 @@
-import { GlTable } from '@gitlab/ui';
-import { createLocalVue, mount } from '@vue/test-utils';
+import { GlTableLite } from '@gitlab/ui';
+import { mount } from '@vue/test-utils';
+import Vue from 'vue';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
 import MergeRequestTable from 'ee/analytics/code_review_analytics/components/merge_request_table.vue';
 import createState from 'ee/analytics/code_review_analytics/store/modules/merge_requests/state';
 import { mockMergeRequests } from '../mock_data';
 
-const localVue = createLocalVue();
-localVue.use(Vuex);
+Vue.use(Vuex);
 
 describe('MergeRequestTable component', () => {
   let wrapper;
@@ -27,7 +28,6 @@ describe('MergeRequestTable component', () => {
 
   const createComponent = (store) =>
     mount(MergeRequestTable, {
-      localVue,
       store,
     });
 
@@ -36,11 +36,7 @@ describe('MergeRequestTable component', () => {
     wrapper = createComponent(vuexStore);
   };
 
-  afterEach(() => {
-    wrapper.destroy();
-  });
-
-  const findTable = () => wrapper.findComponent(GlTable);
+  const findTable = () => wrapper.findComponent(GlTableLite);
   const findTableRow = (index) => findTable().findAll('tbody tr').at(index);
   const findReviewTimeCol = (rowIndex) => findTableRow(rowIndex).findAll('td').at(1);
 

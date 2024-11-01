@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Vulnerabilities::Statistics::AdjustmentWorker do
+RSpec.describe Vulnerabilities::Statistics::AdjustmentWorker, feature_category: :vulnerability_management do
   let(:worker) { described_class.new }
 
   describe "#perform" do
@@ -10,7 +10,8 @@ RSpec.describe Vulnerabilities::Statistics::AdjustmentWorker do
 
     before do
       allow(Vulnerabilities::Statistics::AdjustmentService).to receive(:execute)
-      allow(Vulnerabilities::HistoricalStatistics::AdjustmentService).to receive(:execute)
+      allow(Vulnerabilities::HistoricalStatistics::AdjustmentService).to receive(:execute).and_return([1, 2])
+      allow(Vulnerabilities::NamespaceHistoricalStatistics::AdjustmentService).to receive(:execute)
     end
 
     it 'calls `Vulnerabilities::Statistics::AdjustmentService` with given project_ids' do
@@ -23,6 +24,12 @@ RSpec.describe Vulnerabilities::Statistics::AdjustmentWorker do
       worker.perform(project_ids)
 
       expect(Vulnerabilities::HistoricalStatistics::AdjustmentService).to have_received(:execute).with(project_ids)
+    end
+
+    it 'calls `Vulnerabilities::NamespaceHistoricalStatistics::AdjustmentService` with given project_ids' do
+      worker.perform(project_ids)
+
+      expect(Vulnerabilities::NamespaceHistoricalStatistics::AdjustmentService).to have_received(:execute).with([1, 2])
     end
   end
 end

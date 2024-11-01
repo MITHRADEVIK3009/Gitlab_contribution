@@ -1,96 +1,87 @@
 <script>
-import { GlAlert } from '@gitlab/ui';
-import { mapActions, mapGetters, mapState } from 'vuex';
-import { s__, sprintf, __ } from '~/locale';
-import ChartSkeletonLoader from '~/vue_shared/components/resizable_chart/skeleton_loader.vue';
+// eslint-disable-next-line no-restricted-imports
+import { mapGetters, mapState } from 'vuex';
+import { GlAlert, GlIcon, GlTooltip } from '@gitlab/ui';
+import SafeHtml from '~/vue_shared/directives/safe_html';
+import { generateFilterTextDescription } from '../utils';
 import { formattedDate } from '../../shared/utils';
-import { TASKS_BY_TYPE_SUBJECT_ISSUE } from '../constants';
-import TasksByTypeChart from './tasks_by_type/tasks_by_type_chart.vue';
-import TasksByTypeFilters from './tasks_by_type/tasks_by_type_filters.vue';
+import { TASKS_BY_TYPE_SUBJECT_ISSUE, TASKS_BY_TYPE_SUBJECT_FILTER_OPTIONS } from '../constants';
+import TasksByTypeChart from './tasks_by_type/chart.vue';
+import TasksByTypeFilters from './tasks_by_type/filters.vue';
+import NoDataAvailableState from './no_data_available_state.vue';
 
 export default {
   name: 'TypeOfWorkCharts',
-  components: { ChartSkeletonLoader, GlAlert, TasksByTypeChart, TasksByTypeFilters },
+  components: {
+    GlAlert,
+    GlIcon,
+    GlTooltip,
+    TasksByTypeChart,
+    TasksByTypeFilters,
+    NoDataAvailableState,
+  },
+  directives: {
+    SafeHtml,
+  },
+  props: {
+    chartData: {
+      type: Object,
+      required: true,
+    },
+  },
   computed: {
-    ...mapState('typeOfWork', [
-      'isLoadingTasksByTypeChart',
-      'isLoadingTasksByTypeChartTopLabels',
-      'errorMessage',
-    ]),
-    ...mapGetters('typeOfWork', ['selectedTasksByTypeFilters', 'tasksByTypeChartData']),
+    ...mapState(['namespace', 'createdAfter', 'createdBefore']),
+    ...mapState('typeOfWork', ['subject', 'errorMessage']),
+    ...mapGetters(['selectedProjectIds']),
+    ...mapGetters('typeOfWork', ['selectedLabelNames']),
     hasData() {
-      return Boolean(this.tasksByTypeChartData?.data.length);
+      return Boolean(this.chartData?.data.length);
     },
-    isLoading() {
-      return Boolean(this.isLoadingTasksByTypeChart || this.isLoadingTasksByTypeChartTopLabels);
-    },
-    summaryDescription() {
-      const {
-        startDate,
-        endDate,
-        selectedProjectIds,
-        currentGroup: { name: groupName },
-      } = this.selectedTasksByTypeFilters;
-
-      const selectedProjectCount = selectedProjectIds.length;
-      const str =
-        selectedProjectCount > 0
-          ? s__(
-              "CycleAnalytics|Showing data for group '%{groupName}' and %{selectedProjectCount} projects from %{startDate} to %{endDate}",
-            )
-          : s__(
-              "CycleAnalytics|Showing data for group '%{groupName}' from %{startDate} to %{endDate}",
-            );
-      return sprintf(str, {
-        startDate: formattedDate(startDate),
-        endDate: formattedDate(endDate),
-        groupName,
-        selectedProjectCount,
+    tooltipText() {
+      return generateFilterTextDescription({
+        groupName: this.namespace.name,
+        selectedLabelsCount: this.selectedLabelNames.length,
+        selectedProjectsCount: this.selectedProjectIds.length,
+        selectedSubjectFilterText: this.selectedSubjectFilterText.toLowerCase(),
+        createdAfter: formattedDate(this.createdAfter),
+        createdBefore: formattedDate(this.createdBefore),
       });
     },
     selectedSubjectFilter() {
-      const {
-        selectedTasksByTypeFilters: { subject },
-      } = this;
-      return subject || TASKS_BY_TYPE_SUBJECT_ISSUE;
+      return this.subject || TASKS_BY_TYPE_SUBJECT_ISSUE;
     },
-    selectedLabelIdsFilter() {
-      return this.selectedTasksByTypeFilters?.selectedLabelIds || [];
-    },
-    error() {
-      return this.errorMessage
-        ? this.errorMessage
-        : __('There is no data available. Please change your selection.');
-    },
-  },
-  methods: {
-    ...mapActions('typeOfWork', ['setTasksByTypeFilters']),
-    onUpdateFilter(e) {
-      this.setTasksByTypeFilters(e);
+    selectedSubjectFilterText() {
+      const { selectedSubjectFilter } = this;
+      return (
+        TASKS_BY_TYPE_SUBJECT_FILTER_OPTIONS[selectedSubjectFilter] ||
+        TASKS_BY_TYPE_SUBJECT_FILTER_OPTIONS[TASKS_BY_TYPE_SUBJECT_ISSUE]
+      );
     },
   },
 };
 </script>
 <template>
-  <div class="js-tasks-by-type-chart row">
-    <chart-skeleton-loader v-if="isLoading" class="gl-my-4 gl-py-4" />
-    <div v-else class="col-12">
-      <h3>{{ s__('CycleAnalytics|Type of work') }}</h3>
-      <p>{{ summaryDescription }}</p>
+  <div>
+    <div class="gl-flex gl-justify-between">
+      <h4 class="gl-mt-0">
+        {{ s__('ValueStreamAnalytics|Tasks by type') }}&nbsp;
+        <span ref="tooltipTrigger" data-testid="vsa-task-by-type-description">
+          <gl-icon name="information-o" />
+        </span>
+        <gl-tooltip :target="() => $refs.tooltipTrigger" boundary="viewport" placement="top">
+          <span v-safe-html="tooltipText"></span>
+        </gl-tooltip>
+      </h4>
       <tasks-by-type-filters
-        :has-data="hasData"
-        :selected-label-ids="selectedLabelIdsFilter"
+        :selected-label-names="selectedLabelNames"
         :subject-filter="selectedSubjectFilter"
-        @update-filter="onUpdateFilter"
+        @update-filter="$emit('update-filter', $event)"
       />
-      <tasks-by-type-chart
-        v-if="hasData"
-        :data="tasksByTypeChartData.data"
-        :group-by="tasksByTypeChartData.groupBy"
-      />
-      <gl-alert v-else variant="info" :dismissible="false" class="gl-mt-3">
-        {{ error }}
-      </gl-alert>
     </div>
+    <tasks-by-type-chart v-if="hasData" :data="chartData.data" :group-by="chartData.groupBy" />
+    <gl-alert v-else-if="errorMessage" variant="info" :dismissible="false" class="gl-mt-3">
+      {{ errorMessage }}
+    </gl-alert>
+    <no-data-available-state v-else />
   </div>
 </template>

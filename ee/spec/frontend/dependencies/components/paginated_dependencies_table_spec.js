@@ -1,14 +1,19 @@
 import { shallowMount } from '@vue/test-utils';
+import { nextTick } from 'vue';
+import { GlKeysetPagination } from '@gitlab/ui';
 import DependenciesTable from 'ee/dependencies/components/dependencies_table.vue';
 import PaginatedDependenciesTable from 'ee/dependencies/components/paginated_dependencies_table.vue';
 import createStore from 'ee/dependencies/store';
 import { DEPENDENCY_LIST_TYPES } from 'ee/dependencies/store/constants';
-import Pagination from '~/vue_shared/components/pagination_links.vue';
+import TablePagination from '~/vue_shared/components/pagination/table_pagination.vue';
+import * as urlUtility from '~/lib/utils/url_utility';
+import { TEST_HOST } from 'helpers/test_constants';
 import mockDependenciesResponse from '../store/modules/list/data/mock_dependencies.json';
 
 describe('PaginatedDependenciesTable component', () => {
   let store;
   let wrapper;
+  let originalDispatch;
   const { namespace } = DEPENDENCY_LIST_TYPES.all;
 
   const factory = (props = {}) => {
@@ -17,41 +22,50 @@ describe('PaginatedDependenciesTable component', () => {
     wrapper = shallowMount(PaginatedDependenciesTable, {
       store,
       propsData: { ...props },
+      provide: { vulnerabilitiesEndpoint: TEST_HOST },
     });
   };
 
+  const findTablePagination = () => wrapper.findComponent(TablePagination);
+
   const expectComponentWithProps = (Component, props = {}) => {
-    const componentWrapper = wrapper.find(Component);
+    const componentWrapper = wrapper.findComponent(Component);
     expect(componentWrapper.isVisible()).toBe(true);
     expect(componentWrapper.props()).toEqual(expect.objectContaining(props));
   };
 
-  beforeEach(() => {
+  beforeEach(async () => {
     factory({ namespace });
 
-    const originalDispatch = store.dispatch;
+    originalDispatch = store.dispatch;
     jest.spyOn(store, 'dispatch').mockImplementation();
-    originalDispatch(`${namespace}/receiveDependenciesSuccess`, {
-      data: mockDependenciesResponse,
-      headers: { 'X-Total': mockDependenciesResponse.dependencies.length },
+    jest.spyOn(urlUtility, 'updateHistory');
+
+    await nextTick();
+  });
+
+  describe('when dependencies are received successfully via offset pagination', () => {
+    beforeEach(async () => {
+      originalDispatch(`${namespace}/receiveDependenciesSuccess`, {
+        data: mockDependenciesResponse,
+        headers: { 'X-Total': mockDependenciesResponse.dependencies.length },
+      });
+
+      await nextTick();
     });
 
-    return wrapper.vm.$nextTick();
-  });
-
-  afterEach(() => {
-    wrapper.destroy();
-  });
-
-  it('passes the correct props to the dependencies table', () => {
-    expectComponentWithProps(DependenciesTable, {
-      dependencies: mockDependenciesResponse.dependencies,
-      isLoading: store.state[namespace].isLoading,
+    it('passes the correct props to the dependencies table', () => {
+      expectComponentWithProps(DependenciesTable, {
+        dependencies: mockDependenciesResponse.dependencies,
+        isLoading: store.state[namespace].isLoading,
+        vulnerabilityItemsLoading: store.state[namespace].vulnerabilityItemsLoading,
+        vulnerabilityInfo: store.state[namespace].vulnerabilityInfo,
+      });
     });
   });
 
   it('passes the correct props to the pagination', () => {
-    expectComponentWithProps(Pagination, {
+    expectComponentWithProps(TablePagination, {
       change: wrapper.vm.fetchPage,
       pageInfo: store.state[namespace].pageInfo,
     });
@@ -64,39 +78,128 @@ describe('PaginatedDependenciesTable component', () => {
     expect(store.dispatch).toHaveBeenCalledWith(`${namespace}/fetchDependencies`, { page });
   });
 
-  describe.each`
-    context                         | isLoading | errorLoading | isListEmpty
-    ${'the list is loading'}        | ${true}   | ${false}     | ${false}
-    ${'there was an error loading'} | ${false}  | ${true}      | ${false}
-    ${'the list is empty'}          | ${false}  | ${false}     | ${true}
-  `('given $context', ({ isLoading, errorLoading, isListEmpty }) => {
+  it('fetchCursorPage dispatches the correct action', () => {
+    const cursor = 'eyJpZCI6IjQyIiwiX2tkIjoibiJ9';
+    wrapper.vm.fetchCursorPage(cursor);
+    expect(store.dispatch).toHaveBeenCalledTimes(1);
+    expect(store.dispatch).toHaveBeenCalledWith(`${namespace}/fetchDependencies`, { cursor });
+    expect(urlUtility.updateHistory).toHaveBeenCalledTimes(1);
+    expect(urlUtility.updateHistory).toHaveBeenCalledWith({
+      url: `${TEST_HOST}/?cursor=${cursor}`,
+    });
+  });
+
+  it('dispatches fetch vulnerabilities', async () => {
+    const item = {};
+    const table = wrapper.findComponent(DependenciesTable);
+    await table.vm.$emit('row-click', item);
+
+    expect(store.dispatch).toHaveBeenCalledWith(`${namespace}/fetchVulnerabilities`, {
+      item,
+      vulnerabilitiesEndpoint: TEST_HOST,
+    });
+  });
+
+  describe('when the list is loading', () => {
     let module;
 
-    beforeEach(() => {
+    beforeEach(async () => {
       module = store.state[namespace];
-      if (isListEmpty) {
-        module.dependencies = [];
-        module.pageInfo.total = 0;
-      }
+      module.isLoading = true;
+      module.errorLoading = false;
 
-      module.isLoading = isLoading;
-      module.errorLoading = errorLoading;
-
-      return wrapper.vm.$nextTick();
+      await nextTick();
     });
 
-    // See https://github.com/jest-community/eslint-plugin-jest/issues/229 for
-    // a similar reason for disabling the rule on the next line
-    // eslint-disable-next-line jest/no-identical-title
     it('passes the correct props to the dependencies table', () => {
       expectComponentWithProps(DependenciesTable, {
         dependencies: module.dependencies,
-        isLoading,
+        isLoading: true,
       });
     });
 
     it('does not render pagination', () => {
-      expect(wrapper.find(Pagination).exists()).toBe(false);
+      expect(findTablePagination().exists()).toBe(false);
+    });
+
+    it('does not render keyset pagination', () => {
+      expect(wrapper.findComponent(GlKeysetPagination).exists()).toBe(false);
+    });
+  });
+
+  describe('when an error occured on load', () => {
+    let module;
+
+    beforeEach(async () => {
+      module = store.state[namespace];
+      module.isLoading = false;
+      module.errorLoading = true;
+
+      await nextTick();
+    });
+
+    it('passes the correct props to the dependencies table', () => {
+      expectComponentWithProps(DependenciesTable, {
+        dependencies: module.dependencies,
+        isLoading: false,
+      });
+    });
+
+    it('does not render pagination', () => {
+      expect(findTablePagination().exists()).toBe(false);
+    });
+
+    it('does not render keyset pagination', () => {
+      expect(wrapper.findComponent(GlKeysetPagination).exists()).toBe(false);
+    });
+  });
+
+  describe('when the list is empty', () => {
+    let module;
+
+    beforeEach(async () => {
+      module = store.state[namespace];
+      module.dependencies = [];
+      module.pageInfo.total = 0;
+
+      module.isLoading = false;
+      module.errorLoading = false;
+
+      await nextTick();
+    });
+
+    it('passes the correct props to the dependencies table', () => {
+      expectComponentWithProps(DependenciesTable, {
+        dependencies: module.dependencies,
+        isLoading: false,
+      });
+    });
+
+    it('renders pagination', () => {
+      expect(findTablePagination().exists()).toBe(true);
+    });
+  });
+
+  describe('when dependencies are received successfully via cursor pagination', () => {
+    beforeEach(async () => {
+      originalDispatch(`${namespace}/receiveDependenciesSuccess`, {
+        data: mockDependenciesResponse,
+        headers: {
+          'X-Page-Type': 'cursor',
+          'X-Next-Page': 'eyJpZCI6IjQyIiwiX2tkIjoibiJ9',
+          'X-Prev-Page': '',
+        },
+      });
+
+      await nextTick();
+    });
+
+    it('does not render offset pagination', () => {
+      expect(findTablePagination().exists()).toBe(false);
+    });
+
+    it('renders keyset pagination', () => {
+      expect(wrapper.findComponent(GlKeysetPagination).exists()).toBe(true);
     });
   });
 });

@@ -13,6 +13,10 @@ module Integrations
         jira_issue.summary
       end
 
+      expose :title_html do |jira_issue|
+        ERB::Util.html_escape jira_issue.summary
+      end
+
       expose :created_at do |jira_issue|
         jira_issue.created.to_datetime.utc
       end
@@ -30,6 +34,8 @@ module Integrations
       end
 
       expose :labels do |jira_issue|
+        next [] unless jira_issue.try(:labels)
+
         jira_issue.labels.map do |name|
           {
             id: name,
@@ -42,7 +48,7 @@ module Integrations
       end
 
       expose :author do |jira_issue|
-        jira_user(jira_issue.fields['reporter'])
+        jira_issue.fields['reporter'] ? jira_user(jira_issue.fields['reporter']) : anonymous_user
       end
 
       expose :assignees do |jira_issue|
@@ -77,10 +83,18 @@ module Integrations
 
       def jira_user(user)
         {
+          id: jira_user_id(user),
           name: user['displayName'],
           web_url: jira_web_url(user),
           avatar_url: user['avatarUrls']['48x48']
         }
+      end
+
+      def jira_user_id(user)
+        # There are differences between Jira Cloud and Jira Server URLs and responses.
+        # accountId is only available on Jira Cloud.
+        # https://community.atlassian.com/t5/Jira-Questions/How-to-find-account-id-on-jira-on-premise/qaq-p/1168652
+        user['accountId'].presence || user['name']
       end
 
       def jira_web_url(user)
@@ -92,6 +106,15 @@ module Integrations
         else
           project.jira_integration.web_url('secure/ViewProfile.jspa', name: user['name'])
         end
+      end
+
+      def anonymous_user
+        {
+          id: nil,
+          name: _('Anonymous user'),
+          web_url: project.jira_integration.web_url,
+          avatar_url: nil
+        }
       end
 
       def project

@@ -10,9 +10,7 @@ module Security
       end
 
       def execute(actions)
-        actions
-          .map.with_index { |action, index| prepare_policy_configuration(action, index) }
-          .reduce({}, :merge)
+        actions.map.with_index { |action, index| prepare_policy_configuration(action, index) }
       end
 
       private
@@ -31,12 +29,17 @@ module Security
         result = prepare_base_configuration(action[:site_profile], action[:scanner_profile])
         return error_script(result.message) unless result.success?
 
+        action_variables = action[:variables].to_h.stringify_keys
         ci_configuration = YAML.safe_load(result.payload[:ci_configuration])
 
-        dast_on_demand_template[:dast].deep_merge(
-          'variables' => dast_on_demand_template[:variables].deep_merge(ci_configuration['variables']),
-          'stage' => 'test'
-        )
+        dast_on_demand_template[:dast]
+          .merge(action[:tags] ? { tags: action[:tags] } : {})
+          .merge(ignore_default_before_after_script?(action) ? { before_script: [], after_script: [] } : {})
+          .deep_merge(
+            'stage' => 'dast',
+            'variables' => dast_on_demand_variables(action_variables),
+            'dast_configuration' => ci_configuration['dast']['dast_configuration']
+          )
       end
 
       def prepare_base_configuration(site_profile_name, scanner_profile_name)
@@ -48,11 +51,23 @@ module Security
           .execute
       end
 
+      def ignore_default_before_after_script?(action)
+        action.dig(:scan_settings, :ignore_default_before_after_script)
+      end
+
       def dast_on_demand_template
         strong_memoize(:dast_on_demand_template) do
           template = ::TemplateFinder.build(:gitlab_ci_ymls, nil, name: DAST_ON_DEMAND_TEMPLATE_NAME).execute
-          Gitlab::Config::Loader::Yaml.new(template.content).load!
+          ci_yaml = Gitlab::Ci::Config::Yaml::Loader.new(template.content).load
+
+          ci_yaml.content
         end
+      end
+
+      def dast_on_demand_variables(action_variables)
+        dast_on_demand_template[:variables]
+          .merge(dast_on_demand_template[:dast][:variables])
+          .merge(action_variables)
       end
 
       def error_script(error_message)

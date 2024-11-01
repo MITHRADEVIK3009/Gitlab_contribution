@@ -2,12 +2,12 @@
 
 require 'spec_helper'
 
-RSpec.describe Iterations::CreateService do
+RSpec.describe Iterations::CreateService, feature_category: :team_planning do
   shared_examples 'iterations create service' do
     let_it_be(:user) { create(:user) }
 
-    before do
-      parent.add_developer(user)
+    before_all do
+      parent.add_reporter(user)
     end
 
     context 'iterations feature enabled' do
@@ -54,13 +54,26 @@ RSpec.describe Iterations::CreateService do
             end
 
             expect(response.error?).to be_truthy
-            expect(errors.messages).to match({ title: ["can't be blank"], due_date: ["can't be blank"], start_date: ["can't be blank"] })
+            expect(response.message).to eq('Error creating new iteration')
+          end
+
+          context 'when a non-existing iterations cadence id is given' do
+            let(:params) do
+              {
+                iterations_cadence_id: non_existing_record_id
+              }
+            end
+
+            it 'returns an error' do
+              expect(response).to be_error
+              expect(response.message).to eq('Iterations cadence not found')
+            end
           end
         end
 
         context 'no permissions' do
           before do
-            parent.add_reporter(user)
+            parent.add_guest(user)
           end
 
           it 'is not allowed' do
@@ -88,15 +101,67 @@ RSpec.describe Iterations::CreateService do
     end
   end
 
-  context 'for projects' do
-    let_it_be(:parent, refind: true) { create(:project) }
-
-    it_behaves_like 'iterations create service'
-  end
-
   context 'for groups' do
-    let_it_be(:parent, refind: true) { create(:group) }
+    let_it_be(:group) { create(:group) }
 
-    it_behaves_like 'iterations create service'
+    context 'group without cadences' do
+      let_it_be(:parent, refind: true) { group }
+
+      it_behaves_like 'iterations create service'
+    end
+
+    context 'group with a cadence' do
+      let_it_be(:cadence) { create(:iterations_cadence, group: group) }
+      let_it_be(:parent, refind: true) { group }
+
+      it_behaves_like 'iterations create service'
+    end
+
+    context 'group with multiple cadences', :aggregate_failures do
+      let_it_be(:parent, refind: true) { group }
+
+      let(:base_params) do
+        {
+          title: 'v2.1.9',
+          description: 'Patch release to fix security issue',
+          start_date: Time.current.to_s,
+          due_date: 1.day.from_now.to_s
+        }
+      end
+
+      let(:response) { described_class.new(parent, user, params).execute }
+      let(:saved_iteration) { response.payload[:iteration] }
+
+      it_behaves_like 'iterations create service'
+
+      context 'with specific cadence being passed as param' do
+        let_it_be(:user) { create(:user) }
+        let_it_be(:auto_cadence) { create(:iterations_cadence, group: group) }
+        let_it_be(:manual_cadence) { create(:iterations_cadence, group: group, automatic: false) }
+
+        before do
+          parent.add_developer(user)
+        end
+
+        context 'when the passed cadence uses automatic scheduling' do
+          let(:params) { base_params.merge(iterations_cadence_id: auto_cadence.id) }
+
+          it 'raises an error' do
+            expect(response).to be_error
+            expect(response.message).to eq('Iteration cannot be created for cadence')
+          end
+        end
+
+        context 'when the passed cadence uses manual scheduling' do
+          let(:params) { base_params.merge(iterations_cadence_id: manual_cadence.id) }
+
+          it 'creates an iteration' do
+            expect(response).to be_success
+            expect(saved_iteration).to be_persisted
+            expect(saved_iteration.iterations_cadence_id).to eq(manual_cadence.id)
+          end
+        end
+      end
+    end
   end
 end

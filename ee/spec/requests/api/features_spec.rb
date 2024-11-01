@@ -2,10 +2,12 @@
 
 require 'spec_helper'
 
-RSpec.describe API::Features, stub_feature_flags: false do
+RSpec.describe API::Features, stub_feature_flags: false, feature_category: :feature_flags do
   include EE::GeoHelpers
 
   let_it_be(:admin) { create(:admin) }
+
+  let(:path) { "/features/#{feature_name}" }
 
   before do
     Feature.reset
@@ -13,14 +15,16 @@ RSpec.describe API::Features, stub_feature_flags: false do
     Flipper.register(:perf_team) do |actor|
       actor.respond_to?(:admin) && actor.admin?
     end
-
-    skip_feature_flags_yaml_validation
   end
 
   describe 'POST /feature' do
     let(:feature_name) do
       Feature::Definition.definitions
         .values.find(&:development?).name
+    end
+
+    it_behaves_like 'POST request permissions for admin mode' do
+      let(:params) { { value: 'true' } }
     end
 
     context 'when running on a Geo primary node' do
@@ -31,25 +35,25 @@ RSpec.describe API::Features, stub_feature_flags: false do
 
       it 'creates Geo cache invalidation event' do
         expect do
-          post api("/features/#{feature_name}", admin), params: { value: 'true' }
+          post api(path, admin, admin_mode: true), params: { value: 'true' }
         end.to change(Geo::CacheInvalidationEvent, :count).by(1)
       end
     end
 
     context 'when licensed feature name is given' do
       let(:feature_name) do
-        License::PLANS_BY_FEATURE.each_key.first
+        GitlabSubscriptions::Features::PLANS_BY_FEATURE.each_key.first
       end
 
       it 'returns bad request' do
-        post api("/features/#{feature_name}", admin), params: { value: 'true' }
+        post api(path, admin, admin_mode: true), params: { value: 'true' }
 
         expect(response).to have_gitlab_http_status(:bad_request)
       end
 
       context 'when force=1 is set' do
         it 'allows to change state' do
-          post api("/features/#{feature_name}", admin), params: { value: 'true', force: true }
+          post api(path, admin, admin_mode: true), params: { value: 'true', force: true }
 
           expect(response).to have_gitlab_http_status(:created)
         end
@@ -70,7 +74,7 @@ RSpec.describe API::Features, stub_feature_flags: false do
         Feature.enable(feature_name)
 
         expect do
-          delete api("/features/#{feature_name}", admin)
+          delete api(path, admin, admin_mode: true)
         end.to change(Geo::CacheInvalidationEvent, :count).by(1)
       end
     end

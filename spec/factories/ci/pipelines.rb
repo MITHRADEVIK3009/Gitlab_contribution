@@ -8,6 +8,7 @@ FactoryBot.define do
     sha { 'b83d6e391c22777fca1ed3012fce84f633d7fed0' }
     status { 'pending' }
     add_attribute(:protected) { false }
+    partition_id { Ci::Pipeline.current_partition_value }
 
     project
 
@@ -18,10 +19,24 @@ FactoryBot.define do
     transient { child_of { nil } }
     transient { upstream_of { nil } }
 
+    transient { name { nil } }
+
+    transient { ci_ref_presence { true } }
+
+    before(:create) do |pipeline, evaluator|
+      pipeline.ensure_ci_ref! if evaluator.ci_ref_presence && pipeline.ci_ref_id.nil?
+    end
+
     after(:build) do |pipeline, evaluator|
       if evaluator.child_of
         pipeline.project = evaluator.child_of.project
         pipeline.source = :parent_pipeline
+      end
+
+      pipeline.ensure_project_iid!
+
+      if evaluator.name
+        pipeline.pipeline_metadata = build(:ci_pipeline_metadata, name: evaluator.name, project: pipeline.project, pipeline: pipeline)
       end
     end
 
@@ -45,12 +60,6 @@ FactoryBot.define do
     end
 
     factory :ci_pipeline do
-      transient { ci_ref_presence { true } }
-
-      before(:create) do |pipeline, evaluator|
-        pipeline.ensure_ci_ref! if evaluator.ci_ref_presence && pipeline.ci_ref_id.nil?
-      end
-
       trait :invalid do
         status { :failed }
         yaml_errors { 'invalid YAML' }
@@ -73,16 +82,37 @@ FactoryBot.define do
         status { :success }
       end
 
+      trait :manual do
+        status { :manual }
+      end
+
       trait :running do
+        started_at { Time.current }
         status { :running }
+      end
+
+      trait :pending do
+        status { :pending }
+      end
+
+      trait :canceled do
+        status { :canceled }
       end
 
       trait :failed do
         status { :failed }
       end
 
+      trait :skipped do
+        status { :skipped }
+      end
+
       trait :unlocked do
         locked { Ci::Pipeline.lockeds[:unlocked] }
+      end
+
+      trait :artifacts_locked do
+        locked { Ci::Pipeline.lockeds[:artifacts_locked] }
       end
 
       trait :protected do
@@ -206,6 +236,14 @@ FactoryBot.define do
             pipeline: pipeline,
             project: pipeline.project,
             options: { artifacts: { expose_as: 'the artifact', paths: ['ci_artifacts.txt'] } })
+        end
+      end
+
+      trait :with_persisted_artifacts do
+        status { :success }
+
+        after(:create) do |pipeline, evaluator|
+          pipeline.builds << create(:ci_build, :artifacts, pipeline: pipeline, project: pipeline.project)
         end
       end
 

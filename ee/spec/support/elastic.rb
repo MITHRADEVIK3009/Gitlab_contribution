@@ -8,17 +8,35 @@ module Elastic
       @helper ||= Gitlab::Elastic::Helper.default
     end
 
-    def indices
-      @indices ||= [helper.target_name, helper.migrations_index_name] + helper.standalone_indices_proxies.map(&:index_name)
+    def indices(include_migration_index: true)
+      @indices  = curator.indices.map { |info| info['index'] }
+      @indices += [helper.migrations_index_name] if include_migration_index
+      @indices
     end
 
-    def setup
+    def curator
+      @curator = ::Gitlab::Search::IndexCurator.new(
+        ignore_patterns: [/migrations/], force: true, dry_run: false
+      )
+    end
+
+    def setup(multi_index: true)
       clear_tracking!
-      delete_indices!
-      helper.create_empty_index(options: { settings: { number_of_replicas: 0 } })
-      helper.create_migrations_index
-      ::Elastic::DataMigrationService.mark_all_as_completed!
-      helper.create_standalone_indices
+      benchmark(:delete_indices!) { delete_indices! }
+
+      benchmark(:create_migrations_index) { helper.create_migrations_index }
+      benchmark(:mark_all_as_completed!) { Elastic::DataMigrationService.mark_all_as_completed! }
+
+      name_suffix = Time.now.utc.strftime('%S.%L')
+      benchmark(:create_empty_index) do
+        helper.create_empty_index(options: { settings: { number_of_replicas: 0 }, name_suffix: name_suffix })
+      end
+      benchmark(:create_standalone_indices) do
+        helper.create_standalone_indices(options: { settings: { number_of_replicas: 0 }, name_suffix: name_suffix })
+      end
+
+      benchmark(:curate) { curator.curate! } if multi_index
+
       refresh_elasticsearch_index!
     end
 
@@ -45,24 +63,58 @@ module Elastic
     def delete_all_data_from_index!
       helper.client.delete_by_query(
         {
-          index: indices,
+          index: indices(include_migration_index: false),
           body: { query: { match_all: {} } },
           slices: 5,
           conflicts: 'proceed'
         }
       )
     end
+
+    def benchmark(name)
+      return yield unless ENV['SEARCH_SPEC_BENCHMARK']
+
+      result = nil
+      time = Benchmark.realtime do
+        result = yield
+      end
+
+      puts({ name: name, elapsed_time: time.round(2) }.to_json)
+
+      result
+    end
   end
 end
 
 RSpec.configure do |config|
   config.define_derived_metadata do |meta|
-    meta[:clean_gitlab_redis_cache] = true if meta[:elastic] || meta[:elastic_delete_by_query]
+    meta[:clean_gitlab_redis_cache] = true if meta[:elastic] || meta[:elastic_delete_by_query] || meta[:elastic_clean]
+    meta[:clean_gitlab_redis_cache] = true if meta[:zoekt]
+  end
+
+  # If using the :elastic tag is causing issues, use :elastic_clean instead.
+  # :elastic is significantly faster than :elastic_clean and should be used
+  # wherever possible.
+  config.before(:all, :elastic) do
+    helper = Elastic::TestHelpers.new
+    helper.setup(multi_index: false)
+  end
+
+  config.after(:all, :elastic) do
+    helper = Elastic::TestHelpers.new
+    helper.teardown
   end
 
   config.around(:each, :elastic) do |example|
     helper = Elastic::TestHelpers.new
-    helper.setup
+    helper.refresh_elasticsearch_index!
+
+    example.run
+  end
+
+  config.around(:each, :elastic_clean) do |example|
+    helper = Elastic::TestHelpers.new
+    helper.setup(multi_index: false)
 
     example.run
 
@@ -70,7 +122,7 @@ RSpec.configure do |config|
   end
 
   config.before(:context, :elastic_delete_by_query) do
-    Elastic::TestHelpers.new.setup
+    Elastic::TestHelpers.new.setup(multi_index: false)
   end
 
   config.after(:context, :elastic_delete_by_query) do
@@ -87,5 +139,7 @@ RSpec.configure do |config|
   end
 
   config.include ElasticsearchHelpers, :elastic
+  config.include ElasticsearchHelpers, :elastic_clean
   config.include ElasticsearchHelpers, :elastic_delete_by_query
+  config.include ElasticsearchHelpers, :elastic_helpers
 end

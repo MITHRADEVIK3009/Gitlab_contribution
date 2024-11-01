@@ -1,4 +1,4 @@
-import { s__ } from '~/locale';
+import { s__, __ } from '~/locale';
 
 /*
   Update the counterparts in roadmap.scss when making changes.
@@ -23,54 +23,80 @@ export const PERCENTAGE = 100;
 
 export const SMALL_TIMELINE_BAR = 40;
 
+export const DATE_RANGES = {
+  CURRENT_QUARTER: 'CURRENT_QUARTER',
+  CURRENT_YEAR: 'CURRENT_YEAR',
+  THREE_YEARS: 'THREE_YEARS',
+};
+
 export const PRESET_TYPES = {
   QUARTERS: 'QUARTERS',
   MONTHS: 'MONTHS',
   WEEKS: 'WEEKS',
 };
 
-export const EPICS_STATES = {
-  ALL: 'all',
-  OPENED: 'opened',
-  CLOSED: 'closed',
-};
-
-export const EXTEND_AS = {
-  PREPEND: 'prepend',
-  APPEND: 'append',
-};
-
 export const emptyStateDefault = s__(
-  'GroupRoadmap|To view the roadmap, add a start or due date to one of your epics in this group or its subgroups; from %{startDate} to %{endDate}.',
+  'GroupRoadmap|To view the roadmap, add a start or due date to one of your epics in this group or its subgroups; from %{dateRange}.',
 );
 
 export const emptyStateWithFilters = s__(
-  'GroupRoadmap|To widen your search, change or remove filters; from %{startDate} to %{endDate}.',
+  'GroupRoadmap|To widen your search, change or remove filters; from %{dateRange}.',
 );
 
 export const emptyStateWithEpicIidFiltered = s__(
   'GroupRoadmap|To make your epics appear in the roadmap, add start or due dates to them.',
 );
 
-export const PRESET_DEFAULTS = {
-  QUARTERS: {
-    TIMEFRAME_LENGTH: 21,
-  },
-  MONTHS: {
-    TIMEFRAME_LENGTH: 8,
-  },
-  WEEKS: {
-    TIMEFRAME_LENGTH: 7,
-  },
-};
-
 export const EPIC_LEVEL_MARGIN = {
-  1: 'ml-4',
-  2: 'ml-6',
-  3: 'ml-8',
-  4: 'ml-10',
+  1: 'gl-ml-3',
+  2: 'gl-ml-5',
+  3: 'gl-ml-6',
+  4: 'gl-ml-7',
+  5: 'gl-ml-8',
+  6: 'gl-ml-9',
 };
 
-export const EPICS_LIMIT_DISMISSED_COOKIE_NAME = 'epics_limit_warning_dismissed';
+export const ROADMAP_PAGE_SIZE = 50;
 
-export const EPICS_LIMIT_DISMISSED_COOKIE_TIMEOUT = 365;
+export const PROGRESS_WEIGHT = 'WEIGHT';
+export const PROGRESS_COUNT = 'COUNT';
+
+export const PROGRESS_TRACKING_OPTIONS = [
+  { text: __('Use issue weight'), value: PROGRESS_WEIGHT },
+  { text: __('Use issue count'), value: PROGRESS_COUNT },
+];
+
+export const UNSUPPORTED_ROADMAP_PARAMS = [
+  'scope',
+  'utf8',
+  'state',
+  'sort',
+  'timeframe_range_type',
+  'layout',
+  'progress',
+];
+
+export const ALLOWED_SORT_VALUES = [
+  'START_DATE_ASC',
+  'START_DATE_DESC',
+  'END_DATE_ASC',
+  'END_DATE_DESC',
+  'TITLE_ASC',
+  'TITLE_DESC',
+  'CREATED_AT_ASC',
+  'CREATED_AT_DESC',
+  'UPDATED_AT_ASC',
+  'UPDATED_AT_DESC',
+];
+
+export const MILESTONES_ALL = 'ALL';
+export const MILESTONES_GROUP = 'GROUP';
+export const MILESTONES_SUBGROUP = 'SUBGROUP';
+export const MILESTONES_PROJECT = 'PROJECT';
+
+export const MILESTONES_OPTIONS = [
+  { text: __('Show all milestones'), value: MILESTONES_ALL },
+  { text: __('Show group milestones'), value: MILESTONES_GROUP },
+  { text: __('Show sub-group milestones'), value: MILESTONES_SUBGROUP },
+  { text: __('Show project milestones'), value: MILESTONES_PROJECT },
+];

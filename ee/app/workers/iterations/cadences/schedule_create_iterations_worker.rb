@@ -13,10 +13,10 @@ module Iterations
       deduplicate :until_executed, including_scheduled: true
 
       queue_namespace :cronjob
-      feature_category :issue_tracking
+      feature_category :team_planning
 
       def perform
-        Iterations::Cadence.for_automated_iterations.each_batch(of: BATCH_SIZE) do |cadences|
+        Iterations::Cadence.next_to_auto_schedule.each_batch(of: BATCH_SIZE) do |cadences|
           cadences.each do |cadence|
             Iterations::Cadences::CreateIterationsWorker.perform_async(cadence.id)
           end

@@ -1,5 +1,5 @@
 import { GlSprintf } from '@gitlab/ui';
-import { shallowMount, mount } from '@vue/test-utils';
+import { shallowMountExtended, mountExtended } from 'helpers/vue_test_utils_helper';
 import component from 'ee/vue_shared/security_reports/components/dismissal_note.vue';
 import EventItem from 'ee/vue_shared/security_reports/components/event_item.vue';
 
@@ -20,11 +20,15 @@ describe('dismissal note', () => {
     value: 'Project one',
     url: '/path-to-the-project',
   };
+  const dismissalReason = 'MITIGATING_CONTROL';
   let wrapper;
 
-  const mountComponent = (options, mountFn = shallowMount) => {
+  const mountComponent = (options, mountFn = shallowMountExtended) => {
     wrapper = mountFn(component, { ...options, stubs: { GlSprintf } });
   };
+
+  const findPipelineLink = () => wrapper.findByTestId('pipeline-link');
+  const findProjectLink = () => wrapper.findByTestId('project-link');
 
   describe('with no attached project or pipeline', () => {
     beforeEach(() => {
@@ -34,15 +38,27 @@ describe('dismissal note', () => {
     });
 
     it('should pass the author to the event item', () => {
-      expect(wrapper.find(EventItem).props('author')).toBe(feedback.author);
+      expect(wrapper.findComponent(EventItem).props('author')).toBe(feedback.author);
     });
 
     it('should pass the created date to the event item', () => {
-      expect(wrapper.find(EventItem).props('createdAt')).toBe(feedback.created_at);
+      expect(wrapper.findComponent(EventItem).props('createdAt')).toBe(feedback.created_at);
+    });
+
+    it('should pass no action buttons', () => {
+      expect(wrapper.findComponent(EventItem).props('actionButtons')).toMatchObject([]);
     });
 
     it('should return the event text with no project data', () => {
       expect(wrapper.text()).toBe('Dismissed');
+    });
+
+    it('should return the event text with dismissal reason', () => {
+      mountComponent({
+        propsData: { feedback: { ...feedback, dismissalReason } },
+      });
+
+      expect(wrapper.text()).toMatchInterpolatedText('Dismissed: Mitigating control');
     });
   });
 
@@ -53,8 +69,22 @@ describe('dismissal note', () => {
       });
     });
 
+    it('should link to the project', () => {
+      expect(findProjectLink().attributes('href')).toBe(project.url);
+    });
+
     it('should return the event text with project data', () => {
-      expect(wrapper.text()).toBe(`Dismissed at ${project.value}`);
+      expect(wrapper.text()).toMatchInterpolatedText(`Dismissed at ${project.value}`);
+    });
+
+    it('should return the event text with dismissal reason', () => {
+      mountComponent({
+        propsData: { project, feedback: { ...feedback, dismissalReason } },
+      });
+
+      expect(wrapper.text()).toMatchInterpolatedText(
+        `Dismissed: Mitigating control at ${project.value}`,
+      );
     });
   });
 
@@ -65,8 +95,22 @@ describe('dismissal note', () => {
       });
     });
 
+    it('should link to the pipeline', () => {
+      expect(findPipelineLink().attributes('href')).toBe(pipeline.path);
+    });
+
     it('should return the event text with project data', () => {
-      expect(wrapper.text()).toBe(`Dismissed on pipeline #${pipeline.id}`);
+      expect(wrapper.text()).toMatchInterpolatedText(`Dismissed on pipeline #${pipeline.id}`);
+    });
+
+    it('should return the event text with dismissal reason', () => {
+      mountComponent({
+        propsData: { feedback: { ...feedback, pipeline, dismissalReason } },
+      });
+
+      expect(wrapper.text()).toMatchInterpolatedText(
+        `Dismissed: Mitigating control on pipeline #${pipeline.id}`,
+      );
     });
   });
 
@@ -77,8 +121,28 @@ describe('dismissal note', () => {
       });
     });
 
+    it('should link to the pipeline', () => {
+      expect(findPipelineLink().attributes('href')).toBe(pipeline.path);
+    });
+
+    it('should link to the project', () => {
+      expect(findProjectLink().attributes('href')).toBe(project.url);
+    });
+
     it('should return the event text with project data', () => {
-      expect(wrapper.text()).toBe(`Dismissed on pipeline #${pipeline.id} at ${project.value}`);
+      expect(wrapper.text()).toMatchInterpolatedText(
+        `Dismissed on pipeline #${pipeline.id} at ${project.value}`,
+      );
+    });
+
+    it('should return the event text with dismissal reason', () => {
+      mountComponent({
+        propsData: { project, feedback: { ...feedback, pipeline, dismissalReason } },
+      });
+
+      expect(wrapper.text()).toMatchInterpolatedText(
+        `Dismissed: Mitigating control on pipeline #${pipeline.id} at ${project.value}`,
+      );
     });
   });
 
@@ -100,6 +164,20 @@ describe('dismissal note', () => {
     it('should escape the project name', () => {
       // wrapper.text() is the text string, if the tag was parsed then it would be missing <script> from the string.
       expect(wrapper.text()).toContain(unsafeProject.value);
+    });
+  });
+
+  describe('with dismissal reason support', () => {
+    beforeEach(() => {
+      mountComponent({
+        propsData: { feedback, hasDismissalReasonSupport: true },
+      });
+    });
+
+    it('should pass edit dismissal action button', () => {
+      expect(wrapper.findComponent(EventItem).props('actionButtons')).toMatchObject([
+        { iconName: 'pencil', title: 'Edit dismissal' },
+      ]);
     });
   });
 
@@ -125,7 +203,7 @@ describe('dismissal note', () => {
             project,
           },
         });
-        commentItem = wrapper.findAll(EventItem).at(1);
+        commentItem = wrapper.findAllComponents(EventItem).at(1);
       });
 
       it('should render the comment', () => {
@@ -138,6 +216,13 @@ describe('dismissal note', () => {
 
       it('should render the comment timestamp', () => {
         expect(commentItem.props().createdAt).toBe(commentDetails.comment_timestamp);
+      });
+
+      it('should pass action buttons', () => {
+        expect(commentItem.props('actionButtons')).toMatchObject([
+          { iconName: 'pencil', title: 'Edit Comment' },
+          { iconName: 'remove', title: 'Delete Comment' },
+        ]);
       });
     });
 
@@ -154,15 +239,38 @@ describe('dismissal note', () => {
               isShowingDeleteButtons: true,
             },
           },
-          mount,
+          mountExtended,
         );
-        commentItem = wrapper.findAll(EventItem).at(1);
+        commentItem = wrapper.findAllComponents(EventItem).at(1);
       });
 
       it('should render deletion buttons slot', () => {
         const buttons = commentItem.findAll('button');
         expect(buttons.at(1).text()).toEqual('Cancel');
         expect(buttons.at(0).text()).toEqual('Delete comment');
+      });
+    });
+
+    describe('with dismissal reason support', () => {
+      beforeEach(() => {
+        mountComponent({
+          propsData: {
+            feedback: {
+              ...feedback,
+              comment_details: commentDetails,
+            },
+            project,
+            hasDismissalReasonSupport: true,
+          },
+        });
+        commentItem = wrapper.findAllComponents(EventItem).at(1);
+      });
+
+      it('should pass action buttons', () => {
+        expect(commentItem.props('actionButtons')).toMatchObject([
+          { iconName: 'pencil', title: 'Edit dismissal' },
+          { iconName: 'remove', title: 'Delete Comment' },
+        ]);
       });
     });
   });

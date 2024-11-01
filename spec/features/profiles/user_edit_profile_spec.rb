@@ -2,16 +2,15 @@
 
 require 'spec_helper'
 
-RSpec.describe 'User edit profile' do
-  include Spec::Support::Helpers::Features::NotesHelpers
+RSpec.describe 'User edit profile', feature_category: :user_profile do
+  include Features::NotesHelpers
 
-  let(:user) { create(:user) }
+  let_it_be_with_reload(:user) { create(:user) }
 
   before do
-    stub_feature_flags(improved_emoji_picker: false)
-
+    stub_feature_flags(edit_user_profile_vue: false)
     sign_in(user)
-    visit(profile_path)
+    visit(user_settings_profile_path)
   end
 
   def submit_settings
@@ -25,14 +24,14 @@ RSpec.describe 'User edit profile' do
   end
 
   def toggle_busy_status
-    find('[data-testid="user-availability-checkbox"]').set(true)
+    find_by_testid('user-availability-checkbox').set(true)
   end
 
   it 'changes user profile' do
     fill_in 'user_skype', with: 'testskype'
     fill_in 'user_linkedin', with: 'testlinkedin'
     fill_in 'user_twitter', with: 'testtwitter'
-    fill_in 'user_website_url', with: 'testurl'
+    fill_in 'user_website_url', with: 'http://testurl.com'
     fill_in 'user_location', with: 'Ukraine'
     fill_in 'user_bio', with: 'I <3 GitLab :tada:'
     fill_in 'user_job_title', with: 'Frontend Engineer'
@@ -43,15 +42,27 @@ RSpec.describe 'User edit profile' do
       skype: 'testskype',
       linkedin: 'testlinkedin',
       twitter: 'testtwitter',
-      website_url: 'testurl',
+      website_url: 'http://testurl.com',
       bio: 'I <3 GitLab :tada:',
-      bio_html: '<p data-sourcepos="1:1-1:18" dir="auto">I &lt;3 GitLab <gl-emoji title="party popper" data-name="tada" data-unicode-version="6.0">🎉</gl-emoji></p>',
       job_title: 'Frontend Engineer',
       organization: 'GitLab'
     )
 
     expect(find('#user_location').value).to eq 'Ukraine'
     expect(page).to have_content('Profile was successfully updated')
+  end
+
+  it 'does not set secondary emails without user input' do
+    fill_in 'user_organization', with: 'GitLab'
+    submit_settings
+
+    user.reload
+    expect(page).to have_field('user_commit_email', with: '')
+    expect(page).to have_field('user_public_email', with: '')
+
+    User::SECONDARY_EMAIL_ATTRIBUTES.each do |attribute|
+      expect(user.read_attribute(attribute)).to be_blank
+    end
   end
 
   it 'shows an error if the full name contains an emoji', :js do
@@ -61,20 +72,89 @@ RSpec.describe 'User edit profile' do
     page.within('.rspec-full-name') do
       expect(page).to have_css '.gl-field-error-outline'
       expect(find('.gl-field-error')).not_to have_selector('.hidden')
-      expect(find('.gl-field-error')).to have_content('Using emojis in names seems fun, but please try to set a status message instead')
+      expect(find('.gl-field-error')).to have_content('Using emoji in names seems fun, but please try to set a status message instead')
     end
   end
 
-  describe 'when I change my email' do
+  it 'shows an error if the website url is not valid' do
+    fill_in 'user_website_url', with: 'admin@gitlab.com'
+    submit_settings
+
+    expect(user.reload).to have_attributes(
+      website_url: ''
+    )
+
+    expect(page).to have_content('Website url is not a valid URL')
+  end
+
+  it 'validates that the discord id has a valid length', :js do
+    valid_discord_id = '123456789123456789'
+    too_short_discord_id = '123456'
+    too_long_discord_id = '123456789abcdefghijkl'
+
+    fill_in 'user_discord', with: too_short_discord_id
+    expect(page).to have_content('Discord ID is too short')
+
+    fill_in 'user_discord', with: too_long_discord_id
+    expect(page).to have_content('Discord ID is too long')
+
+    fill_in 'user_discord', with: valid_discord_id
+
+    submit_settings
+
+    expect(user.reload).to have_attributes(
+      discord: valid_discord_id
+    )
+  end
+
+  describe 'when I change my email', :js do
+    def update_user_email
+      fill_in 'user_email', with: '' # Clearing the email field
+      fill_in 'user_email', with: 'new-email@example.com'
+      submit_settings
+    end
+
+    def confirm_password(password)
+      fill_in 'password-confirmation', with: password
+      click_button 'Confirm password'
+      wait_for_requests if respond_to?(:wait_for_requests)
+    end
+
     before do
       user.send_reset_password_instructions
+    end
+
+    it 'will prompt to confirm my password' do
+      expect(user.reset_password_token?).to be true
+
+      update_user_email
+
+      expect(page).to have_selector('[data-testid="password-prompt-modal"]')
+    end
+
+    context 'when prompted to confirm password' do
+      before do
+        update_user_email
+      end
+
+      it 'with the correct password successfully updates' do
+        confirm_password(user.password)
+
+        expect(page).to have_text("Profile was successfully updated")
+      end
+
+      it 'with the incorrect password fails to update' do
+        confirm_password("Fake password")
+
+        expect(page).to have_text("Invalid password")
+      end
     end
 
     it 'clears the reset password token' do
       expect(user.reset_password_token?).to be true
 
-      fill_in 'user_email', with: 'new-email@example.com'
-      submit_settings
+      update_user_email
+      confirm_password(user.password)
 
       user.reload
       expect(user.confirmation_token).not_to be_nil
@@ -108,12 +188,18 @@ RSpec.describe 'User edit profile' do
   end
 
   context 'user status', :js do
-    def select_emoji(emoji_name, is_modal = false)
-      emoji_menu_class = is_modal ? '.js-modal-status-emoji-menu' : '.js-status-emoji-menu'
-      toggle_button = find('.js-toggle-emoji-menu')
+    def select_emoji(emoji_name)
+      toggle_button = find('.emoji-menu-toggle-button')
       toggle_button.click
-      emoji_button = find(%Q{#{emoji_menu_class} .js-emoji-btn gl-emoji[data-name="#{emoji_name}"]})
+      emoji_button = find("gl-emoji[data-name=\"#{emoji_name}\"]")
       emoji_button.click
+    end
+
+    after do
+      if user.status
+        user.status.destroy!
+        user.reload_status
+      end
     end
 
     context 'profile edit form' do
@@ -122,7 +208,7 @@ RSpec.describe 'User edit profile' do
       end
 
       it 'adds emoji to user status' do
-        emoji = 'biohazard'
+        emoji = 'laughing'
         select_emoji(emoji)
         submit_settings
 
@@ -135,7 +221,7 @@ RSpec.describe 'User edit profile' do
 
       it 'adds message to user status' do
         message = 'I have something to say'
-        fill_in 'js-status-message-field', with: message
+        fill_in s_("SetStatusModal|What's your status?"), with: message
         submit_settings
 
         visit_user
@@ -147,10 +233,10 @@ RSpec.describe 'User edit profile' do
       end
 
       it 'adds message and emoji to user status' do
-        emoji = 'tanabata_tree'
+        emoji = 'grinning'
         message = 'Playing outside'
         select_emoji(emoji)
-        fill_in 'js-status-message-field', with: message
+        fill_in s_("SetStatusModal|What's your status?"), with: message
         submit_settings
 
         visit_user
@@ -171,8 +257,8 @@ RSpec.describe 'User edit profile' do
           expect(page).to have_content user_status.message
         end
 
-        visit(profile_path)
-        click_button 'js-clear-user-status-button'
+        visit(user_settings_profile_path)
+        click_button s_('SetStatusModal|Clear status')
         submit_settings
 
         visit_user
@@ -182,21 +268,21 @@ RSpec.describe 'User edit profile' do
 
       it 'displays a default emoji if only message is entered' do
         message = 'a status without emoji'
-        fill_in 'js-status-message-field', with: message
+        fill_in s_("SetStatusModal|What's your status?"), with: message
 
-        within('.js-toggle-emoji-menu') do
+        within('.emoji-menu-toggle-button') do
           expect(page).to have_emoji('speech_balloon')
         end
       end
 
       it 'sets the users status to busy' do
-        busy_status = find('[data-testid="user-availability-checkbox"]')
+        busy_status = find_by_testid('user-availability-checkbox')
 
         expect(busy_status.checked?).to eq(false)
 
         toggle_busy_status
         submit_settings
-        visit profile_path
+        visit user_settings_profile_path
 
         expect(busy_status.checked?).to eq(true)
       end
@@ -220,7 +306,7 @@ RSpec.describe 'User edit profile' do
           end
 
           page.within '.dropdown-menu-user' do
-            expect(page).to have_content("#{user.name} (Busy)")
+            expect(page).to have_content("#{user.name} Busy")
           end
         end
 
@@ -231,21 +317,25 @@ RSpec.describe 'User edit profile' do
           visit project_issue_path(project, issue)
           wait_for_requests
 
-          expect(page.find('.issuable-assignees')).to have_content("#{user.name} (Busy)")
+          expect(page.find('.issuable-assignees')).to have_content("#{user.name} Busy")
         end
       end
     end
 
     context 'user menu' do
-      let(:issue) { create(:issue, project: project)}
+      let(:issue) { create(:issue, project: project) }
       let(:project) { create(:project) }
 
       def open_modal(button_text)
-        find('.header-user-dropdown-toggle').click
+        find_by_testid('user-dropdown').click
 
-        page.within ".header-user" do
+        within_testid('user-dropdown') do
+          expect(page).to have_button(text: button_text, visible: :visible)
+
           click_button button_text
         end
+
+        expect(page.find('#set-user-status-modal')).to be_visible
       end
 
       def open_user_status_modal
@@ -268,9 +358,9 @@ RSpec.describe 'User edit profile' do
       end
 
       it 'shows the "Set status" menu item in the user menu' do
-        find('.header-user-dropdown-toggle').click
+        find_by_testid('user-dropdown').click
 
-        page.within ".header-user" do
+        within_testid('user-dropdown') do
           expect(page).to have_content('Set status')
         end
       end
@@ -279,9 +369,9 @@ RSpec.describe 'User edit profile' do
         user_status = create(:user_status, user: user, message: 'Eating bread', emoji: 'stuffed_flatbread')
         visit root_path(user)
 
-        find('.header-user-dropdown-toggle').click
+        find_by_testid('user-dropdown').click
 
-        page.within ".header-user" do
+        within_testid('user-dropdown') do
           expect(page).to have_emoji(user_status.emoji)
           expect(page).to have_content user_status.message
           expect(page).to have_content('Edit status')
@@ -296,9 +386,9 @@ RSpec.describe 'User edit profile' do
       end
 
       it 'adds emoji to user status' do
-        emoji = 'biohazard'
+        emoji = 'grinning'
         open_user_status_modal
-        select_emoji(emoji, true)
+        select_emoji(emoji)
         set_user_status_in_modal
 
         visit_user
@@ -310,7 +400,7 @@ RSpec.describe 'User edit profile' do
 
       it 'sets the users status to busy' do
         open_user_status_modal
-        busy_status = find('[data-testid="user-availability-checkbox"]')
+        busy_status = find_by_testid('user-availability-checkbox')
 
         expect(busy_status.checked?).to eq(false)
 
@@ -327,20 +417,20 @@ RSpec.describe 'User edit profile' do
 
       it 'opens the emoji modal again after closing it' do
         open_user_status_modal
-        select_emoji('biohazard', true)
+        select_emoji('grinning')
 
-        find('.js-toggle-emoji-menu').click
+        find('.emoji-menu-toggle-button').click
 
-        expect(page).to have_selector('.emoji-menu')
+        expect(page).to have_selector('.emoji-picker-emoji')
       end
 
       it 'does not update the awards panel emoji' do
         project.add_maintainer(user)
         visit(project_issue_path(project, issue))
 
-        emoji = 'biohazard'
+        emoji = 'grinning'
         open_user_status_modal
-        select_emoji(emoji, true)
+        select_emoji(emoji)
 
         expect(page.all('.award-control .js-counter')).to all(have_content('0'))
       end
@@ -348,7 +438,7 @@ RSpec.describe 'User edit profile' do
       it 'adds message to user status' do
         message = 'I have something to say'
         open_user_status_modal
-        find('.js-status-message-field').native.send_keys(message)
+        find_field(s_("SetStatusModal|What's your status?")).native.send_keys(message)
         set_user_status_in_modal
 
         visit_user
@@ -360,11 +450,11 @@ RSpec.describe 'User edit profile' do
       end
 
       it 'adds message and emoji to user status' do
-        emoji = 'tanabata_tree'
+        emoji = 'grinning'
         message = 'Playing outside'
         open_user_status_modal
-        select_emoji(emoji, true)
-        find('.js-status-message-field').native.send_keys(message)
+        select_emoji(emoji)
+        find_field(s_("SetStatusModal|What's your status?")).native.send_keys(message)
         set_user_status_in_modal
 
         visit_user
@@ -388,7 +478,7 @@ RSpec.describe 'User edit profile' do
 
         open_edit_status_modal
 
-        find('.js-clear-user-status-button').click
+        click_button s_('SetStatusModal|Clear status')
         set_user_status_in_modal
 
         visit_user
@@ -422,9 +512,9 @@ RSpec.describe 'User edit profile' do
         it 'shows the "Set status" menu item in the user menu' do
           visit root_path(user)
 
-          find('.header-user-dropdown-toggle').click
+          find_by_testid('user-dropdown').click
 
-          page.within ".header-user" do
+          within_testid('user-dropdown') do
             expect(page).to have_content('Set status')
           end
         end
@@ -433,83 +523,37 @@ RSpec.describe 'User edit profile' do
       it 'displays a default emoji if only message is entered' do
         message = 'a status without emoji'
         open_user_status_modal
-        find('.js-status-message-field').native.send_keys(message)
+        find_field(s_("SetStatusModal|What's your status?")).native.send_keys(message)
 
-        within('.js-toggle-emoji-menu') do
-          expect(page).to have_emoji('speech_balloon')
-        end
-      end
-
-      context 'note header' do
-        let(:project) { create(:project_empty_repo, :public) }
-        let(:issue) { create(:issue, project: project) }
-        let(:emoji) { "stuffed_flatbread" }
-
-        before do
-          project.add_guest(user)
-          create(:user_status, user: user, message: 'Taking notes', emoji: emoji)
-
-          visit(project_issue_path(project, issue))
-
-          add_note("This is a comment")
-          visit(project_issue_path(project, issue))
-
-          wait_for_requests
-        end
-
-        it 'displays the status emoji' do
-          first_note = page.find_all(".main-notes-list .timeline-entry").first
-
-          expect(first_note).to have_emoji(emoji)
-        end
-
-        it 'clears the status emoji' do
-          open_edit_status_modal
-
-          page.within "#set-user-status-modal" do
-            click_button 'Remove status'
-          end
-
-          visit(project_issue_path(project, issue))
-          wait_for_requests
-
-          first_note = page.find_all(".main-notes-list .timeline-entry").first
-
-          expect(first_note).not_to have_css('.user-status-emoji')
-        end
+        expect(page).to have_emoji('speech_balloon')
       end
     end
+  end
 
-    context 'User time preferences', :js do
-      let(:issue) { create(:issue, project: project)}
-      let(:project) { create(:project) }
+  context 'User time preferences', :js do
+    let(:issue) { create(:issue, project: project) }
+    let(:project) { create(:project) }
 
-      before do
-        stub_feature_flags(user_time_settings: true)
+    it 'shows the user time preferences form' do
+      expect(page).to have_content('Time settings')
+    end
+
+    it 'allows the user to select a time zone from a dropdown list of options' do
+      expect(page).not_to have_selector('.user-time-preferences [data-testid="base-dropdown-menu"]')
+
+      page.find('.user-time-preferences .gl-new-dropdown-toggle').click
+
+      within('.user-time-preferences') do
+        expect(find_by_testid('base-dropdown-menu')).to be_visible
       end
 
-      it 'shows the user time preferences form' do
-        expect(page).to have_content('Time settings')
-      end
+      page.find("li", text: "Arizona").click
 
-      it 'allows the user to select a time zone from a dropdown list of options' do
-        expect(page.find('.user-time-preferences .dropdown')).not_to have_css('.show')
+      expect(page).to have_field(:user_timezone, with: 'America/Phoenix', type: :hidden)
+    end
 
-        page.find('.user-time-preferences .js-timezone-dropdown').click
-
-        expect(page.find('.user-time-preferences .dropdown')).to have_css('.show')
-
-        page.find("a", text: "Nuku'alofa").click
-
-        tz = page.find('.user-time-preferences #user_timezone', visible: false)
-
-        expect(tz.value).to eq('Pacific/Tongatapu')
-      end
-
-      it 'timezone defaults to servers default' do
-        timezone_name = Time.zone.tzinfo.name
-        expect(page.find('.user-time-preferences #user_timezone', visible: false).value).to eq(timezone_name)
-      end
+    it 'timezone defaults to empty' do
+      expect(page).to have_field(:user_timezone, with: '', type: :hidden)
     end
   end
 

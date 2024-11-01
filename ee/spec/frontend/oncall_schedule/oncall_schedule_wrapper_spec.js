@@ -1,26 +1,34 @@
-import { GlEmptyState, GlLoadingIcon, GlAlert, GlSprintf, GlLink } from '@gitlab/ui';
-import { createLocalVue, shallowMount } from '@vue/test-utils';
+import { GlEmptyState, GlLoadingIcon, GlSprintf, GlLink } from '@gitlab/ui';
+import { mount, shallowMount } from '@vue/test-utils';
+import Vue, { nextTick } from 'vue';
+
 import VueApollo from 'vue-apollo';
+import mockTimezones from 'test_fixtures/timezones/full.json';
 import AddScheduleModal from 'ee/oncall_schedules/components/add_edit_schedule_modal.vue';
 import OnCallSchedule from 'ee/oncall_schedules/components/oncall_schedule.vue';
 import OnCallScheduleWrapper, {
   i18n,
 } from 'ee/oncall_schedules/components/oncall_schedules_wrapper.vue';
-import { escalationPolicyUrl } from 'ee/oncall_schedules/constants';
 import getOncallSchedulesWithRotationsQuery from 'ee/oncall_schedules/graphql/queries/get_oncall_schedules.query.graphql';
 import createMockApollo from 'helpers/mock_apollo_helper';
+import waitForPromises from 'helpers/wait_for_promises';
 import { createMockDirective, getBinding } from 'helpers/vue_mock_directive';
 import { extendedWrapper } from 'helpers/vue_test_utils_helper';
 import { preExistingSchedule, newlyCreatedSchedule } from './mocks/apollo_mock';
-
-const localVue = createLocalVue();
 
 describe('On-call schedule wrapper', () => {
   let wrapper;
   const emptyOncallSchedulesSvgPath = 'illustration/path.svg';
   const projectPath = 'group/project';
+  const escalationPoliciesPath = 'group/project/-/escalation_policies';
+  const accessLevelDescriptionPath = 'group/project/-/project_members?sort=access_level_desc';
 
-  function mountComponent({ loading, schedules } = {}) {
+  function mountComponent({
+    loading = false,
+    schedules = [],
+    userCanCreateSchedule = true,
+    isShallowMount = true,
+  } = {}) {
     const $apollo = {
       queries: {
         schedules: {
@@ -29,25 +37,33 @@ describe('On-call schedule wrapper', () => {
       },
     };
 
+    const mountProps = {
+      data() {
+        return {
+          schedules,
+        };
+      },
+      provide: {
+        emptyOncallSchedulesSvgPath,
+        projectPath,
+        escalationPoliciesPath,
+        userCanCreateSchedule,
+        timezones: mockTimezones,
+        accessLevelDescriptionPath,
+      },
+      directives: {
+        GlTooltip: createMockDirective('gl-tooltip'),
+      },
+      mocks: { $apollo },
+      stubs: {
+        GlSprintf,
+      },
+    };
+
     wrapper = extendedWrapper(
-      shallowMount(OnCallScheduleWrapper, {
-        data() {
-          return {
-            schedules,
-          };
-        },
-        provide: {
-          emptyOncallSchedulesSvgPath,
-          projectPath,
-        },
-        directives: {
-          GlTooltip: createMockDirective(),
-        },
-        mocks: { $apollo },
-        stubs: {
-          GlSprintf,
-        },
-      }),
+      isShallowMount
+        ? shallowMount(OnCallScheduleWrapper, mountProps)
+        : mount(OnCallScheduleWrapper, mountProps),
     );
   }
 
@@ -57,10 +73,9 @@ describe('On-call schedule wrapper', () => {
     const fakeApollo = createMockApollo([
       [getOncallSchedulesWithRotationsQuery, getOncallSchedulesQuerySpy],
     ]);
-    localVue.use(VueApollo);
+    Vue.use(VueApollo);
 
     wrapper = shallowMount(OnCallScheduleWrapper, {
-      localVue,
       apolloProvider: fakeApollo,
       data() {
         return {
@@ -70,20 +85,18 @@ describe('On-call schedule wrapper', () => {
       provide: {
         emptyOncallSchedulesSvgPath,
         projectPath,
+        escalationPoliciesPath,
+        userCanCreateSchedule: true,
+        accessLevelDescriptionPath,
       },
     });
   }
 
-  afterEach(() => {
-    if (wrapper) {
-      wrapper.destroy();
-    }
-  });
-
   const findLoader = () => wrapper.findComponent(GlLoadingIcon);
   const findEmptyState = () => wrapper.findComponent(GlEmptyState);
   const findSchedules = () => wrapper.findAllComponents(OnCallSchedule);
-  const findAlert = () => wrapper.findComponent(GlAlert);
+  const findTipAlert = () => wrapper.findByTestId('tip-alert');
+  const findSuccessAlert = () => wrapper.findByTestId('success-alert');
   const findAlertLink = () => wrapper.findComponent(GlLink);
   const findModal = () => wrapper.findComponent(AddScheduleModal);
   const findAddAdditionalButton = () => wrapper.findByTestId('add-additional-schedules-button');
@@ -93,15 +106,20 @@ describe('On-call schedule wrapper', () => {
     expect(findLoader().exists()).toBe(true);
   });
 
-  it('shows empty state and passed correct attributes to it when not loading and no schedule', () => {
-    mountComponent({ loading: false, schedules: [] });
-    const emptyState = findEmptyState();
+  describe('No schedules', () => {
+    it('when user can create schedules it shows instructions how to', () => {
+      mountComponent({ isShallowMount: false });
 
-    expect(emptyState.exists()).toBe(true);
-    expect(emptyState.attributes()).toEqual({
-      title: i18n.emptyState.title,
-      svgpath: emptyOncallSchedulesSvgPath,
-      description: i18n.emptyState.description,
+      expect(wrapper.findByRole('button', { name: i18n.add.button }).exists()).toBe(true);
+      expect(wrapper.findByText(i18n.emptyState.title).exists()).toBe(true);
+      expect(wrapper.findByText(i18n.emptyState.description).exists()).toBe(true);
+    });
+
+    it('when user cannot create schedules it directs them to a project admin', () => {
+      mountComponent({ userCanCreateSchedule: false, isShallowMount: false });
+
+      expect(wrapper.findByText(i18n.add.button).exists()).toBe(false);
+      expect(wrapper.findByText(i18n.emptyState.title).exists()).toBe(true);
     });
   });
 
@@ -127,12 +145,25 @@ describe('On-call schedule wrapper', () => {
       expect(button.attributes('title')).toBe(i18n.add.tooltip);
     });
 
-    it('shows success alert on new schedule creation', async () => {
+    it('shows alert with a tip on new schedule creation', async () => {
       await findModal().vm.$emit('scheduleCreated');
-      const alert = findAlert();
+      const alert = findTipAlert();
       expect(alert.exists()).toBe(true);
       expect(alert.props('title')).toBe(i18n.successNotification.title);
-      expect(findAlertLink().attributes('href')).toBe(escalationPolicyUrl);
+      expect(findAlertLink().attributes('href')).toBe(escalationPoliciesPath);
+    });
+
+    it("hides tip alert and shows success alert on schedule's rotation update", async () => {
+      await findModal().vm.$emit('scheduleCreated');
+      expect(findTipAlert().exists()).toBe(true);
+
+      const rotationUpdateMsg = 'Rotation updated';
+      findSchedules().at(0).vm.$emit('rotation-updated', rotationUpdateMsg);
+      await nextTick();
+      expect(findTipAlert().exists()).toBe(false);
+      const successAlert = findSuccessAlert();
+      expect(successAlert.exists()).toBe(true);
+      expect(successAlert.text()).toBe(rotationUpdateMsg);
     });
   });
 
@@ -141,6 +172,7 @@ describe('On-call schedule wrapper', () => {
       getOncallSchedulesQuerySpy = jest.fn().mockResolvedValue({
         data: {
           project: {
+            id: 'project-1',
             incidentManagementOncallSchedules: {
               nodes: [preExistingSchedule, newlyCreatedSchedule],
             },
@@ -151,8 +183,7 @@ describe('On-call schedule wrapper', () => {
 
     it('should render newly created schedule', async () => {
       mountComponentWithApollo();
-      jest.runOnlyPendingTimers();
-      await wrapper.vm.$nextTick();
+      await waitForPromises();
       const schedule = findSchedules().at(1);
       expect(schedule.props('schedule')).toEqual(newlyCreatedSchedule);
     });

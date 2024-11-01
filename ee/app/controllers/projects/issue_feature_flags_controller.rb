@@ -7,6 +7,7 @@ module Projects
     before_action :authorize_admin_feature_flags_issue_links!
 
     feature_category :feature_flags
+    urgency :low, [:index, :show]
 
     private
 
@@ -19,7 +20,7 @@ module Projects
     end
 
     def issue
-      project.issues.find_by_iid(params[:issue_id])
+      project.issues.find_by_iid!(params[:issue_id])
     end
   end
 end

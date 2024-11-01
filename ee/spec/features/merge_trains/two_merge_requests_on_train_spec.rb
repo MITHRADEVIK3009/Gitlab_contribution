@@ -2,10 +2,11 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Two merge requests on a merge train' do
+RSpec.describe 'Two merge requests on a merge train', feature_category: :merge_trains do
   include RepoHelpers
 
   let(:project) { create(:project, :repository) }
+  let(:key) { create(:key, user: project.first_owner) }
   let_it_be(:maintainer_1) { create(:user) }
   let_it_be(:maintainer_2) { create(:user) }
 
@@ -13,14 +14,14 @@ RSpec.describe 'Two merge requests on a merge train' do
     create(:merge_request,
       source_branch: 'feature', source_project: project,
       target_branch: 'master', target_project: project,
-      merge_status: 'unchecked')
+      merge_status: 'can_be_merged')
   end
 
   let(:merge_request_2) do
     create(:merge_request,
       source_branch: 'signed-commits', source_project: project,
       target_branch: 'master', target_project: project,
-      merge_status: 'unchecked')
+      merge_status: 'can_be_merged')
   end
 
   let(:ci_yaml) do
@@ -28,7 +29,6 @@ RSpec.describe 'Two merge requests on a merge train' do
   end
 
   before do
-    stub_feature_flags(disable_merge_trains: false)
     project.add_maintainer(maintainer_1)
     project.add_maintainer(maintainer_2)
     stub_licensed_features(merge_pipelines: true, merge_trains: true)
@@ -36,32 +36,32 @@ RSpec.describe 'Two merge requests on a merge train' do
     stub_ci_pipeline_yaml_file(YAML.dump(ci_yaml))
 
     head_pipeline = double('Ci::Pipeline')
-    allow(head_pipeline).to receive(:complete?) { true }
-    allow(merge_request_1).to receive(:actual_head_pipeline) { head_pipeline }
-    allow(merge_request_2).to receive(:actual_head_pipeline) { head_pipeline }
+    allow(head_pipeline).to receive(:complete?).and_return(true)
+    allow(merge_request_1).to receive(:diff_head_pipeline) { head_pipeline }
+    allow(merge_request_2).to receive(:diff_head_pipeline) { head_pipeline }
 
     AutoMergeService.new(project, maintainer_1, { sha: merge_request_1.diff_head_sha })
       .execute(merge_request_1, AutoMergeService::STRATEGY_MERGE_TRAIN)
     AutoMergeService.new(project, maintainer_2, { sha: merge_request_2.diff_head_sha })
-      .execute(merge_request_2, AutoMergeService::STRATEGY_MERGE_TRAIN )
+      .execute(merge_request_2, AutoMergeService::STRATEGY_MERGE_TRAIN)
 
     merge_request_1.reload
     merge_request_2.reload
   end
 
   it 'creates a pipeline for merge request 1', :sidekiq_might_not_need_inline do
-    expect(merge_request_1.merge_train.pipeline).to be_merged_result_pipeline
-    expect(merge_request_1.merge_train.pipeline.user).to eq(maintainer_1)
-    expect(merge_request_1.merge_train.pipeline.ref).to eq(merge_request_1.train_ref_path)
-    expect(merge_request_1.merge_train.pipeline.target_sha)
+    expect(merge_request_1.merge_train_car.pipeline).to be_merged_result_pipeline
+    expect(merge_request_1.merge_train_car.pipeline.user).to eq(maintainer_1)
+    expect(merge_request_1.merge_train_car.pipeline.ref).to eq(merge_request_1.train_ref_path)
+    expect(merge_request_1.merge_train_car.pipeline.target_sha)
       .to eq(project.repository.commit('refs/heads/master').sha)
   end
 
   it 'creates a pipeline for merge request 2', :sidekiq_might_not_need_inline do
-    expect(merge_request_2.merge_train.pipeline).to be_merged_result_pipeline
-    expect(merge_request_2.merge_train.pipeline.user).to eq(maintainer_2)
-    expect(merge_request_2.merge_train.pipeline.ref).to eq(merge_request_2.train_ref_path)
-    expect(merge_request_2.merge_train.pipeline.target_sha)
+    expect(merge_request_2.merge_train_car.pipeline).to be_merged_result_pipeline
+    expect(merge_request_2.merge_train_car.pipeline.user).to eq(maintainer_2)
+    expect(merge_request_2.merge_train_car.pipeline.ref).to eq(merge_request_2.train_ref_path)
+    expect(merge_request_2.merge_train_car.pipeline.target_sha)
       .to eq(project.repository.commit(merge_request_1.train_ref_path).sha)
   end
 
@@ -73,7 +73,7 @@ RSpec.describe 'Two merge requests on a merge train' do
   shared_examples_for 'drops merge request 1 from the merge train' do
     it 'drops merge request 1 from the merge train', :sidekiq_might_not_need_inline do
       expect(merge_request_1).to be_opened
-      expect(merge_request_1.merge_train).to be_nil
+      expect(merge_request_1.merge_train_car).to be_nil
       expect(merge_request_1.notes.last.note).to eq(system_note)
     end
   end
@@ -85,7 +85,7 @@ RSpec.describe 'Two merge requests on a merge train' do
 
     context 'when the pipeline for merge request 2 succeeded' do
       before do
-        merge_request_2.merge_train.pipeline.succeed!
+        merge_request_2.merge_train_car.pipeline.succeed!
 
         merge_request_2.reload
       end
@@ -93,7 +93,7 @@ RSpec.describe 'Two merge requests on a merge train' do
       it 'merges merge request 2', :sidekiq_might_not_need_inline do
         expect(merge_request_2).to be_merged
         expect(merge_request_2.metrics.merged_by).to eq(maintainer_2)
-        expect(merge_request_2.merge_train).to be_merged
+        expect(merge_request_2.merge_train_car).to be_merged
       end
     end
   end
@@ -101,13 +101,13 @@ RSpec.describe 'Two merge requests on a merge train' do
   shared_examples_for 're-creates a pipeline for merge request 2' do
     it 'has recreated pipeline', :sidekiq_might_not_need_inline do
       expect(merge_request_2.all_pipelines.count).to eq(2)
-      expect(merge_request_2.merge_train.pipeline.target_sha)
+      expect(merge_request_2.merge_train_car.pipeline.target_sha)
         .to eq(target_branch_sha)
     end
 
     context 'when the pipeline for merge request 2 succeeded' do
       before do
-        merge_request_2.merge_train.pipeline.succeed!
+        merge_request_2.merge_train_car.pipeline.succeed!
 
         merge_request_2.reload
       end
@@ -115,14 +115,14 @@ RSpec.describe 'Two merge requests on a merge train' do
       it 'merges merge request 2', :sidekiq_might_not_need_inline do
         expect(merge_request_2).to be_merged
         expect(merge_request_2.metrics.merged_by).to eq(maintainer_2)
-        expect(merge_request_2.merge_train).to be_merged
+        expect(merge_request_2.merge_train_car).to be_merged
       end
     end
   end
 
   context 'when the pipeline for merge request 1 succeeded' do
     before do
-      merge_request_1.merge_train.pipeline.succeed!
+      merge_request_1.merge_train_car.pipeline.succeed!
 
       merge_request_1.reload
       merge_request_2.reload
@@ -131,7 +131,7 @@ RSpec.describe 'Two merge requests on a merge train' do
     it 'merges merge request 1', :sidekiq_might_not_need_inline do
       expect(merge_request_1).to be_merged
       expect(merge_request_1.metrics.merged_by).to eq(maintainer_1)
-      expect(merge_request_1.merge_train).to be_merged
+      expect(merge_request_1.merge_train_car).to be_merged
     end
 
     it_behaves_like 'has an intact pipeline for merge request 2'
@@ -139,7 +139,7 @@ RSpec.describe 'Two merge requests on a merge train' do
 
   context 'when the pipeline for merge request 1 failed' do
     before do
-      merge_request_1.merge_train.pipeline.drop!
+      merge_request_1.merge_train_car.pipeline.drop!
 
       merge_request_1.reload
       merge_request_2.reload
@@ -147,7 +147,8 @@ RSpec.describe 'Two merge requests on a merge train' do
 
     it_behaves_like 'drops merge request 1 from the merge train' do
       let(:system_note) do
-        'removed this merge request from the merge train because pipeline did not succeed'
+        'removed this merge request from the merge train because the pipeline did not succeed. ' \
+          '[Learn more](http://localhost/help/ci/pipelines/merge_trains.md#merge-request-dropped-from-the-merge-train).'
       end
     end
 
@@ -189,7 +190,8 @@ RSpec.describe 'Two merge requests on a merge train' do
 
     it_behaves_like 'drops merge request 1 from the merge train' do
       let(:system_note) do
-        'removed this merge request from the merge train because source branch was updated'
+        'removed this merge request from the merge train because the source branch was updated. ' \
+          '[Learn more](http://localhost/help/ci/pipelines/merge_trains.md#merge-request-dropped-from-the-merge-train).'
       end
     end
 
@@ -200,8 +202,8 @@ RSpec.describe 'Two merge requests on a merge train' do
 
   context 'when merge request 1 is not mergeable' do
     before do
-      merge_request_1.update!(title: merge_request_1.wip_title)
-      merge_request_1.merge_train.pipeline.succeed!
+      merge_request_1.update!(title: merge_request_1.draft_title)
+      merge_request_1.merge_train_car.pipeline.succeed!
 
       merge_request_1.reload
       merge_request_2.reload
@@ -209,7 +211,8 @@ RSpec.describe 'Two merge requests on a merge train' do
 
     it_behaves_like 'drops merge request 1 from the merge train' do
       let(:system_note) do
-        'removed this merge request from the merge train because merge request is not mergeable'
+        'removed this merge request from the merge train because the merge request is marked as draft. ' \
+          '[Learn more](http://localhost/help/ci/pipelines/merge_trains.md#merge-request-dropped-from-the-merge-train).'
       end
     end
 
@@ -228,13 +231,13 @@ RSpec.describe 'Two merge requests on a merge train' do
 
     it 're-creates a pipeline for merge request 1' do
       expect(merge_request_1.all_pipelines.count).to eq(2)
-      expect(merge_request_1.merge_train.pipeline.target_sha)
+      expect(merge_request_1.merge_train_car.pipeline.target_sha)
         .to eq(merge_request_1.target_branch_sha)
     end
 
     it 're-creates a pipeline for merge request 2' do
       expect(merge_request_2.all_pipelines.count).to eq(2)
-      expect(merge_request_2.merge_train.pipeline.target_sha)
+      expect(merge_request_2.merge_train_car.pipeline.target_sha)
         .to eq(project.repository.commit(merge_request_1.train_ref_path).sha)
     end
 
@@ -245,9 +248,13 @@ RSpec.describe 'Two merge requests on a merge train' do
 
     context 'when the pipeline for merge request 1 succeeded' do
       before do
-        merge_request_1.merge_train.pipeline.succeed!
+        merge_request_1.merge_train_car.pipeline.succeed!
 
         merge_request_1.reload
+      end
+
+      it 'does not have a temporarily unapproved flag' do
+        expect(merge_request_1.approval_state.temporarily_unapproved?).to be_falsey
       end
 
       it 'merges merge request 1' do
@@ -257,9 +264,13 @@ RSpec.describe 'Two merge requests on a merge train' do
 
       context 'when the pipeline for merge request 2 succeeded' do
         before do
-          merge_request_2.merge_train.pipeline.succeed!
+          merge_request_2.merge_train_car.pipeline.succeed!
 
           merge_request_2.reload
+        end
+
+        it 'does not have a temporarily unapproved flag' do
+          expect(merge_request_2.approval_state.temporarily_unapproved?).to be_falsey
         end
 
         it 'merges merge request 2' do
@@ -270,10 +281,15 @@ RSpec.describe 'Two merge requests on a merge train' do
     end
 
     def push_commit_to_master
-      create_file_in_repo(project, 'master', 'master', 'test.txt', 'This is test')
-      changes = Base64.encode64("123456 789012 refs/heads/master")
-      key_id = create(:key, user: project.owner).shell_id
-      PostReceive.new.perform("project-#{project.id}", key_id, changes)
+      branch = project.default_branch_or_main
+      oldrev = project.repository.commit(branch).sha
+
+      create_file_in_repo(project, branch, branch, 'test.txt', 'This is a test')
+
+      newrev = project.repository.commit(branch).sha
+      changes = Base64.encode64("#{oldrev} #{newrev} refs/heads/#{branch}")
+
+      PostReceive.new.perform("project-#{project.id}", key.shell_id, changes)
     end
   end
 end

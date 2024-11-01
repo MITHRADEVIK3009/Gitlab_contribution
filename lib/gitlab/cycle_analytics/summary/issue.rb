@@ -10,8 +10,12 @@ module Gitlab
           @current_user = current_user
         end
 
+        def identifier
+          :issues
+        end
+
         def title
-          n_('New Issue', 'New Issues', value.to_i)
+          n_('New issue', 'New issues', value.to_i)
         end
 
         def value

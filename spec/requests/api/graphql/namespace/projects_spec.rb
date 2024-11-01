@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'getting projects' do
+RSpec.describe 'getting projects', feature_category: :groups_and_projects do
   include GraphqlHelpers
 
   let(:group)             { create(:group) }
@@ -20,10 +20,11 @@ RSpec.describe 'getting projects' do
       'namespace',
       { 'fullPath' => subject.full_path },
       <<~QUERY
+      id
       projects(includeSubgroups: #{include_subgroups}) {
         edges {
           node {
-            #{all_graphql_fields_for('Project', max_depth: 1)}
+            #{all_graphql_fields_for('Project', max_depth: 1, excluded: ['productAnalyticsState'])}
           }
         }
       }
@@ -53,17 +54,17 @@ RSpec.describe 'getting projects' do
 
       expect(graphql_data['namespace']['projects']['edges'].size).to eq(count)
     end
-
-    context 'with no user' do
-      it 'finds only public projects' do
-        post_graphql(query, current_user: nil)
-
-        expect(graphql_data['namespace']).to be_nil
-      end
-    end
   end
 
   it_behaves_like 'a graphql namespace'
+
+  context 'when no user is given' do
+    it 'finds only public projects' do
+      post_graphql(query, current_user: nil)
+
+      expect(graphql_data_at(:namespace, :projects, :edges).size).to eq(1)
+    end
+  end
 
   context 'when the namespace is a user' do
     subject { user.namespace }
@@ -71,6 +72,12 @@ RSpec.describe 'getting projects' do
     let(:include_subgroups) { false }
 
     it_behaves_like 'a graphql namespace'
+
+    it 'does not show namespace entity for anonymous user' do
+      post_graphql(query, current_user: nil)
+
+      expect(graphql_data['namespace']).to be_nil
+    end
   end
 
   context 'when not including subgroups' do
@@ -106,10 +113,10 @@ RSpec.describe 'getting projects' do
 
     context 'when sorting by similarity' do
       it_behaves_like 'sorted paginated query' do
-        let(:node_path)        { %w[name] }
-        let(:sort_param)       { :SIMILARITY }
-        let(:first_param)      { 2 }
-        let(:expected_results) { [project_3.name, project_2.name, project_4.name] }
+        let(:node_path) { %w[name] }
+        let(:sort_param) { :SIMILARITY }
+        let(:first_param) { 2 }
+        let(:all_records) { [project_3.name, project_2.name, project_4.name] }
       end
     end
   end

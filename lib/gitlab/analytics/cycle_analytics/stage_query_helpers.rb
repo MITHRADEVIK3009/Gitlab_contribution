@@ -5,7 +5,7 @@ module Gitlab
     module CycleAnalytics
       module StageQueryHelpers
         def execute_query(query)
-          ActiveRecord::Base.connection.execute(query.to_sql)
+          ApplicationRecord.connection.execute(query.to_sql)
         end
 
         def zero_interval
@@ -13,7 +13,9 @@ module Gitlab
         end
 
         def round_duration_to_seconds
-          Arel::Nodes::NamedFunction.new('ROUND', [Arel::Nodes::Extract.new(duration, :epoch)])
+          Arel::Nodes::NamedFunction.new('ROUND', [
+            Arel::Nodes::NamedFunction.new('CAST', [Arel::Nodes::Extract.new(duration, :epoch).as('double precision')])
+          ])
         end
 
         def duration

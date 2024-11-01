@@ -8,39 +8,18 @@ RSpec.describe SnippetsController do
   let_it_be(:public_snippet) { create(:personal_snippet, :public, :repository, author: user) }
 
   describe 'GET #index' do
-    let(:base_params) { { username: user.username } }
+    it 'redirects to explore snippets page when user is not logged in' do
+      get :index
 
-    context 'when username parameter is present' do
-      it_behaves_like 'paginated collection' do
-        let(:collection) { Snippet.all }
-        let(:params) { { username: user.username } }
-      end
-
-      it 'renders snippets of a user when username is present' do
-        get :index, params: { username: user.username }
-
-        expect(response).to render_template(:index)
-      end
+      expect(response).to redirect_to(explore_snippets_path)
     end
 
-    context 'when username parameter is not present' do
-      it 'redirects to explore snippets page when user is not logged in' do
-        get :index
+    it 'redirects to snippets dashboard page when user is logged in' do
+      sign_in(user)
 
-        expect(response).to redirect_to(explore_snippets_path)
-      end
+      get :index
 
-      it 'redirects to snippets dashboard page when user is logged in' do
-        sign_in(user)
-
-        get :index
-
-        expect(response).to redirect_to(dashboard_snippets_path)
-      end
-    end
-
-    it_behaves_like 'snippets sort order' do
-      let(:params) { base_params }
+      expect(response).to redirect_to(dashboard_snippets_path)
     end
   end
 
@@ -176,8 +155,8 @@ RSpec.describe SnippetsController do
         it_behaves_like 'tracking unique hll events' do
           subject(:request) { get :show, params: { id: public_snippet.to_param } }
 
-          let(:target_id) { 'i_snippets_show' }
-          let(:expected_type) { instance_of(String) }
+          let(:target_event) { 'i_snippets_show' }
+          let(:expected_value) { instance_of(String) }
         end
       end
 
@@ -231,7 +210,7 @@ RSpec.describe SnippetsController do
       post :mark_as_spam, params: { id: public_snippet.id }
     end
 
-    it 'updates the snippet' do
+    it 'updates the snippet', :enable_admin_mode do
       mark_as_spam
 
       expect(public_snippet.reload).not_to be_submittable_as_spam
@@ -428,17 +407,17 @@ RSpec.describe SnippetsController do
     describe 'POST #toggle_award_emoji' do
       it "toggles the award emoji" do
         expect do
-          post(:toggle_award_emoji, params: { id: personal_snippet.to_param, name: "thumbsup" })
+          post(:toggle_award_emoji, params: { id: personal_snippet.to_param, name: AwardEmoji::THUMBS_UP })
         end.to change { personal_snippet.award_emoji.count }.from(0).to(1)
 
         expect(response).to have_gitlab_http_status(:ok)
       end
 
       it "removes the already awarded emoji" do
-        post(:toggle_award_emoji, params: { id: personal_snippet.to_param, name: "thumbsup" })
+        post(:toggle_award_emoji, params: { id: personal_snippet.to_param, name: AwardEmoji::THUMBS_UP })
 
         expect do
-          post(:toggle_award_emoji, params: { id: personal_snippet.to_param, name: "thumbsup" })
+          post(:toggle_award_emoji, params: { id: personal_snippet.to_param, name: AwardEmoji::THUMBS_UP })
         end.to change { personal_snippet.award_emoji.count }.from(1).to(0)
 
         expect(response).to have_gitlab_http_status(:ok)
@@ -452,7 +431,7 @@ RSpec.describe SnippetsController do
 
       post :preview_markdown, params: { id: public_snippet, text: '*Markdown* text' }
 
-      expect(json_response.keys).to match_array(%w(body references))
+      expect(json_response.keys).to match_array(%w[body references])
     end
   end
 end

@@ -28,9 +28,9 @@ module EE
           end
         end
 
-        override :label_links
         # rubocop: disable CodeReuse/ActiveRecord
-        def label_links(label_ids)
+        override :label_links
+        def label_links(_items, _label_ids)
           if has_valid_milestone?
             super.where(issues: { milestone_id: board.milestone_id })
           else
@@ -65,7 +65,7 @@ module EE
         def all_iteration_lists
           # Note that the names are very similar but these are different.
           # One is a license name and the other is a feature flag
-          if parent.feature_available?(:board_iteration_lists) && ::Feature.enabled?(:iteration_board_lists, parent, default_enabled: :yaml)
+          if parent.feature_available?(:board_iteration_lists)
             board.lists.iteration.where.not(iteration_id: nil)
           else
             ::List.none
@@ -87,8 +87,12 @@ module EE
         # rubocop: enable CodeReuse/ActiveRecord
 
         override :metadata_fields
-        def metadata_fields
-          super.merge(total_weight: 'COALESCE(SUM(weight), 0)')
+        def metadata_fields(required_fields)
+          fields = super
+
+          fields[:total_weight] = Arel.sql('COALESCE(SUM(weight), 0)') if required_fields.include?(:total_issue_weight)
+
+          fields
         end
 
         # rubocop: disable CodeReuse/ActiveRecord
@@ -96,17 +100,15 @@ module EE
           return issues if all_milestone_lists.empty?
 
           issues.where("milestone_id NOT IN (?) OR milestone_id IS NULL",
-                       all_milestone_lists.select(:milestone_id))
+            all_milestone_lists.select(:milestone_id))
         end
         # rubocop: enable CodeReuse/ActiveRecord
 
-        # rubocop: disable CodeReuse/ActiveRecord
         def without_iterations_from_lists(issues)
           return issues if all_iteration_lists.empty?
 
           issues.not_in_iterations(all_iteration_lists.select(:iteration_id))
         end
-        # rubocop: enable CodeReuse/ActiveRecord
 
         def with_assignee(issues)
           issues.assigned_to(list.user)

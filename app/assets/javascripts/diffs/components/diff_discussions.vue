@@ -1,12 +1,15 @@
 <script>
 import { GlIcon } from '@gitlab/ui';
+// eslint-disable-next-line no-restricted-imports
 import { mapActions } from 'vuex';
-import noteableDiscussion from '../../notes/components/noteable_discussion.vue';
+import DesignNotePin from '~/vue_shared/components/design_management/design_note_pin.vue';
+import NoteableDiscussion from '~/notes/components/noteable_discussion.vue';
 
 export default {
   components: {
-    noteableDiscussion,
+    NoteableDiscussion,
     GlIcon,
+    DesignNotePin,
   },
   props: {
     discussions: {
@@ -35,15 +38,12 @@ export default {
     },
   },
   methods: {
-    ...mapActions(['toggleDiscussion']),
-    ...mapActions('diffs', ['removeDiscussionsFromDiff']),
-    deleteNoteHandler(discussion) {
-      if (discussion.notes.length <= 1) {
-        this.removeDiscussionsFromDiff(discussion);
-      }
-    },
+    ...mapActions('diffs', ['toggleFileDiscussion']),
     isExpanded(discussion) {
-      return this.shouldCollapseDiscussions ? discussion.expanded : true;
+      return this.shouldCollapseDiscussions ? discussion.expandedOnDiff : true;
+    },
+    toggleVisibility(discussion) {
+      this.toggleFileDiscussion(discussion);
     },
   },
 };
@@ -62,20 +62,22 @@ export default {
       <ul :data-discussion-id="discussion.id" class="notes">
         <template v-if="shouldCollapseDiscussions">
           <button
-            :class="{
-              'diff-notes-collapse': discussion.expanded,
-              'btn-transparent badge badge-pill': !discussion.expanded,
-            }"
+            v-if="discussion.expandedOnDiff"
+            class="diff-notes-collapse js-diff-notes-toggle"
             type="button"
-            class="js-diff-notes-toggle"
             :aria-label="__('Show comments')"
-            @click="toggleDiscussion({ discussionId: discussion.id })"
+            @click="toggleVisibility(discussion)"
           >
-            <gl-icon v-if="discussion.expanded" name="collapse" class="collapse-icon" />
-            <template v-else>
-              {{ index + 1 }}
-            </template>
+            <gl-icon name="collapse" class="collapse-icon" />
           </button>
+          <design-note-pin
+            v-else
+            :label="index + 1"
+            :is-resolved="discussion.resolved"
+            size="sm"
+            class="js-diff-notes-toggle -gl-translate-x-1/2"
+            @click="toggleVisibility(discussion)"
+          />
         </template>
         <noteable-discussion
           v-show="isExpanded(discussion)"
@@ -84,12 +86,15 @@ export default {
           :discussions-by-diff-order="true"
           :line="line"
           :help-page-path="helpPagePath"
-          @noteDeleted="deleteNoteHandler"
+          :should-scroll-to-note="false"
         >
           <template v-if="renderAvatarBadge" #avatar-badge>
-            <span class="badge badge-pill">
-              {{ index + 1 }}
-            </span>
+            <design-note-pin
+              :label="index + 1"
+              class="user-avatar"
+              :is-resolved="discussion.resolved"
+              size="sm"
+            />
           </template>
         </noteable-discussion>
       </ul>

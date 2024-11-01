@@ -4,10 +4,11 @@ import * as actions from 'ee/analytics/code_review_analytics/store/modules/merge
 import * as types from 'ee/analytics/code_review_analytics/store/modules/merge_requests/mutation_types';
 import getInitialState from 'ee/analytics/code_review_analytics/store/modules/merge_requests/state';
 import testAction from 'helpers/vuex_action_helper';
-import createFlash from '~/flash';
+import { createAlert } from '~/alert';
+import { HTTP_STATUS_INTERNAL_SERVER_ERROR, HTTP_STATUS_OK } from '~/lib/utils/http_status';
 import { mockMergeRequests } from '../../../mock_data';
 
-jest.mock('~/flash');
+jest.mock('~/alert');
 
 describe('Code review analytics mergeRequests actions', () => {
   let state;
@@ -44,7 +45,7 @@ describe('Code review analytics mergeRequests actions', () => {
 
   afterEach(() => {
     mock.restore();
-    createFlash.mockClear();
+    createAlert.mockClear();
   });
 
   describe('setProjectId', () => {
@@ -66,7 +67,9 @@ describe('Code review analytics mergeRequests actions', () => {
   describe('fetchMergeRequests', () => {
     describe('success', () => {
       beforeEach(() => {
-        mock.onGet(/api\/(.*)\/analytics\/code_review/).replyOnce(200, mockMergeRequests, headers);
+        mock
+          .onGet(/api\/(.*)\/analytics\/code_review/)
+          .replyOnce(HTTP_STATUS_OK, mockMergeRequests, headers);
       });
 
       it('dispatches success with received data', () => {
@@ -88,11 +91,13 @@ describe('Code review analytics mergeRequests actions', () => {
 
     describe('error', () => {
       beforeEach(() => {
-        mock.onGet(/api\/(.*)\/analytics\/code_review/).replyOnce(500);
+        mock
+          .onGet(/api\/(.*)\/analytics\/code_review/)
+          .replyOnce(HTTP_STATUS_INTERNAL_SERVER_ERROR);
       });
 
-      it('dispatches error', (done) => {
-        testAction(
+      it('dispatches error', async () => {
+        await testAction(
           actions.fetchMergeRequests,
           null,
           state,
@@ -100,22 +105,20 @@ describe('Code review analytics mergeRequests actions', () => {
             { type: types.REQUEST_MERGE_REQUESTS },
             {
               type: types.RECEIVE_MERGE_REQUESTS_ERROR,
-              payload: 500,
+              payload: HTTP_STATUS_INTERNAL_SERVER_ERROR,
             },
           ],
           [],
-          () => {
-            expect(createFlash).toHaveBeenCalled();
-            done();
-          },
         );
+
+        expect(createAlert).toHaveBeenCalled();
       });
     });
   });
 
   describe('setPage', () => {
     it('commits SET_PAGE mutation', () => {
-      testAction(actions.setPage, 2, state, [{ type: types.SET_PAGE, payload: 2 }], []);
+      return testAction(actions.setPage, 2, state, [{ type: types.SET_PAGE, payload: 2 }], []);
     });
   });
 });

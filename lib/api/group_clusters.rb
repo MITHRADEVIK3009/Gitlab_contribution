@@ -4,16 +4,26 @@ module API
   class GroupClusters < ::API::Base
     include PaginationParams
 
-    before { authenticate! }
+    before do
+      authenticate!
+      ensure_feature_enabled!
+    end
 
-    feature_category :kubernetes_management
+    feature_category :deployment_management
+    urgency :low
 
     params do
       requires :id, type: String, desc: 'The ID of the group'
     end
     resource :groups, requirements: API::NAMESPACE_OR_PROJECT_REQUIREMENTS do
-      desc 'Get all clusters from the group' do
+      desc 'List group clusters' do
+        detail 'This feature was introduced in GitLab 12.1. Returns a list of group clusters.'
         success Entities::Cluster
+        failure [
+          { code: 403, message: 'Forbidden' }
+        ]
+        is_array true
+        tags %w[clusters]
       end
       params do
         use :pagination
@@ -24,8 +34,14 @@ module API
         present paginate(clusters_for_current_user), with: Entities::Cluster
       end
 
-      desc 'Get specific cluster for the group' do
+      desc 'Get a single group cluster' do
+        detail 'This feature was introduced in GitLab 12.1. Gets a single group cluster.'
         success Entities::ClusterGroup
+        failure [
+          { code: 403, message: 'Forbidden' },
+          { code: 404, message: 'Not found' }
+        ]
+        tags %w[clusters]
       end
       params do
         requires :cluster_id, type: Integer, desc: 'The cluster ID'
@@ -36,8 +52,15 @@ module API
         present cluster, with: Entities::ClusterGroup
       end
 
-      desc 'Adds an existing cluster' do
+      desc 'Add existing cluster to group' do
+        detail 'This feature was introduced in GitLab 12.1. Adds an existing Kubernetes cluster to the group.'
         success Entities::ClusterGroup
+        failure [
+          { code: 400, message: 'Validation error' },
+          { code: 403, message: 'Forbidden' },
+          { code: 404, message: 'Not found' }
+        ]
+        tags %w[clusters]
       end
       params do
         requires :name, type: String, desc: 'Cluster name'
@@ -47,7 +70,7 @@ module API
         optional :domain, type: String, desc: 'Cluster base domain'
         optional :management_project_id, type: Integer, desc: 'The ID of the management project'
         optional :managed, type: Boolean, default: true, desc: 'Determines if GitLab will manage namespaces and service accounts for this cluster, defaults to true'
-        requires :platform_kubernetes_attributes, type: Hash, desc: %q(Platform Kubernetes data) do
+        requires :platform_kubernetes_attributes, type: Hash, desc: 'Platform Kubernetes data' do
           requires :api_url, type: String, allow_blank: false, desc: 'URL to access the Kubernetes API'
           requires :token, type: String, desc: 'Token to authenticate against Kubernetes'
           optional :ca_cert, type: String, desc: 'TLS certificate (needed if API is using a self-signed TLS certificate)'
@@ -69,8 +92,15 @@ module API
         end
       end
 
-      desc 'Update an existing cluster' do
+      desc 'Edit group cluster' do
+        detail 'This feature was introduced in GitLab 12.1. Updates an existing group cluster.'
         success Entities::ClusterGroup
+        failure [
+          { code: 400, message: 'Validation error' },
+          { code: 403, message: 'Forbidden' },
+          { code: 404, message: 'Not found' }
+        ]
+        tags %w[clusters]
       end
       params do
         requires :cluster_id, type: Integer, desc: 'The cluster ID'
@@ -81,7 +111,7 @@ module API
         optional :namespace_per_environment, default: true, type: Boolean, desc: 'Deploy each environment to a separate Kubernetes namespace'
         optional :management_project_id, type: Integer, desc: 'The ID of the management project'
         optional :managed, type: Boolean, desc: 'Determines if GitLab will manage namespaces and service accounts for this cluster'
-        optional :platform_kubernetes_attributes, type: Hash, desc: %q(Platform Kubernetes data) do
+        optional :platform_kubernetes_attributes, type: Hash, desc: 'Platform Kubernetes data' do
           optional :api_url, type: String, desc: 'URL to access the Kubernetes API'
           optional :token, type: String, desc: 'Token to authenticate against Kubernetes'
           optional :ca_cert, type: String, desc: 'TLS certificate (needed if API is using a self-signed TLS certificate)'
@@ -100,8 +130,14 @@ module API
         end
       end
 
-      desc 'Remove a cluster' do
+      desc 'Delete group cluster' do
+        detail 'This feature was introduced in GitLab 12.1. Deletes an existing group cluster. Does not remove existing resources within the connected Kubernetes cluster.'
         success Entities::ClusterGroup
+        failure [
+          { code: 403, message: 'Forbidden' },
+          { code: 404, message: 'Not found' }
+        ]
+        tags %w[clusters]
       end
       params do
         requires :cluster_id, type: Integer, desc: 'The Cluster ID'
@@ -132,6 +168,10 @@ module API
 
       def update_cluster_params
         declared_params(include_missing: false).without(:cluster_id)
+      end
+
+      def ensure_feature_enabled!
+        not_found! unless user_group.certificate_based_clusters_enabled?
       end
     end
   end

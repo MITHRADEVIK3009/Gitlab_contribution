@@ -2,24 +2,32 @@
 import { GlButton } from '@gitlab/ui';
 
 import Api from '~/api';
-import createFlash from '~/flash';
-import IssuableList from '~/issuable_list/components/issuable_list_root.vue';
+import { createAlert } from '~/alert';
+import IssuableList from '~/vue_shared/issuable/list/components/issuable_list_root.vue';
 import axios from '~/lib/utils/axios_utils';
 import { updateHistory, setUrlParams, queryToObject } from '~/lib/utils/url_utility';
 
-import { s__, __ } from '~/locale';
-import { OPERATOR_IS_ONLY } from '~/vue_shared/components/filtered_search_bar/constants';
-import AuthorToken from '~/vue_shared/components/filtered_search_bar/tokens/author_token.vue';
+import { s__ } from '~/locale';
+import {
+  FILTERED_SEARCH_TERM,
+  OPERATORS_IS,
+  TOKEN_TITLE_AUTHOR,
+  TOKEN_TITLE_LABEL,
+  TOKEN_TYPE_AUTHOR,
+  TOKEN_TYPE_LABEL,
+} from '~/vue_shared/components/filtered_search_bar/constants';
+import UserToken from '~/vue_shared/components/filtered_search_bar/tokens/user_token.vue';
 import LabelToken from '~/vue_shared/components/filtered_search_bar/tokens/label_token.vue';
+import { DEFAULT_PAGE_SIZE } from '~/vue_shared/issuable/list/constants';
 
-import { TestCaseTabs, AvailableSortOptions, DEFAULT_PAGE_SIZE } from '../constants';
+import { testCaseTabs, availableSortOptions } from '../constants';
 import projectTestCases from '../queries/project_test_cases.query.graphql';
 import TestCaseListEmptyState from './test_case_list_empty_state.vue';
 
 export default {
   name: 'TestCaseList',
-  TestCaseTabs,
-  AvailableSortOptions,
+  testCaseTabs,
+  availableSortOptions,
   defaultPageSize: DEFAULT_PAGE_SIZE,
   components: {
     GlButton,
@@ -28,6 +36,7 @@ export default {
   },
   inject: [
     'canCreateTestCase',
+    'hasScopedLabelsFeature',
     'initialState',
     'page',
     'prev',
@@ -77,7 +86,7 @@ export default {
         return queryVariables;
       },
       error(error) {
-        createFlash({
+        createAlert({
           message: s__('TestCases|Something went wrong while fetching test cases list.'),
           captureError: true,
           error,
@@ -191,24 +200,24 @@ export default {
     getFilteredSearchTokens() {
       return [
         {
-          type: 'author_username',
+          type: TOKEN_TYPE_AUTHOR,
           icon: 'user',
-          title: __('Author'),
+          title: TOKEN_TITLE_AUTHOR,
           unique: true,
           symbol: '@',
-          token: AuthorToken,
-          operators: OPERATOR_IS_ONLY,
+          token: UserToken,
+          operators: OPERATORS_IS,
           fetchPath: this.projectFullPath,
-          fetchAuthors: Api.projectUsers.bind(Api),
+          fetchUsers: Api.projectUsers.bind(Api),
         },
         {
-          type: 'label_name',
+          type: TOKEN_TYPE_LABEL,
           icon: 'labels',
-          title: __('Label'),
+          title: TOKEN_TITLE_LABEL,
           unique: false,
           symbol: '~',
           token: LabelToken,
-          operators: OPERATOR_IS_ONLY,
+          operators: OPERATORS_IS,
           fetchLabels: (search = '') => {
             const params = {
               include_ancestor_groups: true,
@@ -231,7 +240,7 @@ export default {
 
       if (authorUsername) {
         filteredSearchValue.push({
-          type: 'author_username',
+          type: TOKEN_TYPE_AUTHOR,
           value: { data: authorUsername },
         });
       }
@@ -239,7 +248,7 @@ export default {
       if (labelName?.length) {
         filteredSearchValue.push(
           ...labelName.map((label) => ({
-            type: 'label_name',
+            type: TOKEN_TYPE_LABEL,
             value: { data: label },
           })),
         );
@@ -274,18 +283,19 @@ export default {
     handleFilterTestCases(filters = []) {
       const filterParams = {};
       const labels = [];
-      const plainText = [];
 
       filters.forEach((filter) => {
         switch (filter.type) {
-          case 'author_username':
+          case TOKEN_TYPE_AUTHOR:
             filterParams.authorUsername = filter.value.data;
             break;
-          case 'label_name':
+          case TOKEN_TYPE_LABEL:
             labels.push(filter.value.data);
             break;
-          case 'filtered-search-term':
-            if (filter.value.data) plainText.push(filter.value.data);
+          case FILTERED_SEARCH_TERM:
+            if (filter.value.data) {
+              filterParams.search = filter.value.data;
+            }
             break;
           default:
             break;
@@ -294,10 +304,6 @@ export default {
 
       if (labels.length) {
         filterParams.labelName = labels;
-      }
-
-      if (plainText.length) {
-        filterParams.search = plainText.join(' ');
       }
 
       this.filterParams = filterParams;
@@ -316,12 +322,13 @@ export default {
 <template>
   <issuable-list
     :namespace="projectFullPath"
-    :tabs="$options.TestCaseTabs"
+    :tabs="$options.testCaseTabs"
     :tab-counts="testCasesCount"
     :current-tab="currentState"
     :search-input-placeholder="s__('TestCases|Search test cases')"
     :search-tokens="getFilteredSearchTokens()"
-    :sort-options="$options.AvailableSortOptions"
+    :sort-options="$options.availableSortOptions"
+    :has-scoped-labels-feature="hasScopedLabelsFeature"
     :initial-filter-value="getFilteredSearchValue()"
     :initial-sort-by="sortedBy"
     :issuables="testCases.list"
@@ -339,7 +346,7 @@ export default {
     @sort="handleSortTestCases"
   >
     <template v-if="canCreateTestCase" #nav-actions>
-      <gl-button :href="testCaseNewPath" category="primary" variant="success">{{
+      <gl-button :href="testCaseNewPath" category="primary" variant="confirm">{{
         s__('TestCases|New test case')
       }}</gl-button>
     </template>

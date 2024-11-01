@@ -2,19 +2,32 @@
 
 require 'spec_helper'
 
-RSpec.describe Groups::InsightsController do
+RSpec.describe Groups::InsightsController, feature_category: :value_stream_management do
   let_it_be(:parent_group) { create(:group, :private) }
   let_it_be(:nested_group) { create(:group, :private, parent: parent_group) }
   let_it_be(:project) { create(:project, :private) }
   let_it_be(:insight) { create(:insight, group: parent_group, project: project) }
   let_it_be(:user) { create(:user) }
 
-  let(:query_params) { { type: 'bar', query: { issuable_type: 'issue', collection_labels: ['bug'] }, projects: projects_params } }
   let(:projects_params) { { only: [project.id, project.full_path] } }
-  let(:params) { { trailing_slash: true } }
+  let(:params) { { group_id: parent_group } }
+
+  let(:query_params) do
+    {
+      type: 'bar',
+      query: {
+        data_source: 'issuables',
+        params: {
+          issuable_type: 'issue',
+          collection_labels: ['bug']
+        },
+        projects: projects_params
+      }
+    }
+  end
 
   before do
-    stub_licensed_features(insights: true)
+    stub_licensed_features(insights: true, dora4_analytics: true)
     sign_in(user)
     parent_group.add_developer(user)
     nested_group.add_developer(user)
@@ -124,6 +137,16 @@ RSpec.describe Groups::InsightsController do
           let(:request_params) { params.merge(group_id: parent_group.to_param) }
           let(:target_id) { 'g_analytics_insights' }
         end
+
+        it_behaves_like 'Snowplow event tracking with RedisHLL context', overrides: { project: nil } do
+          subject { get :show, params: params.merge(group_id: parent_group.to_param) }
+
+          let(:category) { described_class.name }
+          let(:action) { 'perform_analytics_usage_action' }
+          let(:label) { 'redis_hll_counters.analytics.analytics_total_unique_counts_monthly' }
+          let(:property) { 'g_analytics_insights' }
+          let(:namespace) { parent_group }
+        end
       end
     end
 
@@ -144,6 +167,18 @@ RSpec.describe Groups::InsightsController do
         subject { post :query, params: params.merge(query_params.merge(group_id: nested_group.to_param)), format: :json }
 
         it_behaves_like '200 status'
+
+        context 'when using the legacy format' do
+          let(:query_params) do
+            {
+              type: 'bar',
+              query: { issuable_type: 'issue', collection_labels: ['bug'] },
+              projects: projects_params
+            }
+          end
+
+          it_behaves_like '200 status'
+        end
       end
     end
   end

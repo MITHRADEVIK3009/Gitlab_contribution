@@ -1,7 +1,9 @@
-import { GlTable } from '@gitlab/ui';
+import { GlTable, GlIcon } from '@gitlab/ui';
 import { mount, shallowMount } from '@vue/test-utils';
-import Vue from 'vue';
+import Vue, { nextTick } from 'vue';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
+import CrudComponent from '~/vue_shared/components/crud_component.vue';
 import Actions from 'ee/status_checks/components/actions.vue';
 import Branch from 'ee/status_checks/components/branch.vue';
 import ModalCreate from 'ee/status_checks/components/modal_create.vue';
@@ -10,33 +12,36 @@ import ModalUpdate from 'ee/status_checks/components/modal_update.vue';
 import StatusChecks, { i18n } from 'ee/status_checks/components/status_checks.vue';
 import createStore from 'ee/status_checks/store';
 import { SET_STATUS_CHECKS } from 'ee/status_checks/store/mutation_types';
+import { stubComponent } from 'helpers/stub_component';
 
 Vue.use(Vuex);
 
 const statusChecks = [
-  { name: 'Foo', externalUrl: 'http://foo.com/api', protectedBranches: [] },
-  { name: 'Bar', externalUrl: 'http://bar.com/api', protectedBranches: [{ name: 'main' }] },
+  { name: 'Foo', externalUrl: 'http://foo.com/api', protectedBranches: [], hmac: false },
+  {
+    name: 'Bar',
+    externalUrl: 'http://bar.com/api',
+    protectedBranches: [{ name: 'main' }],
+    hmac: true,
+  },
 ];
 
 describe('Status checks', () => {
   let store;
   let wrapper;
 
-  const createWrapper = (mountFn = mount) => {
+  const createWrapper = (mountFn = mount, { stubs = {} } = {}) => {
     store = createStore();
-    wrapper = mountFn(StatusChecks, { store });
-
-    wrapper.vm.$refs.deleteModal.show = jest.fn();
-    wrapper.vm.$refs.updateModal.show = jest.fn();
+    wrapper = mountFn(StatusChecks, {
+      store,
+      stubs,
+    });
   };
-
-  afterEach(() => {
-    wrapper.destroy();
-  });
 
   const findCreateModal = () => wrapper.findComponent(ModalCreate);
   const findDeleteModal = () => wrapper.findComponent(ModalDelete);
   const findUpdateModal = () => wrapper.findComponent(ModalUpdate);
+  const findCrudComponent = () => wrapper.findComponent(CrudComponent);
   const findTable = () => wrapper.findComponent(GlTable);
   const findHeaders = () => findTable().find('thead').find('tr').findAll('th');
   const findBranch = (trIdx) => wrapper.findAllComponents(Branch).at(trIdx);
@@ -58,14 +63,22 @@ describe('Status checks', () => {
       expect(findCell(0, 0).text()).toBe(i18n.emptyTableText);
     });
 
-    it('creates the create modal', () => {
+    it('passes correct props to CRUD component', () => {
       createWrapper(shallowMount);
+
+      expect(findCrudComponent().props('title')).toBe('Status checks');
+      expect(findCrudComponent().props('icon')).toBe('check-circle');
+      expect(findCrudComponent().props('count')).toEqual(0);
+    });
+
+    it('creates the create modal', () => {
+      createWrapper(shallowMount, { stubs: { CrudComponent } });
 
       expect(findCreateModal().exists()).toBe(true);
     });
 
     it('creates the update modal', () => {
-      createWrapper(shallowMount);
+      createWrapper(shallowMount, { stubs: { CrudComponent } });
 
       expect(findUpdateModal().exists()).toBe(true);
     });
@@ -78,11 +91,12 @@ describe('Status checks', () => {
     });
 
     it('renders the headers', () => {
-      expect(findHeaders()).toHaveLength(4);
+      expect(findHeaders()).toHaveLength(5);
       expect(findHeaders().at(0).text()).toBe(i18n.nameHeader);
       expect(findHeaders().at(1).text()).toBe(i18n.apiHeader);
       expect(findHeaders().at(2).text()).toBe(i18n.branchHeader);
-      expect(findHeaders().at(3).text()).toBe('');
+      expect(findHeaders().at(3).text()).toBe(i18n.sharedSecretHeader);
+      expect(findHeaders().at(4).text()).toBe(i18n.actionsHeader);
     });
 
     describe.each(statusChecks)('status check %#', (statusCheck) => {
@@ -94,6 +108,10 @@ describe('Status checks', () => {
 
       it('renders the URL', () => {
         expect(findCell(index, 1).text()).toBe(statusCheck.externalUrl);
+      });
+
+      it('renders the hmac enabled icon', () => {
+        expect(findCell(index, 3).findComponent(GlIcon).exists()).toBe(statusCheck.hmac);
       });
 
       it('renders the branch', () => {
@@ -118,7 +136,6 @@ describe('Status checks', () => {
       await findActions(0, 1).vm.$emit('open-delete-modal', statusCheck);
 
       expect(findDeleteModal().props('statusCheck')).toStrictEqual(statusCheck);
-      expect(wrapper.vm.$refs.deleteModal.show).toHaveBeenCalled();
     });
 
     it('updates the status check prop for the delete modal when another remove button is clicked', async () => {
@@ -129,11 +146,34 @@ describe('Status checks', () => {
 
       expect(findDeleteModal().props('statusCheck')).toStrictEqual(statusCheck);
     });
+
+    it('shows modal when clicked', async () => {
+      const mockDeleteModalShow = jest.fn();
+
+      createWrapper(mount, {
+        stubs: {
+          ModalDelete: stubComponent(ModalDelete, {
+            props: {
+              modalId: 'some-modal-id',
+            },
+            methods: {
+              show: mockDeleteModalShow,
+            },
+          }),
+        },
+      });
+      store.commit(SET_STATUS_CHECKS, statusChecks);
+
+      await nextTick();
+      await findActions(0, 1).vm.$emit('open-delete-modal');
+
+      expect(mockDeleteModalShow).toHaveBeenCalled();
+    });
   });
 
   describe('Update modal filling', () => {
     beforeEach(() => {
-      createWrapper();
+      createWrapper(mount, { stubs: { StatusCheckForm: true } });
       store.commit(SET_STATUS_CHECKS, statusChecks);
     });
 
@@ -143,7 +183,6 @@ describe('Status checks', () => {
       await findActions(0, 1).vm.$emit('open-update-modal', statusCheck);
 
       expect(findUpdateModal().props('statusCheck')).toStrictEqual(statusCheck);
-      expect(wrapper.vm.$refs.updateModal.show).toHaveBeenCalled();
     });
 
     it('updates the status check prop for the update modal when another edit button is clicked', async () => {
@@ -156,6 +195,28 @@ describe('Status checks', () => {
       await findActions(1, 1).vm.$emit('open-update-modal', statusCheck);
 
       expect(findUpdateModal().props('statusCheck')).toStrictEqual(statusCheck);
+    });
+
+    it('shows modal when clicked', async () => {
+      const mockUpdateModalShow = jest.fn();
+      createWrapper(mount, {
+        stubs: {
+          ModalUpdate: stubComponent(ModalUpdate, {
+            props: {
+              modalId: 'modal-update',
+            },
+            methods: {
+              show: mockUpdateModalShow,
+            },
+          }),
+        },
+      });
+      store.commit(SET_STATUS_CHECKS, statusChecks);
+
+      await nextTick();
+      await findActions(0, 1).vm.$emit('open-update-modal');
+
+      expect(mockUpdateModalShow).toHaveBeenCalled();
     });
   });
 });

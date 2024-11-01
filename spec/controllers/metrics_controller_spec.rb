@@ -76,7 +76,7 @@ RSpec.describe MetricsController, :request_store do
           get :index
 
           expect(response).to have_gitlab_http_status(:ok)
-          expect(response.body).to eq("# Metrics are disabled, see: http://test.host/help/administration/monitoring/prometheus/gitlab_metrics#gitlab-prometheus-metrics\n")
+          expect(response.body).to eq("# Metrics are disabled, see: http://test.host/help/administration/monitoring/prometheus/gitlab_metrics.md#gitlab-prometheus-metrics\n")
         end
       end
     end
@@ -94,8 +94,8 @@ RSpec.describe MetricsController, :request_store do
       end
 
       it 'renders system stats JSON' do
-        expect(Prometheus::PidProvider).to receive(:worker_id).and_return('worker-0')
-        expect(Gitlab::Metrics::System).to receive(:summary).and_return(summary)
+        allow(Prometheus::PidProvider).to receive(:worker_id).and_return('worker-0')
+        allow(Gitlab::Metrics::System).to receive(:summary).and_return(summary)
 
         get :system
 

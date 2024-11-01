@@ -2,10 +2,11 @@
 
 require 'spec_helper'
 
-RSpec.describe 'EE > Projects > Settings > User manages approval rule settings' do
+RSpec.describe 'EE > Projects > Settings > User manages approval rule settings',
+  feature_category: :code_review_workflow do
   let(:project) { create(:project) }
-  let(:user) { project.owner }
-  let(:path) { edit_project_path(project) }
+  let(:user) { project.first_owner }
+  let(:path) { project_settings_merge_requests_path(project) }
   let(:licensed_features) { {} }
   let(:project_features) { {} }
 

@@ -1,263 +1,207 @@
-import { GlAlert, GlLoadingIcon } from '@gitlab/ui';
-import { mount, shallowMount, createLocalVue } from '@vue/test-utils';
-import Cookies from 'js-cookie';
-import Vuex from 'vuex';
+import { GlLoadingIcon } from '@gitlab/ui';
+import Vue from 'vue';
+import VueApollo from 'vue-apollo';
+
+import createMockApollo from 'helpers/mock_apollo_helper';
+import waitForPromises from 'helpers/wait_for_promises';
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
+
+import { createAlert } from '~/alert';
+
 import EpicsListEmpty from 'ee/roadmap/components/epics_list_empty.vue';
 import RoadmapApp from 'ee/roadmap/components/roadmap_app.vue';
 import RoadmapFilters from 'ee/roadmap/components/roadmap_filters.vue';
 import RoadmapShell from 'ee/roadmap/components/roadmap_shell.vue';
-import { PRESET_TYPES, EXTEND_AS } from 'ee/roadmap/constants';
-import eventHub from 'ee/roadmap/event_hub';
-import createStore from 'ee/roadmap/store';
-import * as types from 'ee/roadmap/store/mutation_types';
-import { getTimeframeForMonthsView } from 'ee/roadmap/utils/roadmap_utils';
+import { PRESET_TYPES, DATE_RANGES } from 'ee/roadmap/constants';
+import { getTimeframeForRangeType } from 'ee/roadmap/utils/roadmap_utils';
+
+import epicChildEpicsQuery from 'ee/roadmap/queries/epic_child_epics.query.graphql';
+import groupEpicsWithColorQuery from 'ee/roadmap/queries/group_epics_with_color.query.graphql';
+
 import {
-  basePath,
-  mockFormattedEpic,
-  mockFormattedChildEpic2,
-  mockGroupId,
-  mockSortedBy,
   mockSvgPath,
+  mockPageInfo,
   mockTimeframeInitialDate,
-  rawEpics,
+  mockGroupEpicsQueryResponse,
+  mockEpicChildEpicsQueryResponse,
+  mockGroupEpicsQueryResponseEmpty,
 } from 'ee_jest/roadmap/mock_data';
+import { setLocalSettingsInCache } from '../local_cache_helpers';
+
+Vue.use(VueApollo);
+
+jest.mock('~/alert');
+
+const childEpicsQueryHandler = jest.fn().mockResolvedValue(mockEpicChildEpicsQueryResponse);
+const groupEpicsWithColorQueryHandler = jest.fn().mockResolvedValue(mockGroupEpicsQueryResponse);
 
 describe('RoadmapApp', () => {
-  const localVue = createLocalVue();
-  let store;
   let wrapper;
 
-  localVue.use(Vuex);
-
-  const currentGroupId = mockGroupId;
   const emptyStateIllustrationPath = mockSvgPath;
-  const epics = [mockFormattedEpic];
-  const hasFiltersApplied = true;
   const presetType = PRESET_TYPES.MONTHS;
-  const timeframe = getTimeframeForMonthsView(mockTimeframeInitialDate);
+  const timeframeRangeType = DATE_RANGES.CURRENT_YEAR;
+  const timeframe = getTimeframeForRangeType({
+    timeframeRangeType: DATE_RANGES.CURRENT_YEAR,
+    presetType: PRESET_TYPES.MONTHS,
+    initialDate: mockTimeframeInitialDate,
+  });
 
-  const createComponent = (mountFunction = shallowMount) => {
-    return mountFunction(RoadmapApp, {
-      localVue,
+  const createComponent = ({ epicIid, filterParams = {} } = {}) => {
+    const apolloProvider = createMockApollo([
+      [epicChildEpicsQuery, childEpicsQueryHandler],
+      [groupEpicsWithColorQuery, groupEpicsWithColorQueryHandler],
+    ]);
+    setLocalSettingsInCache(apolloProvider, {
+      filterParams,
+      presetType,
+      timeframe,
+      timeframeRangeType,
+    });
+
+    wrapper = shallowMountExtended(RoadmapApp, {
       propsData: {
         emptyStateIllustrationPath,
-        presetType,
       },
       provide: {
-        glFeatures: { asyncFiltering: true },
-        groupFullPath: 'gitlab-org',
+        fullPath: 'gitlab-org',
         groupMilestonesPath: '/groups/gitlab-org/-/milestones.json',
         listEpicsPath: '/groups/gitlab-org/-/epics',
+        epicIid,
       },
-      store,
+      apolloProvider,
     });
   };
 
-  beforeEach(() => {
-    store = createStore();
-    store.dispatch('setInitialData', {
-      currentGroupId,
-      sortedBy: mockSortedBy,
-      presetType,
-      timeframe,
-      hasFiltersApplied,
-      filterQueryString: '',
-      basePath,
-    });
-  });
-
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
+  const findSettingsSidebar = () => wrapper.findByTestId('roadmap-settings');
+  const findEpicsListEmpty = () => wrapper.findComponent(EpicsListEmpty);
+  const findGlLoadingIcon = () => wrapper.findComponent(GlLoadingIcon);
+  const findRoadmapFilters = () => wrapper.findComponent(RoadmapFilters);
+  const findRoadmapShell = () => wrapper.findComponent(RoadmapShell);
 
   describe.each`
-    testLabel         | epicList | showLoading | showRoadmapShell | showEpicsListEmpty
-    ${'is loading'}   | ${null}  | ${true}     | ${false}         | ${false}
-    ${'has epics'}    | ${epics} | ${false}    | ${true}          | ${false}
-    ${'has no epics'} | ${[]}    | ${false}    | ${false}         | ${true}
+    testLabel         | hasEpics | hasError | showLoading | showRoadmapShell | showEpicsListEmpty | showAlert
+    ${'is loading'}   | ${true}  | ${false} | ${true}     | ${false}         | ${false}           | ${false}
+    ${'has epics'}    | ${true}  | ${false} | ${false}    | ${true}          | ${false}           | ${false}
+    ${'has no epics'} | ${false} | ${false} | ${false}    | ${false}         | ${true}            | ${false}
+    ${'has error'}    | ${true}  | ${true}  | ${false}    | ${false}         | ${true}            | ${true}
   `(
     `when epic list $testLabel`,
-    ({ epicList, showLoading, showRoadmapShell, showEpicsListEmpty }) => {
-      beforeEach(() => {
-        wrapper = createComponent();
-        if (epicList) {
-          store.commit(types.RECEIVE_EPICS_SUCCESS, epicList);
+    ({ hasEpics, hasError, showLoading, showRoadmapShell, showEpicsListEmpty, showAlert }) => {
+      beforeEach(async () => {
+        if (hasError) {
+          groupEpicsWithColorQueryHandler.mockRejectedValueOnce('Houston, we have a problem');
+        } else if (!hasEpics) {
+          groupEpicsWithColorQueryHandler.mockResolvedValueOnce(mockGroupEpicsQueryResponseEmpty);
+        }
+        createComponent();
+
+        if (!showLoading) {
+          await waitForPromises();
         }
       });
 
       it(`loading icon is${showLoading ? '' : ' not'} shown`, () => {
-        expect(wrapper.find(GlLoadingIcon).exists()).toBe(showLoading);
+        expect(findGlLoadingIcon().exists()).toBe(showLoading);
       });
 
       it(`roadmap is${showRoadmapShell ? '' : ' not'} shown`, () => {
-        expect(wrapper.find(RoadmapShell).exists()).toBe(showRoadmapShell);
+        expect(findRoadmapShell().exists()).toBe(showRoadmapShell);
       });
 
       it(`empty state view is${showEpicsListEmpty ? '' : ' not'} shown`, () => {
-        expect(wrapper.find(EpicsListEmpty).exists()).toBe(showEpicsListEmpty);
+        expect(findEpicsListEmpty().exists()).toBe(showEpicsListEmpty);
+      });
+
+      it(`alert is${showAlert ? '' : ' not'} shown`, () => {
+        expect(createAlert).toHaveBeenCalledTimes(showAlert ? 1 : 0);
       });
     },
   );
 
-  describe('empty state view', () => {
-    beforeEach(() => {
-      wrapper = createComponent();
-      store.commit(types.RECEIVE_EPICS_SUCCESS, []);
-    });
-
-    it('contains path for the empty state illustration', () => {
-      expect(wrapper.find(EpicsListEmpty).props('emptyStateIllustrationPath')).toBe(
-        emptyStateIllustrationPath,
-      );
-    });
-
-    it('contains whether to apply filters', () => {
-      expect(wrapper.find(EpicsListEmpty).props('hasFiltersApplied')).toBe(hasFiltersApplied);
-    });
-
-    it('contains whether it is child epics', () => {
-      expect(wrapper.find(EpicsListEmpty).props('isChildEpics')).toBe(false);
-    });
-
-    it('contains the preset type', () => {
-      expect(wrapper.find(EpicsListEmpty).props('presetType')).toBe(presetType);
-    });
-
-    it('contains the start of the timeframe', () => {
-      expect(wrapper.find(EpicsListEmpty).props('timeframeStart')).toStrictEqual(timeframe[0]);
-    });
-
-    it('contains the end of the timeframe', () => {
-      expect(wrapper.find(EpicsListEmpty).props('timeframeEnd')).toStrictEqual(
-        timeframe[timeframe.length - 1],
-      );
-    });
-  });
-
   describe('roadmap view', () => {
-    beforeEach(() => {
-      wrapper = createComponent();
-      store.commit(types.RECEIVE_EPICS_SUCCESS, epics);
+    it('does not show filters UI when epicIid is present', () => {
+      createComponent({ epicIid: '1' });
+
+      expect(findRoadmapFilters().exists()).toBe(false);
     });
 
-    it('contains roadmap filters UI', () => {
-      expect(wrapper.find(RoadmapFilters).exists()).toBe(true);
+    it('shows roadmap filters UI when epicIid is not present', () => {
+      createComponent({ filterParams: { groupPath: 'test-group' } });
+
+      expect(findRoadmapFilters().exists()).toBe(true);
     });
 
-    it('contains the current group id', () => {
-      expect(wrapper.find(RoadmapShell).props('currentGroupId')).toBe(currentGroupId);
+    it('shows roadmap-shell component', async () => {
+      createComponent();
+
+      await waitForPromises();
+
+      const roadmapShell = findRoadmapShell();
+      expect(roadmapShell.exists()).toBe(true);
     });
 
-    it('contains epics', () => {
-      expect(wrapper.find(RoadmapShell).props('epics')).toEqual(epics);
-    });
+    it('renders settings sidebar', () => {
+      createComponent();
 
-    it('contains whether filters are applied', () => {
-      expect(wrapper.find(RoadmapShell).props('hasFiltersApplied')).toBe(hasFiltersApplied);
-    });
-
-    it('contains milestones', () => {
-      expect(wrapper.find(RoadmapShell).props('milestones')).toEqual([]);
-    });
-
-    it('contains the preset type', () => {
-      expect(wrapper.find(RoadmapShell).props('presetType')).toBe(presetType);
-    });
-
-    it('contains timeframe', () => {
-      expect(wrapper.find(RoadmapShell).props('timeframe')).toEqual(timeframe);
+      expect(findSettingsSidebar().exists()).toBe(true);
     });
   });
 
-  describe('extending the roadmap timeline', () => {
-    let roadmapTimelineEl;
+  it('calls group epic query with correct variables if epicIid is not present', async () => {
+    createComponent();
+    await waitForPromises();
 
-    beforeEach(() => {
-      store.dispatch('receiveEpicsSuccess', { rawEpics: rawEpics.slice(0, 2) });
-      wrapper = createComponent(mount);
-      roadmapTimelineEl = wrapper.find('.roadmap-timeline-section').element;
-    });
+    expect(groupEpicsWithColorQueryHandler).toHaveBeenCalledWith(
+      expect.objectContaining({
+        first: 50,
+        endCursor: '',
+      }),
+    );
 
-    it('updates timeline by extending timeframe from the start when called with extendType as `prepend`', () => {
-      jest.spyOn(eventHub, '$emit').mockImplementation();
-
-      wrapper.vm.processExtendedTimeline({
-        extendType: EXTEND_AS.PREPEND,
-        roadmapTimelineEl,
-        itemsCount: 0,
-      });
-
-      expect(eventHub.$emit).toHaveBeenCalledWith('refreshTimeline', expect.any(Object));
-      expect(roadmapTimelineEl.parentElement.scrollBy).toHaveBeenCalled();
-    });
-
-    it('updates timeline by extending timeframe from the end when called with extendType as `append`', () => {
-      jest.spyOn(eventHub, '$emit').mockImplementation();
-
-      wrapper.vm.processExtendedTimeline({
-        extendType: EXTEND_AS.APPEND,
-        roadmapTimelineEl,
-        itemsCount: 0,
-      });
-
-      expect(eventHub.$emit).toHaveBeenCalledWith('refreshTimeline', expect.any(Object));
-    });
-
-    it('updates the store and refreshes roadmap with extended timeline based on provided extendType', () => {
-      jest.spyOn(wrapper.vm, 'extendTimeframe').mockImplementation();
-      jest.spyOn(wrapper.vm, 'refreshEpicDates').mockImplementation();
-      jest.spyOn(wrapper.vm, 'refreshMilestoneDates').mockImplementation();
-      jest.spyOn(wrapper.vm, 'fetchEpicsForTimeframe').mockResolvedValue();
-
-      const extendType = EXTEND_AS.PREPEND;
-
-      wrapper.vm.handleScrollToExtend(roadmapTimelineEl, extendType);
-
-      expect(wrapper.vm.extendTimeframe).toHaveBeenCalledWith({ extendAs: extendType });
-      expect(wrapper.vm.refreshEpicDates).toHaveBeenCalled();
-      expect(wrapper.vm.refreshMilestoneDates).toHaveBeenCalled();
-    });
-
-    it('calls `fetchEpicsForTimeframe` with extended timeframe array', () => {
-      jest.spyOn(wrapper.vm, 'fetchEpicsForTimeframe').mockResolvedValue();
-
-      const extendType = EXTEND_AS.PREPEND;
-
-      wrapper.vm.handleScrollToExtend(roadmapTimelineEl, extendType);
-
-      return wrapper.vm.$nextTick(() => {
-        expect(wrapper.vm.fetchEpicsForTimeframe).toHaveBeenCalledWith(
-          expect.objectContaining({
-            timeframe: wrapper.vm.extendedTimeframe,
-          }),
-        );
-      });
-    });
+    expect(childEpicsQueryHandler).not.toHaveBeenCalled();
   });
 
-  describe('roadmap epics limit warning', () => {
-    beforeEach(() => {
-      wrapper = createComponent();
-      store.commit(types.RECEIVE_EPICS_SUCCESS, [mockFormattedEpic, mockFormattedChildEpic2]);
-      window.gon.roadmap_epics_limit = 1;
-    });
+  it('calls group epic query with correct variables from filterParams', async () => {
+    const groupPath = 'test-group';
+    const epicIid = '1::&Epic 1';
 
-    it('displays warning when epics limit is reached', () => {
-      expect(wrapper.find(GlAlert).exists()).toBe(true);
-      expect(wrapper.find(GlAlert).text()).toContain(
-        'Roadmaps can display up to 1,000 epics. These appear in your selected sort order.',
-      );
-    });
+    createComponent({ filterParams: { groupPath, epicIid } });
+    await waitForPromises();
 
-    it('sets epics_limit_warning_dismissed cookie to true when dismissing alert', () => {
-      wrapper.find(GlAlert).vm.$emit('dismiss');
+    expect(groupEpicsWithColorQueryHandler).toHaveBeenCalledWith(
+      expect.objectContaining({
+        groupPath,
+        iid: 'Epic 1',
+      }),
+    );
+  });
 
-      expect(Cookies.get('epics_limit_warning_dismissed')).toBe('true');
+  it('calls child epics query with correct variables when epicIid is present', async () => {
+    const epicIid = '1';
+    createComponent({ epicIid });
+    await waitForPromises();
 
-      return wrapper.vm.$nextTick(() => {
-        expect(wrapper.find(GlAlert).exists()).toBe(false);
-      });
-    });
+    expect(childEpicsQueryHandler).toHaveBeenCalledWith(
+      expect.objectContaining({
+        iid: epicIid,
+        fullPath: 'gitlab-org',
+      }),
+    );
+
+    expect(groupEpicsWithColorQueryHandler).not.toHaveBeenCalled();
+  });
+
+  it('fetches next page when there is next page and epics list is scrolled to bottom', async () => {
+    createComponent();
+    await waitForPromises();
+    expect(groupEpicsWithColorQueryHandler).toHaveBeenCalledTimes(1);
+
+    findRoadmapShell().vm.$emit('scrolledToEnd');
+    await waitForPromises();
+    expect(groupEpicsWithColorQueryHandler).toHaveBeenCalledTimes(2);
+    expect(groupEpicsWithColorQueryHandler).toHaveBeenCalledWith(
+      expect.objectContaining({ endCursor: mockPageInfo.endCursor }),
+    );
   });
 });

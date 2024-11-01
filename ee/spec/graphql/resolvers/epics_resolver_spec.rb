@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Resolvers::EpicsResolver do
+RSpec.describe Resolvers::EpicsResolver, feature_category: :portfolio_management do
   include GraphqlHelpers
 
   let_it_be(:current_user) { create(:user) }
@@ -11,12 +11,15 @@ RSpec.describe Resolvers::EpicsResolver do
   context "with a group" do
     let_it_be_with_refind(:group) { create(:group) }
 
-    let(:project) { create(:project, :public, group: group) }
-    let(:epic1)   { create(:epic, group: group, state: :closed, created_at: 3.days.ago, updated_at: 2.days.ago) }
-    let(:epic2)   { create(:epic, group: group, author: user2, title: 'foo', description: 'bar', created_at: 2.days.ago, updated_at: 3.days.ago) }
+    let_it_be(:project) { create(:project, :public, group: group) }
+    let_it_be(:epic1)   { create(:epic, group: group, state: :closed, title: 'first created', created_at: 3.days.ago, updated_at: 2.days.ago, start_date: 10.days.ago, end_date: 10.days.from_now) }
+    let_it_be(:epic2)   { create(:epic, group: group, author: user2, title: 'second created', description: 'text 1', created_at: 2.days.ago, updated_at: 3.days.ago, start_date: 20.days.ago, end_date: 20.days.from_now) }
+
+    before_all do
+      group.add_developer(current_user)
+    end
 
     before do
-      group.add_developer(current_user)
       stub_licensed_features(epics: true)
     end
 
@@ -37,9 +40,9 @@ RSpec.describe Resolvers::EpicsResolver do
         end
 
         it 'does not inflate the complexity' do
-          field = Types::BaseField.new(name: 'test', type: GraphQL::STRING_TYPE, resolver_class: described_class, null: false, max_page_size: 100)
+          field = Types::BaseField.new(name: 'test', type: GraphQL::Types::String, resolver_class: described_class, null: false, max_page_size: 100)
 
-          expect(field.to_graphql.complexity.call({}, { iid: [epic1.iid] }, 5)).to eq 6
+          expect(field.complexity.call({}, { iid: [epic1.iid] }, 5)).to eq 6
         end
       end
 
@@ -54,24 +57,16 @@ RSpec.describe Resolvers::EpicsResolver do
         end
 
         it 'increases the complexity based on child_complexity and number of iids' do
-          field = Types::BaseField.new(name: 'test', type: GraphQL::STRING_TYPE, resolver_class: described_class, null: false, max_page_size: 100)
+          field = Types::BaseField.new(name: 'test', type: GraphQL::Types::String, resolver_class: described_class, null: false, max_page_size: 100)
 
-          expect(field.to_graphql.complexity.call({}, { iids: [epic1.iid] }, 5)).to eq 6
-          expect(field.to_graphql.complexity.call({}, { iids: [epic1.iid, epic2.iid] }, 5)).to eq 11
+          expect(field.complexity.call({}, { iids: [epic1.iid] }, 5)).to eq 6
+          expect(field.complexity.call({}, { iids: [epic1.iid, epic2.iid] }, 5)).to eq 11
         end
       end
 
       context 'within timeframe' do
         let!(:epic1) { create(:epic, group: group, state: :closed, start_date: "2019-08-13", end_date: "2019-08-20") }
         let!(:epic2) { create(:epic, group: group, state: :closed, start_date: "2019-08-13", end_date: "2019-08-21") }
-
-        context 'when start_date and end_date are present' do
-          it 'returns epics within timeframe' do
-            epics = resolve_epics(start_date: '2019-08-13', end_date: '2019-08-21')
-
-            expect(epics).to match_array([epic1, epic2])
-          end
-        end
 
         context 'when timeframe start and end are present' do
           it 'returns epics within timeframe' do
@@ -80,78 +75,52 @@ RSpec.describe Resolvers::EpicsResolver do
             expect(epics).to match_array([epic1, epic2])
           end
         end
+
+        context 'with milestone' do
+          let_it_be(:milestone) { create(:milestone, group: group) }
+
+          before do
+            create(:issue, project: project, milestone: milestone, epic: epic1)
+            create(:issue, project: project, epic: epic2)
+          end
+
+          it 'filters epics by timeframe and issues milestone' do
+            epics = resolve_epics(milestone_title: milestone.title, timeframe: { start: '2019-08-13', end: '2019-08-21' })
+
+            expect(epics).to match_array([epic1])
+          end
+        end
       end
 
       context 'with state' do
-        let!(:epic1) { create(:epic, group: group, state: :opened, start_date: "2019-08-13", end_date: "2019-08-20") }
-        let!(:epic2) { create(:epic, group: group, state: :closed, start_date: "2019-08-13", end_date: "2019-08-21") }
-
         it 'lists epics with opened state' do
           epics = resolve_epics(state: 'opened')
 
-          expect(epics).to match_array([epic1])
+          expect(epics).to match_array([epic2])
         end
 
         it 'lists epics with closed state' do
           epics = resolve_epics(state: 'closed')
 
-          expect(epics).to match_array([epic2])
+          expect(epics).to match_array([epic1])
         end
       end
 
-      context 'with search' do
-        let!(:epic1) { create(:epic, group: group, title: 'first created', description: 'description') }
-        let!(:epic2) { create(:epic, group: group, title: 'second created', description: 'text 1') }
-        let!(:epic3) { create(:epic, group: group, title: 'third', description: 'text 2') }
+      it_behaves_like 'graphql query for searching issuables' do
+        let_it_be(:parent) { group }
+        let_it_be(:issuable1) { epic1 }
+        let_it_be(:issuable2) { epic2 }
+        let_it_be(:issuable3) { create(:epic, group: group, title: 'third', description: 'text 2') }
+        let_it_be(:issuable4) { create(:epic, group: group) }
 
-        it 'filters epics by title' do
-          epics = resolve_epics(search: 'created')
-
-          expect(epics).to match_array([epic1, epic2])
-        end
-
-        it 'filters epics by description' do
-          epics = resolve_epics(search: 'text')
-
-          expect(epics).to match_array([epic2, epic3])
-        end
-
-        context 'with in param' do
-          it 'returns an error if param search is missing' do
-            error_message = "`search` should be present when including the `in` argument"
-            expect { resolve_epics(in: ['title']) }
-              .to raise_error(Gitlab::Graphql::Errors::ArgumentError, error_message)
-          end
-
-          it 'filters epics by description only' do
-            epics_with_text = resolve_epics(search: 'text', in: ['description'])
-            epics_with_created = resolve_epics(search: 'created', in: ['description'])
-
-            expect(epics_with_created).to be_empty
-            expect(epics_with_text).to match_array([epic2, epic3])
-          end
-
-          it 'filters epics by title only' do
-            epics_with_text = resolve_epics(search: 'text', in: ['title'])
-            epics_with_created = resolve_epics(search: 'created', in: ['title'])
-
-            expect(epics_with_created).to match_array([epic1, epic2])
-            expect(epics_with_text).to be_empty
-          end
-
-          it 'filters epics by title and description' do
-            epic4 = create(:epic, group: group, title: 'fourth text', description: ['description'])
-            epics = resolve_epics(search: 'text', in: %w(title description))
-
-            expect(epics).to match_array([epic2, epic3, epic4])
-          end
-        end
+        let_it_be(:finder_class) { EpicsFinder }
+        let_it_be(:optimization_param) { :attempt_group_search_optimizations }
       end
 
       context 'with author_username' do
         it 'filters epics by author' do
           user = create(:user)
-          epic = create(:epic, group: group, author: user )
+          epic = create(:epic, group: group, author: user)
           create(:epic, group: group)
 
           epics = resolve_epics(author_username: user.username)
@@ -177,7 +146,7 @@ RSpec.describe Resolvers::EpicsResolver do
       context 'with my_reaction_emoji' do
         it 'filters epics by reaction emoji' do
           create(:award_emoji, name: 'man_in_business_suit_levitating', user: current_user, awardable: epic1)
-          create(:award_emoji, name: 'thumbsdown', user: current_user, awardable: epic2)
+          create(:award_emoji, name: AwardEmoji::THUMBS_UP, user: current_user, awardable: epic2)
 
           epics = resolve_epics(my_reaction_emoji: 'man_in_business_suit_levitating')
 
@@ -207,9 +176,9 @@ RSpec.describe Resolvers::EpicsResolver do
         end
       end
 
+      # subscribed filtering handled in request spec, ee/spec/requests/api/graphql/epics/epics_spec.rb
+
       context 'with sort' do
-        let!(:epic1) { create(:epic, group: group, title: 'first created', description: 'description', start_date: 10.days.ago, end_date: 10.days.from_now) }
-        let!(:epic2) { create(:epic, group: group, title: 'second created', description: 'text 1', start_date: 20.days.ago, end_date: 20.days.from_now) }
         let!(:epic3) { create(:epic, group: group, title: 'third', description: 'text 2', start_date: 30.days.ago, end_date: 30.days.from_now) }
         let!(:epic4) { create(:epic, group: group, title: 'forth created', description: 'four', start_date: 40.days.ago, end_date: 40.days.from_now) }
 
@@ -303,7 +272,7 @@ RSpec.describe Resolvers::EpicsResolver do
         it 'returns the expected epics if just the first number of iid is requested' do
           epics = resolve_epics(iid_starts_with: '1')
 
-          expect(epics).to contain_exactly(epic3, epic4)
+          expect(epics).to contain_exactly(epic1, epic3, epic4)
         end
 
         it 'returns the expected epics if first two numbers of iid are requested' do
@@ -324,16 +293,33 @@ RSpec.describe Resolvers::EpicsResolver do
           expect(epics).to contain_exactly(epic5)
         end
       end
+
+      context 'with `top_level_hierarchy_only` param set as `true`' do
+        let(:args) { { top_level_hierarchy_only: true } }
+
+        let_it_be(:child_epic) { create(:epic, group: group, title: 'child epic', parent: epic1) }
+        let_it_be(:child_epic2) { create(:epic, group: group, title: 'child epic 2', parent: epic1) }
+
+        it { expect(resolve_epics(args)).to contain_exactly(epic1, epic2) }
+
+        context 'when a parent epic is present' do
+          subject(:results) { resolve_epics(args, epic1) }
+
+          it 'ignores `top_level_hierarchy_only` param and return all children of the given epic' do
+            expect(results).to contain_exactly(child_epic, child_epic2)
+          end
+        end
+      end
     end
 
     context 'with negated filters' do
       let_it_be(:group) { create(:group) }
       let_it_be(:author) { create(:user) }
-      let_it_be(:label) { create(:label) }
+      let_it_be(:label) { create(:group_label, group: group) }
       let_it_be(:epic_1) { create(:labeled_epic, group: group, labels: [label]) }
       let_it_be(:epic_2) { create(:epic, group: group, author: author) }
       let_it_be(:epic_3) { create(:epic, group: group) }
-      let_it_be(:awarded_emoji) { create(:award_emoji, name: 'thumbsup', awardable: epic_3, user: current_user) }
+      let_it_be(:awarded_emoji) { create(:award_emoji, name: AwardEmoji::THUMBS_UP, awardable: epic_3, user: current_user) }
 
       subject(:results) { resolve_epics(args) }
 
@@ -370,6 +356,6 @@ RSpec.describe Resolvers::EpicsResolver do
   end
 
   def resolve_epics(args = {}, obj = group, context = { current_user: current_user })
-    resolve(described_class, obj: obj, args: args, ctx: context)
+    resolve(described_class, obj: obj, args: args, ctx: context, arg_style: :internal)
   end
 end

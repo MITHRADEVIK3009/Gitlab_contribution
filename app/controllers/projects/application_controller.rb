@@ -10,6 +10,10 @@ class Projects::ApplicationController < ApplicationController
   before_action :repository
   layout 'project'
 
+  before_action do
+    push_namespace_setting(:math_rendering_limits_enabled, @project&.parent)
+  end
+
   helper_method :repository, :can_collaborate_with_project?, :user_access
 
   rescue_from Gitlab::Template::Finders::RepoTemplateFinder::FileNotFoundError do |exception|
@@ -24,9 +28,12 @@ class Projects::ApplicationController < ApplicationController
     return unless params[:project_id] || params[:id]
 
     path = File.join(params[:namespace_id], params[:project_id] || params[:id])
-    auth_proc = ->(project) { !project.pending_delete? }
 
-    @project = find_routable!(Project, path, extra_authorization_proc: auth_proc)
+    @project = find_routable!(Project, path, request.fullpath, extra_authorization_proc: auth_proc)
+  end
+
+  def auth_proc
+    ->(project) { !project.pending_delete? }
   end
 
   def build_canonical_path(project)
@@ -41,9 +48,7 @@ class Projects::ApplicationController < ApplicationController
   end
 
   def authorize_action!(action)
-    unless can?(current_user, action, project)
-      access_denied!
-    end
+    access_denied! unless can?(current_user, action, project)
   end
 
   def check_project_feature_available!(feature)
@@ -52,7 +57,7 @@ class Projects::ApplicationController < ApplicationController
 
   def check_issuables_available!
     render_404 unless project.feature_available?(:issues, current_user) ||
-        project.feature_available?(:merge_requests, current_user)
+      project.feature_available?(:merge_requests, current_user)
   end
 
   def method_missing(method_sym, *arguments, &block)
@@ -82,10 +87,32 @@ class Projects::ApplicationController < ApplicationController
   end
 
   def require_pages_enabled!
-    not_found unless @project.pages_available?
+    not_found unless ::Gitlab::Pages.enabled?
   end
 
   def check_issues_available!
-    return render_404 unless @project.feature_available?(:issues, current_user)
+    render_404 unless @project.feature_available?(:issues, current_user)
+  end
+
+  def set_is_ambiguous_ref
+    return @is_ambiguous_ref if defined? @is_ambiguous_ref
+
+    @is_ambiguous_ref = ExtractsRef::RequestedRef
+                                                .new(@project.repository, ref_type: ref_type, ref: @ref)
+                                                .find
+                                                .fetch(:ambiguous, false)
+  end
+
+  def handle_update_result(result)
+    if result[:status] == :success
+      flash[:notice] = format(_("Project '%{project_name}' was successfully updated."), project_name: @project.name)
+      redirect_to(edit_project_path(@project, anchor: 'js-general-project-settings'))
+    else
+      flash[:alert] = result[:message]
+      @project.reset
+      render 'edit'
+    end
   end
 end
+
+Projects::ApplicationController.prepend_mod_with('Projects::ApplicationController')

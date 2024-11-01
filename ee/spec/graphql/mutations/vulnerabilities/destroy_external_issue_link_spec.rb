@@ -1,12 +1,13 @@
 # frozen_string_literal: true
 require 'spec_helper'
 
-RSpec.describe Mutations::Vulnerabilities::DestroyExternalIssueLink do
-  let(:mutation) { described_class.new(object: nil, context: { current_user: user }, field: nil) }
+RSpec.describe Mutations::Vulnerabilities::DestroyExternalIssueLink, feature_category: :vulnerability_management do
+  include GraphqlHelpers
+  let(:mutation) { described_class.new(object: nil, context: query_context, field: nil) }
 
   describe '#resolve' do
     let_it_be(:vulnerability_external_issue_link) { create(:vulnerabilities_external_issue_link) }
-    let_it_be(:user) { create(:user) }
+    let_it_be(:current_user) { create(:user) }
 
     subject { mutation.resolve(id: GitlabSchema.id_from_object(vulnerability_external_issue_link)) }
 
@@ -15,12 +16,12 @@ RSpec.describe Mutations::Vulnerabilities::DestroyExternalIssueLink do
     end
 
     context 'when user does not have permissions to destroy external issue link' do
-      it { expect {subject}.to raise_error(Gitlab::Graphql::Errors::ResourceNotAvailable) }
+      it { expect { subject }.to raise_error(Gitlab::Graphql::Errors::ResourceNotAvailable) }
     end
 
     context 'when user has permission to destroy external issue link' do
       before do
-        vulnerability_external_issue_link.vulnerability.project.add_developer(user)
+        vulnerability_external_issue_link.vulnerability.project.add_developer(current_user)
       end
 
       context 'when destroy succeeds' do

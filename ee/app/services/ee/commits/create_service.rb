@@ -11,31 +11,23 @@ module EE
       def validate!
         super
 
-        validate_against_codeowner_rules!
+        check_free_user_cap_over_limit! # order matters here, this needs to come before size check for storage limits
         validate_repository_size!
       end
 
-      def validate_repository_size!
-        size_checker = project.repository_size_checker
+      def check_free_user_cap_over_limit!
+        ::Namespaces::FreeUserCap::Enforcement.new(project.root_ancestor)
+                                              .git_check_over_limit!(::Commits::CreateService::ValidationError)
+      end
 
+      def validate_repository_size!
         if size_checker.above_size_limit?
           raise_error(size_checker.error_message.commit_error)
         end
       end
 
-      def validate_against_codeowner_rules!
-        codeowners_error = check_against_codeowners(project, params[:branch_name], extracted_paths)
-
-        if codeowners_error.present?
-          raise_error(codeowners_error.tr("\n", " "))
-        end
-      end
-
-      def check_against_codeowners(project, branch, paths)
-        return if paths.empty?
-        return if ::Feature.enabled?(:push_rules_supersede_code_owners, project, default_enabled: true)
-
-        ::Gitlab::CodeOwners::Validator.new(project, branch, paths).execute
+      def size_checker
+        project.repository_size_checker
       end
 
       def extracted_paths

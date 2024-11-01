@@ -2,12 +2,14 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Projects > Settings > User transfers a project', :js do
+RSpec.describe 'Projects > Settings > User transfers a project', :js, feature_category: :groups_and_projects do
   let(:user) { create(:user) }
   let(:project) { create(:project, :repository, namespace: user.namespace) }
   let(:group) { create(:group) }
 
   before do
+    allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(120)
+
     group.add_owner(user)
     sign_in(user)
   end
@@ -16,10 +18,12 @@ RSpec.describe 'Projects > Settings > User transfers a project', :js do
     visit edit_project_path(project)
 
     page.within('.js-project-transfer-form') do
-      page.find('.select2-container').click
+      find_by_testid('transfer-project-namespace').click
     end
 
-    page.find("div[role='option']", text: group.full_name).click
+    within_testid('transfer-project-namespace') do
+      page.find("li button", text: group.full_name).click
+    end
 
     click_button('Transfer project')
 
@@ -47,14 +51,14 @@ RSpec.describe 'Projects > Settings > User transfers a project', :js do
     visit new_path
     wait_for_requests
 
-    expect(current_path).to eq(new_path)
-    expect(find('.breadcrumbs')).to have_content(project.name)
+    expect(page).to have_current_path(new_path, ignore_query: true)
+    expect(find_by_testid('breadcrumb-links')).to have_content(project.name)
 
     visit old_path
     wait_for_requests
 
-    expect(current_path).to eq(new_path)
-    expect(find('.breadcrumbs')).to have_content(project.name)
+    expect(page).to have_current_path(new_path, ignore_query: true)
+    expect(find_by_testid('breadcrumb-links')).to have_content(project.name)
   end
 
   context 'and a new project is added with the same path' do
@@ -65,8 +69,8 @@ RSpec.describe 'Projects > Settings > User transfers a project', :js do
       new_project = create(:project, namespace: user.namespace, path: project_path)
       visit old_path
 
-      expect(current_path).to eq(old_path)
-      expect(find('.breadcrumbs')).to have_content(new_project.name)
+      expect(page).to have_current_path(old_path, ignore_query: true)
+      expect(find_by_testid('breadcrumb-links')).to have_content(new_project.name)
     end
   end
 

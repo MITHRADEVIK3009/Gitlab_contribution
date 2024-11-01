@@ -1,14 +1,19 @@
 ---
 stage: Create
 group: Source Code
-info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/engineering/ux/technical-writing/#assignments
-type: reference
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
 # .gitignore API
 
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** GitLab.com, Self-managed, GitLab Dedicated
+
 In GitLab, the `/gitignores` endpoint returns a list of Git `.gitignore` templates. For more information,
 see the [Git documentation for `.gitignore`](https://git-scm.com/docs/gitignore).
+
+Users with the Guest role can't access the .gitignore templates. For more information, see [Project and group visibility](../../user/public_access.md).
 
 ## Get all `.gitignore` templates
 
@@ -119,9 +124,9 @@ Get a single `.gitignore` template:
 GET /templates/gitignores/:key
 ```
 
-| Attribute  | Type   | Required | Description                          |
-| ---------- | ------ | -------- | ------------------------------------ |
-| `key`      | string | yes      | The key of the `.gitignore` template |
+| Attribute | Type   | Required | Description |
+|-----------|--------|----------|-------------|
+| `key`     | string | yes      | The key of the `.gitignore` template |
 
 Example request:
 
@@ -146,6 +151,6 @@ important to describe those, too. Think of things that may go wrong and include 
 This is important to minimize requests for support, and to avoid doc comments with
 questions that you know someone might ask.
 
-Each scenario can be a third-level heading, e.g. `### Getting error message X`.
+Each scenario can be a third-level heading, for example `### Getting error message X`.
 If you have none to add when creating a doc, leave this section in place
 but commented out to help encourage others to add to it in the future. -->

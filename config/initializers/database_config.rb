@@ -1,34 +1,22 @@
 # frozen_string_literal: true
 
-def log_pool_size(db, previous_pool_size, current_pool_size)
-  log_message = ["#{db} connection pool size: #{current_pool_size}"]
-
-  if previous_pool_size && current_pool_size > previous_pool_size
-    log_message << "(increased from #{previous_pool_size} to match thread count)"
-  end
-
-  Gitlab::AppLogger.debug(log_message.join(' '))
+Rails.application.reloader.to_run(:before) do
+  # Make sure connects_to for Ci::ApplicationRecord gets called outside of config/routes.rb first
+  # See InitializerConnections.raise_if_new_database_connection
+  Ci::ApplicationRecord
 end
 
 Gitlab.ee do
-  # We need to initialize the Geo database before
-  # setting the Geo DB connection pool size.
-  if File.exist?(Rails.root.join('config/database_geo.yml'))
-    Rails.application.configure do
-      config.geo_database = config_for(:database_geo)
-    end
+  if Gitlab::Geo.geo_database_configured?
+    # Make sure connects_to for geo gets called outside of config/routes.rb first
+    # See InitializerConnections.raise_if_new_database_connection
+    Geo::TrackingBase
   end
-end
 
-db_config = Gitlab::Database.config ||
-            Rails.application.config.database_configuration[Rails.env]
-
-db_config['pool'] = Gitlab::Database.default_pool_size
-ActiveRecord::Base.establish_connection(db_config)
-
-Gitlab.ee do
   if Gitlab::Runtime.sidekiq? && Gitlab::Geo.geo_database_configured?
-    Rails.configuration.geo_database['pool'] = Gitlab::Database.default_pool_size
-    Geo::TrackingBase.establish_connection(Rails.configuration.geo_database)
+    # The Geo::TrackingBase model does not yet use connects_to. So,
+    # this will not properly support geo: from config/databse.yml
+    # file yet. This is ACK of the current state and will be fixed.
+    Geo::TrackingBase.establish_connection(Gitlab::Database.geo_db_config_with_default_pool_size) # rubocop: disable Database/EstablishConnection
   end
 end

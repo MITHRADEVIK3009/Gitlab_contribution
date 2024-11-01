@@ -2,54 +2,88 @@
 
 module Registrations
   class GroupsController < ApplicationController
-    include ::Gitlab::Utils::StrongMemoize
+    include OneTrustCSP
+    include GoogleAnalyticsCSP
+    include GoogleSyndicationCSP
+    include ::Onboarding::SetRedirect
+
+    skip_before_action :set_confirm_warning
+    before_action :verify_onboarding_enabled!
+    before_action :authorize_create_group!, only: :new
+
+    before_action do
+      experiment(:project_templates_during_registration, user: current_user).publish
+    end
 
     layout 'minimal'
 
-    before_action :check_if_gl_com_or_dev
-    before_action :authorize_create_group!, only: :new
-
     feature_category :onboarding
 
+    urgency :low, [:create]
+
+    helper_method :tracking_label
+
     def new
-      record_experiment_user(:learn_gitlab_a, learn_gitlab_context)
-      record_experiment_user(:learn_gitlab_b, learn_gitlab_context)
-      @group = Group.new(visibility_level: helpers.default_group_visibility)
+      @group = Group.new(visibility_level: Gitlab::CurrentSettings.default_group_visibility)
+      @project = Project.new(namespace: @group)
+      @initialize_with_readme = true
+
+      experiment(:project_templates_during_registration, user: current_user)
+        .track(:render_groups_new, label: tracking_label)
+
+      track_event('view_new_group_action', tracking_label)
     end
 
     def create
-      @group = Groups::CreateService.new(current_user, group_params).execute
+      result = service_instance.execute
 
-      if @group.persisted?
-        experiment(:jobs_to_be_done, user: current_user)
-          .track(:create_group, namespace: @group)
-
-        force_company_trial_experiment.track(:create_group, namespace: @group, user: current_user)
-
-        create_successful_flow
+      if result.success?
+        actions_after_success(result.payload)
       else
-        render action: :new
+        @group = result.payload[:group]
+        @project = result.payload[:project]
+
+        @group.errors.full_messages.each do |error|
+          track_event("track_#{tracking_label}_error", "group_#{error.parameterize.underscore}")
+        end
+
+        @project.errors.full_messages.each do |error|
+          track_event("track_#{tracking_label}_error", "project_#{error.parameterize.underscore}")
+        end
+
+        unless import? # imports do not have project params
+          @template_name = project_params[:template_name]
+          @initialize_with_readme = project_params[:initialize_with_readme]
+        end
+
+        render :new
       end
-    end
-
-    protected
-
-    def show_confirm_warning?
-      false
     end
 
     private
 
-    def force_company_trial_experiment
-      @force_company_trial_experiment ||=
-        experiment(:force_company_trial, user: current_user)
+    def service_instance
+      if import?
+        Registrations::ImportNamespaceCreateService
+          .new(current_user, glm_params: glm_params, group_params: group_params)
+      else
+        Registrations::StandardNamespaceCreateService
+          .new(current_user, glm_params: glm_params, group_params: group_params, project_params: project_params)
+      end
     end
 
-    def create_successful_flow
-      if helpers.in_trial_onboarding_flow?
-        apply_trial_for_trial_onboarding_flow
+    def actions_after_success(payload)
+      ::Onboarding::FinishService.new(current_user).execute
+
+      if import?
+        import_url = URI.join(root_url, general_params[:import_url], "?namespace_id=#{payload[:group].id}").to_s
+        redirect_to import_url
       else
-        registration_onboarding_flow
+        track_project_registration_submission(payload[:project])
+
+        cookies[:confetti_post_signup] = true
+
+        redirect_to project_learn_gitlab_path(payload[:project])
       end
     end
 
@@ -57,94 +91,79 @@ module Registrations
       access_denied! unless can?(current_user, :create_group)
     end
 
+    def import?
+      general_params[:import_url].present?
+    end
+
+    def tracking_label
+      onboarding_status.tracking_label
+    end
+
+    def track_event(action, label)
+      ::Gitlab::Tracking.event(self.class.name, action, user: current_user, label: label)
+    end
+
+    def track_project_registration_submission(project)
+      experiment(:project_templates_during_registration, user: current_user).track(:assignment,
+        namespace: project.namespace)
+
+      experiment_project_templates_during_registration(
+        project,
+        :successfully_submitted_form,
+        tracking_label
+      )
+
+      template_name = project_params[:template_name]
+      return if template_name.blank?
+
+      experiment_project_templates_during_registration(
+        project,
+        "select_project_template_#{template_name}",
+        tracking_label
+      )
+    end
+
+    def experiment_project_templates_during_registration(project, name, label)
+      experiment(
+        :project_templates_during_registration,
+        user: current_user,
+        project: project,
+        namespace: project.namespace
+      ).track(name, label: label)
+    end
+
+    def onboarding_status
+      ::Onboarding::Status.new({}, session, current_user)
+    end
+    strong_memoize_attr :onboarding_status
+
     def group_params
-      params.require(:group).permit(:name, :path, :visibility_level)
+      params.require(:group).permit(
+        :id,
+        :name,
+        :path,
+        :visibility_level,
+        :organization_id
+      ).with_defaults(organization_id: Current.organization_id)
     end
 
-    def apply_trial_for_trial_onboarding_flow
-      if apply_trial
-        record_experiment_user(:remove_known_trial_form_fields, namespace_id: @group.id)
-        record_experiment_user(:trial_onboarding_issues, namespace_id: @group.id)
-        record_experiment_conversion_event(:remove_known_trial_form_fields)
-        record_experiment_conversion_event(:trial_onboarding_issues)
-
-        redirect_to new_users_sign_up_group_invite_path(group_id: @group.id, trial: helpers.in_trial_during_signup_flow?, trial_onboarding_flow: true)
-      else
-        render action: :new
-      end
+    def project_params
+      params.require(:project).permit(
+        :initialize_with_readme,
+        :name,
+        :namespace_id,
+        :path,
+        :template_name,
+        :visibility_level
+      )
     end
 
-    def registration_onboarding_flow
-      record_experiment_conversion_event(:learn_gitlab_a, namespace_id: @group.id)
-      record_experiment_conversion_event(:learn_gitlab_b, namespace_id: @group.id)
-
-      if helpers.in_trial_during_signup_flow?
-        create_lead_and_apply_trial_flow
-      else
-        redirect_to new_users_sign_up_group_invite_path(group_id: @group.id, trial: false)
-      end
+    def general_params
+      params.permit(*::Onboarding::Status::GLM_PARAMS, :import_url)
     end
 
-    def create_lead_and_apply_trial_flow
-      if create_lead && apply_trial
-        redirect_to new_users_sign_up_group_invite_path(group_id: @group.id, trial: true)
-      else
-        render action: :new
-      end
-    end
-
-    def create_lead
-      trial_params = {
-        trial_user: params.permit(
-          :company_name,
-          :company_size,
-          :phone_number,
-          :number_of_users,
-          :country
-        ).merge(
-          work_email: current_user.email,
-          first_name: current_user.first_name,
-          last_name: current_user.last_name,
-          uid: current_user.id,
-          skip_email_confirmation: true,
-          gitlab_com_trial: true,
-          provider: 'gitlab',
-          newsletter_segment: current_user.email_opted_in
-        )
-      }
-      result = GitlabSubscriptions::CreateLeadService.new.execute(trial_params)
-      flash[:alert] = result&.dig(:errors) unless result&.dig(:success)
-
-      result&.dig(:success)
-    end
-
-    def apply_trial
-      apply_trial_params = {
-        uid: current_user.id,
-        trial_user: params.permit(:glm_source, :glm_content).merge({
-                                                                     namespace_id: @group.id,
-                                                                     gitlab_com_trial: true,
-                                                                     sync_to_gl: true
-                                                                   })
-      }
-
-      result = GitlabSubscriptions::ApplyTrialService.new.execute(apply_trial_params)
-      flash[:alert] = result&.dig(:errors) unless result&.dig(:success)
-
-      success = result&.dig(:success)
-
-      force_company_trial_experiment.track(:create_trial, namespace: @group, user: current_user, label: 'registrations_groups_controller') if success
-
-      success
-    end
-
-    def learn_gitlab_context
-      strong_memoize(:learn_gitlab_context) do
-        in_experiment_group_a = Gitlab::Experimentation.in_experiment_group?(:learn_gitlab_a, subject: current_user)
-        in_experiment_group_b = !in_experiment_group_a && Gitlab::Experimentation.in_experiment_group?(:learn_gitlab_b, subject: current_user)
-
-        { in_experiment_group_a: in_experiment_group_a, in_experiment_group_b: in_experiment_group_b }
-      end
+    def glm_params
+      ::Onboarding::Status.glm_tracking_params(params) # rubocop:disable Rails/StrongParams -- strong params are used in the method being called.
     end
   end
 end

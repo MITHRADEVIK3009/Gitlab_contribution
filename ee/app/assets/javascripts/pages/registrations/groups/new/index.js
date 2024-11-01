@@ -1,11 +1,14 @@
 /* eslint-disable no-new */
 
 import mountComponents from 'ee/registrations/groups/new';
-import BindInOut from '~/behaviors/bind_in_out';
 import Group from '~/group';
-import GroupPathValidator from '~/pages/groups/new/group_path_validator';
+import { trackCombinedGroupProjectForm, trackProjectImport } from 'ee/google_tag_manager';
+import FormErrorTracker from '~/pages/shared/form_error_tracker';
 
-mountComponents();
-new GroupPathValidator();
-BindInOut.initAll();
 new Group();
+mountComponents();
+trackCombinedGroupProjectForm();
+trackProjectImport();
+
+// Warning: run after all input initializations
+new FormErrorTracker();

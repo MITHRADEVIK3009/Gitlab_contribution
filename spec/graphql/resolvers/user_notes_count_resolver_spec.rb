@@ -27,6 +27,14 @@ RSpec.describe Resolvers::UserNotesCountResolver do
         it 'returns the number of non-system notes for the issue' do
           expect(subject).to eq(2)
         end
+
+        context 'when not logged in' do
+          let(:user) { nil }
+
+          it 'returns the number of non-system notes for the issue' do
+            expect(subject).to eq(2)
+          end
+        end
       end
 
       context 'when a user has permission to view notes' do
@@ -44,8 +52,10 @@ RSpec.describe Resolvers::UserNotesCountResolver do
       context 'when a user does not have permission to view notes' do
         subject { batch_sync { resolve_user_notes_count(private_issue) } }
 
-        it 'raises an error' do
-          expect { subject }.to raise_error(Gitlab::Graphql::Errors::ResourceNotAvailable)
+        it 'generates an error' do
+          expect_graphql_error_to_be_created(Gitlab::Graphql::Errors::ResourceNotAvailable) do
+            subject
+          end
         end
       end
     end
@@ -62,6 +72,14 @@ RSpec.describe Resolvers::UserNotesCountResolver do
 
         it 'returns the number of non-system notes for the merge request' do
           expect(subject).to eq(2)
+        end
+
+        context 'when not logged in' do
+          let(:user) { nil }
+
+          it 'returns the number of non-system notes for the merge request' do
+            expect(subject).to eq(2)
+          end
         end
       end
 
@@ -80,8 +98,10 @@ RSpec.describe Resolvers::UserNotesCountResolver do
       context 'when a user does not have permission to view notes' do
         subject { batch_sync { resolve_user_notes_count(private_merge_request) } }
 
-        it 'raises an error' do
-          expect { subject }.to raise_error(Gitlab::Graphql::Errors::ResourceNotAvailable)
+        it 'generates an error' do
+          expect_graphql_error_to_be_created(Gitlab::Graphql::Errors::ResourceNotAvailable) do
+            subject
+          end
         end
       end
     end

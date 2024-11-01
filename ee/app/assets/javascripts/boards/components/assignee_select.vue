@@ -1,21 +1,24 @@
 <script>
-import { GlLoadingIcon, GlIcon } from '@gitlab/ui';
-import { __ } from '~/locale';
-import UsersSelect from '~/users_select';
+import { GlButton } from '@gitlab/ui';
+import { isEmpty } from 'lodash';
+import usersAutocompleteQuery from '~/graphql_shared/queries/users_autocomplete.query.graphql';
+import { s__ } from '~/locale';
+import { DEFAULT_DEBOUNCE_AND_THROTTLE_MS } from '~/lib/utils/constants';
+import DropdownWidget from '~/vue_shared/components/dropdown/dropdown_widget/dropdown_widget.vue';
 import UserAvatarImage from '~/vue_shared/components/user_avatar/user_avatar_image.vue';
+import { setError } from '~/boards/graphql/cache_updates';
+
+import { AssigneesPreset, ANY_ASSIGNEE, BoardType } from '../constants';
 
 export default {
+  AssigneesPreset,
   components: {
     UserAvatarImage,
-    GlLoadingIcon,
-    GlIcon,
+    DropdownWidget,
+    GlButton,
   },
+  inject: ['fullPath', 'isProjectBoard'],
   props: {
-    anyUserText: {
-      type: String,
-      required: false,
-      default: __('Any user'),
-    },
     board: {
       type: Object,
       required: true,
@@ -25,150 +28,151 @@ export default {
       required: false,
       default: false,
     },
-    fieldName: {
-      type: String,
-      required: true,
-    },
-    groupId: {
-      type: Number,
-      required: false,
-      default: 0,
-    },
-    label: {
-      type: String,
-      required: true,
-    },
-    placeholderText: {
-      type: String,
-      required: false,
-      default: __('Select user'),
-    },
-    projectId: {
-      type: Number,
-      required: false,
-      default: 0,
-    },
-    selected: {
-      type: Object,
-      required: false,
-      default: () => null,
-    },
-    wrapperClass: {
-      type: String,
-      required: false,
-      default: '',
+  },
+  data() {
+    return {
+      search: '',
+      searchUsers: [],
+      selected: this.board.assignee,
+      isEditing: false,
+      isDropdownShowing: false,
+    };
+  },
+  apollo: {
+    searchUsers: {
+      query() {
+        return usersAutocompleteQuery;
+      },
+      variables() {
+        return {
+          fullPath: this.fullPath,
+          search: this.search,
+          isProject: this.isProjectBoard,
+        };
+      },
+      skip() {
+        return !this.isEditing;
+      },
+      update(data) {
+        const namespace = this.isProjectBoard ? BoardType.project : BoardType.group;
+
+        return data[namespace]?.autocompleteUsers;
+      },
+      debounce: DEFAULT_DEBOUNCE_AND_THROTTLE_MS,
+      error(error) {
+        setError({ error, message: this.$options.i18n.errorSearchingUsers });
+      },
     },
   },
   computed: {
-    hasValue() {
-      return this.selected && this.selected.id > 0;
+    anyAssignee() {
+      return this.selected.name === ANY_ASSIGNEE.name;
     },
-    selectedId() {
-      return this.selected ? this.selected.id : null;
+    isLoading() {
+      return this.$apollo.queries.searchUsers.loading;
+    },
+    users() {
+      const filteredUsers = this.searchUsers.filter(
+        (user) => user.name.includes(this.search) || user.username.includes(this.search),
+      );
+
+      // TODO this de-duplication is temporary (BE fix required)
+      // https://gitlab.com/gitlab-org/gitlab/-/issues/327822
+      return filteredUsers
+        .concat(this.searchUsers)
+        .reduce(
+          (acc, current) => (acc.some((user) => current.id === user.id) ? acc : [...acc, current]),
+          [],
+        );
     },
   },
-  watch: {
-    selected() {
-      this.initSelect();
-    },
-  },
-  mounted() {
-    this.initSelect();
+  created() {
+    if (isEmpty(this.board.assignee)) {
+      this.selected = ANY_ASSIGNEE;
+    }
   },
   methods: {
-    initSelect() {
-      this.userDropdown = new UsersSelect(null, this.$refs.dropdown, {
-        handleClick: this.selectUser,
-      });
+    selectAssignee(user) {
+      this.selected = user;
+      this.toggleEdit();
+      this.$emit('set-assignee', user?.id || null);
     },
-    selectUser(user, isMarking) {
-      let assignee = user;
-      if (!isMarking) {
-        // correctly select "unassigned" in Assignee dropdown
-        assignee = {
-          id: undefined,
-        };
+    toggleEdit() {
+      if (!this.isEditing && !this.isDropdownShowing) {
+        this.isEditing = true;
+        this.showDropdown();
+      } else {
+        this.isEditing = false;
+        this.isDropdownShowing = false;
       }
-      // eslint-disable-next-line vue/no-mutating-props
-      this.board.assignee_id = assignee.id;
-      // eslint-disable-next-line vue/no-mutating-props
-      this.board.assignee = assignee;
     },
+    showDropdown() {
+      this.$refs.editDropdown.showDropdown();
+      this.isDropdownShowing = true;
+    },
+    hideDropdown() {
+      this.isEditing = false;
+    },
+    setSearch(search) {
+      this.search = search;
+    },
+  },
+  i18n: {
+    label: s__('BoardScope|Assignee'),
+    anyAssignee: s__('BoardScope|Any assignee'),
+    selectAssignee: s__('BoardScope|Select assignee'),
+    errorSearchingUsers: s__(
+      'BoardScope|An error occurred while searching for users, please try again.',
+    ),
+    edit: s__('BoardScope|Edit'),
   },
 };
 </script>
 
 <template>
-  <div :class="wrapperClass" class="block">
+  <div class="block assignee">
     <div class="title gl-mb-3">
-      {{ label }}
-      <button v-if="canEdit" type="button" class="edit-link btn btn-blank float-right">
-        {{ __('Edit') }}
-      </button>
+      {{ $options.i18n.label }}
+      <gl-button
+        v-if="canEdit"
+        category="tertiary"
+        size="small"
+        class="edit-link gl-float-right"
+        @click="toggleEdit"
+      >
+        {{ $options.i18n.edit }}
+      </gl-button>
     </div>
-    <div class="value">
-      <div v-if="hasValue" class="media gl-display-flex gl-align-items-center">
-        <div class="align-center">
-          <user-avatar-image :img-src="selected.avatar_url" :size="32" />
-        </div>
-        <div class="media-body">
-          <div class="bold author">{{ selected.name }}</div>
-          <div class="username">@{{ selected.username }}</div>
-        </div>
-      </div>
-      <div v-else class="text-secondary">{{ anyUserText }}</div>
-    </div>
-
-    <div class="selectbox" style="display: none">
-      <div class="dropdown">
-        <!-- eslint-disable @gitlab/vue-no-data-toggle -->
-        <button
-          ref="dropdown"
-          :data-field-name="fieldName"
-          :data-dropdown-title="placeholderText"
-          :data-any-user="anyUserText"
-          :data-group-id="groupId"
-          :data-project-id="projectId"
-          :data-selected="selectedId"
-          class="dropdown-menu-toggle wide"
-          data-toggle="dropdown"
-          aria-expanded="false"
-          type="button"
-        >
-          <span class="dropdown-toggle-text">{{ placeholderText }}</span>
-          <gl-icon
-            name="chevron-down"
-            class="gl-absolute gl-top-3 gl-right-3 gl-text-gray-500"
-            :size="16"
-          />
-        </button>
-        <!-- eslint-enable @gitlab/vue-no-data-toggle -->
-
-        <div
-          class="dropdown-menu dropdown-select dropdown-menu-paging dropdown-menu-user dropdown-menu-selectable dropdown-menu-author"
-        >
-          <div class="dropdown-input">
-            <input
-              autocomplete="off"
-              class="dropdown-input-field"
-              :placeholder="__('Search')"
-              type="search"
-            />
-            <gl-icon
-              name="search"
-              class="dropdown-input-search gl-absolute gl-top-3 gl-right-5 gl-text-gray-300 gl-pointer-events-none"
-            />
-            <gl-icon
-              name="close"
-              class="dropdown-input-clear js-dropdown-input-clear gl-absolute gl-top-3 gl-right-5 gl-text-gray-500"
-            />
-          </div>
-          <div class="dropdown-content"></div>
-          <div class="dropdown-loading">
-            <gl-loading-icon size="sm" />
-          </div>
+    <div v-if="!isEditing" data-testid="selected-assignee">
+      <div v-if="!anyAssignee" class="gl-flex gl-items-center">
+        <user-avatar-image :img-src="selected.avatarUrl || selected.avatar_url" :size="32" />
+        <div>
+          <div class="gl-font-bold">{{ selected.name }}</div>
+          <div>@{{ selected.username }}</div>
         </div>
       </div>
+      <div v-else class="gl-text-gray-500">{{ $options.i18n.anyAssignee }}</div>
     </div>
+
+    <dropdown-widget
+      v-show="isEditing"
+      ref="editDropdown"
+      :select-text="$options.i18n.selectAssignee"
+      :preset-options="$options.AssigneesPreset"
+      :options="users"
+      :is-loading="isLoading"
+      :selected="selected"
+      :search-term="search"
+      @hide="hideDropdown"
+      @set-option="selectAssignee"
+      @set-search="setSearch"
+    >
+      <template #preset-item="{ item }">
+        {{ item.name }}
+      </template>
+      <template #item="{ item }">
+        {{ item.name }}
+      </template>
+    </dropdown-widget>
   </div>
 </template>

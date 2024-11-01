@@ -9,11 +9,10 @@ RSpec.describe SearchController, '(JavaScript fixtures)', type: :controller do
 
   let_it_be(:user) { create(:admin) }
 
-  before(:all) do
-    clean_frontend_fixtures('ee/search/')
-  end
-
   before do
+    # with this feature flag on the blob search results
+    # are moved to vue and are tested using jest
+    stub_feature_flags(zoekt_multimatch_frontend: false)
     sign_in(user)
   end
 
@@ -31,25 +30,25 @@ RSpec.describe SearchController, '(JavaScript fixtures)', type: :controller do
           project_id: project.id,
           startline: 2,
           highlight_line: 4),
-        Gitlab::Search::FoundBlob.new(
-          path: 'CONTRIBUTING',
-          basename: 'CONTRIBUTING',
-          ref: 'master',
-          data: "hello\nworld\nfoo\nbar # this is the highlight\nbaz\nboo\nbat",
-          project: project,
-          project_id: project.id,
-          startline: 2,
-          highlight_line: 4),
-        Gitlab::Search::FoundBlob.new(
-          path: 'README',
-          basename: 'README',
-          ref: 'master',
-          data: "foo\nbar # this is the highlight\nbaz\nboo\nbat",
-          project: project,
-          project_id: project.id,
-          startline: 2,
-          highlight_line: 2)
-        ],
+                                Gitlab::Search::FoundBlob.new(
+                                  path: 'CONTRIBUTING',
+                                  basename: 'CONTRIBUTING',
+                                  ref: 'master',
+                                  data: "hello\nworld\nfoo\nbar # this is the highlight\nbaz\nboo\nbat",
+                                  project: project,
+                                  project_id: project.id,
+                                  startline: 2,
+                                  highlight_line: 4),
+                                Gitlab::Search::FoundBlob.new(
+                                  path: 'README',
+                                  basename: 'README',
+                                  ref: 'master',
+                                  data: "foo\nbar # this is the highlight\nbaz\nboo\nbat",
+                                  project: project,
+                                  project_id: project.id,
+                                  startline: 2,
+                                  highlight_line: 2)
+      ],
         total_count: 3,
         limit: 3,
         offset: 0)
@@ -61,9 +60,9 @@ RSpec.describe SearchController, '(JavaScript fixtures)', type: :controller do
       end
 
       get :show, params: {
-          search: 'Send',
-          project_id: project.id,
-          scope: :blobs
+        search: 'Send',
+        project_id: project.id,
+        scope: :blobs
       }
 
       expect(response).to be_successful

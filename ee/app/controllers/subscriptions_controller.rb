@@ -1,44 +1,81 @@
 # frozen_string_literal: true
 
 class SubscriptionsController < ApplicationController
-  layout 'checkout'
-  skip_before_action :authenticate_user!, only: [:new]
+  SUCCESS_SUBSCRIPTION = 'Success: subscription'
+  SUCCESS_ADDON = 'Success: add-on'
+  include InternalRedirect
+  include OneTrustCSP
+  include GoogleAnalyticsCSP
+  include ActionView::Helpers::SanitizeHelper
+
+  layout 'minimal'
+
+  # Skip user authentication if the user is currently verifying their identity
+  # by providing a payment method as part of a three-stage (payment method,
+  # phone number, and email verification) identity verification process.
+  # Authentication is skipped since active_for_authentication? is false at
+  # this point and becomes true only after the user completes the verification
+  # process.
+  before_action :authenticate_user!, except: :new, unless: :identity_verification_request?
 
   before_action :load_eligible_groups, only: :new
 
-  feature_category :purchase
-
-  content_security_policy do |p|
-    next if p.directives.blank?
-
-    default_script_src = p.directives['script-src'] || p.directives['default-src']
-    script_src_values = Array.wrap(default_script_src) | ["'self'", "'unsafe-eval'", 'https://*.zuora.com']
-
-    default_frame_src = p.directives['frame-src'] || p.directives['default-src']
-    frame_src_values = Array.wrap(default_frame_src) | ["'self'", 'https://*.zuora.com']
-
-    default_child_src = p.directives['child-src'] || p.directives['default-src']
-    child_src_values = Array.wrap(default_child_src) | ["'self'", 'https://*.zuora.com']
-
-    p.script_src(*script_src_values)
-    p.frame_src(*frame_src_values)
-    p.child_src(*child_src_values)
-  end
+  feature_category :subscription_management
+  urgency :low
 
   def new
-    redirect_unauthenticated_user('checkout')
+    return ensure_registered! unless current_user.present?
+
+    @namespace =
+      if params[:namespace_id]
+        namespace_id = params[:namespace_id].to_i
+        @eligible_groups.find { |n| n.id == namespace_id }
+      end
+
+    if params[:plan_id]
+      redirect_to GitlabSubscriptions::PurchaseUrlBuilder.new(
+        plan_id: sanitize(params[:plan_id]),
+        namespace: @namespace
+      ).build
+    else
+      redirect_to Gitlab::Saas.about_pricing_url
+    end
   end
 
   def buy_minutes
-    return render_404 unless Feature.enabled?(:new_route_ci_minutes_purchase, default_enabled: :yaml)
+    return render_404 unless ci_minutes_plan_data.present?
 
-    @group = find_group
+    # At the moment of this comment the account id is directly available to the view.
+    # This might change in the future given the intention to associate the account id to the namespace.
+    # See: https://gitlab.com/gitlab-org/gitlab/-/issues/338546#note_684762160
+    result = find_group(plan_id: ci_minutes_plan_data["id"])
 
-    return render_404 if @group.nil?
+    return render_404 if result[:namespace].nil?
+
+    redirect_to GitlabSubscriptions::PurchaseUrlBuilder.new(
+      plan_id: ci_minutes_plan_data['id'],
+      namespace: result[:namespace]
+    ).build(transaction: 'ci_minutes')
+  end
+
+  def buy_storage
+    return render_404 unless storage_plan_data.present?
+
+    # At the moment of this comment the account id is directly available to the view.
+    # This might change in the future given the intention to associate the account id to the namespace.
+    # See: https://gitlab.com/gitlab-org/gitlab/-/issues/338546#note_684762160
+    result = find_group(plan_id: storage_plan_data["id"])
+
+    return render_404 if result[:namespace].nil?
+
+    redirect_to GitlabSubscriptions::PurchaseUrlBuilder.new(
+      plan_id: storage_plan_data["id"],
+      namespace: result[:namespace]
+    ).build(transaction: 'storage')
   end
 
   def payment_form
-    response = client.payment_form_params(params[:id])
+    response = client.payment_form_params(params[:id], current_user&.id)
     render json: response[:data]
   end
 
@@ -47,31 +84,38 @@ class SubscriptionsController < ApplicationController
     render json: response[:data]
   end
 
+  def validate_payment_method
+    user_id = identity_verification_request? ? identity_verification_user.id : current_user.id
+
+    response = client.validate_payment_method(params[:id], { gitlab_user_id: user_id })
+
+    render json: response
+  end
+
   def create
     current_user.update(setup_for_company: true) if params[:setup_for_company]
-    group = params[:selected_group] ? find_group : create_group
+    group = params[:selected_group] ? current_group : create_group
 
     return not_found if group.nil?
-    return render json: group.errors.to_json unless group.persisted?
 
-    response = Subscriptions::CreateService.new(
+    unless group.persisted?
+      track_purchase message: group.errors.full_messages.to_s
+      return render json: group.errors.to_json
+    end
+
+    response = GitlabSubscriptions::CreateService.new(
       current_user,
       group: group,
       customer_params: customer_params,
-      subscription_params: subscription_params
+      subscription_params: subscription_params,
+      idempotency_key: params[:idempotency_key]
     ).execute
 
     if response[:success]
-      plan_id, quantity = subscription_params.values_at(:plan_id, :quantity)
-      redirect_location = if params[:selected_group]
-                            group_path(group, plan_id: plan_id, purchased_quantity: quantity)
-                          else
-                            edit_subscriptions_group_path(group.path, plan_id: plan_id, quantity: quantity, new_user: params[:new_user])
-                          end
-
-      experiment(:force_company_trial, user: current_user).track(:create_subscription, namespace: group, user: current_user)
-
-      response[:data] = { location: redirect_location }
+      track_purchase message: track_success_message, namespace: group
+      response[:data] = { location: redirect_location(group) }
+    else
+      track_purchase message: response.dig(:data, :errors), namespace: group
     end
 
     render json: response[:data]
@@ -79,55 +123,129 @@ class SubscriptionsController < ApplicationController
 
   private
 
+  def track_purchase(message:, namespace: nil)
+    Gitlab::Tracking.event(
+      self.class.name,
+      'click_button',
+      label: 'confirm_purchase',
+      property: message,
+      user: current_user,
+      namespace: namespace
+    )
+  end
+
+  def track_success_message
+    addon? ? SUCCESS_ADDON : SUCCESS_SUBSCRIPTION
+  end
+
+  def addon?
+    Gitlab::Utils.to_boolean(subscription_params[:is_addon], default: false)
+  end
+
+  def redirect_location(group)
+    return safe_redirect_path(params[:redirect_after_success]) if params[:redirect_after_success]
+
+    plan_id, quantity = subscription_params.values_at(:plan_id, :quantity)
+    return group_billings_path(group, plan_id: plan_id, purchased_quantity: quantity) if params[:selected_group]
+
+    edit_subscriptions_group_path(group.path, plan_id: plan_id, quantity: quantity, new_user: params[:new_user])
+  end
+
   def customer_params
     params.require(:customer).permit(:country, :address_1, :address_2, :city, :state, :zip_code, :company)
   end
 
   def subscription_params
-    params.require(:subscription).permit(:plan_id, :payment_method_id, :quantity, :source)
+    params.require(:subscription)
+          .permit(:plan_id, :is_addon, :payment_method_id, :quantity, :source, :promo_code)
+          .merge(params.permit(:active_subscription))
   end
 
-  def find_group
-    selected_group = current_user.manageable_groups.top_most.find(params[:selected_group])
+  def find_group(plan_id:)
+    selected_group = current_user.owned_groups.top_level.find(params[:selected_group])
 
-    result = GitlabSubscriptions::FilterPurchaseEligibleNamespacesService
-      .new(user: current_user, namespaces: Array(selected_group))
+    result = GitlabSubscriptions::FetchPurchaseEligibleNamespacesService
+      .new(user: current_user, plan_id: plan_id, namespaces: Array(selected_group))
       .execute
 
-    result.success? ? result.payload.first : nil
+    return {} unless result.success?
+
+    result.payload.first || {}
+  end
+
+  def current_group
+    find_group(plan_id: subscription_params[:plan_id])[:namespace]
   end
 
   def create_group
     name = Namespace.clean_name(params[:setup_for_company] ? customer_params[:company] : current_user.name)
     path = Namespace.clean_path(name)
 
-    Groups::CreateService.new(current_user, name: name, path: path).execute
+    response = Groups::CreateService.new(
+      current_user, name: name, path: path, organization_id: Current.organization_id
+    ).execute
+
+    response[:group]
   end
 
   def client
     Gitlab::SubscriptionPortal::Client
   end
 
-  def customer_portal_new_subscription_url
-    "#{EE::SUBSCRIPTIONS_URL}/subscriptions/new?plan_id=#{params[:plan_id]}&transaction=create_subscription"
+  def ci_minutes_plan_data
+    strong_memoize(:ci_minutes_plan_data) do
+      plan_response = client.get_plans(tags: ['CI_1000_MINUTES_PLAN'])
+
+      plan_response[:success] ? plan_response[:data].first : nil
+    end
   end
 
-  def redirect_unauthenticated_user(from = action_name)
-    return if current_user
+  def storage_plan_data
+    strong_memoize(:storage_plan_data) do
+      plan_response = client.get_plans(tags: ['STORAGE_PLAN'])
 
-    store_location_for :user, request.fullpath
-    redirect_to new_user_registration_path(redirect_from: from)
+      plan_response[:success] ? plan_response[:data].first : nil
+    end
   end
 
   def load_eligible_groups
-    return unless current_user
+    return @eligible_groups = [] unless current_user
 
-    candidate_groups = current_user.manageable_groups.top_most.with_counts(archived: false)
+    @eligible_groups = fetch_eligible_groups
+  end
 
-    result = GitlabSubscriptions::FilterPurchaseEligibleNamespacesService
-      .new(user: current_user, namespaces: candidate_groups)
-      .execute
+  def fetch_eligible_groups
+    candidate_groups = current_user.owned_groups.top_level.with_counts(archived: false)
 
-    @eligible_groups = result.success? ? result.payload : []
+    result = GitlabSubscriptions::FetchPurchaseEligibleNamespacesService
+               .new(user: current_user, namespaces: candidate_groups, any_self_service_plan: true)
+               .execute
+
+    return [] unless result.success?
+
+    # rubocop:disable Rails/Pluck -- doing .pluck is only valid inside model hence disabling
+    (result.payload || []).map { |h| h[:namespace] }
+    # rubocop:enable Rails/Pluck
+  end
+
+  def ensure_registered!
+    store_location_for(:user, request.fullpath)
+
+    redirect_to new_user_registration_path
+  end
+
+  def identity_verification_request?
+    # true only for actions used to verify a user's credit card
+    return false unless %w[payment_form validate_payment_method].include?(action_name)
+
+    identity_verification_user.present? && !identity_verification_user.credit_card_verified?
+  end
+
+  def identity_verification_user
+    strong_memoize(:identity_verification_user) do
+      User.find_by_id(session[:verification_user_id])
+    end
   end
 end
+
+SubscriptionsController.prepend_mod

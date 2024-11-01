@@ -15,7 +15,6 @@ export default {
 </script>
 
 <template>
-  <div class="related-items-tree-body sortable-container">
-    <tree-root :parent-item="parentItem" :children="children" />
-  </div>
+  <!-- eslint-disable-next-line vue/no-undef-components -->
+  <tree-root :parent-item="parentItem" :children="children" />
 </template>

@@ -1,16 +1,13 @@
 import * as types from './mutation_types';
 
 export default {
-  [types.SET_FILTER](state, filterIndex) {
+  [types.SET_STATUS_FILTER](state, filter) {
     state.paginationData.page = 1;
-    state.currentFilterIndex = filterIndex;
+    state.statusFilter = filter;
   },
   [types.SET_SEARCH](state, search) {
     state.paginationData.page = 1;
     state.searchFilter = search;
-  },
-  [types.SET_PAGE](state, page) {
-    state.paginationData.page = page;
   },
   [types.REQUEST_REPLICABLE_ITEMS](state) {
     state.isLoading = true;
@@ -25,22 +22,22 @@ export default {
     state.replicableItems = [];
     state.paginationData = {};
   },
-  [types.REQUEST_INITIATE_ALL_REPLICABLE_SYNCS](state) {
+  [types.REQUEST_INITIATE_ALL_REPLICABLE_ACTION](state) {
     state.isLoading = true;
   },
-  [types.RECEIVE_INITIATE_ALL_REPLICABLE_SYNCS_SUCCESS](state) {
+  [types.RECEIVE_INITIATE_ALL_REPLICABLE_ACTION_SUCCESS](state) {
     state.isLoading = false;
   },
-  [types.RECEIVE_INITIATE_ALL_REPLICABLE_SYNCS_ERROR](state) {
+  [types.RECEIVE_INITIATE_ALL_REPLICABLE_ACTION_ERROR](state) {
     state.isLoading = false;
   },
-  [types.REQUEST_INITIATE_REPLICABLE_SYNC](state) {
+  [types.REQUEST_INITIATE_REPLICABLE_ACTION](state) {
     state.isLoading = true;
   },
-  [types.RECEIVE_INITIATE_REPLICABLE_SYNC_SUCCESS](state) {
+  [types.RECEIVE_INITIATE_REPLICABLE_ACTION_SUCCESS](state) {
     state.isLoading = false;
   },
-  [types.RECEIVE_INITIATE_REPLICABLE_SYNC_ERROR](state) {
+  [types.RECEIVE_INITIATE_REPLICABLE_ACTION_ERROR](state) {
     state.isLoading = false;
   },
 };

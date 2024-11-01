@@ -27,8 +27,6 @@
 
     .zen-control-leave {
       display: block;
-      position: absolute;
-      top: 0;
     }
   }
 }
@@ -40,24 +38,9 @@
   border: 0;
 }
 
-.zen-control-full {
-  color: $gl-text-color-secondary;
-
-  &:hover {
-    color: $blue-600;
-    text-decoration: none;
-  }
-}
-
 .zen-control-leave {
   display: none;
-  color: $gl-text-color;
   position: absolute;
-  right: 10px;
-  padding: 5px;
-  font-size: 36px;
-
-  &:hover {
-    color: $black;
-  }
+  @apply sm:gl-p-3 sm:gl-text-base gl-leading-0 #{!important};
+  @apply gl-right-3 gl-top-3;
 }

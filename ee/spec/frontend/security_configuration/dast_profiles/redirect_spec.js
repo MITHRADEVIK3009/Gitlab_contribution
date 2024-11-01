@@ -3,13 +3,14 @@ import { TEST_HOST } from 'helpers/test_constants';
 import * as urlUtility from '~/lib/utils/url_utility';
 
 const fullPath = '/group/project';
-const profilesLibraryPath = `${fullPath}/-/security/configuration/dast_scans`;
-const onDemandScansPath = `${fullPath}/-/on_demand_scans`;
+const profilesLibraryPath = `${fullPath}/-/security/configuration/profile_library`;
+const newOnDemandScanPath = `${fullPath}/-/on_demand_scans`;
+const editOnDemandScanPath = `${fullPath}/-/on_demand_scans/3/edit`;
 const dastConfigPath = `${fullPath}/-/security/configuration/dast`;
 const urlParamKey = 'site_profile_id';
 const originalReferrer = document.referrer;
 
-const allowedPaths = [onDemandScansPath, dastConfigPath];
+const allowedPaths = [newOnDemandScanPath, editOnDemandScanPath, dastConfigPath];
 const disallowedPaths = [profilesLibraryPath, fullPath];
 const defaultRedirectionPath = profilesLibraryPath;
 
@@ -35,20 +36,20 @@ const resetReferrer = () => {
 describe('DAST Profiles redirector', () => {
   describe('returnToPreviousPageFactory', () => {
     beforeEach(() => {
-      jest.spyOn(urlUtility, 'redirectTo').mockImplementation();
+      jest.spyOn(urlUtility, 'visitUrl').mockImplementation();
     });
 
     describe('redirects to default page', () => {
       it('when no referrer is present', () => {
         factory();
-        expect(urlUtility.redirectTo).toHaveBeenCalledWith(defaultRedirectionPath);
+        expect(urlUtility.visitUrl).toHaveBeenCalledWith(defaultRedirectionPath);
       });
 
       it.each(disallowedPaths)('when previous path is %s', (path) => {
         setReferrer(path);
 
         factory();
-        expect(urlUtility.redirectTo).toHaveBeenCalledWith(defaultRedirectionPath);
+        expect(urlUtility.visitUrl).toHaveBeenCalledWith(defaultRedirectionPath);
 
         resetReferrer();
       });
@@ -66,14 +67,13 @@ describe('DAST Profiles redirector', () => {
 
         it('without params', () => {
           factory();
-          expect(urlUtility.redirectTo).toHaveBeenCalledWith(path);
+          expect(urlUtility.visitUrl).toHaveBeenCalledWith(path);
         });
 
         it('with params', () => {
           factory({ id: 2 });
-          expect(urlUtility.redirectTo).toHaveBeenCalledWith(
-            `${TEST_HOST}${path}?site_profile_id=2`,
-          );
+
+          expect(urlUtility.visitUrl).toHaveBeenCalledWith(`${TEST_HOST}${path}?site_profile_id=2`);
         });
       });
     });

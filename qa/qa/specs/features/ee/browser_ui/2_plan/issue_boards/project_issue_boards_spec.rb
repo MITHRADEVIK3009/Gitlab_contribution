@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Plan', :reliable do
+  RSpec.describe 'Plan', :blocking, product_group: :project_management do
     describe 'Project issue boards' do
       before do
         Flow::Login.sign_in
@@ -17,16 +17,12 @@ module QA
         end
 
         before do
-          Resource::Issue.fabricate_via_api! do |issue|
-            issue.project = label_board_list.project
-            issue.title = issue_title
-            issue.labels = [label]
-          end
+          create(:issue, project: label_board_list.project, title: issue_title, labels: [label])
 
           go_to_project_board(label_board_list.project)
         end
 
-        it 'shows the just created board with a "Testing" (label) list, and an issue on it', testcase: 'https://gitlab.com/gitlab-org/quality/testcases/-/issues/1168' do
+        it 'shows the just created board with a "Testing" (label) list, and an issue on it', testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347990' do
           Page::Component::IssueBoard::Show.perform do |show|
             expect(show.boards_dropdown).to have_content(label_board_list.board.name)
             expect(show.boards_list_header_with_index(1)).to have_content(label)
@@ -41,16 +37,12 @@ module QA
         end
 
         before do
-          Resource::Issue.fabricate_via_api! do |issue|
-            issue.project = milestone_board_list.project
-            issue.title = issue_title
-            issue.milestone = milestone_board_list.project_milestone
-          end
+          create(:issue, project: milestone_board_list.project, title: issue_title, milestone: milestone_board_list.project_milestone)
 
           go_to_project_board(milestone_board_list.project)
         end
 
-        it 'shows the just created board with a "1.0" (milestone) list, and an issue on it', testcase: 'https://gitlab.com/gitlab-org/quality/testcases/-/issues/1769' do
+        it 'shows the just created board with a "1.0" (milestone) list, and an issue on it', testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347953' do
           Page::Component::IssueBoard::Show.perform do |show|
             expect(show.boards_dropdown).to have_content(milestone_board_list.board.name)
             expect(show.boards_list_header_with_index(1)).to have_content('1.0')
@@ -63,17 +55,10 @@ module QA
         before do
           @user = Resource::User.fabricate_or_use(Runtime::Env.gitlab_qa_username_1, Runtime::Env.gitlab_qa_password_1)
 
-          project = Resource::Project.fabricate_via_api! do |project|
-            project.name = 'project-to-test-assignee-issue-board-list'
-          end
-
+          project = create(:project, name: 'project-to-test-assignee-issue-board-list')
           project.add_member(@user)
 
-          Resource::Issue.fabricate_via_api! do |issue|
-            issue.assignee_ids = [@user.id]
-            issue.project = project
-            issue.title = issue_title
-          end
+          create(:issue, assignee_ids: @user.id, project: project, title: issue_title)
 
           @assignee_board_list = EE::Resource::Board::BoardList::Project::AssigneeBoardList.fabricate_via_api! do |board_list|
             board_list.assignee = @user
@@ -83,7 +68,7 @@ module QA
           go_to_project_board(project)
         end
 
-        it 'shows the just created board with an assignee list, and an issue on it', testcase: 'https://gitlab.com/gitlab-org/quality/testcases/-/issues/1169' do
+        it 'shows the just created board with an assignee list, and an issue on it', testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347991' do
           Page::Component::IssueBoard::Show.perform do |show|
             expect(show.boards_dropdown).to have_content(@assignee_board_list.board.name)
             expect(show.boards_list_header_with_index(1)).to have_content(@user.name)
@@ -96,7 +81,7 @@ module QA
 
       def go_to_project_board(project)
         project.visit!
-        Page::Project::Menu.perform(&:go_to_boards)
+        Page::Project::Menu.perform(&:go_to_issue_boards)
       end
     end
   end

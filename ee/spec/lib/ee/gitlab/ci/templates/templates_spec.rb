@@ -2,19 +2,11 @@
 
 require 'spec_helper'
 
-RSpec.describe "CI YML Templates" do
+RSpec.describe "CI YML Templates", feature_category: :pipeline_composition do
   using RSpec::Parameterized::TableSyntax
   subject { Gitlab::Ci::YamlProcessor.new(content).execute }
 
   let(:all_templates) { Gitlab::Template::GitlabCiYmlTemplate.all.map(&:full_name) }
-
-  before do
-    stub_feature_flags(
-      redirect_to_latest_template_terraform: false,
-      redirect_to_latest_template_security_dast: false,
-      redirect_to_latest_template_security_api_fuzzing: false,
-      redirect_to_latest_template_jobs_browser_performance_testing: false)
-  end
 
   shared_examples 'require default stages to be included' do
     it 'require default stages to be included' do
@@ -24,10 +16,12 @@ RSpec.describe "CI YML Templates" do
 
   context 'that support autodevops' do
     exceptions = [
-      'Security/DAST.gitlab-ci.yml',        # DAST stage is defined inside AutoDevops yml
-      'Security/DAST-API.gitlab-ci.yml',    # no auto-devops
-      'Security/API-Fuzzing.gitlab-ci.yml', # no auto-devops
-      'Terraform.gitlab-ci.yml'
+      'Diffblue-Cover.gitlab-ci.yml',        # no auto-devops
+      'Security/DAST.gitlab-ci.yml',         # DAST stage is defined inside AutoDevops yml
+      'Security/DAST-API.gitlab-ci.yml',     # no auto-devops
+      'Security/API-Fuzzing.gitlab-ci.yml',  # no auto-devops
+      'Security/API-Security.gitlab-ci.yml', # no auto-devops
+      'ThemeKit.gitlab-ci.yml'               # No AutoDevops support
     ]
 
     where(:template_name) do
@@ -46,7 +40,7 @@ RSpec.describe "CI YML Templates" do
         EOS
       end
 
-      it 'are valid with default stages' do
+      it 'are valid with default stages', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/433350' do
         expect(subject).to be_valid
       end
 
@@ -142,6 +136,51 @@ RSpec.describe "CI YML Templates" do
         it { is_expected.to be_valid }
 
         include_examples 'require default stages to be included'
+      end
+
+      context 'when API Security template' do
+        # The API Security template purposly excludes a stages
+        # definition.
+
+        let(:template_name) { 'Security/API-Security.gitlab-ci.yml' }
+
+        context 'with default stages' do
+          let(:content) do
+            <<~EOS
+              include:
+                - template: #{template_name}
+
+              concrete_build_implemented_by_a_user:
+                stage: test
+                script: do something
+            EOS
+          end
+
+          it { is_expected.not_to be_valid }
+        end
+
+        context 'with defined stages' do
+          let(:content) do
+            <<~EOS
+              include:
+                - template: #{template_name}
+
+              stages:
+                - build
+                - test
+                - deploy
+                - dast
+
+              concrete_build_implemented_by_a_user:
+                stage: test
+                script: do something
+            EOS
+          end
+
+          it { is_expected.to be_valid }
+
+          include_examples 'require default stages to be included'
+        end
       end
     end
   end

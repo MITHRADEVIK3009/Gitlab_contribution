@@ -4,15 +4,13 @@ module EE
   module MergeRequestSerializer
     extend ::Gitlab::Utils::Override
 
-    override :represent
-    def represent(merge_request, opts = {}, entity = nil)
-      entity ||=
-        case opts[:serializer]
-        when 'compliance_dashboard'
-          MergeRequestComplianceEntity
-        end
-
-      super(merge_request, opts, entity)
+    override :identified_entity
+    def identified_entity(opts)
+      if opts[:serializer] == 'ai'
+        MergeRequestAiEntity
+      else
+        super(opts)
+      end
     end
   end
 end

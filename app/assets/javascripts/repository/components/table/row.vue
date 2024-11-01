@@ -1,55 +1,55 @@
+<!-- eslint-disable vue/multi-word-component-names -->
 <script>
-/* eslint-disable vue/no-v-html */
 import {
   GlBadge,
   GlLink,
-  GlDeprecatedSkeletonLoading as GlSkeletonLoading,
+  GlSkeletonLoader,
   GlTooltipDirective,
   GlLoadingIcon,
   GlIcon,
   GlHoverLoadDirective,
+  GlIntersectionObserver,
 } from '@gitlab/ui';
 import { escapeRegExp } from 'lodash';
-import filesQuery from 'shared_queries/repository/files.query.graphql';
-import { escapeFileUrl } from '~/lib/utils/url_utility';
-import { TREE_PAGE_SIZE } from '~/repository/constants';
+import SafeHtml from '~/vue_shared/directives/safe_html';
+import paginatedTreeQuery from 'shared_queries/repository/paginated_tree.query.graphql';
+import { buildURLwithRefType, joinPaths } from '~/lib/utils/url_utility';
+import { TREE_PAGE_SIZE, ROW_APPEAR_DELAY } from '~/repository/constants';
 import FileIcon from '~/vue_shared/components/file_icon.vue';
 import TimeagoTooltip from '~/vue_shared/components/time_ago_tooltip.vue';
-import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import blobInfoQuery from 'shared_queries/repository/blob_info.query.graphql';
 import getRefMixin from '../../mixins/get_ref';
-import blobInfoQuery from '../../queries/blob_info.query.graphql';
-import commitQuery from '../../queries/commit.query.graphql';
+import { getRefType } from '../../utils/ref_type';
 
 export default {
   components: {
     GlBadge,
     GlLink,
-    GlSkeletonLoading,
+    GlSkeletonLoader,
     GlLoadingIcon,
     GlIcon,
     TimeagoTooltip,
     FileIcon,
+    GlIntersectionObserver,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
     GlHoverLoad: GlHoverLoadDirective,
+    SafeHtml,
   },
-  apollo: {
-    commit: {
-      query: commitQuery,
-      variables() {
-        return {
-          fileName: this.name,
-          type: this.type,
-          path: this.currentPath,
-          projectPath: this.projectPath,
-          maxOffset: this.totalEntries,
-        };
-      },
-    },
-  },
-  mixins: [getRefMixin, glFeatureFlagMixin()],
+  mixins: [getRefMixin],
+  inject: ['refType'],
   props: {
+    commitInfo: {
+      type: Object,
+      required: false,
+      default: null,
+    },
+    rowNumber: {
+      type: Number,
+      required: false,
+      default: null,
+    },
     totalEntries: {
       type: Number,
       required: true,
@@ -110,22 +110,28 @@ export default {
   },
   data() {
     return {
-      commit: null,
+      hasRowAppeared: false,
+      delayedRowAppear: null,
     };
   },
   computed: {
-    refactorBlobViewerEnabled() {
-      return this.glFeatures.refactorBlobViewer;
+    commitData() {
+      return this.commitInfo;
     },
     routerLinkTo() {
-      const blobRouteConfig = { path: `/-/blob/${this.escapedRef}/${escapeFileUrl(this.path)}` };
-      const treeRouteConfig = { path: `/-/tree/${this.escapedRef}/${escapeFileUrl(this.path)}` };
-
-      if (this.refactorBlobViewerEnabled && this.isBlob) {
-        return blobRouteConfig;
+      if (this.isBlob) {
+        return buildURLwithRefType({
+          path: joinPaths('/-/blob', this.escapedRef, encodeURI(this.path)),
+          refType: this.refType,
+        });
       }
-
-      return this.isFolder ? treeRouteConfig : null;
+      if (this.isFolder) {
+        return buildURLwithRefType({
+          path: joinPaths('/-/tree', this.escapedRef, encodeURI(this.path)),
+          refType: this.refType,
+        });
+      }
+      return null;
     },
     isBlob() {
       return this.type === 'blob';
@@ -137,7 +143,7 @@ export default {
       return this.type === 'commit';
     },
     linkComponent() {
-      return this.isFolder || (this.refactorBlobViewerEnabled && this.isBlob) ? 'router-link' : 'a';
+      return this.isFolder || this.isBlob ? 'router-link' : 'a';
     },
     fullPath() {
       return this.path.replace(new RegExp(`^${escapeRegExp(this.currentPath)}/`), '');
@@ -146,7 +152,10 @@ export default {
       return this.sha.slice(0, 8);
     },
     hasLockLabel() {
-      return this.commit && this.commit.lockLabel;
+      return this.commitData && this.commitData.lockLabel;
+    },
+    showSkeletonLoader() {
+      return !this.commitData && this.hasRowAppeared;
     },
   },
   methods: {
@@ -154,28 +163,45 @@ export default {
       return this.isFolder ? this.loadFolder() : this.loadBlob();
     },
     loadFolder() {
-      this.apolloQuery(filesQuery, {
+      this.apolloQuery(paginatedTreeQuery, {
         projectPath: this.projectPath,
         ref: this.ref,
+        refType: getRefType(this.refType),
         path: this.path,
         nextPageCursor: '',
         pageSize: TREE_PAGE_SIZE,
       });
     },
     loadBlob() {
-      if (!this.refactorBlobViewerEnabled) {
-        return;
-      }
-
       this.apolloQuery(blobInfoQuery, {
         projectPath: this.projectPath,
-        filePath: this.path,
+        filePath: [this.path],
+        ref: this.ref,
+        refType: getRefType(this.refType),
+        shouldFetchRawText: true,
       });
     },
     apolloQuery(query, variables) {
       this.$apollo.query({ query, variables });
     },
+    rowAppeared() {
+      this.hasRowAppeared = true;
+
+      if (this.commitInfo) {
+        return;
+      }
+
+      this.delayedRowAppear = setTimeout(
+        () => this.$emit('row-appear', this.rowNumber),
+        ROW_APPEAR_DELAY,
+      );
+    },
+    rowDisappeared() {
+      clearTimeout(this.delayedRowAppear);
+      this.hasRowAppeared = false;
+    },
   },
+  safeHtmlConfig: { ADD_TAGS: ['gl-emoji'] },
 };
 </script>
 
@@ -186,7 +212,7 @@ export default {
         :is="linkComponent"
         ref="link"
         v-gl-hover-load="handlePreload"
-        v-gl-tooltip:tooltip-container
+        v-gl-tooltip="{ placement: 'left', boundary: 'viewport' }"
         :title="fullPath"
         :to="routerLinkTo"
         :href="url"
@@ -194,7 +220,7 @@ export default {
           'is-submodule': isSubmodule,
         }"
         class="tree-item-link str-truncated"
-        data-qa-selector="file_name_link"
+        data-testid="file-name-link"
       >
         <file-icon
           :file-name="fullPath"
@@ -207,9 +233,7 @@ export default {
         /><span class="position-relative">{{ fullPath }}</span>
       </component>
       <!-- eslint-disable @gitlab/vue-require-i18n-strings -->
-      <gl-badge v-if="lfsOid" variant="muted" size="sm" class="ml-1" data-qa-selector="label-lfs"
-        >LFS</gl-badge
-      >
+      <gl-badge v-if="lfsOid" variant="muted" class="ml-1" data-testid="label-lfs">LFS</gl-badge>
       <!-- eslint-enable @gitlab/vue-require-i18n-strings -->
       <template v-if="isSubmodule">
         @ <gl-link :href="submoduleTreeUrl" class="commit-sha">{{ shortSha }}</gl-link>
@@ -217,25 +241,29 @@ export default {
       <gl-icon
         v-if="hasLockLabel"
         v-gl-tooltip
-        :title="commit.lockLabel"
+        :title="commitData.lockLabel"
         name="lock"
         :size="12"
         class="ml-1"
       />
     </td>
-    <td class="d-none d-sm-table-cell tree-commit cursor-default">
+    <td class="tree-commit cursor-default gl-hidden sm:gl-table-cell">
       <gl-link
-        v-if="commit"
-        :href="commit.commitPath"
-        :title="commit.message"
-        class="str-truncated-100 tree-commit-link"
-        v-html="commit.titleHtml"
+        v-if="commitData"
+        v-safe-html:[$options.safeHtmlConfig]="commitData.titleHtml"
+        :href="commitData.commitPath"
+        :title="commitData.message"
+        class="str-truncated-100 tree-commit-link gl-text-gray-600"
       />
-      <gl-skeleton-loading v-else :lines="1" class="h-auto" />
+      <gl-intersection-observer @appear="rowAppeared" @disappear="rowDisappeared">
+        <gl-skeleton-loader v-if="showSkeletonLoader" :lines="1" />
+      </gl-intersection-observer>
     </td>
-    <td class="tree-time-ago text-right cursor-default">
-      <timeago-tooltip v-if="commit" :time="commit.committedDate" />
-      <gl-skeleton-loading v-else :lines="1" class="ml-auto h-auto w-50" />
+    <td class="tree-time-ago text-right cursor-default gl-text-gray-600">
+      <gl-intersection-observer @appear="rowAppeared" @disappear="rowDisappeared">
+        <timeago-tooltip v-if="commitData" :time="commitData.committedDate" />
+      </gl-intersection-observer>
+      <gl-skeleton-loader v-if="showSkeletonLoader" :lines="1" />
     </td>
   </tr>
 </template>

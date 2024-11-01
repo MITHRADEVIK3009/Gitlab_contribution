@@ -2,17 +2,15 @@
 
 require 'spec_helper'
 
-RSpec.describe Import::ManifestController, :clean_gitlab_redis_shared_state do
+RSpec.describe Import::ManifestController, :clean_gitlab_redis_shared_state, feature_category: :importers do
   include ImportSpecHelper
 
   let_it_be(:user) { create(:user) }
-  let_it_be(:group) { create(:group)}
-
-  before(:all) do
-    group.add_maintainer(user)
-  end
+  let_it_be(:group) { create(:group, maintainers: user) }
 
   before do
+    stub_application_setting(import_sources: ['manifest'])
+
     sign_in(user)
   end
 
@@ -37,15 +35,35 @@ RSpec.describe Import::ManifestController, :clean_gitlab_redis_shared_state do
     context 'with an invalid manifest' do
       it 'displays an error' do
         post :upload, params: {
-               group_id: group.id,
-               manifest: fixture_file_upload('spec/fixtures/invalid_manifest.xml')
-             }
+          group_id: group.id,
+          manifest: fixture_file_upload('spec/fixtures/invalid_manifest.xml')
+        }
 
         expect(assigns(:errors)).to be_present
       end
     end
 
-    context 'when the user cannot create projects in the group' do
+    context 'with an oversized manifest' do
+      before do
+        stub_const("#{described_class}::MAX_MANIFEST_SIZE_IN_MB", 0)
+      end
+
+      it 'displays an error' do
+        post :upload, params: {
+          group_id: group.id,
+          manifest: fixture_file_upload('spec/fixtures/aosp_manifest.xml')
+        }
+
+        expect(assigns(:errors)).to include(
+          format(
+            s_("ManifestImport|Import manifest files cannot exceed %{size} MB"),
+            size: described_class::MAX_MANIFEST_SIZE_IN_MB
+          )
+        )
+      end
+    end
+
+    context 'when the user cannot import projects in the group' do
       it 'displays an error' do
         sign_in(create(:user))
 
@@ -74,17 +92,6 @@ RSpec.describe Import::ManifestController, :clean_gitlab_redis_shared_state do
         expect(json_response.dig("imported_projects", 0, "id")).to eq(project.id)
         expect(json_response.dig("provider_repos", 0, "id")).to eq(repo1[:id])
         expect(json_response.dig("provider_repos", 1, "id")).to eq(repo2[:id])
-        expect(json_response.dig("namespaces", 0, "id")).to eq(group.id)
-      end
-
-      it "does not show already added project" do
-        project = create(:project, import_type: 'manifest', namespace: user.namespace, import_status: :finished, import_url: repo1[:url])
-
-        get :status, format: :json
-
-        expect(json_response.dig("imported_projects", 0, "id")).to eq(project.id)
-        expect(json_response.dig("provider_repos").length).to eq(1)
-        expect(json_response.dig("provider_repos", 0, "id")).not_to eq(repo1[:id])
       end
     end
 

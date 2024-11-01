@@ -7,35 +7,44 @@ module EE
       extend ::Gitlab::Utils::Override
 
       prepended do
-        NAMESPACE_STATISTICS_ATTRIBUTES = %w[storage_size wiki_size].freeze
+        include EachBatch
+
+        scope :with_namespace_associations, -> do
+          preload(namespace: [:namespace_limit, { gitlab_subscription: :hosted_plan }])
+        end
       end
 
-      override :merged_attributes
-      def merged_attributes
-        super.merge!(attributes_from_namespace_statistics) { |key, v1, v2| v1 + v2 }
+      class_methods do
+        extend ::Gitlab::Utils::Override
+
+        override :namespace_statistics_attributes
+        def namespace_statistics_attributes
+          super << 'wiki_size'
+        end
+      end
+
+      def cost_factored_storage_size
+        (storage_size - forks_size_reduction).round
       end
 
       private
 
-      def attributes_from_namespace_statistics
-        # At the moment, only groups can have some storage data because of group wikis.
-        # Therefore, if the namespace is not a group one, there is no need to perform
-        # the query. If this changes in the future and we add some sort of resource to
-        # users that it's store in NamespaceStatistics, we will need to remove this
-        # guard clause.
-        return {} unless namespace.group?
+      def forks_size_reduction
+        total = public_forks_storage_size + internal_forks_storage_size
+        total += private_forks_storage_size if namespace.paid?
 
-        from_namespace_statistics.take.slice(*NAMESPACE_STATISTICS_ATTRIBUTES)
+        total * inverted_cost_factor_for_forks
       end
 
+      def inverted_cost_factor_for_forks
+        ::Namespaces::Storage::CostFactor.inverted_cost_factor_for_forks
+      end
+
+      override :from_namespace_statistics
       def from_namespace_statistics
-        namespace
-          .self_and_descendants
-          .joins("INNER JOIN namespace_statistics ns ON ns.namespace_id  = namespaces.id")
-          .select(
-            'COALESCE(SUM(ns.storage_size), 0) AS storage_size',
-            'COALESCE(SUM(ns.wiki_size), 0) AS wiki_size'
-          )
+        super.select(
+          'COALESCE(SUM(ns.wiki_size), 0) AS wiki_size'
+        )
       end
     end
   end

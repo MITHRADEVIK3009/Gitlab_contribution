@@ -1,4 +1,6 @@
-[{
+[
+  {
+    "__typename": "IncidentManagementOncallRotation",
     "id": "gid://gitlab/IncidentManagement::OncallRotation/2",
     "name": "Rotation 242",
     "startsAt": "2021-01-13T11:04:56.333Z",
@@ -12,14 +14,24 @@
     "participants": {
       "nodes": [
         {
+          "__typename": "OncallParticipantType",
+          "id": "49",
           "user": {
             "id": "gid://gitlab/IncidentManagement::OncallParticipant/49",
             "username": "nora.schaden",
             "avatarUrl": "/url",
             "name": "nora"
-          },
-          "colorWeight": "500",
-          "colorPalette": "blue"
+          }
+        },
+        {
+          "__typename": "OncallParticipantType",
+          "id": "2",
+          "user": {
+            "id": "gid://gitlab/User/2",
+            "username": "racheal.loving",
+            "avatarUrl": "/url",
+            "name": "racheal"
+          }
         }
       ]
     },
@@ -27,10 +39,10 @@
       "nodes": [
         {
           "participant": {
-            "colorWeight": "500",
-            "colorPalette": "blue",
+            "__typename": "OncallParticipantType",
+            "id": "49",
             "user": {
-              "id": "gid://gitlab/User/1",
+              "id": "gid://gitlab/IncidentManagement::OncallParticipant/49",
               "username": "nora.schaden",
               "avatarUrl": "/url",
               "name": "nora"
@@ -41,8 +53,8 @@
         },
         {
           "participant": {
-            "colorWeight": "500",
-            "colorPalette": "orange",
+            "__typename": "OncallParticipantType",
+            "id": "2",
             "user": {
               "id": "gid://gitlab/User/2",
               "username": "racheal.loving",
@@ -57,6 +69,7 @@
     }
   },
   {
+    "__typename": "IncidentManagementOncallRotation",
     "id": "gid://gitlab/IncidentManagement::OncallRotation/55",
     "name": "Rotation 242",
     "startsAt": "2021-01-13T11:04:56.333Z",
@@ -70,14 +83,24 @@
     "participants": {
       "nodes": [
         {
+          "__typename": "OncallParticipantType",
+          "id": "38",
           "user": {
-            "id": "gid://gitlab/IncidentManagement::OncallParticipant/99",
+            "id": "gid://gitlab/User/38",
+            "avatarUrl": "url",
             "username": "david.oregan",
-            "avatarUrl": "/url",
             "name": "david"
-          },
-          "colorWeight": "500",
-          "colorPalette": "aqua"
+          }
+        },
+        {
+          "__typename": "OncallParticipantType",
+          "id": "39",
+          "user": {
+            "id": "gid://gitlab/User/39",
+            "avatarUrl": "url",
+            "username": "david.keagan",
+            "name": "david k"
+          }
         }
       ]
     },
@@ -85,8 +108,8 @@
       "nodes": [
         {
           "participant": {
-            "colorWeight": "500",
-            "colorPalette": "aqua",
+            "__typename": "OncallParticipantType",
+            "id": "38",
             "user": {
               "id": "gid://gitlab/User/38",
               "avatarUrl": "url",
@@ -99,8 +122,8 @@
         },
         {
           "participant": {
-            "colorWeight": "500",
-            "colorPalette": "green",
+            "__typename": "OncallParticipantType",
+            "id": "39",
             "user": {
               "id": "gid://gitlab/User/39",
               "avatarUrl": "url",
@@ -115,6 +138,7 @@
     }
   },
   {
+    "__typename": "IncidentManagementOncallRotation",
     "id": "gid://gitlab/IncidentManagement::OncallRotation/3",
     "name": "Rotation 244",
     "startsAt": "2021-01-06T10:04:56.333Z",
@@ -128,14 +152,24 @@
     "participants": {
       "nodes": [
         {
+          "__typename": "OncallParticipantType",
+          "id": "48",
           "user": {
             "id": "gid://gitlab/IncidentManagement::OncallParticipant/48",
             "username": "root",
             "avatarUrl": "/url",
             "name": "Administrator"
-          },
-          "colorWeight": "500",
-          "colorPalette": "magenta"
+          }
+        },
+        {
+          "__typename": "OncallParticipantType",
+          "id": "41",
+          "user": {
+            "id": "gid://gitlab/User/41",
+            "avatarUrl": "url",
+            "username": "root2",
+            "name": "Administrator 2"
+          }
         }
       ]
     },
@@ -143,8 +177,8 @@
       "nodes": [
         {
           "participant": {
-            "colorWeight": "500",
-            "colorPalette": "magenta",
+            "__typename": "OncallParticipantType",
+            "id": "40",
             "user": {
               "id": "gid://gitlab/User/40",
               "avatarUrl": "url",
@@ -157,8 +191,8 @@
         },
         {
           "participant": {
-            "colorWeight": "600",
-            "colorPalette": "blue",
+            "__typename": "OncallParticipantType",
+            "id": "41",
             "user": {
               "id": "gid://gitlab/User/41",
               "avatarUrl": "url",
@@ -171,38 +205,24 @@
         }
       ]
     }
-},
-{
-  "id": "gid://gitlab/IncidentManagement::OncallRotation/5",
-  "name": "Rotation 247",
-  "startsAt": "2021-01-06T10:04:56.333Z",
-  "endsAt": "2021-01-11T10:04:56.333Z",
-  "length": 1,
-  "lengthUnit": "WEEKS",
-  "activePeriod": {
-    "startTime": "02:00",
-    "endTime": "10:00"
   },
-  "participants": {
-    "nodes": [
-      {
-        "user": {
-          "id": "gid://gitlab/IncidentManagement::OncallParticipant/51",
-          "username": "oregand",
-          "avatarUrl": "/url",
-          "name": "david"
-        },
-        "colorWeight": "600",
-        "colorPalette": "orange"
-      }
-    ]
-  },
-  "shifts": {
-    "nodes": [
-      {
-        "participant": {
-          "colorWeight": "600",
-          "colorPalette": "orange",
+  {
+    "__typename": "IncidentManagementOncallRotation",
+    "id": "gid://gitlab/IncidentManagement::OncallRotation/5",
+    "name": "Rotation 247",
+    "startsAt": "2021-01-06T10:04:56.333Z",
+    "endsAt": "2021-01-11T10:04:56.333Z",
+    "length": 1,
+    "lengthUnit": "WEEKS",
+    "activePeriod": {
+      "startTime": "02:00",
+      "endTime": "10:00"
+    },
+    "participants": {
+      "nodes": [
+        {
+          "__typename": "OncallParticipantType",
+          "id": "43",
           "user": {
             "id": "gid://gitlab/User/43",
             "avatarUrl": "url",
@@ -210,23 +230,49 @@
             "name": "david"
           }
         },
-        "startsAt": "2021-01-12T10:04:56.333Z",
-        "endsAt": "2021-01-15T10:04:56.333Z"
-      },
-      {
-        "participant": {
-          "colorWeight": "600",
-          "colorPalette": "aqua",
+        {
+          "__typename": "OncallParticipantType",
+          "id": "44",
           "user": {
             "id": "gid://gitlab/User/44",
             "avatarUrl": "url",
             "username": "sarah.w",
             "name": "sarah"
           }
+        }
+      ]
+    },
+    "shifts": {
+      "nodes": [
+        {
+          "participant": {
+            "__typename": "OncallParticipantType",
+            "id": "43",
+            "user": {
+              "id": "gid://gitlab/User/43",
+              "avatarUrl": "url",
+              "username": "oregand",
+              "name": "david"
+            }
+          },
+          "startsAt": "2021-01-12T10:04:56.333Z",
+          "endsAt": "2021-01-15T10:04:56.333Z"
         },
-        "startsAt": "2021-01-16T10:04:56.333Z",
-        "endsAt": "2021-01-30T10:04:56.333Z"
-      }
-    ]
+        {
+          "participant": {
+            "__typename": "OncallParticipantType",
+            "id": "44",
+            "user": {
+              "id": "gid://gitlab/User/44",
+              "avatarUrl": "url",
+              "username": "sarah.w",
+              "name": "sarah"
+            }
+          },
+          "startsAt": "2021-01-16T10:04:56.333Z",
+          "endsAt": "2021-01-30T10:04:56.333Z"
+        }
+      ]
+    }
   }
-}]
+]

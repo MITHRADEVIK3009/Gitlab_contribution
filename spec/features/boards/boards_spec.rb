@@ -2,594 +2,516 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Project issue boards', :js do
+# Flaky spec warning: the queries in this file routinely exceed the defined GraphQL query limit of 100.
+# Until those queries are optimized, we need to disable query limit checking in order for these tests
+# to pass consistently. Note that removing the disabling code can lead to flaky failures locally and in CI.
+#
+# In addition, it seems as though the use of `let_it_be` might be causing some of the
+# flakiness, as discussed in https://github.com/test-prof/test-prof/blob/master/docs/recipes/let_it_be.md#modifiers.
+# `reload: true` has been added to all `let_it_be` statements.
+#
+# See:
+# - https://gitlab.com/gitlab-org/gitlab/-/issues/323426
+# - https://gitlab.com/gitlab-org/gitlab/-/merge_requests/56458#note_535900110
+# - https://gitlab.com/gitlab-org/gitlab/-/merge_requests/102719
+# - https://gitlab.com/gitlab-org/gitlab/-/merge_requests/105849
+# - https://gitlab.com/gitlab-org/gitlab/-/issues/383970
+#
+RSpec.describe 'Project issue boards', :js, feature_category: :portfolio_management do
   include DragTo
   include MobileHelpers
+  include BoardHelpers
 
-  let_it_be(:group)   { create(:group, :nested) }
-  let_it_be(:project) { create(:project, :public, namespace: group) }
-  let_it_be(:board)   { create(:board, project: project) }
-  let_it_be(:user)    { create(:user) }
-  let_it_be(:user2)   { create(:user) }
+  let_it_be(:group, reload: true)   { create(:group, :nested) }
+  let_it_be(:project, reload: true) { create(:project, :public, namespace: group) }
+  let_it_be(:board, reload: true)   { create(:board, project: project) }
+  let_it_be(:user, reload: true)    { create(:user) }
+  let_it_be(:user2, reload: true)   { create(:user) }
 
-  before do
-    project.add_maintainer(user)
-    project.add_maintainer(user2)
+  let(:filtered_search) { find_by_testid('issue-board-filtered-search') }
+  let(:filter_input) { find('.gl-filtered-search-term-input') }
+  let(:filter_submit) { find('.gl-search-box-by-click-search-button') }
 
-    sign_in(user)
-
-    set_cookie('sidebar_collapsed', 'true')
-  end
-
-  context 'no lists' do
+  context 'signed in user' do
     before do
-      visit_project_board_path_without_query_limit(project, board)
+      project.add_maintainer(user)
+      project.add_maintainer(user2)
+
+      sign_in(user)
     end
 
-    it 'creates default lists' do
-      lists = %w[Open Closed]
-
-      wait_for_requests
-
-      expect(page).to have_selector('.board', count: 2)
-
-      page.all('.board').each_with_index do |list, i|
-        expect(list.find('.board-title')).to have_content(lists[i])
+    context 'no lists' do
+      before do
+        visit_project_board(project, board)
       end
-    end
-  end
 
-  context 'with lists' do
-    let_it_be(:milestone) { create(:milestone, project: project) }
+      it 'creates default lists' do
+        lists = %w[Open Closed]
 
-    let_it_be(:planning)    { create(:label, project: project, name: 'Planning', description: 'Test') }
-    let_it_be(:development) { create(:label, project: project, name: 'Development') }
-    let_it_be(:testing)     { create(:label, project: project, name: 'Testing') }
-    let_it_be(:bug)         { create(:label, project: project, name: 'Bug') }
-    let_it_be(:backlog)     { create(:label, project: project, name: 'Backlog') }
-    let_it_be(:closed)      { create(:label, project: project, name: 'Closed') }
-    let_it_be(:accepting)   { create(:label, project: project, name: 'Accepting Merge Requests') }
-    let_it_be(:a_plus)      { create(:label, project: project, name: 'A+') }
-    let_it_be(:list1)       { create(:list, board: board, label: planning, position: 0) }
-    let_it_be(:list2)       { create(:list, board: board, label: development, position: 1) }
-    let_it_be(:backlog_list) { create(:backlog_list, board: board) }
+        wait_for_requests
 
-    let_it_be(:confidential_issue) { create(:labeled_issue, :confidential, project: project, author: user, labels: [planning], relative_position: 9) }
-    let_it_be(:issue1) { create(:labeled_issue, project: project, title: 'aaa', description: '111', assignees: [user], labels: [planning], relative_position: 8) }
-    let_it_be(:issue2) { create(:labeled_issue, project: project, title: 'bbb', description: '222', author: user2, labels: [planning], relative_position: 7) }
-    let_it_be(:issue3) { create(:labeled_issue, project: project, title: 'ccc', description: '333', labels: [planning], relative_position: 6) }
-    let_it_be(:issue4) { create(:labeled_issue, project: project, title: 'ddd', description: '444', labels: [planning], relative_position: 5) }
-    let_it_be(:issue5) { create(:labeled_issue, project: project, title: 'eee', description: '555', labels: [planning], milestone: milestone, relative_position: 4) }
-    let_it_be(:issue6) { create(:labeled_issue, project: project, title: 'fff', description: '666', labels: [planning, development], relative_position: 3) }
-    let_it_be(:issue7) { create(:labeled_issue, project: project, title: 'ggg', description: '777', labels: [development], relative_position: 2) }
-    let_it_be(:issue8) { create(:closed_issue, project: project, title: 'hhh', description: '888') }
-    let_it_be(:issue9) { create(:labeled_issue, project: project, title: 'iii', description: '999', labels: [planning, testing, bug, accepting], relative_position: 1) }
-    let_it_be(:issue10) { create(:labeled_issue, project: project, title: 'issue +', description: 'A+ great issue', labels: [a_plus]) }
+        expect(page).to have_selector('.board', count: 2)
 
-    before do
-      stub_feature_flags(board_new_list: false)
-
-      visit_project_board_path_without_query_limit(project, board)
-
-      wait_for_requests
-
-      expect(page).to have_selector('.board', count: 4)
-      expect(find('.board:nth-child(2)')).to have_selector('.board-card')
-      expect(find('.board:nth-child(3)')).to have_selector('.board-card')
-      expect(find('.board:nth-child(4)')).to have_selector('.board-card')
-    end
-
-    it 'shows description tooltip on list title', :quarantine do
-      page.within('.board:nth-child(2)') do
-        expect(find('.board-title span.has-tooltip')[:title]).to eq('Test')
+        page.all('.board').each_with_index do |list, i|
+          expect(list.find('.board-title')).to have_content(lists[i])
+        end
       end
     end
 
-    it 'shows issues in lists' do
-      wait_for_board_cards(2, 8)
-      wait_for_board_cards(3, 2)
-    end
+    context 'with lists' do
+      let_it_be(:milestone, reload: true) { create(:milestone, project: project) }
 
-    it 'shows confidential issues with icon' do
-      page.within(find('.board:nth-child(2)')) do
-        expect(page).to have_selector('.confidential-icon', count: 1)
-      end
-    end
+      let_it_be(:planning, reload: true)    { create(:label, project: project, name: 'Planning', description: 'Test') }
+      let_it_be(:development, reload: true) { create(:label, project: project, name: 'Development') }
+      let_it_be(:testing, reload: true)     { create(:label, project: project, name: 'Testing') }
+      let_it_be(:bug, reload: true)         { create(:label, project: project, name: 'Bug') }
+      let_it_be(:backlog, reload: true)     { create(:label, project: project, name: 'Backlog') }
+      let_it_be(:closed, reload: true)      { create(:label, project: project, name: 'Closed') }
+      let_it_be(:accepting, reload: true)   { create(:label, project: project, name: 'Accepting Merge Requests') }
+      let_it_be(:a_plus, reload: true)      { create(:label, project: project, name: 'A+') }
+      let_it_be(:list1, reload: true)       { create(:list, board: board, label: planning, position: 0) }
+      let_it_be(:list2, reload: true)       { create(:list, board: board, label: development, position: 1) }
 
-    it 'search closed list' do
-      find('.filtered-search').set(issue8.title)
-      find('.filtered-search').native.send_keys(:enter)
+      let_it_be(:confidential_issue, reload: true) { create(:labeled_issue, :confidential, project: project, author: user, labels: [planning], relative_position: 9) }
+      let_it_be(:issue1, reload: true) { create(:labeled_issue, project: project, title: 'aaa', description: '111', assignees: [user], labels: [planning], relative_position: 8) }
+      let_it_be(:issue2, reload: true) { create(:labeled_issue, project: project, title: 'bbb', description: '222', author: user2, labels: [planning], relative_position: 7) }
+      let_it_be(:issue3, reload: true) { create(:labeled_issue, project: project, title: 'ccc', description: '333', labels: [planning], relative_position: 6) }
+      let_it_be(:issue4, reload: true) { create(:labeled_issue, project: project, title: 'ddd', description: '444', labels: [planning], relative_position: 5) }
+      let_it_be(:issue5, reload: true) { create(:labeled_issue, project: project, title: 'eee', description: '555', labels: [planning], milestone: milestone, relative_position: 4) }
+      let_it_be(:issue6, reload: true) { create(:labeled_issue, project: project, title: 'fff', description: '666', labels: [planning, development], relative_position: 3) }
+      let_it_be(:issue7, reload: true) { create(:labeled_issue, project: project, title: 'ggg', description: '777', labels: [development], relative_position: 2) }
+      let_it_be(:issue8, reload: true) { create(:closed_issue, project: project, title: 'hhh', description: '888') }
+      let_it_be(:issue9, reload: true) { create(:labeled_issue, project: project, title: 'iii', description: '999', labels: [planning, testing, bug, accepting], relative_position: 1) }
+      let_it_be(:issue10, reload: true) { create(:labeled_issue, project: project, title: 'issue +', description: 'A+ great issue', labels: [a_plus]) }
 
-      wait_for_requests
-
-      expect(find('.board:nth-child(2)')).to have_selector('.board-card', count: 0)
-      expect(find('.board:nth-child(3)')).to have_selector('.board-card', count: 0)
-      expect(find('.board:nth-child(4)')).to have_selector('.board-card', count: 1)
-    end
-
-    it 'search list' do
-      find('.filtered-search').set(issue5.title)
-      find('.filtered-search').native.send_keys(:enter)
-
-      wait_for_requests
-
-      expect(find('.board:nth-child(2)')).to have_selector('.board-card', count: 1)
-      expect(find('.board:nth-child(3)')).to have_selector('.board-card', count: 0)
-      expect(find('.board:nth-child(4)')).to have_selector('.board-card', count: 0)
-    end
-
-    context 'search list negation queries' do
       before do
         visit_project_board_path_without_query_limit(project, board)
       end
 
-      it 'does not have the != option' do
-        find('.filtered-search').set('label:')
+      it 'shows issues in lists' do
+        wait_for_board_cards(2, 8)
+        wait_for_board_cards(3, 2)
+      end
+
+      it 'shows confidential issues with icon', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/383970' do
+        page.within(all('[data-testid="board-list"]')[1]) do
+          expect(page).to have_selector('.confidential-icon', count: 1)
+        end
+      end
+
+      it 'search closed list' do
+        set_filter_and_search_by_token_value(issue8.title)
 
         wait_for_requests
-        within('#js-dropdown-operator') do
-          tokens = all(:css, 'li.filter-dropdown-item')
-          expect(tokens.count).to eq(2)
-          button = tokens[0].find('button')
-          expect(button).to have_content('=')
-          button = tokens[1].find('button')
-          expect(button).to have_content('!=')
-        end
+
+        expect(all('[data-testid="board-list"]')[1]).to have_selector('.board-card', count: 0)
+        expect(all('[data-testid="board-list"]')[2]).to have_selector('.board-card', count: 0)
+        expect(all('[data-testid="board-list"]')[3]).to have_selector('.board-card', count: 1)
       end
-    end
 
-    it 'allows user to delete board' do
-      remove_list
+      it 'search list' do
+        set_filter_and_search_by_token_value(issue5.title)
 
-      wait_for_requests
-
-      expect(page).to have_selector('.board', count: 3)
-    end
-
-    it 'infinite scrolls list' do
-      create_list(:labeled_issue, 30, project: project, labels: [planning])
-
-      visit_project_board_path_without_query_limit(project, board)
-
-      page.within(find('.board:nth-child(2)')) do
-        expect(page.find('.board-header')).to have_content('38')
-        expect(page).to have_selector('.board-card', count: 10)
-        expect(page).to have_content('Showing 10 of 38 issues')
-
-        find('.board .board-list')
-
-        inspect_requests(inject_headers: { 'X-GITLAB-DISABLE-SQL-QUERY-LIMIT' => 'https://gitlab.com/gitlab-org/gitlab/-/issues/323426' }) do
-          evaluate_script("document.querySelectorAll('.board .board-list')[1].scrollTop = document.querySelectorAll('.board .board-list')[1].scrollHeight")
-        end
-
-        expect(page).to have_selector('.board-card', count: 20)
-        expect(page).to have_content('Showing 20 of 38 issues')
-
-        find('.board .board-list')
-
-        inspect_requests(inject_headers: { 'X-GITLAB-DISABLE-SQL-QUERY-LIMIT' => 'https://gitlab.com/gitlab-org/gitlab/-/issues/323426' }) do
-          evaluate_script("document.querySelectorAll('.board .board-list')[1].scrollTop = document.querySelectorAll('.board .board-list')[1].scrollHeight")
-        end
-
-        expect(page).to have_selector('.board-card', count: 30)
-        expect(page).to have_content('Showing 30 of 38 issues')
-
-        find('.board .board-list')
-
-        inspect_requests(inject_headers: { 'X-GITLAB-DISABLE-SQL-QUERY-LIMIT' => 'https://gitlab.com/gitlab-org/gitlab/-/issues/323426' }) do
-          evaluate_script("document.querySelectorAll('.board .board-list')[1].scrollTop = document.querySelectorAll('.board .board-list')[1].scrollHeight")
-        end
-
-        expect(page).to have_selector('.board-card', count: 38)
-        expect(page).to have_content('Showing all issues')
-      end
-    end
-
-    context 'closed' do
-      it 'shows list of closed issues' do
-        wait_for_board_cards(4, 1)
         wait_for_requests
+
+        expect(all('[data-testid="board-list"]')[1]).to have_selector('.board-card', count: 1)
+        expect(all('[data-testid="board-list"]')[2]).to have_selector('.board-card', count: 0)
+        expect(all('[data-testid="board-list"]')[3]).to have_selector('.board-card', count: 0)
       end
 
-      it 'moves issue to closed' do
-        drag(list_from_index: 1, list_to_index: 3)
+      it 'allows user to delete board' do
+        remove_list
 
-        wait_for_board_cards(2, 7)
-        wait_for_board_cards(3, 2)
-        wait_for_board_cards(4, 2)
+        wait_for_requests
 
-        expect(find('.board:nth-child(2)')).not_to have_content(issue9.title)
-        expect(find('.board:nth-child(4)')).to have_selector('.board-card', count: 2)
-        expect(find('.board:nth-child(4)')).to have_content(issue9.title)
-        expect(find('.board:nth-child(4)')).not_to have_content(planning.title)
+        expect(page).to have_selector('.board', count: 3)
       end
 
-      it 'removes all of the same issue to closed' do
-        drag(list_from_index: 1, list_to_index: 3)
+      it 'infinite scrolls list' do
+        # Use small height to avoid automatic loading via GlIntersectionObserver
+        page.driver.browser.manage.window.resize_to(400, 400)
 
-        wait_for_board_cards(2, 7)
-        wait_for_board_cards(3, 2)
-        wait_for_board_cards(4, 2)
+        create_list(:labeled_issue, 30, project: project, labels: [planning])
 
-        expect(find('.board:nth-child(2)')).not_to have_content(issue9.title)
-        expect(find('.board:nth-child(4)')).to have_content(issue9.title)
-        expect(find('.board:nth-child(4)')).not_to have_content(planning.title)
-      end
-    end
-
-    context 'lists' do
-      it 'changes position of list' do
-        drag(list_from_index: 2, list_to_index: 1, selector: '.board-header')
-
-        wait_for_board_cards(2, 2)
-        wait_for_board_cards(3, 8)
-        wait_for_board_cards(4, 1)
-
-        expect(find('.board:nth-child(2)')).to have_content(development.title)
-        expect(find('.board:nth-child(3)')).to have_content(planning.title)
-
-        # Make sure list positions are preserved after a reload
         visit_project_board_path_without_query_limit(project, board)
 
-        expect(find('.board:nth-child(2)')).to have_content(development.title)
-        expect(find('.board:nth-child(3)')).to have_content(planning.title)
+        page.within(all('[data-testid="board-list"]')[1]) do
+          expect(page.find('.board-header')).to have_content('38')
+          expect(page).to have_selector('.board-card', count: 10)
+          expect(page).to have_content('Showing 10 of 38 issues')
+
+          find('.board .board-list')
+
+          inspect_requests(inject_headers: { 'X-GITLAB-DISABLE-SQL-QUERY-LIMIT' => 'https://gitlab.com/gitlab-org/gitlab/-/issues/323426' }) do
+            evaluate_script("[...document.querySelectorAll('[data-testid=\"board-list\"]:nth-child(2) .board-list [data-testid=\"board-card-gl-io\"]')].pop().scrollIntoView()")
+          end
+
+          expect(page).to have_selector('.board-card', count: 20)
+          expect(page).to have_content('Showing 20 of 38 issues')
+
+          find('.board .board-list')
+
+          inspect_requests(inject_headers: { 'X-GITLAB-DISABLE-SQL-QUERY-LIMIT' => 'https://gitlab.com/gitlab-org/gitlab/-/issues/323426' }) do
+            evaluate_script("[...document.querySelectorAll('[data-testid=\"board-list\"]:nth-child(2) .board-list [data-testid=\"board-card-gl-io\"]')].pop().scrollIntoView()")
+          end
+
+          expect(page).to have_selector('.board-card', count: 30)
+          expect(page).to have_content('Showing 30 of 38 issues')
+
+          find('.board .board-list')
+
+          inspect_requests(inject_headers: { 'X-GITLAB-DISABLE-SQL-QUERY-LIMIT' => 'https://gitlab.com/gitlab-org/gitlab/-/issues/323426' }) do
+            evaluate_script("[...document.querySelectorAll('[data-testid=\"board-list\"]:nth-child(2) .board-list [data-testid=\"board-card-gl-io\"]')].pop().scrollIntoView()")
+          end
+
+          expect(page).to have_selector('.board-card', count: 38)
+          expect(page).to have_content('Showing all issues')
+        end
       end
 
-      it 'dragging does not duplicate list' do
-        selector = '.board:not(.is-ghost) .board-header'
-        expect(page).to have_selector(selector, text: development.title, count: 1)
+      context 'closed', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/383970' do
+        it 'shows list of closed issues' do
+          wait_for_board_cards(4, 1)
+          wait_for_requests
+        end
 
-        drag(list_from_index: 2, list_to_index: 1, selector: '.board-header', perform_drop: false)
+        it 'moves issue to closed' do
+          drag(list_from_index: 1, list_to_index: 3)
 
-        expect(page).to have_selector(selector, text: development.title, count: 1)
+          wait_for_board_cards(2, 7)
+          wait_for_board_cards(3, 2)
+          wait_for_board_cards(4, 2)
+
+          expect(all('[data-testid="board-list"]')[1]).not_to have_content(issue9.title)
+          expect(all('[data-testid="board-list"]')[3]).to have_selector('.board-card', count: 2)
+          expect(all('[data-testid="board-list"]')[3]).to have_content(issue9.title)
+          expect(all('[data-testid="board-list"]')[3]).not_to have_content(planning.title)
+        end
+
+        it 'removes all of the same issue to closed' do
+          drag(list_from_index: 1, list_to_index: 3)
+
+          wait_for_board_cards(2, 7)
+          wait_for_board_cards(3, 2)
+          wait_for_board_cards(4, 2)
+
+          expect(all('[data-testid="board-list"]')[1]).not_to have_content(issue9.title)
+          expect(all('[data-testid="board-list"]')[3]).to have_content(issue9.title)
+          expect(all('[data-testid="board-list"]')[3]).not_to have_content(planning.title)
+        end
       end
 
-      it 'issue moves between lists and does not show the "Development" label since the card is in the "Development" list label' do
-        drag(list_from_index: 1, from_index: 1, list_to_index: 2)
+      context 'lists' do
+        it 'changes position of list' do
+          drag(list_from_index: 2, list_to_index: 1, selector: '.board-header')
 
-        wait_for_board_cards(2, 7)
-        wait_for_board_cards(3, 2)
-        wait_for_board_cards(4, 1)
+          expect(all('[data-testid="board-list"]')[1]).to have_content(development.title)
+          expect(all('[data-testid="board-list"]')[2]).to have_content(planning.title)
 
-        expect(find('.board:nth-child(3)')).to have_content(issue6.title)
-        expect(find('.board:nth-child(3)').all('.board-card').last).not_to have_content(development.title)
-      end
+          # Make sure list positions are preserved after a reload
+          visit_project_board_path_without_query_limit(project, board)
 
-      it 'issue moves between lists and does not show the "Planning" label since the card is in the "Planning" list label' do
-        drag(list_from_index: 2, list_to_index: 1)
+          expect(all('[data-testid="board-list"]')[1]).to have_content(development.title)
+          expect(all('[data-testid="board-list"]')[2]).to have_content(planning.title)
+        end
 
-        wait_for_board_cards(2, 9)
-        wait_for_board_cards(3, 1)
-        wait_for_board_cards(4, 1)
+        context 'without backlog and closed lists' do
+          let_it_be(:board, reload: true) { create(:board, project: project, hide_backlog_list: true, hide_closed_list: true) }
+          let_it_be(:list1, reload: true) { create(:list, board: board, label: planning, position: 0) }
+          let_it_be(:list2, reload: true) { create(:list, board: board, label: development, position: 1) }
 
-        expect(find('.board:nth-child(2)')).to have_content(issue7.title)
-        expect(find('.board:nth-child(2)').all('.board-card').first).not_to have_content(planning.title)
-      end
+          it 'changes position of list' do
+            visit_project_board_path_without_query_limit(project, board)
 
-      it 'issue moves from closed' do
-        drag(list_from_index: 2, list_to_index: 3)
+            drag(list_from_index: 0, list_to_index: 1, selector: '.board-header')
 
-        wait_for_board_cards(2, 8)
-        wait_for_board_cards(3, 1)
-        wait_for_board_cards(4, 2)
+            expect(all('[data-testid="board-list"]')[0]).to have_content(development.title)
+            expect(all('[data-testid="board-list"]')[1]).to have_content(planning.title)
 
-        expect(find('.board:nth-child(4)')).to have_content(issue8.title)
-      end
+            visit_project_board_path_without_query_limit(project, board)
 
-      context 'issue card' do
-        it 'shows assignee' do
-          page.within(find('.board:nth-child(2)')) do
-            expect(page).to have_selector('.avatar', count: 1)
+            expect(all('[data-testid="board-list"]')[0]).to have_content(development.title)
+            expect(all('[data-testid="board-list"]')[1]).to have_content(planning.title)
           end
         end
 
-        context 'list header' do
-          let(:total_planning_issues) { "8" }
+        it 'dragging does not duplicate list' do
+          selector = '[data-testid="board-list"]:not(.is-ghost) .board-header'
+          expect(page).to have_selector(selector, text: development.title, count: 1)
 
-          it 'shows issue count on the list' do
-            page.within(find(".board:nth-child(2)")) do
-              expect(page.find('[data-testid="board-items-count"]')).to have_text(total_planning_issues)
-              expect(page).not_to have_selector('.js-max-issue-size')
+          inspect_requests(inject_headers: { 'X-GITLAB-DISABLE-SQL-QUERY-LIMIT' => 'https://gitlab.com/gitlab-org/gitlab/-/issues/323426' }) do
+            drag(list_from_index: 2, list_to_index: 1, selector: '.board-header', perform_drop: false)
+          end
+
+          expect(page).to have_selector(selector, text: development.title, count: 1)
+        end
+
+        it 'issue moves between lists and does not show the "Development" label since the card is in the "Development" list label', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/383970' do
+          drag(list_from_index: 1, from_index: 1, list_to_index: 2)
+
+          wait_for_board_cards(2, 7)
+          wait_for_board_cards(3, 2)
+          wait_for_board_cards(4, 1)
+
+          expect(all('[data-testid="board-list"]')[2]).to have_content(issue6.title)
+          expect(all('[data-testid="board-list"]')[2].all('.board-card').last).not_to have_content(development.title)
+        end
+
+        it 'issue moves between lists and does not show the "Planning" label since the card is in the "Planning" list label', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/383970' do
+          drag(list_from_index: 2, list_to_index: 1)
+
+          wait_for_board_cards(2, 9)
+          wait_for_board_cards(3, 1)
+          wait_for_board_cards(4, 1)
+
+          expect(all('[data-testid="board-list"]')[1]).to have_content(issue7.title)
+          expect(all('[data-testid="board-list"]')[1].all('.board-card').first).not_to have_content(planning.title)
+        end
+
+        it 'issue moves from closed', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/383970' do
+          drag(list_from_index: 2, list_to_index: 3)
+
+          wait_for_board_cards(2, 8)
+          wait_for_board_cards(3, 1)
+          wait_for_board_cards(4, 2)
+
+          expect(all('[data-testid="board-list"]')[3]).to have_content(issue8.title)
+        end
+
+        context 'issue card' do
+          it 'shows assignee' do
+            page.within(all('[data-testid="board-list"]')[1]) do
+              expect(page).to have_selector('.gl-avatar', count: 1)
+            end
+          end
+
+          context 'list header', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/383970' do
+            let(:total_planning_issues) { "8" }
+
+            it 'shows issue count on the list' do
+              page.within(all('[data-testid="board-list"]')[1]) do
+                expect(find_by_testid('board-items-count')).to have_text(total_planning_issues)
+                expect(page).not_to have_selector('.max-issue-size')
+              end
             end
           end
         end
       end
 
-      context 'new list' do
-        it 'shows all labels in new list dropdown' do
-          click_button 'Add list'
+      context 'filtering' do
+        it 'filters by author' do
+          set_filter("author", user2.username)
+          click_on user2.username
+          filter_submit.click
 
           wait_for_requests
-
-          page.within('.dropdown-menu-issues-board-new') do
-            expect(page).to have_content(planning.title)
-            expect(page).to have_content(development.title)
-            expect(page).to have_content(testing.title)
-          end
+          wait_for_board_cards(2, 1)
+          wait_for_empty_boards((3..4))
         end
 
-        it 'creates new list for label' do
-          click_button 'Add list'
-          wait_for_requests
-
-          page.within('.dropdown-menu-issues-board-new') do
-            click_link testing.title
-          end
+        it 'filters by assignee', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/383970' do
+          set_filter("assignee", user.username)
+          click_on user.username
+          filter_submit.click
 
           wait_for_requests
-
-          expect(page).to have_selector('.board', count: 5)
-        end
-
-        it 'creates new list for Backlog label' do
-          click_button 'Add list'
-          wait_for_requests
-
-          page.within('.dropdown-menu-issues-board-new') do
-            click_link backlog.title
-          end
-
-          wait_for_requests
-
-          expect(page).to have_selector('.board', count: 5)
-        end
-
-        it 'creates new list for Closed label' do
-          click_button 'Add list'
-          wait_for_requests
-
-          page.within('.dropdown-menu-issues-board-new') do
-            click_link closed.title
-          end
-
-          wait_for_requests
-
-          expect(page).to have_selector('.board', count: 5)
-        end
-
-        it 'keeps dropdown open after adding new list' do
-          click_button 'Add list'
-          wait_for_requests
-
-          page.within('.dropdown-menu-issues-board-new') do
-            click_link closed.title
-          end
-
-          wait_for_requests
-
-          expect(page).to have_css('#js-add-list.show')
-        end
-
-        it 'creates new list from a new label' do
-          click_button 'Add list'
-
-          wait_for_requests
-
-          click_link 'Create project label'
-
-          fill_in('new_label_name', with: 'Testing New Label - with list')
-
-          first('.suggest-colors a').click
-
-          click_button 'Create'
-
-          wait_for_requests
-          wait_for_requests
-
-          expect(page).to have_selector('.board', count: 5)
-        end
-      end
-    end
-
-    context 'filtering' do
-      it 'filters by author' do
-        set_filter("author", user2.username)
-        click_filter_link(user2.username)
-        submit_filter
-
-        wait_for_requests
-        wait_for_board_cards(2, 1)
-        wait_for_empty_boards((3..4))
-      end
-
-      it 'filters by assignee' do
-        set_filter("assignee", user.username)
-        click_filter_link(user.username)
-        submit_filter
-
-        wait_for_requests
-
-        wait_for_board_cards(2, 1)
-        wait_for_empty_boards((3..4))
-      end
-
-      it 'filters by milestone' do
-        set_filter("milestone", "\"#{milestone.title}")
-        click_filter_link(milestone.title)
-        submit_filter
-
-        wait_for_requests
-        wait_for_board_cards(2, 1)
-        wait_for_board_cards(3, 0)
-        wait_for_board_cards(4, 0)
-      end
-
-      it 'filters by label' do
-        set_filter("label", testing.title)
-        click_filter_link(testing.title)
-        submit_filter
-
-        wait_for_requests
-        wait_for_board_cards(2, 1)
-        wait_for_empty_boards((3..4))
-      end
-
-      it 'filters by label with encoded character' do
-        set_filter("label", a_plus.title)
-        click_filter_link(a_plus.title)
-        submit_filter
-
-        wait_for_board_cards(1, 1)
-        wait_for_empty_boards((2..4))
-      end
-
-      it 'filters by label with space after reload', :quarantine do
-        set_filter("label", "\"#{accepting.title}")
-        click_filter_link(accepting.title)
-        submit_filter
-
-        # Test after reload
-        page.evaluate_script 'window.location.reload()'
-        wait_for_board_cards(2, 1)
-        wait_for_empty_boards((3..4))
-
-        wait_for_requests
-
-        page.within(find('.board:nth-child(2)')) do
-          expect(page.find('.board-header')).to have_content('1')
-          expect(page).to have_selector('.board-card', count: 1)
-        end
-
-        page.within(find('.board:nth-child(3)')) do
-          expect(page.find('.board-header')).to have_content('0')
-          expect(page).to have_selector('.board-card', count: 0)
-        end
-      end
-
-      it 'removes filtered labels' do
-        inspect_requests(inject_headers: { 'X-GITLAB-DISABLE-SQL-QUERY-LIMIT' => 'https://gitlab.com/gitlab-org/gitlab/-/issues/323426' }) do
-          set_filter("label", testing.title)
-          click_filter_link(testing.title)
-          submit_filter
 
           wait_for_board_cards(2, 1)
-
-          find('.clear-search').click
-          submit_filter
+          wait_for_empty_boards((3..4))
         end
 
-        wait_for_board_cards(2, 8)
-      end
+        it 'filters by milestone' do
+          set_filter("milestone", "\"#{milestone.title}")
+          click_link milestone.title
+          filter_submit.click
 
-      it 'infinite scrolls list with label filter' do
-        create_list(:labeled_issue, 30, project: project, labels: [planning, testing])
-
-        set_filter("label", testing.title)
-        click_filter_link(testing.title)
-        inspect_requests(inject_headers: { 'X-GITLAB-DISABLE-SQL-QUERY-LIMIT' => 'https://gitlab.com/gitlab-org/gitlab/-/issues/323426' }) do
-          submit_filter
-        end
-
-        wait_for_requests
-
-        page.within(find('.board:nth-child(2)')) do
-          expect(page.find('.board-header')).to have_content('31')
-          expect(page).to have_selector('.board-card', count: 10)
-          expect(page).to have_content('Showing 10 of 31 issues')
-
-          find('.board .board-list')
-
-          inspect_requests(inject_headers: { 'X-GITLAB-DISABLE-SQL-QUERY-LIMIT' => 'https://gitlab.com/gitlab-org/gitlab/-/issues/323426' }) do
-            evaluate_script("document.querySelectorAll('.board .board-list')[1].scrollTop = document.querySelectorAll('.board .board-list')[1].scrollHeight")
-          end
-
-          expect(page).to have_selector('.board-card', count: 20)
-          expect(page).to have_content('Showing 20 of 31 issues')
-
-          find('.board .board-list')
-
-          inspect_requests(inject_headers: { 'X-GITLAB-DISABLE-SQL-QUERY-LIMIT' => 'https://gitlab.com/gitlab-org/gitlab/-/issues/323426' }) do
-            evaluate_script("document.querySelectorAll('.board .board-list')[1].scrollTop = document.querySelectorAll('.board .board-list')[1].scrollHeight")
-          end
-
-          expect(page).to have_selector('.board-card', count: 30)
-          expect(page).to have_content('Showing 30 of 31 issues')
-
-          find('.board .board-list')
-          inspect_requests(inject_headers: { 'X-GITLAB-DISABLE-SQL-QUERY-LIMIT' => 'https://gitlab.com/gitlab-org/gitlab/-/issues/323426' }) do
-            evaluate_script("document.querySelectorAll('.board .board-list')[1].scrollTop = document.querySelectorAll('.board .board-list')[1].scrollHeight")
-          end
-
-          expect(page).to have_selector('.board-card', count: 31)
-          expect(page).to have_content('Showing all issues')
-        end
-      end
-
-      it 'filters by multiple labels', :quarantine do
-        set_filter("label", testing.title)
-        click_filter_link(testing.title)
-
-        set_filter("label", bug.title)
-        click_filter_link(bug.title)
-
-        submit_filter
-
-        wait_for_requests
-
-        wait_for_board_cards(2, 1)
-        wait_for_empty_boards((3..4))
-      end
-
-      it 'filters by clicking label button on issue' do
-        page.within(find('.board:nth-child(2)')) do
-          expect(page).to have_selector('.board-card', count: 8)
-          expect(find('.board-card', match: :first)).to have_content(bug.title)
-          click_link(bug.title)
           wait_for_requests
+          wait_for_board_cards(2, 1)
+          wait_for_board_cards(3, 0)
+          wait_for_board_cards(4, 0)
         end
 
-        page.within('.tokens-container') do
-          expect(page).to have_content(bug.title)
+        it 'filters by label', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/383970' do
+          set_filter("label", testing.title)
+          click_on testing.title
+          filter_submit.click
+
+          wait_for_requests
+          wait_for_board_cards(2, 1)
+          wait_for_empty_boards((3..4))
         end
 
-        wait_for_requests
+        it 'filters by label with encoded character' do
+          set_filter("label", a_plus.title)
+          #  This one is a char encoding issue like the & issue
+          click_on a_plus.title
+          filter_submit.click
+          wait_for_requests
 
-        wait_for_board_cards(2, 1)
-        wait_for_empty_boards((3..4))
-      end
+          wait_for_board_cards(1, 1)
+          wait_for_empty_boards((2..4))
+        end
 
-      it 'removes label filter by clicking label button on issue' do
-        page.within(find('.board:nth-child(2)')) do
-          page.within(find('.board-card', match: :first)) do
+        it 'filters by label with space after reload', :quarantine do
+          set_filter("label", "\"#{accepting.title}")
+          click_on accepting.title
+          filter_submit.click
+
+          # Test after reload
+          page.evaluate_script 'window.location.reload()'
+          wait_for_board_cards(2, 1)
+          wait_for_empty_boards((3..4))
+
+          wait_for_requests
+
+          page.within(all('[data-testid="board-list"]')[1]) do
+            expect(page.find('.board-header')).to have_content('1')
+            expect(page).to have_selector('.board-card', count: 1)
+          end
+
+          page.within(all('[data-testid="board-list"]')[2]) do
+            expect(page.find('.board-header')).to have_content('0')
+            expect(page).to have_selector('.board-card', count: 0)
+          end
+        end
+
+        it 'removes filtered labels' do
+          inspect_requests(inject_headers: { 'X-GITLAB-DISABLE-SQL-QUERY-LIMIT' => 'https://gitlab.com/gitlab-org/gitlab/-/issues/323426' }) do
+            set_filter("label", testing.title)
+            click_on testing.title
+            filter_submit.click
+
+            wait_for_board_cards(2, 1)
+
+            find_by_testid('filtered-search-clear-button').click
+            filter_submit.click
+          end
+
+          wait_for_board_cards(2, 8)
+        end
+
+        it 'infinite scrolls list with label filter', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/383970' do
+          create_list(:labeled_issue, 30, project: project, labels: [planning, testing])
+
+          set_filter("label", testing.title)
+          click_on testing.title
+          inspect_requests(inject_headers: { 'X-GITLAB-DISABLE-SQL-QUERY-LIMIT' => 'https://gitlab.com/gitlab-org/gitlab/-/issues/323426' }) do
+            filter_submit.click
+          end
+
+          wait_for_requests
+
+          page.within(all('[data-testid="board-list"]')[1]) do
+            expect(page.find('.board-header')).to have_content('31')
+            expect(page).to have_selector('.board-card', count: 10)
+            expect(page).to have_content('Showing 10 of 31 issues')
+
+            find('.board .board-list')
+
+            inspect_requests(inject_headers: { 'X-GITLAB-DISABLE-SQL-QUERY-LIMIT' => 'https://gitlab.com/gitlab-org/gitlab/-/issues/323426' }) do
+              evaluate_script("window.scrollTo(0, document.body.scrollHeight)")
+              evaluate_script("document.querySelectorAll('.board .board-list')[1].scrollTop = document.querySelectorAll('.board .board-list')[1].scrollHeight")
+            end
+
+            expect(page).to have_selector('.board-card', count: 20)
+            expect(page).to have_content('Showing 20 of 31 issues')
+
+            find('.board .board-list')
+
+            inspect_requests(inject_headers: { 'X-GITLAB-DISABLE-SQL-QUERY-LIMIT' => 'https://gitlab.com/gitlab-org/gitlab/-/issues/323426' }) do
+              evaluate_script("window.scrollTo(0, document.body.scrollHeight)")
+              evaluate_script("document.querySelectorAll('.board .board-list')[1].scrollTop = document.querySelectorAll('.board .board-list')[1].scrollHeight")
+            end
+
+            expect(page).to have_selector('.board-card', count: 30)
+            expect(page).to have_content('Showing 30 of 31 issues')
+
+            find('.board .board-list')
+            inspect_requests(inject_headers: { 'X-GITLAB-DISABLE-SQL-QUERY-LIMIT' => 'https://gitlab.com/gitlab-org/gitlab/-/issues/323426' }) do
+              evaluate_script("window.scrollTo(0, document.body.scrollHeight)")
+              evaluate_script("document.querySelectorAll('.board .board-list')[1].scrollTop = document.querySelectorAll('.board .board-list')[1].scrollHeight")
+            end
+
+            expect(page).to have_selector('.board-card', count: 31)
+            expect(page).to have_content('Showing all issues')
+          end
+        end
+
+        it 'filters by multiple labels', :quarantine do
+          set_filter("label", testing.title)
+          click_on testing.title
+
+          set_filter("label", bug.title)
+          click_on bug.title
+
+          submit_filter
+
+          wait_for_requests
+
+          wait_for_board_cards(2, 1)
+          wait_for_empty_boards((3..4))
+        end
+
+        it 'filters by clicking label button on issue' do
+          page.within(all('[data-testid="board-list"]')[1]) do
+            expect(page).to have_selector('.board-card', count: 8)
+            expect(find('.board-card', match: :first)).to have_content(bug.title)
             click_link(bug.title)
+            wait_for_requests
+          end
+
+          page.within('.gl-filtered-search-token') do
+            expect(page).to have_content(bug.title)
           end
 
           wait_for_requests
 
-          expect(page).to have_selector('.board-card', count: 1)
+          wait_for_board_cards(2, 1)
+          wait_for_empty_boards((3..4))
         end
 
-        wait_for_requests
+        it 'removes label filter by clicking label button on issue' do
+          page.within(all('[data-testid="board-list"]')[1]) do
+            page.within(find('.board-card', match: :first)) do
+              click_link(bug.title)
+            end
+
+            wait_for_requests
+
+            expect(page).to have_selector('.board-card', count: 1)
+          end
+
+          wait_for_requests
+        end
       end
     end
-  end
 
-  context 'issue board focus mode' do
-    before do
-      visit project_board_path(project, board)
-      wait_for_requests
+    context 'issue board focus mode' do
+      before do
+        visit project_board_path(project, board)
+        wait_for_requests
+      end
+
+      it 'shows the button' do
+        expect(page).to have_button('Toggle focus mode')
+      end
     end
 
-    it 'shows the button' do
-      expect(page).to have_button('Toggle focus mode')
-    end
-  end
+    context 'keyboard shortcuts' do
+      before do
+        visit_project_board(project, board)
+        wait_for_requests
+      end
 
-  context 'keyboard shortcuts' do
-    before do
-      visit_project_board_path_without_query_limit(project, board)
-      wait_for_requests
-    end
-
-    it 'allows user to use keyboard shortcuts' do
-      find('body').native.send_keys('i')
-      expect(page).to have_content('New Issue')
+      it 'allows user to use keyboard shortcuts' do
+        find('body').native.send_keys('i')
+        expect(page).to have_content('New Issue')
+      end
     end
   end
 
   context 'signed out user' do
     before do
-      sign_out(:user)
       visit project_board_path(project, board)
       wait_for_requests
     end
@@ -599,49 +521,31 @@ RSpec.describe 'Project issue boards', :js do
     end
 
     it 'does not show create new list' do
-      expect(page).not_to have_button('.js-new-board-list')
+      expect(page).not_to have_button('New list')
     end
 
     it 'does not allow dragging' do
-      expect(page).not_to have_selector('.user-can-drag')
+      expect(page).not_to have_selector('.gl-cursor-grab')
     end
   end
 
   context 'as guest user' do
-    let_it_be(:user_guest) { create(:user) }
+    let_it_be(:user_guest, reload: true) { create(:user) }
 
     before do
       project.add_guest(user_guest)
-      sign_out(:user)
       sign_in(user_guest)
       visit project_board_path(project, board)
       wait_for_requests
     end
 
     it 'does not show create new list' do
-      expect(page).not_to have_selector('.js-new-board-list')
+      expect(page).not_to have_button('New list')
     end
-  end
-
-  def drag(selector: '.board-list', list_from_index: 0, from_index: 0, to_index: 0, list_to_index: 0, perform_drop: true)
-    # ensure there is enough horizontal space for four boards
-    inspect_requests(inject_headers: { 'X-GITLAB-DISABLE-SQL-QUERY-LIMIT' => 'https://gitlab.com/gitlab-org/gitlab/-/issues/323426' }) do
-      resize_window(2000, 800)
-
-      drag_to(selector: selector,
-              scrollable: '#board-app',
-              list_from_index: list_from_index,
-              from_index: from_index,
-              to_index: to_index,
-              list_to_index: list_to_index,
-              perform_drop: perform_drop)
-    end
-
-    wait_for_requests
   end
 
   def wait_for_board_cards(board_number, expected_cards)
-    page.within(find(".board:nth-child(#{board_number})")) do
+    page.within(find("[data-testid='board-list']:nth-child(#{board_number})")) do
       expect(page.find('.board-header')).to have_content(expected_cards.to_s)
       expect(page).to have_selector('.board-card', count: expected_cards)
     end
@@ -653,35 +557,52 @@ RSpec.describe 'Project issue boards', :js do
     end
   end
 
+  def set_filter_and_search_by_token_value(value)
+    filter_input.click
+    filter_input.set(value)
+    filter_submit.click
+  end
+
   def set_filter(type, text)
-    find('.filtered-search').native.send_keys("#{type}:=#{text}")
+    filter_input.click
+    filter_input.native.send_keys("#{type}:=#{text}")
   end
 
   def submit_filter
-    find('.filtered-search').native.send_keys(:enter)
+    filter_input.native.send_keys(:enter)
   end
 
   def click_filter_link(link_text)
-    page.within('.filtered-search-box') do
+    page.within(filtered_search) do
       expect(page).to have_button(link_text)
 
-      click_button(link_text)
+      click_on link_text
     end
   end
 
   def remove_list
-    page.within(find('.board:nth-child(2)')) do
-      find('button[title="List settings"]').click
+    page.within(all('[data-testid="board-list"]')[1]) do
+      click_button('Edit list settings')
     end
 
     page.within(find('.js-board-settings-sidebar')) do
-      accept_confirm { find('[data-testid="remove-list"]').click }
+      click_button 'Remove list'
     end
+
+    page.within('.modal') do
+      click_button 'Remove list'
+    end
+  end
+
+  def visit_project_board(project, board)
+    visit project_board_path(project, board)
+
+    wait_for_requests
   end
 
   def visit_project_board_path_without_query_limit(project, board)
     inspect_requests(inject_headers: { 'X-GITLAB-DISABLE-SQL-QUERY-LIMIT' => 'https://gitlab.com/gitlab-org/gitlab/-/issues/323426' }) do
-      visit project_board_path(project, board)
+      visit_project_board(project, board)
     end
   end
 end

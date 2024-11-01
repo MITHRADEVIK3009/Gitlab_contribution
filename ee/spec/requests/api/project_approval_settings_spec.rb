@@ -2,14 +2,19 @@
 
 require 'spec_helper'
 
-RSpec.describe API::ProjectApprovalSettings do
+RSpec.describe API::ProjectApprovalSettings, :aggregate_failures, feature_category: :source_code_management do
   let_it_be(:group) { create(:group_with_members) }
+  let_it_be(:group2) { create(:group_with_members) }
   let_it_be(:user) { create(:user) }
   let_it_be(:user2) { create(:user) }
   let_it_be(:admin) { create(:user, :admin) }
   let_it_be(:project) { create(:project, :public, :repository, creator: user, namespace: user.namespace, only_allow_merge_if_pipeline_succeeds: false) }
   let_it_be(:approver) { create(:user) }
   let_it_be(:other_approver) { create(:user) }
+
+  before do
+    stub_licensed_features(merge_request_approvers: true)
+  end
 
   describe 'GET /projects/:id/approval_settings' do
     let(:url) { "/projects/#{project.id}/approval_settings" }
@@ -43,6 +48,18 @@ RSpec.describe API::ProjectApprovalSettings do
         expect(rule['name']).to eq('vulnerability')
       end
 
+      context 'when license is missing' do
+        before do
+          stub_licensed_features(merge_request_approvers: false)
+        end
+
+        it 'returns 403 error' do
+          get api(url, developer)
+
+          expect(response).to have_gitlab_http_status(:forbidden)
+        end
+      end
+
       context 'when target_branch is specified' do
         let(:protected_branch) { create(:protected_branch, project: project, name: 'master') }
         let(:another_protected_branch) { create(:protected_branch, project: project, name: 'test') }
@@ -57,7 +74,7 @@ RSpec.describe API::ProjectApprovalSettings do
         end
 
         before do
-          stub_licensed_features(multiple_approval_rules: true)
+          stub_licensed_features(merge_request_approvers: true, multiple_approval_rules: true)
           rule.update!(protected_branches: [protected_branch])
         end
 
@@ -103,7 +120,7 @@ RSpec.describe API::ProjectApprovalSettings do
 
       context 'report_approver rules' do
         let!(:report_approver_rule) do
-          create(:approval_project_rule, :vulnerability_report, project: project)
+          create(:approval_project_rule, :code_coverage, project: project)
         end
 
         it 'includes report_approver rules' do

@@ -1,24 +1,34 @@
 import Api from 'ee/api';
-import epicChildren from 'shared_queries/epic/epic_children.query.graphql';
-import createFlash from '~/flash';
+import { createAlert } from '~/alert';
+import { STATUS_OPEN } from '~/issues/constants';
 import axios from '~/lib/utils/axios_utils';
 import { convertObjectPropsToCamelCase } from '~/lib/utils/common_utils';
-import httpStatusCodes from '~/lib/utils/http_status';
+import { HTTP_STATUS_CONFLICT, HTTP_STATUS_NOT_FOUND } from '~/lib/utils/http_status';
 import { s__, __ } from '~/locale';
+import { InternalEvents } from '~/tracking';
 import {
-  issuableTypesMap,
   itemAddFailureTypesMap,
   pathIndeterminateErrorMap,
   relatedIssuesRemoveErrorMap,
 } from '~/related_issues/constants';
+import epicChildren from '../queries/epic_children.query.graphql';
 
-import { ChildType, ChildState, idProp, relativePositions, trackingAddedIssue } from '../constants';
+import {
+  ChildType,
+  idProp,
+  relativePositions,
+  trackingAddedIssue,
+  EPIC_CREATE_ERROR_MESSAGE,
+} from '../constants';
 
-import epicChildReorder from '../queries/epicChildReorder.mutation.graphql';
+import epicChildReorder from '../queries/epic_child_reorder.mutation.graphql';
 import { processQueryResponse, formatChildItem, gqClient } from '../utils/epic_utils';
 
 import * as types from './mutation_types';
 
+const trackEpicActivity = () => {
+  InternalEvents.trackEvent(trackingAddedIssue);
+};
 export const setInitialConfig = ({ commit }, data) => commit(types.SET_INITIAL_CONFIG, data);
 
 export const setInitialParentItem = ({ commit }, data) =>
@@ -76,7 +86,7 @@ export const setWeightSum = ({ commit }, data) => commit(types.SET_WEIGHT_SUM, d
 export const requestItems = ({ commit }, data) => commit(types.REQUEST_ITEMS, data);
 export const receiveItemsSuccess = ({ commit }, data) => commit(types.RECEIVE_ITEMS_SUCCESS, data);
 export const receiveItemsFailure = ({ commit }, data) => {
-  createFlash({
+  createAlert({
     message: s__('Epics|Something went wrong while fetching child epics.'),
   });
   commit(types.RECEIVE_ITEMS_FAILURE, data);
@@ -114,6 +124,8 @@ export const fetchItems = ({ dispatch }, { parentItem, isSubItem = false }) => {
         isSubItem,
       });
 
+      dispatch('setDefaultProjectForIssueCreation', data.group.epic.defaultProjectForIssueCreation);
+
       dispatch('setEpicPageInfo', {
         parentItem,
         pageInfo: data.group.epic.children.pageInfo,
@@ -124,9 +136,8 @@ export const fetchItems = ({ dispatch }, { parentItem, isSubItem = false }) => {
         pageInfo: data.group.epic.issues.pageInfo,
       });
 
-      dispatch('setWeightSum', data.group.epic.descendantWeightSum);
-
       if (!isSubItem) {
+        dispatch('setWeightSum', data.group.epic.descendantWeightSum);
         dispatch('setChildrenCount', data.group.epic.descendantCounts);
         dispatch('setHealthStatus', data.group.epic.healthStatus);
       }
@@ -140,7 +151,7 @@ export const fetchItems = ({ dispatch }, { parentItem, isSubItem = false }) => {
 };
 
 export const receiveNextPageItemsFailure = () => {
-  createFlash({
+  createAlert({
     message: s__('Epics|Something went wrong while fetching child epics.'),
   });
 };
@@ -229,16 +240,16 @@ export const requestRemoveItem = ({ commit }, data) => commit(types.REQUEST_REMO
 export const receiveRemoveItemSuccess = ({ commit }, data) =>
   commit(types.RECEIVE_REMOVE_ITEM_SUCCESS, data);
 export const receiveRemoveItemFailure = ({ commit }, { item, status }) => {
-  commit(types.RECEIVE_REMOVE_ITEM_FAILURE, item);
-  const issuableType = issuableTypesMap[item.type.toUpperCase()];
-  createFlash({
+  commit(types.RECEIVE_REMOVE_ITEM_FAILURE, { item });
+  const issuableType = item.type.toLowerCase();
+  createAlert({
     message:
-      status === httpStatusCodes.NOT_FOUND
+      status === HTTP_STATUS_NOT_FOUND
         ? pathIndeterminateErrorMap[issuableType]
         : relatedIssuesRemoveErrorMap[issuableType],
   });
 };
-export const removeItem = ({ dispatch }, { parentItem, item }) => {
+export const removeItem = ({ state, dispatch }, { parentItem, item }) => {
   dispatch('requestRemoveItem', {
     item,
   });
@@ -251,7 +262,9 @@ export const removeItem = ({ dispatch }, { parentItem, item }) => {
         item,
       });
 
-      dispatch('updateChildrenCount', { item, isRemoved: true });
+      dispatch('fetchItems', {
+        parentItem: state.parentItem,
+      });
     })
     .catch(({ status }) => {
       dispatch('receiveRemoveItemFailure', {
@@ -299,17 +312,13 @@ export const receiveAddItemSuccess = ({ dispatch, commit, getters }, { rawItems 
       }),
       ...globalItemId,
       type: getters.isEpic ? ChildType.Epic : ChildType.Issue,
-      userPermissions: getters.isEpic ? { adminEpic: item.can_admin } : {},
+      userPermissions: getters.isEpic ? { canAdmin: item.can_admin } : {},
     });
   });
 
   commit(types.RECEIVE_ADD_ITEM_SUCCESS, {
     insertAt: 0,
     items,
-  });
-
-  items.forEach((item) => {
-    dispatch('updateChildrenCount', { item });
   });
 
   dispatch('setItemChildrenFlags', {
@@ -335,22 +344,25 @@ export const addItem = ({ state, dispatch, getters }) => {
       issuable_references: state.pendingReferences,
     })
     .then(({ data }) => {
-      Api.trackRedisHllUserEvent(trackingAddedIssue);
+      trackEpicActivity();
+
       dispatch('receiveAddItemSuccess', {
         // Newly added item is always first in the list
         rawItems: data.issuables.slice(0, state.pendingReferences.length),
       });
+      dispatch('fetchItems', {
+        parentItem: state.parentItem,
+      });
     })
     .catch((data) => {
       const { response } = data;
-      if (response.status === httpStatusCodes.NOT_FOUND) {
+      if (response.status === HTTP_STATUS_NOT_FOUND) {
         dispatch('receiveAddItemFailure', { itemAddFailureType: itemAddFailureTypesMap.NOT_FOUND });
       }
       // Ignore 409 conflict when the issue or epic is already attached to epic
-      /* eslint-disable @gitlab/require-i18n-strings */
       else if (
-        response.status === httpStatusCodes.CONFLICT &&
-        response.data.message === 'Epic hierarchy level too deep'
+        response.status === HTTP_STATUS_CONFLICT &&
+        response.data.message === 'Epic hierarchy level too deep' // eslint-disable-line @gitlab/require-i18n-strings
       ) {
         dispatch('receiveAddItemFailure', {
           itemAddFailureType: itemAddFailureTypesMap.MAX_NUMBER_OF_CHILD_EPICS,
@@ -390,11 +402,9 @@ export const receiveCreateItemSuccess = ({ state, commit, dispatch, getters }, {
 
   dispatch('toggleCreateEpicForm', { toggleState: false });
 };
-export const receiveCreateItemFailure = ({ commit }) => {
+export const receiveCreateItemFailure = ({ commit }, { message }) => {
   commit(types.RECEIVE_CREATE_ITEM_FAILURE);
-  createFlash({
-    message: s__('Epics|Something went wrong while creating child epics.'),
-  });
+  createAlert({ message: message || EPIC_CREATE_ERROR_MESSAGE });
 };
 export const createItem = ({ state, dispatch }, { itemTitle, groupFullPath }) => {
   dispatch('requestCreateItem');
@@ -410,7 +420,7 @@ export const createItem = ({ state, dispatch }, { itemTitle, groupFullPath }) =>
         // TODO: API response is missing these 3 keys.
         // Once support is added, we need to remove it from here.
         path: data.url ? `/groups/${data.url.split('/groups/').pop()}` : '',
-        state: ChildState.Open,
+        state: STATUS_OPEN,
         created_at: '',
       });
 
@@ -419,14 +429,15 @@ export const createItem = ({ state, dispatch }, { itemTitle, groupFullPath }) =>
         parentItem: state.parentItem,
       });
     })
-    .catch(() => {
-      dispatch('receiveCreateItemFailure');
+    .catch(({ response }) => {
+      const message = response.data.message?.parent;
+      dispatch('receiveCreateItemFailure', { message });
     });
 };
 
 export const receiveReorderItemFailure = ({ commit }, data) => {
   commit(types.REORDER_ITEM, data);
-  createFlash({
+  createAlert({
     message: s__('Epics|Something went wrong while ordering item.'),
   });
 };
@@ -449,7 +460,7 @@ export const reorderItem = (
     })
     .then(({ data }) => {
       // Mutation was unsuccessful;
-      // revert to original order and show flash error
+      // revert to original order and show alert error
       if (data.epicTreeReorder.errors.length) {
         dispatch('receiveReorderItemFailure', {
           parentItem,
@@ -461,7 +472,7 @@ export const reorderItem = (
     })
     .catch(() => {
       // Mutation was unsuccessful;
-      // revert to original order and show flash error
+      // revert to original order and show alert error
       dispatch('receiveReorderItemFailure', {
         parentItem,
         targetItem,
@@ -473,7 +484,7 @@ export const reorderItem = (
 
 export const receiveMoveItemFailure = ({ commit }, data) => {
   commit(types.MOVE_ITEM_FAILURE, data);
-  createFlash({
+  createAlert({
     message: s__('Epics|Something went wrong while moving item.'),
   });
 };
@@ -527,7 +538,7 @@ export const moveItem = (
     })
     .then(({ data }) => {
       // Mutation was unsuccessful;
-      // revert to original order and show flash error
+      // revert to original order and show alert error
       if (data.epicTreeReorder.errors.length) {
         dispatch('receiveMoveItemFailure', {
           oldParentItem,
@@ -540,7 +551,7 @@ export const moveItem = (
     })
     .catch(() => {
       // Mutation was unsuccessful;
-      // revert to original order and show flash error
+      // revert to original order and show alert error
       dispatch('receiveMoveItemFailure', {
         oldParentItem,
         newParentItem,
@@ -555,7 +566,7 @@ export const receiveCreateIssueSuccess = ({ commit }) =>
   commit(types.RECEIVE_CREATE_ITEM_SUCCESS, { insertAt: 0, items: [] });
 export const receiveCreateIssueFailure = ({ commit }) => {
   commit(types.RECEIVE_CREATE_ITEM_FAILURE);
-  createFlash({
+  createAlert({
     message: s__('Epics|Something went wrong while creating issue.'),
   });
 };
@@ -569,7 +580,8 @@ export const createNewIssue = ({ state, dispatch }, { issuesEndpoint, title }) =
   return axios
     .post(issuesEndpoint, { epic_id: epicId, title })
     .then(({ data }) => {
-      Api.trackRedisHllUserEvent(trackingAddedIssue);
+      trackEpicActivity();
+
       dispatch('receiveCreateIssueSuccess', data);
       dispatch('fetchItems', {
         parentItem,
@@ -583,10 +595,10 @@ export const createNewIssue = ({ state, dispatch }, { issuesEndpoint, title }) =
 
 export const requestProjects = ({ commit }) => commit(types.REQUEST_PROJECTS);
 export const receiveProjectsSuccess = ({ commit }, data) =>
-  commit(types.RECIEVE_PROJECTS_SUCCESS, data);
+  commit(types.RECEIVE_PROJECTS_SUCCESS, data);
 export const receiveProjectsFailure = ({ commit }) => {
-  commit(types.RECIEVE_PROJECTS_FAILURE);
-  createFlash({
+  commit(types.RECEIVE_PROJECTS_FAILURE);
+  createAlert({
     message: __('Something went wrong while fetching projects.'),
   });
 };
@@ -624,4 +636,12 @@ export const fetchDescendantGroups = ({ commit }, { groupId, search = '' }) => {
     .catch(() => {
       commit(types.RECEIVE_DESCENDANT_GROUPS_FAILURE);
     });
+};
+
+export const setShowLabels = ({ commit }, val) => {
+  commit(types.SET_SHOW_LABELS, val);
+};
+
+export const setDefaultProjectForIssueCreation = ({ commit }, val) => {
+  commit(types.SET_DEFAULT_PROJECT_FOR_ISSUE_CREATION, val);
 };

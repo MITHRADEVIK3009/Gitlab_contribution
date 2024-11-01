@@ -4,7 +4,8 @@ class EpicPresenter < Gitlab::View::Presenter::Delegated
   include GitlabRoutingHelper
   include EntityDateHelper
 
-  presents :epic
+  delegator_override_with Gitlab::Utils::StrongMemoize
+  presents ::Epic, as: :epic
 
   def show_data(base_data: {}, author_icon: nil)
     {
@@ -35,6 +36,7 @@ class EpicPresenter < Gitlab::View::Presenter::Delegated
     end
   end
 
+  delegator_override :subscribed?
   def subscribed?
     epic.subscribed?(current_user)
   end
@@ -42,10 +44,7 @@ class EpicPresenter < Gitlab::View::Presenter::Delegated
   private
 
   def initial_data
-    {
-      labels: epic.labels,
-      subscribed: subscribed?
-    }
+    { labels: epic.labels }
   end
 
   def meta_data(author_icon)
@@ -64,6 +63,7 @@ class EpicPresenter < Gitlab::View::Presenter::Delegated
       created: epic.created_at,
       author: epic_author(author_icon),
       ancestors: epic_ancestors(epic.ancestors.inc_group),
+      reference: epic.to_reference(full: true),
       todo_exists: epic_pending_todo.present?,
       todo_path: group_todos_path(group),
       lock_version: epic.lock_version,
@@ -79,7 +79,8 @@ class EpicPresenter < Gitlab::View::Presenter::Delegated
       toggle_subscription_path: toggle_subscription_group_epic_path(group, epic),
       labels_web_url: group_labels_path(group),
       epics_web_url: group_epics_path(group),
-      new_epic_web_url: new_group_epic_path(group)
+      new_epic_web_url: new_group_epic_path(group),
+      web_url: group_epic_url
     }
 
     paths[:todo_delete_path] = dashboard_todo_path(epic_pending_todo) if epic_pending_todo.present?
@@ -127,11 +128,11 @@ class EpicPresenter < Gitlab::View::Presenter::Delegated
 
   def epic_author(author_icon)
     {
+      id: epic.author.id,
       name: epic.author.name,
       url: user_path(epic.author),
       username: "@#{epic.author.username}",
-      src: author_icon,
-      is_gitlab_employee: epic.author.gitlab_employee? && ::Feature.enabled?(:gitlab_employee_badge)
+      src: author_icon
     }
   end
 
@@ -142,7 +143,7 @@ class EpicPresenter < Gitlab::View::Presenter::Delegated
         title: epic.title,
         url: url_builder.epic_path(epic),
         state: epic.state,
-        human_readable_end_date: epic.end_date&.to_s(:medium),
+        human_readable_end_date: epic.end_date&.to_fs(:medium),
         human_readable_timestamp: remaining_days_in_words(epic.end_date, epic.start_date)
       }
     end

@@ -1,5 +1,6 @@
+<!-- eslint-disable vue/multi-word-component-names -->
 <script>
-import { GlTooltipDirective, GlLink, GlBadge, GlIcon } from '@gitlab/ui';
+import { GlTooltipDirective, GlLink, GlBadge, GlIcon, GlAvatarLink, GlAvatar } from '@gitlab/ui';
 import { escape, isEmpty } from 'lodash';
 import Alerts from 'ee/vue_shared/dashboards/components/alerts.vue';
 import ProjectPipeline from 'ee/vue_shared/dashboards/components/project_pipeline.vue';
@@ -7,14 +8,12 @@ import TimeAgo from 'ee/vue_shared/dashboards/components/time_ago.vue';
 import { STATUS_FAILED } from 'ee/vue_shared/dashboards/constants';
 import { s__, __, sprintf } from '~/locale';
 import Commit from '~/vue_shared/components/commit.vue';
-import UserAvatarLink from '~/vue_shared/components/user_avatar/user_avatar_link.vue';
 import timeagoMixin from '~/vue_shared/mixins/timeago';
 import EnvironmentHeader from './environment_header.vue';
 
 export default {
   components: {
     EnvironmentHeader,
-    UserAvatarLink,
     GlLink,
     GlBadge,
     Commit,
@@ -22,6 +21,8 @@ export default {
     ProjectPipeline,
     TimeAgo,
     GlIcon,
+    GlAvatarLink,
+    GlAvatar,
   },
   directives: {
     'gl-tooltip': GlTooltipDirective,
@@ -56,7 +57,7 @@ export default {
         'dashboard-card-body-warning': !this.hasPipelineFailed && this.hasPipelineErrors,
         'dashboard-card-body-failed': this.hasPipelineFailed,
         'bg-secondary': !this.hasPipelineFailed && !this.hasPipelineErrors,
-        'd-flex flex-column justify-content-center align-items-center': !this.lastDeployment,
+        'gl-flex flex-column justify-content-center gl-items-center': !this.lastDeployment,
       };
     },
     user() {
@@ -127,18 +128,19 @@ export default {
     <div :class="cardClasses" class="dashboard-card-body card-body">
       <div v-if="lastDeployment" class="row">
         <div class="col-1 align-self-center px-3">
-          <user-avatar-link
-            v-if="user"
-            :link-href="user.path"
-            :img-src="user.avatar_url"
-            :tooltip-text="user.name"
-            :img-size="32"
-          />
+          <gl-avatar-link v-if="user" :href="user.path">
+            <gl-avatar
+              :src="user.avatar_url"
+              :entity-name="user.username"
+              :title="user.name"
+              :size="32"
+            />
+          </gl-avatar-link>
         </div>
 
         <div class="col-10 col-sm-7 pr-0 pl-5 align-self-center align-middle ci-table">
           <div class="branch-commit">
-            <gl-icon name="work" />
+            <gl-icon name="work" :size="14" />
             <gl-link
               v-if="deployable"
               v-gl-tooltip="jobTooltip"
@@ -168,24 +170,16 @@ export default {
             :time="finishedTime"
             :tooltip-text="$options.tooltips.timeAgo"
           />
-          <alerts
-            v-if="environment.alert_count > 0"
-            :count="environment.alert_count"
-            :last-alert="environment.last_alert"
-          />
+          <alerts v-if="environment.alert_count > 0" :count="environment.alert_count" />
         </div>
 
         <div v-if="lastPipeline" class="col-12">
-          <project-pipeline
-            :project-name="environment.name_with_namespace"
-            :last-pipeline="lastPipeline"
-            :has-pipeline-failed="hasPipelineFailed"
-          />
+          <project-pipeline :last-pipeline="lastPipeline" />
         </div>
       </div>
 
-      <div v-else class="h-100 d-flex justify-content-center align-items-center">
-        <div class="text-plain text-metric text-center bold">
+      <div v-else class="justify-content-center gl-flex gl-h-full gl-items-center">
+        <div class="gl-text-center gl-text-sm gl-font-bold gl-text-default">
           {{ $options.noDeploymentMessage }}
         </div>
       </div>

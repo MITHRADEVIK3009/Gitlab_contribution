@@ -1,38 +1,22 @@
 <script>
-import {
-  GlButtonGroup,
-  GlButton,
-  GlDropdown,
-  GlDropdownItem,
-  GlTooltipDirective,
-  GlModalDirective,
-} from '@gitlab/ui';
+import { GlDisclosureDropdownItem, GlModalDirective } from '@gitlab/ui';
+import { TYPE_ISSUE } from '~/issues/constants';
 import { __ } from '~/locale';
-import { ISSUABLE_TYPE } from '../constants';
 import CsvExportModal from './csv_export_modal.vue';
 import CsvImportModal from './csv_import_modal.vue';
 
 export default {
-  i18n: {
-    exportAsCsvButtonText: __('Export as CSV'),
-    importIssuesText: __('Import issues'),
-  },
-  name: 'CsvImportExportButtons',
   components: {
-    GlButtonGroup,
-    GlButton,
-    GlDropdown,
-    GlDropdownItem,
+    GlDisclosureDropdownItem,
     CsvExportModal,
     CsvImportModal,
   },
   directives: {
-    GlTooltip: GlTooltipDirective,
     GlModal: GlModalDirective,
   },
   inject: {
     issuableType: {
-      default: ISSUABLE_TYPE.issues,
+      default: TYPE_ISSUE,
     },
     showExportButton: {
       default: false,
@@ -40,17 +24,11 @@ export default {
     showImportButton: {
       default: false,
     },
-    containerClass: {
-      default: '',
-    },
     canEdit: {
       default: false,
     },
     projectImportJiraPath: {
       default: null,
-    },
-    showLabel: {
-      default: false,
     },
   },
   props: {
@@ -64,6 +42,27 @@ export default {
       required: false,
       default: undefined,
     },
+    trackImportClick: {
+      type: Boolean,
+      required: false,
+      default: null,
+    },
+  },
+  data() {
+    return {
+      dropdownItems: {
+        exportAsCSV: {
+          text: __('Export as CSV'),
+        },
+        importCSV: {
+          text: __('Import CSV'),
+        },
+        importFromJIRA: {
+          text: __('Import from Jira'),
+          href: this.projectImportJiraPath,
+        },
+      },
+    };
   },
   computed: {
     exportModalId() {
@@ -72,44 +71,30 @@ export default {
     importModalId() {
       return `${this.issuableType}-import-modal`;
     },
-    importButtonTooltipText() {
-      return this.showLabel ? null : this.$options.i18n.importIssuesText;
-    },
-    importButtonIcon() {
-      return this.showLabel ? null : 'import';
-    },
   },
 };
 </script>
 
 <template>
-  <div :class="containerClass">
-    <gl-button-group class="gl-w-full">
-      <gl-button
-        v-if="showExportButton"
-        v-gl-tooltip="$options.i18n.exportAsCsvButtonText"
-        v-gl-modal="exportModalId"
-        icon="export"
-        :aria-label="$options.i18n.exportAsCsvButtonText"
-        data-qa-selector="export_as_csv_button"
-      />
-      <gl-dropdown
-        v-if="showImportButton"
-        v-gl-tooltip="importButtonTooltipText"
-        data-qa-selector="import_issues_dropdown"
-        :text="$options.i18n.importIssuesText"
-        :text-sr-only="!showLabel"
-        :icon="importButtonIcon"
-      >
-        <gl-dropdown-item v-gl-modal="importModalId">{{ __('Import CSV') }}</gl-dropdown-item>
-        <gl-dropdown-item
-          v-if="canEdit"
-          :href="projectImportJiraPath"
-          data-qa-selector="import_from_jira_link"
-          >{{ __('Import from Jira') }}</gl-dropdown-item
-        >
-      </gl-dropdown>
-    </gl-button-group>
+  <ul class="gl-contents">
+    <gl-disclosure-dropdown-item
+      v-if="showExportButton"
+      v-gl-modal="exportModalId"
+      data-testid="export-as-csv-button"
+      :item="dropdownItems.exportAsCSV"
+    />
+    <gl-disclosure-dropdown-item
+      v-if="showImportButton"
+      v-gl-modal="importModalId"
+      data-testid="import-from-csv-button"
+      :item="dropdownItems.importCSV"
+    />
+    <gl-disclosure-dropdown-item
+      v-if="showImportButton && canEdit"
+      data-testid="import-from-jira-link"
+      :item="dropdownItems.importFromJIRA"
+    />
+
     <csv-export-modal
       v-if="showExportButton"
       :modal-id="exportModalId"
@@ -117,5 +102,5 @@ export default {
       :issuable-count="issuableCount"
     />
     <csv-import-modal v-if="showImportButton" :modal-id="importModalId" />
-  </div>
+  </ul>
 </template>

@@ -24,14 +24,14 @@ module Projects
       !user_is_at_least_reporter?
     end
 
-    def relation_for_count
-      self.class.query(@project, public_only: public_only?)
-    end
-
     def user_is_at_least_reporter?
       strong_memoize(:user_is_at_least_reporter) do
-        @user && @project.team.member?(@user, Gitlab::Access::REPORTER)
+        @project.member?(@user, Gitlab::Access::REPORTER)
       end
+    end
+
+    def relation_for_count
+      self.class.query(@project, public_only: public_only?)
     end
 
     def public_count_cache_key
@@ -44,36 +44,30 @@ module Projects
 
     # rubocop: disable CodeReuse/ActiveRecord
     def refresh_cache(&block)
-      if block_given?
-        super(&block)
-      else
-        count_grouped_by_confidential = self.class.query(@project, public_only: false).group(:confidential).count
-        public_count = count_grouped_by_confidential[false] || 0
-        total_count = public_count + (count_grouped_by_confidential[true] || 0)
+      count_grouped_by_confidential = self.class.query(@project, public_only: false).group(:confidential).count
+      public_count = count_grouped_by_confidential[false] || 0
+      total_count = public_count + (count_grouped_by_confidential[true] || 0)
 
-        update_cache_for_key(public_count_cache_key) do
-          public_count
-        end
+      update_cache_for_key(public_count_cache_key) do
+        public_count
+      end
 
-        update_cache_for_key(total_count_cache_key) do
-          total_count
-        end
+      update_cache_for_key(total_count_cache_key) do
+        total_count
       end
     end
-    # rubocop: enable CodeReuse/ActiveRecord
 
-    # We only show total issues count for reporters
-    # which are allowed to view confidential issues
+    # We only show issues count including confidential for reporters, who are allowed to view confidential issues.
     # This will still show a discrepancy on issues number but should be less than before.
     # Check https://gitlab.com/gitlab-org/gitlab-foss/issues/38418 description.
-    # rubocop: disable CodeReuse/ActiveRecord
+
     def self.query(projects, public_only: true)
-      issues_filtered_by_type = Issue.opened.with_issue_type(Issue::TYPES_FOR_LIST)
+      open_issues = Issue.opened
 
       if public_only
-        issues_filtered_by_type.public_only.where(project: projects)
+        open_issues.public_only.where(project: projects)
       else
-        issues_filtered_by_type.where(project: projects)
+        open_issues.where(project: projects)
       end
     end
     # rubocop: enable CodeReuse/ActiveRecord

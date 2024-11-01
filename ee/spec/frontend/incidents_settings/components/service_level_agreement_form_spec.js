@@ -27,21 +27,14 @@ describe('Alert integration settings form', () => {
     );
   };
 
-  afterEach(() => {
-    if (wrapper) {
-      wrapper.destroy();
-      wrapper = null;
-    }
-  });
-
-  const findForm = () => wrapper.find(GlForm);
-  const findFormGroup = () => wrapper.find(GlFormGroup);
-  const findSubmitButton = () => wrapper.find(GlButton);
+  const findForm = () => wrapper.findComponent(GlForm);
+  const findFormGroup = () => wrapper.findComponent(GlFormGroup);
+  const findSubmitButton = () => wrapper.findComponent(GlButton);
 
   it('renders an empty component when feature not available', () => {
     mountComponent({ provide: { serviceLevelAgreementSettings: { available: false } } });
 
-    expect(wrapper.html()).toBe('');
+    expect(wrapper.find('*').exists()).toBe(false);
   });
 
   it('should match the default snapshot', () => {
@@ -51,7 +44,7 @@ describe('Alert integration settings form', () => {
   });
 
   describe('Form fields', () => {
-    it('should call service `updateSettings` on submit', async () => {
+    it('should call service `updateSettings` on submit', () => {
       mountComponent({}, mount);
 
       findForm().trigger('submit');

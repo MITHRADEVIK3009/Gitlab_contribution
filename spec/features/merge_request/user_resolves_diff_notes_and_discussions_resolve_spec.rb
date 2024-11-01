@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Merge request > User resolves diff notes and threads', :js do
+RSpec.describe 'Merge request > User resolves diff notes and threads', :js, feature_category: :code_review_workflow do
   let(:project)       { create(:project, :public, :repository) }
   let(:user)          { project.creator }
   let(:guest)         { create(:user) }
@@ -10,9 +10,7 @@ RSpec.describe 'Merge request > User resolves diff notes and threads', :js do
   let!(:note)         { create(:diff_note_on_merge_request, project: project, noteable: merge_request, note: "| Markdown | Table |\n|-------|---------|\n| first | second |") }
   let(:path)          { "files/ruby/popen.rb" }
   let(:position) do
-    build(:text_diff_position,
-          file: path, old_line: nil, new_line: 9,
-          diff_refs: merge_request.diff_refs)
+    build(:text_diff_position, file: path, old_line: nil, new_line: 9, diff_refs: merge_request.diff_refs)
   end
 
   context 'no threads' do
@@ -38,53 +36,48 @@ RSpec.describe 'Merge request > User resolves diff notes and threads', :js do
 
     context 'single thread' do
       it 'shows text with how many threads' do
-        page.within '.line-resolve-all-container' do
+        page.within(first('.discussions-counter')) do
           expect(page).to have_content('1 unresolved thread')
         end
       end
 
       it 'allows user to mark a note as resolved' do
         page.within '.diff-content .note' do
-          find('.line-resolve-btn').click
+          find_by_testid('resolve-line-button').click
 
-          expect(page).to have_selector('.line-resolve-btn.is-active')
-          expect(find('.line-resolve-btn')['aria-label']).to eq("Resolved by #{user.name}")
+          wait_for_requests
+
+          expect(find_by_testid('resolve-line-button')['aria-label']).to eq("Resolved by #{user.name}")
         end
 
         page.within '.diff-content' do
           expect(page).to have_selector('.btn', text: 'Unresolve thread')
         end
 
-        page.within '.line-resolve-all-container' do
+        page.within(first('.discussions-counter')) do
           expect(page).to have_content('All threads resolved')
-          expect(page).to have_selector('.line-resolve-btn.is-active')
         end
       end
 
       it 'allows user to mark thread as resolved' do
         page.within '.diff-content' do
-          find('button[data-qa-selector="resolve_discussion_button"]').click
+          find('button[data-testid="resolve-discussion-button"]').click
         end
 
         expect(page).to have_selector('.discussion-body', visible: false)
 
-        page.within '.diff-content .note' do
-          expect(page).to have_selector('.line-resolve-btn.is-active')
-        end
-
-        page.within '.line-resolve-all-container' do
+        page.within(first('.discussions-counter')) do
           expect(page).to have_content('All threads resolved')
-          expect(page).to have_selector('.line-resolve-btn.is-active')
         end
       end
 
       it 'allows user to unresolve thread' do
         page.within '.diff-content' do
-          find('button[data-qa-selector="resolve_discussion_button"]').click
+          find('button[data-testid="resolve-discussion-button"]').click
           click_button 'Unresolve thread'
         end
 
-        page.within '.line-resolve-all-container' do
+        page.within(first('.discussions-counter')) do
           expect(page).to have_content('1 unresolved thread')
         end
       end
@@ -92,7 +85,7 @@ RSpec.describe 'Merge request > User resolves diff notes and threads', :js do
       describe 'resolved thread' do
         before do
           page.within '.diff-content' do
-            find('button[data-qa-selector="resolve_discussion_button"]').click
+            find('button[data-testid="resolve-discussion-button"]').click
           end
 
           visit_merge_request
@@ -105,13 +98,13 @@ RSpec.describe 'Merge request > User resolves diff notes and threads', :js do
           end
 
           it 'shows resolved thread when toggled' do
-            find(".timeline-content .discussion[data-discussion-id='#{note.discussion_id}'] .discussion-toggle-button").click
+            find(".timeline-content .discussion[data-discussion-id='#{note.discussion_id}'] [data-testid='replies-toggle']").click
 
             expect(page.find(".timeline-content #note_#{note.id}")).to be_visible
           end
 
           it 'renders tables in lazy-loaded resolved diff dicussions' do
-            find(".timeline-content .discussion[data-discussion-id='#{note.discussion_id}'] .discussion-toggle-button").click
+            find(".timeline-content .discussion[data-discussion-id='#{note.discussion_id}'] [data-testid='replies-toggle']").click
 
             wait_for_requests
 
@@ -124,7 +117,7 @@ RSpec.describe 'Merge request > User resolves diff notes and threads', :js do
           before do
             page.within('.merge-request-tabs') { click_link 'Changes' }
             find('.js-show-diff-settings').click
-            page.find('#parallel-diff-btn').click
+            find_by_testid('listbox-item-parallel').click
           end
 
           it 'hides when resolve thread is clicked' do
@@ -140,7 +133,7 @@ RSpec.describe 'Merge request > User resolves diff notes and threads', :js do
 
         describe 'reply form' do
           before do
-            click_button 'Toggle thread'
+            click_button _('Expand replies')
           end
 
           it 'allows user to comment' do
@@ -155,7 +148,7 @@ RSpec.describe 'Merge request > User resolves diff notes and threads', :js do
               wait_for_requests
             end
 
-            page.within '.line-resolve-all-container' do
+            page.within(first('.discussions-counter')) do
               expect(page).to have_content('All threads resolved')
             end
           end
@@ -167,9 +160,8 @@ RSpec.describe 'Merge request > User resolves diff notes and threads', :js do
               wait_for_requests
             end
 
-            page.within '.line-resolve-all-container' do
+            page.within(first('.discussions-counter')) do
               expect(page).to have_content('1 unresolved thread')
-              expect(page).not_to have_selector('.line-resolve-btn.is-active')
             end
           end
 
@@ -184,7 +176,7 @@ RSpec.describe 'Merge request > User resolves diff notes and threads', :js do
               wait_for_requests
             end
 
-            page.within '.line-resolve-all-container' do
+            page.within(first('.discussions-counter')) do
               expect(page).to have_content('1 unresolved thread')
             end
           end
@@ -193,12 +185,11 @@ RSpec.describe 'Merge request > User resolves diff notes and threads', :js do
 
       it 'allows user to resolve from reply form without a comment' do
         page.within '.diff-content' do
-          find('button[data-qa-selector="resolve_discussion_button"]').click
+          find('button[data-testid="resolve-discussion-button"]').click
         end
 
-        page.within '.line-resolve-all-container' do
+        page.within(first('.discussions-counter')) do
           expect(page).to have_content('All threads resolved')
-          expect(page).to have_selector('.line-resolve-btn.is-active')
         end
       end
 
@@ -213,24 +204,24 @@ RSpec.describe 'Merge request > User resolves diff notes and threads', :js do
           click_button 'Add comment now'
         end
 
-        page.within '.line-resolve-all-container' do
+        page.within(first('.discussions-counter')) do
           expect(page).to have_content('All threads resolved')
-          expect(page).to have_selector('.line-resolve-btn.is-active')
         end
       end
 
-      it 'allows user to quickly scroll to next unresolved thread' do
-        page.within '.line-resolve-all-container' do
-          page.find('.discussion-next-btn').click
+      it 'allows user to quickly scroll to next unresolved thread', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/410109' do
+        page.within(first('.discussions-counter')) do
+          click_button _('Next unresolved thread')
         end
 
         expect(page).to have_button('Resolve thread', visible: true)
+
         expect(page.evaluate_script("window.pageYOffset")).to be > 0
       end
 
       it 'hides jump to next button when all resolved' do
         page.within '.diff-content' do
-          find('button[data-qa-selector="resolve_discussion_button"]').click
+          find('button[data-testid="resolve-discussion-button"]').click
         end
 
         expect(page).to have_selector('.discussion-next-btn', visible: false)
@@ -238,7 +229,7 @@ RSpec.describe 'Merge request > User resolves diff notes and threads', :js do
 
       it 'updates updated text after resolving note' do
         page.within '.diff-content .note' do
-          resolve_button = find('.line-resolve-btn')
+          resolve_button = find_by_testid('resolve-line-button')
 
           resolve_button.click
           wait_for_requests
@@ -262,20 +253,20 @@ RSpec.describe 'Merge request > User resolves diff notes and threads', :js do
 
       it 'marks thread as resolved when resolving single note' do
         page.within("#note_#{note.id}") do
-          first('.line-resolve-btn').click
+          first('[data-testid="resolve-line-button"]').click
 
           wait_for_requests
 
-          expect(first('.line-resolve-btn')['aria-label']).to eq("Resolved by #{user.name}")
+          expect(first('[data-testid="resolve-line-button"]')['aria-label']).to eq("Resolved by #{user.name}")
         end
 
-        page.within '.line-resolve-all-container' do
+        page.within(first('.discussions-counter')) do
           expect(page).to have_content('All threads resolved')
         end
       end
 
       it 'resolves thread' do
-        resolve_buttons = page.all('.note .line-resolve-btn', count: 1)
+        resolve_buttons = page.all('.note [data-testid="resolve-line-button"]', count: 1)
         resolve_buttons.each do |button|
           button.click
         end
@@ -286,7 +277,7 @@ RSpec.describe 'Merge request > User resolves diff notes and threads', :js do
           expect(button['aria-label']).to eq("Resolved by #{user.name}")
         end
 
-        page.within '.line-resolve-all-container' do
+        page.within(first('.discussions-counter')) do
           expect(page).to have_content('All threads resolved')
         end
       end
@@ -299,7 +290,7 @@ RSpec.describe 'Merge request > User resolves diff notes and threads', :js do
       end
 
       it 'shows text with how many threads' do
-        page.within '.line-resolve-all-container' do
+        page.within(first('.discussions-counter')) do
           expect(page).to have_content('2 unresolved threads')
         end
       end
@@ -307,41 +298,39 @@ RSpec.describe 'Merge request > User resolves diff notes and threads', :js do
       it 'allows user to mark a single note as resolved' do
         click_button('Resolve thread', match: :first)
 
-        page.within '.line-resolve-all-container' do
+        page.within(first('.discussions-counter')) do
           expect(page).to have_content('1 unresolved thread')
         end
       end
 
       it 'allows user to mark all notes as resolved' do
-        page.all('.note .line-resolve-btn', count: 2).each do |btn|
+        page.all('.note [data-testid="resolve-line-button"]', count: 2).each do |btn|
           btn.click
         end
 
-        page.within '.line-resolve-all-container' do
+        page.within(first('.discussions-counter')) do
           expect(page).to have_content('All threads resolved')
-          expect(page).to have_selector('.line-resolve-btn.is-active')
         end
       end
 
       it 'allows user to mark all threads as resolved' do
         page.all('.discussion-reply-holder', count: 2).each do |reply_holder|
           page.within reply_holder do
-            find('button[data-qa-selector="resolve_discussion_button"]').click
+            find('button[data-testid="resolve-discussion-button"]').click
           end
         end
 
-        page.within '.line-resolve-all-container' do
+        page.within(first('.discussions-counter')) do
           expect(page).to have_content('All threads resolved')
-          expect(page).to have_selector('.line-resolve-btn.is-active')
         end
       end
 
       it 'allows user to quickly scroll to next unresolved thread' do
         page.within('.discussion-reply-holder', match: :first) do
-          find('button[data-qa-selector="resolve_discussion_button"]').click
+          find('button[data-testid="resolve-discussion-button"]').click
         end
 
-        page.within '.line-resolve-all-container' do
+        page.within(first('.discussions-counter')) do
           page.find('.discussion-next-btn').click
         end
 
@@ -350,7 +339,7 @@ RSpec.describe 'Merge request > User resolves diff notes and threads', :js do
 
       it 'updates updated text after resolving note' do
         page.within('.diff-content .note', match: :first) do
-          resolve_button = find('.line-resolve-btn')
+          resolve_button = find_by_testid('resolve-line-button')
 
           resolve_button.click
           wait_for_requests
@@ -362,7 +351,7 @@ RSpec.describe 'Merge request > User resolves diff notes and threads', :js do
       it 'displays next thread even if hidden' do
         page.all('.note-discussion', count: 2).each do |discussion|
           page.within discussion do
-            click_button 'Toggle thread'
+            click_button text: _('Collapse replies')
           end
         end
 
@@ -370,7 +359,7 @@ RSpec.describe 'Merge request > User resolves diff notes and threads', :js do
           expect(page).not_to have_selector('.btn', text: 'Resolve thread')
         end
 
-        page.within '.line-resolve-all-container' do
+        page.within(first('.discussions-counter')) do
           page.find('.discussion-next-btn').click
         end
 
@@ -386,50 +375,42 @@ RSpec.describe 'Merge request > User resolves diff notes and threads', :js do
 
     context 'changes tab' do
       it 'shows text with how many threads' do
-        page.within '.line-resolve-all-container' do
+        page.within(first('.discussions-counter')) do
           expect(page).to have_content('1 unresolved thread')
         end
       end
 
       it 'allows user to mark a note as resolved' do
         page.within '.diff-content .note' do
-          find('.line-resolve-btn').click
-
-          expect(page).to have_selector('.line-resolve-btn.is-active')
+          find_by_testid('resolve-line-button').click
         end
 
         page.within '.diff-content' do
           expect(page).to have_selector('.btn', text: 'Unresolve thread')
         end
 
-        page.within '.line-resolve-all-container' do
+        page.within(first('.discussions-counter')) do
           expect(page).to have_content('All threads resolved')
-          expect(page).to have_selector('.line-resolve-btn.is-active')
         end
       end
 
       it 'allows user to mark thread as resolved' do
         page.within '.diff-content' do
-          find('button[data-qa-selector="resolve_discussion_button"]').click
+          find('button[data-testid="resolve-discussion-button"]').click
         end
 
-        page.within '.diff-content .note' do
-          expect(page).to have_selector('.line-resolve-btn.is-active')
-        end
-
-        page.within '.line-resolve-all-container' do
+        page.within(first('.discussions-counter')) do
           expect(page).to have_content('All threads resolved')
-          expect(page).to have_selector('.line-resolve-btn.is-active')
         end
       end
 
       it 'allows user to unresolve thread' do
         page.within '.diff-content' do
-          find('button[data-qa-selector="resolve_discussion_button"]').click
+          find('button[data-testid="resolve-discussion-button"]').click
           click_button 'Unresolve thread'
         end
 
-        page.within '.line-resolve-all-container' do
+        page.within(first('.discussions-counter')) do
           expect(page).to have_content('1 unresolved thread')
         end
       end
@@ -445,24 +426,26 @@ RSpec.describe 'Merge request > User resolves diff notes and threads', :js do
           click_button 'Add comment now'
         end
 
-        page.within '.line-resolve-all-container' do
+        page.within(first('.discussions-counter')) do
           expect(page).to have_content('All threads resolved')
-          expect(page).to have_selector('.line-resolve-btn.is-active')
         end
       end
 
       it 'allows user to comment & unresolve thread' do
         page.within '.diff-content' do
-          find('button[data-qa-selector="resolve_discussion_button"]').click
+          find('button[data-testid="resolve-discussion-button"]').click
+
+          wait_for_requests
 
           find_field('Reply…').click
 
+          find('.js-unresolve-checkbox')
           find('.js-note-text').set 'testing'
 
           click_button 'Add comment now'
         end
 
-        page.within '.line-resolve-all-container' do
+        page.within(first('.discussions-counter')) do
           expect(page).to have_content('1 unresolved thread')
         end
       end
@@ -482,10 +465,10 @@ RSpec.describe 'Merge request > User resolves diff notes and threads', :js do
 
       it 'does not allow user to mark note as resolved' do
         page.within '.diff-content .note' do
-          expect(page).not_to have_selector('.line-resolve-btn')
+          expect(page).not_to have_selector('[data-testid="resolve-line-button"]')
         end
 
-        page.within '.line-resolve-all-container' do
+        page.within(first('.discussions-counter')) do
           expect(page).to have_content('1 unresolved thread')
         end
       end
@@ -506,18 +489,15 @@ RSpec.describe 'Merge request > User resolves diff notes and threads', :js do
 
       it 'allows user to mark a note as resolved' do
         page.within '.diff-content .note' do
-          find('.line-resolve-btn').click
-
-          expect(page).to have_selector('.line-resolve-btn.is-active')
+          find_by_testid('resolve-line-button').click
         end
 
         page.within '.diff-content' do
           expect(page).to have_selector('.btn', text: 'Unresolve thread')
         end
 
-        page.within '.line-resolve-all-container' do
+        page.within(first('.discussions-counter')) do
           expect(page).to have_content('All threads resolved')
-          expect(page).to have_selector('.line-resolve-btn.is-active')
         end
       end
     end
@@ -531,33 +511,12 @@ RSpec.describe 'Merge request > User resolves diff notes and threads', :js do
 
       it 'does not allow user to mark note as resolved' do
         page.within '.diff-content .note' do
-          expect(page).not_to have_selector('.line-resolve-btn')
+          expect(page).not_to have_selector('[data-testid="resolve-line-button"]')
         end
 
-        page.within '.line-resolve-all-container' do
+        page.within(first('.discussions-counter')) do
           expect(page).to have_content('1 unresolved thread')
         end
-      end
-    end
-
-    context 'resolved comment' do
-      before do
-        note.resolve!(user)
-        visit_merge_request
-      end
-
-      it 'shows resolved icon' do
-        expect(page).to have_content 'All threads resolved'
-
-        click_button 'Toggle thread'
-        expect(page).to have_selector('.line-resolve-btn.is-active')
-      end
-
-      it 'does not allow user to click resolve button' do
-        expect(page).to have_selector('.line-resolve-btn.is-active')
-        click_button 'Toggle thread'
-
-        expect(page).to have_selector('.line-resolve-btn.is-active')
       end
     end
   end

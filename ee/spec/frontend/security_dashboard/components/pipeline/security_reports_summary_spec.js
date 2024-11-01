@@ -1,18 +1,21 @@
 import { GlSprintf } from '@gitlab/ui';
-import { shallowMount } from '@vue/test-utils';
+import { mountExtended, shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import SecurityReportsSummary from 'ee/security_dashboard/components/pipeline/security_reports_summary.vue';
 import Modal from 'ee/vue_shared/security_reports/components/dast_modal.vue';
+import { mockPipelineJobs } from 'ee_jest/security_dashboard/mock_data/jobs';
 import { useLocalStorageSpy } from 'helpers/local_storage_helper';
 import { trimText } from 'helpers/text_helper';
 import AccessorUtilities from '~/lib/utils/accessor';
+import SecurityReportDownloadDropdown from '~/vue_shared/security_reports/components/security_report_download_dropdown.vue';
+import { pipelineSecurityReportSummary } from './mock_data';
 
 describe('Security reports summary component', () => {
   useLocalStorageSpy();
 
   let wrapper;
 
-  const createWrapper = (options) => {
-    wrapper = shallowMount(SecurityReportsSummary, {
+  const createWrapper = (options = {}, mountFunc = shallowMountExtended) => {
+    wrapper = mountFunc(SecurityReportsSummary, {
       propsData: {
         summary: {},
         ...options?.propsData,
@@ -26,16 +29,19 @@ describe('Security reports summary component', () => {
     });
   };
 
-  const findToggleButton = () => wrapper.find('[data-testid="collapse-button"]');
-  const findModalButton = () => wrapper.find('[data-testid="modal-button"]');
-  const findDownloadLink = () => wrapper.find('[data-testid="download-link"]');
+  const findToggleButton = () => wrapper.findByTestId('collapse-button');
+  const findModalButton = () => wrapper.findByTestId('modal-button');
+  const findDownloadDropdown = () => wrapper.findComponent(SecurityReportDownloadDropdown);
+  const findDownloadDropdownForScanType = (scanType) =>
+    wrapper
+      .findByTestId(`artifact-download-${scanType}`)
+      .findComponent(SecurityReportDownloadDropdown);
 
   beforeEach(() => {
-    jest.spyOn(AccessorUtilities, 'isLocalStorageAccessSafe').mockReturnValue(true);
+    jest.spyOn(AccessorUtilities, 'canUseLocalStorage').mockReturnValue(true);
   });
 
   afterEach(() => {
-    wrapper.destroy();
     localStorage.clear();
   });
 
@@ -87,6 +93,7 @@ describe('Security reports summary component', () => {
     ${{ apiFuzzing: { vulnerabilitiesCount: 123 } }}           | ${'API Fuzzing'}
     ${{ coverageFuzzing: { vulnerabilitiesCount: 123 } }}      | ${'Coverage Fuzzing'}
     ${{ clusterImageScanning: { vulnerabilitiesCount: 123 } }} | ${'Cluster Image Scanning'}
+    ${{ secretDetection: { vulnerabilitiesCount: 123 } }}      | ${'Secret Detection'}
   `('shows user-friendly scanner name for $string', ({ summaryProp, string }) => {
     createWrapper({
       propsData: {
@@ -98,6 +105,24 @@ describe('Security reports summary component', () => {
   });
 
   it.each`
+    summaryProp                                           | jobsProp            | hasDropdown
+    ${{ coverageFuzzing: { vulnerabilitiesCount: 123 } }} | ${mockPipelineJobs} | ${true}
+    ${{ coverageFuzzing: null }}                          | ${[]}               | ${false}
+  `(
+    'artifact download dropdown is visible $hasDropdown',
+    ({ summaryProp, jobsProp, hasDropdown }) => {
+      createWrapper({
+        propsData: {
+          summary: summaryProp,
+          jobs: jobsProp,
+        },
+      });
+
+      expect(findDownloadDropdown().exists()).toBe(hasDropdown);
+    },
+  );
+
+  it.each`
     summaryProp                       | report
     ${{ dast: null }}                 | ${'DAST'}
     ${{ sast: null }}                 | ${'SAST'}
@@ -106,6 +131,7 @@ describe('Security reports summary component', () => {
     ${{ apiFuzzing: null }}           | ${'API Fuzzing'}
     ${{ coverageFuzzing: null }}      | ${'Coverage Fuzzing'}
     ${{ clusterImageScanning: null }} | ${'Cluster Image Scanning'}
+    ${{ secretDetection: null }}      | ${'Secret Detection'}
   `('does not show $report report if scanner did not run', ({ summaryProp, report }) => {
     createWrapper({
       propsData: {
@@ -125,8 +151,7 @@ describe('Security reports summary component', () => {
       });
 
       it('set local storage item to 1 when summary is hidden', async () => {
-        wrapper.setData({ isVisible: false });
-        await wrapper.vm.$nextTick();
+        await findToggleButton().vm.$emit('click');
 
         expect(localStorage.setItem).toHaveBeenCalledWith(LOCAL_STORAGE_KEY, '1');
       });
@@ -143,8 +168,7 @@ describe('Security reports summary component', () => {
       });
 
       it('removes local storage item when summary is shown', async () => {
-        wrapper.setData({ isVisible: true });
-        await wrapper.vm.$nextTick();
+        await findToggleButton().vm.$emit('click');
 
         expect(localStorage.removeItem).toHaveBeenCalledWith(LOCAL_STORAGE_KEY);
       });
@@ -157,7 +181,7 @@ describe('Security reports summary component', () => {
 
   describe('when localStorage is unavailable', () => {
     beforeEach(() => {
-      jest.spyOn(AccessorUtilities, 'isLocalStorageAccessSafe').mockReturnValue(false);
+      jest.spyOn(AccessorUtilities, 'canUseLocalStorage').mockReturnValue(false);
       createWrapper();
     });
 
@@ -198,17 +222,15 @@ describe('Security reports summary component', () => {
     });
 
     it('should have the modal with id dastUrl', () => {
-      const modal = wrapper.find(Modal);
+      const modal = wrapper.findComponent(Modal);
 
       expect(modal.exists()).toBe(true);
       expect(modal.attributes('modalid')).toBe('dastUrl');
     });
 
-    it('should contain a link with Scanned URLs count', () => {
+    it('should contain a button with Scanned URLs', () => {
       expect(findModalButton().exists()).toBe(true);
-      expect(findModalButton().text()).toContain(
-        `(${dastProps.scannedResourcesCount} URLs scanned)`,
-      );
+      expect(findModalButton().text()).toContain('Download scanned URLs');
     });
 
     it('should link it to the given modal', () => {
@@ -230,8 +252,35 @@ describe('Security reports summary component', () => {
       });
     });
 
-    it('should contain a download link', () => {
-      expect(findDownloadLink().attributes('href')).toBe('/download/path');
+    it('should contain a artifact download dropdown', () => {
+      expect(findDownloadDropdown().exists()).toBe(true);
+    });
+  });
+
+  describe('with artifact download dropdowns', () => {
+    beforeEach(() => {
+      createWrapper(
+        {
+          propsData: {
+            summary: pipelineSecurityReportSummary.data.project.pipeline.securityReportSummary,
+            jobs: pipelineSecurityReportSummary.data.project.pipeline.jobs.nodes,
+          },
+        },
+        mountExtended,
+      );
+    });
+
+    it.each`
+      analyzer                    | downloadReportType
+      ${'API Fuzzing'}            | ${'api_fuzzing'}
+      ${'Cluster Image Scanning'} | ${'cluster_image_scanning'}
+      ${'Coverage Fuzzing'}       | ${'coverage_fuzzing'}
+      ${'DAST'}                   | ${'dast'}
+      ${'Dependency Scanning'}    | ${'dependency_scanning'}
+      ${'SAST'}                   | ${'sast'}
+    `('renders the dropdown for the $analyzer results', ({ downloadReportType }) => {
+      const artifacts = findDownloadDropdownForScanType(downloadReportType).props('artifacts');
+      expect(artifacts.every((artifact) => artifact.reportType === downloadReportType)).toBe(true);
     });
   });
 });

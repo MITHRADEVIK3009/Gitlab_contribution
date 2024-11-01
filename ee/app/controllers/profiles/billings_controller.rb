@@ -3,7 +3,8 @@
 class Profiles::BillingsController < Profiles::ApplicationController
   before_action :verify_namespace_plan_check_enabled
 
-  feature_category :purchase
+  feature_category :subscription_management
+  urgency :low
 
   def index
     @hide_search_settings = true
@@ -11,10 +12,7 @@ class Profiles::BillingsController < Profiles::ApplicationController
       .new(plan: current_user.namespace.plan_name_for_upgrading, namespace_id: current_user.namespace_id)
       .execute
 
-    if @plans_data
-      track_experiment_event(:contact_sales_btn_in_app, 'page_view:billing_plans:profile')
-      record_experiment_user(:contact_sales_btn_in_app)
-    else
+    unless @plans_data
       render 'shared/billings/customers_dot_unavailable'
     end
   end

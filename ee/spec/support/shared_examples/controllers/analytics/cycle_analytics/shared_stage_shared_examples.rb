@@ -22,7 +22,7 @@ RSpec.shared_examples 'Value Stream Analytics Stages controller' do
       subject
 
       response_start_events = json_response['stages'].map { |s| s['start_event_identifier'] }
-      start_events = Gitlab::Analytics::CycleAnalytics::DefaultStages.all.map { |s| s['start_event_identifier'] }
+      start_events = stages.map { |s| s['start_event_identifier'] }
 
       expect(response_start_events).to eq(start_events)
     end
@@ -41,7 +41,7 @@ RSpec.shared_examples 'Value Stream Analytics Stages controller' do
     it 'succeeds for subgroups' do
       subgroup = create(:group, parent: group)
       params[:group_id] = subgroup.full_path
-      params[:value_stream_id] = create(:cycle_analytics_group_value_stream, group: subgroup).id
+      params[:value_stream_id] = create(:cycle_analytics_value_stream, namespace: subgroup).id
 
       subject
 
@@ -49,7 +49,7 @@ RSpec.shared_examples 'Value Stream Analytics Stages controller' do
     end
 
     it 'renders `forbidden` based on the response of the service object' do
-      expect_any_instance_of(Analytics::CycleAnalytics::Stages::ListService).to receive(:can?).and_return(false)
+      stub_licensed_features(cycle_analytics_for_groups: false)
 
       subject
 
@@ -59,133 +59,8 @@ RSpec.shared_examples 'Value Stream Analytics Stages controller' do
     include_examples 'group permission check on the controller level'
   end
 
-  describe 'POST #create' do
-    subject { post :create, params: params }
-
-    include_examples 'group permission check on the controller level'
-
-    context 'when valid parameters are given' do
-      before do
-        params.merge!({
-          name: 'my new stage',
-          start_event_identifier: :merge_request_created,
-          end_event_identifier: :merge_request_merged
-        })
-      end
-
-      it 'creates the stage' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:created)
-        expect(response).to match_response_schema('analytics/cycle_analytics/stage', dir: 'ee')
-      end
-    end
-
-    include_context 'when invalid stage parameters are given'
-  end
-
-  describe 'PUT #update' do
-    let(:stage) { create(:cycle_analytics_group_stage, parent: parent, relative_position: 15) }
-
-    subject { put :update, params: params.merge(id: stage.id) }
-
-    include_examples 'group permission check on the controller level'
-
-    context 'when valid parameters are given' do
-      before do
-        params.merge!({
-          name: 'my updated stage',
-          start_event_identifier: :merge_request_created,
-          end_event_identifier: :merge_request_merged
-        })
-      end
-
-      it 'succeeds' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:ok)
-        expect(response).to match_response_schema('analytics/cycle_analytics/stage', dir: 'ee')
-      end
-
-      it 'updates the name attribute' do
-        subject
-
-        stage.reload
-
-        expect(stage.name).to eq(params[:name])
-      end
-
-      context 'hidden attribute' do
-        before do
-          params[:hidden] = true
-        end
-
-        it 'updates the hidden attribute' do
-          subject
-
-          stage.reload
-
-          expect(stage.hidden).to eq(true)
-        end
-      end
-
-      context 'when positioning parameter is given' do
-        before do
-          params[:move_before_id] = create(:cycle_analytics_group_stage, parent: group, relative_position: 10).id
-        end
-
-        it 'moves the stage before the last place' do
-          subject
-
-          before_last = group.cycle_analytics_stages.ordered[-2]
-          expect(before_last.id).to eq(stage.id)
-        end
-      end
-    end
-
-    include_context 'when invalid stage parameters are given'
-  end
-
-  describe 'DELETE #destroy' do
-    let(:stage) { create(:cycle_analytics_group_stage, parent: group) }
-
-    subject { delete :destroy, params: params }
-
-    before do
-      params[:id] = stage.id
-    end
-
-    include_examples 'group permission check on the controller level'
-
-    context 'when persisted stage id is passed' do
-      it 'succeeds' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:ok)
-      end
-
-      it 'deletes the record' do
-        subject
-
-        expect(group.reload.cycle_analytics_stages.find_by(id: stage.id)).to be_nil
-      end
-    end
-
-    context 'when default stage id is passed' do
-      before do
-        params[:id] = Gitlab::Analytics::CycleAnalytics::DefaultStages.names.first
-      end
-
-      it 'fails with `forbidden` response' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:forbidden)
-      end
-    end
-  end
-
   describe 'data endpoints' do
-    let(:stage) { create(:cycle_analytics_group_stage, parent: group) }
+    let(:stage) { create(:cycle_analytics_stage, namespace: group) }
 
     before do
       params[:id] = stage.id
@@ -226,9 +101,43 @@ RSpec.shared_examples 'Value Stream Analytics Stages controller' do
           params.merge!(sort: 'duration', direction: 'asc')
         end
 
-        it 'accepts sort params' do
-          expect_next_instance_of(Gitlab::Analytics::CycleAnalytics::Sorting) do |sort|
-            expect(sort).to receive(:apply).with(:duration, :asc).and_call_original
+        it 'accepts sort params and orders the items (by duration in database)' do
+          travel_to DateTime.new(2019, 1, 5) do
+            event_1 = create(
+              :cycle_analytics_merge_request_stage_event,
+              stage_event_hash_id: stage.stage_event_hash_id,
+              group_id: stage.namespace.id,
+              merge_request_id: 1,
+              start_event_timestamp: Time.current,
+              end_event_timestamp: 20.days.from_now,
+              duration_in_milliseconds: 5000
+            )
+
+            event_2 = create(
+              :cycle_analytics_merge_request_stage_event,
+              stage_event_hash_id: stage.stage_event_hash_id,
+              group_id: stage.namespace.id,
+              merge_request_id: 2,
+              start_event_timestamp: Time.current,
+              end_event_timestamp: 1.day.from_now,
+              duration_in_milliseconds: 3000
+            )
+
+            event_3 = create(
+              :cycle_analytics_merge_request_stage_event,
+              stage_event_hash_id: stage.stage_event_hash_id,
+              group_id: stage.namespace.id,
+              merge_request_id: 3,
+              start_event_timestamp: Time.current,
+              end_event_timestamp: 3.days.from_now,
+              duration_in_milliseconds: 15000
+            )
+
+            expect_next_instance_of(Gitlab::Analytics::CycleAnalytics::Aggregated::RecordsFetcher) do |records_fetcher|
+              records_fetcher.serialized_records do |raw_active_record_scope|
+                expect(raw_active_record_scope.pluck(:merge_request_id)).to eq([event_2.merge_request_id, event_1.merge_request_id, event_3.merge_request_id])
+              end
+            end
           end
 
           subject
@@ -239,9 +148,10 @@ RSpec.shared_examples 'Value Stream Analytics Stages controller' do
 
       context 'pagination' do
         it 'exposes pagination headers' do
-          create_list(:merge_request, 3)
-          stub_const('Gitlab::Analytics::CycleAnalytics::RecordsFetcher::MAX_RECORDS', 2)
-          allow_any_instance_of(Gitlab::Analytics::CycleAnalytics::RecordsFetcher).to receive(:query).and_return(MergeRequest.join_metrics.all)
+          create_list(:cycle_analytics_merge_request_stage_event, 3)
+          stub_const('Gitlab::Analytics::CycleAnalytics::Aggregated::RecordsFetcher::MAX_RECORDS', 2)
+
+          allow_any_instance_of(Gitlab::Analytics::CycleAnalytics::Aggregated::RecordsFetcher).to receive(:query).and_return(Analytics::CycleAnalytics::MergeRequestStageEvent.all)
 
           subject
 
@@ -255,12 +165,22 @@ RSpec.shared_examples 'Value Stream Analytics Stages controller' do
       subject { get :average_duration_chart, params: params }
 
       it 'matches the response schema' do
-        fake_result = [double(MergeRequest, average_duration_in_seconds: 10, date: Time.current.to_date)]
-        expect_any_instance_of(Gitlab::Analytics::CycleAnalytics::DataForDurationChart).to receive(:average_by_day).and_return(fake_result)
+        fake_result = [double(MergeRequest, average_duration_in_seconds: 10, date: params[:created_after])]
+
+        expect_any_instance_of(Gitlab::Analytics::CycleAnalytics::Aggregated::DataForDurationChart).to receive(:average_by_day).and_return(fake_result)
 
         subject
 
         expect(response).to match_response_schema('analytics/cycle_analytics/average_duration_chart', dir: 'ee')
+      end
+
+      it 'fills all dates between the given range' do
+        subject
+
+        expected_dates = (Date.parse(params[:created_after])..Date.parse(params[:created_before])).map(&:to_s)
+        actual_dates = json_response.map { |datapoint| datapoint['date'] }
+
+        expect(actual_dates).to eq(expected_dates)
       end
 
       include_examples 'Value Stream Analytics data endpoint examples'

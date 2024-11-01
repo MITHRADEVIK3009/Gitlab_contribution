@@ -1,60 +1,151 @@
 import { find } from 'lodash';
-import createFlash from '~/flash';
+import { createAlert } from '~/alert';
 import axios from '~/lib/utils/axios_utils';
 import { __ } from '~/locale';
-import AccessDropdown from '~/projects/settings/access_dropdown';
+import { initToggle } from '~/toggles';
+import {
+  REPOSITORY_SETTINGS_LABEL,
+  CHANGED_ALLOWED_TO_MERGE,
+  CHANGED_ALLOWED_TO_PUSH_AND_MERGE,
+  CHANGED_ALLOW_FORCE_PUSH,
+  CHANGED_REQUIRE_CODEOWNER_APPROVAL,
+} from 'ee_else_ce/projects/settings/branch_rules/tracking/constants';
+import { InternalEvents } from '~/tracking';
+import { initAccessDropdown } from '~/projects/settings/init_access_dropdown';
 import { ACCESS_LEVELS, LEVEL_TYPES } from './constants';
+
+const isDropdownDisabled = (dropdown) => {
+  return dropdown?.$options.disabled === '';
+};
 
 export default class ProtectedBranchEdit {
   constructor(options) {
     this.hasLicense = options.hasLicense;
-
-    this.$wraps = {};
+    this.sectionSelector = options.sectionSelector;
     this.hasChanges = false;
     this.$wrap = options.$wrap;
-    this.$allowedToMergeDropdown = this.$wrap.find('.js-allowed-to-merge');
-    this.$allowedToPushDropdown = this.$wrap.find('.js-allowed-to-push');
-    this.$forcePushToggle = this.$wrap.find('.js-force-push-toggle');
-    this.$codeOwnerToggle = this.$wrap.find('.js-code-owner-toggle');
 
-    this.$wraps[ACCESS_LEVELS.MERGE] = this.$allowedToMergeDropdown.closest(
-      `.${ACCESS_LEVELS.MERGE}-container`,
-    );
-    this.$wraps[ACCESS_LEVELS.PUSH] = this.$allowedToPushDropdown.closest(
-      `.${ACCESS_LEVELS.PUSH}-container`,
-    );
+    this.selectedItems = {
+      [ACCESS_LEVELS.PUSH]: [],
+      [ACCESS_LEVELS.MERGE]: [],
+    };
+    this.initDropdowns();
 
-    this.buildDropdowns();
-    this.bindEvents();
+    this.initToggles();
   }
 
-  bindEvents() {
-    this.$forcePushToggle.on('click', this.onForcePushToggleClick.bind(this));
+  initToggles() {
+    const wrap = this.$wrap.get(0);
+
+    const forcePushToggle = initToggle(wrap.querySelector('.js-force-push-toggle'));
+    if (forcePushToggle) {
+      forcePushToggle.$on('change', (value) => {
+        forcePushToggle.isLoading = true;
+        forcePushToggle.disabled = true;
+        this.updateProtectedBranch(
+          {
+            allow_force_push: value,
+          },
+          () => {
+            InternalEvents.trackEvent(CHANGED_ALLOW_FORCE_PUSH, {
+              label: REPOSITORY_SETTINGS_LABEL,
+            });
+            forcePushToggle.isLoading = false;
+            forcePushToggle.disabled = false;
+          },
+        );
+      });
+    }
+
     if (this.hasLicense) {
-      this.$codeOwnerToggle.on('click', this.onCodeOwnerToggleClick.bind(this));
+      const codeOwnerToggle = initToggle(wrap.querySelector('.js-code-owner-toggle'));
+      if (codeOwnerToggle) {
+        codeOwnerToggle.$on('change', (value) => {
+          codeOwnerToggle.isLoading = true;
+          codeOwnerToggle.disabled = true;
+          this.updateProtectedBranch(
+            {
+              code_owner_approval_required: value,
+            },
+            () => {
+              InternalEvents.trackEvent(CHANGED_REQUIRE_CODEOWNER_APPROVAL, {
+                label: REPOSITORY_SETTINGS_LABEL,
+              });
+              codeOwnerToggle.isLoading = false;
+              codeOwnerToggle.disabled = false;
+            },
+          );
+        });
+      }
     }
   }
 
-  onForcePushToggleClick() {
-    this.$forcePushToggle.toggleClass('is-checked');
-    this.$forcePushToggle.prop('disabled', true);
+  initDropdowns() {
+    // Allowed to Merge dropdown
+    this[`${ACCESS_LEVELS.MERGE}_dropdown`] = this.buildDropdown(
+      'js-allowed-to-merge',
+      ACCESS_LEVELS.MERGE,
+      gon.merge_access_levels,
+      'protected-branch-allowed-to-merge',
+      CHANGED_ALLOWED_TO_MERGE,
+    );
 
-    const formData = {
-      allow_force_push: this.$forcePushToggle.hasClass('is-checked'),
-    };
-
-    this.updateProtectedBranch(formData, () => this.$forcePushToggle.prop('disabled', false));
+    // Allowed to Push dropdown
+    this[`${ACCESS_LEVELS.PUSH}_dropdown`] = this.buildDropdown(
+      'js-allowed-to-push',
+      ACCESS_LEVELS.PUSH,
+      gon.push_access_levels,
+      'protected-branch-allowed-to-push',
+      CHANGED_ALLOWED_TO_PUSH_AND_MERGE,
+    );
   }
 
-  onCodeOwnerToggleClick() {
-    this.$codeOwnerToggle.toggleClass('is-checked');
-    this.$codeOwnerToggle.prop('disabled', true);
+  // eslint-disable-next-line max-params
+  buildDropdown(selector, accessLevel, accessLevelsData, testId, trackingEventName) {
+    const [el] = this.$wrap.find(`.${selector}`);
+    if (!el) return undefined;
 
-    const formData = {
-      code_owner_approval_required: this.$codeOwnerToggle.hasClass('is-checked'),
-    };
+    const projectId = gon.current_project_id;
+    const dropdown = initAccessDropdown(el, {
+      toggleClass: selector,
+      hasLicense: this.hasLicense,
+      searchEnabled: el.dataset.filter !== undefined,
+      showUsers: projectId !== undefined,
+      block: true,
+      accessLevel,
+      accessLevelsData,
+      groupsWithProjectAccess: true,
+      testId,
+      sectionSelector: this.sectionSelector,
+    });
 
-    this.updateProtectedBranch(formData, () => this.$codeOwnerToggle.prop('disabled', false));
+    dropdown.$on('select', (selected) => this.onSelectItems(accessLevel, selected));
+    dropdown.$on('hidden', () => this.onDropdownHide(trackingEventName));
+
+    this.initSelectedItems(dropdown, accessLevel);
+    return dropdown;
+  }
+
+  initSelectedItems(dropdown, accessLevel) {
+    if (isDropdownDisabled(dropdown)) {
+      return;
+    }
+    this.selectedItems[accessLevel] = dropdown.preselected.map((item) => {
+      if (item.type === LEVEL_TYPES.USER) return { id: item.id, user_id: item.user_id };
+      if (item.type === LEVEL_TYPES.ROLE) return { id: item.id, access_level: item.access_level };
+      if (item.type === LEVEL_TYPES.GROUP) return { id: item.id, group_id: item.group_id };
+      return { id: item.id, deploy_key_id: item.deploy_key_id };
+    });
+  }
+
+  onSelectItems(accessLevel, selected) {
+    this.selectedItems[accessLevel] = selected;
+    this.hasChanges = true;
+  }
+
+  onDropdownHide(trackingEventName) {
+    if (!this.hasChanges) return;
+    this.updatePermissions(trackingEventName);
   }
 
   updateProtectedBranch(formData, callback) {
@@ -64,83 +155,32 @@ export default class ProtectedBranchEdit {
       })
       .then(callback)
       .catch(() => {
-        createFlash({ message: __('Failed to update branch!') });
+        createAlert({ message: __('Failed to update branch!') });
       });
   }
 
-  buildDropdowns() {
-    // Allowed to merge dropdown
-    this[`${ACCESS_LEVELS.MERGE}_dropdown`] = new AccessDropdown({
-      accessLevel: ACCESS_LEVELS.MERGE,
-      accessLevelsData: gon.merge_access_levels,
-      $dropdown: this.$allowedToMergeDropdown,
-      onSelect: this.onSelectOption.bind(this),
-      onHide: this.onDropdownHide.bind(this),
-      hasLicense: this.hasLicense,
-    });
-
-    // Allowed to push dropdown
-    this[`${ACCESS_LEVELS.PUSH}_dropdown`] = new AccessDropdown({
-      accessLevel: ACCESS_LEVELS.PUSH,
-      accessLevelsData: gon.push_access_levels,
-      $dropdown: this.$allowedToPushDropdown,
-      onSelect: this.onSelectOption.bind(this),
-      onHide: this.onDropdownHide.bind(this),
-      hasLicense: this.hasLicense,
-    });
-  }
-
-  onSelectOption() {
-    this.hasChanges = true;
-  }
-
-  onDropdownHide() {
-    if (!this.hasChanges) {
-      return;
-    }
-
-    this.hasChanges = true;
-    this.updatePermissions();
-  }
-
-  updatePermissions() {
-    const formData = Object.keys(ACCESS_LEVELS).reduce((acc, level) => {
-      const accessLevelName = ACCESS_LEVELS[level];
-      const inputData = this[`${accessLevelName}_dropdown`].getInputData(accessLevelName);
-      acc[`${accessLevelName}_attributes`] = inputData;
-
+  updatePermissions(trackingEventName) {
+    const formData = Object.values(ACCESS_LEVELS).reduce((acc, level) => {
+      acc[`${level}_attributes`] = this.selectedItems[level];
       return acc;
     }, {});
-
-    axios
-      .patch(this.$wrap.data('url'), {
-        protected_branch: formData,
-      })
-      .then(({ data }) => {
-        this.hasChanges = false;
-
-        Object.keys(ACCESS_LEVELS).forEach((level) => {
-          const accessLevelName = ACCESS_LEVELS[level];
-
-          // The data coming from server will be the new persisted *state* for each dropdown
-          this.setSelectedItemsToDropdown(data[accessLevelName], `${accessLevelName}_dropdown`);
-        });
-        this.$allowedToMergeDropdown.enable();
-        this.$allowedToPushDropdown.enable();
-      })
-      .catch(() => {
-        this.$allowedToMergeDropdown.enable();
-        this.$allowedToPushDropdown.enable();
-        createFlash({ message: __('Failed to update branch!') });
+    this.updateProtectedBranch(formData, ({ data }) => {
+      this.hasChanges = false;
+      InternalEvents.trackEvent(trackingEventName, {
+        label: REPOSITORY_SETTINGS_LABEL,
       });
+      Object.values(ACCESS_LEVELS).forEach((level) => {
+        this.setSelectedItemsToDropdown(data[level], level);
+      });
+    });
   }
 
-  setSelectedItemsToDropdown(items = [], dropdownName) {
+  setSelectedItemsToDropdown(items = [], accessLevel) {
     const itemsToAdd = items.map((currentItem) => {
       if (currentItem.user_id) {
         // Do this only for users for now
         // get the current data for selected items
-        const selectedItems = this[dropdownName].getSelectedItems();
+        const selectedItems = this.selectedItems[accessLevel];
         const currentSelectedItem = find(selectedItems, {
           user_id: currentItem.user_id,
         });
@@ -154,11 +194,20 @@ export default class ProtectedBranchEdit {
           username: currentSelectedItem.username,
           avatar_url: currentSelectedItem.avatar_url,
         };
-      } else if (currentItem.group_id) {
+      }
+      if (currentItem.group_id) {
         return {
           id: currentItem.id,
           group_id: currentItem.group_id,
           type: LEVEL_TYPES.GROUP,
+          persisted: true,
+        };
+      }
+      if (currentItem.deploy_key_id) {
+        return {
+          id: currentItem.id,
+          deploy_key_id: currentItem.deploy_key_id,
+          type: LEVEL_TYPES.DEPLOY_KEY,
           persisted: true,
         };
       }
@@ -171,6 +220,10 @@ export default class ProtectedBranchEdit {
       };
     });
 
-    this[dropdownName].setSelectedItems(itemsToAdd);
+    const dropdown = this[`${accessLevel}_dropdown`];
+    if (!isDropdownDisabled(dropdown)) {
+      this.selectedItems[accessLevel] = itemsToAdd;
+      dropdown?.setPreselectedItems(itemsToAdd);
+    }
   }
 }

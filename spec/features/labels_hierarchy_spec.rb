@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Labels Hierarchy', :js do
+RSpec.describe 'Labels Hierarchy', :js, feature_category: :team_planning do
   include FilteredSearchHelpers
 
   let!(:user) { create(:user) }
@@ -17,7 +17,6 @@ RSpec.describe 'Labels Hierarchy', :js do
   let!(:project_label_1) { create(:label, project: project_1, title: 'Label_4') }
 
   before do
-    stub_feature_flags(board_new_list: false)
     grandparent.add_owner(user)
 
     sign_in(user)
@@ -28,15 +27,12 @@ RSpec.describe 'Labels Hierarchy', :js do
       [grandparent_group_label, parent_group_label, project_label_1].each do |label|
         page.within('.block.labels') do
           click_on 'Edit'
+
+          wait_for_requests
+
+          click_on label.title
+          click_on 'Close'
         end
-
-        wait_for_requests
-
-        find('a.label-item', text: label.title).click
-        wait_for_requests
-        click_on 'Close'
-
-        wait_for_requests
 
         expect(page).to have_selector('.gl-label', text: label.title)
       end
@@ -46,8 +42,6 @@ RSpec.describe 'Labels Hierarchy', :js do
       page.within('.block.labels') do
         click_on 'Edit'
 
-        wait_for_requests
-
         expect(page).not_to have_text(child_group_label.title)
       end
     end
@@ -56,27 +50,35 @@ RSpec.describe 'Labels Hierarchy', :js do
   shared_examples 'filtering by ancestor labels for projects' do |board = false|
     it 'filters by ancestor labels' do
       [grandparent_group_label, parent_group_label, project_label_1].each do |label|
-        select_label_on_dropdown(label.title)
-
-        wait_for_requests
-
         if board
+          select_label_on_dropdown(label.title)
+
           expect(page).to have_selector('.board-card-title') do |card|
             expect(card).to have_selector('a', text: labeled_issue.title)
           end
         else
+          within_testid('filtered-search-input') do
+            click_filtered_search_bar
+            click_on 'Label'
+            click_on 'is ='
+            click_on label.title
+            send_keys :enter
+          end
+
           expect_issues_list_count(1)
-          expect(page).to have_selector('span.issue-title-text', text: labeled_issue.title)
+          expect(page).to have_selector('.issue-title', text: labeled_issue.title)
         end
       end
     end
 
     it 'does not filter by descendant group labels' do
-      filtered_search.set("label=")
+      if board
+        filtered_search.set("label=")
+      else
+        select_tokens 'Label', '='
+      end
 
-      wait_for_requests
-
-      expect(page).not_to have_selector('.btn-link', text: child_group_label.title)
+      expect(page).not_to have_link child_group_label.title
     end
   end
 
@@ -95,11 +97,9 @@ RSpec.describe 'Labels Hierarchy', :js do
 
     it 'filters by ancestors and current group labels' do
       [grandparent_group_label, parent_group_label].each do |label|
-        select_label_on_dropdown(label.title)
-
-        wait_for_requests
-
         if board
+          select_label_on_dropdown(label.title)
+
           expect(page).to have_selector('.board-card-title') do |card|
             expect(card).to have_selector('a', text: labeled_issue.title)
           end
@@ -108,20 +108,26 @@ RSpec.describe 'Labels Hierarchy', :js do
             expect(card).to have_selector('a', text: labeled_issue_2.title)
           end
         else
+          within_testid('filtered-search-input') do
+            click_filtered_search_bar
+            click_on 'Label'
+            click_on 'is ='
+            click_on label.title
+            send_keys :enter
+          end
+
           expect_issues_list_count(3)
-          expect(page).to have_selector('span.issue-title-text', text: labeled_issue.title)
-          expect(page).to have_selector('span.issue-title-text', text: labeled_issue_2.title)
-          expect(page).to have_selector('span.issue-title-text', text: labeled_issue_3.title)
+          expect(page).to have_selector('.issue-title', text: labeled_issue.title)
+          expect(page).to have_selector('.issue-title', text: labeled_issue_2.title)
+          expect(page).to have_selector('.issue-title', text: labeled_issue_3.title)
         end
       end
     end
 
     it 'filters by descendant group labels' do
-      wait_for_requests
-
-      select_label_on_dropdown(group_label_3.title)
-
       if board
+        select_label_on_dropdown(group_label_3.title)
+
         expect(page).to have_selector('.board-card-title') do |card|
           expect(card).not_to have_selector('a', text: labeled_issue_2.title)
         end
@@ -130,17 +136,23 @@ RSpec.describe 'Labels Hierarchy', :js do
           expect(card).to have_selector('a', text: labeled_issue_3.title)
         end
       else
+        select_tokens 'Label', '=', group_label_3.title, submit: true
+
         expect_issues_list_count(1)
-        expect(page).to have_selector('span.issue-title-text', text: labeled_issue_3.title)
+        expect(page).to have_selector('.issue-title', text: labeled_issue_3.title)
       end
     end
 
     it 'does not filter by descendant group project labels' do
-      filtered_search.set("label=")
+      if board
+        filtered_search.set("label=")
 
-      wait_for_requests
+        expect(page).not_to have_selector('.btn-link', text: project_label_3.title)
+      else
+        select_tokens 'Label', '='
 
-      expect(page).not_to have_selector('.btn-link', text: project_label_3.title)
+        expect(page).not_to have_link project_label_3.title
+      end
     end
   end
 
@@ -153,16 +165,22 @@ RSpec.describe 'Labels Hierarchy', :js do
       fill_in 'issue_title', with: 'new created issue'
       fill_in 'issue_description', with: 'new issue description'
 
-      find(".js-label-select").click
-      wait_for_requests
+      click_button _('Select label')
 
-      find('a.label-item', text: grandparent_group_label.title).click
-      find('a.label-item', text: parent_group_label.title).click
-      find('a.label-item', text: project_label_1.title).click
+      wait_for_all_requests
 
-      find('.btn-confirm').click
+      within_testid('sidebar-labels') do
+        click_button grandparent_group_label.title
+        click_button parent_group_label.title
+        click_button project_label_1.title
+        click_button _('Close')
 
-      expect(page.find('.issue-details h2.title')).to have_content('new created issue')
+        wait_for_requests
+      end
+
+      click_button 'Create issue'
+
+      expect(page.find('.issue-details h1.title')).to have_content('new created issue')
       expect(page).to have_selector('span.gl-label-text', text: grandparent_group_label.title)
       expect(page).to have_selector('span.gl-label-text', text: parent_group_label.title)
       expect(page).to have_selector('span.gl-label-text', text: project_label_1.title)
@@ -177,76 +195,6 @@ RSpec.describe 'Labels Hierarchy', :js do
         project_1.add_developer(user)
 
         visit project_issue_path(project_1, issue)
-      end
-
-      it_behaves_like 'assigning labels from sidebar'
-    end
-
-    context 'on project board issue sidebar' do
-      let(:board) { create(:board, project: project_1) }
-
-      before do
-        project_1.add_developer(user)
-
-        visit project_board_path(project_1, board)
-
-        wait_for_requests
-
-        find('.board-card').click
-      end
-
-      it_behaves_like 'assigning labels from sidebar'
-    end
-
-    context 'on group board issue sidebar' do
-      let(:board) { create(:board, group: parent) }
-
-      before do
-        parent.add_developer(user)
-
-        visit group_board_path(parent, board)
-
-        wait_for_requests
-
-        find('.board-card').click
-      end
-
-      it_behaves_like 'assigning labels from sidebar'
-    end
-  end
-
-  context 'issuable sidebar when graphql_board_lists FF disabled' do
-    let!(:issue) { create(:issue, project: project_1) }
-
-    before do
-      stub_feature_flags(graphql_board_lists: false)
-    end
-
-    context 'on project board issue sidebar' do
-      before do
-        project_1.add_developer(user)
-        board = create(:board, project: project_1)
-
-        visit project_board_path(project_1, board)
-
-        wait_for_requests
-
-        find('.board-card').click
-      end
-
-      it_behaves_like 'assigning labels from sidebar'
-    end
-
-    context 'on group board issue sidebar' do
-      before do
-        parent.add_developer(user)
-        board = create(:board, group: parent)
-
-        visit group_board_path(parent, board)
-
-        wait_for_requests
-
-        find('.board-card').click
       end
 
       it_behaves_like 'assigning labels from sidebar'
@@ -267,11 +215,9 @@ RSpec.describe 'Labels Hierarchy', :js do
       it_behaves_like 'filtering by ancestor labels for projects'
 
       it 'does not filter by descendant group labels' do
-        filtered_search.set("label=")
+        select_tokens 'Label', '='
 
-        wait_for_requests
-
-        expect(page).not_to have_selector('.btn-link', text: child_group_label.title)
+        expect(page).not_to have_link child_group_label.title
       end
     end
 
@@ -281,114 +227,6 @@ RSpec.describe 'Labels Hierarchy', :js do
       end
 
       it_behaves_like 'filtering by ancestor labels for groups'
-    end
-
-    context 'on project boards filter' do
-      let(:board) { create(:board, project: project_1) }
-
-      before do
-        project_1.add_developer(user)
-
-        visit project_board_path(project_1, board)
-      end
-
-      it_behaves_like 'filtering by ancestor labels for projects', true
-    end
-
-    context 'on group boards filter' do
-      let(:board) { create(:board, group: parent) }
-
-      before do
-        parent.add_developer(user)
-
-        visit group_board_path(parent, board)
-      end
-
-      it_behaves_like 'filtering by ancestor labels for groups', true
-    end
-  end
-
-  context 'creating boards lists' do
-    before do
-      stub_feature_flags(board_new_list: false)
-    end
-
-    context 'on project boards' do
-      let(:board) { create(:board, project: project_1) }
-
-      before do
-        project_1.add_developer(user)
-        visit project_board_path(project_1, board)
-        find('.js-new-board-list').click
-        wait_for_requests
-      end
-
-      it 'creates lists from all ancestor labels' do
-        [grandparent_group_label, parent_group_label, project_label_1].each do |label|
-          find('a', text: label.title).click
-        end
-
-        wait_for_requests
-
-        expect(page).to have_selector('.board-title-text', text: grandparent_group_label.title)
-        expect(page).to have_selector('.board-title-text', text: parent_group_label.title)
-        expect(page).to have_selector('.board-title-text', text: project_label_1.title)
-      end
-    end
-
-    context 'on group boards' do
-      let(:board) { create(:board, group: parent) }
-
-      before do
-        parent.add_developer(user)
-        visit group_board_path(parent, board)
-        find('.js-new-board-list').click
-        wait_for_requests
-      end
-
-      context 'when graphql_board_lists FF enabled' do
-        it 'creates lists from all ancestor group labels' do
-          [grandparent_group_label, parent_group_label].each do |label|
-            find('a', text: label.title).click
-          end
-
-          wait_for_requests
-
-          expect(page).to have_selector('.board-title-text', text: grandparent_group_label.title)
-          expect(page).to have_selector('.board-title-text', text: parent_group_label.title)
-        end
-
-        it 'does not create lists from descendant groups' do
-          expect(page).not_to have_selector('a', text: child_group_label.title)
-        end
-      end
-    end
-
-    context 'when graphql_board_lists FF disabled' do
-      let(:board) { create(:board, group: parent) }
-
-      before do
-        stub_feature_flags(graphql_board_lists: false)
-        parent.add_developer(user)
-        visit group_board_path(parent, board)
-        find('.js-new-board-list').click
-        wait_for_requests
-      end
-
-      it 'creates lists from all ancestor group labels' do
-        [grandparent_group_label, parent_group_label].each do |label|
-          find('a', text: label.title).click
-        end
-
-        wait_for_requests
-
-        expect(page).to have_selector('.board-title-text', text: grandparent_group_label.title)
-        expect(page).to have_selector('.board-title-text', text: parent_group_label.title)
-      end
-
-      it 'does not create lists from descendant groups' do
-        expect(page).not_to have_selector('a', text: child_group_label.title)
-      end
     end
   end
 end

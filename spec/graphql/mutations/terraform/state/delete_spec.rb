@@ -3,13 +3,15 @@
 require 'spec_helper'
 
 RSpec.describe Mutations::Terraform::State::Delete do
-  let_it_be(:user) { create(:user) }
+  include GraphqlHelpers
+
+  let_it_be(:current_user) { create(:user) }
   let_it_be(:state) { create(:terraform_state) }
 
   let(:mutation) do
     described_class.new(
       object: double,
-      context: { current_user: user },
+      context: query_context,
       field: double
     )
   end
@@ -31,20 +33,21 @@ RSpec.describe Mutations::Terraform::State::Delete do
 
     context 'user has permission' do
       before do
-        state.project.add_maintainer(user)
+        state.project.add_maintainer(current_user)
       end
 
-      it 'deletes the state', :aggregate_failures do
-        expect do
-          expect(subject).to eq(errors: [])
-        end.to change { ::Terraform::State.count }.by(-1)
+      it 'schedules the state for deletion', :aggregate_failures do
+        expect_next_instance_of(Terraform::States::TriggerDestroyService, state,
+          current_user: current_user) do |service|
+          expect(service).to receive(:execute).once.and_return(ServiceResponse.success)
+        end
 
-        expect { state.reload }.to raise_error(ActiveRecord::RecordNotFound)
+        subject
       end
     end
 
     context 'with invalid params' do
-      let(:global_id) { user.to_global_id }
+      let(:global_id) { current_user.to_global_id }
 
       it 'raises an error', :aggregate_failures do
         expect { subject }.to raise_error(Gitlab::Graphql::Errors::ResourceNotAvailable)

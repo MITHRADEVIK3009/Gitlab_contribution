@@ -189,14 +189,14 @@ RSpec.describe Gitlab::Diff::LinesUnfolder do
 
   let(:diff) do
     Gitlab::Git::Diff.new({ diff: raw_diff,
-                          new_path: "build-aux/flatpak/org.gnome.Nautilus.json",
-                          old_path: "build-aux/flatpak/org.gnome.Nautilus.json",
-                          a_mode: "100644",
-                          b_mode: "100644",
-                          new_file: false,
-                          renamed_file: false,
-                          deleted_file: false,
-                          too_large: false })
+                            new_path: "build-aux/flatpak/org.gnome.Nautilus.json",
+                            old_path: "build-aux/flatpak/org.gnome.Nautilus.json",
+                            a_mode: "100644",
+                            b_mode: "100644",
+                            new_file: false,
+                            renamed_file: false,
+                            deleted_file: false,
+                            too_large: false })
   end
 
   let(:diff_file) do
@@ -213,6 +213,16 @@ RSpec.describe Gitlab::Diff::LinesUnfolder do
   context 'position requires a middle expansion and new match lines' do
     let(:position) do
       build(:text_diff_position, old_line: 43, new_line: 40)
+    end
+
+    context 'old_line is an invalid number' do
+      let(:position) do
+        build(:text_diff_position, old_line: "foo", new_line: 40)
+      end
+
+      it 'fails gracefully' do
+        expect(subject.unfolded_diff_lines).to be_nil
+      end
     end
 
     context 'blob lines' do

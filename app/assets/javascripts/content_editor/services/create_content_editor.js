@@ -1,46 +1,18 @@
 import { Editor } from '@tiptap/vue-2';
-import { isFunction } from 'lodash';
+import { isFunction, flatMap } from 'lodash';
+import eventHubFactory from '~/helpers/event_hub_factory';
 import { PROVIDE_SERIALIZER_OR_RENDERER_ERROR } from '../constants';
-import * as Blockquote from '../extensions/blockquote';
-import * as Bold from '../extensions/bold';
-import * as BulletList from '../extensions/bullet_list';
-import * as Code from '../extensions/code';
-import * as CodeBlockHighlight from '../extensions/code_block_highlight';
-import * as Document from '../extensions/document';
-import * as Dropcursor from '../extensions/dropcursor';
-import * as Gapcursor from '../extensions/gapcursor';
-import * as HardBreak from '../extensions/hard_break';
-import * as Heading from '../extensions/heading';
-import * as History from '../extensions/history';
-import * as HorizontalRule from '../extensions/horizontal_rule';
-import * as Image from '../extensions/image';
-import * as Italic from '../extensions/italic';
-import * as Link from '../extensions/link';
-import * as ListItem from '../extensions/list_item';
-import * as OrderedList from '../extensions/ordered_list';
-import * as Paragraph from '../extensions/paragraph';
-import * as Strike from '../extensions/strike';
-import * as Table from '../extensions/table';
-import * as TableCell from '../extensions/table_cell';
-import * as TableHeader from '../extensions/table_header';
-import * as TableRow from '../extensions/table_row';
-import * as Text from '../extensions/text';
-import buildSerializerConfig from './build_serializer_config';
+import * as builtInExtensions from '../extensions';
 import { ContentEditor } from './content_editor';
-import createMarkdownSerializer from './markdown_serializer';
+import MarkdownSerializer from './markdown_serializer';
+import createGlApiMarkdownDeserializer from './gl_api_markdown_deserializer';
+import AssetResolver from './asset_resolver';
 import trackInputRulesAndShortcuts from './track_input_rules_and_shortcuts';
-
-const collectTiptapExtensions = (extensions = []) =>
-  extensions.map(({ tiptapExtension }) => tiptapExtension);
+import AutocompleteHelper from './autocomplete_helper';
 
 const createTiptapEditor = ({ extensions = [], ...options } = {}) =>
   new Editor({
     extensions: [...extensions],
-    editorProps: {
-      attributes: {
-        class: 'gl-outline-0!',
-      },
-    },
     ...options,
   });
 
@@ -48,44 +20,59 @@ export const createContentEditor = ({
   renderMarkdown,
   uploadsPath,
   extensions = [],
+  serializerConfig = { marks: {}, nodes: {} },
   tiptapOptions,
+  drawioEnabled = false,
+  enableAutocomplete,
+  autocompleteDataSources = {},
+  sidebarMediator = {},
+  codeSuggestionsConfig = {},
 } = {}) => {
   if (!isFunction(renderMarkdown)) {
     throw new Error(PROVIDE_SERIALIZER_OR_RENDERER_ERROR);
   }
 
-  const builtInContentEditorExtensions = [
-    Blockquote,
-    Bold,
-    BulletList,
-    Code,
-    CodeBlockHighlight,
-    Document,
-    Dropcursor,
-    Gapcursor,
-    HardBreak,
-    Heading,
-    History,
-    HorizontalRule,
-    Image.configure({ uploadsPath, renderMarkdown }),
-    Italic,
-    Link,
-    ListItem,
-    OrderedList,
-    Paragraph,
-    Strike,
-    TableCell,
-    TableHeader,
-    TableRow,
-    Table,
-    Text,
-  ];
+  const eventHub = eventHubFactory();
+  const assetResolver = new AssetResolver({ renderMarkdown });
+  const serializer = new MarkdownSerializer({ serializerConfig });
+  const autocompleteHelper = new AutocompleteHelper({
+    dataSourceUrls: autocompleteDataSources,
+    sidebarMediator,
+  });
+  const deserializer = createGlApiMarkdownDeserializer({
+    render: renderMarkdown,
+  });
+
+  const { Suggestions, DrawioDiagram, ...otherExtensions } = builtInExtensions;
+
+  const builtInContentEditorExtensions = flatMap(otherExtensions).map((ext) =>
+    ext.configure({
+      uploadsPath,
+      renderMarkdown,
+      eventHub,
+      codeSuggestionsConfig,
+      serializer,
+      assetResolver,
+    }),
+  );
 
   const allExtensions = [...builtInContentEditorExtensions, ...extensions];
-  const tiptapExtensions = collectTiptapExtensions(allExtensions).map(trackInputRulesAndShortcuts);
-  const tiptapEditor = createTiptapEditor({ extensions: tiptapExtensions, ...tiptapOptions });
-  const serializerConfig = buildSerializerConfig(allExtensions);
-  const serializer = createMarkdownSerializer({ render: renderMarkdown, serializerConfig });
 
-  return new ContentEditor({ tiptapEditor, serializer });
+  if (enableAutocomplete)
+    allExtensions.push(Suggestions.configure({ autocompleteHelper, serializer }));
+  if (drawioEnabled) allExtensions.push(DrawioDiagram.configure({ uploadsPath, assetResolver }));
+
+  const trackedExtensions = allExtensions.map(trackInputRulesAndShortcuts);
+  const tiptapEditor = createTiptapEditor({ extensions: trackedExtensions, ...tiptapOptions });
+
+  return new ContentEditor({
+    tiptapEditor,
+    serializer,
+    eventHub,
+    deserializer,
+    assetResolver,
+    drawioEnabled,
+    codeSuggestionsConfig,
+    autocompleteHelper,
+  });
 };

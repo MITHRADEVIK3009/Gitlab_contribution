@@ -1,12 +1,14 @@
 /* https://github.com/richleland/pygments-css/blob/master/monokai.css */
 
 @import '../common';
+@import 'highlight.js/styles/base16/monokai';
 
 /*
 * Monokai Colors
 */
 $monokai-bg: #272822;
 $monokai-border: #555;
+$monokai-code-mark: #113953;
 $monokai-text-color: #f8f8f2;
 $monokai-line-num-color: rgba(255, 255, 255, 0.3);
 $monokai-line-num-color-new: #707565;
@@ -15,7 +17,6 @@ $monokai-line-empty-bg: #49483e;
 $monokai-line-empty-border: darken($monokai-line-empty-bg, 15%);
 $monokai-diff-border: #808080;
 $monokai-highlight-bg: #ffe792;
-$monokai-over-bg: #9f9ab5;
 $monokai-expanded-bg: #3e3e3e;
 $monokai-coverage: #a6e22e;
 $monokai-no-coverage: #fd971f;
@@ -39,6 +40,7 @@ $monokai-cm: #75715e;
 $monokai-cp: #75715e;
 $monokai-c1: #75715e;
 $monokai-cs: #75715e;
+$monokai-cd: #75715e;
 $monokai-kc: #66d9ef;
 $monokai-kd: #66d9ef;
 $monokai-kn: #f92672;
@@ -89,20 +91,63 @@ $monokai-gd: #f92672;
 $monokai-gi: #a6e22e;
 $monokai-gh: #75715e;
 
+:root {
+  --default-diff-color-deletion: #c87872;
+  --default-diff-color-addition: #678528;
+}
+
 .code.monokai {
+  // Highlight.js theme overrides (https://gitlab.com/gitlab-org/gitlab/-/issues/365167)
+  // We should be able to remove the overrides once the upstream issue is fixed (https://github.com/sourcegraph/sourcegraph/issues/23251)
+  @include hljs-override('string', $monokai-s);
+  @include hljs-override('attr', $monokai-na);
+  @include hljs-override('attribute', $monokai-n);
+  @include hljs-override('selector-tag', $monokai-nt);
+  @include hljs-override('keyword', $monokai-k);
+  @include hljs-override('variable', $monokai-nv);
+  @include hljs-override('variable\\.language_', $monokai-k);
+  @include hljs-override('title', $monokai-nf);
+  @include hljs-override('name', $monokai-k);
+  @include hljs-override('tag', $monokai-nt);
+  @include hljs-override('type', $monokai-nc);
+  @include hljs-override('number', $monokai-mf);
+  @include hljs-override('literal', $monokai-kc);
+  @include hljs-override('built_in', $monokai-n);
+  @include hljs-override('section', $monokai-gh);
+  @include hljs-override('bullet', $monokai-n);
+  @include hljs-override('subst', $monokai-p);
+  @include hljs-override('symbol', $monokai-ss);
+  @include hljs-override('title\\.class_\\.inherited__', $monokai-no);
+  @include hljs-override('title\\.class\\.inherited', $monokai-no);
+  @include hljs-override('title\\.class', $monokai-nc);
+  @include hljs-override('title\\.function', $monokai-nf);
+  @include hljs-override('variable\\.constant', $monokai-no);
+  @include hljs-override('variable\\.language', $monokai-nb);
+  @include hljs-override('params', $monokai-nb);
+
   // Line numbers
-  .file-line-num {
-    @include line-number-link($monokai-line-num-color);
+  .file-line-blame {
+    @include line-link($white, 'git');
+  }
+
+  .line-links {
+    @include line-hover-bg($monokai-bg);
   }
 
   .line-numbers,
-  .diff-line-num {
+  .diff-line-num,
+  .code-search-line {
     background-color: $monokai-bg;
   }
 
   .diff-line-num,
   .diff-line-num a {
     color: $monokai-line-num-color;
+  }
+
+  .diff-grid-row.line_holder.diff-tr .diff-td.commented:not(.hll) {
+    --highlight-border-color: #{$blue-600};
+    background-color: $blue-900;
   }
 
   // Code itself
@@ -118,8 +163,8 @@ $monokai-gh: #75715e;
     color: $monokai-text-color;
   }
 
-  .line_expansion {
-    @include diff-expansion($monokai-bg, $monokai-border, $monokai-k);
+  .diff-line-expand-button {
+    @include diff-expansion($gray-600, $gray-200, $gray-300, $white);
   }
 
   // Diff line
@@ -130,15 +175,21 @@ $monokai-gh: #75715e;
       @include dark-diff-match-line;
     }
 
-    .diff-td.diff-line-num.hll:not(.empty-cell),
-    .diff-td.line-coverage.hll:not(.empty-cell),
-    .diff-td.line-codequality.hll:not(.empty-cell),
-    .diff-td.line_content.hll:not(.empty-cell),
-    td.diff-line-num.hll:not(.empty-cell),
-    td.line-coverage.hll:not(.empty-cell),
-    td.line_content.hll:not(.empty-cell) {
-      background-color: $monokai-line-empty-bg;
-      border-color: $monokai-line-empty-border;
+    &.diff-grid-row {
+      --diff-expansion-background-color: #{$gray-600};
+
+      @include dark-diff-expansion-line;
+    }
+
+    .diff-td.diff-line-num.hll,
+    .diff-td.line-coverage.hll,
+    .diff-td.line-inline-findings.hll,
+    .diff-td.line_content.hll,
+    td.diff-line-num.hll,
+    td.line-coverage.hll,
+    td.line_content.hll {
+      --highlight-border-color: #{$orange-500};
+      background-color: $orange-800;
     }
 
     .line-coverage {
@@ -147,8 +198,12 @@ $monokai-gh: #75715e;
 
     .diff-line-num.new,
     .line-coverage.new,
-    .line-codequality.new,
-    .line_content.new {
+    .line-inline-findings.new,
+    .line_content.new,
+    .diff-line-num.new-nomappinginraw,
+    .line-coverage.new-nomappinginraw,
+    .line-inline-findings.new-nomappinginraw,
+    .line_content.new-nomappinginraw {
       @include diff-background($monokai-new-bg, $monokai-new-idiff, $monokai-diff-border);
 
       &::before,
@@ -159,8 +214,12 @@ $monokai-gh: #75715e;
 
     .diff-line-num.old,
     .line-coverage.old,
-    .line-codequality.old,
-    .line_content.old {
+    .line-inline-findings.old,
+    .line_content.old,
+    .diff-line-num.old-nomappinginraw,
+    .line-coverage.old-nomappinginraw,
+    .line-inline-findings.old-nomappinginraw,
+    .line_content.old-nomappinginraw {
       @include diff-background($monokai-old-bg, $monokai-old-idiff, $monokai-diff-border);
 
       &::before,
@@ -169,17 +228,18 @@ $monokai-gh: #75715e;
       }
     }
 
-    .diff-grid-left:hover,
-    .diff-grid-right:hover {
+    &:not(.match) .diff-grid-left:hover,
+    &:not(.match) .diff-grid-right:hover,
+    &.code-search-line:hover {
       .diff-line-num:not(.empty-cell) {
-        @include line-number-hover($monokai-over-bg);
+        @include line-number-hover-dark;
       }
     }
 
     .diff-line-num {
       &.is-over,
       &.hll:not(.empty-cell).is-over {
-        @include line-number-hover($monokai-over-bg);
+        @include line-number-hover-dark;
       }
     }
 
@@ -213,6 +273,29 @@ $monokai-gh: #75715e;
     background-color: $monokai-hll !important;
   }
 
+  // mark lines via mark_multiple_lines
+  pre.monokai code {
+    .selected-inline-section-marker {
+      background: $monokai-code-mark !important;
+    }
+
+    .inline-section-marker {
+      background: $monokai-hll;
+    }
+  }
+
+  .file-holder div.code.monokai {
+    .selected-inline-number-mark {
+      color: $gray-200;
+    }
+
+    .unselected-inline-number-mark {
+      color: $gray-600;
+    }
+  }
+
+
+
   // Search result highlight
   span.highlight_word {
     background-color: $monokai-highlight-bg !important;
@@ -239,6 +322,7 @@ $monokai-gh: #75715e;
   .cp { color: $monokai-cp; } /* Comment.Preproc */
   .c1 { color: $monokai-c1; } /* Comment.Single */
   .cs { color: $monokai-cs; } /* Comment.Special */
+  .cd { color: $monokai-cd; } /* Comment.Doc */
   .ge { font-style: italic; } /* Generic.Emph */
   .gs { font-weight: $gl-font-weight-bold; } /* Generic.Strong */
   .kc { color: $monokai-kc; } /* Keyword.Constant */

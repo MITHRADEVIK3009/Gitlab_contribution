@@ -2,7 +2,7 @@
 
 require "spec_helper"
 
-RSpec.describe 'Project wikis' do
+RSpec.describe 'Project wikis', :js, feature_category: :wiki do
   let_it_be(:user) { create(:user) }
 
   let(:wiki) { create(:project_wiki, user: user, project: project) }
@@ -16,6 +16,7 @@ RSpec.describe 'Project wikis' do
   it_behaves_like 'User views AsciiDoc page with includes'
   it_behaves_like 'User views a wiki page'
   it_behaves_like 'User views wiki pages'
+  it_behaves_like 'User views wiki templates'
   it_behaves_like 'User views wiki sidebar'
   it_behaves_like 'User views Git access wiki page'
 end

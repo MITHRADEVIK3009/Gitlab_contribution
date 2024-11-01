@@ -17,13 +17,14 @@ module Gitlab
             #
             pipeline.stages = @command.pipeline_seed.stages
 
-            if stage_names.empty?
-              return error('No stages / jobs for this pipeline.')
+            if no_pipeline_to_create?
+              return error(
+                ::Ci::Pipeline.rules_failure_message,
+                failure_reason: :filtered_by_rules
+              )
             end
 
-            if pipeline.invalid?
-              return error('Failed to build the pipeline!')
-            end
+            return error('Failed to build the pipeline!') if pipeline.invalid?
 
             raise Populate::PopulateError if pipeline.persisted?
           end
@@ -33,6 +34,12 @@ module Gitlab
           end
 
           private
+
+          def no_pipeline_to_create?
+            # If there are security policy pipelines,
+            # they will be merged onto the pipeline in PipelineExecutionPolicies::MergeJobs
+            stage_names.empty? && @command.execution_policy_pipelines.blank?
+          end
 
           def stage_names
             # We filter out `.pre/.post` stages, as they alone are not considered

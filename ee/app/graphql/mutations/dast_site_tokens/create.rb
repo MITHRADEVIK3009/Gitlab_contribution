@@ -3,37 +3,37 @@
 module Mutations
   module DastSiteTokens
     class Create < BaseMutation
-      include FindsProject
-
       graphql_name 'DastSiteTokenCreate'
 
-      field :id, ::Types::GlobalIDType[::DastSiteToken],
-            null: true,
-            description: 'ID of the site token.'
+      include FindsProject
 
-      field :token, GraphQL::STRING_TYPE,
-            null: true,
-            description: 'Token string.'
+      field :id, ::Types::GlobalIDType[::DastSiteToken],
+        null: true,
+        description: 'ID of the site token.'
+
+      field :token, GraphQL::Types::String,
+        null: true,
+        description: 'Token string.'
 
       field :status, Types::DastSiteProfileValidationStatusEnum,
-            null: true,
-            description: 'The current validation status of the target.'
+        null: true,
+        description: 'Current validation status of the target.'
 
-      argument :full_path, GraphQL::ID_TYPE,
-               required: true,
-               description: 'The project the site token belongs to.'
+      argument :full_path, GraphQL::Types::ID,
+        required: true,
+        description: 'Project the site token belongs to.'
 
-      argument :target_url, GraphQL::STRING_TYPE,
-               required: false,
-               description: 'The URL of the target to be validated.'
+      argument :target_url, GraphQL::Types::String,
+        required: false,
+        description: 'URL of the target to be validated.'
 
       authorize :create_on_demand_dast_scan
 
       def resolve(full_path:, target_url:)
         project = authorized_find!(full_path)
 
-        response = ::DastSiteTokens::CreateService.new(
-          container: project,
+        response = ::AppSec::Dast::SiteTokens::FindOrCreateService.new(
+          project: project,
           params: { target_url: target_url }
         ).execute
 

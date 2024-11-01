@@ -1,4 +1,4 @@
-import { ChildState } from 'ee/related_items_tree/constants';
+import { STATUS_CLOSED, STATUS_OPEN } from '~/issues/constants';
 import { TEST_HOST } from 'spec/test_constants';
 
 export const mockInitialConfig = {
@@ -9,11 +9,15 @@ export const mockInitialConfig = {
   autoCompleteIssues: false,
   userSignedIn: true,
   allowSubEpics: true,
+  isShowingLabels: false,
+  epicsWebUrl: `${TEST_HOST}/groups/gitlab-org/-/epics`,
+  issuesWebUrl: `${TEST_HOST}/groups/gitlab-org/-/issues`,
 };
 
 export const mockParentItem = {
   id: 'gid://gitlab/Epic/42',
   iid: 1,
+  numericalId: 1,
   fullPath: 'gitlab-org',
   groupName: 'GitLab Org',
   title: 'Some sample epic',
@@ -22,8 +26,9 @@ export const mockParentItem = {
   hasChildren: true,
   hasIssues: true,
   userPermissions: {
-    adminEpic: true,
+    canAdmin: true,
     createEpic: true,
+    canAdminRelation: true,
   },
   descendantCounts: {
     openedEpics: 1,
@@ -36,6 +41,16 @@ export const mockParentItem = {
     issuesAtRisk: 0,
     issuesNeedingAttention: 1,
   },
+  labels: {
+    nodes: [
+      {
+        color: '#ff0000',
+        description: 'Mock Label',
+        textColor: '#ffffff',
+        title: 'Label',
+      },
+    ],
+  },
 };
 
 export const mockParentItem2 = {
@@ -46,8 +61,9 @@ export const mockParentItem2 = {
   reference: 'gitlab-org&2',
   parentReference: 'gitlab-org&2',
   userPermissions: {
-    adminEpic: true,
+    canAdmin: true,
     createEpic: true,
+    canAdminRelation: true,
   },
   descendantCounts: {
     openedEpics: 1,
@@ -60,13 +76,23 @@ export const mockParentItem2 = {
     issuesAtRisk: 0,
     issuesNeedingAttention: 1,
   },
+  labels: {
+    nodes: [
+      {
+        color: '#ff0000',
+        description: 'Mock Label',
+        textColor: '#ffffff',
+        title: 'Label',
+      },
+    ],
+  },
 };
 
 export const mockEpic1 = {
   id: 'gid://gitlab/Epic/4',
   iid: '4',
   title: 'Quo ea ipsa enim perferendis at omnis officia.',
-  state: ChildState.Open,
+  state: STATUS_OPEN,
   webPath: '/groups/gitlab-org/-/epics/4',
   reference: '&4',
   relationPath: '/groups/gitlab-org/-/epics/1/links/4',
@@ -75,7 +101,7 @@ export const mockEpic1 = {
   hasChildren: true,
   hasIssues: true,
   userPermissions: {
-    adminEpic: true,
+    canAdmin: true,
     createEpic: true,
   },
   group: {
@@ -86,13 +112,23 @@ export const mockEpic1 = {
     issuesNeedingAttention: 0,
     issuesOnTrack: 0,
   },
+  labels: {
+    nodes: [
+      {
+        color: '#ff0000',
+        description: 'Mock Label',
+        textColor: '#ffffff',
+        title: 'Label',
+      },
+    ],
+  },
 };
 
 export const mockEpic2 = {
   id: 'gid://gitlab/Epic/3',
   iid: '3',
   title: 'A nisi mollitia explicabo quam soluta dolor hic.',
-  state: ChildState.Closed,
+  state: STATUS_CLOSED,
   webPath: '/groups/gitlab-org/-/epics/3',
   reference: '&3',
   relationPath: '/groups/gitlab-org/-/epics/1/links/3',
@@ -101,7 +137,7 @@ export const mockEpic2 = {
   hasChildren: false,
   hasIssues: false,
   userPermissions: {
-    adminEpic: true,
+    canAdmin: true,
     createEpic: true,
   },
   group: {
@@ -111,6 +147,16 @@ export const mockEpic2 = {
     issuesAtRisk: 0,
     issuesNeedingAttention: 0,
     issuesOnTrack: 0,
+  },
+  labels: {
+    nodes: [
+      {
+        color: '#ff0000',
+        description: 'Mock Label',
+        textColor: '#ffffff',
+        title: 'Label',
+      },
+    ],
   },
 };
 
@@ -159,12 +205,17 @@ export const mockEpicMeta3 = {
   },
 };
 
+export const mockDefaultProjectForIssueCreation = {
+  id: 'gid://gitlab/Project/1',
+  nameWithNamespace: 'gitlab-org',
+};
+
 export const mockIssue1 = {
   iid: '8',
   epicIssueId: 'gid://gitlab/EpicIssue/3',
   title: 'Nostrum cum mollitia quia recusandae fugit deleniti voluptatem delectus.',
   closedAt: null,
-  state: ChildState.Open,
+  state: STATUS_OPEN,
   createdAt: '2019-02-18T14:06:41Z',
   confidential: true,
   dueDate: '2019-06-14',
@@ -191,6 +242,16 @@ export const mockIssue1 = {
     dueDate: '2019-06-30',
   },
   healthStatus: 'onTrack',
+  labels: {
+    nodes: [
+      {
+        color: '#ff0000',
+        description: 'Mock Label',
+        textColor: '#ffffff',
+        title: 'Label',
+      },
+    ],
+  },
 };
 
 export const mockIssue2 = {
@@ -198,7 +259,7 @@ export const mockIssue2 = {
   epicIssueId: 'gid://gitlab/EpicIssue/4',
   title: 'Dismiss Cipher with no integrity',
   closedAt: null,
-  state: ChildState.Open,
+  state: STATUS_OPEN,
   createdAt: '2019-02-18T14:13:05Z',
   confidential: false,
   dueDate: null,
@@ -211,6 +272,9 @@ export const mockIssue2 = {
   },
   milestone: null,
   healthStatus: 'needsAttention',
+  labels: {
+    nodes: [],
+  },
 };
 
 export const mockClosedIssue = {
@@ -218,7 +282,7 @@ export const mockClosedIssue = {
   epicIssueId: 'gid://gitlab/EpicIssue/5',
   title: 'View closed issues in epic',
   closedAt: null,
-  state: ChildState.Closed,
+  state: STATUS_CLOSED,
   createdAt: '2019-02-18T14:13:05Z',
   confidential: false,
   dueDate: null,
@@ -231,6 +295,9 @@ export const mockClosedIssue = {
   },
   milestone: null,
   healthStatus: 'atRisk',
+  labels: {
+    nodes: [],
+  },
 };
 
 export const mockEpics = [mockEpic1, mockEpic2];
@@ -293,6 +360,7 @@ export const mockQueryResponse = {
           needsAttention: 1,
           onTrack: 1,
         },
+        defaultProjectForIssueCreation: mockDefaultProjectForIssueCreation,
       },
     },
   },
@@ -406,3 +474,19 @@ export const mockMixedFrequentlyUsedProjects = [
     frequency: 3,
   },
 ];
+
+export const mockRoadmapAppData = {
+  epics_path: '/groups/group1/-/epics.json?parent_id=1',
+  group_id: '2',
+  iid: '1',
+  full_path: 'group1',
+  empty_state_illustration: '',
+  new_epic_path: '/groups/group1/-/epics/new',
+  list_epics_path: '/groups/group1/-/epics',
+  epics_docs_path: '/help/user/group/epics/index',
+  preset_type: 'MONTHS',
+  epics_state: 'all',
+  sorted_by: 'start_date_asc',
+  inner_height: '600',
+  child_epics: 'true',
+};

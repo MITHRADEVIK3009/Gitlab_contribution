@@ -9,7 +9,7 @@ RSpec.describe ::Mutations::Boards::EpicBoards::Update do
   let_it_be(:group) { create(:group, :private) }
   let_it_be(:board) { create(:epic_board, group: group) }
 
-  let(:mutation) { described_class.new(object: nil, context: { current_user: current_user }, field: nil) }
+  let(:mutation) { described_class.new(object: nil, context: query_context, field: nil) }
 
   subject { mutation.resolve(id: board.to_global_id) }
 
@@ -23,7 +23,11 @@ RSpec.describe ::Mutations::Boards::EpicBoards::Update do
   context 'field tests' do
     subject { described_class }
 
-    it { is_expected.to have_graphql_arguments(:id, :name, :hideBacklogList, :hideClosedList, :labels, :labelIds) }
+    specify do
+      is_expected.to have_graphql_arguments(
+        :clientMutationId, :id, :name, :hideBacklogList, :hideClosedList, :labels, :labelIds, :displayColors)
+    end
+
     it { is_expected.to have_graphql_fields(:epic_board).at_least }
   end
 
@@ -48,16 +52,6 @@ RSpec.describe ::Mutations::Boards::EpicBoards::Update do
         expect(result[:epic_board].name).to eq('new name')
         expect(result[:epic_board].hide_backlog_list).to be_truthy
       end
-    end
-  end
-
-  describe '#ready?' do
-    it 'raises an error when both labels and label_ids arguments are passed' do
-      label = create(:group_label)
-
-      expect do
-        mutation.ready?(id: board.to_global_id, labels: ['foo'], label_ids: [label.to_global_id.to_s])
-      end.to raise_error(Gitlab::Graphql::Errors::ArgumentError, /one and only one of labels or labelIds is required/)
     end
   end
 end

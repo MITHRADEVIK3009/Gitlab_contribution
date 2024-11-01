@@ -2,10 +2,10 @@
 
 require 'spec_helper'
 
-RSpec.describe MergeRequests::BuildService do
+RSpec.describe MergeRequests::BuildService, feature_category: :code_review_workflow do
   let(:source_project) { project }
   let(:target_project) { project }
-  let(:user) { create(:user) }
+  let_it_be(:user) { create(:user) }
   let(:description) { nil }
   let(:source_branch) { 'feature' }
   let(:target_branch) { 'master' }
@@ -16,18 +16,23 @@ RSpec.describe MergeRequests::BuildService do
   let(:commits) { nil }
 
   let(:service) do
-    described_class.new(project: project, current_user: user,
-                        params: {
-                          description: description,
-                          source_branch: source_branch,
-                          target_branch: target_branch,
-                          source_project: source_project,
-                          target_project: target_project
-                        })
+    described_class.new(
+      project: project,
+      current_user: user,
+      params: {
+        description: description,
+        source_branch: source_branch,
+        target_branch: target_branch,
+        source_project: source_project,
+        target_project: target_project
+      }
+    )
   end
 
   before do
     allow(service).to receive(:branches_valid?) { true }
+
+    project.add_developer(user)
   end
 
   context 'project default template configured' do
@@ -69,6 +74,15 @@ RSpec.describe MergeRequests::BuildService do
         end
       end
 
+      context 'a Default.md file exists in the repository' do
+        let(:files) { { '.gitlab/merge_request_templates/Default.md' => 'Default template contents' } }
+        let(:project) { create(:project, :repository, :custom_repo, merge_requests_template: template, files: files) }
+
+        it 'prefers the project default template' do
+          expect(merge_request.description).to eq(template)
+        end
+      end
+
       context 'when MR is set to close an issue' do
         let(:issue) { create(:issue, project: project) }
 
@@ -93,6 +107,45 @@ RSpec.describe MergeRequests::BuildService do
         it 'appends closing reference once' do
           expect(merge_request.description).to eq(template + "\n\nCloses ##{issue.iid}")
         end
+      end
+    end
+  end
+
+  describe 'target branch rules' do
+    let_it_be(:project) { create(:project, :repository) }
+    let(:target_branch) { nil }
+
+    before_all do
+      project.add_owner(user)
+
+      create(:target_branch_rule, project: project, name: 'feature', target_branch: 'other-branch')
+    end
+
+    context 'with target branch from params' do
+      let(:target_branch) { 'master' }
+
+      it 'does not use target branch rule' do
+        expect(merge_request.target_branch).to eq('master')
+      end
+    end
+
+    context 'when project does not have licensed feature' do
+      before do
+        stub_licensed_features(target_branch_rules: false)
+      end
+
+      it 'does not use target branch rule' do
+        expect(merge_request.target_branch).to eq('master')
+      end
+    end
+
+    context 'when project has licensed feature' do
+      before do
+        stub_licensed_features(target_branch_rules: true)
+      end
+
+      it 'sets target branch from target branch rule' do
+        expect(merge_request.target_branch).to eq('other-branch')
       end
     end
   end

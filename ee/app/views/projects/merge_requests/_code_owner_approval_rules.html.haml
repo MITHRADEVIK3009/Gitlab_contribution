@@ -6,21 +6,21 @@
   %strong= _('Code owner approval is required')
   %p
     = _('At least one approval from a code owner is required to change files matching the respective CODEOWNER rules.')
-    = link_to(_('Read more'), help_page_path('user/project/protected_branches.md', anchor: 'require-code-owner-approval-on-a-protected-branch'))
+    = link_to(_('Read more'), help_page_path('user/project/repository/branches/protected.md', anchor: 'require-code-owner-approval-on-a-protected-branch'))
 
   .border-bottom
     %table.table.m-0
       %thead.thead-white.text-nowrap
-        %tr.d-none.d-sm-table-row
+        %tr.gl-hidden.sm:gl-table-row
           %th.w-25= s_('CodeOwner|Pattern')
           %th= _('Members')
-      %tbody{ data: { qa_selector: "approver_list_content" } }
+      %tbody{ data: { testid: "approver-list-content" } }
         - code_owner_rules.each do |code_owner_approval_rule|
-          %tr{ data: { qa_selector: "approver_content" } }
+          %tr{ data: { testid: "approver-content" } }
             %td
-              - if code_owner_approval_rule.section != Gitlab::CodeOwners::Entry::DEFAULT_SECTION
-                %span.text-muted.small.d-block= code_owner_approval_rule.section
+              - if code_owner_approval_rule.section != Gitlab::CodeOwners::Section::DEFAULT
+                %span.text-muted.small.gl-block= code_owner_approval_rule.section
               %span.monospace= code_owner_approval_rule.name
-            %td.d-none.d-sm-table-cell
+            %td.gl-hidden.sm:gl-flex.gl-gap-y-2.gl-flex-wrap
               - code_owner_approval_rule.approvers.each do |approver|
                 = user_avatar(user: approver)

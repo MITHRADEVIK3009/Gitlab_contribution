@@ -77,23 +77,15 @@ module Packages
 
         validates container_type, presence: true
         validates :file_store, presence: true
-
-        validates :file_signature, absence: true
-        validates :signing_keys, absence: true
+        validates :signed_file_store, presence: true
 
         scope :with_container, ->(subject) { where(container_type => subject) }
         scope :with_codename, ->(codename) { where(codename: codename) }
         scope :with_suite, ->(suite) { where(suite: suite) }
         scope :with_codename_or_suite, ->(codename_or_suite) { with_codename(codename_or_suite).or(with_suite(codename_or_suite)) }
 
-        attr_encrypted :signing_keys,
-                       mode: :per_attribute_iv,
-                       key: Settings.attr_encrypted_db_key_base_32,
-                       algorithm: 'aes-256-gcm',
-                       encode: false,
-                       encode_iv: false
-
         mount_file_store_uploader Packages::Debian::DistributionReleaseFileUploader
+        mount_file_store_uploader Packages::Debian::DistributionReleaseFileUploader, file_field: :signed_file
 
         def component_names
           components.pluck(:name).sort
@@ -103,17 +95,12 @@ module Packages
           architectures.pluck(:name).sort
         end
 
-        def needs_update?
-          !file.exists? || time_duration_expired?
+        def package_files
+          ::Packages::PackageFile.installable
+                                 .for_package_ids(packages.select(:id))
         end
 
         private
-
-        def time_duration_expired?
-          return false unless valid_time_duration_seconds.present?
-
-          updated_at + valid_time_duration_seconds.seconds + 6.hours < Time.current
-        end
 
         def unique_codename_and_suite
           errors.add(:codename, _('has already been taken as Suite')) if codename_exists_as_suite?

@@ -2,7 +2,46 @@
 
 require "spec_helper"
 
-RSpec.describe AuthHelper do
+RSpec.describe AuthHelper, feature_category: :system_access do
+  include LoginHelpers
+
+  describe "#enabled_button_based_providers_for_signup" do
+    [[true, %w[github gitlab]],
+      [false, []],
+      [['github'], ['github']],
+      [[], []]].each do |(allow_single_sign_on, result)|
+      context "when allow_single_sign_on is #{allow_single_sign_on}" do
+        before do
+          allow(helper).to receive(:enabled_button_based_providers) { %w[github gitlab] }
+          stub_omniauth_config(allow_single_sign_on: allow_single_sign_on)
+        end
+
+        it "returns #{result}" do
+          expect(helper.enabled_button_based_providers_for_signup).to eq(result)
+        end
+      end
+    end
+  end
+
+  describe "#signup_button_based_providers_enabled?" do
+    [[true, true, true],
+      [true, ['github'], true],
+      [false, true, false],
+      [true, false, false],
+      [true, [], false]].each do |(omniauth_enable, allow_single_sign_on, result)|
+      context "when omniauth is #{omniauth_enable} and allow_single_sign_on is #{allow_single_sign_on}" do
+        before do
+          allow(Gitlab::Auth).to receive(:omniauth_enabled?).and_return(omniauth_enable)
+          stub_omniauth_config(allow_single_sign_on: allow_single_sign_on)
+        end
+
+        it "returns #{result}" do
+          expect(helper.signup_button_based_providers_enabled?).to eq(result)
+        end
+      end
+    end
+  end
+
   describe "button_based_providers" do
     it 'returns all enabled providers from devise' do
       allow(helper).to receive(:auth_providers) { [:twitter, :github] }
@@ -35,12 +74,12 @@ RSpec.describe AuthHelper do
   describe "form_based_providers" do
     it 'includes LDAP providers' do
       allow(helper).to receive(:auth_providers) { [:twitter, :ldapmain] }
-      expect(helper.form_based_providers).to eq %i(ldapmain)
+      expect(helper.form_based_providers).to eq %i[ldapmain]
     end
 
     it 'includes crowd provider' do
       allow(helper).to receive(:auth_providers) { [:twitter, :crowd] }
-      expect(helper.form_based_providers).to eq %i(crowd)
+      expect(helper.form_based_providers).to eq %i[crowd]
     end
   end
 
@@ -101,15 +140,15 @@ RSpec.describe AuthHelper do
 
   describe 'popular_enabled_button_based_providers' do
     it 'returns the intersection set of popular & enabled providers', :aggregate_failures do
-      allow(helper).to receive(:enabled_button_based_providers) { %w(twitter github google_oauth2) }
+      allow(helper).to receive(:enabled_button_based_providers) { %w[twitter github google_oauth2] }
 
-      expect(helper.popular_enabled_button_based_providers).to eq(%w(github google_oauth2))
+      expect(helper.popular_enabled_button_based_providers).to eq(%w[github google_oauth2])
 
-      allow(helper).to receive(:enabled_button_based_providers) { %w(google_oauth2 bitbucket) }
+      allow(helper).to receive(:enabled_button_based_providers) { %w[google_oauth2 bitbucket] }
 
-      expect(helper.popular_enabled_button_based_providers).to eq(%w(google_oauth2))
+      expect(helper.popular_enabled_button_based_providers).to eq(%w[google_oauth2])
 
-      allow(helper).to receive(:enabled_button_based_providers) { %w(bitbucket) }
+      allow(helper).to receive(:enabled_button_based_providers) { %w[bitbucket] }
 
       expect(helper.popular_enabled_button_based_providers).to be_empty
     end
@@ -129,7 +168,7 @@ RSpec.describe AuthHelper do
     context 'all the button based providers are disabled via application_setting' do
       it 'returns false' do
         stub_application_setting(
-          disabled_oauth_sign_in_sources: %w(github twitter)
+          disabled_oauth_sign_in_sources: %w[github twitter]
         )
 
         expect(helper.button_based_providers_enabled?).to be false
@@ -277,43 +316,6 @@ RSpec.describe AuthHelper do
     end
   end
 
-  describe '#google_tag_manager_enabled?' do
-    let(:is_gitlab_com) { true }
-    let(:user) { nil }
-
-    before do
-      allow(Gitlab).to receive(:com?).and_return(is_gitlab_com)
-      stub_config(extra: { google_tag_manager_id: 'key' })
-      allow(helper).to receive(:current_user).and_return(user)
-    end
-
-    subject(:google_tag_manager_enabled?) { helper.google_tag_manager_enabled? }
-
-    context 'on gitlab.com and a key set without a current user' do
-      it { is_expected.to be_truthy }
-    end
-
-    context 'when not on gitlab.com' do
-      let(:is_gitlab_com) { false }
-
-      it { is_expected.to be_falsey }
-    end
-
-    context 'when current user is set' do
-      let(:user) { instance_double('User') }
-
-      it { is_expected.to be_falsey }
-    end
-
-    context 'when no key is set' do
-      before do
-        stub_config(extra: {})
-      end
-
-      it { is_expected.to be_falsey }
-    end
-  end
-
   describe '#auth_app_owner_text' do
     shared_examples 'generates text with the correct info' do
       it 'includes the name of the application owner' do
@@ -342,7 +344,214 @@ RSpec.describe AuthHelper do
 
     context 'when the user is missing' do
       it 'returns nil' do
-        expect(helper.auth_app_owner_text(nil)).to be(nil)
+        expect(helper.auth_app_owner_text(nil)).to be('An administrator added this OAuth application ')
+      end
+    end
+  end
+
+  describe '#saml_providers' do
+    subject(:saml_providers) { helper.saml_providers }
+
+    let(:saml_strategy) { 'OmniAuth::Strategies::SAML' }
+
+    let(:saml_provider_1_name) { 'saml' }
+    let(:saml_provider_1) do
+      Struct.new(:name, :args).new(
+        saml_provider_1_name,
+        {}
+      )
+    end
+
+    let(:saml_provider_2_name) { 'saml_provider_2' }
+    let(:saml_provider_2) do
+      Struct.new(:name, :args).new(
+        saml_provider_2_name,
+        'strategy_class' => saml_strategy
+      )
+    end
+
+    let(:ldap_provider_name) { 'ldap_provider' }
+    let(:ldap_strategy) { 'OmniAuth::Strategies::LDAP' }
+    let(:ldap_provider) do
+      Struct.new(:name, :args).new(
+        ldap_provider_name,
+        'strategy_class' => ldap_strategy
+      )
+    end
+
+    let(:google_oauth2_provider_name) { 'google_oauth2' }
+    let(:google_oauth2_provider) do
+      Struct.new(:name, :args).new(
+        google_oauth2_provider_name,
+        'app_id' => 'YOUR_APP_ID'
+      )
+    end
+
+    context 'when SAML is enabled without specifying a strategy class' do
+      before do
+        stub_omniauth_config(providers: [saml_provider_1])
+      end
+
+      it 'returns the saml provider' do
+        expect(saml_providers).to match_array([:saml])
+      end
+    end
+
+    context 'when configuration specifies no provider' do
+      before do
+        stub_omniauth_config(providers: [])
+      end
+
+      it 'returns an empty list' do
+        expect(saml_providers).to be_empty
+      end
+    end
+
+    context 'when configuration specifies a provider with a SAML strategy_class' do
+      before do
+        stub_omniauth_config(providers: [saml_provider_1])
+      end
+
+      it 'returns the provider' do
+        expect(saml_providers).to match_array([saml_provider_1_name.to_sym])
+      end
+    end
+
+    context 'when configuration specifies two providers with a SAML strategy_class' do
+      before do
+        stub_omniauth_config(providers: [saml_provider_1, saml_provider_2])
+      end
+
+      it 'returns the provider' do
+        expect(saml_providers).to match_array([saml_provider_1_name.to_sym, saml_provider_2_name.to_sym])
+      end
+    end
+
+    context 'when configuration specifies a provider with a non-SAML strategy_class' do
+      before do
+        stub_omniauth_config(providers: [ldap_provider])
+      end
+
+      it 'returns an empty list' do
+        expect(saml_providers).to be_empty
+      end
+    end
+
+    context 'when configuration specifies four providers but only two with SAML strategy_class' do
+      before do
+        stub_omniauth_config(providers: [saml_provider_1, ldap_provider, saml_provider_2, google_oauth2_provider])
+      end
+
+      it 'returns the provider' do
+        expect(saml_providers).to match_array([saml_provider_1_name.to_sym, saml_provider_2_name.to_sym])
+      end
+    end
+  end
+
+  describe '#delete_otp_authenticator_data' do
+    context 'when password is required' do
+      it 'returns data to delete the OTP authenticator' do
+        expect(helper.delete_otp_authenticator_data(true)).to match(a_hash_including({
+          button_text: _('Delete one-time password authenticator'),
+          message: _('Are you sure you want to delete this one-time password authenticator? ' \
+            'Enter your password to continue.'),
+          path: destroy_otp_profile_two_factor_auth_path,
+          password_required: 'true'
+        }))
+      end
+    end
+
+    context 'when password is not required' do
+      it 'returns data to delete the OTP authenticator' do
+        expect(helper.delete_otp_authenticator_data(false)).to match(a_hash_including({
+          button_text: _('Delete one-time password authenticator'),
+          message: _('Are you sure you want to delete this one-time password authenticator?'),
+          path: destroy_otp_profile_two_factor_auth_path,
+          password_required: 'false'
+        }))
+      end
+    end
+  end
+
+  describe '#delete_webauthn_device_data' do
+    let(:path) { 'test/path' }
+
+    context 'when password is required' do
+      it 'returns data to delete a WebAuthn device' do
+        expect(helper.delete_webauthn_device_data(true, path)).to match(a_hash_including({
+          button_text: _('Delete WebAuthn device'),
+          icon: 'remove',
+          message: _('Are you sure you want to delete this WebAuthn device? ' \
+            'Enter your password to continue.'),
+          path: path,
+          password_required: 'true'
+        }))
+      end
+    end
+
+    context 'when password is not required' do
+      it 'returns data to delete a WebAuthn device' do
+        expect(helper.delete_webauthn_device_data(false, path)).to match(a_hash_including({
+          button_text: _('Delete WebAuthn device'),
+          icon: 'remove',
+          message: _('Are you sure you want to delete this WebAuthn device?'),
+          path: path,
+          password_required: 'false'
+        }))
+      end
+    end
+  end
+
+  describe '#disable_two_factor_authentication_data' do
+    context 'when password is required' do
+      it 'returns data to disable two-factor authentication' do
+        expect(helper.disable_two_factor_authentication_data(true)).to match(a_hash_including({
+          button_text: _('Disable two-factor authentication'),
+          message: _('Are you sure you want to invalidate your one-time password authenticator and WebAuthn devices? ' \
+            'Enter your password to continue. This action cannot be undone.'),
+          path: profile_two_factor_auth_path,
+          password_required: 'true'
+        }))
+      end
+    end
+
+    context 'when password is not required' do
+      it 'returns data to disable two-factor authentication' do
+        expect(helper.disable_two_factor_authentication_data(false)).to match(a_hash_including({
+          button_text: _('Disable two-factor authentication'),
+          message: _('Are you sure you want to invalidate your one-time password authenticator and WebAuthn devices?'),
+          path: profile_two_factor_auth_path,
+          password_required: 'false'
+        }))
+      end
+    end
+  end
+
+  describe '#codes_two_factor_authentication_data' do
+    context 'when password is required' do
+      it 'returns data to delete the OTP authenticator' do
+        expect(helper.codes_two_factor_authentication_data(true)).to match(a_hash_including({
+          button_text: _('Regenerate recovery codes'),
+          message: _('Are you sure you want to regenerate recovery codes? ' \
+            'Enter your password to continue.'),
+          method: 'post',
+          path: codes_profile_two_factor_auth_path,
+          password_required: 'true',
+          variant: 'default'
+        }))
+      end
+    end
+
+    context 'when password is not required' do
+      it 'returns data to delete the OTP authenticator' do
+        expect(helper.codes_two_factor_authentication_data(false)).to match(a_hash_including({
+          button_text: _('Regenerate recovery codes'),
+          message: _('Are you sure you want to regenerate recovery codes?'),
+          method: 'post',
+          path: codes_profile_two_factor_auth_path,
+          password_required: 'false',
+          variant: 'default'
+        }))
       end
     end
   end

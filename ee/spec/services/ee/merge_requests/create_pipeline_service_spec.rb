@@ -2,15 +2,17 @@
 
 require 'spec_helper'
 
-RSpec.describe MergeRequests::CreatePipelineService, :clean_gitlab_redis_shared_state do
+RSpec.describe MergeRequests::CreatePipelineService, :clean_gitlab_redis_shared_state,
+  feature_category: :continuous_integration do
   include ProjectForksHelper
 
   describe '#execute' do
     subject { service.execute(merge_request) }
 
-    let(:service) { described_class.new(project: source_project, current_user: user) }
+    let(:service) { described_class.new(project: source_project, current_user: user, params: params) }
     let(:project) { create(:project, :repository) }
     let(:user) { create(:user) }
+    let(:params) { {} }
     let(:title) { 'Awesome merge request' }
     let(:merge_pipelines_enabled) { true }
     let(:merge_pipelines_license) { true }
@@ -40,12 +42,12 @@ RSpec.describe MergeRequests::CreatePipelineService, :clean_gitlab_redis_shared_
       source_project.add_developer(user)
       target_project.add_developer(user)
       source_project.merge_pipelines_enabled = merge_pipelines_enabled
-      stub_licensed_features(merge_pipelines: merge_pipelines_license)
+      stub_licensed_features(merge_pipelines: merge_pipelines_license, multiple_approval_rules: true)
       stub_ci_pipeline_yaml_file(ci_yaml)
     end
 
     shared_examples_for 'detached merge request pipeline' do
-      it 'creates a detached merge request pipeline', :sidekiq_might_not_need_inline do
+      it 'creates a detached merge request pipeline' do
         subject
 
         expect(merge_request.all_pipelines.count).to eq(1)
@@ -53,31 +55,63 @@ RSpec.describe MergeRequests::CreatePipelineService, :clean_gitlab_redis_shared_
         expect(merge_request.all_pipelines.last).to be_detached_merge_request_pipeline
       end
 
-      it 'responds with success', :sidekiq_might_not_need_inline, :aggregate_failures do
+      it 'responds with success', :aggregate_failures do
         expect(subject).to be_success
         expect(subject.payload).to eq(Ci::Pipeline.last)
       end
     end
 
-    it 'creates a merge request pipeline', :sidekiq_might_not_need_inline do
-      subject
+    shared_examples_for 'merged result pipeline' do
+      it 'creates a merge result pipeline' do
+        allow(::Ci::CreatePipelineService).to(receive(:new).with(
+          anything, anything, a_hash_including(pipeline_creation_request: nil)
+        )).and_call_original
 
-      expect(merge_request.all_pipelines.count).to eq(1)
-      expect(merge_request.all_pipelines.last).to be_merged_result_pipeline
-      expect(merge_request.all_pipelines.last).not_to be_detached_merge_request_pipeline
-    end
+        subject
 
-    it 'responds with success', :sidekiq_might_not_need_inline, :aggregate_failures do
-      expect(subject).to be_success
-      expect(subject.payload).to eq(Ci::Pipeline.last)
-    end
-
-    context 'when merge request is WIP' do
-      before do
-        merge_request.update!(title: merge_request.wip_title)
+        expect(merge_request.all_pipelines.count).to eq(1)
+        expect(merge_request.all_pipelines.last).to be_merged_result_pipeline
+        expect(merge_request.all_pipelines.last).not_to be_detached_merge_request_pipeline
       end
 
-      it_behaves_like 'detached merge request pipeline'
+      it 'responds with success', :aggregate_failures do
+        expect(subject).to be_success
+        expect(subject.payload).to eq(Ci::Pipeline.last)
+      end
+    end
+
+    context 'when push options contain ci.skip' do
+      let(:params) { { push_options: { ci: { skip: true } } } }
+
+      it 'creates a skipped pipeline' do
+        subject
+
+        expect(merge_request.all_pipelines.count).to eq(1)
+        pipeline = merge_request.all_pipelines.last
+        expect(pipeline).to be_merged_result_pipeline
+        expect(pipeline.builds).to be_empty
+        expect(pipeline).to be_skipped
+      end
+    end
+
+    context 'when merge request is a draft' do
+      before do
+        merge_request.update!(title: merge_request.draft_title)
+      end
+
+      it_behaves_like 'merged result pipeline'
+    end
+
+    context 'when merge request requires an approval' do
+      before do
+        create(:approval_merge_request_rule,
+          merge_request: merge_request,
+          users: [user],
+          name: 'some-custom-rule',
+          approvals_required: 1)
+      end
+
+      it_behaves_like 'merged result pipeline'
     end
 
     context 'when project setting for merge request pipelines is disabled' do

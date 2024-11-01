@@ -3,37 +3,27 @@
 require 'spec_helper'
 
 RSpec.describe IncidentManagement::PendingEscalations::Alert do
-  subject { create(:incident_management_pending_alert_escalation) }
+  let(:pending_escalation) { build(:incident_management_pending_alert_escalation) }
 
-  it { is_expected.to be_valid }
+  describe '.class_for_check_worker' do
+    subject { described_class.class_for_check_worker }
 
-  describe 'validations' do
-    it { is_expected.to validate_presence_of(:process_at) }
-    it { is_expected.to validate_presence_of(:status) }
-    it { is_expected.to delegate_method(:project).to(:alert) }
-    it { is_expected.to delegate_method(:policy).to(:rule).allow_nil }
-    it { is_expected.to validate_uniqueness_of(:rule_id).scoped_to([:alert_id]) }
+    it { is_expected.to eq(::IncidentManagement::PendingEscalations::AlertCheckWorker) }
   end
 
-  describe 'associations' do
-    it { is_expected.to belong_to(:oncall_schedule) }
-    it { is_expected.to belong_to(:alert) }
-    it { is_expected.to belong_to(:rule) }
+  describe '#escalatable' do
+    subject { pending_escalation.escalatable }
+
+    it { is_expected.to eq(pending_escalation.alert) }
   end
 
-  describe 'scopes' do
-    describe '.processable' do
-      subject { described_class.processable }
+  describe '#type' do
+    subject { pending_escalation.type }
 
-      let_it_be(:policy) { create(:incident_management_escalation_policy) }
-      let_it_be(:rule) { policy.rules.first }
+    it { is_expected.to eq(:alert) }
+  end
 
-      let_it_be(:two_months_ago_escalation) { create(:incident_management_pending_alert_escalation, rule: rule, process_at: 2.months.ago) }
-      let_it_be(:three_weeks_ago_escalation) { create(:incident_management_pending_alert_escalation, rule: rule, process_at: 3.weeks.ago) }
-      let_it_be(:three_days_ago_escalation) { create(:incident_management_pending_alert_escalation, rule: rule, process_at: 3.days.ago) }
-      let_it_be(:future_escalation) { create(:incident_management_pending_alert_escalation, rule: rule, process_at: 5.minutes.from_now) }
-
-      it { is_expected.to eq [three_weeks_ago_escalation, three_days_ago_escalation] }
-    end
+  context 'shared pending escalation features' do
+    include_examples 'IncidentManagement::PendingEscalation model'
   end
 end

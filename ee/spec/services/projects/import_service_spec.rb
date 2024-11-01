@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Projects::ImportService do
+RSpec.describe Projects::ImportService, feature_category: :importers do
   let_it_be(:project) { create(:project) }
   let_it_be(:user) { project.creator }
 
@@ -23,6 +23,10 @@ RSpec.describe Projects::ImportService do
       end
 
       it 'does audit' do
+        expect(::Gitlab::Audit::Auditor).to receive(:audit).with(
+          hash_including(name: 'project_imported')
+        ).and_call_original
+
         expect { subject.execute }.to change { AuditEvent.count }.by(1)
       end
     end
@@ -61,5 +65,13 @@ RSpec.describe Projects::ImportService do
         expect { subject.execute }.not_to change { AuditEvent.count }
       end
     end
+  end
+
+  it 'validates repository size' do
+    expect_next_instance_of(::Import::ValidateRepositorySizeService, project) do |service|
+      expect(service).to receive(:execute)
+    end
+
+    subject.execute
   end
 end

@@ -2,35 +2,35 @@
 
 require 'spec_helper'
 
-RSpec.describe SearchService do
+RSpec.describe SearchService, feature_category: :global_search do
   let_it_be(:user) { create(:user) }
 
   let_it_be(:accessible_group) { create(:group, :private) }
   let_it_be(:inaccessible_group) { create(:group, :private) }
   let_it_be(:group_member) { create(:group_member, group: accessible_group, user: user) }
 
-  let_it_be(:accessible_project) { create(:project, :repository, :private, name: 'accessible_project') }
+  let_it_be(:accessible_project) do
+    create(:project, :repository, :private, name: 'accessible_project', maintainers: user)
+  end
+
   let_it_be(:note) { create(:note_on_issue, project: accessible_project) }
 
   let_it_be(:inaccessible_project) { create(:project, :repository, :private, name: 'inaccessible_project') }
 
-  let(:snippet) { create(:snippet, author: user) }
-  let(:group_project) { create(:project, group: accessible_group, name: 'group_project') }
-  let(:public_project) { create(:project, :public, name: 'public_project') }
+  let_it_be(:snippet) { create(:personal_snippet, author: user) }
+  let_it_be(:group_project) { create(:project, group: accessible_group, name: 'group_project') }
+  let_it_be(:public_project) { create(:project, :public, name: 'public_project') }
 
   let(:page) { 1 }
   let(:per_page) { described_class::DEFAULT_PER_PAGE }
+  let(:valid_search) { "what is love?" }
 
   subject(:search_service) { described_class.new(user, search: search, scope: scope, page: page, per_page: per_page) }
-
-  before do
-    accessible_project.add_maintainer(user)
-  end
 
   describe '#project' do
     context 'when the project is accessible' do
       it 'returns the project' do
-        project = described_class.new(user, project_id: accessible_project.id).project
+        project = described_class.new(user, project_id: accessible_project.id, search: valid_search).project
 
         expect(project).to eq accessible_project
       end
@@ -39,7 +39,7 @@ RSpec.describe SearchService do
         search_project = create :project
         search_project.add_guest(user)
 
-        project = described_class.new(user, project_id: search_project.id).project
+        project = described_class.new(user, project_id: search_project.id, search: valid_search).project
 
         expect(project).to eq search_project
       end
@@ -47,7 +47,7 @@ RSpec.describe SearchService do
 
     context 'when the project is not accessible' do
       it 'returns nil' do
-        project = described_class.new(user, project_id: inaccessible_project.id).project
+        project = described_class.new(user, project_id: inaccessible_project.id, search: valid_search).project
 
         expect(project).to be_nil
       end
@@ -55,7 +55,7 @@ RSpec.describe SearchService do
 
     context 'when there is no project_id' do
       it 'returns nil' do
-        project = described_class.new(user).project
+        project = described_class.new(user, search: valid_search).project
 
         expect(project).to be_nil
       end
@@ -65,7 +65,7 @@ RSpec.describe SearchService do
   describe '#group' do
     context 'when the group is accessible' do
       it 'returns the group' do
-        group = described_class.new(user, group_id: accessible_group.id).group
+        group = described_class.new(user, group_id: accessible_group.id, search: valid_search).group
 
         expect(group).to eq accessible_group
       end
@@ -73,7 +73,7 @@ RSpec.describe SearchService do
 
     context 'when the group is not accessible' do
       it 'returns nil' do
-        group = described_class.new(user, group_id: inaccessible_group.id).group
+        group = described_class.new(user, group_id: inaccessible_group.id, search: valid_search).group
 
         expect(group).to be_nil
       end
@@ -81,11 +81,17 @@ RSpec.describe SearchService do
 
     context 'when there is no group_id' do
       it 'returns nil' do
-        group = described_class.new(user).group
+        group = described_class.new(user, search: valid_search).group
 
         expect(group).to be_nil
       end
     end
+  end
+
+  describe '#search_type' do
+    subject { described_class.new(user, search: valid_search).search_type }
+
+    it { is_expected.to eq('basic') }
   end
 
   describe '#show_snippets?' do
@@ -118,7 +124,8 @@ RSpec.describe SearchService do
     context 'with accessible project_id' do
       context 'and allowed scope' do
         it 'returns the specified scope' do
-          scope = described_class.new(user, project_id: accessible_project.id, scope: 'notes').scope
+          scope = described_class.new(user, project_id: accessible_project.id,
+            scope: 'notes', search: valid_search).scope
 
           expect(scope).to eq 'notes'
         end
@@ -126,7 +133,8 @@ RSpec.describe SearchService do
 
       context 'and disallowed scope' do
         it 'returns the default scope' do
-          scope = described_class.new(user, project_id: accessible_project.id, scope: 'projects').scope
+          scope = described_class.new(user, project_id: accessible_project.id,
+            scope: 'projects', search: valid_search).scope
 
           expect(scope).to eq 'blobs'
         end
@@ -134,7 +142,7 @@ RSpec.describe SearchService do
 
       context 'and no scope' do
         it 'returns the default scope' do
-          scope = described_class.new(user, project_id: accessible_project.id).scope
+          scope = described_class.new(user, project_id: accessible_project.id, search: valid_search).scope
 
           expect(scope).to eq 'blobs'
         end
@@ -251,12 +259,13 @@ RSpec.describe SearchService do
         let(:per_page) { nil }
 
         it "defaults to #{described_class::DEFAULT_PER_PAGE}" do
-          expect_any_instance_of(Gitlab::SearchResults)
-            .to receive(:objects)
+          expect_next_instance_of(Gitlab::SearchResults) do |search_results|
+            expect(search_results).to receive(:objects)
             .with(anything, hash_including(per_page: described_class::DEFAULT_PER_PAGE))
             .and_call_original
+          end
 
-          subject.search_objects
+          search_service.search_objects
         end
       end
 
@@ -264,12 +273,13 @@ RSpec.describe SearchService do
         let(:per_page) { '' }
 
         it "defaults to #{described_class::DEFAULT_PER_PAGE}" do
-          expect_any_instance_of(Gitlab::SearchResults)
-            .to receive(:objects)
+          expect_next_instance_of(Gitlab::SearchResults) do |search_results|
+            expect(search_results).to receive(:objects)
             .with(anything, hash_including(per_page: described_class::DEFAULT_PER_PAGE))
             .and_call_original
+          end
 
-          subject.search_objects
+          search_service.search_objects
         end
       end
 
@@ -277,12 +287,13 @@ RSpec.describe SearchService do
         let(:per_page) { '-1' }
 
         it "defaults to #{described_class::DEFAULT_PER_PAGE}" do
-          expect_any_instance_of(Gitlab::SearchResults)
-            .to receive(:objects)
-            .with(anything, hash_including(per_page: described_class::DEFAULT_PER_PAGE))
-            .and_call_original
+          expect_next_instance_of(Gitlab::SearchResults) do |search_results|
+            expect(search_results).to receive(:objects)
+              .with(anything, hash_including(per_page: described_class::DEFAULT_PER_PAGE))
+              .and_call_original
+          end
 
-          subject.search_objects
+          search_service.search_objects
         end
       end
 
@@ -290,12 +301,13 @@ RSpec.describe SearchService do
         let(:per_page) { '50' }
 
         it "converts to integer and passes to search results" do
-          expect_any_instance_of(Gitlab::SearchResults)
-            .to receive(:objects)
-            .with(anything, hash_including(per_page: 50))
-            .and_call_original
+          expect_next_instance_of(Gitlab::SearchResults) do |search_results|
+            expect(search_results).to receive(:objects)
+              .with(anything, hash_including(per_page: 50))
+              .and_call_original
+          end
 
-          subject.search_objects
+          search_service.search_objects
         end
       end
 
@@ -303,12 +315,13 @@ RSpec.describe SearchService do
         let(:per_page) { described_class::MAX_PER_PAGE + 1 }
 
         it "passes #{described_class::MAX_PER_PAGE}" do
-          expect_any_instance_of(Gitlab::SearchResults)
-            .to receive(:objects)
-            .with(anything, hash_including(per_page: described_class::MAX_PER_PAGE))
-            .and_call_original
+          expect_next_instance_of(Gitlab::SearchResults) do |search_results|
+            expect(search_results).to receive(:objects)
+              .with(anything, hash_including(per_page: described_class::MAX_PER_PAGE))
+              .and_call_original
+          end
 
-          subject.search_objects
+          search_service.search_objects
         end
       end
     end
@@ -317,26 +330,28 @@ RSpec.describe SearchService do
       context 'when < 1' do
         let(:page) { 0 }
 
-        it "defaults to 1" do
-          expect_any_instance_of(Gitlab::SearchResults)
-            .to receive(:objects)
-            .with(anything, hash_including(page: 1))
-            .and_call_original
+        it 'defaults to 1' do
+          expect_next_instance_of(Gitlab::SearchResults) do |search_results|
+            expect(search_results).to receive(:objects)
+              .with(anything, hash_including(page: 1))
+              .and_call_original
+          end
 
-          subject.search_objects
+          search_service.search_objects
         end
       end
 
       context 'when nil' do
         let(:page) { nil }
 
-        it "defaults to 1" do
-          expect_any_instance_of(Gitlab::SearchResults)
-            .to receive(:objects)
-            .with(anything, hash_including(page: 1))
-            .and_call_original
+        it 'defaults to 1' do
+          expect_next_instance_of(Gitlab::SearchResults) do |search_results|
+            expect(search_results).to receive(:objects)
+              .with(anything, hash_including(page: 1))
+              .and_call_original
+          end
 
-          subject.search_objects
+          search_service.search_objects
         end
       end
     end
@@ -398,157 +413,124 @@ RSpec.describe SearchService do
       end
     end
 
-    context 'redacting search results' do
-      let(:search) { 'anything' }
+    it_behaves_like 'a redacted search results'
+  end
 
-      subject(:result) { search_service.search_objects }
+  describe '#valid_request?' do
+    let(:scope) { 'issues' }
+    let(:search) { 'foobar' }
+    let(:params) { instance_double(Gitlab::Search::Params) }
 
-      shared_examples "redaction limits N+1 queries" do |limit:|
-        it 'does not exceed the query limit' do
-          # issuing the query to remove the data loading call
-          unredacted_results.to_a
+    before do
+      allow(Gitlab::Search::Params).to receive(:new).and_return(params)
+      allow(params).to receive(:valid?).and_return(true)
+    end
 
-          # only the calls from the redaction are left
-          query = ActiveRecord::QueryRecorder.new { result }
+    it 'is the return value of params.valid?' do
+      expect(search_service.valid_request?).to eq(params.valid?)
+    end
+  end
 
-          # these are the project authorization calls, which are not preloaded
-          expect(query.count).to be <= limit
-        end
+  describe '#abuse_messages' do
+    let(:scope) { 'issues' }
+    let(:search) { 'foobar' }
+    let(:params) { instance_double(Gitlab::Search::Params) }
+
+    before do
+      allow(Gitlab::Search::Params).to receive(:new).and_return(params)
+    end
+
+    it 'returns an empty array when not abusive' do
+      allow(params).to receive(:abusive?).and_return false
+      expect(search_service.abuse_messages).to match_array([])
+    end
+
+    it 'calls on abuse_detection.errors.full_messages when abusive' do
+      allow(params).to receive(:abusive?).and_return true
+      expect(params).to receive_message_chain(:abuse_detection, :errors, :full_messages)
+      search_service.abuse_messages
+    end
+  end
+
+  describe 'abusive search handling' do
+    subject { described_class.new(user, raw_params) }
+
+    let(:raw_params) { { search: search, scope: scope } }
+    let(:search) { 'foobar' }
+    let(:search_service_double) { instance_double(Search::GlobalService) }
+
+    before do
+      allow(search_service).to receive(:search_service).and_return search_service_double
+
+      allow(Gitlab::Search::Params).to receive(:new)
+        .with(raw_params, detect_abuse: true).and_call_original
+    end
+
+    context 'when a search is abusive' do
+      let(:scope) { '1;drop%20table' }
+
+      it 'does NOT execute search service' do
+        expect(search_service_double).not_to receive(:execute)
+        search_service.search_results
       end
+    end
 
-      def found_blob(project)
-        Gitlab::Search::FoundBlob.new(project: project)
-      end
+    context 'when a search is NOT abusive' do
+      let(:scope) { 'issues' }
 
-      def found_wiki_page(project)
-        Gitlab::Search::FoundWikiPage.new(found_blob(project))
+      it 'executes search service' do
+        expect(search_service_double).to receive(:execute)
+        search_service.search_results
       end
+    end
+  end
+
+  describe '.global_search_enabled_for_scope?' do
+    using RSpec::Parameterized::TableSyntax
+    let(:search) { 'foobar' }
+
+    where(:scope, :feature_flag, :enabled, :expected) do
+      'blobs'          | :global_search_code_tab           | false | false
+      'blobs'          | :global_search_code_tab           | true  | true
+      'commits'        | :global_search_commits_tab        | false | false
+      'commits'        | :global_search_commits_tab        | true  | true
+      'issues'         | :global_search_issues_tab         | false | false
+      'issues'         | :global_search_issues_tab         | true  | true
+      'merge_requests' | :global_search_merge_requests_tab | false | false
+      'merge_requests' | :global_search_merge_requests_tab | true  | true
+      'snippet_titles' | :global_search_snippet_titles_tab | false | false
+      'snippet_titles' | :global_search_snippet_titles_tab | true  | true
+      'wiki_blobs'     | :global_search_wiki_tab           | false | false
+      'wiki_blobs'     | :global_search_wiki_tab           | true  | true
+      'users'          | :global_search_users_tab          | false | false
+      'users'          | :global_search_users_tab          | true  | true
+      'random'         | :random                           | nil   | true
+    end
+
+    with_them do
+      it 'returns false when feature_flag is not enabled and returns true when feature_flag is enabled' do
+        stub_feature_flags(feature_flag => enabled)
+        expect(search_service.global_search_enabled_for_scope?).to eq expected
+      end
+    end
+
+    context 'when snippet search is enabled' do
+      let(:scope) { 'snippet_titles' }
 
       before do
-        expect(search_service)
-          .to receive(:search_results)
-          .and_return(double('search results', objects: unredacted_results))
+        allow(described_class).to receive(:show_snippets?).and_return(true)
       end
 
-      def ar_relation(klass, *objects)
-        klass.id_in(objects.map(&:id))
+      it 'returns false when feature_flag is not enabled' do
+        stub_feature_flags(global_search_snippet_titles_tab: false)
+
+        expect(search_service.global_search_enabled_for_scope?).to eq false
       end
 
-      def kaminari_array(*objects)
-        Kaminari.paginate_array(objects).page(1).per(20)
-      end
+      it 'returns true when feature_flag is enabled' do
+        stub_feature_flags(global_search_snippet_titles_tab: true)
 
-      context 'issues' do
-        let(:readable) { create(:issue, project: accessible_project) }
-        let(:unreadable) { create(:issue, project: inaccessible_project) }
-        let(:unredacted_results) { ar_relation(Issue, readable, unreadable) }
-        let(:scope) { 'issues' }
-
-        it 'redacts the inaccessible issue' do
-          expect(result).to contain_exactly(readable)
-        end
-      end
-
-      context 'notes' do
-        let(:readable) { create(:note_on_commit, project: accessible_project) }
-        let(:unreadable) { create(:note_on_commit, project: inaccessible_project) }
-        let(:unredacted_results) { ar_relation(Note, readable, unreadable) }
-        let(:scope) { 'notes' }
-
-        it 'redacts the inaccessible note' do
-          expect(result).to contain_exactly(readable)
-        end
-      end
-
-      context 'merge_requests' do
-        let(:readable) { create(:merge_request, source_project: accessible_project, author: user) }
-        let(:unreadable) { create(:merge_request, source_project: inaccessible_project) }
-        let(:unredacted_results) { ar_relation(MergeRequest, readable, unreadable) }
-        let(:scope) { 'merge_requests' }
-
-        it 'redacts the inaccessible merge request' do
-          expect(result).to contain_exactly(readable)
-        end
-
-        context 'with :with_api_entity_associations' do
-          let(:unredacted_results) { ar_relation(MergeRequest.with_api_entity_associations, readable, unreadable) }
-
-          it_behaves_like "redaction limits N+1 queries", limit: 8
-        end
-      end
-
-      context 'project repository blobs' do
-        let(:readable) { found_blob(accessible_project) }
-        let(:unreadable) { found_blob(inaccessible_project) }
-        let(:unredacted_results) { kaminari_array(readable, unreadable) }
-        let(:scope) { 'blobs' }
-
-        it 'redacts the inaccessible blob' do
-          expect(result).to contain_exactly(readable)
-        end
-      end
-
-      context 'project wiki blobs' do
-        let(:readable) { found_wiki_page(accessible_project) }
-        let(:unreadable) { found_wiki_page(inaccessible_project) }
-        let(:unredacted_results) { kaminari_array(readable, unreadable) }
-        let(:scope) { 'wiki_blobs' }
-
-        it 'redacts the inaccessible blob' do
-          expect(result).to contain_exactly(readable)
-        end
-      end
-
-      context 'project snippets' do
-        let(:readable) { create(:project_snippet, project: accessible_project) }
-        let(:unreadable) { create(:project_snippet, project: inaccessible_project) }
-        let(:unredacted_results) { ar_relation(ProjectSnippet, readable, unreadable) }
-        let(:scope) { 'snippet_titles' }
-
-        it 'redacts the inaccessible snippet' do
-          expect(result).to contain_exactly(readable)
-        end
-
-        context 'with :with_api_entity_associations' do
-          it_behaves_like "redaction limits N+1 queries", limit: 13
-        end
-      end
-
-      context 'personal snippets' do
-        let(:readable) { create(:personal_snippet, :private, author: user) }
-        let(:unreadable) { create(:personal_snippet, :private) }
-        let(:unredacted_results) { ar_relation(PersonalSnippet, readable, unreadable) }
-        let(:scope) { 'snippet_titles' }
-
-        it 'redacts the inaccessible snippet' do
-          expect(result).to contain_exactly(readable)
-        end
-
-        context 'with :with_api_entity_associations' do
-          it_behaves_like "redaction limits N+1 queries", limit: 4
-        end
-      end
-
-      context 'commits' do
-        let(:readable) { accessible_project.commit }
-        let(:unreadable) { inaccessible_project.commit }
-        let(:unredacted_results) { kaminari_array(readable, unreadable) }
-        let(:scope) { 'commits' }
-
-        it 'redacts the inaccessible commit' do
-          expect(result).to contain_exactly(readable)
-        end
-      end
-
-      context 'users' do
-        let(:other_user) { create(:user) }
-        let(:unredacted_results) { ar_relation(User, user, other_user) }
-        let(:scope) { 'users' }
-
-        it 'passes the users through' do
-          # Users are always visible to everyone
-          expect(result).to contain_exactly(user, other_user)
-        end
+        expect(search_service.global_search_enabled_for_scope?).to eq true
       end
     end
   end

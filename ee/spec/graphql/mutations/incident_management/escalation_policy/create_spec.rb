@@ -3,6 +3,7 @@
 require 'spec_helper'
 
 RSpec.describe Mutations::IncidentManagement::EscalationPolicy::Create do
+  include GraphqlHelpers
   let_it_be(:current_user) { create(:user) }
   let_it_be(:project) { create(:project) }
   let_it_be(:oncall_schedule) { create(:incident_management_oncall_schedule, project: project) }
@@ -19,7 +20,7 @@ RSpec.describe Mutations::IncidentManagement::EscalationPolicy::Create do
           status: ::IncidentManagement::EscalationRule.statuses[:acknowledged]
         },
         {
-          oncall_schedule_iid: oncall_schedule.iid,
+          username: current_user&.username,
           elapsed_time_seconds: 600,
           status: ::IncidentManagement::EscalationRule.statuses[:resolved]
         }
@@ -28,10 +29,10 @@ RSpec.describe Mutations::IncidentManagement::EscalationPolicy::Create do
   end
 
   describe '#resolve' do
-    subject(:resolve) { mutation_for(project, current_user).resolve(project_path: project.full_path, **args) }
+    subject(:resolve) { described_class.new(object: project, context: query_context, field: nil).resolve(project_path: project.full_path, **args) }
 
     shared_examples 'returns a GraphQL error' do |error|
-      it { is_expected.to match(escalation_policy: nil, errors: [error])}
+      it { is_expected.to match(escalation_policy: nil, errors: [error]) }
     end
 
     shared_examples 'raises a resource not available error' do |error|
@@ -70,10 +71,11 @@ RSpec.describe Mutations::IncidentManagement::EscalationPolicy::Create do
           rules = resolve[:escalation_policy].rules
 
           expect(rules.size).to eq(2)
-          expect(rules).to match_array([
-            have_attributes(oncall_schedule_id: oncall_schedule.id, elapsed_time_seconds: 300, status: 'acknowledged'),
-            have_attributes(oncall_schedule_id: oncall_schedule.id, elapsed_time_seconds: 600, status: 'resolved')
-          ])
+          expect(rules).to match_array(
+            [
+              have_attributes(oncall_schedule_id: oncall_schedule.id, user: nil, elapsed_time_seconds: 300, status: 'acknowledged'),
+              have_attributes(oncall_schedule_id: nil, user: current_user, elapsed_time_seconds: 600, status: 'resolved')
+            ])
         end
 
         context 'rules are missing' do
@@ -91,7 +93,7 @@ RSpec.describe Mutations::IncidentManagement::EscalationPolicy::Create do
             args[:rules][0][:oncall_schedule_iid] = other_schedule.iid
           end
 
-          it_behaves_like 'returns a GraphQL error', 'All escalations rules must have a schedule in the same project as the policy'
+          it_behaves_like 'raises a resource not available error'
 
           context 'user does not have permission for project' do
             before do
@@ -100,6 +102,14 @@ RSpec.describe Mutations::IncidentManagement::EscalationPolicy::Create do
 
             it_behaves_like 'raises a resource not available error'
           end
+        end
+
+        context 'user for rule does not exist' do
+          before do
+            args[:rules][1][:username] = 'junk-username'
+          end
+
+          it_behaves_like 'raises a resource not available error'
         end
       end
 
@@ -119,11 +129,5 @@ RSpec.describe Mutations::IncidentManagement::EscalationPolicy::Create do
 
       it_behaves_like 'raises a resource not available error'
     end
-  end
-
-  private
-
-  def mutation_for(project, user)
-    described_class.new(object: project, context: { current_user: user }, field: nil)
   end
 end

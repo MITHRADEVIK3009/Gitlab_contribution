@@ -10,7 +10,6 @@ module IncidentManagement
 
     idempotent!
     feature_category :incident_management
-    tags :exclude_from_kubernetes
 
     def perform(incident_id)
       @incident = Issue.find_by_id(incident_id)
@@ -20,9 +19,13 @@ module IncidentManagement
       return unless project
 
       @label = incident_exceeded_sla_label
-      return if incident.label_ids.include?(label.id)
+      if incident.label_ids.include?(label.id)
+        set_label_applied_boolean
+        return
+      end
 
       incident.labels << label
+      set_label_applied_boolean
       add_resource_event
     end
 
@@ -30,9 +33,13 @@ module IncidentManagement
 
     attr_reader :incident, :project, :label
 
+    def set_label_applied_boolean
+      incident.issuable_sla.update(label_applied: true)
+    end
+
     def add_resource_event
       ResourceEvents::ChangeLabelsService
-        .new(incident, User.alert_bot)
+        .new(incident, Users::Internal.alert_bot)
         .execute(added_labels: [label])
     end
 

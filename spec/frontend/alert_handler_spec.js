@@ -1,4 +1,4 @@
-import { setHTMLFixture } from 'helpers/fixtures';
+import { setHTMLFixture, resetHTMLFixture } from 'helpers/fixtures';
 import initAlertHandler from '~/alert_handler';
 
 describe('Alert Handler', () => {
@@ -25,13 +25,17 @@ describe('Alert Handler', () => {
         initAlertHandler();
       });
 
+      afterEach(() => {
+        resetHTMLFixture();
+      });
+
       it('should render the alert', () => {
-        expect(findFirstAlert()).toExist();
+        expect(findFirstAlert()).not.toBe(null);
       });
 
       it('should dismiss the alert on click', () => {
         findFirstDismissButton().click();
-        expect(findFirstAlert()).not.toExist();
+        expect(findFirstAlert()).toBe(null);
       });
     });
 
@@ -39,6 +43,10 @@ describe('Alert Handler', () => {
       beforeEach(() => {
         setHTMLFixture(generateHtml(ALERT_CLASS) + generateHtml(ALERT_CLASS));
         initAlertHandler();
+      });
+
+      afterEach(() => {
+        resetHTMLFixture();
       });
 
       it('should render two alerts', () => {
@@ -57,13 +65,17 @@ describe('Alert Handler', () => {
         initAlertHandler();
       });
 
+      afterEach(() => {
+        resetHTMLFixture();
+      });
+
       it('should render the banner', () => {
-        expect(findFirstBanner()).toExist();
+        expect(findFirstBanner()).not.toBe(null);
       });
 
       it('should dismiss the banner on click', () => {
         findFirstDismissButton().click();
-        expect(findFirstBanner()).not.toExist();
+        expect(findFirstBanner()).toBe(null);
       });
     });
 
@@ -78,13 +90,17 @@ describe('Alert Handler', () => {
         initAlertHandler();
       });
 
+      afterEach(() => {
+        resetHTMLFixture();
+      });
+
       it('should render the banner', () => {
-        expect(findFirstAlert()).toExist();
+        expect(findFirstAlert()).not.toBe(null);
       });
 
       it('should dismiss the banner on click', () => {
         findFirstDismissButtonByClass().click();
-        expect(findFirstAlert()).not.toExist();
+        expect(findFirstAlert()).toBe(null);
       });
     });
   });

@@ -1,24 +1,34 @@
-import { shallowMount } from '@vue/test-utils';
+// eslint-disable-next-line no-restricted-imports
+import Vuex from 'vuex';
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
+import SettingsBlock from '~/vue_shared/components/settings/settings_block.vue';
 import StatusPageSettingsForm from 'ee/status_page_settings/components/settings_form.vue';
 import createStore from 'ee/status_page_settings/store';
 
 describe('Status Page settings form', () => {
   let wrapper;
-  const store = createStore();
+  const { state } = createStore();
+  const updateStatusPageSettingsSpy = jest.fn();
 
-  const findForm = () => wrapper.find({ ref: 'settingsForm' });
-  const findToggleButton = () => wrapper.find({ ref: 'toggleBtn' });
-  const findSectionHeader = () => wrapper.find({ ref: 'sectionHeader' });
-  const findSectionSubHeader = () => wrapper.find({ ref: 'sectionSubHeader' });
+  const fakeStore = () => {
+    return new Vuex.Store({
+      state,
+      actions: {
+        updateStatusPageSettings: updateStatusPageSettingsSpy,
+      },
+    });
+  };
+
+  const findForm = () => wrapper.findComponent({ ref: 'settingsForm' });
+  const findToggleButton = () => wrapper.findByTestId('settings-block-toggle');
+  const findSectionHeader = () => wrapper.findByTestId('settings-block-title');
+  const findSectionSubHeader = () => wrapper.findComponent({ ref: 'sectionSubHeader' });
 
   beforeEach(() => {
-    wrapper = shallowMount(StatusPageSettingsForm, { store });
-  });
-
-  afterEach(() => {
-    if (wrapper) {
-      wrapper.destroy();
-    }
+    wrapper = shallowMountExtended(StatusPageSettingsForm, {
+      store: fakeStore(),
+      stubs: { SettingsBlock },
+    });
   });
 
   describe('default state', () => {
@@ -33,7 +43,7 @@ describe('Status Page settings form', () => {
 
   describe('expand/collapse button', () => {
     it('renders as an expand button by default', () => {
-      expect(findToggleButton().text()).toBe('Expand');
+      expect(findToggleButton().attributes('aria-label')).toContain('Expand');
     });
   });
 
@@ -46,14 +56,10 @@ describe('Status Page settings form', () => {
   });
 
   describe('form', () => {
-    beforeEach(() => {
-      jest.spyOn(wrapper.vm, 'updateStatusPageSettings').mockImplementation();
-    });
-
     describe('submit button', () => {
       it('submits form on click', () => {
         findForm().trigger('submit');
-        expect(wrapper.vm.updateStatusPageSettings).toHaveBeenCalled();
+        expect(updateStatusPageSettingsSpy).toHaveBeenCalled();
       });
     });
   });

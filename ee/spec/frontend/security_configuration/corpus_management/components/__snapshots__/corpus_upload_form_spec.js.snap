@@ -6,28 +6,24 @@ exports[`Corpus upload modal corpus modal uploading state does show the upload p
   data-testid="upload-status"
 >
   <span
+    aria-label="Loading"
     class="gl-spinner-container"
+    role="status"
   >
     <span
-      aria-label="Loading"
-      class="align-text-bottom gl-spinner gl-spinner-dark gl-spinner-sm"
+      class="!gl-align-text-bottom gl-spinner gl-spinner-dark gl-spinner-sm"
     />
   </span>
-  
-    Attaching File - 25%
-    
+  Attaching File - 25%
   <button
     class="btn btn-default btn-sm gl-button"
+    data-testid="cancel-upload"
     type="button"
   >
-    <!---->
-     
-    <!---->
-      
     <span
       class="gl-button-text"
     >
-       Cancel 
+      Cancel
     </span>
   </button>
 </div>

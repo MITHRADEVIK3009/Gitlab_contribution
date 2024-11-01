@@ -4,7 +4,17 @@ module EE
   module Ci
     module RetryPipelineService
       extend ::Gitlab::Utils::Override
-      include ::Gitlab::Utils::StrongMemoize
+
+      override :check_access
+      def check_access(pipeline)
+        begin
+          ::Users::IdentityVerification::AuthorizeCi.new(user: current_user, project: project).authorize_run_jobs!
+        rescue ::Users::IdentityVerification::Error => e
+          return ServiceResponse.error(message: e.message, http_status: :forbidden)
+        end
+
+        super
+      end
 
       private
 
@@ -15,17 +25,12 @@ module EE
 
       override :can_be_retried?
       def can_be_retried?(build)
-        super && !ci_minutes_exceeded?(build)
+        result = runners_availability_checker.check(build.build_matcher)
+        super && result.available?
       end
 
-      def ci_minutes_exceeded?(build)
-        !runner_minutes.available?(build.build_matcher)
-      end
-
-      def runner_minutes
-        strong_memoize(:runner_minutes) do
-          ::Gitlab::Ci::Minutes::RunnersAvailability.new(project)
-        end
+      def runners_availability_checker
+        ::Gitlab::Ci::RunnersAvailabilityChecker.instance_for(project)
       end
     end
   end

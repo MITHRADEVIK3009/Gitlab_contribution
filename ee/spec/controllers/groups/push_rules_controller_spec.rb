@@ -1,73 +1,9 @@
 # frozen_string_literal: true
 require 'spec_helper'
 
-RSpec.describe Groups::PushRulesController do
+RSpec.describe Groups::PushRulesController, feature_category: :source_code_management do
   let_it_be(:group) { create(:group, :private) }
   let_it_be(:user) { create(:user) }
-
-  describe '#show' do
-    context 'when user is at least a maintainer' do
-      before do
-        sign_in(user)
-        group.add_maintainer(user)
-      end
-
-      context 'when push rules feature is disabled' do
-        before do
-          stub_licensed_features(push_rules: false)
-        end
-
-        it 'returns 404 status' do
-          get :edit, params: { group_id: group }
-
-          expect(response).to have_gitlab_http_status(:not_found)
-        end
-      end
-
-      context 'when push rules feature is enabled' do
-        before do
-          stub_licensed_features(push_rules: true)
-        end
-
-        it 'returns 200 status' do
-          get :edit, params: { group_id: group }
-
-          expect(response).to have_gitlab_http_status(:ok)
-        end
-      end
-    end
-
-    context 'when user role is lower than maintainer' do
-      before do
-        sign_in(user)
-        group.add_developer(user)
-      end
-
-      context 'when push rules feature is disabled' do
-        before do
-          stub_licensed_features(push_rules: false)
-        end
-
-        it 'returns 404 status' do
-          get :edit, params: { group_id: group }
-
-          expect(response).to have_gitlab_http_status(:not_found)
-        end
-      end
-
-      context 'when push rules feature is enabled' do
-        before do
-          stub_licensed_features(push_rules: true)
-        end
-
-        it 'returns 404 status' do
-          get :edit, params: { group_id: group }
-
-          expect(response).to have_gitlab_http_status(:not_found)
-        end
-      end
-    end
-  end
 
   describe '#update' do
     def do_update
@@ -208,6 +144,82 @@ RSpec.describe Groups::PushRulesController do
             end
 
             it_behaves_like 'a not updatable setting with global default', rule_attr
+          end
+        end
+      end
+
+      shared_examples 'updates push rule commit_committer_name_check of group' do |result|
+        it 'matches the given result' do
+          patch :update, params: { group_id: group, push_rule: { 'commit_committer_name_check' => true } }
+
+          expect(group.reload.push_rule.commit_committer_name_check).to eq(result)
+        end
+      end
+
+      context "Updating commit_committer_name_check rule" do
+        let(:push_rule_for_group) { create(:push_rule) }
+
+        before do
+          group.update!(push_rule_id: push_rule_for_group.id)
+        end
+
+        context 'when commit_committer_name_check is disabled' do
+          before do
+            stub_licensed_features(commit_committer_name_check: false)
+          end
+
+          context 'as an admin' do
+            let(:user) { create(:admin) }
+
+            context 'when admin mode enabled', :enable_admin_mode do
+              it_behaves_like 'updates push rule commit_committer_name_check of group', false
+            end
+          end
+
+          context 'as a maintainer user' do
+            before do
+              group.add_maintainer(user)
+            end
+
+            it_behaves_like 'updates push rule commit_committer_name_check of group', false
+          end
+
+          context 'as a developer user' do
+            before do
+              group.add_developer(user)
+            end
+
+            it_behaves_like 'updates push rule commit_committer_name_check of group', false
+          end
+        end
+
+        context 'when commit_committer_name_check is enabled' do
+          before do
+            stub_licensed_features(commit_committer_name_check: true)
+          end
+
+          context 'as an admin' do
+            let(:user) { create(:admin) }
+
+            context 'when admin mode enabled', :enable_admin_mode do
+              it_behaves_like 'updates push rule commit_committer_name_check of group', true
+            end
+          end
+
+          context 'as a maintainer user' do
+            before do
+              group.add_maintainer(user)
+            end
+
+            it_behaves_like 'updates push rule commit_committer_name_check of group', true
+          end
+
+          context 'as a developer user' do
+            before do
+              group.add_developer(user)
+            end
+
+            it_behaves_like 'updates push rule commit_committer_name_check of group', false
           end
         end
       end

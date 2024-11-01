@@ -31,9 +31,9 @@ module Dashboard
       private
 
       attr_reader :feature,
-                  :ability,
-                  :projects_relation,
-                  :user
+        :ability,
+        :projects_relation,
+        :user
 
       def find_projects(project_ids)
         ProjectsFinder.new(
@@ -64,7 +64,7 @@ module Dashboard
       end
 
       def add_projects(projects)
-        projects.partition(&method(:add_project))
+        projects.partition { |project| add_project(project) }
       end
 
       def add_project(project)

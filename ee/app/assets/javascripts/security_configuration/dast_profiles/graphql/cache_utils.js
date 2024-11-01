@@ -1,45 +1,13 @@
-import gql from 'graphql-tag';
-import { produce } from 'immer';
+import { gql } from '@apollo/client/core';
 import dastSiteProfilesQuery from 'ee/security_configuration/dast_profiles/graphql/dast_site_profiles.query.graphql';
 
 /**
- * Appends paginated results to existing ones
- * - to be used with $apollo.queries.x.fetchMore
+ * Evicts a profile from the cache
  *
- * @param {*} profileType
- * @returns {function(*, {fetchMoreResult: *}): *}
- */
-export const appendToPreviousResult = (profileType) => (previousResult, { fetchMoreResult }) => {
-  const newResult = { ...fetchMoreResult };
-  const previousEdges = previousResult.project[profileType].edges;
-  const newEdges = newResult.project[profileType].edges;
-
-  newResult.project[profileType].edges = [...previousEdges, ...newEdges];
-
-  return newResult;
-};
-
-/**
- * Removes profile with given id from the cache and writes the result to it
- *
- * @param profileId
- * @param profileType
+ * @param profile
  * @param store
- * @param queryBody
  */
-export const removeProfile = ({ profileId, profileType, store, queryBody }) => {
-  const sourceData = store.readQuery(queryBody);
-
-  const data = produce(sourceData, (draftState) => {
-    draftState.project[profileType].edges = draftState.project[profileType].edges.filter(
-      ({ node }) => {
-        return node.id !== profileId;
-      },
-    );
-  });
-
-  store.writeQuery({ ...queryBody, data });
-};
+export const removeProfile = ({ profile, store }) => store.evict({ id: store.identify(profile) });
 
 /**
  * Returns an object representing a optimistic response for site-profile deletion
@@ -67,8 +35,8 @@ export const updateSiteProfilesStatuses = ({ fullPath, normalizedTargetUrl, stat
 
   const sourceData = store.readQuery(queryBody);
 
-  const profilesWithNormalizedTargetUrl = sourceData.project.siteProfiles.edges.flatMap(
-    ({ node }) => (node.normalizedTargetUrl === normalizedTargetUrl ? node : []),
+  const profilesWithNormalizedTargetUrl = sourceData.project.siteProfiles.nodes.map((node) =>
+    node.normalizedTargetUrl === normalizedTargetUrl ? node : [],
   );
 
   profilesWithNormalizedTargetUrl.forEach(({ id }) => {

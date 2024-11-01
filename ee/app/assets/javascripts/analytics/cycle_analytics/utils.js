@@ -1,29 +1,27 @@
-import dateFormat from 'dateformat';
-import { isNumber } from 'lodash';
+import { uniqBy } from 'lodash';
+import dateFormat from '~/lib/dateformat';
+import { s__, n__, sprintf } from '~/locale';
 import { dateFormats } from '~/analytics/shared/constants';
-import { OVERVIEW_STAGE_ID } from '~/cycle_analytics/constants';
-import { medianTimeToParsedSeconds } from '~/cycle_analytics/utils';
-import createFlash, { hideFlash } from '~/flash';
+import { toYmd } from '~/analytics/shared/utils';
+import { OVERVIEW_STAGE_ID } from '~/analytics/cycle_analytics/constants';
+import { medianTimeToParsedSeconds } from '~/analytics/cycle_analytics/utils';
+import { createAlert } from '~/alert';
 import { convertObjectPropsToCamelCase } from '~/lib/utils/common_utils';
-import { newDate, dayAfter, secondsToDays, getDatesInRange } from '~/lib/utils/datetime_utility';
-import httpStatus from '~/lib/utils/http_status';
-import { convertToSnakeCase, slugify } from '~/lib/utils/text_utility';
-import { toYmd } from '../shared/utils';
+import { cloneDate, dayAfter, getDatesInRange } from '~/lib/utils/datetime_utility';
+import { isNumeric } from '~/lib/utils/number_utils';
+import {
+  HTTP_STATUS_FORBIDDEN,
+  HTTP_STATUS_INTERNAL_SERVER_ERROR,
+  HTTP_STATUS_OK,
+} from '~/lib/utils/http_status';
 
 const EVENT_TYPE_LABEL = 'label';
 
-export const removeFlash = (type = 'alert') => {
-  const flashEl = document.querySelector(`.flash-${type}`);
-  if (flashEl) {
-    hideFlash(flashEl);
-  }
-};
-
-export const toggleSelectedLabel = ({ selectedLabelIds = [], value = null }) => {
-  if (!value) return selectedLabelIds;
-  return selectedLabelIds.includes(value)
-    ? selectedLabelIds.filter((v) => v !== value)
-    : [...selectedLabelIds, value];
+export const toggleSelectedLabel = ({ selectedLabels = [], value = null }) => {
+  if (!value?.title) return selectedLabels;
+  return selectedLabels.find((v) => v.title === value.title)
+    ? selectedLabels.filter((v) => v.title !== value.title)
+    : [...selectedLabels, value];
 };
 
 export const isStartEvent = (ev) =>
@@ -52,45 +50,12 @@ export const isLabelEvent = (labelEvents = [], ev = null) =>
 export const getLabelEventsIdentifiers = (events = []) =>
   events.filter((ev) => ev.type && ev.type === EVENT_TYPE_LABEL).map((i) => i.identifier);
 
-/**
- * Checks if the specified stage is in memory or persisted to storage based on the id
- *
- * Default value stream analytics stages are initially stored in memory, when they are first
- * created the id for the stage is the name of the stage in lowercase. This string id
- * is used to fetch stage data (events, median calculation)
- *
- * When either a custom stage is created or an edit is made to a default stage then the
- * default stages get persisted to storage and will have a numeric id. The new numeric
- * id should then be used to access stage data
- *
- */
-export const isPersistedStage = ({ custom, id }) => custom || isNumber(id);
-
-/**
- * Returns the the correct slug to use for a stage
- * default stages use the snakecased title of the stage, while custom
- * stages will have a numeric id
- *
- * @param {Object} obj
- * @param {string} obj.title - title of the stage
- * @param {number} obj.id - numerical object id available for custom stages
- * @param {boolean} obj.custom - boolean flag indicating a custom stage
- * @returns {(number|string)} Returns a numerical id for customs stages and string for default stages
- */
-const stageUrlSlug = ({ id, title, custom = false }) => {
-  if (custom) return id;
-
-  return convertToSnakeCase(title);
-};
-
 export const transformRawStages = (stages = []) =>
   stages.map(({ id, title, name = '', custom = false, ...rest }) => ({
     ...convertObjectPropsToCamelCase(rest, { deep: true }),
     id,
     title,
     custom,
-    slug: isPersistedStage({ custom, id }) ? id : stageUrlSlug({ custom, id, title }),
-    // the name field is used to create a stage, but the get request returns title
     name: name.length ? name : title,
   }));
 
@@ -120,7 +85,7 @@ export const prepareStageErrors = (stages, errors) =>
  * each potentially having multiple data entries.
  * [
  *   {
- *    slug: 'issue',
+ *    id: 'issue',
  *    selected: true,
  *    data: [
  *      {
@@ -159,6 +124,34 @@ export const flattenDurationChartData = (data) =>
     .flat();
 
 /**
+ * Takes the flat array of average durations and will return a map of
+ * dates to an array of all the averages for that date.
+ *
+ * For example, with the array:
+ * [
+ *  { average_duration_in_seconds: 1111, date: '2019-09-02'},
+ *  { average_duration_in_seconds: 2222, date: '2019-09-01'},
+ *  { average_duration_in_seconds: 3333, date: '2019-09-01'},
+ * ]
+ *
+ * Will return the map:
+ * Map({
+ *  '2019-09-01' => [2222, 3333],
+ *  '2019-09-02' => [1111]
+ * })
+ *
+ * @param {Array} flattenedData - A flattened array of objects containing average duration in seconds and the date measured
+ * @returns a map of each date with an array of duration values
+ */
+export const groupDurationsByDay = (flattenedData = []) => {
+  const durationMap = new Map();
+  return flattenedData.reduce((acc, { date, average_duration_in_seconds: duration }) => {
+    const durationArr = acc.has(date) ? [...acc.get(date), duration] : [duration];
+    return acc.set(date, durationArr);
+  }, durationMap);
+};
+
+/**
  * Takes the duration data for selected stages, groups the data by day and calculates the average duration
  * per day, for stages with values on that specific day.
  *
@@ -166,7 +159,7 @@ export const flattenDurationChartData = (data) =>
  * each potentially having multiple data entries.
  * [
  *   {
- *    slug: 'issue',
+ *    id: 'issue',
  *    selected: true,
  *    data: [
  *      {
@@ -181,44 +174,146 @@ export const flattenDurationChartData = (data) =>
  *
  * The data is then computed and transformed into a format that can be passed to the chart:
  * [
- *  ['2019-09-02', 7, '2019-09-02'],
- *  ['2019-09-03', 10, '2019-09-03'],
- *  ['2019-09-04', 8, '2019-09-04'],
+ *  ['2019-09-02', 7],
+ *  ['2019-09-03', 10],
+ *  ['2019-09-04', 8],
  *  ...
  * ]
  *
  * In the data above, each array i represents a point in the scatterplot with the following data:
  * i[0] = date, displayed on x axis
  * i[1] = metric, displayed on y axis
- * i[2] = date, used in the tooltip
  *
  * @param {Array} data - The duration data for selected stages
  * @param {Date} startDate - The globally selected Value Stream Analytics start date
  * @param {Date} endDate - The globally selected Value Stream Analytics end date
- * @returns {Array} An array with each item being another arry of three items (plottable date, computed average, tooltip display date)
+ * @returns {Array} An array with each item being another array of three items (plottable date, computed average)
  */
 export const getDurationChartData = (data, startDate, endDate) => {
-  const flattenedData = flattenDurationChartData(data);
+  const grouped = groupDurationsByDay(flattenDurationChartData(data));
+
   const eventData = [];
-  const endOfDay = newDate(endDate);
+  const endOfDay = cloneDate(endDate);
   endOfDay.setHours(23, 59, 59); // make sure we're at the end of the day
 
   for (
-    let currentDate = newDate(startDate);
+    let currentDate = cloneDate(startDate);
     currentDate <= endOfDay;
     currentDate = dayAfter(currentDate)
   ) {
-    const currentISODate = dateFormat(newDate(currentDate), dateFormats.isoDate);
-    const valuesForDay = flattenedData.filter((object) => object.date === currentISODate);
-    const averagedData =
-      valuesForDay.reduce((total, value) => total + value.average_duration_in_seconds, 0) /
-      valuesForDay.length;
-    const averagedDataInDays = secondsToDays(averagedData);
+    const currentISODate = dateFormat(cloneDate(currentDate), dateFormats.isoDate);
+    const valuesForDay = grouped.has(currentISODate)
+      ? grouped.get(currentISODate).filter((durationInSeconds) => isNumeric(durationInSeconds))
+      : [];
 
-    if (averagedDataInDays) eventData.push([currentISODate, averagedDataInDays, currentISODate]);
+    if (!valuesForDay.length) {
+      eventData.push([currentISODate, null]);
+    } else {
+      const averagedDataInSeconds =
+        valuesForDay.reduce((total, value) => total + value, 0) / valuesForDay.length;
+      eventData.push([currentISODate, averagedDataInSeconds]);
+    }
   }
 
   return eventData;
+};
+
+/**
+ * Takes the duration data of a stage and references a Map of grouped data by date to determine whether to render a null series if a day does not have any data across all stages, or flatten the stage line if a stage does not have data on a specific day but other stages do.
+ *
+ * For example, given the following duration data:
+ * [
+ *  { average_duration_in_seconds: null, date: '2023-04-01'},
+ *  { average_duration_in_seconds: 259200, date: '2023-04-02'},
+ *  { average_duration_in_seconds: null, date: '2023-04-03'},
+ * ]
+ *
+ * And the following Map:
+ * Map({
+ *  '2023-04-01' => [null, null, null],
+ *  '2023-04-02' => [86400, 259200, null],
+ *  '2023-04-03' => [432000, 172800, null],
+ * })
+ *
+ * It will return the following array:
+ * [
+ *  ['2023-04-01', null],
+ *  ['2023-04-02', 3],
+ *  ['2023-04-03', 0],
+ * ]
+ *
+ * @param {Array} data - Array of objects with average duration in seconds and date
+ * @param {Map} groupedDataByDay - a map of dates from all stages with an array of duration values
+ * @returns {Array} - Array of arrays with dates and average duration in seconds converted to days
+ */
+export const formatDurationOverviewChartData = (data, groupedDataByDay) => {
+  return data.map(({ average_duration_in_seconds: value, date }) => {
+    const currentISODate = dateFormat(new Date(date), dateFormats.isoDate);
+
+    const valuesByDay = groupedDataByDay.has(currentISODate)
+      ? groupedDataByDay.get(currentISODate)
+      : [];
+
+    if (!valuesByDay.length) return [currentISODate, null];
+
+    const isNonNullSeries = valuesByDay.some((durationData) => isNumeric(durationData));
+
+    if (!isNumeric(value)) {
+      return [currentISODate, isNonNullSeries ? 0 : null];
+    }
+
+    return [currentISODate, value];
+  });
+};
+
+/**
+ * Takes the duration data for selected stages, groups them by day and either flattens the stage line on a specific day depending on the data across stages on that day, renders a null series or returns value to be plotted.
+ *
+ * The received data is expected to be the following format; One top level object in the array per stage,
+ * each potentially having multiple data entries.
+ * [
+ *   {
+ *    id: 'issue',
+ *    name: 'Issue',
+ *    selected: true,
+ *    data: [
+ *      {
+ *        'average_duration_in_seconds': 1234,
+ *        'date': '2019-09-02T18:25:43.511Z'
+ *      },
+ *      ...
+ *    ]
+ *   },
+ *   ...
+ * ]
+ *
+ * The data is then computed and transformed into a format that can be passed to the chart:
+ * [
+ *  {
+ *    name: 'Issue',
+ *    data: [
+ *      ['2019-09-02', 7],
+ *      ['2019-09-03', 10],
+ *      ['2019-09-04', 8],
+ *    ]
+ *  }
+ *  ...
+ * ]
+ *
+ * In the data above, each array i in the data array represents a point in the area chart with the following data:
+ * i[0] = date, displayed on x axis
+ * i[1] = metric, displayed on y axis
+ *
+ * @param {Array} data - The duration data for selected stages
+ * @returns {Array} An array of stage objects with their names and arrays containing their duration data
+ */
+export const getDurationOverviewChartData = (data) => {
+  const groupedDurationsByDay = groupDurationsByDay(flattenDurationChartData(data));
+
+  return data.map(({ name, data: chartData }) => ({
+    name,
+    data: formatDurationOverviewChartData(chartData, groupedDurationsByDay),
+  }));
 };
 
 export const orderByDate = (a, b, dateFmt = (datetime) => new Date(datetime).getTime()) =>
@@ -255,20 +350,20 @@ export const flattenTaskByTypeSeries = (series = {}) =>
  *
  * @param {Object} obj
  * @param {RawTasksByTypeData[]} obj.data - array of raw data, each element contains a label and series
- * @param {Date} obj.startDate - start date in ISO date format
- * @param {Date} obj.endDate - end date in ISO date format
+ * @param {Date} obj.createdAfter - start date in ISO date format
+ * @param {Date} obj.createdBefore - end date in ISO date format
  *
  * @returns {TransformedTasksByTypeData} The transformed data ready for use in charts
  */
-export const getTasksByTypeData = ({ data = [], startDate = null, endDate = null }) => {
-  if (!startDate || !endDate || !data.length) {
+export const getTasksByTypeData = ({ data = [], createdAfter = null, createdBefore = null }) => {
+  if (!createdAfter || !createdBefore || !data.length) {
     return {
       groupBy: [],
       data: [],
     };
   }
 
-  const groupBy = getDatesInRange(startDate, endDate, toYmd).sort(orderByDate);
+  const groupBy = getDatesInRange(createdAfter, createdBefore, toYmd).sort(orderByDate);
   const zeroValuesForEachDataPoint = groupBy.reduce(
     (acc, date) => ({
       ...acc,
@@ -308,7 +403,7 @@ export const getTasksByTypeData = ({ data = [], startDate = null, endDate = null
   };
 };
 
-const buildDataError = ({ status = httpStatus.INTERNAL_SERVER_ERROR, error }) => {
+const buildDataError = ({ status = HTTP_STATUS_INTERNAL_SERVER_ERROR, error }) => {
   const err = new Error(error);
   err.errorCode = status;
   return err;
@@ -317,12 +412,13 @@ const buildDataError = ({ status = httpStatus.INTERNAL_SERVER_ERROR, error }) =>
 /**
  * Flashes an error message if the status code is not 200
  *
- * @param {Object} error - Axios error object
- * @param {String} errorMessage - Error message to display
+ * @param {Object} arg
+ * @param {Object} arg.error - Axios error object
+ * @param {String} arg.message - Error message to display
  */
-export const flashErrorIfStatusNotOk = ({ error, message }) => {
-  if (error?.errorCode !== httpStatus.OK) {
-    createFlash({
+export const alertErrorIfStatusNotOk = ({ error, message }) => {
+  if (error?.errorCode !== HTTP_STATUS_OK) {
+    createAlert({
       message,
     });
   }
@@ -345,7 +441,7 @@ export const checkForDataError = (response) => {
 };
 
 export const throwIfUserForbidden = (error) => {
-  if (error?.response?.status === httpStatus.FORBIDDEN) {
+  if (error?.response?.status === HTTP_STATUS_FORBIDDEN) {
     throw error;
   }
 };
@@ -380,34 +476,80 @@ export const formatMedianValuesWithOverview = (medians = []) => {
 };
 
 /**
- * @typedef {Object} MetricData
- * @property {String} title - Title of the metric measured
- * @property {String} value - String representing the decimal point value, e.g '1.5'
- * @property {String} [unit] - String representing the decimal point value, e.g '1.5'
+ * Takes an array of objects with potential duplicates and returns the deduplicated array
  *
- * @typedef {Object} TransformedMetricData
- * @property {String} label - Title of the metric measured
- * @property {String} value - String representing the decimal point value, e.g '1.5'
- * @property {String} key - Slugified string based on the 'title'
- * @property {String} description - String to display for a description
- * @property {String} unit - String representing the decimal point value, e.g '1.5'
+ * @param {Array} arr - The array of objects with potential duplicates
+ * @returns {Array} The unique objects from the original array
  */
+export const uniqById = (arr = []) => uniqBy(arr, ({ id }) => id);
+
+const selectedLabelsText = (selectedLabelsCount) => {
+  return sprintf(
+    n__('%{selectedLabelsCount} label', '%{selectedLabelsCount} labels', selectedLabelsCount),
+    { selectedLabelsCount },
+  );
+};
+
+const selectedProjectsText = (selectedProjectsCount) => {
+  return sprintf(
+    n__(
+      '%{selectedProjectsCount} project',
+      '%{selectedProjectsCount} projects',
+      selectedProjectsCount,
+    ),
+    { selectedProjectsCount },
+  );
+};
 
 /**
- * Prepares metric data to be rendered in the metric_card component
+ * Calculates the tooltip text for the Task by type tooltip,
+ * ensuring we correctly externalize the final string for translation.
  *
- * @param {MetricData[]} data - The metric data to be rendered
- * @param {Object} popoverContent - Key value pair of data to display in the popover
- * @returns {TransformedMetricData[]} An array of metrics ready to render in the metric_card
+ * @param  {Object} filters
+ * @param  {String} filters.groupName name of the group
+ * @param  {String} filters.selectedSubjectFilterText type of subject to filter by (Merge requests | Issues)
+ * @param  {Number} filters.selectedProjectsCount number of selected projects
+ * @param  {Number} filters.selectedLabelsCount number of selected labels
+ * @param  {Date} filters.createdAfter start date to filter by
+ * @param  {Date} filters.createdBefore end date to filter by
+ * @returns {String} a text description of the currently selected filters
  */
+export const generateFilterTextDescription = ({
+  selectedProjectsCount,
+  selectedLabelsCount,
+  selectedSubjectFilterText,
+  createdAfter,
+  createdBefore,
+  groupName,
+}) => {
+  let str = '';
 
-export const prepareTimeMetricsData = (data = [], popoverContent = {}) =>
-  data.map(({ title: label, ...rest }) => {
-    const key = slugify(label);
-    return {
-      ...rest,
-      label,
-      key,
-      description: popoverContent[key]?.description || '',
-    };
+  const labelsCount = selectedLabelsCount ? selectedLabelsText(selectedLabelsCount) : '';
+  const projectsCount = selectedProjectsCount ? selectedProjectsText(selectedProjectsCount) : '';
+
+  if (selectedProjectsCount > 0 && selectedLabelsCount > 0) {
+    str = s__(
+      "ValueStreamAnalytics|Shows %{selectedSubjectFilterText} and %{labelsCount} for group '%{groupName}' and %{projectsCount} from %{createdAfter} to %{createdBefore}",
+    );
+  } else if (selectedProjectsCount > 0 && selectedLabelsCount < 1) {
+    str = s__(
+      "ValueStreamAnalytics|Shows %{selectedSubjectFilterText} for group '%{groupName}' and %{projectsCount} from %{createdAfter} to %{createdBefore}",
+    );
+  } else if (selectedProjectsCount < 1 && selectedLabelsCount > 0) {
+    str = s__(
+      "ValueStreamAnalytics|Shows %{selectedSubjectFilterText} and %{labelsCount} for group '%{groupName}' from %{createdAfter} to %{createdBefore}",
+    );
+  } else {
+    str = s__(
+      "ValueStreamAnalytics|Shows %{selectedSubjectFilterText} for group '%{groupName}' from %{createdAfter} to %{createdBefore}",
+    );
+  }
+  return sprintf(str, {
+    labelsCount,
+    projectsCount,
+    selectedSubjectFilterText,
+    createdAfter,
+    createdBefore,
+    groupName,
   });
+};

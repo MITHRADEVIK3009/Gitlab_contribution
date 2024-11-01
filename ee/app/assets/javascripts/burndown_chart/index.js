@@ -1,5 +1,4 @@
 import $ from 'jquery';
-import Cookies from 'js-cookie';
 import Vue from 'vue';
 import VueApollo from 'vue-apollo';
 import createDefaultClient from '~/lib/graphql';
@@ -13,13 +12,6 @@ const apolloProvider = new VueApollo({
 });
 
 export default () => {
-  // handle hint dismissal
-  const hint = $('.burndown-hint');
-  hint.on('click', '.dismiss-icon', () => {
-    hint.hide();
-    Cookies.set('hide_burndown_message', 'true');
-  });
-
   // generate burndown chart (if data available)
   const container = '.burndown-chart';
   const $chartEl = $(container);

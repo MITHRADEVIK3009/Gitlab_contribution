@@ -7,20 +7,20 @@ module Mutations
         graphql_name 'EscalationPolicyUpdate'
 
         argument :id, ::Types::GlobalIDType[::IncidentManagement::EscalationPolicy],
-                 required: true,
-                 description: 'The ID of the on-call schedule to create the on-call rotation in.'
+          required: true,
+          description: 'ID of the on-call schedule to create the on-call rotation in.'
 
-        argument :name, GraphQL::STRING_TYPE,
-                 required: false,
-                 description: 'The name of the escalation policy.'
+        argument :name, GraphQL::Types::String,
+          required: false,
+          description: 'Name of the escalation policy.'
 
-        argument :description, GraphQL::STRING_TYPE,
-                 required: false,
-                 description: 'The description of the escalation policy.'
+        argument :description, GraphQL::Types::String,
+          required: false,
+          description: 'Description of the escalation policy.'
 
         argument :rules, [Types::IncidentManagement::EscalationRuleInputType],
-                 required: false,
-                 description: 'The steps of the escalation policy.'
+          required: false,
+          description: 'Steps of the escalation policy.'
 
         def resolve(id:, **args)
           policy = authorized_find!(id: id)

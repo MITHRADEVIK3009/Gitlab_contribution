@@ -2,6 +2,8 @@ import axios from 'axios';
 import MockAdapter from 'axios-mock-adapter';
 import { noop } from 'lodash';
 import {
+  showDisableTwoFactorModal,
+  hideDisableTwoFactorModal,
   updateLdapOverride,
   showLdapOverrideConfirmationModal,
   hideLdapOverrideConfirmationModal,
@@ -9,7 +11,7 @@ import {
 import * as types from 'ee/members/store/mutation_types';
 import testAction from 'helpers/vuex_action_helper';
 import { members, member } from 'jest/members/mock_data';
-import httpStatusCodes from '~/lib/utils/http_status';
+import { HTTP_STATUS_OK } from '~/lib/utils/http_status';
 
 describe('Vuex members actions', () => {
   let mock;
@@ -20,6 +22,35 @@ describe('Vuex members actions', () => {
 
   afterEach(() => {
     mock.restore();
+  });
+
+  describe('disable two factor confirmation modal', () => {
+    const state = {
+      disableTwoFactorModalData: null,
+      disableTwoFactorModalVisible: false,
+    };
+
+    describe('showDisableTwoFactorModal', () => {
+      it(`commits ${types.SHOW_DISABLE_TWO_FACTOR_MODAL} mutation`, () => {
+        const modalData = { userID: 5, name: 'John Malone' };
+        return testAction(showDisableTwoFactorModal, modalData, state, [
+          {
+            type: types.SHOW_DISABLE_TWO_FACTOR_MODAL,
+            payload: modalData,
+          },
+        ]);
+      });
+    });
+
+    describe('hideDisableTwoFactorModal', () => {
+      it(`commits ${types.HIDE_DISABLE_TWO_FACTOR_MODAL} mutation`, () => {
+        return testAction(hideDisableTwoFactorModal, {}, state, [
+          {
+            type: types.HIDE_DISABLE_TWO_FACTOR_MODAL,
+          },
+        ]);
+      });
+    });
   });
 
   describe('updateLdapOverride', () => {
@@ -36,7 +67,7 @@ describe('Vuex members actions', () => {
 
     describe('successful request', () => {
       it(`commits ${types.RECEIVE_LDAP_OVERRIDE_SUCCESS} mutation`, async () => {
-        mock.onPatch().replyOnce(httpStatusCodes.OK);
+        mock.onPatch().replyOnce(HTTP_STATUS_OK);
 
         await testAction(updateLdapOverride, payload, state, [
           {
@@ -61,7 +92,7 @@ describe('Vuex members actions', () => {
               type: types.RECEIVE_LDAP_OVERRIDE_ERROR,
             },
           ]),
-        ).rejects.toThrowError(new Error('Network Error'));
+        ).rejects.toThrow(new Error('Network Error'));
       });
     });
   });
@@ -74,7 +105,7 @@ describe('Vuex members actions', () => {
 
     describe('showLdapOverrideConfirmationModal', () => {
       it(`commits ${types.SHOW_LDAP_OVERRIDE_CONFIRMATION_MODAL} mutation`, () => {
-        testAction(showLdapOverrideConfirmationModal, member, state, [
+        return testAction(showLdapOverrideConfirmationModal, member, state, [
           {
             type: types.SHOW_LDAP_OVERRIDE_CONFIRMATION_MODAL,
             payload: member,
@@ -85,7 +116,7 @@ describe('Vuex members actions', () => {
 
     describe('hideLdapOverrideConfirmationModal', () => {
       it(`commits ${types.HIDE_LDAP_OVERRIDE_CONFIRMATION_MODAL} mutation`, () => {
-        testAction(hideLdapOverrideConfirmationModal, {}, state, [
+        return testAction(hideLdapOverrideConfirmationModal, {}, state, [
           {
             type: types.HIDE_LDAP_OVERRIDE_CONFIRMATION_MODAL,
           },

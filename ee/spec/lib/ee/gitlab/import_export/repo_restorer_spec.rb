@@ -3,8 +3,6 @@
 require 'spec_helper'
 
 RSpec.describe Gitlab::ImportExport::RepoRestorer do
-  include GitHelpers
-
   describe 'restores group wiki bundles' do
     let(:group) { create(:group) }
     let(:shared) { Gitlab::ImportExport::Shared.new(group) }
@@ -14,8 +12,8 @@ RSpec.describe Gitlab::ImportExport::RepoRestorer do
     let(:gitlab_shell) { Gitlab::Shell.new }
     let(:restorer) do
       described_class.new(path_to_bundle: bundle_path,
-                          shared: shared,
-                          importable: GroupWiki.new(group))
+        shared: shared,
+        importable: GroupWiki.new(group))
     end
 
     before do
@@ -28,8 +26,9 @@ RSpec.describe Gitlab::ImportExport::RepoRestorer do
 
     after do
       FileUtils.rm_rf(export_path)
-      gitlab_shell.remove_repository(group_wiki.repository_storage, group_wiki.disk_path)
-      gitlab_shell.remove_repository(group.wiki.repository_storage, group.wiki.disk_path)
+
+      group_wiki.repository.remove
+      group.wiki.repository.remove
     end
 
     context 'when group wiki in bundle' do
@@ -41,10 +40,13 @@ RSpec.describe Gitlab::ImportExport::RepoRestorer do
         end
       end
 
-      it 'restores the repo successfully', :aggregated_failures do
+      it 'restores the repo successfully', :aggregate_failures do
         expect(group.wiki_repository_exists?).to be false
 
         expect { restorer.restore }.to change { GroupWikiRepository.count }.by(1)
+
+        group.wiki.repository.expire_status_cache
+        expect(group.wiki_repository_exists?).to be true
 
         pages = group.wiki.list_pages(load_content: true)
         expect(pages.size).to eq 1
@@ -53,7 +55,7 @@ RSpec.describe Gitlab::ImportExport::RepoRestorer do
       end
     end
 
-    context 'when no group wiki in the bundle', :aggregated_failures do
+    context 'when no group wiki in the bundle', :aggregate_failures do
       let_it_be(:group_wiki) { create(:group_wiki) }
 
       it 'does not creates an empty wiki' do

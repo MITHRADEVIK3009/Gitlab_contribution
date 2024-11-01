@@ -1,10 +1,14 @@
 <script>
-import { GlLink, GlIcon, GlButton } from '@gitlab/ui';
+import { GlLink } from '@gitlab/ui';
+import CrudComponent from '~/vue_shared/components/crud_component.vue';
+import { __, sprintf } from '~/locale';
 import {
   issuableIconMap,
-  issuableQaClassMap,
   linkedIssueTypesMap,
   linkedIssueTypesTextMap,
+  issuablesBlockHeaderTextMap,
+  issuablesBlockHelpTextMap,
+  issuablesBlockAddButtonTextMap,
 } from '../constants';
 import AddIssuableForm from './add_issuable_form.vue';
 import RelatedIssuesList from './related_issues_list.vue';
@@ -13,8 +17,7 @@ export default {
   name: 'RelatedIssuesBlock',
   components: {
     GlLink,
-    GlButton,
-    GlIcon,
+    CrudComponent,
     AddIssuableForm,
     RelatedIssuesList,
   },
@@ -82,6 +85,36 @@ export default {
       required: false,
       default: true,
     },
+    autoCompleteEpics: {
+      type: Boolean,
+      required: false,
+      default: true,
+    },
+    autoCompleteIssues: {
+      type: Boolean,
+      required: false,
+      default: true,
+    },
+    hasError: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
+    itemAddFailureMessage: {
+      type: String,
+      required: false,
+      default: '',
+    },
+    headerText: {
+      type: String,
+      required: false,
+      default: '',
+    },
+    addButtonText: {
+      type: String,
+      required: false,
+      default: '',
+    },
   },
   computed: {
     hasRelatedIssues() {
@@ -97,13 +130,31 @@ export default {
           .filter((obj) => obj.issues.length > 0);
       }
 
-      return [{ issues: this.relatedIssues }];
+      if (this.relatedIssues.length > 0) {
+        return [{ issues: this.relatedIssues }];
+      }
+
+      return [];
     },
     shouldShowTokenBody() {
       return this.hasRelatedIssues || this.isFetching;
     },
-    hasBody() {
-      return this.isFormVisible || this.shouldShowTokenBody;
+    headerTextDisplay() {
+      return this.headerText ? this.headerText : issuablesBlockHeaderTextMap[this.issuableType];
+    },
+    addButtonTextDisplay() {
+      if (!this.canAdmin) {
+        return;
+      }
+
+      // eslint-disable-next-line consistent-return
+      return this.addButtonText ? this.addButtonText : __('Add');
+    },
+    helpLinkText() {
+      return issuablesBlockHelpTextMap[this.issuableType];
+    },
+    addIssuableButtonText() {
+      return issuablesBlockAddButtonTextMap[this.issuableType];
     },
     badgeLabel() {
       return this.isFetching && this.relatedIssues.length === 0 ? '...' : this.relatedIssues.length;
@@ -114,102 +165,118 @@ export default {
     issuableTypeIcon() {
       return issuableIconMap[this.issuableType];
     },
-    qaClass() {
-      return issuableQaClassMap[this.issuableType];
+    emptyStateMessage() {
+      return this.showCategorizedIssues
+        ? sprintf(this.$options.i18n.emptyItemsPremium, { issuableType: this.issuableType })
+        : sprintf(this.$options.i18n.emptyItemsFree, { issuableType: this.issuableType });
+    },
+  },
+  watch: {
+    isFormVisible(newVal) {
+      if (newVal === true) {
+        this.$refs.relatedIssuesWidget.showForm();
+      } else {
+        this.$refs.relatedIssuesWidget.hideForm();
+      }
+    },
+  },
+  mounted() {
+    if (this.isFormVisible) {
+      this.$refs.relatedIssuesWidget.showForm();
+    }
+  },
+  methods: {
+    handleFormSubmit(event) {
+      this.$emit('addIssuableFormSubmit', event);
+    },
+    handleFormCancel(event) {
+      this.$emit('addIssuableFormCancel', event);
+      this.$refs.relatedIssuesWidget.hideForm();
     },
   },
   linkedIssueTypesTextMap,
+  i18n: {
+    emptyItemsFree: __("Link %{issuableType}s together to show that they're related."),
+    emptyItemsPremium: __(
+      "Link %{issuableType}s together to show that they're related or that one is blocking others.",
+    ),
+  },
 };
 </script>
 
 <template>
-  <div id="related-issues" class="related-issues-block">
-    <div class="card card-slim gl-overflow-hidden">
-      <div
-        :class="{ 'panel-empty-heading border-bottom-0': !hasBody }"
-        class="card-header gl-display-flex gl-justify-content-space-between"
-      >
-        <h3
-          class="card-title h5 position-relative gl-my-0 gl-display-flex gl-align-items-center gl-h-7"
-        >
-          <gl-link
-            id="user-content-related-issues"
-            class="anchor position-absolute gl-text-decoration-none"
-            href="#related-issues"
-            aria-hidden="true"
-          />
-          <slot name="header-text">{{ __('Linked issues') }}</slot>
-          <gl-link
-            v-if="hasHelpPath"
-            :href="helpPath"
-            target="_blank"
-            class="gl-display-flex gl-align-items-center gl-ml-2 gl-text-gray-500"
-            :aria-label="__('Read more about related issues')"
-          >
-            <gl-icon name="question" :size="12" />
-          </gl-link>
+  <crud-component
+    ref="relatedIssuesWidget"
+    is-collapsible
+    :is-loading="isFetching"
+    :title="headerTextDisplay"
+    :icon="issuableTypeIcon"
+    :count="badgeLabel"
+    :toggle-text="addButtonTextDisplay"
+    :toggle-aria-label="addIssuableButtonText"
+    :help-path="helpPath"
+    :help-link-text="helpLinkText"
+    anchor-id="related-issues"
+    data-testid="related-issues-block"
+    @showForm="$emit('showForm')"
+    @hideForm="$emit('hideForm')"
+  >
+    <template #actions>
+      <slot name="header-actions"></slot>
+    </template>
 
-          <div class="gl-display-inline-flex">
-            <div class="js-related-issues-header-issue-count gl-display-inline-flex gl-mx-5">
-              <span class="gl-display-inline-flex gl-align-items-center">
-                <gl-icon :name="issuableTypeIcon" class="gl-mr-2 gl-text-gray-500" />
-                {{ badgeLabel }}
-              </span>
-            </div>
-            <gl-button
-              v-if="canAdmin"
-              data-qa-selector="related_issues_plus_button"
-              icon="plus"
-              :aria-label="__('Add a related issue')"
-              :class="qaClass"
-              class="js-issue-count-badge-add-button"
-              @click="$emit('toggleAddRelatedIssuesForm', $event)"
-            />
-          </div>
-        </h3>
-        <slot name="header-actions"></slot>
-      </div>
-      <div
-        class="linked-issues-card-body bg-gray-light"
-        :class="{
-          'gl-p-5': isFormVisible || shouldShowTokenBody,
-        }"
+    <template #form>
+      <add-issuable-form
+        :show-categorized-issues="showCategorizedIssues"
+        :is-submitting="isSubmitting"
+        :issuable-type="issuableType"
+        :input-value="inputValue"
+        :pending-references="pendingReferences"
+        :auto-complete-sources="autoCompleteSources"
+        :auto-complete-epics="autoCompleteEpics"
+        :auto-complete-issues="autoCompleteIssues"
+        :path-id-separator="pathIdSeparator"
+        :has-error="hasError"
+        :item-add-failure-message="itemAddFailureMessage"
+        @pendingIssuableRemoveRequest="$emit('pendingIssuableRemoveRequest', $event)"
+        @addIssuableFormInput="$emit('addIssuableFormInput', $event)"
+        @addIssuableFormBlur="$emit('addIssuableFormBlur', $event)"
+        @addIssuableFormSubmit="handleFormSubmit"
+        @addIssuableFormCancel="handleFormCancel"
+      />
+    </template>
+
+    <template v-if="!shouldShowTokenBody" #empty>
+      <slot name="empty-state-message">{{ emptyStateMessage }}</slot>
+      <gl-link
+        v-if="hasHelpPath"
+        :href="helpPath"
+        data-testid="help-link"
+        :aria-label="helpLinkText"
       >
-        <div
-          v-if="isFormVisible"
-          class="js-add-related-issues-form-area card-body bordered-box bg-white"
-        >
-          <add-issuable-form
-            :show-categorized-issues="showCategorizedIssues"
-            :is-submitting="isSubmitting"
-            :issuable-type="issuableType"
-            :input-value="inputValue"
-            :pending-references="pendingReferences"
-            :auto-complete-sources="autoCompleteSources"
-            :path-id-separator="pathIdSeparator"
-            @pendingIssuableRemoveRequest="$emit('pendingIssuableRemoveRequest', $event)"
-            @addIssuableFormInput="$emit('addIssuableFormInput', $event)"
-            @addIssuableFormBlur="$emit('addIssuableFormBlur', $event)"
-            @addIssuableFormSubmit="$emit('addIssuableFormSubmit', $event)"
-            @addIssuableFormCancel="$emit('addIssuableFormCancel', $event)"
-          />
-        </div>
-        <template v-if="shouldShowTokenBody">
-          <related-issues-list
-            v-for="category in categorisedIssues"
-            :key="category.linkType"
-            :heading="$options.linkedIssueTypesTextMap[category.linkType]"
-            :can-admin="canAdmin"
-            :can-reorder="canReorder"
-            :is-fetching="isFetching"
-            :issuable-type="issuableType"
-            :path-id-separator="pathIdSeparator"
-            :related-issues="category.issues"
-            @relatedIssueRemoveRequest="$emit('relatedIssueRemoveRequest', $event)"
-            @saveReorder="$emit('saveReorder', $event)"
-          />
-        </template>
-      </div>
-    </div>
-  </div>
+        {{ __('Learn more.') }}
+      </gl-link>
+    </template>
+
+    <template #default>
+      <related-issues-list
+        v-for="(category, index) in categorisedIssues"
+        :key="category.linkType"
+        :list-link-type="category.linkType"
+        :heading="$options.linkedIssueTypesTextMap[category.linkType]"
+        :can-admin="canAdmin"
+        :can-reorder="canReorder"
+        :is-fetching="isFetching"
+        :issuable-type="issuableType"
+        :path-id-separator="pathIdSeparator"
+        :related-issues="category.issues"
+        :class="{
+          'gl-mb-5 gl-border-b-1 gl-border-b-default gl-border-b-solid':
+            index !== categorisedIssues.length - 1,
+        }"
+        @relatedIssueRemoveRequest="$emit('relatedIssueRemoveRequest', $event)"
+        @saveReorder="$emit('saveReorder', $event)"
+      />
+    </template>
+  </crud-component>
 </template>

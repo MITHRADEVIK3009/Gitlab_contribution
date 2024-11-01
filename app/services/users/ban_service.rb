@@ -1,25 +1,32 @@
 # frozen_string_literal: true
 
 module Users
-  class BanService < BaseService
-    def initialize(current_user)
-      @current_user = current_user
-    end
-
-    def execute(user)
-      if user.ban
-        log_event(user)
-        success
-      else
-        messages = user.errors.full_messages
-        error(messages.uniq.join('. '))
-      end
-    end
+  class BanService < BannedUserBaseService
+    extend ::Gitlab::Utils::Override
 
     private
 
-    def log_event(user)
-      Gitlab::AppLogger.info(message: "User banned", user: "#{user.username}", email: "#{user.email}", banned_by: "#{current_user.username}", ip_address: "#{current_user.current_sign_in_ip}")
+    def update_user(user)
+      if user.ban
+        ban_duplicate_users(user)
+        true
+      else
+        false
+      end
+    end
+
+    def valid_state?(user)
+      user.active?
+    end
+
+    def action
+      :ban
+    end
+
+    def ban_duplicate_users(user)
+      AntiAbuse::BanDuplicateUsersWorker.perform_async(user.id)
     end
   end
 end
+
+Users::BanService.prepend_mod_with('Users::BanService')

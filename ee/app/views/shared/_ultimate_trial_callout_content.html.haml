@@ -1,21 +1,9 @@
-- is_dismissable = local_assigns.fetch(:is_dismissable, true)
-- callout = local_assigns.fetch(:callout, UserCalloutsHelper::ULTIMATE_TRIAL)
-- button_css_class = is_dismissable ? 'mr-3' : ''
+- callout = local_assigns.fetch(:callout, Users::CalloutsHelper::ULTIMATE_TRIAL)
+- banner_title = 'ultimate_banner'
 
-.pt-1.d-none.d-md-block{ class: container_class }
-  .user-callout.promotion-callout.thin-callout.js-gold-trial-callout{ data: { uid: 'trial_callout_dismissed', feature_id: callout, dismiss_endpoint: user_callouts_path } }
-    .bordered-box.justify-content-left.align-items-center
-      .svg-container
-        = image_tag 'illustrations/golden_tanuki.svg', class: 'svg'
-      .d-flex.flex-grow.align-items-center
-        .user-callout-copy.ml-0
-          %h5.mb-0.mt-0= _('Free Trial of GitLab.com Ultimate')
-          %p.mb-0
-            %span= _('Try all GitLab has to offer for 30 days.')
-            %span.d-none.d-sm-inline= _('No credit card required.')
-        = link_to _('Start your trial'), new_trial_registration_path(glm_source: 'gitlab.com', glm_content: 'gold-callout'), class: "btn btn-confirm gl-button mt-2 mt-sm-0 #{button_css_class}", target: '_blank'
-
-      - if is_dismissable
-        %button.gl-button.btn.btn-default.close.js-close{ type: 'button',
-          'aria-label' => _('Dismiss trial promotion') }
-          = sprite_icon('close', css_class: 'dismiss-icon')
+= render Pajamas::BannerComponent.new(svg_path: 'illustrations/gitlab_logo.svg', banner_options: { class: 'gl-mt-6 js-gold-trial-callout', data: { track_action: 'render', track_label: banner_title, uid: 'trial_callout_dismissed', feature_id: callout, dismiss_endpoint: callouts_path, testid: 'start-trial-banner' } }, close_options: { class: 'js-close', data: { track_action: 'dismiss_banner', track_label: banner_title }, 'aria-label': _('Dismiss trial promotion') }) do |c|
+  - c.with_title do
+    = _('Free Trial of GitLab.com Ultimate')
+  - c.with_primary_action do
+    = link_button_to _('Start your free trial'), new_trial_path(glm_source: glm_source, glm_content: 'gold-callout'), target: '_blank', rel: 'noopener noreferrer', data: { track_action: 'click_button', track_label: 'start_your_trial', track_property: banner_title }, variant: :confirm
+  %p= _('Try all GitLab has to offer for 30 days. No credit card required.')

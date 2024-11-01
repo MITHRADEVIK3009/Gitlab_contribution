@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Projects::Settings::IntegrationsController do
+RSpec.describe Projects::Settings::IntegrationsController, feature_category: :integrations do
   let_it_be(:project) { create(:project, :public) }
   let_it_be(:user) { create(:user) }
 
@@ -13,7 +13,7 @@ RSpec.describe Projects::Settings::IntegrationsController do
 
   shared_examples 'endpoint with some disabled integrations' do
     it 'has some disabled integrations' do
-      get :show, params: { namespace_id: project.namespace, project_id: project }
+      get :index, params: { namespace_id: project.namespace, project_id: project }
 
       expect(active_services).not_to include(*disabled_integrations)
     end
@@ -21,7 +21,7 @@ RSpec.describe Projects::Settings::IntegrationsController do
 
   shared_examples 'endpoint without disabled integrations' do
     it 'does not have disabled integrations' do
-      get :show, params: { namespace_id: project.namespace, project_id: project }
+      get :index, params: { namespace_id: project.namespace, project_id: project }
 
       expect(active_services).to include(*disabled_integrations)
     end
@@ -30,23 +30,6 @@ RSpec.describe Projects::Settings::IntegrationsController do
   context 'sets correct services list' do
     let(:active_services) { assigns(:integrations).map(&:model_name) }
     let(:disabled_integrations) { %w[Integrations::Github] }
-
-    it 'enables SlackSlashCommands and disables GitlabSlackApplication' do
-      get :show, params: { namespace_id: project.namespace, project_id: project }
-
-      expect(active_services).to include('Integrations::SlackSlashCommands')
-      expect(active_services).not_to include('Integrations::GitlabSlackApplication')
-    end
-
-    it 'enables GitlabSlackApplication and disables SlackSlashCommands' do
-      stub_application_setting(slack_app_enabled: true)
-      allow(::Gitlab).to receive(:com?).and_return(true)
-
-      get :show, params: { namespace_id: project.namespace, project_id: project }
-
-      expect(active_services).to include('Integrations::GitlabSlackApplication')
-      expect(active_services).not_to include('Integrations::SlackSlashCommands')
-    end
 
     context 'without a license key' do
       it_behaves_like 'endpoint with some disabled integrations'
@@ -74,6 +57,32 @@ RSpec.describe Projects::Settings::IntegrationsController do
         end
 
         it_behaves_like 'endpoint without disabled integrations'
+      end
+    end
+  end
+
+  describe 'PUT #update' do
+    let(:params) do
+      {
+        namespace_id: project.namespace,
+        project_id: project,
+        id: integration.to_param,
+        service: integration_params
+      }
+    end
+
+    let_it_be(:jira_integration) { create(:jira_integration, project: project) }
+    let_it_be_with_reload(:integration) { jira_integration }
+
+    before do
+      put :update, params: params
+    end
+
+    context 'with project_keys in params' do
+      let(:integration_params) { { project_keys: 'GTL,JR' } }
+
+      it 'saves the project_keys as an array' do
+        expect(integration.project_keys).to eq %w[GTL JR]
       end
     end
   end

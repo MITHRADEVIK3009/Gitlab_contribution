@@ -6,8 +6,8 @@ module Resolvers
       type ::Types::Ci::CodeCoverageActivityType, null: true
 
       argument :start_date, Types::DateType,
-                required: true,
-                description: 'First day for which to fetch code coverage activity (maximum time window is set to 90 days).'
+        required: true,
+        description: 'First day for which to fetch code coverage activity (maximum time window is set to 90 days).'
 
       alias_method :group, :object
 
@@ -26,7 +26,7 @@ module Resolvers
         {
           group: group,
           coverage: true,
-          start_date: args.dig(:start_date).to_s,
+          start_date: args[:start_date].to_s,
           end_date: Date.current.to_s,
           group_activity: true
         }

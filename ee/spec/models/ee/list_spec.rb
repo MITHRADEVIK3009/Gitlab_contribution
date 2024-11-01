@@ -14,7 +14,7 @@ RSpec.describe List do
   describe 'validations' do
     it { is_expected.to validate_numericality_of(:max_issue_count).only_integer.is_greater_than_or_equal_to(0) }
     it { is_expected.to validate_numericality_of(:max_issue_weight).only_integer.is_greater_than_or_equal_to(0) }
-    it { is_expected.to validate_inclusion_of(:limit_metric).in_array([nil, *EE::List::LIMIT_METRIC_TYPES]) }
+    it { is_expected.to validate_inclusion_of(:limit_metric).in_array(EE::List::LIMIT_METRIC_TYPES).allow_nil }
   end
 
   context 'when it is an assignee type' do
@@ -64,7 +64,7 @@ RSpec.describe List do
   end
 
   context 'when it is an iteration type' do
-    let(:iteration) { build(:iteration, title: 'awesome-iteration') }
+    let(:iteration) { build(:iteration, group: create(:group)) }
 
     subject { described_class.new(list_type: :iteration, iteration: iteration, board: board) }
 
@@ -84,8 +84,8 @@ RSpec.describe List do
     end
 
     describe '#title' do
-      it 'returns the iteration title' do
-        expect(subject.title).to eq('awesome-iteration')
+      it 'returns the iteration cadence and period as title' do
+        expect(subject.title).to eq(iteration.display_text)
       end
     end
   end

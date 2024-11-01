@@ -1,14 +1,24 @@
 // Jest Snapshot v1, https://goo.gl/fbAQLP
 
+exports[`Design management large image component renders SVG with proper height and width 1`] = `
+<div
+  class="gl-mx-auto gl-my-auto js-design-image"
+>
+  <img
+    alt="test"
+    class="gl-border gl-max-h-full img-fluid"
+    src="mockImage.svg"
+  />
+</div>
+`;
+
 exports[`Design management large image component renders image 1`] = `
 <div
   class="gl-mx-auto gl-my-auto js-design-image"
 >
-  <!---->
-   
   <img
     alt="test"
-    class="mh-100 img-fluid"
+    class="gl-border gl-max-h-full img-fluid"
     src="test.jpg"
   />
 </div>
@@ -19,12 +29,10 @@ exports[`Design management large image component renders loading state 1`] = `
   class="gl-mx-auto gl-my-auto js-design-image"
   isloading="true"
 >
-  <!---->
-   
   <img
     alt=""
-    class="mh-100 img-fluid"
-    src=""
+    class="gl-border gl-max-h-full img-fluid"
+    src="null"
   />
 </div>
 `;
@@ -34,6 +42,7 @@ exports[`Design management large image component renders media broken icon on er
   class="gl-text-gray-200"
   name="media-broken"
   size="48"
+  variant="current"
 />
 `;
 
@@ -41,11 +50,9 @@ exports[`Design management large image component sets correct classes and styles
 <div
   class="gl-mx-auto gl-my-auto js-design-image"
 >
-  <!---->
-   
   <img
     alt="test"
-    class="mh-100"
+    class="gl-border gl-max-h-full"
     src="test.jpg"
     style="width: 100px; height: 100px;"
   />
@@ -56,11 +63,9 @@ exports[`Design management large image component zoom sets image style when zoom
 <div
   class="gl-mx-auto gl-my-auto js-design-image"
 >
-  <!---->
-   
   <img
     alt="test"
-    class="mh-100"
+    class="gl-border gl-max-h-full"
     src="test.jpg"
     style="width: 200px; height: 200px;"
   />

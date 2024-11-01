@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Projects::Integrations::Jira::IssuesFinder do
+RSpec.describe Projects::Integrations::Jira::IssuesFinder, feature_category: :integrations do
   let_it_be(:project, refind: true) { create(:project) }
   let_it_be(:jira_integration, reload: true) { create(:jira_integration, project: project) }
 
@@ -16,11 +16,7 @@ RSpec.describe Projects::Integrations::Jira::IssuesFinder do
   describe '#execute' do
     subject(:issues) { service.execute }
 
-    context 'when jira service integration does not have project_key' do
-      it 'raises error' do
-        expect { subject }.to raise_error(Projects::Integrations::Jira::IssuesFinder::IntegrationError, 'Jira project key is not configured.')
-      end
-    end
+    let(:client) { double(options: { site: 'https://jira.example.com' }) }
 
     context 'when jira service integration is not active' do
       before do
@@ -32,12 +28,10 @@ RSpec.describe Projects::Integrations::Jira::IssuesFinder do
       end
     end
 
-    context 'when jira service integration has project_key' do
+    context 'when jira service integration is active' do
       let(:params) { {} }
-      let(:client) { double(options: { site: 'https://jira.example.com' }) }
 
       before do
-        jira_integration.update!(project_key: 'TEST')
         expect_next_instance_of(Jira::Requests::Issues::ListService) do |instance|
           expect(instance).to receive(:client).at_least(:once).and_return(client)
         end
@@ -74,7 +68,7 @@ RSpec.describe Projects::Integrations::Jira::IssuesFinder do
           shared_examples 'maps sort values' do
             it do
               expect(::Jira::JqlBuilderService).to receive(:new)
-                .with(jira_integration.project_key, expected_sort_values)
+                .with(jira_integration.project_keys_as_string, expected_sort_values)
                 .and_call_original
 
               subject
@@ -117,11 +111,111 @@ RSpec.describe Projects::Integrations::Jira::IssuesFinder do
 
           it 'passes them to JqlBuilderService' do
             expect(::Jira::JqlBuilderService).to receive(:new)
-              .with(jira_integration.project_key, include({ page: '10', per_page: '20' }))
+              .with(jira_integration.project_keys_as_string, include({ page: '10', per_page: '20' }))
               .and_call_original
 
             subject
           end
+        end
+      end
+    end
+
+    context 'when filtering by project' do
+      let(:params) { { project: 'TEST1' } }
+
+      context 'when project_keys are present' do
+        before do
+          jira_integration.update!(project_keys: %w[TEST1 TEST2])
+        end
+
+        context 'when project_keys does not include project filter' do
+          let(:params) { { project: 'TEST3' } }
+
+          it 'returns empty issues' do
+            expect(subject).to eq []
+          end
+        end
+
+        context 'when project_keys includes project filter' do
+          before do
+            expect_next_instance_of(Jira::Requests::Issues::ListService) do |instance|
+              expect(instance).to receive(:client).at_least(:once).and_return(client)
+            end
+            expect(client).to receive(:get).and_return(
+              {
+                "total" => 375,
+                "startAt" => 0,
+                "issues" => [{ "key" => 'TEST-1' }, { "key" => 'TEST-2' }]
+              }
+            )
+          end
+
+          it 'passes the project filter to JqlBuilderService' do
+            expect(::Jira::JqlBuilderService).to receive(:new)
+              .with('TEST1', include({ sort: 'created', sort_direction: 'DESC' }))
+              .and_call_original
+
+            subject
+          end
+        end
+      end
+
+      context 'when project_keys are empty' do
+        before do
+          expect_next_instance_of(Jira::Requests::Issues::ListService) do |instance|
+            expect(instance).to receive(:client).at_least(:once).and_return(client)
+          end
+          expect(client).to receive(:get).and_return(
+            {
+              "total" => 375,
+              "startAt" => 0,
+              "issues" => [{ "key" => 'TEST-1' }, { "key" => 'TEST-2' }]
+            }
+          )
+        end
+
+        it 'passes the project filter to JqlBuilderService' do
+          expect(::Jira::JqlBuilderService).to receive(:new)
+            .with('TEST1', include({ sort: 'created', sort_direction: 'DESC' }))
+            .and_call_original
+
+          subject
+        end
+      end
+    end
+
+    context 'when filtering by vulnerability_ids' do
+      let(:params) { { vulnerability_ids: ['123'] } }
+
+      context 'when jira service integration does not have project_key' do
+        it 'raises error' do
+          expect { subject }.to raise_error(Projects::Integrations::Jira::IssuesFinder::IntegrationError, 'Jira project key is not configured.')
+        end
+      end
+
+      context 'when jira service integration has project_key' do
+        let(:client) { double(options: { site: 'https://jira.example.com' }) }
+
+        before do
+          jira_integration.update!(project_key: 'TEST')
+          expect_next_instance_of(Jira::Requests::Issues::ListService) do |instance|
+            expect(instance).to receive(:client).at_least(:once).and_return(client)
+          end
+          expect(client).to receive(:get).and_return(
+            {
+              "total" => 375,
+              "startAt" => 0,
+              "issues" => [{ "key" => 'TEST-1' }, { "key" => 'TEST-2' }]
+            }
+          )
+        end
+
+        it 'passes the project_key to JqlBuilderService' do
+          expect(::Jira::JqlBuilderService).to receive(:new)
+            .with('TEST', include({ sort: 'created', sort_direction: 'DESC', vulnerability_ids: ['123'] }))
+            .and_call_original
+
+          subject
         end
       end
     end

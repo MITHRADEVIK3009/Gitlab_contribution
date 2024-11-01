@@ -10,7 +10,6 @@ module EE
 
         override :execute
         def execute(board)
-          return ServiceResponse.error(message: 'iteration_board_lists feature flag is disabled') if type == :iteration && ::Feature.disabled?(:iteration_board_lists, board.resource_parent, default_enabled: :yaml)
           return license_validation_error unless valid_license?(board.resource_parent)
 
           super
@@ -55,7 +54,7 @@ module EE
           strong_memoize(:target) do
             case type
             when :assignee
-              find_user(board)
+              ::User.find_by_id(params['assignee_id'])
             when :milestone
               find_milestone(board)
             when :iteration
@@ -87,19 +86,8 @@ module EE
           ::IterationsFinder.new(current_user, parent_params).find_by(id: params['iteration_id']) # rubocop: disable CodeReuse/ActiveRecord
         end
 
-        # rubocop: disable CodeReuse/ActiveRecord
-        def find_user(board)
-          user_ids = user_finder(board).execute.reselect(:user_id)
-          ::User.id_in(user_ids).find_by(id: params['assignee_id'])
-        end
-        # rubocop: enable CodeReuse/ActiveRecord
-
         def milestone_finder(board)
           @milestone_finder ||= ::Boards::MilestonesFinder.new(board, current_user)
-        end
-
-        def user_finder(board)
-          @user_finder ||= ::Boards::UsersFinder.new(board, current_user)
         end
 
         def wip_limits_available?

@@ -1,10 +1,11 @@
 import { GlTooltip } from '@gitlab/ui';
 import { shallowMount } from '@vue/test-utils';
+import { nextTick } from 'vue';
 import { useMockMutationObserver } from 'helpers/mock_dom_observer';
 import Tooltips from '~/tooltips/components/tooltips.vue';
 
 describe('tooltips/components/tooltips.vue', () => {
-  const { trigger: triggerMutate, observersCount } = useMockMutationObserver();
+  const { trigger: triggerMutate } = useMockMutationObserver();
   let wrapper;
 
   const buildWrapper = () => {
@@ -27,12 +28,7 @@ describe('tooltips/components/tooltips.vue', () => {
     return target;
   };
 
-  const allTooltips = () => wrapper.findAll(GlTooltip);
-
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
+  const allTooltips = () => wrapper.findAllComponents(GlTooltip);
 
   describe('addTooltips', () => {
     let target;
@@ -46,9 +42,9 @@ describe('tooltips/components/tooltips.vue', () => {
     it('attaches tooltips to the targets specified', async () => {
       wrapper.vm.addTooltips([target]);
 
-      await wrapper.vm.$nextTick();
+      await nextTick();
 
-      expect(wrapper.find(GlTooltip).props('target')).toBe(target);
+      expect(wrapper.findComponent(GlTooltip).props('target')).toBe(target);
     });
 
     it('does not attach a tooltip to a target with empty title', async () => {
@@ -56,26 +52,26 @@ describe('tooltips/components/tooltips.vue', () => {
 
       wrapper.vm.addTooltips([target]);
 
-      await wrapper.vm.$nextTick();
+      await nextTick();
 
-      expect(wrapper.find(GlTooltip).exists()).toBe(false);
+      expect(wrapper.findComponent(GlTooltip).exists()).toBe(false);
     });
 
     it('does not attach a tooltip twice to the same element', async () => {
       wrapper.vm.addTooltips([target]);
       wrapper.vm.addTooltips([target]);
 
-      await wrapper.vm.$nextTick();
+      await nextTick();
 
-      expect(wrapper.findAll(GlTooltip)).toHaveLength(1);
+      expect(wrapper.findAllComponents(GlTooltip)).toHaveLength(1);
     });
 
     it('sets tooltip content from title attribute', async () => {
       wrapper.vm.addTooltips([target]);
 
-      await wrapper.vm.$nextTick();
+      await nextTick();
 
-      expect(wrapper.find(GlTooltip).text()).toBe(target.getAttribute('title'));
+      expect(wrapper.findComponent(GlTooltip).text()).toBe(target.getAttribute('title'));
     });
 
     it('supports HTML content', async () => {
@@ -85,17 +81,17 @@ describe('tooltips/components/tooltips.vue', () => {
       });
       wrapper.vm.addTooltips([target]);
 
-      await wrapper.vm.$nextTick();
+      await nextTick();
 
-      expect(wrapper.find(GlTooltip).html()).toContain(target.getAttribute('title'));
+      expect(wrapper.findComponent(GlTooltip).html()).toContain(target.getAttribute('title'));
     });
 
     it('sets the configuration values passed in the config object', async () => {
       const config = { show: true };
       target = createTooltipTarget();
       wrapper.vm.addTooltips([target], config);
-      await wrapper.vm.$nextTick();
-      expect(wrapper.find(GlTooltip).props()).toMatchObject(config);
+      await nextTick();
+      expect(wrapper.findComponent(GlTooltip).props()).toMatchObject(config);
     });
 
     it.each`
@@ -110,9 +106,9 @@ describe('tooltips/components/tooltips.vue', () => {
         target = createTooltipTarget({ [attribute]: value });
         wrapper.vm.addTooltips([target]);
 
-        await wrapper.vm.$nextTick();
+        await nextTick();
 
-        expect(wrapper.find(GlTooltip).props(prop)).toBe(value);
+        expect(wrapper.findComponent(GlTooltip).props(prop)).toBe(value);
       },
     );
   });
@@ -124,10 +120,10 @@ describe('tooltips/components/tooltips.vue', () => {
 
     it('removes all tooltips when elements is nil', async () => {
       wrapper.vm.addTooltips([createTooltipTarget(), createTooltipTarget()]);
-      await wrapper.vm.$nextTick();
+      await nextTick();
 
       wrapper.vm.dispose();
-      await wrapper.vm.$nextTick();
+      await nextTick();
 
       expect(allTooltips()).toHaveLength(0);
     });
@@ -136,10 +132,10 @@ describe('tooltips/components/tooltips.vue', () => {
       const target = createTooltipTarget();
 
       wrapper.vm.addTooltips([target, createTooltipTarget()]);
-      await wrapper.vm.$nextTick();
+      await nextTick();
 
       wrapper.vm.dispose(target);
-      await wrapper.vm.$nextTick();
+      await nextTick();
 
       expect(allTooltips()).toHaveLength(1);
     });
@@ -154,13 +150,13 @@ describe('tooltips/components/tooltips.vue', () => {
       const target = createTooltipTarget();
 
       wrapper.vm.addTooltips([target, createTooltipTarget()]);
-      await wrapper.vm.$nextTick();
+      await nextTick();
 
       triggerMutate(document.body, {
         entry: { removedNodes: [target] },
         options: { childList: true },
       });
-      await wrapper.vm.$nextTick();
+      await nextTick();
 
       expect(allTooltips()).toHaveLength(1);
     });
@@ -175,11 +171,11 @@ describe('tooltips/components/tooltips.vue', () => {
 
       wrapper.vm.addTooltips([target]);
 
-      await wrapper.vm.$nextTick();
+      await nextTick();
 
       wrapper.vm.triggerEvent(target, event);
 
-      expect(wrapper.find(GlTooltip).emitted(event)).toHaveLength(1);
+      expect(wrapper.findComponent(GlTooltip).emitted(event)).toHaveLength(1);
     });
   });
 
@@ -195,34 +191,37 @@ describe('tooltips/components/tooltips.vue', () => {
 
       wrapper.vm.addTooltips([target]);
 
-      await wrapper.vm.$nextTick();
+      await nextTick();
 
-      expect(wrapper.find(GlTooltip).text()).toBe(currentTitle);
+      expect(wrapper.findComponent(GlTooltip).text()).toBe(currentTitle);
 
       target.setAttribute('title', newTitle);
       wrapper.vm.fixTitle(target);
 
-      await wrapper.vm.$nextTick();
+      await nextTick();
 
-      expect(wrapper.find(GlTooltip).text()).toBe(newTitle);
+      expect(wrapper.findComponent(GlTooltip).text()).toBe(newTitle);
     });
   });
 
   it('disconnects mutation observer on beforeDestroy', () => {
     buildWrapper();
     wrapper.vm.addTooltips([createTooltipTarget()]);
+    const { observer } = wrapper.vm;
+    jest.spyOn(observer, 'disconnect');
 
-    expect(observersCount()).toBe(1);
+    expect(observer.disconnect).toHaveBeenCalledTimes(0);
 
     wrapper.destroy();
-    expect(observersCount()).toBe(0);
+
+    expect(observer.disconnect).toHaveBeenCalledTimes(1);
   });
 
   it('exposes hidden event', async () => {
     buildWrapper();
     wrapper.vm.addTooltips([createTooltipTarget()]);
 
-    await wrapper.vm.$nextTick();
+    await nextTick();
 
     wrapper.findComponent(GlTooltip).vm.$emit('hidden');
     expect(wrapper.emitted('hidden')).toHaveLength(1);

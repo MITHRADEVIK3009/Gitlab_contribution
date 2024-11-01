@@ -10,7 +10,6 @@ module Ci
     include LimitedCapacity::Worker
 
     feature_category :continuous_integration
-    tags :exclude_from_kubernetes
     idempotent!
 
     def perform_work(*args)
@@ -23,13 +22,7 @@ module Ci
     end
 
     def max_running_jobs
-      if ::Feature.enabled?(:ci_delete_objects_medium_concurrency)
-        20
-      elsif ::Feature.enabled?(:ci_delete_objects_high_concurrency)
-        50
-      else
-        2
-      end
+      20
     end
 
     private

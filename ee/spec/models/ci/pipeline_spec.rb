@@ -2,47 +2,45 @@
 
 require 'spec_helper'
 
-RSpec.describe Ci::Pipeline do
+RSpec.describe Ci::Pipeline, feature_category: :continuous_integration do
+  include Ci::SourcePipelineHelpers
   using RSpec::Parameterized::TableSyntax
 
   let(:user) { create(:user) }
-  let_it_be(:project) { create(:project) }
+  let_it_be(:project) { create(:project, :repository) }
 
-  let(:pipeline) do
+  let_it_be(:pipeline, refind: true) do
     create(:ci_empty_pipeline, status: :created, project: project)
   end
 
   describe 'associations' do
-    it { is_expected.to have_many(:security_scans).through(:builds).class_name('Security::Scan') }
+    it { is_expected.to have_many(:security_scans).class_name('Security::Scan') }
     it { is_expected.to have_many(:security_findings).through(:security_scans).class_name('Security::Finding').source(:findings) }
     it { is_expected.to have_many(:downstream_bridges) }
-    it { is_expected.to have_many(:vulnerability_findings).through(:vulnerabilities_finding_pipelines).class_name('Vulnerabilities::Finding') }
-    it { is_expected.to have_many(:vulnerabilities_finding_pipelines).class_name('Vulnerabilities::FindingPipeline') }
-    it { is_expected.to have_one(:dast_profiles_pipeline).class_name('Dast::ProfilesPipeline').with_foreign_key(:ci_pipeline_id).inverse_of(:ci_pipeline) }
+    it { is_expected.to have_one(:dast_profiles_pipeline).class_name('Dast::ProfilesPipeline').with_foreign_key(:ci_pipeline_id) }
     it { is_expected.to have_one(:dast_profile).class_name('Dast::Profile').through(:dast_profiles_pipeline) }
-    it { is_expected.to have_one(:dast_site_profiles_pipeline).class_name('Dast::SiteProfilesPipeline').with_foreign_key(:ci_pipeline_id).inverse_of(:ci_pipeline) }
-    it { is_expected.to have_one(:dast_site_profile).class_name('DastSiteProfile').through(:dast_site_profiles_pipeline) }
   end
 
   describe '.failure_reasons' do
     it 'contains failure reasons about exceeded limits' do
       expect(described_class.failure_reasons)
-        .to include 'activity_limit_exceeded', 'size_limit_exceeded'
+        .to include 'size_limit_exceeded'
     end
   end
 
-  describe '#with_vulnerabilities scope' do
-    let!(:pipeline_1) { create(:ci_pipeline, project: project) }
-    let!(:pipeline_2) { create(:ci_pipeline, project: project) }
-    let!(:pipeline_3) { create(:ci_pipeline, project: project) }
+  describe '.latest_completed_or_manual_pipeline_ids_per_source', feature_category: :security_policy_management do
+    let_it_be(:push_pipeline_1) { create(:ci_pipeline, :success, project: project, source: Enums::Ci::Pipeline.sources[:push], sha: 'sha') }
+    let_it_be(:web_pipeline) { create(:ci_pipeline, :manual, project: project, source: Enums::Ci::Pipeline.sources[:web], sha: 'sha') }
+    let_it_be(:merge_request_pipeline_1) { create(:ci_pipeline, :failed, project: project, source: Enums::Ci::Pipeline.sources[:merge_request_event], sha: 'sha') }
+    let_it_be(:security_policy_pipeline) { create(:ci_pipeline, :success, project: project, source: Enums::Ci::Pipeline.sources[:security_orchestration_policy], sha: 'sha') }
 
-    before do
-      create(:vulnerabilities_finding, pipelines: [pipeline_1], project: pipeline.project)
-      create(:vulnerabilities_finding, pipelines: [pipeline_2], project: pipeline.project)
-    end
+    let_it_be(:push_pipeline_2) { create(:ci_pipeline, :success, project: project, source: Enums::Ci::Pipeline.sources[:push], sha: 'sha') }
+    let_it_be(:merge_request_pipeline_2) { create(:ci_pipeline, :success, project: project, source: Enums::Ci::Pipeline.sources[:merge_request_event], sha: 'sha') }
+    let_it_be(:web_pipeline_with_different_sha) { create(:ci_pipeline, :success, project: project, source: Enums::Ci::Pipeline.sources[:web], sha: 'sha2') }
 
-    it "returns pipeline with vulnerabilities" do
-      expect(described_class.with_vulnerabilities).to contain_exactly(pipeline_1, pipeline_2)
+    it 'returns expected pipeline ids' do
+      expect(described_class.latest_completed_or_manual_pipeline_ids_per_source('sha'))
+        .to contain_exactly(web_pipeline, security_policy_pipeline, push_pipeline_2, merge_request_pipeline_2)
     end
   end
 
@@ -92,17 +90,6 @@ RSpec.describe Ci::Pipeline do
 
       include_examples '#batch_lookup_report_artifact_for_file_type', :load_performance, :merge_request_performance_metrics
     end
-  end
-
-  describe '#expose_license_scanning_data?' do
-    subject { pipeline.expose_license_scanning_data? }
-
-    before do
-      stub_licensed_features(license_scanning: true)
-      create(:ee_ci_build, :license_scanning, pipeline: pipeline)
-    end
-
-    it { is_expected.to be_truthy }
   end
 
   describe '#security_reports' do
@@ -157,10 +144,24 @@ RSpec.describe Ci::Pipeline do
       end
 
       context 'when the `report_types` parameter is provided' do
-        subject(:filtered_report_types) { pipeline.security_reports(report_types: %w(sast)).reports.values.map(&:type).uniq }
+        subject(:filtered_report_types) { pipeline.security_reports(report_types: %w[sast]).reports.values.map(&:type).uniq }
 
         it 'returns only the reports which are requested' do
-          expect(filtered_report_types).to eq(%w(sast))
+          expect(filtered_report_types).to eq(%w[sast])
+        end
+      end
+
+      context 'when pipeline is a child pipeline' do
+        let_it_be(:parent_pipeline) { create(:ci_empty_pipeline, project: project) }
+        let_it_be(:pipeline) do
+          create(:ci_empty_pipeline, child_of: parent_pipeline, status: :created, project: project)
+        end
+
+        let(:parent_reports) { parent_pipeline.security_reports.reports }
+
+        it 'the reports should be accessible from the parent pipeline', :aggregate_failures do
+          expect(parent_reports.keys).to contain_exactly(*subject.reports.keys)
+          expect(parent_reports).not_to be_empty
         end
       end
     end
@@ -202,93 +203,182 @@ RSpec.describe Ci::Pipeline do
       end
     end
 
+    shared_examples_for 'completed statuses scans are stored' do
+      context 'when pipeline is succeeded' do
+        it_behaves_like 'storing the security scans', :succeed
+      end
+
+      context 'when pipeline is dropped' do
+        it_behaves_like 'storing the security scans', :drop
+      end
+
+      context 'when pipeline is skipped' do
+        it_behaves_like 'storing the security scans', :skip
+      end
+
+      context 'when pipeline is canceled' do
+        it_behaves_like 'storing the security scans', :cancel
+      end
+    end
+
+    it_behaves_like 'completed statuses scans are stored'
+
+    context 'when pipeline is blocked' do
+      it_behaves_like 'storing the security scans', :block
+    end
+  end
+
+  describe '::Ai::StoreRepositoryXrayWorker' do
+    shared_examples_for 'storing the xray reports' do |transition|
+      subject(:transition_pipeline) { pipeline.update!(status_event: transition) }
+
+      before do
+        allow(pipeline).to receive(:has_repository_xray_reports?).and_return(has_repository_xray_reports)
+      end
+
+      context 'when the xray reports can be stored for the pipeline' do
+        let(:has_repository_xray_reports) { true }
+
+        it 'does not schedule store security scans job' do
+          expect(::Ai::StoreRepositoryXrayWorker).not_to receive(:perform_async)
+
+          transition_pipeline
+        end
+
+        context 'when FF `ai_enable_internal_repository_xray_service` is disabled' do
+          before do
+            stub_feature_flags(ai_enable_internal_repository_xray_service: false)
+          end
+
+          it 'schedules store security scans job' do
+            expect(::Ai::StoreRepositoryXrayWorker).to receive(:perform_async).with(pipeline.id)
+
+            transition_pipeline
+          end
+        end
+      end
+
+      context 'when the xray reports can not be stored for the pipeline' do
+        let(:has_repository_xray_reports) { false }
+
+        it 'does not schedule store security scans job' do
+          expect(::Ai::StoreRepositoryXrayWorker).not_to receive(:perform_async)
+
+          transition_pipeline
+        end
+      end
+    end
+
     context 'when pipeline is succeeded' do
-      it_behaves_like 'storing the security scans', :succeed
+      it_behaves_like 'storing the xray reports', :succeed
     end
 
     context 'when pipeline is dropped' do
-      it_behaves_like 'storing the security scans', :drop
+      it_behaves_like 'storing the xray reports', :drop
     end
 
     context 'when pipeline is skipped' do
-      it_behaves_like 'storing the security scans', :skip
+      it_behaves_like 'storing the xray reports', :skip
     end
 
     context 'when pipeline is canceled' do
-      it_behaves_like 'storing the security scans', :cancel
+      it_behaves_like 'storing the xray reports', :cancel
     end
   end
 
-  describe '#license_scanning_reports' do
-    subject { pipeline.license_scanning_report }
+  describe '::Security::UnenforceablePolicyRulesPipelineNotificationWorker' do
+    shared_examples_for 'notification for unenforceable policy rules' do |transition|
+      subject(:transition_pipeline) { pipeline.update!(status_event: transition) }
 
-    before do
-      stub_licensed_features(license_scanning: true)
-    end
-
-    context 'when pipeline has multiple builds with license scanning reports' do
-      let!(:build_1) { create(:ee_ci_build, :success, :license_scanning, pipeline: pipeline, project: project) }
-      let!(:build_2) { create(:ee_ci_build, :success, :license_scanning_feature_branch, pipeline: pipeline, project: project) }
-
-      it 'returns a license scanning report with collected data' do
-        expect(subject.licenses.count).to eq(5)
-        expect(subject.licenses.map(&:name)).to include('WTFPL', 'MIT')
+      before do
+        allow(::Security::UnenforceablePolicyRulesPipelineNotificationWorker).to receive(:perform_async)
       end
 
-      context 'when builds are retried' do
-        before do
-          build_1.update!(retried: true)
-          build_2.update!(retried: true)
-        end
+      it 'schedules notification job for unenforceable policies' do
+        transition_pipeline
 
-        it 'does not take retried builds into account' do
-          expect(subject.licenses).to be_empty
-        end
+        expect(::Security::UnenforceablePolicyRulesPipelineNotificationWorker).to have_received(:perform_async).with(pipeline.id)
       end
     end
 
-    context 'when pipeline does not have any builds with license scanning reports' do
-      it 'returns an empty license scanning report' do
-        expect(subject.licenses).to be_empty
-      end
+    context 'when pipeline is succeeded' do
+      it_behaves_like 'notification for unenforceable policy rules', :succeed
+    end
+
+    context 'when pipeline is dropped' do
+      it_behaves_like 'notification for unenforceable policy rules', :drop
+    end
+
+    context 'when pipeline is skipped' do
+      it_behaves_like 'notification for unenforceable policy rules', :skip
+    end
+
+    context 'when pipeline is canceled' do
+      it_behaves_like 'notification for unenforceable policy rules', :cancel
     end
   end
 
-  describe '#dependency_list_reports' do
-    subject { pipeline.dependency_list_report }
+  describe 'Sbom Ingestion' do
+    let(:sbom_ingestion_scheduler) { instance_double(::Sbom::ScheduleIngestReportsService, execute: nil) }
+
+    subject(:transition_pipeline) { pipeline.update!(status_event: transition) }
 
     before do
-      stub_licensed_features(dependency_scanning: true)
+      allow(::Sbom::ScheduleIngestReportsService).to receive(:new).with(pipeline).and_return(sbom_ingestion_scheduler)
     end
 
-    context 'when pipeline has a build with dependency list reports' do
-      let!(:build) { create(:ee_ci_build, :success, :dependency_list, pipeline: pipeline, project: project) }
-      let!(:build1) { create(:ee_ci_build, :success, :dependency_scanning, pipeline: pipeline, project: project) }
-      let!(:build2) { create(:ee_ci_build, :success, :license_scanning, pipeline: pipeline, project: project) }
-
-      it 'returns a dependency list report with collected data' do
-        mini_portile2 = subject.dependencies.find { |x| x[:name] == 'mini_portile2' }
-
-        expect(subject.dependencies.count).to eq(21)
-        expect(mini_portile2[:name]).not_to be_empty
-        expect(mini_portile2[:licenses]).not_to be_empty
-      end
-
-      context 'when builds are retried' do
+    shared_examples_for 'ingesting sbom reports' do
+      context 'when security reports are available' do
         before do
-          build.update!(retried: true)
-          build1.update!(retried: true)
+          allow(pipeline).to receive(:can_store_security_reports?).and_return(true)
         end
 
-        it 'does not take retried builds into account' do
-          expect(subject.dependencies).to be_empty
+        it 'does not try to ingest the SBOM reports' do
+          transition_pipeline
+
+          expect(::Sbom::ScheduleIngestReportsService).not_to have_received(:new)
+        end
+      end
+
+      context 'when security reports are not available' do
+        before do
+          allow(pipeline).to receive(:can_store_security_reports?).and_return(false)
+        end
+
+        it 'tries to ingest sbom reports' do
+          transition_pipeline
+
+          expect(::Sbom::ScheduleIngestReportsService).to have_received(:new).with(pipeline)
+          expect(sbom_ingestion_scheduler).to have_received(:execute)
         end
       end
     end
 
-    context 'when pipeline does not have any builds with dependency_list reports' do
-      it 'returns an empty dependency_list report' do
-        expect(subject.dependencies).to be_empty
+    context 'when transitioning to completed or blocked status' do
+      where(:transition) { %i[succeed drop skip cancel block] }
+
+      with_them do
+        it_behaves_like 'ingesting sbom reports'
+      end
+    end
+
+    context 'when transitioning to a non-completed status except block' do
+      where(:transition) do
+        %i[
+          enqueue
+          request_resource
+          prepare
+          run
+          delay
+        ]
+      end
+
+      with_them do
+        it 'does not try to ingest sbom reports' do
+          transition_pipeline
+
+          expect(::Sbom::ScheduleIngestReportsService).not_to have_received(:new)
+        end
       end
     end
   end
@@ -327,20 +417,75 @@ RSpec.describe Ci::Pipeline do
     end
   end
 
+  describe '#sbom_reports' do
+    subject { pipeline.sbom_reports }
+
+    context 'when pipeline has a build with sbom reports' do
+      it 'returns a list of sbom reports belonging to the artifact' do
+        create(:ee_ci_build, :success, :cyclonedx, pipeline: pipeline, project: project)
+
+        expect(subject.reports.count).to eq(4)
+      end
+    end
+
+    context 'when pipeline has multiple builds with sbom reports' do
+      it 'returns a list of sbom reports belonging to the artifact' do
+        create(:ee_ci_build, :success, :cyclonedx, pipeline: pipeline, project: project)
+        create(:ee_ci_build, :success, :cyclonedx, pipeline: pipeline, project: project)
+
+        expect(subject.reports.count).to eq(8)
+      end
+    end
+
+    context 'when pipeline does not have any builds with sbom reports' do
+      it 'returns an empty reports list' do
+        expect(subject.reports).to be_empty
+      end
+    end
+
+    context 'when pipeline has children with sbom reports' do
+      let_it_be(:child_pipeline) do
+        create(:ci_empty_pipeline, child_of: pipeline, status: :created, project: project)
+      end
+
+      let_it_be(:build_sbom) { create(:ee_ci_build, :success, :cyclonedx, pipeline: child_pipeline, project: project) }
+
+      subject { pipeline.sbom_reports(self_and_project_descendants: true) }
+
+      it 'the sbom should be accessible from the pipeline', :aggregate_failures do
+        expect(subject.reports.count).to eq(4)
+      end
+    end
+  end
+
   describe 'state machine transitions' do
-    context 'on pipeline complete' do
+    context 'Ci::SyncReportsToReportApprovalRulesWorker' do
       let(:pipeline) { create(:ci_empty_pipeline, status: from_status) }
 
-      Ci::HasStatus::ACTIVE_STATUSES.each do |status|
-        context "from #{status}" do
-          let(:from_status) { status }
+      shared_examples 'schedules worker' do
+        Ci::HasStatus::ACTIVE_STATUSES.each do |status|
+          context "from #{status}" do
+            let(:from_status) { status }
 
-          it 'schedules Ci::SyncReportsToReportApprovalRulesWorker' do
-            expect(Ci::SyncReportsToReportApprovalRulesWorker).to receive(:perform_async).with(pipeline.id)
+            it do
+              expect(Ci::SyncReportsToReportApprovalRulesWorker).to receive(:perform_async).with(pipeline.id)
 
-            pipeline.succeed
+              transition_pipeline
+            end
           end
         end
+      end
+
+      context 'on pipeline complete' do
+        subject(:transition_pipeline) { pipeline.succeed }
+
+        it_behaves_like 'schedules worker'
+      end
+
+      context 'on pipeline manual' do
+        subject(:transition_pipeline) { pipeline.block }
+
+        it_behaves_like 'schedules worker'
       end
     end
 
@@ -367,14 +512,13 @@ RSpec.describe Ci::Pipeline do
     end
 
     context 'when pipeline project has downstream subscriptions' do
-      let(:pipeline) { create(:ci_empty_pipeline, project: create(:project, :public)) }
-
-      before do
-        pipeline.project.downstream_projects << create(:project)
-      end
+      let(:downstream_project) { create(:project) }
+      let(:project) { create(:project, :public) }
+      let(:pipeline) { create(:ci_empty_pipeline, project: project) }
 
       context 'when pipeline runs on a tag' do
         before do
+          create(:ci_subscriptions_project, downstream_project: downstream_project, upstream_project: project)
           pipeline.update!(tag: true)
         end
 
@@ -448,6 +592,18 @@ RSpec.describe Ci::Pipeline do
 
       it { is_expected.to be true }
     end
+
+    context 'with running merge train pipeline' do
+      let(:merge_request) { create(:merge_request, :with_pending_merge_train_pipeline) }
+
+      it { is_expected.to be true }
+    end
+
+    context 'with merge train pipeline' do
+      let(:merge_request) { create(:merge_request, :with_failed_merge_train_pipeline) }
+
+      it { is_expected.to be false }
+    end
   end
 
   describe '#merge_train_pipeline?' do
@@ -475,7 +631,7 @@ RSpec.describe Ci::Pipeline do
     let(:pipeline) { merge_request.all_pipelines.last }
 
     context 'when pipeline is merge train pipeline' do
-      let(:merge_request) { create(:merge_request, :with_merge_train_pipeline) }
+      let(:merge_request) { create(:merge_request, :with_pending_merge_train_pipeline) }
 
       it { is_expected.to eq(:merge_train) }
     end
@@ -546,8 +702,10 @@ RSpec.describe Ci::Pipeline do
     end
   end
 
-  describe '#can_store_security_reports?' do
+  describe '#can_store_security_reports?', feature_category: :vulnerability_management do
     subject { pipeline.can_store_security_reports? }
+
+    let(:pipeline) { create(:ci_empty_pipeline, status: :created, project: project) }
 
     before do
       pipeline.succeed!
@@ -582,27 +740,204 @@ RSpec.describe Ci::Pipeline do
 
       context 'when the pipeline has security reports' do
         before do
-          create(:ee_ci_build, :sast, pipeline: pipeline, project: project)
+          stage = create(:ci_stage)
+          create(:ee_ci_build, :sast, pipeline: pipeline, project: project, ci_stage: stage)
         end
 
         it { is_expected.to be_truthy }
+
+        context 'when the pipeline is blocked by manual jobs' do
+          before do
+            pipeline.block!
+          end
+
+          it { is_expected.to be_truthy }
+        end
       end
     end
   end
 
-  describe '#has_security_findings?' do
-    subject { pipeline.has_security_findings? }
+  describe '#has_depdency_scanning_reports?', feature_category: :security_policy_management do
+    let_it_be(:pipeline) do
+      create(:ee_ci_pipeline, :success, :with_dependency_scanning_report)
+    end
 
-    context 'when the pipeline has security_findings' do
+    subject(:has_dependency_scanning_reports?) { pipeline.has_dependency_scanning_reports? }
+
+    it { is_expected.to be_truthy }
+
+    context 'when the pipeline does not have dependency scanning reports' do
+      let_it_be(:pipeline) do
+        create(:ee_ci_pipeline, :success)
+      end
+
+      it { is_expected.to be_falsey }
+    end
+  end
+
+  describe '#has_repository_xray_reports?', feature_category: :code_suggestions do
+    subject { pipeline.has_repository_xray_reports? }
+
+    let(:pipeline) { create(:ci_empty_pipeline, status: :created, project: project) }
+
+    before do
+      pipeline.succeed!
+    end
+
+    context 'when the pipeline does not have xray reports' do
+      it { is_expected.to be_falsy }
+    end
+
+    context 'when the pipeline has xray reports' do
       before do
-        scan = create(:security_scan, pipeline: pipeline)
-        create(:security_finding, scan: scan)
+        create(:ee_ci_build, :repository_xray, pipeline: pipeline, project: project)
+      end
+
+      it { is_expected.to be_truthy }
+    end
+  end
+
+  describe '#can_ingest_sbom_reports?' do
+    let(:ingest_sbom_reports_available) { true }
+
+    subject { pipeline.can_ingest_sbom_reports? }
+
+    before do
+      allow(project.namespace).to receive(:ingest_sbom_reports_available?).and_return(ingest_sbom_reports_available)
+    end
+
+    context 'when pipeline has sbom_reports' do
+      let_it_be(:pipeline) { create(:ee_ci_pipeline, :with_cyclonedx_report, project: project) }
+
+      context 'when sbom report ingestion is available' do
+        it { is_expected.to be true }
+      end
+
+      context 'when sbom report ingestion is not available' do
+        let(:ingest_sbom_reports_available) { false }
+
+        it { is_expected.to be false }
+      end
+    end
+
+    context 'when pipeline does not have sbom_reports' do
+      context 'when sbom report ingestion is available' do
+        it { is_expected.to be false }
+      end
+
+      context 'when sbom report ingestion is not available' do
+        let(:ingest_sbom_reports_available) { false }
+
+        it { is_expected.to be false }
+      end
+    end
+  end
+
+  describe '#opened_merge_requests_with_head_sha' do
+    let_it_be(:non_head_sha) { OpenSSL::Digest.hexdigest('SHA256', 'foo') }
+    let_it_be(:merge_request) do
+      create(:merge_request, :opened, source_project: project, source_branch: 'feature', target_branch: 'master')
+    end
+
+    let!(:other_merge_request) do
+      create(:merge_request, :opened, source_project: project, source_branch: 'feature', target_branch: 'merge-test')
+    end
+
+    let!(:closed_merge_request) do
+      create(:merge_request, :closed, source_project: project, source_branch: 'feature', target_branch: 'merged-target')
+    end
+
+    before do
+      create(:merge_request_diff_commit,
+        merge_request_diff: merge_request.merge_request_diff,
+        sha: non_head_sha,
+        relative_order: 5
+      )
+    end
+
+    subject(:opened_merge_requests_with_head_sha) { pipeline.opened_merge_requests_with_head_sha }
+
+    context 'when the pipeline ran for head_sha' do
+      let(:pipeline) { create(:ci_pipeline, project: project, ref: 'feature', sha: merge_request.diff_head_sha) }
+
+      it { is_expected.to contain_exactly(merge_request, other_merge_request) }
+    end
+
+    context 'when the pipeline did not run for head_sha' do
+      let(:pipeline) { create(:ci_pipeline, project: project, ref: 'feature', sha: non_head_sha) }
+
+      it { is_expected.to be_empty }
+    end
+  end
+
+  describe '#has_all_security_policies_reports?', feature_category: :security_policy_management do
+    subject { pipeline.has_all_security_policies_reports? }
+
+    let(:pipeline) { build(:ci_empty_pipeline, status: :created, project: project) }
+
+    before do
+      allow(pipeline).to receive(:can_store_security_reports?).and_return(can_store_security_reports)
+      allow(pipeline).to receive(:can_ingest_sbom_reports?).and_return(can_ingest_sbom_reports)
+    end
+
+    where(:can_store_security_reports, :can_ingest_sbom_reports, :result) do
+      [
+        [true, true, true],
+        [true, false, false],
+        [false, true, false],
+        [false, false, false]
+      ]
+    end
+
+    with_them do
+      it { is_expected.to eq(result) }
+    end
+  end
+
+  describe '#security_findings_partition_number' do
+    let(:active_partition_number) { 555 }
+
+    subject { pipeline.security_findings_partition_number }
+
+    before do
+      allow(Security::Finding).to receive(:active_partition_number).and_return(active_partition_number)
+    end
+
+    context 'when the pipeline already has associated `security_scans`' do
+      let(:scans_partition_number) { 20 }
+
+      before do
+        create(:security_scan, findings_partition_number: scans_partition_number, pipeline: pipeline)
+      end
+
+      it { is_expected.to eq(scans_partition_number) }
+    end
+
+    context 'when the pipeline does not have associated `security_scans`' do
+      it { is_expected.to eq(active_partition_number) }
+    end
+  end
+
+  describe '#has_security_findings_in_self_and_descendants?' do
+    subject { pipeline.has_security_findings_in_self_and_descendants? }
+
+    let_it_be(:child_pipeline) { create(:ci_pipeline, project: project, source: :parent_pipeline) }
+
+    before do
+      create_source_pipeline(pipeline, child_pipeline)
+    end
+
+    context 'when a child_pipeline has security_findings' do
+      before do
+        create(:security_finding,
+          scan: create(:security_scan, status: :succeeded, project: project, pipeline: child_pipeline)
+        )
       end
 
       it { is_expected.to be_truthy }
     end
 
-    context 'when the pipeline does not have security_findings' do
+    context 'when a child_pipeline does not have security_findings' do
       it { is_expected.to be_falsey }
     end
   end
@@ -647,6 +982,147 @@ RSpec.describe Ci::Pipeline do
       end
 
       it { is_expected.to eq(true) }
+    end
+  end
+
+  describe '#has_security_report_ingestion_warnings?' do
+    subject { pipeline.has_security_report_ingestion_warnings? }
+
+    context 'when there are no associated security scans with warnings' do
+      it { is_expected.to be_falsey }
+    end
+
+    context 'when there is an associated security scan with warnings' do
+      before do
+        create(:security_scan, :with_warning, pipeline: pipeline)
+      end
+
+      it { is_expected.to be_truthy }
+    end
+  end
+
+  describe '#has_security_report_ingestion_errors?' do
+    subject { pipeline.has_security_report_ingestion_errors? }
+
+    context 'when there are no associated security scans with errors' do
+      it { is_expected.to be_falsey }
+    end
+
+    context 'when there is an associated security scan with errors' do
+      before do
+        create(:security_scan, :with_error, pipeline: pipeline)
+      end
+
+      it { is_expected.to be_truthy }
+    end
+  end
+
+  describe '#has_sbom_report_ingestion_errors?' do
+    subject { pipeline.has_sbom_report_ingestion_errors? }
+
+    context 'when there are no ingestion errors' do
+      it { is_expected.to be_falsey }
+    end
+
+    context 'when there are ingestion errors' do
+      before do
+        pipeline.set_sbom_report_ingestion_errors([["Invalid report"]])
+      end
+
+      it { is_expected.to be_truthy }
+    end
+  end
+
+  describe '#set_sbom_report_ingestion_errors' do
+    let(:sbom_errors) do
+      errors = Array.new(10, ['Invalid report'])
+      errors.unshift(['0' * 256])
+    end
+
+    subject { pipeline.set_sbom_report_ingestion_errors(sbom_errors) }
+
+    it 'persists the 10 first errors with 255 characters max per error' do
+      expected_value = sbom_errors.first(10)
+      expected_value[0] = [expected_value[0][0].truncate(255)]
+      Gitlab::Redis::SharedState.with do |redis|
+        expect(redis).to receive(:set).with("sbom_report_ingestion_errors/#{pipeline.id}", expected_value.to_json, ex: 15.days.to_i)
+      end
+
+      subject
+    end
+  end
+
+  describe '#sbom_report_ingestion_errors', :clean_gitlab_redis_shared_state do
+    subject { pipeline.sbom_report_ingestion_errors }
+
+    context 'when there is no record on Redis' do
+      it { is_expected.to be_nil }
+    end
+
+    context 'when there is a record on Redis' do
+      let(:sbom_errors) { [['Invalid report']] }
+
+      before do
+        pipeline.set_sbom_report_ingestion_errors(sbom_errors)
+      end
+
+      it { is_expected.to eq(sbom_errors) }
+    end
+  end
+
+  describe '#total_ci_minutes_consumed', feature_category: :hosted_runners do
+    let(:pipeline_consumption) do
+      instance_double(::Gitlab::Ci::Minutes::PipelineConsumption, amount: 26)
+    end
+
+    before do
+      allow(::Gitlab::Ci::Minutes::PipelineConsumption)
+        .to receive(:new)
+        .with(pipeline)
+        .and_return(pipeline_consumption)
+    end
+
+    it "returns calculated ci_minutes" do
+      expect(pipeline.total_ci_minutes_consumed).to eq(26)
+    end
+  end
+
+  describe '#security_scan_types' do
+    before do
+      create(:security_scan, pipeline: pipeline, scan_type: scan_type)
+    end
+
+    let(:scan_type) { 'dast' }
+
+    it 'returns security_scan_types' do
+      expect(pipeline.security_scan_types).to match_array([scan_type])
+    end
+  end
+
+  describe ".self_and_descendant_security_scans" do
+    it 'returns the security scan from the parent and each child pipeline' do
+      parent_pipeline = create(:ee_ci_pipeline, :success, project: project)
+      pipeline_1 = create(:ee_ci_pipeline, :success, child_of: parent_pipeline, project: project)
+      pipeline_2 = create(:ee_ci_pipeline, :success, child_of: parent_pipeline, project: project)
+      parent_scan = create(:security_scan, pipeline: parent_pipeline)
+      scan_1 = create(:security_scan, pipeline: pipeline_1)
+      scan_2 = create(:security_scan, pipeline: pipeline_2)
+
+      expect(parent_pipeline.self_and_descendant_security_scans).to match_array([parent_scan, scan_1, scan_2])
+    end
+  end
+
+  describe "#merge_requests_as_base_pipeline" do
+    let_it_be(:merge_request) { create(:merge_request, source_project: project) }
+    let_it_be(:base_pipeline) { create(:ee_ci_pipeline, :success, project: project, ref: merge_request.target_branch, sha: merge_request.diff_base_sha) }
+    let_it_be(:head_pipeline) { create(:ee_ci_pipeline, :success, project: project, ref: merge_request.source_branch) }
+
+    it "returns merge requests whose `diff_base_sha` matches the pipeline's SHA" do
+      expect(base_pipeline.merge_requests_as_base_pipeline).to eq([merge_request])
+    end
+
+    it "doesn't return merge requests whose `diff_base_sha` doesn't match the pipeline's SHA" do
+      expect(head_pipeline.merge_requests_as_base_pipeline).to be_empty
     end
   end
 end

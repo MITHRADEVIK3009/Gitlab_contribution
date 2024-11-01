@@ -2,16 +2,56 @@
 
 require 'spec_helper'
 
-RSpec.describe "Admin::Users", :js do
+RSpec.describe "Admin::Users", :js, feature_category: :user_management do
   let_it_be(:user) { create(:omniauth_user, provider: 'twitter', extern_uid: '123456') }
   let_it_be(:current_user) { create(:admin) }
 
   before do
     sign_in(current_user)
-    gitlab_enable_admin_mode_sign_in(current_user)
+    enable_admin_mode!(current_user)
   end
 
   describe 'GET /admin/users' do
+    describe 'user stat cards' do
+      before do
+        visit admin_users_path
+      end
+
+      it "has 'users blocked pending approval' filter" do
+        expect(page).to have_link(href: admin_users_path(filter: "blocked_pending_approval"))
+      end
+
+      it "has 'users with two factor disabled' filter" do
+        expect(page).to have_link(href: admin_users_path(filter: "two_factor_disabled"))
+      end
+
+      it "has 'admin users' filter" do
+        expect(page).to have_link(href: admin_users_path(filter: "admins"))
+      end
+
+      it 'does not render role promotions card' do
+        expect(page).not_to have_link(href: admin_role_promotion_requests_path)
+      end
+
+      context 'when member promotion management is applicable' do
+        let_it_be(:license) { create(:license, plan: License::ULTIMATE_PLAN) }
+
+        before do
+          allow(License).to receive(:current).and_return(license)
+          stub_application_setting(enable_member_promotion_management: true)
+          visit admin_users_path
+        end
+
+        it 'renders role promotions card' do
+          expect(page).to have_link(href: admin_role_promotion_requests_path)
+        end
+
+        it "does not render 'admin users' card" do
+          expect(page).not_to have_link(href: admin_users_path(filter: "admins"))
+        end
+      end
+    end
+
     describe 'send emails to users' do
       context 'when `send_emails_from_admin_area` feature is enabled' do
         before do
@@ -40,7 +80,7 @@ RSpec.describe "Admin::Users", :js do
 
       context 'when usage ping is enabled' do
         before do
-          stub_licensed_features(send_emails_from_admin_area: false)
+          allow(License).to receive(:current).and_return(nil)
           stub_application_setting(usage_ping_enabled: true)
         end
 
@@ -71,7 +111,7 @@ RSpec.describe "Admin::Users", :js do
     end
 
     describe 'user permission export' do
-      context 'when `export_user_permissions` feature is available' do
+      context 'when `export_user_permissions` feature is available through license' do
         before do
           stub_licensed_features(export_user_permissions: true)
         end
@@ -94,6 +134,18 @@ RSpec.describe "Admin::Users", :js do
           expect(page).not_to have_link(href: admin_user_permission_exports_path(format: :csv))
         end
       end
+
+      context 'when `export_user_permissions` feature is available through usage ping features' do
+        before do
+          stub_usage_ping_features(true)
+        end
+
+        it "shows the 'Export Permissions' link" do
+          visit admin_users_path
+
+          expect(page).to have_link(href: admin_user_permission_exports_path(format: :csv))
+        end
+      end
     end
   end
 
@@ -108,12 +160,12 @@ RSpec.describe "Admin::Users", :js do
           create(:project, namespace: user.namespace, shared_runners_enabled: true)
         end
 
-        it 'shows quota' do
+        it 'shows quota', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/460040' do
           visit admin_users_path
 
           click_link user.name
 
-          expect(page).to have_content('Pipeline minutes quota: 0 / 500')
+          expect(page).to have_content('Compute quota: 0 / 500')
         end
       end
 
@@ -127,7 +179,7 @@ RSpec.describe "Admin::Users", :js do
 
           click_link user.name
 
-          expect(page).not_to have_content('Pipeline minutes quota:')
+          expect(page).not_to have_content('Compute quota:')
         end
       end
     end
@@ -138,7 +190,9 @@ RSpec.describe "Admin::Users", :js do
       before do
         visit_edit_user(user.id)
 
-        allow_any_instance_of(AuditorUserHelper).to receive(:license_allows_auditor_user?).and_return(true)
+        allow_next_instance_of(AuditorUserHelper) do |instance|
+          allow(instance).to receive(:license_allows_auditor_user?).and_return(true)
+        end
         choose "user_access_level_auditor"
         click_button "Save changes"
       end
@@ -160,7 +214,7 @@ RSpec.describe "Admin::Users", :js do
 
         click_button "Save changes"
 
-        expect(page).to have_content('Pipeline minutes quota: 0 / 500')
+        expect(page).to have_content('Compute quota: 0 / 500')
       end
     end
 
@@ -179,7 +233,7 @@ RSpec.describe "Admin::Users", :js do
     end
 
     let_it_be(:key2) do
-      create(:key, user: user, title: "ssh-rsa Key2", key: "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQC4FIEBXGi4bPU8kzxMefudPIJ08/gNprdNTaO9BR/ndy3+58s2HCTw2xCHcsuBmq+TsAqgEidVq4skpqoTMB+Uot5Uzp9z4764rc48dZiI661izoREoKnuRQSsRqUTHg5wrLzwxlQbl1MVfRWQpqiz/5KjBC7yLEb9AbusjnWBk8wvC1bQPQ1uLAauEA7d836tgaIsym9BrLsMVnR4P1boWD3Xp1B1T/ImJwAGHvRmP/ycIqmKdSpMdJXwxcb40efWVj0Ibbe7ii9eeoLdHACqevUZi6fwfbymdow+FeqlkPoHyGg3Cu4vD/D8+8cRc7mE/zGCWcQ15Var83Tczour Key2")
+      create(:key, user: user, title: "ssh-rsa Key2")
     end
 
     it 'only shows the delete button for regular keys' do
@@ -191,15 +245,50 @@ RSpec.describe "Admin::Users", :js do
       # Check that the regular Key shows the delete icon and the LDAPKey does not
 
       # SSH key should be the first in the list
-      within('ul.content-list li.key-list-item:nth-of-type(1)') do
+      within('.ssh-keys-list .key-list-item:nth-of-type(1)') do
         expect(page).to have_content(key2.title)
-        expect(page).to have_button('Delete')
+        expect(page).to have_css('[aria-label="Remove"]')
+        expect(page).not_to have_content('Revoke')
       end
 
       # Next, LDAP key
-      within('ul.content-list li.key-list-item:nth-of-type(2)') do
+      within('.ssh-keys-list .key-list-item:nth-of-type(2)') do
         expect(page).to have_content(key1.title)
-        expect(page).not_to have_button('Delete')
+        expect(page).not_to have_css('[aria-label="Remove"]')
+        expect(page).not_to have_content('Revoke')
+      end
+    end
+  end
+
+  describe 'prompt user about registration features' do
+    let(:message) { s_("RegistrationFeatures|Want to %{feature_title} for free?") % { feature_title: s_('RegistrationFeatures|send emails to users') } }
+
+    context 'with no license and service ping disabled' do
+      before do
+        allow(License).to receive(:current).and_return(nil)
+        stub_application_setting(usage_ping_enabled: false)
+      end
+
+      it 'renders registration features CTA' do
+        visit admin_users_path
+
+        expect(page).to have_content(message)
+        expect(page).to have_link(s_('RegistrationFeatures|Registration Features Program'))
+        expect(page).to have_link(s_('RegistrationFeatures|Enable Service Ping and register for this feature.'))
+      end
+    end
+
+    context 'with a valid license and service ping disabled' do
+      before do
+        license = build(:license)
+        allow(License).to receive(:current).and_return(license)
+        stub_application_setting(usage_ping_enabled: false)
+      end
+
+      it 'does not render registration features CTA' do
+        visit admin_users_path
+
+        expect(page).not_to have_content(message)
       end
     end
   end

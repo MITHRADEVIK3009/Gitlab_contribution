@@ -11,10 +11,6 @@ module Gitlab
       class User < Gitlab::Auth::OAuth::User
         extend ::Gitlab::Utils::Override
 
-        def save
-          super('SAML')
-        end
-
         def find_user
           user = find_by_uid_and_provider
 
@@ -40,10 +36,14 @@ module Gitlab
           saml_config.upstream_two_factor_authn_contexts&.include?(auth_hash.authn_context)
         end
 
+        def protocol_name
+          'SAML'
+        end
+
         protected
 
         def saml_config
-          Gitlab::Auth::Saml::Config
+          Gitlab::Auth::Saml::Config.new(auth_hash.provider)
         end
 
         def auto_link_saml_user?

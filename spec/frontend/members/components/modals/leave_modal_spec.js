@@ -1,18 +1,22 @@
 import { GlModal, GlForm } from '@gitlab/ui';
-import { within } from '@testing-library/dom';
-import { mount, createLocalVue, createWrapper } from '@vue/test-utils';
 import { cloneDeep } from 'lodash';
-import { nextTick } from 'vue';
+import Vue, { nextTick } from 'vue';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
+import { mountExtended, extendedWrapper } from 'helpers/vue_test_utils_helper';
 import LeaveModal from '~/members/components/modals/leave_modal.vue';
-import { LEAVE_MODAL_ID, MEMBER_TYPES } from '~/members/constants';
-import OncallSchedulesList from '~/vue_shared/components/oncall_schedules_list.vue';
+import {
+  LEAVE_MODAL_ID,
+  MEMBERS_TAB_TYPES,
+  MEMBER_MODEL_TYPE_PROJECT_MEMBER,
+} from '~/members/constants';
+import UserDeletionObstaclesList from '~/vue_shared/components/user_deletion_obstacles/user_deletion_obstacles_list.vue';
+import { parseUserDeletionObstacles } from '~/vue_shared/components/user_deletion_obstacles/utils';
 import { member } from '../../mock_data';
 
 jest.mock('~/lib/utils/csrf', () => ({ token: 'mock-csrf-token' }));
 
-const localVue = createLocalVue();
-localVue.use(Vuex);
+Vue.use(Vuex);
 
 describe('LeaveModal', () => {
   let wrapper;
@@ -20,7 +24,7 @@ describe('LeaveModal', () => {
   const createStore = (state = {}) => {
     return new Vuex.Store({
       modules: {
-        [MEMBER_TYPES.user]: {
+        [MEMBERS_TAB_TYPES.user]: {
           namespaced: true,
           state: {
             memberPath: '/groups/foo-bar/-/group_members/:id',
@@ -31,15 +35,17 @@ describe('LeaveModal', () => {
     });
   };
 
-  const createComponent = (propsData = {}, state) => {
-    wrapper = mount(LeaveModal, {
-      localVue,
+  const createComponent = async (propsData = {}, state) => {
+    wrapper = mountExtended(LeaveModal, {
       store: createStore(state),
       provide: {
-        namespace: MEMBER_TYPES.user,
+        namespace: MEMBERS_TAB_TYPES.user,
       },
       propsData: {
         member,
+        permissions: {
+          canRemove: true,
+        },
         ...propsData,
       },
       attrs: {
@@ -47,39 +53,94 @@ describe('LeaveModal', () => {
         visible: true,
       },
     });
+
+    await nextTick();
   };
 
-  const findModal = () => wrapper.findComponent(GlModal);
+  const findModal = () => extendedWrapper(wrapper.findComponent(GlModal));
   const findForm = () => findModal().findComponent(GlForm);
-  const findOncallSchedulesList = () => findModal().findComponent(OncallSchedulesList);
+  const findUserDeletionObstaclesList = () => findModal().findComponent(UserDeletionObstaclesList);
 
-  const getByText = (text, options) =>
-    createWrapper(within(findModal().element).getByText(text, options));
+  it('sets modal ID', async () => {
+    await createComponent();
 
-  beforeEach(async () => {
-    createComponent();
-    await nextTick();
-  });
-
-  afterEach(() => {
-    wrapper.destroy();
-  });
-
-  it('sets modal ID', () => {
     expect(findModal().props('modalId')).toBe(LEAVE_MODAL_ID);
   });
 
-  it('displays modal title', () => {
-    expect(getByText(`Leave "${member.source.fullName}"`).exists()).toBe(true);
+  describe('when leave is allowed', () => {
+    it('displays modal title', async () => {
+      await createComponent();
+
+      expect(findModal().findByText(`Leave "${member.source.fullName}"`).exists()).toBe(true);
+    });
+
+    it('displays modal body', async () => {
+      await createComponent();
+
+      expect(
+        findModal()
+          .findByText(`Are you sure you want to leave "${member.source.fullName}"?`)
+          .exists(),
+      ).toBe(true);
+    });
   });
 
-  it('displays modal body', () => {
-    expect(getByText(`Are you sure you want to leave "${member.source.fullName}"?`).exists()).toBe(
-      true,
-    );
+  describe('when leave is blocked by last owner', () => {
+    const permissions = {
+      canRemove: false,
+      canRemoveBlockedByLastOwner: true,
+    };
+
+    it('does not show primary action button', async () => {
+      await createComponent({
+        permissions,
+      });
+
+      expect(findModal().props('actionPrimary')).toBe(null);
+    });
+
+    it('displays modal title', async () => {
+      await createComponent({
+        permissions,
+      });
+
+      expect(findModal().findByText(`Cannot leave "${member.source.fullName}"`).exists()).toBe(
+        true,
+      );
+    });
+
+    describe('when member model type is `GroupMember`', () => {
+      it('displays modal body', async () => {
+        await createComponent({
+          permissions,
+        });
+
+        expect(
+          findModal().findByText(LeaveModal.i18n.preventedBodyGroupMemberModelType).exists(),
+        ).toBe(true);
+      });
+    });
+
+    describe('when member model type is `ProjectMember`', () => {
+      it('displays modal body', async () => {
+        await createComponent({
+          member: {
+            ...member,
+            type: MEMBER_MODEL_TYPE_PROJECT_MEMBER,
+          },
+          permissions,
+        });
+
+        expect(
+          findModal().findByText(LeaveModal.i18n.preventedBodyProjectMemberModelType).exists(),
+        ).toBe(true);
+      });
+    });
   });
 
-  it('displays form with correct action and inputs', () => {
+  it('displays form with correct action and inputs', async () => {
+    await createComponent();
+
     const form = findForm();
 
     expect(form.attributes('action')).toBe('/groups/foo-bar/-/group_members/leave');
@@ -89,28 +150,37 @@ describe('LeaveModal', () => {
     );
   });
 
-  describe('On-call schedules list', () => {
-    it("displays oncall schedules list when member's user is part of on-call schedules ", () => {
-      const schedulesList = findOncallSchedulesList();
-      expect(schedulesList.exists()).toBe(true);
-      expect(schedulesList.props()).toMatchObject({
+  describe('User deletion obstacles list', () => {
+    it("displays obstacles list when member's user is part of on-call management", async () => {
+      await createComponent();
+
+      const obstaclesList = findUserDeletionObstaclesList();
+      expect(obstaclesList.exists()).toBe(true);
+      expect(obstaclesList.props()).toMatchObject({
         isCurrentUser: true,
-        schedules: member.user.oncallSchedules,
+        obstacles: parseUserDeletionObstacles(member.user),
       });
     });
 
-    it("does NOT display oncall schedules list when member's user is NOT a part of on-call schedules ", () => {
-      const memberWithoutOncallSchedules = cloneDeep(member);
-      delete (memberWithoutOncallSchedules, 'user.oncallSchedules');
-      createComponent({ member: memberWithoutOncallSchedules });
-      expect(findOncallSchedulesList().exists()).toBe(false);
+    it("does NOT display obstacles list when member's user is NOT a part of on-call management", async () => {
+      wrapper.destroy();
+
+      const memberWithoutOncall = cloneDeep(member);
+      delete memberWithoutOncall.user.oncallSchedules;
+      delete memberWithoutOncall.user.escalationPolicies;
+
+      await createComponent({ member: memberWithoutOncall });
+
+      expect(findUserDeletionObstaclesList().exists()).toBe(false);
     });
   });
 
-  it('submits the form when "Leave" button is clicked', () => {
+  it('submits the form when "Leave" button is clicked', async () => {
+    await createComponent();
+
     const submitSpy = jest.spyOn(findForm().element, 'submit');
 
-    getByText('Leave').trigger('click');
+    findModal().findByText('Leave').trigger('click');
 
     expect(submitSpy).toHaveBeenCalled();
 

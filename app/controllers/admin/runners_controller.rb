@@ -3,63 +3,42 @@
 class Admin::RunnersController < Admin::ApplicationController
   include RunnerSetupScripts
 
-  before_action :runner, except: [:index, :tag_list, :runner_setup_scripts]
-  before_action only: [:index] do
-    push_frontend_feature_flag(:runner_list_view_vue_ui, current_user, default_enabled: :yaml)
-  end
+  TAGS_LIMIT = 20
+
+  before_action :runner, only: [:show, :edit, :register, :update]
 
   feature_category :runner
+  urgency :low
 
-  NUMBER_OF_RUNNERS_PER_PAGE = 30
+  def index; end
 
-  def index
-    finder = Ci::RunnersFinder.new(current_user: current_user, params: params)
-    @runners = finder.execute.page(params[:page]).per(NUMBER_OF_RUNNERS_PER_PAGE)
-    @active_runners_count = Ci::Runner.online.count
-    @sort = finder.sort_key
+  def show; end
+
+  def edit
+    assign_projects
   end
 
-  def show
-    assign_builds_and_projects
+  def new; end
+
+  def register
+    render_404 unless runner.registration_available?
   end
 
   def update
-    if Ci::UpdateRunnerService.new(@runner).update(runner_params)
+    if Ci::Runners::UpdateRunnerService.new(current_user, @runner).execute(runner_params).success?
       respond_to do |format|
-        format.html { redirect_to admin_runner_path(@runner) }
+        format.html { redirect_to edit_admin_runner_path(@runner) }
       end
     else
-      assign_builds_and_projects
+      assign_projects
       render 'show'
     end
   end
 
-  def destroy
-    @runner.destroy
-
-    redirect_to admin_runners_path, status: :found
-  end
-
-  def resume
-    if Ci::UpdateRunnerService.new(@runner).update(active: true)
-      redirect_to admin_runners_path, notice: _('Runner was successfully updated.')
-    else
-      redirect_to admin_runners_path, alert: _('Runner was not updated.')
-    end
-  end
-
-  def pause
-    if Ci::UpdateRunnerService.new(@runner).update(active: false)
-      redirect_to admin_runners_path, notice: _('Runner was successfully updated.')
-    else
-      redirect_to admin_runners_path, alert: _('Runner was not updated.')
-    end
-  end
-
   def tag_list
-    tags = Autocomplete::ActsAsTaggableOn::TagsFinder.new(params: params).execute
+    tags = Ci::TagsFinder.new(params: params).execute.limit(TAGS_LIMIT)
 
-    render json: ActsAsTaggableOn::TagSerializer.new.represent(tags)
+    render json: Ci::TagSerializer.new.represent(tags)
   end
 
   def runner_setup_scripts
@@ -85,8 +64,7 @@ class Admin::RunnersController < Admin::ApplicationController
   end
 
   # rubocop: disable CodeReuse/ActiveRecord
-  def assign_builds_and_projects
-    @builds = runner.builds.order('id DESC').preload_project_and_pipeline_project.first(30)
+  def assign_projects
     @projects =
       if params[:search].present?
         ::Project.search(params[:search])
@@ -94,9 +72,12 @@ class Admin::RunnersController < Admin::ApplicationController
         Project.all
       end
 
-    @projects = @projects.where.not(id: runner.projects.select(:id)) if runner.projects.any?
+    runner_projects_ids = runner.runner_projects.pluck(:project_id)
+    @projects = @projects.where.not(id: runner_projects_ids) if runner_projects_ids.any?
     @projects = @projects.inc_routes
     @projects = @projects.page(params[:page]).per(30).without_count
   end
   # rubocop: enable CodeReuse/ActiveRecord
 end
+
+Admin::RunnersController.prepend_mod

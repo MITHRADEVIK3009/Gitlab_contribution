@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require 'set'
+require 'set' # -- Ruby 3.1 and earlier needs this. Drop this line after Ruby 3.2+ is only supported.
 
 module Gitlab
   module ErrorTracking
@@ -52,6 +52,8 @@ module Gitlab
             # 'args' in this hash => from Gitlab::ErrorTracking.track_*
             # 'args' in :job => from default error handler
             job_holder = sidekiq.key?('args') ? sidekiq : sidekiq[:job]
+
+            return event unless job_holder
 
             if job_holder['args']
               job_holder['args'] = filter_arguments(job_holder['args'], job_holder['class']).to_a

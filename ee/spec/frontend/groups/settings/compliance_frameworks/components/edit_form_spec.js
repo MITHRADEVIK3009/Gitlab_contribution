@@ -1,16 +1,16 @@
-import * as Sentry from '@sentry/browser';
-import { createLocalVue, shallowMount } from '@vue/test-utils';
+import { shallowMount } from '@vue/test-utils';
+import Vue from 'vue';
 import VueApollo from 'vue-apollo';
+import * as Sentry from '~/sentry/sentry_browser_wrapper';
 
 import EditForm from 'ee/groups/settings/compliance_frameworks/components/edit_form.vue';
 import FormStatus from 'ee/groups/settings/compliance_frameworks/components/form_status.vue';
 import SharedForm from 'ee/groups/settings/compliance_frameworks/components/shared_form.vue';
 import { FETCH_ERROR, SAVE_ERROR } from 'ee/groups/settings/compliance_frameworks/constants';
-import getComplianceFrameworkQuery from 'ee/groups/settings/compliance_frameworks/graphql/queries/get_compliance_framework.query.graphql';
+import getComplianceFrameworkQuery from 'ee/graphql_shared/queries/get_compliance_framework.query.graphql';
 import updateComplianceFrameworkMutation from 'ee/groups/settings/compliance_frameworks/graphql/queries/update_compliance_framework.mutation.graphql';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
-import { visitUrl } from '~/lib/utils/url_utility';
 
 import {
   validFetchOneResponse,
@@ -20,19 +20,20 @@ import {
   errorUpdateResponse,
 } from '../mock_data';
 
-const localVue = createLocalVue();
-localVue.use(VueApollo);
+Vue.use(VueApollo);
 
 jest.mock('~/lib/utils/url_utility');
 
 describe('EditForm', () => {
   let wrapper;
   const propsData = {
-    graphqlFieldName: 'ComplianceManagement::Framework',
-    groupEditPath: 'group-1/edit',
-    groupPath: 'group-1',
     id: '1',
+  };
+  const provideData = {
+    graphqlFieldName: 'ComplianceManagement::Framework',
+    groupPath: 'group-1',
     pipelineConfigurationFullPathEnabled: true,
+    pipelineConfigurationEnabled: true,
   };
 
   const sentryError = new Error('Network error');
@@ -51,19 +52,20 @@ describe('EditForm', () => {
   const findFormStatus = () => wrapper.findComponent(FormStatus);
 
   function createMockApolloProvider(requestHandlers) {
-    localVue.use(VueApollo);
+    Vue.use(VueApollo);
 
     return createMockApollo(requestHandlers);
   }
 
   function createComponent(requestHandlers = []) {
     return shallowMount(EditForm, {
-      localVue,
       apolloProvider: createMockApolloProvider(requestHandlers),
+      provide: provideData,
       propsData,
     });
   }
 
+  // eslint-disable-next-line max-params
   async function submitForm(name, description, pipelineConfiguration, color) {
     await waitForPromises();
 
@@ -75,10 +77,6 @@ describe('EditForm', () => {
 
     await waitForPromises();
   }
-
-  afterEach(() => {
-    wrapper.destroy();
-  });
 
   describe('loading', () => {
     beforeEach(() => {
@@ -100,10 +98,8 @@ describe('EditForm', () => {
       expect(findForm().props()).toStrictEqual({
         color: frameworkFoundResponse.color,
         description: frameworkFoundResponse.description,
-        groupEditPath: propsData.groupEditPath,
         name: frameworkFoundResponse.name,
         pipelineConfigurationFullPath: frameworkFoundResponse.pipelineConfigurationFullPath,
-        pipelineConfigurationFullPathEnabled: true,
         submitButtonText: 'Save changes',
       });
       expect(findForm().exists()).toBe(true);
@@ -152,7 +148,7 @@ describe('EditForm', () => {
       },
     };
 
-    it('passes the error to the form status when saving causes an exception and does not redirect', async () => {
+    it('passes the error to the form status when saving causes an exception', async () => {
       jest.spyOn(Sentry, 'captureException');
       wrapper = createComponent([
         [getComplianceFrameworkQuery, fetchOne],
@@ -163,12 +159,11 @@ describe('EditForm', () => {
 
       expect(updateWithNetworkErrors).toHaveBeenCalledWith(updateProps);
       expect(findFormStatus().props('loading')).toBe(false);
-      expect(visitUrl).not.toHaveBeenCalled();
       expect(findFormStatus().props('error')).toBe(SAVE_ERROR);
       expect(Sentry.captureException.mock.calls[0][0].networkError).toStrictEqual(sentryError);
     });
 
-    it('passes the errors to the form status when saving fails and does not redirect', async () => {
+    it('passes the errors to the form status when saving fails', async () => {
       jest.spyOn(Sentry, 'captureException');
       wrapper = createComponent([
         [getComplianceFrameworkQuery, fetchOne],
@@ -179,12 +174,11 @@ describe('EditForm', () => {
 
       expect(updateWithErrors).toHaveBeenCalledWith(updateProps);
       expect(findFormStatus().props('loading')).toBe(false);
-      expect(visitUrl).not.toHaveBeenCalled();
       expect(findFormStatus().props('error')).toBe('Invalid values given');
       expect(Sentry.captureException.mock.calls[0][0]).toStrictEqual(sentrySaveError);
     });
 
-    it('saves inputted values, redirects and continues to show loading while redirecting', async () => {
+    it('saves inputted values', async () => {
       wrapper = createComponent([
         [getComplianceFrameworkQuery, fetchOne],
         [updateComplianceFrameworkMutation, update],
@@ -194,7 +188,33 @@ describe('EditForm', () => {
 
       expect(update).toHaveBeenCalledWith(updateProps);
       expect(findFormStatus().props('loading')).toBe(true);
-      expect(visitUrl).toHaveBeenCalledWith(propsData.groupEditPath);
+    });
+
+    it('emits success event', async () => {
+      wrapper = createComponent([
+        [getComplianceFrameworkQuery, fetchOne],
+        [updateComplianceFrameworkMutation, update],
+      ]);
+
+      await submitForm(name, description, pipelineConfigurationFullPath, color);
+
+      expect(wrapper.emitted('success')).toHaveLength(1);
+    });
+  });
+
+  describe('onCancel', () => {
+    beforeEach(async () => {
+      wrapper = createComponent([
+        [getComplianceFrameworkQuery, fetchOne],
+        [updateComplianceFrameworkMutation, update],
+      ]);
+      await waitForPromises();
+    });
+
+    it('emits a cancel event', () => {
+      findForm().vm.$emit('cancel');
+
+      expect(wrapper.emitted('cancel')).toHaveLength(1);
     });
   });
 });

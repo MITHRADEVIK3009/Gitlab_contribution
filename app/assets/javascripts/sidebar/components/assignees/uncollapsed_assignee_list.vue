@@ -1,5 +1,7 @@
 <script>
-import { IssuableType } from '~/issue_show/constants';
+import { GlButton } from '@gitlab/ui';
+import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import { TYPE_ISSUE, TYPE_MERGE_REQUEST } from '~/issues/constants';
 import { __, sprintf } from '~/locale';
 import AssigneeAvatarLink from './assignee_avatar_link.vue';
 import UserNameWithStatus from './user_name_with_status.vue';
@@ -8,9 +10,11 @@ const DEFAULT_RENDER_COUNT = 5;
 
 export default {
   components: {
+    GlButton,
     AssigneeAvatarLink,
     UserNameWithStatus,
   },
+  mixins: [glFeatureFlagsMixin()],
   props: {
     users: {
       type: Array,
@@ -19,7 +23,7 @@ export default {
     issuableType: {
       type: String,
       required: false,
-      default: 'issue',
+      default: TYPE_ISSUE,
     },
   },
   data() {
@@ -30,9 +34,6 @@ export default {
   computed: {
     firstUser() {
       return this.users[0];
-    },
-    hasOneUser() {
-      return this.users.length === 1;
     },
     hiddenAssigneesLabel() {
       const { numberOfHiddenAssignees } = this;
@@ -53,13 +54,16 @@ export default {
     username() {
       return `@${this.firstUser.username}`;
     },
+    isMergeRequest() {
+      return this.issuableType === TYPE_MERGE_REQUEST;
+    },
   },
   methods: {
     toggleShowLess() {
       this.showLess = !this.showLess;
     },
     userAvailability(u) {
-      if (this.issuableType === IssuableType.MergeRequest) {
+      if (this.issuableType === TYPE_MERGE_REQUEST) {
         return u?.availability || '';
       }
       return u?.status?.availability || '';
@@ -69,36 +73,40 @@ export default {
 </script>
 
 <template>
-  <assignee-avatar-link
-    v-if="hasOneUser"
-    tooltip-placement="left"
-    :tooltip-has-name="false"
-    :user="firstUser"
-    :issuable-type="issuableType"
-  >
-    <div class="ml-2 gl-line-height-normal">
-      <user-name-with-status :name="firstUser.name" :availability="userAvailability(firstUser)" />
-      <div>{{ username }}</div>
-    </div>
-  </assignee-avatar-link>
-  <div v-else>
-    <div class="user-list">
-      <div v-for="user in uncollapsedUsers" :key="user.id" class="user-item">
-        <assignee-avatar-link :user="user" :issuable-type="issuableType" />
+  <div>
+    <div class="gl-flex gl-flex-wrap">
+      <div
+        v-for="(user, index) in uncollapsedUsers"
+        :key="user.id"
+        :class="{
+          'gl-mb-3': index !== users.length - 1 || users.length > 5,
+        }"
+        class="assignee-grid gl-grid gl-w-full gl-items-center"
+      >
+        <assignee-avatar-link
+          :user="user"
+          :issuable-type="issuableType"
+          class="gl-break-anywhere"
+          data-css-area="user"
+        >
+          <div class="gl-ml-3 gl-grid gl-items-center gl-leading-normal" data-testid="username">
+            <user-name-with-status :name="user.name" :availability="userAvailability(user)" />
+          </div>
+        </assignee-avatar-link>
       </div>
     </div>
-    <div v-if="renderShowMoreSection" class="user-list-more gl-hover-text-blue-800">
-      <button
-        type="button"
-        class="btn-link"
-        data-qa-selector="more_assignees_link"
+    <div v-if="renderShowMoreSection" class="hover:gl-text-blue-800" data-testid="user-list-more">
+      <gl-button
+        category="tertiary"
+        size="small"
+        data-testid="user-list-more-button"
         @click="toggleShowLess"
       >
         <template v-if="showLess">
           {{ hiddenAssigneesLabel }}
         </template>
         <template v-else>{{ __('- show less') }}</template>
-      </button>
+      </gl-button>
     </div>
   </div>
 </template>

@@ -1,9 +1,12 @@
 <script>
 import { GlSprintf } from '@gitlab/ui';
-import { mapState } from 'vuex';
-import { STEPS } from 'ee/subscriptions/constants';
-import Step from 'ee/vue_shared/purchase_flow/components/step.vue';
+// eslint-disable-next-line no-restricted-imports
+import { mapActions, mapState } from 'vuex';
+import { STEP_PAYMENT_METHOD, TRACK_SUCCESS_MESSAGE } from 'ee/subscriptions/constants';
+import Step from 'ee/subscriptions/shared/components/purchase_flow/components/step.vue';
 import { sprintf, s__ } from '~/locale';
+import Tracking from '~/tracking';
+import { i18n } from 'ee/subscriptions/shared/components/purchase_flow/constants';
 import Zuora from './zuora.vue';
 
 export default {
@@ -12,6 +15,7 @@ export default {
     Step,
     Zuora,
   },
+  mixins: [Tracking.mixin()],
   computed: {
     ...mapState(['paymentMethodId', 'creditCardDetails']),
     isValid() {
@@ -24,18 +28,50 @@ export default {
       });
     },
   },
+  methods: {
+    ...mapActions(['fetchPaymentFormParams']),
+    didEditStep() {
+      this.fetchPaymentFormParams();
+      this.trackStepEdit();
+    },
+    trackStepSuccess() {
+      this.track('click_button', {
+        label: 'review_order',
+        property: TRACK_SUCCESS_MESSAGE,
+      });
+    },
+    trackStepError(errorMessage) {
+      this.track('click_button', {
+        label: 'review_order',
+        property: errorMessage,
+      });
+    },
+    trackStepEdit() {
+      this.track('click_button', {
+        label: 'edit',
+        property: STEP_PAYMENT_METHOD,
+      });
+    },
+  },
   i18n: {
+    stepEditText: i18n.edit,
     stepTitle: s__('Checkout|Payment method'),
     creditCardDetails: s__('Checkout|%{cardType} ending in %{lastFourDigits}'),
     expirationDate: s__('Checkout|Exp %{expirationMonth}/%{expirationYear}'),
   },
-  stepId: STEPS[2].id,
+  stepId: STEP_PAYMENT_METHOD,
 };
 </script>
 <template>
-  <step :step-id="$options.stepId" :title="$options.i18n.stepTitle" :is-valid="isValid">
+  <step
+    :edit-button-text="$options.i18n.stepEditText"
+    :step-id="$options.stepId"
+    :title="$options.i18n.stepTitle"
+    :is-valid="isValid"
+    @stepEdit="didEditStep"
+  >
     <template #body="props">
-      <zuora :active="props.active" />
+      <zuora :active="props.active" @success="trackStepSuccess" @error="trackStepError" />
     </template>
     <template #summary>
       <div class="js-summary-line-1">

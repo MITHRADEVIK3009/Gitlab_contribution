@@ -2,14 +2,51 @@
 
 module Security
   module SecurityOrchestrationPolicies
-    class RuleScheduleService < BaseContainerService
+    class RuleScheduleService < BaseProjectService
+      include ::Gitlab::Loggable
+
       def execute(schedule)
-        schedule.schedule_next_run!
-        actions_for(schedule)
-          .each { |action| process_action(action) }
+        return ServiceResponse.error(message: "No rules") unless rules = schedule&.policy&.fetch(:rules, nil)
+
+        rule = rules[schedule.rule_index]
+
+        return ServiceResponse.error(message: "No scheduled rules") unless schedule_rule?(rule)
+
+        branches = branches_for(rule)
+        actions = actions_for(schedule)
+
+        if Feature.enabled?(:scan_execution_pipeline_worker, project)
+          schedule_scans_using_a_worker(branches, schedule) unless actions.blank?
+          schedule_errors = []
+        else
+          schedule_errors = schedule_scan(actions, branches).select do |service_result|
+            service_result[:status] == :error
+          end
+        end
+
+        return ServiceResponse.success if schedule_errors.blank?
+
+        # The use of .pluck here is not for an Active record model but for a hash
+        # rubocop: disable CodeReuse/ActiveRecord
+        message = schedule_errors.pluck(:message)
+        # rubocop: enable CodeReuse/ActiveRecord
+
+        ::Gitlab::AppJsonLogger.warn(
+          build_structured_payload(
+            security_orchestration_policy_configuration_id: schedule.security_orchestration_policy_configuration_id,
+            user_id: current_user&.id,
+            message: message.join(", ")
+          )
+        )
+
+        ServiceResponse.error(message: message)
       end
 
       private
+
+      def schedule_rule?(rule)
+        rule.present? && rule[:type] == Security::ScanExecutionPolicy::RULE_TYPES[:schedule]
+      end
 
       def actions_for(schedule)
         policy = schedule.policy
@@ -18,34 +55,29 @@ module Security
         policy[:actions]
       end
 
-      def process_action(action)
-        case action[:scan]
-        when 'dast' then schedule_dast_on_demand_scan(action)
+      def branches_for(rule)
+        ::Security::SecurityOrchestrationPolicies::PolicyBranchesService
+          .new(project: project)
+          .scan_execution_branches([rule])
+      end
+
+      def schedule_scan(actions, branches)
+        return [] if actions.blank?
+
+        branches.map do |branch|
+          ::Security::SecurityOrchestrationPolicies::CreatePipelineService
+            .new(project: project, current_user: current_user, params: { actions: actions, branch: branch })
+            .execute
         end
       end
 
-      def schedule_dast_on_demand_scan(action)
-        dast_site_profile = find_dast_site_profile(container, action[:site_profile])
-        dast_scanner_profile = find_dast_scanner_profile(container, action[:scanner_profile])
-
-        ::DastOnDemandScans::CreateService.new(
-          container: container,
-          current_user: current_user,
-          params: {
-            dast_site_profile: dast_site_profile,
-            dast_scanner_profile: dast_scanner_profile
-          }
-        ).execute
-      end
-
-      def find_dast_site_profile(project, dast_site_profile)
-        DastSiteProfilesFinder.new(project_id: project.id, name: dast_site_profile).execute.first
-      end
-
-      def find_dast_scanner_profile(project, dast_scanner_profile)
-        return unless dast_scanner_profile
-
-        DastScannerProfilesFinder.new(project_ids: [project.id], name: dast_scanner_profile).execute.first
+      def schedule_scans_using_a_worker(branches, schedule)
+        branches.map do |branch|
+          ::Security::ScanExecutionPolicies::CreatePipelineWorker.perform_async(project.id,
+            current_user.id,
+            schedule.id,
+            branch)
+        end
       end
     end
   end

@@ -3,15 +3,50 @@
 module Gitlab
   module Database
     module MigrationHelpers
+      include Migrations::ReestablishedConnectionStack
       include Migrations::BackgroundMigrationHelpers
+      include Migrations::BatchedBackgroundMigrationHelpers
+      include Migrations::LockRetriesHelpers
+      include Migrations::TimeoutHelpers
+      include Migrations::ConstraintsHelpers
+      include Migrations::ExtensionHelpers
+      include Migrations::SidekiqHelpers
+      include Migrations::RedisHelpers
       include DynamicModelHelpers
       include RenameTableHelpers
+      include AsyncIndexes::MigrationHelpers
+      include AsyncConstraints::MigrationHelpers
+      include WraparoundVacuumHelpers
+      include PartitionHelpers
 
-      # https://www.postgresql.org/docs/current/sql-syntax-lexical.html#SQL-SYNTAX-IDENTIFIERS
-      MAX_IDENTIFIER_NAME_LENGTH = 63
+      INTEGER_IDS_YET_TO_INITIALIZED_TO_BIGINT_FILE_PATH = 'db/integer_ids_not_yet_initialized_to_bigint.yml'
 
-      PERMITTED_TIMESTAMP_COLUMNS = %i[created_at updated_at deleted_at].to_set.freeze
+      TABLE_INT_IDS_YAML_FILE_COMMENT = <<-MESSAGE.strip_heredoc
+        # -- DON'T MANUALLY EDIT --
+        # Contains the list of integer IDs which were converted to bigint for new installations in
+        # https://gitlab.com/gitlab-org/gitlab/-/issues/438124, but they are still integers for existing instances.
+        # On initialize_conversion_of_integer_to_bigint those integer IDs will be removed automatically from here.
+      MESSAGE
+
+      PENDING_INT_IDS_ERROR_MSG = "'%{table}' table still has %{int_ids} integer IDs. "\
+        "Please include them in the 'columns' param and in your backfill migration. "\
+        "For more info: https://gitlab.com/gitlab-org/gitlab/-/issues/482470"
+
+      ENFORCE_INITIALIZE_ALL_INT_IDS_FROM_MILESTONE = '17.4'
+
       DEFAULT_TIMESTAMP_COLUMNS = %i[created_at updated_at].freeze
+
+      def define_batchable_model(table_name, connection: self.connection, primary_key: nil)
+        super(table_name, connection: connection, primary_key: primary_key)
+      end
+
+      def each_batch(table_name, connection: self.connection, **kwargs)
+        super(table_name, connection: connection, **kwargs)
+      end
+
+      def each_batch_range(table_name, connection: self.connection, **kwargs)
+        super(table_name, connection: connection, **kwargs)
+      end
 
       # Adds `created_at` and `updated_at` columns with timezone information.
       #
@@ -27,33 +62,23 @@ module Gitlab
       #  :default - The default value for the column.
       #  :null - When set to `true` the column will allow NULL values.
       #        The default is to not allow NULL values.
-      #  :columns - the column names to create. Must be one
-      #             of `Gitlab::Database::MigrationHelpers::PERMITTED_TIMESTAMP_COLUMNS`.
+      #  :columns - the column names to create. Must end with `_at`.
       #             Default value: `DEFAULT_TIMESTAMP_COLUMNS`
       #
       # All options are optional.
       def add_timestamps_with_timezone(table_name, options = {})
-        options[:null] = false if options[:null].nil?
         columns = options.fetch(:columns, DEFAULT_TIMESTAMP_COLUMNS)
-        default_value = options[:default]
-
-        validate_not_in_transaction!(:add_timestamps_with_timezone, 'with default value') if default_value
 
         columns.each do |column_name|
           validate_timestamp_column_name!(column_name)
 
-          # If default value is presented, use `add_column_with_default` method instead.
-          if default_value
-            add_column_with_default(
-              table_name,
-              column_name,
-              :datetime_with_timezone,
-              default: default_value,
-              allow_null: options[:null]
-            )
-          else
-            add_column(table_name, column_name, :datetime_with_timezone, **options)
-          end
+          add_column(
+            table_name,
+            column_name,
+            :datetime_with_timezone,
+            default: options[:default],
+            null: options[:null] || false
+          )
         end
       end
 
@@ -72,62 +97,6 @@ module Gitlab
         end
       end
 
-      #
-      # Creates a new table, optionally allowing the caller to add check constraints to the table.
-      # Aside from that addition, this method should behave identically to Rails' `create_table` method.
-      #
-      # Example:
-      #
-      #     create_table_with_constraints :some_table do |t|
-      #       t.integer :thing, null: false
-      #       t.text :other_thing
-      #
-      #       t.check_constraint :thing_is_not_null, 'thing IS NOT NULL'
-      #       t.text_limit :other_thing, 255
-      #     end
-      #
-      # See Rails' `create_table` for more info on the available arguments.
-      def create_table_with_constraints(table_name, **options, &block)
-        helper_context = self
-
-        with_lock_retries do
-          check_constraints = []
-
-          create_table(table_name, **options) do |t|
-            t.define_singleton_method(:check_constraint) do |name, definition|
-              helper_context.send(:validate_check_constraint_name!, name) # rubocop:disable GitlabSecurity/PublicSend
-
-              check_constraints << { name: name, definition: definition }
-            end
-
-            t.define_singleton_method(:text_limit) do |column_name, limit, name: nil|
-              # rubocop:disable GitlabSecurity/PublicSend
-              name = helper_context.send(:text_limit_name, table_name, column_name, name: name)
-              helper_context.send(:validate_check_constraint_name!, name)
-              # rubocop:enable GitlabSecurity/PublicSend
-
-              column_name = helper_context.quote_column_name(column_name)
-              definition = "char_length(#{column_name}) <= #{limit}"
-
-              check_constraints << { name: name, definition: definition }
-            end
-
-            t.instance_eval(&block) unless block.nil?
-          end
-
-          next if check_constraints.empty?
-
-          constraint_clauses = check_constraints.map do |constraint|
-            "ADD CONSTRAINT #{quote_table_name(constraint[:name])} CHECK (#{constraint[:definition]})"
-          end
-
-          execute(<<~SQL)
-            ALTER TABLE #{quote_table_name(table_name)}
-            #{constraint_clauses.join(",\n")}
-          SQL
-        end
-      end
-
       # Creates a new index, concurrently
       #
       # Example:
@@ -142,16 +111,52 @@ module Gitlab
             'in the body of your migration class'
         end
 
+        if !options.delete(:allow_partition) && partition?(table_name)
+          raise ArgumentError, 'add_concurrent_index can not be used on a partitioned '  \
+            'table. Please use add_concurrent_partitioned_index on the partitioned table ' \
+            'as we need to create indexes on each partition and an index on the parent table'
+        end
+
         options = options.merge({ algorithm: :concurrently })
 
         if index_exists?(table_name, column_name, **options)
-          Gitlab::AppLogger.warn "Index not created because it already exists (this may be due to an aborted migration or similar): table_name: #{table_name}, column_name: #{column_name}"
-          return
+          name = options[:name] || index_name(table_name, column_name)
+          _, schema = table_name.to_s.split('.').reverse
+
+          if index_invalid?(name, schema: schema)
+            say "Index being recreated because the existing version was INVALID: table_name: #{table_name}, column_name: #{column_name}"
+
+            remove_concurrent_index_by_name(table_name, name)
+          else
+            say "Index not created because it already exists (this may be due to an aborted migration or similar): table_name: #{table_name}, column_name: #{column_name}"
+
+            return
+          end
         end
 
         disable_statement_timeout do
           add_index(table_name, column_name, **options)
         end
+
+        # We created this index. Now let's remove the queuing entry for async creation in case it's still there.
+        unprepare_async_index(table_name, column_name, **options)
+      end
+
+      def index_invalid?(index_name, schema: nil)
+        index_name = connection.quote(index_name)
+        schema = connection.quote(schema) if schema
+        schema ||= 'current_schema()'
+
+        connection.select_value(<<~SQL)
+          select not i.indisvalid
+          from pg_class c
+          inner join pg_index i
+            on c.oid = i.indexrelid
+          inner join pg_namespace n
+            on n.oid = c.relnamespace
+          where n.nspname = #{schema}
+            and c.relname = #{index_name}
+        SQL
       end
 
       # Removes an existed index, concurrently
@@ -168,6 +173,12 @@ module Gitlab
             'in the body of your migration class'
         end
 
+        if partition?(table_name)
+          raise ArgumentError, 'remove_concurrent_index can not be used on a partitioned '  \
+            'table. Please use remove_concurrent_partitioned_index_by_name on the partitioned table ' \
+            'as we need to remove the index on the parent table'
+        end
+
         options = options.merge({ algorithm: :concurrently })
 
         unless index_exists?(table_name, column_name, **options)
@@ -178,6 +189,9 @@ module Gitlab
         disable_statement_timeout do
           remove_index(table_name, **options.merge({ column: column_name }))
         end
+
+        # We removed this index. Now let's make sure it's not queued for async creation.
+        unprepare_async_index(table_name, column_name, **options)
       end
 
       # Removes an existing index, concurrently
@@ -194,6 +208,12 @@ module Gitlab
             'in the body of your migration class'
         end
 
+        if partition?(table_name)
+          raise ArgumentError, 'remove_concurrent_index_by_name can not be used on a partitioned '  \
+            'table. Please use remove_concurrent_partitioned_index_by_name on the partitioned table ' \
+            'as we need to remove the index on the parent table'
+        end
+
         index_name = index_name[:name] if index_name.is_a?(Hash)
 
         raise 'remove_concurrent_index_by_name must get an index name as the second argument' if index_name.blank?
@@ -208,6 +228,9 @@ module Gitlab
         disable_statement_timeout do
           remove_index(table_name, **options.merge({ name: index_name }))
         end
+
+        # We removed this index. Now let's make sure it's not queued for async creation.
+        unprepare_async_index_by_name(table_name, index_name, **options)
       end
 
       # Adds a foreign key with only minimal locking on the tables involved.
@@ -220,45 +243,53 @@ module Gitlab
       # target_column - The name of the referenced column, defaults to "id".
       # on_delete - The action to perform when associated data is removed,
       #             defaults to "CASCADE".
+      # on_update - The action to perform when associated data is updated,
+      #             defaults to nil. This is useful for multi column FKs if
+      #             it's desirable to update one of the columns.
       # name - The name of the foreign key.
+      # validate - Flag that controls whether the new foreign key will be validated after creation.
+      #            If the flag is not set, the constraint will only be enforced for new data.
+      # reverse_lock_order - Flag that controls whether we should attempt to acquire locks in the reverse
+      #                      order of the ALTER TABLE. This can be useful in situations where the foreign
+      #                      key creation could deadlock with another process.
       #
-      def add_concurrent_foreign_key(source, target, column:, on_delete: :cascade, target_column: :id, name: nil, validate: true)
+      def add_concurrent_foreign_key(source, target, column:, **options)
+        options.reverse_merge!({
+          on_delete: :cascade,
+          on_update: nil,
+          target_column: :id,
+          validate: true,
+          reverse_lock_order: false,
+          allow_partitioned: false,
+          column: column
+        })
+
         # Transactions would result in ALTER TABLE locks being held for the
         # duration of the transaction, defeating the purpose of this method.
         if transaction_open?
           raise 'add_concurrent_foreign_key can not be run inside a transaction'
         end
 
-        options = {
-          column: column,
-          on_delete: on_delete,
-          name: name.presence || concurrent_foreign_key_name(source, column),
-          primary_key: target_column
-        }
+        if !options.delete(:allow_partitioned) && table_partitioned?(source)
+          raise ArgumentError, 'add_concurrent_foreign_key can not be used on a partitioned ' \
+            'table. Please use add_concurrent_partitioned_foreign_key on the partitioned table ' \
+            'as we need to create foreign keys on each partition and a FK on the parent table'
+        end
 
-        if foreign_key_exists?(source, target, **options)
+        options[:name] ||= concurrent_foreign_key_name(source, column)
+        options[:primary_key] = options[:target_column]
+        check_options = options.slice(:column, :on_delete, :on_update, :name, :primary_key)
+
+        if foreign_key_exists?(source, target, **check_options)
           warning_message = "Foreign key not created because it exists already " \
             "(this may be due to an aborted migration or similar): " \
             "source: #{source}, target: #{target}, column: #{options[:column]}, "\
-            "name: #{options[:name]}, on_delete: #{options[:on_delete]}"
+            "name: #{options[:name]}, on_update: #{options[:on_update]}, "\
+            "on_delete: #{options[:on_delete]}"
 
           Gitlab::AppLogger.warn warning_message
         else
-          # Using NOT VALID allows us to create a key without immediately
-          # validating it. This means we keep the ALTER TABLE lock only for a
-          # short period of time. The key _is_ enforced for any newly created
-          # data.
-
-          with_lock_retries do
-            execute <<-EOF.strip_heredoc
-            ALTER TABLE #{source}
-            ADD CONSTRAINT #{options[:name]}
-            FOREIGN KEY (#{options[:column]})
-            REFERENCES #{target} (#{target_column})
-            #{on_delete_statement(options[:on_delete])}
-            NOT VALID;
-            EOF
-          end
+          execute_add_concurrent_foreign_key(source, target, options)
         end
 
         # Validate the existing constraint. This can potentially take a very
@@ -270,7 +301,7 @@ module Gitlab
         #
         # Note this is a no-op in case the constraint is VALID already
 
-        if validate
+        if options[:validate]
           disable_statement_timeout do
             execute("ALTER TABLE #{source} VALIDATE CONSTRAINT #{options[:name]};")
           end
@@ -290,10 +321,35 @@ module Gitlab
       end
 
       def foreign_key_exists?(source, target = nil, **options)
-        foreign_keys(source).any? do |foreign_key|
-          tables_match?(target.to_s, foreign_key.to_table.to_s) &&
-            options_match?(foreign_key.options, options)
+        # This if block is necessary because foreign_key_exists? is called in down migrations that may execute before
+        # the postgres_foreign_keys view had necessary columns added.
+        # In that case, we revert to the previous behavior of this method.
+        # The behavior in the if block has a bug: it always returns false if the fk being checked has multiple columns.
+        # This can be removed after init_schema.rb passes 20221122210711_add_columns_to_postgres_foreign_keys.rb
+        # Tracking issue: https://gitlab.com/gitlab-org/gitlab/-/issues/386796
+        unless connection.column_exists?('postgres_foreign_keys', 'constrained_table_name')
+          return foreign_keys(source).any? do |foreign_key|
+            tables_match?(target.to_s, foreign_key.to_table.to_s) &&
+                options_match?(foreign_key.options, options)
+          end
         end
+
+        # Since we may be migrating in one go from a previous version without
+        # `constrained_table_name` then we may see that this column exists
+        # (as above) but the schema cache is still outdated for the model.
+        unless Gitlab::Database::PostgresForeignKey.column_names.include?('constrained_table_name')
+          Gitlab::Database::PostgresForeignKey.reset_column_information
+        end
+
+        fks = Gitlab::Database::PostgresForeignKey.by_constrained_table_name_or_identifier(source)
+
+        fks = fks.by_referenced_table_name(target) if target
+        fks = fks.by_name(options[:name]) if options[:name]
+        fks = fks.by_constrained_columns(options[:column]) if options[:column]
+        fks = fks.by_referenced_columns(options[:primary_key]) if options[:primary_key]
+        fks = fks.by_on_delete_action(options[:on_delete]) if options[:on_delete]
+
+        fks.exists?
       end
 
       # Returns the name for a concurrent foreign key.
@@ -308,97 +364,10 @@ module Gitlab
       # - For standard rails foreign keys the prefix is `fk_rails_`
       #
       def concurrent_foreign_key_name(table, column, prefix: 'fk_')
-        identifier = "#{table}_#{column}_fk"
+        identifier = "#{table}_#{multiple_columns(column, separator: '_')}_fk"
         hashed_identifier = Digest::SHA256.hexdigest(identifier).first(10)
 
         "#{prefix}#{hashed_identifier}"
-      end
-
-      # Long-running migrations may take more than the timeout allowed by
-      # the database. Disable the session's statement timeout to ensure
-      # migrations don't get killed prematurely.
-      #
-      # There are two possible ways to disable the statement timeout:
-      #
-      # - Per transaction (this is the preferred and default mode)
-      # - Per connection (requires a cleanup after the execution)
-      #
-      # When using a per connection disable statement, code must be inside
-      # a block so we can automatically execute `RESET ALL` after block finishes
-      # otherwise the statement will still be disabled until connection is dropped
-      # or `RESET ALL` is executed
-      def disable_statement_timeout
-        if block_given?
-          if statement_timeout_disabled?
-            # Don't do anything if the statement_timeout is already disabled
-            # Allows for nested calls of disable_statement_timeout without
-            # resetting the timeout too early (before the outer call ends)
-            yield
-          else
-            begin
-              execute('SET statement_timeout TO 0')
-
-              yield
-            ensure
-              execute('RESET ALL')
-            end
-          end
-        else
-          unless transaction_open?
-            raise <<~ERROR
-              Cannot call disable_statement_timeout() without a transaction open or outside of a transaction block.
-              If you don't want to use a transaction wrap your code in a block call:
-
-              disable_statement_timeout { # code that requires disabled statement here }
-
-              This will make sure statement_timeout is disabled before and reset after the block execution is finished.
-            ERROR
-          end
-
-          execute('SET LOCAL statement_timeout TO 0')
-        end
-      end
-
-      # Executes the block with a retry mechanism that alters the +lock_timeout+ and +sleep_time+ between attempts.
-      # The timings can be controlled via the +timing_configuration+ parameter.
-      # If the lock was not acquired within the retry period, a last attempt is made without using +lock_timeout+.
-      #
-      # ==== Examples
-      #   # Invoking without parameters
-      #   with_lock_retries do
-      #     drop_table :my_table
-      #   end
-      #
-      #   # Invoking with custom +timing_configuration+
-      #   t = [
-      #     [1.second, 1.second],
-      #     [2.seconds, 2.seconds]
-      #   ]
-      #
-      #   with_lock_retries(timing_configuration: t) do
-      #     drop_table :my_table # this will be retried twice
-      #   end
-      #
-      #   # Disabling the retries using an environment variable
-      #   > export DISABLE_LOCK_RETRIES=true
-      #
-      #   with_lock_retries do
-      #     drop_table :my_table # one invocation, it will not retry at all
-      #   end
-      #
-      # ==== Parameters
-      # * +timing_configuration+ - [[ActiveSupport::Duration, ActiveSupport::Duration], ...] lock timeout for the block, sleep time before the next iteration, defaults to `Gitlab::Database::WithLockRetries::DEFAULT_TIMING_CONFIGURATION`
-      # * +logger+ - [Gitlab::JsonLogger]
-      # * +env+ - [Hash] custom environment hash, see the example with `DISABLE_LOCK_RETRIES`
-      def with_lock_retries(*args, **kwargs, &block)
-        raise_on_exhaustion = !!kwargs.delete(:raise_on_exhaustion)
-        merged_args = {
-          klass: self.class,
-          logger: Gitlab::BackgroundMigration::Logger
-        }.merge(kwargs)
-
-        Gitlab::Database::WithLockRetries.new(**merged_args)
-          .run(raise_on_exhaustion: raise_on_exhaustion, &block)
       end
 
       def true_value
@@ -454,14 +423,14 @@ module Gitlab
       # case another unique integer column can be used. Example: :user_id
       #
       # rubocop: disable Metrics/AbcSize
-      def update_column_in_batches(table, column, value, batch_size: nil, batch_column_name: :id)
+      def update_column_in_batches(table_name, column, value, batch_size: nil, batch_column_name: :id, disable_lock_writes: false)
         if transaction_open?
           raise 'update_column_in_batches can not be run inside a transaction, ' \
             'you can disable transactions by calling disable_ddl_transaction! ' \
             'in the body of your migration class'
         end
 
-        table = Arel::Table.new(table)
+        table = Arel::Table.new(table_name)
 
         count_arel = table.project(Arel.star.count.as('count'))
         count_arel = yield table, count_arel if block_given?
@@ -508,22 +477,14 @@ module Gitlab
 
           update_arel = yield table, update_arel if block_given?
 
-          execute(update_arel.to_sql)
+          transaction do
+            execute("SELECT set_config('lock_writes.#{table_name}', 'false', true)") if disable_lock_writes
+            execute(update_arel.to_sql)
+          end
 
           # There are no more rows left to update.
           break unless stop_row
         end
-      end
-
-      # Adds a column with a default value without locking an entire table.
-      #
-      # @deprecated With PostgreSQL 11, adding columns with a default does not lead to a table rewrite anymore.
-      #             As such, this method is not needed anymore and the default `add_column` helper should be used.
-      #             This helper is subject to be removed in a >13.0 release.
-      def add_column_with_default(table, column, type, default:, limit: nil, allow_null: false)
-        raise 'Deprecated: add_column_with_default does not support being passed blocks anymore' if block_given?
-
-        add_column(table, column, type, default: default, limit: limit, null: allow_null)
       end
 
       # Renames a column without requiring downtime.
@@ -583,17 +544,39 @@ module Gitlab
       # new_column - The name of the new column.
       # trigger_name - The name of the trigger to use (optional).
       def install_rename_triggers(table, old, new, trigger_name: nil)
-        Gitlab::Database::UnidirectionalCopyTrigger.on_table(table).create(old, new, trigger_name: trigger_name)
+        Gitlab::Database::UnidirectionalCopyTrigger.on_table(table, connection: connection).create(old, new, trigger_name: trigger_name)
       end
 
       # Removes the triggers used for renaming a column concurrently.
       def remove_rename_triggers(table, trigger)
-        Gitlab::Database::UnidirectionalCopyTrigger.on_table(table).drop(trigger)
+        Gitlab::Database::UnidirectionalCopyTrigger.on_table(table, connection: connection).drop(trigger)
       end
 
       # Returns the (base) name to use for triggers when renaming columns.
       def rename_trigger_name(table, old, new)
-        Gitlab::Database::UnidirectionalCopyTrigger.on_table(table).name(old, new)
+        Gitlab::Database::UnidirectionalCopyTrigger.on_table(table, connection: connection).name(old, new)
+      end
+
+      # Installs a trigger in a table that assigns a sharding key from an associated table.
+      #
+      # table: The table to install the trigger in.
+      # sharding_key: The column to be assigned on `table`.
+      # parent_table: The associated table with the sharding key to be copied.
+      # parent_sharding_key: The sharding key on the parent table that will be copied to `sharding_key` on `table`.
+      # foreign_key: The column used to fetch the relevant record from `parent_table`.
+      def install_sharding_key_assignment_trigger(**args)
+        Gitlab::Database::Triggers::AssignDesiredShardingKey.new(**args.merge(connection: connection)).create
+      end
+
+      # Removes trigger used for assigning sharding keys.
+      #
+      # table: The table to install the trigger in.
+      # sharding_key: The column to be assigned on `table`.
+      # parent_table: The associated table with the sharding key to be copied.
+      # parent_sharding_key: The sharding key on the parent table that will be copied to `sharding_key` on `table`.
+      # foreign_key: The column used to fetch the relevant record from `parent_table`.
+      def remove_sharding_key_assignment_trigger(**args)
+        Gitlab::Database::Triggers::AssignDesiredShardingKey.new(**args.merge(connection: connection)).drop
       end
 
       # Changes the type of a column concurrently.
@@ -622,8 +605,8 @@ module Gitlab
       # table - The table containing the column.
       # column - The name of the column to change.
       # new_type - The new column type.
-      def cleanup_concurrent_column_type_change(table, column)
-        temp_column = "#{column}_for_type_change"
+      def cleanup_concurrent_column_type_change(table, column, temp_column: nil)
+        temp_column ||= "#{column}_for_type_change"
 
         transaction do
           # This has to be performed in a transaction as otherwise we might have
@@ -641,8 +624,10 @@ module Gitlab
       # type_cast_function - Required if the conversion back to the original type is not automatic
       # batch_column_name - option for tables without a primary key, in this case
       #            another unique integer column can be used. Example: :user_id
-      def undo_cleanup_concurrent_column_type_change(table, column, old_type, type_cast_function: nil, batch_column_name: :id, limit: nil)
-        temp_column = "#{column}_for_type_change"
+      def undo_cleanup_concurrent_column_type_change(table, column, old_type, type_cast_function: nil, batch_column_name: :id, limit: nil, temp_column: nil)
+        Gitlab::Database::QueryAnalyzers::RestrictAllowedSchemas.require_ddl_mode!
+
+        temp_column ||= "#{column}_for_type_change"
 
         # Using a descriptive name that includes orinal column's name risks
         # taking us above the 63 character limit, so we use a hash
@@ -741,184 +726,8 @@ module Gitlab
         install_rename_triggers(table, old, new)
       end
 
-      # Changes the column type of a table using a background migration.
-      #
-      # Because this method uses a background migration it's more suitable for
-      # large tables. For small tables it's better to use
-      # `change_column_type_concurrently` since it can complete its work in a
-      # much shorter amount of time and doesn't rely on Sidekiq.
-      #
-      # Example usage:
-      #
-      #     class Issue < ActiveRecord::Base
-      #       self.table_name = 'issues'
-      #
-      #       include EachBatch
-      #
-      #       def self.to_migrate
-      #         where('closed_at IS NOT NULL')
-      #       end
-      #     end
-      #
-      #     change_column_type_using_background_migration(
-      #       Issue.to_migrate,
-      #       :closed_at,
-      #       :datetime_with_timezone
-      #     )
-      #
-      # Reverting a migration like this is done exactly the same way, just with
-      # a different type to migrate to (e.g. `:datetime` in the above example).
-      #
-      # relation - An ActiveRecord relation to use for scheduling jobs and
-      #            figuring out what table we're modifying. This relation _must_
-      #            have the EachBatch module included.
-      #
-      # column - The name of the column for which the type will be changed.
-      #
-      # new_type - The new type of the column.
-      #
-      # batch_size - The number of rows to schedule in a single background
-      #              migration.
-      #
-      # interval - The time interval between every background migration.
-      def change_column_type_using_background_migration(
-        relation,
-        column,
-        new_type,
-        batch_size: 10_000,
-        interval: 10.minutes
-      )
-
-        unless relation.model < EachBatch
-          raise TypeError, 'The relation must include the EachBatch module'
-        end
-
-        temp_column = "#{column}_for_type_change"
-        table = relation.table_name
-        max_index = 0
-
-        add_column(table, temp_column, new_type)
-        install_rename_triggers(table, column, temp_column)
-
-        # Schedule the jobs that will copy the data from the old column to the
-        # new one. Rows with NULL values in our source column are skipped since
-        # the target column is already NULL at this point.
-        relation.where.not(column => nil).each_batch(of: batch_size) do |batch, index|
-          start_id, end_id = batch.pluck('MIN(id), MAX(id)').first
-          max_index = index
-
-          migrate_in(
-            index * interval,
-            'CopyColumn',
-            [table, column, temp_column, start_id, end_id]
-          )
-        end
-
-        # Schedule the renaming of the column to happen (initially) 1 hour after
-        # the last batch finished.
-        migrate_in(
-          (max_index * interval) + 1.hour,
-          'CleanupConcurrentTypeChange',
-          [table, column, temp_column]
-        )
-
-        if perform_background_migration_inline?
-          # To ensure the schema is up to date immediately we perform the
-          # migration inline in dev / test environments.
-          Gitlab::BackgroundMigration.steal('CopyColumn')
-          Gitlab::BackgroundMigration.steal('CleanupConcurrentTypeChange')
-        end
-      end
-
-      # Renames a column using a background migration.
-      #
-      # Because this method uses a background migration it's more suitable for
-      # large tables. For small tables it's better to use
-      # `rename_column_concurrently` since it can complete its work in a much
-      # shorter amount of time and doesn't rely on Sidekiq.
-      #
-      # Example usage:
-      #
-      #     rename_column_using_background_migration(
-      #       :users,
-      #       :feed_token,
-      #       :rss_token
-      #     )
-      #
-      # table - The name of the database table containing the column.
-      #
-      # old - The old column name.
-      #
-      # new - The new column name.
-      #
-      # type - The type of the new column. If no type is given the old column's
-      #        type is used.
-      #
-      # batch_size - The number of rows to schedule in a single background
-      #              migration.
-      #
-      # interval - The time interval between every background migration.
-      def rename_column_using_background_migration(
-        table,
-        old_column,
-        new_column,
-        type: nil,
-        batch_size: 10_000,
-        interval: 10.minutes
-      )
-
-        check_trigger_permissions!(table)
-
-        old_col = column_for(table, old_column)
-        new_type = type || old_col.type
-        max_index = 0
-
-        add_column(table, new_column, new_type,
-                   limit: old_col.limit,
-                   precision: old_col.precision,
-                   scale: old_col.scale)
-
-        # We set the default value _after_ adding the column so we don't end up
-        # updating any existing data with the default value. This isn't
-        # necessary since we copy over old values further down.
-        change_column_default(table, new_column, old_col.default) if old_col.default
-
-        install_rename_triggers(table, old_column, new_column)
-
-        model = Class.new(ActiveRecord::Base) do
-          self.table_name = table
-
-          include ::EachBatch
-        end
-
-        # Schedule the jobs that will copy the data from the old column to the
-        # new one. Rows with NULL values in our source column are skipped since
-        # the target column is already NULL at this point.
-        model.where.not(old_column => nil).each_batch(of: batch_size) do |batch, index|
-          start_id, end_id = batch.pluck('MIN(id), MAX(id)').first
-          max_index = index
-
-          migrate_in(
-            index * interval,
-            'CopyColumn',
-            [table, old_column, new_column, start_id, end_id]
-          )
-        end
-
-        # Schedule the renaming of the column to happen (initially) 1 hour after
-        # the last batch finished.
-        migrate_in(
-          (max_index * interval) + 1.hour,
-          'CleanupConcurrentRename',
-          [table, old_column, new_column]
-        )
-
-        if perform_background_migration_inline?
-          # To ensure the schema is up to date immediately we perform the
-          # migration inline in dev / test environments.
-          Gitlab::BackgroundMigration.steal('CopyColumn')
-          Gitlab::BackgroundMigration.steal('CleanupConcurrentRename')
-        end
+      def convert_to_type_column(column, from_type, to_type)
+        "#{column}_convert_#{from_type}_to_#{to_type}"
       end
 
       def convert_to_bigint_column(column)
@@ -951,42 +760,37 @@ module Gitlab
       # columns - The name, or array of names, of the column(s) that we want to convert to bigint.
       # primary_key - The name of the primary key column (most often :id)
       def initialize_conversion_of_integer_to_bigint(table, columns, primary_key: :id)
-        unless table_exists?(table)
-          raise "Table #{table} does not exist"
+        integer_ids = table_integer_ids
+        columns = Array(columns)
+        pending_int_ids = Array(integer_ids[table.to_s]) - columns.map(&:to_s)
+
+        # This check can be removed once we convert all integer IDs to bigint
+        # in https://gitlab.com/gitlab-org/gitlab/-/issues/465805
+        if can_enforce_initializing_all_int_ids? && pending_int_ids.present?
+          raise format(PENDING_INT_IDS_ERROR_MSG, table: table, int_ids: pending_int_ids)
         end
 
-        unless column_exists?(table, primary_key)
-          raise "Column #{primary_key} does not exist on #{table}"
-        end
+        mappings = columns.map do |c|
+          {
+            c => {
+              from_type: :int,
+              to_type: :bigint,
+              default_value: 0
+            }
+          }
+        end.reduce(&:merge)
 
-        columns = Array.wrap(columns)
-        columns.each do |column|
-          next if column_exists?(table, column)
+        create_temporary_columns_and_triggers(
+          table,
+          mappings,
+          primary_key: primary_key,
+          old_bigint_column_naming: true
+        )
 
-          raise ArgumentError, "Column #{column} does not exist on #{table}"
-        end
+        deleted = integer_ids.delete(table.to_s)
+        return unless can_enforce_initializing_all_int_ids? && deleted.present?
 
-        check_trigger_permissions!(table)
-
-        conversions = columns.to_h { |column| [column, convert_to_bigint_column(column)] }
-
-        with_lock_retries do
-          conversions.each do |(source_column, temporary_name)|
-            column = column_for(table, source_column)
-
-            if (column.name.to_s == primary_key.to_s) || !column.null
-              # If the column to be converted is either a PK or is defined as NOT NULL,
-              # set it to `NOT NULL DEFAULT 0` and we'll copy paste the correct values bellow
-              # That way, we skip the expensive validation step required to add
-              #  a NOT NULL constraint at the end of the process
-              add_column(table, temporary_name, :bigint, default: column.default || 0, null: false)
-            else
-              add_column(table, temporary_name, :bigint, default: column.default)
-            end
-          end
-
-          install_rename_triggers(table, conversions.keys, conversions.values)
-        end
+        update_table_integer_ids_file(integer_ids)
       end
 
       # Reverts `initialize_conversion_of_integer_to_bigint`
@@ -1000,7 +804,38 @@ module Gitlab
         trigger_name = rename_trigger_name(table, columns, temporary_columns)
         remove_rename_triggers(table, trigger_name)
 
-        temporary_columns.each { |column| remove_column(table, column) }
+        temporary_columns.each { |column| remove_column(table, column, if_exists: true) }
+
+        return unless can_enforce_initializing_all_int_ids?
+
+        integer_ids = table_integer_ids
+        integer_ids[table.to_s] = columns.map(&:to_s)
+        update_table_integer_ids_file(integer_ids)
+      end
+      alias_method :cleanup_conversion_of_integer_to_bigint, :revert_initialize_conversion_of_integer_to_bigint
+
+      # Reverts `cleanup_conversion_of_integer_to_bigint`
+      #
+      # table - The name of the database table containing the columns
+      # columns - The name, or array of names, of the column(s) that we have converted to bigint.
+      # primary_key - The name of the primary key column (most often :id)
+      def restore_conversion_of_integer_to_bigint(table, columns, primary_key: :id)
+        mappings = Array(columns).map do |c|
+          {
+            c => {
+              from_type: :bigint,
+              to_type: :int,
+              default_value: 0
+            }
+          }
+        end.reduce(&:merge)
+
+        create_temporary_columns_and_triggers(
+          table,
+          mappings,
+          primary_key: primary_key,
+          old_bigint_column_naming: true
+        )
       end
 
       # Backfills the new columns used in an integer-to-bigint conversion using background migrations.
@@ -1045,6 +880,7 @@ module Gitlab
         primary_key: :id,
         batch_size: 20_000,
         sub_batch_size: 1000,
+        pause_ms: 100,
         interval: 2.minutes
       )
 
@@ -1072,6 +908,7 @@ module Gitlab
           conversions.keys,
           conversions.values,
           job_interval: interval,
+          pause_ms: pause_ms,
           batch_size: batch_size,
           sub_batch_size: sub_batch_size)
       end
@@ -1084,43 +921,16 @@ module Gitlab
       def revert_backfill_conversion_of_integer_to_bigint(table, columns, primary_key: :id)
         columns = Array.wrap(columns)
 
-        conditions = ActiveRecord::Base.sanitize_sql([
-          'job_class_name = :job_class_name AND table_name = :table_name AND column_name = :column_name AND job_arguments = :job_arguments',
-          job_class_name: 'CopyColumnUsingBackgroundMigrationJob',
-          table_name: table,
-          column_name: primary_key,
-          job_arguments: [columns, columns.map { |column| convert_to_bigint_column(column) }].to_json
-        ])
+        conditions = ActiveRecord::Base.sanitize_sql(
+          [
+            'job_class_name = :job_class_name AND table_name = :table_name AND column_name = :column_name AND job_arguments = :job_arguments',
+            { job_class_name: 'CopyColumnUsingBackgroundMigrationJob',
+              table_name: table,
+              column_name: primary_key,
+              job_arguments: [columns, columns.map { |column| convert_to_bigint_column(column) }].to_json }
+          ])
 
         execute("DELETE FROM batched_background_migrations WHERE #{conditions}")
-      end
-
-      def ensure_batched_background_migration_is_finished(job_class_name:, table_name:, column_name:, job_arguments:)
-        migration = Gitlab::Database::BackgroundMigration::BatchedMigration
-          .for_configuration(job_class_name, table_name, column_name, job_arguments).first
-
-        configuration = {
-          job_class_name: job_class_name,
-          table_name: table_name,
-          column_name: column_name,
-          job_arguments: job_arguments
-        }
-
-        if migration.nil?
-          Gitlab::AppLogger.warn "Could not find batched background migration for the given configuration: #{configuration}"
-        elsif !migration.finished?
-          raise "Expected batched background migration for the given configuration to be marked as 'finished', " \
-            "but it is '#{migration.status}':" \
-            "\t#{configuration}" \
-            "\n\n" \
-            "Finalize it manualy by running" \
-            "\n\n" \
-            "\tsudo gitlab-rake gitlab:background_migrations:finalize[#{job_class_name},#{table_name},#{column_name},'#{job_arguments.inspect.gsub(',', '\,')}']" \
-            "\n\n" \
-            "For more information, check the documentation" \
-            "\n\n" \
-            "\thttps://docs.gitlab.com/ee/user/admin_area/monitoring/background_migrations.html#database-migrations-failing-because-of-batched-background-migration-not-finished"
-        end
       end
 
       # Returns an Array containing the indexes for the given column
@@ -1160,6 +970,11 @@ module Gitlab
 
           name = index.name.gsub(old, new)
 
+          if name.length > 63
+            digest = Digest::SHA256.hexdigest(name).first(10)
+            name = "idx_copy_#{digest}"
+          end
+
           options = {
             unique: index.unique,
             name: name,
@@ -1192,9 +1007,9 @@ module Gitlab
       def copy_foreign_keys(table, old, new)
         foreign_keys_for(table, old).each do |fk|
           add_concurrent_foreign_key(fk.from_table,
-                                     fk.to_table,
-                                     column: new,
-                                     on_delete: fk.on_delete)
+            fk.to_table,
+            column: new,
+            on_delete: fk.on_delete)
         end
       end
 
@@ -1221,9 +1036,18 @@ module Gitlab
         Arel::Nodes::SqlLiteral.new(replace.to_sql)
       end
 
-      def remove_foreign_key_if_exists(...)
-        if foreign_key_exists?(...)
-          remove_foreign_key(...)
+      def remove_foreign_key_if_exists(source, target = nil, **kwargs)
+        reverse_lock_order = kwargs.delete(:reverse_lock_order)
+        return unless foreign_key_exists?(source, target, **kwargs)
+
+        if target && reverse_lock_order && transaction_open?
+          execute("LOCK TABLE #{target}, #{source} IN ACCESS EXCLUSIVE MODE")
+        end
+
+        if target
+          remove_foreign_key(source, target, **kwargs)
+        else
+          remove_foreign_key(source, **kwargs)
         end
       end
 
@@ -1232,24 +1056,10 @@ module Gitlab
       rescue ArgumentError
       end
 
-      def sidekiq_queue_migrate(queue_from, to:)
-        while sidekiq_queue_length(queue_from) > 0
-          Sidekiq.redis do |conn|
-            conn.rpoplpush "queue:#{queue_from}", "queue:#{to}"
-          end
-        end
-      end
-
-      def sidekiq_queue_length(queue_name)
-        Sidekiq.redis do |conn|
-          conn.llen("queue:#{queue_name}")
-        end
-      end
-
       def check_trigger_permissions!(table)
         unless Grant.create_and_execute_trigger?(table)
-          dbname = Database.database_name
-          user = Database.username
+          dbname = ApplicationRecord.database.database_name
+          user = ApplicationRecord.database.username
 
           raise <<-EOF
 Your database user is not allowed to create, drop, or execute triggers on the
@@ -1324,313 +1134,152 @@ into similar problems in the future (e.g. when new tables are created).
         execute(sql)
       end
 
-      # Returns the name for a check constraint
-      #
-      # type:
-      # - Any value, as long as it is unique
-      # - Constraint names are unique per table in Postgres, and, additionally,
-      #   we can have multiple check constraints over a column
-      #   So we use the (table, column, type) triplet as a unique name
-      # - e.g. we use 'max_length' when adding checks for text limits
-      #        or 'not_null' when adding a NOT NULL constraint
-      #
-      def check_constraint_name(table, column, type)
-        identifier = "#{table}_#{column}_check_#{type}"
-        # Check concurrent_foreign_key_name() for info on why we use a hash
-        hashed_identifier = Digest::SHA256.hexdigest(identifier).first(10)
-
-        "check_#{hashed_identifier}"
-      end
-
-      def check_constraint_exists?(table, constraint_name)
-        # Constraint names are unique per table in Postgres, not per schema
-        # Two tables can have constraints with the same name, so we filter by
-        # the table name in addition to using the constraint_name
-        check_sql = <<~SQL
-          SELECT COUNT(*)
-          FROM pg_catalog.pg_constraint con
-            INNER JOIN pg_catalog.pg_class rel
-              ON rel.oid = con.conrelid
-            INNER JOIN pg_catalog.pg_namespace nsp
-              ON nsp.oid = con.connamespace
-          WHERE con.contype = 'c'
-          AND con.conname = #{connection.quote(constraint_name)}
-          AND nsp.nspname = #{connection.quote(current_schema)}
-          AND rel.relname = #{connection.quote(table)}
+      def add_primary_key_using_index(table_name, pk_name, index_to_use)
+        execute <<~SQL
+          ALTER TABLE #{quote_table_name(table_name)} ADD CONSTRAINT #{quote_table_name(pk_name)} PRIMARY KEY USING INDEX #{quote_table_name(index_to_use)}
         SQL
-
-        connection.select_value(check_sql) > 0
       end
 
-      # Adds a check constraint to a table
-      #
-      # This method is the generic helper for adding any check constraint
-      # More specialized helpers may use it (e.g. add_text_limit or add_not_null)
-      #
-      # This method only requires minimal locking:
-      # - The constraint is added using NOT VALID
-      #   This allows us to add the check constraint without validating it
-      # - The check will be enforced for new data (inserts) coming in
-      # - If `validate: true` the constraint is also validated
-      #   Otherwise, validate_check_constraint() can be used at a later stage
-      # - Check comments on add_concurrent_foreign_key for more info
-      #
-      # table  - The table the constraint will be added to
-      # check  - The check clause to add
-      #          e.g. 'char_length(name) <= 5' or 'store IS NOT NULL'
-      # constraint_name - The name of the check constraint (otherwise auto-generated)
-      #                   Should be unique per table (not per column)
-      # validate - Whether to validate the constraint in this call
-      #
-      def add_check_constraint(table, check, constraint_name, validate: true)
-        validate_check_constraint_name!(constraint_name)
+      def swap_primary_key(table_name, primary_key_name, index_to_use)
+        with_lock_retries(raise_on_exhaustion: true) do
+          drop_constraint(table_name, primary_key_name, cascade: true)
+          add_primary_key_using_index(table_name, primary_key_name, index_to_use)
+        end
+      end
+      alias_method :unswap_primary_key, :swap_primary_key
 
-        # Transactions would result in ALTER TABLE locks being held for the
-        # duration of the transaction, defeating the purpose of this method.
-        if transaction_open?
-          raise 'add_check_constraint can not be run inside a transaction'
+      def drop_sequence(table_name, column_name, sequence_name)
+        execute <<~SQL
+          ALTER TABLE #{quote_table_name(table_name)} ALTER COLUMN #{quote_column_name(column_name)} DROP DEFAULT;
+          DROP SEQUENCE IF EXISTS #{quote_table_name(sequence_name)}
+        SQL
+      end
+
+      def add_sequence(table_name, column_name, sequence_name, start_value)
+        execute <<~SQL
+          CREATE SEQUENCE #{quote_table_name(sequence_name)} START #{start_value};
+          ALTER TABLE #{quote_table_name(table_name)} ALTER COLUMN #{quote_column_name(column_name)} SET DEFAULT nextval(#{quote(sequence_name)})
+        SQL
+      end
+
+      # rubocop:disable Metrics/CyclomaticComplexity,Metrics/PerceivedComplexity
+      def create_temporary_columns_and_triggers(table, mappings, primary_key: :id, old_bigint_column_naming: false)
+        raise ArgumentError, "No mappings for column conversion provided" if mappings.blank?
+
+        unless mappings.values.all? { |values| mapping_has_required_columns?(values) }
+          raise ArgumentError, "Some mappings don't have required keys provided"
         end
 
-        if check_constraint_exists?(table, constraint_name)
-          warning_message = <<~MESSAGE
-            Check constraint was not created because it exists already
-            (this may be due to an aborted migration or similar)
-            table: #{table}, check: #{check}, constraint name: #{constraint_name}
-          MESSAGE
+        neutral_values_for_type = {
+          int: 0,
+          bigint: 0,
+          uuid: '00000000-0000-0000-0000-000000000000'
+        }
 
-          Gitlab::AppLogger.warn warning_message
+        unless table_exists?(table)
+          raise "Table #{table} does not exist"
+        end
+
+        unless column_exists?(table, primary_key)
+          raise "Column #{primary_key} does not exist on #{table}"
+        end
+
+        columns = mappings.keys
+        columns.each do |column|
+          next if column_exists?(table, column)
+
+          raise ArgumentError, "Column #{column} does not exist on #{table}"
+        end
+
+        check_trigger_permissions!(table)
+
+        if old_bigint_column_naming
+          mappings.each do |column, params|
+            params.merge!(
+              temporary_column_name: convert_to_bigint_column(column)
+            )
+          end
         else
-          # Only add the constraint without validating it
-          # Even though it is fast, ADD CONSTRAINT requires an EXCLUSIVE lock
-          # Use with_lock_retries to make sure that this operation
-          # will not timeout on tables accessed by many processes
-          with_lock_retries do
-            execute <<-EOF.strip_heredoc
-            ALTER TABLE #{table}
-            ADD CONSTRAINT #{constraint_name}
-            CHECK ( #{check} )
-            NOT VALID;
-            EOF
+          mappings.each do |column, params|
+            params.merge!(
+              temporary_column_name: convert_to_type_column(column, params[:from_type], params[:to_type])
+            )
           end
         end
 
-        if validate
-          validate_check_constraint(table, constraint_name)
-        end
-      end
-
-      def validate_check_constraint(table, constraint_name)
-        validate_check_constraint_name!(constraint_name)
-
-        unless check_constraint_exists?(table, constraint_name)
-          raise missing_schema_object_message(table, "check constraint", constraint_name)
-        end
-
-        disable_statement_timeout do
-          # VALIDATE CONSTRAINT only requires a SHARE UPDATE EXCLUSIVE LOCK
-          # It only conflicts with other validations and creating indexes
-          execute("ALTER TABLE #{table} VALIDATE CONSTRAINT #{constraint_name};")
-        end
-      end
-
-      def remove_check_constraint(table, constraint_name)
-        validate_check_constraint_name!(constraint_name)
-
-        # DROP CONSTRAINT requires an EXCLUSIVE lock
-        # Use with_lock_retries to make sure that this will not timeout
         with_lock_retries do
-          execute <<-EOF.strip_heredoc
-          ALTER TABLE #{table}
-          DROP CONSTRAINT IF EXISTS #{constraint_name}
-          EOF
-        end
-      end
+          mappings.each do |(column_name, params)|
+            column = column_for(table, column_name)
+            temporary_name = params[:temporary_column_name]
+            data_type = params[:to_type]
+            default_value = params[:default_value]
 
-      # Copies all check constraints for the old column to the new column.
-      #
-      # table - The table containing the columns.
-      # old - The old column.
-      # new - The new column.
-      # schema - The schema the table is defined for
-      #          If it is not provided, then the current_schema is used
-      def copy_check_constraints(table, old, new, schema: nil)
-        if transaction_open?
-          raise 'copy_check_constraints can not be run inside a transaction'
-        end
-
-        unless column_exists?(table, old)
-          raise "Column #{old} does not exist on #{table}"
-        end
-
-        unless column_exists?(table, new)
-          raise "Column #{new} does not exist on #{table}"
-        end
-
-        table_with_schema = schema.present? ? "#{schema}.#{table}" : table
-
-        check_constraints_for(table, old, schema: schema).each do |check_c|
-          validate = !(check_c["constraint_def"].end_with? "NOT VALID")
-
-          # Normalize:
-          # - Old constraint definitions:
-          #    '(char_length(entity_path) <= 5500)'
-          # - Definitionss from pg_get_constraintdef(oid):
-          #    'CHECK ((char_length(entity_path) <= 5500))'
-          # - Definitions from pg_get_constraintdef(oid, pretty_bool):
-          #    'CHECK (char_length(entity_path) <= 5500)'
-          # - Not valid constraints: 'CHECK (...) NOT VALID'
-          # to a single format that we can use:
-          #    '(char_length(entity_path) <= 5500)'
-          check_definition = check_c["constraint_def"]
-                              .sub(/^\s*(CHECK)?\s*\({0,2}/, '(')
-                              .sub(/\){0,2}\s*(NOT VALID)?\s*$/, ')')
-
-          constraint_name = begin
-            if check_definition == "(#{old} IS NOT NULL)"
-              not_null_constraint_name(table_with_schema, new)
-            elsif check_definition.start_with? "(char_length(#{old}) <="
-              text_limit_name(table_with_schema, new)
+            if (column.name.to_s == primary_key.to_s) || !column.null
+              # If the column to be converted is either a PK or is defined as NOT NULL,
+              # set it to `NOT NULL DEFAULT 0` and we'll copy paste the correct values bellow
+              # That way, we skip the expensive validation step required to add
+              #  a NOT NULL constraint at the end of the process
+              add_column(
+                table,
+                temporary_name,
+                data_type,
+                default: column.default || default_value || neutral_values_for_type.fetch(data_type),
+                null: false
+              )
             else
-              check_constraint_name(table_with_schema, new, 'copy_check_constraint')
+              add_column(
+                table,
+                temporary_name,
+                data_type,
+                default: column.default
+              )
             end
           end
 
-          add_check_constraint(
-            table_with_schema,
-            check_definition.gsub(old.to_s, new.to_s),
-            constraint_name,
-            validate: validate
-          )
+          old_column_names = mappings.keys
+          temporary_column_names = mappings.values.map { |v| v[:temporary_column_name] }
+          install_rename_triggers(table, old_column_names, temporary_column_names)
+        end
+      end
+      # rubocop:enable Metrics/CyclomaticComplexity,Metrics/PerceivedComplexity
+
+      # While it is safe to call `change_column_default` on a column without
+      # default it would still require access exclusive lock on the table
+      # and for tables with high autovacuum(wraparound prevention) it will
+      # fail if their executions overlap.
+      #
+      def remove_column_default(table_name, column_name)
+        column = connection.columns(table_name).find { |col| col.name == column_name.to_s }
+
+        if column.default || column.default_function
+          change_column_default(table_name, column_name, to: nil)
         end
       end
 
-      # Migration Helpers for adding limit to text columns
-      def add_text_limit(table, column, limit, constraint_name: nil, validate: true)
-        add_check_constraint(
-          table,
-          "char_length(#{column}) <= #{limit}",
-          text_limit_name(table, column, name: constraint_name),
-          validate: validate
-        )
-      end
+      def lock_tables(*tables, mode: :access_exclusive, only: nil, nowait: nil)
+        only_param = only && 'ONLY'
+        nowait_param = nowait && 'NOWAIT'
+        tables_param = tables.map { |t| quote_table_name(t) }.join(', ')
+        mode_param = mode.to_s.upcase.tr('_', ' ')
 
-      def validate_text_limit(table, column, constraint_name: nil)
-        validate_check_constraint(table, text_limit_name(table, column, name: constraint_name))
-      end
-
-      def remove_text_limit(table, column, constraint_name: nil)
-        remove_check_constraint(table, text_limit_name(table, column, name: constraint_name))
-      end
-
-      def check_text_limit_exists?(table, column, constraint_name: nil)
-        check_constraint_exists?(table, text_limit_name(table, column, name: constraint_name))
-      end
-
-      # Migration Helpers for managing not null constraints
-      def add_not_null_constraint(table, column, constraint_name: nil, validate: true)
-        if column_is_nullable?(table, column)
-          add_check_constraint(
-            table,
-            "#{column} IS NOT NULL",
-            not_null_constraint_name(table, column, name: constraint_name),
-            validate: validate
-          )
-        else
-          warning_message = <<~MESSAGE
-            NOT NULL check constraint was not created:
-            column #{table}.#{column} is already defined as `NOT NULL`
-          MESSAGE
-
-          Gitlab::AppLogger.warn warning_message
-        end
-      end
-
-      def validate_not_null_constraint(table, column, constraint_name: nil)
-        validate_check_constraint(
-          table,
-          not_null_constraint_name(table, column, name: constraint_name)
-        )
-      end
-
-      def remove_not_null_constraint(table, column, constraint_name: nil)
-        remove_check_constraint(
-          table,
-          not_null_constraint_name(table, column, name: constraint_name)
-        )
-      end
-
-      def check_not_null_constraint_exists?(table, column, constraint_name: nil)
-        check_constraint_exists?(
-          table,
-          not_null_constraint_name(table, column, name: constraint_name)
-        )
-      end
-
-      def create_extension(extension)
-        execute('CREATE EXTENSION IF NOT EXISTS %s' % extension)
-      rescue ActiveRecord::StatementInvalid => e
-        dbname = Database.database_name
-        user = Database.username
-
-        warn(<<~MSG) if e.to_s =~ /permission denied/
-          GitLab requires the PostgreSQL extension '#{extension}' installed in database '#{dbname}', but
-          the database user is not allowed to install the extension.
-
-          You can either install the extension manually using a database superuser:
-
-            CREATE EXTENSION IF NOT EXISTS #{extension}
-
-          Or, you can solve this by logging in to the GitLab
-          database (#{dbname}) using a superuser and running:
-
-              ALTER #{user} WITH SUPERUSER
-
-          This query will grant the user superuser permissions, ensuring any database extensions
-          can be installed through migrations.
-
-          For more information, refer to https://docs.gitlab.com/ee/install/postgresql_extensions.html.
-        MSG
-
-        raise
-      end
-
-      def drop_extension(extension)
-        execute('DROP EXTENSION IF EXISTS %s' % extension)
-      rescue ActiveRecord::StatementInvalid => e
-        dbname = Database.database_name
-        user = Database.username
-
-        warn(<<~MSG) if e.to_s =~ /permission denied/
-          This migration attempts to drop the PostgreSQL extension '#{extension}'
-          installed in database '#{dbname}', but the database user is not allowed
-          to drop the extension.
-
-          You can either drop the extension manually using a database superuser:
-
-            DROP EXTENSION IF EXISTS #{extension}
-
-          Or, you can solve this by logging in to the GitLab
-          database (#{dbname}) using a superuser and running:
-
-              ALTER #{user} WITH SUPERUSER
-
-          This query will grant the user superuser permissions, ensuring any database extensions
-          can be dropped through migrations.
-
-          For more information, refer to https://docs.gitlab.com/ee/install/postgresql_extensions.html.
-        MSG
-
-        raise
-      end
-
-      def rename_constraint(table_name, old_name, new_name)
-        execute <<~SQL
-          ALTER TABLE #{quote_table_name(table_name)}
-          RENAME CONSTRAINT #{quote_column_name(old_name)} TO #{quote_column_name(new_name)}
+        execute(<<~SQL.squish)
+          LOCK TABLE #{only_param} #{tables_param} IN #{mode_param} MODE #{nowait_param}
         SQL
       end
 
+      def table_integer_ids
+        YAML.safe_load_file(File.join(INTEGER_IDS_YET_TO_INITIALIZED_TO_BIGINT_FILE_PATH))
+      end
+
       private
+
+      def multiple_columns(columns, separator: ', ')
+        Array.wrap(columns).join(separator)
+      end
+
+      def cascade_statement(cascade)
+        cascade ? 'CASCADE' : ''
+      end
 
       def validate_check_constraint_name!(constraint_name)
         if constraint_name.to_s.length > MAX_IDENTIFIER_NAME_LENGTH
@@ -1638,61 +1287,30 @@ into similar problems in the future (e.g. when new tables are created).
         end
       end
 
-      # Returns an ActiveRecord::Result containing the check constraints
-      # defined for the given column.
-      #
-      # If the schema is not provided, then the current_schema is used
-      def check_constraints_for(table, column, schema: nil)
-        check_sql = <<~SQL
-          SELECT
-            ccu.table_schema as schema_name,
-            ccu.table_name as table_name,
-            ccu.column_name as column_name,
-            con.conname as constraint_name,
-            pg_get_constraintdef(con.oid) as constraint_def
-          FROM pg_catalog.pg_constraint con
-            INNER JOIN pg_catalog.pg_class rel
-              ON rel.oid = con.conrelid
-            INNER JOIN pg_catalog.pg_namespace nsp
-              ON nsp.oid = con.connamespace
-            INNER JOIN information_schema.constraint_column_usage ccu
-              ON con.conname = ccu.constraint_name
-                     AND nsp.nspname = ccu.constraint_schema
-                     AND rel.relname = ccu.table_name
-          WHERE  nsp.nspname = #{connection.quote(schema.presence || current_schema)}
-            AND rel.relname = #{connection.quote(table)}
-            AND ccu.column_name = #{connection.quote(column)}
-            AND con.contype = 'c'
-          ORDER BY constraint_name
-        SQL
-
-        connection.exec_query(check_sql)
-      end
-
-      def statement_timeout_disabled?
-        # This is a string of the form "100ms" or "0" when disabled
-        connection.select_value('SHOW statement_timeout') == "0"
+      # mappings => {} where keys are column names and values are hashes with the following keys:
+      # from_type - from which type we're migrating
+      # to_type - to which type we're migrating
+      # default_value - custom default value, if not provided will be taken from neutral_values_for_type
+      def mapping_has_required_columns?(mapping)
+        %i[from_type to_type].map do |required_key|
+          mapping.has_key?(required_key)
+        end.all?
       end
 
       def column_is_nullable?(table, column)
+        table_name, schema_name = table.to_s.split('.').reverse
+        schema_name ||= current_schema
+
         # Check if table.column has not been defined with NOT NULL
         check_sql = <<~SQL
           SELECT c.is_nullable
           FROM information_schema.columns c
-          WHERE c.table_schema = #{connection.quote(current_schema)}
-            AND c.table_name = #{connection.quote(table)}
+          WHERE c.table_schema = #{connection.quote(schema_name)}
+            AND c.table_name = #{connection.quote(table_name)}
             AND c.column_name = #{connection.quote(column)}
         SQL
 
         connection.select_value(check_sql) == 'YES'
-      end
-
-      def text_limit_name(table, column, name: nil)
-        name.presence || check_constraint_name(table, column, 'max_length')
-      end
-
-      def not_null_constraint_name(table, column, name: nil)
-        name.presence || check_constraint_name(table, column, 'not_null')
       end
 
       def missing_schema_object_message(table, type, name)
@@ -1722,15 +1340,22 @@ into similar problems in the future (e.g. when new tables are created).
         "ON DELETE #{on_delete.upcase}"
       end
 
+      def on_update_statement(on_update)
+        return '' if on_update.blank?
+        return 'ON UPDATE SET NULL' if on_update == :nullify
+
+        "ON UPDATE #{on_update.upcase}"
+      end
+
       def create_column_from(table, old, new, type: nil, batch_column_name: :id, type_cast_function: nil, limit: nil)
         old_col = column_for(table, old)
         new_type = type || old_col.type
         new_limit = limit || old_col.limit
 
         add_column(table, new, new_type,
-                   limit: new_limit,
-                   precision: old_col.precision,
-                   scale: old_col.scale)
+          limit: new_limit,
+          precision: old_col.precision,
+          scale: old_col.scale)
 
         # We set the default value _after_ adding the column so we don't end up
         # updating any existing data with the default value. This isn't
@@ -1743,7 +1368,11 @@ into similar problems in the future (e.g. when new tables are created).
           old_value = Arel::Nodes::NamedFunction.new(type_cast_function, [old_value])
         end
 
-        update_column_in_batches(table, new, old_value, batch_column_name: batch_column_name)
+        Gitlab::Database::QueryAnalyzers::RestrictAllowedSchemas.with_suppressed do
+          Gitlab::Database::QueryAnalyzers::GitlabSchemasValidateConnection.with_suppressed do
+            update_column_in_batches(table, new, old_value, batch_column_name: batch_column_name, disable_lock_writes: true)
+          end
+        end
 
         add_not_null_constraint(table, new) unless old_col.null
 
@@ -1753,23 +1382,55 @@ into similar problems in the future (e.g. when new tables are created).
       end
 
       def validate_timestamp_column_name!(column_name)
-        return if PERMITTED_TIMESTAMP_COLUMNS.member?(column_name)
+        return if column_name.to_s.end_with?('_at')
 
         raise <<~MESSAGE
           Illegal timestamp column name! Got #{column_name}.
-          Must be one of: #{PERMITTED_TIMESTAMP_COLUMNS.to_a}
+          Must end with `_at`}
         MESSAGE
       end
 
-      def validate_not_in_transaction!(method_name, modifier = nil)
-        return unless transaction_open?
+      def execute_add_concurrent_foreign_key(source, target, options)
+        # Using NOT VALID allows us to create a key without immediately
+        # validating it. This means we keep the ALTER TABLE lock only for a
+        # short period of time. The key _is_ enforced for any newly created
+        # data.
+        not_valid = 'NOT VALID'
+        lock_mode = 'SHARE ROW EXCLUSIVE'
 
-        raise <<~ERROR
-          #{["`#{method_name}`", modifier].compact.join(' ')} cannot be run inside a transaction.
+        if table_partitioned?(source)
+          not_valid = ''
+          lock_mode = 'ACCESS EXCLUSIVE'
+        end
 
-          You can disable transactions by calling `disable_ddl_transaction!` in the body of
-          your migration class
-        ERROR
+        with_lock_retries do
+          execute("LOCK TABLE #{target}, #{source} IN #{lock_mode} MODE") if options[:reverse_lock_order]
+          execute(<<~SQL.squish)
+            ALTER TABLE #{source}
+            ADD CONSTRAINT #{options[:name]}
+            FOREIGN KEY (#{multiple_columns(options[:column])})
+            REFERENCES #{target} (#{multiple_columns(options[:target_column])})
+            #{on_update_statement(options[:on_update])}
+            #{on_delete_statement(options[:on_delete])}
+            #{not_valid};
+          SQL
+        end
+      end
+
+      def update_table_integer_ids_file(integer_ids)
+        return unless Rails.env.development?
+
+        File.open(INTEGER_IDS_YET_TO_INITIALIZED_TO_BIGINT_FILE_PATH, 'w') do |file|
+          file.write(TABLE_INT_IDS_YAML_FILE_COMMENT)
+          file.write(integer_ids.to_yaml)
+        end
+      end
+
+      def can_enforce_initializing_all_int_ids?
+        return false unless respond_to?(:milestone)
+
+        Gitlab::VersionInfo.parse_from_milestone(milestone) >
+          Gitlab::VersionInfo.parse_from_milestone(ENFORCE_INITIALIZE_ALL_INT_IDS_FROM_MILESTONE)
       end
     end
   end

@@ -1,4 +1,4 @@
-import { shallowMount } from '@vue/test-utils';
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import EventItem from 'ee/vue_shared/security_reports/components/event_item.vue';
 import HistoryEntry from 'ee/vulnerabilities/components/history_entry.vue';
 
@@ -8,9 +8,10 @@ describe('History Entry', () => {
   const systemNote = {
     system: true,
     id: 1,
-    note: 'changed vulnerability status to dismissed',
+    body: 'changed vulnerability status to dismissed',
     systemNoteIconName: 'cancel',
-    updatedAt: new Date().toISOString(),
+    createdAt: '2021-08-25T16:19:10Z',
+    updatedAt: '2021-08-25T16:21:18Z',
     author: {
       name: 'author name',
       username: 'author username',
@@ -20,40 +21,34 @@ describe('History Entry', () => {
 
   const commentNote = {
     id: 2,
-    note: 'some note',
+    body: 'some note',
     author: {},
-    currentUser: {
-      canEdit: true,
-    },
   };
 
   const createWrapper = (...notes) => {
     const discussion = { notes };
 
-    wrapper = shallowMount(HistoryEntry, {
+    wrapper = shallowMountExtended(HistoryEntry, {
       propsData: {
         discussion,
-        notesUrl: '/notes',
       },
       stubs: { EventItem },
     });
   };
 
-  const eventItem = () => wrapper.find(EventItem);
-  const newComment = () => wrapper.find({ ref: 'newComment' });
-  const existingComments = () => wrapper.findAll({ ref: 'existingComment' });
+  const eventItem = () => wrapper.findComponent(EventItem);
+  const newComment = () => wrapper.findByTestId('new-comment');
+  const existingComments = () => wrapper.findAllByTestId('existing-comment');
   const commentAt = (index) => existingComments().at(index);
-
-  afterEach(() => wrapper.destroy());
 
   it('passes the expected values to the event item component', () => {
     createWrapper(systemNote);
 
-    expect(eventItem().text()).toContain(systemNote.note);
+    expect(eventItem().text()).toContain(systemNote.body);
     expect(eventItem().props()).toMatchObject({
       id: systemNote.id,
       author: systemNote.author,
-      createdAt: systemNote.updatedAt,
+      createdAt: systemNote.createdAt,
       iconName: systemNote.systemNoteIconName,
     });
   });
@@ -61,7 +56,7 @@ describe('History Entry', () => {
   it('does not show anything if there is no system note', () => {
     createWrapper();
 
-    expect(wrapper.html()).toBeFalsy();
+    expect(wrapper.find('*').exists()).toBe(false);
   });
 
   it('shows the add comment button where there are no comments', () => {
@@ -79,36 +74,5 @@ describe('History Entry', () => {
     expect(existingComments()).toHaveLength(2);
     expect(commentAt(0).props('comment')).toEqual(commentNote);
     expect(commentAt(1).props('comment')).toEqual(commentNoteClone);
-  });
-
-  it('adds a new comment correctly', () => {
-    createWrapper(systemNote);
-    newComment().vm.$emit('onCommentAdded', commentNote);
-
-    return wrapper.vm.$nextTick().then(() => {
-      expect(newComment().exists()).toBe(false);
-      expect(existingComments()).toHaveLength(1);
-      expect(commentAt(0).props('comment')).toEqual(commentNote);
-    });
-  });
-
-  it('updates an existing comment correctly', () => {
-    const note = 'new note';
-    createWrapper(systemNote, commentNote);
-    commentAt(0).vm.$emit('onCommentUpdated', { note }, commentNote);
-
-    return wrapper.vm.$nextTick().then(() => {
-      expect(commentAt(0).props('comment').note).toBe(note);
-    });
-  });
-
-  it('deletes an existing comment correctly', () => {
-    createWrapper(systemNote, commentNote);
-    commentAt(0).vm.$emit('onCommentDeleted', commentNote);
-
-    return wrapper.vm.$nextTick().then(() => {
-      expect(newComment().exists()).toBe(true);
-      expect(existingComments()).toHaveLength(0);
-    });
   });
 });

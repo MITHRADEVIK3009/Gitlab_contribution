@@ -1,3 +1,3 @@
-import milestones from '~/pages/milestones/shared';
+import InitMoreActionsDropdown from '~/milestones/init_more_actions_dropdown';
 
-milestones();
+InitMoreActionsDropdown();

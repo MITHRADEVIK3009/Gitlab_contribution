@@ -1,32 +1,37 @@
 <script>
 import { GlPagination, GlAlert } from '@gitlab/ui';
 import Api from '~/api';
-import createFlash, { FLASH_TYPES } from '~/flash';
+import { createAlert, VARIANT_INFO } from '~/alert';
 import axios from '~/lib/utils/axios_utils';
-// eslint-disable-next-line import/no-deprecated
-import { updateHistory, setUrlParams, urlParamsToObject } from '~/lib/utils/url_utility';
+import { updateHistory, setUrlParams, queryToObject } from '~/lib/utils/url_utility';
 import { __, sprintf } from '~/locale';
 import Tracking from '~/tracking';
 
 import {
-  DEFAULT_LABEL_ANY,
-  OPERATOR_IS_ONLY,
+  FILTERED_SEARCH_TERM,
+  OPTION_ANY,
+  OPERATORS_IS,
+  TOKEN_TITLE_AUTHOR,
+  TOKEN_TITLE_STATUS,
+  TOKEN_TYPE_AUTHOR,
+  TOKEN_TYPE_STATUS,
 } from '~/vue_shared/components/filtered_search_bar/constants';
+import EmptyResult from '~/vue_shared/components/empty_result.vue';
 import FilteredSearchBar from '~/vue_shared/components/filtered_search_bar/filtered_search_bar_root.vue';
-import AuthorToken from '~/vue_shared/components/filtered_search_bar/tokens/author_token.vue';
+import UserToken from '~/vue_shared/components/filtered_search_bar/tokens/user_token.vue';
+import { DEFAULT_PAGE_SIZE } from '~/vue_shared/issuable/list/constants';
 
 import {
-  FilterState,
-  AvailableSortOptions,
-  TestReportStatus,
-  TestReportStatusToValue,
-  DEFAULT_PAGE_SIZE,
+  filterState,
+  availableSortOptions,
+  STATE_PASSED,
+  testReportStatusToValue,
 } from '../constants';
-import createRequirement from '../queries/createRequirement.mutation.graphql';
-import exportRequirement from '../queries/exportRequirements.mutation.graphql';
-import projectRequirements from '../queries/projectRequirements.query.graphql';
-import projectRequirementsCount from '../queries/projectRequirementsCount.query.graphql';
-import updateRequirement from '../queries/updateRequirement.mutation.graphql';
+import createRequirement from '../queries/create_requirement.mutation.graphql';
+import exportRequirement from '../queries/export_requirements.mutation.graphql';
+import projectRequirements from '../queries/project_requirements.query.graphql';
+import projectRequirementsCount from '../queries/project_requirements_count.query.graphql';
+import updateRequirement from '../queries/update_requirement.mutation.graphql';
 import ExportRequirementsModal from './export_requirements_modal.vue';
 import ImportRequirementsModal from './import_requirements_modal.vue';
 import RequirementForm from './requirement_form.vue';
@@ -39,11 +44,12 @@ import StatusToken from './tokens/status_token.vue';
 
 export default {
   DEFAULT_PAGE_SIZE,
-  AvailableSortOptions,
+  availableSortOptions,
   components: {
     GlPagination,
     GlAlert,
     FilteredSearchBar,
+    EmptyResult,
     RequirementsTabs,
     RequirementsLoading,
     RequirementsEmptyState,
@@ -145,7 +151,7 @@ export default {
 
         // Include `state` only if `filterBy` is not `ALL`.
         // as Grqph query only supports `OPEN` and `ARCHIVED`.
-        if (this.filterBy !== FilterState.all) {
+        if (this.filterBy !== filterState.all) {
           queryVariables.state = this.filterBy;
         }
 
@@ -158,7 +164,7 @@ export default {
         }
 
         if (this.status) {
-          queryVariables.status = TestReportStatusToValue[this.status];
+          queryVariables.status = testReportStatusToValue[this.status];
         }
 
         if (this.sortBy) {
@@ -173,7 +179,7 @@ export default {
         const list = requirementsRoot?.nodes.map((node) => {
           return {
             ...node,
-            satisfied: node.lastTestReportState === TestReportStatus.Passed,
+            satisfied: node.lastTestReportState === STATE_PASSED,
           };
         });
 
@@ -183,7 +189,7 @@ export default {
         };
       },
       error() {
-        createFlash({
+        createAlert({
           message: __('Something went wrong while fetching requirements list.'),
           captureError: true,
         });
@@ -206,7 +212,7 @@ export default {
         };
       },
       error() {
-        createFlash({
+        createAlert({
           message: __('Something went wrong while fetching requirements count.'),
           captureError: true,
         });
@@ -234,16 +240,16 @@ export default {
         pageInfo: {},
       },
       requirementsCount: {
-        OPENED: this.initialRequirementsCount[FilterState.opened],
-        ARCHIVED: this.initialRequirementsCount[FilterState.archived],
-        ALL: this.initialRequirementsCount[FilterState.all],
+        OPENED: this.initialRequirementsCount[filterState.opened],
+        ARCHIVED: this.initialRequirementsCount[filterState.archived],
+        ALL: this.initialRequirementsCount[filterState.all],
       },
       alert: null,
     };
   },
   computed: {
     requirementsList() {
-      return this.filterBy !== FilterState.all
+      return this.filterBy !== filterState.all
         ? this.requirements.list.filter(({ state }) => state === this.filterBy)
         : this.requirements.list;
     },
@@ -258,6 +264,9 @@ export default {
     },
     showEmptyState() {
       return this.requirementsListEmpty && !this.showRequirementCreateDrawer;
+    },
+    hasSearchFilters() {
+      return this.getFilteredSearchValue().length;
     },
     showPaginationControls() {
       const { hasPreviousPage, hasNextPage } = this.requirements.pageInfo;
@@ -283,42 +292,42 @@ export default {
     getFilteredSearchTokens() {
       return [
         {
-          type: 'author_username',
+          type: TOKEN_TYPE_AUTHOR,
           icon: 'user',
-          title: __('Author'),
+          title: TOKEN_TITLE_AUTHOR,
           unique: false,
           symbol: '@',
-          token: AuthorToken,
-          operators: OPERATOR_IS_ONLY,
+          token: UserToken,
+          operators: OPERATORS_IS,
           fetchPath: this.projectPath,
-          fetchAuthors: Api.projectUsers.bind(Api),
+          fetchUsers: Api.projectUsers.bind(Api),
         },
         {
-          type: 'status',
+          type: TOKEN_TYPE_STATUS,
           icon: 'status',
-          title: __('Status'),
+          title: TOKEN_TITLE_STATUS,
           unique: true,
           token: StatusToken,
-          operators: OPERATOR_IS_ONLY,
+          operators: OPERATORS_IS,
         },
       ];
     },
     getFilteredSearchValue() {
       const value = this.authorUsernames.map((author) => ({
-        type: 'author_username',
+        type: TOKEN_TYPE_AUTHOR,
         value: { data: author },
       }));
 
       if (this.status) {
         value.push({
-          type: 'status',
+          type: TOKEN_TYPE_STATUS,
           value: { data: this.status },
         });
       }
 
       if (this.textSearch) {
         value.push({
-          type: 'filtered-search-term',
+          type: FILTERED_SEARCH_TERM,
           value: { data: this.textSearch },
         });
       }
@@ -331,8 +340,7 @@ export default {
      */
     updateUrl() {
       const { href, search } = window.location;
-      // eslint-disable-next-line import/no-deprecated
-      const queryParams = urlParamsToObject(search);
+      const queryParams = queryToObject(search, { gatherArrays: true });
       const {
         filterBy,
         currentPage,
@@ -423,7 +431,7 @@ export default {
           },
         })
         .catch((e) => {
-          createFlash({
+          createAlert({
             message: errorFlashMessage,
             parent: flashMessageContainer,
             captureError: true,
@@ -441,11 +449,11 @@ export default {
           },
         })
         .then(({ data }) => {
-          createFlash({ message: data?.message, type: FLASH_TYPES.NOTICE });
+          createAlert({ message: data?.message, variant: VARIANT_INFO });
         })
         .catch((err) => {
           const { data: { message = __('Something went wrong') } = {} } = err.response;
-          createFlash({ message });
+          createAlert({ message });
         });
     },
     exportCsv(selectedFields) {
@@ -471,7 +479,7 @@ export default {
           };
         })
         .catch((e) => {
-          createFlash({
+          createAlert({
             message: __('Something went wrong while exporting requirements'),
             captureError: true,
             error: e,
@@ -537,7 +545,7 @@ export default {
           }
         })
         .catch((e) => {
-          createFlash({
+          createAlert({
             message: __('Something went wrong while creating a requirement.'),
             parent: this.$el,
             captureError: true,
@@ -583,7 +591,7 @@ export default {
       this.stateChangeRequestActiveFor = requirement.iid;
       return this.updateRequirement(requirement, {
         errorFlashMessage:
-          requirement.state === FilterState.opened
+          requirement.state === filterState.opened
             ? __('Something went wrong while reopening a requirement.')
             : __('Something went wrong while archiving a requirement.'),
       })
@@ -594,7 +602,7 @@ export default {
             this.$apollo.queries.requirementsCount.refetch();
             const reference = `REQ-${updateReqMutation.requirement.iid}`;
             let toastMessage;
-            if (requirement.state === FilterState.opened) {
+            if (requirement.state === filterState.opened) {
               toastMessage = sprintf(__('Requirement %{reference} has been reopened'), {
                 reference,
               });
@@ -620,20 +628,22 @@ export default {
     handleFilterRequirements(filters = []) {
       const authors = [];
       let status = '';
-      const textSearch = [];
+      let textSearch = '';
 
       filters.forEach((filter) => {
         switch (filter.type) {
-          case 'author_username':
-            if (filter.value.data !== DEFAULT_LABEL_ANY.value) {
+          case TOKEN_TYPE_AUTHOR:
+            if (filter.value.data !== OPTION_ANY.value) {
               authors.push(filter.value.data);
             }
             break;
-          case 'status':
+          case TOKEN_TYPE_STATUS:
             status = filter.value.data;
             break;
-          case 'filtered-search-term':
-            if (filter.value.data) textSearch.push(filter.value.data);
+          case FILTERED_SEARCH_TERM:
+            if (filter.value.data) {
+              textSearch = filter.value.data;
+            }
             break;
           default:
             break;
@@ -642,12 +652,12 @@ export default {
 
       this.authorUsernames = [...authors];
       this.status = status;
-      this.textSearch = textSearch.join(' ');
+      this.textSearch = textSearch;
       this.currentPage = 1;
       this.prevPageCursor = '';
       this.nextPageCursor = '';
 
-      if (textSearch.length || authors.length || status) {
+      if (textSearch || authors.length || status) {
         this.track('filter', {
           property: JSON.stringify(filters),
         });
@@ -694,11 +704,10 @@ export default {
       v-if="alert"
       :variant="alert.variant"
       :dismissible="true"
-      class="gl-mt-3 gl-mb-4"
+      class="gl-mb-4 gl-mt-3"
       @dismiss="alert = null"
+      >{{ alert.message }}</gl-alert
     >
-      {{ alert.message }}
-    </gl-alert>
 
     <requirements-tabs
       :filter-by="filterBy"
@@ -714,10 +723,11 @@ export default {
       :namespace="projectPath"
       :search-input-placeholder="__('Search requirements')"
       :tokens="getFilteredSearchTokens()"
-      :sort-options="$options.AvailableSortOptions"
+      :sort-options="$options.availableSortOptions"
       :initial-filter-value="getFilteredSearchValue()"
       :initial-sort-by="sortBy"
       recent-searches-storage-key="requirements"
+      terms-as-tokens
       class="row-content-block"
       @onFilter="handleFilterRequirements"
       @onSort="handleSortRequirements"
@@ -739,23 +749,28 @@ export default {
       @disable-edit="handleRequirementEdit(false)"
       @drawer-close="handleUpdateRequirementDrawerClose"
     />
-    <requirements-empty-state
-      v-if="showEmptyState"
-      :filter-by="filterBy"
-      :empty-state-path="emptyStatePath"
-      :requirements-count="requirementsCount"
-      :can-create-requirement="canCreateRequirement"
-      @click-new-requirement="handleNewRequirementClick"
-      @click-import-requirements="handleImportRequirementsClick"
-    />
+    <template v-if="showEmptyState">
+      <empty-result v-if="hasSearchFilters" />
+      <requirements-empty-state
+        v-else
+        :filter-by="filterBy"
+        :empty-state-path="emptyStatePath"
+        :requirements-count="requirementsCount"
+        :can-create-requirement="canCreateRequirement"
+        @click-new-requirement="handleNewRequirementClick"
+        @click-import-requirements="handleImportRequirementsClick"
+      />
+    </template>
     <requirements-loading
       v-show="requirementsListLoading"
       :filter-by="filterBy"
       :current-page="currentPage"
       :requirements-count="requirementsCount"
+      class="pt-2"
     />
     <ul
       v-if="!requirementsListLoading && !requirementsListEmpty"
+      data-testid="requirements-list"
       class="content-list issuable-list issues-list requirements-list"
     >
       <requirement-item

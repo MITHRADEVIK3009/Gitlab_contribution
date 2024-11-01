@@ -2,114 +2,267 @@
 
 require 'spec_helper'
 
-RSpec.describe SubscriptionsController do
+RSpec.describe SubscriptionsController, feature_category: :subscription_management do
   let_it_be(:user) { create(:user) }
 
-  shared_examples 'unauthenticated subscription request' do |redirect_from|
-    it { is_expected.to have_gitlab_http_status(:redirect) }
-    it { is_expected.to redirect_to new_user_registration_path(redirect_from: redirect_from) }
-
-    it 'stores subscription URL for later' do
-      subject
-
-      expected_subscription_path = new_subscriptions_path(plan_id: 'bronze_id') if redirect_from == 'checkout'
-      expected_subscription_path = buy_minutes_subscriptions_path(plan_id: 'bronze_id') if redirect_from == 'buy_minutes'
-
-      expect(controller.stored_location_for(:user)).to eq(expected_subscription_path)
-    end
-  end
-
   describe 'GET #new' do
-    subject(:get_new) { get :new, params: { plan_id: 'bronze_id' } }
+    context 'when the request is unauthenticated' do
+      subject(:get_new) { get :new, params: { plan_id: 'premium-plan-id' } }
 
-    it_behaves_like 'unauthenticated subscription request', 'checkout'
+      it { is_expected.to have_gitlab_http_status(:redirect) }
+      it { is_expected.to redirect_to new_user_registration_path }
 
-    context 'with authenticated user' do
+      it 'stores the subscription path to redirect to after sign up' do
+        get_new
+
+        expect(controller.stored_location_for(:user)).to eq(new_subscriptions_path(plan_id: 'premium-plan-id'))
+      end
+    end
+
+    context 'when the user is authenticated' do
       before do
         sign_in(user)
+        allow_next_instance_of(
+          GitlabSubscriptions::FetchPurchaseEligibleNamespacesService,
+          user: user,
+          namespaces: [owned_group],
+          any_self_service_plan: true
+        ) do |instance|
+          allow(instance).to receive(:execute).and_return(
+            instance_double(ServiceResponse, success?: true, payload: [{ namespace: owned_group, account_id: nil }])
+          )
+        end
       end
 
-      it { is_expected.to render_template 'layouts/checkout' }
-      it { is_expected.to render_template :new }
+      let_it_be(:owned_group) { create(:group) }
+      let_it_be(:sub_group) { create(:group, parent: owned_group) }
+      let_it_be(:maintainer_group) { create(:group) }
+      let_it_be(:developer_group) { create(:group) }
 
-      context 'when there are groups eligible for the subscription' do
-        let_it_be(:group) { create(:group) }
+      before_all do
+        owned_group.add_owner(user)
+        maintainer_group.add_maintainer(user)
+        developer_group.add_developer(user)
+      end
 
+      context 'when the user has already selected a group' do
+        it 'redirects to customers dot' do
+          get :new, params: { plan_id: 'premium-plan-id', namespace_id: owned_group.id }
+
+          expect(response)
+            .to redirect_to %r{/subscriptions/new\?gl_namespace_id=#{owned_group.id}&plan_id=premium-plan-id}
+        end
+      end
+
+      context 'when the user has not selected a group' do
+        it 'redirects to the group selection page' do
+          get :new, params: { plan_id: 'premium-plan-id' }
+
+          expect(response).to redirect_to %r{/-/subscriptions/groups/new\?plan_id=premium-plan-id}
+        end
+      end
+
+      context 'when URL has no plan_id param' do
         before do
-          group.add_owner(user)
-
-          allow_next_instance_of(GitlabSubscriptions::FilterPurchaseEligibleNamespacesService, user: user, namespaces: [group]) do |instance|
-            allow(instance).to receive(:execute).and_return(instance_double(ServiceResponse, success?: true, payload: [group]))
-          end
+          get :new
         end
 
-        it 'assigns the eligible groups for the subscription' do
-          get_new
-
-          expect(assigns(:eligible_groups)).to eq [group]
-        end
-      end
-
-      context 'when there are no eligible groups for the subscription' do
-        it 'assigns eligible groups as an empty array' do
-          allow_next_instance_of(GitlabSubscriptions::FilterPurchaseEligibleNamespacesService, user: user, namespaces: []) do |instance|
-            allow(instance).to receive(:execute).and_return(instance_double(ServiceResponse, success?: true, payload: []))
-          end
-
-          get_new
-
-          expect(assigns(:eligible_groups)).to eq []
-        end
+        it { is_expected.to redirect_to "https://about.gitlab.com/pricing/" }
       end
     end
   end
 
   describe 'GET #buy_minutes' do
     let_it_be(:group) { create(:group) }
+    let_it_be(:plan_id) { 'ci_minutes' }
 
-    subject(:buy_minutes) { get :buy_minutes, params: { selected_group: group.id } }
+    context 'when the user not authenticated' do
+      it 'redirects to the sign in page' do
+        get :buy_minutes, params: { selected_group: group.id }
 
-    context 'with authenticated user' do
-      before do
-        group.add_owner(user)
-        stub_feature_flags(new_route_ci_minutes_purchase: true)
-        sign_in(user)
-      end
-
-      context 'when there are groups eligible for the addon' do
-        let_it_be(:group) { create(:group) }
-
-        before do
-          group.add_owner(user)
-
-          allow_next_instance_of(GitlabSubscriptions::FilterPurchaseEligibleNamespacesService, user: user, namespaces: [group]) do |instance|
-            allow(instance).to receive(:execute).and_return(instance_double(ServiceResponse, success?: true, payload: [group]))
-          end
-        end
-
-        it { is_expected.to render_template 'layouts/checkout' }
-        it { is_expected.to render_template :buy_minutes }
-
-        it 'assigns the group for the addon' do
-          buy_minutes
-
-          expect(assigns(:group)).to eq group
-        end
+        expect(response).to redirect_to new_user_session_path
       end
     end
 
-    context 'with :new_route_ci_minutes_purchase disabled' do
+    context 'when the user is authenticated' do
+      before_all do
+        group.add_owner(user)
+      end
+
       before do
-        stub_feature_flags(new_route_ci_minutes_purchase: false)
         sign_in(user)
       end
 
-      it { is_expected.to have_gitlab_http_status(:not_found) }
+      context 'when the add on does not exist' do
+        before do
+          allow(Gitlab::SubscriptionPortal::Client)
+            .to receive(:get_plans).with(tags: ['CI_1000_MINUTES_PLAN'])
+            .and_return({ success: false, data: [] })
+        end
+
+        it 'returns not found' do
+          get :buy_minutes, params: { selected_group: group.id }
+
+          expect(response).to have_gitlab_http_status(:not_found)
+        end
+      end
+
+      context 'when the add on exists' do
+        before do
+          allow(Gitlab::SubscriptionPortal::Client)
+            .to receive(:get_plans).with(tags: ['CI_1000_MINUTES_PLAN'])
+            .and_return({ success: true, data: [{ 'id' => 'ci_minutes' }] })
+        end
+
+        context 'when the group does not exist' do
+          it 'returns not found' do
+            get :buy_minutes, params: { selected_group: non_existing_record_id }
+
+            expect(response).to have_gitlab_http_status(:not_found)
+          end
+        end
+
+        context 'when the group is not eligible for CI minutes' do
+          before do
+            allow_next_instance_of(
+              GitlabSubscriptions::FetchPurchaseEligibleNamespacesService,
+              user: user,
+              plan_id: 'ci_minutes',
+              namespaces: [group]
+            ) do |instance|
+              allow(instance).to receive(:execute).and_return(
+                instance_double(ServiceResponse, success?: true, payload: [])
+              )
+            end
+          end
+
+          it 'returns not found' do
+            get :buy_minutes, params: { selected_group: group.id }
+
+            expect(response).to have_gitlab_http_status(:not_found)
+          end
+        end
+
+        context 'when the group is eligible for CI minutes' do
+          before do
+            allow_next_instance_of(
+              GitlabSubscriptions::FetchPurchaseEligibleNamespacesService,
+              user: user,
+              plan_id: 'ci_minutes',
+              namespaces: [group]
+            ) do |instance|
+              allow(instance).to receive(:execute).and_return(
+                instance_double(ServiceResponse, success?: true, payload: [{ namespace: group, account_id: nil }])
+              )
+            end
+          end
+
+          it 'redirects to the customers dot purchase flow' do
+            get :buy_minutes, params: { selected_group: group.id }
+
+            expect(response).to redirect_to %r{/subscriptions/new\?gl_namespace_id=#{group.id}&plan_id=ci_minutes}
+          end
+        end
+      end
+    end
+  end
+
+  describe 'GET #buy_storage' do
+    let_it_be(:group) { create(:group) }
+
+    context 'when the user not authenticated' do
+      it 'redirects to the sign in page' do
+        get :buy_storage, params: { selected_group: group.id }
+
+        expect(response).to redirect_to new_user_session_path
+      end
+    end
+
+    context 'when the user is authenticated' do
+      before_all do
+        group.add_owner(user)
+      end
+
+      before do
+        sign_in(user)
+      end
+
+      context 'when the add on does not exist' do
+        before do
+          allow(Gitlab::SubscriptionPortal::Client)
+            .to receive(:get_plans).with(tags: ['STORAGE_PLAN'])
+            .and_return({ success: false, data: [] })
+        end
+
+        it 'returns not found' do
+          get :buy_storage, params: { selected_group: group.id }
+
+          expect(response).to have_gitlab_http_status(:not_found)
+        end
+      end
+
+      context 'when the add on exists' do
+        before do
+          allow(Gitlab::SubscriptionPortal::Client)
+            .to receive(:get_plans).with(tags: ['STORAGE_PLAN'])
+            .and_return({ success: true, data: [{ 'id' => 'storage' }] })
+        end
+
+        context 'when the group does not exist' do
+          it 'returns not found' do
+            get :buy_storage, params: { selected_group: non_existing_record_id }
+
+            expect(response).to have_gitlab_http_status(:not_found)
+          end
+        end
+
+        context 'when the group is not eligible for storage' do
+          before do
+            allow_next_instance_of(
+              GitlabSubscriptions::FetchPurchaseEligibleNamespacesService,
+              user: user,
+              plan_id: 'storage',
+              namespaces: [group]
+            ) do |instance|
+              allow(instance).to receive(:execute).and_return(
+                instance_double(ServiceResponse, success?: true, payload: [])
+              )
+            end
+          end
+
+          it 'returns not found' do
+            get :buy_storage, params: { selected_group: group.id }
+
+            expect(response).to have_gitlab_http_status(:not_found)
+          end
+        end
+
+        context 'when the group is eligible for storage' do
+          before do
+            allow_next_instance_of(
+              GitlabSubscriptions::FetchPurchaseEligibleNamespacesService,
+              user: user,
+              plan_id: 'storage',
+              namespaces: [group]
+            ) do |instance|
+              allow(instance).to receive(:execute).and_return(
+                instance_double(ServiceResponse, success?: true, payload: [{ namespace: group, account_id: nil }])
+              )
+            end
+          end
+
+          it 'redirects to the customers dot purchase flow' do
+            get :buy_storage, params: { selected_group: group.id }
+
+            expect(response).to redirect_to %r{/subscriptions/new\?gl_namespace_id=#{group.id}&plan_id=storage}
+          end
+        end
+      end
     end
   end
 
   describe 'GET #payment_form' do
-    subject { get :payment_form, params: { id: 'cc' } }
+    subject { get :payment_form, params: { id: 'cc', user_id: 5 } }
 
     context 'with unauthorized user' do
       it { is_expected.to have_gitlab_http_status(:redirect) }
@@ -120,7 +273,7 @@ RSpec.describe SubscriptionsController do
       before do
         sign_in(user)
         client_response = { success: true, data: { signature: 'x', token: 'y' } }
-        allow(Gitlab::SubscriptionPortal::Client).to receive(:payment_form_params).with('cc').and_return(client_response)
+        allow(Gitlab::SubscriptionPortal::Client).to receive(:payment_form_params).with('cc', user.id).and_return(client_response)
       end
 
       it { is_expected.to have_gitlab_http_status(:ok) }
@@ -156,7 +309,34 @@ RSpec.describe SubscriptionsController do
     end
   end
 
-  describe 'POST #create' do
+  describe 'GET #validate_payment_method' do
+    let(:params) { { id: 'foo' } }
+
+    subject do
+      post :validate_payment_method, params: params, as: :json
+    end
+
+    context 'with unauthorized user' do
+      it { is_expected.to have_gitlab_http_status(:unauthorized) }
+    end
+
+    context 'with authorized user' do
+      before do
+        sign_in(user)
+
+        expect(Gitlab::SubscriptionPortal::Client)
+          .to receive(:validate_payment_method)
+          .with(params[:id], { gitlab_user_id: user.id })
+          .and_return({ success: true })
+      end
+
+      it { is_expected.to have_gitlab_http_status(:ok) }
+
+      it { is_expected.to be_successful }
+    end
+  end
+
+  describe 'POST #create', :snowplow do
     subject do
       post :create,
         params: params,
@@ -167,9 +347,12 @@ RSpec.describe SubscriptionsController do
       {
         setup_for_company: setup_for_company,
         customer: { company: 'My company', country: 'NL' },
-        subscription: { plan_id: 'x', quantity: 2, source: 'some_source' }
+        subscription: { plan_id: 'x', quantity: 2, source: 'some_source' },
+        idempotency_key: idempotency_key
       }
     end
+
+    let(:idempotency_key) { 'idempotency-key' }
 
     let(:setup_for_company) { true }
 
@@ -177,14 +360,38 @@ RSpec.describe SubscriptionsController do
       it { is_expected.to have_gitlab_http_status(:unauthorized) }
     end
 
-    context 'with authorized user' do
+    context 'with authorized user', :with_current_organization do
       let_it_be(:service_response) { { success: true, data: 'foo' } }
       let_it_be(:group) { create(:group) }
 
       before do
         sign_in(user)
-        allow_any_instance_of(Subscriptions::CreateService).to receive(:execute).and_return(service_response)
-        allow_any_instance_of(EE::Groups::CreateService).to receive(:execute).and_return(group)
+        allow_next_instance_of(GitlabSubscriptions::CreateService) do |instance|
+          allow(instance).to receive(:execute).and_return(service_response)
+        end
+        allow_next_instance_of(Groups::CreateService) do |instance|
+          allow(instance).to receive(:execute).and_return(ServiceResponse.success(payload: { group: group }))
+        end
+      end
+
+      it 'creates subscription idempotently' do
+        expect(Groups::CreateService).to receive(:new).with(
+          user,
+          name: params[:customer][:company],
+          path: Namespace.clean_path(params[:customer][:company]),
+          organization_id: Current.organization_id
+        )
+        expect_next_instance_of(GitlabSubscriptions::CreateService,
+          user,
+          group: group,
+          customer_params: ActionController::Parameters.new(params[:customer]).permit!,
+          subscription_params: ActionController::Parameters.new(params[:subscription]).permit!,
+          idempotency_key: idempotency_key
+        ) do |instance|
+          expect(instance).to receive(:execute).and_return(service_response)
+        end
+
+        subject
       end
 
       context 'when setting up for a company' do
@@ -194,7 +401,34 @@ RSpec.describe SubscriptionsController do
 
         it 'creates a group based on the company' do
           expect(Namespace).to receive(:clean_name).with(params.dig(:customer, :company)).and_call_original
-          expect_any_instance_of(EE::Groups::CreateService).to receive(:execute)
+          expect_next_instance_of(Groups::CreateService) do |instance|
+            expect(instance).to receive(:execute).and_call_original
+          end
+
+          subject
+        end
+      end
+
+      context 'when using a promo code' do
+        let(:params) do
+          {
+            setup_for_company: setup_for_company,
+            customer: { company: 'My company', country: 'NL' },
+            subscription: { plan_id: 'x', quantity: 2, source: 'some_source', promo_code: 'Sample promo code' },
+            idempotency_key: idempotency_key
+          }
+        end
+
+        it 'creates subscription using promo code' do
+          expect_next_instance_of(GitlabSubscriptions::CreateService,
+            user,
+            group: group,
+            customer_params: ActionController::Parameters.new(params[:customer]).permit!,
+            subscription_params: ActionController::Parameters.new(params[:subscription]).permit!,
+            idempotency_key: idempotency_key
+          ) do |instance|
+            expect(instance).to receive(:execute).and_return(service_response)
+          end
 
           subject
         end
@@ -217,14 +451,16 @@ RSpec.describe SubscriptionsController do
 
         it 'creates a group based on the user' do
           expect(Namespace).to receive(:clean_name).with(user.name).and_call_original
-          expect_any_instance_of(EE::Groups::CreateService).to receive(:execute)
+          expect_next_instance_of(Groups::CreateService) do |instance|
+            expect(instance).to receive(:execute).and_call_original
+          end
 
           subject
         end
       end
 
       context 'when an error occurs creating a group' do
-        let(:group) { Group.new(path: 'foo') }
+        let(:group) { Group.new(path: 'foo', organization: current_organization) }
 
         it 'returns the errors in json format' do
           group.valid?
@@ -241,6 +477,20 @@ RSpec.describe SubscriptionsController do
             subject
 
             expect(Gitlab::Json.parse(response.body)['name']).to match_array([Gitlab::Regex.group_name_regex_message, HtmlSafetyValidator.error_message])
+          end
+
+          it 'tracks errors' do
+            group.valid?
+            subject
+
+            expect_snowplow_event(
+              category: 'SubscriptionsController',
+              label: 'confirm_purchase',
+              action: 'click_button',
+              property: group.errors.full_messages.to_s,
+              user: user,
+              namespace: nil
+            )
           end
         end
       end
@@ -264,6 +514,14 @@ RSpec.describe SubscriptionsController do
           subject
 
           expect(response.body).to eq('{"errors":"error message"}')
+          expect_snowplow_event(
+            category: 'SubscriptionsController',
+            label: 'confirm_purchase',
+            action: 'click_button',
+            property: 'error message',
+            user: user,
+            namespace: group
+          )
         end
       end
 
@@ -272,9 +530,12 @@ RSpec.describe SubscriptionsController do
           {
             selected_group: selected_group.id,
             customer: { country: 'NL' },
-            subscription: { plan_id: 'x', quantity: 1, source: 'another_source' }
+            subscription: { plan_id: 'x', quantity: 1, source: 'another_source' },
+            redirect_after_success: redirect_after_success
           }
         end
+
+        let_it_be(:redirect_after_success) { nil }
 
         context 'when the selected group is eligible for a new subscription' do
           let_it_be(:selected_group) { create(:group) }
@@ -283,14 +544,21 @@ RSpec.describe SubscriptionsController do
             selected_group.add_owner(user)
 
             allow_next_instance_of(
-              GitlabSubscriptions::FilterPurchaseEligibleNamespacesService,
+              GitlabSubscriptions::FetchPurchaseEligibleNamespacesService,
               user: user,
+              plan_id: params[:subscription][:plan_id],
               namespaces: [selected_group]
             ) do |instance|
               allow(instance)
                 .to receive(:execute)
-                .and_return(instance_double(ServiceResponse, success?: true, payload: [selected_group]))
+                .and_return(
+                  instance_double(ServiceResponse, success?: true, payload: [{ namespace: selected_group, account_id: nil }])
+                )
             end
+
+            gitlab_plans_url = ::Gitlab::Routing.url_helpers.subscription_portal_gitlab_plans_url
+
+            stub_request(:get, "#{gitlab_plans_url}?plan=free&namespace_id=")
           end
 
           it 'does not create a group' do
@@ -303,13 +571,51 @@ RSpec.describe SubscriptionsController do
             plan_id = params[:subscription][:plan_id]
             quantity = params[:subscription][:quantity]
 
-            expect(response.body).to eq({ location: "/#{selected_group.path}?plan_id=#{plan_id}&purchased_quantity=#{quantity}" }.to_json)
+            expect(response.body).to eq({ location: "#{group_billings_path(selected_group)}?plan_id=#{plan_id}&purchased_quantity=#{quantity}" }.to_json)
           end
 
-          it 'tracks for the force_company_trial experiment', :experiment do
-            expect(experiment(:force_company_trial)).to track(:create_subscription, namespace: selected_group, user: user).with_context(user: user).on_next_instance
+          context 'when having an explicit redirect' do
+            let_it_be(:redirect_after_success) { '/-/path/to/redirect' }
 
-            subject
+            it { is_expected.to have_gitlab_http_status(:ok) }
+
+            it 'returns the provided redirect path as location' do
+              subject
+
+              expect(response.body).to eq({ location: redirect_after_success }.to_json)
+            end
+
+            it 'tracks the creation of the subscriptions' do
+              subject
+
+              expect_snowplow_event(
+                category: 'SubscriptionsController',
+                label: 'confirm_purchase',
+                action: 'click_button',
+                property: 'Success: subscription',
+                namespace: selected_group,
+                user: user
+              )
+            end
+          end
+
+          context 'purchasing an addon' do
+            before do
+              params[:subscription][:is_addon] = true
+            end
+
+            it 'tracks creation with add-on success message' do
+              subject
+
+              expect_snowplow_event(
+                category: 'SubscriptionsController',
+                label: 'confirm_purchase',
+                action: 'click_button',
+                property: 'Success: add-on',
+                namespace: selected_group,
+                user: user
+              )
+            end
           end
         end
 
@@ -320,8 +626,9 @@ RSpec.describe SubscriptionsController do
             selected_group.add_owner(user)
 
             allow_next_instance_of(
-              GitlabSubscriptions::FilterPurchaseEligibleNamespacesService,
+              GitlabSubscriptions::FetchPurchaseEligibleNamespacesService,
               user: user,
+              plan_id: params[:subscription][:plan_id],
               namespaces: [selected_group]
             ) do |instance|
               allow(instance)
@@ -342,7 +649,7 @@ RSpec.describe SubscriptionsController do
         end
 
         context 'when selected group is a sub group' do
-          let(:selected_group) { create(:group, parent: create(:group))}
+          let(:selected_group) { create(:group, parent: create(:group)) }
 
           it { is_expected.to have_gitlab_http_status(:not_found) }
         end
@@ -352,6 +659,18 @@ RSpec.describe SubscriptionsController do
         let(:params) do
           {
             selected_group: non_existing_record_id,
+            customer: { country: 'NL' },
+            subscription: { plan_id: 'x', quantity: 1, source: 'new_source' }
+          }
+        end
+
+        it { is_expected.to have_gitlab_http_status(:not_found) }
+      end
+
+      context 'when selecting a group without owner role' do
+        let(:params) do
+          {
+            selected_group: create(:group).id,
             customer: { country: 'NL' },
             subscription: { plan_id: 'x', quantity: 1, source: 'new_source' }
           }

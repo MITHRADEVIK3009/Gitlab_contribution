@@ -2,22 +2,31 @@
 
 require 'spec_helper'
 
-RSpec.describe PostReceive do
+RSpec.describe PostReceive, :clean_gitlab_redis_shared_state, feature_category: :source_code_management do
   include AfterNextHelpers
 
-  let(:changes) { "123456 789012 refs/heads/tést\n654321 210987 refs/tags/tag" }
+  let(:changes) do
+    <<~EOF
+      #{SeedRepo::Commit::PARENT_ID} #{SeedRepo::Commit::ID} refs/heads/tést
+      #{SeedRepo::Commit::PARENT_ID} #{SeedRepo::Commit::ID} refs/tags/tag
+    EOF
+  end
+
   let(:wrongly_encoded_changes) { changes.encode("ISO-8859-1").force_encoding("UTF-8") }
   let(:base64_changes) { Base64.encode64(wrongly_encoded_changes) }
   let(:gl_repository) { "project-#{project.id}" }
-  let(:key) { create(:key, user: project.owner) }
+  let(:key) { create(:key, user: project.first_owner) }
   let!(:key_id) { key.shell_id }
 
   let(:project) do
     create(:project, :repository, auto_cancel_pending_pipelines: 'disabled')
   end
 
+  let(:job_args) { [gl_repository, key_id, base64_changes] }
+  let(:worker) { described_class.new }
+
   def perform(changes: base64_changes)
-    described_class.new.perform(gl_repository, key_id, changes)
+    worker.perform(gl_repository, key_id, changes)
   end
 
   context 'as a sidekiq worker' do
@@ -39,7 +48,7 @@ RSpec.describe PostReceive do
 
     context 'with PersonalSnippet' do
       let(:gl_repository) { "snippet-#{snippet.id}" }
-      let(:snippet) { create(:personal_snippet, author: project.owner) }
+      let(:snippet) { create(:personal_snippet, author: project.first_owner) }
 
       it 'does not log an error' do
         expect(Gitlab::GitLogger).not_to receive(:error)
@@ -49,25 +58,14 @@ RSpec.describe PostReceive do
         perform
       end
     end
-
-    context 'with ProjectSnippet' do
-      let(:gl_repository) { "snippet-#{snippet.id}" }
-      let(:snippet) { create(:snippet, type: 'ProjectSnippet', project: nil, author: project.owner) }
-
-      it 'returns false and logs an error' do
-        expect(Gitlab::GitLogger).to receive(:error).with("POST-RECEIVE: #{error_message}")
-        expect(perform).to be(false)
-      end
-    end
   end
 
   describe '#process_project_changes' do
     context 'with an empty project' do
       let(:empty_project) { create(:project, :empty_repo) }
-      let(:changes) { "123456 789012 refs/heads/tést1\n" }
 
       before do
-        allow_next(Gitlab::GitPostReceive).to receive(:identify).and_return(empty_project.owner)
+        allow_next(Gitlab::GitPostReceive).to receive(:identify).and_return(empty_project.first_owner)
         # Need to mock here so we can expect calls on project
         allow(Gitlab::GlRepository).to receive(:parse).and_return([empty_project, empty_project, Gitlab::GlRepository::PROJECT])
       end
@@ -81,22 +79,6 @@ RSpec.describe PostReceive do
       it 'schedules a cache update for commit count and size' do
         expect(ProjectCacheWorker).to receive(:perform_async)
                                         .with(empty_project.id, [], [:repository_size, :commit_count], true)
-
-        perform
-      end
-
-      it 'tracks an event for the new_project_readme experiment', :experiment do
-        expect_next_instance_of(NewProjectReadmeExperiment, :new_project_readme, nil, actor: empty_project.owner) do |e|
-          expect(e).to receive(:track_initial_writes).with(empty_project)
-        end
-
-        perform
-      end
-
-      it 'tracks an event for the empty_repo_upload experiment', :experiment do
-        expect_next_instance_of(EmptyRepoUploadExperiment) do |e|
-          expect(e).to receive(:track_initial_write)
-        end
 
         perform
       end
@@ -133,11 +115,22 @@ RSpec.describe PostReceive do
       end
     end
 
+    context 'when identifier is for a deploy key' do
+      let(:deploy_key) { create(:deploy_key, user: project.first_owner) }
+      let!(:key_id) { deploy_key.shell_id }
+
+      it 'calls Git::ProcessRefChangesService' do
+        expect(Git::ProcessRefChangesService).to receive(:new).with(project, project.first_owner, kind_of(Hash)).and_call_original
+
+        perform
+      end
+    end
+
     context 'with changes' do
       let(:push_service) { double(execute: true) }
 
       before do
-        allow_next(Gitlab::GitPostReceive).to receive(:identify).and_return(project.owner)
+        allow_next(Gitlab::GitPostReceive).to receive(:identify).and_return(project.first_owner)
         allow(Gitlab::GlRepository).to receive(:parse).and_return([project, project, Gitlab::GlRepository::PROJECT])
       end
 
@@ -154,8 +147,8 @@ RSpec.describe PostReceive do
       context 'branches' do
         let(:changes) do
           <<~EOF
-            123456 789012 refs/heads/tést1
-            123456 789012 refs/heads/tést2
+            #{SeedRepo::Commit::PARENT_ID} #{SeedRepo::Commit::ID} refs/heads/tést1
+            #{SeedRepo::Commit::PARENT_ID} #{SeedRepo::Commit::ID} refs/heads/tést2
           EOF
         end
 
@@ -190,9 +183,9 @@ RSpec.describe PostReceive do
         context 'with a default branch' do
           let(:changes) do
             <<~EOF
-              123456 789012 refs/heads/tést1
-              123456 789012 refs/heads/tést2
-              678912 123455 refs/heads/#{project.default_branch}
+              #{SeedRepo::Commit::PARENT_ID} #{SeedRepo::Commit::ID} refs/heads/tést1
+              #{SeedRepo::Commit::PARENT_ID} #{SeedRepo::Commit::ID} refs/heads/tést2
+              #{SeedRepo::Commit::PARENT_ID} #{SeedRepo::Commit::ID} refs/heads/#{project.default_branch}
             EOF
           end
 
@@ -208,9 +201,9 @@ RSpec.describe PostReceive do
       context 'tags' do
         let(:changes) do
           <<~EOF
-            654321 210987 refs/tags/tag1
-            654322 210986 refs/tags/tag2
-            654323 210985 refs/tags/tag3
+            #{SeedRepo::Commit::PARENT_ID} #{SeedRepo::Commit::ID} refs/tags/tag1
+            #{SeedRepo::Commit::PARENT_ID} #{SeedRepo::Commit::ID} refs/tags/tag2
+            #{SeedRepo::Commit::PARENT_ID} #{SeedRepo::Commit::ID} refs/tags/tag3
           EOF
         end
 
@@ -249,7 +242,7 @@ RSpec.describe PostReceive do
       end
 
       context 'merge-requests' do
-        let(:changes) { "123456 789012 refs/merge-requests/123" }
+        let(:changes) { "#{SeedRepo::Commit::PARENT_ID} #{SeedRepo::Commit::ID} refs/merge-requests/123" }
 
         it "does not call any of the services" do
           expect(Git::ProcessRefChangesService).not_to receive(:new)
@@ -261,7 +254,6 @@ RSpec.describe PostReceive do
       end
 
       context 'after project changes hooks' do
-        let(:changes) { '123456 789012 refs/heads/tést' }
         let(:fake_hook_data) { { event_name: 'repository_update' } }
 
         before do
@@ -279,13 +271,15 @@ RSpec.describe PostReceive do
           perform
         end
 
-        it 'increments the usage data counter of pushes event' do
-          counter = Gitlab::UsageDataCounters::SourceCodeCounter
-
-          expect { perform }.to change { counter.read(:pushes) }.by(1)
+        it_behaves_like 'internal event tracking' do
+          let(:event) { 'source_code_pushed' }
+          let(:user) { project.first_owner }
+          subject(:perform_action) { perform }
         end
       end
     end
+
+    it_behaves_like 'an idempotent worker'
   end
 
   describe '#process_wiki_changes' do
@@ -306,19 +300,19 @@ RSpec.describe PostReceive do
         expect do
           perform
           project.reload
-        end.to change(project, :last_activity_at)
-           .and change(project, :last_repository_updated_at)
+        end.to change { project.last_activity_at }
+           .and change { project.last_repository_updated_at }
       end
     end
 
     context 'master' do
       let(:default_branch) { 'master' }
-      let(:oldrev) { '012345' }
-      let(:newrev) { '6789ab' }
+      let(:oldrev) { SeedRepo::Commit::PARENT_ID }
+      let(:newrev) { SeedRepo::Commit::ID }
       let(:changes) do
         <<~EOF
             #{oldrev} #{newrev} refs/heads/#{default_branch}
-            123456 789012 refs/heads/tést2
+            #{oldrev} #{newrev} refs/heads/tést2
         EOF
       end
 
@@ -334,8 +328,8 @@ RSpec.describe PostReceive do
     context 'branches' do
       let(:changes) do
         <<~EOF
-            123456 789012 refs/heads/tést1
-            123456 789012 refs/heads/tést2
+            #{SeedRepo::Commit::PARENT_ID} #{SeedRepo::Commit::ID} refs/heads/tést1
+            #{SeedRepo::Commit::PARENT_ID} #{SeedRepo::Commit::ID} refs/heads/tést2
         EOF
       end
 
@@ -356,11 +350,13 @@ RSpec.describe PostReceive do
         perform
       end
     end
+
+    it_behaves_like 'an idempotent worker'
   end
 
   context 'webhook' do
     it 'fetches the correct project' do
-      expect(Project).to receive(:find_by).with(id: project.id)
+      expect(Project).to receive(:find_by).with({ id: project.id })
 
       perform
     end
@@ -385,9 +381,9 @@ RSpec.describe PostReceive do
 
     it 'enqueues a UpdateMergeRequestsWorker job' do
       allow(Project).to receive(:find_by).and_return(project)
-      expect_next(MergeRequests::PushedBranchesService).to receive(:execute).and_return(%w(tést))
+      expect_next(MergeRequests::PushedBranchesService).to receive(:execute).and_return(%w[tést])
 
-      expect(UpdateMergeRequestsWorker).to receive(:perform_async).with(project.id, project.owner.id, any_args)
+      expect(UpdateMergeRequestsWorker).to receive(:perform_async).with(project.id, project.first_owner.id, any_args)
 
       perform
     end
@@ -414,8 +410,8 @@ RSpec.describe PostReceive do
         context 'branches' do
           let(:changes) do
             <<~EOF
-                123456 789012 refs/heads/tést1
-                123456 789012 refs/heads/tést2
+                #{SeedRepo::Commit::PARENT_ID} #{SeedRepo::Commit::ID} refs/heads/tést1
+                #{SeedRepo::Commit::PARENT_ID} #{SeedRepo::Commit::ID} refs/heads/tést2
             EOF
           end
 
@@ -426,8 +422,14 @@ RSpec.describe PostReceive do
           end
 
           it 'expires the status cache' do
-            expect(snippet.repository).to receive(:empty?).and_return(true)
+            expect(snippet.repository).to receive(:empty?).at_least(:once).and_return(true)
             expect(snippet.repository).to receive(:expire_status_cache)
+
+            perform
+          end
+
+          it 'updates the snippet model updated_at' do
+            expect(snippet).to receive(:touch)
 
             perform
           end
@@ -437,14 +439,50 @@ RSpec.describe PostReceive do
 
             perform
           end
+
+          context 'with post_receive_sync_refresh_cache feature flag enabled' do
+            it 'refreshes branch names cache in a lock' do
+              expect(worker).to receive(:in_lock).with("post_receive:#{gl_repository}:branch", ttl: 20, retries: 50, sleep_sec: 0.4).and_wrap_original do |method, *args, **_kwargs, &block|
+                expect(snippet.repository).to receive(:expire_branches_cache).and_call_original
+                expect(snippet.repository).to receive(:branch_names).and_call_original
+
+                method.call(*args, &block)
+              end
+
+              perform
+            end
+
+            context 'when exclusive lease fails' do
+              it 'logs a message' do
+                expect(worker).to receive(:in_lock).and_raise(Gitlab::ExclusiveLeaseHelpers::FailedToObtainLockError)
+                expect(snippet.repository).to receive(:expire_branches_cache).and_call_original
+                expect(Gitlab::GitLogger).to receive(:error).with("POST-RECEIVE: Failed to obtain lease for expiring branch name cache")
+
+                perform
+              end
+            end
+          end
+
+          context 'with post_receive_sync_refresh_cache feature flag disabled' do
+            before do
+              stub_feature_flags(post_receive_sync_refresh_cache: false)
+            end
+
+            it 'does not expire in a lock' do
+              expect(worker).not_to receive(:in_lock)
+              expect(snippet.repository).not_to receive(:tag_names)
+
+              perform
+            end
+          end
         end
 
         context 'tags' do
           let(:changes) do
             <<~EOF
-              654321 210987 refs/tags/tag1
-              654322 210986 refs/tags/tag2
-              654323 210985 refs/tags/tag3
+              #{SeedRepo::Commit::PARENT_ID} #{SeedRepo::Commit::ID} refs/tags/tag1
+              #{SeedRepo::Commit::PARENT_ID} #{SeedRepo::Commit::ID} refs/tags/tag2
+              #{SeedRepo::Commit::PARENT_ID} #{SeedRepo::Commit::ID} refs/tags/tag3
             EOF
           end
 
@@ -460,33 +498,83 @@ RSpec.describe PostReceive do
 
             perform
           end
+
+          context 'with post_receive_sync_refresh_cache feature flag enabled' do
+            it 'refreshes the tag names cache' do
+              expect(worker).to receive(:in_lock).with("post_receive:#{gl_repository}:tag", ttl: 20, retries: 50, sleep_sec: 0.4).and_wrap_original do |method, *args, **_kwargs, &block|
+                expect(snippet.repository).to receive(:expire_tags_cache).and_call_original
+                expect(snippet.repository).to receive(:tag_names).and_call_original
+
+                method.call(*args, &block)
+              end
+
+              perform
+            end
+
+            context 'when exclusive lease fails' do
+              it 'logs a message' do
+                expect(worker).to receive(:in_lock).and_raise(Gitlab::ExclusiveLeaseHelpers::FailedToObtainLockError)
+                expect(snippet.repository).to receive(:expire_tags_cache).and_call_original
+                expect(Gitlab::GitLogger).to receive(:error).with("POST-RECEIVE: Failed to obtain lease for expiring tag name cache")
+
+                perform
+              end
+            end
+          end
+        end
+
+        context 'with post_receive_sync_refresh_cache feature flag disabled' do
+          before do
+            stub_feature_flags(post_receive_sync_refresh_cache: false)
+          end
+
+          it 'does not expire tags cache in a lock' do
+            expect(worker).not_to receive(:in_lock)
+            expect(snippet.repository).not_to receive(:tag_names)
+
+            perform
+          end
         end
       end
+
+      it_behaves_like 'an idempotent worker'
     end
 
     context 'with PersonalSnippet' do
-      let!(:snippet) { create(:personal_snippet, :repository, author: project.owner) }
+      let!(:snippet) { create(:personal_snippet, :repository, author: project.first_owner) }
 
       it_behaves_like 'snippet changes actions'
     end
 
     context 'with ProjectSnippet' do
-      let!(:snippet) { create(:project_snippet, :repository, project: project, author: project.owner) }
+      let!(:snippet) { create(:project_snippet, :repository, project: project, author: project.first_owner) }
 
       it_behaves_like 'snippet changes actions'
     end
   end
 
-  describe 'processing design changes' do
-    let(:gl_repository) { "design-#{project.id}" }
+  describe '#process_design_management_repository_changes' do
+    let(:gl_repository) { "design-#{project.design_management_repository.id}" }
 
-    it 'does not do anything' do
-      worker = described_class.new
-
-      expect(worker).not_to receive(:process_wiki_changes)
-      expect(worker).not_to receive(:process_project_changes)
-
-      described_class.new.perform(gl_repository, key_id, base64_changes)
+    before do
+      project.create_design_management_repository
+      project.design_management_repository.repository.create_if_not_exists
     end
+
+    it 'does not log an error' do
+      expect(Gitlab::GitLogger).not_to receive(:error)
+      expect(Gitlab::GitPostReceive).to receive(:new).and_call_original
+      expect_next(described_class).to receive(:process_design_management_repository_changes)
+
+      perform
+    end
+
+    it 'expires cache' do
+      expect_next(described_class).to receive(:expire_caches).with(anything, project.design_management_repository.repository)
+
+      perform
+    end
+
+    it_behaves_like 'an idempotent worker'
   end
 end

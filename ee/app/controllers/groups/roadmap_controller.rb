@@ -7,11 +7,9 @@ module Groups
 
     before_action :check_epics_available!
     before_action :persist_roadmap_layout, only: [:show]
-    before_action do
-      push_frontend_feature_flag(:async_filtering, @group, default_enabled: true)
-    end
 
-    feature_category :roadmaps
+    feature_category :portfolio_management
+    urgency :default, [:show]
 
     # show roadmap for a group
     def show
@@ -51,12 +49,12 @@ module Groups
       preference = current_user.user_preference
 
       if params[:state].present?
-        preference.roadmap_epics_state = Epic.state_ids[params[:state]]
+        preference.roadmap_epics_state = Epic.available_states[params[:state]]
 
         preference.save if preference.changed? && Gitlab::Database.read_write?
       end
 
-      Epic.state_ids.key(preference.roadmap_epics_state)
+      Epic.available_states.key(preference.roadmap_epics_state)
     end
   end
 end

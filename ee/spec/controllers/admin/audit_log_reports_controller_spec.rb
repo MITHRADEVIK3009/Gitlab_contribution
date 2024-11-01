@@ -2,7 +2,9 @@
 
 require 'spec_helper'
 
-RSpec.describe Admin::AuditLogReportsController do
+RSpec.describe Admin::AuditLogReportsController, feature_category: :audit_events do
+  using RSpec::Parameterized::TableSyntax
+
   describe 'GET index' do
     let(:csv_data) do
       <<~CSV
@@ -61,7 +63,7 @@ RSpec.describe Admin::AuditLogReportsController do
 
             expect(response).to have_gitlab_http_status(:ok)
             expect(response.headers["Content-Length"]).to be_nil
-            expect(response.headers["Cache-Control"]).to eq('no-store')
+            expect(response.headers["Cache-Control"]).to eq('private, no-store')
             expect(response.headers['Content-Type']).to eq('text/csv; charset=utf-8; header=present')
             expect(response.headers['X-Accel-Buffering']).to eq('no')
             expect(response.headers['Last-Modified']).to eq('0')
@@ -73,12 +75,13 @@ RSpec.describe Admin::AuditLogReportsController do
         it 'returns a csv file in response', :aggregate_failures do
           subject
 
-          expect(csv_response).to eq([
-            ["ID", "Author Name", "Action", "Entity Type", "Target Details"],
-            ["18", "タンさん", "Added new project", "Project", "gitlab-org/awesome-rails"],
-            ["19", "Ru'by McRüb\"Face", "!@#$%^&*()`~ new project", "Project", "¯\\_(ツ)_/¯"],
-            ["20", "sǝʇʎq ƃuᴉpoɔǝp", ",./;'[]\-= old project", "Project", "¯\\_(ツ)_/¯"]
-          ])
+          expect(csv_response).to eq(
+            [
+              ["ID", "Author Name", "Action", "Entity Type", "Target Details"],
+              ["18", "タンさん", "Added new project", "Project", "gitlab-org/awesome-rails"],
+              ["19", "Ru'by McRüb\"Face", "!@#$%^&*()`~ new project", "Project", "¯\\_(ツ)_/¯"],
+              ["20", "sǝʇʎq ƃuᴉpoɔǝp", ",./;'[]\-= old project", "Project", "¯\\_(ツ)_/¯"]
+            ])
         end
 
         context 'when date range params are not provided' do
@@ -102,6 +105,32 @@ RSpec.describe Admin::AuditLogReportsController do
 
               expect(AuditEvents::ExportCsvService).to have_received(:new)
                 .with(hash_including(expected_date_range_params))
+            end
+          end
+        end
+
+        context 'when invalid date params are provided' do
+          let(:params) do
+            {
+              created_before: created_before,
+              created_after: created_after
+            }
+          end
+
+          where(:created_before, :created_after) do
+            'invalid-date' | nil
+            nil            | true
+            '2021-13-10'   | nil
+            nil            | '2021-02-31'
+            '2021-03-31'   | '2021-02-31'
+          end
+
+          with_them do
+            it 'returns an error' do
+              subject
+
+              expect(response).to have_gitlab_http_status(:bad_request)
+              expect(flash[:alert]).to eq nil
             end
           end
         end

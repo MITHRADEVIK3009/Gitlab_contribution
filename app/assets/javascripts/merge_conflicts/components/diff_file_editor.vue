@@ -1,8 +1,9 @@
 <script>
 import { GlButton } from '@gitlab/ui';
 import { debounce } from 'lodash';
+// eslint-disable-next-line no-restricted-imports
 import { mapActions } from 'vuex';
-import createFlash from '~/flash';
+import { createAlert } from '~/alert';
 import axios from '~/lib/utils/axios_utils';
 import { __ } from '~/locale';
 import { INTERACTIVE_RESOLVE_MODE } from '../constants';
@@ -75,7 +76,7 @@ export default {
           },
         )
         .catch(() => {
-          createFlash({
+          createAlert({
             message: __('An error occurred while loading the file'),
           });
         });
@@ -109,7 +110,7 @@ export default {
   <div v-show="file.showEditor">
     <div v-if="file.promptDiscardConfirmation" class="discard-changes-alert">
       {{ __('Are you sure you want to discard your changes?') }}
-      <div class="gl-ml-3 gl-display-inline-block">
+      <div class="gl-ml-3 gl-inline-block">
         <gl-button
           size="small"
           variant="danger"

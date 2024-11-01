@@ -1,4 +1,6 @@
-import { normalizeHeaders, parseIntPagination } from '../../lib/utils/common_utils';
+import { isEmpty } from 'lodash';
+import { normalizeHeaders, parseIntPagination } from '~/lib/utils/common_utils';
+import { convertToGraphQLId } from '~/graphql_shared/utils';
 import { getGroupItemMicrodata } from './utils';
 
 export default class GroupsStore {
@@ -70,7 +72,7 @@ export default class GroupsStore {
       ? rawGroupItem.subgroup_count
       : rawGroupItem.children_count;
 
-    return {
+    const groupItem = {
       id: rawGroupItem.id,
       name: rawGroupItem.name,
       fullName: rawGroupItem.full_name,
@@ -82,6 +84,7 @@ export default class GroupsStore {
       leavePath: rawGroupItem.leave_path,
       canEdit: rawGroupItem.can_edit,
       canLeave: rawGroupItem.can_leave,
+      canRemove: rawGroupItem.can_remove,
       type: rawGroupItem.type,
       permission: rawGroupItem.permission,
       children: groupChildren,
@@ -97,7 +100,25 @@ export default class GroupsStore {
       updatedAt: rawGroupItem.updated_at,
       pendingRemoval: rawGroupItem.marked_for_deletion,
       microdata: this.showSchemaMarkup ? getGroupItemMicrodata(rawGroupItem) : {},
+      lastActivityAt: rawGroupItem.last_activity_at
+        ? rawGroupItem.last_activity_at
+        : rawGroupItem.updated_at,
+      archived: rawGroupItem.archived,
     };
+
+    if (!isEmpty(rawGroupItem.compliance_management_frameworks)) {
+      groupItem.complianceFramework = {
+        id: convertToGraphQLId(
+          'ComplianceManagement::Framework',
+          rawGroupItem.compliance_management_frameworks[0].id,
+        ),
+        name: rawGroupItem.compliance_management_frameworks[0].name,
+        color: rawGroupItem.compliance_management_frameworks[0].color,
+        description: rawGroupItem.compliance_management_frameworks[0].description,
+      };
+    }
+
+    return groupItem;
   }
 
   removeGroup(group, parentGroup) {

@@ -74,12 +74,15 @@ class ContainerExpirationPolicy < ApplicationRecord
       '7d': _('%{days} days until tags are automatically removed') % { days: 7 },
       '14d': _('%{days} days until tags are automatically removed') % { days: 14 },
       '30d': _('%{days} days until tags are automatically removed') % { days: 30 },
+      '60d': _('%{days} days until tags are automatically removed') % { days: 60 },
       '90d': _('%{days} days until tags are automatically removed') % { days: 90 }
     }
   end
 
   def set_next_run_at
-    self.next_run_at = Time.zone.now + ChronicDuration.parse(cadence).seconds
+    cadence_seconds = ChronicDuration.parse(cadence).seconds
+
+    self.next_run_at = Time.zone.now + cadence_seconds
   end
 
   def disable!

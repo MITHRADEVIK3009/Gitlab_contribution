@@ -9,7 +9,7 @@ module Gitlab
       LOST_AND_FOUND = File.join(ABSOLUTE_ARTIFACT_DIR, '-', 'lost+found').freeze
       BATCH_SIZE = 500
       DEFAULT_NICENESS = 'best-effort'
-      VALID_NICENESS_LEVELS = %w{none realtime best-effort idle}.freeze
+      VALID_NICENESS_LEVELS = %w[none realtime best-effort idle].freeze
 
       attr_accessor :batch, :total_found, :total_cleaned
       attr_reader :dry_run, :niceness, :logger
@@ -82,7 +82,7 @@ module Gitlab
             yield line.chomp
           end
 
-          log_error(stderr.read.color(:red)) unless status_thread.value.success?
+          log_error(Rainbow(stderr.read).red) unless status_thread.value.success?
         end
       end
 
@@ -98,6 +98,9 @@ module Gitlab
           #                  |  |  |                  ^- Job ID
           #                  ^--+--+- components of hashed storage project path
           cmd += %w[-mindepth 6 -maxdepth 6]
+
+          # Intentionally exclude pipeline artifacts which match the same path
+          cmd += %w[-not -path */pipelines/*]
 
           # Artifact directories are named on their ID
           cmd += %w[-type d]

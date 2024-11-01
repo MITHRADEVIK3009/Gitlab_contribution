@@ -2,16 +2,18 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Trial Sign Up' do
-  let(:user_attrs) { attributes_for(:user, first_name: 'GitLab', last_name: 'GitLab') }
-
+RSpec.describe 'Trial Sign Up', :with_current_organization, :saas, feature_category: :acquisition do
   before do
     stub_application_setting(require_admin_approval_after_user_signup: false)
   end
 
+  let_it_be(:new_user) { build_stubbed(:user) }
+
   describe 'on GitLab.com' do
-    before do
-      allow(Gitlab).to receive(:com?).and_return(true).at_least(:once)
+    context 'with invalid email', :js do
+      it_behaves_like 'user email validation' do
+        let(:path) { new_user_registration_path }
+      end
     end
 
     context 'with the unavailable username' do
@@ -27,49 +29,37 @@ RSpec.describe 'Trial Sign Up' do
       end
     end
 
-    context 'with the available username' do
-      it 'registers the user and proceeds to the next step' do
-        visit new_trial_registration_path
-        click_on 'Continue'
-
-        fill_in 'new_user_first_name', with: user_attrs[:first_name]
-        fill_in 'new_user_last_name',  with: user_attrs[:last_name]
-        fill_in 'new_user_username',   with: user_attrs[:username]
-        fill_in 'new_user_email',      with: user_attrs[:email]
-        fill_in 'new_user_password',   with: user_attrs[:password]
-
-        click_button 'Continue'
-
-        wait_for_requests
-
-        select 'Software Developer', from: 'user_role'
-        choose 'user_setup_for_company_true'
-        click_button 'Continue'
-
-        expect(current_path).to eq(new_trial_path)
-        expect(page).to have_content('Start your Free Ultimate Trial')
+    it_behaves_like 'creates a user with ArkoseLabs risk band' do
+      let(:signup_path) { new_trial_registration_path }
+      let(:user_email) { new_user.email }
+      let(:fill_and_submit_signup_form) do
+        fill_in_sign_up_form(new_user)
       end
     end
 
-    context 'entering', :js do
-      using RSpec::Parameterized::TableSyntax
-
-      where(:case_name, :first_name, :last_name, :suggested_username) do
-        'first name'               | 'foobar'  | nil      | 'foobar'
-        'last name'                | nil       | 'foobar' | 'foobar'
-        'first name and last name' | 'foo'     | 'bar'    | 'foo_bar'
+    context 'when reCAPTCHA is enabled', :js do
+      before do
+        stub_application_setting(recaptcha_enabled: true)
       end
 
-      with_them do
-        it 'suggests the username' do
+      it 'creates the user' do
+        visit new_trial_registration_path
+
+        expect { fill_in_sign_up_form(new_user) }.to change { User.count }
+      end
+
+      context 'when reCAPTCHA verification fails' do
+        before do
+          allow_next_instance_of(TrialRegistrationsController) do |instance|
+            allow(instance).to receive(:verify_recaptcha).and_return(false)
+          end
+        end
+
+        it 'does not create the user' do
           visit new_trial_registration_path
-          click_on 'Continue'
 
-          fill_in 'new_user_first_name', with: first_name if first_name
-          fill_in 'new_user_last_name', with: last_name if last_name
-          find('body').click
-
-          expect(page).to have_field('new_user_username', with: suggested_username)
+          expect { fill_in_sign_up_form(new_user) }.not_to change { User.count }
+          expect(page).to have_content(_('There was an error with the reCAPTCHA. Please solve the reCAPTCHA again.'))
         end
       end
     end

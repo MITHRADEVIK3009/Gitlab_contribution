@@ -44,3 +44,54 @@ describe('generateKey', () => {
     expect(epicUtils.generateKey(obj)).toBe('child-epic-3');
   });
 });
+
+describe('scrollToCurrentDay', () => {
+  it('scrolls current day indicator into view', () => {
+    const currentDayIndicator = document.createElement('div');
+    currentDayIndicator.classList.add('js-current-day-indicator');
+    document.body.appendChild(currentDayIndicator);
+
+    jest.spyOn(currentDayIndicator, 'scrollIntoView').mockImplementation();
+
+    epicUtils.scrollToCurrentDay(document.body);
+
+    expect(currentDayIndicator.scrollIntoView).toHaveBeenCalledWith({
+      block: 'nearest',
+      inline: 'center',
+    });
+  });
+});
+
+describe('transformFetchEpicFilterParams', () => {
+  it('should return congregated `not[]` params in a single key', () => {
+    const filterParams = {
+      'not[authorUsername]': 'foo',
+      'not[myReactionEmoji]': ':emoji:',
+      authorUsername: 'baz',
+    };
+
+    expect(epicUtils.transformFetchEpicFilterParams(filterParams)).toEqual({
+      not: {
+        authorUsername: 'foo',
+        myReactionEmoji: ':emoji:',
+      },
+      authorUsername: 'baz',
+    });
+  });
+
+  it('should return congregated `or[]` params in a single key', () => {
+    const filterParams = {
+      'or[labelName]': ['foo', 'bar'],
+      'or[authorUsername]': ['boo', 'baa'],
+      authorUsername: 'baz',
+    };
+
+    expect(epicUtils.transformFetchEpicFilterParams(filterParams)).toEqual({
+      or: {
+        labelName: ['foo', 'bar'],
+        authorUsername: ['boo', 'baa'],
+      },
+      authorUsername: 'baz',
+    });
+  });
+});

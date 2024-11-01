@@ -2,14 +2,15 @@
 
 class ElasticClusterReindexingCronWorker
   include ApplicationWorker
+  include Search::Worker
 
   data_consistency :always
   include CronjobQueue # rubocop:disable Scalability/CronWorkerContext
   include Gitlab::ExclusiveLeaseHelpers
+  prepend ::Geo::SkipSecondary
 
   sidekiq_options retry: false
 
-  feature_category :global_search
   urgency :throttled
   idempotent!
 
@@ -27,6 +28,6 @@ class ElasticClusterReindexingCronWorker
   private
 
   def service
-    Elastic::ClusterReindexingService.new
+    ::Search::Elastic::ClusterReindexingService.new
   end
 end

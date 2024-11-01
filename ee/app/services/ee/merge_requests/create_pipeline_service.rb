@@ -19,14 +19,17 @@ module EE
 
         result = ::MergeRequests::MergeabilityCheckService.new(merge_request).execute(recheck: true)
 
-        if result.success? && merge_request.mergeable_state?(skip_ci_check: true, skip_discussions_check: true)
+        if result.success?
           ref_payload = result.payload.fetch(:merge_ref_head)
 
-          ::Ci::CreatePipelineService.new(merge_request.target_project, current_user,
-                                          ref: merge_request.merge_ref_path,
-                                          checkout_sha: ref_payload[:commit_id],
-                                          target_sha: ref_payload[:target_id],
-                                          source_sha: ref_payload[:source_id])
+          ::Ci::CreatePipelineService
+            .new(merge_request.target_project, current_user,
+              ref: merge_request.merge_ref_path,
+              checkout_sha: ref_payload[:commit_id],
+              target_sha: ref_payload[:target_id],
+              source_sha: ref_payload[:source_id],
+              pipeline_creation_request: params[:pipeline_creation_request],
+              push_options: params[:push_options])
             .execute(:merge_request_event, merge_request: merge_request)
         else
           cannot_create_pipeline_error

@@ -1,10 +1,15 @@
 # frozen_string_literal: true
 
-shared_examples 'a model with a requirement issue association' do
+RSpec.shared_examples 'a model with a requirement issue association' do
   describe 'requirement issue association' do
-    subject { build(:requirement, requirement_issue: requirement_issue_arg) }
+    subject do
+      requirement = build(:work_item, :requirement, project: requirement_issue_arg.project).requirement
+      requirement.requirement_issue = requirement_issue_arg
 
-    let(:requirement_issue) { build(:requirement_issue) }
+      requirement
+    end
+
+    let(:requirement_issue) { build(:requirement) }
 
     context 'when the requirement issue is of type requirement' do
       let(:requirement_issue_arg) { requirement_issue }
@@ -31,7 +36,9 @@ shared_examples 'a model with a requirement issue association' do
           # simulate the issue type changing in the background, which will be allowed
           # the state is technically "invalid" (there are test reports associated with a non-requirement issue)
           # but we don't want to prevent updating other fields
-          requirement_issue.update_attribute(:issue_type, :incident)
+          requirement_issue.update_columns(
+            work_item_type_id: WorkItems::Type.default_by_type(:incident).id
+          )
         end
 
         specify do

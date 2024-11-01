@@ -1,36 +1,45 @@
 ---
 stage: none
 group: unassigned
-info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/engineering/ux/technical-writing/#assignments
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# Instance-level Kubernetes clusters
+# Instance Kubernetes clusters (certificate-based) (deprecated)
 
-> [Introduced](https://gitlab.com/gitlab-org/gitlab-foss/-/issues/39840) in GitLab 11.11.
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** Self-managed
 
-Similar to [project-level](../../project/clusters/index.md)
-and [group-level](../../group/clusters/index.md) Kubernetes clusters,
-instance-level Kubernetes clusters allow you to connect a Kubernetes cluster to
-the GitLab instance, which enables you to use the same cluster across multiple
-projects.
+WARNING:
+This feature was [deprecated](https://gitlab.com/groups/gitlab-org/configure/-/epics/8) in GitLab 14.5. To connect clusters to GitLab,
+use the [GitLab agent](../../clusters/agent/index.md).
 
-To view the instance level Kubernetes clusters:
+Similar to Kubernetes clusters for [projects](../../project/clusters/index.md)
+and [groups](../../group/clusters/index.md), instance Kubernetes clusters enable
+you to connect a Kubernetes cluster to the GitLab instance, and use the same cluster
+across multiple projects.
 
-1. On the top bar, select **Menu >** **{admin}** **Admin**.
-1. In the left sidebar, select **Kubernetes**.
+To view Kubernetes clusters for your instance:
+
+1. On the left sidebar, at the bottom, select **Admin**.
+1. Select **Kubernetes**.
 
 ## Cluster precedence
 
 GitLab tries to match clusters in the following order:
 
-- Project-level clusters.
-- Group-level clusters.
-- Instance-level clusters.
+- Project clusters.
+- Group clusters.
+- Instance clusters.
 
 To be selected, the cluster must be enabled and
-match the [environment selector](../../../ci/environments/index.md#scoping-environments-with-specs).
+match the [environment selector](../../../ci/environments/index.md#limit-the-environment-scope-of-a-cicd-variable).
 
-## Cluster environments **(PREMIUM)**
+## Cluster environments
+
+DETAILS:
+**Tier:** Premium, Ultimate
+**Offering:** GitLab.com, Self-managed, GitLab Dedicated
 
 For a consolidated view of which CI [environments](../../../ci/environments/index.md)
 are deployed to the Kubernetes cluster, see the documentation for
@@ -39,4 +48,4 @@ are deployed to the Kubernetes cluster, see the documentation for
 ## More information
 
 For information on integrating GitLab and Kubernetes, see
-[Kubernetes clusters](../../project/clusters/index.md).
+[Kubernetes clusters](../../infrastructure/clusters/index.md).

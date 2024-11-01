@@ -2,16 +2,18 @@
 
 require 'spec_helper'
 
-RSpec.describe 'API-Fuzzing.gitlab-ci.yml' do
+RSpec.describe 'API-Fuzzing.gitlab-ci.yml', feature_category: :continuous_integration do
+  include Ci::PipelineMessageHelpers
+
   subject(:template) { Gitlab::Template::GitlabCiYmlTemplate.find('API-Fuzzing') }
 
   specify { expect(template).not_to be_nil }
 
   describe 'the template file' do
-    let(:template_filename) { Rails.root.join("lib/gitlab/ci/templates/" + template.full_name) }
+    let(:template_filename) { Rails.root.join("lib/gitlab/ci/templates/#{template.full_name}") }
     let(:contents) { File.read(template_filename) }
-    let(:production_registry) { '${SECURE_ANALYZERS_PREFIX}/api-fuzzing:${FUZZAPI_VERSION}' }
-    let(:staging_registry) { '${SECURE_ANALYZERS_PREFIX}/api-fuzzing-src:${FUZZAPI_VERSION}' }
+    let(:production_registry) { 'FUZZAPI_IMAGE: api-security' }
+    let(:staging_registry) { 'FUZZAPI_IMAGE: api-fuzzing-src' }
 
     # Make sure future changes to the template use the production container registry.
     #
@@ -33,9 +35,9 @@ RSpec.describe 'API-Fuzzing.gitlab-ci.yml' do
 
     let(:default_branch) { 'master' }
     let(:pipeline_branch) { default_branch }
-    let(:user) { project.owner }
+    let(:user) { project.first_owner }
     let(:service) { Ci::CreatePipelineService.new(project, user, ref: pipeline_branch) }
-    let(:pipeline) { service.execute!(:push).payload }
+    let(:pipeline) { service.execute(:push).payload }
     let(:build_names) { pipeline.builds.pluck(:name) }
 
     context 'when no stages' do
@@ -85,7 +87,7 @@ RSpec.describe 'API-Fuzzing.gitlab-ci.yml' do
           allow(License).to receive(:current).and_return(license)
         end
 
-        context 'by default' do
+        context 'when default' do
           it 'includes a job' do
             expect(build_names).to match_array(%w[apifuzzer_fuzz])
           end
@@ -132,7 +134,38 @@ RSpec.describe 'API-Fuzzing.gitlab-ci.yml' do
           end
 
           it 'includes no jobs' do
-            expect { pipeline }.to raise_error(Ci::CreatePipelineService::CreateError)
+            expect(build_names).to be_empty
+            expect(pipeline.errors.full_messages).to match_array([
+              sanitize_message(Ci::Pipeline.rules_failure_message)
+            ])
+          end
+        end
+
+        context 'when CI_GITLAB_FIPS_MODE=false' do
+          let(:build_dast_api) { pipeline.builds.find_by(name: 'apifuzzer_fuzz') }
+          let(:build_variables) { build_dast_api.variables.pluck(:key, :value) }
+
+          before do
+            create(:ci_variable, project: project, key: 'CI_GITLAB_FIPS_MODE', value: 'false')
+            create(:ci_variable, project: project, key: 'FUZZAPI_HAR', value: 'testing.har')
+            create(:ci_variable, project: project, key: 'FUZZAPI_TARGET_URL', value: 'http://example.com')
+          end
+
+          it 'sets FUZZAPI_IMAGE_SUFFIX to ""' do
+            expect(build_variables).to be_include(['FUZZAPI_IMAGE_SUFFIX', ''])
+          end
+        end
+
+        context 'when CI_GITLAB_FIPS_MODE=true' do
+          let(:build_dast_api) { pipeline.builds.find_by(name: 'apifuzzer_fuzz') }
+          let(:build_variables) { build_dast_api.variables.pluck(:key, :value) }
+
+          before do
+            create(:ci_variable, project: project, key: 'CI_GITLAB_FIPS_MODE', value: 'true')
+          end
+
+          it 'sets FUZZAPI_IMAGE_SUFFIX to "-fips"' do
+            expect(build_variables).to be_include(['FUZZAPI_IMAGE_SUFFIX', '-fips'])
           end
         end
       end

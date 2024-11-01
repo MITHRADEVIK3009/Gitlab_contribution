@@ -1,26 +1,51 @@
 # frozen_string_literal: true
 
 module Resolvers
-  class IssuesResolver < BaseResolver
-    prepend IssueResolverArguments
+  class IssuesResolver < Issues::BaseResolver
+    extend ::Gitlab::Utils::Override
+    prepend ::Issues::LookAheadPreloads
+    include ::Issues::SortArguments
 
+    NON_FILTER_ARGUMENTS = %i[sort lookahead include_archived].freeze
+
+    argument :include_archived, GraphQL::Types::Boolean,
+      required: false,
+      default_value: false,
+      description: 'Whether to include issues from archived projects. Defaults to `false`.'
     argument :state, Types::IssuableStateEnum,
-              required: false,
-              description: 'Current state of this issue.'
-    argument :sort, Types::IssueSortEnum,
-              description: 'Sort issues by this criteria.',
-              required: false,
-              default_value: :created_desc
+      required: false,
+      description: 'Current state of the issue.',
+      prepare: ->(state, _ctx) {
+        return state unless state == 'locked'
+
+        raise Gitlab::Graphql::Errors::ArgumentError, Types::IssuableStateEnum::INVALID_LOCKED_MESSAGE
+      }
 
     type Types::IssueType.connection_type, null: true
 
-    NON_STABLE_CURSOR_SORTS = %i[priority_asc priority_desc
-                                 popularity_asc popularity_desc
-                                 label_priority_asc label_priority_desc
-                                 milestone_due_asc milestone_due_desc].freeze
+    before_connection_authorization do |nodes, current_user|
+      projects = nodes.map(&:project)
+      ::Preloaders::UserMaxAccessLevelInProjectsPreloader.new(projects, current_user).execute
+      ::Preloaders::GroupPolicyPreloader.new(projects.filter_map(&:group), current_user).execute
+      ActiveRecord::Associations::Preloader.new(records: projects, associations: project_associations).call
+    end
 
-    def continue_issue_resolve(parent, finder, **args)
-      issues = Gitlab::Graphql::Loaders::IssuableLoader.new(parent, finder).batching_find_all { |q| apply_lookahead(q) }
+    def self.project_associations
+      [:namespace]
+    end
+
+    def ready?(**args)
+      unless filter_provided?(args)
+        raise Gitlab::Graphql::Errors::ArgumentError, _('You must provide at least one filter argument for this query')
+      end
+
+      super
+    end
+
+    def resolve_with_lookahead(**args)
+      issues = apply_lookahead(
+        IssuesFinder.new(current_user, prepare_finder_params(args)).execute
+      )
 
       if non_stable_cursor_sort?(args[:sort])
         # Certain complex sorts are not supported by the stable cursor pagination yet.
@@ -33,27 +58,17 @@ module Resolvers
 
     private
 
-    def unconditional_includes
-      [
-        {
-          project: [:project_feature]
-        }
-      ]
+    override :prepare_finder_params
+    def prepare_finder_params(args)
+      super.tap do |prepared|
+        prepared[:non_archived] = !prepared.delete(:include_archived)
+      end
     end
 
-    def preloads
-      {
-        alert_management_alert: [:alert_management_alert],
-        labels: [:labels],
-        assignees: [:assignees],
-        timelogs: [:timelogs]
-      }
-    end
-
-    def non_stable_cursor_sort?(sort)
-      NON_STABLE_CURSOR_SORTS.include?(sort)
+    def filter_provided?(args)
+      args.except(*NON_FILTER_ARGUMENTS).values.any?(&:present?)
     end
   end
 end
 
-Resolvers::IssuesResolver.prepend_mod_with('Resolvers::IssuesResolver')
+Resolvers::IssuesResolver.prepend_mod

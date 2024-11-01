@@ -3,11 +3,27 @@
 class ApprovalProjectRule < ApplicationRecord
   include ApprovalRuleLike
   include Auditable
+  extend ::Gitlab::Utils::Override
+
+  UNSUPPORTED_SCANNER = 'cluster_image_scanning'
+  SUPPORTED_SCANNERS = (::EE::Enums::Ci::JobArtifact.security_report_file_types - [UNSUPPORTED_SCANNER]).freeze
+  DEFAULT_SEVERITIES = %w[unknown high critical].freeze
+  NEWLY_DETECTED_STATES = { NEWLY_DETECTED.to_sym => 0, NEW_NEEDS_TRIAGE.to_sym => 5, NEW_DISMISSED.to_sym => 6 }.freeze
+  APPROVAL_VULNERABILITY_STATES = ::Enums::Vulnerability.vulnerability_states.merge(NEWLY_DETECTED_STATES).freeze
+  APPROVAL_PROJECT_RULE_CREATION_EVENT = 'approval_project_rule_created'
 
   belongs_to :project
   has_and_belongs_to_many :protected_branches
   has_many :approval_merge_request_rule_sources
   has_many :approval_merge_request_rules, through: :approval_merge_request_rule_sources
+
+  # the associations below are needed
+  # to export approval rules correctly
+  has_many :approval_project_rules_users, class_name: 'ApprovalProjectRulesUser'
+  has_many :approval_project_rules_protected_branches, class_name: 'ApprovalProjectRulesProtectedBranch'
+
+  after_initialize :set_scanners_default_value
+  after_create_commit :audit_creation, :track_creation_event
 
   enum rule_type: {
     regular: 0,
@@ -16,19 +32,63 @@ class ApprovalProjectRule < ApplicationRecord
     any_approver: 3
   }
 
+  attribute :severity_levels, default: DEFAULT_SEVERITIES
+
+  scope :not_from_scan_result_policy, -> { where(report_type: nil).or(where.not(report_type: [:scan_finding, :license_scanning, :any_merge_request])) }
+  scope :report_approver_without_scan_finding, -> { report_approver.where.not(report_type: [:scan_finding, :license_scanning, :any_merge_request]) }
+  scope :for_all_branches, -> { where.missing(:protected_branches).where(applies_to_all_protected_branches: false) }
+  scope :for_all_protected_branches, -> { where.missing(:protected_branches).where(applies_to_all_protected_branches: true) }
+  scope :for_project, ->(project_id) { where(project_id: project_id) }
+  scope :with_unique_policies_for_protected_branch, ->(protected_branch) {
+    where(security_orchestration_policy_configuration_id: nil)
+      .or(where(id: joins(:protected_branches)
+                      .where(protected_branches: protected_branch)
+                      .group(:security_orchestration_policy_configuration_id, :orchestration_policy_idx)
+                      .select(arel_table[:id].minimum.as('id'))))
+  }
+
   alias_method :code_owner, :code_owner?
-  validate :validate_default_license_report_name, on: :update, if: :report_approver?
 
-  validates :name, uniqueness: { scope: [:project_id, :rule_type] }
+  validates :name, uniqueness: { scope: [:project_id, :rule_type] }, unless: :scan_finding?
+  validates :name, uniqueness: { scope: [:project_id, :rule_type, :security_orchestration_policy_configuration_id, :orchestration_policy_idx] }, if: :scan_finding?
+  validate :validate_security_report_approver_name
   validates :rule_type, uniqueness: { scope: :project_id, message: proc { _('any-approver for the project already exists') } }, if: :any_approver?
+  validates :scanners, if: :scanners_changed?, inclusion: { in: SUPPORTED_SCANNERS }
+  validates :vulnerabilities_allowed, numericality: { only_integer: true, greater_than_or_equal_to: 0 }
+  validates :severity_levels, inclusion: { in: ::Enums::Vulnerability.severity_levels.keys }
+  validates :vulnerability_states, inclusion: { in: APPROVAL_VULNERABILITY_STATES.keys }
+  validates :protected_branches, presence: true, if: -> { scan_finding? && !applies_to_all_protected_branches? }
 
-  validates :scanners, inclusion: { in: ::Ci::JobArtifact::SECURITY_REPORT_FILE_TYPES }
-  default_value_for :scanners, allows_nil: false, value: ::Ci::JobArtifact::SECURITY_REPORT_FILE_TYPES
+  delegate :vulnerability_attributes, to: :scan_result_policy_read, allow_nil: true
+
+  override :vulnerability_attribute_false_positive
+  def vulnerability_attribute_false_positive
+    vulnerability_attributes&.dig('false_positive')
+  end
+
+  override :vulnerability_attribute_fix_available
+  def vulnerability_attribute_fix_available
+    vulnerability_attributes&.dig('fix_available')
+  end
 
   def applies_to_branch?(branch)
-    return true if protected_branches.empty?
+    return !applies_to_all_protected_branches? if protected_branches.empty?
+
+    # Call `ProtectedBranch.matching` with `protected_branches` passed as `protected_refs`
+    # when `protected_branches` are already loaded to prevent executing SQL query per rule
+    # which can lead to N+1 issues.
+    #
+    # Without this, a SQL query per rule will be executed as `ProtectedRef.matching`
+    # will call `#all` on the relation even if it's already loaded.
+    return ProtectedBranch.matching(branch, protected_refs: protected_branches).any? if protected_branches.loaded?
 
     protected_branches.matching(branch).any?
+  end
+
+  def protected_branches
+    return project.all_protected_branches if applies_to_all_protected_branches?
+
+    super
   end
 
   def source_rule
@@ -40,32 +100,82 @@ class ApprovalProjectRule < ApplicationRecord
   end
 
   def apply_report_approver_rules_to(merge_request)
-    report_type = report_type_for(self)
-    rule = merge_request
-      .approval_rules
-      .report_approver
-      .find_or_initialize_by(report_type: report_type)
-    rule.update!(attributes_to_apply_for(report_type))
-    rule
+    ApplicationRecord.transaction do
+      rule = merge_request_report_approver_rule(merge_request)
+      rule_attributes = report_approver_attributes
+
+      yield(rule_attributes) if block_given?
+
+      rule.update!(rule_attributes)
+
+      next rule unless rule.scan_result_policy_id
+
+      Security::ScanResultPolicyViolation.upsert_all(
+        [merge_request_id: merge_request.id,
+         scan_result_policy_id: rule.scan_result_policy_id,
+         approval_policy_rule_id: rule.approval_policy_rule_id,
+         status: Security::ScanResultPolicyViolation.statuses[:running],
+         project_id: merge_request.project_id],
+        unique_by: %w[scan_result_policy_id merge_request_id])
+
+      rule
+    end
   end
 
   def audit_add(model)
     push_audit_event("Added #{model.class.name} #{model.name} to approval group on #{self.name} rule")
   end
 
+  def audit_creation
+    push_audit_event("Added approval rule with number of required approvals of #{approvals_required}")
+  end
+
   def audit_remove(model)
     push_audit_event("Removed #{model.class.name} #{model.name} from approval group on #{self.name} rule")
   end
 
-  private
+  def vulnerability_states_for_branch(branch = project.default_branch)
+    states = self.vulnerability_states.presence || DEFAULT_VULNERABILITY_STATUSES
 
-  def report_type_for(rule)
-    ApprovalProjectRule::REPORT_TYPES_BY_DEFAULT_NAME[rule.name]
+    if applies_to_branch?(branch)
+      states
+    else
+      states & NEWLY_DETECTED_STATUSES
+    end
   end
 
-  def attributes_to_apply_for(report_type)
+  # No scanners specified in a vulnerability approval rule means all scanners will be used.
+  # scan result policy approval rules require at least one scanner.
+  # We also want to prevent nil values from being assigned.
+  def scanners=(value)
+    super(Array.wrap(value))
+  end
+
+  # For initialization of merge request approval rules
+  def to_nested_attributes
+    {
+      name: name,
+      approval_project_rule_id: id,
+      user_ids: user_ids,
+      group_ids: group_ids,
+      approvals_required: approvals_required,
+      rule_type: rule_type
+    }
+  end
+
+  private
+
+  # There are NULL values in the database and we want to convert them to empty arrays.
+  def set_scanners_default_value
+    # `scanners` might not be included in all `select` queries
+    return unless has_attribute?(:scanners)
+
+    self.scanners ||= read_attribute(:scanners)
+  end
+
+  def report_approver_attributes
     attributes
-      .slice('approvals_required', 'name')
+      .slice('approvals_required', 'name', 'orchestration_policy_idx', 'scanners', 'severity_levels', 'vulnerability_states', 'vulnerabilities_allowed', 'security_orchestration_policy_configuration_id', 'scan_result_policy_id', 'approval_policy_rule_id')
       .merge(
         users: users,
         groups: groups,
@@ -75,10 +185,42 @@ class ApprovalProjectRule < ApplicationRecord
       )
   end
 
-  def validate_default_license_report_name
-    return unless name_changed?
-    return unless name_was == ApprovalRuleLike::DEFAULT_NAME_FOR_LICENSE_REPORT
+  def merge_request_report_approver_rule(merge_request)
+    if scan_finding? || license_scanning? || any_merge_request?
+      merge_request
+        .approval_rules
+        .report_approver
+        .joins(:approval_merge_request_rule_source)
+        .where(approval_merge_request_rule_source: { approval_project_rule_id: self.id })
+        .first_or_initialize
+    else
+      merge_request
+        .approval_rules
+        .report_approver
+        .find_or_initialize_by(report_type: report_type)
+    end
+  end
 
-    errors.add(:name, _("cannot be modified"))
+  def validate_security_report_approver_name
+    [
+      [DEFAULT_NAME_FOR_COVERAGE, 'code_coverage']
+    ].each do |report|
+      name_type = { name: report[0], type: report[1] }
+
+      validate_name_type(name_type)
+    end
+  end
+
+  def validate_name_type(name_type)
+    if name != name_type[:name] && report_type == name_type[:type]
+      errors.add(:report_type, _("%{type} only supports %{name} name") % name_type)
+
+    elsif name == name_type[:name] && report_type != name_type[:type]
+      errors.add(:name, _("%{name} is reserved for %{type} report type") % name_type)
+    end
+  end
+
+  def track_creation_event
+    Gitlab::UsageDataCounters::HLLRedisCounter.track_event(APPROVAL_PROJECT_RULE_CREATION_EVENT, values: self.id)
   end
 end

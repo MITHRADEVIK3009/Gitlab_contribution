@@ -42,7 +42,7 @@ RSpec.describe Emails::Requirements do
   end
 
   describe '#requirements_csv_email' do
-    let_it_be(:requirements) { create_list(:requirement, 10) }
+    let_it_be(:requirements) { create_list(:work_item, 10, :requirement) }
     let(:export_status) do
       {
         rows_expected: 10,
@@ -53,7 +53,7 @@ RSpec.describe Emails::Requirements do
 
     let_it_be(:csv_data) do
       RequirementsManagement::ExportCsvService
-        .new(RequirementsManagement::Requirement.all, project).csv_data
+        .new(WorkItem.all, project).csv_data
     end
 
     subject { Notify.requirements_csv_email(user, project, csv_data, export_status) }
@@ -72,7 +72,7 @@ RSpec.describe Emails::Requirements do
         }
       end
 
-      specify { expect(subject).to have_content('This attachment has been truncated to avoid exceeding the maximum allowed attachment size of 15 MB.') }
+      specify { expect(subject).to have_content('This attachment has been truncated to avoid exceeding the maximum allowed attachment size of 15 MiB.') }
     end
   end
 end

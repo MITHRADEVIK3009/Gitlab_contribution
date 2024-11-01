@@ -1,5 +1,21 @@
+import mockQueryResponse from 'test_fixtures/graphql/oncall_schedules/graphql/queries/get_oncall_schedules_with_rotations_shifts.query.graphql.json';
 import invalidUrl from '~/lib/utils/invalid_url';
-import mockRotations from './mock_rotation.json';
+
+const {
+  data: {
+    project: {
+      incidentManagementOncallSchedules: {
+        nodes: [
+          {
+            rotations: { nodes: mockRotations },
+          },
+        ],
+      },
+    },
+  },
+} = mockQueryResponse;
+
+export { mockRotations };
 
 export const scheduleIid = '37';
 
@@ -24,17 +40,45 @@ export const participants = [
 
 export const errorMsg = 'Something went wrong';
 
+const oncallScheduleInput = {
+  __typename: 'IncidentManagementOncallSchedule',
+  iid: '37',
+  name: 'Test schedule',
+  description: 'Description 1 lives here',
+  timezone: 'Pacific/Honolulu',
+  rotations: {
+    nodes: [],
+  },
+};
+
 export const getOncallSchedulesQueryResponse = {
   data: {
     project: {
+      id: 'project-1',
       incidentManagementOncallSchedules: {
         nodes: [
           {
-            __typename: 'IncidentManagementOncallSchedule',
-            iid: '37',
+            ...oncallScheduleInput,
             name: 'Test schedule from query',
-            description: 'Description 1 lives here',
-            timezone: 'Pacific/Honolulu',
+            timezone: 'America/Los_Angeles',
+            rotations: { nodes: [{ id: 'gid://gitlab/IncidentManagement::OncallRotation/2' }] },
+          },
+        ],
+      },
+    },
+  },
+};
+
+export const getOncallSchedulesQueryResponseWithRotations = {
+  data: {
+    project: {
+      id: 'project-1',
+      incidentManagementOncallSchedules: {
+        nodes: [
+          {
+            ...oncallScheduleInput,
+            name: 'Test schedule from query',
+            timezone: 'America/Los_Angeles',
             rotations: { nodes: mockRotations },
           },
         ],
@@ -47,16 +91,7 @@ export const destroyScheduleResponse = {
   data: {
     oncallScheduleDestroy: {
       errors: [],
-      oncallSchedule: {
-        __typename: 'IncidentManagementOncallSchedule',
-        iid: '37',
-        name: 'Test schedule',
-        description: 'Description 1 lives here',
-        timezone: 'Pacific/Honolulu',
-        rotations: {
-          nodes: [],
-        },
-      },
+      oncallSchedule: oncallScheduleInput,
     },
   },
 };
@@ -65,16 +100,7 @@ export const destroyScheduleResponseWithErrors = {
   data: {
     oncallScheduleDestroy: {
       errors: ['Houston, we have a problem'],
-      oncallSchedule: {
-        __typename: 'IncidentManagementOncallSchedule',
-        iid: '37',
-        name: 'Test schedule',
-        description: 'Description 1 lives here',
-        timezone: 'Pacific/Honolulu',
-        rotations: {
-          nodes: [],
-        },
-      },
+      oncallSchedule: oncallScheduleInput,
     },
   },
 };
@@ -84,12 +110,30 @@ export const updateScheduleResponse = {
     oncallScheduleUpdate: {
       errors: [],
       oncallSchedule: {
-        __typename: 'IncidentManagementOncallSchedule',
-        iid: '37',
+        ...oncallScheduleInput,
         name: 'Test schedule 2',
         description: 'Description 2 lives here',
-        timezone: 'Pacific/Honolulu',
         rotations: { nodes: [mockRotations] },
+      },
+    },
+  },
+};
+
+export const createScheduleResponse = {
+  data: {
+    oncallScheduleCreate: {
+      errors: [],
+      oncallSchedule: oncallScheduleInput,
+    },
+  },
+};
+
+export const createScheduleResponseWithErrors = {
+  data: {
+    oncallScheduleCreate: {
+      errors: ['Houston, we have a problem'],
+      oncallSchedule: {
+        ...oncallScheduleInput,
       },
     },
   },
@@ -100,12 +144,10 @@ export const updateScheduleResponseWithErrors = {
     oncallScheduleUpdate: {
       errors: ['Houston, we have a problem'],
       oncallSchedule: {
-        __typename: 'IncidentManagementOncallSchedule',
-        iid: '37',
+        ...oncallScheduleInput,
         name: 'Test schedule 2',
         description: 'Description 2 lives here',
-        timezone: 'Pacific/Honolulu',
-        rotations: { nodes: [mockRotations] },
+        rotations: { nodes: [{ id: 'gid://gitlab/IncidentManagement::OncallRotation/2' }] },
       },
     },
   },
@@ -149,6 +191,7 @@ export const createRotationResponse = {
         participants: {
           nodes: [
             {
+              id: '50',
               user: {
                 id: 'gid://gitlab/User/50',
                 username: 'project_1_bot3',
@@ -188,6 +231,7 @@ export const createRotationResponseWithErrors = {
         participants: {
           nodes: [
             {
+              id: '50',
               user: {
                 id: 'gid://gitlab/User/50',
                 username: 'project_1_bot3',

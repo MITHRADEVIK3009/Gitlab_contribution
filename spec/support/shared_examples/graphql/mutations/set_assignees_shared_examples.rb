@@ -3,9 +3,13 @@
 require 'spec_helper'
 
 RSpec.shared_examples 'an assignable resource' do
-  let_it_be(:user) { create(:user) }
+  include GraphqlHelpers
 
-  subject(:mutation) { described_class.new(object: nil, context: { current_user: user }, field: nil) }
+  let_it_be(:user) { create(:user) }
+  let(:query) { GraphQL::Query.new(empty_schema, document: nil, context: {}, variables: {}) }
+  let(:context) { GraphQL::Query::Context.new(query: query, values: { current_user: user }) }
+
+  subject(:mutation) { described_class.new(object: nil, context: context, field: nil) }
 
   describe '#resolve' do
     let_it_be(:assignee) { create(:user) }
@@ -16,10 +20,12 @@ RSpec.shared_examples 'an assignable resource' do
     let(:mode) { described_class.arguments['operationMode'].default_value }
 
     subject do
-      mutation.resolve(project_path: resource.project.full_path,
-                       iid: resource.iid,
-                       operation_mode: mode,
-                       assignee_usernames: assignee_usernames)
+      mutation.resolve(
+        project_path: resource.project.full_path,
+        iid: resource.iid,
+        operation_mode: mode,
+        assignee_usernames: assignee_usernames
+      )
     end
 
     it 'raises an error if the resource is not accessible to the user' do

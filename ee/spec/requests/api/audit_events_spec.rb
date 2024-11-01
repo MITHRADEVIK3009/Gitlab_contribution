@@ -2,17 +2,17 @@
 
 require 'spec_helper'
 
-RSpec.describe API::AuditEvents do
+RSpec.describe API::AuditEvents, :aggregate_failures, feature_category: :audit_events do
   describe 'Unique usage tracking', :clean_gitlab_redis_shared_state do
     let_it_be(:current_user) { create(:admin) }
     let_it_be(:group) { create(:group, owner_id: current_user) }
     let_it_be(:project) { create(:project) }
 
     before do
-      project.add_user(current_user, :maintainer)
+      project.add_member(current_user, :maintainer)
     end
 
-    context 'after calling all audit_events APIs as a single licensed user' do
+    context 'after calling all audit_events APIs as a single licensed user', :enable_admin_mode do
       before do
         stub_licensed_features(admin_audit_log: true)
       end
@@ -28,7 +28,9 @@ RSpec.describe API::AuditEvents do
       it 'tracks 3 separate events' do
         expect(Gitlab::UsageDataCounters::HLLRedisCounter).to receive(:track_event).exactly(3).times
                                                                   .with('a_compliance_audit_events_api', values: current_user.id)
-
+        # user activity tracking is also recorded
+        expect(Gitlab::UsageDataCounters::HLLRedisCounter).to receive(:track_event)
+                                                                  .with('unique_active_user', values: current_user.id)
         subject
       end
 
@@ -52,11 +54,11 @@ RSpec.describe API::AuditEvents do
     end
 
     context 'when authenticated, as an admin' do
-      let(:admin) { create(:admin) }
+      let_it_be(:admin) { create(:admin) }
 
       context 'audit events feature is not available' do
         it_behaves_like '403 response' do
-          let(:request) { get api(url, admin) }
+          let(:request) { get api(url, admin, admin_mode: true) }
         end
       end
 
@@ -69,8 +71,12 @@ RSpec.describe API::AuditEvents do
           stub_licensed_features(admin_audit_log: true)
         end
 
+        it_behaves_like 'GET request permissions for admin mode' do
+          let(:path) { url }
+        end
+
         it 'returns 200 response' do
-          get api(url, admin)
+          get api(url, admin, admin_mode: true)
 
           expect(response).to have_gitlab_http_status(:ok)
         end
@@ -78,7 +84,7 @@ RSpec.describe API::AuditEvents do
         it 'includes the correct pagination headers' do
           audit_events_counts = AuditEvent.count
 
-          get api(url, admin)
+          get api(url, admin, admin_mode: true)
 
           expect(response).to include_pagination_headers
           expect(response.headers['X-Total']).to eq(audit_events_counts.to_s)
@@ -86,24 +92,41 @@ RSpec.describe API::AuditEvents do
         end
 
         context 'parameters' do
+          it_behaves_like 'an endpoint with keyset pagination' do
+            let(:first_record) { group_audit_event }
+            let(:second_record) { project_audit_event }
+            let(:api_call) { api(url, admin, admin_mode: true) }
+          end
+
           context 'entity_type parameter' do
             it "returns audit events of the provided entity type" do
-              get api(url, admin), params: { entity_type: 'User' }
+              get api(url, admin, admin_mode: true), params: { entity_type: 'User' }
 
               expect(json_response.size).to eq 1
               expect(json_response.first["id"]).to eq(user_audit_event.id)
+            end
+
+            context 'when entity_type is Gitlab::Audit::InstanceScope' do
+              let_it_be(:instance_audit_event) { create(:instance_audit_event) }
+
+              it 'returns audit events of instance entity_type' do
+                get api(url, admin, admin_mode: true), params: { entity_type: 'Gitlab::Audit::InstanceScope' }
+
+                expect(json_response.size).to eq 1
+                expect(json_response.first["id"]).to eq(instance_audit_event.id)
+              end
             end
           end
 
           context 'entity_id parameter' do
             context 'requires entity_type parameter to be present' do
               it_behaves_like '400 response' do
-                let(:request) { get api(url, admin), params: { entity_id: 1 } }
+                let(:request) { get api(url, admin, admin_mode: true), params: { entity_id: 1 } }
               end
             end
 
             it 'returns audit_events of the provided entity id' do
-              get api(url, admin), params: { entity_type: 'User', entity_id: user_audit_event.entity_id }
+              get api(url, admin, admin_mode: true), params: { entity_type: 'User', entity_id: user_audit_event.entity_id }
 
               expect(json_response.size).to eq 1
               expect(json_response.first["id"]).to eq(user_audit_event.id)
@@ -114,7 +137,7 @@ RSpec.describe API::AuditEvents do
             it "returns audit events created before the given parameter" do
               created_before = '2000-01-20T00:00:00.060Z'
 
-              get api(url, admin), params: { created_before: created_before }
+              get api(url, admin, admin_mode: true), params: { created_before: created_before }
 
               expect(json_response.size).to eq 3
               expect(json_response.first["id"]).to eq(group_audit_event.id)
@@ -126,7 +149,7 @@ RSpec.describe API::AuditEvents do
             it "returns audit events created after the given parameter" do
               created_after = '2000-01-12T00:00:00.060Z'
 
-              get api(url, admin), params: { created_after: created_after }
+              get api(url, admin, admin_mode: true), params: { created_after: created_after }
 
               expect(json_response.size).to eq 2
               expect(json_response.first["id"]).to eq(group_audit_event.id)
@@ -137,7 +160,7 @@ RSpec.describe API::AuditEvents do
 
         context 'attributes' do
           it 'exposes the right attributes' do
-            get api(url, admin), params: { entity_type: 'User' }
+            get api(url, admin, admin_mode: true), params: { entity_type: 'User' }
 
             response = json_response.first
             details = response['details']
@@ -172,7 +195,7 @@ RSpec.describe API::AuditEvents do
 
       context 'audit events feature is not available' do
         it_behaves_like '403 response' do
-          let(:request) { get api(url, admin) }
+          let(:request) { get api(url, admin, admin_mode: true) }
         end
       end
 
@@ -181,16 +204,20 @@ RSpec.describe API::AuditEvents do
           stub_licensed_features(admin_audit_log: true)
         end
 
+        it_behaves_like 'GET request permissions for admin mode' do
+          let(:path) { url }
+        end
+
         context 'audit event exists' do
           it 'returns 200 response' do
-            get api(url, admin)
+            get api(url, admin, admin_mode: true)
 
             expect(response).to have_gitlab_http_status(:ok)
           end
 
           context 'attributes' do
             it 'exposes the right attributes' do
-              get api(url, admin)
+              get api(url, admin, admin_mode: true)
               details = json_response['details']
 
               expect(json_response["id"]).to eq(user_audit_event.id)
@@ -206,7 +233,7 @@ RSpec.describe API::AuditEvents do
         context 'audit event does not exist' do
           it_behaves_like '404 response' do
             let(:url) { "/audit_events/10001" }
-            let(:request) { get api(url, admin) }
+            let(:request) { get api(url, admin, admin_mode: true) }
           end
         end
       end

@@ -6,18 +6,22 @@ module AutoMerge
     include MergeRequests::AssignsMergeParams
 
     def execute(merge_request)
-      ActiveRecord::Base.transaction do
+      ApplicationRecord.transaction do
         register_auto_merge_parameters!(merge_request)
         yield if block_given?
       end
 
       notify(merge_request)
-      AutoMergeProcessWorker.perform_async(merge_request.id)
+      AutoMergeProcessWorker.perform_async({ 'merge_request_id' => merge_request.id })
 
       strategy.to_sym
     rescue StandardError => e
       track_exception(e, merge_request)
       :failed
+    end
+
+    def process(_)
+      raise NotImplementedError
     end
 
     def update(merge_request)
@@ -29,7 +33,7 @@ module AutoMerge
     end
 
     def cancel(merge_request)
-      ActiveRecord::Base.transaction do
+      ApplicationRecord.transaction do
         clear_auto_merge_parameters!(merge_request)
         yield if block_given?
       end
@@ -41,7 +45,7 @@ module AutoMerge
     end
 
     def abort(merge_request, reason)
-      ActiveRecord::Base.transaction do
+      ApplicationRecord.transaction do
         clear_auto_merge_parameters!(merge_request)
         yield if block_given?
       end
@@ -55,31 +59,22 @@ module AutoMerge
     def available_for?(merge_request)
       strong_memoize("available_for_#{merge_request.id}") do
         merge_request.can_be_merged_by?(current_user) &&
-          merge_request.mergeable_state?(skip_ci_check: true) &&
+          merge_request.mergeability_checks_pass?(**skippable_available_for_checks(merge_request)) &&
           yield
       end
     end
 
-    ##
-    # NOTE: This method is to be removed when `disallow_to_create_merge_request_pipelines_in_target_project`
-    # feature flag is removed.
-    def self.can_add_to_merge_train?(merge_request)
-      if Gitlab::Ci::Features.disallow_to_create_merge_request_pipelines_in_target_project?(merge_request.target_project)
-        merge_request.for_same_project?
-      else
-        true
-      end
-    end
-
-    def can_add_to_merge_train?(merge_request)
-      self.class.can_add_to_merge_train?(merge_request)
-    end
-
     private
 
-    # Overridden in child classes
-    def notify(merge_request)
+    def skippable_available_for_checks(merge_request)
+      merge_request.skipped_mergeable_checks(
+        auto_merge_requested: true,
+        auto_merge_strategy: strategy
+      )
     end
+
+    # Overridden in child classes
+    def notify(merge_request); end
 
     def strategy
       strong_memoize(:strategy) do
@@ -98,18 +93,27 @@ module AutoMerge
       merge_request.auto_merge_enabled = false
       merge_request.merge_user = nil
 
-      merge_request.merge_params&.except!(
-        'should_remove_source_branch',
-        'commit_message',
-        'squash_commit_message',
-        'auto_merge_strategy'
-      )
+      merge_request.merge_params&.except!(*clearable_auto_merge_parameters)
 
       merge_request.save!
     end
 
+    # Overridden in EE child classes
+    def clearable_auto_merge_parameters
+      %w[
+        should_remove_source_branch
+        commit_message
+        squash_commit_message
+        auto_merge_strategy
+      ]
+    end
+
     def track_exception(error, merge_request)
       Gitlab::ErrorTracking.track_exception(error, merge_request_id: merge_request&.id)
+    end
+
+    def logger
+      @logger ||= Gitlab::AppLogger
     end
   end
 end

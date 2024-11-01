@@ -2,12 +2,12 @@
 
 require 'spec_helper'
 
-RSpec.describe Releases::UpdateService do
+RSpec.describe Releases::UpdateService, feature_category: :release_orchestration do
   let(:group) { create(:group) }
   let(:project) { create(:project, :repository, group: group) }
   let(:user) { create(:user) }
   let(:params) { { tag: tag_name } }
-  let!(:release) { create(:release, project: project) }
+  let!(:release) { create(:release, project: project, tag: tag_name) }
   let(:tag_name) { 'v1.1.0' }
   let(:service) { described_class.new(project, user, params_with_milestones) }
 
@@ -106,6 +106,35 @@ RSpec.describe Releases::UpdateService do
 
           expect(release.milestones).to match_array([])
         end
+      end
+    end
+  end
+
+  describe 'audit events' do
+    include_examples 'audit event logging' do
+      let(:operation) { service.execute }
+      let(:params_with_milestones) { params.merge({ name: "Updated name" }) }
+      let(:event_type) { 'release_updated' }
+      let(:licensed_features_to_stub) { { group_milestone_project_releases: true } }
+      # rubocop:disable RSpec/AnyInstanceOf -- It's not the next instance
+      let(:fail_condition!) { allow_any_instance_of(Release).to receive(:update).and_return(false) }
+      # rubocop:enable RSpec/AnyInstanceOf
+
+      let(:attributes) do
+        {
+          author_id: user.id,
+          entity_id: project.id,
+          entity_type: 'Project',
+          details: {
+            author_name: user.name,
+            author_class: 'User',
+            event_name: "release_updated",
+            target_id: release.id,
+            target_type: 'Release',
+            target_details: "Updated name",
+            custom_message: "Updated release #{release.tag}"
+          }
+        }
       end
     end
   end

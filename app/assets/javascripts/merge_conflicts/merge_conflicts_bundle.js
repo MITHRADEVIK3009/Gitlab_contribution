@@ -1,17 +1,13 @@
 import Vue from 'vue';
-import initIssuableSidebar from '../init_issuable_sidebar';
+import { initIssuableSidebar } from '~/issuable';
 import MergeConflictsResolverApp from './merge_conflict_resolver_app.vue';
 import { createStore } from './store';
 
 export default function initMergeConflicts() {
   const conflictsEl = document.querySelector('#conflicts');
 
-  const {
-    sourceBranchPath,
-    mergeRequestPath,
-    conflictsPath,
-    resolveConflictsPath,
-  } = conflictsEl.dataset;
+  const { sourceBranchPath, mergeRequestPath, conflictsPath, resolveConflictsPath } =
+    conflictsEl.dataset;
 
   initIssuableSidebar();
 

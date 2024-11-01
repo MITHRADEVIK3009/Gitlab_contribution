@@ -1,9 +1,9 @@
 # frozen_string_literal: true
 
 module ApprovalRules
-  class BaseService < ::BaseService
+  class BaseService < BaseContainerService
     def execute
-      return error(['Prohibited'], 403) unless can_edit?
+      return ServiceResponse.error(message: %w[Prohibited], reason: :access_denied) unless can_edit?
 
       action
     end
@@ -17,11 +17,25 @@ module ApprovalRules
     attr_reader :rule
 
     def can_edit?
-      can?(current_user, :edit_approval_rule, rule)
+      skip_authorization || can?(current_user, policy_action, rule)
     end
 
-    def success(*args, &blk)
-      super.tap { |hsh| hsh[:rule] = rule }
+    def policy_action
+      return :edit_group_approval_rule if group_container?
+
+      :edit_approval_rule
+    end
+
+    def skip_authorization
+      @skip_authorization ||= params&.delete(:skip_authorization)
+    end
+
+    def success
+      ServiceResponse.success(payload: { rule: rule })
+    end
+
+    def error
+      ServiceResponse.error(message: rule.errors.messages, payload: { rule: rule })
     end
 
     def merge_request_activity_counter

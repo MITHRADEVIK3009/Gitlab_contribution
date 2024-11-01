@@ -7,19 +7,45 @@ import {
   GlSprintf,
   GlTooltip,
   GlTooltipDirective,
-  GlSafeHtmlDirective,
+  GlButton,
 } from '@gitlab/ui';
-import mrWidgetPipelineMixin from 'ee_else_ce/vue_merge_request_widget/mixins/mr_widget_pipeline';
+import SafeHtml from '~/vue_shared/directives/safe_html';
 import { s__, n__ } from '~/locale';
-import PipelineMiniGraph from '~/pipelines/components/pipelines_list/pipeline_mini_graph.vue';
-import PipelineArtifacts from '~/pipelines/components/pipelines_list/pipelines_artifacts.vue';
-import CiIcon from '~/vue_shared/components/ci_icon.vue';
+import CiIcon from '~/vue_shared/components/ci_icon/ci_icon.vue';
+import { keepLatestDownstreamPipelines } from '~/ci/pipeline_details/utils/parsing_utils';
+import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import LegacyPipelineMiniGraph from '~/ci/pipeline_mini_graph/legacy_pipeline_mini_graph/legacy_pipeline_mini_graph.vue';
+import PipelineArtifacts from '~/ci/pipelines_page/components/pipelines_artifacts.vue';
+import PipelineMiniGraph from '~/ci/pipeline_mini_graph/pipeline_mini_graph.vue';
 import TimeAgoTooltip from '~/vue_shared/components/time_ago_tooltip.vue';
-import TooltipOnTruncate from '~/vue_shared/components/tooltip_on_truncate.vue';
-import { MT_MERGE_STRATEGY } from '../constants';
+import TooltipOnTruncate from '~/vue_shared/components/tooltip_on_truncate/tooltip_on_truncate.vue';
+import HelpPopover from '~/vue_shared/components/help_popover.vue';
+import mergeRequestEventTypeQuery from '../queries/merge_request_event_type.query.graphql';
+import runPipelineMixin from '../mixins/run_pipeline';
+import {
+  PIPELINE_EVENT_TYPE_MERGE_REQUEST,
+  PIPELINE_EVENT_TYPE_MERGE_TRAIN,
+  PIPELINE_EVENT_TYPE_MERGED_RESULT,
+  PIPELINE_EVENT_TYPE_MAP,
+} from '../constants';
 
 export default {
   name: 'MRWidgetPipeline',
+  apollo: {
+    mergeRequestEventType: {
+      query: mergeRequestEventTypeQuery,
+      variables() {
+        return {
+          projectPath: this.targetProjectFullPath,
+          iid: `${this.iid}`,
+        };
+      },
+      skip() {
+        return !this.retargeted;
+      },
+      update: (d) => d.project?.mergeRequest?.pipelines?.nodes?.[0]?.mergeRequestEventType,
+    },
+  },
   components: {
     CiIcon,
     GlLink,
@@ -27,18 +53,19 @@ export default {
     GlIcon,
     GlSprintf,
     GlTooltip,
+    GlButton,
+    LegacyPipelineMiniGraph,
     PipelineArtifacts,
     PipelineMiniGraph,
     TimeAgoTooltip,
     TooltipOnTruncate,
-    LinkedPipelinesMiniList: () =>
-      import('ee_component/vue_shared/components/linked_pipelines_mini_list.vue'),
+    HelpPopover,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
-    SafeHtml: GlSafeHtmlDirective,
+    SafeHtml,
   },
-  mixins: [mrWidgetPipelineMixin],
+  mixins: [runPipelineMixin, glFeatureFlagsMixin()],
   props: {
     pipeline: {
       type: Object,
@@ -47,6 +74,14 @@ export default {
     pipelineCoverageDelta: {
       type: String,
       required: false,
+    },
+    pipelineEtag: {
+      type: String,
+      required: false,
+    },
+    pipelineMiniGraphVariables: {
+      type: Object,
+      required: true,
     },
     buildsWithCoverage: {
       type: Array,
@@ -88,8 +123,27 @@ export default {
       required: false,
       default: '',
     },
+    retargeted: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
+    targetProjectFullPath: {
+      type: String,
+      required: true,
+    },
+  },
+  data() {
+    return {
+      isCreatingPipeline: false,
+      mergeRequestEventType: null,
+    };
   },
   computed: {
+    downstreamPipelines() {
+      const downstream = this.pipeline.triggered;
+      return keepLatestDownstreamPipelines(downstream);
+    },
     hasPipeline() {
       return this.pipeline && Object.keys(this.pipeline).length > 0;
     },
@@ -97,15 +151,22 @@ export default {
       return this.hasPipeline && !this.ciStatus;
     },
     status() {
-      return this.pipeline.details && this.pipeline.details.status
-        ? this.pipeline.details.status
-        : {};
+      return this.pipeline?.details?.status || {};
+    },
+    artifacts() {
+      return this.pipeline?.details?.artifacts;
+    },
+    hasArtifacts() {
+      return Boolean(this.pipeline?.details?.artifacts?.length);
     },
     hasStages() {
       return this.pipeline?.details?.stages?.length > 0;
     },
     hasCommitInfo() {
       return this.pipeline.commit && Object.keys(this.pipeline.commit).length > 0;
+    },
+    isGraphQLPipelineMiniGraph() {
+      return this.glFeatures.ciGraphqlPipelineMiniGraph;
     },
     isMergeRequestPipeline() {
       return Boolean(this.pipeline.flags && this.pipeline.flags.merge_request_pipeline);
@@ -119,10 +180,10 @@ export default {
     coverageDeltaClass() {
       const delta = this.pipelineCoverageDelta;
       if (delta && parseFloat(delta) > 0) {
-        return 'text-success';
+        return 'gl-text-success';
       }
       if (delta && parseFloat(delta) < 0) {
-        return 'text-danger';
+        return 'gl-text-danger';
       }
       return '';
     },
@@ -147,7 +208,19 @@ export default {
       );
     },
     isMergeTrain() {
-      return this.mergeStrategy === MT_MERGE_STRATEGY;
+      return Boolean(this.pipeline.flags?.merge_train_pipeline);
+    },
+    showPipelineTypeHelpPopover() {
+      return [
+        PIPELINE_EVENT_TYPE_MERGE_TRAIN,
+        PIPELINE_EVENT_TYPE_MERGED_RESULT,
+        PIPELINE_EVENT_TYPE_MERGE_REQUEST,
+      ].includes(this.pipeline?.details?.event_type_name);
+    },
+    pipelineTypeHelpPopoverOptions() {
+      const eventTypeName = this.pipeline?.details?.event_type_name;
+
+      return PIPELINE_EVENT_TYPE_MAP[eventTypeName] || { title: '', content: '' };
     },
   },
   errorText: s__(
@@ -160,7 +233,7 @@ export default {
   <div class="ci-widget media">
     <template v-if="hasCIError">
       <gl-icon name="status_failed" class="gl-text-red-500" :size="24" />
-      <p class="gl-flex-grow-1 gl-ml-5 gl-mb-0" data-testid="ci-error-message">
+      <p class="gl-mb-0 gl-ml-5 gl-grow" data-testid="ci-error-message">
         <gl-sprintf :message="$options.errorText">
           <template #link="{ content }">
             <gl-link :href="mrTroubleshootingDocsPath">{{ content }}</gl-link>
@@ -168,75 +241,127 @@ export default {
         </gl-sprintf>
       </p>
     </template>
-    <template v-else-if="!hasPipeline">
-      <gl-loading-icon size="md" />
-      <p
-        class="gl-flex-grow-1 gl-display-flex gl-ml-3 gl-mb-0"
-        data-testid="monitoring-pipeline-message"
+    <template v-else-if="retargeted">
+      <gl-icon name="status_canceled" class="gl-mr-3 gl-self-center" />
+      <p class="text-muted gl-mb-0 gl-ml-3 gl-flex gl-grow" data-testid="retargeted-message">
+        {{
+          __(
+            'You should run a new pipeline, because the target branch has changed for this merge request.',
+          )
+        }}
+      </p>
+      <gl-button
+        v-if="mergeRequestEventType"
+        category="tertiary"
+        variant="confirm"
+        size="small"
+        :loading="isCreatingPipeline"
+        data-testid="run-pipeline-button"
+        @click="runPipeline"
       >
+        {{ __('Run pipeline') }}
+      </gl-button>
+    </template>
+    <template v-else-if="!hasPipeline">
+      <gl-loading-icon size="sm" />
+      <p class="gl-mb-0 gl-ml-3 gl-flex gl-grow" data-testid="monitoring-pipeline-message">
         {{ $options.monitoringPipelineText }}
         <gl-link
           v-gl-tooltip
           :href="ciTroubleshootingDocsPath"
           target="_blank"
-          :title="__('About this feature')"
-          class="gl-display-flex gl-align-items-center gl-ml-2"
+          :title="__('Get more information about troubleshooting pipelines')"
+          class="gl-ml-2 gl-flex gl-items-center"
         >
           <gl-icon
-            name="question"
+            name="question-o"
             :aria-label="__('Link to go to GitLab pipeline documentation')"
           />
         </gl-link>
       </p>
     </template>
     <template v-else-if="hasPipeline">
-      <a :href="status.details_path" class="gl-align-self-center gl-mr-3">
-        <ci-icon :status="status" :size="24" />
-      </a>
-      <div class="ci-widget-container d-flex">
+      <ci-icon :status="status" class="gl-mr-3 gl-mt-2 gl-self-start" />
+      <div class="ci-widget-container gl-flex">
         <div class="ci-widget-content">
           <div class="media-body">
             <div
-              class="gl-font-weight-bold"
               data-testid="pipeline-info-container"
-              data-qa-selector="merge_request_pipeline_info_content"
+              class="gl-flex gl-flex-wrap gl-items-center gl-justify-between"
             >
-              {{ pipeline.details.name }}
-              <gl-link
-                :href="pipeline.path"
-                class="pipeline-id gl-font-weight-normal pipeline-number"
-                data-testid="pipeline-id"
-                data-qa-selector="pipeline_link"
-                >#{{ pipeline.id }}</gl-link
+              <p
+                class="mr-pipeline-title !gl-m-0 !gl-mr-3 gl-self-start gl-font-bold gl-text-gray-900"
               >
-              {{ pipeline.details.status.label }}
-              <template v-if="hasCommitInfo">
-                {{ s__('Pipeline|for') }}
-                <gl-link
-                  :href="pipeline.commit.commit_path"
-                  class="commit-sha gl-font-weight-normal"
-                  data-testid="commit-link"
-                  >{{ pipeline.commit.short_id }}</gl-link
+                {{ pipeline.details.event_type_name }}
+                <gl-link :href="pipeline.path" class="pipeline-id" data-testid="pipeline-id"
+                  >#{{ pipeline.id }}</gl-link
                 >
-              </template>
-              <template v-if="showSourceBranch">
-                {{ s__('Pipeline|on') }}
-                <tooltip-on-truncate
-                  v-safe-html="sourceBranchLink"
-                  :title="sourceBranch"
-                  truncate-target="child"
-                  class="label-branch label-truncate gl-font-weight-normal"
+                {{ pipeline.details.status.label }}
+              </p>
+              <div class="gl-inline-flex gl-grow gl-items-center gl-justify-between">
+                <div>
+                  <pipeline-mini-graph
+                    v-if="isGraphQLPipelineMiniGraph && pipelineMiniGraphVariables.iid"
+                    :iid="pipelineMiniGraphVariables.iid"
+                    :full-path="pipelineMiniGraphVariables.fullPath"
+                    :is-merge-train="isMergeTrain"
+                    :pipeline-etag="pipelineEtag"
+                  />
+                  <legacy-pipeline-mini-graph
+                    v-else-if="pipeline.details.stages"
+                    :downstream-pipelines="downstreamPipelines"
+                    :is-merge-train="isMergeTrain"
+                    :pipeline-path="pipeline.path"
+                    :stages="pipeline.details.stages"
+                    :upstream-pipeline="pipeline.triggered_by"
+                  />
+                </div>
+                <pipeline-artifacts
+                  v-if="hasArtifacts"
+                  :pipeline-id="pipeline.id"
+                  :artifacts="artifacts"
+                  class="gl-ml-3"
                 />
-              </template>
-              <template v-if="finishedAt">
-                <time-ago-tooltip
-                  :time="finishedAt"
-                  tooltip-placement="bottom"
-                  data-testid="finished-at"
-                />
-              </template>
+              </div>
             </div>
-            <div v-if="pipeline.coverage" class="coverage" data-testid="pipeline-coverage">
+
+            <div class="gl-flex gl-flex-wrap gl-items-center">
+              <p class="gl-m-0 gl-text-sm gl-text-subtle" data-testid="pipeline-details-container">
+                {{ pipeline.details.event_type_name }} {{ pipeline.details.status.label }}
+                <template v-if="hasCommitInfo">
+                  {{ s__('Pipeline|for') }}
+                  <gl-link
+                    :href="pipeline.commit.commit_path"
+                    class="commit-sha-container"
+                    data-testid="commit-link"
+                    >{{ pipeline.commit.short_id }}</gl-link
+                  >
+                </template>
+                <template v-if="showSourceBranch">
+                  {{ s__('Pipeline|on') }}
+                  <tooltip-on-truncate
+                    v-safe-html="sourceBranchLink"
+                    :title="sourceBranch"
+                    truncate-target="child"
+                    class="label-branch label-truncate ref-container"
+                  />
+                </template>
+                <template v-if="finishedAt">
+                  <time-ago-tooltip
+                    :time="finishedAt"
+                    tooltip-placement="bottom"
+                    data-testid="finished-at"
+                  />
+                </template>
+              </p>
+              <help-popover
+                v-if="showPipelineTypeHelpPopover"
+                class="gl-ml-3 gl-inline-flex"
+                :options="pipelineTypeHelpPopoverOptions"
+              />
+            </div>
+
+            <div v-if="pipeline.coverage" class="coverage gl-mt-1" data-testid="pipeline-coverage">
               {{ s__('Pipeline|Test coverage') }} {{ pipeline.coverage }}%
               <span
                 v-if="pipelineCoverageDelta"
@@ -248,7 +373,7 @@ export default {
               </span>
               {{ pipelineCoverageJobNumberText }}
               <span ref="pipelineCoverageQuestion">
-                <gl-icon name="question" :size="12" />
+                <gl-icon name="question-o" :size="12" />
               </span>
               <gl-tooltip
                 :target="() => $refs.pipelineCoverageQuestion"
@@ -258,7 +383,7 @@ export default {
                 <div
                   v-for="(build, index) in buildsWithCoverage"
                   :key="`${build.name}-${index}`"
-                  class="gl-mt-3 gl-text-left gl-px-4"
+                  class="gl-mt-3 gl-px-4 gl-text-left"
                 >
                   {{ build.name }} ({{ build.coverage }}%)
                 </div>
@@ -271,22 +396,6 @@ export default {
               </gl-tooltip>
             </div>
           </div>
-        </div>
-        <div>
-          <span class="mr-widget-pipeline-graph">
-            <span class="stage-cell">
-              <linked-pipelines-mini-list v-if="triggeredBy.length" :triggered-by="triggeredBy" />
-              <pipeline-mini-graph
-                v-if="hasStages"
-                class="gl-display-inline-block"
-                stages-class="mr-widget-pipeline-stages"
-                :stages="pipeline.details.stages"
-                :is-merge-train="isMergeTrain"
-              />
-            </span>
-            <linked-pipelines-mini-list v-if="triggered.length" :triggered="triggered" />
-            <pipeline-artifacts :pipeline-id="pipeline.id" class="gl-ml-3" />
-          </span>
         </div>
       </div>
     </template>

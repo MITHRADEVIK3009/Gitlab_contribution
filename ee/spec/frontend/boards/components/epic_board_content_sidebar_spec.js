@@ -1,52 +1,63 @@
 import { GlDrawer } from '@gitlab/ui';
-import { shallowMount } from '@vue/test-utils';
 import { MountingPortal } from 'portal-vue';
-import Vuex from 'vuex';
+import Vue from 'vue';
+import VueApollo from 'vue-apollo';
+import createMockApollo from 'helpers/mock_apollo_helper';
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
+import waitForPromises from 'helpers/wait_for_promises';
+
+import activeBoardItemQuery from 'ee_component/boards/graphql/client/active_board_item.query.graphql';
 import EpicBoardContentSidebar from 'ee_component/boards/components/epic_board_content_sidebar.vue';
 import SidebarAncestorsWidget from 'ee_component/sidebar/components/ancestors_tree/sidebar_ancestors_widget.vue';
 import { stubComponent } from 'helpers/stub_component';
-import BoardSidebarLabelsSelect from '~/boards/components/sidebar/board_sidebar_labels_select.vue';
 import BoardSidebarTitle from '~/boards/components/sidebar/board_sidebar_title.vue';
-import { ISSUABLE } from '~/boards/constants';
+import { TYPE_EPIC } from '~/issues/constants';
 import SidebarConfidentialityWidget from '~/sidebar/components/confidential/sidebar_confidentiality_widget.vue';
 import SidebarDateWidget from '~/sidebar/components/date/sidebar_date_widget.vue';
 import SidebarParticipantsWidget from '~/sidebar/components/participants/sidebar_participants_widget.vue';
 import SidebarSubscriptionsWidget from '~/sidebar/components/subscriptions/sidebar_subscriptions_widget.vue';
 import SidebarTodoWidget from '~/sidebar/components/todo_toggle/sidebar_todo_widget.vue';
-import { mockFormattedBoardEpic } from '../mock_data';
+import LabelsSelectWidget from '~/sidebar/components/labels/labels_select_widget/labels_select_root.vue';
+import { rawEpic } from '../mock_data';
+
+Vue.use(VueApollo);
 
 describe('EpicBoardContentSidebar', () => {
   let wrapper;
-  let store;
 
-  const createStore = ({ mockGetters = {}, mockActions = {} } = {}) => {
-    store = new Vuex.Store({
-      state: {
-        sidebarType: ISSUABLE,
-        boardItems: { [mockFormattedBoardEpic.id]: mockFormattedBoardEpic },
-        activeId: mockFormattedBoardEpic.id,
-        issuableType: 'epic',
-        fullPath: 'gitlab-org',
+  const mockSetActiveBoardItemResolver = jest.fn();
+  const mockApollo = createMockApollo([], {
+    Mutation: {
+      setActiveBoardItem: mockSetActiveBoardItemResolver,
+    },
+  });
+
+  const createComponent = ({ glFeatures = {}, issuable = rawEpic, allowSubEpics = false } = {}) => {
+    mockApollo.clients.defaultClient.cache.writeQuery({
+      query: activeBoardItemQuery,
+      variables: {
+        isIssue: false,
       },
-      getters: {
-        activeBoardItem: () => {
-          return mockFormattedBoardEpic;
-        },
-        isSidebarOpen: () => true,
-        ...mockGetters,
+      data: {
+        activeBoardItem: { ...issuable, listId: 'gid://gitlab/List/1' },
       },
-      actions: mockActions,
     });
-  };
 
-  const createComponent = () => {
-    wrapper = shallowMount(EpicBoardContentSidebar, {
+    wrapper = shallowMountExtended(EpicBoardContentSidebar, {
+      apolloProvider: mockApollo,
+      propsData: {
+        backlogListId: 'gid://gitlab/List/1',
+        closedListId: 'gid://gitlab/List/2',
+      },
       provide: {
         canUpdate: true,
         rootPath: '/',
         groupId: 1,
+        issuableType: TYPE_EPIC,
+        labelsFilterBasePath: '',
+        allowSubEpics,
+        glFeatures,
       },
-      store,
       stubs: {
         GlDrawer: stubComponent(GlDrawer, {
           template: '<div><slot name="header"></slot><slot></slot></div>',
@@ -56,12 +67,7 @@ describe('EpicBoardContentSidebar', () => {
   };
 
   beforeEach(() => {
-    createStore();
     createComponent();
-  });
-
-  afterEach(() => {
-    wrapper.destroy();
   });
 
   it('confirms we render GlDrawer', () => {
@@ -69,18 +75,17 @@ describe('EpicBoardContentSidebar', () => {
   });
 
   it('confirms we render MountingPortal', () => {
-    expect(wrapper.find(MountingPortal).props()).toMatchObject({
+    expect(wrapper.findComponent(MountingPortal).props()).toMatchObject({
       mountTo: '#js-right-sidebar-portal',
       append: true,
       name: 'epic-board-sidebar',
     });
   });
 
-  it('does not render GlDrawer when isSidebarOpen is false', () => {
-    createStore({ mockGetters: { isSidebarOpen: () => false } });
-    createComponent();
+  it('does not render GlDrawer when no active item is set', () => {
+    createComponent({ issuable: {} });
 
-    expect(wrapper.findComponent(GlDrawer).exists()).toBe(false);
+    expect(wrapper.findComponent(GlDrawer).props('open')).toBe(false);
   });
 
   it('applies an open attribute', () => {
@@ -94,8 +99,8 @@ describe('EpicBoardContentSidebar', () => {
     );
   });
 
-  it('renders BoardSidebarLabelsSelect', () => {
-    expect(wrapper.findComponent(BoardSidebarLabelsSelect).exists()).toBe(true);
+  it('renders LabelsSelectWidget', () => {
+    expect(wrapper.findComponent(LabelsSelectWidget).exists()).toBe(true);
   });
 
   it('renders BoardSidebarTitle', () => {
@@ -107,7 +112,7 @@ describe('EpicBoardContentSidebar', () => {
   });
 
   it('renders 2 SidebarDateWidget', () => {
-    expect(wrapper.findAll(SidebarDateWidget)).toHaveLength(2);
+    expect(wrapper.findAllComponents(SidebarDateWidget)).toHaveLength(2);
   });
 
   it('renders SidebarParticipantsWidget', () => {
@@ -117,27 +122,46 @@ describe('EpicBoardContentSidebar', () => {
   it('renders SidebarSubscriptionsWidget', () => {
     expect(wrapper.findComponent(SidebarSubscriptionsWidget).exists()).toBe(true);
   });
-  it('renders SidebarAncestorsWidget', () => {
+
+  it('does not render SidebarAncestorsWidget', () => {
+    expect(wrapper.findComponent(SidebarAncestorsWidget).exists()).toBe(false);
+  });
+
+  it('renders SidebarAncestorsWidget when allowSubEpics is true', () => {
+    createComponent({
+      allowSubEpics: true,
+    });
+
     expect(wrapper.findComponent(SidebarAncestorsWidget).exists()).toBe(true);
   });
 
-  describe('when we emit close', () => {
-    let toggleBoardItem;
+  it('does not render dates widgets when work item epic FF is on', () => {
+    createComponent({
+      glFeatures: { workItemEpics: true },
+    });
 
+    expect(wrapper.findAllComponents(SidebarDateWidget)).toHaveLength(0);
+  });
+
+  describe('when we emit close', () => {
     beforeEach(() => {
-      toggleBoardItem = jest.fn();
-      createStore({ mockActions: { toggleBoardItem } });
       createComponent();
     });
 
-    it('calls toggleBoardItem with correct parameters', async () => {
-      wrapper.find(GlDrawer).vm.$emit('close');
+    it('calls setActiveBoardItemMutation on close', async () => {
+      wrapper.findComponent(GlDrawer).vm.$emit('close');
 
-      expect(toggleBoardItem).toHaveBeenCalledTimes(1);
-      expect(toggleBoardItem).toHaveBeenCalledWith(expect.any(Object), {
-        boardItem: mockFormattedBoardEpic,
-        sidebarType: ISSUABLE,
-      });
+      await waitForPromises();
+
+      expect(mockSetActiveBoardItemResolver).toHaveBeenCalledWith(
+        {},
+        {
+          boardItem: null,
+          listId: null,
+        },
+        expect.anything(),
+        expect.anything(),
+      );
     });
   });
 });

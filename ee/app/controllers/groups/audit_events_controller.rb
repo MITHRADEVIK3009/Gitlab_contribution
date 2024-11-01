@@ -3,20 +3,32 @@
 class Groups::AuditEventsController < Groups::ApplicationController
   include Gitlab::Utils::StrongMemoize
   include AuditEvents::EnforcesValidDateParams
-  include AuditEvents::AuditLogsParams
+  include AuditEvents::AuditEventsParams
   include AuditEvents::Sortable
   include AuditEvents::DateRange
-  include RedisTracking
+  include ProductAnalyticsTracking
+  include GovernUsageGroupTracking
 
   before_action :check_audit_events_available!
 
-  track_redis_hll_event :index, name: 'g_compliance_audit_events'
+  BATCH_SIZE = 100
+
+  track_event :index,
+    name: 'g_compliance_audit_events',
+    action: 'visit_group_compliance_audit_events',
+    label: 'redis_hll_counters.compliance.compliance_total_unique_counts_monthly',
+    destinations: [:redis_hll, :snowplow]
+
+  track_govern_activity 'audit_events', :index
 
   feature_category :audit_events
+
+  urgency :low
 
   def index
     @is_last_page = events.last_page?
     @events = AuditEventSerializer.new.represent(events)
+    @audit_event_definitions = Gitlab::Audit::Type::Definition.names_with_category
 
     Gitlab::Tracking.event(self.class.name, 'search_audit_event', user: current_user, namespace: group)
   end
@@ -31,17 +43,25 @@ class Groups::AuditEventsController < Groups::ApplicationController
   def events
     strong_memoize(:events) do
       level = Gitlab::Audit::Levels::Group.new(group: group)
-      events = AuditLogFinder
+      events = AuditEventFinder
         .new(level: level, params: audit_params)
         .execute
-        .page(params[:page])
+        .page(pagination_params[:page])
         .without_count
 
       Gitlab::Audit::Events::Preloader.preload!(events)
     end
   end
 
-  def filter_by_author(params)
-    can?(current_user, :admin_group, group) ? params : params.merge(author_id: current_user.id)
+  def can_view_events_from_all_members?(user)
+    can?(user, :admin_group, group) || user.auditor?
+  end
+
+  def tracking_namespace_source
+    group
+  end
+
+  def tracking_project_source
+    nil
   end
 end

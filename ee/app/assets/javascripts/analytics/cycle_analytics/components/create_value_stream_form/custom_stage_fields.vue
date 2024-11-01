@@ -1,24 +1,29 @@
 <script>
-import { GlFormGroup, GlFormInput, GlDropdown, GlDropdownItem } from '@gitlab/ui';
+import { GlAlert, GlFormGroup, GlFormInput } from '@gitlab/ui';
 import { isLabelEvent, getLabelEventsIdentifiers } from '../../utils';
-import LabelsSelector from '../labels_selector.vue';
 import { i18n } from './constants';
+import CustomStageEventField from './custom_stage_event_field.vue';
+import CustomStageEventLabelField from './custom_stage_event_label_field.vue';
 import StageFieldActions from './stage_field_actions.vue';
 import { startEventOptions, endEventOptions } from './utils';
 
 export default {
-  name: 'CustomStageFormFields',
+  name: 'CustomStageFields',
   components: {
+    GlAlert,
     GlFormGroup,
     GlFormInput,
-    GlDropdown,
-    GlDropdownItem,
-    LabelsSelector,
+    CustomStageEventField,
+    CustomStageEventLabelField,
     StageFieldActions,
   },
   props: {
     index: {
       type: Number,
+      required: true,
+    },
+    stageLabel: {
+      type: String,
       required: true,
     },
     totalStages: {
@@ -42,6 +47,7 @@ export default {
   data() {
     return {
       labelEvents: getLabelEventsIdentifiers(this.stageEvents),
+      formError: '',
     };
   },
   computed: {
@@ -63,26 +69,20 @@ export default {
     hasMultipleStages() {
       return this.totalStages > 1;
     },
-    selectedStartEventName() {
-      return this.eventName(this.stage.startEventIdentifier, 'SELECT_START_EVENT');
-    },
-    selectedEndEventName() {
-      return this.eventName(this.stage.endEventIdentifier, 'SELECT_END_EVENT');
-    },
   },
   methods: {
+    onSelectLabel(field, event) {
+      const { id: value = null } = event;
+      this.$emit('input', { field, value });
+    },
     hasFieldErrors(key) {
       return !Object.keys(this.errors).length || this.errors[key]?.length < 1;
     },
     fieldErrorMessage(key) {
       return this.errors[key]?.join('\n');
     },
-    eventNameByIdentifier(identifier) {
-      const ev = this.stageEvents.find((e) => e.identifier === identifier);
-      return ev?.name || null;
-    },
-    eventName(eventId, textKey) {
-      return eventId ? this.eventNameByIdentifier(eventId) : this.$options.i18n[textKey];
+    setFormError(message = '') {
+      this.formError = message;
     },
   },
   i18n,
@@ -90,116 +90,86 @@ export default {
 </script>
 <template>
   <div data-testid="value-stream-stage-fields">
-    <div class="gl-display-flex">
-      <gl-form-group
-        class="gl-flex-grow-1"
-        :state="hasFieldErrors('name')"
-        :invalid-feedback="fieldErrorMessage('name')"
-        :data-testid="`custom-stage-name-${index}`"
-      >
-        <!-- eslint-disable vue/no-mutating-props -->
-        <gl-form-input
-          v-model.trim="stage.name"
-          :name="`custom-stage-name-${index}`"
-          :placeholder="$options.i18n.FORM_FIELD_STAGE_NAME_PLACEHOLDER"
-          required
-          @input="$emit('input', { field: 'name', value: $event })"
-        />
-        <!-- eslint-enable vue/no-mutating-props -->
-      </gl-form-group>
+    <gl-alert v-if="formError" class="gl-mb-4" variant="danger" @dismiss="setFormError">
+      {{ formError }}
+    </gl-alert>
+    <div class="gl-flex gl-flex-col sm:gl-flex-row">
+      <div class="gl-mr-2 gl-grow">
+        <gl-form-group
+          :label="stageLabel"
+          :state="hasFieldErrors('name')"
+          :invalid-feedback="fieldErrorMessage('name')"
+          :data-testid="`custom-stage-name-${index}`"
+        >
+          <!-- eslint-disable vue/no-mutating-props -->
+          <gl-form-input
+            v-model.trim="stage.name"
+            :name="`custom-stage-name-${index}`"
+            :placeholder="$options.i18n.FORM_FIELD_STAGE_NAME_PLACEHOLDER"
+            required
+            @input="$emit('input', { field: 'name', value: $event })"
+          />
+          <!-- eslint-enable vue/no-mutating-props -->
+        </gl-form-group>
+        <div class="gl-justify-content-between gl-mt-3 gl-flex">
+          <custom-stage-event-field
+            event-type="start-event"
+            :index="index"
+            :field-label="$options.i18n.FORM_FIELD_START_EVENT"
+            :default-dropdown-text="$options.i18n.SELECT_START_EVENT"
+            :initial-value="stage.startEventIdentifier"
+            :events-list="startEvents"
+            :identifier-error="fieldErrorMessage('startEventIdentifier')"
+            :has-identifier-error="hasFieldErrors('startEventIdentifier')"
+            @update-identifier="$emit('input', { field: 'startEventIdentifier', value: $event })"
+          />
+          <custom-stage-event-label-field
+            event-type="start-event"
+            :index="index"
+            :selected-label-id="stage.startEventLabelId"
+            :field-label="$options.i18n.FORM_FIELD_START_EVENT_LABEL"
+            :requires-label="startEventRequiresLabel"
+            :label-error="fieldErrorMessage('startEventLabelId')"
+            :has-label-error="hasFieldErrors('startEventLabelId')"
+            @update-label="onSelectLabel('startEventLabelId', $event)"
+            @error="setFormError"
+          />
+        </div>
+        <div class="gl-justify-content-between gl-flex">
+          <custom-stage-event-field
+            event-type="end-event"
+            :index="index"
+            :disabled="!hasStartEvent"
+            :field-label="$options.i18n.FORM_FIELD_END_EVENT"
+            :default-dropdown-text="$options.i18n.SELECT_END_EVENT"
+            :initial-value="stage.endEventIdentifier"
+            :events-list="endEvents"
+            :identifier-error="fieldErrorMessage('endEventIdentifier')"
+            :has-identifier-error="hasFieldErrors('endEventIdentifier')"
+            @update-identifier="$emit('input', { field: 'endEventIdentifier', value: $event })"
+          />
+          <custom-stage-event-label-field
+            event-type="end-event"
+            :index="index"
+            :selected-label-id="stage.endEventLabelId"
+            :field-label="$options.i18n.FORM_FIELD_END_EVENT_LABEL"
+            :requires-label="endEventRequiresLabel"
+            :label-error="fieldErrorMessage('endEventLabelId')"
+            :has-label-error="hasFieldErrors('endEventLabelId')"
+            @update-label="onSelectLabel('endEventLabelId', $event)"
+            @error="setFormError"
+          />
+        </div>
+      </div>
       <stage-field-actions
         v-if="hasMultipleStages"
+        class="gl-mt-0 sm:!gl-mt-6"
         :index="index"
         :stage-count="totalStages"
         :can-remove="true"
         @move="$emit('move', $event)"
         @remove="$emit('remove', $event)"
       />
-    </div>
-    <div class="gl-display-flex gl-justify-content-between">
-      <gl-form-group
-        :data-testid="`custom-stage-start-event-${index}`"
-        class="gl-w-half gl-mr-2"
-        :label="$options.i18n.FORM_FIELD_START_EVENT"
-        :state="hasFieldErrors('startEventIdentifier')"
-        :invalid-feedback="fieldErrorMessage('startEventIdentifier')"
-      >
-        <gl-dropdown
-          toggle-class="gl-mb-0"
-          :text="selectedStartEventName"
-          :name="`custom-stage-start-id-${index}`"
-          menu-class="gl-overflow-hidden!"
-          block
-        >
-          <gl-dropdown-item
-            v-for="{ text, value } in startEvents"
-            :key="`start-event-${value}`"
-            :value="value"
-            @click="$emit('input', { field: 'startEventIdentifier', value })"
-            >{{ text }}</gl-dropdown-item
-          >
-        </gl-dropdown>
-      </gl-form-group>
-      <div class="gl-w-half gl-ml-2">
-        <transition name="fade">
-          <gl-form-group
-            v-if="startEventRequiresLabel"
-            :data-testid="`custom-stage-start-event-label-${index}`"
-            :label="$options.i18n.FORM_FIELD_START_EVENT_LABEL"
-            :state="hasFieldErrors('startEventLabelId')"
-            :invalid-feedback="fieldErrorMessage('startEventLabelId')"
-          >
-            <labels-selector
-              :selected-label-id="[stage.startEventLabelId]"
-              :name="`custom-stage-start-label-${index}`"
-              @select-label="$emit('input', { field: 'startEventLabelId', value: $event })"
-            />
-          </gl-form-group>
-        </transition>
-      </div>
-    </div>
-    <div class="gl-display-flex gl-justify-content-between">
-      <gl-form-group
-        :data-testid="`custom-stage-end-event-${index}`"
-        class="gl-w-half gl-mr-2"
-        :label="$options.i18n.FORM_FIELD_END_EVENT"
-        :state="hasFieldErrors('endEventIdentifier')"
-        :invalid-feedback="fieldErrorMessage('endEventIdentifier')"
-      >
-        <gl-dropdown
-          toggle-class="gl-mb-0"
-          :text="selectedEndEventName"
-          :name="`custom-stage-end-id-${index}`"
-          :disabled="!hasStartEvent"
-          menu-class="gl-overflow-hidden!"
-          block
-        >
-          <gl-dropdown-item
-            v-for="{ text, value } in endEvents"
-            :key="`end-event-${value}`"
-            :value="value"
-            @click="$emit('input', { field: 'endEventIdentifier', value })"
-            >{{ text }}</gl-dropdown-item
-          >
-        </gl-dropdown>
-      </gl-form-group>
-      <div class="gl-w-half gl-ml-2">
-        <transition name="fade">
-          <gl-form-group
-            v-if="endEventRequiresLabel"
-            :data-testid="`custom-stage-end-event-label-${index}`"
-            :label="$options.i18n.FORM_FIELD_END_EVENT_LABEL"
-            :state="hasFieldErrors('endEventLabelId')"
-            :invalid-feedback="fieldErrorMessage('endEventLabelId')"
-          >
-            <labels-selector
-              :selected-label-id="[stage.endEventLabelId]"
-              :name="`custom-stage-end-label-${index}`"
-              @select-label="$emit('input', { field: 'endEventLabelId', value: $event })"
-            />
-          </gl-form-group>
-        </transition>
-      </div>
     </div>
   </div>
 </template>

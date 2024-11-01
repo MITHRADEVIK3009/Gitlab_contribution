@@ -2,15 +2,19 @@
 class Packages::Debian::DistributionReleaseFileUploader < GitlabUploader
   extend Workhorse::UploadPath
   include ObjectStorage::Concern
+  include Packages::GcsSignedUrlMetadata
 
-  storage_options Gitlab.config.packages
-
-  after :store, :schedule_background_upload
+  storage_location :packages
 
   alias_method :upload, :model
 
   def filename
-    'Release'
+    case mounted_as
+    when :signed_file
+      'InRelease'
+    else
+      'Release'
+    end
   end
 
   def store_dir

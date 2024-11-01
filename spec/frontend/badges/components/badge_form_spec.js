@@ -1,197 +1,290 @@
-import MockAdapter from 'axios-mock-adapter';
 import Vue from 'vue';
-import { DUMMY_IMAGE_URL, TEST_HOST } from 'helpers/test_constants';
-import { mountComponentWithStore } from 'helpers/vue_mount_component_helper';
+// eslint-disable-next-line no-restricted-imports
+import Vuex from 'vuex';
+import { GlFormFields, GlLoadingIcon } from '@gitlab/ui';
+import { mountExtended } from 'helpers/vue_test_utils_helper';
 import BadgeForm from '~/badges/components/badge_form.vue';
-import createEmptyBadge from '~/badges/empty_badge';
-import store from '~/badges/store';
-import axios from '~/lib/utils/axios_utils';
+import Badge from '~/badges/components/badge.vue';
+import createState from '~/badges/store/state';
+import mutations from '~/badges/store/mutations';
+import actions from '~/badges/store/actions';
+import { createAlert } from '~/alert';
 
-// avoid preview background process
-BadgeForm.methods.debouncedPreview = () => {};
+jest.mock('~/alert');
 
-describe('BadgeForm component', () => {
-  const Component = Vue.extend(BadgeForm);
-  let axiosMock;
-  let vm;
+Vue.use(Vuex);
 
-  beforeEach(() => {
-    setFixtures(`
-      <div id="dummy-element"></div>
-    `);
+describe('BadgeForm', () => {
+  let wrapper;
 
-    axiosMock = new MockAdapter(axios);
-  });
+  const defaultPropsData = {
+    isEditing: false,
+  };
 
-  afterEach(() => {
-    vm.$destroy();
-    axiosMock.restore();
-  });
+  const defaultMockedActions = {
+    renderBadge: jest.fn(),
+    saveBadge: jest.fn().mockResolvedValue({}),
+    addBadge: jest.fn().mockResolvedValue({}),
+  };
 
-  describe('methods', () => {
-    beforeEach(() => {
-      vm = mountComponentWithStore(Component, {
-        el: '#dummy-element',
-        store,
-        props: {
-          isEditing: false,
-        },
-      });
+  const createComponent = ({ propsData = {}, mockedActions = {}, state = {} } = {}) => {
+    const store = new Vuex.Store({
+      state: {
+        ...createState(),
+        ...state,
+      },
+      mutations,
+      actions: {
+        ...actions,
+        ...defaultMockedActions,
+        ...mockedActions,
+      },
     });
 
-    describe('onCancel', () => {
-      it('calls stopEditing', () => {
-        jest.spyOn(vm, 'stopEditing').mockImplementation(() => {});
-
-        vm.onCancel();
-
-        expect(vm.stopEditing).toHaveBeenCalled();
-      });
-    });
-  });
-
-  const sharedSubmitTests = (submitAction) => {
-    const nameSelector = '#badge-name';
-    const imageUrlSelector = '#badge-image-url';
-    const findImageUrlElement = () => vm.$el.querySelector(imageUrlSelector);
-    const linkUrlSelector = '#badge-link-url';
-    const findLinkUrlElement = () => vm.$el.querySelector(linkUrlSelector);
-    const setValue = (inputElementSelector, value) => {
-      const inputElement = vm.$el.querySelector(inputElementSelector);
-      inputElement.value = value;
-      inputElement.dispatchEvent(new Event('input'));
-    };
-    const submitForm = () => {
-      const submitButton = vm.$el.querySelector('button[type="submit"]');
-      submitButton.click();
-    };
-    const expectInvalidInput = (inputElementSelector) => {
-      const inputElement = vm.$el.querySelector(inputElementSelector);
-
-      expect(inputElement.checkValidity()).toBe(false);
-      const feedbackElement = vm.$el.querySelector(`${inputElementSelector} + .invalid-feedback`);
-
-      expect(feedbackElement).toBeVisible();
-    };
-
-    beforeEach((done) => {
-      jest.spyOn(vm, submitAction).mockReturnValue(Promise.resolve());
-      store.replaceState({
-        ...store.state,
-        badgeInAddForm: createEmptyBadge(),
-        badgeInEditForm: createEmptyBadge(),
-        isSaving: false,
-      });
-
-      Vue.nextTick()
-        .then(() => {
-          setValue(nameSelector, 'TestBadge');
-          setValue(linkUrlSelector, `${TEST_HOST}/link/url`);
-          setValue(imageUrlSelector, `${window.location.origin}${DUMMY_IMAGE_URL}`);
-        })
-        .then(done)
-        .catch(done.fail);
-    });
-
-    it('returns immediately if imageUrl is empty', () => {
-      setValue(imageUrlSelector, '');
-
-      submitForm();
-
-      expectInvalidInput(imageUrlSelector);
-
-      expect(vm[submitAction]).not.toHaveBeenCalled();
-    });
-
-    it('returns immediately if imageUrl is malformed', () => {
-      setValue(imageUrlSelector, 'not-a-url');
-
-      submitForm();
-
-      expectInvalidInput(imageUrlSelector);
-
-      expect(vm[submitAction]).not.toHaveBeenCalled();
-    });
-
-    it('returns immediately if linkUrl is empty', () => {
-      setValue(linkUrlSelector, '');
-
-      submitForm();
-
-      expectInvalidInput(linkUrlSelector);
-
-      expect(vm[submitAction]).not.toHaveBeenCalled();
-    });
-
-    it('returns immediately if linkUrl is malformed', () => {
-      setValue(linkUrlSelector, 'not-a-url');
-
-      submitForm();
-
-      expectInvalidInput(linkUrlSelector);
-
-      expect(vm[submitAction]).not.toHaveBeenCalled();
-    });
-
-    it(`calls ${submitAction}`, () => {
-      submitForm();
-
-      expect(findImageUrlElement().checkValidity()).toBe(true);
-      expect(findLinkUrlElement().checkValidity()).toBe(true);
-      expect(vm[submitAction]).toHaveBeenCalled();
+    wrapper = mountExtended(BadgeForm, {
+      store,
+      attachTo: document.body,
+      propsData: {
+        ...defaultPropsData,
+        ...propsData,
+      },
     });
   };
 
-  describe('if isEditing is false', () => {
-    beforeEach(() => {
-      vm = mountComponentWithStore(Component, {
-        el: '#dummy-element',
-        store,
-        props: {
-          isEditing: false,
-        },
-      });
-    });
+  const findNameField = () => wrapper.findByLabelText('Name');
+  const findLinkField = () => wrapper.findByLabelText('Link', { exact: false });
+  const findBadgeImageUrlField = () => wrapper.findByLabelText('Badge image URL', { exact: false });
+  const findSubmitButton = () => wrapper.findByRole('button', { name: 'Add badge' });
+  const findCancelButton = () => wrapper.findByRole('button', { name: 'Cancel' });
+  const fillFieldsWithValidValues = async () => {
+    await findNameField().setValue('foo');
+    await findLinkField().setValue('https://foo.bar');
+    await findBadgeImageUrlField().setValue('https://foo.bar');
+  };
 
-    it('renders one button', () => {
-      expect(vm.$el.querySelector('.row-content-block')).toBeNull();
-      const buttons = vm.$el.querySelectorAll('.form-group:last-of-type button');
+  const submitForm = async () => {
+    await findSubmitButton().trigger('click');
+  };
 
-      expect(buttons.length).toBe(1);
-      const buttonAddElement = buttons[0];
+  const submitFormWithEmit = () => wrapper.findComponent(GlFormFields).vm.$emit('submit');
 
-      expect(buttonAddElement).toBeVisible();
-      expect(buttonAddElement).toHaveText('Add badge');
-    });
+  it('renders `Name` field', () => {
+    createComponent();
 
-    sharedSubmitTests('addBadge');
+    expect(findNameField().exists()).toBe(true);
   });
 
-  describe('if isEditing is true', () => {
+  it('renders `Link` field', () => {
+    createComponent();
+
+    expect(findLinkField().exists()).toBe(true);
+  });
+
+  it('renders `Badge image URL` field', () => {
+    createComponent();
+
+    expect(findBadgeImageUrlField().exists()).toBe(true);
+  });
+
+  it('shows error if `Name` field is empty', async () => {
+    createComponent();
+
+    await submitForm();
+
+    expect(wrapper.findByText('Badge name is required.').exists()).toBe(true);
+  });
+
+  it('shows error if `Link` field is empty', async () => {
+    createComponent();
+
+    await submitForm();
+
+    expect(wrapper.findByText('Badge link is required.').exists()).toBe(true);
+  });
+
+  it('shows error if `Badge image URL` field is empty', async () => {
+    createComponent();
+
+    await submitForm();
+
+    expect(wrapper.findByText('Badge image URL is required.').exists()).toBe(true);
+  });
+
+  it('shows error if `Link` field is invalid', async () => {
+    createComponent();
+
+    await findLinkField().setValue('foo');
+    await submitForm();
+
+    expect(wrapper.findByText('Badge link is invalid.').exists()).toBe(true);
+  });
+
+  it('shows error if `Badge image URL` field is invalid', async () => {
+    createComponent();
+
+    await findBadgeImageUrlField().setValue('foo');
+    await submitForm();
+
+    expect(wrapper.findByText('Badge image URL is invalid.').exists()).toBe(true);
+  });
+
+  describe('when `Link` field is changed', () => {
+    beforeEach(async () => {
+      createComponent();
+      await findLinkField().setValue('https://foo.bar');
+    });
+
+    it('calls `renderBadge` action', () => {
+      expect(defaultMockedActions.renderBadge).toHaveBeenCalled();
+    });
+  });
+
+  describe('when `Badge image URL` field is changed', () => {
+    beforeEach(async () => {
+      createComponent();
+      await findBadgeImageUrlField().setValue('https://foo.bar');
+    });
+
+    it('calls `renderBadge` action', () => {
+      expect(defaultMockedActions.renderBadge).toHaveBeenCalled();
+    });
+  });
+
+  describe('when `isEditing` prop is `false`', () => {
+    it('renders `Add badge` and `Cancel` button', () => {
+      createComponent();
+
+      expect(findSubmitButton().exists()).toBe(true);
+      expect(findCancelButton().exists()).toBe(true);
+    });
+
+    describe('when form is submitted', () => {
+      it('calls `addBadge` action', async () => {
+        createComponent();
+        await fillFieldsWithValidValues();
+        await submitForm();
+
+        expect(defaultMockedActions.addBadge).toHaveBeenCalled();
+      });
+
+      describe('when `addBadge` action promise is rejected', () => {
+        const mockedActions = { addBadge: jest.fn().mockRejectedValue() };
+
+        beforeEach(async () => {
+          createComponent({ mockedActions });
+          await fillFieldsWithValidValues();
+          await submitForm();
+        });
+
+        it('calls `createAlert`', () => {
+          expect(createAlert).toHaveBeenCalledWith({
+            message: 'Failed to add new badge. Check the URLs, then try again.',
+          });
+        });
+      });
+    });
+  });
+
+  describe('when `isEditing` prop is `true`', () => {
+    const propsData = { isEditing: true };
+
+    it('does not render buttons', () => {
+      createComponent({ propsData });
+
+      expect(findSubmitButton().exists()).toBe(false);
+      expect(findCancelButton().exists()).toBe(false);
+    });
+
+    describe('when form is submitted', () => {
+      it('calls `saveBadge` action', async () => {
+        createComponent({ propsData });
+        await fillFieldsWithValidValues();
+        // Submit form like this because submit button is not rendered when editing
+        // This is because form is in a modal so we use the modal buttons to submit the form
+        submitFormWithEmit();
+
+        expect(defaultMockedActions.saveBadge).toHaveBeenCalled();
+      });
+
+      describe('when `saveBadge` action promise is rejected', () => {
+        const mockedActions = { saveBadge: jest.fn().mockRejectedValue() };
+
+        beforeEach(async () => {
+          createComponent({ propsData, mockedActions });
+          await fillFieldsWithValidValues();
+          // Submit form like this because submit button is not rendered when editing
+          // This is because form is in a modal so we use the modal buttons to submit the form
+          submitFormWithEmit();
+        });
+
+        it('calls `createAlert`', () => {
+          expect(createAlert).toHaveBeenCalledWith({
+            message: 'Saving the badge failed, please check the entered URLs and try again.',
+          });
+        });
+      });
+    });
+  });
+
+  describe('when `Cancel` button is clicked', () => {
+    beforeEach(async () => {
+      createComponent();
+      await fillFieldsWithValidValues();
+      await findCancelButton().trigger('click');
+    });
+
+    it('clears field values', () => {
+      expect(findNameField().element.value).toBe('');
+      expect(findLinkField().element.value).toBe('');
+      expect(findBadgeImageUrlField().element.value).toBe('');
+    });
+
+    it('emits `close-add-form` event', () => {
+      expect(wrapper.emitted('close-add-form')).toEqual([[]]);
+    });
+  });
+
+  describe('when there is no image to preview', () => {
     beforeEach(() => {
-      vm = mountComponentWithStore(Component, {
-        el: '#dummy-element',
-        store,
-        props: {
-          isEditing: true,
-        },
+      createComponent();
+    });
+
+    it('displays no preview message', () => {
+      expect(wrapper.findByText('No image to preview').exists()).toBe(true);
+    });
+  });
+
+  describe('when badge is rendering', () => {
+    beforeEach(() => {
+      createComponent({ state: { isRendering: true } });
+    });
+
+    it('shows loading icon', () => {
+      expect(wrapper.findComponent(GlLoadingIcon).exists()).toBe(true);
+    });
+  });
+
+  describe('when badge has rendered', () => {
+    const renderedBadge = {
+      imageUrl: 'https://example.gitlab.com/%{project_path}',
+      linkUrl: 'https://example.gitlab.com/%{project_path}',
+      name: null,
+      renderedImageUrl: 'https://example.gitlab.com/root/personal',
+      renderedLinkUrl: 'https://example.gitlab.com/root/personal',
+      isDeleting: false,
+    };
+
+    beforeEach(() => {
+      createComponent({
+        state: { renderedBadge },
       });
     });
 
-    it('renders two buttons', () => {
-      const buttons = vm.$el.querySelectorAll('.row-content-block button');
-
-      expect(buttons.length).toBe(2);
-      const buttonSaveElement = buttons[1];
-
-      expect(buttonSaveElement).toBeVisible();
-      expect(buttonSaveElement).toHaveText('Save changes');
-      const buttonCancelElement = buttons[0];
-
-      expect(buttonCancelElement).toBeVisible();
-      expect(buttonCancelElement).toHaveText('Cancel');
+    it('shows badge preview', () => {
+      expect(wrapper.findComponent(Badge).props()).toMatchObject({
+        imageUrl: renderedBadge.renderedImageUrl,
+        linkUrl: renderedBadge.renderedLinkUrl,
+      });
     });
-
-    sharedSubmitTests('saveBadge');
   });
 });

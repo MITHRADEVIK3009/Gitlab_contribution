@@ -8,7 +8,7 @@ class ImportSoftwareLicensesWorker # rubocop:disable Scalability/IdempotentWorke
   sidekiq_options retry: 3
 
   queue_namespace :cronjob
-  feature_category :license_compliance
+  feature_category :software_composition_analysis
 
   def perform
     catalogue.each do |spdx_license|
@@ -24,6 +24,8 @@ class ImportSoftwareLicensesWorker # rubocop:disable Scalability/IdempotentWorke
         )
       end
     end
+
+    Rails.cache.delete(SoftwareLicense::ALL_LICENSE_NAMES_CACHE_KEY)
   end
 
   private

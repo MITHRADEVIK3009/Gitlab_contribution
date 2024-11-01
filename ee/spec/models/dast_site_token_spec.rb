@@ -16,17 +16,10 @@ RSpec.describe DastSiteToken, type: :model do
     it { is_expected.to validate_length_of(:url).is_at_most(255) }
     it { is_expected.to validate_presence_of(:token) }
     it { is_expected.to validate_presence_of(:url) }
+    it { is_expected.to validate_uniqueness_of(:token) }
+    it { is_expected.to validate_uniqueness_of(:url).scoped_to(:project_id) }
 
-    context 'when the url is not public' do
-      subject { build(:dast_site_token, url: 'http://127.0.0.1') }
-
-      it 'is not valid' do
-        aggregate_failures do
-          expect(subject.valid?).to eq(false)
-          expect(subject.errors.full_messages).to include('Url is blocked: Requests to localhost are not allowed')
-        end
-      end
-    end
+    it_behaves_like 'dast url addressable'
   end
 
   describe '#dast_site' do
@@ -42,6 +35,13 @@ RSpec.describe DastSiteToken, type: :model do
       it 'returns nil' do
         expect(subject.dast_site).to be_nil
       end
+    end
+  end
+
+  context 'with loose foreign key on dast_site_tokens.project_id' do
+    it_behaves_like 'cleanup by a loose foreign key' do
+      let_it_be(:parent) { create(:project) }
+      let_it_be(:model) { create(:dast_site_token, project: parent) }
     end
   end
 end

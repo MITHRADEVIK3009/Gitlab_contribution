@@ -1,13 +1,13 @@
 - if project.builds_enabled?
-  %li
-    %span.light Shared Runners:
+  %li{ class: '!gl-px-5' }
+    %span.light
+      = _('Instance Runners:')
     %strong
       - if project.shared_runners_enabled?
-        Enabled
+        = _('Enabled')
         - if project.shared_runners_minutes_limit_enabled?
-          - limit = project.ci_minutes_quota.total_minutes
-          (Limited to #{limit} pipeline minutes per month)
+          = sprintf(_('(Limited to %{quota} compute minutes per month)'), { quota: project.ci_minutes_usage.quota.total })
         - else
-          (Unlimited pipeline minutes)
+          = _('(Unlimited compute minutes)')
       - else
-        Disabled
+        = _('Disabled')

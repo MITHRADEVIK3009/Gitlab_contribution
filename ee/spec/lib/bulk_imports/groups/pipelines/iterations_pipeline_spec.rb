@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe BulkImports::Groups::Pipelines::IterationsPipeline do
+RSpec.describe BulkImports::Groups::Pipelines::IterationsPipeline, feature_category: :importers do
   let_it_be(:user) { create(:user) }
   let_it_be(:group) { create(:group) }
   let_it_be(:timestamp) { Time.new(2020, 01, 01).utc }
@@ -13,7 +13,7 @@ RSpec.describe BulkImports::Groups::Pipelines::IterationsPipeline do
       :bulk_import_entity,
       bulk_import: bulk_import,
       source_full_path: 'source/full/path',
-      destination_name: 'My Destination Group',
+      destination_slug: 'My-Destination-Group',
       destination_namespace: group.full_path,
       group: group
     )
@@ -27,9 +27,11 @@ RSpec.describe BulkImports::Groups::Pipelines::IterationsPipeline do
   before do
     stub_licensed_features(iterations: true)
     group.add_owner(user)
+
+    allow(subject).to receive(:set_source_objects_counter)
   end
 
-  describe '#run' do
+  describe '#run', :clean_gitlab_redis_shared_state do
     it 'imports group iterations' do
       first_page = extracted_data(title: 'iteration1', has_next_page: true)
       last_page = extracted_data(title: 'iteration2', start_date: Date.today + 2.days)
@@ -52,6 +54,23 @@ RSpec.describe BulkImports::Groups::Pipelines::IterationsPipeline do
       expect(iteration.due_date).to eq(Date.today + 3.days)
       expect(iteration.created_at).to eq(timestamp)
       expect(iteration.updated_at).to eq(timestamp)
+    end
+
+    it 'skips load on duplicates' do
+      first_page = extracted_data(title: 'iteration1', has_next_page: true)
+      last_page = extracted_data(title: 'iteration2', start_date: Date.today + 2.days)
+
+      allow_next_instance_of(BulkImports::Common::Extractors::GraphqlExtractor) do |extractor|
+        allow(extractor)
+          .to receive(:extract)
+          .and_return(first_page, last_page)
+      end
+
+      expect { subject.run }.to change(Iteration, :count).by(2)
+
+      expect(subject).not_to receive(:load)
+
+      subject.run
     end
   end
 

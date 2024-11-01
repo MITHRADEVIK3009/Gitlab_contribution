@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Ci::Reports::Security::Finding do
+RSpec.describe Gitlab::Ci::Reports::Security::Finding, feature_category: :vulnerability_management do
   using RSpec::Parameterized::TableSyntax
 
   describe '#initialize' do
@@ -13,19 +13,24 @@ RSpec.describe Gitlab::Ci::Reports::Security::Finding do
     let_it_be(:link) { build(:ci_reports_security_link) }
     let_it_be(:scanner) { build(:ci_reports_security_scanner) }
     let_it_be(:location) { build(:ci_reports_security_locations_sast) }
+    let_it_be(:evidence) { build(:ci_reports_security_evidence) }
     let_it_be(:remediation) { build(:ci_reports_security_remediation) }
+
+    let(:flag_1) { build(:ci_reports_security_flag) }
+    let(:flag_2) { build(:ci_reports_security_flag) }
 
     let(:params) do
       {
-        compare_key: 'this_is_supposed_to_be_a_unique_value',
         confidence: :medium,
         identifiers: [primary_identifier, other_identifier],
         links: [link],
+        flags: [flag_1, flag_2],
         remediations: [remediation],
         location: location,
+        evidence: evidence,
         metadata_version: 'sast:1.0',
         name: 'Cipher with no integrity',
-        raw_metadata: 'I am a stringified json object',
+        original_data: {},
         report_type: :sast,
         scanner: scanner,
         scan: nil,
@@ -57,16 +62,18 @@ RSpec.describe Gitlab::Ci::Reports::Security::Finding do
         expect { subject }.not_to raise_error
 
         expect(subject).to have_attributes(
-          compare_key: 'this_is_supposed_to_be_a_unique_value',
           confidence: :medium,
-          project_fingerprint: '9a73f32d58d87d94e3dc61c4c1a94803f6014258',
+          project_fingerprint: 'a0f79a47f5b5ab03cd1126486fdbfe14bae26c77',
           identifiers: [primary_identifier, other_identifier],
           links: [link],
+          flags: [flag_1, flag_2],
           remediations: [remediation],
           location: location,
+          evidence: evidence,
           metadata_version: 'sast:1.0',
           name: 'Cipher with no integrity',
-          raw_metadata: 'I am a stringified json object',
+          raw_metadata: '{}',
+          original_data: {},
           report_type: :sast,
           scanner: scanner,
           severity: :high,
@@ -93,7 +100,7 @@ RSpec.describe Gitlab::Ci::Reports::Security::Finding do
       end
     end
 
-    %i[compare_key identifiers location metadata_version name raw_metadata report_type scanner uuid].each do |attribute|
+    %i[identifiers location metadata_version name original_data report_type scanner uuid].each do |attribute|
       context "when attribute #{attribute} is missing" do
         before do
           params.delete(attribute)
@@ -123,11 +130,12 @@ RSpec.describe Gitlab::Ci::Reports::Security::Finding do
 
     it 'returns expected hash' do
       is_expected.to eq({
-        compare_key: occurrence.compare_key,
         confidence: occurrence.confidence,
         identifiers: occurrence.identifiers,
         links: occurrence.links,
+        flags: occurrence.flags,
         location: occurrence.location,
+        evidence: occurrence.evidence,
         metadata_version: occurrence.metadata_version,
         name: occurrence.name,
         project_fingerprint: occurrence.project_fingerprint,
@@ -138,6 +146,8 @@ RSpec.describe Gitlab::Ci::Reports::Security::Finding do
         severity: occurrence.severity,
         uuid: occurrence.uuid,
         details: occurrence.details,
+        description: occurrence.description,
+        solution: occurrence.solution,
         signatures: []
       })
     end
@@ -179,19 +189,20 @@ RSpec.describe Gitlab::Ci::Reports::Security::Finding do
   end
 
   describe '#unsafe?' do
-    where(:severity, :unsafe?) do
-      'critical' | true
-      'high'     | true
-      'medium'   | false
-      'low'      | false
-      'info'     | false
-      'unknown'  | true
+    where(:severity, :levels, :report_types, :unsafe?) do
+      'critical' | %w[critical high] | %w[dast]               | true
+      'high'     | %w[critical high] | %w[dast sast]          | true
+      'high'     | %w[critical high] | %w[container_scanning] | false
+      'medium'   | %w[critical high] | %w[dast]               | false
+      'low'      | %w[critical high] | %w[dast]               | false
+      'info'     | %w[critical high] | %w[dast]               | false
+      'unknown'  | []                | %w[dast]               | false
     end
 
     with_them do
-      let(:finding) { create(:ci_reports_security_finding, severity: severity) }
+      let(:finding) { create(:ci_reports_security_finding, severity: severity, report_type: 'dast') }
 
-      subject { finding.unsafe? }
+      subject { finding.unsafe?(levels, report_types) }
 
       it { is_expected.to be(unsafe?) }
     end
@@ -210,12 +221,14 @@ RSpec.describe Gitlab::Ci::Reports::Security::Finding do
       let(:other_identifier) { build(:ci_reports_security_identifier, external_id: identifier_external_id) }
       let(:other_location) { build(:ci_reports_security_locations_sast, start_line: location_start_line) }
       let(:other_finding) do
-        build(:ci_reports_security_finding,
-              severity: 'low',
-              report_type: report_type,
-              identifiers: [other_identifier],
-              location: other_location,
-              vulnerability_finding_signatures_enabled: vulnerability_finding_signatures_enabled)
+        build(
+          :ci_reports_security_finding,
+          severity: 'low',
+          report_type: report_type,
+          identifiers: [other_identifier],
+          location: other_location,
+          vulnerability_finding_signatures_enabled: vulnerability_finding_signatures_enabled
+        )
       end
 
       let(:signature) { ::Gitlab::Ci::Reports::Security::FindingSignature.new(algorithm_type: 'location', signature_value: 'value1') }
@@ -302,12 +315,13 @@ RSpec.describe Gitlab::Ci::Reports::Security::Finding do
     let(:uuid) { SecureRandom.uuid }
 
     let(:finding) do
-      build(:ci_reports_security_finding,
-            scanner: scanner,
-            identifiers: identifiers,
-            location: location,
-            uuid: uuid,
-            compare_key: '')
+      build(
+        :ci_reports_security_finding,
+        scanner: scanner,
+        identifiers: identifiers,
+        location: location,
+        uuid: uuid
+      )
     end
 
     subject { finding.valid? }
@@ -345,11 +359,15 @@ RSpec.describe Gitlab::Ci::Reports::Security::Finding do
     let(:identifier_1) { build(:ci_reports_security_identifier) }
     let(:identifier_2) { build(:ci_reports_security_identifier) }
     let(:location) { build(:ci_reports_security_locations_sast) }
-    let(:finding) { build(:ci_reports_security_finding, identifiers: [identifier_1, identifier_2], location: location) }
+    let(:signature) { build(:ci_reports_security_finding_signature, signature_value: 'value') }
+    let(:finding) { build(:ci_reports_security_finding, identifiers: [identifier_1, identifier_2], location: location, vulnerability_finding_signatures_enabled: true, signatures: [signature]) }
     let(:expected_keys) do
       [
+        finding.uuid,
         build(:ci_reports_security_finding_key, location_fingerprint: location.fingerprint, identifier_fingerprint: identifier_1.fingerprint),
-        build(:ci_reports_security_finding_key, location_fingerprint: location.fingerprint, identifier_fingerprint: identifier_2.fingerprint)
+        build(:ci_reports_security_finding_key, location_fingerprint: location.fingerprint, identifier_fingerprint: identifier_2.fingerprint),
+        build(:ci_reports_security_finding_key, location_fingerprint: signature.signature_hex, identifier_fingerprint: identifier_1.fingerprint),
+        build(:ci_reports_security_finding_key, location_fingerprint: signature.signature_hex, identifier_fingerprint: identifier_2.fingerprint)
       ]
     end
 
@@ -366,13 +384,14 @@ RSpec.describe Gitlab::Ci::Reports::Security::Finding do
 
     context 'with vulnerability_finding_signatures enabled' do
       let(:finding) do
-        build(:ci_reports_security_finding,
-              scanner: scanner,
-              identifiers: identifiers,
-              location: location,
-              uuid: uuid,
-              compare_key: '',
-              vulnerability_finding_signatures_enabled: true)
+        build(
+          :ci_reports_security_finding,
+          scanner: scanner,
+          identifiers: identifiers,
+          location: location,
+          uuid: uuid,
+          vulnerability_finding_signatures_enabled: true
+        )
       end
 
       let(:low_priority_signature) { ::Gitlab::Ci::Reports::Security::FindingSignature.new(algorithm_type: 'location', signature_value: 'value1') }
@@ -394,13 +413,14 @@ RSpec.describe Gitlab::Ci::Reports::Security::Finding do
 
     context 'without vulnerability_finding_signatures enabled' do
       let(:finding) do
-        build(:ci_reports_security_finding,
-              scanner: scanner,
-              identifiers: identifiers,
-              location: location,
-              uuid: uuid,
-              compare_key: '',
-              vulnerability_finding_signatures_enabled: false)
+        build(
+          :ci_reports_security_finding,
+          scanner: scanner,
+          identifiers: identifiers,
+          location: location,
+          uuid: uuid,
+          vulnerability_finding_signatures_enabled: false
+        )
       end
 
       it 'returns the expected hash' do
@@ -452,12 +472,112 @@ RSpec.describe Gitlab::Ci::Reports::Security::Finding do
   end
 
   describe '#<=>' do
-    let(:finding_1) { build(:ci_reports_security_finding, severity: :critical, compare_key: 'b') }
-    let(:finding_2) { build(:ci_reports_security_finding, severity: :critical, compare_key: 'a') }
+    let(:finding_1) { build(:ci_reports_security_finding, severity: :critical, uuid: '3d258b41-a33c-4582-a7e3-c8165b20b681') }
+    let(:finding_2) { build(:ci_reports_security_finding, severity: :critical, uuid: '3d258b41-a33c-4582-a7e3-c8165b20b680') }
     let(:finding_3) { build(:ci_reports_security_finding, severity: :high) }
 
     subject { [finding_1, finding_2, finding_3].sort }
 
     it { is_expected.to eq([finding_2, finding_1, finding_3]) }
+  end
+
+  describe '#location_fingerprint' do
+    let(:signature_1) { ::Gitlab::Ci::Reports::Security::FindingSignature.new(algorithm_type: 'location', signature_value: 'value1') }
+    let(:signature_2) { ::Gitlab::Ci::Reports::Security::FindingSignature.new(algorithm_type: 'scope_offset', signature_value: 'value2') }
+    let(:location) { build(:ci_reports_security_locations_sast) }
+    let(:finding) { build(:ci_reports_security_finding, vulnerability_finding_signatures_enabled: signatures_enabled, signatures: signatures, location: location) }
+
+    let(:fingerprint_from_location) { location.fingerprint }
+    let(:fingerprint_from_signature) { signature_2.signature_hex }
+
+    subject { finding.location_fingerprint }
+
+    context 'when the signatures feature is enabled' do
+      let(:signatures_enabled) { true }
+
+      context 'when the signatures are empty' do
+        let(:signatures) { [] }
+
+        it { is_expected.to eq(fingerprint_from_location) }
+      end
+
+      context 'when the signatures are not empty' do
+        let(:signatures) { [signature_1, signature_2] }
+
+        it { is_expected.to eq(fingerprint_from_signature) }
+      end
+    end
+
+    context 'when the signatures feature is not enabled' do
+      let(:signatures_enabled) { false }
+
+      context 'when the signatures are empty' do
+        let(:signatures) { [] }
+
+        it { is_expected.to eq(fingerprint_from_location) }
+      end
+
+      context 'when the signatures are not empty' do
+        let(:signatures) { [signature_1, signature_2] }
+
+        it { is_expected.to eq(fingerprint_from_location) }
+      end
+    end
+  end
+
+  describe '#false_positive?' do
+    let(:flag) { instance_double(Gitlab::Ci::Reports::Security::Flag, false_positive?: flag_false_positive?) }
+    let(:finding) { build(:ci_reports_security_finding, flags: [flag]) }
+
+    subject { finding.false_positive? }
+
+    context 'when the finding does not have a false positive flag' do
+      let(:flag_false_positive?) { false }
+
+      it { is_expected.to be_falsey }
+    end
+
+    context 'when the finding has a false positive flag' do
+      let(:flag_false_positive?) { true }
+
+      it { is_expected.to be_truthy }
+    end
+  end
+
+  describe '#remediation_byte_offsets' do
+    let(:remediation) { build(:ci_reports_security_remediation, start_byte: 0, end_byte: 100) }
+    let(:finding) { build(:ci_reports_security_finding, remediations: [remediation]) }
+
+    subject { finding.remediation_byte_offsets }
+
+    it { is_expected.to match_array([{ start_byte: 0, end_byte: 100 }]) }
+  end
+
+  describe '#assets' do
+    let(:finding) { build(:ci_reports_security_finding, original_data: original_data) }
+
+    subject { finding.assets }
+
+    context 'when the original data does not have assets' do
+      let(:original_data) { {} }
+
+      it { is_expected.to be_empty }
+    end
+
+    context 'when the original data has assets' do
+      let(:assets) { [{ 'name' => 'Test asset', 'type' => 'type', 'url' => 'example.com' }] }
+      let(:original_data) { { 'assets' => assets } }
+
+      it { is_expected.to eq(assets) }
+    end
+  end
+
+  describe '#raw_source_code_extract' do
+    let(:original_data) { { 'raw_source_code_extract' => 'leaked-secret' } }
+    let(:finding) { build(:ci_reports_security_finding, original_data: original_data) }
+
+    subject { finding.raw_source_code_extract }
+
+    it { is_expected.to eq(original_data['raw_source_code_extract']) }
   end
 end

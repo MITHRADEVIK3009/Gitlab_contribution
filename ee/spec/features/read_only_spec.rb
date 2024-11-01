@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Geo read-only message', :geo do
+RSpec.describe 'Geo read-only message', :geo, feature_category: :geo_replication do
   include ::EE::GeoHelpers
 
   let_it_be(:user) { create(:user) }
@@ -18,7 +18,7 @@ RSpec.describe 'Geo read-only message', :geo do
       stub_current_geo_node(secondary)
     end
 
-    it_behaves_like 'Read-only instance', /You are on a secondary, read\-only Geo node\. If you want to make changes, you must visit the primary site.*Go to the primary site/
+    it_behaves_like 'Read-only instance', /You are on a secondary, read\-only Geo site\. If you want to make changes, you must visit the primary site.*Go to the primary site/
   end
 
   context 'when in maintenance mode' do
@@ -26,6 +26,6 @@ RSpec.describe 'Geo read-only message', :geo do
       stub_maintenance_mode_setting(true)
     end
 
-    it_behaves_like 'Read-only instance', /This GitLab instance is undergoing maintenance and is operating in read\-only mode./
+    it_behaves_like 'Read-only instance', /GitLab is undergoing maintenance/
   end
 end

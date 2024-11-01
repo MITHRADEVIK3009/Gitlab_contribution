@@ -20,7 +20,7 @@ RSpec.describe Gitlab::SeatLinkData do
   describe '#initialize' do
     let_it_be(:utc_time) { Time.utc(2020, 3, 12, 12, 00) }
     let_it_be(:license_start_date) { utc_time.to_date - 1.month }
-    let_it_be(:current_license) { create_current_license(starts_at: license_start_date)}
+    let_it_be(:current_license) { create_current_license(starts_at: license_start_date) }
 
     let_it_be(:max_before_today) { 15 }
     let_it_be(:yesterday_billable_users_count) { 12 }
@@ -82,8 +82,6 @@ RSpec.describe Gitlab::SeatLinkData do
       stub_application_setting(uuid: instance_id)
     end
 
-    it { is_expected.to delegate_method(:to_json).to(:data) }
-
     it 'returns payload data as a JSON string' do
       expect(subject.to_json).to eq(
         {
@@ -94,7 +92,7 @@ RSpec.describe Gitlab::SeatLinkData do
           billable_users_count: billable_users_count,
           hostname: Gitlab.config.gitlab.host,
           instance_id: instance_id,
-          license_md5: ::License.current.md5
+          add_on_metrics: []
         }.to_json
       )
     end
@@ -112,8 +110,28 @@ RSpec.describe Gitlab::SeatLinkData do
             billable_users_count: billable_users_count,
             hostname: Gitlab.config.gitlab.host,
             instance_id: instance_id,
-            license_md5: nil
+            add_on_metrics: []
           }.to_json
+        )
+      end
+    end
+
+    context 'when the instance has add-on purchases' do
+      before do
+        purchase = create(:gitlab_subscription_add_on_purchase, :self_managed, :duo_enterprise, quantity: 5)
+        create(:gitlab_subscription_user_add_on_assignment, add_on_purchase: purchase)
+        create(:gitlab_subscription_user_add_on_assignment, add_on_purchase: purchase)
+
+        purchase = create(:gitlab_subscription_add_on_purchase, :self_managed, :product_analytics, quantity: 3)
+        create(:gitlab_subscription_user_add_on_assignment, add_on_purchase: purchase)
+      end
+
+      it 'includes the add-on metrics in the payload' do
+        expect(subject.as_json).to include(
+          add_on_metrics: [
+            { add_on_type: 'duo_enterprise', purchased_seats: 5, assigned_seats: 2 },
+            { add_on_type: 'product_analytics', purchased_seats: 3, assigned_seats: 1 }
+          ]
         )
       end
     end
@@ -128,7 +146,7 @@ RSpec.describe Gitlab::SeatLinkData do
       let(:sync_seats) { true }
 
       it 'performs the sync' do
-        expect(SyncSeatLinkWorker).to receive(:perform_async)
+        expect(SyncSeatLinkRequestWorker).to receive(:perform_async)
 
         subject.sync
       end
@@ -138,7 +156,7 @@ RSpec.describe Gitlab::SeatLinkData do
       let(:sync_seats) { false }
 
       it 'does not perform the sync' do
-        expect(SyncSeatLinkWorker).not_to receive(:perform_async)
+        expect(SyncSeatLinkRequestWorker).not_to receive(:perform_async)
 
         subject.sync
       end
@@ -166,14 +184,26 @@ RSpec.describe Gitlab::SeatLinkData do
       it { is_expected.to be_falsey }
     end
 
+    context 'when not a cloud license' do
+      let(:license) { build(:license) }
+
+      it { is_expected.to be_falsey }
+    end
+
+    context 'when cloud license for offline use' do
+      let(:license) { build(:license, cloud: true, offline_cloud_licensing_enabled: true) }
+
+      it { is_expected.to be_falsey }
+    end
+
     context 'when expires_at is not set' do
-      let(:license) { build(:license, expires_at: nil) }
+      let(:license) { build(:license, cloud: true, expires_at: nil) }
 
       it { is_expected.to be_falsey }
     end
 
     context 'when license is trial' do
-      let(:license) { build(:license, trial: true) }
+      let(:license) { build(:license, cloud: true, trial: true) }
 
       it { is_expected.to be_falsey }
     end

@@ -1,8 +1,9 @@
 <script>
 import { GlAlert, GlButton } from '@gitlab/ui';
+// eslint-disable-next-line no-restricted-imports
 import { mapState } from 'vuex';
 
-import { CENTERED_LIMITED_CONTAINER_CLASSES, EVT_EXPAND_ALL_FILES } from '../constants';
+import { EVT_EXPAND_ALL_FILES } from '../constants';
 import eventHub from '../event_hub';
 
 export default {
@@ -11,11 +12,6 @@ export default {
     GlButton,
   },
   props: {
-    limited: {
-      type: Boolean,
-      required: false,
-      default: false,
-    },
     dismissed: {
       type: Boolean,
       required: false,
@@ -29,11 +25,6 @@ export default {
   },
   computed: {
     ...mapState('diffs', ['diffFiles']),
-    containerClasses() {
-      return {
-        [CENTERED_LIMITED_CONTAINER_CLASSES]: this.limited,
-      };
-    },
     shouldDisplay() {
       return !this.isDismissed && this.diffFiles.length > 1;
     },
@@ -53,7 +44,7 @@ export default {
 </script>
 
 <template>
-  <div v-if="shouldDisplay" data-testid="root" :class="containerClasses" class="col-12">
+  <div v-if="shouldDisplay" data-testid="root" class="col-12">
     <gl-alert
       :dismissible="true"
       :title="__('Some changes are not shown')"
@@ -65,7 +56,7 @@ export default {
         {{ __('For a faster browsing experience, some files are collapsed by default.') }}
       </p>
       <template #actions>
-        <gl-button category="secondary" variant="warning" class="gl-alert-action" @click="expand">
+        <gl-button class="gl-alert-action" @click="expand">
           {{ __('Expand all files') }}
         </gl-button>
       </template>

@@ -1,17 +1,20 @@
 <script>
-import { GlButton, GlIcon, GlTooltipDirective } from '@gitlab/ui';
+import { GlButton, GlIcon, GlIntersectionObserver, GlTooltipDirective } from '@gitlab/ui';
 import VirtualList from 'vue-virtual-scroll-list';
 import Draggable from 'vuedraggable';
-import { mapActions, mapGetters, mapState } from 'vuex';
-import BoardAddNewColumn from 'ee_else_ce/boards/components/board_add_new_column.vue';
 import BoardListHeader from 'ee_else_ce/boards/components/board_list_header.vue';
 import { isListDraggable } from '~/boards/boards_util';
-import eventHub from '~/boards/eventhub';
-import { s__, n__, __ } from '~/locale';
-import defaultSortableConfig from '~/sortable/sortable_config';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import { setError } from '~/boards/graphql/cache_updates';
+import { s__, __ } from '~/locale';
+import { defaultSortableOptions } from '~/sortable/constants';
+import {
+  BoardType,
+  DRAGGABLE_TAG,
+  EPIC_LANE_BASE_HEIGHT,
+  DraggableItemTypes,
+} from 'ee/boards/constants';
 import { calculateSwimlanesBufferSize } from '../boards_util';
-import { DRAGGABLE_TAG, EPIC_LANE_BASE_HEIGHT } from '../constants';
+import epicsSwimlanesQuery from '../graphql/epics_swimlanes.query.graphql';
 import EpicLane from './epic_lane.vue';
 import IssuesLaneList from './issues_lane_list.vue';
 import SwimlanesLoadingSkeleton from './swimlanes_loading_skeleton.vue';
@@ -19,27 +22,24 @@ import SwimlanesLoadingSkeleton from './swimlanes_loading_skeleton.vue';
 export default {
   EpicLane,
   epicLaneBaseHeight: EPIC_LANE_BASE_HEIGHT,
+  draggableItemTypes: DraggableItemTypes,
   components: {
-    BoardAddNewColumn,
     BoardListHeader,
     EpicLane,
     IssuesLaneList,
     GlButton,
     GlIcon,
+    GlIntersectionObserver,
     SwimlanesLoadingSkeleton,
     VirtualList,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
   },
-  mixins: [glFeatureFlagsMixin()],
+  inject: ['boardType', 'disabled', 'fullPath'],
   props: {
     lists: {
       type: Array,
-      required: true,
-    },
-    disabled: {
-      type: Boolean,
       required: true,
     },
     canAdminList: {
@@ -47,44 +47,84 @@ export default {
       required: false,
       default: false,
     },
+    filters: {
+      type: Object,
+      required: true,
+    },
+    boardId: {
+      type: String,
+      required: true,
+    },
+    highlightedLists: {
+      type: Array,
+      required: false,
+      default: () => [],
+    },
   },
   data() {
     return {
       bufferSize: 0,
       isUnassignedCollapsed: true,
+      rawEpics: {},
+      isLoadingMore: false,
+      hasMoreUnassignedIssuables: {},
+      isLoadingMoreIssues: false,
+      totalIssuesCountByListId: {},
+      showNewForm: [],
+      showShadow: false,
+      laneScrollOffset: 0,
     };
   },
+  apollo: {
+    rawEpics: {
+      query: epicsSwimlanesQuery,
+      variables() {
+        return {
+          ...this.baseVariables,
+          issueFilters: this.filters,
+        };
+      },
+      update(data) {
+        return data[this.boardType].board.epics;
+      },
+      error(error) {
+        setError({
+          error,
+          message: s__('Boards|An error occurred while fetching epics. Please try again.'),
+        });
+      },
+    },
+  },
   computed: {
-    ...mapState([
-      'epics',
-      'pageInfoByListId',
-      'listsFlags',
-      'addColumnForm',
-      'filterParams',
-      'epicsSwimlanesFetchInProgress',
-      'hasMoreEpics',
-    ]),
-    ...mapGetters(['getUnassignedIssues']),
-    addColumnFormVisible() {
-      return this.addColumnForm?.visible;
+    baseVariables() {
+      return {
+        fullPath: this.fullPath,
+        boardId: this.boardId,
+        isGroup: this.boardType === BoardType.group,
+        isProject: this.boardType === BoardType.project,
+      };
     },
-    unassignedIssues() {
-      return (listId) => this.getUnassignedIssues(listId);
+    epics() {
+      return this.rawEpics?.nodes || [];
     },
-    unassignedIssuesCount() {
-      return this.lists.reduce((total, list) => {
-        return total + (this.listsFlags[list.id]?.unassignedIssuesCount || 0);
-      }, 0);
+    pageInfo() {
+      return this.rawEpics.pageInfo;
     },
-    unassignedIssuesCountTooltipText() {
-      return n__(`%d unassigned issue`, `%d unassigned issues`, this.unassignedIssuesCount);
+    hasMoreEpicsToLoad() {
+      return this.pageInfo?.hasNextPage;
+    },
+    isLoadingMoreEpics() {
+      return this.isLoadingMore;
+    },
+    canAdminEpic() {
+      return this.epics[0]?.userPermissions?.adminEpic;
     },
     treeRootWrapper() {
       return this.canAdminList ? Draggable : DRAGGABLE_TAG;
     },
     treeRootOptions() {
       const options = {
-        ...defaultSortableConfig,
+        ...defaultSortableOptions,
         fallbackOnBody: false,
         group: 'board-swimlanes',
         tag: DRAGGABLE_TAG,
@@ -96,17 +136,10 @@ export default {
       return this.canAdminList ? options : {};
     },
     hasMoreUnassignedIssues() {
-      return (
-        this.unassignedIssuesCount > 0 &&
-        this.lists.some((list) => this.pageInfoByListId[list.id]?.hasNextPage)
-      );
+      return this.lists.some((list) => this.hasMoreUnassignedIssuables[list.id]);
     },
     isLoading() {
-      const {
-        epicLanesFetchInProgress,
-        listItemsFetchInProgress,
-      } = this.epicsSwimlanesFetchInProgress;
-      return epicLanesFetchInProgress || listItemsFetchInProgress;
+      return this.$apollo.queries.rawEpics.loading && !this.isLoadingMoreEpics;
     },
     chevronTooltip() {
       return this.isUnassignedCollapsed ? __('Expand') : __('Collapse');
@@ -115,60 +148,34 @@ export default {
       return this.isUnassignedCollapsed ? 'chevron-right' : 'chevron-down';
     },
     epicButtonLabel() {
-      return this.epicsSwimlanesFetchInProgress.epicLanesFetchMoreInProgress
-        ? s__('Board|Loading epics')
-        : s__('Board|Load more epics');
+      return this.isLoadingMoreEpics ? s__('Boards|Loading epics') : s__('Boards|Load more epics');
+    },
+    shouldShowLoadMoreUnassignedIssues() {
+      return !this.isUnassignedCollapsed && this.hasMoreUnassignedIssues;
     },
   },
   watch: {
-    filterParams: {
-      handler() {
-        Promise.all(this.epics.map((epic) => this.fetchIssuesForEpic(epic.id)))
-          .then(() => this.doneLoadingSwimlanesItems())
-          .catch(() => {});
-      },
-      deep: true,
-      immediate: true,
+    isUnassignedCollapsed() {
+      this.setLaneScrollOffset();
     },
   },
   mounted() {
     this.bufferSize = calculateSwimlanesBufferSize(this.$el.offsetTop);
   },
-  created() {
-    eventHub.$on('open-unassigned-lane', this.openUnassignedLane);
-  },
-  beforeDestroy() {
-    eventHub.$off('open-unassigned-lane', this.openUnassignedLane);
-  },
   methods: {
-    ...mapActions([
-      'moveList',
-      'fetchEpicsSwimlanes',
-      'fetchIssuesForEpic',
-      'fetchItemsForList',
-      'doneLoadingSwimlanesItems',
-    ]),
-    handleDragOnEnd(params) {
-      const { newIndex, oldIndex, item, to } = params;
-      const { listId } = item.dataset;
-      const replacedListId = to.children[newIndex].dataset.listId;
-
-      this.moveList({
-        listId,
-        replacedListId,
-        newIndex,
-        adjustmentValue: newIndex < oldIndex ? 1 : -1,
+    async fetchMoreEpics() {
+      this.isLoadingMore = true;
+      await this.$apollo.queries.rawEpics.fetchMore({
+        variables: {
+          ...this.baseVariables,
+          issueFilters: this.filters,
+          after: this.pageInfo.endCursor,
+        },
       });
-    },
-    fetchMoreEpics() {
-      this.fetchEpicsSwimlanes({ fetchNext: true });
+      this.isLoadingMore = false;
     },
     fetchMoreUnassignedIssues() {
-      this.lists.forEach((list) => {
-        if (this.pageInfoByListId[list.id]?.hasNextPage) {
-          this.fetchItemsForList({ listId: list.id, fetchNext: true, noEpicIssues: true });
-        }
-      });
+      this.isLoadingMoreIssues = true;
     },
     isListDraggable(list) {
       return isListDraggable(list);
@@ -188,6 +195,11 @@ export default {
           lists: this.lists,
           disabled: this.disabled,
           canAdminList: this.canAdminList,
+          boardId: this.boardId,
+          filterParams: this.filters,
+          highlightedLists: this.highlightedLists,
+          canAdminEpic: this.canAdminEpic,
+          totalIssuesCountByListId: this.totalIssuesCountByListId,
         },
       };
     },
@@ -197,6 +209,33 @@ export default {
     openUnassignedLane() {
       this.isUnassignedCollapsed = false;
     },
+    updatePageInfo(pageInfo, listId) {
+      this.hasMoreUnassignedIssuables = {
+        ...this.hasMoreUnassignedIssuables,
+        [listId]: pageInfo.hasNextPage,
+      };
+    },
+    setTotalIssuesCount(listId, count) {
+      this.totalIssuesCountByListId[listId] = count;
+    },
+    toggleNewForm(listId) {
+      if (this.showNewForm.includes(listId)) {
+        this.showNewForm.splice(this.showNewForm.indexOf(listId), 1);
+      } else {
+        this.showNewForm = [...this.showNewForm, listId];
+      }
+    },
+    setLaneScrollOffset() {
+      this.laneScrollOffset = document
+        .querySelector('[data-testid="board-swimlanes-headers"]')
+        ?.getBoundingClientRect().height;
+    },
+    setShowShadow() {
+      this.showShadow = true;
+    },
+    setHideShadow() {
+      this.showShadow = false;
+    },
   },
 };
 </script>
@@ -204,142 +243,169 @@ export default {
 <template>
   <div
     ref="scrollableContainer"
-    class="board-swimlanes gl-white-space-nowrap gl-pb-5 gl-px-3 gl-display-flex gl-flex-grow-1"
+    class="board-swimlanes gl-flex gl-grow gl-whitespace-nowrap gl-pb-5 gl-pr-5 xl:gl-pl-3 xl:gl-pr-6"
     data-testid="board-swimlanes"
-    data_qa_selector="board_epics_swimlanes"
   >
     <swimlanes-loading-skeleton v-if="isLoading" />
     <div v-else class="board-swimlanes-content">
       <component
         :is="treeRootWrapper"
         v-bind="treeRootOptions"
-        class="board-swimlanes-headers gl-display-table gl-sticky gl-pt-5 gl-mb-5 gl-bg-white gl-top-0 gl-z-index-3"
+        class="board-swimlanes-headers gl-sticky gl-top-0 gl-z-3 gl-mb-5 gl-table gl-pt-5"
         data-testid="board-swimlanes-headers"
-        @end="handleDragOnEnd"
+        @end="$emit('move-list', $event)"
       >
         <div
           v-for="list in lists"
           :key="list.id"
           :class="{
-            'is-collapsed': list.collapsed,
+            'is-collapsed gl-w-10': list.collapsed,
             'is-draggable': isListDraggable(list),
           }"
-          class="board gl-display-inline-block gl-px-3 gl-vertical-align-top gl-white-space-normal"
+          class="board gl-inline-block gl-whitespace-normal gl-px-3 gl-align-top"
           :data-list-id="list.id"
           data-testid="board-header-container"
+          :data-draggable-item-type="$options.draggableItemTypes.list"
         >
           <board-list-header
             :can-admin-list="canAdminList"
             :list="list"
-            :disabled="disabled"
+            :filter-params="filters"
             :is-swimlanes-header="true"
+            :board-id="boardId"
+            @toggleNewForm="toggleNewForm(list.id)"
+            @setActiveList="$emit('setActiveList', $event)"
+            @openUnassignedLane="openUnassignedLane"
+            @setTotalIssuesCount="setTotalIssuesCount"
           />
         </div>
       </component>
-      <div class="board-epics-swimlanes gl-display-table">
-        <template v-if="glFeatures.swimlanesBufferedRendering">
-          <virtual-list
-            v-if="epics.length"
-            :size="$options.epicLaneBaseHeight"
-            :remain="bufferSize"
-            :bench="bufferSize"
-            :scrollelement="$refs.scrollableContainer"
-            :item="$options.EpicLane"
-            :itemcount="epics.length"
-            :itemprops="getEpicLaneProps"
-          />
-        </template>
-        <template v-else>
+      <div class="board-epics-swimlanes gl-table">
+        <virtual-list
+          v-if="epics.length"
+          :size="$options.epicLaneBaseHeight"
+          :remain="bufferSize"
+          :bench="bufferSize"
+          :scrollelement="$refs.scrollableContainer"
+        >
           <epic-lane
-            v-for="epic in epics"
+            v-for="(epic, index) in epics"
             :key="epic.id"
             :epic="epic"
             :lists="lists"
             :disabled="disabled"
             :can-admin-list="canAdminList"
+            :board-id="boardId"
+            :filter-params="filters"
+            :highlighted-lists="highlightedLists"
+            :can-admin-epic="canAdminEpic"
+            :total-issues-count-by-list-id="totalIssuesCountByListId"
+            :row-index="index"
+            @setFilters="$emit('setFilters', $event)"
           />
-        </template>
-        <div v-if="hasMoreEpics" class="swimlanes-button gl-pb-3 gl-pl-3 gl-sticky gl-left-0">
+        </virtual-list>
+        <div v-if="hasMoreEpicsToLoad" class="swimlanes-button gl-sticky gl-pb-3 gl-pl-3">
           <gl-button
             category="tertiary"
             variant="confirm"
             class="gl-w-full"
-            :loading="epicsSwimlanesFetchInProgress.epicLanesFetchMoreInProgress"
-            :disabled="epicsSwimlanesFetchInProgress.epicLanesFetchMoreInProgress"
+            :loading="isLoadingMoreEpics"
+            :disabled="isLoadingMoreEpics"
             data-testid="load-more-epics"
             data-track-action="click_button"
             data-track-label="toggle_swimlanes"
             data-track-property="click_load_more_epics"
-            @click="fetchMoreEpics()"
+            @click="fetchMoreEpics"
           >
             {{ epicButtonLabel }}
           </gl-button>
         </div>
-        <div class="board-lane-unassigned-issues-title gl-sticky gl-display-inline-block gl-left-0">
-          <div class="gl-left-0 gl-pb-5 gl-px-3 gl-display-flex gl-align-items-center">
-            <gl-button
-              v-gl-tooltip.hover.right
-              :aria-label="chevronTooltip"
-              :title="chevronTooltip"
-              :icon="chevronIcon"
-              class="gl-mr-2 gl-cursor-pointer"
-              category="tertiary"
-              size="small"
-              data-testid="unassigned-lane-toggle"
-              @click="toggleUnassignedLane"
-            />
-            <span
-              class="gl-mr-3 gl-font-weight-bold gl-white-space-nowrap gl-text-overflow-ellipsis gl-overflow-hidden"
-            >
-              {{ __('Issues with no epic assigned') }}
-            </span>
-            <span
-              v-if="unassignedIssuesCount > 0"
-              v-gl-tooltip.hover
-              :title="unassignedIssuesCountTooltipText"
-              class="gl-display-flex gl-align-items-center gl-text-gray-500"
-              tabindex="0"
-              :aria-label="unassignedIssuesCountTooltipText"
-              data-testid="issues-lane-issue-count"
-            >
-              <gl-icon class="gl-mr-2 gl-flex-shrink-0" name="issues" />
-              <span aria-hidden="true">{{ unassignedIssuesCount }}</span>
-            </span>
+        <div>
+          <div class="gl-relative">
+            <div :style="`top: -${laneScrollOffset}px`" class="gl-absolute gl-w-full">
+              <gl-intersection-observer @appear="setHideShadow" @disappear="setShowShadow">
+                <div></div>
+              </gl-intersection-observer>
+            </div>
           </div>
-        </div>
-        <div v-if="!isUnassignedCollapsed" data-testid="board-lane-unassigned-issues">
-          <div class="gl-display-flex">
-            <issues-lane-list
-              v-for="list in lists"
-              :key="`${list.id}-issues`"
-              :list="list"
-              :issues="unassignedIssues(list.id)"
-              :is-unassigned-issues-lane="true"
-              :disabled="disabled"
-              :can-admin-list="canAdminList"
-            />
+          <div
+            class="board-lane-unassigned-issues-title gl-sticky gl-left-0 gl-inline-block gl-w-full gl-max-w-full"
+            :class="{
+              'board-epic-lane-shadow': !isUnassignedCollapsed,
+              show: showShadow,
+            }"
+            data-testid="board-lane-unassigned-issues-title"
+          >
+            <div class="gl-flex gl-items-center gl-px-3 gl-py-3">
+              <div class="gl-sticky gl-left-4">
+                <gl-button
+                  v-gl-tooltip.hover.right
+                  :aria-label="chevronTooltip"
+                  :title="chevronTooltip"
+                  :icon="chevronIcon"
+                  class="gl-mr-2 gl-cursor-pointer"
+                  category="tertiary"
+                  size="small"
+                  data-testid="unassigned-lane-toggle"
+                  @click="toggleUnassignedLane"
+                />
+                <span
+                  class="gl-mr-3 gl-overflow-hidden gl-text-ellipsis gl-whitespace-nowrap gl-font-bold"
+                >
+                  {{ __('Issues with no epic assigned') }}
+                </span>
+              </div>
+            </div>
+          </div>
+          <div v-if="!isUnassignedCollapsed" data-testid="board-lane-unassigned-issues">
+            <div class="gl-flex gl-pt-3">
+              <issues-lane-list
+                v-for="(list, index) in lists"
+                :key="`${list.id}-issues`"
+                :list="list"
+                :is-unassigned-issues-lane="true"
+                :can-admin-list="canAdminList"
+                :board-id="boardId"
+                :filter-params="filters"
+                :is-loading-more-issues="isLoadingMoreIssues"
+                :highlighted-lists="highlightedLists"
+                :can-admin-epic="canAdminEpic"
+                :lists="lists"
+                :row-index="epics.length"
+                :column-index="index"
+                :total-issues-count="totalIssuesCountByListId[list.id]"
+                :show-new-form="showNewForm.indexOf(list.id) > -1"
+                @toggleNewForm="toggleNewForm(list.id)"
+                @updatePageInfo="updatePageInfo"
+                @issuesLoaded="isLoadingMoreIssues = false"
+                @setFilters="$emit('setFilters', $event)"
+              />
+            </div>
           </div>
         </div>
       </div>
       <div
-        v-if="hasMoreUnassignedIssues && !isUnassignedCollapsed"
-        class="swimlanes-button gl-p-3 gl-pr-0 gl-sticky gl-left-0"
+        v-if="shouldShowLoadMoreUnassignedIssues"
+        class="swimlanes-button gl-sticky gl-left-0 gl-p-3 gl-pr-0"
       >
         <gl-button
           category="tertiary"
           variant="confirm"
           class="gl-w-full"
+          data-testid="board-lane-load-more-issues-button"
           @click="fetchMoreUnassignedIssues()"
         >
-          {{ s__('Board|Load more issues') }}
+          {{ s__('Boards|Load more issues') }}
         </gl-button>
       </div>
       <!-- placeholder for some space below lane lists -->
       <div v-else class="gl-pb-5"></div>
     </div>
 
+    <slot name="create-list-button"></slot>
+
     <transition name="slide" @after-enter="afterFormEnters">
-      <board-add-new-column v-if="addColumnFormVisible" class="gl-sticky gl-top-5" />
+      <slot></slot>
     </transition>
   </div>
 </template>

@@ -10,9 +10,9 @@ module Resolvers
 
       type Types::IncidentManagement::OncallScheduleType.connection_type, null: true
 
-      argument :iids, [GraphQL::ID_TYPE],
-               required: false,
-               description: 'IIDs of on-call schedules.'
+      argument :iids, [GraphQL::Types::ID],
+        required: false,
+        description: 'IIDs of on-call schedules.'
 
       def resolve_with_lookahead(**args)
         apply_lookahead(::IncidentManagement::OncallSchedulesFinder.new(context[:current_user], project, iid: args[:iids]).execute)
@@ -37,7 +37,7 @@ module Resolvers
       def will_generate_shifts?(rotation)
         return false unless rotation.selects?(:shifts)
 
-        rotation.selection(:shifts).arguments[:end_time] > Time.current
+        rotation.selection(:shifts).arguments[:end_time].future?
       end
 
       def rotation_selection

@@ -9,8 +9,10 @@ import {
   GlTable,
 } from '@gitlab/ui';
 import { mount, shallowMount } from '@vue/test-utils';
+import { nextTick } from 'vue';
 import IterationReportIssues from 'ee/iterations/components/iteration_report_issues.vue';
-import { Namespace } from 'ee/iterations/constants';
+import { WORKSPACE_GROUP, WORKSPACE_PROJECT } from '~/issues/constants';
+import WorkItemTypeIcon from '~/work_items/components/work_item_type_icon.vue';
 
 describe('Iterations report issues', () => {
   let wrapper;
@@ -34,6 +36,8 @@ describe('Iterations report issues', () => {
   const findGlSkeletonLoader = () => wrapper.findComponent(GlSkeletonLoader);
   const findGlPagination = () => wrapper.findComponent(GlPagination);
   const findGlTable = () => wrapper.findComponent(GlTable);
+  const findHeading = () => wrapper.find('h4');
+  const findSection = () => wrapper.find('section');
 
   const mountComponent = ({
     props = defaultProps,
@@ -53,11 +57,6 @@ describe('Iterations report issues', () => {
       },
     });
   };
-
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
 
   it('shows spinner while loading', () => {
     mountComponent({
@@ -120,11 +119,16 @@ describe('Iterations report issues', () => {
         title: `Issue ${i}`,
         assignees: assignees.slice(0, i),
         labels,
+        weight: i,
+        type: 'ISSUE',
       }));
 
     const findIssues = () => wrapper.findAll('table tbody tr');
     const findAssigneesForIssue = (index) => findIssues().at(index).findAllComponents(GlAvatar);
     const findLabelsForIssue = (index) => findIssues().at(index).findAllComponents(GlLabel);
+    const findWeightsForIssue = (index) => findIssues().at(index).findAll('td').at(1);
+    const findWorkItemTypeIconForIssue = (index) =>
+      findIssues().at(index).findComponent(WorkItemTypeIcon);
 
     describe('issue_list', () => {
       beforeEach(() => {
@@ -149,6 +153,12 @@ describe('Iterations report issues', () => {
         expect(findIssues()).toHaveLength(issues.length);
       });
 
+      it('shows work item type icon for each issue, with the correct workItemType prop passed', () => {
+        const workItemTypeIconForFirstIssue = findWorkItemTypeIconForIssue(0);
+        expect(workItemTypeIconForFirstIssue.exists()).toBe(true);
+        expect(workItemTypeIconForFirstIssue.props().workItemType).toBe('ISSUE');
+      });
+
       it('shows labels', () => {
         const labelsForFirstIssue = findLabelsForIssue(0);
         expect(labelsForFirstIssue).toHaveLength(2);
@@ -160,6 +170,12 @@ describe('Iterations report issues', () => {
         expect(findAssigneesForIssue(0)).toHaveLength(0);
         expect(findAssigneesForIssue(1)).toHaveLength(1);
         expect(findAssigneesForIssue(10)).toHaveLength(10);
+      });
+
+      it('shows weight', () => {
+        expect(findWeightsForIssue(0).text()).toBe('0');
+        expect(findWeightsForIssue(5).text()).toBe('5');
+        expect(findWeightsForIssue(8).text()).toBe('8');
       });
     });
 
@@ -182,9 +198,9 @@ describe('Iterations report issues', () => {
       });
 
       const findPagination = () => wrapper.findComponent(GlPagination);
-      const setPage = (page) => {
+      const setPage = async (page) => {
         findPagination().vm.$emit('input', page);
-        return findPagination().vm.$nextTick();
+        await nextTick();
       };
 
       it('passes prev, next, and current page props', () => {
@@ -235,7 +251,7 @@ describe('Iterations report issues', () => {
         mountComponent({
           props: {
             ...defaultProps,
-            namespaceType: Namespace.Group,
+            namespaceType: WORKSPACE_GROUP,
           },
         });
 
@@ -251,7 +267,7 @@ describe('Iterations report issues', () => {
         mountComponent({
           props: {
             ...defaultProps,
-            namespaceType: Namespace.Project,
+            namespaceType: WORKSPACE_PROJECT,
           },
         });
 
@@ -273,10 +289,14 @@ describe('Iterations report issues', () => {
       });
     });
 
-    it('has section name which mentions the label', () => {
-      expect(wrapper.find('section').attributes('aria-label')).toBe(
-        `Issues with label ${label.title}`,
-      );
+    it('has heading (that contains the label) that is visually hidden', () => {
+      expect(findHeading().text()).toBe(`Issues with label ${label.title}`);
+      expect(findHeading().classes('gl-sr-only')).toBe(true);
+    });
+
+    it('has section that is labelled by the heading', () => {
+      const headingId = findHeading().attributes('id');
+      expect(findSection().attributes('aria-labelledby')).toBe(headingId);
     });
 
     it('shows button to expand/collapse the table', () => {
@@ -315,8 +335,14 @@ describe('Iterations report issues', () => {
       mountComponent();
     });
 
-    it('has section name which does not mention a label', () => {
-      expect(wrapper.find('section').attributes('aria-label')).toBe('Issues');
+    it('has heading that is visually hidden', () => {
+      expect(findHeading().text()).toBe('All issues');
+      expect(findHeading().classes('gl-sr-only')).toBe(true);
+    });
+
+    it('has section that is labelled by the heading', () => {
+      const headingId = findHeading().attributes('id');
+      expect(findSection().attributes('aria-labelledby')).toBe(headingId);
     });
 
     it('hides button to expand/collapse the table', () => {

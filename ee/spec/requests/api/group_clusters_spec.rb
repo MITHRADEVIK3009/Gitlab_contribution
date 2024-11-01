@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe API::GroupClusters do
+RSpec.describe API::GroupClusters, feature_category: :deployment_management do
   include KubernetesHelpers
 
   let(:current_user) { create(:user) }
@@ -72,7 +72,7 @@ RSpec.describe API::GroupClusters do
     context 'With a GCP cluster' do
       let(:cluster) do
         create(:cluster, :group, :provided_by_gcp,
-               groups: [group])
+          groups: [group])
       end
 
       it 'updates the environment scope' do
@@ -83,7 +83,7 @@ RSpec.describe API::GroupClusters do
     context 'With an user cluster' do
       let(:cluster) do
         create(:cluster, :group, :provided_by_user,
-               groups: [group])
+          groups: [group])
       end
 
       it 'updates the environment scope' do

@@ -14,7 +14,7 @@ module API
 
     before do
       require_repository_enabled!
-      authorize! :download_code, user_project
+      authorize_read_code!
     end
 
     rescue_from Gitlab::Git::Repository::NoRepository do
@@ -24,29 +24,30 @@ module API
     helpers do
       params :filter_params do
         optional :search, type: String, desc: 'Return list of branches matching the search criteria'
-        optional :sort, type: String, desc: 'Return list of branches sorted by the given field'
+        optional :regex, type: String, desc: 'Return list of branches matching the regex'
+        optional :sort, type: String, desc: 'Return list of branches sorted by the given field', values: %w[name_asc updated_asc updated_desc]
       end
     end
 
     params do
-      requires :id, type: String, desc: 'The ID of a project'
+      requires :id, types: [String, Integer], desc: 'The ID or URL-encoded path of the project'
     end
     resource :projects, requirements: API::NAMESPACE_OR_PROJECT_REQUIREMENTS do
       desc 'Get a project repository branches' do
         success Entities::Branch
+        success code: 200, model: Entities::Branch
+        failure [{ code: 404, message: '404 Project Not Found' }]
+        tags %w[branches]
+        is_array true
       end
       params do
         use :pagination
         use :filter_params
 
-        optional :page_token, type: String, desc: 'Name of branch to start the paginaition from'
+        optional :page_token, type: String, desc: 'Name of branch to start the pagination from'
       end
-      get ':id/repository/branches' do
-        ff_enabled = Feature.enabled?(:api_caching_rate_limit_branches, user_project, default_enabled: :yaml)
-
-        cache_action_if(ff_enabled, [user_project, :branches, current_user, declared_params], expires_in: 30.seconds) do
-          user_project.preload_protected_branches
-
+      get ':id/repository/branches', urgency: :low do
+        cache_action([user_project, :branches, current_user, declared_params], expires_in: 30.seconds) do
           repository = user_project.repository
 
           branches_finder = BranchesFinder.new(repository, declared_params(include_missing: false))
@@ -54,39 +55,44 @@ module API
 
           merged_branch_names = repository.merged_branch_names(branches.map(&:name))
 
-          if Feature.enabled?(:api_caching_branches, user_project, type: :development, default_enabled: :yaml)
-            present_cached(
-              branches,
-              with: Entities::Branch,
-              current_user: current_user,
-              project: user_project,
-              merged_branch_names: merged_branch_names,
-              expires_in: 10.minutes,
-              cache_context: -> (branch) { [current_user&.cache_key, merged_branch_names.include?(branch.name)] }
-            )
-          else
-            present(
-              branches,
-              with: Entities::Branch,
-              current_user: current_user,
-              project: user_project,
-              merged_branch_names: merged_branch_names
-            )
-          end
+          user_project.preload_protected_branches if branches.present?
+          present_cached(
+            branches,
+            with: Entities::Branch,
+            current_user: current_user,
+            project: user_project,
+            merged_branch_names: merged_branch_names,
+            expires_in: 60.minutes,
+            cache_context: ->(branch) {
+              [
+                current_user&.cache_key,
+                merged_branch_names.include?(branch.name),
+                user_project.default_branch
+              ]
+            }
+          )
         end
       end
 
       resource ':id/repository/branches/:branch', requirements: BRANCH_ENDPOINT_REQUIREMENTS do
-        desc 'Get a single branch' do
-          success Entities::Branch
-        end
         params do
           requires :branch, type: String, desc: 'The name of the branch'
+        end
+        desc 'Check if a branch exists' do
+          success [{ code: 204, message: 'No Content' }]
+          failure [{ code: 404, message: 'Not Found' }]
+          tags %w[branches]
         end
         head do
           user_project.repository.branch_exists?(params[:branch]) ? no_content! : not_found!
         end
-        get do
+        desc 'Get a single repository branch' do
+          success Entities::Branch
+          success code: 200, model: Entities::Branch
+          failure [{ code: 404, message: 'Branch Not Found' }, { code: 404, message: 'Project Not Found' }]
+          tags %w[branches]
+        end
+        get '/', urgency: :low do
           branch = find_branch!(params[:branch])
 
           present branch, with: Entities::Branch, current_user: current_user, project: user_project
@@ -99,6 +105,9 @@ module API
       # but it works with the changed data model to infer `developers_can_merge` and `developers_can_push`.
       desc 'Protect a single branch' do
         success Entities::Branch
+        success code: 200, model: Entities::Branch
+        failure [{ code: 404, message: '404 Branch Not Found' }]
+        tags %w[branches]
       end
       params do
         requires :branch, type: String, desc: 'The name of the branch', allow_blank: false
@@ -138,6 +147,9 @@ module API
       # Note: This API will be deprecated in favor of the protected branches API.
       desc 'Unprotect a single branch' do
         success Entities::Branch
+        success code: 200, model: Entities::Branch
+        failure [{ code: 404, message: '404 Project Not Found' }, { code: 404, message: '404 Branch Not Found' }]
+        tags %w[branches]
       end
       params do
         requires :branch, type: String, desc: 'The name of the branch', allow_blank: false
@@ -148,7 +160,8 @@ module API
 
         branch = find_branch!(params[:branch])
         protected_branch = user_project.protected_branches.find_by(name: branch.name)
-        protected_branch&.destroy
+
+        ::ProtectedBranches::DestroyService.new(user_project, current_user).execute(protected_branch) if protected_branch
 
         present branch, with: Entities::Branch, current_user: current_user, project: user_project
       end
@@ -156,6 +169,9 @@ module API
 
       desc 'Create branch' do
         success Entities::Branch
+        success code: 201, model: Entities::Branch
+        failure [{ code: 400, message: 'Failed to create branch' }, { code: 400, message: 'Branch already exists' }]
+        tags %w[branches]
       end
       params do
         requires :branch, type: String, desc: 'The name of the branch', allow_blank: false
@@ -169,15 +185,19 @@ module API
 
         if result[:status] == :success
           present result[:branch],
-                  with: Entities::Branch,
-                  current_user: current_user,
-                  project: user_project
+            with: Entities::Branch,
+            current_user: current_user,
+            project: user_project
         else
           render_api_error!(result[:message], 400)
         end
       end
 
-      desc 'Delete a branch'
+      desc 'Delete a branch' do
+        success code: 204
+        failure [{ code: 404, message: 'Branch Not Found' }]
+        tags %w[branches]
+      end
       params do
         requires :branch, type: String, desc: 'The name of the branch', allow_blank: false
       end
@@ -198,7 +218,11 @@ module API
         end
       end
 
-      desc 'Delete all merged branches'
+      desc 'Delete all merged branches' do
+        success code: 202, message: '202 Accepted'
+        failure [{ code: 404, message: '404 Project Not Found' }]
+        tags %w[branches]
+      end
       delete ':id/repository/merged_branches' do
         ::Branches::DeleteMergedService.new(user_project, current_user).async_execute
 

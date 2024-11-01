@@ -3,13 +3,22 @@
 module Groups
   module Security
     class VulnerabilitiesController < Groups::ApplicationController
+      include GovernUsageGroupTracking
+
       layout 'group'
 
-      before_action do
-        push_frontend_feature_flag(:vulnerability_management_survey, type: :ops, default_enabled: :yaml)
-      end
-
       feature_category :vulnerability_management
+      urgency :low
+      track_govern_activity 'security_vulnerabilities', :index, conditions: :dashboard_available?
+
+      before_action do
+        push_frontend_feature_flag(:vulnerability_report_owasp_2021, @group)
+        push_frontend_feature_flag(:owasp_top_10_null_filtering, @group)
+        push_frontend_feature_flag(:vulnerability_report_vr_badge, @group, type: :wip)
+        push_frontend_feature_flag(:vulnerability_report_vr_filter, @group, type: :wip)
+
+        push_frontend_ability(ability: :resolve_vulnerability_with_ai, resource: @group, user: current_user)
+      end
 
       def index
         render :unavailable unless dashboard_available?

@@ -14,11 +14,10 @@ module Epics
       { group: value }
     end
 
-    attr_reader :group, :parent_epic, :child_epic
+    attr_reader :parent_epic, :child_epic, :remove_parent
 
-    # TODO: This constructor does NOT call `super`, because it has
-    # no `project` associated. Thus, the first argument is named
-    # `group`, even though it only a `group` in this sub-hierarchy of `IssuableBaseClass`,
+    # TODO: The first argument of the initializer is named group because it has no `project` associated,
+    # even though it is only a `group` in this sub-hierarchy of `IssuableBaseClass`,
     # but is a `project` everywhere else.  This is because named arguments
     # were added after the class was already in use. We use `.constructor_container_arg`
     # to determine the correct keyword to use.
@@ -46,20 +45,31 @@ module Epics
     # - Original discussion thread: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/59182#note_555401711
     # - Issue to address inheritance problems: https://gitlab.com/gitlab-org/gitlab/-/issues/328438
     def initialize(group:, current_user:, params: {})
-      # NOTE: this does NOT call `super`! See details in comment above.
-
-      @group = group
-      @current_user = current_user
-      @params = params
+      super(container: group, current_user: current_user, params: params)
     end
 
     private
+
+    override :available_callbacks
+    def available_callbacks
+      [
+        Issuable::Callbacks::Description,
+        Issuable::Callbacks::Labels
+      ].freeze
+    end
 
     override :handle_quick_actions
     def handle_quick_actions(epic)
       super
 
       set_quick_action_params
+    end
+
+    override :filter_params
+    def filter_params(epic)
+      filter_parent_epic
+
+      super
     end
 
     def set_quick_action_params
@@ -70,7 +80,7 @@ module Epics
     def assign_parent_epic_for(epic)
       return unless parent_epic
 
-      result = EpicLinks::CreateService.new(parent_epic, current_user, { target_issuable: epic }).execute
+      result = Epics::EpicLinks::CreateService.new(parent_epic, current_user, { target_issuable: epic }).execute
 
       unless result[:status] == :error
         track_epic_parent_updated
@@ -82,13 +92,22 @@ module Epics
     def assign_child_epic_for(epic)
       return unless child_epic
 
-      result = EpicLinks::CreateService.new(epic, current_user, { target_issuable: child_epic }).execute
+      result = Epics::EpicLinks::CreateService.new(epic, current_user, { target_issuable: child_epic }).execute
 
       unless result[:status] == :error
         track_epic_parent_updated
       end
 
       result
+    end
+
+    def remove_parent_epic_for(epic)
+      return unless remove_parent && epic.parent
+
+      result = Epics::EpicLinks::DestroyService.new(epic, current_user).execute
+      return if result[:status] == :error
+
+      track_epic_parent_updated
     end
 
     def available_labels
@@ -113,7 +132,36 @@ module Epics
     end
 
     def track_epic_parent_updated
-      ::Gitlab::UsageDataCounters::EpicActivityUniqueCounter.track_epic_parent_updated_action(author: current_user)
+      ::Gitlab::UsageDataCounters::EpicActivityUniqueCounter.track_epic_parent_updated_action(
+        author: current_user,
+        namespace: group
+      )
+    end
+
+    def filter_parent_epic
+      return unless params.key?(:parent) || params.key?(:parent_id)
+
+      @parent_epic = if params.key?(:parent)
+                       @remove_parent = true if params[:parent].nil?
+                       params.delete(:parent)
+                     elsif params.key?(:parent_id)
+                       Epic.find_by_id(params[:parent_id])
+                     end
+
+      params.delete(:parent_id)
+    end
+
+    def log_audit_event(epic, event_type, message)
+      audit_context = {
+        name: event_type,
+        author: current_user,
+        scope: epic.group,
+        target: epic,
+        message: message,
+        target_details: { iid: epic.iid, id: epic.id }
+      }
+
+      ::Gitlab::Audit::Auditor.audit(audit_context)
     end
   end
 end

@@ -10,17 +10,11 @@ export default () => {
   }
 
   const {
-    dataset: {
-      newDastSavedScanPath,
-      newDastScannerProfilePath,
-      newDastSiteProfilePath,
-      projectFullPath,
-    },
+    dataset: { newDastScannerProfilePath, newDastSiteProfilePath, projectFullPath, timezones },
   } = el;
 
   const props = {
     createNewProfilePaths: {
-      savedScan: newDastSavedScanPath,
       scannerProfile: newDastScannerProfilePath,
       siteProfile: newDastSiteProfilePath,
     },
@@ -30,6 +24,9 @@ export default () => {
   return new Vue({
     el,
     apolloProvider,
+    provide: {
+      timezones: JSON.parse(timezones),
+    },
     render(h) {
       return h(DastProfiles, {
         props,

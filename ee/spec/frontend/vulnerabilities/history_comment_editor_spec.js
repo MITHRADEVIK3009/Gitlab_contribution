@@ -1,5 +1,6 @@
 import { GlFormTextarea } from '@gitlab/ui';
 import { shallowMount } from '@vue/test-utils';
+import { nextTick } from 'vue';
 import HistoryCommentEditor from 'ee/vulnerabilities/components/history_comment_editor.vue';
 
 describe('History Comment Editor', () => {
@@ -11,15 +12,13 @@ describe('History Comment Editor', () => {
     });
   };
 
-  const textarea = () => wrapper.find(GlFormTextarea);
-  const saveButton = () => wrapper.find({ ref: 'saveButton' });
-  const cancelButton = () => wrapper.find({ ref: 'cancelButton' });
-
-  afterEach(() => wrapper.destroy());
+  const textarea = () => wrapper.findComponent(GlFormTextarea);
+  const saveButton = () => wrapper.findComponent({ ref: 'saveButton' });
+  const cancelButton = () => wrapper.findComponent({ ref: 'cancelButton' });
 
   it('shows the placeholder text when there is no comment', () => {
     createWrapper();
-    expect(textarea().props('value')).toBeFalsy();
+    expect(textarea().props('value')).toBe('');
   });
 
   it('shows the comment when one is passed in', () => {
@@ -76,7 +75,7 @@ describe('History Comment Editor', () => {
   it('disables the save button when there is no text or only whitespace in the textarea', async () => {
     createWrapper({ initialComment: 'some comment' });
     textarea().vm.$emit('input', '    ');
-    await wrapper.vm.$nextTick();
+    await nextTick();
 
     expect(saveButton().props('disabled')).toBe(true);
   });
@@ -84,7 +83,7 @@ describe('History Comment Editor', () => {
   it('disables all elements when the comment is being saved', () => {
     createWrapper({ isSaving: true });
 
-    expect(textarea().attributes('disabled')).toBeTruthy();
+    expect(textarea().attributes('disabled')).toBeDefined();
     expect(saveButton().props('loading')).toBe(true);
     expect(cancelButton().props('disabled')).toBe(true);
   });

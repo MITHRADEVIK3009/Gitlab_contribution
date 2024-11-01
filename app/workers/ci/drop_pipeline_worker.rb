@@ -9,7 +9,7 @@ module Ci
     sidekiq_options retry: 3
     include PipelineQueue
 
-    tags :exclude_from_kubernetes
+    urgency :high
 
     idempotent!
 

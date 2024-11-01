@@ -7,13 +7,13 @@ RSpec.describe 'Epics (JavaScript fixtures)' do
   include JavaScriptFixturesHelpers
 
   let(:user) { create(:user) }
-  let(:group) { create(:group, name: 'frontend-fixtures-group' )}
+  let(:group) { create(:group, name: 'frontend-fixtures-group') }
   let(:label) { create(:group_label, group: group, title: 'bug') }
   let(:public_project) { create(:project, :public, group: group) }
-  let(:milestone1) { create(:milestone, group: group, title: 'Decade A', start_date: '2010-01-01', due_date: '2019-12-31')}
-  let(:milestone2) { create(:milestone, group: group, title: 'Decade B', start_date: '2020-01-01', due_date: '2029-12-31')}
-  let(:issue1) { create(:issue, project: public_project, milestone: milestone1)}
-  let(:issue2) { create(:issue, project: public_project, milestone: milestone2)}
+  let(:milestone1) { create(:milestone, group: group, title: 'Decade A', start_date: '2010-01-01', due_date: '2019-12-31') }
+  let(:milestone2) { create(:milestone, group: group, title: 'Decade B', start_date: '2020-01-01', due_date: '2029-12-31') }
+  let(:issue1) { create(:issue, project: public_project, milestone: milestone1) }
+  let(:issue2) { create(:issue, project: public_project, milestone: milestone2) }
 
   let(:markdown) do
     <<-MARKDOWN.strip_heredoc
@@ -25,7 +25,7 @@ RSpec.describe 'Epics (JavaScript fixtures)' do
     MARKDOWN
   end
 
-  let(:epic) { create(:epic, group: group, title: 'This is a sample epic', description: markdown, start_date_fixed: '2018-06-01', due_date_fixed: '2018-08-01') }
+  let(:epic) { create(:epic, group: group, title: 'This is a sample epic', description: markdown, start_date_fixed: '2018-06-01', due_date_fixed: '2018-08-01', author: user) }
 
   let!(:epic_issues) do
     [
@@ -34,15 +34,11 @@ RSpec.describe 'Epics (JavaScript fixtures)' do
     ]
   end
 
-  before(:all) do
-    clean_frontend_fixtures('epic/')
-  end
-
   describe EpicPresenter, '(JavaScript fixtures)', type: :presenter do
     let(:response) { @json_data.to_json }
 
     it 'epic/mock_meta.json' do
-      presenter = EpicPresenter.new(epic, current_user: user)
+      presenter = described_class.new(epic, current_user: user)
 
       @json_data = presenter.show_data(base_data: {}, author_icon: 'icon_path')
     end

@@ -3,19 +3,21 @@
 module API
   class ProjectApprovalSettings < ::API::Base
     before { authenticate! }
+    before { check_feature_availability }
 
     helpers ::API::Helpers::ProjectApprovalRulesHelpers
 
     feature_category :source_code_management
 
     params do
-      requires :id, type: String, desc: 'The ID of a project'
+      requires :id, types: [String, Integer], desc: 'The ID or URL-encoded path of the project'
     end
     resource :projects, requirements: ::API::API::NAMESPACE_OR_PROJECT_REQUIREMENTS do
       segment ':id/approval_settings' do
         desc 'Get all project approval rules' do
           detail 'Private API subject to change'
           success EE::API::Entities::ProjectApprovalSettings
+          tags %w[project_approval_rules]
         end
         params do
           optional :target_branch, type: String, desc: 'Branch that scoped approval rules apply to'
@@ -35,6 +37,7 @@ module API
           desc 'Create new approval rule' do
             detail 'Private API subject to change'
             success EE::API::Entities::ProjectApprovalSettingRule
+            tags %w[project_approval_rules]
           end
           params do
             use :create_project_approval_rule
@@ -47,6 +50,7 @@ module API
             desc 'Update approval rule' do
               detail 'Private API subject to change'
               success EE::API::Entities::ProjectApprovalSettingRule
+              tags %w[project_approval_rules]
             end
             params do
               use :update_project_approval_rule
@@ -57,6 +61,8 @@ module API
 
             desc 'Delete an approval rule' do
               detail 'Private API subject to change'
+              success [{ code: 204 }]
+              tags %w[project_approval_rules]
             end
             params do
               use :delete_project_approval_rule

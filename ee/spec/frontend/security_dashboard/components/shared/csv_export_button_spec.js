@@ -1,22 +1,21 @@
-import { GlLoadingIcon, GlIcon } from '@gitlab/ui';
+import { GlButton } from '@gitlab/ui';
 import { shallowMount } from '@vue/test-utils';
 import MockAdapter from 'axios-mock-adapter';
-import CsvExportButton, {
-  STORAGE_KEY,
-} from 'ee/security_dashboard/components/shared/csv_export_button.vue';
-import { useLocalStorageSpy } from 'helpers/local_storage_helper';
+import { nextTick } from 'vue';
+import CsvExportButton from 'ee/security_dashboard/components/shared/csv_export_button.vue';
 import { TEST_HOST } from 'helpers/test_constants';
-import createFlash from '~/flash';
-import AccessorUtils from '~/lib/utils/accessor';
+import { createAlert } from '~/alert';
 import axios from '~/lib/utils/axios_utils';
 import { formatDate } from '~/lib/utils/datetime_utility';
 import downloader from '~/lib/utils/downloader';
-import statusCodes from '~/lib/utils/http_status';
+import {
+  HTTP_STATUS_ACCEPTED,
+  HTTP_STATUS_NOT_FOUND,
+  HTTP_STATUS_OK,
+} from '~/lib/utils/http_status';
 
-jest.mock('~/flash');
+jest.mock('~/alert');
 jest.mock('~/lib/utils/downloader');
-
-useLocalStorageSpy();
 
 const mockReportDate = formatDate(new Date(), 'isoDateTime');
 const vulnerabilitiesExportEndpoint = `${TEST_HOST}/vulnerability_findings.csv`;
@@ -25,20 +24,12 @@ describe('Csv Button Export', () => {
   let mock;
   let wrapper;
 
-  const issueUrl = 'https://gitlab.com/gitlab-org/gitlab/issues/197111';
-  const findPopoverExternalLink = () => wrapper.find({ ref: 'popoverExternalLink' });
-  const findPopoverButton = () => wrapper.find({ ref: 'popoverButton' });
-  const findPopover = () => wrapper.find({ ref: 'popover' });
-  const findCsvExportButton = () => wrapper.find({ ref: 'csvExportButton' });
+  const findCsvExportButton = () => wrapper.findComponent(GlButton);
 
   const createComponent = () => {
     return shallowMount(CsvExportButton, {
       provide: {
         vulnerabilitiesExportEndpoint,
-      },
-      stubs: {
-        GlIcon,
-        GlLoadingIcon,
       },
     });
   };
@@ -46,15 +37,10 @@ describe('Csv Button Export', () => {
   const mockCsvExportRequest = (download, status = 'finished') => {
     mock
       .onPost(vulnerabilitiesExportEndpoint)
-      .reply(statusCodes.ACCEPTED, { _links: { self: 'status/url' } });
+      .reply(HTTP_STATUS_ACCEPTED, { _links: { self: 'status/url' } });
 
-    mock.onGet('status/url').reply(statusCodes.OK, { _links: { download }, status });
+    mock.onGet('status/url').reply(HTTP_STATUS_OK, { _links: { download }, status });
   };
-
-  afterEach(() => {
-    wrapper.destroy();
-    localStorage.clear();
-  });
 
   describe('when the user sees the button for the first time', () => {
     beforeEach(() => {
@@ -63,11 +49,7 @@ describe('Csv Button Export', () => {
     });
 
     it('renders correctly', () => {
-      expect(findPopoverExternalLink().attributes('href')).toBe(issueUrl);
-      expect(wrapper.text()).toContain('More information and share feedback');
-      expect(wrapper.text()).toContain(
-        'You can now export your security dashboard to a CSV report.',
-      );
+      expect(findCsvExportButton().text()).toBe('Export');
     });
 
     it('will start the download when clicked', async () => {
@@ -86,25 +68,25 @@ describe('Csv Button Export', () => {
       });
     });
 
-    it('shows the flash error when the export job status is failed', async () => {
+    it('shows the alert error when the export job status is failed', async () => {
       mockCsvExportRequest('', 'failed');
 
       findCsvExportButton().vm.$emit('click');
       await axios.waitForAll();
 
       expect(downloader).not.toHaveBeenCalled();
-      expect(createFlash).toHaveBeenCalledWith({
+      expect(createAlert).toHaveBeenCalledWith({
         message: 'There was an error while generating the report.',
       });
     });
 
-    it('shows the flash error when backend fails to generate the export', async () => {
-      mock.onPost(vulnerabilitiesExportEndpoint).reply(statusCodes.NOT_FOUND, {});
+    it('shows the alert error when backend fails to generate the export', async () => {
+      mock.onPost(vulnerabilitiesExportEndpoint).reply(HTTP_STATUS_NOT_FOUND, {});
 
       findCsvExportButton().vm.$emit('click');
       await axios.waitForAll();
 
-      expect(createFlash).toHaveBeenCalledWith({
+      expect(createAlert).toHaveBeenCalledWith({
         message: 'There was an error while generating the report.',
       });
     });
@@ -115,54 +97,13 @@ describe('Csv Button Export', () => {
         loading: false,
       });
 
-      wrapper.setData({ isPreparingCsvExport: true });
-      await wrapper.vm.$nextTick();
+      findCsvExportButton().vm.$emit('click');
+      await nextTick();
 
       expect(findCsvExportButton().props()).toMatchObject({
         icon: '',
         loading: true,
       });
-    });
-
-    it('displays the popover by default', () => {
-      expect(findPopover().exists()).toBe(true);
-    });
-
-    describe('closing the popover', () => {
-      it('closes the popover when the button is clicked', async () => {
-        expect(findPopoverButton().text()).toBe('Got it!');
-        findPopoverButton().vm.$emit('click');
-        await wrapper.vm.$nextTick();
-
-        expect(findPopover().exists()).toBe(false);
-      });
-
-      it('sets localStorage', async () => {
-        jest.spyOn(AccessorUtils, 'isLocalStorageAccessSafe').mockImplementation(() => true);
-        findPopoverButton().vm.$emit('click');
-        await wrapper.vm.$nextTick();
-
-        expect(localStorage.setItem).toHaveBeenCalledTimes(1);
-      });
-
-      it(`does not set localStorage if it's not available`, async () => {
-        jest.spyOn(AccessorUtils, 'isLocalStorageAccessSafe').mockImplementation(() => false);
-        findPopoverButton().vm.$emit('click');
-        await wrapper.vm.$nextTick();
-
-        expect(localStorage.setItem).toHaveBeenCalledTimes(0);
-      });
-    });
-  });
-
-  describe('when user closed the popover before', () => {
-    beforeEach(() => {
-      localStorage.setItem(STORAGE_KEY, 'true');
-      wrapper = createComponent();
-    });
-
-    it('does not display the popover anymore', () => {
-      expect(findPopover().exists()).toBe(false);
     });
   });
 });

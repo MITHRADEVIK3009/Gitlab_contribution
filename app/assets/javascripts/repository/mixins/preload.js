@@ -1,5 +1,6 @@
-import filesQuery from 'shared_queries/repository/files.query.graphql';
+import paginatedTreeQuery from 'shared_queries/repository/paginated_tree.query.graphql';
 import projectPathQuery from '../queries/project_path.query.graphql';
+import { getRefType } from '../utils/ref_type';
 import getRefMixin from './get_ref';
 
 export default {
@@ -18,13 +19,13 @@ export default {
   methods: {
     preload(path = '/', next) {
       this.loadingPath = path.replace(/^\//, '');
-
       return this.$apollo
         .query({
-          query: filesQuery,
+          query: paginatedTreeQuery,
           variables: {
             projectPath: this.projectPath,
             ref: this.ref,
+            refType: getRefType(this.refType),
             path: this.loadingPath,
             nextPageCursor: '',
             pageSize: 100,

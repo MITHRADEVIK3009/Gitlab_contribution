@@ -70,7 +70,7 @@ module EE
           end
 
           def member_range_attribute(entry)
-            entry.attribute_names.find { |a| a.to_s.start_with?("member;range=")}.to_s
+            entry.attribute_names.find { |a| a.to_s.start_with?("member;range=") }.to_s
           end
 
           def active_directory_members(entry, nested_groups_to_skip)
@@ -136,7 +136,7 @@ module EE
           end
 
           def next_member_range_start(entry)
-            match = member_range_attribute(entry).match /^member;range=\d+-(\d+|\*)$/
+            match = member_range_attribute(entry).match(/^member;range=\d+-(\d+|\*)$/)
 
             match[1].to_i + 1 if match.present? && match[1] != '*'
           end

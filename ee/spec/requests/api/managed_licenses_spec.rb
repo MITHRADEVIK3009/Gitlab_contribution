@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe API::ManagedLicenses do
+RSpec.describe API::ManagedLicenses, feature_category: :security_policy_management do
   let_it_be(:project) { create(:project, :public) }
   let_it_be(:maintainer_user) { create(:user) }
   let_it_be(:dev_user) { create(:user) }
@@ -30,37 +30,33 @@ RSpec.describe API::ManagedLicenses do
     end
 
     context 'with an authorized user with proper permissions' do
-      it 'returns project managed licenses' do
+      it 'returns an empty response' do
         get api("/projects/#{project.id}/managed_licenses", dev_user)
 
         expect(response).to have_gitlab_http_status(:ok)
-        expect(response).to match_response_schema('managed_licenses', dir: 'ee')
+
         expect(json_response).to be_a(Array)
-        expect(json_response.first['id']).to eq(software_license_policy.id)
-        expect(json_response.first['name']).to eq(software_license_policy.name)
-        expect(json_response.first['approval_status']).to eq('approved')
+        expect(json_response).to be_empty
       end
     end
 
     context 'with authorized user without read permissions' do
-      it 'returns project managed licenses to users with read permissions' do
+      it 'returns an empty response' do
         get api("/projects/#{project.id}/managed_licenses", reporter_user)
 
         expect(response).to have_gitlab_http_status(:ok)
-        expect(response).to match_response_schema('managed_licenses', dir: 'ee')
+
         expect(json_response).to be_a(Array)
-        expect(json_response.first['id']).to eq(software_license_policy.id)
-        expect(json_response.first['name']).to eq(software_license_policy.name)
-        expect(json_response.first['approval_status']).to eq('approved')
+        expect(json_response).to be_empty
       end
     end
 
     context 'with unauthorized user' do
-      it 'returns project managed licenses for public project' do
+      it 'returns an empty response' do
         get api("/projects/#{project.id}/managed_licenses")
 
-        expect(response).to have_gitlab_http_status(:ok)
-        expect(response).to match_response_schema('managed_licenses', dir: 'ee')
+        expect(json_response).to be_a(Array)
+        expect(json_response).to be_empty
       end
 
       it 'responses with 404 Not Found for not existing project' do
@@ -85,43 +81,39 @@ RSpec.describe API::ManagedLicenses do
 
   describe 'GET /projects/:id/managed_licenses/:managed_license_id' do
     context 'authorized user with proper permissions' do
-      it 'returns project managed license details' do
+      it 'returns an empty response' do
         get api("/projects/#{project.id}/managed_licenses/#{software_license_policy.id}", dev_user)
 
         expect(response).to have_gitlab_http_status(:ok)
-        expect(response).to match_response_schema('software_license_policy', dir: 'ee')
-        expect(json_response['id']).to eq(software_license_policy.id)
-        expect(json_response['name']).to eq(software_license_policy.name)
-        expect(json_response['approval_status']).to eq('approved')
+        expect(json_response).to be_a(Array)
+        expect(json_response).to be_empty
       end
 
-      it 'returns project managed license details using the license name as key' do
+      it 'returns an empty response using the license name as key' do
         escaped_name = CGI.escape(software_license_policy.name)
         get api("/projects/#{project.id}/managed_licenses/#{escaped_name}", dev_user)
 
         expect(response).to have_gitlab_http_status(:ok)
-        expect(response).to match_response_schema('software_license_policy', dir: 'ee')
-        expect(json_response['id']).to eq(software_license_policy.id)
-        expect(json_response['name']).to eq(software_license_policy.name)
-        expect(json_response['approval_status']).to eq('approved')
+        expect(json_response).to be_a(Array)
+        expect(json_response).to be_empty
       end
 
-      it 'responds with 404 Not Found if requesting non-existing managed license' do
+      it 'returns an empty response if requesting non-existing managed license' do
         get api("/projects/#{project.id}/managed_licenses/#{non_existing_record_id}", dev_user)
 
-        expect(response).to have_gitlab_http_status(:not_found)
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response).to be_a(Array)
+        expect(json_response).to be_empty
       end
     end
 
     context 'authorized user with read permissions' do
-      it 'returns project managed license details' do
+      it 'returns an empty response' do
         get api("/projects/#{project.id}/managed_licenses/#{software_license_policy.id}", reporter_user)
 
         expect(response).to have_gitlab_http_status(:ok)
-        expect(response).to match_response_schema('software_license_policy', dir: 'ee')
-        expect(json_response['id']).to eq(software_license_policy.id)
-        expect(json_response['name']).to eq(software_license_policy.name)
-        expect(json_response['approval_status']).to eq('approved')
+        expect(json_response).to be_a(Array)
+        expect(json_response).to be_empty
       end
     end
 
@@ -130,6 +122,20 @@ RSpec.describe API::ManagedLicenses do
         get api("/projects/#{project.id}/managed_licenses/#{software_license_policy.id}")
 
         expect(response).to have_gitlab_http_status(:unauthorized)
+      end
+    end
+
+    context 'policy from license_finding rules' do
+      let_it_be(:software_license_policy) do
+        create(:software_license_policy, project: project, scan_result_policy_read: create(:scan_result_policy_read))
+      end
+
+      it 'returns an empty response' do
+        get api("/projects/#{project.id}/managed_licenses/#{software_license_policy.id}", dev_user)
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response).to be_a(Array)
+        expect(json_response).to be_empty
       end
     end
   end
@@ -141,25 +147,9 @@ RSpec.describe API::ManagedLicenses do
           post api("/projects/#{project.id}/managed_licenses", maintainer_user),
             params: {
               name: 'NEW_LICENSE_NAME',
-              approval_status: 'approved'
+              approval_status: 'allowed'
             }
-        end.to change {project.software_license_policies.count}.by(1)
-
-        expect(response).to have_gitlab_http_status(:created)
-        expect(response).to match_response_schema('software_license_policy', dir: 'ee')
-        expect(json_response).to have_key('id')
-        expect(json_response['name']).to eq('NEW_LICENSE_NAME')
-        expect(json_response['approval_status']).to eq('approved')
-      end
-
-      it 'does not allow to duplicate managed license name' do
-        expect do
-          post api("/projects/#{project.id}/managed_licenses", maintainer_user),
-            params: {
-              name: software_license_policy.name,
-              approval_status: 'blacklisted'
-            }
-        end.not_to change {project.software_license_policies.count}
+        end.to not_change { project.software_license_policies.count }
 
         expect(response).to have_gitlab_http_status(:bad_request)
       end
@@ -170,7 +160,7 @@ RSpec.describe API::ManagedLicenses do
         post api("/projects/#{project.id}/managed_licenses", dev_user),
           params: {
             name: 'NEW_LICENSE_NAME',
-            approval_status: 'approved'
+            approval_status: 'allowed'
           }
 
         expect(response).to have_gitlab_http_status(:forbidden)
@@ -182,7 +172,7 @@ RSpec.describe API::ManagedLicenses do
         post api("/projects/#{project.id}/managed_licenses", reporter_user),
           params: {
             name: 'NEW_LICENSE_NAME',
-            approval_status: 'approved'
+            approval_status: 'allowed'
           }
 
         expect(response).to have_gitlab_http_status(:forbidden)
@@ -194,7 +184,7 @@ RSpec.describe API::ManagedLicenses do
         post api("/projects/#{project.id}/managed_licenses"),
           params: {
             name: 'NEW_LICENSE_NAME',
-            approval_status: 'approved'
+            approval_status: 'allowed'
           }
 
         expect(response).to have_gitlab_http_status(:unauthorized)
@@ -204,37 +194,17 @@ RSpec.describe API::ManagedLicenses do
 
   describe 'PATCH /projects/:id/managed_licenses/:managed_license_id' do
     context 'authorized user with proper permissions' do
-      it 'updates managed license data' do
-        initial_license = project.software_license_policies.first
-        initial_id = initial_license.id
-        initial_name = initial_license.name
-        initial_classification = initial_license.classification
+      it 'responds with 400 Bad Request' do
         patch api("/projects/#{project.id}/managed_licenses/#{software_license_policy.id}", maintainer_user),
-          params: { approval_status: 'blacklisted' }
+          params: { approval_status: 'denied' }
 
-        updated_software_license_policy = project.software_license_policies.reload.first
-
-        expect(response).to have_gitlab_http_status(:ok)
-        expect(response).to match_response_schema('software_license_policy', dir: 'ee')
-
-        # Check that response is equal to the updated object
-        expect(json_response['id']).to eq(initial_id)
-        expect(json_response['name']).to eq(updated_software_license_policy.name)
-        expect(json_response['approval_status']).to eq('blacklisted')
-
-        # Check that the approval status was updated
-        expect(updated_software_license_policy).to be_denied
-
-        # Check that response is equal to the old object except for the approval status
-        expect(initial_id).to eq(updated_software_license_policy.id)
-        expect(initial_name).to eq(updated_software_license_policy.name)
-        expect(initial_classification).not_to eq(updated_software_license_policy.classification)
+        expect(response).to have_gitlab_http_status(:bad_request)
       end
 
-      it 'responds with 404 Not Found if requesting non-existing managed license' do
+      it 'responds with 400 Bad Request if requesting non-existing managed license' do
         patch api("/projects/#{project.id}/managed_licenses/#{non_existing_record_id}", maintainer_user)
 
-        expect(response).to have_gitlab_http_status(:not_found)
+        expect(response).to have_gitlab_http_status(:bad_request)
       end
     end
 
@@ -265,20 +235,13 @@ RSpec.describe API::ManagedLicenses do
 
   describe 'DELETE /projects/:id/managed_licenses/:managed_license_id' do
     context 'authorized user with proper permissions' do
-      it 'deletes managed license' do
+      it 'responds with 400 Bad Request' do
         expect do
           delete api("/projects/#{project.id}/managed_licenses/#{software_license_policy.id}", maintainer_user)
 
-          expect(response).to have_gitlab_http_status(:no_content)
-        end.to change {project.software_license_policies.count}.by(-1)
-      end
-
-      it 'responds with 404 Not Found if requesting non-existing managed license' do
-        expect do
-          delete api("/projects/#{project.id}/managed_licenses/#{non_existing_record_id}", maintainer_user)
-
-          expect(response).to have_gitlab_http_status(:not_found)
-        end.not_to change {project.software_license_policies.count}
+          expect(response).to have_gitlab_http_status(:bad_request)
+        end.to not_change { project.software_license_policies.count }
+            .and not_change { SoftwareLicense.count }
       end
     end
 
@@ -288,7 +251,7 @@ RSpec.describe API::ManagedLicenses do
           delete api("/projects/#{project.id}/managed_licenses/#{software_license_policy.id}", dev_user)
 
           expect(response).to have_gitlab_http_status(:forbidden)
-        end.not_to change {project.software_license_policies.count}
+        end.not_to change { project.software_license_policies.count }
       end
     end
 
@@ -298,7 +261,7 @@ RSpec.describe API::ManagedLicenses do
           delete api("/projects/#{project.id}/managed_licenses/#{software_license_policy.id}", reporter_user)
 
           expect(response).to have_gitlab_http_status(:forbidden)
-        end.not_to change {project.software_license_policies.count}
+        end.not_to change { project.software_license_policies.count }
       end
     end
 
@@ -308,7 +271,7 @@ RSpec.describe API::ManagedLicenses do
           delete api("/projects/#{project.id}/managed_licenses/#{software_license_policy.id}")
 
           expect(response).to have_gitlab_http_status(:unauthorized)
-        end.not_to change {project.software_license_policies.count}
+        end.not_to change { project.software_license_policies.count }
       end
     end
   end

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'getting Alert Management HTTP Integrations' do
+RSpec.describe 'getting Alert Management HTTP Integrations', feature_category: :incident_management do
   include ::Gitlab::Routing.url_helpers
   include GraphqlHelpers
 
@@ -19,14 +19,14 @@ RSpec.describe 'getting Alert Management HTTP Integrations' do
 
   let_it_be(:payload_attribute_mapping) do
     {
-      title: { path: %w(alert name), type: 'string' },
-      description: { path: %w(alert desc), type: 'string', label: 'Description' }
+      title: { path: %w[alert name], type: 'string' },
+      description: { path: %w[alert desc], type: 'string', label: 'Description' }
     }
   end
 
   let_it_be(:project) { create(:project, :repository) }
-  let_it_be(:maintainer) { create(:user) }
-  let_it_be(:developer) { create(:user) }
+  let_it_be(:maintainer) { create(:user, maintainer_of: project) }
+  let_it_be(:developer) { create(:user, developer_of: project) }
   let_it_be(:guest) { create(:user) }
   let_it_be(:prometheus_integration) { create(:prometheus_integration, project: project) }
   let_it_be(:project_alerting_setting) { create(:project_alerting_setting, project: project) }
@@ -59,11 +59,6 @@ RSpec.describe 'getting Alert Management HTTP Integrations' do
 
   before do
     stub_licensed_features(multiple_alert_http_integrations: true)
-  end
-
-  before_all do
-    project.add_developer(developer)
-    project.add_maintainer(maintainer)
   end
 
   context 'with integrations' do
@@ -107,54 +102,48 @@ RSpec.describe 'getting Alert Management HTTP Integrations' do
 
         it 'returns the correct properties of the integrations' do
           expect(integrations).to include(
-            {
-              'id' => global_id_of(active_http_integration),
+            a_graphql_entity_for(
+              active_http_integration,
+              :token, :name, :active, :url,
               'type' => 'HTTP',
-              'name' => active_http_integration.name,
-              'active' => active_http_integration.active,
-              'token' => active_http_integration.token,
-              'url' => active_http_integration.url,
               'apiUrl' => nil,
               'payloadExample' => payload_example.to_json,
               'payloadAttributeMappings' => [
                 {
                   'fieldName' => 'TITLE',
                   'label' => nil,
-                  'path' => %w(alert name),
+                  'path' => %w[alert name],
                   'type' => 'STRING'
                 },
                 {
                   'fieldName' => 'DESCRIPTION',
                   'label' => 'Description',
-                  'path' => %w(alert desc),
+                  'path' => %w[alert desc],
                   'type' => 'STRING'
                 }
               ],
               'payloadAlertFields' => [
                 {
                   'label' => 'alert/name',
-                  'path' => %w(alert name),
+                  'path' => %w[alert name],
                   'type' => 'STRING'
                 },
                 {
                   'label' => 'alert/desc',
-                  'path' => %w(alert desc),
+                  'path' => %w[alert desc],
                   'type' => 'STRING'
                 }
               ]
-            },
-            {
-              'id' => global_id_of(inactive_http_integration),
+            ),
+            a_graphql_entity_for(
+              inactive_http_integration,
+              :name, :active, :token, :url,
               'type' => 'HTTP',
-              'name' => inactive_http_integration.name,
-              'active' => inactive_http_integration.active,
-              'token' => inactive_http_integration.token,
-              'url' => inactive_http_integration.url,
               'apiUrl' => nil,
               'payloadExample' => "{}",
               'payloadAttributeMappings' => [],
               'payloadAlertFields' => []
-            }
+            )
           )
         end
       end
@@ -164,22 +153,15 @@ RSpec.describe 'getting Alert Management HTTP Integrations' do
 
         it_behaves_like 'a working graphql query'
 
-        specify { expect(integrations).to be_one }
-
         it 'returns the correct properties of the integration' do
-          expect(integrations).to include(
-            {
-              'id' => global_id_of(inactive_http_integration),
-              'type' => 'HTTP',
-              'name' => inactive_http_integration.name,
-              'active' => inactive_http_integration.active,
-              'token' => inactive_http_integration.token,
-              'url' => inactive_http_integration.url,
-              'apiUrl' => nil,
-              'payloadExample' => "{}",
-              'payloadAttributeMappings' => [],
-              'payloadAlertFields' => []
-            }
+          expect(integrations).to contain_exactly a_graphql_entity_for(
+            inactive_http_integration,
+            :name, :active, :token, :url,
+            'type' => 'HTTP',
+            'apiUrl' => nil,
+            'payloadExample' => "{}",
+            'payloadAttributeMappings' => [],
+            'payloadAlertFields' => []
           )
         end
       end

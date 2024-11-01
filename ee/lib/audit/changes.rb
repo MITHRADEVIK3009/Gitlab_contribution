@@ -10,7 +10,7 @@ module Audit
     # @option options [User, Project, Group] :target_model scope the event belongs to
     # @option options [Object] :model object being audited
     # @option options [Boolean] :skip_changes whether to record from/to values
-    #
+    # @option options [String] :event_type adds event type in streaming audit event headers and payload
     # @return [AuditEvent, nil] the resulting object or nil if there is no
     #   change detected
     def audit_changes(column, options = {})
@@ -66,8 +66,47 @@ module Audit
     end
 
     def audit_event(options)
-      ::AuditEventService.new(@current_user, entity, options) # rubocop:disable Gitlab/ModuleWithInstanceVariables
-        .for_changes(model).security_event
+      filter_sensitive_column_values!(options)
+
+      name = options.fetch(:event_type, 'audit_operation')
+      details = additional_details(options)
+      audit_context = {
+        name: name,
+        author: @current_user.nil? && respond_to?(:current_user) ? current_user : @current_user, # rubocop:disable Gitlab/ModuleWithInstanceVariables
+        scope: entity,
+        target: model,
+        message: build_message(details),
+        additional_details: details,
+        target_details: options[:target_details]
+      }
+
+      ::Gitlab::Audit::Auditor.audit(audit_context)
+    end
+
+    def filter_sensitive_column_values!(options)
+      return unless options[:from] || options[:to]
+      return unless model
+      return unless model.class.sensitive_attributes.include?(options[:column].to_sym)
+
+      Gitlab::AppJsonLogger.warn(
+        class: model.class.name,
+        column: options[:column],
+        message: "Sensitive column `#{options[:column]}`, removing values from audit log"
+      )
+
+      options[:from] = nil
+      options[:to] = nil
+    end
+
+    def additional_details(options)
+      { change: options[:as] || options[:column] }.merge(options.slice(:from, :to, :target_details))
+    end
+
+    def build_message(details)
+      message = ["Changed #{details[:change]}"]
+      message << "from #{details[:from]}" if details[:from].to_s.present?
+      message << "to #{details[:to]}" if details[:to].to_s.present?
+      message.join(' ')
     end
   end
 end

@@ -1,6 +1,9 @@
 # frozen_string_literal: true
 
 RSpec.shared_examples 'value stream analytics stage' do
+  let_it_be(:group) { create(:group, :with_organization) }
+  let_it_be(:other_group) { create(:group, :with_organization) }
+
   let(:valid_params) do
     {
       name: 'My Stage',
@@ -13,6 +16,7 @@ RSpec.shared_examples 'value stream analytics stage' do
   describe 'associations' do
     it { is_expected.to belong_to(:end_event_label) }
     it { is_expected.to belong_to(:start_event_label) }
+    it { is_expected.to belong_to(:stage_event_hash) }
   end
 
   describe 'validation' do
@@ -24,7 +28,7 @@ RSpec.shared_examples 'value stream analytics stage' do
       stage = described_class.new(valid_params.except(:parent))
 
       expect(stage).to be_invalid
-      expect(stage.errors[parent_name]).to include("can't be blank")
+      expect(stage.errors[parent_name]).to include('must exist')
     end
 
     it 'validates presence of start_event_identifier' do
@@ -58,7 +62,9 @@ RSpec.shared_examples 'value stream analytics stage' do
 
       it { expect(stage).not_to be_valid }
     end
+  end
 
+  describe 'scopes' do
     # rubocop: disable Rails/SaveBang
     describe '.by_value_stream' do
       it 'finds stages by value stream' do
@@ -68,6 +74,17 @@ RSpec.shared_examples 'value stream analytics stage' do
         result = described_class.by_value_stream(stage1.value_stream)
 
         expect(result).to eq([stage1])
+      end
+    end
+
+    describe '.by_value_stream_ids' do
+      it 'finds stages by array of value streams ids' do
+        stages = create_list(factory, 2)
+        create(factory) # To be left out of the results
+
+        result = described_class.by_value_streams_ids(stages.map(&:value_stream_id))
+
+        expect(result).to match_array(stages)
       end
     end
     # rubocop: enable Rails/SaveBang
@@ -125,8 +142,8 @@ RSpec.shared_examples 'value stream analytics stage' do
 
   describe '#hash_code' do
     it 'does not differ when the same object is built with the same params' do
-      stage_1 = build(factory)
-      stage_2 = build(factory)
+      stage_1 = build(factory, namespace: group)
+      stage_2 = build(factory, namespace: group)
 
       expect(stage_1.events_hash_code).to eq(stage_2.events_hash_code)
     end
@@ -136,6 +153,74 @@ RSpec.shared_examples 'value stream analytics stage' do
       stage_2 = build(factory, start_event_identifier: :issue_created, end_event_identifier: :issue_first_mentioned_in_commit)
 
       expect(stage_1.events_hash_code).not_to eq(stage_2.events_hash_code)
+    end
+  end
+
+  describe '#event_hash' do
+    it 'associates the same stage event hash record' do
+      first = create(factory, namespace: group)
+      second = create(factory, namespace: group)
+
+      expect(first.stage_event_hash_id).to eq(second.stage_event_hash_id)
+    end
+
+    context 'when the group exist in a different organization' do
+      it 'creates a new stage event hash record' do
+        first = create(factory, namespace: group)
+        second = create(factory, namespace: other_group)
+
+        expect(first.stage_event_hash_id).not_to eq(second.stage_event_hash_id)
+      end
+    end
+
+    it 'does not introduce duplicated stage event hash records' do
+      expect do
+        create(factory, namespace: group)
+        create(factory, namespace: group)
+      end.to change { Analytics::CycleAnalytics::StageEventHash.count }.from(0).to(1)
+    end
+
+    it 'creates different hash record for different event configurations' do
+      expect do
+        create(factory, start_event_identifier: :issue_created, end_event_identifier: :issue_stage_end)
+        create(factory, start_event_identifier: :merge_request_created, end_event_identifier: :merge_request_merged)
+      end.to change { Analytics::CycleAnalytics::StageEventHash.count }.from(0).to(2)
+    end
+
+    context 'when the stage event hash changes' do
+      let(:stage) { create(factory, start_event_identifier: :issue_created, end_event_identifier: :issue_stage_end) }
+
+      it 'deletes the old, unused stage event hash record' do
+        old_stage_event_hash = stage.stage_event_hash
+
+        stage.update!(end_event_identifier: :issue_deployed_to_production)
+
+        expect(stage.stage_event_hash_id).not_to eq(old_stage_event_hash.id)
+
+        old_stage_event_hash_from_db = Analytics::CycleAnalytics::StageEventHash.find_by_id(old_stage_event_hash.id)
+        expect(old_stage_event_hash_from_db).to be_nil
+      end
+
+      it 'does not delete used stage event hash record' do
+        other_stage = create(factory, start_event_identifier: :issue_created, end_event_identifier: :issue_stage_end)
+
+        stage.update!(end_event_identifier: :issue_deployed_to_production)
+
+        expect(stage.stage_event_hash_id).not_to eq(other_stage.stage_event_hash_id)
+
+        old_stage_event_hash_from_db = Analytics::CycleAnalytics::StageEventHash.find_by_id(other_stage.stage_event_hash_id)
+        expect(old_stage_event_hash_from_db).not_to be_nil
+      end
+    end
+
+    context 'when the stage events hash code does not change' do
+      it 'does not trigger extra query on save' do
+        stage = create(factory, start_event_identifier: :merge_request_created, end_event_identifier: :merge_request_merged)
+
+        expect(Analytics::CycleAnalytics::StageEventHash).not_to receive(:record_id_by_hash_sha256)
+
+        stage.update!(name: 'new title')
+      end
     end
   end
 end
@@ -228,6 +313,7 @@ RSpec.shared_examples 'value stream analytics label based stage' do
 
     context 'when `ProjectLabel is given' do
       let_it_be(:label) { create(:label) }
+      let(:expected_error) { s_('CycleAnalyticsStage|is not available for the selected group') }
 
       it 'raises error when `ProjectLabel` is given for `start_event_label`' do
         params = {
@@ -238,7 +324,9 @@ RSpec.shared_examples 'value stream analytics label based stage' do
           end_event_identifier: :issue_closed
         }
 
-        expect { described_class.new(params) }.to raise_error(ActiveRecord::AssociationTypeMismatch)
+        stage = described_class.new(params)
+        expect(stage).to be_invalid
+        expect(stage.errors.messages_for(:start_event_label_id)).to eq([expected_error])
       end
 
       it 'raises error when `ProjectLabel` is given for `end_event_label`' do
@@ -250,7 +338,9 @@ RSpec.shared_examples 'value stream analytics label based stage' do
           end_event_label: label
         }
 
-        expect { described_class.new(params) }.to raise_error(ActiveRecord::AssociationTypeMismatch)
+        stage = described_class.new(params)
+        expect(stage).to be_invalid
+        expect(stage.errors.messages_for(:end_event_label_id)).to eq([expected_error])
       end
     end
   end

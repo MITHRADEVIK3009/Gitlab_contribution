@@ -2,16 +2,16 @@
 
 require 'spec_helper'
 
-RSpec.describe Geo::ContainerRepositorySyncService, :geo do
+RSpec.describe Geo::ContainerRepositorySyncService, :geo, feature_category: :geo_replication do
   include ::EE::GeoHelpers
   include ExclusiveLeaseHelpers
 
   let_it_be(:secondary) { create(:geo_node) }
 
-  let(:registry) { create(:container_repository_registry, :sync_started) }
+  let(:registry) { create(:geo_container_repository_registry) }
   let(:container_repository) { registry.container_repository }
   let(:lease_key) { "#{Geo::ContainerRepositorySyncService::LEASE_KEY}:#{container_repository.id}" }
-  let(:lease_uuid) { 'uuid'}
+  let(:lease_uuid) { 'uuid' }
 
   subject { described_class.new(container_repository) }
 
@@ -62,6 +62,36 @@ RSpec.describe Geo::ContainerRepositorySyncService, :geo do
       expect(registry.reload.failed?).to be_truthy
     end
 
+    it 'fails registry record and saves the error if primary_api_url is not configured' do
+      allow_any_instance_of(Geo::ContainerRepositorySync)
+        .to receive(:execute).and_raise(::GitlabSettings::MissingSetting, "option 'primary_api_url' not defined")
+
+      described_class.new(registry.container_repository).execute
+
+      expect(registry.reload.failed?).to be_truthy
+      expect(registry.reload.last_sync_failure).to include("option 'primary_api_url' not defined")
+    end
+
+    it 'tracks exception' do
+      error = StandardError.new('Sync Error')
+
+      stub_registry_replication_config(enabled: true, primary_api_url: 'https://foo')
+      allow_any_instance_of(Geo::ContainerRepositorySync)
+        .to receive(:execute).and_raise(error)
+
+      expect(Gitlab::ErrorTracking).to receive(:track_exception).with(
+        error,
+        {
+          container_repository_name: container_repository.name,
+          project_path: container_repository.project.full_path,
+          project_id: container_repository.project_id,
+          primary_api_url: 'https://foo'
+        }
+      )
+
+      described_class.new(registry.container_repository).execute
+    end
+
     it 'finishes registry record if there was no exception' do
       expect_any_instance_of(Geo::ContainerRepositorySync)
         .to receive(:execute)
@@ -83,14 +113,25 @@ RSpec.describe Geo::ContainerRepositorySyncService, :geo do
     end
   end
 
-  context 'race condition when ContainerRepositoryUpdatedEvent was processed during a sync' do
-    it 'reschedules the sync' do
-      allow_any_instance_of(described_class).to receive(:registry).and_return(registry)
+  context 'reschedules sync due to race condition instead of waiting for backfill' do
+    describe '#mark_sync_as_successful' do
+      context 'when UpdatedEvent was processed during a sync' do
+        it 'reschedules the sync' do
+          expect(::Geo::ContainerRepositorySyncWorker)
+            .to receive(:perform_async)
+            .with(container_repository.id)
+            .once
 
-      expect(::Geo::ContainerRepositorySyncWorker).to receive(:perform_async)
-      expect(registry).to receive(:finish_sync!).and_return(false)
+          expect_any_instance_of(registry.class)
+            .to receive(:synced!)
+            .once
+            .and_call_original
 
-      described_class.new(registry.container_repository).send(:mark_sync_as_successful)
+          registry.pending!
+
+          subject.send(:mark_sync_as_successful)
+        end
+      end
     end
   end
 end

@@ -1,4 +1,6 @@
-import { newDate } from '~/lib/utils/datetime_utility';
+import { cloneDate } from '~/lib/utils/datetime_utility';
+
+import { getLocaleOffsetDays } from '../utils/roadmap_utils';
 
 export default {
   methods: {
@@ -7,7 +9,7 @@ export default {
      */
     hasStartDateForWeek(timeframeItem) {
       const firstDayOfWeek = timeframeItem;
-      const lastDayOfWeek = newDate(timeframeItem);
+      const lastDayOfWeek = cloneDate(timeframeItem);
       lastDayOfWeek.setDate(lastDayOfWeek.getDate() + 6);
 
       return (
@@ -19,7 +21,7 @@ export default {
      * Return last date of the week from provided timeframeItem
      */
     getLastDayOfWeek(timeframeItem) {
-      const lastDayOfWeek = newDate(timeframeItem);
+      const lastDayOfWeek = cloneDate(timeframeItem);
       lastDayOfWeek.setDate(lastDayOfWeek.getDate() + 6);
       return lastDayOfWeek;
     },
@@ -56,7 +58,7 @@ export default {
     getTimelineBarStartOffsetForWeeks(roadmapItem) {
       const daysInWeek = 7;
       const dayWidth = this.$options.cellWidth / daysInWeek;
-      const startDate = this.startDateValues.day + 1;
+      const startDate = this.startDateValues.day + getLocaleOffsetDays();
       const firstDayOfWeek = this.timeframeItem.getDay() + 1;
 
       if (
@@ -64,7 +66,8 @@ export default {
         (roadmapItem.startDateUndefined && roadmapItem.endDateOutOfRange)
       ) {
         return '';
-      } else if (startDate === firstDayOfWeek) {
+      }
+      if (startDate === firstDayOfWeek) {
         /* eslint-disable-next-line @gitlab/require-i18n-strings */
         return 'left: 0;';
       }
@@ -115,7 +118,7 @@ export default {
             timelineBarWidth += this.getBarWidthForSingleWeek(cellWidth, date);
           }
         } else if (this.isTimeframeUnderEndDateForWeek(this.timeframe[i])) {
-          timelineBarWidth += this.getBarWidthForSingleWeek(cellWidth, itemEndDate.day + 1);
+          timelineBarWidth += this.getBarWidthForSingleWeek(cellWidth, itemEndDate.day);
           break;
         } else {
           timelineBarWidth += this.getBarWidthForSingleWeek(cellWidth, 7);

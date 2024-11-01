@@ -29,23 +29,24 @@ module EE
             user
           end
 
+          override :find_and_update!
+          def find_and_update!
+            save
+
+            update_group_membership
+            gl_user
+          end
+
           protected
 
           def block_user(user, reason)
-            user.ldap_block
-            log_user_changes(user, "#{reason}, blocking")
+            user.system_block
+            log_user_changes(user, 'SAML', "#{reason}, blocking")
           end
 
           def unblock_user(user, reason)
             user.activate
-            log_user_changes(user, "#{reason}, unblocking")
-          end
-
-          def log_user_changes(user, message)
-            ::Gitlab::AppLogger.info(
-              "SAML(#{auth_hash.provider}) account \"#{auth_hash.uid}\" #{message} " \
-              "GitLab user \"#{user.name}\" (#{user.email})"
-            )
+            log_user_changes(user, 'SAML', "#{reason}, unblocking")
           end
 
           def user_in_required_group?
@@ -59,6 +60,10 @@ module EE
 
           def auditor_groups_enabled?
             !saml_config.auditor_groups.blank?
+          end
+
+          def update_group_membership
+            ::Gitlab::Auth::Saml::MembershipUpdater.new(gl_user, auth_hash).execute
           end
         end
       end

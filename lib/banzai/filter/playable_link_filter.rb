@@ -6,6 +6,8 @@ module Banzai
     # a `src` attribute ending with an audio or video extension, add a new audio or video node and
     # a "Download" link in the case the media cannot be played.
     class PlayableLinkFilter < HTML::Pipeline::Filter
+      prepend Concerns::PipelineTimingCheck
+
       def call
         doc.xpath('descendant-or-self::img[not(ancestor::a)]').each do |el|
           el.replace(media_node(doc, el)) if has_media_extension?(el)
@@ -24,7 +26,7 @@ module Banzai
         raise NotImplementedError
       end
 
-      def extra_element_attrs
+      def extra_element_attrs(element)
         {}
       end
 
@@ -43,7 +45,7 @@ module Banzai
             controls: true,
             'data-setup': '{}',
             'data-title': element['title'] || element['alt']
-        }.merge!(extra_element_attrs)
+        }.merge!(extra_element_attrs(element))
 
         if element['data-canonical-src']
           media_element_attrs['data-canonical-src'] = element['data-canonical-src']
@@ -52,7 +54,7 @@ module Banzai
         doc.document.create_element(media_type, media_element_attrs)
       end
 
-      def download_paragraph(doc, element)
+      def download_link(doc, element)
         link_content = element['title'] || element['alt']
 
         link_element_attrs = {
@@ -67,19 +69,15 @@ module Banzai
           link_element_attrs['data-canonical-src'] = element['data-canonical-src']
         end
 
-        link = doc.document.create_element('a', link_content, link_element_attrs)
-
-        doc.document.create_element('p').tap do |paragraph|
-          paragraph.children = link
-        end
+        doc.document.create_element('a', link_content, link_element_attrs)
       end
 
       def media_node(doc, element)
-        container_element_attrs = { class: "#{media_type}-container" }
+        container_element_attrs = { class: "media-container #{media_type}-container" }
 
-        doc.document.create_element( "div", container_element_attrs).tap do |container|
+        doc.document.create_element('span', container_element_attrs).tap do |container|
           container.add_child(media_element(doc, element))
-          container.add_child(download_paragraph(doc, element))
+          container.add_child(download_link(doc, element))
         end
       end
     end

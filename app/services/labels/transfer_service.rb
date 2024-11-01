@@ -17,8 +17,7 @@ module Labels
 
       # rubocop: disable CodeReuse/ActiveRecord
       link_ids = group_labels_applied_to_issues.pluck("label_links.id") +
-                 group_labels_applied_to_merge_requests.pluck("label_links.id")
-      # rubocop: disable CodeReuse/ActiveRecord
+        group_labels_applied_to_merge_requests.pluck("label_links.id")
 
       Label.transaction do
         labels_to_transfer.find_each do |label|
@@ -36,7 +35,6 @@ module Labels
 
     attr_reader :current_user, :old_group, :project
 
-    # rubocop: disable CodeReuse/ActiveRecord
     def labels_to_transfer
       Label
         .from_union([
@@ -50,21 +48,17 @@ module Labels
 
     # rubocop: disable CodeReuse/ActiveRecord
     def group_labels_applied_to_issues
-      @group_labels_applied_to_issues ||= Label.joins(:issues)
-        .where(
-          issues: { project_id: project.id },
-          labels: { group_id: old_group.self_and_ancestors }
-        )
+      @labels_applied_to_issues ||= Label.joins(:issues)
+        .joins("INNER JOIN namespaces on namespaces.id = labels.group_id AND namespaces.type = 'Group'")
+        .where(issues: { project_id: project.id }).reorder(nil)
     end
     # rubocop: enable CodeReuse/ActiveRecord
 
     # rubocop: disable CodeReuse/ActiveRecord
     def group_labels_applied_to_merge_requests
-      @group_labels_applied_to_merge_requests ||= Label.joins(:merge_requests)
-        .where(
-          merge_requests: { target_project_id: project.id },
-          labels: { group_id: old_group.self_and_ancestors }
-        )
+      @labels_applied_to_mrs ||= Label.joins(:merge_requests)
+        .joins("INNER JOIN namespaces on namespaces.id = labels.group_id AND namespaces.type = 'Group'")
+        .where(merge_requests: { target_project_id: project.id }).reorder(nil)
     end
     # rubocop: enable CodeReuse/ActiveRecord
 

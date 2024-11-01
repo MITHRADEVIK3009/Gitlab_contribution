@@ -2,11 +2,11 @@
 
 require 'spec_helper'
 
-RSpec.describe ProjectsController do
+RSpec.describe ProjectsController, feature_category: :groups_and_projects do
   let_it_be(:user) { create(:user) }
   let_it_be(:group) { create(:group) }
 
-  let_it_be(:project, reload: true) { create(:project) }
+  let_it_be(:project, reload: true) { create(:project, namespace: group) }
 
   let_it_be(:public_project) { create(:project, :public, :repository, namespace: group) }
 
@@ -15,52 +15,118 @@ RSpec.describe ProjectsController do
     sign_in(user)
   end
 
-  describe 'GET show' do
+  shared_examples 'audit events with event type' do
+    it 'logs the audit event' do
+      # Stub .audit here so that only relevant audit events are received below
+      allow(::Gitlab::Audit::Auditor).to receive(:audit)
+
+      expect(::Gitlab::Audit::Auditor).to receive(:audit).with(
+        hash_including(name: audit_name)
+      ).and_call_original
+
+      expect { request }.to change { AuditEvent.count }.by(1)
+      expect(AuditEvent.last.details[:custom_message]).to eq(custom_message)
+    end
+  end
+
+  describe 'GET new' do
+    let_it_be(:params) { { namespace_id: user.namespace.id } }
+
+    context 'when user does not have `:create_projects` permissions' do
+      before do
+        allow(controller).to receive(:can?).with(user, :create_projects, user.namespace).and_return(false)
+      end
+
+      it 'returns a 404' do
+        get :new, params: params
+
+        expect(response).to have_gitlab_http_status(:not_found)
+      end
+    end
+
+    context 'when user does have `:create_projects` permissions' do
+      before do
+        allow(controller).to receive(:can?).with(user, :create_projects, user.namespace).and_return(true)
+      end
+
+      it 'renders `new` template' do
+        get :new, params: params
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(response).to render_template(:new)
+      end
+    end
+  end
+
+  describe 'GET show', feature_category: :groups_and_projects do
     render_views
 
     subject { get :show, params: { namespace_id: public_project.namespace.path, id: public_project.path } }
 
-    context 'additional repo storage by namespace' do
-      let(:namespace) { public_project.namespace }
-
+    context 'additional repo storage by namespace', feature_category: :consumables_cost_management do
       before do
-        allow_next_instance_of(EE::Namespace::RootExcessStorageSize) do |root_storage|
-          allow(root_storage).to receive(:usage_ratio).and_return(0.5)
-          allow(root_storage).to receive(:above_size_limit?).and_return(true)
-        end
+        stub_saas_features(namespaces_storage_limit: true)
         stub_feature_flags(namespace_storage_limit: false)
 
-        namespace.add_owner(user)
+        allow_next_instance_of(ProjectPresenter) do |presenter|
+          allow(presenter).to receive(:repository_size_excess).and_return(1)
+        end
+
+        public_project.namespace.add_owner(user)
       end
 
       context 'when automatic_purchased_storage_allocation setting is enabled' do
         before do
-          stub_application_setting(automatic_purchased_storage_allocation: true)
+          stub_ee_application_setting(automatic_purchased_storage_allocation: true)
         end
 
-        it 'includes the CTA for additional purchased storage' do
-          subject
+        context 'when usage_ratio < 0.75' do
+          before do
+            allow_next_instance_of(Namespaces::Storage::RootExcessSize) do |root_storage|
+              allow(root_storage).to receive(:usage_ratio).and_return(0.5)
+              allow(root_storage).to receive(:above_size_limit?).and_return(true)
+            end
+          end
 
-          expect(response.body).to match(/Please purchase additional storage/)
+          it 'does not include the CTA for additional purchased storage' do
+            subject
+
+            expect(response.body).not_to match(/purchase more storage/)
+          end
+        end
+
+        context 'when usage_ratio >= 0.75' do
+          before do
+            allow_next_instance_of(Namespaces::Storage::RootExcessSize) do |root_storage|
+              allow(root_storage).to receive(:usage_ratio).and_return(0.75)
+              allow(root_storage).to receive(:above_size_limit?).and_return(true)
+            end
+          end
+
+          it 'includes the CTA for additional purchased storage' do
+            subject
+
+            expect(response.body).to match(/purchase more storage/)
+          end
         end
       end
 
       context 'when automatic_purchased_storage_allocation setting is disabled' do
         before do
-          stub_application_setting(automatic_purchased_storage_allocation: false)
+          stub_ee_application_setting(automatic_purchased_storage_allocation: false)
         end
 
         it 'does not include the CTA for additional purchased storage' do
           subject
 
-          expect(response.body).not_to match(/Please purchase additional storage/)
+          expect(response.body).not_to match(/purchase more storage/)
         end
       end
     end
 
-    context 'with additional_repo_storage_by_namespace_enabled? enabled' do
+    context 'with automatic_purchased_storage_allocation set to true', feature_category: :consumables_cost_management do
       before do
-        allow_any_instance_of(EE::Namespace).to receive(:additional_repo_storage_by_namespace_enabled?).and_return(true)
+        stub_ee_application_setting(automatic_purchased_storage_allocation: true)
       end
 
       it 'does not show over size limit warning when above_size_limit' do
@@ -74,9 +140,9 @@ RSpec.describe ProjectsController do
       end
     end
 
-    context 'with additional_repo_storage_by_namespace_enabled? disabled' do
+    context 'with automatic_purchased_storage_allocation set to false', feature_category: :consumables_cost_management do
       before do
-        allow_any_instance_of(EE::Namespace).to receive(:additional_repo_storage_by_namespace_enabled?).and_return(false)
+        stub_ee_application_setting(automatic_purchased_storage_allocation: false)
       end
 
       it 'shows the over size limit warning message if above_size_limit' do
@@ -96,32 +162,64 @@ RSpec.describe ProjectsController do
       end
     end
 
-    context 'namespace storage limit' do
+    context 'namespace storage limit', feature_category: :consumables_cost_management do
       let(:namespace) { public_project.namespace }
 
+      it_behaves_like 'namespace storage limit alert'
+
+      it_behaves_like 'seat count alert'
+    end
+
+    context 'adjourned deletion' do
       before do
-        allow(controller).to receive(:current_user).and_return(user)
+        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
       end
 
-      it_behaves_like 'namespace storage limit alert'
+      let(:ancestor_notice_regex) do
+        /The parent group of this project is pending deletion, so this project will also be deleted on .*./
+      end
+
+      context 'when the parent group has not been scheduled for deletion' do
+        it 'does not show the notice' do
+          subject
+
+          expect(response.body).not_to match(ancestor_notice_regex)
+        end
+      end
+
+      context 'when the parent group has been scheduled for deletion' do
+        before do
+          create(:group_deletion_schedule,
+            group: public_project.group,
+            marked_for_deletion_on: Date.current,
+            deleting_user: user
+          )
+        end
+
+        it 'shows the notice that the parent group has been scheduled for deletion' do
+          subject
+
+          expect(response.body).to match(ancestor_notice_regex)
+        end
+
+        context 'when the project itself has also been scheduled for deletion' do
+          it 'does not show the notice that the parent group has been scheduled for deletion' do
+            public_project.update!(marked_for_deletion_at: Date.current)
+
+            subject
+
+            expect(response.body).not_to match(ancestor_notice_regex)
+            # However, shows the notice that the project has been marked for deletion.
+            expect(response.body).to match(
+              /This project is pending deletion, and will be deleted on .*. Repository and other project resources are read-only./
+            )
+          end
+        end
+      end
     end
   end
 
-  describe 'GET edit' do
-    it 'does not allow an auditor user to access the page' do
-      sign_in(create(:user, :auditor))
-
-      get :edit,
-          params: {
-            namespace_id: project.namespace.path,
-            id: project.path
-          }
-
-      expect(response).to have_gitlab_http_status(:not_found)
-    end
-  end
-
-  describe 'POST create' do
+  describe 'POST create', feature_category: :groups_and_projects do
     let!(:params) do
       {
         path: 'foo',
@@ -137,6 +235,7 @@ RSpec.describe ProjectsController do
     context 'with licensed repository mirrors' do
       before do
         stub_licensed_features(repository_mirrors: true)
+        stub_application_setting(import_sources: ['git'])
       end
 
       it 'has mirror enabled in new project' do
@@ -151,6 +250,7 @@ RSpec.describe ProjectsController do
     context 'with unlicensed repository mirrors' do
       before do
         stub_licensed_features(repository_mirrors: false)
+        stub_application_setting(import_sources: ['git'])
       end
 
       it 'has mirror disabled in new project' do
@@ -159,6 +259,21 @@ RSpec.describe ProjectsController do
         created_project = Project.find_by_path('foo')
         expect(created_project.reload.mirror).to be false
         expect(created_project.reload.mirror_user).to be nil
+      end
+    end
+
+    context 'built in project templates' do
+      let(:templates_params) do
+        {
+          path: 'foo',
+          description: 'bar',
+          namespace_id: user.namespace.id,
+          template_name: 'rails'
+        }
+      end
+
+      it 'creates one audit event' do
+        expect { post :create, params: { project: templates_params } }.to change { AuditEvent.count }.by(1)
       end
     end
 
@@ -183,6 +298,8 @@ RSpec.describe ProjectsController do
         context 'object storage' do
           before do
             stub_uploads_object_storage(FileUploader)
+            # TODO: https://gitlab.com/gitlab-org/gitlab/-/issues/474656
+            allow(Gitlab::QueryLimiting).to receive(:threshold).and_return(203)
           end
 
           it 'creates the project from project template', :sidekiq_might_not_need_inline do
@@ -214,27 +331,7 @@ RSpec.describe ProjectsController do
     end
   end
 
-  describe 'PUT #update' do
-    it 'updates EE attributes' do
-      params = {
-        repository_size_limit: 1024
-      }
-
-      put :update,
-          params: {
-            namespace_id: project.namespace,
-            id: project,
-            project: params
-          }
-      project.reload
-
-      expect(response).to have_gitlab_http_status(:found)
-      params.except(:repository_size_limit).each do |param, value|
-        expect(project.public_send(param)).to eq(value)
-      end
-      expect(project.repository_size_limit).to eq(params[:repository_size_limit].megabytes)
-    end
-
+  describe 'PUT #update', feature_category: :groups_and_projects do
     it 'updates Merge Request Approvers attributes' do
       params = {
         approvals_before_merge: 50,
@@ -243,12 +340,11 @@ RSpec.describe ProjectsController do
         reset_approvals_on_push: false
       }
 
-      put :update,
-          params: {
-            namespace_id: project.namespace,
-            id: project,
-            project: params
-          }
+      put :update, params: {
+        namespace_id: project.namespace,
+        id: project,
+        project: params
+      }
       project.reload
 
       expect(response).to have_gitlab_http_status(:found)
@@ -262,17 +358,79 @@ RSpec.describe ProjectsController do
         merge_requests_template: 'I got tissues'
       }
 
-      put :update,
-          params: {
-            namespace_id: project.namespace,
-            id: project,
-            project: params
-          }
+      put :update, params: {
+        namespace_id: project.namespace,
+        id: project,
+        project: params
+      }
       project.reload
 
       expect(response).to have_gitlab_http_status(:found)
       params.each do |param, value|
         expect(project.public_send(param)).to eq(value)
+      end
+    end
+
+    it 'updates cve_id_request_enabled' do
+      project.project_setting.cve_id_request_enabled = false
+      project.project_setting.save!
+
+      params = {
+        project_setting_attributes: {
+          cve_id_request_enabled: true
+        }
+      }
+      put :update,
+        params: {
+          namespace_id: project.namespace,
+          id: project,
+          project: params
+        }
+      project.reload
+
+      expect(project.project_setting.cve_id_request_enabled).to eq(true)
+    end
+
+    context 'when enabling duo features' do
+      let(:params) { { project_setting_attributes: { duo_features_enabled: true } } }
+
+      let(:request) do
+        put :update, params: { namespace_id: project.namespace, id: project, project: params }
+      end
+
+      it 'updates duo_features_enabled' do
+        project.project_setting.duo_features_enabled = false
+        project.project_setting.save!
+
+        request
+
+        expect(project.reload.project_setting.duo_features_enabled).to eq(true)
+      end
+
+      context 'when duo features are locked by the ancestor' do
+        before do
+          project.project_setting.duo_features_enabled = false
+          project.project_setting.save!
+
+          project.namespace.namespace_settings.lock_duo_features_enabled = true
+          project.namespace.namespace_settings.duo_features_enabled = false
+          project.namespace.namespace_settings.save!
+        end
+
+        it 'does not update duo feature' do
+          expect { request }.not_to change { project.reload.project_setting.duo_features_enabled }.from(false)
+        end
+
+        context 'with more params passed' do
+          let(:params) do
+            { project_setting_attributes: { duo_features_enabled: true }, description: 'Settings test' }
+          end
+
+          it 'does not update duo feature, but updates other attributes' do
+            expect { request }.not_to change { project.reload.project_setting.duo_features_enabled }.from(false)
+            expect(project.description).to eq('Settings test')
+          end
+        end
       end
     end
 
@@ -283,19 +441,33 @@ RSpec.describe ProjectsController do
         put :update, params: { namespace_id: project.namespace, id: project, project: params }
       end
 
-      before do
-        stub_licensed_features(merge_pipelines: true)
-      end
-
-      it 'updates the attribute' do
-        request
-
-        expect(project.reload.merge_pipelines_enabled).to be_truthy
-      end
-
-      context 'when feature flag is disabled' do
+      context 'when feature is available through license' do
         before do
-          stub_feature_flags(merge_pipelines: false)
+          stub_licensed_features(merge_pipelines: true)
+        end
+
+        it 'updates the attribute' do
+          request
+
+          expect(project.reload.merge_pipelines_enabled).to be_truthy
+        end
+      end
+
+      context 'when feature is available through usage ping features' do
+        before do
+          stub_usage_ping_features(true)
+        end
+
+        it 'updates the attribute' do
+          request
+
+          expect(project.reload.merge_pipelines_enabled).to be_truthy
+        end
+      end
+
+      context 'when usage ping is disabled on free license' do
+        before do
+          stub_usage_ping_features(false)
         end
 
         it 'does not update the attribute' do
@@ -318,6 +490,16 @@ RSpec.describe ProjectsController do
       end
     end
 
+    context 'when only_allow_merge_if_all_status_checks_passed param is specified' do
+      let(:params) { { project_setting_attributes: { only_allow_merge_if_all_status_checks_passed: true } } }
+
+      let(:request) do
+        put :update, params: { namespace_id: project.namespace, id: project, project: params }
+      end
+
+      it_behaves_like 'update only allow merge if all status checks passed'
+    end
+
     context 'when merge_trains_enabled param is specified' do
       let(:params) { { merge_trains_enabled: true } }
 
@@ -335,9 +517,9 @@ RSpec.describe ProjectsController do
         expect(project.merge_trains_enabled).to be_truthy
       end
 
-      context 'when feature flag is disabled' do
+      context 'when license is not sufficient' do
         before do
-          stub_feature_flags(merge_trains: false)
+          stub_licensed_features(merge_trains: false)
         end
 
         it 'does not update the attribute' do
@@ -345,6 +527,24 @@ RSpec.describe ProjectsController do
 
           expect(project.merge_trains_enabled).to be_falsy
         end
+      end
+    end
+
+    context 'when merge_trains_skip_train_allowed param is specified' do
+      let(:params) { { merge_trains_skip_train_allowed: true } }
+
+      let(:request) do
+        put :update, params: { namespace_id: project.namespace, id: project, project: params }
+      end
+
+      before do
+        stub_licensed_features(merge_pipelines: true, merge_trains: true)
+      end
+
+      it 'updates the attribute' do
+        request
+
+        expect(project.merge_trains_skip_train_allowed).to be_truthy
       end
 
       context 'when license is not sufficient' do
@@ -355,7 +555,7 @@ RSpec.describe ProjectsController do
         it 'does not update the attribute' do
           request
 
-          expect(project.merge_trains_enabled).to be_falsy
+          expect(project.merge_trains_skip_train_allowed).to be_falsy
         end
       end
     end
@@ -375,18 +575,6 @@ RSpec.describe ProjectsController do
         request
 
         expect(project.reload.auto_rollback_enabled).to be_truthy
-      end
-
-      context 'when feature flag is disabled' do
-        before do
-          stub_feature_flags(auto_rollback: false)
-        end
-
-        it 'does not update the attribute' do
-          request
-
-          expect(project.reload.auto_rollback_enabled).to be_falsy
-        end
       end
 
       context 'when license is not sufficient' do
@@ -417,7 +605,7 @@ RSpec.describe ProjectsController do
         end
 
         it 'updates repository mirror attributes' do
-          expect_any_instance_of(EE::ProjectImportState).to receive(:force_import_job!).once
+          expect(UpdateAllMirrorsWorker).to receive(:perform_async)
 
           put :update,
             params: {
@@ -526,102 +714,111 @@ RSpec.describe ProjectsController do
       end
     end
 
-    context 'compliance framework settings' do
-      shared_examples 'no compliance framework is set' do
-        it 'does not change compliance framework for project' do
-          put :update,
-              params: {
-                namespace_id: project.namespace,
-                id: project,
-                project: params
-              }
-          project.reload
+    context 'analytics dashboards pointer setting' do
+      let_it_be(:project, reload: true) { create(:project, namespace: group) }
+      let_it_be(:another_project) do
+        create(:project, namespace: group, maintainers: user)
+      end
 
-          expect(project.compliance_framework_setting).to be_nil
+      let(:params) do
+        {
+          id: project,
+          namespace_id: project.namespace,
+          project: {
+            analytics_dashboards_pointer_attributes: { target_project_id: another_project.id }
+          }
+        }
+      end
+
+      context 'without correct license' do
+        before do
+          stub_licensed_features(project_level_analytics_dashboard: false)
+
+          put :update, params: params
+        end
+
+        it 'ignores input' do
+          expect(project.analytics_dashboards_configuration_project).to be_nil
         end
       end
 
-      context 'when unlicensed' do
-        let(:framework) { create(:compliance_framework, namespace: project.namespace.root_ancestor) }
-        let(:params) { { compliance_framework_setting_attributes: { framework: framework.id } } }
-
+      context 'with correct license' do
         before do
-          stub_licensed_features(compliance_framework: false)
+          stub_licensed_features(project_level_analytics_dashboard: true)
+
+          put :update, params: params
         end
 
-        it_behaves_like 'no compliance framework is set'
-      end
-
-      context 'when licensed' do
-        let(:framework) { create(:compliance_framework, namespace: project.namespace.root_ancestor) }
-        let(:params) { { compliance_framework_setting_attributes: { framework: framework.id } } }
-
-        before do
-          stub_licensed_features(compliance_framework: true)
-        end
-
-        context 'current_user is a project owner' do
-          before do
-            sign_in(project.owner)
-          end
-
-          it 'sets the compliance framework' do
-            put :update,
-                params: {
-                  namespace_id: project.namespace,
-                  id: project,
-                  project: params
-                }
-            project.reload
-
-            expect(project.compliance_framework_setting.compliance_management_framework).to eq(framework)
-          end
+        it 'updates analytics dashboards configuration project' do
+          expect(project.analytics_dashboards_configuration_project).to eq another_project
         end
       end
     end
 
-    context 'cve_id_request_button feature flag' do
-      where(feature_flag_enabled: [true, false])
-      with_them do
-        before do
-          stub_feature_flags(cve_id_request_button: feature_flag_enabled)
-        end
+    context 'when spp_repository_pipeline_access is specified' do
+      subject(:request) { put :update, params: params }
 
-        it 'handles setting cve_id_request_enabled' do
-          project.project_setting.cve_id_request_enabled = false
-          project.project_setting.save!
-
-          params = {
+      let(:params) do
+        {
+          id: project,
+          namespace_id: project.namespace,
+          project: {
             project_setting_attributes: {
-              cve_id_request_enabled: true
+              spp_repository_pipeline_access: true
             }
           }
-          put :update,
-              params: {
-                namespace_id: project.namespace,
-                id: project,
-                project: params
-              }
-          project.reload
+        }
+      end
 
-          expect(project.project_setting.cve_id_request_enabled).to eq(feature_flag_enabled)
+      it 'does not update the setting' do
+        expect { request }.not_to change { project.reload.project_setting.spp_repository_pipeline_access }.from(false)
+      end
+
+      context 'with licensed feature' do
+        before do
+          stub_licensed_features(security_orchestration_policies: true)
+        end
+
+        it 'sets spp_repository_pipeline_access' do
+          expect { request }
+            .to change { project.reload.project_setting.spp_repository_pipeline_access }.from(false).to(true)
         end
       end
     end
   end
 
-  describe '#download_export' do
+  describe '#download_export', feature_category: :importers do
     let(:request) { get :download_export, params: { namespace_id: project.namespace, id: project } }
 
     context 'when project export is enabled' do
-      it 'logs the audit event' do
-        expect { request }.to change { AuditEvent.count }.by(1)
+      it_behaves_like 'audit events with event type' do
+        let_it_be(:audit_name) { 'project_export_file_download_started' }
+        let_it_be(:custom_message) { 'Export file download started' }
+      end
+
+      context 'when user is admin', :enable_admin_mode do
+        let_it_be(:user) { create(:admin) }
+
+        it_behaves_like 'audit events with event type' do
+          let_it_be(:audit_name) { 'project_export_file_download_started' }
+          let_it_be(:custom_message) { 'Export file download started' }
+        end
+
+        context 'when silent exports enabled' do
+          before do
+            stub_application_setting(silent_admin_exports_enabled: true)
+          end
+
+          it 'does not log an audit event' do
+            expect { request }.not_to change { AuditEvent.count }
+          end
+        end
       end
     end
 
     context 'when project export is disabled' do
       before do
-        stub_application_setting(project_export_enabled?: false)
+        stub_ee_application_setting(project_export_enabled?: false)
       end
 
       it 'does not log an audit event' do
@@ -630,7 +827,7 @@ RSpec.describe ProjectsController do
     end
   end
 
-  context 'Archive & Unarchive actions' do
+  context 'Archive & Unarchive actions', feature_category: :groups_and_projects do
     let(:project) { create(:project, group: group) }
     let(:archived_project) { create(:project, :archived, group: group) }
 
@@ -642,9 +839,9 @@ RSpec.describe ProjectsController do
           group.add_owner(user)
         end
 
-        it 'logs the audit event' do
-          expect { request }.to change { AuditEvent.count }.by(1)
-          expect(AuditEvent.last.details[:custom_message]).to eq('Project archived')
+        it_behaves_like 'audit events with event type' do
+          let_it_be(:audit_name) { 'project_archived' }
+          let_it_be(:custom_message) { 'Project archived' }
         end
       end
 
@@ -667,9 +864,9 @@ RSpec.describe ProjectsController do
           group.add_owner(user)
         end
 
-        it 'logs the audit event' do
-          expect { request }.to change { AuditEvent.count }.by(1)
-          expect(AuditEvent.last.details[:custom_message]).to eq('Project unarchived')
+        it_behaves_like 'audit events with event type' do
+          let_it_be(:audit_name) { 'project_unarchived' }
+          let_it_be(:custom_message) { 'Project unarchived' }
         end
       end
 
@@ -685,11 +882,11 @@ RSpec.describe ProjectsController do
     end
   end
 
-  describe 'DELETE #destroy' do
+  describe 'DELETE #destroy', feature_category: :groups_and_projects do
     let(:project) { create(:project, group: group) }
 
     before do
-      group.add_user(user, Gitlab::Access::OWNER)
+      group.add_member(user, Gitlab::Access::OWNER)
       controller.instance_variable_set(:@project, project)
       sign_in(user)
     end
@@ -709,8 +906,21 @@ RSpec.describe ProjectsController do
         delete :destroy, params: { namespace_id: project.namespace, id: project }
 
         expect(project.reload.marked_for_deletion?).to be_truthy
+        expect(project.reload.hidden?).to be_falsey
         expect(response).to have_gitlab_http_status(:found)
         expect(response).to redirect_to(project_path(project))
+      end
+    end
+
+    shared_examples 'marks free project for deletion' do
+      it do
+        delete :destroy, params: { namespace_id: project.namespace, id: project }
+
+        expect(project.reload.marked_for_deletion?).to be_truthy
+        expect(project.reload.marked_for_deletion_at).to be_truthy
+        expect(project.reload.hidden?).to be_truthy
+        expect(response).to have_gitlab_http_status(:found)
+        expect(response).to redirect_to(dashboard_projects_path)
       end
     end
 
@@ -719,72 +929,69 @@ RSpec.describe ProjectsController do
         stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
       end
 
-      context 'when feature is enabled for group' do
-        before do
-          allow(group.namespace_settings).to receive(:delayed_project_removal?).and_return(true)
-        end
+      it_behaves_like 'marks project for deletion'
 
-        it_behaves_like 'marks project for deletion'
+      it 'does not mark project for deletion because of error' do
+        message = 'Error'
 
-        it 'does not mark project for deletion because of error' do
-          message = 'Error'
+        expect(::Projects::MarkForDeletionService).to receive_message_chain(:new, :execute).and_return({ status: :error, message: message })
 
-          expect(::Projects::MarkForDeletionService).to receive_message_chain(:new, :execute).and_return({ status: :error, message: message })
+        delete :destroy, params: { namespace_id: project.namespace, id: project }
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(response).to render_template(:edit)
+        expect(flash[:alert]).to include(message)
+      end
+
+      context 'when instance setting is set to 0 days' do
+        it 'deletes project right away' do
+          stub_ee_application_setting(deletion_adjourned_period: 0)
 
           delete :destroy, params: { namespace_id: project.namespace, id: project }
 
-          expect(response).to have_gitlab_http_status(:ok)
-          expect(response).to render_template(:edit)
-          expect(flash[:alert]).to include(message)
+          expect(project.marked_for_deletion?).to be_falsey
+          expect(response).to have_gitlab_http_status(:found)
+          expect(response).to redirect_to(dashboard_projects_path)
         end
+      end
 
-        context 'when instance setting is set to 0 days' do
+      context 'when project is already marked for deletion' do
+        let_it_be(:project) { create(:project, group: group, marked_for_deletion_at: Date.current) }
+
+        context 'when permanently_delete param is set' do
           it 'deletes project right away' do
-            stub_application_setting(deletion_adjourned_period: 0)
+            expect(ProjectDestroyWorker).to receive(:perform_async)
 
-            delete :destroy, params: { namespace_id: project.namespace, id: project }
+            delete :destroy, params: { namespace_id: project.namespace, id: project, permanently_delete: true }
 
-            expect(project.marked_for_deletion?).to be_falsey
+            expect(project.reload.pending_delete).to eq(true)
             expect(response).to have_gitlab_http_status(:found)
             expect(response).to redirect_to(dashboard_projects_path)
           end
         end
 
-        context 'when project is already marked for deletion' do
-          let(:project) { create(:project, group: group, marked_for_deletion_at: Date.current) }
+        context 'when permanently_delete param is not set' do
+          it 'does nothing' do
+            expect(ProjectDestroyWorker).not_to receive(:perform_async)
 
-          context 'when permanently_delete param is set' do
-            it 'deletes project right away' do
-              expect(ProjectDestroyWorker).to receive(:perform_async)
+            delete :destroy, params: { namespace_id: project.namespace, id: project }
 
-              delete :destroy, params: { namespace_id: project.namespace, id: project, permanently_delete: true }
-
-              expect(project.reload.pending_delete).to eq(true)
-              expect(response).to have_gitlab_http_status(:found)
-              expect(response).to redirect_to(dashboard_projects_path)
-            end
-          end
-
-          context 'when permanently_delete param is not set' do
-            it 'does nothing' do
-              expect(ProjectDestroyWorker).not_to receive(:perform_async)
-
-              delete :destroy, params: { namespace_id: project.namespace, id: project }
-
-              expect(project.reload.pending_delete).to eq(false)
-              expect(response).to have_gitlab_http_status(:found)
-              expect(response).to redirect_to(project_path(project))
-            end
+            expect(project.reload.pending_delete).to eq(false)
+            expect(response).to have_gitlab_http_status(:found)
+            expect(response).to redirect_to(project_path(project))
           end
         end
       end
 
-      context 'when feature is disabled for group' do
+      context 'when feature is not available for the project' do
         before do
-          allow(group.namespace_settings).to receive(:delayed_project_removal?).and_return(false)
+          allow(project).to receive(:licensed_feature_available?).and_call_original
+          allow(project).to receive(:licensed_feature_available?).with(:adjourned_deletion_for_projects_and_groups).and_return(false)
+          allow(project).to receive(:feature_available?).and_call_original
+          allow(project).to receive(:feature_available?).with(:adjourned_deletion_for_projects_and_groups).and_return(false)
         end
 
-        it_behaves_like 'deletes project right away'
+        it_behaves_like 'marks free project for deletion'
       end
 
       context 'for projects in user namespace' do
@@ -803,11 +1010,10 @@ RSpec.describe ProjectsController do
     end
   end
 
-  describe 'POST #restore' do
+  describe 'POST #restore', feature_category: :groups_and_projects do
     let(:project) { create(:project, namespace: user.namespace) }
 
     before do
-      controller.instance_variable_set(:@project, project)
       sign_in(user)
     end
 

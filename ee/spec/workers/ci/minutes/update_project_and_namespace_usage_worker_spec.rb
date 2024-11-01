@@ -2,42 +2,67 @@
 
 require 'spec_helper'
 
-RSpec.describe Ci::Minutes::UpdateProjectAndNamespaceUsageWorker do
+RSpec.describe Ci::Minutes::UpdateProjectAndNamespaceUsageWorker, feature_category: :hosted_runners do
   let_it_be(:project) { create(:project) }
   let_it_be(:namespace) { project.namespace }
+  let_it_be(:build) { create(:ci_build, project: project) }
 
   let(:consumption) { 100 }
   let(:consumption_seconds) { consumption * 60 }
+  let(:duration) { 60_000 }
   let(:worker) { described_class.new }
 
-  describe '#perform' do
-    it 'executes UpdateProjectAndNamespaceUsageService' do
-      service_instance = double
-      expect(::Ci::Minutes::UpdateProjectAndNamespaceUsageService).to receive(:new).with(project.id, namespace.id).and_return(service_instance)
-      expect(service_instance).to receive(:execute).with(consumption)
+  describe '#perform', :clean_gitlab_redis_shared_state do
+    context 'when duration param is not passed in' do
+      subject { perform_multiple([consumption, project.id, namespace.id, build.id]) }
 
-      worker.perform(consumption, project.id, namespace.id)
+      context 'behaves idempotently for monthly usage update' do
+        it 'executes UpdateProjectAndNamespaceUsageService' do
+          service_instance = double
+          expect(::Ci::Minutes::UpdateProjectAndNamespaceUsageService).to receive(:new).at_least(:once).and_return(service_instance)
+          expect(service_instance).to receive(:execute).at_least(:once).with(consumption, 0)
+
+          subject
+        end
+
+        it 'updates monthly usage but not shared_runners_duration', :aggregate_failures do
+          subject
+
+          namespace_usage = Ci::Minutes::NamespaceMonthlyUsage.find_by(namespace: namespace)
+          expect(namespace_usage.amount_used).to eq(consumption)
+          expect(namespace_usage.shared_runners_duration).to eq(0)
+
+          project_usage = Ci::Minutes::ProjectMonthlyUsage.find_by(project: project)
+          expect(project_usage.amount_used).to eq(consumption)
+          expect(project_usage.shared_runners_duration).to eq(0)
+        end
+      end
     end
 
-    it 'updates statistics and usage' do
-      worker.perform(consumption, project.id, namespace.id)
+    context 'when duration param is passed in' do
+      subject { perform_multiple([consumption, project.id, namespace.id, build.id, { 'duration' => duration }]) }
 
-      expect(project.statistics.reload.shared_runners_seconds).to eq(consumption_seconds)
-      expect(namespace.namespace_statistics.reload.shared_runners_seconds).to eq(consumption_seconds)
-      expect(Ci::Minutes::NamespaceMonthlyUsage.find_by(namespace: namespace).amount_used).to eq(consumption)
-      expect(Ci::Minutes::ProjectMonthlyUsage.find_by(project: project).amount_used).to eq(consumption)
-    end
+      context 'behaves idempotently for monthly usage update' do
+        it 'executes UpdateProjectAndNamespaceUsageService' do
+          service_instance = double
+          expect(::Ci::Minutes::UpdateProjectAndNamespaceUsageService).to receive(:new).at_least(:once).and_return(service_instance)
+          expect(service_instance).to receive(:execute).at_least(:once).with(consumption, duration)
 
-    it 'accumulates only legacy statistics on failure (behaves transactionally)' do
-      allow(Ci::Minutes::ProjectMonthlyUsage).to receive(:new).and_raise(StandardError)
+          subject
+        end
 
-      expect { worker.perform(consumption, project.id, namespace.id) }.to raise_error(StandardError)
+        it 'updates monthly usage and shared_runners_duration', :aggregate_failures do
+          subject
 
-      expect(project.reload.statistics.shared_runners_seconds).to eq(consumption_seconds)
-      expect(namespace.reload.namespace_statistics.shared_runners_seconds).to eq(consumption_seconds)
-      expect(Ci::Minutes::NamespaceMonthlyUsage.find_by(namespace: namespace)).to eq(nil)
-      expect(Ci::Minutes::ProjectMonthlyUsage.find_by(project: project)).to eq(nil)
-      expect(::Ci::Minutes::EmailNotificationService).not_to receive(:new)
+          namespace_usage = Ci::Minutes::NamespaceMonthlyUsage.find_by(namespace: namespace)
+          expect(namespace_usage.amount_used).to eq(consumption)
+          expect(namespace_usage.shared_runners_duration).to eq(duration)
+
+          project_usage = Ci::Minutes::ProjectMonthlyUsage.find_by(project: project)
+          expect(project_usage.amount_used).to eq(consumption)
+          expect(project_usage.shared_runners_duration).to eq(duration)
+        end
+      end
     end
   end
 end

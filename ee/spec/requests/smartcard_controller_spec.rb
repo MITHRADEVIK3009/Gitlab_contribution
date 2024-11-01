@@ -2,9 +2,10 @@
 
 require 'spec_helper'
 
-RSpec.describe SmartcardController, type: :request do
+RSpec.describe SmartcardController, type: :request, feature_category: :system_access do
   include LdapHelpers
 
+  let_it_be(:organization) { create(:organization, :default) }
   let(:smartcard_host) { 'smartcard.example.com' }
   let(:smartcard_port) { 3443 }
 
@@ -30,8 +31,8 @@ RSpec.describe SmartcardController, type: :request do
 
         expect(response).to have_gitlab_http_status(:redirect)
         expect(response.location).to(
-          eq(extract_certificate_smartcard_url(host: smartcard_host,
-                                               port: smartcard_port)))
+          eq(extract_certificate_smartcard_url(host: smartcard_host, port: smartcard_port))
+        )
       end
 
       context 'with provider param' do
@@ -43,9 +44,8 @@ RSpec.describe SmartcardController, type: :request do
 
           expect(response).to have_gitlab_http_status(:redirect)
           expect(response.location).to(
-            eq(extract_certificate_smartcard_url(host: smartcard_host,
-                                                 port: smartcard_port,
-                                                 provider: provider)))
+            eq(extract_certificate_smartcard_url(host: smartcard_host, port: smartcard_port, provider: provider))
+          )
         end
       end
     end
@@ -63,23 +63,35 @@ RSpec.describe SmartcardController, type: :request do
     end
   end
 
-  describe '#extract_certificate' do
+  describe '#extract_certificate', :freeze_time do
     let(:certificate) { 'certificate' }
-    let(:certificate_headers) { { 'X-SSL-CLIENT-CERTIFICATE': certificate } }
+    let(:random_str) { SecureRandom.urlsafe_base64(12) }
+    let(:nonce) do
+      Gitlab::Utils.ensure_utf8_size(random_str, bytes: 12.bytes)
+    end
+
+    let(:encrypted_certificate) do
+      timestamped_cert = "#{certificate}#{described_class::CERT_SEPARATOR}#{Time.now.utc.to_i}"
+      encrypted_cert = Gitlab::CryptoHelper.aes256_gcm_encrypt(timestamped_cert, nonce: nonce)
+      CGI.escape(encrypted_cert)
+    end
+
+    let(:nginx_certificate_headers) { { 'X-SSL-CLIENT-CERTIFICATE': certificate } }
     let(:params) { {} }
 
     subject do
-      get(extract_certificate_smartcard_path, headers: certificate_headers,
-                                              params: params)
+      get(extract_certificate_smartcard_path, headers: nginx_certificate_headers, params: params)
     end
 
     before do
-      stub_config_setting(host: 'example.com',
-                          port: 443)
+      stub_config_setting(host: 'example.com', port: 443)
       stub_smartcard_config(
         client_certificate_required_host: smartcard_host,
         client_certificate_required_port: smartcard_port
       )
+
+      allow(SecureRandom).to(receive(:urlsafe_base64).and_return(random_str))
+
       host! "#{smartcard_host}:#{smartcard_port}"
     end
 
@@ -92,10 +104,12 @@ RSpec.describe SmartcardController, type: :request do
         subject
 
         expect(response).to have_gitlab_http_status(:redirect)
-        expect(response.location).to(
-          eq(verify_certificate_smartcard_url(host: ::Gitlab.config.gitlab.host,
-                                              port: ::Gitlab.config.gitlab.port,
-                                              client_certificate: certificate)))
+        expect(response.location).to(eq(verify_certificate_smartcard_url(
+          host: ::Gitlab.config.gitlab.host,
+          port: ::Gitlab.config.gitlab.port,
+          client_certificate: encrypted_certificate,
+          nonce: nonce
+        )))
       end
 
       context 'with provider param' do
@@ -106,16 +120,18 @@ RSpec.describe SmartcardController, type: :request do
           subject
 
           expect(response).to have_gitlab_http_status(:redirect)
-          expect(response.location).to(
-            eq(verify_certificate_smartcard_url(host: ::Gitlab.config.gitlab.host,
-                                                port: ::Gitlab.config.gitlab.port,
-                                                client_certificate: certificate,
-                                                provider: provider)))
+          expect(response.location).to(eq(verify_certificate_smartcard_url(
+            host: ::Gitlab.config.gitlab.host,
+            port: ::Gitlab.config.gitlab.port,
+            client_certificate: encrypted_certificate,
+            nonce: nonce,
+            provider: provider
+          )))
         end
       end
 
       context 'missing NGINX client certificate header' do
-        let(:certificate_headers) { {} }
+        let(:nginx_certificate_headers) { {} }
 
         it 'renders unauthorized' do
           subject
@@ -164,13 +180,19 @@ RSpec.describe SmartcardController, type: :request do
         end
 
         it 'logs audit event' do
-          audit_event_service = instance_double(AuditEventService)
+          # Creating a confirmed user also creates an email corresponding to the user primary email
+          expect(::Gitlab::Audit::Auditor).to receive(:audit).with(hash_including({
+            name: "email_created"
+          })).and_call_original
 
-          expect(AuditEventService).to(
-            receive(:new)
-              .with(instance_of(User), instance_of(User), with: auth_method, ip_address: '127.0.0.1')
-              .and_return(audit_event_service))
-          expect(audit_event_service).to receive_message_chain(:for_authentication, :security_event)
+          expect(::Gitlab::Audit::Auditor).to receive(:audit).with(hash_including({
+            name: "smartcard_authentication_created",
+            author: instance_of(User),
+            scope: instance_of(User),
+            target: instance_of(User),
+            message: "User authenticated with smartcard",
+            additional_details: { with: auth_method, ip_address: '127.0.0.1' }
+          })).and_call_original
 
           subject
         end
@@ -216,6 +238,28 @@ RSpec.describe SmartcardController, type: :request do
             expect(request.env['warden']).not_to be_authenticated
           end
         end
+
+        context 'when timestamp of certificate param is expired' do
+          let(:login_timestamp) { (Time.now.utc - described_class::LOGIN_CUTOFF_LIMIT).to_i }
+
+          it 'renders unauthorized' do
+            subject
+
+            expect(response).to have_gitlab_http_status(:unauthorized)
+            expect(request.env['warden']).not_to be_authenticated
+          end
+        end
+
+        context 'when timestamp of certificate param is in the future' do
+          let(:login_timestamp) { (Time.now.utc + 1.minute).to_i }
+
+          it 'renders unauthorized' do
+            subject
+
+            expect(response).to have_gitlab_http_status(:unauthorized)
+            expect(request.env['warden']).not_to be_authenticated
+          end
+        end
       end
 
       context 'with smartcard_auth disabled' do
@@ -232,8 +276,20 @@ RSpec.describe SmartcardController, type: :request do
     end
 
     let(:client_certificate) { 'certificate' }
-    let(:params) { { client_certificate: client_certificate } }
-    let(:serial) { '42' }
+    let(:random_str) { SecureRandom.urlsafe_base64(12) }
+    let(:nonce) do
+      Gitlab::Utils.ensure_utf8_size(random_str, bytes: 12.bytes)
+    end
+
+    let(:login_timestamp) { Time.now.utc.to_i }
+    let(:encrypted_client_certificate) do
+      timestamped_cert = "#{client_certificate}#{described_class::CERT_SEPARATOR}#{login_timestamp}"
+      encrypted_cert = Gitlab::CryptoHelper.aes256_gcm_encrypt(timestamped_cert, nonce: nonce)
+      CGI.escape(encrypted_cert)
+    end
+
+    let(:params) { { client_certificate: encrypted_client_certificate, nonce: nonce } }
+    let(:serial) { 42 }
     let(:subject_dn) { '/O=Random Corp Ltd/CN=gitlab-user/emailAddress=gitlab-user@random-corp.org' }
     let(:issuer_dn) { 'CN=Random Corp,O=Random Corp Ltd,C=US' }
 
@@ -309,12 +365,12 @@ RSpec.describe SmartcardController, type: :request do
             "{ serialNumber #{serial}, issuer \"#{issuer_dn}\" }") }
       end
 
-      subject do
-        get(verify_certificate_smartcard_path,
-            params: params.merge({ provider: 'ldapmain' }))
+      subject(:verify_smartcard) do
+        get(verify_certificate_smartcard_path, params: params.merge({ provider: 'ldapmain' }))
       end
 
       before do
+        stub_ldap_config(active_directory: false)
         allow(Net::LDAP).to receive(:new).and_return(ldap_connection)
         allow(ldap_connection).to(
           receive(:search).with(ldap_search_params).and_return([ldap_entry]))
@@ -327,6 +383,31 @@ RSpec.describe SmartcardController, type: :request do
           receive(:search).with(ldap_search_params).and_return([ldap_entry]))
 
         subject
+      end
+
+      context 'when ldap is an active directory server' do
+        let(:ldap_search_params) do
+          {
+            attributes: array_including('dn', 'cn', 'mail', 'uid', 'userid'),
+            base: ldap_user_search_scope,
+            filter: Net::LDAP::Filter.eq('altSecurityIdentities', "X509:<I>#{issuer_dn}<SR>2a")
+          }
+        end
+
+        before do
+          stub_ldap_config(
+            active_directory: true,
+            smartcard_ad_cert_field: 'altSecurityIdentities',
+            smartcard_ad_cert_format: 'issuer_and_serial_number'
+          )
+        end
+
+        it 'sets correct parameters for LDAP search' do
+          expect(ldap_connection).to(
+            receive(:search).with(ldap_search_params).and_return([ldap_entry]))
+
+          verify_smartcard
+        end
       end
 
       context 'user already exists' do

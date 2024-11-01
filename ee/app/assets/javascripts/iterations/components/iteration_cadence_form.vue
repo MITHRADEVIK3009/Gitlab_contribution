@@ -9,48 +9,65 @@ import {
   GlFormInput,
   GlFormSelect,
   GlFormTextarea,
+  GlSprintf,
 } from '@gitlab/ui';
-import { TYPE_ITERATIONS_CADENCE } from '~/graphql_shared/constants';
-import { convertToGraphQLId } from '~/graphql_shared/utils';
-import { s__, __ } from '~/locale';
+import { TYPENAME_ITERATIONS_CADENCE } from '~/graphql_shared/constants';
+import { convertToGraphQLId, getIdFromGraphQLId } from '~/graphql_shared/utils';
+import { STATUS_ALL } from '~/issues/constants';
+import { s__, __, sprintf } from '~/locale';
+import { getDayName, formatTimezone } from '~/lib/utils/datetime_utility';
 import createCadence from '../queries/cadence_create.mutation.graphql';
 import updateCadence from '../queries/cadence_update.mutation.graphql';
 import readCadence from '../queries/iteration_cadence.query.graphql';
+import iterationsInCadence from '../queries/group_iterations_in_cadence.query.graphql';
 
 const i18n = Object.freeze({
+  automatedScheduling: {
+    heading: s__('Iterations|Automatic scheduling'),
+    text: s__('Iterations|Create iterations automatically on a regular schedule.'),
+    label: s__('Iterations|Enable automatic scheduling'),
+  },
   title: {
     label: s__('Iterations|Title'),
     placeholder: s__('Iterations|Cadence name'),
   },
-  automatedScheduling: {
-    label: s__('Iterations|Automated scheduling'),
-    description: s__('Iterations|Iteration scheduling will be handled automatically'),
-  },
-  startDate: {
-    label: s__('Iterations|Start date'),
+  automationStartDate: {
+    label: s__('Iterations|Automation start date'),
     placeholder: s__('Iterations|Select start date'),
-    description: s__('Iterations|The start date of your first iteration'),
+    labelDescription: s__(
+      'Iterations|The date of the first iteration to schedule. This date determines the day of the week when each iteration starts.',
+    ),
+    description: s__('Iterations|Iterations are scheduled to start on %{weekday}s.'),
   },
   duration: {
     label: s__('Iterations|Duration'),
-    description: s__('Iterations|The duration for each iteration (in weeks)'),
+    labelDescription: s__('Iterations|The duration of each iteration (in weeks).'),
     placeholder: s__('Iterations|Select duration'),
   },
   rollOver: {
     label: s__('Iterations|Roll over issues'),
-    description: s__('Iterations|Move incomplete issues to the next iteration'),
+    checkboxLabel: s__('Iterations|Enable roll over'),
+    description: s__(
+      'Iterations|Incomplete issues will be added to the next iteration at %{strongStart}midnight, %{timezone}%{strongEnd}.',
+    ),
   },
-  futureIterations: {
-    label: s__('Iterations|Future iterations'),
-    description: s__('Iterations|Number of future iterations you would like to have scheduled'),
+  upcomingIterations: {
+    label: s__('Iterations|Upcoming iterations'),
+    labelDescription: s__(
+      'Iterations|Number of upcoming iterations that should be scheduled at a time.',
+    ),
     placeholder: s__('Iterations|Select number'),
+    description: s__(
+      'Iterations|All scheduled iterations will remain scheduled even if you use a smaller number.',
+    ),
   },
   description: {
     label: __('Description'),
+    optional: __('(optional)'),
   },
   edit: {
     title: s__('Iterations|Edit iteration cadence'),
-    save: s__('Iterations|Save cadence'),
+    save: s__('Iterations|Save changes'),
   },
   new: {
     title: s__('Iterations|New iteration cadence'),
@@ -61,15 +78,20 @@ const i18n = Object.freeze({
 });
 
 export default {
-  availableDurations: [{ value: 0, text: i18n.duration.placeholder }, 1, 2, 3, 4, 5, 6],
-  availableFutureIterations: [
-    { value: 0, text: i18n.futureIterations.placeholder },
+  availableDurations: [{ value: null, text: i18n.duration.placeholder }, 1, 2, 3, 4],
+  availableUpcomingIterations: [
+    { value: null, text: i18n.upcomingIterations.placeholder },
+    0,
+    1,
     2,
+    3,
     4,
+    5,
     6,
+    7,
     8,
+    9,
     10,
-    12,
   ],
 
   components: {
@@ -82,8 +104,9 @@ export default {
     GlFormInput,
     GlFormSelect,
     GlFormTextarea,
+    GlSprintf,
   },
-  inject: ['fullPath', 'cadencesListPath'],
+  inject: ['fullPath', 'cadencesListPath', 'instanceTimezone'],
   data() {
     return {
       group: {
@@ -92,14 +115,15 @@ export default {
           nodes: [],
         },
       },
+      iterations: [],
       loading: false,
       errorMessage: '',
       title: '',
       automatic: true,
       rollOver: false,
       startDate: null,
-      durationInWeeks: 0,
-      iterationsInAdvance: 0,
+      durationInWeeks: null,
+      iterationsInAdvance: null,
       description: '',
       validationState: {
         title: null,
@@ -111,8 +135,23 @@ export default {
     };
   },
   computed: {
+    automationStartDateDescription() {
+      if (this.startDate === null) return '';
+
+      return sprintf(this.i18n.automationStartDate.description, {
+        weekday: getDayName(new Date(this.startDate)),
+      });
+    },
+    formattedTimezoneMessage() {
+      return sprintf(this.i18n.rollOver.description, {
+        timezone: formatTimezone(this.instanceTimezone),
+      });
+    },
     loadingCadence() {
       return this.$apollo.queries.group.loading;
+    },
+    disableAutomationFields() {
+      return this.loadingCadence || !this.automatic;
     },
     cadenceId() {
       return this.$router.currentRoute.params.cadenceId;
@@ -131,7 +170,7 @@ export default {
     },
     variables() {
       const id = this.isEdit
-        ? convertToGraphQLId(TYPE_ITERATIONS_CADENCE, this.cadenceId)
+        ? convertToGraphQLId(TYPENAME_ITERATIONS_CADENCE, this.cadenceId)
         : undefined;
       const groupPath = this.isEdit ? undefined : this.fullPath;
 
@@ -141,6 +180,7 @@ export default {
           id,
           title: this.title,
           automatic: this.automatic,
+          rollOver: this.rollOver,
           startDate: this.startDate,
           durationInWeeks: this.durationInWeeks,
           active: true,
@@ -152,6 +192,9 @@ export default {
       return vars;
     },
   },
+  mounted() {
+    this.$apollo.queries.iterations.refetch();
+  },
   apollo: {
     group: {
       skip() {
@@ -161,15 +204,18 @@ export default {
       variables() {
         return {
           fullPath: this.fullPath,
-          id: this.cadenceId,
+          id: convertToGraphQLId(TYPENAME_ITERATIONS_CADENCE, this.cadenceId),
         };
       },
-      result({ data: { group, errors } }) {
+      result({ data: { group, errors }, error }) {
+        if (error) {
+          return;
+        }
+
         if (errors?.length) {
           [this.errorMessage] = errors;
           return;
         }
-
         const cadence = group?.iterationCadences?.nodes?.[0];
 
         if (!cadence) {
@@ -178,12 +224,41 @@ export default {
         }
 
         this.title = cadence.title;
-        this.automatic = cadence.automatic;
-        this.startDate = cadence.startDate;
-        this.durationInWeeks = cadence.durationInWeeks;
-        this.rollOver = cadence.rollOver;
-        this.iterationsInAdvance = cadence.iterationsInAdvance;
         this.description = cadence.description;
+        this.automatic = cadence.automatic;
+
+        if (this.automatic) {
+          this.startDate = cadence.startDate;
+          this.durationInWeeks = cadence.durationInWeeks;
+          this.rollOver = cadence.rollOver;
+          this.iterationsInAdvance = cadence.iterationsInAdvance;
+
+          this.validateAllFields();
+        } else {
+          this.clearAutomaticFields();
+        }
+      },
+      error(error) {
+        this.errorMessage = error;
+      },
+    },
+    iterations: {
+      query: iterationsInCadence,
+      skip() {
+        return !this.isEdit || this.loadingCadence;
+      },
+      variables() {
+        return {
+          fullPath: this.fullPath,
+          iterationCadenceId: convertToGraphQLId(TYPENAME_ITERATIONS_CADENCE, this.cadenceId),
+          firstPageSize: 1,
+          state: STATUS_ALL,
+        };
+      },
+      update({ workspace } = {}) {
+        if (!workspace) return [];
+
+        return workspace.iterations?.nodes || [];
       },
       error(error) {
         this.errorMessage = error;
@@ -192,74 +267,83 @@ export default {
   },
   methods: {
     validate(field) {
-      this.validationState[field] = Boolean(this[field]);
+      this.validationState[field] =
+        this[field] !== null && this[field] !== undefined && this[field] !== '';
     },
     validateAllFields() {
-      Object.keys(this.validationState)
-        .filter((field) => {
-          if (this.automatic) {
-            return true;
-          }
-          const requiredFieldsForAutomatedScheduling = ['iterationsInAdvance', 'durationInWeeks'];
-          return !requiredFieldsForAutomatedScheduling.includes(field);
-        })
-        .forEach((field) => {
+      this.validate('title');
+
+      if (this.automatic) {
+        Object.keys(this.validationState).forEach((field) => {
           this.validate(field);
         });
+      }
     },
     clearValidation() {
       this.validationState.startDate = null;
       this.validationState.durationInWeeks = null;
       this.validationState.iterationsInAdvance = null;
     },
-    updateAutomatic(value) {
-      this.clearValidation();
-      if (!value) {
-        this.iterationsInAdvance = 0;
-        this.durationInWeeks = 0;
-      }
+    clearAutomaticFields() {
+      this.startDate = null;
+      this.durationInWeeks = null;
+      this.rollOver = false;
+      this.iterationsInAdvance = null;
+    },
+    saveAndViewList() {
+      return this.save()
+        .then((cadenceId) => {
+          this.$router.push({
+            name: 'index',
+            query: { createdCadenceId: getIdFromGraphQLId(cadenceId) },
+          });
+        })
+        .catch((error) => {
+          this.errorMessage = error ?? s__('Iterations|Unable to save cadence. Please try again.');
+        });
     },
     save() {
-      this.validateAllFields();
+      return new Promise((resolve, reject) => {
+        this.validateAllFields();
 
-      if (!this.valid) {
-        return null;
-      }
+        if (!this.valid) {
+          reject(new Error(s__('Iterations|Cadence configuration is invalid.')));
+        }
 
-      this.loading = true;
-      return this.createCadence();
+        resolve();
+      })
+        .then(() => {
+          this.loading = true;
+          return this.saveCadence();
+        })
+        .finally(() => {
+          this.loading = false;
+        });
     },
     cancel() {
       this.$router.push({ name: 'index' });
     },
-    createCadence() {
+    saveCadence() {
       return this.$apollo
         .mutate({
           mutation: this.mutation,
           variables: this.variables,
         })
-        .then(({ data, errors: topLevelErrors = [] } = {}) => {
-          if (topLevelErrors.length > 0) {
-            this.errorMessage = topLevelErrors[0].message;
-            return;
-          }
-
-          const { errors } = data?.result || {};
+        .then(({ data } = {}) => {
+          const { iterationCadence, errors } = data?.result || {};
 
           if (errors?.length > 0) {
-            [this.errorMessage] = errors;
-            return;
+            throw new Error(errors);
           }
 
-          this.$router.push({ name: 'index' });
-        })
-        .catch((e) => {
-          this.errorMessage = __('Unable to save cadence. Please try again');
-          throw e;
-        })
-        .finally(() => {
-          this.loading = false;
+          return getIdFromGraphQLId(iterationCadence.id);
         });
+    },
+    updateAutomatic(value) {
+      if (value) return;
+
+      this.clearValidation();
+      this.clearAutomaticFields();
     },
   },
 };
@@ -267,20 +351,20 @@ export default {
 
 <template>
   <article>
-    <div class="gl-display-flex">
-      <h3 ref="pageTitle" class="page-title">
+    <div class="gl-flex">
+      <h1 ref="pageTitle" class="page-title gl-text-size-h-display">
         {{ i18n[page].title }}
-      </h3>
+      </h1>
     </div>
+
     <gl-form>
       <gl-alert v-if="errorMessage" class="gl-mb-5" variant="danger" @dismiss="errorMessage = ''">{{
         errorMessage
       }}</gl-alert>
 
       <gl-form-group
+        class="gl-pt-3"
         :label="i18n.title.label"
-        :label-cols-md="2"
-        label-class="text-right-md gl-pt-3!"
         label-for="cadence-title"
         :invalid-feedback="i18n.requiredField"
         :state="validationState.title"
@@ -289,9 +373,8 @@ export default {
           id="cadence-title"
           v-model="title"
           autocomplete="off"
-          data-qa-selector="iteration_cadence_title_field"
+          data-testid="iteration-cadence-title-field"
           :placeholder="i18n.title.placeholder"
-          size="xl"
           :state="validationState.title"
           :disabled="loadingCadence"
           @blur="validate('title')"
@@ -299,118 +382,129 @@ export default {
       </gl-form-group>
 
       <gl-form-group
-        :label-cols-md="2"
-        label-class="gl-font-weight-bold text-right-md gl-pt-3!"
-        label-for="cadence-automated-scheduling"
-        :description="i18n.automatedScheduling.description"
-      >
-        <gl-form-checkbox
-          id="cadence-automated-scheduling"
-          v-model="automatic"
-          :disabled="loadingCadence"
-          @change="updateAutomatic"
-        >
-          <span class="gl-font-weight-bold">{{ i18n.automatedScheduling.label }}</span>
-        </gl-form-checkbox>
-      </gl-form-group>
-
-      <gl-form-group
-        :label="i18n.startDate.label"
-        :label-cols-md="2"
-        label-class="text-right-md gl-pt-3!"
-        label-for="cadence-start-date"
-        :description="i18n.startDate.description"
-        :invalid-feedback="i18n.requiredField"
-        :state="validationState.startDate"
-      >
-        <gl-datepicker :target="null">
-          <gl-form-input
-            id="cadence-start-date"
-            v-model="startDate"
-            :placeholder="i18n.startDate.placeholder"
-            class="datepicker gl-datepicker-input"
-            autocomplete="off"
-            inputmode="none"
-            required
-            :state="validationState.startDate"
-            :disabled="loadingCadence"
-            data-qa-selector="cadence_start_date"
-            @blur="validate('startDate')"
-          />
-        </gl-datepicker>
-      </gl-form-group>
-
-      <gl-form-group
-        :label="i18n.duration.label"
-        :label-cols-md="2"
-        label-class="text-right-md gl-pt-3!"
-        label-for="cadence-duration"
-        :description="i18n.duration.description"
-        :invalid-feedback="i18n.requiredField"
-        :state="validationState.durationInWeeks"
-      >
-        <gl-form-select
-          id="cadence-duration"
-          v-model.number="durationInWeeks"
-          :options="$options.availableDurations"
-          class="gl-form-input-md"
-          :required="automatic"
-          data-qa-selector="iteration_cadence_name_field"
-          :disabled="loadingCadence || !automatic"
-          @change="validate('durationInWeeks')"
-        />
-      </gl-form-group>
-
-      <gl-form-group
-        :label-cols-md="2"
-        label-class="gl-font-weight-bold text-right-md gl-pt-3!"
-        label-for="cadence-rollover-issues"
-        :description="i18n.rollOver.description"
-      >
-        <gl-form-checkbox id="cadence-rollover-issues" v-model="rollOver" @change="clearValidation">
-          <span class="gl-font-weight-bold">{{ i18n.rollOver.label }}</span>
-        </gl-form-checkbox>
-      </gl-form-group>
-
-      <gl-form-group
-        :label="i18n.futureIterations.label"
-        :label-cols-md="2"
-        :content-cols-md="2"
-        label-class="text-right-md gl-pt-3!"
-        label-for="cadence-schedule-future-iterations"
-        :description="i18n.futureIterations.description"
-        :invalid-feedback="i18n.requiredField"
-        :state="validationState.iterationsInAdvance"
-      >
-        <gl-form-select
-          id="cadence-schedule-future-iterations"
-          v-model.number="iterationsInAdvance"
-          :disabled="!automatic || loadingCadence"
-          :options="$options.availableFutureIterations"
-          :required="automatic"
-          class="gl-form-input-md"
-          data-qa-selector="iteration_cadence_name_field"
-          @change="validate('iterationsInAdvance')"
-        />
-      </gl-form-group>
-
-      <gl-form-group
+        class="gl-pt-3"
         :label="i18n.description.label"
-        :label-cols-md="2"
-        :content-cols-md="2"
-        label-class="text-right-md gl-pt-3!"
+        :optional-text="i18n.optional"
         label-for="cadence-description"
+        optional
       >
-        <gl-form-textarea id="cadence-description" v-model="description" class="w-100" />
+        <gl-form-textarea
+          id="cadence-description"
+          v-model="description"
+          data-testid="iteration-cadence-description-field"
+          no-resize
+        />
       </gl-form-group>
 
-      <div class="form-actions gl-display-flex">
+      <h4 class="gl-pt-3">{{ i18n.automatedScheduling.heading }}</h4>
+      <p>{{ i18n.automatedScheduling.text }}</p>
+
+      <gl-form-checkbox
+        id="cadence-automated-scheduling"
+        v-model="automatic"
+        :disabled="loadingCadence"
+        data-testid="automated-scheduling-checkbox"
+        @change="updateAutomatic"
+      >
+        <span>{{ i18n.automatedScheduling.label }}</span>
+      </gl-form-checkbox>
+
+      <div class="gl-border gl-mb-6 gl-mt-4 gl-rounded-base gl-px-4 gl-pt-4">
+        <gl-form-group
+          class="gl-pt-3"
+          :label="i18n.automationStartDate.label"
+          :label-description="i18n.automationStartDate.labelDescription"
+          label-for="cadence-start-date"
+          :description="automationStartDateDescription"
+          :invalid-feedback="i18n.requiredField"
+          :state="validationState.startDate"
+        >
+          <gl-datepicker :target="null">
+            <gl-form-input
+              id="cadence-start-date"
+              v-model="startDate"
+              :placeholder="i18n.automationStartDate.placeholder"
+              autocomplete="off"
+              inputmode="none"
+              :disabled="disableAutomationFields"
+              :state="validationState.startDate"
+              data-testid="iteration-cadence-start-date-field"
+              @blur="validate('startDate')"
+            />
+          </gl-datepicker>
+        </gl-form-group>
+
+        <gl-form-group
+          class="gl-pt-3"
+          :label="i18n.duration.label"
+          :label-description="i18n.duration.labelDescription"
+          label-for="cadence-duration"
+          :invalid-feedback="i18n.requiredField"
+          :state="validationState.durationInWeeks"
+        >
+          <gl-form-select
+            id="cadence-duration"
+            v-model.number="durationInWeeks"
+            :options="$options.availableDurations"
+            class="gl-form-input-md"
+            :disabled="disableAutomationFields"
+            data-testid="iteration-cadence-duration-field"
+            @change="validate('durationInWeeks')"
+          />
+        </gl-form-group>
+
+        <gl-form-group
+          class="gl-pt-3"
+          :label="i18n.upcomingIterations.label"
+          :label-description="i18n.upcomingIterations.labelDescription"
+          label-for="cadence-schedule-upcoming-iterations"
+          :invalid-feedback="i18n.requiredField"
+          :state="validationState.iterationsInAdvance"
+          :description="i18n.upcomingIterations.description"
+        >
+          <gl-form-select
+            id="cadence-schedule-upcoming-iterations"
+            v-model.number="iterationsInAdvance"
+            :disabled="disableAutomationFields"
+            :options="$options.availableUpcomingIterations"
+            class="gl-form-input-md"
+            data-testid="iteration-cadence-upcoming-iterations-field"
+            @change="validate('iterationsInAdvance')"
+          />
+        </gl-form-group>
+
+        <gl-form-group
+          class="gl-pt-3"
+          :label="i18n.rollOver.label"
+          label-class="gl-font-bold"
+          label-for="cadence-rollover-issues"
+          data-testid="cadence-rollover-group"
+        >
+          <template #description>
+            <gl-sprintf :message="formattedTimezoneMessage">
+              <template #strong="{ content }">
+                <strong>{{ content }}</strong>
+              </template>
+            </gl-sprintf>
+          </template>
+          <gl-form-checkbox
+            id="cadence-rollover-issues"
+            v-model="rollOver"
+            :disabled="disableAutomationFields"
+            @change="clearValidation"
+          >
+            <span>{{ i18n.rollOver.checkboxLabel }}</span>
+          </gl-form-checkbox>
+        </gl-form-group>
+      </div>
+
+      <div class="gl-flex gl-flex-wrap">
         <gl-button
           :loading="loading"
           data-testid="save-cadence"
           variant="confirm"
-          data-qa-selector="save_cadence_button"
-          @click="save"
+          :disabled="!valid"
+          @click="saveAndViewList"
         >
           {{ i18n[page].save }}
         </gl-button>

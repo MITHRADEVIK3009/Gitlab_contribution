@@ -1,0 +1,33 @@
+.rd-diff-file {
+  padding-bottom: $gl-padding;
+
+  --rd-diff-file-border-radius: #{calc($gl-border-radius-base - 1px)};
+}
+
+.rd-diff-file-header {
+  display: flex;
+  background-color: var(--gl-background-color-subtle);
+  border: 1px solid var(--gl-border-color-default);
+  padding: $gl-padding-8 $gl-padding;
+  min-height: px-to-rem($file-header-height);
+  border-radius: var(--rd-diff-file-border-radius) var(--rd-diff-file-border-radius) 0 0;
+  word-break: break-word;
+}
+
+.rd-diff-file-stats {
+  margin-left: auto;
+}
+
+.rd-lines-added {
+  color: $green-600;
+}
+
+.rd-lines-removed {
+  color: $red-500;
+}
+
+.rd-diff-file-body {
+  border: 1px solid var(--gl-border-color-default);
+  border-top: 0;
+  border-radius: 0 0 var(--rd-diff-file-border-radius) var(--rd-diff-file-border-radius);
+}

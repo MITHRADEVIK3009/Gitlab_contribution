@@ -2,10 +2,14 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Protected Environments' do
-  let(:project) { create(:project, :repository) }
+RSpec.describe 'Protected Environments', feature_category: :environment_management do
+  include Spec::Support::Helpers::ModalHelpers
+  include ListboxHelpers
+
+  let(:group) { create(:group) }
+  let(:project) { create(:project, :repository, group: group) }
   let(:user) { create(:user) }
-  let(:environments) { %w(production development staging test) }
+  let(:environments) { %w[production development staging test] }
 
   before do
     stub_licensed_features(protected_environments: true)
@@ -16,6 +20,7 @@ RSpec.describe 'Protected Environments' do
 
     create(:protected_environment, project: project, name: 'production')
     create(:protected_environment, project: project, name: 'removed environment')
+    create(:protected_environment, project: nil, group: group, name: 'staging')
 
     sign_in(user)
   end
@@ -35,95 +40,155 @@ RSpec.describe 'Protected Environments' do
   context 'logged in as a maintainer' do
     before do
       project.add_maintainer(user)
-
       visit project_settings_ci_cd_path(project)
     end
 
-    it 'has access to Protected Environments settings' do
-      expect(page).to have_gitlab_http_status(:ok)
-    end
-
-    it 'allows seeing a list of protected environments' do
-      within('.protected-branches-list') do
-        expect(page).to have_content('production')
-        expect(page).to have_content('removed environment')
-      end
-    end
-
-    it 'allows creating explicit protected environments', :js do
-      set_protected_environment('staging')
-
-      within('.js-new-protected-environment') do
-        set_allowed_to_deploy('Developers + Maintainers')
-        click_on('Protect')
+    it 'allows set "Allow pipeline triggerer to approve deployment"' do
+      expect(page.find('#project_allow_pipeline_trigger_approve_deployment')).not_to be_checked
+      within('#js-protected-environments-settings') do
+        check('project_allow_pipeline_trigger_approve_deployment')
+        click_on('Save changes')
       end
 
       wait_for_requests
 
-      within('.protected-branches-list') do
-        expect(page).to have_content('staging')
+      within('#js-protected-environments-settings') do
+        expect(page.find('#project_allow_pipeline_trigger_approve_deployment')).to be_checked
       end
     end
 
-    it 'allows updating access to a protected environment', :js, quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/11086' do
-      within('.protected-branches-list tr', text: 'production') do
-        set_allowed_to_deploy('Developers + Maintainers')
+    context 'with protected environments' do
+      it 'has access to Protected Environments settings' do
+        expect(page).to have_gitlab_http_status(:ok)
       end
 
-      visit project_settings_ci_cd_path(project)
+      it 'allows creating explicit protected environments', :js do
+        within_testid('new-protected-environment') do
+          click_button s_('ProtectedEnvironment|Protect an environment')
+          set_protected_environment('staging')
+          set_allowed_to_deploy('Developers + Maintainers')
+          set_allowed_to_approve('Developers + Maintainers')
 
-      within('.protected-branches-list') do
-        expect(page).to have_content('1 role, 1 user')
-      end
-    end
+          wait_for_requests
 
-    it 'allows unprotecting an environment', :js do
-      within('.protected-branches-list tr', text: 'production') do
-        accept_alert { click_on('Unprotect') }
-      end
+          set_required_approvals_for('Developers + Maintainers', 1)
 
-      wait_for_requests
-
-      within('.protected-branches-list') do
-        expect(page).not_to have_content('production')
-      end
-    end
-
-    context 'when projects_tokens_optional_encryption feature flag is false' do
-      before do
-        stub_feature_flags(projects_tokens_optional_encryption: false)
-      end
-
-      context 'when runners_token exists but runners_token_encrypted is empty' do
-        before do
-          project.update_column(:runners_token, 'abc')
-          project.update_column(:runners_token_encrypted, nil)
+          click_on('Protect')
         end
 
-        it 'shows setting page correctly' do
-          visit project_settings_ci_cd_path(project)
+        wait_for_requests
 
-          expect(page).to have_gitlab_http_status(:ok)
+        within_protected_environments_list do
+          expect(page).to have_content('staging')
+
+          click_button 'staging'
+
+          within_deployers do
+            expect(page).to have_content('Developers + Maintainers')
+          end
+
+          within_approvers do
+            expect(page).to have_content('Developers + Maintainers')
+            expect(page).to have_content('1')
+          end
+        end
+      end
+
+      it 'allows seeing a list of protected environments', :js do
+        within_protected_environments_list do
+          expect(page).to have_button('production')
+          expect(page).to have_button('removed environment')
+        end
+      end
+
+      it 'allows seeing a list of upstream protected environments', :js do
+        within('.group-protected-branches-list') do
+          expect(page).to have_content('staging')
+        end
+      end
+
+      it 'allows updating access to a protected environment', :js do
+        within_protected_environments_list do
+          click_button 'production'
+          click_button 'Add deployment rules'
+        end
+
+        set_allowed_to_deploy('Developers + Maintainers')
+
+        click_button _('Save')
+
+        wait_for_requests
+
+        visit project_settings_ci_cd_path(project)
+
+        within_protected_environments_list do
+          expect(page).to have_content('2 deployment rules')
+        end
+      end
+
+      it 'allows unprotecting an environment', :js do
+        within_protected_environments_list do
+          click_button 'production'
+          click_button s_('ProtectedEnvironments|Unprotect')
+        end
+
+        accept_gl_confirm
+
+        wait_for_requests
+
+        within_protected_environments_list do
+          expect(page).not_to have_content('production')
         end
       end
     end
   end
 
   def set_protected_environment(environment_name)
-    within('.js-new-protected-environment') do
-      find('.js-protected-environment-select').click
-      find('.dropdown-input-field').set(environment_name)
-      find('.is-focused').click
-    end
+    click_button s_('ProtectedEnvironment|Select an environment')
+    fill_in 'Search', with: environment_name
+    wait_for_requests
+    select_listbox_item(environment_name)
   end
 
   def set_allowed_to_deploy(option)
-    find('.js-allowed-to-deploy').click
-
-    within('.dropdown-content') do
-      Array(option).each { |opt| click_on(opt) }
+    button = within_testid('create-deployer-dropdown') do
+      find_button('Select users')
     end
 
-    find('.js-allowed-to-deploy').click
+    button.click
+
+    find('.gl-dropdown-item', text: option).click
+
+    button.click
+  end
+
+  def set_allowed_to_approve(option)
+    button = within_testid('create-approver-dropdown') do
+      find_button('Select users')
+    end
+
+    button.click
+
+    find('.gl-dropdown-item', text: option).click
+
+    button.click
+  end
+
+  def set_required_approvals_for(option, number)
+    within_testid('approval-rules') do
+      fill_in "approval-count-#{option}", with: number.to_s
+    end
+  end
+
+  def within_protected_environments_list(&block)
+    within_testid('protected-environments-list', &block)
+  end
+
+  def within_deployers(&block)
+    within_testid('protected-environment-staging-deployers', &block)
+  end
+
+  def within_approvers(&block)
+    within_testid('protected-environment-staging-approvers', &block)
   end
 end

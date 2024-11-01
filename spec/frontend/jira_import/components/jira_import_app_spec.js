@@ -1,6 +1,6 @@
 import { GlAlert, GlLoadingIcon } from '@gitlab/ui';
 import { shallowMount } from '@vue/test-utils';
-import Vue from 'vue';
+import { nextTick } from 'vue';
 import JiraImportApp from '~/jira_import/components/jira_import_app.vue';
 import JiraImportForm from '~/jira_import/components/jira_import_form.vue';
 import JiraImportProgress from '~/jira_import/components/jira_import_progress.vue';
@@ -17,19 +17,17 @@ import {
 describe('JiraImportApp', () => {
   let wrapper;
 
-  const inProgressIllustration = 'in-progress-illustration.svg';
-
   const setupIllustration = 'setup-illustration.svg';
 
-  const getFormComponent = () => wrapper.find(JiraImportForm);
+  const getFormComponent = () => wrapper.findComponent(JiraImportForm);
 
-  const getProgressComponent = () => wrapper.find(JiraImportProgress);
+  const getProgressComponent = () => wrapper.findComponent(JiraImportProgress);
 
-  const getSetupComponent = () => wrapper.find(JiraImportSetup);
+  const getSetupComponent = () => wrapper.findComponent(JiraImportSetup);
 
-  const getAlert = () => wrapper.find(GlAlert);
+  const getAlert = () => wrapper.findComponent(GlAlert);
 
-  const getLoadingIcon = () => wrapper.find(GlLoadingIcon);
+  const getLoadingIcon = () => wrapper.findComponent(GlLoadingIcon);
 
   const mountComponent = ({
     isJiraConfigured = true,
@@ -40,7 +38,6 @@ describe('JiraImportApp', () => {
   } = {}) =>
     shallowMount(JiraImportApp, {
       propsData: {
-        inProgressIllustration,
         isJiraConfigured,
         issuesPath,
         jiraIntegrationPath,
@@ -66,11 +63,6 @@ describe('JiraImportApp', () => {
         },
       },
     });
-
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
 
   describe('when Jira integration is not configured', () => {
     beforeEach(() => {
@@ -180,7 +172,7 @@ describe('JiraImportApp', () => {
     });
 
     it('receives the illustration', () => {
-      expect(getProgressComponent().props('illustration')).toBe(inProgressIllustration);
+      expect(getProgressComponent().props('illustration')).toBe(setupIllustration);
     });
 
     it('receives the name of the most recent import initiator', () => {
@@ -230,7 +222,7 @@ describe('JiraImportApp', () => {
 
       getFormComponent().vm.$emit('error', 'There was an error');
 
-      await Vue.nextTick();
+      await nextTick();
 
       expect(getAlert().exists()).toBe(true);
     });
@@ -248,7 +240,7 @@ describe('JiraImportApp', () => {
 
       getAlert().vm.$emit('dismiss');
 
-      await Vue.nextTick();
+      await nextTick();
 
       expect(getAlert().exists()).toBe(false);
     });

@@ -2,15 +2,15 @@
 
 require 'spec_helper'
 
-RSpec.describe API::GroupClusters do
+RSpec.describe API::GroupClusters, feature_category: :deployment_management do
   include KubernetesHelpers
 
   let(:current_user) { create(:user) }
-  let(:developer_user) { create(:user) }
+  let(:unauthorized_user) { create(:user) }
   let(:group) { create(:group, :private) }
 
   before do
-    group.add_developer(developer_user)
+    group.add_reporter(unauthorized_user)
     group.add_maintainer(current_user)
   end
 
@@ -18,13 +18,16 @@ RSpec.describe API::GroupClusters do
     let!(:extra_cluster) { create(:cluster, :provided_by_gcp, :group) }
 
     let!(:clusters) do
-      create_list(:cluster, 5, :provided_by_gcp, :group, :production_environment,
-                  groups: [group])
+      create_list(:cluster, 5, :provided_by_gcp, :group, :production_environment, groups: [group])
+    end
+
+    include_examples ':certificate_based_clusters feature flag API responses' do
+      let(:subject) { get api("/groups/#{group.id}/clusters", current_user) }
     end
 
     context 'non-authorized user' do
       it 'responds with 403' do
-        get api("/groups/#{group.id}/clusters", developer_user)
+        get api("/groups/#{group.id}/clusters", unauthorized_user)
 
         expect(response).to have_gitlab_http_status(:forbidden)
       end
@@ -60,15 +63,24 @@ RSpec.describe API::GroupClusters do
     end
 
     let(:cluster) do
-      create(:cluster, :group, :provided_by_gcp, :with_domain,
-             platform_kubernetes: platform_kubernetes,
-             user: current_user,
-             groups: [group])
+      create(
+        :cluster,
+        :group,
+        :provided_by_gcp,
+        :with_domain,
+        platform_kubernetes: platform_kubernetes,
+        user: current_user,
+        groups: [group]
+      )
+    end
+
+    include_examples ':certificate_based_clusters feature flag API responses' do
+      let(:subject) { get api("/groups/#{group.id}/clusters/#{cluster_id}", current_user) }
     end
 
     context 'non-authorized user' do
       it 'responds with 403' do
-        get api("/groups/#{group.id}/clusters/#{cluster_id}", developer_user)
+        get api("/groups/#{group.id}/clusters/#{cluster_id}", unauthorized_user)
 
         expect(response).to have_gitlab_http_status(:forbidden)
       end
@@ -129,8 +141,7 @@ RSpec.describe API::GroupClusters do
 
       context 'when cluster has no provider' do
         let(:cluster) do
-          create(:cluster, :group, :provided_by_user,
-                 groups: [group])
+          create(:cluster, :group, :provided_by_user, groups: [group])
         end
 
         it 'does not include GCP provider info' do
@@ -181,9 +192,13 @@ RSpec.describe API::GroupClusters do
       }
     end
 
+    include_examples ':certificate_based_clusters feature flag API responses' do
+      let(:subject) { post api("/groups/#{group.id}/clusters/user", current_user), params: cluster_params }
+    end
+
     context 'non-authorized user' do
       it 'responds with 403' do
-        post api("/groups/#{group.id}/clusters/user", developer_user), params: cluster_params
+        post api("/groups/#{group.id}/clusters/user", unauthorized_user), params: cluster_params
 
         expect(response).to have_gitlab_http_status(:forbidden)
       end
@@ -290,7 +305,7 @@ RSpec.describe API::GroupClusters do
 
     context 'non-authorized user' do
       before do
-        post api("/groups/#{group.id}/clusters/user", developer_user), params: cluster_params
+        post api("/groups/#{group.id}/clusters/user", unauthorized_user), params: cluster_params
       end
 
       it 'responds with 403' do
@@ -321,8 +336,7 @@ RSpec.describe API::GroupClusters do
 
     context 'when another cluster exists' do
       before do
-        create(:cluster, :provided_by_gcp, :group,
-               groups: [group])
+        create(:cluster, :provided_by_gcp, :group, groups: [group])
 
         post api("/groups/#{group.id}/clusters/user", current_user), params: cluster_params
       end
@@ -358,13 +372,16 @@ RSpec.describe API::GroupClusters do
     let(:management_project_id) { management_project.id }
 
     let(:cluster) do
-      create(:cluster, :group, :provided_by_gcp,
-             groups: [group], domain: 'old-domain.com')
+      create(:cluster, :group, :provided_by_gcp, groups: [group], domain: 'old-domain.com')
+    end
+
+    include_examples ':certificate_based_clusters feature flag API responses' do
+      let(:subject) { put api("/groups/#{group.id}/clusters/#{cluster.id}", current_user), params: update_params }
     end
 
     context 'non-authorized user' do
       it 'responds with 403' do
-        put api("/groups/#{group.id}/clusters/#{cluster.id}", developer_user), params: update_params
+        put api("/groups/#{group.id}/clusters/#{cluster.id}", unauthorized_user), params: update_params
 
         expect(response).to have_gitlab_http_status(:forbidden)
       end
@@ -454,8 +471,7 @@ RSpec.describe API::GroupClusters do
         let(:api_url) { 'https://new-api-url.com' }
 
         let(:cluster) do
-          create(:cluster, :group, :provided_by_user,
-                 groups: [group])
+          create(:cluster, :group, :provided_by_user, groups: [group])
         end
 
         let(:platform_kubernetes_attributes) do
@@ -499,13 +515,16 @@ RSpec.describe API::GroupClusters do
     let(:cluster_params) { { cluster_id: cluster.id } }
 
     let(:cluster) do
-      create(:cluster, :group, :provided_by_gcp,
-             groups: [group])
+      create(:cluster, :group, :provided_by_gcp, groups: [group])
+    end
+
+    include_examples ':certificate_based_clusters feature flag API responses' do
+      let(:subject) { delete api("/groups/#{group.id}/clusters/#{cluster.id}", current_user), params: cluster_params }
     end
 
     context 'non-authorized user' do
       it 'responds with 403' do
-        delete api("/groups/#{group.id}/clusters/#{cluster.id}", developer_user), params: cluster_params
+        delete api("/groups/#{group.id}/clusters/#{cluster.id}", unauthorized_user), params: cluster_params
 
         expect(response).to have_gitlab_http_status(:forbidden)
       end

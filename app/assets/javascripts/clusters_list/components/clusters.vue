@@ -1,19 +1,22 @@
+<!-- eslint-disable vue/multi-word-component-names -->
 <script>
 import {
   GlBadge,
   GlLink,
   GlLoadingIcon,
   GlPagination,
-  GlDeprecatedSkeletonLoading as GlSkeletonLoading,
+  GlSkeletonLoader,
   GlSprintf,
-  GlTable,
+  GlTableLite,
   GlTooltipDirective,
 } from '@gitlab/ui';
+// eslint-disable-next-line no-restricted-imports
 import { mapState, mapActions } from 'vuex';
 import { __, sprintf } from '~/locale';
 import { CLUSTER_TYPES, STATUSES } from '../constants';
 import AncestorNotice from './ancestor_notice.vue';
 import NodeErrorHelpText from './node_error_help_text.vue';
+import ClustersEmptyState from './clusters_empty_state.vue';
 
 export default {
   nodeMemoryText: __('%{totalMemory} (%{freeSpacePercentage}%{percentSymbol} free)'),
@@ -24,13 +27,26 @@ export default {
     GlLink,
     GlLoadingIcon,
     GlPagination,
-    GlSkeletonLoading,
+    GlSkeletonLoader,
     GlSprintf,
-    GlTable,
+    GlTableLite,
     NodeErrorHelpText,
+    ClustersEmptyState,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
+  },
+  props: {
+    isChildComponent: {
+      default: false,
+      required: false,
+      type: Boolean,
+    },
+    limit: {
+      default: null,
+      required: false,
+      type: Number,
+    },
   },
   computed: {
     ...mapState([
@@ -40,10 +56,10 @@ export default {
       'loadingNodes',
       'page',
       'providers',
-      'totalCulsters',
+      'totalClusters',
     ]),
     contentAlignClasses() {
-      return 'gl-display-flex gl-align-items-center gl-justify-content-end gl-justify-content-md-start';
+      return 'gl-flex gl-items-center gl-justify-end md:gl-justify-start';
     },
     currentPage: {
       get() {
@@ -55,49 +71,65 @@ export default {
       },
     },
     fields() {
+      const tdClass = '!gl-py-5';
       return [
         {
           key: 'name',
           label: __('Kubernetes cluster'),
+          tdClass,
         },
         {
           key: 'environment_scope',
           label: __('Environment scope'),
+          tdClass,
         },
         {
           key: 'node_size',
           label: __('Nodes'),
+          tdClass,
         },
         {
           key: 'total_cpu',
           label: __('Total cores (CPUs)'),
+          tdClass,
         },
         {
           key: 'total_memory',
           label: __('Total memory (GB)'),
+          tdClass,
         },
         {
           key: 'cluster_type',
           label: __('Cluster level'),
+          tdClass,
           formatter: (value) => CLUSTER_TYPES[value],
         },
       ];
     },
-    hasClusters() {
+    hasClustersPerPage() {
       return this.clustersPerPage > 0;
+    },
+    hasClusters() {
+      return this.totalClusters > 0;
     },
   },
   mounted() {
+    if (this.limit) {
+      this.setClustersPerPage(this.limit);
+    }
+
     this.fetchClusters();
   },
   methods: {
-    ...mapActions(['fetchClusters', 'reportSentryError', 'setPage']),
+    ...mapActions(['fetchClusters', 'reportSentryError', 'setPage', 'setClustersPerPage']),
     k8sQuantityToGb(quantity) {
       if (!quantity) {
         return 0;
-      } else if (quantity.endsWith(__('Ki'))) {
+      }
+      if (quantity.endsWith(__('Ki'))) {
         return parseInt(quantity.substr(0, quantity.length - 2), 10) * 0.000001024;
-      } else if (quantity.endsWith(__('Mi'))) {
+      }
+      if (quantity.endsWith(__('Mi'))) {
         return parseInt(quantity.substr(0, quantity.length - 2), 10) * 0.001048576;
       }
 
@@ -108,9 +140,11 @@ export default {
     k8sQuantityToCpu(quantity) {
       if (!quantity) {
         return 0;
-      } else if (quantity.endsWith('m')) {
+      }
+      if (quantity.endsWith('m')) {
         return parseInt(quantity.substr(0, quantity.length - 1), 10) / 1000.0;
-      } else if (quantity.endsWith('n')) {
+      }
+      if (quantity.endsWith('n')) {
         return parseInt(quantity.substr(0, quantity.length - 1), 10) / 1000000000.0;
       }
 
@@ -196,16 +230,18 @@ export default {
 </script>
 
 <template>
-  <gl-loading-icon v-if="loadingClusters" size="md" class="gl-mt-3" />
+  <gl-loading-icon v-if="loadingClusters" size="lg" />
 
   <section v-else>
     <ancestor-notice />
 
-    <gl-table
+    <gl-table-lite
+      v-if="hasClusters"
       :items="clusters"
       :fields="fields"
+      fixed
       stacked="md"
-      class="qa-clusters-table"
+      class="!gl-mb-4"
       data-testid="cluster_list_table"
     >
       <template #cell(name)="{ item }">
@@ -213,15 +249,10 @@ export default {
           <img
             :src="selectedProvider(item.provider_type).path"
             :alt="selectedProvider(item.provider_type).text"
-            class="gl-w-6 gl-h-6 gl-display-flex gl-align-items-center"
+            class="gl-flex gl-h-6 gl-w-6 gl-items-center"
           />
 
-          <gl-link
-            data-qa-selector="cluster"
-            :data-qa-cluster-name="item.name"
-            :href="item.path"
-            class="gl-px-3"
-          >
+          <gl-link :href="item.path" class="gl-px-3">
             {{ item.name }}
           </gl-link>
 
@@ -237,9 +268,9 @@ export default {
       <template #cell(node_size)="{ item }">
         <span v-if="item.nodes">{{ item.nodes.length }}</span>
 
-        <gl-skeleton-loading v-else-if="loadingNodes" :lines="1" :class="contentAlignClasses" />
+        <gl-skeleton-loader v-else-if="loadingNodes" :lines="1" :class="contentAlignClasses" />
 
-        <NodeErrorHelpText
+        <node-error-help-text
           v-else-if="item.kubernetes_errors"
           :class="contentAlignClasses"
           :error-type="item.kubernetes_errors.connection_error"
@@ -258,9 +289,9 @@ export default {
           </gl-sprintf>
         </span>
 
-        <gl-skeleton-loading v-else-if="loadingNodes" :lines="1" :class="contentAlignClasses" />
+        <gl-skeleton-loader v-else-if="loadingNodes" :lines="1" :class="contentAlignClasses" />
 
-        <NodeErrorHelpText
+        <node-error-help-text
           v-else-if="item.kubernetes_errors"
           :class="contentAlignClasses"
           :error-type="item.kubernetes_errors.node_connection_error"
@@ -279,9 +310,9 @@ export default {
           </gl-sprintf>
         </span>
 
-        <gl-skeleton-loading v-else-if="loadingNodes" :lines="1" :class="contentAlignClasses" />
+        <gl-skeleton-loader v-else-if="loadingNodes" :lines="1" :class="contentAlignClasses" />
 
-        <NodeErrorHelpText
+        <node-error-help-text
           v-else-if="item.kubernetes_errors"
           :class="contentAlignClasses"
           :error-type="item.kubernetes_errors.metrics_connection_error"
@@ -294,15 +325,15 @@ export default {
           {{ value }}
         </gl-badge>
       </template>
-    </gl-table>
+    </gl-table-lite>
+
+    <clusters-empty-state v-else :is-child-component="isChildComponent" />
 
     <gl-pagination
-      v-if="hasClusters"
+      v-if="hasClustersPerPage && !limit"
       v-model="currentPage"
       :per-page="clustersPerPage"
-      :total-items="totalCulsters"
-      :prev-text="__('Prev')"
-      :next-text="__('Next')"
+      :total-items="totalClusters"
       align="center"
     />
   </section>

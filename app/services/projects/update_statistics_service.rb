@@ -5,7 +5,7 @@ module Projects
     include ::Gitlab::Utils::StrongMemoize
 
     STAT_TO_CACHED_METHOD = {
-      repository_size: :size,
+      repository_size: [:size, :recent_objects_size],
       commit_count: :commit_count
     }.freeze
 
@@ -17,9 +17,15 @@ module Projects
       expire_repository_caches
       expire_wiki_caches
       project.statistics.refresh!(only: statistics)
+
+      after_execute_hook
     end
 
     private
+
+    def after_execute_hook
+      # overridden in ee
+    end
 
     def expire_repository_caches
       if statistics.empty?
@@ -37,7 +43,7 @@ module Projects
 
     def method_caches_to_expire
       strong_memoize(:method_caches_to_expire) do
-        statistics.map { |stat| STAT_TO_CACHED_METHOD[stat] }.compact
+        statistics.flat_map { |stat| STAT_TO_CACHED_METHOD[stat] }.compact
       end
     end
 
@@ -48,3 +54,5 @@ module Projects
     end
   end
 end
+
+Projects::UpdateStatisticsService.prepend_mod

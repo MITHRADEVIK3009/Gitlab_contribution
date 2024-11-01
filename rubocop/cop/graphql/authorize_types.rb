@@ -3,23 +3,23 @@
 module RuboCop
   module Cop
     module Graphql
-      class AuthorizeTypes < RuboCop::Cop::Cop
+      class AuthorizeTypes < RuboCop::Cop::Base
         MSG = 'Add an `authorize :ability` call to the type: '\
-              'https://docs.gitlab.com/ee/development/api_graphql_styleguide.html#type-authorization'
+              'https://docs.gitlab.com/ee/development/graphql_guide/authorization.html#type-authorization'
 
         # We want to exclude our own basetypes and scalars
-        ALLOWED_TYPES = %w[BaseEnum BaseScalar BasePermissionType MutationType SubscriptionType
+        ALLOWED_TYPES = %w[BaseEnum BaseEdge BaseScalar BasePermissionType MutationType SubscriptionType
                            QueryType GraphQL::Schema BaseUnion BaseInputObject].freeze
 
         def_node_search :authorize?, <<~PATTERN
-          (send nil? :authorize ...)
+          (send nil? :authorize sym+)
         PATTERN
 
         def on_class(node)
           return if allowed?(class_constant(node))
           return if allowed?(superclass_constant(node))
 
-          add_offense(node, location: :expression) unless authorize?(node)
+          add_offense(node) unless authorize?(node)
         end
 
         private

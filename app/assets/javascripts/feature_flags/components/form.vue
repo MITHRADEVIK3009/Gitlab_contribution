@@ -1,7 +1,7 @@
+<!-- eslint-disable vue/multi-word-component-names -->
 <script>
 import { GlButton } from '@gitlab/ui';
 import { memoize, cloneDeep, isNumber, uniqueId } from 'lodash';
-import Vue from 'vue';
 import { s__ } from '~/locale';
 import RelatedIssuesRoot from '~/related_issues/components/related_issues_root.vue';
 import featureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
@@ -95,7 +95,7 @@ export default {
       return this.formStrategies.filter((s) => !s.shouldBeDestroyed);
     },
     showRelatedIssues() {
-      return this.featureFlagIssuesEndpoint.length > 0;
+      return Boolean(this.featureFlagIssuesEndpoint);
     },
   },
   methods: {
@@ -113,7 +113,7 @@ export default {
 
     deleteStrategy(s) {
       if (isNumber(s.id)) {
-        Vue.set(s, 'shouldBeDestroyed', true);
+        Object.assign(s, { shouldBeDestroyed: true });
       } else {
         this.formStrategies = this.formStrategies.filter((strategy) => strategy !== s);
       }
@@ -142,7 +142,14 @@ export default {
       return !this.$options.rolloutPercentageRegex.test(percentage);
     }),
     onFormStrategyChange(strategy, index) {
+      const currentUserListId = this.filteredStrategies[index]?.userList?.id;
+      const newUserListId = strategy?.userList?.id;
+
       Object.assign(this.filteredStrategies[index], strategy);
+
+      if (currentUserListId !== newUserListId) {
+        this.formStrategies = [...this.formStrategies];
+      }
     },
   },
 };
@@ -150,16 +157,18 @@ export default {
 <template>
   <form class="feature-flags-form">
     <fieldset>
-      <div class="row">
-        <div class="form-group col-md-4">
-          <label for="feature-flag-name" class="label-bold">{{ s__('FeatureFlags|Name') }} *</label>
+      <div class="-gl-mx-5 gl-flex gl-flex-wrap">
+        <div class="gl-mb-5 gl-w-full gl-px-5 md:gl-basis-1/3">
+          <label for="feature-flag-name" class="gl-font-bold"
+            >{{ s__('FeatureFlags|Name') }} *</label
+          >
           <input id="feature-flag-name" v-model="formName" class="form-control" />
         </div>
       </div>
 
-      <div class="row">
-        <div class="form-group col-md-4">
-          <label for="feature-flag-description" class="label-bold">
+      <div class="-gl-mx-5 gl-flex gl-flex-wrap">
+        <div class="gl-mb-5 gl-w-full gl-px-5 md:gl-basis-1/3">
+          <label for="feature-flag-description" class="gl-font-bold">
             {{ s__('FeatureFlags|Description') }}
           </label>
           <textarea
@@ -178,11 +187,11 @@ export default {
         :show-categorized-issues="false"
       />
 
-      <div class="row">
-        <div class="col-md-12">
+      <div class="-gl-mx-5 gl-flex gl-flex-wrap">
+        <div class="gl-mb-5 gl-w-full gl-px-5">
           <h4>{{ s__('FeatureFlags|Strategies') }}</h4>
-          <div class="flex align-items-baseline justify-content-between">
-            <p class="mr-3">{{ $options.translations.newHelpText }}</p>
+          <div class="gl-flex gl-items-baseline gl-justify-between">
+            <p class="gl-mr-5">{{ $options.translations.newHelpText }}</p>
             <gl-button variant="confirm" category="secondary" @click="addStrategy">
               {{ s__('FeatureFlags|Add strategy') }}
             </gl-button>
@@ -199,21 +208,21 @@ export default {
           @delete="deleteStrategy(strategy)"
         />
       </div>
-      <div v-else class="flex justify-content-center border-top py-4 w-100">
+      <div v-else class="gl-border-t gl-flex gl-w-full gl-justify-center gl-py-6">
         <span>{{ $options.translations.noStrategiesText }}</span>
       </div>
     </fieldset>
 
-    <div class="form-actions">
+    <div class="gl-mr-6">
       <gl-button
         ref="submitButton"
         type="button"
         variant="confirm"
-        class="js-ff-submit col-xs-12"
+        class="js-ff-submit gl-mr-2"
         @click="handleSubmit"
         >{{ submitText }}</gl-button
       >
-      <gl-button :href="cancelPath" class="js-ff-cancel col-xs-12 float-right">
+      <gl-button :href="cancelPath" class="js-ff-cancel">
         {{ __('Cancel') }}
       </gl-button>
     </div>

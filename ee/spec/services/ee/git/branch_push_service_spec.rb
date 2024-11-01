@@ -2,12 +2,12 @@
 
 require 'spec_helper'
 
-RSpec.describe Git::BranchPushService do
+RSpec.describe Git::BranchPushService, feature_category: :source_code_management do
   include RepoHelpers
 
   let_it_be(:user) { create(:user) }
 
-  let(:blankrev)   { Gitlab::Git::BLANK_SHA }
+  let(:blankrev)   { Gitlab::Git::SHA1_BLANK_SHA }
   let(:oldrev)     { sample_commit.parent_id }
   let(:newrev)     { sample_commit.id }
   let(:ref)        { 'refs/heads/master' }
@@ -21,24 +21,14 @@ RSpec.describe Git::BranchPushService do
   end
 
   context 'with pull project' do
-    let_it_be(:project) { create(:project, :repository, :mirror) }
+    let_it_be_with_reload(:project) { create(:project, :repository, :mirror) }
 
     before do
       allow(project.repository).to receive(:commit).and_call_original
       allow(project.repository).to receive(:commit).with("master").and_return(nil)
     end
 
-    context 'deleted branch' do
-      let(:newrev) { blankrev }
-
-      it 'handles when remote branch exists' do
-        expect(project.repository).to receive(:commit).with("refs/remotes/upstream/master").and_return(sample_commit)
-
-        subject.execute
-      end
-    end
-
-    context 'ElasticSearch indexing', :elastic, :clean_gitlab_redis_shared_state do
+    context 'ElasticSearch indexing', :elastic, :clean_gitlab_redis_shared_state, feature_category: :global_search do
       before do
         stub_ee_application_setting(elasticsearch_indexing?: true)
       end
@@ -107,6 +97,52 @@ RSpec.describe Git::BranchPushService do
       end
     end
 
+    context 'with Zoekt indexing', :zoekt_settings_enabled, feature_category: :global_search do
+      let(:use_zoekt) { true }
+
+      before do
+        allow(project).to receive(:use_zoekt?).and_return(use_zoekt)
+      end
+
+      it 'triggers async_update_zoekt_index' do
+        expect(project.repository).to receive(:async_update_zoekt_index)
+
+        subject.execute
+      end
+
+      context 'when pushing to a non-default branch' do
+        let(:ref) { 'refs/heads/other' }
+
+        it 'does not trigger async_update_zoekt_index' do
+          expect(project.repository).not_to receive(:async_update_zoekt_index)
+
+          subject.execute
+        end
+      end
+
+      context 'when application_setting zoekt_indexing_enabled is disabled' do
+        before do
+          stub_ee_application_setting(zoekt_indexing_enabled: false)
+        end
+
+        it 'does not trigger async_update_zoekt_index' do
+          expect(project.repository).not_to receive(:async_update_zoekt_index)
+
+          subject.execute
+        end
+      end
+
+      context 'when zoekt is not enabled for the project' do
+        let(:use_zoekt) { false }
+
+        it 'does not trigger async_update_zoekt_index' do
+          expect(project.repository).not_to receive(:async_update_zoekt_index)
+
+          subject.execute
+        end
+      end
+    end
+
     context 'External pull requests' do
       it 'runs UpdateExternalPullRequestsWorker' do
         expect(UpdateExternalPullRequestsWorker).to receive(:perform_async).with(project.id, user.id, ref)
@@ -136,6 +172,97 @@ RSpec.describe Git::BranchPushService do
 
           subject.execute
         end
+      end
+    end
+
+    context 'Product Analytics' do
+      using RSpec::Parameterized::TableSyntax
+
+      let(:group) { create(:group) }
+
+      where(:feature_flag_enabled, :default_branch, :licence_available, :called) do
+        true  | 'master' | true  | true
+        true  | 'master' | false | false
+        true  | 'other'  | true  | false
+        true  | 'other'  | false | false
+        false | 'master' | true  | false
+        false | 'master' | false | false
+        false | 'other'  | true  | false
+        false | 'other'  | false | false
+      end
+
+      before do
+        allow(Gitlab::CurrentSettings).to receive(:product_analytics_enabled?).and_return(true)
+        project.update!(group: group)
+        project.group.root_ancestor.namespace_settings.update!(
+          experiment_features_enabled: true,
+          product_analytics_enabled: true
+        )
+        stub_licensed_features(product_analytics: licence_available)
+        stub_feature_flags(product_analytics_features: feature_flag_enabled)
+        allow(project).to receive(:default_branch).and_return(default_branch)
+      end
+
+      with_them do
+        it 'enqueues the worker if appropriate' do
+          if called
+            expect(::ProductAnalytics::PostPushWorker).to receive(:perform_async).once
+          else
+            expect(::ProductAnalytics::PostPushWorker).not_to receive(:perform_async)
+          end
+
+          subject.execute
+        end
+      end
+    end
+
+    describe 'Repository X-Ray dependency scanning', feature_category: :code_suggestions do
+      before do
+        project.update!(duo_features_enabled: true)
+      end
+
+      shared_examples 'does not enqueue the X-Ray worker' do
+        it do
+          expect(Ai::RepositoryXray::ScanDependenciesWorker).not_to receive(:perform_async)
+
+          subject.execute
+        end
+      end
+
+      context 'when pushing to the default branch' do
+        it 'enqueues the X-Ray worker' do
+          expect(Ai::RepositoryXray::ScanDependenciesWorker).to receive(:perform_async).with(project.id)
+
+          subject.execute
+        end
+
+        context 'when the project does not have Duo features enabled' do
+          before do
+            project.update!(duo_features_enabled: false)
+          end
+
+          it_behaves_like 'does not enqueue the X-Ray worker'
+        end
+
+        context 'when the FF `ai_enable_internal_repository_xray_service` is disabled' do
+          before do
+            stub_feature_flags(ai_enable_internal_repository_xray_service: false)
+          end
+
+          it_behaves_like 'does not enqueue the X-Ray worker'
+        end
+      end
+
+      context 'when pushing to a non-default branch' do
+        let(:ref) { 'refs/heads/other' }
+
+        it_behaves_like 'does not enqueue the X-Ray worker'
+      end
+
+      context 'when removing a branch' do
+        let(:newrev) { Gitlab::Git::SHA1_BLANK_SHA }
+
+        it_behaves_like 'does not enqueue the X-Ray worker'
       end
     end
   end

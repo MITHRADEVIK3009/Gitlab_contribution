@@ -2,43 +2,44 @@
 
 require 'spec_helper'
 
-RSpec.describe MergeRequests::CreatePipelineService do
+RSpec.describe MergeRequests::CreatePipelineService, :clean_gitlab_redis_cache, feature_category: :code_review_workflow do
   include ProjectForksHelper
 
-  let_it_be(:project, reload: true) { create(:project, :repository) }
-  let_it_be(:user) { create(:user) }
+  let_it_be(:project, refind: true) { create(:project, :repository) }
+  let_it_be(:user) { create(:user, developer_of: project) }
+
+  let(:merge_request) do
+    create(:merge_request,
+      source_branch: 'feature',
+      source_project: source_project,
+      target_branch: 'master',
+      target_project: project)
+  end
+
+  let(:source_project) { project }
+
+  let(:config) do
+    { rspec: { script: 'echo', only: ['merge_requests'] } }
+  end
 
   let(:service) { described_class.new(project: project, current_user: actor, params: params) }
   let(:actor) { user }
   let(:params) { {} }
 
   before do
-    stub_feature_flags(ci_disallow_to_create_merge_request_pipelines_in_target_project: false)
-    project.add_developer(user)
+    stub_ci_pipeline_yaml_file(YAML.dump(config))
   end
 
   describe '#execute' do
+    let(:params) { { pipeline_creation_request: { 'key' => '123', 'id' => '456' } } }
+
     subject(:response) { service.execute(merge_request) }
 
-    before do
-      stub_ci_pipeline_yaml_file(YAML.dump(config))
-    end
-
-    let(:config) do
-      { rspec: { script: 'echo', only: ['merge_requests'] } }
-    end
-
-    let(:merge_request) do
-      create(:merge_request,
-        source_branch: 'feature',
-        source_project: source_project,
-        target_branch: 'master',
-        target_project: project)
-    end
-
-    let(:source_project) { project }
-
     it 'creates a detached merge request pipeline' do
+      expect(Ci::CreatePipelineService).to receive(:new).with(
+        anything, anything, a_hash_including(pipeline_creation_request: { 'key' => '123', 'id' => '456' })
+      ).and_call_original
+
       expect { response }.to change { Ci::Pipeline.count }.by(1)
 
       expect(response).to be_success
@@ -48,6 +49,19 @@ RSpec.describe MergeRequests::CreatePipelineService do
 
     it 'defaults to merge_request_event' do
       expect(response.payload.source).to eq('merge_request_event')
+    end
+
+    context 'when push options contain ci.skip' do
+      let(:params) { { push_options: { ci: { skip: true } } } }
+
+      it 'creates a skipped pipeline' do
+        expect { response }.to change { Ci::Pipeline.count }.by(1)
+
+        expect(response).to be_success
+        expect(response.payload).to be_persisted
+        expect(response.payload.builds).to be_empty
+        expect(response.payload).to be_skipped
+      end
     end
 
     context 'with fork merge request' do
@@ -60,6 +74,16 @@ RSpec.describe MergeRequests::CreatePipelineService do
 
         it 'creates a pipeline in the target project' do
           expect(response.payload.project).to eq(project)
+        end
+
+        context 'when the feature is disabled in CI/CD settings' do
+          before do
+            project.update!(ci_allow_fork_pipelines_to_run_in_parent_project: false)
+          end
+
+          it 'creates a pipeline in the source project' do
+            expect(response.payload.project).to eq(source_project)
+          end
         end
 
         context 'when source branch is protected' do
@@ -77,16 +101,6 @@ RSpec.describe MergeRequests::CreatePipelineService do
             it 'creates a pipeline in the target project' do
               expect(response.payload.project).to eq(project)
             end
-          end
-        end
-
-        context 'when ci_disallow_to_create_merge_request_pipelines_in_target_project feature flag is enabled' do
-          before do
-            stub_feature_flags(ci_disallow_to_create_merge_request_pipelines_in_target_project: true)
-          end
-
-          it 'creates a pipeline in the source project' do
-            expect(response.payload.project).to eq(source_project)
           end
         end
       end
@@ -209,6 +223,57 @@ RSpec.describe MergeRequests::CreatePipelineService do
         expect(response).to be_error
         expect(response.message).to eq('Cannot create a pipeline for this merge request.')
         expect(response.payload).to be_nil
+      end
+    end
+
+    context 'when merge request pipeline creates a dynamic environment' do
+      let(:config) do
+        {
+          review_app: {
+            script: 'echo',
+            only: ['merge_requests'],
+            environment: { name: "review/$CI_COMMIT_REF_NAME" }
+          }
+        }
+      end
+
+      it 'associates merge request with the environment' do
+        expect { response }.to change { Ci::Pipeline.count }.by(1)
+
+        environment = Environment.find_by_name('review/feature')
+        expect(response).to be_success
+        expect(environment).to be_present
+        expect(environment.merge_request).to eq(merge_request)
+      end
+    end
+  end
+
+  describe '#execute_async' do
+    it 'queues a merge request pipeline creation' do
+      expect(MergeRequests::CreatePipelineWorker).to receive(:perform_async)
+      expect(GraphqlTriggers).to receive(:merge_request_merge_status_updated).with(merge_request)
+
+      service.execute_async(merge_request)
+
+      expect(
+        Ci::PipelineCreation::Requests.pipeline_creating_for_merge_request?(merge_request)
+      ).to be_truthy
+    end
+
+    context 'when the ci_redis_pipeline_creations ff is disabled' do
+      before do
+        stub_feature_flags(ci_redis_pipeline_creations: false)
+      end
+
+      it 'does nothing' do
+        expect(MergeRequests::CreatePipelineWorker).to receive(:perform_async)
+        expect(GraphqlTriggers).not_to receive(:merge_request_merge_status_updated).with(merge_request)
+
+        service.execute_async(merge_request)
+
+        expect(
+          Ci::PipelineCreation::Requests.pipeline_creating_for_merge_request?(merge_request)
+        ).to be_falsey
       end
     end
   end

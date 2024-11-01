@@ -1,15 +1,15 @@
 ---
-data_category: Optional
+data_category: optional
 key_path: signup_enabled
 description: Whether public signup is enabled
-product_section: dev
-product_stage: manage
-product_group: group::access
-product_category: authentication_and_authorization
+product_group: authentication
 value_type: boolean
-status: data_available
+status: active
 time_frame: none
 data_source: system
+instrumentation_class: GitlabSettingsMetric
+options:
+  setting_method: allow_signup?
 distribution:
 - ce
 - ee
@@ -17,4 +17,10 @@ tier:
 - free
 - premium
 - ultimate
-skip_validation: true
+tiers:
+- free
+- premium
+- ultimate
+performance_indicator_type: []
+milestone: "<13.9"
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/51974

@@ -2,7 +2,8 @@
 
 require 'spec_helper'
 
-RSpec.describe Admin::SessionsController, :do_not_mock_admin_mode do
+RSpec.describe Admin::SessionsController, :do_not_mock_admin_mode,
+  feature_category: :system_access do
   include_context 'custom session'
 
   describe '#create' do
@@ -21,18 +22,6 @@ RSpec.describe Admin::SessionsController, :do_not_mock_admin_mode do
           let(:user) { create(:admin, :two_factor) }
           let(:operation) { authenticate_2fa(otp_attempt: 'invalid', otp_user_id: user.id) }
           let(:method) { 'OTP' }
-        end
-      end
-
-      context 'when U2F authentication fails' do
-        before do
-          allow(U2fRegistration).to receive(:authenticate).and_return(false)
-        end
-
-        it_behaves_like 'an auditable failed authentication' do
-          let(:user) { create(:admin, :two_factor_via_u2f) }
-          let(:operation) { authenticate_2fa(device_response: 'invalid', otp_user_id: user.id) }
-          let(:method) { 'U2F' }
         end
       end
 

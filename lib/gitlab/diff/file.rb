@@ -5,11 +5,12 @@ module Gitlab
     class File
       include Gitlab::Utils::StrongMemoize
 
-      attr_reader :diff, :repository, :diff_refs, :fallback_diff_refs, :unique_identifier
+      attr_reader :diff, :repository, :diff_refs, :fallback_diff_refs, :unique_identifier, :max_blob_size
 
-      delegate :new_file?, :deleted_file?, :renamed_file?,
+      delegate :new_file?, :deleted_file?, :renamed_file?, :unidiff,
         :old_path, :new_path, :a_mode, :b_mode, :mode_changed?,
-        :submodule?, :expanded?, :too_large?, :collapsed?, :line_count, :has_binary_notice?, to: :diff, prefix: false
+        :submodule?, :expanded?, :too_large?, :collapsed?, :line_count, :has_binary_notice?,
+        :generated?, to: :diff, prefix: false
 
       # Finding a viewer for a diff file happens based only on extension and whether the
       # diff file blobs are binary or text, which means 1 diff file should only be matched by 1 viewer,
@@ -30,7 +31,8 @@ module Gitlab
         diff_refs: nil,
         fallback_diff_refs: nil,
         stats: nil,
-        unique_identifier: nil)
+        unique_identifier: nil,
+        max_blob_size: nil)
 
         @diff = diff
         @stats = stats
@@ -38,11 +40,15 @@ module Gitlab
         @diff_refs = diff_refs
         @fallback_diff_refs = fallback_diff_refs
         @unique_identifier = unique_identifier
+        @max_blob_size = max_blob_size
         @unfolded = false
 
         # Ensure items are collected in the the batch
-        new_blob_lazy
-        old_blob_lazy
+        add_blobs_to_batch_loader
+      end
+
+      def has_renderable?
+        rendered&.has_renderable?
       end
 
       def position(position_marker, position_type: :text)
@@ -173,6 +179,65 @@ module Gitlab
           Gitlab::Diff::Parser.new.parse(raw_diff.each_line, diff_file: self).to_a
       end
 
+      def diff_lines_by_hunk
+        [].tap do |a|
+          lines = { added: [], removed: [] }
+
+          diff_lines.each do |line|
+            lines[:added] << line if line.added? && !line.meta?
+            lines[:removed] << line if line.removed? && !line.meta?
+
+            next unless line.type == 'match'
+
+            # If diff hunk is first line on diff file, skip it and continue iterating
+            # without resetting lines.
+            next if lines[:added].empty? && lines[:removed].empty?
+
+            a << lines
+
+            # Reset lines since we'll be creating a new hunk when a new diff
+            # hunk is seen.
+            lines = { added: [], removed: [] }
+          end
+
+          a << lines
+        end
+      end
+
+      def diff_hunks
+        [].tap do |hunks|
+          lines_text = []
+          hunk = {}
+
+          diff_lines.each do |line|
+            if line.type == 'match'
+              unless lines_text.empty?
+                # Ending previous hunk
+                hunk[:text] = lines_text.join("\n")
+                hunks << hunk
+
+                # Starting a new hunk
+                lines_text = []
+                hunk = {}
+              end
+            elsif !line.meta?
+              # Add new line
+              hunk[:last_removed_line_pos] = line.old_pos if line.removed?
+              hunk[:last_added_line_pos] = line.new_pos if line.added?
+              lines_text << line.text
+            end
+          end
+
+          # Handle the last diff_line
+          hunk[:text] = lines_text.join("\n")
+          hunks << hunk
+        end
+      end
+
+      def viewer_hunks
+        ViewerHunk.init_from_diff_lines(diff_lines_with_match_tail)
+      end
+
       # Changes diff_lines according to the given position. That is,
       # it checks whether the position requires blob lines into the diff
       # in order to be presented.
@@ -200,7 +265,7 @@ module Gitlab
           Gitlab::Diff::Highlight.new(self, repository: self.repository).highlight
       end
 
-      # Array[<Hash>] with right/left keys that contains Gitlab::Diff::Line objects which text is hightlighted
+      # Array[<Hash>] with right/left keys that contains Gitlab::Diff::Line objects which text is highlighted
       def parallel_diff_lines
         @parallel_diff_lines ||= Gitlab::Diff::ParallelDiff.new(self).parallelize
       end
@@ -228,6 +293,7 @@ module Gitlab
       def file_hash
         Digest::SHA1.hexdigest(file_path)
       end
+      strong_memoize_attr :file_hash
 
       def added_lines
         strong_memoize(:added_lines) do
@@ -284,17 +350,13 @@ module Gitlab
         old_blob && new_blob && old_blob.binary? != new_blob.binary?
       end
 
-      # rubocop: disable CodeReuse/ActiveRecord
       def size
-        valid_blobs.map(&:size).sum
+        valid_blobs.sum(&:size)
       end
-      # rubocop: enable CodeReuse/ActiveRecord
 
-      # rubocop: disable CodeReuse/ActiveRecord
       def raw_size
-        valid_blobs.map(&:raw_size).sum
+        valid_blobs.sum(&:raw_size)
       end
-      # rubocop: enable CodeReuse/ActiveRecord
 
       def empty?
         valid_blobs.map(&:empty?).all?
@@ -337,22 +399,28 @@ module Gitlab
       # This adds the bottom match line to the array if needed. It contains
       # the data to load more context lines.
       def diff_lines_for_serializer
-        strong_memoize(:diff_lines_for_serializer) do
-          lines = highlighted_diff_lines
+        lines = diff_lines_with_match_tail
+        return if lines.empty?
 
-          next if lines.empty?
-          next if blob.nil?
-
-          last_line = lines.last
-
-          if last_line.new_pos < total_blob_lines(blob) && !deleted_file?
-            match_line = Gitlab::Diff::Line.new("", 'match', nil, last_line.old_pos, last_line.new_pos)
-            lines.push(match_line)
-          end
-
-          lines
-        end
+        lines
       end
+
+      def diff_lines_with_match_tail
+        lines = highlighted_diff_lines
+
+        return [] if lines.empty?
+        return [] if blob.nil?
+
+        last_line = lines.last
+
+        if last_line.new_pos < total_blob_lines(blob) && !deleted_file?
+          match_line = Gitlab::Diff::Line.new("", 'match', nil, last_line.old_pos, last_line.new_pos)
+          lines.push(match_line)
+        end
+
+        lines
+      end
+      strong_memoize_attr(:diff_lines_with_match_tail)
 
       def fully_expanded?
         return true if binary?
@@ -364,10 +432,33 @@ module Gitlab
         lines.none? { |line| line.type.to_s == 'match' }
       end
 
+      def rendered
+        return unless ipynb? && modified_file? && !collapsed? && !too_large?
+
+        strong_memoize(:rendered) { Rendered::Notebook::DiffFile.new(self) }
+      end
+
+      def ipynb?
+        file_path.ends_with?('.ipynb')
+      end
+
+      def add_blobs_to_batch_loader
+        new_blob_lazy
+        old_blob_lazy
+      end
+
+      def ai_reviewable?
+        diffable? && !deleted_file?
+      end
+
+      def text_diff?
+        modified_file? && text?
+      end
+
       private
 
       def diffable_by_attribute?
-        repository.attributes(file_path).fetch('diff') { true }
+        repository.attributes(file_path).fetch('diff', true)
       end
 
       # NOTE: Files with unsupported encodings (e.g. UTF-16) are treated as binary by git, but they are recognized as text files during encoding detection. These files have `Binary files a/filename and b/filename differ' as their raw diff content which cannot be used. We need to handle this special case and avoid displaying incorrect diff.
@@ -378,7 +469,11 @@ module Gitlab
       def fetch_blob(sha, path)
         return unless sha
 
-        Blob.lazy(repository, sha, path)
+        if max_blob_size.present?
+          Blob.lazy(repository, sha, path, blob_size_limit: max_blob_size)
+        else
+          Blob.lazy(repository, sha, path)
+        end
       end
 
       def total_blob_lines(blob)

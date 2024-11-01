@@ -1,5 +1,9 @@
 # frozen_string_literal: true
 
+# NOTE: DO NOT use this class for loading GitLab CI configuration files.
+# Instead, use `Gitlab::Ci::Config::Yaml.load!`, which will properly handle
+# CI configuration headers.
+
 module Gitlab
   module Config
     module Loader
@@ -9,10 +13,10 @@ module Gitlab
 
         include Gitlab::Utils::StrongMemoize
 
-        MAX_YAML_SIZE = 1.megabyte
-        MAX_YAML_DEPTH = 100
+        attr_reader :raw
 
         def initialize(config, additional_permitted_classes: [])
+          @raw = config
           @config = YAML.safe_load(config,
             permitted_classes: [Symbol, *additional_permitted_classes],
             permitted_symbols: [],
@@ -37,6 +41,10 @@ module Gitlab
           @symbolized_config ||= load_raw!.deep_symbolize_keys
         end
 
+        def blank?
+          @config.blank?
+        end
+
         private
 
         def hash?
@@ -44,16 +52,14 @@ module Gitlab
         end
 
         def too_big?
-          return false unless Feature.enabled?(:ci_yaml_limit_size, default_enabled: true)
-
           !deep_size.valid?
         end
 
         def deep_size
           strong_memoize(:deep_size) do
             Gitlab::Utils::DeepSize.new(@config,
-              max_size: MAX_YAML_SIZE,
-              max_depth: MAX_YAML_DEPTH)
+              max_size: Gitlab::CurrentSettings.current_application_settings.max_yaml_size_bytes,
+              max_depth: Gitlab::CurrentSettings.current_application_settings.max_yaml_depth)
           end
         end
       end

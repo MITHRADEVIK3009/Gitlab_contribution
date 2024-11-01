@@ -10,11 +10,25 @@ module Gitlab
           SubscriptionPortalRESTException = Class.new(RuntimeError)
 
           def generate_trial(params)
-            http_post("trials", admin_headers, params)
+            trial_user_params = params[:trial_user] ? params : { trial_user: params }
+            http_post("trials", admin_headers, trial_user_params)
           end
 
-          def extend_reactivate_trial(params)
-            http_put("trials/extend_reactivate_trial", admin_headers, params)
+          def generate_addon_trial(params)
+            trial_user_params = params[:trial_user] ? params : { trial_user: params }
+            http_post("trials/create_addon", admin_headers, trial_user_params)
+          end
+
+          def generate_lead(params)
+            http_post("trials/create_hand_raise_lead", admin_headers, params)
+          end
+
+          def generate_iterable(params)
+            http_post("trials/create_iterable", admin_headers, params)
+          end
+
+          def opt_in_lead(params)
+            http_post("api/marketo_leads/opt_in", admin_headers, params)
           end
 
           def create_customer(params)
@@ -25,16 +39,26 @@ module Gitlab
             http_post("subscriptions", customer_headers(email, token), params)
           end
 
-          def payment_form_params(payment_type)
-            http_get("payment_forms/#{payment_type}", admin_headers)
+          def payment_form_params(payment_type, user_id)
+            http_get("payment_forms/#{payment_type}", admin_headers, { user_id: user_id }.compact)
           end
 
           def payment_method(id)
             http_get("api/payment_methods/#{id}", admin_headers)
           end
 
-          def customers_oauth_app_id
+          def validate_payment_method(id, params)
+            http_post("api/payment_methods/#{id}/validate", admin_headers, params)
+          end
+
+          def customers_oauth_app_uid
             http_get("api/v1/oauth_app_id", admin_headers)
+          end
+
+          def create_seat_link(seat_link)
+            raise TypeError unless seat_link.is_a?(Gitlab::SeatLinkData)
+
+            http_post("api/v1/seat_links", json_headers, seat_link)
           end
 
           private
@@ -48,34 +72,25 @@ module Gitlab
           end
 
           def base_url
-            EE::SUBSCRIPTIONS_URL
+            ::Gitlab::Routing.url_helpers.subscription_portal_url
           end
 
-          def http_get(path, headers)
-            response = Gitlab::HTTP.get("#{base_url}/#{path}", headers: headers)
-
-            parse_response(response)
-          rescue *Gitlab::HTTP::HTTP_ERRORS => e
-            track_exception(e.message)
-            { success: false, data: { errors: error_message } }
+          def http_get(path, headers, query = {})
+            process_http_call { Gitlab::HTTP.get("#{base_url}/#{path}", query: query, headers: headers) }
           end
 
           def http_post(path, headers, params = {})
-            response = Gitlab::HTTP.post("#{base_url}/#{path}", body: params.to_json, headers: headers)
-
-            parse_response(response)
-          rescue *Gitlab::HTTP::HTTP_ERRORS => e
-            track_exception(e.message)
-            { success: false, data: { errors: error_message } }
+            process_http_call do
+              Gitlab::HTTP.post("#{base_url}/#{path}", body: params.to_json, headers: headers)
+            end
           end
 
-          def http_put(path, headers, params = {})
-            response = Gitlab::HTTP.put("#{base_url}/#{path}", body: params.to_json, headers: headers)
-
+          def process_http_call
+            response = yield
             parse_response(response)
           rescue *Gitlab::HTTP::HTTP_ERRORS => e
             track_exception(e.message)
-            { success: false, data: { errors: error_message } }
+            { success: false, data: { errors: error_message } }.with_indifferent_access
           end
         end
       end

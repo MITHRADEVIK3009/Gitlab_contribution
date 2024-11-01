@@ -47,9 +47,9 @@ const approvers = {
   },
 };
 
-export default (IssuableTokenKeys, disableTargetBranchFilter = false) => {
-  addExtraTokensForMergeRequests(IssuableTokenKeys, disableTargetBranchFilter);
-  const tokenPosition = 3;
+export default (IssuableTokenKeys, disableBranchFilter = false) => {
+  addExtraTokensForMergeRequests(IssuableTokenKeys, disableBranchFilter);
+  const tokenPosition = 4;
 
   IssuableTokenKeys.tokenKeys.splice(tokenPosition, 0, ...[approvers.token]);
   IssuableTokenKeys.tokenKeysWithAlternative.splice(

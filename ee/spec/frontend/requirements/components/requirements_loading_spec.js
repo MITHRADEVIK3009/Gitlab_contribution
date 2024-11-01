@@ -1,21 +1,18 @@
-import { GlDeprecatedSkeletonLoading as GlSkeletonLoading, GlLoadingIcon } from '@gitlab/ui';
+import { GlSkeletonLoader, GlLoadingIcon } from '@gitlab/ui';
 import { shallowMount } from '@vue/test-utils';
 
+import { nextTick } from 'vue';
 import RequirementsLoading from 'ee/requirements/components/requirements_loading.vue';
+import { filterState } from 'ee/requirements/constants';
 
-import { FilterState, mockRequirementsCount } from '../mock_data';
+import { mockRequirementsCount } from '../mock_data';
 
-jest.mock('ee/requirements/constants', () => ({
+jest.mock('~/vue_shared/issuable/list/constants', () => ({
   DEFAULT_PAGE_SIZE: 2,
-  FilterState: {
-    opened: 'OPENED',
-    archived: 'ARCHIVED',
-    all: 'ALL',
-  },
 }));
 
 const createComponent = ({
-  filterBy = FilterState.opened,
+  filterBy = filterState.opened,
   requirementsCount = mockRequirementsCount,
   currentPage = 1,
 } = {}) =>
@@ -34,10 +31,6 @@ describe('RequirementsLoading', () => {
     wrapper = createComponent();
   });
 
-  afterEach(() => {
-    wrapper.destroy();
-  });
-
   describe('computed', () => {
     describe('lastPage', () => {
       it('returns number representing last page of the list', () => {
@@ -50,17 +43,16 @@ describe('RequirementsLoading', () => {
         expect(wrapper.vm.loaderCount).toBe(2);
       });
 
-      it('returns value of remainder requirements for last page when current page is the last page total requirements are more than DEFAULT_PAGE_SIZE', () => {
+      it('returns value of remainder requirements for last page when current page is the last page total requirements are more than DEFAULT_PAGE_SIZE', async () => {
         wrapper.setProps({
           currentPage: 2,
         });
 
-        return wrapper.vm.$nextTick(() => {
-          expect(wrapper.vm.loaderCount).toBe(1);
-        });
+        await nextTick();
+        expect(wrapper.vm.loaderCount).toBe(1);
       });
 
-      it('returns value DEFAULT_PAGE_SIZE when current page is the last page total requirements are less than DEFAULT_PAGE_SIZE', () => {
+      it('returns value DEFAULT_PAGE_SIZE when current page is the last page total requirements are less than DEFAULT_PAGE_SIZE', async () => {
         wrapper.setProps({
           currentPage: 1,
           requirementsCount: {
@@ -70,22 +62,21 @@ describe('RequirementsLoading', () => {
           },
         });
 
-        return wrapper.vm.$nextTick(() => {
-          expect(wrapper.vm.loaderCount).toBe(1);
-        });
+        await nextTick();
+        expect(wrapper.vm.loaderCount).toBe(1);
       });
     });
   });
 
   describe('template', () => {
     it('renders gl-skeleton-loading component project has some requirements and current tab has requirements to show', () => {
-      const loaders = wrapper.find('.requirements-list-loading').findAll(GlSkeletonLoading);
+      const loaders = wrapper.findAllComponents(GlSkeletonLoader);
 
       expect(loaders).toHaveLength(2);
-      expect(loaders.at(0).props('lines')).toBe(2);
+      expect(loaders.at(0).attributes('lines')).toBe('2');
     });
 
-    it('renders gl-loading-icon component project has no requirements and current tab has nothing to show', () => {
+    it('renders gl-loading-icon component project has no requirements and current tab has nothing to show', async () => {
       wrapper.setProps({
         requirementsCount: {
           OPENED: 0,
@@ -94,10 +85,9 @@ describe('RequirementsLoading', () => {
         },
       });
 
-      return wrapper.vm.$nextTick(() => {
-        expect(wrapper.find('.requirements-list-loading').exists()).toBe(false);
-        expect(wrapper.find(GlLoadingIcon).exists()).toBe(true);
-      });
+      await nextTick();
+      expect(wrapper.findAllComponents(GlSkeletonLoader)).toHaveLength(0);
+      expect(wrapper.findComponent(GlLoadingIcon).exists()).toBe(true);
     });
   });
 });

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Admin::ImpersonationsController do
+RSpec.describe Admin::ImpersonationsController, feature_category: :system_access do
   let(:impersonator) { create(:admin) }
   let(:user) { create(:user) }
 
@@ -18,8 +18,10 @@ RSpec.describe Admin::ImpersonationsController do
           stub_licensed_features(extended_audit_events: true)
         end
 
-        it 'creates an AuditEvent record' do
-          expect { delete :destroy }.to change { AuditEvent.count }.by(1)
+        it 'enqueues a new worker' do
+          expect(AuditEvents::UserImpersonationEventCreateWorker).to receive(:perform_async).with(impersonator.id, user.id, anything, 'stopped', DateTime.current).once
+
+          delete :destroy
         end
       end
     end

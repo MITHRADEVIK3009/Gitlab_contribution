@@ -1,8 +1,9 @@
 # frozen_string_literal: true
+
 require 'spec_helper'
 
-RSpec.describe AutoDevops::DisableWorker, '#perform' do
-  let(:user) { create(:user, developer_projects: [project]) }
+RSpec.describe AutoDevops::DisableWorker, '#perform', feature_category: :auto_devops do
+  let(:user) { create(:user, developer_of: project) }
   let(:project) { create(:project, :repository, :auto_devops) }
   let(:auto_devops) { project.auto_devops }
   let(:pipeline) { create(:ci_pipeline, :failed, :auto_devops_source, project: project, user: user) }
@@ -26,7 +27,7 @@ RSpec.describe AutoDevops::DisableWorker, '#perform' do
     let(:namespace) { create(:namespace, owner: owner) }
     let(:project) { create(:project, :repository, :auto_devops, namespace: namespace) }
 
-    it 'sends an email to pipeline user and project owner' do
+    it 'sends an email to pipeline user and project owner(s)' do
       expect(NotificationService).to receive_message_chain(:new, :autodevops_disabled).with(pipeline, [user.email, owner.email])
 
       subject.perform(pipeline.id)

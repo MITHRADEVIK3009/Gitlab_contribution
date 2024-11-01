@@ -2,9 +2,8 @@
 
 require 'spec_helper'
 
-RSpec.describe Security::SecurityOrchestrationPolicies::OnDemandScanPipelineConfigurationService do
-  include Ci::TemplateHelpers
-
+RSpec.describe Security::SecurityOrchestrationPolicies::OnDemandScanPipelineConfigurationService,
+  feature_category: :security_policy_management do
   describe '#execute' do
     let_it_be_with_reload(:project) { create(:project, :repository) }
 
@@ -17,7 +16,8 @@ RSpec.describe Security::SecurityOrchestrationPolicies::OnDemandScanPipelineConf
         {
           scan: 'dast',
           site_profile: site_profile.name,
-          scanner_profile: scanner_profile.name
+          scanner_profile: scanner_profile.name,
+          tags: ['runner-tag']
         },
         {
           scan: 'dast',
@@ -26,7 +26,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::OnDemandScanPipelineConf
       ]
     end
 
-    subject(:pipeline_configuration) { service.execute(actions) }
+    subject(:pipeline_configuration) { service.execute(actions).reduce({}, :merge) }
 
     before do
       allow(DastSiteProfilesFinder).to receive(:new).and_return(double(execute: []))
@@ -59,24 +59,22 @@ RSpec.describe Security::SecurityOrchestrationPolicies::OnDemandScanPipelineConf
     it 'returns prepared CI configuration with DAST On-Demand scans defined' do
       expected_configuration = {
         'dast-on-demand-0': {
-          stage: 'test',
-          image: { name: '$SECURE_ANALYZERS_PREFIX/dast:$DAST_VERSION' },
+          stage: 'dast',
+          tags: ['runner-tag'],
+          image: { name: '$SECURE_ANALYZERS_PREFIX/dast:$DAST_VERSION$DAST_IMAGE_SUFFIX' },
           variables: {
-            DAST_AUTH_URL: site_profile.auth_url,
-            DAST_DEBUG: 'false',
-            DAST_EXCLUDE_URLS: site_profile.excluded_urls.join(','),
-            DAST_FULL_SCAN_ENABLED: 'false',
-            DAST_PASSWORD_FIELD: site_profile.auth_password_field,
-            DAST_USERNAME: site_profile.auth_username,
-            DAST_USERNAME_FIELD: site_profile.auth_username_field,
-            DAST_USE_AJAX_SPIDER: 'false',
-            DAST_VERSION: 2,
-            DAST_WEBSITE: site_profile.dast_site.url,
-            SECURE_ANALYZERS_PREFIX: secure_analyzers_prefix
+            DAST_VERSION: 5,
+            SECURE_ANALYZERS_PREFIX: '$CI_TEMPLATE_REGISTRY_HOST/security-products',
+            GIT_STRATEGY: 'none'
           },
           allow_failure: true,
           script: ['/analyze'],
-          artifacts: { reports: { dast: 'gl-dast-report.json' } }
+          artifacts: { access: 'developer', reports: { dast: 'gl-dast-report.json' } },
+          dast_configuration: { site_profile: site_profile.name, scanner_profile: scanner_profile.name },
+          rules: [
+            { if: '$CI_GITLAB_FIPS_MODE == "true"', variables: { DAST_IMAGE_SUFFIX: "-fips" } },
+            { if: '$CI_GITLAB_FIPS_MODE != "true"', variables: { DAST_IMAGE_SUFFIX: "" } }
+          ]
         },
         'dast-on-demand-1': {
           script: 'echo "Error during On-Demand Scan execution: Dast site profile was not provided" && false',
@@ -85,6 +83,57 @@ RSpec.describe Security::SecurityOrchestrationPolicies::OnDemandScanPipelineConf
       }
 
       expect(pipeline_configuration).to eq(expected_configuration)
+    end
+
+    context 'when scan_settings.ignore_default_before_after_script is set' do
+      let(:scan_settings) { { ignore_default_before_after_script: ignore_default_before_after_script } }
+
+      let(:actions) do
+        [
+          {
+            scan: 'dast',
+            site_profile: site_profile.name,
+            scanner_profile: scanner_profile.name,
+            tags: ['runner-tag'],
+            scan_settings: scan_settings
+          }
+        ]
+      end
+
+      context 'when setting is set to true' do
+        let_it_be(:ignore_default_before_after_script) { true }
+
+        it 'overrides before_script and after_script with empty array' do
+          expect(pipeline_configuration[:'dast-on-demand-0']).to include(before_script: [], after_script: [])
+        end
+      end
+
+      context 'when setting is set to false' do
+        let_it_be(:ignore_default_before_after_script) { false }
+
+        it 'does not override before_script and after_script with empty array' do
+          expect(pipeline_configuration[:'dast-on-demand-0']).not_to include(before_script: [], after_script: [])
+        end
+      end
+    end
+
+    describe "variable injection and precedence" do
+      let(:actions) do
+        [
+          {
+            scan: 'dast',
+            site_profile: site_profile.name,
+            scanner_profile: scanner_profile.name,
+            variables: { "DAST_VERSION" => "42" }
+          }
+        ]
+      end
+
+      subject(:variables) { pipeline_configuration.dig(:"dast-on-demand-0", :variables) }
+
+      it "overrides template variables with action variables" do
+        expect(variables).to include(DAST_VERSION: "42")
+      end
     end
   end
 end

@@ -1,16 +1,17 @@
-import { GlAlert, GlLoadingIcon } from '@gitlab/ui';
+import { GlAlert, GlBadge, GlLoadingIcon } from '@gitlab/ui';
 import { shallowMount } from '@vue/test-utils';
 import MockAdapter from 'axios-mock-adapter';
 
-import * as JiraIssuesShowApi from 'ee/integrations/jira/issues_show/api';
+import { nextTick } from 'vue';
 import JiraIssuesShow from 'ee/integrations/jira/issues_show/components/jira_issues_show_root.vue';
 import JiraIssueSidebar from 'ee/integrations/jira/issues_show/components/sidebar/jira_issues_sidebar_root.vue';
-import { issueStates } from 'ee/integrations/jira/issues_show/constants';
+import { STATUS_CLOSED, STATUS_OPEN } from '~/issues/constants';
 import waitForPromises from 'helpers/wait_for_promises';
-import IssuableHeader from '~/issuable_show/components/issuable_header.vue';
-import IssuableShow from '~/issuable_show/components/issuable_show_root.vue';
-import IssuableSidebar from '~/issuable_sidebar/components/issuable_sidebar_root.vue';
+import IssuableHeader from '~/vue_shared/issuable/show/components/issuable_header.vue';
+import IssuableShow from '~/vue_shared/issuable/show/components/issuable_show_root.vue';
+import IssuableSidebar from '~/vue_shared/issuable/sidebar/components/issuable_sidebar_root.vue';
 import axios from '~/lib/utils/axios_utils';
+import { HTTP_STATUS_INTERNAL_SERVER_ERROR, HTTP_STATUS_OK } from '~/lib/utils/http_status';
 import { mockJiraIssue } from '../mock_data';
 
 const mockJiraIssuesShowPath = 'jira_issues_show_path';
@@ -24,7 +25,7 @@ describe('JiraIssuesShow', () => {
   const findIssuableShow = () => wrapper.findComponent(IssuableShow);
   const findJiraIssueSidebar = () => wrapper.findComponent(JiraIssueSidebar);
   const findIssuableShowStatusBadge = () =>
-    wrapper.findComponent(IssuableHeader).find('[data-testid="status"]');
+    wrapper.findComponent(IssuableHeader).findComponent(GlBadge);
 
   const createComponent = () => {
     wrapper = shallowMount(JiraIssuesShow, {
@@ -45,7 +46,6 @@ describe('JiraIssuesShow', () => {
 
   afterEach(() => {
     mockAxios.restore();
-    wrapper.destroy();
   });
 
   describe('when issue is loading', () => {
@@ -60,7 +60,7 @@ describe('JiraIssuesShow', () => {
 
   describe('when error occurs during fetch', () => {
     it('renders error message', async () => {
-      mockAxios.onGet(mockJiraIssuesShowPath).replyOnce(500);
+      mockAxios.onGet(mockJiraIssuesShowPath).replyOnce(HTTP_STATUS_INTERNAL_SERVER_ERROR);
       createComponent();
 
       await waitForPromises();
@@ -78,7 +78,7 @@ describe('JiraIssuesShow', () => {
   });
 
   it('renders IssuableShow', async () => {
-    mockAxios.onGet(mockJiraIssuesShowPath).replyOnce(200, mockJiraIssue);
+    mockAxios.onGet(mockJiraIssuesShowPath).replyOnce(HTTP_STATUS_OK, mockJiraIssue);
     createComponent();
 
     await waitForPromises();
@@ -88,12 +88,14 @@ describe('JiraIssuesShow', () => {
   });
 
   describe.each`
-    state                 | statusIcon              | statusBadgeClass             | badgeText
-    ${issueStates.OPENED} | ${'issue-open-m'}       | ${'status-box-open'}         | ${'Open'}
-    ${issueStates.CLOSED} | ${'mobile-issue-close'} | ${'status-box-issue-closed'} | ${'Closed'}
-  `('when issue state is `$state`', ({ state, statusIcon, statusBadgeClass, badgeText }) => {
+    state            | statusIcon              | badgeText
+    ${STATUS_OPEN}   | ${'issue-open-m'}       | ${'Open'}
+    ${STATUS_CLOSED} | ${'mobile-issue-close'} | ${'Closed'}
+  `('when issue state is `$state`', ({ state, statusIcon, badgeText }) => {
     beforeEach(async () => {
-      mockAxios.onGet(mockJiraIssuesShowPath).replyOnce(200, { ...mockJiraIssue, state });
+      mockAxios
+        .onGet(mockJiraIssuesShowPath)
+        .replyOnce(HTTP_STATUS_OK, { ...mockJiraIssue, state });
       createComponent();
 
       await waitForPromises();
@@ -103,10 +105,6 @@ describe('JiraIssuesShow', () => {
       expect(findIssuableShow().props('statusIcon')).toBe(statusIcon);
     });
 
-    it('sets `statusBadgeClass` prop correctly', () => {
-      expect(findIssuableShow().props('statusBadgeClass')).toBe(statusBadgeClass);
-    });
-
     it('renders correct status badge text', () => {
       expect(findIssuableShowStatusBadge().text()).toBe(badgeText);
     });
@@ -114,58 +112,10 @@ describe('JiraIssuesShow', () => {
 
   describe('JiraIssueSidebar events', () => {
     beforeEach(async () => {
-      mockAxios.onGet(mockJiraIssuesShowPath).replyOnce(200, mockJiraIssue);
+      mockAxios.onGet(mockJiraIssuesShowPath).replyOnce(HTTP_STATUS_OK, mockJiraIssue);
       createComponent();
 
       await waitForPromises();
-    });
-
-    it('updates issue labels on issue-labels-updated', async () => {
-      const updateIssueSpy = jest.spyOn(JiraIssuesShowApi, 'updateIssue').mockResolvedValue();
-
-      const labels = [{ id: 'ecosystem' }];
-
-      findJiraIssueSidebar().vm.$emit('issue-labels-updated', labels);
-      await wrapper.vm.$nextTick();
-
-      expect(updateIssueSpy).toHaveBeenCalledWith(expect.any(Object), { labels });
-      expect(findJiraIssueSidebar().props('isUpdatingLabels')).toBe(true);
-
-      await waitForPromises();
-
-      expect(findJiraIssueSidebar().props('isUpdatingLabels')).toBe(false);
-    });
-
-    it('fetches issue statuses on issue-status-fetch', async () => {
-      const fetchIssueStatusesSpy = jest
-        .spyOn(JiraIssuesShowApi, 'fetchIssueStatuses')
-        .mockResolvedValue();
-
-      findJiraIssueSidebar().vm.$emit('issue-status-fetch');
-      await wrapper.vm.$nextTick();
-
-      expect(fetchIssueStatusesSpy).toHaveBeenCalled();
-      expect(findJiraIssueSidebar().props('isLoadingStatus')).toBe(true);
-
-      await waitForPromises();
-
-      expect(findJiraIssueSidebar().props('isLoadingStatus')).toBe(false);
-    });
-
-    it('updates issue status on issue-status-updated', async () => {
-      const updateIssueSpy = jest.spyOn(JiraIssuesShowApi, 'updateIssue').mockResolvedValue();
-
-      const status = 'In Review';
-
-      findJiraIssueSidebar().vm.$emit('issue-status-updated', status);
-      await wrapper.vm.$nextTick();
-
-      expect(updateIssueSpy).toHaveBeenCalledWith(expect.any(Object), { status });
-      expect(findJiraIssueSidebar().props('isUpdatingStatus')).toBe(true);
-
-      await waitForPromises();
-
-      expect(findJiraIssueSidebar().props('isUpdatingStatus')).toBe(false);
     });
 
     it('updates `sidebarExpanded` prop on `sidebar-toggle` event', async () => {
@@ -173,7 +123,7 @@ describe('JiraIssuesShow', () => {
       expect(jiraIssueSidebar.props('sidebarExpanded')).toBe(true);
 
       jiraIssueSidebar.vm.$emit('sidebar-toggle');
-      await wrapper.vm.$nextTick();
+      await nextTick();
 
       expect(jiraIssueSidebar.props('sidebarExpanded')).toBe(false);
     });

@@ -73,9 +73,11 @@ module Ci
       ::Gitlab::Ci::Trace::Checksum.new(build).then do |checksum|
         unless checksum.valid?
           metrics.increment_trace_operation(operation: :invalid)
+          metrics.increment_error_counter(error_reason: :chunks_invalid_checksum)
 
           if checksum.corrupted?
             metrics.increment_trace_operation(operation: :corrupted)
+            metrics.increment_error_counter(error_reason: :chunks_invalid_size)
           end
 
           next unless log_invalid_chunks?
@@ -103,7 +105,7 @@ module Ci
 
         Result.new(status: 200)
       when 'failed'
-        build.drop_with_exit_code!(params[:failure_reason] || :unknown_failure, params[:exit_code])
+        build.drop_with_exit_code!(params[:failure_reason], params[:exit_code])
 
         Result.new(status: 200)
       else
@@ -140,7 +142,7 @@ module Ci
     end
 
     def build_state
-      params.dig(:state).to_s
+      params[:state].to_s
     end
 
     def has_checksum?
@@ -152,7 +154,7 @@ module Ci
     end
 
     def trace_checksum
-      params.dig(:output, :checksum) || params.dig(:checksum)
+      params.dig(:output, :checksum) || params[:checksum]
     end
 
     def trace_bytesize
@@ -166,6 +168,7 @@ module Ci
     def ensure_pending_state
       build_state = Ci::BuildPendingState.safe_find_or_create_by(
         build_id: build.id,
+        partition_id: build.partition_id,
         state: params.fetch(:state),
         trace_checksum: trace_checksum,
         trace_bytesize: trace_bytesize,
@@ -180,7 +183,7 @@ module Ci
     end
 
     def failure_reason
-      reason = params.dig(:failure_reason)
+      reason = params[:failure_reason]
 
       return unless reason
 
@@ -214,11 +217,11 @@ module Ci
     end
 
     def chunks_migration_enabled?
-      ::Gitlab::Ci::Features.accept_trace?(build.project)
+      ::Feature.enabled?(:ci_enable_live_trace, build.project)
     end
 
     def log_invalid_chunks?
-      ::Gitlab::Ci::Features.log_invalid_trace_chunks?(build.project)
+      ::Feature.enabled?(:ci_trace_log_invalid_chunks, build.project, type: :ops)
     end
   end
 end

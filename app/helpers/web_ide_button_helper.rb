@@ -29,8 +29,8 @@ module WebIdeButtonHelper
     show_web_ide_button? && Gitlab::CurrentSettings.gitpod_enabled
   end
 
-  def can_push_code?
-    current_user&.can?(:push_code, @project)
+  def show_pipeline_editor_button?(project, path)
+    can_view_pipeline_editor?(project) && path == project.ci_config_path_or_default
   end
 
   def fork?
@@ -54,7 +54,7 @@ module WebIdeButtonHelper
   end
 
   def gitpod_url
-    return "" unless Gitlab::CurrentSettings.gitpod_enabled
+    return "" unless Gitlab::CurrentSettings.gitpod_enabled && @ref
 
     "#{Gitlab::CurrentSettings.gitpod_url}##{project_tree_url(@project, tree_join(@ref, @path || ''))}"
   end

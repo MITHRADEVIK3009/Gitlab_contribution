@@ -7,16 +7,19 @@ module Projects
       include API::Helpers::GraphqlHelpers
 
       before_action do
-        authorize_read_on_demand_scans!
+        authorize_read_on_demand_dast_scan!
       end
 
       feature_category :dynamic_application_security_testing
+      urgency :low
 
-      def new
-      end
+      def new; end
 
       def edit
         global_id = Gitlab::GlobalId.as_global_id(params[:id], model_name: 'DastSiteProfile')
+
+        site_profile = DastSiteProfile.find(params[:id])
+        return render_404 unless site_profile.can_edit_profile?(current_user)
 
         query = %(
           {
@@ -28,8 +31,9 @@ module Projects
                 targetType
                 excludedUrls
                 requestHeaders
-                auth { enabled url username usernameField password passwordField }
+                auth { enabled url username usernameField password passwordField submitField }
                 referencedInSecurityPolicies
+                scanMethod
               }
             }
           }
@@ -38,7 +42,7 @@ module Projects
         @site_profile = run_graphql!(
           query: query,
           context: { current_user: current_user },
-          transform: -> (result) { result.dig('data', 'project', 'dastSiteProfile') }
+          transform: ->(result) { result.dig('data', 'project', 'dastSiteProfile') }
         )
 
         return render_404 unless @site_profile

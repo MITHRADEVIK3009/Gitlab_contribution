@@ -9,7 +9,6 @@ module Projects
     sidekiq_options retry: 3
 
     feature_category :source_code_management
-    tags :exclude_from_kubernetes
     idempotent!
 
     def perform(project_id)
@@ -18,6 +17,7 @@ module Projects
       return unless project
 
       create_prometheus_integration(project)
+      create_incident_management_timeline_event_tags(project)
     end
 
     private
@@ -33,6 +33,19 @@ module Projects
 
       integration.save!
     rescue ActiveRecord::RecordInvalid => e
+      Gitlab::ErrorTracking.track_exception(e, extra: { project_id: project.id })
+    end
+
+    def create_incident_management_timeline_event_tags(project)
+      tags = project.incident_management_timeline_event_tags.pluck_names
+      predefined_tags = ::IncidentManagement::TimelineEventTag::PREDEFINED_TAGS
+
+      predefined_tags.each do |tag|
+        project.incident_management_timeline_event_tags.new(name: tag) unless tags.include?(tag)
+      end
+
+      project.save!
+    rescue StandardError => e
       Gitlab::ErrorTracking.track_exception(e, extra: { project_id: project.id })
     end
   end

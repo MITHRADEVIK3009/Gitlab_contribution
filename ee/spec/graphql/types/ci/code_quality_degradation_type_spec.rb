@@ -8,8 +8,10 @@ RSpec.describe GitlabSchema.types['CodeQualityDegradation'] do
       :description,
       :fingerprint,
       :severity,
+      :web_url,
       :path,
-      :line
+      :line,
+      :engine_name
     )
   end
 end

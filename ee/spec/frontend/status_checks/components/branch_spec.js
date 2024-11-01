@@ -10,23 +10,19 @@ describe('Status checks branch', () => {
     });
   };
 
-  afterEach(() => {
-    wrapper.destroy();
-  });
-
   const findBranch = () => wrapper.find('span');
 
-  it('renders "Any branch" if no branch is given', () => {
+  it('renders "All branches" if no branch is given', () => {
     createWrapper();
 
-    expect(findBranch().text()).toBe('Any branch');
-    expect(findBranch().classes('monospace')).toBe(true);
+    expect(findBranch().text()).toBe('All branches');
+    expect(findBranch().classes('monospace')).toBe(false);
   });
 
-  it('renders the first branch name when branches are given', () => {
+  it('renders all of the branches names', () => {
     createWrapper({ branches: [{ name: 'Foo' }, { name: 'Bar' }] });
 
-    expect(findBranch().text()).toBe('Foo');
-    expect(findBranch().classes('monospace')).toBe(false);
+    expect(findBranch().text()).toBe('Foo, Bar');
+    expect(findBranch().classes('monospace')).toBe(true);
   });
 });

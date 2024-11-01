@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Ci::Reports::LicenseScanning::Report do
+RSpec.describe Gitlab::Ci::Reports::LicenseScanning::Report, feature_category: :software_composition_analysis do
   include LicenseScanningReportHelpers
 
   describe '#by_license_name' do
@@ -11,7 +11,7 @@ RSpec.describe Gitlab::Ci::Reports::LicenseScanning::Report do
     let(:report) { build(:ci_reports_license_scanning_report, :report_2) }
 
     context 'with existing license' do
-      let(:name) { 'MIT' }
+      let(:name) { 'MIt' }
 
       it 'finds right name' do
         is_expected.to be_a(Gitlab::Ci::Reports::LicenseScanning::License)
@@ -26,60 +26,30 @@ RSpec.describe Gitlab::Ci::Reports::LicenseScanning::Report do
     end
   end
 
-  describe '#merge_dependencies_info!' do
-    subject { report.merge_dependencies_info!(dependencies) }
+  describe '#dependency_names' do
+    subject { report.dependency_names }
 
-    let(:report) { build(:ci_reports_license_scanning_report, :report_2) }
-    let(:dependency_list_report) { Gitlab::Ci::Reports::DependencyList::Report.new }
+    let(:report) { build(:license_scan_report) }
 
-    context 'without licensed dependencies' do
-      let(:library1) { build(:dependency, name: 'Library1') }
-      let(:library3) { build(:dependency, name: 'Library3') }
-      let(:dependencies) { [library3, library1] }
-
+    context 'when there are multiple dependencies' do
       before do
-        subject
+        report.add_license(id: nil, name: 'MIT').add_dependency(name: 'Library1')
+        report.add_license(id: nil, name: 'BSD').add_dependency(name: 'Library1')
+        report.add_license(id: nil, name: 'WTFPL').add_dependency(name: 'Library2')
       end
 
-      it 'does not merge dependency path' do
-        paths = all_dependency_paths(report)
-
-        expect(paths).to be_empty
-      end
+      it { is_expected.to match_array(%w[Library1 Library2]) }
     end
 
-    context 'with licensed dependencies' do
-      let(:library1) { build(:dependency, :with_licenses, name: 'Library1') }
-      let(:library3) { build(:dependency, :with_licenses, name: 'Library3') }
-      let(:library4) { build(:dependency, :with_licenses, name: 'Library4') }
-      let(:dependencies) { [library1, library3, library4] }
-
-      let(:mit_license) { report.by_license_name('MIT') }
-      let(:apache_license) { report.by_license_name('Apache 2.0') }
-
-      before do
-        mit_license.add_dependency(name: 'Library4')
-        apache_license.add_dependency(name: 'Library3')
-
-        subject
-      end
-
-      it 'merge path to matched dependencies' do
-        dep1 = dependency_by_name(mit_license, 'Library1')
-        dep4 = dependency_by_name(mit_license, 'Library4')
-        dep3 = dependency_by_name(apache_license, 'Library3')
-
-        expect(dep1.path).to eq(library1.dig(:location, :blob_path))
-        expect(dep4.path).to eq(library4.dig(:location, :blob_path))
-        expect(dep3.path).to be_nil
-      end
+    context 'when there are no dependencies' do
+      it { is_expected.to be_empty }
     end
   end
 
   describe '#violates?' do
     subject { report.violates?(project.software_license_policies) }
 
-    let(:project) { create(:project) }
+    let_it_be(:project) { create(:project) }
 
     context "when checking for violations using v1 license scan report" do
       let(:report) { build(:license_scan_report) }
@@ -165,6 +135,58 @@ RSpec.describe Gitlab::Ci::Reports::LicenseScanning::Report do
 
         it { is_expected.to be_falsey }
       end
+    end
+  end
+
+  describe '#violates_for_licenses?' do
+    subject { report.violates_for_licenses?(project.software_license_policies, ids, names) }
+
+    let_it_be(:project) { create(:project) }
+
+    let(:report) { build(:license_scan_report) }
+
+    context "when a denied license with a SPDX identifier is also in the report" do
+      let(:mit_spdx_id) { 'MIT' }
+      let(:mit_license) { build(:software_license, :mit, spdx_identifier: mit_spdx_id) }
+      let(:mit_policy) { build(:software_license_policy, :denied, software_license: mit_license) }
+      let(:ids) { ['MIT'] }
+      let(:names) { ['MIT'] }
+
+      before do
+        report.add_license(id: mit_spdx_id, name: 'MIT License')
+        project.software_license_policies << mit_policy
+      end
+
+      it { is_expected.to be_truthy }
+    end
+
+    context "when a denied license does not have an SPDX identifier because it was provided by an end user" do
+      let(:custom_license) { build(:software_license, name: 'custom', spdx_identifier: nil) }
+      let(:custom_policy) { build(:software_license_policy, :denied, software_license: custom_license) }
+      let(:ids) { ['Custom'] }
+      let(:names) { ['Custom'] }
+
+      before do
+        report.add_license(id: nil, name: 'Custom')
+        project.software_license_policies << custom_policy
+      end
+
+      it { is_expected.to be_truthy }
+    end
+
+    context "when none of the licenses discovered match any of the denied software policies" do
+      let(:apache_license) { build(:software_license, :apache_2_0, spdx_identifier: 'Apache-2.0') }
+      let(:apache_policy) { build(:software_license_policy, :denied, software_license: apache_license) }
+      let(:ids) { ['MIT'] }
+      let(:names) { ['Custom'] }
+
+      before do
+        report.add_license(id: nil, name: 'Custom')
+        report.add_license(id: 'MIT', name: 'MIT License')
+        project.software_license_policies << apache_policy
+      end
+
+      it { is_expected.to be_falsey }
     end
   end
 
@@ -275,25 +297,5 @@ RSpec.describe Gitlab::Ci::Reports::LicenseScanning::Report do
 
     it { expect(empty_report).to be_empty }
     it { expect(completed_report).not_to be_empty }
-  end
-
-  describe '.parse_from' do
-    context 'when parsing a v1 report' do
-      subject { described_class.parse_from(v1_json) }
-
-      let(:v1_json) { fixture_file('security_reports/master/gl-license-scanning-report.json', dir: 'ee') }
-
-      it { expect(subject.version).to eql('1.0') }
-      it { expect(subject.licenses.count).to eq(4) }
-    end
-
-    context 'when parsing a v2 report' do
-      subject { described_class.parse_from(v2_json) }
-
-      let(:v2_json) { fixture_file('security_reports/gl-license-scanning-report-v2.json', dir: 'ee') }
-
-      it { expect(subject.version).to eql('2.0') }
-      it { expect(subject.licenses.count).to eq(3) }
-    end
   end
 end

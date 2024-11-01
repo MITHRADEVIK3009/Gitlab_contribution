@@ -8,7 +8,7 @@ const EXPORT_HREF = 'http://example.com/audit_log_reports.csv?created_after=2020
 describe('AuditEventsExportButton component', () => {
   let wrapper;
 
-  const findExportButton = () => wrapper.find(GlButton);
+  const findExportButton = () => wrapper.findComponent(GlButton);
 
   const createComponent = (props = {}) => {
     return shallowMount(AuditEventsExportButton, {
@@ -23,16 +23,12 @@ describe('AuditEventsExportButton component', () => {
     wrapper = createComponent();
   });
 
-  afterEach(() => {
-    wrapper.destroy();
-  });
-
-  describe('Audit Events CSV export button', () => {
+  describe('Audit events CSV export button', () => {
     it('matches the snapshot', () => {
       expect(wrapper.element).toMatchSnapshot();
     });
 
-    it('renders the Audit Events CSV export button', () => {
+    it('renders the audit events CSV export button', () => {
       expect(findExportButton().exists()).toBe(true);
     });
 

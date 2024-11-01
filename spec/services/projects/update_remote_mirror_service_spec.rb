@@ -2,47 +2,24 @@
 
 require 'spec_helper'
 
-RSpec.describe Projects::UpdateRemoteMirrorService do
+RSpec.describe Projects::UpdateRemoteMirrorService, feature_category: :source_code_management do
   let_it_be(:project) { create(:project, :repository, lfs_enabled: true) }
   let_it_be(:remote_project) { create(:forked_project_with_submodules) }
   let_it_be(:remote_mirror) { create(:remote_mirror, project: project, enabled: true) }
-
-  let(:remote_name) { remote_mirror.remote_name }
 
   subject(:service) { described_class.new(project, project.creator) }
 
   describe '#execute' do
     let(:retries) { 0 }
-    let(:inmemory) { true }
 
     subject(:execute!) { service.execute(remote_mirror, retries) }
 
     before do
-      stub_feature_flags(update_remote_mirror_inmemory: inmemory)
-      project.repository.add_branch(project.owner, 'existing-branch', 'master')
+      project.repository.add_branch(project.first_owner, 'existing-branch', 'master')
 
       allow(remote_mirror)
         .to receive(:update_repository)
-        .with(inmemory_remote: inmemory)
         .and_return(double(divergent_refs: []))
-    end
-
-    context 'with in-memory remote disabled' do
-      let(:inmemory) { false }
-
-      it 'ensures the remote exists' do
-        expect(remote_mirror).to receive(:ensure_remote!)
-
-        execute!
-      end
-    end
-
-    context 'with in-memory remote enabled' do
-      it 'does not ensure the remote exists' do
-        expect(remote_mirror).not_to receive(:ensure_remote!)
-
-        execute!
-      end
     end
 
     it 'does not fetch the remote repository' do
@@ -76,7 +53,7 @@ RSpec.describe Projects::UpdateRemoteMirrorService do
 
     context 'when the URL is blocked' do
       before do
-        allow(Gitlab::UrlBlocker).to receive(:blocked_url?).and_return(true)
+        allow(Gitlab::HTTP_V2::UrlBlocker).to receive(:blocked_url?).and_return(true)
       end
 
       it 'hard retries and returns error status' do
@@ -90,6 +67,42 @@ RSpec.describe Projects::UpdateRemoteMirrorService do
         it 'hard fails and returns error status' do
           expect(execute!).to eq(status: :error, message: 'The remote mirror URL is invalid.')
           expect(remote_mirror).to be_failed
+        end
+      end
+    end
+
+    context "when the URL local" do
+      before do
+        allow(remote_mirror).to receive(:url).and_return('https://localhost:3000')
+      end
+
+      context "when local requests are allowed" do
+        before do
+          stub_application_setting(allow_local_requests_from_web_hooks_and_services: true)
+
+          # stub_application_setting does not work with `app/validators/addressable_url_validator.rb`
+          settings = ApplicationSetting.new(allow_local_requests_from_web_hooks_and_services: true)
+          allow(ApplicationSetting).to receive(:current).and_return(settings)
+        end
+
+        it "succeeds" do
+          expect(execute![:status]).to eq(:success)
+          expect(execute![:message]).to be_nil
+        end
+      end
+
+      context "when local requests are not allowed" do
+        before do
+          stub_application_setting(allow_local_requests_from_web_hooks_and_services: false)
+
+          # stub_application_setting does not work with `app/validators/addressable_url_validator.rb`
+          settings = ApplicationSetting.new(allow_local_requests_from_web_hooks_and_services: false)
+          allow(ApplicationSetting).to receive(:current).and_return(settings)
+        end
+
+        it "fails and returns error status" do
+          expect(execute![:status]).to eq(:error)
+          expect(execute![:message]).to eq('The remote mirror URL is invalid.')
         end
       end
     end
@@ -154,32 +167,82 @@ RSpec.describe Projects::UpdateRemoteMirrorService do
         expect_next_instance_of(Lfs::PushService) do |service|
           expect(service).to receive(:execute)
         end
+        expect(Gitlab::AppJsonLogger).not_to receive(:info)
 
         execute!
+
+        expect(remote_mirror.update_status).to eq('finished')
+        expect(remote_mirror.last_error).to be_nil
       end
 
-      it 'does nothing to an SSH repository' do
-        remote_mirror.update!(url: 'ssh://example.com')
+      context 'when LFS objects fail to push' do
+        before do
+          expect_next_instance_of(Lfs::PushService) do |service|
+            expect(service).to receive(:execute).and_return({ status: :error, message: 'unauthorized' })
+          end
+        end
 
-        expect_any_instance_of(Lfs::PushService).not_to receive(:execute)
+        context 'when remote_mirror_fail_on_lfs feature flag enabled' do
+          it 'fails update' do
+            expect(Gitlab::AppJsonLogger).to receive(:info).with(
+              hash_including(message: "Error synching remote mirror")).and_call_original
 
-        execute!
+            execute!
+
+            expect(remote_mirror.update_status).to eq('failed')
+            expect(remote_mirror.last_error).to eq("Error synchronizing LFS files:\n\nunauthorized\n\n")
+          end
+        end
+
+        context 'when remote_mirror_fail_on_lfs feature flag is disabled' do
+          before do
+            stub_feature_flags(remote_mirror_fail_on_lfs: false)
+          end
+
+          it 'does not fail update' do
+            expect(Gitlab::AppJsonLogger).to receive(:info).with(
+              hash_including(message: "Error synching remote mirror")).and_call_original
+
+            execute!
+
+            expect(remote_mirror.update_status).to eq('finished')
+            expect(remote_mirror.last_error).to be_nil
+          end
+        end
       end
 
-      it 'does nothing if LFS is disabled' do
-        expect(project).to receive(:lfs_enabled?) { false }
+      context 'with SSH repository' do
+        let(:ssh_mirror) { create(:remote_mirror, project: project, enabled: true) }
 
-        expect_any_instance_of(Lfs::PushService).not_to receive(:execute)
+        before do
+          allow(ssh_mirror)
+            .to receive(:update_repository)
+            .and_return(double(divergent_refs: []))
+        end
 
-        execute!
-      end
+        it 'does nothing to an SSH repository' do
+          ssh_mirror.update!(url: 'ssh://example.com')
 
-      it 'does nothing if non-password auth is specified' do
-        remote_mirror.update!(auth_method: 'ssh_public_key')
+          expect_any_instance_of(Lfs::PushService).not_to receive(:execute)
 
-        expect_any_instance_of(Lfs::PushService).not_to receive(:execute)
+          service.execute(ssh_mirror, retries)
+        end
 
-        execute!
+        it 'does nothing if LFS is disabled' do
+          expect(project).to receive(:lfs_enabled?) { false }
+
+          expect_any_instance_of(Lfs::PushService).not_to receive(:execute)
+
+          service.execute(ssh_mirror, retries)
+        end
+
+        it 'does nothing if non-password auth is specified' do
+          ssh_mirror.update!(auth_method: 'ssh_public_key')
+
+          expect_any_instance_of(Lfs::PushService).not_to receive(:execute)
+
+          service.execute(ssh_mirror, retries)
+        end
       end
     end
   end

@@ -9,33 +9,31 @@ describe('Name', () => {
   const findName = () => wrapper.find('[data-testid="corpus-name"]');
   const findFileSize = () => wrapper.find('[data-testid="file-size"]');
 
-  const createComponentFactory = (mountFn = shallowMount) => (options = {}) => {
-    const defaultProps = {
-      corpus: corpuses[0],
+  const createComponentFactory =
+    (mountFn = shallowMount) =>
+    (options = {}) => {
+      const defaultProps = {
+        corpus: corpuses[0],
+      };
+      wrapper = mountFn(Name, {
+        propsData: defaultProps,
+        ...options,
+      });
     };
-    wrapper = mountFn(Name, {
-      propsData: defaultProps,
-      ...options,
-    });
-  };
 
   const createComponent = createComponentFactory();
-
-  afterEach(() => {
-    wrapper.destroy();
-  });
 
   describe('component', () => {
     it('renders name with correct file size', () => {
       createComponent();
-      expect(findFileSize().text()).toBe('381.47 MiB');
+      expect(findFileSize().text()).toBe('(400 MB)');
       expect(findName().element).toMatchSnapshot();
     });
 
     it('renders the latest job', () => {
       createComponent();
       expect(wrapper.findComponent(GlLink).exists()).toBe(true);
-      expect(findFileSize().text()).toBe('381.47 MiB');
+      expect(findFileSize().text()).toBe('(400 MB)');
       expect(findName().element).toMatchSnapshot();
     });
 
@@ -43,7 +41,7 @@ describe('Name', () => {
       it('renders a - string instead of a link', () => {
         createComponent({ propsData: { corpus: corpuses[2] } });
         expect(wrapper.findComponent(GlLink).exists()).toBe(false);
-        expect(findFileSize().text()).toBe('306.13 MiB');
+        expect(findFileSize().text()).toBe('(321 MB)');
         expect(findName().element).toMatchSnapshot();
       });
     });

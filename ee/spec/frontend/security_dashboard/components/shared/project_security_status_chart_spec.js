@@ -1,22 +1,36 @@
-import { GlLink, GlLoadingIcon } from '@gitlab/ui';
-import { shallowMount, createLocalVue } from '@vue/test-utils';
+import { GlLink } from '@gitlab/ui';
+import { shallowMount } from '@vue/test-utils';
+import Vue from 'vue';
 import VueApollo from 'vue-apollo';
 import VulnerabilitySeverity from 'ee/security_dashboard/components/shared/project_security_status_chart.vue';
+import { Accordion, AccordionItem } from 'ee/security_dashboard/components/shared/accordion';
 import groupVulnerabilityGradesQuery from 'ee/security_dashboard/graphql/queries/group_vulnerability_grades.query.graphql';
 import instanceVulnerabilityGradesQuery from 'ee/security_dashboard/graphql/queries/instance_vulnerability_grades.query.graphql';
-import { severityGroupTypes } from 'ee/security_dashboard/store/modules/vulnerable_projects/constants';
-import { Accordion, AccordionItem } from 'ee/vue_shared/components/accordion';
+import { severityGroupTypes } from 'ee/security_dashboard/constants';
 import createMockApollo from 'helpers/mock_apollo_helper';
+import waitForPromises from 'helpers/wait_for_promises';
 import { trimText } from 'helpers/text_helper';
-import { n__ } from '~/locale';
 import {
   mockProjectsWithSeverityCounts,
   mockInstanceVulnerabilityGrades,
   mockGroupVulnerabilityGrades,
 } from '../../mock_data';
 
-const localVue = createLocalVue();
-localVue.use(VueApollo);
+Vue.use(VueApollo);
+
+const SecurityDashboardCard = {
+  props: ['isLoading'],
+  template: `
+    <div>
+    <h4><slot name="title" /></h4>
+      <p data-testid="timeInfo">
+        <slot name="help-text" />
+      </p>
+      <slot name="controls" />
+      <slot />
+    </div>
+  `,
+};
 
 describe('Vulnerability Severity component', () => {
   let wrapper;
@@ -31,7 +45,6 @@ describe('Vulnerability Severity component', () => {
 
   const createComponent = ({ provide, query, mockData } = {}) => {
     return shallowMount(VulnerabilitySeverity, {
-      localVue,
       apolloProvider: createMockApollo([[query, jest.fn().mockResolvedValue(mockData)]]),
       propsData: {
         query,
@@ -39,31 +52,29 @@ describe('Vulnerability Severity component', () => {
       },
       provide: { groupFullPath: undefined, ...provide },
       stubs: {
+        SecurityDashboardCard,
         Accordion,
         AccordionItem,
       },
     });
   };
 
-  const findHelpLink = () => wrapper.find(GlLink);
+  const findSecurityDashboardCard = () => wrapper.findComponent(SecurityDashboardCard);
+  const findHelpLink = () => wrapper.findComponent(GlLink);
   const findHeader = () => wrapper.find('h4');
   const findDescription = () => wrapper.find('p');
-  const findAccordionItemByGrade = (grade) => wrapper.find({ ref: `accordionItem${grade}` });
-  const findProjectName = (accordion) => accordion.findAll(GlLink);
-
-  afterEach(() => {
-    wrapper.destroy();
-  });
+  const findAccordionItemByGrade = (grade) =>
+    wrapper.findComponent({ ref: `accordionItem${grade}` });
+  const findProjectName = (accordion) => accordion.findAllComponents(GlLink);
 
   describe('when loading the project severity component for group level dashboard', () => {
-    beforeEach(() => {
+    beforeEach(async () => {
       wrapper = createComponent({
         provide: { groupFullPath: 'gitlab-org' },
         query: groupVulnerabilityGradesQuery,
         mockData: mockGroupVulnerabilityGrades(),
       });
-
-      return wrapper.vm.$nextTick();
+      await waitForPromises();
     });
 
     it('should process the data returned from GraphQL properly', () => {
@@ -72,19 +83,19 @@ describe('Vulnerability Severity component', () => {
         'D 1 project',
         'C 2 projects',
         'B 1 project',
-        'A 2 projects',
+        'A 2+ projects',
       ]);
     });
   });
 
   describe('when loading the project severity component for instance level dashboard', () => {
-    beforeEach(() => {
+    beforeEach(async () => {
       wrapper = createComponent({
         query: instanceVulnerabilityGradesQuery,
         mockData: mockInstanceVulnerabilityGrades(),
       });
 
-      return wrapper.vm.$nextTick();
+      await waitForPromises();
     });
 
     it('should process the data returned from GraphQL properly', () => {
@@ -93,17 +104,19 @@ describe('Vulnerability Severity component', () => {
         'D 1 project',
         'C 2 projects',
         'B 1 project',
-        'A 2 projects',
+        'A 2+ projects',
       ]);
     });
   });
 
   describe('for all cases', () => {
-    beforeEach(() => {
+    beforeEach(async () => {
       wrapper = createComponent({
         query: instanceVulnerabilityGradesQuery,
         mockData: mockInstanceVulnerabilityGrades(),
       });
+
+      await waitForPromises();
     });
 
     it('has the link to the help page', () => {
@@ -142,7 +155,7 @@ describe('Vulnerability Severity component', () => {
           mockData: mockInstanceVulnerabilityGrades(),
         });
 
-        await wrapper.vm.$nextTick();
+        await waitForPromises();
 
         accordion = findAccordionItemByGrade(grade);
         text = trimText(accordion.text());
@@ -160,10 +173,6 @@ describe('Vulnerability Severity component', () => {
         });
       });
 
-      it('states how many projects are there in the group', () => {
-        expect(text).toContain(n__('%d project', '%d projects', relatedProjects.length));
-      });
-
       it('states which levels belong to the group', () => {
         expect(text).toContain(`${levels} vulnerabilities present`);
       });
@@ -177,16 +186,13 @@ describe('Vulnerability Severity component', () => {
   );
 
   describe('when query is loading', () => {
-    it('only shows the header and loading icon', () => {
+    it("sets the card's loading prop to `true`", () => {
       wrapper = createComponent({
         query: instanceVulnerabilityGradesQuery,
         mockData: mockInstanceVulnerabilityGrades(),
       });
 
-      expect(wrapper.findComponent(GlLoadingIcon).exists()).toBe(true);
-      expect(findHeader().exists()).toBe(true);
-      expect(findDescription().exists()).toBe(false);
-      expect(wrapper.findComponent(Accordion).exists()).toBe(false);
+      expect(findSecurityDashboardCard().props('isLoading')).toBe(true);
     });
   });
 });

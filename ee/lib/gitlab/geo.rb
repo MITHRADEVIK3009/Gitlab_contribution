@@ -2,59 +2,154 @@
 
 module Gitlab
   module Geo
+    extend ::Gitlab::Utils::StrongMemoize
+
     OauthApplicationUndefinedError = Class.new(StandardError)
     GeoNodeNotFoundError = Class.new(StandardError)
     InvalidDecryptionKeyError = Class.new(StandardError)
     InvalidSignatureTimeError = Class.new(StandardError)
 
-    CACHE_KEYS = %i(
-      primary_node
-      secondary_nodes
+    CACHE_KEYS = %i[
+      primary_node_url
+      primary_internal_url
+      oauth_authentication_uid
+      oauth_authentication_secret
       node_enabled
-      oauth_application
-    ).freeze
+      proxy_extra_data
+    ].freeze
 
     API_SCOPE = 'geo_api'
+    GEO_PROXIED_HEADER = 'HTTP_GITLAB_WORKHORSE_GEO_PROXY'
+    GEO_PROXIED_EXTRA_DATA_HEADER = 'HTTP_GITLAB_WORKHORSE_GEO_PROXY_EXTRA_DATA'
 
     # TODO: Avoid having to maintain a list. Discussions related to possible
     # solutions can be found at
     # https://gitlab.com/gitlab-org/gitlab/-/issues/227693
     REPLICATOR_CLASSES = [
+      ::Geo::CiSecureFileReplicator,
+      ::Geo::ContainerRepositoryReplicator,
+      ::Geo::DependencyProxyBlobReplicator,
+      ::Geo::DependencyProxyManifestReplicator,
+      ::Geo::DesignManagementRepositoryReplicator,
+      ::Geo::GroupWikiRepositoryReplicator,
+      ::Geo::JobArtifactReplicator,
       ::Geo::LfsObjectReplicator,
       ::Geo::MergeRequestDiffReplicator,
       ::Geo::PackageFileReplicator,
-      ::Geo::TerraformStateVersionReplicator,
+      ::Geo::PagesDeploymentReplicator,
+      ::Geo::PipelineArtifactReplicator,
+      ::Geo::ProjectRepositoryReplicator,
+      ::Geo::ProjectWikiRepositoryReplicator,
       ::Geo::SnippetRepositoryReplicator,
-      ::Geo::GroupWikiRepositoryReplicator,
-      ::Geo::PipelineArtifactReplicator
+      ::Geo::TerraformStateVersionReplicator,
+      ::Geo::UploadReplicator
     ].freeze
 
-    def self.current_node
-      self.cache_value(:current_node, as: GeoNode) { GeoNode.current_node }
-    end
+    # We "regenerate" an 1hour valid JWT every 30 minutes, resulting in
+    # a token valid for at least 30 minutes at every given time, even if
+    # the internal API is not available to serve a new one for up to 30m.
+    # The primary shouldn't hard fail if this isn't valid, it just doesn't
+    # know the proxying node.
+    PROXY_JWT_VALIDITY_PERIOD = 1.hour
+    PROXY_JWT_CACHE_EXPIRY = 30.minutes
 
     def self.primary_node
-      self.cache_value(:primary_node, as: GeoNode) { GeoNode.primary_node }
+      GeoNode.primary_node
+    end
+
+    def self.primary_node_url
+      self.cache_value(:primary_node_url) { primary_node&.url }
+    end
+
+    def self.primary_node_internal_url
+      self.cache_value(:primary_internal_url) { primary_node&.internal_url }
     end
 
     def self.secondary_nodes
-      self.cache_value(:secondary_nodes, as: GeoNode) { GeoNode.secondary_nodes }
+      strong_memoize(:secondary_nodes) { GeoNode.secondary_nodes }
     end
 
-    def self.connected?
-      GeoNode.connected? && GeoNode.table_exists?
+    def self.current_node
+      strong_memoize(:current_node) { GeoNode.current_node }
+    end
+
+    def self.oauth_authentication
+      return unless Gitlab::Geo.secondary?
+
+      Gitlab::Geo.current_node.oauth_application || raise(OauthApplicationUndefinedError)
+    end
+
+    def self.oauth_authentication_uid
+      self.cache_value(:oauth_authentication_uid) { oauth_authentication&.uid }
+    end
+
+    def self.oauth_authentication_secret
+      self.cache_value(:oauth_authentication_secret) { oauth_authentication&.secret }
+    end
+
+    def self.proxy_extra_data
+      self.cache_value(:proxy_extra_data, l2_cache_expires_in: PROXY_JWT_CACHE_EXPIRY) { uncached_proxy_extra_data }
     end
 
     def self.enabled?
       self.cache_value(:node_enabled) { GeoNode.exists? }
     end
 
+    def self.uncached_proxy_extra_data
+      # Extra data that can be computed/sent for all proxied requests.
+      #
+      # We're currently only interested in the signing node which can
+      # be figured out from the signing key, so not sending any actual
+      # extra data.
+      data = {}
+
+      Gitlab::Geo::SignedData.new(geo_node: self.current_node, validity_period: PROXY_JWT_VALIDITY_PERIOD)
+        .sign_and_encode_data(data)
+    rescue GeoNodeNotFoundError, OpenSSL::Cipher::CipherError
+      nil
+    end
+
+    def self.connected?
+      # GeoNode#connected? only attempts to use existing DB connections so it can't
+      # be relied upon in initializers, without this active DB connectivity check.
+      active_db_connection = begin
+        GeoNode.connection_pool.with_connection(&:active?)
+      rescue StandardError
+        false
+      end
+
+      active_db_connection && GeoNode.table_exists?
+    end
+
     def self.primary?
       self.enabled? && self.current_node&.primary?
     end
 
-    def self.secondary?
+    def self.secondary?(infer_without_database: false)
+      return self.secondary_check_without_db_connection if infer_without_database
+
       self.enabled? && self.current_node&.secondary?
+    end
+
+    def self.secondary_check_without_db_connection
+      # In tests, we almost always have a tracking DB configured to make running tests easier,
+      # and in CI we can't rely on the node name, so this is disabled (but tested as well)
+      return false if Rails.env.test?
+
+      # In the GDK, the tracking database is usually configured for the primary node as well to
+      # make running tests easier.
+      #
+      # GDK sets `GDK_GEO_SECONDARY=1` when `geo.secondary` => `true` in
+      # `gdk.yml` for Rails processes in `Procfile`. Note that here we are
+      # preferring to let Geo secondary sites in development execute and depend
+      # on `geo_database_configured?` (more like production).
+      return false if Rails.env.development? && !gdk_geo_secondary?
+
+      ::Gitlab::Geo.geo_database_configured?
+    end
+
+    def self.gdk_geo_secondary?
+      Gitlab::Utils.to_boolean(ENV['GDK_GEO_SECONDARY'])
     end
 
     def self.current_node_misconfigured?
@@ -69,7 +164,7 @@ module Gitlab
     end
 
     def self.geo_database_configured?
-      Rails.configuration.respond_to?(:geo_database)
+      ::Gitlab::Database.has_config?(:geo)
     end
 
     def self.primary_node_configured?
@@ -78,6 +173,28 @@ module Gitlab
 
     def self.secondary_with_primary?
       self.secondary? && self.primary_node_configured?
+    end
+
+    def self.secondary_with_unified_url?
+      self.secondary_with_primary? && self.primary_node_url == self.current_node.url
+    end
+
+    def self.proxied_request?(env)
+      env[GEO_PROXIED_HEADER] == '1'
+    end
+
+    def self.proxied_site(env)
+      return unless ::Gitlab::Geo.primary?
+      return unless proxied_request?(env) && env[GEO_PROXIED_EXTRA_DATA_HEADER].present?
+
+      # Note: The env argument is not needed after the first call within a request context.
+      #       All subsequent calls within a request should return the same GeoNode record.
+      strong_memoize(:proxied_site) do
+        signed_data = Gitlab::Geo::SignedData.new
+        signed_data.decode_data(env[GEO_PROXIED_EXTRA_DATA_HEADER])
+
+        signed_data.geo_node
+      end
     end
 
     def self.license_allows?
@@ -90,27 +207,20 @@ module Gitlab
       manager.execute
     end
 
-    def self.oauth_authentication
-      return unless Gitlab::Geo.secondary?
-
-      self.cache_value(:oauth_application) do
-        Gitlab::Geo.current_node.oauth_application || raise(OauthApplicationUndefinedError)
-      end
-    end
-
     def self.l1_cache
       SafeRequestStore[:geo_l1_cache] ||=
-        Gitlab::JsonCache.new(namespace: :geo, backend: ::Gitlab::ProcessMemoryCache.cache_backend)
+        Gitlab::Cache::JsonCaches::RedisKeyed.new(namespace: :geo, backend: ::Gitlab::ProcessMemoryCache.cache_backend, cache_key_strategy: :version)
     end
 
     def self.l2_cache
-      SafeRequestStore[:geo_l2_cache] ||= Gitlab::JsonCache.new(namespace: :geo)
+      SafeRequestStore[:geo_l2_cache] ||= Gitlab::Cache::JsonCaches::RedisKeyed.new(namespace: :geo, cache_key_strategy: :version)
     end
 
-    def self.cache_value(raw_key, as: nil, &block)
-      # We need a short expire time as we can't manually expire on a secondary node
-      l1_cache.fetch(raw_key, as: as, expires_in: 1.minute) do
-        l2_cache.fetch(raw_key, as: as, expires_in: 2.minutes) { yield }
+    # Default to a short expire time as we can't manually expire on a secondary node
+    # so short-lived or data that can get frequently updated doesn't persist too much
+    def self.cache_value(raw_key, as: nil, l1_cache_expires_in: 1.minute, l2_cache_expires_in: 2.minutes, &block)
+      l1_cache.fetch(raw_key, as: as, expires_in: l1_cache_expires_in) do
+        l2_cache.fetch(raw_key, as: as, expires_in: l2_cache_expires_in) { yield }
       end
     end
 
@@ -140,10 +250,6 @@ module Gitlab
       SecureRandom.urlsafe_base64(size)[0, size]
     end
 
-    def self.repository_verification_enabled?
-      Feature.enabled?(:geo_repository_verification, default_enabled: true)
-    end
-
     def self.allowed_ip?(ip)
       allowed_ips = ::Gitlab::CurrentSettings.current_application_settings.geo_node_allowed_ips
 
@@ -171,8 +277,21 @@ module Gitlab
       _(template) % { url: url }
     end
 
-    def self.enabled_replicator_classes
-      REPLICATOR_CLASSES.select(&:enabled?)
+    def self.replication_enabled_replicator_classes
+      REPLICATOR_CLASSES.select(&:replication_enabled?)
+    end
+
+    def self.blob_replicator_classes
+      replication_enabled_replicator_classes.select do |replicator|
+        replicator.ancestors.include?(::Geo::BlobReplicatorStrategy)
+      end
+    end
+
+    def self.repository_replicator_classes
+      replication_enabled_replicator_classes.select do |replicator|
+        replicator.ancestors.include?(::Geo::RepositoryReplicatorStrategy) ||
+          replicator == ::Geo::ContainerRepositoryReplicator
+      end
     end
 
     def self.verification_enabled_replicator_classes
@@ -186,26 +305,50 @@ module Gitlab
     #
     # - Geo::VerificationBatchWorker will run up to this many instances of
     #   itself, for each Replicator class with verification enabled.
-    # - Geo::RepositoryVerification::Primary::ShardWorker will run up to this
-    #   many concurrent Geo::RepositoryVerification::Primary::SingleWorker
-    #   jobs.
     #
     # On each secondary:
     #
     # - Geo::VerificationBatchWorker will run up to this many instances of
     #   itself, for each Replicator class with verification enabled.
-    # - Geo::RepositoryVerification::Secondary::ShardWorker will run up to this
-    #   many concurrent Geo::RepositoryVerification::Secondary::SingleWorker
-    #   jobs.
     #
     # @return [Integer] the maximum number of concurrent verification jobs per Replicator class
     def self.verification_max_capacity_per_replicator_class
-      num_legacy_verification_schedulers = 1 # it handles both Projects and Wikis
-      num_verifiable_replicator_classes = verification_enabled_replicator_classes.size + num_legacy_verification_schedulers
-
-      capacity = current_node.verification_max_capacity / num_verifiable_replicator_classes
+      num_verifiable_replicator_classes = verification_enabled_replicator_classes.size
+      capacity =
+        if num_verifiable_replicator_classes != 0
+          current_node.verification_max_capacity / num_verifiable_replicator_classes
+        else
+          current_node.verification_max_capacity
+        end
 
       [1, capacity].max # at least 1
+    end
+
+    def self.uncached_queries(&block)
+      raise 'No block given' unless block
+
+      ApplicationRecord.uncached do
+        if ::Gitlab::Geo.secondary?
+          ::Geo::TrackingBase.uncached(&block)
+        else
+          yield
+        end
+      end
+    end
+
+    def self.primary_pipeline_refs(project_id)
+      api_url = "/geo/repositories/project-#{project_id}/pipeline_refs"
+      results = ::Geo::PrimaryApiRequestService.new(api_url, Net::HTTP::Get).execute
+
+      return [] unless results
+
+      results['pipeline_refs']
+    end
+
+    # Checks if the Feature flag `geo_postgresql_replication_agnostic` is enabled.
+    # @return [Boolean] whether the feature flag is enabled or not.
+    def self.postgresql_replication_agnostic_enabled?
+      Feature.enabled?(:geo_postgresql_replication_agnostic, :instance, type: :wip)
     end
   end
 end

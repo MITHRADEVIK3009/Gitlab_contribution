@@ -4,8 +4,8 @@ require 'spec_helper'
 
 RSpec.describe Gitlab::GlRepository::Identifier do
   let_it_be(:project) { create(:project) }
-  let_it_be(:personal_snippet) { create(:personal_snippet, author: project.owner) }
-  let_it_be(:project_snippet) { create(:project_snippet, project: project, author: project.owner) }
+  let_it_be(:personal_snippet) { create(:personal_snippet, author: project.first_owner) }
+  let_it_be(:project_snippet) { create(:project_snippet, project: project, author: project.first_owner) }
 
   describe 'project repository' do
     it_behaves_like 'parsing gl_repository identifier' do
@@ -70,8 +70,8 @@ RSpec.describe Gitlab::GlRepository::Identifier do
   describe 'design' do
     it_behaves_like 'parsing gl_repository identifier' do
       let(:record_id) { project.id }
-      let(:identifier) { "design-#{project.id}" }
-      let(:expected_container) { project }
+      let(:identifier) { "design-#{project.find_or_create_design_management_repository.id}" }
+      let(:expected_container) { project.design_management_repository }
       let(:expected_type) { Gitlab::GlRepository::DESIGN }
     end
   end

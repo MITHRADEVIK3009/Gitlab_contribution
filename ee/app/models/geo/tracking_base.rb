@@ -10,7 +10,13 @@ module Geo
     SecondaryNotConfigured = Class.new(StandardError)
 
     if ::Gitlab::Geo.geo_database_configured?
-      establish_connection Rails.configuration.geo_database
+      connects_to database: { writing: :geo, reading: :geo }
+    end
+
+    def self.get_primary_key(*)
+      return 'id' unless ::Gitlab::Geo.geo_database_configured?
+
+      super
     end
 
     def self.connected?
@@ -30,6 +36,14 @@ module Geo
       retrieve_connection
     rescue ActiveRecord::NoDatabaseError
       raise SecondaryNotConfigured, NOT_CONFIGURED_MSG
+    end
+
+    class SchemaMigration < TrackingBase
+      class << self
+        def all_versions
+          order(:version).pluck(:version)
+        end
+      end
     end
   end
 end

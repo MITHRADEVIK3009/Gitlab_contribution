@@ -1,16 +1,19 @@
 import { GlButton } from '@gitlab/ui';
-import { shallowMount, mount } from '@vue/test-utils';
+import { nextTick } from 'vue';
+import { shallowMountExtended, mountExtended } from 'helpers/vue_test_utils_helper';
 import Component from 'ee/vue_shared/security_reports/components/event_item.vue';
 import NoteHeader from '~/notes/components/note_header.vue';
 
 describe('Event Item', () => {
   let wrapper;
 
-  const mountComponent = (options, mountFn = shallowMount) => {
-    wrapper = mountFn(Component, options);
+  const mountComponent = (propsData, mountFn = shallowMountExtended) => {
+    wrapper = mountFn(Component, {
+      ...propsData,
+    });
   };
 
-  const noteHeader = () => wrapper.find(NoteHeader);
+  const noteHeader = () => wrapper.findComponent(NoteHeader);
 
   describe('initial state', () => {
     const propsData = {
@@ -27,10 +30,6 @@ describe('Event Item', () => {
 
     beforeEach(() => {
       mountComponent({ propsData, slots });
-    });
-
-    afterEach(() => {
-      wrapper.destroy();
     });
 
     it('passes the expected values to the note header component', () => {
@@ -51,13 +50,14 @@ describe('Event Item', () => {
     });
 
     it('renders the action buttons container', () => {
-      expect(wrapper.find('.action-buttons')).toExist();
+      expect(wrapper.findByTestId('action-buttons').exists()).toBe(true);
     });
 
     it('renders the default slot', () => {
       expect(wrapper.html()).toEqual(expect.stringContaining('<p>Test</p>'));
     });
   });
+
   describe('with action buttons', () => {
     const propsData = {
       author: {
@@ -78,36 +78,52 @@ describe('Event Item', () => {
       ],
     };
 
-    afterEach(() => {
-      wrapper.destroy();
-    });
-
     beforeEach(() => {
-      mountComponent({ propsData }, mount);
+      mountComponent({ propsData }, mountExtended);
     });
 
     it('renders the action buttons container', () => {
-      expect(wrapper.find('.action-buttons')).toExist();
+      expect(wrapper.findByTestId('action-buttons').exists()).toBe(true);
     });
 
     it('renders the action buttons', () => {
-      expect(wrapper.findAll(GlButton)).toHaveLength(2);
-      expect(wrapper.element).toMatchSnapshot();
+      const buttons = wrapper.findAllComponents(GlButton);
+
+      expect(buttons).toHaveLength(2);
+
+      propsData.actionButtons.forEach((button, index) => {
+        expect(buttons.at(index).props('icon')).toBe(button.iconName);
+        expect(buttons.at(index).attributes('title')).toBe(button.title);
+      });
     });
 
-    it('emits the button events when clicked', () => {
-      const buttons = wrapper.findAll(GlButton);
+    it('emits the button events when clicked', async () => {
+      const buttons = wrapper.findAllComponents(GlButton);
+
       buttons.at(0).trigger('click');
-      return wrapper.vm
-        .$nextTick()
-        .then(() => {
-          buttons.at(1).trigger('click');
-          return wrapper.vm.$nextTick();
-        })
-        .then(() => {
-          expect(propsData.actionButtons[0].onClick).toHaveBeenCalledTimes(1);
-          expect(propsData.actionButtons[1].onClick).toHaveBeenCalledTimes(1);
-        });
+      await nextTick();
+      buttons.at(1).trigger('click');
+      await nextTick();
+
+      expect(propsData.actionButtons[0].onClick).toHaveBeenCalledTimes(1);
+      expect(propsData.actionButtons[1].onClick).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('created at timestamp', () => {
+    it('shows the timestamp when there is one', () => {
+      const date = new Date().toISOString();
+      mountComponent({ propsData: { author: {}, createdAt: date } });
+
+      expect(noteHeader().props('createdAt')).toBe(date);
+      expect(noteHeader().text()).toBe('·');
+    });
+
+    it(`does not show timestamp when there isn't one`, () => {
+      mountComponent({ propsData: { author: {} } });
+
+      expect(noteHeader().props('createdAt')).toBe('');
+      expect(noteHeader().text()).not.toContain('·');
     });
   });
 });

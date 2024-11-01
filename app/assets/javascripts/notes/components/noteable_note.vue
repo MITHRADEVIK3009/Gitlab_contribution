@@ -1,44 +1,54 @@
 <script>
-import { GlSprintf, GlSafeHtmlDirective as SafeHtml } from '@gitlab/ui';
-import $ from 'jquery';
-import { escape, isEmpty } from 'lodash';
+import { GlSprintf, GlAvatarLink, GlAvatar } from '@gitlab/ui';
+import { escape } from 'lodash';
+// eslint-disable-next-line no-restricted-imports
 import { mapGetters, mapActions } from 'vuex';
+import { getIdFromGraphQLId } from '~/graphql_shared/utils';
+import SafeHtml from '~/vue_shared/directives/safe_html';
+import { confirmAction } from '~/lib/utils/confirm_via_gl_modal/confirm_via_gl_modal';
 import { INLINE_DIFF_LINES_KEY } from '~/diffs/constants';
-import createFlash from '~/flash';
-import httpStatusCodes from '~/lib/utils/http_status';
+import { createAlert } from '~/alert';
+import { HTTP_STATUS_GONE } from '~/lib/utils/http_status';
+import { ignoreWhilePending } from '~/lib/utils/ignore_while_pending';
 import { truncateSha } from '~/lib/utils/text_utility';
 import TimelineEntryItem from '~/vue_shared/components/notes/timeline_entry_item.vue';
-import { __, s__, sprintf } from '../../locale';
-import userAvatarLink from '../../vue_shared/components/user_avatar/user_avatar_link.vue';
+import { __, s__, sprintf } from '~/locale';
+import { renderGFM } from '~/behaviors/markdown/render_gfm';
+import { detectAndConfirmSensitiveTokens } from '~/lib/utils/secret_detection';
 import eventHub from '../event_hub';
 import noteable from '../mixins/noteable';
 import resolvable from '../mixins/resolvable';
-import { renderMarkdown } from '../utils';
+import { renderMarkdown, updateNoteErrorMessage } from '../utils';
 import {
   getStartLineNumber,
   getEndLineNumber,
   getLineClasses,
   commentLineOptions,
-  formatLineRange,
 } from './multiline_comment_utils';
-import noteActions from './note_actions.vue';
+import NoteActions from './note_actions.vue';
 import NoteBody from './note_body.vue';
-import noteHeader from './note_header.vue';
+import NoteHeader from './note_header.vue';
 
 export default {
   name: 'NoteableNote',
   components: {
     GlSprintf,
-    userAvatarLink,
-    noteHeader,
-    noteActions,
+    NoteHeader,
+    NoteActions,
     NoteBody,
     TimelineEntryItem,
+    GlAvatarLink,
+    GlAvatar,
   },
   directives: {
     SafeHtml,
   },
   mixins: [noteable, resolvable],
+  inject: {
+    reportAbusePath: {
+      default: '',
+    },
+  },
   props: {
     note: {
       type: Object,
@@ -84,6 +94,21 @@ export default {
       required: false,
       default: '',
     },
+    isOverviewTab: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
+    shouldScrollToNote: {
+      type: Boolean,
+      required: false,
+      default: true,
+    },
+    discussion: {
+      type: Object,
+      required: false,
+      default: null,
+    },
   },
   data() {
     return {
@@ -101,6 +126,12 @@ export default {
     author() {
       return this.note.author;
     },
+    authorId() {
+      return getIdFromGraphQLId(this.author.id);
+    },
+    commentType() {
+      return this.note.internal ? __('internal note') : __('comment');
+    },
     classNameBindings() {
       return {
         [`note-row-${this.note.id}`]: true,
@@ -108,11 +139,17 @@ export default {
         'is-requesting being-posted': this.isRequesting,
         'disabled-content': this.isDeleting,
         target: this.isTarget,
-        'is-editable': this.note.current_user.can_edit,
+        'is-editable': this.canEdit,
       };
     },
+    canAwardEmoji() {
+      return this.note.current_user?.can_award_emoji ?? false;
+    },
+    canEdit() {
+      return this.note.current_user?.can_edit ?? false;
+    },
     canReportAsAbuse() {
-      return Boolean(this.note.report_abuse_path) && this.author.id !== this.getUserData.id;
+      return Boolean(this.reportAbusePath) && this.authorId !== this.getUserData.id;
     },
     noteAnchorId() {
       return `note_${this.note.id}`;
@@ -146,8 +183,9 @@ export default {
     },
     canResolve() {
       if (!this.discussionRoot) return false;
+      if (!this.note.resolvable) return false;
 
-      return this.note.current_user.can_resolve_discussion;
+      return this.note.current_user?.can_resolve_discussion;
     },
     lineRange() {
       return this.note.position?.line_range;
@@ -186,6 +224,10 @@ export default {
 
       return fileResolvedFromAvailableSource || null;
     },
+    isMRDiffView() {
+      const isFileComment = this.note.position?.position_type === 'file';
+      return !this.isOverviewTab && (this.line || isFileComment);
+    },
   },
   created() {
     const line = this.note.position?.line_range?.start || this.line;
@@ -203,14 +245,14 @@ export default {
       if (noteId === this.note.id) {
         this.isEditing = true;
         this.setSelectedCommentPositionHover();
-        this.scrollToNoteIfNeeded($(this.$el));
+        this.$el.scrollIntoView();
       }
     });
   },
 
   mounted() {
-    if (this.isTarget) {
-      this.scrollToNoteIfNeeded($(this.$el));
+    if (this.isTarget && this.shouldScrollToNote) {
+      this.$el.scrollIntoView({ duration: 0 });
     }
   },
 
@@ -220,24 +262,31 @@ export default {
       'removeNote',
       'updateNote',
       'toggleResolveNote',
-      'scrollToNoteIfNeeded',
       'updateAssignees',
       'setSelectedCommentPositionHover',
-      'updateDiscussionPosition',
     ]),
     editHandler() {
       this.isEditing = true;
       this.setSelectedCommentPositionHover();
       this.$emit('handleEdit');
     },
-    deleteHandler() {
-      const typeOfComment = this.note.isDraft ? __('pending comment') : __('comment');
-      if (
-        // eslint-disable-next-line no-alert
-        window.confirm(
-          sprintf(__('Are you sure you want to delete this %{typeOfComment}?'), { typeOfComment }),
-        )
-      ) {
+    async deleteHandler() {
+      let { commentType } = this;
+
+      if (this.note.isDraft) {
+        // Draft internal notes (i.e. MR review comments) are not supported.
+        commentType = __('pending comment');
+      }
+
+      const msg = sprintf(__('Are you sure you want to delete this %{commentType}?'), {
+        commentType,
+      });
+      const confirmed = await confirmAction(msg, {
+        primaryBtnVariant: 'danger',
+        primaryBtnText: this.note.internal ? __('Delete internal note') : __('Delete comment'),
+      });
+
+      if (confirmed) {
         this.isDeleting = true;
         this.$emit('handleDeleteNote', this.note);
 
@@ -248,7 +297,7 @@ export default {
             this.isDeleting = false;
           })
           .catch(() => {
-            createFlash({
+            createAlert({
               message: __('Something went wrong while deleting your note. Please try again.'),
             });
             this.isDeleting = false;
@@ -259,32 +308,27 @@ export default {
       this.isEditing = false;
       this.isRequesting = false;
       this.oldContent = null;
-      $(this.$refs.noteBody.$el).renderGFM();
-      this.$refs.noteBody.resetAutoSave();
+      renderGFM(this.$refs.noteBody.$el);
       this.$emit('updateSuccess');
     },
-    formUpdateHandler(noteText, parentElement, callback, resolveDiscussion) {
-      const position = {
-        ...this.note.position,
-      };
-
-      if (this.discussionRoot && this.commentLineStart && this.line) {
-        position.line_range = formatLineRange(this.commentLineStart, this.line);
-        this.updateDiscussionPosition({
-          discussionId: this.note.discussion_id,
-          position,
-        });
-      }
-
+    async formUpdateHandler({ noteText, callback, resolveDiscussion }) {
       this.$emit('handleUpdateNote', {
         note: this.note,
         noteText,
         resolveDiscussion,
-        position,
+        flashContainer: this.$el,
         callback: () => this.updateSuccess(),
+        errorCallback: () => callback(),
       });
 
       if (this.isDraft) return;
+
+      const confirmSubmit = await detectAndConfirmSensitiveTokens({ content: noteText });
+
+      if (!confirmSubmit) {
+        callback();
+        return;
+      }
 
       const data = {
         endpoint: this.note.path,
@@ -295,9 +339,6 @@ export default {
         },
       };
 
-      // Stringifying an empty object yields `{}` which breaks graphql queries
-      // https://gitlab.com/gitlab-org/gitlab/-/issues/298827
-      if (!isEmpty(position)) data.note.note.position = JSON.stringify(position);
       this.isRequesting = true;
       this.oldContent = this.note.note_html;
       // eslint-disable-next-line vue/no-mutating-props
@@ -308,8 +349,8 @@ export default {
           this.updateSuccess();
           callback();
         })
-        .catch((response) => {
-          if (response.status === httpStatusCodes.GONE) {
+        .catch((e) => {
+          if (e.status === HTTP_STATUS_GONE) {
             this.removeNote(this.note);
             this.updateSuccess();
             callback();
@@ -318,39 +359,44 @@ export default {
             this.isEditing = true;
             this.setSelectedCommentPositionHover();
             this.$nextTick(() => {
-              const msg = __('Something went wrong while editing your comment. Please try again.');
-              createFlash({
-                message: msg,
-                parent: this.$el,
-              });
-              this.recoverNoteContent(noteText);
+              this.handleUpdateError(e); // The 'e' parameter is being used in JH, don't remove it
+              this.recoverNoteContent();
               callback();
             });
           }
         });
     },
-    formCancelHandler(shouldConfirm, isDirty) {
+    handleUpdateError(e) {
+      createAlert({
+        message: updateNoteErrorMessage(e),
+        parent: this.$el,
+      });
+    },
+    formCancelHandler: ignoreWhilePending(async function formCancelHandler({
+      shouldConfirm,
+      isDirty,
+    }) {
       if (shouldConfirm && isDirty) {
-        // eslint-disable-next-line no-alert
-        if (!window.confirm(__('Are you sure you want to cancel editing this comment?'))) return;
+        const msg = sprintf(__('Are you sure you want to cancel editing this %{commentType}?'), {
+          commentType: this.commentType,
+        });
+        const confirmed = await confirmAction(msg, {
+          primaryBtnText: __('Cancel editing'),
+          primaryBtnVariant: 'danger',
+          secondaryBtnVariant: 'default',
+          secondaryBtnText: __('Continue editing'),
+          hideCancel: true,
+        });
+        if (!confirmed) return;
       }
-      this.$refs.noteBody.resetAutoSave();
+      this.recoverNoteContent();
+      this.isEditing = false;
+      this.$emit('cancelForm');
+    }),
+    recoverNoteContent() {
       if (this.oldContent) {
         // eslint-disable-next-line vue/no-mutating-props
         this.note.note_html = this.oldContent;
-        this.oldContent = null;
-      }
-      this.isEditing = false;
-      this.$emit('cancelForm');
-    },
-    recoverNoteContent(noteText) {
-      // we need to do this to prevent noteForm inconsistent content warning
-      // this is something we intentionally do so we need to recover the content
-      // eslint-disable-next-line vue/no-mutating-props
-      this.note.note = noteText;
-      const { noteBody } = this.$refs;
-      if (noteBody) {
-        noteBody.note.note = noteText;
       }
     },
     getLineClasses(lineNumber) {
@@ -366,16 +412,16 @@ export default {
 <template>
   <timeline-entry-item
     :id="noteAnchorId"
-    :class="classNameBindings"
+    :class="{ ...classNameBindings, 'internal-note': note.internal }"
     :data-award-url="note.toggle_award_path"
     :data-note-id="note.id"
-    class="note note-wrapper"
-    data-qa-selector="noteable_note_container"
+    class="note note-wrapper note-comment"
+    data-testid="noteable-note-container"
   >
     <div
       v-if="showMultiLineComment"
       data-testid="multiline-comment"
-      class="gl-mb-3 gl-text-gray-500 gl-border-gray-200 gl-border-b-solid gl-border-b-1 gl-pb-3"
+      class="gl-border-b gl-border-section gl-px-5 gl-py-3 gl-text-subtle"
     >
       <gl-sprintf :message="__('Comment on lines %{startLine} to %{endLine}')">
         <template #startLine>
@@ -386,35 +432,63 @@ export default {
         </template>
       </gl-sprintf>
     </div>
-    <div class="timeline-icon">
-      <user-avatar-link
-        :link-href="author.path"
-        :img-src="author.avatar_url"
-        :img-alt="author.name"
-        :img-size="40"
+
+    <div v-if="isMRDiffView" class="timeline-avatar gl-float-left gl-pt-2">
+      <gl-avatar-link
+        :href="author.path"
+        :data-user-id="authorId"
+        :data-username="author.username"
+        class="js-user-link"
       >
-        <template #avatar-badge>
-          <slot name="avatar-badge"></slot>
-        </template>
-      </user-avatar-link>
+        <gl-avatar
+          :src="author.avatar_url"
+          :entity-name="author.username"
+          :alt="author.name"
+          :size="24"
+        />
+
+        <slot name="avatar-badge"></slot>
+      </gl-avatar-link>
     </div>
+
+    <div v-else class="timeline-avatar gl-float-left">
+      <gl-avatar-link
+        :href="author.path"
+        :data-user-id="authorId"
+        :data-username="author.username"
+        class="js-user-link gl-relative"
+      >
+        <gl-avatar
+          :src="author.avatar_url"
+          :entity-name="author.username"
+          :alt="author.name"
+          :size="32"
+        />
+
+        <slot name="avatar-badge"></slot>
+      </gl-avatar-link>
+    </div>
+
     <div class="timeline-content">
       <div class="note-header">
         <note-header
           :author="author"
           :created-at="note.created_at"
           :note-id="note.id"
-          :is-confidential="note.confidential"
+          :is-internal-note="note.internal"
+          :is-imported="note.imported"
+          :noteable-type="noteableType"
+          :email-participant="note.external_author"
         >
           <template #note-header-info>
             <slot name="note-header-info"></slot>
           </template>
           <span v-if="commit" v-safe-html="actionText"></span>
-          <span v-else-if="note.created_at" class="d-none d-sm-inline">&middot;</span>
+          <span v-else-if="note.created_at" class="gl-hidden sm:gl-inline">&middot;</span>
         </note-header>
         <note-actions
           :author="author"
-          :author-id="author.id"
+          :author-id="authorId"
           :note-id="note.id"
           :note-url="note.noteable_note_url"
           :access-level="note.human_access"
@@ -423,12 +497,11 @@ export default {
           :project-name="note.project_name"
           :noteable-type="note.noteable_type"
           :show-reply="showReplyButton"
-          :can-edit="note.current_user.can_edit"
-          :can-award-emoji="note.current_user.can_award_emoji"
-          :can-delete="note.current_user.can_edit"
+          :can-edit="canEdit"
+          :can-award-emoji="canAwardEmoji"
+          :can-delete="canEdit"
           :can-report-as-abuse="canReportAsAbuse"
           :can-resolve="canResolve"
-          :report-abuse-path="note.report_abuse_path"
           :resolvable="note.resolvable || note.isDraft"
           :is-resolved="note.resolved || note.resolve_discussion"
           :is-resolving="isResolving"
@@ -446,17 +519,22 @@ export default {
       </div>
       <div class="timeline-discussion-body">
         <slot name="discussion-resolved-text"></slot>
-        <note-body
-          ref="noteBody"
-          :note="note"
-          :line="line"
-          :file="diffFile"
-          :can-edit="note.current_user.can_edit"
-          :is-editing="isEditing"
-          :help-page-path="helpPagePath"
-          @handleFormUpdate="formUpdateHandler"
-          @cancelForm="formCancelHandler"
-        />
+        <slot name="note-body">
+          <note-body
+            ref="noteBody"
+            :note="note"
+            :can-edit="canEdit"
+            :line="line"
+            :file="diffFile"
+            :is-editing="isEditing"
+            :help-page-path="helpPagePath"
+            @handleFormUpdate="formUpdateHandler"
+            @cancelForm="formCancelHandler"
+          />
+        </slot>
+        <div class="timeline-discussion-body-footer">
+          <slot name="after-note-body"></slot>
+        </div>
       </div>
     </div>
   </timeline-entry-item>

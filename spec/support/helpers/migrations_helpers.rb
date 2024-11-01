@@ -1,27 +1,72 @@
 # frozen_string_literal: true
 
 module MigrationsHelpers
-  def active_record_base
-    ActiveRecord::Base
+  def migration_out_of_test_window?(migration_class)
+    # Skip unless database migration (e.g background migration)
+    return false unless migration_class < Gitlab::Database::Migration[1.0]
+
+    return false if ENV.fetch('RUN_ALL_MIGRATION_TESTS', false)
+
+    milestone = migration_class.try(:milestone)
+
+    # Missing milestone indicates that the migration is pre-16.7,
+    # which is old enough not to execute its tests
+    return true unless milestone
+
+    migration_milestone = Gitlab::VersionInfo.parse_from_milestone(milestone)
+    min_milestone = Gitlab::Database.min_schema_gitlab_version
+
+    migration_milestone < min_milestone
   end
 
-  def table(name)
-    Class.new(active_record_base) do
+  def active_record_base(database: nil)
+    database_name = database || self.class.metadata[:database] || :main
+
+    unless ::Gitlab::Database.all_database_connections.include?(database_name)
+      raise ArgumentError, "#{database_name} is not a valid argument"
+    end
+
+    Gitlab::Database.database_base_models[database_name] || Gitlab::Database.database_base_models[:main]
+  end
+
+  def table(name, database: nil, primary_key: nil)
+    Class.new(active_record_base(database: database)) do
       self.table_name = name
       self.inheritance_column = :_type_disabled
+      self.primary_key = primary_key if primary_key.present?
+
+      def self.name
+        table_name.singularize.camelcase
+      end
+
+      yield self if block_given?
+    end
+  end
+
+  def partitioned_table(name, database: nil, by: :created_at, strategy: :monthly)
+    klass = Class.new(active_record_base(database: database)) do
+      include PartitionedTable
+
+      self.table_name = name
+      self.inheritance_column = :_type_disabled
+      self.primary_key = :id
+
+      partitioned_by by, strategy: strategy
 
       def self.name
         table_name.singularize.camelcase
       end
     end
+
+    klass.tap { Gitlab::Database::Partitioning.sync_partitions([klass]) }
   end
 
   def migrations_paths
-    ActiveRecord::Migrator.migrations_paths
+    active_record_base.connection.migrations_paths
   end
 
   def migration_context
-    ActiveRecord::MigrationContext.new(migrations_paths, ActiveRecord::SchemaMigration)
+    ActiveRecord::MigrationContext.new(migrations_paths)
   end
 
   def migrations
@@ -35,7 +80,7 @@ module MigrationsHelpers
   end
 
   def foreign_key_exists?(source, target = nil, column: nil)
-    ActiveRecord::Base.connection.foreign_keys(source).any? do |key|
+    active_record_base.connection.foreign_keys(source).any? do |key|
       if column
         key.options[:column].to_s == column.to_s
       else
@@ -62,10 +107,12 @@ module MigrationsHelpers
     [ApplicationSetting, SystemHook].each do |model|
       model.define_attribute_methods
     end
+
+    Gitlab.ee { License.define_attribute_methods }
   end
 
   def reset_column_information(klass)
-    klass.reset_column_information
+    klass.reset_column_information if klass.instance_variable_get(:@table_name)
   end
 
   # In some migration tests, we're using factories to create records,
@@ -77,7 +124,7 @@ module MigrationsHelpers
     # We stub this way because we can't stub on
     # `current_application_settings` due to `method_missing` is
     # depending on current_application_settings...
-    allow(ActiveRecord::Base.connection)
+    allow(Gitlab::Database::Migration::V1_0::MigrationRecord.connection)
       .to receive(:active?)
       .and_return(false)
     allow(Gitlab::Runtime)
@@ -87,10 +134,17 @@ module MigrationsHelpers
     stub_env('IN_MEMORY_APPLICATION_SETTINGS', 'false')
   end
 
-  def previous_migration
-    migrations.each_cons(2) do |previous, migration|
-      break previous if migration.name == described_class.name
+  def previous_migration(steps_back = 2)
+    migrations.each_cons(steps_back) do |cons|
+      break cons.first if cons.last.name == described_class.name
     end
+  end
+
+  def finalized_by_version
+    finalized_by = ::Gitlab::Utils::BatchedBackgroundMigrationsDictionary
+      .entry(described_class.to_s.demodulize)&.finalized_by
+
+    finalized_by.to_i if finalized_by.present?
   end
 
   def migration_schema_version
@@ -98,6 +152,8 @@ module MigrationsHelpers
 
     if metadata_schema == :latest
       migrations.last.version
+    elsif self.class.metadata[:level] == :background_migration
+      metadata_schema || finalized_by_version || migrations.last.version
     else
       metadata_schema || previous_migration.version
     end
@@ -131,6 +187,13 @@ module MigrationsHelpers
   end
 
   def migrate!
+    open_transactions = Gitlab::Database::Migration::V1_0::MigrationRecord.connection.open_transactions
+    allow_next_instance_of(described_class) do |migration|
+      allow(migration).to receive(:transaction_open?) do
+        Gitlab::Database::Migration::V1_0::MigrationRecord.connection.open_transactions > open_transactions
+      end
+    end
+
     migration_context.up do |migration|
       migration.name == described_class.name
     end

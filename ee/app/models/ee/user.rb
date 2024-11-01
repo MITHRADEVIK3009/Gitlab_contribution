@@ -8,15 +8,23 @@ module EE
   module User
     extend ActiveSupport::Concern
     extend ::Gitlab::Utils::Override
+    include ::Gitlab::Utils::StrongMemoize
 
     include AuditorUserHelper
+    include GitlabSubscriptions::SubscriptionHelper
 
     DEFAULT_ROADMAP_LAYOUT = 'months'
     DEFAULT_GROUP_VIEW = 'details'
-    MAX_USERNAME_SUGGESTION_ATTEMPTS = 15
+    ELASTICSEARCH_TRACKED_FIELDS = %w[id username email public_email name admin state organization
+                                      timezone external otp_required_for_login].freeze
 
     prepended do
       include UsageStatistics
+      include PasswordComplexity
+      include IdentityVerifiable
+      include Elastic::ApplicationVersionedSearch
+      include Ai::Model
+      include Ai::UserAuthorizable
 
       EMAIL_OPT_IN_SOURCE_ID_GITLAB_COM = 1
 
@@ -28,30 +36,46 @@ module EE
       validate :auditor_requires_license_add_on, if: :auditor
       validate :cannot_be_admin_and_auditor
 
+      validate :enterprise_user_email_change, on: :update, if: ->(user) {
+        user.email_changed? && user.enterprise_user? && !user.skip_enterprise_user_email_change_restrictions?
+      }
+
       after_create :perform_user_cap_check
+      after_create :associate_with_enterprise_group
+      after_update :email_changed_hook, if: :saved_change_to_email?
 
       delegate :shared_runners_minutes_limit, :shared_runners_minutes_limit=,
-               :extra_shared_runners_minutes_limit, :extra_shared_runners_minutes_limit=,
-               to: :namespace
+        :extra_shared_runners_minutes_limit, :extra_shared_runners_minutes_limit=,
+        to: :namespace
       delegate :provisioned_by_group, :provisioned_by_group=,
-               :provisioned_by_group_id, :provisioned_by_group_id=,
-               to: :user_detail, allow_nil: true
+        :provisioned_by_group_id, :provisioned_by_group_id=,
+        :onboarding_status_step_url, :onboarding_status_step_url=,
+        :onboarding_status_registration_type, :onboarding_status_registration_type=,
+        :onboarding_status_email_opt_in, :onboarding_status_email_opt_in=, :onboarding_status, :onboarding_status=,
+        :onboarding_status_initial_registration_type, :onboarding_status_initial_registration_type=,
+        :enterprise_group, :enterprise_group=,
+        :enterprise_group_id, :enterprise_group_id=,
+        to: :user_detail, allow_nil: true
+
+      delegate :enabled_zoekt?, :enabled_zoekt, :enabled_zoekt=,
+        to: :user_preference
 
       has_many :epics,                    foreign_key: :author_id
-      has_many :requirements,             foreign_key: :author_id, inverse_of: :author, class_name: 'RequirementsManagement::Requirement'
       has_many :test_reports,             foreign_key: :author_id, inverse_of: :author, class_name: 'RequirementsManagement::TestReport'
       has_many :assigned_epics,           foreign_key: :assignee_id, class_name: "Epic"
-      has_many :path_locks,               dependent: :destroy # rubocop: disable Cop/ActiveRecordDependent
+      has_many :path_locks,               dependent: :destroy
       has_many :vulnerability_feedback, foreign_key: :author_id, class_name: 'Vulnerabilities::Feedback'
+      has_many :vulnerability_state_transitions, foreign_key: :author_id, class_name: 'Vulnerabilities::StateTransition', inverse_of: :author
       has_many :commented_vulnerability_feedback, foreign_key: :comment_author_id, class_name: 'Vulnerabilities::Feedback'
       has_many :boards_epic_user_preferences, class_name: 'Boards::EpicUserPreference', inverse_of: :user
       has_many :epic_board_recent_visits, class_name: 'Boards::EpicBoardRecentVisit', inverse_of: :user
 
-      has_many :approvals,                dependent: :destroy # rubocop: disable Cop/ActiveRecordDependent
-      has_many :approvers,                dependent: :destroy # rubocop: disable Cop/ActiveRecordDependent
+      has_many :approvals,                dependent: :destroy
+      has_many :approvers,                dependent: :destroy
 
       has_many :minimal_access_group_members, -> { where(access_level: [::Gitlab::Access::MINIMAL_ACCESS]) }, class_name: 'GroupMember'
       has_many :minimal_access_groups, through: :minimal_access_group_members, source: :group
+      has_many :elevated_members, -> { elevated_guests }, class_name: 'Member'
 
       has_many :users_ops_dashboard_projects
       has_many :ops_dashboard_projects, through: :users_ops_dashboard_projects, source: :project
@@ -59,11 +83,14 @@ module EE
       has_many :security_dashboard_projects, through: :users_security_dashboard_projects, source: :project
 
       has_many :group_saml_identities, -> { where.not(saml_provider_id: nil) }, class_name: "::Identity"
+      has_many :group_saml_providers, through: :group_saml_identities, source: :saml_provider
 
       # Protected Branch Access
-      has_many :protected_branch_merge_access_levels, dependent: :destroy, class_name: "::ProtectedBranch::MergeAccessLevel" # rubocop:disable Cop/ActiveRecordDependent
-      has_many :protected_branch_push_access_levels, dependent: :destroy, class_name: "::ProtectedBranch::PushAccessLevel" # rubocop:disable Cop/ActiveRecordDependent
-      has_many :protected_branch_unprotect_access_levels, dependent: :destroy, class_name: "::ProtectedBranch::UnprotectAccessLevel" # rubocop:disable Cop/ActiveRecordDependent
+      has_many :protected_branch_merge_access_levels, dependent: :destroy, class_name: "::ProtectedBranch::MergeAccessLevel"
+      has_many :protected_branch_push_access_levels, dependent: :destroy, class_name: "::ProtectedBranch::PushAccessLevel"
+      has_many :protected_branch_unprotect_access_levels, dependent: :destroy, class_name: "::ProtectedBranch::UnprotectAccessLevel"
+
+      has_many :deployment_approvals, class_name: 'Deployments::Approval'
 
       has_many :smartcard_identities
       has_many :scim_identities
@@ -74,25 +101,45 @@ module EE
 
       has_many :user_permission_export_uploads
 
-      has_many :oncall_participants, class_name: 'IncidentManagement::OncallParticipant', inverse_of: :user
+      has_many :oncall_participants, -> { not_removed }, class_name: 'IncidentManagement::OncallParticipant', inverse_of: :user
       has_many :oncall_rotations, class_name: 'IncidentManagement::OncallRotation', through: :oncall_participants, source: :rotation
-      has_many :oncall_schedules, class_name: 'IncidentManagement::OncallSchedule', through: :oncall_rotations, source: :schedule
+      has_many :oncall_schedules, -> { distinct }, class_name: 'IncidentManagement::OncallSchedule', through: :oncall_rotations, source: :schedule
+      has_many :escalation_rules, -> { not_removed }, class_name: 'IncidentManagement::EscalationRule', inverse_of: :user
+      has_many :escalation_policies, -> { distinct }, class_name: 'IncidentManagement::EscalationPolicy', through: :escalation_rules, source: :policy
 
-      scope :not_managed, ->(group: nil) {
-        scope = where(managing_group_id: nil)
-        scope = scope.or(where.not(managing_group_id: group.id)) if group
-        scope
-      }
+      has_many :namespace_bans, class_name: 'Namespaces::NamespaceBan'
 
+      has_many :workspaces, class_name: 'RemoteDevelopment::Workspace', inverse_of: :user
+
+      has_many :dependency_list_exports, class_name: 'Dependencies::DependencyListExport', inverse_of: :author
+
+      has_many :assigned_add_ons, class_name: 'GitlabSubscriptions::UserAddOnAssignment', inverse_of: :user
+
+      has_many :created_remote_development_namespace_cluster_agent_mappings,
+        class_name: 'RemoteDevelopment::RemoteDevelopmentNamespaceClusterAgentMapping',
+        inverse_of: :user
+
+      has_many :country_access_logs, class_name: 'Users::CountryAccessLog', inverse_of: :user
+
+      scope :auditors, -> { where('auditor IS true') }
       scope :managed_by, ->(group) { where(managing_group: group) }
 
-      scope :excluding_guests, -> do
+      scope :excluding_guests_and_optionally_requests, ->(include_requests = false) do
         subquery = ::Member
           .select(1)
           .where(::Member.arel_table[:user_id].eq(::User.arel_table[:id]))
-          .merge(::Member.non_guests)
+          .with_elevated_guests
+
+        subquery = subquery.non_request unless include_requests
 
         where('EXISTS (?)', subquery)
+          .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/422405')
+      end
+
+      scope :guests_with_elevating_role, -> do
+        joins(:user_highest_role).joins(:elevated_members)
+          .where(user_highest_role: { highest_access_level: ::Gitlab::Access::GUEST })
+          .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/422405')
       end
 
       scope :subscribed_for_admin_email, -> { where(admin_email_unsubscribed_at: nil) }
@@ -100,12 +147,32 @@ module EE
       scope :with_provider, ->(provider) do
         joins(:identities).where(identities: { provider: provider })
       end
+      scope :with_saml_provider, ->(saml_provider) do
+        joins(:identities).where(identities: { saml_provider: saml_provider })
+      end
+      scope :with_provisioning_group, ->(group) do
+        joins(:user_detail).where(user_detail: { provisioned_by_group: group })
+      end
 
       scope :with_invalid_expires_at_tokens, ->(expiration_date) do
         where(id: ::PersonalAccessToken.with_invalid_expires_at(expiration_date).select(:user_id))
       end
 
+      scope :with_scim_identities_by_extern_uid, ->(extern_uid) { joins(:scim_identities).merge(ScimIdentity.with_extern_uid(extern_uid)) }
+
+      scope :with_email_domain, ->(domain) { where("lower(split_part(email, '@', 2)) = ?", domain.downcase) }
+
+      scope :excluding_enterprise_users_of_group, ->(group) { left_join_user_detail.where('user_details.enterprise_group_id != ? OR user_details.enterprise_group_id IS NULL', group.id) }
+
+      scope :security_policy_bots_for_projects, ->(projects) do
+        security_policy_bot
+          .joins(:members)
+          .where(members: { source: projects })
+          .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/422405")
+      end
+
       accepts_nested_attributes_for :namespace
+      accepts_nested_attributes_for :custom_attributes
 
       enum roadmap_layout: { weeks: 1, months: 4, quarters: 12 }
 
@@ -113,19 +180,19 @@ module EE
       # Note: When adding an option, it's value MUST equal to the last value + 1.
       enum group_view: { details: 1, security_dashboard: 2 }, _prefix: true
       scope :group_view_details, -> { where('group_view = ? OR group_view IS NULL', group_view[:details]) }
+      scope :unconfirmed_and_created_before, ->(created_cut_off) { human.with_state(:active).where(confirmed_at: nil).where('created_at < ?', created_cut_off).where(sign_in_count: 0) }
+
+      # If user cap is reached any user that is getting marked :active from :deactivated
+      # should get blocked pending approval
+      state_machine :state do
+        after_transition deactivated: :active do |user|
+          user.block_pending_approval if ::User.user_cap_reached?
+        end
+      end
     end
 
     class_methods do
       extend ::Gitlab::Utils::Override
-
-      def visual_review_bot
-        email_pattern = "visual_review%s@#{Settings.gitlab.host}"
-
-        unique_internal(where(user_type: :visual_review_bot), 'visual-review-bot', email_pattern) do |u|
-          u.bio = 'The Gitlab Visual Review feedback bot'
-          u.name = 'Gitlab Visual Review Bot'
-        end
-      end
 
       def non_ldap
         joins('LEFT JOIN identities ON identities.user_id = users.id')
@@ -137,24 +204,17 @@ module EE
           .find_by(smartcard_identities: { subject: certificate_subject, issuer: certificate_issuer })
       end
 
-      def username_suggestion(base_name)
-        suffix = nil
-        base_name = base_name.parameterize(separator: '_')
-        MAX_USERNAME_SUGGESTION_ATTEMPTS.times do |attempt|
-          username = "#{base_name}#{suffix}"
-          return username unless ::Namespace.find_by_path_or_name(username)
-
-          suffix = attempt + 1
-        end
-
-        ''
-      end
-
       # Limits the users to those who have an identity that belongs to
       # the given SAML Provider
       def limit_to_saml_provider(saml_provider_id)
         if saml_provider_id
-          joins(:identities).where(identities: { saml_provider_id: saml_provider_id })
+          group_id = SamlProvider.select(:group_id).find(saml_provider_id).group_id
+          saml_users = joins(:identities).where(identities: { saml_provider_id: saml_provider_id })
+          service_accounts =
+            service_account.joins(:user_detail).where(user_detail: { provisioned_by_group_id: group_id })
+
+          union = ::Gitlab::SQL::Union.new([saml_users, service_accounts]).to_sql
+          ::User.from("(#{union}) #{::User.table_name}")
         else
           all
         end
@@ -162,10 +222,89 @@ module EE
 
       def billable
         scope = active.without_bots
-        scope = scope.excluding_guests if License.current&.exclude_guests_from_active_count?
+
+        if License.current&.exclude_guests_from_active_count?
+          scope = scope.excluding_guests_and_optionally_requests
+        end
 
         scope
       end
+
+      def non_billable_users_for_billable_management(user_ids)
+        # Billable management is done for Ultimate Licenses, so returning None for other Licenses
+        return ::User.none unless License.current&.exclude_guests_from_active_count?
+
+        scope = active.without_bots
+        billable_user_ids_excluding_lte_guests = ::User.select(:id).where(id: user_ids)
+                                                       .excluding_guests_and_optionally_requests(true)
+        scope.where(id: user_ids).where.not(id: billable_user_ids_excluding_lte_guests)
+      end
+
+      def user_cap_reached?
+        return false unless user_cap_max.present?
+
+        billable.limit(user_cap_max + 1).count >= user_cap_max
+      end
+
+      def user_cap_max
+        ::Gitlab::CurrentSettings.new_user_signups_cap
+      end
+
+      override :random_password
+      def random_password
+        1000.times do
+          password = super
+          next unless complexity_matched? password
+
+          return password
+        end
+      end
+
+      # override
+      def use_separate_indices?
+        true
+      end
+    end
+
+    def should_use_security_policy_bot_avatar?
+      security_policy_bot?
+    end
+
+    def security_policy_bot_static_avatar_path(size = nil)
+      if Avatarable::USER_AVATAR_SIZES.include?(size)
+        avatar_image = ActionController::Base.helpers.image_path("bot_avatars/security-bot_#{size}.png")
+        return ::Gitlab::Utils.append_path(Settings.gitlab.base_url, avatar_image)
+      end
+
+      ::Gitlab::Utils.append_path(Settings.gitlab.base_url, ActionController::Base.helpers.image_path('bot_avatars/security-bot.png'))
+    end
+
+    override :toggle_star
+    def toggle_star(project)
+      super
+      project.maintain_elasticsearch_update if self.active? && project.maintaining_elasticsearch?
+    end
+
+    def expired_sso_session_saml_providers
+      group_saml_providers.id_not_in(active_sso_sessions_saml_provider_ids)
+    end
+
+    def active_sso_sessions_saml_provider_ids
+      ::Gitlab::Auth::GroupSaml::SsoState.active_saml_sessions.keys
+    end
+
+    def pending_billable_invitations
+      if ::License.current.exclude_guests_from_active_count?
+        pending_invitations.where('access_level > ?', ::Gitlab::Access::GUEST)
+      else
+        pending_invitations
+      end
+    end
+
+    def external?
+      return true if security_policy_bot?
+
+      read_attribute(:external)
     end
 
     def cannot_be_admin_and_auditor
@@ -194,14 +333,14 @@ module EE
 
     def access_level=(new_level)
       new_level = new_level.to_s
-      return unless %w(admin auditor regular).include?(new_level)
+      return unless %w[admin auditor regular].include?(new_level)
 
       self.admin = (new_level == 'admin')
       self.auditor = (new_level == 'auditor')
     end
 
-    def email_opted_in_source
-      email_opted_in_source_id == EMAIL_OPT_IN_SOURCE_ID_GITLAB_COM ? 'GitLab.com' : ''
+    def email_domain
+      Mail::Address.new(email).domain
     end
 
     def available_custom_project_templates(search: nil, subgroup_id: nil, project_id: nil)
@@ -210,16 +349,58 @@ module EE
         .execute
     end
 
-    def available_subgroups_with_custom_project_templates(group_id = nil)
-      found_groups = GroupsWithTemplatesFinder.new(group_id).execute
+    def use_elasticsearch?
+      ::Gitlab::CurrentSettings.elasticsearch_search?
+    end
 
-      GroupsFinder.new(self, min_access_level: ::Gitlab::Access::DEVELOPER)
-        .execute
-        .where(id: found_groups.select(:custom_project_templates_group_id))
-        .preload(:projects)
-        .joins(:projects)
-        .reorder(nil)
-        .distinct
+    override :maintaining_elasticsearch?
+    def maintaining_elasticsearch?
+      ::Gitlab::CurrentSettings.elasticsearch_indexing?
+    end
+
+    # override
+    def maintain_elasticsearch_update
+      super if update_elasticsearch?
+    end
+
+    def update_elasticsearch?
+      changed_fields = previous_changes.keys
+      changed_fields && (changed_fields & ELASTICSEARCH_TRACKED_FIELDS).any?
+    end
+
+    def search_membership_ancestry
+      members.flat_map do |member|
+        member.source&.elastic_namespace_ancestry
+      end
+    end
+
+    def available_subgroups_with_custom_project_templates(group_id = nil)
+      found_groups = GroupsWithTemplatesFinder.new(self, group_id).execute
+
+      if ::Feature.enabled?(:project_templates_without_min_access, self)
+        params = {
+          filter_group_ids: found_groups.select(:custom_project_templates_group_id)
+        }
+
+        ::GroupsFinder.new(self, params)
+          .execute
+          .preload(:projects)
+          .joins(:projects)
+          .reorder(nil)
+          .distinct
+      else
+        params = {
+          min_access_level: ::Gitlab::Access::DEVELOPER
+        }
+
+        ::GroupsFinder.new(self, params)
+          .execute
+          .where(id: found_groups.select(:custom_project_templates_group_id))
+          .preload(:projects)
+          .joins(:projects)
+          .reorder(nil)
+          .distinct
+      end
     end
 
     def roadmap_layout
@@ -235,19 +416,28 @@ module EE
     def owns_group_without_trial?
       owned_groups
         .include_gitlab_subscription
-        .where(parent_id: nil)
+        .top_level
         .where(gitlab_subscriptions: { trial_ends_on: nil })
         .any?
     end
 
     # Returns true if the user is a Reporter or higher on any namespace
+    # that is associated as a Zoekt::EnabledNamespace
+    def has_zoekt_indexed_namespace?
+      zoekt_indexed_namespaces.any?
+    end
+
+    def zoekt_indexed_namespaces
+      ::Search::Zoekt::EnabledNamespace.where(
+        namespace: ::Namespace
+          .from("(#{namespace_union_for_reporter_developer_maintainer_owned}) #{::Namespace.table_name}")
+      )
+    end
+
+    # Returns true if the user is a Reporter or higher on any namespace
     # currently on a paid plan
-    def has_paid_namespace?
-      ::Namespace
-        .from("(#{namespace_union_for_reporter_developer_maintainer_owned}) #{::Namespace.table_name}")
-        .include_gitlab_subscription
-        .where(gitlab_subscriptions: { hosted_plan: ::Plan.where(name: ::Plan::PAID_HOSTED_PLANS) })
-        .any?
+    def belongs_to_paid_namespace?(plans: ::Plan::PAID_HOSTED_PLANS, exclude_trials: false)
+      paid_namespaces(plans: plans, exclude_trials: exclude_trials).any?
     end
 
     # Returns true if the user is an Owner on any namespace currently on
@@ -257,11 +447,12 @@ module EE
         .from("(#{namespace_union_for_owned}) #{::Namespace.table_name}")
         .include_gitlab_subscription
         .where(gitlab_subscriptions: { hosted_plan: ::Plan.where(name: plans) })
+        .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/419988")
         .any?
     end
 
-    def manageable_groups_eligible_for_trial
-      manageable_groups.eligible_for_trial.order(:name)
+    def manageable_namespaces_eligible_for_trial
+      owned_groups.eligible_for_trial.ordered_by_name
     end
 
     override :has_current_license?
@@ -271,18 +462,39 @@ module EE
 
     def using_license_seat?
       active? &&
-      !internal? &&
-      !project_bot? &&
-      has_current_license? &&
-      paid_in_current_license?
+        !internal? &&
+        !project_bot? &&
+        !service_account? &&
+        has_current_license? &&
+        paid_in_current_license?
     end
 
     def using_gitlab_com_seat?(namespace)
       ::Gitlab.com? &&
-      namespace.present? &&
-      active? &&
-      !namespace.root_ancestor.free_plan? &&
-      namespace.root_ancestor.billed_user_ids[:user_ids].include?(self.id)
+        namespace.present? &&
+        active? &&
+        !namespace.root_ancestor.free_plan? &&
+        namespace.root_ancestor.billed_user_ids[:user_ids].include?(self.id)
+    end
+
+    def assigned_to_duo_enterprise?(container)
+      namespace = ::Gitlab::Saas.feature_available?(:gitlab_duo_saas_only) ? container.root_ancestor : nil
+
+      GitlabSubscriptions::AddOnPurchase
+        .for_duo_enterprise
+        .active
+        .by_namespace(namespace)
+        .assigned_to_user(self).exists?
+    end
+
+    def assigned_to_duo_pro?(container)
+      namespace = ::Gitlab::Saas.feature_available?(:gitlab_duo_saas_only) ? container.root_ancestor : nil
+
+      GitlabSubscriptions::AddOnPurchase
+        .for_duo_pro_or_duo_enterprise
+        .active
+        .by_namespace(namespace)
+        .assigned_to_user(self).exists?
     end
 
     def group_sso?(group)
@@ -299,8 +511,16 @@ module EE
       managing_group.present?
     end
 
-    def managed_by?(user)
-      self.group_managed_account? && self.managing_group.owned_by?(user)
+    def managed_by_group?(group)
+      return false unless group
+
+      group.domain_verification_available? && enterprise_user_of_group?(group)
+    end
+
+    def managed_by_user?(user, group: user_detail.enterprise_group)
+      return false unless user && group
+
+      managed_by_group?(group) && group.owned_by?(user)
     end
 
     override :ldap_sync_time
@@ -311,7 +531,7 @@ module EE
     override :allow_password_authentication_for_web?
     def allow_password_authentication_for_web?(*)
       return false if group_managed_account?
-      return false if user_authorized_by_provisioning_group?
+      return false if password_authentication_disabled_by_enterprise_group?
 
       super
     end
@@ -319,55 +539,46 @@ module EE
     override :allow_password_authentication_for_git?
     def allow_password_authentication_for_git?(*)
       return false if group_managed_account?
-      return false if user_authorized_by_provisioning_group?
+      return false if password_authentication_disabled_by_enterprise_group?
 
       super
     end
 
-    override :password_based_login_forbidden?
-    def password_based_login_forbidden?
-      user_authorized_by_provisioning_group? || super
+    def password_authentication_disabled_by_enterprise_group?
+      return false unless enterprise_user?
+      return false unless enterprise_group.saml_provider
+
+      enterprise_group.saml_provider.enabled? && enterprise_group.saml_provider.disable_password_authentication_for_enterprise_users?
     end
 
-    def user_authorized_by_provisioning_group?
-      user_detail.provisioned_by_group? && ::Feature.enabled?(:block_password_auth_for_saml_users, user_detail.provisioned_by_group, type: :ops)
+    def enterprise_user_of_group?(group)
+      enterprise_group_id == group.id
     end
 
-    def authorized_by_provisioning_group?(group)
-      user_authorized_by_provisioning_group? && provisioned_by_group == group
+    def enterprise_user?
+      # NOTE: Double check is added since enterprise_group_id is a lose foreign key and this is a high traffic method
+      # This would make sure that we don't fire a query in most cases on gitlab.com, as we have more normal users than enterprise users.
+      enterprise_group_id.present? && enterprise_group.present?
     end
 
     def gitlab_employee?
-      strong_memoize(:gitlab_employee) do
-        ::Gitlab.com? && gitlab_team_member?
-      end
+      gitlab_team_member?
     end
 
     def gitlab_team_member?
-      strong_memoize(:gitlab_team_member) do
-        ::Gitlab::Com.gitlab_com_group_member?(id) && human?
-      end
+      human? && gitlab_com_member?
     end
 
     def gitlab_service_user?
-      strong_memoize(:gitlab_service_user) do
-        service_user? && ::Gitlab::Com.gitlab_com_group_member?(id)
-      end
+      service_user? && gitlab_com_member?
     end
 
     def gitlab_bot?
-      strong_memoize(:gitlab_bot) do
-        bot? && ::Gitlab::Com.gitlab_com_group_member_id?(id)
-      end
+      bot? && gitlab_com_member?
     end
 
     def security_dashboard
       InstanceSecurityDashboard.new(self)
-    end
-
-    def owns_upgradeable_namespace?
-      !owns_paid_namespace?(plans: [::Plan::GOLD, ::Plan::ULTIMATE]) &&
-        owns_paid_namespace?(plans: [::Plan::BRONZE, ::Plan::SILVER, ::Plan::PREMIUM])
     end
 
     # Returns the groups a user has access to, either through a membership or a project authorization
@@ -376,10 +587,7 @@ module EE
       return super() unless with_minimal_access
 
       ::Group.unscoped do
-        ::Group.from_union([
-          super(),
-          available_minimal_access_groups
-        ])
+        ::Group.from_union([super(), available_minimal_access_groups])
       end
     end
 
@@ -398,78 +606,179 @@ module EE
       !password_automatically_set?
     end
 
-    def has_required_credit_card_to_run_pipelines?(project)
-      has_valid_credit_card? || !requires_credit_card_to_run_pipelines?(project)
+    def activate_based_on_user_cap?
+      !blocked_auto_created_oauth_ldap_user? &&
+        blocked_pending_approval? &&
+        self.class.user_cap_max.present?
     end
 
-    # This is like has_required_credit_card_to_run_pipelines? except that
-    # former checks whether shared runners are enabled, and this method does not.
-    def has_required_credit_card_to_enable_shared_runners?(project)
-      has_valid_credit_card? || !requires_credit_card_to_enable_shared_runners?(project)
+    def blocked_auto_created_oauth_ldap_user?
+      identities.any? && block_auto_created_users?
+    end
+
+    def privatized_by_abuse_automation?
+      # Prevent abuse automation names are expected to be in the format: ghost-:id-:id. Ex: ghost-123-4567
+      # More context: https://gitlab.com/gitlab-org/customers-gitlab-com/-/issues/3871 for more context on the
+      private_profile? && name.match?(/\Aghost-\d+-\d+\z/)
+    end
+
+    def banned_from_namespace?(namespace)
+      # Always load the entire collection to allow preloading and avoiding N+1 queries.
+      namespace_bans.any? { |namespace_ban| namespace_ban.namespace == namespace }
+    end
+
+    def namespace_ban_for(namespace)
+      namespace_bans.find_by!(namespace: namespace)
+    end
+
+    def registration_audit_details
+      {
+        id: id,
+        username: username,
+        name: name,
+        email: email,
+        access_level: access_level
+      }
+    end
+
+    def skip_enterprise_user_email_change_restrictions!
+      @skip_enterprise_user_email_change_restrictions = true # rubocop:disable Gitlab/ModuleWithInstanceVariables
+    end
+
+    def skip_enterprise_user_email_change_restrictions?
+      @skip_enterprise_user_email_change_restrictions
+    end
+
+    def contributed_epic_groups
+      contributed_group_ids = ::Event.select(:group_id)
+        .epic_contributions
+        .where(author_id: self)
+        .created_after(Time.current - 1.year)
+        .distinct
+        .reorder(nil)
+
+      ::Group.where(id: contributed_group_ids).not_aimed_for_deletion
     end
 
     protected
 
+    override :ci_owned_group_runners
+    def ci_owned_group_runners
+      return super unless ::Feature.enabled?(:owned_runners_via_admin_runners, self)
+
+      cte_namespace_ids = ::Gitlab::SQL::CTE.new(
+        :cte_namespace_ids,
+        ::Ci::NamespaceMirror.from_union([
+          ci_namespace_mirrors_for_group_members(::Gitlab::Access::OWNER).select(:namespace_id),
+          ci_namespace_mirrors_permitted_to(:admin_runners).select(:namespace_id)
+        ])
+      )
+
+      ::Ci::Runner
+        .with(cte_namespace_ids.to_arel)
+        .joins(:runner_namespaces)
+        .where('ci_runner_namespaces.namespace_id IN (SELECT namespace_id FROM cte_namespace_ids)')
+    end
+
     override :password_required?
     def password_required?(*)
-      return false if group_managed_account?
+      return false if service_account? || group_managed_account?
 
       super
     end
 
+    # override, from Devise::Confirmable
+    def send_confirmation_instructions
+      super
+
+      ::Gitlab::Audit::Auditor.audit({
+        name: 'email_confirmation_sent',
+        author: self,
+        scope: self,
+        message: "Confirmation instructions sent to: #{unconfirmed_email}",
+        target: self,
+        additional_details: {
+          target_type: "Email",
+          current_email: email,
+          unconfirmed_email: unconfirmed_email
+        }
+      })
+    end
+
     private
 
-    def created_after_credit_card_release_day?(project)
-      created_at >= ::Users::CreditCardValidation::RELEASE_DAY ||
-        ::Feature.enabled?(:ci_require_credit_card_for_old_users, project, default_enabled: :yaml)
+    def ci_namespace_mirrors_permitted_to(permission)
+      ::Ci::NamespaceMirror.by_group_and_descendants(
+        group_members
+          .joins(:member_role)
+          .merge(::MemberRole.permissions_where(permission => true))
+          .pluck('members.source_id') # rubocop: disable Database/AvoidUsingPluckWithoutLimit -- limited to a single user's groups
+      )
     end
 
-    def has_valid_credit_card?
-      credit_card_validated_at.present?
+    def enterprise_user_email_change
+      return if user_detail.enterprise_group.owner_of_email?(email)
+
+      errors.add(:email, _("must be owned by the user's enterprise group"))
     end
 
-    def requires_credit_card_to_run_pipelines?(project)
-      return false unless project.shared_runners_enabled
-
-      requires_credit_card?(project)
+    def gitlab_com_member?
+      ::Gitlab::Com.gitlab_com_group_member?(self)
     end
+    strong_memoize_attr :gitlab_com_member?
 
-    def requires_credit_card_to_enable_shared_runners?(project)
-      requires_credit_card?(project)
-    end
+    def block_auto_created_users?
+      if ldap_user?
+        provider = ldap_identity.provider
 
-    def requires_credit_card?(project)
-      return false unless ::Gitlab.com?
-      return false unless created_after_credit_card_release_day?(project)
+        return false unless provider
+        return false unless ::Gitlab::Auth::Ldap::Config.enabled?
 
-      root_namespace = project.root_namespace
-      if root_namespace.free_plan?
-        ::Feature.enabled?(:ci_require_credit_card_on_free_plan, project, default_enabled: :yaml)
-      elsif root_namespace.trial?
-        ::Feature.enabled?(:ci_require_credit_card_on_trial_plan, project, default_enabled: :yaml)
+        ::Gitlab::Auth::Ldap::Config.new(provider).block_auto_created_users
       else
-        false
+        ::Gitlab.config.omniauth.block_auto_created_users
       end
     end
 
+    def paid_namespaces(plans: ::Plan::PAID_HOSTED_PLANS, exclude_trials: false)
+      paid_hosted_plans = ::Plan::PAID_HOSTED_PLANS & plans
+
+      namespaces_with_plans = ::Namespace
+        .from("(#{namespace_union_for_reporter_developer_maintainer_owned}) #{::Namespace.table_name}")
+        .include_gitlab_subscription
+        .where(gitlab_subscriptions: { hosted_plan: ::Plan.where(name: paid_hosted_plans) })
+        .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/419988")
+
+      if exclude_trials
+        return namespaces_with_plans
+          .where(gitlab_subscriptions: { trial: [nil, false] })
+          .or(namespaces_with_plans.where(gitlab_subscriptions: { trial_ends_on: ..Date.yesterday }))
+          .select(:id)
+      end
+
+      namespaces_with_plans.select(:id)
+    end
+
     def namespace_union_for_owned(select = :id)
-      ::Gitlab::SQL::Union.new([
-        ::Namespace.select(select).where(type: nil, owner: self),
-        owned_groups.select(select).where(parent_id: nil)
-      ]).to_sql
+      ::Gitlab::SQL::Union.new(
+        [
+          ::Namespace.select(select).where(type: ::Namespaces::UserNamespace.sti_name, owner: self),
+          owned_groups.select(select).top_level
+        ]).to_sql
     end
 
     def namespace_union_for_reporter_developer_maintainer_owned(select = :id)
-      ::Gitlab::SQL::Union.new([
-        ::Namespace.select(select).where(type: nil, owner: self),
-        reporter_developer_maintainer_owned_groups.select(select).where(parent_id: nil)
-      ]).to_sql
+      ::Gitlab::SQL::Union.new(
+        [
+          ::Namespace.select(select).where(type: ::Namespaces::UserNamespace.sti_name, owner: self),
+          reporter_developer_maintainer_owned_groups.select(select).top_level
+        ]).to_sql
     end
 
     def paid_in_current_license?
       return true unless License.current.exclude_guests_from_active_count?
 
-      highest_role > ::Gitlab::Access::GUEST
+      highest_role > ::Gitlab::Access::GUEST || elevated_members.any?
     end
 
     def available_minimal_access_groups
@@ -480,11 +789,65 @@ module EE
     end
 
     def perform_user_cap_check
-      return unless ::Gitlab::CurrentSettings.should_apply_user_signup_cap?
+      return unless self.class.user_cap_reached?
+      return if active?
 
       run_after_commit do
         SetUserStatusBasedOnUserCapSettingWorker.perform_async(id)
       end
+    end
+
+    def associate_with_enterprise_group
+      run_after_commit do
+        ::Groups::EnterpriseUsers::AssociateWorker.perform_async(id)
+      end
+    end
+
+    def email_changed_hook
+      run_after_commit do
+        if enterprise_user?
+          ::Groups::EnterpriseUsers::DisassociateWorker.perform_async(id)
+        end
+      end
+    end
+
+    override :should_delay_delete?
+    def should_delay_delete?(*args)
+      super && !belongs_to_paid_namespace?(exclude_trials: true)
+    end
+
+    override :audit_lock_access
+    def audit_lock_access(reason: nil)
+      return if access_locked?
+
+      if !reason && attempts_exceeded?
+        reason = 'excessive failed login attempts'
+      end
+
+      ::Gitlab::Audit::Auditor.audit(
+        name: 'user_access_locked',
+        author: ::Users::Internal.admin_bot,
+        scope: self,
+        target: self,
+        message: ['User access locked', reason].compact.join(' - ')
+      )
+    end
+
+    override :audit_unlock_access
+    def audit_unlock_access(author: self)
+      # We can't use access_locked? because it checks if locked_at <
+      # User.unlock_in.ago. If we use access_locked? and the lock is already
+      # expired the call to unlock_access! when a user tries to login will not
+      # log an audit event as expected
+      return unless locked_at.present?
+
+      ::Gitlab::Audit::Auditor.audit(
+        name: 'user_access_unlocked',
+        author: author,
+        scope: self,
+        target: self,
+        message: 'User access unlocked'
+      )
     end
   end
 end

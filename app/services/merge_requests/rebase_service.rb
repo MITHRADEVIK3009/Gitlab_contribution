@@ -2,9 +2,22 @@
 
 module MergeRequests
   class RebaseService < MergeRequests::BaseService
-    REBASE_ERROR = 'Rebase failed. Please rebase locally'
+    REBASE_ERROR = 'Rebase failed: Rebase locally, resolve all conflicts, then push the branch.'
 
-    attr_reader :merge_request
+    attr_reader :merge_request, :rebase_error
+
+    def validate(merge_request)
+      return error_response(_('Source branch does not exist')) unless
+        merge_request.source_branch_exists?
+
+      return error_response(_('Cannot push to source branch')) unless
+          user_access.can_push_to_branch?(merge_request.source_branch)
+
+      return error_response(_('Source branch is protected from force push')) unless
+          merge_request.permits_force_push?
+
+      ServiceResponse.success
+    end
 
     def execute(merge_request, skip_ci: false)
       @merge_request = merge_request
@@ -13,7 +26,7 @@ module MergeRequests
       if rebase
         success
       else
-        error(REBASE_ERROR)
+        error(rebase_error)
       end
     end
 
@@ -22,11 +35,33 @@ module MergeRequests
 
       true
     rescue StandardError => e
-      log_error(exception: e, message: REBASE_ERROR, save_message_on_model: true)
+      set_rebase_error(e)
+      log_error(exception: e, message: rebase_error, save_message_on_model: true)
 
       false
     ensure
       merge_request.update_column(:rebase_jid, nil)
     end
+
+    private
+
+    def set_rebase_error(exception)
+      @rebase_error =
+        if exception.is_a?(Gitlab::Git::PreReceiveError)
+          "The rebase pre-receive hook failed: #{exception.message}."
+        else
+          REBASE_ERROR
+        end
+    end
+
+    def user_access
+      Gitlab::UserAccess.new(current_user, container: project)
+    end
+
+    def error_response(message)
+      ServiceResponse.error(message: message)
+    end
   end
 end
+
+::MergeRequests::RebaseService.prepend_mod

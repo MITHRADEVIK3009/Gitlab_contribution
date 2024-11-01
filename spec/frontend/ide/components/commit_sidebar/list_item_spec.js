@@ -1,147 +1,133 @@
-import Vue from 'vue';
+import { mount } from '@vue/test-utils';
+import { GlIcon } from '@gitlab/ui';
+import { nextTick } from 'vue';
 import { trimText } from 'helpers/text_helper';
-import { createComponentWithStore } from 'helpers/vue_mount_component_helper';
-import listItem from '~/ide/components/commit_sidebar/list_item.vue';
+import waitForPromises from 'helpers/wait_for_promises';
+import ListItem from '~/ide/components/commit_sidebar/list_item.vue';
 import { createRouter } from '~/ide/ide_router';
 import { createStore } from '~/ide/stores';
 import { file } from '../../helpers';
 
 describe('Multi-file editor commit sidebar list item', () => {
-  let vm;
-  let f;
+  let wrapper;
+  let testFile;
   let findPathEl;
   let store;
   let router;
 
   beforeEach(() => {
     store = createStore();
+    jest.spyOn(store, 'dispatch');
+
     router = createRouter(store);
 
-    const Component = Vue.extend(listItem);
+    testFile = file('test-file');
+    testFile.prevName = '';
 
-    f = file('test-file');
+    store.state.entries[testFile.path] = testFile;
 
-    store.state.entries[f.path] = f;
+    wrapper = mount(ListItem, {
+      store,
+      propsData: {
+        file: testFile,
+        activeFileKey: `staged-${testFile.key}`,
+      },
+    });
 
-    vm = createComponentWithStore(Component, store, {
-      file: f,
-      activeFileKey: `staged-${f.key}`,
-    }).$mount();
-
-    findPathEl = vm.$el.querySelector('.multi-file-commit-list-path');
+    findPathEl = wrapper.find('.multi-file-commit-list-path');
   });
 
-  afterEach(() => {
-    vm.$destroy();
-  });
-
-  const findPathText = () => trimText(findPathEl.textContent);
+  const findPathText = () => trimText(findPathEl.text());
 
   it('renders file path', () => {
-    expect(findPathText()).toContain(f.path);
+    expect(findPathText()).toContain(testFile.path);
   });
 
-  it('correctly renders renamed entries', (done) => {
-    Vue.set(vm.file, 'prevName', 'Old name');
+  it('correctly renders renamed entries', async () => {
+    testFile.prevName = 'Old name';
+    await nextTick();
 
-    vm.$nextTick()
-      .then(() => {
-        expect(findPathText()).toEqual(`Old name → ${f.name}`);
-      })
-      .then(done)
-      .catch(done.fail);
+    expect(findPathText()).toEqual(`Old name → ${testFile.name}`);
   });
 
-  it('correctly renders entry, the name of which did not change after rename (as within a folder)', (done) => {
-    Vue.set(vm.file, 'prevName', f.name);
+  it('correctly renders entry, the name of which did not change after rename (as within a folder)', async () => {
+    testFile.prevName = testFile.name;
+    await nextTick();
 
-    vm.$nextTick()
-      .then(() => {
-        expect(findPathText()).toEqual(f.name);
-      })
-      .then(done)
-      .catch(done.fail);
+    expect(findPathText()).toEqual(testFile.name);
   });
 
-  it('opens a closed file in the editor when clicking the file path', (done) => {
-    jest.spyOn(vm, 'openPendingTab');
+  it('opens a closed file in the editor when clicking the file path', async () => {
     jest.spyOn(router, 'push').mockImplementation(() => {});
 
-    findPathEl.click();
+    await findPathEl.trigger('click');
 
-    setImmediate(() => {
-      expect(vm.openPendingTab).toHaveBeenCalled();
-      expect(router.push).toHaveBeenCalled();
-
-      done();
-    });
+    expect(store.dispatch).toHaveBeenCalledWith('openPendingTab', expect.anything());
+    expect(router.push).toHaveBeenCalled();
   });
 
-  it('calls updateViewer with diff when clicking file', (done) => {
-    jest.spyOn(vm, 'openFileInEditor');
-    jest.spyOn(vm, 'updateViewer');
+  it('calls updateViewer with diff when clicking file', async () => {
     jest.spyOn(router, 'push').mockImplementation(() => {});
 
-    findPathEl.click();
+    await findPathEl.trigger('click');
+    await waitForPromises();
 
-    setImmediate(() => {
-      expect(vm.updateViewer).toHaveBeenCalledWith('diff');
+    expect(store.dispatch).toHaveBeenCalledWith('updateViewer', 'diff');
+  });
 
-      done();
+  describe('icon name', () => {
+    const getIconName = () => wrapper.findComponent(GlIcon).props('name');
+
+    it('is modified when not a tempFile', () => {
+      expect(getIconName()).toBe('file-modified');
+    });
+
+    it('is addition when is a tempFile', async () => {
+      testFile.tempFile = true;
+      await nextTick();
+
+      expect(getIconName()).toBe('file-addition');
+    });
+
+    it('is deletion when is deleted', async () => {
+      testFile.deleted = true;
+      await nextTick();
+
+      expect(getIconName()).toBe('file-deletion');
     });
   });
 
-  describe('computed', () => {
-    describe('iconName', () => {
-      it('returns modified when not a tempFile', () => {
-        expect(vm.iconName).toBe('file-modified');
-      });
+  describe('icon class', () => {
+    const getIconClass = () => wrapper.findComponent(GlIcon).classes();
 
-      it('returns addition when not a tempFile', () => {
-        f.tempFile = true;
-
-        expect(vm.iconName).toBe('file-addition');
-      });
-
-      it('returns deletion', () => {
-        f.deleted = true;
-
-        expect(vm.iconName).toBe('file-deletion');
-      });
+    it('is modified when not a tempFile', () => {
+      expect(getIconClass()).toContain('ide-file-modified');
     });
 
-    describe('iconClass', () => {
-      it('returns modified when not a tempFile', () => {
-        expect(vm.iconClass).toContain('ide-file-modified');
-      });
+    it('is addition when is a tempFile', async () => {
+      testFile.tempFile = true;
+      await nextTick();
 
-      it('returns addition when not a tempFile', () => {
-        f.tempFile = true;
+      expect(getIconClass()).toContain('ide-file-addition');
+    });
 
-        expect(vm.iconClass).toContain('ide-file-addition');
-      });
+    it('returns deletion when is deleted', async () => {
+      testFile.deleted = true;
+      await nextTick();
 
-      it('returns deletion', () => {
-        f.deleted = true;
-
-        expect(vm.iconClass).toContain('ide-file-deletion');
-      });
+      expect(getIconClass()).toContain('ide-file-deletion');
     });
   });
 
   describe('is active', () => {
     it('does not add active class when dont keys match', () => {
-      expect(vm.$el.querySelector('.is-active')).toBe(null);
+      expect(wrapper.find('.is-active').exists()).toBe(false);
     });
 
-    it('adds active class when keys match', (done) => {
-      vm.keyPrefix = 'staged';
+    it('adds active class when keys match', async () => {
+      await wrapper.setProps({ keyPrefix: 'staged' });
 
-      vm.$nextTick(() => {
-        expect(vm.$el.querySelector('.is-active')).not.toBe(null);
-
-        done();
-      });
+      expect(wrapper.find('.is-active').exists()).toBe(true);
     });
   });
 });

@@ -4,19 +4,71 @@ require 'spec_helper'
 
 RSpec.describe ApplicationHelper do
   include EE::GeoHelpers
+  include Devise::Test::ControllerHelpers
 
   describe '#read_only_message', :geo do
-    let(:default_maintenance_mode_message) { 'This GitLab instance is undergoing maintenance and is operating in read-only mode.' }
+    let(:default_maintenance_mode_message) { 'GitLab is undergoing maintenance' }
 
     context 'when not in a Geo secondary' do
-      it 'returns a fallback message if database is readonly' do
-        expect(Gitlab::Database).to receive(:read_only?) { true }
+      it 'returns a fallback message if database is readonly', :aggregate_failures do
+        expect(Gitlab::Database).to receive(:read_only?).and_return(true)
 
-        expect(helper.read_only_message).to match('You are on a read-only GitLab instance')
+        expect(helper.read_only_message).to match('You are on a read-only GitLab instance.')
       end
 
       it 'returns nil when database is not read_only' do
         expect(helper.read_only_message).to be_nil
+      end
+
+      context 'maintenance mode' do
+        context 'enabled' do
+          before do
+            stub_maintenance_mode_setting(true)
+          end
+
+          it 'returns default message' do
+            expect(helper.read_only_message).to match(default_maintenance_mode_message)
+          end
+
+          context 'with user set custom maintenance mode message' do
+            before do
+              stub_application_setting(maintenance_mode_message: custom_message)
+            end
+
+            let(:custom_message) { 'Maintenance window ends at 00:00.' }
+
+            it 'returns the custom message' do
+              expect(helper.read_only_message).to match(/#{custom_message}/)
+            end
+
+            context 'with XSS injection' do
+              let(:custom_message) { 'Hi <script>alert("XSS")</script>' }
+
+              it 'sanitizes the custom message' do
+                expect(helper.read_only_message).to match(/Hi alert/)
+                expect(helper.read_only_message).not_to match(/script/)
+              end
+            end
+          end
+        end
+
+        context 'disabled' do
+          before do
+            stub_maintenance_mode_setting(false)
+          end
+
+          it 'returns nil' do
+            expect(helper.read_only_message).to be_nil
+          end
+        end
+      end
+    end
+
+    context 'when in a Geo Secondary' do
+      let_it_be(:geo_primary) { create(:geo_node, :primary) }
+
+      before do
+        stub_current_geo_node(create(:geo_node))
       end
 
       context 'maintenance mode' do
@@ -35,35 +87,42 @@ RSpec.describe ApplicationHelper do
 
             expect(helper.read_only_message).to match(/#{custom_message}/)
           end
-
-          context 'when database is read-only' do
-            it 'stacks read-only and maintenance mode messages' do
-              expect(Gitlab::Database).to receive(:read_only?).twice { true }
-
-              expect(helper.read_only_message).to match('You are on a read-only GitLab instance')
-              expect(helper.read_only_message).to match(/#{default_maintenance_mode_message}/)
-            end
-          end
         end
 
         context 'disabled' do
-          it 'returns nil' do
+          before do
             stub_maintenance_mode_setting(false)
+          end
 
+          it 'returns nil' do
             expect(helper.read_only_message).to be_nil
           end
         end
       end
     end
+  end
 
-    context 'on a geo secondary' do
-      context 'maintenance mode on' do
-        it 'returns messages for both' do
-          expect(Gitlab::Geo).to receive(:secondary?).twice { true }
-          stub_maintenance_mode_setting(true)
+  describe '#read_only_description', :geo do
+    context 'when not in a Geo secondary' do
+      context 'maintenance mode' do
+        context 'enabled' do
+          before do
+            stub_maintenance_mode_setting(true)
+          end
 
-          expect(helper.read_only_message).to match(/you must visit the primary site/)
-          expect(helper.read_only_message).to match(/#{default_maintenance_mode_message}/)
+          it 'returns read-only message' do
+            expect(helper.read_only_description).to match('You are on a read-only GitLab instance.')
+          end
+        end
+
+        context 'disabled' do
+          before do
+            stub_maintenance_mode_setting(false)
+          end
+
+          it 'returns nil' do
+            expect(helper.read_only_description).to be_nil
+          end
         end
       end
     end
@@ -75,71 +134,129 @@ RSpec.describe ApplicationHelper do
         stub_current_geo_node(create(:geo_node))
       end
 
-      it 'includes button to visit primary node' do
-        expect(helper.read_only_message).to match(/Go to the primary site/)
-        expect(helper.read_only_message).to include(geo_primary.url)
-      end
+      context 'maintenance mode' do
+        context 'enabled' do
+          before do
+            stub_maintenance_mode_setting(true)
+          end
 
-      it 'returns a read-only Geo message with a link to primary node' do
-        expect(helper.read_only_message).to match(/If you want to make changes, you must visit the primary site./)
-        expect(helper.read_only_message).to include(geo_primary.url)
-      end
-
-      it 'returns a limited actions message when @limited_actions_message is true' do
-        assign(:limited_actions_message, true)
-
-        expect(helper.read_only_message).to match(/You may be able to make a limited amount of changes or perform a limited amount of actions on this page/)
-        expect(helper.read_only_message).to include(geo_primary.url)
-      end
-
-      it 'includes a warning about database lag' do
-        allow_any_instance_of(::Gitlab::Geo::HealthCheck).to receive(:db_replication_lag_seconds).and_return(120)
-
-        expect(helper.read_only_message).to match(/If you want to make changes, you must visit the primary site./)
-        expect(helper.read_only_message).to match(/The database is currently 2 minutes behind the primary node/)
-        expect(helper.read_only_message).to include(geo_primary.url)
-      end
-
-      context 'event lag' do
-        it 'includes a lag warning about a node lag' do
-          event_log = create(:geo_event_log, created_at: 4.minutes.ago)
-          create(:geo_event_log, created_at: 3.minutes.ago)
-          create(:geo_event_log_state, event_id: event_log.id)
-
-          expect(helper.read_only_message).to match(/If you want to make changes, you must visit the primary site./)
-          expect(helper.read_only_message).to match(/The node is currently 3 minutes behind the primary/)
-          expect(helper.read_only_message).to include(geo_primary.url)
+          it 'returns nil' do
+            expect(helper.read_only_description).to be_nil
+          end
         end
 
-        it 'does not include a lag warning because the last event is too fresh' do
-          event_log = create(:geo_event_log, created_at: 3.minutes.ago)
-          create(:geo_event_log)
-          create(:geo_event_log_state, event_id: event_log.id)
+        context 'disabled' do
+          before do
+            stub_maintenance_mode_setting(false)
+          end
 
-          expect(helper.read_only_message).to match(/If you want to make changes, you must visit the primary site./)
-          expect(helper.read_only_message).not_to match(/The node is currently 3 minutes behind the primary/)
-          expect(helper.read_only_message).to include(geo_primary.url)
-        end
-
-        it 'does not include a lag warning because the last event is processed' do
-          event_log = create(:geo_event_log, created_at: 3.minutes.ago)
-          create(:geo_event_log_state, event_id: event_log.id)
-
-          expect(helper.read_only_message).to match(/If you want to make changes, you must visit the primary site./)
-          expect(helper.read_only_message).not_to match(/The node is currently 3 minutes behind the primary/)
-          expect(helper.read_only_message).to include(geo_primary.url)
-        end
-
-        it 'does not include a lag warning because there are no events yet' do
-          expect(helper.read_only_message).to match(/If you want to make changes, you must visit the primary site./)
-          expect(helper.read_only_message).not_to match(/minutes behind the primary/)
-          expect(helper.read_only_message).to include(geo_primary.url)
+          it 'returns nil' do
+            expect(helper.read_only_description).to be_nil
+          end
         end
       end
     end
   end
 
-  describe '#autocomplete_data_sources' do
+  describe '#geo_secondary_read_only_description', :geo do
+    context 'when not in a Geo secondary' do
+      it 'returns nil' do
+        expect(helper.geo_secondary_read_only_description).to be_nil
+      end
+
+      context 'maintenance mode' do
+        context 'enabled' do
+          before do
+            stub_maintenance_mode_setting(true)
+          end
+
+          it 'returns nil' do
+            expect(helper.geo_secondary_read_only_description).to be_nil
+          end
+        end
+
+        context 'disabled' do
+          before do
+            stub_maintenance_mode_setting(false)
+          end
+
+          it 'returns nil' do
+            expect(helper.geo_secondary_read_only_description).to be_nil
+          end
+        end
+      end
+    end
+
+    context 'when in a Geo Secondary' do
+      let_it_be(:geo_primary) { create(:geo_node, :primary) }
+
+      before do
+        stub_current_geo_node(create(:geo_node))
+      end
+
+      it 'returns a read-only Geo message', :aggregate_failures do
+        expect(helper.geo_secondary_read_only_description).to match(/You are on a secondary/)
+        expect(helper.geo_secondary_read_only_description).to match(/If you want to make changes, you must visit the primary site./)
+      end
+
+      it 'returns a limited actions message when @limited_actions_message is true' do
+        assign(:limited_actions_message, true)
+
+        expect(helper.geo_secondary_read_only_description).to match(/You may be able to make a limited amount of changes or perform a limited amount of actions on this page/)
+      end
+
+      it 'includes a warning about database lag', :aggregate_failures do
+        allow_any_instance_of(::Gitlab::Geo::HealthCheck).to receive(:replication_enabled?).and_return(true)
+        allow_any_instance_of(::Gitlab::Geo::HealthCheck).to receive(:db_replication_lag_seconds).and_return(120)
+
+        expect(helper.geo_secondary_read_only_description).to match(/If you want to make changes, you must visit the primary site./)
+        expect(helper.geo_secondary_read_only_description).to match(/The database is currently 2 minutes behind the primary site/)
+      end
+
+      it 'does not include a warning about database lag when replication is disabled', :aggregate_failures do
+        allow_any_instance_of(::Gitlab::Geo::HealthCheck).to receive(:replication_enabled?).and_return(false)
+        allow_any_instance_of(::Gitlab::Geo::HealthCheck).to receive(:db_replication_lag_seconds).and_return(180) # this should be ignored
+
+        expect(helper.geo_secondary_read_only_description).to match(/If you want to make changes, you must visit the primary site./)
+        expect(helper.geo_secondary_read_only_description).not_to match(/The database is currently 3 minutes behind the primary site/)
+      end
+
+      context 'event lag' do
+        it 'includes a lag warning about a node lag', :aggregate_failures do
+          event_log = create(:geo_event_log, created_at: 4.minutes.ago)
+          create(:geo_event_log, created_at: 3.minutes.ago)
+          create(:geo_event_log_state, event_id: event_log.id)
+
+          expect(helper.geo_secondary_read_only_description).to match(/If you want to make changes, you must visit the primary site./)
+          expect(helper.geo_secondary_read_only_description).to match(/The site is currently 3 minutes behind the primary/)
+        end
+
+        it 'does not include a lag warning because the last event is too fresh', :aggregate_failures do
+          event_log = create(:geo_event_log, created_at: 3.minutes.ago)
+          create(:geo_event_log)
+          create(:geo_event_log_state, event_id: event_log.id)
+
+          expect(helper.geo_secondary_read_only_description).to match(/If you want to make changes, you must visit the primary site./)
+          expect(helper.geo_secondary_read_only_description).not_to match(/The site is currently 3 minutes behind the primary/)
+        end
+
+        it 'does not include a lag warning because the last event is processed', :aggregate_failures do
+          event_log = create(:geo_event_log, created_at: 3.minutes.ago)
+          create(:geo_event_log_state, event_id: event_log.id)
+
+          expect(helper.geo_secondary_read_only_description).to match(/If you want to make changes, you must visit the primary site./)
+          expect(helper.geo_secondary_read_only_description).not_to match(/The site is currently 3 minutes behind the primary/)
+        end
+
+        it 'does not include a lag warning because there are no events yet', :aggregate_failures do
+          expect(helper.geo_secondary_read_only_description).to match(/If you want to make changes, you must visit the primary site./)
+          expect(helper.geo_secondary_read_only_description).not_to match(/minutes behind the primary/)
+        end
+      end
+    end
+  end
+
+  describe '#autocomplete_data_sources', feature_category: :team_planning do
     def expect_autocomplete_data_sources(object, noteable_type, source_keys)
       sources = helper.autocomplete_data_sources(object, noteable_type)
       expect(sources.keys).to match_array(source_keys)
@@ -149,54 +266,66 @@ RSpec.describe ApplicationHelper do
     end
 
     context 'group' do
+      let(:autocomplete_data_sources) { [:members, :issues, :mergeRequests, :labels, :commands, :milestones, :epics, :wikis] }
       let(:object) { create(:group) }
       let(:noteable_type) { Epic }
 
-      it 'returns paths for autocomplete_sources_controller' do
-        expect_autocomplete_data_sources(object, noteable_type, [:members, :issues, :mergeRequests, :labels, :epics, :commands, :milestones])
-      end
-
-      context 'when vulnerabilities are enabled' do
+      context 'when licensed features are disabled' do
         before do
-          stub_licensed_features(security_dashboard: true)
+          stub_licensed_features(security_dashboard: false, iterations: false)
         end
 
-        it 'returns paths for autocomplete_sources_controller with vulnerabilities' do
-          expect_autocomplete_data_sources(object, noteable_type, [:members, :issues, :mergeRequests, :labels, :epics, :vulnerabilities, :commands, :milestones])
+        it 'returns paths for autocomplete_sources_controller', :aggregate_failures do
+          expect_autocomplete_data_sources(object, noteable_type, autocomplete_data_sources)
+        end
+      end
+
+      context 'when licensed features are enabled' do
+        before do
+          stub_licensed_features(security_dashboard: true, iterations: true)
+        end
+
+        it 'returns paths for autocomplete_sources_controller including iterations and vulnerabilities', :aggregate_failures do
+          expect_autocomplete_data_sources(object, noteable_type, autocomplete_data_sources + [:iterations, :vulnerabilities])
         end
       end
     end
 
     context 'project' do
+      let(:autocomplete_data_sources) { [:members, :issues, :mergeRequests, :labels, :commands, :milestones, :snippets, :contacts, :wikis] }
       let(:object) { create(:project) }
       let(:noteable_type) { Issue }
 
-      context 'when epics and vulnerabilities are enabled' do
+      context 'when licensed features are enabled' do
         before do
-          stub_licensed_features(epics: true, security_dashboard: true)
+          stub_licensed_features(epics: true, security_dashboard: true, iterations: true)
         end
 
         it 'returns paths for autocomplete_sources_controller for personal projects' do
-          expect_autocomplete_data_sources(object, noteable_type, [:members, :issues, :mergeRequests, :labels, :milestones, :commands, :snippets, :vulnerabilities])
+          expect_autocomplete_data_sources(object, noteable_type, autocomplete_data_sources + [:vulnerabilities])
         end
 
-        it 'returns paths for autocomplete_sources_controller including epics and vulnerabilities for group projects' do
+        it 'returns paths for autocomplete_sources_controller including epics, iterations and vulnerabilities for group projects' do
           object.update!(group: create(:group))
 
-          expect_autocomplete_data_sources(object, noteable_type, [:members, :issues, :mergeRequests, :labels, :milestones, :commands, :snippets, :epics, :vulnerabilities])
+          expect_autocomplete_data_sources(object, noteable_type, autocomplete_data_sources + [:epics, :iterations, :vulnerabilities])
         end
       end
 
-      context 'when epics and vulnerabilities are disabled' do
+      context 'when licensed features are disabled' do
+        before do
+          stub_licensed_features(epics: false, security_dashboard: false, iterations: false)
+        end
+
         it 'returns paths for autocomplete_sources_controller' do
-          expect_autocomplete_data_sources(object, noteable_type, [:members, :issues, :mergeRequests, :labels, :milestones, :commands, :snippets])
+          expect_autocomplete_data_sources(object, noteable_type, autocomplete_data_sources)
         end
       end
     end
   end
 
   context 'when both CE and EE has partials with the same name' do
-    let(:partial) { 'shared/issuable/form/default_templates' }
+    let(:partial) { 'projects/settings/archive' }
     let(:view) { 'projects/merge_requests/show' }
     let(:project) { build_stubbed(:project) }
 
@@ -204,13 +333,13 @@ RSpec.describe ApplicationHelper do
       before do
         helper.instance_variable_set(:@project, project)
 
-        allow(project).to receive(:feature_available?)
+        allow(project).to receive(:marked_for_deletion?)
       end
 
       it 'renders the CE partial' do
         helper.render_ce(partial)
 
-        expect(project).not_to receive(:feature_available?)
+        expect(project).not_to receive(:marked_for_deletion?)
       end
     end
 
@@ -223,7 +352,7 @@ RSpec.describe ApplicationHelper do
         "app/views/#{File.dirname(view)}/#{File.basename(view)}.html.haml"
       end
 
-      it 'finds the CE partial' do
+      it 'finds the CE partial', :aggregate_failures do
         ce_partial = helper.find_ce_template(partial)
 
         expect(ce_partial.short_identifier).to eq(expected_partial_path)
@@ -233,7 +362,7 @@ RSpec.describe ApplicationHelper do
         expect(ee_partial.short_identifier).to eq("ee/#{expected_partial_path}")
       end
 
-      it 'finds the CE view' do
+      it 'finds the CE view', :aggregate_failures do
         ce_view = helper.find_ce_template(view)
 
         expect(ce_view.short_identifier).to eq(expected_view_path)
@@ -242,6 +371,14 @@ RSpec.describe ApplicationHelper do
         ee_view = helper.lookup_context.find(view, [], false)
         expect(ee_view.short_identifier).to eq("ee/#{expected_view_path}")
       end
+    end
+  end
+
+  describe '#add_page_specific_style' do
+    it 'only adds the same style to a page once' do
+      expect(helper).to receive(:stylesheet_link_tag).with('a/path', any_args).once
+
+      2.times { helper.add_page_specific_style('a/path') }
     end
   end
 end

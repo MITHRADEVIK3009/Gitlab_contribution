@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 require 'spec_helper'
 
-RSpec.describe Projects::LfsPointers::LfsDownloadService do
+RSpec.describe Projects::LfsPointers::LfsDownloadService, feature_category: :source_code_management do
   include StubRequests
 
   let_it_be(:project) { create(:project) }
@@ -90,9 +90,25 @@ RSpec.describe Projects::LfsPointers::LfsDownloadService do
 
         expect(File.binread(LfsObject.first.file.file.file)).to eq lfs_content
       end
+
+      it 'streams the download' do
+        expected_options = { headers: anything, stream_body: true }
+
+        expect(Gitlab::HTTP).to receive(:get).with(anything, expected_options)
+
+        subject.execute
+      end
+
+      it 'skips read_total_timeout', :aggregate_failures do
+        stub_const('GitLab::HTTP::DEFAULT_READ_TOTAL_TIMEOUT', 0)
+
+        expect(ProjectCacheWorker).to receive(:perform_async).once
+        expect(Gitlab::Metrics::System).not_to receive(:monotonic_time)
+        expect(subject.execute).to include(status: :success)
+      end
     end
 
-    context 'when file download fails' do
+    context 'when file downloading response code is not success' do
       before do
         allow(Gitlab::HTTP).to receive(:get).and_return(code: 500, 'success?' => false)
       end
@@ -106,11 +122,25 @@ RSpec.describe Projects::LfsPointers::LfsDownloadService do
       end
     end
 
+    context 'when file downloading request timeout few times' do
+      before do
+        allow(Gitlab::HTTP).to receive(:get).and_raise(Net::OpenTimeout)
+      end
+
+      it_behaves_like 'no lfs object is created'
+
+      it 'retries to get LFS object 3 times before raising exception' do
+        subject.execute
+
+        expect(Gitlab::HTTP).to have_received(:get).exactly(3).times
+      end
+    end
+
     context 'when file download returns a redirect' do
       let(:redirect_link) { 'http://external-link' }
 
       before do
-        stub_full_request(download_link).to_return(status: 301, body: 'You are being redirected', headers: { 'Location' => redirect_link } )
+        stub_full_request(download_link).to_return(status: 301, body: 'You are being redirected', headers: { 'Location' => redirect_link })
         stub_full_request(redirect_link).to_return(body: lfs_content)
       end
 
@@ -234,7 +264,7 @@ RSpec.describe Projects::LfsPointers::LfsDownloadService do
       end
 
       context 'that is not blocked' do
-        let(:redirect_link) { "http://example.com/"}
+        let(:redirect_link) { "http://example.com/" }
 
         before do
           stub_full_request(download_link).to_return(status: 301, headers: { 'Location' => redirect_link })
@@ -272,16 +302,10 @@ RSpec.describe Projects::LfsPointers::LfsDownloadService do
       context 'and first fragments are the same' do
         let(:lfs_content) { existing_lfs_object.file.read }
 
-        context 'when lfs_link_existing_object feature flag disabled' do
-          before do
-            stub_feature_flags(lfs_link_existing_object: false)
-          end
+        it 'calls link_existing_lfs_object!' do
+          expect(subject).to receive(:link_existing_lfs_object!)
 
-          it 'does not call link_existing_lfs_object!' do
-            expect(subject).not_to receive(:link_existing_lfs_object!)
-
-            subject.execute
-          end
+          subject.execute
         end
 
         it 'returns success' do

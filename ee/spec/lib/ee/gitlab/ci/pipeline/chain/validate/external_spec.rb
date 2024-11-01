@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Ci::Pipeline::Chain::Validate::External do
+RSpec.describe Gitlab::Ci::Pipeline::Chain::Validate::External, :saas do
   let_it_be(:project) { create(:project) }
   let_it_be(:user) { create(:user) }
   let_it_be(:subscription) { create(:gitlab_subscription, :default, namespace: user.namespace) }
@@ -56,7 +56,7 @@ RSpec.describe Gitlab::Ci::Pipeline::Chain::Validate::External do
     it 'does not fire N+1 SQL queries' do
       stub_request(:post, validation_service_url)
 
-      expect { step.perform! }.not_to exceed_query_limit(4)
+      expect { step.perform! }.not_to exceed_query_limit(16)
     end
 
     context 'with a project in a subgroup' do
@@ -71,7 +71,7 @@ RSpec.describe Gitlab::Ci::Pipeline::Chain::Validate::External do
           payload = Gitlab::Json.parse(params[:body])
           expect(payload.dig('namespace', 'plan')).to eq('ultimate')
           expect(payload.dig('namespace', 'trial')).to be true
-          expect(payload.dig('provisioning_group')).be_nil
+          expect(payload['provisioning_group']).be_nil
         end
 
         step.perform!

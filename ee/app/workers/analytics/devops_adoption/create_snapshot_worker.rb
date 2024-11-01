@@ -6,13 +6,12 @@ module Analytics
     class CreateSnapshotWorker
       include ApplicationWorker
 
-      data_consistency :always
+      data_consistency :sticky
 
       sidekiq_options retry: 3
 
       feature_category :devops_reports
       idempotent!
-      tags :exclude_from_kubernetes
 
       def perform(enabled_namespace_id)
         enabled_namespace = EnabledNamespace.find(enabled_namespace_id)

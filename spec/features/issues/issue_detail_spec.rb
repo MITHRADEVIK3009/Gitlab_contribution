@@ -2,9 +2,10 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Issue Detail', :js do
+RSpec.describe 'Issue Detail', :js, feature_category: :team_planning do
+  let_it_be_with_refind(:project) { create(:project, :public) }
+
   let(:user)     { create(:user) }
-  let(:project)  { create(:project, :public) }
   let(:issue)    { create(:issue, project: project, author: user) }
   let(:incident) { create(:incident, project: project, author: user) }
 
@@ -16,7 +17,7 @@ RSpec.describe 'Issue Detail', :js do
 
     it 'shows the issue' do
       page.within('.issuable-details') do
-        expect(find('h2')).to have_content(issue.title)
+        expect(find('h1')).to have_content(issue.title)
       end
     end
   end
@@ -29,6 +30,45 @@ RSpec.describe 'Issue Detail', :js do
 
     it 'does not show design management' do
       expect(page).not_to have_selector('.js-design-management')
+    end
+  end
+
+  context 'when issue description has emojis' do
+    let(:issue) { create(:issue, project: project, author: user, description: 'hello world :100:') }
+
+    before do
+      sign_in(user)
+      visit project_issue_path(project, issue)
+    end
+
+    it 'renders gl-emoji tag' do
+      page.within('.description') do
+        expect(page).to have_selector('gl-emoji', count: 1)
+      end
+    end
+  end
+
+  context 'when issue description has task list items' do
+    before do
+      description = '- [ ] I am a task
+
+| Table |
+|-------|
+| <ul><li>[ ] I am inside a table</li><ul> |'
+      issue.update!(description: description)
+
+      sign_in(user)
+      visit project_issue_path(project, issue)
+    end
+
+    it 'shows task actions ellipsis button when hovering over the task list item, but not within a table', :aggregate_failures do
+      find('li', text: 'I am a task').hover
+
+      expect(page).to have_button 'Task actions'
+
+      find('li', text: 'I am inside a table').hover
+
+      expect(page).not_to have_button 'Task actions'
     end
   end
 
@@ -52,8 +92,12 @@ RSpec.describe 'Issue Detail', :js do
   end
 
   context 'when edited by a user who is later deleted' do
+    let(:user_to_be_deleted)     { create(:user) }
+
     before do
-      sign_in(user)
+      project.add_developer(user_to_be_deleted)
+
+      sign_in(user_to_be_deleted)
       visit project_issue_path(project, issue)
       wait_for_requests
 
@@ -62,53 +106,86 @@ RSpec.describe 'Issue Detail', :js do
       click_button 'Save changes'
       wait_for_requests
 
-      Users::DestroyService.new(user).execute(user)
+      visit_blank_page # Prevent CSRF errors from AJAX requests when we are switching users
+      Users::DestroyService.new(user_to_be_deleted).execute(user_to_be_deleted)
 
+      sign_in(user)
       visit project_issue_path(project, issue)
     end
 
     it 'shows the issue' do
       page.within('.issuable-details') do
-        expect(find('h2')).to have_content(issue.reload.title)
+        expect(find('h1')).to have_content(issue.reload.title)
       end
     end
   end
 
   describe 'user updates `issue_type` via the issue type dropdown' do
-    context 'when an issue `issue_type` is edited by a signed in user' do
+    let_it_be(:reporter) { create(:user) }
+
+    before_all do
+      project.add_reporter(reporter)
+    end
+
+    describe 'when an issue `issue_type` is edited' do
       before do
         sign_in(user)
-
         visit project_issue_path(project, issue)
         wait_for_requests
       end
 
-      it 'routes the user to the incident details page when the `issue_type` is set to incident' do
-        open_issue_edit_form
+      context 'by non-member author' do
+        it 'cannot see Incident option' do
+          open_issue_edit_form
 
-        page.within('[data-testid="issuable-form"]') do
-          update_type_select('Issue', 'Incident')
+          within_testid('issuable-form') do
+            expect(page).to have_content('Issue')
+            expect(page).not_to have_content('Incident')
+          end
+        end
+      end
 
-          expect(page).to have_current_path(project_issues_incident_path(project, issue))
+      context 'by reporter' do
+        let(:user) { reporter }
+
+        it 'routes the user to the incident details page when the `issue_type` is set to incident' do
+          open_issue_edit_form
+
+          within_testid('issuable-form') do
+            update_type_select('Issue', 'Incident')
+
+            expect(page).to have_current_path(incident_project_issues_path(project, issue))
+          end
         end
       end
     end
 
-    context 'when an incident `issue_type` is edited by a signed in user' do
+    describe 'when an incident `issue_type` is edited' do
       before do
         sign_in(user)
-
         visit project_issue_path(project, incident)
         wait_for_requests
       end
 
-      it 'routes the user to the issue details page when the `issue_type` is set to issue' do
-        open_issue_edit_form
+      context 'by non-member author' do
+        it 'cannot edit issuable' do
+          page.within('.content') do
+            expect(page).to have_no_button('Edit title and description')
+          end
+        end
+      end
 
-        page.within('[data-testid="issuable-form"]') do
-          update_type_select('Incident', 'Issue')
+      context 'by reporter' do
+        let(:user) { reporter }
 
-          expect(page).to have_current_path(project_issue_path(project, incident))
+        it 'routes the user to the issue details page when the `issue_type` is set to issue' do
+          open_issue_edit_form
+
+          within_testid('issuable-form') do
+            update_type_select('Incident', 'Issue')
+
+            expect(page).to have_current_path(project_issue_path(project, incident))
+          end
         end
       end
     end
@@ -116,7 +193,7 @@ RSpec.describe 'Issue Detail', :js do
 
   def update_type_select(from, to)
     click_button from
-    click_button to
+    find_by_testid('issue-type-list-item', text: to).click
     click_button 'Save changes'
 
     wait_for_requests

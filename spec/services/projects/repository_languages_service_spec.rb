@@ -2,8 +2,8 @@
 
 require 'spec_helper'
 
-RSpec.describe Projects::RepositoryLanguagesService do
-  let(:service) { described_class.new(project, project.owner) }
+RSpec.describe Projects::RepositoryLanguagesService, feature_category: :source_code_management do
+  let(:service) { described_class.new(project, project.first_owner) }
 
   context 'when detected_repository_languages flag is set' do
     let(:project) { create(:project) }

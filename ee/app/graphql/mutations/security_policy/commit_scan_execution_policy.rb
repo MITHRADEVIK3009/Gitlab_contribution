@@ -3,52 +3,68 @@
 module Mutations
   module SecurityPolicy
     class CommitScanExecutionPolicy < BaseMutation
-      include FindsProject
-
       graphql_name 'ScanExecutionPolicyCommit'
+      description 'Commits the `policy_yaml` content to the assigned security policy project for the given project (`full_path`)'
 
-      authorize :security_orchestration_policies
+      include FindsProjectOrGroupForSecurityPolicies
 
-      argument :project_path, GraphQL::ID_TYPE,
-               required: true,
-               description: 'Full path of the project.'
+      authorize :modify_security_policy
 
-      argument :policy_yaml, GraphQL::STRING_TYPE,
-               required: true,
-               description: 'YAML snippet of the policy.'
+      argument :full_path, GraphQL::Types::String,
+        required: false,
+        description: 'Full path of the project.'
+
+      argument :project_path, GraphQL::Types::ID,
+        required: false,
+        deprecated: { reason: 'Use `fullPath`', milestone: '14.10' },
+        description: 'Full path of the project.'
+
+      argument :policy_yaml, GraphQL::Types::String,
+        required: true,
+        description: 'YAML snippet of the policy.'
 
       argument :operation_mode,
-               Types::MutationOperationModeEnum,
-               required: true,
-               description: 'Changes the operation mode.'
+        Types::MutationOperationModeEnum,
+        required: true,
+        description: 'Changes the operation mode.'
+
+      argument :name, GraphQL::Types::String,
+        required: true,
+        description: 'Name of the policy. If the name is null, the `name` field from `policy_yaml` is used.'
 
       field :branch,
-            GraphQL::STRING_TYPE,
-            null: true,
-            description: 'Name of the branch to which the policy changes are committed.'
+        GraphQL::Types::String,
+        null: true,
+        description: 'Name of the branch to which the policy changes are committed.'
+
+      field :validation_errors,
+        [Types::SecurityPolicyValidationError],
+        null: true,
+        description: 'Validation errors encountered during execution of the mutation.'
 
       def resolve(args)
-        project = authorized_find!(args[:project_path])
-        raise Gitlab::Graphql::Errors::ResourceNotAvailable, 'Feature disabled' unless allowed?(project)
+        project_or_group = authorized_find!(**args)
 
-        result = commit_policy(project, args[:policy_yaml], args[:operation_mode])
+        result = commit_policy(project_or_group, args)
         error_message = result[:status] == :error ? result[:message] : nil
+        error_details = result[:status] == :error ? result[:details] : nil
 
         {
           branch: result[:branch],
-          errors: [error_message].compact
+          errors: [error_message, *error_details].compact,
+          validation_errors: result[:validation_errors] || []
         }
       end
 
       private
 
-      def allowed?(project)
-        Feature.enabled?(:security_orchestration_policies_configuration, project)
-      end
-
-      def commit_policy(project, policy_yaml, operation_mode)
+      def commit_policy(project_or_group, args)
         ::Security::SecurityOrchestrationPolicies::PolicyCommitService
-          .new(project: project, current_user: current_user, params: { policy_yaml: policy_yaml, operation: Types::MutationOperationModeEnum.enum.key(operation_mode).to_sym })
+          .new(container: project_or_group, current_user: current_user, params: {
+            name: args[:name],
+            policy_yaml: args[:policy_yaml],
+            operation: Types::MutationOperationModeEnum.enum.key(args[:operation_mode]).to_sym
+          })
           .execute
       end
     end

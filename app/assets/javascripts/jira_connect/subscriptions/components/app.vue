@@ -1,68 +1,95 @@
 <script>
-import { GlAlert, GlButton, GlLink, GlModal, GlModalDirective, GlSprintf } from '@gitlab/ui';
-import { mapState, mapMutations } from 'vuex';
-import { retrieveAlert, getLocation } from '~/jira_connect/subscriptions/utils';
-import { __ } from '~/locale';
+import { GlAlert, GlLink, GlSprintf } from '@gitlab/ui';
+import { isEmpty } from 'lodash';
+// eslint-disable-next-line no-restricted-imports
+import { mapState, mapMutations, mapActions } from 'vuex';
+import { retrieveAlert } from '~/jira_connect/subscriptions/utils';
+import AccessorUtilities from '~/lib/utils/accessor';
+import { I18N_DEFAULT_SIGN_IN_ERROR_MESSAGE } from '../constants';
 import { SET_ALERT } from '../store/mutation_types';
-import GroupsList from './groups_list.vue';
-import SubscriptionsList from './subscriptions_list.vue';
+import SignInPage from '../pages/sign_in/sign_in_page.vue';
+import SubscriptionsPage from '../pages/subscriptions_page.vue';
+import UserLink from './user_link.vue';
+import BrowserSupportAlert from './browser_support_alert.vue';
+import FeedbackBanner from './feedback_banner.vue';
 
 export default {
   name: 'JiraConnectApp',
   components: {
     GlAlert,
-    GlButton,
     GlLink,
-    GlModal,
     GlSprintf,
-    GroupsList,
-    SubscriptionsList,
-  },
-  directives: {
-    GlModalDirective,
+    BrowserSupportAlert,
+    FeedbackBanner,
+    SignInPage,
+    SubscriptionsPage,
+    UserLink,
   },
   inject: {
-    usersPath: {
+    subscriptionsPath: {
       default: '',
     },
-  },
-  data() {
-    return {
-      location: '',
-    };
+    publicKeyStorageEnabled: {
+      default: false,
+    },
   },
   computed: {
-    ...mapState(['alert']),
-    usersPathWithReturnTo() {
-      if (this.location) {
-        return `${this.usersPath}?return_to=${this.location}`;
-      }
-
-      return this.usersPath;
-    },
+    ...mapState(['currentUser']),
+    ...mapState(['alert', 'subscriptions']),
     shouldShowAlert() {
       return Boolean(this.alert?.message);
     },
-  },
-  modal: {
-    cancelProps: {
-      text: __('Cancel'),
+    hasSubscriptions() {
+      return !isEmpty(this.subscriptions);
+    },
+    userSignedIn() {
+      return Boolean(this.currentUser);
+    },
+    /**
+     * Returns false if the GitLab for Jira app doesn't support the user's browser.
+     * Any web API that the GitLab for Jira app depends on should be checked here.
+     */
+    isBrowserSupported() {
+      return AccessorUtilities.canUseCrypto();
+    },
+    gitlabUrl() {
+      return gon.gitlab_url;
+    },
+    gitlabLogo() {
+      return gon.gitlab_logo;
     },
   },
   created() {
     this.setInitialAlert();
-    this.setLocation();
+  },
+  mounted() {
+    this.fetchSubscriptionsOauth();
   },
   methods: {
     ...mapMutations({
       setAlert: SET_ALERT,
     }),
-    async setLocation() {
-      this.location = await getLocation();
+    ...mapActions(['fetchSubscriptions']),
+    /**
+     * Fetch subscriptions from the REST API.
+     */
+    fetchSubscriptionsOauth() {
+      if (!this.userSignedIn) return;
+
+      this.fetchSubscriptions(this.subscriptionsPath);
     },
     setInitialAlert() {
       const { linkUrl, title, message, variant } = retrieveAlert() || {};
       this.setAlert({ linkUrl, title, message, variant });
+    },
+    onSignInOauth() {
+      this.fetchSubscriptionsOauth();
+    },
+    onSignInError() {
+      this.setAlert({
+        message: I18N_DEFAULT_SIGN_IN_ERROR_MESSAGE,
+        variant: 'danger',
+      });
     },
   },
 };
@@ -70,56 +97,54 @@ export default {
 
 <template>
   <div>
-    <gl-alert
-      v-if="shouldShowAlert"
-      class="gl-mb-7"
-      :variant="alert.variant"
-      :title="alert.title"
-      @dismiss="setAlert"
+    <header
+      class="jira-connect-header gl-flex gl-items-center gl-justify-center gl-border-b-1 gl-border-b-gray-100 gl-bg-white gl-px-5 gl-border-b-solid"
     >
-      <gl-sprintf v-if="alert.linkUrl" :message="alert.message">
-        <template #link="{ content }">
-          <gl-link :href="alert.linkUrl" target="_blank">{{ content }}</gl-link>
-        </template>
-      </gl-sprintf>
+      <gl-link :href="gitlabUrl" target="_blank">
+        <img :src="gitlabLogo" class="gl-h-6" :alt="__('GitLab')" />
+      </gl-link>
+      <user-link v-if="userSignedIn" :user="currentUser" class="gl-fixed gl-right-4" />
+    </header>
 
-      <template v-else>
-        {{ alert.message }}
-      </template>
-    </gl-alert>
-
-    <h2 class="gl-text-center">{{ s__('JiraService|GitLab for Jira Configuration') }}</h2>
-
-    <div class="jira-connect-app-body gl-my-7 gl-px-5 gl-pb-4">
-      <div class="gl-display-flex gl-justify-content-end">
-        <gl-button
-          v-if="usersPath"
-          category="primary"
-          variant="info"
-          class="gl-align-self-center"
-          :href="usersPathWithReturnTo"
-          target="_blank"
-          >{{ s__('Integrations|Sign in to add namespaces') }}</gl-button
-        >
-        <template v-else>
-          <gl-button
-            v-gl-modal-directive="'add-namespace-modal'"
-            category="primary"
-            variant="info"
-            class="gl-align-self-center"
-            >{{ s__('Integrations|Add namespace') }}</gl-button
+    <main class="jira-connect-app gl-mx-auto gl-flex gl-flex-col gl-gap-7 gl-px-5 gl-pb-7 gl-pt-7">
+      <div class="gl-grow">
+        <browser-support-alert v-if="!isBrowserSupported" class="gl-mb-7" />
+        <div v-else data-testid="jira-connect-app">
+          <gl-alert
+            v-if="shouldShowAlert"
+            :variant="alert.variant"
+            :title="alert.title"
+            class="gl-mb-5"
+            data-testid="jira-connect-persisted-alert"
+            @dismiss="setAlert"
           >
-          <gl-modal
-            modal-id="add-namespace-modal"
-            :title="s__('Integrations|Link namespaces')"
-            :action-cancel="$options.modal.cancelProps"
-          >
-            <groups-list />
-          </gl-modal>
-        </template>
+            <gl-sprintf v-if="alert.linkUrl" :message="alert.message">
+              <template #link="{ content }">
+                <gl-link :href="alert.linkUrl" target="_blank">{{ content }}</gl-link>
+              </template>
+            </gl-sprintf>
+
+            <template v-else>
+              {{ alert.message }}
+            </template>
+          </gl-alert>
+
+          <div class="gl-mx-auto gl-mb-7 gl-max-w-limited gl-px-5">
+            <sign-in-page
+              v-show="!userSignedIn"
+              :has-subscriptions="hasSubscriptions"
+              :public-key-storage-enabled="publicKeyStorageEnabled"
+              @sign-in-oauth="onSignInOauth"
+              @error="onSignInError"
+            />
+            <subscriptions-page v-if="userSignedIn" :has-subscriptions="hasSubscriptions" />
+          </div>
+        </div>
       </div>
 
-      <subscriptions-list />
-    </div>
+      <div class="gl-grow-2">
+        <feedback-banner class="gl-mx-auto gl-max-w-80" />
+      </div>
+    </main>
   </div>
 </template>

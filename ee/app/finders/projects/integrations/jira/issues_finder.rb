@@ -4,14 +4,15 @@ module Projects
   module Integrations
     module Jira
       class IssuesFinder
-        IntegrationError = Class.new(StandardError)
-        RequestError = Class.new(StandardError)
+        Error = Class.new(StandardError)
+        IntegrationError = Class.new(Error)
+        RequestError = Class.new(Error)
 
         attr_reader :issues, :total_count, :per_page
 
         class << self
           def valid_params
-            @valid_params ||= %i[page per_page search state status author_username assignee_username]
+            @valid_params ||= %i[page per_page search state status author_username assignee_username project]
             # to permit array params you need to init them to an empty array
             @valid_params << { labels: [], vulnerability_ids: [], issue_ids: [] }
           end
@@ -29,10 +30,17 @@ module Projects
 
           raise IntegrationError, _('Jira service not configured.') unless jira_integration&.active?
 
-          project_key = jira_integration.project_key
-          raise IntegrationError, _('Jira project key is not configured.') if project_key.blank?
+          if params[:vulnerability_ids].present?
+            project_keys = jira_integration.project_key
 
-          fetch_issues(project_key)
+            raise IntegrationError, _('Jira project key is not configured.') if project_keys.blank?
+          else
+            return [] unless project_keys_allowed?
+
+            project_keys = params[:project].presence || jira_integration.project_keys_as_string
+          end
+
+          fetch_issues(project_keys)
         end
 
         private
@@ -40,18 +48,16 @@ module Projects
         attr_reader :project, :jira_integration, :page, :params
 
         # rubocop: disable CodeReuse/ServiceClass
-        def fetch_issues(project_key)
-          jql = ::Jira::JqlBuilderService.new(project_key, params).execute
+        def fetch_issues(project_keys)
+          jql = ::Jira::JqlBuilderService.new(project_keys, params).execute
           response = ::Jira::Requests::Issues::ListService
                        .new(jira_integration, { jql: jql, page: page, per_page: per_page })
                        .execute
 
-          if response.success?
-            @total_count = response.payload[:total_count]
-            @issues = response.payload[:issues]
-          else
-            raise RequestError, response.message
-          end
+          raise RequestError, response.message if response.error?
+
+          @total_count = response.payload[:total_count]
+          @issues = response.payload[:issues]
         end
         # rubocop: enable CodeReuse/ServiceClass
 
@@ -73,6 +79,12 @@ module Projects
         def set_pagination
           @page = (params[:page].presence || 1).to_i
           @per_page = (params[:per_page].presence || ::Jira::Requests::Issues::ListService::PER_PAGE).to_i
+        end
+
+        def project_keys_allowed?
+          return true if jira_integration.project_keys.blank? || params[:project].blank?
+
+          jira_integration.project_keys.include?(params[:project])
         end
       end
     end

@@ -1,24 +1,29 @@
 <script>
-/* eslint-disable @gitlab/vue-require-i18n-strings */
-import { GlTooltipDirective, GlIcon, GlLink } from '@gitlab/ui';
+import {
+  GlDisclosureDropdown,
+  GlTooltipDirective,
+  GlIcon,
+  GlLink,
+  GlSprintf,
+  GlBadge,
+  GlAvatar,
+  GlAvatarLink,
+} from '@gitlab/ui';
 import { isEmpty } from 'lodash';
 import { convertObjectPropsToCamelCase } from '~/lib/utils/common_utils';
 import { __, s__, sprintf } from '~/locale';
-import CiIcon from '~/vue_shared/components/ci_icon.vue';
+import CiIcon from '~/vue_shared/components/ci_icon/ci_icon.vue';
 import CommitComponent from '~/vue_shared/components/commit.vue';
-import TooltipOnTruncate from '~/vue_shared/components/tooltip_on_truncate.vue';
-import UserAvatarLink from '~/vue_shared/components/user_avatar/user_avatar_link.vue';
+import TooltipOnTruncate from '~/vue_shared/components/tooltip_on_truncate/tooltip_on_truncate.vue';
 import timeagoMixin from '~/vue_shared/mixins/timeago';
 import eventHub from '../event_hub';
 import ActionsComponent from './environment_actions.vue';
 import DeleteComponent from './environment_delete.vue';
 import ExternalUrlComponent from './environment_external_url.vue';
-import MonitoringButtonComponent from './environment_monitoring.vue';
 import PinComponent from './environment_pin.vue';
 import RollbackComponent from './environment_rollback.vue';
 import StopComponent from './environment_stop.vue';
 import TerminalButtonComponent from './environment_terminal_button.vue';
-
 /**
  * Environment Item Component
  *
@@ -30,16 +35,19 @@ export default {
     ActionsComponent,
     CommitComponent,
     ExternalUrlComponent,
+    GlDisclosureDropdown,
+    GlBadge,
     GlIcon,
     GlLink,
-    MonitoringButtonComponent,
+    GlSprintf,
     PinComponent,
     DeleteComponent,
     RollbackComponent,
     StopComponent,
     TerminalButtonComponent,
     TooltipOnTruncate,
-    UserAvatarLink,
+    GlAvatar,
+    GlAvatarLink,
     CiIcon,
   },
   directives: {
@@ -48,12 +56,6 @@ export default {
   mixins: [timeagoMixin],
 
   props: {
-    canReadEnvironment: {
-      type: Boolean,
-      required: false,
-      default: false,
-    },
-
     model: {
       type: Object,
       required: true,
@@ -523,8 +525,8 @@ export default {
       return this.model.environment_path || '';
     },
 
-    monitoringUrl() {
-      return this.model.metrics_path || '';
+    terminalPath() {
+      return this.model?.terminal_path ?? '';
     },
 
     autoStopUrl() {
@@ -535,7 +537,6 @@ export default {
       return (
         this.actions.length > 0 ||
         this.externalURL ||
-        this.monitoringUrl ||
         this.canStopEnvironment ||
         this.canDeleteEnvironment ||
         this.canRetry
@@ -549,11 +550,16 @@ export default {
     upcomingDeploymentCellClasses() {
       return [
         this.tableData.upcoming.spacing,
-        { 'gl-display-none gl-md-display-block': !this.upcomingDeployment },
+        { '!gl-hidden md:!gl-block': !this.upcomingDeployment },
       ];
     },
     tableNameSpacingClass() {
       return this.isFolder ? 'section-100' : this.tableData.name.spacing;
+    },
+    hasExtraActions() {
+      return Boolean(
+        this.canRetry || this.canShowAutoStopDate || this.terminalPath || this.canDeleteEnvironment,
+      );
     },
   },
 
@@ -609,13 +615,13 @@ export default {
         :title="model.name"
         class="environment-name table-mobile-content"
       >
-        <a class="qa-environment-link" :href="environmentPath">
+        <a :href="environmentPath">
           <span v-if="model.size === 1">{{ model.name }}</span>
           <span v-else>{{ model.name_without_type }}</span>
         </a>
-        <span v-if="isProtected" class="badge badge-success">
-          {{ s__('Environments|protected') }}
-        </span>
+        <gl-badge v-if="isProtected" variant="success">{{
+          s__('Environments|protected')
+        }}</gl-badge>
       </span>
       <span
         v-else
@@ -631,30 +637,38 @@ export default {
 
         <span> {{ model.folderName }} </span>
 
-        <span class="badge badge-pill"> {{ model.size }} </span>
+        <gl-badge>{{ model.size }}</gl-badge>
       </span>
     </div>
 
     <div
       v-if="!isFolder"
-      class="table-section deployment-column d-none d-md-block"
+      class="table-section deployment-column gl-hidden md:gl-block"
       :class="tableData.deploy.spacing"
       role="gridcell"
-      data-testid="enviornment-deployment-id-cell"
+      data-testid="environment-deployment-id-cell"
     >
-      <span v-if="shouldRenderDeploymentID" class="text-break-word">
+      <span v-if="shouldRenderDeploymentID" class="gl-break-all">
         {{ deploymentInternalId }}
       </span>
 
-      <span v-if="!isFolder && deploymentHasUser" class="text-break-word">
-        by
-        <user-avatar-link
-          :link-href="deploymentUser.web_url"
-          :img-src="deploymentUser.avatar_url"
-          :img-alt="userImageAltDescription"
-          :tooltip-text="deploymentUser.username"
-          class="js-deploy-user-container float-none"
-        />
+      <span
+        v-if="!isFolder && deploymentHasUser"
+        class="gl-inline-flex gl-items-center gl-break-all"
+      >
+        <gl-sprintf :message="s__('Environments|by %{avatar}')">
+          <template #avatar>
+            <gl-avatar-link :href="deploymentUser.web_url" class="gl-ml-2">
+              <gl-avatar
+                :src="deploymentUser.avatar_url"
+                :entity-name="deploymentUser.username"
+                :title="deploymentUser.username"
+                :alt="userImageAltDescription"
+                :size="24"
+              />
+            </gl-avatar-link>
+          </template>
+        </gl-sprintf>
       </span>
 
       <div v-if="showNoDeployments" class="commit-title table-mobile-content">
@@ -664,17 +678,13 @@ export default {
 
     <div
       v-if="!isFolder"
-      class="table-section d-none d-md-block"
+      class="table-section gl-hidden md:gl-block"
       :class="tableData.build.spacing"
       role="gridcell"
       data-testid="environment-build-cell"
     >
-      <a v-if="shouldRenderBuildName" :href="buildPath" class="build-link cgray">
-        <tooltip-on-truncate
-          :title="buildName"
-          truncate-target="child"
-          class="flex-truncate-parent"
-        >
+      <a v-if="shouldRenderBuildName" :href="buildPath" class="build-link gl-text-primary">
+        <tooltip-on-truncate :title="buildName" truncate-target="child" class="gl-flex">
           <span class="flex-truncate-child">
             {{ buildName }}
           </span>
@@ -706,7 +716,7 @@ export default {
         v-if="canShowDeploymentDate"
         v-gl-tooltip
         :title="deployedDate.tooltip"
-        class="environment-created-date-timeago table-mobile-content flex-truncate-parent"
+        class="environment-created-date-timeago table-mobile-content gl-flex"
       >
         <span class="flex-truncate-child">
           {{ deployedDate.formatted }}
@@ -726,10 +736,10 @@ export default {
       </div>
       <div
         v-if="upcomingDeployment"
-        class="gl-w-full gl-display-flex gl-flex-direction-row gl-md-flex-direction-column! gl-justify-content-end"
+        class="gl-flex gl-w-full gl-flex-row gl-justify-end md:!gl-flex-col"
         data-testid="upcoming-deployment-content"
       >
-        <div class="gl-display-flex gl-align-items-center">
+        <div class="gl-flex gl-items-center">
           <span class="gl-mr-2">{{ upcomingDeploymentInternalId }}</span>
           <gl-link
             v-if="upcomingDeployment.deployable"
@@ -738,20 +748,27 @@ export default {
             :title="upcomingDeploymentTooltipText"
             data-testid="upcoming-deployment-status-link"
           >
-            <ci-icon class="gl-mr-2" :status="upcomingDeployment.deployable.status" />
+            <ci-icon :status="upcomingDeployment.deployable.status" class="gl-mr-2" />
           </gl-link>
         </div>
-        <div class="gl-display-flex">
-          <span v-if="upcomingDeployment.user" class="text-break-word">
-            by
-            <user-avatar-link
-              :link-href="upcomingDeployment.user.web_url"
-              :img-src="upcomingDeployment.user.avatar_url"
-              :img-alt="upcomingDeploymentUserImageAltDescription"
-              :tooltip-text="upcomingDeployment.user.username"
-            />
-          </span>
-        </div>
+        <span
+          v-if="upcomingDeployment.user"
+          class="gl-mt-2 gl-inline-flex gl-items-center gl-break-all"
+        >
+          <gl-sprintf :message="s__('Environments|by %{avatar}')">
+            <template #avatar>
+              <gl-avatar-link :href="upcomingDeployment.user.web_url" class="gl-ml-2">
+                <gl-avatar
+                  :src="upcomingDeployment.user.avatar_url"
+                  :alt="upcomingDeploymentUserImageAltDescription"
+                  :entity-name="upcomingDeployment.user.username"
+                  :title="upcomingDeployment.user.username"
+                  :size="24"
+                />
+              </gl-avatar-link>
+            </template>
+          </gl-sprintf>
+        </span>
       </div>
     </div>
 
@@ -763,7 +780,7 @@ export default {
         v-if="canShowAutoStopDate"
         v-gl-tooltip
         :title="autoStopDate.tooltip"
-        class="table-mobile-content flex-truncate-parent"
+        class="table-mobile-content gl-flex"
       >
         <span class="flex-truncate-child js-auto-stop">{{ autoStopDate.formatted }}</span>
       </span>
@@ -776,35 +793,66 @@ export default {
       role="gridcell"
     >
       <div class="btn-group table-action-buttons" role="group">
-        <pin-component v-if="canShowAutoStopDate" :auto-stop-url="autoStopUrl" />
-
         <external-url-component
-          v-if="externalURL && canReadEnvironment"
+          v-if="externalURL"
           :external-url="externalURL"
+          data-track-action="click_button"
+          data-track-label="environment_url"
         />
 
-        <monitoring-button-component
-          v-if="monitoringUrl && canReadEnvironment"
-          :monitoring-url="monitoringUrl"
+        <actions-component
+          v-if="actions.length > 0"
+          :actions="actions"
+          data-track-action="click_dropdown"
+          data-track-label="environment_actions"
         />
 
-        <actions-component v-if="actions.length > 0" :actions="actions" />
-
-        <terminal-button-component
-          v-if="model && model.terminal_path"
-          :terminal-path="model.terminal_path"
-        />
-
-        <rollback-component
-          v-if="canRetry"
+        <stop-component
+          v-if="canStopEnvironment"
           :environment="model"
-          :is-last-deployment="isLastDeployment"
-          :retry-url="retryUrl"
+          class="gl-z-2"
+          data-track-action="click_button"
+          data-track-label="environment_stop"
         />
 
-        <stop-component v-if="canStopEnvironment" :environment="model" />
+        <gl-disclosure-dropdown
+          text-sr-only
+          no-caret
+          icon="ellipsis_v"
+          category="secondary"
+          placement="bottom-end"
+          :toggle-text="__('More actions')"
+        >
+          <rollback-component
+            v-if="canRetry"
+            :environment="model"
+            :is-last-deployment="isLastDeployment"
+            :retry-url="retryUrl"
+            data-track-action="click_button"
+            data-track-label="environment_rollback"
+          />
 
-        <delete-component v-if="canDeleteEnvironment" :environment="model" />
+          <pin-component
+            v-if="canShowAutoStopDate"
+            :auto-stop-url="autoStopUrl"
+            data-track-action="click_button"
+            data-track-label="environment_pin"
+          />
+
+          <terminal-button-component
+            v-if="terminalPath"
+            :terminal-path="terminalPath"
+            data-track-action="click_button"
+            data-track-label="environment_terminal"
+          />
+
+          <delete-component
+            v-if="canDeleteEnvironment"
+            :environment="model"
+            data-track-action="click_button"
+            data-track-label="environment_delete"
+          />
+        </gl-disclosure-dropdown>
       </div>
     </div>
   </div>

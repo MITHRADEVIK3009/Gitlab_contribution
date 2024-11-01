@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Boards::EpicBoardPosition do
+RSpec.describe Boards::EpicBoardPosition, feature_category: :portfolio_management do
   let_it_be(:epic) { create(:epic) }
   let_it_be(:group) { create(:group) }
   let_it_be(:epic_board) { create(:epic_board, group: group) }
@@ -34,7 +34,7 @@ RSpec.describe Boards::EpicBoardPosition do
   describe 'scopes' do
     describe '.order_relative_position' do
       let(:first) { epic_board_position }
-      let!(:second) { create(:epic_board_position, epic_board: epic_board, relative_position: RelativePositioning::START_POSITION + 7 ) }
+      let!(:second) { create(:epic_board_position, epic_board: epic_board, relative_position: RelativePositioning::START_POSITION + 7) }
 
       it 'returns epic_board_positions in order' do
         expect(described_class.order_relative_position).to eq([first, second])

@@ -1,5 +1,6 @@
 <script>
 import { GlButton, GlLoadingIcon } from '@gitlab/ui';
+// eslint-disable-next-line no-restricted-imports
 import { mapState, mapActions } from 'vuex';
 
 import { ChildType, EXPAND_DELAY } from '../constants';
@@ -23,6 +24,7 @@ export default {
   },
   data() {
     return {
+      dragCancelled: false,
       fetchInProgress: false,
       currentClientX: 0,
       currentClientY: 0,
@@ -87,21 +89,31 @@ export default {
   <component
     :is="treeRootWrapper"
     v-bind="treeRootOptions"
-    class="list-unstyled related-items-list tree-root"
+    class="list-unstyled related-items-list tree-root gl-p-0"
     :move="onMove"
+    data-testid="tree-root"
     @start="handleDragOnStart"
     @end="handleDragOnEnd"
   >
-    <tree-item v-for="item in children" :key="item.id" :parent-item="parentItem" :item="item" />
-    <li v-if="hasMoreChildren" class="tree-item list-item pt-0 pb-0 d-flex justify-content-center">
+    <!-- eslint-disable-next-line vue/no-undef-components -->
+    <tree-item
+      v-for="item in children"
+      :key="item.id"
+      :parent-item="parentItem"
+      :item="item"
+      class="gl-border-t-1 gl-border-t-gray-100 !gl-pt-3 gl-pl-3 gl-pr-4 gl-border-t-solid"
+      :class="{}"
+    />
+    <li v-if="hasMoreChildren" class="tree-item list-item justify-content-center gl-flex gl-py-0">
       <gl-button
         v-if="!fetchInProgress"
-        class="d-inline-block mb-2"
-        variant="link"
+        class="mb-2 gl-inline-block"
+        category="tertiary"
+        variant="confirm"
         @click="handleShowMoreClick($event)"
-        >{{ s__('Epics|Show more') }}</gl-button
+        >{{ __('Show more') }}</gl-button
       >
-      <gl-loading-icon v-else size="sm" class="mt-1 mb-1" />
+      <gl-loading-icon v-else size="sm" class="gl-mb-5" />
     </li>
   </component>
 </template>

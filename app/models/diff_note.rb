@@ -8,8 +8,10 @@ class DiffNote < Note
   include DiffPositionableNote
   include Gitlab::Utils::StrongMemoize
 
+  self.allow_legacy_sti_class = true
+
   def self.noteable_types
-    %w(MergeRequest Commit DesignManagement::Design)
+    %w[MergeRequest Commit DesignManagement::Design]
   end
 
   validates :original_position, presence: true
@@ -17,12 +19,12 @@ class DiffNote < Note
   validates :line_code, presence: true, line_code: true, if: :on_text?
   # We need to evaluate the `noteable` types when running the validation since
   # EE might have added a type when the module was prepended
-  validates :noteable_type, inclusion: { in: -> (_note) { noteable_types } }
+  validates :noteable_type, inclusion: { in: ->(_note) { noteable_types } }
   validate :positions_complete
   validate :verify_supported, unless: :importing?
 
   before_validation :set_line_code, if: :on_text?, unless: :importing?
-  after_save :keep_around_commits, unless: :importing?
+  after_save :keep_around_commits, unless: -> { importing? || skip_keep_around_commits }
 
   NoteDiffFileCreationError = Class.new(StandardError)
 
@@ -44,14 +46,14 @@ class DiffNote < Note
     diff_line = diff_file.line_for_position(self.original_position)
     unless diff_line
       raise NoteDiffFileCreationError, DIFF_LINE_NOT_FOUND_MESSAGE % {
-          file_path: diff_file.file_path,
-          old_line: original_position.old_line,
-          new_line: original_position.new_line
+        file_path: diff_file.file_path,
+        old_line: original_position.old_line,
+        new_line: original_position.new_line
       }
     end
 
     creation_params = diff_file.diff.to_hash
-      .except(:too_large)
+      .except(:too_large, :generated, :encoded_file_path)
       .merge(diff: diff_file.diff_hunk(diff_line))
 
     create_note_diff_file(creation_params)
@@ -115,6 +117,20 @@ class DiffNote < Note
     position&.multiline?
   end
 
+  def shas
+    [
+      self.original_position.base_sha,
+      self.original_position.start_sha,
+      self.original_position.head_sha
+    ].tap do |a|
+      if self.position != self.original_position
+        a << self.position.base_sha
+        a << self.position.start_sha
+        a << self.position.head_sha
+      end
+    end
+  end
+
   private
 
   def enqueue_diff_file_creation_job
@@ -131,7 +147,7 @@ class DiffNote < Note
   end
 
   def fetch_diff_file
-    return note_diff_file.raw_diff_file if note_diff_file
+    return note_diff_file.raw_diff_file if note_diff_file && !note_diff_file.raw_diff_file.has_renderable?
 
     if created_at_diff?(noteable.diff_refs)
       # We're able to use the already persisted diffs (Postgres) if we're
@@ -157,7 +173,7 @@ class DiffNote < Note
   end
 
   def set_line_code
-    self.line_code = self.position.line_code(repository)
+    self.line_code = self.line_code.presence || self.position.line_code(repository)
   end
 
   def verify_supported
@@ -173,19 +189,7 @@ class DiffNote < Note
   end
 
   def keep_around_commits
-    shas = [
-      self.original_position.base_sha,
-      self.original_position.start_sha,
-      self.original_position.head_sha
-    ]
-
-    if self.position != self.original_position
-      shas << self.position.base_sha
-      shas << self.position.start_sha
-      shas << self.position.head_sha
-    end
-
-    repository.keep_around(*shas)
+    repository.keep_around(*shas, source: "#{noteable_type}/#{self.class.name}")
   end
 
   def repository

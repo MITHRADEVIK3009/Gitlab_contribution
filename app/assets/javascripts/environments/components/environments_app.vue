@@ -1,193 +1,344 @@
 <script>
-import { GlBadge, GlButton, GlModalDirective, GlTab, GlTabs } from '@gitlab/ui';
-import createFlash from '~/flash';
-import { s__ } from '~/locale';
-import eventHub from '../event_hub';
-import environmentsMixin from '../mixins/environments_mixin';
-import EnvironmentsPaginationApiMixin from '../mixins/environments_pagination_api_mixin';
-import ConfirmRollbackModal from './confirm_rollback_modal.vue';
-import DeleteEnvironmentModal from './delete_environment_modal.vue';
-import emptyState from './empty_state.vue';
+import { GlBadge, GlPagination, GlSearchBoxByType, GlTab, GlTabs } from '@gitlab/ui';
+import { debounce } from 'lodash';
+import { s__, __ } from '~/locale';
+import { updateHistory, setUrlParams, queryToObject } from '~/lib/utils/url_utility';
+import { DEFAULT_DEBOUNCE_AND_THROTTLE_MS } from '~/lib/utils/constants';
+import pageInfoQuery from '~/graphql_shared/client/page_info.query.graphql';
+import environmentAppQuery from '../graphql/queries/environment_app.query.graphql';
+import pollIntervalQuery from '../graphql/queries/poll_interval.query.graphql';
+import environmentToDeleteQuery from '../graphql/queries/environment_to_delete.query.graphql';
+import environmentToRollbackQuery from '../graphql/queries/environment_to_rollback.query.graphql';
+import environmentToStopQuery from '../graphql/queries/environment_to_stop.query.graphql';
+import environmentToChangeCanaryQuery from '../graphql/queries/environment_to_change_canary.query.graphql';
+import { ENVIRONMENTS_SCOPE } from '../constants';
+import EnvironmentFolder from './environment_folder.vue';
 import EnableReviewAppModal from './enable_review_app_modal.vue';
 import StopEnvironmentModal from './stop_environment_modal.vue';
+import StopStaleEnvironmentsModal from './stop_stale_environments_modal.vue';
+import EnvironmentItem from './new_environment_item.vue';
+import ConfirmRollbackModal from './confirm_rollback_modal.vue';
+import DeleteEnvironmentModal from './delete_environment_modal.vue';
+import CanaryUpdateModal from './canary_update_modal.vue';
+import EmptyState from './empty_state.vue';
+import EnviromentsAppSkeletonLoader from './environments_app_skeleton_loader.vue';
 
 export default {
-  i18n: {
-    newEnvironmentButtonLabel: s__('Environments|New environment'),
-    reviewAppButtonLabel: s__('Environments|Enable review app'),
-  },
-  modal: {
-    id: 'enable-review-app-info',
-  },
   components: {
+    DeleteEnvironmentModal,
+    CanaryUpdateModal,
     ConfirmRollbackModal,
-    emptyState,
+    EmptyState,
+    EnviromentsAppSkeletonLoader,
+    EnvironmentFolder,
     EnableReviewAppModal,
+    EnvironmentItem,
+    StopEnvironmentModal,
+    StopStaleEnvironmentsModal,
     GlBadge,
-    GlButton,
+    GlPagination,
+    GlSearchBoxByType,
     GlTab,
     GlTabs,
-    StopEnvironmentModal,
-    DeleteEnvironmentModal,
   },
-  directives: {
-    'gl-modal': GlModalDirective,
+  apollo: {
+    environmentApp: {
+      query: environmentAppQuery,
+      variables() {
+        return {
+          scope: this.scope,
+          page: this.page ?? 1,
+          search: this.search,
+        };
+      },
+      pollInterval: 3000,
+    },
+    interval: {
+      query: pollIntervalQuery,
+    },
+    pageInfo: {
+      query: pageInfoQuery,
+      variables() {
+        return { page: this.page };
+      },
+    },
+    environmentToDelete: {
+      query: environmentToDeleteQuery,
+    },
+    environmentToRollback: {
+      query: environmentToRollbackQuery,
+    },
+    environmentToStop: {
+      query: environmentToStopQuery,
+    },
+    environmentToChangeCanary: {
+      query: environmentToChangeCanaryQuery,
+    },
+    weight: {
+      query: environmentToChangeCanaryQuery,
+    },
   },
-  mixins: [EnvironmentsPaginationApiMixin, environmentsMixin],
-  props: {
-    endpoint: {
-      type: String,
-      required: true,
-    },
-    canCreateEnvironment: {
-      type: Boolean,
-      required: true,
-    },
-    canReadEnvironment: {
-      type: Boolean,
-      required: true,
-    },
-    newEnvironmentPath: {
-      type: String,
-      required: true,
-    },
-    helpPagePath: {
-      type: String,
-      required: true,
-    },
+  inject: ['newEnvironmentPath', 'canCreateEnvironment', 'helpPagePath'],
+  i18n: {
+    newEnvironmentButtonLabel: s__('Environments|New environment'),
+    reviewAppButtonLabel: s__('Environments|Enable review apps'),
+    cleanUpEnvsButtonLabel: s__('Environments|Clean up environments'),
+    active: __('Active'),
+    stopped: __('Stopped'),
+    searchPlaceholder: s__('Environments|Search by environment name'),
   },
+  modalId: 'enable-review-app-info',
+  stopStaleEnvsModalId: 'stop-stale-environments-modal',
+  data() {
+    const { page = '1', search = '', scope } = queryToObject(window.location.search);
+    return {
+      environmentApp: null,
+      interval: undefined,
+      isReviewAppModalVisible: false,
+      isStopStaleEnvModalVisible: false,
+      page: parseInt(page, 10),
+      pageInfo: {},
+      scope: Object.values(ENVIRONMENTS_SCOPE).includes(scope) ? scope : ENVIRONMENTS_SCOPE.ACTIVE,
+      environmentToDelete: {},
+      environmentToRollback: {},
+      environmentToStop: {},
+      environmentToChangeCanary: {},
+      weight: 0,
+      search,
+    };
+  },
+  computed: {
+    canSetupReviewApp() {
+      return this.environmentApp?.reviewApp?.canSetupReviewApp;
+    },
+    hasReviewApp() {
+      return this.environmentApp?.reviewApp?.hasReviewApp;
+    },
+    canCleanUpEnvs() {
+      return this.environmentApp?.canStopStaleEnvironments;
+    },
+    folders() {
+      return this.environmentApp?.environments?.filter((e) => e.size > 1) ?? [];
+    },
+    environments() {
+      return this.environmentApp?.environments?.filter((e) => e.size === 1) ?? [];
+    },
+    hasEnvironments() {
+      return this.environments.length > 0 || this.folders.length > 0;
+    },
+    loading() {
+      return this.$apollo.queries.environmentApp.loading;
+    },
+    showEmptyState() {
+      return !this.$apollo.queries.environmentApp.loading && !this.hasEnvironments;
+    },
+    hasSearch() {
+      return Boolean(this.search);
+    },
+    activeCount() {
+      return this.environmentApp?.activeCount ?? 0;
+    },
+    stoppedCount() {
+      return this.environmentApp?.stoppedCount ?? 0;
+    },
+    hasAnyEnvironment() {
+      return this.activeCount > 0 || this.stoppedCount > 0;
+    },
+    showContent() {
+      return !this.loading && (this.hasAnyEnvironment || this.hasSearch);
+    },
+    addEnvironment() {
+      if (!this.canCreateEnvironment) {
+        return null;
+      }
 
-  created() {
-    eventHub.$on('toggleFolder', this.toggleFolder);
-    eventHub.$on('toggleDeployBoard', this.toggleDeployBoard);
-  },
+      return {
+        text: this.$options.i18n.newEnvironmentButtonLabel,
+        attributes: {
+          href: this.newEnvironmentPath,
+          category: 'primary',
+          variant: 'confirm',
+        },
+      };
+    },
+    openReviewAppModal() {
+      // we don't show the Enable review apps button
+      // if a user cannot setup a review app or review
+      // apps are already configured
+      if (!this.canSetupReviewApp || this.hasReviewApp) {
+        return null;
+      }
 
+      return {
+        text: this.$options.i18n.reviewAppButtonLabel,
+        attributes: {
+          category: 'secondary',
+          variant: 'confirm',
+        },
+      };
+    },
+    openCleanUpEnvsModal() {
+      if (!this.canCleanUpEnvs) {
+        return null;
+      }
+
+      return {
+        text: this.$options.i18n.cleanUpEnvsButtonLabel,
+        attributes: {
+          category: 'secondary',
+          variant: 'confirm',
+        },
+      };
+    },
+    totalItems() {
+      return this.pageInfo?.total;
+    },
+    itemsPerPage() {
+      return this.pageInfo?.perPage;
+    },
+  },
+  watch: {
+    interval(val) {
+      this.$apollo.queries.environmentApp.stopPolling();
+      this.$apollo.queries.environmentApp.startPolling(val);
+    },
+  },
+  mounted() {
+    window.addEventListener('popstate', this.syncPageFromQueryParams);
+    window.addEventListener('popstate', this.syncSearchFromQueryParams);
+  },
   beforeDestroy() {
-    // eslint-disable-next-line @gitlab/no-global-event-off
-    eventHub.$off('toggleFolder');
-    // eslint-disable-next-line @gitlab/no-global-event-off
-    eventHub.$off('toggleDeployBoard');
+    window.removeEventListener('popstate', this.syncPageFromQueryParams);
+    window.removeEventListener('popstate', this.syncSearchFromQueryParams);
+    this.$apollo.queries.environmentApp.stopPolling();
   },
-
   methods: {
-    toggleDeployBoard(model) {
-      this.store.toggleDeployBoard(model.id);
+    showReviewAppModal() {
+      this.isReviewAppModalVisible = true;
     },
-    toggleFolder(folder) {
-      this.store.toggleFolder(folder);
-
-      if (!folder.isOpen) {
-        this.fetchChildEnvironments(folder, true);
-      }
+    showCleanUpEnvsModal() {
+      this.isStopStaleEnvModalVisible = true;
     },
-
-    fetchChildEnvironments(folder, showLoader = false) {
-      this.store.updateEnvironmentProp(folder, 'isLoadingFolderContent', showLoader);
-
-      this.service
-        .getFolderContent(folder.folder_path, folder.state)
-        .then((response) => this.store.setfolderContent(folder, response.data.environments))
-        .then(() => this.store.updateEnvironmentProp(folder, 'isLoadingFolderContent', false))
-        .catch(() => {
-          createFlash({
-            message: s__('Environments|An error occurred while fetching the environments.'),
-          });
-          this.store.updateEnvironmentProp(folder, 'isLoadingFolderContent', false);
-        });
+    setScope(scope) {
+      this.scope = scope;
+      this.moveToPage(1);
     },
-
-    successCallback(resp) {
-      this.saveData(resp);
-
-      // We need to verify if any folder is open to also update it
-      const openFolders = this.store.getOpenFolders();
-      if (openFolders.length) {
-        openFolders.forEach((folder) => this.fetchChildEnvironments(folder));
-      }
+    movePage(direction) {
+      this.moveToPage(this.pageInfo[`${direction}Page`]);
+    },
+    moveToPage(page) {
+      this.page = page;
+      updateHistory({
+        url: setUrlParams({ page: this.page, scope: this.scope, search: this.search }),
+        title: document.title,
+      });
+    },
+    setSearch: debounce(function setSearch(input) {
+      this.search = input;
+      this.moveToPage(1);
+    }, DEFAULT_DEBOUNCE_AND_THROTTLE_MS),
+    syncPageFromQueryParams() {
+      const { page = '1' } = queryToObject(window.location.search);
+      this.page = parseInt(page, 10);
+    },
+    syncSearchFromQueryParams() {
+      const { search = '' } = queryToObject(window.location.search);
+      this.search = search;
+    },
+    refetchEnvironments() {
+      this.$apollo.queries.environmentApp.refetch();
     },
   },
+  ENVIRONMENTS_SCOPE,
 };
 </script>
 <template>
-  <div class="environments-section">
-    <stop-environment-modal :environment="environmentInStopModal" />
-    <delete-environment-modal :environment="environmentInDeleteModal" />
-    <confirm-rollback-modal :environment="environmentInRollbackModal" />
-
-    <div class="gl-w-full">
-      <div class="gl-display-flex gl-flex-direction-column gl-mt-3 gl-md-display-none!">
-        <gl-button
-          v-if="state.reviewAppDetails.can_setup_review_app"
-          v-gl-modal="$options.modal.id"
-          data-testid="enable-review-app"
-          variant="info"
-          category="secondary"
-          type="button"
-          class="gl-mb-3 gl-flex-grow-1"
-          >{{ $options.i18n.reviewAppButtonLabel }}</gl-button
-        >
-        <gl-button
-          v-if="canCreateEnvironment"
-          :href="newEnvironmentPath"
-          data-testid="new-environment"
-          category="primary"
-          variant="confirm"
-          >{{ $options.i18n.newEnvironmentButtonLabel }}</gl-button
-        >
-      </div>
-      <gl-tabs :value="activeTab" content-class="gl-display-none">
+  <div>
+    <enable-review-app-modal
+      v-if="canSetupReviewApp"
+      v-model="isReviewAppModalVisible"
+      :modal-id="$options.modalId"
+    />
+    <stop-stale-environments-modal
+      v-if="canCleanUpEnvs"
+      v-model="isStopStaleEnvModalVisible"
+      :modal-id="$options.stopStaleEnvsModalId"
+      data-testid="stop-stale-environments-modal"
+    />
+    <delete-environment-modal :environment="environmentToDelete" graphql />
+    <stop-environment-modal :environment="environmentToStop" graphql />
+    <confirm-rollback-modal :environment="environmentToRollback" graphql />
+    <canary-update-modal :environment="environmentToChangeCanary" :weight="weight" />
+    <enviroments-app-skeleton-loader v-if="loading" :i18n="$options.i18n" :search-value="search" />
+    <template v-if="showContent">
+      <gl-tabs
+        :action-secondary="openReviewAppModal"
+        :action-primary="openCleanUpEnvsModal"
+        :action-tertiary="addEnvironment"
+        sync-active-tab-with-query-params
+        query-param-name="scope"
+        @secondary="showReviewAppModal"
+        @primary="showCleanUpEnvsModal"
+      >
         <gl-tab
-          v-for="(tab, idx) in tabs"
-          :key="idx"
-          :title-item-class="`js-environments-tab-${tab.scope}`"
-          @click="onChangeTab(tab.scope)"
+          :query-param-value="$options.ENVIRONMENTS_SCOPE.ACTIVE"
+          @click="setScope($options.ENVIRONMENTS_SCOPE.ACTIVE)"
         >
           <template #title>
-            <span>{{ tab.name }}</span>
-            <gl-badge size="sm" class="gl-tab-counter-badge">{{ tab.count }}</gl-badge>
+            <span>{{ $options.i18n.active }}</span>
+            <gl-badge class="gl-tab-counter-badge">
+              {{ activeCount }}
+            </gl-badge>
           </template>
         </gl-tab>
-        <template #tabs-end>
-          <div
-            class="gl-display-none gl-md-display-flex gl-lg-align-items-center gl-lg-flex-direction-row gl-lg-flex-fill-1 gl-lg-justify-content-end gl-lg-mt-0"
-          >
-            <gl-button
-              v-if="state.reviewAppDetails.can_setup_review_app"
-              v-gl-modal="$options.modal.id"
-              data-testid="enable-review-app"
-              variant="info"
-              category="secondary"
-              type="button"
-              class="gl-mb-3 gl-lg-mr-3 gl-lg-mb-0"
-              >{{ $options.i18n.reviewAppButtonLabel }}</gl-button
-            >
-            <gl-button
-              v-if="canCreateEnvironment"
-              :href="newEnvironmentPath"
-              data-testid="new-environment"
-              category="primary"
-              variant="confirm"
-              >{{ $options.i18n.newEnvironmentButtonLabel }}</gl-button
-            >
-          </div>
-        </template>
+        <gl-tab
+          :query-param-value="$options.ENVIRONMENTS_SCOPE.STOPPED"
+          @click="setScope($options.ENVIRONMENTS_SCOPE.STOPPED)"
+        >
+          <template #title>
+            <span>{{ $options.i18n.stopped }}</span>
+            <gl-badge class="gl-tab-counter-badge">
+              {{ stoppedCount }}
+            </gl-badge>
+          </template>
+        </gl-tab>
       </gl-tabs>
-      <container
-        :is-loading="isLoading"
-        :environments="state.environments"
-        :pagination="state.paginationInformation"
-        :can-read-environment="canReadEnvironment"
-        @onChangePage="onChangePage"
-      >
-        <template v-if="!isLoading && state.environments.length === 0" #empty-state>
-          <empty-state :help-path="helpPagePath" />
-        </template>
-      </container>
-      <enable-review-app-modal
-        v-if="state.reviewAppDetails.can_setup_review_app"
-        :modal-id="$options.modal.id"
-        data-testid="enable-review-app-modal"
+      <gl-search-box-by-type
+        class="gl-mb-4"
+        :value="search"
+        :placeholder="$options.i18n.searchPlaceholder"
+        @input="setSearch"
       />
-    </div>
+      <environment-folder
+        v-for="folder in folders"
+        :key="folder.name"
+        class="gl-mb-3"
+        :scope="scope"
+        :search="search"
+        :nested-environment="folder"
+      />
+      <environment-item
+        v-for="environment in environments"
+        :key="environment.name"
+        class="gl-mb-3 gl-border-1 gl-border-gray-100 gl-border-b-solid"
+        :environment="environment.latest"
+        @change="refetchEnvironments"
+      />
+    </template>
+    <empty-state
+      v-if="showEmptyState"
+      :help-path="helpPagePath"
+      :has-term="hasSearch"
+      @enable-review="showReviewAppModal"
+    />
+    <gl-pagination
+      align="center"
+      :total-items="totalItems"
+      :per-page="itemsPerPage"
+      :value="page"
+      @next="movePage('next')"
+      @previous="movePage('previous')"
+      @input="moveToPage"
+    />
   </div>
 </template>

@@ -1,7 +1,13 @@
 <script>
+// eslint-disable-next-line no-restricted-imports
 import { mapState, mapActions } from 'vuex';
-import { __ } from '~/locale';
-import { DEFAULT_NONE_ANY } from '~/vue_shared/components/filtered_search_bar/constants';
+import {
+  OPTIONS_NONE_ANY,
+  TOKEN_TITLE_LABEL,
+  TOKEN_TITLE_MILESTONE,
+  TOKEN_TYPE_LABEL,
+  TOKEN_TYPE_MILESTONE,
+} from '~/vue_shared/components/filtered_search_bar/constants';
 import FilteredSearchBar from '~/vue_shared/components/filtered_search_bar/filtered_search_bar_root.vue';
 import {
   prepareTokens,
@@ -33,9 +39,9 @@ export default {
     tokens() {
       return [
         {
-          icon: 'clock',
-          title: __('Milestone'),
-          type: 'milestone',
+          icon: 'milestone',
+          title: TOKEN_TITLE_MILESTONE,
+          type: TOKEN_TYPE_MILESTONE,
           token: MilestoneToken,
           initialMilestones: this.milestonesData,
           unique: true,
@@ -44,10 +50,10 @@ export default {
         },
         {
           icon: 'labels',
-          title: __('Label'),
-          type: 'labels',
+          title: TOKEN_TITLE_LABEL,
+          type: TOKEN_TYPE_LABEL,
           token: LabelToken,
-          defaultLabels: DEFAULT_NONE_ANY,
+          defaultLabels: OPTIONS_NONE_ANY,
           initialLabels: this.labelsData,
           unique: false,
           symbol: '~',
@@ -63,15 +69,16 @@ export default {
     },
     initialFilterValue() {
       return prepareTokens({
-        milestone: this.selectedMilestone,
-        labels: this.selectedLabelList,
+        [TOKEN_TYPE_MILESTONE]: this.selectedMilestone,
+        [TOKEN_TYPE_LABEL]: this.selectedLabelList,
       });
     },
   },
   methods: {
     ...mapActions('filters', ['setFilters', 'fetchMilestones', 'fetchLabels']),
     handleFilter(filters) {
-      const { labels, milestone } = processFilters(filters);
+      const { [TOKEN_TYPE_LABEL]: labels, [TOKEN_TYPE_MILESTONE]: milestone } =
+        processFilters(filters);
 
       this.setFilters({
         selectedMilestone: milestone ? milestone[0] : null,
@@ -85,12 +92,13 @@ export default {
 <template>
   <div>
     <filtered-search-bar
-      class="gl-flex-grow-1 row-content-block"
+      class="row-content-block gl-grow"
       :namespace="projectPath"
       recent-searches-storage-key="code-review-analytics"
       :search-input-placeholder="__('Filter results')"
       :tokens="tokens"
       :initial-filter-value="initialFilterValue"
+      terms-as-tokens
       @onFilter="handleFilter"
     />
     <url-sync :query="query" />

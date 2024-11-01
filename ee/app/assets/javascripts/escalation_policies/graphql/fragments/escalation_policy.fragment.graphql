@@ -10,5 +10,11 @@ fragment EscalationPolicy on EscalationPolicyType {
       iid
       name
     }
+    user {
+      id
+      username
+      name
+      avatarUrl
+    }
   }
 }

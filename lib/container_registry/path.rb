@@ -16,8 +16,14 @@ module ContainerRegistry
 
     LEVELS_SUPPORTED = 3
 
-    def initialize(path)
+    attr_reader :project
+
+    # The 'project' argument is optional.
+    # If provided during initialization, it will limit the path to the specified project,
+    # potentially reducing the need for a database query.
+    def initialize(path, project: nil)
       @path = path.to_s.downcase
+      @project = project
     end
 
     def valid?
@@ -66,7 +72,7 @@ module ContainerRegistry
     def repository_name
       return unless has_project?
 
-      @path.remove(%r(^#{Regexp.escape(project_path)}/?))
+      @path.remove(%r{^#{Regexp.escape(project_path)}/?})
     end
 
     def project_path

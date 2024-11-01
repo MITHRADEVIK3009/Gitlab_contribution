@@ -1,140 +1,161 @@
 ---
-stage: Configure
-group: Configure
-info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/engineering/ux/technical-writing/#assignments
+stage: Deploy
+group: Environments
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# Infrastructure as Code with Terraform and GitLab **(FREE)**
+# Infrastructure as Code with Terraform and GitLab
 
-## Motivation
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** GitLab.com, Self-managed, GitLab Dedicated
 
-The Terraform integration features in GitLab enable your GitOps / Infrastructure-as-Code (IaC)
-workflows to tie into GitLab authentication and authorization. These features focus on
-lowering the barrier to entry for teams to adopt Terraform, collaborate effectively in
-GitLab, and support Terraform best practices.
+To manage your infrastructure with GitLab, you can use the integration with
+Terraform or OpenTofu to define resources that you can version, reuse, and share:
 
-## Quick Start
+- Manage low-level components like compute, storage, and networking resources.
+- Manage high-level components like DNS entries and SaaS features.
+- Use GitLab as a Terraform state storage.
+- Store and use Terraform modules to simplify common and complex infrastructure patterns.
+- Incorporate GitOps deployments and Infrastructure-as-Code (IaC) workflows.
 
-Use the following `.gitlab-ci.yml` to set up a basic Terraform project integration
-for GitLab versions 14.0 and later:
+<i class="fa fa-youtube-play youtube" aria-hidden="true"></i> Watch [a video overview](https://www.youtube.com/watch?v=iGXjUrkkzDI) of the features GitLab provides with the integration with Terraform.
+
+## Terraform and OpenTofu support
+
+GitLab integrates with both Terraform and OpenTofu.
+Most features are fully compatible, including:
+
+- [GitLab-managed Terraform state](terraform_state.md)
+- [Terraform integration in merge requests](mr_integration.md)
+- [Terraform Module Registry](../../../user/packages/terraform_module_registry/index.md)
+
+For simplicity, the GitLab documentation refers primarily to Terraform.
+However, differences between the Terraform and OpenTofu integration
+are documented.
+
+## Quickstart an OpenTofu project in pipelines
+
+OpenTofu can integrate with all Terraform-specific GitLab features with the
+GitLab OpenTofu CI/CD component.
+
+You can add a *validate*, *plan*, and *apply* workflow to your pipeline by including the component:
 
 ```yaml
 include:
-  - template: Terraform.gitlab-ci.yml
+  - component: gitlab.com/components/opentofu/validate-plan-apply@<VERSION>
+    inputs:
+      version: <VERSION>
+      opentofu_version: <OPENTOFU_VERSION>
+      root_dir: terraform/
+      state_name: production
 
-variables:
-  # If not using GitLab's HTTP backend, remove this line and specify TF_HTTP_* variables
-  TF_STATE_NAME: default
-  TF_CACHE_KEY: default
-  # If your terraform files are in a subdirectory, set TF_ROOT accordingly
-  # TF_ROOT: terraform/production
+stages: [validate, build, deploy]
 ```
 
-This template includes some opinionated decisions, which you can override:
+See the [OpenTofu CI/CD component README](https://gitlab.com/components/opentofu) for detailed information
+about the usage of the component and all available templates and inputs.
 
-- Including the latest [GitLab Terraform Image](https://gitlab.com/gitlab-org/terraform-images).
-- Using the [GitLab managed Terraform State](#gitlab-managed-terraform-state) as
-  the Terraform state storage backend.
-- Creating [five pipeline stages](https://gitlab.com/gitlab-org/gitlab/-/blob/master/lib/gitlab/ci/templates/Terraform.gitlab-ci.yml):
-  `init`, `validate`, `build`, `deploy` and `cleanup`. These stages
-  [run the Terraform commands](https://gitlab.com/gitlab-org/gitlab/-/blob/master/lib/gitlab/ci/templates/Terraform/Base.latest.gitlab-ci.yml)
-  `init`, `validate`, `plan`, `plan-json`, `apply` and `destroy`. The `apply` command only runs on the default branch.
-You must execute the jobs `deploy` and `destroy` manually when the previous stages succeed.
-
-This video from January 2021 walks you through all the GitLab Terraform integration features:
-
-<div class="video-fallback">
-  See the video: <a href="https://www.youtube.com/watch?v=iGXjUrkkzDI">Terraform with GitLab</a>.
-</div>
-<figure class="video-container">
-  <iframe src="https://www.youtube.com/embed/iGXjUrkkzDI" frameborder="0" allowfullscreen="true"> </iframe>
-</figure>
-
-## GitLab Managed Terraform state
-
-[Terraform remote backends](https://www.terraform.io/docs/language/settings/backends/index.html)
-enable you to store the state file in a remote, shared store. GitLab uses the
-[Terraform HTTP backend](https://www.terraform.io/docs/language/settings/backends/http.html)
-to securely store the state files in local storage (the default) or
-[the remote store of your choice](../../../administration/terraform_state.md).
-
-The GitLab managed Terraform state backend can store your Terraform state easily and
-securely. It spares you from setting up additional remote resources like
-Amazon S3 or Google Cloud Storage. Its features include:
-
-- Supporting encryption of the state file both in transit and at rest.
-- Locking and unlocking state.
-- Remote Terraform plan and apply execution.
-
-Read more on setting up and [using GitLab Managed Terraform states](../terraform_state.md)
+## Quickstart a Terraform project in pipelines
 
 WARNING:
-Like any other job artifact, Terraform plan data is [viewable by anyone with Guest access](../../permissions.md) to the repository.
-Neither Terraform nor GitLab encrypts the plan file by default. If your Terraform plan
-includes sensitive data such as passwords, access tokens, or certificates, GitLab strongly
-recommends encrypting plan output or modifying the project visibility settings.
+The Terraform CI/CD templates are deprecated and will be removed in GitLab 18.0.
+See [the deprecation announcement](../../../update/deprecations.md#deprecate-terraform-cicd-templates) for more information.
 
-## Terraform module registry
+The integration with GitLab and Terraform happens through GitLab CI/CD.
+Use an `include` attribute to add the Terraform template to your project and
+customize from there.
 
-GitLab can be used as a [Terraform module registry](../../packages/terraform_module_registry/index.md)
-to create and publish Terraform modules to a private registry specific to your
-top-level namespace.
+To get started, choose the template that best suits your needs:
 
-## Terraform integration in Merge Requests
+- [Latest template](#latest-terraform-template-deprecated)
+- [Stable template and advanced template](#stable-and-advanced-terraform-templates-deprecated)
 
-Collaborating around Infrastructure as Code (IaC) changes requires both code changes
-and expected infrastructure changes to be checked and approved. GitLab provides a
-solution to help collaboration around Terraform code changes and their expected
-effects using the Merge Request pages. This way users don't have to build custom
-tools or rely on 3rd party solutions to streamline their IaC workflows.
+All templates:
 
-Read more on setting up and [using the merge request integrations](../mr_integration.md).
+- Use the [GitLab-managed Terraform state](terraform_state.md) as the Terraform state storage backend.
+- Trigger four pipeline stages: `test`, `validate`, `build`, and `deploy`.
+- Run Terraform commands: `test`, `validate`, `plan`, and `plan-json`. It also runs the `apply` only on the default branch.
+- Check for security problems using [IaC Scanning](../../application_security/iac_scanning/index.md).
 
-## The GitLab Terraform provider
+### Latest Terraform template (deprecated)
 
-WARNING:
-The GitLab Terraform provider is released separately from GitLab.
-We are working on migrating the GitLab Terraform provider for GitLab.com.
+The [latest template](https://gitlab.com/gitlab-org/gitlab/-/blob/master/lib/gitlab/ci/templates/Terraform.latest.gitlab-ci.yml)
+is compatible with the most recent GitLab version. It provides the most recent
+GitLab features, but can potentially include breaking changes.
 
-You can use the [GitLab Terraform provider](https://github.com/gitlabhq/terraform-provider-gitlab)
-to manage various aspects of GitLab using Terraform. The provider is an open source project,
-owned by GitLab, where everyone can contribute.
+You can safely use the latest Terraform template:
 
-The [documentation of the provider](https://registry.terraform.io/providers/gitlabhq/gitlab/latest/docs)
-is available as part of the official Terraform provider documentations.
+- If you use GitLab.com.
+- If you use a self-managed instance updated with every new GitLab release.
 
-## Create a new cluster through IaC
+### Stable and advanced Terraform templates (deprecated)
 
-Learn how to [create a new cluster on Google Kubernetes Engine (GKE)](../clusters/connect/new_gke_cluster.md).
+If you use earlier versions of GitLab, you might face incompatibility errors
+between the GitLab version and the template version. In this case, you can opt
+to use one of these templates:
 
-## Troubleshooting
+- [The stable template](https://gitlab.com/gitlab-org/gitlab/-/blob/master/lib/gitlab/ci/templates/Terraform.gitlab-ci.yml) with a skeleton that you can built on top of.
+- [The advanced template](https://gitlab.com/gitlab-org/gitlab/-/blob/master/lib/gitlab/ci/templates/Terraform/Base.gitlab-ci.yml) to fully customize your setup.
 
-### `gitlab_group_share_group` resources not detected when subgroup state is refreshed
+NOTE:
+In each GitLab major release (for example, 15.0), the latest templates replace the older ones. This process can introduce breaking changes. You can [use an older version of the template](troubleshooting.md#use-an-older-version-of-the-template) if you need to.
 
-The GitLab Terraform provider can fail to detect existing `gitlab_group_share_group` resources
-due to the issue ["User with permissions cannot retrieve `share_with_groups` from the API"](https://gitlab.com/gitlab-org/gitlab/-/issues/328428).
-This results in an error when running `terraform apply` because Terraform attempts to recreate an
-existing resource. 
+### Use a Terraform template (deprecated)
 
-For example, consider the following group/subgroup configuration:
+To use a Terraform template:
 
-```plaintext
-parent-group
-├── subgroup-A
-└── subgroup-B
-```
+1. On the left sidebar, select **Search or go to** and find your project you want to integrate with Terraform.
+1. Select **Code > Repository**.
+1. Edit your `.gitlab-ci.yml` file, use the `include` attribute to fetch the Terraform template:
 
-Where:
+   ```yaml
+   include:
+    # To fetch the latest template, use:
+     - template: Terraform.latest.gitlab-ci.yml
+    # To fetch the advanced latest template, use:
+     - template: Terraform/Base.latest.gitlab-ci.yml
+    # To fetch the stable template, use:
+     - template: Terraform.gitlab-ci.yml
+    # To fetch the advanced stable template, use:
+     - template: Terraform/Base.gitlab-ci.yml
+   ```
 
-- User `user-1` creates `parent-group`, `subgroup-A`, and `subgroup-B`.
-- `subgroup-A` is shared with `subgroup-B`.
-- User `terraform-user` is member of `parent-group` with inherited `owner` access to both subgroups.
+1. Add the variables as described below:
 
-When the Terraform state is refreshed, the API query `GET /groups/:subgroup-A_id` issued by the provider does not return the
-details of `subgroup-B` in the `shared_with_groups` array. This leads to the error.
+   ```yaml
+   variables:
+     TF_STATE_NAME: default
+     # If your terraform files are in a subdirectory, set TF_ROOT accordingly. For example:
+     # TF_ROOT: terraform/production
+   ```
 
-To workaround this issue, make sure to apply one of the following conditions:
+1. Optional. Override in your `.gitlab-ci.yml` file the attributes present
+   in the template you fetched to customize your configuration.
 
-1. The `terraform-user` creates all subgroup resources.
-1. Grant Maintainer or Owner role to the `terraform-user` user on `subgroup-B`.
-1. The `terraform-user` inherited access to `subgroup-B` and `subgroup-B` contains at least one project.
+### Build and host your own Terraform CI/CD templates
+
+Although GitLab no longer distributes the Terraform CI/CD templates
+and `terraform-images` (the underlying job images, including `terraform`),
+you can still use Terraform in GitLab pipelines.
+
+To learn how to build and host your own templates and images, see the [Terraform Images](https://gitlab.com/gitlab-org/terraform-images)
+project.
+
+### Terraform template recipes
+
+For GitLab-curated template recipes, see [Terraform template recipes](terraform_template_recipes.md).
+
+## Related topics
+
+- Use GitLab as a [Terraform Module Registry](../../packages/terraform_module_registry/index.md).
+- To store state files in local storage or in a remote store, use the [GitLab-managed Terraform state](terraform_state.md).
+- To collaborate on Terraform code changes and Infrastructure-as-Code workflows, use the
+  [Terraform integration in merge requests](mr_integration.md).
+- To manage GitLab resources like users, groups, and projects, use the
+  [GitLab Terraform provider](https://gitlab.com/gitlab-org/terraform-provider-gitlab).
+  The GitLab Terraform provider documentation is available on [the Terraform docs site](https://registry.terraform.io/providers/gitlabhq/gitlab/latest/docs).
+- [Create a new cluster on Amazon Elastic Kubernetes Service (EKS)](../clusters/connect/new_eks_cluster.md).
+- [Create a new cluster on Google Kubernetes Engine (GKE)](../clusters/connect/new_gke_cluster.md).
+- [Troubleshoot](troubleshooting.md) issues with GitLab and Terraform.
+- View [the images that contain the `gitlab-terraform` shell script](https://gitlab.com/gitlab-org/terraform-images).

@@ -17,9 +17,20 @@
         "id": "gid://gitlab/IncidentManagement::EscalationRule/23",
         "status": "RESOLVED",
         "elapsedTimeSeconds": 120,
-        "oncallSchedule": {
-          "iid": "4",
-          "name": "Monitor schedule"
+        "user": {
+          "username": "sharlatenok",
+          "name": "Lena",
+          "avatarUrl": "avatar.com/lena.png"
+        }
+      },
+      {
+        "id": "gid://gitlab/IncidentManagement::EscalationRule/24",
+        "status": "RESOLVED",
+        "elapsedTimeSeconds": 240,
+        "user": {
+          "username": "timtim",
+          "name": "Tim",
+          "avatarUrl": "avatar.com/tim.png"
         }
       }
     ]

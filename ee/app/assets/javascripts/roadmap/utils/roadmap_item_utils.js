@@ -1,5 +1,5 @@
 import { convertObjectPropsToCamelCase } from '~/lib/utils/common_utils';
-import { newDate, parsePikadayDate } from '~/lib/utils/datetime_utility';
+import { cloneDate, newDate } from '~/lib/utils/datetime_utility';
 
 import { PRESET_TYPES, DAYS_IN_WEEK } from '../constants';
 
@@ -20,19 +20,19 @@ export const processRoadmapItemDates = (roadmapItem, timeframeStartDate, timefra
         startDateOutOfRange: true,
         // Use startDate object to set a proxy date so
         // that timeline bar can render it.
-        startDate: newDate(timeframeStartDate),
+        startDate: cloneDate(timeframeStartDate),
       });
     } else {
       Object.assign(roadmapItem, {
         // startDate is within range
         startDateOutOfRange: false,
         // Set startDate to original startDate
-        startDate: newDate(roadmapItem.originalStartDate),
+        startDate: cloneDate(roadmapItem.originalStartDate),
       });
     }
   } else {
     Object.assign(roadmapItem, {
-      startDate: newDate(timeframeStartDate),
+      startDate: cloneDate(timeframeStartDate),
     });
   }
 
@@ -44,19 +44,19 @@ export const processRoadmapItemDates = (roadmapItem, timeframeStartDate, timefra
         endDateOutOfRange: true,
         // Use endDate object to set a proxy date so
         // that timeline bar can render it.
-        endDate: newDate(timeframeEndDate),
+        endDate: cloneDate(timeframeEndDate),
       });
     } else {
       Object.assign(roadmapItem, {
         // startDate is within range
         endDateOutOfRange: false,
         // Set startDate to original startDate
-        endDate: newDate(roadmapItem.originalEndDate),
+        endDate: cloneDate(roadmapItem.originalEndDate),
       });
     }
   } else {
     Object.assign(roadmapItem, {
-      endDate: newDate(timeframeEndDate),
+      endDate: cloneDate(timeframeEndDate),
     });
   }
 
@@ -78,7 +78,7 @@ export const formatRoadmapItemDetails = (rawRoadmapItem, timeframeStartDate, tim
 
   if (rawStartDate) {
     // If startDate is present
-    const startDate = parsePikadayDate(rawStartDate);
+    const startDate = newDate(rawStartDate);
     roadmapItem.startDate = startDate;
     roadmapItem.originalStartDate = startDate;
   } else {
@@ -88,7 +88,7 @@ export const formatRoadmapItemDetails = (rawRoadmapItem, timeframeStartDate, tim
 
   if (rawEndDate) {
     // If endDate is present
-    const endDate = parsePikadayDate(rawEndDate);
+    const endDate = newDate(rawEndDate);
     roadmapItem.endDate = endDate;
     roadmapItem.originalEndDate = endDate;
   } else {
@@ -100,17 +100,6 @@ export const formatRoadmapItemDetails = (rawRoadmapItem, timeframeStartDate, tim
 
   return roadmapItem;
 };
-
-/**
- * Returns array of milestones extracted from GraphQL response
- * discarding the `edges`->`node` nesting
- *
- * @param {Object} group
- */
-export const extractGroupMilestones = (edges) =>
-  edges.map(({ node, milestoneNode = node }) => ({
-    ...milestoneNode,
-  }));
 
 /**
  * Returns number representing index of last item of timeframe array
@@ -141,40 +130,11 @@ export const timeframeStartDate = (presetType, timeframe) => {
 export const timeframeEndDate = (presetType, timeframe) => {
   if (presetType === PRESET_TYPES.QUARTERS) {
     return timeframe[lastTimeframeIndex(timeframe)].range[2];
-  } else if (presetType === PRESET_TYPES.MONTHS) {
+  }
+  if (presetType === PRESET_TYPES.MONTHS) {
     return timeframe[lastTimeframeIndex(timeframe)];
   }
-  const endDate = newDate(timeframe[lastTimeframeIndex(timeframe)]);
+  const endDate = cloneDate(timeframe[lastTimeframeIndex(timeframe)]);
   endDate.setDate(endDate.getDate() + DAYS_IN_WEEK);
   return endDate;
-};
-
-/**
- * Returns transformed `filterParams` by congregating all `not` params into a
- * single object like { not: { labelName: [], ... }, authorUsername: '' }
- *
- * @param {Object} filterParams
- */
-export const transformFetchEpicFilterParams = (filterParams) => {
-  if (!filterParams) {
-    return filterParams;
-  }
-
-  const newParams = {};
-
-  Object.keys(filterParams).forEach((param) => {
-    if (param.startsWith('not')) {
-      // Get the param name like `authorUsername` from `not[authorUsername]`
-      const key = param.match(/not\[(.+)\]/)[1];
-
-      if (key) {
-        newParams.not = newParams.not || {};
-        newParams.not[key] = filterParams[param];
-      }
-    } else {
-      newParams[param] = filterParams[param];
-    }
-  });
-
-  return newParams;
 };

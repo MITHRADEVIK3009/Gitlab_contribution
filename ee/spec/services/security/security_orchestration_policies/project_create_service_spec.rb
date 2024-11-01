@@ -2,87 +2,111 @@
 
 require 'spec_helper'
 
-RSpec.describe Security::SecurityOrchestrationPolicies::ProjectCreateService do
+RSpec.describe Security::SecurityOrchestrationPolicies::ProjectCreateService, feature_category: :security_policy_management do
   describe '#execute' do
-    let_it_be(:project) { create(:project) }
-    let_it_be(:current_user) { project.owner }
+    let_it_be(:group) { create(:group, path: 'target-group', name: 'Target Group') }
 
-    subject(:service) { described_class.new(project: project, current_user: current_user) }
+    let_it_be_with_refind(:project) do
+      create(:project, path: 'target-project', name: 'Target Project', group: group)
+    end
+
+    let_it_be(:owner) { create(:user) }
+    let_it_be(:maintainer) { create(:user) }
+    let_it_be(:developer) { create(:user) }
+
+    let(:expected_readme_data) do
+      path = "ee/spec/fixtures/projects/security/policies/expected_readme_for_#{container.class.name.downcase}.md"
+      File.read(Rails.root.join(path))
+    end
+
+    let(:current_user) { owner }
+    let(:container) { project }
+
+    subject(:service) { described_class.new(container: container, current_user: current_user) }
+
+    before do
+      stub_licensed_features(security_orchestration_policies: true)
+      group.add_owner(owner)
+      container.add_owner(owner)
+    end
 
     context 'when security_orchestration_policies_configuration does not exist for project' do
-      let_it_be(:maintainer) { create(:user) }
-
-      before do
+      before_all do
         project.add_maintainer(maintainer)
+        project.add_developer(developer)
       end
 
-      it 'creates new project' do
+      it 'creates policy project with maintainers and developers from target project as developers', :aggregate_failures do
         response = service.execute
 
         policy_project = response[:policy_project]
-        expect(project.security_orchestration_policy_configuration.security_policy_management_project).to eq(policy_project)
+        expect(project.reload.security_orchestration_policy_configuration.security_policy_management_project).to eq(policy_project)
         expect(policy_project.namespace).to eq(project.namespace)
-        expect(policy_project.protected_branches.map(&:name)).to contain_exactly(project.default_branch_or_main)
-        expect(policy_project.protected_branches.first.merge_access_levels.map(&:access_level)).to eq([Gitlab::Access::MAINTAINER])
-        expect(policy_project.protected_branches.first.push_access_levels.map(&:access_level)).to eq([Gitlab::Access::NO_ACCESS])
-        expect(policy_project.team.developers).to contain_exactly(maintainer)
+        expect(policy_project.team.developers).to contain_exactly(maintainer, developer)
+        expect(policy_project.container_registry_access_level).to eq(ProjectFeature::DISABLED)
+        expect(policy_project.repository.readme.data).to eq(expected_readme_data)
       end
-    end
 
-    context 'when protected branch already exists' do
-      let_it_be(:project) { create(:project) }
-      let_it_be(:current_user) { project.owner }
-      let_it_be(:maintainer) { create(:user) }
-
-      before do
-        project.add_maintainer(maintainer)
-
-        allow_next_instance_of(Project) do |instance|
-          allow(instance).to receive_message_chain(:protected_branches, :find_by_name).and_return([ProtectedBranch.new])
+      context 'when there is already a security policy project created in this namespace' do
+        before do
+          create(:project, namespace: project.namespace, name: "#{project.name} - Security policy project")
         end
 
-        protected_branch_service = instance_spy(ProtectedBranches::UpdateService)
-        allow(ProtectedBranches::UpdateService).to receive(:new).and_return(protected_branch_service)
-      end
+        it 'returns error' do
+          response = service.execute
 
-      it 'updates protected branch' do
-        service.execute
-
-        expect(ProtectedBranches::UpdateService).to have_received(:new)
+          expect(response[:status]).to eq(:error)
+          expect(response[:message]).to eq('Security Policy project already exists, but is not linked.')
+        end
       end
     end
 
-    context 'when protected branch does not exist' do
-      let_it_be(:project) { create(:project) }
-      let_it_be(:current_user) { project.owner }
-      let_it_be(:maintainer) { create(:user) }
+    context 'when security_orchestration_policies_configuration does not exist for namespace' do
+      let(:container) { group }
 
-      before do
-        project.add_maintainer(maintainer)
-
-        protected_branch_service = instance_spy(ProtectedBranches::CreateService)
-        allow(ProtectedBranches::CreateService).to receive(:new).and_return(protected_branch_service)
+      before_all do
+        group.add_maintainer(maintainer)
+        group.add_developer(developer)
       end
 
-      it 'creates protected branch' do
-        service.execute
+      it 'creates policy project with maintainers and developers from target group as developers', :aggregate_failures do
+        response = service.execute
 
-        expect(ProtectedBranches::CreateService).to have_received(:new)
+        policy_project = response[:policy_project]
+        expect(group.reload.security_orchestration_policy_configuration.security_policy_management_project).to eq(policy_project)
+        expect(policy_project.namespace).to eq(group)
+        expect(policy_project.owner).to eq(group)
+        expect(MembersFinder.new(policy_project, nil).execute.map(&:user)).to contain_exactly(owner, maintainer, developer)
+        expect(policy_project.container_registry_access_level).to eq(ProjectFeature::DISABLED)
+        expect(policy_project.repository.readme.data).to eq(expected_readme_data)
+      end
+    end
+
+    context 'when user is added as maintainer to both group and the project' do
+      let(:current_user) { owner }
+
+      before_all do
+        group.add_maintainer(maintainer)
+        project.add_maintainer(maintainer)
+      end
+
+      it 'successfully create projects without errors' do
+        response = service.execute
+
+        expect(response[:status]).to eq(:success)
       end
     end
 
     context 'when adding users to security policy project fails' do
-      let_it_be(:project) { create(:project) }
-      let_it_be(:current_user) { project.owner }
-      let_it_be(:maintainer) { create(:user) }
+      before_all do
+        project.add_maintainer(maintainer)
+      end
 
       before do
-        project.add_maintainer(maintainer)
-
         errors = ActiveModel::Errors.new(ProjectMember.new).tap { |e| e.add(:source, "cannot be nil") }
-        allow_next_instance_of(ProjectMember) do |instance|
-          allow(instance).to receive(:errors).and_return(errors)
-        end
+        error_member = ProjectMember.new
+        allow(error_member).to receive(:errors).and_return(errors)
+        allow(service).to receive(:add_members).and_return([error_member])
       end
 
       it 'returns error' do
@@ -94,14 +118,27 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ProjectCreateService do
     end
 
     context 'when project creation fails' do
-      let_it_be(:project) { create(:project) }
-      let_it_be(:current_user) { create(:user) }
+      let(:error_message) { "Path can't be blank" }
+
+      let(:invalid_project) do
+        instance_double(
+          ::Project,
+          saved?: false,
+          errors: instance_double(ActiveModel::Errors, full_messages: [error_message])
+        )
+      end
+
+      before do
+        allow_next_instance_of(::Projects::CreateService) do |service|
+          allow(service).to receive(:execute).and_return(invalid_project)
+        end
+      end
 
       it 'returns error' do
         response = service.execute
 
         expect(response[:status]).to eq(:error)
-        expect(response[:message]).to eq('Namespace is not valid')
+        expect(response[:message]).to eq(error_message)
       end
     end
 
@@ -113,6 +150,21 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ProjectCreateService do
 
         expect(response[:status]).to eq(:error)
         expect(response[:message]).to eq('Security Policy project already exists.')
+      end
+    end
+
+    context 'when user does not have permission to create project in container' do
+      let(:container) { group }
+
+      before do
+        group.update_attribute(:project_creation_level, Gitlab::Access::NO_ACCESS)
+      end
+
+      it 'returns error' do
+        response = service.execute
+
+        expect(response[:status]).to be(:error)
+        expect(response[:message]).to eq('User does not have permission to create a Security Policy project.')
       end
     end
   end

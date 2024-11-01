@@ -7,20 +7,28 @@ module Mutations
 
       authorize :manage_subscription
 
-      argument :activation_code, GraphQL::STRING_TYPE,
-               required: true,
-               description: 'Activation code received after purchasing a GitLab subscription.'
+      argument :activation_code, GraphQL::Types::String,
+        required: true,
+        description: 'Activation code received after purchasing a GitLab subscription.'
 
       field :license, Types::Admin::CloudLicenses::CurrentLicenseType,
-            null: true,
-            description: 'The current license.'
+        null: true,
+        description: 'Current license.'
+
+      field :future_subscriptions, [::Types::Admin::CloudLicenses::SubscriptionFutureEntryType],
+        null: true,
+        description: 'Array of future subscriptions.'
 
       def resolve(activation_code:)
         authorize! :global
 
         result = ::GitlabSubscriptions::ActivateService.new.execute(activation_code)
 
-        { errors: Array(result[:errors]), license: result[:license] }
+        {
+          errors: Array(result[:errors]),
+          license: result[:license],
+          future_subscriptions: Array(result[:future_subscriptions])
+        }
       end
     end
   end

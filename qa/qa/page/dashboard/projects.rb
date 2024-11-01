@@ -4,19 +4,37 @@ module QA
   module Page
     module Dashboard
       class Projects < Page::Base
-        view 'app/views/shared/projects/_search_form.html.haml' do
-          element :project_filter_form, required: true
-        end
-
         view 'app/views/shared/projects/_project.html.haml' do
-          element :project_content
-          element :user_role_content
+          element 'project-content'
+          element 'user-access-role'
         end
 
-        def has_project_with_access_role?(project_name, access_role)
-          within_element(:project_content, text: project_name) do
-            has_element?(:user_role_content, text: access_role)
+        view 'app/views/dashboard/_projects_head.html.haml' do
+          element 'new-project-button'
+        end
+
+        view 'app/views/dashboard/projects/_blank_state_welcome.html.haml' do
+          element 'new-project-button'
+        end
+
+        view 'app/views/dashboard/projects/_blank_state_admin_welcome.html.haml' do
+          element 'new-project-button'
+        end
+
+        def has_filtered_project_with_access_role?(project_name, access_role)
+          # Retry as in some situations the filter may fail if sidekiq hasn't had a chance
+          # to process all jobs after the project create
+          QA::Support::Retrier.retry_until(max_duration: 60, retry_on_exception: true) do
+            filter_by_name(project_name)
+            has_project_with_access_role?(project_name, access_role)
           end
+        end
+
+        def filter_by_name(name)
+          filter_input = find_element('filtered-search-term-input')
+          filter_input.click
+          filter_input.set(name)
+          click_element 'search-button'
         end
 
         def go_to_project(name)
@@ -25,19 +43,23 @@ module QA
           find_link(text: name).click
         end
 
+        def click_new_project_button
+          click_element('new-project-button', Page::Project::New)
+        end
+
         def self.path
           '/'
         end
 
         def clear_project_filter
-          fill_element(:project_filter_form, "")
+          click_element 'filtered-search-clear-button'
         end
 
         private
 
-        def filter_by_name(name)
-          within_element(:project_filter_form) do
-            fill_in :name, with: name
+        def has_project_with_access_role?(project_name, access_role)
+          within_element('project-content', text: project_name) do
+            has_element?('user-access-role', text: access_role)
           end
         end
       end

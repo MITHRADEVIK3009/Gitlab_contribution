@@ -2,6 +2,8 @@
 
 module IncidentManagement
   class OncallRotation < ApplicationRecord
+    include EachBatch
+
     ActivePeriod = Struct.new(:start_time, :end_time) do
       def present?
         start_time && end_time
@@ -25,7 +27,7 @@ module IncidentManagement
 
     enum length_unit: {
       hours: 0,
-      days:  1,
+      days: 1,
       weeks: 2
     }
 
@@ -36,6 +38,7 @@ module IncidentManagement
     # Note! If changing the order of participants, also change the :with_shift_generation_associations scope.
     has_many :active_participants, -> { not_removed.order(id: :asc) }, class_name: 'OncallParticipant', inverse_of: :rotation
     has_many :users, through: :participants
+    has_many :participating_users, through: :active_participants, source: :user
     has_many :shifts, class_name: 'OncallShift', inverse_of: :rotation, foreign_key: :rotation_id
 
     validates :name, presence: true, uniqueness: { scope: :oncall_schedule_id }, length: { maximum: NAME_LENGTH }
@@ -48,9 +51,9 @@ module IncidentManagement
     validates :active_period_end, presence: true, if: :active_period_start
     validate :no_active_period_for_hourly_shifts, if: :hours?
 
-    scope :for_project, -> (project) { joins(:schedule).merge(OncallSchedule.for_project(project)) }
+    scope :for_project, ->(project) { joins(:schedule).merge(OncallSchedule.for_project(project)) }
     scope :in_progress, -> { where('starts_at < :time AND (ends_at > :time OR ends_at IS NULL)', time: Time.current) }
-    scope :except_ids, -> (ids) { where.not(id: ids) }
+    scope :except_ids, ->(ids) { where.not(id: ids) }
     scope :with_active_period, -> { where.not(active_period_start: nil) }
     scope :with_shift_generation_associations, -> do
       joins(:active_participants, :schedule)
@@ -98,7 +101,7 @@ module IncidentManagement
     private
 
     def valid_ends_at
-      errors.add(:ends_at, s_('must be after start')) if ends_at <= starts_at
+      errors.add(:ends_at, _('must be after start')) if ends_at <= starts_at
     end
 
     def no_active_period_for_hourly_shifts

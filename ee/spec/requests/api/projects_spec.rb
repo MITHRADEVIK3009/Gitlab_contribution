@@ -2,8 +2,9 @@
 
 require 'spec_helper'
 
-RSpec.describe API::Projects do
+RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and_projects do
   include ExternalAuthorizationServiceHelpers
+  include StubRequests
 
   let(:user) { create(:user) }
   let_it_be(:another_user) { create(:user) }
@@ -62,46 +63,13 @@ RSpec.describe API::Projects do
       expect(response).to have_gitlab_http_status(:ok)
     end
 
-    context 'filters by verification flags' do
-      let(:project1) { create(:project, namespace: user.namespace) }
-
-      it 'filters by :repository_verification_failed' do
-        create(:repository_state, :repository_failed, project: project)
-        create(:repository_state, :wiki_failed, project: project1)
-
-        get api('/projects', user), params: { repository_checksum_failed: true }
-
-        expect(response).to have_gitlab_http_status(:ok)
-        expect(response).to include_pagination_headers
-        expect(json_response).to be_an Array
-        expect(json_response.length).to eq(1)
-        expect(json_response.first['id']).to eq project.id
-      end
-
-      it 'filters by :wiki_verification_failed' do
-        create(:repository_state, :wiki_failed, project: project)
-        create(:repository_state, :repository_failed, project: project1)
-
-        get api('/projects', user), params: { wiki_checksum_failed: true }
-
-        expect(response).to have_gitlab_http_status(:ok)
-        expect(response).to include_pagination_headers
-        expect(json_response).to be_an Array
-        expect(json_response.length).to eq(1)
-        expect(json_response.first['id']).to eq project.id
-      end
-    end
-
     context 'when there are several projects owned by groups' do
       let_it_be(:admin) { create(:admin) }
 
-      it 'avoids N+1 queries' do
+      it 'avoids N+1 queries', :use_sql_query_cache do
         create(:project, :public, namespace: create(:group))
 
-        # Warming up context
-        get api('/projects', admin)
-
-        control = ActiveRecord::QueryRecorder.new do
+        control = ActiveRecord::QueryRecorder.new(skip_cached: false) do
           get api('/projects', admin)
         end
 
@@ -109,7 +77,50 @@ RSpec.describe API::Projects do
 
         expect do
           get api('/projects', admin)
-        end.not_to exceed_query_limit(control.count)
+        end.not_to exceed_all_query_limit(control)
+      end
+    end
+
+    context 'when user requests hidden projects' do
+      let_it_be(:hidden) { create(:project, :public, :hidden) }
+      let(:filter_params) { { include_hidden: true } }
+
+      context 'when user is not admin' do
+        before do
+          project.add_owner(user)
+        end
+
+        it 'does not return hidden projects' do
+          get api('/projects', user), params: filter_params
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response).to be_an Array
+          expect(json_response.map { |p| p['id'] }).not_to include(hidden.id)
+        end
+      end
+
+      context 'when user is an admin' do
+        let_it_be(:admin) { create(:admin) }
+
+        it 'also returns hidden projects' do
+          get api("/projects", admin, admin_mode: true), params: filter_params
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response).to be_an Array
+          expect(json_response.map { |p| p['id'] }).to include(hidden.id)
+        end
+
+        context 'when include_hidden option is off' do
+          let(:filter_params) { { include_hidden: nil } }
+
+          it 'does not return hidden projects' do
+            get api("/projects", admin, admin_mode: true), params: filter_params
+
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(json_response).to be_an Array
+            expect(json_response.map { |p| p['id'] }).not_to include(hidden.id)
+          end
+        end
       end
     end
   end
@@ -120,8 +131,8 @@ RSpec.describe API::Projects do
     context 'with external authorization' do
       let(:project) do
         create(:project,
-               namespace: user.namespace,
-               external_authorization_classification_label: 'the-label')
+          namespace: user.namespace,
+          external_authorization_classification_label: 'the-label')
       end
 
       before do
@@ -138,6 +149,16 @@ RSpec.describe API::Projects do
 
           expect(response).to have_gitlab_http_status(:ok)
           expect(json_response['external_authorization_classification_label']).to eq('the-label')
+        end
+
+        context 'when authenticated with a token that has the ai_workflows scope' do
+          let(:oauth_token) { create(:oauth_access_token, user: user, scopes: [:ai_workflows]) }
+
+          it 'is successful' do
+            get api("/projects/#{project.id}", oauth_access_token: oauth_token)
+
+            expect(response).to have_gitlab_http_status(:ok)
+          end
         end
       end
 
@@ -211,12 +232,12 @@ RSpec.describe API::Projects do
       context 'when compliance_framework feature is available' do
         context 'when project has a compliance framework' do
           before do
-            project.update!(compliance_framework_setting: create(:compliance_framework_project_setting, :sox))
+            create(:compliance_framework_project_setting, :sox, project: project)
             get api("/projects/#{project.id}", user)
           end
 
           it 'exposes framework names as array of strings' do
-            expect(json_response['compliance_frameworks']).to contain_exactly(project.compliance_framework_setting.compliance_management_framework.name)
+            expect(json_response['compliance_frameworks']).to contain_exactly(project.compliance_framework_settings.first.compliance_management_framework.name)
           end
         end
 
@@ -228,6 +249,36 @@ RSpec.describe API::Projects do
           it 'returns an empty array' do
             expect(json_response['compliance_frameworks']).to eq([])
           end
+        end
+      end
+    end
+
+    describe 'ci_restrict_pipeline_cancellation_role' do
+      before do
+        project.add_maintainer(user)
+      end
+
+      context 'when unavailable' do
+        it 'does not include ci_restrict_pipeline_cancellation_role' do
+          subject
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response).not_to have_key 'ci_restrict_pipeline_cancellation_role'
+        end
+      end
+
+      context 'when available' do
+        before do
+          allow_next_instance_of(Ci::ProjectCancellationRestriction) do |cr|
+            allow(cr).to receive(:feature_available?).and_return(true)
+          end
+        end
+
+        it 'includes ci_restrict_pipeline_cancellation_role' do
+          subject
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response).to have_key 'ci_restrict_pipeline_cancellation_role'
         end
       end
     end
@@ -276,35 +327,94 @@ RSpec.describe API::Projects do
       end
     end
 
-    context 'issuable default templates feature is available' do
-      before do
-        stub_licensed_features(issuable_default_templates: true)
+    context 'when using the marked_for_deletion_on filter' do
+      let_it_be(:user) { create(:user) }
+      let_it_be(:project) { create(:project, owners: user) }
+      let_it_be(:marked_for_deletion_project) do
+        create(:project, marked_for_deletion_at: Date.parse('2024-01-01'), owners: user)
       end
 
-      it 'returns issuable default templates' do
-        subject
+      before do
+        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
+      end
+
+      it 'returns groups marked for deletion on the specified date' do
+        get api("/projects", user), params: { marked_for_deletion_on: Date.parse('2024-01-01') }
 
         expect(response).to have_gitlab_http_status(:ok)
-        expect(json_response).to have_key 'issues_template'
-        expect(json_response).to have_key 'merge_requests_template'
+        expect(response).to include_pagination_headers
+        expect(json_response).to be_an Array
+        expect(json_response.map { |project| project["id"] }).to contain_exactly(marked_for_deletion_project.id)
+        expect(json_response.map { |project| project["marked_for_deletion_on"] }).to contain_exactly(Date.parse('2024-01-01').iso8601)
+      end
+
+      it 'returns all projects when marked_for_deletion_on is not specified' do
+        get api("/projects", user)
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(response).to include_pagination_headers
+        expect(json_response).to be_an Array
+        expect(json_response.map { |project| project["id"] }).to contain_exactly(project.id, marked_for_deletion_project.id)
       end
     end
 
-    context 'issuable default templates feature not available' do
-      before do
-        stub_licensed_features(issuable_default_templates: false)
+    context 'issuable default templates' do
+      let(:project) { create(:project, :public) }
+
+      context 'when feature is available' do
+        before do
+          stub_licensed_features(issuable_default_templates: true)
+        end
+
+        it 'returns issuable default templates' do
+          subject
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response).to have_key 'issues_template'
+          expect(json_response).to have_key 'merge_requests_template'
+        end
+
+        context 'when user does not have permission to see issues' do
+          let(:project) { create(:project, :public, :issues_private) }
+
+          it 'does not return issue default templates' do
+            subject
+
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(json_response).not_to have_key 'issues_template'
+            expect(json_response).to have_key 'merge_requests_template'
+          end
+        end
+
+        context 'when user does not have permission to see merge requests' do
+          let(:project) { create(:project, :public, :merge_requests_private) }
+
+          it 'does not return merge request default templates' do
+            subject
+
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(json_response).to have_key 'issues_template'
+            expect(json_response).not_to have_key 'merge_requests_template'
+          end
+        end
       end
 
-      it 'does not return issuable default templates' do
-        subject
+      context 'issuable default templates feature not available' do
+        before do
+          stub_licensed_features(issuable_default_templates: false)
+        end
 
-        expect(response).to have_gitlab_http_status(:ok)
-        expect(json_response).not_to have_key 'issues_template'
-        expect(json_response).not_to have_key 'merge_requests_template'
+        it 'does not return issuable default templates' do
+          subject
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response).not_to have_key 'issues_template'
+          expect(json_response).not_to have_key 'merge_requests_template'
+        end
       end
     end
 
-    context 'merge pipelines feature is available' do
+    context 'merge pipelines feature is available through license' do
       before do
         stub_licensed_features(merge_pipelines: true)
       end
@@ -314,6 +424,32 @@ RSpec.describe API::Projects do
 
         expect(response).to have_gitlab_http_status(:ok)
         expect(json_response).to have_key 'merge_pipelines_enabled'
+      end
+    end
+
+    context 'merge pipelines feature is available through usage ping features' do
+      before do
+        stub_usage_ping_features(true)
+      end
+
+      it 'returns merge pipelines enabled flag' do
+        subject
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response).to have_key 'merge_pipelines_enabled'
+      end
+    end
+
+    context 'when usage ping is disabled on free license' do
+      before do
+        stub_usage_ping_features(false)
+      end
+
+      it 'does not return merge pipelines enabled flag' do
+        subject
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response).not_to have_key 'merge_pipelines_enabled'
       end
     end
 
@@ -330,11 +466,36 @@ RSpec.describe API::Projects do
       end
     end
 
+    context 'when external_status_checks is available' do
+      before do
+        stub_licensed_features(external_status_checks: true)
+      end
+
+      it 'returns only_allow_merge_if_all_status_checks_passed flag' do
+        subject
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response).to have_key 'only_allow_merge_if_all_status_checks_passed'
+      end
+    end
+
+    context 'when external_status_checks not available' do
+      before do
+        stub_licensed_features(external_status_checks: false)
+      end
+
+      it 'does not return only_allow_merge_if_all_status_checks_passed enabled flag' do
+        subject
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response).not_to have_key 'only_allow_merge_if_all_status_checks_passed'
+      end
+    end
+
     context 'merge trains feature is available' do
       before do
         stub_licensed_features(merge_pipelines: true, merge_trains: true)
         project.update!(merge_pipelines_enabled: true, merge_trains_enabled: true)
-        stub_feature_flags(disable_merge_trains: false)
       end
 
       it 'returns merge trains enabled flag' do
@@ -355,6 +516,32 @@ RSpec.describe API::Projects do
 
         expect(response).to have_gitlab_http_status(:ok)
         expect(json_response).not_to have_key 'merge_trains_enabled'
+      end
+    end
+
+    context 'when protected_environments is available' do
+      before do
+        stub_licensed_features(protected_environments: true)
+      end
+
+      it 'returns allow_pipeline_trigger_approve_deployment flag' do
+        subject
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response).to have_key 'allow_pipeline_trigger_approve_deployment'
+      end
+    end
+
+    context 'when protected_environments is not available' do
+      before do
+        stub_licensed_features(protected_environments: false)
+      end
+
+      it 'does not returns allow_pipeline_trigger_approve_deployment flag' do
+        subject
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response).not_to have_key 'allow_pipeline_trigger_approve_deployment'
       end
     end
   end
@@ -494,38 +681,6 @@ RSpec.describe API::Projects do
         expect(first_user['username']).to eq(user.username)
         expect(first_user['name']).to eq(user.name)
       end
-
-      context 'when the gitlab_employee_badge flag is off' do
-        it 'does not expose the is_gitlab_employee attribute on the user' do
-          stub_feature_flags(gitlab_employee_badge: false)
-
-          get api("/projects/#{project.id}/users", current_user)
-
-          expect(json_response.first.keys).to contain_exactly(*%w[name username id state avatar_url web_url])
-        end
-      end
-
-      context 'when the gitlab_employee_badge flag is on but we are not on gitlab.com' do
-        it 'does not expose the is_gitlab_employee attribute on the user' do
-          stub_feature_flags(gitlab_employee_badge: true)
-          allow(Gitlab).to receive(:com?).and_return(false)
-
-          get api("/projects/#{project.id}/users", current_user)
-
-          expect(json_response.first.keys).to contain_exactly(*%w[name username id state avatar_url web_url])
-        end
-      end
-
-      context 'when the gitlab_employee_badge flag is on and we are on gitlab.com' do
-        it 'exposes the is_gitlab_employee attribute on the user' do
-          stub_feature_flags(gitlab_employee_badge: true)
-          allow(Gitlab).to receive(:com?).and_return(true)
-
-          get api("/projects/#{project.id}/users", current_user)
-
-          expect(json_response.first.keys).to contain_exactly(*%w[name username id state avatar_url web_url is_gitlab_employee])
-        end
-      end
     end
 
     context 'when unauthenticated' do
@@ -546,7 +701,7 @@ RSpec.describe API::Projects do
 
   describe 'POST /projects/user/:id' do
     let(:admin) { create(:admin) }
-    let(:api_call) { post api("/projects/user/#{user.id}", admin), params: project_params }
+    let(:api_call) { post api("/projects/user/#{user.id}", admin, admin_mode: true), params: project_params }
 
     context 'with templates' do
       include_context 'instance template name' do
@@ -599,11 +754,21 @@ RSpec.describe API::Projects do
         }
       end
 
+      before do
+        git_response = {
+          status: 200,
+          body: '001e# service=git-upload-pack',
+          headers: { 'Content-Type': 'application/x-git-upload-pack-advertisement' }
+        }
+        stub_full_request("#{import_url}/info/refs?service=git-upload-pack", method: :get).to_return(git_response)
+        stub_application_setting(import_sources: ['git'])
+      end
+
       it 'creates new project with pull mirroring set up' do
         post api('/projects', user), params: mirror_params
 
         expect(response).to have_gitlab_http_status(:created)
-        expect(Project.first).to have_attributes(
+        expect(Project.find(json_response['id'])).to have_attributes(
           mirror: true,
           import_url: import_url,
           mirror_user_id: user.id,
@@ -618,7 +783,7 @@ RSpec.describe API::Projects do
           .to change { Project.count }.by(1)
 
         expect(response).to have_gitlab_http_status(:created)
-        expect(Project.first).to have_attributes(
+        expect(Project.find(json_response['id'])).to have_attributes(
           mirror: false,
           import_url: import_url,
           mirror_user_id: nil,
@@ -635,22 +800,37 @@ RSpec.describe API::Projects do
           post api('/projects', user), params: mirror_params
 
           expect(response).to have_gitlab_http_status(:created)
-          expect(Project.first.mirror?).to be false
+          expect(Project.find(json_response['id']).mirror?).to be false
         end
 
         it 'creates project with mirror settings' do
           admin = create(:admin)
 
-          post api('/projects', admin), params: mirror_params
+          post api('/projects', admin, admin_mode: true), params: mirror_params
 
           expect(response).to have_gitlab_http_status(:created)
-          expect(Project.first).to have_attributes(
+          expect(Project.find(json_response['id'])).to have_attributes(
             mirror: true,
             import_url: import_url,
             mirror_user_id: admin.id,
             mirror_trigger_builds: true
           )
         end
+      end
+    end
+
+    context 'with requirements_access_level' do
+      let(:project_params) { { name: 'bar', requirements_access_level: 'disabled' } }
+
+      before do
+        stub_licensed_features(requirements: true)
+      end
+
+      it 'updates project with given value' do
+        post api('/projects', user), params: project_params
+
+        expect(response).to have_gitlab_http_status(:created)
+        expect(json_response['requirements_access_level']).to eq(project_params[:requirements_access_level])
       end
     end
   end
@@ -733,6 +913,17 @@ RSpec.describe API::Projects do
         end
 
         context 'parameters' do
+          it_behaves_like 'an endpoint with keyset pagination' do
+            let_it_be(:admin) { create(:admin) }
+            let!(:audit_event_1) { create(:project_audit_event, entity_id: project.id) }
+            let!(:audit_event_2) { create(:project_audit_event, entity_id: project.id) }
+
+            let(:first_record) { audit_event_2 }
+            let(:second_record) { audit_event_1 }
+            let(:url) { "/projects/#{project.id}/audit_events" }
+            let(:api_call) { api(url, admin, admin_mode: true) }
+          end
+
           context 'created_before parameter' do
             it "returns audit events created before the given parameter" do
               created_before = '2000-01-20T00:00:00.060Z'
@@ -763,6 +954,17 @@ RSpec.describe API::Projects do
             get api(path, user)
 
             expect(response).to match_response_schema('public_api/v4/audit_events', dir: 'ee')
+          end
+        end
+
+        context 'Snowplow event tracking' do
+          it_behaves_like 'Snowplow event tracking with RedisHLL context' do
+            subject(:api_request) { get api(path, user) }
+
+            let(:category) { 'EE::API::Projects' }
+            let(:action) { 'project_audit_event_request' }
+            let(:namespace) { project.namespace }
+            let(:context) { [::Gitlab::Tracking::ServicePingContext.new(data_source: :redis_hll, event: 'a_compliance_audit_events_api').to_context] }
           end
         end
       end
@@ -915,6 +1117,21 @@ RSpec.describe API::Projects do
           expect(json_response['merge_requests_template']).to eq(project_params[:merge_requests_template])
         end
       end
+
+      context 'when updating requirements_access_level' do
+        let(:project_params) { { requirements_access_level: 'disabled' } }
+
+        before do
+          stub_licensed_features(requirements: true)
+        end
+
+        it 'updates project with given value' do
+          subject
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response['requirements_access_level']).to eq(project_params[:requirements_access_level])
+        end
+      end
     end
 
     context 'issuable default templates feature not available' do
@@ -992,11 +1209,62 @@ RSpec.describe API::Projects do
       end
     end
 
+    context 'when external_status_checks is available' do
+      before do
+        stub_licensed_features(external_status_checks: true)
+      end
+
+      let(:project_params) { { only_allow_merge_if_all_status_checks_passed: true } }
+
+      it 'updates the content' do
+        expect { subject }.to change { project.reload.only_allow_merge_if_all_status_checks_passed }.from(false).to(true)
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response['only_allow_merge_if_all_status_checks_passed']).to eq(project_params[:only_allow_merge_if_all_status_checks_passed])
+      end
+
+      context 'when user does not have permission' do
+        let(:developer_user) { create(:user) }
+
+        before do
+          project.add_developer(developer_user)
+        end
+
+        it 'does not update the content' do
+          expect do
+            put api("/projects/#{project.id}", developer_user), params: project_params
+          end.not_to change { project.reload.only_allow_merge_if_all_status_checks_passed }
+
+          expect(response).to have_gitlab_http_status(:forbidden)
+        end
+      end
+    end
+
+    context 'when approvals_before_merge is nil' do
+      let(:project_params) { { approvals_before_merge: nil } }
+
+      it_behaves_like '400 response' do
+        let(:request) { subject }
+      end
+    end
+
+    context 'when external_status_checks not available' do
+      before do
+        stub_licensed_features(external_status_checks: false)
+      end
+
+      let(:project_params) { { only_allow_merge_if_all_status_checks_passed: true } }
+
+      it 'does not update the content' do
+        expect { subject }.to not_change { project.reload.only_allow_merge_if_all_status_checks_passed }
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response).not_to have_key 'only_allow_merge_if_all_status_checks_passed'
+      end
+    end
+
     context 'merge trains feature is available' do
       before do
         stub_licensed_features(merge_pipelines: true, merge_trains: true)
         project.update!(merge_pipelines_enabled: true, merge_trains_enabled: false)
-        stub_feature_flags(disable_merge_trains: false)
       end
 
       let(:project_params) { { merge_trains_enabled: true } }
@@ -1041,6 +1309,33 @@ RSpec.describe API::Projects do
       end
     end
 
+    context 'when setting ci_restrict_pipeline_cancellation_role' do
+      let(:new_role) { 'maintainer' }
+      let(:project_params) { { ci_restrict_pipeline_cancellation_role: new_role } }
+
+      context 'when licence is availible' do
+        before do
+          stub_licensed_features(ci_pipeline_cancellation_restrictions: true)
+        end
+
+        it 'updates the value' do
+          expect { subject }.to change { project.reload.ci_cancellation_restriction.role }
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response['ci_restrict_pipeline_cancellation_role']).to eq new_role
+        end
+      end
+
+      context 'when licence is not availible' do
+        it 'does not update the value' do
+          expect { subject }.not_to change { project.reload.ci_cancellation_restriction.role }
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response).not_to have_key 'ci_restrict_pipeline_cancellation_role'
+        end
+      end
+    end
+
     context 'when updating external classification' do
       before do
         enable_external_authorization_service_check
@@ -1069,6 +1364,19 @@ RSpec.describe API::Projects do
         }
       end
 
+      let(:git_response) do
+        {
+          status: 200,
+          body: '001e# service=git-upload-pack',
+          headers: { 'Content-Type': 'application/x-git-upload-pack-advertisement' }
+        }
+      end
+
+      before do
+        endpoint_url = "#{import_url}/info/refs?service=git-upload-pack"
+        stub_full_request(endpoint_url, method: :get).to_return(git_response)
+      end
+
       context 'when pull mirroring is not available' do
         before do
           stub_ee_application_setting(mirror_available: false)
@@ -1090,7 +1398,7 @@ RSpec.describe API::Projects do
 
           expect_any_instance_of(EE::ProjectImportState).to receive(:force_import_job!).once
 
-          put(api("/projects/#{project.id}", admin), params: project_params)
+          put(api("/projects/#{project.id}", admin, admin_mode: true), params: project_params)
 
           expect(response).to have_gitlab_http_status(:ok)
           expect(project.reload).to have_attributes(
@@ -1101,6 +1409,23 @@ RSpec.describe API::Projects do
             only_mirror_protected_branches: true,
             mirror_overwrites_diverged_branches: true
           )
+        end
+      end
+
+      context 'when import_url is not a valid git endpoint' do
+        let(:git_response) do
+          {
+            status: 301,
+            body: '',
+            headers: nil
+          }
+        end
+
+        it 'disallows creating a project with an import_url that is not reachable' do
+          subject
+
+          expect(response).to have_gitlab_http_status(:unprocessable_entity)
+          expect(json_response['message']).to eq("#{import_url} endpoint error: 301")
         end
       end
 
@@ -1118,6 +1443,18 @@ RSpec.describe API::Projects do
           only_mirror_protected_branches: true,
           mirror_overwrites_diverged_branches: true
         )
+      end
+
+      context 'when only disabling pull mirror' do
+        let(:project) { create(:project, mirror: true, import_url: import_url, mirror_user: user, namespace: user.namespace) }
+        let(:project_params) do
+          { mirror: false }
+        end
+
+        it 'updates mirror to false' do
+          expect { subject }.to change { project.reload.mirror }.from(true).to(false)
+          expect(response).to have_gitlab_http_status(:ok)
+        end
       end
 
       it 'updates project without mirror attributes when the project is unable to set up repository mirroring' do
@@ -1148,6 +1485,156 @@ RSpec.describe API::Projects do
 
         expect(response).to have_gitlab_http_status(:forbidden)
       end
+
+      context 'with mirror_branch_regex and only_mirror_protected_branches' do
+        let(:project_params) do
+          {
+            mirror: true,
+            import_url: import_url,
+            only_mirror_protected_branches: false,
+            mirror_branch_regex: 'text'
+          }
+        end
+
+        it 'fails' do
+          subject
+
+          expect(response).to have_gitlab_http_status(:bad_request)
+        end
+      end
+
+      context 'with only_mirror_protected_branches' do
+        context 'when enabling only_mirror_protected_branches' do
+          let(:project_params) do
+            {
+              mirror: true,
+              import_url: import_url,
+              only_mirror_protected_branches: true
+            }
+          end
+
+          before do
+            project.update!(mirror_branch_regex: 'text')
+          end
+
+          it 'removes mirror_branch_regex' do
+            expect_any_instance_of(EE::ProjectImportState).to receive(:force_import_job!).once
+
+            subject
+
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(project.reload).to have_attributes(
+              only_mirror_protected_branches: true,
+              mirror_branch_regex: nil
+            )
+          end
+        end
+
+        context 'when disabling only_mirror_protected_branches' do
+          let(:project_params) do
+            {
+              mirror: true,
+              import_url: import_url,
+              only_mirror_protected_branches: false
+            }
+          end
+
+          before do
+            project.update!(mirror_branch_regex: 'text')
+          end
+
+          it 'keeps mirror_branch_regex' do
+            expect_any_instance_of(EE::ProjectImportState).to receive(:force_import_job!).once
+
+            subject
+
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(project.reload).to have_attributes(
+              only_mirror_protected_branches: false,
+              mirror_branch_regex: 'text'
+            )
+          end
+        end
+      end
+
+      context 'when removing mirror_branch_regex' do
+        let(:project_params) do
+          { mirror: true,
+            import_url: import_url,
+            mirror_branch_regex: nil }
+        end
+
+        context 'with mirror_branch_regex present' do
+          before do
+            project.update!(mirror_branch_regex: 'text')
+          end
+
+          it 'removes mirror_branch_regex' do
+            expect_any_instance_of(EE::ProjectImportState).to receive(:force_import_job!).once
+
+            subject
+
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(project.reload.mirror_branch_regex).to be_nil
+          end
+        end
+
+        context 'with mirror_branch_regex nil and only_mirror_protected_branches is truthy' do
+          before do
+            project.update!(mirror_branch_regex: nil, only_mirror_protected_branches: true)
+          end
+
+          it 'does not change only_mirror_protected_branches value' do
+            expect_any_instance_of(EE::ProjectImportState).to receive(:force_import_job!).once
+
+            subject
+
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(project.reload.mirror_branch_regex).to be_nil
+            expect(project.reload.only_mirror_protected_branches).to be_truthy
+          end
+        end
+
+        context 'with mirror_branch_regex nil and only_mirror_protected_branches is false' do
+          before do
+            project.update!(mirror_branch_regex: nil, only_mirror_protected_branches: false)
+          end
+
+          it 'does not change only_mirror_protected_branches value' do
+            expect_any_instance_of(EE::ProjectImportState).to receive(:force_import_job!).once
+
+            subject
+
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(project.reload.mirror_branch_regex).to be_nil
+            expect(project.reload.only_mirror_protected_branches).to be_falsey
+          end
+        end
+      end
+
+      context 'with mirror_branch_regex' do
+        let(:project_params) do
+          { mirror: true,
+            import_url: import_url,
+            mirror_branch_regex: 'text' }
+        end
+
+        before do
+          project.update!(only_mirror_protected_branches: true)
+        end
+
+        it 'succeeds' do
+          expect_any_instance_of(EE::ProjectImportState).to receive(:force_import_job!).once
+
+          subject
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(project.reload).to have_attributes(
+            only_mirror_protected_branches: false,
+            mirror_branch_regex: 'text'
+          )
+        end
+      end
     end
 
     describe 'updating approvals_before_merge attribute' do
@@ -1160,6 +1647,62 @@ RSpec.describe API::Projects do
           expect(response).to have_gitlab_http_status(:ok)
           expect(json_response['approvals_before_merge']).to eq(3)
         end
+      end
+    end
+
+    context 'when protected_environments is available' do
+      before do
+        stub_licensed_features(protected_environments: true)
+      end
+
+      let(:project_params) { { allow_pipeline_trigger_approve_deployment: true } }
+
+      it 'updates the content' do
+        expect { subject }.to change { project.reload.allow_pipeline_trigger_approve_deployment }.from(false).to(true)
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response['allow_pipeline_trigger_approve_deployment']).to eq(project_params[:allow_pipeline_trigger_approve_deployment])
+      end
+    end
+
+    context 'when protected_environments not available' do
+      before do
+        stub_licensed_features(protected_environments: false)
+      end
+
+      let(:project_params) { { allow_pipeline_trigger_approve_deployment: true } }
+
+      it 'does not update the content' do
+        expect { subject }.to not_change { project.reload.allow_pipeline_trigger_approve_deployment }
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response).not_to have_key 'allow_pipeline_trigger_approve_deployment'
+      end
+    end
+
+    context 'when jira_issue_association_enforcement is available' do
+      before do
+        stub_licensed_features(jira_issue_association_enforcement: true)
+      end
+
+      let(:project_params) { { prevent_merge_without_jira_issue: true } }
+
+      it 'updates prevent_merge_without_jira_issue' do
+        expect { subject }.to change { project.reload.prevent_merge_without_jira_issue }.from(false).to(true)
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response['prevent_merge_without_jira_issue']).to eq(project_params[:prevent_merge_without_jira_issue])
+      end
+    end
+
+    context 'when jira_issue_association_enforcement is not available' do
+      before do
+        stub_licensed_features(jira_issue_association_enforcement: false)
+      end
+
+      let(:project_params) { { prevent_merge_without_jira_issue: true } }
+
+      it 'does not update prevent_merge_without_jira_issue' do
+        expect { subject }.to not_change { project.reload.prevent_merge_without_jira_issue }
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response['prevent_merge_without_jira_issue']).to eq(nil)
       end
     end
   end
@@ -1207,23 +1750,33 @@ RSpec.describe API::Projects do
 
   describe 'DELETE /projects/:id' do
     let(:group) { create(:group) }
-    let(:project) { create(:project, group: group)}
+    let(:project) { create(:project, group: group) }
+    let(:params) { {} }
 
     before do
-      group.add_user(user, Gitlab::Access::OWNER)
+      group.add_member(user, Gitlab::Access::OWNER)
     end
 
     shared_examples 'deletes project immediately' do
-      it do
-        delete api("/projects/#{project.id}", user)
-
+      it :aggregate_failures do
+        expect { delete api("/projects/#{project.id}", user), params: params }
+          .to change { ProjectDestroyWorker.jobs.size }.by(1)
         expect(response).to have_gitlab_http_status(:accepted)
-        expect(project.reload.pending_delete).to eq(true)
+      end
+    end
+
+    shared_examples 'immediately delete project error' do
+      it :aggregate_failures do
+        expect { delete api("/projects/#{project.id}", user), params: params }
+          .not_to change { ProjectDestroyWorker.jobs.size }
+
+        expect(response).to have_gitlab_http_status(:bad_request)
+        expect(Gitlab::Json.parse(response.body)['message']).to eq(error_message)
       end
     end
 
     shared_examples 'marks project for deletion' do
-      it do
+      it :aggregate_failures do
         delete api("/projects/#{project.id}", user)
 
         expect(response).to have_gitlab_http_status(:accepted)
@@ -1236,14 +1789,46 @@ RSpec.describe API::Projects do
         stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
       end
 
-      context 'delayed project removal is enabled for group' do
+      context 'delayed project deletion is enabled for group' do
         let(:group) { create(:group) }
 
-        before do
-          group.namespace_settings.update!(delayed_project_removal: true)
-        end
-
         it_behaves_like 'marks project for deletion'
+
+        context 'when permanently_remove param is true' do
+          before do
+            params.merge!(permanently_remove: true)
+          end
+
+          context 'when project is already marked for deletion' do
+            before do
+              project.update!(archived: true, marked_for_deletion_at: 1.day.ago, deleting_user: user)
+            end
+
+            context 'with correct project full path' do
+              before do
+                params.merge!(full_path: project.full_path)
+              end
+
+              it_behaves_like 'deletes project immediately'
+            end
+
+            context 'with incorrect project full path' do
+              let(:error_message) { '`full_path` is incorrect. You must enter the complete path for the project.' }
+
+              before do
+                params.merge!(full_path: "#{project.full_path}-wrong-path")
+              end
+
+              it_behaves_like 'immediately delete project error'
+            end
+          end
+
+          context 'when project is not marked for deletion' do
+            let(:error_message) { 'Project must be marked for deletion first.' }
+
+            it_behaves_like 'immediately delete project error'
+          end
+        end
 
         it 'returns error if project cannot be marked for deletion' do
           message = 'Error'
@@ -1255,23 +1840,21 @@ RSpec.describe API::Projects do
           expect(json_response["message"]).to eq(message)
         end
 
-        context 'when instance setting is set to 0 days' do
-          it 'deletes project right away' do
-            allow(Gitlab::CurrentSettings).to receive(:deletion_adjourned_period).and_return(0)
-            delete api("/projects/#{project.id}", user)
-
-            expect(response).to have_gitlab_http_status(:accepted)
-            expect(project.reload.pending_delete).to eq(true)
+        context 'when deletion adjourned period is 0' do
+          before do
+            stub_application_setting(deletion_adjourned_period: 0)
           end
+
+          it_behaves_like 'deletes project immediately'
         end
       end
 
-      context 'delayed project removal is disabled for group' do
-        it_behaves_like 'deletes project immediately'
+      context 'delayed project deletion is disabled for group' do
+        it_behaves_like 'marks project for deletion'
       end
 
       context 'for projects in user namespace' do
-        let(:project) { create(:project, namespace: user.namespace)}
+        let(:project) { create(:project, namespace: user.namespace) }
 
         it_behaves_like 'deletes project immediately'
       end
@@ -1290,10 +1873,10 @@ RSpec.describe API::Projects do
     subject(:fork_call) { post api("/projects/#{group_project.id}/fork", user), params: { namespace: target_namespace.id } }
 
     let!(:target_namespace) do
-      create(:group).tap { |g| g.add_owner(user) }
+      create(:group, owners: user)
     end
 
-    let!(:group_project) { create(:project, namespace: group)}
+    let!(:group_project) { create(:project, namespace: group) }
     let(:group) { create(:group) }
 
     before do
@@ -1331,6 +1914,159 @@ RSpec.describe API::Projects do
           target_namespace.add_owner(user)
 
           expect { fork_call }.to change { ::Project.count }.by(1)
+        end
+      end
+    end
+  end
+
+  describe 'POST /projects/:id/fork/:forked_from_id' do
+    let_it_be_with_reload(:source_group) { create(:group) }
+    let_it_be_with_reload(:project_fork_source) { create(:project, :public, namespace: source_group) }
+
+    let(:path) { "/projects/#{project_fork_target.id}/fork/#{project_fork_source.id}" }
+
+    before do
+      target_namespace.add_developer(user)
+      project_fork_target.add_owner(user)
+      stub_licensed_features(group_forking_protection: true)
+    end
+
+    shared_examples 'forks the project' do
+      it 'forks the project' do
+        post api(path, user)
+        expect(response).to have_gitlab_http_status(:created)
+        expect(project_fork_target.forked_from_project.id).to eq(project_fork_source.id)
+        expect(project_fork_target.fork_network_member).to be_present
+      end
+    end
+
+    shared_context 'same namespace' do
+      let_it_be_with_reload(:target_namespace) do
+        create(:group, parent: source_group, project_creation_level: ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS)
+      end
+
+      let_it_be_with_reload(:project_fork_target) { create(:project, :public, namespace: target_namespace) }
+    end
+
+    shared_context 'different namespace' do
+      let_it_be_with_reload(:target_namespace) do
+        create(:group, project_creation_level: ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS)
+      end
+
+      let_it_be_with_reload(:project_fork_target) { create(:project, :public, namespace: target_namespace) }
+    end
+
+    context 'when project namespace has prevent_forking_outside_group enabled' do
+      before do
+        source_group.namespace_settings.update!(prevent_forking_outside_group: true)
+      end
+
+      context 'and target namespace is inside the source group' do
+        include_context 'same namespace'
+        it_behaves_like 'forks the project'
+      end
+
+      context "and target namespace is outside the source group" do
+        include_context 'different namespace'
+        it 'renders 404' do
+          post api(path, user)
+          expect(response).to have_gitlab_http_status(:unauthorized)
+          expect(json_response['message']).to eq "401 Unauthorized - Target Namespace"
+        end
+      end
+    end
+
+    context 'when project namespace has prevent_forking_outside_group disabled' do
+      before do
+        source_group.namespace_settings.update!(prevent_forking_outside_group: false)
+      end
+
+      context 'and target namespace is inside the source group' do
+        include_context 'same namespace'
+        it_behaves_like 'forks the project'
+      end
+
+      context 'and target namespace is outside the source group' do
+        include_context 'different namespace'
+        it_behaves_like 'forks the project'
+      end
+    end
+  end
+
+  describe 'POST /projects/:id/import_project_members/:project_id' do
+    let_it_be(:group) { create(:group) }
+    let_it_be(:project) { create(:project) }
+    let_it_be(:target_project) { create(:project, group: group) }
+
+    before_all do
+      project.add_maintainer(another_user)
+      target_project.add_maintainer(another_user)
+    end
+
+    context 'when the target project has locked their membership' do
+      context 'via the parent group' do
+        before do
+          group.update!(membership_lock: true)
+        end
+
+        it 'returns 403' do
+          expect do
+            post api("/projects/#{target_project.id}/import_project_members/#{project.id}", another_user)
+          end.not_to change { target_project.members.count }
+
+          expect(response).to have_gitlab_http_status(:unprocessable_entity)
+          expect(json_response['message']).to eq('Forbidden')
+          expect(json_response['reason']).to eq('import_project_team_forbidden_error')
+        end
+      end
+
+      context 'via LDAP' do
+        before do
+          stub_application_setting(lock_memberships_to_ldap: true)
+        end
+
+        it 'returns 403' do
+          expect do
+            post api("/projects/#{target_project.id}/import_project_members/#{project.id}", another_user)
+          end.not_to change { target_project.members.count }
+
+          expect(response).to have_gitlab_http_status(:unprocessable_entity)
+          expect(json_response['message']).to eq('Forbidden')
+          expect(json_response['reason']).to eq('import_project_team_forbidden_error')
+        end
+      end
+    end
+
+    context 'block seat overages', :saas do
+      let_it_be(:subscription) { create(:gitlab_subscription, :premium, namespace: group, seats: 1) }
+
+      context 'when block seat overages is enabled' do
+        before do
+          group.namespace_settings.update!(seat_control: :block_overages)
+        end
+
+        it 'rejects adding more members than there are available seats' do
+          post api("/projects/#{target_project.id}/import_project_members/#{project.id}", another_user)
+
+          expect(response).to have_gitlab_http_status(:unprocessable_entity)
+          expect(json_response).to eq({
+            'message' => 'There are not enough available seats to invite this many users. ' \
+                         'Ask a user with the Owner role to purchase more seats.',
+            'reason' => 'seat_limit_exceeded_error'
+          })
+        end
+      end
+
+      context 'when block seat overages is disabled' do
+        before do
+          stub_feature_flags(block_seat_overages: false)
+        end
+
+        it 'accepts adding more members than there are available seats' do
+          post api("/projects/#{target_project.id}/import_project_members/#{project.id}", another_user)
+
+          expect(response).to have_gitlab_http_status(:created)
+          expect(json_response).to eq({ 'status' => 'success' })
         end
       end
     end

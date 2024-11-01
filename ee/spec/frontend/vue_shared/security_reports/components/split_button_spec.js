@@ -1,97 +1,151 @@
-import { GlDropdown, GlDropdownItem } from '@gitlab/ui';
-import { shallowMount } from '@vue/test-utils';
+import { GlButton, GlButtonGroup, GlCollapsibleListbox, GlListboxItem, GlBadge } from '@gitlab/ui';
+import { shallowMountExtended, mountExtended } from 'helpers/vue_test_utils_helper';
+import { createMockDirective, getBinding } from 'helpers/vue_mock_directive';
 import SplitButton from 'ee/vue_shared/security_reports/components/split_button.vue';
 import * as urlUtility from '~/lib/utils/url_utility';
 
-const buttons = [
-  {
-    name: 'button one',
-    tagline: "button one's tagline",
-    isLoading: false,
-    action: 'button1Action',
-  },
-  {
-    name: 'button two',
-    tagline: "button two's tagline",
-    isLoading: false,
-    action: 'button2Action',
-  },
-];
+const defaultProps = {
+  buttons: [
+    {
+      name: 'button one',
+      tagline: "button one's tagline",
+      isLoading: false,
+      action: 'button1Action',
+    },
+    {
+      name: 'button two',
+      tagline: "button two's tagline",
+      isLoading: false,
+      action: 'button2Action',
+    },
+  ],
+};
 
 describe('Split Button', () => {
   let wrapper;
 
-  const findDropdown = () => wrapper.find(GlDropdown);
-  const findDropdownItems = () => wrapper.findAll(GlDropdownItem);
+  const findButtonGroup = () => wrapper.findComponent(GlButtonGroup);
+  const findButton = () => wrapper.findComponent(GlButton);
+  const findListbox = () => wrapper.findComponent(GlCollapsibleListbox);
+  const findListboxItem = () => wrapper.findComponent(GlListboxItem);
+  const findListboxBadge = () => findListbox().findComponent(GlBadge);
+  const findButtonBadge = () => findButton().findComponent(GlBadge);
 
-  const createComponent = (props) => {
-    wrapper = shallowMount(SplitButton, {
+  const createComponent = (props, mountFn = shallowMountExtended) => {
+    wrapper = mountFn(SplitButton, {
+      directives: {
+        GlTooltip: createMockDirective('gl-tooltip'),
+      },
       propsData: {
+        ...defaultProps,
         ...props,
       },
     });
   };
 
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
+  it('does not render button group if buttons array is empty', () => {
+    createComponent({ buttons: [] });
+
+    expect(findButtonGroup().exists()).toBe(false);
   });
 
-  it('does not render dropdown if buttons array is empty', () => {
-    createComponent({
-      buttons: [],
-    });
+  it('does not render the listbox if only 1 button is provided', () => {
+    createComponent({ buttons: [defaultProps.buttons[0]] });
 
-    expect(findDropdown().exists()).toBe(false);
+    expect(findListbox().exists()).toBe(false);
   });
 
-  it('renders disabled dropdown if disabled prop is true', () => {
-    createComponent({
-      buttons: buttons.slice(0),
-      disabled: true,
-    });
+  it('renders loading button and disable the listbox if loading prop is true', () => {
+    createComponent({ loading: true });
 
-    expect(findDropdown().attributes().disabled).toBe('true');
+    expect(findButton().attributes('loading')).toBe('true');
+    expect(findListbox().attributes().disabled).toBe('true');
   });
 
-  it('emits correct action on dropdown click', () => {
-    createComponent({
-      buttons: buttons.slice(0),
+  describe('selected button', () => {
+    it('emits correct action on button click', () => {
+      createComponent({}, mountExtended);
+
+      findButton().vm.$emit('click');
+
+      expect(wrapper.emitted('button1Action')).toBeDefined();
+      expect(wrapper.emitted('button1Action')).toHaveLength(1);
     });
 
-    findDropdown().vm.$emit('click');
+    it('visits url if href property is specified', () => {
+      const spy = jest.spyOn(urlUtility, 'visitUrl').mockReturnValue({});
+      const href = 'https://gitlab.com';
+      const { buttons } = defaultProps;
 
-    expect(wrapper.emitted('button1Action')).toBeDefined();
-    expect(wrapper.emitted('button1Action')).toHaveLength(1);
+      createComponent({ buttons: [{ ...buttons[0], href }] });
+
+      findButton().vm.$emit('click');
+
+      expect(wrapper.emitted('button1Action')).toBeUndefined();
+      expect(spy).toHaveBeenCalledWith(href, true);
+    });
+
+    it('renders the icon', () => {
+      const icon = 'tanuki-ai';
+      const { buttons } = defaultProps;
+      createComponent({ buttons: [{ ...buttons[0], icon }] }, mountExtended);
+
+      expect(findButton().props('icon')).toBe(icon);
+    });
+
+    it('renders the badge', () => {
+      const badge = 'experiment';
+      const { buttons } = defaultProps;
+      createComponent({ buttons: [{ ...buttons[0], badge }] }, mountExtended);
+
+      expect(findButtonBadge().text()).toBe(badge);
+    });
+
+    it('renders the tooltip', () => {
+      const tooltipText = 'some tooltip message';
+      const { buttons } = defaultProps;
+      createComponent({ buttons: [{ ...buttons[0], tooltip: tooltipText }] }, mountExtended);
+
+      const selectedButton = findButton();
+      const tooltip = getBinding(selectedButton.element, 'gl-tooltip');
+
+      expect(tooltip).toBeDefined();
+      expect(selectedButton.attributes('title')).toBe(tooltipText);
+      expect(selectedButton.attributes('aria-label')).toBe(tooltipText);
+    });
+
+    it('renders the button category', () => {
+      const category = 'secondary';
+      const { buttons } = defaultProps;
+      createComponent({ buttons: [{ ...buttons[0], category }, buttons[1]] }, mountExtended);
+
+      const selectedButton = findButton();
+
+      expect(selectedButton.props('category')).toBe(category);
+    });
   });
 
-  it('visits url if href property is specified', () => {
-    const spy = jest.spyOn(urlUtility, 'visitUrl').mockReturnValue({});
-    const href = 'https://gitlab.com';
+  describe('dropdown listbox', () => {
+    it('renders a correct amount of listbox items', () => {
+      createComponent();
 
-    createComponent({
-      buttons: [{ ...buttons.slice(0), action: undefined, href }],
+      expect(findListbox().props('items')).toHaveLength(2);
     });
 
-    findDropdown().vm.$emit('click');
+    it('renders both button text and tagline', () => {
+      createComponent({}, mountExtended);
 
-    expect(wrapper.emitted('button1Action')).toBeUndefined();
-    expect(spy).toHaveBeenCalledWith(href, true);
-  });
-
-  it('renders a correct amount of dropdown items', () => {
-    createComponent({
-      buttons,
+      const item = findListboxItem();
+      expect(item.text()).toContain('button one');
+      expect(item.text()).toContain("button one's tagline");
     });
 
-    expect(findDropdownItems()).toHaveLength(2);
-  });
+    it('renders the badge', () => {
+      const badge = 'experiment';
+      const { buttons } = defaultProps;
+      createComponent({ buttons: [{ ...buttons[0], badge }, buttons[1]] }, mountExtended);
 
-  it('renders an icon if dropdown item is selected', () => {
-    createComponent({
-      buttons: buttons.slice(0),
+      expect(findListboxBadge().text()).toBe(badge);
     });
-
-    expect(findDropdownItems().at(0).props('isChecked')).toBe(true);
   });
 });

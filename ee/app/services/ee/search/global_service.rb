@@ -5,12 +5,9 @@ module EE
     module GlobalService
       extend ::Gitlab::Utils::Override
       include ::Gitlab::Utils::StrongMemoize
-      include ::Search::Elasticsearchable
+      include ::Search::AdvancedAndZoektSearchable
 
-      override :execute
-      def execute
-        return super unless use_elasticsearch?
-
+      def elasticsearch_results
         ::Gitlab::Elastic::SearchResults.new(
           current_user,
           params[:search],
@@ -18,8 +15,30 @@ module EE
           public_and_internal_projects: elastic_global,
           order_by: params[:order_by],
           sort: params[:sort],
-          filters: { confidential: params[:confidential], state: params[:state] }
+          filters: filters
         )
+      end
+
+      override :zoekt_searchable_scope?
+      def zoekt_searchable_scope?
+        ::Feature.enabled?(:zoekt_cross_namespace_search, current_user)
+      end
+
+      override :root_ancestor
+      def root_ancestor
+        nil
+      end
+
+      override :zoekt_node_id
+      def zoekt_node_id
+        nil
+      end
+
+      # This method isn't compatible with multi-node search, so we override it
+      # to always return true.
+      override :zoekt_node_available_for_search?
+      def zoekt_node_available_for_search?
+        true
       end
 
       def elasticsearchable_scope
@@ -42,7 +61,14 @@ module EE
           if current_user&.can_read_all_resources?
             :any
           elsif current_user
-            current_user.authorized_projects.pluck(:id) # rubocop: disable CodeReuse/ActiveRecord
+            ::Search::Cache.lookup(
+              resource: current_user,
+              action: :authorized_projects,
+              expires_in: 1.minute,
+              enabled: ::Feature.enabled?(:search_cache_authorizations, current_user)
+            ) do
+              current_user.authorized_projects.pluck_primary_key
+            end
           else
             []
           end
@@ -51,10 +77,13 @@ module EE
 
       override :allowed_scopes
       def allowed_scopes
-        return super unless use_elasticsearch?
-
         strong_memoize(:ee_allowed_scopes) do
-          super + %w[notes wiki_blobs blobs commits]
+          scopes = super
+
+          scopes += %w[blobs commits epics notes wiki_blobs] if use_elasticsearch?
+          scopes += %w[blobs] if use_zoekt?
+
+          scopes.uniq
         end
       end
     end

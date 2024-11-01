@@ -1,17 +1,22 @@
 <script>
-import { GlButton } from '@gitlab/ui';
-import { mapActions } from 'vuex';
+import { GlButton, GlIcon } from '@gitlab/ui';
 import Tracking from '~/tracking';
 
 export default {
   components: {
     GlButton,
+    GlIcon,
   },
   mixins: [Tracking.mixin()],
+  props: {
+    isNewListShowing: {
+      type: Boolean,
+      required: true,
+    },
+  },
   methods: {
-    ...mapActions(['setAddColumnFormVisibility']),
     handleClick() {
-      this.setAddColumnFormVisibility(true);
+      this.$emit('setAddColumnFormVisibility', true);
       this.track('click_button', { label: 'create_list' });
     },
   },
@@ -19,7 +24,16 @@ export default {
 </script>
 
 <template>
-  <div class="gl-ml-3 gl-display-flex gl-align-items-center" data-testid="boards-create-list">
-    <gl-button variant="confirm" @click="handleClick">{{ __('Create list') }} </gl-button>
-  </div>
+  <span>
+    <gl-button
+      v-show="!isNewListShowing"
+      id="boards-create-list"
+      data-testid="boards-create-list"
+      variant="default"
+      @click="handleClick"
+    >
+      <gl-icon name="plus" :size="16" />
+      {{ __('New list') }}
+    </gl-button>
+  </span>
 </template>

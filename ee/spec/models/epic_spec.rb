@@ -2,11 +2,12 @@
 
 require 'spec_helper'
 
-RSpec.describe Epic do
+RSpec.describe Epic, feature_category: :portfolio_management do
   include NestedEpicsHelper
 
   let_it_be(:user) { create(:user) }
   let_it_be(:group) { create(:group) }
+  let_it_be(:descendant_group) { create(:group, parent: group) }
   let_it_be(:project) { create(:project, group: group) }
 
   describe 'associations' do
@@ -16,16 +17,105 @@ RSpec.describe Epic do
     it { is_expected.to belong_to(:assignee).class_name('User') }
     it { is_expected.to belong_to(:group) }
     it { is_expected.to belong_to(:parent) }
+    it { is_expected.to belong_to(:work_item).with_foreign_key('issue_id').inverse_of(:synced_epic) }
+
+    it do
+      is_expected.to belong_to(:work_item_parent_link).class_name('WorkItems::ParentLink')
+        .optional(true).inverse_of(:epic)
+    end
+
     it { is_expected.to have_many(:epic_issues) }
     it { is_expected.to have_many(:children) }
     it { is_expected.to have_many(:user_mentions).class_name('EpicUserMention') }
     it { is_expected.to have_many(:boards_epic_user_preferences).class_name('Boards::EpicUserPreference').inverse_of(:epic) }
-    it { is_expected.to have_many(:epic_board_positions).class_name('Boards::EpicBoardPosition').inverse_of(:epic_board) }
+    it { is_expected.to have_many(:epic_board_positions).class_name('Boards::EpicBoardPosition').inverse_of(:epic) }
+
+    context 'award_emoji' do
+      let_it_be_with_refind(:epic) { create(:epic) }
+      let_it_be_with_refind(:work_item) { epic.work_item }
+      let_it_be(:emoji_1) { create(:award_emoji, :upvote, awardable: work_item, user: create(:user)) }
+      let_it_be(:emoji_2) { create(:award_emoji, :downvote, awardable: epic, user: create(:user)) }
+
+      it 'returns union of award emoji from epic and its associated work item', :aggregate_failures do
+        expect(epic.award_emoji.pluck(:name)).to match_array([AwardEmoji::THUMBS_UP, AwardEmoji::THUMBS_DOWN])
+        expect(work_item.award_emoji.pluck(:name)).to match_array([AwardEmoji::THUMBS_UP, AwardEmoji::THUMBS_DOWN])
+      end
+
+      it 'reads participants from award emoji on epic and its associated work item' do
+        expect(epic.participants).to match_array([epic.author, emoji_1.user, emoji_2.user])
+        expect(work_item.participants).to match_array([work_item.author, emoji_1.user, emoji_2.user])
+      end
+
+      describe '#find' do
+        it 'also returns emojis from work item associated with the epic' do
+          expect(epic.award_emoji.find(emoji_1.id)).to eq(emoji_1)
+          expect(epic.award_emoji.find(emoji_2.id)).to eq(emoji_2)
+          expect(work_item.award_emoji.find(emoji_1.id)).to eq(emoji_1)
+          expect(work_item.award_emoji.find(emoji_2.id)).to eq(emoji_2)
+        end
+
+        context 'when epic_and_work_item_associations_unification is disabled' do
+          before do
+            stub_feature_flags(epic_and_work_item_associations_unification: false)
+          end
+
+          it 'only returns own award emoji' do
+            expect(epic.award_emoji.find(emoji_2.id)).to eq(emoji_2)
+            expect(work_item.award_emoji.find(emoji_1.id)).to eq(emoji_1)
+            expect { epic.award_emoji.find(emoji_1.id) }.to raise_error(ActiveRecord::RecordNotFound)
+            expect { work_item.award_emoji.find(emoji_2.id) }.to raise_error(ActiveRecord::RecordNotFound)
+          end
+        end
+      end
+
+      context 'when epic is deleted' do
+        context 'and associated legacy epic has award emojis' do
+          let_it_be_with_refind(:epic) { create(:epic) }
+          let_it_be_with_reload(:work_item) { epic.work_item }
+          let_it_be(:emoji_1) { create(:award_emoji, awardable: epic) }
+          let_it_be(:emoji_2) { create(:award_emoji, awardable: work_item) }
+          let_it_be(:emoji_3) { create(:award_emoji, awardable: epic) }
+          let_it_be(:emoji_4) { create(:award_emoji) } # Not to be deleted
+
+          it 'also deletes award emoji from legacy epic' do
+            expect { epic.destroy! }.to change { ::AwardEmoji.count }.by(-3)
+            expect(emoji_4.reload).to be_persisted
+          end
+        end
+      end
+
+      context 'when epic_and_work_item_associations_unification is disabled' do
+        before do
+          stub_feature_flags(epic_and_work_item_associations_unification: false)
+        end
+
+        it 'reads emojis only from epic' do
+          expect(epic.award_emoji.pluck(:name)).to match_array([AwardEmoji::THUMBS_DOWN])
+          expect(work_item.award_emoji.pluck(:name)).to match_array([AwardEmoji::THUMBS_UP])
+        end
+      end
+
+      context 'when epic does not have associated work item' do
+        before do
+          allow(epic).to receive(:sync_object).and_return(nil)
+          allow(work_item).to receive(:sync_object).and_return(nil)
+        end
+
+        it 'returns award emoji only from epic' do
+          expect(epic.award_emoji.pluck(:name)).to match_array([AwardEmoji::THUMBS_DOWN])
+          expect(work_item.award_emoji.pluck(:name)).to match_array([AwardEmoji::THUMBS_UP])
+        end
+      end
+    end
+  end
+
+  describe 'default values' do
+    it { expect(subject.color).to eq(Epic::DEFAULT_COLOR) }
   end
 
   describe 'scopes' do
-    let_it_be(:confidential_epic) { create(:epic, confidential: true, group: group) }
-    let_it_be(:public_epic) { create(:epic, group: group) }
+    let_it_be(:confidential_epic) { create(:epic, confidential: true, group: group, title: 'Foo 1') }
+    let_it_be(:public_epic) { create(:epic, group: group, title: 'Foo 2') }
 
     describe '.public_only' do
       it 'only returns public epics' do
@@ -91,15 +181,16 @@ RSpec.describe Epic do
       let_it_be(:epic1) { create(:epic, title: 'foo') }
       let_it_be(:epic2) { create(:epic, title: 'bar') }
       let_it_be(:epic3) { create(:epic, title: 'baz') }
+      let_it_be(:epic4) { create(:epic, title: 'Baz 2') }
 
       describe '.order_title_asc' do
         it 'returns epics ordered by title, ascending' do
-          expect(described_class.order_title_asc).to eq([epic2, epic3, epic1, confidential_epic, public_epic])
+          expect(described_class.order_title_asc).to eq([epic2, epic3, epic4, epic1, confidential_epic, public_epic])
         end
 
         describe '.order_title_desc' do
           it 'returns epics ordered by title, decending' do
-            expect(described_class.order_title_desc).to eq([public_epic, confidential_epic, epic1, epic3, epic2])
+            expect(described_class.order_title_desc).to eq([public_epic, confidential_epic, epic1, epic4, epic3, epic2])
           end
         end
       end
@@ -109,19 +200,19 @@ RSpec.describe Epic do
       let_it_be(:milestone) { create(:milestone, project: project) }
 
       it 'returns epics which have an issue in the milestone' do
-        issue1 = create(:issue, project: project, milestone: milestone)
-        issue2 = create(:issue, project: project, milestone: milestone)
-        other_issue = create(:issue, project: project)
-        epic1 = create(:epic_issue, issue: issue1).epic
-        epic2 = create(:epic_issue, issue: issue2).epic
-        create(:epic_issue, issue: other_issue)
+        epic1 = create(:epic, group: group)
+        epic2 = create(:epic, group: group)
+        epic3 = create(:epic, group: group)
+        create(:issue, project: project, milestone: milestone, epic: epic1)
+        create(:issue, project: project, milestone: milestone, epic: epic2)
+        create(:issue, project: project, epic: epic3)
 
         expect(described_class.in_milestone(milestone.id)).to match_array([epic1, epic2])
       end
     end
 
     describe 'from_id' do
-      let_it_be(:max_id) { Epic.maximum(:id) }
+      let_it_be(:max_id) { described_class.maximum(:id) }
       let_it_be(:epic1) { create(:epic, id: max_id + 1) }
       let_it_be(:epic2) { create(:epic, id: max_id + 2) }
       let_it_be(:epic3) { create(:epic, id: max_id + 3) }
@@ -129,6 +220,21 @@ RSpec.describe Epic do
       it 'returns records with id bigger or equal to the provided param' do
         expect(described_class.from_id(epic2.id)).to match_array([epic2, epic3])
       end
+    end
+
+    describe '.preload_group_and_routables' do
+      before_all do
+        create(:epic, group: group)
+      end
+
+      subject(:preload_group_and_routables) do
+        described_class.in_selected_groups(group).preload_group_and_routables
+      end
+
+      it { expect(preload_group_and_routables.first.association(:group)).to be_loaded }
+      it { expect(preload_group_and_routables.first.group.association(:route)).to be_loaded }
+      it { expect(preload_group_and_routables.first.group.association(:saml_provider)).to be_loaded }
+      it { expect(preload_group_and_routables.first.group.association(:ip_restrictions)).to be_loaded }
     end
   end
 
@@ -138,6 +244,17 @@ RSpec.describe Epic do
     it { is_expected.to validate_presence_of(:group) }
     it { is_expected.to validate_presence_of(:author) }
     it { is_expected.to validate_presence_of(:title) }
+    it { is_expected.to validate_presence_of(:work_item) }
+
+    it { is_expected.to validate_presence_of(:total_opened_issue_weight) }
+    it { is_expected.to validate_presence_of(:total_closed_issue_weight) }
+    it { is_expected.to validate_presence_of(:total_opened_issue_count) }
+    it { is_expected.to validate_presence_of(:total_closed_issue_count) }
+
+    it { is_expected.to validate_numericality_of(:total_opened_issue_weight).only_integer }
+    it { is_expected.to validate_numericality_of(:total_closed_issue_weight).only_integer }
+    it { is_expected.to validate_numericality_of(:total_opened_issue_count).only_integer }
+    it { is_expected.to validate_numericality_of(:total_closed_issue_count).only_integer }
 
     it 'is valid with a valid parent' do
       epic = build(:epic, group: group, parent: create(:epic, group: group))
@@ -145,23 +262,16 @@ RSpec.describe Epic do
       expect(epic).to be_valid
     end
 
-    it 'is not valid with invalid parent' do
-      epic = build(:epic, group: group, parent: create(:epic))
-
-      expect(epic).not_to be_valid
-    end
-
     it 'is valid if epic is confidential and has only confidential issues' do
-      issue = create(:issue, :confidential)
-      epic = create(:epic_issue, issue: issue).epic
-
-      epic.confidential = true
+      epic = create(:epic, :confidential, group: group)
+      create(:issue, :confidential, project: project, epic: epic)
 
       expect(epic).to be_valid
     end
 
     it 'is not valid if epic is confidential and has non-confidential issues' do
-      epic = create(:epic_issue).epic
+      epic = create(:epic, group: group)
+      create(:issue, project: project, epic: epic)
 
       epic.confidential = true
 
@@ -185,17 +295,161 @@ RSpec.describe Epic do
 
       expect(epic).not_to be_valid
     end
+
+    describe 'children count' do
+      let_it_be(:parent_epic) { create(:epic, group: group) }
+      let_it_be(:child_epic1) { create(:epic, group: group, parent: parent_epic) }
+      let_it_be(:child_epic2) { create(:epic, group: group, parent: parent_epic) }
+      let_it_be(:child_issue) { create(:issue, project: project, title: "Child") }
+      let_it_be(:epic_issue) { create(:epic_issue, epic: parent_epic, issue: child_issue) }
+
+      let(:error) { _('You cannot add any more epics. This epic already has maximum number of child issues & epics.') }
+
+      subject(:epic) { build(:epic, group: group, parent: parent_epic) }
+
+      it { is_expected.to be_valid }
+
+      context 'when child count limit was reached' do
+        before do
+          stub_const("EE::#{described_class}::MAX_CHILDREN_COUNT", 2)
+        end
+
+        it 'is not valid' do
+          expect(epic).not_to be_valid
+          expect(epic.errors[:parent]).to match_array([error])
+        end
+
+        it 'already assigned epics are still valid' do
+          expect(child_epic1).to be_valid
+        end
+
+        it 'is valid when removing parent' do
+          child_epic1.parent = nil
+
+          expect(child_epic1).to be_valid
+        end
+
+        it 'is not valid when changing parents' do
+          epic_with_other_parent = create(:epic, group: group, parent: create(:epic, group: group))
+          expect(epic_with_other_parent).to be_valid
+
+          epic_with_other_parent.parent = parent_epic
+
+          expect(epic_with_other_parent).not_to be_valid
+          expect(epic_with_other_parent.errors[:parent]).to match_array([error])
+        end
+      end
+    end
+
+    describe 'maximum hierarchy depth' do
+      let_it_be(:group) { create(:group) }
+      let_it_be(:level_1) { create(:epic, group: group) }
+      let_it_be(:level_2) { create(:epic, parent: level_1, group: group) }
+      let_it_be(:level_3) { create(:epic, parent: level_2, group: group) }
+
+      before do
+        stub_const("EE::#{described_class}::MAX_HIERARCHY_DEPTH", 3)
+      end
+
+      context 'for a new epic' do
+        subject(:create_epic) { build(:epic, group: group, parent: parent) }
+
+        context 'when it below maximum depth' do
+          let(:parent) { level_2 }
+
+          it { is_expected.to be_valid }
+        end
+
+        context 'when goes above maximum depth' do
+          let(:parent) { level_3 }
+          let(:expected_error) { 'This epic cannot be added. One or more epics would exceed the maximum depth (3) from its most distant ancestor.' }
+
+          it 'is invalid' do
+            epic = create_epic
+
+            expect(epic).to be_invalid
+            expect(epic.errors[:parent]).to include(expected_error)
+          end
+        end
+      end
+    end
+  end
+
+  describe '#max_children_count_achieved?' do
+    let_it_be(:parent_epic) { create(:epic, group: group) }
+    let_it_be(:child_epic1) { create(:epic, group: group, parent: parent_epic) }
+    let_it_be(:child_epic2) { create(:epic, group: group, parent: parent_epic) }
+    let_it_be(:child_issue1) { create(:issue, project: project, title: "Child") }
+    let_it_be(:epic_issue) { create(:epic_issue, epic: parent_epic, issue: child_issue1) }
+
+    before do
+      stub_const("EE::#{described_class}::MAX_CHILDREN_COUNT", 4)
+    end
+
+    context 'when the epic has fewer than MAX_CHILDREN_COUNT children' do
+      it 'returns false' do
+        expect(parent_epic.max_children_count_achieved?).to be_falsey
+      end
+    end
+
+    context 'when the epic has exactly MAX_CHILDREN_COUNT children' do
+      it 'returns true' do
+        child_issue2 = create(:issue, project: project, title: "Child")
+        create(:epic_issue, epic: parent_epic, issue: child_issue2)
+
+        expect(parent_epic.max_children_count_achieved?).to be_truthy
+      end
+    end
+  end
+
+  describe 'callbacks' do
+    let_it_be(:group) { create(:group) }
+    let_it_be(:epic) { create(:epic, group: group) }
+    let_it_be(:child_epic) { create(:epic, group: group, parent: epic, start_date: Date.new(1998, 1, 1), end_date: Date.new(1999, 1, 1)) }
+    let_it_be(:another_epic) { create(:epic, group: group) }
+
+    context 'when epic indexing is enabled' do
+      before do
+        stub_ee_application_setting(elasticsearch_indexing: true)
+        # The feature flag needs to be disable.
+        # When the feature flag is enabled the dates are updated using the WorkItems services
+        stub_feature_flags(work_items_rolledup_dates: false)
+        Epics::UpdateDatesService.new([epic, another_epic]).execute
+        epic.reload
+        another_epic.reload
+      end
+
+      it 'updates epics in Elasticsearch when the child epic start_date is updated' do
+        expect(epic.start_date_sourcing_epic).to eq(child_epic)
+
+        expect(::Elastic::ProcessBookkeepingService).to receive(:track!).with(epic).once
+        expect(::Elastic::ProcessBookkeepingService).not_to receive(:track!).with(another_epic)
+
+        child_epic.update!(start_date: child_epic.start_date - 2.days)
+      end
+
+      it 'updates epics in Elasticsearch when the child epic end_date is updated' do
+        expect(epic.due_date_sourcing_epic).to eq(child_epic)
+
+        expect(::Elastic::ProcessBookkeepingService).to receive(:track!).with(epic).once
+        expect(::Elastic::ProcessBookkeepingService).not_to receive(:track!).with(another_epic)
+
+        child_epic.update!(end_date: child_epic.end_date + 2.days)
+      end
+    end
   end
 
   describe 'modules' do
     subject { described_class }
 
     it_behaves_like 'AtomicInternalId' do
+      let(:group) { create(:group) }
       let(:internal_id_attribute) { :iid }
-      let(:instance) { build(:epic) }
+      let(:work_item) { create(:work_item, :group_level, namespace: group) }
+      let(:instance) { build(:epic, group: group, work_item: work_item) }
       let(:scope) { :group }
       let(:scope_attrs) { { namespace: instance.group } }
-      let(:usage) { :epics }
+      let(:usage) { :issues }
     end
   end
 
@@ -272,12 +526,6 @@ RSpec.describe Epic do
         expect(epic.valid_parent?).to be_truthy
       end
 
-      it 'returns false with a parent from different group' do
-        epic.parent = create(:epic)
-
-        expect(epic.valid_parent?).to be_falsey
-      end
-
       it 'returns false when level is too deep' do
         epic1 = create(:epic, group: group)
         add_parents_to(epic: epic1, count: 6)
@@ -285,6 +533,27 @@ RSpec.describe Epic do
         epic.parent = epic1
 
         expect(epic.valid_parent?).to be_falsey
+      end
+
+      context 'with parent in a descendant group' do
+        let_it_be(:parent_epic) { create(:epic, group: descendant_group) }
+
+        it 'returns true' do
+          epic.parent = parent_epic
+
+          expect(epic.valid_parent?).to be_truthy
+        end
+      end
+
+      context 'with parent from a different group hierarchy' do
+        let_it_be(:other_group) { create(:group) }
+        let_it_be(:other_epic) { create(:epic, group: other_group) }
+
+        it 'returns true' do
+          epic.parent = other_epic
+
+          expect(epic.valid_parent?).to be_truthy
+        end
       end
     end
 
@@ -315,7 +584,7 @@ RSpec.describe Epic do
       let_it_be(:parent_epic) { create(:epic, group: group, parent: root_epic) }
 
       let(:epic) { build(:epic, group: group) }
-      let(:child_epic1) { create(:epic, group: group, parent: epic)}
+      let(:child_epic1) { create(:epic, group: group, parent: epic) }
 
       it 'returns true when total depth after adding will not exceed limit' do
         epic.parent = parent_epic
@@ -360,13 +629,22 @@ RSpec.describe Epic do
   end
 
   context 'hierarchy' do
-    let(:epic1) { create(:epic, group: group) }
-    let(:epic2) { create(:epic, group: group, parent: epic1) }
-    let(:epic3) { create(:epic, group: group, parent: epic2) }
+    let_it_be(:epic2, reload: true) { create(:epic, group: group) }
+    let_it_be(:epic3) { create(:epic, group: group, parent: epic2) }
+    let_it_be(:epic4) { create(:epic, group: group, parent: epic3) }
+    let_it_be(:epic1) { create(:epic, group: group) }
+
+    before do
+      epic2.update!(parent_id: epic1.id)
+    end
 
     describe '#ancestors' do
-      it 'returns all ancestors for an epic' do
-        expect(epic3.ancestors).to eq [epic2, epic1]
+      it 'returns all ancestors for an epic ordered correctly' do
+        expect(epic4.ancestors).to eq([epic3, epic2, epic1])
+      end
+
+      it 'returns all ancestors for an epic ordered correctly with the hierarchy_order param' do
+        expect(epic4.ancestors(hierarchy_order: :desc)).to eq([epic1, epic2, epic3])
       end
 
       it 'returns an empty array if an epic does not have any parent' do
@@ -376,11 +654,11 @@ RSpec.describe Epic do
 
     describe '#descendants' do
       it 'returns all descendants for an epic' do
-        expect(epic1.descendants).to match_array([epic2, epic3])
+        expect(epic1.descendants).to match_array([epic2, epic3, epic4])
       end
 
       it 'returns an empty array if an epic does not have any descendants' do
-        expect(epic3.descendants).to be_empty
+        expect(epic4.descendants).to be_empty
       end
     end
   end
@@ -457,6 +735,20 @@ RSpec.describe Epic do
 
         expect(subject.start_date_from_milestones).to eq(milestone.start_date)
       end
+
+      it 'keeps start date sourcing milestone when switching to fixed dates' do
+        source_milestone = create(:milestone, :with_dates)
+        epic = create(:epic, start_date_sourcing_milestone: source_milestone, start_date_is_fixed: false)
+
+        expect { epic.update!(start_date_is_fixed: true) }.not_to change { epic.start_date_sourcing_milestone }
+      end
+
+      it 'keeps start date sourcing epic when switching to fixed dates' do
+        source_epic = create(:epic, start_date: Time.current)
+        epic = create(:epic, start_date_sourcing_epic: source_epic, start_date_is_fixed: false)
+
+        expect { epic.update!(start_date_is_fixed: true) }.not_to change { epic.start_date_sourcing_epic }
+      end
     end
 
     context 'milestone date' do
@@ -476,6 +768,20 @@ RSpec.describe Epic do
         subject.due_date_sourcing_milestone = milestone
 
         expect(subject.due_date_from_milestones).to eq(milestone.due_date)
+      end
+
+      it 'keeps due date sourcing milestone when switching to fixed dates' do
+        source_milestone = create(:milestone, :with_dates)
+        epic = create(:epic, due_date_sourcing_milestone: source_milestone, due_date_is_fixed: false)
+
+        expect { epic.update!(due_date_is_fixed: true) }.not_to change { epic.due_date_sourcing_milestone }
+      end
+
+      it 'keeps due date sourcing epic when switching to fixed dates' do
+        source_epic = create(:epic, due_date: Time.current)
+        epic = create(:epic, due_date_sourcing_epic: source_epic, due_date_is_fixed: false)
+
+        expect { epic.update!(due_date_is_fixed: true) }.not_to change { epic.due_date_sourcing_epic }
       end
     end
 
@@ -521,9 +827,9 @@ RSpec.describe Epic do
     let(:project2) { create(:project, group: group) }
 
     let!(:epic) { create(:epic, group: group) }
-    let!(:issue) { create(:issue, project: project)}
-    let!(:lone_issue) { create(:issue, project: project)}
-    let!(:other_issue) { create(:issue, project: project2)}
+    let!(:issue) { create(:issue, project: project) }
+    let!(:lone_issue) { create(:issue, project: project) }
+    let!(:other_issue) { create(:issue, project: project2) }
     let!(:epic_issues) do
       [
         create(:epic_issue, epic: epic, issue: issue),
@@ -662,7 +968,7 @@ RSpec.describe Epic do
     end
 
     it 'has child issues' do
-      create(:epic_issue, epic: epic, issue: create(:issue))
+      create(:epic_issue, epic: epic)
 
       expect(epic.has_issues?).to be_truthy
     end
@@ -704,8 +1010,7 @@ RSpec.describe Epic do
     end
 
     before do
-      epic.description = ref_text
-      epic.save
+      epic.update!(description: ref_text)
     end
 
     it 'creates new system notes for cross references' do
@@ -719,8 +1024,9 @@ RSpec.describe Epic do
   end
 
   context "relative positioning" do
-    let_it_be(:parent) { create(:epic) }
     let_it_be(:group) { create(:group) }
+    let_it_be(:parent) { create(:epic, group: group) }
+    let_it_be(:project) { create(:project, group: group) }
 
     context 'there is no parent' do
       let_it_be(:factory) { :epic }
@@ -746,9 +1052,9 @@ RSpec.describe Epic do
     let_it_be(:epic2) { create(:epic, group: group, parent: epic1) }
     let_it_be(:epic3) { create(:epic, group: group, parent: epic2, state: :closed) }
     let_it_be(:epic4) { create(:epic, group: group) }
-    let_it_be(:issue1) { create(:issue, weight: 2) }
-    let_it_be(:issue2) { create(:issue, weight: 3) }
-    let_it_be(:issue3) { create(:issue, state: :closed) }
+    let_it_be(:issue1) { create(:issue, weight: 2, project: project) }
+    let_it_be(:issue2) { create(:issue, weight: 3, project: project) }
+    let_it_be(:issue3) { create(:issue, state: :closed, project: project) }
     let_it_be(:epic_issue1) { create(:epic_issue, epic: epic2, issue: issue1, relative_position: 5) }
     let_it_be(:epic_issue2) { create(:epic_issue, epic: epic2, issue: issue2, relative_position: 2) }
     let_it_be(:epic_issue3) { create(:epic_issue, epic: epic3, issue: issue3) }
@@ -781,7 +1087,9 @@ RSpec.describe Epic do
           "issues_count" => 2,
           "issues_state_id" => 1,
           "issues_weight_sum" => 5,
-          "parent_id" => epic1.id
+          "parent_id" => epic1.id,
+          "start_date" => epic2.start_date,
+          "end_date" => epic2.end_date
         }, {
           "epic_state_id" => 2,
           "id" => epic3.id,
@@ -789,9 +1097,74 @@ RSpec.describe Epic do
           "issues_count" => 1,
           "issues_state_id" => 2,
           "issues_weight_sum" => 0,
-          "parent_id" => epic2.id
+          "parent_id" => epic2.id,
+          "start_date" => epic3.start_date,
+          "end_date" => epic3.end_date
         }]
         expect(result).to match_array(expected)
+      end
+
+      context 'with multiple health statuses' do
+        let_it_be(:issue4) { create(:issue, :opened, :on_track, project: project) }
+        let_it_be(:issue5) { create(:issue, :opened, :needs_attention, project: project) }
+        let_it_be(:issue6) { create(:issue, :opened, :at_risk, project: project) }
+        let_it_be(:issue7) { create(:issue, :opened, :at_risk, project: project) }
+
+        before do
+          # Connect issues to epic 2
+          create(:epic_issue, epic: epic2, issue: issue4)
+          create(:epic_issue, epic: epic2, issue: issue5)
+          create(:epic_issue, epic: epic2, issue: issue6)
+          # Connect issues to epic 3
+          create(:epic_issue, epic: epic3, issue: issue7)
+        end
+
+        it 'returns hash containing epic issues count, weight, epic status and epic issues health statuses' do
+          result = described_class.issue_metadata_for_epics(epic_ids: [epic2.id, epic3.id], limit: 100, count_health_status: true)
+
+          expected = [{
+            "epic_state_id" => 1,
+            "id" => epic2.id,
+            "iid" => epic2.iid,
+            "issues_count" => 5,
+            "issues_state_id" => 1,
+            "issues_weight_sum" => 5,
+            "parent_id" => epic1.id,
+            "issues_on_track" => 1,
+            "issues_needs_attention" => 1,
+            "issues_at_risk" => 1,
+            "start_date" => epic2.start_date,
+            "end_date" => epic2.end_date
+          }, {
+            "epic_state_id" => 2,
+            "id" => epic3.id,
+            "iid" => epic3.iid,
+            "issues_count" => 1,
+            "issues_state_id" => 2,
+            "issues_weight_sum" => 0,
+            "parent_id" => epic2.id,
+            "issues_on_track" => 0,
+            "issues_needs_attention" => 0,
+            "issues_at_risk" => 0,
+            "start_date" => epic3.start_date,
+            "end_date" => epic3.end_date
+          }, {
+            "epic_state_id" => 2,
+            "id" => epic3.id,
+            "iid" => epic3.iid,
+            "issues_count" => 1,
+            "issues_state_id" => 1,
+            "issues_weight_sum" => 0,
+            "parent_id" => epic2.id,
+            "issues_on_track" => 0,
+            "issues_needs_attention" => 0,
+            "issues_at_risk" => 1,
+            "start_date" => epic3.start_date,
+            "end_date" => epic3.end_date
+          }]
+
+          expect(result).to match_array(expected)
+        end
       end
     end
   end
@@ -800,9 +1173,786 @@ RSpec.describe Epic do
 
   describe '#usage_ping_record_epic_creation' do
     it 'records epic creation after saving' do
-      expect(::Gitlab::UsageDataCounters::EpicActivityUniqueCounter).to receive(:track_epic_created_action)
+      expect(::Gitlab::UsageDataCounters::EpicActivityUniqueCounter).to receive(:track_epic_created_action).with(author: user, namespace: group)
 
-      create(:epic)
+      create(:epic, author_id: user.id, group: group)
+    end
+  end
+
+  context 'with coloured epics' do
+    using RSpec::Parameterized::TableSyntax
+
+    where(:epic_color, :expected_text_color) do
+      ::EE::Epic::DEFAULT_COLOR | ::Gitlab::Color.of('#FFFFFF')
+      ::Gitlab::Color.of('#FFFFFF') | ::Gitlab::Color.of('#1F1E24')
+      ::Gitlab::Color.of('#000000') | ::Gitlab::Color.of('#FFFFFF')
+    end
+
+    with_them do
+      it 'returns correct text color' do
+        epic = build(:epic, color: epic_color)
+
+        expect(epic.text_color).to be_color(expected_text_color)
+      end
+    end
+  end
+
+  describe '.epics_readable_by_user' do
+    let_it_be(:visible_epic) { create(:epic) }
+    let_it_be(:confidential_epic) { create(:epic, :confidential) }
+
+    subject { described_class.epics_readable_by_user(epics, user) }
+
+    before do
+      stub_licensed_features(epics: true)
+    end
+
+    let(:epics) { [visible_epic] }
+
+    context 'with an admin when admin mode is enabled', :enable_admin_mode do
+      let(:user) { build(:user, admin: true) }
+
+      it { expect(subject).to match_array(epics) }
+    end
+
+    context 'with an admin when admin mode is disabled' do
+      let(:user) { build(:user, admin: true) }
+
+      it 'returns the epics readable by the admin' do
+        expect(visible_epic).to receive(:readable_by?).with(user).and_return(true)
+
+        expect(subject).to match_array(epics)
+      end
+
+      it 'returns no epics when not given access' do
+        allow(visible_epic).to receive(:readable_by?).with(user).and_return(false)
+
+        expect(subject).to be_empty
+      end
+    end
+
+    context 'with a regular user' do
+      let(:user) { build(:user) }
+
+      it 'returns the epics readable by the user' do
+        expect(visible_epic).to receive(:readable_by?).with(user).and_return(true)
+
+        expect(subject).to match_array(epics)
+      end
+
+      it 'returns an empty array when no epics are readable' do
+        expect(visible_epic).to receive(:readable_by?).with(user).and_return(false)
+
+        expect(subject).to be_empty
+      end
+    end
+
+    context 'without a regular user' do
+      let(:user) { nil }
+      let(:epics) { [confidential_epic, visible_epic] }
+
+      it 'returns epics that are publicly visible' do
+        expect(subject).to contain_exactly(visible_epic)
+      end
+    end
+
+    it 'avoids N+1 queries when authorizing a list of epics', :request_store do
+      user = create(:user)
+      group = create(:group, :private, maintainers: user)
+      epic = create(:epic, group: group)
+      control = ActiveRecord::QueryRecorder.new { described_class.epics_readable_by_user([epic], user) }
+
+      new_group1 = create(:group, :public)
+      new_group3 = create(:group, :public)
+      new_group2 = create(:group, :private, parent: group)
+
+      new_epic1 = create(:epic, group: new_group1)
+      new_epic2 = create(:epic, group: new_group2)
+      new_epic3 = create(:epic, group: new_group3)
+
+      expect { described_class.epics_readable_by_user([epic, new_epic1, new_epic2, new_epic3], user) }
+        .not_to exceed_query_limit(control).with_threshold(4)
+      # Permission checks perform N+1 queries.
+      # See https://gitlab.com/gitlab-org/gitlab/-/issues/353915 for more info.
+    end
+
+    context 'with group hierarchy' do
+      let_it_be(:user) { create(:user) }
+      let_it_be(:ancestor) { create(:group, :private) }
+      let_it_be(:base_group) { create(:group, :private, parent: ancestor) }
+      let_it_be(:subgroup) { create(:group, :private, parent: base_group) }
+
+      let_it_be(:epic1) { create(:epic, group: ancestor) }
+      let_it_be(:epic2) { create(:epic, group: base_group) }
+      let_it_be(:epic3) { create(:epic, group: subgroup) }
+
+      let_it_be(:epics) { [epic1, epic2, epic3] }
+
+      context 'when user is not a member' do
+        it 'returns no epic' do
+          expect(described_class.epics_readable_by_user(epics, user)).to be_empty
+        end
+      end
+
+      context 'when user is a reporter in the ancestor group' do
+        before do
+          ancestor.add_reporter(user)
+        end
+
+        it 'returns epics from all groups' do
+          expect(described_class.epics_readable_by_user(epics, user)).to match_array(epics)
+        end
+      end
+
+      context 'when user is a reporter in the base group' do
+        before do
+          base_group.add_reporter(user)
+        end
+
+        it 'returns epics in main group and its descendants' do
+          expect(described_class.epics_readable_by_user(epics, user)).to contain_exactly(epic2, epic3)
+        end
+      end
+
+      context 'when user is a reporter in the subgroup' do
+        before do
+          subgroup.add_reporter(user)
+        end
+
+        it 'returns epics in subgroup' do
+          expect(described_class.epics_readable_by_user(epics, user)).to contain_exactly(epic3)
+        end
+      end
+    end
+  end
+
+  describe '#related_epics' do
+    let_it_be_with_reload(:epic) { create(:epic) }
+
+    let_it_be(:user) { create(:user) }
+    let_it_be(:public_epic) { create(:epic) }
+    let_it_be(:confidential_epic) { create(:epic, :confidential) }
+    let_it_be(:sub_epic) { create(:epic, group: create(:group, parent: epic.group)) }
+    let_it_be(:private_epic) { create(:epic, group: create(:group, :private)) }
+
+    before do
+      epic.group.add_reporter(user)
+    end
+
+    context 'when epics feature is enabled' do
+      before do
+        stub_licensed_features(epics: true)
+        [public_epic, confidential_epic, sub_epic, private_epic].each do |source_epic|
+          create(:related_epic_link, source: source_epic, target: epic)
+        end
+      end
+
+      it 'returns readable related epics of the epic' do
+        expect(epic.related_epics(user)).to contain_exactly(public_epic, sub_epic)
+      end
+
+      context 'when epic is a new record' do
+        let(:new_epic) { build(:epic, group: group) }
+
+        it { expect(new_epic.related_epics(user)).to be_empty }
+      end
+    end
+
+    context 'when epics feature is disabled' do
+      before do
+        stub_licensed_features(epics: false)
+      end
+
+      it 'returns empty result' do
+        expect(epic.related_epics(user)).to be_empty
+      end
+    end
+  end
+
+  describe 'ES related specs' do
+    let_it_be(:epic) { create(:epic, group: group) }
+
+    context 'when the group has use_elasticsearch? as true' do
+      before do
+        allow(group).to receive(:use_elasticsearch?).and_return(true)
+      end
+
+      it 'use_elasticsearch? is true' do
+        expect(epic).to be_use_elasticsearch
+      end
+
+      context 'with elasticsearch enabled' do
+        before do
+          allow(Gitlab::CurrentSettings.current_application_settings)
+            .to receive(:elasticsearch_indexing?).and_return(true)
+        end
+
+        it 'calls ::Elastic::ProcessBookkeepingService.track! when the epic is updated' do
+          expect(::Elastic::ProcessBookkeepingService).to receive(:track!).once do |*tracked_refs|
+            expect(tracked_refs.count).to eq(2)
+            expect(tracked_refs[0].class).to eq(Epic)
+            expect(tracked_refs[0].id).to eq(epic.id)
+            expect(tracked_refs[1]).to be_a_kind_of(Search::Elastic::References::WorkItem)
+            expect(tracked_refs[1].identifier).to eq(epic.issue_id)
+          end
+          epic.update!(title: 'A new title')
+        end
+      end
+    end
+
+    context 'when the group has use_elasticsearch? as false' do
+      before do
+        allow(group).to receive(:use_elasticsearch?).and_return(false)
+      end
+
+      it 'use_elasticsearch? is false' do
+        expect(epic).not_to be_use_elasticsearch
+      end
+
+      context 'with elasticsearch enabled' do
+        before do
+          allow(Gitlab::CurrentSettings.current_application_settings)
+            .to receive(:elasticsearch_indexing?).and_return(true)
+        end
+
+        it 'does not call ::Elastic::ProcessBookkeepingService.track! when the epic is updated' do
+          expect(Elastic::ProcessBookkeepingService).not_to receive(:track!).with(*epic)
+
+          epic.update!(title: 'A new title')
+        end
+      end
+    end
+  end
+
+  describe '#epic_link_type' do
+    let_it_be(:source_epic) { create(:epic, group: group) }
+    let_it_be(:target_epic) { create(:epic, group: group) }
+    let_it_be(:epic_link) { create(:related_epic_link, link_type: ::IssuableLink::TYPE_BLOCKS, source: source_epic, target: target_epic) }
+
+    before do
+      stub_licensed_features(epics: true, related_epics: true)
+      group.add_developer(user)
+    end
+
+    it 'returns nil if link_type attributes are not available' do
+      expect(source_epic.epic_link_type).to be_nil
+    end
+
+    it 'returns link type value for sources' do
+      related_epics = source_epic.related_epics(user)
+
+      expect(related_epics.first.epic_link_type).to eq ::IssuableLink::TYPE_BLOCKS
+    end
+
+    it 'returns inverse link type value for targets' do
+      related_epics = target_epic.related_epics(user)
+
+      expect(related_epics.first.epic_link_type).to eq ::IssuableLink::TYPE_IS_BLOCKED_BY
+    end
+  end
+
+  describe '#blocked_by_epics_for' do
+    let_it_be(:user) { create(:user) }
+    let_it_be(:group) { create(:group, :private) }
+    let_it_be(:epic) { create(:epic, group: group) }
+    let_it_be(:blocking_epic_1) { create(:epic, group: group) }
+    let_it_be(:other_group_blocking_epic) { create(:epic, group: create(:group, :private)) }
+    let_it_be(:blocking_epic_2) { create(:epic, group: group) }
+    let_it_be(:confidential_blocking_epic) { create(:epic, :confidential, group: group) }
+    let_it_be(:related_epic) { create(:epic, group: group) }
+    let_it_be(:closed_blocking_epic) { create(:epic, group: group, state: :closed) }
+
+    before do
+      stub_licensed_features(epics: true, related_epics: true)
+    end
+
+    before_all do
+      create(:related_epic_link, source: blocking_epic_1, target: epic, link_type: IssuableLink::TYPE_BLOCKS)
+      create(:related_epic_link, source: other_group_blocking_epic, target: epic, link_type: IssuableLink::TYPE_BLOCKS)
+      create(:related_epic_link, source: blocking_epic_2, target: epic, link_type: IssuableLink::TYPE_BLOCKS)
+      create(:related_epic_link, source: confidential_blocking_epic, target: epic, link_type: IssuableLink::TYPE_BLOCKS)
+      create(:related_epic_link, source: epic, target: related_epic, link_type: IssuableLink::TYPE_RELATES_TO)
+      create(:related_epic_link, source: closed_blocking_epic, target: epic, link_type: IssuableLink::TYPE_BLOCKS)
+    end
+
+    context 'when user can read epics' do
+      it 'returns blocked epics' do
+        group.add_developer(user)
+        other_group_blocking_epic.group.add_developer(user)
+
+        expect(epic.blocked_by_epics_for(user)).to match_array([blocking_epic_1, blocking_epic_2, other_group_blocking_epic, confidential_blocking_epic])
+      end
+    end
+
+    context 'when user cannot read epic' do
+      it 'returns empty array' do
+        expect(epic.blocked_by_epics_for(user)).to be_empty
+      end
+    end
+
+    context 'when user cannot read some spics' do
+      it 'returns only epics that user can read' do
+        guest = create(:user)
+        group.add_guest(guest)
+
+        expect(epic.blocked_by_epics_for(guest)).to match_array([blocking_epic_1, blocking_epic_2])
+      end
+    end
+  end
+
+  context 'order by closed_at' do
+    let!(:epic_a) { create(:epic, closed_at: 1.day.ago) }
+    let!(:epic_b) { create(:epic, closed_at: 5.days.ago) }
+    let!(:epic_c_nil) { create(:epic, closed_at: nil) }
+    let!(:epic_d) { create(:epic, closed_at: 3.days.ago) }
+    let!(:epic_e_nil) { create(:epic, closed_at: nil) }
+
+    describe '.order_closed_at_asc' do
+      it 'orders on closed at' do
+        expect(described_class.order_closed_at_asc.to_a).to eq([epic_b, epic_d, epic_a, epic_c_nil, epic_e_nil])
+      end
+    end
+
+    describe '.order_closed_at_desc' do
+      it 'orders on closed at' do
+        expect(described_class.order_closed_at_desc.to_a).to eq([epic_a, epic_d, epic_b, epic_c_nil, epic_e_nil])
+      end
+    end
+  end
+
+  describe '#participants' do
+    it_behaves_like 'issuable participants' do
+      let_it_be(:issuable_parent) { create(:group, :public) }
+      let_it_be_with_refind(:issuable) { create(:epic, group: issuable_parent) }
+
+      let(:params) { { noteable: issuable } }
+    end
+  end
+
+  describe '#total_issue_weight_and_count' do
+    let_it_be(:group) { create(:group) }
+    let_it_be(:project) { create(:project, group: group) }
+    let_it_be(:epic) { create(:epic, group: group) }
+    let_it_be(:issue) { create(:issue, weight: 20, project: project) }
+    let_it_be(:issue2) { create(:issue, :closed, weight: 30, project: project) }
+    let_it_be(:epic_issue) { create(:epic_issue, epic: epic, issue: issue) }
+    let_it_be(:epic_issue2) { create(:epic_issue, epic: epic, issue: issue2) }
+
+    let_it_be(:subepic) do
+      create(
+        :epic, parent: epic, group: group, total_opened_issue_weight: 10,
+        total_closed_issue_weight: 20, total_opened_issue_count: 2,
+        total_closed_issue_count: 3
+      )
+    end
+
+    it 'returns hash of total issue weight and count including its subepics' do
+      expect(epic.total_issue_weight_and_count).to eq(
+        {
+          total_opened_issue_weight: 30,
+          total_closed_issue_weight: 50,
+          total_opened_issue_count: 3,
+          total_closed_issue_count: 4
+        }
+      )
+    end
+  end
+
+  describe '#update_cached_metadata' do
+    let_it_be(:parent_epic) { create(:epic, group: group) }
+
+    it 'schedules cache update for parent epic when new subepic is created' do
+      expect(::Epics::UpdateCachedMetadataWorker).to receive(:perform_async).with([parent_epic.id]).once
+
+      create(:epic, parent: parent_epic, group: group)
+    end
+
+    it 'skips cache update if there is no epic parent' do
+      expect(::Epics::UpdateCachedMetadataWorker).not_to receive(:perform_async)
+
+      create(:epic, group: group)
+    end
+
+    context 'when adding existing subepic' do
+      let_it_be_with_refind(:subepic) { create(:epic, group: group) }
+
+      it 'schedules cache update for parent epic' do
+        expect(::Epics::UpdateCachedMetadataWorker).to receive(:perform_async).with([parent_epic.id]).once
+
+        subepic.update!(parent: parent_epic)
+      end
+    end
+
+    context 'when epic is already assigned to other epic' do
+      let_it_be(:old_parent) { create(:epic, group: group) }
+      let_it_be_with_refind(:subepic) { create(:epic, group: group, parent: old_parent) }
+
+      it 'schedules cache update for old parent and new parent epics' do
+        expect(::Epics::UpdateCachedMetadataWorker).to receive(:perform_async).with([parent_epic.id]).once
+        expect(::Epics::UpdateCachedMetadataWorker).to receive(:perform_async).with([old_parent.id]).once
+
+        subepic.update!(parent: parent_epic)
+      end
+
+      it 'schedules cache update for parent epic when removing subepic parent' do
+        expect(::Epics::UpdateCachedMetadataWorker).to receive(:perform_async).with([old_parent.id]).once
+
+        subepic.update!(parent: nil)
+      end
+
+      it 'schedules cache update for parent epic when subepic is destroyed' do
+        expect(::Epics::UpdateCachedMetadataWorker).to receive(:perform_async).with([old_parent.id]).once
+
+        subepic.destroy!
+      end
+    end
+  end
+
+  describe '#confidentiality_errors' do
+    let_it_be(:epic) { create(:epic, group: group) }
+
+    it 'returns correct message if epic has non-confidential issues' do
+      create(:issue, project: project, epic: epic)
+
+      expect(epic.confidentiality_errors)
+        .to contain_exactly('Cannot make the epic confidential if it contains non-confidential issues')
+    end
+
+    it 'returns correct message if epic has non-confidential subepics' do
+      create(:epic, parent: epic, group: group)
+
+      expect(epic.confidentiality_errors)
+        .to contain_exactly('Cannot make the epic confidential if it contains non-confidential child epics')
+    end
+
+    it 'is empty if epic has only confidential subepics' do
+      create(:epic, :confidential, parent: epic, group: group)
+
+      expect(epic.confidentiality_errors).to be_empty
+    end
+
+    it 'is empty if epic has only confidential issues' do
+      create(:issue, :confidential, project: project, epic: epic)
+
+      expect(epic.confidentiality_errors).to be_empty
+    end
+  end
+
+  describe '#expire_etag_cache' do
+    it 'expires etag cache when epic is changed' do
+      epic = create(:epic, group: group)
+
+      expect_next_instance_of(Gitlab::EtagCaching::Store) do |instance|
+        expect(instance).to receive(:touch)
+          .with(Gitlab::Routing.url_helpers.realtime_changes_group_epic_path(group, epic))
+      end
+
+      epic.update!(title: 'new title')
+    end
+  end
+
+  context 'with exportable associations' do
+    let_it_be(:group) { create(:group, :private) }
+    let_it_be(:project) { create(:project, group: group) }
+    let_it_be(:parent_epic) { create(:epic, group: group) }
+
+    let_it_be_with_reload(:resource) { create(:epic, group: group, parent: parent_epic) }
+
+    it_behaves_like 'an exportable', restricted_association: :parent
+  end
+
+  describe '#linked_items_count' do
+    let_it_be(:epic1) { create(:epic, group: group) }
+    let_it_be(:epic2) { create(:epic, group: group) }
+    let_it_be(:epic3) { create(:epic, group: group) }
+    let_it_be(:epic4) { build(:epic, group: group) }
+
+    it 'returns number of epics linked to the epic' do
+      create(:related_epic_link, source: epic1, target: epic2)
+      create(:related_epic_link, source: epic1, target: epic3)
+
+      expect(epic1.linked_items_count).to eq(2)
+      expect(epic2.linked_items_count).to eq(1)
+      expect(epic3.linked_items_count).to eq(1)
+      expect(epic4.linked_items_count).to eq(0)
+    end
+  end
+
+  describe '#sync_work_item_updated_at' do
+    let_it_be(:epic) { create(:epic, group: group) }
+
+    it 'updates the updated_at column on the work item' do
+      expect(epic.work_item).to receive(:update_column).with(:updated_at, epic.updated_at).once
+
+      epic.sync_work_item_updated_at
+    end
+  end
+
+  context 'with unified associations' do
+    context 'with labels' do
+      let_it_be(:label1) { create(:group_label, group: group, title: 'epic-label-1') }
+      let_it_be(:label2) { create(:group_label, group: group, title: 'epic-label-2') }
+      let_it_be(:epic) { create(:epic, group: group, labels: [label1]) }
+      let_it_be(:work_item) { epic.work_item }
+
+      before do
+        work_item.labels << label2
+      end
+
+      context 'when labels are fetched just from the epic itself' do
+        before do
+          stub_feature_flags(epic_and_work_item_associations_unification: false)
+        end
+
+        it 'returns only epic labels' do
+          expect(epic.reload.labels).to match_array([label1])
+          expect(work_item.reload.labels).to match_array([label2])
+        end
+      end
+
+      context 'when labels are fetched from the epic and epic work item' do
+        before do
+          stub_feature_flags(epic_and_work_item_associations_unification: true)
+        end
+
+        it 'returns epic and epic work item labels' do
+          expect(epic.reload.labels).to match_array([label1, label2])
+          expect(work_item.reload.labels).to match_array([label1, label2])
+        end
+
+        it 'returns epic and epic work item labels queried by id' do
+          expect(epic.reload.labels.find(label1.id)).to eq(label1)
+          expect(work_item.reload.labels.find(label1.id)).to eq(label1)
+        end
+      end
+    end
+
+    context 'with notes' do
+      let_it_be(:epic) { create(:epic, group: group) }
+      let_it_be(:work_item) { epic.work_item }
+      let_it_be(:note1) { create(:note, noteable: epic, note: 'first note on epic') }
+      let_it_be(:note2) { create(:note, noteable: epic, note: 'second note on epic') }
+      let_it_be(:note3) { create(:note, noteable: work_item, note: 'first note on epic work item') }
+
+      context 'when notes are fetched just from the epic itself' do
+        before do
+          stub_feature_flags(epic_and_work_item_associations_unification: false)
+        end
+
+        it 'returns only epic notes' do
+          expect(epic.reload.notes).to match_array([note1, note2])
+          expect(work_item.reload.notes).to match_array([note3])
+          expect(epic.reload.own_notes).to match_array([note1, note2])
+          expect(work_item.reload.own_notes).to match_array([note3])
+        end
+      end
+
+      context 'when notes are fetched from the epic and epic work item' do
+        before do
+          stub_feature_flags(epic_and_work_item_associations_unification: true)
+        end
+
+        it 'returns epic and epic work item notes' do
+          expect(epic.reload.notes).to match_array([note1, note2, note3])
+          expect(work_item.reload.notes).to match_array([note1, note2, note3])
+
+          expect(epic.reload.own_notes).to match_array([note1, note2])
+          expect(work_item.reload.own_notes).to match_array([note3])
+        end
+
+        it 'returns epic and epic work item notes queried by id' do
+          expect(epic.reload.notes.find(note1.id)).to eq(note1)
+          expect(work_item.reload.notes.find(note1.id)).to eq(note1)
+        end
+      end
+    end
+
+    context 'with label resource events' do
+      let_it_be(:label1) { create(:group_label, group: group, title: 'epic-label-1') }
+      let_it_be(:label2) { create(:group_label, group: group, title: 'epic-label-2') }
+      let_it_be(:epic) { create(:epic, group: group) }
+      let_it_be(:work_item) { epic.work_item }
+      let(:label_resource_event1) { create(:resource_label_event, epic: epic, label: label1) }
+      let(:label_resource_event2) { create(:resource_label_event, issue: work_item, label: label2) }
+
+      context 'when label resource events are fetched just from the epic itself' do
+        before do
+          stub_feature_flags(epic_and_work_item_associations_unification: false)
+        end
+
+        it 'returns only epic label events' do
+          expect(epic.reload.resource_label_events).to match_array([label_resource_event1])
+          expect(work_item.reload.resource_label_events).to match_array([label_resource_event2])
+          expect(epic.reload.own_resource_label_events).to match_array([label_resource_event1])
+          expect(work_item.reload.own_resource_label_events).to match_array([label_resource_event2])
+        end
+      end
+
+      context 'when label resource events are fetched from the epic and epic work item' do
+        before do
+          stub_feature_flags(epic_and_work_item_associations_unification: true)
+        end
+
+        it 'returns epic and epic work item label events' do
+          expect(epic.reload.resource_label_events).to match_array([label_resource_event1, label_resource_event2])
+          expect(work_item.reload.resource_label_events).to match_array([label_resource_event1, label_resource_event2])
+
+          expect(epic.reload.own_resource_label_events).to match_array([label_resource_event1])
+          expect(work_item.reload.own_resource_label_events).to match_array([label_resource_event2])
+        end
+
+        it 'returns epic and epic work item label events queried by id' do
+          expect(epic.reload.resource_label_events.find(label_resource_event1.id)).to eq(label_resource_event1)
+          expect(work_item.reload.resource_label_events.find(label_resource_event1.id)).to eq(label_resource_event1)
+        end
+      end
+    end
+
+    context 'with state resource events' do
+      let_it_be(:epic) { create(:epic, group: group) }
+      let_it_be(:work_item) { epic.work_item }
+      let(:state_resource_event1) { create(:resource_state_event, epic: epic, state: :closed) }
+      let(:state_resource_event2) { create(:resource_state_event, issue: work_item, state: :opened) }
+
+      context 'when state resource events are fetched just from the epic itself' do
+        before do
+          stub_feature_flags(epic_and_work_item_associations_unification: false)
+        end
+
+        it 'returns only epic state events' do
+          expect(epic.reload.resource_state_events).to match_array([state_resource_event1])
+          expect(work_item.reload.resource_state_events).to match_array([state_resource_event2])
+          expect(epic.reload.own_resource_state_events).to match_array([state_resource_event1])
+          expect(work_item.reload.own_resource_state_events).to match_array([state_resource_event2])
+        end
+      end
+
+      context 'when state resource events are fetched from the epic and epic work item' do
+        before do
+          stub_feature_flags(epic_and_work_item_associations_unification: true)
+        end
+
+        it 'returns epic and epic work item state events' do
+          expect(epic.reload.resource_state_events).to match_array([state_resource_event1, state_resource_event2])
+          expect(work_item.reload.resource_state_events).to match_array([state_resource_event1, state_resource_event2])
+
+          expect(epic.reload.own_resource_state_events).to match_array([state_resource_event1])
+          expect(work_item.reload.own_resource_state_events).to match_array([state_resource_event2])
+        end
+
+        it 'returns epic and epic work item state events queried by id' do
+          expect(epic.reload.resource_state_events.find(state_resource_event1.id)).to eq(state_resource_event1)
+          expect(work_item.reload.resource_state_events.find(state_resource_event1.id)).to eq(state_resource_event1)
+        end
+      end
+    end
+
+    context 'with description versions' do
+      let_it_be(:epic) { create(:epic, group: group) }
+      let_it_be(:work_item) { epic.work_item }
+      let(:version1) { create(:description_version, epic: epic) }
+      let(:version2) { create(:description_version, issue: work_item) }
+
+      context 'when description versions are fetched just from the epic itself' do
+        before do
+          stub_feature_flags(epic_and_work_item_associations_unification: false)
+        end
+
+        it 'returns only epic notes' do
+          expect(epic.reload.description_versions).to match_array([version1])
+          expect(work_item.reload.description_versions).to match_array([version2])
+          expect(epic.reload.own_description_versions).to match_array([version1])
+          expect(work_item.reload.own_description_versions).to match_array([version2])
+        end
+      end
+
+      context 'when notes are fetched from the epic and epic work item' do
+        before do
+          stub_feature_flags(epic_and_work_item_associations_unification: true)
+        end
+
+        it 'returns epic and epic work item notes' do
+          expect(epic.reload.description_versions).to match_array([version1, version2])
+          expect(work_item.reload.description_versions).to match_array([version1, version2])
+
+          expect(epic.reload.own_description_versions).to match_array([version1])
+          expect(work_item.reload.own_description_versions).to match_array([version2])
+        end
+
+        it 'returns epic and epic work item notes queried by id' do
+          expect(epic.reload.description_versions.find(version1.id)).to eq(version1)
+          expect(work_item.reload.description_versions.find(version1.id)).to eq(version1)
+        end
+      end
+    end
+
+    context 'with events' do
+      let_it_be(:epic) { create(:epic, group: group) }
+      let_it_be(:work_item) { epic.work_item }
+      let_it_be(:epic_event) { create(:event, :created, group: group, project: nil, target: epic) }
+
+      let_it_be(:epic_work_item_event1) do
+        create(:event, :closed, group: group, project: nil, target_id: work_item.id, target_type: 'WorkItem')
+      end
+
+      let_it_be(:epic_work_item_event2) do
+        create(:event, :reopened, group: group, project: nil, target_id: work_item.id, target_type: 'Issue')
+      end
+
+      context 'when events are fetched just from the epic itself' do
+        before do
+          stub_feature_flags(epic_and_work_item_associations_unification: false)
+        end
+
+        it 'returns only own events' do
+          expect(epic.reload.events).to match_array([epic_event])
+          expect(work_item.reload.events).to match_array([epic_work_item_event1, epic_work_item_event2])
+          expect(epic.reload.own_events).to match_array([epic_event])
+          expect(work_item.reload.own_events).to match_array([epic_work_item_event1, epic_work_item_event2])
+        end
+      end
+
+      context 'when events are fetched from the epic and epic work item' do
+        before do
+          stub_feature_flags(epic_and_work_item_associations_unification: true)
+        end
+
+        it 'returns epic and epic work item events' do
+          expect(epic.reload.events).to match_array([epic_event, epic_work_item_event1, epic_work_item_event2])
+          expect(work_item.reload.events).to match_array([epic_event, epic_work_item_event1, epic_work_item_event2])
+
+          expect(epic.reload.own_events).to match_array([epic_event])
+          expect(work_item.reload.own_events).to match_array([epic_work_item_event1, epic_work_item_event2])
+        end
+      end
+    end
+  end
+
+  context 'with subscriptions' do
+    let_it_be(:epic) { create(:epic, group: group) }
+    let_it_be(:work_item) { epic.work_item }
+    let_it_be(:work_item_subscription) { create(:subscription, user: user, subscribable: work_item, subscribed: true) }
+
+    context 'when subscriptions are read from the epic itself' do
+      before do
+        stub_feature_flags(epic_and_work_item_associations_unification: false)
+      end
+
+      it 'returns epic subscriptions only' do
+        expect(work_item.reload.subscriptions).to contain_exactly(work_item_subscription)
+        expect(epic.reload.subscriptions).to be_empty
+      end
+    end
+
+    context 'when subscriptions are read from the epic and the epic work item' do
+      before do
+        stub_feature_flags(epic_and_work_item_associations_unification: true)
+      end
+
+      it 'returns subscriptions from both' do
+        expect(epic.reload.subscriptions).to contain_exactly(work_item_subscription)
+        expect(work_item.reload.subscriptions).to contain_exactly(work_item_subscription)
+      end
     end
   end
 end

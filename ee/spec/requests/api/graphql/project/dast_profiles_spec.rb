@@ -2,15 +2,23 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Query.project(fullPath).dastProfiles' do
+RSpec.describe 'Query.project(fullPath).dastProfiles', feature_category: :dynamic_application_security_testing do
   include GraphqlHelpers
 
   let_it_be(:project) { create(:project, :repository) }
   let_it_be(:current_user) { create(:user) }
-  let_it_be(:dast_profile1) { create(:dast_profile, project: project) }
-  let_it_be(:dast_profile2) { create(:dast_profile, project: project) }
-  let_it_be(:dast_profile3) { create(:dast_profile, project: project) }
-  let_it_be(:dast_profile4) { create(:dast_profile, project: project) }
+  let_it_be(:dast_profile1) { create(:dast_profile, project: project, branch_name: project.default_branch) }
+  let_it_be(:dast_profile2) { create(:dast_profile, project: project, branch_name: project.default_branch) }
+  let_it_be(:dast_profile3) { create(:dast_profile, project: project, branch_name: project.default_branch) }
+  let_it_be(:dast_profile4) { create(:dast_profile, project: project, branch_name: project.default_branch) }
+  let_it_be(:dast_profile5) { create(:dast_profile, project: project, branch_name: project.default_branch) }
+  let_it_be(:dast_profile_schedule) { create(:dast_profile_schedule, project: project, dast_profile: dast_profile5) }
+
+  let(:all_records) do
+    [dast_profile5, dast_profile4, dast_profile3, dast_profile2, dast_profile1].map { |validation| global_id_of(validation) }.map(&:to_s)
+  end
+
+  let(:query_args) { {} }
 
   let(:query) do
     fields = all_graphql_fields_for('DastProfile')
@@ -18,7 +26,7 @@ RSpec.describe 'Query.project(fullPath).dastProfiles' do
     graphql_query_for(
       :project,
       { full_path: project.full_path },
-      query_nodes(:dast_profiles, fields)
+      query_nodes(:dast_profiles, fields, args: query_args)
     )
   end
 
@@ -65,13 +73,19 @@ RSpec.describe 'Query.project(fullPath).dastProfiles' do
       dast_profiles.map { |dast_profile| dast_profile['id'] }
     end
 
-    it_behaves_like 'sorted paginated query' do
-      let(:sort_param) { nil }
-      let(:first_param) { 3 }
+    shared_examples 'returns all dastProfiles' do
+      it 'returns all dastProfiles', :aggregate_failures do
+        subject
 
-      let(:expected_results) do
-        [dast_profile4, dast_profile3, dast_profile2, dast_profile1].map { |validation| global_id_of(validation)}
+        expect(graphql_data_at(:project, :dast_profiles, :nodes).count).to eq(5)
+        expect(graphql_data_at(:project, :dast_profiles, :nodes, :id)).to contain_exactly(*all_records)
       end
+    end
+
+    it_behaves_like 'sorted paginated query' do
+      include_context 'no sort argument'
+
+      let(:first_param) { 3 }
     end
 
     it 'includes branch information' do
@@ -94,6 +108,16 @@ RSpec.describe 'Query.project(fullPath).dastProfiles' do
       create_list(:dast_profile, 2, project: project)
 
       expect { subject }.not_to exceed_query_limit(control)
+    end
+
+    context 'when hasDastProfileSchedule is true' do
+      let(:query_args) { { hasDastProfileSchedule: true } }
+
+      it 'returns all dastProfiles with a schedule' do
+        subject
+
+        expect(graphql_data_at(:project, :dast_profiles, :nodes, :id)).to contain_exactly(dast_profile5.to_global_id.to_s)
+      end
     end
   end
 

@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 class MemberPresenter < Gitlab::View::Presenter::Delegated
-  presents :member
+  presents ::Member, as: :member
 
   def access_level_roles
     member.class.access_level_roles
@@ -13,6 +13,14 @@ class MemberPresenter < Gitlab::View::Presenter::Delegated
     access_level_roles.reject do |_name, level|
       member.highest_group_member.access_level > level
     end
+  end
+
+  def valid_member_roles
+    []
+  end
+
+  def role_type
+    'default'
   end
 
   def can_resend_invite?
@@ -36,6 +44,12 @@ class MemberPresenter < Gitlab::View::Presenter::Delegated
   def can_override?
     false
   end
+
+  def last_owner?
+    raise NotImplementedError
+  end
+
+  def member_role_description; end
 
   private
 

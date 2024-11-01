@@ -7,7 +7,10 @@ module Avatarable
   PROJECT_AVATAR_SIZES = [15, 40, 48, 64, 88].freeze
   GROUP_AVATAR_SIZES = [15, 37, 38, 39, 40, 64, 96].freeze
 
-  ALLOWED_IMAGE_SCALER_WIDTHS = (USER_AVATAR_SIZES | PROJECT_AVATAR_SIZES | GROUP_AVATAR_SIZES).freeze
+  COMBINED_AVATAR_SIZES = (USER_AVATAR_SIZES | PROJECT_AVATAR_SIZES | GROUP_AVATAR_SIZES).freeze
+  COMBINED_AVATAR_SIZES_RETINA = COMBINED_AVATAR_SIZES.map { |size| size * 2 }
+
+  ALLOWED_IMAGE_SCALER_WIDTHS = (COMBINED_AVATAR_SIZES | COMBINED_AVATAR_SIZES_RETINA).uniq.freeze
 
   # This value must not be bigger than then: https://gitlab.com/gitlab-org/gitlab/-/blob/master/workhorse/config.toml.example#L20
   #
@@ -16,8 +19,8 @@ module Avatarable
 
   included do
     prepend ShadowMethods
-    include ObjectStorage::BackgroundMove
     include Gitlab::Utils::StrongMemoize
+    include ApplicationHelper
 
     validate :avatar_type, if: ->(user) { user.avatar.present? && user.avatar_changed? }
     validates :avatar, file_size: { maximum: MAXIMUM_FILE_SIZE }, if: :avatar_changed?
@@ -25,7 +28,6 @@ module Avatarable
     mount_uploader :avatar, AvatarUploader
 
     after_initialize :add_avatar_to_batch
-    after_commit :clear_avatar_caches
   end
 
   module ShadowMethods
@@ -48,12 +50,6 @@ module Avatarable
     end
   end
 
-  class_methods do
-    def bot_avatar(image:)
-      Rails.root.join('lib', 'assets', 'images', 'bot_avatars', image).open
-    end
-  end
-
   def avatar_type
     unless self.avatar.image?
       errors.add :avatar, "file format is not supported. Please try one of the following supported formats: #{AvatarUploader::SAFE_IMAGE_EXT.join(', ')}"
@@ -61,9 +57,9 @@ module Avatarable
   end
 
   def avatar_path(only_path: true, size: nil)
-    unless self.try(:id)
-      return uncached_avatar_path(only_path: only_path, size: size)
-    end
+    return uncached_avatar_path(only_path: only_path, size: size) unless self.try(:id)
+
+    return self.security_policy_bot_static_avatar_path(size) if self.try(:should_use_security_policy_bot_avatar?)
 
     # Cache this avatar path only within the request because avatars in
     # object storage may be generated with time-limited, signed URLs.
@@ -110,7 +106,7 @@ module Avatarable
 
   def retrieve_upload_from_batch(identifier)
     BatchLoader.for(identifier: identifier, model: self)
-               .batch(key: self.class, cache: true, replace_methods: false) do |upload_params, loader, args|
+               .batch(key: self.class) do |upload_params, loader, args|
       model_class = args[:key]
       paths = upload_params.flat_map do |params|
         params[:model].upload_paths(params[:identifier])
@@ -132,11 +128,5 @@ module Avatarable
 
   def avatar_mounter
     strong_memoize(:avatar_mounter) { _mounter(:avatar) }
-  end
-
-  def clear_avatar_caches
-    return unless respond_to?(:verified_emails) && verified_emails.any? && avatar_changed?
-
-    Gitlab::AvatarCache.delete_by_email(*verified_emails)
   end
 end

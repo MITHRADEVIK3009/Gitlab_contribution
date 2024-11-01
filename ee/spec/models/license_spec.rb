@@ -2,16 +2,50 @@
 
 require "spec_helper"
 
-RSpec.describe License do
+RSpec.describe License, feature_category: :plan_provisioning do
   using RSpec::Parameterized::TableSyntax
 
   subject(:license) { build(:license, data: gl_license.export) }
 
   let(:gl_license) { build(:gitlab_license) }
 
+  let_it_be(:gl_licensee) do
+    { 'Name' => 'Team Member', 'Email' => 'team_member@gitlab.com', 'Company' => 'GitLab' }
+  end
+
+  def build_license_with_add_ons(add_ons, plan: nil)
+    gl_license = build(:gitlab_license, restrictions: { add_ons: add_ons, plan: plan })
+    build(:license, data: gl_license.export)
+  end
+
   describe 'validations' do
     describe '#valid_license' do
+      subject(:license) { build(:license, data: gl_license.class.encryptor.encrypt(gl_license.to_json)) }
+
       context 'when the license is provided' do
+        shared_examples 'an invalid license' do
+          it 'adds an error' do
+            expect(license).not_to be_valid
+            expect(license.errors.full_messages.to_sentence).to include error_message
+          end
+        end
+
+        context 'with online cloud license' do
+          let(:gl_license) { build(:gitlab_license, :cloud, starts_at: 'not-a-date') }
+          let(:error_message) { 'The license key is invalid.' }
+
+          it_behaves_like 'an invalid license'
+        end
+
+        context 'with offline cloud license' do
+          let(:gl_license) { build(:gitlab_license, :offline, starts_at: 'not-a-date') }
+          let(:error_message) do
+            _('The license key is invalid. Make sure it is exactly as you received it from GitLab Inc.')
+          end
+
+          it_behaves_like 'an invalid license'
+        end
+
         it { is_expected.to be_valid }
       end
 
@@ -20,7 +54,11 @@ RSpec.describe License do
           license.data = nil
         end
 
-        it { is_expected.not_to be_valid }
+        it 'adds an error' do
+          expect(license).not_to be_valid
+          expect(license.errors.full_messages.to_sentence)
+            .to include _('The license key is invalid. Make sure it is exactly as you received it from GitLab Inc.')
+        end
       end
     end
 
@@ -32,9 +70,20 @@ RSpec.describe License do
         create(:historical_data, recorded_at: date, active_user_count: active_user_count)
       end
 
+      shared_examples 'invalid if active users with threshold exceeds restricted user count' do
+        before do
+          create_list(:user, 12)
+        end
+
+        it 'is not valid' do
+          expect(license).not_to be_valid
+          expect(license.errors.added?(:base, :check_restricted_user_count)).to eq(true)
+        end
+      end
+
       context 'when reconciliation_completed is true on the license' do
         before do
-          set_restrictions(restricted_user_count: 10, trueup_quantity: 8, reconciliation_completed: true)
+          set_restrictions(restricted_user_count: 10, trueup_quantity: 8, reconciliation_completed: true, previous_user_count: 0)
         end
 
         it { is_expected.to be_valid }
@@ -42,9 +91,10 @@ RSpec.describe License do
 
       context 'when reconciliation_completed is false on the license' do
         it 'adds errors for invalid true up figures' do
-          set_restrictions(restricted_user_count: 10, trueup_quantity: 8, reconciliation_completed: false)
+          set_restrictions(restricted_user_count: 10, trueup_quantity: 8, reconciliation_completed: false, trueup_period_seat_count: 0)
 
           expect(license).not_to be_valid
+          expect(license.errors.added?(:base, :check_trueup)).to eq(true)
           expect(license.errors.full_messages.to_sentence)
             .to include 'You have applied a True-up for 8 users but you need one for 10 users'
         end
@@ -52,102 +102,179 @@ RSpec.describe License do
 
       context 'when reconciliation_completed is not present on the license' do
         it 'adds errors for invalid true up figures' do
-          set_restrictions(restricted_user_count: 10, trueup_quantity: 8)
+          set_restrictions(restricted_user_count: 10, trueup_quantity: 8, trueup_period_seat_count: 0)
 
           expect(license).not_to be_valid
+          expect(license.errors.added?(:base, :check_trueup)).to eq(true)
           expect(license.errors.full_messages.to_sentence)
             .to include 'You have applied a True-up for 8 users but you need one for 10 users'
         end
       end
 
-      context 'when quantity is ok' do
+      context 'when trueup quantity with threshold is more than the required quantity' do
         before do
-          set_restrictions(restricted_user_count: 5, trueup_quantity: 10)
+          set_restrictions(restricted_user_count: 10, trueup_quantity: 10, trueup_period_seat_count: 0)
         end
 
         it { is_expected.to be_valid }
 
-        context 'but active users exceeds restricted user count' do
-          before do
-            create_list(:user, 6)
-          end
-
-          it { is_expected.not_to be_valid }
-        end
+        it_behaves_like 'invalid if active users with threshold exceeds restricted user count'
       end
 
-      context 'when quantity is wrong' do
+      context 'when trueup quantity with threshold is equal to the required quantity' do
         before do
-          set_restrictions(restricted_user_count: 5, trueup_quantity: 8)
+          set_restrictions(restricted_user_count: 10, trueup_quantity: 10, trueup_period_seat_count: 0)
         end
 
-        it { is_expected.not_to be_valid }
+        let(:active_user_count) { described_class.current.daily_billable_users_count + 11 }
+
+        it { is_expected.to be_valid }
+
+        it_behaves_like 'invalid if active users with threshold exceeds restricted user count'
       end
 
-      context 'when previous user count is not present' do
+      context 'when trueup quantity with threshold is less than the required quantity' do
         before do
-          set_restrictions(restricted_user_count: 5, trueup_quantity: 7)
+          set_restrictions(restricted_user_count: 10, trueup_quantity: 8, trueup_period_seat_count: 0)
         end
 
-        it 'uses current active user count to calculate the expected true-up' do
-          create_list(:user, 3)
-
-          expect(license).to be_valid
-        end
-
-        context 'with wrong true-up quantity' do
-          before do
-            create_list(:user, 2)
-          end
-
-          it { is_expected.not_to be_valid }
+        it 'is not valid' do
+          expect(license).not_to be_valid
+          expect(license.errors.added?(:base, :check_trueup)).to eq(true)
         end
       end
 
-      context 'when previous user count is present' do
+      context 'when trueup_period_seat_count is absent and previous_user_count is absent' do
+        before do
+          set_restrictions(restricted_user_count: 10, trueup_quantity: 10)
+        end
+
+        it { is_expected.to be_valid }
+
+        it_behaves_like 'invalid if active users with threshold exceeds restricted user count'
+      end
+
+      context 'when trueup_period_seat_count is present' do
+        before do
+          set_restrictions(restricted_user_count: 5, trueup_quantity: 6, trueup_period_seat_count: 4)
+        end
+
+        it { is_expected.to be_valid }
+      end
+
+      context 'when trueup_period_seat_count is absent but previous_user_count is present' do
         before do
           set_restrictions(restricted_user_count: 5, trueup_quantity: 6, previous_user_count: 4)
         end
 
         it { is_expected.to be_valid }
+
+        it_behaves_like 'invalid if active users with threshold exceeds restricted user count'
+      end
+
+      context 'with license types' do
+        subject(:license) { build(:license, cloud: cloud, data: gl_license.export) }
+
+        let(:restrictions) do
+          {
+            trueup_quantity: 10,
+            trueup_from: 1.year.ago.to_s,
+            trueup_to: 1.day.ago.to_s
+          }
+        end
+
+        context 'when license is an online cloud license' do
+          let(:cloud) { true }
+          let(:gl_license) { build(:gitlab_license, :online, restrictions: restrictions) }
+
+          it 'does not validate for true-ups' do
+            expect(license).not_to receive(:check_trueup)
+
+            license.valid?
+          end
+        end
+
+        context 'when license is an offline cloud license' do
+          let(:cloud) { true }
+          let(:gl_license) { build(:gitlab_license, :offline, restrictions: restrictions) }
+
+          it 'does not validate for true-ups' do
+            expect(license).not_to receive(:check_trueup)
+
+            license.valid?
+          end
+        end
+
+        context 'when license is a legacy license' do
+          let(:cloud) { false }
+          let(:gl_license) { build(:gitlab_license, restrictions: restrictions) }
+
+          it 'validates for true-ups' do
+            expect(license).to receive(:check_trueup)
+
+            license.valid?
+          end
+        end
       end
     end
 
     describe '#check_restricted_user_count' do
       context 'when reconciliation_completed is true' do
-        context 'when restricted_user_count is equal or more than active_user_count' do
-          before do
-            set_restrictions(restricted_user_count: 10, reconciliation_completed: true)
-          end
+        before do
+          set_restrictions(restricted_user_count: 10, reconciliation_completed: true)
+          create_list(:user, user_count)
+          create(:historical_data, recorded_at: described_class.current.starts_at, active_user_count: 100)
+        end
+
+        context 'when restricted_user_count with threshold is more than active_user_count' do
+          let(:user_count) { 10 }
 
           it { is_expected.to be_valid }
         end
 
-        context 'when the restricted_user_count is less than active_user_count' do
-          before do
-            set_restrictions(restricted_user_count: 2, reconciliation_completed: true)
-            create_list(:user, 6)
-            create(:historical_data, recorded_at: described_class.current.starts_at, active_user_count: 100)
-          end
+        context 'when restricted_user_count with threshold is equal than active_user_count' do
+          let(:user_count) { 11 }
+
+          it { is_expected.to be_valid }
+        end
+
+        context 'when the restricted_user_count with threshold is less than active_user_count' do
+          let(:user_count) { 12 }
 
           it 'add limit error' do
             expect(license.valid?).to be_falsey
 
             expect(license.errors.full_messages.to_sentence).to include(
-              'This GitLab installation currently has 6 active users, exceeding this license\'s limit of 2 by 4 users'
+              'This GitLab installation currently has 12 active users, exceeding this license\'s limit of 10 by 2 users'
             )
             expect(license.errors.full_messages.to_sentence).not_to include(
               'During the year before this license started'
             )
           end
+
+          it 'validates only if the new record' do
+            expect(license.valid?).to be_falsey
+
+            license.save!(validate: false)
+
+            expect(license.valid?).to be_truthy
+          end
+
+          context 'when the license is cloud-enabled' do
+            before do
+              gl_license.cloud_licensing_enabled = true
+            end
+
+            it { is_expected.to be_valid }
+          end
         end
       end
 
       context 'when reconciliation_completed is false' do
-        context 'when the restricted_user_count is less than active_user_count' do
+        context 'when the restricted_user_count with threshold is less than active_user_count' do
           before do
-            set_restrictions(restricted_user_count: 2, reconciliation_completed: false)
-            create_list(:user, 6)
+            set_restrictions(restricted_user_count: 10, reconciliation_completed: false)
+            create_list(:user, 12)
             create(:historical_data, recorded_at: described_class.current.starts_at, active_user_count: 100)
           end
 
@@ -157,12 +284,44 @@ RSpec.describe License do
             expect(license.errors.full_messages.to_sentence).to include(
               'During the year before this license started'
             )
+          end
+
+          context 'when the license is cloud-enabled' do
+            before do
+              gl_license.cloud_licensing_enabled = true
+            end
+
+            it { is_expected.to be_valid }
           end
         end
       end
     end
 
     describe '#check_users_limit' do
+      let(:expires_at) { 11.months.from_now.to_date }
+      let(:restrictions) { { active_user_count: 9 } }
+      let(:gl_license) do
+        build(
+          :gitlab_license,
+          starts_at: 1.month.ago.to_date,
+          expires_at: expires_at,
+          restrictions: restrictions
+        )
+      end
+
+      def create_historical_data(recorded_at, prior_active_user_count)
+        create(
+          :historical_data,
+          recorded_at: recorded_at + 1.day,
+          active_user_count: 1
+        )
+        create(
+          :historical_data,
+          recorded_at: recorded_at,
+          active_user_count: prior_active_user_count
+        )
+      end
+
       context 'for each plan' do
         before do
           create(:group_member, :guest)
@@ -201,150 +360,156 @@ RSpec.describe License do
         end
       end
 
-      context 'threshold for users overage' do
-        let(:current_active_users_count) { 0 }
-        let(:new_license) { build(:license, data: gitlab_license.export) }
+      context 'when license is a cloud license' do
         let(:gitlab_license) do
           build(
             :gitlab_license,
+            cloud_licensing_enabled: true,
             starts_at: Date.current,
-            restrictions: { active_user_count: 10, previous_user_count: previous_user_count }
+            restrictions: { active_user_count: 10 }
           )
         end
 
-        context 'when current active users count is above the limit set by the license' do
-          before do
-            create_list(:user, current_active_users_count)
-            HistoricalData.track!
-          end
+        it { is_expected.to be_valid }
+      end
 
-          context 'when license is from a fresh subscription' do
-            let(:previous_user_count) { nil }
+      context 'when no restriction is set' do
+        let(:restrictions) { {} }
 
-            context 'when current active users count is under the threshold' do
-              let(:current_active_users_count) { 11 }
+        it { is_expected.to be_valid }
+      end
 
-              it 'accepts the license' do
-                expect(new_license).to be_valid
-              end
-            end
+      context 'without historical data' do
+        let(:active_user_count) { 9 }
 
-            context 'when current active users count is above the threshold' do
-              let(:current_active_users_count) { 12 }
+        before do
+          create_list(:user, billable_users_count)
+        end
 
-              it 'does not accept the license' do
-                expect(new_license).not_to be_valid
-              end
+        context 'with previous user count' do
+          let(:prior_active_user_count) { 0 }
+          let(:restrictions) { { active_user_count: active_user_count, previous_user_count: previous_user_count } }
 
-              context 'when license is a cloud license' do
-                let(:gitlab_license) do
-                  build(
-                    :gitlab_license,
-                    cloud_licensing_enabled: true,
-                    starts_at: Date.current,
-                    restrictions: { active_user_count: 10, previous_user_count: previous_user_count }
-                  )
-                end
-
-                it 'accepts the license' do
-                  expect(new_license).to be_valid
-                end
-              end
-            end
-          end
-
-          context 'when license is from a renewal' do
+          context 'when prior historical max is less than previous user count' do
             let(:previous_user_count) { 1 }
 
-            context 'when current active users count is under the threshold' do
-              let(:current_active_users_count) { 11 }
+            include_examples 'valid daily billable users count compared to limit set by license checks'
+            include_examples 'invalid daily billable users count compared to limit set by license checks'
+          end
 
-              it 'does not accept the license' do
-                expect(new_license).not_to be_valid
-              end
-            end
+          context 'when prior historical max is equal to previous user count' do
+            let(:previous_user_count) { 0 }
+
+            include_examples 'valid daily billable users count compared to limit set by license checks'
+            include_examples 'invalid daily billable users count compared to limit set by license checks'
+          end
+        end
+
+        context 'without previous user count' do
+          let(:restrictions) { { active_user_count: active_user_count } }
+
+          include_examples 'valid prior historical max compared to limit set by license checks'
+        end
+      end
+
+      context 'with historical data in the term of an existing current license' do
+        let(:active_user_count) { 9 }
+
+        before do
+          create_list(:user, billable_users_count)
+          create_historical_data(described_class.current.expires_at, prior_active_user_count)
+        end
+
+        context 'with previous user count' do
+          let(:previous_user_count) { 7 }
+          let(:restrictions) { { active_user_count: active_user_count, previous_user_count: previous_user_count } }
+
+          include_examples 'with previous user count checks'
+        end
+
+        context 'without previous user count' do
+          let(:restrictions) { { active_user_count: active_user_count } }
+
+          include_examples 'valid prior historical max compared to limit set by license checks'
+          include_examples 'invalid prior historical max compared to limit set by license checks'
+        end
+      end
+
+      context 'with historical data in the term of the new license (no current license exists)' do
+        let(:active_user_count) { 9 }
+        let(:restrictions) { { active_user_count: active_user_count } }
+
+        before do
+          create_list(:user, billable_users_count)
+
+          allow(described_class).to receive(:current).and_return(nil)
+        end
+
+        context 'when new license has an expiration date' do
+          before do
+            create_historical_data(license.starts_at - 1.year, prior_active_user_count)
+          end
+
+          context 'with previous user count' do
+            let(:previous_user_count) { 7 }
+            let(:restrictions) { { active_user_count: active_user_count, previous_user_count: previous_user_count } }
+
+            include_examples 'with previous user count checks'
+          end
+
+          context 'without previous user count' do
+            let(:restrictions) { { active_user_count: active_user_count } }
+
+            include_examples 'valid prior historical max compared to limit set by license checks'
+            include_examples 'invalid prior historical max compared to limit set by license checks'
+          end
+        end
+
+        context 'when new license has no expiration' do
+          let(:expires_at) { nil }
+
+          before do
+            gl_license.licensee = gl_licensee
+            create_historical_data(license.starts_at, prior_active_user_count)
+          end
+
+          context 'with previous user count' do
+            let(:previous_user_count) { 7 }
+            let(:restrictions) { { active_user_count: active_user_count, previous_user_count: previous_user_count } }
+
+            include_examples 'with previous user count checks'
+          end
+
+          context 'without previous user count' do
+            let(:restrictions) { { active_user_count: active_user_count } }
+
+            include_examples 'valid prior historical max compared to limit set by license checks'
+            include_examples 'invalid prior historical max compared to limit set by license checks'
           end
         end
       end
 
-      describe 'Historical active user count' do
-        let(:active_user_count) { described_class.current.daily_billable_users_count + 10 }
-        let(:date)              { described_class.current.starts_at }
-        let!(:historical_data)  { create(:historical_data, recorded_at: date, active_user_count: active_user_count) }
-
-        context 'when there is no active user count restriction' do
-          it { is_expected.to be_valid }
-        end
-
-        context 'without historical data' do
+      context 'downgrade' do
+        context 'when more users were added in previous period' do
           before do
-            create_list(:user, 2)
+            create(:historical_data, recorded_at: described_class.current.starts_at + 1.month, active_user_count: 15)
 
-            gl_license.restrictions = {
-              previous_user_count: 1,
-              active_user_count: described_class.current.daily_billable_users_count - 1
-            }
-
-            HistoricalData.delete_all
+            set_restrictions(restricted_user_count: 5, previous_user_count: 10)
           end
 
-          context 'with previous_user_count and active users above of license limit' do
-            it { is_expected.not_to be_valid }
-
-            it 'shows the proper error message' do
-              license.valid?
-
-              error_msg = "This GitLab installation currently has 2 active users, exceeding this license's limit of 1 by 1 user. " \
-                        "Please upload a license for at least 2 users or contact sales at https://about.gitlab.com/sales/"
-
-              expect(license.errors[:base].first).to eq(error_msg)
-            end
+          it 'is invalid without a true-up' do
+            expect(license).not_to be_valid
           end
         end
 
-        context 'when the active user count restriction is exceeded' do
+        context 'when no users were added in the previous period' do
           before do
-            gl_license.restrictions = { active_user_count: active_user_count - 1 }
-          end
+            create(:historical_data, recorded_at: 6.months.ago, active_user_count: 15)
 
-          context 'when the license started' do
-            it { is_expected.not_to be_valid }
-          end
-
-          context 'after the license started' do
-            let(:date) { Date.current }
-
-            it { is_expected.to be_valid }
-          end
-
-          context 'in the year before the license started' do
-            let(:date) { described_class.current.starts_at - 6.months }
-
-            it { is_expected.not_to be_valid }
-          end
-
-          context 'earlier than a year before the license started' do
-            let(:date) { described_class.current.starts_at - 2.years }
-
-            it { is_expected.to be_valid }
-          end
-        end
-
-        context 'when the active user count restriction is not exceeded' do
-          before do
-            gl_license.restrictions = { active_user_count: active_user_count + 1 }
+            set_restrictions(restricted_user_count: 10, previous_user_count: 15)
           end
 
           it { is_expected.to be_valid }
-        end
-
-        context 'when the active user count is met exactly' do
-          it 'is valid' do
-            active_user_count = 100
-            gl_license.restrictions = { active_user_count: active_user_count }
-
-            expect(license).to be_valid
-          end
         end
       end
     end
@@ -360,35 +525,34 @@ RSpec.describe License do
         end
 
         it { is_expected.not_to be_valid }
+
+        context 'when the license is an online cloud license' do
+          before do
+            gl_license.cloud_licensing_enabled = true
+            gl_license.offline_cloud_licensing_enabled = false
+          end
+
+          context 'when the license is generated_from_cancellation' do
+            before do
+              gl_license.generated_from_cancellation = true
+            end
+
+            it { is_expected.to be_valid }
+          end
+
+          context 'when the license is not generated_from_cancellation' do
+            before do
+              gl_license.generated_from_cancellation = false
+            end
+
+            it { is_expected.not_to be_valid }
+          end
+        end
       end
 
       context 'when the license has yet to expire' do
         before do
           gl_license.expires_at = Date.tomorrow
-        end
-
-        it { is_expected.to be_valid }
-      end
-    end
-
-    describe 'downgrade' do
-      context 'when more users were added in previous period' do
-        before do
-          create(:historical_data, recorded_at: described_class.current.starts_at - 6.months, active_user_count: 15)
-
-          set_restrictions(restricted_user_count: 5, previous_user_count: 10)
-        end
-
-        it 'is invalid without a true-up' do
-          expect(license).not_to be_valid
-        end
-      end
-
-      context 'when no users were added in the previous period' do
-        before do
-          create(:historical_data, recorded_at: 6.months.ago, active_user_count: 15)
-
-          set_restrictions(restricted_user_count: 10, previous_user_count: 15)
         end
 
         it { is_expected.to be_valid }
@@ -403,7 +567,7 @@ RSpec.describe License do
       end
 
       before do
-        License.current # Set cache up front
+        described_class.current # Set cache up front
       end
 
       context 'when a license is created' do
@@ -420,7 +584,7 @@ RSpec.describe License do
         it 'expires the current_license cached value' do
           expect(current_license_cached_value).to be_present
 
-          License.last.update!(updated_at: Time.current)
+          described_class.last.update!(updated_at: Time.current)
 
           expect(current_license_cached_value).to be_nil
         end
@@ -430,7 +594,7 @@ RSpec.describe License do
         it 'expires the current_license cached value' do
           expect(current_license_cached_value).to be_present
 
-          License.last.destroy!
+          described_class.last.destroy!
 
           expect(current_license_cached_value).to be_nil
         end
@@ -456,39 +620,9 @@ RSpec.describe License do
 
       context 'when a license is destroyed' do
         it 'deletes the future_dated_license value in Gitlab::SafeRequestStore' do
-          future_dated_license.destroy
+          future_dated_license.destroy!
 
           expect(Gitlab::SafeRequestStore.read(:future_dated_license)).to be_nil
-        end
-      end
-    end
-
-    describe '#reset_previous', :request_store do
-      let!(:previous_license) do
-        create(
-          :license,
-          data: create(:gitlab_license, starts_at: Date.new(1969, 1, 1), expires_at: Date.new(1969, 12, 31)).export)
-      end
-
-      before do
-        described_class.previous
-
-        expect(Gitlab::SafeRequestStore.read(:previous_license)).to be_present
-      end
-
-      context 'when a license is created' do
-        it 'deletes the previous_license value in Gitlab::SafeRequestStore' do
-          create(:license)
-
-          expect(Gitlab::SafeRequestStore.read(:previous_license)).to be_nil
-        end
-      end
-
-      context 'when a license is destroyed' do
-        it 'deletes the previous_license value in Gitlab::SafeRequestStore' do
-          previous_license.destroy
-
-          expect(Gitlab::SafeRequestStore.read(:previous_license)).to be_nil
         end
       end
     end
@@ -511,53 +645,6 @@ RSpec.describe License do
   describe "Class methods" do
     before do
       described_class.reset_current
-    end
-
-    describe '.features_for_plan' do
-      it 'returns features for starter plan' do
-        expect(described_class.features_for_plan('starter'))
-          .to include(:multiple_issue_assignees)
-      end
-
-      it 'returns features for premium plan' do
-        expect(described_class.features_for_plan('premium'))
-          .to include(:multiple_issue_assignees, :cluster_deployments, :file_locks, :group_wikis)
-      end
-
-      it 'returns empty array if no features for given plan' do
-        expect(described_class.features_for_plan('bronze')).to eq([])
-      end
-    end
-
-    describe '.plan_includes_feature?' do
-      let(:feature) { :cluster_deployments }
-
-      subject { described_class.plan_includes_feature?(plan, feature) }
-
-      context 'when addon included' do
-        let(:plan) { 'premium' }
-
-        it { is_expected.to eq(true) }
-      end
-
-      context 'when addon not included' do
-        let(:plan) { 'starter' }
-
-        it { is_expected.to eq(false) }
-      end
-
-      context 'when plan is not set' do
-        let(:plan) { nil }
-
-        it { is_expected.to eq(false) }
-      end
-
-      context 'when feature does not exists' do
-        let(:plan) { 'premium' }
-        let(:feature) { nil }
-
-        it { is_expected.to eq(false) }
-      end
     end
 
     describe '.current', :request_store, :use_clean_rails_memory_store_caching do
@@ -588,10 +675,84 @@ RSpec.describe License do
 
       context 'when the license is valid' do
         let!(:current_license) { create_list(:license, 2).last }
+        let(:expired_gl_license) do
+          create(:gitlab_license, starts_at: Date.current - 1.month, expires_at: Date.yesterday)
+        end
 
-        it 'returns the license' do
-          create(:license, data: create(:gitlab_license, starts_at: Date.current + 1.month).export)
+        context 'when the most recent valid started but not expired license matches the subscription name of a generated_from_cancellation license' do
+          let!(:current_license) { create(:license, cloud: true, data: active_gl_license.export) }
+          let(:active_gl_license) do
+            build(
+              :gitlab_license,
+              starts_at: Date.current - 1.month,
+              cloud_licensing_enabled: true,
+              restrictions: { subscription_name: "SUB-001" }
+            )
+          end
 
+          let(:outdated_active_gl_license) do
+            build(
+              :gitlab_license,
+              starts_at: Date.current - 1.month,
+              cloud_licensing_enabled: true,
+              restrictions: { subscription_name: "SUB-002" }
+            )
+          end
+
+          let(:generated_from_cancellation_gl_license) do
+            build(
+              :gitlab_license,
+              starts_at: Date.current - 1.month,
+              expires_at: Date.yesterday,
+              cloud_licensing_enabled: true,
+              generated_from_cancellation: true,
+              restrictions: { subscription_name: "SUB-002" }
+            )
+          end
+
+          it 'returns the most recent valid and started but not expired license from a different subscription name' do
+            create(:license, cloud: true, data: outdated_active_gl_license.export)
+            create(:license, cloud: true, data: generated_from_cancellation_gl_license.export)
+
+            expect(described_class.current).to eq(current_license)
+          end
+
+          context 'when all licenses match the subscription name of a generated_from_cancellation license', :without_license do
+            let!(:current_license) { create(:license, cloud: true, data: outdated_active_gl_license.export) }
+
+            it 'returns the most recent valid started expired license' do
+              generated_from_cancellation_license = create(:license, cloud: true, data: generated_from_cancellation_gl_license.export)
+
+              expect(described_class.current).to eq(generated_from_cancellation_license)
+            end
+          end
+        end
+
+        context 'when the last uploaded license is expired' do
+          it 'returns the most recent valid and started but not expired license' do
+            create(:license, data: expired_gl_license.export)
+
+            expect(described_class.current).to eq(current_license)
+          end
+        end
+
+        context 'when all uploaded license are expired', :without_license do
+          let!(:current_license) { create_list(:license, 2, data: expired_gl_license.export).last }
+
+          it 'returns the most recent valid and started and expired license' do
+            expect(described_class.current).to eq(current_license)
+          end
+        end
+
+        context 'when the last uploaded license is future dated' do
+          it 'returns the most recent valid and started but not expired license' do
+            create(:license, data: create(:gitlab_license, starts_at: Date.current + 1.month).export)
+
+            expect(described_class.current).to eq(current_license)
+          end
+        end
+
+        it 'returns the most recent valid and started but not expired license' do
           expect(described_class.current).to eq(current_license)
         end
 
@@ -653,65 +814,9 @@ RSpec.describe License do
       end
     end
 
-    describe '.previous' do
-      before do
-        described_class.reset_previous
-      end
-
-      context 'when there is no license' do
-        it 'returns nil' do
-          allow(described_class).to receive(:last_hundred).and_return([])
-
-          expect(described_class.previous).to be_nil
-        end
-      end
-
-      context 'when the license is invalid' do
-        it 'returns nil' do
-          license = build(
-            :license,
-            data: build(:gitlab_license, starts_at: Date.new(1969, 1, 1), expires_at: Date.new(1969, 12, 31)).export
-          )
-
-          allow(described_class).to receive(:last_hundred).and_return([license])
-          allow(license).to receive(:valid?).and_return(false)
-
-          expect(described_class.previous).to be_nil
-        end
-      end
-
-      context 'when the license is valid' do
-        context 'when only a current and a future dated license exist' do
-          before do
-            create(:license, data: create(:gitlab_license, starts_at: Date.current + 1.month).export)
-          end
-
-          it 'returns nil' do
-            expect(described_class.previous).to be_nil
-          end
-        end
-
-        context 'when license is not a future dated or the current one' do
-          it 'returns the the previous license' do
-            previous_license = create(
-              :license,
-              data: create(:gitlab_license, starts_at: Date.new(2000, 1, 1), expires_at: Date.new(2000, 12, 31)).export
-            )
-            # create another license since the last uploaded license is considered the current one
-            create(
-              :license,
-              data: create(:gitlab_license, starts_at: Date.new(2001, 1, 1), expires_at: Date.new(2001, 12, 31)).export
-            )
-
-            expect(described_class.previous).to eq(previous_license)
-          end
-        end
-      end
-    end
-
     describe ".block_changes?" do
       before do
-        allow(License).to receive(:current).and_return(license)
+        allow(described_class).to receive(:current).and_return(license)
       end
 
       context "when there is no current license" do
@@ -755,51 +860,35 @@ RSpec.describe License do
       end
     end
 
-    describe '.global_feature?' do
-      subject { described_class.global_feature?(feature) }
-
-      context 'when it is a global feature' do
-        let(:feature) { :geo }
-
-        it { is_expected.to be(true) }
-      end
-
-      context 'when it is not a global feature' do
-        let(:feature) { :sast }
-
-        it { is_expected.to be(false) }
-      end
-    end
-
     describe '.with_valid_license' do
       context 'when license trial' do
         before do
           allow(license).to receive(:trial?).and_return(true)
-          allow(License).to receive(:current).and_return(license)
+          allow(described_class).to receive(:current).and_return(license)
         end
 
         it 'does not yield block' do
-          expect { |b| License.with_valid_license(&b) }.not_to yield_control
+          expect { |b| described_class.with_valid_license(&b) }.not_to yield_control
         end
       end
 
       context 'when license nil' do
         before do
-          allow(License).to receive(:current).and_return(nil)
+          allow(described_class).to receive(:current).and_return(nil)
         end
 
         it 'does not yield block' do
-          expect { |b| License.with_valid_license(&b) }.not_to yield_control
+          expect { |b| described_class.with_valid_license(&b) }.not_to yield_control
         end
       end
 
       context 'when license is valid' do
         before do
-          allow(License).to receive(:current).and_return(license)
+          allow(described_class).to receive(:current).and_return(license)
         end
 
         it 'yields block' do
-          expect { |b| License.with_valid_license(&b) }.to yield_with_args(license)
+          expect { |b| described_class.with_valid_license(&b) }.to yield_with_args(license)
         end
       end
     end
@@ -810,7 +899,7 @@ RSpec.describe License do
       let(:license_key) { 'test-key' }
 
       before do
-        allow(License).to receive(:current).and_return(current_license)
+        allow(described_class).to receive(:current).and_return(current_license)
       end
 
       context 'when current license is not set' do
@@ -858,7 +947,27 @@ RSpec.describe License do
     end
   end
 
-  describe "#md5" do
+  describe '#normalized_data' do
+    it 'replaces carriage returns' do
+      other_license = build(:license, data: license.data.gsub("\n", "\r\n"))
+
+      expect(other_license.normalized_data).not_to include("\r\n")
+    end
+
+    it 'adds a trailing newline' do
+      other_license = build(:license, data: license.data.chomp)
+
+      expect(other_license.normalized_data).to end_with("\n")
+    end
+
+    it 'replaces multiple trailing newlines with a single trailing newline' do
+      other_license = build(:license, data: "#{license.data}\n\n\n")
+
+      expect(other_license.normalized_data).to end_with(/\n{1}$/)
+    end
+  end
+
+  describe "#md5", fips_mode: false do
     it "returns the same MD5 for licenses with carriage returns and those without" do
       other_license = build(:license, data: license.data.gsub("\n", "\r\n"))
 
@@ -875,6 +984,32 @@ RSpec.describe License do
       other_license = build(:license, data: "#{license.data}\n\n\n")
 
       expect(other_license.md5).to eq(license.md5)
+    end
+
+    context 'when in FIPS mode', :fips_mode do
+      it "returns nil" do
+        expect(license.md5).to eq(nil)
+      end
+    end
+  end
+
+  describe "#sha256" do
+    it "returns the same SHA256 for licenses with carriage returns and those without" do
+      other_license = build(:license, data: license.data.gsub("\n", "\r\n"))
+
+      expect(other_license.sha256).to eq(license.sha256)
+    end
+
+    it "returns the same SHA256 for licenses with trailing newlines and those without" do
+      other_license = build(:license, data: license.data.chomp)
+
+      expect(other_license.sha256).to eq(license.sha256)
+    end
+
+    it "returns the same SHA256 for licenses with multiple trailing newlines and those with a single trailing newline" do
+      other_license = build(:license, data: "#{license.data}\n\n\n")
+
+      expect(other_license.sha256).to eq(license.sha256)
     end
   end
 
@@ -926,76 +1061,145 @@ RSpec.describe License do
         end
       end
     end
+  end
 
-    describe '#features_from_add_ons' do
-      context 'without add-ons' do
-        it 'returns an empty array' do
-          license = build_license_with_add_ons({}, plan: 'unknown')
+  def create_license(add_ons: {}, plan: nil)
+    gl_license = create(:gitlab_license, restrictions: { add_ons: add_ons, plan: plan })
+    create(:license, data: gl_license.export)
+  end
 
-          expect(license.features_from_add_ons).to eq([])
-        end
+  # rubocop: disable Gitlab/FeatureAvailableUsage
+  # Disabling Cop because we are testing the instance method instead of the class method
+  # and it's a valid usage.
+  describe '.feature_available?' do
+    subject { described_class.feature_available?(feature) }
+
+    it 'returns true if add-on exists and have a quantity greater than 0' do
+      create_license(add_ons: { 'GitLab_FileLocks' => 1 })
+
+      expect(described_class.feature_available?(:file_locks)).to eq(true)
+    end
+
+    it 'returns true if the feature is included in the plan do' do
+      create_license(plan: License::PREMIUM_PLAN)
+
+      expect(described_class.feature_available?(:auditor_user)).to eq(true)
+    end
+
+    it 'returns false if add-on exists but have a quantity of 0' do
+      create_license(add_ons: { 'GitLab_FileLocks' => 0 })
+
+      expect(described_class.feature_available?(:file_locks)).to eq(false)
+    end
+
+    it 'returns false if add-on does not exists' do
+      create_license(plan: License::STARTER_PLAN)
+
+      expect(described_class.feature_available?(:file_locks)).to eq(false)
+    end
+
+    context 'with an expired trial license' do
+      before_all do
+        described_class.delete_all
+        create(:license, trial: true, expired: true)
       end
 
-      context 'with add-ons' do
-        it 'returns all available add-ons' do
-          license = build_license_with_add_ons({ 'GitLab_FileLocks' => 2 })
-
-          expect(license.features_from_add_ons).to eq([:file_locks])
-        end
-      end
-
-      context 'with nil add-ons' do
-        it 'returns an empty array' do
-          license = build_license_with_add_ons({ 'GitLab_FileLocks' => nil })
-
-          expect(license.features_from_add_ons).to eq([])
+      ::GitlabSubscriptions::Features::ALL_STARTER_FEATURES.each do |feature|
+        it "returns false for #{feature}" do
+          expect(described_class.feature_available?(feature)).to eq(false)
         end
       end
     end
 
-    describe '#feature_available?' do
-      it 'returns true if add-on exists and have a quantity greater than 0' do
-        license = build_license_with_add_ons({ 'GitLab_FileLocks' => 1 })
-
-        expect(license.feature_available?(:file_locks)).to eq(true)
-      end
-
-      it 'returns true if the feature is included in the plan do' do
-        license = build_license_with_add_ons({}, plan: License::PREMIUM_PLAN)
-
-        expect(license.feature_available?(:auditor_user)).to eq(true)
-      end
-
-      it 'returns false if add-on exists but have a quantity of 0' do
-        license = build_license_with_add_ons({ 'GitLab_FileLocks' => 0 })
-
-        expect(license.feature_available?(:file_locks)).to eq(false)
-      end
-
-      it 'returns false if add-on does not exists' do
-        license = build_license_with_add_ons({})
-
-        expect(license.feature_available?(:file_locks)).to eq(false)
-      end
-
-      context 'with an expired trial license' do
-        let(:license) { create(:license, trial: true, expired: true) }
-
-        before(:all) do
+    describe 'usage ping features' do
+      context 'without license' do
+        before do
           described_class.delete_all
         end
 
-        ::License::EES_FEATURES.each do |feature|
-          it "returns false for #{feature}" do
-            expect(license.feature_available?(feature)).to eq(false)
+        context 'when usage ping is disabled' do
+          before do
+            stub_application_setting(usage_ping_features_enabled: false)
+          end
+
+          it 'does not have access to any usage ping features' do
+            ::GitlabSubscriptions::Features::FEATURES_WITH_USAGE_PING.each do |feature|
+              expect(described_class.feature_available?(feature))
+                .to eq(false), "expected #{feature} not to be available"
+            end
+          end
+        end
+
+        context 'when usage ping is enabled' do
+          before do
+            stub_application_setting(usage_ping_features_enabled: true)
+          end
+
+          it 'has access to all usage ping features' do
+            ::GitlabSubscriptions::Features::FEATURES_WITH_USAGE_PING.each do |feature|
+              expect(described_class.feature_available?(feature))
+                .to eq(true), "expected #{feature} to be available"
+            end
+          end
+        end
+      end
+
+      context 'when license exists' do
+        before do
+          create(:license, plan: License::PREMIUM_PLAN)
+        end
+
+        context 'when usage ping is disabled' do
+          before do
+            stub_application_setting(usage_ping_features_enabled: false)
+          end
+
+          it 'has access to usage ping features part of the plan' do
+            ::GitlabSubscriptions::Features::ALL_PREMIUM_FEATURES.each do |feature|
+              expect(described_class.feature_available?(feature)).to eq(true)
+            end
+          end
+
+          it 'does not have access to higher tier usage ping features' do
+            ::GitlabSubscriptions::Features::ULTIMATE_FEATURES_WITH_USAGE_PING.each do |feature|
+              expect(described_class.feature_available?(feature)).to eq(false)
+            end
+          end
+        end
+
+        context 'when usage ping is enabled' do
+          before do
+            stub_application_setting(usage_ping_features_enabled: true)
+          end
+
+          it 'has access to all usage ping features' do
+            ::GitlabSubscriptions::Features::FEATURES_WITH_USAGE_PING.each do |feature|
+              expect(described_class.feature_available?(feature)).to eq(true)
+            end
           end
         end
       end
     end
+  end
+  # rubocop: enable Gitlab/FeatureAvailableUsage
 
-    def build_license_with_add_ons(add_ons, plan: nil)
-      gl_license = build(:gitlab_license, restrictions: { add_ons: add_ons, plan: plan })
-      build(:license, data: gl_license.export)
+  describe '.ai_features_available?' do
+    using RSpec::Parameterized::TableSyntax
+
+    subject { described_class.ai_features_available? }
+
+    where(:plan, :ai_features_available) do
+      License::STARTER_PLAN | false
+      License::PREMIUM_PLAN | true
+      License::ULTIMATE_PLAN | true
+    end
+
+    with_them do
+      before do
+        create_license(plan: plan)
+      end
+
+      it { is_expected.to be(ai_features_available) }
     end
   end
 
@@ -1005,6 +1209,15 @@ RSpec.describe License do
       license = build(:license, data: gl_license.export)
 
       expect(license.subscription_id).to eq("1111")
+    end
+  end
+
+  describe '#subscription_name' do
+    it 'returns the subscription_name from the license restrictions' do
+      gl_license = build(:gitlab_license, restrictions: { subscription_name: 'SUB-001' })
+      license = build(:license, data: gl_license.export)
+
+      expect(license.subscription_name).to eq('SUB-001')
     end
   end
 
@@ -1030,6 +1243,26 @@ RSpec.describe License do
         new_license = create(:license, plan: License::ULTIMATE_PLAN)
 
         expect(new_license.daily_billable_users_count).to eq(2)
+      end
+    end
+  end
+
+  describe '#daily_billable_users_updated_time' do
+    before do
+      freeze_time
+    end
+
+    context 'when a billable_users usage trend measurement is available' do
+      it 'returns the same recorded_at value' do
+        create(:usage_trends_measurement, identifier: :billable_users, count: 2, recorded_at: '2012-10-11T09:15:15Z')
+
+        expect(license.daily_billable_users_updated_time).to eq('2012-10-11 09:15:15 UTC')
+      end
+    end
+
+    context 'without a billable_users usage trend measurement record' do
+      it 'returns Time.zone.now value' do
+        expect(license.daily_billable_users_updated_time).to eq(Time.zone.now.to_s)
       end
     end
   end
@@ -1181,6 +1414,8 @@ RSpec.describe License do
       let(:license) { create(:license, starts_at: nil, expires_at: Date.current + 1.month) }
 
       before do
+        travel_to DateTime.new(2023, 12, 10) # use fixed date to avoid leap day failures
+
         create(:historical_data, recorded_at: Date.yesterday.ago(1.year), active_user_count: 15)
         create(:historical_data, recorded_at: Date.current.ago(1.year), active_user_count: 12)
         create(:historical_data, recorded_at: license.expires_at.ago(2.days), active_user_count: 10)
@@ -1262,7 +1497,7 @@ RSpec.describe License do
     end
 
     it 'returns the highest historical data since the license started for a 1 year license' do
-      license = build(:license, starts_at: now - 4.months, expires_at: now + 8.months )
+      license = build(:license, starts_at: now - 4.months, expires_at: now + 8.months)
       create(:historical_data, recorded_at: license.starts_at - 1.day, active_user_count: 100)
       create(:historical_data, recorded_at: now, active_user_count: 40)
 
@@ -1270,7 +1505,7 @@ RSpec.describe License do
     end
 
     it 'returns the highest historical data since the license started for a license that lasts 6 months' do
-      license = build(:license, starts_at: now - 4.months, expires_at: now + 2.months )
+      license = build(:license, starts_at: now - 4.months, expires_at: now + 2.months)
       create(:historical_data, recorded_at: license.starts_at - 1.day, active_user_count: 80)
       create(:historical_data, recorded_at: now, active_user_count: 30)
 
@@ -1278,7 +1513,7 @@ RSpec.describe License do
     end
 
     it 'returns the highest historical data since the license started for a license that lasts two years' do
-      license = build(:license, starts_at: now - 6.months, expires_at: now + 18.months )
+      license = build(:license, starts_at: now - 6.months, expires_at: now + 18.months)
       create(:historical_data, recorded_at: license.starts_at - 1.day, active_user_count: 400)
       create(:historical_data, recorded_at: now, active_user_count: 300)
 
@@ -1286,7 +1521,7 @@ RSpec.describe License do
     end
 
     it 'returns the highest historical data during the license period for an expired license' do
-      license = build(:license, starts_at: now - 14.months, expires_at: now - 2.months )
+      license = build(:license, starts_at: now - 14.months, expires_at: now - 2.months)
       create(:historical_data, recorded_at: license.expires_at - 1.month, active_user_count: 400)
       create(:historical_data, recorded_at: now, active_user_count: 500)
 
@@ -1327,7 +1562,7 @@ RSpec.describe License do
         end
 
         it 'does nothing' do
-          license.save
+          license.save!
 
           expect(ApplicationSetting.current.license_trial_ends_on).to be_nil
         end
@@ -1346,7 +1581,7 @@ RSpec.describe License do
         end
 
         it 'updates the trial setting during create' do
-          license.save
+          license.save!
 
           expect(described_class.eligible_for_trial?).to be_falsey
           expect(ApplicationSetting.current.license_trial_ends_on).to eq(tomorrow)
@@ -1359,11 +1594,11 @@ RSpec.describe License do
         before do
           gl_license.restrictions = { trial: true }
           gl_license.expires_at = Date.tomorrow
-          ApplicationSetting.current.update license_trial_ends_on: yesterday
+          ApplicationSetting.current.update! license_trial_ends_on: yesterday
         end
 
         it 'does not update existing trial setting' do
-          license.save
+          license.save!
 
           expect(ApplicationSetting.current.license_trial_ends_on).to eq(yesterday)
         end
@@ -1376,7 +1611,7 @@ RSpec.describe License do
   end
 
   describe '.history' do
-    before(:all) do
+    before_all do
       described_class.delete_all
     end
 
@@ -1384,7 +1619,7 @@ RSpec.describe License do
       undecryptable_license = create(:license)
       allow(undecryptable_license).to receive(:license).and_return(nil)
 
-      allow(License).to receive(:all).and_return([undecryptable_license])
+      allow(described_class).to receive(:all).and_return([undecryptable_license])
 
       expect(described_class.history.map(&:id)).to be_empty
     end
@@ -1431,6 +1666,7 @@ RSpec.describe License do
     gl_license.restrictions = {
       active_user_count: opts[:restricted_user_count],
       previous_user_count: opts[:previous_user_count],
+      trueup_period_seat_count: opts[:trueup_period_seat_count],
       trueup_quantity: opts[:trueup_quantity],
       trueup_from: (date - 1.year).to_s,
       trueup_to: date.to_s,
@@ -1459,9 +1695,9 @@ RSpec.describe License do
 
   describe '#started?' do
     where(:starts_at, :result) do
-      Date.current - 1.month | true
-      Date.current           | true
-      Date.current + 1.month | false
+      (Date.current - 1.month) | true
+      Date.current | true
+      (Date.current + 1.month) | false
     end
 
     with_them do
@@ -1477,9 +1713,9 @@ RSpec.describe License do
 
   describe '#future_dated?' do
     where(:starts_at, :result) do
-      Date.current - 1.month | false
-      Date.current           | false
-      Date.current + 1.month | true
+      (Date.current - 1.month) | false
+      Date.current | false
+      (Date.current + 1.month) | true
     end
 
     with_them do
@@ -1505,15 +1741,152 @@ RSpec.describe License do
     end
 
     context 'when the license has cloud licensing disabled' do
-      let(:gl_license) { build(:gitlab_license, cloud_licensing_enabled: false) }
+      let(:gl_license) { build(:gitlab_license, :legacy) }
 
       it { is_expected.to be false }
     end
 
     context 'when the license has cloud licensing enabled' do
-      let(:gl_license) { build(:gitlab_license, cloud_licensing_enabled: true) }
+      let(:gl_license) { build(:gitlab_license, :cloud) }
 
       it { is_expected.to be true }
+    end
+  end
+
+  describe '#offline_cloud_license?' do
+    subject { license.offline_cloud_license? }
+
+    context 'when no license provided' do
+      before do
+        license.data = nil
+      end
+
+      it { is_expected.to be false }
+    end
+
+    context 'when the license is an online cloud license' do
+      let(:gl_license) { build(:gitlab_license, :online) }
+
+      it { is_expected.to be false }
+    end
+
+    context 'when the license is an offline cloud license' do
+      let(:gl_license) { build(:gitlab_license, :offline) }
+
+      it { is_expected.to be true }
+    end
+
+    context 'when the license only has the cloud attribute set' do
+      let(:gl_license) { build(:gitlab_license, :cloud) }
+
+      it { is_expected.to be false }
+    end
+
+    context 'when the license is a legacy license' do
+      let(:gl_license) { build(:gitlab_license, :legacy) }
+
+      it { is_expected.to be false }
+    end
+  end
+
+  describe '#online_cloud_license?' do
+    subject { license.online_cloud_license? }
+
+    context 'when no license provided' do
+      before do
+        license.data = nil
+      end
+
+      it { is_expected.to be false }
+    end
+
+    context 'when the license is an offline cloud license' do
+      let(:gl_license) { build(:gitlab_license, :offline) }
+
+      it { is_expected.to be false }
+    end
+
+    context 'when the license is an online cloud license' do
+      let(:gl_license) { build(:gitlab_license, :online) }
+
+      it { is_expected.to be true }
+    end
+
+    context 'when the license only has the cloud attribute set' do
+      let(:gl_license) { build(:gitlab_license, :cloud) }
+
+      it { is_expected.to be true }
+    end
+
+    context 'when the license is a legacy license' do
+      let(:gl_license) { build(:gitlab_license, :legacy) }
+
+      it { is_expected.to be false }
+    end
+  end
+
+  describe '#valid_started?' do
+    subject { license.valid_started? }
+
+    let(:valid) { false }
+    let(:started) { false }
+
+    before do
+      allow(license).to receive_messages(valid?: valid, started?: started)
+    end
+
+    context 'when license is invalid' do
+      it { is_expected.to be false }
+    end
+
+    context 'when license is valid' do
+      let(:valid) { true }
+
+      context 'when license has not started yet' do
+        it { is_expected.to be false }
+      end
+
+      context 'when license has started' do
+        let(:started) { true }
+
+        it { is_expected.to be true }
+      end
+    end
+  end
+
+  describe '#subscription_cancelled?' do
+    subject { license.subscription_cancelled? }
+
+    context 'when license is an online cloud license' do
+      let(:gl_license) { build(:gitlab_license, :online) }
+
+      context 'when license is generated_from_cancellation' do
+        before do
+          gl_license.generated_from_cancellation = true
+        end
+
+        it { is_expected.to be true }
+      end
+
+      context 'when license is not generated_from_cancellation' do
+        before do
+          gl_license.generated_from_cancellation = false
+        end
+
+        it { is_expected.to be false }
+      end
+    end
+
+    context 'when license is an offline cloud license' do
+      let(:gl_license) { build(:gitlab_license, :offline) }
+
+      it { is_expected.to be false }
+    end
+
+    context 'when license is not a cloud license' do
+      let(:gl_license) { build(:gitlab_license) }
+
+      it { is_expected.to be false }
     end
   end
 
@@ -1541,17 +1914,88 @@ RSpec.describe License do
     end
   end
 
+  describe '#current?' do
+    subject { license.current? }
+
+    context 'when the license is not persisted' do
+      it { is_expected.to be false }
+    end
+
+    context 'when the license is persisted' do
+      before do
+        license.save!
+      end
+
+      context 'when the license is the current license' do
+        it { is_expected.to be true }
+      end
+
+      context 'when the license is not the current license' do
+        before do
+          allow(described_class).to receive(:current).and_return(create(:license))
+        end
+
+        it { is_expected.to be false }
+      end
+
+      context 'when there is no current license' do
+        before do
+          allow(described_class).to receive(:current).and_return(nil)
+        end
+
+        it { is_expected.to be false }
+      end
+    end
+  end
+
   describe '#license_type' do
     subject { license.license_type }
 
     context 'when the license is not a cloud license' do
-      it { is_expected.to eq(described_class::LICENSE_FILE_TYPE) }
+      it { is_expected.to eq(described_class::LEGACY_LICENSE_TYPE) }
     end
 
-    context 'when the license is a cloud license' do
-      let(:gl_license) { build(:gitlab_license, cloud_licensing_enabled: true) }
+    context 'when the license is an online cloud license' do
+      let(:gl_license) { build(:gitlab_license, :online) }
 
-      it { is_expected.to eq(described_class::CLOUD_LICENSE_TYPE) }
+      it { is_expected.to eq(described_class::ONLINE_CLOUD_TYPE) }
+    end
+
+    context 'when the license is an offline cloud license' do
+      let(:gl_license) { build(:gitlab_license, :offline) }
+
+      it { is_expected.to eq(described_class::OFFLINE_CLOUD_TYPE) }
+    end
+  end
+
+  describe '#grace_period_expired?', :freeze_time do
+    subject { license.grace_period_expired? }
+
+    let(:now) { Time.current }
+    let(:license) { build(:license, starts_at: now - 2.months, expires_at: expires_at) }
+
+    context 'when license has not expired' do
+      let(:expires_at) { now + 2.months }
+
+      it { is_expected.to eq(false) }
+    end
+
+    context 'when license has expired' do
+      let(:expires_at) { now - 10.days }
+
+      it { is_expected.to eq(false) }
+    end
+
+    context 'when license has expired more than grace period' do
+      let(:expires_at) { now - described_class::GRACE_PERIOD - 1.day }
+
+      it { is_expected.to eq(true) }
+    end
+
+    context 'when license has no expiration date' do
+      let(:expires_at) { nil }
+
+      it { is_expected.to eq(false) }
     end
   end
 
@@ -1672,6 +2116,155 @@ RSpec.describe License do
       let(:activated_at) { nil }
 
       it { is_expected.to eq(license.created_at) }
+    end
+  end
+
+  describe '#notify_admins?', :freeze_time do
+    subject(:notify_admins?) { license.notify_admins? }
+
+    context 'when license has expired' do
+      before do
+        gl_license.expires_at = Date.yesterday
+      end
+
+      it { is_expected.to eq(true) }
+    end
+
+    context 'when license has no expiration' do
+      before do
+        gl_license.expires_at = nil
+        gl_license.licensee = gl_licensee
+      end
+
+      it { is_expected.to eq(false) }
+    end
+
+    context 'when license has not expired' do
+      context 'when license is a trial' do
+        before do
+          gl_license.restrictions = { trial: true }
+        end
+
+        context 'when license expiration is more than a week from today' do
+          before do
+            gl_license.expires_at = Date.current + 8.days
+          end
+
+          it { is_expected.to eq(false) }
+        end
+
+        context 'when license expiration is a week from today' do
+          before do
+            gl_license.expires_at = Date.current + 7.days
+          end
+
+          it { is_expected.to eq(true) }
+        end
+
+        context 'when license expiration is less than a week from today' do
+          before do
+            gl_license.expires_at = Date.current + 6.days
+          end
+
+          it { is_expected.to eq(true) }
+        end
+      end
+
+      context 'when license is not a trial' do
+        context 'when license expiration is more than 15 days from today' do
+          before do
+            gl_license.expires_at = Date.current + 16.days
+          end
+
+          it { is_expected.to eq(false) }
+        end
+
+        context 'when license expiration is 15 days from today' do
+          before do
+            gl_license.expires_at = Date.current + 15.days
+          end
+
+          it { is_expected.to eq(true) }
+        end
+
+        context 'when license expiration is less than 15 days from today' do
+          before do
+            gl_license.expires_at = Date.current + 14.days
+          end
+
+          it { is_expected.to eq(true) }
+        end
+      end
+    end
+  end
+
+  describe '#notify_users?', :freeze_time do
+    subject(:notify_users?) { license.notify_users? }
+
+    context 'when license has no expiration' do
+      before do
+        gl_license.expires_at = nil
+        gl_license.licensee = gl_licensee
+        gl_license.block_changes_at = nil
+      end
+
+      it { is_expected.to eq(false) }
+    end
+
+    context 'when license is a trial' do
+      before do
+        gl_license.restrictions = { trial: true }
+      end
+
+      context 'when license expiration is more than a week from today' do
+        before do
+          gl_license.expires_at = Date.current + 8.days
+        end
+
+        it { is_expected.to eq(false) }
+      end
+
+      context 'when license expiration is a week from today' do
+        before do
+          gl_license.expires_at = Date.current + 7.days
+        end
+
+        it { is_expected.to eq(true) }
+      end
+
+      context 'when license expiration is less than a week from today' do
+        before do
+          gl_license.expires_at = Date.current + 6.days
+        end
+
+        it { is_expected.to eq(true) }
+      end
+    end
+
+    context 'when license is not a trial' do
+      context 'when license block changes date is before today' do
+        before do
+          gl_license.block_changes_at = Date.current - 1.day
+        end
+
+        it { is_expected.to eq(true) }
+      end
+
+      context 'when license block changes date is today' do
+        before do
+          gl_license.block_changes_at = Date.current
+        end
+
+        it { is_expected.to eq(true) }
+      end
+
+      context 'when license block changes date is after today' do
+        before do
+          gl_license.block_changes_at = Date.current + 1.day
+        end
+
+        it { is_expected.to eq(false) }
+      end
     end
   end
 end

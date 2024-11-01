@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe ::Gitlab::Ci::Pipeline::Chain::Limit::Size do
+RSpec.describe ::Gitlab::Ci::Pipeline::Chain::Limit::Size, :saas do
   let_it_be(:namespace) { create(:namespace) }
   let_it_be(:project, reload: true) { create(:project, :repository, namespace: namespace) }
   let_it_be(:user) { create(:user) }
@@ -64,13 +64,19 @@ RSpec.describe ::Gitlab::Ci::Pipeline::Chain::Limit::Size do
         subject
 
         expect(pipeline.errors.to_a)
-          .to include 'Pipeline has too many jobs! Requested 2, but the limit is 1.'
+          .to include "The number of jobs has exceeded the limit of 1. "\
+          "Try splitting the configuration with parent-child-pipelines "\
+          "https://docs.gitlab.com/ee/ci/troubleshooting.html#pipeline-with-many-jobs-fails-to-start"
       end
 
       it 'logs the error' do
-        expect(Gitlab::ErrorTracking).to receive(:track_exception).with(
+        expect(Gitlab::ErrorTracking).to receive(:log_exception).with(
           instance_of(Gitlab::Ci::Limit::LimitExceededError),
-          project_id: project.id, plan: namespace.actual_plan_name
+          {
+            jobs_count: pipeline.statuses.count,
+            project_id: project.id, plan: namespace.actual_plan_name,
+            project_full_path: project.full_path, pipeline_source: pipeline.source
+          }
         )
 
         subject
@@ -87,10 +93,12 @@ RSpec.describe ::Gitlab::Ci::Pipeline::Chain::Limit::Size do
           increment_pipeline_failure_reason_counter: true)
       end
 
-      it 'does not drop the pipeline' do
+      it 'fails but does not persist the pipeline' do
         subject
 
-        expect(pipeline).not_to be_failed
+        expect(pipeline).not_to be_persisted
+        expect(pipeline).to be_size_limit_exceeded
+        expect(pipeline).to be_failed
       end
 
       it 'breaks the chain' do
@@ -130,6 +138,36 @@ RSpec.describe ::Gitlab::Ci::Pipeline::Chain::Limit::Size do
       expect(Gitlab::ErrorTracking).not_to receive(:track_exception)
 
       subject
+    end
+  end
+
+  context 'when pipeline size limit is disabled' do
+    before do
+      ultimate_plan = create(:ultimate_plan)
+      create(:plan_limits, plan: ultimate_plan, ci_pipeline_size: 0)
+      create(:gitlab_subscription, namespace: namespace, hosted_plan: ultimate_plan)
+    end
+
+    context 'when global pipeline size limit is exceeded' do
+      let(:command) do
+        double(:command,
+          project: project,
+          current_user: user,
+          pipeline_seed: double(:seed, size: 2001))
+      end
+
+      it 'logs the pipeline' do
+        expect(Gitlab::ErrorTracking).to receive(:log_exception).with(
+          instance_of(Gitlab::Ci::Limit::LimitExceededError),
+          {
+            jobs_count: pipeline.statuses.count,
+            project_id: project.id, plan: namespace.actual_plan_name,
+            project_full_path: project.full_path, pipeline_source: pipeline.source
+          }
+        )
+
+        subject
+      end
     end
   end
 end

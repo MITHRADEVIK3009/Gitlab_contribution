@@ -3,16 +3,13 @@
 module Repositories
   class GitHttpClientController < Repositories::ApplicationController
     include ActionController::HttpAuthentication::Basic
-    include KerberosSpnegoHelper
+    include KerberosHelper
     include Gitlab::Utils::StrongMemoize
 
     attr_reader :authentication_result, :redirected_path
 
-    delegate :actor, :authentication_abilities, to: :authentication_result, allow_nil: true
+    delegate :authentication_abilities, to: :authentication_result, allow_nil: true
     delegate :type, to: :authentication_result, allow_nil: true, prefix: :auth_result
-
-    alias_method :user, :actor
-    alias_method :authenticated_user, :actor
 
     # Git clients will not know what authenticity token to send along
     skip_around_action :set_session_storage
@@ -20,9 +17,20 @@ module Repositories
 
     prepend_before_action :authenticate_user, :parse_repo_path
 
+    skip_around_action :sessionless_bypass_admin_mode!
+    around_action :bypass_admin_mode!, if: :authenticated_user
+
     feature_category :source_code_management
 
+    def authenticated_user
+      authentication_result&.user || authentication_result&.deploy_token
+    end
+
     private
+
+    def user
+      authenticated_user
+    end
 
     def download_request?
       raise NotImplementedError
@@ -33,7 +41,7 @@ module Repositories
     end
 
     def authenticate_user
-      @authentication_result = Gitlab::Auth::Result.new
+      @authentication_result = Gitlab::Auth::Result::EMPTY
 
       if allow_basic_auth? && basic_auth_provided?
         login, password = user_name_and_password(request)
@@ -41,7 +49,7 @@ module Repositories
         if handle_basic_authentication(login, password)
           return # Allow access
         end
-      elsif allow_kerberos_spnego_auth? && spnego_provided?
+      elsif allow_kerberos_auth? && spnego_provided?
         kerberos_user = find_kerberos_user
 
         if kerberos_user
@@ -59,9 +67,21 @@ module Repositories
       end
 
       send_challenges
-      render plain: "HTTP Basic: Access denied\n", status: :unauthorized
+      render_access_denied
     rescue Gitlab::Auth::MissingPersonalAccessTokenError
-      render_missing_personal_access_token
+      render_access_denied
+    end
+
+    def render_access_denied
+      help_page = help_page_url(
+        'topics/git/troubleshooting_git.md',
+        anchor: 'error-on-git-fetch-http-basic-access-denied'
+      )
+
+      render(
+        plain: format(_("HTTP Basic: Access denied. If a password was provided for Git authentication, the password was incorrect or you're required to use a token instead of a password. If a token was provided, it was either incorrect, expired, or improperly scoped. See %{help_page_url}"), help_page_url: help_page),
+        status: :unauthorized
+      )
     end
 
     def basic_auth_provided?
@@ -71,7 +91,7 @@ module Repositories
     def send_challenges
       challenges = []
       challenges << 'Basic realm="GitLab"' if allow_basic_auth?
-      challenges << spnego_challenge if allow_kerberos_spnego_auth?
+      challenges << spnego_challenge if allow_kerberos_auth?
       headers['Www-Authenticate'] = challenges.join("\n") if challenges.any?
     end
 
@@ -95,13 +115,6 @@ module Repositories
       @container, @project, @repo_type, @redirected_path = Gitlab::RepoPath.parse(repository_path)
     end
 
-    def render_missing_personal_access_token
-      render plain: "HTTP Basic: Access denied\n" \
-                    "You must use a personal access token with 'read_repository' or 'write_repository' scope for Git over HTTP.\n" \
-                    "You can generate one at #{profile_personal_access_tokens_url}",
-            status: :unauthorized
-    end
-
     def repository
       strong_memoize(:repository) do
         repo_type.repository_for(container)
@@ -116,7 +129,7 @@ module Repositories
 
     def handle_basic_authentication(login, password)
       @authentication_result = Gitlab::Auth.find_for_git_client(
-        login, password, project: project, ip: request.ip)
+        login, password, project: project, request: request)
 
       @authentication_result.success?
     end
@@ -127,9 +140,15 @@ module Repositories
 
     def http_download_allowed?
       Gitlab::ProtocolAccess.allowed?('http') &&
-      download_request? &&
-      container &&
-      Guest.can?(repo_type.guest_read_ability, container)
+        download_request? &&
+        container &&
+        ::Users::Anonymous.can?(repo_type.guest_read_ability, container)
+    end
+
+    def bypass_admin_mode!(&block)
+      return yield unless Gitlab::CurrentSettings.admin_mode
+
+      Gitlab::Auth::CurrentUserMode.bypass_session!(authenticated_user.id, &block)
     end
   end
 end

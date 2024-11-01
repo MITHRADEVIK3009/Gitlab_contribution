@@ -1,20 +1,21 @@
 load_performance:
   stage: performance
-  image: docker:19.03.11
+  image: docker:27.3
   allow_failure: true
   variables:
     DOCKER_TLS_CERTDIR: ""
-    K6_IMAGE: loadimpact/k6
-    K6_VERSION: 0.27.0
-    K6_TEST_FILE: github.com/loadimpact/k6/samples/http_get.js
+    K6_IMAGE: grafana/k6
+    K6_VERSION: 0.54.0
+    K6_TEST_FILE: raw.githubusercontent.com/grafana/k6/master/examples/http_get.js
     K6_OPTIONS: ''
     K6_DOCKER_OPTIONS: ''
   services:
-    - docker:19.03.11-dind
+    - name: docker:27.3-dind
+      command: ['--tls=false', '--host=tcp://0.0.0.0:2375']
   script:
     - |
       if ! docker info &>/dev/null; then
-        if [ -z "$DOCKER_HOST" -a "$KUBERNETES_PORT" ]; then
+        if [ -z "$DOCKER_HOST" ] && [ -n "$KUBERNETES_PORT" ]; then
           export DOCKER_HOST='tcp://localhost:2375'
         fi
       fi
@@ -23,7 +24,7 @@ load_performance:
     reports:
       load_performance: load-performance.json
   rules:
-    - if: '$CI_KUBERNETES_ACTIVE == null || $CI_KUBERNETES_ACTIVE == ""'
+    - if: '($CI_KUBERNETES_ACTIVE == null || $CI_KUBERNETES_ACTIVE == "") && ($KUBECONFIG == null || $KUBECONFIG == "")'
       when: never
     - if: '$LOAD_PERFORMANCE_DISABLED'
       when: never

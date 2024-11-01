@@ -14,19 +14,28 @@ RSpec.describe 'layouts/header/_ee_subscribable_banner' do
   end
 
   shared_examples 'displays the correct link' do
+    context "when license is expiring" do
+      let(:license) { build(:gitlab_license, expires_at: Date.current + 1.week) }
+
+      it 'shows both renew and dismiss links' do
+        expect(rendered).to have_link 'Renew subscription', href: view.renew_subscription_path
+        expect(rendered).to have_button "That's OK, I don't want to renew"
+      end
+    end
+
     context "when license has expired" do
       let(:license) { build(:gitlab_license, expires_at: Date.current - 1.week) }
 
+      it 'shows the upgrade plan link' do
+        expect(rendered).to have_link 'Renew subscription', href: view.upgrade_subscription_path
+      end
+    end
+
+    context "when license blocks changes" do
+      let(:license) { build(:gitlab_license, expires_at: Date.current - 3.weeks) }
+
       it 'shows the renew plan link' do
         expect(rendered).to have_link 'Renew subscription', href: view.renew_subscription_path
-      end
-
-      context "when license blocks changes" do
-        let(:license) { build(:gitlab_license, expires_at: Date.current - 3.weeks) }
-
-        it 'shows the upgrade plan link' do
-          expect(rendered).to have_link 'Upgrade your plan', href: view.upgrade_subscription_path
-        end
       end
     end
   end

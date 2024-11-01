@@ -1,7 +1,6 @@
 /* eslint-disable func-names, consistent-return, one-var, no-return-assign */
 
 import $ from 'jquery';
-import 'jquery.waitforimages';
 
 // Width where images must fits in, for 2-up this gets divided by 2
 const availWidth = 900;
@@ -16,18 +15,14 @@ export default class ImageFile {
 
         // Load two-up view after images are loaded
         // so that we can display the correct width and height information
-        const $images = $('.two-up.view img', this.file);
-
-        $images.waitForImages(() => {
-          this.initView('two-up');
-        });
+        this.initView('two-up');
       }),
     );
   }
 
   initViewModes() {
     const viewMode = viewModes[0];
-    $('.view-modes', this.file).removeClass('gl-display-none');
+    $('.view-modes', this.file).removeClass('gl-hidden');
     $('.view-modes-menu', this.file).on('click', 'li', (event) => {
       if (!$(event.currentTarget).hasClass('active')) {
         return this.activateViewMode(event.currentTarget.className);
@@ -42,8 +37,8 @@ export default class ImageFile {
       .filter(`.${viewMode}`)
       .addClass('active');
 
-    $(`.view:visible:not(.${viewMode})`, this.file).addClass('gl-display-none');
-    $(`.view.${viewMode}`, this.file).removeClass('gl-display-none');
+    $(`.view:visible:not(.${viewMode})`, this.file).addClass('gl-hidden');
+    $(`.view.${viewMode}`, this.file).removeClass('gl-hidden');
 
     return this.initView(viewMode);
   }
@@ -116,7 +111,7 @@ export default class ImageFile {
         return this.requestImageInfo($('img', wrap), (width, height) => {
           $('.image-info .meta-width', wrap).text(`${width}px`);
           $('.image-info .meta-height', wrap).text(`${height}px`);
-          return $('.image-info', wrap).removeClass('gl-display-none');
+          return $('.image-info', wrap).removeClass('gl-hidden');
         });
       });
     },

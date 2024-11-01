@@ -8,37 +8,62 @@ module EE
           extend ::Gitlab::Utils::Override
 
           ALLOWLISTED_GEO_ROUTES = {
-            'admin/geo/nodes' => %w{update}
+            'admin/geo/nodes' => %w[update]
           }.freeze
 
           ALLOWLISTED_GEO_ROUTES_TRACKING_DB = {
-            'admin/geo/projects' => %w{destroy resync reverify force_redownload resync_all reverify_all},
-            'admin/geo/uploads' => %w{destroy}
+            'admin/geo/projects' => %w[destroy resync reverify resync_all reverify_all],
+            'admin/geo/uploads' => %w[destroy]
           }.freeze
 
           ALLOWLISTED_GIT_READ_WRITE_ROUTES = {
-            'repositories/git_http' => %w{git_upload_pack git_receive_pack}
+            'repositories/git_http' => %w[git_upload_pack git_receive_pack]
           }.freeze
 
           ALLOWLISTED_GIT_LFS_LOCKS_ROUTES = {
-            'repositories/lfs_locks_api' => %w{verify create unlock}
+            'repositories/lfs_locks_api' => %w[verify create unlock]
+          }.freeze
+
+          ALLOWLISTED_SIGN_OUT_ROUTES = {
+            'sessions' => %w[destroy]
           }.freeze
 
           ALLOWLISTED_SIGN_IN_ROUTES = {
-            'sessions' => %w{create},
-            'oauth/tokens' => %w{create}
+            'sessions' => %w[create],
+            'oauth/tokens' => %w[create]
           }.freeze
+
+          ALLOWLISTED_SSO_SIGN_IN_CONTROLLERS = [
+            'omniauth_callbacks',
+            'ldap/omniauth_callbacks'
+          ].freeze
 
           private
 
-          # In addition to routes allowed in FOSS, allow geo node update route
-          # and geo api route, on both Geo primary and secondary.
-          # If this is on a Geo secondary, also allow git write routes.
-          # If in maintenance mode, don't allow git write routes on Geo
-          # secondary either
           override :allowlisted_routes
+
+          # In addition to routes allowed in FOSS, allow:
+          #
+          # - on both Geo primary and secondary
+          #    - geo node update route
+          #    - geo resync designs route
+          #    - geo custom sign_out route
+          #    - jwt auth route
+          # - on Geo primary
+          #    - geo node status update route
+          # - on Geo secondary with maintenance mode off
+          #    - git write routes
+          #
+          # @return [Boolean] true whether current route is in allow list.
           def allowlisted_routes
-            allowed = super || geo_node_update_route? || geo_api_route? || admin_settings_update?
+            allowed = super ||
+              geo_node_update_route? ||
+              geo_resync_designs_route? ||
+              geo_sign_out_route? ||
+              admin_settings_update? ||
+              geo_node_status_update_route? ||
+              geo_graphql_query? ||
+              jwt_auth_route?
 
             return true if allowed
             return sign_in_route? if ::Gitlab.maintenance_mode?
@@ -55,7 +80,7 @@ module EE
             return false if ::Gitlab::Geo.secondary?
 
             request.path.start_with?('/api/v4/application/settings',
-                                     '/admin/application_settings/general')
+              '/admin/application_settings/general')
           end
 
           def geo_node_update_route?
@@ -66,7 +91,7 @@ module EE
             action = route_hash[:action]
 
             if ALLOWLISTED_GEO_ROUTES[controller]&.include?(action)
-              ::Gitlab::Database.db_read_write?
+              ::ApplicationRecord.database.db_read_write?
             else
               ALLOWLISTED_GEO_ROUTES_TRACKING_DB[controller]&.include?(action)
             end
@@ -84,16 +109,39 @@ module EE
             ALLOWLISTED_GIT_READ_WRITE_ROUTES[route_hash[:controller]]&.include?(route_hash[:action])
           end
 
-          def geo_api_route?
+          def geo_resync_designs_route?
             ::Gitlab::Middleware::ReadOnly::API_VERSIONS.any? do |version|
               request.path.include?("/api/v#{version}/geo_replication")
             end
           end
 
-          def sign_in_route?
-            return unless request.post? && request.path.start_with?('/users/sign_in', '/oauth/token')
+          def geo_sign_out_route?
+            return unless request_path.start_with?('/users/auth/geo/sign_out')
 
-            ALLOWLISTED_SIGN_IN_ROUTES[route_hash[:controller]]&.include?(route_hash[:action])
+            ALLOWLISTED_SIGN_OUT_ROUTES[route_hash[:controller]]&.include?(route_hash[:action])
+          end
+
+          def geo_node_status_update_route?
+            ::Gitlab::Middleware::ReadOnly::API_VERSIONS.any? do |version|
+              request.path.include?("/api/v#{version}/geo/status")
+            end
+          end
+
+          def geo_graphql_query?
+            request.post? && ::Gitlab::Middleware::ReadOnly::API_VERSIONS.any? do |version|
+              request.path.include?("/api/v#{version}/geo/graphql")
+            end
+          end
+
+          def sign_in_route?
+            return unless request.post?
+
+            is_regular_sign_in_route = request.path.start_with?('/users/sign_in', '/oauth/token', '/users/auth/geo/sign_in') &&
+              ALLOWLISTED_SIGN_IN_ROUTES[route_hash[:controller]]&.include?(route_hash[:action])
+            is_sso_callback_route = request.path.start_with?('/users/auth/') &&
+              ALLOWLISTED_SSO_SIGN_IN_CONTROLLERS.include?(route_hash[:controller])
+
+            is_regular_sign_in_route || is_sso_callback_route
           end
 
           def lfs_locks_route?
@@ -104,6 +152,10 @@ module EE
             end
 
             ALLOWLISTED_GIT_LFS_LOCKS_ROUTES[route_hash[:controller]]&.include?(route_hash[:action])
+          end
+
+          def jwt_auth_route?
+            request.post? && request.path.start_with?('/jwt/auth')
           end
 
           override :read_only?

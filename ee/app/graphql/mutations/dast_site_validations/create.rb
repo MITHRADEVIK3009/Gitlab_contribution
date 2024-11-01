@@ -3,33 +3,33 @@
 module Mutations
   module DastSiteValidations
     class Create < BaseMutation
-      include FindsProject
-
       graphql_name 'DastSiteValidationCreate'
 
+      include FindsProject
+
       field :id, ::Types::GlobalIDType[::DastSiteValidation],
-            null: true,
-            description: 'ID of the site validation.'
+        null: true,
+        description: 'ID of the site validation.'
 
       field :status, ::Types::DastSiteProfileValidationStatusEnum,
-            null: true,
-            description: 'The current validation status.'
+        null: true,
+        description: 'Current validation status.'
 
-      argument :full_path, GraphQL::ID_TYPE,
-               required: true,
-               description: 'The project the site profile belongs to.'
+      argument :full_path, GraphQL::Types::ID,
+        required: true,
+        description: 'Project the site profile belongs to.'
 
       argument :dast_site_token_id, ::Types::GlobalIDType[::DastSiteToken],
-               required: true,
-               description: 'ID of the site token.'
+        required: true,
+        description: 'ID of the site token.'
 
-      argument :validation_path, GraphQL::STRING_TYPE,
-               required: true,
-               description: 'The path to be requested during validation.'
+      argument :validation_path, GraphQL::Types::String,
+        required: true,
+        description: 'Path to be requested during validation.'
 
       argument :strategy, ::Types::DastSiteValidationStrategyEnum,
-               required: false,
-               description: 'The validation strategy to be used.'
+        required: false,
+        description: 'Validation strategy to be used.'
 
       authorize :create_on_demand_dast_scan
 
@@ -38,8 +38,9 @@ module Mutations
 
         dast_site_token = dast_site_token_id.find
 
-        response = ::DastSiteValidations::CreateService.new(
+        response = ::AppSec::Dast::SiteValidations::FindOrCreateService.new(
           container: project,
+          current_user: current_user,
           params: {
             dast_site_token: dast_site_token,
             url_path: validation_path,

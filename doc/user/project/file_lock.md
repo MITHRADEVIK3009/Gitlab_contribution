@@ -1,55 +1,56 @@
 ---
 stage: Create
 group: Source Code
-info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/engineering/ux/technical-writing/#assignments
-type: reference, howto
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# File Locking **(FREE)**
+# File Locking
+
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** GitLab.com, Self-managed, GitLab Dedicated
 
 Preventing wasted work caused by unresolvable merge conflicts requires
 a different way of working. This means explicitly requesting write permissions,
 and verifying no one else is editing the same file before you start.
 
-Although branching strategies usually work well enough for source code and
+Although branching strategies typically work well enough for source code and
 plain text because different versions can be merged together, they do not work
 for binary files.
 
 When file locking is setup, lockable files are **read-only** by default.
 
 When a file is locked, only the user who locked the file may modify it. This
-user is said to "hold the lock" or have "taken the lock", since only one user
+user is said to "hold the lock" or have "taken the lock", because only one user
 can lock a file at a time. When a file or directory is unlocked, the user is
 said to have "released the lock".
 
 GitLab supports two different modes of file locking:
 
-- [Exclusive file locks](#exclusive-file-locks) for binary files: done **through
-  the command line** with Git LFS and `.gitattributes`, it prevents locked
-  files from being modified on any branch. **(FREE)**
+- [Exclusive file locks](#exclusive-file-locks) for binary files: done
+  **through the command line** with Git LFS and `.gitattributes`, it prevents locked
+  files from being modified on any branch.
 - [Default branch locks](#default-branch-file-and-directory-locks): done
   **through the GitLab UI**, it prevents locked files and directories being
-  modified on the default branch. **(PREMIUM)**
+  modified on the default branch.
 
 ## Permissions
 
 Locks can be created by any person who has at least
-[Developer role](../permissions.md) in the repository.
+Developer role for the repository.
 
 Only the user who locked the file or directory can edit locked files. Other
 users are prevented from modifying locked files by pushing, merging,
-or any other means, and are shown an error like: `The path '.gitignore' is
-locked by Administrator`.
+or any other means, and are shown an error like:
+`'.gitignore' is locked by @Administrator`.
 
-## Exclusive file locks **(FREE)**
-
-> [Introduced](https://gitlab.com/gitlab-org/gitlab-foss/-/issues/35856) in GitLab 10.5.
+## Exclusive file locks
 
 This process allows you to lock single files or file extensions and it is
 done through the command line. It doesn't require GitLab paid subscriptions.
 
 Git LFS is well known for tracking files to reduce the storage of
-Git repositories, but it can also be user for [locking files](https://github.com/git-lfs/git-lfs/wiki/File-Locking).
+Git repositories, but it can also be used for [locking files](https://github.com/git-lfs/git-lfs/wiki/File-Locking).
 This is the method used for Exclusive File Locks.
 
 ### Install Git LFS
@@ -61,7 +62,7 @@ git-lfs --version
 ```
 
 If it doesn't recognize this command, you must install it. There are
-several [installation methods](https://git-lfs.github.com/) that you can
+several [installation methods](https://git-lfs.com/) that you can
 choose according to your OS. To install it with Homebrew:
 
 ```shell
@@ -76,11 +77,11 @@ you can skip this step. If you're unsure, re-installing it does no harm:
 git lfs install
 ```
 
-Check this document to learn more about [using Git LFS](../../topics/git/lfs/index.md#using-git-lfs).
+For more information, see [Git Large File Storage (LFS)](../../topics/git/lfs/index.md).
 
 ### Configure Exclusive File Locks
 
-You need the [Maintainer role](../permissions.md) to configure
+You need the Maintainer role
 Exclusive File Locks for your project through the command line.
 
 The first thing to do before using File Locking is to tell Git LFS which
@@ -150,11 +151,11 @@ permissions to the project:
 git lfs unlock --id=123 --force
 ```
 
-You can normally push files to GitLab whether they're locked or unlocked.
+You can push files to GitLab whether they're locked or unlocked.
 
 NOTE:
 Although multi-branch file locks can be created and managed through the Git LFS
-command line interface, file locks can be created for any file.
+command-line interface, file locks can be created for any file.
 
 ### View exclusively-locked files
 
@@ -171,7 +172,7 @@ and the files' IDs.
 On the repository file tree, GitLab displays an LFS badge for files
 tracked by Git LFS plus a padlock icon on exclusively-locked files:
 
-![LFS-Locked files](img/lfs_locked_files_v13_2.png)
+![LFS-Locked files](img/lfs_locked_files_v17_4.png)
 
 You can also [view and remove existing locks](#view-and-remove-existing-locks) from the GitLab UI.
 
@@ -181,7 +182,7 @@ lock it again to keep it locked.
 
 ### Edit lockable files
 
-Once the file is [configured as lockable](#configure-exclusive-file-locks), it is set to read-only.
+After the file is [configured as lockable](#configure-exclusive-file-locks), it is set to read-only.
 Therefore, you need to lock it before editing it.
 
 Suggested workflow for shared projects:
@@ -193,13 +194,14 @@ Suggested workflow for shared projects:
 1. Get your changes reviewed, approved, and merged.
 1. Unlock the file.
 
-## Default branch file and directory locks **(PREMIUM)**
+## Default branch file and directory locks
 
-> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/440) in GitLab Enterprise Edition 8.9. Available in [GitLab Premium](https://about.gitlab.com/pricing/).
+DETAILS:
+**Tier:** Premium, Ultimate
+**Offering:** GitLab.com, Self-managed, GitLab Dedicated
 
 This process allows you to lock one file at a time through the GitLab UI and
-requires access to [GitLab Premium](https://about.gitlab.com/pricing/)
-or higher tiers.
+requires access to the [GitLab Premium or Ultimate tier](https://about.gitlab.com/pricing/).
 
 Default branch file and directory locks only apply to the
 [default branch](repository/branches/default.md) set in the project's settings.
@@ -212,20 +214,23 @@ requests that modify locked files. Unlock the file to allow changes.
 To lock a file:
 
 1. Open the file or directory in GitLab.
-1. Click the **Lock** button, located near the Web IDE button.
+1. In the upper-right corner, above the file, select **Lock**.
+1. On the confirmation dialog, select **OK**.
 
-   ![Locking file](img/file_lock.png)
+If you do not have permission to lock the file, the button is not enabled.
 
-An **Unlock** button is displayed if the file is already locked, and
-is disabled if you do not have permission to unlock the file.
-
-If you did not lock the file, hovering your cursor over the button shows
-who locked the file.
+To view the user who locked a directory (if it was not you), hover over the button. Reinstatement of
+similar functionality for locked files is discussed in
+[issue 376222](https://gitlab.com/gitlab-org/gitlab/-/issues/376222).
 
 ### View and remove existing locks
 
-The **Locked Files**, accessed from **Project > Repository** left menu, lists
-all file and directory locks. Locks can be removed by their author, or any user
-with the [Maintainer role](../permissions.md) and above.
+To view and remove file locks:
+
+1. On the left sidebar, select **Search or go to** and find your project.
+1. Select **Code > Locked files**.
 
 This list shows all the files locked either through LFS or GitLab UI.
+
+Locks can be removed by their author, or any user
+with at least the Maintainer role.

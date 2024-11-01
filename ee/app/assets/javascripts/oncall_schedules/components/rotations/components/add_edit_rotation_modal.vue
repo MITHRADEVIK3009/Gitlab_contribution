@@ -8,11 +8,10 @@ import getOncallSchedulesWithRotationsQuery from 'ee/oncall_schedules/graphql/qu
 import { updateStoreAfterRotationEdit } from 'ee/oncall_schedules/utils/cache_updates';
 import {
   isNameFieldValid,
-  getParticipantsForSave,
   parseHour,
   parseRotationDate,
+  getParticipantsForSave,
 } from 'ee/oncall_schedules/utils/common_utils';
-import createFlash, { FLASH_TYPES } from '~/flash';
 import searchProjectMembersQuery from '~/graphql_shared/queries/project_user_members_search.query.graphql';
 import { format24HourTimeStringFromInt, formatDate } from '~/lib/utils/datetime_utility';
 import { s__, __ } from '~/locale';
@@ -53,6 +52,7 @@ export const formEmptyState = {
 const validiationInitialState = {
   name: true,
   participants: true,
+  rotationLength: true,
   startsAt: true,
   endsAt: true,
 };
@@ -117,11 +117,7 @@ export default {
       return {
         primary: {
           text: this.primaryBtnText,
-          attributes: [
-            { variant: 'info' },
-            { loading: this.loading },
-            { disabled: !this.isFormValid },
-          ],
+          attributes: { variant: 'confirm', loading: this.loading, disabled: !this.isFormValid },
         },
         cancel: {
           text: this.$options.i18n.cancel,
@@ -152,7 +148,6 @@ export default {
         isRestrictedToTime,
         restrictedTo: { startTime: activeStartTime, endTime: activeEndTime },
       } = this.form;
-
       const variables = {
         name,
         participants: getParticipantsForSave(participants),
@@ -192,9 +187,11 @@ export default {
       if (!startsAt || !endsAt) {
         // If start or end is not present, we consider the end date valid
         return true;
-      } else if (startsAt < endsAt) {
+      }
+      if (startsAt < endsAt) {
         return true;
-      } else if (startsAt === endsAt) {
+      }
+      if (startsAt === endsAt) {
         return this.form.startsAt.time < this.form.endsAt.time;
       }
       return false;
@@ -224,19 +221,13 @@ export default {
             if (error) {
               throw error;
             }
-
+            this.loading = false;
             this.$refs.addEditScheduleRotationModal.hide();
-            this.$emit('fetch-rotation-shifts');
-            return createFlash({
-              message: this.$options.i18n.rotationCreated,
-              type: FLASH_TYPES.SUCCESS,
-            });
+            this.$emit('rotation-updated', i18n.rotationCreated);
           },
         )
         .catch((error) => {
           this.error = error;
-        })
-        .finally(() => {
           this.loading = false;
         });
     },
@@ -273,19 +264,13 @@ export default {
             if (error) {
               throw error;
             }
-
+            this.loading = false;
             this.$refs.addEditScheduleRotationModal.hide();
-            this.$emit('fetch-rotation-shifts');
-            return createFlash({
-              message: this.$options.i18n.editedRotation,
-              type: FLASH_TYPES.SUCCESS,
-            });
+            this.$emit('rotation-updated', i18n.editedRotation);
           },
         )
         .catch((error) => {
           this.error = error;
-        })
-        .finally(() => {
           this.loading = false;
         });
     },
@@ -301,6 +286,8 @@ export default {
         this.validationState.name = isNameFieldValid(this.form.name);
       } else if (key === 'participants') {
         this.validationState.participants = this.form.participants.length > 0;
+      } else if (key === 'rotationLength.length') {
+        this.validationState.rotationLength = this.form.rotationLength.length > 0;
       } else if (key === 'startsAt.date' || key === 'startsAt.time') {
         this.validationState.startsAt = Boolean(this.form.startsAt.date);
         this.validationState.endsAt = this.isEndDateValid;
@@ -327,8 +314,7 @@ export default {
 
       this.form.name = this.rotation.name;
 
-      const participants =
-        this.rotation?.participants?.nodes?.map(({ user }) => ({ ...user })) ?? [];
+      const participants = this.rotation?.participants?.nodes.map(({ user }) => user) ?? [];
       this.form.participants = participants;
 
       this.form.rotationLength = {
@@ -366,7 +352,6 @@ export default {
     modal-class="rotations-modal"
     @primary.prevent="isEditMode ? editRotation() : createRotation()"
     @show="beforeShowModal"
-    @hide="resetModal"
   >
     <gl-alert v-if="error" variant="danger" @dismiss="error = ''">
       {{ error || $options.i18n.errorMsg }}

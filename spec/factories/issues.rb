@@ -4,10 +4,11 @@ FactoryBot.define do
   factory :issue, traits: [:has_internal_id] do
     title { generate(:title) }
     project
+    namespace { project.project_namespace }
     author { project.creator }
     updated_by { author }
     relative_position { RelativePositioning::START_POSITION }
-    issue_type { :issue }
+    association :work_item_type
 
     trait :confidential do
       confidential { true }
@@ -40,6 +41,13 @@ FactoryBot.define do
       end
     end
 
+    trait :closed_as_duplicate do
+      closed
+      after(:create) do |issue|
+        issue.update!(duplicated_to: create(:issue, project: issue.project))
+      end
+    end
+
     after(:build) do |issue, evaluator|
       issue.state_id = Issue.available_states[evaluator.state]
     end
@@ -57,8 +65,65 @@ FactoryBot.define do
       end
     end
 
+    trait :group_level do
+      project { nil }
+      association :namespace, factory: :group
+      association :author, factory: :user
+    end
+
+    trait :user_namespace_level do
+      project { nil }
+      association :namespace, factory: :user_namespace
+      association :author, factory: :user
+    end
+
+    trait :issue do
+      association :work_item_type, :issue
+    end
+
+    trait :requirement do
+      association :work_item_type, :requirement
+    end
+
+    trait :task do
+      association :work_item_type, :task
+    end
+
+    trait :objective do
+      association :work_item_type, :objective
+    end
+
+    trait :key_result do
+      association :work_item_type, :key_result
+    end
+
+    trait :incident do
+      association :work_item_type, :incident
+    end
+
+    trait :test_case do
+      association :work_item_type, :test_case
+    end
+
+    trait :epic do
+      association :work_item_type, :epic
+    end
+
+    trait :ticket do
+      association :work_item_type, :ticket
+    end
+
     factory :incident do
-      issue_type { :incident }
+      association :work_item_type, :incident
+
+      # An escalation status record is created for all incidents
+      # in app code. This is a trait to avoid creating escalation
+      # status records in specs which do not need them.
+      trait :with_escalation_status do
+        after(:create) do |incident|
+          create(:incident_management_issuable_escalation_status, issue: incident)
+        end
+      end
     end
   end
 end

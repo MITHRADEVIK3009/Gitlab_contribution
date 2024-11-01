@@ -19,11 +19,12 @@ module Gitlab
         require 'stackprof'
 
         begin
+          mode = stackprof_mode(request)
           flamegraph = ::StackProf.run(
-            mode: :wall,
+            mode: mode,
             raw: true,
             aggregate: false,
-            interval: ::Gitlab::StackProf::DEFAULT_INTERVAL_US
+            interval: ::Gitlab::StackProf.interval(mode)
           ) do
             _, _, body = @app.call(env)
           end
@@ -31,7 +32,11 @@ module Gitlab
           body.close if body.respond_to?(:close)
         end
 
-        render_flamegraph(flamegraph, request)
+        if request.accept == 'application/json'
+          render_flamegraph_json(flamegraph)
+        else
+          render_flamegraph_html(flamegraph, request)
+        end
       end
 
       private
@@ -40,7 +45,13 @@ module Gitlab
         request.params['performance_bar'] == 'flamegraph' && ::Gitlab::PerformanceBar.allowed_for_user?(request.env['warden']&.user)
       end
 
-      def render_flamegraph(graph, request)
+      def render_flamegraph_json(graph)
+        headers = { 'Content-Type' => 'application/json' }
+
+        [200, headers, [Gitlab::Json.generate(graph)]]
+      end
+
+      def render_flamegraph_html(graph, request)
         headers = { 'Content-Type' => 'text/html' }
         path = request.env['PATH_INFO'].sub('//', '/')
 
@@ -64,7 +75,7 @@ module Gitlab
                 var iframe = document.createElement('IFRAME');
                 iframe.setAttribute('id', 'speedscope-iframe');
                 document.body.appendChild(iframe);
-                var iframeUrl = '#{speedscope_path}#profileURL=' + objUrl + '&title=' + 'Flamegraph for #{CGI.escape(path)}';
+                var iframeUrl = '#{speedscope_path}#profileURL=' + objUrl + '&title=' + 'Flamegraph for #{CGI.escape(path)} in #{stackprof_mode(request)} mode';
                 iframe.setAttribute('src', iframeUrl);
               </script>
             </body>
@@ -72,6 +83,17 @@ module Gitlab
         HTML
 
         [200, headers, [html]]
+      end
+
+      def stackprof_mode(request)
+        case request.params['stackprof_mode']&.to_sym
+        when :cpu
+          :cpu
+        when :object
+          :object
+        else
+          :wall
+        end
       end
     end
   end

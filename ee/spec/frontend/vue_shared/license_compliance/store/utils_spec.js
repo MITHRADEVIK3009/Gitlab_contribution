@@ -2,19 +2,18 @@ import { LICENSE_APPROVAL_STATUS } from 'ee/vue_shared/license_compliance/consta
 import {
   normalizeLicense,
   getPackagesString,
-  getStatusTranslationsFromLicenseStatus,
   getIssueStatusFromLicenseStatus,
   convertToOldReportFormat,
   addLicensesMatchingReportGroupStatus,
   reportGroupHasAtLeastOneLicense,
 } from 'ee/vue_shared/license_compliance/store/utils';
-import { STATUS_FAILED, STATUS_NEUTRAL, STATUS_SUCCESS } from '~/reports/constants';
+import { STATUS_FAILED, STATUS_NEUTRAL, STATUS_SUCCESS } from '~/ci/reports/constants';
 import { licenseReport } from '../mock_data';
 
 describe('utils', () => {
   describe('normalizeLicense', () => {
     it('should convert `approval_status` to `approvalStatus`', () => {
-      const src = { name: 'Foo', approval_status: 'approved', id: 3 };
+      const src = { name: 'Foo', approval_status: 'allowed', id: 3 };
       const result = normalizeLicense(src);
 
       expect(result.approvalStatus).toBe(src.approval_status);
@@ -48,28 +47,12 @@ describe('utils', () => {
     });
   });
 
-  describe('getStatusTranslationsFromLicenseStatus', () => {
-    it('returns "Allowed" for allowed license status', () => {
-      expect(getStatusTranslationsFromLicenseStatus(LICENSE_APPROVAL_STATUS.ALLOWED)).toBe(
-        'Allowed',
-      );
-    });
-
-    it('returns "Denied" status for denied license status', () => {
-      expect(getStatusTranslationsFromLicenseStatus(LICENSE_APPROVAL_STATUS.DENIED)).toBe('Denied');
-    });
-
-    it('returns "" for any other status', () => {
-      expect(getStatusTranslationsFromLicenseStatus()).toBe('');
-    });
-  });
-
   describe('getIssueStatusFromLicenseStatus', () => {
-    it('returns SUCCESS status for approved license status', () => {
+    it('returns SUCCESS status for allowed license status', () => {
       expect(getIssueStatusFromLicenseStatus(LICENSE_APPROVAL_STATUS.ALLOWED)).toBe(STATUS_SUCCESS);
     });
 
-    it('returns FAILED status for blacklisted licenses', () => {
+    it('returns FAILED status for denied licenses', () => {
       expect(getIssueStatusFromLicenseStatus(LICENSE_APPROVAL_STATUS.DENIED)).toBe(STATUS_FAILED);
     });
 

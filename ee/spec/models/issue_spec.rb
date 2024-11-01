@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Issue do
+RSpec.describe Issue, feature_category: :team_planning do
   include ExternalAuthorizationServiceHelpers
 
   using RSpec::Parameterized::TableSyntax
@@ -10,49 +10,115 @@ RSpec.describe Issue do
   describe 'associations' do
     subject { build(:issue) }
 
+    it { is_expected.to belong_to(:iteration) }
+
     it { is_expected.to have_many(:resource_weight_events) }
     it { is_expected.to have_many(:resource_iteration_events) }
     it { is_expected.to have_one(:issuable_sla) }
     it { is_expected.to have_many(:metric_images) }
+    it { is_expected.to have_many(:pending_escalations) }
 
     it { is_expected.to have_one(:requirement) }
     it { is_expected.to have_many(:test_reports) }
+    it { is_expected.to have_many(:issuable_resource_links) }
+    it { is_expected.to have_many(:observability_metrics).class_name('Observability::MetricsIssuesConnection') }
+    it { is_expected.to have_many(:observability_logs).class_name('Observability::LogsIssuesConnection') }
+    it { is_expected.to have_many(:observability_traces).class_name('Observability::TracesIssuesConnection') }
 
-    context 'for an issue with associated test report' do
-      let_it_be(:requirement_issue) do
-        ri = create(:requirement_issue)
-        create(:test_report, requirement_issue: ri, requirement: nil)
-        ri
-      end
-
-      context 'for an issue of type Requirement' do
-        specify { expect(requirement_issue.test_reports.count).to eq(1) }
-      end
-
-      context 'for an issue of a different type' do
-        before do
-          requirement_issue.update_attribute(:issue_type, :incident)
-        end
-
-        specify { expect(requirement_issue.test_reports.count).to eq(0) }
-      end
+    it 'has one `synced_epic`' do
+      is_expected.to have_one(:synced_epic).class_name('Epic').with_foreign_key('issue_id').inverse_of(:work_item)
     end
   end
 
-  describe 'modules' do
-    subject { build(:issue) }
-
-    it { is_expected.to include_module(EE::WeightEventable) }
-  end
-
   context 'scopes' do
-    describe '.counts_by_health_status' do
-      it 'returns counts grouped by health_status' do
-        create(:issue, health_status: :on_track)
-        create(:issue, health_status: :on_track)
-        create(:issue, health_status: :at_risk)
+    describe 'health status' do
+      let_it_be(:on_track) { create(:issue, health_status: :on_track) }
+      let_it_be(:needs_attention) { create(:issue, health_status: :needs_attention) }
+      let_it_be(:at_risk) { create(:issue, health_status: :at_risk) }
+      let_it_be(:without_health_status) { create(:issue, health_status: nil) }
 
-        expect(Issue.counts_by_health_status).to eq({ 'on_track' => 2, 'at_risk' => 1 } )
+      describe '.with_health_status' do
+        before_all do
+          create(:issue, health_status: :needs_attention)
+          create(:issue, health_status: nil)
+        end
+
+        it 'returns the filtered by health issues' do
+          expect(described_class.with_health_status(:on_track)).to match_array([on_track])
+        end
+
+        context 'when using multiple health filter qualifications' do
+          it 'returns the filtered by health issues' do
+            expect(described_class.with_health_status([:at_risk, :on_track])).to match_array([on_track, at_risk])
+          end
+        end
+      end
+
+      describe '.with_any_health_status' do
+        it 'only returns the issues with a health_status' do
+          expect(described_class.with_any_health_status).to match_array([on_track, needs_attention, at_risk])
+        end
+      end
+
+      describe '.with_no_health_status' do
+        it 'only returns issues with no health status' do
+          expect(described_class.with_no_health_status).to eq([without_health_status])
+        end
+      end
+
+      describe '.without_health_status' do
+        it 'returns the filtered by health issues' do
+          expect(described_class.without_health_status(:on_track)).to contain_exactly(needs_attention, at_risk, without_health_status)
+        end
+
+        context 'when using multiple health filter qualifications' do
+          it 'returns the filtered by health issues' do
+            expect(described_class.without_health_status([:needs_attention, :on_track])).to contain_exactly(at_risk, without_health_status)
+          end
+        end
+      end
+
+      describe '.order_health_status_asc' do
+        it 'returns healthy issues first' do
+          expect(described_class.order_health_status_asc).to eq([on_track, needs_attention, at_risk, without_health_status])
+        end
+      end
+
+      describe '.order_health_status_desc' do
+        it 'returns non-healthy issues first' do
+          expect(described_class.order_health_status_desc).to eq([at_risk, needs_attention, on_track, without_health_status])
+        end
+      end
+    end
+
+    describe '.for_requirement_iids' do
+      let_it_be(:project) { create(:project) }
+      let_it_be(:requirement1) { create(:work_item, :requirement, project: project).requirement }
+      let_it_be(:requirement2) { create(:work_item, :requirement, project: project).requirement }
+      let_it_be(:requirement3) { create(:work_item, :requirement, project: project).requirement }
+      let_it_be(:requirement4) { create(:work_item, :requirement, project: project).requirement }
+
+      context 'when issue is of type requirement' do
+        let(:iids) { [requirement1.iid, requirement3.iid, requirement4.iid] }
+
+        it 'filters requirement issues by associated requirements iids' do
+          issue4 = requirement4.requirement_issue
+          issue4.assign_attributes(
+            work_item_type: WorkItems::Type.default_by_type(:issue)
+          )
+          # there should be no way to update a requirement to issue type, doing this to test the scope
+          issue4.save!(validate: false)
+
+          requirement_issues = described_class.for_requirement_iids(iids)
+
+          expect(requirement_issues).to match_array([requirement1.requirement_issue, requirement3.requirement_issue])
+        end
+
+        it 'uses work_item_type_id to filter requirements' do
+          expect { described_class.for_requirement_iids(iids).to_a }.to make_queries_matching(
+            /"work_item_types"\."base_type" = #{WorkItems::Type.base_types[:requirement]}/
+          )
+        end
       end
     end
 
@@ -63,15 +129,15 @@ RSpec.describe Issue do
       let_it_be(:confidential_issue) { create(:issue, :published, :confidential, project: project) }
       let_it_be(:nonpublished_issue) { create(:issue, project: project) }
 
-      it { expect(Issue.on_status_page.count).to eq(1) }
-      it { expect(Issue.on_status_page.first).to eq(published_issue) }
+      it { expect(described_class.on_status_page.count).to eq(1) }
+      it { expect(described_class.on_status_page.first).to eq(published_issue) }
 
       context 'with status page disabled' do
         before do
           status_page_setting.update!(enabled: false)
         end
 
-        it { expect(Issue.on_status_page.count).to eq(0) }
+        it { expect(described_class.on_status_page.count).to eq(0) }
       end
     end
 
@@ -108,29 +174,33 @@ RSpec.describe Issue do
 
       describe '.no_epic' do
         it 'returns only issues without an epic assigned' do
-          expect(described_class.count).to eq 3
-          expect(described_class.no_epic).to eq [issue_no_epic]
+          expect(described_class.count).to eq 5
+          expect(described_class.no_epic.map(&:id)).to match_array(
+            [issue_no_epic, epic1.work_item, epic2.work_item].map(&:id)
+          )
         end
       end
 
       describe '.any_epic' do
         it 'returns only issues with an epic assigned' do
-          expect(described_class.count).to eq 3
+          expect(described_class.count).to eq 5
           expect(described_class.any_epic).to contain_exactly(epic_issue1.issue, epic_issue2.issue)
         end
       end
 
       describe '.in_epics' do
         it 'returns only issues in selected epics' do
-          expect(described_class.count).to eq 3
+          expect(described_class.count).to eq 5
           expect(described_class.in_epics([epic1])).to eq [epic_issue1.issue]
         end
       end
 
       describe '.not_in_epics' do
         it 'returns only issues not in selected epics' do
-          expect(described_class.count).to eq 3
-          expect(described_class.not_in_epics([epic1])).to match_array([epic_issue2.issue, issue_no_epic])
+          expect(described_class.count).to eq 5
+          expect(described_class.not_in_epics([epic1]).map(&:id)).to match_array(
+            [epic_issue2.issue, issue_no_epic, epic1.work_item, epic2.work_item].map(&:id)
+          )
         end
       end
 
@@ -160,7 +230,7 @@ RSpec.describe Issue do
     end
 
     context 'iterations' do
-      let_it_be(:iteration1) { create(:iteration) }
+      let_it_be(:iteration1) { create(:iteration, :with_title) }
       let_it_be(:iteration2) { create(:iteration) }
       let_it_be(:iteration1_issue) { create(:issue, iteration: iteration1) }
       let_it_be(:iteration2_issue) { create(:issue, iteration: iteration2) }
@@ -251,6 +321,35 @@ RSpec.describe Issue do
         it { is_expected.to eq([sla_due_last, sla_due_first, no_sla]) }
       end
     end
+
+    describe '.preload_search_data' do
+      subject(:relation) { described_class.preload_search_data }
+
+      it 'loads associations' do
+        label = create(:label)
+        create(:issue, :with_synced_epic, title: 'A issue', labels: [label])
+        create(:issue, title: 'B issue', labels: [label])
+
+        expect(relation.first.association(:labels)).to be_loaded
+        expect(relation.first.association(:timelogs)).to be_loaded
+        expect(relation.first.association(:assignees)).to be_loaded
+        expect(relation.group_level.first.association(:synced_epic)).to be_loaded
+        expect(relation.project_level.first.association(:project)).to be_loaded
+        expect(relation.project_level.first.project.association(:route)).to be_loaded
+        expect(relation.project_level.first.project.association(:namespace)).to be_loaded
+      end
+    end
+
+    describe '.searchable' do
+      subject(:relation) { described_class.searchable }
+
+      it 'returns only issues with project_id populated' do
+        issue_without_project_id = create(:issue, :with_synced_epic)
+
+        expect(described_class.all).to include(issue_without_project_id)
+        expect(relation).not_to include(issue_without_project_id)
+      end
+    end
   end
 
   describe 'validations' do
@@ -288,7 +387,7 @@ RSpec.describe Issue do
             issue.epic = epic
 
             expect(issue).not_to be_valid
-            expect(issue.errors.messages[:issue]).to include(/this issue cannot be assigned to a confidential epic since it is public/)
+            expect(issue.errors.messages[:base]).to include(/This issue cannot be assigned to a confidential epic because it is public./)
           end
         end
 
@@ -317,7 +416,7 @@ RSpec.describe Issue do
               issue.confidential = false
 
               expect(issue).not_to be_valid
-              expect(issue.errors.messages[:issue]).to include(/this issue cannot be made public since it belongs to a confidential epic/)
+              expect(issue.errors.messages[:base]).to include(/This issue cannot be made public because it belongs to a confidential epic./)
             end
           end
         end
@@ -337,8 +436,21 @@ RSpec.describe Issue do
             issue.epic = epic
 
             expect(issue).not_to be_valid
-            expect(issue.errors.messages[:issue]).to include(/this issue cannot be assigned to a confidential epic since it is public/)
+            expect(issue.errors.messages[:base]).to include(/This issue cannot be assigned to a confidential epic because it is public./)
           end
+        end
+      end
+    end
+
+    context 'when associated to a requirement object' do
+      context 'when requirement belongs to another project' do
+        it 'issue is invalid' do
+          issue = create(:work_item, :requirement)
+
+          issue.project = create(:project)
+
+          expect(issue).not_to be_valid
+          expect(issue.errors[:project_id]).to include(/must belong to same project of its requirement object/)
         end
       end
     end
@@ -359,6 +471,54 @@ RSpec.describe Issue do
     let(:set_mentionable_text) { ->(txt) { subject.description = txt } }
   end
 
+  describe '#licensed_feature_available?' do
+    context 'when issue belongs to a project' do
+      it 'checks licensed feature against the project' do
+        project = create(:project)
+        issue = create(:issue, project: project)
+
+        expect(project).to receive(:licensed_feature_available?).and_return(true)
+
+        expect(issue.licensed_feature_available?(:anything)).to be_truthy
+      end
+    end
+
+    context 'when issue belongs directly to a namespace' do
+      it 'checks licensed feature against the namespace' do
+        namespace = create(:group)
+        issue = create(:issue, :group_level, namespace: namespace)
+
+        expect(namespace).to receive(:licensed_feature_available?).and_return(true)
+
+        expect(issue.licensed_feature_available?(:anything)).to be_truthy
+      end
+    end
+  end
+
+  context 'with group level issues' do
+    let(:group) { build(:group, group_visibility) }
+    let(:issue) { build(:issue, :group_level, confidential: confidential, namespace: group) }
+
+    subject { issue.send(:publicly_visible?) }
+
+    before do
+      stub_licensed_features(epics: true)
+    end
+
+    where(:group_visibility, :confidential, :expected_value) do
+      :public   | false | true
+      :public   | true  | false
+      :internal | false | false
+      :internal | true  | false
+      :private  | false | false
+      :private  | true  | false
+    end
+
+    with_them do
+      it { is_expected.to eq(expected_value) }
+    end
+  end
+
   describe '#allows_multiple_assignees?' do
     it 'does not allow multiple assignees without license' do
       stub_licensed_features(multiple_issue_assignees: false)
@@ -368,23 +528,105 @@ RSpec.describe Issue do
       expect(issue.allows_multiple_assignees?).to be_falsey
     end
 
-    it 'does not allow multiple assignees without license' do
+    it 'allows multiple assignees with license' do
       stub_licensed_features(multiple_issue_assignees: true)
 
       issue = build(:issue)
 
       expect(issue.allows_multiple_assignees?).to be_truthy
     end
+
+    context 'when issue belongs to a group' do
+      it 'allows multiple assignees with license' do
+        stub_licensed_features(multiple_issue_assignees: true)
+
+        issue = build(:issue, :group_level)
+
+        expect(issue.allows_multiple_assignees?).to be_truthy
+      end
+    end
+
+    context 'when issue belongs to a personal namespace' do
+      it 'allows multiple assignees with license' do
+        stub_licensed_features(multiple_issue_assignees: true)
+
+        issue = build(:issue, :user_namespace_level)
+
+        expect(issue.allows_multiple_assignees?).to be_truthy
+      end
+    end
+  end
+
+  describe '#weight_available?' do
+    subject { issue.weight_available? }
+
+    context 'when issue belongs to a project' do
+      let(:issue) { build_stubbed(:issue) }
+
+      context 'when weights feature is available' do
+        before do
+          stub_licensed_features(issue_weights: true)
+        end
+
+        it { is_expected.to be_truthy }
+
+        context 'when issue is of type incident' do
+          let(:issue) { build_stubbed(:issue, :incident) }
+
+          it { is_expected.to be_falsey }
+        end
+      end
+
+      context 'when weights feature is not available' do
+        before do
+          stub_licensed_features(issue_weights: false)
+        end
+
+        it { is_expected.to be_falsey }
+      end
+    end
+
+    context 'when issue belongs to a group' do
+      let(:issue) { build_stubbed(:issue, :group_level) }
+
+      context 'when weights feature is available' do
+        before do
+          stub_licensed_features(issue_weights: true)
+        end
+
+        it { is_expected.to be_truthy }
+
+        context 'when issue is of type incident' do
+          let(:issue) { build_stubbed(:issue, :group_level, :incident) }
+
+          it { is_expected.to be_falsey }
+        end
+
+        context 'when issue is of type epic' do
+          let(:issue) { build_stubbed(:issue, :group_level, :epic) }
+
+          it { is_expected.to be_falsey }
+        end
+      end
+
+      context 'when weights feature is not available' do
+        before do
+          stub_licensed_features(issue_weights: false)
+        end
+
+        it { is_expected.to be_falsey }
+      end
+    end
   end
 
   describe '.simple_sorts' do
     it 'includes weight with other base keys' do
-      expect(Issue.simple_sorts.keys).to match_array(
-        %w(created_asc created_at_asc created_date created_desc created_at_desc
-           closest_future_date closest_future_date_asc due_date due_date_asc due_date_desc
-           id_asc id_desc relative_position relative_position_asc
-           updated_desc updated_asc updated_at_asc updated_at_desc
-           weight weight_asc weight_desc))
+      expect(described_class.simple_sorts.keys).to match_array(
+        %w[closest_future_date closest_future_date_asc created_asc
+           created_at_asc created_at_desc created_date created_desc due_date
+           due_date_asc due_date_desc id_asc id_desc relative_position
+           relative_position_asc title_asc title_desc updated_asc updated_at_asc
+           updated_at_desc updated_desc weight weight_asc weight_desc])
     end
   end
 
@@ -491,6 +733,15 @@ RSpec.describe Issue do
     end
   end
 
+  describe '#reopen' do
+    let(:promoted_to_epic) { create(:epic) }
+    let(:issue) { create(:issue, :closed, promoted_to_epic: promoted_to_epic) }
+
+    it 'clears promoted_to_epic_id for promoted issues' do
+      expect { issue.reopen }.to change { issue.promoted_to_epic_id }.from(promoted_to_epic.id).to(nil)
+    end
+  end
+
   context 'ES related specs', :elastic do
     before do
       stub_ee_application_setting(elasticsearch_indexing: true)
@@ -535,7 +786,7 @@ RSpec.describe Issue do
 
           award_emoji = create(:award_emoji, :upvote, awardable: issue)
 
-          award_emoji.destroy
+          award_emoji.destroy!
         end
       end
     end
@@ -554,7 +805,7 @@ RSpec.describe Issue do
 
     describe '.relative_positioning_query_base' do
       it 'includes cross project issues in the same group' do
-        siblings = Issue.relative_positioning_query_base(issue)
+        siblings = described_class.relative_positioning_query_base(issue)
 
         expect(siblings).to include(issue1)
       end
@@ -609,7 +860,7 @@ RSpec.describe Issue do
       end
 
       it 'positions issues even when after and before positions are the same' do
-        issue1.update relative_position: issue.relative_position
+        issue1.update! relative_position: issue.relative_position
 
         new_issue.move_between(issue, issue1)
         [issue, issue1].each(&:reset)
@@ -619,7 +870,7 @@ RSpec.describe Issue do
       end
 
       it 'positions issues between other two if distance is 1' do
-        issue1.update relative_position: issue.relative_position + 1
+        issue1.update! relative_position: issue.relative_position + 1
 
         new_issue.move_between(issue, issue1)
         [issue, issue1].each(&:reset)
@@ -629,8 +880,8 @@ RSpec.describe Issue do
       end
 
       it 'positions issue in the middle of other two if distance is big enough' do
-        issue.update relative_position: 6000
-        issue1.update relative_position: 10000
+        issue.update! relative_position: 6000
+        issue1.update! relative_position: 10000
 
         new_issue.move_between(issue, issue1)
 
@@ -651,8 +902,8 @@ RSpec.describe Issue do
       end
 
       it 'positions issue in the middle of other two if distance is not big enough' do
-        issue.update relative_position: 100
-        issue1.update relative_position: 400
+        issue.update! relative_position: 100
+        issue1.update! relative_position: 400
 
         new_issue.move_between(issue, issue1)
 
@@ -660,8 +911,8 @@ RSpec.describe Issue do
       end
 
       it 'positions issue in the middle of other two is there is no place' do
-        issue.update relative_position: 100
-        issue1.update relative_position: 101
+        issue.update! relative_position: 100
+        issue1.update! relative_position: 101
 
         new_issue.move_between(issue, issue1)
         [issue, issue1].each(&:reset)
@@ -671,10 +922,10 @@ RSpec.describe Issue do
       end
 
       it 'uses rebalancing if there is no place' do
-        issue.update relative_position: 100
-        issue1.update relative_position: 101
+        issue.update! relative_position: 100
+        issue1.update! relative_position: 101
         issue2 = create(:issue, relative_position: 102, project: project)
-        new_issue.update relative_position: 103
+        new_issue.update! relative_position: 103
 
         new_issue.move_between(issue1, issue2)
         new_issue.save!
@@ -687,10 +938,10 @@ RSpec.describe Issue do
       end
 
       it 'positions issue right if we pass non-sequential parameters' do
-        issue.update relative_position: 99
-        issue1.update relative_position: 101
+        issue.update! relative_position: 99
+        issue1.update! relative_position: 101
         issue2 = create(:issue, relative_position: 102, project: project)
-        new_issue.update relative_position: 103
+        new_issue.update! relative_position: 103
 
         new_issue.move_between(issue, issue2)
         new_issue.save!
@@ -812,19 +1063,11 @@ RSpec.describe Issue do
       end
 
       context 'when a user is a project member' do
-        it 'returns false' do
-          project.add_developer(user)
-
-          expect(subject).to be_falsey
+        before do
+          project.add_reporter(user)
         end
-      end
 
-      context 'when a user is a group member' do
-        it 'returns true' do
-          group.add_developer(user)
-
-          expect(subject).to be_truthy
-        end
+        it { is_expected.to be_truthy }
       end
     end
 
@@ -846,7 +1089,7 @@ RSpec.describe Issue do
         create(:issue_link, source: issue, target: blocked_issue_2, link_type: IssueLink::TYPE_BLOCKS)
         create(:issue_link, source: issue, target: blocked_issue_3, link_type: IssueLink::TYPE_BLOCKS)
         # Set to 0 for proper testing, this is being set by IssueLink callbacks.
-        issue.update(blocking_issues_count: 0)
+        issue.update!(blocking_issues_count: 0)
 
         expect { issue.update_blocking_issues_count! }
           .to change { issue.blocking_issues_count }.from(0).to(3)
@@ -868,7 +1111,7 @@ RSpec.describe Issue do
     end
 
     before do
-      blocked_issue.update(blocking_issues_count: 0)
+      blocked_issue.update!(blocking_issues_count: 0)
     end
 
     context 'when blocked issue is closed' do
@@ -884,9 +1127,9 @@ RSpec.describe Issue do
     context 'when blocked issue is reopened' do
       before do
         blocked_issue.close
-        blocked_issue.update(blocking_issues_count: 0)
-        blocking_issue1.update(blocking_issues_count: 0)
-        blocking_issue2.update(blocking_issues_count: 0)
+        blocked_issue.update!(blocking_issues_count: 0)
+        blocking_issue1.update!(blocking_issues_count: 0)
+        blocking_issue2.update!(blocking_issues_count: 0)
       end
 
       it 'updates blocking and blocked issues cache' do
@@ -961,7 +1204,7 @@ RSpec.describe Issue do
 
         context 'when issue is an incident' do
           before do
-            issue.update!(issue_type: :incident)
+            issue.update!(work_item_type: WorkItems::Type.default_by_type(:incident))
           end
 
           it { is_expected.to be_falsey }
@@ -977,7 +1220,7 @@ RSpec.describe Issue do
     where(:issuable_type, :project, :supports_iterations) do
       [
         [:issue, :project_with_group, true],
-        [:incident, :project_with_group, false]
+        [:incident, :project_with_group, true]
       ]
     end
 
@@ -1003,26 +1246,30 @@ RSpec.describe Issue do
   end
 
   describe '#sla_available?' do
-    let_it_be(:project) { create(:project) }
-    let_it_be_with_refind(:issue) { create(:incident, project: project) }
-
-    subject { issue.sla_available? }
-
-    where(:incident_type, :license_available, :sla_available) do
-      false | true  | false
-      true  | false | false
-      true  | true  | true
+    where(:issuable_type, :traits, :sla_available, :return_value) do
+      [
+        [:issue, [:issue], true, false],
+        [:issue, [:incident], true, true],
+        [:issue, [:incident], false, false],
+        [:work_item, [:issue], true, false],
+        [:issue, [:group_level, :issue], true, false],
+        [:issue, [:user_namespace_level, :issue], true, false],
+        [:work_item, [:group_level, :issue], true, false],
+        [:work_item, [:group_level, :incident], true, true],
+        [:work_item, [:user_namespace_level, :issue], true, false],
+        [:work_item, [:user_namespace_level, :incident], true, true]
+      ]
     end
 
     with_them do
       before do
-        stub_licensed_features(incident_sla: license_available)
-        issue_type = incident_type ? 'incident' : 'issue'
-        issue.update(issue_type: issue_type)
+        stub_licensed_features(incident_sla: sla_available)
       end
 
-      it 'returns the expected value' do
-        expect(subject).to eq(sla_available)
+      it 'checks feature availability at the parent level' do
+        issuable = build_stubbed(issuable_type, *traits)
+
+        expect(issuable.sla_available?).to eq(return_value)
       end
     end
   end
@@ -1038,11 +1285,33 @@ RSpec.describe Issue do
 
     with_them do
       before do
-        issue.update!(issue_type: issue_type)
+        issue.assign_attributes(work_item_type: WorkItems::Type.default_by_type(issue_type))
+        issue.save!(validate: false)
       end
 
       it do
         expect(issue.supports_time_tracking?).to eq(supports_time_tracking)
+      end
+    end
+  end
+
+  describe '#supports_move_and_clone?' do
+    let_it_be(:project) { create(:project) }
+    let_it_be_with_refind(:issue) { create(:incident, project: project) }
+
+    where(:issue_type, :supports_move_and_clone) do
+      :requirement | false
+      :test_case | true
+    end
+
+    with_them do
+      before do
+        issue.assign_attributes(work_item_type: WorkItems::Type.default_by_type(issue_type))
+        issue.save!(validate: false)
+      end
+
+      it do
+        expect(issue.supports_move_and_clone?).to eq(supports_move_and_clone)
       end
     end
   end
@@ -1096,8 +1365,155 @@ RSpec.describe Issue do
     end
 
     it 'gives issues with the given issue types list' do
-      expect(described_class.with_issue_type(%w(issue test_case)))
+      expect(described_class.with_issue_type(%w[issue test_case]))
         .to contain_exactly(issue, test_case)
+    end
+  end
+
+  describe '#update_cached_metadata' do
+    let_it_be(:group) { create(:group) }
+    let_it_be(:project) { create(:project, group: group) }
+    let_it_be(:epic) { create(:epic, group: group) }
+
+    before do
+      stub_licensed_features(epics: true)
+    end
+
+    context 'when epic is not assigned' do
+      let(:issue) { build(:issue, project: project) }
+
+      it 'does nothing' do
+        expect(::Epics::UpdateCachedMetadataWorker).not_to receive(:perform_async)
+
+        issue.save!
+      end
+    end
+
+    context 'when creating new issue' do
+      let(:issue) { build(:issue, project: project, epic: epic) }
+
+      it 'schedules cache update for epic' do
+        expect(::Epics::UpdateCachedMetadataWorker).to receive(:perform_async).with([epic.id]).once
+
+        issue.save!
+      end
+    end
+
+    context 'when updating an existing issue' do
+      let_it_be(:issue) { create(:issue, project: project, epic: epic) }
+
+      it 'schedules cache update for epic if state is changed' do
+        issue.state = :closed
+
+        expect(::Epics::UpdateCachedMetadataWorker).to receive(:perform_async).with([epic.id]).once
+
+        issue.save!
+      end
+
+      it 'schedules cache update for epic if weight is changed' do
+        issue.weight = 2
+
+        expect(::Epics::UpdateCachedMetadataWorker).to receive(:perform_async).with([epic.id]).once
+
+        issue.save!
+      end
+
+      it 'does nothing when unrelated attributes are changed' do
+        issue.title = 'new title'
+
+        expect(::Epics::UpdateCachedMetadataWorker).not_to receive(:perform_async)
+
+        issue.save!
+      end
+
+      it 'schedules cache update for epic if issue is destroyed' do
+        issue.reload
+
+        expect(::Epics::UpdateCachedMetadataWorker).to receive(:perform_async).with([epic.id]).once
+
+        issue.destroy!
+      end
+    end
+  end
+
+  describe "#has_epic?" do
+    let(:issue) { build(:issue, epic: epic) }
+
+    subject(:has_epic) { issue.has_epic? }
+
+    context 'when when there is no associated epic' do
+      let(:epic) { nil }
+
+      it { is_expected.to eq false }
+    end
+
+    context 'when when there is an associated epic' do
+      let(:epic) { build(:epic) }
+
+      it { is_expected.to eq true }
+    end
+  end
+
+  describe "#has_parent_link?" do
+    let_it_be(:project) { create(:project) }
+    let_it_be(:work_item_epic) { create(:work_item, :epic, project: project) }
+    let_it_be(:work_item_issue) { create(:work_item, :issue, project: project) }
+    let_it_be(:issue) { described_class.find(work_item_issue.id) }
+
+    subject(:has_parent_link) { issue.has_parent_link? }
+
+    context 'when there is no associated parent link' do
+      it { is_expected.to eq false }
+    end
+
+    context 'when there is an associated parent link' do
+      before do
+        create(:parent_link, work_item: work_item_issue, work_item_parent: work_item_epic)
+      end
+
+      it { is_expected.to eq true }
+    end
+
+    context 'when issue has an epic synced to a work item' do
+      let_it_be(:legacy_epic) { create(:epic, :with_synced_work_item) }
+
+      before do
+        create(:parent_link, work_item: work_item_issue, work_item_parent: legacy_epic.work_item)
+        create(:epic_issue, epic: legacy_epic, issue: issue)
+      end
+
+      it { is_expected.to eq false }
+    end
+  end
+
+  describe '#allowed_work_item_type_change' do
+    let_it_be(:epic) { create(:epic) }
+
+    context 'when it is part of an epic' do
+      it 'is not possible to change from issue to incident' do
+        issue = create(:issue, epic: epic)
+        issue.assign_attributes(work_item_type: WorkItems::Type.default_by_type(:incident))
+
+        expect(issue).not_to be_valid
+        expect(issue.errors[:work_item_type_id])
+          .to include(_('can not be changed when assigned to an epic'))
+      end
+
+      it 'is possible to change back from incident to issue' do
+        issue = create(:issue, :incident, epic: epic)
+        issue.assign_attributes(work_item_type: WorkItems::Type.default_by_type(:issue))
+
+        expect(issue).to be_valid
+      end
+    end
+
+    context 'when it is not part of an epic' do
+      it 'is possible to change between types' do
+        issue = create(:issue)
+        issue.assign_attributes(work_item_type: WorkItems::Type.default_by_type(:incident))
+
+        expect(issue).to be_valid
+      end
     end
   end
 end

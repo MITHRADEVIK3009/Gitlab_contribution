@@ -2,10 +2,10 @@
 
 require 'spec_helper'
 
-RSpec.describe EnvironmentEntity do
-  let(:user) { create(:user) }
-  let(:environment) { create(:environment) }
-  let(:project) { create(:project) }
+RSpec.describe EnvironmentEntity, feature_category: :environment_management do
+  let_it_be_with_reload(:user) { create(:user) }
+  let_it_be(:project) { create(:project) }
+  let_it_be(:environment) { create(:environment, project: project) }
 
   let(:entity) do
     described_class.new(environment, request: double(current_user: user, project: project))
@@ -15,9 +15,7 @@ RSpec.describe EnvironmentEntity do
     subject { entity.as_json }
 
     context 'with alert' do
-      let!(:environment) { create(:environment, project: project) }
-      let!(:prometheus_alert) { create(:prometheus_alert, project: project, environment: environment) }
-      let!(:alert) { create(:alert_management_alert, :triggered, :prometheus, project: project, environment: environment, prometheus_alert: prometheus_alert) }
+      let_it_be(:alert) { create(:alert_management_alert, :triggered, :prometheus, project: project, environment: environment) }
 
       before do
         stub_licensed_features(environment_alerts: true)
@@ -74,6 +72,33 @@ RSpec.describe EnvironmentEntity do
         subject { entity.as_json.include?(:terminal_path) }
 
         it_behaves_like 'protected environments access', developer_access: false
+      end
+    end
+
+    context 'required_approval_count' do
+      let(:approval_rules) do
+        [
+          build(
+            :protected_environment_approval_rule,
+            :maintainer_access,
+            required_approvals: 2
+          )
+        ]
+      end
+
+      before do
+        stub_licensed_features(protected_environments: true)
+
+        create(
+          :protected_environment,
+          name: environment.name,
+          project: project,
+          approval_rules: approval_rules
+        )
+      end
+
+      it 'exposes required_approval_count' do
+        expect(subject[:required_approval_count]).to eq(2)
       end
     end
   end

@@ -1,10 +1,11 @@
-#import "~/graphql_shared/fragments/pageInfo.fragment.graphql"
+#import "~/graphql_shared/fragments/page_info.fragment.graphql"
 #import "./iteration_list_item.fragment.graphql"
 
 query Iterations(
   $fullPath: ID!
-  $iterationCadenceId: ID!
+  $iterationCadenceId: IterationsCadenceID!
   $state: IterationState!
+  $sort: IterationSort
   $beforeCursor: String
   $afterCursor: String
   $firstPageSize: Int
@@ -15,6 +16,7 @@ query Iterations(
     iterations(
       iterationCadenceIds: [$iterationCadenceId]
       state: $state
+      sort: $sort
       before: $beforeCursor
       after: $afterCursor
       first: $firstPageSize

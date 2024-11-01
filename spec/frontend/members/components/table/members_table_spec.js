@@ -1,47 +1,56 @@
-import { GlBadge, GlPagination, GlTable } from '@gitlab/ui';
-import {
-  getByText as getByTextHelper,
-  getByTestId as getByTestIdHelper,
-  within,
-} from '@testing-library/dom';
-import { mount, createLocalVue, createWrapper } from '@vue/test-utils';
+import { GlTable, GlButton } from '@gitlab/ui';
+import Vue, { nextTick } from 'vue';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
-import { extendedWrapper } from 'helpers/vue_test_utils_helper';
+import EmptyResult from '~/vue_shared/components/empty_result.vue';
+import { mountExtended } from 'helpers/vue_test_utils_helper';
 import CreatedAt from '~/members/components/table/created_at.vue';
 import ExpirationDatepicker from '~/members/components/table/expiration_datepicker.vue';
-import ExpiresAt from '~/members/components/table/expires_at.vue';
-import MemberActionButtons from '~/members/components/table/member_action_buttons.vue';
+import MemberActions from '~/members/components/table/member_actions.vue';
 import MemberAvatar from '~/members/components/table/member_avatar.vue';
 import MemberSource from '~/members/components/table/member_source.vue';
+import MemberActivity from '~/members/components/table/member_activity.vue';
 import MembersTable from '~/members/components/table/members_table.vue';
-import RoleDropdown from '~/members/components/table/role_dropdown.vue';
-import { MEMBER_TYPES, TAB_QUERY_PARAM_VALUES } from '~/members/constants';
-import * as initUserPopovers from '~/user_popovers';
+import MembersPagination from '~/members/components/table/members_pagination.vue';
+import MaxRole from '~/members/components/table/max_role.vue';
+import RoleDetailsDrawer from '~/members/components/table/drawer/role_details_drawer.vue';
+import {
+  MEMBERS_TAB_TYPES,
+  MEMBER_STATE_CREATED,
+  MEMBER_STATE_AWAITING,
+  MEMBER_STATE_ACTIVE,
+  USER_STATE_BLOCKED,
+  BADGE_LABELS_AWAITING_SIGNUP,
+  BADGE_LABELS_PENDING,
+  TAB_QUERY_PARAM_VALUES,
+} from '~/members/constants';
 import {
   member as memberMock,
   directMember,
+  updateableMember,
   invite,
   accessRequest,
+  privateGroup,
   pagination,
 } from '../../mock_data';
 
-const localVue = createLocalVue();
-localVue.use(Vuex);
+Vue.use(Vuex);
 
 describe('MembersTable', () => {
+  /** @type {import('helpers/vue_test_utils_helper').ExtendedWrapper} */
   let wrapper;
 
   const createStore = (state = {}) => {
     return new Vuex.Store({
       modules: {
-        [MEMBER_TYPES.invite]: {
+        [MEMBERS_TAB_TYPES.user]: {
           namespaced: true,
           state: {
             members: [],
+            memberPath: 'user/path/:id',
             tableFields: [],
             tableAttrs: {
-              table: { 'data-qa-selector': 'members_list' },
-              tr: { 'data-qa-selector': 'member_row' },
+              tr: { 'data-testid': 'member-row' },
             },
             pagination,
             ...state,
@@ -51,9 +60,8 @@ describe('MembersTable', () => {
     });
   };
 
-  const createComponent = (state, provide = {}) => {
-    wrapper = mount(MembersTable, {
-      localVue,
+  const createComponent = (state, { showRoleDetailsInDrawer = true } = {}) => {
+    wrapper = mountExtended(MembersTable, {
       propsData: {
         tabQueryParamValue: TAB_QUERY_PARAM_VALUES.invite,
       },
@@ -61,49 +69,29 @@ describe('MembersTable', () => {
       provide: {
         sourceId: 1,
         currentUserId: 1,
-        namespace: MEMBER_TYPES.invite,
-        ...provide,
+        canManageMembers: true,
+        namespace: MEMBERS_TAB_TYPES.user,
+        namespaceReachedLimit: false,
+        namespaceUserLimit: 1,
+        glFeatures: { showRoleDetailsInDrawer },
       },
-      stubs: [
-        'member-avatar',
-        'member-source',
-        'expires-at',
-        'created-at',
-        'member-action-buttons',
-        'role-dropdown',
-        'remove-group-link-modal',
-        'remove-member-modal',
-        'expiration-datepicker',
-      ],
+      stubs: {
+        RemoveGroupLinkModal: true,
+        RemoveMemberModal: true,
+        MemberActions: true,
+        MaxRole: true,
+        RoleDetailsDrawer: true,
+      },
     });
   };
 
-  const url = 'https://localhost/foo-bar/-/project_members?tab=invited';
-
-  const getByText = (text, options) =>
-    createWrapper(getByTextHelper(wrapper.element, text, options));
-
-  const getByTestId = (id, options) =>
-    createWrapper(getByTestIdHelper(wrapper.element, id, options));
-
-  const findTable = () => wrapper.find(GlTable);
+  const findTable = () => wrapper.findComponent(GlTable);
+  const findRoleDetailsDrawer = () => wrapper.findComponent(RoleDetailsDrawer);
+  const findRoleButton = () => wrapper.findComponent(GlButton);
   const findTableCellByMemberId = (tableCellLabel, memberId) =>
-    getByTestId(`members-table-row-${memberId}`).find(
-      `[data-label="${tableCellLabel}"][role="cell"]`,
-    );
-
-  const findPagination = () => extendedWrapper(wrapper.find(GlPagination));
-
-  const expectCorrectLinkToPage2 = () => {
-    expect(findPagination().findByText('2', { selector: 'a' }).attributes('href')).toBe(
-      `${url}&invited_members_page=2`,
-    );
-  };
-
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
+    wrapper
+      .findByTestId(`members-table-row-${memberId}`)
+      .find(`[data-label="${tableCellLabel}"][role="cell"]`);
 
   describe('fields', () => {
     const memberCanUpdate = {
@@ -111,41 +99,93 @@ describe('MembersTable', () => {
       canUpdate: true,
     };
 
-    it.each`
-      field           | label               | member             | expectedComponent
-      ${'account'}    | ${'Account'}        | ${memberMock}      | ${MemberAvatar}
-      ${'source'}     | ${'Source'}         | ${memberMock}      | ${MemberSource}
-      ${'granted'}    | ${'Access granted'} | ${memberMock}      | ${CreatedAt}
-      ${'invited'}    | ${'Invited'}        | ${invite}          | ${CreatedAt}
-      ${'requested'}  | ${'Requested'}      | ${accessRequest}   | ${CreatedAt}
-      ${'expires'}    | ${'Access expires'} | ${memberMock}      | ${ExpiresAt}
-      ${'maxRole'}    | ${'Max role'}       | ${memberCanUpdate} | ${RoleDropdown}
-      ${'expiration'} | ${'Expiration'}     | ${memberMock}      | ${ExpirationDatepicker}
-    `('renders the $label field', ({ field, label, member, expectedComponent }) => {
-      createComponent({
-        members: [member],
-        tableFields: [field],
+    describe.each`
+      field           | label           | member             | expectedComponent
+      ${'account'}    | ${'Account'}    | ${memberMock}      | ${MemberAvatar}
+      ${'source'}     | ${'Source'}     | ${memberMock}      | ${MemberSource}
+      ${'invited'}    | ${'Invited'}    | ${invite}          | ${CreatedAt}
+      ${'requested'}  | ${'Requested'}  | ${accessRequest}   | ${CreatedAt}
+      ${'maxRole'}    | ${'Role'}       | ${memberCanUpdate} | ${MaxRole}
+      ${'expiration'} | ${'Expiration'} | ${memberMock}      | ${ExpirationDatepicker}
+      ${'activity'}   | ${'Activity'}   | ${memberMock}      | ${MemberActivity}
+    `('$label field', ({ field, label, member, expectedComponent }) => {
+      beforeEach(() => {
+        createComponent(
+          { members: [member], tableFields: [field] },
+          { showRoleDetailsInDrawer: false },
+        );
       });
 
-      expect(getByText(label, { selector: '[role="columnheader"]' }).exists()).toBe(true);
+      it('shows the table header', () => {
+        expect(wrapper.findByText(label, { selector: 'th span' }).exists()).toBe(true);
+      });
 
-      if (expectedComponent) {
-        expect(
-          wrapper.find(`[data-label="${label}"][role="cell"]`).find(expectedComponent).exists(),
-        ).toBe(true);
-      }
+      it('shows the expected component', () => {
+        expect(wrapper.findComponent(expectedComponent).exists()).toBe(true);
+      });
+    });
+
+    describe('Role column', () => {
+      const createMaxRoleComponent = (member = memberMock) => {
+        createComponent({ members: [member], tableFields: ['maxRole'] });
+      };
+
+      it('shows the role button', () => {
+        createMaxRoleComponent();
+
+        expect(findRoleButton().text()).toBe('Owner');
+      });
+    });
+
+    describe('Invited column', () => {
+      describe.each`
+        state                    | userState             | expectedBadgeLabel
+        ${MEMBER_STATE_CREATED}  | ${null}               | ${BADGE_LABELS_AWAITING_SIGNUP}
+        ${MEMBER_STATE_CREATED}  | ${USER_STATE_BLOCKED} | ${BADGE_LABELS_PENDING}
+        ${MEMBER_STATE_AWAITING} | ${''}                 | ${BADGE_LABELS_AWAITING_SIGNUP}
+        ${MEMBER_STATE_AWAITING} | ${USER_STATE_BLOCKED} | ${BADGE_LABELS_PENDING}
+        ${MEMBER_STATE_AWAITING} | ${'something_else'}   | ${BADGE_LABELS_PENDING}
+        ${MEMBER_STATE_ACTIVE}   | ${null}               | ${''}
+        ${MEMBER_STATE_ACTIVE}   | ${'something_else'}   | ${''}
+      `('Invited Badge', ({ state, userState, expectedBadgeLabel }) => {
+        it(`${
+          expectedBadgeLabel ? 'shows' : 'hides'
+        } invited badge if user status: '${userState}' and member state: '${state}'`, () => {
+          createComponent({
+            members: [
+              {
+                ...invite,
+                state,
+                invite: {
+                  ...invite.invite,
+                  userState,
+                },
+              },
+            ],
+            tableFields: ['invited'],
+          });
+
+          const invitedTab = wrapper.findByTestId('invited-badge');
+
+          if (expectedBadgeLabel) {
+            expect(invitedTab.text()).toBe(expectedBadgeLabel);
+          } else {
+            expect(invitedTab.exists()).toBe(false);
+          }
+        });
+      });
     });
 
     describe('"Actions" field', () => {
       it('renders "Actions" field for screen readers', () => {
         createComponent({ members: [memberCanUpdate], tableFields: ['actions'] });
 
-        const actionField = getByTestId('col-actions');
+        const actionField = wrapper.findByTestId('col-actions');
 
         expect(actionField.exists()).toBe(true);
         expect(actionField.classes('gl-sr-only')).toBe(true);
         expect(
-          wrapper.find(`[data-label="Actions"][role="cell"]`).find(MemberActionButtons).exists(),
+          wrapper.find(`[data-label="Actions"][role="cell"]`).findComponent(MemberActions).exists(),
         ).toBe(true);
       });
 
@@ -153,7 +193,7 @@ describe('MembersTable', () => {
         it('does not render the "Actions" field', () => {
           createComponent({ tableFields: ['actions'] }, { currentUserId: null });
 
-          expect(within(wrapper.element).queryByTestId('col-actions')).toBe(null);
+          expect(wrapper.findByTestId('col-actions').exists()).toBe(false);
         });
       });
 
@@ -162,159 +202,142 @@ describe('MembersTable', () => {
         canRemove: true,
       };
 
+      const memberCanRemoveBlockedLastOwner = {
+        ...directMember,
+        canRemove: false,
+        isLastOwner: true,
+      };
+
       const memberNoPermissions = {
         ...memberMock,
         id: 2,
       };
 
       describe.each`
-        permission     | members
-        ${'canUpdate'} | ${[memberNoPermissions, memberCanUpdate]}
-        ${'canRemove'} | ${[memberNoPermissions, memberCanRemove]}
-        ${'canResend'} | ${[memberNoPermissions, invite]}
+        permission                       | members
+        ${'canUpdate'}                   | ${[memberNoPermissions, memberCanUpdate]}
+        ${'canRemove'}                   | ${[memberNoPermissions, memberCanRemove]}
+        ${'canRemoveBlockedByLastOwner'} | ${[memberNoPermissions, memberCanRemoveBlockedLastOwner]}
+        ${'canResend'}                   | ${[memberNoPermissions, invite]}
       `('when one of the members has $permission permissions', ({ members }) => {
         it('renders the "Actions" field', () => {
           createComponent({ members, tableFields: ['actions'] });
 
-          expect(getByTestId('col-actions').exists()).toBe(true);
+          expect(wrapper.findByTestId('col-actions').exists()).toBe(true);
 
           expect(findTableCellByMemberId('Actions', members[0].id).classes()).toStrictEqual([
             'col-actions',
-            'gl-display-none!',
-            'gl-lg-display-table-cell!',
+            '!gl-hidden',
+            'lg:!gl-table-cell',
+            '!gl-align-middle',
           ]);
           expect(findTableCellByMemberId('Actions', members[1].id).classes()).toStrictEqual([
             'col-actions',
+            '!gl-align-middle',
           ]);
         });
       });
 
       describe.each`
-        permission     | members
-        ${'canUpdate'} | ${[memberMock]}
-        ${'canRemove'} | ${[memberMock]}
-        ${'canResend'} | ${[{ ...invite, invite: { ...invite.invite, canResend: false } }]}
+        permission                       | members
+        ${'canUpdate'}                   | ${[memberMock]}
+        ${'canRemove'}                   | ${[memberMock]}
+        ${'canRemoveBlockedByLastOwner'} | ${[memberMock]}
+        ${'canResend'}                   | ${[{ ...invite, invite: { ...invite.invite, canResend: false } }]}
       `('when none of the members have $permission permissions', ({ members }) => {
         it('does not render the "Actions" field', () => {
           createComponent({ members, tableFields: ['actions'] });
 
-          expect(within(wrapper.element).queryByTestId('col-actions')).toBe(null);
+          expect(wrapper.findByTestId('col-actions').exists()).toBe(false);
+        });
+      });
+    });
+
+    describe('Source field', () => {
+      beforeEach(() => {
+        createComponent({
+          members: [privateGroup],
+          tableFields: ['source'],
+        });
+      });
+
+      it('passes correct props to `MemberSource` component', () => {
+        expect(wrapper.findComponent(MemberSource).props()).toMatchObject({
+          member: privateGroup,
         });
       });
     });
   });
 
   describe('when `members` is an empty array', () => {
-    it('displays a "No members found" message', () => {
+    it('displays a "No results found" message', () => {
       createComponent();
 
-      expect(getByText('No members found').exists()).toBe(true);
+      expect(wrapper.findComponent(EmptyResult).exists()).toBe(true);
     });
   });
 
-  describe('when member can not be updated', () => {
-    it('renders badge in "Max role" field', () => {
-      createComponent({ members: [memberMock], tableFields: ['maxRole'] });
+  describe('role details drawer', () => {
+    it('creates role details drawer with no member selected', () => {
+      createComponent();
 
-      expect(wrapper.find(`[data-label="Max role"][role="cell"]`).find(GlBadge).text()).toBe(
-        memberMock.accessLevel.stringValue,
+      expect(findRoleDetailsDrawer().props('member')).toBe(null);
+    });
+
+    it('does not show drawer if showRoleDetailsInDrawer feature flag is off', () => {
+      createComponent(null, { showRoleDetailsInDrawer: false });
+
+      expect(findRoleDetailsDrawer().exists()).toBe(false);
+    });
+
+    describe('with member selected', () => {
+      beforeEach(() => {
+        createComponent({ members: [updateableMember], tableFields: ['maxRole'] });
+        return findRoleButton().trigger('click');
+      });
+
+      it('passes member to drawer', () => {
+        expect(findRoleDetailsDrawer().props('member')).toEqual(updateableMember);
+      });
+
+      it('clears member when drawer is closed', async () => {
+        findRoleDetailsDrawer().vm.$emit('close');
+        await nextTick();
+
+        expect(findRoleDetailsDrawer().props('member')).toBe(null);
+      });
+
+      it.each([true, false])(
+        'enables/disables role button when drawer busy state is %s',
+        async (busy) => {
+          findRoleDetailsDrawer().vm.$emit('busy', busy);
+          await nextTick();
+
+          expect(findRoleButton().props('disabled')).toBe(busy);
+        },
       );
     });
   });
 
-  it('initializes user popovers when mounted', () => {
-    const initUserPopoversMock = jest.spyOn(initUserPopovers, 'default');
+  describe('QA testid', () => {
+    const createMaxRoleComponent = (member = memberMock) => {
+      createComponent({ members: [member], tableFields: ['maxRole'] });
+    };
 
+    it('adds testid to table row', () => {
+      createMaxRoleComponent();
+
+      expect(findTable().find('tbody tr').attributes('data-testid')).toContain('members-table-row');
+    });
+  });
+
+  it('renders `members-pagination` component with correct props', () => {
     createComponent();
+    const membersPagination = wrapper.findComponent(MembersPagination);
 
-    expect(initUserPopoversMock).toHaveBeenCalled();
-  });
-
-  it('adds QA selector to table', () => {
-    createComponent();
-
-    expect(findTable().attributes('data-qa-selector')).toBe('members_list');
-  });
-
-  it('adds QA selector to table row', () => {
-    createComponent();
-
-    expect(findTable().find('tbody tr').attributes('data-qa-selector')).toBe('member_row');
-  });
-
-  describe('when required pagination data is provided', () => {
-    beforeEach(() => {
-      delete window.location;
-    });
-
-    it('renders `gl-pagination` component with correct props', () => {
-      window.location = new URL(url);
-
-      createComponent();
-
-      const glPagination = findPagination();
-
-      expect(glPagination.exists()).toBe(true);
-      expect(glPagination.props()).toMatchObject({
-        value: pagination.currentPage,
-        perPage: pagination.perPage,
-        totalItems: pagination.totalItems,
-        prevText: 'Prev',
-        nextText: 'Next',
-        labelNextPage: 'Go to next page',
-        labelPrevPage: 'Go to previous page',
-        align: 'center',
-      });
-    });
-
-    it('uses `pagination.paramName` to generate the pagination links', () => {
-      window.location = new URL(url);
-
-      createComponent({
-        pagination: {
-          currentPage: 1,
-          perPage: 5,
-          totalItems: 10,
-          paramName: 'invited_members_page',
-        },
-      });
-
-      expectCorrectLinkToPage2();
-    });
-
-    it('removes any url params defined as `null` in the `params` attribute', () => {
-      window.location = new URL(`${url}&search_groups=foo`);
-
-      createComponent({
-        pagination: {
-          currentPage: 1,
-          perPage: 5,
-          totalItems: 10,
-          paramName: 'invited_members_page',
-          params: { search_groups: null },
-        },
-      });
-
-      expectCorrectLinkToPage2();
-    });
-  });
-
-  describe.each`
-    attribute        | value
-    ${'paramName'}   | ${null}
-    ${'currentPage'} | ${null}
-    ${'perPage'}     | ${null}
-    ${'totalItems'}  | ${0}
-  `('when pagination.$attribute is $value', ({ attribute, value }) => {
-    it('does not render `gl-pagination`', () => {
-      createComponent({
-        pagination: {
-          ...pagination,
-          [attribute]: value,
-        },
-      });
-
-      expect(findPagination().exists()).toBe(false);
+    expect(membersPagination.props()).toMatchObject({
+      pagination,
+      tabQueryParamValue: TAB_QUERY_PARAM_VALUES.invite,
     });
   });
 });

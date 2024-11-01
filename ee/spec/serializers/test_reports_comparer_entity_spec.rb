@@ -7,8 +7,8 @@ RSpec.describe TestReportsComparerEntity do
 
   let(:entity) { described_class.new(comparer) }
   let(:comparer) { Gitlab::Ci::Reports::TestReportsComparer.new(base_reports, head_reports) }
-  let(:base_reports) { Gitlab::Ci::Reports::TestReports.new }
-  let(:head_reports) { Gitlab::Ci::Reports::TestReports.new }
+  let(:base_reports) { Gitlab::Ci::Reports::TestReport.new }
+  let(:head_reports) { Gitlab::Ci::Reports::TestReport.new }
 
   describe '#as_json' do
     subject { entity.as_json }
@@ -60,7 +60,7 @@ RSpec.describe TestReportsComparerEntity do
 
         let(:create_test_case_java_resolved) do
           create_test_case_java_failed.tap do |test_case|
-            test_case.instance_variable_set("@status", Gitlab::Ci::Reports::TestCase::STATUS_SUCCESS)
+            test_case.instance_variable_set(:@status, Gitlab::Ci::Reports::TestCase::STATUS_SUCCESS)
           end
         end
 

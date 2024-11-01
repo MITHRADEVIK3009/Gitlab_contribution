@@ -2,14 +2,14 @@
 
 require 'spec_helper'
 
-RSpec.describe IncidentManagement::OncallSchedules::CreateService do
+RSpec.describe IncidentManagement::OncallSchedules::CreateService, feature_category: :incident_management do
   let_it_be(:user_with_permissions) { create(:user) }
   let_it_be(:user_without_permissions) { create(:user) }
   let_it_be_with_refind(:project) { create(:project) }
 
   let(:current_user) { user_with_permissions }
   let(:params) { { name: 'On-call schedule', description: 'On-call schedule description', timezone: 'Europe/Berlin' } }
-  let(:service) { described_class.new(project, current_user, params) }
+  let(:service) { described_class.new(project: project, current_user: current_user, params: params) }
 
   before do
     stub_licensed_features(oncall_schedules: true)

@@ -4,72 +4,84 @@ module API
   module Ci
     class Pipelines < ::API::Base
       include PaginationParams
+      include APIGuard
+
+      helpers ::API::Helpers::ProjectStatsRefreshConflictsHelpers
+      helpers ::API::Ci::Helpers::PipelinesHelpers
 
       before { authenticate_non_get! }
 
-      feature_category :continuous_integration
+      allow_access_with_scope :ai_workflows, if: ->(request) { request.get? || request.head? }
 
       params do
-        requires :id, type: String, desc: 'The project ID'
+        requires :id, type: String, desc: 'The project ID or URL-encoded path', documentation: { example: 11 }
       end
       resource :projects, requirements: ::API::API::NAMESPACE_OR_PROJECT_REQUIREMENTS do
         desc 'Get all Pipelines of the project' do
           detail 'This feature was introduced in GitLab 8.11.'
-          success Entities::Ci::PipelineBasic
-        end
-
-        helpers do
-          params :optional_scope do
-            optional :scope, types: [String, Array[String]], desc: 'The scope of builds to show',
-                            values: ::CommitStatus::AVAILABLE_STATUSES,
-                           coerce_with: ->(scope) {
-                             case scope
-                             when String
-                               [scope]
-                             when ::Array
-                               scope
-                             else
-                               ['unknown']
-                             end
-                           }
-          end
+          success status: 200, model: Entities::Ci::PipelineBasic
+          failure [
+            { code: 401, message: 'Unauthorized' },
+            { code: 403, message: 'Forbidden' }
+          ]
+          is_array true
         end
 
         params do
           use :pagination
           optional :scope,    type: String, values: %w[running pending finished branches tags],
-                              desc: 'The scope of pipelines'
+            desc: 'The scope of pipelines',
+            documentation: { example: 'pending' }
           optional :status,   type: String, values: ::Ci::HasStatus::AVAILABLE_STATUSES,
-                              desc: 'The status of pipelines'
-          optional :ref,      type: String, desc: 'The ref of pipelines'
-          optional :sha,      type: String, desc: 'The sha of pipelines'
-          optional :yaml_errors, type: Boolean, desc: 'Returns pipelines with invalid configurations'
-          optional :name,     type: String, desc: 'The name of the user who triggered pipelines'
-          optional :username, type: String, desc: 'The username of the user who triggered pipelines'
-          optional :updated_before, type: DateTime, desc: 'Return pipelines updated before the specified datetime. Format: ISO 8601 YYYY-MM-DDTHH:MM:SSZ'
-          optional :updated_after, type: DateTime, desc: 'Return pipelines updated after the specified datetime. Format: ISO 8601 YYYY-MM-DDTHH:MM:SSZ'
+            desc: 'The status of pipelines',
+            documentation: { example: 'pending' }
+          optional :ref,      type: String, desc: 'The ref of pipelines',
+            documentation: { example: 'develop' }
+          optional :sha,      type: String, desc: 'The sha of pipelines',
+            documentation: { example: 'a91957a858320c0e17f3a0eca7cfacbff50ea29a' }
+          optional :yaml_errors, type: Boolean, desc: 'Returns pipelines with invalid configurations',
+            documentation: { example: false }
+          optional :username, type: String, desc: 'The username of the user who triggered pipelines',
+            documentation: { example: 'root' }
+          optional :updated_before, type: DateTime, desc: 'Return pipelines updated before the specified datetime. Format: ISO 8601 YYYY-MM-DDTHH:MM:SSZ',
+            documentation: { example: '2015-12-24T15:51:21.880Z' }
+          optional :updated_after, type: DateTime, desc: 'Return pipelines updated after the specified datetime. Format: ISO 8601 YYYY-MM-DDTHH:MM:SSZ',
+            documentation: { example: '2015-12-24T15:51:21.880Z' }
           optional :order_by, type: String, values: ::Ci::PipelinesFinder::ALLOWED_INDEXED_COLUMNS, default: 'id',
-                              desc: 'Order pipelines'
+            desc: 'Order pipelines',
+            documentation: { example: 'status' }
           optional :sort,     type: String, values: %w[asc desc], default: 'desc',
-                              desc: 'Sort pipelines'
+            desc: 'Sort pipelines',
+            documentation: { example: 'asc' }
+          optional :source,   type: String, values: ::Ci::Pipeline.sources.keys,
+            documentation: { example: 'push' }
+          optional :name,     types: String, desc: 'Filter pipelines by name',
+            documentation: { example: 'Build pipeline' }
         end
-        get ':id/pipelines' do
+        get ':id/pipelines', urgency: :low, feature_category: :continuous_integration do
           authorize! :read_pipeline, user_project
           authorize! :read_build, user_project
 
           pipelines = ::Ci::PipelinesFinder.new(user_project, current_user, params).execute
-          present paginate(pipelines), with: Entities::Ci::PipelineBasic
+          pipelines = pipelines.preload_pipeline_metadata
+
+          present paginate(pipelines), with: Entities::Ci::PipelineBasicWithMetadata, project: user_project
         end
 
         desc 'Create a new pipeline' do
           detail 'This feature was introduced in GitLab 8.14'
-          success Entities::Ci::Pipeline
+          success status: 201, model: Entities::Ci::Pipeline
+          failure [
+            { code: 400, message: 'Bad request' },
+            { code: 401, message: 'Unauthorized' },
+            { code: 403, message: 'Forbidden' },
+            { code: 404, message: 'Not found' }
+          ]
         end
         params do
-          requires :ref, type: String, desc: 'Reference'
-          optional :variables, Array, desc: 'Array of variables available in the pipeline'
+          use :create_pipeline_params
         end
-        post ':id/pipeline' do
+        post ':id/pipeline', urgency: :low, feature_category: :pipeline_composition do
           Gitlab::QueryLimiting.disable!('https://gitlab.com/gitlab-org/gitlab/-/issues/20711')
 
           authorize! :create_pipeline, user_project
@@ -89,43 +101,60 @@ module API
           end
         end
 
-        desc 'Gets a the latest pipeline for the project branch' do
+        desc 'Gets the latest pipeline for the project branch' do
           detail 'This feature was introduced in GitLab 12.3'
-          success Entities::Ci::Pipeline
+          success status: 200, model: Entities::Ci::PipelineWithMetadata
+          failure [
+            { code: 401, message: 'Unauthorized' },
+            { code: 403, message: 'Forbidden' },
+            { code: 404, message: 'Not found' }
+          ]
         end
         params do
-          optional :ref, type: String, desc: 'branch ref of pipeline'
+          optional :ref, type: String, desc: 'Branch ref of pipeline. Uses project default branch if not specified.',
+            documentation: { example: 'develop' }
         end
-        get ':id/pipelines/latest' do
+        get ':id/pipelines/latest', urgency: :low, feature_category: :continuous_integration do
           authorize! :read_pipeline, latest_pipeline
 
-          present latest_pipeline, with: Entities::Ci::Pipeline
+          present latest_pipeline, with: Entities::Ci::PipelineWithMetadata
         end
 
         desc 'Gets a specific pipeline for the project' do
           detail 'This feature was introduced in GitLab 8.11'
-          success Entities::Ci::Pipeline
+          success status: 200, model: Entities::Ci::PipelineWithMetadata
+          failure [
+            { code: 401, message: 'Unauthorized' },
+            { code: 403, message: 'Forbidden' },
+            { code: 404, message: 'Not found' }
+          ]
         end
         params do
-          requires :pipeline_id, type: Integer, desc: 'The pipeline ID'
+          requires :pipeline_id, type: Integer, desc: 'The pipeline ID', documentation: { example: 18 }
         end
-        get ':id/pipelines/:pipeline_id' do
+        get ':id/pipelines/:pipeline_id', urgency: :low, feature_category: :continuous_integration do
           authorize! :read_pipeline, pipeline
 
-          present pipeline, with: Entities::Ci::Pipeline
+          present pipeline, with: Entities::Ci::PipelineWithMetadata
         end
 
         desc 'Get pipeline jobs' do
-          success Entities::Ci::Job
+          success status: 200, model: Entities::Ci::Job
+          failure [
+            { code: 401, message: 'Unauthorized' },
+            { code: 403, message: 'Forbidden' },
+            { code: 404, message: 'Not found' }
+          ]
+          is_array true
         end
         params do
-          requires :pipeline_id, type: Integer, desc: 'The pipeline ID'
+          requires :pipeline_id, type: Integer, desc: 'The pipeline ID', documentation: { example: 18 }
           optional :include_retried, type: Boolean, default: false, desc: 'Includes retried jobs'
           use :optional_scope
           use :pagination
         end
 
-        get ':id/pipelines/:pipeline_id/jobs' do
+        get ':id/pipelines/:pipeline_id/jobs', urgency: :low, feature_category: :continuous_integration do
           authorize!(:read_pipeline, user_project)
 
           pipeline = user_project.all_pipelines.find(params[:pipeline_id])
@@ -134,21 +163,27 @@ module API
             .new(current_user: current_user, pipeline: pipeline, params: params)
             .execute
 
-          builds = builds.with_preloads
+          builds = builds.with_preloads.preload(:metadata, :runner_manager) # rubocop:disable CodeReuse/ActiveRecord -- preload job.archived?
 
           present paginate(builds), with: Entities::Ci::Job
         end
 
         desc 'Get pipeline bridge jobs' do
-          success Entities::Ci::Bridge
+          success status: 200, model: Entities::Ci::Bridge
+          failure [
+            { code: 401, message: 'Unauthorized' },
+            { code: 403, message: 'Forbidden' },
+            { code: 404, message: 'Not found' }
+          ]
+          is_array true
         end
         params do
-          requires :pipeline_id, type: Integer, desc: 'The pipeline ID'
+          requires :pipeline_id, type: Integer, desc: 'The pipeline ID', documentation: { example: 18 }
           use :optional_scope
           use :pagination
         end
 
-        get ':id/pipelines/:pipeline_id/bridges' do
+        get ':id/pipelines/:pipeline_id/bridges', urgency: :low, feature_category: :pipeline_composition do
           authorize!(:read_build, user_project)
 
           pipeline = user_project.all_pipelines.find(params[:pipeline_id])
@@ -163,12 +198,18 @@ module API
 
         desc 'Gets the variables for a given pipeline' do
           detail 'This feature was introduced in GitLab 11.11'
-          success Entities::Ci::Variable
+          success status: 200, model: Entities::Ci::Variable
+          failure [
+            { code: 401, message: 'Unauthorized' },
+            { code: 403, message: 'Forbidden' },
+            { code: 404, message: 'Not found' }
+          ]
+          is_array true
         end
         params do
-          requires :pipeline_id, type: Integer, desc: 'The pipeline ID'
+          requires :pipeline_id, type: Integer, desc: 'The pipeline ID', documentation: { example: 18 }
         end
-        get ':id/pipelines/:pipeline_id/variables' do
+        get ':id/pipelines/:pipeline_id/variables', feature_category: :secrets_management, urgency: :low do
           authorize! :read_pipeline_variable, pipeline
 
           present pipeline.variables, with: Entities::Ci::Variable
@@ -176,15 +217,40 @@ module API
 
         desc 'Gets the test report for a given pipeline' do
           detail 'This feature was introduced in GitLab 13.0.'
-          success TestReportEntity
+          success status: 200, model: TestReportEntity
+          failure [
+            { code: 401, message: 'Unauthorized' },
+            { code: 403, message: 'Forbidden' },
+            { code: 404, message: 'Not found' }
+          ]
         end
         params do
-          requires :pipeline_id, type: Integer, desc: 'The pipeline ID'
+          requires :pipeline_id, type: Integer, desc: 'The pipeline ID', documentation: { example: 18 }
         end
-        get ':id/pipelines/:pipeline_id/test_report' do
+        get ':id/pipelines/:pipeline_id/test_report', feature_category: :code_testing, urgency: :low do
           authorize! :read_build, pipeline
 
-          present pipeline.test_reports, with: TestReportEntity, details: true
+          cache_action_if(pipeline.has_test_reports?, [user_project, pipeline], expires_in: 2.minutes) do
+            present pipeline.test_reports, with: TestReportEntity, details: true
+          end
+        end
+
+        desc 'Gets the test report summary for a given pipeline' do
+          detail 'This feature was introduced in GitLab 14.2'
+          success status: 200, model: TestReportSummaryEntity
+          failure [
+            { code: 401, message: 'Unauthorized' },
+            { code: 403, message: 'Forbidden' },
+            { code: 404, message: 'Not found' }
+          ]
+        end
+        params do
+          requires :pipeline_id, type: Integer, desc: 'The pipeline ID', documentation: { example: 18 }
+        end
+        get ':id/pipelines/:pipeline_id/test_report_summary', feature_category: :code_testing do
+          authorize! :read_build, pipeline
+
+          present pipeline.test_report_summary, with: TestReportSummaryEntity
         end
 
         desc 'Deletes a pipeline' do
@@ -192,42 +258,86 @@ module API
           http_codes [[204, 'Pipeline was deleted'], [403, 'Forbidden']]
         end
         params do
-          requires :pipeline_id, type: Integer, desc: 'The pipeline ID'
+          requires :pipeline_id, type: Integer, desc: 'The pipeline ID', documentation: { example: 18 }
         end
-        delete ':id/pipelines/:pipeline_id' do
+        delete ':id/pipelines/:pipeline_id', urgency: :low, feature_category: :continuous_integration do
           authorize! :destroy_pipeline, pipeline
+
+          reject_if_build_artifacts_size_refreshing!(pipeline.project)
 
           destroy_conditionally!(pipeline) do
             ::Ci::DestroyPipelineService.new(user_project, current_user).execute(pipeline)
           end
         end
 
-        desc 'Retry builds in the pipeline' do
-          detail 'This feature was introduced in GitLab 8.11.'
-          success Entities::Ci::Pipeline
+        desc 'Updates pipeline metadata' do
+          detail 'This feature was introduced in GitLab 16.6'
+          success status: 200, model: Entities::Ci::PipelineWithMetadata
+          failure [
+            { code: 400, message: 'Bad request' },
+            { code: 401, message: 'Unauthorized' },
+            { code: 403, message: 'Forbidden' },
+            { code: 404, message: 'Not found' }
+          ]
         end
         params do
-          requires :pipeline_id, type: Integer, desc: 'The pipeline ID'
+          requires :pipeline_id, type: Integer, desc: 'The pipeline ID', documentation: { example: 18 }
+          requires :name, type: String, desc: 'The name of the pipeline', documentation: { example: 'Deployment to production' }
         end
-        post ':id/pipelines/:pipeline_id/retry' do
+        route_setting :authentication, job_token_allowed: true
+        put ':id/pipelines/:pipeline_id/metadata', urgency: :low, feature_category: :continuous_integration do
           authorize! :update_pipeline, pipeline
 
-          pipeline.retry_failed(current_user)
+          response = ::Ci::Pipelines::UpdateMetadataService.new(pipeline, params.slice(:name)).execute
 
-          present pipeline, with: Entities::Ci::Pipeline
+          if response.success?
+            present response.payload, with: Entities::Ci::PipelineWithMetadata
+          else
+            render_api_error_with_reason!(response.reason, response.message, response.payload.join(', '))
+          end
+        end
+
+        desc 'Retry builds in the pipeline' do
+          detail 'This feature was introduced in GitLab 8.11.'
+          success status: 201, model: Entities::Ci::Pipeline
+          failure [
+            { code: 401, message: 'Unauthorized' },
+            { code: 403, message: 'Forbidden' },
+            { code: 404, message: 'Not found' }
+          ]
+        end
+        params do
+          requires :pipeline_id, type: Integer, desc: 'The pipeline ID', documentation: { example: 18 }
+        end
+        post ':id/pipelines/:pipeline_id/retry', urgency: :low, feature_category: :continuous_integration do
+          authorize! :update_pipeline, pipeline
+
+          response = pipeline.retry_failed(current_user)
+
+          if response.success?
+            present pipeline, with: Entities::Ci::Pipeline
+          else
+            render_api_error!(response.errors.join(', '), response.http_status)
+          end
         end
 
         desc 'Cancel all builds in the pipeline' do
           detail 'This feature was introduced in GitLab 8.11.'
-          success Entities::Ci::Pipeline
+          success status: 200, model: Entities::Ci::Pipeline
+          failure [
+            { code: 401, message: 'Unauthorized' },
+            { code: 403, message: 'Forbidden' },
+            { code: 404, message: 'Not found' }
+          ]
         end
         params do
-          requires :pipeline_id, type: Integer, desc: 'The pipeline ID'
+          requires :pipeline_id, type: Integer, desc: 'The pipeline ID', documentation: { example: 18 }
         end
-        post ':id/pipelines/:pipeline_id/cancel' do
-          authorize! :update_pipeline, pipeline
+        post ':id/pipelines/:pipeline_id/cancel', urgency: :low, feature_category: :continuous_integration do
+          authorize! :cancel_pipeline, pipeline
 
-          pipeline.cancel_running
+          # TODO: inconsistent behavior: when pipeline is not cancelable we should return an error
+          ::Ci::CancelPipelineService.new(pipeline: pipeline, current_user: current_user).execute
 
           status 200
           present pipeline.reset, with: Entities::Ci::Pipeline
@@ -250,3 +360,5 @@ module API
     end
   end
 end
+
+API::Ci::Pipelines.prepend_mod

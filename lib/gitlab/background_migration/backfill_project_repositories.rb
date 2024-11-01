@@ -21,7 +21,7 @@ module Gitlab
           shard_id = shards.fetch(name, nil)
           return shard_id if shard_id.present?
 
-          Shard.transaction(requires_new: true) do
+          Shard.transaction(requires_new: true) do # rubocop:disable Performance/ActiveRecordSubtransactions
             create!(name)
           end
         rescue ActiveRecord::RecordNotUnique
@@ -189,7 +189,7 @@ module Gitlab
       end
 
       def perform(start_id, stop_id)
-        Gitlab::Database.bulk_insert(:project_repositories, project_repositories(start_id, stop_id)) # rubocop:disable Gitlab/BulkInsert
+        ApplicationRecord.legacy_bulk_insert(:project_repositories, project_repositories(start_id, stop_id)) # rubocop:disable Gitlab/BulkInsert
       end
 
       private
@@ -212,8 +212,8 @@ module Gitlab
       def build_attributes_for_project(project)
         {
           project_id: project.id,
-          shard_id:   find_shard_id(project.repository_storage),
-          disk_path:  project.disk_path
+          shard_id: find_shard_id(project.repository_storage),
+          disk_path: project.disk_path
         }
       end
 

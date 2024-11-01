@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe ResourceEvents::ChangeWeightService do
+RSpec.describe ResourceEvents::ChangeWeightService, feature_category: :team_planning do
   let_it_be(:user) { create(:user) }
 
   let(:issue) { create(:issue, weight: 3) }
@@ -33,29 +33,33 @@ RSpec.describe ResourceEvents::ChangeWeightService do
     end
   end
 
-  context 'when there is no existing weight event record' do
-    before do
-      ResourceWeightEvent.delete_all
-      issue.update!(weight: 5, updated_at: 10.seconds.ago)
+  describe 'events tracking', :snowplow do
+    context 'when resource is an issuable' do
+      it 'tracks issue usage data counters' do
+        expect(Gitlab::UsageDataCounters::IssueActivityUniqueCounter).to receive(:track_issue_weight_changed_action)
+                                                                           .with(author: user, project: issue.project)
+
+        subject
+      end
     end
 
-    it 'creates the expected event records' do
-      prev_update_at = issue.previous_changes['updated_at']&.first
+    context 'when resource is a work item' do
+      let(:work_item) { create(:work_item) }
 
-      expect { subject }.to change { ResourceWeightEvent.count }.by(2)
+      subject { described_class.new(work_item, user).execute }
 
-      record = ResourceWeightEvent.first
-      expect_event_record(record, weight: 3, created_at: prev_update_at)
+      it 'tracks work item usage data counters' do
+        expect(Gitlab::UsageDataCounters::WorkItemActivityUniqueCounter).to receive(:track_work_item_weight_changed_action).with(author: user)
 
-      record = ResourceWeightEvent.last
-      expect_event_record(record, weight: 5, created_at: created_at_time)
+        subject
+      end
     end
-  end
 
-  it 'tracks issue usage data counters' do
-    expect(Gitlab::UsageDataCounters::IssueActivityUniqueCounter).to receive(:track_issue_weight_changed_action).with(author: user)
-
-    subject
+    it_behaves_like 'internal event tracking' do
+      let(:event) { Gitlab::UsageDataCounters::IssueActivityUniqueCounter::ISSUE_WEIGHT_CHANGED }
+      let(:project) { issue.project }
+      let(:namespace) { project.namespace }
+    end
   end
 
   def expect_event_record(record, weight:, created_at:)

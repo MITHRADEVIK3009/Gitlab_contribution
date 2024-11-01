@@ -3,24 +3,29 @@
 module Projects
   module Security
     class VulnerabilitiesController < Projects::ApplicationController
-      include SecurityAndCompliancePermissions
-      include SecurityDashboardsPermissions
       include IssuableActions
-      include RendersNotes
+      include GovernUsageProjectTracking
+
+      before_action :vulnerability, except: [:new]
+      before_action :authorize_admin_vulnerability!, except: [:show, :discussions]
+      before_action :authorize_read_vulnerability!, except: [:new]
 
       before_action do
-        push_frontend_feature_flag(:create_vulnerability_jira_issue_via_graphql, @project, default_enabled: :yaml)
+        push_frontend_feature_flag(:vulnerability_code_flow, project)
       end
-
-      before_action :vulnerability, except: :index
 
       alias_method :vulnerable, :project
 
       feature_category :vulnerability_management
+      urgency :low
+      track_govern_activity 'security_vulnerabilities', :show
 
       def show
-        pipeline = vulnerability.finding.pipelines.first
-        @pipeline = pipeline if Ability.allowed?(current_user, :read_pipeline, pipeline)
+        push_frontend_ability(ability: :explain_vulnerability_with_ai, resource: vulnerability, user: current_user)
+        push_frontend_ability(ability: :resolve_vulnerability_with_ai, resource: vulnerability, user: current_user)
+
+        pipeline = vulnerability.finding.first_finding_pipeline
+        @pipeline = pipeline if can?(current_user, :read_pipeline, pipeline)
         @gfm_form = true
       end
 

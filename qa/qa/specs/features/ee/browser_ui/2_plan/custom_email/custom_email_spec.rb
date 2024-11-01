@@ -1,9 +1,7 @@
 # frozen_string_literal: true
 
-require 'securerandom'
-
 module QA
-  RSpec.describe 'Plan', :reliable do
+  RSpec.describe 'Plan', :external_api_calls, product_group: :project_management do
     describe 'Custom email', :requires_admin do
       before do
         Flow::Login.sign_in_as_admin
@@ -11,7 +9,7 @@ module QA
         Page::Admin::Menu.perform(&:go_to_preferences_settings)
       end
 
-      it 'customizes email with additional text', testcase: 'https://gitlab.com/gitlab-org/quality/testcases/-/issues/554' do
+      it 'customizes email with additional text', :blocking, testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347951' do
         random_custom_text = "Testing custom email - #{SecureRandom.hex(8)}"
 
         EE::Page::Admin::Settings::Preferences.perform do |preferences|

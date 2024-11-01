@@ -26,3 +26,24 @@ export const SCAN_MODES = {
     ),
   },
 };
+
+export const API_FUZZING_TARGET_URL_PLACEHOLDER = '#API_FUZZING_TARGET_URL_PLACEHOLDER';
+export const API_FUZZING_SCAN_MODE_PLACEHOLDER = '#API_FUZZING_SCAN_MODE_PLACEHOLDER';
+export const API_FUZZING_SPECIFICATION_FILE_PATH_PLACEHOLDER =
+  '#API_FUZZING_SPECIFICATION_FILE_PATH_PLACEHOLDER';
+export const API_FUZZING_PROFILE_PLACEHOLDER = '#API_FUZZING_PROFILE_PLACEHOLDER';
+
+export const API_FUZZING_YAML_CONFIGURATION_TEMPLATE = `---
+# ${s__('APIFuzzing|Tip: Insert this part below all stages')}
+stages:
+- fuzz
+
+# ${s__('APIFuzzing|Tip: Insert this part below all include')}
+include:
+- template: Security/API-Fuzzing.gitlab-ci.yml
+
+# ${s__('APIFuzzing|Tip: Insert the following variables anywhere below stages and include')}
+variables:
+  FUZZAPI_TARGET_URL: ${API_FUZZING_TARGET_URL_PLACEHOLDER}
+  FUZZAPI_${API_FUZZING_SCAN_MODE_PLACEHOLDER}: ${API_FUZZING_SPECIFICATION_FILE_PATH_PLACEHOLDER}
+  FUZZAPI_PROFILE: ${API_FUZZING_PROFILE_PLACEHOLDER}`;

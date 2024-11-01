@@ -21,7 +21,11 @@ export default {
 </script>
 
 <template>
-  <gl-button :loading="isResolving" class="ml-sm-2" @click="$emit('onClick')">
+  <gl-button
+    :loading="isResolving"
+    class="ml-sm-2 gl-w-full sm:gl-w-auto"
+    @click="$emit('onClick')"
+  >
     {{ buttonTitle }}
   </gl-button>
 </template>

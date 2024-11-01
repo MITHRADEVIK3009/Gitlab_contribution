@@ -2,18 +2,20 @@
 
 require 'spec_helper'
 
-RSpec.describe 'get list of epics for an epic  board list' do
+RSpec.describe 'get list of epics for an epic board list', feature_category: :portfolio_management do
   include GraphqlHelpers
 
   let_it_be(:current_user) { create(:user) }
   let_it_be(:group) { create(:group, :private) }
   let_it_be(:development) { create(:group_label, group: group, name: 'Development') }
   let_it_be(:staging) { create(:group_label, group: group, name: 'Staging') }
+  let_it_be(:extra_label1) { create(:group_label, group: group, name: 'Extra label1') }
+  let_it_be(:extra_label2) { create(:group_label, group: group, name: 'Extra label2') }
   let_it_be(:board) { create(:epic_board, group: group) }
   let_it_be(:list) { create(:epic_list, epic_board: board, label: development) }
 
-  let_it_be(:epic1) { create(:labeled_epic, group: group, labels: [development]) }
-  let_it_be(:epic2) { create(:labeled_epic, group: group, labels: [development]) }
+  let_it_be(:epic1) { create(:labeled_epic, group: group, labels: [development, extra_label1]) }
+  let_it_be(:epic2) { create(:labeled_epic, group: group, labels: [development, extra_label2]) }
   let_it_be(:epic3) { create(:labeled_epic, group: group, labels: [development, staging], author: current_user) }
   let_it_be(:epic4) { create(:labeled_epic, group: group) }
 
@@ -43,16 +45,11 @@ RSpec.describe 'get list of epics for an epic  board list' do
 
   describe 'sorting and pagination' do
     let(:epic_fields) { all_graphql_fields_for('epics'.classify) }
-    let(:expected_results) { [epic2.to_global_id.to_s, epic1.to_global_id.to_s, epic3.to_global_id.to_s] }
-
-    def pagination_results_data(nodes)
-      nodes.map { |list| list['id'] }
-    end
+    let(:all_records) { [epic2.to_global_id.to_s, epic1.to_global_id.to_s, epic3.to_global_id.to_s] }
 
     it_behaves_like 'sorted paginated query' do
-      # currently we don't support custom sorting for epic lists,
-      # nil value will be ignored by ::Graphql::Arguments
-      let(:sort_param) { nil }
+      include_context 'no sort argument'
+
       let(:first_param) { 2 }
     end
   end
@@ -66,8 +63,8 @@ RSpec.describe 'get list of epics for an epic  board list' do
 
       post_graphql(query, current_user: current_user)
 
-      boards = graphql_data_at(*data_path, :nodes, :id)
-      expect(boards).to contain_exactly(global_id_of(epic3))
+      boards = graphql_data_at(*data_path, :nodes)
+      expect(boards).to contain_exactly(a_graphql_entity_for(epic3))
     end
 
     context 'when negated' do
@@ -77,8 +74,56 @@ RSpec.describe 'get list of epics for an epic  board list' do
 
         post_graphql(query, current_user: current_user)
 
-        boards = graphql_data_at(*data_path, :nodes, :id)
-        expect(boards).to contain_exactly(global_id_of(epic1), global_id_of(epic2))
+        boards = graphql_data_at(*data_path, :nodes)
+        expect(boards).to contain_exactly(a_graphql_entity_for(epic1), a_graphql_entity_for(epic2))
+      end
+    end
+
+    context 'when using OR label filter' do
+      let(:filter_params) { { filters: { or: { label_name: [extra_label1.title, extra_label2.title] } } } }
+
+      it 'finds only epics matching at least one of the labels' do
+        post_graphql(pagination_query(filter_params), current_user: current_user)
+
+        boards = graphql_data_at(*data_path, :nodes)
+        expect(boards).to contain_exactly(a_graphql_entity_for(epic1), a_graphql_entity_for(epic2))
+      end
+
+      context 'when queried label names are empty' do
+        let(:filter_params) { { filters: { or: { label_name: [] } } } }
+
+        it 'returns all items' do
+          post_graphql(pagination_query(filter_params), current_user: current_user)
+
+          boards = graphql_data_at(*data_path, :nodes)
+          expect(boards).to contain_exactly(
+            a_graphql_entity_for(epic1), a_graphql_entity_for(epic2),
+            a_graphql_entity_for(epic3))
+        end
+      end
+    end
+
+    context 'when using OR author filter' do
+      let(:filter_params) { { filters: { or: { author_username: [epic1.author.username, epic2.author.username] } } } }
+
+      it 'finds only epics matching at least one of the labels' do
+        post_graphql(pagination_query(filter_params), current_user: current_user)
+
+        boards = graphql_data_at(*data_path, :nodes)
+        expect(boards).to contain_exactly(a_graphql_entity_for(epic1), a_graphql_entity_for(epic2))
+      end
+
+      context 'when queried label names are empty' do
+        let(:filter_params) { { filters: { or: { author_username: [] } } } }
+
+        it 'returns all items' do
+          post_graphql(pagination_query(filter_params), current_user: current_user)
+
+          boards = graphql_data_at(*data_path, :nodes)
+          expect(boards).to contain_exactly(
+            a_graphql_entity_for(epic1), a_graphql_entity_for(epic2),
+            a_graphql_entity_for(epic3))
+        end
       end
     end
   end

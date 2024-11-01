@@ -2,7 +2,11 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Ci::YamlProcessor do
+RSpec.describe Gitlab::Ci::YamlProcessor, feature_category: :pipeline_composition do
+  let(:opts) { {} }
+
+  subject(:result) { described_class.new(YAML.dump(config), opts).execute }
+
   describe 'Bridge Needs' do
     let(:config) do
       {
@@ -11,14 +15,12 @@ RSpec.describe Gitlab::Ci::YamlProcessor do
       }
     end
 
-    subject { described_class.new(YAML.dump(config)).execute }
-
-    context 'needs upstream pipeline' do
+    context 'when needs upstream pipeline' do
       let(:needs) { { pipeline: 'some/project' } }
 
       it 'creates jobs with valid specification' do
-        expect(subject.builds.size).to eq(2)
-        expect(subject.builds[0]).to eq(
+        expect(result.builds.size).to eq(2)
+        expect(result.builds[0]).to eq(
           stage: "build",
           stage_idx: 1,
           name: "build",
@@ -28,12 +30,11 @@ RSpec.describe Gitlab::Ci::YamlProcessor do
           },
           when: "on_success",
           allow_failure: false,
-          yaml_variables: [],
           job_variables: [],
           root_variables_inheritance: true,
           scheduling_type: :stage
         )
-        expect(subject.builds[1]).to eq(
+        expect(result.builds[1]).to eq(
           stage: "test",
           stage_idx: 2,
           name: "bridge",
@@ -43,7 +44,6 @@ RSpec.describe Gitlab::Ci::YamlProcessor do
           },
           when: "on_success",
           allow_failure: false,
-          yaml_variables: [],
           job_variables: [],
           root_variables_inheritance: true,
           scheduling_type: :stage
@@ -51,12 +51,12 @@ RSpec.describe Gitlab::Ci::YamlProcessor do
       end
     end
 
-    context 'needs both job and pipeline' do
+    context 'when needs both job and pipeline' do
       let(:needs) { ['build', { pipeline: 'some/project' }] }
 
       it 'creates jobs with valid specification' do
-        expect(subject.builds.size).to eq(2)
-        expect(subject.builds[0]).to eq(
+        expect(result.builds.size).to eq(2)
+        expect(result.builds[0]).to eq(
           stage: "build",
           stage_idx: 1,
           name: "build",
@@ -66,12 +66,11 @@ RSpec.describe Gitlab::Ci::YamlProcessor do
           },
           when: "on_success",
           allow_failure: false,
-          yaml_variables: [],
           job_variables: [],
           root_variables_inheritance: true,
           scheduling_type: :stage
         )
-        expect(subject.builds[1]).to eq(
+        expect(result.builds[1]).to eq(
           stage: "test",
           stage_idx: 2,
           name: "bridge",
@@ -84,7 +83,6 @@ RSpec.describe Gitlab::Ci::YamlProcessor do
           ],
           when: "on_success",
           allow_failure: false,
-          yaml_variables: [],
           job_variables: [],
           root_variables_inheritance: true,
           scheduling_type: :stage
@@ -92,7 +90,7 @@ RSpec.describe Gitlab::Ci::YamlProcessor do
       end
     end
 
-    context 'needs cross projects artifacts' do
+    context 'when needs cross projects artifacts' do
       let(:config) do
         {
           build: { stage: 'build', script: 'test' },
@@ -125,9 +123,9 @@ RSpec.describe Gitlab::Ci::YamlProcessor do
       end
 
       it 'creates jobs with valid specification' do
-        expect(subject.builds.size).to eq(3)
+        expect(result.builds.size).to eq(3)
 
-        expect(subject.builds[1]).to eq(
+        expect(result.builds[1]).to eq(
           stage: 'test',
           stage_idx: 2,
           name: 'test1',
@@ -160,7 +158,6 @@ RSpec.describe Gitlab::Ci::YamlProcessor do
           only: { refs: %w[branches tags] },
           when: 'on_success',
           allow_failure: false,
-          yaml_variables: [],
           job_variables: [],
           root_variables_inheritance: true,
           scheduling_type: :dag
@@ -168,7 +165,7 @@ RSpec.describe Gitlab::Ci::YamlProcessor do
       end
     end
 
-    context 'needs cross projects artifacts and pipelines' do
+    context 'when needs cross projects artifacts and pipelines' do
       let(:needs) do
         [
           {
@@ -184,7 +181,7 @@ RSpec.describe Gitlab::Ci::YamlProcessor do
       end
 
       it 'returns errors' do
-        expect(subject.errors).to include(
+        expect(result.errors).to include(
           'jobs:bridge config should contain either a trigger or a needs:pipeline')
       end
     end
@@ -207,12 +204,12 @@ RSpec.describe Gitlab::Ci::YamlProcessor do
       end
 
       it 'returns errors' do
-        expect(subject.errors).to contain_exactly(
+        expect(result.errors).to contain_exactly(
           'jobs:test:needs:need ref should be a string')
       end
     end
 
-    describe 'cross pipeline needs' do
+    describe 'with cross pipeline needs' do
       context 'when job is not present' do
         let(:config) do
           {
@@ -227,10 +224,10 @@ RSpec.describe Gitlab::Ci::YamlProcessor do
         end
 
         it 'returns an error' do
-          expect(subject).not_to be_valid
+          expect(result).not_to be_valid
           # This currently shows a confusing error message because a conflict of syntax
           # with upstream pipeline status mirroring: https://gitlab.com/gitlab-org/gitlab/-/issues/280853
-          expect(subject.errors).to include(/:needs config uses invalid types: bridge/)
+          expect(result.errors).to include(/:needs config uses invalid types: bridge/)
         end
       end
     end
@@ -250,52 +247,322 @@ RSpec.describe Gitlab::Ci::YamlProcessor do
       end
 
       it 'returns a valid specification' do
-        expect(subject).to be_valid
+        expect(result).to be_valid
 
-        rspec = subject.builds.last
-        expect(rspec.dig(:options, :cross_dependencies)).to eq([
-          { pipeline: '$UPSTREAM_PIPELINE_ID', job: 'test', artifacts: true },
-          { project: 'org/the-project', ref: 'master', job: 'build', artifacts: true }
-        ])
+        rspec = result.builds.last
+        expect(rspec.dig(:options, :cross_dependencies)).to eq(
+          [
+            { pipeline: '$UPSTREAM_PIPELINE_ID', job: 'test', artifacts: true },
+            { project: 'org/the-project', ref: 'master', job: 'build', artifacts: true }
+          ])
       end
     end
 
     describe 'dast configuration' do
       let(:config) do
-        { build: { stage: 'build', dast_configuration: { site_profile: 'Site profile', scanner_profile: 'Scanner profile' }, script: 'test' } }
+        {
+          build: {
+            stage: 'build',
+            dast_configuration: { site_profile: 'Site profile', scanner_profile: 'Scanner profile' },
+            script: 'test'
+          }
+        }
       end
 
       it 'creates a job with a valid specification' do
-        expect(subject.builds[0][:options]).to include(dast_configuration: { site_profile: 'Site profile', scanner_profile: 'Scanner profile' })
+        expect(result.builds[0][:options]).to include(
+          dast_configuration: { site_profile: 'Site profile', scanner_profile: 'Scanner profile' }
+        )
       end
     end
   end
 
   describe 'secrets' do
-    let(:secrets) do
+    context 'on hashicorp vault' do
+      let(:secrets) do
+        {
+          DATABASE_PASSWORD: {
+            vault: 'production/db/password'
+          }
+        }
+      end
+
+      let(:config) { { deploy_to_production: { stage: 'deploy', script: ['echo'], secrets: secrets } } }
+
+      it "returns secrets info" do
+        secrets = result.builds.first.fetch(:secrets)
+
+        expect(secrets).to eq({
+          DATABASE_PASSWORD: {
+            vault: {
+              engine: { name: 'kv-v2', path: 'kv-v2' },
+              path: 'production/db',
+              field: 'password'
+            }
+          }
+        })
+      end
+    end
+
+    context 'on gitlab_secrets_manager' do
+      let(:secrets) do
+        {
+          DATABASE_PASSWORD: {
+            gitlab_secrets_manager: {
+              name: 'password'
+            }
+          }
+        }
+      end
+
+      let(:config) { { deploy_to_production: { stage: 'deploy', script: ['echo'], secrets: secrets } } }
+
+      it "returns secrets info" do
+        secrets = result.builds.first.fetch(:secrets)
+
+        expect(secrets).to eq({
+          DATABASE_PASSWORD: {
+            gitlab_secrets_manager: {
+              name: 'password'
+            }
+          }
+        })
+      end
+    end
+
+    context 'on azure key vault' do
+      let(:secrets) do
+        {
+          DATABASE_PASSWORD: {
+            azure_key_vault: {
+              name: 'key',
+              version: 'version'
+            }
+          }
+        }
+      end
+
+      let(:config) { { deploy_to_production: { stage: 'deploy', script: ['echo'], secrets: secrets } } }
+
+      it "returns secrets info" do
+        secrets = result.builds.first.fetch(:secrets)
+
+        expect(secrets).to eq({
+          DATABASE_PASSWORD: {
+            azure_key_vault: {
+              name: 'key',
+              version: 'version'
+            }
+          }
+        })
+      end
+    end
+
+    context 'on akeyless' do
+      let(:secrets) do
+        {
+          DATABASE_PASSWORD: {
+            akeyless: {
+              name: 'key',
+              akeyless_access_key: 'access key'
+            }
+          }
+        }
+      end
+
+      let(:config) { { deploy_to_production: { stage: 'deploy', script: ['echo'], secrets: secrets } } }
+
+      it "returns secrets info" do
+        secrets = result.builds.first.fetch(:secrets)
+        expect(secrets).to eq({
+          DATABASE_PASSWORD: {
+            akeyless: {
+              name: 'key',
+              akeyless_access_key: 'access key',
+              akeyless_access_type: nil,
+              akeyless_api_url: nil,
+              akeyless_token: nil,
+              azure_object_id: nil,
+              cert_user_name: nil,
+              csr_data: nil,
+              data_key: nil,
+              gateway_ca_certificate: nil,
+              gcp_audience: nil,
+              k8s_auth_config_name: nil,
+              k8s_service_account_token: nil,
+              public_key_data: nil,
+              uid_token: nil
+            }
+          }
+        })
+      end
+    end
+  end
+
+  describe 'identity', feature_category: :secrets_management do
+    let_it_be_with_refind(:project) { create(:project, :repository) }
+    let_it_be_with_refind(:integration) do
+      create(:google_cloud_platform_workload_identity_federation_integration, project: project)
+    end
+
+    let(:google_cloud_support) { true }
+    let(:opts) { { project: project } }
+    let(:config) do
       {
-        DATABASE_PASSWORD: {
-          vault: 'production/db/password'
+        build: {
+          stage: 'build', script: 'test',
+          identity: 'google_cloud'
         }
       }
     end
 
-    let(:config) { { deploy_to_production: { stage: 'deploy', script: ['echo'], secrets: secrets } } }
+    before do
+      stub_saas_features(google_cloud_support: google_cloud_support)
+    end
 
-    subject(:result) { described_class.new(YAML.dump(config)).execute }
+    it 'includes identity-related values', :aggregate_failures do
+      identity = result.builds.first.dig(:options, :identity)
 
-    it "returns secrets info" do
-      secrets = result.stage_builds_attributes('deploy').first.fetch(:secrets)
+      expect(identity).to eq('google_cloud')
+      expect(result.errors).to be_empty
+    end
 
-      expect(secrets).to eq({
-        DATABASE_PASSWORD: {
-          vault: {
-            engine: { name: 'kv-v2', path: 'kv-v2' },
-            path: 'production/db',
-            field: 'password'
-          }
+    context 'when SaaS feature is not available' do
+      let(:google_cloud_support) { false }
+
+      it 'returns error' do
+        expect(result.errors).to include(a_string_including(
+          s_("GoogleCloud|The google_cloud_support feature is not available")))
+      end
+    end
+
+    context 'when project integration does not exist' do
+      before do
+        integration.destroy!
+      end
+
+      it 'returns error' do
+        expect(result.errors).to include(a_string_including(
+          s_('GoogleCloud|The Google Cloud Identity and Access Management integration is not ' \
+             'configured for this project')))
+      end
+    end
+
+    context 'when project integration exists and is not enabled' do
+      before do
+        integration.update_column(:active, false)
+      end
+
+      it 'returns error' do
+        expect(result.errors).to include(a_string_including(
+          s_('GoogleCloud|The Google Cloud Identity and Access Management integration is not enabled ' \
+             'for this project')))
+      end
+    end
+  end
+
+  describe 'stages' do
+    subject(:stages) { result.stages }
+
+    let(:config) do
+      {
+        rspec: {
+          script: 'rspec'
         }
-      })
+      }
+    end
+
+    it { is_expected.to eq(%w[.pre build test deploy .post]) }
+
+    context 'with pipeline_policy_context' do
+      include_context 'with pipeline policy context'
+
+      let(:opts) { { pipeline_policy_context: pipeline_policy_context } }
+
+      it { is_expected.to eq(%w[.pre build test deploy .post]) }
+
+      shared_examples_for 'stages including policy reserved stages' do
+        it { is_expected.to eq(%w[.pipeline-policy-pre .pre build test deploy .post .pipeline-policy-post]) }
+      end
+
+      context 'when running in execution_policy_mode' do
+        let(:execution_policy_dry_run) { true }
+
+        it_behaves_like 'stages including policy reserved stages'
+      end
+
+      context 'with execution_policy_pipelines' do
+        let(:execution_policy_pipelines) { build_list(:pipeline_execution_policy_pipeline, 2) }
+
+        it_behaves_like 'stages including policy reserved stages'
+      end
+    end
+  end
+
+  describe '#validate_job_stage!' do
+    include_context 'with pipeline policy context'
+
+    shared_examples_for 'reserved stage not allowed' do |stage|
+      it 'does not allow usage of reserved stages and returns error' do
+        expect(result.errors).to include(
+          a_string_including("build job: chosen stage `#{stage}` is reserved for Pipeline Execution Policies")
+        )
+      end
+    end
+
+    %w[.pipeline-policy-pre .pipeline-policy-post].each do |stage|
+      context "when stage is #{stage}" do
+        let(:config) do
+          {
+            stages: [stage, 'test'],
+            build: { stage: stage, script: 'build' },
+            test: { stage: 'test', script: 'test' }
+          }
+        end
+
+        context 'without pipeline_policy_context' do
+          it_behaves_like 'reserved stage not allowed', stage
+        end
+
+        context 'with pipeline_policy_context' do
+          let(:opts) { { pipeline_policy_context: pipeline_policy_context } }
+
+          it_behaves_like 'reserved stage not allowed', stage
+
+          context 'with execution_policy_dry_run' do
+            let(:execution_policy_dry_run) { true }
+
+            it 'is valid' do
+              expect(result.errors).to be_empty
+            end
+          end
+        end
+      end
+    end
+  end
+
+  describe '#builds' do
+    subject(:builds) { result.builds }
+
+    describe 'execution_policy_job option' do
+      include_context 'with pipeline policy context'
+
+      let(:opts) { { pipeline_policy_context: pipeline_policy_context } }
+      let(:config) do
+        { rspec: { script: 'rspec' } }
+      end
+
+      it 'does not set `execution_policy_job` in :options' do
+        expect(builds).to match([a_hash_including(options: { script: ['rspec'] })])
+      end
+
+      context 'when running in execution_policy_mode' do
+        let(:execution_policy_dry_run) { true }
+
+        it 'marks the build as `execution_policy_job` in :options' do
+          expect(builds).to match([a_hash_including(options: { script: ['rspec'], execution_policy_job: true })])
+        end
+      end
     end
   end
 end

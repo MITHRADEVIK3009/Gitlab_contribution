@@ -1,10 +1,12 @@
 import Vue from 'vue';
 import VueApollo from 'vue-apollo';
+// eslint-disable-next-line no-restricted-imports
 import { mapState, mapActions } from 'vuex';
 import DateRange from '~/analytics/shared/components/daterange.vue';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import createDefaultClient from '~/lib/graphql';
-import { parseBoolean } from '~/lib/utils/common_utils';
+import { queryToObject } from '~/lib/utils/url_utility';
+import { stripTimezoneFromISODate } from '~/lib/utils/datetime/date_format_utility';
 import { buildGroupFromDataset, buildProjectFromDataset } from '../shared/utils';
 import ProductivityAnalyticsApp from './components/app.vue';
 import FilterDropdowns from './components/filter_dropdowns.vue';
@@ -28,16 +30,11 @@ export default () => {
   const timeframeContainer = container.querySelector('.js-timeframe-container');
   const appContainer = container.querySelector('.js-productivity-analytics-app-container');
 
-  const {
-    authorUsername,
-    labelName,
-    milestoneTitle,
-    mergedAfter,
-    mergedBefore,
-  } = container.dataset;
+  const { mergedAfter, mergedBefore } = container.dataset;
 
-  const mergedAfterDate = new Date(mergedAfter);
-  const mergedBeforeDate = new Date(mergedBefore);
+  // Since these dates are in UTC and will be used to populate the date range picker and their related URL query parameters, we're ignoring the time zone's offset here to prevent unwanted time zone conversions upon refreshing the page
+  const mergedAfterDate = new Date(stripTimezoneFromISODate(mergedAfter));
+  const mergedBeforeDate = new Date(stripTimezoneFromISODate(mergedBefore));
 
   const { endpoint, emptyStateSvgPath, noAccessSvgPath } = appContainer.dataset;
   const minDate = timeframeContainer.dataset.startDate
@@ -45,7 +42,6 @@ export default () => {
     : null;
 
   const group = buildGroupFromDataset(container.dataset);
-  const hideGroupDropDown = parseBoolean(container.dataset.hideGroupDropDown);
 
   let project = null;
 
@@ -59,13 +55,25 @@ export default () => {
   if (group) {
     project = buildProjectFromDataset(container.dataset);
 
+    const {
+      authorUsername,
+      labelName,
+      milestoneTitle,
+      'not[author_username]': notAuthorUsername,
+      'not[milestone_title]': notMilestoneTitle,
+      'not[label_name][]': notLabelName,
+    } = queryToObject(window.location.search);
+
     initialData = {
       ...initialData,
       groupNamespace: group.full_path,
       projectPath: project ? project.path_with_namespace : null,
       authorUsername,
-      labelName: labelName ? labelName.split(',') : null,
+      labelName,
       milestoneTitle,
+      notAuthorUsername,
+      notLabelName,
+      notMilestoneTitle,
     };
   }
 
@@ -114,6 +122,8 @@ export default () => {
         // let's unbind attached event handlers first and reset the template
         if (filterManager) {
           filterManager.cleanup();
+
+          // eslint-disable-next-line no-unsanitized/property
           searchBarContainer.innerHTML = issueFilterHtml;
         }
 
@@ -123,14 +133,14 @@ export default () => {
         const labelsEndpoint = getLabelsEndpoint(groupNamespace, projectNamespace);
         const milestonesEndpoint = getMilestonesEndpoint(groupNamespace, projectNamespace);
 
-        filteredSearchInput.setAttribute('data-group-id', groupId);
+        filteredSearchInput.dataset.groupId = groupId;
 
         if (projectId) {
-          filteredSearchInput.setAttribute('data-project-id', projectId);
+          filteredSearchInput.dataset.projectId = projectId;
         }
 
-        filteredSearchInput.setAttribute('data-labels-endpoint', labelsEndpoint);
-        filteredSearchInput.setAttribute('data-milestones-endpoint', milestonesEndpoint);
+        filteredSearchInput.dataset.labelsEndpoint = labelsEndpoint;
+        filteredSearchInput.dataset.milestonesEndpoint = milestonesEndpoint;
         filterManager = new FilteredSearchProductivityAnalytics({ isGroup: false });
         filterManager.setup();
       },
@@ -140,7 +150,6 @@ export default () => {
         props: {
           group,
           project,
-          hideGroupDropDown,
         },
         on: {
           groupSelected: this.onGroupSelected,
@@ -187,7 +196,6 @@ export default () => {
         props: {
           emptyStateSvgPath,
           noAccessSvgPath,
-          hideGroupDropDown,
         },
       });
     },

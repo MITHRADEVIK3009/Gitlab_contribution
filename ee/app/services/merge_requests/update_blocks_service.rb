@@ -33,6 +33,8 @@ module MergeRequests
       return unless update?
       return unless merge_request.target_project.feature_available?(:blocking_merge_requests)
 
+      previous_blocking_merge_requests = merge_request.blocking_merge_requests.to_a
+
       valid_references, invalid_references = extract_references
 
       delete_old_blockers!(valid_references)
@@ -44,13 +46,38 @@ module MergeRequests
       end
 
       if errors.present?
-        merge_request.errors.add(:dependencies, 'failed to save: ' + errors.join(', '))
+        docs_link =
+          Rails
+            .application
+            .routes
+            .url_helpers
+            .help_page_url(
+              'user/project/merge_requests/dependencies.md',
+              anchor: 'complex-merge-order-dependencies-are-unsupported'
+            )
+
+        merge_request
+          .errors
+          .add(
+            :dependencies,
+            'failed to save: ' + errors.uniq.join(', ') + '.',
+            help_page_url: docs_link
+          )
       end
 
-      if invalid_references.present? || errors.present?
-        # When there are invalid references, we need to reset the associations
-        # so that the latest blocking merge requests are shown in the UI
-        merge_request.blocking_merge_requests.reset
+      # When no references are specified and old blocking merge requests are deleted,
+      # we need to reset the associations so we can get the updated state of association.
+      # This is because blocking merge requests are deleted via `delete_all`.
+      if merge_request.blocking_merge_requests.reset != previous_blocking_merge_requests
+        GraphqlTriggers.merge_request_merge_status_updated(merge_request)
+
+        if Feature.enabled?(:merge_when_checks_pass, merge_request.project)
+          Gitlab::EventStore.publish(
+            ::MergeRequests::UnblockedStateEvent.new(
+              data: { current_user_id: current_user.id, merge_request_id: merge_request.id }
+            )
+          )
+        end
       end
 
       true

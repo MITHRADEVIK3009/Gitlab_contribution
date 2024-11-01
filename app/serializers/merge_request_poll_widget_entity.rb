@@ -11,27 +11,20 @@ class MergeRequestPollWidgetEntity < Grape::Entity
     merge_request.source_project.present? && ProtectedBranch.protected?(merge_request.source_project, merge_request.source_branch)
   end
   expose :allow_collaboration
-  expose :should_be_rebased?, as: :should_be_rebased
   expose :ff_only_enabled do |merge_request|
     merge_request.project.merge_requests_ff_only_enabled
   end
 
+  expose :ff_merge_possible?, as: :ff_merge_possible
+
   # User entities
   expose :merge_user, using: UserEntity
 
-  expose :merge_pipeline, if: ->(mr, _) {
-    Feature.disabled?(:merge_request_cached_merge_pipeline_serializer, mr.project, default_enabled: :yaml) &&
-      mr.merged? &&
-      can?(request.current_user, :read_pipeline, mr.target_project)
-  } do |merge_request, options|
-    MergeRequests::PipelineEntity.represent(merge_request.merge_pipeline, options)
+  expose :default_merge_commit_message do |merge_request, options|
+    merge_request.default_merge_commit_message(include_description: false, user: current_user)
   end
 
-  expose :default_merge_commit_message
-
   expose :mergeable do |merge_request, options|
-    next merge_request.mergeable? if Feature.disabled?(:check_mergeability_async_in_widget, merge_request.project, default_enabled: :yaml)
-
     merge_request.mergeable?
   end
 
@@ -39,29 +32,13 @@ class MergeRequestPollWidgetEntity < Grape::Entity
     merge_request.default_merge_commit_message(include_description: true)
   end
 
-  # Booleans
-  expose :mergeable_discussions_state?, as: :mergeable_discussions_state do |merge_request|
-    # This avoids calling MergeRequest#mergeable_discussions_state without
-    # considering the state of the MR first. If a MR isn't mergeable, we can
-    # safely short-circuit it.
-    if merge_request.mergeable_state?(skip_ci_check: true, skip_discussions_check: true)
-      merge_request.mergeable_discussions_state?
-    else
-      false
-    end
-  end
-
-  expose :project_archived do |merge_request|
-    merge_request.project.archived?
-  end
-
   expose :only_allow_merge_if_pipeline_succeeds do |merge_request|
-    merge_request.project.only_allow_merge_if_pipeline_succeeds?
+    merge_request.project.only_allow_merge_if_pipeline_succeeds?(inherit_group_setting: true)
   end
 
   # CI related
   expose :has_ci?, as: :has_ci
-  expose :ci_status, if: -> (mr, _) { presenter(mr).can_read_pipeline? } do |merge_request|
+  expose :ci_status, if: ->(mr, _) { presenter(mr).can_read_pipeline? } do |merge_request|
     presenter(merge_request).ci_status
   end
 
@@ -146,6 +123,12 @@ class MergeRequestPollWidgetEntity < Grape::Entity
   expose :approvals_widget_type do |merge_request|
     presenter(merge_request).approvals_widget_type
   end
+
+  expose :jenkins_integration_active do |merge_request|
+    presenter(merge_request).jenkins_integration_active
+  end
+
+  expose :retargeted
 
   private
 

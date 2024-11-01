@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Projects::Packages::InfrastructureRegistryController do
+RSpec.describe Projects::Packages::InfrastructureRegistryController, feature_category: :package_registry do
   let_it_be(:user) { create(:user) }
   let_it_be(:project) { create(:project, :private) }
 
@@ -18,9 +18,9 @@ RSpec.describe Projects::Packages::InfrastructureRegistryController do
 
     it_behaves_like 'returning response status', :ok
 
-    context 'when the feature is disabled' do
+    context 'when the packages registry is not available' do
       before do
-        stub_feature_flags(infrastructure_registry_page: false)
+        stub_config(packages: { enabled: false })
       end
 
       it_behaves_like 'returning response status', :not_found
@@ -34,9 +34,9 @@ RSpec.describe Projects::Packages::InfrastructureRegistryController do
 
     it_behaves_like 'returning response status', :ok
 
-    context 'when the feature is disabled' do
+    context 'when the packages registry is not available' do
       before do
-        stub_feature_flags(infrastructure_registry_page: false)
+        stub_config(packages: { enabled: false })
       end
 
       it_behaves_like 'returning response status', :not_found

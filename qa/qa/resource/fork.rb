@@ -14,11 +14,14 @@ module QA
           resource.add_name_uuid = false
           resource.name = name
           resource.path_with_namespace = "#{user.username}/#{name}"
+          resource.api_client = api_client
         end
       end
 
       attribute :upstream do
-        Repository::ProjectPush.fabricate!.project
+        Resource::Project.fabricate_via_api! do |resource|
+          resource.initialize_with_readme = true
+        end
       end
 
       attribute :user do
@@ -30,17 +33,15 @@ module QA
         end
       end
 
+      delegate :path_with_namespace, to: :project
+
       def fabricate!
         populate(:upstream, :user)
 
-        namespace_path ||= user.name
+        namespace_path ||= user.username
 
         # Sign out as admin and sign is as the fork user
-        Page::Main::Menu.perform(&:sign_out)
-        Runtime::Browser.visit(:gitlab, Page::Main::Login)
-        Page::Main::Login.perform do |login|
-          login.sign_in_using_credentials(user: user)
-        end
+        Flow::Login.sign_in(as: user)
 
         upstream.visit!
 
@@ -60,13 +61,26 @@ module QA
       def fabricate_via_api!
         populate(:upstream, :user)
 
-        @api_client = Runtime::API::Client.new(:gitlab, is_new_session: false, user: user)
-
         Runtime::Logger.debug("Forking project #{upstream.name} to namespace #{user.username}...")
         super
         wait_until_forked
 
         populate(:project)
+      end
+
+      def remove_via_api!
+        project.remove_via_api!
+        upstream.remove_via_api!
+        user.remove_via_api! unless Specs::Helpers::ContextSelector.dot_com?
+      end
+
+      # Public api client method
+      # By default resources have api_client private. Fork requires operating with 2 users, so it needs to be public
+      # to correctly fabricate mr from fork
+      #
+      # @return [Runtime::API::Client]
+      def api_client
+        @api_client ||= Runtime::API::Client.new(:gitlab, is_new_session: false, user: user)
       end
 
       def api_get_path
@@ -88,7 +102,7 @@ module QA
       def wait_until_forked
         Runtime::Logger.debug("Waiting for the fork process to complete...")
         forked = wait_until do
-          project.import_status == "finished"
+          project.reload!.import_status == "finished"
         end
 
         raise "Timed out while waiting for the fork process to complete." unless forked

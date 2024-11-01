@@ -1,32 +1,63 @@
 # frozen_string_literal: true
 
 require './spec/support/sidekiq_middleware'
+require 'active_support/testing/time_helpers'
+require './spec/support/helpers/cycle_analytics_helpers'
+require './ee/db/seeds/shared/dora_metrics' if Gitlab.ee?
+require './db/fixtures/development/03_project'
+
+# Usage:
+#
+# Simple invocation always creates a new project:
+#
+# FILTER=customizable_cycle_analytics SEED_CUSTOMIZABLE_CYCLE_ANALYTICS=1 bundle exec rake db:seed_fu
+#
+# Run for an existing project
+#
+# FILTER=customizable_cycle_analytics SEED_CUSTOMIZABLE_CYCLE_ANALYTICS=1 'VSA_SEED_PROJECT_ID'= 13 bundle exec rake db:seed_fu
 
 class Gitlab::Seeder::CustomizableCycleAnalytics
+  include ActiveSupport::Testing::TimeHelpers
+  include CycleAnalyticsHelpers
+
   attr_reader :project, :group, :user
 
-  ONE_WEEK_IN_HOURS = 168
-  ISSUE_COUNT = 15
+  DAYS_BACK = 20
+  ISSUE_COUNT = 25
   MERGE_REQUEST_COUNT = 10
+  GROUP_LABEL_COUNT = 10
 
   def initialize(project)
-    @project = project
-    @group = project.group.root_ancestor
     @user = User.admins.first
+    @project = project || create_vsm_project!
+    @group = @project.group.root_ancestor
   end
 
   def seed!
+    puts 'Seed aborted. Project does not belong to a group.' unless project.group
+    puts 'Seed aborted. Project does not have a repository.' unless project.repository_exists?
+
     Sidekiq::Worker.skipping_transaction_check do
       Sidekiq::Testing.inline! do
+        create_developers!
         create_stages!
 
+        seed_group_labels!
         seed_issue_based_stages!
         seed_issue_label_based_stages!
 
-        seed_merge_request_based_stages!
-
-        puts "."
+        if Gitlab.ee?
+          travel_back
+          create_value_stream_aggregation(project.group)
+          Gitlab::Seeder::DoraMetrics.new(project: project).execute
+        end
       end
+
+      seed_merge_request_based_stages!
+
+      puts "."
+      puts "Successfully seeded '#{group.full_path}' group for Custom Value Stream Management!"
+      puts "URL: #{Rails.application.routes.url_helpers.group_url(group)}"
     end
   end
 
@@ -77,73 +108,77 @@ class Gitlab::Seeder::CustomizableCycleAnalytics
       }
     ]
 
-    stages_params.each do |params|
-      next if ::Analytics::CycleAnalytics::GroupStage.where(group: group).find_by(name: params[:name])
+    [project.project_namespace.reset, project.group].each do |parent|
+      value_stream = create_custom_value_stream_for!(parent)
 
-      ::Analytics::CycleAnalytics::Stages::CreateService.new(parent: group, current_user: user, params: params).execute
+      stages_params.each do |params|
+        next if ::Analytics::CycleAnalytics::Stage.where(namespace: parent).find_by(name: params[:name])
+
+        ::Analytics::CycleAnalytics::Stage.create!(params.merge(namespace: parent, value_stream: value_stream))
+      end
+    end
+  end
+
+  def seed_group_labels!
+    GROUP_LABEL_COUNT.times do
+      label_title = FFaker::Product.brand
+      label_color = ::Gitlab::Color.color_for(label_title).to_s
+
+      Labels::CreateService
+        .new(title: label_title, color: label_color)
+        .execute(group: @group)
     end
   end
 
   def seed_issue_based_stages!
-    # issue created - issue closed
-    issues.pop(5).each do |issue|
-      Timecop.travel random_duration_in_hours.hours.ago
-      issue.update!(created_at: Time.now)
+    issues.each do |issue|
+      created_at = get_date_after(DAYS_BACK.days.ago)
+      issue.update!(created_at: created_at)
+    end
 
-      Timecop.travel random_duration_in_hours.hours.from_now
+    # issues closed
+    issues.pop(3).each do |issue|
+      travel_to(get_date_after(issue.created_at))
       issue.close!
     end
 
-    # issue created - issue first mentioned in commit
-    issues.pop(5).each do |issue|
-      Timecop.travel random_duration_in_hours.hours.ago
-      issue.update!(created_at: Time.now)
-
-      Timecop.travel random_duration_in_hours.hours.from_now
+    # issue first mentioned in commit and closed
+    issues.pop(8).each do |issue|
+      travel_to(get_date_after(issue.created_at))
       issue.metrics.update!(first_mentioned_in_commit_at: Time.now)
+      travel_to(get_date_after(issue.metrics.first_mentioned_in_commit_at))
+      issue.close!
     end
   end
 
   def seed_issue_label_based_stages!
-    issues.pop(5).each do |issue|
-      Timecop.travel(issue.created_at + random_duration_in_hours.hours)
+    issues.pop(7).each do |issue|
+      travel_to(get_date_after(issue.created_at))
       Issues::UpdateService.new(
-        project: project,
+        container: project,
         current_user: user,
-        params: { label_ids: [in_dev_label.id] },
-        spam_params: nil
+        params: { label_ids: [in_dev_label.id] }
       ).execute(issue)
 
-      Timecop.travel(random_duration_in_hours.hours.from_now)
+      travel_to(get_date_after(issue.updated_at))
       Issues::UpdateService.new(
-        project: project,
+        container: project,
         current_user: user,
-        params: { label_ids: [in_review_label.id] },
-        spam_params: nil
+        params: { label_ids: [in_review_label.id] }
       ).execute(issue)
     end
   end
 
   def seed_merge_request_based_stages!
+    # Closed MRs
     merge_requests.pop(5).each do |mr|
-      Timecop.travel random_duration_in_hours.hours.ago
-      mr.update!(created_at: Time.now)
+      travel_to(get_date_after(mr.created_at))
+      MergeRequests::CloseService.new(project: project, current_user: user).execute(mr)
 
-      Timecop.travel random_duration_in_hours.hours.from_now
-      mr.close!
-    end
-
-    merge_requests.pop(5).each do |mr|
-      Timecop.travel random_duration_in_hours.hours.ago
-      mr.update!(created_at: Time.now)
-
-      Timecop.travel random_duration_in_hours.hours.from_now
+      travel_to(get_date_after(mr.created_at))
       mr.metrics.update!(merged_at: Time.now)
+      MergeRequestsClosingIssues.create!(issue: project.issues.sample, merge_request: mr)
     end
-  end
-
-  def random_duration_in_hours
-    rand(ONE_WEEK_IN_HOURS)
   end
 
   def issues
@@ -155,45 +190,108 @@ class Gitlab::Seeder::CustomizableCycleAnalytics
         assignees: [project.team.users.sample]
       }
 
-      Issues::CreateService.new(project: @project, current_user: project.team.users.sample, params: issue_params, spam_params: nil).execute
+      issue =
+        Issue.create!(project: @project, **issue_params, author: project.team.users.sample)
+
+      # Required because seeds run in a transaction and these are now
+      # created in an `after_commit` hook.
+      Issue::Metrics.record!(issue)
+
+      issue
     end
   end
 
   def merge_requests
-    @merge_requests ||= Array.new(MERGE_REQUEST_COUNT).map do |i|
-      opts = {
-        title: 'Customized Value Stream Analytics merge_request',
-        description: "some description",
-        source_branch: "#{FFaker::Lorem.word}-#{i}-#{SecureRandom.hex(5)}",
-        target_branch: 'master'
-      }
+    @merge_requests ||= begin
+      MERGE_REQUEST_COUNT.times do |i|
+        merge_request = FactoryBot.create(
+          :merge_request,
+          target_project: project,
+          source_project: project,
+          source_branch: "#{i}-feature-branch",
+          target_branch: 'master',
+          author: project.team.users.sample,
+          created_at: get_date_after(DAYS_BACK.days.ago)
+        )
 
-      begin
-        developer = project.team.developers.sample
-        MergeRequests::CreateService.new(project: project, current_user: developer, params: opts).execute
-      rescue Gitlab::Access::AccessDeniedError
-        nil
+        # Required because seeds run in a transaction and these are now
+        # created in an `after_commit` hook.
+        merge_request.ensure_metrics!
       end
-    end.compact
+
+      project.merge_requests.to_a
+    end
+  end
+
+  def create_vsm_project!
+    group = Group.new(
+      name: "Value Stream Management Group #{suffix}",
+      path: "vsmg-#{suffix}"
+    )
+    group.description = FFaker::Lorem.sentence
+    group.save!
+    group.add_owner(user)
+    group.create_namespace_settings
+
+    # Manually update group traversal_ids to allow policy authorizations to work
+    # before transaction is commited.
+    group.update!(traversal_ids: [group.id])
+
+    Gitlab::Seeder::Projects.create_real_project!(project_path: "vsmp-#{suffix}", group_path: group.path)
+
+    group.projects.last
+  end
+
+  def create_custom_value_stream_for!(parent)
+    Analytics::CycleAnalytics::ValueStream.create!(
+      name: "vs #{suffix}",
+      namespace: parent
+    )
+  end
+
+  def create_developers!
+    5.times do |i|
+      developer =
+        ::User.create!(
+          username: "vsm-user-#{i}-#{suffix}",
+          name: "VSM User#{i}",
+          email: "vsm-user-#{i}@#{suffix}.com",
+          confirmed_at: DateTime.now,
+          password: ::User.random_password
+        ) do |user|
+          user.assign_personal_namespace(Organizations::Organization.default_organization)
+        end
+
+      project.group&.add_developer(developer)
+      project.add_developer(developer)
+    end
+
+    project.group&.add_developer(user)
+
+    AuthorizedProjectUpdate::ProjectRecalculateService.new(project).execute
+  end
+
+  def suffix
+    @suffix ||= Time.now.to_i
+  end
+
+  def get_date_after(created_at)
+    travel_back
+
+    random_date = [*created_at.to_i..Time.now.to_i].sample
+
+    Time.at(random_date)
   end
 end
 
 Gitlab::Seeder.quiet do
   flag = 'SEED_CUSTOMIZABLE_CYCLE_ANALYTICS'
+  project_id = ENV['VSA_SEED_PROJECT_ID']
+  project = Project.find(project_id) if project_id
 
   if ENV[flag]
-    Project.find_each do |project|
-      next unless project.group
-      # This seed naively assumes that every project has a repository, and every
-      # repository has a `master` branch, which may be the case for a pristine
-      # GDK seed, but is almost never true for a GDK that's actually had
-      # development performed on it.
-      next unless project.repository_exists?
-      next unless project.repository.commit('master')
-
-      seeder = Gitlab::Seeder::CustomizableCycleAnalytics.new(project)
-      seeder.seed!
-    end
+    seeder = Gitlab::Seeder::CustomizableCycleAnalytics.new(project)
+    seeder.seed!
   else
     puts "Skipped. Use the `#{flag}` environment variable to enable."
   end

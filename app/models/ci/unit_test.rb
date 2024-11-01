@@ -1,9 +1,7 @@
 # frozen_string_literal: true
 
 module Ci
-  class UnitTest < ApplicationRecord
-    extend Gitlab::Ci::Model
-
+  class UnitTest < Ci::ApplicationRecord
     MAX_NAME_SIZE = 255
     MAX_SUITE_NAME_SIZE = 255
 
@@ -13,7 +11,7 @@ module Ci
 
     belongs_to :project
 
-    scope :by_project_and_keys, -> (project, keys) { where(project_id: project.id, key_hash: keys) }
+    scope :by_project_and_keys, ->(project, keys) { where(project_id: project.id, key_hash: keys) }
     scope :deletable, -> { where('NOT EXISTS (?)', Ci::UnitTestFailure.select(1).where("#{Ci::UnitTestFailure.table_name}.unit_test_id = #{table_name}.id")) }
 
     class << self

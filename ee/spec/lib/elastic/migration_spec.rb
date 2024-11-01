@@ -14,7 +14,7 @@ RSpec.describe Elastic::Migration, :elastic do
     end
   end
 
-  let(:version) { 20201105181100 }
+  let(:version) { 20230209195404 }
   let(:migration) { migration_class.new(version) }
   let(:bare_migration) { described_class.new(version) }
 
@@ -24,7 +24,7 @@ RSpec.describe Elastic::Migration, :elastic do
 
   describe '#migrate' do
     it 'executes method' do
-      expect(logger).to receive(:info).with(/number_of_nodes/)
+      expect(logger).to receive(:info).with(a_hash_including('message' => /number_of_nodes/))
       expect { migration.migrate }.not_to raise_error
     end
 

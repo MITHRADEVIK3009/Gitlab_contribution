@@ -1,47 +1,58 @@
 <script>
+import produce from 'immer';
+import { debounce } from 'lodash';
 import {
   GlAvatar,
   GlAvatarLabeled,
+  GlButton,
+  GlCollapsibleListbox,
   GlIcon,
   GlFormGroup,
   GlFormRadio,
   GlFormRadioGroup,
   GlTooltipDirective as GlTooltip,
 } from '@gitlab/ui';
-import { mapActions, mapGetters, mapState } from 'vuex';
 import BoardAddNewColumnForm from '~/boards/components/board_add_new_column_form.vue';
-import { ListType } from '~/boards/constants';
-import boardsStore from '~/boards/stores/boards_store';
-import { getIdFromGraphQLId } from '~/graphql_shared/utils';
+import { ListType, createListMutations, listsQuery, BoardType } from 'ee_else_ce/boards/constants';
 import { isScopedLabel } from '~/lib/utils/common_utils';
-import { __ } from '~/locale';
+import { DEFAULT_DEBOUNCE_AND_THROTTLE_MS } from '~/lib/utils/constants';
+import { __, s__ } from '~/locale';
+import {
+  groupOptionsByIterationCadences,
+  groupByIterationCadences,
+  getIterationPeriod,
+} from 'ee/iterations/utils';
+import IterationTitle from 'ee/iterations/components/iteration_title.vue';
+import boardLabelsQuery from '~/boards/graphql/board_labels.query.graphql';
+import groupBoardMilestonesQuery from '~/boards/graphql/group_board_milestones.query.graphql';
+import projectBoardMilestonesQuery from '~/boards/graphql/project_board_milestones.query.graphql';
+import { setError } from '~/boards/graphql/cache_updates';
+import { getListByTypeId } from '~/boards/boards_util';
+import usersAutocompleteQuery from '~/graphql_shared/queries/users_autocomplete.query.graphql';
+import searchIterationQuery from 'ee/issues/list/queries/search_iterations.query.graphql';
 
 export const listTypeInfo = {
   [ListType.label]: {
     listPropertyName: 'labels',
-    loadingPropertyName: 'labelsLoading',
-    fetchMethodName: 'fetchLabels',
+    loadingPropertyName: 'isLabelsLoading',
     noneSelected: __('Select a label'),
     searchPlaceholder: __('Search labels'),
   },
   [ListType.assignee]: {
     listPropertyName: 'assignees',
-    loadingPropertyName: 'assigneesLoading',
-    fetchMethodName: 'fetchAssignees',
+    loadingPropertyName: 'isAssigneesLoading',
     noneSelected: __('Select an assignee'),
     searchPlaceholder: __('Search assignees'),
   },
   [ListType.milestone]: {
     listPropertyName: 'milestones',
-    loadingPropertyName: 'milestonesLoading',
-    fetchMethodName: 'fetchMilestones',
+    loadingPropertyName: 'isMilestonesLoading',
     noneSelected: __('Select a milestone'),
     searchPlaceholder: __('Search milestones'),
   },
   [ListType.iteration]: {
     listPropertyName: 'iterations',
-    loadingPropertyName: 'iterationsLoading',
-    fetchMethodName: 'fetchIterations',
+    loadingPropertyName: 'isIterationsLoading',
     noneSelected: __('Select an iteration'),
     searchPlaceholder: __('Search iterations'),
   },
@@ -50,15 +61,19 @@ export const listTypeInfo = {
 export default {
   i18n: {
     value: __('Value'),
+    noResults: __('No matching results'),
   },
   components: {
     BoardAddNewColumnForm,
     GlAvatar,
     GlAvatarLabeled,
+    GlButton,
+    GlCollapsibleListbox,
     GlIcon,
     GlFormGroup,
     GlFormRadio,
     GlFormRadioGroup,
+    IterationTitle,
   },
   directives: {
     GlTooltip,
@@ -68,37 +83,173 @@ export default {
     'milestoneListsAvailable',
     'assigneeListsAvailable',
     'iterationListsAvailable',
+    'boardType',
+    'issuableType',
+    'fullPath',
+    'isEpicBoard',
   ],
+  props: {
+    boardId: {
+      type: String,
+      required: true,
+    },
+    listQueryVariables: {
+      type: Object,
+      required: true,
+    },
+    lists: {
+      type: Object,
+      required: true,
+    },
+    position: {
+      type: Number,
+      required: false,
+      default: null,
+    },
+  },
   data() {
     return {
       selectedId: null,
       selectedItem: null,
       columnType: ListType.label,
+      selectedIdValid: true,
+      labels: [],
+      milestones: [],
+      assignees: [],
+      iterations: [],
+      searchTerm: '',
     };
   },
+  apollo: {
+    labels: {
+      query: boardLabelsQuery,
+      variables() {
+        return {
+          ...this.baseVariables,
+          isGroup: this.boardType === BoardType.group,
+          isProject: this.boardType === BoardType.project,
+        };
+      },
+      skip() {
+        return this.columnType !== ListType.label;
+      },
+      update(data) {
+        return data[this.boardType].labels.nodes;
+      },
+      error(error) {
+        setError({
+          error,
+          message: s__('Boards|An error occurred while fetching labels. Please try again.'),
+        });
+      },
+    },
+    milestones: {
+      query() {
+        if (this.boardType === BoardType.project) {
+          return projectBoardMilestonesQuery;
+        }
+        return groupBoardMilestonesQuery;
+      },
+      variables() {
+        return this.baseVariables;
+      },
+      update(data) {
+        return data.workspace.milestones.nodes;
+      },
+      skip() {
+        return this.columnType !== ListType.milestone;
+      },
+      error(error) {
+        setError({
+          error,
+          message: s__('Boards|An error occurred while fetching milestones. Please try again.'),
+        });
+      },
+    },
+    assignees: {
+      query() {
+        return usersAutocompleteQuery;
+      },
+      variables() {
+        return {
+          fullPath: this.fullPath,
+          search: this.searchTerm,
+          isProject: this.boardType === BoardType.project,
+        };
+      },
+      update(data) {
+        return data[this.boardType]?.autocompleteUsers;
+      },
+      skip() {
+        return this.columnType !== ListType.assignee;
+      },
+      error(error) {
+        setError({
+          error,
+          message: s__('Boards|An error occurred while fetching users. Please try again.'),
+        });
+      },
+    },
+    iterations: {
+      query: searchIterationQuery,
+      variables() {
+        return {
+          ...this.baseVariables,
+          search: this.searchTerm,
+          isProject: this.boardType === BoardType.project,
+        };
+      },
+      update(data) {
+        return data[this.boardType].iterations.nodes;
+      },
+      skip() {
+        return this.columnType !== ListType.iteration;
+      },
+      error(error) {
+        setError({
+          error,
+          message: s__('Boards|An error occurred while fetching iterations. Please try again.'),
+        });
+      },
+    },
+  },
   computed: {
-    ...mapState([
-      'labels',
-      'labelsLoading',
-      'milestones',
-      'milestonesLoading',
-      'iterations',
-      'iterationsLoading',
-      'assignees',
-      'assigneesLoading',
-    ]),
-    ...mapGetters(['getListByTypeId', 'shouldUseGraphQL', 'isEpicBoard']),
-
+    isLabelsLoading() {
+      return this.$apollo.queries.labels.loading;
+    },
+    isMilestonesLoading() {
+      return this.$apollo.queries.milestones.loading;
+    },
+    isAssigneesLoading() {
+      return this.$apollo.queries.assignees.loading;
+    },
+    isIterationsLoading() {
+      return this.$apollo.queries.iterations.loading;
+    },
+    baseVariables() {
+      return {
+        fullPath: this.fullPath,
+        searchTerm: this.searchTerm,
+      };
+    },
     info() {
       return listTypeInfo[this.columnType] || {};
     },
 
-    items() {
-      return this[this.info.listPropertyName] || [];
+    iterationCadences() {
+      return groupByIterationCadences(this.items);
     },
 
-    hasItems() {
-      return this.items.length > 0;
+    items() {
+      return (this[this.info.listPropertyName] || []).map((i) => ({
+        ...i,
+        text: i.title,
+        value: i.id,
+      }));
+    },
+
+    listboxItems() {
+      return this.iterationTypeSelected ? groupOptionsByIterationCadences(this.items) : this.items;
     },
 
     labelTypeSelected() {
@@ -131,17 +282,7 @@ export default {
       if (!this.columnType || !this.selectedId) {
         return false;
       }
-
-      if (this.shouldUseGraphQL || this.isEpicBoard) {
-        const key = `${this.columnType}Id`;
-        return this.getListByTypeId({
-          [key]: this.selectedId,
-        });
-      }
-
-      return boardsStore.state.lists.find(
-        (list) => list[this.columnType]?.id === getIdFromGraphQLId(this.selectedId),
-      );
+      return getListByTypeId(this.lists, this.columnType, this.selectedId);
     },
 
     loading() {
@@ -174,83 +315,89 @@ export default {
       return !this.isEpicBoard && this.columnTypes.length > 1;
     },
   },
-  created() {
-    this.filterItems();
-  },
-  methods: {
-    ...mapActions([
-      'createList',
-      'fetchLabels',
-      'highlightList',
-      'setAddColumnFormVisibility',
-      'fetchAssignees',
-      'fetchIterations',
-      'fetchMilestones',
-    ]),
-    highlight(listId) {
-      if (this.shouldUseGraphQL || this.isEpicBoard) {
-        this.highlightList(listId);
-      } else {
-        const list = boardsStore.state.lists.find(({ id }) => id === listId);
-        list.highlighted = true;
-        setTimeout(() => {
-          list.highlighted = false;
-        }, 2000);
+  watch: {
+    selectedId(val) {
+      if (val) {
+        this.selectedIdValid = true;
       }
     },
-    addList() {
+  },
+  methods: {
+    async createList({ backlog, labelId, milestoneId, assigneeId, iterationId, position }) {
+      try {
+        await this.$apollo.mutate({
+          mutation: createListMutations[this.issuableType].mutation,
+          variables: {
+            labelId,
+            backlog,
+            milestoneId,
+            assigneeId,
+            iterationId,
+            boardId: this.boardId,
+            position,
+          },
+          update: (
+            store,
+            {
+              data: {
+                boardListCreate: { list },
+              },
+            },
+          ) => {
+            const sourceData = store.readQuery({
+              query: listsQuery[this.issuableType].query,
+              variables: this.listQueryVariables,
+            });
+            const data = produce(sourceData, (draft) => {
+              const lists = draft[this.boardType].board.lists.nodes;
+              if (position === null) {
+                lists.push({ ...list, position: lists.length });
+              } else {
+                const updatedLists = lists.map((l) => {
+                  if (l.position >= position) {
+                    return { ...l, position: l.position + 1 };
+                  }
+                  return l;
+                });
+                updatedLists.splice(position, 0, list);
+                draft[this.boardType].board.lists.nodes = updatedLists;
+              }
+            });
+            store.writeQuery({
+              query: listsQuery[this.issuableType].query,
+              variables: this.listQueryVariables,
+              data,
+            });
+            this.$emit('highlight-list', list.id);
+          },
+        });
+      } catch (error) {
+        setError({
+          error,
+          message: s__('Boards|An error occurred while creating the list. Please try again.'),
+        });
+      }
+    },
+    async addList() {
       if (!this.selectedItem) {
+        this.selectedIdValid = false;
         return;
       }
-
-      this.setAddColumnFormVisibility(false);
 
       if (this.columnForSelected) {
         const listId = this.columnForSelected.id;
-        this.highlight(listId);
+        this.$emit('highlight-list', listId);
         return;
       }
 
-      if (this.shouldUseGraphQL || this.isEpicBoard) {
-        // eslint-disable-next-line @gitlab/require-i18n-strings
-        this.createList({ [`${this.columnType}Id`]: this.selectedId });
-      } else {
-        const { length } = boardsStore.state.lists;
-        const position = this.hideClosed ? length - 1 : length - 2;
-        const listObj = {
-          // eslint-disable-next-line @gitlab/require-i18n-strings
-          [`${this.columnType}Id`]: getIdFromGraphQLId(this.selectedId),
-          title: this.selectedItem.title,
-          position,
-          list_type: this.columnType,
-        };
-
-        if (this.labelTypeSelected) {
-          listObj.label = this.selectedItem;
-        } else if (this.milestoneTypeSelected) {
-          listObj.milestone = {
-            ...this.selectedItem,
-            id: getIdFromGraphQLId(this.selectedItem.id),
-          };
-        } else if (this.iterationTypeSelected) {
-          listObj.iteration = {
-            ...this.selectedItem,
-            id: getIdFromGraphQLId(this.selectedItem.id),
-          };
-        } else if (this.assigneeTypeSelected) {
-          listObj.assignee = {
-            ...this.selectedItem,
-            id: getIdFromGraphQLId(this.selectedItem.id),
-          };
-        }
-
-        boardsStore.new(listObj);
-      }
+      // eslint-disable-next-line @gitlab/require-i18n-strings
+      await this.createList({ [`${this.columnType}Id`]: this.selectedId, position: this.position });
+      this.$emit('setAddColumnFormVisibility', false);
     },
 
-    filterItems(searchTerm) {
-      this[this.info.fetchMethodName](searchTerm);
-    },
+    onSearch: debounce(function debouncedSearch(searchTerm) {
+      this.searchTerm = searchTerm;
+    }, DEFAULT_DEBOUNCE_AND_THROTTLE_MS),
 
     showScopedLabels(label) {
       return this.scopedLabelsAvailable && isScopedLabel(label);
@@ -260,10 +407,11 @@ export default {
       this.columnType = type;
       this.selectedId = null;
       this.setSelectedItem(null);
-      this.filterItems();
     },
 
     setSelectedItem(selectedId) {
+      this.selectedId = selectedId;
+
       const item = this.items.find(({ id }) => id === selectedId);
       if (!selectedId || !item) {
         this.selectedItem = null;
@@ -271,25 +419,29 @@ export default {
         this.selectedItem = { ...item };
       }
     },
+    onHide() {
+      this.searchValue = '';
+      this.$emit('filter-items', '');
+      this.$emit('hide');
+    },
+
+    getIterationPeriod,
   },
 };
 </script>
 
 <template>
   <board-add-new-column-form
-    :loading="loading"
-    :none-selected="info.noneSelected"
     :search-label="searchLabel"
-    :search-placeholder="info.searchPlaceholder"
-    :selected-id="selectedId"
-    @filter-items="filterItems"
+    :selected-id-valid="selectedIdValid"
     @add-list="addList"
+    @setAddColumnFormVisibility="$emit('setAddColumnFormVisibility', $event)"
   >
     <template #select-list-type>
       <gl-form-group
         v-if="showListTypeSelector"
         :description="$options.i18n.scopeDescription"
-        class="gl-px-5 gl-py-0 gl-mb-3"
+        class="gl-mb-3 gl-px-5 gl-py-0"
         label-for="list-type"
       >
         <gl-form-radio-group v-model="columnType">
@@ -297,7 +449,7 @@ export default {
             v-for="{ text, value } in columnTypes"
             :key="value"
             :value="value"
-            class="gl-mb-0 gl-align-self-center"
+            class="gl-mb-0 gl-self-center"
             @change="setColumnType"
           >
             {{ text }}
@@ -306,73 +458,96 @@ export default {
       </gl-form-group>
     </template>
 
-    <template #selected>
-      <template v-if="hasLabelSelection">
-        <span
-          class="dropdown-label-box gl-top-0 gl-flex-shrink-0"
-          :style="{
-            backgroundColor: selectedItem.color,
-          }"
-        ></span>
-        <div class="gl-text-truncate">{{ selectedItem.title }}</div>
-      </template>
-
-      <template v-else-if="hasMilestoneSelection">
-        <gl-icon class="gl-flex-shrink-0" name="clock" />
-        <span class="gl-text-truncate">{{ selectedItem.title }}</span>
-      </template>
-
-      <template v-else-if="hasIterationSelection">
-        <gl-icon class="gl-flex-shrink-0" name="iteration" />
-        <span class="gl-text-truncate">{{ selectedItem.title }}</span>
-      </template>
-
-      <template v-else-if="hasAssigneeSelection">
-        <gl-avatar class="gl-mr-2 gl-flex-shrink-0" :size="16" :src="selectedItem.avatarUrl" />
-        <div class="gl-text-truncate">
-          <b class="gl-mr-2">{{ selectedItem.name }}</b>
-          <span class="gl-text-gray-700">@{{ selectedItem.username }}</span>
-        </div>
-      </template>
-    </template>
-
-    <template v-if="hasItems" #items>
-      <gl-form-radio-group
-        v-model="selectedId"
-        class="gl-overflow-y-auto gl-px-5"
-        data-testid="selectItem"
-        @change="setSelectedItem"
+    <template #dropdown>
+      <gl-collapsible-listbox
+        class="gl-mb-3 gl-max-w-full"
+        :items="listboxItems"
+        searchable
+        :search-placeholder="info.searchPlaceholder"
+        :searching="loading"
+        :selected="selectedId"
+        :no-results-text="$options.i18n.noResults"
+        @select="setSelectedItem"
+        @search="onSearch"
+        @hidden="onHide"
       >
-        <label
-          v-for="item in items"
-          :key="item.id"
-          class="gl-display-flex gl-font-weight-normal gl-overflow-break-word gl-py-3 gl-mb-0"
-        >
-          <gl-form-radio
-            :value="item.id"
-            :class="assigneeTypeSelected ? 'gl-align-self-center' : ''"
-          />
-          <span
-            v-if="labelTypeSelected"
-            class="dropdown-label-box gl-top-0 gl-flex-shrink-0"
-            :style="{
-              backgroundColor: item.color,
-            }"
-          ></span>
+        <template #toggle>
+          <gl-button
+            class="gl-flex gl-max-w-full gl-items-center gl-truncate"
+            :class="{ '!gl-shadow-inner-1-red-400': !selectedIdValid }"
+            button-text-classes="gl-flex"
+          >
+            <template v-if="hasLabelSelection">
+              <span
+                class="dropdown-label-box gl-top-0 gl-shrink-0"
+                :style="{
+                  backgroundColor: selectedItem.color,
+                }"
+              ></span>
+              <div class="gl-truncate">{{ selectedItem.title }}</div>
+            </template>
 
-          <gl-avatar-labeled
-            v-if="assigneeTypeSelected"
-            class="gl-display-flex gl-align-items-center"
-            :size="32"
-            :label="item.name"
-            :sub-label="`@${item.username}`"
-            :src="item.avatarUrl"
-          />
-          <span v-else>{{ item.title }}</span>
-        </label>
-      </gl-form-radio-group>
+            <template v-else-if="hasMilestoneSelection">
+              <gl-icon class="gl-shrink-0" name="milestone" />
+              <span class="gl-truncate">{{ selectedItem.title }}</span>
+            </template>
 
-      <div class="dropdown-content-faded-mask gl-fixed gl-bottom-0 gl-w-full"></div>
+            <template v-else-if="hasIterationSelection">
+              <gl-icon class="gl-shrink-0" name="iteration" />
+              <span class="gl-truncate">{{
+                selectedItem.title || getIterationPeriod(selectedItem, null, true)
+              }}</span>
+            </template>
+
+            <template v-else-if="hasAssigneeSelection">
+              <gl-avatar class="gl-mr-2 gl-shrink-0" :size="16" :src="selectedItem.avatarUrl" />
+              <div class="gl-truncate">
+                <b class="gl-mr-2">{{ selectedItem.name }}</b>
+                <span class="gl-text-gray-700">@{{ selectedItem.username }}</span>
+              </div>
+            </template>
+
+            <template v-else>{{ info.noneSelected }}</template>
+            <gl-icon class="dropdown-chevron gl-ml-2" name="chevron-down" />
+          </gl-button>
+        </template>
+
+        <template #group-label="{ group }">
+          {{ group.text }}
+        </template>
+
+        <template #list-item="{ item }">
+          <label class="gl-mb-0 gl-flex gl-hyphens-auto gl-break-words gl-font-normal">
+            <span
+              v-if="labelTypeSelected"
+              class="dropdown-label-box gl-top-0 gl-shrink-0"
+              :style="{
+                backgroundColor: item.color,
+              }"
+            ></span>
+
+            <gl-avatar-labeled
+              v-if="assigneeTypeSelected"
+              class="gl-flex gl-items-center"
+              :size="32"
+              :label="item.name"
+              :sub-label="`@${item.username}`"
+              :src="item.avatarUrl"
+            />
+            <div
+              v-else-if="iterationTypeSelected"
+              class="gl-inline-block"
+              data-testid="new-column-iteration-item"
+            >
+              {{ item.text }}
+              <iteration-title v-if="item.title" :title="item.title" />
+            </div>
+            <div v-else class="gl-inline-block">
+              {{ item.text }}
+            </div>
+          </label>
+        </template>
+      </gl-collapsible-listbox>
     </template>
   </board-add-new-column-form>
 </template>

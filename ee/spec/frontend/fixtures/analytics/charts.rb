@@ -8,14 +8,6 @@ RSpec.describe 'Analytics (JavaScript fixtures)', :sidekiq_inline do
   let_it_be(:project) { create(:project, :repository, namespace: group) }
   let_it_be(:user) { create(:user, :admin) }
 
-  around do |example|
-    freeze_time { example.run }
-  end
-
-  before(:all) do
-    clean_frontend_fixtures('analytics/charts/')
-  end
-
   describe Groups::Analytics::TasksByTypeController, type: :controller do
     render_views
 
@@ -28,7 +20,7 @@ RSpec.describe 'Analytics (JavaScript fixtures)', :sidekiq_inline do
         create(:labeled_issue, created_at: i.days.ago, project: create(:project, group: group), labels: [labels[2]])
       end
 
-      stub_licensed_features(type_of_work_analytics: true)
+      stub_licensed_features(type_of_work_analytics: true, cycle_analytics_for_groups: true)
 
       group.add_maintainer(user)
 
@@ -36,7 +28,12 @@ RSpec.describe 'Analytics (JavaScript fixtures)', :sidekiq_inline do
     end
 
     it 'analytics/charts/type_of_work/tasks_by_type.json' do
-      params = { group_id: group.full_path, label_ids: labels.map(&:id), created_after: 10.days.ago, subject: 'Issue' }
+      params = {
+        group_id: group.full_path,
+        label_names: labels.map(&:name),
+        created_after: 10.days.ago,
+        subject: 'Issue'
+      }
 
       get(:show, params: params, format: :json)
 

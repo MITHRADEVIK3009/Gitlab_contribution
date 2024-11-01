@@ -1,7 +1,6 @@
 <script>
-import { GlResizeObserverDirective } from '@gitlab/ui';
 import { GlColumnChart } from '@gitlab/ui/dist/charts';
-import { getSvgIconPathContent } from '~/lib/utils/icon_utils';
+import { getDataZoomOption } from '~/analytics/shared/utils';
 import { truncateWidth } from '~/lib/utils/text_utility';
 
 import {
@@ -14,9 +13,6 @@ import {
 export default {
   components: {
     GlColumnChart,
-  },
-  directives: {
-    GlResizeObserverDirective,
   },
   props: {
     chartData: {
@@ -38,18 +34,25 @@ export default {
     return {
       width: 0,
       height: CHART_HEIGHT,
-      svgs: {},
     };
   },
   computed: {
-    dataZoomConfig() {
-      const handleIcon = this.svgs['scroll-handle'];
+    dataZoomOption() {
+      const dataZoom = [
+        {
+          type: 'slider',
+          bottom: 10,
+          start: 0,
+        },
+      ];
 
-      return handleIcon ? { handleIcon } : {};
+      return {
+        dataZoom: getDataZoomOption({ totalItems: this.chartData.length, dataZoom }),
+      };
     },
     chartOptions() {
       return {
-        dataZoom: [this.dataZoomConfig],
+        ...this.dataZoomOption,
         height: INNER_CHART_HEIGHT,
         xAxis: {
           axisLabel: {
@@ -68,46 +71,20 @@ export default {
       return [{ name: 'full', data: this.chartData }];
     },
   },
-  methods: {
-    setSvg(name) {
-      return getSvgIconPathContent(name)
-        .then((path) => {
-          if (path) {
-            this.$set(this.svgs, name, `path://${path}`);
-          }
-        })
-        .catch((e) => {
-          // eslint-disable-next-line no-console, @gitlab/require-i18n-strings
-          console.error('SVG could not be rendered correctly: ', e);
-        });
-    },
-    onResize() {
-      const { columnChart } = this.$refs;
-      if (!columnChart) return;
-      const { width } = columnChart.$el.getBoundingClientRect();
-      this.width = width;
-    },
-    onChartCreated(columnChart) {
-      this.setSvg('scroll-handle');
-      columnChart.on('datazoom', this.updateAxisNamePadding);
-    },
-  },
 };
 </script>
 
 <template>
-  <div v-gl-resize-observer-directive="onResize">
-    <gl-column-chart
-      ref="columnChart"
-      v-bind="$attrs"
-      :width="width"
-      :height="height"
-      :bars="seriesData"
-      :x-axis-title="xAxisTitle"
-      :y-axis-title="yAxisTitle"
-      x-axis-type="category"
-      :option="chartOptions"
-      @created="onChartCreated"
-    />
-  </div>
+  <gl-column-chart
+    ref="columnChart"
+    v-bind="$attrs"
+    :width="width"
+    :height="height"
+    :bars="seriesData"
+    :responsive="true"
+    :x-axis-title="xAxisTitle"
+    :y-axis-title="yAxisTitle"
+    x-axis-type="category"
+    :option="chartOptions"
+  />
 </template>

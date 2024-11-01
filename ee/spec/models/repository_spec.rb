@@ -2,10 +2,9 @@
 
 require 'spec_helper'
 
-RSpec.describe Repository do
+RSpec.describe Repository, feature_category: :source_code_management do
   include RepoHelpers
   include ::EE::GeoHelpers
-  include GitHelpers
 
   before do
     stub_const('TestBlob', Struct.new(:path))
@@ -18,8 +17,7 @@ RSpec.describe Repository do
   let(:repository) { project.repository }
 
   def create_remote_branch(remote_name, branch_name, target)
-    rugged = rugged_repo(repository)
-    rugged.references.create("refs/remotes/#{remote_name}/#{branch_name}", target.id)
+    repository.write_ref("refs/remotes/#{remote_name}/#{branch_name}", target.id)
   end
 
   describe 'delegated methods' do
@@ -49,67 +47,28 @@ RSpec.describe Repository do
     end
   end
 
-  describe '#fetch_upstream' do
-    let(:url) { "http://example.com" }
+  describe '#after_create' do
+    context 'when repository is attached to a personal snippet' do
+      let(:repository) { create(:personal_snippet).repository }
 
-    context 'when :fetch_remote_params is enabled' do
-      it 'fetches the URL without creating a remote' do
-        expect(repository).not_to receive(:add_remote)
-        expect(repository)
-          .to receive(:fetch_remote)
-          .with(described_class::MIRROR_REMOTE, url: url, refmap: ['+refs/heads/*:refs/remotes/upstream/*'], ssh_auth: nil, forced: true, check_tags_changed: true)
-          .and_return(nil)
-
-        repository.fetch_upstream(url, forced: true, check_tags_changed: true)
-      end
-    end
-
-    context 'when :fetch_remote_params is disabled' do
-      before do
-        stub_feature_flags(fetch_remote_params: false)
-      end
-
-      it 'creates a remote and fetches it' do
-        expect(repository)
-          .to receive(:add_remote)
-          .with(described_class::MIRROR_REMOTE, url)
-          .and_return(nil)
-        expect(repository)
-          .to receive(:fetch_remote)
-          .with(described_class::MIRROR_REMOTE, ssh_auth: nil, forced: true, check_tags_changed: true)
-          .and_return(nil)
-
-        repository.fetch_upstream(url, forced: true, check_tags_changed: true)
+      it 'does not raise an error for onboarding considerations' do
+        expect { repository.after_create }.not_to raise_error
       end
     end
   end
 
-  describe '#with_config' do
-    let(:rugged) { rugged_repo(repository) }
-    let(:entries) do
-      {
-        'test.foo1' => 'hello',
-        'test.foo2' => 'world',
-        'http.http://gitlab-primary.geo/gitlab-qa-sandbox-group/qa-test-10-07-2018-07-22-41/geo-project-ac55ec2cd134afea.wiki.git.extraHeader' => 'Authorization: blabla'
-      }
-    end
+  describe '#fetch_upstream' do
+    let(:url) { "http://example.com" }
 
-    it 'sets config only during the block' do
-      keys_should_not_be_set
+    it 'fetches the URL without creating a remote' do
+      stub_feature_flags(lfs_sync_before_branch_updates: false)
 
-      repository.with_config(entries) do
-        entries.each do |key, value|
-          expect(rugged.config[key]).to eq(value)
-        end
-      end
+      expect(repository)
+        .to receive(:fetch_remote)
+        .with(url, refmap: ['+refs/heads/*:refs/remotes/upstream/*'], ssh_auth: nil, forced: true, check_tags_changed: true, check_repo_changed: false, lfs_sync_before_branch_updates: false)
+        .and_return(nil)
 
-      keys_should_not_be_set
-    end
-
-    def keys_should_not_be_set
-      entries.each do |key, value|
-        expect(rugged.config[key]).to be_blank
-      end
+      repository.fetch_upstream(url, forced: true, check_tags_changed: true)
     end
   end
 
@@ -161,6 +120,8 @@ RSpec.describe Repository do
 
   describe '#keep_around' do
     let(:sha) { sample_commit.id }
+    let(:event) { instance_double('Repositories::KeepAroundRefsCreatedEvent') }
+    let(:event_data) { { project_id: project.id } }
 
     context 'on a Geo primary' do
       before do
@@ -168,18 +129,38 @@ RSpec.describe Repository do
       end
 
       context 'when a single SHA is passed' do
-        it 'creates a RepositoryUpdatedEvent' do
-          expect do
-            repository.keep_around(sha)
-          end.to change { ::Geo::RepositoryUpdatedEvent.count }.by(1)
+        it 'publishes Repositories::KeepAroundRefsCreatedEvent' do
+          allow(Repositories::KeepAroundRefsCreatedEvent)
+            .to receive(:new)
+            .with(data: event_data)
+            .and_return(event)
+
+          expect(Gitlab::EventStore).to receive(:publish).with(event).once
+
+          repository.keep_around(sha, source: 'repository_spec')
+        end
+
+        it 'creates a Geo::Event', :sidekiq_inline do
+          expect { repository.keep_around(sha, source: 'repository_spec') }
+            .to change { ::Geo::Event.where(event_name: :updated).count }.by(1)
         end
       end
 
       context 'when multiple SHAs are passed' do
-        it 'creates exactly one RepositoryUpdatedEvent' do
-          expect do
-            repository.keep_around(sha, sample_big_commit.id)
-          end.to change { ::Geo::RepositoryUpdatedEvent.count }.by(1)
+        it 'publishes exactly one Repositories::KeepAroundRefsCreatedEvent' do
+          allow(Repositories::KeepAroundRefsCreatedEvent)
+            .to receive(:new)
+            .with(data: event_data)
+            .and_return(event)
+
+          expect(Gitlab::EventStore).to receive(:publish).with(event).once
+
+          repository.keep_around(sha, sample_big_commit.id, source: 'repository_spec')
+        end
+
+        it 'creates exactly one Geo::Event', :sidekiq_inline do
+          expect { repository.keep_around(sha, sample_big_commit.id, source: 'repository_spec') }
+            .to change { ::Geo::Event.where(event_name: :updated).count }.by(1)
         end
       end
     end
@@ -189,10 +170,37 @@ RSpec.describe Repository do
         stub_current_geo_node(secondary_node)
       end
 
-      it 'does not create a RepositoryUpdatedEvent' do
-        expect do
-          repository.keep_around(sha)
-        end.not_to change { ::Geo::RepositoryUpdatedEvent.count }
+      context 'when multiple SHAs are passed' do
+        it 'publishes a Repositories::KeepAroundRefsCreatedEvent' do
+          allow(Repositories::KeepAroundRefsCreatedEvent)
+            .to receive(:new)
+            .with(data: event_data)
+            .and_return(event)
+
+          expect(Gitlab::EventStore).to receive(:publish).with(event)
+
+          repository.keep_around(sha, sample_big_commit.id, source: 'repository_spec')
+        end
+
+        it 'does not create a Geo::Event', :sidekiq_inline do
+          expect { repository.keep_around(sha, source: 'repository_spec') }
+            .not_to change { ::Geo::Event.count }
+        end
+      end
+
+      context "when no SHA is passed" do
+        it 'does not publish a Repositories::KeepAroundRefsCreatedEvent' do
+          allow(Gitlab::EventStore).to receive(:publish)
+
+          expect(Gitlab::EventStore).not_to have_received(:publish).with(instance_of(Repositories::KeepAroundRefsCreatedEvent))
+
+          repository.keep_around(nil, source: 'repository_spec')
+        end
+
+        it 'does not create a Geo::Event', :sidekiq_inline do
+          expect { repository.keep_around(nil, source: 'repository_spec') }
+          .not_to change { ::Geo::Event.count }
+        end
       end
     end
   end
@@ -208,9 +216,9 @@ RSpec.describe Repository do
 
     it 'requests the CODOWNER blobs in batch in the correct order' do
       expect(repository).to receive(:blobs_at)
-                              .with([%w(master CODEOWNERS),
-                                     %w(master docs/CODEOWNERS),
-                                     %w(master .gitlab/CODEOWNERS)])
+                              .with([%w[master CODEOWNERS],
+                                     %w[master docs/CODEOWNERS],
+                                     %w[master .gitlab/CODEOWNERS]])
                               .and_call_original
 
       repository.code_owners_blob(ref: 'master')
@@ -218,18 +226,87 @@ RSpec.describe Repository do
   end
 
   describe '#after_change_head' do
-    it 'creates a RepositoryUpdatedEvent on a Geo primary' do
-      stub_current_geo_node(primary_node)
+    shared_examples_for 'a repository change head' do
+      it 'creates a geo event on a Geo primary' do
+        stub_current_geo_node(primary_node)
 
-      expect { repository.after_change_head }
-        .to change { ::Geo::RepositoryUpdatedEvent.count }.by(1)
+        event_params = {
+          event_name: 'updated',
+          replicable_name: replicable_name
+        }
+
+        expect { repository.after_change_head }
+          .to change { ::Geo::Event.where(event_params).count }.by(1)
+      end
+
+      it 'does not create a geo event on a Geo secondary' do
+        stub_current_geo_node(secondary_node)
+
+        expect { repository.after_change_head }
+          .not_to change { ::Geo::Event.count }
+      end
     end
 
-    it 'does not create a RepositoryUpdatedEvent on a Geo secondary' do
-      stub_current_geo_node(secondary_node)
+    context 'for a project repository' do
+      let(:repository) { project.repository }
+      let(:replicable_name) { 'project_repository' }
 
-      expect { repository.after_change_head }
-        .not_to change { ::Geo::RepositoryUpdatedEvent.count }
+      it_behaves_like 'a repository change head'
+    end
+
+    context 'for a project wiki repository' do
+      let(:repository) { project.wiki.repository }
+      let(:replicable_name) { 'project_wiki_repository' }
+
+      before do
+        project.create_wiki
+      end
+
+      it_behaves_like 'a repository change head'
+    end
+
+    context 'for a group wiki repository' do
+      let(:group_wiki) { create(:group_wiki) }
+      let(:repository) { group_wiki.repository }
+      let(:replicable_name) { 'group_wiki_repository' }
+
+      before do
+        group_wiki.create_wiki_repository
+      end
+
+      it_behaves_like 'a repository change head'
+    end
+
+    context 'for a design management repository' do
+      let(:design_management_repository) { create(:design_management_repository) }
+      let(:repository) { design_management_repository.repository }
+      let(:replicable_name) { 'design_management_repository' }
+
+      it_behaves_like 'a repository change head'
+    end
+
+    context 'for a project snippet repository' do
+      let(:project_snippet) { create(:project_snippet) }
+      let(:repository) { project_snippet.repository }
+      let(:replicable_name) { 'snippet_repository' }
+
+      before do
+        project_snippet.create_repository
+      end
+
+      it_behaves_like 'a repository change head'
+    end
+
+    context 'for a personal snippet repository' do
+      let(:personal_snippet) { create(:personal_snippet) }
+      let(:repository) { personal_snippet.repository }
+      let(:replicable_name) { 'snippet_repository' }
+
+      before do
+        personal_snippet.create_repository
+      end
+
+      it_behaves_like 'a repository change head'
     end
   end
 
@@ -272,7 +349,7 @@ RSpec.describe Repository do
     it 'updates the default branch when HEAD has changed' do
       stub_find_remote_root_ref(repository, ref: 'feature')
 
-      expect { repository.update_root_ref('origin', url, auth) }
+      expect { repository.update_root_ref(url, auth) }
         .to change { project.default_branch }
         .from('master')
         .to('feature')
@@ -283,7 +360,7 @@ RSpec.describe Repository do
 
       expect(repository).to receive(:change_head).with('master').and_call_original
 
-      repository.update_root_ref('origin', url, auth)
+      repository.update_root_ref(url, auth)
 
       expect(project.default_branch).to eq('master')
     end
@@ -291,23 +368,46 @@ RSpec.describe Repository do
     it 'does not update the default branch when HEAD does not exist' do
       stub_find_remote_root_ref(repository, ref: 'foo')
 
-      expect { repository.update_root_ref('origin', url, auth) }
+      expect { repository.update_root_ref(url, auth) }
         .not_to change { project.default_branch }
     end
 
     it 'does not raise error when repository does not exist' do
       allow(repository).to receive(:find_remote_root_ref)
-        .with('origin', url, auth)
+        .with(url, auth)
         .and_raise(Gitlab::Git::Repository::NoRepository)
 
-      expect { repository.update_root_ref('origin', url, auth) }.not_to raise_error
+      expect { repository.update_root_ref(url, auth) }.not_to raise_error
     end
 
     def stub_find_remote_root_ref(repository, ref:)
       allow(repository)
         .to receive(:find_remote_root_ref)
-        .with('origin', url, auth)
+        .with(url, auth)
         .and_return(ref)
+    end
+  end
+
+  describe '.group' do
+    let_it_be(:group) { create(:group, :wiki_repo) }
+    let_it_be(:project_within_group) { create(:project, :repository, group: group) }
+    let_it_be(:project_not_within_group) { create(:project, :repository) }
+    let(:repository_of_group_wiki) { group.wiki.repository }
+    let(:repository_of_project_wiki) { project_not_within_group.wiki.repository }
+    let(:repository_of_project_within_group) { project_within_group.repository }
+    let(:repository_of_project_not_within_group) { project_not_within_group.repository }
+
+    using RSpec::Parameterized::TableSyntax
+
+    where(:repository, :expected_value) do
+      ref(:repository_of_group_wiki)                | ref(:group)
+      ref(:repository_of_project_wiki)              | nil
+      ref(:repository_of_project_within_group)      | ref(:group)
+      ref(:repository_of_project_not_within_group)  | nil
+    end
+
+    with_them do
+      it { expect(repository.group).to eq(expected_value) }
     end
   end
 end

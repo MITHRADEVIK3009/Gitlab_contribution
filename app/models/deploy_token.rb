@@ -5,13 +5,21 @@ class DeployToken < ApplicationRecord
   include TokenAuthenticatable
   include PolicyActor
   include Gitlab::Utils::StrongMemoize
-  add_authentication_token_field :token, encrypted: :optional
 
-  AVAILABLE_SCOPES = %i(read_repository read_registry write_registry
-                        read_package_registry write_package_registry).freeze
+  AVAILABLE_SCOPES = %i[read_repository read_registry write_registry
+    read_package_registry write_package_registry
+    read_virtual_registry].freeze
   GITLAB_DEPLOY_TOKEN_NAME = 'gitlab-deploy-token'
+  DEPLOY_TOKEN_PREFIX = 'gldt-'
 
-  default_value_for(:expires_at) { Forever.date }
+  add_authentication_token_field :token, encrypted: :required, format_with_prefix: :prefix_for_deploy_token
+
+  attribute :expires_at, default: -> { Forever.date }
+
+  # Do NOT use this `user` for the authentication/authorization of the deploy tokens.
+  # It's for the auditing purpose on Credential Inventory, only.
+  # See https://gitlab.com/gitlab-org/gitlab/-/issues/353467#note_859774246 for more information.
+  belongs_to :user, foreign_key: :creator_id, optional: true
 
   has_many :project_deploy_tokens, inverse_of: :deploy_token
   has_many :projects, through: :project_deploy_tokens
@@ -30,6 +38,7 @@ class DeployToken < ApplicationRecord
       message: "can contain only letters, digits, '_', '-', '+', and '.'"
     }
 
+  validates :expires_at, iso8601_date: true, on: :create
   validates :deploy_token_type, presence: true
   enum deploy_token_type: {
     group_type: 1,
@@ -44,6 +53,12 @@ class DeployToken < ApplicationRecord
 
   def self.gitlab_deploy_token
     active.find_by(name: GITLAB_DEPLOY_TOKEN_NAME)
+  end
+
+  def valid_for_dependency_proxy?
+    group_type? &&
+      active? &&
+      (Gitlab::Auth::REGISTRY_SCOPES & scopes).size == Gitlab::Auth::REGISTRY_SCOPES.size
   end
 
   def revoke!
@@ -71,6 +86,14 @@ class DeployToken < ApplicationRecord
     return false unless holder
 
     holder.has_access_to?(requested_project)
+  end
+
+  def has_access_to_group?(requested_group)
+    return false unless active?
+    return false unless group_type?
+    return false unless holder
+
+    holder.has_access_to_group?(requested_group)
   end
 
   # This is temporal. Currently we limit DeployToken
@@ -106,6 +129,10 @@ class DeployToken < ApplicationRecord
     end
   end
 
+  def impersonated?
+    false
+  end
+
   def expires_at
     expires_at = read_attribute(:expires_at)
     expires_at != Forever.date ? expires_at : nil
@@ -113,6 +140,10 @@ class DeployToken < ApplicationRecord
 
   def expires_at=(value)
     write_attribute(:expires_at, value.presence || Forever.date)
+  end
+
+  def prefix_for_deploy_token
+    DEPLOY_TOKEN_PREFIX
   end
 
   private

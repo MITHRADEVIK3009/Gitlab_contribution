@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Plan', :reliable do
+  RSpec.describe 'Plan', :smoke, product_group: :project_management do
     describe 'Configure issue board by label' do
       let(:label_board_list) do
         EE::Resource::Board::BoardList::Project::LabelBoardList.fabricate_via_api!
@@ -20,10 +20,10 @@ module QA
         fabricate_issue_with_label(label_board_list.project, issue_2, ready_for_dev)
 
         label_board_list.project.visit!
-        Page::Project::Menu.perform(&:go_to_boards)
+        Page::Project::Menu.perform(&:go_to_issue_boards)
       end
 
-      it 'shows only issues that match the configured label', testcase: 'https://gitlab.com/gitlab-org/quality/testcases/-/issues/1144' do
+      it 'shows only issues that match the configured label', testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347971' do
         Page::Component::IssueBoard::Show.perform do |show|
           show.configure_by_label(testing)
 
@@ -33,11 +33,7 @@ module QA
       end
 
       def fabricate_issue_with_label(project, title, label)
-        Resource::Issue.fabricate_via_api! do |issue|
-          issue.project = project
-          issue.title = title
-          issue.labels = [label]
-        end
+        create(:issue, project: project, title: title, labels: [label])
       end
     end
   end

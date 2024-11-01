@@ -1,14 +1,13 @@
 <script>
-import { GlBadge, GlIcon, GlTooltip } from '@gitlab/ui';
+import { GlBadge, GlTooltip } from '@gitlab/ui';
 import { __ } from '~/locale';
 import timeagoMixin from '~/vue_shared/mixins/timeago';
 
-import { TestReportStatus } from '../constants';
+import { STATE_FAILED, STATE_PASSED } from '../constants';
 
 export default {
   components: {
     GlBadge,
-    GlIcon,
     GlTooltip,
   },
   mixins: [timeagoMixin],
@@ -25,17 +24,18 @@ export default {
   },
   computed: {
     testReportBadge() {
-      if (this.testReport.state === TestReportStatus.Passed) {
+      if (this.testReport.state === STATE_PASSED) {
         return {
           variant: 'success',
-          icon: 'status_success',
+          icon: 'status-success',
           text: __('satisfied'),
           tooltipTitle: __('Passed on'),
         };
-      } else if (this.testReport.state === TestReportStatus.Failed) {
+      }
+      if (this.testReport.state === STATE_FAILED) {
         return {
           variant: 'danger',
-          icon: 'status_failed',
+          icon: 'status-failed',
           text: __('failed'),
           tooltipTitle: __('Failed on'),
         };
@@ -58,8 +58,12 @@ export default {
 
 <template>
   <component :is="elementType" class="requirement-status-badge">
-    <gl-badge ref="testReportBadge" :variant="testReportBadge.variant">
-      <gl-icon :name="testReportBadge.icon" class="mr-1" />
+    <gl-badge
+      ref="testReportBadge"
+      :variant="testReportBadge.variant"
+      :icon="testReportBadge.icon"
+      icon-size="sm"
+    >
       {{ testReportBadge.text }}
     </gl-badge>
     <gl-tooltip

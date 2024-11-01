@@ -1,14 +1,16 @@
 <script>
 import { GlFormGroup, GlFormRadioGroup, GlButton } from '@gitlab/ui';
+import { TYPE_ISSUE } from '~/issues/constants';
 import { mergeUrlParams } from '~/lib/utils/url_utility';
 import { __ } from '~/locale';
 
 import {
-  issuableTypesMap,
   itemAddFailureTypesMap,
   linkedIssueTypesMap,
   addRelatedIssueErrorMap,
   addRelatedItemErrorMap,
+  issuablesFormCategoryHeaderTextMap,
+  issuablesFormInputTextMap,
 } from '../constants';
 import RelatedIssuableInput from './related_issuable_input.vue';
 
@@ -52,7 +54,7 @@ export default {
     issuableType: {
       type: String,
       required: false,
-      default: issuableTypesMap.ISSUE,
+      default: TYPE_ISSUE,
     },
     hasError: {
       type: Boolean,
@@ -73,6 +75,16 @@ export default {
       type: Boolean,
       required: false,
       default: false,
+    },
+    autoCompleteEpics: {
+      type: Boolean,
+      required: false,
+      default: true,
+    },
+    autoCompleteIssues: {
+      type: Boolean,
+      required: false,
+      default: true,
     },
   },
   data() {
@@ -103,7 +115,8 @@ export default {
     addRelatedErrorMessage() {
       if (this.itemAddFailureMessage) {
         return this.itemAddFailureMessage;
-      } else if (this.itemAddFailureType === itemAddFailureTypesMap.NOT_FOUND) {
+      }
+      if (this.itemAddFailureType === itemAddFailureTypesMap.NOT_FOUND) {
         return addRelatedIssueErrorMap[this.issuableType];
       }
       // Only other failure is MAX_NUMBER_OF_CHILD_EPICS at the moment
@@ -123,6 +136,12 @@ export default {
         issues: mergeUrlParams({ confidential_only: true }, this.autoCompleteSources.issues),
         epics: mergeUrlParams({ confidential_only: true }, this.autoCompleteSources.epics),
       };
+    },
+    issuableCategoryHeaderText() {
+      return issuablesFormCategoryHeaderTextMap[this.issuableType];
+    },
+    issuableInputText() {
+      return issuablesFormInputTextMap[this.issuableType];
     },
   },
   methods: {
@@ -152,10 +171,10 @@ export default {
   <form @submit.prevent="onFormSubmit">
     <template v-if="showCategorizedIssues">
       <gl-form-group
-        :label="__('The current issue')"
+        :label="issuableCategoryHeaderText"
         label-for="linked-issue-type-radio"
         label-class="label-bold"
-        class="mb-2"
+        class="gl-mb-3"
       >
         <gl-form-radio-group
           id="linked-issue-type-radio"
@@ -164,8 +183,8 @@ export default {
           :checked="linkedIssueType"
         />
       </gl-form-group>
-      <p class="bold">
-        {{ __('the following issue(s)') }}
+      <p class="gl-mb-2 gl-font-bold">
+        {{ issuableInputText }}
       </p>
     </template>
     <related-issuable-input
@@ -177,7 +196,10 @@ export default {
       :path-id-separator="pathIdSeparator"
       :input-value="inputValue"
       :auto-complete-sources="transformedAutocompleteSources"
-      :auto-complete-options="{ issues: true, epics: true }"
+      :auto-complete-options="/* eslint-disable @gitlab/vue-no-new-non-primitive-in-template */ {
+        issues: autoCompleteIssues,
+        epics: autoCompleteEpics,
+      } /* eslint-enable @gitlab/vue-no-new-non-primitive-in-template */"
       :issuable-type="issuableType"
       @pendingIssuableRemoveRequest="onPendingIssuableRemoveRequest"
       @formCancel="onFormCancel"
@@ -187,20 +209,20 @@ export default {
     <p v-if="hasError" class="gl-field-error">
       {{ addRelatedErrorMessage }}
     </p>
-    <div class="add-issuable-form-actions clearfix">
+    <div class="gl-mt-5 gl-flex gl-gap-3">
       <gl-button
         ref="addButton"
         category="primary"
-        variant="success"
+        variant="confirm"
         :disabled="isSubmitButtonDisabled"
         :loading="isSubmitting"
         type="submit"
-        class="js-add-issuable-form-add-button float-left"
-        data-qa-selector="add_issue_button"
+        size="small"
+        data-testid="add-issue-button"
       >
         {{ __('Add') }}
       </gl-button>
-      <gl-button class="float-right" @click="onFormCancel">
+      <gl-button size="small" @click="onFormCancel">
         {{ __('Cancel') }}
       </gl-button>
     </div>

@@ -13,8 +13,10 @@ module Gitlab
       include ::Gitlab::Utils::StrongMemoize
       include ::Gitlab::Geo::LogHelpers
       extend ::Gitlab::Geo::LogHelpers
+      extend ::Gitlab::Geo::BatchCounter
+      extend ::Gitlab::Utils::Override
 
-      CLASS_SUFFIXES = %w(RegistryFinder RegistriesResolver).freeze
+      CLASS_SUFFIXES = %w[RegistryFinder RegistriesResolver].freeze
 
       attr_reader :model_record_id
 
@@ -24,9 +26,9 @@ module Gitlab
 
       class << self
         delegate :find_registries_never_attempted_sync,
-                 :find_registries_needs_sync_again,
-                 :fail_sync_timeouts,
-                 to: :registry_class
+          :find_registries_needs_sync_again,
+          :fail_sync_timeouts,
+          to: :registry_class
       end
 
       # Declare supported event
@@ -93,6 +95,11 @@ module Gitlab
         "#{self.replicable_name.camelize(:lower)}Registries"
       end
 
+      # @return [String] GraphQL mutation registry class used by registry_class_enum.rb. E.g. "PACKAGE_FILE_REGISTRY"
+      def self.graphql_mutation_registry_class
+        self.registry_class.graphql_enum_key
+      end
+
       # Return the registry related to the replicable resource
       #
       # @return [Class<Geo::BaseRegistry>] registry class
@@ -138,31 +145,31 @@ module Gitlab
       end
 
       def self.primary_total_count
-        model.available_replicables.count
+        batch_count(model.available_replicables, model.primary_key) do
+          model.available_replicables.count
+        end
       end
 
       def self.registry_count
-        registry_class.count
+        batch_count(registry_class.all, registry_class.primary_key) do
+          registry_class.count
+        end
       end
 
       def self.synced_count
-        registry_class.synced.count
+        batch_count(registry_class.synced, registry_class.primary_key) do
+          registry_class.synced.count
+        end
       end
 
       def self.failed_count
-        registry_class.failed.count
+        batch_count(registry_class.failed, registry_class.primary_key) do
+          registry_class.failed.count
+        end
       end
 
-      def self.enabled?
-        Feature.enabled?(
-          replication_enabled_feature_key,
-          default_enabled: replication_enabled_by_default?)
-      end
-
-      # Replication is set behind a feature flag, which is enabled by default.
-      # If you want it disabled by default, override this method.
-      def self.replication_enabled_by_default?
-        true
+      def self.replication_enabled?
+        Feature.enabled?(replication_enabled_feature_key, type: :ops)
       end
 
       # @example Given `Geo::PackageFileRegistryFinder`, this returns
@@ -187,6 +194,26 @@ module Gitlab
       # Overridden by VerifiableReplicator, if it is included
       def self.verification_enabled?
         false
+      end
+
+      # :nocov:
+      def self.bulk_create_delete_events_async(deleted_records)
+        raise NotImplementedError
+      end
+      # :nocov:
+
+      def self.bulk_create_events(events)
+        ::Geo::EventLog.transaction do
+          results = ::Geo::Event.insert_all!(events)
+
+          next if results.rows.empty?
+
+          ids = results.map { |result| { geo_event_id: result['id'], created_at: Time.current } }
+          ::Geo::EventLog.insert_all!(ids)
+        end
+
+      rescue ActiveRecord::RecordInvalid, NoMethodError => e
+        log_error('Geo::EventLog could not be created in bulk', e)
       end
 
       # @param [ActiveRecord::Base] model_record
@@ -215,10 +242,10 @@ module Gitlab
       # @param [Symbol] event_name
       # @param [Hash] event_data
       def publish(event_name, **event_data)
+        return unless should_publish_replication_event?
         raise ArgumentError, "Unsupported event: '#{event_name}'" unless self.class.event_supported?(event_name)
 
         create_event_with(
-          class_name: ::Geo::Event,
           replicable_name: self.class.replicable_name,
           event_name: event_name,
           payload: event_data
@@ -269,20 +296,24 @@ module Gitlab
         { replicable_name: replicable_name, replicable_id: model_record_id }
       end
 
-      def handle_after_destroy
-        return false unless Gitlab::Geo.primary?
-        return unless self.class.enabled?
+      def geo_handle_after_create
+        return unless Gitlab::Geo.primary?
+
+        publish(:created, **created_params)
+        after_verifiable_update if respond_to?(:after_verifiable_update)
+      end
+
+      def geo_handle_after_destroy
+        return unless Gitlab::Geo.primary?
 
         publish(:deleted, **deleted_params)
       end
 
-      def handle_after_update
-        return false unless Gitlab::Geo.primary?
-        return unless self.class.enabled?
+      def geo_handle_after_update
+        return unless Gitlab::Geo.primary?
 
         publish(:updated, **updated_params)
-
-        after_verifiable_update
+        after_verifiable_update if respond_to?(:after_verifiable_update)
       end
 
       def created_params
@@ -301,21 +332,37 @@ module Gitlab
         { model_record_id: model_record.id }
       end
 
+      # Returns whether the actual data exists
+      #
+      # The implementation must do a hard check because we are doing these
+      # checks for replication or verification purposes, so we should not just
+      # trust the data in the DB if we don't absolutely have to.
+      #
+      # @abstract
+      # @return [Boolean] whether the actual data exists
+      def resource_exists?
+        raise NotImplementedError, "#{self.class} does not implement #{__method__}"
+      end
+      strong_memoize_attr :resource_exists?
+
       protected
+
+      def should_publish_replication_event?
+        self.class.replication_enabled?
+      end
 
       # Store an event on the database
       #
       # @example Create an event
-      #   create_event_with(class_name: Geo::CacheInvalidationEvent, key: key)
+      #   create_event_with(key: key)
       #
-      # @param [Class] class_name a ActiveRecord class that's used to store an event for Geo
       # @param [Hash] **params context information that will be stored in the event table
       # @return [ApplicationRecord] event instance that was just persisted
-      def create_event_with(class_name:, **params)
+      def create_event_with(**params)
         return unless Gitlab::Geo.primary?
         return unless Gitlab::Geo.secondary_nodes.any?
 
-        event = class_name.create!(**params)
+        event = ::Geo::Event.create!(**params)
 
         # Only works with the new geo_events at the moment because we need to
         # know which foreign key to use
@@ -323,7 +370,7 @@ module Gitlab
 
         event
       rescue ActiveRecord::RecordInvalid, NoMethodError => e
-        log_error("#{class_name} could not be created", e, params)
+        log_error("::Geo::Event could not be created", e, params)
       end
 
       def current_node

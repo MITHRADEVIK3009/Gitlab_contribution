@@ -2,12 +2,13 @@
 
 require 'spec_helper'
 
-RSpec.describe Dast::SiteProfilesBuild, type: :model do
+RSpec.describe Dast::SiteProfilesBuild, :dynamic_analysis,
+  feature_category: :dynamic_application_security_testing do
   subject { create(:dast_site_profiles_build) }
 
   describe 'associations' do
-    it { is_expected.to belong_to(:ci_build).class_name('Ci::Build').inverse_of(:dast_site_profiles_build).required }
-    it { is_expected.to belong_to(:dast_site_profile).class_name('DastSiteProfile').inverse_of(:dast_site_profiles_builds).required }
+    it { is_expected.to belong_to(:ci_build).class_name('Ci::Build').required }
+    it { is_expected.to belong_to(:dast_site_profile).class_name('DastSiteProfile').required }
   end
 
   describe 'validations' do
@@ -26,5 +27,10 @@ RSpec.describe Dast::SiteProfilesBuild, type: :model do
         expect(subject.errors.full_messages).to include('Ci build project_id must match dast_site_profile.project_id')
       end
     end
+  end
+
+  it_behaves_like 'cleanup by a loose foreign key' do
+    let!(:model) { create(:dast_site_profiles_build) }
+    let(:parent) { model.ci_build }
   end
 end

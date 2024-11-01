@@ -7,6 +7,7 @@ RSpec.shared_examples 'gets registries for' do |args|
   let(:registry_foreign_key_field_name) { args[:registry_foreign_key_field_name] }
   let(:replicator_class) { Geo.const_get(registry_class_name, false).replicator_class }
   let(:feature_flag) { replicator_class.replication_enabled_feature_key }
+  let(:verification_enabled) { replicator_class.verification_enabled? }
   let(:registry_foreign_key) { registry_foreign_key_field_name.underscore }
   let(:field_name_sym) { field_name.underscore.to_sym }
 
@@ -18,12 +19,14 @@ RSpec.shared_examples 'gets registries for' do |args|
   let!(:registry2) { create(registry_factory) } # rubocop:disable Rails/SaveBang
 
   let(:query) do
+    excluded = verification_enabled ? [] : %w[verifiedAt verificationRetryAt]
+
     <<~QUERY
       {
         geoNode {
           #{field_name} {
             nodes {
-              #{all_graphql_fields_for(registry_class_name)}
+              #{all_graphql_fields_for(registry_class_name, excluded: excluded)}
             }
           }
         }
@@ -109,48 +112,8 @@ RSpec.shared_examples 'gets registries for' do |args|
     end
   end
 
-  context 'when the feature is enabled by default' do
-    before do
-      skip "Skipping since #{replicator_class.name} is disabled by default" unless replicator_class.replication_enabled_by_default?
-    end
-
-    context 'when the feature is disabled' do
-      before do
-        stub_feature_flags(feature_flag => false)
-      end
-
-      # The purpose of this test is to catch if you forgot to remove the
-      # feature_flag option from the GraphQL field
-      it_behaves_like 'a working graphql query' do
-        before do
-          post_graphql(query, current_user: current_user)
-        end
-      end
-    end
-  end
-
-  context 'when the feature is disabled by default' do
-    before do
-      skip "Skipping since #{replicator_class.name} is enabled by default" if replicator_class.replication_enabled_by_default?
-    end
-
-    context 'when the feature is disabled' do
-      before do
-        stub_feature_flags(feature_flag => false)
-      end
-
-      # This test will also catch if you forgot to add the feature_flag option
-      # on the GraphQL field
-      it 'errors when requesting registries' do
-        post_graphql(query, current_user: current_user)
-
-        expect_graphql_errors_to_include(/Field '#{field_name}' doesn't exist on type 'GeoNode'/)
-      end
-    end
-  end
-
   def registry_to_graphql_data_hash(registry)
-    {
+    data = {
       'id' => registry.to_global_id.to_s,
       registry_foreign_key_field_name => registry.send(registry_foreign_key).to_s,
       'state' => registry.state_name.to_s.upcase,
@@ -160,5 +123,24 @@ RSpec.shared_examples 'gets registries for' do |args|
       'lastSyncedAt' => registry.last_synced_at,
       'createdAt' => registry.created_at.iso8601
     }
+
+    verification_data_to_registry_hash(data, registry)
+  end
+
+  def verification_data_to_registry_hash(data, registry)
+    data['verificationChecksum'] = registry.verification_checksum
+    data['verificationFailure'] = registry.verification_failure
+    data['verificationRetryCount'] = registry.verification_retry_count
+    data['verificationStartedAt'] = registry.verification_started_at
+
+    # NOTE: remove respond_to? when GroupWikiRepositoryRegistry includes the verification state machine
+    # Issue: https://gitlab.com/gitlab-org/gitlab/-/issues/323897
+    data['verificationState'] = if registry.respond_to?(:verification_state_name)
+                                  registry.verification_state_name.to_s.gsub('verification_', '').upcase
+                                end
+
+    data['verifiedAt'] = registry.verified_at if verification_enabled
+    data['verificationRetryAt'] = registry.verification_retry_at if verification_enabled
+    data
   end
 end

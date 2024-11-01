@@ -2,16 +2,12 @@
 
 require 'spec_helper'
 
-RSpec.describe Projects::Settings::OperationsController do
+RSpec.describe Projects::Settings::OperationsController, feature_category: :shared do
   let_it_be_with_reload(:project) { create(:project) }
-  let_it_be(:user) { create(:user) }
+  let_it_be(:user) { create(:user, maintainer_of: project) }
 
   before do
     sign_in(user)
-  end
-
-  before_all do
-    project.add_maintainer(user)
   end
 
   describe 'GET show' do
@@ -56,7 +52,7 @@ RSpec.describe Projects::Settings::OperationsController do
 
     context 'with a license' do
       before do
-        stub_licensed_features(status_page: true, incident_sla: true)
+        stub_licensed_features(status_page: true, incident_sla: true, observability: true)
       end
 
       context 'with maintainer role' do
@@ -87,7 +83,7 @@ RSpec.describe Projects::Settings::OperationsController do
 
     context 'without license' do
       before do
-        stub_licensed_features(status_page: false, incident_sla: false)
+        stub_licensed_features(status_page: false, incident_sla: false, observability: false)
       end
 
       it_behaves_like 'user with read access', :public
@@ -115,7 +111,7 @@ RSpec.describe Projects::Settings::OperationsController do
 
     context 'with a license' do
       before do
-        stub_licensed_features(status_page: true, incident_sla: true)
+        stub_licensed_features(status_page: true, observability: true)
       end
 
       context 'with non maintainer roles' do
@@ -141,7 +137,7 @@ RSpec.describe Projects::Settings::OperationsController do
       context 'without existing status page setting' do
         subject(:status_page_setting) do
           valid_attributes = attributes_for(:status_page_setting).except(:enabled)
-          update_project(project, status_page_params: valid_attributes )
+          update_project(project, status_page_params: valid_attributes)
 
           project.status_page_setting
         end
@@ -172,17 +168,19 @@ RSpec.describe Projects::Settings::OperationsController do
         it 'deletes the setting if keys removed' do
           update_project(
             project,
-            status_page_params: status_page_attributes.merge(aws_access_key: '',
-                                                              aws_secret_key: '',
-                                                              aws_s3_bucket_name: '',
-                                                              aws_region: '',
-                                                              status_page_url: '')
+            status_page_params: status_page_attributes.merge(
+              aws_access_key: '',
+              aws_secret_key: '',
+              aws_s3_bucket_name: '',
+              aws_region: '',
+              status_page_url: ''
+            )
           )
           expect(project.status_page_setting).to be_nil
         end
       end
 
-      context 'indident management settings' do
+      context 'incident management settings' do
         let(:project) { create(:project) }
 
         let(:params) { attributes_for(:project_incident_management_setting) }
@@ -217,20 +215,59 @@ RSpec.describe Projects::Settings::OperationsController do
           end
         end
 
-        context 'without existing incident management setting' do
-          it { is_expected.to be_a(IncidentManagement::ProjectIncidentManagementSetting) }
+        shared_examples 'enabled sla settings' do
+          context 'without existing incident management setting' do
+            it { is_expected.to be_a(IncidentManagement::ProjectIncidentManagementSetting) }
 
-          it_behaves_like 'can set the sla timer settings'
-        end
-
-        context 'with existing incident management setting' do
-          before do
-            create(:project_incident_management_setting, project: project)
+            it_behaves_like 'can set the sla timer settings'
           end
 
-          it { is_expected.to be_a(IncidentManagement::ProjectIncidentManagementSetting) }
+          context 'with existing incident management setting' do
+            before do
+              create(:project_incident_management_setting, project: project)
+            end
 
-          it_behaves_like 'can set the sla timer settings'
+            it { is_expected.to be_a(IncidentManagement::ProjectIncidentManagementSetting) }
+
+            it_behaves_like 'can set the sla timer settings'
+          end
+        end
+
+        context 'enabled through license' do
+          before do
+            stub_licensed_features(incident_sla: true)
+          end
+
+          it_behaves_like 'enabled sla settings'
+        end
+
+        context 'enabled through usage ping features' do
+          before do
+            stub_usage_ping_features(true)
+          end
+
+          it_behaves_like 'enabled sla settings'
+        end
+      end
+
+      context 'observability settings' do
+        let(:another_project) { build(:project) }
+        let(:params) { { observability_alerts_enabled: false } }
+
+        before do
+          another_project.add_maintainer(user)
+        end
+
+        context 'with default setting' do
+          it 'has observability alerts enabled' do
+            expect(another_project.observability_alerts_enabled).to be true
+          end
+
+          it 'can update alerts enabled' do
+            update_project(another_project, observability_params: params)
+
+            expect(another_project.observability_alerts_enabled).to be false
+          end
         end
       end
     end
@@ -240,7 +277,7 @@ RSpec.describe Projects::Settings::OperationsController do
 
       before do
         project.add_maintainer(user)
-        stub_licensed_features(status_page: false, incident_sla: false)
+        stub_licensed_features(status_page: false, incident_sla: false, observability: false)
       end
 
       it_behaves_like 'user without write access', :public, :maintainer
@@ -255,7 +292,7 @@ RSpec.describe Projects::Settings::OperationsController do
           sla_timer_minutes: 60
         }
 
-        update_project(project, incident_management_params: default_attributes.merge(sla_settings) )
+        update_project(project, incident_management_params: default_attributes.merge(sla_settings))
 
         setting = project.incident_management_setting
 
@@ -266,11 +303,12 @@ RSpec.describe Projects::Settings::OperationsController do
 
     private
 
-    def update_project(project, incident_management_params: nil, status_page_params: nil)
+    def update_project(project, incident_management_params: nil, status_page_params: nil, observability_params: nil)
       patch :update, params: project_params(
         project,
         status_page_params: status_page_params,
-        incident_management_params: incident_management_params
+        incident_management_params: incident_management_params,
+        observability_params: observability_params
       )
 
       project.reload
@@ -279,14 +317,20 @@ RSpec.describe Projects::Settings::OperationsController do
 
   private
 
-  def project_params(project, incident_management_params: nil, status_page_params: nil)
+  def project_params(project, incident_management_params: nil, status_page_params: nil, observability_params: nil)
+    project_attrs = {
+      status_page_setting_attributes: status_page_params,
+      incident_management_setting_attributes: incident_management_params
+    }
+
+    unless observability_params.nil?
+      project_attrs[:observability_alerts_enabled] = observability_params[:observability_alerts_enabled]
+    end
+
     {
       namespace_id: project.namespace,
       project_id: project,
-      project: {
-        status_page_setting_attributes: status_page_params,
-        incident_management_setting_attributes: incident_management_params
-      }
+      project: project_attrs
     }
   end
 

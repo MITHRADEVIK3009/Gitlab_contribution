@@ -9,7 +9,7 @@ module EE
             expose :milestone, using: ::API::Entities::Milestone
             expose :author, using: ::API::Entities::UserBasic
             expose :approved_by_users, as: :approved_by, using: ::API::Entities::UserBasic
-            expose :notes_count do |mr|
+            expose :notes_count, documentation: { type: 'integer', example: 10 } do |mr|
               if options[:issuable_metadata]
                 # Avoids an N+1 query when metadata is included
                 options[:issuable_metadata][mr.id].user_notes_count
@@ -17,7 +17,7 @@ module EE
                 mr.notes.user.count
               end
             end
-            expose :review_time do |mr|
+            expose :review_time, documentation: { type: 'integer', example: 6, desc: 'Review time in hours' } do |mr|
               time = mr.metrics.review_time
 
               next unless time
@@ -28,7 +28,6 @@ module EE
 
             private
 
-            # rubocop: disable CodeReuse/ActiveRecord
             def diff_stats
               result = {
                 additions: object.diffs.diff_files.sum(&:added_lines),
@@ -38,7 +37,6 @@ module EE
               result[:total] = result[:additions] + result[:deletions]
               result
             end
-            # rubocop: enable CodeReuse/ActiveRecord
           end
         end
       end

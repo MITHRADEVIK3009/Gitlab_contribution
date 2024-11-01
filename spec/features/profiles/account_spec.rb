@@ -2,14 +2,14 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Profile > Account', :js do
+RSpec.describe 'Profile > Account', :js, feature_category: :user_profile do
   let(:user) { create(:user, username: 'foo') }
 
   before do
     sign_in(user)
   end
 
-  describe 'Social sign-in' do
+  describe 'Service sign-in' do
     context 'when an identity does not exist' do
       before do
         allow(Devise).to receive_messages(omniauth_configs: { google_oauth2: {} })
@@ -50,15 +50,15 @@ RSpec.describe 'Profile > Account', :js do
     it 'the user is accessible via the new path' do
       update_username(new_username)
       visit new_user_path
-      expect(current_path).to eq(new_user_path)
-      expect(find('.user-info')).to have_content(new_username)
+      expect(page).to have_current_path(new_user_path, ignore_query: true)
+      expect(find_by_testid('user-profile-header')).to have_content(new_username)
     end
 
     it 'the old user path redirects to the new path' do
       update_username(new_username)
       visit old_user_path
-      expect(current_path).to eq(new_user_path)
-      expect(find('.user-info')).to have_content(new_username)
+      expect(page).to have_current_path(new_user_path, ignore_query: true)
+      expect(find_by_testid('user-profile-header')).to have_content(new_username)
     end
 
     context 'with a project' do
@@ -77,15 +77,15 @@ RSpec.describe 'Profile > Account', :js do
       it 'the project is accessible via the new path' do
         update_username(new_username)
         visit new_project_path
-        expect(current_path).to eq(new_project_path)
-        expect(find('.breadcrumbs')).to have_content(user.name)
+        expect(page).to have_current_path(new_project_path, ignore_query: true)
+        expect(find_by_testid('breadcrumb-links')).to have_content(user.name)
       end
 
       it 'the old project path redirects to the new path' do
         update_username(new_username)
         visit old_project_path
-        expect(current_path).to eq(new_project_path)
-        expect(find('.breadcrumbs')).to have_content(user.name)
+        expect(page).to have_current_path(new_project_path, ignore_query: true)
+        expect(find_by_testid('breadcrumb-links')).to have_content(user.name)
       end
     end
   end
@@ -128,7 +128,7 @@ def update_username(new_username)
 
   fill_in 'username-change-input', with: new_username
 
-  page.find('[data-testid="username-change-confirmation-modal"]').click
+  find_by_testid('username-change-confirmation-modal').click
 
   page.within('.modal') do
     find('.js-modal-action-primary').click

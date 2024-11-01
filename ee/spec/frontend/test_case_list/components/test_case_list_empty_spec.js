@@ -1,6 +1,7 @@
-import { GlEmptyState, GlSprintf, GlButton } from '@gitlab/ui';
+import { GlEmptyState, GlButton } from '@gitlab/ui';
 import { shallowMount } from '@vue/test-utils';
 
+import { nextTick } from 'vue';
 import TestCaseListEmptyState from 'ee/test_case_list/components/test_case_list_empty_state.vue';
 
 const createComponent = (props = {}) =>
@@ -25,12 +26,10 @@ const createComponent = (props = {}) =>
 describe('TestCaseListEmptyState', () => {
   let wrapper;
 
+  const findEmptyState = () => wrapper.findComponent(GlEmptyState);
+
   beforeEach(() => {
     wrapper = createComponent();
-  });
-
-  afterEach(() => {
-    wrapper.destroy();
   });
 
   describe('computed', () => {
@@ -44,7 +43,7 @@ describe('TestCaseListEmptyState', () => {
           },
         });
 
-        await wrapper.vm.$nextTick();
+        await nextTick();
 
         expect(wrapper.vm.emptyStateTitle).toBe('There are no open test cases');
       });
@@ -59,15 +58,13 @@ describe('TestCaseListEmptyState', () => {
           },
         });
 
-        await wrapper.vm.$nextTick();
+        await nextTick();
 
         expect(wrapper.vm.emptyStateTitle).toBe('There are no archived test cases');
       });
 
       it('returns a generic string when project has no test cases', () => {
-        expect(wrapper.vm.emptyStateTitle).toBe(
-          'With test cases, you can define conditions for your project to meet in determining quality',
-        );
+        expect(wrapper.vm.emptyStateTitle).toBe('Improve quality with test cases');
       });
     });
 
@@ -87,7 +84,7 @@ describe('TestCaseListEmptyState', () => {
             },
           });
 
-          await wrapper.vm.$nextTick();
+          await nextTick();
 
           expect(wrapper.vm.showDescription).toBe(returnValue);
         },
@@ -97,20 +94,18 @@ describe('TestCaseListEmptyState', () => {
 
   describe('template', () => {
     it('renders gl-empty-state component', () => {
-      expect(wrapper.find(GlEmptyState).exists()).toBe(true);
+      expect(findEmptyState().exists()).toBe(true);
     });
 
     it('renders empty state description', () => {
-      const descriptionEl = wrapper.find(GlSprintf);
-
-      expect(descriptionEl.exists()).toBe(true);
-      expect(descriptionEl.attributes('message')).toBe(
-        'You can group test cases using labels. To learn about the future direction of this feature, visit %{linkStart}Quality Management direction page%{linkEnd}.',
+      expect(findEmptyState().exists()).toBe(true);
+      expect(findEmptyState().text()).toContain(
+        'Create testing scenarios by defining project conditions in your development platform.',
       );
     });
 
     it('renders "New test cases" button', () => {
-      const buttonEl = wrapper.find(GlButton);
+      const buttonEl = wrapper.findComponent(GlButton);
 
       expect(buttonEl.exists()).toBe(true);
       expect(buttonEl.attributes('href')).toBe('/gitlab-org/gitlab-test/-/quality/test_cases/new');

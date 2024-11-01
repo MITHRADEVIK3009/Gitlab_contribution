@@ -5,16 +5,26 @@ require 'carrierwave/orm/activerecord'
 class ProjectImportData < ApplicationRecord
   prepend_mod_with('ProjectImportData') # rubocop: disable Cop/InjectEnterpriseEditionModule
 
+  # Timeout strategy can only be changed via API, currently only with GitHub and BitBucket Server
+  OPTIMISTIC_TIMEOUT = "optimistic"
+  PESSIMISTIC_TIMEOUT = "pessimistic"
+  TIMEOUT_STRATEGIES = [OPTIMISTIC_TIMEOUT, PESSIMISTIC_TIMEOUT].freeze
+
   belongs_to :project, inverse_of: :import_data
   attr_encrypted :credentials,
-                 key: Settings.attr_encrypted_db_key_base,
-                 marshal: true,
-                 encode: true,
-                 mode: :per_attribute_iv_and_salt,
-                 insecure_mode: true,
-                 algorithm: 'aes-256-cbc'
+    key: Settings.attr_encrypted_db_key_base,
+    marshal: true,
+    encode: true,
+    mode: :per_attribute_iv_and_salt,
+    insecure_mode: true,
+    algorithm: 'aes-256-cbc'
 
-  serialize :data, JSON # rubocop:disable Cop/ActiveRecordSerialize
+  # NOTE
+  # We are serializing a project as `data` in an "unsafe" way here
+  # because the credentials are necessary for a successful import.
+  # This is safe because the serialization is only going between rails
+  # and the database, never to any end users.
+  serialize :data, Serializers::UnsafeJson # rubocop:disable Cop/ActiveRecordSerialize
 
   validates :project, presence: true
 
@@ -35,5 +45,9 @@ class ProjectImportData < ApplicationRecord
 
   def clear_credentials
     self.credentials = {}
+  end
+
+  def user_mapping_enabled?
+    self.data&.dig('user_contribution_mapping_enabled') || false
   end
 end

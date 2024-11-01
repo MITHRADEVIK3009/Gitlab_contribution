@@ -2,12 +2,13 @@ import { isEqual, pick } from 'lodash';
 import { convertObjectPropsToSnakeCase } from '~/lib/utils/common_utils';
 import { isStartEvent, getAllowedEndEvents, eventToOption, eventsByIdentifier } from '../../utils';
 import {
-  i18n,
   ERRORS,
   defaultErrors,
   defaultFields,
   NAME_MAX_LENGTH,
+  NAME_MIN_LENGTH,
   formFieldKeys,
+  editableFormFieldKeys,
 } from './constants';
 
 /**
@@ -29,10 +30,7 @@ import {
  * @param {CustomStageEvents[]} events
  * @returns {DropdownData[]} array of start events formatted for dropdowns
  */
-export const startEventOptions = (eventsList) => [
-  { value: null, text: i18n.SELECT_START_EVENT },
-  ...eventsList.filter(isStartEvent).map(eventToOption),
-];
+export const startEventOptions = (eventsList) => eventsList.filter(isStartEvent).map(eventToOption);
 
 /**
  * Takes an array of custom stage events to return only the
@@ -44,10 +42,7 @@ export const startEventOptions = (eventsList) => [
  */
 export const endEventOptions = (eventsList, startEventIdentifier) => {
   const endEvents = getAllowedEndEvents(eventsList, startEventIdentifier);
-  return [
-    { value: null, text: i18n.SELECT_END_EVENT },
-    ...eventsByIdentifier(eventsList, endEvents).map(eventToOption),
-  ];
+  return eventsByIdentifier(eventsList, endEvents).map(eventToOption);
 };
 
 /**
@@ -83,30 +78,43 @@ export const initializeFormData = ({ fields, errors }) => {
 };
 
 /**
+ * Returns a clean string for comparison, converted lower case with whitespace trimmed
+ * @param {String} str the string to be cleaned
+ * @returns {String}
+ */
+export const cleanStageName = (str = '') => str?.trim().toLowerCase();
+
+/**
  * Validates the form fields for the custom stages form
  * Any errors will be returned in a object where the key is
  * the name of the field.g
  *
- * @param {Object} fields key value pair of form field values
- * @param {Object} defaultStageNames array of lower case default value stream names
+ * @param {Object} currentStage the current stage to be validated
+ * @param {Object} allStageNames array of the existing value stream stage names
  * @returns {Object} key value pair of form fields with an array of errors
  */
-export const validateStage = (fields, defaultStageNames = []) => {
+export const validateStage = (currentStage, allStageNames = []) => {
   const newErrors = {};
 
-  if (fields?.name) {
-    if (fields.name.length > NAME_MAX_LENGTH) {
+  if (currentStage?.name) {
+    if (currentStage.name.length > NAME_MAX_LENGTH) {
       newErrors.name = [ERRORS.MAX_LENGTH];
     }
-    if (fields?.custom && defaultStageNames.includes(fields.name.toLowerCase())) {
+
+    const formattedStageName = cleanStageName(currentStage.name);
+
+    const matches = allStageNames.filter((stageName) => {
+      return cleanStageName(stageName) === formattedStageName;
+    });
+    if (matches.length > 1) {
       newErrors.name = [ERRORS.STAGE_NAME_EXISTS];
     }
   } else {
     newErrors.name = [ERRORS.STAGE_NAME_MIN_LENGTH];
   }
 
-  if (fields?.startEventIdentifier) {
-    if (!fields?.endEventIdentifier) {
+  if (currentStage?.startEventIdentifier) {
+    if (!currentStage?.endEventIdentifier) {
       newErrors.endEventIdentifier = [ERRORS.END_EVENT_REQUIRED];
     }
   } else {
@@ -127,8 +135,13 @@ export const validateValueStreamName = ({ name = '' }) => {
   if (name.length > NAME_MAX_LENGTH) {
     errors.push(ERRORS.MAX_LENGTH);
   }
-  if (!name.length) {
+
+  if (name && name.length < NAME_MIN_LENGTH) {
     errors.push(ERRORS.VALUE_STREAM_NAME_MIN_LENGTH);
+  }
+
+  if (!name.length) {
+    errors.push(ERRORS.VALUE_STREAM_NAME_REQUIRED);
   }
   return errors;
 };
@@ -151,9 +164,10 @@ export const formatStageDataForSubmission = (stages, isEditing = false) => {
       // The new stage is still `custom` but wont have an id until the form submits and its persisted to the DB
       editProps = id ? { id, custom: true } : { custom: true };
     }
+    const editableFields = pick(rest, editableFormFieldKeys);
     // While we work on https://gitlab.com/gitlab-org/gitlab/-/issues/321959 we should not allow editing default
     return custom
-      ? convertObjectPropsToSnakeCase({ ...rest, ...editProps, name })
+      ? convertObjectPropsToSnakeCase({ ...editableFields, ...editProps, name })
       : convertObjectPropsToSnakeCase({ ...editProps, name, custom: false });
   });
 };
@@ -191,6 +205,8 @@ const findStageByName = (stages, targetName = '') =>
  */
 const prepareCustomStage = ({ startEventLabel = {}, endEventLabel = {}, ...rest }) => ({
   ...rest,
+  startEventLabel,
+  endEventLabel,
   startEventLabelId: startEventLabel?.id || null,
   endEventLabelId: endEventLabel?.id || null,
   isDefault: false,

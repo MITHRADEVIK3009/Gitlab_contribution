@@ -1,20 +1,22 @@
 <script>
-import { mapGetters } from 'vuex';
+import { GlButton } from '@gitlab/ui';
 import { __ } from '~/locale';
-import LabelsSelect from '~/vue_shared/components/sidebar/labels_select_vue/labels_select_root.vue';
 import AssigneeSelect from './assignee_select.vue';
-import BoardScopeCurrentIteration from './board_scope_current_iteration.vue';
+import BoardLabelsSelect from './labels_select.vue';
+import BoardIterationSelect from './iteration_select.vue';
 import BoardMilestoneSelect from './milestone_select.vue';
 import BoardWeightSelect from './weight_select.vue';
 
 export default {
   components: {
+    GlButton,
     AssigneeSelect,
-    LabelsSelect,
+    BoardLabelsSelect,
+    BoardIterationSelect,
     BoardMilestoneSelect,
-    BoardScopeCurrentIteration,
     BoardWeightSelect,
   },
+  inject: ['isIssueBoard'],
   props: {
     collapseScope: {
       type: Boolean,
@@ -27,29 +29,6 @@ export default {
     board: {
       type: Object,
       required: true,
-    },
-    labelsPath: {
-      type: String,
-      required: true,
-    },
-    labelsWebUrl: {
-      type: String,
-      required: true,
-    },
-    enableScopedLabels: {
-      type: Boolean,
-      required: false,
-      default: false,
-    },
-    projectId: {
-      type: Number,
-      required: false,
-      default: 0,
-    },
-    groupId: {
-      type: Number,
-      required: false,
-      default: 0,
     },
     weights: {
       type: Array,
@@ -65,9 +44,16 @@ export default {
   },
 
   computed: {
-    ...mapGetters(['isIssueBoard']),
     expandButtonText() {
       return this.expanded ? __('Collapse') : __('Expand');
+    },
+    scopeText() {
+      return this.isIssueBoard
+        ? __('Board scope affects which issues are displayed for anyone who visits this board')
+        : __('Board scope affects which epics are displayed for anyone who visits this board');
+    },
+    iterationId() {
+      return this.board.iteration?.id;
     },
   },
 
@@ -84,76 +70,53 @@ export default {
 </script>
 
 <template>
-  <div data-qa-selector="board_scope_modal">
+  <div data-testid="board-scope-modal">
     <div v-if="canAdminBoard" class="media">
-      <label class="label-bold gl-font-lg media-body">{{ __('Scope') }}</label>
-      <button v-if="collapseScope" type="button" class="btn" @click="expanded = !expanded">
+      <label class="label-bold media-body gl-text-lg">{{ __('Scope') }}</label>
+      <gl-button v-if="collapseScope" @click="expanded = !expanded">
         {{ expandButtonText }}
-      </button>
+      </gl-button>
     </div>
+    <div v-else class="gl-mb-2 gl-text-lg gl-font-bold">{{ __('Scope') }}</div>
     <p class="text-secondary gl-mb-3">
-      {{ __('Board scope affects which issues are displayed for anyone who visits this board') }}
+      {{ scopeText }}
     </p>
     <div v-if="!collapseScope || expanded">
       <board-milestone-select
         v-if="isIssueBoard"
         :board="board"
-        :group-id="groupId"
-        :project-id="projectId"
         :can-edit="canAdminBoard"
+        @set-milestone="$emit('set-milestone', $event)"
       />
 
-      <board-scope-current-iteration
+      <board-iteration-select
         v-if="isIssueBoard"
-        :can-admin-board="canAdminBoard"
-        :iteration-id="board.iteration_id"
+        :board="board"
+        :can-edit="canAdminBoard"
         @set-iteration="$emit('set-iteration', $event)"
       />
 
-      <labels-select
-        :allow-label-edit="canAdminBoard"
-        :allow-label-create="canAdminBoard"
-        :allow-label-remove="canAdminBoard"
-        :allow-multiselect="true"
-        :allow-scoped-labels="enableScopedLabels"
-        :selected-labels="board.labels"
-        :hide-collapsed-view="true"
-        :labels-fetch-path="labelsPath"
-        :labels-manage-path="labelsWebUrl"
-        :labels-filter-base-path="labelsWebUrl"
-        :labels-list-title="__('Select labels')"
-        :dropdown-button-text="__('Choose labels')"
-        variant="sidebar"
-        class="block labels"
+      <board-labels-select
+        :board="board"
+        :can-edit="canAdminBoard"
         @onLabelRemove="handleLabelRemove"
-        @updateSelectedLabels="handleLabelClick"
-      >
-        {{ __('Any label') }}
-      </labels-select>
+        @set-labels="handleLabelClick"
+      />
 
       <assignee-select
         v-if="isIssueBoard"
         :board="board"
-        :selected="board.assignee"
         :can-edit="canAdminBoard"
-        :project-id="projectId"
-        :group-id="groupId"
-        any-user-text="Any assignee"
-        field-name="assignee_id"
-        label="Assignee"
-        placeholder-text="Select assignee"
-        wrapper-class="assignee"
+        @set-assignee="$emit('set-assignee', $event)"
       />
 
-      <!-- eslint-disable vue/no-mutating-props -->
       <board-weight-select
         v-if="isIssueBoard"
-        v-model="board.weight"
         :board="board"
         :weights="weights"
         :can-edit="canAdminBoard"
+        @set-weight="$emit('set-weight', $event)"
       />
-      <!-- eslint-enable vue/no-mutating-props -->
     </div>
   </div>
 </template>

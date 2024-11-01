@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Iterations::RollOverIssuesWorker do
+RSpec.describe Iterations::RollOverIssuesWorker, feature_category: :team_planning do
   let_it_be(:group1) { create(:group) }
   let_it_be(:group2) { create(:group) }
   let_it_be(:cadence1, reload: true) { create(:iterations_cadence, group: group1, roll_over: true, automatic: true) }
@@ -20,7 +20,7 @@ RSpec.describe Iterations::RollOverIssuesWorker do
   describe '#perform' do
     context 'when iteration cadence is not automatic' do
       before do
-        cadence1.update!(automatic: false)
+        cadence1.update_columns(automatic: false)
       end
 
       it 'exits early' do
@@ -43,7 +43,7 @@ RSpec.describe Iterations::RollOverIssuesWorker do
     end
 
     context 'when roll-over option on iteration cadence is enabled' do
-      context 'when service fails to create future iteration' do
+      context 'when service fails to create upcoming iteration' do
         it 'logs error' do
           expect(Iterations::RollOverIssuesService).to receive(:new).and_return(mock_failure_service).once
           expect(worker).to receive(:log_error)
@@ -75,7 +75,7 @@ RSpec.describe Iterations::RollOverIssuesWorker do
           worker.perform(cadence.iterations)
         end
 
-        context 'when service fails to create future iteration' do
+        context 'when service fails to create upcoming iteration' do
           it 'logs error and exits early' do
             expect(Iterations::RollOverIssuesService).not_to receive(:new)
             expect(Iterations::Cadences::CreateIterationsInAdvanceService).to receive(:new).and_return(mock_failure_service)
@@ -88,11 +88,11 @@ RSpec.describe Iterations::RollOverIssuesWorker do
 
       it 'avoids N+1 database queries' do
         # warm-up
-        User.automation_bot # this create the automation bot user record
+        Users::Internal.automation_bot # this create the automation bot user record
         worker.send(:automation_bot) # this will trigger the check and initiate the @automation_bot instance var
 
         representative = group1.iterations.closed.first
-        control_count = ActiveRecord::QueryRecorder.new { worker.perform(representative) }.count
+        control = ActiveRecord::QueryRecorder.new { worker.perform(representative) }
 
         # for each iteration 2 extra queries are needed:
         # - find the next open iteration
@@ -100,7 +100,7 @@ RSpec.describe Iterations::RollOverIssuesWorker do
         # so we have 2 extra closed iterations compared to control count so we need 4 more queries
         iteration_ids = [group1.iterations.closed.pluck(:id) + group2.iterations.closed.pluck(:id)].flatten
 
-        expect { worker.perform(iteration_ids) }.not_to exceed_query_limit(control_count + 4)
+        expect { worker.perform(iteration_ids) }.not_to exceed_query_limit(control).with_threshold(4)
       end
 
       context 'with batches' do

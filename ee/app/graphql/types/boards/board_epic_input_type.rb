@@ -9,12 +9,20 @@ module Types
       end
 
       argument :not, NegatedEpicBoardIssueInputType,
-               required: false,
-               description: 'Negated epic arguments.'
+        required: false,
+        description: 'Negated epic arguments.'
 
-      argument :search, GraphQL::STRING_TYPE,
-               required: false,
-               description: 'Search query for epic title or description.'
+      argument :or, Types::Epics::UnionedEpicFilterInputType,
+        required: false,
+        description: 'List of arguments with inclusive OR.'
+
+      argument :search, GraphQL::Types::String,
+        required: false,
+        description: 'Search query for epic title or description.'
+
+      argument :confidential, GraphQL::Types::Boolean,
+        required: false,
+        description: 'Filter by confidentiality.'
     end
   end
 end

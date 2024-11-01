@@ -1,25 +1,28 @@
 <script>
-import { GlLink, GlTooltipDirective, GlIcon, GlLoadingIcon } from '@gitlab/ui';
+import { GlLink, GlTooltipDirective, GlIcon } from '@gitlab/ui';
+import { keyBy } from 'lodash';
 import {
   severityGroupTypes,
   severityLevels,
   severityLevelsTranslations,
   SEVERITY_LEVELS_ORDERED_BY_SEVERITY,
   SEVERITY_GROUPS,
-} from 'ee/security_dashboard/store/modules/vulnerable_projects/constants';
-import { Accordion, AccordionItem } from 'ee/vue_shared/components/accordion';
+} from 'ee/security_dashboard/constants';
+import { Accordion, AccordionItem } from 'ee/security_dashboard/components/shared/accordion';
+import { s__, n__, sprintf } from '~/locale';
+import SecurityDashboardCard from './security_dashboard_card.vue';
 
 export default {
   css: {
     severityGroups: {
-      [severityGroupTypes.F]: 'gl-text-red-900',
+      [severityGroupTypes.F]: 'gl-text-red-800',
       [severityGroupTypes.D]: 'gl-text-red-700',
       [severityGroupTypes.C]: 'gl-text-orange-600',
       [severityGroupTypes.B]: 'gl-text-orange-400',
       [severityGroupTypes.A]: 'gl-text-green-500',
     },
     severityLevels: {
-      [severityLevels.CRITICAL]: 'gl-text-red-900',
+      [severityLevels.CRITICAL]: 'gl-text-red-800',
       [severityLevels.HIGH]: 'gl-text-red-700',
       [severityLevels.UNKNOWN]: 'gl-text-gray-300',
       [severityLevels.MEDIUM]: 'gl-text-orange-600',
@@ -28,7 +31,7 @@ export default {
     },
   },
   accordionItemsContentMaxHeight: '445px',
-  components: { Accordion, AccordionItem, GlLink, GlIcon, GlLoadingIcon },
+  components: { SecurityDashboardCard, Accordion, AccordionItem, GlLink, GlIcon },
   directives: {
     'gl-tooltip': GlTooltipDirective,
   },
@@ -61,7 +64,16 @@ export default {
         };
       },
       update(results) {
-        return this.processRawData(results);
+        const { vulnerabilityGrades } = this.groupFullPath
+          ? results.group
+          : results.instanceSecurityDashboard;
+
+        // This will convert the results array into an object where the key is the grade property:
+        // {
+        //    A: { grade: 'A', count: 1, projects: { nodes: [ ... ] },
+        //    B: { grade: 'B', count: 2, projects: { nodes: [ ... ] }
+        // }
+        return keyBy(vulnerabilityGrades, 'grade');
       },
       error() {
         this.errorLoadingVulnerabilitiesGrades = true;
@@ -75,6 +87,7 @@ export default {
     severityGroups() {
       return SEVERITY_GROUPS.map((group) => ({
         ...group,
+        count: this.vulnerabilityGrades[group.type]?.count || 0,
         projects: this.findProjectsForGroup(group),
       }));
     },
@@ -85,7 +98,7 @@ export default {
         return [];
       }
 
-      return this.vulnerabilityGrades[group.type].map((project) => ({
+      return this.vulnerabilityGrades[group.type].projects.nodes.map((project) => ({
         ...project,
         mostSevereVulnerability: this.findMostSevereVulnerabilityForGroup(project, group),
       }));
@@ -110,16 +123,6 @@ export default {
 
       return mostSevereVulnerability;
     },
-    processRawData(results) {
-      const { vulnerabilityGrades } = this.groupFullPath
-        ? results.group
-        : results.instanceSecurityDashboard;
-
-      return vulnerabilityGrades.reduce((acc, v) => {
-        acc[v.grade] = v.projects.nodes;
-        return acc;
-      }, {});
-    },
     shouldAccordionItemBeDisabled({ projects }) {
       return projects?.length < 1;
     },
@@ -132,61 +135,67 @@ export default {
     severityText(severityLevel) {
       return severityLevelsTranslations[severityLevel];
     },
+    getProjectCountString({ count, projects }) {
+      // The backend only returns the first 100 projects, so if the project count is greater than
+      // the projects array length, we'll show "100+ projects". Note that n__ only works with
+      // numbers, so we can't pass it a string like "100+", which is why we need the ternary to
+      // use a different string for "100+ projects". This is temporary code until this backend issue
+      // is complete, and we can show the actual counts and page through the projects:
+      // https://gitlab.com/gitlab-org/gitlab/-/issues/350110
+      return count > projects.length
+        ? sprintf(s__('SecurityReports|%{count}+ projects'), { count: projects.length })
+        : n__('%d project', '%d projects', count);
+    },
   },
 };
 </script>
 
 <template>
-  <section
-    class="gl-border-solid gl-border-1 gl-border-gray-100 gl-rounded-base gl-display-flex gl-flex-direction-column"
-  >
-    <header class="gl-p-5">
-      <h4 class="gl-my-0">
-        {{ __('Project security status') }}
-        <gl-link
-          v-if="helpPagePath"
-          :href="helpPagePath"
-          :aria-label="__('Project security status help page')"
-          target="_blank"
-          ><gl-icon name="question"
-        /></gl-link>
-      </h4>
-      <p v-if="!isLoadingGrades" class="gl-text-gray-500 gl-m-0">
-        {{ __('Projects are graded based on the highest severity vulnerability present') }}
-      </p>
-    </header>
+  <security-dashboard-card :is-loading="isLoadingGrades">
+    <template #title>
+      {{ __('Project security status') }}
+      <gl-link
+        v-if="helpPagePath"
+        :href="helpPagePath"
+        :aria-label="__('Project security status help page')"
+        target="_blank"
+        ><gl-icon name="question-o"
+      /></gl-link>
+    </template>
+    <template v-if="!isLoadingGrades" #help-text>
+      {{ __('Projects are graded based on the highest severity vulnerability present') }}
+    </template>
 
-    <gl-loading-icon v-if="isLoadingGrades" size="lg" class="gl-my-12" />
     <accordion
-      v-else
-      class="security-dashboard-accordion gl-px-5 gl-display-flex gl-flex-grow-1 gl-border-t-1 gl-border-t-solid gl-border-t-gray-100"
+      class="gl-flex gl-grow gl-border-t-1 gl-border-t-gray-100 gl-px-5 gl-border-t-solid"
+      :list-classes="['gl-flex', 'gl-grow']"
     >
       <template #default="{ accordionId }">
         <accordion-item
           v-for="severityGroup in severityGroups"
           :ref="`accordionItem${severityGroup.type}`"
           :key="severityGroup.type"
-          :data-qa-selector="`severity_accordion_item_${severityGroup.type}`"
+          :data-testid="`severity-accordion-item-${severityGroup.type}`"
           :accordion-id="accordionId"
           :disabled="shouldAccordionItemBeDisabled(severityGroup)"
           :max-height="$options.accordionItemsContentMaxHeight"
-          class="gl-display-flex gl-flex-grow-1 gl-flex-direction-column gl-justify-content-center"
+          class="gl-flex gl-grow gl-flex-col gl-justify-center"
         >
           <template #title="{ isExpanded, isDisabled }">
             <h5
-              class="gl-display-flex gl-align-items-center gl-font-weight-normal gl-p-0 gl-m-0"
+              class="gl-m-0 gl-flex gl-items-center gl-p-0 gl-font-normal"
               data-testid="vulnerability-severity-groups"
             >
               <span
                 v-gl-tooltip
                 :title="severityGroup.description"
-                class="gl-font-weight-bold gl-mr-5 gl-font-lg"
+                class="gl-mr-5 gl-text-lg gl-font-bold"
                 :class="cssForSeverityGroup(severityGroup)"
               >
                 {{ severityGroup.type }}
               </span>
-              <span :class="{ 'gl-font-weight-bold': isExpanded, 'gl-text-gray-500': isDisabled }">
-                {{ n__('%d project', '%d projects', severityGroup.projects.length) }}
+              <span :class="{ 'gl-font-bold': isExpanded, 'gl-text-gray-500': isDisabled }">
+                {{ getProjectCountString(severityGroup) }}
               </span>
             </h5>
           </template>
@@ -199,13 +208,13 @@ export default {
                 <gl-link
                   target="_blank"
                   :href="project.securityDashboardPath"
-                  data-qa-selector="project_name_text"
+                  data-testid="project-name-text"
                   >{{ project.nameWithNamespace }}</gl-link
                 >
                 <span
                   v-if="project.mostSevereVulnerability"
                   ref="mostSevereCount"
-                  class="gl-display-block text-lowercase"
+                  class="text-lowercase gl-block"
                   :class="cssForMostSevereVulnerability(project.mostSevereVulnerability)"
                   >{{ project.mostSevereVulnerability.count }}
                   {{ severityText(project.mostSevereVulnerability.level) }}
@@ -216,5 +225,5 @@ export default {
         </accordion-item>
       </template>
     </accordion>
-  </section>
+  </security-dashboard-card>
 </template>

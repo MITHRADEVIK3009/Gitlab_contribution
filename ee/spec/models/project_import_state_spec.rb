@@ -2,113 +2,123 @@
 
 require 'spec_helper'
 
-RSpec.describe ProjectImportState, type: :model do
+RSpec.describe ProjectImportState, type: :model, feature_category: :importers do
   include ::EE::GeoHelpers
 
-  describe 'Project import job' do
-    let(:project) { import_state.project }
-
-    before do
-      allow_any_instance_of(Gitlab::GitalyClient::RepositoryService).to receive(:import_repository)
-        .with(project.import_url).and_return(true)
-
-      # Works around https://github.com/rspec/rspec-mocks/issues/910
-      allow(Project).to receive(:find).with(project.id).and_return(project)
-      expect(project).to receive(:after_import).and_call_original
-    end
-
-    context 'with a mirrored project' do
-      let(:import_state) { create(:import_state, :mirror) }
-
-      it 'calls RepositoryImportWorker and inserts in front of the mirror scheduler queue', :sidekiq_might_not_need_inline do
-        allow_any_instance_of(EE::Project).to receive(:repository_exists?).and_return(false, true)
-        expect_any_instance_of(EE::ProjectImportState).to receive(:force_import_job!)
-        expect(RepositoryImportWorker).to receive(:perform_async).with(import_state.project_id).and_call_original
-
-        expect { import_state.schedule }.to change { import_state.jid }
-      end
-    end
-  end
+  let_it_be(:project) { create(:project) }
 
   describe 'transitions' do
-    let(:import_state) { create(:import_state, :started, import_type: :github) }
-    let(:project) { import_state.project }
+    let(:import_state) { create(:import_state, :started, import_type: :github, project: project) }
+
+    context 'state transition: [:none, :finished, :failed] => :scheduled' do
+      let(:import_state) { create(:import_state, :failed, import_type: :github, project: project) }
+      let(:jid) { '551d3ceac5f67a116719ce41' }
+
+      before do
+        allow(import_state.project).to receive(:add_import_job).and_return(jid)
+        allow(Gitlab::Mirror).to receive(:increment_capacity).with(import_state.project_id)
+      end
+
+      it 'calls project import job and sets last_update_scheduled_at' do
+        import_state.schedule
+
+        expect(Gitlab::Mirror).not_to have_received(:increment_capacity)
+        expect(import_state.project).to have_received(:add_import_job)
+        expect(import_state.jid).to eq jid
+        expect(import_state.last_update_scheduled_at).to be_within(1.second).of(Time.current)
+      end
+
+      context 'when project mirrored' do
+        let(:mirror_project) { create(:project) }
+        let(:import_state) { create(:import_state, :failed, :mirror, import_type: :github, project: mirror_project) }
+
+        it 'increments mirror capacity' do
+          import_state.schedule
+
+          expect(Gitlab::Mirror).to have_received(:increment_capacity)
+          expect(import_state.project).to have_received(:add_import_job)
+          expect(import_state.jid).to eq jid
+          expect(import_state.last_update_scheduled_at).to be_within(1.second).of(Time.current)
+        end
+      end
+    end
 
     context 'state transition: [:started] => [:finished]' do
       context 'Geo repository update events' do
-        let(:repository_updated_service) { instance_double('::Geo::RepositoryUpdatedService') }
-        let(:wiki_updated_service) { instance_double('::Geo::RepositoryUpdatedService') }
-        let(:design_updated_service) { instance_double('::Geo::RepositoryUpdatedService') }
+        let_it_be(:import_state) { create(:import_state, :started, project: project) }
 
-        before do
-          allow(::Geo::RepositoryUpdatedService)
-            .to receive(:new)
-            .with(project.repository)
-            .and_return(repository_updated_service)
-
-          allow(::Geo::RepositoryUpdatedService)
-            .to receive(:new)
-            .with(project.wiki.repository)
-            .and_return(wiki_updated_service)
-
-          allow(::Geo::RepositoryUpdatedService)
-            .to receive(:new)
-            .with(project.design_repository)
-            .and_return(design_updated_service)
-        end
-
-        it 'calls Geo::RepositoryUpdatedService when running on a Geo primary node', :aggregate_failures do
+        it 'calls Geo event code when running on a Geo primary node' do
           stub_primary_node
 
-          expect(repository_updated_service).to receive(:execute).once
-          expect(wiki_updated_service).to receive(:execute).once
-          expect(design_updated_service).to receive(:execute).once
+          # Makes Gitlab::Geo.secondary_nodes.any? return true
+          allow(::Gitlab::Geo).to receive(:secondary_nodes).and_return([''])
 
-          import_state.finish
+          expect do
+            import_state.finish
+          end.to change { ::Geo::Event.where(replicable_name: :project_repository).count }.by(1)
+        end
+      end
+
+      using RSpec::Parameterized::TableSyntax
+
+      where(:geo, :elasticsearch_indexing_enabled, :index_status_exists, :repository_indexing_expected) do
+        :disabled  | true  | true  | true
+        :disabled  | true  | false | true
+        :disabled  | false | false | false
+        :disabled  | false | true  | false
+
+        :primary   | true  | true  | true
+        :primary   | true  | false | true
+        :primary   | false | false | false
+        :primary   | false | true  | false
+
+        :secondary | true  | false | false
+        :secondary | true  | true  | false
+        :secondary | false | true  | false
+        :secondary | false | false | false
+      end
+
+      with_them do
+        before do
+          public_send("stub_#{geo}_node") unless geo == :disabled
+
+          expect(project).to receive(:use_elasticsearch?).and_return(elasticsearch_indexing_enabled)
+
+          IndexStatus.create!(project: project, indexed_at: Time.current, last_commit: 'foo') if index_status_exists
         end
 
-        it 'does not call Geo::RepositoryUpdatedService when not running on a Geo primary node', :aggregate_failures do
-          expect(repository_updated_service).not_to receive(:execute)
-          expect(wiki_updated_service).not_to receive(:execute)
-          expect(design_updated_service).not_to receive(:execute)
+        it 'schedules a full index of the repository if indexing is expected' do
+          if repository_indexing_expected
+            expect(ElasticCommitIndexerWorker).to receive(:perform_async).with(import_state.project_id)
+          else
+            expect(ElasticCommitIndexerWorker).not_to receive(:perform_async)
+          end
 
           import_state.finish
         end
       end
 
-      context 'elasticsearch indexing disabled for this project' do
+      context 'zoekt indexing enabled for this project' do
         before do
-          expect(project).to receive(:use_elasticsearch?).and_return(false)
+          expect(project).to receive(:use_zoekt?).and_return(true)
+        end
+
+        it 'schedules a full index of the repository' do
+          expect(Search::Zoekt).to receive(:index_async).with(import_state.project_id)
+
+          import_state.finish
+        end
+      end
+
+      context 'zoekt indexing disabled for this project' do
+        before do
+          expect(project).to receive(:use_zoekt?).and_return(false)
         end
 
         it 'does not index the repository' do
-          expect(ElasticCommitIndexerWorker).not_to receive(:perform_async)
+          expect(Search::Zoekt).not_to receive(:index_async)
 
           import_state.finish
-        end
-      end
-
-      context 'elasticsearch indexing enabled for this project' do
-        before do
-          expect(project).to receive(:use_elasticsearch?).and_return(true)
-        end
-
-        context 'no index status' do
-          it 'schedules a full index of the repository' do
-            expect(ElasticCommitIndexerWorker).to receive(:perform_async).with(import_state.project_id)
-
-            import_state.finish
-          end
-        end
-
-        context 'with index status' do
-          let(:index_status) { IndexStatus.create!(project: project, indexed_at: Time.current, last_commit: 'foo') }
-
-          it 'schedules a full index of the repository' do
-            expect(ElasticCommitIndexerWorker).to receive(:perform_async).with(import_state.project_id)
-
-            import_state.finish
-          end
         end
       end
     end
@@ -212,34 +222,58 @@ RSpec.describe ProjectImportState, type: :model do
   end
 
   describe '#mirror_waiting_duration' do
-    it 'returns nil if not mirror' do
-      import_state = create(:import_state, :scheduled)
-
-      expect(import_state.mirror_waiting_duration).to be_nil
-    end
+    let(:import_state) { create(:import_state, :scheduled, :mirror) }
 
     it 'returns in seconds the time spent in the queue' do
-      import_state = create(:import_state, :scheduled, :mirror)
-
       import_state.last_update_started_at = import_state.last_update_scheduled_at + 5.minutes
 
       expect(import_state.mirror_waiting_duration).to eq(300)
     end
+
+    context 'when account does not have a license' do
+      before do
+        stub_licensed_features(repository_mirrors: false)
+      end
+
+      it 'returns in seconds the time spent in the queue' do
+        import_state.last_update_started_at = import_state.last_update_scheduled_at + 1.minute
+
+        expect(import_state.mirror_waiting_duration).to eq(60)
+      end
+    end
+
+    context 'when import state is not mirror' do
+      let(:import_state) { create(:import_state, :scheduled) }
+
+      it { expect(import_state.mirror_waiting_duration).to be_nil }
+    end
   end
 
   describe '#mirror_update_duration' do
-    it 'returns nil if not mirror' do
-      import_state = create(:import_state, :started)
-
-      expect(import_state.mirror_update_duration).to be_nil
-    end
+    let(:import_state) { create(:import_state, :started, :mirror) }
 
     it 'returns in seconds the time spent updating' do
-      import_state = create(:import_state, :started, :mirror)
-
       import_state.last_update_at = import_state.last_update_started_at + 5.minutes
 
       expect(import_state.mirror_update_duration).to eq(300)
+    end
+
+    context 'when account does not have a license' do
+      before do
+        stub_licensed_features(repository_mirrors: false)
+      end
+
+      it 'returns in seconds the time spent in the queue' do
+        import_state.last_update_at = import_state.last_update_started_at + 1.minute
+
+        expect(import_state.mirror_update_duration).to eq(60)
+      end
+    end
+
+    context 'when import state is not mirror' do
+      let(:import_state) { create(:import_state, :scheduled) }
+
+      it { expect(import_state.mirror_update_duration).to be_nil }
     end
   end
 
@@ -282,11 +316,13 @@ RSpec.describe ProjectImportState, type: :model do
   describe '#mirror_update_due?' do
     context 'when mirror is expected to run soon' do
       it 'returns true' do
-        import_state = create(:import_state,
-                              :finished,
-                              :mirror,
-                              :repository,
-                              next_execution_timestamp: Time.current - 2.minutes)
+        import_state = create(
+          :import_state,
+          :finished,
+          :mirror,
+          :repository,
+          next_execution_timestamp: Time.current - 2.minutes
+        )
 
         expect(import_state.mirror_update_due?).to be true
       end
@@ -294,11 +330,13 @@ RSpec.describe ProjectImportState, type: :model do
 
     context 'when the project is archived' do
       let(:import_state) do
-        create(:import_state,
-               :finished,
-               :mirror,
-               :repository,
-               next_execution_timestamp: Time.current - 2.minutes)
+        create(
+          :import_state,
+          :finished,
+          :mirror,
+          :repository,
+          next_execution_timestamp: Time.current - 2.minutes
+        )
       end
 
       before do
@@ -312,11 +350,13 @@ RSpec.describe ProjectImportState, type: :model do
 
     context 'when the project pending_delete' do
       let(:import_state) do
-        create(:import_state,
-               :finished,
-               :mirror,
-               :repository,
-               next_execution_timestamp: Time.current - 2.minutes)
+        create(
+          :import_state,
+          :finished,
+          :mirror,
+          :repository,
+          next_execution_timestamp: Time.current - 2.minutes
+        )
       end
 
       it 'returns false' do
@@ -441,7 +481,7 @@ RSpec.describe ProjectImportState, type: :model do
     let!(:jitter) { 2.seconds }
 
     before do
-      allow_any_instance_of(ProjectImportState).to receive(:rand).and_return(jitter)
+      allow_any_instance_of(described_class).to receive(:rand).and_return(jitter)
     end
 
     context 'when base delay is lower than mirror_max_delay' do
@@ -534,10 +574,12 @@ RSpec.describe ProjectImportState, type: :model do
 
   describe '#force_import_job!' do
     it 'returns nil if mirror is about to update' do
-      import_state = create(:import_state,
-                            :repository,
-                            :mirror,
-                            next_execution_timestamp: Time.current - 2.minutes)
+      import_state = create(
+        :import_state,
+        :repository,
+        :mirror,
+        next_execution_timestamp: Time.current - 2.minutes
+      )
 
       expect(import_state.force_import_job!).to be_nil
     end

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Projects::SubscriptionsController do
+RSpec.describe Projects::SubscriptionsController, feature_category: :continuous_integration do
   let(:project) { create(:project) }
   let(:user) { create(:user) }
 
@@ -40,6 +40,9 @@ RSpec.describe Projects::SubscriptionsController do
             context 'when subscription count is below the limit' do
               it 'creates a new subscription' do
                 expect { post_create }.to change { project.upstream_project_subscriptions.count }.from(0).to(1)
+
+                new_subscription = project.upstream_project_subscriptions.first
+                expect(new_subscription.author).to eq(user)
               end
 
               it 'sets the flash' do
@@ -67,7 +70,7 @@ RSpec.describe Projects::SubscriptionsController do
               it 'sets the flash' do
                 post_create
 
-                expect(controller).to set_flash[:alert].to(['Maximum number of ci project subscriptions (2) exceeded'])
+                expect(controller).to set_flash[:alert].to('Maximum number of ci project subscriptions (2) exceeded')
               end
 
               it 'redirects to ci_cd settings' do
@@ -90,7 +93,7 @@ RSpec.describe Projects::SubscriptionsController do
             it 'sets the flash' do
               post_create
 
-              expect(controller).to set_flash[:alert].to(['Upstream project needs to be public'])
+              expect(controller).to set_flash[:alert].to('Upstream project needs to be public')
             end
 
             it 'redirects to ci_cd settings' do

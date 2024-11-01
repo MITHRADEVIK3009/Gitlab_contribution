@@ -3,7 +3,6 @@
 module Geo
   class SnippetRepositoryReplicator < Gitlab::Geo::Replicator
     include ::Geo::RepositoryReplicatorStrategy
-    extend ::Gitlab::Utils::Override
 
     def self.model
       ::SnippetRepository
@@ -13,9 +12,13 @@ module Geo
       ::Gitlab::GitAccessSnippet
     end
 
-    override :verification_feature_flag_enabled?
-    def self.verification_feature_flag_enabled?
-      Feature.enabled?(:geo_snippet_repository_verification, default_enabled: :yaml)
+    def self.no_repo_message
+      git_access_class.error_message(:no_repo)
+    end
+
+    override :housekeeping_enabled?
+    def self.housekeeping_enabled?
+      false
     end
 
     def repository

@@ -48,7 +48,7 @@ module Elastic
     end
 
     def has_jobs_in_waiting_queue?
-      with_redis { |redis| redis.exists(redis_set_key) }
+      with_redis { |redis| redis.exists?(redis_set_key) } # rubocop:disable CodeReuse/ActiveRecord
     end
 
     def resume_processing!
@@ -66,7 +66,14 @@ module Elastic
           remove_jobs_from_waiting_queue(redis, jobs_with_scores)
         end
 
-        redis.del(redis_set_key, redis_score_key) if queue_size == 0
+        Gitlab::Instrumentation::RedisClusterValidator.allow_cross_slot_commands do
+          if queue_size == 0
+            redis.pipelined do |p|
+              p.del(redis_score_key)
+              p.del(redis_set_key)
+            end
+          end
+        end
       end
     end
 
@@ -75,9 +82,7 @@ module Elastic
     attr_reader :klass, :queue_name, :redis_set_key, :redis_score_key
 
     def with_redis(&blk)
-      Gitlab::Instrumentation::RedisClusterValidator.allow_cross_slot_commands do
-        Gitlab::Redis::SharedState.with(&blk) # rubocop:disable CodeReuse/ActiveRecord
-      end
+      Gitlab::Redis::SharedState.with(&blk) # rubocop:disable CodeReuse/ActiveRecord
     end
 
     def serialize(args, context)

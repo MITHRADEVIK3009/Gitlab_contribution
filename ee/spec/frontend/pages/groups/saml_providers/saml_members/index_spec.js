@@ -1,12 +1,13 @@
-import { GlTable, GlDeprecatedSkeletonLoading as GlSkeletonLoading } from '@gitlab/ui';
-import { shallowMount, createLocalVue } from '@vue/test-utils';
+import { GlTable, GlSkeletonLoader } from '@gitlab/ui';
+import { shallowMount } from '@vue/test-utils';
+import Vue, { nextTick } from 'vue';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
 import MembersApp from 'ee/pages/groups/saml_providers/saml_members/index.vue';
 import createInitialState from 'ee/pages/groups/saml_providers/saml_members/store/state';
 import TablePagination from '~/vue_shared/components/pagination/table_pagination.vue';
 
-const localVue = createLocalVue();
-localVue.use(Vuex);
+Vue.use(Vuex);
 
 describe('SAML providers members app', () => {
   let wrapper;
@@ -25,14 +26,8 @@ describe('SAML providers members app', () => {
 
     wrapper = shallowMount(MembersApp, {
       store,
-      localVue,
     });
   };
-
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
 
   beforeEach(() => {
     fetchPageMock = jest.fn();
@@ -48,7 +43,7 @@ describe('SAML providers members app', () => {
     });
 
     it('renders loader', () => {
-      expect(wrapper.find(GlSkeletonLoading).exists()).toBe(true);
+      expect(wrapper.findComponent(GlSkeletonLoader).exists()).toBe(true);
     });
   });
 
@@ -60,19 +55,18 @@ describe('SAML providers members app', () => {
     });
 
     it('does not render loader', () => {
-      expect(wrapper.find(GlSkeletonLoading).exists()).toBe(false);
+      expect(wrapper.findComponent(GlSkeletonLoader).exists()).toBe(false);
     });
 
     it('renders table', () => {
-      expect(wrapper.find(GlTable).exists()).toBe(true);
+      expect(wrapper.findComponent(GlTable).exists()).toBe(true);
     });
 
-    it('requests next page when pagination component performs change', () => {
-      const changeFn = wrapper.find(TablePagination).props('change');
+    it('requests next page when pagination component performs change', async () => {
+      const changeFn = wrapper.findComponent(TablePagination).props('change');
       changeFn(2);
-      return wrapper.vm.$nextTick(() => {
-        expect(fetchPageMock).toHaveBeenCalledWith(expect.anything(), 2);
-      });
+      await nextTick();
+      expect(fetchPageMock).toHaveBeenCalledWith(expect.anything(), 2);
     });
   });
 });

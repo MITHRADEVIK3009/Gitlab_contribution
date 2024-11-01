@@ -5,7 +5,8 @@ require 'spec_helper'
 RSpec.describe ::Applications::CreateService do
   include TestRequestHelpers
 
-  let(:user) { create(:user) }
+  let_it_be(:user) { create(:user) }
+
   let(:group) { create(:group) }
   let(:params) { attributes_for(:application) }
 
@@ -15,9 +16,9 @@ RSpec.describe ::Applications::CreateService do
     using RSpec::Parameterized::TableSyntax
 
     where(:case_name, :owner, :entity_type) do
-      'instance application' | nil   | 'User'
-      'group application'    | group | 'Group'
-      'user application'     | user  | 'User'
+      'instance application' | nil         | 'User'
+      'group application'    | ref(:group) | 'Group'
+      'user application'     | ref(:user)  | 'User'
     end
 
     with_them do

@@ -1,4 +1,5 @@
 import '~/pages/admin/application_settings/index';
-import groupsSelect from '~/groups_select';
+import { initAiSettings } from 'ee/ai/settings/index';
+import AiAdminSettings from 'ee/ai/settings/pages/ai_admin_settings.vue';
 
-groupsSelect();
+initAiSettings('js-ai-settings', AiAdminSettings);

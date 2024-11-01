@@ -2,10 +2,10 @@
 
 require 'spec_helper'
 
-RSpec.describe API::Epics do
+RSpec.describe API::Epics, :aggregate_failures, feature_category: :portfolio_management do
   let_it_be(:user) { create(:user) }
 
-  let(:group) { create(:group) }
+  let_it_be(:group, reload: true) { create(:group) }
   let(:project) { create(:project, :public, group: group) }
   let(:label) { create(:group_label, group: group) }
   let(:label2) { create(:group_label, group: group, title: 'label-2') }
@@ -39,27 +39,19 @@ RSpec.describe API::Epics do
     end
   end
 
-  shared_examples 'can admin epics' do
-    let(:extra_date_fields) { %w[start_date_is_fixed start_date_fixed due_date_is_fixed due_date_fixed] }
-
-    context 'when permission is absent' do
-      it 'returns epic with extra date fields' do
-        get api(url, user), params: params
-
-        expect(Array.wrap(json_response)).to all(exclude(*extra_date_fields))
-      end
+  shared_examples 'response with extra date fields' do
+    let(:extra_date_fields) do
+      %w[
+        start_date_from_milestones start_date_from_inherited_source start_date_fixed
+        start_date_is_fixed due_date_fixed due_date_is_fixed due_date_from_milestones
+        due_date_from_inherited_source
+      ]
     end
 
-    context 'when permission is present' do
-      before do
-        group.add_maintainer(user)
-      end
+    it 'returns epic with extra date fields' do
+      get api(url, user), params: params
 
-      it 'returns epic with extra date fields' do
-        get api(url, user), params: params
-
-        expect(Array.wrap(json_response)).to all(include(*extra_date_fields))
-      end
+      expect(Array.wrap(json_response)).to all(include(*extra_date_fields))
     end
   end
 
@@ -87,6 +79,11 @@ RSpec.describe API::Epics do
         expect(response).to have_gitlab_http_status(:ok)
       end
 
+      it 'includes the correct imported state' do
+        expect(json_response.first['imported']).to eq(false)
+        expect(json_response.first['imported_from']).to eq('none')
+      end
+
       it 'matches the response schema' do
         expect(response).to match_response_schema('public_api/v4/epics', dir: 'ee')
       end
@@ -96,15 +93,17 @@ RSpec.describe API::Epics do
         pat = create(:personal_access_token, user: user)
         subgroup_1 = create(:group, parent: group)
         subgroup_2 = create(:group, parent: subgroup_1)
-        create(:epic, group: subgroup_1)
-        create(:epic, group: subgroup_2)
+        epic1 = create(:epic, group: subgroup_1)
+        epic2 = create(:epic, group: subgroup_2, parent_id: epic.id)
 
         control = ActiveRecord::QueryRecorder.new(skip_cached: false) do
           get api(url, personal_access_token: pat), params: params
-        end.count
+        end
 
-        label_2 = create(:label)
+        label_2 = create(:group_label)
         create_list(:labeled_epic, 2, group: group, labels: [label_2])
+        create_list(:epic, 2, group: subgroup_1, parent_id: epic1.id)
+        create_list(:epic, 2, group: subgroup_2, parent_id: epic2.id)
 
         expect { get api(url, personal_access_token: pat), params: params }.not_to exceed_all_query_limit(control)
         expect(response).to have_gitlab_http_status(:ok)
@@ -129,9 +128,9 @@ RSpec.describe API::Epics do
 
           control = ActiveRecord::QueryRecorder.new(skip_cached: false) do
             get api(url, personal_access_token: pat), params: params
-          end.count
+          end
 
-          label_2 = create(:label)
+          label_2 = create(:group_label)
           create_list(:labeled_epic, 4, group: group, labels: [label_2])
 
           expect do
@@ -156,25 +155,43 @@ RSpec.describe API::Epics do
       end
     end
 
+    context 'with a parent epic' do
+      let_it_be(:epic) { create(:epic, group: group) }
+      let_it_be(:epic2) { create(:epic, group: group, parent_id: epic.id) }
+
+      before do
+        stub_licensed_features(epics: true)
+      end
+
+      it 'returns parent_id and parent_iid' do
+        get api(url, user)
+
+        epics = json_response
+
+        expect(epics.map { |e| e["parent_id"] }).to match_array([nil, epic.id])
+        expect(epics.map { |e| e["parent_iid"] }).to match_array([nil, epic.iid])
+      end
+    end
+
     context 'with multiple epics' do
       let(:user2) { create(:user) }
       let!(:epic) do
         create(:epic,
-               group: group,
-               title: 'baz',
-               state: :closed,
-               created_at: 3.days.ago,
-               updated_at: 2.days.ago)
+          group: group,
+          title: 'baz',
+          state: :closed,
+          created_at: 3.days.ago,
+          updated_at: 2.days.ago)
       end
 
       let!(:epic2) do
         create(:epic,
-               author: user2,
-               group: group,
-               title: 'foo',
-               description: 'bar',
-               created_at: 2.days.ago,
-               updated_at: 3.days.ago)
+          author: user2,
+          group: group,
+          title: 'foo',
+          description: 'bar',
+          created_at: 2.days.ago,
+          updated_at: 3.days.ago)
       end
 
       let!(:label) { create(:group_label, title: 'a-test', group: group) }
@@ -184,10 +201,46 @@ RSpec.describe API::Epics do
         stub_licensed_features(epics: true)
       end
 
+      it 'returns epics not authored by the given author id' do
+        get api(url), params: { not: { author_id: user2.id } }
+
+        expect_paginated_array_response([epic.id])
+      end
+
+      it 'returns epics not authored by the given author username' do
+        get api(url), params: { not: { author_username: user2.username } }
+
+        expect_paginated_array_response([epic.id])
+      end
+
+      it 'does not allow filtering by negating author_id and author_username together' do
+        get api(url), params: { not: { author_id: user2.id, author_username: user2.username } }
+
+        expect(response).to have_gitlab_http_status(:bad_request)
+      end
+
+      it 'returns epics without the given label' do
+        get api(url), params: { not: { labels: label.title } }
+
+        expect_paginated_array_response([epic.id])
+      end
+
       it 'returns epics authored by the given author id' do
         get api(url), params: { author_id: user2.id }
 
         expect_paginated_array_response([epic2.id])
+      end
+
+      it 'returns epics authored by the given author username' do
+        get api(url), params: { author_username: user2.username }
+
+        expect_paginated_array_response([epic2.id])
+      end
+
+      it 'does not allow filtering by author_id and author_username together' do
+        get api(url), params: { author_id: user2.id, author_username: user2.username }
+
+        expect(response).to have_gitlab_http_status(:bad_request)
       end
 
       it 'returns epics reacted to by current user' do
@@ -197,18 +250,6 @@ RSpec.describe API::Epics do
         get api(url, user), params: { my_reaction_emoji: 'Any', scope: 'all' }
 
         expect_paginated_array_response([epic.id])
-      end
-
-      it 'returns epics matching given search string for title' do
-        get api(url), params: { search: epic2.title }
-
-        expect_paginated_array_response([epic2.id])
-      end
-
-      it 'returns epics matching given search string for description' do
-        get api(url), params: { search: epic2.description }
-
-        expect_paginated_array_response([epic2.id])
       end
 
       it 'returns epics matching given status' do
@@ -234,8 +275,8 @@ RSpec.describe API::Epics do
       end
 
       it 'has upvote/downvote information' do
-        create(:award_emoji, name: 'thumbsup', awardable: epic, user: user )
-        create(:award_emoji, name: 'thumbsdown', awardable: epic2, user: user )
+        create(:award_emoji, name: AwardEmoji::THUMBS_UP, awardable: epic, user: user)
+        create(:award_emoji, name: AwardEmoji::THUMBS_DOWN, awardable: epic2, user: user)
 
         get api(url)
 
@@ -328,7 +369,7 @@ RSpec.describe API::Epics do
       end
 
       it 'returns an empty array if no epic matches labels with labels param as array' do
-        get api(url), params: { labels: %w(foo bar) }
+        get api(url), params: { labels: %w[foo bar] }
 
         expect_paginated_array_response([])
       end
@@ -379,6 +420,24 @@ RSpec.describe API::Epics do
         expect_paginated_array_response(epic.id)
       end
 
+      context 'with search param' do
+        it 'returns issues matching given search string for title' do
+          get api(url, user), params: { search: epic2.title }
+
+          expect_paginated_array_response(epic2.id)
+        end
+
+        it 'returns issues matching given search string for description' do
+          get api(url, user), params: { search: epic2.description }
+
+          expect_paginated_array_response(epic2.id)
+        end
+
+        it_behaves_like 'issuable API rate-limited search' do
+          let(:issuable) { epic2 }
+        end
+      end
+
       describe "#to_reference" do
         it 'exposes reference path' do
           get api(url)
@@ -405,7 +464,7 @@ RSpec.describe API::Epics do
         end
       end
 
-      it_behaves_like 'can admin epics'
+      it_behaves_like 'response with extra date fields'
     end
 
     context 'filtering before a specific date' do
@@ -562,15 +621,29 @@ RSpec.describe API::Epics do
         expect(links['self']).to end_with("/api/v4/groups/#{epic.group.id}/epics/#{epic.iid}")
         expect(links['epic_issues']).to end_with("/api/v4/groups/#{epic.group.id}/epics/#{epic.iid}/issues")
         expect(links['group']).to end_with("/api/v4/groups/#{epic.group.id}")
+        expect(links['parent']).to eq(nil)
       end
 
-      it_behaves_like 'can admin epics'
+      context 'with a parent epic' do
+        let!(:epic2) { create(:epic, group: group, parent_id: epic.id) }
+        let(:url) { "/groups/#{group.path}/epics/#{epic2.iid}" }
+
+        it 'exposes parent link' do
+          get api(url)
+
+          links = json_response['_links']
+
+          expect(links['parent']).to end_with("/api/v4/groups/#{epic.group.id}/epics/#{epic.iid}")
+        end
+      end
+
+      it_behaves_like 'response with extra date fields'
     end
   end
 
   describe 'POST /groups/:id/epics' do
     let(:url) { "/groups/#{group.path}/epics" }
-    let(:parent_epic) { create(:epic, group: group) }
+    let_it_be(:parent_epic) { create(:epic, group: group) }
     let(:params) do
       {
         title: 'new epic',
@@ -587,8 +660,15 @@ RSpec.describe API::Epics do
 
     context 'when epics feature is enabled' do
       before do
-        stub_licensed_features(epics: true)
+        # TODO: remove threshold after epic-work item sync
+        # issue: https://gitlab.com/gitlab-org/gitlab/-/issues/438295
+        allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(116)
+        stub_licensed_features(epics: true, subepics: true)
         group.add_developer(user)
+      end
+
+      it_behaves_like 'POST request permissions for admin mode' do
+        let(:path) { url }
       end
 
       context 'when required parameter is missing' do
@@ -612,6 +692,23 @@ RSpec.describe API::Epics do
           expect(response).to match_response_schema('public_api/v4/epic', dir: 'ee')
         end
 
+        it 'exposes parent information' do
+          post api(url, user), params: params
+
+          expect(json_response['parent_id']).to eq(parent_epic.id)
+          expect(json_response['parent_iid']).to eq(parent_epic.iid)
+          expect(json_response['_links']['parent']).to end_with("/api/v4/groups/#{parent_epic.group.id}/epics/#{parent_epic.iid}")
+        end
+
+        it 'create system notes for new relation' do
+          post api(url, user), params: params
+
+          new_epic = Epic.last
+
+          expect(parent_epic.notes.last&.note).to eq("added epic #{new_epic.to_reference} as child epic")
+          expect(new_epic.notes.last&.note).to eq("added epic #{parent_epic.to_reference} as parent epic")
+        end
+
         it 'creates a new epic' do
           epic = Epic.last
 
@@ -626,6 +723,63 @@ RSpec.describe API::Epics do
           expect(epic.parent).to eq(parent_epic)
           expect(epic.relative_position).not_to be_nil
           expect(epic.confidential).to be_truthy
+          expect(epic.color).to be_color(::EE::Epic::DEFAULT_COLOR)
+          expect(epic.text_color).to be_color(::EE::Epic::DEFAULT_COLOR.contrast)
+        end
+
+        it 'calls EpicLinks service' do
+          allow_next_instance_of(::Epics::EpicLinks::CreateService) do |service|
+            allow(service).to receive(:execute).and_return({ status: :success })
+          end
+
+          post api(url, user), params: params
+
+          expect(::Epics::EpicLinks::CreateService)
+            .to have_received(:new).with(parent_epic, user, { target_issuable: Epic.last })
+        end
+
+        context 'when we specify a color by hex code' do
+          let(:params) do
+            {
+              title: 'new epic',
+              description: 'epic description',
+              labels: 'label1',
+              due_date_fixed: '2018-07-17',
+              due_date_is_fixed: true,
+              parent_id: parent_epic.id,
+              confidential: true,
+              color: '#fefefe'
+            }
+          end
+
+          it 'sets the color correctly' do
+            epic = Epic.last
+
+            expect(epic.color).to be_color(::Gitlab::Color.of(params[:color]))
+            expect(epic.text_color).to be_color(::Gitlab::Color.of(params[:color]).contrast)
+          end
+        end
+
+        context 'when we specify a color by name' do
+          let(:params) do
+            {
+              title: 'new epic',
+              description: 'epic description',
+              labels: 'label1',
+              due_date_fixed: '2018-07-17',
+              due_date_is_fixed: true,
+              parent_id: parent_epic.id,
+              confidential: true,
+              color: 'red'
+            }
+          end
+
+          it 'sets the color correctly' do
+            epic = Epic.last
+
+            expect(epic.color).to be_color(::Gitlab::Color.of(params[:color]))
+            expect(epic.text_color).to be_color(::Gitlab::Color.of(params[:color]).contrast)
+          end
         end
 
         context 'when deprecated start_date and end_date params are present' do
@@ -640,6 +794,56 @@ RSpec.describe API::Epics do
             expect(result.due_date_fixed).to eq(due_date)
           end
         end
+
+        context 'when parent epic is invalid' do
+          let_it_be(:confidential_parent) { create(:epic, group: group, confidential: true) }
+
+          let(:params) do
+            {
+              title: 'new epic',
+              description: 'epic description',
+              parent_id: confidential_parent.id,
+              confidential: false
+            }
+          end
+
+          it 'returns 400' do
+            expect(response).to have_gitlab_http_status(:bad_request)
+            expect(json_response['message']['confidential'])
+              .to include('A non-confidential epic cannot be assigned to a confidential parent epic')
+          end
+
+          context 'when user has no access to parent epic' do
+            let_it_be(:external_epic) { create(:epic, group: create(:group, :private)) }
+
+            let(:params) { { title: 'new epic', parent_id: external_epic.id } }
+
+            it 'creates epic without parent' do
+              expect(response).to have_gitlab_http_status(:success)
+              new_epic = Epic.last
+
+              expect(new_epic.parent).to be_nil
+            end
+          end
+        end
+      end
+
+      context 'with rate limiter', :freeze_time, :clean_gitlab_redis_rate_limiting do
+        before do
+          allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(115)
+          stub_application_setting(issues_create_limit: 1)
+        end
+
+        it 'prevents users from creating more epics' do
+          post api(url, user), params: params
+
+          expect(response).to have_gitlab_http_status(:created)
+
+          post api(url, user), params: params
+
+          expect(response).to have_gitlab_http_status(:too_many_requests)
+          expect(json_response['message']['error']).to eq('This endpoint has been requested too many times. Try again later.')
+        end
       end
 
       context 'setting created_at' do
@@ -649,7 +853,7 @@ RSpec.describe API::Epics do
         it 'sets the creation time on the new epic if the user is an admin' do
           admin = create(:user, :admin)
 
-          post api(url, admin), params: params
+          post api(url, admin, admin_mode: true), params: params
 
           expect(response).to have_gitlab_http_status(:created)
           expect(Time.parse(json_response['created_at'])).to be_like_time(creation_time)
@@ -676,6 +880,9 @@ RSpec.describe API::Epics do
       end
 
       it 'creates a new epic with labels param as array' do
+        # TODO: remove threshold after epic-work item sync
+        # issue: https://gitlab.com/gitlab-org/gitlab/-/issues/438295
+        allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(150)
         params[:labels] = ['label1', 'label2', 'foo, bar', '&,?']
 
         post api(url, user), params: params
@@ -706,6 +913,7 @@ RSpec.describe API::Epics do
 
   describe 'PUT /groups/:id/epics/:epic_iid' do
     let(:url) { "/groups/#{group.path}/epics/#{epic.iid}" }
+    let!(:epic2) { create(:epic, group: group) }
     let(:params) do
       {
         title: 'new title',
@@ -713,7 +921,8 @@ RSpec.describe API::Epics do
         labels: 'label2',
         start_date_fixed: "2018-07-17",
         start_date_is_fixed: true,
-        confidential: true
+        confidential: true,
+        parent_id: epic2.id
       }
     end
 
@@ -721,7 +930,14 @@ RSpec.describe API::Epics do
 
     context 'when epics feature is enabled' do
       before do
-        stub_licensed_features(epics: true)
+        stub_licensed_features(epics: true, subepics: true)
+        # TODO: reduce threshold after epic-work item sync
+        # issue: https://gitlab.com/gitlab-org/gitlab/-/issues/438295
+        allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(162)
+      end
+
+      it_behaves_like 'PUT request permissions for admin mode' do
+        let(:path) { url }
       end
 
       context 'when a user does not have permissions to create an epic' do
@@ -742,8 +958,26 @@ RSpec.describe API::Epics do
         end
       end
 
+      context 'when user has no access to parent epic' do
+        let!(:epic2) { create(:epic, group: create(:group, :private)) }
+
+        it 'does not update parent' do
+          group.add_developer(user)
+
+          put api(url, user), params: params
+
+          expect(response).to have_gitlab_http_status(:success)
+
+          expect(epic.reload.parent).to be_nil
+        end
+      end
+
       context 'when the request is correct' do
         before do
+          # TODO: reduce threshold after epic-work item sync
+          # issue: https://gitlab.com/gitlab-org/gitlab/-/issues/438295
+          allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(189)
+
           group.add_developer(user)
         end
 
@@ -772,6 +1006,7 @@ RSpec.describe API::Epics do
             expect(result.due_date_fixed).to eq(nil)
             expect(result.due_date_is_fixed).to be_falsey
             expect(result.confidential).to be_truthy
+            expect(result.parent_id).to eq(epic2.id)
           end
         end
 
@@ -798,8 +1033,6 @@ RSpec.describe API::Epics do
           include_context 'with labels'
 
           it 'updates the epic with labels param as array' do
-            stub_const("Gitlab::QueryLimiting::Transaction::THRESHOLD", 110)
-
             params[:labels] = ['label1', 'label2', 'foo, bar', '&,?']
 
             put api(url, user), params: params
@@ -871,7 +1104,7 @@ RSpec.describe API::Epics do
           it 'sets the update time on the epic when run by an admin' do
             admin = create(:user, :admin)
 
-            put api(url, admin), params: { title: 'updated by admin', updated_at: update_time }
+            put api(url, admin, admin_mode: true), params: { title: 'updated by admin', updated_at: update_time }
 
             expect(response).to have_gitlab_http_status(:ok)
             expect(Time.parse(json_response['updated_at'])).to be_like_time(update_time)
@@ -899,6 +1132,18 @@ RSpec.describe API::Epics do
 
             expect(result.start_date_fixed).to eq(new_start_date)
             expect(result.due_date_fixed).to eq(new_due_date)
+          end
+        end
+
+        context 'when deprecated dates are missing' do
+          let(:epic) { create(:epic, :use_fixed_dates, group: group) }
+
+          it 'does not drop existing dates' do
+            put api(url, user), params: { title: 'New title' }
+
+            result = epic.reload
+            expect(result.start_date_fixed).to be_present
+            expect(result.due_date_fixed).to be_present
           end
         end
 

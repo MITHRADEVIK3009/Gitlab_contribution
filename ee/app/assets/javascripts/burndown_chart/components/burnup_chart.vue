@@ -1,15 +1,11 @@
 <script>
-import { GlResizeObserverDirective as GlResizeObserver } from '@gitlab/ui';
 import { GlLineChart } from '@gitlab/ui/dist/charts';
-import dateFormat from 'dateformat';
 import { merge } from 'lodash';
+import dateFormat from '~/lib/dateformat';
 import { __, n__, sprintf } from '~/locale';
 import commonChartOptions from './common_chart_options';
 
 export default {
-  directives: {
-    GlResizeObserver,
-  },
   components: {
     GlLineChart,
   },
@@ -80,7 +76,7 @@ export default {
           max: this.dueDate,
         },
         yAxis: {
-          name: __('Total issues'),
+          name: this.issuesSelected ? __('Issues') : __('Weight'),
         },
       });
     },
@@ -89,9 +85,6 @@ export default {
   methods: {
     setChart(chart) {
       this.chart = chart;
-    },
-    onResize() {
-      this.chart?.resize();
     },
     // transform the object to a chart-friendly array of date + value
     transform(key) {
@@ -108,7 +101,7 @@ export default {
       const count = total.value[1];
       const completedCount = completed.value[1];
 
-      let totalText = n__('%d open issue', '%d open issues', count);
+      let totalText = n__('%d issue', '%d issues', count);
       let completedText = n__('%d completed issue', '%d completed issues', completedCount);
 
       if (!this.issuesSelected) {
@@ -124,13 +117,13 @@ export default {
 </script>
 
 <template>
-  <div data-qa-selector="burnup_chart">
-    <div class="burndown-header d-flex align-items-center">
+  <div data-testid="burnup-chart">
+    <div class="burndown-header gl-flex gl-items-center">
       <h3>{{ __('Burnup chart') }}</h3>
     </div>
     <gl-line-chart
       v-if="!loading"
-      v-gl-resize-observer="onResize"
+      :responsive="true"
       class="js-burnup-chart"
       :data="dataSeries"
       :option="options"

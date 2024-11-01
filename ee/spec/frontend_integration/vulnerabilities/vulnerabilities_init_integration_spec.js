@@ -1,6 +1,8 @@
 import { screen, within } from '@testing-library/dom';
 import initVulnerabilities from 'ee/vulnerabilities/vulnerabilities_init';
+import { setHTMLFixture, resetHTMLFixture } from 'helpers/fixtures';
 import { waitForText } from 'helpers/wait_for_text';
+import { VULNERABILITY_STATES } from 'ee/vulnerabilities/constants';
 import { mockIssueLink } from '../test_helpers/mock_data/vulnerabilities_mock_data';
 import { mockVulnerability } from './mock_data';
 
@@ -12,6 +14,7 @@ describe('Vulnerability Report', () => {
     const el = document.createElement('div');
     const elDataSet = {
       vulnerability: JSON.stringify(mockVulnerability),
+      projectFullPath: 'namespace/project',
     };
 
     Object.assign(el.dataset, {
@@ -24,7 +27,7 @@ describe('Vulnerability Report', () => {
   };
 
   beforeEach(() => {
-    setFixtures('<div class="vulnerability-details"></div>');
+    setHTMLFixture('<div class="vulnerability-details"></div>');
 
     container = document.querySelector('.vulnerability-details');
     vm = createComponent(container);
@@ -32,14 +35,15 @@ describe('Vulnerability Report', () => {
 
   afterEach(() => {
     vm.$destroy();
-    vm = null;
     container = null;
+    resetHTMLFixture();
   });
 
   it("displays the vulnerability's status", () => {
     const headerBody = screen.getByTestId('vulnerability-detail-body');
+    const stateName = VULNERABILITY_STATES[mockVulnerability.state];
 
-    expect(within(headerBody).getByText(mockVulnerability.state)).toBeInstanceOf(HTMLElement);
+    expect(within(headerBody).getByText(stateName)).toBeInstanceOf(HTMLElement);
   });
 
   it("displays the vulnerability's severity", () => {
@@ -58,7 +62,10 @@ describe('Vulnerability Report', () => {
   });
 
   it("displays the vulnerability's description", () => {
-    expect(screen.getByText(mockVulnerability.description)).toBeInstanceOf(HTMLElement);
+    const section = screen.getByTestId('description');
+
+    expect(section).toBeInstanceOf(HTMLElement);
+    expect(section.innerHTML).toBe(mockVulnerability.descriptionHtml);
   });
 
   it('displays related issues', async () => {

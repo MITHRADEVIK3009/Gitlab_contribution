@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Create' do
+  RSpec.describe 'Create', product_group: :editor do
     describe 'Group Wiki repository storage', :requires_admin, :orchestrated, :repository_storage do
       let(:source_storage) { { type: :gitaly, name: 'default' } }
       let(:destination_storage) { { type: :gitaly, name: QA::Runtime::Env.additional_repository_storage } }
@@ -9,19 +9,17 @@ module QA
       let(:original_page_content) { 'Original wiki content' }
 
       let(:group) do
-        Resource::Group.fabricate_via_api! do |group|
-          group.path = "group-to-move-storage-of-#{SecureRandom.hex(8)}"
-          group.api_client = Runtime::API::Client.as_admin
-        end
+        create(:group,
+          path: "group-to-move-storage-of-#{SecureRandom.hex(8)}",
+          api_client: Runtime::API::Client.as_admin)
       end
 
       let(:wiki) do
-        Resource::Wiki::GroupPage.fabricate_via_api! do |wiki|
-          wiki.title = original_page_title
-          wiki.content = original_page_content
-          wiki.group = group
-          wiki.api_client = Runtime::API::Client.as_admin
-        end
+        create(:group_wiki_page,
+          title: original_page_title,
+          content: original_page_content,
+          group: group,
+          api_client: Runtime::API::Client.as_admin)
       end
 
       praefect_manager = Service::PraefectManager.new
@@ -30,7 +28,7 @@ module QA
         praefect_manager.gitlab = 'gitlab'
       end
 
-      it 'moves group Wiki repository from one Gitaly storage to another', testcase: 'https://gitlab.com/gitlab-org/quality/testcases/-/issues/1733' do
+      it 'moves group Wiki repository from one Gitaly storage to another', testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347644' do
         expect(wiki).to have_page_content(original_page_title, original_page_content)
 
         expect { group.change_repository_storage(destination_storage[:name]) }.not_to raise_error

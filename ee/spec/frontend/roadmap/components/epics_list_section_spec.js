@@ -1,269 +1,218 @@
-import { shallowMount, createLocalVue } from '@vue/test-utils';
+import { GlIntersectionObserver, GlLoadingIcon } from '@gitlab/ui';
+
+import Vue, { nextTick } from 'vue';
+import VueApollo from 'vue-apollo';
+
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
+import createMockApollo from 'helpers/mock_apollo_helper';
+
 import EpicItem from 'ee/roadmap/components/epic_item.vue';
 import EpicsListSection from 'ee/roadmap/components/epics_list_section.vue';
 import {
+  DATE_RANGES,
   PRESET_TYPES,
   EPIC_DETAILS_CELL_WIDTH,
   TIMELINE_CELL_MIN_WIDTH,
 } from 'ee/roadmap/constants';
-import createStore from 'ee/roadmap/store';
-import { getTimeframeForMonthsView } from 'ee/roadmap/utils/roadmap_utils';
+import { scrollToCurrentDay } from 'ee/roadmap/utils/epic_utils';
+import { getTimeframeForRangeType } from 'ee/roadmap/utils/roadmap_utils';
 import {
-  mockFormattedChildEpic1,
-  mockFormattedChildEpic2,
   mockTimeframeInitialDate,
   mockGroupId,
   rawEpics,
   mockEpicsWithParents,
-  mockSortedBy,
-  basePath,
+  mockEpicsWithSkippedParents,
 } from 'ee_jest/roadmap/mock_data';
+import eventHub from 'ee/roadmap/event_hub';
 
-const mockTimeframeMonths = getTimeframeForMonthsView(mockTimeframeInitialDate);
-const store = createStore();
-store.dispatch('setInitialData', {
-  currentGroupId: mockGroupId,
-  sortedBy: mockSortedBy,
+import { expectPayload } from '../local_cache_helpers';
+
+Vue.use(VueApollo);
+jest.mock('ee/roadmap/utils/epic_utils');
+
+const updateLocalRoadmapSettingsMutationMock = jest.fn();
+
+const mockTimeframeMonths = getTimeframeForRangeType({
+  timeframeRangeType: DATE_RANGES.CURRENT_YEAR,
   presetType: PRESET_TYPES.MONTHS,
-  timeframe: mockTimeframeMonths,
-  filterQueryString: '',
-  basePath,
+  initialDate: mockTimeframeInitialDate,
 });
-
-store.dispatch('receiveEpicsSuccess', { rawEpics });
-
-const mockEpics = store.state.epics;
-
-store.state.childrenEpics[mockEpics[0].id] = [mockFormattedChildEpic1, mockFormattedChildEpic2];
-
-const localVue = createLocalVue();
-
-const createComponent = ({
-  epics = mockEpics,
-  timeframe = mockTimeframeMonths,
-  currentGroupId = mockGroupId,
-  presetType = PRESET_TYPES.MONTHS,
-  hasFiltersApplied = false,
-} = {}) => {
-  return shallowMount(EpicsListSection, {
-    localVue,
-    store,
-    stubs: {
-      EpicItem: false,
-      VirtualList: false,
-    },
-    propsData: {
-      presetType,
-      epics,
-      timeframe,
-      currentGroupId,
-      hasFiltersApplied,
-    },
-  });
-};
 
 describe('EpicsListSectionComponent', () => {
   let wrapper;
 
-  beforeEach(() => {
-    wrapper = createComponent();
+  const findBottomShadow = () => wrapper.findByTestId('epic-scroll-bottom-shadow');
+  const findEmptyRowEl = () => wrapper.find('.epics-list-item-empty');
+  const findAllEpicItems = () => wrapper.findAllComponents(EpicItem);
+  const findIntersectionObserver = () => wrapper.findComponent(GlIntersectionObserver);
+
+  const createComponent = ({
+    epics = rawEpics,
+    epicsFetchNextPageInProgress = false,
+    hasNextPage = false,
+    epicIid = null,
+    bufferSize = rawEpics.length + 1,
+  } = {}) => {
+    wrapper = shallowMountExtended(EpicsListSection, {
+      propsData: {
+        presetType: PRESET_TYPES.MONTHS,
+        timeframe: mockTimeframeMonths,
+        epics,
+        epicsFetchNextPageInProgress,
+        hasNextPage,
+        bufferSize,
+      },
+      provide: {
+        currentGroupId: mockGroupId,
+        epicIid,
+      },
+      apolloProvider: createMockApollo([], {
+        Mutation: {
+          updateLocalRoadmapSettings: updateLocalRoadmapSettingsMutationMock,
+        },
+      }),
+    });
+  };
+
+  it('renders all top-level epics by default', () => {
+    createComponent();
+
+    expect(findAllEpicItems()).toHaveLength(
+      // Only top-level epics are visible by default, any child
+      // epics are shown only when the parent is expanded.
+      rawEpics.filter((epic) => !epic.hasParent).length,
+    );
   });
 
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
+  it('renders empty row container when number of epics is smaller than buffer size', async () => {
+    createComponent();
+
+    await nextTick();
+
+    expect(findEmptyRowEl().exists()).toBe(true);
   });
 
-  describe('data', () => {
-    it('returns default data props', () => {
-      // Destroy the existing wrapper, and create a new one. This works around
-      // a race condition between how Jest runs tests and the $nextTick call in
-      // EpicsListSectionComponent's mounted hook.
-      // https://gitlab.com/gitlab-org/gitlab/-/merge_requests/27992#note_319213990
-      wrapper.destroy();
-      wrapper = createComponent();
+  it('renders correct styles for container element based on sectionShellWidth', () => {
+    createComponent();
 
-      expect(wrapper.vm.offsetLeft).toBe(0);
-      expect(wrapper.vm.emptyRowContainerStyles).toEqual({});
-      expect(wrapper.vm.showBottomShadow).toBe(false);
-      expect(wrapper.vm.roadmapShellEl).toBeDefined();
-    });
+    expect(wrapper.attributes('style')).toContain(
+      `width: ${EPIC_DETAILS_CELL_WIDTH + TIMELINE_CELL_MIN_WIDTH * mockTimeframeMonths.length}px;`,
+    );
   });
 
-  describe('computed', () => {
-    describe('emptyRowContainerVisible', () => {
-      it('returns true when total epics are less than buffer size', () => {
-        wrapper.vm.setBufferSize(wrapper.vm.epics.length + 1);
+  it('does not set style attribute on empty row when no epics are available to render', async () => {
+    createComponent({ epics: [] });
+    await nextTick();
 
-        expect(wrapper.vm.emptyRowContainerVisible).toBe(true);
-      });
-    });
-
-    describe('sectionContainerStyles', () => {
-      it('returns style string for container element based on sectionShellWidth', () => {
-        expect(wrapper.vm.sectionContainerStyles.width).toBe(
-          `${EPIC_DETAILS_CELL_WIDTH + TIMELINE_CELL_MIN_WIDTH * wrapper.vm.timeframe.length}px`,
-        );
-      });
-    });
-
-    describe('shadowCellStyles', () => {
-      it('returns computed style object based on `offsetLeft` prop value', () => {
-        expect(wrapper.vm.shadowCellStyles.left).toBe('0px');
-      });
-    });
-
-    describe('epicsWithAssociatedParents', () => {
-      it('should return epics which contain parent associations', () => {
-        wrapper.setProps({
-          epics: mockEpicsWithParents,
-        });
-
-        return wrapper.vm.$nextTick(() => {
-          expect(wrapper.vm.epicsWithAssociatedParents).toEqual(mockEpicsWithParents);
-        });
-      });
-    });
-
-    describe('displayedEpics', () => {
-      beforeAll(() => {
-        store.state.epicIds = ['1', '2', '3'];
-      });
-
-      it('returns epicsWithAssociatedParents computed prop by default', () => {
-        expect(wrapper.vm.displayedEpics).toEqual(wrapper.vm.epicsWithAssociatedParents);
-      });
-
-      it('returns all epics if epicIid is specified', () => {
-        store.state.epicIid = '23';
-        expect(wrapper.vm.displayedEpics).toEqual(mockEpics);
-      });
-    });
+    expect(findEmptyRowEl().attributes('style')).not.toBeDefined();
   });
 
-  describe('methods', () => {
-    describe('initMounted', () => {
-      beforeEach(() => {
-        // Destroy the existing wrapper, and create a new one. This works
-        // around a race condition between how Jest runs tests and the
-        // $nextTick call in EpicsListSectionComponent's mounted hook.
-        // https://gitlab.com/gitlab-org/gitlab/-/merge_requests/27992#note_319213990
-        wrapper.destroy();
-        wrapper = createComponent();
+  describe('epics with associated parents', () => {
+    it('should return only epics where parent is not present on top level', async () => {
+      createComponent({ epics: mockEpicsWithParents });
 
-        jest.spyOn(wrapper.vm, 'scrollToTodayIndicator').mockImplementation(() => {});
-      });
+      await nextTick();
 
-      it('calls action `setBufferSize` with value based on window.innerHeight and component element position', () => {
-        expect(wrapper.vm.bufferSize).toBe(16);
-      });
-
-      it('sets value of `offsetLeft` with parentElement.offsetLeft', () => {
-        return wrapper.vm.$nextTick(() => {
-          // During tests, there's no `$el.parentElement` present
-          // hence offsetLeft is 0.
-          expect(wrapper.vm.offsetLeft).toBe(0);
-        });
-      });
-
-      it('calls `scrollToTodayIndicator` following the component render', () => {
-        // Original method implementation waits for render cycle
-        // to complete at 2 levels before scrolling.
-        return wrapper.vm
-          .$nextTick()
-          .then(() => wrapper.vm.$nextTick())
-          .then(() => {
-            expect(wrapper.vm.scrollToTodayIndicator).toHaveBeenCalled();
-          });
-      });
-
-      it('sets style object to `emptyRowContainerStyles`', () => {
-        return wrapper.vm.$nextTick(() => {
-          expect(wrapper.vm.emptyRowContainerStyles).toEqual(
-            expect.objectContaining({
-              height: '0px',
-            }),
-          );
-        });
-      });
+      expect(findAllEpicItems()).toHaveLength(1);
     });
 
-    describe('getEmptyRowContainerStyles', () => {
-      it('returns empty object when there are no epics available to render', () => {
-        wrapper.setProps({
-          epics: [],
-        });
+    it('should return epics which match the applied filter when one of the epic in hierarchy is not matching the filter', async () => {
+      createComponent({ epics: mockEpicsWithSkippedParents });
 
-        return wrapper.vm.$nextTick(() => {
-          expect(wrapper.vm.getEmptyRowContainerStyles()).toEqual({});
-        });
-      });
+      await nextTick();
 
-      it('returns object containing `height` when there epics available to render', () => {
-        expect(wrapper.vm.getEmptyRowContainerStyles()).toEqual(
-          expect.objectContaining({
-            height: '0px',
-          }),
-        );
-      });
+      expect(findAllEpicItems()).toHaveLength(mockEpicsWithSkippedParents.length);
     });
 
-    describe('handleEpicsListScroll', () => {
-      it('toggles value of `showBottomShadow` based on provided `scrollTop`, `clientHeight` & `scrollHeight`', () => {
-        wrapper.vm.handleEpicsListScroll({
-          scrollTop: 5,
-          clientHeight: 5,
-          scrollHeight: 15,
-        });
+    it('returns all epics if epicIid is specified', () => {
+      createComponent({ epics: mockEpicsWithParents, epicIid: '1' });
 
-        // Math.ceil(scrollTop) + clientHeight < scrollHeight
-        expect(wrapper.vm.showBottomShadow).toBe(true);
-
-        wrapper.vm.handleEpicsListScroll({
-          scrollTop: 15,
-          clientHeight: 5,
-          scrollHeight: 15,
-        });
-
-        // Math.ceil(scrollTop) + clientHeight < scrollHeight
-        expect(wrapper.vm.showBottomShadow).toBe(false);
-      });
+      expect(findAllEpicItems()).toHaveLength(mockEpicsWithParents.length);
     });
   });
 
-  describe('template', () => {
-    it('renders component container element with class `epics-list-section`', () => {
-      expect(wrapper.classes('epics-list-section')).toBe(true);
+  describe('when mounted', () => {
+    beforeEach(async () => {
+      createComponent();
+
+      await nextTick();
+      jest.runAllTimers();
     });
 
-    it('renders epic-item', () => {
-      expect(wrapper.find(EpicItem).exists()).toBe(true);
+    it('calls `setBufferSize` mutation with value based on window.innerHeight and component element position', () => {
+      expect(updateLocalRoadmapSettingsMutationMock).toHaveBeenCalledWith(
+        ...expectPayload({ bufferSize: 16 }),
+      );
     });
 
-    it('renders empty row element when `epics.length` is less than `bufferSize`', () => {
-      wrapper.vm.setBufferSize(50);
+    it('calls `scrollToCurrentDay` following the component render', () => {
+      expect(scrollToCurrentDay).toHaveBeenCalledWith(wrapper.element);
+    });
 
-      expect(wrapper.find('.epics-list-item-empty').exists()).toBe(true);
+    it('sets style attribute containing `height` on empty row', () => {
+      expect(findEmptyRowEl().attributes('style')).toBe('height: calc(100vh - 1px);');
+    });
+  });
+
+  describe('on global epic scroll event', () => {
+    it('toggles value of `showBottomShadow` based on provided `scrollTop`, `clientHeight` & `scrollHeight`', async () => {
+      createComponent();
+
+      const bottomShadow = findBottomShadow();
+
+      eventHub.$emit('epicsListScrolled', {
+        scrollTop: 5,
+        clientHeight: 5,
+        scrollHeight: 15,
+      });
+      await nextTick();
+
+      // Math.ceil(scrollTop) + clientHeight < scrollHeight
+      expect(bottomShadow.isVisible()).toBe(true);
+
+      eventHub.$emit('epicsListScrolled', {
+        scrollTop: 15,
+        clientHeight: 5,
+        scrollHeight: 15,
+      });
+      await nextTick();
+
+      // Math.ceil(scrollTop) + clientHeight < scrollHeight
+      expect(bottomShadow.isVisible()).toBe(false);
+    });
+  });
+
+  describe('when epics list has next page', () => {
+    it('renders gl-intersection-observer component', () => {
+      createComponent({ hasNextPage: true });
+
+      expect(findIntersectionObserver().exists()).toBe(true);
+    });
+
+    it('emits `scrolledToEnd` event when gl-intersection-observer appears in viewport', () => {
+      createComponent({ hasNextPage: true });
+
+      findIntersectionObserver().vm.$emit('appear');
+
+      expect(wrapper.emitted('scrolledToEnd')).toHaveLength(1);
+    });
+
+    it('renders loading icon when epicsFetchForNextPageInProgress is true', () => {
+      createComponent({ hasNextPage: true, epicsFetchNextPageInProgress: true });
+
+      expect(wrapper.findByTestId('next-page-loading').text()).toContain('Loading epics');
+      expect(wrapper.findComponent(GlLoadingIcon).exists()).toBe(true);
     });
 
     it('renders bottom shadow element when `showBottomShadow` prop is true', () => {
-      wrapper.setData({
-        showBottomShadow: true,
+      createComponent({ hasNextPage: true });
+      eventHub.$emit('epicsListScrolled', {
+        scrollTop: 5,
+        clientHeight: 5,
+        scrollHeight: 15,
       });
 
-      expect(wrapper.find('.epic-scroll-bottom-shadow').exists()).toBe(true);
-    });
-  });
-
-  it('expands to show child epics when epic is toggled', () => {
-    const epic = mockEpics[0];
-
-    expect(store.state.childrenFlags[epic.id].itemExpanded).toBe(false);
-
-    wrapper.vm.toggleIsEpicExpanded(epic);
-
-    return wrapper.vm.$nextTick().then(() => {
-      expect(store.state.childrenFlags[epic.id].itemExpanded).toBe(true);
+      expect(findBottomShadow().exists()).toBe(true);
     });
   });
 });

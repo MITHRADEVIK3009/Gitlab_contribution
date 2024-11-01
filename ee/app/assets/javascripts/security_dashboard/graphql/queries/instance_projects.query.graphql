@@ -1,10 +1,17 @@
-query instanceProjects {
-  instanceSecurityDashboard {
-    projects {
-      nodes {
-        id
-        name
-        nameWithNamespace
+query instanceProjects($search: String, $pageSize: Int, $after: String) {
+  instance: instanceSecurityDashboard {
+    projects(search: $search, first: $pageSize, after: $after) {
+      edges {
+        node {
+          id
+          name
+          nameWithNamespace
+          avatarUrl
+        }
+      }
+      pageInfo {
+        endCursor
+        hasNextPage
       }
     }
   }

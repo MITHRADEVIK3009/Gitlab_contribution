@@ -1,22 +1,24 @@
 # frozen_string_literal: true
 
-class ElasticAssociationIndexerWorker # rubocop:disable Scalability/IdempotentWorker
+class ElasticAssociationIndexerWorker
   include ApplicationWorker
+  include Search::Worker
+  prepend Elastic::IndexingControl
+  prepend ::Geo::SkipSecondary
 
-  data_consistency :always
+  data_consistency :delayed
 
   sidekiq_options retry: 3
-
-  feature_category :global_search
-  tags :exclude_from_kubernetes
+  idempotent!
+  worker_resource_boundary :cpu
   loggable_arguments 0, 2
 
   def perform(class_name, id, indexed_associations)
     return unless Gitlab::CurrentSettings.elasticsearch_indexing?
 
     klass = class_name.constantize
-    object = klass.find(id)
-    return unless object.use_elasticsearch?
+    object = klass.find_by_id(id)
+    return unless object&.use_elasticsearch?
 
     Elastic::ProcessBookkeepingService.maintain_indexed_associations(object, indexed_associations)
   end

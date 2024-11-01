@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Groups::ParticipantsService do
+RSpec.describe Groups::ParticipantsService, feature_category: :groups_and_projects do
   let(:group) { create(:group, avatar: fixture_file_upload('spec/fixtures/dk.png')) }
   let(:user) { create(:user) }
   let(:epic) { create(:epic, group: group, author: user) }
@@ -44,7 +44,7 @@ RSpec.describe Groups::ParticipantsService do
       service.instance_variable_set(:@noteable, epic)
       result = service.execute(epic)
 
-      expected_users = (@users + [user]).map(&method(:user_to_autocompletable))
+      expected_users = (@users + [user]).map { |user| user_to_autocompletable(user) }
 
       expect(result).to include(*expected_users)
     end
@@ -66,8 +66,9 @@ RSpec.describe Groups::ParticipantsService do
       service.instance_variable_set(:@noteable, epic)
       result = service.execute(epic)
 
-      expected_users = (group.self_and_hierarchy.flat_map(&:users) + subproject.users)
-        .map(&method(:user_to_autocompletable))
+      group_hierarchy_users = group.self_and_hierarchy.flat_map(&:group_members).map(&:user)
+      expected_users = (group_hierarchy_users + subproject.users)
+        .map { |user| user_to_autocompletable(user) }
 
       expect(expected_users.count).to eq(5)
       expect(result).to include(*expected_users)

@@ -37,12 +37,13 @@ export default {
       v-model="comment"
       :placeholder="s__('vulnerability|Add a comment')"
       :disabled="isSaving"
+      no-resize
       autofocus
     />
     <div class="mt-3">
       <gl-button
         ref="saveButton"
-        variant="success"
+        variant="confirm"
         :disabled="isSaveButtonDisabled"
         :loading="isSaving"
         @click="$emit('onSave', sanitizedComment)"

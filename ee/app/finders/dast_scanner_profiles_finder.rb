@@ -6,15 +6,20 @@ class DastScannerProfilesFinder
   end
 
   def execute
-    relation = DastScannerProfile.all
+    relation = init_collection
     relation = by_id(relation)
     relation = by_project(relation)
-    by_name(relation)
+    relation = by_name(relation)
+    relation.with_project
   end
 
   private
 
   attr_reader :params
+
+  def init_collection
+    DastScannerProfile.all
+  end
 
   def by_id(relation)
     return relation unless params[:ids]
@@ -23,9 +28,13 @@ class DastScannerProfilesFinder
   end
 
   def by_project(relation)
-    return relation unless params[:project_ids]
-
-    relation.project_id_in(params[:project_ids])
+    if params[:project_ids]
+      relation.project_id_in(params[:project_ids])
+    elsif params[:project_id]
+      relation.project_id_in(params[:project_id])
+    else
+      relation
+    end
   end
 
   def by_name(relation)

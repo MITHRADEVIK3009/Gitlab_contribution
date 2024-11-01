@@ -2,14 +2,18 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Merge Request > User views blocked MR', :js do
+RSpec.describe 'Merge Request > User views blocked MR', :js, feature_category: :code_review_workflow do
   let(:block) { create(:merge_request_block) }
   let(:blocking_mr) { block.blocking_merge_request }
   let(:blocked_mr) { block.blocked_merge_request }
   let(:project) { blocked_mr.target_project }
   let(:user) { create(:user) }
 
-  let(:merge_button) { find('[data-testid="merge-button"]') }
+  let(:merge_button) { find_by_testid('merge-button') }
+
+  def click_expand_button
+    find_by_testid('report-section-expand-button').click
+  end
 
   before do
     project.add_developer(user)
@@ -25,7 +29,7 @@ RSpec.describe 'Merge Request > User views blocked MR', :js do
     it 'is mergeable' do
       visit project_merge_request_path(project, blocked_mr)
 
-      expect(page).to have_button('Merge', disabled: false)
+      expect(page).to have_button('Merge', exact: true, disabled: false)
     end
   end
 
@@ -39,9 +43,9 @@ RSpec.describe 'Merge Request > User views blocked MR', :js do
         visit project_merge_request_path(project, blocked_mr)
 
         expect(page).to have_content('Depends on 1 merge request')
-        expect(page).to have_button('Merge', disabled: true)
+        expect(page).not_to have_button('Merge', exact: true)
 
-        click_button 'Expand'
+        click_expand_button
 
         expect(page).not_to have_content(blocking_mr.title)
         expect(page).to have_content("1 merge request that you don't have access to")
@@ -57,9 +61,9 @@ RSpec.describe 'Merge Request > User views blocked MR', :js do
         visit project_merge_request_path(project, blocked_mr)
 
         expect(page).to have_content('Depends on 1 merge request')
-        expect(page).to have_button('Merge', disabled: true)
+        expect(page).not_to have_button('Merge', exact: true)
 
-        click_button 'Expand'
+        click_expand_button
 
         expect(page).to have_content(blocking_mr.title)
       end

@@ -5,7 +5,7 @@ RSpec.describe Gitlab::SPDX::Catalogue do
   include StubRequests
   subject { described_class.new(catalogue_hash) }
 
-  let(:spdx_json) { IO.read(Rails.root.join("spec", "fixtures", "spdx.json")) }
+  let(:spdx_json) { File.read(Rails.root.join("spec", "fixtures", "spdx.json")) }
   let(:catalogue_hash) { Gitlab::Json.parse(spdx_json, symbolize_names: true) }
 
   describe "#version" do
@@ -65,6 +65,20 @@ RSpec.describe Gitlab::SPDX::Catalogue do
       let(:catalogue_hash) { { SecureRandom.uuid.to_sym => [{ id: 'MIT', name: "MIT License" }] } }
 
       it { expect(subject.count).to be_zero }
+    end
+  end
+
+  describe "#licenses" do
+    it 'returns all licenses converted to POROs' do
+      expected = catalogue_hash[:licenses].map do |license|
+        an_object_having_attributes(
+          id: license[:licenseId],
+          name: license[:name],
+          deprecated: license[:isDeprecatedLicenseId]
+        )
+      end
+
+      expect(subject.licenses).to match_array(expected)
     end
   end
 

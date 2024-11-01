@@ -9,9 +9,6 @@ import {
 } from '@gitlab/ui';
 import { s__, __, sprintf } from '~/locale';
 import { VALID_CORPUS_MIMETYPE } from '../constants';
-import resetCorpus from '../graphql/mutations/reset_corpus.mutation.graphql';
-import uploadCorpus from '../graphql/mutations/upload_corpus.mutation.graphql';
-import getCorpusesQuery from '../graphql/queries/get_corpuses.query.graphql';
 
 export default {
   components: {
@@ -23,52 +20,52 @@ export default {
     GlButton,
   },
   inject: ['projectFullPath'],
+  props: {
+    states: {
+      type: Object,
+      required: true,
+    },
+  },
   i18n: {
     corpusName: s__('CorpusManagement|Corpus name'),
+    corpusFile: s__('CorpusManagement|Corpus file'),
     uploadButtonText: __('Choose File...'),
-    uploadMessage: s__(
-      'CorpusManagement|New corpus needs to be a upload in *.zip format. Maximum 10Gib',
-    ),
-  },
-  apollo: {
-    states: {
-      query: getCorpusesQuery,
-      variables() {
-        return {
-          projectPath: this.projectFullPath,
-        };
-      },
-      update(data) {
-        return data;
-      },
-      error() {
-        this.states = null;
-      },
-    },
+    uploadMessage: s__('CorpusManagement|Corpus files must be in *.zip format. Maximum 5 GB'),
   },
   data() {
     return {
       attachmentName: '',
       corpusName: '',
       files: [],
-      uploadTimeout: null,
     };
   },
   computed: {
     hasAttachment() {
       return Boolean(this.attachmentName);
     },
+    hasValidName() {
+      return !this.nameError;
+    },
+    hasValidFile() {
+      return !this.fileError;
+    },
+    isShowingUploadText() {
+      return this.hasValidFile && !this.isUploaded;
+    },
     isShowingAttachmentName() {
-      return this.hasAttachment && !this.isLoading;
+      return this.hasAttachment && !this.isUploading;
     },
     isShowingAttachmentCancel() {
       return !this.isUploaded && !this.isUploading;
     },
     isUploading() {
-      return this.states?.uploadState.isUploading;
+      return this.states?.isUploading;
     },
     isUploaded() {
-      return this.states?.uploadState.progress === 100;
+      return this.progress === 100;
+    },
+    isUploadButtonEnabled() {
+      return !this.corpusName;
     },
     showUploadButton() {
       return this.hasAttachment && !this.isUploading && !this.isUploaded;
@@ -77,10 +74,16 @@ export default {
       return !this.isUploaded;
     },
     progress() {
-      return this.states?.uploadState.progress;
+      return this.states?.progress;
     },
     progressText() {
       return sprintf(__('Attaching File - %{progress}'), { progress: `${this.progress}%` });
+    },
+    nameError() {
+      return this.states?.errors.name;
+    },
+    fileError() {
+      return this.states?.errors.file;
     },
   },
   beforeDestroy() {
@@ -95,36 +98,21 @@ export default {
       this.$refs.fileUpload.value = null;
       this.attachmentName = '';
       this.files = [];
+      this.$emit('resetCorpus');
     },
     cancelUpload() {
-      clearTimeout(this.uploadTimeout);
-      this.$apollo.mutate({
-        mutation: resetCorpus,
-        variables: { name: this.corpusName, projectPath: this.projectFullPath },
-      });
+      this.$emit('resetCorpus');
     },
     openFileUpload() {
       this.$refs.fileUpload.click();
     },
     beginFileUpload() {
-      // const component = this;
-      // Simulate incrementing file upload progress
-      return this.$apollo
-        .mutate({
-          mutation: uploadCorpus,
-          variables: { name: this.corpusName, projectPath: this.projectFullPath },
-        })
-        .then(({ data }) => {
-          if (data.uploadCorpus < 100) {
-            this.uploadTimeout = setTimeout(() => {
-              this.beginFileUpload();
-            }, 500);
-          }
-        });
+      this.$emit('beginFileUpload', { name: this.corpusName, files: this.files });
     },
     onFileUploadChange(e) {
       this.attachmentName = e.target.files[0].name;
       this.files = e.target.files;
+      this.$emit('resetCorpus');
     },
   },
   VALID_CORPUS_MIMETYPE,
@@ -132,16 +120,24 @@ export default {
 </script>
 <template>
   <gl-form>
-    <gl-form-group :label="$options.i18n.corpusName" label-size="sm" label-for="corpus-name">
+    <gl-form-group
+      :label="$options.i18n.corpusName"
+      label-size="sm"
+      label-for="corpus-name"
+      :invalid-feedback="nameError"
+      :state="hasValidName"
+    >
       <gl-form-input-group>
         <gl-form-input
           id="corpus-name"
           ref="input"
           v-model="corpusName"
           data-testid="corpus-name"
+          :state="hasValidName"
         />
 
         <gl-button
+          class="gl-absolute gl-right-2 gl-top-2 gl-z-3"
           variant="default"
           category="tertiary"
           size="small"
@@ -154,14 +150,20 @@ export default {
       </gl-form-input-group>
     </gl-form-group>
 
-    <gl-form-group :label="$options.i18n.corpusName" label-size="sm" label-for="corpus-file">
+    <gl-form-group
+      :label="$options.i18n.corpusFile"
+      label-size="sm"
+      label-for="corpus-file"
+      :invalid-feedback="fileError"
+      :state="hasValidFile"
+    >
       <gl-button
         v-if="showFilePickerButton"
         data-testid="upload-attachment-button"
         :disabled="isUploading"
         @click="openFileUpload"
       >
-        {{ this.$options.i18n.uploadButtonText }}
+        {{ $options.i18n.uploadButtonText }}
       </gl-button>
 
       <span v-if="isShowingAttachmentName" class="gl-ml-3">
@@ -180,27 +182,35 @@ export default {
         type="file"
         name="corpus_file"
         :accept="$options.VALID_CORPUS_MIMETYPE.mimetype"
-        class="gl-display-none"
+        class="gl-hidden"
         @change="onFileUploadChange"
       />
     </gl-form-group>
 
-    <span>{{ this.$options.i18n.uploadMessage }}</span>
+    <span v-if="isShowingUploadText" class="gl-text-gray-500">{{
+      $options.i18n.uploadMessage
+    }}</span>
 
-    <gl-button
-      v-if="showUploadButton"
-      data-testid="upload-corpus"
-      class="gl-mt-2"
-      variant="success"
-      @click="beginFileUpload"
-    >
-      {{ __('Upload file') }}
-    </gl-button>
+    <gl-form-group>
+      <gl-button
+        v-if="showUploadButton"
+        data-testid="upload-corpus"
+        class="gl-mt-2"
+        :disabled="isUploadButtonEnabled"
+        category="primary"
+        variant="confirm"
+        @click="beginFileUpload"
+      >
+        {{ __('Upload file') }}
+      </gl-button>
+    </gl-form-group>
 
     <div v-if="isUploading" data-testid="upload-status" class="gl-mt-2">
       <gl-loading-icon inline size="sm" />
       {{ progressText }}
-      <gl-button size="small" @click="cancelUpload"> {{ __('Cancel') }} </gl-button>
+      <gl-button size="small" data-testid="cancel-upload" @click="cancelUpload">
+        {{ __('Cancel') }}
+      </gl-button>
     </div>
   </gl-form>
 </template>

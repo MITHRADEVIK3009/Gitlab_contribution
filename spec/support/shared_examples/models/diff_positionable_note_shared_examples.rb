@@ -48,7 +48,7 @@ RSpec.shared_examples 'a valid diff positionable note' do |factory_on_commit|
       end
     end
 
-    %i(original_position position change_position).each do |method|
+    %i[original_position position change_position].each do |method|
       describe "#{method}=" do
         it "doesn't accept non-hash JSON passed as a string" do
           subject.send(:"#{method}=", "true")
@@ -69,6 +69,39 @@ RSpec.shared_examples 'a valid diff positionable note' do |factory_on_commit|
           subject.send(:"#{method}=", position.to_h)
           expect(subject.position).to eq(position)
         end
+      end
+    end
+
+    describe 'schema validation' do
+      where(:position_attrs) do
+        [
+          { old_path: SecureRandom.alphanumeric(1001) },
+          { new_path: SecureRandom.alphanumeric(1001) },
+          { old_line: "foo" }, # this should be an integer
+          { new_line: "foo" }, # this should be an integer
+          { line_range: { foo: "bar" } },
+          { line_range: { line_code: SecureRandom.alphanumeric(101) } },
+          { line_range: { type: SecureRandom.alphanumeric(101) } },
+          { line_range: { old_line: "foo" } },
+          { line_range: { new_line: "foo" } }
+        ]
+      end
+
+      with_them do
+        let(:position) do
+          Gitlab::Diff::Position.new(
+            {
+              old_path: "files/ruby/popen.rb",
+              new_path: "files/ruby/popen.rb",
+              old_line: nil,
+              new_line: 14,
+              line_range: nil,
+              diff_refs: diff_refs
+            }.merge(position_attrs)
+          )
+        end
+
+        it { is_expected.to be_invalid }
       end
     end
   end

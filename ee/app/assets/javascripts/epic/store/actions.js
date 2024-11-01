@@ -1,15 +1,13 @@
 import epicDetailsQuery from 'shared_queries/epic/epic_details.query.graphql';
-import createFlash from '~/flash';
+import { createAlert } from '~/alert';
 import { EVENT_ISSUABLE_VUE_APP_CHANGE } from '~/issuable/constants';
+import { STATUS_CLOSED } from '~/issues/constants';
 
 import axios from '~/lib/utils/axios_utils';
 import { visitUrl } from '~/lib/utils/url_utility';
-import { __, s__, sprintf } from '~/locale';
+import { __ } from '~/locale';
 
-import { statusType, statusEvent, dateTypes } from '../constants';
-
-import epicSetSubscription from '../queries/epicSetSubscription.mutation.graphql';
-import updateEpic from '../queries/updateEpic.mutation.graphql';
+import { statusEvent } from '../constants';
 import epicUtils from '../utils/epic_utils';
 
 import * as types from './mutation_types';
@@ -42,7 +40,7 @@ export const fetchEpicDetails = ({ state, dispatch }) => {
 };
 
 export const requestEpicParticipantsFailure = () => {
-  createFlash({
+  createAlert({
     message: __('There was an error getting the epic participants.'),
   });
 };
@@ -54,7 +52,7 @@ export const requestEpicStatusChangeSuccess = ({ commit }, data) =>
 
 export const requestEpicStatusChangeFailure = ({ commit }) => {
   commit(types.REQUEST_EPIC_STATUS_CHANGE_FAILURE);
-  createFlash({
+  createAlert({
     message: __('Unable to update this epic at this time.'),
   });
 };
@@ -79,7 +77,7 @@ export const toggleEpicStatus = ({ state, dispatch }, isEpicOpen) => {
     .put(`${state.endpoint}.json?${encodeURI(queryParam)}`)
     .then(({ data }) => {
       dispatch('requestEpicStatusChangeSuccess', data);
-      dispatch('triggerIssuableEvent', { isEpicOpen: data.state === statusType.close });
+      dispatch('triggerIssuableEvent', { isEpicOpen: data.state === STATUS_CLOSED });
     })
     .catch(() => {
       dispatch('requestEpicStatusChangeFailure');
@@ -101,200 +99,10 @@ export const toggleSidebar = ({ dispatch }, { sidebarCollapsed }) => {
 };
 
 /**
- * Methods to handle toggling Todo from sidebar
+ * Methods to handle Epic confidentiality manipulations from sidebar
  */
-export const requestEpicTodoToggle = ({ commit }) => commit(types.REQUEST_EPIC_TODO_TOGGLE);
-export const requestEpicTodoToggleSuccess = ({ commit }, data) =>
-  commit(types.REQUEST_EPIC_TODO_TOGGLE_SUCCESS, data);
-export const requestEpicTodoToggleFailure = ({ commit, state }, data) => {
-  commit(types.REQUEST_EPIC_TODO_TOGGLE_FAILURE, data);
-
-  if (state.todoExists) {
-    createFlash({
-      message: __('There was an error deleting the To Do.'),
-    });
-  } else {
-    createFlash({
-      message: __('There was an error adding a To Do.'),
-    });
-  }
-};
-export const triggerTodoToggleEvent = (_, { count }) => {
-  epicUtils.triggerDocumentEvent('todo:toggle', count);
-};
-export const toggleTodo = ({ state, dispatch }) => {
-  let reqPromise;
-
-  dispatch('requestEpicTodoToggle');
-
-  if (!state.todoExists) {
-    reqPromise = axios.post(state.todoPath, {
-      issuable_id: state.epicId,
-      issuable_type: 'epic',
-    });
-  } else {
-    reqPromise = axios.delete(state.todoDeletePath);
-  }
-
-  reqPromise
-    .then(({ data }) => {
-      dispatch('triggerTodoToggleEvent', { count: data.count });
-      dispatch('requestEpicTodoToggleSuccess', { todoDeletePath: data.delete_path });
-    })
-    .catch(() => {
-      dispatch('requestEpicTodoToggleFailure');
-    });
-};
-
-/**
- * Methods to handle Epic start and due date manipulations from sidebar
- */
-export const toggleStartDateType = ({ commit }, data) =>
-  commit(types.TOGGLE_EPIC_START_DATE_TYPE, data);
-export const toggleDueDateType = ({ commit }, data) =>
-  commit(types.TOGGLE_EPIC_DUE_DATE_TYPE, data);
-export const requestEpicDateSave = ({ commit }, data) => commit(types.REQUEST_EPIC_DATE_SAVE, data);
-export const requestEpicDateSaveSuccess = ({ commit }, data) =>
-  commit(types.REQUEST_EPIC_DATE_SAVE_SUCCESS, data);
-export const requestEpicDateSaveFailure = ({ commit }, data) => {
-  commit(types.REQUEST_EPIC_DATE_SAVE_FAILURE, data);
-  createFlash({
-    message: sprintf(s__('Epics|An error occurred while saving the %{epicDateType} date'), {
-      epicDateType: dateTypes.start === data.dateType ? s__('Epics|start') : s__('Epics|due'),
-    }),
-  });
-};
-export const saveDate = ({ state, dispatch }, { dateType, dateTypeIsFixed, newDate }) => {
-  const updateEpicInput = {
-    iid: `${state.epicIid}`,
-    groupPath: state.fullPath,
-    [dateType === dateTypes.start ? 'startDateIsFixed' : 'dueDateIsFixed']: dateTypeIsFixed,
-  };
-
-  if (dateTypeIsFixed) {
-    updateEpicInput[dateType === dateTypes.start ? 'startDateFixed' : 'dueDateFixed'] = newDate;
-  }
-
-  dispatch('requestEpicDateSave', { dateType });
-  epicUtils.gqClient
-    .mutate({
-      mutation: updateEpic,
-      variables: {
-        updateEpicInput,
-      },
-    })
-    .then(({ data }) => {
-      if (!data?.updateEpic?.errors.length) {
-        dispatch('requestEpicDateSaveSuccess', {
-          dateType,
-          dateTypeIsFixed,
-          newDate,
-        });
-      } else {
-        // eslint-disable-next-line @gitlab/require-i18n-strings
-        throw new Error('An error occurred while saving the date');
-      }
-    })
-    .catch(() => {
-      dispatch('requestEpicDateSaveFailure', {
-        dateType,
-        dateTypeIsFixed: !dateTypeIsFixed,
-      });
-    });
-};
-
 export const updateConfidentialityOnIssuable = ({ commit }, confidential) => {
   commit(types.SET_EPIC_CONFIDENTIAL, confidential);
-};
-
-/**
- * Methods to handle Epic labels selection from sidebar
- */
-export const requestEpicLabelsSelect = ({ commit }) => commit(types.REQUEST_EPIC_LABELS_SELECT);
-export const receiveEpicLabelsSelectSuccess = ({ commit }, labels) =>
-  commit(types.RECEIVE_EPIC_LABELS_SELECT_SUCCESS, labels);
-export const receiveEpicLabelsSelectFailure = ({ commit }) => {
-  commit(types.RECEIVE_EPIC_LABELS_SELECT_FAILURE);
-  createFlash({
-    message: s__('Epics|An error occurred while updating labels.'),
-  });
-};
-export const updateEpicLabels = ({ dispatch, state }, labels) => {
-  const addLabelIds = labels.filter((label) => label.set).map((label) => label.id);
-  const removeLabelIds = labels.filter((label) => !label.set).map((label) => label.id);
-  const updateEpicInput = {
-    iid: `${state.epicIid}`,
-    groupPath: state.fullPath,
-    addLabelIds,
-    removeLabelIds,
-  };
-
-  dispatch('requestEpicLabelsSelect');
-  epicUtils.gqClient
-    .mutate({
-      mutation: updateEpic,
-      variables: {
-        updateEpicInput,
-      },
-    })
-    .then(({ data }) => {
-      if (!data?.updateEpic?.errors.length) {
-        dispatch('receiveEpicLabelsSelectSuccess', labels);
-      } else {
-        // eslint-disable-next-line @gitlab/require-i18n-strings
-        throw new Error('An error occurred while updating labels');
-      }
-    })
-    .catch(() => {
-      dispatch('receiveEpicLabelsSelectFailure');
-    });
-};
-
-/**
- * Methods to handle Epic subscription (AKA Notifications) toggle from sidebar
- */
-export const requestEpicSubscriptionToggle = ({ commit }) =>
-  commit(types.REQUEST_EPIC_SUBSCRIPTION_TOGGLE);
-export const requestEpicSubscriptionToggleSuccess = ({ commit }, data) =>
-  commit(types.REQUEST_EPIC_SUBSCRIPTION_TOGGLE_SUCCESS, data);
-export const requestEpicSubscriptionToggleFailure = ({ commit, state }) => {
-  commit(types.REQUEST_EPIC_SUBSCRIPTION_TOGGLE_FAILURE);
-  if (state.subscribed) {
-    createFlash({
-      message: __('An error occurred while unsubscribing to notifications.'),
-    });
-  } else {
-    createFlash({
-      message: __('An error occurred while subscribing to notifications.'),
-    });
-  }
-};
-export const toggleEpicSubscription = ({ state, dispatch }) => {
-  dispatch('requestEpicSubscriptionToggle');
-  epicUtils.gqClient
-    .mutate({
-      mutation: epicSetSubscription,
-      variables: {
-        epicSetSubscriptionInput: {
-          iid: `${state.epicIid}`,
-          groupPath: state.fullPath,
-          subscribedState: !state.subscribed,
-        },
-      },
-    })
-    .then(({ data }) => {
-      if (!data?.epicSetSubscription?.errors.length) {
-        dispatch('requestEpicSubscriptionToggleSuccess', {
-          subscribed: !state.subscribed,
-        });
-      } else {
-        // eslint-disable-next-line @gitlab/require-i18n-strings
-        throw new Error('An error occurred while toggling to notifications.');
-      }
-    })
-    .catch(() => {
-      dispatch('requestEpicSubscriptionToggleFailure');
-    });
 };
 
 /**
@@ -307,8 +115,8 @@ export const requestEpicCreate = ({ commit }) => commit(types.REQUEST_EPIC_CREAT
 export const requestEpicCreateSuccess = (_, webUrl) => visitUrl(webUrl);
 export const requestEpicCreateFailure = ({ commit }) => {
   commit(types.REQUEST_EPIC_CREATE_FAILURE);
-  createFlash({
-    message: s__('Error creating epic'),
+  createAlert({
+    message: __('Error creating epic'),
   });
 };
 export const createEpic = ({ state, dispatch }) => {

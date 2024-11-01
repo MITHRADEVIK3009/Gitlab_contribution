@@ -2,13 +2,8 @@
 
 module QA
   RSpec.describe 'Create' do
-    describe 'Git clone over HTTP' do
-      let(:project) do
-        Resource::Project.fabricate_via_api! do |scenario|
-          scenario.name = 'project-with-code'
-          scenario.description = 'project for git clone tests'
-        end
-      end
+    describe 'Git clone over HTTP', :smoke, product_group: :source_code do
+      let(:project) { create(:project, name: 'project-with-code', description: 'project for git clone tests') }
 
       before do
         Git::Repository.perform do |repository|
@@ -28,25 +23,25 @@ module QA
         project.wait_for_push_new_branch
       end
 
-      it 'user performs a deep clone', testcase: 'https://gitlab.com/gitlab-org/quality/testcases/-/issues/475' do
+      it 'user performs a deep clone', testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347761' do
         Git::Repository.perform do |repository|
           repository.uri = project.repository_http_location.uri
           repository.use_default_credentials
 
           repository.clone
 
-          expect(repository.commits.size).to eq 2
+          expect(repository.commits.size).to eq(2), "Expected 2 commits, got: #{repository.commits.size}"
         end
       end
 
-      it 'user performs a shallow clone', testcase: 'https://gitlab.com/gitlab-org/quality/testcases/-/issues/411' do
+      it 'user performs a shallow clone', testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347739' do
         Git::Repository.perform do |repository|
           repository.uri = project.repository_http_location.uri
           repository.use_default_credentials
 
           repository.shallow_clone
 
-          expect(repository.commits.size).to eq 1
+          expect(repository.commits.size).to eq(1), "Expected 1 commit, got: #{repository.commits.size}"
           expect(repository.commits.first).to include 'Add Readme'
         end
       end

@@ -3,7 +3,7 @@
 module Integrations
   module ChatMessage
     class BaseMessage
-      RELATIVE_LINK_REGEX = %r{!\[[^\]]*\]\((/uploads/[^\)]*)\)}.freeze
+      RELATIVE_LINK_REGEX = Gitlab::UntrustedRegexp.new('!\[[^\]]*\]\((/uploads/[^\)]*)\)')
 
       attr_reader :markdown
       attr_reader :user_full_name
@@ -43,16 +43,21 @@ module Integrations
         format(message)
       end
 
+      # NOTE: Make sure to call `#strip_markup` on any untrusted user input that's added to the
+      # `title`, `subtitle`, `text`, `fallback`, or `author_name` fields.
       def attachments
         raise NotImplementedError
       end
 
+      # NOTE: Make sure to call `#strip_markup` on any untrusted user input that's added to the
+      # `title`, `subtitle`, `text`, `fallback`, or `author_name` fields.
       def activity
         raise NotImplementedError
       end
 
       private
 
+      # NOTE: Make sure to call `#strip_markup` on any untrusted user input that's added to the string.
       def message
         raise NotImplementedError
       end
@@ -62,7 +67,25 @@ module Integrations
       end
 
       def format_relative_links(string)
-        string.gsub(RELATIVE_LINK_REGEX, "#{project_url}\\1")
+        return string unless RELATIVE_LINK_REGEX.match?(string)
+
+        RELATIVE_LINK_REGEX.replace_gsub(string) do |match|
+          "#{project_url}#{match[1]}"
+        end
+      end
+
+      # Remove unsafe markup from user input, which can be used to hijack links in our own markup,
+      # or insert new ones.
+      #
+      # This currently removes Markdown and Slack "mrkdwn" links (keeping the link label),
+      # and all HTML markup (keeping the text nodes).
+      # We can't just escape the markup characters, because each chat app handles this differently.
+      #
+      # See:
+      # - https://api.slack.com/reference/surfaces/formatting#escaping
+      # - https://gitlab.com/gitlab-org/slack-notifier#escaping
+      def strip_markup(string)
+        SlackMarkdownSanitizer.sanitize(string)
       end
 
       def attachment_color
@@ -70,7 +93,7 @@ module Integrations
       end
 
       def link(text, url)
-        "[#{text}](#{url})"
+        "[#{strip_markup(text)}](#{url})"
       end
 
       def pretty_duration(seconds)

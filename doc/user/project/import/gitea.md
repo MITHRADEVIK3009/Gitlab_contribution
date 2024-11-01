@@ -1,49 +1,62 @@
 ---
-type: reference, howto
-stage: Manage
-group: Import
-info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/engineering/ux/technical-writing/#assignments
+stage: Foundations
+group: Import and Integrate
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# Import your project from Gitea to GitLab **(FREE)**
+# Import your project from Gitea to GitLab
 
-Import your projects from Gitea to GitLab with minimal effort.
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** GitLab.com, Self-managed, GitLab Dedicated
 
-NOTE:
-This requires Gitea `v1.0.0` or newer.
+> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/381902) in GitLab 15.8, GitLab no longer automatically creates namespaces or groups that don't exist. GitLab also no longer falls back to using the user's personal namespace if the namespace or group name is taken.
+> - Ability to import projects with a `.` in their path [added](https://gitlab.com/gitlab-org/gitlab/-/issues/434175) in GitLab 16.11.
+> - An **Imported** badge on some imported items [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/461208) in GitLab 17.2.
+
+Import your projects from Gitea to GitLab.
+
+WARNING:
+Importing from Gitea to GitLab.com is [unavailable](https://status.gitlab.com).
+For more information, contact [GitLab Support](https://about.gitlab.com/support/).
 
 The Gitea importer can import:
 
-- Repository description (GitLab 8.15+)
-- Git repository data (GitLab 8.15+)
-- Issues (GitLab 8.15+)
-- Pull requests (GitLab 8.15+)
-- Milestones (GitLab 8.15+)
-- Labels (GitLab 8.15+)
+- Repository description
+- Git repository data
+- Issues
+- Pull requests
+- Milestones
+- Labels
 
-When importing, repository public access is retained. If a repository is private in Gitea, it's
-created as private in GitLab as well.
+When importing:
 
-## How it works
+- Repository public access is retained. If a repository is private in Gitea, it's created as private in GitLab as well.
+- Imported issues, merge requests, and comments have an **Imported** badge in GitLab.
 
-Since Gitea is currently not an OAuth provider, author/assignee cannot be mapped
-to users in your GitLab instance. This means that the project creator (most of
-the times the current user that started the import process) is set as the author,
-but a reference on the issue about the original Gitea author is kept.
+## Known issues
 
-The importer creates any new namespaces (groups) if they don't exist or in
-the case the namespace is taken, the repository is imported under the user's
-namespace that started the import process.
+- Because Gitea is not an OAuth provider, the author or assignee cannot be mapped to users on
+  your GitLab instance. The project creator (usually the user who started the import process)
+  is then set as the author. For issues, you can still see the original Gitea author.
+- The Gitea importer does not import diff notes from pull requests. See [this issue](https://gitlab.com/gitlab-org/gitlab/-/issues/450973) for more information.
+
+## Prerequisites
+
+> - Requirement for Maintainer role instead of Developer role introduced in GitLab 16.0 and backported to GitLab 15.11.1 and GitLab 15.10.5.
+
+- Gitea version 1.0.0 or later.
+- [Gitea import source](../../../administration/settings/import_and_export_settings.md#configure-allowed-import-sources)
+  must be enabled. If not enabled, ask your GitLab administrator to enable it. The Gitea import source is enabled
+  by default on GitLab.com.
+- At least the Maintainer role on the destination group to import to.
 
 ## Import your Gitea repositories
 
-The importer page is visible when you create a new project.
+The Gitea importer page is visible when you create a new project. To begin a Gitea import:
 
-![New project page on GitLab](img/import_projects_from_new_project_page.png)
-
-Click the **Gitea** link and the import authorization process starts.
-
-![New Gitea project import](img/import_projects_from_gitea_new_import.png)
+1. On the left sidebar, at the top, select **Create new** (**{plus}**) and **New project/repository**.
+1. Select **Gitea** to start the import authorization process.
 
 ### Authorize access to your repositories using a personal access token
 
@@ -52,13 +65,13 @@ GitLab access your repositories:
 
 1. Go to `https://your-gitea-instance/user/settings/applications` (replace
    `your-gitea-instance` with the host of your Gitea instance).
-1. Click **Generate New Token**.
+1. Select **Generate New Token**.
 1. Enter a token description.
-1. Click **Generate Token**.
+1. Select **Generate Token**.
 1. Copy the token hash.
 1. Go back to GitLab and provide the token to the Gitea importer.
-1. Hit the **List Your Gitea Repositories** button and wait while GitLab reads
-   your repositories' information. Once done, you are taken to the importer
+1. Select **List your Gitea repositories** and wait while GitLab reads
+   your repositories' information. After it's done, GitLab displays the importer
    page to select the repositories to import.
 
 ### Select which repositories to import
@@ -66,21 +79,25 @@ GitLab access your repositories:
 After you've authorized access to your Gitea repositories, you are
 redirected to the Gitea importer page.
 
-From there, you can see the import statuses of your Gitea repositories.
+From there, you can view the import statuses of your Gitea repositories:
 
-- Those that are being imported show a _started_ status,
-- those already successfully imported are green with a _done_ status,
-- whereas those that are not yet imported have an **Import** button on the
-  right side of the table.
+- Those that are being imported show a _started_ status.
+- Those already successfully imported are green with a _done_ status.
+- Those that aren't yet imported have **Import** on the right side of the table.
+- Those that are already imported have **Re-import** on the right side of the table.
 
 You also can:
 
-- Import all your Gitea projects in one go by hitting **Import all projects** in
-  the upper left corner.
-- Filter projects by name. If filter is applied, hitting **Import all projects**
-  only imports matched projects.
+- In the upper-left corner, select **Import all projects** to import all of your Gitea projects at once.
+- Filter projects by name. If a filter is applied, **Import all projects**
+  imports only selected projects.
+- Choose a different name for the project and a different namespace if you have the privileges to do so.
 
-![Gitea importer page](img/import_projects_from_gitea_importer_v12_3.png)
+## User contribution mapping
 
-You can also choose a different name for the project and a different namespace,
-if you have the privileges to do so.
+User contributions are assigned to the project creator (usually the user who started the import process) by default.
+This method of user contribution mapping is available for GitLab self-managed without enabled feature flags.
+
+For information on the other method available for GitLab self-managed
+with enabled feature flags and for GitLab.com,
+see [User contribution and membership mapping](../../project/import/index.md#user-contribution-and-membership-mapping).

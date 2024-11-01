@@ -50,26 +50,21 @@ module EE
     end
 
     def geo_display_secondary_lag_message?
-      ::Gitlab::Geo.primary? && geo_current_replication_lag.to_i > 0
+      ::Gitlab::Geo.primary? && !geo_current_replication_lag.nil? && geo_current_replication_lag.to_i > 0
     end
 
     def storage_size_limit_alert
       return unless repository&.repo_type&.project?
 
-      payload = check_storage_size_service(project.namespace).execute.payload
-      return unless payload.present?
+      root_namespace = project.root_ancestor
+      size_checker = root_namespace.root_storage_size
 
-      alert_level = "##### #{payload[:alert_level].to_s.upcase} #####"
+      return unless size_checker.enforce_limit?
 
-      [alert_level, payload[:usage_message], payload[:explanation_message]].join("\n")
-    end
+      error_message_object = size_checker.error_message
 
-    def check_storage_size_service(namespace)
-      if namespace.additional_repo_storage_by_namespace_enabled?
-        ::Namespaces::CheckExcessStorageSizeService.new(namespace, user)
-      else
-        ::Namespaces::CheckStorageSizeService.new(namespace, user)
-      end
+      return error_message_object.push_warning if size_checker.usage_ratio >= 0.95 && size_checker.usage_ratio < 1
+      return error_message_object.push_error if size_checker.usage_ratio >= 1
     end
   end
 end

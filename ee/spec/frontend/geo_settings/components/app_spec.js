@@ -1,14 +1,16 @@
 import { GlLoadingIcon } from '@gitlab/ui';
-import { createLocalVue, shallowMount } from '@vue/test-utils';
+import { shallowMount } from '@vue/test-utils';
+import Vue from 'vue';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
 
+import PageHeading from '~/vue_shared/components/page_heading.vue';
 import GeoSettingsApp from 'ee/geo_settings/components/app.vue';
 import GeoSettingsForm from 'ee/geo_settings/components/geo_settings_form.vue';
 import initStore from 'ee/geo_settings/store';
 import * as types from 'ee/geo_settings/store/mutation_types';
 
-const localVue = createLocalVue();
-localVue.use(Vuex);
+Vue.use(Vuex);
 
 describe('GeoSettingsApp', () => {
   let wrapper;
@@ -22,16 +24,15 @@ describe('GeoSettingsApp', () => {
   const createComponent = () => {
     wrapper = shallowMount(GeoSettingsApp, {
       store,
+      stubs: {
+        PageHeading,
+      },
     });
   };
 
-  afterEach(() => {
-    wrapper.destroy();
-  });
-
   const findGeoSettingsContainer = () => wrapper.find('[data-testid="geoSettingsContainer"]');
-  const containsGeoSettingsForm = () => wrapper.find(GeoSettingsForm).exists();
-  const containsGlLoadingIcon = () => wrapper.find(GlLoadingIcon).exists();
+  const containsGeoSettingsForm = () => wrapper.findComponent(GeoSettingsForm).exists();
+  const containsGlLoadingIcon = () => wrapper.findComponent(GlLoadingIcon).exists();
 
   describe('renders', () => {
     beforeEach(() => {
@@ -44,7 +45,7 @@ describe('GeoSettingsApp', () => {
     });
 
     it('header text', () => {
-      expect(findGeoSettingsContainer().text()).toContain('Geo Settings');
+      expect(findGeoSettingsContainer().text()).toContain(GeoSettingsApp.i18n.geoSettingsTitle);
     });
 
     describe('when not loading', () => {

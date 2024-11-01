@@ -1,7 +1,12 @@
 <script>
 import { GlButton, GlCard, GlIcon, GlLink } from '@gitlab/ui';
 import { __, s__, sprintf } from '~/locale';
+import {
+  REPORT_TYPE_BREACH_AND_ATTACK_SIMULATION,
+  REPORT_TYPE_SAST_IAC,
+} from '~/vue_shared/security_reports/constants';
 import ManageViaMr from '~/vue_shared/security_configuration/components/manage_via_mr.vue';
+import FeatureCardBadge from './feature_card_badge.vue';
 
 export default {
   components: {
@@ -9,6 +14,7 @@ export default {
     GlCard,
     GlIcon,
     GlLink,
+    FeatureCardBadge,
     ManageViaMr,
   },
   props: {
@@ -24,9 +30,6 @@ export default {
     enabled() {
       return this.available && this.feature.configured;
     },
-    hasStatus() {
-      return !this.available || typeof this.feature.configured === 'boolean';
-    },
     shortName() {
       return this.feature.shortName ?? this.feature.name;
     },
@@ -34,16 +37,18 @@ export default {
       const button = this.enabled
         ? {
             text: this.$options.i18n.configureFeature,
-            category: 'secondary',
           }
         : {
             text: this.$options.i18n.enableFeature,
-            category: 'primary',
           };
 
+      button.category = this.feature.category || 'secondary';
       button.text = sprintf(button.text, { feature: this.shortName });
 
       return button;
+    },
+    manageViaMrButtonCategory() {
+      return this.feature.category || 'secondary';
     },
     showManageViaMr() {
       return ManageViaMr.canRender(this.feature);
@@ -52,18 +57,48 @@ export default {
       return { 'gl-bg-gray-10': !this.available };
     },
     statusClasses() {
-      const { enabled } = this;
+      const { enabled, hasBadge } = this;
 
       return {
         'gl-ml-auto': true,
-        'gl-flex-shrink-0': true,
+        'gl-shrink-0': true,
         'gl-text-gray-500': !enabled,
         'gl-text-green-500': enabled,
+        'gl-w-full': hasBadge,
+        'gl-justify-between': hasBadge,
+        'gl-flex': hasBadge,
+        'gl-mb-4': hasBadge,
       };
     },
     hasSecondary() {
-      const { name, description, configurationText } = this.feature.secondary ?? {};
-      return Boolean(name && description && configurationText);
+      return Boolean(this.feature.secondary);
+    },
+    // This condition is a temporary hack to not display any wrong information
+    // until this BE Bug is fixed: https://gitlab.com/gitlab-org/gitlab/-/issues/350307.
+    // More Information: https://gitlab.com/gitlab-org/gitlab/-/issues/350307#note_825447417
+    isNotSastIACTemporaryHack() {
+      return this.feature.type !== REPORT_TYPE_SAST_IAC;
+    },
+    hasBadge() {
+      const shouldDisplay = this.available || this.feature.badge?.alwaysDisplay;
+      return Boolean(shouldDisplay && this.feature.badge?.text);
+    },
+    hasEnabledStatus() {
+      return (
+        this.isNotSastIACTemporaryHack &&
+        this.feature.type !== REPORT_TYPE_BREACH_AND_ATTACK_SIMULATION
+      );
+    },
+    showSecondaryConfigurationHelpPath() {
+      return Boolean(this.available && this.feature.secondary?.configurationHelpPath);
+    },
+    hyphenatedFeature() {
+      return this.feature.type.replace(/_/g, '-');
+    },
+  },
+  methods: {
+    onError(message) {
+      this.$emit('error', message);
     },
   },
   i18n: {
@@ -80,23 +115,40 @@ export default {
 
 <template>
   <gl-card :class="cardClasses">
-    <div class="gl-display-flex gl-align-items-baseline">
-      <h3 class="gl-font-lg gl-m-0 gl-mr-3">{{ feature.name }}</h3>
+    <div class="gl-flex gl-items-baseline" :class="{ 'gl-flex-col-reverse': hasBadge }">
+      <h3 class="gl-m-0 gl-mr-3 gl-text-lg">{{ feature.name }}</h3>
 
-      <div :class="statusClasses" data-testid="feature-status">
-        <template v-if="hasStatus">
+      <div
+        v-if="isNotSastIACTemporaryHack"
+        :class="statusClasses"
+        data-testid="feature-status"
+        :data-qa-feature="`${feature.type}_${enabled}_status`"
+      >
+        <feature-card-badge
+          v-if="hasBadge"
+          :badge="feature.badge"
+          :badge-href="feature.badge.badgeHref"
+        />
+
+        <template v-if="hasEnabledStatus">
           <template v-if="enabled">
-            <gl-icon name="check-circle-filled" />
-            <span class="gl-text-green-700">{{ $options.i18n.enabled }}</span>
+            <span>
+              <gl-icon name="check-circle-filled" />
+              <span class="gl-text-green-700">{{ $options.i18n.enabled }}</span>
+            </span>
           </template>
 
           <template v-else-if="available">
-            {{ $options.i18n.notEnabled }}
+            <span>{{ $options.i18n.notEnabled }}</span>
           </template>
 
           <template v-else>
             {{ $options.i18n.availableWith }}
           </template>
+        </template>
+
+        <template v-else-if="!available">
+          <span>{{ $options.i18n.availableWith }}</span>
         </template>
       </div>
     </div>
@@ -106,12 +158,13 @@ export default {
       <gl-link :href="feature.helpPath">{{ $options.i18n.learnMore }}</gl-link>
     </p>
 
-    <template v-if="available">
+    <template v-if="available && isNotSastIACTemporaryHack">
       <gl-button
         v-if="feature.configurationPath"
         :href="feature.configurationPath"
         variant="confirm"
         :category="configurationButton.category"
+        :data-testid="`${hyphenatedFeature}-enable-button`"
         class="gl-mt-5"
       >
         {{ configurationButton.text }}
@@ -121,8 +174,10 @@ export default {
         v-else-if="showManageViaMr"
         :feature="feature"
         variant="confirm"
-        category="primary"
+        :category="manageViaMrButtonCategory"
         class="gl-mt-5"
+        :data-testid="`${hyphenatedFeature}-mr-button`"
+        @error="onError"
       />
 
       <gl-button
@@ -136,7 +191,7 @@ export default {
     </template>
 
     <div v-if="hasSecondary" data-testid="secondary-feature">
-      <h4 class="gl-font-base gl-m-0 gl-mt-6">{{ feature.secondary.name }}</h4>
+      <h4 class="gl-m-0 gl-mt-6 gl-text-base">{{ feature.secondary.name }}</h4>
 
       <p class="gl-mb-0 gl-mt-5">{{ feature.secondary.description }}</p>
 
@@ -148,6 +203,16 @@ export default {
         class="gl-mt-5"
       >
         {{ feature.secondary.configurationText }}
+      </gl-button>
+
+      <gl-button
+        v-else-if="showSecondaryConfigurationHelpPath"
+        icon="external-link"
+        :href="feature.secondary.configurationHelpPath"
+        category="secondary"
+        class="gl-mt-5"
+      >
+        {{ $options.i18n.configurationGuide }}
       </gl-button>
     </div>
   </gl-card>

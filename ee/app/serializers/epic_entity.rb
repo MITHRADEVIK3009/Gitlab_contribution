@@ -13,6 +13,8 @@ class EpicEntity < IssuableEntity
     epic.group.full_path
   end
 
+  expose :created_at
+  expose :updated_at
   expose :start_date
   expose :start_date_is_fixed?, as: :start_date_is_fixed
   expose :start_date_fixed, :start_date_from_milestones
@@ -23,6 +25,8 @@ class EpicEntity < IssuableEntity
   expose :state
   expose :lock_version
   expose :confidential
+  expose :color
+  expose :text_color
 
   expose :web_url do |epic|
     group_epic_path(epic.group, epic)
@@ -32,6 +36,10 @@ class EpicEntity < IssuableEntity
   expose :current_user do
     expose :can_create_note do |epic|
       can?(request.current_user, :create_note, epic)
+    end
+
+    expose :can_create_confidential_note do |epic|
+      can?(request.current_user, :mark_note_as_internal, epic)
     end
 
     expose :can_update do |epic|
@@ -47,7 +55,7 @@ class EpicEntity < IssuableEntity
     preview_markdown_path(epic.group, target_type: 'Epic', target_id: epic.iid)
   end
 
-  expose :confidential_epics_docs_path, if: -> (epic) { epic.confidential? } do |epic|
+  expose :confidential_epics_docs_path, if: ->(epic) { epic.confidential? } do |epic|
     help_page_path('user/group/epics/manage_epics.md', anchor: 'make-an-epic-confidential')
   end
 end

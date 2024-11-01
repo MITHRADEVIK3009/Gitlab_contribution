@@ -3,14 +3,13 @@
 class ApproveBlockedPendingApprovalUsersWorker
   include ApplicationWorker
 
-  data_consistency :always
+  data_consistency :sticky
 
   sidekiq_options retry: 3
 
   idempotent!
 
-  feature_category :users
-  tags :exclude_from_kubernetes
+  feature_category :user_profile
 
   def perform(current_user_id)
     current_user = User.find(current_user_id)

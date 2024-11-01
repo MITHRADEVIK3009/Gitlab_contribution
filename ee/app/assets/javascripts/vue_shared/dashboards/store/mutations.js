@@ -1,16 +1,18 @@
-import Vue from 'vue';
-import createFlash from '~/flash';
+import { createAlert, VARIANT_WARNING } from '~/alert';
 import AccessorUtilities from '~/lib/utils/accessor';
 import { parseIntPagination, normalizeHeaders } from '~/lib/utils/common_utils';
 import { __ } from '~/locale';
 import * as types from './mutation_types';
 
 export const updatePageInfo = (state, headers) => {
-  const pageInfo = parseIntPagination(normalizeHeaders(headers));
-  Vue.set(state.pageInfo, 'currentPage', pageInfo.page);
-  Vue.set(state.pageInfo, 'nextPage', pageInfo.nextPage);
-  Vue.set(state.pageInfo, 'totalResults', pageInfo.total);
-  Vue.set(state.pageInfo, 'totalPages', pageInfo.totalPages);
+  const { page, nextPage, total, totalPages } = parseIntPagination(normalizeHeaders(headers));
+  const copy = { ...state.pageInfo };
+  copy.currentPage = page;
+  copy.nextPage = nextPage;
+  copy.totalResults = total;
+  copy.totalPages = totalPages;
+
+  state.pageInfo = copy;
 };
 
 export default {
@@ -23,15 +25,15 @@ export default {
   [types.SET_PROJECTS](state, projects = []) {
     state.projects = projects;
     state.isLoadingProjects = false;
-    if (AccessorUtilities.isLocalStorageAccessSafe()) {
+    if (AccessorUtilities.canUseLocalStorage()) {
       localStorage.setItem(
         state.projectEndpoints.list,
         state.projects.map((p) => p.id),
       );
     } else {
-      createFlash({
+      createAlert({
         message: __('Project order will not be saved as local storage is not available.'),
-        type: 'warning',
+        variant: VARIANT_WARNING,
       });
     }
   },
@@ -57,7 +59,7 @@ export default {
   },
   [types.RECEIVE_PROJECTS_SUCCESS](state, { projects, headers }) {
     let projectIds = [];
-    if (AccessorUtilities.isLocalStorageAccessSafe()) {
+    if (AccessorUtilities.canUseLocalStorage()) {
       projectIds = (localStorage.getItem(state.projectEndpoints.list) || '').split(',');
     }
     // order Projects by ID, with any unassigned ones added to the end
@@ -65,7 +67,7 @@ export default {
       (a, b) => projectIds.indexOf(a.id.toString()) - projectIds.indexOf(b.id.toString()),
     );
     state.isLoadingProjects = false;
-    if (AccessorUtilities.isLocalStorageAccessSafe()) {
+    if (AccessorUtilities.canUseLocalStorage()) {
       localStorage.setItem(
         state.projectEndpoints.list,
         state.projects.map((p) => p.id),
@@ -89,7 +91,9 @@ export default {
     // Flipping this property separately to allows the UI
     // to hide the "minimum query" message
     // before the search results arrive from the API
-    Vue.set(state.messages, 'minimumQuery', false);
+    const copy = { ...state.messages };
+    copy.minimumQuery = false;
+    state.messages = copy;
 
     state.searchCount += 1;
   },
@@ -99,9 +103,11 @@ export default {
   },
   [types.RECEIVE_SEARCH_RESULTS_SUCCESS](state, results) {
     state.projectSearchResults = results.data;
-    Vue.set(state.messages, 'noResults', state.projectSearchResults.length === 0);
-    Vue.set(state.messages, 'searchError', false);
-    Vue.set(state.messages, 'minimumQuery', false);
+    const copy = { ...state.messages };
+    copy.noResults = state.projectSearchResults.length === 0;
+    copy.searchError = false;
+    copy.minimumQuery = false;
+    state.messages = copy;
 
     updatePageInfo(state, results.headers);
 
@@ -109,18 +115,22 @@ export default {
   },
   [types.RECEIVE_SEARCH_RESULTS_ERROR](state, message) {
     state.projectSearchResults = [];
-    Vue.set(state.messages, 'noResults', false);
-    Vue.set(state.messages, 'searchError', true);
-    Vue.set(state.messages, 'minimumQuery', message === 'minimumQuery');
+    const copy = { ...state.messages };
+    copy.noResults = false;
+    copy.searchError = true;
+    copy.minimumQuery = message === 'minimumQuery';
+    state.messages = copy;
 
     state.searchCount = Math.max(0, state.searchCount - 1);
   },
   [types.MINIMUM_QUERY_MESSAGE](state) {
     state.projectSearchResults = [];
     state.pageInfo.totalResults = 0;
-    Vue.set(state.messages, 'noResults', false);
-    Vue.set(state.messages, 'minimumQuery', true);
-    Vue.set(state.messages, 'searchError', false);
+    const copy = { ...state.messages };
+    copy.noResults = false;
+    copy.searchError = false;
+    copy.minimumQuery = true;
+    state.messages = copy;
 
     state.searchCount = Math.max(0, state.searchCount - 1);
   },

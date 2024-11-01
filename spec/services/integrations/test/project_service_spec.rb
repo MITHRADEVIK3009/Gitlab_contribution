@@ -2,14 +2,14 @@
 
 require 'spec_helper'
 
-RSpec.describe Integrations::Test::ProjectService do
+RSpec.describe Integrations::Test::ProjectService, feature_category: :integrations do
   include AfterNextHelpers
 
   describe '#execute' do
     let_it_be(:project) { create(:project) }
 
     let(:integration) { create(:integrations_slack, project: project) }
-    let(:user) { project.owner }
+    let(:user) { project.first_owner }
     let(:event) { nil }
     let(:sample_data) { { data: 'sample' } }
     let(:success_result) { { success: true, result: {} } }

@@ -1,6 +1,7 @@
 query EpicBoards($fullPath: ID!) {
   group(fullPath: $fullPath) {
-    epicBoards {
+    id
+    boards: epicBoards {
       nodes {
         id
         name

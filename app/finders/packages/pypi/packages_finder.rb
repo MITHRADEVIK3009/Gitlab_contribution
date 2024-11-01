@@ -3,17 +3,32 @@
 module Packages
   module Pypi
     class PackagesFinder < ::Packages::GroupOrProjectPackageFinder
-      def execute!
-        results = packages.with_normalized_pypi_name(@params[:package_name])
-        raise ActiveRecord::RecordNotFound if results.empty?
+      extend ::Gitlab::Utils::Override
 
-        results
+      def execute
+        return packages unless @params[:package_name]
+
+        packages.with_normalized_pypi_name(@params[:package_name])
       end
 
       private
 
       def packages
-        base.pypi.has_version
+        base.has_version
+      end
+
+      override :group_packages
+      def group_packages
+        packages_visible_to_user(
+          @current_user,
+          within_group: @project_or_group,
+          with_package_registry_enabled: true
+        )
+      end
+
+      override :packages_class
+      def packages_class
+        ::Packages::Pypi::Package
       end
     end
   end

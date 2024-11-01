@@ -1,5 +1,6 @@
-import { GlDropdown, GlDropdownItem, GlLoadingIcon, GlSearchBoxByType } from '@gitlab/ui';
-import { mount, shallowMount, createLocalVue } from '@vue/test-utils';
+import { GlAvatarLabeled, GlCollapsibleListbox, GlListboxItem } from '@gitlab/ui';
+import { mount, shallowMount } from '@vue/test-utils';
+import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
@@ -7,38 +8,15 @@ import ProjectDropdown from '~/jira_connect/branches/components/project_dropdown
 import { PROJECTS_PER_PAGE } from '~/jira_connect/branches/constants';
 import getProjectsQuery from '~/jira_connect/branches/graphql/queries/get_projects.query.graphql';
 
-const localVue = createLocalVue();
-
-const mockProjects = [
-  {
-    id: 'test',
-    name: 'test',
-    nameWithNamespace: 'test',
-    avatarUrl: 'https://gitlab.com',
-    path: 'test-path',
-    fullPath: 'test-path',
-    repository: {
-      empty: false,
-    },
-  },
-  {
-    id: 'gitlab',
-    name: 'GitLab',
-    nameWithNamespace: 'gitlab-org/gitlab',
-    avatarUrl: 'https://gitlab.com',
-    path: 'gitlab',
-    fullPath: 'gitlab-org/gitlab',
-    repository: {
-      empty: false,
-    },
-  },
-];
+import { mockProjects, mockProjects2 } from '../mock_data';
 
 const mockProjectsQueryResponse = {
   data: {
     projects: {
+      __typename: 'ProjectsConnection',
       nodes: mockProjects,
       pageInfo: {
+        __typename: 'PageInfo',
         hasNextPage: false,
         hasPreviousPage: false,
         startCursor: '',
@@ -54,15 +32,11 @@ const mockQueryLoading = jest.fn().mockReturnValue(new Promise(() => {}));
 describe('ProjectDropdown', () => {
   let wrapper;
 
-  const findDropdown = () => wrapper.findComponent(GlDropdown);
-  const findAllDropdownItems = () => wrapper.findAllComponents(GlDropdownItem);
-  const findLoadingIcon = () => wrapper.findComponent(GlLoadingIcon);
-  const findDropdownItemByText = (text) =>
-    findAllDropdownItems().wrappers.find((item) => item.text() === text);
-  const findSearchBox = () => wrapper.findComponent(GlSearchBoxByType);
+  const findDropdown = () => wrapper.findComponent(GlCollapsibleListbox);
+  const findAllGlListboxItems = () => wrapper.findAllComponents(GlListboxItem);
 
   function createMockApolloProvider({ mockGetProjectsQuery = mockGetProjectsQuerySuccess } = {}) {
-    localVue.use(VueApollo);
+    Vue.use(VueApollo);
 
     const mockApollo = createMockApollo([[getProjectsQuery, mockGetProjectsQuery]]);
 
@@ -71,15 +45,11 @@ describe('ProjectDropdown', () => {
 
   function createComponent({ mockApollo, props, mountFn = shallowMount } = {}) {
     wrapper = mountFn(ProjectDropdown, {
-      localVue,
       apolloProvider: mockApollo || createMockApolloProvider(),
       propsData: props,
+      stubs: { GlCollapsibleListbox },
     });
   }
-
-  afterEach(() => {
-    wrapper.destroy();
-  });
 
   describe('when loading projects', () => {
     beforeEach(() => {
@@ -91,36 +61,50 @@ describe('ProjectDropdown', () => {
     it('sets dropdown `loading` prop to `true`', () => {
       expect(findDropdown().props('loading')).toBe(true);
     });
-
-    it('renders loading icon in dropdown', () => {
-      expect(findLoadingIcon().isVisible()).toBe(true);
-    });
   });
 
   describe('when projects query succeeds', () => {
     beforeEach(async () => {
       createComponent();
-      await waitForPromises();
-      await wrapper.vm.$nextTick();
+      await nextTick();
     });
 
     it('sets dropdown `loading` prop to `false`', () => {
       expect(findDropdown().props('loading')).toBe(false);
     });
 
-    it('renders dropdown items', () => {
-      const dropdownItems = findAllDropdownItems();
-      expect(dropdownItems.wrappers).toHaveLength(mockProjects.length);
-      expect(dropdownItems.wrappers.map((item) => item.text())).toEqual(
-        mockProjects.map((project) => project.nameWithNamespace),
+    it('renders dropdown items with correct props', () => {
+      const dropdownItems = findDropdown().props('items');
+      expect(dropdownItems).toHaveLength(mockProjects.length);
+      expect(dropdownItems).toMatchObject(mockProjects);
+    });
+
+    it('renders dropdown items with correct template', () => {
+      expect(findAllGlListboxItems()).toHaveLength(mockProjects.length);
+      const avatars = findAllGlListboxItems().wrappers.map((item) =>
+        item.findComponent(GlAvatarLabeled),
+      );
+      const avatarAttributes = avatars.map((avatar) => avatar.attributes());
+      const avatarProps = avatars.map((avatar) => avatar.props());
+
+      expect(avatarProps).toMatchObject(
+        mockProjects.map((project) => ({
+          label: project.name,
+          subLabel: project.nameWithNamespace,
+        })),
+      );
+      expect(avatarAttributes).toMatchObject(
+        mockProjects.map((project) => ({
+          src: project.avatarUrl,
+          'entity-name': project.name,
+        })),
       );
     });
 
     describe('when selecting a dropdown item', () => {
-      it('emits `change` event with the selected project name', async () => {
+      it('emits `change` event with the selected project', async () => {
         const mockProject = mockProjects[0];
-        const itemToSelect = findDropdownItemByText(mockProject.nameWithNamespace);
-        await itemToSelect.vm.$emit('click');
+        await findDropdown().vm.$emit('select', mockProject.id);
 
         expect(wrapper.emitted('change')[0]).toEqual([mockProject]);
       });
@@ -129,18 +113,86 @@ describe('ProjectDropdown', () => {
     describe('when `selectedProject` prop is specified', () => {
       const mockProject = mockProjects[0];
 
-      beforeEach(async () => {
-        wrapper.setProps({
-          selectedProject: mockProject,
-        });
+      beforeEach(() => {
+        createComponent({ props: { selectedProject: mockProject } });
       });
 
-      it('sets `isChecked` prop of the corresponding dropdown item to `true`', () => {
-        expect(findDropdownItemByText(mockProject.nameWithNamespace).props('isChecked')).toBe(true);
+      it('selects the specified item', () => {
+        expect(findDropdown().props('selected')).toBe(mockProject.id);
+      });
+    });
+  });
+
+  describe('when projects query succeeds and has pagination', () => {
+    const mockProjectsWithPaginationQueryResponse = {
+      data: {
+        projects: {
+          __typename: 'ProjectsConnection',
+          nodes: mockProjects2,
+          pageInfo: {
+            __typename: 'PageInfo',
+            hasNextPage: true,
+            hasPreviousPage: false,
+            startCursor: '',
+            endCursor: 'end123',
+          },
+        },
+      },
+    };
+    const mockGetProjectsQuery = jest.fn();
+
+    beforeEach(async () => {
+      mockGetProjectsQuery
+        .mockResolvedValueOnce(mockProjectsWithPaginationQueryResponse)
+        .mockResolvedValueOnce(mockProjectsQueryResponse);
+
+      createComponent({
+        mockApollo: createMockApolloProvider({
+          mockGetProjectsQuery,
+        }),
+      });
+      await waitForPromises();
+    });
+
+    afterEach(() => {
+      mockGetProjectsQuery.mockReset();
+    });
+
+    it('uses infinite-scroll', () => {
+      expect(findDropdown().props()).toMatchObject({
+        infiniteScroll: true,
+        infiniteScrollLoading: false,
+      });
+    });
+
+    describe('when "bottom-reached" event is emitted', () => {
+      beforeEach(() => {
+        findDropdown().vm.$emit('bottom-reached');
       });
 
-      it('sets dropdown text to `selectedBranchName` value', () => {
-        expect(findDropdown().props('text')).toBe(mockProject.nameWithNamespace);
+      it('sets infinite-scroll-loading to true', () => {
+        expect(findDropdown().props('infiniteScrollLoading')).toBe(true);
+      });
+
+      it('calls fetchMore to get next page', () => {
+        expect(mockGetProjectsQuery).toHaveBeenCalledTimes(2);
+        expect(mockGetProjectsQuery).toHaveBeenCalledWith(
+          expect.objectContaining({
+            after: 'end123',
+          }),
+        );
+      });
+
+      it('appends query results to "items"', async () => {
+        const allProjects = [...mockProjects2, ...mockProjects];
+
+        await waitForPromises();
+
+        expect(findDropdown().props('infiniteScrollLoading')).toBe(false);
+
+        const dropdownItems = findDropdown().props('items');
+        expect(dropdownItems).toHaveLength(allProjects.length);
+        expect(dropdownItems).toMatchObject(allProjects);
       });
     });
   });
@@ -154,18 +206,16 @@ describe('ProjectDropdown', () => {
     });
 
     it('emits `error` event', () => {
-      expect(wrapper.emitted('error')).toBeTruthy();
+      expect(wrapper.emitted('error')).toHaveLength(1);
     });
   });
 
   describe('when searching branches', () => {
     it('triggers a refetch', async () => {
       createComponent({ mountFn: mount });
-      await waitForPromises();
-      jest.clearAllMocks();
 
       const mockSearchTerm = 'gitl';
-      await findSearchBox().vm.$emit('input', mockSearchTerm);
+      await findDropdown().vm.$emit('search', mockSearchTerm);
 
       expect(mockGetProjectsQuerySuccess).toHaveBeenCalledWith({
         after: '',

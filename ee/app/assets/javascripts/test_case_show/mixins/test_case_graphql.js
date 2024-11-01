@@ -1,11 +1,12 @@
 import Api from '~/api';
-import createFlash from '~/flash';
+import { createAlert } from '~/alert';
 import { visitUrl } from '~/lib/utils/url_utility';
 import { s__ } from '~/locale';
 
 import markTestCaseTodoDone from '../queries/mark_test_case_todo_done.mutation.graphql';
 import moveTestCase from '../queries/move_test_case.mutation.graphql';
 import projectTestCase from '../queries/project_test_case.query.graphql';
+import projectTestCaseTaskList from '../queries/test_case_tasklist.query.graphql';
 import updateTestCase from '../queries/update_test_case.mutation.graphql';
 
 export default {
@@ -25,13 +26,32 @@ export default {
         this.testCaseLoading = false;
       },
       error(error) {
+        this.testCaseLoading = false;
         this.testCaseLoadFailed = true;
-        createFlash({
+        createAlert({
           message: s__('TestCases|Something went wrong while fetching test case.'),
           captureError: true,
           error,
         });
-        throw error;
+      },
+    },
+    taskCompletionStatus: {
+      query: projectTestCaseTaskList,
+      variables() {
+        return {
+          projectPath: this.projectFullPath,
+          testCaseId: this.testCaseId,
+        };
+      },
+      update(data) {
+        return data.project?.issue?.taskCompletionStatus;
+      },
+      error(error) {
+        createAlert({
+          message: s__('TestCases|Something went wrong while updating the test case.'),
+          captureError: true,
+          error,
+        });
       },
     },
   },
@@ -49,7 +69,7 @@ export default {
         .mutate({
           mutation: updateTestCase,
           variables: {
-            updateTestCaseInput: {
+            input: {
               projectPath: this.projectFullPath,
               iid: this.testCaseId,
               ...variables,
@@ -64,7 +84,7 @@ export default {
           return data.updateIssue?.issue;
         })
         .catch((error) => {
-          createFlash({
+          createAlert({
             message: errorMessage,
             captureError: true,
             error,
@@ -72,7 +92,7 @@ export default {
         });
     },
     /**
-     * We're using Public REST API to add Test Case as a Todo since
+     * We're using Public REST API to add Test Case as a to-do item since
      * GraphQL mutation to do the same is unavailable as of now.
      */
     addTestCaseAsTodo() {
@@ -82,8 +102,8 @@ export default {
           this.$apollo.queries.testCase.refetch();
         })
         .catch((error) => {
-          createFlash({
-            message: s__('TestCases|Something went wrong while adding test case to Todo.'),
+          createAlert({
+            message: s__('TestCases|Something went wrong while adding test case to a to-do item.'),
             captureError: true,
             error,
           });
@@ -111,8 +131,10 @@ export default {
           this.$apollo.queries.testCase.refetch();
         })
         .catch((error) => {
-          createFlash({
-            message: s__('TestCases|Something went wrong while marking test case todo as done.'),
+          createAlert({
+            message: s__(
+              'TestCases|Something went wrong while marking test case to-do item as done.',
+            ),
             captureError: true,
             error,
           });
@@ -145,7 +167,7 @@ export default {
         })
         .catch((error) => {
           this.testCaseMoveInProgress = false;
-          createFlash({
+          createAlert({
             message: s__('TestCases|Something went wrong while moving test case.'),
             captureError: true,
             error,

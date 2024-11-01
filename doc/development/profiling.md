@@ -1,7 +1,7 @@
 ---
 stage: none
 group: unassigned
-info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/engineering/ux/technical-writing/#assignments
+info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
 ---
 
 # Profiling
@@ -20,6 +20,9 @@ The first argument to the profiler is either a full URL
 (including the instance hostname) or an absolute path, including the
 leading slash.
 
+By default the report dump will be stored in a temporary file, which can be
+interacted with using the [Stackprof API](#reading-a-gitlabprofiler-report).
+
 When using the script, command-line documentation is available by passing no
 arguments.
 
@@ -31,10 +34,11 @@ For example:
 
 ```ruby
 Gitlab::Profiler.profile('/my-user')
-# Returns a RubyProf::Profile for the regular operation of this request
+# Returns the location of the temp file where the report dump is stored
 class UsersController; def show; sleep 100; end; end
 Gitlab::Profiler.profile('/my-user')
-# Returns a RubyProf::Profile where 100 seconds is spent in UsersController#show
+# Returns the location of the temp file where the report dump is stored
+# where 100 seconds is spent in UsersController#show
 ```
 
 For routes that require authorization you must provide a user to
@@ -52,93 +56,114 @@ documented with the method source.
 Gitlab::Profiler.profile('/gitlab-org/gitlab-test', user: User.first, logger: Logger.new($stdout))
 ```
 
-There is also a RubyProf printer available:
-`Gitlab::Profiler::TotalTimeFlatPrinter`. This acts like
-`RubyProf::FlatPrinter`, but its `min_percent` option works on the method's
-total time, not its self time. (This is because we often spend most of our time
-in library code, but this comes from calls in our application.) It also offers a
-`max_percent` option to help filter out outer calls that aren't useful (like
-`ActionDispatch::Integration::Session#process`).
-
-There is a convenience method for using this,
-`Gitlab::Profiler.print_by_total_time`:
+Pass in a `profiler_options` hash to configure the output file (`out`) of the sampling data. For example:
 
 ```ruby
-result = Gitlab::Profiler.profile('/my-user')
-Gitlab::Profiler.print_by_total_time(result, max_percent: 60, min_percent: 2)
-# Measure Mode: wall_time
-# Thread ID: 70005223698240
-# Fiber ID: 70004894952580
-# Total: 1.768912
-# Sort by: total_time
-#
-#  %self      total      self      wait     child     calls  name
-#   0.00      1.017     0.000     0.000     1.017       14  *ActionView::Helpers::RenderingHelper#render
-#   0.00      1.017     0.000     0.000     1.017       14  *ActionView::Renderer#render_partial
-#   0.00      1.017     0.000     0.000     1.017       14  *ActionView::PartialRenderer#render
-#   0.00      1.007     0.000     0.000     1.007       14  *ActionView::PartialRenderer#render_partial
-#   0.00      0.930     0.000     0.000     0.930       14   Hamlit::TemplateHandler#call
-#   0.00      0.928     0.000     0.000     0.928       14   Temple::Engine#call
-#   0.02      0.865     0.000     0.000     0.864      638  *Enumerable#inject
+Gitlab::Profiler.profile('/gitlab-org/gitlab-test', user: User.first, profiler_options: { out: 'tmp/profile.dump' })
 ```
 
-To print the profile in HTML format, use the following example:
+## Reading a `GitLab::Profiler` report
 
-```ruby
-result = Gitlab::Profiler.profile('/my-user')
+You can get a summary of where time was spent by running Stackprof against the sampling data. For example:
 
-printer = RubyProf::CallStackPrinter.new(result)
-printer.print(File.open('/tmp/profile.html', 'w'))
+```shell
+stackprof tmp/profile.dump
 ```
 
-[GitLab-Profiler](https://gitlab.com/gitlab-com/gitlab-profiler) is a project
-that builds on this to add some additional niceties, such as allowing
-configuration with a single YAML file for multiple URLs, and uploading of the
-profile and log output to S3.
+Example sampling data:
+
+```plaintext
+==================================
+  Mode: wall(1000)
+  Samples: 8745 (6.92% miss rate)
+  GC: 1399 (16.00%)
+==================================
+     TOTAL    (pct)     SAMPLES    (pct)     FRAME
+      1022  (11.7%)        1022  (11.7%)     Sprockets::PathUtils#stat
+       957  (10.9%)         957  (10.9%)     (marking)
+       493   (5.6%)         493   (5.6%)     Sprockets::PathUtils#entries
+       576   (6.6%)         471   (5.4%)     Mustermann::AST::Translator#decorator_for
+       439   (5.0%)         439   (5.0%)     (sweeping)
+       630   (7.2%)         241   (2.8%)     Sprockets::Cache::FileStore#get
+       208   (2.4%)         208   (2.4%)     ActiveSupport::FileUpdateChecker#watched
+       206   (2.4%)         206   (2.4%)     Digest::Instance#file
+       544   (6.2%)         176   (2.0%)     Sprockets::Cache::FileStore#safe_open
+       176   (2.0%)         176   (2.0%)     ActiveSupport::FileUpdateChecker#max_mtime
+       268   (3.1%)         147   (1.7%)     ActiveRecord::ConnectionAdapters::PostgreSQLAdapter#exec_no_cache
+       140   (1.6%)         140   (1.6%)     ActiveSupport::BacktraceCleaner#add_gem_filter
+       116   (1.3%)         116   (1.3%)     Bootsnap::CompileCache::ISeq.storage_to_output
+       160   (1.8%)         113   (1.3%)     Gem::Version#<=>
+       109   (1.2%)         109   (1.2%)     block in <main>
+       108   (1.2%)         108   (1.2%)     Gem::Version.new
+       131   (1.5%)         105   (1.2%)     Sprockets::EncodingUtils#unmarshaled_deflated
+      1166  (13.3%)          82   (0.9%)     Mustermann::RegexpBased#initialize
+        82   (0.9%)          78   (0.9%)     FileUtils.touch
+        72   (0.8%)          72   (0.8%)     Sprockets::Manifest.compile_match_filter
+        71   (0.8%)          70   (0.8%)     Grape::Router#compile!
+        91   (1.0%)          65   (0.7%)     ActiveRecord::ConnectionAdapters::PostgreSQL::DatabaseStatements#query
+        93   (1.1%)          64   (0.7%)     ActionDispatch::Journey::Path::Pattern::AnchoredRegexp#accept
+        59   (0.7%)          59   (0.7%)     Mustermann::AST::Translator.dispatch_table
+        62   (0.7%)          59   (0.7%)     Rails::BacktraceCleaner#initialize
+      2492  (28.5%)          49   (0.6%)     Sprockets::PathUtils#stat_directory
+       242   (2.8%)          49   (0.6%)     Gitlab::Instrumentation::RedisBase.add_call_details
+        47   (0.5%)          47   (0.5%)     URI::RFC2396_Parser#escape
+        46   (0.5%)          46   (0.5%)     #<Class:0x00000001090c2e70>#__setobj__
+        44   (0.5%)          44   (0.5%)     Sprockets::Base#normalize_logical_path
+```
+
+You can also generate flamegraphs:
+
+```shell
+stackprof --d3-flamegraph tmp/profile.dump > flamegraph.html
+```
+
+See [the Stackprof documentation](https://github.com/tmm1/stackprof) for more details.
 
 ## Speedscope flamegraphs
 
-You can generate a flamegraph for a particular URL by adding the `performance_bar=flamegraph` parameter to the request.
+You can generate a flamegraph for a particular URL by selecting a flamegraph sampling mode button in the performance bar or by adding the `performance_bar=flamegraph` parameter to the request.
 
 ![Speedscope](img/speedscope_v13_12.png)
 
-More information about the views can be found in the [Speedscope docs](https://github.com/jlfwong/speedscope#views)
+Find more information about the views in the [Speedscope docs](https://github.com/jlfwong/speedscope#views).
+
+Find more information about different sampling modes in the [Stackprof docs](https://github.com/tmm1/stackprof#sampling).
 
 This is enabled for all users that can access the performance bar.
 
-## Sherlock
-
-Sherlock is a custom profiling tool built into GitLab. Sherlock is _only_
-available when running GitLab in development mode _and_ when setting the
-environment variable `ENABLE_SHERLOCK` to a non empty value. For example:
-
-```shell
-ENABLE_SHERLOCK=1 bundle exec rails s
-```
-
-Sherlock is also [available though the GitLab GDK](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/doc/howto/sherlock.md).
-
-Recorded transactions can be found by navigating to `/sherlock/transactions`.
+<!-- vale gitlab_base.SubstitutionWarning = NO -->
+<!-- Here, "bullet" is a false positive -->
 
 ## Bullet
 
-Bullet is a Gem that can be used to track down N+1 query problems. Bullet section is
-displayed on the [performance-bar](../administration/monitoring/performance/performance_bar.md).
+Bullet is a Gem that can be used to track down N+1 query problems. It logs
+query problems to the Rails log and the browser console. The **Bullet** section is
+displayed on the [performance bar](../administration/monitoring/performance/performance_bar.md).
 
 ![Bullet](img/bullet_v13_0.png)
 
-Because Bullet adds quite a bit of logging noise the logging is disabled by default.
-To enable the logging, set the environment variable `ENABLE_BULLET` to a non-empty value before
-starting GitLab. For example:
+Bullet is enabled only in development mode by default. However, logging is disabled,
+because Bullet logging is noisy. To configure Bullet and its logging:
 
-```shell
-ENABLE_BULLET=true bundle exec rails s
-```
+- To manually enable or disable Bullet on an environment, add these lines to
+  `config/gitlab.yml`, changing the `enabled` value as needed:
 
-Bullet logs query problems to both the Rails log as well as the browser
-console.
+  ```yaml
+  bullet:
+    enabled: false
+  ```
 
-As a follow up to finding `N+1` queries with Bullet, consider writing a [QueryRecoder test](query_recorder.md) to prevent a regression.
+- To enable Bullet logging, set the `ENABLE_BULLET` environment variable to a
+  non-empty value before starting GitLab:
+
+  ```shell
+  ENABLE_BULLET=true bundle exec rails s
+  ```
+
+As a follow-up to finding `N+1` queries with Bullet, consider writing a
+[QueryRecoder test](database/query_recorder.md) to prevent a regression.
+
+<!-- vale gitlab_base.SubstitutionWarning = YES -->
 
 ## System stats
 
@@ -194,7 +219,7 @@ Example output:
 ```
 
 NOTE:
-This endpoint is only available for Rails web workers. Sidekiq workers can not be inspected this way.
+This endpoint is only available for Rails web workers. Sidekiq workers cannot be inspected this way.
 
 ## Settings that impact performance
 
@@ -236,7 +261,7 @@ The following table lists these variables along with their default values.
 
 ([Source](https://github.com/ruby/ruby/blob/45b29754cfba8435bc4980a87cd0d32c648f8a2e/gc.c#L254-L308))
 
-GitLab may decide to change these settings in order to speed up application performance, lower memory requirements, or both.
+GitLab may decide to change these settings to speed up application performance, lower memory requirements, or both.
 
 You can see how each of these settings affect GC performance, memory use and application start-up time for an idle instance of
 GitLab by running the `scripts/perf/gc/collect_gc_stats.rb` script. It will output GC stats and general timing data to standard

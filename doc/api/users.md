@@ -1,22 +1,49 @@
 ---
-stage: Manage
-group: Access
-info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/engineering/ux/technical-writing/#assignments
+stage: Govern
+group: Authentication
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
 # Users API
+
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** GitLab.com, Self-managed, GitLab Dedicated
+
+You can [manage your account](../user/profile/index.md) and
+[manage other users](../user/profile/account/create_accounts.md) by using the REST API.
 
 ## List users
 
 Get a list of users.
 
-This function takes pagination parameters `page` and `per_page` to restrict the list of users.
+Takes [pagination parameters](rest/index.md#offset-based-pagination) `page` and `per_page` to restrict the list of users.
 
-### For normal users
+### As a regular user
 
 ```plaintext
 GET /users
 ```
+
+Supported attributes:
+
+| Attribute              | Type     | Required | Description |
+|:-----------------------|:---------|:---------|:------------|
+| `username`             | string   | no       | Get a single user with a specific username. |
+| `search`               | string   | no       | Search for a username. |
+| `active`               | boolean  | no       | Filters only active users. Default is `false`. |
+| `external`             | boolean  | no       | Filters only external users. Default is `false`. |
+| `blocked`              | boolean  | no       | Filters only blocked users. Default is `false`. |
+| `humans`               | boolean  | no       | Filters only regular users that are not bot or internal users. Default is `false`. |
+| `created_after`        | DateTime | no       | Returns users created after specified time. |
+| `created_before`       | DateTime | no       | Returns users created before specified time. |
+| `exclude_active`       | boolean  | no       | Filters only non active users. Default is `false`. |
+| `exclude_external`     | boolean  | no       | Filters only non external users. Default is `false`. |
+| `exclude_humans`       | boolean  | no       | Filters only bot or internal users. Default is `false`. |
+| `exclude_internal`     | boolean  | no       | Filters only non internal users. Default is `false`. |
+| `without_project_bots` | boolean  | no       | Filters user without project bots. Default is `false`. |
+
+Example response:
 
 ```json
 [
@@ -25,6 +52,7 @@ GET /users
     "username": "john_smith",
     "name": "John Smith",
     "state": "active",
+    "locked": false,
     "avatar_url": "http://localhost:3000/uploads/user/avatar/1/cd8.jpeg",
     "web_url": "http://localhost:3000/john_smith"
   },
@@ -33,13 +61,20 @@ GET /users
     "username": "jack_smith",
     "name": "Jack Smith",
     "state": "blocked",
+    "locked": false,
     "avatar_url": "http://gravatar.com/../e32131cd8.jpeg",
     "web_url": "http://localhost:3000/jack_smith"
   }
 ]
 ```
 
-You can also search for users by name or primary email using `?search=`. For example. `/users?search=John`.
+This endpoint supports [keyset pagination](rest/index.md#keyset-based-pagination). Keyset pagination [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/419556) in GitLab 16.5.
+
+You can also use `?search=` to search for users by name, username, or public email. For example, `/users?search=John`. When you search for a:
+
+- Public email, you must use the full email address to get an exact match. A search might return a partial match. For
+  example, if you search for the email `on@example.com`, the search can return both `on@example.com` and `jon@example.com`.
+- Name or username, you do not have to get an exact match because this is a fuzzy search.
 
 In addition, you can lookup users by username:
 
@@ -57,8 +92,7 @@ NOTE:
 Username search is case insensitive.
 
 In addition, you can filter users based on the states `blocked` and `active`.
-It does not support `active=false` or `blocked=false`. The list of billable users
-is the total number of users minus the blocked users.
+It does not support `active=false` or `blocked=false`.
 
 ```plaintext
 GET /users?active=true
@@ -76,15 +110,15 @@ GET /users?external=true
 ```
 
 GitLab supports bot users such as the [alert bot](../operations/incident_management/integrations.md)
-or the [support bot](../user/project/service_desk.md#support-bot-user).
-You can exclude the following types of [internal users](../development/internal_users.md#internal-users)
-from the users' list, with the `exclude_internal=true` parameter,
-([introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/241144) in GitLab 13.4).
+or the [support bot](../user/project/service_desk/configure.md#support-bot-user).
+You can exclude the following types of [internal users](../administration/internal_users.md#internal-users)
+from the users' list with the `exclude_internal=true` parameter:
 
 - Alert bot
 - Support bot
 
-However, this action does not exclude [project bot users](../user/project/settings/project_access_tokens.md#project-bot-users).
+However, this action does not exclude [bot users for projects](../user/project/settings/project_access_tokens.md#bot-users-for-projects)
+or [bot users for groups](../user/group/settings/group_access_tokens.md#bot-users-for-groups).
 
 ```plaintext
 GET /users?exclude_internal=true
@@ -96,19 +130,48 @@ In addition, to exclude external users from the users' list, you can use the par
 GET /users?exclude_external=true
 ```
 
-### For admins
+To exclude [bot users for projects](../user/project/settings/project_access_tokens.md#bot-users-for-projects)
+and [bot users for groups](../user/group/settings/group_access_tokens.md#bot-users-for-groups), you can use the
+parameter `without_project_bots=true`.
+
+```plaintext
+GET /users?without_project_bots=true
+```
+
+### As an administrator
+
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** Self-managed, GitLab Dedicated
+
+> - The `created_by` field in the response was [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/93092) in GitLab 15.6.
+> - The `scim_identities` field in the response [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/324247) in GitLab 16.1.
+> - The `auditors` field in the response [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/418023) in GitLab 16.2.
+> - The `email_reset_offered_at` field in the response [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/137610) in GitLab 16.7.
 
 ```plaintext
 GET /users
 ```
 
-| Attribute          | Type    | Required | Description                                                                                                           |
-| ------------------ | ------- | -------- | --------------------------------------------------------------------------------------------------------------------- |
-| `order_by`         | string  | no       | Return users ordered by `id`, `name`, `username`, `created_at`, or `updated_at` fields. Default is `id`               |
-| `sort`             | string  | no       | Return users sorted in `asc` or `desc` order. Default is `desc`                                                       |
+You can use all [parameters available for everyone](#as-a-regular-user) plus these additional attributes
+available only for administrators.
+
+Supported attributes:
+
+| Attribute          | Type    | Required | Description |
+|:-------------------|:--------|:---------|:------------|
+| `extern_uid`       | string  | no       | Get a single user with a specific external authentication provider UID. |
+| `provider`         | string  | no       | The external provider. |
+| `order_by`         | string  | no       | Return users ordered by `id`, `name`, `username`, `created_at`, or `updated_at` fields. Default is `id` |
+| `sort`             | string  | no       | Return users sorted in `asc` or `desc` order. Default is `desc` |
 | `two_factor`       | string  | no       | Filter users by Two-factor authentication. Filter values are `enabled` or `disabled`. By default it returns all users |
 | `without_projects` | boolean | no       | Filter users without projects. Default is `false`, which means that all users are returned, with and without projects. |
-| `admins`           | boolean | no       | Return only admin users. Default is `false`                                 |
+| `admins`           | boolean | no       | Return only administrators. Default is `false` |
+| `auditors`         | boolean | no       | Return only auditor users. Default is `false`. If not included, it returns all users. Premium and Ultimate only. |
+| `saml_provider_id` | number  | no       | Return only users created by the specified SAML provider ID. If not included, it returns all users. Premium and Ultimate only. |
+| `skip_ldap`        | boolean | no       | Skip LDAP users. Premium and Ultimate only. |
+
+Example response:
 
 ```json
 [
@@ -118,16 +181,17 @@ GET /users
     "email": "john@example.com",
     "name": "John Smith",
     "state": "active",
+    "locked": false,
     "avatar_url": "http://localhost:3000/uploads/user/avatar/1/index.jpg",
     "web_url": "http://localhost:3000/john_smith",
     "created_at": "2012-05-23T08:00:58Z",
     "is_admin": false,
     "bio": "",
-    "bio_html": "",
     "location": null,
     "skype": "",
     "linkedin": "",
     "twitter": "",
+    "discord": "",
     "website_url": "",
     "organization": "",
     "job_title": "",
@@ -150,7 +214,10 @@ GET /users
     "external": false,
     "private_profile": false,
     "current_sign_in_ip": "196.165.1.102",
-    "last_sign_in_ip": "172.127.2.22"
+    "last_sign_in_ip": "172.127.2.22",
+    "namespace_id": 1,
+    "created_by": null,
+    "email_reset_offered_at": null
   },
   {
     "id": 2,
@@ -158,16 +225,17 @@ GET /users
     "email": "jack@example.com",
     "name": "Jack Smith",
     "state": "blocked",
+    "locked": false,
     "avatar_url": "http://localhost:3000/uploads/user/avatar/2/index.jpg",
     "web_url": "http://localhost:3000/jack_smith",
     "created_at": "2012-05-23T08:01:01Z",
     "is_admin": false,
     "bio": "",
-    "bio_html": "",
     "location": null,
     "skype": "",
     "linkedin": "",
     "twitter": "",
+    "discord": "",
     "website_url": "",
     "organization": "",
     "job_title": "",
@@ -185,12 +253,16 @@ GET /users
     "external": false,
     "private_profile": false,
     "current_sign_in_ip": "10.165.1.102",
-    "last_sign_in_ip": "172.127.2.22"
+    "last_sign_in_ip": "172.127.2.22",
+    "namespace_id": 2,
+    "created_by": null,
+    "email_reset_offered_at": null
   }
 ]
 ```
 
-Users on GitLab [Premium or higher](https://about.gitlab.com/pricing/) also see the `shared_runners_minutes_limit`, `extra_shared_runners_minutes_limit`, `is_auditor`, and `using_license_seat` parameters.
+Users on [GitLab Premium or Ultimate](https://about.gitlab.com/pricing/) also see the
+`shared_runners_minutes_limit`, `extra_shared_runners_minutes_limit`, `is_auditor`, and `using_license_seat` parameters.
 
 ```json
 [
@@ -206,7 +278,7 @@ Users on GitLab [Premium or higher](https://about.gitlab.com/pricing/) also see 
 ]
 ```
 
-Users on GitLab [Premium or higher](https://about.gitlab.com/pricing/) also see
+Users on [GitLab Premium or Ultimate](https://about.gitlab.com/pricing/) also see
 the `group_saml` provider option and `provisioned_by_group_id` parameter:
 
 ```json
@@ -226,6 +298,11 @@ the `group_saml` provider option and `provisioned_by_group_id` parameter:
 ]
 ```
 
+You can also use `?search=` to search for users by name, username, or email. For example, `/users?search=John`. When you search for a:
+
+- Email, you must use the full email address to get an exact match. As an administrator, you can search for both public and private email addresses.
+- Name or username, you do not have to get an exact match because this is a fuzzy search.
+
 You can lookup users by external UID and provider:
 
 ```plaintext
@@ -236,6 +313,12 @@ For example:
 
 ```plaintext
 GET /users?extern_uid=1234567&provider=github
+```
+
+Users on [GitLab Premium or Ultimate](https://about.gitlab.com/pricing/) have the `scim` provider available:
+
+```plaintext
+GET /users?extern_uid=1234567&provider=scim
 ```
 
 You can search users by creation date time range with:
@@ -258,19 +341,36 @@ You can include the users' [custom attributes](custom_attributes.md) in the resp
 GET /users?with_custom_attributes=true
 ```
 
-## Single user
+You can use the `created_by` parameter to see if a user account was created:
+
+- [Manually by an administrator](../user/profile/account/create_accounts.md#create-users-in-admin-area).
+- As a [project bot user](../user/project/settings/project_access_tokens.md#bot-users-for-projects).
+
+If the returned value is `null`, the account was created by a user who registered an account themselves.
+
+## Get a single user
 
 Get a single user.
 
-### For user
+### As a regular user
+
+Get a single user as a regular user.
+
+Prerequisites:
+
+- You must be signed in to use this endpoint.
 
 ```plaintext
 GET /users/:id
 ```
 
-Parameters:
+Supported attributes:
 
-- `id` (required) - The ID of a user
+| Attribute | Type    | Required | Description |
+|:----------|:--------|:---------|:------------|
+| `id`      | integer | yes      | ID of a user |
+
+Example response:
 
 ```json
 {
@@ -278,36 +378,52 @@ Parameters:
   "username": "john_smith",
   "name": "John Smith",
   "state": "active",
+  "locked": false,
   "avatar_url": "http://localhost:3000/uploads/user/avatar/1/cd8.jpeg",
   "web_url": "http://localhost:3000/john_smith",
   "created_at": "2012-05-23T08:00:58Z",
   "bio": "",
-  "bio_html": "",
   "bot": false,
   "location": null,
   "public_email": "john@example.com",
   "skype": "",
   "linkedin": "",
   "twitter": "",
+  "discord": "",
   "website_url": "",
   "organization": "",
   "job_title": "Operations Specialist",
+  "pronouns": "he/him",
+  "work_information": null,
   "followers": 1,
-  "following": 1
+  "following": 1,
+  "local_time": "3:38 PM",
+  "is_followed": false
 }
 ```
 
-### For admin
+### As an administrator
+
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** Self-managed, GitLab Dedicated
+
+> - The `created_by` field in the response was [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/93092) in GitLab 15.6.
+> - The `email_reset_offered_at` field in the response [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/137610) in GitLab 16.7.
+
+Get a single user as an administrator.
 
 ```plaintext
 GET /users/:id
 ```
 
-Parameters:
+Supported attributes:
 
-- `id` (required) - The ID of a user
+| Attribute | Type    | Required | Description |
+|:----------|:--------|:---------|:------------|
+| `id`      | integer | yes      | ID of a user |
 
-Example Responses:
+Example response:
 
 ```json
 {
@@ -316,20 +432,26 @@ Example Responses:
   "email": "john@example.com",
   "name": "John Smith",
   "state": "active",
+  "locked": false,
   "avatar_url": "http://localhost:3000/uploads/user/avatar/1/index.jpg",
   "web_url": "http://localhost:3000/john_smith",
   "created_at": "2012-05-23T08:00:58Z",
   "is_admin": false,
   "bio": "",
-  "bio_html": "",
   "location": null,
   "public_email": "john@example.com",
   "skype": "",
   "linkedin": "",
   "twitter": "",
+  "discord": "",
   "website_url": "",
   "organization": "",
   "job_title": "Operations Specialist",
+  "pronouns": "he/him",
+  "work_information": null,
+  "followers": 1,
+  "following": 1,
+  "local_time": "3:38 PM",
   "last_sign_in_at": "2012-06-01T11:41:01Z",
   "confirmed_at": "2012-05-23T09:05:22Z",
   "theme_id": 1,
@@ -353,14 +475,17 @@ Example Responses:
   "last_sign_in_ip": "172.127.2.22",
   "plan": "gold",
   "trial": true,
-  "sign_in_count": 1337
+  "sign_in_count": 1337,
+  "namespace_id": 1,
+  "created_by": null,
+  "email_reset_offered_at": null
 }
 ```
 
 NOTE:
 The `plan` and `trial` parameters are only available on GitLab Enterprise Edition.
 
-Users on GitLab [Premium or higher](https://about.gitlab.com/pricing/) also see
+Users on [GitLab Premium or Ultimate](https://about.gitlab.com/pricing/) also see
 the `shared_runners_minutes_limit`, `is_auditor`, and `extra_shared_runners_minutes_limit` parameters.
 
 ```json
@@ -374,7 +499,7 @@ the `shared_runners_minutes_limit`, `is_auditor`, and `extra_shared_runners_minu
 }
 ```
 
-Users on GitLab.com [Premium or higher](https://about.gitlab.com/pricing/) also
+Users on [GitLab.com Premium or Ultimate](https://about.gitlab.com/pricing/) also
 see the `group_saml` option and `provisioned_by_group_id` parameter:
 
 ```json
@@ -394,150 +519,47 @@ see the `group_saml` option and `provisioned_by_group_id` parameter:
 }
 ```
 
+Users on [GitLab.com Premium or Ultimate](https://about.gitlab.com/pricing/) also
+see the `scim_identities` parameter:
+
+```json
+{
+  ...
+  "extra_shared_runners_minutes_limit": null,
+  "scim_identities": [
+      {"extern_uid": "2435223452345", "group_id": "3", "active": true},
+      {"extern_uid": "john.smith", "group_id": "42", "active": false}
+    ]
+  ...
+}
+```
+
+Administrators can use the `created_by` parameter to see if a user account was created:
+
+- [Manually by an administrator](../user/profile/account/create_accounts.md#create-users-in-admin-area).
+- As a [project bot user](../user/project/settings/project_access_tokens.md#bot-users-for-projects).
+
+If the returned value is `null`, the account was created by a user who registered an account themselves.
+
 You can include the user's [custom attributes](custom_attributes.md) in the response with:
 
 ```plaintext
 GET /users/:id?with_custom_attributes=true
 ```
 
-## User creation
+## Get the current user
 
-Creates a new user. Note only administrators can create new
-users. Either `password`, `reset_password`, or `force_random_password`
-must be specified. If `reset_password` and `force_random_password` are
-both `false`, then `password` is required.
+Get the current user.
 
-Note that `force_random_password` and `reset_password` take priority
-over `password`. In addition, `reset_password` and
-`force_random_password` can be used together.
+### As a regular user
 
-NOTE:
-From [GitLab 12.1](https://gitlab.com/gitlab-org/gitlab-foss/-/merge_requests/29888/), `private_profile` defaults to `false`.
-
-NOTE:
-From [GitLab 13.2](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/35604), `bio` defaults to `""` instead of `null`.
-
-```plaintext
-POST /users
-```
-
-Parameters:
-
-| Attribute                            | Required | Description                                                                                                                                             |
-| :----------------------------------- | :------- | :------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `admin`                              | No       | User is admin - true or false (default)                                                                                                                 |
-| `avatar`                             | No       | Image file for user's avatar                                                                                                                            |
-| `bio`                                | No       | User's biography                                                                                                                                        |
-| `can_create_group`                   | No       | User can create groups - true or false                                                                                                                  |
-| `color_scheme_id`                    | No       | User's color scheme for the file viewer (see [the user preference docs](../user/profile/preferences.md#syntax-highlighting-theme) for more information) |
-| `email`                              | Yes      | Email                                                                                                                                                   |
-| `extern_uid`                         | No       | External UID                                                                                                                                            |
-| `external`                           | No       | Flags the user as external - true or false (default)                                                                                                    |
-| `extra_shared_runners_minutes_limit` | No       | Extra pipeline minutes quota for this user (purchased in addition to the minutes included in the plan) **(STARTER)**                                                                                                |
-| `force_random_password`              | No       | Set user password to a random value - true or false (default)                                                                                           |
-| `group_id_for_saml`                  | No       | ID of group where SAML has been configured                                                                                                              |
-| `linkedin`                           | No       | LinkedIn                                                                                                                                                |
-| `location`                           | No       | User's location                                                                                                                                         |
-| `name`                               | Yes      | Name                                                                                                                                                    |
-| `note`                               | No       | Admin notes for this user                                                                                                                               |
-| `organization`                       | No       | Organization name                                                                                                                                       |
-| `password`                           | No       | Password                                                                                                                                                |
-| `private_profile`                    | No       | User's profile is private - true, false (default), or null (is converted to false)                                                                 |
-| `projects_limit`                     | No       | Number of projects user can create                                                                                                                      |
-| `provider`                           | No       | External provider name                                                                                                                                  |
-| `reset_password`                     | No       | Send user password reset link - true or false(default)                                                                                                  |
-| `shared_runners_minutes_limit`       | No       | Pipeline minutes quota for this user (included in plan). Can be `nil` (default; inherit system default), `0` (unlimited) or `> 0` **(STARTER)**                                                                                                      |
-| `skip_confirmation`                  | No       | Skip confirmation - true or false (default)                                                                                                             |
-| `skype`                              | No       | Skype ID                                                                                                                                                |
-| `theme_id`                           | No       | The GitLab theme for the user (see [the user preference docs](../user/profile/preferences.md#navigation-theme) for more information)                    |
-| `twitter`                            | No       | Twitter account                                                                                                                                         |
-| `username`                           | Yes      | Username                                                                                                                                                |
-| `view_diffs_file_by_file`            | No       | Flag indicating the user sees only one file diff per page                                                                                               |
-| `website_url`                        | No       | Website URL                                                                                                                                             |
-
-## User modification
-
-Modifies an existing user. Only administrators can change attributes of a user.
-
-```plaintext
-PUT /users/:id
-```
-
-Parameters:
-
-| Attribute                            | Required | Description                                                                                                                                             |
-| :----------------------------------- | :------- | :------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `admin`                              | No       | User is admin - true or false (default)                                                                                                                 |
-| `avatar`                             | No       | Image file for user's avatar                                                                                                                            |
-| `bio`                                | No       | User's biography                                                                                                                                        |
-| `can_create_group`                   | No       | User can create groups - true or false                                                                                                                  |
-| `color_scheme_id`                    | No       | User's color scheme for the file viewer (see [the user preference docs](../user/profile/preferences.md#syntax-highlighting-theme) for more information) |
-| `email`                              | No       | Email                                                                                                                                                   |
-| `extern_uid`                         | No       | External UID                                                                                                                                            |
-| `external`                           | No       | Flags the user as external - true or false (default)                                                                                                    |
-| `extra_shared_runners_minutes_limit` | No       | Extra pipeline minutes quota for this user (purchased in addition to the minutes included in the plan) **(STARTER)**                                                                                                |
-| `group_id_for_saml`                  | No       | ID of group where SAML has been configured                                                                                                              |
-| `id`                                 | Yes      | The ID of the user                                                                                                                                      |
-| `linkedin`                           | No       | LinkedIn                                                                                                                                                |
-| `location`                           | No       | User's location                                                                                                                                         |
-| `name`                               | No       | Name                                                                                                                                                    |
-| `note`                               | No       | Admin notes for this user                                                                                                                               |
-| `organization`                       | No       | Organization name                                                                                                                                       |
-| `password`                           | No       | Password                                                                                                                                                |
-| `private_profile`                    | No       | User's profile is private - true, false (default), or null (is converted to false)                                                                 |
-| `projects_limit`                     | No       | Limit projects each user can create                                                                                                                     |
-| `provider`                           | No       | External provider name                                                                                                                                  |
-| `public_email`                       | No       | The public email of the user (must be already verified)                                                                                                                            |
-| `shared_runners_minutes_limit`       | No       | Pipeline minutes quota for this user (included in plan). Can be `nil` (default; inherit system default), `0` (unlimited) or `> 0` **(STARTER)**                                                                                                      |
-| `skip_reconfirmation`                | No       | Skip reconfirmation - true or false (default)                                                                                                           |
-| `skype`                              | No       | Skype ID                                                                                                                                                |
-| `theme_id`                           | No       | The GitLab theme for the user (see [the user preference docs](../user/profile/preferences.md#navigation-theme) for more information)                    |
-| `twitter`                            | No       | Twitter account                                                                                                                                         |
-| `username`                           | No       | Username                                                                                                                                                |
-| `view_diffs_file_by_file`            | No       | Flag indicating the user sees only one file diff per page                                                                                               |
-| `website_url`                        | No       | Website URL                                                                                                                                             |
-
-On password update, the user is forced to change it upon next login.
-Note, at the moment this method does only return a `404` error,
-even in cases where a `409` (Conflict) would be more appropriate.
-For example, when renaming the email address to some existing one.
-
-## Delete authentication identity from user
-
-Deletes a user's authentication identity using the provider name associated with that identity. Available only for administrators.
-
-```plaintext
-DELETE /users/:id/identities/:provider
-```
-
-Parameters:
-
-- `id` (required) - The ID of the user
-- `provider` (required) - External provider name
-
-## User deletion
-
-Deletes a user. Available only for administrators.
-This returns a `204 No Content` status code if the operation was successfully, `404` if the resource was not found or `409` if the user cannot be soft deleted.
-
-```plaintext
-DELETE /users/:id
-```
-
-Parameters:
-
-- `id` (required) - The ID of the user
-- `hard_delete` (optional) - If true, contributions that would usually be
-  [moved to the ghost user](../user/profile/account/delete_account.md#associated-records)
-  are deleted instead, as well as groups owned solely by this user.
-
-## List current user (for normal users)
-
-Gets currently authenticated user.
+Get your user details.
 
 ```plaintext
 GET /user
 ```
+
+Example response:
 
 ```json
 {
@@ -546,18 +568,26 @@ GET /user
   "email": "john@example.com",
   "name": "John Smith",
   "state": "active",
+  "locked": false,
   "avatar_url": "http://localhost:3000/uploads/user/avatar/1/index.jpg",
   "web_url": "http://localhost:3000/john_smith",
   "created_at": "2012-05-23T08:00:58Z",
   "bio": "",
-  "bio_html": "",
   "location": null,
   "public_email": "john@example.com",
   "skype": "",
   "linkedin": "",
   "twitter": "",
+  "discord": "",
   "website_url": "",
   "organization": "",
+  "job_title": "",
+  "pronouns": "he/him",
+  "bot": false,
+  "work_information": null,
+  "followers": 0,
+  "following": 0,
+  "local_time": "3:38 PM",
   "last_sign_in_at": "2012-06-01T11:41:01Z",
   "confirmed_at": "2012-05-23T09:05:22Z",
   "theme_id": 1,
@@ -574,19 +604,33 @@ GET /user
   "can_create_project": true,
   "two_factor_enabled": true,
   "external": false,
-  "private_profile": false
+  "private_profile": false,
+  "commit_email": "admin@example.com",
 }
 ```
 
-## List current user (for admins)
+Users on [GitLab Premium or Ultimate](https://about.gitlab.com/pricing/) also see the `shared_runners_minutes_limit`, `extra_shared_runners_minutes_limit` parameters.
 
-Parameters:
+### As an administrator
 
-- `sudo` (optional) - the ID of a user to make the call in their place
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** Self-managed, GitLab Dedicated
+
+> - The `created_by` field in the response was [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/93092) in GitLab 15.6.
+> - The `email_reset_offered_at` field in the response [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/137610) in GitLab 16.7.
+
+Get your user details, or the details of another user.
 
 ```plaintext
 GET /user
 ```
+
+Supported attributes:
+
+| Attribute | Type    | Required | Description |
+|:----------|:--------|:---------|:------------|
+| `sudo`    | integer | no       | ID of a user to make the call in their place |
 
 ```json
 {
@@ -595,17 +639,18 @@ GET /user
   "email": "john@example.com",
   "name": "John Smith",
   "state": "active",
+  "locked": false,
   "avatar_url": "http://localhost:3000/uploads/user/avatar/1/index.jpg",
   "web_url": "http://localhost:3000/john_smith",
   "created_at": "2012-05-23T08:00:58Z",
-  "is_admin": false,
+  "is_admin": true,
   "bio": "",
-  "bio_html": "",
   "location": null,
   "public_email": "john@example.com",
   "skype": "",
   "linkedin": "",
   "twitter": "",
+  "discord": "",
   "website_url": "",
   "organization": "",
   "job_title": "",
@@ -628,11 +673,15 @@ GET /user
   "private_profile": false,
   "commit_email": "john-codes@example.com",
   "current_sign_in_ip": "196.165.1.102",
-  "last_sign_in_ip": "172.127.2.22"
+  "last_sign_in_ip": "172.127.2.22",
+  "namespace_id": 1,
+  "created_by": null,
+  "email_reset_offered_at": null,
+  "note": null
 }
 ```
 
-Users on GitLab [Premium or higher](https://about.gitlab.com/pricing/) also see these
+Users on [GitLab Premium or Ultimate](https://about.gitlab.com/pricing/) also see these
 parameters:
 
 - `shared_runners_minutes_limit`
@@ -641,16 +690,188 @@ parameters:
 - `provisioned_by_group_id`
 - `using_license_seat`
 
-## User status
+## Create a user
 
-Get the status of the currently signed in user.
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** Self-managed, GitLab Dedicated
+
+> - Ability to create an auditor user was [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/366404) in GitLab 15.3.
+
+Create a user.
+
+Prerequisites:
+
+- You must be an administrator.
+
+When you create a user, you must specify at least one of the following:
+
+- `password`
+- `reset_password`
+- `force_random_password`
+
+If `reset_password` and `force_random_password` are both `false`, then `password` is required.
+
+`force_random_password` and `reset_password` take priority over `password`. Also, `reset_password` and
+`force_random_password` can be used together.
+
+NOTE:
+`private_profile` defaults to the value of the
+[Set profiles of new users to private by default](../administration/settings/account_and_limit_settings.md#set-profiles-of-new-users-to-private-by-default) setting.
+`bio` defaults to `""` instead of `null`.
+
+```plaintext
+POST /users
+```
+
+Supported attributes:
+
+| Attribute                            | Required | Description |
+|:-------------------------------------|:---------|:------------|
+| `admin`                              | No       | User is an administrator. Valid values are `true` or `false`. Defaults to false. |
+| `auditor`                            | No       | User is an auditor. Valid values are `true` or `false`. Defaults to false. [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/366404) in GitLab 15.3. Premium and Ultimate only. |
+| `avatar`                             | No       | Image file for user's avatar |
+| `bio`                                | No       | User's biography |
+| `can_create_group`                   | No       | User can create top-level groups - true or false |
+| `color_scheme_id`                    | No       | User's color scheme for the file viewer (for more information, see the [user preference documentation](../user/profile/preferences.md#change-the-syntax-highlighting-theme)) |
+| `commit_email`                       | No       | User's commit email address |
+| `email`                              | Yes      | Email       |
+| `extern_uid`                         | No       | External UID |
+| `external`                           | No       | Flags the user as external - true or false (default) |
+| `extra_shared_runners_minutes_limit` | No       | Can be set by administrators only. Additional compute minutes for this user. Premium and Ultimate only. |
+| `force_random_password`              | No       | Set user password to a random value - true or false (default) |
+| `group_id_for_saml`                  | No       | ID of group where SAML has been configured |
+| `linkedin`                           | No       | LinkedIn    |
+| `location`                           | No       | User's location |
+| `name`                               | Yes      | Name        |
+| `note`                               | No       | Administrator notes for this user |
+| `organization`                       | No       | Organization name |
+| `password`                           | No       | Password    |
+| `private_profile`                    | No       | User's profile is private - true or false. The default value is determined by [a setting](../administration/settings/account_and_limit_settings.md#set-profiles-of-new-users-to-private-by-default). |
+| `projects_limit`                     | No       | Number of projects user can create |
+| `pronouns`                           | No       | User's pronouns |
+| `provider`                           | No       | External provider name |
+| `public_email`                       | No       | User's public email address |
+| `reset_password`                     | No       | Send user password reset link - true or false(default) |
+| `shared_runners_minutes_limit`       | No       | Can be set by administrators only. Maximum number of monthly compute minutes for this user. Can be `nil` (default; inherit system default), `0` (unlimited), or `> 0`. Premium and Ultimate only. |
+| `skip_confirmation`                  | No       | Skip confirmation - true or false (default) |
+| `skype`                              | No       | Skype ID    |
+| `theme_id`                           | No       | GitLab theme for the user (for more information, see the [user preference documentation](../user/profile/preferences.md#change-the-color-theme) for more information) |
+| `twitter`                            | No       | X (formerly Twitter) account |
+| `discord`                            | No       | Discord account |
+| `username`                           | Yes      | Username    |
+| `view_diffs_file_by_file`            | No       | Flag indicating the user sees only one file diff per page |
+| `website_url`                        | No       | Website URL |
+
+## Modify a user
+
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** Self-managed, GitLab Dedicated
+
+> - Ability to modify an auditor user was [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/366404) in GitLab 15.3.
+
+Modify an existing user.
+
+Prerequisites:
+
+- You must be an administrator.
+
+The `email` field is the user's primary email address. You can only change this field to an already-added secondary
+email address for that user. To add more email addresses to the same user, use the [add email endpoint](user_email_addresses.md#add-an-email-address).
+
+```plaintext
+PUT /users/:id
+```
+
+Supported attributes:
+
+| Attribute                            | Required | Description |
+|:-------------------------------------|:---------|:------------|
+| `admin`                              | No       | User is an administrator. Valid values are `true` or `false`. Defaults to false. |
+| `auditor`                            | No       | User is an auditor. Valid values are `true` or `false`. Defaults to false. [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/366404) in GitLab 15.3.(default) Premium and Ultimate only. |
+| `avatar`                             | No       | Image file for user's avatar |
+| `bio`                                | No       | User's biography |
+| `can_create_group`                   | No       | User can create groups - true or false |
+| `color_scheme_id`                    | No       | User's color scheme for the file viewer (for more information, see the [user preference documentation](../user/profile/preferences.md#change-the-syntax-highlighting-theme) for more information) |
+| `commit_email`                       | No       | User's commit email. Set to `_private` to use the private commit email. [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/375148) in GitLab 15.5. |
+| `email`                              | No       | Email       |
+| `extern_uid`                         | No       | External UID |
+| `external`                           | No       | Flags the user as external - true or false (default) |
+| `extra_shared_runners_minutes_limit` | No       | Can be set by administrators only. Additional compute minutes for this user. Premium and Ultimate only. |
+| `group_id_for_saml`                  | No       | ID of group where SAML has been configured |
+| `id`                                 | Yes      | ID of the user |
+| `linkedin`                           | No       | LinkedIn    |
+| `location`                           | No       | User's location |
+| `name`                               | No       | Name        |
+| `note`                               | No       | Administration notes for this user |
+| `organization`                       | No       | Organization name |
+| `password`                           | No       | Password    |
+| `private_profile`                    | No       | User's profile is private - true or false. |
+| `projects_limit`                     | No       | Limit projects each user can create |
+| `pronouns`                           | No       | Pronouns    |
+| `provider`                           | No       | External provider name |
+| `public_email`                       | No       | Public email of the user (must be already verified) |
+| `shared_runners_minutes_limit`       | No       | Can be set by administrators only. Maximum number of monthly compute minutes for this user. Can be `nil` (default; inherit system default), `0` (unlimited) or `> 0`. Premium and Ultimate only. |
+| `skip_reconfirmation`                | No       | Skip reconfirmation - true or false (default) |
+| `skype`                              | No       | Skype ID    |
+| `theme_id`                           | No       | GitLab theme for the user (for more information, see the [user preference documentation](../user/profile/preferences.md#change-the-color-theme) for more information) |
+| `twitter`                            | No       | X (formerly Twitter) account |
+| `discord`                            | No       | Discord account |
+| `username`                           | No       | Username    |
+| `view_diffs_file_by_file`            | No       | Flag indicating the user sees only one file diff per page |
+| `website_url`                        | No       | Website URL |
+
+If you update a user's password, they are forced to change it when they next sign in.
+
+Returns a `404` error, even in cases where a `409` (Conflict) would be more appropriate.
+For example, when renaming the email address to an existing one.
+
+## Delete a user
+
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** Self-managed, GitLab Dedicated
+
+Delete a user.
+
+Prerequisites:
+
+- You must be an administrator.
+
+Returns:
+
+- `204 No Content` status code if the operation was successful.
+- `404` if the resource was not found.
+- `409` if the user cannot be soft deleted.
+
+```plaintext
+DELETE /users/:id
+```
+
+Supported attributes:
+
+| Attribute     | Type    | Required | Description |
+|:--------------|:--------|:---------|:------------|
+| `id`          | integer | yes      | ID of a user |
+| `hard_delete` | boolean | no       | If true, contributions that would usually be [moved to Ghost User](../user/profile/account/delete_account.md#associated-records) are deleted instead, and also groups owned solely by this user. |
+
+## Get your user status
+
+Get your user status.
+
+Prerequisites:
+
+- You must be authenticated.
 
 ```plaintext
 GET /user/status
 ```
 
+Example request:
+
 ```shell
-curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/user/status"
+curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/user/status"
 ```
 
 Example response:
@@ -667,18 +888,22 @@ Example response:
 
 ## Get the status of a user
 
-Get the status of a user.
+Get the status of a user. You can access this endpoint without authentication.
 
 ```plaintext
 GET /users/:id_or_username/status
 ```
 
-| Attribute        | Type   | Required | Description                                       |
-| ---------------- | ------ | -------- | ------------------------------------------------- |
-| `id_or_username` | string | yes      | The ID or username of the user to get a status of |
+Supported attributes:
+
+| Attribute        | Type   | Required | Description |
+|:-----------------|:-------|:---------|:------------|
+| `id_or_username` | string | yes      | ID or username of the user to get a status of |
+
+Example request:
 
 ```shell
-curl "https://gitlab.example.com/users/janedoe/status"
+curl "https://gitlab.example.com/users/<username>/status"
 ```
 
 Example response:
@@ -693,75 +918,40 @@ Example response:
 }
 ```
 
-## Get user preferences
+## Set your user status
 
-Get a list of currently authenticated user's preferences.
+Set your user status.
 
-```plaintext
-GET /user/preferences
-```
+Prerequisites:
 
-Example response:
-
-```json
-{
-  "id": 1,
-    "user_id": 1
-      "view_diffs_file_by_file": true,
-      "show_whitespace_in_diffs": false
-}
-```
-
-Parameters:
-
-- **none**
-
-## User preference modification
-
-Update the current user's preferences.
-
-```plaintext
-PUT /user/preferences
-```
-
-```json
-{
-  "id": 1,
-    "user_id": 1
-      "view_diffs_file_by_file": true,
-      "show_whitespace_in_diffs": false
-}
-```
-
-Parameters:
-
-| Attribute                    | Required | Description                                                 |
-| :--------------------------- | :------- | :---------------------------------------------------------- |
-| `view_diffs_file_by_file`    | Yes      | Flag indicating the user sees only one file diff per page.  |
-| `show_whitespace_in_diffs`   | Yes      | Flag indicating the user sees whitespace changes in diffs.  |
-
-## Set user status
-
-Set the status of the current user.
+- You must be authenticated.
 
 ```plaintext
 PUT /user/status
+PATCH /user/status
 ```
 
-| Attribute            | Type   | Required | Description                                                                                                                                                                                                             |
-| -------------------- | ------ | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `emoji`              | string | no       | The name of the emoji to use as status. If omitted `speech_balloon` is used. Emoji name can be one of the specified names in the [Gemojione index](https://github.com/bonusly/gemojione/blob/master/config/index.json). |
-| `message`            | string | no       | The message to set as a status. It can also contain emoji codes.                                                                                                                                                        |
-| `clear_status_after` | string | no       | Automatically clean up the status after a given time interval, allowed values: `30_minutes`, `3_hours`, `8_hours`, `1_day`, `3_days`, `7_days`, `30_days`
+Supported attributes:
 
-When both parameters `emoji` and `message` are empty, the status is cleared. When the `clear_status_after` parameter is missing from the request, the previously set value for `"clear_status_after` is cleared.
+| Attribute            | Type   | Required | Description |
+|:---------------------|:-------|:---------|:------------|
+| `emoji`              | string | no       | Name of the emoji to use as status. If omitted `speech_balloon` is used. Emoji name can be one of the specified names in the [Gemojione index](https://github.com/bonusly/gemojione/blob/master/config/index.json). |
+| `message`            | string | no       | Message to set as a status. It can also contain emoji codes. Cannot exceed 100 characters. |
+| `clear_status_after` | string | no       | Automatically clean up the status after a given time interval, allowed values: `30_minutes`, `3_hours`, `8_hours`, `1_day`, `3_days`, `7_days`, `30_days` |
+
+Difference between `PUT` and `PATCH`:
+
+- When using `PUT` any parameters that are not passed are set to `null` and therefore cleared.
+- When using `PATCH` any parameters that are not passed are ignored. Explicitly pass `null` to clear a field.
+
+Example request:
 
 ```shell
 curl --request PUT --header "PRIVATE-TOKEN: <your_access_token>" --data "clear_status_after=1_day" --data "emoji=coffee" \
      --data "message=I crave coffee" "https://gitlab.example.com/api/v4/user/status"
 ```
 
-Example responses
+Example response:
 
 ```json
 {
@@ -772,28 +962,16 @@ Example responses
 }
 ```
 
-## User Follow
+## Get your user preferences
 
-### Follow and unfollow users
+Get your user preferences.
 
-Follow a user.
+Prerequisites:
 
-```plaintext
-POST /users/:id/follow
-```
-
-Unfollow a user.
+- You must be authenticated.
 
 ```plaintext
-POST /users/:id/unfollow
-```
-
-| Attribute | Type    | Required | Description                  |
-| --------- | ------- | -------- | ---------------------------- |
-| `id`      | integer | yes      | The ID of the user to follow |
-
-```shell
-curl --request POST --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/users/3/follow"
+GET /user/preferences
 ```
 
 Example response:
@@ -801,70 +979,112 @@ Example response:
 ```json
 {
   "id": 1,
-  "username": "john_smith",
-  "name": "John Smith",
-  "state": "active",
-  "avatar_url": "http://localhost:3000/uploads/user/avatar/1/cd8.jpeg",
-  "web_url": "http://localhost:3000/john_smith"
+  "user_id": 1,
+  "view_diffs_file_by_file": true,
+  "show_whitespace_in_diffs": false,
+  "pass_user_identities_to_ci_jwt": false
 }
 ```
 
-### Followers and following
+## Update your user preferences
 
-Get the followers of a user.
+Update your user preferences.
 
-```plaintext
-GET /users/:id/followers
-```
+Prerequisites:
 
-Get the list of users being followed.
+- You must be authenticated.
 
 ```plaintext
-GET /users/:id/following
+PUT /user/preferences
 ```
 
-| Attribute | Type    | Required | Description                  |
-| --------- | ------- | -------- | ---------------------------- |
-| `id`      | integer | yes      | The ID of the user to follow |
+```json
+{
+  "id": 1,
+  "user_id": 1,
+  "view_diffs_file_by_file": true,
+  "show_whitespace_in_diffs": false,
+  "pass_user_identities_to_ci_jwt": false
+}
+```
+
+Supported attributes:
+
+| Attribute                        | Required | Description |
+|:---------------------------------|:---------|:------------|
+| `view_diffs_file_by_file`        | Yes      | Flag indicating the user sees only one file diff per page. |
+| `show_whitespace_in_diffs`       | Yes      | Flag indicating the user sees whitespace changes in diffs. |
+| `pass_user_identities_to_ci_jwt` | Yes      | Flag indicating the user passes their external identities as CI information. This attribute does not contain enough information to identify or authorize the user in an external system. The attribute is internal to GitLab, and must not be passed to third-party services. For more information and examples, see [Token Payload](../ci/secrets/id_token_authentication.md#token-payload). |
+
+## Upload an avatar for yourself
+
+> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/148130) in GitLab 17.0.
+
+Upload an avatar for yourself.
+
+Prerequisites:
+
+- You must be authenticated.
+
+```plaintext
+PUT /user/avatar
+```
+
+Supported attributes:
+
+| Attribute | Type   | Required | Description |
+|:----------|:-------|:---------|:------------|
+| `avatar`  | string | Yes      | The file to be uploaded. The ideal image size is 192 x 192 pixels. The maximum file size allowed is 200 KiB. |
+
+To upload an avatar from your file system, use the `--form` argument. This causes
+cURL to post data using the header `Content-Type: multipart/form-data`. The
+`file=` parameter must point to an image file on your file system and be
+preceded by `@`. For example:
+
+Example request:
 
 ```shell
-curl --request GET --header "PRIVATE-TOKEN: <your_access_token>"  "https://gitlab.example.com/users/3/followers"
+curl --request PUT --header "PRIVATE-TOKEN: <your_access_token>" \
+     --form "avatar=@avatar.png" \
+     --url "https://gitlab.example.com/api/v4/user/avatar"
 ```
 
 Example response:
 
 ```json
-[
-  {
-    "id": 2,
-    "name": "Lennie Donnelly",
-    "username": "evette.kilback",
-    "state": "active",
-    "avatar_url": "https://www.gravatar.com/avatar/7955171a55ac4997ed81e5976287890a?s=80&d=identicon",
-    "web_url": "http://127.0.0.1:3000/evette.kilback"
-  },
-  {
-    "id": 4,
-    "name": "Serena Bradtke",
-    "username": "cammy",
-    "state": "active",
-    "avatar_url": "https://www.gravatar.com/avatar/a2daad869a7b60d3090b7b9bef4baf57?s=80&d=identicon",
-    "web_url": "http://127.0.0.1:3000/cammy"
-  }
-]
+{
+  "avatar_url": "http://gdk.test:3000/uploads/-/system/user/avatar/76/avatar.png",
+}
 ```
 
-## User counts
+Returns:
 
-Get the counts (same as in top right menu) of the currently signed in user.
+- `200` if successful.
+- `400 Bad Request` for file sizes greater than 200 KiB.
 
-| Attribute        | Type   | Description                                                  |
-| ---------------- | ------ | ------------------------------------------------------------ |
-| `merge_requests` | number | Merge requests that are active and assigned to current user. |
+## Get a count of your assigned issues, merge requests, and reviews
+
+Get a count of your assigned issues, merge requests, and reviews.
+
+Prerequisites:
+
+- You must be authenticated.
+
+Supported attributes:
+
+| Attribute                         | Type   | Description |
+|:----------------------------------|:-------|:------------|
+| `assigned_issues`                 | number | Number of issues that are open and assigned to the current user. |
+| `assigned_merge_requests`         | number | Number of merge requests that are active and assigned to the current user. |
+| `merge_requests`                  | number | [Deprecated](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/50026) in GitLab 13.8. Equivalent to and replaced by `assigned_merge_requests`. |
+| `review_requested_merge_requests` | number | Number of merge requests that the current user has been requested to review. |
+| `todos`                           | number | Number of pending to-do items for current user. |
 
 ```plaintext
 GET /user_counts
 ```
+
+Example request:
 
 ```shell
 curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/user_counts"
@@ -874,862 +1094,80 @@ Example response:
 
 ```json
 {
-  "merge_requests": 4
+  "merge_requests": 4,
+  "assigned_issues": 15,
+  "assigned_merge_requests": 11,
+  "review_requested_merge_requests": 0,
+  "todos": 1
 }
 ```
 
-## List user projects
+## Get a count of a user's projects, groups, issues, and merge requests
 
-Please refer to the [List of user projects](projects.md#list-user-projects).
+Get a list of a user's count of:
 
-## List SSH keys
+- Projects.
+- Groups.
+- Issues.
+- Merge requests.
 
-Get a list of currently authenticated user's SSH keys.
-
-```plaintext
-GET /user/keys
-```
-
-```json
-[
-  {
-    "id": 1,
-    "title": "Public key",
-    "key": "ssh-rsa AAAAB3NzaC1yc2EAAAABJQAAAIEAiPWx6WM4lhHNedGfBpPJNPpZ7yKu+dnn1SJejgt4596k6YjzGGphH2TUxwKzxcKDKKezwkpfnxPkSMkuEspGRt/aZZ9wa++Oi7Qkr8prgHc4soW6NUlfDzpvZK2H5E7eQaSeP3SAwGmQKUFHCddNaP0L+hM7zhFNzjFvpaMgJw0=",
-    "created_at": "2014-08-01T14:47:39.080Z"
-  },
-  {
-    "id": 3,
-    "title": "Another Public key",
-    "key": "ssh-rsa AAAAB3NzaC1yc2EAAAABJQAAAIEAiPWx6WM4lhHNedGfBpPJNPpZ7yKu+dnn1SJejgt4596k6YjzGGphH2TUxwKzxcKDKKezwkpfnxPkSMkuEspGRt/aZZ9wa++Oi7Qkr8prgHc4soW6NUlfDzpvZK2H5E7eQaSeP3SAwGmQKUFHCddNaP0L+hM7zhFNzjFvpaMgJw0=",
-    "created_at": "2014-08-01T14:47:39.080Z"
-  }
-]
-```
-
-Parameters:
-
-- **none**
-
-## List SSH keys for user
-
-Get a list of a specified user's SSH keys.
+Administrators can query any user, but non-administrators can only query themselves.
 
 ```plaintext
-GET /users/:id_or_username/keys
+GET /users/:id/associations_count
 ```
 
-| Attribute        | Type   | Required | Description                                             |
-| ---------------- | ------ | -------- | ------------------------------------------------------- |
-| `id_or_username` | string | yes      | The ID or username of the user to get the SSH keys for. |
-
-## Single SSH key
-
-Get a single key.
-
-```plaintext
-GET /user/keys/:key_id
-```
-
-Parameters:
-
-- `key_id` (required) - The ID of an SSH key
-
-```json
-{
-  "id": 1,
-  "title": "Public key",
-  "key": "ssh-rsa AAAAB3NzaC1yc2EAAAABJQAAAIEAiPWx6WM4lhHNedGfBpPJNPpZ7yKu+dnn1SJejgt4596k6YjzGGphH2TUxwKzxcKDKKezwkpfnxPkSMkuEspGRt/aZZ9wa++Oi7Qkr8prgHc4soW6NUlfDzpvZK2H5E7eQaSeP3SAwGmQKUFHCddNaP0L+hM7zhFNzjFvpaMgJw0=",
-  "created_at": "2014-08-01T14:47:39.080Z"
-}
-```
-
-## Add SSH key
-
-Creates a new key owned by the currently authenticated user.
-
-```plaintext
-POST /user/keys
-```
-
-Parameters:
-
-- `title` (required) - new SSH key's title
-- `key` (required) - new SSH key
-- `expires_at` (optional) - The expiration date of the SSH key in ISO 8601 format (`YYYY-MM-DDTHH:MM:SSZ`)
-
-```json
-{
-  "title": "ABC",
-  "key": "ssh-dss AAAAB3NzaC1kc3MAAACBAMLrhYgI3atfrSD6KDas1b/3n6R/HP+bLaHHX6oh+L1vg31mdUqK0Ac/NjZoQunavoyzqdPYhFz9zzOezCrZKjuJDS3NRK9rspvjgM0xYR4d47oNZbdZbwkI4cTv/gcMlquRy0OvpfIvJtjtaJWMwTLtM5VhRusRuUlpH99UUVeXAAAAFQCVyX+92hBEjInEKL0v13c/egDCTQAAAIEAvFdWGq0ccOPbw4f/F8LpZqvWDydAcpXHV3thwb7WkFfppvm4SZte0zds1FJ+Hr8Xzzc5zMHe6J4Nlay/rP4ewmIW7iFKNBEYb/yWa+ceLrs+TfR672TaAgO6o7iSRofEq5YLdwgrwkMmIawa21FrZ2D9SPao/IwvENzk/xcHu7YAAACAQFXQH6HQnxOrw4dqf0NqeKy1tfIPxYYUZhPJfo9O0AmBW2S36pD2l14kS89fvz6Y1g8gN/FwFnRncMzlLY/hX70FSc/3hKBSbH6C6j8hwlgFKfizav21eS358JJz93leOakJZnGb8XlWvz1UJbwCsnR2VEY8Dz90uIk1l/UqHkA= loic@call",
-  "expires_at": "2016-01-21T00:00:00.000Z"
-}
-```
-
-Returns a created key with status `201 Created` on success. If an
-error occurs a `400 Bad Request` is returned with a message explaining the error:
-
-```json
-{
-  "message": {
-    "fingerprint": [
-      "has already been taken"
-    ],
-    "key": [
-      "has already been taken"
-    ]
-  }
-}
-```
-
-## Add SSH key for user
-
-Create new key owned by specified user. Available only for admin
-
-```plaintext
-POST /users/:id/keys
-```
-
-Parameters:
-
-- `id` (required) - ID of specified user
-- `title` (required) - new SSH key's title
-- `key` (required) - new SSH key
-- `expires_at` (optional) - The expiration date of the SSH key in ISO 8601 format (`YYYY-MM-DDTHH:MM:SSZ`)
-
-NOTE:
-This also adds an audit event, as described in [audit instance events](../administration/audit_events.md#instance-events). **(PREMIUM)**
-
-## Delete SSH key for current user
-
-Deletes key owned by currently authenticated user.
-This returns a `204 No Content` status code if the operation was successfully or `404` if the resource was not found.
-
-```plaintext
-DELETE /user/keys/:key_id
-```
-
-Parameters:
-
-- `key_id` (required) - SSH key ID
-
-## Delete SSH key for given user
-
-Deletes key owned by a specified user. Available only for admin.
-
-```plaintext
-DELETE /users/:id/keys/:key_id
-```
-
-Parameters:
-
-- `id` (required) - ID of specified user
-- `key_id` (required) - SSH key ID
-
-## List all GPG keys
-
-Get a list of currently authenticated user's GPG keys.
-
-```plaintext
-GET /user/gpg_keys
-```
-
-```shell
-curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/user/gpg_keys"
-```
-
-Example response:
-
-```json
-[
-    {
-        "id": 1,
-        "key": "-----BEGIN PGP PUBLIC KEY BLOCK-----\r\n\r\nxsBNBFVjnlIBCACibzXOLCiZiL2oyzYUaTOCkYnSUhymg3pdbfKtd4mpBa58xKBj\r\nt1pTHVpw3Sk03wmzhM/Ndlt1AV2YhLv++83WKr+gAHFYFiCV/tnY8bx3HqvVoy8O\r\nCfxWhw4QZK7+oYzVmJj8ZJm3ZjOC4pzuegNWlNLCUdZDx9OKlHVXLCX1iUbjdYWa\r\nqKV6tdV8hZolkbyjedQgrpvoWyeSHHpwHF7yk4gNJWMMI5rpcssL7i6mMXb/sDzO\r\nVaAtU5wiVducsOa01InRFf7QSTxoAm6Xy0PGv/k48M6xCALa9nY+BzlOv47jUT57\r\nvilf4Szy9dKD0v9S0mQ+IHB+gNukWrnwtXx5ABEBAAHNFm5hbWUgKGNvbW1lbnQp\r\nIDxlbUBpbD7CwHUEEwECACkFAlVjnlIJEINgJNgv009/AhsDAhkBBgsJCAcDAgYV\r\nCAIJCgsEFgIDAQAAxqMIAFBHuBA8P1v8DtHonIK8Lx2qU23t8Mh68HBIkSjk2H7/\r\noO2cDWCw50jZ9D91PXOOyMPvBWV2IE3tARzCvnNGtzEFRtpIEtZ0cuctxeIF1id5\r\ncrfzdMDsmZyRHAOoZ9VtuD6mzj0ybQWMACb7eIHjZDCee3Slh3TVrLy06YRdq2I4\r\nbjMOPePtK5xnIpHGpAXkB3IONxyITpSLKsA4hCeP7gVvm7r7TuQg1ygiUBlWbBYn\r\niE5ROzqZjG1s7dQNZK/riiU2umGqGuwAb2IPvNiyuGR3cIgRE4llXH/rLuUlspAp\r\no4nlxaz65VucmNbN1aMbDXLJVSqR1DuE00vEsL1AItI=\r\n=XQoy\r\n-----END PGP PUBLIC KEY BLOCK-----",
-        "created_at": "2017-09-05T09:17:46.264Z"
-    }
-]
-```
-
-## Get a specific GPG key
-
-Get a specific GPG key of currently authenticated user.
-
-```plaintext
-GET /user/gpg_keys/:key_id
-```
-
-Parameters:
-
-| Attribute | Type    | Required | Description           |
-| --------- | ------- | -------- | --------------------- |
-| `key_id`  | integer | yes      | The ID of the GPG key |
-
-```shell
-curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/user/gpg_keys/1"
-```
-
-Example response:
-
-```json
-  {
-      "id": 1,
-      "key": "-----BEGIN PGP PUBLIC KEY BLOCK-----\r\n\r\nxsBNBFVjnlIBCACibzXOLCiZiL2oyzYUaTOCkYnSUhymg3pdbfKtd4mpBa58xKBj\r\nt1pTHVpw3Sk03wmzhM/Ndlt1AV2YhLv++83WKr+gAHFYFiCV/tnY8bx3HqvVoy8O\r\nCfxWhw4QZK7+oYzVmJj8ZJm3ZjOC4pzuegNWlNLCUdZDx9OKlHVXLCX1iUbjdYWa\r\nqKV6tdV8hZolkbyjedQgrpvoWyeSHHpwHF7yk4gNJWMMI5rpcssL7i6mMXb/sDzO\r\nVaAtU5wiVducsOa01InRFf7QSTxoAm6Xy0PGv/k48M6xCALa9nY+BzlOv47jUT57\r\nvilf4Szy9dKD0v9S0mQ+IHB+gNukWrnwtXx5ABEBAAHNFm5hbWUgKGNvbW1lbnQp\r\nIDxlbUBpbD7CwHUEEwECACkFAlVjnlIJEINgJNgv009/AhsDAhkBBgsJCAcDAgYV\r\nCAIJCgsEFgIDAQAAxqMIAFBHuBA8P1v8DtHonIK8Lx2qU23t8Mh68HBIkSjk2H7/\r\noO2cDWCw50jZ9D91PXOOyMPvBWV2IE3tARzCvnNGtzEFRtpIEtZ0cuctxeIF1id5\r\ncrfzdMDsmZyRHAOoZ9VtuD6mzj0ybQWMACb7eIHjZDCee3Slh3TVrLy06YRdq2I4\r\nbjMOPePtK5xnIpHGpAXkB3IONxyITpSLKsA4hCeP7gVvm7r7TuQg1ygiUBlWbBYn\r\niE5ROzqZjG1s7dQNZK/riiU2umGqGuwAb2IPvNiyuGR3cIgRE4llXH/rLuUlspAp\r\no4nlxaz65VucmNbN1aMbDXLJVSqR1DuE00vEsL1AItI=\r\n=XQoy\r\n-----END PGP PUBLIC KEY BLOCK-----",
-      "created_at": "2017-09-05T09:17:46.264Z"
-  }
-```
-
-## Add a GPG key
-
-Creates a new GPG key owned by the currently authenticated user.
-
-```plaintext
-POST /user/gpg_keys
-```
-
-Parameters:
-
-| Attribute | Type   | Required | Description     |
-| --------- | ------ | -------- | --------------- |
-| key       | string | yes      | The new GPG key |
-
-```shell
-curl --data "key=-----BEGIN PGP PUBLIC KEY BLOCK-----\r\n\r\nxsBNBFV..." \
-     --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/user/gpg_keys"
-```
-
-Example response:
-
-```json
-[
-    {
-        "id": 1,
-        "key": "-----BEGIN PGP PUBLIC KEY BLOCK-----\r\n\r\nxsBNBFVjnlIBCACibzXOLCiZiL2oyzYUaTOCkYnSUhymg3pdbfKtd4mpBa58xKBj\r\nt1pTHVpw3Sk03wmzhM/Ndlt1AV2YhLv++83WKr+gAHFYFiCV/tnY8bx3HqvVoy8O\r\nCfxWhw4QZK7+oYzVmJj8ZJm3ZjOC4pzuegNWlNLCUdZDx9OKlHVXLCX1iUbjdYWa\r\nqKV6tdV8hZolkbyjedQgrpvoWyeSHHpwHF7yk4gNJWMMI5rpcssL7i6mMXb/sDzO\r\nVaAtU5wiVducsOa01InRFf7QSTxoAm6Xy0PGv/k48M6xCALa9nY+BzlOv47jUT57\r\nvilf4Szy9dKD0v9S0mQ+IHB+gNukWrnwtXx5ABEBAAHNFm5hbWUgKGNvbW1lbnQp\r\nIDxlbUBpbD7CwHUEEwECACkFAlVjnlIJEINgJNgv009/AhsDAhkBBgsJCAcDAgYV\r\nCAIJCgsEFgIDAQAAxqMIAFBHuBA8P1v8DtHonIK8Lx2qU23t8Mh68HBIkSjk2H7/\r\noO2cDWCw50jZ9D91PXOOyMPvBWV2IE3tARzCvnNGtzEFRtpIEtZ0cuctxeIF1id5\r\ncrfzdMDsmZyRHAOoZ9VtuD6mzj0ybQWMACb7eIHjZDCee3Slh3TVrLy06YRdq2I4\r\nbjMOPePtK5xnIpHGpAXkB3IONxyITpSLKsA4hCeP7gVvm7r7TuQg1ygiUBlWbBYn\r\niE5ROzqZjG1s7dQNZK/riiU2umGqGuwAb2IPvNiyuGR3cIgRE4llXH/rLuUlspAp\r\no4nlxaz65VucmNbN1aMbDXLJVSqR1DuE00vEsL1AItI=\r\n=XQoy\r\n-----END PGP PUBLIC KEY BLOCK-----",
-        "created_at": "2017-09-05T09:17:46.264Z"
-    }
-]
-```
-
-## Delete a GPG key
-
-Delete a GPG key owned by currently authenticated user.
-
-```plaintext
-DELETE /user/gpg_keys/:key_id
-```
-
-Parameters:
-
-| Attribute | Type    | Required | Description           |
-| --------- | ------- | -------- | --------------------- |
-| `key_id`  | integer | yes      | The ID of the GPG key |
-
-```shell
-curl --request DELETE --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/user/gpg_keys/1"
-```
-
-Returns `204 No Content` on success, or `404 Not found` if the key cannot be found.
-
-## List all GPG keys for given user
-
-Get a list of a specified user's GPG keys. This endpoint can be accessed without authentication.
-
-```plaintext
-GET /users/:id/gpg_keys
-```
-
-Parameters:
-
-| Attribute | Type    | Required | Description        |
-| --------- | ------- | -------- | ------------------ |
-| `id`      | integer | yes      | The ID of the user |
-
-```shell
-curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/users/2/gpg_keys"
-```
-
-Example response:
-
-```json
-[
-    {
-        "id": 1,
-        "key": "-----BEGIN PGP PUBLIC KEY BLOCK-----\r\n\r\nxsBNBFVjnlIBCACibzXOLCiZiL2oyzYUaTOCkYnSUhymg3pdbfKtd4mpBa58xKBj\r\nt1pTHVpw3Sk03wmzhM/Ndlt1AV2YhLv++83WKr+gAHFYFiCV/tnY8bx3HqvVoy8O\r\nCfxWhw4QZK7+oYzVmJj8ZJm3ZjOC4pzuegNWlNLCUdZDx9OKlHVXLCX1iUbjdYWa\r\nqKV6tdV8hZolkbyjedQgrpvoWyeSHHpwHF7yk4gNJWMMI5rpcssL7i6mMXb/sDzO\r\nVaAtU5wiVducsOa01InRFf7QSTxoAm6Xy0PGv/k48M6xCALa9nY+BzlOv47jUT57\r\nvilf4Szy9dKD0v9S0mQ+IHB+gNukWrnwtXx5ABEBAAHNFm5hbWUgKGNvbW1lbnQp\r\nIDxlbUBpbD7CwHUEEwECACkFAlVjnlIJEINgJNgv009/AhsDAhkBBgsJCAcDAgYV\r\nCAIJCgsEFgIDAQAAxqMIAFBHuBA8P1v8DtHonIK8Lx2qU23t8Mh68HBIkSjk2H7/\r\noO2cDWCw50jZ9D91PXOOyMPvBWV2IE3tARzCvnNGtzEFRtpIEtZ0cuctxeIF1id5\r\ncrfzdMDsmZyRHAOoZ9VtuD6mzj0ybQWMACb7eIHjZDCee3Slh3TVrLy06YRdq2I4\r\nbjMOPePtK5xnIpHGpAXkB3IONxyITpSLKsA4hCeP7gVvm7r7TuQg1ygiUBlWbBYn\r\niE5ROzqZjG1s7dQNZK/riiU2umGqGuwAb2IPvNiyuGR3cIgRE4llXH/rLuUlspAp\r\no4nlxaz65VucmNbN1aMbDXLJVSqR1DuE00vEsL1AItI=\r\n=XQoy\r\n-----END PGP PUBLIC KEY BLOCK-----",
-        "created_at": "2017-09-05T09:17:46.264Z"
-    }
-]
-```
-
-## Get a specific GPG key for a given user
-
-Get a specific GPG key for a given user. [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/43693)
-in GitLab 13.5, this endpoint can be accessed without admin authentication.
-
-```plaintext
-GET /users/:id/gpg_keys/:key_id
-```
-
-Parameters:
-
-| Attribute | Type    | Required | Description           |
-| --------- | ------- | -------- | --------------------- |
-| `id`      | integer | yes      | The ID of the user    |
-| `key_id`  | integer | yes      | The ID of the GPG key |
-
-```shell
-curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/users/2/gpg_keys/1"
-```
-
-Example response:
-
-```json
-  {
-      "id": 1,
-      "key": "-----BEGIN PGP PUBLIC KEY BLOCK-----\r\n\r\nxsBNBFVjnlIBCACibzXOLCiZiL2oyzYUaTOCkYnSUhymg3pdbfKtd4mpBa58xKBj\r\nt1pTHVpw3Sk03wmzhM/Ndlt1AV2YhLv++83WKr+gAHFYFiCV/tnY8bx3HqvVoy8O\r\nCfxWhw4QZK7+oYzVmJj8ZJm3ZjOC4pzuegNWlNLCUdZDx9OKlHVXLCX1iUbjdYWa\r\nqKV6tdV8hZolkbyjedQgrpvoWyeSHHpwHF7yk4gNJWMMI5rpcssL7i6mMXb/sDzO\r\nVaAtU5wiVducsOa01InRFf7QSTxoAm6Xy0PGv/k48M6xCALa9nY+BzlOv47jUT57\r\nvilf4Szy9dKD0v9S0mQ+IHB+gNukWrnwtXx5ABEBAAHNFm5hbWUgKGNvbW1lbnQp\r\nIDxlbUBpbD7CwHUEEwECACkFAlVjnlIJEINgJNgv009/AhsDAhkBBgsJCAcDAgYV\r\nCAIJCgsEFgIDAQAAxqMIAFBHuBA8P1v8DtHonIK8Lx2qU23t8Mh68HBIkSjk2H7/\r\noO2cDWCw50jZ9D91PXOOyMPvBWV2IE3tARzCvnNGtzEFRtpIEtZ0cuctxeIF1id5\r\ncrfzdMDsmZyRHAOoZ9VtuD6mzj0ybQWMACb7eIHjZDCee3Slh3TVrLy06YRdq2I4\r\nbjMOPePtK5xnIpHGpAXkB3IONxyITpSLKsA4hCeP7gVvm7r7TuQg1ygiUBlWbBYn\r\niE5ROzqZjG1s7dQNZK/riiU2umGqGuwAb2IPvNiyuGR3cIgRE4llXH/rLuUlspAp\r\no4nlxaz65VucmNbN1aMbDXLJVSqR1DuE00vEsL1AItI=\r\n=XQoy\r\n-----END PGP PUBLIC KEY BLOCK-----",
-      "created_at": "2017-09-05T09:17:46.264Z"
-  }
-```
-
-## Add a GPG key for a given user
-
-Create new GPG key owned by the specified user. Available only for admins.
-
-```plaintext
-POST /users/:id/gpg_keys
-```
-
-Parameters:
-
-| Attribute | Type    | Required | Description           |
-| --------- | ------- | -------- | --------------------- |
-| `id`      | integer | yes      | The ID of the user    |
-| `key_id`  | integer | yes      | The ID of the GPG key |
-
-```shell
-curl --data "key=-----BEGIN PGP PUBLIC KEY BLOCK-----\r\n\r\nxsBNBFV..." \
-     --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/users/2/gpg_keys"
-```
-
-Example response:
-
-```json
-[
-    {
-        "id": 1,
-        "key": "-----BEGIN PGP PUBLIC KEY BLOCK-----\r\n\r\nxsBNBFVjnlIBCACibzXOLCiZiL2oyzYUaTOCkYnSUhymg3pdbfKtd4mpBa58xKBj\r\nt1pTHVpw3Sk03wmzhM/Ndlt1AV2YhLv++83WKr+gAHFYFiCV/tnY8bx3HqvVoy8O\r\nCfxWhw4QZK7+oYzVmJj8ZJm3ZjOC4pzuegNWlNLCUdZDx9OKlHVXLCX1iUbjdYWa\r\nqKV6tdV8hZolkbyjedQgrpvoWyeSHHpwHF7yk4gNJWMMI5rpcssL7i6mMXb/sDzO\r\nVaAtU5wiVducsOa01InRFf7QSTxoAm6Xy0PGv/k48M6xCALa9nY+BzlOv47jUT57\r\nvilf4Szy9dKD0v9S0mQ+IHB+gNukWrnwtXx5ABEBAAHNFm5hbWUgKGNvbW1lbnQp\r\nIDxlbUBpbD7CwHUEEwECACkFAlVjnlIJEINgJNgv009/AhsDAhkBBgsJCAcDAgYV\r\nCAIJCgsEFgIDAQAAxqMIAFBHuBA8P1v8DtHonIK8Lx2qU23t8Mh68HBIkSjk2H7/\r\noO2cDWCw50jZ9D91PXOOyMPvBWV2IE3tARzCvnNGtzEFRtpIEtZ0cuctxeIF1id5\r\ncrfzdMDsmZyRHAOoZ9VtuD6mzj0ybQWMACb7eIHjZDCee3Slh3TVrLy06YRdq2I4\r\nbjMOPePtK5xnIpHGpAXkB3IONxyITpSLKsA4hCeP7gVvm7r7TuQg1ygiUBlWbBYn\r\niE5ROzqZjG1s7dQNZK/riiU2umGqGuwAb2IPvNiyuGR3cIgRE4llXH/rLuUlspAp\r\no4nlxaz65VucmNbN1aMbDXLJVSqR1DuE00vEsL1AItI=\r\n=XQoy\r\n-----END PGP PUBLIC KEY BLOCK-----",
-        "created_at": "2017-09-05T09:17:46.264Z"
-    }
-]
-```
-
-## Delete a GPG key for a given user
-
-Delete a GPG key owned by a specified user. Available only for admins.
-
-```plaintext
-DELETE /users/:id/gpg_keys/:key_id
-```
-
-Parameters:
-
-| Attribute | Type    | Required | Description           |
-| --------- | ------- | -------- | --------------------- |
-| `id`      | integer | yes      | The ID of the user    |
-| `key_id`  | integer | yes      | The ID of the GPG key |
-
-```shell
-curl --request DELETE --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/users/2/gpg_keys/1"
-```
-
-## List emails
-
-Get a list of currently authenticated user's emails.
-
-NOTE:
-Due to [a bug](https://gitlab.com/gitlab-org/gitlab/-/issues/25077) this endpoint currently
-does not return the primary email address.
-
-```plaintext
-GET /user/emails
-```
-
-```json
-[
-  {
-    "id": 1,
-    "email": "email@example.com",
-    "confirmed_at" : "2021-03-26T19:07:56.248Z"
-  },
-  {
-    "id": 3,
-    "email": "email2@example.com",
-    "confirmed_at" : null
-  }
-]
-```
-
-Parameters:
-
-- **none**
-
-## List emails for user
-
-Get a list of a specified user's emails. Available only for admin
-
-NOTE:
-Due to [a bug](https://gitlab.com/gitlab-org/gitlab/-/issues/25077) this endpoint currently
-does not return the primary email address.
-
-```plaintext
-GET /users/:id/emails
-```
-
-Parameters:
-
-- `id` (required) - ID of specified user
-
-## Single email
-
-Get a single email.
-
-```plaintext
-GET /user/emails/:email_id
-```
-
-Parameters:
-
-- `email_id` (required) - email ID
-
-```json
-{
-  "id": 1,
-  "email": "email@example.com",
-  "confirmed_at" : "2021-03-26T19:07:56.248Z"
-}
-```
-
-## Add email
-
-Creates a new email owned by the currently authenticated user.
-
-```plaintext
-POST /user/emails
-```
-
-Parameters:
-
-- `email` (required) - email address
-
-```json
-{
-  "id": 4,
-  "email": "email@example.com",
-  "confirmed_at" : "2021-03-26T19:07:56.248Z"
-}
-```
-
-Returns a created email with status `201 Created` on success. If an
-error occurs a `400 Bad Request` is returned with a message explaining the error:
-
-```json
-{
-  "message": {
-    "email": [
-      "has already been taken"
-    ]
-  }
-}
-```
-
-## Add email for user
-
-Create new email owned by specified user. Available only for admin
-
-```plaintext
-POST /users/:id/emails
-```
-
-Parameters:
-
-- `id` (required) - ID of specified user
-- `email` (required) - email address
-- `skip_confirmation` (optional) - Skip confirmation and assume email is verified - true or false (default)
-
-## Delete email for current user
-
-Deletes email owned by currently authenticated user.
-This returns a `204 No Content` status code if the operation was successfully or `404` if the resource was not found.
-
-```plaintext
-DELETE /user/emails/:email_id
-```
-
-Parameters:
-
-- `email_id` (required) - email ID
-
-## Delete email for given user
-
-Deletes email owned by a specified user. Available only for admin.
-
-```plaintext
-DELETE /users/:id/emails/:email_id
-```
-
-Parameters:
-
-- `id` (required) - ID of specified user
-- `email_id` (required) - email ID
-
-## Block user
-
-Blocks the specified user. Available only for admin.
-
-```plaintext
-POST /users/:id/block
-```
-
-Parameters:
-
-- `id` (required) - ID of specified user
-
-Returns:
-
-- `201 OK` on success.
-- `404 User Not Found` if user cannot be found.
-- `403 Forbidden` when trying to block:
-  - A user that is blocked through LDAP.
-  - An internal user.
-
-## Unblock user
-
-Unblocks the specified user. Available only for admin.
-
-```plaintext
-POST /users/:id/unblock
-```
-
-Parameters:
-
-- `id` (required) - ID of specified user
-
-Returns `201 OK` on success, `404 User Not Found` is user cannot be found or
-`403 Forbidden` when trying to unblock a user blocked by LDAP synchronization.
-
-## Deactivate user
-
-> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/22257) in GitLab 12.4.
-
-Deactivates the specified user. Available only for admin.
-
-```plaintext
-POST /users/:id/deactivate
-```
-
-Parameters:
-
-- `id` (required) - ID of specified user
-
-Returns:
-
-- `201 OK` on success.
-- `404 User Not Found` if user cannot be found.
-- `403 Forbidden` when trying to deactivate a user:
-  - Blocked by admin or by LDAP synchronization.
-  - That has any activity in past 90 days. These users cannot be deactivated.
-  - That is internal.
-
-## Activate user
-
-> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/22257) in GitLab 12.4.
-
-Activates the specified user. Available only for admin.
-
-```plaintext
-POST /users/:id/activate
-```
-
-Parameters:
-
-- `id` (required) - ID of specified user
-
-Returns:
-
-- `201 OK` on success.
-- `404 User Not Found` if the user cannot be found.
-- `403 Forbidden` if the user cannot be activated because they are blocked by an administrator or by LDAP synchronization.
-
-### Get user contribution events
-
-Please refer to the [Events API documentation](events.md#get-user-contribution-events)
-
-## Get all impersonation tokens of a user
-
-> Requires admin permissions.
-
-It retrieves every impersonation token of the user. Use the pagination
-parameters `page` and `per_page` to restrict the list of impersonation tokens.
-
-```plaintext
-GET /users/:user_id/impersonation_tokens
-```
-
-Parameters:
-
-| Attribute | Type    | Required | Description                                                |
-| --------- | ------- | -------- | ---------------------------------------------------------- |
-| `user_id` | integer | yes      | The ID of the user                                         |
-| `state`   | string  | no       | filter tokens based on state (`all`, `active`, `inactive`) |
-
-```shell
-curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/users/42/impersonation_tokens"
-```
-
-Example response:
-
-```json
-[
-   {
-      "active" : true,
-      "user_id" : 2,
-      "scopes" : [
-         "api"
-      ],
-      "revoked" : false,
-      "name" : "mytoken",
-      "id" : 2,
-      "created_at" : "2017-03-17T17:18:09.283Z",
-      "impersonation" : true,
-      "expires_at" : "2017-04-04"
-   },
-   {
-      "active" : false,
-      "user_id" : 2,
-      "scopes" : [
-         "read_user"
-      ],
-      "revoked" : true,
-      "name" : "mytoken2",
-      "created_at" : "2017-03-17T17:19:28.697Z",
-      "id" : 3,
-      "impersonation" : true,
-      "expires_at" : "2017-04-14"
-   }
-]
-```
-
-## Approve user
-
-> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/263107) in GitLab 13.7.
-
-Approves the specified user. Available only for administrators.
-
-```plaintext
-POST /users/:id/approve
-```
-
-Parameters:
-
-- `id` (required) - ID of specified user
-
-```shell
-curl --request POST --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/users/42/approve"
-```
-
-Returns:
-
-- `201 OK` on success.
-- `404 User Not Found` if user cannot be found.
-- `403 Forbidden` if the user cannot be approved because they are blocked by an administrator or by LDAP synchronization.
-
-Example Responses:
-
-```json
-{ "message": "Success" }
-```
-
-```json
-{ "message": "404 User Not Found" }
-```
-
-```json
-{ "message": "The user you are trying to approve is not pending approval" }
-```
-
-## Get an impersonation token of a user
-
-> Requires admin permissions.
-
-It shows a user's impersonation token.
-
-```plaintext
-GET /users/:user_id/impersonation_tokens/:impersonation_token_id
-```
-
-Parameters:
-
-| Attribute                | Type    | Required | Description                       |
-| ------------------------ | ------- | -------- | --------------------------------- |
-| `user_id`                | integer | yes      | The ID of the user                |
-| `impersonation_token_id` | integer | yes      | The ID of the impersonation token |
-
-```shell
-curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/users/42/impersonation_tokens/2"
-```
+Supported attributes:
+
+| Attribute | Type    | Required | Description |
+|:----------|:--------|:---------|:------------|
+| `id`      | integer | yes      | ID of a user |
 
 Example response:
 
 ```json
 {
-   "active" : true,
-   "user_id" : 2,
-   "scopes" : [
-      "api"
-   ],
-   "revoked" : false,
-   "name" : "mytoken",
-   "id" : 2,
-   "created_at" : "2017-03-17T17:18:09.283Z",
-   "impersonation" : true,
-   "expires_at" : "2017-04-04"
+  "groups_count": 2,
+  "projects_count": 3,
+  "issues_count": 8,
+  "merge_requests_count": 5
 }
 ```
 
-## Create an impersonation token
+## List a user's activity
 
-> Requires admin permissions.
-> Token values are returned once. Make sure you save it - you can't access it again.
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** Self-managed, GitLab Dedicated
 
-It creates a new impersonation token. Note that only administrators can do this.
-You are only able to create impersonation tokens to impersonate the user and perform
-both API calls and Git reads and writes. The user can't see these tokens in their profile
-settings page.
+Prerequisites:
 
-```plaintext
-POST /users/:user_id/impersonation_tokens
-```
+- You must be an administrator to view the activity of users with private profiles.
 
-| Attribute    | Type    | Required | Description                                                                 |
-| ------------ | ------- | -------- | --------------------------------------------------------------------------- |
-| `user_id`    | integer | yes      | The ID of the user                                                          |
-| `name`       | string  | yes      | The name of the impersonation token                                         |
-| `expires_at` | date    | no       | The expiration date of the impersonation token in ISO format (`YYYY-MM-DD`) |
-| `scopes`     | array   | yes      | The array of scopes of the impersonation token (`api`, `read_user`)         |
+Get the last activity date for users with public profiles, sorted from oldest to newest.
 
-```shell
-curl --request POST --header "PRIVATE-TOKEN: <your_access_token>" --data "name=mytoken" --data "expires_at=2017-04-04" \
-     --data "scopes[]=api" "https://gitlab.example.com/api/v4/users/42/impersonation_tokens"
-```
-
-Example response:
-
-```json
-{
-   "id" : 2,
-   "revoked" : false,
-   "user_id" : 2,
-   "scopes" : [
-      "api"
-   ],
-   "token" : "EsMo-vhKfXGwX9RKrwiy",
-   "active" : true,
-   "impersonation" : true,
-   "name" : "mytoken",
-   "created_at" : "2017-03-17T17:18:09.283Z",
-   "expires_at" : "2017-04-04"
-}
-```
-
-## Revoke an impersonation token
-
-> Requires admin permissions.
-
-It revokes an impersonation token.
-
-```plaintext
-DELETE /users/:user_id/impersonation_tokens/:impersonation_token_id
-```
-
-```shell
-curl --request DELETE --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/users/42/impersonation_tokens/1"
-```
-
-Parameters:
-
-| Attribute                | Type    | Required | Description                       |
-| ------------------------ | ------- | -------- | --------------------------------- |
-| `user_id`                | integer | yes      | The ID of the user                |
-| `impersonation_token_id` | integer | yes      | The ID of the impersonation token |
-
-## Create a personal access token **(FREE SELF)**
-
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/17176) in GitLab 13.6.
-> - [Feature flag removed](https://gitlab.com/gitlab-org/gitlab/-/issues/267553) in GitLab 13.8.
-
-Use this API to create a new personal access token. Token values are returned once so,
-make sure you save it as you can't access it again. This API can only be used by
-GitLab administrators.
-
-```plaintext
-POST /users/:user_id/personal_access_tokens
-```
-
-| Attribute    | Type    | Required | Description                                                                                                              |
-| ------------ | ------- | -------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `user_id`    | integer | yes      | The ID of the user                                                                                                       |
-| `name`       | string  | yes      | The name of the personal access token                                                                                    |
-| `expires_at` | date    | no       | The expiration date of the personal access token in ISO format (`YYYY-MM-DD`)                                            |
-| `scopes`     | array   | yes      | The array of scopes of the personal access token (`api`, `read_user`, `read_api`, `read_repository`, `write_repository`) |
-
-```shell
-curl --request POST --header "PRIVATE-TOKEN: <your_access_token>" --data "name=mytoken" --data "expires_at=2017-04-04" \
-     --data "scopes[]=api" "https://gitlab.example.com/api/v4/users/42/personal_access_tokens"
-```
-
-Example response:
-
-```json
-{
-    "id": 3,
-    "name": "mytoken",
-    "revoked": false,
-    "created_at": "2020-10-14T11:58:53.526Z",
-    "scopes": [
-        "api"
-    ],
-    "user_id": 42,
-    "active": true,
-    "expires_at": "2020-12-31",
-    "token": "ggbfKkC4n-Lujy8jwCR2"
-}
-```
-
-## Get user activities (admin only)
-
-NOTE:
-This API endpoint is only available on 8.15 (EE) and 9.1 (CE) and above.
-
-Get the last activity date for all users, sorted from oldest to newest.
-
-The activities that update the timestamp are:
+The activities that update the user event timestamps (`last_activity_on` and `current_sign_in_at`) are:
 
 - Git HTTP/SSH activities (such as clone, push)
 - User logging in to GitLab
-- User visiting pages related to Dashboards, Projects, Issues, and Merge Requests ([introduced](https://gitlab.com/gitlab-org/gitlab-foss/-/issues/54947) in GitLab 11.8)
+- User visiting pages related to dashboards, projects, issues, and merge requests
 - User using the API
 - User using the GraphQL API
 
-By default, it shows the activity for all users in the last 6 months, but this can be
+By default, it shows the activity for users with public profiles in the last 6 months, but this can be
 amended by using the `from` parameter.
 
 ```plaintext
 GET /user/activities
 ```
 
-Parameters:
+Supported attributes:
 
-| Attribute | Type   | Required | Description                                                                                    |
-| --------- | ------ | -------- | ---------------------------------------------------------------------------------------------- |
-| `from`    | string | no       | Date string in the format YEAR-MONTH-DAY. For example, `2016-03-11`. Defaults to 6 months ago. |
+| Attribute | Type   | Required | Description |
+|:----------|:-------|:---------|:------------|
+| `from`    | string | no       | Date string in the format `YEAR-MM-DD`. For example, `2016-03-11`. Defaults to 6 months ago. |
+
+Example request:
 
 ```shell
 curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/user/activities"
@@ -1757,14 +1195,21 @@ Example response:
 ]
 ```
 
-Please note that `last_activity_at` is deprecated, please use `last_activity_on`.
+`last_activity_at` is deprecated. Use `last_activity_on` instead.
 
-## User memberships (admin only)
+## List projects and groups that a user is a member of
 
-> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/20532) in GitLab 12.8.
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** Self-managed, GitLab Dedicated
 
-Lists all projects and groups a user is a member of. This endpoint is available for admins only.
-It returns the `source_id`, `source_name`, `source_type` and `access_level` of a membership.
+Prerequisites:
+
+- You must be an administrator.
+
+Lists all projects and groups a user is a member of.
+
+Returns the `source_id`, `source_name`, `source_type`, and `access_level` of a membership.
 Source can be of type `Namespace` (representing a group) or `Project`. The response represents only direct memberships. Inherited memberships, for example in subgroups, are not included.
 Access levels are represented by an integer value. For more details, read about the meaning of [access level values](access_requests.md#valid-access-levels).
 
@@ -1772,19 +1217,14 @@ Access levels are represented by an integer value. For more details, read about 
 GET /users/:id/memberships
 ```
 
-Parameters:
+Supported attributes:
 
-| Attribute | Type    | Required | Description                                                        |
-| --------- | ------- | -------- | ------------------------------------------------------------------ |
-| `id`      | integer | yes      | The ID of a specified user                                         |
+| Attribute | Type    | Required | Description |
+|:----------|:--------|:---------|:------------|
+| `id`      | integer | yes      | ID of a specified user |
 | `type`    | string  | no       | Filter memberships by type. Can be either `Project` or `Namespace` |
 
-Returns:
-
-- `200 OK` on success.
-- `404 User Not Found` if user can't be found.
-- `403 Forbidden` when not requested by an admin.
-- `400 Bad Request` when requested type is not supported.
+Example request:
 
 ```shell
 curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/users/:user_id/memberships"
@@ -1808,3 +1248,127 @@ Example response:
   }
 ]
 ```
+
+Returns:
+
+- `200 OK` on success.
+- `404 User Not Found` if user can't be found.
+- `403 Forbidden` when not requested by an administrator.
+- `400 Bad Request` when requested type is not supported.
+
+## Disable two-factor authentication for a user
+
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** Self-managed, GitLab Dedicated
+
+> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/295260) in GitLab 15.2.
+
+Prerequisites:
+
+- You must be an administrator.
+
+Disables two-factor authentication (2FA) for the specified user.
+
+Administrators cannot disable 2FA for their own user account or other administrators using the API. Instead, they can disable an
+administrator's 2FA [using the Rails console](../security/two_factor_authentication.md#for-a-single-user).
+
+```plaintext
+PATCH /users/:id/disable_two_factor
+```
+
+Supported attributes:
+
+| Attribute | Type    | Required | Description |
+|:----------|:--------|:---------|:------------|
+| `id`      | integer | yes      | ID of the user |
+
+Example request:
+
+```shell
+curl --request PATCH --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/users/1/disable_two_factor"
+```
+
+Returns:
+
+- `204 No content` on success.
+- `400 Bad request` if two factor authentication is not enabled for the specified user.
+- `403 Forbidden` if not authenticated as an administrator.
+- `404 User Not Found` if user cannot be found.
+
+## Create a runner linked to a user
+
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** GitLab.com, Self-managed, GitLab Dedicated
+
+Create a runner linked to the current user.
+
+Prerequisites:
+
+- You must be an administrator or have the Owner role of the target namespace or project.
+- For `instance_type`, you must be an administrator of the GitLab instance.
+- For `group_type` or `project_type` with an Owner role, an administrator must not have enabled [restrict runner registration](../administration/settings/continuous_integration.md#restrict-runner-registration-by-all-users-in-an-instance).
+- An access token with the `create_runner` scope.
+
+Be sure to copy or save the `token` in the response, the value cannot be retrieved again.
+
+```plaintext
+POST /user/runners
+```
+
+Supported attributes:
+
+| Attribute          | Type         | Required | Description |
+|:-------------------|:-------------|:---------|:------------|
+| `runner_type`      | string       | yes      | Specifies the scope of the runner; `instance_type`, `group_type`, or `project_type`. |
+| `group_id`         | integer      | no       | The ID of the group that the runner is created in. Required if `runner_type` is `group_type`. |
+| `project_id`       | integer      | no       | The ID of the project that the runner is created in. Required if `runner_type` is `project_type`. |
+| `description`      | string       | no       | Description of the runner. |
+| `paused`           | boolean      | no       | Specifies if the runner should ignore new jobs. |
+| `locked`           | boolean      | no       | Specifies if the runner should be locked for the current project. |
+| `run_untagged`     | boolean      | no       | Specifies if the runner should handle untagged jobs. |
+| `tag_list`         | string array | no       | A list of runner tags. |
+| `access_level`     | string       | no       | The access level of the runner; `not_protected` or `ref_protected`. |
+| `maximum_timeout`  | integer      | no       | Maximum timeout that limits the amount of time (in seconds) that runners can run jobs. |
+| `maintenance_note` | string       | no       | Free-form maintenance notes for the runner (1024 characters). |
+
+Example request:
+
+```shell
+curl --request POST --header "PRIVATE-TOKEN: <your_access_token>" --data "runner_type=instance_type" \
+     "https://gitlab.example.com/api/v4/user/runners"
+```
+
+Example response:
+
+```json
+{
+    "id": 9171,
+    "token": "<access-token>",
+    "token_expires_at": null
+}
+```
+
+## Delete authentication identity from a user
+
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** Self-managed, GitLab Dedicated
+
+Delete a user's authentication identity using the provider name associated with that identity.
+
+Prerequisites:
+
+- You must be an administrator.
+
+```plaintext
+DELETE /users/:id/identities/:provider
+```
+
+Supported attributes:
+
+| Attribute  | Type    | Required | Description |
+|:-----------|:--------|:---------|:------------|
+| `id`       | integer | yes      | ID of a user |
+| `provider` | string  | yes      | External provider name |

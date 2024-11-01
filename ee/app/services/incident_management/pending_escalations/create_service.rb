@@ -2,30 +2,26 @@
 
 module IncidentManagement
   module PendingEscalations
-    class CreateService < BaseService
-      def initialize(target)
-        @target = target
-        @project = target.project
+    class CreateService < ::BaseProjectService
+      def initialize(escalatable)
+        @escalatable = escalatable
+        @target = escalatable.pending_escalation_target
         @process_time = Time.current
+
+        super(project: target.project)
       end
 
       def execute
-        return unless ::Gitlab::IncidentManagement.escalation_policies_available?(project) && !target.resolved?
+        return unless ::Gitlab::IncidentManagement.escalation_policies_available?(project) && !escalatable.resolved?
+        return unless policy = escalatable.escalation_policy
+        return if target.pending_escalations.upcoming.any?
 
-        policy = escalation_policies.first
-
-        return unless policy
-
-        create_escalations(policy.rules)
+        create_escalations(policy.active_rules)
       end
 
       private
 
-      attr_reader :target, :project, :escalation, :process_time
-
-      def escalation_policies
-        project.incident_management_escalation_policies.with_rules
-      end
+      attr_reader :escalatable, :target, :process_time
 
       def create_escalations(rules)
         escalation_ids = rules.map do |rule|
@@ -37,11 +33,8 @@ module IncidentManagement
       end
 
       def create_escalation(rule)
-        IncidentManagement::PendingEscalations::Alert.create!(
-          target: target,
+        target.pending_escalations.create!(
           rule: rule,
-          schedule_id: rule.oncall_schedule_id,
-          status: rule.status,
           process_at: rule.elapsed_time_seconds.seconds.after(process_time)
         )
       end
@@ -49,7 +42,11 @@ module IncidentManagement
       def process_escalations(escalation_ids)
         args = escalation_ids.map { |id| [id] }
 
-        ::IncidentManagement::PendingEscalations::AlertCheckWorker.bulk_perform_async(args) # rubocop:disable Scalability/BulkPerformWithContext
+        class_for_check_worker.bulk_perform_async(args) # rubocop:disable Scalability/BulkPerformWithContext
+      end
+
+      def class_for_check_worker
+        @class_for_check_worker ||= target.pending_escalations.klass.class_for_check_worker
       end
     end
   end

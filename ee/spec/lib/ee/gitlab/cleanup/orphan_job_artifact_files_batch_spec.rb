@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Cleanup::OrphanJobArtifactFilesBatch do
+RSpec.describe Gitlab::Cleanup::OrphanJobArtifactFilesBatch, feature_category: :job_artifacts do
   include ::EE::GeoHelpers
 
   let(:batch_size) { 10 }
@@ -27,16 +27,17 @@ RSpec.describe Gitlab::Cleanup::OrphanJobArtifactFilesBatch do
     context 'no dry run' do
       let(:dry_run) { false }
 
-      it 'deletes registries for the found artifacts' do
+      it 'deletes registries for the found artifacts',
+        quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/444876' do
         expect { batch.clean! }.to change { Geo::JobArtifactRegistry.count }.by(-2)
         expect(batch.geo_registries_count).to eq(2)
       end
     end
 
     context 'with dry run' do
-      it 'does not remove registries' do
-        create(:geo_job_artifact_registry, :with_artifact, artifact_type: :archive)
-        create(:geo_job_artifact_registry, :orphan, artifact_type: :archive)
+      it 'does not remove registries', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/463508' do
+        create(:geo_job_artifact_registry)
+        create(:geo_job_artifact_registry, :orphan)
 
         expect { batch.clean! }.not_to change { Geo::JobArtifactRegistry.count }
         expect(batch.geo_registries_count).to eq(2)

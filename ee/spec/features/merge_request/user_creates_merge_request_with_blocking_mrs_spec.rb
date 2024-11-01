@@ -2,9 +2,9 @@
 
 require 'spec_helper'
 
-RSpec.describe 'User creates a merge request with blocking MRs', :js do
+RSpec.describe 'User creates a merge request with blocking MRs', :js, feature_category: :code_review_workflow do
   let(:project) { create(:project, :repository) }
-  let(:user) { project.owner }
+  let(:user) { project.first_owner }
 
   let(:mr_params) { { title: 'Some feature', source_branch: 'fix', target_branch: 'feature' } }
 
@@ -17,7 +17,7 @@ RSpec.describe 'User creates a merge request with blocking MRs', :js do
       stub_licensed_features(blocking_merge_requests: true)
     end
 
-    it 'creates a merge request with a blocking MR' do
+    it 'creates a merge request with a blocking MR', :sidekiq_inline do
       other_mr = create(:merge_request)
       other_mr.target_project.team.add_maintainer(user)
 

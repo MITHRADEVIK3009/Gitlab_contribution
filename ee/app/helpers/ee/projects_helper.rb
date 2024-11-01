@@ -7,36 +7,38 @@ module EE
     override :sidebar_operations_paths
     def sidebar_operations_paths
       super + %w[
-        cluster_agents
         oncall_schedules
       ]
     end
 
     override :project_permissions_settings
     def project_permissions_settings(project)
-      settings = super.merge(
-        requirementsAccessLevel: project.requirements_access_level
-      )
+      super.merge({
+        requirementsAccessLevel: project.requirements_access_level,
+        cveIdRequestEnabled: (project.public? && project.project_setting.cve_id_request_enabled?),
+        duoFeaturesEnabled: (project.project_setting.duo_features_enabled?),
+        sppRepositoryPipelineAccess: (project.project_setting.spp_repository_pipeline_access)
+      })
+    end
 
-      if ::Feature.enabled?(:cve_id_request_button, project)
-        settings[:cveIdRequestEnabled] = project.public? && project.project_setting.cve_id_request_enabled?
-      end
-
-      settings
+    override :show_no_ssh_key_message?
+    def show_no_ssh_key_message?(project)
+      !project.root_ancestor.enforce_ssh_certificates? && super
     end
 
     override :project_permissions_panel_data
     def project_permissions_panel_data(project)
-      panel_data = super.merge(
-        requirementsAvailable: project.feature_available?(:requirements)
-      )
-
-      if ::Feature.enabled?(:cve_id_request_button, project)
-        panel_data[:requestCveAvailable] = ::Gitlab.com?
-        panel_data[:cveIdRequestHelpPath] = help_page_path('user/application_security/cve_id_request')
-      end
-
-      panel_data
+      super.merge({
+        canManageSecretManager: ::Feature.enabled?(:secrets_manager, project, type: :wip),
+        requirementsAvailable: project.feature_available?(:requirements),
+        licensedAiFeaturesAvailable: project.licensed_ai_features_available?,
+        duoFeaturesLocked: project.project_setting.duo_features_enabled_locked?,
+        requestCveAvailable: ::Gitlab.com?,
+        cveIdRequestHelpPath: help_page_path('user/application_security/cve_id_request.md'),
+        sppRepositoryPipelineAccessLocked: project.project_setting.spp_repository_pipeline_access_locked?,
+        policySettingsAvailable: project.licensed_feature_available?(:security_orchestration_policies) &&
+          ::Security::OrchestrationPolicyConfiguration.policy_management_project?(project)
+      })
     end
 
     override :default_url_to_repo
@@ -62,28 +64,37 @@ module EE
     def remove_project_message(project)
       return super unless project.adjourned_deletion?
 
-      date = permanent_deletion_date(Time.now.utc)
+      date = permanent_deletion_date_formatted(project, Time.now.utc)
       _("Deleting a project places it into a read-only state until %{date}, at which point the project will be permanently deleted. Are you ABSOLUTELY sure?") %
         { date: date }
     end
 
     def approvals_app_data(project = @project)
       {
-        data: {
-          'project_id': project.id,
-          'can_edit': can_modify_approvers.to_s,
-          'project_path': expose_path(api_v4_projects_path(id: project.id)),
-          'settings_path': expose_path(api_v4_projects_approval_settings_path(id: project.id)),
-          'rules_path': expose_path(api_v4_projects_approval_settings_rules_path(id: project.id)),
-          'allow_multi_rule': project.multiple_approval_rules_available?.to_s,
-          'eligible_approvers_docs_path': help_page_path('user/project/merge_requests/approvals/rules', anchor: 'eligible-approvers'),
-          'security_approvals_help_page_path': help_page_path('user/application_security/index', anchor: 'security-approvals-in-merge-requests'),
-          'security_configuration_path': project_security_configuration_path(project),
-          'vulnerability_check_help_page_path': help_page_path('user/application_security/index', anchor: 'security-approvals-in-merge-requests'),
-          'license_check_help_page_path': help_page_path('user/application_security/index', anchor: 'enabling-license-approvals-within-a-project'),
-          'coverage_check_help_page_path': help_page_path('ci/pipelines/settings', anchor: 'coverage-check-approval-rule')
-        }
+        project_id: project.id,
+        can_edit: can_modify_approvers.to_s,
+        can_modify_author_settings: can_modify_author_settings.to_s,
+        can_modify_commiter_settings: can_modify_commiter_settings.to_s,
+        can_read_security_policies: can_read_security_policies.to_s,
+        saml_provider_enabled: saml_provider_enabled_for_project?(project).to_s,
+        project_path: expose_path(api_v4_projects_path(id: project.id)),
+        approvals_path: expose_path(api_v4_projects_merge_request_approval_setting_path(id: project.id)),
+        rules_path: expose_path(api_v4_projects_approval_rules_path(id: project.id)),
+        allow_multi_rule: project.multiple_approval_rules_available?.to_s,
+        eligible_approvers_docs_path: help_page_path('user/project/merge_requests/approvals/rules.md', anchor: 'eligible-approvers'),
+        security_configuration_path: project_security_configuration_path(project),
+        coverage_check_help_page_path: help_page_path('ci/testing/code_coverage.md', anchor: 'add-a-coverage-check-approval-rule'),
+        group_name: project.root_ancestor.name,
+        full_path: project.full_path,
+        new_policy_path: expose_path(new_project_security_policy_path(project))
       }
+    end
+
+    def saml_provider_enabled_for_project?(project)
+      group = project.root_ancestor
+      return false unless group.is_a? Group
+
+      !!group.saml_provider&.enabled?
     end
 
     def status_checks_app_data(project)
@@ -99,19 +110,37 @@ module EE
       can?(current_user, :modify_approvers_rules, project)
     end
 
+    def can_modify_author_settings(project = @project)
+      can?(current_user, :modify_merge_request_author_setting, project)
+    end
+
+    def can_modify_commiter_settings(project = @project)
+      can?(current_user, :modify_merge_request_committer_setting, project)
+    end
+
+    def can_read_security_policies(project = @project)
+      can?(current_user, :read_security_orchestration_policies, project)
+    end
+
     def permanent_delete_message(project)
-      message = _('This action will %{strongOpen}permanently delete%{strongClose} %{codeOpen}%{project}%{codeClose} %{strongOpen}immediately%{strongClose}, including its repositories and all related resources, including issues and merge requests.')
-      html_escape(message) % remove_message_data(project)
+      message = _('This action deletes %{codeOpen}%{project_path_with_namespace}%{codeClose} and everything this project contains. %{strongOpen}There is no going back.%{strongClose}')
+      ERB::Util.html_escape(message) % remove_message_data(project)
     end
 
     def marked_for_removal_message(project)
-      date = permanent_deletion_date(Time.now.utc)
-      message = _('This action will %{strongOpen}permanently delete%{strongClose} %{codeOpen}%{project}%{codeClose} %{strongOpen}on %{date}%{strongClose}, including its repositories and all related resources, including issues and merge requests.')
-      html_escape(message) % remove_message_data(project).merge(date: date)
+      date = permanent_deletion_date_formatted(project, Time.now.utc)
+
+      message = if project.feature_available?(:adjourned_deletion_for_projects_and_groups)
+                  _("This action deletes %{codeOpen}%{project_path_with_namespace}%{codeClose} on %{date} and everything this project contains.")
+                else
+                  _("This action deletes %{codeOpen}%{project_path_with_namespace}%{codeClose} on %{date} and everything this project contains. %{strongOpen}There is no going back.%{strongClose}")
+                end
+
+      ERB::Util.html_escape(message) % remove_message_data(project).merge(date: date)
     end
 
-    def permanent_deletion_date(date)
-      (date + ::Gitlab::CurrentSettings.deletion_adjourned_period.days).strftime('%F')
+    def permanent_deletion_date_formatted(project, date)
+      project.permanent_deletion_date(date).strftime('%F')
     end
 
     # Given the current GitLab configuration, check whether the GitLab URL for Kerberos is going to be different than the HTTP URL
@@ -129,22 +158,40 @@ module EE
       ::License.feature_available?(:ci_cd_projects) && import_sources_enabled?
     end
 
+    def show_archived_project_banner?(project)
+      return false if project&.marked_for_deletion?
+
+      super
+    end
+
+    def show_pending_deletion_project_banner?(project)
+      return false unless project.present? && project.saved?
+
+      project.marked_for_deletion?
+    end
+
+    override :remote_mirror_setting_enabled?
+    def remote_mirror_setting_enabled?
+      ::Gitlab::CurrentSettings.import_sources.any? && ::License.feature_available?(:ci_cd_projects) && ::Gitlab::CurrentSettings.current_application_settings.mirror_available
+    end
+
     def merge_pipelines_available?
       return false unless @project.builds_enabled?
 
       @project.feature_available?(:merge_pipelines)
     end
 
-    def merge_trains_available?
-      return false unless @project.builds_enabled?
+    def merge_trains_available?(project)
+      return false unless project.builds_enabled?
 
-      @project.feature_available?(:merge_trains)
+      project.feature_available?(:merge_trains)
     end
 
     def size_limit_message(project)
-      show_lfs = project.lfs_enabled? ? 'including LFS files' : ''
+      repository_size_limit_link = link_to _('Learn more'), help_page_path('administration/settings/account_and_limit_settings.md', anchor: 'repository-size-limit')
+      message = project.lfs_enabled? ? _("Max size of this project's repository, including LFS files. %{repository_size_limit_link}.") : _("Max size of this project's repository. %{repository_size_limit_link}.")
 
-      "Max size of this project's repository, #{show_lfs}. For no limit, enter 0. To inherit the group/global value, leave blank."
+      safe_format(message, repository_size_limit_link: repository_size_limit_link)
     end
 
     override :membership_locked?
@@ -153,51 +200,72 @@ module EE
 
       return false unless group
 
-      group.membership_lock? || ::Gitlab::CurrentSettings.lock_memberships_to_ldap?
+      group.membership_lock? ||
+        ::Gitlab::CurrentSettings.lock_memberships_to_ldap? ||
+        ::Gitlab::CurrentSettings.lock_memberships_to_saml?
     end
 
     def group_project_templates_count(group_id)
-      allowed_subgroups = current_user.available_subgroups_with_custom_project_templates(group_id)
-
-      ::Project.in_namespace(allowed_subgroups).not_aimed_for_deletion.count
-    end
-
-    def project_security_dashboard_config(project)
-      if project.vulnerabilities.none?
-        {
-          has_vulnerabilities: 'false',
-          has_jira_vulnerabilities_integration_enabled: project.configured_to_create_issues_from_vulnerabilities?.to_s,
-          empty_state_svg_path: image_path('illustrations/security-dashboard_empty.svg'),
-          survey_request_svg_path: image_path('illustrations/security-dashboard_empty.svg'),
-          security_dashboard_help_path: help_page_path('user/application_security/security_dashboard/index'),
-          no_vulnerabilities_svg_path: image_path('illustrations/issues.svg'),
-          project_full_path: project.full_path,
-          security_configuration_path: project_security_configuration_path(@project)
-        }.merge!(security_dashboard_pipeline_data(project))
+      if ::Feature.enabled?(:project_templates_without_min_access, current_user)
+        preloaded_projects(group_id).count do |project|
+          can?(current_user, :download_code, project)
+        end
       else
-        {
-          has_vulnerabilities: 'true',
-          has_jira_vulnerabilities_integration_enabled: project.configured_to_create_issues_from_vulnerabilities?.to_s,
-          project: { id: project.id, name: project.name },
-          project_full_path: project.full_path,
-          vulnerabilities_export_endpoint: api_v4_security_projects_vulnerability_exports_path(id: project.id),
-          empty_state_svg_path: image_path('illustrations/security-dashboard-empty-state.svg'),
-          survey_request_svg_path: image_path('illustrations/security-dashboard_empty.svg'),
-          no_vulnerabilities_svg_path: image_path('illustrations/issues.svg'),
-          dashboard_documentation: help_page_path('user/application_security/security_dashboard/index'),
-          not_enabled_scanners_help_path: help_page_path('user/application_security/index', anchor: 'quick-start'),
-          no_pipeline_run_scanners_help_path: new_project_pipeline_path(project),
-          security_dashboard_help_path: help_page_path('user/application_security/security_dashboard/index'),
-          auto_fix_documentation: help_page_path('user/application_security/index', anchor: 'auto-fix-merge-requests'),
-          auto_fix_mrs_path: project_merge_requests_path(@project, label_name: 'GitLab-auto-fix'),
-          scanners: VulnerabilityScanners::ListService.new(project).execute.to_json,
-          can_admin_vulnerability: can?(current_user, :admin_vulnerability, project).to_s
-        }.merge!(security_dashboard_pipeline_data(project))
+        projects_not_aimed_for_deletions_for(group_id).count
       end
     end
 
-    def can_update_security_orchestration_policy_project?(project)
-      can?(current_user, :update_security_orchestration_policy_project, project)
+    def group_project_templates(group)
+      if ::Feature.enabled?(:project_templates_without_min_access, current_user)
+        preloaded_projects(group.id).select do |project|
+          can?(current_user, :download_code, project)
+        end
+      else
+        group.projects.not_aimed_for_deletion.non_archived
+      end
+    end
+
+    def base_project_security_dashboard_config(project)
+      {
+        has_vulnerabilities: 'false',
+        has_jira_vulnerabilities_integration_enabled: project.configured_to_create_issues_from_vulnerabilities?.to_s,
+        empty_state_svg_path: image_path('illustrations/empty-state/empty-secure-md.svg'),
+        security_dashboard_empty_svg_path: image_path('illustrations/empty-state/empty-secure-md.svg'),
+        no_vulnerabilities_svg_path: image_path('illustrations/empty-state/empty-search-md.svg'),
+        project: { id: project.id, name: project.name },
+        project_full_path: project.full_path,
+        security_configuration_path: project_security_configuration_path(@project),
+        can_admin_vulnerability: can?(current_user, :admin_vulnerability, project).to_s,
+        new_vulnerability_path: new_project_security_vulnerability_path(@project),
+        dismissal_descriptions: dismissal_descriptions.to_json,
+        hide_third_party_offers: ::Gitlab::CurrentSettings.current_application_settings.hide_third_party_offers?.to_s,
+        operational_configuration_path: new_project_security_policy_path(@project)
+      }.merge(security_dashboard_pipeline_data(project))
+    end
+
+    def project_security_dashboard_config_with_vulnerabilities(project)
+      base_project_security_dashboard_config(project).merge(
+        {
+          has_vulnerabilities: 'true',
+          vulnerabilities_export_endpoint: expose_path(api_v4_security_projects_vulnerability_exports_path(id: project.id)),
+          new_project_pipeline_path: new_project_pipeline_path(project),
+          scanners: VulnerabilityScanners::ListService.new(project).execute.to_json,
+          can_view_false_positive: can_view_false_positive?,
+          vulnerability_quota: vulnerability_quota_information(project)
+        }
+      )
+    end
+
+    def project_security_dashboard_config(project)
+      has_vulnerabilities = project.vulnerabilities.exists?
+
+      return project_security_dashboard_config_with_vulnerabilities(project) if has_vulnerabilities
+
+      base_project_security_dashboard_config(project)
+    end
+
+    def can_view_false_positive?
+      project.licensed_feature_available?(:sast_fp_reduction).to_s
     end
 
     def can_create_feedback?(project, feedback_type)
@@ -230,23 +298,97 @@ module EE
         can?(current_user, :admin_namespace, project.root_ancestor)
     end
 
-    override :can_import_members?
-    def can_import_members?
-      super && !membership_locked?
+    def show_compliance_frameworks_info?(project)
+      project&.licensed_feature_available?(:custom_compliance_frameworks) &&
+        project&.compliance_framework_settings&.first&.compliance_management_framework.present?
     end
 
-    def show_compliance_framework_badge?(project)
-      project&.compliance_framework_setting&.compliance_management_framework.present?
+    def compliance_center_path(project)
+      group = project.root_ancestor
+      group_security_compliance_dashboard_path(group, vueroute: "frameworks")
     end
 
     def scheduled_for_deletion?(project)
       project.marked_for_deletion_at.present?
     end
 
+    def project_compliance_framework_app_data(project, can_edit)
+      group = project.root_ancestor
+      {
+        group_name: group.name,
+        group_path: group_path(group),
+        empty_state_svg_path: image_path('illustrations/welcome/ee_trial.svg')
+      }.tap do |data|
+        if can_edit
+          data[:add_framework_path] = "#{edit_group_path(group)}#js-compliance-frameworks-settings"
+        end
+      end
+    end
+
+    def proxied_site
+      ::Gitlab::Geo.proxied_site(request.env)
+    end
+
+    override :http_clone_url_to_repo
+    def http_clone_url_to_repo(project)
+      proxied_site ? geo_proxied_http_url_to_repo(proxied_site, project) : super
+    end
+
+    override :ssh_clone_url_to_repo
+    def ssh_clone_url_to_repo(project)
+      proxied_site ? geo_proxied_ssh_url_to_repo(proxied_site, project) : super
+    end
+
+    def project_transfer_app_data(project)
+      {
+        full_path: project.full_path
+      }
+    end
+
+    def product_analytics_settings_allowed?(project)
+      return false unless project.product_analytics_enabled?
+      return false unless current_user.can?(:modify_product_analytics_settings, project)
+
+      true
+    end
+
+    def compliance_framework_data_attributes(project)
+      return {} unless show_compliance_frameworks_info?(project)
+
+      framework_data = {
+        has_compliance_framework_feature: License.feature_available?(:compliance_framework).to_s,
+        frameworks: []
+      }
+
+      framework_settings = project.compliance_framework_settings
+      framework_settings.find_each do |settings|
+        framework = settings.compliance_management_framework
+
+        framework_data[:frameworks].push({
+          compliance_framework_badge_color: framework.color,
+          compliance_framework_badge_name: framework.name,
+          compliance_framework_badge_title: framework.description
+        })
+      end
+
+      framework_data
+    end
+
+    override :home_panel_data_attributes
+    def home_panel_data_attributes
+      project = @project.is_a?(ProjectPresenter) ? @project.project : @project
+
+      super.merge(
+        is_project_marked_for_deletion: project.marked_for_deletion?.to_s,
+        **compliance_framework_data_attributes(project)
+      )
+    end
+
     private
 
     def remove_message_data(project)
       {
+        project_path_with_namespace: project.path_with_namespace,
         project: project.path,
         strongOpen: '<strong>'.html_safe,
         strongClose: '</strong>'.html_safe,
@@ -256,14 +398,18 @@ module EE
     end
 
     def security_dashboard_pipeline_data(project)
-      pipeline = project.latest_pipeline_with_security_reports
-      return {} unless pipeline
+      pipeline = project.latest_ingested_security_pipeline
+      sbom_pipeline = project.latest_ingested_sbom_pipeline
 
-      {
-        pipeline: {
+      pipelines = {}
+
+      if pipeline
+        pipelines[:pipeline] = {
           id: pipeline.id,
           path: pipeline_path(pipeline),
-          created_at: pipeline.created_at.to_s(:iso8601),
+          created_at: pipeline.created_at.to_fs(:iso8601),
+          has_warnings: pipeline.has_security_report_ingestion_warnings?.to_s,
+          has_errors: pipeline.has_security_report_ingestion_errors?.to_s,
           security_builds: {
             failed: {
               count: pipeline.latest_failed_security_builds.count,
@@ -271,7 +417,52 @@ module EE
             }
           }
         }
+      end
+
+      if sbom_pipeline
+        pipelines[:sbom_pipeline] = {
+          id: sbom_pipeline.id,
+          path: pipeline_path(sbom_pipeline),
+          created_at: sbom_pipeline.created_at.to_fs(:iso8601),
+          has_warnings: "", # Not supported yet
+          has_errors: sbom_pipeline.has_sbom_report_ingestion_errors?.to_s
+        }
+      end
+
+      pipelines
+    end
+
+    def vulnerability_quota_information(project)
+      {
+        full: project.vulnerability_quota.full?.to_s,
+        critical: project.vulnerability_quota.critical?.to_s,
+        exceeded: project.vulnerability_quota.exceeded?.to_s
       }
+    end
+
+    def allowed_subgroups(group_id)
+      current_user.available_subgroups_with_custom_project_templates(group_id)
+    end
+
+    def projects_not_aimed_for_deletions_for(group_id)
+      ::Project
+        .with_namespace
+        .with_group
+        .include_project_feature
+        .with_group_saml_provider
+        .with_invited_groups
+        .in_namespace(allowed_subgroups(group_id))
+        .not_aimed_for_deletion
+        .non_archived
+    end
+
+    def preloaded_projects(group_id)
+      projects = projects_not_aimed_for_deletions_for(group_id)
+
+      ::Preloaders::ProjectPolicyPreloader.new(projects, current_user).execute
+      ::Preloaders::ProjectRootAncestorPreloader.new(projects).execute
+
+      projects
     end
   end
 end

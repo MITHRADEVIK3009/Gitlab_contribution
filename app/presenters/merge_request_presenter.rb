@@ -1,16 +1,17 @@
 # frozen_string_literal: true
 
 class MergeRequestPresenter < Gitlab::View::Presenter::Delegated
-  include ActionView::Helpers::UrlHelper
   include GitlabRoutingHelper
   include MarkupHelper
   include TreeHelper
   include ChecksCollaboration
   include Gitlab::Utils::StrongMemoize
 
+  delegator_override_with Gitlab::Utils::StrongMemoize # This module inclusion is expected. See https://gitlab.com/gitlab-org/gitlab/-/issues/352884.
+
   APPROVALS_WIDGET_BASE_TYPE = 'base'
 
-  presents :merge_request
+  presents ::MergeRequest, as: :merge_request
 
   def ci_status
     if pipeline
@@ -56,9 +57,7 @@ class MergeRequestPresenter < Gitlab::View::Presenter::Delegated
         notice_now: edit_in_new_fork_notice_now
       }
 
-      project_forks_path(merge_request.project,
-                                   namespace_key: current_user.namespace.id,
-                                   continue: continue_params)
+      project_forks_path(merge_request.project, namespace_key: current_user.namespace.id, continue: continue_params)
     end
   end
 
@@ -70,9 +69,7 @@ class MergeRequestPresenter < Gitlab::View::Presenter::Delegated
         notice_now: edit_in_new_fork_notice_now
       }
 
-      project_forks_path(project,
-                                   namespace_key: current_user.namespace.id,
-                                   continue: continue_params)
+      project_forks_path(project, namespace_key: current_user.namespace.id, continue: continue_params)
     end
   end
 
@@ -134,37 +131,33 @@ class MergeRequestPresenter < Gitlab::View::Presenter::Delegated
       pipeline: :gfm,
       author: author,
       project: project,
-      issuable_state_filter_enabled: true
+      issuable_reference_expansion_enabled: true
     )
   end
 
   def mentioned_issues_links
-    mentioned_issues = issues_mentioned_but_not_closing(current_user)
     markdown(
       issues_sentence(project, mentioned_issues),
       pipeline: :gfm,
       author: author,
       project: project,
-      issuable_state_filter_enabled: true
+      issuable_reference_expansion_enabled: true
     )
   end
 
-  def assign_to_closing_issues_link
+  def assign_to_closing_issues_path
+    assign_related_issues_project_merge_request_path(project, merge_request)
+  end
+
+  def assign_to_closing_issues_count
     # rubocop: disable CodeReuse/ServiceClass
-    issues = MergeRequests::AssignIssuesService.new(project: project,
-                                                    current_user: current_user,
-                                                    params: {
-                                                      merge_request: merge_request,
-                                                      closes_issues: closing_issues
-                                                    }).assignable_issues
-    path = assign_related_issues_project_merge_request_path(project, merge_request)
-    if issues.present?
-      if issues.count > 1
-        link_to _('Assign yourself to these issues'), path, method: :post
-      else
-        link_to _('Assign yourself to this issue'), path, method: :post
-      end
-    end
+    issues = MergeRequests::AssignIssuesService.new(
+      project: project,
+      current_user: current_user,
+      params: { merge_request: merge_request, closes_issues: closing_issues }
+    ).assignable_issues
+
+    issues.count
     # rubocop: enable CodeReuse/ServiceClass
   end
 
@@ -184,6 +177,7 @@ class MergeRequestPresenter < Gitlab::View::Presenter::Delegated
       .can_push_to_branch?(source_branch)
   end
 
+  delegator_override :can_remove_source_branch?
   def can_remove_source_branch?
     source_branch_exists? && merge_request.can_remove_source_branch?(current_user)
   end
@@ -193,23 +187,17 @@ class MergeRequestPresenter < Gitlab::View::Presenter::Delegated
   end
 
   def mergeable_discussions_state
-    # This avoids calling MergeRequest#mergeable_discussions_state without
-    # considering the state of the MR first. If a MR isn't mergeable, we can
-    # safely short-circuit it.
-    if merge_request.mergeable_state?(skip_ci_check: true, skip_discussions_check: true)
-      merge_request.mergeable_discussions_state?
-    else
-      false
-    end
+    merge_request.mergeable_discussions_state?
   end
 
+  delegator_override :subscribed?
   def subscribed?
     merge_request.subscribed?(current_user, merge_request.target_project)
   end
 
   def source_branch_link
     if source_branch_exists?
-      link_to(source_branch, source_branch_commits_path, class: 'ref-name')
+      link_to(source_branch, source_branch_commits_path, class: 'ref-container gl-link')
     else
       content_tag(:span, source_branch, class: 'ref-name')
     end
@@ -217,7 +205,7 @@ class MergeRequestPresenter < Gitlab::View::Presenter::Delegated
 
   def target_branch_link
     if target_branch_exists?
-      link_to(target_branch, target_branch_commits_path, class: 'ref-name')
+      link_to(target_branch, target_branch_commits_path, class: 'ref-container gl-link')
     else
       content_tag(:span, target_branch, class: 'ref-name')
     end
@@ -239,6 +227,29 @@ class MergeRequestPresenter < Gitlab::View::Presenter::Delegated
     APPROVALS_WIDGET_BASE_TYPE
   end
 
+  def closing_issues
+    strong_memoize(:closing_issues) do
+      visible_closing_issues_for(current_user)
+    end
+  end
+
+  def mentioned_issues
+    strong_memoize(:mentioned_issues) do
+      issues_mentioned_but_not_closing(current_user)
+    end
+  end
+
+  delegator_override :pipeline_coverage_delta
+  def pipeline_coverage_delta
+    return unless merge_request.pipeline_coverage_delta.present?
+
+    '%.2f' % merge_request.pipeline_coverage_delta
+  end
+
+  def jenkins_integration_active
+    project.jenkins_integration_active?
+  end
+
   private
 
   def cached_can_be_reverted?
@@ -253,24 +264,30 @@ class MergeRequestPresenter < Gitlab::View::Presenter::Delegated
     # rubocop: enable CodeReuse/ServiceClass
   end
 
-  def closing_issues
-    @closing_issues ||= visible_closing_issues_for(current_user)
-  end
-
   def pipeline
-    @pipeline ||= actual_head_pipeline
+    @pipeline ||= diff_head_pipeline
   end
 
   def issues_sentence(project, issues)
     # Sorting based on the `#123` or `group/project#123` reference will sort
-    # local issues first.
-    issues.map do |issue|
+    # local issues numerically first.
+    issue_refs = issues.map do |issue|
       issue.to_reference(project)
-    end.sort.to_sentence
+    end
+
+    issue_refs.sort_by do |issue_ref|
+      path_section = issue_ref.split('#')
+      [path_section.first, path_section.last.to_i]
+    end.to_sentence
   end
 
   def user_can_fork_project?
     can?(current_user, :fork_project, project)
+  end
+
+  # Avoid including ActionView::Helpers::UrlHelper
+  def link_to(...)
+    ApplicationController.helpers.link_to(...)
   end
 end
 

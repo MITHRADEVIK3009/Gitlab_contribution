@@ -1,5 +1,6 @@
-import { GlAlert, GlModal } from '@gitlab/ui';
-import { mount } from '@vue/test-utils';
+import { GlAlert, GlModal, GlSprintf } from '@gitlab/ui';
+import { shallowMount } from '@vue/test-utils';
+import { nextTick } from 'vue';
 import waitForPromises from 'helpers/wait_for_promises';
 import CanaryUpdateModal from '~/environments/components/canary_update_modal.vue';
 import updateCanaryIngress from '~/environments/graphql/mutations/update_canary_ingress.mutation.graphql';
@@ -9,11 +10,11 @@ describe('/environments/components/canary_update_modal.vue', () => {
   let modal;
   let mutate;
 
-  const findAlert = () => wrapper.find(GlAlert);
+  const findAlert = () => wrapper.findComponent(GlAlert);
 
   const createComponent = () => {
     mutate = jest.fn().mockResolvedValue();
-    wrapper = mount(CanaryUpdateModal, {
+    wrapper = shallowMount(CanaryUpdateModal, {
       propsData: {
         environment: {
           name: 'staging',
@@ -25,17 +26,10 @@ describe('/environments/components/canary_update_modal.vue', () => {
       mocks: {
         $apollo: { mutate },
       },
+      stubs: { GlSprintf },
     });
-    modal = wrapper.find(GlModal);
+    modal = wrapper.findComponent(GlModal);
   };
-
-  afterEach(() => {
-    if (wrapper) {
-      wrapper.destroy();
-    }
-
-    wrapper = null;
-  });
 
   beforeEach(() => {
     createComponent();
@@ -46,7 +40,7 @@ describe('/environments/components/canary_update_modal.vue', () => {
       modalId: 'confirm-canary-change',
       actionPrimary: {
         text: 'Change ratio',
-        attributes: [{ variant: 'info' }],
+        attributes: { variant: 'confirm' },
       },
       actionCancel: { text: 'Cancel' },
     });
@@ -86,7 +80,7 @@ describe('/environments/components/canary_update_modal.vue', () => {
     mutate.mockResolvedValue({ data: { environmentsCanaryIngressUpdate: { errors: [] } } });
     modal.vm.$emit('primary');
 
-    await wrapper.vm.$nextTick();
+    await nextTick();
 
     expect(findAlert().exists()).toBe(false);
   });
@@ -95,7 +89,7 @@ describe('/environments/components/canary_update_modal.vue', () => {
     mutate.mockResolvedValue({ data: { environmentsCanaryIngressUpdate: { errors: ['error'] } } });
     modal.vm.$emit('primary');
 
-    await wrapper.vm.$nextTick();
+    await waitForPromises();
 
     expect(findAlert().text()).toBe('error');
   });
@@ -105,7 +99,7 @@ describe('/environments/components/canary_update_modal.vue', () => {
     modal.vm.$emit('primary');
 
     await waitForPromises();
-    await wrapper.vm.$nextTick();
+    await nextTick();
 
     expect(findAlert().text()).toBe('Something went wrong. Please try again later');
   });
@@ -114,12 +108,12 @@ describe('/environments/components/canary_update_modal.vue', () => {
     mutate.mockResolvedValue({ data: { environmentsCanaryIngressUpdate: { errors: ['error'] } } });
     modal.vm.$emit('primary');
 
-    await wrapper.vm.$nextTick();
+    await waitForPromises();
 
     const alert = findAlert();
     alert.vm.$emit('dismiss');
 
-    await wrapper.vm.$nextTick();
+    await nextTick();
 
     expect(alert.exists()).toBe(false);
   });

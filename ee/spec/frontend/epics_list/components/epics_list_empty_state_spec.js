@@ -1,6 +1,7 @@
 import { GlEmptyState } from '@gitlab/ui';
 import { mount } from '@vue/test-utils';
 
+import { nextTick } from 'vue';
 import EpicsListEmptyState from 'ee/epics_list/components/epics_list_empty_state.vue';
 
 const createComponent = (props = {}) =>
@@ -26,13 +27,9 @@ describe('EpicsListEmptyState', () => {
     wrapper = createComponent();
   });
 
-  afterEach(() => {
-    wrapper.destroy();
-  });
-
   describe('template', () => {
     it('renders gl-empty-state component', () => {
-      const emptyStateEl = wrapper.find(GlEmptyState);
+      const emptyStateEl = wrapper.findComponent(GlEmptyState);
 
       expect(emptyStateEl.exists()).toBe(true);
       expect(emptyStateEl.props('svgPath')).toBe('/assets/illustrations/empty-state/epics.svg');
@@ -47,7 +44,7 @@ describe('EpicsListEmptyState', () => {
         },
       });
 
-      await wrapper.vm.$nextTick();
+      await nextTick();
 
       expect(wrapper.find('h1').text()).toBe('There are no open epics');
     });
@@ -62,7 +59,7 @@ describe('EpicsListEmptyState', () => {
         },
       });
 
-      await wrapper.vm.$nextTick();
+      await nextTick();
 
       expect(wrapper.find('h1').text()).toBe('There are no closed epics');
     });
@@ -82,7 +79,7 @@ describe('EpicsListEmptyState', () => {
         },
       });
 
-      await wrapper.vm.$nextTick();
+      await nextTick();
 
       expect(wrapper.find('p').exists()).toBe(true);
       expect(wrapper.find('p').text()).toContain(
@@ -99,7 +96,7 @@ describe('EpicsListEmptyState', () => {
         },
       });
 
-      await wrapper.vm.$nextTick();
+      await nextTick();
 
       expect(wrapper.find('p').exists()).toBe(false);
     });

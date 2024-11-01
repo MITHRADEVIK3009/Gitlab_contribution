@@ -2,9 +2,10 @@
 
 require 'spec_helper'
 
-RSpec.describe API::ProtectedBranches do
-  let(:user) { create(:user) }
-  let!(:project) { create(:project, :repository) }
+RSpec.describe API::ProtectedBranches, feature_category: :source_code_management do
+  let_it_be(:user) { create(:user) }
+  let_it_be(:project) { create(:project, :repository) }
+
   let(:protected_name) { 'feature' }
   let(:branch_name) { protected_name }
   let!(:protected_branch) do
@@ -20,6 +21,7 @@ RSpec.describe API::ProtectedBranches do
 
         expect(response).to have_gitlab_http_status(:ok)
         expect(json_response['unprotect_access_levels']).to eq([])
+        expect(json_response).to include('inherited')
       end
 
       context 'with per user/group access levels' do
@@ -39,9 +41,9 @@ RSpec.describe API::ProtectedBranches do
         it 'returns access level details' do
           get api(route, user)
 
-          push_user_ids = json_response['push_access_levels'].map {|level| level['user_id']}
-          merge_group_ids = json_response['merge_access_levels'].map {|level| level['group_id']}
-          unprotect_group_ids = json_response['unprotect_access_levels'].map {|level| level['group_id']}
+          push_user_ids = json_response['push_access_levels'].map { |level| level['user_id'] }
+          merge_group_ids = json_response['merge_access_levels'].map { |level| level['group_id'] }
+          unprotect_group_ids = json_response['unprotect_access_levels'].map { |level| level['group_id'] }
 
           expect(response).to have_gitlab_http_status(:ok)
           expect(push_user_ids).to include(push_user.id)
@@ -69,6 +71,28 @@ RSpec.describe API::ProtectedBranches do
 
         it_behaves_like 'protected branch'
       end
+
+      context 'when unprotect_access_level is set to DEVELOPER' do
+        let(:protected_branch) do
+          create(:protected_branch, :developers_can_unprotect, project: project, name: protected_name)
+        end
+
+        it 'unprotect_access_level is returned as DEVELOPER' do
+          get api(route, user)
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response['unprotect_access_levels'].first['access_level_description'])
+            .to eq('Developers + Maintainers')
+        end
+      end
+    end
+
+    context 'when authenticated as a developer' do
+      before do
+        project.add_developer(user)
+      end
+
+      it_behaves_like 'protected branch'
     end
 
     context 'when authenticated as a guest' do
@@ -88,6 +112,133 @@ RSpec.describe API::ProtectedBranches do
     context 'when authenticated as a maintainer' do
       before do
         project.add_maintainer(user)
+        protected_branch.unprotect_access_levels << create(:protected_branch_unprotect_access_level)
+      end
+
+      let(:push_access_level) { protected_branch.push_access_levels.first }
+      let(:merge_access_level) { protected_branch.merge_access_levels.first }
+      let(:unprotect_access_level) { protected_branch.unprotect_access_levels.first }
+
+      where(:key, :access_level_record, :access_level_param, :new_access_level) do
+        [
+          ['push_access_levels', ref(:push_access_level), 'allowed_to_push', 30],
+          ['merge_access_levels', ref(:merge_access_level), 'allowed_to_merge', 30],
+          ['unprotect_access_levels', ref(:unprotect_access_level), 'allowed_to_unprotect', 40]
+        ]
+      end
+
+      with_them do
+        it 'creates an access level' do
+          params = {}
+          params[access_level_param] =
+            [
+              {
+                access_level: new_access_level,
+                user_id: user.id
+              }
+            ]
+          patch api(route, user), params: params
+          expect(response).to have_gitlab_http_status(:ok)
+          access_levels = json_response[key].map do |access_level|
+            access_level['access_level']
+          end
+
+          expect(access_levels).to match_array [30, 40]
+          expect(json_response[key].last['user_id']).to eq(user.id)
+        end
+
+        it 'updates an existing access level' do
+          params = {}
+          params[access_level_param] =
+            [
+              {
+                id: access_level_record.id,
+                access_level: new_access_level,
+                user_id: user.id
+              }
+            ]
+          patch api(route, user), params: params
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response[key].length).to eq(1)
+          expect(json_response[key].last['access_level']).to eq(new_access_level)
+          expect(json_response[key].last['user_id']).to eq(user.id)
+        end
+
+        it 'deletes an existing access level' do
+          params = {}
+          params[access_level_param] =
+            [
+              {
+                id: access_level_record.id,
+                _destroy: true
+              }
+            ]
+          patch api(route, user), params: params
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response[key].length).to eq(0)
+        end
+
+        context 'when no access levels are sent' do
+          it 'does not update with default access levels' do
+            patch api(route, user)
+            expect(json_response[key].length).to eq(1)
+            expect(json_response[key].last['access_level']).to eq(access_level_record.access_level)
+          end
+        end
+      end
+
+      context 'with deploy key' do
+        let(:deploy_key) { create(:deploy_key, write_access_to: project, user: user) }
+
+        it 'adds a deploy key for allowed to push option' do
+          patch api(route, user), params: { allowed_to_push: [{ deploy_key_id: deploy_key.id }] }
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response['push_access_levels']).to match_array(
+            [
+              a_hash_including('id' => push_access_level.id, 'access_level' => push_access_level.access_level),
+              a_hash_including('access_level_description' => deploy_key.title, 'deploy_key_id' => deploy_key.id)
+            ]
+          )
+        end
+
+        it 'does not support a deploy key for other options' do
+          patch api(route, user), params: { allowed_to_merge: [{ deploy_key_id: deploy_key.id }] }
+
+          expect(response).to have_gitlab_http_status(:unprocessable_entity)
+        end
+
+        it 'updates an existing access level' do
+          patch api(route, user), params: {
+            allowed_to_push: [{ id: push_access_level.id, deploy_key_id: deploy_key.id }]
+          }
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response['push_access_levels']).to match_array(
+            a_hash_including(
+              'id' => push_access_level.id,
+              'access_level_description' => deploy_key.title,
+              'deploy_key_id' => deploy_key.id
+            )
+          )
+        end
+
+        context 'when deploy key is already set' do
+          let!(:deploy_key_access_level) do
+            create(:protected_branch_push_access_level, protected_branch: protected_branch, deploy_key: deploy_key)
+          end
+
+          it 'deletes a deploy key' do
+            patch api(route, user), params: { allowed_to_push: [{ id: deploy_key_access_level.id, _destroy: true }] }
+
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(json_response['push_access_levels']).to match_array(
+              a_hash_including('id' => push_access_level.id, 'access_level' => push_access_level.access_level)
+            )
+          end
+        end
       end
 
       context "when the feature is enabled" do
@@ -115,8 +266,79 @@ RSpec.describe API::ProtectedBranches do
             patch api(route, user), params: { code_owner_approval_required: true }
           end.not_to change { protected_branch.reload.code_owner_approval_required }
 
-          expect(response).to have_gitlab_http_status(:forbidden)
+          expect(response).to have_gitlab_http_status(:ok)
         end
+      end
+
+      context 'with blocking approval policy' do
+        let(:params) { { allow_force_push: true } }
+        let!(:read) { create(:scan_result_policy_read, :blocking_protected_branches, project: project) }
+
+        subject(:update_branch) { patch api(route, user), params: params }
+
+        before do
+          stub_licensed_features(security_orchestration_policies: true)
+        end
+
+        it 'updates attributes other than name' do
+          expect { update_branch }.to change { protected_branch.reload.allow_force_push }.to(true)
+        end
+
+        it 'responds with 2xx' do
+          update_branch
+
+          expect(response).to have_gitlab_http_status(:ok)
+        end
+      end
+
+      context "with approval policy that sets 'prevent_pushing_and_force_pushing'" do
+        let!(:read) { create(:scan_result_policy_read, :prevent_pushing_and_force_pushing, project: project) }
+
+        subject(:update_branch) { patch api(route, user), params: params }
+
+        before do
+          stub_licensed_features(security_orchestration_policies: true)
+        end
+
+        shared_examples 'responds with 403' do
+          specify do
+            update_branch
+
+            expect(response).to have_gitlab_http_status(:forbidden)
+          end
+        end
+
+        context "when updating 'allow_force_push'" do
+          let(:params) { { allow_force_push: !protected_branch.allow_force_push } }
+
+          include_examples 'responds with 403'
+
+          it 'prohibits updates' do
+            expect { update_branch }.not_to change { protected_branch.allow_force_push }
+          end
+        end
+
+        context 'when updating push access levels' do
+          let(:params) { { allowed_to_push: [{ access_level: 40 }] } }
+
+          include_examples 'responds with 403'
+
+          it 'prohibits updates' do
+            expect { update_branch }.not_to change { protected_branch.push_access_levels }
+          end
+        end
+      end
+    end
+
+    context 'when authenticated as a developer' do
+      before do
+        project.add_developer(user)
+      end
+
+      it "returns a 403 response" do
+        patch api(route, user)
+
+        expect(response).to have_gitlab_http_status(:forbidden)
       end
     end
 
@@ -162,6 +384,35 @@ RSpec.describe API::ProtectedBranches do
         expect(json_response['push_access_levels'][0]['access_level']).to eq(Gitlab::Access::MAINTAINER)
         expect(json_response['merge_access_levels'][0]['access_level']).to eq(Gitlab::Access::MAINTAINER)
         expect(json_response['unprotect_access_levels'][0]['access_level']).to eq(Gitlab::Access::ADMIN)
+      end
+
+      it 'no access is not a valid access level' do
+        post post_endpoint, params: { name: branch_name, unprotect_access_level: Gitlab::Access::NO_ACCESS }
+
+        expect(response).to have_gitlab_http_status(:bad_request)
+        expect(response.body).to include('unprotect_access_level does not have a valid value')
+      end
+
+      context 'with deploy key' do
+        let(:deploy_key) { create(:deploy_key, write_access_to: project, user: user) }
+
+        it 'adds a deploy key for allowed to push option' do
+          post post_endpoint, params: { name: branch_name, allowed_to_push: [{ deploy_key_id: deploy_key.id }] }
+
+          expect(response).to have_gitlab_http_status(:created)
+          expect(json_response['push_access_levels']).to match_array(
+            a_hash_including('access_level_description' => deploy_key.title, 'deploy_key_id' => deploy_key.id)
+          )
+        end
+
+        it 'ignores a deploy key for other options' do
+          post post_endpoint, params: { name: branch_name, allowed_to_merge: [{ deploy_key_id: deploy_key.id }] }
+
+          expect(response).to have_gitlab_http_status(:created)
+          expect(json_response['merge_access_levels']).to match_array(
+            a_hash_including('access_level' => Gitlab::Access::MAINTAINER)
+          )
+        end
       end
 
       context "code_owner_approval_required" do
@@ -276,6 +527,18 @@ RSpec.describe API::ProtectedBranches do
           expect(json_response['unprotect_access_levels'][0]['group_id']).to eq(unprotect_group.id)
         end
 
+        context 'when array types have a wrong format' do
+          it 'returns a bad request error' do
+            post post_endpoint,
+              params: { name: branch_name, allowed_to_merge: [''], allowed_to_unprotect: [''], allowed_to_push: [''] }
+
+            expect(response).to have_gitlab_http_status(:bad_request)
+            expect(json_response['error']).to eq(
+              'allowed_to_push is invalid, allowed_to_merge is invalid, allowed_to_unprotect is invalid'
+            )
+          end
+        end
+
         it "fails if users don't all have access to the project" do
           push_user = create(:user)
 
@@ -305,6 +568,43 @@ RSpec.describe API::ProtectedBranches do
           expect(json_response['push_access_levels'][0]['user_id']).to eq(push_user.id)
           expect(json_response['push_access_levels'][0]['access_level']).to eq(Gitlab::Access::MAINTAINER)
         end
+
+        context 'when protected_refs_for_users feature is not available' do
+          before do
+            stub_licensed_features(protected_refs_for_users: false)
+          end
+
+          it 'cannot protect a branch for a user or group only' do
+            allowed_to_create_param = [{ group_id: invited_group.id, user_id: project_member.id }]
+            post post_endpoint, params: { name: branch_name, allowed_to_push: allowed_to_create_param }
+
+            expect(response).to have_gitlab_http_status(:unprocessable_entity)
+          end
+        end
+      end
+    end
+
+    context 'when authenticated as a developer' do
+      before do
+        project.add_developer(user)
+      end
+
+      it 'returns a 403 response' do
+        post post_endpoint, params: { name: branch_name }
+
+        expect(response).to have_gitlab_http_status(:forbidden)
+      end
+    end
+
+    context 'when authenticated as a guest' do
+      before do
+        project.add_guest(user)
+      end
+
+      it 'returns a 403 response' do
+        post post_endpoint, params: { name: branch_name }
+
+        expect(response).to have_gitlab_http_status(:forbidden)
       end
     end
   end

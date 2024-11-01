@@ -1,37 +1,83 @@
-import { tiptapExtension as CodeBlockHighlight } from '~/content_editor/extensions/code_block_highlight';
-import { loadMarkdownApiResult } from '../markdown_processing_examples';
-import { createTestEditor } from '../test_utils';
+import { builders } from 'prosemirror-test-builder';
+import CodeBlockHighlight from '~/content_editor/extensions/code_block_highlight';
+import languageLoader from '~/content_editor/services/code_block_language_loader';
+import { createTestEditor, triggerNodeInputRule } from '../test_utils';
+
+const CODE_BLOCK_HTML = `<div class="gl-relative markdown-code-block js-markdown-code">&#x000A;<pre data-sourcepos="1:1-3:3" data-canonical-lang="javascript" class="code highlight js-syntax-highlight language-javascript" v-pre="true"><code><span id="LC1" class="line" lang="javascript"><span class="nx">console</span><span class="p">.</span><span class="nf">log</span><span class="p">(</span><span class="dl">'</span><span class="s1">hello world</span><span class="dl">'</span><span class="p">)</span></span></code></pre>&#x000A;<copy-code></copy-code>&#x000A;</div>`;
+
+jest.mock('~/content_editor/services/code_block_language_loader');
 
 describe('content_editor/extensions/code_block_highlight', () => {
-  let codeBlockHtmlFixture;
-  let parsedCodeBlockHtmlFixture;
   let tiptapEditor;
-
-  const parseHTML = (html) => new DOMParser().parseFromString(html, 'text/html');
-  const preElement = () => parsedCodeBlockHtmlFixture.querySelector('pre');
+  let doc;
+  let codeBlock;
 
   beforeEach(() => {
-    const { html } = loadMarkdownApiResult('code_block');
+    tiptapEditor = createTestEditor({
+      extensions: [CodeBlockHighlight],
+    });
 
-    tiptapEditor = createTestEditor({ extensions: [CodeBlockHighlight] });
-    codeBlockHtmlFixture = html;
-    parsedCodeBlockHtmlFixture = parseHTML(codeBlockHtmlFixture);
-
-    tiptapEditor.commands.setContent(codeBlockHtmlFixture);
+    ({ doc, codeBlock } = builders(tiptapEditor.schema));
   });
 
-  it('extracts language and params attributes from Markdown API output', () => {
-    const language = preElement().getAttribute('lang');
+  describe('when parsing HTML', () => {
+    beforeEach(() => {
+      tiptapEditor.commands.setContent(CODE_BLOCK_HTML);
+    });
 
-    expect(tiptapEditor.getJSON().content[0].attrs).toMatchObject({
-      language,
-      params: language,
+    it('parses HTML correctly into a code block', () => {
+      expect(tiptapEditor.getJSON()).toEqual(
+        doc(
+          codeBlock(
+            {
+              language: 'javascript',
+              class: 'code highlight js-syntax-highlight language-javascript',
+            },
+            "console.log('hello world')",
+          ),
+        ).toJSON(),
+      );
+    });
+
+    it('includes the lowlight plugin', () => {
+      expect(tiptapEditor.state.plugins).toContainEqual(
+        expect.objectContaining({ key: expect.stringContaining('lowlight') }),
+      );
+    });
+
+    it('does not include the VSCode paste plugin', () => {
+      expect(tiptapEditor.state.plugins).not.toContainEqual(
+        expect.objectContaining({ key: expect.stringContaining('VSCode') }),
+      );
     });
   });
 
-  it('adds code, highlight, and js-syntax-highlight to code block element', () => {
-    const editorHtmlOutput = parseHTML(tiptapEditor.getHTML()).querySelector('pre');
+  describe.each`
+    inputRule
+    ${'```'}
+    ${'~~~'}
+  `('when typing $inputRule input rule', ({ inputRule }) => {
+    const language = 'javascript';
 
-    expect(editorHtmlOutput.classList.toString()).toContain('code highlight js-syntax-highlight');
+    beforeEach(() => {
+      languageLoader.loadLanguageFromInputRule.mockReturnValueOnce({ language });
+
+      triggerNodeInputRule({
+        tiptapEditor,
+        inputRuleText: `${inputRule}${language} `,
+      });
+    });
+
+    it('creates a new code block and loads related language', () => {
+      const expectedDoc = doc(codeBlock({ language }));
+
+      expect(tiptapEditor.getJSON()).toEqual(expectedDoc.toJSON());
+    });
+
+    it('loads language when language loader is available', () => {
+      expect(languageLoader.loadLanguageFromInputRule).toHaveBeenCalledWith(
+        expect.arrayContaining([`${inputRule}${language} `, language]),
+      );
+    });
   });
 });

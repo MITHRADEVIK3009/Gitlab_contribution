@@ -1,24 +1,69 @@
 <script>
-import { GlFormGroup, GlFormSelect, GlFormInput, GlSprintf, GlLink } from '@gitlab/ui';
+import {
+  GlAlert,
+  GlFormGroup,
+  GlFormInput,
+  GlFormSelect,
+  GlLink,
+  GlLoadingIcon,
+  GlSprintf,
+} from '@gitlab/ui';
 import { isEmpty } from 'lodash';
-import { mapState, mapGetters, mapActions } from 'vuex';
-import { STEPS } from 'ee/subscriptions/constants';
-import { NEW_GROUP } from 'ee/subscriptions/new/constants';
-import Step from 'ee/vue_shared/purchase_flow/components/step.vue';
-import { sprintf, s__ } from '~/locale';
-import autofocusonshow from '~/vue_shared/directives/autofocusonshow';
+// eslint-disable-next-line no-restricted-imports
+import { mapActions, mapGetters, mapState } from 'vuex';
+import { QSR_RECONCILIATION_PATH, STEP_SUBSCRIPTION_DETAILS } from 'ee/subscriptions/constants';
+import { PurchaseEvent, NEW_GROUP } from 'ee/subscriptions/new/constants';
+import Step from 'ee/subscriptions/shared/components/purchase_flow/components/step.vue';
+import { __, s__, sprintf } from '~/locale';
+import autoFocusOnShow from '~/vue_shared/directives/autofocusonshow';
+import Tracking from '~/tracking';
+import getBillableMembersCountQuery from 'ee/subscriptions/graphql/queries/billable_members_count.query.graphql';
 
 export default {
   components: {
+    GlAlert,
     GlFormGroup,
     GlFormSelect,
     GlFormInput,
     GlSprintf,
     GlLink,
+    GlLoadingIcon,
     Step,
   },
   directives: {
-    autofocusonshow,
+    autoFocusOnShow,
+  },
+  mixins: [Tracking.mixin()],
+  apollo: {
+    billableData: {
+      query: getBillableMembersCountQuery,
+      variables() {
+        return {
+          fullPath: this.selectedGroupFullPath,
+          requestedHostedPlan: this.selectedPlanDetails.code,
+        };
+      },
+      update(data) {
+        this.resetError();
+
+        return {
+          minimumSeats: data.group.billableMembersCount || 1,
+          enforceFreeUserCap: data.group.enforceFreeUserCap,
+        };
+      },
+      skip() {
+        return this.shouldSkipQuery;
+      },
+      error(error) {
+        this.handleError(error);
+      },
+    },
+  },
+  data() {
+    return {
+      billableData: { minimumSeats: 1, enforceFreeUserCap: false },
+      hasError: false,
+    };
   },
   computed: {
     ...mapState([
@@ -33,10 +78,17 @@ export default {
     ]),
     ...mapGetters([
       'selectedPlanText',
+      'selectedPlanDetails',
+      'selectedGroupId',
+      'selectedGroupData',
       'isGroupSelected',
-      'selectedGroupUsers',
+      'maximumSeatLimit',
       'selectedGroupName',
+      'isSelectedGroupPresent',
     ]),
+    isLoading() {
+      return this.$apollo.queries.billableData.loading;
+    },
     selectedPlanModel: {
       get() {
         return this.selectedPlan;
@@ -72,16 +124,59 @@ export default {
     selectedPlanTextLine() {
       return sprintf(this.$options.i18n.selectedPlan, { selectedPlanText: this.selectedPlanText });
     },
-    isValid() {
-      if (this.isSetupForCompany) {
-        return (
-          !isEmpty(this.selectedPlan) &&
-          (!isEmpty(this.organizationName) || this.isGroupSelected) &&
-          this.numberOfUsers > 0 &&
-          this.numberOfUsers >= this.selectedGroupUsers
-        );
+    selectedGroupFullPath() {
+      return this.selectedGroupData?.fullPath;
+    },
+    shouldSkipQuery() {
+      return (
+        !this.selectedGroupFullPath || !this.hasSelectedPlan || this.shouldDisableNumberOfUsers
+      );
+    },
+    hasValidSeatInput() {
+      if (this.hasTooFewSeats) {
+        return false;
       }
-      return !isEmpty(this.selectedPlan) && this.numberOfUsers === 1;
+
+      return !this.exceedsMaximumSeatLimit;
+    },
+    numberOfUsersLabelDescription() {
+      if (this.shouldSkipQuery || this.hasError) {
+        return null;
+      }
+
+      const translation = this.billableData.enforceFreeUserCap
+        ? this.$options.i18n.numberOfUsersLabelDescriptionFreeUserCap
+        : this.$options.i18n.numberOfUsersLabelDescription;
+
+      return sprintf(translation, {
+        minimumNumberOfUsers: this.billableData.minimumSeats,
+      });
+    },
+    hasAtLeastOneUser() {
+      return this.numberOfUsers > 0;
+    },
+    hasSelectedPlan() {
+      return !isEmpty(this.selectedPlan);
+    },
+    hasOrganizationName() {
+      return !isEmpty(this.organizationName);
+    },
+    hasRequisitesForCompany() {
+      if (this.isSetupForCompany) {
+        return this.hasOrganizationName || this.isGroupSelected;
+      }
+      return true;
+    },
+    isSelectedUsersEqualOrGreaterThanGroupUsers() {
+      return this.numberOfUsers >= this.billableData.minimumSeats;
+    },
+    isValid() {
+      return (
+        this.hasSelectedPlan &&
+        this.hasAtLeastOneUser &&
+        this.isSelectedUsersEqualOrGreaterThanGroupUsers &&
+        this.hasRequisitesForCompany
+      );
     },
     isShowingGroupSelector() {
       return !this.isNewUser && this.groupData.length;
@@ -107,6 +202,44 @@ export default {
         ? this.$options.i18n.createNewGroupDescription
         : this.$options.i18n.selectedGroupDescription;
     },
+    shouldDisableNumberOfUsers() {
+      return this.isNewUser && !this.isSetupForCompany;
+    },
+    hasMaximumSeatLimit() {
+      return Boolean(this.maximumSeatLimit);
+    },
+    exceedsMaximumSeatLimit() {
+      return this.hasMaximumSeatLimit && this.numberOfUsers > this.maximumSeatLimit;
+    },
+    hasTooFewSeats() {
+      return this.numberOfUsers < this.billableData.minimumSeats;
+    },
+    numberOfSeatsInvalidFeedback() {
+      let message;
+      let seatLimit;
+
+      if (this.exceedsMaximumSeatLimit) {
+        message = this.$options.i18n.maximumSeatOverageMessage;
+        seatLimit = this.maximumSeatLimit;
+      } else {
+        message = this.$options.i18n.minimumSeatMessage;
+        seatLimit = this.billableData.minimumSeats;
+      }
+      return sprintf(message, { seatLimit });
+    },
+  },
+  watch: {
+    billableData: {
+      deep: true,
+      handler(data) {
+        this.updateNumberOfUsers(data.minimumSeats);
+      },
+    },
+    isSelectedGroupPresent(isSelectedGroupPresent) {
+      if (!isSelectedGroupPresent) {
+        this.billableData.minimumSeats = 1;
+      }
+    },
   },
   methods: {
     ...mapActions([
@@ -116,6 +249,29 @@ export default {
       'updateNumberOfUsers',
       'updateOrganizationName',
     ]),
+    handleError(error) {
+      this.hasError = true;
+      this.$emit(PurchaseEvent.ERROR, error);
+    },
+    resetError() {
+      this.$emit(PurchaseEvent.ERROR_RESET);
+      this.hasError = false;
+    },
+    trackStepTransition() {
+      this.track('click_button', {
+        label: 'update_plan_type',
+        property: this.selectedPlanDetails.code,
+      });
+      this.track('click_button', { label: 'update_group', property: this.selectedGroupId });
+      this.track('click_button', { label: 'update_seat_count', property: this.numberOfUsers });
+      this.track('click_button', { label: 'continue_billing' });
+    },
+    trackStepEdit() {
+      this.track('click_button', {
+        label: 'edit',
+        property: STEP_SUBSCRIPTION_DETAILS,
+      });
+    },
   },
   i18n: {
     stepTitle: s__('Checkout|Subscription details'),
@@ -128,33 +284,69 @@ export default {
     createNewGroupDescription: s__("Checkout|You'll create your new group after checkout"),
     organizationNameLabel: s__('Checkout|Name of company or organization using GitLab'),
     numberOfUsersLabel: s__('Checkout|Number of users'),
+    numberOfUsersLabelDescription: s__(
+      'Checkout|Must be %{minimumNumberOfUsers} (your seats in use) or more.',
+    ),
+    maximumSeatLimitMessage: s__(
+      'Checkout|The maximum amount of seats available to buy is %{maximumSeatLimit}. %{maxSeatLinkStart}Learn more.%{maxSeatLinkEnd}',
+    ),
+    numberOfUsersLabelDescriptionFreeUserCap: s__(
+      'Checkout|Must be %{minimumNumberOfUsers} (your seats in use, plus all over limit members) or more. To buy fewer seats, remove members from the group.',
+    ),
+    loadingText: s__('Checkout|Calculating your subscription...'),
     needMoreUsersLink: s__('Checkout|Need more users? Purchase GitLab for your %{company}.'),
     companyOrTeam: s__('Checkout|company or team'),
-    selectedPlan: s__('Checkout|%{selectedPlanText} plan'),
+    selectedPlan: s__('Checkout|%{selectedPlanText}'),
     group: s__('Checkout|Group'),
     users: s__('Checkout|Users'),
+    qsrOverageMessage: __(
+      'You are billed if you exceed this number. %{qsrOverageLinkStart}How does billing work?%{qsrOverageLinkEnd}',
+    ),
+    maximumSeatOverageMessage: s__('Checkout|You can only buy a maximum of %{seatLimit} seats.'),
+    minimumSeatMessage: s__('Checkout|You must buy a minimum of %{seatLimit} seat.'),
   },
-  stepId: STEPS[0].id,
+  stepId: STEP_SUBSCRIPTION_DETAILS,
+  qsrReconciliationLink: QSR_RECONCILIATION_PATH,
 };
 </script>
 <template>
   <step
+    v-if="isLoading"
+    :step-id="$options.stepId"
+    :title="$options.i18n.stepTitle"
+    :is-valid="false"
+  >
+    <template #body>
+      <div
+        data-testid="subscription-loading-container"
+        class="gl-h-200! gl-flex gl-flex-col gl-items-center gl-justify-center"
+      >
+        <gl-loading-icon v-if="true" size="lg" />
+        <span>{{ $options.i18n.loadingText }}</span>
+      </div>
+    </template>
+  </step>
+  <step
+    v-else
     :step-id="$options.stepId"
     :title="$options.i18n.stepTitle"
     :is-valid="isValid"
     :next-step-button-text="$options.i18n.nextStepButtonText"
+    @nextStep="trackStepTransition"
+    @stepEdit="trackStepEdit"
   >
     <template #body>
       <gl-form-group :label="$options.i18n.selectedPlanLabel" label-size="sm" class="mb-3">
         <gl-form-select
           v-model="selectedPlanModel"
-          v-autofocusonshow
+          v-auto-focus-on-show
           :options="availablePlans"
-          data-qa-selector="plan_name"
+          data-testid="plan-name"
         />
       </gl-form-group>
       <gl-form-group
         v-if="isShowingGroupSelector"
+        data-testid="group-select-form-group"
         :label="$options.i18n.selectedGroupLabel"
         :description="groupSelectDescription"
         label-size="sm"
@@ -164,7 +356,7 @@ export default {
           ref="group-select"
           v-model="selectedGroupModel"
           :options="groupOptionsWithDefault"
-          data-qa-selector="group_name"
+          data-testid="group-name"
         />
       </gl-form-group>
       <gl-form-group
@@ -175,21 +367,44 @@ export default {
       >
         <gl-form-input ref="organization-name" v-model="organizationNameModel" type="text" />
       </gl-form-group>
-      <div class="combined d-flex">
-        <gl-form-group :label="$options.i18n.numberOfUsersLabel" label-size="sm" class="number">
+      <div class="combined gl-flex">
+        <gl-form-group
+          data-testid="number-of-users-field"
+          :label="$options.i18n.numberOfUsersLabel"
+          label-size="sm"
+          class="gl-mb-5"
+          :label-description="numberOfUsersLabelDescription"
+          :invalid-feedback="numberOfSeatsInvalidFeedback"
+        >
+          <template v-if="hasMaximumSeatLimit" #label-description>
+            <div class="gl-mb-3">
+              <gl-sprintf :message="$options.i18n.maximumSeatLimitMessage" class="">
+                <template #maximumSeatLimit>{{ maximumSeatLimit }}</template>
+                <template #maxSeatLink="{ content }">
+                  <gl-link href="" target="_blank">{{ content }}</gl-link>
+                </template>
+              </gl-sprintf>
+            </div>
+          </template>
+
           <gl-form-input
             ref="number-of-users"
             v-model.number="numberOfUsersModel"
+            class="number"
             type="number"
-            :min="selectedGroupUsers"
-            :disabled="!isSetupForCompany"
-            data-qa-selector="number_of_users"
+            :min="billableData.minimumSeats"
+            :disabled="shouldDisableNumberOfUsers"
+            :state="hasValidSeatInput"
+            data-testid="number-of-users"
           />
+          <template #invalid-feedback>
+            {{ numberOfSeatsInvalidFeedback }}
+          </template>
         </gl-form-group>
         <gl-form-group
-          v-if="!isSetupForCompany"
+          v-if="shouldDisableNumberOfUsers"
           ref="company-link"
-          class="label ml-3 align-self-end"
+          class="label ml-3 align-self-end gl-mb-0"
         >
           <gl-sprintf :message="$options.i18n.needMoreUsersLink">
             <template #company>
@@ -198,11 +413,24 @@ export default {
           </gl-sprintf>
         </gl-form-group>
       </div>
+      <gl-alert
+        v-if="!hasMaximumSeatLimit"
+        class="gl-mb-5"
+        :dismissible="false"
+        variant="info"
+        data-testid="qsr-overage-message"
+      >
+        <gl-sprintf :message="$options.i18n.qsrOverageMessage">
+          <template #qsrOverageLink="{ content }">
+            <gl-link :href="$options.qsrReconciliationLink" target="_blank">{{ content }}</gl-link>
+          </template>
+        </gl-sprintf>
+      </gl-alert>
     </template>
     <template #summary>
-      <strong ref="summary-line-1">
+      <span ref="summary-line-1" class="gl-font-bold">
         {{ selectedPlanTextLine }}
-      </strong>
+      </span>
       <div v-if="isSetupForCompany" ref="summary-line-2">
         {{ $options.i18n.group }}: {{ organizationName || selectedGroupName }}
       </div>

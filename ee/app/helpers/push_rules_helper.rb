@@ -11,11 +11,24 @@ module PushRulesHelper
     push_rule_update_description(message, push_rule, :reject_unsigned_commits)
   end
 
+  def reject_non_dco_commits_description(push_rule)
+    message = safe_format(s_("ProjectSettings|Only commits that include a %{code_block_start}Signed-off-by:%{code_block_end} element can be pushed to this repository."), tag_pair(tag.code, :code_block_start, :code_block_end))
+
+    push_rule_update_description(message, push_rule, :reject_non_dco_commits)
+  end
+
   def commit_committer_check_description(push_rule)
     message = s_("ProjectSettings|Users can only push commits to this repository "\
-                 "that were committed with one of their own verified emails.")
+                 "if the committer email is one of their own verified emails.")
 
     push_rule_update_description(message, push_rule, :commit_committer_check)
+  end
+
+  def commit_committer_name_check_description(push_rule)
+    message = s_("ProjectSettings|Users can only push commits to this repository "\
+      "if the commit author name is consistent with their GitLab account name.")
+
+    push_rule_update_description(message, push_rule, :commit_committer_name_check)
   end
 
   private
@@ -35,10 +48,12 @@ module PushRulesHelper
                       s_("ProjectSettings|This setting is applied on the server level but has been overridden for this project.")
                     end
 
-        messages << s_("ProjectSettings|Contact an admin to change this setting.") unless current_user.admin?
+        unless current_user.can_admin_all_resources?
+          messages << s_("ProjectSettings|Contact an admin to change this setting.")
+        end
       end
     end
 
-    messages.join(' ')
+    messages.join(' ').html_safe
   end
 end

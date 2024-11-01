@@ -1,40 +1,44 @@
 .labels-select-wrapper.is-embedded {
   .labels-select-dropdown-button {
-    @include gl-bg-white;
-    @include gl-font-regular;
-    @include gl-font-base;
-    @include gl-line-height-normal;
-    @include gl-py-3;
-    @include gl-px-4;
-    @include gl-h-auto;
-    @include gl-text-left;
-    @include gl-border-none;
-    @include gl-inset-border-1-gray-200;
-    @include gl-rounded-base;
-    @include gl-white-space-nowrap;
+    background-color: $white;
+    font-family: $gl-regular-font;
+    font-size: $gl-font-size;
+    line-height: $gl-line-height-16;
+    padding-top: $gl-spacing-scale-3;
+    padding-bottom: $gl-spacing-scale-3;
+    padding-left: $gl-spacing-scale-4;
+    padding-right: $gl-spacing-scale-4;
+    height: auto;
+    text-align: left;
+    border-style: none;
+    @apply gl-shadow-inner-1-gray-200;
+    border-radius: $gl-border-radius-base;
+    white-space: nowrap;
 
+    // stylelint-disable-next-line gitlab/no-gl-class
     .gl-button-text {
-      @include gl-text-gray-500;
-      @include gl-display-flex;
-      @include gl-justify-content-space-between;
-      @include gl-w-full;
+      color: $gray-500;
+      display: flex;
+      justify-content: space-between;
+      width: 100%;
     }
 
+    // stylelint-disable-next-line gitlab/no-gl-class
     .gl-icon {
-      @include gl-m-0;
+      margin: 0;
     }
   }
 
-  .labels-select-dropdown-contents {
-    @include gl-left-0;
-    @include gl-shadow-x0-y2-b4-s0;
+  .labels-select-wrapper.is-embedded {
+    left: 0;
+    @apply gl-shadow-x0-y2-b4-s0;
 
     width: 300px !important;
     min-height: none;
     max-height: none;
 
     a:not(.btn) {
-      @include gl-reset-color;
+     color: inherit;
     }
   }
 
@@ -44,6 +48,6 @@
   }
 
   .dropdown-footer .list-unstyled {
-    @include gl-m-0;
+    margin: 0;
   }
 }

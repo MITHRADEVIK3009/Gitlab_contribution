@@ -9,21 +9,18 @@ import {
   GlPagination,
   GlSkeletonLoader,
   GlTable,
-  GlTooltipDirective,
 } from '@gitlab/ui';
+import { kebabCase } from 'lodash';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
+import { STATUS_OPEN, WORKSPACE_GROUP, WORKSPACE_PROJECT } from '~/issues/constants';
 import { isScopedLabel } from '~/lib/utils/common_utils';
 import { __, n__, sprintf } from '~/locale';
-import { Namespace } from '../constants';
+import { DEFAULT_PAGE_SIZE } from '~/vue_shared/issuable/list/constants';
+import WorkItemTypeIcon from '~/work_items/components/work_item_type_icon.vue';
 import iterationIssuesQuery from '../queries/iteration_issues.query.graphql';
 import iterationIssuesWithLabelFilterQuery from '../queries/iteration_issues_with_label_filter.query.graphql';
 
 const skeletonLoaderLimit = 5;
-
-const states = {
-  opened: 'opened',
-  closed: 'closed',
-};
 
 export default {
   skeletonLoaderLimit,
@@ -31,19 +28,25 @@ export default {
     {
       key: 'title',
       label: __('Title'),
-      class: 'gl-bg-transparent! gl-border-b-1',
+      class: '!gl-bg-transparent gl-border-b-1',
     },
     {
-      key: 'status',
-      label: __('Status'),
-      class: 'gl-bg-transparent! gl-text-truncate',
-      thClass: 'gl-w-eighth',
+      key: 'weight',
+      label: __('Weight'),
+      class: '!gl-bg-transparent',
+      thClass: 'gl-w-12',
     },
     {
       key: 'assignees',
       label: __('Assignees'),
-      class: 'gl-bg-transparent! gl-text-right',
-      thClass: 'gl-w-eighth',
+      class: '!gl-bg-transparent',
+      thClass: 'gl-w-1/4 xl:gl-w-1/5',
+    },
+    {
+      key: 'status',
+      label: __('Status'),
+      class: '!gl-bg-transparent gl-truncate',
+      thClass: 'gl-w-1/8 sm:max-xl:gl-w-1/6',
     },
   ],
   components: {
@@ -56,9 +59,7 @@ export default {
     GlPagination,
     GlSkeletonLoader,
     GlTable,
-  },
-  directives: {
-    GlTooltip: GlTooltipDirective,
+    WorkItemTypeIcon,
   },
   apollo: {
     issues: {
@@ -75,6 +76,7 @@ export default {
           ...issue,
           labels: issue?.labels?.nodes || [],
           assignees: issue?.assignees?.nodes || [],
+          weight: issue?.weight || null,
         }));
 
         return {
@@ -116,8 +118,8 @@ export default {
     namespaceType: {
       type: String,
       required: false,
-      default: Namespace.Group,
-      validator: (value) => Object.values(Namespace).includes(value),
+      default: WORKSPACE_GROUP,
+      validator: (value) => [WORKSPACE_GROUP, WORKSPACE_PROJECT].includes(value),
     },
   },
   data() {
@@ -145,8 +147,7 @@ export default {
     },
     pageSize() {
       const labelGroupingPageSize = 5;
-      const normalPageSize = 20;
-      return this.label.title ? labelGroupingPageSize : normalPageSize;
+      return this.label.title ? labelGroupingPageSize : DEFAULT_PAGE_SIZE;
     },
     shouldShowTable() {
       return this.isExpanded && !this.$apollo.queries.issues.loading;
@@ -155,7 +156,7 @@ export default {
       const vars = {
         fullPath: this.fullPath,
         id: getIdFromGraphQLId(this.iterationId),
-        isGroup: this.namespaceType === Namespace.Group,
+        isGroup: this.namespaceType === WORKSPACE_GROUP,
         labelName: this.label.title,
       };
 
@@ -175,10 +176,13 @@ export default {
     nextPage() {
       return Number(this.issues.pageInfo.hasNextPage);
     },
-    sectionName() {
+    heading() {
       return this.label.title
         ? sprintf(__('Issues with label %{label}'), { label: this.label.title })
-        : __('Issues');
+        : __('All issues');
+    },
+    headingId() {
+      return kebabCase(this.heading);
     },
     badgeAriaLabel() {
       return n__('%d issue', '%d issues', this.issues.count);
@@ -188,16 +192,11 @@ export default {
     },
   },
   methods: {
-    tooltipText(assignee) {
-      return sprintf(__('Assigned to %{assigneeName}'), {
-        assigneeName: assignee.name,
-      });
-    },
     issueState(state, assigneeCount) {
-      if (state === states.opened && assigneeCount === 0) {
-        return __('Open');
+      if (state === STATUS_OPEN && assigneeCount === 0) {
+        return __('Not started');
       }
-      if (state === states.opened && assigneeCount > 0) {
+      if (state === STATUS_OPEN && assigneeCount > 0) {
         return __('In progress');
       }
       return __('Closed');
@@ -228,12 +227,14 @@ export default {
 </script>
 
 <template>
-  <section :aria-label="sectionName">
+  <section :aria-labelledby="headingId">
+    <h4 :id="headingId" class="gl-sr-only">{{ heading }}</h4>
+
     <gl-alert v-if="error" variant="danger" @dismiss="error = ''">
       {{ error }}
     </gl-alert>
 
-    <div v-if="label.title" class="gl-display-flex gl-align-items-center gl-mb-2">
+    <div v-if="label.title" class="gl-mb-2 gl-flex gl-items-center">
       <gl-button
         category="tertiary"
         :icon="accordionIcon"
@@ -250,7 +251,7 @@ export default {
         :title="label.title"
         @close="$emit('removeLabel', label.id)"
       />
-      <gl-badge class="gl-ml-2" size="sm" variant="muted" :aria-label="badgeAriaLabel">
+      <gl-badge class="gl-ml-2" variant="muted" :aria-label="badgeAriaLabel">
         {{ issues.count }}
       </gl-badge>
     </div>
@@ -265,31 +266,32 @@ export default {
       :items="issues.list"
       :fields="$options.fields"
       :empty-text="__('No issues found')"
-      :show-empty="true"
       fixed
+      show-empty
       stacked="sm"
       :tbody-tr-class="tbodyTrClass"
-      data-qa-selector="iteration_issues_container"
+      data-testid="iteration-issues-container"
     >
-      <template #cell(title)="{ item: { iid, labels, title, webUrl } }">
-        <div class="gl-text-truncate">
+      <template #cell(title)="{ item: { iid, labels, title, webUrl, type } }">
+        <div>
+          <work-item-type-icon :work-item-type="type" show-tooltip-on-hover />
           <gl-link
-            class="gl-text-gray-900 gl-font-weight-bold"
+            class="gl-font-bold gl-text-gray-900"
             :href="webUrl"
             :title="title"
-            data-qa-selector="iteration_issue_link"
+            data-testid="iteration-issue-link"
             :data-qa-issue-title="title"
             >{{ title }}
           </gl-link>
         </div>
         <!-- TODO: add references.relative (project name) -->
         <!-- Depends on https://gitlab.com/gitlab-org/gitlab/-/issues/222763 -->
-        <div class="gl-text-secondary">#{{ iid }}</div>
+        <div class="gl-mt-2 gl-text-subtle">#{{ iid }}</div>
         <div role="group" :aria-label="__('Labels')">
           <gl-label
             v-for="l in labels"
             :key="l.id"
-            class="gl-mt-2 gl-mr-2"
+            class="gl-mr-2 gl-mt-2"
             :background-color="l.color"
             :description="l.description"
             :scoped="shouldShowScopedLabel(l)"
@@ -299,20 +301,23 @@ export default {
         </div>
       </template>
 
-      <template #cell(status)="{ item: { state, assignees = [] } }">
-        <span class="gl-w-6 gl-flex-shrink-0">{{ issueState(state, assignees.length) }}</span>
-      </template>
-
       <template #cell(assignees)="{ item: { assignees } }">
-        <span class="assignee-icon gl-w-6">
-          <span
+        <div class="gl-flex gl-flex-col gl-items-end gl-gap-3 sm:gl-items-start">
+          <div
             v-for="assignee in assignees"
             :key="assignee.username"
-            v-gl-tooltip="tooltipText(assignee)"
+            class="gl-flex gl-items-center gl-gap-3"
           >
             <gl-avatar :src="assignee.avatarUrl" :size="24" />
-          </span>
-        </span>
+            <div>
+              {{ assignee.name }}
+            </div>
+          </div>
+        </div>
+      </template>
+
+      <template #cell(status)="{ item: { state, assignees = [] } }">
+        {{ issueState(state, assignees.length) }}
       </template>
     </gl-table>
     <div v-show="isExpanded" class="gl-mt-3">

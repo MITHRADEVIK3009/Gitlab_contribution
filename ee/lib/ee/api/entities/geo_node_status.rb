@@ -21,7 +21,6 @@ module EE
 
         # Aliased from :project_count
         expose :repositories_count
-        expose :wikis_count
 
         expose :replication_slots_count
         expose :replication_slots_used_count
@@ -35,13 +34,7 @@ module EE
 
         expose :db_replication_lag_seconds
 
-        expose :attachments_replication_enabled
-        expose :job_artifacts_replication_enabled
         expose :container_repositories_replication_enabled
-        expose :design_repositories_replication_enabled
-        expose :repositories_replication_enabled
-
-        expose :repository_verification_enabled
 
         expose :replication_slots_max_retained_wal_bytes
 

@@ -4,6 +4,8 @@ module Gitlab
   module Geo
     module Replication
       class BlobDownloader
+        include EE::GeoHelper # rubocop: disable Cop/InjectEnterpriseEditionModule
+
         TEMP_PREFIX = 'tmp_'
         DOWNLOAD_TIMEOUT = {
           connect: 60,
@@ -84,6 +86,11 @@ module Gitlab
             return failure_result(reason: 'Skipping transfer as there is no Primary node to download from')
           end
 
+          predownload_error_message = replicator.predownload_validation_failure
+          if predownload_error_message.present?
+            return failure_result(reason: "Skipping transfer due to validation error: #{predownload_error_message}")
+          end
+
           if file_storage?
             if File.directory?(absolute_path)
               return failure_result(reason: 'Skipping transfer as destination exist and is a directory')
@@ -100,6 +107,11 @@ module Gitlab
             unless object_store_enabled?
               return failure_result(reason: "Skipping transfer as this secondary node is not configured to store #{replicator.replicable_name} on Object Storage")
             end
+          end
+
+          # Optimization
+          if replicator.ok_to_skip_download?
+            return Result.new(success: true, bytes_downloaded: 0, extra_details: { skipped: true })
           end
 
           nil
@@ -162,7 +174,7 @@ module Gitlab
 
           # Check for failures
           unless response.status.success?
-            return failure_result(primary_missing_file: primary_missing_file?(response), reason: "Non-success HTTP response status code #{response.status.code}", extra_details: { status_code: response.status.code, reason: response.status.reason, url: url })
+            return non_success_response_result(response, url)
           end
 
           # Stream to temporary file on disk
@@ -229,13 +241,34 @@ module Gitlab
           # types of artifacts are not checksummed at all at the moment.
           return false if primary_checksum.blank?
 
-          return false unless Feature.enabled?(:geo_file_transfer_validation, default_enabled: true)
-
           primary_checksum != actual_checksum(file_path)
         end
 
         def actual_checksum(file_path)
-          @actual_checksum = Digest::SHA256.file(file_path).hexdigest
+          @actual_checksum = if file_storage?
+                               Digest::SHA256.file(file_path).hexdigest
+                             elsif Feature.enabled?(:geo_object_storage_verification)
+                               format_file_size_for_checksum(File.size(file_path).to_s)
+                             end
+        end
+
+        def non_success_response_result(response, url)
+          primary_missing_file = primary_missing_file?(response)
+          reason = if primary_missing_file
+                     "The file is missing on the Geo primary site"
+                   else
+                     "Non-success HTTP response status code #{response.status.code}"
+                   end
+
+          failure_result(
+            primary_missing_file: primary_missing_file,
+            reason: reason,
+            extra_details: {
+              status_code: response.status.code,
+              reason: response.status.reason,
+              url: url
+            }
+          )
         end
       end
     end

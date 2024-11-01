@@ -2,13 +2,13 @@
 
 require 'spec_helper'
 
-RSpec.describe 'epic boards', :js do
+RSpec.describe 'epic boards', :sidekiq_inline, :js, feature_category: :portfolio_management do
   include DragTo
   include MobileHelpers
 
   let_it_be(:user) { create(:user) }
   let_it_be(:group) { create(:group, :public) }
-
+  let_it_be(:project) { create(:project, group: group) }
   let_it_be(:epic_board) { create(:epic_board, group: group) }
   let_it_be(:label) { create(:group_label, group: group, name: 'Label1') }
   let_it_be(:label2) { create(:group_label, group: group, name: 'Label2') }
@@ -16,12 +16,16 @@ RSpec.describe 'epic boards', :js do
   let_it_be(:backlog_list) { create(:epic_list, epic_board: epic_board, list_type: :backlog) }
   let_it_be(:closed_list) { create(:epic_list, epic_board: epic_board, list_type: :closed) }
 
+  let_it_be(:issue_with_weight) { create(:issue, project: project, weight: 2) }
+
   let_it_be(:epic1) { create(:epic, group: group, labels: [label], author: user, title: 'Epic1') }
   let_it_be(:epic2) { create(:epic, group: group, title: 'Epic2') }
   let_it_be(:epic3) { create(:epic, group: group, labels: [label2], title: 'Epic3') }
 
-  let(:edit_board) { find('.btn', text: 'Edit board') }
-  let(:view_scope) { find('.btn', text: 'View scope') }
+  let!(:epic_issue) { create(:epic_issue, epic: epic3, issue: issue_with_weight) }
+
+  let(:edit_board) { find_by_testid('boards-config-button') }
+  let(:view_scope) { find_by_testid('boards-config-button') }
 
   context 'display epics in board' do
     before do
@@ -70,12 +74,12 @@ RSpec.describe 'epic boards', :js do
     end
 
     it 'creates new column for label containing labeled epic' do
-      click_button 'Create list'
+      click_button 'New list'
       wait_for_all_requests
 
       click_button 'Select a label'
 
-      page.within(".dropdown-menu") do
+      within_testid('board-add-new-column') do
         find('label', text: label2.title).click
       end
 
@@ -84,7 +88,7 @@ RSpec.describe 'epic boards', :js do
       wait_for_all_requests
 
       expect(page).to have_selector('.board', text: label2.title)
-      expect(find('.board:nth-child(3) .board-card')).to have_content(epic3.title)
+      expect(find('[data-testid="board-list"]:nth-child(3) .board-card')).to have_content(epic3.title)
     end
 
     it 'moves to the bottom of another list' do
@@ -112,6 +116,85 @@ RSpec.describe 'epic boards', :js do
       end
     end
 
+    context 'Moving epics' do
+      before do
+        visit_epic_boards_page
+      end
+
+      it 'moving updates epics count and weight of both lists', :aggregate_failures do
+        expect(find_board_list(1)).to have_content(epic3.title)
+
+        page.within(find_board_list(1)) do
+          within_testid('board-list-header') do
+            expect(find_by_testid('item-count')).to have_content('2')
+            expect(find_by_testid('weight')).to have_content(issue_with_weight.weight)
+          end
+        end
+
+        page.within(find_board_list(2)) do
+          within_testid('board-list-header') do
+            expect(find_by_testid('item-count')).to have_content('1')
+            expect(find_by_testid('weight')).to have_content('0')
+          end
+        end
+
+        drag(list_from_index: 0, list_to_index: 1, to_index: 0)
+        wait_for_all_requests
+
+        expect(find_board_list(1)).not_to have_content(epic3.title)
+
+        page.within(find_board_list(2)) do
+          within_testid('board-list-header') do
+            expect(find_by_testid('item-count')).to have_content('2')
+            expect(find_by_testid('weight')).to have_content(issue_with_weight.weight)
+          end
+        end
+
+        page.within(find_board_list(1)) do
+          within_testid('board-list-header') do
+            expect(find_by_testid('item-count')).to have_content('1')
+            expect(find_by_testid('weight')).to have_content('0')
+          end
+        end
+      end
+    end
+
+    context 'ordering in list using move to position' do
+      let_it_be(:epic4) { create(:epic, group: group, title: 'Epic4') }
+      let(:move_to_position) { find_by_testid('board-move-to-position') }
+
+      before do
+        visit_epic_boards_page
+        wait_for_requests
+      end
+
+      it 'moves to end of list' do
+        page.within(find('[data-testid="board-list"]:nth-child(1)')) do
+          expect(all('.board-card').first).to have_content(epic4.title)
+
+          first('.board-card').hover
+          move_to_position.click
+
+          click_button 'Move to end of list'
+
+          expect(all('.board-card').last).to have_content(epic4.title)
+        end
+      end
+
+      it 'moves to start of list' do
+        page.within(find('[data-testid="board-list"]:nth-child(1)')) do
+          expect(all('.board-card').last).to have_content(epic2.title)
+
+          all('.board-card').last.hover
+          move_to_position.click
+
+          click_button 'Move to start of list'
+
+          expect(all('.board-card').first).to have_content(epic2.title)
+        end
+      end
+    end
+
     context 'lists' do
       let_it_be(:label_list2) { create(:epic_list, epic_board: epic_board, label: label2, position: 1) }
 
@@ -136,7 +219,7 @@ RSpec.describe 'epic boards', :js do
       end
 
       it 'dragging does not duplicate list' do
-        selector = '.board:not(.is-ghost) .board-header'
+        selector = '[data-testid="board-list"]:not(.is-ghost) .board-header'
         expect(page).to have_selector(selector, text: label.title, count: 1)
 
         drag(list_from_index: 2, list_to_index: 1, selector: '.board-header', perform_drop: false)
@@ -145,15 +228,22 @@ RSpec.describe 'epic boards', :js do
       end
 
       it 'allows user to delete list from list settings sidebar' do
-        expect(page).to have_content(label.name)
+        selector = '[data-testid="board-list-header"]'
+        expect(page).to have_selector(selector, text: label.title, count: 1)
 
-        page.within(find('.board:nth-child(2)')) do
-          click_button 'List settings'
+        page.within(find('[data-testid="board-list"]:nth-child(2)')) do
+          click_button 'Edit list settings'
         end
 
-        accept_confirm { click_button 'Remove list' }
+        page.within('.gl-drawer-sidebar') do
+          click_button('Remove list', match: :first)
+        end
 
-        expect(page).not_to have_content(label.name)
+        page.within('.modal-dialog') do
+          click_button('Remove list')
+        end
+
+        expect(page).not_to have_selector(selector, text: label.title)
       end
     end
   end
@@ -207,7 +297,7 @@ RSpec.describe 'epic boards', :js do
 
       page.within('.modal') do
         aggregate_failures do
-          expect(find('.modal-header')).to have_content('Board scope')
+          expect(find('.modal-header')).to have_content('Board configuration')
           expect(page).not_to have_content('Board name')
           expect(page).not_to have_link('Edit')
           expect(page).not_to have_button('Edit')
@@ -218,8 +308,8 @@ RSpec.describe 'epic boards', :js do
     end
 
     it 'does not show Remove list in list settings sidebar' do
-      page.within(find('.board:nth-child(2)')) do
-        click_button 'List settings'
+      page.within(find('[data-testid="board-list"]:nth-child(2)')) do
+        click_button 'Edit list settings'
       end
 
       expect(page).not_to have_button('Remove list')
@@ -239,7 +329,7 @@ RSpec.describe 'epic boards', :js do
     end
 
     it 'can select a Label in order to filter the board by not equals' do
-      page.within('[data-testid="epic-filtered-search"]') do
+      within_testid('epic-filtered-search') do
         click_link 'Label'
         click_link '!='
         click_link label.title
@@ -256,7 +346,7 @@ RSpec.describe 'epic boards', :js do
     end
 
     it 'can select a Label in order to filter the board by equals' do
-      page.within('[data-testid="epic-filtered-search"]') do
+      within_testid('epic-filtered-search') do
         click_link 'Label'
         click_token_equals
         click_link label.title
@@ -273,7 +363,7 @@ RSpec.describe 'epic boards', :js do
     end
 
     it 'can select an Author in order to filter the board by equals' do
-      page.within('[data-testid="epic-filtered-search"]') do
+      within_testid('epic-filtered-search') do
         click_link 'Author'
         click_token_equals
         click_link user.name
@@ -290,7 +380,7 @@ RSpec.describe 'epic boards', :js do
     end
 
     it 'can select an Author in order to filter the board by not equals' do
-      page.within('[data-testid="epic-filtered-search"]') do
+      within_testid('epic-filtered-search') do
         click_link 'Author'
         click_link '!='
         click_link user.name
@@ -308,17 +398,36 @@ RSpec.describe 'epic boards', :js do
 
     it 'can search for an epic in the search bar' do
       fill_in 'Search', with: 'Epic 1'
-
-      page.within('[data-testid="epic-filtered-search"]') do
-        find('input').native.send_keys(:return)
-      end
-
-      wait_for_requests
+      send_keys :enter, :enter
 
       expect(list_header(label_list)).to have_content('1')
       expect(page).to have_content('Epic1')
       expect(page).not_to have_content('Epic2')
       expect(page).not_to have_content('Epic3')
+    end
+  end
+
+  context "when user is navigating via keyboard" do
+    before do
+      stub_feature_flags(epics_list_drawer: false)
+      stub_licensed_features(epics: true)
+      group.add_guest(user)
+      sign_in(user)
+      visit_epic_boards_page
+    end
+
+    it 'allows user to traverse cards forward and backward across board columns' do
+      click_button 'Epic3'
+
+      expect(page).to have_selector('button.board-card-button[data-col-index="0"]', focused: true)
+
+      send_keys :right
+
+      expect(page).to have_selector('button.board-card-button[data-col-index="1"]', focused: true)
+
+      send_keys :left
+
+      expect(page).to have_selector('button.board-card-button[data-col-index="0"]', focused: true)
     end
   end
 
@@ -328,20 +437,22 @@ RSpec.describe 'epic boards', :js do
   end
 
   def list_header(list)
-    find(".board[data-id='gid://gitlab/Boards::EpicList/#{list.id}'] .board-header")
+    find("[data-list-id='gid://gitlab/Boards::EpicList/#{list.id}'] .board-header")
   end
 
   def drag(selector: '.board-list', list_from_index: 0, from_index: 0, to_index: 0, list_to_index: 0, perform_drop: true)
     # ensure there is enough horizontal space for four lists
     resize_window(2000, 800)
 
-    drag_to(selector: selector,
-            scrollable: '#board-app',
-            list_from_index: list_from_index,
-            from_index: from_index,
-            to_index: to_index,
-            list_to_index: list_to_index,
-            perform_drop: perform_drop)
+    drag_to(
+      selector: selector,
+      scrollable: '#board-app',
+      list_from_index: list_from_index,
+      from_index: from_index,
+      to_index: to_index,
+      list_to_index: list_to_index,
+      perform_drop: perform_drop
+    )
   end
 
   def click_value(filter, value)
@@ -351,14 +462,14 @@ RSpec.describe 'epic boards', :js do
       if value.is_a?(Array)
         value.each { |value| click_link value }
       else
-        click_link value
+        click_on value
       end
     end
   end
 
   def click_on_create_new_board
-    page.within '.js-boards-selector' do
-      find('.dropdown-menu-toggle').click
+    within_testid('boards-selector') do
+      find_by_testid('boards-dropdown').click
       wait_for_requests
 
       click_button 'Create new board'
@@ -382,8 +493,6 @@ RSpec.describe 'epic boards', :js do
     click_button 'Create board'
 
     wait_for_requests
-
-    expect(page).not_to have_selector('.board-list-loading')
   end
 
   def update_board_scope(filter, value)
@@ -396,8 +505,6 @@ RSpec.describe 'epic boards', :js do
     click_button 'Save changes'
 
     wait_for_requests
-
-    expect(page).not_to have_selector('.board-list-loading')
   end
 
   def update_board_label(label_title)
@@ -411,6 +518,6 @@ RSpec.describe 'epic boards', :js do
   end
 
   def find_board_list(board_number)
-    find(".board:nth-child(#{board_number})")
+    find("[data-testid='board-list']:nth-child(#{board_number})")
   end
 end

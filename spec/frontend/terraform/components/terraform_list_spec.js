@@ -1,6 +1,8 @@
-import { GlAlert, GlBadge, GlKeysetPagination, GlLoadingIcon, GlTab } from '@gitlab/ui';
-import { createLocalVue, shallowMount } from '@vue/test-utils';
+import { GlAlert, GlKeysetPagination, GlLoadingIcon } from '@gitlab/ui';
+import { shallowMount } from '@vue/test-utils';
+import Vue from 'vue';
 import VueApollo from 'vue-apollo';
+import CrudComponent from '~/vue_shared/components/crud_component.vue';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import EmptyState from '~/terraform/components/empty_state.vue';
@@ -8,14 +10,16 @@ import StatesTable from '~/terraform/components/states_table.vue';
 import TerraformList from '~/terraform/components/terraform_list.vue';
 import getStatesQuery from '~/terraform/graphql/queries/get_states.query.graphql';
 
-const localVue = createLocalVue();
-localVue.use(VueApollo);
+Vue.use(VueApollo);
 
 describe('TerraformList', () => {
   let wrapper;
 
   const propsData = {
     emptyStateImage: '/path/to/image',
+  };
+
+  const provide = {
     projectPath: 'path/to/project',
   };
 
@@ -23,6 +27,7 @@ describe('TerraformList', () => {
     const apolloQueryResponse = {
       data: {
         project: {
+          id: '1',
           terraformStates,
         },
       },
@@ -44,25 +49,19 @@ describe('TerraformList', () => {
     const apolloProvider = createMockApollo([[getStatesQuery, statsQueryResponse]], mockResolvers);
 
     wrapper = shallowMount(TerraformList, {
-      localVue,
       apolloProvider,
       propsData,
+      provide,
       stubs: {
-        GlTab,
+        CrudComponent,
       },
     });
   };
 
-  const findBadge = () => wrapper.find(GlBadge);
-  const findEmptyState = () => wrapper.find(EmptyState);
-  const findPaginationButtons = () => wrapper.find(GlKeysetPagination);
-  const findStatesTable = () => wrapper.find(StatesTable);
-  const findTab = () => wrapper.find(GlTab);
-
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
+  const findEmptyState = () => wrapper.findComponent(EmptyState);
+  const findPaginationButtons = () => wrapper.findComponent(GlKeysetPagination);
+  const findStatesTable = () => wrapper.findComponent(StatesTable);
+  const findCrudComponent = () => wrapper.findComponent(CrudComponent);
 
   describe('when the terraform query has succeeded', () => {
     describe('when there is a list of terraform states', () => {
@@ -99,6 +98,7 @@ describe('TerraformList', () => {
             nodes: states,
             count: states.length,
             pageInfo: {
+              __typename: 'PageInfo',
               hasNextPage: true,
               hasPreviousPage: false,
               startCursor: 'prev',
@@ -110,9 +110,9 @@ describe('TerraformList', () => {
         return waitForPromises();
       });
 
-      it('displays a states tab and count', () => {
-        expect(findTab().text()).toContain('States');
-        expect(findBadge().text()).toBe('2');
+      it('displays a terraform states card and count', () => {
+        expect(findCrudComponent().props('title')).toBe('Terraform states');
+        expect(findCrudComponent().props('count')).toBe(2);
       });
 
       it('renders the states table and pagination buttons', () => {
@@ -158,9 +158,9 @@ describe('TerraformList', () => {
         return waitForPromises();
       });
 
-      it('displays a states tab with no count', () => {
-        expect(findTab().text()).toContain('States');
-        expect(findBadge().exists()).toBe(false);
+      it('displays a terraform states card with no count', () => {
+        expect(findCrudComponent().props('title')).toBe('Terraform states');
+        expect(findCrudComponent().props('count')).toBe(0);
       });
 
       it('renders the empty state', () => {
@@ -177,7 +177,7 @@ describe('TerraformList', () => {
     });
 
     it('displays an alert message', () => {
-      expect(wrapper.find(GlAlert).exists()).toBe(true);
+      expect(wrapper.findComponent(GlAlert).exists()).toBe(true);
     });
   });
 
@@ -190,7 +190,7 @@ describe('TerraformList', () => {
     });
 
     it('displays a loading icon', () => {
-      expect(wrapper.find(GlLoadingIcon).exists()).toBe(true);
+      expect(wrapper.findComponent(GlLoadingIcon).exists()).toBe(true);
     });
   });
 });

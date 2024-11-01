@@ -3,8 +3,6 @@
 require 'spec_helper'
 
 RSpec.describe EE::Projects::Security::ConfigurationHelper do
-  include ActionView::Helpers::UrlHelper
-
   let_it_be(:project) { create(:project) }
 
   let(:current_user) { create(:user) }
@@ -25,6 +23,6 @@ RSpec.describe EE::Projects::Security::ConfigurationHelper do
   context 'when user can not access discover security' do
     let(:can_access_discover_security) { false }
 
-    it { is_expected.to eq('https://about.gitlab.com/pricing/') }
+    it { is_expected.to eq("#{ApplicationHelper.promo_url}/pricing/") }
   end
 end

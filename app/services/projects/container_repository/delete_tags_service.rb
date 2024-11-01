@@ -8,12 +8,12 @@ module Projects
       def execute(container_repository)
         @container_repository = container_repository
 
-        unless params[:container_expiration_policy]
+        unless container_expiration_policy?
           return error('access denied') unless can?(current_user, :destroy_container_image, project)
         end
 
         @tag_names = params[:tags]
-        return error('not tags specified') if @tag_names.blank?
+        return error('no tags specified') if @tag_names.blank?
 
         delete_tags
       end
@@ -21,8 +21,9 @@ module Projects
       private
 
       def delete_tags
-        delete_service.execute
-                      .tap(&method(:log_response))
+        delete_service
+          .execute
+          .tap { |response| log_response(response) }
       end
 
       def delete_service
@@ -48,6 +49,12 @@ module Projects
           log_error(log_data)
         end
       end
+
+      def container_expiration_policy?
+        params[:container_expiration_policy].present?
+      end
     end
   end
 end
+
+Projects::ContainerRepository::DeleteTagsService.prepend_mod_with('Projects::ContainerRepository::DeleteTagsService')

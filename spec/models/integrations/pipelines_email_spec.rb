@@ -11,7 +11,7 @@ RSpec.describe Integrations::PipelinesEmail, :mailer do
     )
   end
 
-  let(:project) { create(:project, :repository) }
+  let_it_be_with_reload(:project) { create(:project, :repository) }
   let(:recipients) { 'test@gitlab.com' }
   let(:receivers) { [recipients] }
 
@@ -35,6 +35,42 @@ RSpec.describe Integrations::PipelinesEmail, :mailer do
 
       it { is_expected.not_to validate_presence_of(:recipients) }
     end
+
+    describe 'validates number of recipients' do
+      before do
+        stub_const("#{described_class}::RECIPIENTS_LIMIT", 2)
+      end
+
+      subject(:integration) { described_class.new(project: project, recipients: recipients, active: true) }
+
+      context 'valid number of recipients' do
+        let(:recipients) { 'foo@bar.com, , ' }
+
+        it 'does not count empty emails' do
+          is_expected.to be_valid
+        end
+      end
+
+      context 'invalid number of recipients' do
+        let(:recipients) { 'foo@bar.com bar@foo.com bob@gitlab.com' }
+
+        it { is_expected.not_to be_valid }
+
+        it 'adds an error message' do
+          integration.valid?
+
+          expect(integration.errors).to contain_exactly('Recipients can\'t exceed 2')
+        end
+
+        context 'when integration is not active' do
+          before do
+            integration.active = false
+          end
+
+          it { is_expected.to be_valid }
+        end
+      end
+    end
   end
 
   shared_examples 'sending email' do |branches_to_be_notified: nil|
@@ -48,9 +84,9 @@ RSpec.describe Integrations::PipelinesEmail, :mailer do
     end
 
     it 'sends email' do
-      emails = receivers.map { |r| double(notification_email: r) }
+      emails = receivers.map { |r| double(notification_email_or_default: r, username: r, id: r) }
 
-      should_only_email(*emails, kind: :bcc)
+      should_only_email(*emails)
     end
   end
 
@@ -170,10 +206,6 @@ RSpec.describe Integrations::PipelinesEmail, :mailer do
     end
 
     context 'with recipients' do
-      context 'with failed pipeline' do
-        it_behaves_like 'sending email'
-      end
-
       context 'with succeeded pipeline' do
         before do
           data[:object_attributes][:status] = 'success'
@@ -204,10 +236,7 @@ RSpec.describe Integrations::PipelinesEmail, :mailer do
 
       context 'when the pipeline failed' do
         context 'on default branch' do
-          before do
-            data[:object_attributes][:ref] = project.default_branch
-            pipeline.update!(ref: project.default_branch)
-          end
+          it_behaves_like 'sending email'
 
           context 'notifications are enabled only for default branch' do
             it_behaves_like 'sending email', branches_to_be_notified: "default"
@@ -217,7 +246,7 @@ RSpec.describe Integrations::PipelinesEmail, :mailer do
             it_behaves_like 'not sending email', branches_to_be_notified: "protected"
           end
 
-          context 'notifications are enabled only for default and protected branches ' do
+          context 'notifications are enabled only for default and protected branches' do
             it_behaves_like 'sending email', branches_to_be_notified: "default_and_protected"
           end
 
@@ -237,11 +266,13 @@ RSpec.describe Integrations::PipelinesEmail, :mailer do
             it_behaves_like 'not sending email', branches_to_be_notified: "default"
           end
 
-          context 'notifications are enabled only for protected branch' do
+          context 'notifications are enabled only for protected branch',
+            quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/411331' do
             it_behaves_like 'sending email', branches_to_be_notified: "protected"
           end
 
-          context 'notifications are enabled only for default and protected branches ' do
+          context 'notifications are enabled only for default and protected branches',
+            quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/411331' do
             it_behaves_like 'sending email', branches_to_be_notified: "default_and_protected"
           end
 

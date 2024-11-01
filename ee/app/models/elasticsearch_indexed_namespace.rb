@@ -4,13 +4,15 @@ class ElasticsearchIndexedNamespace < ApplicationRecord
   include ElasticsearchIndexedContainer
   include EachBatch
 
+  EXPIRED_SUBSCRIPTION_GRACE_PERIOD = 30.days
+
   self.primary_key = :namespace_id
 
   belongs_to :namespace
 
   validates :namespace_id, presence: true, uniqueness: true
 
-  scope :namespace_in, -> (namespaces) { where(namespace_id: namespaces) }
+  scope :namespace_in, ->(namespaces) { where(namespace_id: namespaces) }
 
   BATCH_OPERATION_SIZE = 1000
 
@@ -37,7 +39,7 @@ class ElasticsearchIndexedNamespace < ApplicationRecord
         { created_at: now, updated_at: now, namespace_id: id }
       end
 
-      Gitlab::Database.bulk_insert(table_name, insert_rows) # rubocop:disable Gitlab/BulkInsert
+      ApplicationRecord.legacy_bulk_insert(table_name, insert_rows) # rubocop:disable Gitlab/BulkInsert
       invalidate_elasticsearch_indexes_cache!
 
       jobs = batch_ids.map { |id| [id, :index] }

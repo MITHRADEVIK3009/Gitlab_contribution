@@ -1,13 +1,14 @@
-import { createLocalVue, mount } from '@vue/test-utils';
+import { mount } from '@vue/test-utils';
+import Vue from 'vue';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
 import GeoSettingsForm from 'ee/geo_settings/components/geo_settings_form.vue';
 import initStore from 'ee/geo_settings/store';
 import * as types from 'ee/geo_settings/store/mutation_types';
 import { visitUrl } from '~/lib/utils/url_utility';
-import { STRING_OVER_255 } from '../mock_data';
+import { STRING_OVER_255, MOCK_SITES_PATH } from '../mock_data';
 
-const localVue = createLocalVue();
-localVue.use(Vuex);
+Vue.use(Vuex);
 
 jest.mock('~/lib/utils/url_utility', () => ({
   visitUrl: jest.fn().mockName('visitUrlMock'),
@@ -18,7 +19,7 @@ describe('GeoSettingsForm', () => {
   let store;
 
   const createStore = () => {
-    store = initStore();
+    store = initStore(MOCK_SITES_PATH);
   };
 
   const createComponent = () => {
@@ -26,10 +27,6 @@ describe('GeoSettingsForm', () => {
       store,
     });
   };
-
-  afterEach(() => {
-    wrapper.destroy();
-  });
 
   const findGeoSettingsTimeoutField = () => wrapper.find('#settings-timeout-field');
   const findGeoSettingsAllowedIpField = () => wrapper.find('#settings-allowed-ip-field');
@@ -43,11 +40,11 @@ describe('GeoSettingsForm', () => {
       createComponent();
     });
 
-    it('renders Geo Node Form Name Field', () => {
+    it('renders Geo Site Form Name Field', () => {
       expect(findGeoSettingsTimeoutField().exists()).toBe(true);
     });
 
-    it('renders Geo Node Form Url Field', () => {
+    it('renders Geo Site Form Url Field', () => {
       expect(findGeoSettingsAllowedIpField().exists()).toBe(true);
     });
 
@@ -61,13 +58,13 @@ describe('GeoSettingsForm', () => {
         });
 
         it('disables button', () => {
-          expect(findGeoSettingsSaveButton().attributes('disabled')).toBeTruthy();
+          expect(findGeoSettingsSaveButton().attributes('disabled')).toBeDefined();
         });
       });
 
       describe('with no errors on form', () => {
         it('does not disable button', () => {
-          expect(findGeoSettingsSaveButton().attributes('disabled')).toBeFalsy();
+          expect(findGeoSettingsSaveButton().attributes('disabled')).toBeUndefined();
         });
       });
     });
@@ -90,7 +87,7 @@ describe('GeoSettingsForm', () => {
     describe('cancel button', () => {
       it('calls visitUrl when clicked', () => {
         findGeoSettingsCancelButton().vm.$emit('click');
-        expect(visitUrl).toHaveBeenCalledWith('/admin/geo/nodes');
+        expect(visitUrl).toHaveBeenCalledWith(MOCK_SITES_PATH);
       });
     });
   });

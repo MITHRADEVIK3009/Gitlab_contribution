@@ -29,16 +29,16 @@ module Ci
           metrics.ci_minutes_exceeded_builds_counter.increment
 
           ::Gitlab::AppLogger.info(
-            message: 'Build dropped due to CI minutes limit exceeded',
+            message: 'Build dropped due to compute minutes limit exceeded',
             namespace: root_namespace.name,
             project_path: build.project.full_path,
             build_id: build.id,
             user_id: build.user_id,
             username: build.user&.username)
 
-          ServiceResponse.success(message: 'Build dropped due to CI minutes limit exceeded', payload: { current_balance: new_balance })
+          ServiceResponse.success(message: 'Build dropped due to compute minutes limit exceeded', payload: { current_balance: new_balance })
         else
-          ServiceResponse.success(message: 'CI minutes limit not exceeded', payload: { current_balance: new_balance })
+          ServiceResponse.success(message: 'Compute minutes limit not exceeded', payload: { current_balance: new_balance })
         end
       end
 
@@ -49,23 +49,19 @@ module Ci
       end
 
       def time_last_tracked_consumption!(new_time)
-        old_time = nil
+        key = last_build_update_key
 
-        ::Gitlab::Redis::SharedState.with do |redis|
-          redis.multi do
-            key = last_build_update_key
-
-            old_time = redis.get(key)
-            redis.set(key, new_time)
-            redis.expire(key, TTL_RUNNING_BUILDS)
+        old_time = ::Gitlab::Redis::SharedState.with do |redis|
+          redis.multi do |multi|
+            multi.get(key)
+            multi.set(key, new_time)
+            multi.expire(key, TTL_RUNNING_BUILDS)
           end
-        end
+        end.first
 
-        if old_time&.value
-          DateTime.parse(old_time.value)
-        else
-          new_time
-        end
+        return DateTime.parse(old_time) if old_time
+
+        new_time
       end
 
       private
@@ -73,25 +69,19 @@ module Ci
       attr_reader :build
 
       def validate_preconditions
-        if !feature_enabled?
-          ServiceResponse.error(message: 'Feature not enabled')
-        elsif !build.running?
+        if !build.running?
           ServiceResponse.error(message: 'Build is not running')
-        elsif !build.shared_runners_minutes_limit_enabled?
-          ServiceResponse.error(message: 'CI minutes limit not enabled for build')
+        elsif !build.cost_factor_enabled?
+          ServiceResponse.error(message: 'Cost factor not enabled for build')
         else
           ServiceResponse.success
         end
       end
 
-      def feature_enabled?
-        Feature.enabled?(:ci_minutes_track_live_consumption, build.project, default_enabled: :yaml)
-      end
-
       def consumption_since_last_update
         last_tracking = time_last_tracked_consumption!(Time.current.utc)
         duration = Time.current.utc - last_tracking
-        ::Gitlab::Ci::Minutes::BuildConsumption.new(build, duration).amount
+        ::Gitlab::Ci::Minutes::Consumption.new(pipeline: build.pipeline, runner_matcher: build.runner.runner_matcher, duration: duration).amount
       end
 
       def last_build_update_key

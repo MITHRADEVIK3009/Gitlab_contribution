@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Trial Sign In' do
+RSpec.describe 'Trial Sign In', feature_category: :subscription_management do
   let(:user) { create(:user) }
 
   describe 'on GitLab.com' do
@@ -16,9 +16,9 @@ RSpec.describe 'Trial Sign In' do
 
       click_on 'Sign in'
 
-      within('div#login-pane') do
+      within_testid('sign-in-form') do
         fill_in 'user_login', with: user.email
-        fill_in 'user_password', with: '12345678'
+        fill_in 'user_password', with: user.password
 
         click_button 'Sign in'
       end

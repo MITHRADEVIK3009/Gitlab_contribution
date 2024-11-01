@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe BranchesHelper do
+RSpec.describe BranchesHelper, feature_category: :source_code_management do
   describe '#access_levels_data' do
     subject { helper.access_levels_data(access_levels) }
 
@@ -16,8 +16,8 @@ RSpec.describe BranchesHelper do
       let(:group) { create(:group) }
       let!(:project) { create(:project) }
       let!(:protected_branch) { create(:protected_branch, :developers_can_merge, :maintainers_can_push, project: project) }
-      let!(:deploy_key) { create(:deploy_key, deploy_keys_projects: [create(:deploy_keys_project, :write_access, project: project)]) }
-      let(:user) { create(:user, maintainer_projects: [project]) }
+      let!(:user) { create(:user, maintainer_of: project) }
+      let!(:deploy_key) { create(:deploy_key, write_access_to: project, user: user) }
 
       let(:merge_level) { protected_branch.merge_access_levels.first }
       let(:push_level) { protected_branch.push_access_levels.first }
@@ -40,6 +40,30 @@ RSpec.describe BranchesHelper do
         ]
 
         expect(subject).to eq(expected_array)
+      end
+    end
+  end
+
+  describe '#preselected_push_access_levels_data' do
+    subject(:preselected_push_access_levels_data) do
+      helper.preselected_push_access_levels_data(access_levels, can_push)
+    end
+
+    let(:access_levels) { [instance_double(ProtectedBranch::PushAccessLevel)] }
+
+    context 'when can_push is false' do
+      let(:can_push) { false }
+
+      it { is_expected.to contain_exactly(id: nil, type: :role, access_level: Gitlab::Access::NO_ACCESS) }
+    end
+
+    context 'when can_push is true' do
+      let(:can_push) { true }
+
+      it 'calls access_levels_data method' do
+        expect(helper).to receive(:access_levels_data).with(access_levels)
+
+        preselected_push_access_levels_data
       end
     end
   end

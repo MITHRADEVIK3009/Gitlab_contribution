@@ -1,11 +1,13 @@
 # frozen_string_literal: true
 
 RSpec.shared_examples "protected tags > access control > EE" do
-  let(:users) { create_list(:user, 5) }
-  let(:groups) { create_list(:group, 5) }
-  let(:roles) { ProtectedRefAccess::HUMAN_ACCESS_LEVELS.except(0) }
+  let_it_be(:users) { create_list(:user, 5) }
+  let_it_be(:groups) { create_list(:group, 5) }
+  let_it_be(:roles) do
+    ProtectedRef::AccessLevel.human_access_levels.except(Gitlab::Access::NO_ACCESS)
+  end
 
-  before do
+  before_all do
     users.each { |user| project.add_developer(user) }
     groups.each { |group| project.project_group_links.create!(group: group, group_access: Gitlab::Access::DEVELOPER) }
   end
@@ -16,6 +18,7 @@ RSpec.shared_examples "protected tags > access control > EE" do
 
   it "allows creating protected tags that roles, users, and groups can create" do
     visit project_protected_tags_path(project)
+    click_button('Add tag')
 
     set_protected_tag_name('v1.0')
     set_allowed_to('create', users.map(&:name))
@@ -34,11 +37,13 @@ RSpec.shared_examples "protected tags > access control > EE" do
 
   it "allows updating protected tags so that roles and users can create it" do
     visit project_protected_tags_path(project)
+    click_button('Add tag')
 
     set_protected_tag_name('v1.0')
     set_allowed_to('create')
 
     click_on "Protect"
+    wait_for_requests
 
     set_allowed_to('create', users.map(&:name), form: ".js-protected-tag-edit-form")
     set_allowed_to('create', groups.map(&:name), form: ".js-protected-tag-edit-form")
@@ -55,6 +60,7 @@ RSpec.shared_examples "protected tags > access control > EE" do
 
   it "allows updating protected tags so that roles and users cannot create it" do
     visit project_protected_tags_path(project)
+    click_button('Add tag')
 
     set_protected_tag_name('v1.0')
 
@@ -63,6 +69,7 @@ RSpec.shared_examples "protected tags > access control > EE" do
     groups.each { |group| set_allowed_to('create', group.name) }
 
     click_on "Protect"
+    wait_for_requests
 
     users.each { |user| set_allowed_to('create', user.name, form: ".js-protected-tag-edit-form") }
     groups.each { |group| set_allowed_to('create', group.name, form: ".js-protected-tag-edit-form") }
@@ -74,40 +81,42 @@ RSpec.shared_examples "protected tags > access control > EE" do
     expect(access_levels).to be_empty
   end
 
-  it "prepends selected users that can create", quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/9205' do
-    users = create_list(:user, 21)
+  it "prepends selected users that can create" do
+    users = create_list(:user, 3)
     users.each { |user| project.add_developer(user) }
 
     visit project_protected_tags_path(project)
+    click_button('Add tag')
 
     # Create Protected Tag
     set_protected_tag_name('v1.0')
     set_allowed_to('create', roles.values)
 
     click_on 'Protect'
+    wait_for_requests
 
     # Update Protected Tag
     within(".protected-tags-list") do
-      find(".js-allowed-to-create").click
-      find(".dropdown-input-field").set(users.last.name) # Find a user that is not loaded
+      find(".js-allowed-to-create:not([disabled])").click
+      find(".gl-search-box-by-type-input", visible: true).set(users.last.name) # Find a user that is not loaded
 
       expect(page).to have_selector('.dropdown-header', count: 3)
 
-      %w{Roles Groups Users}.each_with_index do |header, index|
+      %w[Roles Groups Users].each_with_index do |header, index|
         expect(all('.dropdown-header')[index]).to have_content(header)
       end
 
       wait_for_requests
 
       click_on users.last.name
-      find(".js-allowed-to-create").click # close
+      find(".js-allowed-to-create:not([disabled])").click # close
     end
 
     wait_for_requests
 
     # Verify the user is appended in the dropdown
-    find(".protected-tags-list .js-allowed-to-create").click
-    expect(page).to have_selector '.dropdown-content .is-active', text: users.last.name
+    find(".protected-tags-list .js-allowed-to-create:not([disabled])").click
+    expect(page).to have_selector '.gl-dropdown-contents .gl-dropdown-item', text: users.last.name
 
     expect(ProtectedTag.count).to eq(1)
     roles.each { |(access_type_id, _)| expect(access_levels.map(&:access_level)).to include(access_type_id) }
@@ -117,6 +126,7 @@ RSpec.shared_examples "protected tags > access control > EE" do
   context 'When updating a protected tag' do
     it 'discards other roles when choosing "No one"' do
       visit project_protected_tags_path(project)
+      click_button('Add tag')
 
       set_protected_tag_name('fix')
       set_allowed_to('create', roles.values)
@@ -146,9 +156,10 @@ RSpec.shared_examples "protected tags > access control > EE" do
   context 'When creating a protected tag' do
     it 'discards other roles when choosing "No one"' do
       visit project_protected_tags_path(project)
+      click_button('Add tag')
 
       set_protected_tag_name('v1.0')
-      set_allowed_to('create', ProtectedRefAccess::HUMAN_ACCESS_LEVELS.values) # Last item (No one) should deselect the other ones
+      set_allowed_to('create', ProtectedRef::AccessLevel.human_access_levels.values)
 
       click_on "Protect"
 

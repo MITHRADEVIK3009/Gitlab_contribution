@@ -2,11 +2,13 @@
 
 require 'spec_helper'
 
-RSpec.describe Issues::UpdateService do
+RSpec.describe Issues::UpdateService, feature_category: :team_planning do
   let_it_be(:group) { create(:group) }
   let_it_be_with_reload(:project) { create(:project, group: group) }
   let_it_be_with_reload(:issue) { create(:issue, project: project) }
+  let_it_be(:namespace) { project.namespace }
   let_it_be(:epic) { create(:epic, group: group) }
+  let_it_be(:non_member) { create(:user) }
 
   let(:author) { issue.author }
   let(:user) { author }
@@ -17,10 +19,80 @@ RSpec.describe Issues::UpdateService do
     end
 
     def update_issue(opts)
-      described_class.new(project: project, current_user: user, params: opts).execute(issue)
+      described_class.new(container: project, current_user: user, params: opts).execute(issue)
+    end
+
+    context 'updating weight' do
+      before do
+        stub_licensed_features(issue_weights: true)
+
+        project.add_developer(user)
+
+        issue.update!(weight: 1)
+      end
+
+      context 'when weight is changed' do
+        it "triggers 'issuableWeightUpdated' for issuable weight update subscription" do
+          expect(GraphqlTriggers).to receive(:issuable_weight_updated).with(issue).and_call_original
+
+          update_issue(weight: nil)
+        end
+      end
+
+      context 'when weight remains unchanged' do
+        it "does not trigger 'issuableWeightUpdated' for issuable weight update subscription" do
+          expect(GraphqlTriggers).not_to receive(:issuable_weight_updated)
+
+          update_issue(weight: 1)
+        end
+      end
+
+      context 'when weight param is not provided' do
+        it "does not trigger 'issuableWeightUpdated' for issuable weight update subscription" do
+          expect(GraphqlTriggers).not_to receive(:issuable_weight_updated)
+
+          update_issue(title: "foobar")
+        end
+      end
+    end
+
+    context 'update health_status' do
+      before do
+        stub_licensed_features(issuable_health_status: true)
+
+        project.add_developer(user)
+
+        issue.update!(health_status: :needs_attention)
+      end
+
+      context 'when health_status has changed' do
+        it "triggers 'issuableHealthStatusUpdated' subscription" do
+          expect(GraphqlTriggers).to receive(:issuable_health_status_updated).with(issue).and_call_original
+
+          update_issue(health_status: :on_track)
+        end
+      end
+
+      context 'when health_status remains unchanged' do
+        it "does not trigger 'issuableHealthStatusUpdated' subscription" do
+          expect(GraphqlTriggers).not_to receive(:issuable_health_status_updated)
+
+          update_issue(health_status: :needs_attention)
+        end
+      end
+
+      context 'when health_status param is not provided' do
+        it "does not trigger 'issuableHealthStatusUpdated' subscription" do
+          expect(GraphqlTriggers).not_to receive(:issuable_health_status_updated)
+
+          update_issue(title: "foobar")
+        end
+      end
     end
 
     context 'refresh epic dates' do
+      let_it_be(:cadence) { create(:iterations_cadence, group: group) }
+
       before do
         issue.update!(epic: epic)
       end
@@ -31,13 +103,13 @@ RSpec.describe Issues::UpdateService do
         it 'calls UpdateDatesService' do
           expect(Epics::UpdateDatesService).to receive(:new).with([epic]).and_call_original.twice
 
-          update_issue(milestone: milestone)
+          update_issue(milestone_id: milestone.id)
           update_issue(milestone_id: nil)
         end
       end
 
       context 'updating iteration' do
-        let_it_be(:iteration) { create(:iteration, group: group) }
+        let_it_be(:iteration) { create(:iteration, iterations_cadence: cadence) }
 
         context 'when issue does not already have an iteration' do
           it 'calls NotificationService#changed_iteration_issue' do
@@ -47,13 +119,27 @@ RSpec.describe Issues::UpdateService do
 
             update_issue(iteration: iteration)
           end
+
+          it "triggers 'issuableIterationUpdated' for issuable iteration update subscription" do
+            expect(GraphqlTriggers).to receive(:issuable_iteration_updated).with(issue).and_call_original
+
+            update_issue(iteration: iteration)
+          end
         end
 
         context 'when issue already has an iteration' do
-          let_it_be(:old_iteration) { create(:iteration, group: group) }
+          let_it_be(:old_iteration) { create(:iteration, iterations_cadence: cadence) }
 
           before do
             update_issue(iteration: old_iteration)
+          end
+
+          context 'when iteration remains unchanged' do
+            it "does not trigger 'issuableIterationUpdated' for issuable iteration update subscription" do
+              expect(GraphqlTriggers).not_to receive(:issuable_iteration_updated)
+
+              update_issue(iteration: old_iteration)
+            end
           end
 
           context 'setting to nil' do
@@ -139,6 +225,8 @@ RSpec.describe Issues::UpdateService do
     end
 
     context 'assigning iteration' do
+      let_it_be(:cadence) { create(:iterations_cadence, group: group) }
+
       before do
         stub_licensed_features(iterations: true)
         group.add_maintainer(user)
@@ -159,13 +247,7 @@ RSpec.describe Issues::UpdateService do
       end
 
       context 'group iterations' do
-        let_it_be(:iteration) { create(:iteration, group: group) }
-
-        it_behaves_like 'creates iteration resource event'
-      end
-
-      context 'project iterations' do
-        let_it_be(:iteration) { create(:iteration, :skip_project_validation, project: project) }
+        let_it_be(:iteration) { create(:iteration, iterations_cadence: cadence) }
 
         it_behaves_like 'creates iteration resource event'
       end
@@ -179,21 +261,45 @@ RSpec.describe Issues::UpdateService do
       end
 
       context 'from issue to incident' do
-        it 'creates an SLA' do
-          expect { update_issue(issue_type: 'incident') }.to change(IssuableSla, :count).by(1)
-          expect(issue.reload).to be_incident
-          expect(issue.reload.issuable_sla).to be_present
+        shared_examples 'creates an SLA' do
+          it do
+            expect { update_issue(issue_type: 'incident') }.to change(IssuableSla, :count).by(1)
+            expect(issue.reload.work_item_type).to be_incident
+            expect(issue.issuable_sla).to be_present
+          end
+        end
+
+        it_behaves_like 'creates an SLA'
+
+        context 'system note fails to be created' do
+          before do
+            expect_next_instance_of(Note) do |note|
+              expect(note).to receive(:valid?).and_return(false)
+            end
+          end
+
+          it_behaves_like 'creates an SLA'
         end
       end
 
       context 'from incident to issue' do
-        let_it_be(:issue) { create(:incident, project: project) }
-        let_it_be(:sla) { create(:issuable_sla, issue: issue) }
+        let!(:issue) { create(:incident, project: project) }
+        let!(:sla) { create(:issuable_sla, issue: issue) }
 
         it 'does not remove the SLA or create a new one' do
           expect { update_issue(issue_type: 'issue') }.not_to change(IssuableSla, :count)
           expect(issue.reload.issue_type).to eq('issue')
           expect(issue.reload.issuable_sla).to be_present
+        end
+
+        it 'destroys any pending escalations' do
+          pending = create(:incident_management_pending_issue_escalation, issue: issue)
+          pending_2 = create(:incident_management_pending_issue_escalation, issue: issue)
+
+          update_issue(issue_type: 'issue')
+
+          expect { pending.reload }.to raise_error(ActiveRecord::RecordNotFound)
+          expect { pending_2.reload }.to raise_error(ActiveRecord::RecordNotFound)
         end
       end
 
@@ -238,6 +344,8 @@ RSpec.describe Issues::UpdateService do
       subject { update_issue(params) }
 
       context 'when a user does not have permissions to assign an epic' do
+        let(:user) { non_member }
+
         it 'raises an exception' do
           expect { subject }.to raise_error(Gitlab::Access::AccessDeniedError)
         end
@@ -245,7 +353,7 @@ RSpec.describe Issues::UpdateService do
 
       context 'when a user has permissions to assign an epic' do
         before do
-          group.add_maintainer(user)
+          group.add_guest(user)
         end
 
         context 'when EpicIssues::CreateService returns failure', :aggregate_failures do
@@ -277,10 +385,31 @@ RSpec.describe Issues::UpdateService do
             subject
           end
 
-          it 'tracks usage data for added to epic action' do
-            expect(Gitlab::UsageDataCounters::IssueActivityUniqueCounter).to receive(:track_issue_added_to_epic_action).with(author: user)
+          describe 'events tracking', :snowplow do
+            it 'tracks usage data for added to epic action' do
+              expect(Gitlab::UsageDataCounters::IssueActivityUniqueCounter).to receive(:track_issue_added_to_epic_action)
+                                                                                 .with(author: user, project: project)
 
-            subject
+              subject
+            end
+
+            it_behaves_like 'internal event tracking' do
+              let(:event) { Gitlab::UsageDataCounters::IssueActivityUniqueCounter::ISSUE_ADDED_TO_EPIC }
+            end
+          end
+
+          it 'updates epic cache counts', :sidekiq_inline do
+            expect { subject }.to change { epic.reload.total_opened_issue_count }.by(1)
+          end
+        end
+
+        context 'when issue belongs to the epic already' do
+          before do
+            issue.update!(epic: epic)
+          end
+
+          it 'does not error and keeps the same epic' do
+            expect { subject }.not_to change { issue.reload.epic }
           end
         end
 
@@ -305,10 +434,22 @@ RSpec.describe Issues::UpdateService do
             subject
           end
 
-          it 'tracks usage data for changed epic action' do
-            expect(Gitlab::UsageDataCounters::IssueActivityUniqueCounter).to receive(:track_issue_changed_epic_action).with(author: user)
+          describe 'events tracking', :snowplow do
+            it 'tracks usage data for changed epic action' do
+              expect(Gitlab::UsageDataCounters::IssueActivityUniqueCounter).to receive(:track_issue_changed_epic_action)
+                                                                                 .with(author: user, project: project)
 
-            subject
+              subject
+            end
+
+            it_behaves_like 'internal event tracking' do
+              let(:event) { Gitlab::UsageDataCounters::IssueActivityUniqueCounter::ISSUE_CHANGED_EPIC }
+            end
+          end
+
+          it 'updates epic cache counts', :sidekiq_inline do
+            expect { subject }.to change { epic.reload.total_opened_issue_count }.by(1)
+              .and(change { epic2.reload.total_opened_issue_count }.by(-1))
           end
         end
 
@@ -316,7 +457,7 @@ RSpec.describe Issues::UpdateService do
           let_it_be(:milestone) { create(:milestone, project: project) }
           let_it_be(:assignee_user1) { create(:user) }
 
-          let(:params) { { epic: epic, milestone: milestone, assignees: [assignee_user1] } }
+          let(:params) { { epic: epic, milestone_id: milestone.id, assignee_ids: [assignee_user1.id] } }
 
           before do
             project.add_guest(assignee_user1)
@@ -327,6 +468,7 @@ RSpec.describe Issues::UpdateService do
               subject
               issue.reload
             end.to change { issue.epic }.from(nil).to(epic)
+                   .and(change { issue.assignees }.from([]).to([assignee_user1]))
                    .and(change { issue.milestone }.from(nil).to(milestone))
                    .and(change(ResourceMilestoneEvent, :count).by(1))
                    .and(change(Note, :count).by(3))
@@ -377,10 +519,18 @@ RSpec.describe Issues::UpdateService do
             expect { subject }.not_to change { issue.reload.epic }
           end
 
-          it 'does not send usage data for removed epic action' do
-            expect(Gitlab::UsageDataCounters::IssueActivityUniqueCounter).not_to receive(:track_issue_removed_from_epic_action)
+          describe 'events tracking', :snowplow do
+            it 'does not send usage data for removed epic action' do
+              expect(Gitlab::UsageDataCounters::IssueActivityUniqueCounter).not_to receive(:track_issue_removed_from_epic_action)
 
-            subject
+              subject
+            end
+
+            it 'does not send a Snowplow event' do
+              subject
+
+              expect_no_snowplow_event
+            end
           end
         end
 
@@ -401,10 +551,17 @@ RSpec.describe Issues::UpdateService do
             subject
           end
 
-          it 'tracks usage data for removed from epic action' do
-            expect(Gitlab::UsageDataCounters::IssueActivityUniqueCounter).to receive(:track_issue_removed_from_epic_action).with(author: user)
+          describe 'events tracking', :snowplow do
+            it 'tracks usage data for removed from epic action' do
+              expect(Gitlab::UsageDataCounters::IssueActivityUniqueCounter).to receive(:track_issue_removed_from_epic_action)
+                                                                                 .with(author: user, project: project)
 
-            subject
+              subject
+            end
+
+            it_behaves_like 'internal event tracking' do
+              let(:event) { Gitlab::UsageDataCounters::IssueActivityUniqueCounter::ISSUE_REMOVED_FROM_EPIC }
+            end
           end
 
           context 'but EpicIssues::DestroyService returns failure', :aggregate_failures do
@@ -421,13 +578,201 @@ RSpec.describe Issues::UpdateService do
       end
     end
 
+    context 'updating escalation status' do
+      let(:opts) { { escalation_status: { policy: policy } } }
+      let(:escalation_update_class) { ::IncidentManagement::IssuableEscalationStatuses::AfterUpdateService }
+
+      let!(:policy) { create(:incident_management_escalation_policy, project: project) }
+
+      before do
+        stub_licensed_features(oncall_schedules: true, escalation_policies: true)
+        group.add_developer(user)
+      end
+
+      # Requires `expected_policy` and `expected_status` to be defined
+      shared_examples 'updates the escalation status record' do
+        let(:service_double) { instance_double(escalation_update_class) }
+
+        it 'has correct values' do
+          update_issue(opts)
+
+          expect(issue.escalation_status.policy).to eq(expected_policy)
+          expect(issue.escalation_status.status_name).to eq(expected_status)
+        end
+
+        it 'triggers side-effects' do
+          expected_full_payload = include(
+            expected_payload.merge(
+              event_type: 'issue',
+              object_kind: 'issue'
+            )
+          )
+          expect(escalation_update_class).to receive(:new).with(issue, user).and_return(service_double)
+          expect(service_double).to receive(:execute)
+
+          delegated_project = project.project_namespace.project
+
+          expect(delegated_project).to receive(:execute_hooks).with(expected_full_payload, :issue_hooks)
+          expect(delegated_project).to receive(:execute_integrations).with(expected_full_payload, :issue_hooks)
+
+          # For incident specific actions
+          expected_full_payload = include(
+            expected_payload.merge(
+              event_type: 'incident',
+              object_kind: 'incident'
+            )
+          )
+          expect(delegated_project).to receive(:execute_integrations).with(expected_full_payload, :incident_hooks)
+
+          update_issue(opts)
+        end
+      end
+
+      shared_examples 'does not change the status record' do
+        specify do
+          expect { update_issue(opts) }.not_to change { issue.reload.escalation_status }
+        end
+
+        it 'does not trigger side-effects' do
+          expect(project).not_to receive(:execute_hooks)
+          expect(project).not_to receive(:execute_integrations)
+
+          update_issue(opts)
+        end
+      end
+
+      context 'with an existing escalation status record' do
+        let!(:escalation_status) { create(:incident_management_issuable_escalation_status, issue: issue) }
+
+        context 'when issue is an incident' do
+          let(:issue) { create(:incident, :unchanged, project: project) }
+
+          context 'setting the escalation policy' do
+            include_examples 'updates the escalation status record' do
+              let(:expected_policy) { policy }
+              let(:expected_status) { :triggered }
+
+              let(:expected_payload) do
+                {
+                  changes: {
+                    escalation_policy: { current: { id: expected_policy.id, name: expected_policy.name }, previous: nil }
+                  },
+                  object_attributes: include(
+                    escalation_policy: { id: expected_policy.id, name: expected_policy.name },
+                    escalation_status: expected_status,
+                    action: 'update'
+                  )
+                }
+              end
+            end
+
+            context 'with the policy value defined but unchanged' do
+              let!(:escalation_status) { create(:incident_management_issuable_escalation_status, :paging, issue: issue, policy: policy) }
+
+              it_behaves_like 'does not change the status record'
+            end
+          end
+
+          context 'unsetting the escalation policy' do
+            let(:policy) { nil }
+
+            context 'when the policy is already set' do
+              let!(:escalation_status) { create(:incident_management_issuable_escalation_status, :paging, issue: issue) }
+              let(:expected_policy) { nil }
+
+              include_examples 'updates the escalation status record' do
+                let(:expected_policy) { nil }
+                let(:expected_status) { :triggered }
+
+                let(:expected_payload) do
+                  {
+                    changes: {
+                      escalation_policy: {
+                        current: expected_policy,
+                        previous: { id: escalation_status.policy.id, name: escalation_status.policy.name }
+                      }
+                    },
+                    object_attributes: include(
+                      escalation_policy: expected_policy,
+                      escalation_status: expected_status,
+                      action: 'update'
+                    )
+                  }
+                end
+              end
+
+              context 'in addition to other attributes' do
+                let(:opts) { { escalation_status: { policy: policy, status: 'acknowledged' } } }
+
+                include_examples 'updates the escalation status record' do
+                  let(:expected_policy) { nil }
+                  let(:expected_status) { :acknowledged }
+
+                  let(:expected_payload) do
+                    {
+                      changes: {
+                        escalation_policy: {
+                          current: expected_policy,
+                          previous: { id: escalation_status.policy.id, name: escalation_status.policy.name }
+                        },
+                        escalation_status: { current: expected_status, previous: :triggered }
+                      },
+                      object_attributes: include(
+                        escalation_policy: expected_policy,
+                        escalation_status: expected_status,
+                        action: 'update'
+                      )
+                    }
+                  end
+                end
+              end
+            end
+
+            context 'with the policy value defined but unchanged' do
+              it_behaves_like 'does not change the status record'
+            end
+          end
+        end
+
+        context 'when issue is not an incident' do
+          it_behaves_like 'does not change the status record'
+        end
+      end
+
+      context 'without an existing escalation status record' do
+        let(:issue) { create(:incident, :unchanged, project: project) }
+
+        include_examples 'updates the escalation status record' do
+          let(:expected_policy) { policy }
+          let(:expected_status) { :triggered }
+
+          let(:expected_payload) do
+            {
+              changes: {
+                escalation_policy: {
+                  current: { id: expected_policy.id, name: expected_policy.name },
+                  previous: nil
+                }
+              },
+              object_attributes: include(
+                escalation_policy: { id: expected_policy.id, name: expected_policy.name },
+                escalation_status: expected_status,
+                action: 'update'
+              )
+            }
+          end
+        end
+      end
+    end
+
     it_behaves_like 'existing issuable with scoped labels' do
       let(:issuable) { issue }
       let(:parent) { project }
     end
 
     it_behaves_like 'issue with epic_id parameter' do
-      let(:execute) { described_class.new(project: project, current_user: user, params: params).execute(issue) }
+      let(:execute) { described_class.new(container: project, current_user: user, params: params).execute(issue) }
+      let(:returned_issue) { execute }
     end
 
     context 'when epic_id is nil' do
@@ -507,6 +852,60 @@ RSpec.describe Issues::UpdateService do
         let(:params) { { title: nil } }
 
         include_examples 'no trigger status page publish'
+      end
+    end
+
+    context 'when issue is of requirement type' do
+      let(:requirement) { create(:work_item, :requirement, project: project).requirement }
+      let(:issue) { requirement.requirement_issue }
+
+      before do
+        stub_licensed_features(requirements: true)
+      end
+
+      context 'when updating last test report state' do
+        context 'as passing' do
+          it 'creates passing test report with null build_id' do
+            expect { update_issue(last_test_report_state: 'passed') }.to change { RequirementsManagement::TestReport.count }.from(0).to(1)
+            test_report = requirement.test_reports.last
+            expect(requirement.last_test_report_state).to eq('passed')
+            expect(requirement.last_test_report_manually_created?).to eq(true)
+            expect(test_report.state).to eq('passed')
+            expect(test_report.build).to eq(nil)
+            expect(test_report.author).to eq(user)
+          end
+        end
+
+        context 'as failed' do
+          it 'creates failing test report with null build_id' do
+            expect { update_issue(last_test_report_state: 'failed') }.to change { RequirementsManagement::TestReport.count }.from(0).to(1)
+            test_report = requirement.test_reports.last
+            expect(requirement.last_test_report_state).to eq('failed')
+            expect(requirement.last_test_report_manually_created?).to eq(true)
+            expect(test_report.state).to eq('failed')
+            expect(test_report.build).to eq(nil)
+            expect(test_report.author).to eq(user)
+          end
+        end
+
+        context 'when user cannot create test reports' do
+          it 'does not create test report' do
+            allow(Ability).to receive(:allowed?).and_call_original
+            allow(Ability).to receive(:allowed?).with(user, :create_requirement_test_report, project).and_return(false)
+
+            expect { update_issue(last_test_report_state: 'failed') }.not_to change { RequirementsManagement::TestReport.count }
+          end
+        end
+
+        context 'when something goes wrong' do
+          it 'does not create a test report nor update issue' do
+            allow(issue).to receive(:valid?).and_return(false)
+
+            expect { update_issue(title: 'test', last_test_report_state: 'failed') }
+              .to not_change { RequirementsManagement::TestReport.count }
+              .and not_change { issue.reload }
+          end
+        end
       end
     end
   end

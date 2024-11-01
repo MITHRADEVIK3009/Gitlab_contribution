@@ -2,8 +2,8 @@
 
 require 'spec_helper'
 
-RSpec.describe Groups::OpenIssuesCountService, :use_clean_rails_memory_store_caching do
-  let_it_be(:group) { create(:group, :public)}
+RSpec.describe Groups::OpenIssuesCountService, :use_clean_rails_memory_store_caching, feature_category: :groups_and_projects do
+  let_it_be(:group) { create(:group, :public) }
   let_it_be(:project) { create(:project, :public, namespace: group) }
   let_it_be(:user) { create(:user) }
   let_it_be(:issue) { create(:issue, :opened, project: project) }
@@ -20,7 +20,10 @@ RSpec.describe Groups::OpenIssuesCountService, :use_clean_rails_memory_store_cac
     it 'uses the IssuesFinder to scope issues' do
       expect(IssuesFinder)
         .to receive(:new)
-        .with(user, group_id: group.id, state: 'opened', non_archived: true, include_subgroups: true, public_only: true)
+        .with(
+          user,
+          group_id: group.id, state: 'opened', non_archived: true, include_subgroups: true, confidential: false
+        )
 
       subject.count
     end
@@ -55,6 +58,16 @@ RSpec.describe Groups::OpenIssuesCountService, :use_clean_rails_memory_store_cac
       end
 
       it_behaves_like 'a counter caching service with threshold'
+    end
+
+    context 'when fast_timeout is enabled' do
+      subject { described_class.new(group, fast_timeout: true) }
+
+      it 'executes the query with a fast timeout' do
+        expect(ApplicationRecord).to receive(:with_fast_read_statement_timeout).and_call_original
+
+        expect(subject.count).to eq(1)
+      end
     end
   end
 

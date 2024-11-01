@@ -1,12 +1,14 @@
 # frozen_string_literal: true
 
 module AvatarsHelper
-  def project_icon(project, options = {})
-    source_icon(project, options)
-  end
+  DEFAULT_AVATAR_PATH = 'no_avatar.png'
 
   def group_icon(group, options = {})
     source_icon(group, options)
+  end
+
+  def topic_icon(topic, options = {})
+    source_icon(topic, options)
   end
 
   # Takes both user and email and returns the avatar_icon by
@@ -21,20 +23,28 @@ module AvatarsHelper
     end
   end
 
-  def avatar_icon_for_email(email = nil, size = nil, scale = 2, only_path: true)
-    return gravatar_icon(email, size, scale) if email.nil?
+  def avatar_icon_for_email(email = nil, size = nil, scale = 2, only_path: true, by_commit_email: false)
+    return default_avatar if email.blank?
 
     Gitlab::AvatarCache.by_email(email, size, scale, only_path) do
-      avatar_icon_by_user_email_or_gravatar(email, size, scale, only_path: only_path)
+      avatar_icon_by_user_email_or_gravatar(
+        email,
+        size,
+        scale,
+        only_path: only_path,
+        by_commit_email: by_commit_email
+      )
     end
   end
 
-  def avatar_icon_for_user(user = nil, size = nil, scale = 2, only_path: true)
-    if user
-      user.avatar_url(size: size, only_path: only_path) || default_avatar
-    else
-      gravatar_icon(nil, size, scale)
-    end
+  def avatar_icon_for_user(user = nil, size = nil, scale = 2, only_path: true, current_user: nil)
+    return gravatar_icon(nil, size, scale) unless user
+    return default_avatar if blocked_or_unconfirmed?(user) && !can_admin?(current_user)
+
+    image_size = !size.nil? ? size * 2 : size
+
+    user_avatar = user.avatar_url(size: image_size, only_path: only_path)
+    user_avatar || default_avatar
   end
 
   def gravatar_icon(user_email = '', size = nil, scale = 2)
@@ -43,16 +53,37 @@ module AvatarsHelper
   end
 
   def default_avatar
-    ActionController::Base.helpers.image_path('no_avatar.png')
+    ActionController::Base.helpers.image_path(DEFAULT_AVATAR_PATH)
   end
 
   def author_avatar(commit_or_event, options = {})
-    user_avatar(options.merge({
-      user: commit_or_event.author,
-      user_name: commit_or_event.author_name,
-      user_email: commit_or_event.author_email,
-      css_class: 'd-none d-sm-inline-block'
-    }))
+    options[:css_class] ||= "gl-hidden sm:gl-inline-block"
+
+    if Feature.enabled?(:cached_author_avatar_helper, options.delete(:project))
+      Gitlab::AvatarCache.by_email(commit_or_event.author_email, commit_or_event.author_name, options) do
+        user_avatar(options.merge({
+          user: commit_or_event.author,
+          user_name: commit_or_event.author_name,
+          user_email: commit_or_event.author_email
+        }))
+      end.html_safe # rubocop: disable Rails/OutputSafety -- this is only needed as the AvatarCache is a direct Redis cache
+    else
+      user_avatar(options.merge({
+        user: commit_or_event.author,
+        user_name: commit_or_event.author_name,
+        user_email: commit_or_event.author_email
+      }))
+    end
+  end
+
+  def user_avatar(options = {})
+    avatar = user_avatar_without_link(options)
+
+    if options[:user]
+      link_to(avatar, user_path(options[:user]))
+    elsif options[:user_email]
+      mail_to(options[:user_email], avatar)
+    end
   end
 
   def user_avatar_without_link(options = {})
@@ -78,38 +109,34 @@ module AvatarsHelper
     end
 
     image_options = {
-      alt:   alt_text,
-      src:   avatar_url,
-      data:  data_attributes,
+      alt: alt_text,
+      src: avatar_url,
+      data: data_attributes,
       class: css_class,
       title: user_name
     }
 
-    tag(:img, image_options)
-  end
-
-  def user_avatar(options = {})
-    avatar = user_avatar_without_link(options)
-
-    if options[:user]
-      link_to(avatar, user_path(options[:user]))
-    elsif options[:user_email]
-      mail_to(options[:user_email], avatar)
-    end
+    tag.img(**image_options)
   end
 
   def avatar_without_link(resource, options = {})
-    if resource.is_a?(User)
-      user_avatar_without_link(options.merge(user: resource))
-    elsif resource.is_a?(Group)
-      group_icon(resource, options.merge(class: 'avatar'))
+    case resource
+    when Namespaces::UserNamespace
+      user_avatar_without_link(options.merge(user: resource.first_owner))
+    when Group
+      render Pajamas::AvatarComponent.new(resource, class: 'gl-avatar-circle gl-mr-3', size: 32)
     end
   end
 
   private
 
-  def avatar_icon_by_user_email_or_gravatar(email, size, scale, only_path:)
-    user = User.find_by_any_email(email)
+  def avatar_icon_by_user_email_or_gravatar(email, size, scale, only_path:, by_commit_email: false)
+    user =
+      if by_commit_email
+        User.find_by_any_email(email)
+      else
+        User.with_public_email(email).first
+      end
 
     if user
       avatar_icon_for_user(user, size, scale, only_path: only_path)
@@ -152,5 +179,15 @@ module AvatarsHelper
     content_tag(:span, class: options[:class].strip) do
       source.name[0, 1].upcase
     end
+  end
+
+  def blocked_or_unconfirmed?(user)
+    user.blocked? || !user.confirmed?
+  end
+
+  def can_admin?(user)
+    return false unless user
+
+    user.can_admin_all_resources?
   end
 end

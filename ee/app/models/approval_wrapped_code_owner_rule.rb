@@ -2,17 +2,17 @@
 
 # A common state computation interface to wrap around code owner rule
 class ApprovalWrappedCodeOwnerRule < ApprovalWrappedRule
-  REQUIRED_APPROVALS_PER_CODE_OWNER_RULE = 1
+  MIN_CODE_OWNER_APPROVALS = 1
 
-  def approvals_required
-    strong_memoize(:code_owner_approvals_required) do
-      next 0 unless branch_requires_code_owner_approval?
-
-      approvers.any? ? REQUIRED_APPROVALS_PER_CODE_OWNER_RULE : 0
-    end
+  def finalize!
+    approval_rule.update!(approvals_required: approvals_required_pre_merge)
   end
 
-  private
+  def approvals_required
+    return approval_rule.approvals_required if merge_request.merged?
+
+    approvals_required_pre_merge
+  end
 
   def branch_requires_code_owner_approval?
     return false unless project.code_owner_approval_required_available?
@@ -21,7 +21,18 @@ class ApprovalWrappedCodeOwnerRule < ApprovalWrappedRule
     ProtectedBranch.branch_requires_code_owner_approval?(project, merge_request.target_branch)
   end
 
+  private
+
+  def approvals_required_pre_merge
+    strong_memoize(:approvals_required_pre_merge) do
+      next 0 unless branch_requires_code_owner_approval? && approvers.any?
+      next MIN_CODE_OWNER_APPROVALS if approval_rule.approvals_required < MIN_CODE_OWNER_APPROVALS
+
+      approval_rule.approvals_required
+    end
+  end
+
   def section_optional?
-    Gitlab::CodeOwners.optional_section?(project, merge_request.target_branch, section)
+    Gitlab::CodeOwners.optional_section?(project, merge_request.target_branch_ref, section)
   end
 end

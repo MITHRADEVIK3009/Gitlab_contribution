@@ -2,16 +2,18 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Container-Scanning.gitlab-ci.yml' do
+RSpec.describe 'Container-Scanning.gitlab-ci.yml', feature_category: :continuous_integration do
+  include Ci::PipelineMessageHelpers
+
   subject(:template) { Gitlab::Template::GitlabCiYmlTemplate.find('Container-Scanning') }
 
   describe 'the created pipeline' do
-    let_it_be(:project) { create(:project, :custom_repo, files: { 'README.txt' => '' }) }
+    let_it_be_with_refind(:project) { create(:project, :custom_repo, files: { 'README.txt' => '' }) }
 
     let(:default_branch) { 'master' }
-    let(:user) { project.owner }
-    let(:service) { Ci::CreatePipelineService.new(project, user, ref: 'master' ) }
-    let(:pipeline) { service.execute!(:push).payload }
+    let(:user) { project.first_owner }
+    let(:service) { Ci::CreatePipelineService.new(project, user, ref: 'master') }
+    let(:pipeline) { service.execute(:push).payload }
     let(:build_names) { pipeline.builds.pluck(:name) }
 
     before do
@@ -23,19 +25,7 @@ RSpec.describe 'Container-Scanning.gitlab-ci.yml' do
     end
 
     context 'when project has no license' do
-      it 'includes no jobs' do
-        expect { pipeline }.to raise_error(Ci::CreatePipelineService::CreateError)
-      end
-    end
-
-    context 'when project has Ultimate license' do
-      let(:license) { build(:license, plan: License::ULTIMATE_PLAN) }
-
-      before do
-        allow(License).to receive(:current).and_return(license)
-      end
-
-      context 'by default' do
+      context 'when branch pipeline' do
         it 'includes job' do
           expect(build_names).to match_array(%w[container_scanning])
         end
@@ -57,7 +47,8 @@ RSpec.describe 'Container-Scanning.gitlab-ci.yml' do
         end
 
         it 'includes no jobs' do
-          expect { pipeline }.to raise_error(Ci::CreatePipelineService::CreateError)
+          expect(build_names).to be_empty
+          expect(pipeline.errors.full_messages).to match_array([sanitize_message(Ci::Pipeline.rules_failure_message)])
         end
       end
     end

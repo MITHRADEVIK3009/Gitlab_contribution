@@ -1,24 +1,27 @@
 import {
-  PAGINATION_SORT_FIELD_END_EVENT,
+  PAGINATION_SORT_FIELD_DURATION,
   PAGINATION_SORT_DIRECTION_DESC,
-} from '~/cycle_analytics/constants';
+} from '~/analytics/cycle_analytics/constants';
 
 export default () => ({
-  featureFlags: {},
+  features: {},
   defaultStageConfig: [],
+  defaultGroupLabels: null,
 
   createdAfter: null,
   createdBefore: null,
+  predefinedDateRange: null,
 
   isLoading: false,
   isLoadingStage: false,
 
   errorCode: null,
 
-  currentGroup: null,
+  groupPath: null,
   selectedProjects: [],
   selectedStage: null,
   selectedValueStream: null,
+  namespace: { name: null, fullPath: null },
 
   selectedStageEvents: [],
 
@@ -26,6 +29,9 @@ export default () => ({
   isCreatingValueStream: false,
   isEditingValueStream: false,
   isDeletingValueStream: false,
+  isFetchingGroupLabels: false,
+  isCreatingAggregation: false,
+  isFetchingGroupStagesAndEvents: false,
 
   createValueStreamErrors: {},
   deleteValueStreamError: null,
@@ -40,8 +46,17 @@ export default () => ({
   pagination: {
     page: null,
     hasNextPage: false,
-    sort: PAGINATION_SORT_FIELD_END_EVENT,
+    sort: PAGINATION_SORT_FIELD_DURATION,
     direction: PAGINATION_SORT_DIRECTION_DESC,
   },
   stageCounts: {},
+  aggregation: {
+    enabled: false,
+    lastRunAt: null,
+    nextRunAt: null,
+  },
+  canEdit: false,
+  enableVsdLink: false,
+  enableCustomizableStages: false,
+  enableProjectsFilter: false,
 });

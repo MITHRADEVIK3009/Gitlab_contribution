@@ -14,6 +14,7 @@ $roadmap-gradient-gray: rgba(255, 255, 255, 0.001);
 $scroll-top-gradient: linear-gradient(to bottom, $roadmap-gradient-dark-gray 0%, $roadmap-gradient-gray 100%);
 $scroll-bottom-gradient: linear-gradient(to bottom, $roadmap-gradient-gray 0%, $roadmap-gradient-dark-gray 100%);
 $column-right-gradient: linear-gradient(to right, $roadmap-gradient-dark-gray 0%, $roadmap-gradient-gray 100%);
+$fixed-items-z-index: 20;
 
 @keyframes colorTransitionDetailsCell {
   from {
@@ -37,31 +38,15 @@ html.group-epics-roadmap-html {
   overflow-y: initial;
 }
 
-.with-performance-bar {
-  .group-epics-roadmap-body {
-    $header-size: $performance-bar-height + $header-height;
-    height: calc(100% - #{$header-size});
-  }
-}
-
 .group-epics-roadmap-body {
-  height: calc(100% - #{$header-height});
-
-  .page-with-contextual-sidebar {
-    height: 100%;
-  }
-
-  .group-epics-roadmap {
-    // This size is total of breadcrumb height and computed height of
-    // filters container (70px)
-    $header-size: $breadcrumb-min-height + 70px;
-    height: calc(100% - #{$header-size});
-  }
-
   .group-epics-roadmap-wrapper,
   .group-epics-roadmap .content {
     height: 100%;
   }
+}
+
+.epics-roadmap-filters {
+  z-index: $fixed-items-z-index + 1;
 }
 
 .epics-details-filters {
@@ -69,14 +54,6 @@ html.group-epics-roadmap-html {
     .dropdown-toggle {
       border-top-right-radius: 0;
       border-bottom-right-radius: 0;
-    }
-
-    .btn-sort-direction {
-      border-left: 0;
-
-      &:hover {
-        border-color: var(--gray-darkest, $gray-darkest);
-      }
     }
 
     @include media-breakpoint-down(xs) {
@@ -97,22 +74,14 @@ html.group-epics-roadmap-html {
   }
 }
 
-.epics-roadmap-filters {
-  .epics-details-filters {
-    .btn-roadmap-preset {
-      padding: 7px $gl-btn-padding;
-    }
-  }
-}
-
 .group-epics-roadmap-wrapper {
   padding-bottom: 0;
 }
 
-.breadcrumbs.group-epics-roadmap {
+.group-epics-roadmap:nth-of-type(1) {
   border-bottom: $border-style;
 
-  .breadcrumbs-container {
+  .top-bar-container {
     border-bottom: 0;
   }
 }
@@ -128,8 +97,7 @@ html.group-epics-roadmap-html {
 
 .roadmap-timeline-section .timeline-header-blank::after,
 .epics-list-section .epic-details-cell::after,
-.milestones-list-section .milestones-list-title::after,
-.skeleton-loader::after {
+.milestones-list-section .milestones-list-title::after {
   content: '';
   position: absolute;
   top: 0;
@@ -143,7 +111,7 @@ html.group-epics-roadmap-html {
   position: sticky;
   position: -webkit-sticky;
   top: 0;
-  z-index: 20;
+  z-index: $fixed-items-z-index;
 
   .timeline-header-blank,
   .timeline-header-item {
@@ -159,7 +127,7 @@ html.group-epics-roadmap-html {
     top: 0;
     left: 0;
     width: $details-cell-width;
-    z-index: 2;
+    z-index: $fixed-items-z-index;
 
     &::after {
       height: $header-item-height;
@@ -213,7 +181,7 @@ html.group-epics-roadmap-html {
       width: $gl-vert-padding;
       background-color: var(--red-500, $red-500);
       border-radius: 50%;
-      transform: translateX(-3px);
+      transform: translateX(-2px);
     }
   }
 
@@ -228,10 +196,6 @@ html.group-epics-roadmap-html {
   }
 }
 
-.epics-list-section {
-  height: calc(100% - 60px);
-}
-
 .epics-list-item {
   &:hover {
     .epic-details-cell,
@@ -241,8 +205,6 @@ html.group-epics-roadmap-html {
   }
 
   &.epics-list-item-empty {
-    height: 100%;
-
     &:hover {
       .epic-details-cell,
       .epic-timeline-cell {
@@ -256,19 +218,20 @@ html.group-epics-roadmap-html {
       height: 100%;
     }
   }
-
-  &.newly-added-epic {
-    .epic-details-cell {
-      animation: colorTransitionDetailsCell 3s;
-    }
-  }
 }
 
 .epic-details-cell,
 .epic-timeline-cell {
   float: left;
-  height: $item-height;
   border-bottom: $border-style;
+}
+
+// Ensure that last epic item doesn't have bottom border
+.epic-item-container:nth-last-of-type(2) {
+  .epic-details-cell,
+  .epic-timeline-cell {
+    border-bottom: 0;
+  }
 }
 
 .epic-details-cell {
@@ -282,7 +245,7 @@ html.group-epics-roadmap-html {
   z-index: 10;
 
   &::after {
-    height: $item-height;
+    height: 100%;
   }
 }
 
@@ -303,15 +266,18 @@ html.group-epics-roadmap-html {
 }
 
 .epic-bar {
+  background-color: var(--epic-color, $blue-600);
+  border: 1px solid var($black);
+  color: var(--epic-text-color, $white);
+  height: 40px;
   position: absolute;
   top: 5px;
-  height: 40px;
-  background-color: var(--blue-600, $blue-600);
   will-change: width, left;
   z-index: 5;
 
   &:hover {
-    background-color: var(--blue-700, $blue-700);
+    color: var(--epic-text-color, $white);
+    filter: brightness(120%);
   }
 }
 
@@ -319,7 +285,6 @@ html.group-epics-roadmap-html {
   position: sticky;
   position: -webkit-sticky;
   left: $details-cell-width;
-  color: var(--white, $white);
 }
 
 .epic-bar-title {
@@ -327,41 +292,13 @@ html.group-epics-roadmap-html {
 }
 
 .epic-bar-progress {
-  background-color: var(--blue-300, $blue-300);
+  background-color: var(--epic-text-color, $white);
+  border: 2px solid var(--epic-text-color, $white);
+  height: 7px;
 
-  .progress-bar {
-    background-color: var(--white, $white);
-  }
-}
-
-.epic-bar-child-epic {
-  background-color: var(--white, $white);
-  border: 1px solid var(--blue-600, $blue-600);
-
-  &:hover {
-    background-color: var(--white, $white);
-    border: 1px solid var(--blue-700, $blue-700);
-    text-decoration: none;
-
-    .epic-bar-progress .progress-bar {
-      background-color: var(--blue-700, $blue-700);
-    }
-  }
-
-  .epic-bar-inner {
-    color: var(--blue-600, $blue-600);
-
-    &:hover {
-      color: var(--blue-700, $blue-700);
-    }
-  }
-
-  .epic-bar-progress {
-    background-color: var(--blue-200, $blue-200);
-
-    .progress-bar {
-      background-color: var(--blue-600, $blue-600);
-    }
+  // stylelint-disable-next-line gitlab/no-gl-class
+  .gl-progress {
+    background-color: var(--epic-color, $blue-600);
   }
 }
 
@@ -370,7 +307,7 @@ html.group-epics-roadmap-html {
   position: fixed;
   bottom: 0;
   background: $scroll-bottom-gradient;
-  z-index: 2;
+  z-index: $fixed-items-z-index;
 }
 
 .epic-timeline-cell,
@@ -527,6 +464,7 @@ html.group-epics-roadmap-html {
 }
 
 .milestone-item-type {
+  // stylelint-disable-next-line gitlab/no-gl-class
   .gl-icon {
     padding-right: $gl-spacing-scale-1;
   }

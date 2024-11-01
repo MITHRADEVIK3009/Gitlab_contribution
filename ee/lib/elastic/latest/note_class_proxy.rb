@@ -11,12 +11,15 @@ module Elastic
 
       def elastic_search(query, options: {})
         options[:in] = ['note']
-        query_hash = basic_query_hash(%w[note], query, count_only: options[:count_only])
-
         options[:no_join_project] = true
+        options[:project_id_field] = :project_id
+
+        query_hash = basic_query_hash(%w[note], query, options)
+
         context.name(:note) do
           query_hash = context.name(:authorized) { project_ids_filter(query_hash, options) }
           query_hash = context.name(:confidentiality) { confidentiality_filter(query_hash, options) }
+          query_hash = context.name(:archived) { archived_filter(query_hash) } if archived_filter_applicable?(options)
         end
 
         query_hash[:highlight] = highlight_options(options[:in]) unless options[:count_only]
@@ -26,7 +29,7 @@ module Elastic
 
       # rubocop: disable CodeReuse/ActiveRecord
       def preload_indexing_data(relation)
-        relation.includes(noteable: :assignees, project: [:project_feature, :route])
+        relation.includes(noteable: :assignees, project: [:project_feature, :route, :namespace])
       end
       # rubocop: enable CodeReuse/ActiveRecord
 
@@ -67,24 +70,53 @@ module Elastic
         }
 
         if current_user
+          project_ids = authorized_project_ids(current_user, options)
+
           filter[:bool][:should] << {
             bool: {
               must: [
                 {
                   bool: {
+                    _name: context.name(:issue, :confidential),
+                    should: { term: { "issue.confidential" => true } }
+                  }
+                },
+                {
+                  bool: {
+                    _name: context.name(:not_confidential),
                     should: [
-                      { term: { "issue.confidential" => { _name: context.name(:issue, :confidential), value: true } } },
-                      { term: { confidential: { _name: context.name(:confidential), value: true } } }
+                      { bool: { must_not: [{ exists: { field: :confidential } }] } },
+                      { term: { confidential: false } }
                     ]
                   }
                 },
                 {
                   bool: {
+                    _name: context.name(:user, :issue_author, :issue_assignee, :project_membership),
                     should: [
-                      { term: { "issue.author_id" => { _name: context.name(:as_author), value: current_user.id } } },
-                      { term: { "issue.assignee_id" => { _name: context.name(:as_assignee), value: current_user.id } } },
-                      { terms: { _name: context.name(:project, :membership, :id), project_id: authorized_project_ids(current_user, options) } }
+                      { term: { "issue.author_id" => current_user.id } },
+                      { term: { "issue.assignee_id" => current_user.id } },
+                      { terms: { project_id: project_ids } }
                     ]
+                  }
+                }
+              ]
+            }
+          }
+
+          filter[:bool][:should] << {
+            bool: {
+              must: [
+                {
+                  bool: {
+                    _name: context.name(:confidential),
+                    should: { term: { confidential: true } }
+                  }
+                },
+                {
+                  bool: {
+                    _name: context.name(:user, :project_membership),
+                    should: { terms: { _name: context.name(:project, :membership, :id), project_id: project_ids } }
                   }
                 }
               ]
@@ -98,11 +130,15 @@ module Elastic
 
       def noteable_type_to_feature
         {
-          'Issue': :issues,
-          'MergeRequest': :merge_requests,
-          'Snippet': :snippets,
-          'Commit': :repository
+          Issue: :issues,
+          MergeRequest: :merge_requests,
+          Snippet: :snippets,
+          Commit: :repository
         }
+      end
+
+      def archived_filter_applicable?(options)
+        !(options[:include_archived] || options[:search_level] == 'project')
       end
 
       override :project_ids_filter
@@ -117,8 +153,9 @@ module Elastic
             options[:current_user],
             options[:project_ids],
             options[:public_and_internal_projects],
-            options[:features],
-            no_join_project
+            features: options[:features],
+            no_join_project: no_join_project,
+            project_id_field: options[:project_id_field]
           )
         end
 
@@ -169,17 +206,14 @@ module Elastic
       # Appends `noteable_type` (which will be removed in project_ids_filter)
       # for base model filtering.
       override :pick_projects_by_membership
-      def pick_projects_by_membership(project_ids, user, no_join_project, _ = nil)
-        # support for not using project joins in the query
-        project_id_key = no_join_project ? :project_id : :id
-
+      def pick_projects_by_membership(project_ids, user, no_join_project, features: nil, project_id_field: nil)
         noteable_type_to_feature.map do |noteable_type, feature|
           context.name(feature) do
             condition =
               if project_ids == :any
                 { term: { visibility_level: { _name: context.name(:any), value: Project::PRIVATE } } }
               else
-                { terms: { _name: context.name(:membership, :id), project_id_key => filter_ids_by_feature(project_ids, user, feature) } }
+                { terms: { _name: context.name(:membership, :id), project_id_field => filter_ids_by_feature(project_ids, user, feature) } }
               end
 
             limit =

@@ -2,23 +2,28 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Creating a DAST Site Profile' do
+RSpec.describe 'Creating a DAST Site Profile', feature_category: :dynamic_application_security_testing do
   include GraphqlHelpers
 
-  let!(:dast_site_profile) { create(:dast_site_profile, project: project) }
+  let_it_be(:project) { create(:project) }
+  let_it_be(:current_user) { create(:user) }
+  let_it_be(:dast_site_profile) { create(:dast_site_profile, project: project) }
+  let_it_be(:dast_site_profile_id) { global_id_of(dast_site_profile) }
 
-  let(:new_profile_name) { SecureRandom.hex }
-  let(:new_target_url) { generate(:url) }
+  let_it_be(:new_profile_name) { SecureRandom.hex }
+  let_it_be(:new_target_url) { generate(:url) }
 
   let(:mutation_name) { :dast_site_profile_update }
+
   let(:mutation) do
     graphql_mutation(
       mutation_name,
-      full_path: full_path,
-      id: dast_site_profile.to_global_id.to_s,
+      id: dast_site_profile_id,
       profile_name: new_profile_name,
       target_url: new_target_url,
       target_type: 'API',
+      scan_method: 'OPENAPI',
+      scan_file_path: 'https://www.domain.com/test-api-specification.json',
       excluded_urls: ["#{new_target_url}/signout"],
       request_headers: 'Mozilla/5.0 (Windows NT 6.1; Win64; x64; rv:47.0) Gecko/20100101 Firefox/47.0',
       auth: {
@@ -26,6 +31,7 @@ RSpec.describe 'Creating a DAST Site Profile' do
         url: "#{new_target_url}/login",
         username_field: 'session[username]',
         password_field: 'session[password]',
+        submit_field: 'css:button[type="submit"]',
         username: generate(:email),
         password: SecureRandom.hex
       }
@@ -37,6 +43,7 @@ RSpec.describe 'Creating a DAST Site Profile' do
   end
 
   it_behaves_like 'an on-demand scan mutation when user cannot run an on-demand scan'
+
   it_behaves_like 'an on-demand scan mutation when user can run an on-demand scan' do
     it 'updates the dast_site_profile' do
       subject
@@ -49,54 +56,35 @@ RSpec.describe 'Creating a DAST Site Profile' do
       end
     end
 
-    context 'when there is an issue updating the dast_site_profile' do
-      let(:new_target_url) { 'http://localhost:3000' }
+    context 'when there is a validation error' do
+      before do
+        allow(dast_site_profile).to receive(:valid?).and_return(false)
+        allow(dast_site_profile).to receive_message_chain(:errors, :full_messages).and_return(['There was a validation error'])
 
-      it_behaves_like 'a mutation that returns errors in the response', errors: ['Url is blocked: Requests to localhost are not allowed']
+        allow_next_instance_of(DastSiteProfilesFinder) do |instance|
+          allow(instance).to receive_message_chain(:execute, :first!).and_return(dast_site_profile)
+        end
+      end
+
+      it_behaves_like 'a mutation that returns errors in the response', errors: ['There was a validation error']
     end
 
     context 'when the dast_site_profile does not exist' do
-      before do
-        dast_site_profile.destroy!
-      end
+      let_it_be(:dast_site_profile_id) { Gitlab::GlobalId.build(nil, model_name: 'DastSiteProfile', id: non_existing_record_id) }
 
-      it_behaves_like 'a mutation that returns errors in the response', errors: ['DastSiteProfile not found']
+      it_behaves_like 'a mutation that returns top-level errors', errors: [Gitlab::Graphql::Authorize::AuthorizeResource::RESOURCE_ACCESS_ERROR]
     end
 
     context 'when wrong type of global id is passed' do
-      let(:mutation) do
-        graphql_mutation(
-          mutation_name,
-          full_path: full_path,
-          id: dast_site_profile.dast_site.to_global_id.to_s,
-          profile_name: new_profile_name,
-          target_url: new_target_url
-        )
-      end
+      let_it_be(:dast_site_profile_id) { global_id_of(project) }
 
       it_behaves_like 'a mutation that returns top-level errors' do
         let(:match_errors) do
-          gid = dast_site_profile.dast_site.to_global_id
-
           eq(["Variable $dastSiteProfileUpdateInput of type DastSiteProfileUpdateInput! " \
-              "was provided invalid value for id (\"#{gid}\" does not represent an instance " \
+              "was provided invalid value for id (\"#{dast_site_profile_id}\" does not represent an instance " \
               "of DastSiteProfile)"])
         end
       end
-    end
-
-    context 'when the dast_site_profile belongs to a different project' do
-      let(:mutation) do
-        graphql_mutation(
-          mutation_name,
-          full_path: create(:project).full_path,
-          id: dast_site_profile.to_global_id.to_s,
-          profile_name: new_profile_name,
-          target_url: new_target_url
-        )
-      end
-
-      it_behaves_like 'a mutation that returns a top-level access error'
     end
   end
 end

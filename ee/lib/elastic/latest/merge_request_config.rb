@@ -7,13 +7,12 @@ module Elastic
       extend Elasticsearch::Model::Indexing::ClassMethods
       extend Elasticsearch::Model::Naming::ClassMethods
 
-      self.document_type = 'doc'
       self.index_name = [Rails.application.class.module_parent_name.downcase, Rails.env, 'merge_requests'].join('-')
 
       settings Elastic::Latest::Config.settings.to_hash.deep_merge(
         index: {
-          number_of_shards: Elastic::AsJSON.new { Elastic::IndexSetting[self.index_name].number_of_shards },
-          number_of_replicas: Elastic::AsJSON.new { Elastic::IndexSetting[self.index_name].number_of_replicas }
+          number_of_shards: Elastic::AsJSON.new { Elastic::IndexSetting[index_name].number_of_shards },
+          number_of_replicas: Elastic::AsJSON.new { Elastic::IndexSetting[index_name].number_of_replicas }
         }
       )
 
@@ -22,10 +21,8 @@ module Elastic
         indexes :id, type: :integer
         indexes :iid, type: :integer
 
-        indexes :title, type: :text,
-          index_options: 'positions'
-        indexes :description, type: :text,
-          index_options: 'positions'
+        indexes :title, type: :text, index_options: 'positions', analyzer: :title_analyzer
+        indexes :description, type: :text, index_options: 'positions', analyzer: :code_analyzer
         indexes :state, type: :keyword
         indexes :project_id, type: :integer
         indexes :author_id, type: :integer
@@ -39,8 +36,15 @@ module Elastic
         indexes :created_at, type: :date
         indexes :updated_at, type: :date
 
+        indexes :hidden, type: :boolean
+        indexes :archived, type: :boolean
         indexes :visibility_level, type: :integer
         indexes :merge_requests_access_level, type: :integer
+        indexes :upvotes, type: :integer
+        indexes :label_ids, type: :keyword
+
+        indexes :hashed_root_namespace_id, type: :integer
+        indexes :schema_version, type: :short
       end
     end
   end

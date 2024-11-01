@@ -3,27 +3,45 @@
 require 'spec_helper'
 
 RSpec.describe GroupMemberPresenter do
-  let(:user) { double(:user) }
+  using RSpec::Parameterized::TableSyntax
+
+  let_it_be(:user) { build_stubbed(:user) }
   let(:group) { double(:group) }
   let(:group_member) { double(:group_member, source: group, user: user) }
   let(:presenter) { described_class.new(group_member, current_user: user) }
 
   describe '#group_sso?' do
-    let(:saml_provider) { double(:saml_provider) }
-    let(:group) { double(:group) }
+    let(:saml_provider) { build_stubbed(:saml_provider) }
+    let(:group) { saml_provider.group }
 
     context 'when member does not have a user (invited member)' do
-      let(:group_member) { build(:group_member, :invited) }
+      let(:group_member) { build_stubbed(:group_member, :invited) }
 
       it 'returns `false`' do
         expect(presenter.group_sso?).to eq false
       end
     end
 
-    it 'calls through to User#group_sso?' do
-      expect(user).to receive(:group_sso?).with(group).and_return(true)
+    context 'when group is a root group' do
+      it 'calls through to User#group_sso?' do
+        expect(user).to receive(:group_sso?).with(group).and_return(true)
 
-      expect(presenter.group_sso?).to eq true
+        expect(presenter.group_sso?).to eq true
+      end
+    end
+
+    context 'when group is a child group' do
+      let(:parent_group) { build_stubbed(:group) }
+
+      before do
+        allow(group).to receive(:root_ancestor).and_return(parent_group)
+      end
+
+      it 'calls through to User#group_sso? with root group' do
+        expect(user).to receive(:group_sso?).with(parent_group).and_return(true)
+
+        expect(presenter.group_sso?).to eq true
+      end
     end
   end
 
@@ -96,6 +114,45 @@ RSpec.describe GroupMemberPresenter do
           entity.update!(parent: group)
         end
       end
+    end
+  end
+
+  describe '#can_ban?' do
+    let(:current_user) { instance_double(User) }
+    let(:presenter) { described_class.new(group_member, current_user: current_user) }
+
+    where(:can_ban_group_member, :member_is_owner, :result) do
+      false | false | false
+      false | true  | false
+      true  | false | true
+      true  | true  | false
+    end
+
+    with_them do
+      before do
+        allow(presenter).to receive(:can?).with(current_user, :ban_group_member, group).and_return(can_ban_group_member)
+        allow(group_member).to receive(:owner?).and_return(member_is_owner)
+      end
+
+      it { expect(presenter.can_ban?).to eq(result) }
+    end
+  end
+
+  describe '#can_unban?' do
+    before do
+      allow(presenter).to receive(:can?).with(user, :admin_group_member, presenter) { can_admin_group_member }
+    end
+
+    context 'when user can admin_group_member' do
+      let(:can_admin_group_member) { true }
+
+      it { expect(presenter.can_unban?).to eq(true) }
+    end
+
+    context 'when user cannot admin_group_member' do
+      let(:can_admin_group_member) { false }
+
+      it { expect(presenter.can_unban?).to eq(false) }
     end
   end
 end

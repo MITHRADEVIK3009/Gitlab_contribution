@@ -25,10 +25,12 @@ class RepositoryUpdateRemoteMirrorWorker
 
     # If the update is already running, wait for it to finish before running again
     # This will wait for a total of 90 seconds in 3 steps
-    in_lock(remote_mirror_update_lock(remote_mirror.id),
-            retries: 3,
-            ttl: remote_mirror.max_runtime,
-            sleep_sec: LOCK_WAIT_TIME) do
+    in_lock(
+      remote_mirror_update_lock(remote_mirror.id),
+      retries: 3,
+      ttl: remote_mirror.max_runtime,
+      sleep_sec: LOCK_WAIT_TIME
+    ) do
       update_mirror(remote_mirror, scheduled_time, tries)
     end
   rescue Gitlab::ExclusiveLeaseHelpers::FailedToObtainLockError
@@ -55,6 +57,12 @@ class RepositoryUpdateRemoteMirrorWorker
   end
 
   def schedule_retry(mirror, scheduled_time, tries)
-    self.class.perform_in(mirror.backoff_delay, mirror.id, scheduled_time, tries + 1)
+    retry_time = if Feature.enabled?(:remote_mirror_retry_with_delay, mirror.project)
+                   Time.current + 1.second
+                 else
+                   scheduled_time
+                 end
+
+    self.class.perform_in(mirror.backoff_delay, mirror.id, retry_time, tries + 1)
   end
 end

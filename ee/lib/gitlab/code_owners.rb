@@ -42,52 +42,50 @@ module Gitlab
       loader_for_merge_request(merge_request, merge_request_diff)&.entries || []
     end
 
+    # @param merge_request [MergeRequest]
+    # @param sha [String]
+    #   Find code owners entries since the specified commit.
+    #   Assumed to be the most recent one if not provided.
+    def self.entries_since_merge_request_commit(merge_request, sha: nil)
+      return [] unless merge_request.project.feature_available?(:code_owners)
+
+      sha ||= merge_request.commit_shas(limit: 2).last
+      merge_request_diff = merge_request.merge_request_diff
+
+      paths = if sha == merge_request_diff.head_commit_sha
+                # NOTE: The sha could be the same as the head_commit_sha if there is only 1 commit and that got amended.
+                paths_for_merge_request(merge_request, merge_request_diff)
+              else
+                merge_request_diff.compare_with(sha).modified_paths
+              end
+
+      Loader.new(
+        merge_request.target_project,
+        merge_request.target_branch_ref,
+        paths)&.entries || []
+    end
+
     def self.loader_for_merge_request(merge_request, merge_request_diff)
       return if merge_request.source_project.nil? || merge_request.source_branch.nil?
       return unless merge_request.target_project.feature_available?(:code_owners)
 
       Loader.new(
         merge_request.target_project,
-        merge_request.target_branch,
+        merge_request.target_branch_ref,
         paths_for_merge_request(merge_request, merge_request_diff)
       )
     end
     private_class_method :loader_for_merge_request
 
     def self.paths_for_merge_request(merge_request, merge_request_diff)
-      # Because MergeRequest#modified_paths is limited to only returning 1_000
-      #   records, if the diff_size is more than 1_000, we need to fall back to
-      #   the MUCH slower method of using Repository#diff_stats, which isn't
-      #   subject to the same limit.
-      #
-      if oversized_merge_request?(merge_request, merge_request_diff)
-        slow_path_lookup(merge_request, merge_request_diff)
-      else
-        fast_path_lookup(merge_request, merge_request_diff)
-      end
-    end
-    private_class_method :paths_for_merge_request
-
-    def self.oversized_merge_request?(merge_request, merge_request_diff)
-      mrd_to_check_for_overflow = merge_request_diff || merge_request.merge_request_diff
-
-      mrd_to_check_for_overflow.overflow?
-    end
-    private_class_method :oversized_merge_request?
-
-    def self.slow_path_lookup(merge_request, merge_request_diff)
+      # In general merge_head_diff is preferred as we want to include latest changes from the target branch.
+      # When there is a merge conflict merge_head_diff may be out of date and could be missing changes related to
+      # codeowners.  In that case we fall back to merge_request_diff
+      merge_request_diff ||= merge_request.merge_head_diff if merge_request.can_be_merged?
       merge_request_diff ||= merge_request.merge_request_diff
 
-      merge_request.project.repository.diff_stats(
-        merge_request_diff.base_commit_sha,
-        merge_request_diff.head_commit_sha
-      ).paths
+      merge_request_diff.modified_paths(fallback_on_overflow: true)
     end
-    private_class_method :slow_path_lookup
-
-    def self.fast_path_lookup(merge_request, merge_request_diff)
-      merge_request.modified_paths(past_merge_request_diff: merge_request_diff)
-    end
-    private_class_method :fast_path_lookup
+    private_class_method :paths_for_merge_request
   end
 end

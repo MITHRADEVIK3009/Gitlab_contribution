@@ -10,23 +10,29 @@
 class TimeboxReportService
   include Gitlab::Utils::StrongMemoize
 
+  # A timebox report needs to gather all the events - issue assignment, weight, status - associated with its timebox.
+  # To avoid straining the DB and the application hosts, an upperbound needs to be placed on the number of events queried.
   EVENT_COUNT_LIMIT = 50_000
 
-  def initialize(timebox)
+  # While running the UNION query for events, PostgreSQL could still read unlimited amount of buffers.
+  # As a safety measure, each subquery in the UNION query should have a limit.
+  SINGLE_EVENT_COUNT_LIMIT = 20_000
+
+  def initialize(timebox, scoped_projects = nil)
     @timebox = timebox
+    @scoped_projects = scoped_projects
+    @issue_states = {}
+    @chart_data = []
   end
 
   def execute
     # There is no data to return for fake timeboxes like
     # Milestone::None, Milestone::Any, Milestone::Started, Milestone::Upcoming,
     # Iteration::None, Iteration::Any, Iteration::Current
-    return ServiceResponse.success(payload: { burnup_time_series: {}, stats: {} }) if timebox.is_a?(::Timebox::TimeboxStruct)
-    return ServiceResponse.error(message: _('%{timebox_type} does not support burnup charts' % { timebox_type: timebox_type })) unless timebox.supports_timebox_charts?
-    return ServiceResponse.error(message: _('%{timebox_type} must have a start and due date' % { timebox_type: timebox_type })) if timebox.start_date.blank? || timebox.due_date.blank?
-    return ServiceResponse.error(message: _('Burnup chart could not be generated due to too many events')) if resource_events.num_tuples > EVENT_COUNT_LIMIT
-
-    @issue_states = {}
-    @chart_data = []
+    return success if timebox.is_a?(::Timebox::TimeboxStruct)
+    return error(:unsupported_type) unless timebox.supports_timebox_charts?
+    return error(:missing_dates) if timebox.start_date.blank? || timebox.due_date.blank?
+    return error(:too_many_events) if resource_events.num_tuples > EVENT_COUNT_LIMIT
 
     resource_events.each do |event|
       case event['event_type']
@@ -39,15 +45,29 @@ class TimeboxReportService
       end
     end
 
+    success
+  end
+
+  private
+
+  attr_reader :timebox, :issue_states, :chart_data
+
+  def success
     ServiceResponse.success(payload: {
       burnup_time_series: chart_data,
       stats: build_stats
     })
   end
 
-  private
+  def error(code)
+    message = case code
+              when :unsupported_type then _('%{timebox_type} does not support burnup charts' % { timebox_type: timebox_type })
+              when :missing_dates    then _('%{timebox_type} must have a start and due date' % { timebox_type: timebox_type })
+              when :too_many_events  then _('Burnup chart could not be generated due to too many events')
+              end
 
-  attr_reader :timebox, :issue_states, :chart_data
+    ServiceResponse.error(message: message, payload: { code: code })
+  end
 
   def handle_resource_timebox_event(event)
     issue_state = find_issue_state(event['issue_id'])
@@ -164,28 +184,64 @@ class TimeboxReportService
   end
 
   # rubocop: disable CodeReuse/ActiveRecord
-  def resource_events
-    strong_memoize(:resource_events) do
-      union = Gitlab::SQL::Union.new([resource_timebox_events, state_events, weight_events]) # rubocop: disable Gitlab/Union
+  def materialized_ctes
+    ctes = if @scoped_projects.nil?
+             [Gitlab::SQL::CTE.new(:scoped_issue_ids, issue_ids)]
+           else
+             timebox_cte = Gitlab::SQL::CTE.new(:timebox_issue_ids, issue_ids)
+             scope_cte = Gitlab::SQL::CTE.new(:scoped_issue_ids,
+               Issue
+                .where(Arel.sql('"issues"."id" IN (SELECT "issue_id" FROM "timebox_issue_ids")'))
+                .in_projects(@scoped_projects)
+                .select(:id)
+             )
 
-      ActiveRecord::Base.connection.execute("(#{union.to_sql}) ORDER BY created_at LIMIT #{EVENT_COUNT_LIMIT + 1}")
-    end
+             [timebox_cte, scope_cte]
+           end
+
+    ctes.map { |cte| cte.to_arel }
   end
   # rubocop: enable CodeReuse/ActiveRecord
 
+  # rubocop: disable CodeReuse/ActiveRecord
+  def resource_events_query
+    # This service requires the fetched events to be ordered by created_at and id.
+    # See the description in https://gitlab.com/gitlab-org/gitlab/-/merge_requests/89476.
+    union = Gitlab::SQL::Union.new([resource_timebox_events, state_events, weight_events]) # rubocop: disable Gitlab/Union
+
+    Arel::SelectManager.new
+      .with(materialized_ctes)
+      .project(Arel.star)
+      .from("((#{union.to_sql}) ORDER BY created_at, id LIMIT #{EVENT_COUNT_LIMIT + 1}) resource_events_union").to_sql
+  end
+  # rubocop: enable CodeReuse/ActiveRecord
+
+  def resource_events
+    strong_memoize(:resource_events) do
+      ApplicationRecord.connection.execute(resource_events_query)
+    end
+  end
+
   def resource_timebox_events
-    resource_timebox_event_class.by_issue_ids_and_created_at_earlier_or_equal_to(issue_ids, end_time)
-      .select("'timebox' AS event_type, created_at, #{timebox_fk} AS value, action, issue_id")
+    resource_timebox_event_class.by_created_at_earlier_or_equal_to(end_time).by_issue_ids(in_scoped_issue_ids)
+      .aliased_for_timebox_report
+      .limit(SINGLE_EVENT_COUNT_LIMIT)
   end
 
   def state_events
-    ResourceStateEvent.by_issue_ids_and_created_at_earlier_or_equal_to(issue_ids, end_time)
-      .select('\'state\' AS event_type, created_at, state AS value, NULL AS action, issue_id')
+    ResourceStateEvent.by_created_at_earlier_or_equal_to(end_time).by_issue_ids(in_scoped_issue_ids)
+      .aliased_for_timebox_report
+      .limit(SINGLE_EVENT_COUNT_LIMIT)
   end
 
   def weight_events
-    ResourceWeightEvent.by_issue_ids_and_created_at_earlier_or_equal_to(issue_ids, end_time)
-      .select('\'weight\' AS event_type, created_at, weight AS value, NULL AS action, issue_id')
+    ResourceWeightEvent.by_created_at_earlier_or_equal_to(end_time).by_issue_ids(in_scoped_issue_ids)
+      .aliased_for_timebox_report
+      .limit(SINGLE_EVENT_COUNT_LIMIT)
+  end
+
+  def in_scoped_issue_ids
+    Arel.sql('SELECT * FROM "scoped_issue_ids"')
   end
 
   # rubocop: disable CodeReuse/ActiveRecord
@@ -198,7 +254,7 @@ class TimeboxReportService
       .where({
         "#{timebox_fk}": timebox.id,
         action: :add
-       })
+      })
       .where('created_at <= ?', end_time)
   end
   # rubocop: enable CodeReuse/ActiveRecord

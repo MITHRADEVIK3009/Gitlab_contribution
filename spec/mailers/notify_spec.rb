@@ -3,11 +3,13 @@
 require 'spec_helper'
 require 'email_spec'
 
-RSpec.describe Notify do
+RSpec.describe Notify, feature_category: :code_review_workflow do
   include EmailSpec::Helpers
   include EmailSpec::Matchers
   include EmailHelpers
+  include EmailsHelper
   include RepoHelpers
+  include MembersHelper
 
   include_context 'gitlab email notification'
 
@@ -18,20 +20,73 @@ RSpec.describe Notify do
   let_it_be(:assignee, reload: true) { create(:user, email: 'assignee@example.com', name: 'John Doe') }
   let_it_be(:reviewer, reload: true) { create(:user, email: 'reviewer@example.com', name: 'Jane Doe') }
 
-  let_it_be(:merge_request) do
-    create(:merge_request, source_project: project,
-                           target_project: project,
-                           author: current_user,
-                           assignees: [assignee],
-                           reviewers: [reviewer],
-                           description: 'Awesome description')
+  let(:previous_assignee1) { create(:user, name: 'Previous Assignee 1') }
+  let(:previous_assignee_ids) { [previous_assignee1.id] }
+
+  let_it_be(:merge_request, reload: true) do
+    create(
+      :merge_request,
+      source_project: project,
+      target_project: project,
+      author: current_user,
+      assignees: [assignee],
+      reviewers: [reviewer],
+      description: 'Awesome description'
+    )
   end
 
   let_it_be(:issue, reload: true) do
-    create(:issue, author: current_user,
-                   assignees: [assignee],
-                   project: project,
-                   description: 'My awesome description!')
+    create(
+      :issue,
+      author: current_user,
+      assignees: [assignee],
+      project: project,
+      description: 'My awesome description!'
+    )
+  end
+
+  shared_examples 'an assignee email' do
+    let(:recipient) { assignee }
+
+    it_behaves_like 'an email sent to a user'
+
+    it 'is sent to the assignee as the author' do
+      aggregate_failures do
+        expect_sender(current_user)
+        expect(subject).to deliver_to(recipient.notification_email_or_default)
+      end
+    end
+  end
+
+  shared_examples 'an assignee email with previous assignees' do
+    context 'when all assignees are removed' do
+      before do
+        resource.update!(assignees: [])
+      end
+
+      it_behaves_like 'email with default notification reason'
+
+      it 'uses fixed copy "All assignees were removed"' do
+        is_expected.to have_body_text("<p> All assignees were removed. </p>")
+        is_expected.to have_plain_text_content("All assignees were removed.")
+      end
+    end
+
+    context 'with multiple previous assignees' do
+      let(:previous_assignee2) { create(:user, name: 'Previous Assignee 2') }
+      let(:previous_assignee_ids) { [previous_assignee1.id, previous_assignee2.id] }
+
+      it_behaves_like 'email with default notification reason'
+
+      it 'has the correct subject and body' do
+        aggregate_failures do
+          is_expected.to have_referable_subject(resource, reply: true)
+          is_expected.to have_body_text("<p> <strong>#{assignee.name}</strong> was added as an assignee. </p> <p> <strong>#{previous_assignee1.name} and #{previous_assignee2.name}</strong> were removed as assignees. </p>")
+          is_expected.to have_plain_text_content("#{assignee.name} was added as an assignee.")
+          is_expected.to have_plain_text_content("#{previous_assignee1.name} and #{previous_assignee2.name} were removed as assignees.")
+        end
+      end
+    end
   end
 
   describe 'with HTML-encoded entities' do
@@ -47,279 +102,16 @@ RSpec.describe Notify do
     end
   end
 
-  shared_examples 'it requires a group' do
-    context 'when given an deleted group' do
-      before do
-        # destroy group and group member
-        group_member.destroy!
-        group.destroy!
-      end
-
-      it 'returns NullMail type message' do
-        expect(Gitlab::AppLogger).to receive(:info)
-        expect(subject.message).to be_a(ActionMailer::Base::NullMail)
-      end
-    end
-  end
-
   context 'for a project' do
-    shared_examples 'an assignee email' do
-      let(:recipient) { assignee }
-
-      it_behaves_like 'an email sent to a user'
-
-      it 'is sent to the assignee as the author' do
-        aggregate_failures do
-          expect_sender(current_user)
-          expect(subject).to deliver_to(recipient.notification_email)
-        end
-      end
-    end
-
-    context 'for issues' do
-      describe 'that are new' do
-        subject { described_class.new_issue_email(issue.assignees.first.id, issue.id) }
-
-        it_behaves_like 'an assignee email'
-        it_behaves_like 'an email starting a new thread with reply-by-email enabled' do
-          let(:model) { issue }
-        end
-
-        it_behaves_like 'it should show Gmail Actions View Issue link'
-        it_behaves_like 'an unsubscribeable thread'
-        it_behaves_like 'appearance header and footer enabled'
-        it_behaves_like 'appearance header and footer not enabled'
-
-        it 'has the correct subject and body' do
-          aggregate_failures do
-            is_expected.to have_referable_subject(issue)
-            is_expected.to have_body_text(project_issue_path(project, issue))
-          end
-        end
-
-        it 'contains the description' do
-          is_expected.to have_body_text issue.description
-        end
-
-        it 'does not add a reason header' do
-          is_expected.not_to have_header('X-GitLab-NotificationReason', /.+/)
-        end
-
-        context 'when sent with a reason' do
-          subject { described_class.new_issue_email(issue.assignees.first.id, issue.id, NotificationReason::ASSIGNED) }
-
-          it_behaves_like 'appearance header and footer enabled'
-          it_behaves_like 'appearance header and footer not enabled'
-
-          it 'includes the reason in a header' do
-            is_expected.to have_header('X-GitLab-NotificationReason', NotificationReason::ASSIGNED)
-          end
-        end
-
-        it 'contains a link to issue author' do
-          is_expected.to have_body_text(issue.author_name)
-          is_expected.to have_body_text 'created an issue:'
-          is_expected.to have_link(issue.to_reference, href: project_issue_url(issue.project, issue))
-        end
-
-        it 'contains a link to the issue' do
-          is_expected.to have_body_text(issue.to_reference(full: false))
-        end
-      end
-
-      describe 'that are reassigned' do
-        let(:previous_assignee) { create(:user, name: 'Previous Assignee') }
-
-        subject { described_class.reassigned_issue_email(recipient.id, issue.id, [previous_assignee.id], current_user.id) }
-
-        it_behaves_like 'a multiple recipients email'
-        it_behaves_like 'an answer to an existing thread with reply-by-email enabled' do
-          let(:model) { issue }
-        end
-
-        it_behaves_like 'it should show Gmail Actions View Issue link'
-        it_behaves_like 'an unsubscribeable thread'
-        it_behaves_like 'appearance header and footer enabled'
-        it_behaves_like 'appearance header and footer not enabled'
-
-        it 'is sent as the author' do
-          expect_sender(current_user)
-        end
-
-        it 'has the correct subject and body' do
-          aggregate_failures do
-            is_expected.to have_referable_subject(issue, reply: true)
-            is_expected.to have_body_text(previous_assignee.name)
-            is_expected.to have_body_text(assignee.name)
-            is_expected.to have_body_text(project_issue_path(project, issue))
-          end
-        end
-
-        context 'when sent with a reason' do
-          subject { described_class.reassigned_issue_email(recipient.id, issue.id, [previous_assignee.id], current_user.id, NotificationReason::ASSIGNED) }
-
-          it_behaves_like 'appearance header and footer enabled'
-          it_behaves_like 'appearance header and footer not enabled'
-
-          it 'includes the reason in a header' do
-            is_expected.to have_header('X-GitLab-NotificationReason', NotificationReason::ASSIGNED)
-          end
-        end
-      end
-
-      describe 'that have been relabeled' do
-        subject { described_class.relabeled_issue_email(recipient.id, issue.id, %w[foo bar baz], current_user.id) }
-
-        it_behaves_like 'a multiple recipients email'
-        it_behaves_like 'an answer to an existing thread with reply-by-email enabled' do
-          let(:model) { issue }
-        end
-
-        it_behaves_like 'it should show Gmail Actions View Issue link'
-        it_behaves_like 'a user cannot unsubscribe through footer link'
-        it_behaves_like 'an email with a labels subscriptions link in its footer'
-        it_behaves_like 'appearance header and footer enabled'
-        it_behaves_like 'appearance header and footer not enabled'
-
-        it 'is sent as the author' do
-          expect_sender(current_user)
-        end
-
-        it 'has the correct subject and body' do
-          aggregate_failures do
-            is_expected.to have_referable_subject(issue, reply: true)
-            is_expected.to have_body_text('foo, bar, and baz')
-            is_expected.to have_body_text(project_issue_path(project, issue))
-          end
-        end
-
-        context 'with a preferred language' do
-          before do
-            Gitlab::I18n.locale = :es
-          end
-
-          after do
-            Gitlab::I18n.use_default_locale
-          end
-
-          it 'always generates the email using the default language' do
-            is_expected.to have_body_text('foo, bar, and baz')
-          end
-        end
-      end
-
-      describe 'that are due soon' do
-        subject { described_class.issue_due_email(recipient.id, issue.id) }
-
-        before do
-          issue.update(due_date: Date.tomorrow)
-        end
-
-        it_behaves_like 'an answer to an existing thread with reply-by-email enabled' do
-          let(:model) { issue }
-        end
-
-        it 'contains a link to the issue' do
-          is_expected.to have_body_text(issue.to_reference(full: false))
-        end
-
-        it_behaves_like 'it should show Gmail Actions View Issue link'
-        it_behaves_like 'an unsubscribeable thread'
-        it_behaves_like 'appearance header and footer enabled'
-        it_behaves_like 'appearance header and footer not enabled'
-      end
-
-      describe 'status changed' do
-        let(:status) { 'closed' }
-
-        subject { described_class.issue_status_changed_email(recipient.id, issue.id, status, current_user.id) }
-
-        it_behaves_like 'an answer to an existing thread with reply-by-email enabled' do
-          let(:model) { issue }
-        end
-
-        it_behaves_like 'it should show Gmail Actions View Issue link'
-        it_behaves_like 'an unsubscribeable thread'
-        it_behaves_like 'appearance header and footer enabled'
-        it_behaves_like 'appearance header and footer not enabled'
-
-        it 'is sent as the author' do
-          expect_sender(current_user)
-        end
-
-        it 'has the correct subject and body' do
-          aggregate_failures do
-            is_expected.to have_referable_subject(issue, reply: true)
-            is_expected.to have_body_text(status)
-            is_expected.to have_body_text(current_user_sanitized)
-            is_expected.to have_body_text(project_issue_path(project, issue))
-          end
-        end
-      end
-
-      describe 'moved to another project' do
-        let(:new_issue) { create(:issue) }
-
-        subject { described_class.issue_moved_email(recipient, issue, new_issue, current_user) }
-
-        context 'when a user has permissions to access the new issue' do
-          before do
-            new_issue.project.add_developer(recipient)
-          end
-
-          it_behaves_like 'an answer to an existing thread with reply-by-email enabled' do
-            let(:model) { issue }
-          end
-
-          it_behaves_like 'it should show Gmail Actions View Issue link'
-          it_behaves_like 'an unsubscribeable thread'
-
-          it 'contains description about action taken' do
-            is_expected.to have_body_text 'Issue was moved to another project'
-          end
-
-          it 'has the correct subject and body' do
-            new_issue_url = project_issue_path(new_issue.project, new_issue)
-
-            aggregate_failures do
-              is_expected.to have_referable_subject(issue, reply: true)
-              is_expected.to have_body_text(new_issue_url)
-              is_expected.to have_body_text(project_issue_path(project, issue))
-            end
-          end
-
-          it 'contains the issue title' do
-            is_expected.to have_body_text new_issue.title
-          end
-        end
-
-        context 'when a user does not permissions to access the new issue' do
-          it 'has the correct subject and body' do
-            new_issue_url = project_issue_path(new_issue.project, new_issue)
-
-            aggregate_failures do
-              is_expected.to have_referable_subject(issue, reply: true)
-              is_expected.not_to have_body_text(new_issue_url)
-              is_expected.to have_body_text(project_issue_path(project, issue))
-            end
-          end
-
-          it 'does not contain the issue title' do
-            is_expected.not_to have_body_text new_issue.title
-          end
-
-          it 'contains information about missing permissions' do
-            is_expected.to have_body_text "You don't have access to the project."
-          end
-        end
-      end
-    end
-
     context 'for merge requests' do
+      let(:push_user) { create(:user) }
+      let(:commit_limit) { NotificationService::NEW_COMMIT_EMAIL_DISPLAY_LIMIT }
+
       describe 'that are new' do
         subject { described_class.new_merge_request_email(merge_request.assignee_ids.first, merge_request.id) }
 
         it_behaves_like 'an assignee email'
+
         it_behaves_like 'an email starting a new thread with reply-by-email enabled' do
           let(:model) { merge_request }
         end
@@ -365,9 +157,7 @@ RSpec.describe Notify do
       end
 
       describe 'that are reassigned' do
-        let(:previous_assignee) { create(:user, name: 'Previous Assignee') }
-
-        subject { described_class.reassigned_merge_request_email(recipient.id, merge_request.id, [previous_assignee.id], current_user.id) }
+        subject { described_class.reassigned_merge_request_email(recipient.id, merge_request.id, previous_assignee_ids, current_user.id) }
 
         it_behaves_like 'a multiple recipients email'
         it_behaves_like 'an answer to an existing thread with reply-by-email enabled' do
@@ -379,6 +169,10 @@ RSpec.describe Notify do
         it_behaves_like 'appearance header and footer enabled'
         it_behaves_like 'appearance header and footer not enabled'
 
+        it_behaves_like 'an assignee email with previous assignees' do
+          let(:resource) { merge_request }
+        end
+
         it 'is sent as the author' do
           expect_sender(current_user)
         end
@@ -386,14 +180,14 @@ RSpec.describe Notify do
         it 'has the correct subject and body' do
           aggregate_failures do
             is_expected.to have_referable_subject(merge_request, reply: true)
-            is_expected.to have_body_text(previous_assignee.name)
+            is_expected.to have_body_text(previous_assignee1.name)
             is_expected.to have_body_text(project_merge_request_path(project, merge_request))
             is_expected.to have_body_text(assignee.name)
           end
         end
 
-        context 'when sent with a reason' do
-          subject { described_class.reassigned_merge_request_email(recipient.id, merge_request.id, [previous_assignee.id], current_user.id, NotificationReason::ASSIGNED) }
+        context 'when sent with a reason', type: :helper do
+          subject { described_class.reassigned_merge_request_email(recipient.id, merge_request.id, [previous_assignee1.id], current_user.id, NotificationReason::ASSIGNED) }
 
           it_behaves_like 'appearance header and footer enabled'
           it_behaves_like 'appearance header and footer not enabled'
@@ -403,15 +197,15 @@ RSpec.describe Notify do
           end
 
           it 'includes the reason in the footer' do
-            text = EmailsHelper.instance_method(:notification_reason_text).bind(self).call(NotificationReason::ASSIGNED)
+            text = EmailsHelper.instance_method(:notification_reason_text).bind_call(self, reason: NotificationReason::ASSIGNED, format: :html)
             is_expected.to have_body_text(text)
 
-            new_subject = described_class.reassigned_merge_request_email(recipient.id, merge_request.id, [previous_assignee.id], current_user.id, NotificationReason::MENTIONED)
-            text = EmailsHelper.instance_method(:notification_reason_text).bind(self).call(NotificationReason::MENTIONED)
+            new_subject = described_class.reassigned_merge_request_email(recipient.id, merge_request.id, [previous_assignee1.id], current_user.id, NotificationReason::MENTIONED)
+            text = EmailsHelper.instance_method(:notification_reason_text).bind_call(self, reason: NotificationReason::MENTIONED, format: :html)
             expect(new_subject).to have_body_text(text)
 
-            new_subject = described_class.reassigned_merge_request_email(recipient.id, merge_request.id, [previous_assignee.id], current_user.id, nil)
-            text = EmailsHelper.instance_method(:notification_reason_text).bind(self).call(nil)
+            new_subject = described_class.reassigned_merge_request_email(recipient.id, merge_request.id, [previous_assignee1.id], current_user.id, nil)
+            text = EmailsHelper.instance_method(:notification_reason_text).bind_call(self, format: :html)
             expect(new_subject).to have_body_text(text)
           end
         end
@@ -456,12 +250,6 @@ RSpec.describe Notify do
       end
 
       shared_examples 'a push to an existing merge request' do
-        let(:push_user) { create(:user) }
-
-        subject do
-          described_class.push_to_merge_request_email(recipient.id, merge_request.id, push_user.id, new_commits: merge_request.commits, existing_commits: existing_commits)
-        end
-
         it_behaves_like 'a multiple recipients email'
         it_behaves_like 'an answer to an existing thread with reply-by-email enabled' do
           let(:model) { merge_request }
@@ -486,16 +274,136 @@ RSpec.describe Notify do
         end
       end
 
-      describe 'that have new commits' do
-        let(:existing_commits) { [] }
+      shared_examples 'shows the compare url between first and last commits' do |count|
+        it 'shows the compare url between first and last commits' do
+          commit_id_1 = existing_commits.first[:short_id]
+          commit_id_2 = existing_commits.last[:short_id]
+
+          is_expected.to have_link("#{commit_id_1}...#{commit_id_2}", href: project_compare_url(project, from: commit_id_1, to: commit_id_2))
+          is_expected.to have_body_text("#{count} commits from branch `#{merge_request.target_branch}`")
+        end
+      end
+
+      shared_examples 'shows new commit urls' do |count|
+        it 'shows new commit urls' do
+          displayed_new_commits.each do |commit|
+            is_expected.to have_link(commit[:short_id], href: project_commit_url(project, commit[:short_id]))
+            is_expected.to have_body_text(commit[:title])
+          end
+        end
+
+        it 'does not show hidden new commit urls' do
+          hidden_new_commits.each do |commit|
+            is_expected.not_to have_link(commit[:short_id], href: project_commit_url(project, commit[:short_id]))
+            is_expected.not_to have_body_text(commit[:title])
+          end
+        end
+      end
+
+      describe 'that have no new commits' do
+        subject do
+          described_class.push_to_merge_request_email(recipient.id, merge_request.id, push_user.id, new_commits: [], total_new_commits_count: 0, existing_commits: [], total_existing_commits_count: 0)
+        end
 
         it_behaves_like 'a push to an existing merge request'
+      end
+
+      describe 'that have fewer than the commit truncation limit' do
+        let(:new_commits) { merge_request.commits }
+        let(:displayed_new_commits) { new_commits }
+        let(:hidden_new_commits) { [] }
+
+        subject do
+          described_class.push_to_merge_request_email(
+            recipient.id, merge_request.id, push_user.id,
+            new_commits: new_commits, total_new_commits_count: new_commits.length,
+            existing_commits: [], total_existing_commits_count: 0
+          )
+        end
+
+        it_behaves_like 'a push to an existing merge request'
+        it_behaves_like 'shows new commit urls'
+      end
+
+      describe 'that have more than the commit truncation limit' do
+        let(:new_commits) do
+          Array.new(commit_limit + 10) do |i|
+            {
+              short_id: SecureRandom.hex(4),
+              title: "This is commit #{i}"
+            }
+          end
+        end
+
+        let(:displayed_new_commits) { new_commits.first(commit_limit) }
+        let(:hidden_new_commits) { new_commits.last(10) }
+
+        subject do
+          described_class.push_to_merge_request_email(
+            recipient.id, merge_request.id, push_user.id,
+            new_commits: displayed_new_commits, total_new_commits_count: commit_limit + 10,
+            existing_commits: [], total_existing_commits_count: 0
+          )
+        end
+
+        it_behaves_like 'a push to an existing merge request'
+        it_behaves_like 'shows new commit urls'
+
+        it 'shows "and more" message' do
+          is_expected.to have_body_text("And 10 more")
+        end
       end
 
       describe 'that have new commits on top of an existing one' do
         let(:existing_commits) { [merge_request.commits.first] }
 
+        subject do
+          described_class.push_to_merge_request_email(
+            recipient.id, merge_request.id, push_user.id,
+            new_commits: merge_request.commits, total_new_commits_count: merge_request.commits.length,
+            existing_commits: existing_commits, total_existing_commits_count: existing_commits.length
+          )
+        end
+
         it_behaves_like 'a push to an existing merge request'
+
+        it 'shows the existing commit' do
+          commit_id = existing_commits.first.short_id
+          is_expected.to have_link(commit_id, href: project_commit_url(project, commit_id))
+          is_expected.to have_body_text("1 commit from branch `#{merge_request.target_branch}`")
+        end
+      end
+
+      describe 'that have new commits on top of two existing ones' do
+        let(:existing_commits) { [merge_request.commits.first, merge_request.commits.second] }
+
+        subject do
+          described_class.push_to_merge_request_email(
+            recipient.id, merge_request.id, push_user.id,
+            new_commits: merge_request.commits, total_new_commits_count: merge_request.commits.length,
+            existing_commits: existing_commits, total_existing_commits_count: existing_commits.length
+          )
+        end
+
+        it_behaves_like 'a push to an existing merge request'
+        it_behaves_like 'shows the compare url between first and last commits', 2
+      end
+
+      describe 'that have new commits on top of more than two existing ones' do
+        let(:existing_commits) do
+          [merge_request.commits.first] + ([double(:commit)] * 3) + [merge_request.commits.second]
+        end
+
+        subject do
+          described_class.push_to_merge_request_email(
+            recipient.id, merge_request.id, push_user.id,
+            new_commits: merge_request.commits, total_new_commits_count: merge_request.commits.length,
+            existing_commits: existing_commits, total_existing_commits_count: existing_commits.length
+          )
+        end
+
+        it_behaves_like 'a push to an existing merge request'
+        it_behaves_like 'shows the compare url between first and last commits', 5
       end
     end
 
@@ -519,16 +427,20 @@ RSpec.describe Notify do
       end
 
       context 'the model has no namespace' do
-        class TopLevelThing
-          include Referable
-          include Noteable
+        before do
+          stub_const('TopLevelThing', Class.new)
 
-          def to_reference(*_args)
-            'tlt-ref'
-          end
+          TopLevelThing.class_eval do
+            include Referable
+            include Noteable
 
-          def id
-            'tlt-id'
+            def to_reference(*_args)
+              'tlt-ref'
+            end
+
+            def id
+              'tlt-id'
+            end
           end
         end
 
@@ -542,8 +454,10 @@ RSpec.describe Notify do
       end
 
       context 'the model has a namespace' do
-        module Namespaced
-          class Thing
+        before do
+          stub_const('Namespaced::Thing', Class.new)
+
+          Namespaced::Thing.class_eval do
             include Referable
             include Noteable
 
@@ -563,54 +477,6 @@ RSpec.describe Notify do
 
         it 'has X-GitLab-Namespaced-Thing-ID header' do
           expect(subject.header['X-GitLab-Namespaced-Thing-ID'].value).to eq('some-id')
-        end
-      end
-    end
-
-    context 'for issue notes' do
-      let(:host) { Gitlab.config.gitlab.host }
-
-      context 'in discussion' do
-        let_it_be(:first_note) { create(:discussion_note_on_issue, project: project) }
-        let_it_be(:second_note) { create(:discussion_note_on_issue, in_reply_to: first_note, project: project) }
-        let_it_be(:third_note) { create(:discussion_note_on_issue, in_reply_to: second_note, project: project) }
-
-        subject { described_class.note_issue_email(recipient.id, third_note.id) }
-
-        it_behaves_like 'an email sent to a user'
-        it_behaves_like 'appearance header and footer enabled'
-        it_behaves_like 'appearance header and footer not enabled'
-
-        it 'has In-Reply-To header pointing to previous note in discussion' do
-          expect(subject.header['In-Reply-To'].message_ids).to eq(["note_#{second_note.id}@#{host}"])
-        end
-
-        it 'has References header including the notes and issue of the discussion' do
-          expect(subject.header['References'].message_ids).to include("issue_#{first_note.noteable.id}@#{host}",
-                                                                   "note_#{first_note.id}@#{host}",
-                                                                   "note_#{second_note.id}@#{host}")
-        end
-
-        it 'has X-GitLab-Discussion-ID header' do
-          expect(subject.header['X-GitLab-Discussion-ID'].value).to eq(third_note.discussion.id)
-        end
-      end
-
-      context 'individual issue comments' do
-        let_it_be(:note) { create(:note_on_issue, project: project) }
-
-        subject { described_class.note_issue_email(recipient.id, note.id) }
-
-        it_behaves_like 'an email sent to a user'
-        it_behaves_like 'appearance header and footer enabled'
-        it_behaves_like 'appearance header and footer not enabled'
-
-        it 'has In-Reply-To header pointing to the issue' do
-          expect(subject.header['In-Reply-To'].message_ids).to eq(["issue_#{note.noteable.id}@#{host}"])
-        end
-
-        it 'has References header including the notes and issue of the discussion' do
-          expect(subject.header['References'].message_ids).to include("issue_#{note.noteable.id}@#{host}")
         end
       end
     end
@@ -639,9 +505,11 @@ RSpec.describe Notify do
       end
 
       it 'links to the project snippet' do
-        target_url = project_snippet_url(project,
-                                         project_snippet_note.noteable,
-                                         { anchor: "note_#{project_snippet_note.id}" })
+        target_url = project_snippet_url(
+          project,
+          project_snippet_note.noteable,
+          { anchor: "note_#{project_snippet_note.id}" }
+        )
         is_expected.to have_body_text target_url
       end
     end
@@ -650,9 +518,7 @@ RSpec.describe Notify do
       let_it_be(:design) { create(:design, :with_file) }
       let_it_be(:recipient) { create(:user) }
       let_it_be(:note) do
-        create(:diff_note_on_design,
-           noteable: design,
-           note: "Hello #{recipient.to_reference}")
+        create(:diff_note_on_design, noteable: design, note: "Hello #{recipient.to_reference}")
       end
 
       let(:header_name) { 'X-Gitlab-DesignManagement-Design-ID' }
@@ -691,7 +557,7 @@ RSpec.describe Notify do
     describe 'project access requested' do
       let(:project) do
         create(:project, :public) do |project|
-          project.add_maintainer(project.owner)
+          project.add_maintainer(project.first_owner)
         end
       end
 
@@ -710,7 +576,7 @@ RSpec.describe Notify do
 
       it 'contains all the useful information' do
         to_emails = subject.header[:to].addrs.map(&:address)
-        expect(to_emails).to eq([recipient.notification_email])
+        expect(to_emails).to eq([recipient.notification_email_or_default])
 
         is_expected.to have_subject "Request to join the #{project.full_name} project"
         is_expected.to have_body_text project.full_name
@@ -719,32 +585,11 @@ RSpec.describe Notify do
       end
     end
 
-    describe 'project access denied' do
-      let(:project) { create(:project, :public) }
-      let(:project_member) do
-        project.request_access(user)
-        project.requesters.find_by(user_id: user.id)
-      end
-
-      subject { described_class.member_access_denied_email('project', project.id, user.id) }
-
-      it_behaves_like 'an email sent from GitLab'
-      it_behaves_like 'it should not have Gmail Actions links'
-      it_behaves_like "a user cannot unsubscribe through footer link"
-      it_behaves_like 'appearance header and footer enabled'
-      it_behaves_like 'appearance header and footer not enabled'
-
-      it 'contains all the useful information' do
-        is_expected.to have_subject "Access to the #{project.full_name} project was denied"
-        is_expected.to have_body_text project.full_name
-        is_expected.to have_body_text project.web_url
-      end
-    end
-
     describe 'project access changed' do
       let(:owner) { create(:user, name: "Chang O'Keefe") }
       let(:project) { create(:project, :public, namespace: owner.namespace) }
       let(:project_member) { create(:project_member, project: project, user: user) }
+      let(:organization) { project.organization }
 
       subject { described_class.member_access_granted_email('project', project_member.id) }
 
@@ -754,13 +599,31 @@ RSpec.describe Notify do
       it_behaves_like 'appearance header and footer enabled'
       it_behaves_like 'appearance header and footer not enabled'
 
-      it 'contains all the useful information' do
+      it 'contains all the useful information', :aggregate_failures do
         is_expected.to have_subject "Access to the #{project.full_name} project was granted"
         is_expected.to have_body_text project.full_name
         is_expected.to have_body_text project.web_url
+        is_expected.to have_body_text organization.name
+        is_expected.to have_body_text organization.web_url
         is_expected.to have_body_text project_member.human_access
         is_expected.to have_body_text 'leave the project'
         is_expected.to have_body_text project_url(project, leave: 1)
+      end
+
+      context 'when ui_for_organizations feature is disabled' do
+        before do
+          stub_feature_flags(ui_for_organizations: false)
+        end
+
+        it 'contains all the useful information', :aggregate_failures do
+          is_expected.to have_subject "Access to the #{project.full_name} project was granted"
+          is_expected.to have_body_text project.full_name
+          is_expected.to have_body_text project.web_url
+          is_expected.to have_body_text project_member.human_access
+          is_expected.to have_body_text 'default role'
+          is_expected.to have_body_text 'leave the project'
+          is_expected.to have_body_text project_url(project, leave: 1)
+        end
       end
     end
 
@@ -776,74 +639,9 @@ RSpec.describe Notify do
       )
     end
 
-    describe 'project invitation' do
-      let(:maintainer) { create(:user).tap { |u| project.add_maintainer(u) } }
-      let(:project_member) { invite_to_project(project, inviter: inviter) }
-      let(:inviter) { maintainer }
-
-      subject { described_class.member_invited_email('project', project_member.id, project_member.invite_token) }
-
-      it_behaves_like 'an email sent from GitLab'
-      it_behaves_like 'it should not have Gmail Actions links'
-      it_behaves_like "a user cannot unsubscribe through footer link"
-      it_behaves_like 'appearance header and footer enabled'
-      it_behaves_like 'appearance header and footer not enabled'
-      it_behaves_like 'does not render a manage notifications link'
-
-      context 'when there is an inviter', :aggregate_failures do
-        it 'contains all the useful information' do
-          is_expected.to have_subject "#{inviter.name} invited you to join GitLab"
-          is_expected.to have_body_text project.full_name
-          is_expected.to have_body_text project_member.human_access.downcase
-          is_expected.to have_body_text project_member.invite_token
-          is_expected.to have_link('Join now', href: invite_url(project_member.invite_token, invite_type: Members::InviteEmailExperiment::INVITE_TYPE))
-        end
-
-        it 'contains invite link for the group activity' do
-          stub_experiments('members/invite_email': :activity)
-
-          is_expected.to have_content("#{inviter.name} invited you to join the")
-          is_expected.to have_content('Project details')
-          is_expected.to have_content("What's it about?")
-          is_expected.not_to have_content('You are invited!')
-          is_expected.not_to have_body_text 'What is a GitLab'
-        end
-
-        it 'has invite link for the control group' do
-          stub_experiments('members/invite_email': :control)
-
-          is_expected.to have_content('You are invited!')
-        end
-      end
-
-      context 'when there is no inviter', :aggregate_failures do
-        let(:inviter) { nil }
-
-        it 'contains all the useful information' do
-          is_expected.to have_subject "Invitation to join the #{project.full_name} project"
-          is_expected.to have_body_text project.full_name
-          is_expected.to have_body_text project_member.human_access.downcase
-          is_expected.to have_body_text project_member.invite_token
-        end
-      end
-
-      context 'when on gitlab.com' do
-        before do
-          allow(Gitlab).to receive(:dev_env_or_com?).and_return(true)
-        end
-
-        it 'has custom headers' do
-          aggregate_failures do
-            expect(subject).to have_header('X-Mailgun-Tag', 'invite_email')
-            expect(subject).to have_header('X-Mailgun-Variables', { 'invite_token' => project_member.invite_token }.to_json)
-          end
-        end
-      end
-    end
-
     describe 'project invitation accepted' do
       let(:invited_user) { create(:user, name: 'invited user') }
-      let(:recipient) { create(:user).tap { |u| project.add_maintainer(u) } }
+      let(:recipient) { create(:user, maintainer_of: project) }
       let(:project_member) do
         invitee = invite_to_project(project, inviter: recipient)
         invitee.accept_invite!(invited_user)
@@ -869,7 +667,7 @@ RSpec.describe Notify do
     end
 
     describe 'project invitation declined' do
-      let(:recipient) { create(:user).tap { |u| project.add_maintainer(u) } }
+      let(:recipient) { create(:user, maintainer_of: project) }
       let(:project_member) do
         invitee = invite_to_project(project, inviter: recipient)
         invitee.decline_invite!
@@ -954,33 +752,6 @@ RSpec.describe Notify do
           end
         end
       end
-
-      describe 'on an issue' do
-        let(:note_on_issue_path) { project_issue_path(project, issue, anchor: "note_#{note.id}") }
-
-        before do
-          allow(note).to receive(:noteable).and_return(issue)
-        end
-
-        subject { described_class.note_issue_email(recipient.id, note.id) }
-
-        it_behaves_like 'a note email'
-        it_behaves_like 'an answer to an existing thread with reply-by-email enabled' do
-          let(:model) { issue }
-        end
-
-        it_behaves_like 'it should show Gmail Actions View Issue link'
-        it_behaves_like 'an unsubscribeable thread'
-        it_behaves_like 'appearance header and footer enabled'
-        it_behaves_like 'appearance header and footer not enabled'
-
-        it 'has the correct subject and body' do
-          aggregate_failures do
-            is_expected.to have_referable_subject(issue, reply: true)
-            is_expected.to have_body_text(note_on_issue_path)
-          end
-        end
-      end
     end
 
     context 'items that are noteable, the email for a discussion note' do
@@ -993,10 +764,15 @@ RSpec.describe Notify do
       shared_examples 'a discussion note email' do |model|
         it_behaves_like 'it should have Gmail Actions links'
 
-        it 'is sent to the given recipient as the author' do
+        # Two tests with flakiness:1 are coming from this test:
+        #
+        # 1. https://gitlab.com/gitlab-org/gitlab/-/issues/464578
+        # 2. https://gitlab.com/gitlab-org/gitlab/-/issues/464577
+        it 'is sent to the given recipient as the author',
+          quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/464578' do
           aggregate_failures do
             expect_sender(note_author)
-            expect(subject).to deliver_to(recipient.notification_email)
+            expect(subject).to deliver_to(recipient.notification_email_or_default)
           end
         end
 
@@ -1128,14 +904,23 @@ RSpec.describe Notify do
       end
 
       shared_examples 'an email for a note on a diff discussion' do |model|
-        let(:note) { create(model, author: note_author) }
-
         context 'when note is not on text' do
           before do
             allow(note.discussion).to receive(:on_text?).and_return(false)
           end
 
           it 'does not include diffs with character-level highlighting' do
+            is_expected.not_to have_body_text '<span class="p">}</span></span>'
+          end
+        end
+
+        context 'when the project does not show diffs in emails' do
+          before do
+            allow(project).to receive(:show_diff_preview_in_email?).and_return(false)
+          end
+
+          it "does not show diff and displays a separate message" do
+            is_expected.to have_body_text 'This project does not include diff previews in email notifications'
             is_expected.not_to have_body_text '<span class="p">}</span></span>'
           end
         end
@@ -1150,10 +935,15 @@ RSpec.describe Notify do
 
         it_behaves_like 'it should have Gmail Actions links'
 
-        it 'is sent to the given recipient as the author' do
+        # Two tests with flakiness:1 are coming from this test:
+        #
+        # 1. https://gitlab.com/gitlab-org/gitlab/-/issues/464579
+        # 2. https://gitlab.com/gitlab-org/gitlab/-/issues/464580
+        it 'is sent to the given recipient as the author',
+          quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/464579' do
           aggregate_failures do
             expect_sender(note_author)
-            expect(subject).to deliver_to(recipient.notification_email)
+            expect(subject).to deliver_to(recipient.notification_email_or_default)
           end
         end
 
@@ -1166,7 +956,7 @@ RSpec.describe Notify do
         end
 
         context 'when a comment on an existing discussion' do
-          let(:first_note) { create(model) }
+          let(:first_note) { create(model) } # rubocop:disable Rails/SaveBang
           let(:note) { create(model, author: note_author, noteable: nil, in_reply_to: first_note) }
 
           it 'contains an introduction' do
@@ -1177,7 +967,7 @@ RSpec.describe Notify do
 
       describe 'on a commit' do
         let(:commit) { project.commit }
-        let(:note) { create(:diff_note_on_commit) }
+        let(:note) { create(:diff_note_on_commit, author: note_author, project: project) }
 
         subject { described_class.note_commit_email(recipient.id, note.id) }
 
@@ -1189,7 +979,7 @@ RSpec.describe Notify do
       end
 
       describe 'on a merge request' do
-        let(:note) { create(:diff_note_on_merge_request) }
+        let(:note) { create(:diff_note_on_merge_request, author: note_author, noteable: merge_request, project: project) }
 
         subject { described_class.note_merge_request_email(recipient.id, note.id) }
 
@@ -1202,15 +992,21 @@ RSpec.describe Notify do
     end
 
     context 'for service desk issues' do
-      before do
-        issue.update!(external_author: 'service.desk@example.com')
-        issue.issue_email_participants.create!(email: 'service.desk@example.com')
+      let_it_be(:issue_email_participant) do
+        create(:issue_email_participant, issue: issue, email: 'service.desk@example.com')
       end
 
-      describe 'thank you email' do
+      before do
+        issue.update!(external_author: 'service.desk@example.com')
+      end
+
+      describe 'thank you email', feature_category: :service_desk do
         subject { described_class.service_desk_thank_you_email(issue.id) }
 
         it_behaves_like 'an unsubscribeable thread'
+        it_behaves_like 'appearance header and footer enabled'
+        it_behaves_like 'appearance header and footer not enabled'
+        it_behaves_like 'a mail with default delivery method'
 
         it 'has the correct recipient' do
           is_expected.to deliver_to('service.desk@example.com')
@@ -1224,7 +1020,7 @@ RSpec.describe Notify do
         end
 
         it 'uses service bot name by default' do
-          expect_sender(User.support_bot)
+          expect_sender(Users::Internal.support_bot)
         end
 
         context 'when custom outgoing name is set' do
@@ -1241,17 +1037,47 @@ RSpec.describe Notify do
           let_it_be(:settings) { create(:service_desk_setting, project: project, outgoing_name: '') }
 
           it 'uses service bot name' do
-            expect_sender(User.support_bot)
+            expect_sender(Users::Internal.support_bot)
+          end
+        end
+
+        context 'when custom email is enabled' do
+          let_it_be(:credentials) { build(:service_desk_custom_email_credential, project: project).save!(validate: false) }
+          let_it_be(:verification) { create(:service_desk_custom_email_verification, project: project) }
+
+          let_it_be(:settings) do
+            create(
+              :service_desk_setting,
+              project: project,
+              custom_email: 'supersupport@example.com'
+            )
+          end
+
+          before_all do
+            verification.mark_as_finished!
+            project.reset
+            settings.update!(custom_email_enabled: true)
+          end
+
+          it 'uses custom email and service bot name in "from" header' do
+            expect_sender(Users::Internal.support_bot, sender_email: 'supersupport@example.com')
+          end
+
+          it 'uses SMTP delivery method and has correct settings' do
+            expect_service_desk_custom_email_delivery_options(settings)
           end
         end
       end
 
-      describe 'new note email' do
+      describe 'new note email', feature_category: :service_desk do
         let_it_be(:first_note) { create(:discussion_note_on_issue, note: 'Hello world') }
 
-        subject { described_class.service_desk_new_note_email(issue.id, first_note.id, 'service.desk@example.com') }
+        subject { described_class.service_desk_new_note_email(issue.id, first_note.id, issue_email_participant) }
 
         it_behaves_like 'an unsubscribeable thread'
+        it_behaves_like 'appearance header and footer enabled'
+        it_behaves_like 'appearance header and footer not enabled'
+        it_behaves_like 'a mail with default delivery method'
 
         it 'has the correct recipient' do
           is_expected.to deliver_to('service.desk@example.com')
@@ -1267,13 +1093,521 @@ RSpec.describe Notify do
             is_expected.to have_body_text(first_note.note)
           end
         end
+
+        context 'when custom email is enabled' do
+          let_it_be(:credentials) { build(:service_desk_custom_email_credential, project: project).save!(validate: false) }
+          let_it_be(:verification) { create(:service_desk_custom_email_verification, project: project) }
+
+          let_it_be(:settings) do
+            create(
+              :service_desk_setting,
+              project: project,
+              custom_email: 'supersupport@example.com'
+            )
+          end
+
+          before_all do
+            verification.mark_as_finished!
+            project.reset
+            settings.update!(custom_email_enabled: true)
+          end
+
+          it 'uses custom email and author\'s name in "from" header' do
+            expect_sender(first_note.author, sender_email: project.service_desk_setting.custom_email)
+          end
+
+          it 'uses SMTP delivery method and has correct settings' do
+            expect_service_desk_custom_email_delivery_options(settings)
+          end
+        end
       end
+    end
+  end
+
+  context 'for issues', feature_category: :team_planning do
+    shared_examples 'mailer for an issue' do |group_level = false|
+      describe 'that are new' do
+        subject { described_class.new_issue_email(issue.assignees.first.id, issue.id) }
+
+        it_behaves_like 'an assignee email'
+
+        it_behaves_like 'an email starting a new thread with reply-by-email enabled', group_level do
+          let(:model) { issue }
+        end
+
+        it_behaves_like 'it should show Gmail Actions View Issue link', group_level
+        it_behaves_like 'an unsubscribeable thread'
+        it_behaves_like 'appearance header and footer enabled'
+        it_behaves_like 'appearance header and footer not enabled'
+
+        it 'has the correct subject and body' do
+          aggregate_failures do
+            is_expected.to have_referable_subject(issue)
+            is_expected.to have_body_text(Gitlab::UrlBuilder.build(issue))
+            is_expected.not_to have_body_text 'This project does not include diff previews in email notifications'
+          end
+        end
+
+        it 'contains the description' do
+          is_expected.to have_body_text issue.description
+        end
+
+        context 'when issue is confidential' do
+          before do
+            issue.update_attribute(:confidential, true)
+          end
+
+          it 'has a confidential header set to true' do
+            is_expected.to have_header('X-GitLab-ConfidentialIssue', 'true')
+          end
+        end
+
+        context 'when sent with a reason' do
+          subject { described_class.new_issue_email(issue.assignees.first.id, issue.id, NotificationReason::ASSIGNED) }
+
+          it_behaves_like 'appearance header and footer enabled'
+          it_behaves_like 'appearance header and footer not enabled'
+
+          it 'includes the reason in a header' do
+            is_expected.to have_header('X-GitLab-NotificationReason', NotificationReason::ASSIGNED)
+          end
+        end
+
+        it 'contains a link to issue author' do
+          is_expected.to have_body_text(issue.author_name)
+          is_expected.to have_body_text 'created an issue:'
+          is_expected.to have_link(issue.to_reference, href: Gitlab::UrlBuilder.build(issue))
+        end
+
+        it 'contains a link to the issue' do
+          is_expected.to have_body_text(issue.to_reference(full: false))
+        end
+      end
+
+      describe 'that are reassigned' do
+        subject { described_class.reassigned_issue_email(recipient.id, issue.id, previous_assignee_ids, current_user.id) }
+
+        it_behaves_like 'a multiple recipients email'
+        it_behaves_like 'an answer to an existing thread with reply-by-email enabled', group_level do
+          let(:model) { issue }
+        end
+
+        it_behaves_like 'it should show Gmail Actions View Issue link', group_level
+        it_behaves_like 'an unsubscribeable thread'
+        it_behaves_like 'appearance header and footer enabled'
+        it_behaves_like 'appearance header and footer not enabled'
+        it_behaves_like 'email with default notification reason'
+        it_behaves_like 'email with link to issue'
+
+        it 'is sent as the author' do
+          expect_sender(current_user)
+        end
+
+        it 'has the correct subject and body' do
+          aggregate_failures do
+            is_expected.to have_referable_subject(issue, reply: true)
+            is_expected.to have_body_text("<p> <strong>#{assignee.name}</strong> was added as an assignee. </p> <p> <strong>#{previous_assignee1.name}</strong> was removed as an assignee. </p>")
+            is_expected.to have_plain_text_content("#{assignee.name} was added as an assignee.")
+            is_expected.to have_plain_text_content("#{previous_assignee1.name} was removed as an assignee.")
+          end
+        end
+
+        it_behaves_like 'an assignee email with previous assignees' do
+          let(:resource) { issue }
+        end
+
+        context 'without previous assignees' do
+          subject { described_class.reassigned_issue_email(recipient.id, issue.id, [], current_user.id) }
+
+          it_behaves_like 'email with default notification reason'
+          it_behaves_like 'email with link to issue'
+
+          it 'does not mention any previous assignees' do
+            is_expected.to have_body_text("<p> <strong>#{assignee.name}</strong> was added as an assignee. </p>")
+            is_expected.to have_plain_text_content("#{assignee.name} was added as an assignee.")
+          end
+        end
+
+        context 'when sent with a reason' do
+          subject { described_class.reassigned_issue_email(recipient.id, issue.id, [previous_assignee1.id], current_user.id, NotificationReason::ASSIGNED) }
+
+          it_behaves_like 'appearance header and footer enabled'
+          it_behaves_like 'appearance header and footer not enabled'
+
+          it 'includes the reason in a header' do
+            is_expected.to have_header('X-GitLab-NotificationReason', NotificationReason::ASSIGNED)
+          end
+        end
+
+        context 'when sent with a non default locale' do
+          let(:email_obj) { create(:email, :confirmed, user_id: recipient.id, email: '123@abc') }
+          let(:recipient) { create(:user, preferred_language: :zh_CN) }
+
+          it 'is sent with html lang attribute set to the user\'s preferred language' do
+            recipient.notification_email = email_obj.email
+            recipient.save!
+            is_expected.to have_body_text '<html lang="zh-CN">'
+          end
+        end
+      end
+
+      describe 'that have been relabeled' do
+        subject { described_class.relabeled_issue_email(recipient.id, issue.id, %w[foo bar baz], current_user.id) }
+
+        it_behaves_like 'a multiple recipients email'
+        it_behaves_like 'an answer to an existing thread with reply-by-email enabled', group_level do
+          let(:model) { issue }
+        end
+
+        it_behaves_like 'it should show Gmail Actions View Issue link', group_level
+        it_behaves_like 'a user cannot unsubscribe through footer link'
+        it_behaves_like 'an email with a labels subscriptions link in its footer', group_level
+        it_behaves_like 'appearance header and footer enabled'
+        it_behaves_like 'appearance header and footer not enabled'
+
+        it 'is sent as the author' do
+          expect_sender(current_user)
+        end
+
+        it 'has the correct subject and body' do
+          aggregate_failures do
+            is_expected.to have_referable_subject(issue, reply: true)
+            is_expected.to have_body_text('foo, bar, and baz')
+            is_expected.to have_body_text(Gitlab::UrlBuilder.build(issue))
+          end
+        end
+
+        context 'with a preferred language' do
+          before do
+            Gitlab::I18n.locale = :es
+          end
+
+          after do
+            Gitlab::I18n.use_default_locale
+          end
+
+          it 'always generates the email using the default language' do
+            is_expected.to have_body_text('foo, bar, and baz')
+          end
+        end
+      end
+
+      describe 'that are due soon' do
+        subject { described_class.issue_due_email(recipient.id, issue.id) }
+
+        before do
+          issue.update!(due_date: Date.tomorrow)
+        end
+
+        it_behaves_like 'an answer to an existing thread with reply-by-email enabled', group_level do
+          let(:model) { issue }
+        end
+
+        it 'contains a link to the issue' do
+          is_expected.to have_body_text(issue.to_reference(full: false))
+        end
+
+        it_behaves_like 'it should show Gmail Actions View Issue link', group_level
+        it_behaves_like 'an unsubscribeable thread'
+        it_behaves_like 'appearance header and footer enabled'
+        it_behaves_like 'appearance header and footer not enabled'
+      end
+
+      describe 'status changed' do
+        let(:status) { 'closed' }
+
+        subject { described_class.issue_status_changed_email(recipient.id, issue.id, status, current_user.id) }
+
+        it_behaves_like 'an answer to an existing thread with reply-by-email enabled', group_level do
+          let(:model) { issue }
+        end
+
+        it_behaves_like 'it should show Gmail Actions View Issue link', group_level
+        it_behaves_like 'an unsubscribeable thread'
+        it_behaves_like 'appearance header and footer enabled'
+        it_behaves_like 'appearance header and footer not enabled'
+
+        it 'is sent as the author' do
+          expect_sender(current_user)
+        end
+
+        it 'has the correct subject and body' do
+          aggregate_failures do
+            is_expected.to have_referable_subject(issue, reply: true)
+            is_expected.to have_body_text(status)
+            is_expected.to have_body_text(current_user_sanitized)
+            is_expected.to have_body_text(Gitlab::UrlBuilder.build(issue))
+          end
+        end
+      end
+
+      describe 'closed' do
+        subject { described_class.closed_issue_email(recipient.id, issue.id, current_user.id) }
+
+        it_behaves_like 'an answer to an existing thread with reply-by-email enabled', group_level do
+          let(:model) { issue }
+        end
+
+        it_behaves_like 'it should show Gmail Actions View Issue link', group_level
+        it_behaves_like 'an unsubscribeable thread'
+        it_behaves_like 'appearance header and footer enabled'
+        it_behaves_like 'appearance header and footer not enabled'
+        it_behaves_like 'email with default notification reason'
+        it_behaves_like 'email with link to issue'
+
+        it 'is sent as the author' do
+          expect_sender(current_user)
+        end
+
+        it 'has the correct subject and body' do
+          aggregate_failures do
+            is_expected.to have_referable_subject(issue, reply: true)
+            is_expected.to have_body_text("Issue was closed by #{current_user_sanitized}")
+            is_expected.to have_plain_text_content("Issue was closed by #{current_user_sanitized}")
+          end
+        end
+
+        context 'via commit' do
+          let(:closing_commit) { project.commit }
+
+          subject { described_class.closed_issue_email(recipient.id, issue.id, current_user.id, closed_via: closing_commit.id) }
+
+          before do
+            allow(Ability).to receive(:allowed?).with(recipient, :mark_note_as_internal, anything).and_return(true)
+            allow(Ability).to receive(:allowed?).with(recipient, :download_code, anything).and_return(true)
+          end
+
+          it_behaves_like 'email with default notification reason'
+          it_behaves_like 'email with link to issue'
+
+          it 'has the correct subject and body' do
+            aggregate_failures do
+              is_expected.to have_referable_subject(issue, reply: true)
+              is_expected.to have_body_text("Issue was closed by #{current_user_sanitized} with #{closing_commit.id}")
+              is_expected.to have_plain_text_content("Issue was closed by #{current_user_sanitized} with #{closing_commit.id}")
+            end
+          end
+        end
+
+        context 'via merge request' do
+          let(:closing_merge_request) { merge_request }
+
+          subject { described_class.closed_issue_email(recipient.id, issue.id, current_user.id, closed_via: closing_merge_request) }
+
+          before do
+            allow(Ability).to receive(:allowed?).with(recipient, :read_cross_project, :global).and_return(true)
+            allow(Ability).to receive(:allowed?).with(recipient, :mark_note_as_internal, anything).and_return(true)
+            allow(Ability).to receive(:allowed?).with(recipient, :read_merge_request, anything).and_return(true)
+          end
+
+          it_behaves_like 'email with default notification reason'
+          it_behaves_like 'email with link to issue'
+
+          it 'has the correct subject and body' do
+            aggregate_failures do
+              url = project_merge_request_url(project, closing_merge_request)
+              is_expected.to have_referable_subject(issue, reply: true)
+              is_expected.to have_body_text("Issue was closed by #{current_user_sanitized} with merge request " +
+                                            %(<a href="#{url}">#{closing_merge_request.to_reference}</a>))
+              is_expected.to have_plain_text_content("Issue was closed by #{current_user_sanitized} with merge request " \
+                                                    "#{closing_merge_request.to_reference} (#{url})")
+            end
+          end
+        end
+      end
+
+      describe 'moved to another project' do
+        let(:new_issue) { create(:issue) }
+
+        subject { described_class.issue_moved_email(recipient, issue, new_issue, current_user) }
+
+        context 'when a user has permissions to access the new issue' do
+          before do
+            new_issue.project.add_developer(recipient)
+          end
+
+          it_behaves_like 'an answer to an existing thread with reply-by-email enabled', group_level do
+            let(:model) { issue }
+          end
+
+          it_behaves_like 'it should show Gmail Actions View Issue link', group_level
+          it_behaves_like 'an unsubscribeable thread'
+
+          it 'contains description about action taken' do
+            is_expected.to have_body_text 'Issue was moved to another project'
+          end
+
+          it 'has the correct subject and body' do
+            new_issue_url = Gitlab::UrlBuilder.build(new_issue)
+
+            aggregate_failures do
+              is_expected.to have_referable_subject(issue, reply: true)
+              is_expected.to have_body_text(new_issue_url)
+              is_expected.to have_body_text(Gitlab::UrlBuilder.build(issue))
+            end
+          end
+
+          it 'contains the issue title' do
+            is_expected.to have_body_text new_issue.title
+          end
+        end
+
+        context 'when a user does not permissions to access the new issue' do
+          it 'has the correct subject and body' do
+            new_issue_url = Gitlab::UrlBuilder.build(new_issue)
+
+            aggregate_failures do
+              is_expected.to have_referable_subject(issue, reply: true)
+              is_expected.not_to have_body_text(new_issue_url)
+              is_expected.to have_body_text(Gitlab::UrlBuilder.build(issue))
+            end
+          end
+
+          it 'does not contain the issue title' do
+            is_expected.not_to have_body_text new_issue.title
+          end
+
+          it 'contains information about missing permissions' do
+            is_expected.to have_body_text "You don't have access to the project."
+          end
+        end
+      end
+
+      describe 'for issue notes' do
+        let(:host) { Gitlab.config.gitlab.host }
+
+        subject { described_class.note_issue_email(recipient.id, note_subject.id) }
+
+        context 'in discussion' do
+          let_it_be(:first_note) { create(:discussion_note, noteable: issue, project: issue.project) }
+          let_it_be(:second_note) { create(:discussion_note, noteable: issue, project: issue.project, in_reply_to: first_note) }
+          let_it_be(:third_note) { create(:discussion_note, noteable: issue, project: issue.project, in_reply_to: second_note) }
+
+          before_all do
+            first_note.noteable.reload.update_attribute(:confidential, "true")
+          end
+
+          let(:note_subject) { third_note }
+
+          it_behaves_like 'an email sent to a user'
+          it_behaves_like 'appearance header and footer enabled'
+          it_behaves_like 'appearance header and footer not enabled'
+
+          it 'has In-Reply-To header pointing to previous note in discussion' do
+            expect(subject.header['In-Reply-To'].message_ids).to eq(["note_#{second_note.id}@#{host}"])
+          end
+
+          it 'has References header including the notes and issue of the discussion' do
+            expect(subject.header['References'].message_ids).to include(
+              "issue_#{first_note.noteable.id}@#{host}",
+              "note_#{first_note.id}@#{host}",
+              "note_#{second_note.id}@#{host}"
+            )
+          end
+
+          it 'has X-GitLab-Discussion-ID header' do
+            expect(subject.header['X-GitLab-Discussion-ID'].value).to eq(third_note.discussion.id)
+          end
+
+          it 'has a confidential header set to true' do
+            is_expected.to have_header('X-GitLab-ConfidentialIssue', 'true')
+          end
+        end
+
+        context 'individual issue comments' do
+          let_it_be(:note_author) { create(:user, name: 'author_name') }
+          let_it_be_with_refind(:note) { create(:note, noteable: issue, project: issue.project, author: note_author) }
+
+          let(:note_subject) { note }
+
+          it_behaves_like 'a note email'
+          it_behaves_like 'an answer to an existing thread with reply-by-email enabled', group_level do
+            let(:model) { issue }
+          end
+
+          it_behaves_like 'it should show Gmail Actions View Issue link', group_level
+          it_behaves_like 'an unsubscribeable thread'
+          it_behaves_like 'appearance header and footer enabled'
+          it_behaves_like 'appearance header and footer not enabled'
+
+          it 'has the correct subject and body' do
+            aggregate_failures do
+              is_expected.to have_referable_subject(issue, reply: true)
+              is_expected.to have_body_text(Gitlab::UrlBuilder.build(issue, anchor: "note_#{note.id}"))
+            end
+          end
+
+          context 'when noteable is confidential' do
+            before_all do
+              note.noteable.update_attribute(:confidential, "true")
+            end
+
+            it_behaves_like 'an email sent to a user'
+            it_behaves_like 'appearance header and footer enabled'
+            it_behaves_like 'appearance header and footer not enabled'
+
+            it 'has a confidential header set to true' do
+              expect(subject.header['X-GitLab-ConfidentialIssue'].value).to eq('true')
+            end
+
+            it 'has In-Reply-To header pointing to the issue' do
+              expect(subject.header['In-Reply-To'].message_ids).to eq(["issue_#{note.noteable.id}@#{host}"])
+            end
+
+            it 'has References header including the notes and issue of the discussion' do
+              expect(subject.header['References'].message_ids).to include("issue_#{note.noteable.id}@#{host}")
+            end
+
+            context 'with private references accessible to the recipient' do
+              let_it_be(:private_project) { create(:project, :private) }
+              let_it_be(:private_issue) { create(:issue, :closed, project: private_project) }
+
+              before_all do
+                private_project.add_guest(recipient)
+
+                note.update!(note: private_issue.to_reference(full: true).to_s)
+              end
+
+              let(:html_part) { subject.body.parts.last.to_s }
+
+              it 'does not redact the reference' do
+                expect(html_part).to include("data-reference-type=\"issue\"")
+                expect(html_part).to include("title=\"#{private_issue.title}\"")
+              end
+
+              it 'renders expanded issue references' do
+                expect(html_part).to include("#{private_issue.to_reference(full: true)} (closed)")
+              end
+            end
+          end
+        end
+      end
+    end
+
+    context 'when issue belongs to a project' do
+      it_behaves_like 'mailer for an issue'
+    end
+
+    context 'when issue belongs to a group' do
+      let_it_be_with_reload(:issue) do
+        create(
+          :issue,
+          :group_level,
+          author: current_user,
+          assignees: [assignee],
+          namespace: group,
+          description: 'My awesome description!'
+        )
+      end
+
+      it_behaves_like 'mailer for an issue', true
     end
   end
 
   context 'for a group' do
     describe 'group access requested' do
       let(:group) { create(:group, :public) }
+      let(:organization) { group.organization }
       let(:group_member) do
         group.request_access(user)
         group.requesters.find_by(user_id: user.id)
@@ -1290,7 +1624,7 @@ RSpec.describe Notify do
 
       it 'contains all the useful information' do
         to_emails = subject.header[:to].addrs.map(&:address)
-        expect(to_emails).to eq([recipient.notification_email])
+        expect(to_emails).to eq([recipient.notification_email_or_default])
 
         is_expected.to have_subject "Request to join the #{group.name} group"
         is_expected.to have_body_text group.name
@@ -1299,31 +1633,8 @@ RSpec.describe Notify do
       end
     end
 
-    describe 'group access denied' do
-      let(:group_member) do
-        group.request_access(user)
-        group.requesters.find_by(user_id: user.id)
-      end
-
-      let(:recipient) { user }
-
-      subject { described_class.member_access_denied_email('group', group.id, user.id) }
-
-      it_behaves_like 'an email sent from GitLab'
-      it_behaves_like 'an email sent to a user'
-      it_behaves_like 'it should not have Gmail Actions links'
-      it_behaves_like "a user cannot unsubscribe through footer link"
-      it_behaves_like 'appearance header and footer enabled'
-      it_behaves_like 'appearance header and footer not enabled'
-
-      it 'contains all the useful information' do
-        is_expected.to have_subject "Access to the #{group.name} group was denied"
-        is_expected.to have_body_text group.name
-        is_expected.to have_body_text group.web_url
-      end
-    end
-
     describe 'group access changed' do
+      let(:organization) { group.organization }
       let(:group_member) { create(:group_member, group: group, user: user) }
       let(:recipient) { user }
 
@@ -1335,15 +1646,31 @@ RSpec.describe Notify do
       it_behaves_like "a user cannot unsubscribe through footer link"
       it_behaves_like 'appearance header and footer enabled'
       it_behaves_like 'appearance header and footer not enabled'
-      it_behaves_like 'it requires a group'
 
-      it 'contains all the useful information' do
+      it 'contains all the useful information', :aggregate_failures do
         is_expected.to have_subject "Access to the #{group.name} group was granted"
         is_expected.to have_body_text group.name
         is_expected.to have_body_text group.web_url
+        is_expected.to have_body_text organization.name
+        is_expected.to have_body_text organization.web_url
         is_expected.to have_body_text group_member.human_access
         is_expected.to have_body_text 'leave the group'
         is_expected.to have_body_text group_url(group, leave: 1)
+      end
+
+      context 'when ui_for_organizations feature is disabled' do
+        before do
+          stub_feature_flags(ui_for_organizations: false)
+        end
+
+        it 'contains all the useful information', :aggregate_failures do
+          is_expected.to have_subject "Access to the #{group.name} group was granted"
+          is_expected.to have_body_text group.name
+          is_expected.to have_body_text group.web_url
+          is_expected.to have_body_text group_member.human_access
+          is_expected.to have_body_text 'leave the group'
+          is_expected.to have_body_text group_url(group, leave: 1)
+        end
       end
     end
 
@@ -1359,127 +1686,9 @@ RSpec.describe Notify do
       )
     end
 
-    describe 'invitations' do
-      let(:owner) { create(:user).tap { |u| group.add_user(u, Gitlab::Access::OWNER) } }
-      let(:group_member) { invite_to_group(group, inviter: inviter) }
-      let(:inviter) { owner }
-
-      subject { described_class.member_invited_email('Group', group_member.id, group_member.invite_token) }
-
-      it_behaves_like 'an email sent from GitLab'
-      it_behaves_like 'it should not have Gmail Actions links'
-      it_behaves_like "a user cannot unsubscribe through footer link"
-      it_behaves_like 'appearance header and footer enabled'
-      it_behaves_like 'appearance header and footer not enabled'
-      it_behaves_like 'it requires a group'
-      it_behaves_like 'does not render a manage notifications link'
-
-      context 'when there is an inviter' do
-        it 'contains all the useful information' do
-          is_expected.to have_subject "#{group_member.created_by.name} invited you to join GitLab"
-          is_expected.to have_body_text group.name
-          is_expected.to have_body_text group_member.human_access.downcase
-          is_expected.to have_body_text group_member.invite_token
-        end
-      end
-
-      context 'when there is no inviter' do
-        let(:inviter) { nil }
-
-        it 'contains all the useful information' do
-          is_expected.to have_subject "Invitation to join the #{group.name} group"
-          is_expected.to have_body_text group.name
-          is_expected.to have_body_text group_member.human_access.downcase
-          is_expected.to have_body_text group_member.invite_token
-        end
-      end
-    end
-
-    describe 'group invitation reminders' do
-      let_it_be(:inviter) { create(:user).tap { |u| group.add_user(u, Gitlab::Access::OWNER) } }
-
-      let(:group_member) { invite_to_group(group, inviter: inviter) }
-
-      subject { described_class.member_invited_reminder_email('Group', group_member.id, group_member.invite_token, reminder_index) }
-
-      describe 'not sending a reminder' do
-        let(:reminder_index) { 0 }
-
-        context 'member does not exist' do
-          let(:group_member) { double(id: nil, invite_token: nil) }
-
-          it_behaves_like 'no email is sent'
-        end
-
-        context 'member is not created by a user' do
-          before do
-            group_member.update(created_by: nil)
-          end
-
-          it_behaves_like 'no email is sent'
-        end
-
-        context 'member is a known user' do
-          before do
-            group_member.update(user: create(:user))
-          end
-
-          it_behaves_like 'no email is sent'
-        end
-      end
-
-      describe 'the first reminder' do
-        let(:reminder_index) { 0 }
-
-        it_behaves_like 'an email sent from GitLab'
-        it_behaves_like 'it should not have Gmail Actions links'
-        it_behaves_like 'a user cannot unsubscribe through footer link'
-
-        it 'contains all the useful information' do
-          is_expected.to have_subject "#{inviter.name}'s invitation to GitLab is pending"
-          is_expected.to have_body_text group.human_name
-          is_expected.to have_body_text group_member.human_access.downcase
-          is_expected.to have_body_text invite_url(group_member.invite_token)
-          is_expected.to have_body_text decline_invite_url(group_member.invite_token)
-        end
-      end
-
-      describe 'the second reminder' do
-        let(:reminder_index) { 1 }
-
-        it_behaves_like 'an email sent from GitLab'
-        it_behaves_like 'it should not have Gmail Actions links'
-        it_behaves_like 'a user cannot unsubscribe through footer link'
-
-        it 'contains all the useful information' do
-          is_expected.to have_subject "#{inviter.name} is waiting for you to join GitLab"
-          is_expected.to have_body_text group.human_name
-          is_expected.to have_body_text group_member.human_access.downcase
-          is_expected.to have_body_text invite_url(group_member.invite_token)
-          is_expected.to have_body_text decline_invite_url(group_member.invite_token)
-        end
-      end
-
-      describe 'the third reminder' do
-        let(:reminder_index) { 2 }
-
-        it_behaves_like 'an email sent from GitLab'
-        it_behaves_like 'it should not have Gmail Actions links'
-        it_behaves_like 'a user cannot unsubscribe through footer link'
-
-        it 'contains all the useful information' do
-          is_expected.to have_subject "#{inviter.name} is still waiting for you to join GitLab"
-          is_expected.to have_body_text group.human_name
-          is_expected.to have_body_text group_member.human_access.downcase
-          is_expected.to have_body_text invite_url(group_member.invite_token)
-          is_expected.to have_body_text decline_invite_url(group_member.invite_token)
-        end
-      end
-    end
-
     describe 'group invitation accepted' do
       let(:invited_user) { create(:user, name: 'invited user') }
-      let(:owner) { create(:user).tap { |u| group.add_user(u, Gitlab::Access::OWNER) } }
+      let(:owner) { create(:user, owner_of: group) }
       let(:group_member) do
         invitee = invite_to_group(group, inviter: owner)
         invitee.accept_invite!(invited_user)
@@ -1493,7 +1702,6 @@ RSpec.describe Notify do
       it_behaves_like "a user cannot unsubscribe through footer link"
       it_behaves_like 'appearance header and footer enabled'
       it_behaves_like 'appearance header and footer not enabled'
-      it_behaves_like 'it requires a group'
 
       it 'contains all the useful information' do
         is_expected.to have_subject 'Invitation accepted'
@@ -1505,7 +1713,7 @@ RSpec.describe Notify do
     end
 
     describe 'group invitation declined' do
-      let(:owner) { create(:user).tap { |u| group.add_user(u, Gitlab::Access::OWNER) } }
+      let(:owner) { create(:user, owner_of: group) }
       let(:group_member) do
         invitee = invite_to_group(group, inviter: owner)
         invitee.decline_invite!
@@ -1610,6 +1818,68 @@ RSpec.describe Notify do
       end
     end
 
+    describe 'membership about to expire' do
+      context "with group membership" do
+        let_it_be(:group_member) { create(:group_member, source: group, expires_at: 7.days.from_now) }
+
+        subject { described_class.member_about_to_expire_email("Namespace", group_member.id) }
+
+        it_behaves_like 'an email sent from GitLab'
+        it_behaves_like 'it should not have Gmail Actions links'
+        it_behaves_like 'a user cannot unsubscribe through footer link'
+        it_behaves_like 'appearance header and footer enabled'
+        it_behaves_like 'appearance header and footer not enabled'
+
+        it 'contains all the useful information' do
+          is_expected.to deliver_to group_member.user.email
+          is_expected.to have_subject "Your membership will expire in 7 days"
+          is_expected.to have_body_text "group will expire in 7 days."
+          is_expected.to have_body_text group_url(group)
+          is_expected.to have_body_text group_group_members_url(group)
+        end
+      end
+
+      context "with project membership" do
+        let_it_be(:project_member) { create(:project_member, source: project, expires_at: 7.days.from_now) }
+
+        subject { described_class.member_about_to_expire_email('Project', project_member.id) }
+
+        it_behaves_like 'an email sent from GitLab'
+        it_behaves_like 'it should not have Gmail Actions links'
+        it_behaves_like 'a user cannot unsubscribe through footer link'
+        it_behaves_like 'appearance header and footer enabled'
+        it_behaves_like 'appearance header and footer not enabled'
+
+        it 'contains all the useful information' do
+          is_expected.to deliver_to project_member.user.email
+          is_expected.to have_subject "Your membership will expire in 7 days"
+          is_expected.to have_body_text "project will expire in 7 days."
+          is_expected.to have_body_text project_url(project)
+          is_expected.to have_body_text project_project_members_url(project)
+        end
+      end
+
+      context "with expired membership" do
+        let_it_be(:project_member) { create(:project_member, source: project, expires_at: Date.today) }
+
+        subject { described_class.member_about_to_expire_email('Project', project_member.id) }
+
+        it 'not deliver expiry email' do
+          should_not_email_anyone
+        end
+      end
+
+      context "with expiry notified membership" do
+        let_it_be(:project_member) { create(:project_member, source: project, expires_at: 7.days.from_now, expiry_notified_at: Date.today) }
+
+        subject { described_class.member_about_to_expire_email('Project', project_member.id) }
+
+        it 'not deliver expiry email' do
+          should_not_email_anyone
+        end
+      end
+    end
+
     describe 'admin notification' do
       let(:example_site_path) { root_path }
       let(:user) { create(:user) }
@@ -1645,11 +1915,11 @@ RSpec.describe Notify do
       stub_config_setting(email_subject_suffix: 'A Nice Suffix')
       perform_enqueued_jobs do
         user.email = "new-email@mail.com"
-        user.save
+        user.save!
       end
     end
 
-    subject { ActionMailer::Base.deliveries.last }
+    subject { ActionMailer::Base.deliveries.first }
 
     it_behaves_like 'an email sent from GitLab'
     it_behaves_like "a user cannot unsubscribe through footer link"
@@ -1972,13 +2242,49 @@ RSpec.describe Notify do
     context 'when diff note' do
       let!(:notes) { create_list(:diff_note_on_merge_request, 3, review: review, project: project, author: review.author, noteable: merge_request) }
 
-      it 'links to notes' do
+      it 'links to notes and discussions', :aggregate_failures do
+        reply_note = create(:diff_note_on_merge_request, review: review, project: project, author: review.author, noteable: merge_request, in_reply_to: notes.first)
+
         review.notes.each do |note|
           # Text part
           expect(subject.text_part.body.raw_source).to include(
             project_merge_request_url(project, merge_request, anchor: "note_#{note.id}")
           )
+
+          if note == reply_note
+            expect(subject.text_part.body.raw_source).to include("commented on a discussion on #{note.discussion.file_path}")
+          else
+            expect(subject.text_part.body.raw_source).to include("started a new discussion on #{note.discussion.file_path}")
+          end
         end
+      end
+
+      it 'includes only one link to the highlighted_diff_email' do
+        expect(subject.html_part.body.raw_source).to include('assets/mailers/highlighted_diff_email').once
+      end
+
+      it 'avoids N+1 cached queries when rendering html', :use_sql_query_cache, :request_store do
+        control = ActiveRecord::QueryRecorder.new(query_recorder_debug: true, skip_cached: false) do
+          subject.html_part
+        end
+
+        create_list(:diff_note_on_merge_request, 3, review: review, project: project, author: review.author, noteable: merge_request)
+
+        expect do
+          described_class.new_review_email(recipient.id, review.id).html_part
+        end.not_to exceed_all_query_limit(control)
+      end
+
+      it 'avoids N+1 cached queries when rendering text', :use_sql_query_cache, :request_store do
+        control = ActiveRecord::QueryRecorder.new(query_recorder_debug: true, skip_cached: false) do
+          subject.text_part
+        end
+
+        create_list(:diff_note_on_merge_request, 3, review: review, project: project, author: review.author, noteable: merge_request)
+
+        expect do
+          described_class.new_review_email(recipient.id, review.id).text_part
+        end.not_to exceed_all_query_limit(control)
       end
     end
 
@@ -1995,22 +2301,33 @@ RSpec.describe Notify do
     end
   end
 
-  describe 'in product marketing', :mailer do
-    let_it_be(:group) { create(:group) }
+  describe 'rate limiting', :freeze_time, :clean_gitlab_redis_rate_limiting do
+    let(:recipient) { issue.assignees.first }
 
-    let(:mail) { ActionMailer::Base.deliveries.last }
-
-    it 'does not raise error' do
-      described_class.in_product_marketing_email(user.id, group.id, :trial, 0).deliver
-
-      expect(mail.subject).to eq('Go farther with GitLab')
-      expect(mail.body.parts.first.to_s).to include('Start a GitLab Ultimate trial today in less than one minute, no credit card required.')
+    before do
+      allow(Gitlab::ApplicationRateLimiter).to receive(:rate_limits)
+        .and_return(notification_emails: { threshold: 1, interval: 1.minute })
     end
-  end
 
-  def expect_sender(user)
-    sender = subject.header[:from].addrs[0]
-    expect(sender.display_name).to eq("#{user.name} (@#{user.username})")
-    expect(sender.address).to eq(gitlab_sender)
+    it 'logs a message, stops sending notifications, and notifies the user of the rate limit only once', :aggregate_failures do
+      expect(Gitlab::AppLogger).to receive(:info).with(
+        event: 'notification_emails_rate_limited',
+        user_id: recipient.id,
+        project_id: issue.project_id,
+        group_id: nil
+      )
+
+      perform_enqueued_jobs do
+        3.times { described_class.new_issue_email(recipient.id, issue.id).deliver }
+      end
+
+      expect(ActionMailer::Base.deliveries.count).to eq(2)
+
+      allowed_notification, rate_limit_notification = ActionMailer::Base.deliveries
+
+      expect(allowed_notification).to have_referable_subject(issue)
+      expect(rate_limit_notification.to).to contain_exactly(recipient.notification_email)
+      expect(rate_limit_notification).to have_subject(/Notifications temporarily disabled/)
+    end
   end
 end

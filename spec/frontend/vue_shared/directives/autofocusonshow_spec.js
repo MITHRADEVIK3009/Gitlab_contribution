@@ -1,4 +1,4 @@
-import { useMockIntersectionObserver } from 'helpers/mock_dom_observer';
+import { setHTMLFixture, resetHTMLFixture } from 'helpers/fixtures';
 import autofocusonshow from '~/vue_shared/directives/autofocusonshow';
 
 /**
@@ -7,14 +7,16 @@ import autofocusonshow from '~/vue_shared/directives/autofocusonshow';
  * on underlying DOM methods.
  */
 describe('AutofocusOnShow directive', () => {
-  useMockIntersectionObserver();
-
   describe('with input invisible on component render', () => {
     let el;
 
     beforeEach(() => {
-      setFixtures('<div id="container" style="display: none;"><input id="inputel"/></div>');
+      setHTMLFixture('<div id="container" style="display: none;"><input id="inputel"/></div>');
       el = document.querySelector('#inputel');
+    });
+
+    afterEach(() => {
+      resetHTMLFixture();
     });
 
     it('should bind IntersectionObserver on input element', () => {

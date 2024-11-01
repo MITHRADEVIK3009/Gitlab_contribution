@@ -3,22 +3,16 @@
 module Ci
   class PipelineSuccessUnlockArtifactsWorker
     include ApplicationWorker
+    include PipelineBackgroundQueue
 
     data_consistency :always
 
     sidekiq_options retry: 3
-    include PipelineBackgroundQueue
 
     idempotent!
 
-    def perform(pipeline_id)
-      ::Ci::Pipeline.find_by_id(pipeline_id).try do |pipeline|
-        break unless pipeline.has_archive_artifacts?
+    defer_on_database_health_signal :gitlab_ci, [:ci_job_artifacts]
 
-        ::Ci::UnlockArtifactsService
-          .new(pipeline.project, pipeline.user)
-          .execute(pipeline.ci_ref, pipeline)
-      end
-    end
+    def perform(pipeline_id); end
   end
 end

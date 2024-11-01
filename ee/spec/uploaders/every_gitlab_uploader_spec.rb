@@ -3,52 +3,36 @@
 require 'spec_helper'
 
 RSpec.describe 'Every GitLab uploader' do
-  context 'Geo replication' do
-    # The Geo legacy replication requires every GitLab uploader class to have a valid file retriever/downloader
-    # class for the given object_type. If you are adding a new uploader or a new usage of an uploader, it may
-    # require work to add support for it in Geo. Please notify the Geo team. For an example of the problem, see
-    # https://gitlab.com/gitlab-org/gitlab/-/issues/328223.
-    context 'legacy replication' do
-      it 'has a valid file retriever class for the given object_type', :aggregate_failures do
-        object_types.each do |object_type|
-          subject = Geo::FileUploadService.new({ type: object_type, id: 1 }, 'request-data')
+  context 'for Geo replication' do
+    # rubocop:disable Layout/LineLength
+    it 'has Geo self-service framework support' do
+      replicable_names = replicators.map(&:replicable_name)
 
-          expect { subject.retriever }.not_to raise_error
-        end
-      end
+      missing_data_types = data_types - replicable_names
 
-      it 'has a valid file downloader class for the given object_type', :aggregate_failures do
-        object_types.each do |object_type|
-          subject = Geo::FileDownloadService.new(object_type, 1)
-
-          expect { subject.downloader }.not_to raise_error
-        end
-      end
+      expect(missing_data_types)
+        .to be_empty, "New uploader type detected: #{missing_data_types.to_a.inspect}. " \
+                      "Additional work may be needed to add Geo support. Geo support is " \
+                      "a part of the definition of done, see https://gitlab.com/gitlab-org/gitlab/-/merge_requests/97172. " \
+                      "Please visit https://docs.gitlab.com/ee/development/geo.html#ensuring-a-new-feature-has-geo-support " \
+                      "for details. If work is not needed, add the uploader to known_unimplemented_uploader? and get a review " \
+                      "by a Geo team member."
     end
-
-    context 'Geo self-service framework' do
-      # When this test starts failing means that we have migrated Geo's handling of uploads to the
-      # SSF, and we can remove the tests for the file retriever and downloader classes.
-      it 'has some uploads to be migrated' do
-        expect(object_types - replicable_names).not_to be_empty
-      end
-    end
+    # rubocop:enable Layout/LineLength
 
     def uploaders
-      @uploaders ||= begin
-        result = []
-        result.concat(find_uploaders(Rails.root.join('app', 'uploaders')))
-        result.concat(find_uploaders(Rails.root.join('ee', 'app', 'uploaders')))
-      end
+      @uploaders ||=
+        [].then { |ary| ary.concat(find_uploaders(Rails.root.join('app/uploaders'))) }
+          .then { |ary| ary.concat(find_uploaders(Rails.root.join('ee/app/uploaders'))) }
     end
 
     def find_uploaders(root)
       find_klasses(root, GitlabUploader)
-        .reject { |uploader| known_unimplemented_uploader?(uploader) || handled_by_ssf?(uploader) }
+        .reject { |uploader| known_unimplemented_uploader?(uploader) || uploads?(uploader) }
     end
 
     def replicators
-      @replicators ||= find_replicators(Rails.root.join('ee', 'app', 'replicators'))
+      @replicators ||= find_replicators(Rails.root.join('ee/app/replicators'))
     end
 
     def find_replicators(root)
@@ -69,50 +53,41 @@ RSpec.describe 'Every GitLab uploader' do
       ns.camelize.constantize
     end
 
-    # Please see https://gitlab.com/gitlab-org/gitlab/-/issues/328491 for more details.
+    # rubocop:disable Layout/LineLength
     def known_unimplemented_uploader?(uploader)
-      [
-        DeletedObjectUploader,
-        DependencyProxy::FileUploader,
-        Packages::Composer::CacheUploader,
-        Packages::Debian::ComponentFileUploader,
-        Packages::Debian::DistributionReleaseFileUploader,
-        Pages::DeploymentUploader,
-        Terraform::StateUploader
-      ].include?(uploader)
+      {
+        DeletedObjectUploader => "Used by Ci::DeletedObject. We don't want to replicate this since the files are physically the same files referenced by Ci::JobArtifact.",
+        DependencyProxy::FileUploader => "We do want to replicate this, see https://gitlab.com/groups/gitlab-org/-/epics/8833.",
+        Packages::Debian::ComponentFileUploader => "This feature is not yet released. We do want to replicate this, see https://gitlab.com/gitlab-org/gitlab/-/issues/333611.",
+        Packages::Debian::DistributionReleaseFileUploader => "This feature is not yet released. We do want to replicate this, see https://gitlab.com/gitlab-org/gitlab/-/issues/333615.",
+        Packages::Rpm::RepositoryFileUploader => "This feature is not yet released. We do want to replicate this, see https://gitlab.com/gitlab-org/gitlab/-/issues/379055.",
+        Packages::Npm::MetadataCacheUploader => "This feature is not yet released. We do want to replicate this, see https://gitlab.com/gitlab-org/gitlab/-/issues/408278.",
+        Packages::Nuget::SymbolUploader => 'This feature is not yet released. We do want to replicate this, see https://gitlab.com/gitlab-org/gitlab/-/issues/422929.',
+        VirtualRegistries::CachedResponseUploader => 'This feature is not yet released. We do want to replicate this, see https://gitlab.com/gitlab-org/gitlab/-/issues/473033'
+      }.key?(uploader)
+    end
+    # rubocop:enable Layout/LineLength
+
+    def uploads?(uploader)
+      upload_name = uploader.name.delete_suffix('Uploader').underscore
+      Gitlab::Geo::Replication.object_type_from_user_uploads?(upload_name)
     end
 
-    def handled_by_ssf?(uploader)
-      replicable_name = replicable_name_for(uploader)
-      replicable_names.include?(replicable_name)
+    def data_types
+      @data_types ||= uploaders.map { |uploader| data_type_for(uploader) }
     end
 
-    def object_types
-      @object_types ||= uploaders.map { |uploader| object_type_for(uploader) }
-    end
+    def data_type_for(uploader)
+      object_type = uploader.name.delete_suffix('Uploader').underscore.tr('/', '_')
 
-    def object_type_for(uploader)
-      object_type = uploader.name.delete_suffix('Uploader').underscore
-
-      unmatched_object_types = {
-        'lfs_object' => 'lfs'
+      unmatched_data_types = {
+        'ci_pipeline_artifact' => 'pipeline_artifact',
+        'external_diff' => 'merge_request_diff',
+        'packages_package_file' => 'package_file',
+        'terraform_state' => 'terraform_state_version'
       }
 
-      unmatched_object_types.fetch(object_type, object_type)
-    end
-
-    def replicable_names
-      @replicable_names ||= replicators.map(&:replicable_name)
-    end
-
-    def replicable_name_for(uploader)
-      replicable_name = uploader.name.demodulize.delete_suffix('Uploader').underscore
-
-      unmatched_replicable_names = {
-        'external_diff' => 'merge_request_diff'
-      }
-
-      unmatched_replicable_names.fetch(replicable_name, replicable_name)
+      unmatched_data_types.fetch(object_type, object_type)
     end
   end
 end

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Admin::DevOpsReportController do
+RSpec.describe Admin::DevOpsReportController, feature_category: :devops_reports do
   describe 'show_adoption?' do
     it "is false if license feature 'devops_adoption' is disabled" do
       expect(controller.show_adoption?).to be false
@@ -13,20 +13,18 @@ RSpec.describe Admin::DevOpsReportController do
         stub_licensed_features(devops_adoption: true)
       end
 
-      it 'is true if there are any enabled_namespaces' do
-        create(:devops_adoption_enabled_namespace)
-
+      it 'is true' do
         expect(controller.show_adoption?).to be true
       end
+    end
 
-      it "is true if the 'devops_adoption_feature' feature is enabled" do
-        expect(controller.show_adoption?).to be true
+    context "'devops_adoption' is enabled through usage ping features" do
+      before do
+        stub_usage_ping_features(true)
       end
 
-      it "is false if the 'devops_adoption_feature' feature is disabled" do
-        stub_feature_flags(devops_adoption_feature: false)
-
-        expect(controller.show_adoption?).to be false
+      it 'is true' do
+        expect(controller.show_adoption?).to be true
       end
     end
   end
@@ -38,21 +36,41 @@ RSpec.describe Admin::DevOpsReportController do
       sign_in(user)
     end
 
-    shared_examples 'tracks usage event' do |event, tab|
-      it "tracks #{event} usage event for #{tab}" do
-        expect(Gitlab::UsageDataCounters::HLLRedisCounter)
-          .to receive(:track_event).with(event, values: kind_of(String))
+    context 'with devops adoption available' do
+      before do
+        stub_licensed_features(devops_adoption: true)
+      end
 
-        get :show, params: { tab: tab }, format: :html
+      ['', 'dev', 'sec', 'ops'].each do |tab|
+        it_behaves_like 'internal event tracking' do
+          let(:event) { 'i_analytics_dev_ops_adoption' }
+          let(:category) { described_class.name }
+
+          subject { get :show, params: { tab: tab }, format: :html }
+        end
+      end
+
+      it_behaves_like 'internal event tracking' do
+        let(:event) { 'i_analytics_dev_ops_score' }
+        let(:category) { described_class.name }
+
+        subject { get :show, params: { tab: 'devops-score' }, format: :html }
       end
     end
 
-    context 'when browsing to specific tabs' do
-      ['', 'dev', 'sec', 'ops'].each do |tab|
-        it_behaves_like 'tracks usage event', 'i_analytics_dev_ops_adoption', tab
+    context 'with devops adoption not available' do
+      before do
+        stub_licensed_features(devops_adoption: false)
       end
 
-      it_behaves_like 'tracks usage event', 'i_analytics_dev_ops_score', 'devops-score'
+      ['', 'dev', 'sec', 'ops', 'devops-score'].each do |tab|
+        it_behaves_like 'internal event tracking' do
+          let(:event) { 'i_analytics_dev_ops_score' }
+          let(:category) { described_class.name }
+
+          subject { get :show, params: { tab: tab }, format: :html }
+        end
+      end
     end
   end
 end

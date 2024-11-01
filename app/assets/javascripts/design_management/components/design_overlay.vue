@@ -1,9 +1,9 @@
 <script>
 import { __ } from '~/locale';
+import DesignNotePin from '~/vue_shared/components/design_management/design_note_pin.vue';
 import { ACTIVE_DISCUSSION_SOURCE_TYPES } from '../constants';
 import updateActiveDiscussionMutation from '../graphql/mutations/update_active_discussion.mutation.graphql';
 import activeDiscussionQuery from '../graphql/queries/active_discussion.query.graphql';
-import DesignNotePin from './design_note_pin.vue';
 
 export default {
   name: 'DesignOverlay',
@@ -37,6 +37,11 @@ export default {
     resolvedDiscussionsExpanded: {
       type: Boolean,
       required: true,
+    },
+    disableNotes: {
+      type: Boolean,
+      required: false,
+      default: false,
     },
   },
   apollo: {
@@ -251,9 +256,6 @@ export default {
         !discussionNotes.some(({ id }) => id === this.activeDiscussion.id)
       );
     },
-    designPinClass(note) {
-      return { inactive: this.isNoteInactive(note), resolved: note.resolved };
-    },
   },
   i18n: {
     newCommentButtonLabel: __('Add comment to design'),
@@ -263,8 +265,9 @@ export default {
 
 <template>
   <div
-    class="gl-absolute gl-top-0 gl-left-0 frame"
+    class="frame gl-absolute gl-left-0 gl-top-0"
     :style="overlayStyle"
+    data-testid="design-overlay"
     @mousemove="onOverlayMousemove"
     @mouseleave="onNoteMouseup"
   >
@@ -273,30 +276,36 @@ export default {
       type="button"
       role="button"
       :aria-label="$options.i18n.newCommentButtonLabel"
-      class="gl-absolute gl-w-full gl-h-full gl-p-0 gl-top-0 gl-left-0 gl-outline-0! btn-transparent gl-hover-cursor-crosshair"
-      data-qa-selector="design_image_button"
+      class="gl-absolute gl-left-0 gl-top-0 gl-h-full gl-w-full gl-border-0 !gl-bg-transparent gl-p-0 gl-text-secondary !gl-shadow-none gl-outline-none hover:gl-cursor-crosshair"
+      data-testid="design-image-button"
       @mouseup="onAddCommentMouseup"
     ></button>
 
-    <design-note-pin
-      v-for="note in visibleNotes"
-      :key="note.id"
-      :label="note.index"
-      :position="
-        isMovingNote(note.id) && movingNoteNewPosition
-          ? getNotePositionStyle(movingNoteNewPosition)
-          : getNotePositionStyle(note.position)
-      "
-      :class="designPinClass(note)"
-      @mousedown.stop="onNoteMousedown($event, note)"
-      @mouseup.stop="onNoteMouseup(note)"
-    />
+    <template v-if="!disableNotes">
+      <design-note-pin
+        v-for="note in visibleNotes"
+        :key="note.id"
+        :label="note.index"
+        :position="
+          isMovingNote(note.id) && movingNoteNewPosition
+            ? getNotePositionStyle(movingNoteNewPosition)
+            : getNotePositionStyle(note.position)
+        "
+        :is-inactive="isNoteInactive(note)"
+        :is-resolved="note.resolved"
+        is-on-image
+        data-testid="note-pin"
+        @mousedown.stop="onNoteMousedown($event, note)"
+        @mouseup.stop="onNoteMouseup(note)"
+      />
 
-    <design-note-pin
-      v-if="currentCommentForm"
-      :position="currentCommentPositionStyle"
-      @mousedown.stop="onNoteMousedown"
-      @mouseup.stop="onNoteMouseup"
-    />
+      <design-note-pin
+        v-if="currentCommentForm"
+        :position="currentCommentPositionStyle"
+        data-testid="comment-badge"
+        @mousedown.stop="onNoteMousedown"
+        @mouseup.stop="onNoteMouseup"
+      />
+    </template>
   </div>
 </template>

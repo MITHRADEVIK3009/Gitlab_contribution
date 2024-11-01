@@ -6,11 +6,11 @@ module Gitlab
       # When SERIALIZE_KEYS is updated, to reset the redis cache entries you'll
       #   need to bump the VERSION constant on Gitlab::Diff::HighlightCache
       #
-      SERIALIZE_KEYS = %i(line_code rich_text text type index old_pos new_pos).freeze
+      SERIALIZE_KEYS = %i[line_code rich_text text type index old_pos new_pos].freeze
 
-      attr_reader :line_code, :marker_ranges
+      attr_reader :marker_ranges
       attr_writer :text, :rich_text
-      attr_accessor :index, :type, :old_pos, :new_pos
+      attr_accessor :index, :old_pos, :new_pos, :line_code, :type, :embedded_image
 
       def initialize(text, type, index, old_pos, new_pos, parent_file: nil, line_code: nil, rich_text: nil)
         @text = text
@@ -24,19 +24,18 @@ module Gitlab
         # When line code is not provided from cache store we build it
         # using the parent_file(Diff::File or Conflict::File).
         @line_code = line_code || calculate_line_code
-
         @marker_ranges = []
       end
 
       def self.init_from_hash(hash)
         new(hash[:text],
-            hash[:type],
-            hash[:index],
-            hash[:old_pos],
-            hash[:new_pos],
-            parent_file: hash[:parent_file],
-            line_code: hash[:line_code],
-            rich_text: hash[:rich_text])
+          hash[:type],
+          hash[:index],
+          hash[:old_pos],
+          hash[:new_pos],
+          parent_file: hash[:parent_file],
+          line_code: hash[:line_code],
+          rich_text: hash[:rich_text])
       end
 
       def self.safe_init_from_hash(hash)
@@ -80,15 +79,20 @@ module Gitlab
       end
 
       def added?
-        %w[new new-nonewline].include?(type)
+        %w[new new-nonewline new-nomappinginraw].include?(type)
       end
 
       def removed?
-        %w[old old-nonewline].include?(type)
+        %w[old old-nonewline old-nomappinginraw].include?(type)
       end
 
       def meta?
         %w[match new-nonewline old-nonewline].include?(type)
+      end
+
+      def has_mapping_in_raw?
+        # Used for rendered diff, when the displayed line doesn't have a matching line in the raw diff
+        !type&.ends_with?('nomappinginraw')
       end
 
       def match?
@@ -96,7 +100,7 @@ module Gitlab
       end
 
       def discussable?
-        !meta?
+        has_mapping_in_raw? && !meta?
       end
 
       def suggestible?
@@ -122,6 +126,18 @@ module Gitlab
       # Conflict::File#as_json renders json diff lines in sections
       def as_json(opts = nil)
         DiffLineSerializer.new.represent(self)
+      end
+
+      def text_content
+        rich_text ? rich_text[1..] : text(prefix: false)
+      end
+
+      def id(file_hash, side)
+        return if meta?
+
+        prefix = side == :old ? "L" : "R"
+        position = side == :old ? old_pos : new_pos
+        "line_#{file_hash}_#{prefix}#{position}"
       end
 
       private

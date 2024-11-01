@@ -10,10 +10,6 @@ class Vulnerabilities::FindingSerializer < BaseSerializer
       resource = paginator.paginate(resource)
     end
 
-    if opts.delete(:preload)
-      resource = Gitlab::Vulnerabilities::FindingsPreloader.preload!(resource)
-    end
-
     super(resource, opts)
   end
 end

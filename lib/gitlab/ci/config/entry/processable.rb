@@ -15,23 +15,29 @@ module Gitlab
           include ::Gitlab::Config::Entry::Inheritable
 
           PROCESSABLE_ALLOWED_KEYS = %i[extends stage only except rules variables
-                                        inherit allow_failure when needs resource_group].freeze
+                                        inherit allow_failure when needs resource_group environment
+                                        interruptible].freeze
+          MAX_NESTING_LEVEL = 10
 
           included do
             validations do
               validates :config, presence: true
               validates :name, presence: true
               validates :name, type: Symbol
+              validates :name, length: { maximum: 255 }
+
+              validates :config, mutually_exclusive_keys: %i[script trigger]
+              validates :config, mutually_exclusive_keys: %i[run trigger]
 
               validates :config, disallowed_keys: {
-                  in: %i[only except when start_in],
-                  message: 'key may not be used with `rules`'
-                },
-                if: :has_rules?
+                  in: %i[only except start_in],
+                  message: 'key may not be used with `rules`',
+                  ignore_nil: true
+                }, if: :has_rules_value?
 
               with_options allow_nil: true do
                 validates :extends, array_of_strings_or_string: true
-                validates :rules, array_of_hashes: true
+                validates :rules, nested_array_of_hashes_or_arrays: { max_level: MAX_NESTING_LEVEL }
                 validates :resource_group, type: String
               end
             end
@@ -53,11 +59,13 @@ module Gitlab
               description: 'List of evaluable Rules to determine job inclusion.',
               inherit: false,
               metadata: {
-                allowed_when: %w[on_success on_failure always never manual delayed].freeze
+                allowed_when: %w[on_success on_failure always never manual delayed].freeze,
+                allowed_keys: %i[if changes exists when start_in allow_failure variables needs interruptible].freeze
               }
 
             entry :variables, ::Gitlab::Ci::Config::Entry::Variables,
               description: 'Environment variables available for this job.',
+              metadata: { allowed_value_data: %i[value expand] },
               inherit: false
 
             entry :inherit, ::Gitlab::Ci::Config::Entry::Inherit,
@@ -65,13 +73,21 @@ module Gitlab
               inherit: false,
               default: {}
 
+            entry :environment, Entry::Environment,
+              description: 'Environment configuration for this job.',
+              inherit: false
+
+            entry :interruptible, ::Gitlab::Config::Entry::Boolean,
+              description: 'Set jobs interruptible value.',
+              inherit: true
+
             attributes :extends, :rules, :resource_group
           end
 
           def compose!(deps = nil)
-            super do
-              has_workflow_rules = deps&.workflow_entry&.has_rules?
+            has_workflow_rules = deps&.workflow_entry&.has_rules?
 
+            super do
               # If workflow:rules: or rules: are used
               # they are considered not compatible
               # with `only/except` defaults
@@ -84,15 +100,10 @@ module Gitlab
                 @entries.delete(:except) unless except_defined? # rubocop:disable Gitlab/ModuleWithInstanceVariables
               end
 
-              unless has_workflow_rules
-                validate_against_warnings
-              end
-
-              # inherit root variables
-              @root_variables_value = deps&.variables_value # rubocop:disable Gitlab/ModuleWithInstanceVariables
-
               yield if block_given?
             end
+
+            validate_against_warnings unless has_workflow_rules
           end
 
           def validate_against_warnings
@@ -123,25 +134,14 @@ module Gitlab
               stage: stage_value,
               extends: extends,
               rules: rules_value,
-              variables: root_and_job_variables_value, # https://gitlab.com/gitlab-org/gitlab/-/issues/300581
-              job_variables: job_variables,
+              job_variables: variables_entry.value_with_data,
               root_variables_inheritance: root_variables_inheritance,
               only: only_value,
               except: except_value,
-              resource_group: resource_group }.compact
-          end
-
-          def root_and_job_variables_value
-            root_variables = @root_variables_value.to_h # rubocop:disable Gitlab/ModuleWithInstanceVariables
-            root_variables = root_variables.select do |key, _|
-              inherit_entry&.variables_entry&.inherit?(key)
-            end
-
-            root_variables.merge(variables_value.to_h)
-          end
-
-          def job_variables
-            variables_value.to_h
+              environment: environment_defined? ? environment_value : nil,
+              environment_name: environment_defined? ? environment_value[:name] : nil,
+              resource_group: resource_group,
+              interruptible: interruptible_defined? ? interruptible_value : nil }.compact
           end
 
           def root_variables_inheritance

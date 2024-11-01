@@ -1,3 +1,15 @@
+#zuora_payment {
+  margin-right: -8px;
+
+  iframe {
+    // stylelint-disable-next-line
+    background-color: unset;
+    margin: -4px;
+  }
+}
+
+// We can't get rid of these styles yet because there is a section of the registration with subscription flow which is
+// still making use of them. See https://gitlab.com/gitlab-org/gitlab/-/issues/359138 for more details.
 /* Checkout Page */
 $subscriptions-form-group-width: 420px;
 $subscriptions-full-width-md: $subscriptions-form-group-width + $gl-padding * 2 + 2;
@@ -9,26 +21,22 @@ $subscriptions-full-width-lg: 541px;
     padding-top: 40px;
   }
 
-  .checkout-pane {
-    border-bottom: 1px solid $gray-100;
-    flex-grow: 1;
-    flex-shrink: 0;
+  .checkout-alert {
+    width: 100%;
+    max-width: $subscriptions-full-width-md;
 
     @media(min-width: map-get($grid-breakpoints, lg)) {
-      border-bottom: 0;
-      border-right: 1px solid $border-color;
+      max-width: $subscriptions-full-width-lg;
     }
   }
 
   .checkout {
     align-items: center;
     flex-grow: 1;
-    margin-top: $gl-padding;
     max-width: $subscriptions-full-width-md;
 
     @media(min-width: map-get($grid-breakpoints, lg)) {
       justify-content: inherit !important;
-      margin-top: $gl-padding-32;
       max-width: none;
     }
 
@@ -89,6 +97,7 @@ $subscriptions-full-width-lg: 541px;
     }
   }
 
+  // stylelint-disable-next-line gitlab/no-gl-class
   .gl-form-group,
   .combined {
     flex-grow: 1;
@@ -99,6 +108,7 @@ $subscriptions-full-width-lg: 541px;
       font-weight: $gl-font-weight-bold;
     }
 
+    // stylelint-disable-next-line gitlab/no-gl-class
     .gl-form-input,
     .gl-form-select {
       height: 32px;
@@ -112,22 +122,8 @@ $subscriptions-full-width-lg: 541px;
     }
   }
 
-  .label {
-    padding: 0;
-
-    .gl-link {
-      font-size: inherit;
-    }
-  }
-
   .btn {
-    line-height: $gl-line-height-14;
-    padding: $gl-padding-8 $gl-padding-12;
-    width: 100%;
-
-    @media(min-width: map-get($grid-breakpoints, lg)) {
-      width: initial;
-    }
+    line-height: 1;
   }
 
   .overview {
@@ -168,27 +164,17 @@ $subscriptions-full-width-lg: 541px;
     }
   }
 
-  @mixin default-widths {
+  .edit-group,
+  .edit-profile,
+  .new-project {
     max-width: 460px;
 
     .bar {
       width: 100%;
     }
-  }
-
-  .edit-group,
-  .edit-profile,
-  .new-project {
-    @include default-widths;
 
     .normal {
       font-weight: $gl-font-weight-normal;
-    }
-
-    // stylelint-disable-next-line
-    .field_with_errors {
-      @include gl-flex-grow-1;
-      display: inline;
     }
 
     .project-import {
@@ -204,9 +190,5 @@ $subscriptions-full-width-lg: 541px;
         }
       }
     }
-  }
-
-  .group-invites {
-    @include default-widths;
   }
 }

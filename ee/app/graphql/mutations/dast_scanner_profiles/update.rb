@@ -3,63 +3,71 @@
 module Mutations
   module DastScannerProfiles
     class Update < BaseMutation
-      include FindsProject
-
       graphql_name 'DastScannerProfileUpdate'
 
-      field :id, ::Types::GlobalIDType[::DastScannerProfile],
-            null: true,
-            description: 'ID of the scanner profile.'
+      ScannerProfileID = ::Types::GlobalIDType[::DastScannerProfile]
 
-      argument :full_path, GraphQL::ID_TYPE,
-                required: true,
-                description: 'The project the scanner profile belongs to.'
+      field :id, ScannerProfileID,
+        null: true,
+        description: 'ID of the scanner profile.',
+        deprecated: { reason: 'use `dastScannerProfile` field', milestone: '14.10' }
+
+      field :dast_scanner_profile, ::Types::DastScannerProfileType,
+        null: true,
+        description: 'Updated scanner profile.'
+
+      argument :full_path, GraphQL::Types::ID,
+        required: false,
+        deprecated: { reason: 'Full path not required to qualify Global ID', milestone: '14.5' },
+        description: 'Project the scanner profile belongs to.'
 
       argument :id, ::Types::GlobalIDType[::DastScannerProfile],
-                required: true,
-                description: 'ID of the scanner profile to be updated.'
+        required: true,
+        description: 'ID of the scanner profile to be updated.'
 
-      argument :profile_name, GraphQL::STRING_TYPE,
-                required: true,
-                description: 'The name of the scanner profile.'
+      argument :profile_name, GraphQL::Types::String,
+        required: true,
+        description: 'Name of the scanner profile.'
 
-      argument :spider_timeout, GraphQL::INT_TYPE,
-                required: true,
-                description: 'The maximum number of minutes allowed for the spider to traverse the site.'
+      argument :spider_timeout, GraphQL::Types::Int,
+        required: true,
+        description: 'Maximum number of minutes allowed for the spider to traverse the site.'
 
-      argument :target_timeout, GraphQL::INT_TYPE,
-                required: true,
-                description: 'The maximum number of seconds allowed for the site under test to respond to a request.'
+      argument :target_timeout, GraphQL::Types::Int,
+        required: true,
+        description: 'Maximum number of seconds allowed for the site under test to respond to a request.'
 
       argument :scan_type, Types::DastScanTypeEnum,
-                required: false,
-                description: 'Indicates the type of DAST scan that will run. ' \
-                'Either a Passive Scan or an Active Scan.'
+        required: false,
+        description: 'Indicates the type of DAST scan that will run. ' \
+                     'Either a Passive Scan or an Active Scan.'
 
-      argument :use_ajax_spider, GraphQL::BOOLEAN_TYPE,
-                required: false,
-                description: 'Indicates if the AJAX spider should be used to crawl the target site. ' \
-                'True to run the AJAX spider in addition to the traditional spider, and false to run only the traditional spider.'
+      argument :use_ajax_spider, GraphQL::Types::Boolean,
+        required: false,
+        description: 'Indicates if the AJAX spider should be used to crawl the target site. ' \
+                     'True to run the AJAX spider in addition to the traditional spider, and false to run only the traditional spider.'
 
-      argument :show_debug_messages, GraphQL::BOOLEAN_TYPE,
-                required: false,
-                description: 'Indicates if debug messages should be included in DAST console output. ' \
-                'True to include the debug messages.'
+      argument :show_debug_messages, GraphQL::Types::Boolean,
+        required: false,
+        description: 'Indicates if debug messages should be included in DAST console output. ' \
+                     'True to include the debug messages.'
+
+      argument :tag_list, [GraphQL::Types::String],
+        required: false,
+        description: 'Indicates the runner tags associated with the scanner profile.',
+        deprecated: { reason: 'Moved to DastProfile', milestone: '15.8' }
 
       authorize :create_on_demand_dast_scan
 
-      def resolve(full_path:, **service_args)
-        # TODO: remove this explicit coercion once the compatibility layer is removed
-        # See: https://gitlab.com/gitlab-org/gitlab/-/issues/257883
-        gid = ::Types::GlobalIDType[::DastScannerProfile].coerce_isolated_input(service_args[:id])
+      def resolve(id:, full_path: nil, **service_args)
+        dast_scanner_profile = authorized_find!(id: id)
 
-        project = authorized_find!(full_path)
-
-        service = ::AppSec::Dast::ScannerProfiles::UpdateService.new(project, current_user)
-        result = service.execute(**service_args, id: gid.model_id)
+        params = { **service_args, id: dast_scanner_profile.id }
+        service = ::AppSec::Dast::ScannerProfiles::UpdateService.new(project: dast_scanner_profile.project, current_user: current_user, params: params)
+        result = service.execute
 
         if result.success?
-          { id: result.payload.to_global_id, errors: [] }
+          { id: result.payload.to_global_id, dast_scanner_profile: result.payload, errors: [] }
         else
           { errors: result.errors }
         end

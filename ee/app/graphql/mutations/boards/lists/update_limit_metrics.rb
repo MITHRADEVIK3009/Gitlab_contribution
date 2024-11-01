@@ -7,34 +7,34 @@ module Mutations
         graphql_name 'BoardListUpdateLimitMetrics'
 
         argument :list_id,
-                 ::Types::GlobalIDType[::List],
-                 required: true,
-                 description: 'The global ID of the list.'
+          ::Types::GlobalIDType[::List],
+          required: true,
+          description: 'Global ID of the list.'
 
         argument :limit_metric,
-                 EE::Types::ListLimitMetricEnum,
-                 required: false,
-                 description: 'The new limit metric type for the list.'
+          EE::Types::ListLimitMetricEnum,
+          required: false,
+          description: 'New limit metric type for the list.'
 
         argument :max_issue_count,
-                 GraphQL::INT_TYPE,
-                 required: false,
-                 description: 'The new maximum issue count limit.'
+          GraphQL::Types::Int,
+          required: false,
+          description: 'New maximum issue count limit.'
 
         argument :max_issue_weight,
-                 GraphQL::INT_TYPE,
-                 required: false,
-                 description: 'The new maximum issue weight limit.'
+          GraphQL::Types::Int,
+          required: false,
+          description: 'New maximum issue weight limit.'
 
         field :list,
-              ::Types::BoardListType,
-              null: true,
-              description: 'The updated list.'
+          ::Types::BoardListType,
+          null: true,
+          description: 'Updated list.'
 
         def ready?(**args)
           if limit_metric_settings_of(args).blank?
             raise Gitlab::Graphql::Errors::ArgumentError,
-                  'At least one of the arguments limitMetric, maxIssueCount or maxIssueWeight is required'
+              'At least one of the arguments limitMetric, maxIssueCount or maxIssueWeight is required'
           end
 
           super
@@ -75,9 +75,6 @@ module Mutations
         def find_list_by_global_id(gid)
           return unless gid
 
-          # TODO: remove this line when the compatibility layer is removed
-          # See: https://gitlab.com/gitlab-org/gitlab/-/issues/257883
-          gid = ::Types::GlobalIDType[::List].coerce_isolated_input(gid)
           List.find_by_id(gid.model_id)
         end
 

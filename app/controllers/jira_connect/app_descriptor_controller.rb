@@ -5,6 +5,9 @@
 # https://developer.atlassian.com/cloud/jira/platform/app-descriptor/
 
 class JiraConnect::AppDescriptorController < JiraConnect::ApplicationController
+  HOME_URL = 'https://gitlab.com'
+  DOC_URL = 'https://docs.gitlab.com/ee/integration/jira/'
+
   skip_before_action :verify_atlassian_jwt!
 
   def show
@@ -22,16 +25,17 @@ class JiraConnect::AppDescriptorController < JiraConnect::ApplicationController
         url: 'https://gitlab.com'
       },
       links: {
-        documentation: help_page_url('integration/jira_development_panel', anchor: 'gitlabcom-1')
+        documentation: help_page_url('integration/jira_development_panel.md', anchor: 'gitlabcom-1')
       },
       authentication: {
         type: 'jwt'
       },
       modules: modules,
-      scopes: %w(READ WRITE DELETE),
+      scopes: %w[READ WRITE DELETE],
       apiVersion: 1,
       apiMigrations: {
         'context-qsh': true,
+        'signed-install': true,
         gdpr: true
       }
     }
@@ -39,32 +43,22 @@ class JiraConnect::AppDescriptorController < JiraConnect::ApplicationController
 
   private
 
-  HOME_URL = 'https://gitlab.com'
-  DOC_URL = 'https://docs.gitlab.com/ee/integration/jira/'
-
   def modules
     modules = {
-      jiraDevelopmentTool: {
-        key: 'gitlab-development-tool',
-        application: {
-          value: 'GitLab'
-        },
-        name: {
-          value: 'GitLab'
-        },
-        url: HOME_URL,
-        logoUrl: logo_url,
-        capabilities: %w(branch commit pull_request)
-      },
       postInstallPage: {
         key: 'gitlab-configuration',
-        name: {
-          value: 'GitLab Configuration'
-        },
-        url: relative_to_base_path(jira_connect_subscriptions_path)
+        name: { value: 'GitLab Configuration' },
+        url: relative_to_base_path(jira_connect_subscriptions_path),
+        conditions: [
+          {
+            condition: 'user_is_admin',
+            invert: false
+          }
+        ]
       }
     }
 
+    modules.merge!(development_tool_module)
     modules.merge!(build_information_module)
     modules.merge!(deployment_information_module)
     modules.merge!(feature_flag_module)
@@ -74,6 +68,21 @@ class JiraConnect::AppDescriptorController < JiraConnect::ApplicationController
 
   def logo_url
     view_context.image_url('gitlab_logo.png')
+  end
+
+  # See https://developer.atlassian.com/cloud/jira/software/modules/development-tool/
+  def development_tool_module
+    {
+      jiraDevelopmentTool: {
+        actions: actions,
+        key: 'gitlab-development-tool',
+        application: { value: 'GitLab' },
+        name: { value: 'GitLab' },
+        url: HOME_URL,
+        logoUrl: logo_url,
+        capabilities: %w[branch commit pull_request]
+      }
+    }
   end
 
   # See: https://developer.atlassian.com/cloud/jira/software/modules/deployment/
@@ -92,9 +101,7 @@ class JiraConnect::AppDescriptorController < JiraConnect::ApplicationController
     {
       jiraFeatureFlagInfoProvider: common_module_properties.merge(
         actions: {}, # TODO: create, link and list feature flags https://gitlab.com/gitlab-org/gitlab/-/issues/297386
-        name: {
-          value: 'GitLab Feature Flags'
-        },
+        name: { value: 'GitLab Feature Flags' },
         key: 'gitlab-feature-flags'
       )
     }
@@ -121,5 +128,26 @@ class JiraConnect::AppDescriptorController < JiraConnect::ApplicationController
 
   def relative_to_base_path(full_path)
     full_path.sub(/^#{jira_connect_base_path}/, '')
+  end
+
+  def create_branch_params
+    "?issue_key={issue.key}&issue_summary={issue.summary}&jwt={jwt}&addonkey=#{Atlassian::JiraConnect.app_key}"
+  end
+
+  def actions
+    {
+      createBranch: {
+        templateUrl: "#{route_jira_connect_branches_url}#{create_branch_params}"
+      },
+      searchConnectedWorkspaces: {
+        templateUrl: search_jira_connect_workspaces_url
+      },
+      searchRepositories: {
+        templateUrl: search_jira_connect_repositories_url
+      },
+      associateRepository: {
+        templateUrl: associate_jira_connect_repositories_url
+      }
+    }
   end
 end

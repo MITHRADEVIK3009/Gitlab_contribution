@@ -2,19 +2,23 @@
 
 require 'spec_helper'
 
-RSpec.describe Ci::Bridge do
+RSpec.describe Ci::Bridge, feature_category: :continuous_integration do
   let_it_be(:project) { create(:project) }
-  let_it_be(:target_project) { create(:project, name: 'project', namespace: create(:namespace, name: 'my')) }
+  let_it_be(:target_project) { create(:project, namespace: create(:namespace)) }
   let_it_be(:pipeline) { create(:ci_pipeline, project: project) }
 
   let(:bridge) do
-    create(:ci_bridge, :variables, status: :created,
-                                   options: options,
-                                   pipeline: pipeline)
+    create(:ci_bridge, :variables, status: :created, options: options, pipeline: pipeline)
   end
 
   let(:options) do
-    { trigger: { project: 'my/project', branch: 'master' } }
+    { trigger: { project: project.full_path, branch: 'master' } }
+  end
+
+  it_behaves_like 'has secrets', :ci_bridge
+
+  it_behaves_like 'a deployable job in EE' do
+    let(:job) { bridge }
   end
 
   it 'belongs to an upstream pipeline' do
@@ -32,7 +36,7 @@ RSpec.describe Ci::Bridge do
 
     context 'when bridge points towards upstream' do
       before do
-        bridge.options = { bridge_needs: { pipeline: 'my/project' } }
+        bridge.options = { bridge_needs: { pipeline: project.full_path } }
       end
 
       it 'subscribes to the upstream project' do
@@ -42,9 +46,9 @@ RSpec.describe Ci::Bridge do
       end
 
       it 'does not schedule downstream pipeline creation' do
-        expect(bridge).not_to receive(:schedule_downstream_pipeline!)
-
         bridge.enqueue!
+
+        expect(::Ci::CreateDownstreamPipelineWorker.jobs).to be_empty
       end
     end
   end

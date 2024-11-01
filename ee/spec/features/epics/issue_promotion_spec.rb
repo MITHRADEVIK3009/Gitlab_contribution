@@ -2,8 +2,9 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Issue promotion', :js do
-  include Spec::Support::Helpers::Features::NotesHelpers
+RSpec.describe 'Issue promotion', :js, feature_category: :portfolio_management do
+  include Features::AutocompleteHelpers
+  include Features::NotesHelpers
 
   let(:group) { create(:group) }
   let(:project) { create(:project, :public, group: group) }
@@ -13,8 +14,6 @@ RSpec.describe 'Issue promotion', :js do
   let(:user) { create(:user) }
 
   before do
-    stub_feature_flags(tribute_autocomplete: false)
-
     sign_in(user)
   end
 
@@ -29,9 +28,9 @@ RSpec.describe 'Issue promotion', :js do
     end
   end
 
-  context 'when epics feature is enabled' do
+  context 'when epics and subepics features are enabled' do
     before do
-      stub_licensed_features(epics: true)
+      stub_licensed_features(epics: true, subepics: true)
     end
 
     context 'when current user does not have permissions to promote an issue' do
@@ -89,11 +88,5 @@ RSpec.describe 'Issue promotion', :js do
         end
       end
     end
-  end
-
-  private
-
-  def find_autocomplete_menu
-    find('.atwho-view ul', visible: true)
   end
 end

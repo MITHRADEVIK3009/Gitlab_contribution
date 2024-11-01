@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Groups::LdapsController do
+RSpec.describe Groups::LdapsController, feature_category: :system_access do
   include LdapHelpers
 
   let(:group) { create(:group) }

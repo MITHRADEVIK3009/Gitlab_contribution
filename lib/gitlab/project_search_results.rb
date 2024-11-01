@@ -8,7 +8,8 @@ module Gitlab
       @project = project
       @repository_ref = repository_ref.presence
 
-      super(current_user, query, [project], order_by: order_by, sort: sort, filters: filters)
+      # use the default filter for project searches since we are already limiting by a single project
+      super(current_user, query, [project], order_by: order_by, sort: sort, filters: filters, default_project_filter: true)
     end
 
     def objects(scope, page: nil, per_page: DEFAULT_PER_PAGE, preload_method: nil)
@@ -24,7 +25,7 @@ module Gitlab
       when 'users'
         users.page(page).per(per_page)
       else
-        super(scope, page: page, per_page: per_page, without_count: false)
+        super(scope, page: page, per_page: per_page, without_count: true)
       end
     end
 
@@ -49,6 +50,7 @@ module Gitlab
 
       if @project.is_a?(Array)
         team_members_for_projects = User.joins(:project_authorizations).where(project_authorizations: { project_id: @project })
+          .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/422045')
         results = results.where(id: team_members_for_projects)
       else
         results = results.where(id: @project.team.members)
@@ -62,11 +64,10 @@ module Gitlab
       @limited_blobs_count ||= blobs(limit: count_limit).count
     end
 
-    # rubocop: disable CodeReuse/ActiveRecord
     def limited_notes_count
       return @limited_notes_count if defined?(@limited_notes_count)
 
-      types = %w(issue merge_request commit snippet)
+      types = %w[issue merge_request commit snippet]
       @limited_notes_count = 0
 
       types.each do |type|
@@ -76,7 +77,6 @@ module Gitlab
 
       @limited_notes_count
     end
-    # rubocop: enable CodeReuse/ActiveRecord
 
     def wiki_blobs_count
       @wiki_blobs_count ||= wiki_blobs(limit: count_limit).count
@@ -116,7 +116,7 @@ module Gitlab
     end
 
     def blobs(limit: count_limit)
-      return [] unless Ability.allowed?(@current_user, :download_code, @project)
+      return [] unless Ability.allowed?(@current_user, :read_code, @project)
 
       @blobs ||= Gitlab::FileFinder.new(project, repository_project_ref).find(query, content_match_cutoff: limit)
     end
@@ -124,17 +124,15 @@ module Gitlab
     def wiki_blobs(limit: count_limit)
       return [] unless Ability.allowed?(@current_user, :read_wiki, @project)
 
-      @wiki_blobs ||= begin
-        if project.wiki_enabled? && query.present?
-          if project.wiki.empty?
-            []
-          else
-            Gitlab::WikiFileFinder.new(project, repository_wiki_ref).find(query, content_match_cutoff: limit)
-          end
-        else
-          []
-        end
-      end
+      @wiki_blobs ||= if project.wiki_enabled? && query.present?
+                        if project.wiki.empty?
+                          []
+                        else
+                          Gitlab::WikiFileFinder.new(project, repository_wiki_ref).find(query, content_match_cutoff: limit)
+                        end
+                      else
+                        []
+                      end
     end
 
     def notes
@@ -152,7 +150,7 @@ module Gitlab
     end
 
     def find_commits(query, limit:)
-      return [] unless Ability.allowed?(@current_user, :download_code, @project)
+      return [] unless Ability.allowed?(@current_user, :read_code, @project)
 
       commits = find_commits_by_message(query, limit: limit)
       commit_by_sha = find_commit_by_sha(query)
@@ -194,3 +192,5 @@ module Gitlab
     end
   end
 end
+
+Gitlab::ProjectSearchResults.prepend_mod_with('Gitlab::ProjectSearchResults')

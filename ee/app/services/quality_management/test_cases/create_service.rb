@@ -4,43 +4,29 @@ module QualityManagement
   module TestCases
     class CreateService < BaseService
       ISSUE_TYPE = 'test_case'
+      PERMITTED_PARAMS = %i[title description label_ids confidential].freeze
 
-      def initialize(project, current_user, title:, description: nil, label_ids: [])
+      def initialize(project, current_user, params: {})
         super(project, current_user)
 
-        @title = title
-        @description = description
-        @label_ids = label_ids
+        @params = params.dup
       end
 
       def execute
-        issue = Issues::CreateService.new(
-          project: project,
+        Issues::CreateService.new(
+          container: project,
           current_user: current_user,
-          params: {
-            issue_type: ISSUE_TYPE,
-            title: title,
-            description: description,
-            label_ids: label_ids
-          },
-          spam_params: nil
+          params: sanitized_params.merge(issue_type: ISSUE_TYPE),
+          perform_spam_check: false
         ).execute
-
-        return error(issue.errors.full_messages.to_sentence, issue) unless issue.valid?
-
-        success(issue)
       end
 
       private
 
-      attr_reader :title, :description, :label_ids
+      attr_reader :params
 
-      def success(issue)
-        ServiceResponse.success(payload: { issue: issue })
-      end
-
-      def error(message, issue = nil)
-        ServiceResponse.error(payload: { issue: issue }, message: message)
+      def sanitized_params
+        params.slice(*PERMITTED_PARAMS)
       end
     end
   end

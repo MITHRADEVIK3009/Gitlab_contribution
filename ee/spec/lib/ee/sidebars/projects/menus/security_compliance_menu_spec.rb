@@ -2,10 +2,10 @@
 
 require 'spec_helper'
 
-RSpec.describe Sidebars::Projects::Menus::SecurityComplianceMenu do
+RSpec.describe Sidebars::Projects::Menus::SecurityComplianceMenu, feature_category: :navigation do
   let_it_be(:project) { create(:project) }
 
-  let(:user) { project.owner }
+  let(:user) { project.first_owner }
   let(:show_promotions) { true }
   let(:show_discover_project_security) { true }
   let(:context) { Sidebars::Projects::Context.new(current_user: user, container: project, show_promotions: show_promotions, show_discover_project_security: show_discover_project_security) }
@@ -45,6 +45,35 @@ RSpec.describe Sidebars::Projects::Menus::SecurityComplianceMenu do
   end
 
   describe 'Menu items' do
+    describe 'with read_vulnerablity custom role permission' do
+      subject(:renderable_items) { described_class.new(context).renderable_items.map(&:item_id) }
+
+      before do
+        stub_licensed_features(
+          security_dashboard: true, audit_events: true, dependency_scanning: true, custom_roles: true, license_scanning: true)
+
+        create(:member_role, :guest, namespace: project.group, read_vulnerability: true).tap do |role|
+          member = create(:group_member, :guest, user: guest, source: project.group)
+          role.members << member
+        end
+      end
+
+      let(:guest) { create(:user) }
+      let(:context) { Sidebars::Projects::Context.new(current_user: guest, container: project, show_promotions: false, show_discover_project_security: false) }
+
+      context 'with a public project' do
+        let_it_be(:project) { create(:project, :public, :in_group) }
+
+        it { expect(renderable_items).to match_array([:dashboard, :dependency_list, :vulnerability_report]) }
+      end
+
+      context 'with a private project' do
+        let_it_be(:project) { create(:project, :private, :in_group) }
+
+        it { expect(renderable_items).to match_array([:dashboard, :vulnerability_report]) }
+      end
+    end
+
     subject { described_class.new(context).renderable_items.find { |i| i.item_id == item_id } }
 
     describe 'Configuration' do
@@ -62,16 +91,18 @@ RSpec.describe Sidebars::Projects::Menus::SecurityComplianceMenu do
             projects/security/dast_site_profiles#edit
             projects/security/dast_scanner_profiles#new
             projects/security/dast_scanner_profiles#edit
+            projects/security/corpus_management#show
+            projects/security/secret_detection_configuration#show
           ]
         end
 
         it 'includes all the security configuration paths' do
-          expect(subject.active_routes[:path]).to eq expected_security_configuration_paths
+          expect(subject.active_routes[:path]).to match_array expected_security_configuration_paths
         end
       end
     end
 
-    describe 'Discover Security & Compliance' do
+    describe 'Discover Security and compliance' do
       let(:item_id) { :discover_project_security }
 
       context 'when show_discover_project_security is true' do
@@ -137,6 +168,18 @@ RSpec.describe Sidebars::Projects::Menus::SecurityComplianceMenu do
 
         it { is_expected.to be_nil }
       end
+
+      context 'when FIPS mode is enabled' do
+        let(:user) { project.first_owner }
+
+        before do
+          allow(::Gitlab::FIPS).to receive(:enabled?).and_return(true)
+          allow(Ability).to receive(:allowed?).and_call_original
+          allow(Ability).to receive(:allowed?).with(user, :read_on_demand_dast_scan, project).and_return(true)
+        end
+
+        it { is_expected.not_to be_nil }
+      end
     end
 
     describe 'Dependency List' do
@@ -157,72 +200,25 @@ RSpec.describe Sidebars::Projects::Menus::SecurityComplianceMenu do
       end
     end
 
-    describe 'License Compliance' do
-      let(:item_id) { :license_compliance }
-
-      before do
-        stub_licensed_features(license_scanning: true)
-      end
-
-      context 'when user can access license compliance' do
-        it { is_expected.not_to be_nil }
-      end
-
-      context 'when user cannot access license compliance' do
-        let(:user) { nil }
-
-        it { is_expected.to be_nil }
-      end
-    end
-
-    describe 'Threat monitoring' do
-      let(:item_id) { :threat_monitoring }
-
-      before do
-        stub_licensed_features(threat_monitoring: true)
-      end
-
-      context 'when user can access threat monitoring' do
-        it { is_expected.not_to be_nil }
-      end
-
-      context 'when user cannot access threat monitoring' do
-        let(:user) { nil }
-
-        it { is_expected.to be_nil }
-      end
-    end
-
-    describe 'Scan Policies' do
+    describe 'Policies' do
       let(:item_id) { :scan_policies }
 
-      context 'when feature flag :security_orchestration_policies_configuration is enabled' do
-        before do
-          stub_feature_flags(security_orchestration_policies_configuration: true)
-          stub_licensed_features(security_orchestration_policies: true)
-        end
-
-        context 'when user can access scan policies' do
-          it { is_expected.not_to be_nil }
-        end
-
-        context 'when user cannot access scan policies' do
-          let(:user) { nil }
-
-          it { is_expected.to be_nil }
-        end
+      before do
+        stub_licensed_features(security_orchestration_policies: true)
       end
 
-      context 'when feature flag :security_orchestration_policies_configuration is disabled' do
-        before do
-          stub_feature_flags(security_orchestration_policies_configuration: false)
-        end
+      context 'when user can access policies tab' do
+        it { is_expected.not_to be_nil }
+      end
+
+      context 'when user cannot access policies tab' do
+        let(:user) { nil }
 
         it { is_expected.to be_nil }
       end
     end
 
-    describe 'Audit Events' do
+    describe 'Audit events' do
       let(:item_id) { :audit_events }
 
       context 'when user can access audit events' do
@@ -256,6 +252,35 @@ RSpec.describe Sidebars::Projects::Menus::SecurityComplianceMenu do
       context 'when user cannot access audit events' do
         let(:user) { nil }
 
+        it { is_expected.to be_nil }
+      end
+    end
+
+    describe 'Compliance' do
+      let(:item_id) { :compliance }
+
+      context 'when project_level_compliance_dashboard feature is enabled' do
+        before do
+          stub_licensed_features(project_level_compliance_dashboard: true)
+        end
+
+        context 'when project is in personal namespace' do
+          it { is_expected.to be_nil }
+        end
+
+        context 'when project is in group' do
+          let_it_be(:user) { create(:user) }
+          let_it_be(:project) { create(:project, :public, :in_group) }
+
+          before_all do
+            project.add_owner(user)
+          end
+
+          it { is_expected.not_to be_nil }
+        end
+      end
+
+      context 'when project_level_compliance_dashboard feature is not enabled' do
         it { is_expected.to be_nil }
       end
     end

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe AuditEventService, :request_store do
+RSpec.describe AuditEventService, :request_store, feature_category: :audit_events do
   let(:project) { build_stubbed(:project) }
   let_it_be(:user) { create(:user, current_sign_in_ip: '192.168.68.104') }
   let_it_be(:project_member) { create(:project_member, user: user, expires_at: 1.day.from_now) }
@@ -22,6 +22,9 @@ RSpec.describe AuditEventService, :request_store do
 
     it 'generates event' do
       expect(event_details[:target_details]).to eq(user.name)
+      expect(event_details[:target_id]).to eq(user.id)
+      expect(event_details[:target_type]).to eq('User')
+      expect(event_details[:member_id]).to eq(project_member.id)
     end
 
     it 'handles deleted users' do
@@ -82,12 +85,93 @@ RSpec.describe AuditEventService, :request_store do
         expect(AuditEvent).not_to receive(:create)
 
         expect { service.security_event }.not_to change(AuditEvent, :count)
+        expect { service.security_event }.not_to change(AuditEvents::ProjectAuditEvent, :count)
       end
     end
 
     context 'licensed' do
       it 'creates an event' do
         expect { service.security_event }.to change(AuditEvent, :count).by(1)
+      end
+
+      context 'entity is a project' do
+        let(:service) { described_class.new(user, project, { action: :destroy }) }
+
+        it 'creates audit event in project audit events' do
+          expect do
+            service.security_event
+          end.to change(AuditEvents::ProjectAuditEvent, :count).by(1).and change(AuditEvent, :count).by(1)
+
+          event = AuditEvents::ProjectAuditEvent.last
+          audit_event = AuditEvent.last
+
+          expect(event).to have_attributes(
+            id: audit_event.id,
+            project_id: project.id,
+            author_id: user.id,
+            author_name: user.name)
+        end
+      end
+
+      context 'entity is a group' do
+        let(:group) { create(:group) }
+        let(:service) { described_class.new(user, group, { action: :destroy }) }
+
+        it 'creates audit event in group audit events' do
+          expect do
+            service.security_event
+          end.to change(AuditEvents::GroupAuditEvent, :count).by(1).and change(AuditEvent, :count).by(1)
+
+          event = AuditEvents::GroupAuditEvent.last
+          audit_event = AuditEvent.last
+
+          expect(event).to have_attributes(
+            id: audit_event.id,
+            group_id: group.id,
+            author_id: user.id,
+            author_name: user.name)
+        end
+      end
+
+      context 'entity is a user' do
+        before do
+          stub_licensed_features(extended_audit_events: true)
+        end
+
+        let(:service) { described_class.new(user, user, { action: :destroy }) }
+
+        it 'creates audit event in user audit events' do
+          expect do
+            service.security_event
+          end.to change(AuditEvents::UserAuditEvent, :count).by(1).and change(AuditEvent, :count).by(1)
+
+          event = AuditEvents::UserAuditEvent.last
+          audit_event = AuditEvent.last
+
+          expect(event).to have_attributes(
+            id: audit_event.id,
+            user_id: user.id,
+            author_id: user.id,
+            author_name: user.name)
+        end
+      end
+
+      context 'entity is instance scope' do
+        let(:service) { described_class.new(user, ::Gitlab::Audit::InstanceScope.new, { action: :destroy }) }
+
+        it 'creates audit event in user audit events' do
+          expect do
+            service.security_event
+          end.to change(AuditEvents::InstanceAuditEvent, :count).by(1).and change(AuditEvent, :count).by(1)
+
+          event = AuditEvents::InstanceAuditEvent.last
+          audit_event = AuditEvent.last
+
+          expect(event).to have_attributes(
+            id: audit_event.id,
+            author_id: user.id,
+            author_name: user.name)
+        end
       end
 
       context 'on a read-only instance' do
@@ -154,8 +238,7 @@ RSpec.describe AuditEventService, :request_store do
             allow(user).to receive_messages(current_sign_in_ip: 'invalid IP')
 
             expect(Gitlab::ErrorTracking).to(
-              receive(:track_exception)
-                .with(ActiveRecord::RecordInvalid, audit_event_type: 'AuditEvent').and_call_original
+              receive(:track_and_raise_for_dev_exception)
             )
 
             service.security_event
@@ -283,87 +366,8 @@ RSpec.describe AuditEventService, :request_store do
     end
   end
 
-  describe '#for_failed_login' do
-    let(:author_name) { 'testuser' }
-    let(:service) { described_class.new(author_name, nil) }
-    let(:event) { service.for_failed_login.unauth_security_event }
-
-    before do
-      stub_licensed_features(extended_audit_events: true)
-    end
-
-    it 'has the right type' do
-      expect(event.entity_type).to eq('User')
-    end
-
-    it 'has the right author' do
-      expect(event.details[:author_name]).to eq(author_name)
-      expect(event.author_name).to eq(author_name)
-    end
-
-    it 'has the right target_details' do
-      expect(event.details[:target_details]).to eq(author_name)
-    end
-
-    it 'has the right auth method for OAUTH' do
-      oauth_service = described_class.new(author_name, nil, ip_address: request_ip_address, with: 'ldap')
-      event = oauth_service.for_failed_login.unauth_security_event
-
-      expect(event.details[:failed_login]).to eq('LDAP')
-    end
-
-    context 'admin audit log licensed' do
-      before do
-        stub_licensed_features(extended_audit_events: true, admin_audit_log: true)
-      end
-
-      it 'has the right IP address' do
-        expect(event.ip_address).to eq(request_ip_address)
-        expect(event.details[:ip_address]).to eq(request_ip_address)
-      end
-    end
-
-    context 'admin audit log unlicensed' do
-      before do
-        stub_licensed_features(extended_audit_events: true, admin_audit_log: false)
-      end
-
-      it 'does not have the ip_address' do
-        expect(event.ip_address).to be_nil
-        expect(event.details).not_to have_key(:ip_address)
-      end
-    end
-
-    context 'on a read-only instance' do
-      before do
-        allow(Gitlab::Database).to receive(:read_only?).and_return(true)
-      end
-
-      it 'does not create an event record in the database' do
-        expect { service.for_failed_login.unauth_security_event }.not_to change(AuditEvent, :count)
-      end
-    end
-  end
-
-  describe '#for_project_group_link' do
-    let_it_be(:current_user) { create(:user) }
-    let_it_be(:project) { create(:project) }
-    let_it_be(:group) { create(:group) }
-    let_it_be(:link) { create(:project_group_link, group: group, project: project) }
-
-    let(:options) { { action: :create } }
-
-    subject(:event) { described_class.new(current_user, project, options).for_project_group_link(link).security_event }
-
-    it 'sets the target_type attribute' do
-      expect(event.details[:target_type]).to eq('Project')
-      expect(event.target_type).to eq('Project')
-    end
-  end
-
   describe '#for_user' do
-    let(:author_name) { 'Administrator' }
-    let(:current_user) { User.new(name: author_name) }
+    let(:current_user) { create(:user) }
     let(:user) { create(:user) }
     let(:custom_message) { 'Some strange event has occurred' }
     let(:options) { { action: action, custom_message: custom_message } }
@@ -381,7 +385,7 @@ RSpec.describe AuditEventService, :request_store do
       it 'sets the details attribute' do
         expect(service.instance_variable_get(:@details)).to eq(
           remove: 'user',
-          author_name: author_name,
+          author_name: current_user.name,
           target_id: user.id,
           target_type: 'User',
           target_details: user.username
@@ -399,7 +403,7 @@ RSpec.describe AuditEventService, :request_store do
       it 'sets the details attribute' do
         expect(service.instance_variable_get(:@details)).to eq(
           add: 'user',
-          author_name: author_name,
+          author_name: current_user.name,
           target_id: user.id,
           target_type: 'User',
           target_details: user.full_path
@@ -417,7 +421,7 @@ RSpec.describe AuditEventService, :request_store do
       it 'sets the details attribute' do
         expect(service.instance_variable_get(:@details)).to eq(
           custom_message: custom_message,
-          author_name: author_name,
+          author_name: current_user.name,
           target_id: user.id,
           target_type: 'User',
           target_details: user.full_path
@@ -642,5 +646,65 @@ RSpec.describe AuditEventService, :request_store do
       audit_events: false,
       extended_audit_events: false
     )
+  end
+
+  describe 'save_type' do
+    let_it_be(:group) { create(:group, :nested) }
+    let_it_be(:project) { create(:project, group: group) }
+
+    before do
+      stub_licensed_features(external_audit_events: true)
+    end
+
+    subject(:event) { described_class.new(user, project, details, save_type).for_project.security_event }
+
+    context 'with save_type of :database_and_stream' do
+      let(:save_type) { :database_and_stream }
+
+      it 'saves to database' do
+        expect { event }.to change(AuditEvent, :count).by(1)
+      end
+
+      it 'streams the event' do
+        expect_next_instance_of(described_class) do |service|
+          expect(service).to receive(:stream_event_to_external_destinations).once
+        end
+
+        event
+      end
+
+      context 'when the event is created within a transaction' do
+        it 'does not raise an error about a job being enqueued from within a transaction' do
+          ApplicationRecord.transaction do
+            expect { event }.not_to raise_error
+          end
+        end
+      end
+    end
+
+    context 'with save_type of :database' do
+      let(:save_type) { :database }
+
+      it 'saves to database and is not streamed' do
+        expect(AuditEvents::AuditEventStreamingWorker).not_to receive(:perform_async)
+        expect { event }.to change(AuditEvent, :count).by(1)
+      end
+    end
+
+    context 'with save_type of :stream' do
+      let(:save_type) { :stream }
+
+      it 'does not save to database' do
+        expect { event }.not_to change(AuditEvent, :count)
+      end
+
+      it 'streams the event' do
+        expect_next_instance_of(described_class) do |service|
+          expect(service).to receive(:stream_event_to_external_destinations).once
+        end
+
+        event
+      end
+    end
   end
 end

@@ -1,10 +1,14 @@
 ---
-stage: Enablement
+stage: Systems
 group: Distribution
-info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/engineering/ux/technical-writing/#assignments
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# Uploads migrate Rake tasks **(FREE SELF)**
+# Uploads migrate Rake tasks
+
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** Self-managed
 
 There is a Rake task for migrating uploads between different storage types.
 
@@ -30,16 +34,38 @@ These [individual Rake tasks](#individual-rake-tasks) are described in the next 
 
 To migrate all uploads from local storage to object storage, run:
 
-**Omnibus Installation**
+- Linux package installations:
+
+  ```shell
+  gitlab-rake "gitlab:uploads:migrate:all"
+  ```
+
+- Self-compiled installations:
+
+  ```shell
+  sudo RAILS_ENV=production -u git -H bundle exec rake gitlab:uploads:migrate:all
+  ```
+
+You can optionally track progress and verify that all uploads migrated successfully using the
+[PostgreSQL console](https://docs.gitlab.com/omnibus/settings/database.html#connecting-to-the-bundled-postgresql-database):
+
+- `sudo gitlab-rails dbconsole --database main` for Linux package installations.
+- `sudo -u git -H psql -d gitlabhq_production` for self-compiled installations.
+
+Verify `objectstg` below (where `store=2`) has count of all artifacts:
 
 ```shell
-gitlab-rake "gitlab:uploads:migrate:all"
+gitlabhq_production=# SELECT count(*) AS total, sum(case when store = '1' then 1 else 0 end) AS filesystem, sum(case when store = '2' then 1 else 0 end) AS objectstg FROM uploads;
+
+total | filesystem | objectstg
+------+------------+-----------
+   2409 |          0 |      2409
 ```
 
-**Source Installation**
+Verify that there are no files on disk in the `uploads` folder:
 
 ```shell
-sudo RAILS_ENV=production -u git -H bundle exec rake gitlab:uploads:migrate:all
+sudo find /var/opt/gitlab/gitlab-rails/uploads -type f | grep -v tmp | wc -l
 ```
 
 ### Individual Rake tasks
@@ -57,7 +83,8 @@ The Rake task uses three parameters to find uploads to migrate:
 
 NOTE:
 These parameters are mainly internal to the structure of GitLab, you may want to refer to the task list
-instead below.
+instead below. After running these individual tasks, we recommend that you run the [all-in-one Rake task](#all-in-one-rake-task)
+to migrate any uploads not included in the listed types.
 
 This task also accepts an environment variable which you can use to override
 the default batch size:
@@ -68,7 +95,9 @@ the default batch size:
 
 The following shows how to run `gitlab:uploads:migrate` for individual types of uploads.
 
-**Omnibus Installation**
+::Tabs
+
+:::TabTitle Linux package (Omnibus)
 
 ```shell
 # gitlab-rake gitlab:uploads:migrate[uploader_class, model_class, mount_point]
@@ -96,7 +125,7 @@ gitlab-rake "gitlab:uploads:migrate[FileUploader, MergeRequest]"
 gitlab-rake "gitlab:uploads:migrate[DesignManagement::DesignV432x230Uploader, DesignManagement::Action, :image_v432x230]"
 ```
 
-**Source Installation**
+:::TabTitle Self-compiled (source)
 
 Use `RAILS_ENV=production` for every task.
 
@@ -126,6 +155,8 @@ sudo -u git -H bundle exec rake "gitlab:uploads:migrate[FileUploader, MergeReque
 sudo -u git -H bundle exec rake "gitlab:uploads:migrate[DesignManagement::DesignV432x230Uploader, DesignManagement::Action]"
 ```
 
+::EndTabs
+
 ## Migrate to local storage
 
 If you need to disable [object storage](../../object_storage.md) for any reason, you must first
@@ -133,9 +164,9 @@ migrate your data out of object storage and back into your local storage.
 
 WARNING:
 **Extended downtime is required** so no new files are created in object storage during
-the migration. A configuration setting is planned to allow migrating
-from object storage to local files with only a brief moment of downtime for configuration changes.
-To follow progress, see the [relevant issue](https://gitlab.com/gitlab-org/gitlab/-/issues/30979).
+the migration. A configuration setting to allow migrating
+from object storage to local files with only a brief moment of downtime for configuration changes
+is tracked [in this issue](https://gitlab.com/gitlab-org/gitlab/-/issues/30979).
 
 ### All-in-one Rake task
 
@@ -143,33 +174,22 @@ GitLab provides a wrapper Rake task that migrates all uploaded files (for exampl
 attachments, and favicon) to local storage in one step. The wrapper task invokes individual Rake
 tasks to migrate files falling under each of these categories one by one.
 
-For details on these Rake tasks, refer to [Individual Rake tasks](#individual-rake-tasks),
-keeping in mind the task name in this case is `gitlab:uploads:migrate_to_local`.
+For details on these Rake tasks, refer to [Individual Rake tasks](#individual-rake-tasks).
+Keep in mind the task name in this case is `gitlab:uploads:migrate_to_local`.
 
-To migrate uploads from object storage to local storage:
+To migrate uploads from object storage to local storage, run the following Rake task:
 
-1. Disable both `direct_upload` and `background_upload` under `uploads` settings in `gitlab.rb`:
+- Linux package installations:
 
-   ```ruby
-   gitlab_rails['uploads_object_store_direct_upload'] = false
-   gitlab_rails['uploads_object_store_background_upload'] = false
-   ```
+  ```shell
+  gitlab-rake "gitlab:uploads:migrate_to_local:all"
+  ```
 
-   Save the file and [reconfigure GitLab](../../restart_gitlab.md#omnibus-gitlab-reconfigure).
+- Self-compiled installations:
 
-1. Run the Rake task:
-
-   **Omnibus Installation**
-
-   ```shell
-   gitlab-rake "gitlab:uploads:migrate_to_local:all"
-   ```
-
-   **Source Installation**
-
-   ```shell
-   sudo RAILS_ENV=production -u git -H bundle exec rake gitlab:uploads:migrate_to_local:all
-   ```
+  ```shell
+  sudo RAILS_ENV=production -u git -H bundle exec rake gitlab:uploads:migrate_to_local:all
+  ```
 
 After running the Rake task, you can disable object storage by undoing the changes described
 in the instructions to [configure object storage](../../uploads.md#using-object-storage).

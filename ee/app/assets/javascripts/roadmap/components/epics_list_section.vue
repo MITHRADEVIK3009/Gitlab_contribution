@@ -1,27 +1,30 @@
 <script>
-import { mapState, mapActions } from 'vuex';
+import { GlIntersectionObserver, GlLoadingIcon } from '@gitlab/ui';
 import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 
 import { EPIC_DETAILS_CELL_WIDTH, TIMELINE_CELL_MIN_WIDTH, EPIC_ITEM_HEIGHT } from '../constants';
 import eventHub from '../event_hub';
-import { generateKey } from '../utils/epic_utils';
+import { generateKey, scrollToCurrentDay } from '../utils/epic_utils';
+import updateLocalRoadmapSettingsMutation from '../queries/update_local_roadmap_settings.mutation.graphql';
 
 import CurrentDayIndicator from './current_day_indicator.vue';
 import EpicItem from './epic_item.vue';
 
 export default {
-  EpicItem,
   epicItemHeight: EPIC_ITEM_HEIGHT,
   components: {
+    GlIntersectionObserver,
+    GlLoadingIcon,
     EpicItem,
     CurrentDayIndicator,
   },
   mixins: [glFeatureFlagsMixin()],
-  props: {
-    presetType: {
-      type: String,
-      required: true,
+  inject: {
+    epicIid: {
+      default: null,
     },
+  },
+  props: {
     epics: {
       type: Array,
       required: true,
@@ -30,43 +33,65 @@ export default {
       type: Array,
       required: true,
     },
-    currentGroupId: {
-      type: Number,
+    epicsFetchNextPageInProgress: {
+      type: Boolean,
       required: true,
     },
-    hasFiltersApplied: {
+    epicsHaveChildren: {
       type: Boolean,
+      required: false,
+      default: false,
+    },
+    hasNextPage: {
+      type: Boolean,
+      required: true,
+    },
+    bufferSize: {
+      type: Number,
       required: true,
     },
   },
   data() {
     return {
       clientWidth: 0,
-      offsetLeft: 0,
       emptyRowContainerStyles: {},
       showBottomShadow: false,
       roadmapShellEl: null,
     };
   },
   computed: {
-    ...mapState(['bufferSize', 'epicIid', 'childrenEpics', 'childrenFlags', 'epicIds']),
+    isScopedRoadmap() {
+      return Boolean(this.epicIid);
+    },
+    epicIds() {
+      return this.epics.map((epic) => epic.id);
+    },
     emptyRowContainerVisible() {
       return this.displayedEpics.length < this.bufferSize;
     },
     sectionContainerStyles() {
       return {
+        height: `calc(100% - ${60 + this.milestonesHeight}px)`,
         width: `${EPIC_DETAILS_CELL_WIDTH + TIMELINE_CELL_MIN_WIDTH * this.timeframe.length}px`,
       };
     },
-    shadowCellStyles() {
-      return {
-        left: `${this.offsetLeft}px`,
-      };
+    footerMessageHeight() {
+      return document.querySelector('.footer-message')?.getBoundingClientRect().height || 0;
+    },
+    milestonesHeight() {
+      return document.querySelector('.milestones-list-section')?.clientHeight || 0;
     },
     epicsWithAssociatedParents() {
-      return this.epics.filter(
-        (epic) => !epic.hasParent || (epic.hasParent && this.epicIds.indexOf(epic.parent.id) < 0),
-      );
+      return this.epics.filter((epic) => {
+        if (epic.hasParent) {
+          // In case `epic.parent` is null, user doesn't have access to parent and in that case, we just show current epic as is.
+          if (epic.parent?.startDate && epic.parent?.dueDate) {
+            return this.epicIds.indexOf(epic.parent.id) < 0;
+          }
+          return epic.ancestors.nodes.every((ancestor) => this.epicIds.indexOf(ancestor.id) < 0);
+        }
+        return !epic.hasParent;
+      });
     },
     displayedEpics() {
       // If roadmap is accessed from epic, return all epics
@@ -77,39 +102,56 @@ export default {
       // Return epics with correct parent associations.
       return this.epicsWithAssociatedParents;
     },
+    scrollBarHeight() {
+      return this.$parent.$el.getBoundingClientRect().height - this.$parent.$el.clientHeight + 1;
+    },
   },
   mounted() {
     eventHub.$on('epicsListScrolled', this.handleEpicsListScroll);
-    eventHub.$on('toggleIsEpicExpanded', this.toggleIsEpicExpanded);
     window.addEventListener('resize', this.syncClientWidth);
     this.initMounted();
   },
   beforeDestroy() {
     eventHub.$off('epicsListScrolled', this.handleEpicsListScroll);
-    eventHub.$off('toggleIsEpicExpanded', this.toggleIsEpicExpanded);
     window.removeEventListener('resize', this.syncClientWidth);
   },
   methods: {
-    ...mapActions(['setBufferSize', 'toggleEpic']),
+    setBufferSize(bufferSize) {
+      this.$apollo.mutate({
+        mutation: updateLocalRoadmapSettingsMutation,
+        variables: {
+          input: {
+            bufferSize,
+          },
+        },
+      });
+    },
     initMounted() {
+      const containerInnerHeight = this.isScopedRoadmap
+        ? this.$root.$el.clientHeight
+        : window.innerHeight;
       this.roadmapShellEl = this.$root.$el && this.$root.$el.querySelector('.js-roadmap-shell');
-      this.setBufferSize(Math.ceil((window.innerHeight - this.$el.offsetTop) / EPIC_ITEM_HEIGHT));
+      this.setBufferSize(Math.ceil((containerInnerHeight - this.$el.offsetTop) / EPIC_ITEM_HEIGHT));
 
       // Wait for component render to complete
       this.$nextTick(() => {
-        this.offsetLeft = (this.$el.parentElement && this.$el.parentElement.offsetLeft) || 0;
-
         // We cannot scroll to the indicator immediately
         // on render as it will trigger scroll event leading
         // to timeline expand, so we wait for another render
         // cycle to complete.
         this.$nextTick(() => {
-          this.scrollToTodayIndicator();
+          scrollToCurrentDay(this.$el);
         });
 
-        if (!Object.keys(this.emptyRowContainerStyles).length) {
-          this.emptyRowContainerStyles = this.getEmptyRowContainerStyles();
-        }
+        // Without setTimeout (or any form of deferred execution), when `getEmptyRowContainerStyles` function called,
+        // the props that the function relies on aren't available yet, so props like `bufferSize`, `displayedEpics`
+        // are still in process of initialization, and in that case, `emptyRowContainerStyles` is never initialised
+        // causing the element not to get the style definition it needs. Also, using `$nextTick` doesn't help here.
+        setTimeout(() => {
+          if (!Object.keys(this.emptyRowContainerStyles).length) {
+            this.emptyRowContainerStyles = this.getEmptyRowContainerStyles();
+          }
+        });
       });
 
       this.syncClientWidth();
@@ -118,28 +160,22 @@ export default {
       this.clientWidth = this.$root.$el?.clientWidth || 0;
     },
     getEmptyRowContainerStyles() {
-      if (this.$refs.epicItems && this.$refs.epicItems.length) {
+      if (this.displayedEpics.length && this.$refs.emptyRowContainer) {
+        const { top } = this.$refs.emptyRowContainer.getBoundingClientRect();
+        const { offsetTop } = this.$refs.emptyRowContainer;
         return {
-          height: `${
-            this.$el.clientHeight -
-            this.displayedEpics.length * this.$refs.epicItems[0].$el.clientHeight
-          }px`,
+          height: this.isScopedRoadmap
+            ? `calc(${this.$root.$el.clientHeight}px - ${offsetTop}px)`
+            : `calc(100vh - ${top + this.scrollBarHeight + this.footerMessageHeight}px)`,
         };
       }
       return {};
     },
-    /**
-     * Scroll timeframe to the right of the timeline
-     * by half the column size
-     */
-    scrollToTodayIndicator() {
-      if (this.$el.parentElement) this.$el.parentElement.scrollBy(TIMELINE_CELL_MIN_WIDTH / 2, 0);
-    },
     handleEpicsListScroll({ scrollTop, clientHeight, scrollHeight }) {
       this.showBottomShadow = Math.ceil(scrollTop) + clientHeight < scrollHeight;
     },
-    toggleIsEpicExpanded(epic) {
-      this.toggleEpic({ parentItem: epic });
+    handleScrolledToEnd() {
+      this.$emit('scrolledToEnd');
     },
     generateKey,
   },
@@ -152,30 +188,42 @@ export default {
       v-for="epic in displayedEpics"
       ref="epicItems"
       :key="generateKey(epic)"
-      :preset-type="presetType"
       :epic="epic"
+      :epics-have-children="epicsHaveChildren"
       :timeframe="timeframe"
-      :current-group-id="currentGroupId"
       :client-width="clientWidth"
       :child-level="0"
-      :children-epics="childrenEpics"
-      :children-flags="childrenFlags"
-      :has-filters-applied="hasFiltersApplied"
     />
-    <div
-      v-if="emptyRowContainerVisible"
-      :style="emptyRowContainerStyles"
-      class="epics-list-item epics-list-item-empty clearfix"
-    >
-      <span class="epic-details-cell"></span>
-      <span v-for="(timeframeItem, index) in timeframe" :key="index" class="epic-timeline-cell">
-        <current-day-indicator :preset-type="presetType" :timeframe-item="timeframeItem" />
-      </span>
+    <div v-if="emptyRowContainerVisible" class="epic-item-container">
+      <div
+        ref="emptyRowContainer"
+        :style="emptyRowContainerStyles"
+        class="epics-list-item epics-list-item-empty clearfix"
+      >
+        <span class="epic-details-cell"></span>
+        <span
+          v-for="(timeframeItem, index) in timeframe"
+          :key="index"
+          class="epic-timeline-cell gl-flex"
+        >
+          <current-day-indicator :timeframe-item="timeframeItem" />
+        </span>
+      </div>
     </div>
+    <gl-intersection-observer v-if="hasNextPage" @appear="handleScrolledToEnd">
+      <div
+        v-if="epicsFetchNextPageInProgress"
+        class="gl-py-3 gl-text-center"
+        data-testid="next-page-loading"
+      >
+        <gl-loading-icon inline class="gl-mr-2" />
+        {{ s__('GroupRoadmap|Loading epics') }}
+      </div>
+    </gl-intersection-observer>
     <div
       v-show="showBottomShadow"
-      :style="shadowCellStyles"
-      class="epic-scroll-bottom-shadow"
+      data-testid="epic-scroll-bottom-shadow"
+      class="epic-scroll-bottom-shadow gl-left-auto"
     ></div>
   </div>
 </template>

@@ -1,34 +1,50 @@
 import { GlEmptyState } from '@gitlab/ui';
-import { createLocalVue, shallowMount, mount } from '@vue/test-utils';
+import { shallowMount, mount } from '@vue/test-utils';
 import axios from 'axios';
 import MockAdapter from 'axios-mock-adapter';
+import Vue, { nextTick } from 'vue';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
 import Component from 'ee/analytics/cycle_analytics/components/base.vue';
 import DurationChart from 'ee/analytics/cycle_analytics/components/duration_chart.vue';
-import Metrics from 'ee/analytics/cycle_analytics/components/metrics.vue';
-import TypeOfWorkCharts from 'ee/analytics/cycle_analytics/components/type_of_work_charts.vue';
+import DurationOverviewChart from 'ee/analytics/cycle_analytics/components/duration_overview_chart.vue';
+import TypeOfWorkChartsLoader from 'ee/analytics/cycle_analytics/components/type_of_work_charts_loader.vue';
 import ValueStreamSelect from 'ee/analytics/cycle_analytics/components/value_stream_select.vue';
+import ValueStreamAggregationStatus from 'ee/analytics/cycle_analytics/components/value_stream_aggregation_status.vue';
+import ValueStreamEmptyState from 'ee/analytics/cycle_analytics/components/value_stream_empty_state.vue';
 import createStore from 'ee/analytics/cycle_analytics/store';
-import { toYmd } from 'ee/analytics/shared/utils';
 import waitForPromises from 'helpers/wait_for_promises';
 import {
   currentGroup,
+  groupNamespace as namespace,
+  projectNamespace,
   createdBefore,
   createdAfter,
-  selectedProjects,
-} from 'jest/cycle_analytics/mock_data';
-import PathNavigation from '~/cycle_analytics/components/path_navigation.vue';
-import StageTable from '~/cycle_analytics/components/stage_table.vue';
-import ValueStreamFilters from '~/cycle_analytics/components/value_stream_filters.vue';
-import { OVERVIEW_STAGE_ID } from '~/cycle_analytics/constants';
-import createFlash from '~/flash';
+  initialPaginationQuery,
+  selectedProjects as rawSelectedProjects,
+} from 'jest/analytics/cycle_analytics/mock_data';
+import ValueStreamMetrics from '~/analytics/shared/components/value_stream_metrics.vue';
+import { toYmd } from '~/analytics/shared/utils';
+import PathNavigation from '~/analytics/cycle_analytics/components/path_navigation.vue';
+import StageTable from '~/analytics/cycle_analytics/components/stage_table.vue';
+import ValueStreamFilters from '~/analytics/cycle_analytics/components/value_stream_filters.vue';
+import {
+  OVERVIEW_STAGE_ID,
+  I18N_VSA_ERROR_STAGES,
+  I18N_VSA_ERROR_STAGE_MEDIAN,
+  I18N_VSA_ERROR_SELECTED_STAGE,
+} from '~/analytics/cycle_analytics/constants';
+import { createAlert } from '~/alert';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import * as commonUtils from '~/lib/utils/common_utils';
-import httpStatusCodes from '~/lib/utils/http_status';
+import {
+  HTTP_STATUS_FORBIDDEN,
+  HTTP_STATUS_NOT_FOUND,
+  HTTP_STATUS_OK,
+} from '~/lib/utils/http_status';
 import * as urlUtils from '~/lib/utils/url_utility';
 import UrlSync from '~/vue_shared/components/url_sync.vue';
 import {
-  initialPaginationQuery,
   valueStreams,
   endpoints,
   customizableStagesAndEvents,
@@ -36,6 +52,7 @@ import {
   issueEvents,
   groupLabels,
   tasksByTypeData,
+  aggregationData,
 } from '../mock_data';
 
 const noDataSvgPath = 'path/to/no/data';
@@ -43,13 +60,10 @@ const noAccessSvgPath = 'path/to/no/access';
 const emptyStateSvgPath = 'path/to/empty/state';
 const stage = null;
 
-const localVue = createLocalVue();
-localVue.use(Vuex);
-jest.mock('~/flash');
+Vue.use(Vuex);
+jest.mock('~/alert');
 
 const defaultStubs = {
-  'stage-event-list': true,
-  'stage-nav-item': true,
   'tasks-by-type-chart': true,
   'labels-selector': true,
   DurationChart: true,
@@ -59,13 +73,20 @@ const defaultStubs = {
 };
 
 const [selectedValueStream] = valueStreams;
-
+const selectedProjects = rawSelectedProjects.map(({ pathWithNamespace: fullPath, ...rest }) => ({
+  ...rest,
+  fullPath,
+}));
 const initialCycleAnalyticsState = {
   selectedValueStream,
   createdAfter,
   createdBefore,
-  group: currentGroup,
+  groupPath: currentGroup.fullPath,
   stage,
+  aggregation: aggregationData,
+  namespace,
+  enableProjectsFilter: true,
+  enableCustomizableStages: true,
 };
 
 const mocks = {
@@ -79,22 +100,24 @@ const mocks = {
   },
 };
 
-function mockRequiredRoutes(mockAdapter) {
-  mockAdapter.onGet(endpoints.stageData).reply(httpStatusCodes.OK, issueEvents);
-  mockAdapter.onGet(endpoints.tasksByTypeTopLabelsData).reply(httpStatusCodes.OK, groupLabels);
-  mockAdapter.onGet(endpoints.tasksByTypeData).reply(httpStatusCodes.OK, { ...tasksByTypeData });
+function mockRequiredRoutes(mockAdapter, { selectedStageEvents = issueEvents, page = 1 } = {}) {
+  mockAdapter
+    .onGet(endpoints.stageData)
+    .reply(HTTP_STATUS_OK, selectedStageEvents, { 'x-page': page });
+  mockAdapter.onGet(endpoints.tasksByTypeTopLabelsData).reply(HTTP_STATUS_OK, groupLabels);
+  mockAdapter.onGet(endpoints.tasksByTypeData).reply(HTTP_STATUS_OK, { ...tasksByTypeData });
   mockAdapter
     .onGet(endpoints.baseStagesEndpoint)
-    .reply(httpStatusCodes.OK, { ...customizableStagesAndEvents });
+    .reply(HTTP_STATUS_OK, { ...customizableStagesAndEvents });
   mockAdapter
     .onGet(endpoints.durationData)
-    .reply(httpStatusCodes.OK, customizableStagesAndEvents.stages);
-  mockAdapter.onGet(endpoints.stageMedian).reply(httpStatusCodes.OK, { value: null });
-  mockAdapter.onGet(endpoints.valueStreamData).reply(httpStatusCodes.OK, valueStreams);
+    .reply(HTTP_STATUS_OK, customizableStagesAndEvents.stages);
+  mockAdapter.onGet(endpoints.stageMedian).reply(HTTP_STATUS_OK, { value: null });
+  mockAdapter.onGet(endpoints.valueStreamData).reply(HTTP_STATUS_OK, valueStreams);
 }
 
 async function shouldMergeUrlParams(wrapper, result) {
-  await wrapper.vm.$nextTick();
+  await nextTick();
   expect(urlUtils.mergeUrlParams).toHaveBeenCalledWith(result, window.location.href, {
     spreadArrays: true,
   });
@@ -113,7 +136,7 @@ describe('EE Value Stream Analytics component', () => {
       },
       shallow = true,
       withStageSelected = false,
-      featureFlags = {},
+      features = {},
       initialState = initialCycleAnalyticsState,
       props = {},
       selectedStage = null,
@@ -122,20 +145,25 @@ describe('EE Value Stream Analytics component', () => {
     store = createStore();
     await store.dispatch('initializeCycleAnalytics', {
       ...initialState,
-      featureFlags: {
-        ...featureFlags,
+      features: {
+        ...features,
       },
     });
 
     const func = shallow ? shallowMount : mount;
     const comp = func(Component, {
-      localVue,
       store,
       propsData: {
         emptyStateSvgPath,
         noDataSvgPath,
         noAccessSvgPath,
+        enableTasksByTypeChart: true,
         ...props,
+      },
+      provide: {
+        glFeatures: {
+          ...features,
+        },
       },
       mocks,
       ...opts,
@@ -153,75 +181,48 @@ describe('EE Value Stream Analytics component', () => {
     return comp;
   }
 
+  const findAggregationStatus = () => wrapper.findComponent(ValueStreamAggregationStatus);
   const findPathNavigation = () => wrapper.findComponent(PathNavigation);
   const findStageTable = () => wrapper.findComponent(StageTable);
+  const findOverviewMetrics = () => wrapper.findComponent(ValueStreamMetrics);
+  const findFilterBar = () => wrapper.findComponent(ValueStreamFilters);
+  const findDurationChart = () => wrapper.findComponent(DurationChart);
+  const findDurationOverviewChart = () => wrapper.findComponent(DurationOverviewChart);
+  const findTypeOfWorkCharts = () => wrapper.findComponent(TypeOfWorkChartsLoader);
+  const findValueStreamSelect = () => wrapper.findComponent(ValueStreamSelect);
+  const findUrlSync = () => wrapper.findComponent(UrlSync);
 
-  const displaysMetrics = (flag) => {
-    expect(wrapper.findComponent(Metrics).exists()).toBe(flag);
-  };
-
-  const displaysStageTable = (flag) => {
-    expect(findStageTable().exists()).toBe(flag);
-  };
-
-  const displaysDurationChart = (flag) => {
-    expect(wrapper.findComponent(DurationChart).exists()).toBe(flag);
-  };
-
-  const displaysTypeOfWork = (flag) => {
-    expect(wrapper.findComponent(TypeOfWorkCharts).exists()).toBe(flag);
-  };
-
-  const displaysPathNavigation = (flag) => {
-    expect(findPathNavigation().exists()).toBe(flag);
-  };
-
-  const displaysFilters = (flag) => {
-    expect(wrapper.findComponent(ValueStreamFilters).exists()).toBe(flag);
-  };
-
-  const displaysValueStreamSelect = (flag) => {
-    expect(wrapper.findComponent(ValueStreamSelect).exists()).toBe(flag);
-  };
-
-  describe('without a group', () => {
+  describe('with no value streams', () => {
     beforeEach(async () => {
-      const { group, ...stateWithoutGroup } = initialCycleAnalyticsState;
       mock = new MockAdapter(axios);
-      wrapper = await createComponent({ initialState: stateWithoutGroup });
+      wrapper = await createComponent({
+        initialState: { ...initialCycleAnalyticsState, valueStreams: [] },
+      });
     });
 
     afterEach(() => {
-      wrapper.destroy();
       mock.restore();
-      wrapper = null;
     });
 
     it('displays an empty state', () => {
-      const emptyState = wrapper.findComponent(GlEmptyState);
+      const emptyState = wrapper.findComponent(ValueStreamEmptyState);
 
       expect(emptyState.exists()).toBe(true);
-      expect(emptyState.props('svgPath')).toBe(emptyStateSvgPath);
+      expect(emptyState.props('emptyStateSvgPath')).toBe(emptyStateSvgPath);
     });
 
-    it('does not display the metrics cards', () => {
-      displaysMetrics(false);
-    });
-
-    it('does not display the stage table', () => {
-      displaysStageTable(false);
-    });
-
-    it('does not display the duration chart', () => {
-      displaysDurationChart(false);
-    });
-
-    it('does not display the path navigation', () => {
-      displaysPathNavigation(false);
-    });
-
-    it('does not display the value stream select component', () => {
-      displaysValueStreamSelect(false);
+    it.each`
+      component                    | componentFinder              | exists   | result
+      ${'Filter bar'}              | ${findFilterBar}             | ${false} | ${'not render'}
+      ${'Aggregation status'}      | ${findAggregationStatus}     | ${false} | ${'not render'}
+      ${'Value stream select'}     | ${findValueStreamSelect}     | ${false} | ${'not render'}
+      ${'Stage table'}             | ${findStageTable}            | ${false} | ${'not render'}
+      ${'Stage duration chart'}    | ${findDurationChart}         | ${false} | ${'not render'}
+      ${'Overview metrics'}        | ${findOverviewMetrics}       | ${false} | ${'not render'}
+      ${'Type of work chart'}      | ${findTypeOfWorkCharts}      | ${false} | ${'not render'}
+      ${'Duration overview chart'} | ${findDurationOverviewChart} | ${false} | ${'not render'}
+    `(`will $result the $component`, ({ componentFinder, exists }) => {
+      expect(componentFinder().exists()).toBe(exists);
     });
   });
 
@@ -230,10 +231,12 @@ describe('EE Value Stream Analytics component', () => {
       mock = new MockAdapter(axios);
       mockRequiredRoutes(mock);
 
-      wrapper = await createComponent();
+      wrapper = await createComponent({
+        initialState: { ...initialCycleAnalyticsState, valueStreams: [] },
+      });
 
       await store.dispatch('receiveCycleAnalyticsDataError', {
-        response: { status: httpStatusCodes.FORBIDDEN },
+        response: { status: HTTP_STATUS_FORBIDDEN },
       });
     });
 
@@ -244,24 +247,18 @@ describe('EE Value Stream Analytics component', () => {
       expect(emptyState.props('svgPath')).toBe(noAccessSvgPath);
     });
 
-    it('does not display the metrics', () => {
-      displaysMetrics(false);
-    });
-
-    it('does not display the stage table', () => {
-      displaysStageTable(false);
-    });
-
-    it('does not display the tasks by type chart', () => {
-      displaysTypeOfWork(false);
-    });
-
-    it('does not display the duration chart', () => {
-      displaysDurationChart(false);
-    });
-
-    it('does not display the path navigation', () => {
-      displaysPathNavigation(false);
+    it.each`
+      component                    | componentFinder              | exists   | result
+      ${'Filter bar'}              | ${findFilterBar}             | ${true}  | ${'render'}
+      ${'Aggregation status'}      | ${findAggregationStatus}     | ${true}  | ${'render'}
+      ${'Value stream select'}     | ${findValueStreamSelect}     | ${true}  | ${'render'}
+      ${'Stage table'}             | ${findStageTable}            | ${false} | ${'not render'}
+      ${'Stage duration chart'}    | ${findDurationChart}         | ${false} | ${'not render'}
+      ${'Overview metrics'}        | ${findOverviewMetrics}       | ${false} | ${'not render'}
+      ${'Type of work chart'}      | ${findTypeOfWorkCharts}      | ${false} | ${'not render'}
+      ${'Duration overview chart'} | ${findDurationOverviewChart} | ${false} | ${'not render'}
+    `(`will $result the $component`, ({ componentFinder, exists }) => {
+      expect(componentFinder().exists()).toBe(exists);
     });
   });
 
@@ -273,188 +270,198 @@ describe('EE Value Stream Analytics component', () => {
     });
 
     afterEach(() => {
-      wrapper.destroy();
       mock.restore();
-      wrapper = null;
     });
 
     it('hides the empty state', () => {
       expect(wrapper.findComponent(GlEmptyState).exists()).toBe(false);
     });
 
-    it('displays the value stream select component', () => {
-      displaysValueStreamSelect(true);
+    it.each`
+      component                    | componentFinder              | exists   | result
+      ${'Path navigation'}         | ${findPathNavigation}        | ${true}  | ${'render'}
+      ${'Filter bar'}              | ${findFilterBar}             | ${true}  | ${'render'}
+      ${'Aggregation status'}      | ${findAggregationStatus}     | ${true}  | ${'render'}
+      ${'Value stream select'}     | ${findValueStreamSelect}     | ${true}  | ${'render'}
+      ${'Overview metrics'}        | ${findOverviewMetrics}       | ${true}  | ${'render'}
+      ${'Type of work chart'}      | ${findTypeOfWorkCharts}      | ${true}  | ${'render'}
+      ${'Duration overview chart'} | ${findDurationOverviewChart} | ${true}  | ${'render'}
+      ${'Stage table'}             | ${findStageTable}            | ${false} | ${'not render'}
+      ${'Stage duration chart'}    | ${findDurationChart}         | ${false} | ${'not render'}
+    `(`will $result the $component`, ({ componentFinder, exists }) => {
+      expect(componentFinder().exists()).toBe(exists);
     });
 
-    it('displays the filter bar', () => {
-      displaysFilters(true);
+    it('displays the project filter', () => {
+      expect(findFilterBar().props('hasProjectFilter')).toBe(true);
     });
 
-    it('displays the metrics', () => {
-      displaysMetrics(true);
+    it('sets the correct aggregation status', () => {
+      expect(findAggregationStatus().props('data')).toEqual(aggregationData);
     });
 
-    it('displays the type of work chart', () => {
-      displaysTypeOfWork(true);
+    it('does not render a link to the value streams dashboard', () => {
+      expect(findOverviewMetrics().props('dashboardsPath')).toBeNull();
     });
 
-    it('displays the duration chart', () => {
-      displaysDurationChart(true);
-    });
-
-    it('hides the stage table', () => {
-      displaysStageTable(false);
-    });
-
-    describe('Without the overview stage selected', () => {
+    describe('without the overview stage selected', () => {
       beforeEach(async () => {
         mock = new MockAdapter(axios);
-        mockRequiredRoutes(mock);
+        mockRequiredRoutes(mock, { selectedStageEvents: [{}] });
         wrapper = await createComponent({ selectedStage: issueStage });
       });
 
-      it('displays the stage table', () => {
-        displaysStageTable(true);
+      describe.each`
+        component                    | componentFinder              | exists   | visible
+        ${'Filter bar'}              | ${findFilterBar}             | ${true}  | ${true}
+        ${'Aggregation status'}      | ${findAggregationStatus}     | ${true}  | ${true}
+        ${'Value stream select'}     | ${findValueStreamSelect}     | ${true}  | ${true}
+        ${'Stage table'}             | ${findStageTable}            | ${true}  | ${true}
+        ${'Stage duration chart'}    | ${findDurationChart}         | ${true}  | ${true}
+        ${'Overview metrics'}        | ${findOverviewMetrics}       | ${false} | ${false}
+        ${'Type of work chart'}      | ${findTypeOfWorkCharts}      | ${true}  | ${false}
+        ${'Duration overview chart'} | ${findDurationOverviewChart} | ${false} | ${false}
+      `(`for $component`, ({ componentFinder, exists, visible }) => {
+        it(`${exists ? 'will' : 'will not'} render`, () => {
+          expect(componentFinder().exists()).toBe(exists);
+        });
+
+        it(`${visible ? 'will' : 'will not'} be visible`, () => {
+          expect(componentFinder().exists()).toBe(exists);
+        });
       });
 
-      it('displays the path navigation', () => {
-        displaysPathNavigation(true);
+      it('sets the `includeProjectName` prop on stage table', () => {
+        expect(findStageTable().props('includeProjectName')).toBe(true);
       });
+
+      describe('without issue events', () => {
+        beforeEach(async () => {
+          mock = new MockAdapter(axios);
+          mockRequiredRoutes(mock, { selectedStageEvents: [] });
+          wrapper = await createComponent({ selectedStage: issueStage });
+        });
+
+        describe.each`
+          component                    | componentFinder              | exists   | visible
+          ${'Filter bar'}              | ${findFilterBar}             | ${true}  | ${true}
+          ${'Aggregation status'}      | ${findAggregationStatus}     | ${true}  | ${true}
+          ${'Value stream select'}     | ${findValueStreamSelect}     | ${true}  | ${true}
+          ${'Stage table'}             | ${findStageTable}            | ${false} | ${false}
+          ${'Stage duration chart'}    | ${findDurationChart}         | ${true}  | ${true}
+          ${'Overview metrics'}        | ${findOverviewMetrics}       | ${false} | ${false}
+          ${'Type of work chart'}      | ${findTypeOfWorkCharts}      | ${true}  | ${false}
+          ${'Duration overview chart'} | ${findDurationOverviewChart} | ${false} | ${false}
+        `(`for $component`, ({ componentFinder, exists, visible }) => {
+          it(`${exists ? 'will' : 'will not'} render`, () => {
+            expect(componentFinder().exists()).toBe(exists);
+          });
+
+          it(`${visible ? 'will' : 'will not'} be visible`, () => {
+            expect(componentFinder().exists()).toBe(exists);
+          });
+        });
+      });
+    });
+  });
+
+  describe('with no aggregation data', () => {
+    beforeEach(async () => {
+      wrapper = await createComponent({
+        initialState: {
+          ...initialCycleAnalyticsState,
+          aggregation: {
+            ...aggregationData,
+            lastRunAt: null,
+          },
+        },
+      });
+    });
+
+    it('does not render the aggregation status', () => {
+      expect(findAggregationStatus().exists()).toBe(false);
     });
   });
 
   describe('with failed requests while loading', () => {
-    beforeEach(async () => {
+    beforeEach(() => {
       mock = new MockAdapter(axios);
       mockRequiredRoutes(mock);
     });
 
     afterEach(() => {
-      wrapper.destroy();
       mock.restore();
-      wrapper = null;
     });
 
     it('will display an error if the fetchGroupStagesAndEvents request fails', async () => {
-      expect(createFlash).not.toHaveBeenCalled();
+      expect(createAlert).not.toHaveBeenCalled();
 
       mock
         .onGet(endpoints.baseStagesEndpoint)
-        .reply(httpStatusCodes.NOT_FOUND, { response: { status: httpStatusCodes.NOT_FOUND } });
+        .reply(HTTP_STATUS_NOT_FOUND, { response: { status: HTTP_STATUS_NOT_FOUND } });
       wrapper = await createComponent();
 
-      expect(createFlash).toHaveBeenCalledWith({
-        message: 'There was an error fetching value stream analytics stages.',
-      });
+      expect(createAlert).toHaveBeenCalledWith({ message: I18N_VSA_ERROR_STAGES });
     });
 
     it('will display an error if the fetchStageData request fails', async () => {
-      expect(createFlash).not.toHaveBeenCalled();
+      expect(createAlert).not.toHaveBeenCalled();
 
       mock
         .onGet(endpoints.stageData)
-        .reply(httpStatusCodes.NOT_FOUND, { response: { status: httpStatusCodes.NOT_FOUND } });
+        .reply(HTTP_STATUS_NOT_FOUND, { response: { status: HTTP_STATUS_NOT_FOUND } });
 
       wrapper = await createComponent({ selectedStage: issueStage });
 
-      expect(createFlash).toHaveBeenCalledWith({
-        message: 'There was an error fetching data for the selected stage',
-      });
-    });
-
-    it('will display an error if the fetchTopRankedGroupLabels request fails', async () => {
-      expect(createFlash).not.toHaveBeenCalled();
-
-      mock
-        .onGet(endpoints.tasksByTypeTopLabelsData)
-        .reply(httpStatusCodes.NOT_FOUND, { response: { status: httpStatusCodes.NOT_FOUND } });
-      wrapper = await createComponent();
-      await waitForPromises();
-
-      expect(createFlash).toHaveBeenCalledWith({
-        message: 'There was an error fetching the top labels for the selected group',
-      });
-    });
-
-    it('will display an error if the fetchTasksByTypeData request fails', async () => {
-      expect(createFlash).not.toHaveBeenCalled();
-
-      mock
-        .onGet(endpoints.tasksByTypeData)
-        .reply(httpStatusCodes.NOT_FOUND, { response: { status: httpStatusCodes.NOT_FOUND } });
-      wrapper = await createComponent();
-      await waitForPromises();
-
-      expect(createFlash).toHaveBeenCalledWith({
-        message: 'There was an error fetching data for the tasks by type chart',
-      });
+      expect(createAlert).toHaveBeenCalledWith({ message: I18N_VSA_ERROR_SELECTED_STAGE });
     });
 
     it('will display an error if the fetchStageMedian request fails', async () => {
-      expect(createFlash).not.toHaveBeenCalled();
+      expect(createAlert).not.toHaveBeenCalled();
 
       mock
         .onGet(endpoints.stageMedian)
-        .reply(httpStatusCodes.NOT_FOUND, { response: { status: httpStatusCodes.NOT_FOUND } });
+        .reply(HTTP_STATUS_NOT_FOUND, { response: { status: HTTP_STATUS_NOT_FOUND } });
       wrapper = await createComponent();
 
-      expect(createFlash).toHaveBeenCalledWith({
-        message: 'There was an error fetching median data for stages',
-      });
-    });
-
-    it('will display an error if the fetchStageData request is successful but has an embedded error', async () => {
-      const tooMuchDataError = 'There is too much data to calculate. Please change your selection.';
-      mock.onGet(endpoints.stageData).reply(httpStatusCodes.OK, { error: tooMuchDataError });
-
-      wrapper = await createComponent({ selectedStage: issueStage });
-
-      displaysStageTable(true);
-      expect(findStageTable().props('emptyStateMessage')).toBe(tooMuchDataError);
-      expect(findStageTable().props('stageEvents')).toEqual([]);
-      expect(findStageTable().props('pagination')).toEqual({});
+      expect(createAlert).toHaveBeenCalledWith({ message: I18N_VSA_ERROR_STAGE_MEDIAN });
     });
   });
-
   describe('Path navigation', () => {
-    const selectedStage = { title: 'Plan', slug: 2 };
-    const overviewStage = { title: 'Overview', slug: OVERVIEW_STAGE_ID };
-    let actionSpies = {};
+    const selectedStage = { id: 2, title: 'Plan' };
+    const overviewStage = { id: OVERVIEW_STAGE_ID, title: 'Overview' };
 
-    beforeEach(async () => {
+    beforeEach(() => {
       mock = new MockAdapter(axios);
       mockRequiredRoutes(mock);
-      wrapper = await createComponent();
-      actionSpies = {
-        setDefaultSelectedStage: jest.spyOn(wrapper.vm, 'setDefaultSelectedStage'),
-        setSelectedStage: jest.spyOn(wrapper.vm, 'setSelectedStage'),
-        updateStageTablePagination: jest.spyOn(wrapper.vm, 'updateStageTablePagination'),
-      };
     });
 
     afterEach(() => {
-      wrapper.destroy();
       mock.restore();
-      wrapper = null;
     });
 
-    it('when a stage is selected', () => {
+    it('when a stage is selected', async () => {
+      wrapper = await createComponent();
+
       findPathNavigation().vm.$emit('selected', selectedStage);
 
-      expect(actionSpies.setDefaultSelectedStage).not.toHaveBeenCalled();
-      expect(actionSpies.setSelectedStage).toHaveBeenCalledWith(selectedStage);
-      expect(actionSpies.updateStageTablePagination).toHaveBeenCalledWith({
-        ...initialPaginationQuery,
-        page: 1,
-      });
+      await waitForPromises();
+
+      expect(findUrlSync().props('query')).toEqual(
+        expect.objectContaining({ stage_id: selectedStage.id, page: 1 }),
+      );
     });
 
-    it('when the overview is selected', () => {
+    it('when the overview is selected', async () => {
+      wrapper = await createComponent({ selectedStage });
+
       findPathNavigation().vm.$emit('selected', overviewStage);
 
-      expect(actionSpies.setSelectedStage).not.toHaveBeenCalled();
-      expect(actionSpies.updateStageTablePagination).not.toHaveBeenCalled();
-      expect(actionSpies.setDefaultSelectedStage).toHaveBeenCalled();
+      await waitForPromises();
+
+      expect(findUrlSync().props('query')).toEqual(
+        expect.objectContaining({ stage_id: null, page: null }),
+      );
     });
   });
 
@@ -470,10 +477,10 @@ describe('EE Value Stream Analytics component', () => {
       page: null,
     };
 
-    const selectedProjectIds = selectedProjects.map(({ id }) => getIdFromGraphQLId(id));
     const selectedStage = { title: 'Plan', id: 2 };
+    const selectedProjectIds = selectedProjects.map(({ id }) => getIdFromGraphQLId(id));
 
-    beforeEach(async () => {
+    beforeEach(() => {
       commonUtils.historyPushState = jest.fn();
       urlUtils.mergeUrlParams = jest.fn();
 
@@ -482,12 +489,10 @@ describe('EE Value Stream Analytics component', () => {
     });
 
     afterEach(() => {
-      wrapper.destroy();
       mock.restore();
-      wrapper = null;
     });
 
-    describe('with minimal parameters set set', () => {
+    describe('with minimal parameters set', () => {
       beforeEach(async () => {
         wrapper = await createComponent();
 
@@ -506,7 +511,7 @@ describe('EE Value Stream Analytics component', () => {
       beforeEach(async () => {
         wrapper = await createComponent();
         await store.dispatch('initializeCycleAnalytics', initialCycleAnalyticsState);
-        await wrapper.vm.$nextTick();
+        await nextTick();
       });
 
       it('sets the value_stream_id url parameter', async () => {
@@ -523,7 +528,7 @@ describe('EE Value Stream Analytics component', () => {
       beforeEach(async () => {
         wrapper = await createComponent();
         await store.dispatch('setSelectedProjects', selectedProjects);
-        await wrapper.vm.$nextTick();
+        await nextTick();
       });
 
       it('sets the project_ids url parameter', async () => {
@@ -555,6 +560,153 @@ describe('EE Value Stream Analytics component', () => {
           stage_id: selectedStage.id,
         });
       });
+    });
+  });
+
+  describe('with`groupLevelAnalyticsDashboard=true`', () => {
+    beforeEach(() => {
+      mock = new MockAdapter(axios);
+      mockRequiredRoutes(mock);
+    });
+
+    afterEach(() => {
+      mock.restore();
+    });
+
+    it('renders a link to the value streams dashboard', async () => {
+      wrapper = await createComponent({
+        withStageSelected: true,
+        features: { groupLevelAnalyticsDashboard: true },
+        initialState: {
+          ...initialCycleAnalyticsState,
+          enableVsdLink: true,
+        },
+      });
+
+      expect(findOverviewMetrics().props('dashboardsPath')).toBe(
+        '/groups/foo/-/analytics/dashboards/value_streams_dashboard',
+      );
+    });
+  });
+
+  describe('with `enableTasksByTypeChart=false`', () => {
+    beforeEach(async () => {
+      mock = new MockAdapter(axios);
+      mockRequiredRoutes(mock);
+      wrapper = await createComponent({
+        withStageSelected: true,
+        props: {
+          enableTasksByTypeChart: false,
+        },
+      });
+    });
+
+    afterEach(() => {
+      mock.restore();
+    });
+
+    it('does not display the tasks by type chart', () => {
+      expect(findTypeOfWorkCharts().exists()).toBe(false);
+    });
+  });
+
+  describe('with `enableCustomizableStages=false`', () => {
+    beforeEach(async () => {
+      mock = new MockAdapter(axios);
+      mockRequiredRoutes(mock);
+      wrapper = await createComponent({
+        withStageSelected: true,
+        features: { groupLevelAnalyticsDashboard: true },
+        initialState: {
+          ...initialCycleAnalyticsState,
+          enableCustomizableStages: false,
+        },
+      });
+    });
+
+    afterEach(() => {
+      mock.restore();
+    });
+
+    it('does not display the value stream selector', () => {
+      expect(findValueStreamSelect().exists()).toBe(false);
+    });
+  });
+
+  describe('with `enableProjectsFilter=false`', () => {
+    beforeEach(async () => {
+      mock = new MockAdapter(axios);
+      mockRequiredRoutes(mock);
+      wrapper = await createComponent({
+        withStageSelected: true,
+        features: { groupLevelAnalyticsDashboard: true },
+        initialState: {
+          ...initialCycleAnalyticsState,
+          enableProjectsFilter: false,
+        },
+      });
+    });
+
+    afterEach(() => {
+      mock.restore();
+    });
+
+    it('does not display the project filter', () => {
+      expect(findFilterBar().props('hasProjectFilter')).toBe(false);
+    });
+  });
+
+  describe('with a project namespace', () => {
+    beforeEach(async () => {
+      mock = new MockAdapter(axios);
+      mockRequiredRoutes(mock);
+      wrapper = await createComponent({
+        withStageSelected: true,
+        features: { groupLevelAnalyticsDashboard: true },
+        initialState: {
+          ...initialCycleAnalyticsState,
+          enableProjectsFilter: false,
+          enableVsdLink: true,
+          namespace: projectNamespace,
+          project: 'fake-id',
+        },
+      });
+    });
+
+    afterEach(() => {
+      mock.restore();
+    });
+
+    it('renders a link to the value streams dashboard', () => {
+      expect(findOverviewMetrics().props('dashboardsPath')).toBe(
+        '/some/cool/path/-/analytics/dashboards/value_streams_dashboard',
+      );
+    });
+  });
+
+  describe('when dashboard link is disabled for the project namespace`', () => {
+    beforeEach(async () => {
+      mock = new MockAdapter(axios);
+      mockRequiredRoutes(mock);
+      wrapper = await createComponent({
+        withStageSelected: true,
+        features: { groupLevelAnalyticsDashboard: true },
+        initialState: {
+          ...initialCycleAnalyticsState,
+          enableProjectsFilter: false,
+          enableVsdLink: false,
+          namespace: projectNamespace,
+          project: 'fake-id',
+        },
+      });
+    });
+
+    afterEach(() => {
+      mock.restore();
+    });
+
+    it('does not render a link to the value streams dashboard', () => {
+      expect(findOverviewMetrics().props('dashboardsPath')).toBeNull();
     });
   });
 });

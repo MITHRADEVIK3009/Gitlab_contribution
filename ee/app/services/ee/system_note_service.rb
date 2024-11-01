@@ -48,8 +48,8 @@ module EE
     #   "changed health status to 'at risk'"
     #
     # Returns the created Note object
-    def change_health_status_note(noteable, project, author)
-      issuables_service(noteable, project, author).change_health_status_note
+    def change_health_status_note(noteable, project, author, previous_status)
+      issuables_service(noteable, project, author).change_health_status_note(previous_status)
     end
 
     # Called when the start or end date of an Issuable is changed
@@ -70,6 +70,10 @@ module EE
 
     def change_epics_relation(epic, child_epic, user, type)
       epics_service(epic, user).change_epics_relation(child_epic, type)
+    end
+
+    def move_child_epic_to_new_parent(previous_parent_epic:, child_epic:, new_parent_epic:, user:)
+      epics_service(previous_parent_epic, user).move_child_epic_to_new_parent(child_epic, new_parent_epic)
     end
 
     # Called when 'merge train' is executed
@@ -102,9 +106,24 @@ module EE
       merge_trains_service(noteable, project, author).abort_add_when_pipeline_succeeds(reason)
     end
 
+    # Called when 'add to merge train when pipeline succeeds' is executed
+    def add_to_merge_train_when_checks_pass(noteable, project, author, sha)
+      merge_trains_service(noteable, project, author).add_when_checks_pass(sha)
+    end
+
+    # Called when 'add to merge train when pipeline succeeds' is canceled
+    def cancel_add_to_merge_train_when_checks_pass(noteable, project, author)
+      merge_trains_service(noteable, project, author).cancel_add_when_checks_pass
+    end
+
+    # Called when 'add to merge train when pipeline succeeds' is aborted
+    def abort_add_to_merge_train_when_checks_pass(noteable, project, author, reason)
+      merge_trains_service(noteable, project, author).abort_add_when_checks_pass(reason)
+    end
+
     # Called when state is changed for 'vulnerability'
-    def change_vulnerability_state(noteable, author)
-      vulnerabilities_service(noteable, noteable.project, author).change_vulnerability_state
+    def change_vulnerability_state(noteable, author, body = nil)
+      vulnerabilities_service(noteable, noteable.project, author).change_vulnerability_state(body)
     end
 
     # Called when quick action to publish an issue to status page is called
@@ -112,30 +131,92 @@ module EE
       issuables_service(noteable, project, author).publish_issue_to_status_page
     end
 
-    def notify_via_escalation(noteable, project, recipients, escalation_policy, oncall_schedule)
-      escalations_service(noteable, project).notify_via_escalation(recipients, escalation_policy: escalation_policy, oncall_schedule: oncall_schedule)
+    def notify_via_escalation(noteable, project, recipients, escalation_policy, type)
+      escalations_service(noteable, project).notify_via_escalation(recipients, escalation_policy: escalation_policy, type: type)
+    end
+
+    def start_escalation(noteable, escalation_policy, author)
+      escalations_service(noteable, noteable.project).start_escalation(escalation_policy, author)
+    end
+
+    def issuable_resource_link_added(incident, project, author, link_type)
+      issuable_resource_links_service(incident, project, author).issuable_resource_link_added(link_type)
+    end
+
+    def issuable_resource_link_removed(incident, project, author, link_type)
+      issuable_resource_links_service(incident, project, author).issuable_resource_link_removed(link_type)
+    end
+
+    # Called when Issuable got linked using `blocks` link
+    #
+    # noteable      - Noteable object
+    # noteable_ref  - Noteable object
+    # author        - User performing the linking action
+    #
+    # Returns the created Note object
+    def block_issuable(noteable, noteable_ref, user)
+      issuables_service(noteable, noteable.project, user).block_issuable(noteable_ref)
+    end
+
+    # Called when Issuable got blocked
+    #
+    # noteable      - Noteable object
+    # noteable_ref  - Noteable object
+    # author        - User performing the linking action
+    #
+    # Returns the created Note object
+    def blocked_by_issuable(noteable, noteable_ref, user)
+      issuables_service(noteable, noteable.project, user).blocked_by_issuable(noteable_ref)
+    end
+
+    def change_progress_note(noteable, user)
+      issuables_service(noteable, noteable.project, user).change_progress_note
+    end
+
+    def change_color_note(noteable, user, previous_color)
+      issuables_service(noteable, noteable.project, user).change_color_note(previous_color)
+    end
+
+    def change_checkin_reminder_note(noteable, user)
+      issuables_service(noteable, noteable.project, user).change_checkin_reminder_note
+    end
+
+    def approvals_reset(noteable, user, cause, approvers)
+      merge_requests_service(noteable, noteable.project, user).approvals_reset(cause, approvers)
+    end
+
+    def override_requested_changes(noteable, user, event)
+      merge_requests_service(noteable, noteable.project, user).override_requested_changes(event)
     end
 
     private
 
     def issuables_service(noteable, project, author)
-      ::SystemNotes::IssuablesService.new(noteable: noteable, project: project, author: author)
+      ::SystemNotes::IssuablesService.new(noteable: noteable, container: project, author: author)
     end
 
     def epics_service(noteable, author)
       ::SystemNotes::EpicsService.new(noteable: noteable, author: author)
     end
 
+    def merge_requests_service(noteable, project, author)
+      ::SystemNotes::MergeRequestsService.new(noteable: noteable, container: project, author: author)
+    end
+
     def merge_trains_service(noteable, project, author)
-      ::SystemNotes::MergeTrainService.new(noteable: noteable, project: project, author: author)
+      ::SystemNotes::MergeTrainService.new(noteable: noteable, container: project, author: author)
     end
 
     def vulnerabilities_service(noteable, project, author)
-      ::SystemNotes::VulnerabilitiesService.new(noteable: noteable, project: project, author: author)
+      ::SystemNotes::VulnerabilitiesService.new(noteable: noteable, container: project, author: author)
     end
 
     def escalations_service(noteable, project)
-      ::SystemNotes::EscalationsService.new(noteable: noteable, project: project)
+      ::SystemNotes::EscalationsService.new(noteable: noteable, container: project)
+    end
+
+    def issuable_resource_links_service(noteable, project, author)
+      ::SystemNotes::IssuableResourceLinksService.new(noteable: noteable, container: project, author: author)
     end
   end
 end

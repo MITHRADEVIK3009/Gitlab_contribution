@@ -1,21 +1,13 @@
-import mountProgressBar from 'ee/registrations/welcome';
+import 'ee/registrations/welcome/jobs_to_be_done';
+import { saasTrialWelcome } from 'ee/google_tag_manager';
+import Tracking from '~/tracking';
+import FormErrorTracker from '~/pages/shared/form_error_tracker';
 
-mountProgressBar();
+saasTrialWelcome();
+Tracking.enableFormTracking({
+  forms: { allow: ['js-users-signup-welcome'] },
+});
 
-const emailUpdatesForm = document.querySelector('.js-email-opt-in');
-const setupForCompany = document.querySelector('.js-setup-for-company');
-const setupForMe = document.querySelector('.js-setup-for-me');
-
-if (emailUpdatesForm) {
-  if (setupForCompany) {
-    setupForCompany.addEventListener('change', () => {
-      emailUpdatesForm.classList.add('hidden');
-    });
-  }
-
-  if (setupForMe) {
-    setupForMe.addEventListener('change', () => {
-      emailUpdatesForm.classList.remove('hidden');
-    });
-  }
-}
+// Warning: run after all input initializations
+// eslint-disable-next-line no-new
+new FormErrorTracker();

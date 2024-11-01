@@ -1,3 +1,5 @@
 import initFilePickers from '~/file_pickers';
+import { initGroupNameAndPath } from '~/groups/create_edit_form';
 
-document.addEventListener('DOMContentLoaded', initFilePickers);
+initFilePickers();
+initGroupNameAndPath();

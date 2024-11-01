@@ -2,17 +2,48 @@
 
 require 'spec_helper'
 
-RSpec.describe MergeRequests::ApprovalService do
+RSpec.describe MergeRequests::ApprovalService, feature_category: :code_review_workflow do
+  include LoginHelpers
+
+  let_it_be(:user) { create :user }
+  let_it_be(:group) { create :group }
+  let_it_be(:project) do
+    create :project,
+      :public,
+      :repository,
+      group: group,
+      approvals_before_merge: 0,
+      merge_requests_author_approval: true,
+      merge_requests_disable_committers_approval: false
+  end
+
+  let_it_be(:merge_request) { create :merge_request_with_diffs, source_project: project, reviewers: [user] }
+  let(:enforced_sso) { false }
+
+  subject(:service) { described_class.new(project: project, current_user: user) }
+
   describe '#execute' do
-    let(:user)          { create(:user) }
-    let(:merge_request) { create(:merge_request) }
-    let(:project)       { merge_request.project }
-    let!(:todo)         { create(:todo, user: user, project: project, target: merge_request) }
-
-    subject(:service) { described_class.new(project: project, current_user: user) }
-
     before do
+      stub_licensed_features merge_request_approvers: true, group_saml: true
+      stub_feature_flags ff_require_saml_auth_to_approve: false
+
+      create(:saml_provider, group: project.group, enforced_sso: enforced_sso, enabled: true)
+      merge_request.clear_memoization(:policy_approval_settings)
+    end
+
+    before_all do
       project.add_developer(user)
+      group.add_developer(user)
+    end
+
+    def simulate_require_saml_auth_to_approve_mr_approval_setting(restricted: true)
+      allow(::Gitlab::Auth::GroupSaml::SsoEnforcer).to(receive(:access_restricted?).and_return(restricted))
+    end
+
+    def simulate_saml_approval_in_time?(in_time:)
+      allow_next_instances_of(::Gitlab::Auth::GroupSaml::SsoState, 2) do |state|
+        allow(state).to receive(:active_since?).and_return(in_time)
+      end
     end
 
     context 'with invalid approval' do
@@ -20,125 +51,63 @@ RSpec.describe MergeRequests::ApprovalService do
         allow(merge_request.approvals).to receive(:new).and_return(double(save: false))
       end
 
-      it 'does not create an approval note' do
-        expect(SystemNoteService).not_to receive(:approve_mr)
+      it 'does not reset approvals cache' do
+        expect(merge_request).not_to receive(:reset_approval_cache!)
 
         service.execute(merge_request)
-      end
-
-      it 'does not mark pending todos as done' do
-        service.execute(merge_request)
-
-        expect(todo.reload).to be_pending
       end
     end
 
     context 'with valid approval' do
-      it 'creates an approval note' do
-        allow(merge_request).to receive(:approvals_left).and_return(1)
-
-        expect(SystemNoteService).to receive(:approve_mr).with(merge_request, user)
-
-        service.execute(merge_request)
-      end
-
-      it 'marks pending todos as done' do
-        allow(merge_request).to receive(:approvals_left).and_return(1)
-
-        service.execute(merge_request)
-
-        expect(todo.reload).to be_done
-      end
-
       it 'resets the cache for approvals' do
         expect(merge_request).to receive(:reset_approval_cache!)
 
         service.execute(merge_request)
-      end
-
-      it 'creates approve MR event' do
-        expect_next_instance_of(EventCreateService) do |instance|
-          expect(instance).to receive(:approve_mr)
-            .with(merge_request, user)
-        end
-
-        service.execute(merge_request)
-      end
-
-      context 'with remaining approvals' do
-        it 'fires an approval webhook' do
-          expect(merge_request).to receive(:approvals_left).and_return(5)
-          expect(service).to receive(:execute_hooks).with(merge_request, 'approval')
-
-          service.execute(merge_request)
-        end
-
-        it 'does not send an email' do
-          expect(merge_request).to receive(:approvals_left).and_return(5)
-          expect(service).not_to receive(:notification_service)
-
-          service.execute(merge_request)
-        end
-      end
-
-      context 'with required approvals' do
-        let(:notification_service) { NotificationService.new }
-
-        before do
-          expect(merge_request).to receive(:approvals_left).and_return(0)
-          allow(service).to receive(:execute_hooks)
-          allow(service).to receive(:notification_service).and_return(notification_service)
-        end
-
-        it 'fires an approved webhook' do
-          expect(service).to receive(:execute_hooks).with(merge_request, 'approved')
-
-          service.execute(merge_request)
-        end
-
-        it 'sends an email' do
-          expect(notification_service).to receive_message_chain(:async, :approve_mr).with(merge_request, user)
-
-          service.execute(merge_request)
-        end
-      end
-
-      context 'approvals metrics calculation' do
-        context 'when code_review_analytics project feature is available' do
-          before do
-            stub_licensed_features(code_review_analytics: true)
-          end
-
-          it 'schedules RefreshApprovalsData' do
-            expect(::Analytics::RefreshApprovalsData)
-              .to receive_message_chain(:new, :execute)
-
-            service.execute(merge_request)
-          end
-        end
-
-        context 'when code_review_analytics is not available' do
-          before do
-            stub_licensed_features(code_review_analytics: false)
-          end
-
-          it 'does not schedule for RefreshApprovalsData' do
-            expect(::Analytics::RefreshApprovalsData).not_to receive(:new)
-
-            service.execute(merge_request)
-          end
-        end
       end
     end
 
     context 'when project requires force auth for approval' do
       before do
         project.update!(require_password_to_approve: true)
-        user.update!(password: 'password')
       end
+
       context 'when password not specified' do
         it 'does not update the approvals' do
           expect { service.execute(merge_request) }.not_to change { merge_request.approvals.size }
+        end
+
+        context 'when SAML auth is required' do
+          let(:enforced_sso) { true }
+
+          before do
+            simulate_require_saml_auth_to_approve_mr_approval_setting(restricted: true)
+          end
+
+          context 'without ff_require_saml_auth_to_approve feature flag' do
+            it 'does not change approval count' do
+              expect { service.execute(merge_request) }.not_to change { merge_request.approvals.size }
+            end
+          end
+
+          context 'with ff_require_saml_auth_to_approve feature flag' do
+            before do
+              stub_feature_flags ff_require_saml_auth_to_approve: group
+            end
+
+            # passes when run with :focus flaky when without
+            xit 'approves when in time' do
+              simulate_require_saml_auth_to_approve_mr_approval_setting
+              simulate_saml_approval_in_time? in_time: true
+              allow_next_instances_of(ApprovalState, 2) do |approval_state|
+                allow(approval_state).to receive(:eligible_for_approval_by?).and_return(true)
+              end
+              expect { service.execute(merge_request) }.to change { merge_request.approvals.size }
+            end
+
+            it 'does not approve when not in time' do
+              expect { service.execute(merge_request) }.not_to change { merge_request.approvals.size }
+            end
+          end
         end
       end
 
@@ -156,7 +125,7 @@ RSpec.describe MergeRequests::ApprovalService do
 
       context 'when correct password is specified' do
         let(:params) do
-          { approval_password: 'password' }
+          { approval_password: user.password }
         end
 
         it 'approves the merge request' do
@@ -164,7 +133,135 @@ RSpec.describe MergeRequests::ApprovalService do
 
           expect { service_with_params.execute(merge_request) }.to change { merge_request.approvals.size }
         end
+
+        context 'when SAML auth is required' do
+          let(:enforced_sso) { true }
+
+          context 'without ff_require_saml_auth_to_approve feature flag' do
+            it 'changes approval count' do
+              simulate_require_saml_auth_to_approve_mr_approval_setting(restricted: false)
+
+              service_with_params = described_class.new(project: project, current_user: user, params: params)
+
+              expect { service_with_params.execute(merge_request) }.to change { merge_request.approvals.size }
+            end
+          end
+
+          context 'with ff_require_saml_auth_to_approve feature flag' do
+            before do
+              stub_feature_flags ff_require_saml_auth_to_approve: group
+            end
+
+            it 'does not change approval count' do
+              simulate_require_saml_auth_to_approve_mr_approval_setting
+
+              service_with_params = described_class.new(project: project, current_user: user, params: params)
+
+              expect { service_with_params.execute(merge_request) }.not_to change { merge_request.approvals.size }
+            end
+
+            it 'changes approval count' do
+              simulate_require_saml_auth_to_approve_mr_approval_setting(restricted: false)
+              simulate_saml_approval_in_time?(in_time: true)
+
+              service_with_params = described_class.new(project: project, current_user: user, params: params)
+
+              expect { service_with_params.execute(merge_request) }.to change { merge_request.approvals.size }
+            end
+          end
+        end
       end
+    end
+
+    context 'with MR approval policy that sets `require_password_to_approve`' do
+      let_it_be(:policy) do
+        create(
+          :scan_result_policy_read,
+          :require_password_to_approve,
+          commits: :any,
+          project: merge_request.target_project)
+      end
+
+      let_it_be(:policy_violation) do
+        create(
+          :scan_result_policy_violation,
+          project: project,
+          merge_request: merge_request,
+          scan_result_policy_read: policy)
+      end
+
+      shared_examples 'enforces policy' do
+        subject(:service) { described_class.new(project: project, current_user: user, params: params) }
+
+        context 'when incorrect password is specified' do
+          let(:params) { { approval_password: 'incorrect' } }
+
+          it 'does not approve' do
+            expect { service.execute(merge_request) }.not_to change { merge_request.approvals.count }
+          end
+        end
+
+        context 'when correct password is specified' do
+          let(:params) { { approval_password: user.password } }
+
+          it 'approves' do
+            expect { service.execute(merge_request) }.to change { merge_request.approvals.count }.by(1)
+          end
+        end
+      end
+
+      context 'with `ff_require_saml_auth_to_approve` feature enabled' do
+        before do
+          stub_feature_flags(ff_require_saml_auth_to_approve: true)
+        end
+
+        it_behaves_like 'enforces policy'
+      end
+
+      context 'with `ff_require_saml_auth_to_approve` feature disabled' do
+        it_behaves_like 'enforces policy'
+      end
+    end
+  end
+
+  describe '#execute with instance saml' do
+    let(:access_restricted) { true }
+    # if password auth is allowed, instance SAML is not enforced via SSOEnforcer
+    let(:password_authentication_enabled_for_web) { false }
+
+    before do
+      stub_licensed_features merge_request_approvers: true
+      stub_application_setting password_authentication_enabled_for_web: password_authentication_enabled_for_web
+
+      stub_omniauth_saml_config(
+        enabled: true,
+        auto_link_saml_user: false,
+        allow_single_sign_on: ['saml'],
+        providers: [mock_saml_config]
+      )
+    end
+
+    before_all do
+      project.add_developer(user)
+      group.add_developer(user)
+    end
+
+    def simulate_require_saml_auth_to_approve(restricted: true)
+      allow_next_instances_of(::Gitlab::Auth::Saml::SsoEnforcer, 1) do |enforcer|
+        allow(enforcer).to receive(:access_restricted?).and_return(restricted)
+      end
+    end
+
+    def simulate_instance_saml_approval_in_time?(in_time:)
+      allow_next_instances_of(::Gitlab::Auth::Saml::SsoState, 2) do |state|
+        allow(state).to receive(:active_since?).and_return(in_time)
+      end
+    end
+
+    it 'changes approval count' do
+      simulate_require_saml_auth_to_approve(restricted: access_restricted)
+      simulate_instance_saml_approval_in_time?(in_time: true)
+      expect { service.execute(merge_request) }.to change { merge_request.approvals.size }
     end
   end
 end

@@ -9,14 +9,10 @@ RSpec.describe Groups::SamlProvidersController, '(JavaScript fixtures)', type: :
 
   render_views
 
-  before(:all) do
-    clean_frontend_fixtures('groups/saml_providers/')
-  end
-
   before do
     sign_in(user)
     group.add_owner(user)
-    allow(Devise).to receive(:omniauth_providers).and_return(%i(group_saml))
+    allow(Devise).to receive(:omniauth_providers).and_return(%i[group_saml])
     stub_licensed_features(group_saml: true)
   end
 

@@ -6,10 +6,11 @@ class ServiceDeskEmailReceiverWorker < EmailReceiverWorker # rubocop:disable Sca
   data_consistency :always
 
   feature_category :service_desk
+  urgency :high
   sidekiq_options retry: 3
 
   def should_perform?
-    ::Gitlab::ServiceDeskEmail.enabled?
+    ::Gitlab::Email::ServiceDeskEmail.enabled?
   end
 
   def receiver

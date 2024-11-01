@@ -1,9 +1,6 @@
 @import 'page_bundles/mixins_and_variables_and_functions';
 
 .dropdown-container {
-  flex: 0 0 25%;
-  width: 25%;
-
   @include media-breakpoint-down(md) {
     width: 100%;
 
@@ -14,7 +11,6 @@
   }
 
   @include media-breakpoint-up(lg) {
-    .group-select,
     .project-select {
       margin-right: $gl-padding;
       flex: 1;
@@ -24,11 +20,15 @@
 }
 
 .filter-container {
-  flex: 1 1 35%;
-  width: 35%;
+  flex: 1 1 50%;
+  width: 50%;
 
   @include media-breakpoint-down(md) {
     width: 100%;
+
+    .issues-filters {
+      margin: 0;
+    }
 
     .filtered-search-box {
       margin-bottom: 10px;
@@ -41,31 +41,6 @@
   }
 }
 
-.daterange-container {
-  flex: 1 1 30%;
-  width: 30%;
-
-  @include media-breakpoint-down(md) {
-    width: 100%;
-  }
-
-  .gl-daterange-picker {
-    .gl-datepicker-input {
-      width: 140px;
-
-      @include media-breakpoint-down(md) {
-        width: 100%;
-      }
-    }
-
-    label {
-      @include media-breakpoint-up(lg) {
-        margin-right: $gl-padding-4;
-      }
-    }
-  }
-}
-
 .metric-dropdown {
   @include media-breakpoint-down(sm) {
     width: 100%;
@@ -74,6 +49,7 @@
 
 .mr-table {
   @include media-breakpoint-down(md) {
+    // stylelint-disable-next-line gitlab/no-gl-class
     .gl-responsive-table-row {
       border: 0;
       margin-top: 10px;
@@ -119,11 +95,5 @@
   .card-header {
     background-color: transparent;
     font-weight: $gl-font-weight-bold;
-  }
-
-  .mr-title {
-    a {
-      color: var(--gl-text-color, $gl-text-color);
-    }
   }
 }

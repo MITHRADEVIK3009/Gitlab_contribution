@@ -5,14 +5,14 @@ require 'active_support/core_ext/enumerable'
 module QA
   module Runtime
     class AllureReport
+      extend QA::Support::API
+
       class << self
         # Configure allure reports
         #
         # @return [void]
         def configure!
           return unless Env.generate_allure_report?
-
-          require 'allure-rspec'
 
           configure_allure
           configure_attachments
@@ -25,17 +25,24 @@ module QA
         #
         # @return [void]
         def configure_allure
-          # Match job names like ee:relative, ce:update etc. and set as execution environment
-          env_matcher = /^(?<env>\w{2}:\S+)/
-
           AllureRspec.configure do |config|
-            config.results_directory = 'tmp/allure-results'
-            config.clean_results_directory = true
-            config.environment_properties = environment_info if Env.running_in_ci?
+            config.results_directory = ENV['QA_ALLURE_RESULTS_DIRECTORY'] || 'tmp/allure-results'
+            config.clean_results_directory = false
 
-            # Set custom environment name to separate same specs executed on different environments
-            if Env.running_in_ci? && Env.ci_job_name.match?(env_matcher)
-              config.environment = Env.ci_job_name.match(env_matcher).named_captures['env']
+            # automatically attach links to testcases and issues
+            config.tms_tag = :testcase
+            config.link_tms_pattern = '{}'
+            config.issue_tag = :issue
+            config.link_issue_pattern = '{}'
+
+            # custom grouping of failures, https://docs.qameta.io/allure-report/#_categories_2
+            config.categories = File.new(File.join(Runtime::Path.qa_root, "allure", "categories.json"))
+
+            if Env.running_in_ci?
+              config.environment_properties = environment_info
+              # Set custom environment name to separate same specs executed in different jobs
+              # Drop number postfixes from parallel jobs by only matching non whitespace characters
+              config.environment = Env.ci_job_name.match(/^\S+/)[0]
             end
           end
         end
@@ -67,49 +74,40 @@ module QA
         # @return [void]
         def configure_rspec
           RSpec.configure do |config|
-            config.formatter = AllureRspecFormatter
+            config.add_formatter(QA::Support::Formatters::AllureMetadataFormatter)
+            config.add_formatter(AllureRspecFormatter)
 
-            config.after do |example|
-              next if example.attempts && example.attempts > 0
-
-              testcase = example.metadata[:testcase]
-              example.tms('Testcase', testcase) if testcase
-
-              quarantine_issue = example.metadata.dig(:quarantine, :issue)
-              example.issue('Quarantine issue', quarantine_issue) if quarantine_issue
-
-              spec_file = example.file_path.split('/').last
-              example.issue(
-                'Failure issues',
-                "https://gitlab.com/gitlab-org/gitlab/-/issues?scope=all&state=opened&search=#{spec_file}"
+            config.append_after do
+              Allure.add_attachment(
+                name: 'browser.log',
+                source: Capybara.current_session.driver.browser.logs.get(:browser).map(&:to_s).join("\n\n"),
+                type: Allure::ContentType::TXT,
+                test_case: true
               )
-
-              example.add_link(name: "Job(#{Env.ci_job_name})", url: Env.ci_job_url) if Env.running_in_ci?
             end
           end
         end
 
-        # Custom environment info hash
+        # Gitlab version and revision information
         #
         # @return [Hash]
         def environment_info
-          %w[
-            CI_COMMIT_SHA
-            CI_MERGE_REQUEST_SOURCE_BRANCH_SHA
-            CI_MERGE_REQUEST_IID
-            TOP_UPSTREAM_SOURCE_SHA
-            TOP_UPSTREAM_MERGE_REQUEST_IID
-            DEPLOY_VERSION
-            GITLAB_VERSION
-            GITLAB_SHELL_VERSION
-            GITLAB_ELASTICSEARCH_INDEXER_VERSION
-            GITLAB_KAS_VERSION
-            GITLAB_WORKHORSE_VERSION
-            GITLAB_PAGES_VERSION
-            GITALY_SERVER_VERSION
-            QA_IMAGE
-            QA_BROWSER
-          ].index_with { |val| ENV[val] }.compact_blank
+          -> do
+            return {} unless Env.admin_personal_access_token || Env.personal_access_token
+
+            client = Env.admin_personal_access_token ? API::Client.as_admin : API::Client.new
+            response = get(API::Request.new(client, '/metadata').url)
+
+            JSON.parse(response.body, symbolize_names: true).then do |metadata|
+              {
+                **metadata.slice(:version, :revision),
+                kas_version: metadata.dig(:kas, :version)
+              }.compact
+            end
+          rescue StandardError, ArgumentError => e
+            Logger.error("Failed to attach version info to allure report: #{e}")
+            {}
+          end
         end
       end
     end

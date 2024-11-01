@@ -1,11 +1,11 @@
 <script>
 import { GlTooltip, GlIcon } from '@gitlab/ui';
-import dateFormat from 'dateformat';
+import dateFormat from '~/lib/dateformat';
 import {
   getDayDifference,
   getTimeago,
-  dateInWords,
-  parsePikadayDate,
+  localeDateFormat,
+  newDate,
 } from '~/lib/utils/datetime_utility';
 import { __ } from '~/locale';
 
@@ -52,32 +52,38 @@ export default {
 
       if (timeDifference === 0) {
         return __('Today');
-      } else if (timeDifference === 1) {
+      }
+      if (timeDifference === 1) {
         return __('Tomorrow');
-      } else if (timeDifference === -1) {
+      }
+      if (timeDifference === -1) {
         return __('Yesterday');
-      } else if (timeDifference > 0 && timeDifference < 7) {
+      }
+      if (timeDifference > 0 && timeDifference < 7) {
         return dateFormat(issueDueDate, 'dddd');
       }
 
       return standardDateFormat;
     },
+    iconName() {
+      return this.isOverdue ? 'calendar-overdue' : 'calendar';
+    },
     issueDueDate() {
-      return parsePikadayDate(this.date);
+      return newDate(this.date);
     },
     timeDifference() {
       const today = new Date();
       return getDayDifference(today, this.issueDueDate);
     },
-    isPastDue() {
+    isOverdue() {
       if (this.timeDifference >= 0 || this.closed) return false;
       return true;
     },
     standardDateFormat() {
       const today = new Date();
-      const isDueInCurrentYear = today.getFullYear() === this.issueDueDate.getFullYear();
-
-      return dateInWords(this.issueDueDate, true, isDueInCurrentYear);
+      return today.getFullYear() === this.issueDueDate.getFullYear()
+        ? localeDateFormat.asDateWithoutYear.format(this.issueDueDate)
+        : localeDateFormat.asDate.format(this.issueDueDate);
     },
   },
 };
@@ -85,20 +91,23 @@ export default {
 
 <template>
   <span>
-    <span ref="issueDueDate" :class="cssClass" class="board-card-info card-number">
+    <span
+      ref="issueDueDate"
+      :class="cssClass"
+      class="board-card-info gl-mr-3 gl-cursor-help gl-text-secondary"
+    >
       <gl-icon
-        :class="{ 'text-danger': isPastDue }"
+        :variant="isOverdue ? 'danger' : 'current'"
         class="board-card-info-icon gl-mr-2"
-        name="calendar"
+        :name="iconName"
       />
-      <time :class="{ 'text-danger': isPastDue }" datetime="date" class="board-card-info-text">{{
-        body
-      }}</time>
+      <time datetime="date" class="board-card-info-text gl-text-sm">{{ body }}</time>
     </span>
     <gl-tooltip :target="() => $refs.issueDueDate" :placement="tooltipPlacement">
-      <span class="bold">{{ __('Due date') }}</span>
+      <span class="gl-font-bold">{{ __('Due date') }}</span>
       <br />
-      <span :class="{ 'text-danger-muted': isPastDue }">{{ title }}</span>
+      <span>{{ title }}</span>
+      <div v-if="isOverdue">({{ __('overdue') }})</div>
     </gl-tooltip>
   </span>
 </template>

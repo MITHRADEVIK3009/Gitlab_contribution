@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"image"
 	"image/png"
-	"io/ioutil"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -74,6 +74,7 @@ func TestRequestScaledImageFromPath(t *testing.T) {
 			params := resizeParams{Location: tc.imagePath, ContentType: tc.contentType, Width: 64}
 
 			resp := requestScaledImage(t, nil, params, cfg)
+			defer resp.Body.Close()
 			require.Equal(t, http.StatusOK, resp.StatusCode)
 
 			bounds := imageFromResponse(t, resp).Bounds()
@@ -91,6 +92,7 @@ func TestRequestScaledImageWithConditionalGetAndImageNotChanged(t *testing.T) {
 	header.Set("If-Modified-Since", httpTimeStr(clientTime))
 
 	resp := requestScaledImage(t, header, params, cfg)
+	defer resp.Body.Close()
 	require.Equal(t, http.StatusNotModified, resp.StatusCode)
 	require.Equal(t, httpTimeStr(testImageLastModified(t)), resp.Header.Get("Last-Modified"))
 	require.Empty(t, resp.Header.Get("Content-Type"))
@@ -106,6 +108,7 @@ func TestRequestScaledImageWithConditionalGetAndImageChanged(t *testing.T) {
 	header.Set("If-Modified-Since", httpTimeStr(clientTime))
 
 	resp := requestScaledImage(t, header, params, cfg)
+	defer resp.Body.Close()
 	require.Equal(t, http.StatusOK, resp.StatusCode)
 	require.Equal(t, httpTimeStr(testImageLastModified(t)), resp.Header.Get("Last-Modified"))
 }
@@ -118,6 +121,7 @@ func TestRequestScaledImageWithConditionalGetAndInvalidClientTime(t *testing.T) 
 	header.Set("If-Modified-Since", "0")
 
 	resp := requestScaledImage(t, header, params, cfg)
+	defer resp.Body.Close()
 	require.Equal(t, http.StatusOK, resp.StatusCode)
 	require.Equal(t, httpTimeStr(testImageLastModified(t)), resp.Header.Get("Last-Modified"))
 }
@@ -128,6 +132,7 @@ func TestServeOriginalImageWhenSourceImageTooLarge(t *testing.T) {
 	params := resizeParams{Location: imagePath, ContentType: "image/png", Width: 64}
 
 	resp := requestScaledImage(t, nil, params, cfg)
+	defer resp.Body.Close()
 	require.Equal(t, http.StatusOK, resp.StatusCode)
 
 	img := imageFromResponse(t, resp)
@@ -138,6 +143,7 @@ func TestFailFastOnOpenStreamFailure(t *testing.T) {
 	cfg := config.DefaultImageResizerConfig
 	params := resizeParams{Location: "does_not_exist.png", ContentType: "image/png", Width: 64}
 	resp := requestScaledImage(t, nil, params, cfg)
+	defer resp.Body.Close()
 
 	require.Equal(t, http.StatusInternalServerError, resp.StatusCode)
 }
@@ -146,6 +152,7 @@ func TestIgnoreContentTypeMismatchIfImageFormatIsAllowed(t *testing.T) {
 	cfg := config.DefaultImageResizerConfig
 	params := resizeParams{Location: imagePath, ContentType: "image/jpeg", Width: 64}
 	resp := requestScaledImage(t, nil, params, cfg)
+	defer resp.Body.Close()
 	require.Equal(t, http.StatusOK, resp.StatusCode)
 
 	bounds := imageFromResponse(t, resp).Bounds()
@@ -184,16 +191,17 @@ func TestServeOriginalImageWhenSourceImageFormatIsNotAllowed(t *testing.T) {
 	cfg := config.DefaultImageResizerConfig
 	// SVG images are not allowed to be resized
 	svgImagePath := "../../testdata/image.svg"
-	svgImage, err := ioutil.ReadFile(svgImagePath)
+	svgImage, err := os.ReadFile(svgImagePath)
 	require.NoError(t, err)
 	// ContentType is no longer used to perform the format validation.
 	// To make the test more strict, we'll use allowed, but incorrect ContentType.
 	params := resizeParams{Location: svgImagePath, ContentType: "image/png", Width: 64}
 
 	resp := requestScaledImage(t, nil, params, cfg)
+	defer resp.Body.Close()
 	require.Equal(t, http.StatusOK, resp.StatusCode)
 
-	responseData, err := ioutil.ReadAll(resp.Body)
+	responseData, err := io.ReadAll(resp.Body)
 	require.NoError(t, err)
 	require.Equal(t, svgImage, responseData, "expected original image")
 }
@@ -201,7 +209,7 @@ func TestServeOriginalImageWhenSourceImageFormatIsNotAllowed(t *testing.T) {
 func TestServeOriginalImageWhenSourceImageIsTooSmall(t *testing.T) {
 	content := []byte("PNG") // 3 bytes only, invalid as PNG/JPEG image
 
-	img, err := ioutil.TempFile("", "*.png")
+	img, err := os.CreateTemp("", "*.png")
 	require.NoError(t, err)
 
 	defer img.Close()
@@ -214,9 +222,10 @@ func TestServeOriginalImageWhenSourceImageIsTooSmall(t *testing.T) {
 	params := resizeParams{Location: img.Name(), ContentType: "image/png", Width: 64}
 
 	resp := requestScaledImage(t, nil, params, cfg)
+	defer resp.Body.Close()
 	require.Equal(t, http.StatusOK, resp.StatusCode)
 
-	responseData, err := ioutil.ReadAll(resp.Body)
+	responseData, err := io.ReadAll(resp.Body)
 	require.NoError(t, err)
 	require.Equal(t, content, responseData, "expected original image")
 }

@@ -1,13 +1,10 @@
 import { isEmpty } from 'lodash';
-import httpStatus from '~/lib/utils/http_status';
+import { HTTP_STATUS_FORBIDDEN } from '~/lib/utils/http_status';
 import { s__ } from '~/locale';
 import {
   chartKeys,
   metricTypes,
   columnHighlightStyle,
-  defaultMaxColumnChartItemsPerPage,
-  maxColumnChartItemsPerPage,
-  dataZoomOptions,
   scatterPlotAddonQueryDays,
   daysToMergeMetric,
 } from '../../../constants';
@@ -80,6 +77,7 @@ export const getScatterPlotMedianData = (state, getters, rootState) =>
 export const getMetricLabel = (state) => (chartKey) =>
   metricTypes.find((m) => m.key === state.charts[chartKey].params.metricType).label;
 
+// eslint-disable-next-line max-params
 export const getFilterParams = (state, getters, rootState, rootGetters) => (chartKey) => {
   const { params: chartParams = {} } = state.charts[chartKey];
 
@@ -101,39 +99,6 @@ export const getFilterParams = (state, getters, rootState, rootGetters) => (char
   return params;
 };
 
-/**
- * Returns additional options for a given column chart (based on the chartKey)
- * Primarily, it computes the end percentage value for echart's dataZoom property
- *
- * If the number of data items being displayed is below the MAX_ITEMS_PER_PAGE threshold,
- * it will return an empty dataZoom property.
- *
- */
-export const getColumnChartDatazoomOption = (state) => (chartKey) => {
-  const { data } = state.charts[chartKey];
-  const totalItems = Object.keys(data).length;
-  const MAX_ITEMS_PER_PAGE = maxColumnChartItemsPerPage[chartKey]
-    ? maxColumnChartItemsPerPage[chartKey]
-    : defaultMaxColumnChartItemsPerPage;
-
-  if (totalItems <= MAX_ITEMS_PER_PAGE) {
-    return {};
-  }
-
-  const intervalEnd = Math.ceil((MAX_ITEMS_PER_PAGE / totalItems) * 100);
-
-  return {
-    dataZoom: dataZoomOptions.map((item) => {
-      const result = {
-        ...item,
-        end: intervalEnd,
-      };
-
-      return result;
-    }),
-  };
-};
-
 export const getSelectedMetric = (state) => (chartKey) => state.charts[chartKey].params.metricType;
 
 /**
@@ -151,7 +116,7 @@ export const scatterplotYaxisLabel = (_state, getters, rootState) => {
 };
 
 export const hasNoAccessError = (state) =>
-  state.charts[chartKeys.main].errorCode === httpStatus.FORBIDDEN;
+  state.charts[chartKeys.main].errorCode === HTTP_STATUS_FORBIDDEN;
 
 export const isChartEnabled = (state) => (chartKey) => state.charts[chartKey].enabled;
 

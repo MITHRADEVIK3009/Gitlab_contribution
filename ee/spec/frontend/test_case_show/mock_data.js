@@ -1,20 +1,79 @@
-import { mockIssuable, mockCurrentUserTodo } from 'jest/issuable_list/mock_data';
+import {
+  mockAuthor,
+  mockIssuable,
+  mockCurrentUserTodo,
+} from 'jest/vue_shared/issuable/list/mock_data';
+
+// Remove attributes that are not used for test cases
+const { assignees, iid, taskCompletionStatus, userDiscussionsCount, ...mockIssuableAttributes } =
+  mockIssuable;
 
 export const mockTestCase = {
-  ...mockIssuable,
-  moved: false,
+  ...mockIssuableAttributes,
+  __typename: 'Issue',
+  type: 'TEST_CASE',
+  id: 'gid://gitlab/Issue/1',
   currentUserTodos: {
     nodes: [mockCurrentUserTodo],
   },
-  taskCompletionStatus: {
-    completedCount: 0,
-    count: 5,
+  moved: false,
+  movedTo: null,
+  updatedBy: mockAuthor,
+};
+
+export const mockTestCaseResponse = (testCase = mockTestCase) => {
+  return {
+    data: {
+      project: {
+        __typename: 'Project',
+        id: 'gid://gitlab/Project/1',
+        name: 'Gitlab Org',
+        issue: testCase,
+      },
+    },
+  };
+};
+
+export const mockTaskCompletionResponse = {
+  data: {
+    project: {
+      id: 'gid://gitlab/Project/1',
+      name: 'Gitlab Org',
+      issue: { ...mockTestCase, taskCompletionStatus: null },
+    },
+  },
+};
+export const markTestCaseTodoDoneResponse = {
+  data: {
+    todoMarkDone: {
+      clientMutationId: '1',
+      errors: [],
+      todo: { id: '2' },
+    },
+  },
+};
+
+export const updateTestCaseResponse = {
+  data: { updateIssue: { errors: [], issue: mockTestCase } },
+};
+
+export const moveTestCaseResponse = {
+  data: {
+    issueMove: {
+      clientMutationId: '1',
+      errors: [],
+      issue: {
+        id: '2',
+        webUrl: mockTestCase.webUrl,
+      },
+    },
   },
 };
 
 export const mockProvide = {
   projectFullPath: 'gitlab-org/gitlab-test',
   testCaseNewPath: '/gitlab-org/gitlab-test/-/quality/test_cases/new',
+  testCasesPath: '/root/rails/-/quality/test_cases',
   testCaseId: mockIssuable.iid,
   canEditTestCase: true,
   canMoveTestCase: true,

@@ -2,10 +2,12 @@
 
 require 'spec_helper'
 
-RSpec.describe Vulnerabilities::IssueLink do
+RSpec.describe Vulnerabilities::IssueLink, feature_category: :vulnerability_management do
   describe 'associations and fields' do
     it { is_expected.to belong_to(:vulnerability) }
     it { is_expected.to belong_to(:issue) }
+    it { is_expected.to have_one(:author).through(:issue).class_name("User") }
+
     it { is_expected.to define_enum_for(:link_type).with_values(related: 1, created: 2) }
 
     it 'provides the "related" as default link_type' do
@@ -55,7 +57,7 @@ RSpec.describe Vulnerabilities::IssueLink do
             :vulnerabilities_issue_link,
             issue_id: existing_link.issue_id,
             vulnerability_id: existing_link.vulnerability_id)
-          issue_link.save(validate: false)
+          issue_link.save!(validate: false)
         end.to raise_error(ActiveRecord::RecordNotUnique)
       end
     end
@@ -66,14 +68,14 @@ RSpec.describe Vulnerabilities::IssueLink do
       it 'prevents the creation of a new "created" issue link' do
         expect do
           issue_link = build(:vulnerabilities_issue_link, :created, vulnerability: existing_link.vulnerability)
-          issue_link.save(validate: false)
+          issue_link.save!(validate: false)
         end.to raise_error(ActiveRecord::RecordNotUnique)
       end
 
       it 'allows the creation of a new "related" issue link' do
         expect do
           issue_link = build(:vulnerabilities_issue_link, :related, vulnerability: existing_link.vulnerability)
-          issue_link.save(validate: false)
+          issue_link.save!(validate: false)
         end.not_to raise_error
       end
     end
@@ -112,5 +114,19 @@ RSpec.describe Vulnerabilities::IssueLink do
     subject { described_class.for_issue(issue).to_a }
 
     it { is_expected.to match_array([created_issue_link, related_issue_link]) }
+  end
+
+  context 'with loose foreign key on vulnerabilities_issue_link.issue_id' do
+    it_behaves_like 'cleanup by a loose foreign key' do
+      let_it_be(:parent) { create(:issue) }
+      let_it_be(:model) { create(:vulnerabilities_issue_link, issue: parent) }
+    end
+  end
+
+  context 'with loose foreign key on vulnerabilities_issue_link.project_id' do
+    it_behaves_like 'cleanup by a loose foreign key' do
+      let_it_be(:parent) { create(:project) }
+      let_it_be(:model) { create(:vulnerabilities_issue_link, project_id: parent.id) }
+    end
   end
 end

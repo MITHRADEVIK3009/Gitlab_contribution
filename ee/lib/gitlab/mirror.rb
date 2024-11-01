@@ -5,6 +5,7 @@ module Gitlab
     # Runs scheduler every minute
     SCHEDULER_CRON = '* * * * *'
     PULL_CAPACITY_KEY = 'MIRROR_PULL_CAPACITY'
+    SCHEDULING_TRACKING_KEY = 'MIRROR_SCHEDULING_TRACKING'
     JITTER = 1.minute
 
     # TODO: Dynamically determine mirror update interval based on total number
@@ -21,11 +22,14 @@ module Gitlab
         destroy_cron_job!
         return if Gitlab::Geo.connected? && Gitlab::Geo.secondary?
 
-        Sidekiq::Cron::Job.create(
-          name: 'update_all_mirrors_worker',
-          cron: SCHEDULER_CRON,
-          class: 'UpdateAllMirrorsWorker'
-        )
+        # TODO: make shard-aware. See https://gitlab.com/gitlab-com/gl-infra/scalability/-/issues/3430
+        SidekiqSharding::Validator.allow_unrouted_sidekiq_calls do
+          Sidekiq::Cron::Job.create(
+            name: 'update_all_mirrors_worker',
+            cron: SCHEDULER_CRON,
+            class: 'UpdateAllMirrorsWorker'
+          )
+        end
       end
 
       def max_mirror_capacity_reached?
@@ -49,12 +53,12 @@ module Gitlab
       end
 
       def increment_capacity(project_id)
-        Gitlab::Redis::SharedState.with { |redis| redis.sadd(PULL_CAPACITY_KEY, project_id) }
+        Gitlab::Redis::SharedState.with { |redis| redis.sadd?(PULL_CAPACITY_KEY, project_id) }
       end
 
       # We do not want negative capacity
       def decrement_capacity(project_id)
-        Gitlab::Redis::SharedState.with { |redis| redis.srem(PULL_CAPACITY_KEY, project_id) }
+        Gitlab::Redis::SharedState.with { |redis| redis.srem?(PULL_CAPACITY_KEY, project_id) }
       end
 
       def max_delay
@@ -77,10 +81,28 @@ module Gitlab
         Gitlab::CurrentSettings.mirror_capacity_threshold
       end
 
+      def track_scheduling(project_ids)
+        Gitlab::Redis::SharedState.with { |redis| redis.sadd(SCHEDULING_TRACKING_KEY, project_ids) }
+      end
+
+      def untrack_scheduling(project_id)
+        Gitlab::Redis::SharedState.with { |redis| redis.srem?(SCHEDULING_TRACKING_KEY, project_id) }
+      end
+
+      def reset_scheduling
+        Gitlab::Redis::SharedState.with { |redis| redis.del(SCHEDULING_TRACKING_KEY) }
+      end
+
+      def current_scheduling
+        Gitlab::Redis::SharedState.with { |redis| redis.scard(SCHEDULING_TRACKING_KEY) }.to_i
+      end
+
       private
 
       def update_all_mirrors_cron_job
-        Sidekiq::Cron::Job.find("update_all_mirrors_worker")
+        SidekiqSharding::Validator.allow_unrouted_sidekiq_calls do
+          Sidekiq::Cron::Job.find("update_all_mirrors_worker")
+        end
       end
 
       def destroy_cron_job!

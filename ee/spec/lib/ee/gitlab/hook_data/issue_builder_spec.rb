@@ -32,13 +32,10 @@ RSpec.describe Gitlab::HookData::IssueBuilder do
         updated_at
         updated_by_id
         weight
+        health_status
       ].each do |key|
         expect(data).to include(key)
       end
-    end
-
-    it 'includes additional attr' do
-      expect(data).to include(:weight)
     end
 
     context 'when the issue has an image in the description' do
@@ -48,6 +45,18 @@ RSpec.describe Gitlab::HookData::IssueBuilder do
       it 'sets the image to use an absolute URL' do
         expected_path = "#{issue_with_description.project.path_with_namespace}/uploads/abc/Issue_Image.png)"
         expect(data[:description]).to eq("test![Issue_Image](#{Settings.gitlab.url}/#{expected_path}")
+      end
+    end
+
+    context 'for incident with escalation policies feature enabled' do
+      let_it_be(:issue) { create(:incident, :with_escalation_status) }
+
+      before do
+        stub_licensed_features(oncall_schedules: true, escalation_policies: true)
+      end
+
+      it 'includes additional attr' do
+        expect(data).to include(:escalation_policy)
       end
     end
   end

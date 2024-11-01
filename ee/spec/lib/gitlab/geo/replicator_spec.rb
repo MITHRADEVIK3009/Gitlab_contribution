@@ -2,13 +2,13 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Geo::Replicator do
+RSpec.describe Gitlab::Geo::Replicator, feature_category: :geo_replication do
   include ::EE::GeoHelpers
 
   let_it_be(:primary_node) { create(:geo_node, :primary) }
   let_it_be(:secondary_node) { create(:geo_node) }
 
-  before(:all) do
+  before_all do
     create_dummy_model_table
   end
 
@@ -18,6 +18,7 @@ RSpec.describe Gitlab::Geo::Replicator do
 
   before do
     stub_dummy_replicator_class
+    stub_dummy_replication_feature_flag
   end
 
   context 'event DSL' do
@@ -133,6 +134,27 @@ RSpec.describe Gitlab::Geo::Replicator do
     end
   end
 
+  describe '.bulk_create_events' do
+    let(:event) do
+      {
+        replicable_name: 'upload',
+        event_name: 'created',
+        payload: {
+          data: "some payload"
+        },
+        created_at: Time.current
+      }
+    end
+
+    let(:events) { [event] }
+
+    it 'creates events' do
+      expect { described_class.bulk_create_events(events) }.to change { ::Geo::EventLog.count }.from(0).to(1)
+
+      expect(::Geo::EventLog.last.event).to be_present
+    end
+  end
+
   describe '#initialize' do
     subject(:replicator) { Geo::DummyReplicator.new(**args) }
 
@@ -173,5 +195,11 @@ RSpec.describe Gitlab::Geo::Replicator do
 
   describe '#in_replicables_for_current_secondary?' do
     it { is_expected.to delegate_method(:in_replicables_for_current_secondary?).to(:model_record) }
+  end
+
+  describe '#resource_exists?' do
+    it 'raises error when not implemented' do
+      expect { subject.resource_exists? }.to raise_error NotImplementedError
+    end
   end
 end

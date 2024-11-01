@@ -2,12 +2,12 @@
 
 require 'spec_helper'
 
-RSpec.describe 'parse alert payload fields' do
+RSpec.describe 'parse alert payload fields', feature_category: :incident_management do
   include GraphqlHelpers
 
   let_it_be_with_refind(:project) { create(:project) }
-  let_it_be(:maintainer) { create(:user) }
-  let_it_be(:developer) { create(:user) }
+  let_it_be(:maintainer) { create(:user, maintainer_of: project) }
+  let_it_be(:developer) { create(:user, developer_of: project) }
 
   let(:current_user) { maintainer }
   let(:license) { true }
@@ -41,11 +41,6 @@ RSpec.describe 'parse alert payload fields' do
     graphql_data.dig('project', 'alertManagementPayloadFields')
   end
 
-  before_all do
-    project.add_developer(developer)
-    project.add_maintainer(maintainer)
-  end
-
   before do
     stub_licensed_features(multiple_alert_http_integrations: license)
 
@@ -55,14 +50,15 @@ RSpec.describe 'parse alert payload fields' do
   it_behaves_like 'a working graphql query'
 
   specify do
-    expect(parsed_fields).to eq([
-      { 'path' => %w[title], 'label' => 'title', 'type' => 'STRING' },
-      { 'path' => %w[started_at], 'label' => 'started_at', 'type' => 'DATETIME' },
-      { 'path' => %w[nested key], 'label' => 'nested/key', 'type' => 'STRING' },
-      { 'path' => %w[arr], 'label' => 'arr', 'type' => 'ARRAY' },
-      { 'path' => ['arr', 1], 'label' => 'arr[1]', 'type' => 'STRING' },
-      { 'path' => ['arr', 0], 'label' => 'arr[0]', 'type' => 'STRING' }
-    ])
+    expect(parsed_fields).to eq(
+      [
+        { 'path' => %w[title], 'label' => 'title', 'type' => 'STRING' },
+        { 'path' => %w[started_at], 'label' => 'started_at', 'type' => 'DATETIME' },
+        { 'path' => %w[nested key], 'label' => 'nested/key', 'type' => 'STRING' },
+        { 'path' => %w[arr], 'label' => 'arr', 'type' => 'ARRAY' },
+        { 'path' => ['arr', 1], 'label' => 'arr[1]', 'type' => 'STRING' },
+        { 'path' => ['arr', 0], 'label' => 'arr[0]', 'type' => 'STRING' }
+      ])
   end
 
   shared_examples 'query with error' do |error_message|

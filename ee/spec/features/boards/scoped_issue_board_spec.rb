@@ -2,12 +2,12 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Scoped issue boards', :js do
-  include FilteredSearchHelpers
+RSpec.describe 'Scoped issue boards', :js, feature_category: :portfolio_management do
   include MobileHelpers
+  include ListboxHelpers
 
   let_it_be(:user) { create(:user) }
-  let_it_be(:group) { create(:group, :public) }
+  let_it_be(:group) { create(:group, :public, :crm_disabled) }
   let_it_be(:project) { create(:project, :public, namespace: group) }
   let_it_be(:project_2) { create(:project, :public, namespace: group) }
   let_it_be(:project_label) { create(:label, project: project, name: 'Planning') }
@@ -20,15 +20,15 @@ RSpec.describe 'Scoped issue boards', :js do
   let_it_be(:issue_milestone) { create(:closed_issue, project: project, milestone: milestone) }
   let_it_be(:assigned_issue) { create(:issue, project: project, assignees: [user]) }
 
-  let(:edit_board) { find('.btn', text: 'Edit board') }
-  let(:view_scope) { find('.btn', text: 'View scope') }
-  let(:board_title) { find('.boards-selector-wrapper .dropdown-menu-toggle') }
+  let(:edit_board) { find_by_testid('boards-config-button') }
+  let(:view_scope) { find_by_testid('boards-config-button') }
+  let(:board_title) { find('.boards-selector-wrapper .gl-new-dropdown-toggle') }
+  let(:filtered_search) { find_by_testid('issue-board-filtered-search') }
+  let(:filter_input) { find('.gl-filtered-search-last-item') }
+  let(:filter_first_suggestion) { find('.gl-filtered-search-suggestion-list').first('.gl-filtered-search-suggestion') }
+  let(:filter_submit) { find('.gl-search-box-by-click-search-button') }
 
   before do
-    allow_next_instance_of(ApplicationHelper) do |helper|
-      allow(helper).to receive(:collapsed_sidebar?).and_return(true)
-    end
-
     stub_licensed_features(scoped_issue_board: true)
   end
 
@@ -53,29 +53,44 @@ RSpec.describe 'Scoped issue boards', :js do
         it 'creates board filtering by milestone' do
           create_board_milestone(milestone.title)
 
-          expect(page).to have_css('.js-visual-token')
-          expect(find('.tokens-container')).to have_content(:all, milestone.title)
+          expect(page).to have_css('.gl-filtered-search-token')
+          expect(find('.gl-filtered-search-scrollable')).to have_content(:all, milestone.title)
           expect(page).to have_selector('.board-card', count: 1)
         end
 
         it 'creates board filtering by No milestone' do
           create_board_milestone('No milestone')
 
-          expect(find('.tokens-container')).to have_content("")
+          expect(find('.gl-filtered-search-scrollable')).to have_content("")
           expect(page).to have_selector('.board-card', count: 2)
         end
 
-        it 'creates board filtering by Any milestone' do
-          create_board_milestone('Any milestone')
+        it 'creates board not filtering by Milestone' do
+          create_board_milestone('Don\'t filter milestone')
 
-          expect(find('.tokens-container')).to have_content("")
+          expect(find('.gl-filtered-search-scrollable')).to have_content("")
           expect(page).to have_selector('.board-card', count: 3)
         end
 
-        it 'displays dot highlight and tooltip' do
-          create_board_milestone(milestone.title)
+        it 'creates board filtering by Any Milestone' do
+          create_board_milestone('Any Milestone')
 
-          expect_dot_highlight('Edit board')
+          expect(find('.gl-filtered-search-scrollable')).to have_content("")
+          expect(page).to have_selector('.board-card', count: 1)
+        end
+
+        context 'iteration' do
+          let_it_be(:cadence) { create(:iterations_cadence, group: group, active: true, duration_in_weeks: 1, title: 'one week iterations') }
+          let_it_be(:iteration) { create(:current_iteration, :skip_future_date_validation, iterations_cadence: cadence, title: 'one test', group: group, start_date: 1.day.ago, due_date: Date.today) }
+
+          it 'creates a board with any iteration within cadence' do
+            create_board_iteration('Any')
+
+            expect(find('.gl-filtered-search-scrollable')).to have_content(cadence.title)
+            expect(find('.gl-filtered-search-scrollable')).to have_content('Any')
+
+            expect(all('.board')[1]).to have_selector('.board-card', count: 0)
+          end
         end
       end
 
@@ -89,17 +104,17 @@ RSpec.describe 'Scoped issue boards', :js do
         it 'creates board filtering by one label' do
           create_board_label(label_1.title)
 
-          expect(page).to have_css('.js-visual-token')
-          expect(find('.tokens-container')).to have_content(:all, label_1.title)
+          expect(page).to have_css('.gl-filtered-search-token')
+          expect(find('.gl-filtered-search-scrollable')).to have_content(:all, label_1.title)
           expect(page).to have_selector('.board-card', count: 2)
         end
 
         it 'creates board filtering by multiple labels' do
           create_board_label([label_1.title, label_2.title])
 
-          expect(page).to have_css('.js-visual-token')
-          expect(find('.tokens-container')).to have_content(:all, label_1.title)
-          expect(find('.tokens-container')).to have_content(:all, label_2.title)
+          expect(page).to have_css('.gl-filtered-search-token')
+          expect(find('.gl-filtered-search-scrollable')).to have_content(:all, label_1.title)
+          expect(find('.gl-filtered-search-scrollable')).to have_content(:all, label_2.title)
           expect(page).to have_selector('.board-card', count: 1)
         end
 
@@ -109,24 +124,18 @@ RSpec.describe 'Scoped issue boards', :js do
           visit group_boards_path(group)
           wait_for_requests
 
-          expect(page).to have_css('.js-boards-selector')
+          expect(page).to have_selector('[data-testid="boards-selector"]')
           click_on_create_new_board
 
           click_button 'Expand'
 
           page.within('.labels') do
             click_button 'Edit'
-            page.within('.labels-select-contents-list') do
+            within_testid('labels-select-contents-list') do
               expect(page).to have_content(group_label.title)
               expect(page).not_to have_content(project_label.title)
             end
           end
-        end
-
-        it 'displays dot highlight and tooltip' do
-          create_board_label(label_1.title)
-
-          expect_dot_highlight('Edit board')
         end
       end
 
@@ -134,14 +143,14 @@ RSpec.describe 'Scoped issue boards', :js do
         it 'creates board filtering by assignee' do
           create_board_assignee(user.name)
 
-          expect(page).to have_css('.js-visual-token')
-          expect(find('.tokens-container')).to have_content(:all, user.name)
+          expect(page).to have_css('.gl-filtered-search-token')
+          expect(find('.gl-filtered-search-scrollable')).to have_content(:all, user.name)
           expect(page).to have_selector('.board-card', count: 1)
 
           # Does not display assignee in search hint
           filtered_search.click
 
-          page.within('#js-dropdown-hint') do
+          page.within('.gl-filtered-search-suggestion-list') do
             expect(page).to have_content('Label')
             expect(page).not_to have_content('Assignee')
           end
@@ -150,14 +159,8 @@ RSpec.describe 'Scoped issue boards', :js do
         it 'creates board filtering by "Any assignee"' do
           create_board_assignee('Any assignee')
 
-          expect(page).not_to have_css('.js-visual-token')
+          expect(page).not_to have_css('.gl-filtered-search-token')
           expect(page).to have_selector('.board-card', count: 3)
-        end
-
-        it 'displays dot highlight and tooltip' do
-          create_board_assignee(user.name)
-
-          expect_dot_highlight('Edit board')
         end
       end
 
@@ -175,7 +178,7 @@ RSpec.describe 'Scoped issue boards', :js do
           # Does not display assignee in search hint
           filtered_search.click
 
-          page.within('#js-dropdown-hint') do
+          page.within('.gl-filtered-search-suggestion-list') do
             expect(page).to have_content('Label')
             expect(page).not_to have_content('Weight')
           end
@@ -198,12 +201,6 @@ RSpec.describe 'Scoped issue boards', :js do
 
           expect(page).to have_selector('.board-card', count: 1)
         end
-
-        it 'displays dot highlight and tooltip' do
-          create_board_weight(1)
-
-          expect_dot_highlight('Edit board')
-        end
       end
     end
 
@@ -225,26 +222,27 @@ RSpec.describe 'Scoped issue boards', :js do
 
       it 'prefills fields' do
         visit project_boards_path(project_2)
+        wait_for_all_requests
 
         edit_board.click
 
-        expect(find('.milestone .value')).to have_content(milestone.title)
-        expect(find('.assignee .value')).to have_content(user.name)
-        expect(find('.weight .value')).to have_content(2)
+        expect(find_by_testid('selected-milestone')).to have_content(milestone.title)
+        expect(find_by_testid('selected-assignee')).to have_content(user.name)
+        expect(find_by_testid('selected-weight')).to have_content(2)
       end
 
       context 'milestone' do
         it 'sets board milestone' do
           update_board_milestone(milestone.title)
 
-          expect(find('.tokens-container')).to have_content(:all, milestone.title)
+          expect(find('.gl-filtered-search-scrollable')).to have_content(:all, milestone.title)
           expect(page).to have_selector('.board-card', count: 1)
         end
 
-        it 'sets board to any milestone' do
-          update_board_milestone('Any milestone')
+        it 'removes milestone filter' do
+          update_board_milestone('Don\'t filter milestone')
 
-          expect(find('.tokens-container')).not_to have_content(milestone.title)
+          expect(find('.gl-filtered-search-scrollable')).not_to have_content(milestone.title)
 
           find('.board-card', match: :first)
 
@@ -253,10 +251,20 @@ RSpec.describe 'Scoped issue boards', :js do
           expect(all('.board').last).to have_selector('.board-card', count: 1)
         end
 
+        it 'sets board to any milestone' do
+          update_board_milestone('Any Milestone')
+
+          expect(find('.gl-filtered-search-scrollable')).not_to have_content(milestone.title)
+
+          find('.board', match: :first)
+
+          expect(all('.board')[1]).to have_selector('.board-card', count: 1)
+        end
+
         it 'sets board to upcoming milestone' do
           update_board_milestone('Upcoming')
 
-          expect(find('.tokens-container')).not_to have_content(milestone.title)
+          expect(find('.gl-filtered-search-scrollable')).not_to have_content(milestone.title)
 
           find('.board', match: :first)
 
@@ -267,7 +275,7 @@ RSpec.describe 'Scoped issue boards', :js do
           update_board_milestone(milestone.title)
           filtered_search.click
 
-          page.within('#js-dropdown-hint') do
+          page.within('.gl-filtered-search-suggestion-list') do
             expect(page).to have_content('Label')
             expect(page).not_to have_content('Milestone')
           end
@@ -275,26 +283,57 @@ RSpec.describe 'Scoped issue boards', :js do
       end
 
       context 'iteration' do
-        context 'board not scoped to iteration' do
-          it 'sets board to current iteration' do
-            expect(page).to have_selector('.board-card', count: 3)
+        let_it_be(:cadence) { create(:iterations_cadence, group: group, active: true, duration_in_weeks: 1, title: 'one week iterations') }
+        let_it_be(:iteration) { create(:current_iteration, :skip_future_date_validation, iterations_cadence: cadence, title: 'one test', group: group, start_date: 1.day.ago, due_date: Date.today) }
 
-            update_board_scope('current_iteration', true)
+        before do
+          visit project_boards_path(project)
+          wait_for_requests
+        end
 
-            expect(page).to have_selector('.board-card', count: 0)
+        it 'sets board iteration' do
+          update_board_iteration(iteration.title)
+
+          expect(find('.gl-filtered-search-scrollable')).to have_content(cadence.title)
+          expect(page).to have_selector('.board-card', count: 0)
+        end
+
+        it 'sets board to any iteration' do
+          update_board_iteration('Any iteration')
+
+          expect(find('.gl-filtered-search-scrollable')).not_to have_content(iteration.title)
+
+          expect(page).to have_selector('.board', count: 2)
+          expect(all('.board').first).to have_selector('.board-card', count: 2)
+          expect(all('.board').last).to have_selector('.board-card', count: 1)
+        end
+
+        it 'sets board to current iteration' do
+          update_board_iteration('Current')
+
+          expect(find('.gl-filtered-search-scrollable')).not_to have_content(iteration.title)
+          expect(find('.gl-filtered-search-scrollable')).to have_content('Current')
+
+          expect(all('.board')[1]).to have_selector('.board-card', count: 0)
+        end
+
+        it 'does not display iteration in search hint' do
+          update_board_iteration(iteration.title)
+          filtered_search.click
+
+          page.within('.gl-filtered-search-suggestion-list') do
+            expect(page).to have_content(_('Label'))
+            expect(page).not_to have_content(_('Iteration'))
           end
         end
 
-        context 'board scoped to current iteration' do
-          it 'removes current iteration from board' do
-            create_board_scope('current_iteration', true)
+        it 'sets board to any iteration within cadence' do
+          update_board_iteration('Any')
 
-            expect(page).to have_selector('.board-card', count: 0)
+          expect(find('.gl-filtered-search-scrollable')).to have_content(cadence.title)
+          expect(find('.gl-filtered-search-scrollable')).to have_content('Any')
 
-            update_board_scope('current_iteration', false)
-
-            expect(page).to have_selector('.board-card', count: 3)
-          end
+          expect(all('.board')[1]).to have_selector('.board-card', count: 0)
         end
       end
 
@@ -308,11 +347,12 @@ RSpec.describe 'Scoped issue boards', :js do
         it 'adds label to board' do
           label_title = issue.labels.first.title
           visit project_boards_path(project)
+          wait_for_all_requests
 
           update_board_label(label_title)
 
-          expect(page).to have_css('.js-visual-token')
-          expect(find('.tokens-container')).to have_content(:all, label_title)
+          expect(page).to have_css('.gl-filtered-search-token')
+          expect(find('.gl-filtered-search-scrollable')).to have_content(:all, label_title)
 
           expect(page).to have_selector('.board-card', count: 2)
         end
@@ -322,6 +362,7 @@ RSpec.describe 'Scoped issue boards', :js do
           label_2_title = issue_2.labels.first.title
 
           visit project_boards_path(project)
+          wait_for_all_requests
 
           update_board_label(label_title)
 
@@ -329,9 +370,9 @@ RSpec.describe 'Scoped issue boards', :js do
 
           update_board_label(label_2_title)
 
-          expect(page).to have_css('.js-visual-token')
-          expect(find('.tokens-container')).to have_content(:all, label_title)
-          expect(find('.tokens-container')).to have_content(:all, label_2_title)
+          expect(page).to have_css('.gl-filtered-search-token')
+          expect(find('.gl-filtered-search-scrollable')).to have_content(:all, label_title)
+          expect(find('.gl-filtered-search-scrollable')).to have_content(:all, label_2_title)
 
           expect(page).to have_selector('.board-card', count: 1)
         end
@@ -341,10 +382,11 @@ RSpec.describe 'Scoped issue boards', :js do
           label_2_title = issue_2.labels.first.title
 
           visit project_boards_path(project)
+          wait_for_all_requests
 
           update_board_label(label_title)
 
-          input_filtered_search("label=~#{label_2_title}")
+          set_filter('label', label_2_title)
 
           expect(page).to have_selector('.board-card', count: 0)
         end
@@ -354,11 +396,12 @@ RSpec.describe 'Scoped issue boards', :js do
             stub_licensed_features(multiple_group_issue_boards: true)
 
             visit group_boards_path(group)
+            wait_for_all_requests
             edit_board.click
 
             page.within('.labels') do
               click_button 'Edit'
-              page.within('.labels-select-contents-list') do
+              within_testid('labels-select-contents-list') do
                 expect(page).to have_content(group_label.title)
                 expect(page).not_to have_content(project_label.title)
               end
@@ -371,8 +414,8 @@ RSpec.describe 'Scoped issue boards', :js do
         it 'sets board assignee' do
           update_board_assignee(user.name)
 
-          expect(page).to have_css('.js-visual-token')
-          expect(find('.tokens-container')).to have_content(:all, user.name)
+          expect(page).to have_css('.gl-filtered-search-token')
+          expect(find('.gl-filtered-search-scrollable')).to have_content(:all, user.name)
 
           expect(page).to have_selector('.board-card', count: 1)
         end
@@ -380,7 +423,7 @@ RSpec.describe 'Scoped issue boards', :js do
         it 'sets board to Any assignee' do
           update_board_assignee('Any assignee')
 
-          expect(page).not_to have_css('.js-visual-token')
+          expect(page).not_to have_css('.gl-filtered-search-token')
           expect(page).to have_selector('.board-card', count: 3)
         end
 
@@ -388,7 +431,7 @@ RSpec.describe 'Scoped issue boards', :js do
           update_board_assignee(user.name)
           filtered_search.click
 
-          page.within('#js-dropdown-hint') do
+          page.within('.gl-filtered-search-suggestion-list') do
             expect(page).to have_content('Label')
             expect(page).not_to have_content('Assignee')
           end
@@ -396,10 +439,13 @@ RSpec.describe 'Scoped issue boards', :js do
       end
 
       context 'weight' do
-        let!(:issue_weight_1) { create(:issue, project: project, weight: 1) }
+        let_it_be(:issue_weight_1) { create(:issue, project: project, weight: 1) }
 
         it 'sets board weight' do
           update_board_weight(1)
+
+          expect(page).to have_css('.gl-filtered-search-token')
+          expect(find('.gl-filtered-search-scrollable')).to have_content(:all, '1')
 
           expect(page).to have_selector('.board-card', count: 1)
           expect(find('.board-card-title').text).to have_content(issue_weight_1.title)
@@ -408,6 +454,8 @@ RSpec.describe 'Scoped issue boards', :js do
         it 'sets board to Any weight' do
           update_board_weight('Any')
 
+          expect(page).not_to have_css('.gl-filtered-search-token')
+
           expect(page).to have_selector('.board-card', count: 4)
         end
 
@@ -415,7 +463,7 @@ RSpec.describe 'Scoped issue boards', :js do
           update_board_weight(1)
           filtered_search.click
 
-          page.within('#js-dropdown-hint') do
+          page.within('.gl-filtered-search-suggestion-list') do
             expect(page).to have_content('Label')
             expect(page).not_to have_content('Weight')
           end
@@ -434,17 +482,13 @@ RSpec.describe 'Scoped issue boards', :js do
       view_scope.click
 
       page.within('.modal') do
-        expect(find('.modal-header')).to have_content('Board scope')
+        expect(find('.modal-header')).to have_content('Board configuration')
         expect(page).not_to have_content('Board name')
         expect(page).not_to have_link('Edit')
         expect(page).not_to have_button('Edit')
         expect(page).not_to have_button('Save')
         expect(page).not_to have_button('Cancel')
       end
-    end
-
-    it 'does not display dot highlight and tooltip' do
-      expect_no_dot_highlight('View scope')
     end
   end
 
@@ -459,37 +503,18 @@ RSpec.describe 'Scoped issue boards', :js do
       wait_for_requests
     end
 
-    it 'does not display dot highlight and tooltip' do
-      expect_no_dot_highlight('Edit board')
-    end
-
     it "doesn't show the input when creating a board" do
       click_on_create_new_board
 
-      page.within '.js-board-config-modal' do
-        # To make sure the form is shown
-        expect(page).to have_field('board-new-name')
+      # To make sure the form is shown
+      expect(page).to have_field('board-new-name')
 
-        expect(page).not_to have_button('Expand')
-      end
+      expect(page).not_to have_button('Expand')
     end
 
     it "doesn't show the button to edit scope" do
-      expect(page).not_to have_button('View Scope')
+      expect(page).not_to have_button('Board configuration')
     end
-  end
-
-  def expect_dot_highlight(button_title)
-    button = first('.filter-dropdown-container .btn.gl-button.dot-highlight')
-    expect(button.text).to include(button_title)
-    expect(button['title']).to include('This board\'s scope is reduced')
-  end
-
-  def expect_no_dot_highlight(button_title)
-    button = first('.filter-dropdown-container .btn.gl-button')
-    expect(button.text).to include(button_title)
-    expect(button[:class]).not_to include('dot-highlight')
-    expect(button['title']).not_to include('This board\'s scope is reduced')
   end
 
   # Create board helper methods
@@ -510,6 +535,10 @@ RSpec.describe 'Scoped issue boards', :js do
     create_board_scope('assignee', assignee_name)
   end
 
+  def create_board_iteration(iteration_title)
+    create_board_scope('iteration', iteration_title)
+  end
+
   # Update board helper methods
   #
   def update_board_milestone(milestone_title)
@@ -528,6 +557,10 @@ RSpec.describe 'Scoped issue boards', :js do
     update_board_scope('weight', weight.to_s)
   end
 
+  def update_board_iteration(iteration_title)
+    update_board_scope('iteration', iteration_title)
+  end
+
   def create_board_scope(filter, value)
     click_on_create_new_board
     find('#board-new-name').set 'test'
@@ -541,8 +574,6 @@ RSpec.describe 'Scoped issue boards', :js do
     click_button 'Create board'
 
     wait_for_requests
-
-    expect(page).not_to have_selector('.board-list-loading')
   end
 
   def click_value(filter, value)
@@ -558,21 +589,21 @@ RSpec.describe 'Scoped issue boards', :js do
         click_button 'Edit'
 
         if value.is_a?(Array)
-          value.each { |value| click_link value }
+          value.each { |value| click_on value }
         elsif filter == 'weight'
-          page.within(".dropdown-menu") do
-            click_button value
+          page.within(".gl-new-dropdown-contents") do
+            select_listbox_item(value, exact_text: true)
           end
         else
-          click_link value
+          click_on value
         end
       end
     end
   end
 
   def click_on_create_new_board
-    page.within '.js-boards-selector' do
-      find('.dropdown-menu-toggle').click
+    within_testid('boards-selector') do
+      find('.gl-new-dropdown-toggle').click
       wait_for_requests
 
       click_button 'Create new board'
@@ -589,13 +620,19 @@ RSpec.describe 'Scoped issue boards', :js do
     click_button 'Save changes'
 
     wait_for_requests
-
-    expect(page).not_to have_selector('.board-list-loading')
   end
 
   # Click on modal to make sure the dropdown is closed (e.g. label scenario)
   #
   def click_on_board_modal
     find('.board-config-modal .modal-content').click
+  end
+
+  def set_filter(type, filter_value)
+    filter_input.click
+    filter_input.set("#{type}:")
+    filter_first_suggestion.click # Select `=` operator
+    click_on filter_value
+    filter_submit.click
   end
 end

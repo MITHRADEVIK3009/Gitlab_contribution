@@ -3,27 +3,23 @@
 module Ci
   module Minutes
     class Context
-      delegate :shared_runners_minutes_limit_enabled?, to: :level
+      delegate :shared_runners_minutes_limit_enabled?, to: :namespace
       delegate :name, to: :namespace, prefix: true
 
-      attr_reader :level
+      attr_reader :namespace
 
       def initialize(project, namespace)
-        @project = project
         @namespace = project&.shared_runners_limit_namespace || namespace
-        @level = project || namespace
       end
 
       def percent_total_minutes_remaining
-        quota.percent_total_minutes_remaining
+        usage.percent_total_minutes_remaining
       end
 
       private
 
-      attr_reader :project, :namespace
-
-      def quota
-        @quota ||= ::Ci::Minutes::Quota.new(namespace)
+      def usage
+        @usage ||= ::Ci::Minutes::Usage.new(namespace)
       end
     end
   end

@@ -3,7 +3,9 @@
 require 'spec_helper'
 
 RSpec.describe DastSiteValidation, type: :model do
-  subject { create(:dast_site_validation) }
+  let_it_be(:dast_site_token) { create(:dast_site_token) }
+
+  subject { create(:dast_site_validation, dast_site_token: dast_site_token) }
 
   let_it_be(:another_dast_site_validation) { create(:dast_site_validation) }
 
@@ -19,13 +21,11 @@ RSpec.describe DastSiteValidation, type: :model do
 
   describe 'before_create' do
     describe '#set_normalized_url_base' do
-      subject do
-        dast_site_token = create(
+      let_it_be(:dast_site_token) do
+        create(
           :dast_site_token,
           url: generate(:url) + '/' + SecureRandom.hex + '?' + { param: SecureRandom.hex }.to_query
         )
-
-        create(:dast_site_validation, dast_site_token: dast_site_token)
       end
 
       it 'normalizes the dast_site_token url' do
@@ -75,7 +75,7 @@ RSpec.describe DastSiteValidation, type: :model do
 
   describe 'enums' do
     let(:validation_strategies) do
-      { text_file: 0, header: 1 }
+      { text_file: 0, header: 1, meta_tag: 2 }
     end
 
     it { is_expected.to define_enum_for(:validation_strategy).with_values(validation_strategies) }
@@ -100,49 +100,39 @@ RSpec.describe DastSiteValidation, type: :model do
   end
 
   describe '#start' do
-    context 'when state=pending' do
-      it 'returns true' do
+    it 'is always possible to start over', :aggregate_failures do
+      described_class.state_machine.states.map(&:name).each do |state|
+        subject.state = state
+
         expect(subject.start).to eq(true)
-      end
-
-      it 'records a timestamp' do
-        freeze_time do
-          subject.start
-
-          expect(subject.reload.validation_started_at).to eq(Time.now.utc)
-        end
-      end
-
-      it 'transitions to the correct state' do
-        subject.start
-
-        expect(subject.state).to eq('inprogress')
       end
     end
 
-    context 'otherwise' do
-      subject { create(:dast_site_validation, state: :failed) }
+    it 'records a timestamp', :freeze_time do
+      subject.start
 
-      it 'returns false' do
-        expect(subject.start).to eq(false)
-      end
+      expect(subject.reload.validation_started_at).to eq(Time.now.utc)
+    end
+
+    it 'transitions to the correct state' do
+      subject.start
+
+      expect(subject.state).to eq('inprogress')
     end
   end
 
   describe '#retry' do
     context 'when state=failed' do
-      subject { create(:dast_site_validation, state: :failed) }
+      subject { create(:dast_site_validation, state: :failed, dast_site_token: dast_site_token) }
 
       it 'returns true' do
         expect(subject.retry).to eq(true)
       end
 
-      it 'records a timestamp' do
-        freeze_time do
-          subject.retry
+      it 'records a timestamp', :freeze_time do
+        subject.retry
 
-          expect(subject.reload.validation_last_retried_at).to eq(Time.now.utc)
-        end
+        expect(subject.reload.validation_last_retried_at).to eq(Time.now.utc)
       end
 
       it 'transitions to the correct state' do
@@ -161,7 +151,7 @@ RSpec.describe DastSiteValidation, type: :model do
 
   describe '#fail_op' do
     context 'when state=failed' do
-      subject { create(:dast_site_validation, state: :failed) }
+      subject { create(:dast_site_validation, state: :failed, dast_site_token: dast_site_token) }
 
       it 'returns false' do
         expect(subject.fail_op).to eq(false)
@@ -173,12 +163,10 @@ RSpec.describe DastSiteValidation, type: :model do
         expect(subject.fail_op).to eq(true)
       end
 
-      it 'records a timestamp' do
-        freeze_time do
-          subject.fail_op
+      it 'records a timestamp', :freeze_time do
+        subject.fail_op
 
-          expect(subject.reload.validation_failed_at).to eq(Time.now.utc)
-        end
+        expect(subject.reload.validation_failed_at).to eq(Time.now.utc)
       end
 
       it 'transitions to the correct state' do
@@ -191,7 +179,7 @@ RSpec.describe DastSiteValidation, type: :model do
 
   describe '#pass' do
     context 'when state=inprogress' do
-      subject { create(:dast_site_validation, state: :inprogress) }
+      subject { create(:dast_site_validation, state: :inprogress, dast_site_token: dast_site_token) }
 
       it 'returns true' do
         expect(subject.pass).to eq(true)
@@ -216,6 +204,13 @@ RSpec.describe DastSiteValidation, type: :model do
       it 'returns false' do
         expect(subject.pass).to eq(false)
       end
+    end
+  end
+
+  context 'with loose foreign key on dast_site_validations.project_id' do
+    it_behaves_like 'cleanup by a loose foreign key' do
+      let_it_be(:parent) { create(:project) }
+      let_it_be(:model) { create(:dast_site_validation, project_id: parent.id) }
     end
   end
 end

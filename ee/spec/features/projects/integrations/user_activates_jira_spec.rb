@@ -2,35 +2,35 @@
 
 require 'spec_helper'
 
-RSpec.describe 'User activates Jira', :js do
-  include_context 'project service activation'
-  include_context 'project service Jira context'
+RSpec.describe 'User activates Jira', :js, feature_category: :integrations do
+  include_context 'project integration activation'
+  include_context 'project integration Jira context'
 
-  describe 'user sets and activates Jira Service' do
+  describe 'user sets and activates Jira integration' do
     before do
       server_info = { key: 'value' }.to_json
-      stub_request(:get, test_url).with(basic_auth: %w(username password)).to_return(body: server_info)
+      client_info = { key: 'value' }.to_json
+      stub_request(:get, test_url).with(basic_auth: %w[username password]).to_return(body: server_info)
+      stub_request(:get, client_url).with(basic_auth: %w[username password]).to_return(body: client_info)
     end
 
     context 'when Jira connection test succeeds' do
       before do
         stub_licensed_features(jira_issues_integration: true)
-        allow_next_instance_of(Integrations::Jira) do |instance|
-          allow(instance).to receive(:issues_enabled) { true }
-        end
 
         visit_project_integration('Jira')
         fill_form
-        fill_in 'service_project_key', with: 'AB'
+        find('label', text: 'View Jira issues').click
+        fill_in 'Jira project keys', with: 'AB,CD'
         click_test_then_save_integration(expect_test_to_fail: false)
       end
 
-      it 'adds Jira links to sidebar menu' do
-        page.within('.nav-sidebar') do
-          expect(page).to have_link('Jira Issues', href: project_integrations_jira_issues_path(project))
-          expect(page).to have_link('Issue List', href: project_integrations_jira_issues_path(project), visible: false)
-          expect(page).to have_link('Open Jira', href: url, visible: false)
-          expect(page).not_to have_link('Jira', href: url)
+      it 'adds Jira links to "Issues" sidebar menu' do
+        within_testid('super-sidebar') do
+          click_button 'Plan'
+          expect(page).to have_link('Jira issues', href: project_integrations_jira_issues_path(project))
+          expect(page).to have_link('Open Jira', href: url)
+          expect(page).not_to have_link(exact_text: 'Jira')
         end
       end
     end
@@ -41,15 +41,16 @@ RSpec.describe 'User activates Jira', :js do
 
         visit_project_integration('Jira')
         fill_form
+        find('label', text: 'View Jira issues').click
         click_save_integration
       end
 
-      it 'does not show Jira links in sidebar menu' do
-        page.within('.nav-sidebar') do
-          expect(page).not_to have_link('Jira Issues', href: project_integrations_jira_issues_path(project))
-          expect(page).not_to have_link('Issue List', href: project_integrations_jira_issues_path(project), visible: false)
-          expect(page).not_to have_link('Open Jira', href: url, visible: false)
-          expect(page).to have_link('Jira', href: url)
+      it 'does not show Jira links in "Issues" sidebar menu' do
+        within_testid('super-sidebar') do
+          click_button 'Plan'
+          expect(page).not_to have_link('Jira issues')
+          expect(page).not_to have_link('Open Jira')
+          expect(page).to have_link(exact_text: 'Jira', href: url)
         end
       end
     end

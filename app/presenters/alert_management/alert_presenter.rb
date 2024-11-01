@@ -2,14 +2,15 @@
 
 module AlertManagement
   class AlertPresenter < Gitlab::View::Presenter::Delegated
-    include Gitlab::Utils::StrongMemoize
     include IncidentManagement::Settings
-    include ActionView::Helpers::UrlHelper
+
+    presents ::AlertManagement::Alert
+    delegator_override_with Gitlab::Utils::StrongMemoize # This module inclusion is expected. See https://gitlab.com/gitlab-org/gitlab/-/issues/352884.
 
     MARKDOWN_LINE_BREAK = "  \n"
     HORIZONTAL_LINE = "\n\n---\n\n"
 
-    delegate :metrics_dashboard_url, :runbook, to: :parsed_payload
+    delegate :runbook, to: :parsed_payload
 
     def initialize(alert, **attributes)
       super
@@ -30,6 +31,7 @@ module AlertManagement
       started_at&.strftime('%d %B %Y, %-l:%M%p (%Z)')
     end
 
+    delegator_override :details_url
     def details_url
       details_project_alert_management_url(project, alert.iid)
     end
@@ -42,35 +44,23 @@ module AlertManagement
       project.incident_management_setting&.create_issue?
     end
 
-    def show_performance_dashboard_link?
-      prometheus_alert.present?
-    end
-
     def incident_issues_link
       project_incidents_url(project)
     end
 
-    def performance_dashboard_link
-      if environment
-        metrics_project_environment_url(project, environment)
-      else
-        metrics_project_environments_url(project)
-      end
-    end
-
     def email_title
-      [environment&.name, query_title].compact.join(': ')
+      [environment&.name, title].compact.join(': ')
     end
 
     private
 
     attr_reader :alert, :project
+
     delegate :alert_markdown, :full_query, to: :parsed_payload
 
     def issue_summary_markdown
       <<~MARKDOWN.chomp
-        #{metadata_list}
-        #{metric_embed_for_alert}
+        #{metadata_list}\n
       MARKDOWN
     end
 
@@ -89,10 +79,6 @@ module AlertManagement
       metadata.join(MARKDOWN_LINE_BREAK)
     end
 
-    def metric_embed_for_alert
-      "\n[](#{metrics_dashboard_url})" if metrics_dashboard_url
-    end
-
     def list_item(key, value)
       "**#{key}:** #{value}".strip
     end
@@ -103,12 +89,6 @@ module AlertManagement
 
     def host_links
       hosts.join(' ')
-    end
-
-    def query_title
-      return title unless prometheus_alert
-
-      "#{prometheus_alert.title} #{prometheus_alert.computed_operator} #{prometheus_alert.threshold} for 5 minutes"
     end
   end
 end

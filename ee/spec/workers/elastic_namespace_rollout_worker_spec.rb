@@ -2,13 +2,15 @@
 
 require 'spec_helper'
 
-RSpec.describe ElasticNamespaceRolloutWorker do
+RSpec.describe ElasticNamespaceRolloutWorker, :saas, feature_category: :global_search do
   before do
     stub_const('ROLLOUT', described_class::ROLLOUT)
     stub_const('ROLLBACK', described_class::ROLLBACK)
+
+    ElasticsearchIndexedNamespace.delete_all # reset index
   end
 
-  Plan::PAID_HOSTED_PLANS.each do |plan|
+  Plan::PAID_HOSTED_PLANS.each do |plan| # rubocop:disable RSpec/UselessDynamicDefinition -- `plan` used in `let_it_be`
     plan_factory = "#{plan}_plan"
     let_it_be(plan_factory) { create(plan_factory) } # rubocop:disable Rails/SaveBang
   end

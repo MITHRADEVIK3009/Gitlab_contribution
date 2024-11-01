@@ -2,15 +2,19 @@
 
 require 'spec_helper'
 
-RSpec.describe 'User activates Asana' do
-  include_context 'project service activation'
+RSpec.describe 'User activates Asana', feature_category: :integrations do
+  include_context 'project integration activation'
 
-  it 'activates service', :js do
+  before do
+    stub_request(:get, Integrations::Asana::PERSONAL_ACCESS_TOKEN_TEST_URL)
+  end
+
+  it 'activates integration', :js do
     visit_project_integration('Asana')
     fill_in('API key', with: 'verySecret')
     fill_in('Restrict to branch', with: 'verySecret')
 
-    click_test_then_save_integration
+    click_test_then_save_integration(expect_test_to_fail: false)
 
     expect(page).to have_content('Asana settings saved and active.')
   end

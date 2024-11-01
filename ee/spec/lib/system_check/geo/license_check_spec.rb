@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe SystemCheck::Geo::LicenseCheck do
+RSpec.describe SystemCheck::Geo::LicenseCheck, feature_category: :geo_replication do
   describe '#check?' do
     using RSpec::Parameterized::TableSyntax
 
@@ -27,6 +27,19 @@ RSpec.describe SystemCheck::Geo::LicenseCheck do
       it 'checks the license' do
         expect(subject.check?).to eq(check_result)
         expect(described_class.check_pass).to eq(pass_message) if check_result
+      end
+    end
+
+    describe '#show_error' do
+      before do
+        allow(Gitlab::Geo).to receive(:license_allows?).and_return(false)
+      end
+
+      it 'returns the geo setup/database page' do
+        expect(subject).to receive(:try_fixing_it).with('Add a new license that includes the GitLab Geo feature')
+        expect(subject).to receive(:for_more_information).with('https://about.gitlab.com/solutions/geo/')
+
+        subject.show_error
       end
     end
   end

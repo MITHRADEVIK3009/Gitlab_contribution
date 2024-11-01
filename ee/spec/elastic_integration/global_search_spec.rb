@@ -2,13 +2,13 @@
 
 require 'spec_helper'
 
-RSpec.describe 'GlobalSearch', :elastic, :clean_gitlab_redis_shared_state do
+RSpec.describe 'GlobalSearch', :elastic_clean, :clean_gitlab_redis_shared_state, feature_category: :global_search do
   include AdminModeHelper
 
-  let(:features) { %i(issues merge_requests repository builds wiki snippets) }
+  let(:features) { %i[issues merge_requests repository builds wiki snippets] }
   let(:admin_with_admin_mode) { create :user, admin: true }
   let(:admin_without_admin_mode) { create :user, admin: true }
-  let(:auditor) {create :user, auditor: true }
+  let(:auditor) { create :user, auditor: true }
   let(:non_member) { create :user }
   let(:external_non_member) { create :user, external: true }
   let(:member) { create :user }
@@ -17,7 +17,7 @@ RSpec.describe 'GlobalSearch', :elastic, :clean_gitlab_redis_shared_state do
 
   before do
     stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
-    stub_const('POSSIBLE_FEATURES', %i(issues merge_requests wiki_blobs blobs commits).freeze)
+    stub_const('POSSIBLE_FEATURES', %i[issues merge_requests wiki_blobs blobs commits].freeze)
 
     project.add_developer(member)
     project.add_developer(external_member)
@@ -189,7 +189,7 @@ RSpec.describe 'GlobalSearch', :elastic, :clean_gitlab_redis_shared_state do
             POSSIBLE_FEATURES - [except].flatten.compact
           end
 
-    check_count = lambda do |feature, c|
+    check_count = ->(feature, c) do
       if arr.include?(feature)
         expect(c).to be > 0, "Search returned no #{feature} for #{user}"
       else

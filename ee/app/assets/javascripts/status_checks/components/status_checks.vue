@@ -1,9 +1,10 @@
 <script>
-import { GlTable } from '@gitlab/ui';
+import { GlLink, GlSprintf, GlTable, GlIcon } from '@gitlab/ui';
+// eslint-disable-next-line no-restricted-imports
 import { mapState } from 'vuex';
-import { DEFAULT_TH_CLASSES } from '~/lib/utils/constants';
-import { thWidthClass } from '~/lib/utils/table_utility';
+import { helpPagePath } from '~/helpers/help_page_helper';
 import { __, s__ } from '~/locale';
+import CrudComponent from '~/vue_shared/components/crud_component.vue';
 import { EMPTY_STATUS_CHECK } from '../constants';
 import Actions from './actions.vue';
 import Branch from './branch.vue';
@@ -12,8 +13,15 @@ import ModalDelete from './modal_delete.vue';
 import ModalUpdate from './modal_update.vue';
 
 export const i18n = {
+  title: s__('StatusCheck|Status checks'),
+  description: s__(
+    'StatusCheck|Check for a status response in merge requests. %{linkStart}Learn more%{linkEnd}.',
+  ),
   apiHeader: __('API'),
-  branchHeader: __('Target branch'),
+  branchHeader: __('Target branches'),
+  sharedSecretHeader: __('HMAC enabled'),
+  sharedSecret: __('Shared secret'),
+  actionsHeader: __('Actions'),
   emptyTableText: s__('StatusCheck|No status checks are defined yet.'),
   nameHeader: s__('StatusCheck|Service name'),
 };
@@ -22,6 +30,10 @@ export default {
   components: {
     Actions,
     Branch,
+    CrudComponent,
+    GlLink,
+    GlIcon,
+    GlSprintf,
     GlTable,
     ModalCreate,
     ModalDelete,
@@ -50,31 +62,51 @@ export default {
     {
       key: 'name',
       label: i18n.nameHeader,
-      thClass: thWidthClass(20),
+      thClass: 'gl-w-2/10',
     },
     {
       key: 'externalUrl',
       label: i18n.apiHeader,
-      thClass: thWidthClass(40),
+      thClass: 'gl-w-4/10',
     },
     {
       key: 'protectedBranches',
       label: i18n.branchHeader,
-      thClass: thWidthClass(20),
+      thClass: 'gl-w-2/10',
+    },
+    {
+      key: 'sharedSecret',
+      label: i18n.sharedSecretHeader,
+      thClass: 'gl-w-2/10',
     },
     {
       key: 'actions',
-      label: '',
-      thClass: DEFAULT_TH_CLASSES,
-      tdClass: 'gl-text-right',
+      label: i18n.actionsHeader,
+      thAlignRight: true,
+      tdClass: 'text-nowrap md:!gl-pl-0 md:!gl-pr-0',
     },
   ],
+  helpUrl: helpPagePath('/user/project/merge_requests/status_checks'),
   i18n,
 };
 </script>
 
 <template>
-  <div>
+  <crud-component :title="$options.i18n.title" icon="check-circle" :count="statusChecks.length">
+    <template #description>
+      <gl-sprintf :message="$options.i18n.description">
+        <template #link>
+          <gl-link class="gl-text-sm" :href="$options.helpUrl" target="_blank">{{
+            __('Learn more')
+          }}</gl-link>
+        </template>
+      </gl-sprintf>
+    </template>
+
+    <template #actions>
+      <modal-create />
+    </template>
+
     <gl-table
       :items="statusChecks"
       :fields="$options.fields"
@@ -87,7 +119,15 @@ export default {
       <template #cell(protectedBranches)="{ item }">
         <branch :branches="item.protectedBranches" />
       </template>
-      <template #cell(actions)="{ item }">
+      <template #cell(sharedSecret)="{ item: { hmac } }">
+        <gl-icon
+          v-if="hmac"
+          :aria-label="$options.i18n.sharedSecret"
+          name="check-circle-filled"
+          class="gl-text-green-700"
+        />
+      </template>
+      <template #cell(actions)="{ item = {} }">
         <actions
           :status-check="item"
           @open-delete-modal="openDeleteModal"
@@ -96,8 +136,7 @@ export default {
       </template>
     </gl-table>
 
-    <modal-create />
     <modal-delete ref="deleteModal" :status-check="statusCheckToDelete" />
     <modal-update ref="updateModal" :status-check="statusCheckToUpdate" />
-  </div>
+  </crud-component>
 </template>

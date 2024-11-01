@@ -1,71 +1,86 @@
-import { getByText as getByTextHelper } from '@testing-library/dom';
-import { mount, createWrapper } from '@vue/test-utils';
-import { createMockDirective, getBinding } from 'helpers/vue_mock_directive';
+import { mountExtended } from 'helpers/vue_test_utils_helper';
 import MemberSource from '~/members/components/table/member_source.vue';
+import PrivateIcon from '~/members/components/icons/private_icon.vue';
+import { directMember, inheritedMember, sharedMember, privateGroup } from '../../mock_data';
 
 describe('MemberSource', () => {
   let wrapper;
 
   const createComponent = (propsData) => {
-    wrapper = mount(MemberSource, {
+    wrapper = mountExtended(MemberSource, {
       propsData: {
-        memberSource: {
-          id: 102,
-          fullName: 'Foo bar',
-          webUrl: 'https://gitlab.com/groups/foo-bar',
-        },
+        member: directMember,
         ...propsData,
-      },
-      directives: {
-        GlTooltip: createMockDirective(),
       },
     });
   };
 
-  const getByText = (text, options) =>
-    createWrapper(getByTextHelper(wrapper.element, text, options));
+  describe('when source is private', () => {
+    beforeEach(() => {
+      createComponent({
+        member: privateGroup,
+      });
+    });
 
-  const getTooltipDirective = (elementWrapper) => getBinding(elementWrapper.element, 'gl-tooltip');
-
-  afterEach(() => {
-    wrapper.destroy();
+    it('displays private with icon', () => {
+      expect(wrapper.findByText('Private').exists()).toBe(true);
+      expect(wrapper.findComponent(PrivateIcon).exists()).toBe(true);
+    });
   });
 
   describe('direct member', () => {
-    it('displays "Direct member"', () => {
-      createComponent({
-        isDirectMember: true,
-      });
+    describe('when created by is available', () => {
+      it('displays "Direct member by <user name>"', () => {
+        createComponent();
 
-      expect(getByText('Direct member').exists()).toBe(true);
+        expect(wrapper.text()).toBe(`Direct member by ${directMember.createdBy.name}`);
+        expect(
+          wrapper.findByRole('link', { name: directMember.createdBy.name }).attributes('href'),
+        ).toBe(directMember.createdBy.webUrl);
+      });
+    });
+
+    describe('when created by is not available', () => {
+      it('displays "Direct member"', () => {
+        createComponent({
+          member: {
+            ...directMember,
+            createdBy: undefined,
+          },
+        });
+
+        expect(wrapper.text()).toBe('Direct member');
+      });
     });
   });
 
   describe('inherited member', () => {
-    let sourceGroupLink;
-
     beforeEach(() => {
       createComponent({
-        isDirectMember: false,
+        member: inheritedMember,
       });
-
-      sourceGroupLink = getByText('Foo bar');
     });
 
-    it('displays a link to source group', () => {
+    it('displays "Inherited from <group name>"', () => {
+      expect(wrapper.text()).toBe(`Inherited from ${inheritedMember.source.fullName}`);
+      expect(
+        wrapper.findByRole('link', { name: inheritedMember.source.fullName }).attributes('href'),
+      ).toBe(inheritedMember.source.webUrl);
+    });
+  });
+
+  describe('shared member', () => {
+    beforeEach(() => {
       createComponent({
-        isDirectMember: false,
+        member: sharedMember,
       });
-
-      expect(sourceGroupLink.exists()).toBe(true);
-      expect(sourceGroupLink.attributes('href')).toBe('https://gitlab.com/groups/foo-bar');
     });
 
-    it('displays tooltip with "Inherited"', () => {
-      const tooltipDirective = getTooltipDirective(sourceGroupLink);
-
-      expect(tooltipDirective).not.toBeUndefined();
-      expect(sourceGroupLink.attributes('title')).toBe('Inherited');
+    it('displays "Invited group <group name>"', () => {
+      expect(wrapper.text()).toBe(`Invited group ${sharedMember.source.fullName}`);
+      expect(
+        wrapper.findByRole('link', { name: sharedMember.source.fullName }).attributes('href'),
+      ).toBe(sharedMember.source.webUrl);
     });
   });
 });

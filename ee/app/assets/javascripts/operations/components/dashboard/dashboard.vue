@@ -1,3 +1,4 @@
+<!-- eslint-disable vue/multi-word-component-names -->
 <script>
 import {
   GlDashboardSkeleton,
@@ -6,20 +7,39 @@ import {
   GlLink,
   GlModal,
   GlModalDirective,
+  GlSprintf,
 } from '@gitlab/ui';
 import VueDraggable from 'vuedraggable';
+// eslint-disable-next-line no-restricted-imports
 import { mapState, mapActions } from 'vuex';
+import { s__ } from '~/locale';
 import ProjectSelector from '~/vue_shared/components/project_selector/project_selector.vue';
+import PageHeading from '~/vue_shared/components/page_heading.vue';
 import DashboardProject from './project.vue';
 
 export default {
+  title: s__('OperationsDashboard|Operations Dashboard'),
+  informationText: s__(
+    'OperationsDashboard|The Operations and Environments dashboards share the same list of projects. When you add or remove a project from one, GitLab adds or removes the project from the other. %{linkStart}More information%{linkEnd}',
+  ),
+  moreInformationButton: s__('OperationsDashboard|More information'),
+  addProjectsSubmitButton: s__('OperationsDashboard|Add projects'),
+  addProjectsCancelButton: s__('OperationsDashboard|Cancel'),
+  addProjectsModalHeader: s__('OperationsDashboard|Add projects'),
+  dashboardHeader: s__('OperationsDashboard|Operations Dashboard'),
+  emptyStateTitle: s__(`OperationsDashboard|Add a project to the dashboard`),
+  emptyStateDescription: s__(
+    `OperationsDashboard|The operations dashboard provides a summary of each project's operational health, including pipeline and alert statuses.`,
+  ),
   components: {
+    PageHeading,
     DashboardProject,
     GlDashboardSkeleton,
     GlButton,
     GlEmptyState,
     GlLink,
     GlModal,
+    GlSprintf,
     ProjectSelector,
     VueDraggable,
   },
@@ -43,6 +63,10 @@ export default {
       type: String,
       required: true,
     },
+    operationsDashboardHelpPath: {
+      type: String,
+      required: true,
+    },
   },
   modalId: 'add-projects-modal',
   computed: {
@@ -62,11 +86,28 @@ export default {
         this.setProjects(projects);
       },
     },
+    showDashboard() {
+      return this.projects.length || this.isLoadingProjects;
+    },
     isSearchingProjects() {
       return this.searchCount > 0;
     },
     okDisabled() {
       return Object.keys(this.selectedProjects).length === 0;
+    },
+    modalActionPrimary() {
+      return {
+        text: this.$options.addProjectsSubmitButton,
+        attributes: {
+          disabled: this.okDisabled,
+          variant: 'confirm',
+        },
+      };
+    },
+    modalActionCancel() {
+      return {
+        text: this.$options.addProjectsCancelButton,
+      };
     },
   },
   created() {
@@ -110,15 +151,75 @@ export default {
 
 <template>
   <div class="operations-dashboard">
+    <template v-if="showDashboard">
+      <page-heading :heading="$options.title">
+        <template #description>
+          <gl-sprintf :message="$options.informationText">
+            <template #link="{ content }">
+              <gl-link :href="operationsDashboardHelpPath" target="_blank">
+                {{ content }}
+              </gl-link>
+            </template>
+          </gl-sprintf>
+        </template>
+        <template #actions>
+          <gl-button
+            v-if="projects.length"
+            v-gl-modal="$options.modalId"
+            variant="confirm"
+            category="primary"
+            data-testid="add-projects-button"
+          >
+            {{ $options.addProjectsSubmitButton }}
+          </gl-button>
+        </template>
+      </page-heading>
+
+      <vue-draggable
+        v-if="projects.length"
+        v-model="projects"
+        group="dashboard-projects"
+        class="gl-grid gl-items-start gl-gap-5 md:gl-grid-cols-3"
+      >
+        <dashboard-project v-for="project in projects" :key="project.id" :project="project" />
+      </vue-draggable>
+
+      <gl-dashboard-skeleton v-else-if="isLoadingProjects" />
+    </template>
+
+    <gl-empty-state
+      v-else
+      :title="$options.emptyStateTitle"
+      :description="$options.emptyStateDescription"
+      :svg-path="emptyDashboardSvgPath"
+    >
+      <template #actions>
+        <gl-button
+          v-gl-modal="$options.modalId"
+          variant="confirm"
+          data-testid="add-projects-button"
+          class="gl-mx-2 gl-mb-3"
+        >
+          {{ $options.addProjectsSubmitButton }}
+        </gl-button>
+        <gl-button
+          :href="emptyDashboardHelpPath"
+          data-testid="documentation-link"
+          class="gl-mx-2 gl-mb-3"
+        >
+          {{ $options.moreInformationButton }}
+        </gl-button>
+      </template>
+    </gl-empty-state>
+
     <gl-modal
       :modal-id="$options.modalId"
-      :title="s__('OperationsDashboard|Add projects')"
-      :ok-title="s__('OperationsDashboard|Add projects')"
-      :ok-disabled="okDisabled"
-      ok-variant="success"
-      data-qa-selector="add_projects_modal"
-      @cancel="onCancel"
-      @ok="onOk"
+      :title="$options.addProjectsModalHeader"
+      :action-primary="modalActionPrimary"
+      :action-cancel="modalActionCancel"
+      data-testid="add-projects-modal"
+      @canceled="onCancel"
+      @primary="onOk"
     >
       <project-selector
         ref="projectSelector"
@@ -134,63 +235,5 @@ export default {
         @bottomReached="fetchNextPage"
       />
     </gl-modal>
-
-    <div class="page-title-holder flex-fill d-flex align-items-center">
-      <h1 class="js-dashboard-title page-title text-nowrap flex-fill">
-        {{ s__('OperationsDashboard|Operations Dashboard') }}
-      </h1>
-      <gl-button
-        v-if="projects.length"
-        v-gl-modal="$options.modalId"
-        variant="success"
-        category="primary"
-        data-testid="add-projects-button"
-        data-qa-selector="add_projects_button"
-      >
-        {{ s__('OperationsDashboard|Add projects') }}
-      </gl-button>
-    </div>
-    <div class="gl-mt-3">
-      <vue-draggable
-        v-if="projects.length"
-        v-model="projects"
-        group="dashboard-projects"
-        class="row gl-mt-3 dashboard-cards"
-      >
-        <div v-for="project in projects" :key="project.id" class="col-12 col-md-6 col-xl-4 px-2">
-          <dashboard-project :project="project" />
-        </div>
-      </vue-draggable>
-
-      <gl-dashboard-skeleton v-else-if="isLoadingProjects" />
-
-      <gl-empty-state
-        v-else
-        :title="s__(`OperationsDashboard|Add a project to the dashboard`)"
-        :svg-path="emptyDashboardSvgPath"
-      >
-        <template #description>
-          {{
-            s__(
-              `OperationsDashboard|The operations dashboard provides a summary of each project's operational health, including pipeline and alert statuses.`,
-            )
-          }}
-          <gl-link :href="emptyDashboardHelpPath" data-testid="documentation-link">{{
-            s__('OperationsDashboard|More information')
-          }}</gl-link
-          >.
-        </template>
-        <template #actions>
-          <gl-button
-            v-gl-modal="$options.modalId"
-            variant="success"
-            data-testid="add-projects-button"
-            data-qa-selector="add_projects_button"
-          >
-            {{ s__('OperationsDashboard|Add projects') }}
-          </gl-button>
-        </template>
-      </gl-empty-state>
-    </div>
   </div>
 </template>

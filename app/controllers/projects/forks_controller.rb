@@ -9,24 +9,23 @@ class Projects::ForksController < Projects::ApplicationController
   # Authorize
   before_action :disable_query_limiting, only: [:create]
   before_action :require_non_empty_project
-  before_action :authorize_download_code!
+  before_action :authorize_read_code!
   before_action :authenticate_user!, only: [:new, :create]
-  before_action :authorize_fork_project!, only: [:new, :create]
+  before_action :authorize_fork_project!, except: [:index]
   before_action :authorize_fork_namespace!, only: [:create]
 
   feature_category :source_code_management
-
-  before_action do
-    push_frontend_feature_flag(:fork_project_form, @project, default_enabled: :yaml)
-  end
+  urgency :low, [:index]
 
   def index
+    @sort = forks_params[:sort]
+
     @total_forks_count    = project.forks.size
     @public_forks_count   = project.forks.public_only.size
     @private_forks_count  = @total_forks_count - project.forks.public_and_internal_only.size
     @internal_forks_count = @total_forks_count - @public_forks_count - @private_forks_count
 
-    @forks = load_forks.page(params[:page])
+    @forks = load_forks.page(forks_params[:page])
 
     prepare_projects_for_rendering(@forks)
 
@@ -51,9 +50,7 @@ class Projects::ForksController < Projects::ApplicationController
       format.json do
         namespaces = load_namespaces_with_associations - [project.namespace]
 
-        namespaces = [current_user.namespace] + namespaces if
-          Feature.enabled?(:fork_project_form, project, default_enabled: :yaml) &&
-          can_fork_to?(current_user.namespace)
+        namespaces = [current_user.namespace] + namespaces if can_fork_to?(current_user.namespace)
 
         render json: {
           namespaces: ForkNamespaceSerializer.new.represent(
@@ -68,14 +65,17 @@ class Projects::ForksController < Projects::ApplicationController
     end
   end
 
-  # rubocop: disable CodeReuse/ActiveRecord
   def create
-    @forked_project = fork_namespace.projects.find_by(path: project.path)
+    @forked_project = fork_namespace.projects.find_by(path: project.path) # rubocop: disable CodeReuse/ActiveRecord
     @forked_project = nil unless @forked_project && @forked_project.forked_from_project == project
 
-    @forked_project ||= fork_service.execute
+    unless @forked_project
+      @fork_response = fork_service.execute
 
-    if !@forked_project.saved? || !@forked_project.forked?
+      @forked_project ||= @fork_response[:project] if @fork_response.success?
+    end
+
+    if defined?(@fork_response) && @fork_response.error?
       render :error
     elsif @forked_project.import_in_progress?
       redirect_to project_import_path(@forked_project, continue: continue_params)
@@ -95,11 +95,13 @@ class Projects::ForksController < Projects::ApplicationController
   def load_forks
     forks = ForkProjectsFinder.new(
       project,
-      params: params.merge(search: params[:filter_projects]),
+      params: forks_params.merge(search: forks_params[:filter_projects]),
       current_user: current_user
     ).execute
 
-    forks.includes(:route, :creator, :group, namespace: [:route, :owner])
+    # rubocop: disable CodeReuse/ActiveRecord
+    forks.includes(:route, :creator, :group, :topics, namespace: [:route, :owner])
+    # rubocop: enable CodeReuse/ActiveRecord
   end
 
   def fork_service
@@ -112,6 +114,10 @@ class Projects::ForksController < Projects::ApplicationController
     strong_memoize(:fork_namespace) do
       Namespace.find(params[:namespace_key]) if params[:namespace_key].present?
     end
+  end
+
+  def forks_params
+    params.permit(:filter_projects, :sort, :page)
   end
 
   def fork_params
@@ -129,15 +135,21 @@ class Projects::ForksController < Projects::ApplicationController
   end
 
   def load_namespaces_with_associations
+    # rubocop: disable CodeReuse/ActiveRecord
     @load_namespaces_with_associations ||= fork_service.valid_fork_targets(only_groups: true).preload(:route)
+    # rubocop: enable CodeReuse/ActiveRecord
   end
 
   def memberships_hash
+    # rubocop: disable CodeReuse/ActiveRecord
     current_user.members.where(source: load_namespaces_with_associations).index_by(&:source_id)
+    # rubocop: enable CodeReuse/ActiveRecord
   end
 
   def forked_projects_by_namespace(namespaces)
+    # rubocop: disable CodeReuse/ActiveRecord
     project.forks.where(namespace: namespaces).includes(:namespace).index_by(&:namespace_id)
+    # rubocop: enable CodeReuse/ActiveRecord
   end
 end
 

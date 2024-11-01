@@ -1,12 +1,19 @@
 ---
-stage: Create
-group: Ecosystem
-info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/engineering/ux/technical-writing/#assignments
+stage: Foundations
+group: Import and Integrate
+info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
 ---
 
-# Set up a development environment **(FREE)**
+# GitLab for Jira Cloud app development
 
-The following are required to install and test the app:
+Developers have two options for how set up a development environment for the GitLab for Jira Cloud app:
+
+1. A full environment [with Jira](#set-up-with-jira). Use this when you need to test interactions with Jira.
+1. A local environment [without Jira](#setup-without-jira). You can use this quicker setup if you do not require Jira, for example when testing the GitLab frontend.
+
+## Set up with Jira
+
+The following are required to install the app:
 
 - A Jira Cloud instance. Atlassian provides [free instances for development and testing](https://developer.atlassian.com/platform/marketplace/getting-started/#free-developer-instances-to-build-and-test-your-app).
 - A GitLab instance available over the internet. For the app to work, Jira Cloud should
@@ -14,34 +21,41 @@ The following are required to install and test the app:
   recommend using Gitpod or a similar cloud development environment. For more
   information on using Gitpod with GDK, see the:
 
-  - [GDK in Gitpod](https://www.loom.com/share/9c9711d4876a40869b9294eecb24c54d)
-    video.
   - [GDK with Gitpod](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/doc/howto/gitpod.md)
     documentation.
+  - [GDK in Gitpod](https://www.loom.com/share/9c9711d4876a40869b9294eecb24c54d)
+    video.
 
-  You **must not** use tunneling tools such as
-  <!-- vale gitlab.Spelling = NO --> Serveo <!-- vale gitlab.Spelling = YES -->
-  or `ngrok`. These are
-  security risks, and must not be run on developer laptops.
+  <!-- vale gitlab_base.Spelling = NO -->
+
+  GitLab team members **must not** use tunneling tools such as Serveo or `ngrok`. These are
+  security risks, and must not be run on GitLab developer laptops.
+
+  <!-- vale gitlab_base.Spelling = YES -->
 
   Jira requires all connections to the app host to be over SSL. If you set up
   your own environment, remember to enable SSL and an appropriate certificate.
 
-## Install the app in Jira
+### Setting up GitPod
+
+If you are using [Gitpod](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/doc/howto/gitpod.md)
+you must [make port `3000` public](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/doc/howto/gitpod.md#make-the-rails-web-server-publicly-accessible).
+
+### Install the app in Jira
 
 To install the app in Jira:
 
 1. Enable Jira development mode to install apps that are not from the Atlassian
    Marketplace:
 
-   1. In Jira, navigate to **Jira settings > Apps > Manage apps**.
-   1. Scroll to the bottom of the **Manage apps** page and click **Settings**.
-   1. Select **Enable development mode** and click **Apply**.
+   1. In Jira, go to **Jira settings > Apps > Manage apps**.
+   1. Scroll to the bottom of the **Manage apps** page and select **Settings**.
+   1. Select **Enable development mode** and select **Apply**.
 
 1. Install the app:
 
-   1. In Jira, navigate to **Jira settings > Apps > Manage apps**.
-   1. Click **Upload app**.
+   1. In Jira, go to **Jira settings > Apps > Manage apps**.
+   1. Select **Upload app**.
    1. In the **From this URL** field, provide a link to the app descriptor. The host and port must point to your GitLab instance.
 
       For example:
@@ -50,43 +64,80 @@ To install the app in Jira:
       https://xxxx.gitpod.io/-/jira_connect/app_descriptor.json
       ```
 
-   1. Click **Upload**.
+   1. Select **Upload**.
 
-   If the install was successful, you should see the **GitLab for Jira** app under **Manage apps**.
-   You can also click **Getting Started** to open the configuration page rendered from your GitLab instance.
+   If the install was successful, you should see the **GitLab for Jira Cloud** app under **Manage apps**.
+   You can also select **Getting Started** to open the configuration page rendered from your GitLab instance.
 
    _Note that any changes to the app descriptor requires you to uninstall then reinstall the app._
+1. If the _Installed and ready to go!_ dialog opens asking you to **Get started**, do not get started yet
+   and instead select **Close**.
+1. You must now [set up the OAuth authentication flow](#set-up-the-gitlab-oauth-authentication-flow).
+
+### Set up the GitLab OAuth authentication flow
+
+GitLab for Jira users authenticate with GitLab using GitLab OAuth.
+
+Ensure you have [installed the app in Jira](#install-the-app-in-jira) first before doing these steps,
+otherwise the app installation in Jira fails.
+
+The following steps describe setting up an environment to test the GitLab OAuth flow:
+
+1. Start a [Gitpod session](#setting-up-gitpod).
+1. On your GitLab instance, go to **Admin > Applications**.
+1. Create a new application with the following settings:
+   - Name: `GitLab for Jira`
+   - Redirect URI: `YOUR_GITPOD_INSTANCE/-/jira_connect/oauth_callbacks`
+   - Trusted: **No**
+   - Confidential: **No**
+   - Scopes: `api`
+1. Copy the **Application ID** value.
+1. Go to **Admin > Settings > General**.
+1. Expand **GitLab for Jira App**.
+1. Paste the **Application ID** value into **Jira Connect Application ID**.
+1. In **Jira Connect Proxy URL**, enter `YOUR_GITPOD_INSTANCE` (for example, `https://xxxx.gitpod.io`).
+1. Enable public key storage: **Leave unchecked**.
+1. Select **Save changes**.
+
+### Set up the app in Jira
+
+Ensure you have [set up OAuth first](#set-up-the-gitlab-oauth-authentication-flow) first before doing these steps,
+otherwise these steps fail.
+
+1. In Jira, go to **Jira settings > Apps > Manage apps**.
+1. Scroll to **User-installed apps**, find your GitLab for Jira Cloud app and expand it.
+1. Select **Get started**.
+
+You should be able to authenticate with your GitLab instance and begin linking groups.
 
 ### Troubleshooting
 
-If the app install failed, you might need to delete `jira_connect_installations` from your database.
+#### App installation fails
+
+If the app installation fails, you might need to delete `jira_connect_installations` from your database.
 
 1. Open the [database console](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/doc/howto/postgresql.md#access-postgresql).
 1. Run `TRUNCATE TABLE jira_connect_installations CASCADE;`.
 
-## Add a namespace
+### Not authorized to access the file
 
-To add a [namespace](../../user/group/index.md#namespaces) to Jira:
+If you use Gitpod and you get an error about Jira not being able to access the descriptor file, you will need to [make GitPod port public](#setting-up-gitpod).
 
-1. Make sure you are logged in on your GitLab development instance.
-1. On the GitLab app page in Jira, click **Get started**.
-1. Open your browser's developer tools and navigate to the **Network** tab.
-1. Try to add the namespace in Jira.
-1. If the request fails with 401 "not authorized", copy the request as a cURL command
-   and paste it in your terminal.
+## Setup without Jira
 
-   ![Example Vulnerability](img/copy_curl.png)
+If you do not require Jira to test with, you can use the [Jira connect test tool](https://gitlab.com/gitlab-org/foundations/import-and-integrate/jira-connect-test-tool) and your local GDK.
 
-1. Go to your development instance (usually at: <http://localhost:3000>), open developer
-   tools, navigate to the Network tab and reload the page.
-1. Copy all cookies from the first request.
+1. Clone the [**Jira-connect-test-tool**](https://gitlab.com/gitlab-org/foundations/import-and-integrate/jira-connect-test-tool) `git clone git@gitlab.com:gitlab-org/manage/integrations/jira-connect-test-tool.git`.
+1. Start the app `bundle exec rackup`. (The app requires your GDK GitLab to be available on `http://127.0.0.1:3000`.).
+1. Open `config/gitlab.yml` and uncomment the `jira_connect` config.
+1. If running GDK on a domain other than `localhost`, you must add the domain to `additional_iframe_ancestors`. For example:
 
-   ![Example Vulnerability](img/copy_cookies.png)
+   ```yaml
+   additional_iframe_ancestors: ['localhost:*', '127.0.0.1:*', 'gdk.test:*']
+   ```
 
-1. Append the cookies to the cURL command in your terminal:
-   `--cookies "<cookies from the request>"`.
-1. Submit the cURL request.
-1. If the response is `{"success":true}`, the namespace was added.
-1. Append the cookies to the cURL command in your terminal `--cookies "PASTE COOKIES HERE"`.
-1. Submit the cURL request.
-1. If the response is `{"success":true}` the namespace was added.
+1. Restart GDK.
+1. Go to `http://127.0.0.1:3000/-/user_settings/personal_access_tokens`.
+1. Create a new token with the `api` scope and copy the token.
+1. Go to `http://localhost:9292`.
+1. Paste the token and select **Install GitLab.com Jira Cloud app**.

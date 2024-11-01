@@ -15,8 +15,8 @@ RSpec.describe Gitlab::GitAccessWiki do
 
   let(:access) do
     described_class.new(user, wiki, 'web',
-                        authentication_abilities: authentication_abilities,
-                        redirected_path: redirected_path)
+      authentication_abilities: authentication_abilities,
+      redirected_path: redirected_path)
   end
 
   before do
@@ -40,7 +40,7 @@ RSpec.describe Gitlab::GitAccessWiki do
 
         context 'when in a read-only GitLab instance' do
           before do
-            allow(Gitlab::Database).to receive(:read_only?) { true }
+            allow(Gitlab::Database).to receive(:read_only?).and_return(true)
           end
 
           it 'does not give access to upload wiki code' do
@@ -153,10 +153,10 @@ RSpec.describe Gitlab::GitAccessWiki do
 
     before do
       create(:protected_branch, name: 'feature', project: project)
-      allow(Gitlab::Database).to receive(:read_only?) { true }
+      allow(Gitlab::Database).to receive(:read_only?).and_return(true)
     end
 
-    let(:primary_repo_url) { geo_primary_http_url_to_repo(project.wiki) }
+    let(:primary_repo_url) { geo_primary_http_internal_url_to_repo(project.wiki) }
     let(:primary_repo_ssh_url) { geo_primary_ssh_url_to_repo(project.wiki) }
 
     it_behaves_like 'git access for a read-only GitLab instance'

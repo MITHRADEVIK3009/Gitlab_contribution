@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Groups::Analytics::TasksByTypeController do
+RSpec.describe Groups::Analytics::TasksByTypeController, feature_category: :team_planning do
   let_it_be(:user) { create(:user) }
 
   let(:group) { create(:group) }
@@ -10,7 +10,7 @@ RSpec.describe Groups::Analytics::TasksByTypeController do
   let!(:issue) { create(:labeled_issue, created_at: 5.days.ago, project: create(:project, group: group), labels: [label]) }
 
   before do
-    stub_licensed_features(type_of_work_analytics: true)
+    stub_licensed_features(type_of_work_analytics: true, cycle_analytics_for_groups: true)
 
     group.add_reporter(user)
     sign_in(user)
@@ -76,7 +76,7 @@ RSpec.describe Groups::Analytics::TasksByTypeController do
   end
 
   describe 'GET #show' do
-    let(:params) { { group_id: group, label_ids: [label.id], created_after: 10.days.ago, subject: 'Issue' } }
+    let(:params) { { group_id: group, label_names: [label.name], created_after: 10.days.ago, subject: 'Issue' } }
 
     subject { get :show, params: params }
 
@@ -97,9 +97,9 @@ RSpec.describe Groups::Analytics::TasksByTypeController do
       end
     end
 
-    context 'when `label_id` is missing' do
+    context 'when `label_names` are missing' do
       before do
-        params.delete(:label_ids)
+        params.delete(:label_names)
       end
 
       it_behaves_like 'expects unprocessable_entity response'

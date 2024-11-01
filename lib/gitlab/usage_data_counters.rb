@@ -3,19 +3,9 @@
 module Gitlab
   module UsageDataCounters
     COUNTERS = [
-      PackageEventCounter,
-      WikiPageCounter,
+      DiffsCounter,
       WebIdeCounter,
-      NoteCounter,
-      SnippetCounter,
-      SearchCounter,
-      CycleAnalyticsCounter,
-      ProductivityAnalyticsCounter,
-      SourceCodeCounter,
-      MergeRequestCounter,
-      DesignsCounter,
-      KubernetesAgentCounter,
-      StaticSiteEditorCounter
+      MergeRequestWidgetExtensionCounter
     ].freeze
 
     UsageDataCounterError = Class.new(StandardError)
@@ -23,7 +13,7 @@ module Gitlab
 
     class << self
       def counters
-        self::COUNTERS
+        COUNTERS
       end
 
       def count(event_name)
@@ -38,3 +28,5 @@ module Gitlab
     end
   end
 end
+
+Gitlab::UsageDataCounters.prepend_mod_with('Gitlab::UsageDataCounters')

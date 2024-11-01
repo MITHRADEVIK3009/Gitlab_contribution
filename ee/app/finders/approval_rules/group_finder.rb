@@ -3,6 +3,8 @@
 # For caching group related queries relative to current_user
 module ApprovalRules
   class GroupFinder
+    include Gitlab::Utils::StrongMemoize
+
     attr_reader :rule, :current_user
 
     def initialize(rule, user)
@@ -11,12 +13,14 @@ module ApprovalRules
     end
 
     def visible_groups
-      @visible_groups ||= groups.public_or_visible_to_user(current_user)
+      strong_memoize(:visible_groups) do
+        groups.accessible_to_user(current_user)
+      end
     end
 
     # rubocop: disable CodeReuse/ActiveRecord
     def hidden_groups
-      @hidden_groups ||= groups.where.not(id: visible_groups.map(&:id))
+      @hidden_groups ||= groups.where.not(id: (visible_groups + project_groups).map(&:id).uniq)
     end
 
     def contains_hidden_groups?
@@ -26,10 +30,20 @@ module ApprovalRules
 
     private
 
-    def groups
-      return Group.none if rule.any_approver?
+    def project_groups
+      return Group.none unless rule.respond_to?(:project)
 
-      rule.groups
+      project = rule.project
+      return Group.none unless Feature.enabled?(:show_private_groups_as_approvers,
+        project) && current_user&.can?(:read_project, project)
+
+      project.invited_groups
+    end
+
+    def groups
+      strong_memoize(:groups) do
+        rule.any_approver? ? Group.none : rule.groups
+      end
     end
   end
 end

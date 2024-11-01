@@ -1,77 +1,41 @@
 ---
-stage: Manage
+stage: Govern
 group: Compliance
-info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/engineering/ux/technical-writing/#assignments
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
 # Events API
 
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** GitLab.com, Self-managed, GitLab Dedicated
+
 ## Filter parameters
 
-### Action Types
+### Actions
 
-Available types for the `action` parameter, and the resources that might be affected:
+See [User contribution events](../user/profile/contributions_calendar.md#user-contribution-events) for available types for the `action` parameter.
+These options are in lowercase.
 
-- `approved`
-  - Merge request
-- `closed`
-  - Epic
-  - Issue
-  - Merge request
-  - Milestone
-- `commented` on any `Noteable` record.
-  - Alert
-  - Commit
-  - Design
-  - Issue
-  - Merge request
-  - Snippet
-- `created`
-  - Design
-  - Epic
-  - Issue
-  - Merge request
-  - Milestone
-  - Project
-  - Wiki page
-- `destroyed`
-  - Design
-  - Milestone
-  - Wiki page
-- `expired`
-  - Project membership
-- `joined`
-  - Project membership
-- `left`
-  - Project membership
-- `merged`
-  - Merge request
-- `pushed` commits to (or deleted commits from) a repository, individually or in bulk.
-  - Project
-- `reopened`
-  - Epic
-  - Issue
-  - Merge request
-  - Milestone
-- `updated`
-  - Design
-  - Wiki page
+### Target types
 
-Note that these options are in lower case.
-
-### Target Types
+> - Support for epics [introduced](https://gitlab.com/groups/gitlab-org/-/epics/13056) in GitLab 17.3. Your administrator must have [enabled the new look for epics](../user/group/epics/epic_work_items.md).
 
 Available target types for the `target_type` parameter are:
 
-- `issue`
-- `milestone`
-- `merge_request`
-- `note`
-- `project`
-- `snippet`
-- `user`
+- `epic`. Your administrator must have [enabled the new look for epics](../user/group/epics/epic_work_items.md).
+- `issue`.
+- `milestone`.
+- `merge_request`.
+- `note` - Some notes on merge requests may be of the type `DiscussionNote`, instead of `Note`.
+  `DiscussionNote` items are [not available using the API](discussions.md#understand-note-types-in-the-api).
+- `project`.
+- `snippet`.
+- `user`.
 
-Note that these options are in lower case.
+These options are in lowercase.
+Some epic features like child items, linked items, start dates, due dates, and health statuses are not available using the API.
+Some discussions on merge requests may be of type `DiscussionNote`. These are not available using the API.
 
 ### Date formatting
 
@@ -83,15 +47,12 @@ YYYY-MM-DD
 
 ### Event Time Period Limit
 
-GitLab removes events older than 2 years from the events table for performance reasons.
+GitLab removes events older than 3 years from the events table for performance reasons.
 
 ## List currently authenticated user's events
 
->**Notes:**
-> This endpoint was introduced in GitLab 9.3.
-> `read_user` access was introduced in GitLab 11.3.
-
 Get a list of events for the authenticated user. Scope `read_user` or `api` is required.
+Events associated with epics are not available using the API.
 
 ```plaintext
 GET /events
@@ -99,14 +60,14 @@ GET /events
 
 Parameters:
 
-| Attribute | Type | Required | Description |
-| --------- | ---- | -------- | ----------- |
-| `action` | string | no | Include only events of a particular [action type](#action-types) |
-| `target_type` | string | no | Include only events of a particular [target type](#target-types) |
-| `before` | date | no |  Include only events created before a particular date. [View how to format dates](#date-formatting). |
-| `after` | date | no |  Include only events created after a particular date. [View how to format dates](#date-formatting).  |
-| `scope` | string | no | Include all events across a user's projects. |
-| `sort` | string | no | Sort events in `asc` or `desc` order by `created_at`. Default is `desc`. |
+| Attribute     | Type   | Required | Description                                                                                         |
+|---------------|--------|----------|-----------------------------------------------------------------------------------------------------|
+| `action`      | string | no       | Include only events of a particular [action type](#actions)                                         |
+| `target_type` | string | no       | Include only events of a particular [target type](#target-types)                                    |
+| `before`      | date   | no       | Include only events created before a particular date. [View how to format dates](#date-formatting). |
+| `after`       | date   | no       | Include only events created after a particular date. [View how to format dates](#date-formatting).  |
+| `scope`       | string | no       | Include all events across a user's projects.                                                        |
+| `sort`        | string | no       | Sort events in `asc` or `desc` order by `created_at`. Default is `desc`.                            |
 
 Example request:
 
@@ -124,6 +85,7 @@ Example response:
     "project_id":1,
     "action_name":"opened",
     "target_id":160,
+    "target_iid":53,
     "target_type":"Issue",
     "author_id":25,
     "target_title":"Qui natus eos odio tempore et quaerat consequuntur ducimus cupiditate quis.",
@@ -136,7 +98,9 @@ Example response:
       "avatar_url":"http://www.gravatar.com/avatar/97d6d9441ff85fdc730e02a6068d267b?s=80\u0026d=identicon",
       "web_url":"https://gitlab.example.com/user3"
     },
-    "author_username":"user3"
+    "author_username":"user3",
+    "imported":false,
+    "imported_from": "none"
   },
   {
     "id": 2,
@@ -144,6 +108,7 @@ Example response:
     "project_id":1,
     "action_name":"opened",
     "target_id":159,
+    "target_iid":14,
     "target_type":"Issue",
     "author_id":21,
     "target_title":"Nostrum enim non et sed optio illo deleniti non.",
@@ -156,18 +121,17 @@ Example response:
       "avatar_url":"http://www.gravatar.com/avatar/80fb888c9a48b9a3f87477214acaa63f?s=80\u0026d=identicon",
       "web_url":"https://gitlab.example.com/ted"
     },
-    "author_username":"ted"
+    "author_username":"ted",
+    "imported":false,
+    "imported_from": "none"
   }
 ]
 ```
 
 ### Get user contribution events
 
->**Notes:**
-> Documentation was formerly located in the [Users API pages](users.md).
-> `read_user` access was introduced in GitLab 11.3.
-
 Get the contribution events for the specified user, sorted from newest to oldest. Scope `read_user` or `api` is required.
+Events associated with epics are not available using API.
 
 ```plaintext
 GET /users/:id/events
@@ -175,16 +139,16 @@ GET /users/:id/events
 
 Parameters:
 
-| Attribute | Type | Required | Description |
-| --------- | ---- | -------- | ----------- |
-| `id` | integer | yes | The ID or Username of the user |
-| `action` | string | no | Include only events of a particular [action type](#action-types) |
-| `target_type` | string | no | Include only events of a particular [target type](#target-types) |
-| `before` | date | no |  Include only events created before a particular date. [View how to format dates](#date-formatting). |
-| `after` | date | no |  Include only events created after a particular date. [View how to format dates](#date-formatting). |
-| `sort` | string | no | Sort events in `asc` or `desc` order by `created_at`. Default is `desc`. |
-| `page` | integer | no | The page of results to return. Defaults to 1. |
-| `per_page` | integer | no | The number of results per page. Defaults to 20. |
+| Attribute     | Type    | Required | Description                                                                                         |
+|---------------|---------|----------|-----------------------------------------------------------------------------------------------------|
+| `id`          | integer | yes      | The ID or Username of the user                                                                      |
+| `action`      | string  | no       | Include only events of a particular [action type](#actions)                                         |
+| `target_type` | string  | no       | Include only events of a particular [target type](#target-types)                                    |
+| `before`      | date    | no       | Include only events created before a particular date. [View how to format dates](#date-formatting). |
+| `after`       | date    | no       | Include only events created after a particular date. [View how to format dates](#date-formatting).  |
+| `sort`        | string  | no       | Sort events in `asc` or `desc` order by `created_at`. Default is `desc`.                            |
+| `page`        | integer | no       | The page of results to return. Defaults to 1.                                                       |
+| `per_page`    | integer | no       | The number of results per page. Defaults to 20.                                                     |
 
 ```shell
 curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/users/:id/events"
@@ -200,6 +164,7 @@ Example response:
     "project_id": 15,
     "action_name": "closed",
     "target_id": 830,
+    "target_iid": 82,
     "target_type": "Issue",
     "author_id": 1,
     "target_title": "Public project search field",
@@ -211,7 +176,9 @@ Example response:
       "avatar_url": "http://localhost:3000/uploads/user/avatar/1/fox_avatar.png",
       "web_url": "http://localhost:3000/root"
     },
-    "author_username": "root"
+    "author_username": "root",
+    "imported": false,
+    "imported_from": "none"
   },
   {
     "id": 4,
@@ -219,6 +186,7 @@ Example response:
     "project_id": 15,
     "action_name": "pushed",
     "target_id": null,
+    "target_iid": null,
     "target_type": null,
     "author_id": 1,
     "author": {
@@ -230,13 +198,15 @@ Example response:
       "web_url": "http://localhost:3000/root"
     },
     "author_username": "john",
+    "imported": false,
+    "imported_from": "none",
     "push_data": {
       "commit_count": 1,
       "action": "pushed",
       "ref_type": "branch",
       "commit_from": "50d4420237a9de7be1304607147aec22e4a14af7",
       "commit_to": "c5feabde2d8cd023215af4d2ceeb7a64839fc428",
-      "ref": "master",
+      "ref": "main",
       "commit_title": "Add simple search to projects in public area"
     },
     "target_title": null
@@ -247,6 +217,7 @@ Example response:
     "project_id": 15,
     "action_name": "closed",
     "target_id": 840,
+    "target_iid": 11,
     "target_type": "Issue",
     "author_id": 1,
     "target_title": "Finish & merge Code search PR",
@@ -258,7 +229,9 @@ Example response:
       "avatar_url": "http://localhost:3000/uploads/user/avatar/1/fox_avatar.png",
       "web_url": "http://localhost:3000/root"
     },
-    "author_username": "root"
+    "author_username": "root",
+    "imported": false,
+    "imported_from": "none"
   },
   {
     "id": 7,
@@ -266,6 +239,7 @@ Example response:
     "project_id": 15,
     "action_name": "commented on",
     "target_id": 1312,
+    "target_iid": 61,
     "target_type": "Note",
     "author_id": 1,
     "target_title": null,
@@ -295,7 +269,9 @@ Example response:
       "avatar_url": "http://localhost:3000/uploads/user/avatar/1/fox_avatar.png",
       "web_url": "http://localhost:3000/root"
     },
-    "author_username": "root"
+    "author_username": "root",
+    "imported": false,
+    "imported_from": "none"
   }
 ]
 ```
@@ -313,14 +289,14 @@ GET /projects/:project_id/events
 
 Parameters:
 
-| Attribute | Type | Required | Description |
-| --------- | ---- | -------- | ----------- |
-| `project_id` | integer/string | yes | The ID or [URL-encoded path of the project](index.md#namespaced-path-encoding) |
-| `action` | string | no | Include only events of a particular [action type](#action-types) |
-| `target_type` | string | no | Include only events of a particular [target type](#target-types) |
-| `before` | date | no |  Include only events created before a particular date. [View how to format dates](#date-formatting). |
-| `after` | date | no |  Include only events created after a particular date. [View how to format dates](#date-formatting).  |
-| `sort` | string | no | Sort events in `asc` or `desc` order by `created_at`. Default is `desc`. |
+| Attribute     | Type           | Required | Description                                                                                         |
+|---------------|----------------|----------|-----------------------------------------------------------------------------------------------------|
+| `project_id`  | integer/string | yes      | The ID or [URL-encoded path of the project](rest/index.md#namespaced-paths)                 |
+| `action`      | string         | no       | Include only events of a particular [action type](#actions)                                         |
+| `target_type` | string         | no       | Include only events of a particular [target type](#target-types)                                    |
+| `before`      | date           | no       | Include only events created before a particular date. [View how to format dates](#date-formatting). |
+| `after`       | date           | no       | Include only events created after a particular date. [View how to format dates](#date-formatting).  |
+| `sort`        | string         | no       | Sort events in `asc` or `desc` order by `created_at`. Default is `desc`.                            |
 
 Example request:
 
@@ -351,7 +327,9 @@ Example response:
       "avatar_url":"http://www.gravatar.com/avatar/97d6d9441ff85fdc730e02a6068d267b?s=80\u0026d=identicon",
       "web_url":"https://gitlab.example.com/user3"
     },
-    "author_username":"user3"
+    "author_username":"user3",
+    "imported":false,
+    "imported_from": "none"
   },
   {
     "id": 9,
@@ -372,7 +350,9 @@ Example response:
       "avatar_url":"http://www.gravatar.com/avatar/80fb888c9a48b9a3f87477214acaa63f?s=80\u0026d=identicon",
       "web_url":"https://gitlab.example.com/ted"
     },
-    "author_username":"ted"
+    "author_username":"ted",
+    "imported":false,
+    "imported_from": "none"
   },
   {
     "id": 10,
@@ -412,7 +392,9 @@ Example response:
       "avatar_url": "https://gitlab.example.com/uploads/user/avatar/1/fox_avatar.png",
       "web_url": "https://gitlab.example.com/root"
     },
-    "author_username": "root"
+    "author_username": "root",
+    "imported": false,
+    "imported_from": "none"
   }
 ]
 ```

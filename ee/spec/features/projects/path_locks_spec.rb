@@ -2,14 +2,14 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Path Locks', :js do
+RSpec.describe 'Path Locks', :js, feature_category: :source_code_management do
+  include Spec::Support::Helpers::ModalHelpers
+
   let(:user) { create(:user) }
   let(:project) { create(:project, :repository, namespace: user.namespace) }
   let(:tree_path) { project_tree_path(project, project.repository.root_ref) }
 
   before do
-    allow(project).to receive(:feature_available?).with(:file_locks) { true }
-
     project.add_maintainer(user)
     sign_in(user)
 
@@ -23,7 +23,10 @@ RSpec.describe 'Path Locks', :js do
       click_link "encoding"
     end
 
-    accept_confirm(text: 'Are you sure you want to lock this directory?') { find('.js-path-lock').click }
+    find('.js-path-lock').click
+    wait_for_requests
+
+    accept_gl_confirm('Are you sure you want to lock this directory?')
 
     expect(page).to have_link('Unlock')
   end
@@ -36,10 +39,12 @@ RSpec.describe 'Path Locks', :js do
     end
 
     within '.file-actions' do
-      accept_confirm(text: 'Are you sure you want to lock VERSION?') { click_link "Lock" }
-
-      expect(page).to have_link('Unlock')
+      click_button "Lock"
     end
+
+    accept_gl_confirm('Are you sure you want to lock VERSION?', button_text: 'Okay')
+
+    expect(page).to have_button('Unlock')
   end
 
   it 'unlocking files' do
@@ -48,29 +53,35 @@ RSpec.describe 'Path Locks', :js do
     end
 
     within '.file-actions' do
-      accept_confirm(text: 'Are you sure you want to lock VERSION?') { click_link "Lock" }
-
-      expect(page).to have_link('Unlock')
+      click_button "Lock"
     end
+
+    accept_gl_confirm('Are you sure you want to lock VERSION?', button_text: 'Okay')
+
+    expect(page).to have_button('Unlock')
 
     within '.file-actions' do
-      accept_confirm(text: 'Are you sure you want to unlock VERSION?') { click_link "Unlock" }
-
-      expect(page).to have_link('Lock')
+      click_button "Unlock"
     end
+
+    accept_gl_confirm('Are you sure you want to unlock VERSION?', button_text: 'Okay')
+
+    expect(page).to have_link('Lock')
   end
 
   it 'managing of lock list' do
     create :path_lock, path: 'encoding', user: user, project: project
 
-    click_link "Locked Files"
+    click_link "Locked files"
 
-    within '.locks' do
+    within '.js-path-locks' do
       expect(page).to have_content('encoding')
-
-      accept_confirm(text: 'Are you sure you want to unlock encoding?') { click_link "Unlock" }
-
-      expect(page).not_to have_content('encoding')
     end
+
+    click_link "Unlock"
+
+    accept_gl_confirm('Are you sure you want to unlock encoding?')
+
+    expect(page).not_to have_content('encoding')
   end
 end

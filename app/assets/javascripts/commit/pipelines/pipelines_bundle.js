@@ -1,8 +1,17 @@
 import Vue from 'vue';
+import VueApollo from 'vue-apollo';
+import createDefaultClient from '~/lib/graphql';
+import { initPipelineCountListener } from './utils';
+
+Vue.use(VueApollo);
+
+const apolloProvider = new VueApollo({
+  defaultClient: createDefaultClient(),
+});
 
 /**
  * Used in:
- *  - Project Pipelines List (projects:pipelines:index)
+ *  - Project Pipelines List (projects:pipelines)
  *  - Commit details View > Pipelines Tab > Pipelines Table (projects:commit:pipelines)
  *  - Merge request details View > Pipelines Tab > Pipelines Table (projects:merge_requests:show)
  *  - New merge request View > Pipelines Tab > Pipelines Table (projects:merge_requests:creations:new)
@@ -12,22 +21,20 @@ export default () => {
 
   if (pipelineTableViewEl) {
     // Update MR and Commits tabs
-    pipelineTableViewEl.addEventListener('update-pipelines-count', (event) => {
-      if (event.detail.pipelineCount) {
-        const badge = document.querySelector('.js-pipelines-mr-count');
-
-        badge.textContent = event.detail.pipelineCount;
-      }
-    });
+    initPipelineCountListener(pipelineTableViewEl);
 
     if (pipelineTableViewEl.dataset.disableInitialization === undefined) {
       const table = new Vue({
         components: {
-          CommitPipelinesTable: () => import('~/commit/pipelines/pipelines_table.vue'),
+          CommitPipelinesTable: () =>
+            import('~/commit/pipelines/legacy_pipelines_table_wrapper.vue'),
         },
+        apolloProvider,
         provide: {
           artifactsEndpoint: pipelineTableViewEl.dataset.artifactsEndpoint,
           artifactsEndpointPlaceholder: pipelineTableViewEl.dataset.artifactsEndpointPlaceholder,
+          fullPath: pipelineTableViewEl.dataset.fullPath,
+          manualActionsLimit: 50,
         },
         render(createElement) {
           return createElement('commit-pipelines-table', {

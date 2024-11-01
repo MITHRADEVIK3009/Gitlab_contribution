@@ -6,7 +6,7 @@ module Elastic
       include InstanceProxyUtil
 
       def es_parent
-        "project_#{target.project_id}" unless target.is_a?(Project) || target&.project_id.nil?
+        "project_#{target.project_id}" unless target&.project_id.nil?
       end
 
       def es_type
@@ -14,7 +14,12 @@ module Elastic
       end
 
       def es_id
-        "#{es_type}_#{target.id}"
+        ::Gitlab::Elastic::Helper.build_es_id(es_type: es_type, target_id: target.id)
+      end
+
+      def namespace_ancestry
+        project = target.is_a?(Project) ? target : target.project
+        project.namespace.elastic_namespace_ancestry
       end
 
       private

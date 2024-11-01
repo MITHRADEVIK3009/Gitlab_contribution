@@ -2,15 +2,17 @@
 
 require 'spec_helper'
 
-RSpec.describe Mutations::Epics::AddIssue do
+RSpec.describe Mutations::Epics::AddIssue, feature_category: :portfolio_management do
+  include GraphqlHelpers
+
   let_it_be(:group) { create(:group) }
   let_it_be(:project) { create(:project, namespace: group) }
   let_it_be(:epic) { create(:epic, group: group) }
 
-  let(:user) { issue.author }
+  let(:current_user) { issue.author }
   let(:issue) { create(:issue, project: project) }
 
-  subject(:mutation) { described_class.new(object: group, context: { current_user: user }, field: nil) }
+  subject(:mutation) { described_class.new(object: group, context: query_context, field: nil) }
 
   describe '#resolve' do
     subject do
@@ -22,12 +24,28 @@ RSpec.describe Mutations::Epics::AddIssue do
       )
     end
 
-    it_behaves_like 'permission level for epic mutation is correctly verified'
+    it_behaves_like 'epic mutation for user without access'
 
-    context 'when the user can update the epic' do
+    context 'when the user have admin_epic_relation permissions for the epic' do
       before do
         stub_licensed_features(epics: true)
-        group.add_developer(user)
+        group.add_guest(current_user)
+      end
+
+      context 'when the epic has reached max child limit' do
+        let(:expected_error) do
+          _('cannot be linked to the epic. This epic already has maximum number of child issues & epics.')
+        end
+
+        before do
+          stub_const("EE::Epic::MAX_CHILDREN_COUNT", 2)
+        end
+
+        it 'raises an error' do
+          create_list(:epic, 2, parent: epic, group: group)
+
+          expect(subject[:errors][0]).to include(expected_error)
+        end
       end
 
       it 'adds the issue to the epic' do
@@ -40,13 +58,14 @@ RSpec.describe Mutations::Epics::AddIssue do
       it 'returns error if the issue is already assigned to the epic' do
         issue.update!(epic: epic)
 
-        expect(subject[:errors]).to eq('Issue(s) already assigned')
+        expect(subject[:errors]).to match_array(['Issue(s) already assigned'])
       end
 
       it 'returns error if issue is not found' do
         issue.update!(project: create(:project))
+        message = "No matching issue found. Make sure that you are adding a valid issue URL."
 
-        expect(subject[:errors]).to eq('No matching issue found. Make sure that you are adding a valid issue URL.')
+        expect(subject[:errors]).to match_array([message])
       end
     end
   end

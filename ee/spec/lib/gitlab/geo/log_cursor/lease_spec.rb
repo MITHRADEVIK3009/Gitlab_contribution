@@ -2,7 +2,8 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Geo::LogCursor::Lease, :clean_gitlab_redis_shared_state do
+RSpec.describe Gitlab::Geo::LogCursor::Lease, :clean_gitlab_redis_shared_state,
+  feature_category: :geo_replication do
   include ExclusiveLeaseHelpers
 
   describe '.exclusive_lease' do
@@ -27,10 +28,13 @@ RSpec.describe Gitlab::Geo::LogCursor::Lease, :clean_gitlab_redis_shared_state d
     it 'logs with the correct caller class' do
       stub_const("Gitlab::Geo::LogCursor::Logger::PID", 111)
 
-      expect(::Gitlab::Logger).to receive(:debug).with(pid: 111,
-                                                       class: 'Gitlab::Geo::LogCursor::Lease',
-                                                       host: "localhost",
-                                                       message: 'Lease renewed.')
+      expect(::Gitlab::JsonLogger).to receive(:debug).with(
+        {
+         pid: 111,
+         class: 'Gitlab::Geo::LogCursor::Lease',
+         gitlab_host: "localhost",
+         message: 'Lease renewed.'
+        })
 
       described_class.renew!
     end
@@ -55,7 +59,7 @@ RSpec.describe Gitlab::Geo::LogCursor::Lease, :clean_gitlab_redis_shared_state d
 
       expect(logger).not_to receive(:info)
       expect(logger).not_to receive(:error)
-      expect(logger).to receive(:debug).with('Cannot obtain an exclusive lease. There must be another process already in execution.')
+      expect(logger).to receive(:debug).with(/Cannot obtain an exclusive lease. There must be another process already in execution/)
 
       described_class.try_obtain_with_ttl {}
     end

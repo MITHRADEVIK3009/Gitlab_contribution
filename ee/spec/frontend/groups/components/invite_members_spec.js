@@ -18,13 +18,8 @@ describe('User invites', () => {
     );
   };
 
-  const inputs = () => wrapper.findAll(GlFormInput);
-  const addButton = () => wrapper.find(GlButton);
-
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
+  const inputs = () => wrapper.findAllComponents(GlFormInput);
+  const addButton = () => wrapper.findComponent(GlButton);
 
   describe('Default state', () => {
     beforeEach(() => {

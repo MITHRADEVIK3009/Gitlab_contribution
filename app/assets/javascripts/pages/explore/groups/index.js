@@ -1,16 +1,8 @@
-import GroupsList from '~/groups_list';
-import Landing from '~/landing';
-import initGroupsList from '../../../groups';
+import EmptyState from '~/groups/components/empty_states/groups_explore_empty_state.vue';
+import { initGroupsListWithFilteredSearch } from '~/groups/init_groups_list_with_filtered_search';
+import { EXPLORE_FILTERED_SEARCH_NAMESPACE } from '~/groups/constants';
 
-document.addEventListener('DOMContentLoaded', () => {
-  new GroupsList(); // eslint-disable-line no-new
-  initGroupsList();
-  const landingElement = document.querySelector('.js-explore-groups-landing');
-  if (!landingElement) return;
-  const exploreGroupsLanding = new Landing(
-    landingElement,
-    landingElement.querySelector('.dismiss-button'),
-    'explore_groups_landing_dismissed',
-  );
-  exploreGroupsLanding.toggle();
+initGroupsListWithFilteredSearch({
+  filteredSearchNamespace: EXPLORE_FILTERED_SEARCH_NAMESPACE,
+  EmptyState,
 });

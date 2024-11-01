@@ -14,44 +14,12 @@ module Gitlab
     def calculate
       cte = recursive_cte
       cte_alias = cte.table.alias(Group.table_name)
-      projects = Project.arel_table
-      links = ProjectGroupLink.arel_table
-
-      relations = [
-        # The project a user has direct access to.
-        user.projects.select_for_project_authorization,
-
-        # The personal projects of the user.
-        user.personal_projects.select_as_maintainer_for_project_authorization,
-
-        # Projects that belong directly to any of the groups the user has
-        # access to.
-        Namespace
-          .unscoped
-          .select([alias_as_column(projects[:id], 'project_id'),
-                   cte_alias[:access_level]])
-          .from(cte_alias)
-          .joins(:projects),
-
-        # Projects shared with any of the namespaces the user has access to.
-        Namespace
-          .unscoped
-          .select([
-            links[:project_id],
-            least(cte_alias[:access_level], links[:group_access], 'access_level')
-          ])
-          .from(cte_alias)
-          .joins('INNER JOIN project_group_links ON project_group_links.group_id = namespaces.id')
-          .joins('INNER JOIN projects ON projects.id = project_group_links.project_id')
-          .joins('INNER JOIN namespaces p_ns ON p_ns.id = projects.namespace_id')
-          .where('p_ns.share_with_group_lock IS FALSE')
-      ]
 
       ProjectAuthorization
         .unscoped
         .with
         .recursive(cte.to_arel)
-        .select_from_union(relations)
+        .select_from_union(relations(cte_alias: cte_alias))
     end
 
     private
@@ -65,23 +33,25 @@ module Gitlab
       group_group_links = GroupGroupLink.arel_table
 
       # Namespaces the user is a member of.
-      cte << user.groups
+      cte << user.groups_with_active_memberships
         .select([namespaces[:id], members[:access_level]])
         .except(:order)
 
       # Namespaces shared with any of the group
       cte << Group.select([namespaces[:id],
-                           least(members[:access_level],
-                                 group_group_links[:group_access],
-                                 'access_level')])
+        least(
+          members[:access_level],
+          group_group_links[:group_access],
+          'access_level'
+        )])
                   .joins(join_group_group_links)
                   .joins(join_members_on_group_group_links)
 
       # Sub groups of any groups the user is a member of.
       cte << Group.select([
-          namespaces[:id],
-          greatest(members[:access_level], cte.table[:access_level], 'access_level')
-        ])
+        namespaces[:id],
+        greatest(members[:access_level], cte.table[:access_level], 'access_level')
+      ])
         .joins(join_cte(cte))
         .joins(join_members_on_namespaces)
         .except(:order)
@@ -99,6 +69,7 @@ module Gitlab
         .and(members[:source_type].eq('Namespace'))
         .and(members[:requested_at].eq(nil))
         .and(members[:user_id].eq(user.id))
+        .and(members[:state].eq(::Member::STATE_ACTIVE))
         .and(members[:access_level].gt(Gitlab::Access::MINIMAL_ACCESS))
 
       Arel::Nodes::OuterJoin.new(members, Arel::Nodes::On.new(cond))
@@ -120,6 +91,7 @@ module Gitlab
                     .and(members[:source_type].eq('Namespace'))
                     .and(members[:requested_at].eq(nil))
                     .and(members[:user_id].eq(user.id))
+                    .and(members[:state].eq(::Member::STATE_ACTIVE))
                     .and(members[:access_level].gt(Gitlab::Access::MINIMAL_ACCESS))
       Arel::Nodes::InnerJoin.new(members, Arel::Nodes::On.new(cond))
     end
@@ -146,6 +118,46 @@ module Gitlab
 
     def alias_as_column(value, alias_to)
       Arel::Nodes::As.new(value, Arel::Nodes::SqlLiteral.new(alias_to))
+    end
+
+    def relations(cte_alias:)
+      [
+        user.projects_with_active_memberships.select_for_project_authorization,
+        user.personal_projects.select_project_owner_for_project_authorization,
+        projects_belonging_directy_to_any_groups_user_has_access_to(cte_alias: cte_alias),
+        projects_shared_with_namespaces_user_has_access_to(cte_alias: cte_alias)
+      ]
+    end
+
+    def projects_shared_with_namespaces_user_has_access_to(cte_alias:)
+      Namespace
+        .unscoped
+        .select([
+          links[:project_id],
+          least(cte_alias[:access_level], links[:group_access], 'access_level')
+        ])
+          .from(cte_alias)
+          .joins('INNER JOIN project_group_links ON project_group_links.group_id = namespaces.id')
+          .joins('INNER JOIN projects ON projects.id = project_group_links.project_id')
+          .joins('INNER JOIN namespaces p_ns ON p_ns.id = projects.namespace_id')
+          .where('p_ns.share_with_group_lock IS FALSE')
+    end
+
+    def projects_belonging_directy_to_any_groups_user_has_access_to(cte_alias:)
+      Namespace
+        .unscoped
+        .select([alias_as_column(projects[:id], 'project_id'),
+          cte_alias[:access_level]])
+        .from(cte_alias)
+        .joins(:projects)
+    end
+
+    def projects
+      Project.arel_table
+    end
+
+    def links
+      ProjectGroupLink.arel_table
     end
   end
 end

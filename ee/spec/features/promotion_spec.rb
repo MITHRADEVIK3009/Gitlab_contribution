@@ -12,7 +12,7 @@ RSpec.describe 'Promotions', :js do
   let!(:issue) { create(:issue, project: project, author: user) }
   let(:otherproject) { create(:project, :repository, namespace: otherdeveloper.namespace) }
 
-  describe 'for merge request improve', :js do
+  describe 'for merge request improve', :js, feature_category: :code_review_workflow do
     before do
       allow(License).to receive(:current).and_return(nil)
       stub_application_setting(check_namespace_plan: false)
@@ -22,27 +22,27 @@ RSpec.describe 'Promotions', :js do
     end
 
     it 'appears in project edit page' do
-      visit edit_project_path(project)
+      visit project_settings_merge_requests_path(project)
 
       expect(find('#promote_mr_features')).to have_content 'Improve merge requests'
     end
 
     it 'does not show when cookie is set' do
-      visit edit_project_path(project)
+      visit project_settings_merge_requests_path(project)
 
       within('#promote_mr_features') do
-        find('.close').click
+        find('.js-close').click
       end
 
       wait_for_requests
 
-      visit edit_project_path(project)
+      visit project_settings_merge_requests_path(project)
 
       expect(page).not_to have_selector('#promote_mr_features')
     end
   end
 
-  describe 'for repository features', :js do
+  describe 'for repository features', :js, feature_category: :source_code_management do
     before do
       allow(License).to receive(:current).and_return(nil)
       stub_application_setting(check_namespace_plan: false)
@@ -54,14 +54,14 @@ RSpec.describe 'Promotions', :js do
     it 'appears in repository settings page' do
       visit project_settings_repository_path(project)
 
-      expect(find('#promote_repository_features')).to have_content 'Improve repositories with GitLab Enterprise Edition'
+      expect(find('#promote_repository_features')).to have_content(s_('Promotions|Improve repositories with GitLab Enterprise Edition.'))
     end
 
     it 'does not show when cookie is set' do
       visit project_settings_repository_path(project)
 
       within('#promote_repository_features') do
-        find('.close').click
+        find('.js-close').click
       end
 
       visit project_settings_repository_path(project)
@@ -70,10 +70,10 @@ RSpec.describe 'Promotions', :js do
     end
   end
 
-  describe 'for burndown charts', :js do
+  describe 'for burndown charts', :js, feature_category: :team_planning do
     before do
       stub_application_setting(check_namespace_plan: true)
-      allow(Gitlab).to receive(:com?) { true }
+      allow(Gitlab).to receive(:com?).and_return(true)
 
       project.add_maintainer(user)
       sign_in(user)
@@ -89,7 +89,7 @@ RSpec.describe 'Promotions', :js do
       visit project_milestone_path(project, milestone)
 
       within('#promote_burndown_charts') do
-        find('.close').click
+        find('.js-close').click
       end
 
       visit project_milestone_path(project, milestone)
@@ -98,7 +98,7 @@ RSpec.describe 'Promotions', :js do
     end
   end
 
-  describe 'for epics in issues sidebar', :js do
+  describe 'for epics in issues sidebar', :js, feature_category: :source_code_management do
     shared_examples 'Epics promotion' do
       it 'appears on the page' do
         visit project_issue_path(project, issue)
@@ -145,7 +145,7 @@ RSpec.describe 'Promotions', :js do
     context 'gitlab.com' do
       before do
         stub_application_setting(check_namespace_plan: true)
-        allow(Gitlab).to receive(:com?) { true }
+        allow(Gitlab).to receive(:com?).and_return(true)
 
         project.add_maintainer(user)
         sign_in(user)
@@ -163,11 +163,16 @@ RSpec.describe 'Promotions', :js do
         sign_in(user)
       end
 
-      it_behaves_like 'Epics promotion'
+      it 'does not appear on the page' do
+        visit project_issue_path(project, issue)
+        wait_for_requests
+
+        expect(page).not_to have_selector('.js-epics-sidebar-callout')
+      end
     end
   end
 
-  describe 'for issue weight', :js do
+  describe 'for issue weight', :js, feature_category: :team_planning do
     before do
       allow(License).to receive(:current).and_return(nil)
       stub_application_setting(check_namespace_plan: false)
@@ -180,7 +185,9 @@ RSpec.describe 'Promotions', :js do
       visit project_issue_path(project, issue)
       wait_for_requests
 
-      click_link 'Learn more'
+      page.within('.js-weight-sidebar-callout') do
+        click_link 'Learn more'
+      end
 
       expect(find('.promotion-issue-weight-sidebar-message')).to have_content 'Improve issues management with Issue weight and GitLab Enterprise Edition'
     end
@@ -189,8 +196,10 @@ RSpec.describe 'Promotions', :js do
       visit project_issue_path(project, issue)
       wait_for_requests
 
-      click_link 'Learn more'
-      click_link 'Not now, thanks'
+      page.within('.js-weight-sidebar-callout') do
+        click_link 'Learn more'
+        click_link 'Not now, thanks'
+      end
 
       expect(page).not_to have_content('.js-weight-sidebar-callout')
     end
@@ -199,8 +208,11 @@ RSpec.describe 'Promotions', :js do
       visit project_issue_path(project, issue)
       wait_for_requests
 
-      click_link 'Learn more'
-      click_link 'Not now, thanks'
+      page.within('.js-weight-sidebar-callout') do
+        click_link 'Learn more'
+        click_link 'Not now, thanks'
+      end
+
       visit project_issue_path(project, issue)
 
       expect(page).not_to have_selector('.js-weight-sidebar-callout')
@@ -210,11 +222,12 @@ RSpec.describe 'Promotions', :js do
       visit project_issue_path(project, issue)
       wait_for_requests
 
-      click_link 'Learn more'
-      click_link 'Learn more'
+      page.within('.js-weight-sidebar-callout') do
+        click_link 'Learn more'
+        click_link 'Learn more'
+      end
 
       expect(page).to have_selector('.js-weight-sidebar-callout')
-      expect(page).to have_selector('.promotion-issue-sidebar-message', visible: false)
     end
 
     context 'when checking namespace plans' do
@@ -228,15 +241,17 @@ RSpec.describe 'Promotions', :js do
         visit project_issue_path(project, issue)
         wait_for_requests
 
-        click_link 'Learn more'
+        page.within('.js-weight-sidebar-callout') do
+          click_link 'Learn more'
+        end
 
-        expect(page).to have_link 'Try it for free', href: new_trial_registration_path(glm_source: 'gitlab.com', glm_content: 'issue_weights'), class: 'promotion-trial-cta'
+        expect(page).to have_link 'Try it for free', href: new_trial_registration_path(glm_source: Gitlab.config.gitlab.host, glm_content: 'issue_weights'), class: 'promotion-trial-cta'
         expect(find('.js-close-callout.js-close-session.tr-issue-weights-not-now-cta')).to have_content 'Not now, thanks!'
       end
     end
   end
 
-  describe 'for issue templates', :js do
+  describe 'for project audit events', :js, feature_category: :audit_events do
     before do
       allow(License).to receive(:current).and_return(nil)
       stub_application_setting(check_namespace_plan: false)
@@ -245,49 +260,14 @@ RSpec.describe 'Promotions', :js do
       sign_in(user)
     end
 
-    it 'appears on the page', :js do
-      visit new_project_issue_path(project)
-      wait_for_requests
-
-      find('#promotion-issue-template-link').click
-
-      expect(find('.promotion-issue-template-message')).to have_content 'Description templates allow you to define context-specific templates for issue and merge request description fields for your project.'
-    end
-  end
-
-  describe 'for project audit events', :js do
-    before do
-      allow(License).to receive(:current).and_return(nil)
-      stub_application_setting(check_namespace_plan: false)
-
-      project.add_maintainer(user)
-      sign_in(user)
-    end
-
-    include_context '"Security & Compliance" permissions' do
+    include_context '"Security and compliance" permissions' do
       let(:response) { inspect_requests { visit project_audit_events_path(project) }.first }
     end
 
     it 'appears on the page' do
       visit project_audit_events_path(project)
 
-      expect(find('.user-callout-copy')).to have_content 'Track your project with Audit Events'
-    end
-  end
-
-  describe 'for group contribution analytics', :js do
-    before do
-      allow(License).to receive(:current).and_return(nil)
-      stub_application_setting(check_namespace_plan: false)
-
-      group.add_owner(user)
-      sign_in(user)
-    end
-
-    it 'appears on the page' do
-      visit group_contribution_analytics_path(group)
-
-      expect(find('.user-callout-copy')).to have_content 'Track activity with Contribution Analytics.'
+      expect(find('.gl-empty-state-content')).to have_content 'Keep track of events in your project'
     end
   end
 
@@ -303,11 +283,11 @@ RSpec.describe 'Promotions', :js do
     it 'appears on the page' do
       visit group_hooks_path(group)
 
-      expect(find('.user-callout-copy')).to have_content 'Add Group Webhooks'
+      expect(find('.gl-empty-state-content')).to have_content 'Add Group Webhooks'
     end
   end
 
-  describe 'for advanced search', :js do
+  describe 'for advanced search', :js, feature_category: :global_search do
     before do
       allow(License).to receive(:current).and_return(nil)
       stub_application_setting(check_namespace_plan: false)
@@ -328,7 +308,7 @@ RSpec.describe 'Promotions', :js do
       submit_search('chosen')
 
       within('#promote_advanced_search') do
-        find('.close').click
+        find('.js-close').click
       end
 
       visit search_path

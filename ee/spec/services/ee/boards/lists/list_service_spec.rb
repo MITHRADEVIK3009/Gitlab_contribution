@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Boards::Lists::ListService do
+RSpec.describe Boards::Lists::ListService, feature_category: :portfolio_management do
   describe '#execute' do
     before do
       stub_licensed_features(board_assignee_lists: false, board_milestone_lists: false, board_iteration_lists: false)
@@ -13,8 +13,8 @@ RSpec.describe Boards::Lists::ListService do
     end
 
     shared_examples 'list service for board with assignee lists' do
-      let!(:assignee_list) { build(:user_list, board: board).tap { |l| l.save(validate: false) } }
-      let!(:backlog_list) { create(:backlog_list, board: board) }
+      let!(:assignee_list) { build(:user_list, board: board).tap { |l| l.save!(validate: false) } }
+      let!(:backlog_list) { board.lists.backlog.first }
       let!(:list) { create(:list, board: board, label: label) }
 
       context 'when the feature is enabled' do
@@ -35,8 +35,8 @@ RSpec.describe Boards::Lists::ListService do
     end
 
     shared_examples 'list service for board with milestone lists' do
-      let!(:milestone_list) { build(:milestone_list, board: board).tap { |l| l.save(validate: false) } }
-      let!(:backlog_list) { create(:backlog_list, board: board) }
+      let!(:milestone_list) { build(:milestone_list, board: board).tap { |l| l.save!(validate: false) } }
+      let!(:backlog_list) { board.lists.backlog.first }
       let!(:list) { create(:list, board: board, label: label) }
 
       context 'when the feature is enabled' do
@@ -58,8 +58,8 @@ RSpec.describe Boards::Lists::ListService do
     end
 
     shared_examples 'list service for board with iteration lists' do
-      let!(:iteration_list) { build(:iteration_list, board: board).tap { |l| l.save(validate: false) } }
-      let!(:backlog_list) { create(:backlog_list, board: board) }
+      let!(:iteration_list) { build(:iteration_list, board: board).tap { |l| l.save!(validate: false) } }
+      let!(:backlog_list) { board.lists.backlog.first }
       let!(:list) { create(:list, board: board, label: label) }
 
       context 'when the feature is enabled' do
@@ -70,16 +70,6 @@ RSpec.describe Boards::Lists::ListService do
         it 'returns all lists' do
           expect(execute_service)
             .to match_array([backlog_list, list, iteration_list, board.lists.closed.first])
-        end
-
-        context 'when the feature flag is disabled' do
-          before do
-            stub_feature_flags(iteration_board_lists: false)
-          end
-
-          it 'filters out iteration lists that might have been created while subscribed' do
-            expect(execute_service).to match_array [backlog_list, list, board.lists.closed.first]
-          end
         end
       end
 

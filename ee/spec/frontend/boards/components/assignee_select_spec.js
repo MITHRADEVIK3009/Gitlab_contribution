@@ -1,117 +1,158 @@
-import MockAdapter from 'axios-mock-adapter';
-import Vue from 'vue';
+import { GlButton } from '@gitlab/ui';
+import { shallowMount } from '@vue/test-utils';
+import Vue, { nextTick } from 'vue';
 
+import VueApollo from 'vue-apollo';
 import AssigneeSelect from 'ee/boards/components/assignee_select.vue';
+
+import createMockApollo from 'helpers/mock_apollo_helper';
+import waitForPromises from 'helpers/wait_for_promises';
+import { stubComponent } from 'helpers/stub_component';
+
 import { boardObj } from 'jest/boards/mock_data';
+import { projectMembersResponse, groupMembersResponse, mockUser2 } from 'jest/sidebar/mock_data';
 
-import boardsStore from '~/boards/stores/boards_store';
-import IssuableContext from '~/issuable_context';
-import axios from '~/lib/utils/axios_utils';
+import { BoardType } from '~/boards/constants';
+import * as cacheUpdates from '~/boards/graphql/cache_updates';
+import usersAutocompleteQuery from '~/graphql_shared/queries/users_autocomplete.query.graphql';
+import { DEFAULT_DEBOUNCE_AND_THROTTLE_MS } from '~/lib/utils/constants';
+import DropdownWidget from '~/vue_shared/components/dropdown/dropdown_widget/dropdown_widget.vue';
 
-let vm;
-
-function selectedText() {
-  return vm.$el.querySelector('.value').innerText.trim();
-}
-
-function activeDropdownItem(index) {
-  const items = document.querySelectorAll('.is-active');
-  if (!items[index]) return '';
-  return items[index].innerText.trim();
-}
-
-const assignee = {
-  id: 1,
-  name: 'first assignee',
-};
-
-const assignee2 = {
-  id: 2,
-  name: 'second assignee',
-};
+Vue.use(VueApollo);
 
 describe('Assignee select component', () => {
-  beforeEach((done) => {
-    setFixtures('<div class="test-container"></div>');
-    boardsStore.create();
+  let wrapper;
+  let fakeApollo;
 
-    // eslint-disable-next-line no-new
-    new IssuableContext();
+  const selectedText = () => wrapper.find('[data-testid="selected-assignee"]').text();
+  const findEditButton = () => wrapper.findComponent(GlButton);
+  const findDropdown = () => wrapper.findComponent(DropdownWidget);
 
-    const Component = Vue.extend(AssigneeSelect);
-    vm = new Component({
+  const usersQueryHandlerSuccess = jest.fn().mockResolvedValue(projectMembersResponse);
+  const groupUsersQueryHandlerSuccess = jest.fn().mockResolvedValue(groupMembersResponse);
+  const errorMessage = 'Failed to fetch users';
+  const usersQueryHandlerFailure = jest.fn().mockRejectedValue(new Error(errorMessage));
+
+  const createComponent = ({
+    props = {},
+    usersQueryHandler = usersQueryHandlerSuccess,
+    isGroupBoard = false,
+    isProjectBoard = false,
+  } = {}) => {
+    fakeApollo = createMockApollo([[usersAutocompleteQuery, usersQueryHandler]]);
+    wrapper = shallowMount(AssigneeSelect, {
+      apolloProvider: fakeApollo,
       propsData: {
         board: boardObj,
-        assigneePath: '/test/issue-boards/assignees.json',
         canEdit: true,
-        label: 'Assignee',
-        selected: {},
-        fieldName: 'assignee_id',
-        anyUserText: 'Any assignee',
+        ...props,
       },
-    }).$mount('.test-container');
+      provide: {
+        fullPath: 'gitlab-org',
+        isGroupBoard,
+        isProjectBoard,
+      },
+      stubs: {
+        DropdownWidget: stubComponent(DropdownWidget, {
+          methods: { showDropdown: jest.fn() },
+        }),
+      },
+    });
+  };
 
-    setImmediate(done);
+  beforeEach(() => {
+    cacheUpdates.setError = jest.fn();
+    createComponent({ isProjectBoard: true });
   });
 
-  describe('canEdit', () => {
-    it('hides Edit button', (done) => {
-      vm.canEdit = false;
-      Vue.nextTick(() => {
-        expect(vm.$el.querySelector('.edit-link')).toBeFalsy();
-        done();
-      });
-    });
-
-    it('shows Edit button if true', (done) => {
-      vm.canEdit = true;
-      Vue.nextTick(() => {
-        expect(vm.$el.querySelector('.edit-link')).toBeTruthy();
-        done();
-      });
-    });
+  afterEach(() => {
+    fakeApollo = null;
   });
 
-  describe('selected value', () => {
+  describe('when not editing', () => {
     it('defaults to Any Assignee', () => {
       expect(selectedText()).toContain('Any assignee');
     });
 
-    it('shows selected assignee', (done) => {
-      vm.selected = assignee;
-      Vue.nextTick(() => {
-        expect(selectedText()).toContain('first assignee');
-        done();
-      });
+    it('skips the queries and does not render dropdown', () => {
+      expect(usersQueryHandlerSuccess).not.toHaveBeenCalled();
+      expect(findDropdown().isVisible()).toBe(false);
     });
 
-    describe('clicking dropdown items', () => {
-      let mock;
+    it('renders selected assignee', async () => {
+      findEditButton().vm.$emit('click');
+      await waitForPromises();
+      findDropdown().vm.$emit('set-option', mockUser2);
 
-      beforeEach(() => {
-        mock = new MockAdapter(axios);
-        mock.onGet('/-/autocomplete/users.json').reply(200, [assignee, assignee2]);
-      });
+      await nextTick();
+      expect(selectedText()).toContain(mockUser2.username);
+    });
+  });
 
-      afterEach(() => {
-        mock.restore();
-      });
+  describe('when editing', () => {
+    it('triggers query and renders dropdown with returned users', async () => {
+      findEditButton().vm.$emit('click');
+      await waitForPromises();
+      jest.advanceTimersByTime(DEFAULT_DEBOUNCE_AND_THROTTLE_MS);
+      await waitForPromises();
 
-      it('sets assignee', (done) => {
-        vm.$el.querySelector('.edit-link').click();
+      expect(usersQueryHandlerSuccess).toHaveBeenCalled();
 
-        jest.runOnlyPendingTimers();
+      expect(findDropdown().isVisible()).toBe(true);
+      expect(findDropdown().props('options')).toHaveLength(3);
+      expect(findDropdown().props('presetOptions')).toHaveLength(1);
+    });
 
-        setImmediate(() => {
-          vm.$el.querySelectorAll('li a')[2].click();
-
-          setImmediate(() => {
-            expect(activeDropdownItem(0)).toEqual('second assignee');
-            expect(vm.board.assignee).toEqual(assignee2);
-            done();
-          });
+    describe('group boards', () => {
+      it('triggers query and renders dropdown with returned users', async () => {
+        createComponent({
+          usersQueryHandler: groupUsersQueryHandlerSuccess,
+          isGroupBoard: true,
         });
+
+        findEditButton().vm.$emit('click');
+        await waitForPromises();
+        jest.advanceTimersByTime(DEFAULT_DEBOUNCE_AND_THROTTLE_MS);
+        await waitForPromises();
+
+        expect(groupUsersQueryHandlerSuccess).toHaveBeenCalled();
+
+        expect(findDropdown().isVisible()).toBe(true);
+        expect(findDropdown().props('options')).toHaveLength(2);
+        expect(findDropdown().props('presetOptions')).toHaveLength(1);
       });
     });
+  });
+
+  describe('canEdit', () => {
+    it('hides Edit button', async () => {
+      wrapper.setProps({ canEdit: false });
+      await nextTick();
+
+      expect(findEditButton().exists()).toBe(false);
+    });
+
+    it('shows Edit button if true', () => {
+      expect(findEditButton().exists()).toBe(true);
+    });
+  });
+
+  it.each`
+    boardType
+    ${BoardType.group}
+    ${BoardType.project}
+  `('sets error when fetch $boardType board query fails', async ({ boardType }) => {
+    createComponent({
+      usersQueryHandler: usersQueryHandlerFailure,
+      isProjectBoard: boardType === BoardType.project,
+      isGroupBoard: boardType === BoardType.group,
+    });
+
+    findEditButton().vm.$emit('click');
+    await waitForPromises();
+    jest.advanceTimersByTime(DEFAULT_DEBOUNCE_AND_THROTTLE_MS);
+    await waitForPromises();
+
+    expect(cacheUpdates.setError).toHaveBeenCalled();
   });
 });

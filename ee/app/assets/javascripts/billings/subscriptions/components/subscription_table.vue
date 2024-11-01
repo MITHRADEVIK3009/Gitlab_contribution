@@ -1,35 +1,45 @@
 <script>
-import { GlButton, GlLoadingIcon } from '@gitlab/ui';
+import { GlButton } from '@gitlab/ui';
 import { escape } from 'lodash';
+// eslint-disable-next-line no-restricted-imports
 import { mapActions, mapState, mapGetters } from 'vuex';
-import {
-  TABLE_TYPE_DEFAULT,
-  TABLE_TYPE_FREE,
-  TABLE_TYPE_TRIAL,
-  DAYS_FOR_RENEWAL,
-} from 'ee/billings/constants';
-import { getDayDifference } from '~/lib/utils/datetime/date_calculation_utility';
+import { getSubscriptionData } from 'ee/fulfillment/shared_queries/subscription_actions.customer.query.graphql';
+import { getTemporaryExtensionData } from 'ee/fulfillment/shared_queries/temporary_extension.customer.query.graphql';
+import { removeTrialSuffix } from 'ee/billings/billings_util';
+import { createAlert } from '~/alert';
+import axios from '~/lib/utils/axios_utils';
 import { s__ } from '~/locale';
+import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import CrudComponent from '~/vue_shared/components/crud_component.vue';
+import Tracking from '~/tracking';
+import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import SubscriptionTableRow from './subscription_table_row.vue';
 
-const createButtonProps = (text, href, testId) => ({ text, href, testId });
+// eslint-disable-next-line max-params
+const createButtonProps = (text, href, testId, clickHandler = () => {}) => {
+  return {
+    text,
+    href,
+    testId,
+    dataQaSelector: testId,
+    clickHandler,
+  };
+};
 
 export default {
   name: 'SubscriptionTable',
   components: {
     GlButton,
-    GlLoadingIcon,
+    CrudComponent,
     SubscriptionTableRow,
   },
+  mixins: [glFeatureFlagsMixin(), Tracking.mixin()],
   inject: {
-    planUpgradeHref: {
-      default: '',
-    },
     planRenewHref: {
       default: '',
     },
     namespaceId: {
-      default: '',
+      default: null,
     },
     customerPortalUrl: {
       default: '',
@@ -43,67 +53,79 @@ export default {
     planName: {
       default: '',
     },
-    freePersonalNamespace: {
+    refreshSeatsHref: {
+      default: '',
+    },
+    readOnly: {
       default: false,
     },
   },
+  data() {
+    return {
+      subscription: null,
+    };
+  },
+  apollo: {
+    subscription: {
+      query: getSubscriptionData,
+      variables() {
+        return {
+          namespaceId: this.namespaceId,
+        };
+      },
+      skip() {
+        return this.isFreePlan;
+      },
+    },
+    // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
+    temporaryExtension: {
+      query: getTemporaryExtensionData,
+      variables() {
+        return {
+          namespaceId: this.namespaceId,
+        };
+      },
+      skip() {
+        return this.isFreePlan;
+      },
+      error(error) {
+        this.handleError(error);
+      },
+    },
+  },
   computed: {
-    ...mapState([
-      'isLoadingSubscription',
-      'hasErrorSubscription',
-      'plan',
-      'billing',
-      'tables',
-      'endpoint',
-    ]),
-    ...mapGetters(['isFreePlan']),
+    ...mapState(['isLoadingSubscription', 'hasErrorSubscription', 'plan', 'tables', 'endpoint']),
+    ...mapGetters(['isFreePlan', 'tableKey']),
     isSubscription() {
       return !this.isFreePlan;
     },
     subscriptionHeader() {
-      const planName = this.isFreePlan ? s__('SubscriptionTable|Free') : escape(this.planName);
+      const planName = this.isFreePlan ? s__('SubscriptionTable|Free') : this.escapedPlanName;
       const suffix = this.isSubscription && this.plan.trial ? s__('SubscriptionTable|Trial') : '';
 
       return `${this.namespaceName}: ${planName} ${suffix}`;
     },
-    canRenew() {
-      const subscriptionEndDate = new Date(this.billing.subscriptionEndDate);
-      const todayDate = new Date();
-      return (
-        this.isSubscription &&
-        !this.plan.trial &&
-        DAYS_FOR_RENEWAL >= getDayDifference(todayDate, subscriptionEndDate)
-      );
+    escapedPlanName() {
+      if (!this.planName) {
+        return '';
+      }
+      return escape(removeTrialSuffix(this.planName));
     },
-    canUpgrade() {
-      return !this.freePersonalNamespace && (this.isFreePlan || this.plan.upgradable);
-    },
-    canUpgradeEEPlan() {
-      return this.isSubscription && this.planUpgradeHref;
+    canRefreshSeats() {
+      return this.glFeatures.refreshBillingsSeats;
     },
     addSeatsButton() {
-      return this.isSubscription
+      return this.isSubscription && this.subscription?.canAddSeats
         ? createButtonProps(
             s__('SubscriptionTable|Add seats'),
             this.addSeatsHref,
             'add-seats-button',
+            this.trackClick,
           )
         : null;
-    },
-    upgradeButton() {
-      return this.canUpgrade
-        ? createButtonProps(
-            s__('SubscriptionTable|Upgrade'),
-            this.upgradeButtonHref,
-            'upgrade-button',
-          )
-        : null;
-    },
-    upgradeButtonHref() {
-      return this.canUpgradeEEPlan ? this.planUpgradeHref : this.customerPortalUrl;
     },
     renewButton() {
-      return this.canRenew
+      return this.subscription?.canRenew
         ? createButtonProps(s__('SubscriptionTable|Renew'), this.planRenewHref, 'renew-button')
         : null;
     },
@@ -116,21 +138,20 @@ export default {
           )
         : null;
     },
+    temporaryExtensionEndDate() {
+      return this.temporaryExtension?.endDate;
+    },
+    nextTermStartDate() {
+      return this.subscription?.nextTermStartDate;
+    },
     buttons() {
-      return [this.upgradeButton, this.addSeatsButton, this.renewButton, this.manageButton].filter(
-        Boolean,
-      );
+      return [this.addSeatsButton, this.renewButton, this.manageButton].filter(Boolean);
     },
     visibleRows() {
-      let tableKey = TABLE_TYPE_DEFAULT;
-
-      if (this.plan.code === null) {
-        tableKey = TABLE_TYPE_FREE;
-      } else if (this.plan.trial) {
-        tableKey = TABLE_TYPE_TRIAL;
-      }
-
-      return this.tables[tableKey].rows;
+      return this.tables[this.tableKey].rows;
+    },
+    isLoading() {
+      return this.isLoadingSubscription || this.$apollo.loading;
     },
   },
   created() {
@@ -141,54 +162,67 @@ export default {
     isLast(index) {
       return index === this.visibleRows.length - 1;
     },
+    async refreshSeats() {
+      try {
+        await axios.post(this.refreshSeatsHref);
+
+        this.fetchSubscription();
+      } catch (error) {
+        createAlert({
+          message: s__('SubscriptionTable|Something went wrong trying to refresh seats'),
+          captureError: true,
+          error,
+        });
+      }
+    },
+    trackClick() {
+      this.track('click_button', { label: 'add_seats_saas', property: 'billing_page' });
+    },
+    handleError(error) {
+      Sentry.captureException(error);
+    },
   },
 };
 </script>
 
 <template>
-  <div>
-    <div
-      v-if="!isLoadingSubscription && !hasErrorSubscription"
-      class="gl-card gl-mt-3 subscription-table js-subscription-table"
-    >
-      <div
-        class="gl-card-header gl-display-flex gl-justify-content-space-between gl-align-items-center"
-        data-testid="subscription-header"
+  <crud-component
+    :title="subscriptionHeader"
+    :is-loading="isLoading && !hasErrorSubscription"
+    class="subscription-table js-subscription-table gl-mt-5"
+    :body-class="['gl-flex-col sm:gl-flex-row lg:gl-flex-col flex-grid', { '!gl-m-0': !isLoading }]"
+  >
+    <template v-if="!readOnly" #actions>
+      <gl-button
+        v-for="(button, index) in buttons"
+        :key="button.text"
+        :href="button.href"
+        :class="{ 'gl-ml-3': index !== 0 }"
+        :data-testid="button.testId"
+        size="small"
+        target="_blank"
+        @click="button.clickHandler"
+        >{{ button.text }}</gl-button
       >
-        <strong>{{ subscriptionHeader }}</strong>
-        <div class="controls">
-          <gl-button
-            v-for="(button, index) in buttons"
-            :key="button.text"
-            :href="button.href"
-            :class="{ 'gl-ml-3': index !== 0 }"
-            :data-testid="button.testId"
-            category="secondary"
-            target="_blank"
-            variant="info"
-            >{{ button.text }}</gl-button
-          >
-        </div>
-      </div>
-      <div
-        class="gl-card-body gl-display-flex gl-flex-column gl-sm-flex-direction-row flex-lg-column flex-grid gl-p-0"
+      <gl-button
+        v-if="canRefreshSeats"
+        :class="{ 'gl-ml-2': buttons.length !== 0 }"
+        data-testid="refresh-seats"
+        size="small"
+        @click="refreshSeats"
+        >{{ s__('SubscriptionTable|Refresh Seats') }}</gl-button
       >
-        <subscription-table-row
-          v-for="(row, i) in visibleRows"
-          :key="`subscription-rows-${i}`"
-          :last="isLast(i)"
-          :header="row.header"
-          :columns="row.columns"
-          :is-free-plan="isFreePlan"
-        />
-      </div>
-    </div>
+    </template>
 
-    <gl-loading-icon
-      v-else-if="isLoadingSubscription && !hasErrorSubscription"
-      :label="s__('SubscriptionTable|Loading subscriptions')"
-      size="lg"
-      class="gl-mt-3 gl-mb-3"
+    <subscription-table-row
+      v-for="(row, i) in visibleRows"
+      :key="`subscription-rows-${i}`"
+      :last="isLast(i)"
+      :header="row.header"
+      :columns="row.columns"
+      :is-free-plan="isFreePlan"
+      :temporary-extension-end-date="temporaryExtensionEndDate"
+      :next-term-start-date="nextTermStartDate"
     />
-  </div>
+  </crud-component>
 </template>

@@ -13,8 +13,11 @@ query GetSnippetQuery($ids: [SnippetID!]) {
       webUrl
       httpUrlToRepo
       sshUrlToRepo
+      hidden
+      imported
       blobs {
         __typename
+        hasUnretrievableBlobs
         nodes {
           __typename
           binary
@@ -49,8 +52,10 @@ query GetSnippetQuery($ids: [SnippetID!]) {
       }
       project {
         __typename
+        id
         fullPath
         webUrl
+        visibility
       }
       author {
         __typename

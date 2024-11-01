@@ -2,17 +2,18 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Updating a DAST Profile' do
+RSpec.describe 'Updating a DAST Profile', feature_category: :dynamic_application_security_testing do
   include GraphqlHelpers
 
-  let!(:dast_profile) { create(:dast_profile, project: project) }
+  let_it_be(:project) { create(:project, :repository) }
+  let_it_be(:current_user) { create(:user) }
+  let_it_be(:dast_profile) { create(:dast_profile, project: project) }
 
   let(:mutation_name) { :dast_profile_update }
 
   let(:mutation) do
     graphql_mutation(
       mutation_name,
-      full_path: project.full_path,
       id: global_id_of(dast_profile),
       name: 'updated dast_profiles.name',
       branch_name: project.default_branch,

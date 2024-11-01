@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require 'spec_helper'
+require 'fast_spec_helper'
 
 RSpec.describe Gitlab::Config::Entry::Undefined do
   let(:entry) { described_class.new }
@@ -38,6 +38,12 @@ RSpec.describe Gitlab::Config::Entry::Undefined do
   describe '#specified?' do
     it 'is not defined' do
       expect(entry.specified?).to eq false
+    end
+  end
+
+  describe '#type' do
+    it 'returns nil' do
+      expect(entry.type).to eq nil
     end
   end
 end

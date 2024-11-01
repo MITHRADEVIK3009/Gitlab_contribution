@@ -11,50 +11,37 @@ module EE
 
     override :read_only_message
     def read_only_message
-      message = ::Gitlab::Geo.secondary? ? geo_secondary_read_only_message : super
+      return custom_maintenance_mode_message if ::Gitlab.maintenance_mode?
 
-      return message unless ::Gitlab.maintenance_mode?
-      return maintenance_mode_message.concat(message) if message
-
-      maintenance_mode_message
+      return super unless ::Gitlab::Geo.secondary?
     end
 
-    def maintenance_mode_message
-      tag.div do
-        tag.p(class: 'gl-mb-3') do
-          concat(sprite_icon('information-o', css_class: 'gl-icon gl-mr-3'))
-          concat(custom_maintenance_mode_message)
-        end
-      end
+    def read_only_description
+      s_('You are on a read-only GitLab instance.') if ::Gitlab.maintenance_mode? && !::Gitlab::Geo.secondary?
     end
 
-    def geo_secondary_read_only_message
+    def geo_secondary_read_only_description
+      return unless ::Gitlab::Geo.secondary?
+
       message = @limited_actions_message ? s_('Geo|You may be able to make a limited amount of changes or perform a limited amount of actions on this page.') : s_('Geo|If you want to make changes, you must visit the primary site.')
 
       message = "#{message} #{lag_message}".html_safe if lag_message
 
-      html = tag.div do
-        tag.p(class: 'gl-mb-3') do
-          concat(sprite_icon('information-o', css_class: 'gl-icon gl-mr-3'))
-          concat(s_('Geo|You are on a secondary, %{b_open}read-only%{b_close} Geo node.').html_safe % { b_open: '<b>'.html_safe, b_close: '</b>'.html_safe })
-          concat(" #{message}")
-        end
+      tag.span do
+        concat(s_('Geo|You are on a secondary, %{b_open}read-only%{b_close} Geo site.').html_safe % { b_open: '<b>'.html_safe, b_close: '</b>'.html_safe })
+        concat(" #{message}")
       end
-
-      html.concat(tag.a(s_('Geo|Go to the primary site'), class: 'btn', href: ::Gitlab::Geo.primary_node.url, target: '_blank')) if ::Gitlab::Geo.primary_node.present?
-
-      html
     end
 
     def lag_message
-      if db_lag > DB_LAG_SHOW_THRESHOLD
-        return (s_('Geo|The database is currently %{db_lag} behind the primary node.') %
+      if !db_lag.nil? && db_lag > DB_LAG_SHOW_THRESHOLD
+        return (s_('Geo|The database is currently %{db_lag} behind the primary site.') %
           { db_lag: time_ago_in_words(db_lag.seconds.ago) }).html_safe
       end
 
       if unprocessed_too_old?
         minutes_behind = time_ago_in_words(next_unprocessed_event.created_at)
-        (s_('Geo|The node is currently %{minutes_behind} behind the primary node.') %
+        (s_('Geo|The site is currently %{minutes_behind} behind the primary site.') %
           { minutes_behind: minutes_behind }).html_safe
       end
     end
@@ -86,10 +73,6 @@ module EE
       end
     end
 
-    def smartcard_config_port
-      ::Gitlab.config.smartcard.client_certificate_required_port
-    end
-
     override :autocomplete_data_sources
     def autocomplete_data_sources(object, noteable_type)
       return {} unless object && noteable_type
@@ -99,11 +82,14 @@ module EE
       if object.is_a?(Group)
         {
           epics: epics_group_autocomplete_sources_path(object),
-          vulnerabilities: enabled_for_vulnerabilities ? vulnerabilities_group_autocomplete_sources_path(object) : nil
+          iterations: object.feature_available?(:iterations) ? iterations_group_autocomplete_sources_path(object) : nil,
+          vulnerabilities: enabled_for_vulnerabilities ? vulnerabilities_group_autocomplete_sources_path(object) : nil,
+          wikis: object.feature_available?(:wiki, current_user) ? wikis_group_autocomplete_sources_path(object) : nil
         }.compact.merge(super)
       else
         {
           epics: object.group&.feature_available?(:epics) ? epics_project_autocomplete_sources_path(object) : nil,
+          iterations: object.group&.feature_available?(:iterations) ? iterations_project_autocomplete_sources_path(object) : nil,
           vulnerabilities: enabled_for_vulnerabilities ? vulnerabilities_project_autocomplete_sources_path(object) : nil
         }.compact.merge(super)
       end
@@ -123,18 +109,20 @@ module EE
     private
 
     def custom_maintenance_mode_message
-      ::Gitlab::CurrentSettings.maintenance_mode_message&.html_safe ||
-        s_('This GitLab instance is undergoing maintenance and is operating in read-only mode.')
+      sanitize(::Gitlab::CurrentSettings.maintenance_mode_message) ||
+        _('GitLab is undergoing maintenance')
     end
 
     def db_lag
+      return unless ::Gitlab::Geo::HealthCheck.new.replication_enabled?
+
       @db_lag ||= Rails.cache.fetch('geo:db_lag', expires_in: 20.seconds) do
         ::Gitlab::Geo::HealthCheck.new.db_replication_lag_seconds
       end
     end
 
     def next_unprocessed_event
-      @next_unprocessed_event ||= Geo::EventLog.next_unprocessed_event
+      @next_unprocessed_event ||= ::Geo::EventLog.next_unprocessed_event
     end
 
     def unprocessed_too_old?

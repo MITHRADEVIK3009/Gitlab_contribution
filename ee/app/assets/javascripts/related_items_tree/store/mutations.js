@@ -1,6 +1,4 @@
-import Vue from 'vue';
-
-import { issuableTypesMap } from '~/related_issues/constants';
+import { TYPE_EPIC, TYPE_ISSUE } from '~/issues/constants';
 import * as types from './mutation_types';
 
 export default {
@@ -13,8 +11,12 @@ export default {
       autoCompleteIssues,
       projectsEndpoint,
       userSignedIn,
-      allowSubEpics,
       allowIssuableHealthStatus,
+      allowScopedLabels,
+      allowSubEpics,
+      epicsWebUrl,
+      isShowingLabels,
+      issuesWebUrl,
     },
   ) {
     state.epicsEndpoint = epicsEndpoint;
@@ -23,8 +25,12 @@ export default {
     state.autoCompleteIssues = autoCompleteIssues;
     state.projectsEndpoint = projectsEndpoint;
     state.userSignedIn = userSignedIn;
-    state.allowSubEpics = allowSubEpics;
     state.allowIssuableHealthStatus = allowIssuableHealthStatus;
+    state.allowScopedLabels = allowScopedLabels;
+    state.allowSubEpics = allowSubEpics;
+    state.epicsWebUrl = epicsWebUrl;
+    state.isShowingLabels = isShowingLabels;
+    state.issuesWebUrl = issuesWebUrl;
   },
 
   [types.SET_INITIAL_PARENT_ITEM](state, data) {
@@ -40,22 +46,32 @@ export default {
     state.healthStatus = data;
   },
 
+  [types.SET_DEFAULT_PROJECT_FOR_ISSUE_CREATION](state, data) {
+    state.defaultProjectForIssueCreation = data;
+  },
+
   [types.SET_ITEM_CHILDREN](state, { parentItem, children, append }) {
     if (append) {
       state.children[parentItem.reference].push(...children);
     } else {
-      Vue.set(state.children, parentItem.reference, children);
+      state.children = {
+        ...state.children,
+        [parentItem.reference]: children,
+      };
     }
   },
 
   [types.SET_ITEM_CHILDREN_FLAGS](state, { children }) {
     children.forEach((item) => {
-      Vue.set(state.childrenFlags, item.reference, {
-        itemExpanded: false,
-        itemChildrenFetchInProgress: false,
-        itemRemoveInProgress: false,
-        itemHasChildren: item.hasChildren || item.hasIssues,
-      });
+      state.childrenFlags = {
+        ...state.childrenFlags,
+        [item.reference]: {
+          itemExpanded: false,
+          itemChildrenFetchInProgress: false,
+          itemRemoveInProgress: false,
+          itemHasChildren: item.hasChildren || item.hasIssues,
+        },
+      };
     });
   },
 
@@ -155,14 +171,14 @@ export default {
     state.showCreateEpicForm = toggleState;
     state.showAddItemForm = false;
     state.showCreateIssueForm = false;
-    state.issuableType = issuableTypesMap.EPIC;
+    state.issuableType = TYPE_EPIC;
   },
 
   [types.TOGGLE_CREATE_ISSUE_FORM](state, { toggleState }) {
     state.showCreateIssueForm = toggleState;
     state.showAddItemForm = false;
     state.showCreateEpicForm = false;
-    state.issuableType = issuableTypesMap.ISSUE;
+    state.issuableType = TYPE_ISSUE;
   },
 
   [types.SET_PENDING_REFERENCES](state, references) {
@@ -238,11 +254,17 @@ export default {
 
     // Insert at new position in new parent
     if (isFirstChild) {
-      Vue.set(state.children, newParentItem.parentReference, [targetItem]);
-      Vue.set(state.childrenFlags, newParentItem.parentReference, {
-        itemExpanded: true,
-        itemHasChildren: true,
-      });
+      state.children = {
+        ...state.children,
+        [newParentItem.parentReference]: [targetItem],
+      };
+      state.childrenFlags = {
+        ...state.childrenFlags,
+        [newParentItem.parentReference]: {
+          itemExpanded: true,
+          itemHasChildren: true,
+        },
+      };
     } else {
       state.children[newParentItem.parentReference].splice(newIndex, 0, targetItem);
     }
@@ -261,11 +283,11 @@ export default {
   [types.REQUEST_PROJECTS](state) {
     state.projectsFetchInProgress = true;
   },
-  [types.RECIEVE_PROJECTS_SUCCESS](state, projects) {
+  [types.RECEIVE_PROJECTS_SUCCESS](state, projects) {
     state.projects = projects;
     state.projectsFetchInProgress = false;
   },
-  [types.RECIEVE_PROJECTS_FAILURE](state) {
+  [types.RECEIVE_PROJECTS_FAILURE](state) {
     state.projectsFetchInProgress = false;
   },
 
@@ -278,5 +300,8 @@ export default {
   },
   [types.RECEIVE_DESCENDANT_GROUPS_FAILURE](state) {
     state.descendantGroupsFetchInProgress = false;
+  },
+  [types.SET_SHOW_LABELS](state, val) {
+    state.isShowingLabels = val;
   },
 };

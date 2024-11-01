@@ -2,35 +2,52 @@
 
 module API
   class DebianGroupPackages < ::API::Base
-    params do
-      requires :id, type: String, desc: 'The ID of a group'
-    end
+    PACKAGE_FILE_REQUIREMENTS = ::API::DebianProjectPackages::PACKAGE_FILE_REQUIREMENTS.merge(
+      project_id: %r{[0-9]+}
+    ).freeze
 
     resource :groups, requirements: API::NAMESPACE_OR_PROJECT_REQUIREMENTS do
-      rescue_from ArgumentError do |e|
-        render_api_error!(e.message, 400)
+      helpers do
+        def project_or_group
+          find_authorized_group!
+        end
       end
 
-      rescue_from ActiveRecord::RecordInvalid do |e|
-        render_api_error!(e.message, 400)
-      end
-
-      before do
+      after_validation do
         require_packages_enabled!
 
-        not_found! unless ::Feature.enabled?(:debian_packages, user_group)
+        not_found! unless ::Feature.enabled?(:debian_group_packages, project_or_group)
 
-        authorize_read_package!(user_group)
+        authorize_read_package!(project_or_group)
       end
 
-      namespace ':id/-' do
-        helpers do
-          def project_or_group
-            user_group
-          end
+      params do
+        requires :id, types: [String, Integer], desc: 'The group ID or full group path.'
+      end
+
+      namespace ':id/-/packages/debian' do
+        include ::API::Concerns::Packages::DebianPackageEndpoints
+
+        # GET groups/:id/-/packages/debian/pool/:distribution/:project_id/:letter/:package_name/:package_version/:file_name
+        params do
+          requires :project_id, type: Integer, desc: 'The Project Id'
+          use :shared_package_file_params
         end
 
-        include ::API::Concerns::Packages::DebianPackageEndpoints
+        desc 'Download Debian package' do
+          detail 'This feature was introduced in GitLab 14.2'
+          success code: 200
+          failure [
+            { code: 401, message: 'Unauthorized' },
+            { code: 403, message: 'Forbidden' },
+            { code: 404, message: 'Not Found' }
+          ]
+          tags %w[debian_packages]
+        end
+
+        get 'pool/:distribution/:project_id/:letter/:package_name/:package_version/:file_name', requirements: PACKAGE_FILE_REQUIREMENTS do
+          present_distribution_package_file!(find_project!(params[:project_id]))
+        end
       end
     end
   end

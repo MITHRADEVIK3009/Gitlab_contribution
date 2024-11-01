@@ -4,38 +4,38 @@ module Mutations
   module IncidentManagement
     module OncallRotation
       class Update < Base
-        include ResolvesProject
-
         graphql_name 'OncallRotationUpdate'
 
-        argument :id, ::Types::GlobalIDType[::IncidentManagement::OncallRotation],
-                 required: true,
-                 description: 'The ID of the on-call schedule to create the on-call rotation in.'
+        include ResolvesProject
 
-        argument :name, GraphQL::STRING_TYPE,
-                 required: false,
-                 description: 'The name of the on-call rotation.'
+        argument :id, ::Types::GlobalIDType[::IncidentManagement::OncallRotation],
+          required: true,
+          description: 'ID of the on-call schedule to create the on-call rotation in.'
+
+        argument :name, GraphQL::Types::String,
+          required: false,
+          description: 'Name of the on-call rotation.'
 
         argument :starts_at, Types::IncidentManagement::OncallRotationDateInputType,
-                 required: false,
-                 description: 'The start date and time of the on-call rotation, in the timezone of the on-call schedule.'
+          required: false,
+          description: 'Start date and time of the on-call rotation, in the timezone of the on-call schedule.'
 
         argument :ends_at, Types::IncidentManagement::OncallRotationDateInputType,
-                 required: false,
-                 description: 'The end date and time of the on-call rotation, in the timezone of the on-call schedule.'
+          required: false,
+          description: 'End date and time of the on-call rotation, in the timezone of the on-call schedule.'
 
         argument :rotation_length, Types::IncidentManagement::OncallRotationLengthInputType,
-                 required: false,
-                 description: 'The rotation length of the on-call rotation.'
+          required: false,
+          description: 'Rotation length of the on-call rotation.'
 
         argument :active_period, Types::IncidentManagement::OncallRotationActivePeriodInputType,
-                 required: false,
-                 description: 'The active period of time that the on-call rotation should take place.'
+          required: false,
+          description: 'Active period of time that the on-call rotation should take place.'
 
         argument :participants,
-                 [Types::IncidentManagement::OncallUserInputType],
-                 required: false,
-                 description: 'The usernames of users participating in the on-call rotation. A maximum limit of 100 participants applies.'
+          [Types::IncidentManagement::OncallUserInputType],
+          required: false,
+          description: 'Usernames of users participating in the on-call rotation. A maximum limit of 100 participants applies.'
 
         def resolve(id:, **args)
           rotation = authorized_find!(id: id)
@@ -52,7 +52,7 @@ module Mutations
         private
 
         def find_object(id:)
-          GitlabSchema.object_from_id(id, expected_type: ::IncidentManagement::OncallRotation)
+          GitlabSchema.find_by_gid(id)
         end
 
         def raise_rotation_not_found

@@ -9,8 +9,13 @@ module Deployments
       deployment = find_rollback_target(environment)
       return error('Failed to find a rollback target.') unless deployment
 
-      new_deployment = rollback_to(deployment)
-      success(deployment: new_deployment)
+      response = rollback_to(deployment)
+
+      if response.success?
+        success(deployment: response[:job].deployment)
+      else
+        error(response.message)
+      end
     end
 
     private
@@ -39,16 +44,16 @@ module Deployments
       return unless previous_commit_ids
 
       rollback_target = environment.successful_deployments
-        .with_deployable
         .latest_for_sha(previous_commit_ids)
 
-      return unless rollback_target && rollback_target.deployable.retryable?
+      # Safely navigate deployable because of https://gitlab.com/gitlab-org/gitlab/-/issues/218659
+      return unless rollback_target && rollback_target.deployable&.retryable?
 
       rollback_target
     end
 
     def rollback_to(deployment)
-      Ci::Build.retry(deployment.deployable, deployment.deployed_by).deployment
+      Ci::RetryJobService.new(deployment.deployable.project, deployment.deployed_by).execute(deployment.deployable)
     end
   end
 end

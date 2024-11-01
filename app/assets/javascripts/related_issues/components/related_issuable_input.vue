@@ -1,20 +1,20 @@
 <script>
 import $ from 'jquery';
 import GfmAutoComplete from 'ee_else_ce/gfm_auto_complete';
+import { TYPE_ISSUE } from '~/issues/constants';
 import {
   autoCompleteTextMap,
   inputPlaceholderConfidentialTextMap,
   inputPlaceholderTextMap,
-  issuableTypesMap,
 } from '../constants';
-import issueToken from './issue_token.vue';
+import IssueToken from './issue_token.vue';
 
 const SPACE_FACTOR = 1;
 
 export default {
   name: 'RelatedIssuableInput',
   components: {
-    issueToken,
+    IssueToken,
   },
   props: {
     inputId: {
@@ -54,7 +54,7 @@ export default {
     issuableType: {
       type: String,
       required: false,
-      default: issuableTypesMap.ISSUE,
+      default: TYPE_ISSUE,
     },
     confidential: {
       type: Boolean,
@@ -106,9 +106,6 @@ export default {
   methods: {
     onAutoCompleteToggled(isOpen) {
       this.isAutoCompleteOpen = isOpen;
-    },
-    onInputWrapperClick() {
-      this.$refs.input.focus();
     },
     onInput() {
       const { value } = this.$refs.input;
@@ -185,26 +182,20 @@ export default {
   <div
     ref="issuableFormWrapper"
     :class="{ focus: isInputFocused }"
-    class="add-issuable-form-input-wrapper form-control gl-field-error-outline"
-    role="button"
+    class="add-issuable-form-input-wrapper form-control gl-field-error-outline gl-h-auto gl-px-3 gl-pb-0 gl-pt-2"
     @click="onIssuableFormWrapperClick"
   >
-    <ul class="add-issuable-form-input-token-list">
-      <!--
-          We need to ensure this key changes any time the pendingReferences array is updated
-          else two consecutive pending ref strings in an array with the same name will collide
-          and cause odd behavior when one is removed.
-        -->
+    <ul class="gl-m-0 gl-flex gl-list-none gl-flex-wrap gl-items-baseline gl-p-0">
       <li
         v-for="(reference, index) in references"
-        :key="`related-issues-token-${reference}`"
-        class="js-add-issuable-form-token-list-item add-issuable-form-token-list-item"
+        :key="reference"
+        class="gl-mb-2 gl-mr-2 gl-max-w-full"
       >
         <issue-token
           :id-key="index"
           :display-reference="reference.text || reference"
-          :can-remove="true"
-          :is-condensed="true"
+          can-remove
+          is-condensed
           :path-id-separator="pathIdSeparator"
           event-namespace="pendingIssuable"
           @pendingIssuableRemoveRequest="
@@ -214,15 +205,16 @@ export default {
           "
         />
       </li>
-      <li class="add-issuable-form-input-list-item">
+      <li class="gl-mb-2 gl-grow">
         <input
           :id="inputId"
           ref="input"
           :value="inputValue"
           :placeholder="inputPlaceholder"
+          :aria-label="inputPlaceholder"
           type="text"
-          class="js-add-issuable-form-input add-issuable-form-input"
-          data-qa-selector="add_issue_field"
+          class="gl-w-full gl-border-none gl-outline-none"
+          data-testid="add-issue-field"
           autocomplete="off"
           @input="onInput"
           @focus="onFocus"

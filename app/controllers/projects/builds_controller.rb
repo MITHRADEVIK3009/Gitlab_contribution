@@ -5,6 +5,8 @@ class Projects::BuildsController < Projects::ApplicationController
 
   feature_category :continuous_integration
 
+  urgency :low, [:raw, :index, :show]
+
   def index
     redirect_to project_jobs_path(project)
   end

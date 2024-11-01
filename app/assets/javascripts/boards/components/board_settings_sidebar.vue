@@ -1,19 +1,29 @@
 <script>
-import { GlButton, GlDrawer, GlLabel } from '@gitlab/ui';
+import produce from 'immer';
+import { GlButton, GlDrawer, GlLabel, GlModal, GlModalDirective } from '@gitlab/ui';
 import { MountingPortal } from 'portal-vue';
-import { mapActions, mapState, mapGetters } from 'vuex';
-import { LIST, ListType, ListTypeTitles } from '~/boards/constants';
-import boardsStore from '~/boards/stores/boards_store';
+import {
+  ListType,
+  ListTypeTitles,
+  listsQuery,
+  deleteListQueries,
+} from 'ee_else_ce/boards/constants';
 import { isScopedLabel } from '~/lib/utils/common_utils';
-import { __ } from '~/locale';
-import eventHub from '~/sidebar/event_hub';
+import { __, s__ } from '~/locale';
 import Tracking from '~/tracking';
 import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import { setError } from '../graphql/cache_updates';
 
 export default {
   listSettingsText: __('List settings'),
+  i18n: {
+    modalAction: __('Remove list'),
+    modalCopy: __('Are you sure you want to remove this list?'),
+    modalCancel: __('Cancel'),
+  },
   components: {
     GlButton,
+    GlModal,
     GlDrawer,
     GlLabel,
     MountingPortal,
@@ -22,29 +32,46 @@ export default {
     BoardSettingsListTypes: () =>
       import('ee_component/boards/components/board_settings_list_types.vue'),
   },
+  directives: {
+    GlModal: GlModalDirective,
+  },
   mixins: [glFeatureFlagMixin(), Tracking.mixin()],
-  inject: ['canAdminList'],
+  inject: ['boardType', 'canAdminList', 'issuableType', 'scopedLabelsAvailable', 'isIssueBoard'],
   inheritAttrs: false,
+  props: {
+    listId: {
+      type: String,
+      required: true,
+    },
+    boardId: {
+      type: String,
+      required: true,
+    },
+    list: {
+      type: Object,
+      required: false,
+      default: () => {},
+    },
+    queryVariables: {
+      type: Object,
+      required: true,
+    },
+  },
   data() {
     return {
       ListType,
     };
   },
+  modalId: 'board-settings-sidebar-modal',
   computed: {
-    ...mapGetters(['isSidebarOpen', 'shouldUseGraphQL', 'isEpicBoard']),
-    ...mapState(['activeId', 'sidebarType', 'boardLists']),
     isWipLimitsOn() {
-      return this.glFeatures.wipLimits && !this.isEpicBoard;
+      return this.glFeatures.wipLimits && this.isIssueBoard;
+    },
+    activeListId() {
+      return this.listId;
     },
     activeList() {
-      /*
-        Warning: Though a computed property it is not reactive because we are
-        referencing a List Model class. Reactivity only applies to plain JS objects
-      */
-      if (this.shouldUseGraphQL || this.isEpicBoard) {
-        return this.boardLists[this.activeId];
-      }
-      return boardsStore.state.lists.find(({ id }) => id === this.activeId);
+      return this.list;
     },
     activeListLabel() {
       return this.activeList.label;
@@ -56,30 +83,48 @@ export default {
       return ListTypeTitles[ListType.label];
     },
     showSidebar() {
-      return this.sidebarType === LIST;
+      return Boolean(this.listId);
     },
-  },
-  created() {
-    eventHub.$on('sidebar.closeAll', this.unsetActiveId);
-  },
-  beforeDestroy() {
-    eventHub.$off('sidebar.closeAll', this.unsetActiveId);
   },
   methods: {
-    ...mapActions(['unsetActiveId', 'removeList']),
-    showScopedLabels(label) {
-      return boardsStore.scopedLabels.enabled && isScopedLabel(label);
+    handleModalPrimary() {
+      this.deleteBoardList();
     },
-    deleteBoard() {
-      // eslint-disable-next-line no-alert
-      if (window.confirm(__('Are you sure you want to remove this list?'))) {
-        if (this.shouldUseGraphQL || this.isEpicBoard) {
-          this.track('click_button', { label: 'remove_list' });
-          this.removeList(this.activeId);
-        } else {
-          this.activeList.destroy();
-        }
-        this.unsetActiveId();
+    showScopedLabels(label) {
+      return this.scopedLabelsAvailable && isScopedLabel(label);
+    },
+    deleteBoardList() {
+      this.track('click_button', { label: 'remove_list' });
+      this.deleteList(this.activeListId);
+      this.unsetActiveListId();
+    },
+    unsetActiveListId() {
+      this.$emit('unsetActiveId');
+    },
+    async deleteList(listId) {
+      try {
+        await this.$apollo.mutate({
+          mutation: deleteListQueries[this.issuableType].mutation,
+          variables: {
+            listId,
+          },
+          update: (store) => {
+            store.updateQuery(
+              { query: listsQuery[this.issuableType].query, variables: this.queryVariables },
+              (sourceData) =>
+                produce(sourceData, (draftData) => {
+                  draftData[this.boardType].board.lists.nodes = draftData[
+                    this.boardType
+                  ].board.lists.nodes.filter((list) => list.id !== listId);
+                }),
+            );
+          },
+        });
+      } catch (error) {
+        setError({
+          error,
+          message: s__('Boards|An error occurred while deleting the list. Please try again.'),
+        });
       }
     },
   },
@@ -89,16 +134,31 @@ export default {
 <template>
   <mounting-portal mount-to="#js-right-sidebar-portal" name="board-settings-sidebar" append>
     <gl-drawer
-      v-if="showSidebar"
       v-bind="$attrs"
-      class="js-board-settings-sidebar gl-absolute"
-      :open="isSidebarOpen"
-      @close="unsetActiveId"
+      class="js-board-settings-sidebar boards-sidebar"
+      :open="showSidebar"
+      variant="sidebar"
+      @close="unsetActiveListId"
     >
-      <template #title>{{ $options.listSettingsText }}</template>
-      <template v-if="isSidebarOpen">
+      <template #title>
+        <h2 class="gl-my-0 gl-text-size-h2 gl-leading-24">
+          {{ $options.listSettingsText }}
+        </h2>
+      </template>
+      <template #header>
+        <div v-if="canAdminList && activeList.id" class="gl-mt-3">
+          <gl-button
+            v-gl-modal="$options.modalId"
+            variant="danger"
+            category="secondary"
+            size="small"
+            >{{ __('Remove list') }}
+          </gl-button>
+        </div>
+      </template>
+      <template v-if="showSidebar">
         <div v-if="boardListType === ListType.label">
-          <label class="js-list-label gl-display-block">{{ listTypeTitle }}</label>
+          <label class="js-list-label gl-block">{{ listTypeTitle }}</label>
           <gl-label
             :title="activeListLabel.title"
             :background-color="activeListLabel.color"
@@ -114,18 +174,25 @@ export default {
         <board-settings-sidebar-wip-limit
           v-if="isWipLimitsOn"
           :max-issue-count="activeList.maxIssueCount"
+          :active-list-id="activeListId"
         />
-        <div v-if="canAdminList && !activeList.preset && activeList.id" class="gl-mt-4">
-          <gl-button
-            variant="danger"
-            category="secondary"
-            icon="remove"
-            data-testid="remove-list"
-            @click.stop="deleteBoard"
-            >{{ __('Remove list') }}
-          </gl-button>
-        </div>
       </template>
     </gl-drawer>
+    <gl-modal
+      :modal-id="$options.modalId"
+      :title="$options.i18n.modalAction"
+      size="sm"
+      :action-primary="/* eslint-disable @gitlab/vue-no-new-non-primitive-in-template */ {
+        text: $options.i18n.modalAction,
+        attributes: { variant: 'danger' },
+      } /* eslint-enable @gitlab/vue-no-new-non-primitive-in-template */"
+      :action-secondary="/* eslint-disable @gitlab/vue-no-new-non-primitive-in-template */ {
+        text: $options.i18n.modalCancel,
+        attributes: { variant: 'default' },
+      } /* eslint-enable @gitlab/vue-no-new-non-primitive-in-template */"
+      @primary="handleModalPrimary"
+    >
+      <p>{{ $options.i18n.modalCopy }}</p>
+    </gl-modal>
   </mounting-portal>
 </template>

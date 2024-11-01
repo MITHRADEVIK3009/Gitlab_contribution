@@ -2,12 +2,68 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Admin views Subscription', :js do
+RSpec.describe 'Admin views Subscription', :js, feature_category: :subscription_management do
+  include Spec::Support::Helpers::ModalHelpers
+
   let_it_be(:admin) { create(:admin) }
+  let(:graphql_url) { ::Gitlab::Routing.url_helpers.subscription_portal_graphql_url }
 
   before do
     sign_in(admin)
-    gitlab_enable_admin_mode_sign_in(admin)
+    enable_admin_mode!(admin)
+  end
+
+  shared_examples 'an "Export license usage file" button' do
+    it 'displays the Export License Usage File button' do
+      expect(page).to have_link('Export license usage file', href: admin_license_usage_export_path(format: :csv))
+    end
+  end
+
+  shared_examples 'license removal' do
+    context 'when removing a license file' do
+      before do
+        allow(Gitlab).to receive(:com?).and_return(false)
+      end
+
+      it 'shows a message saying the license was correctly removed' do
+        visit(admin_subscription_path)
+
+        click_button('Remove license')
+
+        within_modal do
+          expect(page).not_to have_content('This change will remove ALL Premium and Ultimate features for ALL SaaS customers and make tests start failing.')
+          click_button('Remove license')
+        end
+
+        page.within(find('.flash-container', match: :first)) do
+          expect(page).to have_content('The license was removed.')
+        end
+      end
+    end
+
+    context 'when the instance is SaaS' do
+      before do
+        allow(Gitlab).to receive(:com?).and_return(true)
+      end
+
+      it 'shows a message with a warning affecting all customers' do
+        visit(admin_subscription_path)
+
+        click_button 'Remove license'
+
+        within_modal do
+          expect(page).to have_content('This change will remove ALL Premium and Ultimate features for ALL SaaS customers and make tests start failing.')
+        end
+      end
+    end
+  end
+
+  shared_examples 'no active license' do
+    it 'displays a message signaling there is not active subscription' do
+      page.within(find('#content-body', match: :first)) do
+        expect(page).to have_content('You do not have an active subscription')
+      end
+    end
   end
 
   context 'with a cloud license' do
@@ -30,19 +86,47 @@ RSpec.describe 'Admin views Subscription', :js do
         page.within(find('#content-body', match: :first)) do
           click_button('Sync subscription details')
 
-          expect(page).to have_content('Your subscription details will sync shortly.')
+          expect(page).to have_content('Subscription detail synchronization has started and will complete soon.')
         end
       end
 
       it 'fails to sync the subscription' do
-        create_current_license(cloud_licensing_enabled: true, plan: License::ULTIMATE_PLAN, expires_at: nil)
+        create_current_license_without_expiration(cloud_licensing_enabled: true, plan: License::ULTIMATE_PLAN)
 
         page.within(find('#content-body', match: :first)) do
           click_button('Sync subscription details')
 
-          expect(page).to have_content('You can no longer sync your subscription details with GitLab. Get help for the most common connectivity issues by troubleshooting the activation code')
+          expect(page).to have_content('Subscription details did not synchronize due to a possible connectivity issue with GitLab servers. How do I check connectivity?')
         end
       end
+
+      context 'when activating a future-dated subscription' do
+        let_it_be(:license_to_be_created) { build(:license, data: build(:gitlab_license, { starts_at: Date.current + 1.month, cloud_licensing_enabled: true, plan: License::ULTIMATE_PLAN }).export) }
+
+        before do
+          stub_request(:post, graphql_url)
+            .to_return(status: 200, body: {
+              data: {
+                cloudActivationActivate: {
+                  licenseKey: license_to_be_created.data
+                }
+              }
+            }.to_json, headers: { 'Content-Type' => 'application/json' })
+
+          page.within(find_by_testid('subscription-details-card', match: :first)) do
+            click_button('Add activation code')
+          end
+
+          fill_activation_form
+        end
+
+        it 'shows a successful future-dated activation message' do
+          expect(page).to have_content(s_('Your future dated license was successfully added'))
+        end
+      end
+
+      it_behaves_like 'an "Export license usage file" button'
+      it_behaves_like 'license removal'
     end
   end
 
@@ -53,80 +137,140 @@ RSpec.describe 'Admin views Subscription', :js do
       visit(admin_subscription_path)
     end
 
-    context 'when removing a license file' do
-      before do
-        accept_alert do
-          click_on 'Remove license'
-        end
-      end
-
-      it 'shows a message saying the license was correctly removed' do
-        page.within(find('#content-body', match: :first)) do
-          expect(page).to have_content('The license was removed.')
-        end
-      end
-    end
+    it_behaves_like 'an "Export license usage file" button'
+    it_behaves_like 'license removal'
 
     context 'when activating another subscription' do
       before do
-        page.within(find('[data-testid="subscription-details"]', match: :first)) do
-          click_button('Activate cloud license')
+        page.within(find_by_testid('subscription-details-card', match: :first)) do
+          click_button('Add activation code')
         end
       end
 
       it 'shows the activation modal' do
-        page.within(find('#subscription-activation-modal', match: :first)) do
+        within_modal do
           expect(page).to have_content('Activate subscription')
         end
       end
 
       it 'displays an error when the activation fails' do
-        stub_request(:post, EE::SUBSCRIPTIONS_GRAPHQL_URL).to_return(status: 422, body: '', headers: {})
+        stub_request(:post, graphql_url).to_return(status: 422, body: '', headers: {})
 
-        page.within(find('#subscription-activation-modal', match: :first)) do
+        within_modal do
           fill_activation_form
 
-          expect(page).to have_content('An error occurred while activating your subscription.')
+          expect(page).to have_content('An error occurred during activation')
         end
       end
 
       it 'displays a connectivity error' do
-        stub_request(:post, EE::SUBSCRIPTIONS_GRAPHQL_URL)
+        stub_request(:post, graphql_url)
           .to_return(status: 500, body: '', headers: {})
 
-        page.within(find('#subscription-activation-modal', match: :first)) do
+        within_modal do
           fill_activation_form
 
-          expect(page).to have_content('There is a connectivity issue.')
+          expect(page).to have_content('Cannot activate instance due to a connectivity issue')
         end
       end
     end
   end
 
   context 'with no active subscription' do
-    let_it_be(:license) { nil }
+    let_it_be(:license_to_be_created) { nil }
 
     before do
-      allow(License).to receive(:current).and_return(license)
+      License.current.destroy!
 
       visit(admin_subscription_path)
     end
 
-    it 'displays a message signaling there is not active subscription' do
-      page.within(find('#content-body', match: :first)) do
-        expect(page).to have_content('You do not have an active subscription')
+    it_behaves_like 'no active license'
+
+    it 'does not display the Export License Usage File button' do
+      expect(page).not_to have_link('Export license usage file', href: admin_license_usage_export_path(format: :csv))
+    end
+
+    context 'when activating a subscription fails' do
+      before do
+        stub_request(:post, graphql_url)
+          .to_return(status: 200, body: {
+            data: {
+              cloudActivationActivate: {
+                errors: ["invalid activation code"],
+                license: license_to_be_created
+              },
+              success: "true"
+            }
+          }.to_json, headers: { 'Content-Type' => 'application/json' })
+
+        page.within(find('#content-body', match: :first)) do
+          fill_activation_form
+        end
+      end
+
+      it 'shows the general error message' do
+        expect(page).to have_content('An error occurred during activation')
       end
     end
 
-    context 'when activating a new subscription' do
-      before do
-        license = create(:license, data: create(:gitlab_license, { cloud_licensing_enabled: true, plan: License::ULTIMATE_PLAN }).export)
+    context 'when license is expired' do
+      let_it_be(:license_to_be_created) { build(:license, data: build(:gitlab_license, { starts_at: Date.current - 1.year - 1.month, expires_at: Date.current - 1.month, cloud_licensing_enabled: true, plan: License::ULTIMATE_PLAN }).export) }
 
-        stub_request(:post, EE::SUBSCRIPTIONS_GRAPHQL_URL)
+      before do
+        stub_request(:post, graphql_url)
           .to_return(status: 200, body: {
-            "data": {
-              "cloudActivationActivate": {
-                "licenseKey": license.data
+            data: {
+              cloudActivationActivate: {
+                licenseKey: license_to_be_created.data
+              }
+            }
+          }.to_json, headers: { 'Content-Type' => 'application/json' })
+
+        page.within(find('#content-body', match: :first)) do
+          fill_activation_form
+        end
+      end
+
+      it 'shows the license expired error message' do
+        expect(page).to have_content('Your subscription is expired')
+      end
+    end
+
+    context 'when activating a future-dated subscription' do
+      let_it_be(:license_to_be_created) { build(:license, data: build(:gitlab_license, { starts_at: Date.current + 1.month, cloud_licensing_enabled: true, plan: License::ULTIMATE_PLAN }).export) }
+
+      before do
+        stub_request(:post, graphql_url)
+          .to_return(status: 200, body: {
+            data: {
+              cloudActivationActivate: {
+                licenseKey: license_to_be_created.data
+              }
+            }
+          }.to_json, headers: { 'Content-Type' => 'application/json' })
+
+        page.within(find('#content-body', match: :first)) do
+          fill_activation_form
+        end
+      end
+
+      it 'shows a successful future-dated activation message' do
+        expect(page).to have_content('Your future dated license was successfully added')
+      end
+
+      it_behaves_like 'no active license'
+    end
+
+    context 'when activating a new subscription' do
+      let_it_be(:license_to_be_created) { build(:license, data: build(:gitlab_license, { starts_at: Date.current, cloud_licensing_enabled: true, plan: License::ULTIMATE_PLAN }).export) }
+
+      before do
+        stub_request(:post, graphql_url)
+          .to_return(status: 200, body: {
+            data: {
+              cloudActivationActivate: {
+                licenseKey: license_to_be_created.data
               }
             }
           }.to_json, headers: { 'Content-Type' => 'application/json' })
@@ -145,25 +289,27 @@ RSpec.describe 'Admin views Subscription', :js do
       end
 
       it 'shows the appropriate license type' do
-        page.within(find('[data-testid="subscription-cell-type"]', match: :first)) do
-          expect(page).to have_content('Cloud license')
+        page.within(find_by_testid('subscription-cell-type', match: :first)) do
+          expect(page).to have_content('Online license')
         end
       end
     end
 
     context 'when uploading a license file' do
-      it 'shows a link to upload a license file' do
+      it 'does not show a link to activate a license file' do
         page.within(find('#content-body', match: :first)) do
-          expect(page).to have_link('Upload a license file', href: new_admin_license_path)
+          expect(page).not_to have_link('Activate a license', href: general_admin_application_settings_path)
         end
       end
     end
   end
 
+  include_examples 'manual quarterly co-term banner', path_to_visit: :admin_subscription_path
+
   private
 
   def fill_activation_form
-    fill_in 'activationCode', with: 'fake-activation-code'
+    fill_in 'activationCode', with: '00112233aaaassssddddffff'
     check 'subscription-form-terms-check'
     click_button 'Activate'
   end

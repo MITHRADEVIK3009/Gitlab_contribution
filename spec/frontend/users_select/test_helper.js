@@ -1,36 +1,38 @@
 import MockAdapter from 'axios-mock-adapter';
 import { memoize, cloneDeep } from 'lodash';
-import { getFixture, getJSONFixture } from 'helpers/fixtures';
+import usersFixture from 'test_fixtures/autocomplete/users.json';
 import waitForPromises from 'helpers/wait_for_promises';
 import axios from '~/lib/utils/axios_utils';
+import { HTTP_STATUS_OK } from '~/lib/utils/http_status';
 import UsersSelect from '~/users_select';
 
 // fixtures -------------------------------------------------------------------
-const getUserSearchHTML = memoize((fixturePath) => {
-  const html = getFixture(fixturePath);
+const getUserSearchHTML = memoize((fixture) => {
   const parser = new DOMParser();
 
-  const el = parser.parseFromString(html, 'text/html').querySelector('.assignee');
+  const el = parser
+    .parseFromString(fixture, 'text/html')
+    .querySelector('[data-testid=merge-request-assignee]');
 
   return el.outerHTML;
 });
 
-const getUsersFixture = memoize(() => getJSONFixture('autocomplete/users.json'));
+const getUsersFixture = () => usersFixture;
 
 export const getUsersFixtureAt = (idx) => getUsersFixture()[idx];
 
 // test context ---------------------------------------------------------------
-export const createTestContext = ({ fixturePath }) => {
+export const createTestContext = ({ fixture }) => {
   let mock = null;
   let subject = null;
 
   const setup = () => {
     const rootEl = document.createElement('div');
-    rootEl.innerHTML = getUserSearchHTML(fixturePath);
+    rootEl.innerHTML = getUserSearchHTML(fixture);
     document.body.appendChild(rootEl);
 
     mock = new MockAdapter(axios);
-    mock.onGet('/-/autocomplete/users.json').reply(200, cloneDeep(getUsersFixture()));
+    mock.onGet('/-/autocomplete/users.json').reply(HTTP_STATUS_OK, cloneDeep(getUsersFixture()));
   };
 
   const teardown = () => {
@@ -70,7 +72,8 @@ export const findDropdownItemsModel = () =>
       return {
         type: 'divider',
       };
-    } else if (el.classList.contains('dropdown-header')) {
+    }
+    if (el.classList.contains('dropdown-header')) {
       return {
         type: 'dropdown-header',
         text: el.textContent,
@@ -87,17 +90,17 @@ export const findDropdownItemsModel = () =>
 export const setAssignees = (...users) => {
   findAssigneesInputs().forEach((x) => x.remove());
 
-  const container = document.querySelector('.js-sidebar-assignee-data');
+  const container = document.querySelector('.selectbox');
 
   container.prepend(
     ...users.map((user) => {
       const input = document.createElement('input');
       input.name = 'merge_request[assignee_ids][]';
       input.value = user.id.toString();
-      input.setAttribute('data-avatar-url', user.avatar_url);
-      input.setAttribute('data-name', user.name);
-      input.setAttribute('data-username', user.username);
-      input.setAttribute('data-can-merge', user.can_merge);
+      input.dataset.avatarUrl = user.avatar_url;
+      input.dataset.name = user.name;
+      input.dataset.username = user.username;
+      input.dataset.canMerge = user.can_merge;
       return input;
     }),
   );
@@ -144,8 +147,10 @@ export const createInputsModelExpectation = (users) =>
       can_update_merge_request: user.can_update_merge_request.toString(),
       id: user.id.toString(),
       name: user.name,
+      meta: user.name,
       show_status: user.show_status.toString(),
       state: user.state,
+      locked: user.locked.toString(),
       username: user.username,
       web_url: user.web_url,
     },

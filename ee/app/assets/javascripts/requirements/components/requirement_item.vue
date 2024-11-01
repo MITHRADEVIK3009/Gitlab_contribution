@@ -1,9 +1,9 @@
 <script>
-import { GlPopover, GlLink, GlAvatar, GlButton, GlTooltipDirective } from '@gitlab/ui';
+import { GlPopover, GlLink, GlAvatar, GlButton, GlTooltipDirective, GlSprintf } from '@gitlab/ui';
 import { __ } from '~/locale';
 import timeagoMixin from '~/vue_shared/mixins/timeago';
 
-import { FilterState } from '../constants';
+import { filterState, I18N_LEGACY_REFERENCE_DEPRECATION_NOTE_POPOVER } from '../constants';
 import RequirementMeta from '../mixins/requirement_meta';
 import RequirementStatusBadge from './requirement_status_badge.vue';
 
@@ -11,6 +11,7 @@ export default {
   i18n: {
     archiveLabel: __('Archive'),
     editLabel: __('Edit'),
+    legacyReferencePopoverText: I18N_LEGACY_REFERENCE_DEPRECATION_NOTE_POPOVER,
   },
   components: {
     GlPopover,
@@ -18,6 +19,7 @@ export default {
     GlAvatar,
     GlButton,
     RequirementStatusBadge,
+    GlSprintf,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
@@ -37,6 +39,7 @@ export default {
           'updatedAt',
           'author',
           'testReports',
+          'workItemIid',
         ].every((prop) => value[prop]),
     },
     stateChangeRequestActive: {
@@ -54,6 +57,9 @@ export default {
     showIssuableMetaActions() {
       return Boolean(this.canUpdate || this.canArchive || this.testReport);
     },
+    legacyReferencePopoverId() {
+      return `legacy-reference-${this.requirement.iid}`;
+    },
   },
   methods: {
     /**
@@ -70,13 +76,13 @@ export default {
     handleArchiveClick() {
       this.$emit('archiveClick', {
         iid: this.requirement.iid,
-        state: FilterState.archived,
+        state: filterState.archived,
       });
     },
     handleReopenClick() {
       this.$emit('reopenClick', {
         iid: this.requirement.iid,
-        state: FilterState.opened,
+        state: filterState.opened,
       });
     },
   },
@@ -90,18 +96,23 @@ export default {
     @click="$emit('show-click', requirement)"
   >
     <div class="issuable-info-container">
-      <span class="issuable-reference text-muted d-none d-sm-block mr-2">{{ reference }}</span>
+      <span class="issuable-reference gl-mr-3 gl-hidden gl-text-gray-600 sm:!gl-block">{{
+        reference
+      }}</span>
       <div class="issuable-main-info">
-        <span class="issuable-reference text-muted d-block d-sm-none">{{ reference }}</span>
+        <span class="issuable-reference gl-block gl-text-gray-600 sm:!gl-hidden">{{
+          reference
+        }}</span>
         <div class="issue-title title">
           <span class="issue-title-text">{{ requirement.title }}</span>
         </div>
-        <div class="issuable-info d-none d-sm-inline-block">
+        <div class="issuable-info gl-hidden sm:!gl-inline-block">
+          <span :id="legacyReferencePopoverId" class="issuable-legacy-reference">{{
+            legacyReference
+          }}</span>
           <span class="issuable-authored">
-            <span
-              v-gl-tooltip:tooltipcontainer.bottom
-              :title="tooltipTitle(requirement.createdAt)"
-              >{{ createdAtFormatted }}</span
+            <span v-gl-tooltip:tooltipcontainer.bottom :title="tooltipTitle(requirement.createdAt)"
+              >&middot; {{ createdAtFormatted }}</span
             >
             {{ __('by') }}
             <gl-link ref="authorLink" class="author-link js-user-link" :href="author.webUrl">
@@ -119,19 +130,19 @@ export default {
           v-if="testReport"
           :test-report="testReport"
           :last-test-report-manually-created="requirement.lastTestReportManuallyCreated"
-          class="d-block d-sm-none"
+          class="gl-block sm:!gl-hidden"
         />
       </div>
-      <div class="d-flex">
-        <ul v-if="showIssuableMetaActions" class="controls flex-column flex-sm-row">
+      <div class="gl-flex">
+        <ul v-if="showIssuableMetaActions" class="controls gl-flex-col sm:!gl-flex-row">
           <requirement-status-badge
             v-if="testReport"
             :test-report="testReport"
             :last-test-report-manually-created="requirement.lastTestReportManuallyCreated"
             element-type="li"
-            class="d-none d-sm-block"
+            class="gl-hidden sm:!gl-block"
           />
-          <li v-if="canUpdate && !isArchived" class="requirement-edit d-sm-block">
+          <li v-if="canUpdate && !isArchived" class="requirement-edit sm:!gl-block">
             <gl-button
               v-gl-tooltip
               icon="pencil"
@@ -140,7 +151,7 @@ export default {
               @click="$emit('edit-click', requirement)"
             />
           </li>
-          <li v-if="canArchive && !isArchived" class="requirement-archive d-sm-block">
+          <li v-if="canArchive && !isArchived" class="requirement-archive sm:!gl-block">
             <gl-button
               v-if="!stateChangeRequestActive"
               v-gl-tooltip
@@ -151,7 +162,7 @@ export default {
               @click.stop="handleArchiveClick"
             />
           </li>
-          <li v-if="canArchive && isArchived" class="requirement-reopen d-sm-block">
+          <li v-if="canArchive && isArchived" class="requirement-reopen sm:!gl-block">
             <gl-button :loading="stateChangeRequestActive" @click="handleReopenClick">{{
               __('Reopen')
             }}</gl-button>
@@ -160,15 +171,31 @@ export default {
       </div>
     </div>
     <gl-popover :target="getAuthorPopoverTarget()" placement="top">
-      <div class="gl-line-height-normal gl-display-flex">
-        <div class="gl-p-2 gl-flex-shrink-1">
+      <div class="gl-flex gl-leading-normal">
+        <div class="gl-flex-shrink-1 gl-p-2">
           <gl-avatar :entity-name="author.name" :alt="author.name" :src="author.avatarUrl" />
         </div>
-        <div class="gl-p-2 gl-w-full">
+        <div class="gl-w-full gl-p-2">
           <h5 class="gl-m-0">{{ author.name }}</h5>
-          <div class="gl-text-gray-500 gl-mb-3">@{{ author.username }}</div>
+          <div class="gl-mb-3 gl-text-gray-500">@{{ author.username }}</div>
         </div>
       </div>
+    </gl-popover>
+    <gl-popover
+      data-testid="legacy-reference-popover"
+      :target="legacyReferencePopoverId"
+      placement="top"
+    >
+      <span class="gl-leading-20">
+        <gl-sprintf :message="$options.i18n.legacyReferencePopoverText">
+          <template #id>{{ reference }}</template>
+          <template #link="{ content }">
+            <gl-link :href="$options.legacyReferenceDeprecationUrl" target="_blank">{{
+              content
+            }}</gl-link>
+          </template>
+        </gl-sprintf>
+      </span>
     </gl-popover>
   </li>
 </template>

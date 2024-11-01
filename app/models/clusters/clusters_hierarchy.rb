@@ -38,9 +38,7 @@ module Clusters
                      raise ArgumentError, "unknown type for #{clusterable}"
                    end
 
-      if clusterable.is_a?(::Project)
-        cte << same_namespace_management_clusters_query
-      end
+      cte << same_namespace_management_clusters_query if clusterable.is_a?(::Project)
 
       cte << base_query
       cte << parent_query(cte)
@@ -83,7 +81,7 @@ module Clusters
         project_id: clusterable.id
       }
 
-      model.sanitize_sql_array([Arel.sql(order), values])
+      Arel.sql(model.sanitize_sql_array([Arel.sql(order), values]))
     end
 
     def group_clusters_base_query

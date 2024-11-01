@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Projects::VariablesController do
+RSpec.describe Projects::VariablesController, feature_category: :secrets_management do
   let(:project) { create(:project) }
   let(:user) { create(:user) }
 
@@ -15,11 +15,11 @@ RSpec.describe Projects::VariablesController do
     subject(:patch_update) do
       patch :update,
         params: {
-        namespace_id: project.namespace.to_param,
-        project_id: project,
-        variables_attributes: [variable_attributes]
-      },
-      format: :json
+          namespace_id: project.namespace.to_param,
+          project_id: project,
+          variables_attributes: [variable_attributes]
+        },
+        format: :json
     end
 
     before do
@@ -35,7 +35,7 @@ RSpec.describe Projects::VariablesController do
       end
 
       it 'logs audit event' do
-        expect { patch_update }.to change(AuditEvent, :count).from(0).to(1)
+        expect { patch_update }.to change { AuditEvent.count }.from(0).to(1)
       end
 
       it 'logs variable creation' do
@@ -57,7 +57,7 @@ RSpec.describe Projects::VariablesController do
       end
 
       it 'logs audit event' do
-        expect { patch_update }.to change(AuditEvent, :count).from(0).to(1)
+        expect { patch_update }.to change { AuditEvent.count }.from(0).to(1)
       end
 
       it 'logs variable protection update' do
@@ -79,7 +79,7 @@ RSpec.describe Projects::VariablesController do
       end
 
       it 'logs audit event' do
-        expect { patch_update }.to change(AuditEvent, :count).from(0).to(1)
+        expect { patch_update }.to change { AuditEvent.count }.from(0).to(1)
       end
 
       it 'logs variable destruction' do

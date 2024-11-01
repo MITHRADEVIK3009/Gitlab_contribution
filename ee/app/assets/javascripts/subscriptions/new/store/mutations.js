@@ -21,6 +21,10 @@ export default {
     state.organizationName = organizationName;
   },
 
+  [types.UPDATE_PROMO_CODE](state, promoCode) {
+    state.promoCode = promoCode;
+  },
+
   [types.UPDATE_COUNTRY_OPTIONS](state, countryOptions) {
     state.countryOptions = countryOptions;
   },
@@ -71,5 +75,13 @@ export default {
 
   [types.UPDATE_IS_CONFIRMING_ORDER](state, isConfirmingOrder) {
     state.isConfirmingOrder = isConfirmingOrder;
+  },
+
+  [types.UPDATE_INVOICE_PREVIEW](state, invoicePreview) {
+    state.invoicePreview = invoicePreview;
+  },
+
+  [types.UPDATE_INVOICE_PREVIEW_LOADING](state, isLoading) {
+    state.isInvoicePreviewLoading = isLoading;
   },
 };

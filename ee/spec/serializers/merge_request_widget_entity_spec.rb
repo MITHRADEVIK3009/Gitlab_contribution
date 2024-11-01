@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe MergeRequestWidgetEntity do
+RSpec.describe MergeRequestWidgetEntity, feature_category: :code_review_workflow do
   include ProjectForksHelper
 
   let_it_be(:user) { create(:user) }
@@ -22,7 +22,7 @@ RSpec.describe MergeRequestWidgetEntity do
   end
 
   def create_all_artifacts
-    artifacts = %i(codequality performance browser_performance load_performance)
+    artifacts = %i[codequality performance browser_performance load_performance]
 
     artifacts.each do |artifact_type|
       create(:ee_ci_build, artifact_type, :success, pipeline: pipeline, project: pipeline.project)
@@ -46,14 +46,15 @@ RSpec.describe MergeRequestWidgetEntity do
     create_all_artifacts
     RequestStore.clear!
 
-    expect { serializer.represent(merge_request) }.not_to exceed_query_limit(control)
+    # Threshold of 1 query is added because of actor check on the feature flag mr_show_reports_immediately
+    # TODO: remove the threshold when mr_show_reports_immediately feature flag is removed
+    expect { serializer.represent(merge_request) }.not_to exceed_query_limit(control).with_threshold(1)
   end
 
   describe 'test report artifacts', :request_store do
     using RSpec::Parameterized::TableSyntax
 
     where(:json_entry, :artifact_type, :exposures) do
-      :codeclimate         | :codequality         | []
       :browser_performance | :browser_performance | [:degradation_threshold, :head_path, :base_path]
       :browser_performance | :performance         | [:degradation_threshold, :head_path, :base_path]
       :load_performance    | :load_performance    | [:head_path, :base_path]
@@ -191,57 +192,28 @@ RSpec.describe MergeRequestWidgetEntity do
         end
       end
 
-      context 'when user is maintainer' do
-        before do
-          project.add_maintainer(user)
-        end
-
-        it '#settings_path should be included for maintainers' do
-          expect(subject.as_json[:license_scanning]).to include(:settings_path)
-        end
-      end
-
       context "when a report artifact is produced from a forked project" do
         let(:source_project) { fork_project(project, user, repository: true) }
         let(:fork_merge_request) { create(:merge_request, source_project: source_project, target_project: project) }
+        let(:fork_pipeline) { create(:ci_empty_pipeline, project: source_project) }
         let(:subject_json) { described_class.new(fork_merge_request, current_user: user, request: request).as_json }
 
         specify { expect(subject_json).to include(:license_scanning) }
-      end
-    end
 
-    describe '#managed_licenses_path' do
-      let(:managed_licenses_path) { expose_path(api_v4_projects_managed_licenses_path(id: project.id)) }
+        it 'the full report leads to the fork project' do
+          allow(fork_merge_request).to receive_messages(
+            head_pipeline: fork_pipeline,
+            project: source_project,
+            target_project: project
+          )
 
-      before do
-        create(:ee_ci_build, :license_scanning, pipeline: pipeline)
-      end
-
-      it 'is a path for target project' do
-        expect(subject.as_json[:license_scanning][:managed_licenses_path]).to eq(managed_licenses_path)
-      end
-
-      context 'with fork' do
-        let(:source_project) { fork_project(project, user, repository: true) }
-        let(:fork_merge_request) { create(:merge_request, source_project: source_project, target_project: project) }
-        let(:subject_json) { described_class.new(fork_merge_request, current_user: user, request: request).as_json }
-
-        before do
-          allow(fork_merge_request).to receive_messages(head_pipeline: pipeline)
-          stub_licensed_features(license_scanning: true)
-        end
-
-        it 'is a path for target project' do
-          expect(subject_json[:license_scanning][:managed_licenses_path]).to eq(managed_licenses_path)
+          expect(subject_json[:license_scanning][:full_report_path]).to include(source_project.full_path)
         end
       end
     end
   end
 
   it 'has vulnerability feedback paths' do
-    expect(subject.as_json[:vulnerability_feedback_path]).to eq(
-      "/#{merge_request.project.full_path}/-/vulnerability_feedback"
-    )
     expect(subject.as_json).to include(:create_vulnerability_feedback_issue_path)
     expect(subject.as_json).to include(:create_vulnerability_feedback_merge_request_path)
     expect(subject.as_json).to include(:create_vulnerability_feedback_dismissal_path)
@@ -272,6 +244,7 @@ RSpec.describe MergeRequestWidgetEntity do
   describe '#can_read_vulnerability_feedback' do
     context 'when user has permissions to read vulnerability feedback' do
       before do
+        stub_licensed_features(security_dashboard: true)
         project.add_developer(user)
       end
 
@@ -305,55 +278,11 @@ RSpec.describe MergeRequestWidgetEntity do
     expect(subject.as_json).to include(:pipeline_id)
   end
 
-  describe 'blocking merge requests' do
-    let_it_be(:merge_request_block) { create(:merge_request_block, blocked_merge_request: merge_request) }
+  it 'exposes saml_approval_path', :request_store do
+    expect(subject.as_json).to include(:saml_approval_path)
+  end
 
-    let(:blocking_mr) { merge_request_block.blocking_merge_request }
-
-    subject { entity.as_json[:blocking_merge_requests] }
-
-    context 'feature disabled' do
-      before do
-        stub_licensed_features(blocking_merge_requests: false)
-      end
-
-      it 'does not have the blocking_merge_requests member' do
-        expect(entity.as_json).not_to include(:blocking_merge_requests)
-      end
-    end
-
-    context 'feature enabled' do
-      before do
-        stub_licensed_features(blocking_merge_requests: true)
-      end
-
-      it 'shows the blocking merge request if visible' do
-        blocking_mr.project.add_developer(user)
-
-        is_expected.to include(
-          hidden_count: 0,
-          total_count: 1,
-          visible_merge_requests: { opened: [kind_of(BlockingMergeRequestEntity)] }
-        )
-      end
-
-      it 'hides the blocking merge request if not visible' do
-        is_expected.to eq(
-          hidden_count: 1,
-          total_count: 1,
-          visible_merge_requests: {}
-        )
-      end
-
-      it 'does not count a merged and hidden blocking MR' do
-        blocking_mr.update_columns(state_id: MergeRequest.available_states[:merged])
-
-        is_expected.to eq(
-          hidden_count: 0,
-          total_count: 0,
-          visible_merge_requests: {}
-        )
-      end
-    end
+  it 'exposes require_saml_auth_to_approve' do
+    expect(subject.as_json).to include(:require_saml_auth_to_approve)
   end
 end

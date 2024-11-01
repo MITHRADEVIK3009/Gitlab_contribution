@@ -1,10 +1,11 @@
-.appearance-logo-preview {
+.appearance-logo-preview,
+.appearance-pwa-icon-preview {
   max-width: 400px;
   margin-bottom: 20px;
 }
 
 .appearance-light-logo-preview {
-  background-color: $gray-light;
+  background-color: $gray-10;
   max-width: 72px;
   padding: 10px;
   margin-bottom: 10px;
@@ -31,11 +32,6 @@
   }
 }
 
-@mixin svg-size($size) {
-  width: $size;
-  height: $size;
-}
-
 svg {
   fill: currentColor;
 }
@@ -45,7 +41,8 @@ svg {
   $svg-sizes: 8 10 12 14 16 18 24 32 48 72;
   @each $svg-size in $svg-sizes {
     &.s#{$svg-size} {
-      @include svg-size(#{$svg-size}px);
+      width: #{$svg-size}px;
+      height: #{$svg-size}px;
     }
   }
 

@@ -1,136 +1,141 @@
-import { GlLoadingIcon, GlTable } from '@gitlab/ui';
-import { shallowMount } from '@vue/test-utils';
+import Vue from 'vue';
+import VueApollo from 'vue-apollo';
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import VulnerabilitiesOverTimeChart from 'ee/security_dashboard/components/shared/vulnerabilities_over_time_chart.vue';
 import ChartButtons from 'ee/security_dashboard/components/shared/vulnerabilities_over_time_chart_buttons.vue';
-import { extendedWrapper } from 'helpers/vue_test_utils_helper';
+import groupVulnerabilityHistoryQuery from 'ee/security_dashboard/graphql/queries/group_vulnerability_history.query.graphql';
+import createMockApollo from 'helpers/mock_apollo_helper';
+import waitForPromises from 'helpers/wait_for_promises';
+import { createAlert } from '~/alert';
+
+jest.mock('~/alert');
+Vue.use(VueApollo);
+
+const SecurityDashboardCard = {
+  props: ['isLoading'],
+  template: `
+    <div>
+      <p data-testid="timeInfo">
+        <slot name="help-text" />
+      </p>
+      <slot name="controls" />
+      <slot />
+    </div>
+  `,
+};
 
 describe('Vulnerabilities Over Time Chart Component', () => {
   let wrapper;
 
-  const responseData = {
-    vulnerabilitiesCountByDay: {
-      nodes: [
-        { date: '2020-05-18', medium: 5 },
-        { date: '2020-05-19', medium: 2 },
-        { date: '2020-05-18', critical: 2 },
-      ],
+  const defaultRequestHandler = jest.fn().mockResolvedValue({
+    data: {
+      group: {
+        id: 'group',
+        vulnerabilitiesCountByDay: {
+          nodes: [
+            { date: '2020-05-18', critical: 5, high: 4, medium: 3, low: 2 },
+            { date: '2020-05-19', critical: 6, high: 5, medium: 4, low: 3 },
+            { date: '2020-05-20', critical: 7, high: 6, medium: 5, low: 4 },
+          ],
+        },
+      },
     },
-  };
+  });
 
+  const findSecurityDashboardCard = () => wrapper.findComponent(SecurityDashboardCard);
   const findTimeInfo = () => wrapper.findByTestId('timeInfo');
   const findChartButtons = () => wrapper.findComponent(ChartButtons);
-  const findSelectedChartButton = () => findChartButtons().find('.selected');
-  const find90DaysChartButton = () => findChartButtons().find('[data-days="90"]');
 
-  const mockApollo = (options) => {
-    return {
-      queries: {
-        vulnerabilitiesHistory: { ...options },
+  const createComponent = ({ requestHandler = defaultRequestHandler } = {}) => {
+    wrapper = shallowMountExtended(VulnerabilitiesOverTimeChart, {
+      apolloProvider: createMockApollo([[groupVulnerabilityHistoryQuery, requestHandler]]),
+      propsData: { query: groupVulnerabilityHistoryQuery },
+      provide: { groupFullPath: 'group' },
+      stubs: {
+        SecurityDashboardCard,
       },
-    };
+    });
   };
-
-  const createComponent = ({ $apollo, propsData, stubs, data, provide } = {}) => {
-    return extendedWrapper(
-      shallowMount(VulnerabilitiesOverTimeChart, {
-        propsData: { query: {}, ...propsData },
-        provide: { groupFullPath: undefined, ...provide },
-        mocks: { $apollo: mockApollo($apollo) },
-        stubs,
-        data,
-      }),
-    );
-  };
-
-  afterEach(() => {
-    wrapper.destroy();
-  });
 
   describe('header', () => {
     it.each`
-      mockDate                  | dayRange | expectedStartDate
-      ${'2000-01-01T00:00:00Z'} | ${90}    | ${'October 3rd'}
-      ${'2000-01-01T00:00:00Z'} | ${60}    | ${'November 2nd'}
-      ${'2000-01-01T00:00:00Z'} | ${30}    | ${'December 2nd'}
+      dayRange | expectedStartDate
+      ${90}    | ${'October 3rd'}
+      ${60}    | ${'November 2nd'}
+      ${30}    | ${'December 2nd'}
     `(
       'shows "$expectedStartDate" when the date range is set to "$dayRange" days',
-      ({ mockDate, dayRange, expectedStartDate }) => {
-        jest.spyOn(global.Date, 'now').mockImplementation(() => new Date(mockDate));
+      async ({ dayRange, expectedStartDate }) => {
+        jest.spyOn(global.Date, 'now').mockReturnValue(new Date('2000-01-01T00:00:00Z'));
+        createComponent();
+        await waitForPromises();
+        findChartButtons().vm.$emit('days-selected', dayRange);
+        await waitForPromises();
 
-        wrapper = createComponent({ data: () => ({ vulnerabilitiesHistoryDayRange: dayRange }) });
-
-        return wrapper.vm.$nextTick().then(() => {
-          expect(findTimeInfo().text()).toContain(expectedStartDate);
-        });
+        expect(findTimeInfo().text()).toContain(expectedStartDate);
       },
     );
   });
 
   describe('date range selectors', () => {
     beforeEach(() => {
-      wrapper = createComponent({
-        stubs: { ChartButtons },
-        $apollo: { refetch: jest.fn() },
-      });
+      createComponent();
+      return waitForPromises();
     });
 
     it('should contain the chart buttons', () => {
-      expect(findChartButtons().text()).toContain('30 Days');
-      expect(findChartButtons().text()).toContain('60 Days');
-      expect(findChartButtons().text()).toContain('90 Days');
+      expect(findChartButtons().props('days')).toEqual([30, 60, 90]);
     });
 
-    it('should change the actively selected chart button and refetch the new data', () => {
-      expect(findSelectedChartButton().text()).toContain('30 Days');
-      find90DaysChartButton().vm.$emit('click');
-      return wrapper.vm.$nextTick(() => {
-        expect(findSelectedChartButton().text()).toContain('90 Days');
-        expect(wrapper.vm.$apollo.queries.vulnerabilitiesHistory.refetch).toHaveBeenCalledTimes(1);
-      });
+    it('should pass the selected days to the chart buttons', () => {
+      expect(findChartButtons().props('activeDay')).toBe(wrapper.vm.selectedDayRange);
+    });
+
+    it('should fetch new data when the chart button is changed', async () => {
+      defaultRequestHandler.mockClear();
+      findChartButtons().vm.$emit('days-selected', 90);
+      await waitForPromises();
+
+      expect(defaultRequestHandler).toHaveBeenCalledTimes(1);
     });
   });
 
-  describe('when loading the history chart for group level dashboard', () => {
+  describe('when the history chart is loaded', () => {
     beforeEach(() => {
-      wrapper = createComponent({
-        provide: { groupFullPath: 'gitlab-org' },
-      });
+      createComponent();
+      return waitForPromises();
+    });
+
+    it("sets the card's loading prop to `true`", () => {
+      expect(findSecurityDashboardCard().props('isLoading')).toBe(false);
     });
 
     it('should process the data returned from GraphQL properly', () => {
-      expect(wrapper.vm.processRawData({ group: responseData })).toEqual({
-        critical: { '2020-05-18': 2 },
-        medium: { '2020-05-18': 5, '2020-05-19': 2 },
+      expect(wrapper.vm.vulnerabilitiesHistory).toEqual({
+        critical: { '2020-05-18': 5, '2020-05-19': 6, '2020-05-20': 7 },
+        high: { '2020-05-18': 4, '2020-05-19': 5, '2020-05-20': 6 },
+        medium: { '2020-05-18': 3, '2020-05-19': 4, '2020-05-20': 5 },
+        low: { '2020-05-18': 2, '2020-05-19': 3, '2020-05-20': 4 },
       });
     });
   });
 
-  describe('when loading the history chart for instance level dashboard', () => {
-    beforeEach(() => {
-      wrapper = createComponent();
+  describe('vulnerabilities history query', () => {
+    it("starts the query immediately and sets the card's loading prop to `true`", () => {
+      createComponent();
+
+      expect(defaultRequestHandler).toHaveBeenCalledTimes(1);
+      expect(findSecurityDashboardCard().props('isLoading')).toBe(true);
     });
 
-    it('should process the data returned from GraphQL properly', () => {
-      expect(wrapper.vm.processRawData(responseData)).toEqual({
-        critical: { '2020-05-18': 2 },
-        medium: { '2020-05-18': 5, '2020-05-19': 2 },
+    it('will show an alert when there is a request error', async () => {
+      const requestHandler = jest.fn().mockRejectedValue();
+      createComponent({ requestHandler });
+      await waitForPromises();
+
+      expect(createAlert).toHaveBeenCalledWith({
+        message: 'Failed to retrieve the vulnerability data. Please refresh the page.',
       });
-    });
-  });
-
-  describe('when query is loading', () => {
-    beforeEach(() => {
-      wrapper = createComponent({
-        $apollo: { loading: true },
-      });
-    });
-
-    it('only shows the header and loading icon', () => {
-      expect(wrapper.find('h4').exists()).toBe(true);
-      expect(wrapper.findComponent(GlLoadingIcon).exists()).toBe(true);
-      expect(findTimeInfo().exists()).toBe(false);
-      expect(findChartButtons().exists()).toBe(false);
-      expect(wrapper.findComponent(GlTable).exists()).toBe(false);
     });
   });
 });

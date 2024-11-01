@@ -2,15 +2,14 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Ci::Trace, :clean_gitlab_redis_shared_state, factory_default: :keep do
-  let_it_be(:project) { create_default(:project).freeze }
+RSpec.describe Gitlab::Ci::Trace, :clean_gitlab_redis_shared_state, factory_default: :keep, feature_category: :continuous_integration do
+  let_it_be(:project) { create_default(:project, :allow_runner_registration_token).freeze }
   let_it_be_with_reload(:build) { create(:ci_build, :success) }
 
   let(:trace) { described_class.new(build) }
 
   describe "associations" do
     it { expect(trace).to respond_to(:job) }
-    it { expect(trace).to delegate_method(:old_trace).to(:job) }
   end
 
   context 'when trace is migrated to object storage' do
@@ -23,16 +22,6 @@ RSpec.describe Gitlab::Ci::Trace, :clean_gitlab_redis_shared_state, factory_defa
       stub_artifacts_object_storage
 
       artifact1.file.migrate!(ObjectStorage::Store::REMOTE)
-    end
-
-    it 'reloads the trace after is it migrated' do
-      stub_const('Gitlab::HttpIO::BUFFER_SIZE', test_data.length)
-
-      expect_next_instance_of(Gitlab::HttpIO) do |http_io|
-        expect(http_io).to receive(:get_chunk).and_return(test_data, "")
-      end
-
-      expect(artifact2.job.trace.raw).to eq(test_data)
     end
 
     it 'reloads the trace in case of a chunk error' do
@@ -85,7 +74,7 @@ RSpec.describe Gitlab::Ci::Trace, :clean_gitlab_redis_shared_state, factory_defa
       trace.being_watched!
 
       result = Gitlab::Redis::SharedState.with do |redis|
-        redis.exists(cache_key)
+        redis.exists?(cache_key)
       end
 
       expect(result).to eq(true)
@@ -128,6 +117,20 @@ RSpec.describe Gitlab::Ci::Trace, :clean_gitlab_redis_shared_state, factory_defa
         expect { trace.lock }
           .to raise_error described_class::LockedError
       end
+    end
+  end
+
+  describe '#can_attempt_archival_now?' do
+    it 'creates the record and returns true' do
+      expect(trace.can_attempt_archival_now?).to be_truthy
+    end
+  end
+
+  describe '#increment_archival_attempts!' do
+    it 'creates the record and increments its value' do
+      expect { trace.increment_archival_attempts! }
+        .to change { build.reload.trace_metadata&.archival_attempts }.from(nil).to(1)
+        .and change { build.reload.trace_metadata&.last_archival_attempt_at }
     end
   end
 end

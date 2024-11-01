@@ -2,14 +2,8 @@ import { PRESET_TYPES } from 'ee/roadmap/constants';
 import * as roadmapItemUtils from 'ee/roadmap/utils/roadmap_item_utils';
 
 import { dateFromString } from 'helpers/datetime_helpers';
-import { parsePikadayDate } from '~/lib/utils/datetime_utility';
-import {
-  rawEpics,
-  mockGroupMilestonesQueryResponse,
-  mockQuarterly,
-  mockMonthly,
-  mockWeekly,
-} from '../mock_data';
+import { newDate } from '~/lib/utils/datetime_utility';
+import { rawEpics, mockQuarterly, mockMonthly, mockWeekly } from '../mock_data';
 
 describe('processRoadmapItemDates', () => {
   const timeframeStartDate = new Date(2017, 0, 1);
@@ -98,8 +92,8 @@ describe('formatRoadmapItemDetails', () => {
       timeframeEndDate,
     );
 
-    const startDate = parsePikadayDate(mockRawEpic.start_date);
-    const endDate = parsePikadayDate(mockRawEpic.end_date);
+    const startDate = newDate(mockRawEpic.start_date);
+    const endDate = newDate(mockRawEpic.end_date);
 
     expect(epic.startDate.getTime()).toBe(startDate.getTime());
     expect(epic.originalStartDate.getTime()).toBe(startDate.getTime());
@@ -118,20 +112,6 @@ describe('formatRoadmapItemDetails', () => {
     expect(epic.originalEndDate).toBeUndefined();
     expect(epic.startDateUndefined).toBe(true);
     expect(epic.endDateUndefined).toBe(true);
-  });
-});
-
-describe('extractGroupMilestones', () => {
-  it('returns array of epics with `edges->nodes` nesting removed', () => {
-    const { edges } = mockGroupMilestonesQueryResponse.data.group.milestones;
-    const extractedMilestones = roadmapItemUtils.extractGroupMilestones(edges);
-
-    expect(extractedMilestones).toHaveLength(edges.length);
-    expect(extractedMilestones[0]).toEqual(
-      expect.objectContaining({
-        ...edges[0].node,
-      }),
-    );
   });
 });
 
@@ -161,11 +141,11 @@ describe('timeframeEndDate', () => {
   /*
     Note: there are inconsistencies in how timeframes are generated.
 
-    A monthly timeframe generated with roadmap_util's getTimeframeForMonthsView function -
+    A monthly timeframe generated with roadmap_util's getTimeframeForRangeType function -
       will always set its last item to the ending date for that month.
       E.g., [ Oct 1, Nov 1, Dec 31 ]
 
-      The same is true of quarterly timeframes generated with getTimeframeForQuarterlyView
+      The same is true of quarterly timeframes generated with getTimeframeForRangeType
       E.g., [ ..., { range: [ Oct 1, Nov 1, Dec 31 ] }]
 
     In comparison, a weekly timeframe won't have its last item set to the ending date for the week.
@@ -176,31 +156,13 @@ describe('timeframeEndDate', () => {
    */
   it.each`
     presetType               | endDate                          | timeframe
-    ${PRESET_TYPES.QUARTERS} | ${dateFromString('Dec 31 2021')} | ${mockQuarterly.timeframe}
-    ${PRESET_TYPES.MONTHS}   | ${dateFromString('May 31 2021')} | ${mockMonthly.timeframe}
-    ${PRESET_TYPES.WEEKS}    | ${dateFromString('Nov 15 2020')} | ${mockWeekly.timeframe}
+    ${PRESET_TYPES.QUARTERS} | ${dateFromString('Jun 30 2022')} | ${mockQuarterly.timeframe}
+    ${PRESET_TYPES.MONTHS}   | ${dateFromString('Dec 31 2020')} | ${mockMonthly.timeframe}
+    ${PRESET_TYPES.WEEKS}    | ${dateFromString('Jan 03 2021')} | ${mockWeekly.timeframe}
   `(
     `should return ending date for the timeframe range array when preset type is $presetType`,
     ({ presetType, endDate, timeframe }) => {
       expect(roadmapItemUtils.timeframeEndDate(presetType, timeframe)).toEqual(endDate);
     },
   );
-});
-
-describe('transformFetchEpicFilterParams', () => {
-  it('should return congregated `not[]` params in a single key', () => {
-    const filterParams = {
-      'not[authorUsername]': 'foo',
-      'not[myReactionEmoji]': ':emoji:',
-      authorUsername: 'baz',
-    };
-
-    expect(roadmapItemUtils.transformFetchEpicFilterParams(filterParams)).toEqual({
-      not: {
-        authorUsername: 'foo',
-        myReactionEmoji: ':emoji:',
-      },
-      authorUsername: 'baz',
-    });
-  });
 });

@@ -1,6 +1,6 @@
 <script>
 import { GlModal, GlSprintf, GlAlert, GlLink, GlIcon } from '@gitlab/ui';
-import * as Sentry from '@sentry/browser';
+import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import { __, s__ } from '~/locale';
 import { DAST_SITE_VALIDATION_REVOKE_MODAL_ID } from '../constants';
@@ -47,12 +47,12 @@ export default {
         title: s__('DastSiteValidation|Revoke validation'),
         primaryProps: {
           text: s__('DastSiteValidation|Revoke validation'),
-          attributes: [
-            { loading: this.isLoading },
-            { variant: 'info' },
-            { category: 'primary' },
-            { 'data-testid': 'revoke-validation-button' },
-          ],
+          attributes: {
+            loading: this.isLoading,
+            variant: 'confirm',
+            category: 'primary',
+            'data-testid': 'revoke-validation-button',
+          },
         },
         cancelProps: {
           text: __('Cancel'),
@@ -60,8 +60,8 @@ export default {
       };
     },
     docsPath() {
-      return helpPagePath('user/application_security/dast/index', {
-        anchor: 'revoke-a-site-validation',
+      return helpPagePath('user/application_security/dast/on-demand_scan', {
+        anchor: 'revoke-a-site-profiles-validation-status',
       });
     },
   },
@@ -117,7 +117,7 @@ export default {
   >
     <template #modal-title>
       {{ modalProps.title }}
-      <gl-link :href="docsPath" target="_blank" class="gl-text-gray-300 gl-ml-2">
+      <gl-link :href="docsPath" target="_blank" class="gl-ml-2 gl-text-gray-300">
         <gl-icon name="question-o" />
       </gl-link>
     </template>

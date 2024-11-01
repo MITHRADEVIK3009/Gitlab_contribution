@@ -1,11 +1,16 @@
 <script>
-import { GlButton, GlLink } from '@gitlab/ui';
-import ExperimentTracking from '~/experimentation/experiment_tracking';
+import { GlButton, GlLink, GlDropdownItem, GlDisclosureDropdownItem } from '@gitlab/ui';
 import { s__ } from '~/locale';
 import eventHub from '../event_hub';
+import {
+  TRIGGER_ELEMENT_BUTTON,
+  TRIGGER_ELEMENT_WITH_EMOJI,
+  TRIGGER_ELEMENT_DROPDOWN_WITH_EMOJI,
+  TRIGGER_ELEMENT_DISCLOSURE_DROPDOWN,
+} from '../constants';
 
 export default {
-  components: { GlButton, GlLink },
+  components: { GlButton, GlLink, GlDropdownItem, GlDisclosureDropdownItem },
   props: {
     displayText: {
       type: String,
@@ -27,64 +32,51 @@ export default {
       required: false,
       default: undefined,
     },
-    triggerSource: {
-      type: String,
-      required: true,
-    },
-    trackExperiment: {
+    category: {
       type: String,
       required: false,
       default: undefined,
+    },
+    triggerSource: {
+      type: String,
+      required: true,
     },
     triggerElement: {
       type: String,
       required: false,
       default: 'button',
     },
-    event: {
-      type: String,
-      required: false,
-      default: '',
-    },
-    label: {
-      type: String,
-      required: false,
-      default: '',
-    },
   },
   computed: {
-    isButton() {
-      return this.triggerElement === 'button';
-    },
     componentAttributes() {
-      const baseAttributes = {
+      return {
         class: this.classes,
-        'data-qa-selector': 'invite_members_button',
+        'data-testid': 'invite-members-button',
       };
-
-      if (this.event && this.label) {
-        return {
-          ...baseAttributes,
-          'data-track-event': this.event,
-          'data-track-label': this.label,
-        };
-      }
-
-      return baseAttributes;
     },
-  },
-  mounted() {
-    this.trackExperimentOnShow();
+    item() {
+      return { text: this.displayText };
+    },
+    isButtonTrigger() {
+      return this.triggerElement === TRIGGER_ELEMENT_BUTTON;
+    },
+    isWithEmojiTrigger() {
+      return this.triggerElement === TRIGGER_ELEMENT_WITH_EMOJI;
+    },
+    isDropdownWithEmojiTrigger() {
+      return this.triggerElement === TRIGGER_ELEMENT_DROPDOWN_WITH_EMOJI;
+    },
+    isDisclosureTrigger() {
+      return this.triggerElement === TRIGGER_ELEMENT_DISCLOSURE_DROPDOWN;
+    },
   },
   methods: {
     openModal() {
-      eventHub.$emit('openModal', { inviteeType: 'members', source: this.triggerSource });
+      eventHub.$emit('openModal', { source: this.triggerSource });
     },
-    trackExperimentOnShow() {
-      if (this.trackExperiment) {
-        const tracking = new ExperimentTracking(this.trackExperiment);
-        tracking.event('comment_invite_shown');
-      }
+    handleDisclosureDropdownAction() {
+      this.openModal();
+      this.$emit('modal-opened');
     },
   },
 };
@@ -92,14 +84,33 @@ export default {
 
 <template>
   <gl-button
-    v-if="isButton"
+    v-if="isButtonTrigger"
     v-bind="componentAttributes"
     :variant="variant"
+    :category="category"
     :icon="icon"
     @click="openModal"
   >
     {{ displayText }}
   </gl-button>
+  <gl-link v-else-if="isWithEmojiTrigger" v-bind="componentAttributes" @click="openModal">
+    {{ displayText }}
+    <gl-emoji class="gl-mr-1 gl-align-baseline gl-text-size-reset" :data-name="icon" />
+  </gl-link>
+  <gl-dropdown-item
+    v-else-if="isDropdownWithEmojiTrigger"
+    v-bind="componentAttributes"
+    @click="openModal"
+  >
+    {{ displayText }}
+    <gl-emoji class="gl-mr-1 gl-align-baseline gl-text-size-reset" :data-name="icon" />
+  </gl-dropdown-item>
+  <gl-disclosure-dropdown-item
+    v-else-if="isDisclosureTrigger"
+    v-bind="componentAttributes"
+    :item="item"
+    @action="handleDisclosureDropdownAction"
+  />
   <gl-link v-else v-bind="componentAttributes" data-is-link="true" @click="openModal">
     {{ displayText }}
   </gl-link>

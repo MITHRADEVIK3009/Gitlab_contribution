@@ -4,7 +4,7 @@ module API
   class StatusChecks < ::API::Base
     include PaginationParams
 
-    feature_category :compliance_management
+    feature_category :security_policy_management
 
     before do
       authenticate!
@@ -19,16 +19,20 @@ module API
 
     resource :projects, requirements: ::API::API::NAMESPACE_OR_PROJECT_REQUIREMENTS do
       segment ':id/external_status_checks' do
-        desc 'Create a new external status check' do
-          success ::API::Entities::ExternalStatusCheck
+        desc 'Create external status check' do
+          success code: 201, model: ::API::Entities::ExternalStatusCheck
         end
         params do
-          requires :name, type: String, desc: 'The name of the external status check'
-          requires :external_url, type: String, desc: 'The URL to notify when MR receives new commits'
+          requires :name, type: String, desc: 'Display name of external status check', documentation: { example: 'QA' }
+          optional :shared_secret, type: String, desc: 'HMAC shared secret', documentation: { example: 'hmac-sha256' }
+          requires :external_url,
+            type: String,
+            desc: 'URL of external status check resource',
+            documentation: { example: 'https://www.example.com' }
           optional :protected_branch_ids,
-                   type: Array[Integer],
-                   coerce_with: ::API::Validations::Types::CommaSeparatedToIntegerArray.coerce,
-                   desc: 'The protected branch ids for this check'
+            type: Array[Integer],
+            coerce_with: ::API::Validations::Types::CommaSeparatedToIntegerArray.coerce,
+            desc: 'IDs of protected branches to scope the rule by', documentation: { is_array: true }
         end
         post do
           service = ::ExternalStatusChecks::CreateService.new(
@@ -43,28 +47,38 @@ module API
             render_api_error!(service.payload[:errors], service.http_status)
           end
         end
-        desc 'List project\'s external approval rules'
+        desc 'Get project external status checks' do
+          success ::API::Entities::ExternalStatusCheck
+          is_array true
+        end
         params do
           use :pagination
         end
         get do
-          unauthorized! unless current_user.can?(:admin_project, user_project)
+          unauthorized! unless current_user.can?(:manage_merge_request_settings, user_project)
 
           present paginate(user_project.external_status_checks), with: ::API::Entities::ExternalStatusCheck
         end
 
         segment ':check_id' do
-          desc 'Update an external approval rule' do
+          desc 'Update external status check' do
             success ::API::Entities::ExternalStatusCheck
           end
           params do
-            requires :check_id, type: Integer, desc: 'The ID of the external status check'
-            optional :name, type: String, desc: 'The name of the status check'
-            optional :external_url, type: String, desc: 'The URL to notify when MR receives new commits'
+            requires :check_id,
+              type: Integer,
+              desc: 'ID of an external status check',
+              documentation: { example: 1 }
+            optional :name, type: String, desc: 'Display name of external status check', documentation: { example: 'QA' }
+            optional :shared_secret, type: String, desc: 'HMAC shared secret', documentation: { example: 'hmac-sha256' }
+            optional :external_url,
+              type: String,
+              desc: 'URL of external status check resource',
+              documentation: { example: 'https://www.example.com' }
             optional :protected_branch_ids,
-                     type: Array[Integer],
-                     coerce_with: ::API::Validations::Types::CommaSeparatedToIntegerArray.coerce,
-                     desc: 'The protected branch ids for this check'
+              type: Array[Integer],
+              coerce_with: ::API::Validations::Types::CommaSeparatedToIntegerArray.coerce,
+              desc: 'IDs of protected branches to scope the rule by', documentation: { is_array: true }
           end
           put do
             service = ::ExternalStatusChecks::UpdateService.new(
@@ -74,15 +88,17 @@ module API
             ).execute
 
             if service.success?
-              present service.payload[:rule], with: ::API::Entities::ExternalStatusCheck
+              present service.payload[:external_status_check], with: ::API::Entities::ExternalStatusCheck
             else
               render_api_error!(service.payload[:errors], service.http_status)
             end
           end
 
-          desc 'Delete an external status check'
+          desc 'Delete external status check' do
+            success code: 204
+          end
           params do
-            requires :check_id, type: Integer, desc: 'The ID of the status check'
+            requires :check_id, type: Integer, desc: 'ID of an external status check'
           end
           delete do
             external_status_check = user_project.external_status_checks.find(params[:check_id])
@@ -98,30 +114,83 @@ module API
       end
 
       segment ':id/merge_requests/:merge_request_iid' do
-        desc 'Externally approve a merge request' do
+        desc 'Set status of an external status check' do
           success Entities::MergeRequests::StatusCheckResponse
         end
         params do
-          requires :id, type: String, desc: 'The ID of a project'
-          requires :merge_request_iid, type: Integer, desc: 'The IID of a merge request'
-          requires :external_status_check_id, type: Integer, desc: 'The ID of a external status check'
-          requires :sha, type: String, desc: 'The current SHA at HEAD of the merge request.'
+          requires :id, type: String, desc: 'ID of a project', documentation: { example: '1' }
+          requires :merge_request_iid,
+            type: Integer,
+            desc: 'IID of a merge request',
+            documentation: { example: 1 }
+          requires :external_status_check_id,
+            type: Integer,
+            desc: 'ID of an external status check',
+            documentation: { example: 1 }
+          requires :sha,
+            type: String,
+            desc: 'SHA at HEAD of the source branch',
+            documentation: { example: '5957a570eee0ac4580ec027fb874ad7514d1e576' }
+          requires :status,
+            type: String,
+            desc: 'Set to `pending` to mark the check as pending, `passed` to pass the check, or `failed` to fail it',
+            values: %w[passed failed pending],
+            documentation: { example: 'passed' }
         end
         post 'status_check_responses' do
           merge_request = find_merge_request_with_access(params[:merge_request_iid], :approve_merge_request)
 
+          status_check = merge_request.project.external_status_checks.find(params[:external_status_check_id])
+
           check_sha_param!(params, merge_request)
 
-          approval = merge_request.status_check_responses.create!(external_status_check_id: params[:external_status_check_id], sha: params[:sha])
+          not_found! unless current_user.can?(:provide_status_check_response, merge_request)
+
+          approval = merge_request.status_check_responses.create!(external_status_check: status_check, sha: params[:sha], status: params[:status])
 
           present(approval, with: Entities::MergeRequests::StatusCheckResponse)
         end
 
-        desc 'List all status checks for a merge request and their state.'
-        get 'status_checks' do
-          merge_request = find_merge_request_with_access(params[:merge_request_iid], :approve_merge_request)
+        segment 'status_checks' do
+          desc 'List status checks for a merge request' do
+            success Entities::MergeRequests::StatusCheck
+            is_array true
+          end
+          get '/', urgency: :low do
+            merge_request = find_merge_request_with_access(params[:merge_request_iid], :read_external_status_check_response)
 
-          present(paginate(user_project.external_status_checks.applicable_to_branch(merge_request.target_branch)), with: Entities::MergeRequests::StatusCheck, merge_request: merge_request, sha: merge_request.source_branch_sha)
+            ::Gitlab::PollingInterval.set_api_header(self, interval: 10_000)
+            present(paginate(user_project.external_status_checks.applicable_to_branch(merge_request.target_branch)), with: Entities::MergeRequests::StatusCheck, merge_request: merge_request, sha: merge_request.diff_head_sha, current_user: current_user)
+          end
+
+          desc 'Retry failed external status check' do
+            success code: 202
+          end
+          params do
+            requires :id, type: String, desc: 'ID of a project', documentation: { example: '1' }
+            requires :merge_request_iid,
+              type: Integer,
+              desc: 'IID of a merge request',
+              documentation: { example: 1 }
+            requires :external_status_check_id, type: Integer, desc: 'ID of a failed external status check'
+          end
+          post ':external_status_check_id/retry' do
+            merge_request = find_merge_request_with_access(params[:merge_request_iid], :retry_failed_status_checks)
+            status_check = merge_request.project.external_status_checks.find(params[:external_status_check_id])
+            service = ::ExternalStatusChecks::RetryService.new(
+              container: user_project,
+              current_user: current_user,
+              params: { merge_request: merge_request }
+            )
+
+            response = service.execute(status_check)
+
+            if response.success?
+              accepted!
+            else
+              render_api_error!(response.payload[:errors], response.reason)
+            end
+          end
         end
       end
     end

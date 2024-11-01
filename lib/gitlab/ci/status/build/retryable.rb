@@ -14,11 +14,11 @@ module Gitlab
           end
 
           def action_title
-            'Retry'
+            'Run again'
           end
 
           def action_button_title
-            _('Retry this job')
+            _('Run this job again')
           end
 
           def action_path
@@ -27,6 +27,10 @@ module Gitlab
 
           def action_method
             :post
+          end
+
+          def confirmation_message
+            subject.manual_confirmation_message
           end
 
           def self.matches?(build, user)

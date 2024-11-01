@@ -3,18 +3,13 @@
 module Projects
   module Packages
     class InfrastructureRegistryController < Projects::ApplicationController
-      before_action :verify_feature_enabled!
-      feature_category :infrastructure_as_code
+      include PackagesAccess
+
+      feature_category :package_registry
+      urgency :low
 
       def show
-        @package = project.packages.find(params[:id])
-        @package_files = @package.package_files.recent
-      end
-
-      private
-
-      def verify_feature_enabled!
-        render_404 unless Feature.enabled?(:infrastructure_registry_page, default_enabled: :yaml)
+        @package = project.packages.find(params.permit(:id)[:id])
       end
     end
   end

@@ -1,3 +1,4 @@
+import { WEBAUTHN_AUTHENTICATE } from './constants';
 import WebAuthnError from './error';
 import WebAuthnFlow from './flow';
 import { supported, convertGetParams, convertGetResponse } from './util';
@@ -7,6 +8,7 @@ import { supported, convertGetParams, convertGetResponse } from './util';
 // State Flow #1: setup -> in_progress -> authenticated -> POST to server
 // State Flow #2: setup -> in_progress -> error -> setup
 export default class WebAuthnAuthenticate {
+  // eslint-disable-next-line max-params
   constructor(container, form, webauthnParams, fallbackButton, fallbackUI) {
     this.container = container;
     this.webauthnParams = convertGetParams(JSON.parse(webauthnParams.options));
@@ -44,7 +46,7 @@ export default class WebAuthnAuthenticate {
         this.renderAuthenticated(JSON.stringify(convertedResponse));
       })
       .catch((err) => {
-        this.flow.renderError(new WebAuthnError(err, 'authenticate'));
+        this.flow.renderError(new WebAuthnError(err, WEBAUTHN_AUTHENTICATE));
       });
   }
 

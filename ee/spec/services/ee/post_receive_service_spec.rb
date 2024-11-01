@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe PostReceiveService, :geo do
+RSpec.describe PostReceiveService, :geo, feature_category: :team_planning do
   include EE::GeoHelpers
 
   let_it_be(:primary_url) { 'http://primary.example.com' }
@@ -103,48 +103,138 @@ RSpec.describe PostReceiveService, :geo do
     end
   end
 
-  describe 'storage size limit alerts' do
-    using RSpec::Parameterized::TableSyntax
+  describe 'storage size limit alerts', feature_category: :consumables_cost_management do
+    context 'when there is no alert' do
+      before do
+        allow_next_instance_of(Namespaces::Storage::RootExcessSize) do |root_storage_size|
+          allow(root_storage_size).to receive(:usage_ratio).and_return(0.94).at_least(:once)
+        end
+      end
 
-    let(:check_storage_size_response) { ServiceResponse.success }
-
-    where(:additional_repo_storage_by_namespace_enabled, :service_class_name) do
-      true  | Namespaces::CheckExcessStorageSizeService
-      false | Namespaces::CheckStorageSizeService
+      it 'returns no messages' do
+        expect(subject).to be_empty
+      end
     end
 
-    with_them do
+    context 'when there is an alert' do
       before do
-        allow(project.namespace).to receive(:additional_repo_storage_by_namespace_enabled?)
-          .and_return(additional_repo_storage_by_namespace_enabled)
-
-        allow_next_instance_of(service_class_name, project.namespace, user) do |service|
-          expect(service).to receive(:execute).and_return(check_storage_size_response)
-        end
+        stub_ee_application_setting(automatic_purchased_storage_allocation: true)
+        stub_ee_application_setting(should_check_namespace_plan: true)
       end
 
-      context 'when there is no payload' do
-        it 'adds no alert' do
-          expect(subject).to be_empty
-        end
-      end
+      context 'when repository size limit enforcement' do
+        let(:user) { project.namespace.owner }
 
-      context 'when there is payload' do
-        let(:check_storage_size_response) do
-          ServiceResponse.success(
-            payload: {
-              alert_level: :info,
-              usage_message: "Usage",
-              explanation_message: "Explanation"
+        before do
+          stub_feature_flags(namespace_storage_limit: false)
+        end
+
+        context 'when a project in the namespace is over the limit' do
+          before do
+            stub_ee_application_setting(repository_size_limit: 10.gigabytes)
+
+            allow_next_instance_of(Namespaces::Storage::RootExcessSize) do |root_storage_size|
+              allow(root_storage_size).to receive(:current_size).and_return(55)
+              allow(root_storage_size).to receive(:limit).and_return(10)
+            end
+          end
+
+          it 'returns error message' do
+            expect(subject).to match_array([
+              {
+                "message" =>
+                  <<~MSG.squish,
+                    You have reached the free storage limit of 10 GiB on one or more projects.
+                    To unlock your projects over the free 10 GiB project limit, you must purchase
+                    additional storage. You can't push to your repository, create pipelines, create issues, or add comments.
+                    To reduce storage capacity, you can delete unused repositories, artifacts, wikis, issues, and pipelines.
+                  MSG
+                "type" => "alert"
+              }
+            ])
+          end
+        end
+
+        it 'returns warning message when under storage limit' do
+          allow_next_instance_of(Namespaces::Storage::RootExcessSize) do |root_storage_size|
+            allow(root_storage_size).to receive(:usage_ratio).and_return(0.95)
+          end
+
+          expect(subject).to match_array([
+            {
+              "message" =>
+                <<~MSG.squish,
+                  ##### WARNING ##### You have used 95% of the storage quota for this project
+                  (0 B of 0 B). If a project reaches 100% of the storage quota (0 B)
+                  the project will be in a read-only state, and you won't be able to push to your repository or add large files.
+                  To reduce storage usage, reduce git repository and git LFS storage. For more information about storage limits,
+                  see our docs: http://localhost/help/user/storage_usage_quotas.md#project-storage-limit.
+                MSG
+              "type" => "alert"
             }
-          )
+          ])
         end
 
-        it 'adds an alert' do
-          response = subject
+        context 'when on a self-managed instance' do
+          before do
+            stub_ee_application_setting(automatic_purchased_storage_allocation: false)
+            stub_ee_application_setting(should_check_namespace_plan: false)
 
-          expect(response).to be_present
-          expect(response).to include({ 'type' => 'alert', 'message' => "##### INFO #####\nUsage\nExplanation" })
+            allow_next_instance_of(Namespaces::Storage::RootExcessSize) do |root_storage_size|
+              allow(root_storage_size).to receive(:usage_ratio).and_return(1)
+            end
+          end
+
+          it 'returns no messages' do
+            expect(subject).to be_empty
+          end
+        end
+      end
+
+      context 'when namespace size limit enforcement' do
+        include NamespaceStorageHelpers
+
+        before do
+          allow_next_instance_of(Namespaces::Storage::RootSize) do |root_storage_size|
+            allow(root_storage_size).to receive(:current_size).and_return(11.5)
+            allow(root_storage_size).to receive(:limit).and_return(12)
+          end
+        end
+
+        context 'with a personal namespace' do
+          let_it_be(:project) { create(:project, namespace: user.namespace) }
+
+          before do
+            enforce_namespace_storage_limit(user.namespace)
+          end
+
+          it 'returns warning message' do
+            expect(subject).to match_array([{ "message" => "##### WARNING ##### You have used 96% of the storage quota for #{project.namespace.name} " \
+                                                           "(11 B of 12 B). If #{project.namespace.name} exceeds the storage quota, " \
+                                                           "all projects in the namespace will be locked and actions will be restricted. " \
+                                                           "To manage storage, or purchase additional storage, " \
+                                                           "see http://localhost/help/user/storage_usage_quotas.md#manage-storage-usage. " \
+                                                           "To learn more about restricted actions, see http://localhost/help/user/read_only_namespaces.md#restricted-actions", "type" => "alert" }])
+          end
+        end
+
+        context 'with a group namespace' do
+          let_it_be(:group) { create(:group) }
+          let_it_be(:project) { create(:project, namespace: group) }
+
+          before do
+            group.add_owner(user)
+            enforce_namespace_storage_limit(group)
+          end
+
+          it 'returns warning message' do
+            expect(subject).to match_array([{ "message" => "##### WARNING ##### You have used 96% of the storage quota for #{group.name} " \
+                                                           "(11 B of 12 B). If #{group.name} exceeds the storage quota, " \
+                                                           "all projects in the namespace will be locked and actions will be restricted. " \
+                                                           "To manage storage, or purchase additional storage, " \
+                                                           "see http://localhost/help/user/storage_usage_quotas.md#manage-storage-usage. " \
+                                                           "To learn more about restricted actions, see http://localhost/help/user/read_only_namespaces.md#restricted-actions", "type" => "alert" }])
+          end
         end
       end
     end

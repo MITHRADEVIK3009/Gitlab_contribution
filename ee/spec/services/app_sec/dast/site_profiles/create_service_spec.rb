@@ -2,13 +2,14 @@
 
 require 'spec_helper'
 
-RSpec.describe AppSec::Dast::SiteProfiles::CreateService do
+RSpec.describe AppSec::Dast::SiteProfiles::CreateService, feature_category: :dynamic_application_security_testing do
   let_it_be(:user) { create(:user) }
   let_it_be(:project) { create(:project, :repository, creator: user) }
   let_it_be(:name) { FFaker::Company.catch_phrase }
   let_it_be(:target_url) { generate(:url) }
   let_it_be(:excluded_urls) { ["#{target_url}/signout"] }
   let_it_be(:request_headers) { "Authorization: Bearer #{SecureRandom.hex}" }
+  let_it_be(:auth_password) { SecureRandom.hex }
 
   let(:default_params) do
     {
@@ -20,8 +21,9 @@ RSpec.describe AppSec::Dast::SiteProfiles::CreateService do
       auth_url: "#{target_url}/login",
       auth_username_field: 'session[username]',
       auth_password_field: 'session[password]',
+      auth_submit_field: 'css:button[type="submit"]',
       auth_username: generate(:email),
-      auth_password: SecureRandom.hex
+      auth_password: auth_password
     }
   end
 
@@ -36,7 +38,6 @@ RSpec.describe AppSec::Dast::SiteProfiles::CreateService do
 
     let(:status) { subject.status }
     let(:message) { subject.message }
-    let(:errors) { subject.errors }
     let(:payload) { subject.payload }
 
     context 'when a user does not have access to the project' do
@@ -89,6 +90,8 @@ RSpec.describe AppSec::Dast::SiteProfiles::CreateService do
           expect(audit_event.target_details).to eq(profile.name)
           expect(audit_event.details).to eq({
             author_name: user.name,
+            author_class: user.class.name,
+            event_name: 'dast_site_profile_create',
             custom_message: 'Added DAST site profile',
             target_id: profile.id,
             target_type: 'DastSiteProfile',
@@ -111,18 +114,6 @@ RSpec.describe AppSec::Dast::SiteProfiles::CreateService do
         end
       end
 
-      context 'when the target url is localhost' do
-        let(:target_url) { 'http://localhost:3000/hello-world' }
-
-        it 'returns an error status' do
-          expect(status).to eq(:error)
-        end
-
-        it 'populates errors' do
-          expect(errors).to include('Url is blocked: Requests to localhost are not allowed')
-        end
-      end
-
       context 'when excluded_urls is nil' do
         let(:excluded_urls) { nil }
 
@@ -140,7 +131,7 @@ RSpec.describe AppSec::Dast::SiteProfiles::CreateService do
       end
 
       context 'when auth values are not supplied' do
-        let(:params) { default_params.except(:auth_enabled, :auth_url, :auth_username_field, :auth_password_field, :auth_password_field, :auth_username) }
+        let(:params) { default_params.except(:auth_enabled, :auth_url, :auth_username_field, :auth_submit_field, :auth_password_field, :auth_password_field, :auth_username) }
 
         it 'uses sensible defaults' do
           expect(payload).to have_attributes(
@@ -148,6 +139,7 @@ RSpec.describe AppSec::Dast::SiteProfiles::CreateService do
             auth_url: nil,
             auth_username_field: nil,
             auth_password_field: nil,
+            auth_submit_field: nil,
             auth_username: nil
           )
         end
@@ -163,7 +155,7 @@ RSpec.describe AppSec::Dast::SiteProfiles::CreateService do
 
       shared_examples 'it handles secret variable creation failure' do
         before do
-          allow_next_instance_of(Dast::SiteProfileSecretVariables::CreateOrUpdateService) do |service|
+          allow_next_instance_of(AppSec::Dast::SiteProfileSecretVariables::CreateOrUpdateService) do |service|
             response = ServiceResponse.error(message: 'Something went wrong')
 
             allow(service).to receive(:execute).and_return(response)
@@ -190,6 +182,24 @@ RSpec.describe AppSec::Dast::SiteProfiles::CreateService do
 
         it_behaves_like 'it handles secret variable creation'
         it_behaves_like 'it handles secret variable creation failure'
+      end
+
+      context 'when the auth_password size is smaller than 8 characters' do
+        let(:auth_password) { '123' }
+
+        it 'returns an error response', :aggregate_failures do
+          expect(status).to eq(:error)
+          expect(message).to include('Password is less than 8 characters')
+        end
+      end
+
+      context 'when the request headers size is smaller than 8 characters' do
+        let(:request_headers) { 'abc' }
+
+        it 'returns an error response', :aggregate_failures do
+          expect(status).to eq(:error)
+          expect(message).to include('Request Headers is less than 8 characters')
+        end
       end
 
       context 'when an existing dast_site_validation does not exist' do

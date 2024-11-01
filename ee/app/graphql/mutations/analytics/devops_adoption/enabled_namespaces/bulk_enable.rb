@@ -5,24 +5,23 @@ module Mutations
     module DevopsAdoption
       module EnabledNamespaces
         class BulkEnable < BaseMutation
+          graphql_name 'BulkEnableDevopsAdoptionNamespaces'
+          description '**Status:** Beta'
+
           include Mixins::CommonMethods
 
-          graphql_name 'BulkEnableDevopsAdoptionNamespaces'
-
-          description '**BETA** This endpoint is subject to change without notice.'
-
           argument :namespace_ids, [::Types::GlobalIDType[::Namespace]],
-                   required: true,
-                   description: 'List of Namespace IDs.'
+            required: true,
+            description: 'List of Namespace IDs.'
 
           argument :display_namespace_id, ::Types::GlobalIDType[::Namespace],
-                   required: false,
-                   description: 'Display namespace ID.'
+            required: false,
+            description: 'Display namespace ID.'
 
           field :enabled_namespaces,
-                [::Types::Analytics::DevopsAdoption::EnabledNamespaceType],
-                null: true,
-                description: 'Enabled namespaces after mutation.'
+            [::Types::Analytics::DevopsAdoption::EnabledNamespaceType],
+            null: true,
+            description: 'Enabled namespaces after mutation.'
 
           def resolve(namespace_ids:, display_namespace_id: nil, **)
             namespaces = GlobalID::Locator.locate_many(namespace_ids)
@@ -36,7 +35,7 @@ module Mutations
 
               {
                 enabled_namespaces: enabled_namespaces.select(&:persisted?),
-                errors: enabled_namespaces.sum { |ns| errors_on_object(ns) }
+                errors: enabled_namespaces.sum([]) { |ns| errors_on_object(ns) }
               }
             end
           end

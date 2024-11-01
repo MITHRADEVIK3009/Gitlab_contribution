@@ -1,12 +1,33 @@
 # frozen_string_literal: true
 
 module ElasticsearchHelpers
-  def assert_named_queries(*expected_names)
-    es_host = Gitlab::CurrentSettings.elasticsearch_url.first
-    search_uri =
-      Addressable::Template.new("#{es_host}/{index}/doc/_search{?params*}")
+  def assert_names_in_query(query, with: [], without: [])
+    with = Array.wrap(with)
+    without = Array.wrap(without)
 
-    ensure_names_present = lambda do |req|
+    query.extend(Hashie::Extensions::DeepFind)
+    names = query.deep_find_all(:_name)
+
+    expect(names).to include(*with) unless with.empty?
+    expect(names).not_to include(*without) unless without.empty?
+  end
+
+  def assert_fields_in_query(query, with: [], without: [])
+    with = Array.wrap(with)
+    without = Array.wrap(without)
+
+    query.extend(Hashie::Extensions::DeepFind)
+    fields = query.deep_find(:fields)
+
+    expect(fields).to include(*with) unless with.empty?
+    expect(fields).not_to include(*without) unless without.empty?
+  end
+
+  def assert_named_queries(*expected_names, without: [])
+    es_host = Gitlab::CurrentSettings.elasticsearch_url.first
+    search_uri = %r{#{es_host}/[\w-]+/_search}
+
+    ensure_names_present = ->(req) do
       payload = Gitlab::Json.parse(req.body)
       query = payload["query"]
 
@@ -15,20 +36,29 @@ module ElasticsearchHelpers
       inspector = ElasticQueryNameInspector.new
 
       inspector.inspect(query)
-      inspector.has_named_query?(*expected_names)
+      inspector.query_with?(expected_names: expected_names, unexpected_names: without)
     rescue ::JSON::ParserError
       false
     end
 
-    a_named_query = a_request(:get, search_uri).with(&ensure_names_present)
-    message = "Expected a query with the following names: #{expected_names.inspect}"
+    a_named_query = a_request(:post, search_uri).with(&ensure_names_present)
+    message = "Expected a query with the names #{expected_names.inspect}"
+    message << " and without the names #{without.inspect}" if without.any?
     expect(a_named_query).to have_been_made.at_least_once, message
+  end
+
+  def assert_routing_field(value)
+    es_host = Gitlab::CurrentSettings.elasticsearch_url.first
+    search_uri = %r{#{es_host}/[\w-]+/_search}
+
+    expect(a_request(:post, search_uri).with(query: hash_including({ 'routing' => value }))).to have_been_made
   end
 
   def ensure_elasticsearch_index!
     # Ensure that any enqueued updates are processed
     Elastic::ProcessBookkeepingService.new.execute
     Elastic::ProcessInitialBookkeepingService.new.execute
+    Search::Elastic::ProcessEmbeddingBookkeepingService.new.execute
 
     # Make any documents added to the index visible
     refresh_index!
@@ -67,5 +97,25 @@ module ElasticsearchHelpers
 
   def es_helper
     Gitlab::Elastic::Helper.default
+  end
+
+  def elasticsearch_hit_ids(result)
+    result.response['hits']['hits'].map(&:_source).map(&:id)
+  end
+
+  def elastic_wiki_indexer_worker_random_delay_range
+    a_value_between(0, ElasticWikiIndexerWorker::MAX_JOBS_PER_HOUR.pred)
+  end
+
+  def elastic_delete_group_wiki_worker_random_delay_range
+    a_value_between(0, Search::Wiki::ElasticDeleteGroupWikiWorker::MAX_JOBS_PER_HOUR.pred)
+  end
+
+  def elastic_group_association_deletion_worker_random_delay_range
+    a_value_between(0, Search::ElasticGroupAssociationDeletionWorker::MAX_JOBS_PER_HOUR.pred)
+  end
+
+  def items_in_index(index_name)
+    es_helper.client.search(index: index_name).dig('hits', 'hits').map { |hit| hit['_source']['id'] }
   end
 end

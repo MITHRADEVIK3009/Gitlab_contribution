@@ -5,23 +5,20 @@ import {
   GlAlert,
   GlButton,
   GlFormGroup,
-  GlFormText,
   GlFormCheckbox,
   GlLink,
   GlSprintf,
 } from '@gitlab/ui';
-import * as Sentry from '@sentry/browser';
 import ConfigurationSnippetModal from 'ee/security_configuration/components/configuration_snippet_modal.vue';
-import { CONFIGURATION_SNIPPET_MODAL_ID } from 'ee/security_configuration/components/constants';
+import { CONFIGURATION_SNIPPET_MODAL_ID } from 'ee/security_configuration/constants';
 import { isEmptyValue } from '~/lib/utils/forms';
 import { __, s__ } from '~/locale';
-import { CODE_SNIPPET_SOURCE_API_FUZZING } from '~/pipeline_editor/components/code_snippet_alert/constants';
+import { CODE_SNIPPET_SOURCE_API_FUZZING } from '~/ci/pipeline_editor/components/code_snippet_alert/constants';
 import DropdownInput from '../../components/dropdown_input.vue';
 import DynamicFields from '../../components/dynamic_fields.vue';
 import FormInput from '../../components/form_input.vue';
 import { SCAN_MODES } from '../constants';
-import apiFuzzingCiConfigurationCreate from '../graphql/api_fuzzing_ci_configuration_create.mutation.graphql';
-import { insertTips } from '../utils';
+import { buildConfigurationSnippet } from '../utils';
 
 export default {
   CONFIGURATION_SNIPPET_MODAL_ID,
@@ -32,7 +29,6 @@ export default {
     GlAlert,
     GlButton,
     GlFormGroup,
-    GlFormText,
     GlFormCheckbox,
     GlLink,
     GlSprintf,
@@ -44,6 +40,7 @@ export default {
   inject: [
     'securityConfigurationPath',
     'fullPath',
+    'gitlabCiYamlEditPath',
     'apiFuzzingAuthenticationDocumentationPath',
     'ciVariablesDocumentationPath',
     'projectCiSettingsPath',
@@ -57,8 +54,6 @@ export default {
   },
   data() {
     return {
-      isLoading: false,
-      isErrorVisible: false,
       targetUrl: {
         field: 'targetUrl',
         label: s__('APIFuzzing|Target URL'),
@@ -90,9 +85,9 @@ export default {
           field: 'username',
           label: s__('APIFuzzing|Username for basic authentication'),
           description: s__(
-            'APIFuzzing|Enter the name of the variable containing the username. For example, $VariableWithUsername.',
+            'APIFuzzing|Enter the name of the CI variable containing the username. For example, $VARIABLE_WITH_USERNAME.',
           ),
-          placeholder: s__('APIFuzzing|$VariableWithUsername'),
+          placeholder: s__('APIFuzzing|$VARIABLE_WITH_USERNAME'),
           value: '',
         },
         {
@@ -100,9 +95,9 @@ export default {
           field: 'password',
           label: s__('APIFuzzing|Password for basic authentication'),
           description: s__(
-            'APIFuzzing|Enter the name of the variable containing the password. For example, $VariableWithPassword.',
+            'APIFuzzing|Enter the name of the CI variable containing the password. For example, $VARIABLE_WITH_PASSWORD.',
           ),
-          placeholder: s__('APIFuzzing|$VariableWithPassword'),
+          placeholder: s__('APIFuzzing|$VARIABLE_WITH_PASSWORD'),
           value: '',
         },
       ],
@@ -119,7 +114,6 @@ export default {
           }),
         ),
       },
-      ciYamlEditPath: '',
       configurationYaml: '',
     };
   },
@@ -159,80 +153,23 @@ export default {
       }
       return fields.some(({ value }) => isEmptyValue(value));
     },
-    configurationYamlWithTips() {
-      if (!this.configurationYaml) {
-        return '';
-      }
-      return insertTips(this.configurationYaml, [
-        {
-          tip: s__('APIFuzzing|Tip: Insert this part below all stages'),
-          // eslint-disable-next-line @gitlab/require-i18n-strings
-          token: 'stages:',
-        },
-        {
-          tip: s__('APIFuzzing|Tip: Insert this part below all include'),
-          // eslint-disable-next-line @gitlab/require-i18n-strings
-          token: 'include:',
-        },
-        {
-          tip: s__(
-            'APIFuzzing|Tip: Insert the following variables anywhere below stages and include',
-          ),
-          // eslint-disable-next-line @gitlab/require-i18n-strings
-          token: 'variables:',
-        },
-      ]);
-    },
   },
   methods: {
-    async onSubmit() {
-      this.isLoading = true;
-      this.dismissError();
-      try {
-        const input = {
-          projectPath: this.fullPath,
-          target: this.targetUrl.value,
-          scanMode: this.scanMode.value,
-          apiSpecificationFile: this.apiSpecificationFile.value,
-          scanProfile: this.scanProfile.value,
-        };
-        if (this.authenticationEnabled) {
-          const [authUsername, authPassword] = this.authenticationSettings;
-          input.authUsername = authUsername.value;
-          input.authPassword = authPassword.value;
-        }
-        const {
-          data: {
-            apiFuzzingCiConfigurationCreate: {
-              gitlabCiYamlEditPath,
-              configurationYaml,
-              errors = [],
-            },
-          },
-        } = await this.$apollo.mutate({
-          mutation: apiFuzzingCiConfigurationCreate,
-          variables: { input },
-        });
-        if (errors.length) {
-          this.showError();
-        } else {
-          this.ciYamlEditPath = gitlabCiYamlEditPath;
-          this.configurationYaml = configurationYaml;
-          this.$refs[CONFIGURATION_SNIPPET_MODAL_ID].show();
-        }
-      } catch (e) {
-        this.showError();
-        Sentry.captureException(e);
-      } finally {
-        this.isLoading = false;
+    onSubmit() {
+      const options = {
+        projectPath: this.fullPath,
+        target: this.targetUrl.value,
+        scanMode: this.scanMode.value,
+        apiSpecificationFile: this.apiSpecificationFile.value,
+        scanProfile: this.scanProfile.value,
+      };
+      if (this.authenticationEnabled) {
+        const [authUsername, authPassword] = this.authenticationSettings;
+        options.authUsername = authUsername.value;
+        options.authPassword = authPassword.value;
       }
-    },
-    showError() {
-      this.isErrorVisible = true;
-      window.scrollTo({ top: 0 });
-    },
-    dismissError() {
-      this.isErrorVisible = false;
+      this.configurationYaml = buildConfigurationSnippet(options);
+      this.$refs[CONFIGURATION_SNIPPET_MODAL_ID].show();
     },
   },
   SCAN_MODES,
@@ -241,10 +178,6 @@ export default {
 
 <template>
   <form @submit.prevent="onSubmit">
-    <gl-alert v-if="isErrorVisible" variant="danger" class="gl-mb-5" @dismiss="dismissError">
-      {{ s__('APIFuzzing|Code snippet could not be generated. Try again later.') }}
-    </gl-alert>
-
     <form-input v-model="targetUrl.value" v-bind="targetUrl" class="gl-mb-7" />
 
     <dropdown-input v-model="scanMode.value" v-bind="scanMode" />
@@ -257,7 +190,7 @@ export default {
     <gl-form-group class="gl-my-7">
       <template #label>
         {{ __('Authentication') }}
-        <gl-form-text class="gl-mt-3">
+        <div class="label-description">
           <gl-sprintf
             :message="
               s__(
@@ -266,12 +199,10 @@ export default {
             "
           >
             <template #link="{ content }">
-              <a :href="apiFuzzingAuthenticationDocumentationPath">
-                {{ content }}
-              </a>
+              <a :href="apiFuzzingAuthenticationDocumentationPath">{{ content }}</a>
             </template>
           </gl-sprintf>
-        </gl-form-text>
+        </div>
       </template>
       <gl-form-checkbox
         v-model="authenticationEnabled"
@@ -291,14 +222,10 @@ export default {
       >
         <gl-sprintf :message="authAlertI18n.text">
           <template #ciVariablesLink="{ content }">
-            <gl-link :href="ciVariablesDocumentationPath" target="_blank">
-              {{ content }}
-            </gl-link>
+            <gl-link :href="ciVariablesDocumentationPath" target="_blank">{{ content }}</gl-link>
           </template>
           <template #ciSettingsLink="{ content }">
-            <gl-link :href="projectCiSettingsPath" target="_blank">
-              {{ content }}
-            </gl-link>
+            <gl-link :href="projectCiSettingsPath" target="_blank">{{ content }}</gl-link>
           </template>
         </gl-sprintf>
       </gl-alert>
@@ -318,7 +245,6 @@ export default {
 
     <gl-button
       :disabled="someFieldEmpty"
-      :loading="isLoading"
       type="submit"
       variant="confirm"
       class="js-no-auto-disable"
@@ -326,7 +252,6 @@ export default {
       >{{ s__('APIFuzzing|Generate code snippet') }}</gl-button
     >
     <gl-button
-      :disabled="isLoading"
       :href="securityConfigurationPath"
       data-testid="api-fuzzing-configuration-cancel-button"
       >{{ __('Cancel') }}</gl-button
@@ -334,8 +259,8 @@ export default {
 
     <configuration-snippet-modal
       :ref="$options.CONFIGURATION_SNIPPET_MODAL_ID"
-      :ci-yaml-edit-url="ciYamlEditPath"
-      :yaml="configurationYamlWithTips"
+      :ci-yaml-edit-url="gitlabCiYamlEditPath"
+      :yaml="configurationYaml"
       :redirect-param="$options.CODE_SNIPPET_SOURCE_API_FUZZING"
       scan-type="API Fuzzing"
     />

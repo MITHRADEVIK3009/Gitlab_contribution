@@ -8,6 +8,12 @@ module Geo
 
     FOREIGN_MEDIA_TYPE = 'application/vnd.docker.image.rootfs.foreign.diff.tar.gzip'
 
+    # Manifests that reference other manifests (fat manifests)
+    LIST_MANIFESTS = [
+      ContainerRegistry::Client::DOCKER_DISTRIBUTION_MANIFEST_LIST_V2_TYPE,
+      ContainerRegistry::Client::OCI_DISTRIBUTION_INDEX_TYPE
+    ].freeze
+
     attr_reader :repository_path, :container_repository
 
     def initialize(container_repository)
@@ -16,6 +22,8 @@ module Geo
     end
 
     def execute
+      raise "No valid connection to primary registry" unless client.connected?
+
       tags_to_sync.each { |tag| sync_tag(tag) }
       tags_to_remove.each { |tag| remove_tag(tag) }
 
@@ -25,33 +33,73 @@ module Geo
     private
 
     def sync_tag(tag)
-      file = nil
       manifest = client.repository_raw_manifest(repository_path, tag[:name])
       manifest_parsed = Gitlab::Json.parse(manifest)
 
-      list_blobs(manifest_parsed).each do |digest|
-        next if container_repository.blob_exists?(digest)
+      if LIST_MANIFESTS.include? manifest_parsed['mediaType']
+        if buildkit_oci_incompatible_index?(manifest_parsed['manifests'])
+          sync_manifest_blobs(manifest_parsed)
+        else
+          manifest_parsed['manifests'].each do |submanifest_ref|
+            submanifest_raw = client.repository_raw_manifest(repository_path, submanifest_ref['digest'])
+            submanifest_parsed = Gitlab::Json.parse(submanifest_raw)
+            sync_manifest_blobs(submanifest_parsed)
 
-        file = client.pull_blob(repository_path, digest)
-        container_repository.push_blob(digest, file.path)
-        file.unlink
+            container_repository.push_manifest(
+              submanifest_ref['digest'],
+              submanifest_raw,
+              submanifest_parsed['mediaType']
+            )
+          end
+        end
+      else
+        sync_manifest_blobs(manifest_parsed)
       end
 
-      container_repository.push_manifest(tag[:name], manifest, manifest_parsed['mediaType'])
-    ensure
-      file.try(:unlink)
+      # According to OCI specification the mediaType parameter can be left empty or be set
+      # to 'application/vnd.oci.image.manifest.v1+json' value.
+      # https://github.com/opencontainers/image-spec/blob/main/manifest.md#image-manifest-property-descriptions
+      # However, Docker Registry expects the 'Content-Type' header to be always set
+      manifest_media_type = manifest_parsed['mediaType'] || ContainerRegistry::Client::OCI_MANIFEST_V1_TYPE
+      container_repository.push_manifest(tag[:name], manifest, manifest_media_type)
+    end
+
+    # Buildkit-cache images have special oci-spec-invalid structure where fat manifests reference
+    # blobs directly. Normal OCI fat manifest only references other manifests
+    # Issue https://github.com/moby/buildkit/issues/2251
+    def buildkit_oci_incompatible_index?(manifests)
+      manifests.any? do |manifest|
+        manifest['mediaType'].include?('application/vnd.buildkit.cacheconfig')
+      end
+    end
+
+    def sync_manifest_blobs(manifest)
+      list_blobs(manifest).each do |digest|
+        sync_blob(digest)
+      end
+    end
+
+    def sync_blob(digest)
+      return if container_repository.blob_exists?(digest)
+
+      blob_io, size = client.pull_blob(repository_path, digest)
+      container_repository.push_blob(digest, blob_io, size)
     end
 
     def remove_tag(tag)
-      container_repository.delete_tag_by_digest(tag[:digest])
+      container_repository.delete_tag(tag[:digest])
     end
 
+    # Lists blobs or nested manifests
+    # manifest['manifests'] is solely used by buildcache here because
+    # normal image indexes only refer to other manifests, not blobs
+    # manifest['blobs'] references the OCI artifacts
     def list_blobs(manifest)
-      layers = manifest['layers'].filter_map do |layer|
-        layer['digest'] unless foreign_layer?(layer)
+      blobs = (manifest['layers'] || manifest['manifests'] || manifest['blobs']).filter_map do |blob|
+        blob['digest'] unless foreign_layer?(blob)
       end
 
-      layers.push(manifest.dig('config', 'digest')).compact
+      blobs.push(manifest.dig('config', 'digest')).compact
     end
 
     def foreign_layer?(layer)
@@ -87,7 +135,7 @@ module Geo
 
     # The client for primary registry
     def client
-      strong_memoize(:client) do
+      strong_memoize_with_expiration(:client, ContainerRepository.registry_client_expiration_time) do
         ContainerRegistry::Client.new(
           Gitlab.config.geo.registry_replication.primary_api_url,
           token: ::Auth::ContainerRegistryAuthenticationService.pull_access_token(repository_path)

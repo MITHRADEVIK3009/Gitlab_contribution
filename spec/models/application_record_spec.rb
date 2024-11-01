@@ -41,11 +41,12 @@ RSpec.describe ApplicationRecord do
 
     describe '.safe_find_or_create_by' do
       it 'creates the suggestion avoiding race conditions' do
-        expect(Suggestion).to receive(:find_or_create_by).and_raise(ActiveRecord::RecordNotUnique)
-        allow(Suggestion).to receive(:find_or_create_by).and_call_original
+        existing_suggestion = double(:Suggestion)
 
-        expect { Suggestion.safe_find_or_create_by(suggestion_attributes) }
-          .to change { Suggestion.count }.by(1)
+        expect(Suggestion).to receive(:find_by).and_return(nil, existing_suggestion)
+        expect(Suggestion).to receive(:create).and_raise(ActiveRecord::RecordNotUnique)
+
+        expect(Suggestion.safe_find_or_create_by(suggestion_attributes)).to eq(existing_suggestion)
       end
 
       it 'passes a block to find_or_create_by' do
@@ -64,8 +65,6 @@ RSpec.describe ApplicationRecord do
 
     describe '.safe_find_or_create_by!' do
       it 'creates a record using safe_find_or_create_by' do
-        expect(Suggestion).to receive(:find_or_create_by).and_call_original
-
         expect(Suggestion.safe_find_or_create_by!(suggestion_attributes))
           .to be_a(Suggestion)
       end
@@ -102,6 +101,18 @@ RSpec.describe ApplicationRecord do
       user = create(:user)
 
       expect(User.where_exists(User.limit(1))).to eq([user])
+    end
+  end
+
+  describe '.where_not_exists' do
+    it 'produces a WHERE NOT EXISTS query' do
+      create(:user, :two_factor_via_webauthn)
+      user_2 = create(:user)
+
+      expect(
+        User.where_not_exists(
+          WebauthnRegistration.where(WebauthnRegistration.arel_table[:user_id].eq(User.arel_table[:id])))
+      ).to match_array([user_2])
     end
   end
 
@@ -147,6 +158,21 @@ RSpec.describe ApplicationRecord do
         end
       end
     end
+
+    it 'increments a counter when a transaction is created in ActiveRecord' do
+      expect(described_class.connection.transaction_open?).to be false
+
+      expect(::Gitlab::Database::Metrics)
+        .to receive(:subtransactions_increment)
+        .with('ApplicationRecord')
+        .once
+
+      ApplicationRecord.transaction do
+        ApplicationRecord.transaction(requires_new: true) do
+          expect(ApplicationRecord.connection.transaction_open?).to be true
+        end
+      end
+    end
   end
 
   describe '.with_fast_read_statement_timeout' do
@@ -178,10 +204,11 @@ RSpec.describe ApplicationRecord do
     end
 
     context 'with database load balancing' do
-      let(:session) { double(:session) }
+      let(:session) { Gitlab::Database::LoadBalancing::Session.new }
 
       before do
-        allow(::Gitlab::Database::LoadBalancing::Session).to receive(:current).and_return(session)
+        allow(::Gitlab::Database::LoadBalancing::SessionMap)
+          .to receive(:current).with(described_class.load_balancer).and_return(session)
         allow(session).to receive(:fallback_to_replicas_for_ambiguous_queries).and_yield
       end
 
@@ -217,6 +244,94 @@ RSpec.describe ApplicationRecord do
           end.to raise_error(ActiveRecord::QueryCanceled)
         end
       end
+    end
+  end
+
+  describe '.nullable_column?' do
+    subject { Project.nullable_column?(attribute) }
+
+    context 'when the column is defined as NOT NULL' do
+      let(:attribute) { 'id' }
+
+      it { is_expected.to be_falsey }
+    end
+
+    context 'when the column is not defined as NOT NULL' do
+      let(:attribute) { 'name' }
+
+      before do
+        Project.clear_constraints_cache!
+      end
+
+      context 'when there is no check constraint' do
+        it { is_expected.to be_truthy }
+      end
+
+      context 'when there is an `IS NOT NULL` check constraint' do
+        context 'when the constraint is not valid' do
+          before do
+            Project.connection.execute(<<~SQL)
+              ALTER TABLE projects
+              ADD CONSTRAINT test_constraint CHECK (name is not null) not valid;
+            SQL
+          end
+
+          it { is_expected.to be_truthy }
+        end
+
+        context 'when the constraint is valid' do
+          before do
+            Project.connection.execute(<<~SQL)
+              ALTER TABLE projects
+              ADD CONSTRAINT test_constraint CHECK (name is not null);
+            SQL
+          end
+
+          it { is_expected.to be_falsey }
+        end
+      end
+    end
+  end
+
+  describe '.default_select_columns' do
+    shared_examples_for 'selects identically to the default' do
+      it 'generates the same sql as the default' do
+        expected_sql = test_model.all.to_sql
+        generated_sql = test_model.all.select(test_model.default_select_columns).to_sql
+
+        expect(expected_sql).to eq(generated_sql)
+      end
+    end
+
+    before do
+      described_class.connection.execute(<<~SQL)
+        create table _test_tests (
+          id bigserial primary key not null,
+          ignore_me text
+        )
+      SQL
+    end
+
+    context 'without an ignored column' do
+      let(:test_model) do
+        Class.new(ApplicationRecord) do
+          self.table_name = :_test_tests
+        end
+      end
+
+      it_behaves_like 'selects identically to the default'
+    end
+
+    context 'with an ignored column' do
+      let(:test_model) do
+        Class.new(ApplicationRecord) do
+          self.table_name = :_test_tests
+
+          ignore_columns :ignore_me, remove_after: '2100-01-01', remove_with: '99.12'
+        end
+      end
+
+      it_behaves_like 'selects identically to the default'
     end
   end
 end

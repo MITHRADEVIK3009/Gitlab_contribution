@@ -1,3 +1,4 @@
+import htmlEeMrMultipleAssignees from 'test_fixtures/ee/merge_requests/merge_request_with_multiple_assignees_feature.html';
 import {
   createInputsModelExpectation,
   createAssignedExpectation,
@@ -12,9 +13,7 @@ import {
 } from 'jest/users_select/test_helper';
 
 describe('EE ~/users_select/index with multiple assignees', () => {
-  const context = createTestContext({
-    fixturePath: 'ee/merge_requests/merge_request_with_multiple_assignees_feature.html',
-  });
+  const context = createTestContext({ fixture: htmlEeMrMultipleAssignees });
 
   beforeEach(() => {
     context.setup();
@@ -35,7 +34,7 @@ describe('EE ~/users_select/index with multiple assignees', () => {
     describe('when users are selected', () => {
       const selectedUsers = [getUsersFixtureAt(2), getUsersFixtureAt(4)];
       const expectation = createAssignedExpectation({
-        header: 'Assignee(s)',
+        header: 'Assignees',
         assigned: selectedUsers,
       });
 
@@ -64,7 +63,7 @@ describe('EE ~/users_select/index with multiple assignees', () => {
 
   describe('with preselected user and opened', () => {
     const expectation = createAssignedExpectation({
-      header: 'Assignee(s)',
+      header: 'Assignees',
       assigned: [getUsersFixtureAt(0)],
     });
 

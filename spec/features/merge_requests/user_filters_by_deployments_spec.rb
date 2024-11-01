@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Merge Requests > User filters by deployments', :js do
+RSpec.describe 'Merge Requests > User filters by deployments', :js, feature_category: :code_review_workflow do
   include FilteredSearchHelpers
 
   let!(:project) { create(:project, :public, :repository) }
@@ -66,7 +66,10 @@ RSpec.describe 'Merge Requests > User filters by deployments', :js do
 
   describe 'filtering by deployed-before' do
     it 'applies the filter' do
-      input_filtered_search('deployed-before:=2020-10-02')
+      select_tokens 'Deployed-before'
+      find_by_testid('filtered-search-token-segment-input').send_keys '2020-10-02'
+
+      send_keys :enter
 
       expect(page).to have_issuable_counts(open: 0, merged: 1, all: 1)
       expect(page).to have_content mr1.title
@@ -75,7 +78,10 @@ RSpec.describe 'Merge Requests > User filters by deployments', :js do
 
   describe 'filtering by deployed-after' do
     it 'applies the filter' do
-      input_filtered_search('deployed-after:=2020-10-01')
+      select_tokens 'Deployed-after'
+      find_by_testid('filtered-search-token-segment-input').send_keys '2020-10-01'
+
+      send_keys :enter
 
       expect(page).to have_issuable_counts(open: 0, merged: 1, all: 1)
       expect(page).to have_content mr2.title
@@ -84,7 +90,7 @@ RSpec.describe 'Merge Requests > User filters by deployments', :js do
 
   describe 'filtering by environment' do
     it 'applies the filter' do
-      input_filtered_search('environment:=gstg')
+      select_tokens 'Environment', 'gstg', submit: true
 
       expect(page).to have_issuable_counts(open: 0, merged: 1, all: 1)
       expect(page).to have_content mr1.title

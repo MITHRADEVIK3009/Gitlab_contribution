@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe EE::API::Entities::GeoNodeStatus do
+RSpec.describe EE::API::Entities::GeoNodeStatus, feature_category: :geo_replication do
   include ::EE::GeoHelpers
 
   let!(:geo_node_status) { build(:geo_node_status) }
@@ -55,21 +55,11 @@ RSpec.describe EE::API::Entities::GeoNodeStatus do
     end
   end
 
-  describe '#attachments_synced_in_percentage' do
-    it 'formats as percentage' do
-      geo_node_status.assign_attributes(attachments_count: 329,
-                                        attachments_failed_count: 25,
-                                        attachments_synced_count: 141)
-
-      expect(subject[:attachments_synced_in_percentage]).to eq '42.86%'
-    end
-  end
-
   describe '#job_artifacts_synced_in_percentage' do
     it 'formats as percentage' do
-      geo_node_status.assign_attributes(job_artifacts_count: 256,
-                                        job_artifacts_failed_count: 12,
-                                        job_artifacts_synced_count: 123)
+      geo_node_status.assign_attributes(job_artifacts_registry_count: 256,
+        job_artifacts_failed_count: 12,
+        job_artifacts_synced_count: 123)
 
       expect(subject[:job_artifacts_synced_in_percentage]).to eq '48.05%'
     end
@@ -78,7 +68,7 @@ RSpec.describe EE::API::Entities::GeoNodeStatus do
   describe '#container_repositories_synced_in_percentage' do
     it 'formats as percentage' do
       geo_node_status.assign_attributes(
-        container_repositories_count: 256,
+        container_repositories_registry_count: 256,
         container_repositories_failed_count: 12,
         container_repositories_synced_count: 123
       )
@@ -87,32 +77,10 @@ RSpec.describe EE::API::Entities::GeoNodeStatus do
     end
   end
 
-  describe '#design_repositories_synced_in_percentage' do
-    it 'formats as percentage' do
-      geo_node_status.assign_attributes(
-        design_repositories_count: 256,
-        design_repositories_failed_count: 12,
-        design_repositories_synced_count: 123
-      )
-
-      expect(subject[:design_repositories_synced_in_percentage]).to eq '48.05%'
-    end
-  end
-
-  describe '#repositories_synced_in_percentage' do
-    it 'formats as percentage' do
-      geo_node_status.assign_attributes(projects_count: 10,
-                                        repositories_synced_count: 5,
-                                        repositories_failed_count: 0)
-
-      expect(subject[:repositories_synced_in_percentage]).to eq '50.00%'
-    end
-  end
-
   describe '#replication_slots_used_in_percentage' do
     it 'formats as percentage' do
       geo_node_status.assign_attributes(replication_slots_count: 4,
-                                        replication_slots_used_count: 2)
+        replication_slots_used_count: 2)
 
       expect(subject[:replication_slots_used_in_percentage]).to eq '50.00%'
     end

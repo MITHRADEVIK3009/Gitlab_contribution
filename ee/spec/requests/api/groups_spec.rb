@@ -2,10 +2,12 @@
 
 require 'spec_helper'
 
-RSpec.describe API::Groups do
+RSpec.describe API::Groups, :aggregate_failures, feature_category: :groups_and_projects do
   include GroupAPIHelpers
 
-  let_it_be(:group, reload: true) { create(:group) }
+  let_it_be(:ssh_certificate_1) { create(:group_ssh_certificate) }
+  let_it_be(:ssh_certificate_2) { create(:group_ssh_certificate) }
+  let_it_be(:group, reload: true) { create(:group, ssh_certificates: [ssh_certificate_1, ssh_certificate_2]) }
   let_it_be(:private_group) { create(:group, :private) }
   let_it_be(:project) { create(:project, group: group) }
   let_it_be(:user) { create(:user) }
@@ -15,6 +17,7 @@ RSpec.describe API::Groups do
   before do
     group.add_owner(user)
     group.ldap_group_links.create! cn: 'ldap-group', group_access: Gitlab::Access::MAINTAINER, provider: 'ldap'
+    group.saml_group_links.create! saml_group_name: 'saml-group', access_level: Gitlab::Access::GUEST
   end
 
   shared_examples 'inaccessable by reporter role and lower' do
@@ -79,6 +82,69 @@ RSpec.describe API::Groups do
               ldap_group_link['provider'] == 'ldap'
           end
         )
+      end
+
+      it "returns saml group links" do
+        get api("/groups", user)
+
+        expect(json_response).to(
+          satisfy_one do |group_json|
+            saml_group_link = group_json['saml_group_links'].first
+
+            saml_group_link['name'] == 'saml-group' &&
+            saml_group_link['access_level'] == ::Gitlab::Access::GUEST
+          end
+        )
+      end
+
+      context 'when repository storage name is specified' do
+        let_it_be(:group_with_wiki) { create(:group, :wiki_repo) }
+        let_it_be(:group_without_wiki) { create(:group) }
+        let_it_be(:storage) { group_with_wiki.repository_storage }
+
+        context 'for an admin' do
+          it 'filters by the repository storage name' do
+            stub_licensed_features(group_wikis: true)
+
+            get api("/groups", admin, admin_mode: true), params: { repository_storage: storage }
+
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(json_response.size).to eq(1)
+            expect(json_response.first['repository_storage']).to eq(storage)
+          end
+
+          context 'when group wikis are not available' do
+            it 'does not include repository storage field' do
+              get api("/groups", admin, admin_mode: true), params: { repository_storage: storage }
+
+              expect(response).to have_gitlab_http_status(:ok)
+              expect(json_response.size).to eq(1)
+              expect(json_response.first).not_to have_key('repository_storage')
+            end
+          end
+
+          it 'does not return any group for unknown storage' do
+            get api("/groups", admin, admin_mode: true), params: { repository_storage: "#{storage}-unknown" }
+
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(json_response.size).to eq(0)
+          end
+        end
+
+        context 'for a user' do
+          before do
+            group_with_wiki.add_developer(user)
+            group_without_wiki.add_developer(user)
+          end
+
+          it 'the repository storage filter is ignored' do
+            get api("/groups", user), params: { repository_storage: storage }
+
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(json_response.size).to eq(3)
+            expect(json_response).to all exclude('repository_storage')
+          end
+        end
       end
     end
   end
@@ -147,6 +213,35 @@ RSpec.describe API::Groups do
       end
     end
 
+    context 'when using the marked_for_deletion_on filter' do
+      let_it_be(:group_with_deletion_on) { create(:group_with_deletion_schedule, name: "group_with_deletion_on", marked_for_deletion_on: Date.parse('2024-01-01'), owners: user) }
+      let_it_be(:group_without_deletion) { create(:group, name: "group_without_deletion", owners: user) }
+      let(:response_groups) { json_response.map { |group| group['id'] } }
+
+      before do
+        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
+      end
+
+      it 'returns groups marked for deletion on the specified date' do
+        get api("/groups", user), params: { marked_for_deletion_on: Date.parse('2024-01-01') }
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(response).to include_pagination_headers
+        expect(json_response).to be_an Array
+        expect(response_groups).to contain_exactly(group_with_deletion_on.id)
+        expect(json_response.map { |group| group["marked_for_deletion_on"] }).to contain_exactly(Date.parse('2024-01-01').iso8601)
+      end
+
+      it 'returns all groups when marked_for_deletion_on is not specified' do
+        get api("/groups", user)
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(response).to include_pagination_headers
+        expect(json_response).to be_an Array
+        expect(response_groups).to contain_exactly(group.id, group_with_deletion_on.id, group_without_deletion.id)
+      end
+    end
+
     context 'file_template_project_id is a private project' do
       let_it_be(:private_project) { create(:project, :private, group: group) }
 
@@ -184,7 +279,14 @@ RSpec.describe API::Groups do
   end
 
   describe 'PUT /groups/:id' do
-    subject { put api("/groups/#{group.id}", user), params: params }
+    let_it_be(:admin_mode) { false }
+
+    subject { put api("/groups/#{group.id}", user, admin_mode: admin_mode), params: params }
+
+    it_behaves_like 'PUT request permissions for admin mode' do
+      let(:path) { "/groups/#{group.id}" }
+      let(:params) { { default_branch_protection: Gitlab::Access::PROTECTION_NONE } }
+    end
 
     context 'file_template_project_id' do
       let(:params) { { file_template_project_id: project.id } }
@@ -241,6 +343,7 @@ RSpec.describe API::Groups do
 
       context 'authenticated as an admin' do
         let(:user) { admin }
+        let_it_be(:admin_mode) { true }
 
         where(:feature_enabled, :setting_enabled, :default_branch_protection) do
           true  | true  | Gitlab::Access::PROTECTION_NONE
@@ -288,6 +391,36 @@ RSpec.describe API::Groups do
       end
     end
 
+    context 'service_access_tokens_expiration_enforced' do
+      using RSpec::Parameterized::TableSyntax
+
+      context 'authenticated as group owner' do
+        where(:feature_enabled, :service_access_tokens_expiration_enforced, :result) do
+          false | false | nil
+          false | true  | nil
+          true  | false | false
+          true  | true  | true
+        end
+
+        with_them do
+          let(:params) { { service_access_tokens_expiration_enforced: service_access_tokens_expiration_enforced } }
+
+          before do
+            group.add_owner(user)
+
+            stub_licensed_features(service_accounts: feature_enabled)
+          end
+
+          it 'updates the attribute as expected' do
+            subject
+
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(json_response['service_access_tokens_expiration_enforced']).to eq(result)
+          end
+        end
+      end
+    end
+
     context 'prevent_forking_outside_group' do
       using RSpec::Parameterized::TableSyntax
 
@@ -317,12 +450,218 @@ RSpec.describe API::Groups do
         end
       end
     end
+
+    context 'when allowed_email_domains_list is specified' do
+      let(:params) { { allowed_email_domains_list: "example.com,example.org" } }
+
+      context "when feature is available" do
+        before do
+          stub_licensed_features(group_allowed_email_domains: true)
+        end
+
+        it 'updates email domain allowlist for the group' do
+          expect { subject }.to change { group.reload.allowed_email_domains_list }
+          .to("example.com,example.org")
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response['allowed_email_domains_list']).to eq("example.com,example.org")
+        end
+
+        context 'when user is a maintainer' do
+          let_it_be(:user) { create(:user) }
+
+          before do
+            group.add_maintainer(user)
+          end
+
+          it 'does not update the email domain allow list for the group' do
+            expect { subject }.not_to change { group.reload.allowed_email_domains_list }
+            expect(response).to have_gitlab_http_status(:forbidden)
+            expect(json_response['allowed_email_domains_list']).to be_nil
+          end
+        end
+      end
+
+      context "when feature is not available" do
+        it 'does not update the email domain allowlist for the group' do
+          expect { subject }.not_to change { group.reload.allowed_email_domains_list }
+          expect(json_response).not_to have_key 'allowed_email_domains_list'
+        end
+      end
+    end
+
+    context 'when ip_restriction_ranges is specified' do
+      let(:params) { { ip_restriction_ranges: "192.168.0.0/24,10.0.0.0/8" } }
+
+      context "when feature is available" do
+        before do
+          stub_licensed_features(group_ip_restriction: true)
+        end
+
+        it 'updates ip restriction range for the group' do
+          expect { subject }.to change { group.reload.ip_restriction_ranges }.to("192.168.0.0/24,10.0.0.0/8")
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response['ip_restriction_ranges']).to eq("192.168.0.0/24,10.0.0.0/8")
+        end
+      end
+
+      context "when feature is not available" do
+        it 'does not update the ip restriction range for the group' do
+          expect { subject }.not_to change { group.reload.ip_restriction_ranges }
+          expect(json_response).not_to have_key 'ip_restriction_ranges'
+        end
+
+        context 'for instances that have the usage_ping_features activated' do
+          before do
+            stub_application_setting(usage_ping_enabled: true)
+            stub_application_setting(usage_ping_features_enabled: true)
+          end
+
+          it 'updates ip restriction range for the group' do
+            expect { subject }.to change { group.reload.ip_restriction_ranges }.to("192.168.0.0/24,10.0.0.0/8")
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(json_response['ip_restriction_ranges']).to eq("192.168.0.0/24,10.0.0.0/8")
+          end
+        end
+      end
+    end
+
+    describe 'unique_project_download* attributes', feature_category: :insider_threat do
+      context 'when authenticated as group owner' do
+        let(:allowed_username) { create(:user).username }
+        let(:alerted_user_id) { create(:user).id }
+        let(:params) do
+          {
+            unique_project_download_limit: 1,
+            unique_project_download_limit_interval_in_seconds: 2,
+            unique_project_download_limit_allowlist: [allowed_username],
+            unique_project_download_limit_alertlist: [alerted_user_id],
+            auto_ban_user_on_excessive_projects_download: true
+          }
+        end
+
+        before do
+          stub_feature_flags(limit_unique_project_downloads_per_namespace_user: flag_enabled)
+          stub_licensed_features(unique_project_download_limit: feature_available)
+
+          group.add_owner(user)
+
+          subject
+        end
+
+        context 'when feature flag enabled and feature available' do
+          let(:flag_enabled) { true }
+          let(:feature_available) { true }
+
+          it 'updates the attributes as expected' do
+            settings = group.namespace_settings.reload
+
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(settings.unique_project_download_limit).to eq 1
+            expect(settings.unique_project_download_limit_interval_in_seconds).to eq 2
+            expect(settings.unique_project_download_limit_allowlist).to contain_exactly(allowed_username)
+            expect(settings.unique_project_download_limit_alertlist).to contain_exactly(alerted_user_id)
+            expect(settings.auto_ban_user_on_excessive_projects_download).to eq true
+          end
+        end
+
+        using RSpec::Parameterized::TableSyntax
+
+        where(:flag_enabled, :feature_available) do
+          true  | false
+          false | true
+          false | false
+        end
+
+        with_them do
+          it 'does not update the attributes' do
+            settings = group.namespace_settings.reload
+
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(settings.unique_project_download_limit).to eq 0
+            expect(settings.unique_project_download_limit_interval_in_seconds).to eq 0
+            expect(settings.unique_project_download_limit_allowlist).to be_empty
+            expect(settings[:unique_project_download_limit_alertlist]).to be_empty
+            expect(settings.auto_ban_user_on_excessive_projects_download).to eq false
+          end
+        end
+      end
+    end
+
+    context 'wiki_access_level' do
+      %w[disabled private enabled].each do |access_level|
+        it 'updates the attribute as expected' do
+          put api("/groups/#{group.id}", user), params: { wiki_access_level: access_level }
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response['wiki_access_level']).to eq(access_level)
+        end
+      end
+    end
+
+    context 'duo_features_enabled' do
+      using RSpec::Parameterized::TableSyntax
+
+      context 'authenticated as group owner' do
+        where(:feature_enabled, :param, :value, :result) do
+          false | 'duo_features_enabled' | false | nil
+          false | 'lock_duo_features_enabled' | true | nil
+          true | 'duo_features_enabled' | false | false
+          true | 'lock_duo_features_enabled' | true | true
+        end
+
+        with_them do
+          let(:params) { { param => value } }
+
+          before do
+            group.add_owner(user)
+
+            stub_licensed_features(ai_features: feature_enabled)
+          end
+
+          it 'updates the attribute as expected' do
+            subject
+
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(json_response[param]).to eq(result)
+          end
+        end
+      end
+    end
+
+    context 'prevent_sharing_groups_outside_hierarchy' do
+      context 'when block seat overages is enabled for the group', :saas do
+        before_all do
+          create(:gitlab_subscription, :premium, namespace: group)
+        end
+
+        before do
+          stub_saas_features(gitlab_com_subscriptions: true)
+          stub_feature_flags(block_seat_overages: true)
+          group.namespace_settings.update!(seat_control: :block_overages)
+        end
+
+        it 'will not set prevent_sharing_groups_outside_hierarchy to false' do
+          put api("/groups/#{group.id}", user), params: { description: 'it works', prevent_sharing_groups_outside_hierarchy: false }
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response['description']).to eq('it works')
+          expect(json_response['prevent_sharing_groups_outside_hierarchy']).to eq(true)
+          expect(group.reload.prevent_sharing_groups_outside_hierarchy).to eq(true)
+        end
+      end
+    end
   end
 
   describe "POST /groups" do
+    it_behaves_like 'POST request permissions for admin mode' do
+      let(:path) { '/groups' }
+      let(:params) { attributes_for_group_api shared_runners_minutes_limit: 133 }
+    end
+
     context "when authenticated as user with group permissions" do
       it "creates an ldap_group_link if ldap_cn and ldap_access are supplied" do
         group_attributes = attributes_for_group_api ldap_cn: 'ldap-group', ldap_access: Gitlab::Access::DEVELOPER
+
         expect { post api("/groups", admin), params: group_attributes }.to change { LdapGroupLink.count }.by(1)
       end
 
@@ -344,7 +683,7 @@ RSpec.describe API::Groups do
             group = attributes_for_group_api shared_runners_minutes_limit: 133
 
             expect do
-              post api("/groups", admin), params: group
+              post api("/groups", admin, admin_mode: true), params: group
             end.to change { Group.count }.by(1)
 
             created_group = Group.find(json_response['id'])
@@ -361,13 +700,15 @@ RSpec.describe API::Groups do
       using RSpec::Parameterized::TableSyntax
 
       let(:params) { attributes_for_group_api(default_branch_protection: Gitlab::Access::PROTECTION_NONE) }
+      let_it_be(:admin_mode) { false }
 
       subject do
-        post api("/groups", user), params: params
+        post api("/groups", user, admin_mode: admin_mode), params: params
       end
 
       context 'authenticated as an admin' do
         let(:user) { admin }
+        let_it_be(:admin_mode) { true }
 
         where(:feature_enabled, :setting_enabled, :default_branch_protection) do
           true  | true  | Gitlab::Access::PROTECTION_NONE
@@ -429,7 +770,7 @@ RSpec.describe API::Groups do
           group = attributes_for_group_api
 
           expect do
-            post api("/groups", admin), params: group
+            post api("/groups", admin, admin_mode: true), params: group
           end.not_to change { Group.count }
 
           expect(response).to have_gitlab_http_status(:forbidden)
@@ -508,11 +849,28 @@ RSpec.describe API::Groups do
         end
       end
     end
+
+    context 'wiki_access_level' do
+      %w[disabled private enabled].each do |access_level|
+        it 'updates the attribute as expected' do
+          post api("/groups", admin), params: attributes_for_group_api.merge(wiki_access_level: access_level)
+
+          expect(response).to have_gitlab_http_status(:created)
+          expect(json_response['wiki_access_level']).to eq(access_level)
+        end
+      end
+    end
   end
 
   describe 'POST /groups/:id/ldap_sync' do
     before do
       allow(Gitlab::Auth::Ldap::Config).to receive(:enabled?).and_return(true)
+    end
+
+    it_behaves_like 'POST request permissions for admin mode' do
+      let(:path) { "/groups/#{group.id}/ldap_sync" }
+      let(:params) { {} }
+      let(:success_status_code) { :accepted }
     end
 
     context 'when the ldap_group_sync feature is available' do
@@ -567,7 +925,7 @@ RSpec.describe API::Groups do
 
       context 'when authenticated as the admin' do
         it 'returns 202 Accepted' do
-          ldap_sync(group.id, admin, :disable!)
+          ldap_sync(group.id, admin, :disable!, true)
           expect(response).to have_gitlab_http_status(:accepted)
         end
       end
@@ -594,7 +952,7 @@ RSpec.describe API::Groups do
       end
 
       it 'returns 404 (same as CE would)' do
-        ldap_sync(group.id, admin, :disable!)
+        ldap_sync(group.id, admin, :disable!, admin_mode: true)
 
         expect(response).to have_gitlab_http_status(:not_found)
       end
@@ -603,16 +961,12 @@ RSpec.describe API::Groups do
 
   describe "GET /groups/:id/projects" do
     context "when authenticated as user" do
-      let(:project_with_reports) { create(:project, :public, group: group) }
-      let!(:project_without_reports) { create(:project, :public, group: group) }
-
-      before do
-        create(:ee_ci_job_artifact, :sast, project: project_with_reports)
-      end
+      let!(:project_with_security_scans) { create(:project, :with_security_scans, :public, group: group) }
+      let!(:project_without_security_scans) { create(:project, :public, group: group) }
 
       subject { get api("/groups/#{group.id}/projects", user), params: { with_security_reports: true } }
 
-      context 'when security dashboard is enabled for a group' do
+      context 'when security dashboard is enabled for a group', :saas do
         let(:group) { create(:group_with_plan, plan: :ultimate_plan) } # overriding group from parent context
 
         before do
@@ -620,19 +974,53 @@ RSpec.describe API::Groups do
           enable_namespace_license_check!
         end
 
-        it "returns only projects with security reports" do
+        it "returns only projects with security scans" do
           subject
 
-          expect(json_response.map { |p| p['id'] }).to contain_exactly(project_with_reports.id)
+          expect(json_response.map { |p| p['id'] }).to contain_exactly(project_with_security_scans.id)
         end
       end
 
       context 'when security dashboard is disabled for a group' do
-        it "returns all projects regardless of the security reports" do
+        it "returns all projects regardless of the security scans" do
           subject
 
           # using `include` since other projects may be added to this group from different contexts
-          expect(json_response.map { |p| p['id'] }).to include(project_with_reports.id, project_without_reports.id)
+          expect(json_response.map { |p| p['id'] }).to include(project_with_security_scans.id, project_without_security_scans.id)
+        end
+      end
+    end
+
+    context 'when namespace license checks are enabled', :saas do
+      before do
+        enable_namespace_license_check!
+      end
+
+      context 'when there are plans and projects' do
+        let(:group) { create(:group_with_plan, plan: :ultimate_plan) }
+
+        before do
+          subgroup = create(:group, parent: group)
+          create(:project, group: group)
+          create(:project, group: subgroup)
+        end
+
+        it 'only loads plans once' do
+          expect(Plan).to receive(:hosted_plans_for_namespaces).once.and_call_original
+
+          get api("/groups/#{group.id}/projects", user), params: { include_subgroups: true }
+
+          expect(response).to have_gitlab_http_status(:ok)
+        end
+      end
+
+      context 'when there are no projects' do
+        let(:group) { create(:group) }
+
+        it 'completes the request without error' do
+          get api("/groups/#{group.id}/projects", user), params: { include_subgroups: true }
+
+          expect(response).to have_gitlab_http_status(:ok)
         end
       end
     end
@@ -642,6 +1030,10 @@ RSpec.describe API::Groups do
     let(:path) { "/groups/#{group.id}/audit_events" }
 
     it_behaves_like 'inaccessable by reporter role and lower'
+
+    it_behaves_like 'GET request permissions for admin mode' do
+      let(:path) { "/groups/#{group.id}/audit_events" }
+    end
 
     context 'when authenticated, as a member' do
       before do
@@ -707,6 +1099,12 @@ RSpec.describe API::Groups do
         end
 
         context 'parameters' do
+          it_behaves_like 'an endpoint with keyset pagination' do
+            let(:first_record) { group_audit_event_3 }
+            let(:second_record) { group_audit_event_2 }
+            let(:api_call) { api(path, admin, admin_mode: true) }
+          end
+
           context 'created_before parameter' do
             it "returns audit events created before the given parameter" do
               created_before = '2000-01-20T00:00:00.060Z'
@@ -737,6 +1135,18 @@ RSpec.describe API::Groups do
             get api(path, user)
 
             expect(response).to match_response_schema('public_api/v4/audit_events', dir: 'ee')
+          end
+        end
+
+        context 'Snowplow event tracking' do
+          it_behaves_like 'Snowplow event tracking with RedisHLL context' do
+            subject(:api_request) { get api(path, user) }
+
+            let(:category) { 'EE::API::Groups' }
+            let(:action) { 'group_audit_event_request' }
+            let(:project) { nil }
+            let(:namespace) { group }
+            let(:context) { [::Gitlab::Tracking::ServicePingContext.new(data_source: :redis_hll, event: 'a_compliance_audit_events_api').to_context] }
           end
         end
       end
@@ -809,6 +1219,18 @@ RSpec.describe API::Groups do
             end
           end
 
+          context 'Snowplow event tracking' do
+            it_behaves_like 'Snowplow event tracking with RedisHLL context' do
+              subject(:api_request) { get api(path, user) }
+
+              let(:category) { 'EE::API::Groups' }
+              let(:action) { 'group_audit_event_request' }
+              let(:project) { nil }
+              let(:namespace) { group }
+              let(:context) { [::Gitlab::Tracking::ServicePingContext.new(data_source: :redis_hll, event: 'a_compliance_audit_events_api').to_context] }
+            end
+          end
+
           context 'invalid audit_event_id' do
             let(:path) { "/groups/#{group.id}/audit_events/an-invalid-id" }
 
@@ -843,10 +1265,12 @@ RSpec.describe API::Groups do
   end
 
   describe "DELETE /groups/:id" do
-    subject { delete api("/groups/#{group.id}", user) }
+    let(:params) { {} }
+
+    subject { delete api("/groups/#{group.id}", user), params: params }
 
     shared_examples_for 'immediately enqueues the job to delete the group' do
-      specify do
+      it 'immediately enqueues the job to delete the group', :clean_gitlab_redis_queues do
         Sidekiq::Testing.fake! do
           expect { subject }.to change(GroupDestroyWorker.jobs, :size).by(1)
         end
@@ -855,84 +1279,180 @@ RSpec.describe API::Groups do
       end
     end
 
+    shared_examples_for 'does not immediately enqueues the job to delete the group' do |error_message|
+      it 'does not immediately enqueues the job to delete the group', :clean_gitlab_redis_queues do
+        Sidekiq::Testing.fake! do
+          expect { subject }.not_to change(GroupDestroyWorker.jobs, :size)
+        end
+
+        expect(response).to have_gitlab_http_status(:bad_request)
+        expect(json_response['message']).to eq(error_message)
+      end
+    end
+
+    shared_examples_for 'marks group for delayed deletion' do
+      it 'marks group for delayed deletion', :clean_gitlab_redis_queues do
+        Sidekiq::Testing.fake! do
+          expect { subject }.not_to change(GroupDestroyWorker.jobs, :size)
+        end
+
+        group.reload
+
+        expect(response).to have_gitlab_http_status(:accepted)
+        expect(group.marked_for_deletion_on).to eq(Date.current)
+        expect(group.deleting_user).to eq(user)
+      end
+    end
+
     context 'feature is available' do
       before do
         stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
       end
 
-      context 'period for delayed deletion is greater than 0' do
+      context 'when delayed group deletion is enabled' do
         before do
-          stub_application_setting(deletion_adjourned_period: 1)
+          stub_application_setting(delayed_group_deletion: true)
         end
 
         context 'success' do
-          it 'marks the group for delayed deletion' do
-            subject
-            group.reload
-
-            expect(response).to have_gitlab_http_status(:accepted)
-            expect(group.marked_for_deletion_on).to eq(Date.today)
-            expect(group.deleting_user).to eq(user)
-          end
-
-          it 'does not immediately enqueue the job to delete the group' do
-            expect { subject }.not_to change(GroupDestroyWorker.jobs, :size)
-          end
+          it_behaves_like 'marks group for delayed deletion'
         end
 
-        context 'failure' do
+        context 'when deletion adjourned period is 0' do
           before do
-            allow(::Groups::MarkForDeletionService).to receive_message_chain(:new, :execute).and_return({ status: :error, message: 'error' })
+            stub_application_setting(deletion_adjourned_period: 0)
           end
 
-          it 'returns error' do
-            subject
-
-            expect(response).to have_gitlab_http_status(:bad_request)
-            expect(json_response['message']).to eq('error')
-          end
+          it_behaves_like 'immediately enqueues the job to delete the group'
         end
 
-        it 'does not mark the group for deletion when the group has a paid gitlab.com subscription' do
-          create(:gitlab_subscription, :ultimate, namespace: group)
+        context 'when permanently_remove param is sent' do
+          before do
+            stub_application_setting(delayed_group_deletion: true)
+          end
 
+          context 'if permanently_remove is true' do
+            let(:params) { { permanently_remove: true } }
+
+            context 'if group is a subgroup' do
+              let(:subgroup) { create(:group, parent: group) }
+
+              subject { delete api("/groups/#{subgroup.id}", user), params: params }
+
+              context 'when group is already marked for deletion' do
+                before do
+                  create(:group_deletion_schedule, group: subgroup, marked_for_deletion_on: Date.current)
+                end
+
+                context 'when full_path param is not passed' do
+                  it_behaves_like 'does not immediately enqueues the job to delete the group',
+                    '`full_path` is incorrect. You must enter the complete path for the subgroup.'
+                end
+
+                context 'when full_path param is not equal to full_path' do
+                  let(:params) { { permanently_remove: true, full_path: subgroup.path } }
+
+                  it_behaves_like 'does not immediately enqueues the job to delete the group',
+                    '`full_path` is incorrect. You must enter the complete path for the subgroup.'
+                end
+
+                context 'when the full_path param is passed and it matches the full path of subgroup' do
+                  let(:params) { { permanently_remove: true, full_path: subgroup.full_path } }
+
+                  it_behaves_like 'immediately enqueues the job to delete the group'
+                end
+              end
+
+              context 'when group is not marked for deletion' do
+                it_behaves_like 'does not immediately enqueues the job to delete the group', 'Group must be marked for deletion first.'
+              end
+            end
+
+            context 'if group is not a subgroup' do
+              subject { delete api("/groups/#{group.id}", user), params: params }
+
+              it_behaves_like 'does not immediately enqueues the job to delete the group', '`permanently_remove` option is only available for subgroups.'
+            end
+          end
+
+          context 'if permanently_remove is not true' do
+            context 'when it is false' do
+              let(:params) { { permanently_remove: false } }
+
+              it_behaves_like 'marks group for delayed deletion'
+            end
+
+            context 'when it is non boolean' do
+              let(:params) { { permanently_remove: 'something_random' } }
+
+              it_behaves_like 'marks group for delayed deletion'
+            end
+          end
+        end
+      end
+
+      context 'when delayed group deletion is disabled' do
+        before do
+          stub_application_setting(delayed_group_deletion: false)
+        end
+
+        it_behaves_like 'marks group for delayed deletion'
+      end
+
+      context 'failure' do
+        before do
+          allow(::Groups::MarkForDeletionService).to receive_message_chain(:new, :execute).and_return({ status: :error, message: 'error' })
+        end
+
+        it 'returns error' do
           subject
 
           expect(response).to have_gitlab_http_status(:bad_request)
-          expect(json_response['message']).to eq("This group can't be removed because it is linked to a subscription.")
-          expect(group.marked_for_deletion_on).to be_nil
-          expect(group.deleting_user).to be_nil
-        end
-
-        it 'marks for deletion a subgroup of a group with a paid gitlab.com subscription' do
-          create(:gitlab_subscription, :ultimate, namespace: group)
-          subgroup = create(:group, parent: group)
-
-          delete api("/groups/#{subgroup.id}", user)
-
-          expect(response).to have_gitlab_http_status(:accepted)
-          expect(subgroup.marked_for_deletion_on).to eq(Date.today)
-          expect(subgroup.deleting_user).to eq(user)
+          expect(json_response['message']).to eq('error')
         end
       end
 
-      context 'period of delayed deletion is set to 0' do
-        before do
-          stub_application_setting(deletion_adjourned_period: 0)
-        end
+      it 'does not mark the group for deletion when the group has a paid gitlab.com subscription', :saas do
+        create(:gitlab_subscription, :ultimate, namespace: group)
 
-        it_behaves_like 'immediately enqueues the job to delete the group'
+        subject
+
+        expect(response).to have_gitlab_http_status(:bad_request)
+        expect(json_response['message']).to eq("This group can't be removed because it is linked to a subscription.")
+        expect(group.marked_for_deletion_on).to be_nil
+        expect(group.deleting_user).to be_nil
+      end
+
+      it 'marks for deletion a subgroup of a group with a paid gitlab.com subscription', :saas do
+        create(:gitlab_subscription, :ultimate, namespace: group)
+        subgroup = create(:group, parent: group)
+
+        delete api("/groups/#{subgroup.id}", user)
+
+        expect(response).to have_gitlab_http_status(:accepted)
+        expect(subgroup.marked_for_deletion_on).to eq(Date.current)
+        expect(subgroup.deleting_user).to eq(user)
+      end
+
+      it 'marks for deletion of a group with a trial plan', :saas do
+        create(:gitlab_subscription, :ultimate_trial, trial: true, namespace: group)
+
+        delete api("/groups/#{group.id}", user)
+
+        expect(response).to have_gitlab_http_status(:accepted)
+        expect(group.marked_for_deletion_on).to eq(Date.current)
+        expect(group.deleting_user).to eq(user)
       end
     end
 
-    context 'feature is not available' do
+    context 'feature is not available', :clean_gitlab_redis_queues_metadata do
       before do
         stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
       end
 
       it_behaves_like 'immediately enqueues the job to delete the group'
 
-      it 'does not delete the group when the group has a paid gitlab.com subscription' do
+      it 'does not delete the group when the group has a paid gitlab.com subscription', :saas do
         create(:gitlab_subscription, :ultimate, namespace: group)
 
         expect { subject }.not_to change(GroupDestroyWorker.jobs, :size)
@@ -940,11 +1460,18 @@ RSpec.describe API::Groups do
         expect(json_response['message']).to eq("This group can't be removed because it is linked to a subscription.")
       end
 
-      it 'deletes a subgroup of a group with a paid gitlab.com subscription' do
+      it 'deletes a subgroup of a group with a paid gitlab.com subscription', :saas do
         create(:gitlab_subscription, :ultimate, namespace: group)
         subgroup = create(:group, parent: group)
 
         expect { delete api("/groups/#{subgroup.id}", user) }.to change(GroupDestroyWorker.jobs, :size).by(1)
+        expect(response).to have_gitlab_http_status(:accepted)
+      end
+
+      it 'deletes a group with a trial plan', :saas do
+        create(:gitlab_subscription, :ultimate_trial, trial: true, namespace: group)
+
+        expect { delete api("/groups/#{group.id}", user) }.to change(GroupDestroyWorker.jobs, :size).by(1)
         expect(response).to have_gitlab_http_status(:accepted)
       end
     end
@@ -953,8 +1480,8 @@ RSpec.describe API::Groups do
   describe "POST /groups/:id/restore" do
     let(:group) do
       create(:group_with_deletion_schedule,
-      marked_for_deletion_on: 1.day.ago,
-      deleting_user: user)
+        marked_for_deletion_on: 1.day.ago,
+        deleting_user: user)
     end
 
     subject { post api("/groups/#{group.id}/restore", user) }
@@ -1012,9 +1539,578 @@ RSpec.describe API::Groups do
     end
   end
 
-  def ldap_sync(group_id, user, sidekiq_testing_method)
+  describe 'GET /groups/:id/provisioned_users' do
+    let_it_be(:group) { create(:group) }
+    let_it_be(:regular_user) { create(:user) }
+    let_it_be(:saml_provider) { create(:saml_provider, group: group) }
+    let_it_be(:scim_identity) { create(:scim_identity, group: group) }
+    let_it_be(:developer) { create(:user, developer_of: group) }
+    let_it_be(:maintainer) { create(:user, maintainer_of: group) }
+
+    let_it_be(:provisioned_user) { create(:user, provisioned_by_group_id: group.id, created_at: 2.years.ago) }
+    let_it_be(:blocked_provisioned_user) { create(:user, :blocked, provisioned_by_group_id: group.id) }
+    let_it_be(:non_provisioned_user) { create(:user) { |u| group.add_maintainer(u) } }
+
+    let(:params) { {} }
+
+    subject(:get_provisioned_users) { get api("/groups/#{group.to_param}/provisioned_users", current_user), params: params }
+
+    context 'when current_user is not a group maintainer' do
+      let_it_be(:current_user) { developer }
+
+      it 'returns 403' do
+        get_provisioned_users
+
+        expect(response).to have_gitlab_http_status(:forbidden)
+      end
+    end
+
+    context 'when current_user is a group maintainer' do
+      let_it_be(:current_user) { maintainer }
+
+      it 'returns a list of users provisioned by the group' do
+        get_provisioned_users
+
+        expect(json_response.pluck('id')).to eq([blocked_provisioned_user.id, provisioned_user.id])
+      end
+
+      context 'optional params' do
+        context 'search param' do
+          let(:params) { { search: provisioned_user.email } }
+
+          it 'filters by search' do
+            get_provisioned_users
+
+            expect(json_response.pluck('id')).to eq([provisioned_user.id])
+          end
+        end
+
+        context 'username param' do
+          let(:params) { { username: provisioned_user.username } }
+
+          it 'filters by username' do
+            get_provisioned_users
+
+            expect(json_response.pluck('id')).to eq([provisioned_user.id])
+          end
+        end
+
+        context 'blocked param' do
+          let(:params) { { blocked: true } }
+
+          it 'filters by blocked' do
+            get_provisioned_users
+
+            expect(json_response.pluck('id')).to eq([blocked_provisioned_user.id])
+          end
+        end
+
+        context 'active param' do
+          let(:params) { { active: true } }
+
+          it 'filters by active status' do
+            get_provisioned_users
+
+            expect(json_response.pluck('id')).to eq([provisioned_user.id])
+          end
+        end
+
+        context 'created_after' do
+          let(:params) { { created_after: 1.year.ago } }
+
+          it 'filters by created_at' do
+            get_provisioned_users
+
+            expect(json_response.pluck('id')).to eq([blocked_provisioned_user.id])
+          end
+        end
+
+        context 'created_before' do
+          let(:params) { { created_before: 1.year.ago } }
+
+          it 'filters by created_at' do
+            get_provisioned_users
+
+            expect(json_response.pluck('id')).to eq([provisioned_user.id])
+          end
+        end
+      end
+    end
+  end
+
+  describe 'GET /groups/:id/users' do
+    let_it_be(:group) { create(:group, :private) }
+    let_it_be(:regular_user) { create(:user) }
+    let_it_be_with_refind(:saml_provider) { create(:saml_provider, group: group, enforced_sso: true) }
+    let_it_be(:group_member_user) { create(:user) { |u| group.add_owner(u) } }
+
+    let_it_be(:saml_user) { create(:user, :public_email) }
+    let_it_be(:non_saml_user) { create(:user) { |u| group.add_maintainer(u) } }
+    let_it_be(:service_account) { create(:service_account, provisioned_by_group: group) }
+
+    subject(:get_users) { get api("/groups/#{group.to_param}/users", current_user), params: params }
+
+    before do
+      stub_licensed_features(group_saml: true)
+      create(:group_saml_identity, user: group_member_user, saml_provider: saml_provider)
+      create(:group_saml_identity, user: saml_user, saml_provider: saml_provider)
+    end
+
+    context 'when current_user is not a group member' do
+      let(:params) { { include_saml_users: true, include_service_accounts: true } }
+
+      let_it_be(:current_user) { regular_user }
+
+      it 'returns 404' do
+        get_users
+
+        expect(response).to have_gitlab_http_status(:not_found)
+      end
+    end
+
+    shared_examples 'authorized current_user responses' do
+      context 'when no include params are present' do
+        let(:params) { {} }
+
+        it 'returns 400' do
+          get_users
+
+          expect(response).to have_gitlab_http_status(:bad_request)
+        end
+      end
+
+      context 'when no include params are true' do
+        let(:params) { { include_saml_users: false } }
+
+        it 'returns 400' do
+          get_users
+
+          expect(response).to have_gitlab_http_status(:bad_request)
+        end
+      end
+
+      context 'when all include params are present' do
+        let(:params) { { include_saml_users: true, include_service_accounts: true } }
+
+        it 'returns a list of matching users' do
+          get_users
+
+          expect(json_response.pluck('id')).to match_array([group_member_user.id, saml_user.id, service_account.id])
+        end
+
+        context 'when no SAML provider exists' do
+          it 'returns 403' do
+            saml_provider.destroy!
+
+            get_users
+
+            expect(response).to have_gitlab_http_status(:forbidden)
+          end
+        end
+      end
+
+      context 'when only include_saml_users is true' do
+        let(:params) { { include_saml_users: true } }
+
+        it 'returns only SAML users' do
+          get_users
+
+          expect(json_response.pluck('id')).to match_array([group_member_user.id, saml_user.id])
+        end
+      end
+
+      context 'when only include_service_accounts is true' do
+        let(:params) { { include_service_accounts: true } }
+
+        it 'returns only service accounts' do
+          get_users
+
+          expect(json_response.pluck('id')).to match_array([service_account.id])
+        end
+      end
+
+      context 'optional params' do
+        context 'search param' do
+          let(:params) { { include_saml_users: true, include_service_accounts: true, search: saml_user.email } }
+
+          it 'filters by search' do
+            get_users
+
+            expect(json_response.pluck('id')).to match_array([saml_user.id])
+          end
+        end
+      end
+    end
+
+    context 'when current_user is an admin', :enable_admin_mode do
+      let_it_be(:current_user) { create(:admin) }
+
+      it_behaves_like 'authorized current_user responses'
+    end
+
+    context 'when current_user is a group member' do
+      let_it_be(:current_user) { group_member_user }
+
+      it_behaves_like 'authorized current_user responses'
+    end
+  end
+
+  shared_examples_for 'when unauthenticated' do
+    it_behaves_like '401 response' do
+      let(:message) { '401 Unauthorized' }
+    end
+  end
+
+  shared_examples_for 'when authenticated as maintainer' do
+    it_behaves_like '403 response' do
+      let(:message) { '403 Forbidden' }
+    end
+  end
+
+  shared_examples_for 'when feature is disabled' do
+    before do
+      stub_feature_flags(ssh_certificates_rest_endpoints: false)
+    end
+
+    it_behaves_like '404 response' do
+      let(:message) { '404 Not Found' }
+    end
+  end
+
+  shared_examples_for 'when premium feature not available' do
+    before do
+      stub_licensed_features(ssh_certificates: false)
+    end
+
+    it_behaves_like '404 response' do
+      let(:message) { '404 Not Found' }
+    end
+  end
+
+  shared_examples_for "when group doesn't exist" do
+    let(:route) { '/groups/9999/ssh_certificates' }
+
+    it_behaves_like '404 response' do
+      let(:message) { '404 Group Not Found' }
+    end
+  end
+
+  shared_examples_for 'when group is not a top level group' do
+    let_it_be(:subgroup) { create(:group, parent: group) }
+
+    it_behaves_like '403 response' do
+      let(:message) { '403 Forbidden Group' }
+    end
+  end
+
+  describe 'GET /groups/:id/ssh_certificates' do
+    let(:route) { "/groups/#{group.id}/ssh_certificates" }
+
+    before do
+      stub_licensed_features(ssh_certificates: true)
+    end
+
+    context 'when unauthenticated' do
+      it_behaves_like '403 response' do
+        let(:request) { get api(route) }
+      end
+    end
+
+    it_behaves_like 'when authenticated as maintainer' do
+      before do
+        group.add_maintainer(user)
+      end
+
+      let(:request) { get api(route, user) }
+    end
+
+    context 'when authenticated as owner' do
+      let(:request) { get api(route, user) }
+
+      it_behaves_like "when group doesn't exist" do
+        let(:route) { '/groups/9999/ssh_certificates' }
+      end
+
+      it_behaves_like 'when feature is disabled'
+
+      it_behaves_like 'when premium feature not available'
+
+      it_behaves_like 'when group is not a top level group' do
+        let(:route) { "/groups/#{subgroup.id}/ssh_certificates" }
+      end
+
+      context 'when no ssh certificates are found' do
+        before do
+          private_group.add_owner(user)
+        end
+
+        let(:route) { "/groups/#{private_group.id}/ssh_certificates" }
+
+        it 'returns an empty array' do
+          request
+
+          expect_empty_array_response
+        end
+      end
+
+      it 'returns an array of ssh_certificates' do
+        request
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response).to be_an Array
+        expect(response).to include_pagination_headers
+        expect(json_response.length).to eq 2
+        expect(json_response.first['title']).to include('My title')
+        expect(json_response.first['key']).to include('ssh-rsa ')
+      end
+    end
+  end
+
+  describe 'POST /groups/:id/ssh_certificates' do
+    let(:route) { "/groups/#{group.id}/ssh_certificates" }
+    let(:title) { 'ssh cert from post request' }
+    let(:key) { 'ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAAAgQCxT+aWnicS3k2ckFuoaGH3lapt28Wbif72onlVdHIhtUXZCixzs9r+jw2kme4GkUP/u6YUYJ0eEnEQR76uRje1xtoEUeM/JoC43iFX+3jbOd32gTSWe0NNWtdwLBbt8NqeDGv3WbYAKZfZpEfV7ipb70ju9ML1i94SC45NzbzcRQ== example@gitlab.com' }
+    let(:params) do
+      {
+        title: title,
+        key: key
+      }
+    end
+
+    before do
+      stub_licensed_features(ssh_certificates: true)
+    end
+
+    it_behaves_like 'when unauthenticated' do
+      let(:request) { post api(route) }
+    end
+
+    it_behaves_like 'when authenticated as maintainer' do
+      before do
+        group.add_maintainer(user)
+      end
+
+      let(:request) { post api(route, user), params: params }
+    end
+
+    context 'when authenticated as owner' do
+      let(:request) { post api(route, user), params: params }
+
+      context 'when title param is empty' do
+        let(:title) { '' }
+
+        it_behaves_like '422 response' do
+          let(:message) { "Validation failed: Title can't be blank" }
+        end
+      end
+
+      context 'when key param is empty' do
+        let(:key) { '' }
+
+        it_behaves_like '422 response' do
+          let(:message) { 'Validation failed: Invalid key' }
+        end
+      end
+
+      context 'when key param is incorrectly formatted' do
+        let(:key) { 'xxx' }
+
+        it_behaves_like '422 response' do
+          let(:message) { "Validation failed: Invalid key" }
+        end
+      end
+
+      it_behaves_like "when group doesn't exist" do
+        let(:route) { '/groups/9999/ssh_certificates' }
+      end
+
+      it_behaves_like 'when feature is disabled'
+
+      it_behaves_like 'when premium feature not available'
+
+      it_behaves_like 'when group is not a top level group' do
+        let(:route) { "/groups/#{subgroup.id}/ssh_certificates" }
+      end
+
+      it 'adds an ssh_certificate to the group' do
+        request
+        expect(response).to have_gitlab_http_status(:created)
+        expect(json_response['title']).to eq('ssh cert from post request')
+        expect(json_response['key']).to include('ssh-rsa ')
+      end
+    end
+  end
+
+  describe "POST /groups/:id/share" do
+    let_it_be(:invited_group) { create(:group) }
+
+    subject(:share) { post api("/groups/#{group.id}/share", user), params: params }
+
+    context 'when block seat overages is enabled', :saas do
+      before_all do
+        create(:gitlab_subscription, :premium, namespace: group)
+      end
+
+      before do
+        stub_saas_features(gitlab_com_subscriptions: true)
+        stub_feature_flags(block_seat_overages: true)
+        group.namespace_settings.update!(seat_control: :block_overages)
+      end
+
+      context 'when the invited group is outside the hierarchy' do
+        let(:params) { { group_id: invited_group.id, group_access: Gitlab::Access::DEVELOPER } }
+
+        it 'does not allow sharing' do
+          share
+
+          expect(response).to have_gitlab_http_status(:not_found)
+          expect(json_response).to eq({ 'message' => 'Not Found' })
+          expect(group.reload.shared_with_groups).to be_empty
+        end
+      end
+
+      context 'when the invited group is inside the hierarchy' do
+        let_it_be(:group) { create(:group, parent: group) }
+        let_it_be(:other_subgroup) { create(:group, parent: group) }
+
+        let(:params) { { group_id: other_subgroup.id, group_access: Gitlab::Access::DEVELOPER } }
+
+        it 'allows sharing' do
+          share
+
+          expect(response).to have_gitlab_http_status(:created)
+          expect(group.reload.shared_with_groups).to eq([other_subgroup])
+        end
+      end
+    end
+
+    context 'when assigning a member role' do
+      let_it_be(:member_role) { create(:member_role, :instance) }
+
+      let(:params) { { group_id: invited_group.id, group_access: Gitlab::Access::DEVELOPER, member_role_id: member_role.id } }
+
+      before do
+        allow_next_instance_of(::Groups::GroupLinks::CreateService) do |service|
+          allow(service).to receive(:custom_role_for_group_link_enabled?)
+            .with(group)
+            .and_return(custom_role_for_group_link_enabled)
+        end
+      end
+
+      context 'when custom_roles feature is enabled' do
+        before do
+          stub_licensed_features(custom_roles: true)
+        end
+
+        context 'when `custom_role_for_group_link_enabled` is true' do
+          let(:custom_role_for_group_link_enabled) { true }
+
+          it 'assigns member role to group link' do
+            share
+
+            expect(response).to have_gitlab_http_status(:created)
+            expect(json_response['shared_with_groups'][0]['member_role_id']).to eq(member_role.id)
+          end
+        end
+
+        context 'when `custom_role_for_group_link_enabled` is false' do
+          let(:custom_role_for_group_link_enabled) { false }
+
+          it 'does not assign member role to group link' do
+            share
+
+            expect(response).to have_gitlab_http_status(:created)
+            expect(json_response['shared_with_groups'][0]['member_role_id']).to be_nil
+          end
+        end
+      end
+
+      context 'when custom_roles feature is disabled' do
+        let(:custom_role_for_group_link_enabled) { false }
+
+        before do
+          stub_licensed_features(custom_roles: false)
+        end
+
+        it 'does not assign member role to group link' do
+          share
+
+          expect(response).to have_gitlab_http_status(:created)
+          expect(json_response['shared_with_groups'][0]['member_role_id']).to be_nil
+        end
+      end
+    end
+  end
+
+  describe 'DELETE /groups/:id/ssh_certificates/:ssh_certificates_id' do
+    let(:route) { "/groups/#{group.id}/ssh_certificates/#{ssh_certificate_1.id}" }
+
+    before do
+      stub_licensed_features(ssh_certificates: true)
+    end
+
+    it_behaves_like 'when unauthenticated' do
+      let(:request) { delete api(route) }
+    end
+
+    it_behaves_like 'when authenticated as maintainer' do
+      before do
+        group.add_maintainer(user)
+      end
+
+      let(:request) { delete api(route, user) }
+    end
+
+    context 'when authenticated as owner' do
+      let(:request) { delete api(route, user) }
+
+      it_behaves_like "when group doesn't exist" do
+        let(:route) { "/groups/9999/ssh_certificates/#{ssh_certificate_1.id}" }
+      end
+
+      it_behaves_like 'when feature is disabled'
+
+      it_behaves_like 'when premium feature not available'
+
+      it_behaves_like 'when group is not a top level group' do
+        let(:route) { "/groups/#{subgroup.id}/ssh_certificates/#{ssh_certificate_1.id}" }
+      end
+
+      context "when ssh cert doesn't exist" do
+        let(:route) { "/groups/#{group.id}/ssh_certificates/9999" }
+
+        it_behaves_like '404 response' do
+          let(:message) { 'SSH Certificate not found' }
+        end
+      end
+
+      context 'when ssh cert cannot be deleted' do
+        before do
+          # new object loaded in ee/lib/ee/api/groups.rb via find.
+          # cant stub the find on an active record association (group.ssh_certificates.find)
+          # disabling the rubocop instead.
+          allow_any_instance_of(Groups::SshCertificate).to receive(:destroy!).and_raise(ActiveRecord::RecordNotDestroyed) # rubocop:disable RSpec/AnyInstanceOf
+        end
+
+        it '405 response' do
+          request
+          expect(response).to have_gitlab_http_status(:method_not_allowed)
+
+          expect(response.body).to include('SSH Certificate could not be deleted')
+        end
+      end
+
+      it 'deletes the ssh_certificate' do
+        expect(group.ssh_certificates.size).to eq(2)
+        request
+        expect(response).to have_gitlab_http_status(:no_content)
+        expect(group.ssh_certificates.reload.size).to eq(1)
+      end
+    end
+  end
+
+  def ldap_sync(group_id, user, sidekiq_testing_method, admin_mode = false)
     Sidekiq::Testing.send(sidekiq_testing_method) do
-      post api("/groups/#{group_id}/ldap_sync", user)
+      post api("/groups/#{group_id}/ldap_sync", user, admin_mode: admin_mode)
     end
   end
 end

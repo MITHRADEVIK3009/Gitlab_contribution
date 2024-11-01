@@ -1,4 +1,4 @@
-#import "~/graphql_shared/fragments/pageInfo.fragment.graphql"
+#import "~/graphql_shared/fragments/page_info.fragment.graphql"
 
 query getThroughputTableData(
   $fullPath: ID!
@@ -14,8 +14,11 @@ query getThroughputTableData(
   $lastPageSize: Int
   $prevPageCursor: String = ""
   $nextPageCursor: String = ""
+  $notLabels: [String!]
+  $notMilestoneTitle: String
 ) {
   project(fullPath: $fullPath) {
+    id
     mergeRequests(
       first: $firstPageSize
       last: $lastPageSize
@@ -30,21 +33,25 @@ query getThroughputTableData(
       milestoneTitle: $milestoneTitle
       sourceBranches: $sourceBranches
       targetBranches: $targetBranches
+      not: { labels: $notLabels, milestoneTitle: $notMilestoneTitle }
     ) {
       pageInfo {
         ...PageInfo
       }
       nodes {
+        id
         iid
         title
         createdAt
         mergedAt
         webUrl
         milestone {
+          id
           title
         }
         assignees {
           nodes {
+            id
             avatarUrl
             name
             webUrl
@@ -59,7 +66,9 @@ query getThroughputTableData(
         }
         pipelines {
           nodes {
+            id
             detailedStatus {
+              id
               icon
             }
           }

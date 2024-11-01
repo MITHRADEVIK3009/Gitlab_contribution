@@ -11,10 +11,10 @@ RSpec.describe Ci::PipelinePresenter do
   describe '#failure_reason' do
     context 'when pipeline has failure reason' do
       it 'represents a failure reason sentence' do
-        pipeline.failure_reason = :activity_limit_exceeded
+        pipeline.failure_reason = :job_activity_limit_exceeded
 
         expect(presenter.failure_reason)
-          .to eq 'The pipeline activity limit was exceeded.'
+          .to eq 'The pipeline job activity limit was exceeded.'
       end
     end
 
@@ -60,6 +60,40 @@ RSpec.describe Ci::PipelinePresenter do
           let!(:build) { create(:ee_ci_build, pipeline: pipeline) }
 
           it { is_expected.to be_falsey }
+        end
+
+        it 'calls latest_report_artifacts once' do
+          expect(pipeline).to receive(:latest_report_artifacts).once.and_call_original
+          subject
+        end
+      end
+
+      context 'when all features are available' do
+        before do
+          stub_licensed_features(
+            dependency_scanning: true, secret_detection: true, sast: true, container_scanning: true,
+            cluster_image_scanning: true, dast: true, coverage_fuzzing: true, api_fuzzing: true,
+            license_scanning: true, security_dashboard: true
+          )
+        end
+
+        it 'does not increase the number of queries' do
+          all_features_query_count = count_ci_artifacts_queries
+
+          stub_licensed_features(
+            dependency_scanning: true, secret_detection: true, sast: true, container_scanning: true,
+            cluster_image_scanning: false, dast: false, coverage_fuzzing: false, api_fuzzing: false,
+            license_scanning: true, security_dashboard: true
+          )
+
+          less_features_query_count = count_ci_artifacts_queries
+
+          expect(all_features_query_count).to eq(less_features_query_count)
+        end
+
+        it 'calls latest_report_artifacts once' do
+          expect(pipeline).to receive(:latest_report_artifacts).once.and_call_original
+          subject
         end
       end
 
@@ -190,20 +224,8 @@ RSpec.describe Ci::PipelinePresenter do
     end
   end
 
-  describe '#retryable?' do
-    subject { presenter.retryable? }
-
-    let!(:build) { create(:ci_build, :canceled, pipeline: pipeline) }
-
-    context 'with pipeline for merge train' do
-      let(:pipeline) { merge_request.all_pipelines.last }
-      let(:merge_request) { create(:merge_request, :on_train, :with_merge_train_pipeline) }
-
-      it { is_expected.to be false }
-    end
-
-    context 'with branch pipeline' do
-      it { is_expected.to be true }
-    end
+  def count_ci_artifacts_queries
+    query_recorder = ActiveRecord::QueryRecorder.new { presenter.expose_security_dashboard? }
+    query_recorder.log.count { |q| q.include?('FROM "ci_job_artifacts"') }
   end
 end

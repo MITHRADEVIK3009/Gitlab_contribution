@@ -8,10 +8,18 @@ RSpec.describe Resolvers::PathLocksResolver do
   let_it_be(:project) { create(:project) }
   let_it_be(:path_lock) { create(:path_lock, path: 'README.md', project: project) }
 
-  let(:user) { project.owner }
+  let(:user) { project.first_owner }
 
   describe '#resolve' do
-    subject(:resolve_path_locks) { resolve(described_class, obj: project, lookahead: positive_lookahead, ctx: { current_user: user }) }
+    subject(:resolve_path_locks) do
+      resolve(
+        described_class,
+        obj: project,
+        lookahead: positive_lookahead,
+        ctx: { current_user: user },
+        arg_style: :internal
+      )
+    end
 
     context 'feature is not licensed' do
       before do
@@ -37,7 +45,11 @@ RSpec.describe Resolvers::PathLocksResolver do
       context 'user is unauthorized' do
         let(:user) { create(:user) }
 
-        it { expect { resolve_path_locks }.to raise_error(Gitlab::Graphql::Errors::ResourceNotAvailable) }
+        it 'generates an error' do
+          expect_graphql_error_to_be_created(Gitlab::Graphql::Errors::ResourceNotAvailable) do
+            resolve_path_locks
+          end
+        end
       end
     end
   end

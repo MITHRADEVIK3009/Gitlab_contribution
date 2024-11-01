@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Geo::HealthCheck, :geo do
+RSpec.describe Gitlab::Geo::HealthCheck, :geo, feature_category: :geo_replication do
   include ::EE::GeoHelpers
   using RSpec::Parameterized::TableSyntax
 
@@ -24,7 +24,7 @@ RSpec.describe Gitlab::Geo::HealthCheck, :geo do
     context 'with PostgreSQL' do
       context 'on the primary node' do
         it 'returns an empty string' do
-          allow(Gitlab::Geo).to receive(:secondary?) { false }
+          allow(Gitlab::Geo).to receive(:secondary?).and_return(false)
 
           expect(subject.perform_checks).to be_blank
         end
@@ -35,9 +35,9 @@ RSpec.describe Gitlab::Geo::HealthCheck, :geo do
         let(:db_read_only) { true }
 
         before do
-          allow(Gitlab::Geo).to receive(:secondary?) { true }
+          allow(Gitlab::Geo).to receive(:secondary?).and_return(true)
           allow(Gitlab::Geo).to receive(:geo_database_configured?) { geo_database_configured }
-          allow(Gitlab::Database).to receive(:db_read_only?) { db_read_only }
+          allow(ApplicationRecord.database).to receive(:db_read_only?) { db_read_only }
         end
 
         context 'when the Geo tracking DB is not configured' do
@@ -109,7 +109,7 @@ RSpec.describe Gitlab::Geo::HealthCheck, :geo do
               message = subject.perform_checks
 
               expect(message).to include('Geo database version (20170101) does not match latest migration (20170201)')
-              expect(message).to include('gitlab-rake geo:db:migrate')
+              expect(message).to include('gitlab-rake db:migrate:geo')
             end
 
             it 'finally returns an empty string when everything is healthy' do
@@ -124,12 +124,23 @@ RSpec.describe Gitlab::Geo::HealthCheck, :geo do
   describe '#db_replication_lag_seconds' do
     before do
       query = 'SELECT CASE WHEN pg_last_wal_receive_lsn() = pg_last_wal_replay_lsn() THEN 0 ELSE EXTRACT (EPOCH FROM now() - pg_last_xact_replay_timestamp())::INTEGER END AS replication_lag'
-      allow(Gitlab::Database).to receive(:pg_last_wal_receive_lsn).and_return('pg_last_wal_receive_lsn')
-      allow(Gitlab::Database).to receive(:pg_last_wal_replay_lsn).and_return('pg_last_wal_replay_lsn')
+      allow(subject).to receive(:replication_enabled?).and_return(replication_enabled)
+      allow(ApplicationRecord.database).to receive(:pg_last_wal_receive_lsn).and_return('pg_last_wal_receive_lsn')
+      allow(ApplicationRecord.database).to receive(:pg_last_wal_replay_lsn).and_return('pg_last_wal_replay_lsn')
       allow(ActiveRecord::Base).to receive_message_chain('connection.execute').with(query).and_return([{ 'replication_lag' => lag_in_seconds }])
     end
 
+    context 'when replication is not enabled' do
+      let(:replication_enabled) { false }
+      let(:lag_in_seconds) { nil }
+
+      it 'returns nil' do
+        expect(subject.db_replication_lag_seconds).to be_nil
+      end
+    end
+
     context 'when there is no lag' do
+      let(:replication_enabled) { true }
       let(:lag_in_seconds) { nil }
 
       it 'returns 0 seconds' do
@@ -138,6 +149,7 @@ RSpec.describe Gitlab::Geo::HealthCheck, :geo do
     end
 
     context 'when there is lag' do
+      let(:replication_enabled) { true }
       let(:lag_in_seconds) { 7 }
 
       it 'returns the number of seconds' do

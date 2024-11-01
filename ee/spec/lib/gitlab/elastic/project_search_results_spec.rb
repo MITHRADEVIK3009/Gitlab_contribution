@@ -2,11 +2,11 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Elastic::ProjectSearchResults, :elastic, :clean_gitlab_redis_shared_state do
+RSpec.describe Gitlab::Elastic::ProjectSearchResults, :elastic, feature_category: :global_search do
   let_it_be(:user) { create(:user) }
   let_it_be(:project) { create(:project, :public, :repository) }
 
-  let(:query) { 'hello world' }
+  let_it_be(:query) { 'hello world' }
   let(:repository_ref) { nil }
   let(:filters) { {} }
 
@@ -69,96 +69,71 @@ RSpec.describe Gitlab::Elastic::ProjectSearchResults, :elastic, :clean_gitlab_re
       end
     end
 
-    context 'filtering' do
-      let!(:project) { create(:project, :public) }
+    context 'when filtering' do
       let(:query) { 'foo' }
 
-      context 'issues' do
-        let!(:closed_result) { create(:issue, :closed, project: project, title: 'foo closed') }
-        let!(:opened_result) { create(:issue, :opened, project: project, title: 'foo opened') }
-        let!(:confidential_result) { create(:issue, :confidential, project: project, title: 'foo confidential') }
+      let_it_be(:project) { create(:project, :public, :repository, developers: user) }
+
+      before do
+        ::Elastic::ProcessInitialBookkeepingService.backfill_projects!(project)
+        ensure_elasticsearch_index!
+      end
+
+      context 'for issues' do
         let(:scope) { 'issues' }
 
-        before do
-          project.add_developer(user)
+        let_it_be(:closed_result) { create(:issue, :closed, project: project, title: 'foo closed') }
+        let_it_be(:opened_result) { create(:issue, :opened, project: project, title: 'foo opened') }
+        let_it_be(:confidential_result) { create(:issue, :confidential, project: project, title: 'foo confidential') }
 
+        before do
+          ::Elastic::ProcessInitialBookkeepingService.track!(opened_result)
+          ::Elastic::ProcessInitialBookkeepingService.track!(closed_result)
+          ::Elastic::ProcessInitialBookkeepingService.track!(confidential_result)
           ensure_elasticsearch_index!
+        end
+
+        context 'when advanced search query syntax is used' do
+          let(:query) { 'foo -banner' }
+
+          include_examples 'search results filtered by state'
+          include_examples 'search results filtered by confidential'
+          include_examples 'search results filtered by labels'
+        end
+
+        context 'when search_uses_match_queries flag is false' do
+          before do
+            stub_feature_flags(search_uses_match_queries: false)
+          end
+
+          include_examples 'search results filtered by state'
+          include_examples 'search results filtered by confidential'
+          include_examples 'search results filtered by labels'
         end
 
         include_examples 'search results filtered by state'
         include_examples 'search results filtered by confidential'
+        include_examples 'search results filtered by labels'
       end
 
-      context 'merge_requests' do
-        let!(:opened_result) { create(:merge_request, :opened, source_project: project, title: 'foo opened') }
-        let!(:closed_result) { create(:merge_request, :closed, source_project: project, title: 'foo closed') }
+      context 'for merge_requests' do
         let(:scope) { 'merge_requests' }
 
+        let_it_be(:opened_result) { create(:merge_request, :opened, source_project: project, title: 'foo opened') }
+        let_it_be(:closed_result) { create(:merge_request, :closed, source_project: project, title: 'foo closed') }
+
         before do
+          ::Elastic::ProcessInitialBookkeepingService.track!(opened_result)
+          ::Elastic::ProcessInitialBookkeepingService.track!(closed_result)
           ensure_elasticsearch_index!
         end
 
         include_examples 'search results filtered by state'
       end
-    end
-  end
 
-  describe "search for commits in non-default branch" do
-    let(:project) { create(:project, :public, :repository, visibility) }
-    let(:visibility) { :repository_enabled }
-    let(:query) { 'initial' }
-    let(:repository_ref) { 'test' }
-
-    subject(:commits) { results.objects('commits') }
-
-    it 'finds needed commit' do
-      expect(results.commits_count).to eq(1)
-    end
-
-    it 'responds to total_pages method' do
-      expect(commits.total_pages).to eq(1)
-    end
-
-    context 'disabled repository' do
-      let(:visibility) { :repository_disabled }
-
-      it 'hides commits from members' do
-        project.add_reporter(user)
-
-        is_expected.to be_empty
+      context 'for blobs' do
+        it_behaves_like 'search results filtered by language'
       end
-
-      it 'hides commits from non-members' do
-        is_expected.to be_empty
-      end
-    end
-
-    context 'private repository' do
-      let(:visibility) { :repository_private }
-
-      it 'shows commits to members' do
-        project.add_reporter(user)
-
-        is_expected.not_to be_empty
-      end
-
-      it 'hides commits from non-members' do
-        is_expected.to be_empty
-      end
-    end
-  end
-
-  describe 'search for blobs in non-default branch' do
-    let(:project) { create(:project, :public, :repository, :repository_private) }
-    let(:query) { 'initial' }
-    let(:repository_ref) { 'test' }
-
-    subject(:blobs) { results.objects('blobs') }
-
-    it 'always returns zero results' do
-      expect_any_instance_of(Gitlab::FileFinder).to receive(:find).never
-
-      expect(blobs).to be_empty
     end
   end
 
@@ -166,6 +141,90 @@ RSpec.describe Gitlab::Elastic::ProjectSearchResults, :elastic, :clean_gitlab_re
     include_examples 'access restricted confidential issues' do
       before do
         ensure_elasticsearch_index!
+      end
+    end
+  end
+
+  describe 'users' do
+    let(:query) { 'john' }
+    let(:scope) { 'users' }
+    let(:results) { described_class.new(user, query, project: project) }
+
+    it 'returns an empty list' do
+      create_list(:user, 3, name: "Sarah John")
+
+      ensure_elasticsearch_index!
+
+      users = results.objects('users')
+
+      expect(users).to eq([])
+      expect(results.users_count).to eq 0
+    end
+
+    context 'with project members' do
+      let_it_be(:parent_group) { create(:group) }
+      let_it_be(:group) { create(:group, parent: parent_group) }
+      let_it_be(:child_group) { create(:group, parent: group) }
+      let_it_be(:child_of_parent_group) { create(:group, parent: parent_group) }
+      let_it_be(:project_in_group) { create(:project, namespace: group) }
+      let_it_be(:project_in_child_group) { create(:project, namespace: child_group) }
+      let_it_be(:project_in_parent_group) { create(:project, namespace: parent_group) }
+      let_it_be(:project_in_child_of_parent_group) { create(:project, namespace: child_of_parent_group) }
+
+      let(:results) { described_class.new(user, query, project: project_in_group) }
+
+      it 'returns matching users who have access to the project' do
+        users = create_list(:user, 8, name: "Sarah John")
+
+        project_in_group.add_developer(users[0])
+        project_in_child_group.add_developer(users[1])
+        project_in_parent_group.add_developer(users[2])
+        project_in_child_of_parent_group.add_developer(users[3])
+
+        group.add_developer(users[4])
+        parent_group.add_developer(users[5])
+        child_group.add_developer(users[6])
+        child_of_parent_group.add_developer(users[7])
+
+        ensure_elasticsearch_index!
+
+        expect(results.objects('users')).to contain_exactly(users[0], users[4], users[5])
+        expect(results.users_count).to eq 3
+      end
+    end
+  end
+
+  describe 'notes' do
+    before do
+      Elastic::ProcessBookkeepingService.track!(note)
+      ensure_elasticsearch_index!
+    end
+
+    context 'when project is archived' do
+      let_it_be(:project) { create(:project, :archived, :public) }
+      let_it_be(:note) { create(:note, note: query, project: project) }
+
+      context 'when filters contains include_archived as true' do
+        let(:filters) do
+          { include_archived: true }
+        end
+
+        it 'includes the archived notes in the search results' do
+          expect(results.objects('notes')).to contain_exactly note
+        end
+      end
+
+      it 'includes the archived notes in the search results' do
+        expect(results.objects('notes')).to contain_exactly note
+      end
+    end
+
+    context 'when project is not archived' do
+      let_it_be(:project) { create(:project, :public) }
+      let_it_be(:note) { create(:note, note: query, project: project) }
+
+      it 'includes the notes from the project' do
+        expect(results.objects('notes')).to contain_exactly note
       end
     end
   end
@@ -180,7 +239,77 @@ RSpec.describe Gitlab::Elastic::ProjectSearchResults, :elastic, :clean_gitlab_re
       create(:wiki_page, wiki: project.wiki)
     end
 
-    include_examples 'does not hit Elasticsearch twice for objects and counts', %w[notes blobs wiki_blobs commits issues merge_requests milestones]
-    include_examples 'does not load results for count only queries', %w[notes blobs wiki_blobs commits issues merge_requests milestones]
+    include_examples 'does not hit Elasticsearch twice for objects and counts', %w[notes blobs wiki_blobs commits issues merge_requests milestones users]
+    include_examples 'does not load results for count only queries', %w[notes blobs wiki_blobs commits issues merge_requests milestones users]
+  end
+
+  describe '#aggregations' do
+    using RSpec::Parameterized::TableSyntax
+
+    let(:results) { described_class.new(user, query, project: project) }
+
+    subject(:aggregations) { results.aggregations(scope) }
+
+    where(:scope, :expected_aggregation_name, :feature_flag) do
+      'milestones'     | nil        | false
+      'notes'          | nil        | false
+      'issues'         | 'labels'   | false
+      'merge_requests' | 'labels'   | :search_mr_filter_label_ids
+      'wiki_blobs'     | nil        | false
+      'commits'        | nil        | false
+      'users'          | nil        | false
+      'unknown'        | nil        | false
+      'blobs'          | 'language' | false
+    end
+
+    with_them do
+      context 'when feature flag is enabled for user' do
+        let(:feature_enabled) { true }
+
+        before do
+          stub_feature_flags(feature_flag => user) if feature_flag
+        end
+
+        it_behaves_like 'loads expected aggregations'
+      end
+
+      context 'when feature flag is disabled for user' do
+        let(:feature_enabled) { false }
+
+        before do
+          stub_feature_flags(feature_flag => false) if feature_flag
+        end
+
+        it_behaves_like 'loads expected aggregations'
+      end
+    end
+
+    context 'project search specific gates for blob scope' do
+      let(:scope) { 'blobs' }
+
+      context 'when query is blank' do
+        let(:query) { nil }
+
+        it 'returns the an empty array' do
+          expect(subject).to match_array([])
+        end
+      end
+
+      context 'when project has an empty repository' do
+        it 'returns an empty array' do
+          allow(project).to receive(:empty_repo?).and_return(true)
+
+          expect(subject).to match_array([])
+        end
+      end
+
+      context 'when user does not have download_code permission on project' do
+        it 'returns an empty array' do
+          allow(Ability).to receive(:allowed?).with(user, :read_code, project).and_return(false)
+
+          expect(subject).to match_array([])
+        end
+      end
+    end
   end
 end

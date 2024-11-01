@@ -8,15 +8,19 @@ module IncidentManagement
       def initialize(escalation)
         @escalation = escalation
         @project = escalation.project
-        @oncall_schedule = escalation.oncall_schedule
+        @rule = escalation.rule
+        @escalatable = escalation.escalatable
         @target = escalation.target
       end
 
       def execute
-        return unless ::Gitlab::IncidentManagement.escalation_policies_available?(project)
+        if feature_unavailable? || escalatable_already_resolved?
+          destroy_escalation!
+          return
+        end
+
         return if too_early_to_process?
-        return if target_already_resolved?
-        return if target_status_exceeded_rule?
+        return if escalatable_status_exceeded_rule?
 
         notify_recipients
         create_system_notes
@@ -25,16 +29,18 @@ module IncidentManagement
 
       private
 
-      attr_reader :escalation, :project, :target, :oncall_schedule
+      attr_reader :escalation, :project, :target, :rule, :escalatable
 
-      def target_already_resolved?
-        return false unless target.resolved?
-
-        destroy_escalation!
+      def feature_unavailable?
+        !::Gitlab::IncidentManagement.escalation_policies_available?(project)
       end
 
-      def target_status_exceeded_rule?
-        target.status >= escalation.status_before_type_cast
+      def escalatable_already_resolved?
+        escalatable.resolved?
+      end
+
+      def escalatable_status_exceeded_rule?
+        escalatable.status >= rule.status_before_type_cast
       end
 
       def too_early_to_process?
@@ -45,17 +51,21 @@ module IncidentManagement
         NotificationService
           .new
           .async
-          .notify_oncall_users_of_alert(oncall_notification_recipients, target)
+          .send("notify_oncall_users_of_#{escalation.type}", oncall_notification_recipients, target) # rubocop: disable GitlabSecurity/PublicSend
       end
 
       def create_system_notes
-        SystemNoteService.notify_via_escalation(target, project, oncall_notification_recipients, escalation.policy, oncall_schedule)
+        SystemNoteService.notify_via_escalation(target, project, oncall_notification_recipients, rule.policy, escalation.type)
       end
 
       def oncall_notification_recipients
         strong_memoize(:oncall_notification_recipients) do
-          ::IncidentManagement::OncallUsersFinder.new(project, schedule: oncall_schedule).execute.to_a
+          rule.user_id ? [rule.user] : schedule_recipients
         end
+      end
+
+      def schedule_recipients
+        ::IncidentManagement::OncallUsersFinder.new(project, schedule: rule.oncall_schedule).execute.to_a
       end
 
       def destroy_escalation!

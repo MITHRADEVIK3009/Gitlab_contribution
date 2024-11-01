@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe UploadedFile do
+RSpec.describe UploadedFile, feature_category: :package_registry do
   let(:temp_dir) { Dir.tmpdir }
   let(:temp_file) { Tempfile.new(%w[test test], temp_dir) }
 
@@ -15,7 +15,7 @@ RSpec.describe UploadedFile do
   end
 
   context 'from_params functions' do
-    RSpec.shared_examples 'using the file path' do |filename:, content_type:, sha256:, path_suffix:|
+    RSpec.shared_examples 'using the file path' do |filename:, content_type:, sha256:, path_suffix:, upload_duration:, sha1:, md5:|
       it { is_expected.not_to be_nil }
 
       it 'sets properly the attributes' do
@@ -24,6 +24,9 @@ RSpec.describe UploadedFile do
         expect(subject.sha256).to eq(sha256)
         expect(subject.remote_id).to be_nil
         expect(subject.path).to end_with(path_suffix)
+        expect(subject.upload_duration).to eq(upload_duration)
+        expect(subject.sha1).to eq(sha1)
+        expect(subject.md5).to eq(md5)
       end
 
       it 'handles a blank path' do
@@ -37,16 +40,19 @@ RSpec.describe UploadedFile do
       end
     end
 
-    RSpec.shared_examples 'using the remote id' do |filename:, content_type:, sha256:, size:, remote_id:|
+    RSpec.shared_examples 'using the remote id' do |filename:, content_type:, sha256:, size:, remote_id:, upload_duration:, sha1:, md5:|
       it { is_expected.not_to be_nil }
 
       it 'sets properly the attributes' do
         expect(subject.original_filename).to eq(filename)
-        expect(subject.content_type).to eq('application/octet-stream')
-        expect(subject.sha256).to eq('sha256')
+        expect(subject.content_type).to eq(content_type)
+        expect(subject.sha256).to eq(sha256)
         expect(subject.path).to be_nil
-        expect(subject.size).to eq(123456)
-        expect(subject.remote_id).to eq('1234567890')
+        expect(subject.size).to eq(size)
+        expect(subject.remote_id).to eq(remote_id)
+        expect(subject.upload_duration).to eq(upload_duration)
+        expect(subject.sha1).to eq(sha1)
+        expect(subject.md5).to eq(md5)
       end
     end
 
@@ -78,14 +84,20 @@ RSpec.describe UploadedFile do
               { 'path' => temp_file.path,
                 'name' => 'dir/my file&.txt',
                 'type' => 'my/type',
-                'sha256' => 'sha256' }
+                'upload_duration' => '5.05',
+                'sha256' => 'sha256',
+                'sha1' => 'sha1',
+                'md5' => 'md5' }
             end
 
             it_behaves_like 'using the file path',
-                            filename: 'my_file_.txt',
-                            content_type: 'my/type',
-                            sha256: 'sha256',
-                            path_suffix: 'test'
+              filename: 'my_file_.txt',
+              content_type: 'my/type',
+              sha256: 'sha256',
+              path_suffix: 'test',
+              upload_duration: 5.05,
+              sha1: 'sha1',
+              md5: 'md5'
           end
 
           context 'with a remote id' do
@@ -96,16 +108,22 @@ RSpec.describe UploadedFile do
                 'remote_url' => 'http://localhost/file',
                 'remote_id' => '1234567890',
                 'etag' => 'etag1234567890',
-                'size' => '123456'
+                'upload_duration' => '5.05',
+                'size' => '123456',
+                'sha1' => 'sha1',
+                'md5' => 'md5'
               }
             end
 
             it_behaves_like 'using the remote id',
-                            filename: 'my_file_.txt',
-                            content_type: 'application/octet-stream',
-                            sha256: 'sha256',
-                            size: 123456,
-                            remote_id: '1234567890'
+              filename: 'my_file_.txt',
+              content_type: 'application/octet-stream',
+              sha256: 'sha256',
+              size: 123456,
+              remote_id: '1234567890',
+              upload_duration: 5.05,
+              sha1: 'sha1',
+              md5: 'md5'
           end
 
           context 'with a path and a remote id' do
@@ -117,16 +135,22 @@ RSpec.describe UploadedFile do
                 'remote_url' => 'http://localhost/file',
                 'remote_id' => '1234567890',
                 'etag' => 'etag1234567890',
-                'size' => '123456'
+                'upload_duration' => '5.05',
+                'size' => '123456',
+                'sha1' => 'sha1',
+                'md5' => 'md5'
               }
             end
 
             it_behaves_like 'using the remote id',
-                            filename: 'my_file_.txt',
-                            content_type: 'application/octet-stream',
-                            sha256: 'sha256',
-                            size: 123456,
-                            remote_id: '1234567890'
+              filename: 'my_file_.txt',
+              content_type: 'application/octet-stream',
+              sha256: 'sha256',
+              size: 123456,
+              remote_id: '1234567890',
+              upload_duration: 5.05,
+              sha1: 'sha1',
+              md5: 'md5'
           end
         end
       end
@@ -216,6 +240,52 @@ RSpec.describe UploadedFile do
         end.to raise_error(UploadedFile::UnknownSizeError, 'Unable to determine file size')
       end
     end
+
+    context 'when upload_duration is not provided' do
+      it 'sets upload_duration to zero' do
+        file = described_class.new(temp_file.path)
+
+        expect(file.upload_duration).to be_zero
+      end
+    end
+
+    context 'when upload_duration is provided' do
+      let(:file) { described_class.new(temp_file.path, upload_duration: duration) }
+
+      context 'and upload_duration is a number' do
+        let(:duration) { 5.505 }
+
+        it 'sets the upload_duration' do
+          expect(file.upload_duration).to eq(duration)
+        end
+      end
+
+      context 'and upload_duration is a string' do
+        context 'and represents a number' do
+          let(:duration) { '5.505' }
+
+          it 'converts upload_duration to a number' do
+            expect(file.upload_duration).to eq(duration.to_f)
+          end
+        end
+
+        context 'and does not represent a number' do
+          let(:duration) { 'not a number' }
+
+          it 'sets upload_duration to zero' do
+            expect(file.upload_duration).to be_zero
+          end
+        end
+      end
+    end
+
+    context 'when unknown keyword params are provided' do
+      it 'raises an exception' do
+        expect do
+          described_class.new(temp_file.path, foo: 'param1', bar: 'param2')
+        end.to raise_error(ArgumentError, 'unknown keyword(s): foo, bar')
+      end
+    end
   end
 
   describe '#sanitize_filename' do
@@ -223,5 +293,9 @@ RSpec.describe UploadedFile do
     it { expect(described_class.new(temp_file.path).sanitize_filename('#$%^&')).to eq('_____') }
     it { expect(described_class.new(temp_file.path).sanitize_filename('..')).to eq('_..') }
     it { expect(described_class.new(temp_file.path).sanitize_filename('')).to eq('unnamed') }
+  end
+
+  describe '#empty_size?' do
+    it { expect(described_class.new(temp_file.path).empty_size?).to eq(true) }
   end
 end

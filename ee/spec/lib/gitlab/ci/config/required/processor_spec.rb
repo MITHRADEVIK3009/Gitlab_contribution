@@ -2,10 +2,10 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Ci::Config::Required::Processor do
+RSpec.describe Gitlab::Ci::Config::Required::Processor, feature_category: :pipeline_composition do
   subject { described_class.new(config).perform }
 
-  let(:config) { { image: 'ruby:3.0.1' } }
+  let(:config) { { image: 'image:1.0.0' } }
 
   context 'when feature is available' do
     before do
@@ -27,7 +27,7 @@ RSpec.describe Gitlab::Ci::Config::Required::Processor do
         let(:required_ci_template_name) { 'Android' }
 
         it 'merges the template content with the config' do
-          expect(subject).to include(image: 'openjdk:8-jdk')
+          expect(subject).to include(image: 'eclipse-temurin:17-jdk-jammy')
         end
       end
     end

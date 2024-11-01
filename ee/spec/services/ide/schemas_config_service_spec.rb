@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Ide::SchemasConfigService do
+RSpec.describe Ide::SchemasConfigService, feature_category: :web_ide do
   let_it_be(:project) { create(:project, :repository) }
   let_it_be(:user) { create(:user) }
 
@@ -37,10 +37,6 @@ RSpec.describe Ide::SchemasConfigService do
 
     context 'when a predefined schema exists for the given filename' do
       let(:filename) { '.gitlab-ci.yml' }
-
-      before do
-        stub_feature_flags(schema_linting: true)
-      end
 
       context 'with valid config content' do
         let(:config_content) { 'schemas: [{uri: "https://someurl.com", match: ["*.yml"]}]' }
@@ -104,7 +100,7 @@ RSpec.describe Ide::SchemasConfigService do
         it 'returns schema successfully' do
           expect(Gitlab::HTTP).to receive(:get).with("https://someurl.com")
           expect(subject[:status]).to eq(:error)
-          expect(subject[:message]).to include('unexpected character () at line 1, column 1')
+          expect(subject[:message]).to include('unexpected character (after ) at line 1, column 1')
         end
       end
 

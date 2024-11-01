@@ -9,7 +9,7 @@
 #
 # `ApprovalProjectRule` doesn't have access to the merge request unlike
 # `ApprovalMergeRequestRule`. Given that, instead of having different checks and
-# methods when dealing with a `ApprovalProjectRule`, having a comon interface
+# methods when dealing with a `ApprovalProjectRule`, having a common interface
 # is easier and simpler to interact with.
 #
 # Different types of `ApprovalWrappedRule` also helps since we have different
@@ -21,10 +21,12 @@ class ApprovalWrappedRule
   attr_reader :merge_request
   attr_reader :approval_rule
 
-  def_delegators(:@approval_rule,
-                 :regular?, :any_approver?, :code_owner?, :report_approver?,
-                 :overridden?, :id, :name, :users, :groups, :code_owner,
-                 :source_rule, :rule_type, :approvals_required, :section, :to_global_id)
+  def_delegators(
+    :@approval_rule,
+    :regular?, :any_approver?, :code_owner?, :report_approver?,
+    :overridden?, :id, :users, :groups, :code_owner,
+    :source_rule, :rule_type, :report_type, :approvals_required, :section, :to_global_id
+  )
 
   def self.wrap(merge_request, rule)
     if rule.any_approver?
@@ -80,14 +82,36 @@ class ApprovalWrappedRule
 
   def commented_approvers
     strong_memoize(:commented_approvers) do
-      merge_request.note_authors & approvers
+      merge_request.user_note_authors & approvers
     end
   end
 
   def approved?
     strong_memoize(:approved) do
-      approvals_left <= 0 || unactioned_approvers.size <= 0
+      approvals_left <= 0 || (invalid_rule? && allow_merge_when_invalid?)
     end
+  end
+
+  def invalid_rule?
+    !any_approver? && approvals_required > approvers.size
+  end
+
+  def allow_merge_when_invalid?
+    return true if fail_open?
+
+    !approval_rule.from_scan_result_policy? ||
+      Security::OrchestrationPolicyConfiguration.policy_management_project?(project)
+  end
+
+  def scan_result_policies
+    policy_configuration_id = approval_rule.security_orchestration_policy_configuration_id
+
+    return unless policy_configuration_id
+
+    merge_request
+      .approval_rules.for_policy_configuration(policy_configuration_id)
+      .for_policy_index(approval_rule.orchestration_policy_idx)
+      .select(:report_type, :name, :approvals_required)
   end
 
   # Number of approvals remaining (excluding existing approvals)
@@ -99,6 +123,8 @@ class ApprovalWrappedRule
   # requests (in case only one approval is needed).
   def approvals_left
     strong_memoize(:approvals_left) do
+      next 0 if invalid_rule? && fail_open?
+
       approvals_left_count = approvals_required - approved_approvers.size
 
       [approvals_left_count, 0].max
@@ -109,7 +135,17 @@ class ApprovalWrappedRule
     approvers - approved_approvers
   end
 
+  def name
+    return approval_rule.name unless approval_rule.from_scan_result_policy?
+
+    approval_rule.policy_name
+  end
+
   private
+
+  def fail_open?
+    approval_rule.scan_result_policy_read&.fail_open? || false
+  end
 
   def filter_approvers(approvers)
     filtered_approvers =

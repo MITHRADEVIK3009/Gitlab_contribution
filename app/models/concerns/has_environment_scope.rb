@@ -22,7 +22,7 @@ module HasEnvironmentScope
     #     selected even if its scope matches the environment name.
     #     This is equivalent to using `#last` from SQL standpoint.
     #
-    scope :on_environment, -> (environment_name, relevant_only: false) do
+    scope :on_environment, ->(environment_name, relevant_only: false) do
       order_direction = relevant_only ? 'DESC' : 'ASC'
 
       where = <<~SQL
@@ -69,6 +69,14 @@ module HasEnvironmentScope
       relation = relation.limit(1) if relevant_only
 
       relation
+    end
+
+    scope :for_environment, ->(environment) do
+      if environment
+        on_environment(environment)
+      else
+        where(environment_scope: '*')
+      end
     end
   end
 

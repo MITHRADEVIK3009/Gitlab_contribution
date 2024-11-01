@@ -19,7 +19,7 @@ RSpec.describe Upload do
       it 'schedules checksum calculation' do
         stub_const('UploadChecksumWorker', spy)
 
-        upload = described_class.create(
+        upload = described_class.create!(
           path: __FILE__,
           size: described_class::CHECKSUM_THRESHOLD + 1.kilobyte,
           model: build_stubbed(:user),
@@ -42,7 +42,7 @@ RSpec.describe Upload do
           store: ObjectStorage::Store::LOCAL
         )
 
-        expect { upload.save }
+        expect { upload.save! }
           .to change { upload.checksum }.from(nil)
           .to(a_string_matching(/\A\h{64}\z/))
       end
@@ -55,8 +55,45 @@ RSpec.describe Upload do
         it 'calls delete_file!' do
           is_expected.to receive(:delete_file!)
 
-          subject.destroy
+          subject.destroy!
         end
+      end
+    end
+  end
+
+  describe 'scopes' do
+    let_it_be(:project) { create(:project) }
+
+    describe '.for_model_type_and_id' do
+      let(:avatar_uploads) { create_list(:upload, 2) }
+      let(:attachment_uploads) { create_list(:upload, 2, :attachment_upload) }
+
+      it 'returns records matching the given model_type and ids' do
+        model_ids = [avatar_uploads, attachment_uploads].map { |uploads| uploads.first.model_id }
+
+        expect(described_class.for_model_type_and_id(Note, model_ids))
+          .to contain_exactly(attachment_uploads.first)
+      end
+    end
+
+    describe '.for_uploader' do
+      let_it_be(:avatar_upload) { create(:upload, model: project) }
+      let_it_be(:favicon_upload) { create(:upload, :favicon_upload, model: project) }
+
+      it 'returns uploads matching given uploader class' do
+        expect(described_class.for_uploader(AvatarUploader)).to contain_exactly(avatar_upload)
+      end
+
+      it 'returns uploads matching given uploader class name' do
+        expect(described_class.for_uploader('AvatarUploader')).to contain_exactly(avatar_upload)
+      end
+    end
+
+    describe '.order_by_created_at_desc' do
+      let(:uploads) { create_list(:upload, 3, model: project) }
+
+      it 'returns uploads ordered by created_at descending' do
+        expect(described_class.order_by_created_at_desc).to eq(uploads.reverse)
       end
     end
   end
@@ -82,11 +119,25 @@ RSpec.describe Upload do
     end
   end
 
+  describe '#relative_path' do
+    it "delegates to the uploader's relative_path method" do
+      uploader = spy('FakeUploader')
+      upload = described_class.new(path: '/tmp/secret/file.jpg', store: ObjectStorage::Store::LOCAL)
+      expect(upload).to receive(:uploader_class).and_return(uploader)
+
+      upload.relative_path
+
+      expect(uploader).to have_received(:relative_path).with(upload)
+    end
+  end
+
   describe '#calculate_checksum!' do
     let(:upload) do
-      described_class.new(path: __FILE__,
-                          size: described_class::CHECKSUM_THRESHOLD - 1.megabyte,
-                          store: ObjectStorage::Store::LOCAL)
+      described_class.new(
+        path: __FILE__,
+        size: described_class::CHECKSUM_THRESHOLD - 1.megabyte,
+        store: ObjectStorage::Store::LOCAL
+      )
     end
 
     it 'sets `checksum` to SHA256 sum of the file' do
@@ -241,5 +292,29 @@ RSpec.describe Upload do
     subject { create(:upload, :issuable_upload, secret: 'secret', filename: 'file.txt') }
 
     it { expect(subject.uploader_context).to match(a_hash_including(secret: 'secret', identifier: 'file.txt')) }
+  end
+
+  describe '#update_project_statistics' do
+    let_it_be(:project) { create(:project) }
+
+    subject do
+      create(:upload, model: project)
+    end
+
+    it 'updates project statistics when upload is added' do
+      expect(ProjectCacheWorker).to receive(:perform_async)
+        .with(project.id, [], ['uploads_size'])
+
+      subject.save!
+    end
+
+    it 'updates project statistics when upload is removed' do
+      subject.save!
+
+      expect(ProjectCacheWorker).to receive(:perform_async)
+        .with(project.id, [], ['uploads_size'])
+
+      subject.destroy!
+    end
   end
 end

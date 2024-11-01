@@ -1,13 +1,10 @@
 ---
-data_category: Optional
+data_category: optional
 key_path: web_ide_clientside_preview_enabled
 description: Whether Web IDE clientside preview is enabled
-product_section: dev
-product_stage: create
-product_group: group::editor
-product_category: collection
+product_group: remote_development
 value_type: boolean
-status: data_available
+status: removed
 time_frame: none
 data_source: database
 distribution:
@@ -17,3 +14,12 @@ tier:
 - free
 - premium
 - ultimate
+tiers:
+- free
+- premium
+- ultimate
+performance_indicator_type: []
+milestone: "<13.9"
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/51974
+removed_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/136114
+milestone_removed: "16.6"

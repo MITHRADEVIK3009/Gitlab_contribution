@@ -16,22 +16,31 @@ module Gitlab
       DEFAULT_DISTINCT_BATCH_SIZE = 10_000
       DEFAULT_BATCH_SIZE = 100_000
 
-      def initialize(relation, column: nil, operation: :count, operation_args: nil)
+      def initialize(relation, column: nil, operation: :count, operation_args: nil, max_allowed_loops: nil)
         @relation = relation
         @column = column || relation.primary_key
         @operation = operation
         @operation_args = operation_args
+        @max_allowed_loops = max_allowed_loops || MAX_ALLOWED_LOOPS
       end
 
       def unwanted_configuration?(finish, batch_size, start)
         (@operation == :count && batch_size <= MIN_REQUIRED_BATCH_SIZE) ||
           (@operation == :sum && batch_size < DEFAULT_SUM_BATCH_SIZE) ||
-          (finish - start) / batch_size >= MAX_ALLOWED_LOOPS ||
+          (finish - start) / batch_size >= @max_allowed_loops ||
           start >= finish
       end
 
       def count(batch_size: nil, mode: :itself, start: nil, finish: nil)
-        raise 'BatchCount can not be run inside a transaction' if ActiveRecord::Base.connection.transaction_open?
+        result = count_with_timeout(batch_size: batch_size, mode: mode, start: start, finish: finish, timeout: nil)
+
+        return FALLBACK if result[:status] != :completed
+
+        result[:count]
+      end
+
+      def count_with_timeout(batch_size: nil, mode: :itself, start: nil, finish: nil, timeout: nil, partial_results: nil)
+        raise 'BatchCount can not be run inside a transaction' if transaction_open?
 
         check_mode!(mode)
 
@@ -42,22 +51,25 @@ module Gitlab
         finish = actual_finish(finish)
 
         raise "Batch counting expects positive values only for #{@column}" if start < 0 || finish < 0
-        return FALLBACK if unwanted_configuration?(finish, batch_size, start)
+        return { status: :bad_config } if unwanted_configuration?(finish, batch_size, start)
 
-        results = nil
+        results = partial_results
         batch_start = start
 
+        start_time = ::Gitlab::Metrics::System.monotonic_time.seconds
+
         while batch_start < finish
+
+          # Timeout elapsed, return partial result so the caller can continue later
+          if timeout && ::Gitlab::Metrics::System.monotonic_time.seconds - start_time > timeout
+            return { status: :timeout, partial_results: results, continue_from: batch_start }
+          end
+
           begin
             batch_end = [batch_start + batch_size, finish].min
             batch_relation = build_relation_batch(batch_start, batch_end, mode)
 
-            op_args = @operation_args
-            if @operation == :count && @operation_args.blank? && use_loose_index_scan_for_distinct_values?(mode)
-              op_args = [Gitlab::Database::LooseIndexScanDistinctCount::COLUMN_ALIAS]
-            end
-
-            results = merge_results(results, batch_relation.send(@operation, *op_args)) # rubocop:disable GitlabSecurity/PublicSend
+            results = merge_results(results, batch_relation.send(@operation, *@operation_args)) # rubocop:disable GitlabSecurity/PublicSend
             batch_start = batch_end
           rescue ActiveRecord::QueryCanceled => error
             # retry with a safe batch size & warmer cache
@@ -65,26 +77,18 @@ module Gitlab
               batch_size /= 2
             else
               log_canceled_batch_fetch(batch_start, mode, batch_relation.to_sql, error)
-              return FALLBACK
+              return { status: :cancelled }
             end
-          rescue Gitlab::Database::LooseIndexScanDistinctCount::ColumnConfigurationError => error
-            Gitlab::AppJsonLogger
-              .error(
-                event: 'batch_count',
-                relation: @relation.table_name,
-                operation: @operation,
-                operation_args: @operation_args,
-                mode: mode,
-                message: "LooseIndexScanDistinctCount column error: #{error.message}"
-              )
-
-            return FALLBACK
           end
 
           sleep(SLEEP_TIME_IN_SECONDS)
         end
 
-        results
+        { status: :completed, count: results }
+      end
+
+      def transaction_open?
+        @relation.connection.transaction_open?
       end
 
       def merge_results(results, object)
@@ -100,11 +104,7 @@ module Gitlab
       private
 
       def build_relation_batch(start, finish, mode)
-        if use_loose_index_scan_for_distinct_values?(mode)
-          Gitlab::Database::LooseIndexScanDistinctCount.new(@relation, @column).build_query(from: start, to: finish)
-        else
-          @relation.select(@column).public_send(mode).where(between_condition(start, finish)) # rubocop:disable GitlabSecurity/PublicSend
-        end
+        @relation.select(@column).public_send(mode).where(between_condition(start, finish)) # rubocop:disable GitlabSecurity/PublicSend
       end
 
       def batch_size_for_mode_and_operation(mode, operation)
@@ -140,19 +140,12 @@ module Gitlab
             relation: @relation.table_name,
             operation: @operation,
             operation_args: @operation_args,
+            max_allowed_loops: @max_allowed_loops,
             start: batch_start,
             mode: mode,
             query: query,
             message: "Query has been canceled with message: #{error.message}"
           )
-      end
-
-      def use_loose_index_scan_for_distinct_values?(mode)
-        Feature.enabled?(:loose_index_scan_for_distinct_values) && not_group_by_query? && mode == :distinct
-      end
-
-      def not_group_by_query?
-        !@relation.is_a?(ActiveRecord::Relation) || @relation.group_values.blank?
       end
     end
   end

@@ -1,13 +1,10 @@
 ---
-data_category: Optional
+data_category: optional
 key_path: usage_activity_by_stage.plan.todos
 description: Count of users todos created
-product_section: dev
-product_stage: plan
-product_group: group::project management
-product_category: issue_tracking
+product_group: project_management
 value_type: number
-status: data_available
+status: active
 time_frame: all
 data_source: database
 distribution:
@@ -17,3 +14,5 @@ tier:
 - free
 - premium
 - ultimate
+milestone: "<13.9"
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/54332

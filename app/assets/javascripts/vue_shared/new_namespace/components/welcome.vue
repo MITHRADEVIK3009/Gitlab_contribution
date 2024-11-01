@@ -1,12 +1,9 @@
+<!-- eslint-disable vue/multi-word-component-names -->
 <script>
-import { GlSafeHtmlDirective as SafeHtml } from '@gitlab/ui';
-import Vue from 'vue';
 import Tracking from '~/tracking';
 
 export default {
-  directives: {
-    SafeHtml,
-  },
+  mixins: [Tracking.mixin()],
   props: {
     title: {
       type: String,
@@ -17,42 +14,31 @@ export default {
       required: true,
     },
   },
-  created() {
-    const trackingMixin = Tracking.mixin();
-    const trackingInstance = new Vue({
-      ...trackingMixin,
-      render() {
-        return null;
-      },
-    });
-    this.track = trackingInstance.track;
-  },
 };
 </script>
 <template>
-  <div class="container gl-display-flex gl-flex-direction-column">
-    <h2 class="gl-my-7 gl-font-size-h1 gl-text-center">
+  <div class="gl-flex gl-flex-col">
+    <h2 class="gl-my-7 gl-text-center gl-text-size-h1">
       {{ title }}
     </h2>
     <div>
       <div
         v-for="panel in panels"
         :key="panel.name"
-        class="new-namespace-panel-wrapper gl-display-inline-block gl-float-left gl-px-3 gl-mb-5"
+        class="new-namespace-panel-wrapper gl-float-left gl-mb-5 gl-inline-block gl-px-3"
       >
         <a
           :href="`#${panel.name}`"
-          data-qa-selector="panel_link"
+          data-testid="panel-link"
           :data-qa-panel-name="panel.name"
-          class="new-namespace-panel gl-display-flex gl-flex-shrink-0 gl-flex-direction-column gl-lg-flex-direction-row gl-align-items-center gl-rounded-base gl-border-gray-100 gl-border-solid gl-border-1 gl-w-full gl-py-6 gl-px-8 gl-hover-text-decoration-none!"
+          class="new-namespace-panel gl-flex gl-w-full gl-shrink-0 gl-flex-col gl-items-center gl-rounded-base gl-border-1 gl-border-solid gl-border-gray-100 gl-px-3 gl-py-6 hover:!gl-no-underline lg:gl-flex-row"
           @click="track('click_tab', { label: panel.name })"
         >
-          <div
-            v-safe-html="panel.illustration"
-            class="new-namespace-panel-illustration gl-text-white gl-display-flex gl-flex-shrink-0 gl-justify-content-center"
-          ></div>
+          <div class="new-namespace-panel-illustration gl-flex gl-shrink-0 gl-justify-center">
+            <img aria-hidden :src="panel.imageSrc" />
+          </div>
           <div class="gl-pl-4">
-            <h3 class="gl-font-size-h2 gl-reset-color">
+            <h3 class="gl-text-size-h2 gl-text-inherit">
               {{ panel.title }}
             </h3>
             <p class="gl-text-gray-900">

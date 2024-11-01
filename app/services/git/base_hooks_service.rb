@@ -15,6 +15,7 @@ module Git
 
       # Not a hook, but it needs access to the list of changed commits
       enqueue_invalidate_cache
+      enqueue_notify_kas
 
       success
     end
@@ -25,16 +26,13 @@ module Git
       raise NotImplementedError, "Please implement #{self.class}##{__method__}"
     end
 
-    def commits
+    # This should return PROCESS_COMMIT_LIMIT commits, ordered with newest last
+    def limited_commits
       raise NotImplementedError, "Please implement #{self.class}##{__method__}"
     end
 
-    def limited_commits
-      @limited_commits ||= commits.last(PROCESS_COMMIT_LIMIT)
-    end
-
     def commits_count
-      commits.count
+      raise NotImplementedError, "Please implement #{self.class}##{__method__}"
     end
 
     def event_message
@@ -53,14 +51,19 @@ module Git
       EventCreateService.new.push(project, current_user, event_push_data)
     end
 
+    def removing_ref?
+      Gitlab::Git.blank_ref?(newrev)
+    end
+
     def create_pipelines
       return unless params.fetch(:create_pipelines, true)
+      return if removing_ref?
 
-      Ci::CreatePipelineService
-        .new(project, current_user, pipeline_params)
-        .execute!(:push, pipeline_options)
-    rescue Ci::CreatePipelineService::CreateError => ex
-      log_pipeline_errors(ex)
+      response = Ci::CreatePipelineService
+          .new(project, current_user, pipeline_params)
+          .execute(:push, **pipeline_options)
+
+      log_pipeline_errors(response.message) unless response.payload.persisted?
     end
 
     def execute_project_hooks
@@ -69,7 +72,10 @@ module Git
       # Creating push_data invokes one CommitDelta RPC per commit. Only
       # build this data if we actually need it.
       project.execute_hooks(push_data, hook_name) if project.has_active_hooks?(hook_name)
-      project.execute_integrations(push_data, hook_name) if project.has_active_integrations?(hook_name)
+
+      return unless project.has_active_integrations?(hook_name)
+
+      project.execute_integrations(push_data, hook_name, skip_ci: integration_push_options&.fetch(:skip_ci).present?)
     end
 
     def enqueue_invalidate_cache
@@ -78,6 +84,12 @@ module Git
       return unless file_types.present?
 
       ProjectCacheWorker.perform_async(project.id, file_types, [], false)
+    end
+
+    def enqueue_notify_kas
+      return unless Gitlab::Kas.enabled?
+
+      Clusters::Agents::NotifyGitPushWorker.perform_async(project.id)
     end
 
     def pipeline_params
@@ -96,7 +108,19 @@ module Git
 
     def ci_variables_from_push_options
       strong_memoize(:ci_variables_from_push_options) do
-        params[:push_options]&.deep_symbolize_keys&.dig(:ci, :variable)
+        push_options&.dig(:ci, :variable)
+      end
+    end
+
+    def integration_push_options
+      strong_memoize(:integration_push_options) do
+        push_options&.dig(:integrations)
+      end
+    end
+
+    def push_options
+      strong_memoize(:push_options) do
+        params[:push_options]&.deep_symbolize_keys
       end
     end
 
@@ -132,10 +156,10 @@ module Git
     end
 
     def event_push_data
-      # We only need the last commit for the event push, and we don't
+      # We only need the newest commit for the event push, and we don't
       # need the full deltas either.
       @event_push_data ||= Gitlab::DataBuilder::Push.build(
-        **push_data_params(commits: commits.last, with_changed_files: false)
+        **push_data_params(commits: limited_commits.last, with_changed_files: false)
       )
     end
 
@@ -151,14 +175,14 @@ module Git
       {}
     end
 
-    def log_pipeline_errors(exception)
+    def log_pipeline_errors(error_message)
       data = {
         class: self.class.name,
         correlation_id: Labkit::Correlation::CorrelationId.current_id.to_s,
         project_id: project.id,
         project_path: project.full_path,
         message: "Error creating pipeline",
-        errors: exception.to_s,
+        errors: error_message,
         pipeline_params: sanitized_pipeline_params
       }
 
@@ -175,7 +199,7 @@ module Git
       else
         # This service runs in Sidekiq, so this shouldn't ever be
         # called, but this is included just in case.
-        Gitlab::ProjectServiceLogger
+        Gitlab::IntegrationsLogger
       end
     end
   end

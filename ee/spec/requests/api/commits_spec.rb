@@ -2,10 +2,12 @@
 
 require "spec_helper"
 
-RSpec.describe API::Commits do
+RSpec.describe API::Commits, feature_category: :source_code_management do
+  include NamespaceStorageHelpers
+
   let_it_be(:user) { create(:user) }
   let_it_be(:project) { create(:project, :repository, creator: user, path: "my.project") }
-
+  let(:size_checker) { Namespaces::Storage::RootSize.new(namespace) }
   let(:project_id) { project.id }
 
   before do
@@ -18,36 +20,6 @@ RSpec.describe API::Commits do
         .not_to receive(:new)
 
       subject
-    end
-
-    context 'when push_rules_supersede_code_owners is false' do
-      let(:error_msg) { "CodeOwners error msg" }
-
-      before do
-        stub_feature_flags(push_rules_supersede_code_owners: false)
-
-        allow(ProtectedBranch)
-          .to receive(:branch_requires_code_owner_approval?)
-          .with(project, branch).and_return(code_owner_approval_required)
-      end
-
-      it "creates a new validator with expected parameters" do
-        expect(Gitlab::CodeOwners::Validator)
-          .to receive(:new).with(project, branch, Array(paths)).and_call_original
-
-        subject
-      end
-
-      specify do
-        expect_next_instance_of(Gitlab::CodeOwners::Validator) do |validator|
-          expect(validator).to receive(:execute).and_return(error_msg)
-        end
-
-        subject
-
-        expect(response).to have_gitlab_http_status(:bad_request)
-        expect(json_response["message"]).to include(error_msg)
-      end
     end
   end
 
@@ -186,8 +158,10 @@ RSpec.describe API::Commits do
         expect(response).to have_gitlab_http_status(:created)
         expect(response).to match_response_schema("public_api/v4/commit/basic")
         expect(json_response["title"]).to eq(commit.title)
-        expect(json_response["message"]).to eq(commit.cherry_pick_message(user))
-        expect(json_response["author_name"]).to eq(commit.author_name)
+        expect(json_response["message"]).to eq(
+          "#{commit.cherry_pick_message(user)}\n\nCo-authored-by: #{commit.author_name} <#{commit.author_email}>"
+        )
+        expect(json_response["author_name"]).to eq(user.name)
         expect(json_response["committer_name"]).to eq(user.name)
       end
     end
@@ -198,6 +172,25 @@ RSpec.describe API::Commits do
         let(:paths) { commit.raw_deltas.flat_map { |diff| [diff.new_path, diff.old_path] }.uniq }
 
         it_behaves_like "handling the codeowners interaction"
+      end
+    end
+
+    context 'with an exceeded namespace storage limit', :saas do
+      let(:namespace) { project.namespace }
+
+      before do
+        create(:gitlab_subscription, :ultimate, namespace: namespace)
+        create(:namespace_root_storage_statistics, namespace: namespace)
+        enforce_namespace_storage_limit(namespace)
+        set_enforcement_limit(namespace, megabytes: 5)
+        set_used_storage(namespace, megabytes: 6)
+      end
+
+      it "rejects the request" do
+        post api(route, user), params: { branch: branch }
+
+        expect(response).to have_gitlab_http_status(:bad_request)
+        expect(json_response['message']).to eq(size_checker.error_message.commit_error)
       end
     end
   end
@@ -232,6 +225,25 @@ RSpec.describe API::Commits do
         let(:paths) { commit.raw_deltas.flat_map { |diff| [diff.new_path, diff.old_path] }.uniq }
 
         it_behaves_like "handling the codeowners interaction"
+      end
+    end
+
+    context 'with an exceeded namespace storage limit', :saas do
+      let(:namespace) { project.namespace }
+
+      before do
+        create(:gitlab_subscription, :ultimate, namespace: namespace)
+        create(:namespace_root_storage_statistics, namespace: namespace)
+        enforce_namespace_storage_limit(namespace)
+        set_enforcement_limit(namespace, megabytes: 5)
+        set_used_storage(namespace, megabytes: 6)
+      end
+
+      it "rejects the request" do
+        post api(route, user), params: { branch: branch }
+
+        expect(response).to have_gitlab_http_status(:bad_request)
+        expect(json_response['message']).to eq(size_checker.error_message.commit_error)
       end
     end
   end

@@ -11,13 +11,15 @@ export const throughputChartData = {
   May_2020: { count: 2, totalTimeToMerge: 1234567, __typename: 'MergeRequestConnection' },
   Jun_2020: { count: 4, totalTimeToMerge: 2345678, __typename: 'MergeRequestConnection' },
   Jul_2020: { count: 3, totalTimeToMerge: 3456789, __typename: 'MergeRequestConnection' },
+  Aug_2020: { count: 4, totalTimeToMerge: 3456789, __typename: 'MergeRequestConnection' },
   __typename: 'Project',
 };
 
 export const throughputChartNoData = {
-  May_2020: { count: 0, __typename: 'MergeRequestConnection' },
-  Jun_2020: { count: 0, __typename: 'MergeRequestConnection' },
-  Jul_2020: { count: 0, __typename: 'MergeRequestConnection' },
+  May_2020: { count: 0, totalTimeToMerge: 0, __typename: 'MergeRequestConnection' },
+  Jun_2020: { count: 0, totalTimeToMerge: 0, __typename: 'MergeRequestConnection' },
+  Jul_2020: { count: 0, totalTimeToMerge: 0, __typename: 'MergeRequestConnection' },
+  Aug_2020: { count: 0, totalTimeToMerge: 0, __typename: 'MergeRequestConnection' },
   __typename: 'Project',
 };
 
@@ -27,6 +29,7 @@ export const formattedThroughputChartData = [
       ['May 2020', 2],
       ['Jun 2020', 4],
       ['Jul 2020', 3],
+      ['Aug 2020', 4],
     ],
     name: THROUGHPUT_CHART_STRINGS.Y_AXIS_TITLE,
   },
@@ -34,7 +37,13 @@ export const formattedThroughputChartData = [
 
 export const formattedMttmData = {
   title: 'Mean time to merge',
-  value: '9',
+  value: 9,
+  unit: 'days',
+};
+
+export const formattedMttmNoData = {
+  title: 'Mean time to merge',
+  value: '-',
   unit: 'days',
 };
 
@@ -59,7 +68,7 @@ export const expectedMonthData = [
   },
 ];
 
-export const throughputChartQuery = `query ($fullPath: ID!, $labels: [String!], $authorUsername: String, $assigneeUsername: String, $milestoneTitle: String, $sourceBranches: [String!], $targetBranches: [String!]) {
+export const throughputChartQuery = `query ($fullPath: ID!, $labels: [String!], $authorUsername: String, $assigneeUsername: String, $milestoneTitle: String, $sourceBranches: [String!], $targetBranches: [String!], $notLabels: [String!], $notMilestoneTitle: String) {
   throughputChartData: project(fullPath: $fullPath) {
     May_2020: mergeRequests(
       first: 0
@@ -71,6 +80,7 @@ export const throughputChartQuery = `query ($fullPath: ID!, $labels: [String!], 
       milestoneTitle: $milestoneTitle
       sourceBranches: $sourceBranches
       targetBranches: $targetBranches
+      not: {labels: $notLabels, milestoneTitle: $notMilestoneTitle}
     ) {
       count
       totalTimeToMerge
@@ -85,6 +95,7 @@ export const throughputChartQuery = `query ($fullPath: ID!, $labels: [String!], 
       milestoneTitle: $milestoneTitle
       sourceBranches: $sourceBranches
       targetBranches: $targetBranches
+      not: {labels: $notLabels, milestoneTitle: $notMilestoneTitle}
     ) {
       count
       totalTimeToMerge
@@ -99,6 +110,7 @@ export const throughputChartQuery = `query ($fullPath: ID!, $labels: [String!], 
       milestoneTitle: $milestoneTitle
       sourceBranches: $sourceBranches
       targetBranches: $targetBranches
+      not: {labels: $notLabels, milestoneTitle: $notMilestoneTitle}
     ) {
       count
       totalTimeToMerge
@@ -127,6 +139,7 @@ export const pageInfo = {
 
 export const throughputTableData = [
   {
+    id: '1',
     iid: '1',
     title: 'Update README.md',
     createdAt: '2020-08-06T16:53:50Z',
@@ -136,6 +149,7 @@ export const throughputTableData = [
     assignees: {
       nodes: [
         {
+          id: '1',
           avatarUrl:
             'https://www.gravatar.com/avatar/e64c7d89f26bd1972efa854d13d7dd61?s=80&d=identicon',
           name: 'Administrator',

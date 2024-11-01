@@ -1,4 +1,5 @@
 #import "../fragments/design.fragment.graphql"
+#import "../fragments/version.fragment.graphql"
 
 mutation uploadDesign($files: [Upload!]!, $projectPath: ID!, $iid: ID!) {
   designManagementUpload(input: { projectPath: $projectPath, iid: $iid, files: $files }) {
@@ -6,12 +7,12 @@ mutation uploadDesign($files: [Upload!]!, $projectPath: ID!, $iid: ID!) {
       ...DesignItem
       versions {
         nodes {
-          id
-          sha
+          ...VersionListItem
         }
       }
     }
     skippedDesigns {
+      id
       filename
     }
     errors

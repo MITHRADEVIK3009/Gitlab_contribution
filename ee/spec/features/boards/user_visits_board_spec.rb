@@ -2,12 +2,9 @@
 
 require 'spec_helper'
 
-RSpec.describe 'User visits issue boards', :js do
+RSpec.describe 'User visits issue boards', :js, feature_category: :portfolio_management do
   include BoardHelpers
   using RSpec::Parameterized::TableSyntax
-
-  let_it_be(:group) { create_default(:group, :public) }
-  let_it_be(:project) { create_default(:project, :public, group: group) }
 
   # TODO use 'let' when rspec-parameterized supports it.
   # https://gitlab.com/gitlab-org/gitlab/-/issues/329746
@@ -19,9 +16,11 @@ RSpec.describe 'User visits issue boards', :js do
   issue_with_assignee = "issue with assignee"
   issue_with_all_filters = "issue with all filters"
 
+  let_it_be(:group) { create_default(:group, :public) }
+  let_it_be(:project) { create_default(:project, :public, group: group) }
   let_it_be(:label) { create(:group_label, group: group, name: label_name) }
   let_it_be(:scoped_label) { create(:group_label, group: group, name: scoped_label_name) }
-  let_it_be(:assignee) { create_default(:group_member, :maintainer, user: create(:user, username: assignee_username), group: group ).user }
+  let_it_be(:assignee) { create_default(:group_member, :maintainer, user: create(:user, username: assignee_username), group: group).user }
 
   before_all do
     create_default(:issue, project: project, title: issue_with_label, labels: [label])
@@ -44,7 +43,7 @@ RSpec.describe 'User visits issue boards', :js do
     it 'displays all issues satisfiying filter params and correctly sets url params' do
       expect(query_strings(current_url)).to match_array(query_strings(expected_board_path))
 
-      page.assert_selector('[data-testid="board_card"]', count: expected_issues.length)
+      page.assert_selector('[data-testid="board-card"]', count: expected_issues.length)
 
       expected_issues.each { |issue_title| expect(page).to have_link issue_title }
     end
@@ -65,7 +64,7 @@ RSpec.describe 'User visits issue boards', :js do
       where(:params, :expected_params, :expected_issues) do
         {}             | label_params2   | [issue_with_all_filters]
         label_params1  | label_params2   | [issue_with_all_filters]
-        label_params2  | label_params2   | [issue_with_all_filters] # rubocop:disable Lint/BinaryOperatorWithIdenticalOperands
+        label_params2  | label_params2   | [issue_with_all_filters]
         assignee_param | combined_params | [issue_with_all_filters]
       end
 
@@ -88,7 +87,7 @@ RSpec.describe 'User visits issue boards', :js do
 
       where(:params, :expected_params, :expected_issues) do
         {}                 | assignee_param  | [issue_with_assignee, issue_with_all_filters]
-        assignee_param     | assignee_param  | [issue_with_assignee, issue_with_all_filters]  # rubocop:disable Lint/BinaryOperatorWithIdenticalOperands
+        assignee_param     | assignee_param  | [issue_with_assignee, issue_with_all_filters]
         scoped_label_param | combined_params | [issue_with_all_filters]
       end
 
@@ -101,7 +100,6 @@ RSpec.describe 'User visits issue boards', :js do
   %w[project group].each do |workspace|
     context "visiting #{workspace} boards with search params" do
       let_it_be(:board) { workspace == "project" ? create(:board, project: project) : create(:board, group: group) }
-      let_it_be(:backlog_list) { create(:backlog_list, board: board) }
 
       context 'in list view' do
         let(:board_path) { board_path_helper(workspace, params) }

@@ -10,7 +10,7 @@ module Epics
 
       validate_promotion!
 
-      super
+      super(@issue, @parent_group)
 
       track_event
       new_entity
@@ -33,9 +33,12 @@ module Epics
 
     def track_event
       ::Gitlab::Tracking.event('epics', 'promote', property: 'issue_id', value: original_entity.id,
-                               project: issue.project, user: current_user, namespace: parent_group, weight: issue.weight)
+                                                   project: issue.project, user: current_user, namespace: parent_group, weight: issue.weight)
 
-      ::Gitlab::UsageDataCounters::EpicActivityUniqueCounter.track_issue_promoted_to_epic(author: current_user)
+      ::Gitlab::UsageDataCounters::EpicActivityUniqueCounter.track_issue_promoted_to_epic(
+        author: current_user,
+        namespace: parent_group
+      )
     end
 
     def create_new_entity
@@ -48,6 +51,14 @@ module Epics
       mark_as_promoted
     end
 
+    def update_new_entity_description
+      super
+
+      return unless new_entity.work_item
+
+      new_entity.work_item.update!(description: new_entity.description, description_html: new_entity.description_html)
+    end
+
     def mark_as_promoted
       original_entity.update(promoted_to_epic: new_entity)
     end
@@ -57,7 +68,9 @@ module Epics
         title: original_entity.title,
         parent: issue_epic,
         confidential: issue.confidential
-      }
+      }.merge(
+        rewritten_old_entity_attributes(include_milestone: false)
+      )
     end
 
     def issue_epic

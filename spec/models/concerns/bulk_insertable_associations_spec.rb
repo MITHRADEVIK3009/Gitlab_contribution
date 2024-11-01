@@ -3,45 +3,60 @@
 require 'spec_helper'
 
 RSpec.describe BulkInsertableAssociations do
-  class BulkFoo < ApplicationRecord
-    include BulkInsertSafe
+  before do
+    stub_const('BulkFoo', Class.new(ApplicationRecord))
+    stub_const('BulkBar', Class.new(ApplicationRecord))
+    stub_const('SimpleBar', Class.new(ApplicationRecord))
+    stub_const('BulkParent', Class.new(ApplicationRecord))
 
-    validates :name, presence: true
+    BulkFoo.class_eval do
+      include BulkInsertSafe
+
+      self.table_name = '_test_bulk_foos'
+
+      validates :name, presence: true
+    end
+
+    BulkBar.class_eval do
+      include BulkInsertSafe
+
+      self.table_name = '_test_bulk_bars'
+    end
+
+    SimpleBar.class_eval do
+      self.table_name = '_test_simple_bars'
+    end
+
+    BulkParent.class_eval do
+      include BulkInsertableAssociations
+
+      self.table_name = '_test_bulk_parents'
+
+      has_many :bulk_foos, class_name: 'BulkFoo'
+      has_many :bulk_hunks, class_name: 'BulkFoo'
+      has_many :bulk_bars, class_name: 'BulkBar'
+      has_many :simple_bars, class_name: 'SimpleBar' # not `BulkInsertSafe`
+      has_one :bulk_foo # not supported
+    end
   end
 
-  class BulkBar < ApplicationRecord
-    include BulkInsertSafe
-  end
-
-  SimpleBar = Class.new(ApplicationRecord)
-
-  class BulkParent < ApplicationRecord
-    include BulkInsertableAssociations
-
-    has_many :bulk_foos
-    has_many :bulk_hunks, class_name: 'BulkFoo'
-    has_many :bulk_bars
-    has_many :simple_bars # not `BulkInsertSafe`
-    has_one :bulk_foo # not supported
-  end
-
-  before(:all) do
+  before_all do
     ActiveRecord::Schema.define do
-      create_table :bulk_parents, force: true do |t|
+      create_table :_test_bulk_parents, force: true do |t|
         t.string :name, null: true
       end
 
-      create_table :bulk_foos, force: true do |t|
-        t.string :name, null: true
-        t.belongs_to :bulk_parent, null: false
-      end
-
-      create_table :bulk_bars, force: true do |t|
+      create_table :_test_bulk_foos, force: true do |t|
         t.string :name, null: true
         t.belongs_to :bulk_parent, null: false
       end
 
-      create_table :simple_bars, force: true do |t|
+      create_table :_test_bulk_bars, force: true do |t|
+        t.string :name, null: true
+        t.belongs_to :bulk_parent, null: false
+      end
+
+      create_table :_test_simple_bars, force: true do |t|
         t.string :name, null: true
         t.belongs_to :bulk_parent, null: false
       end
@@ -50,10 +65,10 @@ RSpec.describe BulkInsertableAssociations do
 
   after(:all) do
     ActiveRecord::Schema.define do
-      drop_table :bulk_foos, force: true
-      drop_table :bulk_bars, force: true
-      drop_table :simple_bars, force: true
-      drop_table :bulk_parents, force: true
+      drop_table :_test_bulk_foos, force: true
+      drop_table :_test_bulk_bars, force: true
+      drop_table :_test_simple_bars, force: true
+      drop_table :_test_bulk_parents, force: true
     end
   end
 

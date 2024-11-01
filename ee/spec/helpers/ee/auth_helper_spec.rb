@@ -3,34 +3,28 @@
 require 'spec_helper'
 
 RSpec.describe EE::AuthHelper do
+  include LoginHelpers
+
   describe "button_based_providers" do
     it 'excludes group_saml' do
-      allow(helper).to receive(:auth_providers) { [:group_saml] }
+      allow(helper).to receive(:auth_providers).and_return([:group_saml])
       expect(helper.button_based_providers).to eq([])
     end
   end
 
   describe "providers_for_base_controller" do
     it 'excludes group_saml' do
-      allow(helper).to receive(:auth_providers) { [:group_saml] }
+      allow(helper).to receive(:auth_providers).and_return([:group_saml])
       expect(helper.providers_for_base_controller).to eq([])
-    end
-  end
-
-  describe "form_based_providers" do
-    it 'includes kerberos provider' do
-      allow(helper).to receive(:auth_providers) { [:twitter, :kerberos] }
-      expect(helper.form_based_providers).to eq %i(kerberos)
     end
   end
 
   describe 'form_based_auth_provider_has_active_class?' do
     it 'selects main LDAP server' do
-      allow(helper).to receive(:auth_providers) { [:twitter, :ldapprimary, :ldapsecondary, :kerberos] }
+      allow(helper).to receive(:auth_providers).and_return([:twitter, :ldapprimary, :ldapsecondary])
       expect(helper.form_based_auth_provider_has_active_class?(:twitter)).to be(false)
       expect(helper.form_based_auth_provider_has_active_class?(:ldapprimary)).to be(true)
       expect(helper.form_based_auth_provider_has_active_class?(:ldapsecondary)).to be(false)
-      expect(helper.form_based_auth_provider_has_active_class?(:kerberos)).to be(false)
     end
   end
 
@@ -42,7 +36,7 @@ RSpec.describe EE::AuthHelper do
       end
 
       it 'does not include smartcard provider' do
-        allow(helper).to receive(:auth_providers) { [:twitter, :smartcard] }
+        allow(helper).to receive(:auth_providers).and_return([:twitter, :smartcard])
         expect(helper.form_based_providers).to be_empty
       end
     end
@@ -54,8 +48,8 @@ RSpec.describe EE::AuthHelper do
       end
 
       it 'includes smartcard provider' do
-        allow(helper).to receive(:auth_providers) { [:twitter, :smartcard] }
-        expect(helper.form_based_providers).to eq %i(smartcard)
+        allow(helper).to receive(:auth_providers).and_return([:twitter, :smartcard])
+        expect(helper.form_based_providers).to eq %i[smartcard]
       end
     end
   end
@@ -123,7 +117,7 @@ RSpec.describe EE::AuthHelper do
     end
   end
 
-  describe 'smartcard_login_button_classes' do
+  describe 'smartcard_login_button_category' do
     let(:provider_name) { 'ldapmain' }
     let(:ldap_server_config) do
       {
@@ -136,7 +130,7 @@ RSpec.describe EE::AuthHelper do
       }
     end
 
-    subject { smartcard_login_button_classes(provider_name) }
+    subject { smartcard_login_button_category(provider_name) }
 
     before do
       allow(::Gitlab::Auth::Smartcard).to receive(:enabled?).and_return(true)
@@ -146,17 +140,189 @@ RSpec.describe EE::AuthHelper do
     context 'when smartcard auth is optional' do
       let(:smartcard_auth_status) { 'optional' }
 
-      it 'returns the correct CSS classes' do
-        expect(subject).to eql('btn btn-success btn-inverted')
+      it 'returns the correct button category' do
+        expect(subject).to eq(:secondary)
       end
     end
 
     context 'when smartcard auth is required' do
       let(:smartcard_auth_status) { 'required' }
 
-      it 'returns the correct CSS classes' do
-        expect(subject).to eql('btn btn-success')
+      it 'returns the correct button category' do
+        expect(subject).to eq(:primary)
       end
+    end
+  end
+
+  describe '#password_rule_list' do
+    context 'when password complexity feature is not available' do
+      it 'returns nil' do
+        expect(password_rule_list(true)).to be_nil
+      end
+    end
+
+    context 'when password complexity feature is available' do
+      before do
+        stub_licensed_features(password_complexity: true)
+      end
+
+      context 'without any rules' do
+        it 'returns an empty array' do
+          expect(password_rule_list(false)).to match_array([])
+        end
+      end
+
+      context 'with one rule' do
+        before do
+          stub_application_setting(password_number_required: true)
+        end
+
+        it 'returns only one rule' do
+          expect(password_rule_list(false)).to match_array([:number])
+        end
+      end
+
+      context 'with basic rules' do
+        it 'returns basic list' do
+          expect(password_rule_list(true)).to match_array([:common])
+        end
+
+        context 'when display_password_requirements is disabled' do
+          before do
+            stub_feature_flags(display_password_requirements: false)
+          end
+
+          it 'returns an empty array' do
+            expect(password_rule_list(true)).to match_array([])
+          end
+        end
+      end
+
+      context 'with all rules' do
+        before do
+          stub_application_setting(password_number_required: true)
+          stub_application_setting(password_symbol_required: true)
+          stub_application_setting(password_lowercase_required: true)
+          stub_application_setting(password_uppercase_required: true)
+        end
+
+        it 'returns all rules' do
+          expect(password_rule_list(true)).to match_array([:common, :number, :symbol, :lowercase, :uppercase])
+        end
+      end
+    end
+  end
+
+  describe '#google_tag_manager_enabled?' do
+    let(:is_gitlab_com) { true }
+    let(:user) { nil }
+
+    before do
+      allow(Gitlab).to receive(:com?).and_return(is_gitlab_com)
+      allow(helper).to receive(:current_user).and_return(user)
+      stub_config(extra: { 'google_tag_manager_nonce_id' => 'key' })
+    end
+
+    subject(:google_tag_manager_enabled) { helper.google_tag_manager_enabled? }
+
+    context 'when not on gitlab.com' do
+      let(:is_gitlab_com) { false }
+
+      it { is_expected.to eq(false) }
+    end
+
+    context 'on gitlab.com and a key set without a current user' do
+      it { is_expected.to be_truthy }
+    end
+
+    context 'when no key is set' do
+      before do
+        stub_config(extra: {})
+      end
+
+      it { is_expected.to eq(false) }
+    end
+  end
+
+  describe '#google_tag_manager_id' do
+    subject(:google_tag_manager_id) { helper.google_tag_manager_id }
+
+    before do
+      stub_config(extra: { google_tag_manager_nonce_id: 'nonce', google_tag_manager_id: 'gtm' })
+    end
+
+    context 'when google tag manager is disabled' do
+      before do
+        allow(helper).to receive(:google_tag_manager_enabled?).and_return(false)
+      end
+
+      it { is_expected.to be_falsey }
+    end
+
+    context 'when google tag manager is enabled' do
+      before do
+        allow(helper).to receive(:google_tag_manager_enabled?).and_return(true)
+      end
+
+      it { is_expected.to eq('nonce') }
+    end
+  end
+
+  describe '#saml_group_sync_enabled?' do
+    subject { helper.saml_group_sync_enabled? }
+
+    let(:groups_enabled_saml_provider) do
+      {
+        name: 'saml',
+        groups_attribute: 'groups',
+        external_groups: ['ExternGroups'],
+        args: {}
+      }
+    end
+
+    let(:groups_disabled_saml_provider) do
+      {
+        name: 'saml',
+        groups_attribute: nil,
+        external_groups: ['ExternGroups'],
+        args: {}
+      }
+    end
+
+    let(:group_saml_provider) { Hash[name: 'group_saml'] }
+
+    before do
+      stub_licensed_features(saml_group_sync: true)
+      stub_omniauth_config(providers: [current_provider])
+      allow(Devise).to receive(:omniauth_providers).and_return([current_provider[:name].to_sym])
+    end
+
+    context 'when enabled' do
+      let(:current_provider) { groups_enabled_saml_provider }
+
+      it { is_expected.to eq(true) }
+    end
+
+    context 'when enabled for group_saml provider' do
+      let(:current_provider) { group_saml_provider }
+
+      it { is_expected.to eq(true) }
+    end
+
+    context 'when not enabled' do
+      let(:current_provider) { groups_disabled_saml_provider }
+
+      it { is_expected.to eq(false) }
+    end
+
+    context 'when saml_group_sync feature is not enabled' do
+      let(:current_provider) { groups_enabled_saml_provider }
+
+      before do
+        stub_licensed_features(saml_group_sync: false)
+      end
+
+      it { is_expected.to eq(false) }
     end
   end
 end

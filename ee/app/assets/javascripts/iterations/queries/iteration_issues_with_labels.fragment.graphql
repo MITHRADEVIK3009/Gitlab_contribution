@@ -1,5 +1,5 @@
 #import "~/graphql_shared/fragments/label.fragment.graphql"
-#import "~/graphql_shared/fragments/pageInfo.fragment.graphql"
+#import "~/graphql_shared/fragments/page_info.fragment.graphql"
 #import "~/graphql_shared/fragments/user.fragment.graphql"
 
 fragment IterationIssuesWithLabels on IssueConnection {
@@ -8,6 +8,7 @@ fragment IterationIssuesWithLabels on IssueConnection {
     ...PageInfo
   }
   nodes {
+    id
     iid
     labels {
       nodes {
@@ -17,6 +18,7 @@ fragment IterationIssuesWithLabels on IssueConnection {
     title
     webUrl
     state
+    type
     assignees {
       nodes {
         ...User

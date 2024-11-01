@@ -5,10 +5,39 @@ require 'spec_helper'
 RSpec.describe Gitlab::Database do
   include ::EE::GeoHelpers
 
+  describe '.db_config_names' do
+    using RSpec::Parameterized::TableSyntax
+
+    where(:configs_for, :gitlab_schema, :expected) do
+      %i[main geo] | nil | %i[main geo]
+      %i[main geo] | :gitlab_internal | %i[main geo]
+      %i[main geo] | :gitlab_shared | %i[main] # geo does not have `gitlab_shared`
+      %i[main geo] | :gitlab_geo | %i[geo]
+    end
+
+    with_them do
+      before do
+        skip_if_multiple_databases_not_setup(:geo)
+
+        hash_configs = configs_for.map do |x|
+          instance_double(ActiveRecord::DatabaseConfigurations::HashConfig, name: x)
+        end
+        allow(::ActiveRecord::Base).to receive(:configurations).and_return(
+          instance_double(ActiveRecord::DatabaseConfigurations, configs_for: hash_configs)
+        )
+      end
+
+      it do
+        expect(described_class.db_config_names(with_schema: gitlab_schema))
+          .to eq(expected)
+      end
+    end
+  end
+
   describe '.read_only?' do
     context 'with Geo enabled' do
       before do
-        allow(Gitlab::Geo).to receive(:enabled?) { true }
+        allow(Gitlab::Geo).to receive(:enabled?).and_return(true)
         allow(Gitlab::Geo).to receive(:current_node) { geo_node }
       end
 
@@ -42,72 +71,6 @@ RSpec.describe Gitlab::Database do
 
       it 'returns true' do
         expect(described_class.read_only?).to be_truthy
-      end
-    end
-  end
-
-  describe '.healthy?' do
-    it 'returns true when replication lag is not too great' do
-      allow(Postgresql::ReplicationSlot).to receive(:lag_too_great?).and_return(false)
-
-      expect(described_class.healthy?).to be_truthy
-    end
-
-    it 'returns false when replication lag is too great' do
-      allow(Postgresql::ReplicationSlot).to receive(:lag_too_great?).and_return(true)
-
-      expect(described_class.healthy?).to be_falsey
-    end
-  end
-
-  describe '.geo_uncached_queries' do
-    context 'when no block is given' do
-      it 'raises error' do
-        expect do
-          described_class.geo_uncached_queries
-        end.to raise_error('No block given')
-      end
-    end
-
-    context 'when the current node is a primary' do
-      let!(:primary) { create(:geo_node, :primary) }
-
-      it 'wraps the block in an ActiveRecord::Base.uncached block' do
-        stub_current_geo_node(primary)
-
-        expect(Geo::TrackingBase).not_to receive(:uncached)
-        expect(ActiveRecord::Base).to receive(:uncached).and_call_original
-
-        expect do |b|
-          described_class.geo_uncached_queries(&b)
-        end.to yield_control
-      end
-    end
-
-    context 'when the current node is a secondary' do
-      let!(:primary) { create(:geo_node, :primary) }
-      let!(:secondary) { create(:geo_node) }
-
-      it 'wraps the block in a Geo::TrackingBase.uncached block and an ActiveRecord::Base.uncached block' do
-        stub_current_geo_node(secondary)
-
-        expect(Geo::TrackingBase).to receive(:uncached).and_call_original
-        expect(ActiveRecord::Base).to receive(:uncached).and_call_original
-
-        expect do |b|
-          described_class.geo_uncached_queries(&b)
-        end.to yield_control
-      end
-    end
-
-    context 'when there is no current node' do
-      it 'wraps the block in an ActiveRecord::Base.uncached block' do
-        expect(Geo::TrackingBase).not_to receive(:uncached)
-        expect(ActiveRecord::Base).to receive(:uncached).and_call_original
-
-        expect do |b|
-          described_class.geo_uncached_queries(&b)
-        end.to yield_control
       end
     end
   end

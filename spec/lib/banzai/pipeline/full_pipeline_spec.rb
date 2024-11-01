@@ -2,10 +2,18 @@
 
 require 'spec_helper'
 
-RSpec.describe Banzai::Pipeline::FullPipeline do
+RSpec.describe Banzai::Pipeline::FullPipeline, feature_category: :markdown do
+  using RSpec::Parameterized::TableSyntax
+
+  it_behaves_like 'sanitize pipeline'
+
   describe 'References' do
     let(:project) { create(:project, :public) }
     let(:issue)   { create(:issue, project: project) }
+
+    before do
+      stub_commonmark_sourcepos_disabled
+    end
 
     it 'handles markdown inside a reference' do
       markdown = "[some `code` inside](#{issue.to_reference})"
@@ -21,44 +29,67 @@ RSpec.describe Banzai::Pipeline::FullPipeline do
       expect(result).not_to include(link_label)
     end
 
-    it 'escapes the data-original attribute on a reference' do
-      markdown = %Q{[">bad things](#{issue.to_reference})}
+    it 'prevents xss by not replacing the same reference in one anchor multiple times' do
+      reference_link = ::Gitlab::Routing.url_helpers.project_issue_url(project, issue)
+      markdown = <<~TEXT
+        <div>
+        <a href="#{reference_link}<i>
+        <a alt='&quot;#{reference_link}'></a>
+        </i>">#{reference_link}<i>
+        <a alt='"#{reference_link}'></a></i></a>
+        </div>
+      TEXT
+
+      markdown.delete!("\n")
+
       result = described_class.to_html(markdown, project: project)
-      expect(result).to include(%{data-original='\"&amp;gt;bad things'})
+
+      expect(result).to include "<a alt='\"#{reference_link}'></a>"
+    end
+
+    it 'escapes the data-original attribute on a reference' do
+      markdown = %{[">bad things](#{issue.to_reference})}
+      result = described_class.to_html(markdown, project: project)
+      expect(result).to include(%(data-original='\"&amp;gt;bad things'))
     end
   end
 
   describe 'footnotes' do
     let(:project)    { create(:project, :public) }
     let(:html)       { described_class.to_html(footnote_markdown, project: project) }
-    let(:identifier) { html[/.*fnref1-(\d+).*/, 1] }
+    let(:identifier) { html[/.*fnref-1-(\d+).*/, 1] }
     let(:footnote_markdown) do
       <<~EOF
-        first[^1] and second[^second]
+        first[^1] and second[^😄second] and twenty[^_twenty]
         [^1]: one
-        [^second]: two
+        [^😄second]: two
+        [^_twenty]: twenty
       EOF
     end
 
     let(:filtered_footnote) do
-      <<~EOF
-        <p dir="auto">first<sup class="footnote-ref"><a href="#fn1-#{identifier}" id="fnref1-#{identifier}">1</a></sup> and second<sup class="footnote-ref"><a href="#fn2-#{identifier}" id="fnref2-#{identifier}">2</a></sup></p>
-
-        <section class="footnotes"><ol>
-        <li id="fn1-#{identifier}">
-        <p>one <a href="#fnref1-#{identifier}" class="footnote-backref"><gl-emoji title="leftwards arrow with hook" data-name="leftwards_arrow_with_hook" data-unicode-version="1.1">↩</gl-emoji></a></p>
+      <<~EOF.strip_heredoc
+        <p dir="auto">first<sup class="footnote-ref"><a href="#fn-1-#{identifier}" id="fnref-1-#{identifier}" data-footnote-ref>1</a></sup> and second<sup class="footnote-ref"><a href="#fn-%F0%9F%98%84second-#{identifier}" id="fnref-%F0%9F%98%84second-#{identifier}" data-footnote-ref>2</a></sup> and twenty<sup class="footnote-ref"><a href="#fn-_twenty-#{identifier}" id="fnref-_twenty-#{identifier}" data-footnote-ref>3</a></sup></p>
+        <section data-footnotes class="footnotes">
+        <ol>
+        <li id="fn-1-#{identifier}">
+        <p>one <a href="#fnref-1-#{identifier}" data-footnote-backref data-footnote-backref-idx="1" aria-label="Back to reference 1" title="Back to reference 1" class="footnote-backref">↩</a></p>
         </li>
-        <li id="fn2-#{identifier}">
-        <p>two <a href="#fnref2-#{identifier}" class="footnote-backref"><gl-emoji title="leftwards arrow with hook" data-name="leftwards_arrow_with_hook" data-unicode-version="1.1">↩</gl-emoji></a></p>
+        <li id="fn-%F0%9F%98%84second-#{identifier}">
+        <p>two <a href="#fnref-%F0%9F%98%84second-#{identifier}" data-footnote-backref data-footnote-backref-idx="2" aria-label="Back to reference 2" title="Back to reference 2" class="footnote-backref">↩</a></p>
         </li>
-        </ol></section>
+        <li id="fn-_twenty-#{identifier}">
+        <p>twenty <a href="#fnref-_twenty-#{identifier}" data-footnote-backref data-footnote-backref-idx="3" aria-label="Back to reference 3" title="Back to reference 3" class="footnote-backref">↩</a></p>
+        </li>
+        </ol>
+        </section>
       EOF
     end
 
     it 'properly adds the necessary ids and classes' do
       stub_commonmark_sourcepos_disabled
 
-      expect(html.lines.map(&:strip).join("\n")).to eq filtered_footnote
+      expect(html.lines.map(&:strip).join("\n")).to eq filtered_footnote.strip
     end
   end
 
@@ -102,33 +133,47 @@ RSpec.describe Banzai::Pipeline::FullPipeline do
 
   describe 'table of contents' do
     let(:project) { create(:project, :public) }
-    let(:markdown) do
-      <<-MARKDOWN.strip_heredoc
-          [[_TOC_]]
+
+    shared_examples 'table of contents tag' do |tag, tag_html|
+      let(:markdown) do
+        <<-MARKDOWN.strip_heredoc
+          #{tag}
 
           # Header
-      MARKDOWN
-    end
+        MARKDOWN
+      end
 
-    let(:invalid_markdown) do
-      <<-MARKDOWN.strip_heredoc
-          test [[_TOC_]]
+      let(:invalid_markdown) do
+        <<-MARKDOWN.strip_heredoc
+          test #{tag}
 
           # Header
-      MARKDOWN
+        MARKDOWN
+      end
+
+      it 'inserts a table of contents' do
+        output = described_class.to_html(markdown, project: project)
+
+        expect(output).to include("<ul class=\"section-nav\">")
+        expect(output).to include("<li><a href=\"#header\">Header</a></li>")
+      end
+
+      it 'does not insert a table of contents' do
+        stub_commonmark_sourcepos_disabled
+
+        output = described_class.to_html(invalid_markdown, project: project)
+
+        expect(output).to include("test #{tag_html}")
+      end
     end
 
-    it 'inserts a table of contents' do
-      output = described_class.to_html(markdown, project: project)
-
-      expect(output).to include("<ul class=\"section-nav\">")
-      expect(output).to include("<li><a href=\"#header\">Header</a></li>")
+    context 'with [[_TOC_]] as tag' do
+      it_behaves_like 'table of contents tag', '[[_TOC_]]', '<a href="_TOC_" data-wikilink="true">_TOC_</a>'
     end
 
-    it 'does not insert a table of contents' do
-      output = described_class.to_html(invalid_markdown, project: project)
-
-      expect(output).to include("test [[<em>TOC</em>]]")
+    context 'with [toc] as tag' do
+      it_behaves_like 'table of contents tag', '[toc]', '[toc]'
+      it_behaves_like 'table of contents tag', '[TOC]', '[TOC]'
     end
   end
 
@@ -137,17 +182,81 @@ RSpec.describe Banzai::Pipeline::FullPipeline do
     let_it_be(:issue)   { create(:issue, project: project) }
 
     it 'does not convert an escaped reference' do
+      stub_commonmark_sourcepos_disabled
+
       markdown = "\\#{issue.to_reference}"
       output = described_class.to_html(markdown, project: project)
 
-      expect(output).to include("<span>#</span>#{issue.iid}")
+      expect(output).to include("<span data-escaped-char>#</span>#{issue.iid}")
     end
 
     it 'converts user reference with escaped underscore because of italics' do
+      stub_commonmark_sourcepos_disabled
+
       markdown = '_@test\__'
       output = described_class.to_html(markdown, project: project)
 
       expect(output).to include('<em>@test_</em>')
+    end
+
+    context 'when a reference (such as a label name) is autocompleted with characters that require escaping' do
+      # Labels are fairly representative of the type of characters that can be in a reference
+      # and aligns with the testing in spec/frontend/gfm_auto_complete_spec.js
+      where(:valid, :label_name, :markdown) do
+        # These are currently not supported
+        # true   | 'a~bug'      | '~"a\~bug"'
+        # true   | 'b~~bug~~'   | '~"b\~\~bug\~\~"'
+
+        true   | 'c_bug_'     | '~c_bug\_'
+        true   | 'c_bug_'     | 'Label ~c_bug\_ and _more_ text'
+        true   | 'd _bug_'    | '~"d \_bug\_"'
+        true   | 'e*bug*'     | '~"e\*bug\*"'
+        true   | 'f *bug*'    | '~"f \*bug\*"'
+        true   | 'f *bug*'    | 'Label ~"f \*bug\*" **with** more text'
+        true   | 'g`bug`'     | '~"g\`bug\`" '
+        true   | 'h `bug`'    | '~"h \`bug\`"'
+      end
+
+      with_them do
+        it 'detects valid escaped reference' do
+          create(:label, name: label_name, project: project)
+
+          result = Banzai::Pipeline::FullPipeline.call(markdown, project: project)
+
+          expect(result[:output].css('a').first.attr('class')).to eq 'gfm gfm-label has-tooltip gl-link gl-label-link'
+          expect(result[:output].css('a').first.content).to eq label_name
+        end
+      end
+    end
+  end
+
+  context 'when input is malicious' do
+    let_it_be(:markdown1) { '![a ' * 3 }
+    let_it_be(:markdown2) { "$1$\n" * 190000 }
+    let_it_be(:markdown3) { "[^1]\n[^1]:\n" * 100000 }
+    let_it_be(:markdown4) { "[](a)" * 190000 }
+    let_it_be(:markdown5) { "|x|x|x|x|x|\n-|-|-|-|-|\n|a|\n|a|\n|a|\n" * 6900 }
+    let_it_be(:markdown6) { "`a^2+b^2=c^2` + " * 56000 }
+    let_it_be(:markdown7) { ':y: ' * 190000 }
+    let_it_be(:markdown8) { '<img>' * 100000 }
+
+    where(:payload, :markdown) do
+      "'![a ' * 3"                                        | ref(:markdown1)
+      '"$1$\n" * 190000'                                  | ref(:markdown2)
+      '"[^1]\n[^1]:\n" * 100000'                          | ref(:markdown3)
+      '"[](a)" * 190000'                                  | ref(:markdown4)
+      '"|x|x|x|x|x|\n-|-|-|-|-|\n|a|\n|a|\n|a|\n" * 6900' | ref(:markdown5)
+      '"`a^2+b^2=c^2` + " * 56000'                        | ref(:markdown5)
+      "':y: ' * 190000"                                   | ref(:markdown7)
+      "'<img>' * 100000"                                  | ref(:markdown8)
+    end
+
+    with_them do
+      it 'is not long running' do
+        expect do
+          Timeout.timeout(BANZAI_FILTER_TIMEOUT_MAX) { described_class.to_html(markdown, project: nil) }
+        end.not_to raise_error
+      end
     end
   end
 end

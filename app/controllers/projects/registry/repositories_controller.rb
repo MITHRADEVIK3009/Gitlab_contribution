@@ -4,6 +4,15 @@ module Projects
   module Registry
     class RepositoriesController < ::Projects::Registry::ApplicationController
       include PackagesHelper
+      include ::Registry::ConnectionErrorsHandler
+
+      before_action only: [:index, :show] do
+        push_frontend_feature_flag(:show_container_registry_tag_signatures, project)
+      end
+
+      before_action only: [:index, :show] do
+        push_frontend_feature_flag(:container_registry_protected_containers, project.root_ancestor)
+      end
 
       before_action :authorize_update_container_image!, only: [:destroy]
 
@@ -21,7 +30,7 @@ module Projects
 
       def destroy
         image.delete_scheduled!
-        DeleteContainerRepositoryWorker.perform_async(current_user.id, image.id) # rubocop:disable CodeReuse/Worker
+
         track_package_event(:delete_repository, :container)
 
         respond_to do |format|
@@ -48,9 +57,9 @@ module Projects
             repository.save! if repository.has_tags?
           end
         end
-      rescue ContainerRegistry::Path::InvalidRegistryPathError
-        @character_error = true
       end
     end
   end
 end
+
+Projects::Registry::RepositoriesController.prepend_mod

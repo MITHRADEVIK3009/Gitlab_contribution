@@ -8,11 +8,15 @@ module Gitlab
       extend Gitlab::Utils::StrongMemoize
 
       OPEN_TIMEOUT = 5
+      NO_RETRY = 0
 
       # Takes a hash as returned by `ApplicationSetting#elasticsearch_config`,
       # and configures itself based on those parameters
       def self.build(config)
+        return unless config
+
         base_config = {
+          adapter: self.adapter,
           urls: config[:url],
           transport_options: {
             request: {
@@ -21,7 +25,9 @@ module Gitlab
             }
           },
           randomize_hosts: true,
-          retry_on_failure: true
+          retry_on_failure: config[:retry_on_failure] || NO_RETRY,
+          log: debug?,
+          debug: debug?
         }.compact
 
         if config[:aws]
@@ -34,6 +40,14 @@ module Gitlab
         else
           ::Elasticsearch::Client.new(base_config)
         end
+      end
+
+      def self.adapter
+        ::Feature.enabled?(:use_typhoeus_elasticsearch_adapter) ? :typhoeus : :net_http
+      end
+
+      def self.debug?
+        Gitlab.dev_or_test_env? && Gitlab::Utils.to_boolean(ENV['ELASTIC_CLIENT_DEBUG'])
       end
 
       def self.resolve_aws_credentials(config)

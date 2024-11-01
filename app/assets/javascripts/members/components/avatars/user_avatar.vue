@@ -1,17 +1,17 @@
 <script>
-import {
-  GlAvatarLink,
-  GlAvatarLabeled,
-  GlBadge,
-  GlSafeHtmlDirective as SafeHtml,
-} from '@gitlab/ui';
+import { GlAvatarLink, GlAvatarLabeled, GlBadge } from '@gitlab/ui';
+import SafeHtml from '~/vue_shared/directives/safe_html';
 import { generateBadges } from 'ee_else_ce/members/utils';
 import { glEmojiTag } from '~/emoji';
 import { __ } from '~/locale';
+import { isUserBusy } from '~/set_status_modal/utils';
 import { AVATAR_SIZE } from '../../constants';
 
 export default {
   name: 'UserAvatar',
+  i18n: {
+    busy: __('Busy'),
+  },
   avatarSize: AVATAR_SIZE,
   orphanedUserLabel: __('Orphaned member'),
   safeHtmlConfig: { ADD_TAGS: ['gl-emoji'] },
@@ -38,6 +38,13 @@ export default {
     user() {
       return this.member.user;
     },
+    userAvatarUrl() {
+      const { avatarUrl } = this.user;
+      if (!avatarUrl) return null;
+      const baseUrl = new URL(avatarUrl);
+      baseUrl.searchParams.set('width', AVATAR_SIZE * 2);
+      return baseUrl.href;
+    },
     badges() {
       return generateBadges({
         member: this.member,
@@ -46,7 +53,10 @@ export default {
       }).filter((badge) => badge.show);
     },
     statusEmoji() {
-      return this.user?.status?.emoji;
+      return this.user?.showStatus && this.user?.status?.emoji;
+    },
+    isUserBusy() {
+      return isUserBusy(this.user?.availability || '');
     },
   },
   methods: {
@@ -62,17 +72,21 @@ export default {
     :href="user.webUrl"
     :data-user-id="user.id"
     :data-username="user.username"
+    :data-email="user.email"
   >
     <gl-avatar-labeled
       :label="user.name"
       :sub-label="`@${user.username}`"
-      :src="user.avatarUrl"
+      :src="userAvatarUrl"
       :alt="user.name"
       :size="$options.avatarSize"
       :entity-name="user.name"
       :entity-id="user.id"
     >
       <template #meta>
+        <div v-if="isUserBusy" class="gl-p-1">
+          <span class="gl-text-sm gl-font-normal gl-text-gray-500">({{ $options.i18n.busy }})</span>
+        </div>
         <div v-if="statusEmoji" class="gl-p-1">
           <span
             v-safe-html:[$options.safeHtmlConfig]="glEmojiTag(statusEmoji)"
@@ -80,7 +94,7 @@ export default {
           ></span>
         </div>
         <div v-for="badge in badges" :key="badge.text" class="gl-p-1">
-          <gl-badge size="sm" :variant="badge.variant">
+          <gl-badge :variant="badge.variant">
             {{ badge.text }}
           </gl-badge>
         </div>

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe IncidentManagement::OncallRotations::RemoveParticipantsService do
+RSpec.describe IncidentManagement::OncallRotations::RemoveParticipantsService, feature_category: :incident_management do
   let!(:user) { instance_double(User) }
   let!(:rotation) { instance_double(IncidentManagement::OncallRotation) }
   let!(:rotation_2) { instance_double(IncidentManagement::OncallRotation) }
@@ -20,12 +20,12 @@ RSpec.describe IncidentManagement::OncallRotations::RemoveParticipantsService do
 
     expect(IncidentManagement::OncallRotations::RemoveParticipantService)
       .to receive(:new)
-      .with(rotation, user)
+      .with(rotation, user, true)
       .and_return(remove_service)
 
     expect(IncidentManagement::OncallRotations::RemoveParticipantService)
       .to receive(:new)
-      .with(rotation_2, user)
+      .with(rotation_2, user, true)
       .and_return(remove_service)
 
     expect(remove_service).to receive(:execute).twice

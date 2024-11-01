@@ -1,4 +1,13 @@
-import { RULE_TYPE_REGULAR, RULE_TYPE_ANY_APPROVER } from './constants';
+import {
+  convertObjectPropsToCamelCase,
+  convertObjectPropsToSnakeCase,
+} from '~/lib/utils/common_utils';
+import {
+  RULE_TYPE_REGULAR,
+  RULE_TYPE_ANY_APPROVER,
+  APPROVAL_RULE_CONFIGS,
+  RULE_TYPE_REPORT_APPROVER,
+} from './constants';
 
 const visibleTypes = new Set([RULE_TYPE_ANY_APPROVER, RULE_TYPE_REGULAR]);
 
@@ -19,18 +28,24 @@ function withDefaultEmptyRule(rules = []) {
       groups: [],
       ruleType: RULE_TYPE_ANY_APPROVER,
       protectedBranches: [],
+      appliesToAllProtectedBranches: false,
       overridden: false,
     },
   ];
 }
 
+function ruleTypeFromName(ruleName) {
+  return ruleName in APPROVAL_RULE_CONFIGS ? RULE_TYPE_REPORT_APPROVER : undefined;
+}
+
+function reportTypeFromName(ruleName) {
+  return APPROVAL_RULE_CONFIGS[ruleName]?.reportType;
+}
+
 export const mapApprovalRuleRequest = (req) => ({
-  name: req.name,
-  approvals_required: req.approvalsRequired,
-  users: req.users,
-  groups: req.groups,
-  remove_hidden_groups: req.removeHiddenGroups,
-  protected_branch_ids: req.protectedBranchIds,
+  ...convertObjectPropsToSnakeCase(req),
+  report_type: reportTypeFromName(req.name),
+  rule_type: ruleTypeFromName(req.name),
 });
 
 export const mapApprovalFallbackRuleRequest = (req) => ({
@@ -38,22 +53,15 @@ export const mapApprovalFallbackRuleRequest = (req) => ({
 });
 
 export const mapApprovalRuleResponse = (res) => ({
-  id: res.id,
+  ...convertObjectPropsToCamelCase(res),
   hasSource: Boolean(res.source_rule),
-  name: res.name,
-  approvalsRequired: res.approvals_required,
   minApprovalsRequired: 0,
-  approvers: res.approvers,
-  containsHiddenGroups: res.contains_hidden_groups,
-  users: res.users,
-  groups: res.groups,
-  ruleType: res.rule_type,
-  protectedBranches: res.protected_branches,
-  overridden: res.overridden,
 });
 
-export const mapApprovalSettingsResponse = (res) => ({
-  rules: withDefaultEmptyRule(res.rules.map(mapApprovalRuleResponse)),
+export const mapApprovalSettingsResponse = (res, filter = false) => ({
+  rules: filter
+    ? res.map(mapApprovalRuleResponse)
+    : withDefaultEmptyRule(res.map(mapApprovalRuleResponse)),
   fallbackApprovalsRequired: res.fallback_approvals_required,
 });
 
@@ -93,3 +101,37 @@ export const mapMRApprovalSettingsResponse = (res) => {
     minFallbackApprovalsRequired: 0,
   };
 };
+
+const invertApprovalSetting = ({ value, ...rest }) => ({ value: !value, ...rest });
+
+export const mergeRequestApprovalSettingsMappers = {
+  mapDataToState: (data) =>
+    convertObjectPropsToCamelCase(
+      {
+        preventAuthorApproval: invertApprovalSetting(data.allow_author_approval),
+        preventMrApprovalRuleEdit: invertApprovalSetting(
+          data.allow_overrides_to_approver_list_per_merge_request,
+        ),
+        requireUserPassword: data.require_password_to_approve,
+        removeApprovalsOnPush: invertApprovalSetting(data.retain_approvals_on_push),
+        preventCommittersApproval: invertApprovalSetting(data.allow_committer_approval),
+        selectiveCodeOwnerRemovals: data.selective_code_owner_removals,
+      },
+      { deep: true },
+    ),
+  mapStateToPayload: ({ settings }) => ({
+    allow_author_approval: !settings.preventAuthorApproval.value,
+    allow_overrides_to_approver_list_per_merge_request: !settings.preventMrApprovalRuleEdit.value,
+    require_password_to_approve: settings.requireUserPassword.value,
+    retain_approvals_on_push: !settings.removeApprovalsOnPush.value,
+    selective_code_owner_removals: settings.selectiveCodeOwnerRemovals.value,
+    allow_committer_approval: !settings.preventCommittersApproval.value,
+  }),
+};
+
+export function excludeDuplicatesInResponse(newRules, rulesInState) {
+  return newRules.reduce((acc, rule) => {
+    const isRuleInState = rulesInState.some(({ id }) => id === rule.id);
+    return isRuleInState ? acc : [...acc, rule];
+  }, []);
+}

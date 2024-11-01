@@ -26,11 +26,12 @@ module Deployments
     end
 
     def update_environment(deployment)
-      ActiveRecord::Base.transaction do
+      ApplicationRecord.transaction do
         # Renew attributes at update
         renew_external_url
         renew_auto_stop_in
         renew_deployment_tier
+        renew_cluster_agent
         environment.fire_state_event(action)
 
         if environment.save
@@ -56,7 +57,21 @@ module Deployments
     end
 
     def expanded_environment_url
-      ExpandVariables.expand(environment_url, -> { variables }) if environment_url
+      return unless environment_url
+
+      ExpandVariables.expand(environment_url, -> { variables.sort_and_expand_all })
+    end
+
+    def expanded_auto_stop_in
+      return unless auto_stop_in
+
+      ExpandVariables.expand(auto_stop_in, -> { variables.sort_and_expand_all })
+    end
+
+    def expanded_cluster_agent_path
+      return unless cluster_agent_path
+
+      ExpandVariables.expand(cluster_agent_path, -> { variables.sort_and_expand_all })
     end
 
     def environment_url
@@ -65,6 +80,14 @@ module Deployments
 
     def action
       environment_options[:action] || 'start'
+    end
+
+    def auto_stop_in
+      deployable&.environment_auto_stop_in
+    end
+
+    def cluster_agent_path
+      environment_options.dig(:kubernetes, :agent)
     end
 
     def renew_external_url
@@ -76,15 +99,36 @@ module Deployments
     def renew_auto_stop_in
       return unless deployable
 
-      environment.auto_stop_in = deployable.environment_auto_stop_in
+      if (value = expanded_auto_stop_in)
+        environment.auto_stop_in = value
+      end
     end
 
     def renew_deployment_tier
       return unless deployable
 
-      if (tier = deployable.environment_deployment_tier)
+      if (tier = deployable.environment_tier_from_options)
         environment.tier = tier
       end
+    end
+
+    def renew_cluster_agent
+      return unless cluster_agent_path && deployable.user
+
+      requested_project_path, requested_agent_name = expanded_cluster_agent_path.split(':')
+
+      matching_authorization = user_access_authorizations_for_project.find do |authorization|
+        requested_project_path == authorization.config_project.full_path &&
+          requested_agent_name == authorization.agent.name
+      end
+
+      return unless matching_authorization
+
+      environment.cluster_agent = matching_authorization.agent
+    end
+
+    def user_access_authorizations_for_project
+      Clusters::Agents::Authorizations::UserAccess::Finder.new(deployable.user, project: deployable.project).execute
     end
   end
 end

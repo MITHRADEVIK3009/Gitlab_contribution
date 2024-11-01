@@ -17,9 +17,8 @@ module Gitlab
           latest_sign_in = find_session
 
           return true unless latest_sign_in
-          return SsoEnforcer::DEFAULT_SESSION_TIMEOUT.ago > latest_sign_in if ::Feature.enabled?(:enforced_sso_expiry, group)
 
-          false
+          SsoEnforcer::DEFAULT_SESSION_TIMEOUT.ago > latest_sign_in
         end
 
         private
@@ -52,8 +51,7 @@ module Gitlab
 
         def user_allowed?
           return true if user.bot?
-          return true if user.auditor? || user.can_read_all_resources?
-          return true if group.owned_by?(user)
+          return true if user.can_read_all_resources?
 
           false
         end

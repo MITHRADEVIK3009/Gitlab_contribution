@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
-require 'fast_spec_helper'
+require 'spec_helper'
 
 RSpec.describe Gitlab::Ci::Config::Normalizer do
   let(:job_name) { :rspec }
-  let(:job_config) { { script: 'rspec', parallel: parallel_config, name: 'rspec', variables: variables_config } }
+  let(:job_config) { { script: 'rspec', parallel: parallel_config, name: 'rspec', job_variables: variables_config } }
   let(:config) { { job_name => job_config } }
 
   describe '.normalize_jobs' do
@@ -103,6 +103,34 @@ RSpec.describe Gitlab::Ci::Config::Normalizer do
       end
     end
 
+    shared_examples 'needs:parallel:matrix' do
+      let(:expanded_needs_parallel_job_attributes) do
+        expanded_needs_parallel_job_names.map do |job_name|
+          { name: job_name }
+        end
+      end
+
+      context 'when job has needs:parallel:matrix on parallelized jobs' do
+        let(:config) do
+          {
+            job_name => job_config,
+            other_job: {
+              script: 'echo 1',
+              needs: {
+                job: [
+                  { name: job_name.to_s, parallel: needs_parallel_config }
+                ]
+              }
+            }
+          }
+        end
+
+        it 'parallelizes and only keeps needs specified by needs:parallel:matrix' do
+          expect(subject.dig(:other_job, :needs, :job)).to eq(expanded_needs_parallel_job_attributes)
+        end
+      end
+    end
+
     context 'with parallel config as integer' do
       let(:variables_config) { {} }
       let(:parallel_config) { 5 }
@@ -167,7 +195,7 @@ RSpec.describe Gitlab::Ci::Config::Normalizer do
       it_behaves_like 'parallel needs'
     end
 
-    context 'with parallel matrix config' do
+    context 'with a simple parallel matrix config' do
       let(:variables_config) do
         {
           USER_VARIABLE: 'user value'
@@ -192,6 +220,19 @@ RSpec.describe Gitlab::Ci::Config::Normalizer do
         ]
       end
 
+      let(:needs_parallel_config) do
+        {
+          matrix: [
+            {
+              VAR_1: ['A'],
+              VAR_2: ['C']
+            }
+          ]
+        }
+      end
+
+      let(:expanded_needs_parallel_job_names) { ['rspec: [A, C]'] }
+
       it 'does not have original job' do
         is_expected.not_to include(job_name)
       end
@@ -202,21 +243,21 @@ RSpec.describe Gitlab::Ci::Config::Normalizer do
 
       it 'sets job variables', :aggregate_failures do
         expect(subject.values[0]).to match(
-          a_hash_including(variables: { VAR_1: 'A', VAR_2: 'B', USER_VARIABLE: 'user value' })
+          a_hash_including(job_variables: { VAR_1: 'A', VAR_2: 'B', USER_VARIABLE: 'user value' })
         )
 
         expect(subject.values[1]).to match(
-          a_hash_including(variables: { VAR_1: 'A', VAR_2: 'C', USER_VARIABLE: 'user value' })
+          a_hash_including(job_variables: { VAR_1: 'A', VAR_2: 'C', USER_VARIABLE: 'user value' })
         )
       end
 
       it 'parallelizes jobs with original config' do
         configs = subject.values.map do |config|
-          config.except(:name, :instance, :variables)
+          config.except(:name, :instance, :job_variables)
         end
 
         original_config = config[job_name]
-          .except(:name, :variables)
+          .except(:name, :job_variables)
           .deep_merge(parallel: { total: 2 })
 
         expect(configs).to all(match(a_hash_including(original_config)))
@@ -228,11 +269,71 @@ RSpec.describe Gitlab::Ci::Config::Normalizer do
 
       it_behaves_like 'parallel dependencies'
       it_behaves_like 'parallel needs'
+      it_behaves_like 'needs:parallel:matrix'
+    end
+
+    context 'with a complex parallel matrix config' do
+      let(:variables_config) { {} }
+      let(:parallel_config) do
+        {
+          matrix: [
+            {
+              PLATFORM: ['centos'],
+              STACK: %w[ruby python java],
+              DB: %w[postgresql mysql]
+            },
+            {
+              PLATFORM: ['ubuntu'],
+              PROVIDER: %w[aws gcp]
+            }
+          ]
+        }
+      end
+
+      let(:needs_parallel_config) do
+        {
+          matrix: [
+            {
+              PLATFORM: ['centos'],
+              STACK: %w[ruby python],
+              DB: ['postgresql']
+            },
+            {
+              PLATFORM: ['ubuntu'],
+              PROVIDER: ['aws']
+            }
+          ]
+        }
+      end
+
+      let(:expanded_needs_parallel_job_names) do
+        [
+          'rspec: [centos, ruby, postgresql]',
+          'rspec: [centos, python, postgresql]',
+          'rspec: [ubuntu, aws]'
+        ]
+      end
+
+      let(:expanded_job_names) do
+        [
+          'rspec: [centos, ruby, postgresql]',
+          'rspec: [centos, ruby, mysql]',
+          'rspec: [centos, python, postgresql]',
+          'rspec: [centos, python, mysql]',
+          'rspec: [centos, java, postgresql]',
+          'rspec: [centos, java, mysql]',
+          'rspec: [ubuntu, aws]',
+          'rspec: [ubuntu, gcp]'
+        ]
+      end
+
+      it_behaves_like 'parallel needs'
+      it_behaves_like 'needs:parallel:matrix'
     end
 
     context 'when parallel config does not matches a factory' do
       let(:variables_config) { {} }
-      let(:parallel_config) { }
+      let(:parallel_config) {}
 
       it 'does not alter the job config' do
         is_expected.to match(config)

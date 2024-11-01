@@ -8,8 +8,6 @@ module Gitlab
 
         data_consistency :always
 
-        sidekiq_options retry: 3
-        include GithubImport::Queue
         include StageMethods
 
         # These importers are fast enough that we can just run them in the same
@@ -27,8 +25,6 @@ module Gitlab
             info(project.id, message: "starting importer", importer: klass.name)
             klass.new(project, client).execute
           end
-
-          project.import_state.refresh_jid_expiration
 
           ImportPullRequestsWorker.perform_async(project.id)
         end

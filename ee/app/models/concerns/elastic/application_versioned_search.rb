@@ -1,9 +1,10 @@
 # frozen_string_literal: true
+
 module Elastic
   module ApplicationVersionedSearch
     extend ActiveSupport::Concern
 
-    FORWARDABLE_INSTANCE_METHODS = [:es_id, :es_parent].freeze
+    FORWARDABLE_INSTANCE_METHODS = [:es_id, :es_parent, :namespace_ancestry].freeze
     FORWARDABLE_CLASS_METHODS = [:elastic_search, :es_import, :es_type, :index_name, :document_type, :mapping, :mappings, :settings, :import].freeze
 
     # rubocop:disable Gitlab/ModuleWithInstanceVariables
@@ -17,20 +18,20 @@ module Elastic
     # rubocop:enable Gitlab/ModuleWithInstanceVariables
 
     # Should be overridden in the models where some records should be skipped
-    def searchable?
-      self.use_elasticsearch?
-    end
-
     def use_elasticsearch?
       self.project&.use_elasticsearch?
     end
 
     def maintaining_elasticsearch?
-      Gitlab::CurrentSettings.elasticsearch_indexing? && self.searchable?
+      Gitlab::CurrentSettings.elasticsearch_indexing? && self.use_elasticsearch?
     end
 
     def es_type
       self.class.es_type
+    end
+
+    def elastic_reference
+      ::Search::Elastic::Reference.ref(self)
     end
 
     included do
@@ -57,7 +58,7 @@ module Elastic
     end
 
     def maintain_elasticsearch_update(updated_attributes: previous_changes.keys)
-      updated_attributes = updated_attributes.map(&:to_s) # Allow caller to provide symbols but keep consistent to using strings
+      updated_attributes = updated_attributes.map(&:to_sym)
       ::Elastic::ProcessBookkeepingService.track!(self)
 
       associations_to_update = associations_needing_elasticsearch_update(updated_attributes)
@@ -77,7 +78,10 @@ module Elastic
         association_name = dependant[:association_name]
         on_change = dependant[:on_change]
 
-        next nil unless updated_attributes.include?(on_change.to_s)
+        next if updated_attributes.exclude?(on_change)
+
+        next if dependant[:depends_on_finished_migration].present? &&
+          !::Elastic::DataMigrationService.migration_has_finished?(dependant[:depends_on_finished_migration])
 
         association_name.to_s
       end.compact.uniq
@@ -101,9 +105,9 @@ module Elastic
       # project.issues in the index when project.visibility_level is changed
       # then you can declare that as:
       #
-      # elastic_index_dependant_association :issues, on_change: :visibility_level
+      # elastic_index_dependant_association :issues, on_change: :visibility_level, depends_on_finished_migration: :test_migration
       #
-      def elastic_index_dependant_association(association_name, on_change:)
+      def elastic_index_dependant_association(association_name, on_change:, depends_on_finished_migration: nil)
         # This class is used for non ActiveRecord models but this method is not
         # applicable for that so we raise.
         raise "elastic_index_dependant_association is not applicable as this class is not an ActiveRecord model." unless self < ActiveRecord::Base
@@ -112,7 +116,9 @@ module Elastic
         # Sidekiq to avoid errors occuring when the job is picked up.
         raise "Invalid association to index. \"#{association_name}\" is either not a collection or not an association. Hint: You must declare the has_many before declaring elastic_index_dependant_association." unless reflect_on_association(association_name)&.collection?
 
-        elastic_index_dependants << { association_name: association_name, on_change: on_change }
+        Array.wrap(on_change).each do |change|
+          elastic_index_dependants << { association_name: association_name, on_change: change, depends_on_finished_migration: depends_on_finished_migration }.compact
+        end
       end
 
       def elastic_index_dependants

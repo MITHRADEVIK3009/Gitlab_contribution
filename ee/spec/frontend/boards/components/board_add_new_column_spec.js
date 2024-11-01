@@ -1,99 +1,119 @@
-import { GlAvatarLabeled, GlDropdown, GlFormRadio, GlFormRadioGroup } from '@gitlab/ui';
-import { shallowMount } from '@vue/test-utils';
+import { GlAvatarLabeled, GlFormRadio, GlFormRadioGroup, GlCollapsibleListbox } from '@gitlab/ui';
 import Vue, { nextTick } from 'vue';
-import Vuex from 'vuex';
+import VueApollo from 'vue-apollo';
+import createMockApollo from 'helpers/mock_apollo_helper';
+import waitForPromises from 'helpers/wait_for_promises';
 import BoardAddNewColumn, { listTypeInfo } from 'ee/boards/components/board_add_new_column.vue';
-import { extendedWrapper } from 'helpers/vue_test_utils_helper';
+import projectBoardMilestonesQuery from '~/boards/graphql/project_board_milestones.query.graphql';
+import searchIterationQuery from 'ee/issues/list/queries/search_iterations.query.graphql';
+import createBoardListMutation from 'ee_else_ce/boards/graphql/board_list_create.mutation.graphql';
+import boardLabelsQuery from '~/boards/graphql/board_labels.query.graphql';
+import usersAutocompleteQuery from '~/graphql_shared/queries/users_autocomplete.query.graphql';
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import BoardAddNewColumnForm from '~/boards/components/board_add_new_column_form.vue';
+import IterationTitle from 'ee/iterations/components/iteration_title.vue';
 import { ListType } from '~/boards/constants';
-import defaultState from '~/boards/stores/state';
-import { mockAssignees, mockLists, mockIterations } from '../mock_data';
+import * as cacheUpdates from '~/boards/graphql/cache_updates';
+import { getIterationPeriod } from 'ee/iterations/utils';
+import { createBoardListResponse, labelsQueryResponse } from 'jest/boards/mock_data';
+import {
+  mockAssignees,
+  mockIterations,
+  assigneesQueryResponse,
+  milestonesQueryResponse,
+  iterationsQueryResponse,
+} from '../mock_data';
 
-const mockLabelList = mockLists[1];
-
-Vue.use(Vuex);
+Vue.use(VueApollo);
 
 describe('BoardAddNewColumn', () => {
   let wrapper;
-  let shouldUseGraphQL;
+  let mockApollo;
 
+  const createBoardListQueryHandler = jest.fn().mockResolvedValue(createBoardListResponse);
+  const labelsQueryHandler = jest.fn().mockResolvedValue(labelsQueryResponse);
+  const milestonesQueryHandler = jest.fn().mockResolvedValue(milestonesQueryResponse);
+  const assigneesQueryHandler = jest.fn().mockResolvedValue(assigneesQueryResponse);
+  const iterationQueryHandler = jest.fn().mockResolvedValue(iterationsQueryResponse);
+  const errorMessageMilestones = 'Failed to fetch milestones';
+  const milestonesQueryHandlerFailure = jest
+    .fn()
+    .mockRejectedValue(new Error(errorMessageMilestones));
+  const errorMessageAssignees = 'Failed to fetch assignees';
+  const assigneesQueryHandlerFailure = jest
+    .fn()
+    .mockRejectedValue(new Error(errorMessageAssignees));
+  const errorMessageIterations = 'Failed to fetch iterations';
+  const iterationsQueryHandlerFailure = jest
+    .fn()
+    .mockRejectedValue(new Error(errorMessageIterations));
+
+  const findDropdown = () => wrapper.findComponent(GlCollapsibleListbox);
   const selectItem = (id) => {
-    wrapper.findByTestId('selectItem').vm.$emit('change', id);
-  };
-
-  const createStore = ({ actions = {}, getters = {}, state = {} } = {}) => {
-    return new Vuex.Store({
-      state: {
-        ...defaultState,
-        ...state,
-      },
-      actions,
-      getters,
-    });
+    findDropdown().vm.$emit('select', id);
   };
 
   const mountComponent = ({
     selectedId,
-    labels = [],
-    assignees = [],
-    iterations = [],
-    getListByTypeId = jest.fn(),
-    actions = {},
+    provide = {},
+    labelsHandler = labelsQueryHandler,
+    milestonesHandler = milestonesQueryHandler,
+    assigneesHandler = assigneesQueryHandler,
+    iterationHandler = iterationQueryHandler,
   } = {}) => {
-    wrapper = extendedWrapper(
-      shallowMount(BoardAddNewColumn, {
-        stubs: {
-          BoardAddNewColumnForm,
-          GlFormRadio,
-          GlFormRadioGroup,
-        },
-        data() {
-          return {
-            selectedId,
-          };
-        },
-        store: createStore({
-          actions: {
-            fetchLabels: jest.fn(),
-            setAddColumnFormVisibility: jest.fn(),
-            ...actions,
-          },
-          getters: {
-            shouldUseGraphQL: () => shouldUseGraphQL,
-            getListByTypeId: () => getListByTypeId,
-            isEpicBoard: () => false,
-          },
-          state: {
-            labels,
-            labelsLoading: false,
-            assignees,
-            assigneesLoading: false,
-            iterations,
-            iterationsLoading: false,
-          },
-        }),
-        provide: {
-          scopedLabelsAvailable: true,
-          milestoneListsAvailable: true,
-          assigneeListsAvailable: true,
-          iterationListsAvailable: true,
-        },
-      }),
-    );
+    mockApollo = createMockApollo([
+      [boardLabelsQuery, labelsHandler],
+      [usersAutocompleteQuery, assigneesHandler],
+      [projectBoardMilestonesQuery, milestonesHandler],
+      [searchIterationQuery, iterationHandler],
+      [createBoardListMutation, createBoardListQueryHandler],
+    ]);
+
+    wrapper = shallowMountExtended(BoardAddNewColumn, {
+      apolloProvider: mockApollo,
+      propsData: {
+        listQueryVariables: {},
+        boardId: 'gid://gitlab/Board/1',
+        lists: {},
+      },
+      stubs: {
+        BoardAddNewColumnForm,
+        GlFormRadio,
+        GlFormRadioGroup,
+        IterationTitle,
+        GlCollapsibleListbox,
+      },
+      data() {
+        return {
+          selectedId,
+        };
+      },
+      provide: {
+        scopedLabelsAvailable: true,
+        milestoneListsAvailable: true,
+        assigneeListsAvailable: true,
+        iterationListsAvailable: true,
+        isEpicBoard: false,
+        issuableType: 'issue',
+        fullPath: 'gitlab-org/gitlab',
+        boardType: 'project',
+        ...provide,
+      },
+    });
 
     // trigger change event
     if (selectedId) {
       selectItem(selectedId);
     }
-  };
 
-  afterEach(() => {
-    wrapper.destroy();
-  });
+    // Necessary for cache update
+    mockApollo.clients.defaultClient.cache.writeQuery = jest.fn();
+  };
 
   const findForm = () => wrapper.findComponent(BoardAddNewColumnForm);
   const cancelButton = () => wrapper.findByTestId('cancelAddNewColumn');
   const submitButton = () => wrapper.findByTestId('addNewColumnButton');
+  const findIterationItemAt = (i) => wrapper.findAllByTestId('new-column-iteration-item').at(i);
   const listTypeSelect = (type) => {
     const radio = wrapper
       .findAllComponents(GlFormRadio)
@@ -102,139 +122,154 @@ describe('BoardAddNewColumn', () => {
     radio.element.value = type;
     radio.vm.$emit('change', type);
   };
+  const selectIteration = async () => {
+    listTypeSelect(ListType.iteration);
+
+    await nextTick();
+  };
+
+  const expectIterationWithTitle = () => {
+    expect(findIterationItemAt(1).text()).toContain(
+      getIterationPeriod(mockIterations[1], null, true),
+    );
+    expect(findIterationItemAt(1).text()).toContain(mockIterations[1].title);
+  };
+
+  const expectIterationWithoutTitle = () => {
+    expect(findIterationItemAt(0).text()).toContain(
+      getIterationPeriod(mockIterations[0], null, true),
+    );
+    expect(findIterationItemAt(0).findComponent(IterationTitle).exists()).toBe(false);
+  };
 
   beforeEach(() => {
-    shouldUseGraphQL = true;
+    cacheUpdates.setError = jest.fn();
   });
 
   it('clicking cancel hides the form', () => {
-    const setAddColumnFormVisibility = jest.fn();
-    mountComponent({
-      actions: {
-        setAddColumnFormVisibility,
-      },
-    });
+    mountComponent();
 
     cancelButton().vm.$emit('click');
 
-    expect(setAddColumnFormVisibility).toHaveBeenCalledWith(expect.anything(), false);
+    expect(wrapper.emitted('setAddColumnFormVisibility')).toEqual([[false]]);
+  });
+
+  it('renders GlCollapsibleListbox with search field', () => {
+    mountComponent();
+
+    expect(findDropdown().exists()).toBe(true);
+    expect(findDropdown().props('searchable')).toBe(true);
   });
 
   describe('Add list button', () => {
-    it('is disabled if no item is selected', () => {
+    it('is enabled if no item is selected', () => {
       mountComponent();
 
-      expect(submitButton().props('disabled')).toBe(true);
-    });
-
-    it('adds a new list on click', async () => {
-      const labelId = mockLabelList.label.id;
-      const highlightList = jest.fn();
-      const createList = jest.fn();
-
-      mountComponent({
-        labels: [mockLabelList.label],
-        selectedId: labelId,
-        actions: {
-          createList,
-          highlightList,
-        },
-      });
-
-      await nextTick();
-
-      submitButton().vm.$emit('click');
-
-      expect(highlightList).not.toHaveBeenCalled();
-      expect(createList).toHaveBeenCalledWith(expect.anything(), { labelId });
-    });
-
-    it('highlights existing list if trying to re-add', async () => {
-      const getListByTypeId = jest.fn().mockReturnValue(mockLabelList);
-      const highlightList = jest.fn();
-      const createList = jest.fn();
-
-      mountComponent({
-        labels: [mockLabelList.label],
-        selectedId: mockLabelList.label.id,
-        getListByTypeId,
-        actions: {
-          createList,
-          highlightList,
-        },
-      });
-
-      await nextTick();
-
-      submitButton().vm.$emit('click');
-
-      expect(highlightList).toHaveBeenCalledWith(expect.anything(), mockLabelList.id);
-      expect(createList).not.toHaveBeenCalled();
+      expect(submitButton().props('disabled')).toBe(false);
     });
   });
 
-  describe('assignee list', () => {
-    beforeEach(async () => {
-      mountComponent({
-        assignees: mockAssignees,
-        actions: {
-          fetchAssignees: jest.fn(),
-        },
+  describe('List types', () => {
+    describe('assignee list', () => {
+      beforeEach(async () => {
+        mountComponent();
+        listTypeSelect(ListType.assignee);
+
+        await nextTick();
       });
 
-      listTypeSelect(ListType.assignee);
-
-      await nextTick();
-    });
-
-    it('sets assignee placeholder text in form', async () => {
-      expect(findForm().props()).toMatchObject({
-        noneSelected: listTypeInfo.assignee.noneSelected,
-        searchLabel: BoardAddNewColumn.i18n.value,
-        searchPlaceholder: listTypeInfo.assignee.searchPlaceholder,
-      });
-    });
-
-    it('shows list of assignees', () => {
-      const userList = wrapper.findAllComponents(GlAvatarLabeled);
-
-      const [firstUser] = mockAssignees;
-
-      expect(userList).toHaveLength(mockAssignees.length);
-      expect(userList.at(0).props()).toMatchObject({
-        label: firstUser.name,
-        subLabel: `@${firstUser.username}`,
-      });
-    });
-  });
-
-  describe('iteration list', () => {
-    beforeEach(async () => {
-      mountComponent({
-        iterations: mockIterations,
-        actions: {
-          fetchIterations: jest.fn(),
-        },
+      it('sets assignee placeholder text in form', () => {
+        expect(findForm().props('searchLabel')).toBe(BoardAddNewColumn.i18n.value);
+        expect(findDropdown().props('searchPlaceholder')).toBe(
+          listTypeInfo.assignee.searchPlaceholder,
+        );
       });
 
-      listTypeSelect(ListType.iteration);
+      it('shows list of assignees', () => {
+        const userList = wrapper.findAllComponents(GlAvatarLabeled);
 
-      await nextTick();
-    });
+        const [firstUser] = mockAssignees;
 
-    it('sets iteration placeholder text in form', () => {
-      expect(findForm().props()).toMatchObject({
-        searchLabel: BoardAddNewColumn.i18n.value,
-        searchPlaceholder: listTypeInfo.iteration.searchPlaceholder,
+        expect(userList).toHaveLength(mockAssignees.length);
+        expect(userList.at(0).props()).toMatchObject({
+          label: firstUser.name,
+          subLabel: `@${firstUser.username}`,
+        });
       });
     });
 
-    it('shows list of iterations', () => {
-      const itemList = wrapper.findComponent(GlDropdown).findAllComponents(GlFormRadio);
+    describe('iteration list', () => {
+      beforeEach(async () => {
+        mountComponent();
+        await selectIteration();
+      });
 
-      expect(itemList).toHaveLength(mockIterations.length);
-      expect(itemList.at(0).attributes('value')).toBe(mockIterations[0].id);
-      expect(itemList.at(1).attributes('value')).toBe(mockIterations[1].id);
+      it('sets iteration placeholder text in form', () => {
+        expect(findForm().props('searchLabel')).toBe(BoardAddNewColumn.i18n.value);
+        expect(findDropdown().props('searchPlaceholder')).toBe(
+          listTypeInfo.iteration.searchPlaceholder,
+        );
+      });
+
+      it('shows list of iterations', () => {
+        const itemList = findDropdown().props('items');
+
+        expect(itemList).toHaveLength(mockIterations.length);
+        expectIterationWithoutTitle();
+        expectIterationWithTitle();
+      });
+    });
+
+    describe('when fetch milestones query fails', () => {
+      beforeEach(async () => {
+        mountComponent({
+          milestonesHandler: milestonesQueryHandlerFailure,
+        });
+        listTypeSelect(ListType.milestone);
+
+        await nextTick();
+      });
+
+      it('sets error', async () => {
+        findDropdown().vm.$emit('show');
+
+        await waitForPromises();
+        expect(cacheUpdates.setError).toHaveBeenCalled();
+      });
+    });
+
+    describe('when fetch assignees query fails', () => {
+      beforeEach(async () => {
+        mountComponent({
+          assigneesHandler: assigneesQueryHandlerFailure,
+        });
+        listTypeSelect(ListType.assignee);
+
+        await nextTick();
+      });
+
+      it('sets error', async () => {
+        findDropdown().vm.$emit('show');
+
+        await waitForPromises();
+        expect(cacheUpdates.setError).toHaveBeenCalled();
+      });
+    });
+
+    describe('when fetch iterations query fails', () => {
+      beforeEach(async () => {
+        mountComponent({
+          iterationHandler: iterationsQueryHandlerFailure,
+        });
+        await selectIteration();
+      });
+
+      it('sets error', async () => {
+        findDropdown().vm.$emit('show');
+
+        await waitForPromises();
+        expect(cacheUpdates.setError).toHaveBeenCalled();
+      });
     });
   });
 });

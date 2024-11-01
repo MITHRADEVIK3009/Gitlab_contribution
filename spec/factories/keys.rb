@@ -1,17 +1,67 @@
 # frozen_string_literal: true
 
-require_relative '../support/helpers/key_generator_helper'
-
 FactoryBot.define do
   factory :key do
-    title
-    key { Spec::Support::Helpers::KeyGeneratorHelper.new(1024).generate + ' dummy@gitlab.com' }
-
-    factory :key_without_comment do
-      key { Spec::Support::Helpers::KeyGeneratorHelper.new(1024).generate }
+    sequence(:title) { |n| "title #{n}" }
+    key do
+      # Larger keys take longer to generate, and since this factory gets called frequently,
+      # let's only create the smallest one we need.
+      SSHData::PrivateKey::RSA.generate(
+        ::Gitlab::SSHPublicKey.supported_sizes(:rsa).min, unsafe_allow_small_key: true
+      ).public_key.openssh(comment: 'dummy@gitlab.com')
+    end
+    trait :expired do
+      to_create { |key| key.save!(validate: false) }
+      expires_at { 2.days.ago }
     end
 
-    factory :deploy_key, class: 'DeployKey'
+    trait :expired_today do
+      to_create { |key| key.save!(validate: false) }
+      expires_at { Date.current.beginning_of_day + 3.hours }
+    end
+
+    trait :without_md5_fingerprint do
+      after(:create) do |key|
+        key.update_column(:fingerprint, nil)
+      end
+    end
+
+    factory :key_without_comment do
+      key { SSHData::PrivateKey::RSA.generate(3072, unsafe_allow_small_key: true).public_key.openssh }
+    end
+
+    factory :deploy_key, class: 'DeployKey' do
+      transient do
+        # rubocop:disable Lint/EmptyBlock -- block is required by factorybot
+        readonly_access_to {}
+        write_access_to {}
+        # rubocop:enable Lint/EmptyBlock
+      end
+
+      after(:build) { Gitlab::ExclusiveLease.set_skip_transaction_check_flag(true) }
+
+      after(:create) do |deploy_key, evaluator|
+        Gitlab::ExclusiveLease.set_skip_transaction_check_flag(nil)
+        Array.wrap(evaluator.readonly_access_to).each do |project|
+          create(:deploy_keys_project, :readonly_access, deploy_key: deploy_key, project: project)
+        end
+        Array.wrap(evaluator.write_access_to).each do |project|
+          create(:deploy_keys_project, :write_access, deploy_key: deploy_key, project: project)
+        end
+      end
+
+      trait :owned do
+        user
+      end
+
+      trait :private do
+        public { false }
+      end
+
+      trait :public do
+        public { true }
+      end
+    end
 
     factory :group_deploy_key, class: 'GroupDeployKey' do
       user
@@ -21,7 +71,16 @@ FactoryBot.define do
       user
     end
 
+    factory :personal_key_4096 do
+      user
+
+      key { SSHData::PrivateKey::RSA.generate(4096, unsafe_allow_small_key: true).public_key.openssh(comment: 'dummy@gitlab.com') }
+    end
+
     factory :another_key do
+      after(:build) { Gitlab::ExclusiveLease.set_skip_transaction_check_flag(true) }
+      after(:create) { Gitlab::ExclusiveLease.set_skip_transaction_check_flag(nil) }
+
       factory :another_deploy_key, class: 'DeployKey'
     end
 
@@ -37,7 +96,10 @@ FactoryBot.define do
         KEY
       end
 
-      factory :rsa_deploy_key_2048, class: 'DeployKey'
+      factory :rsa_deploy_key_2048, class: 'DeployKey' do
+        after(:build) { Gitlab::ExclusiveLease.set_skip_transaction_check_flag(true) }
+        after(:create) { Gitlab::ExclusiveLease.set_skip_transaction_check_flag(nil) }
+      end
     end
 
     factory :rsa_key_4096 do
@@ -75,6 +137,11 @@ FactoryBot.define do
           ZpUqrXdTr9qwZEOaC75T74AJ7KBl9VvO3vPLZuJrt38R2OZG/4SlNEUA6bb5TWQLtdor/
           qpPN5jAskkAUzOh5L/M+dmq2jNn03U9xwORCYPZj+fFM9bL99/0knsV0ypZDZyWH dummy@gitlab.com
         KEY
+      end
+
+      factory :rsa_deploy_key_5120, class: 'DeployKey' do
+        after(:build) { Gitlab::ExclusiveLease.set_skip_transaction_check_flag(true) }
+        after(:create) { Gitlab::ExclusiveLease.set_skip_transaction_check_flag(nil) }
       end
     end
 
@@ -145,6 +212,25 @@ FactoryBot.define do
         <<~KEY.delete("\n")
           ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIETnVTgzqC1gatgSlC4zH6aYt2CAQzgJ
           OhDRvf59ohL6 dummy@gitlab.com
+        KEY
+      end
+    end
+
+    factory :ecdsa_sk_key_256 do
+      key do
+        <<~KEY.delete("\n")
+          sk-ecdsa-sha2-nistp256@openssh.com AAAAInNrLWVjZHNhLXNoYTItbmlzdHAyN
+          TZAb3BlbnNzaC5jb20AAAAIbmlzdHAyNTYAAABBBDZ+f5tSRhlB7EN39f93SscTN5PUv
+          bD3UQsNrlE1ZdbwPMMRul2zlPiUvwAvnJitW0jlD/vwZOW2YN+q+iZ5c0MAAAAEc3NoOg== dummy@gitlab.com
+        KEY
+      end
+    end
+
+    factory :ed25519_sk_key_256 do
+      key do
+        <<~KEY.delete("\n")
+          sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tA
+          AAAIEX/dQ0v4127bEo8eeG1EV0ApO2lWbSnN6RWusn/NjqIAAAABHNzaDo= dummy@gitlab.com
         KEY
       end
     end

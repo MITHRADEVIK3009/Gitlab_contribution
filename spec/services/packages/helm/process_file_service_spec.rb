@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 require 'spec_helper'
 
-RSpec.describe Packages::Helm::ProcessFileService do
-  let(:package) { create(:helm_package, without_package_files: true, status: 'processing')}
+RSpec.describe Packages::Helm::ProcessFileService, feature_category: :package_registry do
+  let(:package) { create(:helm_package, without_package_files: true, status: 'processing') }
   let!(:package_file) { create(:helm_package_file, without_loaded_metadatum: true, package: package) }
   let(:channel) { 'stable' }
   let(:service) { described_class.new(channel, package_file) }
@@ -52,6 +52,19 @@ RSpec.describe Packages::Helm::ProcessFileService do
 
         expect(package_file.helm_file_metadatum.channel).to eq(channel)
         expect(package_file.helm_file_metadatum.metadata).to eq(expected)
+      end
+
+      context 'marked as pending_destruction' do
+        before do
+          existing_package.pending_destruction!
+        end
+
+        it 'reuses the processing package' do
+          expect { execute }
+            .to not_change { Packages::Package.count }
+            .and not_change { Packages::PackageFile.count }
+            .and change { Packages::Helm::FileMetadatum.count }.by(1)
+        end
       end
     end
 

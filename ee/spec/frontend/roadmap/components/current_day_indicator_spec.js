@@ -1,175 +1,144 @@
+import Vue from 'vue';
+import VueApollo from 'vue-apollo';
+
 import { shallowMount } from '@vue/test-utils';
+import { useFakeDate } from 'helpers/fake_date';
+import createMockApollo from 'helpers/mock_apollo_helper';
 
 import CurrentDayIndicator from 'ee/roadmap/components/current_day_indicator.vue';
-import { PRESET_TYPES } from 'ee/roadmap/constants';
-import {
-  getTimeframeForQuartersView,
-  getTimeframeForMonthsView,
-  getTimeframeForWeeksView,
-} from 'ee/roadmap/utils/roadmap_utils';
+import { DATE_RANGES, PRESET_TYPES } from 'ee/roadmap/constants';
+import { getTimeframeForRangeType } from 'ee/roadmap/utils/roadmap_utils';
 
 import { mockTimeframeInitialDate } from 'ee_jest/roadmap/mock_data';
+import { setLocalSettingsInCache } from '../local_cache_helpers';
 
-const mockTimeframeQuarters = getTimeframeForQuartersView(mockTimeframeInitialDate);
-const mockTimeframeMonths = getTimeframeForMonthsView(mockTimeframeInitialDate);
-const mockTimeframeWeeks = getTimeframeForWeeksView(mockTimeframeInitialDate);
+Vue.use(VueApollo);
 
-const createComponent = () =>
-  shallowMount(CurrentDayIndicator, {
-    propsData: {
-      presetType: PRESET_TYPES.MONTHS,
-      timeframeItem: mockTimeframeMonths[0],
-    },
-  });
+const mockTimeframeQuarters = getTimeframeForRangeType({
+  timeframeRangeType: DATE_RANGES.THREE_YEARS,
+  presetType: PRESET_TYPES.QUARTERS,
+  initialDate: mockTimeframeInitialDate,
+});
+const mockTimeframeMonths = getTimeframeForRangeType({
+  timeframeRangeType: DATE_RANGES.CURRENT_YEAR,
+  presetType: PRESET_TYPES.MONTHS,
+  initialDate: mockTimeframeInitialDate,
+});
+const mockTimeframeWeeks = getTimeframeForRangeType({
+  timeframeRangeType: DATE_RANGES.CURRENT_QUARTER,
+  presetType: PRESET_TYPES.WEEKS,
+  initialDate: mockTimeframeInitialDate,
+});
 
 describe('CurrentDayIndicator', () => {
   let wrapper;
 
-  beforeEach(() => {
-    wrapper = createComponent();
-  });
+  const createComponent = ({
+    presetType = PRESET_TYPES.MONTHS,
+    timeframeItem = mockTimeframeMonths[0],
+  } = {}) => {
+    const apolloProvider = createMockApollo();
+    setLocalSettingsInCache(apolloProvider, { presetType });
 
-  afterEach(() => {
-    wrapper.destroy();
-  });
-
-  describe('data', () => {
-    it('initializes currentDate and indicatorStyles props with default values', () => {
-      const currentDate = new Date();
-
-      expect(wrapper.vm.currentDate.getDate()).toBe(currentDate.getDate());
-      expect(wrapper.vm.currentDate.getMonth()).toBe(currentDate.getMonth());
-      expect(wrapper.vm.currentDate.getFullYear()).toBe(currentDate.getFullYear());
-      expect(wrapper.vm.indicatorStyles).toBeDefined();
+    wrapper = shallowMount(CurrentDayIndicator, {
+      propsData: {
+        timeframeItem,
+      },
+      apolloProvider,
     });
+  };
+
+  const findCurrentDayIndicator = () => wrapper.find('span');
+  const findCurrentDayIndicatorStyle = () =>
+    findCurrentDayIndicator().element.getAttribute('style');
+
+  useFakeDate(mockTimeframeMonths[0]);
+
+  it('renders span element containing class `current-day-indicator`', () => {
+    createComponent();
+
+    expect(findCurrentDayIndicator().exists()).toBe(true);
+    expect(findCurrentDayIndicator().classes('current-day-indicator')).toBe(true);
   });
 
-  describe('computed', () => {
-    describe('hasToday', () => {
-      it('returns true when presetType is QUARTERS and currentDate is within current quarter', () => {
-        wrapper.setData({
-          currentDate: mockTimeframeQuarters[0].range[1],
-        });
+  describe('when presetType is QUARTERS and currentDate is within current quarter', () => {
+    useFakeDate(mockTimeframeQuarters[0].range[1]);
 
-        wrapper.setProps({
-          presetType: PRESET_TYPES.QUARTERS,
-          timeframeItem: mockTimeframeQuarters[0],
-        });
-
-        return wrapper.vm.$nextTick(() => {
-          expect(wrapper.vm.hasToday).toBe(true);
-        });
-      });
-
-      it('returns true when presetType is MONTHS and currentDate is within current month', () => {
-        wrapper.setData({
-          currentDate: new Date(2020, 0, 15),
-        });
-
-        wrapper.setProps({
-          presetType: PRESET_TYPES.MONTHS,
-          timeframeItem: new Date(2020, 0, 1),
-        });
-
-        return wrapper.vm.$nextTick(() => {
-          expect(wrapper.vm.hasToday).toBe(true);
-        });
-      });
-
-      it('returns true when presetType is WEEKS and currentDate is within current week', () => {
-        wrapper.setData({
-          currentDate: mockTimeframeWeeks[0],
-        });
-
-        wrapper.setProps({
-          presetType: PRESET_TYPES.WEEKS,
-          timeframeItem: mockTimeframeWeeks[0],
-        });
-
-        return wrapper.vm.$nextTick(() => {
-          expect(wrapper.vm.hasToday).toBe(true);
-        });
-      });
-    });
-  });
-
-  describe('methods', () => {
-    describe('getIndicatorStyles', () => {
-      it('returns object containing `left` with value `34%` when presetType is QUARTERS', () => {
-        wrapper.setData({
-          currentDate: mockTimeframeQuarters[0].range[1],
-        });
-
-        wrapper.setProps({
-          presetType: PRESET_TYPES.QUARTERS,
-          timeframeItem: mockTimeframeQuarters[0],
-        });
-
-        return wrapper.vm.$nextTick(() => {
-          expect(wrapper.vm.getIndicatorStyles()).toEqual(
-            expect.objectContaining({
-              left: '34%',
-            }),
-          );
-        });
-      });
-
-      it('returns object containing `left` with value `48%` when presetType is MONTHS', () => {
-        wrapper.setData({
-          currentDate: new Date(2020, 0, 15),
-        });
-
-        wrapper.setProps({
-          presetType: PRESET_TYPES.MONTHS,
-          timeframeItem: new Date(2020, 0, 1),
-        });
-
-        return wrapper.vm.$nextTick(() => {
-          expect(wrapper.vm.getIndicatorStyles()).toEqual(
-            expect.objectContaining({
-              left: '48%',
-            }),
-          );
-        });
-      });
-
-      it('returns object containing `left` with value `7%` when presetType is WEEKS', () => {
-        wrapper.setData({
-          currentDate: mockTimeframeWeeks[0],
-        });
-
-        wrapper.setProps({
-          presetType: PRESET_TYPES.WEEKS,
-          timeframeItem: mockTimeframeWeeks[0],
-        });
-
-        return wrapper.vm.$nextTick(() => {
-          expect(wrapper.vm.getIndicatorStyles()).toEqual(
-            expect.objectContaining({
-              left: '7%',
-            }),
-          );
-        });
-      });
-    });
-  });
-
-  describe('template', () => {
     beforeEach(() => {
-      wrapper = createComponent();
-      wrapper.setData({
-        currentDate: mockTimeframeMonths[0],
+      createComponent({
+        presetType: PRESET_TYPES.QUARTERS,
+        timeframeItem: mockTimeframeQuarters[0],
       });
-
-      return wrapper.vm.$nextTick();
     });
 
-    it('renders span element containing class `current-day-indicator`', () => {
-      expect(wrapper.classes('current-day-indicator')).toBe(true);
+    it('shows current day indicator', () => {
+      expect(findCurrentDayIndicator().exists()).toBe(true);
     });
 
-    it('renders span element with style attribute containing `left: 3%;`', () => {
-      expect(wrapper.attributes('style')).toBe('left: 3%;');
+    it('sets indicatorStyles containing `left` with value `34%`', () => {
+      expect(findCurrentDayIndicatorStyle()).toBe('left: 34%;');
     });
+  });
+
+  describe('when presetType is MONTHS and currentDate is within current month', () => {
+    useFakeDate(new Date(2020, 0, 15));
+
+    beforeEach(() => {
+      createComponent({
+        presetType: PRESET_TYPES.MONTHS,
+        timeframeItem: new Date(2020, 0, 1),
+      });
+    });
+
+    it('shows current day indicator', () => {
+      expect(findCurrentDayIndicator().exists()).toBe(true);
+    });
+
+    it('sets indicatorStyles containing `left` with value `48%`', () => {
+      expect(findCurrentDayIndicatorStyle()).toBe('left: 48%;');
+    });
+  });
+
+  describe('when presetType is WEEKS and currentDate is within current week', () => {
+    useFakeDate(mockTimeframeWeeks[0]);
+
+    beforeEach(() => {
+      createComponent({
+        presetType: PRESET_TYPES.WEEKS,
+        timeframeItem: mockTimeframeWeeks[0],
+      });
+    });
+
+    it('shows current day indicator', () => {
+      expect(findCurrentDayIndicator().exists()).toBe(true);
+    });
+
+    it('sets indicatorStyles containing `left` with value `7%`', () => {
+      expect(findCurrentDayIndicatorStyle()).toBe('left: 7%;');
+    });
+
+    describe.each`
+      firstDayName  | firstDayOfWeek | timeframeItem           | expectedLeftOffset
+      ${'Saturday'} | ${6}           | ${new Date(2023, 4, 6)} | ${'left: 93%;'}
+      ${'Sunday'}   | ${0}           | ${new Date(2023, 4, 7)} | ${'left: 7%;'}
+      ${'Monday'}   | ${1}           | ${new Date(2023, 4, 8)} | ${'left: 21%;'}
+    `(
+      'with first day of week set to $firstDayName',
+      ({ firstDayOfWeek, timeframeItem, expectedLeftOffset }) => {
+        useFakeDate(timeframeItem);
+        window.gon.first_day_of_week = firstDayOfWeek;
+
+        beforeEach(() => {
+          createComponent({
+            presetType: PRESET_TYPES.WEEKS,
+            timeframeItem,
+          });
+        });
+
+        it(`sets indicator style correctly`, () => {
+          expect(findCurrentDayIndicatorStyle()).toBe(expectedLeftOffset);
+        });
+      },
+    );
   });
 });

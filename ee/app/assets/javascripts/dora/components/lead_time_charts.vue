@@ -1,27 +1,33 @@
 <script>
 import * as DoraApi from 'ee/api/dora_api';
-import createFlash from '~/flash';
-import { humanizeTimeInterval } from '~/lib/utils/datetime_utility';
-import { s__ } from '~/locale';
+import { createAlert } from '~/alert';
+import { s__, sprintf } from '~/locale';
 import CiCdAnalyticsCharts from '~/vue_shared/components/ci_cd_analytics/ci_cd_analytics_charts.vue';
+import { buildNullSeries } from '../../analytics/shared/utils';
+import ChartTooltipText from '../../analytics/shared/components/chart_tooltip_text.vue';
 import DoraChartHeader from './dora_chart_header.vue';
 import {
   allChartDefinitions,
   areaChartOptions,
+  averageSeriesOptions,
+  medianSeriesTitle,
   chartDescriptionText,
   chartDocumentationHref,
   LAST_WEEK,
   LAST_MONTH,
   LAST_90_DAYS,
+  LAST_180_DAYS,
   CHART_TITLE,
+  NO_DATA_MESSAGE,
 } from './static_data/lead_time';
-import { buildNullSeriesForLeadTimeChart, apiDataToChartSeries } from './util';
+import { apiDataToChartSeries, seriesToMedianSeries, extractTimeSeriesTooltip } from './util';
 
 export default {
   name: 'LeadTimeCharts',
   components: {
     CiCdAnalyticsCharts,
     DoraChartHeader,
+    ChartTooltipText,
   },
   inject: {
     projectPath: {
@@ -33,12 +39,19 @@ export default {
       default: '',
     },
   },
+  chartInDays: {
+    [LAST_WEEK]: 7,
+    [LAST_MONTH]: 30,
+    [LAST_90_DAYS]: 90,
+    [LAST_180_DAYS]: 180,
+  },
   data() {
     return {
       chartData: {
         [LAST_WEEK]: [],
         [LAST_MONTH]: [],
         [LAST_90_DAYS]: [],
+        [LAST_180_DAYS]: [],
       },
       tooltipTitle: null,
       tooltipValue: null,
@@ -71,9 +84,22 @@ export default {
               requestParams,
             );
 
-        this.chartData[id] = buildNullSeriesForLeadTimeChart(
-          apiDataToChartSeries(apiData, startDate, endDate, CHART_TITLE, null),
-        );
+        const seriesData = apiDataToChartSeries(apiData, startDate, endDate, CHART_TITLE, null);
+        const nullSeries = buildNullSeries({
+          seriesData,
+          nullSeriesTitle: this.$options.i18n.noMergeRequestsDeployed,
+        });
+
+        const { data } = seriesData[0];
+        const medianSeries = {
+          ...averageSeriesOptions,
+          ...seriesToMedianSeries(
+            data,
+            sprintf(medianSeriesTitle, { days: this.$options.chartInDays[id] }),
+          ),
+        };
+
+        this.chartData[id] = [nullSeries[1], medianSeries, nullSeries[0]];
       }),
     );
 
@@ -82,8 +108,8 @@ export default {
     if (requestErrors.length) {
       const allErrorMessages = requestErrors.join('\n');
 
-      createFlash({
-        message: this.$options.i18n.flashMessage,
+      createAlert({
+        message: this.$options.i18n.alertMessage,
         error: new Error(`Something went wrong while getting lead time data:\n${allErrorMessages}`),
         captureError: true,
       });
@@ -91,14 +117,13 @@ export default {
   },
   methods: {
     formatTooltipText(params) {
-      this.tooltipTitle = params.value;
-      const seconds = params.seriesData[1].data[1];
-
-      this.tooltipValue = seconds != null ? humanizeTimeInterval(seconds) : null;
+      const { tooltipTitle, tooltipValue } = extractTimeSeriesTooltip(params, this.medianLeadTime);
+      this.tooltipTitle = tooltipTitle;
+      this.tooltipValue = tooltipValue;
     },
     /**
      * Validates that exactly one of [this.projectPath, this.groupPath] has been
-     * provided to this component. If not, a flash message is shown and an error
+     * provided to this component. If not, an alert message is shown and an error
      * is logged with Sentry. This is mainly intended to be a development aid.
 
      * @returns {Boolean} Whether or not the paths are valid
@@ -115,8 +140,8 @@ export default {
       }
 
       if (errorMessage) {
-        createFlash({
-          message: this.$options.i18n.flashMessage,
+        createAlert({
+          message: this.$options.i18n.alertMessage,
           error: new Error(`Error while rendering lead time charts: ${errorMessage}`),
           captureError: true,
         });
@@ -131,10 +156,10 @@ export default {
   chartDescriptionText,
   chartDocumentationHref,
   i18n: {
-    flashMessage: s__('DORA4Metrics|Something went wrong while getting lead time data.'),
-    chartHeaderText: s__('DORA4Metrics|Lead time'),
-    medianLeadTime: s__('DORA4Metrics|Median lead time'),
-    noMergeRequestsDeployed: s__('DORA4Metrics|No merge requests were deployed during this period'),
+    alertMessage: s__('DORA4Metrics|Something went wrong while getting lead time data.'),
+    chartHeaderText: CHART_TITLE,
+    medianLeadTime: CHART_TITLE,
+    noMergeRequestsDeployed: NO_DATA_MESSAGE,
   },
 };
 </script>
@@ -145,25 +170,17 @@ export default {
       :chart-description-text="$options.chartDescriptionText"
       :chart-documentation-href="$options.chartDocumentationHref"
     />
-
-    <!-- Using renderer="canvas" here, otherwise the area chart coloring doesn't work if the
-         first value in the series is `null`. This appears to have been fixed in ECharts v5,
-         so once we upgrade, we can go back to using the default renderer (SVG). -->
     <ci-cd-analytics-charts
       :charts="charts"
       :chart-options="$options.areaChartOptions"
       :format-tooltip-text="formatTooltipText"
-      renderer="canvas"
     >
       <template #tooltip-title> {{ tooltipTitle }} </template>
       <template #tooltip-content>
-        <template v-if="tooltipValue === null">
-          {{ $options.i18n.noMergeRequestsDeployed }}
-        </template>
-        <div v-else class="gl-display-flex gl-align-items-flex-end">
-          <div class="gl-mr-5">{{ $options.i18n.medianLeadTime }}</div>
-          <div class="gl-font-weight-bold" data-testid="tooltip-value">{{ tooltipValue }}</div>
-        </div>
+        <chart-tooltip-text
+          :empty-value-text="$options.i18n.noMergeRequestsDeployed"
+          :tooltip-value="tooltipValue"
+        />
       </template>
     </ci-cd-analytics-charts>
   </div>

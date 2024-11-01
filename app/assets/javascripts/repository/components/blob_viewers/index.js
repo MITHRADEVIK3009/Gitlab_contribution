@@ -1,27 +1,26 @@
-export const loadViewer = (type) => {
-  switch (type) {
-    case 'empty':
-      return () => import(/* webpackChunkName: 'blob_empty_viewer' */ './empty_viewer.vue');
-    case 'text':
-      return () => import(/* webpackChunkName: 'blob_text_viewer' */ './text_viewer.vue');
-    case 'download':
-      return () => import(/* webpackChunkName: 'blob_download_viewer' */ './download_viewer.vue');
-    default:
-      return null;
-  }
+export const viewers = {
+  csv: () => import('./csv_viewer.vue'),
+  download: () => import('jh_else_ce/repository/components/blob_viewers/download_viewer.vue'),
+  image: () => import('./image_viewer.vue'),
+  video: () => import('./video_viewer.vue'),
+  empty: () => import('./empty_viewer.vue'),
+  text: () => import('~/vue_shared/components/source_viewer/source_viewer.vue'),
+  pdf: () => import('jh_else_ce/repository/components/blob_viewers/pdf_viewer.vue'),
+  lfs: () => import('jh_else_ce/repository/components/blob_viewers/lfs_viewer.vue'),
+  audio: () => import('./audio_viewer.vue'),
+  svg: () => import('./image_viewer.vue'),
+  sketch: () => import('./sketch_viewer.vue'),
+  notebook: () => import('./notebook_viewer.vue'),
+  openapi: () => import('./openapi_viewer.vue'),
+  geo_json: () => import('./geo_json/geo_json_viewer.vue'),
 };
 
-export const viewerProps = (type, blob) => {
-  return {
-    text: {
-      content: blob.rawTextBlob,
-      fileName: blob.name,
-      readOnly: true,
-    },
-    download: {
-      fileName: blob.name,
-      filePath: blob.rawPath,
-      fileSize: blob.rawSize,
-    },
-  }[type];
+export const loadViewer = (type, isUsingLfs) => {
+  let viewer = viewers[type];
+
+  if (!viewer && isUsingLfs) {
+    viewer = viewers.lfs;
+  }
+
+  return viewer;
 };

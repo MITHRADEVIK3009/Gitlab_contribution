@@ -1,7 +1,8 @@
 <script>
 import { GlButton, GlTooltipDirective } from '@gitlab/ui';
-import Clipboard from 'clipboard';
+import ClipboardJS from 'clipboard';
 import { uniqueId } from 'lodash';
+import { __ } from '~/locale';
 import { BV_HIDE_TOOLTIP } from '~/lib/utils/constants';
 
 export default {
@@ -44,7 +45,8 @@ export default {
     },
     title: {
       type: String,
-      required: true,
+      required: false,
+      default: __('Copy'),
     },
     tooltipPlacement: {
       type: String,
@@ -69,7 +71,7 @@ export default {
   },
   mounted() {
     this.$nextTick(() => {
-      this.clipboard = new Clipboard(this.$el, {
+      this.clipboard = new ClipboardJS(this.$el, {
         container:
           document.querySelector(`${this.modalDomId} div.modal-content`) ||
           document.getElementById(this.container) ||

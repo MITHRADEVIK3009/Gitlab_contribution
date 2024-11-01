@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Issues::BuildService do
+RSpec.describe Issues::BuildService, feature_category: :team_planning do
   let_it_be(:project) { create(:project, :repository) }
   let_it_be(:developer) { create(:user) }
   let_it_be(:guest) { create(:user) }
@@ -15,7 +15,7 @@ RSpec.describe Issues::BuildService do
   end
 
   def build_issue(issue_params = {})
-    described_class.new(project: project, current_user: user, params: issue_params).execute
+    described_class.new(container: project, current_user: user, params: issue_params).execute
   end
 
   context 'with an issue template' do
@@ -26,6 +26,20 @@ RSpec.describe Issues::BuildService do
         issue = build_issue
 
         expect(issue.description).to eq('Work hard, play hard!')
+      end
+
+      it 'fills in the template, followed by the query parameter, in the description' do
+        issue = build_issue(description: 'Travailler dur, jouer dur!')
+
+        expect(issue.description).to eq("Work hard, play hard!\nTravailler dur, jouer dur!")
+      end
+
+      context 'when passed description in the params is nil' do
+        it 'fills in the template, followed by the query parameter, in the description' do
+          issue = build_issue(description: nil)
+
+          expect(issue.description).to eq("Work hard, play hard!\n")
+        end
       end
     end
   end
@@ -56,11 +70,11 @@ RSpec.describe Issues::BuildService do
     end
 
     context 'as developer' do
-      Issue.issue_types.each_key do |issue_type|
+      WorkItems::Type.allowed_types_for_issues do |issue_type|
         it "sets the issue type to #{issue_type}" do
           issue = build_issue(issue_type: issue_type)
 
-          expect(issue.issue_type).to eq(issue_type.to_s)
+          expect(issue.issue_type).to eq(issue_type)
         end
       end
     end

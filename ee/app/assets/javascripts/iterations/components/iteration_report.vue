@@ -1,41 +1,37 @@
 <script>
-/* eslint-disable vue/no-v-html */
-import {
-  GlAlert,
-  GlBadge,
-  GlDropdown,
-  GlDropdownItem,
-  GlEmptyState,
-  GlIcon,
-  GlLoadingIcon,
-} from '@gitlab/ui';
+import { GlAlert, GlDisclosureDropdown, GlEmptyState, GlLoadingIcon, GlModal } from '@gitlab/ui';
+import SafeHtml from '~/vue_shared/directives/safe_html';
 import BurnCharts from 'ee/burndown_chart/components/burn_charts.vue';
-import { TYPE_ITERATION } from '~/graphql_shared/constants';
+import { TYPENAME_ITERATION } from '~/graphql_shared/constants';
 import { convertToGraphQLId } from '~/graphql_shared/utils';
-import { formatDate } from '~/lib/utils/datetime_utility';
-import { __ } from '~/locale';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
-import { Namespace } from '../constants';
+import { WORKSPACE_GROUP } from '~/issues/constants';
+import { s__, __ } from '~/locale';
+import deleteIteration from '../queries/destroy_iteration.mutation.graphql';
 import query from '../queries/iteration.query.graphql';
+import { getIterationPeriod } from '../utils';
 import IterationReportTabs from './iteration_report_tabs.vue';
-
-const iterationStates = {
-  closed: 'closed',
-  upcoming: 'upcoming',
-  expired: 'expired',
-};
+import TimeboxStatusBadge from './timebox_status_badge.vue';
+import IterationTitle from './iteration_title.vue';
 
 export default {
   components: {
     BurnCharts,
     GlAlert,
-    GlBadge,
-    GlIcon,
-    GlDropdown,
-    GlDropdownItem,
+    GlDisclosureDropdown,
     GlEmptyState,
     GlLoadingIcon,
+    GlModal,
     IterationReportTabs,
+    TimeboxStatusBadge,
+    IterationTitle,
+  },
+  directives: {
+    SafeHtml,
+  },
+  i18n: {
+    editIterationLabel: __('Edit'),
+    deleteIterationLabel: __('Delete'),
+    iterationActionsDropdownLabel: __('Actions'),
   },
   apollo: {
     iteration: {
@@ -43,19 +39,20 @@ export default {
       variables() {
         return {
           fullPath: this.fullPath,
-          id: convertToGraphQLId(TYPE_ITERATION, this.iterationId),
-          isGroup: this.namespaceType === Namespace.Group,
+          id: convertToGraphQLId(TYPENAME_ITERATION, this.iterationId),
+          isGroup: this.namespaceType === WORKSPACE_GROUP,
         };
       },
       update(data) {
         return data[this.namespaceType]?.iterations?.nodes[0] || {};
       },
       error(err) {
-        this.error = err.message;
+        this.error = s__('Iterations|Unable to find iteration.');
+        // eslint-disable-next-line no-console
+        console.error(err.message);
       },
     },
   },
-  mixins: [glFeatureFlagsMixin()],
   inject: [
     'fullPath',
     'hasScopedLabelsFeature',
@@ -64,6 +61,20 @@ export default {
     'noIssuesSvgPath',
     'labelsFetchPath',
   ],
+  modal: {
+    actionPrimary: {
+      text: __('Delete'),
+      attributes: {
+        variant: 'danger',
+      },
+    },
+    actionCancel: {
+      text: __('Cancel'),
+      attributes: {
+        variant: 'default',
+      },
+    },
+  },
   data() {
     return {
       error: '',
@@ -72,7 +83,7 @@ export default {
   },
   computed: {
     canEdit() {
-      return this.canEditIteration && this.namespaceType === Namespace.Group;
+      return this.canEditIteration && this.namespaceType === WORKSPACE_GROUP;
     },
     loading() {
       return this.$apollo.queries.iteration.loading;
@@ -81,34 +92,68 @@ export default {
       return this.$router.currentRoute.params.iterationId;
     },
     showEmptyState() {
-      return !this.loading && this.iteration && !this.iteration.title;
-    },
-    status() {
-      switch (this.iteration.state) {
-        case iterationStates.closed:
-          return {
-            text: __('Closed'),
-            variant: 'danger',
-          };
-        case iterationStates.expired:
-          return { text: __('Past due'), variant: 'warning' };
-        case iterationStates.upcoming:
-          return { text: __('Upcoming'), variant: 'neutral' };
-        default:
-          return { text: __('Open'), variant: 'success' };
-      }
+      return !this.loading && this.iteration && !this.iteration.startDate;
     },
     editPage() {
       return {
         name: 'editIteration',
       };
     },
-  },
-  methods: {
-    formatDate(date) {
-      return formatDate(date, 'mmm d, yyyy', true);
+    editRoute() {
+      return this.$router.resolve({ name: 'editIteration' }).href;
+    },
+    iterationPeriod() {
+      return getIterationPeriod(this.iteration);
+    },
+    showDelete() {
+      // We only support deleting iterations for manual cadences.
+      return !this.iteration.iterationCadence.automatic;
+    },
+    dropdownItems() {
+      const items = [
+        {
+          text: this.$options.i18n.editIterationLabel,
+          href: this.editRoute,
+        },
+      ];
+      if (this.showDelete) {
+        items.push({
+          text: this.$options.i18n.deleteIterationLabel,
+          action: () => this.showModal(),
+        });
+      }
+      return items;
     },
   },
+  methods: {
+    showModal() {
+      this.$refs.modal.show();
+    },
+    focusMenu() {
+      this.$refs.menu.$el.focus();
+    },
+    deleteIteration() {
+      this.$apollo
+        .mutate({
+          mutation: deleteIteration,
+          variables: {
+            id: this.iteration.id,
+          },
+        })
+        .then(({ data: { iterationDelete } }) => {
+          if (iterationDelete.errors?.length) {
+            throw iterationDelete.errors[0];
+          }
+
+          this.$router.push('/');
+          this.$toast.show(s__('Iterations|The iteration has been deleted.'));
+        })
+        .catch((err) => {
+          this.error = err;
+        });
+    },
+  },
+  safeHtmlConfig: { ADD_TAGS: ['gl-emoji'] },
 };
 </script>
 
@@ -126,31 +171,48 @@ export default {
     <template v-else>
       <div
         ref="topbar"
-        class="gl-display-flex gl-justify-items-center gl-align-items-center gl-py-3 gl-border-1 gl-border-b-solid gl-border-gray-100"
+        class="gl-flex gl-items-center gl-justify-items-center gl-border-1 gl-border-gray-100 gl-py-3 gl-border-b-solid"
       >
-        <gl-badge :variant="status.variant">
-          {{ status.text }}
-        </gl-badge>
-        <span class="gl-ml-4"
-          >{{ formatDate(iteration.startDate) }} – {{ formatDate(iteration.dueDate) }}</span
-        >
-        <gl-dropdown
+        <timebox-status-badge :state="iteration.state" />
+        <span class="gl-ml-4">{{ iterationPeriod }}</span>
+        <gl-disclosure-dropdown
           v-if="canEdit"
+          ref="menu"
           data-testid="actions-dropdown"
-          variant="default"
-          toggle-class="gl-text-decoration-none gl-border-0! gl-shadow-none!"
-          class="gl-ml-auto gl-text-secondary"
+          :items="dropdownItems"
+          icon="ellipsis_v"
+          :toggle-text="$options.i18n.iterationActionsDropdownLabel"
+          text-sr-only
+          category="tertiary"
+          class="gl-ml-auto"
           right
           no-caret
+        />
+        <gl-modal
+          ref="modal"
+          :modal-id="`${iteration.id}-delete-modal`"
+          :title="s__('Iterations|Delete iteration?')"
+          :action-primary="$options.modal.actionPrimary"
+          :action-cancel="$options.modal.actionCancel"
+          @hidden="focusMenu"
+          @primary="deleteIteration"
         >
-          <template #button-content>
-            <gl-icon name="ellipsis_v" /><span class="gl-sr-only">{{ __('Actions') }}</span>
-          </template>
-          <gl-dropdown-item :to="editPage">{{ __('Edit') }}</gl-dropdown-item>
-        </gl-dropdown>
+          {{
+            s__(
+              'Iterations|This will remove the iteration from any issues that are assigned to it.',
+            )
+          }}
+        </gl-modal>
       </div>
-      <h3 ref="title" class="page-title">{{ iteration.title }}</h3>
-      <div ref="description" v-html="iteration.descriptionHtml"></div>
+      <div ref="heading">
+        <h3 class="page-title gl-mb-1" data-testid="">{{ iterationPeriod }}</h3>
+        <iteration-title v-if="iteration.title" :title="iteration.title" class="text-secondary" />
+      </div>
+      <div
+        ref="description"
+        v-safe-html:[$options.safeHtmlConfig]="iteration.descriptionHtml"
+        class="description md gl-mb-5"
+      ></div>
       <burn-charts
         :start-date="iteration.startDate"
         :due-date="iteration.dueDate"

@@ -1,14 +1,13 @@
-import { GlAlert, GlDropdown, GlDropdownItem } from '@gitlab/ui';
+import { GlAlert, GlCollapsibleListbox, GlFormCheckbox, GlFormInput } from '@gitlab/ui';
 import { within } from '@testing-library/dom';
-import { mount, shallowMount } from '@vue/test-utils';
 import { nextTick } from 'vue';
+import { mountExtended, shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import JiraIssueCreationVulnerabilities, {
   i18n,
 } from 'ee/integrations/edit/components/jira_issue_creation_vulnerabilities.vue';
-import { extendedWrapper } from 'helpers/vue_test_utils_helper';
 import { createStore } from '~/integrations/edit/store';
 
-describe('JiraIssuesFields', () => {
+describe('JiraIssueCreationVulnerabilities', () => {
   let store;
   let wrapper;
 
@@ -22,36 +21,38 @@ describe('JiraIssuesFields', () => {
     { id: '3', name: 'epic', description: 'epic' },
   ];
 
-  const createComponent = (mountFn) => ({ isInheriting = false, props } = {}) => {
-    store = createStore({
-      defaultState: isInheriting ? {} : undefined,
-    });
+  const createComponent =
+    (mountFn) =>
+    ({ isInheriting = false, props = {} } = {}) => {
+      store = createStore({
+        defaultState: isInheriting ? {} : undefined,
+      });
 
-    return extendedWrapper(
-      mountFn(JiraIssueCreationVulnerabilities, {
+      return mountFn(JiraIssueCreationVulnerabilities, {
         store,
         propsData: { ...defaultProps, ...props },
-      }),
-    );
-  };
+      });
+    };
 
-  const createShallowComponent = createComponent(shallowMount);
-  const createFullComponent = createComponent(mount);
+  const createShallowComponent = createComponent(shallowMountExtended);
+  const createFullComponent = createComponent(mountExtended);
 
   const withinComponent = () => within(wrapper.element);
   const findHiddenInput = (name) => wrapper.find(`input[name="service[${name}]"]`);
-  const findEnableJiraVulnerabilities = () => wrapper.findByTestId('enable-jira-vulnerabilities');
+  const findEnableJiraVulnerabilities = () => wrapper.findAllComponents(GlFormCheckbox).at(0);
   const findIssueTypeSection = () => wrapper.findByTestId('issue-type-section');
-  const findIssueTypeDropdown = () => wrapper.findComponent(GlDropdown);
-  const findAllIssueDropdownItems = () => findIssueTypeDropdown().findAll(GlDropdownItem);
-  const findFetchIssueTypeButton = () => wrapper.findByTestId('fetch-issue-types');
+  const findIssueTypeListbox = () => wrapper.findComponent(GlCollapsibleListbox);
+  const findIssueTypeLabel = () => wrapper.findComponent('label');
+  const findProjectKey = () => wrapper.findByTestId('jira-project-key');
+  const findProjectKeyInput = () => findProjectKey().findComponent(GlFormInput);
+  const findFetchIssueTypeButton = () =>
+    wrapper.findByTestId('jira-issue-types-fetch-retry-button');
+  const findCustomizeJiraIssueCheckbox = () => wrapper.findAllComponents(GlFormCheckbox).at(1);
   const findFetchErrorAlert = () => wrapper.findComponent(GlAlert);
   const setEnableJiraVulnerabilitiesChecked = (isChecked) =>
     findEnableJiraVulnerabilities().vm.$emit('input', isChecked);
-
-  afterEach(() => {
-    wrapper.destroy();
-  });
+  const setCustomizeJiraIssueEnabled = (isChecked) =>
+    findCustomizeJiraIssueCheckbox().vm.$emit('input', isChecked);
 
   describe('content', () => {
     beforeEach(() => {
@@ -68,11 +69,7 @@ describe('JiraIssuesFields', () => {
 
     describe('when Jira issue creation is enabled', () => {
       beforeEach(async () => {
-        await findEnableJiraVulnerabilities().setChecked();
-      });
-
-      it('shows a label for the issue-type selector', () => {
-        expect(withinComponent().getByText(i18n.issueTypeSelect.label)).not.toBe(null);
+        await setEnableJiraVulnerabilitiesChecked(true);
       });
 
       it('shows a reason why the issue type is needed', () => {
@@ -81,7 +78,7 @@ describe('JiraIssuesFields', () => {
     });
   });
 
-  describe('"Enable Jira issues creation from vulnerabilities" checkbox', () => {
+  describe('"Enable Jira issue creation from vulnerabilities" checkbox', () => {
     beforeEach(() => {
       wrapper = createShallowComponent();
     });
@@ -105,7 +102,7 @@ describe('JiraIssuesFields', () => {
       });
 
       it('disables the checkbox', () => {
-        expect(findEnableJiraVulnerabilities().attributes('disabled')).toBe('true');
+        expect(findEnableJiraVulnerabilities().attributes('disabled')).toBeDefined();
       });
     });
   });
@@ -120,7 +117,7 @@ describe('JiraIssuesFields', () => {
     });
   });
 
-  describe('Jira issue type dropdown', () => {
+  describe('Jira issue type listbox', () => {
     describe('with no Jira issues fetched', () => {
       beforeEach(async () => {
         wrapper = createShallowComponent();
@@ -128,15 +125,25 @@ describe('JiraIssuesFields', () => {
       });
 
       it('receives the correct props', () => {
-        expect(findIssueTypeDropdown().props()).toMatchObject({
+        expect(findIssueTypeListbox().props()).toMatchObject({
           disabled: true,
           loading: false,
-          text: i18n.issueTypeSelect.defaultText,
+          toggleText: i18n.issueTypeSelect.defaultText,
         });
       });
 
-      it('does not contain any dropdown-items', () => {
-        expect(findAllIssueDropdownItems()).toHaveLength(0);
+      it('does not contain any listbox items', () => {
+        expect(findIssueTypeListbox().props('items')).toHaveLength(0);
+      });
+
+      it('sets the correct initial value to a hidden issuetype field', () => {
+        expect(findHiddenInput('vulnerabilities_issuetype').attributes('value')).toBe(
+          defaultProps.initialIssueTypeId,
+        );
+      });
+
+      it('renders the label for the issue type listbox', () => {
+        expect(findIssueTypeLabel().text()).toBe('Jira issue type');
       });
     });
 
@@ -148,7 +155,7 @@ describe('JiraIssuesFields', () => {
       });
 
       it('receives the correct props', () => {
-        expect(findIssueTypeDropdown().props()).toMatchObject({
+        expect(findIssueTypeListbox().props()).toMatchObject({
           disabled: true,
           loading: true,
         });
@@ -163,22 +170,43 @@ describe('JiraIssuesFields', () => {
       });
 
       it('receives the correct props', () => {
-        expect(findIssueTypeDropdown().props()).toMatchObject({
+        expect(findIssueTypeListbox().props()).toMatchObject({
           disabled: false,
           loading: false,
         });
       });
 
-      it('contains a dropdown-item for each issue type', () => {
-        expect(findAllIssueDropdownItems()).toHaveLength(TEST_JIRA_ISSUE_TYPES.length);
+      it('sets the correct initial value to a hidden issuetype field', () => {
+        expect(findHiddenInput('vulnerabilities_issuetype').attributes('value')).toBe(
+          defaultProps.initialIssueTypeId,
+        );
       });
 
-      it.each(TEST_JIRA_ISSUE_TYPES)('shows the selected issue name', async (issue) => {
-        const issueIndex = TEST_JIRA_ISSUE_TYPES.indexOf(issue);
-        findAllIssueDropdownItems().at(issueIndex).vm.$emit('click');
-        await nextTick();
-        expect(findIssueTypeDropdown().props('text')).toBe(issue.name);
+      it('contains a listbox item for each issue type', () => {
+        expect(findIssueTypeListbox().props('items')).toHaveLength(TEST_JIRA_ISSUE_TYPES.length);
       });
+
+      it("doesn't set the initial item if it doesn't exist in the listbox", () => {
+        expect(findIssueTypeListbox().props('selected')).toBe(null);
+      });
+
+      it('selects the correct item if it exists in the listbox', async () => {
+        const defaultIssueType = { id: defaultProps.initialIssueTypeId, name: 'default' };
+        store.state.jiraIssueTypes = [...TEST_JIRA_ISSUE_TYPES, defaultIssueType];
+        await nextTick();
+        expect(findIssueTypeListbox().props('selected')).toBe(defaultIssueType.id);
+        expect(findIssueTypeListbox().props('toggleText')).toBe(defaultIssueType.name);
+      });
+
+      it.each(TEST_JIRA_ISSUE_TYPES)(
+        'shows the selected issue name and updates the hidden input',
+        async (issue) => {
+          findIssueTypeListbox().vm.$emit('select', issue.id);
+          await nextTick();
+          expect(findHiddenInput('vulnerabilities_issuetype').attributes('value')).toBe(issue.id);
+          expect(findIssueTypeListbox().props('toggleText')).toBe(issue.name);
+        },
+      );
     });
 
     describe('with Jira issue fetch failure', () => {
@@ -205,35 +233,70 @@ describe('JiraIssuesFields', () => {
     });
 
     it('emits "fetch-issues-clicked" when clicked', async () => {
-      expect(wrapper.emitted('request-get-issue-types')).toBe(undefined);
+      expect(wrapper.emitted('request-jira-issue-types')).toBe(undefined);
       await findFetchIssueTypeButton().vm.$emit('click');
-      expect(wrapper.emitted('request-get-issue-types')).toHaveLength(1);
+      expect(wrapper.emitted('request-jira-issue-types')).toHaveLength(1);
     });
   });
 
-  describe('Jira project key prop', () => {
-    describe('with no Jira project key', () => {
-      beforeEach(async () => {
-        wrapper = createShallowComponent({ props: { projectKey: null } });
-        await setEnableJiraVulnerabilitiesChecked(true);
-      });
-
-      it('shows a warning message telling the user to enter a valid project key', () => {
-        expect(withinComponent().getByText(i18n.projectKeyWarnings.missing)).not.toBe(null);
+  describe('Jira project key input', () => {
+    beforeEach(() => {
+      wrapper = createShallowComponent({
+        props: {
+          initialIsEnabled: true,
+        },
       });
     });
 
-    describe('with fetched issue types and Jira project key changing', () => {
-      beforeEach(async () => {
-        wrapper = createShallowComponent({ props: { projectKey: 'INITIAL' } });
-        await setEnableJiraVulnerabilitiesChecked(true);
+    it('renders "Jira project key" input', () => {
+      expect(findProjectKey().attributes('label')).toBe('Jira project key');
+      expect(findProjectKeyInput().attributes('required')).toBe('true');
+    });
+
+    describe('when "Jira project key" is empty', () => {
+      it('shows a warning message telling the user to enter a valid project key', () => {
+        expect(wrapper.text()).toContain('Enter a Jira project key to generate issue types.');
+      });
+    });
+
+    describe('when "Jira project key" is not empty, then is changed after fetching issue types', () => {
+      beforeEach(() => {
+        wrapper = createShallowComponent({
+          props: {
+            initialIsEnabled: true,
+            initialProjectKey: 'INITIAL',
+          },
+        });
         findFetchIssueTypeButton().vm.$emit('click');
-        wrapper.setProps({ projectKey: 'CHANGED' });
+
+        findProjectKeyInput().vm.$emit('input', 'CHANGED');
       });
 
       it('shows a warning message telling the user to refetch the issues list', () => {
-        expect(withinComponent().getByText(i18n.projectKeyWarnings.changed)).not.toBe(null);
+        expect(wrapper.text()).toContain('Fetch issue types again for the new project key.');
       });
+    });
+  });
+
+  describe('Customize Jira issue checkbox', () => {
+    it.each([true, false])(
+      'sets the hidden "customize_jira_issue_enabled" input value to: "%s"',
+      async (isChecked) => {
+        wrapper = createShallowComponent();
+        await setEnableJiraVulnerabilitiesChecked(true);
+        await setCustomizeJiraIssueEnabled(isChecked);
+        expect(findHiddenInput('customize_jira_issue_enabled').attributes('value')).toBe(
+          `${isChecked}`,
+        );
+      },
+    );
+
+    it('renders a label and description', async () => {
+      wrapper = createFullComponent();
+      await setEnableJiraVulnerabilitiesChecked(true);
+      expect(findCustomizeJiraIssueCheckbox().text()).toMatchInterpolatedText(
+        'Customize Jira issues Navigate to Jira issue before issue is created.',
+      );
     });
   });
 });

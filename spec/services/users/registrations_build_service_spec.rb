@@ -2,11 +2,12 @@
 
 require 'spec_helper'
 
-RSpec.describe Users::RegistrationsBuildService do
+RSpec.describe Users::RegistrationsBuildService, feature_category: :system_access do
   describe '#execute' do
+    let_it_be(:organization) { create(:organization) }
     let(:base_params) { build_stubbed(:user).slice(:first_name, :last_name, :username, :email, :password) }
     let(:skip_param) { {} }
-    let(:params) { base_params.merge(skip_param) }
+    let(:params) { base_params.merge(skip_param).merge(organization_id: organization.id) }
 
     subject(:service) { described_class.new(nil, params) }
 
@@ -14,9 +15,17 @@ RSpec.describe Users::RegistrationsBuildService do
       stub_application_setting(signup_enabled?: true)
     end
 
+    context 'with user_detail built' do
+      it 'creates the user_detail record' do
+        user = service.execute
+
+        expect { user.save! }.to change { UserDetail.count }.by(1)
+      end
+    end
+
     context 'when automatic user confirmation is not enabled' do
       before do
-        stub_application_setting(send_user_confirmation_email: true)
+        stub_application_setting_enum('email_confirmation_setting', 'hard')
       end
 
       context 'when skip_confirmation is true' do
@@ -44,7 +53,7 @@ RSpec.describe Users::RegistrationsBuildService do
 
     context 'when automatic user confirmation is enabled' do
       before do
-        stub_application_setting(send_user_confirmation_email: false)
+        stub_application_setting_enum('email_confirmation_setting', 'off')
       end
 
       context 'when skip_confirmation is true' do

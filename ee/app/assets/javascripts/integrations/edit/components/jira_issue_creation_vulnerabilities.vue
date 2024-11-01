@@ -3,34 +3,43 @@ import {
   GlAlert,
   GlButton,
   GlButtonGroup,
-  GlDropdown,
-  GlDropdownItem,
-  GlFormCheckbox,
+  GlCollapsibleListbox,
   GlFormGroup,
+  GlFormCheckbox,
+  GlFormInput,
   GlIcon,
   GlTooltipDirective,
 } from '@gitlab/ui';
+// eslint-disable-next-line no-restricted-imports
 import { mapGetters, mapState } from 'vuex';
 import { s__ } from '~/locale';
+import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import { billingPlans, billingPlanNames } from '~/integrations/constants';
 import { defaultJiraIssueTypeId } from '../constants';
 
 export const i18n = {
   checkbox: {
-    label: s__('JiraService|Enable Jira issues creation from vulnerabilities'),
+    label: s__('JiraService|Create Jira issues for vulnerabilities'),
     description: s__(
-      'JiraService|Issues created from vulnerabilities in this project will be Jira issues, even if GitLab issues are enabled.',
+      "JiraService|Create only Jira issues for vulnerabilities in this project even if you've enabled GitLab issues.",
     ),
   },
   issueTypeSelect: {
-    label: s__('JiraService|Jira issue type'),
-    description: s__('JiraService|Define the type of Jira issue to create from a vulnerability.'),
+    description: s__('JiraService|Create Jira issues of this type.'),
     defaultText: s__('JiraService|Select issue type'),
   },
-  fetchIssueTypesButtonLabel: s__('JiraService|Fetch issue types for this Jira project'),
-  fetchIssueTypesErrorMessage: s__('JiraService|An error occurred while fetching issue list'),
+  issueTypeLabel: s__('JiraService|Jira issue type'),
+  fetchIssueTypesButtonLabel: s__('JiraService|Fetch issue types for this project key'),
+  fetchIssueTypesErrorMessage: s__(
+    'JiraService|An error occurred while fetching the Jira issue list',
+  ),
   projectKeyWarnings: {
-    missing: s__('JiraService|Project key is required to generate issue types'),
-    changed: s__('JiraService|Project key changed, refresh list'),
+    missing: s__('JiraService|Enter a Jira project key to generate issue types.'),
+    changed: s__('JiraService|Fetch issue types again for the new project key.'),
+  },
+  customizeJiraIssueCheckbox: {
+    label: s__('JiraService|Customize Jira issues'),
+    description: s__('JiraService|Navigate to Jira issue before issue is created.'),
   },
 };
 
@@ -40,25 +49,21 @@ export default {
     GlAlert,
     GlButton,
     GlButtonGroup,
-    GlDropdown,
-    GlDropdownItem,
-    GlFormCheckbox,
+    GlCollapsibleListbox,
     GlFormGroup,
+    GlFormCheckbox,
+    GlFormInput,
     GlIcon,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
   },
+  mixins: [glFeatureFlagsMixin()],
   props: {
     showFullFeature: {
       type: Boolean,
       required: false,
       default: true,
-    },
-    projectKey: {
-      type: String,
-      required: false,
-      default: '',
     },
     initialIssueTypeId: {
       type: String,
@@ -70,37 +75,46 @@ export default {
       required: false,
       default: false,
     },
+    initialProjectKey: {
+      type: String,
+      required: false,
+      default: null,
+    },
+    initialCustomizeJiraIssueEnabled: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
+    isValidated: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
   },
   data() {
     return {
-      isLoadingErrorAlertDimissed: false,
-      projectKeyForCurrentIssues: '',
+      isLoadingErrorAlertDismissed: false,
+      projectKeyForCurrentIssues: this.initialProjectKey,
+      issueCreationProjectKey: this.initialProjectKey,
       isJiraVulnerabilitiesEnabled: this.initialIsEnabled,
-      selectedJiraIssueType: null,
+      selectedJiraIssueTypeId: null,
+      isCustomizeJiraIssueEnabled: this.initialCustomizeJiraIssueEnabled,
     };
   },
   computed: {
     ...mapGetters(['isInheriting']),
-    ...mapState([
-      'isTesting',
-      'jiraIssueTypes',
-      'isLoadingJiraIssueTypes',
-      'loadingJiraIssueTypesErrorMessage',
-    ]),
+    ...mapState(['jiraIssueTypes', 'isLoadingJiraIssueTypes', 'loadingJiraIssueTypesErrorMessage']),
     checkboxDisabled() {
       return !this.showFullFeature || this.isInheriting;
     },
-    initialJiraIssueType() {
-      return this.jiraIssueTypes?.find(({ id }) => id === this.initialIssueTypeId) || {};
-    },
-    checkedIssueType() {
-      return this.selectedJiraIssueType || this.initialJiraIssueType;
-    },
     hasProjectKeyChanged() {
-      return this.projectKeyForCurrentIssues && this.projectKey !== this.projectKeyForCurrentIssues;
+      return (
+        this.projectKeyForCurrentIssues &&
+        this.issueCreationProjectKey !== this.projectKeyForCurrentIssues
+      );
     },
     shouldShowLoadingErrorAlert() {
-      return !this.isLoadingErrorAlertDimissed && this.loadingJiraIssueTypesErrorMessage;
+      return !this.isLoadingErrorAlertDismissed && this.loadingJiraIssueTypesErrorMessage;
     },
     projectKeyWarning() {
       const {
@@ -109,25 +123,65 @@ export default {
         },
       } = this;
 
-      if (!this.projectKey) {
+      if (!this.issueCreationProjectKey) {
         return projectKeyWarnings.missing;
       }
+
       if (this.hasProjectKeyChanged) {
         return projectKeyWarnings.changed;
       }
       return '';
     },
+    ultimateBadgeText() {
+      return billingPlanNames[billingPlans.ULTIMATE];
+    },
+    initialJiraIssueType() {
+      return this.jiraIssueTypes?.find(({ id }) => {
+        return id === this.initialIssueTypeId;
+      });
+    },
+    jiraIssueTypesList() {
+      return this.jiraIssueTypes.map((item) => {
+        return {
+          value: item.id,
+          text: item.name,
+        };
+      });
+    },
+    jiraIssueTypesToggleText() {
+      return (
+        this.jiraIssueTypes.find(({ id }) => id === this.selectedJiraIssueTypeId)?.name ||
+        this.$options.i18n.issueTypeSelect.defaultText
+      );
+    },
+    validProjectKey() {
+      return (
+        !this.isJiraVulnerabilitiesEnabled ||
+        Boolean(this.issueCreationProjectKey) ||
+        !this.isValidated
+      );
+    },
   },
-  created() {
+  watch: {
+    jiraIssueTypes() {
+      if (!this.selectedJiraIssueTypeId) {
+        this.selectedJiraIssueTypeId = this.initialJiraIssueType ? this.initialIssueTypeId : null;
+      }
+    },
+  },
+  mounted() {
     if (this.initialIsEnabled) {
-      this.$emit('request-get-issue-types');
+      this.requestJiraIssueTypes();
     }
   },
   methods: {
+    requestJiraIssueTypes() {
+      this.$emit('request-jira-issue-types');
+    },
     handleLoadJiraIssueTypesClick() {
-      this.$emit('request-get-issue-types');
-      this.projectKeyForCurrentIssues = this.projectKey;
-      this.isLoadingErrorAlertDimissed = false;
+      this.requestJiraIssueTypes();
+      this.projectKeyForCurrentIssues = this.issueCreationProjectKey;
+      this.isLoadingErrorAlertDismissed = false;
     },
   },
 };
@@ -137,66 +191,87 @@ export default {
   <div>
     <gl-form-checkbox
       v-model="isJiraVulnerabilitiesEnabled"
-      data-testid="enable-jira-vulnerabilities"
       :disabled="checkboxDisabled"
+      data-testid="jira-enable-vulnerabilities-checkbox"
     >
-      {{ $options.i18n.checkbox.label }}
+      <span>{{ $options.i18n.checkbox.label }}</span>
       <template #help>
         {{ $options.i18n.checkbox.description }}
       </template>
     </gl-form-checkbox>
+
     <template v-if="showFullFeature">
       <input
         name="service[vulnerabilities_enabled]"
         type="hidden"
         :value="isJiraVulnerabilitiesEnabled"
       />
-      <gl-form-group
+      <div
         v-if="isJiraVulnerabilitiesEnabled"
-        :label="$options.i18n.issueTypeSelect.label"
-        class="gl-mt-4 gl-pl-1 gl-ml-5"
+        class="gl-ml-6 gl-mt-3"
         data-testid="issue-type-section"
       >
-        <p>{{ $options.i18n.issueTypeSelect.description }}</p>
+        <gl-form-group
+          :label="s__('JiraService|Jira project key')"
+          label-for="service_project_key"
+          :invalid-feedback="__('This field is required.')"
+          :state="validProjectKey"
+          data-testid="jira-project-key"
+        >
+          <gl-form-input
+            id="service_project_key"
+            v-model="issueCreationProjectKey"
+            name="service[project_key]"
+            width="md"
+            data-testid="jira-project-key-field"
+            :placeholder="s__('JiraService|AB')"
+            :required="isJiraVulnerabilitiesEnabled"
+            :state="validProjectKey"
+            :readonly="isInheriting"
+          />
+        </gl-form-group>
+
+        <label id="issue-type-label" class="gl-mb-0">{{ $options.i18n.issueTypeLabel }}</label>
+        <p class="gl-mb-3">{{ $options.i18n.issueTypeSelect.description }}</p>
         <gl-alert
           v-if="shouldShowLoadingErrorAlert"
           class="gl-mb-5"
           variant="danger"
           :title="$options.i18n.fetchIssueTypesErrorMessage"
-          @dismiss="isLoadingErrorAlertDimissed = true"
+          @dismiss="isLoadingErrorAlertDismissed = true"
         >
           {{ loadingJiraIssueTypesErrorMessage }}
         </gl-alert>
-        <div class="row gl-display-flex gl-align-items-center">
-          <gl-button-group class="col-md-5 gl-mr-3">
-            <input
-              name="service[vulnerabilities_issuetype]"
-              type="hidden"
-              :value="checkedIssueType.id || initialIssueTypeId"
-            />
-            <gl-dropdown
-              class="gl-w-full"
+        <div class="gl-mb-5 gl-flex gl-flex-wrap gl-items-center gl-gap-3">
+          <input
+            name="service[vulnerabilities_issuetype]"
+            type="hidden"
+            :value="selectedJiraIssueTypeId || initialIssueTypeId"
+          />
+          <gl-button-group>
+            <gl-collapsible-listbox
+              v-model="selectedJiraIssueTypeId"
+              :items="jiraIssueTypesList"
               :disabled="!jiraIssueTypes.length"
-              :loading="isLoadingJiraIssueTypes || isTesting"
-              :text="checkedIssueType.name || $options.i18n.issueTypeSelect.defaultText"
+              :loading="isLoadingJiraIssueTypes"
+              :toggle-text="jiraIssueTypesToggleText"
+              class="btn-group"
+              data-testid="jira-select-issue-type-dropdown"
+              toggle-aria-labelled-by="issue-type-label"
             >
-              <gl-dropdown-item
-                v-for="jiraIssueType in jiraIssueTypes"
-                :key="jiraIssueType.id"
-                :is-checked="checkedIssueType.id === jiraIssueType.id"
-                is-check-item
-                @click="selectedJiraIssueType = jiraIssueType"
-              >
-                {{ jiraIssueType.name }}
-              </gl-dropdown-item>
-            </gl-dropdown>
+              <template #list-item="{ item }">
+                <span data-testid="jira-type" :data-qa-service-type="item.text">{{
+                  item.text
+                }}</span>
+              </template>
+            </gl-collapsible-listbox>
             <gl-button
               v-gl-tooltip.hover
               :title="$options.i18n.fetchIssueTypesButtonLabel"
               :aria-label="$options.i18n.fetchIssueTypesButtonLabel"
-              :disabled="!projectKey"
+              :disabled="!issueCreationProjectKey"
               icon="retry"
-              data-testid="fetch-issue-types"
+              data-testid="jira-issue-types-fetch-retry-button"
               @click="handleLoadJiraIssueTypesClick"
             />
           </gl-button-group>
@@ -205,7 +280,25 @@ export default {
             {{ projectKeyWarning }}
           </p>
         </div>
-      </gl-form-group>
+
+        <div class="gl-mb-5">
+          <gl-form-checkbox
+            v-model="isCustomizeJiraIssueEnabled"
+            data-testid="customize-jira-issue-checkbox"
+          >
+            <span>{{ $options.i18n.customizeJiraIssueCheckbox.label }}</span>
+            <template #help>
+              {{ $options.i18n.customizeJiraIssueCheckbox.description }}
+            </template>
+          </gl-form-checkbox>
+
+          <input
+            name="service[customize_jira_issue_enabled]"
+            type="hidden"
+            :value="isCustomizeJiraIssueEnabled"
+          />
+        </div>
+      </div>
     </template>
   </div>
 </template>

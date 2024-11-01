@@ -9,7 +9,8 @@ module Gitlab
         attr_reader :original_table, :replacement_table, :replaced_table, :primary_key_column,
           :sequence, :original_primary_key, :replacement_primary_key, :replaced_primary_key
 
-        def initialize(original_table, replacement_table, replaced_table, primary_key_column)
+        def initialize(connection, original_table, replacement_table, replaced_table, primary_key_column)
+          @connection = connection
           @original_table = original_table
           @replacement_table = replacement_table
           @replaced_table = replaced_table
@@ -29,10 +30,9 @@ module Gitlab
 
         private
 
+        attr_reader :connection
+
         delegate :execute, :quote_table_name, :quote_column_name, to: :connection
-        def connection
-          @connection ||= ActiveRecord::Base.connection
-        end
 
         def default_sequence(table, column)
           "#{table}_#{column}_seq"
@@ -51,7 +51,7 @@ module Gitlab
 
           statements << alter_column_default(original_table, primary_key_column, expression: nil)
           statements << alter_column_default(replacement_table, primary_key_column,
-              expression: "nextval('#{quote_table_name(sequence)}'::regclass)")
+            expression: "nextval('#{quote_table_name(sequence)}'::regclass)")
 
           statements << alter_sequence_owned_by(sequence, replacement_table, primary_key_column)
 
@@ -70,7 +70,7 @@ module Gitlab
 
         def rename_partitions(statements, old_table_name, new_table_name)
           Gitlab::Database::PostgresPartition.for_parent_table(old_table_name).each do |partition|
-            new_partition_name = partition.name.sub(/#{old_table_name}/, new_table_name)
+            new_partition_name = partition.name.sub(/#{old_table_name}/, new_table_name.to_s)
             old_primary_key = default_primary_key(partition.name)
             new_primary_key = default_primary_key(new_partition_name)
 

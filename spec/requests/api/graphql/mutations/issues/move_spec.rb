@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Moving an issue' do
+RSpec.describe 'Moving an issue', feature_category: :team_planning do
   include GraphqlHelpers
 
   let_it_be(:user) { create(:user) }
@@ -16,14 +16,16 @@ RSpec.describe 'Moving an issue' do
       iid: issue.iid.to_s
     }
 
-    graphql_mutation(:issue_move, variables,
-                     <<-QL.strip_heredoc
-                       clientMutationId
-                       errors
-                       issue {
-                         title
-                       }
-                     QL
+    graphql_mutation(
+      :issue_move,
+      variables,
+      <<-QL.strip_heredoc
+        clientMutationId
+        errors
+        issue {
+          title
+        }
+      QL
     )
   end
 
@@ -33,7 +35,7 @@ RSpec.describe 'Moving an issue' do
 
   context 'when the user is not allowed to read source project' do
     it 'returns an error' do
-      error = "The resource that you are attempting to access does not exist or you don't have permission to perform this action"
+      error = Gitlab::Graphql::Authorize::AuthorizeResource::RESOURCE_ACCESS_ERROR
       post_graphql_mutation(mutation, current_user: user)
 
       expect(response).to have_gitlab_http_status(:success)

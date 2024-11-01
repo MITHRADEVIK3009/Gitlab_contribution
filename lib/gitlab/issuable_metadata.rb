@@ -27,8 +27,8 @@ module Gitlab
     def data
       return {} if issuable_ids.empty?
 
-      issuable_ids.each_with_object({}) do |id, issuable_meta|
-        issuable_meta[id] = metadata_for_issuable(id)
+      issuable_ids.index_with do |id|
+        metadata_for_issuable(id)
       end
     end
 
@@ -50,7 +50,7 @@ module Gitlab
 
     def validate_collection!
       # ActiveRecord uses Object#extend for null relations.
-      if !(issuable_collection.singleton_class < ActiveRecord::NullRelation) &&
+      if !(issuable_collection.is_a?(ActiveRecord::Relation) && issuable_collection.null_relation?) &&
           issuable_collection.respond_to?(:limit_value) &&
           issuable_collection.limit_value.nil?
 

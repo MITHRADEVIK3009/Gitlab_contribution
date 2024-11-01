@@ -12,7 +12,7 @@ module Gitlab
       end
 
       def allows_current_ip?
-        return true unless group&.feature_available?(:group_ip_restriction)
+        return true unless group&.licensed_feature_available?(:group_ip_restriction)
 
         current_ip_address = Gitlab::IpAddressState.current
 
@@ -32,9 +32,22 @@ module Gitlab
 
         allowed = root_ancestor_ip_restrictions.any? { |ip_restriction| ip_restriction.allows_address?(address) }
 
-        logger.info(message: 'Attempting to access IP restricted group', group_full_path: group.full_path, ip_address: address, allowed: allowed)
+        # Check against configured internal ranges
+        allowed ||= globally_configured_ip_ranges.match?(address)
+
+        logger.info(
+          message: 'Attempting to access IP restricted group',
+          group_full_path: group.full_path,
+          ip_address: address,
+          allowed: allowed,
+          global_allowlist_in_use: globally_configured_ip_ranges.present?
+        )
 
         allowed
+      end
+
+      def globally_configured_ip_ranges
+        ::Gitlab::CIDR.new(Gitlab::CurrentSettings.globally_allowed_ips)
       end
     end
   end

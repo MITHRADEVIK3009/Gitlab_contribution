@@ -2,18 +2,17 @@
 import {
   GlAlert,
   GlButton,
-  GlDropdown,
-  GlDropdownItem,
-  GlDropdownDivider,
+  GlCollapsibleListbox,
   GlModal,
   GlModalDirective,
   GlSprintf,
 } from '@gitlab/ui';
+// eslint-disable-next-line no-restricted-imports
 import { mapState, mapActions } from 'vuex';
 import { slugifyWithUnderscore } from '~/lib/utils/text_utility';
 import { sprintf, __, s__ } from '~/locale';
 import Tracking from '~/tracking';
-import { generateInitialStageData } from './create_value_stream_form/utils';
+import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import ValueStreamForm from './value_stream_form.vue';
 
 const i18n = {
@@ -23,7 +22,7 @@ const i18n = {
   ),
   DELETED: s__("DeleteValueStream|'%{name}' Value Stream deleted"),
   DELETE: __('Delete'),
-  CREATE_VALUE_STREAM: s__('CreateValueStreamForm|Create new Value Stream'),
+  CREATE_VALUE_STREAM: s__('CreateValueStreamForm|New Value Stream'),
   CANCEL: __('Cancel'),
   EDIT_VALUE_STREAM: __('Edit'),
 };
@@ -32,9 +31,7 @@ export default {
   components: {
     GlAlert,
     GlButton,
-    GlDropdown,
-    GlDropdownItem,
-    GlDropdownDivider,
+    GlCollapsibleListbox,
     GlModal,
     GlSprintf,
     ValueStreamForm,
@@ -42,15 +39,19 @@ export default {
   directives: {
     GlModalDirective,
   },
-  mixins: [Tracking.mixin()],
+  mixins: [Tracking.mixin(), glFeatureFlagsMixin()],
+  inject: ['newValueStreamPath', 'editValueStreamPath'],
+  props: {
+    canEdit: {
+      type: Boolean,
+      required: true,
+      default: false,
+    },
+  },
   data() {
     return {
-      showCreateModal: false,
+      showForm: false,
       isEditing: false,
-      initialData: {
-        name: '',
-        stages: [],
-      },
     };
   },
   computed: {
@@ -59,10 +60,12 @@ export default {
       deleteValueStreamError: 'deleteValueStreamError',
       data: 'valueStreams',
       selectedValueStream: 'selectedValueStream',
-      selectedValueStreamStages: 'stages',
-      initialFormErrors: 'createValueStreamErrors',
-      defaultStageConfig: 'defaultStageConfig',
     }),
+    listBoxData() {
+      return (
+        this.data?.map(({ id: value, name: streamName }) => ({ value, text: streamName })) || []
+      );
+    },
     hasValueStreams() {
       return Boolean(this.data.length);
     },
@@ -80,6 +83,20 @@ export default {
         name: this.selectedValueStreamName,
       });
     },
+    isVSAStandaloneSettingsPageEnabled() {
+      return this.glFeatures?.vsaStandaloneSettingsPage;
+    },
+    createValueStreamButtonHref() {
+      return this.isVSAStandaloneSettingsPageEnabled ? this.newValueStreamPath : null;
+    },
+    editValueStreamButtonHref() {
+      if (!this.isVSAStandaloneSettingsPageEnabled || !this.selectedValueStreamId) return null;
+
+      return this.editValueStreamPath.replace(':id', this.selectedValueStreamId);
+    },
+    valueStreamFormModalId() {
+      return !this.isVSAStandaloneSettingsPageEnabled && 'value-stream-form-modal';
+    },
   },
   methods: {
     ...mapActions(['setSelectedValueStream', 'deleteValueStream']),
@@ -90,7 +107,9 @@ export default {
       return Boolean(this.selectedValueStreamId && this.selectedValueStreamId === id);
     },
     onSelect(selectedId) {
-      this.setSelectedValueStream(this.data.find(({ id }) => id === selectedId));
+      const selectedItem = this.data.find(({ id }) => id === selectedId);
+      this.track('click_dropdown', { label: this.slugify(selectedItem?.name) });
+      this.setSelectedValueStream(selectedItem);
     },
     onDelete() {
       const name = this.selectedValueStreamName;
@@ -102,24 +121,18 @@ export default {
       });
     },
     onCreate() {
-      this.showCreateModal = true;
+      if (!this.isVSAStandaloneSettingsPageEnabled) {
+        this.showForm = true;
+      }
+
       this.isEditing = false;
-      this.initialData = {
-        name: '',
-        stages: [],
-      };
     },
     onEdit() {
-      this.showCreateModal = true;
+      if (!this.isVSAStandaloneSettingsPageEnabled) {
+        this.showForm = true;
+      }
+
       this.isEditing = true;
-      const stages = generateInitialStageData(
-        this.defaultStageConfig,
-        this.selectedValueStreamStages,
-      );
-      this.initialData = {
-        ...this.selectedValueStream,
-        stages,
-      };
     },
     slugify(valueStreamTitle) {
       return slugifyWithUnderscore(valueStreamTitle);
@@ -129,80 +142,78 @@ export default {
 };
 </script>
 <template>
-  <div>
+  <div class="gl-flex gl-items-center gl-gap-3">
+    <label class="gl-m-0">{{ s__('ValueStreamAnalytics|Value stream') }}</label>
+    <gl-collapsible-listbox
+      v-if="hasValueStreams"
+      data-testid="dropdown-value-streams"
+      :items="listBoxData"
+      :toggle-text="selectedValueStreamName"
+      :selected="selectedValueStreamId"
+      @select="onSelect"
+    >
+      <template v-if="canEdit" #footer>
+        <div class="gl-border-t gl-p-2">
+          <gl-button
+            v-gl-modal-directive="valueStreamFormModalId"
+            class="gl-w-full !gl-justify-start"
+            category="tertiary"
+            :href="createValueStreamButtonHref"
+            data-testid="create-value-stream-option"
+            data-track-action="click_dropdown"
+            data-track-label="create_value_stream_form_open"
+            @click="onCreate"
+            >{{ $options.i18n.CREATE_VALUE_STREAM }}</gl-button
+          >
+          <gl-button
+            v-if="isCustomValueStream"
+            v-gl-modal-directive="'delete-value-stream-modal'"
+            class="gl-w-full !gl-justify-start"
+            category="tertiary"
+            variant="danger"
+            data-testid="delete-value-stream"
+            data-track-action="click_dropdown"
+            data-track-label="delete_value_stream_form_open"
+          >
+            <gl-sprintf :message="$options.i18n.DELETE_NAME">
+              <template #name>{{ selectedValueStreamName }}</template>
+            </gl-sprintf>
+          </gl-button>
+        </div>
+      </template>
+    </gl-collapsible-listbox>
     <gl-button
-      v-if="isCustomValueStream"
-      v-gl-modal-directive="'value-stream-form-modal'"
+      v-if="isCustomValueStream && canEdit"
+      v-gl-modal-directive="valueStreamFormModalId"
+      :href="editValueStreamButtonHref"
       data-testid="edit-value-stream"
       data-track-action="click_button"
       data-track-label="edit_value_stream_form_open"
       @click="onEdit"
       >{{ $options.i18n.EDIT_VALUE_STREAM }}</gl-button
     >
-    <gl-dropdown
-      v-if="hasValueStreams"
-      data-testid="dropdown-value-streams"
-      :text="selectedValueStreamName"
-      right
-    >
-      <gl-dropdown-item
-        v-for="{ id, name: streamName } in data"
-        :key="id"
-        :is-check-item="true"
-        :is-checked="isSelected(id)"
-        data-track-action="click_dropdown"
-        :data-track-label="slugify(streamName)"
-        @click="onSelect(id)"
-        >{{ streamName }}</gl-dropdown-item
-      >
-      <gl-dropdown-divider />
-      <gl-dropdown-item
-        v-gl-modal-directive="'value-stream-form-modal'"
-        data-testid="create-value-stream"
-        data-track-action="click_dropdown"
-        data-track-label="create_value_stream_form_open"
-        @click="onCreate"
-        >{{ $options.i18n.CREATE_VALUE_STREAM }}</gl-dropdown-item
-      >
-      <gl-dropdown-item
-        v-if="isCustomValueStream"
-        v-gl-modal-directive="'delete-value-stream-modal'"
-        variant="danger"
-        data-testid="delete-value-stream"
-        data-track-action="click_dropdown"
-        data-track-label="delete_value_stream_form_open"
-      >
-        <gl-sprintf :message="$options.i18n.DELETE_NAME">
-          <template #name>{{ selectedValueStreamName }}</template>
-        </gl-sprintf>
-      </gl-dropdown-item>
-    </gl-dropdown>
     <gl-button
-      v-else
-      v-gl-modal-directive="'value-stream-form-modal'"
+      v-if="!hasValueStreams"
+      v-gl-modal-directive="valueStreamFormModalId"
+      :href="createValueStreamButtonHref"
       data-testid="create-value-stream-button"
       data-track-action="click_button"
       data-track-label="create_value_stream_form_open"
       @click="onCreate"
       >{{ $options.i18n.CREATE_VALUE_STREAM }}</gl-button
     >
-    <value-stream-form
-      v-if="showCreateModal"
-      :initial-data="initialData"
-      :initial-form-errors="initialFormErrors"
-      :default-stage-config="defaultStageConfig"
-      :is-editing="isEditing"
-      @hidden="showCreateModal = false"
-    />
+    <value-stream-form v-if="showForm" :is-editing="isEditing" @hidden="showForm = false" />
     <gl-modal
       data-testid="delete-value-stream-modal"
       modal-id="delete-value-stream-modal"
       :title="__('Delete Value Stream')"
-      :action-primary="{
+      :action-primary="/* eslint-disable @gitlab/vue-no-new-non-primitive-in-template */ {
         text: $options.i18n.DELETE,
-        attributes: [{ variant: 'danger' }, { loading: isDeleting }],
-      }"
-      :action-cancel="{ text: $options.i18n.CANCEL }"
+        attributes: { variant: 'danger', loading: isDeleting },
+      } /* eslint-enable @gitlab/vue-no-new-non-primitive-in-template */"
+      :action-cancel="/* eslint-disable @gitlab/vue-no-new-non-primitive-in-template */ {
+        text: $options.i18n.CANCEL,
+      } /* eslint-enable @gitlab/vue-no-new-non-primitive-in-template */"
       @primary.prevent="onDelete"
     >
       <gl-alert v-if="deleteValueStreamError" variant="danger">{{

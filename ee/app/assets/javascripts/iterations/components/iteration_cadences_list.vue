@@ -1,17 +1,37 @@
 <script>
-import { GlAlert, GlButton, GlLoadingIcon, GlKeysetPagination, GlTab, GlTabs } from '@gitlab/ui';
+import EMPTY_STATE_SVG_URL from '@gitlab/svgs/dist/illustrations/status/status-nothing-md.svg?url';
+import {
+  GlAlert,
+  GlButton,
+  GlLoadingIcon,
+  GlKeysetPagination,
+  GlTab,
+  GlTabs,
+  GlEmptyState,
+} from '@gitlab/ui';
 import produce from 'immer';
-import { __, s__ } from '~/locale';
-import { Namespace } from '../constants';
+import {
+  STATUS_ALL,
+  STATUS_CLOSED,
+  STATUS_OPEN,
+  WORKSPACE_GROUP,
+  WORKSPACE_PROJECT,
+} from '~/issues/constants';
+import { s__ } from '~/locale';
+import { helpPagePath } from '~/helpers/help_page_helper';
+import { DEFAULT_PAGE_SIZE } from '~/vue_shared/issuable/list/constants';
 import destroyIterationCadence from '../queries/destroy_cadence.mutation.graphql';
 import groupQuery from '../queries/group_iteration_cadences_list.query.graphql';
 import projectQuery from '../queries/project_iteration_cadences_list.query.graphql';
 import IterationCadenceListItem from './iteration_cadence_list_item.vue';
 
-const pageSize = 20;
-
 export default {
-  tabTitles: [__('Open'), __('Done'), __('All')],
+  iterationCadencesHelpPagePath: helpPagePath('user/group/iterations/index.md', {
+    anchor: 'iteration-cadences',
+  }),
+  i18n: {
+    tabTitles: [s__('Iterations|Open'), s__('Iterations|Done'), s__('Iterations|All')],
+  },
   components: {
     IterationCadenceListItem,
     GlAlert,
@@ -20,6 +40,7 @@ export default {
     GlKeysetPagination,
     GlTab,
     GlTabs,
+    GlEmptyState,
   },
   apollo: {
     workspace: {
@@ -53,10 +74,10 @@ export default {
   },
   computed: {
     query() {
-      if (this.namespaceType === Namespace.Group) {
+      if (this.namespaceType === WORKSPACE_GROUP) {
         return groupQuery;
       }
-      if (this.namespaceType === Namespace.Project) {
+      if (this.namespaceType === WORKSPACE_PROJECT) {
         return projectQuery;
       }
       throw new Error('Must provide a namespaceType');
@@ -68,10 +89,10 @@ export default {
 
       if (this.pagination.beforeCursor) {
         vars.beforeCursor = this.pagination.beforeCursor;
-        vars.lastPageSize = pageSize;
+        vars.lastPageSize = DEFAULT_PAGE_SIZE;
       } else {
         vars.afterCursor = this.pagination.afterCursor;
-        vars.firstPageSize = pageSize;
+        vars.firstPageSize = DEFAULT_PAGE_SIZE;
       }
 
       return vars;
@@ -87,15 +108,21 @@ export default {
     },
     state() {
       switch (this.tabIndex) {
-        default:
         case 0:
-          return 'opened';
+          return STATUS_OPEN;
         case 1:
-          return 'closed';
+          return STATUS_CLOSED;
         case 2:
-          return 'all';
+          return STATUS_ALL;
+        default:
+          return STATUS_OPEN;
       }
     },
+  },
+  mounted() {
+    if (this.$router.currentRoute.query.createdCadenceId) {
+      this.$apollo.queries.workspace.refetch();
+    }
   },
   methods: {
     nextPage() {
@@ -129,9 +156,8 @@ export default {
             });
 
             const data = produce(sourceData, (draftData) => {
-              draftData.workspace.iterationCadences.nodes = draftData.workspace.iterationCadences.nodes.filter(
-                ({ id }) => id !== cadenceId,
-              );
+              draftData.workspace.iterationCadences.nodes =
+                draftData.workspace.iterationCadences.nodes.filter(({ id }) => id !== cadenceId);
             });
 
             store.writeQuery({
@@ -146,12 +172,13 @@ export default {
         });
     },
   },
+  EMPTY_STATE_SVG_URL,
 };
 </script>
 
 <template>
   <gl-tabs v-model="tabIndex" @activate-tab="handleTabChange">
-    <gl-tab v-for="tab in $options.tabTitles" :key="tab">
+    <gl-tab v-for="tab in $options.i18n.tabTitles" :key="tab">
       <template #title>
         {{ tab }}
       </template>
@@ -172,15 +199,19 @@ export default {
             :automatic="cadence.automatic"
             :title="cadence.title"
             :iteration-state="state"
+            :show-state-badge="tabIndex === 2"
+            data-testid="cadence-list-item-content"
             @delete-cadence="deleteCadence"
           />
         </ul>
-        <p v-else class="nothing-here-block">
-          {{ s__('Iterations|No iteration cadences to show.') }}
-        </p>
+        <gl-empty-state
+          v-else
+          :svg-path="$options.EMPTY_STATE_SVG_URL"
+          :title="s__('Iterations|No iteration cadences to show')"
+        />
         <div
           v-if="pageInfo.hasNextPage || pageInfo.hasPreviousPage"
-          class="gl-display-flex gl-justify-content-center gl-mt-3"
+          class="gl-mt-3 gl-flex gl-justify-center"
         >
           <gl-keyset-pagination
             :has-next-page="pageInfo.hasNextPage"
@@ -192,10 +223,10 @@ export default {
       </template>
     </gl-tab>
     <template v-if="canCreateCadence" #tabs-end>
-      <li class="gl-ml-auto gl-display-flex gl-align-items-center">
+      <li class="gl-ml-auto gl-flex gl-items-center">
         <gl-button
           variant="confirm"
-          data-qa-selector="create_cadence_button"
+          data-testid="create-new-cadence-button"
           :to="{
             name: 'new',
           }"

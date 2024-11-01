@@ -1,15 +1,19 @@
 <script>
-import { GlTooltip } from '@gitlab/ui';
+import { GlAlert, GlPopover, GlBadge } from '@gitlab/ui';
+
+import { epicCountPermissionText } from 'ee/vue_shared/components/epic_countables/constants';
 
 export default {
   components: {
-    GlTooltip,
+    GlAlert,
+    GlPopover,
+    GlBadge,
   },
   props: {
     healthStatus: {
       type: Object,
       required: true,
-      default: () => {},
+      default: () => ({}),
     },
   },
   computed: {
@@ -19,16 +23,16 @@ export default {
       return totalHealthStatuses > 0;
     },
   },
+  i18n: {
+    epicCountPermissionText,
+  },
+  badgeClasses: '!gl-ml-0 gl-mr-2 gl-font-bold',
 };
 </script>
 
 <template>
-  <div
-    v-if="hasHealthStatus"
-    ref="healthStatus"
-    class="health-status d-inline-flex align-items-center"
-  >
-    <gl-tooltip :target="() => $refs.healthStatus" placement="top">
+  <div v-if="hasHealthStatus" ref="healthStatus" class="gl-inline-flex gl-items-center">
+    <gl-popover :target="() => $refs.healthStatus" placement="top">
       <span
         ><strong>{{ healthStatus.issuesOnTrack }}</strong
         >&nbsp;<span>{{ __('issues on track') }}</span
@@ -43,44 +47,24 @@ export default {
         ><strong>{{ healthStatus.issuesAtRisk }}</strong
         >&nbsp;<span>{{ __('issues at risk') }}</span></span
       >
-    </gl-tooltip>
+      <gl-alert :dismissible="false" class="gl-mt-3 gl-max-w-26">
+        {{ $options.i18n.epicCountPermissionText }}
+      </gl-alert>
+    </gl-popover>
 
-    <span class="gl-label gl-label-text-dark gl-label-sm status-on-track gl-mr-2">
-      <span class="gl-label-text">
-        {{ healthStatus.issuesOnTrack }}
-      </span>
-    </span>
-    <span class="gl-mr-2 mr-md-2 gl-text-gray-500 health-label-long gl-display-none!">
-      {{ __('issues on track') }}
-    </span>
-    <span
-      class="gl-mr-2 mr-md-2 gl-text-gray-500 gl-str-truncated health-label-short gl-display-none!"
-      >{{ __('on track') }}</span
-    >
+    <gl-badge :class="$options.badgeClasses" variant="success">
+      {{ healthStatus.issuesOnTrack }}
+      <span class="gl-sr-only">&nbsp;{{ __('issues on track') }}</span>
+    </gl-badge>
 
-    <span class="gl-label gl-label-text-dark gl-label-sm status-needs-attention gl-mr-2">
-      <span class="gl-label-text">
-        {{ healthStatus.issuesNeedingAttention }}
-      </span>
-    </span>
-    <span class="gl-mr-2 mr-md-2 gl-text-gray-500 health-label-long gl-display-none!">
-      {{ __('issues need attention') }}
-    </span>
-    <span
-      class="gl-mr-2 mr-md-2 gl-text-gray-500 gl-str-truncated health-label-short gl-display-none!"
-      >{{ __('need attention') }}</span
-    >
+    <gl-badge :class="$options.badgeClasses" variant="warning">
+      {{ healthStatus.issuesNeedingAttention }}
+      <span class="gl-sr-only">&nbsp;{{ __('issues need attention') }}</span>
+    </gl-badge>
 
-    <span class="gl-label gl-label-text-dark gl-label-sm status-at-risk gl-mr-2">
-      <span class="gl-label-text">
-        {{ healthStatus.issuesAtRisk }}
-      </span>
-    </span>
-    <span class="gl-text-gray-500 health-label-long gl-display-none!">
-      {{ __('issues at risk') }}
-    </span>
-    <span class="gl-text-gray-500 gl-str-truncated health-label-short gl-display-none!">
-      {{ __('at risk') }}
-    </span>
+    <gl-badge :class="$options.badgeClasses" variant="danger">
+      {{ healthStatus.issuesAtRisk }}
+      <span class="gl-sr-only">&nbsp;{{ __('issues at risk') }}</span>
+    </gl-badge>
   </div>
 </template>

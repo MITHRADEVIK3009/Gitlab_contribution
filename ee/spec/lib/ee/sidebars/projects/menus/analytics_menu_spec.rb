@@ -2,10 +2,12 @@
 
 require 'spec_helper'
 
-RSpec.describe Sidebars::Projects::Menus::AnalyticsMenu do
-  let_it_be(:project) { create(:project, :repository) }
+RSpec.describe Sidebars::Projects::Menus::AnalyticsMenu, feature_category: :navigation do
+  using RSpec::Parameterized::TableSyntax
 
-  let(:user) { project.owner }
+  let_it_be_with_refind(:project) { create(:project, :repository) }
+
+  let(:user) { project.first_owner }
   let(:context) { Sidebars::Projects::Context.new(current_user: user, container: project, current_ref: project.repository.root_ref) }
 
   subject { described_class.new(context) }
@@ -50,10 +52,10 @@ RSpec.describe Sidebars::Projects::Menus::AnalyticsMenu do
 
     describe 'Issue' do
       let(:item_id) { :issues }
-      let(:flag_enabled) { true }
+      let(:licensed) { true }
 
       before do
-        stub_licensed_features(issues_analytics: flag_enabled)
+        stub_licensed_features(issues_analytics: licensed)
       end
 
       specify { is_expected.not_to be_nil }
@@ -64,16 +66,17 @@ RSpec.describe Sidebars::Projects::Menus::AnalyticsMenu do
         specify { is_expected.to be_nil }
       end
 
-      describe 'when feature flag :project_level_issues_analytics is not enabled' do
-        before do
-          stub_feature_flags(project_level_issues_analytics: false)
-        end
+      describe 'when licensed feature issues analytics is not enabled' do
+        let(:licensed) { false }
 
         specify { is_expected.to be_nil }
       end
 
-      describe 'when licensed feature issues analytics is not enabled' do
-        let(:flag_enabled) { false }
+      describe 'when issues are disabled' do
+        before do
+          project.issues_enabled = false
+          project.save!
+        end
 
         specify { is_expected.to be_nil }
       end
@@ -88,6 +91,75 @@ RSpec.describe Sidebars::Projects::Menus::AnalyticsMenu do
         let(:user) { nil }
 
         specify { is_expected.to be_nil }
+      end
+
+      describe 'when merge requests are disabled' do
+        before do
+          project.merge_requests_enabled = false
+          project.save!
+        end
+
+        specify { is_expected.to be_nil }
+      end
+    end
+
+    describe 'Dashboards' do
+      let(:item_id) { :dashboards_analytics }
+
+      before do
+        stub_licensed_features(combined_project_analytics_dashboards: true)
+      end
+
+      describe 'for personal namespace projects' do
+        it 'is nil for personal namespace projects' do
+          is_expected.to be_nil
+        end
+      end
+
+      describe 'for group namespace projects' do
+        let_it_be(:user) { create(:user) }
+        let_it_be(:group) { create(:group) }
+        let_it_be_with_reload(:project) { create(:project, group: group) }
+
+        before_all do
+          project.add_maintainer(user)
+        end
+
+        specify { is_expected.not_to be_nil }
+
+        context 'with different user access levels' do
+          where(:access_level, :has_menu_item) do
+            nil         | false
+            :guest      | false
+            :reporter   | true
+            :developer  | true
+            :maintainer | true
+          end
+
+          with_them do
+            let(:user) { create(:user) }
+
+            before do
+              project.add_member(user, access_level)
+            end
+
+            context "when the user is not allowed to view the menu item", if: !params[:has_menu_item] do
+              specify { is_expected.to be_nil }
+            end
+
+            context "when the user is allowed to view the menu item", if: params[:has_menu_item] do
+              specify { is_expected.not_to be_nil }
+            end
+          end
+        end
+
+        describe 'when the license does not support the feature' do
+          before do
+            stub_licensed_features(combined_project_analytics_dashboards: false)
+          end
+
+          specify { is_expected.to be_nil }
+        end
       end
     end
   end

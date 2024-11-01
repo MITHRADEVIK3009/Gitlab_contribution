@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Elastic::DocumentReference do
+RSpec.describe Gitlab::Elastic::DocumentReference, feature_category: :global_search do
   let_it_be(:issue) { create(:issue) }
 
   let(:project) { issue.project }
@@ -11,9 +11,10 @@ RSpec.describe Gitlab::Elastic::DocumentReference do
   let(:issue_as_ref) { described_class.new(*issue_as_array) }
   let(:issue_as_str) { issue_as_array.join(' ') }
 
-  let(:project_as_array) { [Project, project.id, project.es_id] }
+  let(:project_as_array) { [Project, project.id, project.es_id, project.es_parent] }
   let(:project_as_ref) { described_class.new(*project_as_array) }
-  let(:project_as_str) { project_as_array.join(' ') }
+  let(:project_as_str) { project_as_array.join(delimiter) }
+  let(:delimiter) { ' ' }
 
   describe '.build' do
     it 'builds a document for an issue' do
@@ -86,6 +87,61 @@ RSpec.describe Gitlab::Elastic::DocumentReference do
 
     it 'deserializes a project string' do
       expect(described_class.deserialize(project_as_str)).to eq(project_as_ref)
+    end
+
+    context 'when a pipe delimiter is used' do
+      let(:delimiter) { '|' }
+
+      it 'deserializes string correctly' do
+        expect(described_class.deserialize(project_as_str)).to eq(project_as_ref)
+        expect(described_class.deserialize(issue_as_str)).to eq(issue_as_ref)
+      end
+    end
+  end
+
+  describe '#preload_indexing_data' do
+    let_it_be(:issue1) { create(:issue) }
+    let_it_be(:issue2) { create(:issue) }
+    let_it_be(:note1) { create(:note) }
+    let_it_be(:note2) { create(:note) }
+    let_it_be(:note_deleted) do
+      note = create(:note)
+      note.delete
+      note
+    end
+
+    let_it_be(:issue_ref1) { described_class.new(Issue, issue1.id, issue1.es_id, issue1.es_parent) }
+    let_it_be(:issue_ref2) { described_class.new(Issue, issue2.id, issue2.es_id, issue2.es_parent) }
+    let_it_be(:note_ref1) { described_class.new(Note, note1.id, note1.es_id, note1.es_parent) }
+    let_it_be(:note_ref2) { described_class.new(Note, note2.id, note2.es_id, note2.es_parent) }
+    let_it_be(:note_ref_deleted) do
+      described_class.new(Note, note_deleted.id, note_deleted.es_id, note_deleted.es_parent)
+    end
+
+    it 'preloads database records to avoid N+1 queries' do
+      refs = []
+      refs << described_class.deserialize(issue_ref1.serialize)
+      refs << described_class.deserialize(note_ref1.serialize)
+
+      control = ActiveRecord::QueryRecorder.new { described_class.preload_indexing_data(refs).map(&:database_record) }
+
+      refs = []
+      refs << described_class.deserialize(issue_ref1.serialize)
+      refs << described_class.deserialize(note_ref1.serialize)
+      refs << described_class.deserialize(issue_ref2.serialize)
+      refs << described_class.deserialize(note_ref2.serialize)
+      refs << described_class.deserialize(note_ref_deleted.serialize)
+
+      database_records = nil
+      expect do
+        database_records = described_class.preload_indexing_data(refs).map { |ref| ref.database_record }
+      end.not_to exceed_query_limit(control)
+
+      expect(database_records[0]).to eq(issue1)
+      expect(database_records[1]).to eq(note1)
+      expect(database_records[2]).to eq(issue2)
+      expect(database_records[3]).to eq(note2)
+      expect(database_records[4]).to eq(nil) # Deleted database record will be nil
     end
   end
 
@@ -169,62 +225,72 @@ RSpec.describe Gitlab::Elastic::DocumentReference do
     end
   end
 
-  describe '::Collection' do
-    it 'contains a collection of DocumentReference' do
-      ref1 = described_class.new(Integer, 1, 'integer_1')
-      ref2 = described_class.new(Integer, 1, 'integer_1')
-      ref3 = described_class.new(Integer, 1, 'integer_1')
-
-      collection = described_class::Collection.new
-      collection.deserialize_and_add(ref1.serialize)
-      collection.deserialize_and_add(ref2.serialize)
-      collection.deserialize_and_add(ref3.serialize)
-
-      expect(collection.count).to eq(3)
-      expect(collection.first).to eq(ref1)
-    end
-
-    describe '#preload_database_records' do
-      let(:issue1) { create(:issue) }
-      let(:issue2) { create(:issue) }
-      let(:note1) { create(:note) }
-      let(:note2) { create(:note) }
-      let(:note_deleted) do
-        note = create(:note)
-        note.delete
-        note
+  describe '#operation' do
+    context 'for issue' do
+      before do
+        allow(::Elastic::DataMigrationService)
+          .to receive(:migration_has_finished?).with(:add_routing_to_issues).and_return(true)
       end
 
-      let(:issue_ref1) { described_class.new(Issue, issue1.id, issue1.es_id, issue1.es_parent) }
-      let(:issue_ref2) { described_class.new(Issue, issue2.id, issue2.es_id, issue2.es_parent) }
-      let(:note_ref1) { described_class.new(Note, note1.id, note1.es_id, note1.es_parent) }
-      let(:note_ref2) { described_class.new(Note, note2.id, note2.es_id, note2.es_parent) }
-      let(:note_ref_deleted) { described_class.new(Note, note_deleted.id, note_deleted.es_id, note_deleted.es_parent) }
+      it 'is upsert' do
+        expect(issue_as_ref.operation).to eq(:upsert)
+      end
 
-      it 'preloads database records to avoid N+1 queries' do
-        collection = described_class::Collection.new
-        collection.deserialize_and_add(issue_ref1.serialize)
-        collection.deserialize_and_add(note_ref1.serialize)
+      it 'is index if routing is not added to the issues index' do
+        allow(::Elastic::DataMigrationService)
+          .to receive(:migration_has_finished?).with(:add_routing_to_issues).and_return(false)
 
-        control = ActiveRecord::QueryRecorder.new { collection.preload_database_records.map(&:database_record) }
+        expect(issue_as_ref.operation).to eq(:index)
+      end
 
-        collection = described_class::Collection.new
-        collection.deserialize_and_add(issue_ref1.serialize)
-        collection.deserialize_and_add(note_ref1.serialize)
-        collection.deserialize_and_add(issue_ref2.serialize)
-        collection.deserialize_and_add(note_ref2.serialize)
-        collection.deserialize_and_add(note_ref_deleted.serialize)
+      it 'is delete if the database record does not exist' do
+        allow(issue_as_ref).to receive(:database_record).and_return(nil)
 
-        database_records = nil
-        expect do
-          database_records = collection.preload_database_records.map { |ref| ref.database_record }
-        end.not_to exceed_query_limit(control)
+        expect(issue_as_ref.operation).to eq(:delete)
+      end
+    end
 
-        expect(database_records[0]).to eq(issue1)
-        expect(database_records[1]).to eq(note1)
-        expect(database_records[2]).to eq(issue2)
-        expect(database_records[3]).to eq(note2)
-        expect(database_records[4]).to eq(nil) # Deleted database record will be nil
+    context 'for project' do
+      it 'is index' do
+        expect(project_as_ref.operation).to eq(:index)
+      end
+
+      it 'is delete if the database record does not exist' do
+        allow(project_as_ref).to receive(:database_record).and_return(nil)
+
+        expect(project_as_ref.operation).to eq(:delete)
+      end
+    end
+  end
+
+  describe '#index_name' do
+    context 'when operation is :delete' do
+      it 'is the ref klass index name' do
+        allow(issue_as_ref).to receive(:operation).and_return(:delete)
+
+        expect(issue_as_ref.index_name).to eq(issue_as_ref.klass.index_name)
+      end
+    end
+
+    [:index, :upsert].each do |op|
+      context "when operation is #{op}" do
+        it 'is the ref proxy index name' do
+          allow(issue_as_ref).to receive(:operation).and_return(op)
+
+          expect(issue_as_ref.index_name).to eq(issue_as_ref.proxy.index_name)
+        end
+      end
+    end
+  end
+
+  describe '#document_type' do
+    [:index, :upsert, :delete].each do |op|
+      context "when operation is #{op}" do
+        it 'is nil' do
+          allow(issue_as_ref).to receive(:operation).and_return(op)
+
+          expect(issue_as_ref.document_type).to be_nil
+        end
       end
     end
   end

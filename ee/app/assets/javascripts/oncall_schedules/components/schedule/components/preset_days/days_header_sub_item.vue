@@ -12,23 +12,35 @@ export default {
       required: true,
     },
   },
+  methods: {
+    getSubItemValueClass(hour) {
+      // Show dark color text only for the current hour
+      const currentDate = new Date();
+      if (hour - 1 !== currentDate.getHours()) {
+        return '';
+      }
+
+      return '!gl-text-gray-900 gl-font-bold';
+    },
+  },
 };
 </script>
 
 <template>
-  <div class="item-sublabel" data-testid="day-item-sublabel">
+  <div class="item-sublabel gl-relative gl-flex gl-pb-3" data-testid="day-item-sublabel">
     <span
       v-for="hour in $options.HOURS_IN_DAY"
       :key="hour"
       ref="dailyHourCell"
-      class="sublabel-value"
+      :class="getSubItemValueClass(hour)"
+      class="sublabel-value gl-grow gl-basis-0 gl-text-center gl-font-normal gl-text-gray-700"
       data-testid="sublabel-value"
       >{{ hour - 1 }}</span
     >
     <span
       v-if="isToday"
       :style="getIndicatorStyles($options.PRESET_TYPES.DAYS)"
-      class="current-day-indicator-header preset-days"
+      class="current-day-indicator-header preset-days gl-absolute gl-bottom-0 gl-rounded-full gl-bg-red-500"
       data-testid="day-item-sublabel-current-indicator"
     ></span>
   </div>

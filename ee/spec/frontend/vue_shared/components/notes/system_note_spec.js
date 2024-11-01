@@ -1,7 +1,9 @@
 import { mount } from '@vue/test-utils';
 import MockAdapter from 'axios-mock-adapter';
+import { nextTick } from 'vue';
 import waitForPromises from 'helpers/wait_for_promises';
 import axios from '~/lib/utils/axios_utils';
+import { HTTP_STATUS_OK, HTTP_STATUS_SERVICE_UNAVAILABLE } from '~/lib/utils/http_status';
 import createStore from '~/notes/stores';
 import IssueSystemNote from '~/vue_shared/components/notes/system_note.vue';
 
@@ -11,18 +13,29 @@ describe('system note component', () => {
   let mock;
 
   const diffData = '<span class="idiff">Description</span><span class="idiff addition">Diff</span>';
+  const multilinbeDiffData = `<span class="idiff">some  text
+
+  </span><span class="idiff addition">dsaf</span><span class="idiff">
+  more text
+
+  hello
+
+  foobar</span>`;
 
   function mockFetchDiff() {
-    mock.onGet('/path/to/diff').replyOnce(200, diffData);
+    mock.onGet('/path/to/diff').replyOnce(HTTP_STATUS_OK, diffData);
+  }
+  function mockFetchMultilineDiff() {
+    mock.onGet('/path/to/diff').replyOnce(HTTP_STATUS_OK, multilinbeDiffData);
   }
 
-  function mockDeleteDiff(statusCode = 200) {
+  function mockDeleteDiff(statusCode = HTTP_STATUS_OK) {
     mock.onDelete('/path/to/diff/1').replyOnce(statusCode);
   }
 
   const findBlankBtn = () => wrapper.find('[data-testid="compare-btn"]');
 
-  const findDescriptionVersion = () => wrapper.find('.description-version');
+  const findDescriptionVersion = () => wrapper.find('[data-testid="description-version"]');
 
   const findDeleteDescriptionVersionButton = () =>
     wrapper.find('[data-testid="delete-description-version-button"]');
@@ -66,7 +79,6 @@ describe('system note component', () => {
 
   afterEach(() => {
     mock.restore();
-    wrapper.destroy();
   });
 
   it('should display button to toggle description diff, description version does not display', () => {
@@ -76,27 +88,40 @@ describe('system note component', () => {
     expect(findDescriptionVersion().exists()).toBe(false);
   });
 
-  it('click on button to toggle description diff displays description diff with delete icon button', (done) => {
+  it('click on button to toggle description diff displays description diff with delete icon button', async () => {
     mockFetchDiff();
     expect(findDescriptionVersion().exists()).toBe(false);
 
     const button = findBlankBtn();
     button.trigger('click');
-    return wrapper.vm
-      .$nextTick()
-      .then(() => waitForPromises())
-      .then(() => {
-        expect(findDescriptionVersion().exists()).toBe(true);
-        expect(findDescriptionVersion().html()).toContain(diffData);
-        expect(
-          wrapper
-            .find(
-              '.description-version button.delete-description-history svg[data-testid="remove-icon"]',
-            )
-            .exists(),
-        ).toBe(true);
-        done();
-      });
+    await nextTick();
+    await waitForPromises();
+    expect(findDescriptionVersion().exists()).toBe(true);
+    expect(findDescriptionVersion().html()).toContain(diffData);
+    expect(findDeleteDescriptionVersionButton().exists()).toBe(true);
+  });
+
+  it('applies correct classes to delete button when single-line diff', async () => {
+    mockFetchDiff();
+
+    findBlankBtn().trigger('click');
+    await nextTick();
+    await waitForPromises();
+
+    expect(findDeleteDescriptionVersionButton().classes()).toContain('gl-top-5');
+    expect(findDeleteDescriptionVersionButton().classes()).toContain('gl-right-2');
+    expect(findDeleteDescriptionVersionButton().classes()).toContain('gl-mt-2');
+  });
+
+  it('applies correct classes to delete button when multi-line diff', async () => {
+    mockFetchMultilineDiff();
+
+    findBlankBtn().trigger('click');
+    await nextTick();
+    await waitForPromises();
+
+    expect(findDeleteDescriptionVersionButton().classes()).toContain('gl-top-6');
+    expect(findDeleteDescriptionVersionButton().classes()).toContain('gl-right-3');
   });
 
   describe('click on delete icon button', () => {
@@ -108,7 +133,7 @@ describe('system note component', () => {
     });
 
     it('does not delete description diff if the delete request fails', () => {
-      mockDeleteDiff(503);
+      mockDeleteDiff(HTTP_STATUS_SERVICE_UNAVAILABLE);
       findDeleteDescriptionVersionButton().trigger('click');
       return waitForPromises().then(() => {
         expect(findDeleteDescriptionVersionButton().exists()).toBe(true);

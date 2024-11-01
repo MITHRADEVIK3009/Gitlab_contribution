@@ -2,8 +2,8 @@
 
 module Geo
   class PruneEventLogService
-    include ::Gitlab::Geo::LogHelpers
     include ::ExclusiveLeaseGuard
+    include ::Gitlab::Geo::LogHelpers
 
     TOTAL_LIMIT = 50_000
     LEASE_TIMEOUT = 4.minutes
@@ -48,9 +48,9 @@ module Geo
 
       if deleted > 0
         log_info('Rows pruned from Geo Event log',
-                 relation: relation.name,
-                 rows_deleted: deleted,
-                 limit: limit)
+          relation: relation.name,
+          rows_deleted: deleted,
+          limit: limit)
       end
 
       deleted

@@ -7,22 +7,24 @@ RSpec.describe Gitlab::LegacyGithubImport::ProjectCreator do
   let(:namespace) { create(:group) }
 
   let(:repo) do
-    OpenStruct.new(
+    {
       login: 'vim',
       name: 'vim',
       full_name: 'asd/vim',
       clone_url: 'https://gitlab.com/asd/vim.git'
-    )
+    }
   end
 
-  subject(:service) { described_class.new(repo, repo.name, namespace, user, github_access_token: 'asdffg') }
+  subject(:service) { described_class.new(repo, repo[:name], namespace, user, github_access_token: 'asdffg') }
 
   before do
     namespace.add_owner(user)
 
-    expect_next_instance_of(Project) do |project|
-      expect(project).to receive(:add_import_job)
+    allow_next_instance_of(Project) do |project|
+      allow(project).to receive(:add_import_job)
     end
+
+    stub_application_setting(import_sources: %w[github gitea])
   end
 
   describe '#execute' do
@@ -38,9 +40,15 @@ RSpec.describe Gitlab::LegacyGithubImport::ProjectCreator do
       expect(project.import_data.credentials).to eq(user: 'asdffg', password: nil)
     end
 
+    it 'sets user_contribution_mapping_enabled to false' do
+      project = service.execute
+
+      expect(project.import_data.data["user_contribution_mapping_enabled"]).to eq(false)
+    end
+
     context 'when GitHub project is private' do
       it 'sets project visibility to private' do
-        repo.private = true
+        repo[:private] = true
 
         project = service.execute
 
@@ -50,17 +58,19 @@ RSpec.describe Gitlab::LegacyGithubImport::ProjectCreator do
 
     context 'when GitHub project is public' do
       it 'sets project visibility to namespace visibility level' do
-        repo.private = false
+        repo[:private] = false
+
         project = service.execute
 
         expect(project.visibility_level).to eq(namespace.visibility_level)
       end
 
       context 'when importing into a user namespace' do
-        subject(:service) { described_class.new(repo, repo.name, user.namespace, user, github_access_token: 'asdffg') }
+        subject(:service) { described_class.new(repo, repo[:name], user.namespace, user, github_access_token: 'asdffg') }
 
         it 'sets project visibility to user namespace visibility level' do
-          repo.private = false
+          repo[:private] = false
+
           project = service.execute
 
           expect(project.visibility_level).to eq(user.namespace.visibility_level)
@@ -76,7 +86,7 @@ RSpec.describe Gitlab::LegacyGithubImport::ProjectCreator do
         end
 
         it 'sets project visibility to the default project visibility' do
-          repo.private = true
+          repo[:private] = true
 
           project = service.execute
 
@@ -91,7 +101,7 @@ RSpec.describe Gitlab::LegacyGithubImport::ProjectCreator do
         end
 
         it 'sets project visibility to the default project visibility' do
-          repo.private = false
+          repo[:private] = false
 
           project = service.execute
 
@@ -102,7 +112,7 @@ RSpec.describe Gitlab::LegacyGithubImport::ProjectCreator do
 
     context 'when GitHub project has wiki' do
       it 'does not create the wiki repository' do
-        allow(repo).to receive(:has_wiki?).and_return(true)
+        repo[:has_wiki] = true
 
         project = service.execute
 
@@ -112,11 +122,45 @@ RSpec.describe Gitlab::LegacyGithubImport::ProjectCreator do
 
     context 'when GitHub project does not have wiki' do
       it 'creates the wiki repository' do
-        allow(repo).to receive(:has_wiki?).and_return(false)
+        repo[:has_wiki] = false
 
         project = service.execute
 
         expect(project.wiki.repository_exists?).to eq true
+      end
+    end
+
+    context 'when the project is imported from Gitea' do
+      subject(:service) { described_class.new(repo, repo[:name], namespace, user, type: :gitea) }
+
+      it 'sets user_contribution_mapping_enabled to true' do
+        project = service.execute
+
+        expect(project.import_data.data["user_contribution_mapping_enabled"]).to eq(true)
+      end
+
+      context 'and gitea_user_mapping is disabled' do
+        before do
+          stub_feature_flags(gitea_user_mapping: false)
+        end
+
+        it 'sets user_contribution_mapping_enabled to false' do
+          project = service.execute
+
+          expect(project.import_data.data["user_contribution_mapping_enabled"]).to eq(false)
+        end
+      end
+
+      context 'and importer_user_mapping is disabled' do
+        before do
+          stub_feature_flags(importer_user_mapping: false)
+        end
+
+        it 'sets user_contribution_mapping_enabled to false' do
+          project = service.execute
+
+          expect(project.import_data.data["user_contribution_mapping_enabled"]).to eq(false)
+        end
       end
     end
   end

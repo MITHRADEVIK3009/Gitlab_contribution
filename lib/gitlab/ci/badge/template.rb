@@ -12,7 +12,8 @@ module Gitlab::Ci
 
       def initialize(badge)
         @entity = badge.entity
-        @status = badge.status
+        @key_text = badge.customization[:key_text]
+        @key_width = badge.customization[:key_width]
       end
 
       def key_text

@@ -4,7 +4,9 @@ module EE
   module Groups
     module UpdateService
       extend ::Gitlab::Utils::Override
-      EE_SETTINGS_PARAMS = [:prevent_forking_outside_group].freeze
+      EE_SETTINGS_PARAMS = [
+        :prevent_forking_outside_group
+      ].freeze
 
       override :execute
       def execute
@@ -13,13 +15,13 @@ module EE
           return false if group.errors.present?
         end
 
-        handle_changes
+        prepare_params!
 
-        remove_insight_if_insight_project_absent
+        handle_changes
 
         return false if group.errors.present?
 
-        super.tap { |success| log_audit_event if success }
+        super.tap { |success| log_audit_events if success }
       end
 
       private
@@ -31,10 +33,15 @@ module EE
         if group.saved_change_to_max_personal_access_token_lifetime?
           group.update_personal_access_tokens_lifetime
         end
+
+        update_cascading_settings
+        activate_pending_members
       end
 
       override :before_assignment_hook
       def before_assignment_hook(group, params)
+        super
+
         # Repository size limit comes as MB from the view
         limit = params.delete(:repository_size_limit)
         group.repository_size_limit = ::Gitlab::Utils.try_megabytes_to_bytes(limit) if limit
@@ -47,10 +54,16 @@ module EE
           params.delete(:extra_shared_runners_minutes_limit)
         end
 
+        params.delete(:repository_size_limit) unless current_user&.can_admin_all_resources?
+
         insight_project_id = params.dig(:insight_attributes, :project_id)
         if insight_project_id
-          group_projects = ::GroupProjectsFinder.new(group: group, current_user: current_user, options: { only_owned: true, include_subgroups: true }).execute
+          group_projects = ::GroupProjectsFinder.new(group: group, current_user: current_user, options: { exclude_shared: true, include_subgroups: true }).execute
           params.delete(:insight_attributes) unless group_projects.exists?(insight_project_id) # rubocop:disable CodeReuse/ActiveRecord
+        end
+
+        if ::Feature.disabled?(:block_seat_overages, group, type: :beta) && params[:seat_control] == 'block_overages'
+          params.delete(:seat_control)
         end
 
         super
@@ -84,10 +97,16 @@ module EE
         ).execute.exists?
       end
 
-      def remove_insight_if_insight_project_absent
-        if params.dig(:insight_attributes, :project_id) == ''
-          params[:insight_attributes][:_destroy] = true
-          params[:insight_attributes].delete(:project_id)
+      def prepare_params!
+        destroy_association_if_project_is_empty(:insight)
+        destroy_association_if_project_is_empty(:analytics_dashboards_pointer, project_key: :target_project_id)
+      end
+
+      def destroy_association_if_project_is_empty(association_name, project_key: :project_id)
+        attributes_path = :"#{association_name}_attributes"
+        if params.dig(attributes_path, project_key) == ''
+          params[attributes_path][:_destroy] = true
+          params[attributes_path].delete(project_key)
         end
       end
 
@@ -103,7 +122,10 @@ module EE
 
         return if comma_separated_ranges.nil?
 
-        IpRestrictions::UpdateService.new(group, comma_separated_ranges).execute
+        # rubocop:disable Gitlab/ModuleWithInstanceVariables
+        @ip_restriction_update_service = IpRestrictions::UpdateService.new(current_user, group, comma_separated_ranges)
+        @ip_restriction_update_service.execute
+        # rubocop:enable Gitlab/ModuleWithInstanceVariables
       end
 
       def handle_allowed_email_domains_update
@@ -111,7 +133,10 @@ module EE
 
         comma_separated_domains = params.delete(:allowed_email_domains_list)
 
-        AllowedEmailDomains::UpdateService.new(current_user, group, comma_separated_domains).execute
+        # rubocop:disable Gitlab/ModuleWithInstanceVariables -- Reason: We need this instance to log audit event post save
+        @allowed_email_domains_update_service = AllowedEmailDomains::UpdateService.new(current_user, group, comma_separated_domains)
+        @allowed_email_domains_update_service.execute
+        # rubocop:enable Gitlab/ModuleWithInstanceVariables
       end
 
       override :allowed_settings_params
@@ -119,8 +144,27 @@ module EE
         @allowed_settings_params ||= super + EE_SETTINGS_PARAMS
       end
 
-      def log_audit_event
-        EE::Audit::GroupChangesAuditor.new(current_user, group).execute
+      def log_audit_events
+        @ip_restriction_update_service&.log_audit_event # rubocop:disable Gitlab/ModuleWithInstanceVariables
+        @allowed_email_domains_update_service&.log_audit_event(group.allowed_email_domains.map(&:domain)) # rubocop:disable Gitlab/ModuleWithInstanceVariables
+
+        Audit::GroupChangesAuditor.new(current_user, group).execute
+      end
+
+      def update_cascading_settings
+        settings = group.namespace_settings
+
+        if settings.previous_changes.include?(:duo_features_enabled)
+          ::Namespaces::CascadeDuoFeaturesEnabledWorker.perform_async(group.id)
+        end
+      end
+
+      def activate_pending_members
+        settings = group.namespace_settings
+
+        if settings.previous_changes[:seat_control] == %w[user_cap off]
+          ::Members::ActivateService.for_group(group).execute(current_user: current_user)
+        end
       end
     end
   end

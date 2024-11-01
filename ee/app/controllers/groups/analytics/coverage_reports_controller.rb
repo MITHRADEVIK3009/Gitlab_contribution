@@ -5,8 +5,7 @@ class Groups::Analytics::CoverageReportsController < Groups::Analytics::Applicat
 
   COVERAGE_PARAM = 'coverage'
 
-  before_action :load_group
-  before_action -> { check_feature_availability!(:group_coverage_reports) }
+  before_action -> { authorize_view_by_action!(:read_group_coverage_reports) }
 
   def index
     respond_to do |format|
@@ -20,13 +19,13 @@ class Groups::Analytics::CoverageReportsController < Groups::Analytics::Applicat
   private
 
   def render_csv(collection)
-    CsvBuilders::SingleBatch.new(
+    CsvBuilder::SingleBatch.new(
       collection,
       {
         date: 'date',
         group_name: 'group_name',
-        project_name: -> (record) { record.project.name },
-        COVERAGE_PARAM => -> (record) { record.data[COVERAGE_PARAM] }
+        project_name: ->(record) { record.project.name },
+        COVERAGE_PARAM => ->(record) { record.data[COVERAGE_PARAM] }
       }
     ).render
   end

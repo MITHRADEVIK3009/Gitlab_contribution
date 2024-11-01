@@ -5,57 +5,38 @@ module QA
     module File
       class Show < Page::Base
         include Shared::CommitMessage
-        include Project::SubMenus::Settings
-        include Project::SubMenus::Common
         include Layout::Flash
+        include Page::Component::BlobContent
 
-        view 'app/helpers/blob_helper.rb' do
-          element :edit_button, "_('Edit')" # rubocop:disable QA/ElementWithPattern
-          element :delete_button, '_("Delete")' # rubocop:disable QA/ElementWithPattern
+        view 'app/assets/javascripts/repository/components/blob_button_group.vue' do
+          element 'lock-button'
         end
 
-        view 'app/views/projects/blob/_header_content.html.haml' do
-          element :file_name_content
-        end
-
-        view 'app/views/projects/blob/_remove.html.haml' do
-          element :delete_file_button, "button_tag 'Delete file'" # rubocop:disable QA/ElementWithPattern
-        end
-
-        view 'app/views/shared/_file_highlight.html.haml' do
-          element :file_content
+        view 'app/assets/javascripts/vue_shared/components/web_ide_link.vue' do
+          element 'action-dropdown'
+          element 'edit-menu-item', ':data-testid="`${action.key}-menu-item`"' # rubocop:disable QA/ElementWithPattern
+          element 'webide-menu-item', ':data-testid="`${action.key}-menu-item`"' # rubocop:disable QA/ElementWithPattern
         end
 
         def click_edit
-          click_on 'Edit'
+          click_element('action-dropdown')
+          click_element('edit-menu-item')
         end
 
         def click_delete
           click_on 'Delete'
         end
 
-        def click_delete_file
-          click_on 'Delete file'
+        def highlight_text
+          find_element('content').double_click
         end
 
-        def has_file?(name)
-          has_element?(:file_name_content, text: name)
+        def explain_code
+          click_element('question-icon')
         end
 
-        def has_no_file?(name)
-          has_no_element?(:file_name_content, text: name)
-        end
-
-        def has_file_content?(file_content, file_number = nil)
-          if file_number
-            within_element_by_index(:file_content, file_number - 1) do
-              has_text?(file_content)
-            end
-          else
-            within_element(:file_content) do
-              has_text?(file_content)
-            end
-          end
+        def click_commit_changes
+          click_on 'Commit changes'
         end
       end
     end

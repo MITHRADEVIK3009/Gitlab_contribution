@@ -11,12 +11,18 @@ module MailScheduler
     sidekiq_options retry: 3
     include MailSchedulerQueue
 
-    feature_category :issue_tracking
+    feature_category :team_planning
     worker_resource_boundary :cpu
     loggable_arguments 0
 
     def perform(meth, *args)
+      Gitlab::QueryLimiting.disable!('https://gitlab.com/gitlab-org/gitlab/-/issues/464670', new_threshold: 300)
+
       check_arguments!(args)
+
+      if NotificationService.permitted_actions.exclude?(meth.to_sym)
+        raise(ArgumentError, "#{meth} not allowed for #{self.class.name}")
+      end
 
       deserialized_args = ActiveJob::Arguments.deserialize(args)
       notification_service.public_send(meth, *deserialized_args) # rubocop:disable GitlabSecurity/PublicSend

@@ -2,11 +2,11 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Admin Dashboard' do
+RSpec.describe 'Admin Dashboard', feature_category: :shared do
   before do
     admin = create(:admin)
     sign_in(admin)
-    gitlab_enable_admin_mode_sign_in(admin)
+    enable_admin_mode!(admin)
   end
 
   describe 'Users statistic' do
@@ -67,9 +67,9 @@ RSpec.describe 'Admin Dashboard' do
       expect(page).to have_content("Users with highest role Owner 5")
       expect(page).to have_content("Bots 2")
       expect(page).to have_content("Billable users 69")
-      expect(page).to have_content("Active users 71")
+      expect(page).to have_content("Active users (total billable + total non-billable) 71")
       expect(page).to have_content("Blocked users 7")
-      expect(page).to have_content("Total users 78")
+      expect(page).to have_content("Total users (active users + blocked users) 78")
     end
   end
 
@@ -98,4 +98,16 @@ RSpec.describe 'Admin Dashboard' do
       end
     end
   end
+
+  describe 'Version check', :js do
+    it 'shows badge on EE' do
+      visit admin_root_path
+
+      page.within('.admin-dashboard') do
+        expect(find_by_testid('check-version-badge')).to have_content('Up to date')
+      end
+    end
+  end
+
+  include_examples 'manual quarterly co-term banner', path_to_visit: :admin_subscription_path
 end

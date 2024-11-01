@@ -12,46 +12,51 @@ module QA
 
             base.class_eval do
               view 'ee/app/views/projects/_project_templates.html.haml' do
-                element :group_templates_tab
-                element :group_template_tab_badge
-                element :instance_templates_tab
-                element :instance_template_tab_badge
+                element 'group-templates-tab'
+                element 'group-template-tab-badge-content'
+                element 'instance-templates-tab'
+                element 'instance-template-tab_badge-content'
               end
 
-              view 'ee/app/views/users/_custom_project_templates_from_groups.html.haml' do
-                element :use_template_button
-                element :template_option_row
+              view 'ee/app/views/users/available_group_templates.html.haml' do
+                element 'use-template-button'
+                element 'template-option-container'
               end
 
-              view 'ee/app/views/users/_custom_project_templates.html.haml' do
-                element :use_template_button
-                element :template_option_row
+              view 'ee/app/views/users/available_project_templates.html.haml' do
+                element 'use-template-button'
+                element 'template-option-container'
               end
 
               view 'app/assets/javascripts/vue_shared/new_namespace/components/welcome.vue' do
-                element :panel_link
+                element 'panel-link'
               end
             end
           end
 
           def go_to_create_from_template_group_tab
-            click_element(:group_templates_tab)
+            click_element('group-templates-tab')
           end
 
           def go_to_create_from_template_instance_tab
-            click_element(:instance_templates_tab)
+            # Must retry if click does not register
+            # https://gitlab.com/gitlab-org/gitlab/-/issues/460321
+            retry_until(sleep_interval: 1, message: "Retry until instance tab selected") do
+              click_element('instance-templates-tab')
+              find_element('instance-templates-tab')['aria-selected'] == 'true'
+            end
           end
 
           def group_template_tab_badge_text
-            find_element(:group_template_tab_badge).text
+            find_element('group-template-tab-badge-content').text
           end
 
           def instance_template_tab_badge_text
-            find_element(:instance_template_tab_badge).text
+            find_element('instance-template-tab_badge-content').text
           end
 
           def click_cicd_for_external_repo
-            click_element(:panel_link, panel_name: 'cicd_for_external_repo')
+            click_element('panel-link', panel_name: 'cicd_for_external_repo')
           end
         end
       end

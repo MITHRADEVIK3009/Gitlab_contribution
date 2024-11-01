@@ -82,8 +82,9 @@ module ApprovalRules
 
       # rubocop: disable CodeReuse/ActiveRecord
       @visible_group_ids = params[:approval_rules_attributes].flat_map { |hash| hash[:group_ids] }
+
       if @visible_group_ids.present?
-        @visible_group_ids = ::Group.id_in(@visible_group_ids).public_or_visible_to_user(current_user).pluck(:id)
+        @visible_group_ids = ::Group.id_in(@visible_group_ids).accessible_to_user(current_user).pluck(:id)
       end
 
       @visible_user_ids = params[:approval_rules_attributes].flat_map { |hash| hash[:user_ids] }
@@ -141,14 +142,7 @@ module ApprovalRules
           # from params to prevent duplicates
           next if source_rule_ids.include?(rule.id)
 
-          params[:approval_rules_attributes] << {
-            name: rule.name,
-            approval_project_rule_id: rule.id,
-            user_ids: rule.user_ids,
-            group_ids: rule.group_ids,
-            approvals_required: rule.approvals_required,
-            rule_type: rule.rule_type
-          }
+          params[:approval_rules_attributes] << rule.to_nested_attributes
         end
     end
   end

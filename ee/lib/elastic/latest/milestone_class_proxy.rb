@@ -4,12 +4,13 @@ module Elastic
   module Latest
     class MilestoneClassProxy < ApplicationClassProxy
       def elastic_search(query, options: {})
-        options[:in] = %w[title^2 description]
-
-        query_hash = basic_query_hash(options[:in], query, count_only: options[:count_only])
-        query_hash = context.name(:milestone, :related) { project_ids_filter(query_hash, options) }
+        query_hash = ::Search::Elastic::MilestoneQueryBuilder.build(query: query, options: options)
 
         search(query_hash, options)
+      end
+
+      def preload_indexing_data(relation)
+        relation.preload_for_indexing
       end
     end
   end

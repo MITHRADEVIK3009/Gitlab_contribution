@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Updating an iteration cadence' do
+RSpec.describe 'Updating an iteration cadence', feature_category: :team_planning do
   include GraphqlHelpers
 
   let_it_be(:current_user) { create(:user) }
@@ -17,7 +17,6 @@ RSpec.describe 'Updating an iteration cadence' do
       start_date: start_date,
       duration_in_weeks: 1,
       iterations_in_advance: 1,
-      automatic: false,
       active: false,
       roll_over: true,
       description: description
@@ -63,8 +62,8 @@ RSpec.describe 'Updating an iteration cadence' do
       end
 
       it_behaves_like 'a mutation that returns top-level errors',
-                      errors: ['The resource that you are attempting to access does not '\
-                 'exist or you don\'t have permission to perform this action']
+        errors: ['The resource that you are attempting to access does not '\
+   'exist or you don\'t have permission to perform this action']
     end
 
     context 'when iterations feature is enabled' do
@@ -80,7 +79,7 @@ RSpec.describe 'Updating an iteration cadence' do
         expect(iteration_cadence_hash['startDate'].to_date).to eq(start_date.to_date)
         expect(iteration_cadence_hash['durationInWeeks']).to eq(1)
         expect(iteration_cadence_hash['iterationsInAdvance']).to eq(1)
-        expect(iteration_cadence_hash['automatic']).to eq(false)
+        expect(iteration_cadence_hash['automatic']).to eq(true)
         expect(iteration_cadence_hash['active']).to eq(false)
         expect(iteration_cadence_hash['rollOver']).to eq(true)
         expect(iteration_cadence_hash['description']).to eq(description)
@@ -90,25 +89,17 @@ RSpec.describe 'Updating an iteration cadence' do
         expect(iteration_cadence.start_date).to eq(start_date.to_date)
         expect(iteration_cadence.duration_in_weeks).to eq(1)
         expect(iteration_cadence.iterations_in_advance).to eq(1)
-        expect(iteration_cadence.automatic).to eq(false)
+        expect(iteration_cadence.automatic).to eq(true)
         expect(iteration_cadence.active).to eq(false)
         expect(iteration_cadence.roll_over).to eq(true)
         expect(iteration_cadence.description).to eq(description)
-      end
-
-      context 'when iteration_cadences feature flag is disabled' do
-        before do
-          stub_feature_flags(iteration_cadences: false)
-        end
-
-        it_behaves_like 'a mutation that returns errors in the response', errors: ["Operation not allowed"]
       end
 
       context 'when there are ActiveRecord validation errors' do
         let(:attributes) { { id: iteration_cadence.to_global_id.to_s, title: '' } }
 
         it_behaves_like 'a mutation that returns errors in the response',
-                        errors: ["Title can't be blank"]
+          errors: ["Title can't be blank"]
 
         it 'does not update the iteration cadence' do
           expect do

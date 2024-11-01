@@ -14,7 +14,7 @@ module ResourceEvents
 
       ResourceStateEvent.create(
         user: user,
-        resource.class.underscore => resource,
+        resource.noteable_target_type_name => resource,
         source_commit: commit_id_of(mentionable_source),
         source_merge_request_id: merge_request_id_of(mentionable_source),
         state: ResourceStateEvent.states[state],
@@ -23,7 +23,7 @@ module ResourceEvents
         created_at: resource.system_note_timestamp
       )
 
-      resource.expire_note_etag_cache
+      resource.broadcast_notes_changed
     end
 
     private

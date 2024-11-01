@@ -1,15 +1,21 @@
 # frozen_string_literal: true
 
 module Ci
-  class UnitTestFailure < ApplicationRecord
-    extend Gitlab::Ci::Model
+  class UnitTestFailure < Ci::ApplicationRecord
+    include Ci::Partitionable
 
     REPORT_WINDOW = 14.days
 
     validates :unit_test, :build, :failed_at, presence: true
 
     belongs_to :unit_test, class_name: "Ci::UnitTest", foreign_key: :unit_test_id
-    belongs_to :build, class_name: "Ci::Build", foreign_key: :build_id
+    belongs_to :build,
+      ->(unit_test_failure) { in_partition(unit_test_failure) },
+      class_name: 'Ci::Build',
+      foreign_key: :build_id,
+      partition_foreign_key: :partition_id
+
+    partitionable scope: :build
 
     scope :deletable, -> { where('failed_at < ?', REPORT_WINDOW.ago) }
 

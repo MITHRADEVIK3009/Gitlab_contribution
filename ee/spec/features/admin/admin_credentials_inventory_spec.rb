@@ -2,13 +2,13 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Admin::CredentialsInventory' do
-  include Spec::Support::Helpers::Features::ResponsiveTableHelpers
+RSpec.describe 'Admin::CredentialsInventory', feature_category: :user_management do
+  include Features::ResponsiveTableHelpers
 
   before do
     admin = create(:admin)
     sign_in(admin)
-    gitlab_enable_admin_mode_sign_in(admin)
+    enable_admin_mode!(admin)
   end
 
   context 'unlicensed' do
@@ -28,26 +28,29 @@ RSpec.describe 'Admin::CredentialsInventory' do
       stub_licensed_features(credentials_inventory: true)
     end
 
-    context 'links' do
+    context 'links', :js do
       before do
         visit admin_credentials_path
       end
 
       it 'has Credentials Inventory link in sidebar' do
-        expect(page).to have_link('Credentials', href: admin_credentials_path)
+        within_testid('super-sidebar') do
+          expect(page).to have_link('Credentials', href: admin_credentials_path)
+        end
       end
 
       context 'tabs' do
         it 'contains the relevant filter tabs' do
-          expect(page).to have_link('Personal Access Tokens', href: admin_credentials_path(filter: 'personal_access_tokens'))
+          expect(page).to have_link('Personal access tokens', href: admin_credentials_path(filter: 'personal_access_tokens'))
           expect(page).to have_link('SSH Keys', href: admin_credentials_path(filter: 'ssh_keys'))
           expect(page).to have_link('GPG Keys', href: admin_credentials_path(filter: 'gpg_keys'))
+          expect(page).to have_link('Project and group access tokens', href: admin_credentials_path(filter: 'resource_access_tokens'))
         end
       end
     end
 
     context 'filtering' do
-      context 'by Personal Access Tokens' do
+      context 'by personal access tokens' do
         let(:credentials_path) { admin_credentials_path(filter: 'personal_access_tokens') }
 
         it_behaves_like 'credentials inventory personal access tokens'

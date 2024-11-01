@@ -1,13 +1,14 @@
-import { GlDeprecatedSkeletonLoading as GlSkeletonLoading } from '@gitlab/ui';
-import { shallowMount, createLocalVue } from '@vue/test-utils';
+import { GlSkeletonLoader } from '@gitlab/ui';
+import { shallowMount } from '@vue/test-utils';
+import Vue from 'vue';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
 import UnconfiguredSecurityRule from 'ee/approvals/components/security_configuration/unconfigured_security_rule.vue';
 import UnconfiguredSecurityRules from 'ee/approvals/components/security_configuration/unconfigured_security_rules.vue';
 import { createStoreOptions } from 'ee/approvals/stores';
 import projectSettingsModule from 'ee/approvals/stores/modules/project_settings';
 
-const localVue = createLocalVue();
-localVue.use(Vuex);
+Vue.use(Vuex);
 
 describe('UnconfiguredSecurityRules component', () => {
   let wrapper;
@@ -17,101 +18,52 @@ describe('UnconfiguredSecurityRules component', () => {
 
   const createWrapper = (props = {}) => {
     wrapper = shallowMount(UnconfiguredSecurityRules, {
-      localVue,
-      store,
+      store: new Vuex.Store(store),
       propsData: {
         ...props,
-      },
-      provide: {
-        vulnerabilityCheckHelpPagePath: '',
-        licenseCheckHelpPagePath: '',
       },
     });
   };
 
   beforeEach(() => {
-    store = new Vuex.Store(
-      createStoreOptions(projectSettingsModule(), { projectId: TEST_PROJECT_ID }),
+    store = createStoreOptions(
+      { approvals: projectSettingsModule() },
+      { projectId: TEST_PROJECT_ID },
     );
-    jest.spyOn(store, 'dispatch');
+
+    store.modules.approvals.actions = { openCreateDrawer: jest.fn() };
+    jest.spyOn(store.modules.approvals.actions, 'openCreateDrawer');
   });
 
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
-
-  describe('when created ', () => {
+  describe('when created', () => {
     beforeEach(() => {
       createWrapper();
     });
 
-    it('should fetch the security configuration', () => {
-      expect(store.dispatch).toHaveBeenCalledWith(
-        'securityConfiguration/fetchSecurityConfiguration',
-        undefined,
-      );
-    });
-
-    it('should render a unconfigured-security-rule component for every security rule ', () => {
-      expect(wrapper.findAll(UnconfiguredSecurityRule).length).toBe(3);
-    });
-
-    describe('when license_scanning is set to true', () => {
-      beforeEach(() => {
-        store.state.securityConfiguration.configuration = {
-          features: [{ type: 'license_scanning', configured: true }],
-        };
-      });
-
-      it('returns true', () => {
-        expect(wrapper.vm.hasConfiguredJob({ name: 'License-Check' })).toBe(true);
-      });
-    });
-
-    describe('when license_scanning is set to false', () => {
-      beforeEach(() => {
-        store.state.securityConfiguration.configuration = {
-          features: [{ type: 'license_scanning', configured: false }],
-        };
-      });
-
-      it('returns false', () => {
-        expect(wrapper.vm.hasConfiguredJob({ name: 'License-Check' })).toBe(false);
-      });
-    });
-
-    describe('when all other scanners are set to false', () => {
-      beforeEach(() => {
-        store.state.securityConfiguration.configuration = {
-          features: [{ type: 'container_scanning', configured: false }],
-        };
-      });
-
-      it('returns true', () => {
-        expect(wrapper.vm.hasConfiguredJob({ name: 'Vulnerability-Check' })).toBe(true);
-      });
+    it('should render a unconfigured-security-rule component for every security rule', () => {
+      expect(wrapper.findAllComponents(UnconfiguredSecurityRule).length).toBe(1);
     });
   });
 
   describe.each`
-    approvalsLoading | securityConfigurationLoading | shouldRender
-    ${false}         | ${false}                     | ${false}
-    ${true}          | ${false}                     | ${true}
-    ${false}         | ${true}                      | ${true}
-    ${true}          | ${true}                      | ${true}
-  `(
-    'while approvalsLoading is $approvalsLoading and securityConfigurationLoading is $securityConfigurationLoading',
-    ({ approvalsLoading, securityConfigurationLoading, shouldRender }) => {
-      beforeEach(() => {
-        createWrapper();
-        store.state.approvals.isLoading = approvalsLoading;
-        store.state.securityConfiguration.isLoading = securityConfigurationLoading;
-      });
+    approvalsLoading | shouldRender
+    ${false}         | ${false}
+    ${true}          | ${true}
+  `('while approvalsLoading is $approvalsLoading', ({ approvalsLoading, shouldRender }) => {
+    beforeEach(() => {
+      createWrapper();
+      store.state.approvals.isLoading = approvalsLoading;
+    });
 
-      it(`should ${shouldRender ? '' : 'not'} render the loading skeleton`, () => {
-        expect(wrapper.find(GlSkeletonLoading).exists()).toBe(shouldRender);
-      });
-    },
-  );
+    it(`should ${shouldRender ? '' : 'not'} render the loading skeleton`, () => {
+      expect(wrapper.findComponent(GlSkeletonLoader).exists()).toBe(shouldRender);
+    });
+  });
+
+  it('opens the drawer when a rule is Enabled', () => {
+    createWrapper();
+    wrapper.findComponent(UnconfiguredSecurityRule).vm.$emit('enable');
+
+    expect(store.modules.approvals.actions.openCreateDrawer).toHaveBeenCalled();
+  });
 });

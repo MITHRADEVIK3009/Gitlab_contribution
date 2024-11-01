@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Checks::DiffCheck do
+RSpec.describe Gitlab::Checks::DiffCheck, feature_category: :source_code_management do
   include FakeBlobHelpers
 
   include_context 'push rules checks context'
@@ -37,18 +37,6 @@ RSpec.describe Gitlab::Checks::DiffCheck do
       let(:protocol) { 'ssh' }
       let(:push_allowed) { false }
 
-      context 'when push_rules_supersede_code_owners is disabled' do
-        before do
-          stub_feature_flags(push_rules_supersede_code_owners: false)
-        end
-
-        it 'returns branch_requires_code_owner_approval?' do
-          expect(project).to receive(:branch_requires_code_owner_approval?).and_return(true)
-
-          expect(validate_code_owners).to eq(true)
-        end
-      end
-
       context 'when user can not push to the branch' do
         context 'when not updated from web' do
           it 'checks if the branch requires code owner approval' do
@@ -79,7 +67,7 @@ RSpec.describe Gitlab::Checks::DiffCheck do
     describe "#validate_code_owners" do
       let!(:code_owner) { create(:user, username: "owner-1") }
       let(:project) { create(:project, :repository) }
-      let(:codeowner_content) { "*.rb @#{code_owner.username}\ndocs/CODEOWNERS @owner-1\n*.js.coffee @owner-1" }
+      let(:codeowner_content) { "*.rb @#{code_owner.username}\ndocs/CODEOWNERS @owner-1\n*.js.coffee @owner-1\nCHANGELOG @owner-1" }
       let(:codeowner_blob) { fake_blob(path: "CODEOWNERS", data: codeowner_content) }
       let(:codeowner_blob_ref) { fake_blob(path: "CODEOWNERS", data: codeowner_content) }
       let(:codeowner_lookup_ref) { merge_request.target_branch }
@@ -109,14 +97,14 @@ RSpec.describe Gitlab::Checks::DiffCheck do
 
           # This particular commit renames a file:
           allow(project.repository).to receive(:new_commits).and_return(
-            [project.repository.commit('6907208d755b60ebeacb2e9dfea74c92c3449a1f')]
+            [project.repository.commit('94bb47ca1297b7b3731ff2a36923640991e9236f')]
           )
         end
 
         it "returns an error message" do
           expect { diff_check.validate! }.to raise_error do |error|
             expect(error).to be_a(Gitlab::GitAccess::ForbiddenError)
-            expect(error.message).to include("CODEOWNERS` were matched:\n- *.js.coffee")
+            expect(error.message).to include("CODEOWNERS` were matched:\n- CHANGELOG")
           end
         end
       end
@@ -202,21 +190,21 @@ RSpec.describe Gitlab::Checks::DiffCheck do
         end
       end
 
-      context 'blacklisted files check' do
+      context 'denylisted files check' do
         let(:push_rule) { create(:push_rule, prevent_secrets: true) }
 
         it_behaves_like 'check ignored when push rule unlicensed'
 
-        it "returns true if there is no blacklisted files" do
+        it "returns true if there is no denylisted files" do
           new_rev = nil
 
-          white_listed =
+          allow_listed =
             [
               'readme.txt', 'any/ida_rsa.pub', 'any/id_dsa.pub', 'any_2/id_ed25519.pub',
               'random_file.pdf', 'folder/id_ecdsa.pub', 'docs/aws/credentials.md', 'ending_withhistory'
-          ]
+            ]
 
-          white_listed.each do |file_path|
+          allow_listed.each do |file_path|
             old_rev = 'be93687618e4b132087f430a4d8fc3a609c9b77c'
             old_rev = new_rev if new_rev
             new_rev = project.repository.create_file(user, file_path, "commit #{file_path}", message: "commit #{file_path}", branch_name: "master")
@@ -232,14 +220,14 @@ RSpec.describe Gitlab::Checks::DiffCheck do
         it "returns an error if a new or renamed filed doesn't match the file name regex" do
           new_rev = nil
 
-          black_listed =
+          deny_listed =
             [
               'aws/credentials', '.ssh/personal_rsa', 'config/server_rsa', '.ssh/id_rsa', '.ssh/id_dsa',
               '.ssh/personal_dsa', 'config/server_ed25519', 'any/id_ed25519', '.ssh/personal_ecdsa', 'config/server_ecdsa',
               'any_place/id_ecdsa', 'some_pLace/file.key', 'other_PlAcE/other_file.pem', 'bye_bug.history', 'pg_sql_history'
-          ]
+            ]
 
-          black_listed.each do |file_path|
+          deny_listed.each do |file_path|
             old_rev = 'be93687618e4b132087f430a4d8fc3a609c9b77c'
             old_rev = new_rev if new_rev
             new_rev = project.repository.create_file(user, file_path, "commit #{file_path}", message: "commit #{file_path}", branch_name: "master")
@@ -249,6 +237,32 @@ RSpec.describe Gitlab::Checks::DiffCheck do
             )
 
             expect { subject.validate! }.to raise_error(Gitlab::GitAccess::ForbiddenError, /File name #{file_path} was prohibited by the pattern/)
+          end
+        end
+
+        context 'when the repository was empty' do
+          let(:project) { create(:project, :empty_repo, push_rule: push_rule) }
+          let(:new_rev) { project.repository.create_file(user, file_path, "commit #{file_path}", message: "commit #{file_path}", branch_name: "master") }
+          let(:new_commits) { [project.repository.commit(new_rev)] }
+
+          before do
+            allow(project.repository).to receive(:empty?).and_return(true)
+          end
+
+          context 'when file contains secrets' do
+            let(:file_path) { 'aws/credentials' }
+
+            it "returns an error if a new or renamed filed doesn't match the file name regex" do
+              expect { subject.validate! }.to raise_error(Gitlab::GitAccess::ForbiddenError, /File name #{file_path} was prohibited by the pattern/)
+            end
+          end
+
+          context 'when file is permitted' do
+            let(:file_path) { 'aws/not_credentials' }
+
+            it 'does not raise an error' do
+              expect(subject.validate!).to be_truthy
+            end
           end
         end
       end
@@ -277,7 +291,7 @@ RSpec.describe Gitlab::Checks::DiffCheck do
           it 'returns an error' do
             path_lock
 
-            expect { subject.validate! }.to raise_error(Gitlab::GitAccess::ForbiddenError, "The path '#{filename}' is locked by #{path_lock.user.name}")
+            expect { subject.validate! }.to raise_error(Gitlab::GitAccess::ForbiddenError, "'#{filename}' is locked by @#{path_lock.user.username}")
           end
         end
 
@@ -300,8 +314,8 @@ RSpec.describe Gitlab::Checks::DiffCheck do
       end
 
       context 'when file is renamed' do
-        let_it_be(:filename) { 'files/js/commit.js.coffee' }
-        let_it_be(:sha) { '6907208d755b60ebeacb2e9dfea74c92c3449a1f' }
+        let_it_be(:filename) { 'CHANGELOG' }
+        let_it_be(:sha) { '94bb47ca1297b7b3731ff2a36923640991e9236f' }
 
         it_behaves_like 'a locked file'
       end
@@ -320,7 +334,7 @@ RSpec.describe Gitlab::Checks::DiffCheck do
       end
 
       context 'when the branch is being deleted' do
-        let(:newrev) { Gitlab::Git::BLANK_SHA }
+        let(:newrev) { Gitlab::Git::SHA1_BLANK_SHA }
 
         it 'does not run' do
           path_lock

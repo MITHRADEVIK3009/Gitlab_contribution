@@ -1,13 +1,14 @@
-import { GlTab, GlBadge, GlButton, GlTabs } from '@gitlab/ui';
+import { GlTab, GlBadge, GlButton, GlTabs, GlDisclosureDropdown } from '@gitlab/ui';
 import { shallowMount } from '@vue/test-utils';
 
+import { nextTick } from 'vue';
 import RequirementsTabs from 'ee/requirements/components/requirements_tabs.vue';
-import { FilterState } from 'ee/requirements/constants';
+import { filterState } from 'ee/requirements/constants';
 
 import { mockRequirementsCount } from '../mock_data';
 
 const createComponent = ({
-  filterBy = FilterState.opened,
+  filterBy = filterState.opened,
   requirementsCount = mockRequirementsCount,
   showCreateForm = false,
   canCreateRequirement = true,
@@ -28,92 +29,83 @@ const createComponent = ({
 describe('RequirementsTabs', () => {
   let wrapper;
 
+  const findGlButton = () => wrapper.findComponent(GlButton);
+  const findGlDisclosureDropdown = () => wrapper.findComponent(GlDisclosureDropdown);
+  const findAllGlTabs = () => wrapper.findAllComponents(GlTab);
+
   beforeEach(() => {
     wrapper = createComponent();
   });
 
-  afterEach(() => {
-    wrapper.destroy();
-  });
-
   describe('template', () => {
     it('renders "Open" tab', () => {
-      const tabEl = wrapper.findAll(GlTab).at(0);
+      const tabEl = findAllGlTabs().at(0);
 
       expect(tabEl.text()).toContain('Open');
-      expect(tabEl.find(GlBadge).text()).toBe(`${mockRequirementsCount.OPENED}`);
+      expect(tabEl.findComponent(GlBadge).text()).toBe(`${mockRequirementsCount.OPENED}`);
     });
 
     it('renders "Archived" tab', () => {
-      const tabEl = wrapper.findAll(GlTab).at(1);
+      const tabEl = findAllGlTabs().at(1);
 
       expect(tabEl.text()).toContain('Archived');
-      expect(tabEl.find(GlBadge).text()).toBe(`${mockRequirementsCount.ARCHIVED}`);
+      expect(tabEl.findComponent(GlBadge).text()).toBe(`${mockRequirementsCount.ARCHIVED}`);
     });
 
     it('renders "All" tab', () => {
-      const tabEl = wrapper.findAll(GlTab).at(2);
+      const tabEl = findAllGlTabs().at(2);
 
       expect(tabEl.text()).toContain('All');
-      expect(tabEl.find(GlBadge).text()).toBe(`${mockRequirementsCount.ALL}`);
+      expect(tabEl.findComponent(GlBadge).text()).toBe(`${mockRequirementsCount.ALL}`);
     });
 
     it('renders class `active` on currently selected tab', () => {
-      const tabEl = wrapper.findAll(GlTab).at(0);
+      const tabEl = findAllGlTabs().at(0);
 
       expect(tabEl.attributes('active')).toBeDefined();
     });
 
-    it('renders "New requirement" button when current tab is "Open" tab', () => {
+    it('renders "New requirement" button when current tab is "Open" tab', async () => {
       wrapper.setProps({
-        filterBy: FilterState.opened,
+        filterBy: filterState.opened,
       });
 
-      return wrapper.vm.$nextTick(() => {
-        const buttonEl = wrapper.findAll(GlButton).at(2);
+      await nextTick();
 
-        expect(buttonEl.exists()).toBe(true);
-        expect(buttonEl.text()).toBe('New requirement');
-      });
+      expect(findGlButton().exists()).toBe(true);
+      expect(findGlButton().text()).toBe('New requirement');
     });
 
-    it('does not render "New requirement" button when current tab is not "Open" tab', () => {
+    it('does not render "New requirement" button when current tab is not "Open" tab', async () => {
       wrapper.setProps({
-        filterBy: FilterState.archived,
+        filterBy: filterState.archived,
       });
 
-      return wrapper.vm.$nextTick(() => {
-        const buttonEl = wrapper.find(GlButton);
+      await nextTick();
 
-        expect(buttonEl.exists()).toBe(false);
-      });
+      expect(findGlButton().exists()).toBe(false);
     });
 
-    it('does not render "New requirement" button when `canCreateRequirement` prop is false', () => {
+    it('does not render "New requirement" button when `canCreateRequirement` prop is false', async () => {
       wrapper.setProps({
-        filterBy: FilterState.opened,
+        filterBy: filterState.opened,
         canCreateRequirement: false,
       });
 
-      return wrapper.vm.$nextTick(() => {
-        const buttonEl = wrapper.find(GlButton);
+      await nextTick();
 
-        expect(buttonEl.exists()).toBe(false);
-      });
+      expect(findGlButton().exists()).toBe(false);
     });
 
-    it('disables "New requirement" button when `showCreateForm` is true', () => {
+    it('disables "New requirement" button when `showCreateForm` is true', async () => {
       wrapper.setProps({
         showCreateForm: true,
       });
 
-      return wrapper.vm.$nextTick(() => {
-        const buttonEl = wrapper.findAll(GlButton);
+      await nextTick();
 
-        expect(buttonEl.at(0).props('disabled')).toBe(true);
-        expect(buttonEl.at(1).props('disabled')).toBe(true);
-        expect(buttonEl.at(2).props('disabled')).toBe(true);
-      });
+      expect(findGlButton().props('disabled')).toBe(true);
+      expect(findGlDisclosureDropdown().props('disabled')).toBe(true);
     });
   });
 });

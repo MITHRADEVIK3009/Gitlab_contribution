@@ -1,20 +1,17 @@
 import { GlPopover } from '@gitlab/ui';
 import { shallowMount } from '@vue/test-utils';
+import { nextTick } from 'vue';
 import NodeErrorHelpText from '~/clusters_list/components/node_error_help_text.vue';
 
 describe('NodeErrorHelpText', () => {
   let wrapper;
 
-  const createWrapper = (propsData) => {
+  const createWrapper = async (propsData) => {
     wrapper = shallowMount(NodeErrorHelpText, { propsData, stubs: { GlPopover } });
-    return wrapper.vm.$nextTick();
+    await nextTick();
   };
 
-  const findPopover = () => wrapper.find(GlPopover);
-
-  afterEach(() => {
-    wrapper.destroy();
-  });
+  const findPopover = () => wrapper.findComponent(GlPopover);
 
   it.each`
     errorType                 | wrapperText                 | popoverText

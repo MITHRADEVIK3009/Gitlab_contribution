@@ -1,13 +1,20 @@
 import { __, s__, sprintf } from '~/locale';
 
 export const NAME_MAX_LENGTH = 100;
+export const NAME_MIN_LENGTH = 3;
 
 export const i18n = {
-  FORM_TITLE: s__('CreateValueStreamForm|Create Value Stream'),
-  EDIT_FORM_TITLE: s__('CreateValueStreamForm|Edit Value Stream'),
-  EDIT_FORM_ACTION: s__('CreateValueStreamForm|Save Value Stream'),
+  FORM_TITLE: s__('CreateValueStreamForm|New value stream'),
+  EDIT_FORM_TITLE: s__('CreateValueStreamForm|Edit value stream'),
+  EDIT_FORM_ACTION: s__('CreateValueStreamForm|Save value stream'),
   FORM_CREATED: s__("CreateValueStreamForm|'%{name}' Value Stream created"),
   FORM_EDITED: s__("CreateValueStreamForm|'%{name}' Value Stream saved"),
+  SETTINGS_FORM_CREATED: s__(
+    "CreateValueStreamForm|'%{name}' Value Stream has been successfully created.",
+  ),
+  SETTINGS_FORM_UPDATED: s__(
+    "CreateValueStreamForm|'%{name}' Value Stream has been successfully saved.",
+  ),
   RECOVER_HIDDEN_STAGE: s__('CreateValueStreamForm|Recover hidden stage'),
   RESTORE_HIDDEN_STAGE: s__('CreateValueStreamForm|Restore stage'),
   RESTORE_DEFAULTS: s__('CreateValueStreamForm|Restore defaults'),
@@ -25,7 +32,7 @@ export const i18n = {
   DEFAULT_FIELD_START_EVENT_LABEL: s__('CreateValueStreamForm|Start event: '),
   DEFAULT_FIELD_END_EVENT_LABEL: s__('CreateValueStreamForm|End event: '),
   BTN_UPDATE_STAGE: s__('CreateValueStreamForm|Update stage'),
-  BTN_ADD_STAGE: s__('CreateValueStreamForm|Add stage'),
+  BTN_ADD_STAGE: s__('CreateValueStreamForm|Add a stage'),
   BTN_ADD_ANOTHER_STAGE: s__('CreateValueStreamForm|Add another stage'),
   TITLE_EDIT_STAGE: s__('CreateValueStreamForm|Editing stage'),
   TITLE_ADD_STAGE: s__('CreateValueStreamForm|New stage'),
@@ -40,10 +47,19 @@ export const i18n = {
   DEFAULT_STAGE_FEATURES: s__(
     'CreateValueStreamForm|Default stages can only be hidden or re-ordered',
   ),
+  SUBMIT_FAILED: s__(
+    'CreateValueStreamForm|An error occurred while creating the custom value stream. Try again.',
+  ),
 };
 
 export const ERRORS = {
-  VALUE_STREAM_NAME_MIN_LENGTH: s__('CreateValueStreamForm|Name is required'),
+  VALUE_STREAM_NAME_REQUIRED: s__('CreateValueStreamForm|Name is required'),
+  VALUE_STREAM_NAME_MIN_LENGTH: sprintf(
+    s__('CreateValueStreamForm|Minimum length %{minLength} characters'),
+    {
+      minLength: NAME_MIN_LENGTH,
+    },
+  ),
   STAGE_NAME_MIN_LENGTH: s__('CreateValueStreamForm|Stage name is required'),
   MAX_LENGTH: sprintf(s__('CreateValueStreamForm|Maximum length %{maxLength} characters'), {
     maxLength: NAME_MAX_LENGTH,
@@ -68,6 +84,15 @@ export const formFieldKeys = [
   'endEventIdentifier',
   'startEventLabelId',
   'endEventLabelId',
+];
+
+export const editableFormFieldKeys = [
+  ...formFieldKeys,
+  'hidden',
+  'description',
+  'title',
+  'legend',
+  'custom',
 ];
 
 export const defaultFields = formFieldKeys.reduce((acc, field) => ({ ...acc, [field]: null }), {});

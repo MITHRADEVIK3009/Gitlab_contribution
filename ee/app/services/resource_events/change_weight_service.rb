@@ -10,22 +10,27 @@ module ResourceEvents
     end
 
     def execute
-      ::Gitlab::Database.bulk_insert(ResourceWeightEvent.table_name, resource_weight_changes) # rubocop:disable Gitlab/BulkInsert
-      resource.expire_note_etag_cache
+      resource.resource_weight_events.create!(resource_weight_event_attributes)
+      resource.broadcast_notes_changed
 
-      Gitlab::UsageDataCounters::IssueActivityUniqueCounter.track_issue_weight_changed_action(author: user)
+      if resource.is_a?(WorkItem)
+        Gitlab::UsageDataCounters::WorkItemActivityUniqueCounter.track_work_item_weight_changed_action(author: user)
+      else
+        tracking_data = { author: user, project: resource.project }
+        Gitlab::UsageDataCounters::IssueActivityUniqueCounter.track_issue_weight_changed_action(**tracking_data)
+      end
     end
 
     private
 
-    def resource_weight_changes
-      changes = []
-      base_data = { user_id: user.id, issue_id: resource.id }
-
-      changes << base_data.merge({ weight: resource.previous_weight, created_at: resource.previous_updated_at }) if resource.first_weight_event?
-      changes << base_data.merge({ weight: resource.weight, created_at: resource.system_note_timestamp })
-
-      changes
+    def resource_weight_event_attributes
+      {
+        user_id: user.id,
+        issue_id: resource.id,
+        weight: resource.weight,
+        previous_weight: resource.previous_changes['weight']&.first,
+        created_at: resource.system_note_timestamp
+      }
     end
   end
 end

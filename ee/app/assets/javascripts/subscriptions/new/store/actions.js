@@ -1,33 +1,37 @@
 import Api from 'ee/api';
 import { PAYMENT_FORM_ID } from 'ee/subscriptions/constants';
-import { GENERAL_ERROR_MESSAGE } from 'ee/vue_shared/purchase_flow/constants';
-import activateNextStepMutation from 'ee/vue_shared/purchase_flow/graphql/mutations/activate_next_step.mutation.graphql';
-import createFlash from '~/flash';
-import { redirectTo } from '~/lib/utils/url_utility';
-import { sprintf, s__ } from '~/locale';
+import activateNextStepMutation from 'ee/subscriptions/shared/components/purchase_flow/graphql/mutations/activate_next_step.mutation.graphql';
+import { s__, sprintf } from '~/locale';
+import { trackCheckout } from 'ee/google_tag_manager';
 import defaultClient from '../graphql';
 import * as types from './mutation_types';
 
-export const updateSelectedPlan = ({ commit }, selectedPlan) => {
+export const updateSelectedPlan = ({ commit, getters }, selectedPlan) => {
   commit(types.UPDATE_SELECTED_PLAN, selectedPlan);
+  commit(types.UPDATE_PROMO_CODE, null);
+  trackCheckout(selectedPlan, getters.confirmOrderParams?.subscription?.quantity);
 };
 
-export const updateSelectedGroup = ({ commit, getters }, selectedGroup) => {
+export const updateSelectedGroup = ({ commit }, selectedGroup) => {
   commit(types.UPDATE_SELECTED_GROUP, selectedGroup);
   commit(types.UPDATE_ORGANIZATION_NAME, null);
-  commit(types.UPDATE_NUMBER_OF_USERS, getters.selectedGroupUsers);
 };
 
 export const toggleIsSetupForCompany = ({ state, commit }) => {
   commit(types.UPDATE_IS_SETUP_FOR_COMPANY, !state.isSetupForCompany);
 };
 
-export const updateNumberOfUsers = ({ commit }, numberOfUsers) => {
+export const updateNumberOfUsers = ({ commit, getters }, numberOfUsers) => {
   commit(types.UPDATE_NUMBER_OF_USERS, numberOfUsers || 0);
+  trackCheckout(getters.selectedPlanDetails?.value, numberOfUsers);
 };
 
 export const updateOrganizationName = ({ commit }, organizationName) => {
   commit(types.UPDATE_ORGANIZATION_NAME, organizationName);
+};
+
+export const updatePromoCode = ({ commit }, promoCode) => {
+  commit(types.UPDATE_PROMO_CODE, promoCode);
 };
 
 export const fetchCountries = ({ dispatch }) =>
@@ -41,10 +45,11 @@ export const fetchCountriesSuccess = ({ commit }, data = []) => {
   commit(types.UPDATE_COUNTRY_OPTIONS, countries);
 };
 
-export const fetchCountriesError = () => {
-  createFlash({
-    message: s__('Checkout|Failed to load countries. Please try again.'),
-  });
+export const fetchCountriesError = ({ dispatch }) => {
+  dispatch(
+    'confirmOrderError',
+    new Error(s__('Checkout|Failed to load countries. Please try again.')),
+  );
 };
 
 export const fetchStates = ({ state, dispatch }) => {
@@ -65,10 +70,11 @@ export const fetchStatesSuccess = ({ commit }, data = {}) => {
   commit(types.UPDATE_STATE_OPTIONS, states);
 };
 
-export const fetchStatesError = () => {
-  createFlash({
-    message: s__('Checkout|Failed to load states. Please try again.'),
-  });
+export const fetchStatesError = ({ dispatch }) => {
+  dispatch(
+    'confirmOrderError',
+    new Error(s__('Checkout|Failed to load states. Please try again.')),
+  );
 };
 
 export const resetStates = ({ commit }) => {
@@ -100,34 +106,45 @@ export const updateZipCode = ({ commit }, zipCode) => {
   commit(types.UPDATE_ZIP_CODE, zipCode);
 };
 
+export const updateInvoicePreview = ({ commit }, invoicePreview) => {
+  commit(types.UPDATE_INVOICE_PREVIEW, invoicePreview);
+};
+
+export const updateInvoicePreviewLoading = ({ commit }, isLoading) => {
+  commit(types.UPDATE_INVOICE_PREVIEW_LOADING, isLoading);
+};
+
 export const startLoadingZuoraScript = ({ commit }) =>
   commit(types.UPDATE_IS_LOADING_PAYMENT_METHOD, true);
 
-export const fetchPaymentFormParams = ({ dispatch }) =>
+export const fetchPaymentFormParams = ({ commit, dispatch }) => {
+  commit(types.UPDATE_IS_LOADING_PAYMENT_METHOD, true);
   Api.fetchPaymentFormParams(PAYMENT_FORM_ID)
     .then(({ data }) => dispatch('fetchPaymentFormParamsSuccess', data))
-    .catch(() => dispatch('fetchPaymentFormParamsError'));
+    .catch(() => dispatch('fetchPaymentFormParamsError'))
+    .finally(() => dispatch('zuoraIframeRendered'));
+};
 
-export const fetchPaymentFormParamsSuccess = ({ commit }, data) => {
+export const fetchPaymentFormParamsSuccess = ({ commit, dispatch }, data) => {
   if (data.errors) {
-    createFlash({
-      message: sprintf(
-        s__('Checkout|Credit card form failed to load: %{message}'),
-        {
-          message: data.errors,
-        },
-        false,
-      ),
-    });
+    const message = sprintf(
+      s__('Checkout|Credit card form failed to load: %{message}'),
+      {
+        message: data.errors,
+      },
+      false,
+    );
+    dispatch('confirmOrderError', new Error(message));
   } else {
     commit(types.UPDATE_PAYMENT_FORM_PARAMS, data);
   }
 };
 
-export const fetchPaymentFormParamsError = () => {
-  createFlash({
-    message: s__('Checkout|Credit card form failed to load. Please try again.'),
-  });
+export const fetchPaymentFormParamsError = ({ dispatch }) => {
+  dispatch(
+    'confirmOrderError',
+    new Error(s__('Checkout|Credit card form failed to load. Please try again.')),
+  );
 };
 
 export const zuoraIframeRendered = ({ commit }) =>
@@ -149,16 +166,8 @@ export const paymentFormSubmittedSuccess = ({ commit, dispatch }, paymentMethodI
   dispatch('fetchPaymentMethodDetails');
 };
 
-export const paymentFormSubmittedError = (_, response) => {
-  createFlash({
-    message: sprintf(
-      s__(
-        'Checkout|Submitting the credit card form failed with code %{errorCode}: %{errorMessage}',
-      ),
-      response,
-      false,
-    ),
-  });
+export const paymentFormSubmittedError = ({ dispatch }, response) => {
+  dispatch('confirmOrderError', new Error(response?.errorMessage, { cause: response?.errorCode }));
 };
 
 export const fetchPaymentMethodDetails = ({ state, dispatch, commit }) =>
@@ -167,7 +176,7 @@ export const fetchPaymentMethodDetails = ({ state, dispatch, commit }) =>
     .catch(() => dispatch('fetchPaymentMethodDetailsError'))
     .finally(() => commit(types.UPDATE_IS_LOADING_PAYMENT_METHOD, false));
 
-export const fetchPaymentMethodDetailsSuccess = ({ commit }, creditCardDetails) => {
+export const fetchPaymentMethodDetailsSuccess = ({ commit, dispatch }, creditCardDetails) => {
   commit(types.UPDATE_CREDIT_CARD_DETAILS, creditCardDetails);
 
   defaultClient
@@ -175,44 +184,17 @@ export const fetchPaymentMethodDetailsSuccess = ({ commit }, creditCardDetails) 
       mutation: activateNextStepMutation,
     })
     .catch((error) => {
-      createFlash({ message: GENERAL_ERROR_MESSAGE, error, captureError: true });
+      dispatch('confirmOrderError', error);
     });
 };
 
-export const fetchPaymentMethodDetailsError = () => {
-  createFlash({
-    message: s__('Checkout|Failed to register credit card. Please try again.'),
-  });
+export const fetchPaymentMethodDetailsError = ({ dispatch }) => {
+  dispatch(
+    'confirmOrderError',
+    new Error(s__('Checkout|Failed to register credit card. Please try again.')),
+  );
 };
 
-export const confirmOrder = ({ getters, dispatch, commit }) => {
-  commit(types.UPDATE_IS_CONFIRMING_ORDER, true);
-
-  Api.confirmOrder(getters.confirmOrderParams)
-    .then(({ data }) => {
-      if (data.location) {
-        dispatch('confirmOrderSuccess', {
-          location: data.location,
-        });
-      } else {
-        dispatch('confirmOrderError', JSON.stringify(data.errors));
-      }
-    })
-    .catch(() => dispatch('confirmOrderError'));
-};
-
-export const confirmOrderSuccess = (_, { location }) => {
-  redirectTo(location);
-};
-
-export const confirmOrderError = ({ commit }, message = null) => {
+export const confirmOrderError = ({ commit }) => {
   commit(types.UPDATE_IS_CONFIRMING_ORDER, false);
-
-  const errorString = message
-    ? s__('Checkout|Failed to confirm your order: %{message}. Please try again.')
-    : s__('Checkout|Failed to confirm your order! Please try again.');
-
-  createFlash({
-    message: sprintf(errorString, { message }, false),
-  });
 };

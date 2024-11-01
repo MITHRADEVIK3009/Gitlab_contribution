@@ -2,18 +2,14 @@
 
 require 'spec_helper'
 
-RSpec.describe API::GroupBoards do
+RSpec.describe API::GroupBoards, feature_category: :portfolio_management do
   let_it_be(:user) { create(:user) }
   let_it_be(:non_member) { create(:user) }
   let_it_be(:guest) { create(:user) }
   let_it_be(:admin) { create(:user, :admin) }
-  let_it_be(:board_parent) { create(:group, :public) }
+  let_it_be(:board_parent) { create(:group, :public, owners: user) }
 
-  before_all do
-    board_parent.add_owner(user)
-  end
-
-  let_it_be(:project) { create(:project, :public, namespace: board_parent ) }
+  let_it_be(:project) { create(:project, :public, namespace: board_parent) }
 
   let_it_be(:dev_label) do
     create(:group_label, title: 'Development', color: '#FFAABB', group: board_parent)
@@ -40,10 +36,10 @@ RSpec.describe API::GroupBoards do
 
   let_it_be(:board) do
     create(:board, group: board_parent,
-                   milestone: milestone,
-                   assignee: user,
-                   label_ids: [board_label.id],
-                   lists: [dev_list, test_list])
+      milestone: milestone,
+      assignee: user,
+      label_ids: [board_label.id],
+      lists: [dev_list, test_list])
   end
 
   it_behaves_like 'group and project boards', "/groups/:id/boards", true
@@ -55,7 +51,7 @@ RSpec.describe API::GroupBoards do
     it_behaves_like 'milestone board list'
     it_behaves_like 'assignee board list'
     it_behaves_like 'iteration board list' do
-      let_it_be(:iteration) { create(:iteration, group: board_parent) }
+      let_it_be(:iteration) { create(:iteration, iterations_cadence: create(:iterations_cadence, group: board_parent)) }
     end
   end
 end

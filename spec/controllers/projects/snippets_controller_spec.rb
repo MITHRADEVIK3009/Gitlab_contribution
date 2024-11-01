@@ -102,15 +102,14 @@ RSpec.describe Projects::SnippetsController do
       project.add_maintainer(admin)
       sign_in(admin)
 
-      post :mark_as_spam,
-           params: {
-             namespace_id: project.namespace,
-             project_id: project,
-             id: snippet.id
-           }
+      post :mark_as_spam, params: {
+        namespace_id: project.namespace,
+        project_id: project,
+        id: snippet.id
+      }
     end
 
-    it 'updates the snippet' do
+    it 'updates the snippet', :enable_admin_mode do
       mark_as_spam
 
       expect(snippet.reload).not_to be_submittable_as_spam
@@ -338,6 +337,14 @@ RSpec.describe Projects::SnippetsController do
 
       it_behaves_like 'project cache control headers'
       it_behaves_like 'content disposition headers'
+
+      context 'when user is logged in' do
+        before do
+          sign_in(user)
+        end
+
+        it_behaves_like 'project cache control headers'
+      end
     end
   end
 end

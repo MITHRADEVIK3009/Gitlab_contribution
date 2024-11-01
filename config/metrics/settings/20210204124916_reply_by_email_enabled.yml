@@ -1,19 +1,24 @@
 ---
-data_category: Optional
+data_category: optional
 key_path: reply_by_email_enabled
 description: Whether incoming email is setup
-product_section: dev
-product_stage: plan
-product_group: group::certify
-product_category: collection
+product_group: product_planning
 value_type: boolean
-status: data_available
+status: active
 time_frame: none
 data_source: system
+instrumentation_class: ReplyByEmailEnabledMetric
 distribution:
-  - ce
-  - ee
+- ce
+- ee
 tier:
-  - free
-  - premium
-  - ultimate
+- free
+- premium
+- ultimate
+tiers:
+- free
+- premium
+- ultimate
+performance_indicator_type: []
+milestone: "<13.9"
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/51974

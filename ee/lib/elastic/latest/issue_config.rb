@@ -7,7 +7,6 @@ module Elastic
       extend Elasticsearch::Model::Indexing::ClassMethods
       extend Elasticsearch::Model::Naming::ClassMethods
 
-      self.document_type = 'doc'
       self.index_name = [Rails.application.class.module_parent_name.downcase, Rails.env, 'issues'].join('-')
 
       settings Elastic::Latest::Config.settings.to_hash.deep_merge(
@@ -23,19 +22,28 @@ module Elastic
         indexes :id, type: :integer
         indexes :iid, type: :integer
 
-        indexes :title, type: :text, index_options: 'positions'
-        indexes :description, type: :text, index_options: 'positions'
+        indexes :title, type: :text, index_options: 'positions', analyzer: :title_analyzer
+        indexes :description, type: :text, index_options: 'positions', analyzer: :code_analyzer
         indexes :created_at, type: :date
         indexes :updated_at, type: :date
         indexes :state, type: :keyword
         indexes :project_id, type: :integer
         indexes :author_id, type: :integer
         indexes :confidential, type: :boolean
+        indexes :hidden, type: :boolean
+        indexes :archived, type: :boolean
         indexes :assignee_id, type: :integer
 
         indexes :visibility_level, type: :integer
         indexes :issues_access_level, type: :integer
         indexes :upvotes, type: :integer
+        indexes :namespace_ancestry_ids, type: :keyword
+        indexes :label_ids, type: :keyword
+        indexes :hashed_root_namespace_id, type: :integer
+        indexes :work_item_type_id, type: :integer
+        indexes :routing, type: :keyword
+
+        indexes :schema_version, type: :short
       end
     end
   end

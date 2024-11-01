@@ -1,7 +1,11 @@
 # frozen_string_literal: true
 
 class PersonalSnippet < Snippet
+  self.allow_legacy_sti_class = true
+
   include WithUploads
+
+  validates :organization_id, presence: true
 
   def parent_user
     author

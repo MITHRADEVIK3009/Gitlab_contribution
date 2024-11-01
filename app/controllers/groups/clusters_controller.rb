@@ -1,9 +1,9 @@
 # frozen_string_literal: true
 
-class Groups::ClustersController < Clusters::ClustersController
+class Groups::ClustersController < ::Clusters::ClustersController
   include ControllerWithCrossProjectAccessCheck
 
-  prepend_before_action :group
+  before_action :ensure_feature_enabled!
   requires_cross_project_access
 
   layout 'group'
@@ -11,18 +11,10 @@ class Groups::ClustersController < Clusters::ClustersController
   private
 
   def clusterable
-    @clusterable ||= ClusterablePresenter.fabricate(group, current_user: current_user)
+    @clusterable ||= group && ClusterablePresenter.fabricate(group, current_user: current_user)
   end
 
   def group
-    @group ||= find_routable!(Group, params[:group_id] || params[:id])
-  end
-
-  def metrics_dashboard_params
-    {
-      cluster: cluster,
-      cluster_type: :group,
-      group: group
-    }
+    @group ||= find_routable!(Group, params[:group_id] || params[:id], request.fullpath)
   end
 end

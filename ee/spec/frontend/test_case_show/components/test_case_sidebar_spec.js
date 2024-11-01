@@ -1,317 +1,209 @@
-import { GlButton, GlIcon } from '@gitlab/ui';
-import { shallowMount } from '@vue/test-utils';
-import Mousetrap from 'mousetrap';
-
+import Vue, { nextTick } from 'vue';
+import VueApollo from 'vue-apollo';
 import TestCaseSidebar from 'ee/test_case_show/components/test_case_sidebar.vue';
-import { mockCurrentUserTodo, mockLabels } from 'jest/issuable_list/mock_data';
+import { mockLabels } from 'jest/vue_shared/issuable/list/mock_data';
+import { setHTMLFixture, resetHTMLFixture } from 'helpers/fixtures';
+import ProjectSelect from '~/sidebar/components/move/issuable_move_dropdown.vue';
+import LabelsSelectWidget from '~/sidebar/components/labels/labels_select_widget/labels_select_root.vue';
+import SidebarConfidentialityWidget from '~/sidebar/components/confidential/sidebar_confidentiality_widget.vue';
+import createMockApollo from 'helpers/mock_apollo_helper';
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
+import projectTestCase from 'ee/test_case_show/queries/project_test_case.query.graphql';
 
-import { keysFor, ISSUABLE_CHANGE_LABEL } from '~/behaviors/shortcuts/keybindings';
-import ProjectSelect from '~/vue_shared/components/sidebar/issuable_move_dropdown.vue';
-import LabelsSelect from '~/vue_shared/components/sidebar/labels_select_vue/labels_select_root.vue';
+import { TYPE_TEST_CASE, WORKSPACE_PROJECT } from '~/issues/constants';
+import { mockProvide, mockTaskCompletionResponse } from '../mock_data';
 
-import { mockProvide, mockTestCase } from '../mock_data';
-
-const createComponent = ({
-  sidebarExpanded = true,
-  todo = mockCurrentUserTodo,
-  selectedLabels = mockLabels,
-  testCaseLoading = false,
-} = {}) =>
-  shallowMount(TestCaseSidebar, {
-    provide: {
-      ...mockProvide,
-    },
-    propsData: {
-      sidebarExpanded,
-      todo,
-      selectedLabels,
-    },
-    mocks: {
-      $apollo: {
-        queries: {
-          testCase: {
-            loading: testCaseLoading,
-          },
-        },
-      },
-    },
-  });
+Vue.use(VueApollo);
 
 describe('TestCaseSidebar', () => {
-  let mousetrapSpy;
   let wrapper;
 
+  const createComponent = ({
+    provide = {},
+    sidebarExpanded = true,
+    selectedLabels = mockLabels,
+    moved = false,
+  } = {}) => {
+    const apolloProvider = createMockApollo([[projectTestCase, mockTaskCompletionResponse]]);
+
+    wrapper = shallowMountExtended(TestCaseSidebar, {
+      provide: {
+        ...mockProvide,
+        ...provide,
+      },
+      apolloProvider,
+      propsData: {
+        sidebarExpanded,
+        selectedLabels,
+        moved,
+      },
+    });
+  };
+
+  const findLabelsSelectWidget = () => wrapper.findComponent(LabelsSelectWidget);
+  const findSidebarConfidentialityWidget = () =>
+    wrapper.findComponent(SidebarConfidentialityWidget);
+  const findProjectSelect = () => wrapper.findComponent(ProjectSelect);
+
   beforeEach(() => {
-    setFixtures('<aside class="right-sidebar"></aside>');
-    mousetrapSpy = jest.spyOn(Mousetrap, 'bind');
-    wrapper = createComponent();
+    setHTMLFixture('<aside class="right-sidebar"></aside>');
   });
 
   afterEach(() => {
-    wrapper.destroy();
+    resetHTMLFixture();
   });
 
-  describe('computed', () => {
-    describe.each`
-      state        | isTodoPending | todoActionText    | todoIcon
-      ${'pending'} | ${true}       | ${'Mark as done'} | ${'todo-done'}
-      ${'done'}    | ${false}      | ${'Add a to do'}  | ${'todo-add'}
-    `('when `todo.state` is "$state"', ({ state, isTodoPending, todoActionText, todoIcon }) => {
-      beforeEach(async () => {
-        wrapper.setProps({
-          todo: {
-            ...mockCurrentUserTodo,
-            state,
-          },
-        });
+  describe('Label select widget', () => {
+    it('renders label-select', () => {
+      createComponent();
 
-        await wrapper.vm.$nextTick();
-      });
+      const { testCaseId, canEditTestCase, projectFullPath, testCasesPath } = mockProvide;
+      const labelSelectEl = findLabelsSelectWidget();
 
-      it.each`
-        propName            | propValue
-        ${'isTodoPending'}  | ${isTodoPending}
-        ${'todoActionText'} | ${todoActionText}
-        ${'todoIcon'}       | ${todoIcon}
-      `('computed prop `$propName` returns $propValue', ({ propName, propValue }) => {
-        expect(wrapper.vm[propName]).toBe(propValue);
-      });
-    });
-
-    describe('selectProjectDropdownButtonTitle', () => {
-      it.each`
-        testCaseMoveInProgress | returnValue
-        ${true}                | ${'Moving test case'}
-        ${false}               | ${'Move test case'}
-      `(
-        'returns $returnValue when testCaseMoveInProgress is $testCaseMoveInProgress',
-        async ({ testCaseMoveInProgress, returnValue }) => {
-          wrapper.setData({
-            testCaseMoveInProgress,
-          });
-
-          await wrapper.vm.$nextTick();
-
-          expect(wrapper.vm.selectProjectDropdownButtonTitle).toBe(returnValue);
-        },
-      );
-    });
-  });
-
-  describe('mounted', () => {
-    it('binds key-press listener for `l` on Mousetrap', () => {
-      expect(mousetrapSpy).toHaveBeenCalledWith(
-        keysFor(ISSUABLE_CHANGE_LABEL),
-        wrapper.vm.handleLabelsCollapsedButtonClick,
-      );
-    });
-  });
-
-  describe('methods', () => {
-    describe('handleTodoButtonClick', () => {
-      it.each`
-        state        | methodToCall
-        ${'pending'} | ${'markTestCaseTodoDone'}
-        ${'done'}    | ${'addTestCaseAsTodo'}
-      `(
-        'calls `wrapper.vm.$methodToCall` when `todo.state` is "$state"',
-        async ({ state, methodToCall }) => {
-          jest.spyOn(wrapper.vm, methodToCall).mockImplementation(jest.fn());
-          wrapper.setProps({
-            todo: {
-              ...mockCurrentUserTodo,
-              state,
-            },
-          });
-
-          await wrapper.vm.$nextTick();
-
-          wrapper.vm.handleTodoButtonClick();
-
-          expect(wrapper.vm[methodToCall]).toHaveBeenCalled();
-        },
-      );
-    });
-
-    describe('toggleSidebar', () => {
-      beforeEach(() => {
-        setFixtures('<button class="js-toggle-right-sidebar-button"></button>');
-      });
-
-      it('dispatches click event on sidebar toggle button', () => {
-        wrapper.vm.toggleSidebar();
-
-        expect(wrapper.emitted('sidebar-toggle')).toBeDefined();
-      });
-    });
-
-    describe('expandSidebarAndOpenDropdown', () => {
-      beforeEach(() => {
-        setFixtures(`
-          <div class="js-labels-block">
-            <button class="js-sidebar-dropdown-toggle"></button>
-          </div>
-        `);
-      });
-
-      it('calls `toggleSidebar` method and sets `sidebarExpandedOnClick` to true when `sidebarExpanded` prop is false', async () => {
-        jest.spyOn(wrapper.vm, 'toggleSidebar').mockImplementation(jest.fn());
-        wrapper.setProps({
-          sidebarExpanded: false,
-        });
-
-        await wrapper.vm.$nextTick();
-
-        wrapper.vm.expandSidebarAndOpenDropdown('.js-labels-block .js-sidebar-dropdown-toggle');
-
-        expect(wrapper.vm.toggleSidebar).toHaveBeenCalled();
-        expect(wrapper.vm.sidebarExpandedOnClick).toBe(true);
-      });
-
-      it('dispatches click event on label edit button', async () => {
-        const buttonEl = document.querySelector('.js-sidebar-dropdown-toggle');
-        jest.spyOn(wrapper.vm, 'toggleSidebar').mockImplementation(jest.fn());
-        jest.spyOn(buttonEl, 'dispatchEvent');
-        wrapper.setProps({
-          sidebarExpanded: false,
-        });
-
-        await wrapper.vm.$nextTick();
-
-        wrapper.vm.expandSidebarAndOpenDropdown('.js-labels-block .js-sidebar-dropdown-toggle');
-
-        await wrapper.vm.$nextTick();
-
-        wrapper.vm.sidebarEl.dispatchEvent(new Event('transitionend'));
-
-        expect(buttonEl.dispatchEvent).toHaveBeenCalledWith(
-          expect.objectContaining({
-            type: 'click',
-            bubbles: true,
-            cancelable: false,
-          }),
-        );
-      });
-    });
-
-    describe('handleSidebarDropdownClose', () => {
-      it('sets `sidebarExpandedOnClick` to false and calls `toggleSidebar` method when `sidebarExpandedOnClick` is true', async () => {
-        jest.spyOn(wrapper.vm, 'toggleSidebar').mockImplementation(jest.fn());
-        wrapper.setData({
-          sidebarExpandedOnClick: true,
-        });
-
-        await wrapper.vm.$nextTick();
-
-        wrapper.vm.handleSidebarDropdownClose();
-
-        expect(wrapper.vm.sidebarExpandedOnClick).toBe(false);
-        expect(wrapper.vm.toggleSidebar).toHaveBeenCalled();
-      });
-    });
-
-    describe('handleUpdateSelectedLabels', () => {
-      const updatedLabels = [
-        {
-          ...mockLabels[0],
-          set: false,
-        },
-      ];
-
-      it('sets `testCaseLabelsSelectInProgress` to true when provided labels param includes any of the additions or removals', () => {
-        jest.spyOn(wrapper.vm, 'updateTestCase').mockResolvedValue(mockTestCase);
-
-        wrapper.vm.handleUpdateSelectedLabels(updatedLabels);
-
-        expect(wrapper.vm.testCaseLabelsSelectInProgress).toBe(true);
-      });
-
-      it('calls `updateTestCase` method with variables `addLabelIds` & `removeLabelIds` and erroMessage when provided labels param includes any of the additions or removals', () => {
-        jest.spyOn(wrapper.vm, 'updateTestCase').mockResolvedValue(mockTestCase);
-
-        wrapper.vm.handleUpdateSelectedLabels(updatedLabels);
-
-        expect(wrapper.vm.updateTestCase).toHaveBeenCalledWith({
-          variables: {
-            addLabelIds: [],
-            removeLabelIds: [updatedLabels[0].id],
-          },
-          errorMessage: 'Something went wrong while updating the test case labels.',
-        });
-      });
-
-      it('emits "test-case-updated" event on component upon promise resolve', () => {
-        jest.spyOn(wrapper.vm, 'updateTestCase').mockResolvedValue(mockTestCase);
-        jest.spyOn(wrapper.vm, '$emit');
-
-        return wrapper.vm.handleUpdateSelectedLabels(updatedLabels).then(() => {
-          expect(wrapper.vm.$emit).toHaveBeenCalledWith('test-case-updated', mockTestCase);
-        });
-      });
-
-      it('sets `testCaseLabelsSelectInProgress` to false', () => {
-        jest.spyOn(wrapper.vm, 'updateTestCase').mockResolvedValue(mockTestCase);
-
-        return wrapper.vm.handleUpdateSelectedLabels(updatedLabels).finally(() => {
-          expect(wrapper.vm.testCaseLabelsSelectInProgress).toBe(false);
-        });
-      });
-    });
-  });
-
-  describe('template', () => {
-    it('renders todo button', async () => {
-      let todoEl = wrapper.find('[data-testid="todo"]');
-
-      expect(todoEl.exists()).toBe(true);
-      expect(todoEl.text()).toContain('To Do');
-      expect(todoEl.find(GlButton).exists()).toBe(true);
-      expect(todoEl.find(GlButton).text()).toBe('Add a to do');
-
-      wrapper.setProps({
-        sidebarExpanded: false,
-      });
-
-      await wrapper.vm.$nextTick();
-
-      todoEl = wrapper.find('button');
-
-      expect(todoEl.exists()).toBe(true);
-      expect(todoEl.attributes('title')).toBe('Add a to do');
-      expect(todoEl.find(GlIcon).exists()).toBe(true);
-    });
-
-    it('renders label-select', async () => {
-      const { selectedLabels, testCaseLabelsSelectInProgress } = wrapper.vm;
-      const { canEditTestCase, labelsFetchPath, labelsManagePath } = mockProvide;
-      const labelSelectEl = wrapper.find(LabelsSelect);
-
-      expect(labelSelectEl.exists()).toBe(true);
       expect(labelSelectEl.props()).toMatchObject({
-        selectedLabels,
-        labelsFetchPath,
-        labelsManagePath,
-        allowLabelCreate: true,
+        iid: testCaseId,
+        fullPath: projectFullPath,
+        allowLabelRemove: canEditTestCase,
         allowMultiselect: true,
+        issuableType: TYPE_TEST_CASE,
+        attrWorkspacePath: projectFullPath,
+        workspaceType: 'project',
         variant: 'sidebar',
-        allowLabelEdit: canEditTestCase,
-        labelsSelectInProgress: testCaseLabelsSelectInProgress,
+        labelCreateType: WORKSPACE_PROJECT,
+        labelsFilterBasePath: testCasesPath,
       });
       expect(labelSelectEl.text()).toBe('None');
     });
 
-    it('renders project-select', async () => {
-      const { selectProjectDropdownButtonTitle, testCaseMoveInProgress } = wrapper.vm;
-      const { projectsFetchPath } = mockProvide;
-      const projectSelectEl = wrapper.find(ProjectSelect);
+    it('emits "sidebar-toggle" events on click', () => {
+      createComponent({
+        sidebarExpanded: false,
+      });
 
-      expect(projectSelectEl.exists()).toBe(true);
+      expect(wrapper.emitted('sidebar-toggle')).toBeUndefined();
+
+      findLabelsSelectWidget().vm.$emit('toggleCollapse');
+
+      expect(wrapper.emitted('sidebar-toggle')).toHaveLength(1);
+    });
+  });
+
+  describe('Confidentiality widget', () => {
+    describe('when sidebar is expanded by default', () => {
+      beforeEach(() => {
+        createComponent();
+      });
+
+      it('renders confidentiality widget', () => {
+        const { testCaseId, projectFullPath } = mockProvide;
+        const sidebarConfidentialityEl = findSidebarConfidentialityWidget();
+
+        expect(sidebarConfidentialityEl.props()).toMatchObject({
+          iid: testCaseId,
+          fullPath: projectFullPath,
+          issuableType: TYPE_TEST_CASE,
+        });
+      });
+
+      it('does not emit "sidebar-toggle" on closeForm', () => {
+        expect(wrapper.emitted('sidebar-toggle')).toBeUndefined();
+
+        findSidebarConfidentialityWidget().vm.$emit('closeForm');
+
+        expect(wrapper.emitted('sidebar-toggle')).toBeUndefined();
+      });
+    });
+
+    describe('when sidebar has been expanded by click', () => {
+      it('emits "sidebar-toggle" on closeForm', () => {
+        createComponent({
+          sidebarExpanded: false,
+        });
+
+        expect(wrapper.emitted('sidebar-toggle')).toBeUndefined();
+
+        findSidebarConfidentialityWidget().vm.$emit('expandSidebar');
+
+        expect(wrapper.emitted('sidebar-toggle')).toHaveLength(1);
+
+        findSidebarConfidentialityWidget().vm.$emit('closeForm');
+
+        expect(wrapper.emitted('sidebar-toggle')).toHaveLength(2);
+      });
+    });
+  });
+
+  describe('Project select', () => {
+    it('renders project-select', () => {
+      createComponent();
+
+      const { projectsFetchPath } = mockProvide;
+      const projectSelectEl = findProjectSelect();
+
       expect(projectSelectEl.props()).toMatchObject({
         projectsFetchPath,
-        dropdownButtonTitle: selectProjectDropdownButtonTitle,
+        dropdownButtonTitle: 'Move test case',
         dropdownHeaderTitle: 'Move test case',
-        moveInProgress: testCaseMoveInProgress,
+        moveInProgress: false,
       });
+    });
+
+    it('does not render project-select', () => {
+      createComponent({
+        provide: {
+          canMoveTestCase: false,
+        },
+        sidebarExpanded: false,
+      });
+
+      expect(findProjectSelect().exists()).toBe(false);
+    });
+
+    it('emits "sidebar-toggle" on dropdown-close when the sidebar has been expanded by click', () => {
+      createComponent({
+        sidebarExpanded: false,
+      });
+
+      expect(wrapper.emitted('sidebar-toggle')).toBeUndefined();
+
+      findLabelsSelectWidget().vm.$emit('toggleCollapse');
+
+      expect(wrapper.emitted('sidebar-toggle')).toHaveLength(1);
+
+      findProjectSelect().vm.$emit('dropdown-close');
+
+      expect(wrapper.emitted('sidebar-toggle')).toHaveLength(2);
+    });
+
+    it('dispatches click event on move test case button', async () => {
+      setHTMLFixture(`
+        <aside class="right-sidebar"></aside>
+        <div class="js-issuable-move-block">
+          <button class="js-sidebar-dropdown-toggle"></button>
+        </div>
+      `);
+
+      createComponent({
+        sidebarExpanded: false,
+      });
+
+      const buttonEl = document.querySelector('.js-sidebar-dropdown-toggle');
+      const sidebarEl = document.querySelector('aside.right-sidebar');
+      jest.spyOn(buttonEl, 'dispatchEvent');
+
+      findProjectSelect().vm.$emit('toggle-collapse');
+      await nextTick();
+      sidebarEl.dispatchEvent(new Event('transitionend'));
+
+      expect(buttonEl.dispatchEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'click',
+          bubbles: true,
+          cancelable: false,
+        }),
+      );
+
+      resetHTMLFixture();
     });
   });
 });

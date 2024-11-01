@@ -3,11 +3,7 @@
 module QA
   module Resource
     class File < Base
-      attr_accessor :author_email,
-                    :author_name,
-                    :content,
-                    :commit_message,
-                    :name
+      attr_accessor :content, :commit_message, :name, :start_branch
       attr_writer :branch
 
       attribute :project do
@@ -27,6 +23,7 @@ module QA
         @name = 'QA Test - File name'
         @content = 'QA Test - File content'
         @commit_message = 'QA Test - Commit message'
+        @start_branch = project.default_branch
       end
 
       def branch
@@ -57,8 +54,7 @@ module QA
       def api_post_body
         {
           branch: branch,
-          author_email: @author_email || Runtime::User.default_email,
-          author_name: @author_name || Runtime::User.username,
+          start_branch: start_branch,
           content: content,
           commit_message: commit_message
         }
@@ -67,7 +63,7 @@ module QA
       private
 
       def transform_api_resource(api_resource)
-        api_resource[:web_url] = "#{Runtime::Scenario.gitlab_address}/#{project.full_path}/-/tree/#{branch}/#{api_resource[:file_path]}"
+        api_resource[:web_url] = "#{Runtime::Scenario.gitlab_address}/#{project.full_path}/-/blob/#{branch}/#{api_resource[:file_path]}"
         api_resource
       end
     end

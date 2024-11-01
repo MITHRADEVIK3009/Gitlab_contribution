@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Login' do
+RSpec.describe 'Login', feature_category: :system_access do
   include LdapHelpers
   include UserLoginHelper
   include DeviseHelpers
@@ -12,10 +12,10 @@ RSpec.describe 'Login' do
   end
 
   it 'creates a security event for an invalid password login' do
-    user = create(:user, password: 'not-the-default')
+    user = create(:user)
 
-    expect { gitlab_sign_in(user) }
-      .to change { AuditEvent.where(entity_id: -1).count }.from(0).to(1)
+    expect { gitlab_sign_in(user, password: 'incorrect-password') }
+      .to change { AuditEvent.where(entity_type: 'Gitlab::Audit::InstanceScope').count }.from(0).to(1)
   end
 
   it 'creates a security event for an invalid OAuth login' do
@@ -76,7 +76,7 @@ RSpec.describe 'Login' do
         it 'correctly renders tabs and panes' do
           subject
 
-          ensure_tab_pane_correctness(%w(Smartcard Standard))
+          ensure_tab_pane_correctness(%w[Smartcard Standard])
         end
 
         it 'renders link to sign up path' do
@@ -85,7 +85,7 @@ RSpec.describe 'Login' do
           expect(page.body).to have_link('Register now', href: new_user_registration_path)
         end
 
-        describe 'with two-factor authentication required', :clean_gitlab_redis_shared_state do
+        describe 'with two-factor authentication required', :clean_gitlab_redis_sessions do
           let_it_be(:user) { create(:user) }
           let_it_be(:smartcard_identity) { create(:smartcard_identity, user: user) }
 
@@ -99,17 +99,22 @@ RSpec.describe 'Login' do
               instance_double(OpenSSL::X509::Certificate, subject: smartcard_identity.subject, issuer: smartcard_identity.issuer)
             end
 
+            let(:encrypted_openssl_certificate) do
+              encrypted_cert = Gitlab::CryptoHelper.aes256_gcm_encrypt(openssl_certificate.to_s)
+              CGI.escape(encrypted_cert)
+            end
+
             it 'does not ask for Two-Factor Authentication' do
               allow(Gitlab::Auth::Smartcard::Certificate).to receive(:store).and_return(openssl_certificate_store)
               allow(OpenSSL::X509::Certificate).to receive(:new).and_return(openssl_certificate)
               allow(openssl_certificate_store).to receive(:verify).and_return(true)
 
               # Loging using smartcard
-              visit verify_certificate_smartcard_path(client_certificate: openssl_certificate)
+              visit verify_certificate_smartcard_path(client_certificate: encrypted_openssl_certificate)
 
-              visit profile_path
+              visit user_settings_profile_path
 
-              expect(page).not_to have_content('Two-Factor Authentication')
+              expect(page).not_to have_content(_('Enter verification code'))
             end
           end
 
@@ -117,9 +122,9 @@ RSpec.describe 'Login' do
             it 'asks for Two-Factor Authentication' do
               sign_in(user)
 
-              visit profile_path
+              visit user_settings_profile_path
 
-              expect(page).to have_content('Two-Factor Authentication')
+              expect(page).to have_content(_('Enter verification code'))
             end
           end
         end
@@ -164,13 +169,13 @@ RSpec.describe 'Login' do
       it 'shows LDAP login form' do
         subject
 
-        expect(page).to have_selector('#ldapmain.tab-pane form#new_ldap_user')
+        expect(page).to have_selector('#ldapmain.tab-pane form[data-testid=new_ldap_user]')
       end
 
       it 'shows LDAP smartcard login form' do
         subject
 
-        expect(page).to have_selector('#ldapmain_smartcard input[value="Sign in with smart card"]')
+        expect(page).to have_button(_('Sign in with smart card'))
       end
     end
 
@@ -187,49 +192,42 @@ RSpec.describe 'Login' do
       it 'does not show LDAP login form' do
         subject
 
-        expect(page).not_to have_selector('#ldapmain.tab-pane form#new_ldap_user')
+        expect(page).not_to have_selector('#ldapmain.tab-pane form[data-testid=new_ldap_user]')
       end
 
       it 'shows LDAP smartcard login form' do
         subject
 
-        expect(page).to have_selector('#ldapmain_smartcard input[value="Sign in with smart card"]')
+        expect(page).to have_button(_('Sign in with smart card'))
       end
     end
   end
 
-  describe 'via Group SAML' do
+  describe 'via Group SAML', :saas do
     let(:saml_provider) { create(:saml_provider) }
     let(:group) { saml_provider.group }
     let(:identity) { create(:group_saml_identity, user: user, saml_provider: saml_provider) }
 
     before do
       stub_licensed_features(group_saml: true)
+      mock_group_saml(uid: identity.extern_uid)
     end
 
     around do |example|
       with_omniauth_full_host { example.run }
     end
 
-    context 'with U2F two factor', :js do
-      let(:user) { create(:user, :two_factor_via_u2f) }
+    context 'with enforced terms' do
+      include TermsHelper
 
-      before do
-        stub_feature_flags(webauthn: false)
-        mock_group_saml(uid: identity.extern_uid)
-      end
+      let(:user) { create(:user) }
 
-      it 'shows U2F prompt after SAML' do
-        visit sso_group_saml_providers_path(group, token: group.saml_discovery_token)
+      it 'shows the terms disclaimer' do
+        enforce_terms
 
-        click_link 'Sign in with Single Sign-On'
+        visit sso_group_saml_providers_path(group)
 
-        expect(page).to have_content('Trying to communicate with your device')
-        expect(page).to have_link('Sign in via 2FA code')
-
-        fake_successful_u2f_authentication
-
-        expect(current_path).to eq root_path
+        expect(page).to have_content('By clicking Sign in or registering through a third party you accept the GitLab Terms of Use and acknowledge the Privacy Statement and Cookie Policy')
       end
     end
 
@@ -243,11 +241,11 @@ RSpec.describe 'Login' do
       it 'shows WebAuthn prompt after SAML' do
         visit sso_group_saml_providers_path(group, token: group.saml_discovery_token)
 
-        click_link 'Sign in with Single Sign-On'
+        click_link 'Sign in'
 
         # Mock the webauthn procedure to neither reject or resolve, just do nothing
         # Using the built-in credentials.get functionality would result in an SecurityError
-        # as these tests are executed using an IP-adress as effective domain
+        # as these tests are executed using an IP-address as effective domain
         page.execute_script <<~JS
           navigator.credentials.get = function() {
             return new Promise((resolve) => {
@@ -256,14 +254,14 @@ RSpec.describe 'Login' do
           }
         JS
 
-        click_link('Try again', href: false)
+        click_button(_('Try again?'))
 
         expect(page).to have_content('Trying to communicate with your device')
-        expect(page).to have_link('Sign in via 2FA code')
+        expect(page).to have_button(_('Sign in via 2FA code'))
 
         fake_successful_webauthn_authentication
 
-        expect(current_path).to eq root_path
+        expect(page).to have_current_path group_path(group), ignore_query: true
       end
     end
   end
@@ -296,6 +294,20 @@ RSpec.describe 'Login' do
         expect(href).to eq("/help")
         expect(page).to have_link("Explore")
       end
+    end
+  end
+
+  describe 'when password authentication is disabled for SSO users' do
+    let_it_be(:user) { create(:omniauth_user, password_automatically_set: false) }
+
+    before do
+      stub_ee_application_setting(disable_password_authentication_for_users_with_sso_identities?: true)
+    end
+
+    it 'does not allow password authentication' do
+      gitlab_sign_in(user, password: user.password)
+
+      expect(page).to have_content("Invalid login or password")
     end
   end
 end

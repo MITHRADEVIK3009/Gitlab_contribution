@@ -4,7 +4,7 @@ module Awardable
   extend ActiveSupport::Concern
 
   included do
-    has_many :award_emoji, -> { includes(:user).order(:id) }, as: :awardable, dependent: :destroy # rubocop:disable Cop/ActiveRecordDependent
+    has_many :award_emoji, -> { includes(:user).order(:id) }, as: :awardable, inverse_of: :awardable, dependent: :destroy # rubocop:disable Cop/ActiveRecordDependent
 
     if self < Participable
       # By default we always load award_emoji user association
@@ -13,28 +13,14 @@ module Awardable
   end
 
   class_methods do
-    def awarded(user, name = nil)
-      award_emoji_table = Arel::Table.new('award_emoji')
-      inner_query = award_emoji_table
-                .project('true')
-                .where(award_emoji_table[:user_id].eq(user.id))
-                .where(award_emoji_table[:awardable_type].eq(self.name))
-                .where(award_emoji_table[:awardable_id].eq(self.arel_table[:id]))
-
-      inner_query = inner_query.where(award_emoji_table[:name].eq(name)) if name.present?
+    def awarded(user, opts = {})
+      inner_query = inner_filter_query(user, opts)
 
       where(inner_query.exists)
     end
 
-    def not_awarded(user, name = nil)
-      award_emoji_table = Arel::Table.new('award_emoji')
-      inner_query = award_emoji_table
-                .project('true')
-                .where(award_emoji_table[:user_id].eq(user.id))
-                .where(award_emoji_table[:awardable_type].eq(self.name))
-                .where(award_emoji_table[:awardable_id].eq(self.arel_table[:id]))
-
-      inner_query = inner_query.where(award_emoji_table[:name].eq(name)) if name.present?
+    def not_awarded(user, opts = {})
+      inner_query = inner_filter_query(user, opts)
 
       where(inner_query.exists.not)
     end
@@ -52,21 +38,41 @@ module Awardable
     end
 
     # Order votes by emoji, optional sort order param `descending` defaults to true
-    def order_votes(emoji_name, direction)
+    def order_votes(emoji_name, direction, base_class_name = base_class.name, awardable_id_column = :id)
       awardable_table = self.arel_table
       awards_table = AwardEmoji.arel_table
 
-      join_clause = awardable_table.join(awards_table, Arel::Nodes::OuterJoin).on(
-        awards_table[:awardable_id].eq(awardable_table[:id]).and(
-          awards_table[:awardable_type].eq(self.name).and(
-            awards_table[:name].eq(emoji_name)
-          )
-        )
-      ).join_sources
+      join_clause = awardable_table
+        .join(awards_table, Arel::Nodes::OuterJoin)
+        .on(awards_table[:awardable_id].eq(awardable_table[awardable_id_column])
+              .and(awards_table[:awardable_type].eq(base_class_name).and(awards_table[:name].eq(emoji_name))))
+        .join_sources
 
       joins(join_clause).group(awardable_table[:id]).reorder(
         Arel.sql("COUNT(award_emoji.id) #{direction}")
       )
+    end
+
+    private
+
+    # Fragment used to build queries when filtering objects by award emoji
+    def inner_filter_query(user, opts = {})
+      award_emoji_table = Arel::Table.new('award_emoji')
+
+      emoji_name = opts[:name]
+      base_class_name = opts[:base_class_name] || base_class.name
+      awardable_id_column = opts[:awardable_id_column] || self.arel_table[:id]
+
+      inner_query =
+        award_emoji_table
+          .project('true')
+          .where(award_emoji_table[:user_id].eq(user.id))
+          .where(award_emoji_table[:awardable_type].eq(base_class_name))
+          .where(award_emoji_table[:awardable_id].eq(awardable_id_column))
+
+      inner_query.where(award_emoji_table[:name].eq(emoji_name)) if emoji_name.present?
+
+      inner_query
     end
   end
 

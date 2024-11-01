@@ -20,6 +20,10 @@ module Gitlab
       status.to_i.between?(200, 499)
     end
 
+    def self.server_error?(status)
+      status.to_i >= 500
+    end
+
     # Tracks an event.
     #
     # See `Gitlab::Metrics::Transaction#add_event` for more details.
@@ -29,7 +33,7 @@ module Gitlab
 
     # Allow access from other metrics related middlewares
     def self.current_transaction
-      Transaction.current
+      WebTransaction.current || BackgroundTransaction.current
     end
 
     # Returns the prefix to use for the name of a series.

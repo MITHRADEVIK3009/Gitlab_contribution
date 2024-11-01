@@ -18,24 +18,8 @@ RSpec.describe Clusters::ClusterPresenter do
 
       it do
         is_expected.to include(
-          'metrics-endpoint': clusterable_presenter.metrics_cluster_path(cluster, format: :json),
-          'alerts-endpoint': '/',
-          'prometheus-alerts-available': 'true'
+          'metrics-endpoint': clusterable_presenter.metrics_cluster_path(cluster, format: :json)
         )
-      end
-
-      context 'when prometheus_computed_alerts feature is disabled' do
-        before do
-          stub_feature_flags(prometheus_computed_alerts: false)
-        end
-
-        it 'alerts-endpoint is nil' do
-          expect(subject['alerts-endpoint']).to be_nil
-        end
-
-        it 'prometheus-alerts-available is nil' do
-          expect(subject['prometheus-alerts-available']).to be_nil
-        end
       end
     end
 

@@ -13,10 +13,10 @@ RSpec.describe Resolvers::Iterations::CadencesResolver do
 
     shared_examples 'fetches iteration cadences' do
       context 'when user does not have permissions to read iterations cadences' do
-        it 'raises error' do
-          expect do
+        it 'generates an error' do
+          expect_graphql_error_to_be_created(Gitlab::Graphql::Errors::ResourceNotAvailable) do
             resolve_group_iteration_cadences
-          end.to raise_error(Gitlab::Graphql::Errors::ResourceNotAvailable)
+          end
         end
       end
 
@@ -29,13 +29,9 @@ RSpec.describe Resolvers::Iterations::CadencesResolver do
           expect(resolve_group_iteration_cadences).to contain_exactly(active_group_iteration_cadence)
         end
 
-        context 'when iteration cadences feature is disabled' do
-          before do
-            stub_feature_flags(iteration_cadences: false)
-          end
-
-          it 'returns no results' do
-            expect(resolve_group_iteration_cadences).to be_empty
+        context 'iteration cadences by id' do
+          it 'returns iterations cadence by global id' do
+            expect(resolve_group_iteration_cadences({ id: active_group_iteration_cadence.to_global_id }, parent, { current_user: current_user })).to contain_exactly(active_group_iteration_cadence)
           end
         end
       end
@@ -49,12 +45,12 @@ RSpec.describe Resolvers::Iterations::CadencesResolver do
       context 'when project does not have a parent group' do
         let_it_be(:project) { create(:project, :private) }
 
-        it 'raises error' do
+        it 'generates an error' do
           project.add_developer(current_user)
 
-          expect do
+          expect_graphql_error_to_be_created(Gitlab::Graphql::Errors::ResourceNotAvailable) do
             resolve_group_iteration_cadences({}, project, { current_user: current_user })
-          end.to raise_error(Gitlab::Graphql::Errors::ResourceNotAvailable)
+          end
         end
       end
     end

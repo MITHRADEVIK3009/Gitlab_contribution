@@ -20,7 +20,7 @@ class IssuableSidebarBasicEntity < Grape::Entity
   expose :milestone, using: ::API::Entities::Milestone
   expose :labels, using: LabelEntity
 
-  expose :current_user, if: lambda { |_issuable| current_user } do
+  expose :current_user, if: ->(_issuable) { current_user } do
     expose :current_user, merge: true, using: ::API::Entities::UserBasic
 
     expose :todo, using: IssuableSidebarTodoEntity do |issuable|
@@ -37,6 +37,10 @@ class IssuableSidebarBasicEntity < Grape::Entity
 
     expose :can_admin_label do |issuable|
       can?(current_user, :admin_label, issuable.project)
+    end
+
+    expose :can_create_timelogs do |issuable|
+      can?(current_user, :create_timelog, issuable)
     end
   end
 
@@ -110,6 +114,7 @@ class IssuableSidebarBasicEntity < Grape::Entity
   expose :supports_time_tracking?, as: :supports_time_tracking
   expose :supports_milestone?, as: :supports_milestone
   expose :supports_severity?, as: :supports_severity
+  expose :supports_escalation?, as: :supports_escalation
 
   private
 

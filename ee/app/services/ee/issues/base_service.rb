@@ -5,7 +5,10 @@ module EE
     module BaseService
       extend ::Gitlab::Utils::Override
 
-      class EpicAssignmentError < ::ArgumentError; end
+      EpicAssignmentError = Class.new(::ArgumentError)
+      IterationAssignmentError = Class.new(StandardError)
+
+      ALLOWED_ITERATION_WILDCARDS = [::Iteration::Predefined::Current.title].freeze
 
       def filter_epic(issue)
         return unless epic_param_present?
@@ -25,9 +28,11 @@ module EE
           next unless result[:status] == :success
 
           if had_epic
-            ::Gitlab::UsageDataCounters::IssueActivityUniqueCounter.track_issue_changed_epic_action(author: current_user)
+            ::Gitlab::UsageDataCounters::IssueActivityUniqueCounter.track_issue_changed_epic_action(author: current_user,
+              project: project)
           else
-            ::Gitlab::UsageDataCounters::IssueActivityUniqueCounter.track_issue_added_to_epic_action(author: current_user)
+            ::Gitlab::UsageDataCounters::IssueActivityUniqueCounter.track_issue_added_to_epic_action(author: current_user,
+              project: project)
           end
         end
       end
@@ -39,7 +44,8 @@ module EE
         EpicIssues::DestroyService.new(link, current_user).execute.tap do |result|
           next unless result[:status] == :success
 
-          ::Gitlab::UsageDataCounters::IssueActivityUniqueCounter.track_issue_removed_from_epic_action(author: current_user)
+          ::Gitlab::UsageDataCounters::IssueActivityUniqueCounter.track_issue_removed_from_epic_action(author: current_user,
+            project: project)
         end
       end
 
@@ -49,7 +55,12 @@ module EE
 
         return unless epic
 
-        unless can?(current_user, :admin_epic, epic)
+        if epic.max_children_count_achieved?
+          raise ::Issues::BaseService::EpicAssignmentError,
+            _('You cannot add any more issues. This epic already has maximum number of child issues & epics.')
+        end
+
+        unless can?(current_user, :read_epic, epic) && can?(current_user, :admin_issue_relation, issue)
           raise ::Gitlab::Access::AccessDeniedError
         end
 
@@ -63,7 +74,7 @@ module EE
         return unless group.present?
 
         EpicsFinder.new(current_user, group_id: group.id,
-                        include_ancestor_groups: true).find(epic_id)
+          include_ancestor_groups: true).find(epic_id)
       end
 
       def epic_param_present?
@@ -77,7 +88,7 @@ module EE
         groups = project.group&.self_and_ancestors&.select(:id)
 
         iteration =
-          ::Iteration.for_projects_and_groups([project.id], groups).find_by_id(params[:sprint_id])
+          ::Iteration.of_groups(groups).find_by_id(params[:sprint_id])
 
         params[:sprint_id] = '' unless iteration
       end
@@ -91,14 +102,14 @@ module EE
         return unless epic_param_present?
 
         old_epic = issue.epic
-        epic = options.dig(:params, :epic)
+        new_epic = options.dig(:params, :epic)
+        # No need to do anything if the epic is unchanged
+        return if old_epic == new_epic
 
-        return if !epic && !old_epic
-
-        result = if old_epic && !epic
+        result = if old_epic && !new_epic
                    unassign_epic(issue)
                  else
-                   assign_epic(issue, epic)
+                   assign_epic(issue, new_epic)
                  end
 
         issue.reload_epic
@@ -106,6 +117,72 @@ module EE
         if result[:status] == :error
           raise EpicAssignmentError, result[:message]
         end
+      end
+
+      private
+
+      def validate_iteration_params!(iteration_params)
+        if iteration_params.values_at(:iteration_id, :sprint_id).all?(&:present?)
+          raise IterationAssignmentError, 'Incompatible arguments: iteration_id, sprint_id.'
+        end
+
+        return false if iteration_params.values_at(:iteration_wildcard_id, :iteration_id, :sprint_id).all?(&:blank?)
+
+        if iteration_params[:iteration_wildcard_id].present? && iteration_params[:iteration_cadence_id].blank?
+          raise IterationAssignmentError, 'iteration_cadence_id is required when iteration_wildcard_id is provided.'
+        end
+
+        if [iteration_params[:iteration_id], iteration_params[:iteration_wildcard_id]].all?(&:present?)
+          raise IterationAssignmentError, 'Incompatible arguments: iteration_id, iteration_wildcard_id.'
+        end
+
+        if iteration_params.values_at(:sprint_id, :iteration_wildcard_id).all?(&:present?)
+          raise IterationAssignmentError, 'Incompatible arguments: sprint_id, iteration_wildcard_id.'
+        end
+
+        if iteration_params[:iteration_wildcard_id].present?
+          ALLOWED_ITERATION_WILDCARDS.any? { |wildcard| iteration_params[:iteration_wildcard_id].casecmp?(wildcard) }
+        else
+          true
+        end
+      end
+
+      def find_iteration!(iteration_params, group)
+        # converts params to keys the finder understands
+        finder_params = iteration_params.slice(:iteration_wildcard_id).merge(parent: group, include_ancestors: true)
+        finder_params[:id] = iteration_params[:iteration_id].presence || iteration_params[:sprint_id]
+        finder_params[:iteration_cadence_ids] = iteration_params[:iteration_cadence_id]
+
+        iteration = IterationsFinder.new(current_user, finder_params.compact).execute.first
+
+        return unless iteration && current_user.can?(:read_iteration, iteration)
+
+        iteration
+      end
+
+      def process_iteration_id
+        # These iteration params need to be removed unconditionally from params as they do not exist on the model
+        iteration_params = params.extract!(:iteration_wildcard_id, :iteration_cadence_id, :iteration_id, :sprint_id)
+
+        return unless project_group&.licensed_feature_available?(:iterations)
+        return unless validate_iteration_params!(iteration_params)
+
+        iteration = find_iteration!(iteration_params, project_group)
+
+        params[:iteration] = iteration if iteration
+      end
+
+      def log_audit_event(issue, user, event_type, message)
+        audit_context = {
+          name: event_type,
+          author: user,
+          scope: issue.respond_to?(:group) ? issue.group : issue.project,
+          target: issue,
+          message: message,
+          target_details: { iid: issue.iid, id: issue.id }
+        }
+
+        ::Gitlab::Audit::Auditor.audit(audit_context)
       end
     end
   end

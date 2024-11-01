@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Boards::Issues::MoveService, services: true do
+RSpec.describe Boards::Issues::MoveService, services: true, feature_category: :portfolio_management do
   shared_examples 'moving an issue to/from milestone lists' do
     context 'from backlog to milestone list' do
       let!(:issue) { create(:labeled_issue, project: project) }
@@ -22,7 +22,7 @@ RSpec.describe Boards::Issues::MoveService, services: true do
 
       it 'removes the milestone' do
         params = { board_id: board1.id, from_list_id: milestone_list1.id, to_list_id: backlog.id }
-        expect { described_class.new(parent, user, params).execute(issue) } .to change { issue.reload.milestone }
+        expect { described_class.new(parent, user, params).execute(issue) }.to change { issue.reload.milestone }
           .from(milestone_list1.milestone)
           .to(nil)
       end
@@ -45,9 +45,12 @@ RSpec.describe Boards::Issues::MoveService, services: true do
 
     context 'from milestone to label list' do
       let!(:issue) do
-        create(:labeled_issue, project: project,
-                               milestone: milestone_list1.milestone,
-                               labels: [bug, development])
+        create(
+          :labeled_issue,
+          project: project,
+          milestone: milestone_list1.milestone,
+          labels: [bug, development]
+        )
       end
 
       it 'adds labels and keeps milestone' do
@@ -114,17 +117,6 @@ RSpec.describe Boards::Issues::MoveService, services: true do
           .from(nil)
           .to(iteration_list1.iteration)
       end
-
-      context 'when feature flag is disabled' do
-        before do
-          stub_feature_flags(iteration_board_lists: false)
-        end
-
-        it 'does not assign the iteration' do
-          expect { described_class.new(parent, user, params).execute(issue) }
-            .not_to change { issue.reload.iteration }
-        end
-      end
     end
 
     context 'from iteration to backlog list' do
@@ -132,7 +124,7 @@ RSpec.describe Boards::Issues::MoveService, services: true do
 
       it 'removes the iteration' do
         params = { board_id: board1.id, from_list_id: iteration_list1.id, to_list_id: backlog.id }
-        expect { described_class.new(parent, user, params).execute(issue) } .to change { issue.reload.iteration }
+        expect { described_class.new(parent, user, params).execute(issue) }.to change { issue.reload.iteration }
           .from(iteration_list1.iteration)
           .to(nil)
       end
@@ -155,9 +147,12 @@ RSpec.describe Boards::Issues::MoveService, services: true do
 
     context 'from iteration to label list' do
       let!(:issue) do
-        create(:labeled_issue, project: project,
-                               iteration: iteration_list1.iteration,
-                               labels: [bug, development])
+        create(
+          :labeled_issue,
+          project: project,
+          iteration: iteration_list1.iteration,
+          labels: [bug, development]
+        )
       end
 
       it 'adds labels and keeps iteration' do
@@ -274,6 +269,12 @@ RSpec.describe Boards::Issues::MoveService, services: true do
   end
 
   describe '#execute' do
+    let_it_be(:group) { create(:group) }
+    let_it_be(:project) { create(:project, namespace: group) }
+    let_it_be(:cadence) { create(:iterations_cadence, group: group) }
+    let_it_be(:iteration1) { create(:iteration, iterations_cadence: cadence) }
+    let_it_be(:iteration2) { create(:iteration, iterations_cadence: cadence) }
+
     let(:user) { create(:user) }
 
     let!(:board1) { create(:board, **parent_attr) }
@@ -287,23 +288,19 @@ RSpec.describe Boards::Issues::MoveService, services: true do
     let(:milestone_list2) { create(:milestone_list, board: board1, milestone: milestone2, position: 5) }
     let(:iteration_list1) { create(:iteration_list, board: board1, iteration: iteration1, position: 6) }
     let(:iteration_list2) { create(:iteration_list, board: board1, iteration: iteration2, position: 7) }
-    let(:closed) { create(:closed_list, board: board1) }
-    let(:backlog) { create(:backlog_list, board: board1) }
+    let(:closed) { board1.lists.closed.first }
+    let(:backlog) { board1.lists.backlog.first }
 
     context 'when parent is a project' do
-      let(:group) { create(:group) }
-      let(:project) { create(:project, namespace: group) }
+      let_it_be(:milestone1) { create(:milestone, project: project) }
+      let_it_be(:milestone2) { create(:milestone, project: project) }
+      let_it_be(:bug) { create(:label, project: project, name: 'Bug') }
+      let_it_be(:development) { create(:label, project: project, name: 'Development') }
+      let_it_be(:testing) { create(:label, project: project, name: 'Testing') }
+      let_it_be(:regression) { create(:label, project: project, name: 'Regression') }
+
       let(:parent_attr) { { project: project } }
       let(:parent) { project }
-      let(:milestone1) { create(:milestone, project: project) }
-      let(:milestone2) { create(:milestone, project: project) }
-      let(:iteration1) { create(:iteration, group: group) }
-      let(:iteration2) { create(:iteration, group: group) }
-
-      let(:bug) { create(:label, project: project, name: 'Bug') }
-      let(:development) { create(:label, project: project, name: 'Development') }
-      let(:testing) { create(:label, project: project, name: 'Testing') }
-      let(:regression) { create(:label, project: project, name: 'Regression') }
 
       before do
         stub_licensed_features(board_assignee_lists: true, board_milestone_lists: true, board_iteration_lists: true)
@@ -317,19 +314,15 @@ RSpec.describe Boards::Issues::MoveService, services: true do
     end
 
     context 'when parent is a group' do
-      let(:group) { create(:group) }
-      let(:project) { create(:project, namespace: group) }
+      let_it_be(:milestone1) { create(:milestone, group: group) }
+      let_it_be(:milestone2) { create(:milestone, group: group) }
+      let_it_be(:bug) { create(:group_label, group: group, name: 'Bug') }
+      let_it_be(:development) { create(:group_label, group: group, name: 'Development') }
+      let_it_be(:testing) { create(:group_label, group: group, name: 'Testing') }
+      let_it_be(:regression) { create(:group_label, group: group, name: 'Regression') }
+
       let(:parent_attr) { { group: group } }
       let(:parent) { group }
-      let(:milestone1) { create(:milestone, group: group) }
-      let(:milestone2) { create(:milestone, group: group) }
-      let(:iteration1) { create(:iteration, group: group) }
-      let(:iteration2) { create(:iteration, group: group) }
-
-      let(:bug) { create(:group_label, group: group, name: 'Bug') }
-      let(:development) { create(:group_label, group: group, name: 'Development') }
-      let(:testing) { create(:group_label, group: group, name: 'Testing') }
-      let(:regression) { create(:group_label, group: group, name: 'Regression') }
 
       before do
         stub_licensed_features(board_assignee_lists: true, board_milestone_lists: true)

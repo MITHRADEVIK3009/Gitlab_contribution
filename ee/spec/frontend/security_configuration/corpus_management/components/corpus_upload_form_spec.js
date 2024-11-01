@@ -1,73 +1,30 @@
-import { createLocalVue, mount } from '@vue/test-utils';
-import VueApollo from 'vue-apollo';
+import { mountExtended } from 'helpers/vue_test_utils_helper';
 import CorpusUploadForm from 'ee/security_configuration/corpus_management/components/corpus_upload_form.vue';
-import createMockApollo from 'helpers/mock_apollo_helper';
-import waitForPromises from 'helpers/wait_for_promises';
+import { I18N } from 'ee/security_configuration/corpus_management/constants';
 
 const TEST_PROJECT_FULL_PATH = '/namespace/project';
-
-const localVue = createLocalVue();
-localVue.use(VueApollo);
-
-let mockTotalSize;
-let mockData;
-let mockIsUploading;
-let mockProgress;
-
-const mockResolver = {
-  Query: {
-    /* eslint-disable no-unused-vars */
-    mockedPackages(_, { projectPath }) {
-      return {
-        totalSize: mockTotalSize(),
-        data: mockData(),
-        __typename: 'MockedPackages',
-      };
-    },
-    /* eslint-disable no-unused-vars */
-    uploadState(_, { projectPath }) {
-      return {
-        isUploading: mockIsUploading(),
-        progress: mockProgress(),
-        __typename: 'UploadState',
-      };
-    },
-  },
-};
 
 describe('Corpus upload modal', () => {
   let wrapper;
 
-  const findCorpusName = () => wrapper.find('[data-testid="corpus-name"]');
-  const findUploadAttachment = () => wrapper.find('[data-testid="upload-attachment-button"]');
-  const findUploadCorpus = () => wrapper.find('[data-testid="upload-corpus"]');
-  const findUploadStatus = () => wrapper.find('[data-testid="upload-status"]');
+  const findCorpusName = () => wrapper.findByTestId('corpus-name');
+  const findUploadAttachment = () => wrapper.findByTestId('upload-attachment-button');
+  const findUploadCorpus = () => wrapper.findByTestId('upload-corpus');
+  const findUploadStatus = () => wrapper.findByTestId('upload-status');
+  const findFileInput = () => wrapper.findComponent({ ref: 'fileUpload' });
+  const findCancelButton = () => wrapper.findByTestId('cancel-upload');
+  const findNameErrorMsg = () => wrapper.findByText(I18N.invalidName);
+  const findFileErrorMsg = () => wrapper.findByText(I18N.fileTooLarge);
 
-  const createMockApolloProvider = (resolverMock) => {
-    return createMockApollo([], resolverMock);
-  };
-
-  const createComponent = (resolverMock, options = {}) => {
-    wrapper = mount(CorpusUploadForm, {
-      localVue,
-      apolloProvider: createMockApolloProvider(resolverMock),
+  const createComponent = (propsData, options = {}) => {
+    wrapper = mountExtended(CorpusUploadForm, {
+      propsData,
       provide: {
         projectFullPath: TEST_PROJECT_FULL_PATH,
       },
       ...options,
     });
   };
-
-  beforeEach(() => {
-    mockTotalSize = jest.fn();
-    mockData = jest.fn();
-    mockIsUploading = jest.fn();
-    mockProgress = jest.fn();
-  });
-
-  afterEach(() => {
-    wrapper.destroy();
-  });
 
   describe('corpus modal', () => {
     describe('initial state', () => {
@@ -81,12 +38,18 @@ describe('Corpus upload modal', () => {
           };
         };
 
-        mockTotalSize.mockResolvedValue(0);
-        mockData.mockResolvedValue([]);
-        mockIsUploading.mockResolvedValue(false);
-        mockProgress.mockResolvedValue(0);
+        const props = {
+          states: {
+            isUploading: false,
+            progress: 0,
+            errors: {
+              name: '',
+              file: '',
+            },
+          },
+        };
 
-        createComponent(mockResolver, { data });
+        createComponent(props, { data });
       });
 
       it('shows empty name field', () => {
@@ -104,6 +67,15 @@ describe('Corpus upload modal', () => {
       it('does not show the upload progress', () => {
         expect(findUploadStatus().exists()).toBe(false);
       });
+
+      it('emits the "resetCorpus" event when a file is uploaded', () => {
+        const file = new File(['foo'], 'foo.txt');
+        const input = findFileInput();
+        Object.defineProperty(input.element, 'files', { value: [file] });
+        input.trigger('change');
+
+        expect(wrapper.emitted('resetCorpus')).toHaveLength(1);
+      });
     });
 
     describe('file selected state', () => {
@@ -116,16 +88,21 @@ describe('Corpus upload modal', () => {
             attachmentName,
             corpusName,
             files: [attachmentName],
-            uploadTimeout: null,
           };
         };
 
-        mockTotalSize.mockResolvedValue(0);
-        mockData.mockResolvedValue([]);
-        mockIsUploading.mockResolvedValue(false);
-        mockProgress.mockResolvedValue(0);
+        const props = {
+          states: {
+            isUploading: false,
+            progress: 0,
+            errors: {
+              name: '',
+              file: '',
+            },
+          },
+        };
 
-        createComponent(mockResolver, { data });
+        createComponent(props, { data });
       });
 
       it('shows name field', () => {
@@ -143,30 +120,38 @@ describe('Corpus upload modal', () => {
       it('does not show the upload progress', () => {
         expect(findUploadStatus().exists()).toBe(false);
       });
+
+      it('emits the "beginFileUpload" event when the upload file button is clicked', () => {
+        findUploadCorpus().trigger('click');
+        expect(wrapper.emitted('beginFileUpload')).toHaveLength(1);
+      });
     });
 
     describe('uploading state', () => {
       const attachmentName = 'corpus.zip';
       const corpusName = 'User entered name';
 
-      beforeEach(async () => {
+      beforeEach(() => {
         const data = () => {
           return {
             attachmentName,
             corpusName,
             files: [attachmentName],
-            uploadTimeout: null,
           };
         };
 
-        mockTotalSize.mockResolvedValue(0);
-        mockData.mockResolvedValue([]);
-        mockIsUploading.mockResolvedValue(true);
-        mockProgress.mockResolvedValue(25);
+        const props = {
+          states: {
+            isUploading: true,
+            progress: 25,
+            errors: {
+              name: '',
+              file: '',
+            },
+          },
+        };
 
-        createComponent(mockResolver, { data });
-
-        await waitForPromises();
+        createComponent(props, { data });
       });
 
       it('shows name field', () => {
@@ -175,7 +160,7 @@ describe('Corpus upload modal', () => {
 
       it('shows the choose file button as disabled', () => {
         expect(findUploadAttachment().exists()).toBe(true);
-        expect(findUploadAttachment().attributes('disabled')).toBe('disabled');
+        expect(findUploadAttachment().attributes('disabled')).toBeDefined();
       });
 
       it('does not show the upload corpus button', () => {
@@ -186,30 +171,40 @@ describe('Corpus upload modal', () => {
         expect(findUploadStatus().exists()).toBe(true);
         expect(findUploadStatus().element).toMatchSnapshot();
       });
+
+      describe('clicking cancel button', () => {
+        it('emits the reset corpus event', () => {
+          findCancelButton().trigger('click');
+          expect(wrapper.emitted().resetCorpus).toEqual([[]]);
+        });
+      });
     });
 
     describe('file uploaded state', () => {
       const attachmentName = 'corpus.zip';
       const corpusName = 'User entered name';
 
-      beforeEach(async () => {
+      beforeEach(() => {
         const data = () => {
           return {
             attachmentName,
             corpusName,
             files: [attachmentName],
-            uploadTimeout: null,
           };
         };
 
-        mockTotalSize.mockResolvedValue(0);
-        mockData.mockResolvedValue([]);
-        mockIsUploading.mockResolvedValue(false);
-        mockProgress.mockResolvedValue(100);
+        const props = {
+          states: {
+            isUploading: false,
+            progress: 100,
+            errors: {
+              name: '',
+              file: '',
+            },
+          },
+        };
 
-        createComponent(mockResolver, { data });
-
-        await waitForPromises();
+        createComponent(props, { data });
       });
 
       it('shows name field', () => {
@@ -226,6 +221,154 @@ describe('Corpus upload modal', () => {
 
       it('does not show the upload progress', () => {
         expect(findUploadStatus().exists()).toBe(false);
+      });
+    });
+
+    describe('error states', () => {
+      describe('invalid corpus name', () => {
+        const attachmentName = 'corpus.zip';
+        const corpusName = 'User entered name';
+
+        beforeEach(() => {
+          const data = () => {
+            return {
+              attachmentName,
+              corpusName,
+              files: [attachmentName],
+            };
+          };
+
+          const props = {
+            states: {
+              isUploading: false,
+              progress: 0,
+              errors: {
+                name: I18N.invalidName,
+                file: '',
+              },
+            },
+          };
+
+          createComponent(props, { data });
+        });
+
+        it('shows name field', () => {
+          expect(findCorpusName().element.value).toBe(corpusName);
+        });
+
+        it('shows the choose file button', () => {
+          expect(findUploadAttachment().exists()).toBe(true);
+        });
+
+        it('shows the upload corpus button', () => {
+          expect(findUploadCorpus().exists()).toBe(true);
+        });
+
+        it('does not show the upload progress', () => {
+          expect(findUploadStatus().exists()).toBe(false);
+        });
+
+        it('shows corpus name invalid', () => {
+          expect(findNameErrorMsg().exists()).toBe(true);
+        });
+      });
+
+      describe('file too large', () => {
+        const attachmentName = 'corpus.zip';
+        const corpusName = 'User entered name';
+
+        beforeEach(() => {
+          const data = () => {
+            return {
+              attachmentName,
+              corpusName,
+              files: [attachmentName],
+            };
+          };
+
+          const props = {
+            states: {
+              isUploading: false,
+              progress: 0,
+              errors: {
+                name: '',
+                file: I18N.fileTooLarge,
+              },
+            },
+          };
+
+          createComponent(props, { data });
+        });
+
+        it('shows name field', () => {
+          expect(findCorpusName().element.value).toBe(corpusName);
+        });
+
+        it('shows the choose file button', () => {
+          expect(findUploadAttachment().exists()).toBe(true);
+        });
+
+        it('shows the upload corpus button', () => {
+          expect(findUploadCorpus().exists()).toBe(true);
+        });
+
+        it('does not show the upload progress', () => {
+          expect(findUploadStatus().exists()).toBe(false);
+        });
+
+        it('shows corpus size too large', () => {
+          expect(findFileErrorMsg().exists()).toBe(true);
+        });
+      });
+
+      describe('blank corpus name', () => {
+        const attachmentName = 'corpus.zip';
+        const corpusName = '';
+
+        beforeEach(() => {
+          const data = () => {
+            return {
+              attachmentName,
+              corpusName,
+              files: [attachmentName],
+            };
+          };
+
+          const props = {
+            states: {
+              isUploading: false,
+              progress: 0,
+              errors: {
+                name: '',
+                file: '',
+              },
+            },
+          };
+
+          createComponent(props, { data });
+        });
+
+        it('shows name field', () => {
+          expect(findCorpusName().element.value).toBe(corpusName);
+        });
+
+        it('shows the choose file button', () => {
+          expect(findUploadAttachment().exists()).toBe(true);
+        });
+
+        it('shows the upload corpus button as disabled', () => {
+          expect(findUploadCorpus().exists()).toBe(true);
+          expect(findUploadCorpus().attributes('disabled')).toBeDefined();
+        });
+
+        it('does not show the upload progress', () => {
+          expect(findUploadStatus().exists()).toBe(false);
+        });
+
+        it('does not show name format and file error messages', () => {
+          expect(findFileErrorMsg().exists()).toBe(false);
+          expect(findNameErrorMsg().exists()).toBe(false);
+        });
       });
     });
   });

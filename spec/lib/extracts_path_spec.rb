@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe ExtractsPath do
+RSpec.describe ExtractsPath, feature_category: :source_code_management do
   include described_class
   include RepoHelpers
   include Gitlab::Routing
@@ -32,9 +32,32 @@ RSpec.describe ExtractsPath do
   describe '#assign_ref_vars' do
     let(:ref) { sample_commit[:id] }
     let(:path) { sample_commit[:line_code_path] }
-    let(:params) { { path: path, ref: ref } }
+    let(:params) { ActionController::Parameters.new(path: path, ref: ref) }
 
     it_behaves_like 'assigns ref vars'
+
+    context 'when ref and path have incorrect format' do
+      let(:ref) { { wrong: :format } }
+      let(:path) { { also: :wrong } }
+
+      it 'does not raise an exception' do
+        expect(self).to receive(:render_404)
+        expect { assign_ref_vars }.not_to raise_error
+      end
+    end
+
+    context 'when a ref_type parameter is provided' do
+      let(:params) { ActionController::Parameters.new(path: path, ref: ref, ref_type: 'tags') }
+
+      it 'sets a fully_qualified_ref variable' do
+        fully_qualified_ref = "refs/tags/#{ref}"
+        expect(container.repository).to receive(:commit).with(fully_qualified_ref)
+        expect(self).to receive(:render_404)
+
+        assign_ref_vars
+        expect(@fully_qualified_ref).to eq(fully_qualified_ref)
+      end
+    end
 
     it 'log tree path has no escape sequences' do
       assign_ref_vars
@@ -54,7 +77,8 @@ RSpec.describe ExtractsPath do
 
     context 'ref only exists without .atom suffix' do
       context 'with a path' do
-        let(:params) { { ref: 'v1.0.0.atom', path: 'README.md' } }
+        let(:ref) { 'v1.0.0.atom' }
+        let(:path) { 'README.md' }
 
         it 'renders a 404' do
           expect(self).to receive(:render_404)
@@ -64,7 +88,8 @@ RSpec.describe ExtractsPath do
       end
 
       context 'without a path' do
-        let(:params) { { ref: 'v1.0.0.atom' } }
+        let(:ref) { 'v1.0.0.atom' }
+        let(:path) { nil }
 
         before do
           assign_ref_vars
@@ -82,7 +107,8 @@ RSpec.describe ExtractsPath do
 
     context 'ref exists with .atom suffix' do
       context 'with a path' do
-        let(:params) { { ref: 'master.atom', path: 'README.md' } }
+        let(:ref) { 'master.atom' }
+        let(:path) { 'README.md' }
 
         before do
           repository = @project.repository
@@ -102,7 +128,8 @@ RSpec.describe ExtractsPath do
       end
 
       context 'without a path' do
-        let(:params) { { ref: 'master.atom' } }
+        let(:ref) { 'master.atom' }
+        let(:path) { nil }
 
         before do
           repository = @project.repository
@@ -125,11 +152,12 @@ RSpec.describe ExtractsPath do
     end
 
     context 'ref and path are nil' do
-      let(:params) { { path: nil, ref: nil } }
+      let(:path) { nil }
+      let(:ref) { nil }
 
       it 'does not set commit' do
-        expect(container.repository).not_to receive(:commit).with('')
         expect(self).to receive(:render_404)
+        expect(container.repository).not_to receive(:commit).with('')
 
         assign_ref_vars
 
@@ -198,7 +226,47 @@ RSpec.describe ExtractsPath do
     end
   end
 
-  it_behaves_like 'extracts refs'
+  describe '#ref_type' do
+    subject { ref_type }
+
+    let(:params) { ActionController::Parameters.new(ref_type: ref) }
+
+    context 'when ref_type is nil' do
+      let(:ref) { nil }
+
+      it { is_expected.to eq(nil) }
+    end
+
+    context 'when ref_type is heads' do
+      let(:ref) { 'heads' }
+
+      it { is_expected.to eq('heads') }
+    end
+
+    context 'when ref_type is tags' do
+      let(:ref) { 'tags' }
+
+      it { is_expected.to eq('tags') }
+    end
+
+    context 'when case does not match' do
+      let(:ref) { 'tAgS' }
+
+      it { is_expected.to(eq('tags')) }
+    end
+
+    context 'when ref_type is invalid' do
+      let(:ref) { 'invalid' }
+
+      it { is_expected.to eq(nil) }
+    end
+
+    context 'when ref_type is a hash' do
+      let(:ref) { { 'just' => 'hash' } }
+
+      it { is_expected.to eq(nil) }
+    end
+  end
 
   describe '#extract_ref_without_atom' do
     it 'ignores any matching refs suffixed with atom' do
@@ -209,24 +277,8 @@ RSpec.describe ExtractsPath do
       expect(extract_ref_without_atom('release/app/v1.0.0.atom')).to eq('release/app/v1.0.0')
     end
 
-    it 'returns nil if there are no matching refs' do
-      expect(extract_ref_without_atom('foo.atom')).to eq(nil)
-    end
-  end
-
-  describe '#lfs_blob_ids' do
-    let(:tag) { @project.repository.add_tag(@project.owner, 'my-annotated-tag', 'master', 'test tag') }
-    let(:ref) { tag.target }
-    let(:params) { { ref: ref, path: 'README.md' } }
-
-    before do
-      @project = create(:project, :repository)
-    end
-
-    it 'handles annotated tags' do
-      assign_ref_vars
-
-      expect(lfs_blob_ids).to eq([])
+    it 'raises an error if there are no matching refs' do
+      expect { extract_ref_without_atom('foo.atom') }.to raise_error(ExtractsPath::InvalidPathError)
     end
   end
 end

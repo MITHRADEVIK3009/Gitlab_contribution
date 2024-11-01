@@ -1,15 +1,14 @@
-import { mount, createLocalVue } from '@vue/test-utils';
+import { mount, shallowMount } from '@vue/test-utils';
+import Vue from 'vue';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
-import { getJSONFixture } from 'helpers/fixtures';
+import originalRelease from 'test_fixtures/api/releases/release.json';
 import * as commonUtils from '~/lib/utils/common_utils';
 import { ENTER_KEY } from '~/lib/utils/keys';
 import AssetLinksForm from '~/releases/components/asset_links_form.vue';
 import { ASSET_LINK_TYPE, DEFAULT_ASSET_LINK_TYPE } from '~/releases/constants';
 
-const localVue = createLocalVue();
-localVue.use(Vuex);
-
-const originalRelease = getJSONFixture('api/releases/release.json');
+Vue.use(Vuex);
 
 describe('Release edit component', () => {
   let wrapper;
@@ -18,7 +17,7 @@ describe('Release edit component', () => {
   let getters;
   let state;
 
-  const factory = ({ release: overriddenRelease, linkErrors } = {}) => {
+  const factory = ({ mountFn = mount, release: overriddenRelease, linkErrors } = {}) => {
     state = {
       release: overriddenRelease || release,
       releaseAssetsDocsPath: 'path/to/release/assets/docs',
@@ -53,19 +52,13 @@ describe('Release edit component', () => {
       },
     });
 
-    wrapper = mount(AssetLinksForm, {
-      localVue,
+    wrapper = mountFn(AssetLinksForm, {
       store,
     });
   };
 
   beforeEach(() => {
     release = commonUtils.convertObjectPropsToCamelCase(originalRelease, { deep: true });
-  });
-
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
   });
 
   describe('with a basic store state', () => {
@@ -76,7 +69,7 @@ describe('Release edit component', () => {
     it('calls the "addEmptyAssetLink" store method when the "Add another link" button is clicked', () => {
       expect(actions.addEmptyAssetLink).not.toHaveBeenCalled();
 
-      wrapper.find({ ref: 'addAnotherLinkButton' }).vm.$emit('click');
+      wrapper.findComponent({ ref: 'addAnotherLinkButton' }).vm.$emit('click');
 
       expect(actions.addEmptyAssetLink).toHaveBeenCalledTimes(1);
     });
@@ -95,7 +88,7 @@ describe('Release edit component', () => {
       let newUrl;
 
       beforeEach(() => {
-        input = wrapper.find({ ref: 'urlInput' }).element;
+        input = wrapper.findComponent({ ref: 'urlInput' }).element;
         linkIdToUpdate = release.assets.links[0].id;
         newUrl = 'updated url';
       });
@@ -121,7 +114,7 @@ describe('Release edit component', () => {
       it('calls the "updateAssetLinkUrl" store method when text is entered into the "URL" input field', () => {
         expectStoreMethodNotToBeCalled();
 
-        wrapper.find({ ref: 'urlInput' }).vm.$emit('change', newUrl);
+        wrapper.findComponent({ ref: 'urlInput' }).vm.$emit('change', newUrl);
 
         expectStoreMethodToBeCalled();
       });
@@ -153,7 +146,7 @@ describe('Release edit component', () => {
       let newName;
 
       beforeEach(() => {
-        input = wrapper.find({ ref: 'nameInput' }).element;
+        input = wrapper.findComponent({ ref: 'nameInput' }).element;
         linkIdToUpdate = release.assets.links[0].id;
         newName = 'updated name';
       });
@@ -179,7 +172,7 @@ describe('Release edit component', () => {
       it('calls the "updateAssetLinkName" store method when text is entered into the "Link title" input field', () => {
         expectStoreMethodNotToBeCalled();
 
-        wrapper.find({ ref: 'nameInput' }).vm.$emit('change', newName);
+        wrapper.findComponent({ ref: 'nameInput' }).vm.$emit('change', newName);
 
         expectStoreMethodToBeCalled();
       });
@@ -211,7 +204,7 @@ describe('Release edit component', () => {
 
       expect(actions.updateAssetLinkType).not.toHaveBeenCalled();
 
-      wrapper.find({ ref: 'typeSelect' }).vm.$emit('change', newType);
+      wrapper.findComponent({ ref: 'typeSelect' }).vm.$emit('change', newType);
 
       expect(actions.updateAssetLinkType).toHaveBeenCalledTimes(1);
       expect(actions.updateAssetLinkType).toHaveBeenCalledWith(expect.anything(), {
@@ -224,13 +217,13 @@ describe('Release edit component', () => {
       beforeEach(() => {
         delete release.assets.links[0].linkType;
 
-        factory({ release });
+        factory({ mountFn: shallowMount, release });
       });
 
       it('selects the default asset type', () => {
-        const selected = wrapper.find({ ref: 'typeSelect' }).element.value;
-
-        expect(selected).toBe(DEFAULT_ASSET_LINK_TYPE);
+        expect(wrapper.findComponent({ ref: 'typeSelect' }).attributes('value')).toBe(
+          DEFAULT_ASSET_LINK_TYPE,
+        );
       });
     });
   });
@@ -259,9 +252,7 @@ describe('Release edit component', () => {
         },
       });
 
-      expect(findUrlValidationMessage().text()).toBe(
-        'This URL is already used for another link; duplicate URLs are not allowed',
-      );
+      expect(findUrlValidationMessage().text()).toBe('This URL already exists.');
     });
 
     it('shows a validation error message when a URL has a bad format', () => {
@@ -297,6 +288,42 @@ describe('Release edit component', () => {
     });
   });
 
+  describe('remove button state', () => {
+    describe('when there is only one link', () => {
+      beforeEach(() => {
+        factory({
+          release: {
+            ...release,
+            assets: {
+              links: release.assets.links.slice(0, 1),
+            },
+          },
+        });
+      });
+
+      it('remove asset link button should not be present', () => {
+        expect(wrapper.find('.remove-button').exists()).toBe(false);
+      });
+    });
+
+    describe('when there are multiple links', () => {
+      beforeEach(() => {
+        factory({
+          release: {
+            ...release,
+            assets: {
+              links: release.assets.links.slice(0, 2),
+            },
+          },
+        });
+      });
+
+      it('remove asset link button should be visible', () => {
+        expect(wrapper.find('.remove-button').exists()).toBe(true);
+      });
+    });
+  });
+
   describe('empty state', () => {
     describe('when the release fetched from the API has no links', () => {
       beforeEach(() => {
@@ -329,12 +356,6 @@ describe('Release edit component', () => {
 
       it('does not call the addEmptyAssetLink store method when the component is created', () => {
         expect(actions.addEmptyAssetLink).not.toHaveBeenCalled();
-      });
-
-      it('calls addEmptyAssetLink when the final link is deleted by the user', () => {
-        wrapper.find('.remove-button').vm.$emit('click');
-
-        expect(actions.addEmptyAssetLink).toHaveBeenCalledTimes(1);
       });
     });
   });

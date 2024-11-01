@@ -11,7 +11,7 @@ describe('Burnup chart', () => {
     dueDate: '2019-09-09T00:00:00.000Z',
   };
 
-  const findChart = () => wrapper.find(GlLineChart);
+  const findChart = () => wrapper.findComponent(GlLineChart);
 
   const createComponent = (props = {}) => {
     wrapper = shallowMount(BurnupChart, {
@@ -64,6 +64,8 @@ describe('Burnup chart', () => {
   });
 
   it('only shows integers on axis labels', () => {
+    createComponent({ loading: false });
+
     const msInOneDay = 60 * 60 * 24 * 1000;
     expect(findChart().props('option')).toMatchObject({
       xAxis: {
@@ -77,6 +79,8 @@ describe('Burnup chart', () => {
   });
 
   it('does not show average or max values in legend', () => {
+    createComponent({ loading: false });
+
     expect(findChart().props('includeLegendAvgMax')).toBe(false);
   });
 });

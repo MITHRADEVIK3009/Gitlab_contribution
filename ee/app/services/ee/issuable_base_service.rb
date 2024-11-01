@@ -7,7 +7,15 @@ module EE
 
     private
 
-    attr_reader :label_ids_ordered_by_selection
+    override :associations_before_update
+    def associations_before_update(issuable)
+      associations = super
+
+      associations[:escalation_policy] = issuable.escalation_status&.policy if issuable.escalation_policies_available?
+      associations[:approval_rules] = issuable.approval_rules.map(&:hook_attrs) if issuable.supports_approval_rules?
+
+      associations
+    end
 
     override :filter_params
     def filter_params(issuable)
@@ -21,41 +29,14 @@ module EE
         params.delete(:health_status)
       end
 
-      super
-    end
+      [:iteration, :sprint_id].each { |iteration_param| params.delete(iteration_param) } unless can_admin_issuable
 
-    override :filter_labels
-    def filter_labels
       super
-
-      @label_ids_ordered_by_selection = params[:add_label_ids].to_a + params[:label_ids].to_a # rubocop:disable Gitlab/ModuleWithInstanceVariables
     end
 
     def update_task_event?
       strong_memoize(:update_task_event) do
         params.key?(:update_task)
-      end
-    end
-
-    override :process_label_ids
-    def process_label_ids(attributes, existing_label_ids: nil, extra_label_ids: [])
-      ids = super
-      added_label_ids = ids - existing_label_ids.to_a
-
-      filter_mutually_exclusive_labels(ids, added_label_ids)
-    end
-
-    def filter_mutually_exclusive_labels(ids, added_label_ids)
-      return ids if added_label_ids.empty? || !parent.feature_available?(:scoped_labels)
-
-      label_sets = ScopedLabelSet.from_label_ids(ids)
-
-      label_sets.flat_map do |set|
-        if set.valid? || !set.contains_any?(added_label_ids)
-          set.label_ids
-        else
-          set.last_id_by_order(label_ids_ordered_by_selection)
-        end
       end
     end
 
@@ -66,7 +47,7 @@ module EE
 
     override :allowed_update_params
     def allowed_update_params(params)
-      super(params).except(:epic)
+      super(params).except(:epic, :last_test_report_state)
     end
   end
 end

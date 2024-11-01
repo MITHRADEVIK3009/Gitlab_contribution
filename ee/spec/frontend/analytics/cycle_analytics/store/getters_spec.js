@@ -1,5 +1,11 @@
+import { HTTP_STATUS_FORBIDDEN } from '~/lib/utils/http_status';
 import * as getters from 'ee/analytics/cycle_analytics/store/getters';
-import { createdAfter, createdBefore, selectedProjects } from 'jest/cycle_analytics/mock_data';
+import {
+  createdAfter,
+  createdBefore,
+  selectedProjects,
+  groupNamespace as namespace,
+} from 'jest/analytics/cycle_analytics/mock_data';
 import {
   filterMilestones,
   filterUsers,
@@ -12,10 +18,8 @@ import {
 import {
   allowedStages,
   issueStage,
-  stageMedians,
+  stageMediansWithNumericIds,
   stageCounts,
-  basePaginationResult,
-  initialPaginationState,
   transformedStagePathData,
 } from '../mock_data';
 
@@ -28,6 +32,7 @@ const selectedUserParams = getFilterParams(filterUsers, { prop: 'name' });
 const milestoneValues = getFilterValues(filterMilestones);
 const labelValues = getFilterValues(filterLabels);
 const userValues = getFilterValues(filterUsers, { prop: 'name' });
+const { fullPath } = namespace;
 
 describe('Value Stream Analytics getters', () => {
   describe('hasNoAccessError', () => {
@@ -38,7 +43,7 @@ describe('Value Stream Analytics getters', () => {
     });
 
     it('returns true if "hasError" is set to 403', () => {
-      state.errorCode = 403;
+      state.errorCode = HTTP_STATUS_FORBIDDEN;
       expect(getters.hasNoAccessError(state)).toEqual(true);
     });
 
@@ -66,35 +71,29 @@ describe('Value Stream Analytics getters', () => {
     });
   });
 
-  describe('currentGroupPath', () => {
-    describe('with currentGroup set', () => {
+  describe('namespacePath', () => {
+    describe('with namespace set', () => {
       it('returns the `fullPath` value of the group', () => {
-        const fullPath = 'cool-beans';
         state = {
-          currentGroup: {
-            fullPath,
-          },
+          namespace,
         };
 
-        expect(getters.currentGroupPath(state)).toEqual(fullPath);
+        expect(getters.namespacePath(state)).toEqual(fullPath);
       });
     });
 
-    describe('without a currentGroup set', () => {
+    describe('without a namespace set', () => {
       it.each([[''], [{}], [null]])('given "%s" will return null', (value) => {
-        state = { currentGroup: value };
-        expect(getters.currentGroupPath(state)).toEqual(null);
+        state = { namespace: value };
+        expect(getters.namespacePath(state)).toEqual(null);
       });
     });
   });
 
   describe('cycleAnalyticsRequestParams', () => {
     beforeEach(() => {
-      const fullPath = 'cool-beans';
       state = {
-        currentGroup: {
-          fullPath,
-        },
+        namespace,
         createdAfter,
         createdBefore,
         selectedProjects,
@@ -154,44 +153,6 @@ describe('Value Stream Analytics getters', () => {
     });
   });
 
-  describe('enableCustomOrdering', () => {
-    describe('with no errors saving the stage order', () => {
-      beforeEach(() => {
-        state = {
-          errorSavingStageOrder: false,
-        };
-      });
-
-      it('returns true when stages have numeric IDs', () => {
-        state.stages = [{ id: 1 }, { id: 2 }];
-        expect(getters.enableCustomOrdering(state)).toEqual(true);
-      });
-
-      it('returns false when stages have string based IDs', () => {
-        state.stages = [{ id: 'one' }, { id: 'two' }];
-        expect(getters.enableCustomOrdering(state)).toEqual(false);
-      });
-    });
-
-    describe('with errors saving the stage order', () => {
-      beforeEach(() => {
-        state = {
-          errorSavingStageOrder: true,
-        };
-      });
-
-      it('returns false when stages have numeric IDs', () => {
-        state.stages = [{ id: 1 }, { id: 2 }];
-        expect(getters.enableCustomOrdering(state)).toEqual(false);
-      });
-
-      it('returns false when stages have string based IDs', () => {
-        state.stages = [{ id: 'one' }, { id: 'two' }];
-        expect(getters.enableCustomOrdering(state)).toEqual(false);
-      });
-    });
-  });
-
   describe.each`
     isEditingCustomStage | isCreatingCustomStage | result
     ${true}              | ${true}               | ${true}
@@ -212,32 +173,12 @@ describe('Value Stream Analytics getters', () => {
     it('returns the transformed data', () => {
       state = {
         stages: allowedStages,
-        medians: stageMedians,
+        medians: stageMediansWithNumericIds,
         selectedStage: issueStage,
         stageCounts,
       };
 
       expect(getters.pathNavigationData(state)).toEqual(transformedStagePathData);
-    });
-  });
-
-  describe('paginationParams', () => {
-    beforeEach(() => {
-      state = { pagination: initialPaginationState };
-    });
-
-    it('returns the `pagination` type', () => {
-      expect(getters.paginationParams(state)).toEqual(basePaginationResult);
-    });
-
-    it('returns the `sort` type', () => {
-      expect(getters.paginationParams(state)).toEqual(basePaginationResult);
-    });
-
-    it('with page=10, sets the `page` property', () => {
-      const page = 10;
-      state = { pagination: { ...initialPaginationState, page } };
-      expect(getters.paginationParams(state)).toEqual({ ...basePaginationResult, page });
     });
   });
 

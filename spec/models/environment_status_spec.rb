@@ -17,6 +17,7 @@ RSpec.describe EnvironmentStatus do
   it { is_expected.to delegate_method(:name).to(:environment) }
   it { is_expected.to delegate_method(:deployed_at).to(:deployment) }
   it { is_expected.to delegate_method(:status).to(:deployment) }
+  it { is_expected.to delegate_method(:deployable).to(:deployment) }
 
   describe '#project' do
     subject { environment_status.project }
@@ -34,6 +35,13 @@ RSpec.describe EnvironmentStatus do
     subject { environment_status.deployment }
 
     it { is_expected.to eq(deployment) }
+
+    context 'multiple deployments' do
+      it {
+        new_deployment = create(:deployment, :succeed, environment: deployment.environment, sha: deployment.sha)
+        is_expected.to eq(new_deployment)
+      }
+    end
   end
 
   # $ git diff --stat pages-deploy-target...pages-deploy
@@ -161,7 +169,7 @@ RSpec.describe EnvironmentStatus do
 
     let!(:build) { create(:ci_build, :with_deployment, :deploy_to_production, pipeline: pipeline) }
     let(:environment) { build.deployment.environment }
-    let(:user) { project.owner }
+    let(:user) { project.first_owner }
 
     context 'when environment is created on a forked project', :sidekiq_inline do
       let(:project) { create(:project, :repository) }
@@ -170,11 +178,13 @@ RSpec.describe EnvironmentStatus do
       let(:pipeline) { create(:ci_pipeline, sha: sha, project: forked) }
 
       let(:merge_request) do
-        create(:merge_request,
-               source_project: forked,
-               target_project: project,
-               target_branch: 'master',
-               head_pipeline: pipeline)
+        create(
+          :merge_request,
+          source_project: forked,
+          target_project: project,
+          target_branch: 'master',
+          head_pipeline: pipeline
+        )
       end
 
       it 'returns environment status' do
@@ -191,12 +201,14 @@ RSpec.describe EnvironmentStatus do
       let(:pipeline) { create(:ci_pipeline, sha: sha, project: project) }
 
       let(:merge_request) do
-        create(:merge_request,
-               source_project: project,
-               source_branch: 'feature',
-               target_project: project,
-               target_branch: 'master',
-               head_pipeline: pipeline)
+        create(
+          :merge_request,
+          source_project: project,
+          source_branch: 'feature',
+          target_project: project,
+          target_branch: 'master',
+          head_pipeline: pipeline
+        )
       end
 
       it 'returns environment status' do
@@ -261,8 +273,8 @@ RSpec.describe EnvironmentStatus do
           environment.stop!
         end
 
-        it 'does not return environment status' do
-          expect(subject.count).to eq(0)
+        it 'returns environment regardless of status' do
+          expect(subject.count).to eq(1)
         end
       end
     end

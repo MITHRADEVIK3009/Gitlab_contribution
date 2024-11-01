@@ -3,10 +3,12 @@
 class Profiles::PreferencesController < Profiles::ApplicationController
   before_action :user
 
-  feature_category :users
+  feature_category :user_profile
 
-  def show
-  end
+  urgency :low, [:show]
+  urgency :medium, [:update]
+
+  def show; end
 
   def update
     result = Users::UpdateService.new(current_user, preferences_params.merge(user: user)).execute
@@ -36,6 +38,10 @@ class Profiles::PreferencesController < Profiles::ApplicationController
   def preferences_param_names
     [
       :color_scheme_id,
+      :color_mode_id,
+      :diffs_deletion_color,
+      :diffs_addition_color,
+      :home_organization_id,
       :layout,
       :dashboard,
       :project_view,
@@ -43,14 +49,22 @@ class Profiles::PreferencesController < Profiles::ApplicationController
       :first_day_of_week,
       :preferred_language,
       :time_display_relative,
-      :time_format_in_24h,
+      :time_display_format,
       :show_whitespace_in_diffs,
       :view_diffs_file_by_file,
       :tab_width,
       :sourcegraph_enabled,
       :gitpod_enabled,
+      :extensions_marketplace_enabled,
       :render_whitespace_in_code,
-      :markdown_surround_selection
+      :project_shortcut_buttons,
+      :keyboard_shortcuts_enabled,
+      :markdown_surround_selection,
+      :markdown_automatic_lists,
+      :use_new_navigation,
+      :enabled_following,
+      :use_work_items_view,
+      :text_editor
     ]
   end
 end

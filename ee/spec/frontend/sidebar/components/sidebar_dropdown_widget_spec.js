@@ -1,27 +1,27 @@
-import {
-  GlDropdown,
-  GlDropdownItem,
-  GlDropdownText,
-  GlLink,
-  GlSearchBoxByType,
-  GlFormInput,
-  GlLoadingIcon,
-} from '@gitlab/ui';
-import * as Sentry from '@sentry/browser';
-import { createLocalVue, shallowMount, mount } from '@vue/test-utils';
+import { GlDropdown, GlFormInput } from '@gitlab/ui';
+import { mount } from '@vue/test-utils';
+import Vue from 'vue';
 import VueApollo from 'vue-apollo';
-
+import * as Sentry from '~/sentry/sentry_browser_wrapper';
+import SidebarDropdown from '~/sidebar/components/sidebar_dropdown.vue';
 import SidebarDropdownWidget from 'ee/sidebar/components/sidebar_dropdown_widget.vue';
 import { IssuableAttributeType } from 'ee/sidebar/constants';
+import { issuableAttributesQueries } from 'ee/sidebar/queries/constants';
 import groupEpicsQuery from 'ee/sidebar/queries/group_epics.query.graphql';
+import workItemParentsQuery from 'ee/sidebar/queries/work_item_parents.query.graphql';
 import projectIssueEpicMutation from 'ee/sidebar/queries/project_issue_epic.mutation.graphql';
+import updateWorkItemParent from 'ee/sidebar/queries/project_issue_update_parent.mutation.graphql';
 import projectIssueEpicQuery from 'ee/sidebar/queries/project_issue_epic.query.graphql';
+import workItemParentQuery from 'ee/sidebar/queries/project_issue_parent.query.graphql';
+import projectIssueEpicSubscription from 'ee/sidebar/queries/issuable_epic.subscription.graphql';
+import workItemUpdateParentSubscription from 'ee/sidebar/queries/work_item_parent.subscription.graphql';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import { extendedWrapper } from 'helpers/vue_test_utils_helper';
 import waitForPromises from 'helpers/wait_for_promises';
-import createFlash from '~/flash';
-import { IssuableType } from '~/issue_show/constants';
-import SidebarEditableItem from '~/sidebar/components/sidebar_editable_item.vue';
+import { createAlert } from '~/alert';
+import { TYPE_ISSUE } from '~/issues/constants';
+import { WORK_ITEM_TYPE_VALUE_EPIC, WORK_ITEM_TYPE_ENUM_EPIC } from '~/work_items/constants';
+import { clickEdit, search } from '../helpers';
 
 import {
   mockIssue,
@@ -30,352 +30,90 @@ import {
   mockEpicMutationResponse,
   mockEpic2,
   emptyGroupEpicsResponse,
+  mockNoPermissionEpicResponse,
+  mockEpicUpdatesSubscriptionResponse,
+  noParentUpdatedResponse,
+  currentEpicHasParentResponse,
+  mockWorkItemEpicMutationResponse,
+  currentWorkItemEpicResponse,
+  mockSetEpicNullMutationResponse,
+  mockSetWorkItemEpicNullMutationResponse,
+  mockGroupWorkItemEpicsResponse,
+  currentEpicResponse,
 } from '../mock_data';
 
-jest.mock('~/flash');
-
-const localVue = createLocalVue();
+jest.mock('~/alert');
 
 describe('SidebarDropdownWidget', () => {
   let wrapper;
   let mockApollo;
 
-  const promiseData = { issuableSetAttribute: { issue: { attribute: { id: '123' } } } };
-  const firstErrorMsg = 'first error';
-  const promiseWithErrors = {
-    ...promiseData,
-    issuableSetAttribute: { ...promiseData.issuableSetAttribute, errors: [firstErrorMsg] },
-  };
+  const mockCurrentWorkItemEpicSpy = jest.fn().mockResolvedValue(currentWorkItemEpicResponse);
+  const mockCurrentEpicSpy = jest.fn().mockResolvedValue(currentEpicResponse);
 
-  const mutationSuccess = () => jest.fn().mockResolvedValue({ data: promiseData });
-  const mutationError = () =>
-    jest.fn().mockRejectedValue('Failed to set epic on this issue. Please try again.');
-  const mutationSuccessWithErrors = () => jest.fn().mockResolvedValue({ data: promiseWithErrors });
-
-  const findGlLink = () => wrapper.findComponent(GlLink);
   const findDropdown = () => wrapper.findComponent(GlDropdown);
-  const findDropdownText = () => wrapper.findComponent(GlDropdownText);
-  const findSearchBox = () => wrapper.findComponent(GlSearchBoxByType);
-  const findAllDropdownItems = () => wrapper.findAll(GlDropdownItem);
-  const findDropdownItemWithText = (text) =>
-    findAllDropdownItems().wrappers.find((x) => x.text() === text);
-
-  const findSidebarEditableItem = () => wrapper.findComponent(SidebarEditableItem);
-  const findEditButton = () => findSidebarEditableItem().find('[data-testid="edit-button"]');
-  const findEditableLoadingIcon = () => findSidebarEditableItem().find(GlLoadingIcon);
-  const findAttributeItems = () => wrapper.findByTestId('epic-items');
-  const findSelectedAttribute = () => wrapper.findByTestId('select-epic');
-  const findNoAttributeItem = () => wrapper.findByTestId('no-epic-item');
-  const findLoadingIconDropdown = () => wrapper.findByTestId('loading-icon-dropdown');
+  const findSidebarDropdown = () => wrapper.findComponent(SidebarDropdown);
+  const findPopoverCta = () => wrapper.findByTestId('confirm-edit-cta');
+  const findPopoverCancel = () => wrapper.findByTestId('confirm-edit-cancel');
 
   const waitForDropdown = async () => {
-    // BDropdown first changes its `visible` property
-    // in a requestAnimationFrame callback.
-    // It then emits `shown` event in a watcher for `visible`
-    // Hence we need both of these:
+    /** This sequence is important to wait for
+     * dropdown to render
+     */
     await waitForPromises();
-    await wrapper.vm.$nextTick();
-  };
-
-  const waitForApollo = async () => {
     jest.runOnlyPendingTimers();
     await waitForPromises();
-  };
-
-  // Used with createComponentWithApollo which uses 'mount'
-  const clickEdit = async () => {
-    await findEditButton().trigger('click');
-
-    await waitForDropdown();
-
-    // We should wait for attributes list to be fetched.
-    await waitForApollo();
-  };
-
-  // Used with createComponent which shallow mounts components
-  const toggleDropdown = async () => {
-    wrapper.vm.$refs.editable.expand();
-
-    await waitForDropdown();
   };
 
   const createComponentWithApollo = async ({
     requestHandlers = [],
     groupEpicsSpy = jest.fn().mockResolvedValue(mockGroupEpicsResponse),
     currentEpicSpy = jest.fn().mockResolvedValue(noCurrentEpicResponse),
+    currentWorkItemEpicSpy = mockCurrentWorkItemEpicSpy,
+    epicUpdatedSpy = jest.fn().mockResolvedValue(mockEpicUpdatesSubscriptionResponse),
+    parentUpdatedSpy = jest.fn().mockResolvedValue(noParentUpdatedResponse),
+    showWorkItemEpics = false,
   } = {}) => {
-    localVue.use(VueApollo);
+    Vue.use(VueApollo);
     mockApollo = createMockApollo([
       [groupEpicsQuery, groupEpicsSpy],
       [projectIssueEpicQuery, currentEpicSpy],
+      [workItemParentQuery, currentWorkItemEpicSpy],
+      [projectIssueEpicSubscription, epicUpdatedSpy],
+      [workItemUpdateParentSubscription, parentUpdatedSpy],
       ...requestHandlers,
     ]);
 
     wrapper = extendedWrapper(
       mount(SidebarDropdownWidget, {
-        localVue,
-        provide: { canUpdate: true },
+        provide: {
+          canUpdate: true,
+          issuableAttributesQueries,
+          glFeatures: {
+            epicWidgetEditConfirmation: true,
+          },
+        },
         apolloProvider: mockApollo,
         propsData: {
           workspacePath: mockIssue.projectPath,
           attrWorkspacePath: mockIssue.groupPath,
           iid: mockIssue.iid,
-          issuableType: IssuableType.Issue,
+          issuableType: TYPE_ISSUE,
           issuableAttribute: IssuableAttributeType.Epic,
+          issueId: 'gid://gitlab/Issue/1',
+          showWorkItemEpics,
         },
         attachTo: document.body,
       }),
     );
 
-    await waitForApollo();
+    jest.runOnlyPendingTimers();
+    await waitForPromises();
   };
-
-  const createComponent = ({ data = {}, mutationPromise = mutationSuccess, queries = {} } = {}) => {
-    wrapper = extendedWrapper(
-      shallowMount(SidebarDropdownWidget, {
-        provide: { canUpdate: true },
-        data() {
-          return data;
-        },
-        propsData: {
-          workspacePath: '',
-          attrWorkspacePath: '',
-          iid: '',
-          issuableType: IssuableType.Issue,
-          issuableAttribute: IssuableAttributeType.Epic,
-        },
-        mocks: {
-          $apollo: {
-            mutate: mutationPromise(),
-            queries: {
-              currentAttribute: { loading: false },
-              attributesList: { loading: false },
-              ...queries,
-            },
-          },
-        },
-        stubs: {
-          SidebarEditableItem,
-          GlSearchBoxByType,
-          GlDropdown,
-        },
-      }),
-    );
-
-    // We need to mock out `showDropdown` which
-    // invokes `show` method of BDropdown used inside GlDropdown.
-    jest.spyOn(wrapper.vm, 'showDropdown').mockImplementation();
-  };
-
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
-
-  describe('when not editing', () => {
-    beforeEach(() => {
-      createComponent({
-        data: {
-          currentAttribute: { id: 'id', title: 'title', webUrl: 'webUrl' },
-        },
-        stubs: {
-          GlDropdown,
-          SidebarEditableItem,
-        },
-      });
-    });
-
-    it('shows the current attribute', () => {
-      expect(findSelectedAttribute().text()).toBe('title');
-    });
-
-    it('links to the current attribute', () => {
-      expect(findGlLink().attributes().href).toBe('webUrl');
-    });
-
-    it('does not show a loading spinner next to the heading', () => {
-      expect(findEditableLoadingIcon().exists()).toBe(false);
-    });
-
-    it('shows a loading spinner while fetching the current attribute', () => {
-      createComponent({
-        queries: {
-          currentAttribute: { loading: true },
-        },
-      });
-
-      expect(findEditableLoadingIcon().exists()).toBe(true);
-    });
-
-    it('shows the loading spinner and the title of the selected attribute while updating', () => {
-      createComponent({
-        data: {
-          updating: true,
-          selectedTitle: 'Some epic title',
-        },
-        queries: {
-          currentAttribute: { loading: false },
-        },
-      });
-
-      expect(findEditableLoadingIcon().exists()).toBe(true);
-      expect(findSelectedAttribute().text()).toBe('Some epic title');
-    });
-
-    describe('when current attribute does not exist', () => {
-      it('renders "None" as the selected attribute title', () => {
-        createComponent();
-
-        expect(findSelectedAttribute().text()).toBe('None');
-      });
-    });
-  });
-
-  describe('when a user can edit', () => {
-    describe('when user is editing', () => {
-      describe('when rendering the dropdown', () => {
-        it('shows a loading spinner while fetching a list of attributes', async () => {
-          createComponent({
-            queries: {
-              attributesList: { loading: true },
-            },
-          });
-
-          await toggleDropdown();
-
-          expect(findLoadingIconDropdown().exists()).toBe(true);
-        });
-
-        describe('GlDropdownItem with the right title and id', () => {
-          const id = 'id';
-          const title = 'title';
-
-          beforeEach(async () => {
-            createComponent({
-              data: { attributesList: [{ id, title }], currentAttribute: { id, title } },
-            });
-
-            await toggleDropdown();
-          });
-
-          it('does not show a loading spinner', () => {
-            expect(findLoadingIconDropdown().exists()).toBe(false);
-          });
-
-          it('renders title $title', () => {
-            expect(findDropdownItemWithText(title).exists()).toBe(true);
-          });
-
-          it('checks the correct dropdown item', () => {
-            expect(
-              findAllDropdownItems()
-                .filter((w) => w.props('isChecked') === true)
-                .at(0)
-                .text(),
-            ).toBe(title);
-          });
-        });
-
-        describe('when no data is assigned', () => {
-          beforeEach(async () => {
-            createComponent();
-
-            await toggleDropdown();
-          });
-
-          it('finds GlDropdownItem with "No epic"', () => {
-            expect(findNoAttributeItem().text()).toBe('No epic');
-          });
-
-          it('"No epic" is checked', () => {
-            expect(findNoAttributeItem().props('isChecked')).toBe(true);
-          });
-
-          it('does not render any dropdown item', () => {
-            expect(findAttributeItems().exists()).toBe(false);
-          });
-        });
-
-        describe('when clicking on dropdown item', () => {
-          describe('when currentAttribute is equal to attribute id', () => {
-            it('does not call setIssueAttribute mutation', async () => {
-              createComponent({
-                data: {
-                  attributesList: [{ id: 'id', title: 'title' }],
-                  currentAttribute: { id: 'id', title: 'title' },
-                },
-              });
-
-              await toggleDropdown();
-
-              findDropdownItemWithText('title').vm.$emit('click');
-
-              expect(wrapper.vm.$apollo.mutate).toHaveBeenCalledTimes(0);
-            });
-          });
-
-          describe('when currentAttribute is not equal to attribute id', () => {
-            describe('when error', () => {
-              const bootstrapComponent = (mutationResp) => {
-                createComponent({
-                  data: {
-                    attributesList: [
-                      { id: '123', title: '123' },
-                      { id: 'id', title: 'title' },
-                    ],
-                    currentAttribute: '123',
-                  },
-                  mutationPromise: mutationResp,
-                });
-              };
-
-              describe.each`
-                description                 | mutationResp                 | expectedMsg
-                ${'top-level error'}        | ${mutationError}             | ${'Failed to set epic on this issue. Please try again.'}
-                ${'user-recoverable error'} | ${mutationSuccessWithErrors} | ${firstErrorMsg}
-              `(`$description`, ({ mutationResp, expectedMsg }) => {
-                beforeEach(async () => {
-                  bootstrapComponent(mutationResp);
-
-                  await toggleDropdown();
-
-                  findDropdownItemWithText('title').vm.$emit('click');
-                });
-
-                it(`calls createFlash with "${expectedMsg}"`, async () => {
-                  await wrapper.vm.$nextTick();
-                  expect(createFlash).toHaveBeenCalledWith({
-                    message: expectedMsg,
-                    captureError: true,
-                    error: expectedMsg,
-                  });
-                });
-              });
-            });
-          });
-        });
-      });
-
-      describe('when a user is searching', () => {
-        describe('when search result is not found', () => {
-          it('renders "No epic found"', async () => {
-            createComponent();
-
-            await toggleDropdown();
-
-            findSearchBox().vm.$emit('input', 'non existing epics');
-
-            await wrapper.vm.$nextTick();
-
-            expect(findDropdownText().text()).toBe('No epic found');
-          });
-        });
-      });
-    });
-  });
 
   describe('with mock apollo', () => {
     let error;
+    const mockSearchTerm = 'foobar';
 
     beforeEach(() => {
       jest.spyOn(Sentry, 'captureException');
@@ -392,21 +130,21 @@ describe('SidebarDropdownWidget', () => {
             requestHandlers: [[projectIssueEpicMutation, epicMutationSpy]],
           });
 
-          await clickEdit();
+          await clickEdit(wrapper);
         });
 
-        it('renders the dropdown on clicking edit', async () => {
+        it('renders the dropdown on clicking edit', () => {
           expect(findDropdown().isVisible()).toBe(true);
         });
 
-        it('focuses on the input when dropdown is shown', async () => {
-          expect(document.activeElement).toEqual(wrapper.find(GlFormInput).element);
+        it('focuses on the input when dropdown is shown', () => {
+          expect(document.activeElement).toEqual(wrapper.findComponent(GlFormInput).element);
         });
 
         describe('when currentAttribute is not equal to attribute id', () => {
           describe('when update is successful', () => {
             beforeEach(() => {
-              findDropdownItemWithText(mockEpic2.title).vm.$emit('click');
+              findSidebarDropdown().vm.$emit('change', { id: mockEpic2.id });
             });
 
             it('calls setIssueAttribute mutation', () => {
@@ -416,64 +154,24 @@ describe('SidebarDropdownWidget', () => {
                 fullPath: mockIssue.projectPath,
               });
             });
-
-            it('sets the value returned from the mutation to currentAttribute', async () => {
-              expect(findSelectedAttribute().text()).toBe(mockEpic2.title);
-            });
           });
         });
 
         describe('epics', () => {
           let groupEpicsSpy;
 
-          it('should call createFlash if epics query fails', async () => {
-            await createComponentWithApollo({
-              groupEpicsSpy: jest.fn().mockRejectedValue(error),
-            });
-
-            await clickEdit();
-
-            expect(createFlash).toHaveBeenCalledWith({
-              message: wrapper.vm.i18n.listFetchError,
-              captureError: true,
-              error: expect.any(Error),
-            });
-          });
-
-          it('only fetches attributes when dropdown is opened', async () => {
-            groupEpicsSpy = jest.fn().mockResolvedValueOnce(emptyGroupEpicsResponse);
-            await createComponentWithApollo({ groupEpicsSpy });
-
-            expect(groupEpicsSpy).not.toHaveBeenCalled();
-
-            await clickEdit();
-
-            expect(groupEpicsSpy).toHaveBeenNthCalledWith(1, {
-              fullPath: mockIssue.groupPath,
-              sort: 'TITLE_ASC',
-              state: 'opened',
-              title: '',
-            });
-          });
-
           describe('when a user is searching epics', () => {
-            const mockSearchTerm = 'foobar';
-
             beforeEach(async () => {
               groupEpicsSpy = jest.fn().mockResolvedValueOnce(emptyGroupEpicsResponse);
               await createComponentWithApollo({ groupEpicsSpy });
 
-              await clickEdit();
+              await clickEdit(wrapper);
             });
 
             it('sends a groupEpics query with the entered search term "foo" and in TITLE param', async () => {
-              findSearchBox().vm.$emit('input', mockSearchTerm);
-              await wrapper.vm.$nextTick();
+              await search(wrapper, mockSearchTerm);
 
-              // Account for debouncing
-              jest.runAllTimers();
-
-              expect(groupEpicsSpy).toHaveBeenNthCalledWith(2, {
+              expect(groupEpicsSpy).toHaveBeenCalledWith({
                 fullPath: mockIssue.groupPath,
                 sort: 'TITLE_ASC',
                 state: 'opened',
@@ -488,21 +186,30 @@ describe('SidebarDropdownWidget', () => {
               groupEpicsSpy = jest.fn().mockResolvedValueOnce(emptyGroupEpicsResponse);
               await createComponentWithApollo({ groupEpicsSpy });
 
-              await clickEdit();
+              await clickEdit(wrapper);
             });
 
             it('sends a groupEpics query with empty title and undefined in param', async () => {
-              await wrapper.vm.$nextTick();
+              await waitForPromises();
 
               // Account for debouncing
               jest.runAllTimers();
 
-              expect(groupEpicsSpy).toHaveBeenNthCalledWith(1, {
+              expect(groupEpicsSpy).toHaveBeenCalledWith({
                 fullPath: mockIssue.groupPath,
                 sort: 'TITLE_ASC',
                 state: 'opened',
-                title: '',
-                in: undefined,
+              });
+            });
+
+            it('sends a groupEpics query for an IID with the entered search term "&1"', async () => {
+              await search(wrapper, '&1');
+
+              expect(groupEpicsSpy).toHaveBeenCalledWith({
+                fullPath: mockIssue.groupPath,
+                iidStartsWith: '1',
+                sort: 'TITLE_ASC',
+                state: 'opened',
               });
             });
           });
@@ -510,15 +217,361 @@ describe('SidebarDropdownWidget', () => {
       });
 
       describe('currentAttributes', () => {
-        it('should call createFlash if currentAttributes query fails', async () => {
+        it('should call createAlert if currentAttributes query fails', async () => {
           await createComponentWithApollo({
             currentEpicSpy: jest.fn().mockRejectedValue(error),
           });
 
-          expect(createFlash).toHaveBeenCalledWith({
-            message: wrapper.vm.i18n.currentFetchError,
+          expect(createAlert).toHaveBeenCalledWith({
+            message: 'An error occurred while fetching the assigned epic of the selected issue.',
             captureError: true,
             error: expect.any(Error),
+          });
+        });
+      });
+
+      describe("when attribute type is 'epic'", () => {
+        describe('real-time epic link updates', () => {
+          it('should submit GraphQL subscription', async () => {
+            const epicUpdatedSpy = jest.fn().mockResolvedValue(mockEpicUpdatesSubscriptionResponse);
+            await createComponentWithApollo({
+              epicUpdatedSpy,
+            });
+
+            expect(epicUpdatedSpy).toHaveBeenCalled();
+          });
+        });
+
+        describe("when user doesn't have permission", () => {
+          it('opens popover on edit click', async () => {
+            await createComponentWithApollo({
+              currentEpicSpy: jest.fn().mockResolvedValue(mockNoPermissionEpicResponse),
+            });
+
+            const spy = jest.spyOn(wrapper.vm.$children[0].$refs.popover, '$emit');
+
+            await clickEdit(wrapper);
+
+            expect(spy).toHaveBeenCalledWith('open');
+
+            spy.mockRestore();
+          });
+
+          it('renders dropdown when popover is confirmed', async () => {
+            await createComponentWithApollo({
+              currentEpicSpy: jest.fn().mockResolvedValue(mockNoPermissionEpicResponse),
+            });
+
+            await clickEdit(wrapper);
+
+            const button = findPopoverCta();
+            button.trigger('click');
+            await waitForDropdown();
+
+            expect(findDropdown().isVisible()).toBe(true);
+          });
+
+          it('does not render dropdown when popover is canceled', async () => {
+            await createComponentWithApollo({
+              currentEpicSpy: jest.fn().mockResolvedValue(mockNoPermissionEpicResponse),
+            });
+
+            await clickEdit(wrapper);
+
+            const button = findPopoverCancel();
+            button.trigger('click');
+            await waitForDropdown();
+
+            expect(findDropdown().exists()).toBe(false);
+          });
+        });
+
+        describe('showWorkItemEpics is false', () => {
+          beforeEach(async () => {
+            await createComponentWithApollo({
+              currentEpicSpy: mockCurrentEpicSpy,
+            });
+          });
+
+          it('does not call work item query', () => {
+            expect(mockCurrentEpicSpy).toHaveBeenCalledWith({
+              fullPath: 'gitlab-org/some-project',
+              iid: '1',
+            });
+            expect(mockCurrentWorkItemEpicSpy).not.toHaveBeenCalled();
+          });
+        });
+
+        describe('showWorkItemEpics is true', () => {
+          const currentEpicHasParentSpy = jest.fn().mockResolvedValue(currentEpicHasParentResponse);
+          const setEpicNullMutationSpy = jest
+            .fn()
+            .mockResolvedValue(mockSetEpicNullMutationResponse);
+          const epicMutationSpy = jest.fn().mockResolvedValue(mockEpicMutationResponse);
+          const workItemEpicMutationSpy = jest
+            .fn()
+            .mockResolvedValue(mockWorkItemEpicMutationResponse);
+          const setWorkItemEpicNullMutationSpy = jest
+            .fn()
+            .mockResolvedValue(mockSetWorkItemEpicNullMutationResponse);
+          const workItemParentsSpy = jest.fn().mockResolvedValue(mockGroupWorkItemEpicsResponse);
+
+          it('searches work item Epic with the entered search term "foo" in TITLE param', async () => {
+            await createComponentWithApollo({
+              showWorkItemEpics: true,
+              currentEpicSpy: currentEpicHasParentSpy,
+              requestHandlers: [[workItemParentsQuery, workItemParentsSpy]],
+            });
+
+            await clickEdit(wrapper);
+
+            await search(wrapper, mockSearchTerm);
+
+            expect(workItemParentsSpy).toHaveBeenCalledWith({
+              fullPath: mockIssue.groupPath,
+              state: 'opened',
+              title: mockSearchTerm,
+              in: 'TITLE',
+              types: [WORK_ITEM_TYPE_ENUM_EPIC],
+              sort: 'TITLE_ASC',
+            });
+          });
+
+          describe('when hasParent is true', () => {
+            beforeEach(async () => {
+              await createComponentWithApollo({
+                showWorkItemEpics: true,
+                currentEpicSpy: currentEpicHasParentSpy,
+                requestHandlers: [[workItemParentsQuery, workItemParentsSpy]],
+              });
+
+              await clickEdit(wrapper);
+            });
+
+            it('calls work item query to fetch current work item epic', () => {
+              expect(currentEpicHasParentSpy).toHaveBeenCalledWith({
+                fullPath: 'gitlab-org/some-project',
+                iid: '1',
+              });
+              expect(mockCurrentWorkItemEpicSpy).toHaveBeenCalledWith({
+                id: 'gid://gitlab/Issue/1',
+              });
+            });
+
+            it('calls workItemUpdate and then setIssueAttribute mutation on selecting an legacy epic', async () => {
+              await createComponentWithApollo({
+                showWorkItemEpics: true,
+                currentEpicSpy: currentEpicHasParentSpy,
+                requestHandlers: [
+                  [projectIssueEpicMutation, epicMutationSpy],
+                  [updateWorkItemParent, setWorkItemEpicNullMutationSpy],
+                ],
+              });
+
+              // Set legacy epic as Epic value
+              findSidebarDropdown().vm.$emit('change', {
+                id: 'gid://gitlab/Epic/2',
+              });
+
+              // Assert work item Epic is set to null before setting the legacy Epic
+              expect(setWorkItemEpicNullMutationSpy).toHaveBeenCalledWith({
+                input: {
+                  id: mockIssue.id,
+                  hierarchyWidget: { parentId: null },
+                },
+              });
+              // Assert if work item query is called with the null value
+              expect(mockCurrentWorkItemEpicSpy).toHaveBeenCalledWith({
+                id: 'gid://gitlab/Issue/1',
+              });
+
+              await waitForPromises();
+
+              // Assert if legacy Epic is set using the mutation
+              expect(epicMutationSpy).toHaveBeenCalledWith({
+                iid: mockIssue.iid,
+                attributeId: 'gid://gitlab/Epic/2',
+                fullPath: mockIssue.projectPath,
+              });
+            });
+
+            it('calls workItemUpdate mutation twice on selecting a work item epic', async () => {
+              await createComponentWithApollo({
+                showWorkItemEpics: true,
+                currentEpicSpy: currentEpicHasParentSpy,
+                requestHandlers: [[updateWorkItemParent, workItemEpicMutationSpy]],
+              });
+
+              // Set work item Epic as Epic value
+              findSidebarDropdown().vm.$emit('change', {
+                id: 'gid://gitlab/WorkItem/4',
+                workItemType: { name: WORK_ITEM_TYPE_VALUE_EPIC },
+              });
+
+              // Assert work item Epic is set to null before setting the new Epic value
+              expect(workItemEpicMutationSpy).toHaveBeenCalledWith({
+                input: {
+                  id: mockIssue.id,
+                  hierarchyWidget: { parentId: null },
+                },
+              });
+
+              await waitForPromises();
+
+              // Assert if actual work item Epic is set using the workItemUpdate mutation
+              expect(workItemEpicMutationSpy).toHaveBeenCalledWith({
+                input: {
+                  id: mockIssue.id,
+                  hierarchyWidget: { parentId: 'gid://gitlab/WorkItem/4' },
+                },
+              });
+
+              // Assert if work item query is called with the new Epic value
+              expect(mockCurrentWorkItemEpicSpy).toHaveBeenCalledWith({
+                id: 'gid://gitlab/Issue/1',
+              });
+            });
+
+            it('calls workItemUpdate mutation on selecting a None as Epic value', async () => {
+              await createComponentWithApollo({
+                showWorkItemEpics: true,
+                currentEpicSpy: currentEpicHasParentSpy,
+                requestHandlers: [[updateWorkItemParent, workItemEpicMutationSpy]],
+              });
+
+              // Set work item Epic as Epic value
+              findSidebarDropdown().vm.$emit('change', {
+                id: null,
+                workItemType: undefined,
+              });
+
+              // Assert work item Epic is set to null before setting the new Epic value
+              expect(workItemEpicMutationSpy).toHaveBeenCalledWith({
+                input: {
+                  id: mockIssue.id,
+                  hierarchyWidget: { parentId: null },
+                },
+              });
+
+              // Assert if work item query is called with the new Epic value
+              expect(mockCurrentWorkItemEpicSpy).toHaveBeenCalledWith({
+                id: 'gid://gitlab/Issue/1',
+              });
+            });
+          });
+
+          describe('when hasParent is false', () => {
+            beforeEach(async () => {
+              await createComponentWithApollo({
+                showWorkItemEpics: true,
+                currentEpicSpy: mockCurrentEpicSpy,
+                requestHandlers: [[workItemParentsQuery, workItemParentsSpy]],
+              });
+
+              await clickEdit(wrapper);
+            });
+
+            it('does not call work item query', () => {
+              expect(mockCurrentEpicSpy).toHaveBeenCalledWith({
+                fullPath: 'gitlab-org/some-project',
+                iid: '1',
+              });
+              expect(mockCurrentWorkItemEpicSpy).not.toHaveBeenCalled();
+            });
+
+            it('calls setIssueAttribute and then work item mutation on selecting an work item epic', async () => {
+              await createComponentWithApollo({
+                showWorkItemEpics: true,
+                currentEpicSpy: mockCurrentEpicSpy,
+                requestHandlers: [
+                  [projectIssueEpicMutation, setEpicNullMutationSpy],
+                  [updateWorkItemParent, workItemEpicMutationSpy],
+                ],
+              });
+
+              // Set work item Epic as Epic value
+              findSidebarDropdown().vm.$emit('change', {
+                id: 'gid://gitlab/WorkItem/4',
+                workItemType: { name: WORK_ITEM_TYPE_VALUE_EPIC },
+              });
+
+              // Assert legacy Epic is set to null before setting the new Epic value
+              expect(setEpicNullMutationSpy).toHaveBeenCalledWith({
+                iid: mockIssue.iid,
+                attributeId: null,
+                fullPath: mockIssue.projectPath,
+              });
+
+              await waitForPromises();
+
+              // Assert if actual work item Epic is set using the workItemUpdate mutation
+              expect(workItemEpicMutationSpy).toHaveBeenCalledWith({
+                input: {
+                  id: mockIssue.id,
+                  hierarchyWidget: { parentId: 'gid://gitlab/WorkItem/4' },
+                },
+              });
+
+              // Assert if work item query is called with the new Epic value
+              expect(mockCurrentWorkItemEpicSpy).toHaveBeenCalledWith({
+                id: 'gid://gitlab/Issue/1',
+              });
+            });
+
+            it('calls setIssueAttribute on selecting a None as Epic value', async () => {
+              await createComponentWithApollo({
+                showWorkItemEpics: true,
+                currentEpicSpy: mockCurrentEpicSpy,
+                requestHandlers: [
+                  [projectIssueEpicMutation, setEpicNullMutationSpy],
+                  [updateWorkItemParent, workItemEpicMutationSpy],
+                ],
+              });
+
+              // Set null as Epic value
+              findSidebarDropdown().vm.$emit('change', {
+                id: null,
+                workItemType: undefined,
+              });
+
+              // Assert legacy Epic is set to null before setting the new Epic value
+              expect(setEpicNullMutationSpy).toHaveBeenCalledWith({
+                iid: mockIssue.iid,
+                attributeId: null,
+                fullPath: mockIssue.projectPath,
+              });
+
+              await waitForPromises();
+
+              // Assert if work item mutation is not called
+              expect(workItemEpicMutationSpy).not.toHaveBeenCalled();
+            });
+
+            it('when current value is None calls workItemUpdate on selecting a work item as Epic value', async () => {
+              await createComponentWithApollo({
+                showWorkItemEpics: true,
+                requestHandlers: [
+                  [projectIssueEpicMutation, setEpicNullMutationSpy],
+                  [updateWorkItemParent, workItemEpicMutationSpy],
+                ],
+              });
+
+              // Set null as Epic value
+              findSidebarDropdown().vm.$emit('change', {
+                id: 'gid://gitlab/WorkItem/4',
+                workItemType: { name: WORK_ITEM_TYPE_VALUE_EPIC },
+              });
+
+              await waitForPromises();
+
+              // Assert if actual work item Epic is set using the workItemUpdate mutation
+              expect(workItemEpicMutationSpy).toHaveBeenCalledWith({
+                input: {
+                  id: mockIssue.id,
+                  hierarchyWidget: { parentId: 'gid://gitlab/WorkItem/4' },
+                },
+              });
+            });
           });
         });
       });

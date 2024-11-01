@@ -8,7 +8,7 @@ module Gitlab
       include ActionView::Helpers::DateHelper
       include ActionView::Helpers::NumberHelper
 
-      GEO_STATUS_COLUMN_WIDTH = 40
+      GEO_STATUS_COLUMN_WIDTH = 35
 
       attr_reader :current_node_status, :geo_node
 
@@ -24,14 +24,6 @@ module Gitlab
         print_geo_role
         print_node_health_status
 
-        print_repositories_status
-        print_verified_repositories
-        print_wikis_status
-        print_verified_wikis
-        print_attachments_status
-        print_ci_job_artifacts_status
-        print_container_repositories_status
-        print_design_repositories_status
         print_replicators_status
         print_repositories_checked_status
         print_replicators_verification_status
@@ -45,56 +37,30 @@ module Gitlab
       end
 
       def print_replication_verification_status
-        print_repositories_status
-        print_verified_repositories
-        print_wikis_status
-        print_verified_wikis
-        print_attachments_status
-        print_ci_job_artifacts_status
-        print_container_repositories_status
-        print_design_repositories_status
         print_replicators_status
         print_replicators_verification_status
       end
 
       def replication_verification_complete?
         checks_status =
-          legacy_replication_and_verification_checks_status +
           replication_and_verification_checks_status +
           conditional_replication_and_verification_checks_status
 
-        checks_status.compact.all? { |percentage| percentage == 100 }
+        checks_status.compact.all?(100)
+      end
+
+      def print_counts_row(description:, failed:, succeeded:, total:, percentage:)
+        print "#{description}: ".rjust(GEO_STATUS_COLUMN_WIDTH)
+        print Rainbow("failed #{failed}").red, ' / ' if failed.present? && failed > 0
+        print "succeeded #{succeeded || 0} / total #{total || 0} "
+        puts  using_percentage(percentage)
       end
 
       private
 
-      # rubocop:disable GitlabSecurity/PublicSend
-      def legacy_replication_and_verification_checks_status
-        replicables = [
-          ["repositories", Gitlab::Geo.repository_verification_enabled?],
-          ["wikis", Gitlab::Geo.repository_verification_enabled?],
-          ["job_artifacts", false],
-          ["attachments", false],
-          ["design_repositories", false]
-        ]
-
-        [].tap do |status|
-          replicables.each do |replicable_name, verification_enabled|
-            next unless current_node_status.public_send("#{replicable_name}_count").to_i > 0
-
-            status.push current_node_status.public_send("#{replicable_name}_synced_in_percentage")
-
-            if verification_enabled
-              status.push current_node_status.public_send("#{replicable_name}_verified_in_percentage")
-            end
-          end
-        end
-      end
-      # rubocop:enable GitlabSecurity/PublicSend
-
       def replication_and_verification_checks_status
         [].tap do |status|
-          Gitlab::Geo.enabled_replicator_classes.each do |replicator_class|
+          Gitlab::Geo.replication_enabled_replicator_classes.each do |replicator_class|
             next unless current_node_status.count_for(replicator_class).to_i > 0
 
             status.push current_node_status.synced_in_percentage_for(replicator_class)
@@ -112,10 +78,6 @@ module Gitlab
               !Gitlab::Geo.secondary?
             status.push current_node_status.repositories_checked_in_percentage
           end
-
-          if ::Geo::ContainerRepositoryRegistry.replication_enabled? && current_node_status.container_repositories_count.to_i > 0
-            status.push current_node_status.container_repositories_synced_in_percentage
-          end
         end
       end
 
@@ -123,7 +85,7 @@ module Gitlab
         puts
         puts "Name: #{GeoNode.current_node_name}"
         puts "URL: #{GeoNode.current_node_url}"
-        puts '-----------------------------------------------------'.color(:yellow)
+        puts Rainbow('-----------------------------------------------------').yellow
       end
 
       def print_gitlab_version
@@ -137,7 +99,7 @@ module Gitlab
           if Gitlab::Geo.primary?
             'Primary'
           else
-            Gitlab::Geo.secondary? ? 'Secondary' : 'unknown'.color(:yellow)
+            Gitlab::Geo.secondary? ? 'Secondary' : Rainbow('unknown').yellow
           end
 
         puts role
@@ -149,12 +111,12 @@ module Gitlab
         if current_node_status.healthy?
           puts current_node_status.health_status
         else
-          puts current_node_status.health_status.color(:red)
+          puts Rainbow(current_node_status.health_status).red
         end
 
         unless current_node_status.healthy?
           print 'Health Status Summary: '.rjust(GEO_STATUS_COLUMN_WIDTH)
-          puts current_node_status.health.color(:red)
+          puts Rainbow(current_node_status.health).red
         end
       end
 
@@ -165,7 +127,12 @@ module Gitlab
 
       def print_db_replication_lag
         print 'Database replication lag: '.rjust(GEO_STATUS_COLUMN_WIDTH)
-        puts "#{Gitlab::Geo::HealthCheck.new.db_replication_lag_seconds} seconds"
+        lag = Gitlab::Geo::HealthCheck.new.db_replication_lag_seconds
+        if lag.nil?
+          puts "N/A"
+        else
+          puts "#{lag} seconds"
+        end
       end
 
       # rubocop: disable CodeReuse/ActiveRecord
@@ -177,7 +144,7 @@ module Gitlab
           print last_event&.id
           puts " (#{time_ago_in_words(last_event&.created_at)} ago)"
 
-          print 'Last event ID processed by cursor: '.rjust(GEO_STATUS_COLUMN_WIDTH)
+          print 'Last event ID processed: '.rjust(GEO_STATUS_COLUMN_WIDTH)
           cursor_last_event_id = ::Geo::EventLogState.last_processed&.event_id
 
           if cursor_last_event_id
@@ -187,10 +154,10 @@ module Gitlab
             print " (#{time_ago_in_words(last_cursor_event_date)} ago)" if last_cursor_event_date
             puts
           else
-            puts 'N/A'
+            puts 'Not applicable.'
           end
         else
-          puts 'N/A'
+          puts 'Not applicable.'
         end
       end
       # rubocop: enable CodeReuse/ActiveRecord
@@ -207,103 +174,43 @@ module Gitlab
         end
       end
 
-      def print_repositories_status
-        print 'Repositories: '.rjust(GEO_STATUS_COLUMN_WIDTH)
-
-        show_failed_value(current_node_status.repositories_failed_count)
-
-        print "#{current_node_status.repositories_synced_count}/#{current_node_status.projects_count} "
-        puts using_percentage(current_node_status.repositories_synced_in_percentage)
-      end
-
       def print_replicators_status
-        Gitlab::Geo.enabled_replicator_classes.each do |replicator_class|
-          print "#{replicator_class.replicable_title_plural}: ".rjust(GEO_STATUS_COLUMN_WIDTH)
-
-          show_failed_value(replicator_class.failed_count)
-          print "#{replicator_class.synced_count}/#{replicator_class.registry_count} "
-
-          puts using_percentage(current_node_status.synced_in_percentage_for(replicator_class))
+        Gitlab::Geo.replication_enabled_replicator_classes.each do |replicator_class|
+          print_counts_row(
+            description: replicator_class.replicable_title_plural.to_s,
+            failed: replicator_class.failed_count,
+            succeeded: replicator_class.synced_count,
+            total: replicator_class.registry_count,
+            percentage: current_node_status.synced_in_percentage_for(replicator_class)
+          )
         end
-      end
-
-      def print_verified_repositories
-        if Gitlab::Geo.repository_verification_enabled?
-          print 'Verified Repositories: '.rjust(GEO_STATUS_COLUMN_WIDTH)
-          show_failed_value(current_node_status.repositories_verification_failed_count)
-          print "#{current_node_status.repositories_verified_count}/#{current_node_status.projects_count} "
-          puts using_percentage(current_node_status.repositories_verified_in_percentage)
-        end
-      end
-
-      def print_wikis_status
-        print 'Wikis: '.rjust(GEO_STATUS_COLUMN_WIDTH)
-        show_failed_value(current_node_status.wikis_failed_count)
-        print "#{current_node_status.wikis_synced_count}/#{current_node_status.projects_count} "
-        puts using_percentage(current_node_status.wikis_synced_in_percentage)
-      end
-
-      def print_verified_wikis
-        if Gitlab::Geo.repository_verification_enabled?
-          print 'Verified Wikis: '.rjust(GEO_STATUS_COLUMN_WIDTH)
-          show_failed_value(current_node_status.wikis_verification_failed_count)
-          print "#{current_node_status.wikis_verified_count}/#{current_node_status.projects_count} "
-          puts using_percentage(current_node_status.wikis_verified_in_percentage)
-        end
-      end
-
-      def print_attachments_status
-        print 'Attachments: '.rjust(GEO_STATUS_COLUMN_WIDTH)
-        show_failed_value(current_node_status.attachments_failed_count)
-        print "#{current_node_status.attachments_synced_count}/#{current_node_status.attachments_count} "
-        puts using_percentage(current_node_status.attachments_synced_in_percentage)
-      end
-
-      def print_ci_job_artifacts_status
-        print 'CI job artifacts: '.rjust(GEO_STATUS_COLUMN_WIDTH)
-        show_failed_value(current_node_status.job_artifacts_failed_count)
-        print "#{current_node_status.job_artifacts_synced_count}/#{current_node_status.job_artifacts_count} "
-        puts using_percentage(current_node_status.job_artifacts_synced_in_percentage)
-      end
-
-      def print_container_repositories_status
-        if ::Geo::ContainerRepositoryRegistry.replication_enabled?
-          print 'Container repositories: '.rjust(GEO_STATUS_COLUMN_WIDTH)
-          show_failed_value(current_node_status.container_repositories_failed_count)
-          print "#{current_node_status.container_repositories_synced_count || 0}/#{current_node_status.container_repositories_count || 0} "
-          puts using_percentage(current_node_status.container_repositories_synced_in_percentage)
-        end
-      end
-
-      def print_design_repositories_status
-        print 'Design repositories: '.rjust(GEO_STATUS_COLUMN_WIDTH)
-        show_failed_value(current_node_status.design_repositories_failed_count)
-        print "#{current_node_status.design_repositories_synced_count || 0}/#{current_node_status.design_repositories_count || 0} "
-        puts using_percentage(current_node_status.design_repositories_synced_in_percentage)
       end
 
       def print_repositories_checked_status
-        if Gitlab::CurrentSettings.repository_checks_enabled
-          print 'Repositories Checked: '.rjust(GEO_STATUS_COLUMN_WIDTH)
-          show_failed_value(current_node_status.repositories_checked_failed_count)
-          print "#{current_node_status.repositories_checked_count}/#{current_node_status.projects_count} "
-          puts using_percentage(current_node_status.repositories_checked_in_percentage)
-        end
+        return unless Gitlab::Geo.primary?
+        return unless Gitlab::CurrentSettings.repository_checks_enabled
+
+        print_counts_row(
+          description: 'Repositories Checked',
+          failed: current_node_status.repositories_checked_failed_count,
+          succeeded: current_node_status.repositories_checked_count,
+          total: current_node_status.repositories_count,
+          percentage: current_node_status.repositories_checked_in_percentage
+        )
       end
 
       def print_replicators_verification_status
         verifiable_replicator_classes = Gitlab::Geo.verification_enabled_replicator_classes
 
         verifiable_replicator_classes.each do |replicator_class|
-          print "#{replicator_class.replicable_title_plural} Verified: ".rjust(GEO_STATUS_COLUMN_WIDTH)
-          show_failed_value(replicator_class.verification_failed_count)
-          print "#{replicator_class.verified_count}/#{replicator_class.registry_count} "
-          puts using_percentage(current_node_status.verified_in_percentage_for(replicator_class))
+          print_counts_row(
+            description: "#{replicator_class.replicable_title_plural} Verified",
+            failed: replicator_class.verification_failed_count,
+            succeeded: replicator_class.verified_count,
+            total: replicator_class.registry_count,
+            percentage: current_node_status.verified_in_percentage_for(replicator_class)
+          )
         end
-      end
-
-      def show_failed_value(value)
-        print "#{value}".color(:red) + '/' if value > 0
       end
 
       def using_percentage(value)

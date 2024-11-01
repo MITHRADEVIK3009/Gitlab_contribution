@@ -4,16 +4,31 @@ module EE
   module Integrations
     module Jira
       extend ActiveSupport::Concern
+      include ::Gitlab::Utils::StrongMemoize
 
       MAX_URL_LENGTH = 4000
+
+      API_ENDPOINTS = {
+        create_issue: "/rest/api/2/issue",
+        find_project: "/rest/api/2/project/%s"
+      }.freeze
 
       prepended do
         validates :project_key, presence: true, if: :project_key_required?
         validates :vulnerabilities_issuetype, presence: true, if: :vulnerabilities_enabled
+        validates :project_keys,
+          length: {
+            maximum: 100,
+            message: N_('is too long (maximum is 100 entries)')
+          }
       end
 
       def jira_vulnerabilities_integration_available?
-        parent.present? ? parent.licensed_feature_available?(:jira_vulnerabilities_integration) : License.feature_available?(:jira_vulnerabilities_integration)
+        if parent.present?
+          parent.licensed_feature_available?(:jira_vulnerabilities_integration)
+        else
+          License.feature_available?(:jira_vulnerabilities_integration)
+        end
       end
 
       def jira_vulnerabilities_integration_enabled?
@@ -21,15 +36,15 @@ module EE
       end
 
       def configured_to_create_issues_from_vulnerabilities?
-        strong_memoize(:configured_to_create_issues_from_vulnerabilities) do
-          active? && project_key.present? && vulnerabilities_issuetype.present? && jira_vulnerabilities_integration_enabled?
-        end
+        active? && project_key.present? &&
+          vulnerabilities_issuetype.present? && jira_vulnerabilities_integration_enabled?
       end
+      strong_memoize_attr :configured_to_create_issues_from_vulnerabilities?
 
       def test(_)
         super.then do |result|
           next result unless result[:success]
-          next result unless project.jira_vulnerabilities_integration_enabled?
+          next result unless jira_vulnerabilities_integration_enabled?
 
           result.merge(data: { issuetypes: issue_types })
         end
@@ -48,7 +63,9 @@ module EE
       def create_issue(summary, description, current_user)
         return if client_url.blank?
 
-        jira_request do
+        path = API_ENDPOINTS[:create_issue]
+
+        jira_request(path) do
           issue = client.Issue.build
           issue.save(
             fields: {
@@ -66,10 +83,9 @@ module EE
       private
 
       def project_key_required?
-        strong_memoize(:project_key_required) do
-          issues_enabled || vulnerabilities_enabled
-        end
+        vulnerabilities_enabled
       end
+      strong_memoize_attr :project_key_required?
 
       # Returns internal JIRA Project ID
       #
@@ -82,21 +98,19 @@ module EE
       #
       # @return [JIRA::Resource::Project, nil] the object that represents JIRA Projects
       def jira_project
-        strong_memoize(:jira_project) do
-          client_url.present? ? jira_request { client.Project.find(project_key) } : nil
-        end
+        return unless client_url.present?
+
+        jira_request(API_ENDPOINTS[:find_project] % project_key) { client.Project.find(project_key) }
       end
+      strong_memoize_attr :jira_project
 
       # Returns list of available Issue types in selected JIRA Project
       #
       # @return [Array] the array of objects with JIRA Issuetype ID, Name and Description
       def issue_types
-        return [] if jira_project.blank?
+        issuetypes = jira_project.blank? ? client.Issuetype.all : jira_project.issuetypes
 
-        jira_project
-          .issuetypes
-          .reject { |issue_type| issue_type.subtask }
-          .map do |issue_type|
+        issuetypes.reject(&:subtask).map do |issue_type|
           {
             id: issue_type.id,
             name: issue_type.name,

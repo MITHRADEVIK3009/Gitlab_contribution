@@ -4,17 +4,21 @@ module Gitlab
   module Database
     module Partitioning
       class MonthlyStrategy
-        attr_reader :model, :partitioning_key, :retain_for
+        attr_reader :model, :partitioning_key, :retain_for, :retain_non_empty_partitions, :analyze_interval
 
         # We create this many partitions in the future
         HEADROOM = 6.months
 
         delegate :table_name, to: :model
 
-        def initialize(model, partitioning_key, retain_for: nil)
+        def initialize(
+          model, partitioning_key, retain_for: nil, retain_non_empty_partitions: false,
+          analyze_interval: nil)
           @model = model
           @partitioning_key = partitioning_key
           @retain_for = retain_for
+          @retain_non_empty_partitions = retain_non_empty_partitions
+          @analyze_interval = analyze_interval
         end
 
         def current_partitions
@@ -29,7 +33,24 @@ module Gitlab
         end
 
         def extra_partitions
-          current_partitions - desired_partitions
+          partitions = current_partitions - desired_partitions
+          partitions.reject!(&:holds_data?) if retain_non_empty_partitions
+
+          partitions
+        end
+
+        def after_adding_partitions
+          # No-op, required by the partition manager
+        end
+
+        def validate_and_fix
+          # No-op, required by the partition manager
+        end
+
+        def partition_name(lower_bound)
+          suffix = lower_bound&.strftime('%Y%m') || '000000'
+
+          "#{table_name}_#{suffix}"
         end
 
         private
@@ -81,20 +102,16 @@ module Gitlab
           [min_date, max_date]
         end
 
-        def partition_for(lower_bound: nil, upper_bound:)
-          TimePartition.new(table_name, lower_bound, upper_bound)
+        def partition_for(upper_bound:, lower_bound: nil)
+          TimePartition.new(table_name, lower_bound, upper_bound, partition_name: partition_name(lower_bound))
         end
 
         def pruning_old_partitions?
-          Feature.enabled?(:partition_pruning_dry_run) && retain_for.present?
+          retain_for.present?
         end
 
         def oldest_active_date
           (Date.today - retain_for).beginning_of_month
-        end
-
-        def connection
-          ActiveRecord::Base.connection
         end
       end
     end

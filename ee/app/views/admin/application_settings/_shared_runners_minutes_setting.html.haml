@@ -1,6 +1,6 @@
 .form-group
-  = form.label :shared_runners_minutes, _('Pipeline minutes quota'), class: 'label-bold'
+  = form.label :shared_runners_minutes, _('Compute quota'), class: 'label-bold'
   = form.number_field :shared_runners_minutes, class: 'form-control gl-form-input'
   .form-text.text-muted
-    = _('Set the maximum number of pipeline minutes that a group can use on shared Runners per month. 0 for unlimited.')
-    = link_to sprite_icon('question-o'), help_page_path('user/admin_area/settings/continuous_integration', anchor: 'shared-runners-pipeline-minutes-quota'), target: '_blank'
+    = _('The maximum compute minutes that jobs in a namespace can use on instance runners each month. 0 for unlimited.')
+    = link_to _('What is a compute quota?'), help_page_path('ci/pipelines/compute_minutes.md'), target: '_blank', rel: 'noopener noreferrer'

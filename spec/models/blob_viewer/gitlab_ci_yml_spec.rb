@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe BlobViewer::GitlabCiYml do
+RSpec.describe BlobViewer::GitlabCiYml, feature_category: :source_code_management do
   include FakeBlobHelpers
   include RepoHelpers
 
@@ -13,18 +13,32 @@ RSpec.describe BlobViewer::GitlabCiYml do
   let(:blob) { fake_blob(path: '.gitlab-ci.yml', data: data) }
   let(:sha) { sample_commit.id }
 
-  subject { described_class.new(blob) }
+  subject(:blob_viewer) { described_class.new(blob) }
 
   describe '#validation_message' do
-    it 'calls prepare! on the viewer' do
-      expect(subject).to receive(:prepare!)
+    subject(:validation_message) { blob_viewer.validation_message(project: project, sha: sha, user: user) }
 
-      subject.validation_message(project: project, sha: sha, user: user)
+    it 'calls prepare! on the viewer' do
+      expect(blob_viewer).to receive(:prepare!)
+
+      validation_message
+    end
+
+    it 'calls Gitlab::Ci::Lint#validate with proper parameters' do
+      lint = instance_double(
+        Gitlab::Ci::Lint, validate: instance_double(Gitlab::Ci::Lint::Result, errors: [])
+      )
+
+      expect(Gitlab::Ci::Lint).to receive(:new).with(
+        project: project, current_user: user, sha: sha, verify_project_sha: false
+      ).and_return(lint)
+
+      validation_message
     end
 
     context 'when the configuration is valid' do
       it 'returns nil' do
-        expect(subject.validation_message(project: project, sha: sha, user: user)).to be_nil
+        expect(validation_message).to be_nil
       end
     end
 
@@ -32,8 +46,22 @@ RSpec.describe BlobViewer::GitlabCiYml do
       let(:data) { 'oof' }
 
       it 'returns the error message' do
-        expect(subject.validation_message(project: project, sha: sha, user: user)).to eq('Invalid configuration format')
+        expect(validation_message).to eq('Invalid configuration format')
       end
+    end
+  end
+
+  describe '#visible_to?' do
+    it 'returns true when the ref is a branch' do
+      expect(blob_viewer.visible_to?(user, 'master')).to be_truthy
+    end
+
+    it 'returns true when the ref is a tag' do
+      expect(blob_viewer.visible_to?(user, 'v1.0.0')).to be_truthy
+    end
+
+    it 'returns false when the ref is a commit' do
+      expect(blob_viewer.visible_to?(user, sha)).to be_falsey
     end
   end
 end

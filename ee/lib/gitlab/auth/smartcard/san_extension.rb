@@ -4,7 +4,7 @@ module Gitlab
   module Auth
     module Smartcard
       class SANExtension
-        # From X.509 RFC https://tools.ietf.org/html/rfc5280
+        # From X.509 RFC https://www.rfc-editor.org/rfc/rfc5280
         # A.2. Implicitly Tagged Module, 1988 Syntax ....................
         # page-127
         #        Names                           TAG     Type
@@ -46,7 +46,7 @@ module Gitlab
         attr_reader :certificate, :gitlab_host
 
         def subject_alternate_email_identities
-          subject_alt_names = certificate.extensions.select {|e| e.oid == 'subjectAltName'}
+          subject_alt_names = certificate.extensions.select { |e| e.oid == 'subjectAltName' }
 
           subject_alt_names.each_with_object([]) do |entry, san_entries|
             # Parse the subject alternate name certificate extension as ASN1, first value should be the key

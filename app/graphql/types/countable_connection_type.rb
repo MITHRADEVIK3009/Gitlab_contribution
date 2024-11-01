@@ -3,8 +3,8 @@
 module Types
   # rubocop: disable Graphql/AuthorizeTypes
   class CountableConnectionType < GraphQL::Types::Relay::BaseConnection
-    field :count, GraphQL::INT_TYPE, null: false,
-          description: 'Total count of collection.'
+    field :count, GraphQL::Types::Int, null: false,
+      description: 'Total count of collection.'
 
     def count
       # rubocop: disable CodeReuse/ActiveRecord
@@ -14,7 +14,7 @@ module Types
       relation = relation.reorder(nil) if relation.respond_to?(:reorder)
       # rubocop: enable CodeReuse/ActiveRecord
 
-      if relation.try(:group_values)&.present?
+      if relation.try(:group_values).present?
         relation.size.keys.size
       else
         relation.size

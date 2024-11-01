@@ -4,43 +4,43 @@ module Mutations
   module IncidentManagement
     module OncallRotation
       class Create < Base
-        include ResolvesProject
-
         graphql_name 'OncallRotationCreate'
 
-        argument :project_path, GraphQL::ID_TYPE,
-                 required: true,
-                 description: 'The project to create the on-call schedule in.'
+        include ResolvesProject
 
-        argument :schedule_iid, GraphQL::STRING_TYPE,
-                 required: true,
-                 description: 'The IID of the on-call schedule to create the on-call rotation in.',
-                 as: :iid
+        argument :project_path, GraphQL::Types::ID,
+          required: true,
+          description: 'Project to create the on-call schedule in.'
 
-        argument :name, GraphQL::STRING_TYPE,
-                 required: true,
-                 description: 'The name of the on-call rotation.'
+        argument :schedule_iid, GraphQL::Types::String,
+          required: true,
+          description: 'IID of the on-call schedule to create the on-call rotation in.',
+          as: :iid
+
+        argument :name, GraphQL::Types::String,
+          required: true,
+          description: 'Name of the on-call rotation.'
 
         argument :starts_at, Types::IncidentManagement::OncallRotationDateInputType,
-                 required: true,
-                 description: 'The start date and time of the on-call rotation, in the timezone of the on-call schedule.'
+          required: true,
+          description: 'Start date and time of the on-call rotation, in the timezone of the on-call schedule.'
 
         argument :ends_at, Types::IncidentManagement::OncallRotationDateInputType,
-                 required: false,
-                 description: 'The end date and time of the on-call rotation, in the timezone of the on-call schedule.'
+          required: false,
+          description: 'End date and time of the on-call rotation, in the timezone of the on-call schedule.'
 
         argument :rotation_length, Types::IncidentManagement::OncallRotationLengthInputType,
-                 required: true,
-                 description: 'The rotation length of the on-call rotation.'
+          required: true,
+          description: 'Rotation length of the on-call rotation.'
 
         argument :active_period, Types::IncidentManagement::OncallRotationActivePeriodInputType,
-                 required: false,
-                 description: 'The active period of time that the on-call rotation should take place.'
+          required: false,
+          description: 'Active period of time that the on-call rotation should take place.'
 
         argument :participants,
-                 [Types::IncidentManagement::OncallUserInputType],
-                 required: true,
-                 description: 'The usernames of users participating in the on-call rotation. A maximum limit of 100 participants applies.'
+          [Types::IncidentManagement::OncallUserInputType],
+          required: true,
+          description: 'Usernames of users participating in the on-call rotation. A maximum limit of 100 participants applies.'
 
         def resolve(iid:, project_path:, participants:, **args)
           project = Project.find_by_full_path(project_path)

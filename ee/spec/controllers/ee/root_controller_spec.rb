@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe RootController do
+RSpec.describe RootController, feature_category: :geo_replication do
   include ::EE::GeoHelpers
 
   describe 'GET #index' do
@@ -93,7 +93,7 @@ RSpec.describe RootController do
           it 'renders the default dashboard' do
             get :index
 
-            expect(response).to render_template 'root/index'
+            expect(response).to render_template 'dashboard/projects/index'
           end
         end
       end

@@ -2,8 +2,8 @@
 
 require 'spec_helper'
 
-RSpec.describe Integrations::JiraSerializers::IssueEntity do
-  include JiraServiceHelper
+RSpec.describe Integrations::JiraSerializers::IssueEntity, feature_category: :integrations do
+  include JiraIntegrationHelpers
 
   let_it_be(:project) { create(:project) }
   let_it_be(:jira_integration) { create(:jira_integration, project: project, url: 'http://jira.com', api_url: 'http://api.jira.com') }
@@ -24,9 +24,9 @@ RSpec.describe Integrations::JiraSerializers::IssueEntity do
     }
   end
 
-  let(:jira_issue) do
-    double(
-      summary: 'Title',
+  let(:jira_issue_attributes) do
+    {
+      summary: 'Title with <h1>HTML</h1>',
       created: '2020-06-25T15:39:30.000+0000',
       updated: '2020-06-26T15:38:32.000+0000',
       resolutiondate: '2020-06-27T13:23:51.000+0000',
@@ -38,15 +38,18 @@ RSpec.describe Integrations::JiraSerializers::IssueEntity do
       project: double(key: 'GL'),
       key: 'GL-5',
       status: double(name: 'To Do')
-    )
+    }
   end
+
+  let(:jira_issue) { double(jira_issue_attributes) }
 
   subject { described_class.new(jira_issue, project: project).as_json }
 
   it 'returns the Jira issues attributes' do
     expect(subject).to include(
       project_id: project.id,
-      title: 'Title',
+      title: 'Title with <h1>HTML</h1>',
+      title_html: 'Title with &lt;h1&gt;HTML&lt;/h1&gt;',
       created_at: '2020-06-25T15:39:30.000+0000'.to_datetime.utc,
       updated_at: '2020-06-26T15:38:32.000+0000'.to_datetime.utc,
       closed_at: '2020-06-27T13:23:51.000+0000'.to_datetime.utc,
@@ -61,11 +64,13 @@ RSpec.describe Integrations::JiraSerializers::IssueEntity do
         }
       ],
       author: hash_including(
+        id: 'reporter@reporter.com',
         name: 'reporter',
         avatar_url: 'http://reporter.avatar'
       ),
       assignees: [
         hash_including(
+          id: 'assignee@assignee.com',
           name: 'assignee',
           avatar_url: 'http://assignee.avatar'
         )
@@ -75,6 +80,16 @@ RSpec.describe Integrations::JiraSerializers::IssueEntity do
       references: { relative: 'GL-5' },
       external_tracker: 'jira'
     )
+  end
+
+  context 'when labels are not present' do
+    before do
+      jira_issue_attributes.delete(:labels)
+    end
+
+    it 'returns an empty array' do
+      expect(subject).to include(labels: [])
+    end
   end
 
   context 'with Jira Server configuration' do
@@ -90,6 +105,11 @@ RSpec.describe Integrations::JiraSerializers::IssueEntity do
       expect(subject[:web_url]).to eq("http://jira.com/browse/GL-5?#{referrer}")
       expect(subject[:author]).to include(web_url: "http://jira.com/secure/ViewProfile.jspa?#{referrer}&name=reporter%40reporter.com")
       expect(subject[:assignees].first).to include(web_url: "http://jira.com/secure/ViewProfile.jspa?#{referrer}&name=assignee%40assignee.com")
+    end
+
+    it 'sets user id field to `name`' do
+      expect(subject[:author][:id]).to eq(reporter['name'])
+      expect(subject[:assignees].first[:id]).to eq(assignee['name'])
     end
 
     context 'with only url' do
@@ -124,6 +144,11 @@ RSpec.describe Integrations::JiraSerializers::IssueEntity do
       expect(subject[:author]).to include(web_url: "http://jira.com/people/12345?#{referrer}")
       expect(subject[:assignees].first).to include(web_url: "http://jira.com/people/67890?#{referrer}")
     end
+
+    it 'sets user id field to `accountId`' do
+      expect(subject[:author][:id]).to eq(reporter['accountId'])
+      expect(subject[:assignees].first[:id]).to eq(assignee['accountId'])
+    end
   end
 
   context 'without assignee' do
@@ -141,6 +166,16 @@ RSpec.describe Integrations::JiraSerializers::IssueEntity do
 
     it 'returns an empty array' do
       expect(subject).to include(labels: [])
+    end
+  end
+
+  context 'without reporter' do
+    let(:reporter) { nil }
+
+    it 'includes an anonymous user' do
+      expect(subject[:author]).to match(
+        a_hash_including(id: nil, name: _('Anonymous user'), web_url: 'http://jira.com', avatar_url: nil)
+      )
     end
   end
 end

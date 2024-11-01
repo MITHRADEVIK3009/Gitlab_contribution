@@ -1,51 +1,52 @@
 ---
-stage: Enablement
+stage: Systems
 group: Geo
-info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/engineering/ux/technical-writing/#assignments
-type: howto
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# Disaster Recovery (Geo) **(PREMIUM SELF)**
+# Disaster Recovery (Geo)
+
+DETAILS:
+**Tier:** Premium, Ultimate
+**Offering:** Self-managed
 
 Geo replicates your database, your Git repositories, and few other assets,
 but there are some [limitations](../index.md#limitations).
 
 WARNING:
-Disaster recovery for multi-secondary configurations is in **Alpha**.
-For the latest updates, check the [Disaster Recovery epic for complete maturity](https://gitlab.com/groups/gitlab-org/-/epics/3574).
 Multi-secondary configurations require the complete re-synchronization and re-configuration of all non-promoted secondaries and
 causes downtime.
 
-## Promoting a **secondary** Geo node in single-secondary configurations
+## Promoting a **secondary** Geo site in single-secondary configurations
 
-We don't currently provide an automated way to promote a Geo replica and do a
-failover, but you can do it manually if you have `root` access to the machine.
+While you can't automatically promote a Geo replica and do a failover,
+you can promote it manually if you have `root` access to the machine.
 
-This process promotes a **secondary** Geo node to a **primary** node. To regain
-geographic redundancy as quickly as possible, you should add a new **secondary** node
+This process promotes a **secondary** Geo site to a **primary** site. To regain
+geographic redundancy as quickly as possible, you should add a new **secondary** site
 immediately after following these instructions.
 
 ### Step 1. Allow replication to finish if possible
 
-If the **secondary** node is still replicating data from the **primary** node, follow
+If the **secondary** site is still replicating data from the **primary** site, follow
 [the planned failover docs](planned_failover.md) as closely as possible in
 order to avoid unnecessary data loss.
 
-### Step 2. Permanently disable the **primary** node
+### Step 2. Permanently disable the **primary** site
 
 WARNING:
-If the **primary** node goes offline, there may be data saved on the **primary** node
-that have not been replicated to the **secondary** node. This data should be treated
+If the **primary** site goes offline, there may be data saved on the **primary** site
+that have not been replicated to the **secondary** site. This data should be treated
 as lost if you proceed.
 
-If an outage on the **primary** node happens, you should do everything possible to
+If an outage on the **primary** site happens, you should do everything possible to
 avoid a split-brain situation where writes can occur in two different GitLab
 instances, complicating recovery efforts. So to prepare for the failover, we
-must disable the **primary** node.
+must disable the **primary** site.
 
 - If you have SSH access:
 
-  1. SSH into the **primary** node to stop and disable GitLab:
+  1. SSH into the **primary** site to stop and disable GitLab:
 
      ```shell
      sudo gitlab-ctl stop
@@ -57,36 +58,29 @@ must disable the **primary** node.
      sudo systemctl disable gitlab-runsvdir
      ```
 
-- If you do not have SSH access to the **primary** node, take the machine offline and
+- If you do not have SSH access to the **primary** site, take the machine offline and
   prevent it from rebooting by any means at your disposal.
   You might need to:
 
   - Reconfigure the load balancers.
   - Change DNS records (for example, point the primary DNS record to the
-    **secondary** node to stop usage of the **primary** node).
+    **secondary** site to stop usage of the **primary** site).
   - Stop the virtual servers.
   - Block traffic through a firewall.
-  - Revoke object storage permissions from the **primary** node.
+  - Revoke object storage permissions from the **primary** site.
   - Physically disconnect a machine.
 
   If you plan to [update the primary domain DNS record](#step-4-optional-updating-the-primary-domain-dns-record),
-  you may wish to lower the TTL now to speed up propagation.
+  you may wish to maintain a low TTL to ensure fast propagation of DNS changes.
 
-### Step 3. Promoting a **secondary** node
+  NOTE:
+  The primary site's `/etc/gitlab/gitlab.rb` file is not copied to the secondary sites automatically during this process. Make sure that you back up the primary's `/etc/gitlab/gitlab.rb` file, so that you can later restore any needed values on your secondary sites.
 
-WARNING:
-In GitLab 13.2 and 13.3, promoting a secondary node to a primary while the
-secondary is paused fails. Do not pause replication before promoting a
-secondary. If the node is paused, be sure to resume before promoting.
-This issue has been fixed in GitLab 13.4 and later.
+### Step 3. Promoting a **secondary** site
 
 Note the following when promoting a secondary:
 
-- If replication was paused on the secondary node (for example as a part of
-  upgrading, while you were running a version of GitLab earlier than 13.4), you
-  _must_ [enable the node by using the database](../replication/troubleshooting.md#message-activerecordrecordinvalid-validation-failed-enabled-geo-primary-node-cannot-be-disabled)
-  before proceeding. If the secondary node
-  [has been paused](../../geo/index.md#pausing-and-resuming-replication), the promotion
+- If the secondary site [has been paused](../replication/pause_resume_replication.md), the promotion
   performs a point-in-time recovery to the last known state.
   Data that was created on the primary while the secondary was paused is lost.
 - A new **secondary** should not be added at this time. If you want to add a new
@@ -94,158 +88,116 @@ Note the following when promoting a secondary:
   the **secondary** to the **primary**.
 - If you encounter an `ActiveRecord::RecordInvalid: Validation failed: Name has already been taken`
   error message during this process, for more information, see this
-  [troubleshooting advice](../replication/troubleshooting.md#fixing-errors-during-a-failover-or-when-promoting-a-secondary-to-a-primary-node).
-- If you run into errors when using `--force` or `--skip-preflight-checks` before 13.5 during this process,
-  for more information, see this
-  [troubleshooting advice](../replication/troubleshooting.md#errors-when-using---skip-preflight-checks-or---force).
+  [troubleshooting advice](failover_troubleshooting.md#fixing-errors-during-a-failover-or-when-promoting-a-secondary-to-a-primary-site).
+- If you are using separate URLs, you should [point the primary domain DNS at the newly promoted site](#step-4-optional-updating-the-primary-domain-dns-record). Otherwise, runners must be registered again with the newly promoted site, and all Git remotes, bookmarks, and external integrations must be updated.
+- If you are using [location-aware DNS](../secondary_proxy/index.md#configure-location-aware-dns), the runners should automatically connect to the new primary after the old primary is removed from the DNS entry.
+- If you don't expect the runners connected to the previous primary to come back, you should remove them:
+  - Through the UI:
+    1. On the left sidebar, at the bottom, select **Admin**.
+    1. Select **CI/CD > Runners** and remove them.
+  - Using the [Runners API](../../../api/runners.md).
 
-#### Promoting a **secondary** node running on a single machine
+#### Promoting a **secondary** site running on a single node
 
-1. SSH in to your **secondary** node and login as root:
+1. SSH in to your **secondary** site and execute:
 
-   ```shell
-   sudo -i
-   ```
-
-1. If you're using GitLab 13.5 and later, skip this step. If not, edit
-   `/etc/gitlab/gitlab.rb` and remove any of the following lines that
-   might be present:
-
-   ```ruby
-   geo_secondary_role['enable'] = true
-   roles ['geo_secondary_role']
-   ```
-
-1. Promote the **secondary** node to the **primary** node:
-
-   - To promote the secondary node to primary along with [preflight checks](planned_failover.md#preflight-checks):
+   - To promote the secondary site to primary:
 
      ```shell
-     gitlab-ctl promote-to-primary-node
+     sudo gitlab-ctl geo promote
      ```
 
-   - If you have already run the preflight checks separately or don't want to run them,
-     you can skip them with:
+   - To promote the secondary site to primary **without any further confirmation**:
 
      ```shell
-     gitlab-ctl promote-to-primary-node --skip-preflight-checks
+     sudo gitlab-ctl geo promote --force
      ```
 
-     NOTE:
-     In GitLab 13.7 and earlier, if you have a data type with zero items to sync
-     and don't skip the preflight checks, promoting the secondary reports
-     `ERROR - Replication is not up-to-date` even if replication is actually
-     up-to-date. If replication and verification output
-     shows that it is complete, you can skip the preflight checks to make the
-     command complete promotion. This bug was fixed in GitLab 13.8 and later.
+1. Verify you can connect to the newly-promoted **primary** site using the URL used
+   previously for the **secondary** site.
+1. If successful, the **secondary** site is now promoted to the **primary** site.
 
-   - To promote the secondary node to primary **without any further confirmation**,
-     even when preflight checks fail:
+#### Promoting a **secondary** site with multiple nodes
+
+1. SSH to every Sidekiq, PostgreSQL, and Gitaly node in the **secondary** site and run one of the following commands:
+
+   - To promote the node on the secondary site to primary:
 
      ```shell
-     gitlab-ctl promote-to-primary-node --force
+     sudo gitlab-ctl geo promote
      ```
 
-1. Verify you can connect to the newly-promoted **primary** node using the URL used
-   previously for the **secondary** node.
-1. If successful, the **secondary** node is now promoted to the **primary** node.
+   - To promote the secondary site to primary **without any further confirmation**:
 
-#### Promoting a **secondary** node with multiple servers
+     ```shell
+     sudo gitlab-ctl geo promote --force
+     ```
 
-The `gitlab-ctl promote-to-primary-node` command cannot be used yet in
-conjunction with multiple servers, as it can only
-perform changes on a **secondary** with only a single machine. Instead, you must
-do this manually.
+1. SSH into each Rails node on your **secondary** site and run one of the following commands:
 
-1. SSH in to the database node in the **secondary** and trigger PostgreSQL to
-   promote to read-write:
+   - To promote the secondary site to primary:
 
-   ```shell
-   sudo gitlab-ctl promote-db
-   ```
+     ```shell
+     sudo gitlab-ctl geo promote
+     ```
 
-   In GitLab 12.8 and earlier, see [Message: `sudo: gitlab-pg-ctl: command not found`](../replication/troubleshooting.md#message-sudo-gitlab-pg-ctl-command-not-found).
+   - To promote the secondary site to primary **without any further confirmation**:
 
-1. Edit `/etc/gitlab/gitlab.rb` on every node in the **secondary** site to
-   reflect its new status as **primary** by removing any of the following
-   lines that might be present:
+     ```shell
+     sudo gitlab-ctl geo promote --force
+     ```
 
-   ```ruby
-   geo_secondary_role['enable'] = true
-   roles ['geo_secondary_role']
-   ```
+1. Verify you can connect to the newly-promoted **primary** site using the URL used
+   previously for the **secondary** site.
+1. If successful, the **secondary** site is now promoted to the **primary** site.
 
-   After making these changes, [reconfigure GitLab](../../restart_gitlab.md#omnibus-gitlab-reconfigure)
-   on each machine so the changes take effect.
+#### Promoting a **secondary** site with a Patroni standby cluster
 
-1. Promote the **secondary** to **primary**. SSH into a single application
-   server and execute:
+1. SSH to every Sidekiq, PostgreSQL, and Gitaly node in the **secondary** site and run one of the following commands:
 
-   ```shell
-   sudo gitlab-rake geo:set_secondary_as_primary
-   ```
+   - To promote the secondary site to primary:
 
-1. Verify you can connect to the newly-promoted **primary** using the URL used
-   previously for the **secondary**.
-1. If successful, the **secondary** node is now promoted to the **primary** node.
+     ```shell
+     sudo gitlab-ctl geo promote
+     ```
 
-#### Promoting a **secondary** node with a Patroni standby cluster
+   - To promote the secondary site to primary **without any further confirmation**:
 
-The `gitlab-ctl promote-to-primary-node` command cannot be used yet in
-conjunction with a Patroni standby cluster, as it can only
-perform changes on a **secondary** with only a single machine. Instead, you must
-do this manually.
+     ```shell
+     sudo gitlab-ctl geo promote --force
+     ```
 
-1. SSH in to the Standby Leader database node in the **secondary** and trigger PostgreSQL to
-   promote to read-write:
+1. SSH into each Rails node on your **secondary** site and run one of the following commands:
 
-   ```shell
-   sudo gitlab-ctl promote-db
-   ```
+   - To promote the secondary site to primary:
 
-1. Edit `/etc/gitlab/gitlab.rb` on every application and Sidekiq nodes in the secondary to reflect its new status as primary by removing any of the following lines that might be present:
+     ```shell
+     sudo gitlab-ctl geo promote
+     ```
 
-   ```ruby
-   geo_secondary_role['enable'] = true
-   roles ['geo_secondary_role']
-   ```
+   - To promote the secondary site to primary **without any further confirmation**:
 
-1. Edit `/etc/gitlab/gitlab.rb` on every Patroni node in the secondary to disable the standby cluster:
+     ```shell
+     sudo gitlab-ctl geo promote --force
+     ```
 
-   ```ruby
-   patroni['standby_cluster']['enable'] = false
-   ```
+1. Verify you can connect to the newly-promoted **primary** site using the URL used
+   previously for the **secondary** site.
+1. If successful, the **secondary** site is now promoted to the **primary** site.
 
-1. Reconfigure GitLab on each machine for the changes to take effect:
+#### Promoting a **secondary** site with an external PostgreSQL database
 
-   ```shell
-   sudo gitlab-ctl reconfigure
-   ```
-
-1. Promote the **secondary** to **primary**. SSH into a single application server and execute:
-
-   ```shell
-   sudo gitlab-rake geo:set_secondary_as_primary
-   ```
-
-1. Verify you can connect to the newly-promoted **primary** using the URL used
-   previously for the **secondary**.
-1. If successful, the **secondary** node is now promoted to the **primary** node.
-
-#### Promoting a **secondary** node with an external PostgreSQL database
-
-The `gitlab-ctl promote-to-primary-node` command cannot be used in conjunction with
-an external PostgreSQL database, as it can only perform changes on a **secondary**
-node with GitLab and the database on the same machine. As a result, a manual process is
-required:
+The `gitlab-ctl geo promote` command can be used in conjunction with an external PostgreSQL database.
+In this case, you must first manually promote the replica database associated
+with the **secondary** site:
 
 1. Promote the replica database associated with the **secondary** site. This
    sets the database to read-write. The instructions vary depending on where your database is hosted:
    - [Amazon RDS](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_ReadRepl.html#USER_ReadRepl.Promote)
-   - [Azure PostgreSQL](https://docs.microsoft.com/en-us/azure/postgresql/howto-read-replicas-portal#stop-replication)
+   - [Azure PostgreSQL](https://learn.microsoft.com/en-us/azure/postgresql/single-server/how-to-read-replicas-portal#stop-replication)
    - [Google Cloud SQL](https://cloud.google.com/sql/docs/mysql/replication/manage-replicas#promote-replica)
    - For other external PostgreSQL databases, save the following script in your
-     secondary node, for example `/tmp/geo_promote.sh`, and modify the connection
+     secondary site, for example `/tmp/geo_promote.sh`, and modify the connection
      parameters to match your environment. Then, execute it to promote the replica:
 
      ```shell
@@ -266,44 +218,53 @@ required:
      sudo -u $PG_SUPERUSER $PG_CTL_BINARY -D $PG_DATA_DIRECTORY promote
      ```
 
-1. Edit `/etc/gitlab/gitlab.rb` on every node in the **secondary** site to
-   reflect its new status as **primary** by removing any of the following
-   lines that might be present:
+1. SSH to every Sidekiq, PostgreSQL, and Gitaly node in the **secondary** site and run one of the following commands:
 
-   ```ruby
-   geo_secondary_role['enable'] = true
-   roles ['geo_secondary_role']
-   ```
+   - To promote the secondary site to primary:
 
-   After making these changes [Reconfigure GitLab](../../restart_gitlab.md#omnibus-gitlab-reconfigure)
-   on each node so the changes take effect.
+     ```shell
+     sudo gitlab-ctl geo promote
+     ```
 
-1. Promote the **secondary** to **primary**. SSH into a single secondary application
-   node and execute:
+   - To promote the secondary site to primary **without any further confirmation**:
 
-   ```shell
-   sudo gitlab-rake geo:set_secondary_as_primary
-   ```
+     ```shell
+     sudo gitlab-ctl geo promote --force
+     ```
 
-1. Verify you can connect to the newly-promoted **primary** using the URL used
-   previously for the **secondary**.
-1. If successful, the **secondary** node is now promoted to the **primary** node.
+1. SSH into each Rails node on your **secondary** site and run one of the following commands:
+
+   - To promote the secondary site to primary:
+
+     ```shell
+     sudo gitlab-ctl geo promote
+     ```
+
+   - To promote the secondary site to primary **without any further confirmation**:
+
+     ```shell
+     sudo gitlab-ctl geo promote --force
+     ```
+
+1. Verify you can connect to the newly-promoted **primary** site using the URL used
+   previously for the **secondary** site.
+1. If successful, the **secondary** site is now promoted to the **primary** site.
 
 ### Step 4. (Optional) Updating the primary domain DNS record
 
-Updating the DNS records for the primary domain to point to the **secondary** node
-to prevent the need to update all references to the primary domain to the
-secondary domain, like changing Git remotes and API URLs.
+Update DNS records for the primary domain to point to the **secondary** site.
+This removes the need to update all references to the primary domain, for example
+changing Git remotes and API URLs.
 
-1. SSH into the **secondary** node and login as root:
+1. SSH into the **secondary** site and login as root:
 
    ```shell
    sudo -i
    ```
 
 1. Update the primary domain's DNS record. After updating the primary domain's
-   DNS records to point to the **secondary** node, edit `/etc/gitlab/gitlab.rb` on the
-   **secondary** node to reflect the new URL:
+   DNS records to point to the **secondary** site, edit `/etc/gitlab/gitlab.rb` on the
+   **secondary** site to reflect the new URL:
 
    ```ruby
    # Change the existing external_url configuration
@@ -311,16 +272,30 @@ secondary domain, like changing Git remotes and API URLs.
    ```
 
    NOTE:
-   Changing `external_url` does not prevent access via the old secondary URL, as
+   Changing `external_url` does not prevent access through the old secondary URL, as
    long as the secondary DNS records are still intact.
 
-1. Reconfigure the **secondary** node for the change to take effect:
+1. Update the **secondary**'s SSL certificate:
+
+   - If you use the [Let's Encrypt integration](https://docs.gitlab.com/omnibus/settings/ssl/index.html#enable-the-lets-encrypt-integration),
+     the certificate updates automatically.
+   - If you had [manually set up](https://docs.gitlab.com/omnibus/settings/ssl/index.html#configure-https-manually),
+     the **secondary**'s certificate, copy the certificate from the **primary** to the **secondary**.
+     If you don't have access to the **primary**, issue a new certificate and make sure it contains
+     both the **primary** and **secondary** URLs in the subject alternative names. You can check with:
+
+     ```shell
+     /opt/gitlab/embedded/bin/openssl x509 -noout -dates -subject -issuer \
+         -nameopt multiline -ext subjectAltName -in /etc/gitlab/ssl/new-gitlab.new-example.com.crt
+     ```
+
+1. Reconfigure the **secondary** site for the change to take effect:
 
    ```shell
    gitlab-ctl reconfigure
    ```
 
-1. Execute the command below to update the newly promoted **primary** node URL:
+1. Execute the command below to update the newly promoted **primary** site URL:
 
    ```shell
    gitlab-rake geo:update_primary_node_url
@@ -329,60 +304,41 @@ secondary domain, like changing Git remotes and API URLs.
    This command uses the changed `external_url` configuration defined
    in `/etc/gitlab/gitlab.rb`.
 
-1. For GitLab 11.11 through 12.7 only, you may need to update the **primary**
-   node's name in the database. This bug has been fixed in GitLab 12.8.
-
-   To determine if you need to do this, search for the
-   `gitlab_rails["geo_node_name"]` setting in your `/etc/gitlab/gitlab.rb`
-   file. If it is commented out with `#` or not found at all, then you
-   need to update the **primary** node's name in the database. You can search for it
-   like so:
-
-   ```shell
-   grep "geo_node_name" /etc/gitlab/gitlab.rb
-   ```
-
-   To update the **primary** node's name in the database:
-
-   ```shell
-   gitlab-rails runner 'Gitlab::Geo.primary_node.update!(name: GeoNode.current_node_name)'
-   ```
-
 1. Verify you can connect to the newly promoted **primary** using its URL.
    If you updated the DNS records for the primary domain, these changes may
    not have yet propagated depending on the previous DNS records TTL.
 
-### Step 5. (Optional) Add **secondary** Geo node to a promoted **primary** node
+### Step 5. (Optional) Add **secondary** Geo site to a promoted **primary** site
 
-Promoting a **secondary** node to **primary** node using the process above does not enable
-Geo on the new **primary** node.
+Promoting a **secondary** site to **primary** site using the process above does not enable
+Geo on the new **primary** site.
 
-To bring a new **secondary** node online, follow the [Geo setup instructions](../index.md#setup-instructions).
+To bring a new **secondary** site online, follow the [Geo setup instructions](../setup/index.md).
 
-### Step 6. (Optional) Removing the secondary's tracking database
+### Step 6. Removing the former secondary's tracking database
 
 Every **secondary** has a special tracking database that is used to save the status of the synchronization of all the items from the **primary**.
 Because the **secondary** is already promoted, that data in the tracking database is no longer required.
 
-The data can be removed with the following command:
+You can remove the data with the following command:
 
 ```shell
 sudo rm -rf /var/opt/gitlab/geo-postgresql
 ```
 
 If you have any `geo_secondary[]` configuration options enabled in your `gitlab.rb`
-file, these can be safely commented out or removed, and then [reconfigure GitLab](../../restart_gitlab.md#omnibus-gitlab-reconfigure)
+file, comment them out or remove them, and then [reconfigure GitLab](../../restart_gitlab.md#reconfigure-a-linux-package-installation)
 for the changes to take effect.
 
 ## Promoting secondary Geo replica in multi-secondary configurations
 
-If you have more than one **secondary** node and you need to promote one of them, we suggest you follow
-[Promoting a **secondary** Geo node in single-secondary configurations](#promoting-a-secondary-geo-node-in-single-secondary-configurations)
+If you have more than one **secondary** site and you need to promote one of them, we suggest you follow
+[Promoting a **secondary** Geo site in single-secondary configurations](#promoting-a-secondary-geo-site-in-single-secondary-configurations)
 and after that you also need two extra steps.
 
-### Step 1. Prepare the new **primary** node to serve one or more **secondary** nodes
+### Step 1. Prepare the new **primary** site to serve one or more **secondary** sites
 
-1. SSH into the new **primary** node and login as root:
+1. SSH into the new **primary** site and login as root:
 
    ```shell
    sudo -i
@@ -398,10 +354,10 @@ and after that you also need two extra steps.
    # Allow PostgreSQL client authentication from the primary and secondary IPs. These IPs may be
    # public or VPC addresses in CIDR format, for example ['198.51.100.1/32', '198.51.100.2/32']
    ##
-   postgresql['md5_auth_cidr_addresses'] = ['<primary_node_ip>/32', '<secondary_node_ip>/32']
+   postgresql['md5_auth_cidr_addresses'] = ['<primary_site_ip>/32', '<secondary_site_ip>/32']
 
-   # Every secondary server needs to have its own slot so specify the number of secondary nodes you're going to have
-   postgresql['max_replication_slots'] = 1
+   # Every secondary site needs to have its own slot so specify the number of secondary sites you're going to have
+   # postgresql['max_replication_slots'] = 1 # Set this to be the number of Geo secondary nodes if you have more than one
 
    ##
    ## Disable automatic database migrations temporarily
@@ -410,7 +366,7 @@ and after that you also need two extra steps.
    gitlab_rails['auto_migrate'] = false
    ```
 
-   (For more details about these settings you can read [Configure the primary server](../setup/database.md#step-1-configure-the-primary-server))
+   (For more details about these settings you can read [Configure the primary server](../setup/database.md#step-1-configure-the-primary-site))
 
 1. Save the file and reconfigure GitLab for the database listen changes and
    the replication slot changes to be applied:
@@ -442,21 +398,15 @@ and after that you also need two extra steps.
 
 ### Step 2. Initiate the replication process
 
-Now we need to make each **secondary** node listen to changes on the new **primary** node. To do that you need
+Now we need to make each **secondary** site listen to changes on the new **primary** site. To do that you need
 to [initiate the replication process](../setup/database.md#step-3-initiate-the-replication-process) again but this time
-for another **primary** node. All the old replication settings are overwritten.
+for another **primary** site. All the old replication settings are overwritten.
 
-## Promoting a secondary Geo cluster in GitLab Cloud Native Helm Charts
+## Promoting a secondary Geo cluster in the GitLab Helm chart
 
-When updating a Cloud Native Geo deployment, the process for updating any node that is external to the secondary Kubernetes cluster does not differ from the non Cloud Native approach. As such, you can always defer to [Promoting a secondary Geo node in single-secondary configurations](#promoting-a-secondary-geo-node-in-single-secondary-configurations) for more information.
+When updating a cloud-native Geo deployment, the process for updating any node that is external to the secondary Kubernetes cluster does not differ from the non cloud-native approach. As such, you can always defer to [Promoting a secondary Geo site in single-secondary configurations](#promoting-a-secondary-geo-site-in-single-secondary-configurations) for more information.
 
 The following sections assume you are using the `gitlab` namespace. If you used a different namespace when setting up your cluster, you should also replace `--namespace gitlab` with your namespace.
-
-WARNING:
-In GitLab 13.2 and 13.3, promoting a secondary site to a primary while the
-secondary is paused fails. Do not pause replication before promoting a
-secondary. If the site is paused, be sure to resume before promoting. This
-issue has been fixed in GitLab 13.4 and later.
 
 ### Step 1. Permanently disable the **primary** cluster
 
@@ -470,7 +420,7 @@ avoid a split-brain situation where writes can occur in two different GitLab
 instances, complicating recovery efforts. So to prepare for the failover, you
 must disable the **primary** site:
 
-- If you have access to the **primary** Kubernetes cluster, connect to it and disable the GitLab webservice and Sidekiq pods:
+- If you have access to the **primary** Kubernetes cluster, connect to it and disable the GitLab `webservice` and `Sidekiq` pods:
 
   ```shell
   kubectl --namespace gitlab scale deploy gitlab-geo-webservice-default --replicas=0
@@ -489,52 +439,48 @@ must disable the **primary** site:
   - Revoke object storage permissions from the **primary** site.
   - Physically disconnect a machine.
 
-### Step 2. Promote all **secondary** nodes external to the cluster
+### Step 2. Promote all **secondary** site nodes external to the cluster
 
 WARNING:
 If the secondary site [has been paused](../../geo/index.md#pausing-and-resuming-replication), this performs
 a point-in-time recovery to the last known state.
 Data that was created on the primary while the secondary was paused is lost.
 
-1. SSH in to the database node in the **secondary** and trigger PostgreSQL to
-   promote to read-write:
+1. For each node (such as PostgreSQL or Gitaly) outside of the **secondary** Kubernetes cluster using the Linux
+   package, SSH into the node and run one of the following commands:
+
+   - To promote the **secondary** site node external to the Kubernetes cluster to primary:
+
+     ```shell
+     sudo gitlab-ctl geo promote
+     ```
+
+   - To promote the **secondary** site node external to the Kubernetes cluster to primary **without any further confirmation**:
+
+     ```shell
+     sudo gitlab-ctl geo promote --force
+     ```
+
+1. Find the `toolbox` pod:
 
    ```shell
-   sudo gitlab-ctl promote-db
-   ```
-
-   In GitLab 12.8 and earlier, see [Message: `sudo: gitlab-pg-ctl: command not found`](../replication/troubleshooting.md#message-sudo-gitlab-pg-ctl-command-not-found).
-
-1. Edit `/etc/gitlab/gitlab.rb` on the database node in the **secondary** site to
-   reflect its new status as **primary** by removing any lines that enabled the
-   `geo_secondary_role`:
-
-   NOTE:
-   Depending on your architecture, these steps need to run on any GitLab node that is external to the **secondary** Kubernetes cluster.
-
-   ```ruby
-   ## In pre-11.5 documentation, the role was enabled as follows. Remove this line.
-   geo_secondary_role['enable'] = true
-
-   ## In 11.5+ documentation, the role was enabled as follows. Remove this line.
-   roles ['geo_secondary_role']
-   ```
-
-   After making these changes, [reconfigure GitLab](../../restart_gitlab.md#omnibus-gitlab-reconfigure) on the database node.
-
-### Step 3. Promote the **secondary** cluster
-
-1. Find the task runner pod:
-
-   ```shell
-   kubectl --namespace gitlab get pods -lapp=task-runner
+   kubectl --namespace gitlab get pods -lapp=toolbox
    ```
 
 1. Promote the secondary:
 
    ```shell
-   kubectl --namespace gitlab exec -ti gitlab-geo-task-runner-XXX -- gitlab-rake geo:set_secondary_as_primary
+   kubectl --namespace gitlab exec -ti gitlab-geo-toolbox-XXX -- gitlab-rake geo:set_secondary_as_primary
    ```
+
+   Environment variables can be provided to modify the behavior of the task. The
+   available variables are:
+
+   | Name | Default value | Description |
+   | ---- | ------------- | ------- |
+   | `ENABLE_SILENT_MODE` | `false`  | If `true`, enables [Silent Mode](../../silent_mode/index.md) before promotion (GitLab 16.4 and later) |
+
+### Step 3. Promote the **secondary** cluster
 
 1. Update the existing cluster configuration.
 
@@ -561,7 +507,7 @@ Data that was created on the primary while the secondary was paused is lost.
 
    To promote the **secondary** cluster to a **primary** cluster, update `role: secondary` to `role: primary`.
 
-   If the cluster remains as a primary site, you can remove the entire `psql` section; it refers to the tracking database and is ignored whilst the cluster is acting as a primary site.
+   If the cluster remains as a primary site, you can remove the entire `psql` section; it refers to the tracking database and is ignored while the cluster is acting as a primary site.
 
    Update the cluster with the new configuration:
 
@@ -575,4 +521,4 @@ Data that was created on the primary while the secondary was paused is lost.
 
 ## Troubleshooting
 
-This section was moved to [another location](../replication/troubleshooting.md#fixing-errors-during-a-failover-or-when-promoting-a-secondary-to-a-primary-node).
+This section was moved to [another location](failover_troubleshooting.md#fixing-errors-during-a-failover-or-when-promoting-a-secondary-to-a-primary-site).

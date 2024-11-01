@@ -2,36 +2,77 @@
 
 require 'spec_helper'
 
-RSpec.describe API::UsageData do
+RSpec.describe API::UsageData, feature_category: :service_ping do
   let_it_be(:user) { create(:user) }
 
-  describe 'POST /usage_data/increment_counter' do
-    let(:endpoint) { '/usage_data/increment_counter' }
-    let(:known_event) { "#{known_event_prefix}_#{known_event_postfix}" }
-    let(:known_event_prefix) { "static_site_editor" }
-    let(:known_event_postfix) { 'commits' }
-    let(:unknown_event) { 'unknown' }
+  shared_examples 'does not allow web request without CSRF token' do
+    it 'returns 401 response when CSRF check fails on web request' do
+      allow(Gitlab::RequestForgeryProtection).to receive(:verified?).and_return(false)
+      sign_in(user)
 
-    context 'without CSRF token' do
-      it 'returns forbidden' do
-        stub_feature_flags(usage_data_api: true)
-        allow(Gitlab::RequestForgeryProtection).to receive(:verified?).and_return(false)
+      post api(endpoint), params: { event: known_event }
 
-        post api(endpoint, user), params: { event: known_event }
+      expect(response).to have_gitlab_http_status(:unauthorized)
+    end
+  end
+
+  describe 'GET /usage_data/service_ping' do
+    let(:endpoint) { '/usage_data/service_ping' }
+
+    context 'without authentication' do
+      it 'returns 401 response' do
+        get api(endpoint)
+
+        expect(response).to have_gitlab_http_status(:unauthorized)
+      end
+    end
+
+    context 'when authenticated as non-admin' do
+      let(:user) { create(:user) }
+
+      it 'returns 403' do
+        get api(endpoint, user)
 
         expect(response).to have_gitlab_http_status(:forbidden)
       end
     end
 
-    context 'usage_data_api feature not enabled' do
-      it 'returns not_found' do
-        stub_feature_flags(usage_data_api: false)
+    context 'when authenticated as an admin using read_service_ping access token' do
+      let(:scopes) { [Gitlab::Auth::READ_SERVICE_PING_SCOPE] }
+      let(:personal_access_token) { create(:personal_access_token, user: user, scopes: scopes) }
 
-        post api(endpoint, user), params: { event: known_event }
+      before do
+        allow(Ability).to receive(:allowed?).and_return(true)
+      end
 
-        expect(response).to have_gitlab_http_status(:not_found)
+      it 'returns 200' do
+        get api(endpoint, personal_access_token: personal_access_token)
+
+        expect(response).to have_gitlab_http_status(:ok)
+      end
+
+      it 'returns service ping payload' do
+        usage_data = { 'key' => 'value' }
+        allow(Rails.cache).to receive(:fetch).and_return(usage_data)
+
+        get api(endpoint, personal_access_token: personal_access_token)
+
+        expect(response.body).to eq(usage_data.to_json)
+      end
+
+      it 'tracks an internal event' do
+        expect(Gitlab::InternalEvents).to receive(:track_event)
+          .with('request_service_ping_via_rest', user: user)
+
+        get api(endpoint, personal_access_token: personal_access_token)
       end
     end
+  end
+
+  describe 'POST /usage_data/increment_counter' do
+    let(:endpoint) { '/usage_data/increment_counter' }
+    let(:known_event) { "diff_searches" }
+    let(:unknown_event) { 'unknown' }
 
     context 'without authentication' do
       it 'returns 401 response' do
@@ -41,12 +82,11 @@ RSpec.describe API::UsageData do
       end
     end
 
+    include_examples 'does not allow web request without CSRF token'
+
     context 'with authentication' do
       before do
-        stub_feature_flags(usage_data_api: true)
-        stub_feature_flags("usage_data_#{known_event}" => true)
         stub_application_setting(usage_ping_enabled: true)
-        allow(Gitlab::RequestForgeryProtection).to receive(:verified?).and_return(true)
       end
 
       context 'when event is missing from params' do
@@ -57,22 +97,19 @@ RSpec.describe API::UsageData do
         end
       end
 
-      %w[merge_requests commits].each do |postfix|
-        context 'with correct params' do
-          let(:known_event_postfix) { postfix }
+      context 'with correct params' do
+        it 'returns status :ok' do
+          expect(Gitlab::UsageDataCounters::BaseCounter).to receive(:count).with("searches")
 
-          it 'returns status ok' do
-            expect(Gitlab::UsageDataCounters::BaseCounter).to receive(:count).with(known_event_postfix)
-            post api(endpoint, user), params: { event: known_event }
+          post api(endpoint, user), params: { event: known_event }
 
-            expect(response).to have_gitlab_http_status(:ok)
-          end
+          expect(response).to have_gitlab_http_status(:ok)
         end
       end
 
       context 'with unknown event' do
         before do
-          skip_feature_flags_yaml_validation
+          skip_default_enabled_yaml_check
         end
 
         it 'returns status ok' do
@@ -91,27 +128,6 @@ RSpec.describe API::UsageData do
     let(:known_event) { 'g_compliance_dashboard' }
     let(:unknown_event) { 'unknown' }
 
-    context 'without CSRF token' do
-      it 'returns forbidden' do
-        stub_feature_flags(usage_data_api: true)
-        allow(Gitlab::RequestForgeryProtection).to receive(:verified?).and_return(false)
-
-        post api(endpoint, user), params: { event: known_event }
-
-        expect(response).to have_gitlab_http_status(:forbidden)
-      end
-    end
-
-    context 'usage_data_api feature not enabled' do
-      it 'returns not_found' do
-        stub_feature_flags(usage_data_api: false)
-
-        post api(endpoint, user), params: { event: known_event }
-
-        expect(response).to have_gitlab_http_status(:not_found)
-      end
-    end
-
     context 'without authentication' do
       it 'returns 401 response' do
         post api(endpoint), params: { event: known_event }
@@ -120,12 +136,23 @@ RSpec.describe API::UsageData do
       end
     end
 
+    include_examples 'does not allow web request without CSRF token'
+
     context 'with authentication' do
       before do
-        stub_feature_flags(usage_data_api: true)
-        stub_feature_flags("usage_data_#{known_event}" => true)
         stub_application_setting(usage_ping_enabled: true)
-        allow(Gitlab::RequestForgeryProtection).to receive(:verified?).and_return(true)
+      end
+
+      context 'with web authentication but without CSRF token' do
+        it 'returns 401 response' do
+          allow(Gitlab::RequestForgeryProtection).to receive(:verified?).and_return(false)
+
+          sign_in(user)
+
+          post api(endpoint), params: { event: known_event }
+
+          expect(response).to have_gitlab_http_status(:unauthorized)
+        end
       end
 
       context 'when event is missing from params' do
@@ -138,7 +165,9 @@ RSpec.describe API::UsageData do
 
       context 'with correct params' do
         it 'returns status ok' do
-          expect(Gitlab::Redis::HLL).to receive(:add)
+          expect(Gitlab::UsageDataCounters::HLLRedisCounter).to receive(:track).with(anything, known_event, anything)
+          # allow other events to also get triggered
+          allow(Gitlab::UsageDataCounters::HLLRedisCounter).to receive(:track)
 
           post api(endpoint, user), params: { event: known_event }
 
@@ -147,10 +176,6 @@ RSpec.describe API::UsageData do
       end
 
       context 'with unknown event' do
-        before do
-          skip_feature_flags_yaml_validation
-        end
-
         it 'returns status ok' do
           expect(Gitlab::Redis::HLL).not_to receive(:add)
 
@@ -162,21 +187,321 @@ RSpec.describe API::UsageData do
     end
   end
 
+  describe 'POST /usage_data/track_event' do
+    let(:endpoint) { '/usage_data/track_event' }
+    let(:known_event) { 'i_compliance_dashboard' }
+    let(:unknown_event) { 'unknown' }
+    let(:namespace_id) { 123 }
+    let(:project_id) { 123 }
+
+    context 'without authentication' do
+      it 'returns 401 response' do
+        post api(endpoint), params: { event: known_event, namespace_id: namespace_id, project_id: project_id }
+
+        expect(response).to have_gitlab_http_status(:unauthorized)
+      end
+    end
+
+    context 'with oauth token that has ai_workflows scope' do
+      let(:oauth_access_token) { create(:oauth_access_token, user: user, scopes: [:ai_workflows]) }
+      let(:params) { { event: known_event } }
+
+      it 'allows access' do
+        expect(Gitlab::InternalEvents).to receive(:track_event)
+          .with(
+            known_event,
+            send_snowplow_event: false,
+            user: user,
+            namespace: nil,
+            project: nil,
+            additional_properties: {}
+          )
+        post api(endpoint, oauth_access_token: oauth_access_token), params: params
+
+        expect(response).to have_gitlab_http_status(:ok)
+      end
+    end
+
+    context 'with usage ping enabled' do
+      let_it_be(:namespace) { create(:namespace) }
+      let_it_be(:project) { create(:project) }
+      let_it_be(:additional_properties) do
+        {
+          label: 'label3',
+          property: 'admin',
+          lang: 'ruby'
+        }
+      end
+
+      before do
+        stub_application_setting(usage_ping_enabled: true)
+      end
+
+      include_examples 'does not allow web request without CSRF token'
+
+      context 'with correct params' do
+        it 'returns status ok' do
+          expect(Gitlab::InternalEvents).to receive(:track_event)
+            .with(
+              known_event,
+              send_snowplow_event: false,
+              user: user,
+              namespace: namespace,
+              project: project,
+              additional_properties: additional_properties
+            )
+
+          params = {
+            event: known_event,
+            namespace_id: namespace.id,
+            project_id: project.id,
+            additional_properties: additional_properties
+          }
+          post api(endpoint, user), params: params
+
+          expect(response).to have_gitlab_http_status(:ok)
+        end
+
+        context 'with no additional_properties' do
+          it 'returns status ok' do
+            expect(Gitlab::InternalEvents).to receive(:track_event)
+              .with(
+                known_event,
+                send_snowplow_event: false,
+                user: user,
+                namespace: namespace,
+                project: project,
+                additional_properties: {}
+              )
+
+            post api(endpoint, user), params: { event: known_event, namespace_id: namespace.id, project_id: project.id }
+
+            expect(response).to have_gitlab_http_status(:ok)
+          end
+        end
+      end
+
+      describe 'send_to_snowplow param' do
+        it 'does not send the event to snowplow when send_to_snowplow is false' do
+          expect(Gitlab::InternalEvents).to receive(:track_event)
+            .with(
+              known_event,
+              send_snowplow_event: false,
+              user: user,
+              namespace: namespace,
+              project: project,
+              additional_properties: additional_properties
+            )
+
+          post api(endpoint, user), params: {
+            event: known_event,
+            namespace_id: namespace.id,
+            project_id: project.id,
+            additional_properties: additional_properties,
+            send_to_snowplow: false
+          }
+
+          expect(response).to have_gitlab_http_status(:ok)
+        end
+
+        it 'sends event to Snowplow when send_to_snowplow is true' do
+          expect(Gitlab::InternalEvents).to receive(:track_event)
+            .with(
+              known_event,
+              send_snowplow_event: true,
+              user: user,
+              namespace: namespace,
+              project: project,
+              additional_properties: additional_properties
+            )
+
+          post api(endpoint, user), params:
+            {
+              event: known_event,
+              namespace_id: namespace.id,
+              project_id: project.id,
+              additional_properties: additional_properties,
+              send_to_snowplow: true
+            }
+
+          expect(response).to have_gitlab_http_status(:ok)
+        end
+
+        it 'does not send event to Snowplow by default' do
+          expect(Gitlab::InternalEvents).to receive(:track_event)
+            .with(
+              known_event,
+              send_snowplow_event: false,
+              user: user,
+              namespace: namespace,
+              project: project,
+              additional_properties: additional_properties
+            )
+
+          post api(endpoint, user), params:
+            {
+              event: known_event,
+              namespace_id: namespace.id,
+              project_id: project.id,
+              additional_properties: additional_properties
+            }
+
+          expect(response).to have_gitlab_http_status(:ok)
+        end
+      end
+    end
+  end
+
+  describe 'POST /usage_data/track_events' do
+    let(:endpoint) { '/usage_data/track_events' }
+    let(:event) { 'web_ide_viewed' }
+    let(:namespace) { create(:namespace) }
+    let_it_be(:project) { create(:project) }
+    let(:additional_properties) do
+      {
+        label: 'label3',
+        property: 'admin',
+        lang: 'ruby'
+      }
+    end
+
+    context 'without authentication' do
+      it 'returns 401 response' do
+        post api(endpoint), params: { events: [{ event: event }] }
+
+        expect(response).to have_gitlab_http_status(:unauthorized)
+      end
+    end
+
+    context 'with the amount events greater than the limit' do
+      let(:params) { { events: Array.new(API::UsageData::MAXIMUM_TRACKED_EVENTS * 2) { { event: event } } } }
+
+      it 'returns bad request' do
+        expect(Gitlab::InternalEvents).not_to receive(:track_event)
+
+        post api(endpoint, user), params: params
+
+        expect(response).to have_gitlab_http_status(:bad_request)
+      end
+    end
+
+    context 'with correct params' do
+      let(:params) do
+        {
+          events: [
+            {
+              event: event,
+              namespace_id: namespace.id,
+              project_id: project.id,
+              additional_properties: additional_properties
+            }
+          ]
+        }
+      end
+
+      it 'tracks the events' do
+        expect(Gitlab::InternalEvents).to receive(:track_event)
+                                            .with(
+                                              event,
+                                              send_snowplow_event: false,
+                                              namespace: namespace,
+                                              user: user,
+                                              project: project,
+                                              additional_properties: additional_properties
+                                            )
+
+        post api(endpoint, user), params: params
+      end
+
+      it 'triggers internal events and returns status ok' do
+        allow(Gitlab::InternalEvents).to receive(:track_event)
+
+        post api(endpoint, user), params: params
+
+        expect(response).to have_gitlab_http_status(:ok)
+      end
+
+      context 'with incorrect params' do
+        let(:params) do
+          {
+            events: [
+              {
+                event: 1
+              }
+            ]
+          }
+        end
+
+        it 'returns bad request' do
+          expect { post(api(endpoint, user), params: params) }
+            .not_to trigger_internal_events(event)
+        end
+      end
+    end
+  end
+
   describe 'GET /usage_data/metric_definitions' do
     let(:endpoint) { '/usage_data/metric_definitions' }
-    let(:metric_yaml) do
-      { 'key_path' => 'counter.category.event', 'description' => 'Metric description' }.to_yaml
+    let(:include_paths) { false }
+    let(:metrics) do
+      {
+        'counter.category.event' => metric1,
+        'counter.category.event2' => metric2
+      }
+    end
+
+    let(:metric1_attributes) do
+      { 'key_path' => 'counter.category.event', 'description' => 'Metric description' }
+    end
+
+    let(:metric2_attributes) do
+      { 'key_path' => 'counter.category.event2', 'description' => 'Metric description2' }
+    end
+
+    let(:metric1) { Gitlab::Usage::MetricDefinition.new('/metrics/test_metric1.yml', metric1_attributes.dup) }
+    let(:metric2) { Gitlab::Usage::MetricDefinition.new('/metrics/test_metric2.yml', metric2_attributes.dup) }
+    let(:metric_yaml) { [metric1_attributes, metric2_attributes].to_yaml }
+
+    before do
+      allow(Gitlab::Usage::MetricDefinition).to receive(:definitions).and_return(metrics)
+    end
+
+    around do |example|
+      Gitlab::Usage::MetricDefinition.instance_variable_set(:@metrics_yaml, nil)
+      example.run
+      Gitlab::Usage::MetricDefinition.instance_variable_set(:@metrics_yaml, nil)
     end
 
     context 'without authentication' do
       it 'returns a YAML file', :aggregate_failures do
-        allow(Gitlab::Usage::MetricDefinition).to receive(:dump_metrics_yaml).and_return(metric_yaml)
-
-        get api(endpoint)
+        get(api(endpoint), params: { include_paths: include_paths })
 
         expect(response).to have_gitlab_http_status(:ok)
         expect(response.media_type).to eq('application/yaml')
         expect(response.body).to eq(metric_yaml)
+      end
+    end
+
+    context "without include_paths passed" do
+      it 'uses false include_paths by default', :aggregate_failures do
+        get(api(endpoint))
+
+        expect(response.body).to eq(metric_yaml)
+      end
+    end
+
+    context "with include_paths being true" do
+      let(:include_paths) { true }
+
+      it 'passes include_paths value', :aggregate_failures do
+        get(api(endpoint), params: { include_paths: include_paths })
+
+        payload = YAML.safe_load(response.body)
+        expect(payload.length).to be 2
+        expect(payload[0]).to include(metric1_attributes)
+        expect(payload[0]['file_path']).to end_with('metrics/test_metric1.yml')
+        expect(payload[1]).to include(metric2_attributes)
+        expect(payload[1]['file_path']).to end_with('metrics/test_metric2.yml')
       end
     end
   end

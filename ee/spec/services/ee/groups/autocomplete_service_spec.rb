@@ -2,22 +2,35 @@
 
 require 'spec_helper'
 
-RSpec.describe Groups::AutocompleteService do
+RSpec.describe Groups::AutocompleteService, feature_category: :groups_and_projects do
   let_it_be(:group, refind: true) { create(:group, :nested, :private, avatar: fixture_file_upload('spec/fixtures/dk.png')) }
   let_it_be(:sub_group) { create(:group, :private, parent: group) }
 
-  let(:user) { create(:user) }
-  let!(:epic) { create(:epic, group: group, author: user) }
+  let_it_be(:user) { create(:user, developer_of: group) }
+  let_it_be_with_reload(:epic) { create(:epic, group: group, author: user) }
 
   subject { described_class.new(group, user) }
 
-  before do
-    group.add_developer(user)
+  def expect_labels_to_equal(labels, expected_labels)
+    extract_title = ->(label) { label['title'] }
+    expect(labels.map(&extract_title)).to match_array(expected_labels.map(&extract_title))
   end
 
-  def expect_labels_to_equal(labels, expected_labels)
-    extract_title = lambda { |label| label['title'] }
-    expect(labels.map(&extract_title)).to match_array(expected_labels.map(&extract_title))
+  describe '#issues' do
+    let_it_be(:group_issue) { create(:work_item, :group_level, namespace: group) }
+    let_it_be(:epic_work_item) { create(:work_item, :epic, :group_level, namespace: group) }
+
+    context 'when licensed feature epics is available' do
+      before do
+        stub_licensed_features(epics: true)
+      end
+
+      it 'includes epic work item icon in list' do
+        issues = subject.issues.map(&:icon_name)
+
+        expect(issues).to include('issue-type-issue', 'issue-type-epic')
+      end
+    end
   end
 
   describe '#labels_as_hash' do
@@ -50,7 +63,7 @@ RSpec.describe Groups::AutocompleteService do
   end
 
   describe '#epics' do
-    let(:expected_attributes) { %i(iid title group_id) }
+    let(:expected_attributes) { %i[iid title group_id] }
 
     before do
       stub_licensed_features(epics: true)
@@ -80,9 +93,83 @@ RSpec.describe Groups::AutocompleteService do
     end
   end
 
+  describe '#iterations', feature_category: :team_planning do
+    let_it_be(:cadence) { create(:iterations_cadence, group: group) }
+    let_it_be(:open_iteration) { create(:iteration, iterations_cadence: cadence) }
+    let_it_be(:closed_iteration) { create(:iteration, :closed, iterations_cadence: cadence) }
+    let_it_be(:other_iteration) do
+      other_group = create(:group, :private)
+      create(:iteration, iterations_cadence: create(:iterations_cadence, group: other_group))
+    end
+
+    subject { described_class.new(group, user).iterations }
+
+    context 'when the iterations feature is unavailable' do
+      before do
+        stub_licensed_features(iterations: false)
+      end
+
+      it { is_expected.to be_empty }
+    end
+
+    context 'when the iterations feature is available' do
+      before do
+        stub_licensed_features(iterations: true)
+      end
+
+      it { is_expected.to contain_exactly(open_iteration) }
+    end
+  end
+
+  describe '#wikis' do
+    let_it_be(:user) { create(:user) }
+    let_it_be(:group) { create(:group, :public) }
+    let_it_be(:wiki) { create(:group_wiki, group: group) }
+
+    before do
+      create(:wiki_page, wiki: wiki, title: 'page1', content: 'content1')
+      create(:wiki_page, wiki: wiki, title: 'templates/page2', content: 'content2')
+    end
+
+    context 'when user can read wiki' do
+      it 'returns wiki pages (except templates)' do
+        service = described_class.new(group, user)
+        allow(service).to receive(:can?).and_return(true)
+
+        results = service.wikis
+
+        expect(results.size).to eq(1)
+        expect(results.first).to include(path: "/groups/#{group.full_path}/-/wikis/page1", slug: 'page1', title: 'page1')
+      end
+
+      it 'loads real title of the page from frontmatter if present' do
+        create(:wiki_page, wiki: wiki, title: 'page3', content: "---\ntitle: Real title\n---\ncontent3")
+
+        service = described_class.new(group, user)
+        allow(service).to receive(:can?).and_return(true)
+
+        results = service.wikis
+
+        expect(results.size).to eq(2)
+        expect(results.last).to include(path: "/groups/#{group.full_path}/-/wikis/page3", slug: 'page3', title: 'Real title')
+      end
+    end
+
+    context 'when user cannot read wiki' do
+      it 'returns empty array' do
+        service = described_class.new(group, nil)
+        allow(service).to receive(:can?).and_return(false)
+
+        results = service.wikis
+
+        expect(results).to be_empty
+      end
+    end
+  end
+
   describe '#vulnerability' do
     let_it_be_with_refind(:project) { create(:project, group: group) }
-    let_it_be(:vulnerability) { create(:vulnerability, project: project) }
+    let_it_be(:vulnerability) { create(:vulnerability, :with_finding, project: project) }
     let_it_be(:guest) { create(:user) }
 
     let(:autocomplete_user) { user }
@@ -126,8 +213,8 @@ RSpec.describe Groups::AutocompleteService do
 
   describe '#commands' do
     context 'when target is an epic' do
-      let(:parent_epic) { create(:epic, group: group, author: user) }
-      let(:epic)        { create(:epic, group: group, author: user, parent: parent_epic) }
+      let_it_be(:parent_epic) { create(:epic, group: group, author: user) }
+      let_it_be(:epic)        { create(:epic, group: group, author: user, parent: parent_epic) }
 
       context 'with subepics feature enabled' do
         before do
@@ -136,8 +223,8 @@ RSpec.describe Groups::AutocompleteService do
 
         it 'returns available commands' do
           available_commands = [
-            :todo, :unsubscribe, :award, :shrug, :tableflip, :cc, :title, :close,
-            :child_epic, :remove_child_epic, :parent_epic, :remove_parent_epic
+            :todo, :unsubscribe, :react, :shrug, :tableflip, :cc, :title, :close,
+            :child_epic, :remove_child_epic, :parent_epic, :remove_parent_epic, :confidential
           ]
 
           expect(subject.commands(epic).map { |c| c[:name] }).to match_array(available_commands)
@@ -151,7 +238,7 @@ RSpec.describe Groups::AutocompleteService do
 
         it 'returns available commands' do
           available_commands = [
-            :todo, :unsubscribe, :award, :shrug, :tableflip, :cc, :title, :close
+            :todo, :unsubscribe, :react, :shrug, :tableflip, :cc, :title, :close, :confidential
           ]
 
           expect(subject.commands(epic).map { |c| c[:name] }).to match_array(available_commands)

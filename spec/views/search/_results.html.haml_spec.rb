@@ -2,11 +2,13 @@
 
 require 'spec_helper'
 
-RSpec.describe 'search/_results' do
-  let(:user) { create(:user) }
+RSpec.describe 'search/_results', feature_category: :global_search do
+  let_it_be(:user) { create(:user) }
+
   let(:search_objects) { Issue.page(1).per(2) }
   let(:scope) { 'issues' }
   let(:term) { 'foo' }
+  let(:search_results) { instance_double('Gitlab::SearchResults', { formatted_count: 10, current_user: user } ) }
 
   before do
     controller.params[:action] = 'show'
@@ -14,18 +16,38 @@ RSpec.describe 'search/_results' do
 
     create_list(:issue, 3)
 
-    @search_objects = search_objects
-    @scope = scope
-    @search_term = term
-    @search_service = SearchServicePresenter.new(SearchService.new(user, search: term, scope: scope))
+    allow(view).to receive(:current_user) { user }
 
-    allow(@search_service).to receive(:search_objects).and_return(search_objects)
+    assign(:search_count_path, 'test count link')
+    assign(:search_path, 'link test')
+    assign(:search_results, search_results)
+    assign(:search_objects, search_objects)
+    assign(:search_term, term)
+    assign(:scope, scope)
+
+    search_service_presenter = SearchServicePresenter.new(SearchService.new(user, search: term, scope: scope))
+    allow(search_service_presenter).to receive(:search_objects).and_return(search_objects)
+    assign(:search_service_presenter, search_service_presenter)
   end
 
-  it 'displays the page size' do
-    render
+  describe 'page size' do
+    context 'when search results have a count' do
+      it 'displays the page size' do
+        render
 
-    expect(rendered).to have_content('Showing 1 - 2 of 3 issues for foo')
+        expect(rendered).to have_content('Showing 1 - 2 of 3 issues for foo')
+      end
+    end
+
+    context 'when search results do not have a count' do
+      let(:search_objects) { Issue.page(1).per(2).without_count }
+
+      it 'does not display the page size' do
+        render
+
+        expect(rendered).not_to have_content(/Showing .* of .*/)
+      end
+    end
   end
 
   context 'when searching notes which contain quotes in markdown' do
@@ -44,38 +66,27 @@ RSpec.describe 'search/_results' do
     end
   end
 
-  context 'when search results do not have a count' do
-    before do
-      @search_objects = @search_objects.without_count
-    end
-
-    it 'does not display the page size' do
-      render
-
-      expect(rendered).not_to have_content(/Showing .* of .*/)
-    end
-  end
-
   context 'rendering all types of search results' do
     let_it_be(:project) { create(:project, :repository, :wiki_repo) }
-    let_it_be(:issue) { create(:issue, project: project, title: '*') }
-    let_it_be(:merge_request) { create(:merge_request, title: '*', source_project: project, target_project: project) }
-    let_it_be(:milestone) { create(:milestone, title: '*', project: project) }
-    let_it_be(:note) { create(:discussion_note_on_issue, project: project, note: '*') }
-    let_it_be(:wiki_blob) { create(:wiki_page, wiki: project.wiki, content: '*') }
+    let_it_be(:label) { create(:label, project: project, title: 'test label') }
+    let_it_be(:issue) { create(:issue, project: project, title: 'testing', labels: [label]) }
+    let_it_be(:merge_request) { create(:merge_request, title: 'testing', source_project: project, target_project: project) }
+    let_it_be(:milestone) { create(:milestone, title: 'testing', project: project) }
+    let_it_be(:note) { create(:discussion_note_on_issue, project: project, note: 'testing') }
+    let_it_be(:wiki_blob) { create(:wiki_page, wiki: project.wiki, content: 'testing') }
     let_it_be(:user) { create(:admin) }
 
     %w[issues merge_requests].each do |search_scope|
       context "when scope is #{search_scope}" do
         let(:scope) { search_scope }
-        let(:search_objects) { Gitlab::ProjectSearchResults.new(user, '*', project: project).objects(scope) }
+        let(:search_objects) { Gitlab::ProjectSearchResults.new(user, 'testing', project: project).objects(scope) }
 
         context 'when admin mode is enabled', :enable_admin_mode do
           it 'renders the click text event tracking attributes' do
             render
 
-            expect(rendered).to have_selector('[data-track-event=click_text]')
-            expect(rendered).to have_selector('[data-track-property=search_result]')
+            expect(rendered).to have_selector('[data-event-tracking=click_search_result]')
+            expect(rendered).to have_selector("[data-event-label=#{scope}]")
           end
         end
 
@@ -83,15 +94,34 @@ RSpec.describe 'search/_results' do
           it 'does not render the click text event tracking attributes' do
             render
 
-            expect(rendered).not_to have_selector('[data-track-event=click_text]')
-            expect(rendered).not_to have_selector('[data-track-property=search_result]')
+            expect(rendered).not_to have_selector('[data-event-tracking=click_search_result]')
+            expect(rendered).not_to have_selector("[data-event-label=#{scope}]")
           end
         end
+      end
+    end
 
-        it 'does render the sidebar' do
+    describe 'git blame click tracking' do
+      let(:scope) { 'blobs' }
+      let(:search_objects) { Gitlab::ProjectSearchResults.new(user, 'testing', project: project).objects(scope) }
+
+      context 'when admin mode is enabled', :enable_admin_mode do
+        it 'renders the click link event tracking attributes' do
           render
 
-          expect(rendered).to have_selector('#js-search-sidebar')
+          expect(rendered).to have_selector('[data-track-action=click_link]')
+          expect(rendered).to have_selector('[data-track-label=git_blame]')
+          expect(rendered).to have_selector('[data-track-property=search_result]')
+        end
+      end
+
+      context 'when admin mode is disabled' do
+        it 'does not render the click link event tracking attributes' do
+          render
+
+          expect(rendered).not_to have_selector('[data-track-action=click_link]')
+          expect(rendered).not_to have_selector('[data-track-label=git_blame]')
+          expect(rendered).not_to have_selector('[data-track-property=search_result]')
         end
       end
     end
@@ -99,14 +129,14 @@ RSpec.describe 'search/_results' do
     %w[blobs notes wiki_blobs milestones].each do |search_scope|
       context "when scope is #{search_scope}" do
         let(:scope) { search_scope }
-        let(:search_objects) { Gitlab::ProjectSearchResults.new(user, '*', project: project).objects(scope) }
+        let(:search_objects) { Gitlab::ProjectSearchResults.new(user, 'testing', project: project).objects(scope) }
 
         context 'when admin mode is enabled', :enable_admin_mode do
           it 'renders the click text event tracking attributes' do
             render
 
-            expect(rendered).to have_selector('[data-track-event=click_text]')
-            expect(rendered).to have_selector('[data-track-property=search_result]')
+            expect(rendered).to have_selector('[data-event-tracking=click_search_result]')
+            expect(rendered).to have_selector("[data-event-label=#{scope}]")
           end
         end
 
@@ -114,15 +144,15 @@ RSpec.describe 'search/_results' do
           it 'does not render the click text event tracking attributes' do
             render
 
-            expect(rendered).not_to have_selector('[data-track-event=click_text]')
-            expect(rendered).not_to have_selector('[data-track-property=search_result]')
+            expect(rendered).not_to have_selector('[data-event-tracking=click_search_result]')
+            expect(rendered).not_to have_selector("[data-event-label=#{scope}]")
           end
         end
 
         it 'does not render the sidebar' do
           render
 
-          expect(rendered).not_to have_selector('#js-search-sidebar')
+          expect(rendered).not_to have_selector('form.search-sidebar')
         end
       end
     end

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe TodoService do
+RSpec.describe TodoService, feature_category: :team_planning do
   let_it_be(:author) { create(:user, username: 'author') }
   let_it_be(:non_member) { create(:user, username: 'non_member') }
   let_it_be(:member) { create(:user, username: 'member') }
@@ -79,7 +79,7 @@ RSpec.describe TodoService do
 
           context 'for directly addressed users' do
             before do
-              epic.update(description: description_directly_addressed)
+              epic.update!(description: description_directly_addressed)
             end
 
             let(:todo_params) { { action: Todo::DIRECTLY_ADDRESSED } }
@@ -90,7 +90,7 @@ RSpec.describe TodoService do
 
           context 'combined' do
             before do
-              epic.update(description: combined_mentions)
+              epic.update!(description: combined_mentions)
             end
 
             context 'mentioned users' do
@@ -111,7 +111,7 @@ RSpec.describe TodoService do
 
         context 'when an epic belongs to a private group' do
           before do
-            group.update(visibility: Gitlab::VisibilityLevel::PRIVATE)
+            group.update!(visibility: Gitlab::VisibilityLevel::PRIVATE)
           end
 
           context 'for mentioned users' do
@@ -137,7 +137,7 @@ RSpec.describe TodoService do
 
         context 'creates todos for group members when a group is mentioned' do
           before do
-            epic.update(description: group.to_reference)
+            epic.update!(description: group.to_reference)
           end
 
           let(:todo_params) { { action: Todo::DIRECTLY_ADDRESSED } }
@@ -161,7 +161,7 @@ RSpec.describe TodoService do
 
         context 'for directly addressed users' do
           before do
-            epic.update(description: description_directly_addressed)
+            epic.update!(description: description_directly_addressed)
           end
 
           let(:todo_params) { { action: Todo::DIRECTLY_ADDRESSED } }
@@ -173,7 +173,7 @@ RSpec.describe TodoService do
 
         context 'when toggling task list items' do
           before do
-            epic.update(description: "- [x] Task 1\n- [x] Task 2 FYI: #{mentions}")
+            epic.update!(description: "- [x] Task 1\n- [x] Task 2 FYI: #{mentions}")
           end
 
           it 'does not create todos' do
@@ -218,7 +218,7 @@ RSpec.describe TodoService do
 
           context 'for mentioned users' do
             before do
-              note.update(note: description_mentions)
+              note.update!(note: description_mentions)
             end
 
             let(:todo_params) { { action: Todo::MENTIONED } }
@@ -230,7 +230,7 @@ RSpec.describe TodoService do
 
           context 'for directly addressed users' do
             before do
-              note.update(note: description_directly_addressed)
+              note.update!(note: description_directly_addressed)
             end
 
             let(:todo_params) { { action: Todo::DIRECTLY_ADDRESSED } }
@@ -242,7 +242,7 @@ RSpec.describe TodoService do
 
           context 'combined' do
             before do
-              note.update(note: combined_mentions)
+              note.update!(note: combined_mentions)
             end
 
             context 'mentioned users' do
@@ -294,28 +294,26 @@ RSpec.describe TodoService do
       service.new_merge_request(merge_request, author)
     end
 
+    shared_examples 'when user is mentioned' do
+      it 'creates a todo' do
+        # for each valid mentioned user
+
+        should_create_todo(user: john_doe, target: merge_request, action: Todo::MENTIONED)
+      end
+    end
+
+    shared_examples 'when code owner is mentioned' do
+      let(:description) { 'FYI: ' + [code_owner].map(&:to_reference).join(' ') }
+
+      it 'creates a todo' do
+        should_create_todo(user: code_owner, target: merge_request, action: Todo::MENTIONED)
+      end
+    end
+
     describe '#new_merge_request' do
       context 'when the merge request has approvers' do
-        it 'creates a todo' do
-          # for each approver
-          should_create_todo(user: approver_1, target: merge_request, action: Todo::APPROVAL_REQUIRED)
-          should_create_todo(user: approver_2, target: merge_request, action: Todo::APPROVAL_REQUIRED)
-          should_not_create_todo(user: approver_3, target: merge_request, action: Todo::APPROVAL_REQUIRED)
-
-          # for each valid mentioned user
-          should_create_todo(user: john_doe, target: merge_request, action: Todo::MENTIONED)
-
-          # skip for code owner
-          should_not_create_todo(user: code_owner, target: merge_request, action: Todo::APPROVAL_REQUIRED)
-        end
-
-        context 'when code owner is mentioned' do
-          let(:description) { 'FYI: ' + [code_owner].map(&:to_reference).join(' ') }
-
-          it 'creates a todo' do
-            should_create_todo(user: code_owner, target: merge_request, action: Todo::MENTIONED)
-          end
-        end
+        it_behaves_like 'when user is mentioned'
+        it_behaves_like 'when code owner is mentioned'
       end
     end
   end
@@ -323,21 +321,6 @@ RSpec.describe TodoService do
   context 'Merge Requests' do
     let(:project) { create(:project, :private, :repository) }
     let(:merge_request) { create(:merge_request, source_project: project, author: author) }
-
-    context 'an approver has lost access to the project' do
-      before do
-        create(:approver, user: non_member, target: project)
-        project.members.find_by(user_id: non_member.id).destroy
-      end
-
-      describe '#new_merge_request' do
-        it 'does not create a todo for the approver' do
-          service.new_merge_request(merge_request, author)
-
-          should_not_create_todo(user: non_member, target: merge_request, action: Todo::APPROVAL_REQUIRED)
-        end
-      end
-    end
 
     describe '#merge_train_removed' do
       let(:merge_participants) { [admin, create(:user)] }
@@ -354,6 +337,54 @@ RSpec.describe TodoService do
           should_create_todo(user: participant, author: participant, target: merge_request, action: Todo::MERGE_TRAIN_REMOVED)
         end
       end
+    end
+
+    describe '#review_submitted' do
+      let(:review) { create(:review, merge_request: merge_request) }
+
+      before do
+        service.review_submitted(review)
+      end
+
+      it 'creates a pending todo for reviewed merge request author' do
+        should_create_todo(user: merge_request.author, author: review.author, target: merge_request, action: Todo::REVIEW_SUBMITTED)
+      end
+
+      context 'when merge request author is the review author' do
+        let(:review) { create(:review, merge_request: merge_request, author: merge_request.author) }
+
+        it 'does not create a pending todo for reviewed merge request author' do
+          should_not_create_todo(user: merge_request.author, author: review.author, target: merge_request, action: Todo::REVIEW_SUBMITTED)
+        end
+      end
+    end
+
+    describe '#request_okr_checkin' do
+      let_it_be(:project_member) { create(:project_member, :maintainer) }
+      let_it_be(:project) { project_member.project }
+      let_it_be(:user) { project_member.user }
+      let_it_be(:kr) { create(:work_item, :key_result, project: project) }
+
+      it 'creates a pending todo for the key_result assignee' do
+        kr.assignees = [user]
+
+        service.request_okr_checkin(kr, user)
+
+        should_create_todo(user: user, author: kr.author, target: kr, action: Todo::OKR_CHECKIN_REQUESTED)
+      end
+    end
+  end
+
+  describe '#added_approver' do
+    let_it_be(:users) { create_list(:user, 2) }
+    let_it_be(:merge_request) { create(:merge_request) }
+    let_it_be(:project) { merge_request.project }
+
+    it 'creates pending todo for the approver' do
+      service.added_approver(users, merge_request)
+
+      should_create_todo(user: users[0], author: merge_request.author, target: merge_request, action: ::Todo::ADDED_APPROVER)
+      should_create_todo(user: users[1], author: merge_request.author, target: merge_request, action: ::Todo::ADDED_APPROVER)
     end
   end
 

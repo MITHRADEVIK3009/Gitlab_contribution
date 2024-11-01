@@ -1,5 +1,9 @@
 # frozen_string_literal: true
 
+# License is the artifact of purchasing a GitLab subscription for self-managed
+# and it is installed at instance level.
+# GitLab SaaS is a special self-managed instance which has a license installed
+# that is mapped to an Ultimate plan.
 class License < ApplicationRecord
   include ActionView::Helpers::NumberHelper
   include Gitlab::Utils::StrongMemoize
@@ -7,238 +11,16 @@ class License < ApplicationRecord
   STARTER_PLAN = 'starter'
   PREMIUM_PLAN = 'premium'
   ULTIMATE_PLAN = 'ultimate'
-  CLOUD_LICENSE_TYPE = 'cloud'
-  LICENSE_FILE_TYPE = 'license_file'
+  ONLINE_CLOUD_TYPE = 'online_cloud'
+  OFFLINE_CLOUD_TYPE = 'offline_cloud'
+  LEGACY_LICENSE_TYPE = 'legacy_license'
   ALLOWED_PERCENTAGE_OF_USERS_OVERAGE = (10 / 100.0)
 
+  NOTIFICATION_DAYS_BEFORE_TRIAL_EXPIRY = 1.week
+  ADMIN_NOTIFICATION_DAYS_BEFORE_EXPIRY = 15.days
+  GRACE_PERIOD = 2.weeks
+
   EE_ALL_PLANS = [STARTER_PLAN, PREMIUM_PLAN, ULTIMATE_PLAN].freeze
-
-  EES_FEATURES_WITH_USAGE_PING = %i[
-    send_emails_from_admin_area
-  ].freeze
-
-  EES_FEATURES = %i[
-    audit_events
-    blocked_issues
-    board_iteration_lists
-    code_owners
-    code_review_analytics
-    contribution_analytics
-    description_diffs
-    elastic_search
-    full_codequality_report
-    group_activity_analytics
-    group_bulk_edit
-    group_webhooks
-    issuable_default_templates
-    issue_weights
-    iterations
-    ldap_group_sync
-    member_lock
-    merge_request_approvers
-    milestone_charts
-    multiple_issue_assignees
-    multiple_ldap_servers
-    multiple_merge_request_assignees
-    multiple_merge_request_reviewers
-    project_merge_request_analytics
-    protected_refs_for_users
-    push_rules
-    repository_mirrors
-    repository_size_limit
-    resource_access_token
-    seat_link
-    scoped_issue_board
-    usage_quotas
-    visual_review_app
-    wip_limits
-  ].freeze + EES_FEATURES_WITH_USAGE_PING
-
-  EEP_FEATURES = EES_FEATURES + %i[
-    adjourned_deletion_for_projects_and_groups
-    admin_audit_log
-    auditor_user
-    blocking_merge_requests
-    board_assignee_lists
-    board_milestone_lists
-    ci_cd_projects
-    ci_secrets_management
-    cluster_agents
-    cluster_deployments
-    code_owner_approval_required
-    commit_committer_check
-    compliance_framework
-    custom_compliance_frameworks
-    cross_project_pipelines
-    custom_file_templates
-    custom_file_templates_for_namespace
-    custom_project_templates
-    cycle_analytics_for_groups
-    cycle_analytics_for_projects
-    db_load_balancing
-    default_branch_protection_restriction_in_groups
-    default_project_deletion_protection
-    disable_name_update_for_users
-    email_additional_text
-    epics
-    extended_audit_events
-    external_authorization_service_api_management
-    feature_flags_related_issues
-    file_locks
-    geo
-    generic_alert_fingerprinting
-    git_two_factor_enforcement
-    github_project_service_integration
-    group_allowed_email_domains
-    group_coverage_reports
-    group_forking_protection
-    group_ip_restriction
-    group_merge_request_analytics
-    group_merge_request_approval_settings
-    group_milestone_project_releases
-    group_project_templates
-    group_repository_analytics
-    group_saml
-    group_saml_group_sync
-    group_scoped_ci_variables
-    group_wikis
-    incident_sla
-    incident_metric_upload
-    ide_schema_config
-    issues_analytics
-    jira_issues_integration
-    ldap_group_sync_filter
-    merge_pipelines
-    merge_request_performance_metrics
-    admin_merge_request_approvers_rules
-    merge_trains
-    metrics_reports
-    multiple_alert_http_integrations
-    multiple_approval_rules
-    multiple_group_issue_boards
-    multiple_iteration_cadences
-    object_storage
-    operations_dashboard
-    package_forwarding
-    pages_size_limit
-    productivity_analytics
-    project_aliases
-    protected_environments
-    reject_unsigned_commits
-    required_ci_templates
-    scoped_labels
-    smartcard_auth
-    swimlanes
-    type_of_work_analytics
-    minimal_access_role
-    unprotection_restrictions
-    ci_project_subscriptions
-    incident_timeline_view
-    oncall_schedules
-    escalation_policies
-    export_user_permissions
-  ]
-  EEP_FEATURES.freeze
-
-  EEU_FEATURES = EEP_FEATURES + %i[
-    api_fuzzing
-    auto_rollback
-    cilium_alerts
-    cluster_image_scanning
-    external_status_checks
-    container_scanning
-    coverage_fuzzing
-    credentials_inventory
-    dast
-    dependency_scanning
-    devops_adoption
-    dora4_analytics
-    enforce_personal_access_token_expiration
-    enforce_ssh_key_expiration
-    enterprise_templates
-    environment_alerts
-    evaluate_group_level_compliance_pipeline
-    group_ci_cd_analytics
-    group_level_compliance_dashboard
-    group_level_devops_adoption
-    incident_management
-    inline_codequality
-    insights
-    instance_level_devops_adoption
-    issuable_health_status
-    jira_vulnerabilities_integration
-    jira_issue_association_enforcement
-    license_scanning
-    personal_access_token_expiration_policy
-    prometheus_alerts
-    pseudonymizer
-    quality_management
-    release_evidence_test_artifacts
-    report_approver_rules
-    requirements
-    sast
-    sast_custom_rulesets
-    sast_fp_reduction
-    secret_detection
-    security_dashboard
-    security_on_demand_scans
-    security_orchestration_policies
-    status_page
-    subepics
-    threat_monitoring
-    vulnerability_auto_fix
-    vulnerability_finding_signatures
-  ]
-  EEU_FEATURES.freeze
-
-  FEATURES_BY_PLAN = {
-    STARTER_PLAN       => EES_FEATURES,
-    PREMIUM_PLAN       => EEP_FEATURES,
-    ULTIMATE_PLAN      => EEU_FEATURES
-  }.freeze
-
-  PLANS_BY_FEATURE = FEATURES_BY_PLAN.each_with_object({}) do |(plan, features), hash|
-    features.each do |feature|
-      hash[feature] ||= []
-      hash[feature] << plan
-    end
-  end.freeze
-
-  FEATURES_WITH_USAGE_PING = EES_FEATURES_WITH_USAGE_PING
-
-  # Add on codes that may occur in legacy licenses that don't have a plan yet.
-  FEATURES_FOR_ADD_ONS = {
-    'GitLab_Auditor_User' => :auditor_user,
-    'GitLab_FileLocks' => :file_locks,
-    'GitLab_Geo' => :geo
-  }.freeze
-
-  # Global features that cannot be restricted to only a subset of projects or namespaces.
-  # Use `License.feature_available?(:feature)` to check if these features are available.
-  # For all other features, use `project.feature_available?` or `namespace.feature_available?` when possible.
-  GLOBAL_FEATURES = %i[
-    admin_audit_log
-    auditor_user
-    custom_file_templates
-    custom_project_templates
-    db_load_balancing
-    default_branch_protection_restriction_in_groups
-    elastic_search
-    enterprise_templates
-    extended_audit_events
-    external_authorization_service_api_management
-    geo
-    ldap_group_sync
-    ldap_group_sync_filter
-    multiple_ldap_servers
-    object_storage
-    pages_size_limit
-    project_aliases
-    repository_size_limit
-    required_ci_templates
-    seat_link
-    usage_quotas
-  ].freeze
 
   ACTIVE_USER_COUNT_THRESHOLD_LEVELS = [
     { range: (2..15), percentage: false, value: 1 },
@@ -252,16 +34,19 @@ class License < ApplicationRecord
 
   validate :valid_license
   validate :check_users_limit, if: :new_record?, unless: [:validate_with_trueup?, :reconciliation_completed?]
-  validate :check_trueup, unless: [:persisted?, :reconciliation_completed?], if: :validate_with_trueup?
-  validate :check_restricted_user_count, if: :reconciliation_completed?
-  validate :not_expired, unless: :persisted?
+  validate :check_trueup, unless: :reconciliation_completed?, if: [:new_record?, :validate_with_trueup?]
+  validate :check_restricted_user_count, if: [:new_record?, :reconciliation_completed?]
+
+  # When an online cloud license subscription is cancelled, the license_key received from the seat link sync
+  # is an expired license but we still want to be able to create it to reflect that the license is not active anymore.
+  # That is why we skip the validation on this specific case.
+  validate :not_expired, if: :new_record?, unless: :subscription_cancelled?
 
   before_validation :reset_license, if: :data_changed?
 
   after_create :update_trial_setting
   after_commit :reset_current
   after_commit :reset_future_dated, on: [:create, :destroy]
-  after_commit :reset_previous, on: [:create, :destroy]
 
   scope :cloud, -> { where(cloud: true) }
   scope :recent, -> { reorder(id: :desc) }
@@ -270,51 +55,48 @@ class License < ApplicationRecord
   CACHE_KEY = :current_license
 
   class << self
-    def features_for_plan(plan)
-      FEATURES_BY_PLAN.fetch(plan, [])
-    end
-
-    def plans_with_feature(feature)
-      if global_feature?(feature)
-        raise ArgumentError, "Use `License.feature_available?` for features that cannot be restricted to only a subset of projects or namespaces"
-      end
-
-      PLANS_BY_FEATURE.fetch(feature, [])
-    end
-
-    def features_with_usage_ping
-      return FEATURES_WITH_USAGE_PING if Gitlab::CurrentSettings.usage_ping_features_enabled?
-
-      []
-    end
-
-    def plan_includes_feature?(plan, feature)
-      plans_with_feature(feature).include?(plan)
-    end
-
     def current
       cache.fetch(CACHE_KEY, as: License, expires_in: 1.minute) { load_license }
     end
 
+    def reset_current
+      cache.expire(CACHE_KEY)
+    end
+
     def cache
       Gitlab::SafeRequestStore[:license_cache] ||=
-        Gitlab::JsonCache.new(namespace: :ee, backend: ::Gitlab::ProcessMemoryCache.cache_backend)
+        Gitlab::Cache::JsonCaches::RedisKeyed.new(namespace: :ee, backend: ::Gitlab::ProcessMemoryCache.cache_backend, cache_key_strategy: :version)
     end
 
     def all_plans
       EE_ALL_PLANS
     end
 
-    delegate :block_changes?, :feature_available?, to: :current, allow_nil: true
+    def block_changes?
+      !!current&.block_changes?
+    end
 
-    def reset_current
-      cache.expire(CACHE_KEY)
+    def feature_available?(feature)
+      # Include features available per plan + usage ping features if Usage Pings is enabled
+      # as instance setting.
+      !!current&.feature_available?(feature) ||
+        GitlabSubscriptions::Features.usage_ping_feature?(feature)
     end
 
     def load_license
       return unless self.table_exists?
 
-      self.last_hundred.find { |license| license.valid? && license.started? }
+      last_hundred = self.last_hundred
+
+      # Gather the names of existing online cloud licenses that are `generated_from_cancellation=true` here
+      # to make sure we don't fall back to an outdated active version of a license that belongs to
+      # a cancelled subscription.
+      cancelled_subscription_names = last_hundred.filter_map do |license|
+        license.subscription_name if license.subscription_cancelled?
+      end
+
+      last_hundred.find { |license| license.valid_started? && !license.expired? && cancelled_subscription_names.exclude?(license.subscription_name) } ||
+        last_hundred.find(&:valid_started?)
     end
 
     def future_dated
@@ -323,18 +105,6 @@ class License < ApplicationRecord
 
     def reset_future_dated
       Gitlab::SafeRequestStore.delete(:future_dated_license)
-    end
-
-    def previous
-      Gitlab::SafeRequestStore.fetch(:previous_license) { load_previous }
-    end
-
-    def reset_previous
-      Gitlab::SafeRequestStore.delete(:previous_license)
-    end
-
-    def global_feature?(feature)
-      GLOBAL_FEATURES.include?(feature)
     end
 
     def eligible_for_trial?
@@ -366,15 +136,45 @@ class License < ApplicationRecord
       current_license.data == key
     end
 
+    # rubocop: disable Gitlab/FeatureAvailableUsage -- `License.feature_available?` is allowed, but the cop doesn't detect that we're inside the `License` class itself.
+    def ai_features_available?
+      feature_available?(:ai_features) || feature_available?(:ai_chat)
+    end
+    # rubocop: enable Gitlab/FeatureAvailableUsage
+
     private
 
     def load_future_dated
       self.last_hundred.find { |license| license.valid? && license.future_dated? }
     end
+  end
 
-    def load_previous
-      self.last_hundred.find { |license| license.valid? && !license.future_dated? && license != License.current }
-    end
+  def valid_started?
+    valid? && started?
+  end
+
+  def offline_cloud_license?
+    cloud_license? && !!license&.offline_cloud_licensing?
+  end
+
+  def restricted_user_count
+    restricted_attr(:active_user_count)
+  end
+
+  def restricted_user_count?
+    restricted_user_count.to_i > 0
+  end
+
+  def ultimate?
+    plan == License::ULTIMATE_PLAN
+  end
+
+  def customer_service_enabled?
+    !!license&.operational_metrics?
+  end
+
+  def trial?
+    restricted_attr(:trial)
   end
 
   def data_filename
@@ -387,10 +187,18 @@ class License < ApplicationRecord
     self.data = file.read
   end
 
+  def normalized_data
+    data.gsub("\r\n", "\n").gsub(/\n+$/, '') + "\n"
+  end
+
   def md5
-    normalized_data = self.data.gsub("\r\n", "\n").gsub(/\n+$/, '') + "\n"
+    return if Gitlab::FIPS.enabled?
 
     Digest::MD5.hexdigest(normalized_data)
+  end
+
+  def sha256
+    Digest::SHA256.hexdigest(normalized_data)
   end
 
   def license
@@ -439,16 +247,16 @@ class License < ApplicationRecord
     restricted_attr(:subscription_id)
   end
 
+  def subscription_name
+    restricted_attr(:subscription_name)
+  end
+
   def reconciliation_completed?
     restricted_attr(:reconciliation_completed)
   end
 
-  def features_from_add_ons
-    add_ons.map { |name, count| FEATURES_FOR_ADD_ONS[name] if count.to_i > 0 }.compact
-  end
-
   def features
-    @features ||= (self.class.features_for_plan(plan) + features_from_add_ons).to_set
+    @features ||= GitlabSubscriptions::Features.features(plan: plan, add_ons: add_ons)
   end
 
   def feature_available?(feature)
@@ -459,14 +267,6 @@ class License < ApplicationRecord
 
   def license_id
     restricted_attr(:id)
-  end
-
-  def restricted_user_count
-    restricted_attr(:active_user_count)
-  end
-
-  def restricted_user_count?
-    restricted_user_count.to_i > 0
   end
 
   def previous_user_count
@@ -491,23 +291,19 @@ class License < ApplicationRecord
   end
 
   def daily_billable_users_count
-    strong_memoize(:daily_billable_users_count) do
-      ::Analytics::UsageTrends::Measurement.find_latest_or_fallback(:billable_users).count
-    end
+    daily_billable_users.count
+  end
+
+  def daily_billable_users_updated_time
+    (daily_billable_users.try(:recorded_at) || Time.zone.now).to_s
   end
 
   def validate_with_trueup?
+    return false if cloud_license?
+
     [restricted_attr(:trueup_quantity),
      restricted_attr(:trueup_from),
      restricted_attr(:trueup_to)].all?(&:present?)
-  end
-
-  def trial?
-    restricted_attr(:trial)
-  end
-
-  def ultimate?
-    plan == License::ULTIMATE_PLAN
   end
 
   alias_method :exclude_guests_from_active_count?, :ultimate?
@@ -575,12 +371,29 @@ class License < ApplicationRecord
     !!license&.cloud_licensing?
   end
 
-  def customer_service_enabled?
-    !!license&.operational_metrics?
+  def online_cloud_license?
+    cloud_license? && !license&.offline_cloud_licensing?
+  end
+
+  def subscription_cancelled?
+    online_cloud_license? && license&.generated_from_cancellation?
+  end
+
+  def current?
+    self == License.current
   end
 
   def license_type
-    cloud_license? ? CLOUD_LICENSE_TYPE : LICENSE_FILE_TYPE
+    return OFFLINE_CLOUD_TYPE if offline_cloud_license?
+    return ONLINE_CLOUD_TYPE if online_cloud_license?
+
+    LEGACY_LICENSE_TYPE
+  end
+
+  def grace_period_expired?
+    return false if expires_at.blank?
+
+    (expires_at + GRACE_PERIOD).past?
   end
 
   def auto_renew
@@ -619,6 +432,25 @@ class License < ApplicationRecord
     super || created_at
   end
 
+  # Overrides method from Gitlab::License which will be removed in a future version
+  def notify_admins?
+    return false if expires_at.blank?
+    return true if expired?
+
+    notification_days = trial? ? NOTIFICATION_DAYS_BEFORE_TRIAL_EXPIRY : ADMIN_NOTIFICATION_DAYS_BEFORE_EXPIRY
+
+    Date.current >= (expires_at - notification_days)
+  end
+
+  # Overrides method from Gitlab::License which will be removed in a future version
+  def notify_users?
+    return false if expires_at.blank?
+
+    notification_start_date = trial? ? expires_at - NOTIFICATION_DAYS_BEFORE_TRIAL_EXPIRY : block_changes_at
+
+    Date.current >= notification_start_date
+  end
+
   private
 
   def restricted_attr(name, default = nil)
@@ -635,10 +467,6 @@ class License < ApplicationRecord
     self.class.reset_future_dated
   end
 
-  def reset_previous
-    self.class.reset_previous
-  end
-
   def reset_license
     @license = nil
   end
@@ -646,19 +474,37 @@ class License < ApplicationRecord
   def valid_license
     return if license?
 
-    self.errors.add(:base, _('The license key is invalid. Make sure it is exactly as you received it from GitLab Inc.'))
+    error_message = if online_cloud_license?
+                      _('The license key is invalid.')
+                    else
+                      _('The license key is invalid. Make sure it is exactly as you received it from GitLab Inc.')
+                    end
+
+    self.errors.add(:base, error_message)
   end
 
+  # This method, `previous_started_at` and `previous_expired_at` are
+  # only used in the validation methods `check_users_limit` and check_trueup
+  # which are only used when uploading/creating a new license.
+  # The method will not work in other workflows since it has a dependency to
+  # use the current license as the previous in the system.
   def prior_historical_max
-    @prior_historical_max ||= begin
+    strong_memoize(:prior_historical_max) do
       historical_max(from: previous_started_at, to: previous_expired_at)
     end
   end
 
-  def restricted_user_count_with_threshold
-    # overage should only be applied for new subscriptions not for renewals.
-    return restricted_user_count if previous_user_count
+  # See comment for `prior_historical_max`.
+  def previous_started_at
+    (License.current&.starts_at || (starts_at - 1.year)).beginning_of_day
+  end
 
+  # See comment for `prior_historical_max`.
+  def previous_expired_at
+    (License.current&.expires_at || (expires_at && (expires_at - 1.year)) || starts_at).end_of_day
+  end
+
+  def restricted_user_count_with_threshold
     (restricted_user_count * (1 + ALLOWED_PERCENTAGE_OF_USERS_OVERAGE)).to_i
   end
 
@@ -666,56 +512,76 @@ class License < ApplicationRecord
     return if cloud_license?
     return unless restricted_user_count
 
+    user_count = daily_billable_users_count
+    current_period = true
+
     if previous_user_count && (prior_historical_max <= previous_user_count)
-      return if restricted_user_count >= daily_billable_users_count
+      return if restricted_user_count_with_threshold >= daily_billable_users_count
     else
       return if restricted_user_count_with_threshold >= prior_historical_max
+
+      user_count = prior_historical_max
+      current_period = false
     end
 
-    user_count = prior_historical_max == 0 ? daily_billable_users_count : prior_historical_max
+    add_limit_error(current_period: current_period, user_count: user_count)
+  end
 
-    add_limit_error(current_period: prior_historical_max == 0, user_count: user_count)
+  def trueup_from
+    Date.parse(restrictions[:trueup_from]).beginning_of_day
+  rescue StandardError
+    previous_started_at
+  end
+
+  def trueup_to
+    Date.parse(restrictions[:trueup_to]).end_of_day
+  rescue StandardError
+    previous_expired_at
   end
 
   def check_trueup
-    trueup_qty          = restrictions[:trueup_quantity]
-    trueup_from         = Date.parse(restrictions[:trueup_from]).beginning_of_day rescue previous_started_at
-    trueup_to           = Date.parse(restrictions[:trueup_to]).end_of_day rescue previous_expired_at
-    max_historical      = historical_max(from: trueup_from, to: trueup_to)
-    expected_trueup_qty = if previous_user_count
-                            max_historical - previous_user_count
-                          else
-                            max_historical - daily_billable_users_count
-                          end
+    unless trueup_period_seat_count
+      check_restricted_user_count
+      return
+    end
 
-    if trueup_qty >= expected_trueup_qty
+    trueup_qty = restrictions[:trueup_quantity]
+    max_historical = historical_max(from: trueup_from, to: trueup_to)
+    expected_trueup_qty = max_historical - trueup_period_seat_count
+
+    if trueup_quantity_with_threshold >= expected_trueup_qty
       check_restricted_user_count
     else
       message = ["You have applied a True-up for #{trueup_qty} #{"user".pluralize(trueup_qty)}"]
       message << "but you need one for #{expected_trueup_qty} #{"user".pluralize(expected_trueup_qty)}."
       message << "Please contact sales at https://about.gitlab.com/sales/"
 
-      self.errors.add(:base, message.join(' '))
+      self.errors.add(:base, :check_trueup, message: message.join(' '))
     end
   end
 
-  def check_restricted_user_count
-    return unless restricted_user_count && restricted_user_count < daily_billable_users_count
-
-    add_limit_error(user_count: daily_billable_users_count)
+  def trueup_quantity_with_threshold
+    (restrictions[:trueup_quantity] * (1 + ALLOWED_PERCENTAGE_OF_USERS_OVERAGE)).to_i
   end
 
-  def add_limit_error(current_period: true, user_count:)
+  def check_restricted_user_count
+    return if cloud_license?
+    return unless restricted_user_count && restricted_user_count_with_threshold < daily_billable_users_count
+
+    add_limit_error(type: :check_restricted_user_count, user_count: daily_billable_users_count)
+  end
+
+  def add_limit_error(user_count:, current_period: true, type: :invalid)
     overage_count = overage(user_count)
 
     message =  [current_period ? "This GitLab installation currently has" : "During the year before this license started, this GitLab installation had"]
     message << "#{number_with_delimiter(user_count)} active #{"user".pluralize(user_count)},"
     message << "exceeding this license's limit of #{number_with_delimiter(restricted_user_count)} by"
     message << "#{number_with_delimiter(overage_count)} #{"user".pluralize(overage_count)}."
-    message << "Please upload a license for at least"
+    message << "Please add a license for at least"
     message << "#{number_with_delimiter(user_count)} #{"user".pluralize(user_count)} or contact sales at https://about.gitlab.com/sales/"
 
-    self.errors.add(:base, message.join(' '))
+    self.errors.add(:base, type, message: message.join(' '))
   end
 
   def not_expired
@@ -724,19 +590,23 @@ class License < ApplicationRecord
     self.errors.add(:base, _('This license has already expired.'))
   end
 
-  def previous_started_at
-    (License.previous&.starts_at || starts_at - 1.year).beginning_of_day
-  end
-
-  def previous_expired_at
-    (License.previous&.expires_at || starts_at).end_of_day
-  end
-
   def starts_at_for_historical_data
-    (starts_at || Time.current - 1.year).beginning_of_day
+    (starts_at || (Time.current - 1.year)).beginning_of_day
   end
 
   def expires_at_for_historical_data
     (expires_at || Time.current).end_of_day
   end
+
+  def daily_billable_users
+    strong_memoize(:daily_billable_users) do
+      ::Analytics::UsageTrends::Measurement.find_latest_or_fallback(:billable_users)
+    end
+  end
+
+  def trueup_period_seat_count
+    restricted_attr(:trueup_period_seat_count) || previous_user_count
+  end
 end
+
+License.prepend_mod

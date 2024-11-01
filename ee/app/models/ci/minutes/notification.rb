@@ -4,6 +4,7 @@ module Ci
   module Minutes
     class Notification
       PERCENTAGES = {
+        not_set: 100,
         warning: 30,
         danger: 5,
         exceeded: 0
@@ -14,11 +15,12 @@ module Ci
         @stage = calculate_notification_stage if eligible_for_notifications?
       end
 
-      def show?(current_user)
+      def show?(current_user, cookies = false)
         return false unless @stage
-        return false unless @context.level
+        return false unless @context.namespace
+        return false if alert_has_been_dismissed?(cookies)
 
-        Ability.allowed?(current_user, :read_ci_minutes_quota, @context.level)
+        Ability.allowed?(current_user, :admin_ci_minutes, @context.namespace)
       end
 
       def text
@@ -45,9 +47,19 @@ module Ci
         context.shared_runners_minutes_limit_enabled?
       end
 
+      def dismiss_cookie_id
+        "ci_minutes_notification_#{stage_percentage}_stage_percentage"
+      end
+
       private
 
       attr_reader :context, :stage
+
+      def alert_has_been_dismissed?(cookies)
+        return unless cookies
+
+        Gitlab::Utils.to_boolean(cookies[dismiss_cookie_id], default: false)
+      end
 
       def calculate_notification_stage
         percentage = context.percent_total_minutes_remaining.to_i
@@ -79,18 +91,20 @@ module Ci
       end
 
       def exceeded_message
-        s_("Pipelines|The %{namespace_name} namespace has exceeded its pipeline minutes quota. " \
-          "Buy additional pipeline minutes, or no new jobs or pipelines in its projects will run.") %
-          { namespace_name: context.namespace_name }
+        s_(
+          "Pipelines|The %{namespace_name} namespace has exceeded its compute minutes quota. " \
+          "Buy additional compute minutes, or no new jobs or pipelines in its projects will run."
+        ) % { namespace_name: context.namespace_name }
       end
 
       def threshold_message
-        s_("Pipelines|The %{namespace_name} namespace has %{percentage}%% or less Shared Runner Pipeline" \
-          " minutes remaining. After it runs out, no new jobs or pipelines in its projects will run.") %
-          {
-            namespace_name: context.namespace_name,
-            percentage: PERCENTAGES[stage]
-          }
+        s_(
+          "Pipelines|The %{namespace_name} namespace has %{percentage}%% or less Shared Runner compute " \
+          "minutes remaining. After it runs out, no new jobs or pipelines in its projects will run."
+        ) % {
+          namespace_name: context.namespace_name,
+          percentage: PERCENTAGES[stage]
+        }
       end
     end
   end

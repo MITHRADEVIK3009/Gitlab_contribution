@@ -1,11 +1,7 @@
+<!-- eslint-disable vue/multi-word-component-names -->
 <script>
-// We can't use v-safe-html here as the popover's title or content might contains SVGs that would
-// be stripped by the directive's sanitizer. Instead, we fallback on v-html and we use GitLab's
-// dompurify config that lets SVGs be rendered properly.
-// Context: https://gitlab.com/gitlab-org/gitlab/-/issues/247207
-/* eslint-disable vue/no-v-html */
 import { GlPopover } from '@gitlab/ui';
-import { sanitize } from '~/lib/dompurify';
+import SafeHtml from '~/vue_shared/directives/safe_html';
 
 const newPopover = (element) => {
   const { content, html, placement, title, triggers = 'focus' } = element.dataset;
@@ -23,6 +19,9 @@ const newPopover = (element) => {
 export default {
   components: {
     GlPopover,
+  },
+  directives: {
+    SafeHtml,
   },
   data() {
     return {
@@ -71,9 +70,9 @@ export default {
     popoverExists(element) {
       return this.popovers.some((popover) => popover.target === element);
     },
-    getSafeHtml(html) {
-      return sanitize(html);
-    },
+  },
+  safeHtmlConfig: {
+    ADD_TAGS: ['use'], // to support icon SVGs
   },
 };
 </script>
@@ -81,11 +80,11 @@ export default {
 <template>
   <div>
     <gl-popover v-for="(popover, index) in popovers" :key="index" v-bind="popover">
-      <template #title>
-        <span v-if="popover.html" v-html="getSafeHtml(popover.title)"></span>
+      <template v-if="popover.title" #title>
+        <span v-if="popover.html" v-safe-html:[$options.safeHtmlConfig]="popover.title"></span>
         <span v-else>{{ popover.title }}</span>
       </template>
-      <span v-if="popover.html" v-html="getSafeHtml(popover.content)"></span>
+      <span v-if="popover.html" v-safe-html:[$options.safeHtmlConfig]="popover.content"></span>
       <span v-else>{{ popover.content }}</span>
     </gl-popover>
   </div>

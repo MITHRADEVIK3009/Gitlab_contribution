@@ -26,11 +26,11 @@ class BilledUsersFinder
 
   attr_reader :group, :search_term, :order_by
 
-  def group_billed_user_ids
-    @group_billed_user_ids ||= group.billed_user_ids
-  end
-
   def user_ids
     group_billed_user_ids[:user_ids]
+  end
+
+  def group_billed_user_ids
+    @group_billed_user_ids ||= group.billed_user_ids
   end
 end

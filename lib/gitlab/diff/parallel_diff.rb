@@ -5,17 +5,12 @@ module Gitlab
     class ParallelDiff
       attr_accessor :diff_file
 
-      def initialize(diff_file)
-        @diff_file = diff_file
-      end
-
-      def parallelize
+      def self.parallelize(diff_lines)
         i = 0
         free_right_index = nil
 
         lines = []
-        highlighted_diff_lines = diff_file.highlighted_diff_lines
-        highlighted_diff_lines.each do |line|
+        diff_lines.each do |line|
           if line.removed?
             lines << {
               left: line,
@@ -44,7 +39,7 @@ module Gitlab
               free_right_index = nil
               i += 1
             end
-          elsif line.meta? || line.unchanged?
+          elsif line.meta? || line.unchanged? || !line.has_mapping_in_raw?
             # line in the right panel is the same as in the left one
             lines << {
               left: line,
@@ -57,6 +52,14 @@ module Gitlab
         end
 
         lines
+      end
+
+      def initialize(diff_file)
+        @diff_file = diff_file
+      end
+
+      def parallelize
+        self.class.parallelize(diff_file.highlighted_diff_lines)
       end
     end
   end

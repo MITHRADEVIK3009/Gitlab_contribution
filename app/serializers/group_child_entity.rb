@@ -6,7 +6,7 @@ class GroupChildEntity < Grape::Entity
   include MarkupHelper
 
   expose :id, :name, :description, :visibility, :full_name,
-         :created_at, :updated_at, :avatar_url
+    :created_at, :updated_at, :avatar_url
 
   expose :type do |instance|
     type
@@ -33,18 +33,22 @@ class GroupChildEntity < Grape::Entity
   end
 
   # Project only attributes
-  expose :star_count, :archived,
-         if: lambda { |_instance, _options| project? }
+  expose :last_activity_at, if: ->(instance) { project? }
+
+  expose :star_count, :archived, if: ->(_instance, _options) { project? }
 
   # Group only attributes
-  expose :children_count, :parent_id, :project_count, :subgroup_count,
-         unless: lambda { |_instance, _options| project? }
+  expose :children_count, :parent_id, unless: ->(_instance, _options) { project? }
 
-  expose :leave_path, unless: lambda { |_instance, _options| project? } do |instance|
+  expose :subgroup_count, if: ->(group) { access_group_counts?(group) }
+
+  expose :project_count, if: ->(group) { access_group_counts?(group) }
+
+  expose :leave_path, unless: ->(_instance, _options) { project? } do |instance|
     leave_group_members_path(instance)
   end
 
-  expose :can_leave, unless: lambda { |_instance, _options| project? } do |instance|
+  expose :can_leave, unless: ->(_instance, _options) { project? } do |instance|
     if membership
       can?(request.current_user, :destroy_group_member, membership)
     else
@@ -52,11 +56,11 @@ class GroupChildEntity < Grape::Entity
     end
   end
 
-  expose :number_projects_with_delimiter, unless: lambda { |_instance, _options| project? } do |instance|
-    number_with_delimiter(instance.project_count)
+  expose :can_remove, unless: ->(_instance, _options) { project? } do |group|
+    can?(request.current_user, :admin_group, group)
   end
 
-  expose :number_users_with_delimiter, unless: lambda { |_instance, _options| project? } do |instance|
+  expose :number_users_with_delimiter, unless: ->(_instance, _options) { project? } do |instance|
     number_with_delimiter(instance.member_count)
   end
 
@@ -65,6 +69,10 @@ class GroupChildEntity < Grape::Entity
   end
 
   private
+
+  def access_group_counts?(group)
+    !project? && can?(request.current_user, :read_counts, group)
+  end
 
   # rubocop: disable CodeReuse/ActiveRecord
   def membership

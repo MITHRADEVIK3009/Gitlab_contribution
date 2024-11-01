@@ -1,7 +1,13 @@
 <script>
-import { GlButton, GlModal, GlModalDirective, GlSegmentedControl } from '@gitlab/ui';
+import {
+  GlButton,
+  GlTooltipDirective,
+  GlModal,
+  GlModalDirective,
+  GlCollapsibleListbox,
+} from '@gitlab/ui';
 
-import { s__ } from '~/locale';
+import { __, s__ } from '~/locale';
 import { sortOrders, sortOrderOptions } from '../constants';
 import RequestWarning from './request_warning.vue';
 
@@ -10,9 +16,10 @@ export default {
     RequestWarning,
     GlButton,
     GlModal,
-    GlSegmentedControl,
+    GlCollapsibleListbox,
   },
   directives: {
+    GlTooltip: GlTooltipDirective,
     'gl-modal': GlModalDirective,
   },
   props: {
@@ -55,7 +62,7 @@ export default {
       const summary = {};
 
       if (!this.metricDetails.summaryOptions?.hideTotal) {
-        summary[s__('Total')] = this.metricDetails.calls;
+        summary[__('Total')] = this.metricDetails.calls;
       }
 
       if (!this.metricDetails.summaryOptions?.hideDuration) {
@@ -67,7 +74,8 @@ export default {
     metricDetailsLabel() {
       if (this.metricDetails.duration && this.metricDetails.calls) {
         return `${this.metricDetails.duration} / ${this.metricDetails.calls}`;
-      } else if (this.metricDetails.calls) {
+      }
+      if (this.metricDetails.calls) {
         return this.metricDetails.calls;
       }
 
@@ -118,9 +126,6 @@ export default {
     itemHasOpenedBacktrace(toggledIndex) {
       return this.openedBacktraces.find((openedIndex) => openedIndex === toggledIndex) >= 0;
     },
-    changeSortOrder(order) {
-      this.sortOrder = order;
-    },
     sortDetailByDuration(a, b) {
       return a.duration < b.duration ? 1 : -1;
     },
@@ -135,33 +140,37 @@ export default {
   <div
     v-if="currentRequest.details && metricDetails"
     :id="`peek-view-${metric}`"
-    class="gl-display-flex gl-align-items-center view"
-    data-qa-selector="detailed_metric_content"
+    class="view gl-flex gl-items-baseline"
+    data-testid="detailed-metric-content"
   >
-    <gl-button v-gl-modal="modalId" class="gl-mr-2" type="button" variant="link">
-      <span
-        class="gl-text-blue-200 gl-font-weight-bold"
-        data-testid="performance-bar-details-label"
-      >
+    <gl-button
+      v-gl-tooltip.viewport
+      v-gl-modal="modalId"
+      class="gl-mr-2"
+      :title="header"
+      variant="link"
+    >
+      <span class="gl-text-sm gl-font-semibold" data-testid="performance-bar-details-label">
         {{ metricDetailsLabel }}
       </span>
     </gl-button>
-    <gl-modal :modal-id="modalId" :title="header" size="lg" footer-class="d-none" scrollable>
-      <div class="gl-display-flex gl-align-items-center gl-justify-content-space-between">
-        <div class="gl-display-flex gl-align-items-center" data-testid="performance-bar-summary">
+    <gl-modal :modal-id="modalId" :title="header" size="lg" footer-class="!gl-hidden" scrollable>
+      <div class="gl-flex gl-items-center gl-justify-between">
+        <div class="gl-flex gl-items-center" data-testid="performance-bar-summary">
           <div v-for="(value, name) in metricDetailsSummary" :key="name" class="gl-pr-8">
             <div v-if="value" data-testid="performance-bar-summary-item">
               <div>{{ name }}</div>
-              <div class="gl-font-size-h1 gl-font-weight-bold">{{ value }}</div>
+              <div class="gl-text-size-h1 gl-font-semibold">{{ value }}</div>
             </div>
           </div>
         </div>
-        <gl-segmented-control
+        <gl-collapsible-listbox
           v-if="displaySortOrder"
+          v-model="sortOrder"
+          :toggle-text="$options.sortOrderOptions[sortOrder].text"
+          :items="Object.values($options.sortOrderOptions)"
+          placement="bottom-end"
           data-testid="performance-bar-sort-order"
-          :options="$options.sortOrderOptions"
-          :checked="sortOrder"
-          @input="changeSortOrder"
         />
       </div>
       <hr />
@@ -173,18 +182,18 @@ export default {
                 sprintf(__('%{duration}ms'), { duration: item.duration })
               }}</span>
             </td>
-            <td data-testid="performance-item-content">
+            <td>
               <div>
                 <div
                   v-for="(key, keyIndex) in keys"
                   :key="key"
-                  class="text-break-word"
-                  :class="{ 'mb-3 bold': keyIndex == 0 }"
+                  class="gl-break-all"
+                  :class="{ 'mb-3 gl-font-semibold': keyIndex == 0 }"
                 >
                   {{ item[key] }}
                   <gl-button
                     v-if="keyIndex == 0 && item.backtrace"
-                    class="gl-ml-3 button-ellipsis-horizontal"
+                    class="button-ellipsis-horizontal gl-ml-3"
                     data-testid="backtrace-expand-btn"
                     category="primary"
                     variant="default"
@@ -215,7 +224,7 @@ export default {
         <div></div>
       </template>
     </gl-modal>
-    {{ actualTitle }}
+    <span class="gl-opacity-7">{{ actualTitle }}</span>
     <request-warning :html-id="htmlId" :warnings="warnings" />
   </div>
 </template>

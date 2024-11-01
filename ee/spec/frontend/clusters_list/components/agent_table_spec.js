@@ -1,70 +1,43 @@
-import { GlLink } from '@gitlab/ui';
-import { mount } from '@vue/test-utils';
-import AgentTable from 'ee/clusters_list/components/agent_table.vue';
-
-const propsData = {
-  agents: [
-    {
-      name: 'agent-1',
-      configFolder: {
-        webPath: '/agent/full/path',
-      },
-      webPath: '/agent-1',
-    },
-    {
-      name: 'agent-2',
-      webPath: '/agent-2',
-    },
-  ],
-};
-const provideData = { integrationDocsUrl: 'path/to/integrationDocs' };
+import AgentTable from '~/clusters_list/components/agent_table.vue';
+import { mountExtended } from 'helpers/vue_test_utils_helper';
+import { clusterAgents } from 'jest/clusters_list/components/mock_data';
 
 describe('AgentTable', () => {
   let wrapper;
 
-  beforeEach(() => {
-    wrapper = mount(AgentTable, { propsData, provide: provideData });
-  });
+  const findReceptiveBadge = () => wrapper.findByTestId('cluster-agent-is-receptive');
 
-  afterEach(() => {
-    if (wrapper) {
-      wrapper.destroy();
-      wrapper = null;
-    }
-  });
-
-  it('displays header link with the correct href', () => {
-    expect(wrapper.find(GlLink).text()).toBe('Learn more about installing the GitLab Agent');
-    expect(wrapper.find(GlLink).attributes('href')).toBe('path/to/integrationDocs');
-  });
+  const createWrapper = ({ agents } = {}) => {
+    wrapper = mountExtended(AgentTable, {
+      propsData: {
+        agents,
+      },
+      provide: { kasCheckVersion: '14.8.0', projectPath: 'path/to/project', canAdminCluster: true },
+    });
+  };
 
   describe('agent table', () => {
     it.each`
-      agentName    | link          | lineNumber
-      ${'agent-1'} | ${'/agent-1'} | ${0}
-      ${'agent-2'} | ${'/agent-2'} | ${1}
-    `('displays agent link', ({ agentName, link, lineNumber }) => {
-      const agents = wrapper.findAll(
-        '[data-testid="cluster-agent-list-table"] tbody tr > td:first-child',
-      );
-      const agent = agents.at(lineNumber).find(GlLink);
+      condition                               | isReceptive
+      ${'displays "receptive" badge'}         | ${true}
+      ${'does not display "receptive" badge'} | ${false}
+    `('$condition if isReceptive is "$isReceptive"', ({ isReceptive }) => {
+      const agent = clusterAgents[0];
+      agent.isReceptive = isReceptive;
+      createWrapper({ agents: [agent] });
 
-      expect(agent.text()).toBe(agentName);
-      expect(agent.attributes('href')).toBe(link);
+      expect(findReceptiveBadge().exists()).toBe(isReceptive);
     });
 
-    it.each`
-      agentPath                   | hasLink  | lineNumber
-      ${'.gitlab/agents/agent-1'} | ${true}  | ${0}
-      ${'.gitlab/agents/agent-2'} | ${false} | ${1}
-    `('displays config file path', ({ agentPath, hasLink, lineNumber }) => {
-      const agents = wrapper.findAll(
-        '[data-testid="cluster-agent-list-table"] tbody tr > td:nth-child(2)',
-      );
-      const agent = agents.at(lineNumber);
+    it('renders "receptive" badge with the correct text and attributes', () => {
+      const agent = clusterAgents[0];
+      agent.isReceptive = true;
+      createWrapper({ agents: [agent] });
 
-      expect(agent.find(GlLink).exists()).toBe(hasLink);
-      expect(agent.text()).toBe(agentPath);
+      expect(findReceptiveBadge().text()).toBe('Receptive');
+      expect(findReceptiveBadge().attributes('title')).toBe(
+        'GitLab will establish the connection to this agent. A URL configuration is required.',
+      );
     });
   });
 });

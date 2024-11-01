@@ -3,26 +3,23 @@
 class Admin::ApplicationsController < Admin::ApplicationController
   include OauthApplications
 
-  before_action :set_application, only: [:show, :edit, :update, :destroy]
+  before_action :set_application, only: [:show, :edit, :update, :renew, :destroy]
   before_action :load_scopes, only: [:new, :create, :edit, :update]
 
-  feature_category :authentication_and_authorization
+  feature_category :system_access
 
   def index
     applications = ApplicationsFinder.new.execute
     @applications = Kaminari.paginate_array(applications).page(params[:page])
-    @application_counts = OauthAccessToken.distinct_resource_owner_counts(@applications)
   end
 
-  def show
-  end
+  def show; end
 
   def new
     @application = Doorkeeper::Application.new
   end
 
-  def edit
-  end
+  def edit; end
 
   def create
     @application = Applications::CreateService.new(current_user, application_params).execute(request)
@@ -30,7 +27,8 @@ class Admin::ApplicationsController < Admin::ApplicationController
     if @application.persisted?
       flash[:notice] = I18n.t(:notice, scope: [:doorkeeper, :flash, :applications, :create])
 
-      redirect_to admin_application_url(@application)
+      @created = true
+      render :show
     else
       render :new
     end
@@ -44,9 +42,27 @@ class Admin::ApplicationsController < Admin::ApplicationController
     end
   end
 
+  def renew
+    @application.renew_secret
+
+    if @application.save
+      render json: { secret: @application.plaintext_secret }
+    else
+      render json: { errors: @application.errors }, status: :unprocessable_entity
+    end
+  end
+
   def destroy
     @application.destroy
     redirect_to admin_applications_url, status: :found, notice: _('Application was successfully destroyed.')
+  end
+
+  def reset_web_ide_oauth_application_settings
+    success = ::WebIde::DefaultOauthApplication.reset_oauth_application_settings
+
+    return render json: {}, status: :internal_server_error unless success
+
+    render json: {}
   end
 
   private
@@ -55,10 +71,13 @@ class Admin::ApplicationsController < Admin::ApplicationController
     @application = ApplicationsFinder.new(id: params[:id]).execute
   end
 
-  # Only allow a trusted parameter "white list" through.
+  def permitted_params
+    super << :trusted
+  end
+
   def application_params
-    params
-      .require(:doorkeeper_application)
-      .permit(:name, :redirect_uri, :trusted, :scopes, :confidential)
+    super.tap do |params|
+      params[:owner] = nil
+    end
   end
 end

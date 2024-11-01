@@ -1,7 +1,8 @@
-import { redirectUserWithSSOIdentity } from 'ee/saml_sso';
-import initConfirmDangerModal from '~/confirm_danger_modal';
-import UsernameValidator from '~/pages/sessions/new/username_validator';
+import { initSamlAuthorize, redirectUserWithSSOIdentity } from 'ee/saml_sso';
+import { initLanguageSwitcher } from '~/language_switcher';
+import { renderGFM } from '~/behaviors/markdown/render_gfm';
 
-new UsernameValidator(); // eslint-disable-line no-new
-initConfirmDangerModal();
+initSamlAuthorize();
 redirectUserWithSSOIdentity();
+initLanguageSwitcher();
+renderGFM(document.getElementById('js-custom-sign-in-description'));

@@ -1,14 +1,26 @@
-import { getDurationChartData } from '../../../utils';
+import { getDurationChartData, getDurationOverviewChartData } from '../../../utils';
 
 export const durationChartPlottableData = (state, _, rootState) => {
-  const { createdAfter, createdBefore } = rootState;
+  const { createdAfter, createdBefore, selectedStage } = rootState;
   const { durationData } = state;
-  const selectedStagesDurationData = durationData.filter((stage) => stage.selected);
-  const plottableData = getDurationChartData(
-    selectedStagesDurationData,
-    createdAfter,
-    createdBefore,
-  );
+  const selectedStageDurationData = durationData.find((stage) => stage.id === selectedStage.id);
 
-  return plottableData.length ? plottableData : [];
+  if (!selectedStageDurationData?.data?.length) {
+    return [];
+  }
+
+  return getDurationChartData([selectedStageDurationData], createdAfter, createdBefore);
+};
+
+export const hasPlottableData = ({ durationData = [] }) =>
+  durationData.some(({ data }) => data.length);
+
+export const durationOverviewChartPlottableData = (state) => {
+  const { durationData } = state;
+
+  if (!hasPlottableData({ durationData })) {
+    return [];
+  }
+
+  return getDurationOverviewChartData(durationData);
 };

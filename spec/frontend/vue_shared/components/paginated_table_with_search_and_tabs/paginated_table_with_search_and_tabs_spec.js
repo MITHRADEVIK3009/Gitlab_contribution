@@ -1,9 +1,16 @@
 import { GlAlert, GlBadge, GlPagination, GlTabs, GlTab } from '@gitlab/ui';
 import { mount } from '@vue/test-utils';
+import { nextTick } from 'vue';
 import Tracking from '~/tracking';
-import { OPERATOR_IS_ONLY } from '~/vue_shared/components/filtered_search_bar/constants';
+import {
+  OPERATORS_IS,
+  TOKEN_TITLE_ASSIGNEE,
+  TOKEN_TITLE_AUTHOR,
+  TOKEN_TYPE_ASSIGNEE,
+  TOKEN_TYPE_AUTHOR,
+} from '~/vue_shared/components/filtered_search_bar/constants';
 import FilteredSearchBar from '~/vue_shared/components/filtered_search_bar/filtered_search_bar_root.vue';
-import AuthorToken from '~/vue_shared/components/filtered_search_bar/tokens/author_token.vue';
+import UserToken from '~/vue_shared/components/filtered_search_bar/tokens/user_token.vue';
 import PageWrapper from '~/vue_shared/components/paginated_table_with_search_and_tabs/paginated_table_with_search_and_tabs.vue';
 import mockItems from './mocks/items.json';
 import mockFilters from './mocks/items_filters.json';
@@ -83,34 +90,34 @@ describe('AlertManagementEmptyState', () => {
     mountComponent();
   });
 
-  afterEach(() => {
-    if (wrapper) {
-      wrapper.destroy();
-    }
-  });
-
   const EmptyState = () => wrapper.find('.empty-state');
   const ItemsTable = () => wrapper.find('.gl-table');
-  const ErrorAlert = () => wrapper.find(GlAlert);
-  const Pagination = () => wrapper.find(GlPagination);
-  const Tabs = () => wrapper.find(GlTabs);
+  const ErrorAlert = () => wrapper.findComponent(GlAlert);
+  const Pagination = () => wrapper.findComponent(GlPagination);
   const ActionButton = () => wrapper.find('.header-actions > button');
-  const Filters = () => wrapper.find(FilteredSearchBar);
-  const findPagination = () => wrapper.find(GlPagination);
-  const findStatusFilterTabs = () => wrapper.findAll(GlTab);
-  const findStatusTabs = () => wrapper.find(GlTabs);
-  const findStatusFilterBadge = () => wrapper.findAll(GlBadge);
+  const findFilteredSearchBar = () => wrapper.findComponent(FilteredSearchBar);
+  const findPagination = () => wrapper.findComponent(GlPagination);
+  const findStatusFilterTabs = () => wrapper.findAllComponents(GlTab);
+  const findStatusTabs = () => wrapper.findComponent(GlTabs);
+  const findStatusFilterBadge = () => wrapper.findAllComponents(GlBadge);
+
+  const handleFilterItems = (filters) => {
+    findFilteredSearchBar().vm.$emit('onFilter', filters);
+    return nextTick();
+  };
 
   describe('Snowplow tracking', () => {
+    const category = 'category';
+    const action = 'action';
+
     beforeEach(() => {
       jest.spyOn(Tracking, 'event');
       mountComponent({
-        props: { trackViewsOptions: { category: 'category', action: 'action' } },
+        props: { trackViewsOptions: { category, action } },
       });
     });
 
     it('should track the items list page views', () => {
-      const { category, action } = wrapper.vm.trackViewsOptions;
       expect(Tracking.event).toHaveBeenCalledWith(category, action);
     });
   });
@@ -132,7 +139,7 @@ describe('AlertManagementEmptyState', () => {
         },
       });
 
-      expect(Tabs().exists()).toBe(true);
+      expect(findStatusTabs().exists()).toBe(true);
     });
 
     it('renders the header action buttons if present', () => {
@@ -165,10 +172,10 @@ describe('AlertManagementEmptyState', () => {
 
     it('renders the filter set with the tokens according to the prop filterSearchTokens', () => {
       mountComponent({
-        props: { filterSearchTokens: ['assignee_username'] },
+        props: { filterSearchTokens: [TOKEN_TYPE_ASSIGNEE] },
       });
 
-      expect(Filters().exists()).toBe(true);
+      expect(findFilteredSearchBar().exists()).toBe(true);
     });
   });
 
@@ -194,7 +201,7 @@ describe('AlertManagementEmptyState', () => {
       tabs.forEach((tab, i) => {
         const status = ITEMS_STATUS_TABS[i].status.toLowerCase();
         expect(tab.attributes('data-testid')).toContain(ITEMS_STATUS_TABS[i].status);
-        expect(badges.at(i).text()).toContain(itemsCount[status]);
+        expect(badges.at(i).text()).toContain(itemsCount[status].toString());
       });
     });
   });
@@ -212,29 +219,29 @@ describe('AlertManagementEmptyState', () => {
     });
 
     it('should render pagination', () => {
-      expect(wrapper.find(GlPagination).exists()).toBe(true);
+      expect(wrapper.findComponent(GlPagination).exists()).toBe(true);
     });
 
     describe('prevPage', () => {
       it('returns prevPage button', async () => {
         findPagination().vm.$emit('input', 3);
 
-        await wrapper.vm.$nextTick();
-        expect(findPagination().findAll('.page-item').at(0).text()).toBe('Prev');
+        await nextTick();
+        expect(findPagination().find('[data-testid="gl-pagination-prev"]').text()).toBe('Previous');
       });
 
       it('returns prevPage number', async () => {
         findPagination().vm.$emit('input', 3);
 
-        await wrapper.vm.$nextTick();
-        expect(wrapper.vm.previousPage).toBe(2);
+        await nextTick();
+        expect(findPagination().props('prevPage')).toBe(2);
       });
 
       it('returns 0 when it is the first page', async () => {
         findPagination().vm.$emit('input', 1);
 
-        await wrapper.vm.$nextTick();
-        expect(wrapper.vm.previousPage).toBe(0);
+        await nextTick();
+        expect(findPagination().props('prevPage')).toBe(0);
       });
     });
 
@@ -242,8 +249,8 @@ describe('AlertManagementEmptyState', () => {
       it('returns nextPage button', async () => {
         findPagination().vm.$emit('input', 3);
 
-        await wrapper.vm.$nextTick();
-        expect(findPagination().findAll('.page-item').at(1).text()).toBe('Next');
+        await nextTick();
+        expect(findPagination().find('[data-testid="gl-pagination-next"]').text()).toBe('Next');
       });
 
       it('returns nextPage number', async () => {
@@ -257,15 +264,15 @@ describe('AlertManagementEmptyState', () => {
         });
         findPagination().vm.$emit('input', 1);
 
-        await wrapper.vm.$nextTick();
-        expect(wrapper.vm.nextPage).toBe(2);
+        await nextTick();
+        expect(findPagination().props('nextPage')).toBe(2);
       });
 
       it('returns `null` when currentPage is already last page', async () => {
         findStatusTabs().vm.$emit('input', 1);
         findPagination().vm.$emit('input', 1);
-        await wrapper.vm.$nextTick();
-        expect(wrapper.vm.nextPage).toBeNull();
+        await nextTick();
+        expect(findPagination().props('nextPage')).toBeNull();
       });
     });
   });
@@ -283,62 +290,65 @@ describe('AlertManagementEmptyState', () => {
     });
 
     it('renders the search component for incidents', () => {
-      expect(Filters().props('searchInputPlaceholder')).toBe('Search or filter results…');
-      expect(Filters().props('tokens')).toEqual([
+      const filteredSearchBar = findFilteredSearchBar();
+
+      expect(filteredSearchBar.props('tokens')).toEqual([
         {
-          type: 'author_username',
+          type: TOKEN_TYPE_AUTHOR,
           icon: 'user',
-          title: 'Author',
+          title: TOKEN_TITLE_AUTHOR,
           unique: true,
           symbol: '@',
-          token: AuthorToken,
-          operators: OPERATOR_IS_ONLY,
+          token: UserToken,
+          dataType: 'user',
+          operators: OPERATORS_IS,
           fetchPath: '/link',
-          fetchAuthors: expect.any(Function),
+          fetchUsers: expect.any(Function),
         },
         {
-          type: 'assignee_username',
+          type: TOKEN_TYPE_ASSIGNEE,
           icon: 'user',
-          title: 'Assignee',
+          title: TOKEN_TITLE_ASSIGNEE,
           unique: true,
           symbol: '@',
-          token: AuthorToken,
-          operators: OPERATOR_IS_ONLY,
+          token: UserToken,
+          dataType: 'user',
+          operators: OPERATORS_IS,
           fetchPath: '/link',
-          fetchAuthors: expect.any(Function),
+          fetchUsers: expect.any(Function),
         },
       ]);
-      expect(Filters().props('recentSearchesStorageKey')).toBe('items');
+      expect(filteredSearchBar.props('recentSearchesStorageKey')).toBe('items');
     });
 
     it('returns correctly applied filter search values', async () => {
       const searchTerm = 'foo';
-      wrapper.setData({
+      await handleFilterItems([{ type: 'filtered-search-term', value: { data: searchTerm } }]);
+      await nextTick();
+      expect(findFilteredSearchBar().props('initialFilterValue')).toEqual([searchTerm]);
+    });
+
+    it('updates props tied to getIncidents GraphQL query', async () => {
+      await handleFilterItems(mockFilters);
+
+      const [
+        {
+          value: { data: authorUsername },
+        },
+        {
+          value: { data: assigneeUsername },
+        },
         searchTerm,
-      });
+      ] = findFilteredSearchBar().props('initialFilterValue');
 
-      await wrapper.vm.$nextTick();
-      expect(wrapper.vm.filteredSearchValue).toEqual([searchTerm]);
+      expect(authorUsername).toBe('root');
+      expect(assigneeUsername).toEqual('root2');
+      expect(searchTerm).toBe(mockFilters[2].value.data);
     });
 
-    it('updates props tied to getIncidents GraphQL query', () => {
-      wrapper.vm.handleFilterItems(mockFilters);
-
-      expect(wrapper.vm.authorUsername).toBe('root');
-      expect(wrapper.vm.assigneeUsername).toEqual('root2');
-      expect(wrapper.vm.searchTerm).toBe(mockFilters[2].value.data);
-    });
-
-    it('updates props `searchTerm` and `authorUsername` with empty values when passed filters param is empty', () => {
-      wrapper.setData({
-        authorUsername: 'foo',
-        searchTerm: 'bar',
-      });
-
-      wrapper.vm.handleFilterItems([]);
-
-      expect(wrapper.vm.authorUsername).toBe('');
-      expect(wrapper.vm.searchTerm).toBe('');
+    it('updates props `searchTerm` and `authorUsername` with empty values when passed filters param is empty', async () => {
+      await handleFilterItems([]);
+      expect(findFilteredSearchBar().props('initialFilterValue')).toEqual([]);
     });
   });
 });

@@ -8,12 +8,13 @@ class PipelineDetailsEntity < Ci::PipelineEntity
   end
 
   expose :details do
-    expose :manual_actions, using: BuildActionEntity
-    expose :scheduled_actions, using: BuildActionEntity
-    expose :code_quality_build_path, if: -> (_, options) { options[:code_quality_walkthrough] } do |pipeline|
-      next unless code_quality_build = pipeline.builds.finished.find_by_name('code_quality')
-
-      project_job_path(pipeline.project, code_quality_build, code_quality_walkthrough: true)
+    expose :manual_actions, unless: proc { options[:disable_manual_and_scheduled_actions] }, using: BuildActionEntity
+    expose :scheduled_actions, unless: proc { options[:disable_manual_and_scheduled_actions] }, using: BuildActionEntity
+    expose :has_manual_actions do |pipeline|
+      pipeline.manual_actions.any?
+    end
+    expose :has_scheduled_actions do |pipeline|
+      pipeline.scheduled_actions.any?
     end
   end
 

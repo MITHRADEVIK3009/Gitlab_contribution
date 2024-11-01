@@ -1,9 +1,13 @@
 <script>
 import { GlTooltipDirective } from '@gitlab/ui';
 import getIncidentStateQuery from 'ee/graphql_shared/queries/get_incident_state.query.graphql';
-import { formatTime, calculateRemainingMilliseconds } from '~/lib/utils/datetime_utility';
+import { STATUS_CLOSED } from '~/issues/constants';
+import {
+  formatTime,
+  calculateRemainingMilliseconds,
+  isValidDateString,
+} from '~/lib/utils/datetime_utility';
 import { s__, sprintf } from '~/locale';
-import { isValidSlaDueAt } from './utils';
 
 export default {
   i18n: {
@@ -59,27 +63,25 @@ export default {
     hasNoTimeRemaining() {
       return this.remainingTime === 0;
     },
-    isMissedSLA() {
-      return this.hasNoTimeRemaining && !this.isClosed;
-    },
-    isAchievedSLA() {
-      return this.hasNoTimeRemaining && this.isClosed;
-    },
     isClosed() {
-      return this.issueState === 'closed';
+      return this.issueState === STATUS_CLOSED;
     },
     remainingTime() {
       return this.clientRemainingTime ?? calculateRemainingMilliseconds(this.slaDueAt);
     },
     shouldShow() {
-      return isValidSlaDueAt(this.slaDueAt);
+      return isValidDateString(this.slaDueAt);
+    },
+    hasNoTimeRemainingText() {
+      if (this.isClosed) {
+        return this.$options.i18n.achievedSLAText;
+      }
+
+      return this.$options.i18n.missedSLAText;
     },
     slaText() {
-      if (this.isMissedSLA) {
-        return this.$options.i18n.missedSLAText;
-      }
-      if (this.isAchievedSLA) {
-        return this.$options.i18n.achievedSLAText;
+      if (this.hasNoTimeRemaining) {
+        return this.hasNoTimeRemainingText;
       }
 
       const remainingDuration = formatTime(this.remainingTime);
@@ -89,7 +91,7 @@ export default {
     },
     slaTitle() {
       if (this.hasNoTimeRemaining) {
-        return '';
+        return this.hasNoTimeRemainingText;
       }
 
       const minutes = Math.floor(this.remainingTime / 1000 / 60) % 60;

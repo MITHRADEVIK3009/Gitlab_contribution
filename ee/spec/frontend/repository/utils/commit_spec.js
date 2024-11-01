@@ -10,14 +10,13 @@ const mockData = [
     commit_path: `https://test.com`,
     commit_title_html: 'testing message',
     file_name: 'index.js',
-    type: 'blob',
     lock_label: 'Locked',
   },
 ];
 
 describe('normalizeData', () => {
   it('normalizes data into LogTreeCommit object', () => {
-    expect(normalizeData(mockData, '')).toEqual([
+    expect(normalizeData(mockData, '/')).toEqual([
       {
         sha: '123',
         message: 'testing message',
@@ -25,7 +24,6 @@ describe('normalizeData', () => {
         commitPath: 'https://test.com',
         fileName: 'index.js',
         filePath: '/index.js',
-        type: 'blob',
         lockLabel: 'Locked',
         titleHtml: 'testing message',
         __typename: 'LogTreeCommit',
@@ -37,7 +35,7 @@ describe('normalizeData', () => {
     const mock = [...mockData];
     delete mock[0].lock_label;
 
-    expect(normalizeData(mock, '')).toEqual([
+    expect(normalizeData(mock, '/')).toEqual([
       {
         sha: '123',
         message: 'testing message',
@@ -45,7 +43,6 @@ describe('normalizeData', () => {
         commitPath: 'https://test.com',
         fileName: 'index.js',
         filePath: '/index.js',
-        type: 'blob',
         lockLabel: false,
         titleHtml: 'testing message',
         __typename: 'LogTreeCommit',

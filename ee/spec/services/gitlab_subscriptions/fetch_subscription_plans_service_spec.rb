@@ -2,11 +2,11 @@
 
 require 'spec_helper'
 
-RSpec.describe GitlabSubscriptions::FetchSubscriptionPlansService do
+RSpec.describe GitlabSubscriptions::FetchSubscriptionPlansService, feature_category: :subscription_management do
   describe '#execute' do
     subject(:execute_service) { described_class.new(plan: plan).execute }
 
-    let(:endpoint_url) { "#{EE::SUBSCRIPTIONS_URL}/gitlab_plans" }
+    let(:endpoint_url) { ::Gitlab::Routing.url_helpers.subscription_portal_gitlab_plans_url }
     let(:plan) { 'bronze' }
     let(:response_mock) { double(body: [{ 'foo' => 'bar' }].to_json) }
 

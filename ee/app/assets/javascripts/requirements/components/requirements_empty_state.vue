@@ -2,7 +2,7 @@
 import { GlEmptyState, GlButton } from '@gitlab/ui';
 import { __ } from '~/locale';
 
-import { FilterState, FilterStateEmptyMessage } from '../constants';
+import { filterState, filterStateEmptyMessage } from '../constants';
 
 export default {
   components: {
@@ -29,12 +29,12 @@ export default {
   },
   computed: {
     emptyStateTitle() {
-      return this.requirementsCount[FilterState.all]
-        ? FilterStateEmptyMessage[this.filterBy]
-        : __('With requirements, you can set criteria to check your products against.');
+      return this.requirementsCount[filterState.all]
+        ? filterStateEmptyMessage[this.filterBy]
+        : __('With requirements, you can set criteria to check your products against');
     },
     emptyStateDescription() {
-      return !this.requirementsCount[FilterState.all]
+      return !this.requirementsCount[filterState.all]
         ? __(
             `Requirements can be based on users, stakeholders, system, software,
             or anything else you find important to capture.`,
@@ -46,24 +46,28 @@ export default {
 </script>
 
 <template>
-  <div class="requirements-empty-state-container">
-    <gl-empty-state
-      :svg-path="emptyStatePath"
-      :title="emptyStateTitle"
-      :description="emptyStateDescription"
-    >
-      <template v-if="emptyStateDescription && canCreateRequirement" #actions>
-        <gl-button category="primary" variant="success" @click="$emit('click-new-requirement')">{{
-          __('New requirement')
-        }}</gl-button>
-        <gl-button
-          category="secondary"
-          variant="default"
-          @click="$emit('click-import-requirements')"
-        >
-          {{ __('Import requirements') }}
-        </gl-button>
-      </template>
-    </gl-empty-state>
-  </div>
+  <gl-empty-state
+    :svg-path="emptyStatePath"
+    :title="emptyStateTitle"
+    :description="emptyStateDescription"
+    data-testid="requirements-empty-state"
+  >
+    <template v-if="emptyStateDescription && canCreateRequirement" #actions>
+      <gl-button
+        class="gl-mx-2 gl-mb-3"
+        category="primary"
+        variant="confirm"
+        @click="$emit('click-new-requirement')"
+        >{{ __('New requirement') }}</gl-button
+      >
+      <gl-button
+        class="gl-mx-2 gl-mb-3"
+        category="secondary"
+        variant="default"
+        @click="$emit('click-import-requirements')"
+      >
+        {{ __('Import requirements') }}
+      </gl-button>
+    </template>
+  </gl-empty-state>
 </template>

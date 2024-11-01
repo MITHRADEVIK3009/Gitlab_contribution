@@ -5,18 +5,31 @@ module Gitlab
   module Git
     class Commit
       include Gitlab::EncodingHelper
-      prepend Gitlab::Git::RuggedImpl::Commit
       extend Gitlab::Git::WrapsGitalyErrors
       include Gitlab::Utils::StrongMemoize
 
       attr_accessor :raw_commit, :head
 
       MAX_COMMIT_MESSAGE_DISPLAY_SIZE = 10.megabytes
+
+      SHA1_LENGTH = 40
+      SHA256_LENGTH = 64
+
       MIN_SHA_LENGTH = 7
+      MAX_SHA_LENGTH = SHA256_LENGTH
+
+      RAW_SHA_PATTERN = "\\h{#{MIN_SHA_LENGTH},#{MAX_SHA_LENGTH}}".freeze
+      SHA_PATTERN = /#{RAW_SHA_PATTERN}/
+      # Match a full SHA. Note that because this expression is not anchored it will match any SHA that is at
+      # least SHA1_LENGTH long.
+      RAW_FULL_SHA_PATTERN = "\\h{#{SHA1_LENGTH}}(?:\\h{#{SHA256_LENGTH - SHA1_LENGTH}})?".freeze
+      FULL_SHA_PATTERN = /#{RAW_FULL_SHA_PATTERN}/
+
       SERIALIZE_KEYS = [
         :id, :message, :parent_ids,
         :authored_date, :author_name, :author_email,
-        :committed_date, :committer_name, :committer_email, :trailers
+        :committed_date, :committer_name, :committer_email,
+        :trailers, :extended_trailers, :referenced_by
       ].freeze
 
       attr_accessor(*SERIALIZE_KEYS)
@@ -92,7 +105,6 @@ module Gitlab
         #   Commit.last_for_path(repo, 'master', 'Gemfile')
         #
         def last_for_path(repo, ref, path = nil, literal_pathspec: false)
-          # rubocop: disable Rails/FindBy
           # This is not where..first from ActiveRecord
           where(
             repo: repo,
@@ -101,21 +113,37 @@ module Gitlab
             limit: 1,
             literal_pathspec: literal_pathspec
           ).first
-          # rubocop: enable Rails/FindBy
         end
 
         # Get commits between two revspecs
         # See also #repository.commits_between
         #
         # Ex.
-        #   Commit.between(repo, '29eda46b', 'master')
+        #   Commit.between(repo, '29eda46b', 'master') # all commits, ordered oldest to newest
+        #   Commit.between(repo, '29eda46b', 'master', limit: 100) # 100 newest commits, ordered oldest to newest
         #
-        def between(repo, base, head)
+        def between(repo, base, head, limit: nil)
+          # In either of these cases, we are guaranteed to return no commits, so
+          # shortcut the RPC call
+          return [] if Gitlab::Git.blank_ref?(base) || Gitlab::Git.blank_ref?(head)
+
           wrapped_gitaly_errors do
-            repo.gitaly_commit_client.between(base, head)
+            revisions = [head, "^#{base}"] # base..head
+            client = repo.gitaly_commit_client
+
+            # We must return the commits in chronological order but using both
+            # limit and reverse in the Gitaly RPC would return the oldest N,
+            # rather than newest N, commits, so reorder in Ruby with limit
+            if limit
+              client.list_commits(revisions, pagination_params: { limit: limit }).reverse!
+            else
+              client.list_commits(revisions, reverse: true)
+            end
           end
         end
 
+        # Prefer `list_all` since it deprecates this RPC and `FindCommits`.
+        #
         # Returns commits collection
         #
         # Ex.
@@ -137,6 +165,15 @@ module Gitlab
         def find_all(repo, options = {})
           wrapped_gitaly_errors do
             Gitlab::GitalyClient::CommitService.new(repo).find_all_commits(options)
+          end
+        end
+
+        # ListCommits lists all commits reachable via a set of references by doing a graph walk.
+        # This deprecates FindAllCommits and FindCommits (except Follow is not yet supported).
+        # Any unknown revisions will cause the RPC to fail.
+        def list_all(repo, options = {})
+          wrapped_gitaly_errors do
+            Gitlab::GitalyClient::CommitService.new(repo).list_commits(options[:revisions], options.except(:revisions))
           end
         end
 
@@ -209,6 +246,12 @@ module Gitlab
 
       def short_id(length = 10)
         id.to_s[0..length]
+      end
+
+      def tree_id
+        return unless raw_commit
+
+        raw_commit.tree_id
       end
 
       def safe_message
@@ -300,8 +343,16 @@ module Gitlab
       #
       def ref_names(repo)
         refs(repo).map do |ref|
-          ref.sub(%r{^refs/(heads|remotes|tags)/}, "")
+          strip_ref_prefix(ref)
         end
+      end
+
+      def first_ref_by_oid(repo)
+        ref = repo.refs_by_oid(oid: id, limit: 1).first
+
+        return unless ref
+
+        strip_ref_prefix(ref)
       end
 
       def message
@@ -390,7 +441,16 @@ module Gitlab
         @committer_name = commit.committer.name.dup
         @committer_email = commit.committer.email.dup
         @parent_ids = Array(commit.parent_ids)
-        @trailers = commit.trailers.to_h { |t| [t.key, t.value] }
+        @trailers = commit.trailers.to_h { |t| [t.key, encode!(t.value)] }
+        @extended_trailers = parse_commit_trailers(commit.trailers)
+        @referenced_by = Array(commit.referenced_by)
+      end
+
+      # Turn the commit trailers into a hash of key: [value, value] arrays
+      def parse_commit_trailers(trailers)
+        trailers.each_with_object({}) do |trailer, hash|
+          (hash[trailer.key] ||= []) << encode!(trailer.value)
+        end
       end
 
       # Gitaly provides a UNIX timestamp in author.date.seconds, and a timezone
@@ -440,7 +500,8 @@ module Gitlab
       end
 
       def fetch_body_from_gitaly
-        self.class.get_message(@repository, id)
+        # #to_s is required to ensure BatchLoader is not returned.
+        self.class.get_message(@repository, id).to_s
       end
 
       def self.valid?(commit_id)
@@ -451,8 +512,10 @@ module Gitlab
             commit_id.match?(/\s/)
         )
       end
+
+      def strip_ref_prefix(ref)
+        ref.sub(%r{^refs/(heads|remotes|tags)/}, "")
+      end
     end
   end
 end
-
-Gitlab::Git::Commit.singleton_class.prepend Gitlab::Git::RuggedImpl::Commit::ClassMethods

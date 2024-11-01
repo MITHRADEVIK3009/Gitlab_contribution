@@ -1,36 +1,88 @@
-import { FiltersInfo as FiltersInfoCE } from '~/boards/boards_util';
-import { getIdFromGraphQLId } from '~/graphql_shared/utils';
-// eslint-disable-next-line import/no-deprecated
-import { objectToQuery, urlParamsToObject } from '~/lib/utils/url_utility';
+import { sortBy } from 'lodash';
+import {
+  FiltersInfo as FiltersInfoCE,
+  formatIssueInput as formatIssueInputCe,
+} from '~/boards/boards_util';
+import { boardQuery } from '~/boards/constants';
+import {
+  TYPENAME_EPIC_BOARD,
+  TYPENAME_ITERATION,
+  TYPENAME_ITERATIONS_CADENCE,
+  TYPENAME_EPIC,
+  TYPENAME_MILESTONE,
+  TYPENAME_USER,
+} from '~/graphql_shared/constants';
+import { getIdFromGraphQLId, convertToGraphQLId } from '~/graphql_shared/utils';
+import { objectToQuery, queryToObject } from '~/lib/utils/url_utility';
 import {
   EPIC_LANE_BASE_HEIGHT,
   IterationFilterType,
   IterationIDs,
+  HealthStatusFilterType,
+  ListType,
   MilestoneFilterType,
   MilestoneIDs,
   WeightFilterType,
   WeightIDs,
   EpicFilterType,
 } from './constants';
+import epicBoardQuery from './graphql/epic_board.query.graphql';
+
+export {
+  formatBoardLists,
+  formatListIssues,
+  formatListsPageInfo,
+  formatIssue,
+  updateListPosition,
+  moveItemListHelper,
+  getMoveData,
+  filterVariables,
+  fullBoardId,
+  calculateNewPosition,
+} from '~/boards/boards_util';
 
 export function getMilestone({ milestone }) {
   return milestone || null;
 }
 
 export function fullEpicId(epicId) {
-  return `gid://gitlab/Epic/${epicId}`;
+  return convertToGraphQLId(TYPENAME_EPIC, epicId);
 }
 
 export function fullMilestoneId(milestoneId) {
-  return `gid://gitlab/Milestone/${milestoneId}`;
+  return convertToGraphQLId(TYPENAME_MILESTONE, milestoneId);
+}
+
+function fullIterationId(id) {
+  if (!id) {
+    return null;
+  }
+
+  if (id === IterationIDs.CURRENT) {
+    return 'CURRENT';
+  }
+
+  if (id === IterationIDs.UPCOMING) {
+    return 'UPCOMING';
+  }
+
+  return convertToGraphQLId(TYPENAME_ITERATION, id);
+}
+
+function fullIterationCadenceId(id) {
+  if (!id) {
+    return null;
+  }
+
+  return convertToGraphQLId(TYPENAME_ITERATIONS_CADENCE, getIdFromGraphQLId(id));
 }
 
 export function fullUserId(userId) {
-  return `gid://gitlab/User/${userId}`;
+  return convertToGraphQLId(TYPENAME_USER, userId);
 }
 
 export function fullEpicBoardId(epicBoardId) {
-  return `gid://gitlab/Boards::EpicBoard/${epicBoardId}`;
+  return convertToGraphQLId(TYPENAME_EPIC_BOARD, epicBoardId);
 }
 
 export function calculateSwimlanesBufferSize(listTopCoordinate) {
@@ -55,19 +107,15 @@ export function formatListEpics(listEpics) {
 
   const listData = listEpics.nodes.reduce((map, list) => {
     listItemsCount = list.epicsCount;
-    const sortedEpics = list.epics.edges.map((epicNode) => ({
-      ...epicNode.node,
-    }));
+    const sortedEpics = list.epics.nodes;
 
     return {
       ...map,
       [list.id]: sortedEpics.map((i) => {
-        const id = getIdFromGraphQLId(i.id);
+        const { id } = i;
 
         const listEpic = {
           ...i,
-          id,
-          fullId: i.id,
           labels: i.labels?.nodes || [],
           assignees: i.assignees?.nodes || [],
         };
@@ -92,10 +140,36 @@ export function formatEpicListsPageInfo(lists) {
   return listData;
 }
 
+export function formatEpicInput(epicInput, boardConfig) {
+  const { labelIds = [], ...restEpicInput } = epicInput;
+  return {
+    ...restEpicInput,
+    addLabelIds: [...labelIds, ...boardConfig.labelIds.map((id) => getIdFromGraphQLId(id))],
+  };
+}
+
+function iterationObj(iterationId) {
+  const isWildcard = Object.values(IterationIDs).includes(iterationId);
+  const key = isWildcard ? 'iterationWildcardId' : 'iterationId';
+
+  return {
+    [key]: fullIterationId(iterationId),
+  };
+}
+
+export function formatIssueInput(issueInput, boardConfig) {
+  const { iterationId, iterationCadenceId } = boardConfig;
+
+  return {
+    ...formatIssueInputCe(issueInput, boardConfig),
+    iterationCadenceId: fullIterationCadenceId(iterationCadenceId),
+    ...iterationObj(iterationId),
+  };
+}
+
 export function transformBoardConfig(boardConfig) {
   const updatedBoardConfig = {};
-  // eslint-disable-next-line import/no-deprecated
-  const passedFilterParams = urlParamsToObject(window.location.search);
+  const passedFilterParams = queryToObject(window.location.search, { gatherArrays: true });
   const updateScopeObject = (key, value = '') => {
     if (value === null || value === '') return;
     // Comparing with value string because weight can be a number
@@ -112,13 +186,17 @@ export function transformBoardConfig(boardConfig) {
     updateScopeObject('milestone_title', milestoneTitle);
   }
 
-  let { iterationTitle } = boardConfig;
-  if (boardConfig.iterationId === IterationIDs.NONE) {
-    iterationTitle = IterationFilterType.none;
-  }
-
-  if (iterationTitle) {
-    updateScopeObject('iteration_id', iterationTitle);
+  const { iterationId, iterationCadenceId } = boardConfig;
+  if (iterationId === IterationIDs.NONE) {
+    updateScopeObject('iteration_id', IterationFilterType.none);
+  } else if (iterationId === IterationIDs.ANY) {
+    updateScopeObject('iteration_id', IterationFilterType.any);
+    updateScopeObject('iteration_cadence_id', getIdFromGraphQLId(iterationCadenceId));
+  } else if (iterationId === IterationIDs.CURRENT) {
+    updateScopeObject('iteration_id', IterationFilterType.current);
+    updateScopeObject('iteration_cadence_id', getIdFromGraphQLId(iterationCadenceId));
+  } else if (iterationId) {
+    updateScopeObject('iteration_id', getIdFromGraphQLId(iterationId));
   }
 
   let { weight } = boardConfig;
@@ -135,7 +213,7 @@ export function transformBoardConfig(boardConfig) {
   let updatedFilterPath = objectToQuery(updatedBoardConfig);
   const filterPath = updatedFilterPath ? updatedFilterPath.split('&') : [];
 
-  boardConfig.labels.forEach((label) => {
+  boardConfig.labels?.forEach((label) => {
     const labelTitle = encodeURIComponent(label.title);
     const param = `label_name[]=${labelTitle}`;
 
@@ -162,25 +240,64 @@ export const FiltersInfo = {
   },
   iterationId: {
     negatedSupport: true,
-    remap: (k, v) =>
-      // iteration_id should be renamed to iterationWildcardId when CURRENT is the value
-      v === IterationFilterType.any ||
-      v === IterationFilterType.none ||
-      v === IterationFilterType.current
+    transform: (iterationId) => fullIterationId(iterationId),
+    remap: (k, v) => {
+      return v.endsWith(IterationFilterType.any) ||
+        v.endsWith(IterationFilterType.none) ||
+        v.endsWith(IterationFilterType.current)
         ? 'iterationWildcardId'
-        : k,
-  },
-  iterationTitle: {
-    negatedSupport: true,
+        : k;
+    },
   },
   iterationWildcardId: {
     negatedSupport: true,
-    transform: (val) => val.toUpperCase(),
+    transform: (val) => {
+      // Gets the wildcard value out of the gid.
+      const valList = val.split('/');
+      return valList[valList.length - 1].toUpperCase();
+    },
+  },
+  iterationCadenceId: {
+    negatedSupport: false,
+    transform: (iterationCadenceId) => fullIterationCadenceId(iterationCadenceId),
   },
   weight: {
     negatedSupport: true,
   },
+  // healthStatus is deprecated in favour of healthStatusFilter
+  healthStatus: {
+    negatedSupport: true,
+    remap: () => 'healthStatusFilter',
+    transform: (v) =>
+      v === HealthStatusFilterType.any || v === HealthStatusFilterType.none ? v.toUpperCase() : v,
+  },
+  healthStatusFilter: {
+    negatedSupport: true,
+    transform: (v) =>
+      v === HealthStatusFilterType.any || v === HealthStatusFilterType.none ? v.toUpperCase() : v,
+  },
 };
+
+export function getBoardQuery(boardType, isEpicBoard) {
+  if (isEpicBoard) {
+    return epicBoardQuery;
+  }
+  return boardQuery[boardType].query;
+}
+
+export function formatListIssuesForLanes(listIssues) {
+  return listIssues.reduce((map, list) => {
+    let sortedIssues = list.issues.nodes;
+    if (list.listType !== ListType.closed) {
+      sortedIssues = sortBy(sortedIssues, 'relativePosition');
+    }
+
+    return {
+      ...map,
+      [list.id]: sortedIssues,
+    };
+  }, {});
+}
 
 export default {
   getMilestone,

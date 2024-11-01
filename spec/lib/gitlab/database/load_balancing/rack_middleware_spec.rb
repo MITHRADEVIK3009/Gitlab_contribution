@@ -6,58 +6,17 @@ RSpec.describe Gitlab::Database::LoadBalancing::RackMiddleware, :redis do
   let(:app) { double(:app) }
   let(:middleware) { described_class.new(app) }
   let(:warden_user) { double(:warden, user: double(:user, id: 42)) }
-  let(:single_sticking_object) { Set.new([[:user, 42]]) }
+  let(:single_sticking_object) { Set.new([[ActiveRecord::Base.sticking, :user, 99]]) }
   let(:multiple_sticking_objects) do
     Set.new([
-      [:user, 42],
-      [:runner, '123456789'],
-      [:runner, '1234']
+      [ActiveRecord::Base.sticking, :user, 42],
+              [ActiveRecord::Base.sticking, :runner, '123456789'],
+              [ActiveRecord::Base.sticking, :runner, '1234']
     ])
   end
 
   after do
-    Gitlab::Database::LoadBalancing::Session.clear_session
-  end
-
-  describe '.stick_or_unstick' do
-    before do
-      allow(Gitlab::Database::LoadBalancing).to receive(:enable?)
-        .and_return(true)
-    end
-
-    it 'sticks or unsticks a single object and updates the Rack environment' do
-      expect(Gitlab::Database::LoadBalancing::Sticking)
-        .to receive(:unstick_or_continue_sticking)
-        .with(:user, 42)
-
-      env = {}
-
-      described_class.stick_or_unstick(env, :user, 42)
-
-      expect(env[described_class::STICK_OBJECT].to_a).to eq([[:user, 42]])
-    end
-
-    it 'sticks or unsticks multiple objects and updates the Rack environment' do
-      expect(Gitlab::Database::LoadBalancing::Sticking)
-        .to receive(:unstick_or_continue_sticking)
-        .with(:user, 42)
-        .ordered
-
-      expect(Gitlab::Database::LoadBalancing::Sticking)
-        .to receive(:unstick_or_continue_sticking)
-        .with(:runner, '123456789')
-        .ordered
-
-      env = {}
-
-      described_class.stick_or_unstick(env, :user, 42)
-      described_class.stick_or_unstick(env, :runner, '123456789')
-
-      expect(env[described_class::STICK_OBJECT].to_a).to eq([
-        [:user, 42],
-        [:runner, '123456789']
-      ])
-    end
+    Gitlab::Database::LoadBalancing::SessionMap.clear_session
   end
 
   describe '#call' do
@@ -66,10 +25,12 @@ RSpec.describe Gitlab::Database::LoadBalancing::RackMiddleware, :redis do
 
       expect(middleware).to receive(:clear).twice
 
-      expect(middleware).to receive(:unstick_or_continue_sticking).with(env)
+      expect(middleware).to receive(:find_caught_up_replica).with(env)
       expect(middleware).to receive(:stick_if_necessary).with(env)
 
       expect(app).to receive(:call).with(env).and_return(10)
+
+      allow(ActiveSupport::Notifications).to receive(:instrument).and_call_original
 
       expect(ActiveSupport::Notifications)
         .to receive(:instrument)
@@ -80,150 +41,174 @@ RSpec.describe Gitlab::Database::LoadBalancing::RackMiddleware, :redis do
     end
   end
 
-  describe '#unstick_or_continue_sticking' do
+  describe '#find_caught_up_replica' do
     it 'does not stick if no namespace and identifier could be found' do
-      expect(Gitlab::Database::LoadBalancing::Sticking)
-        .not_to receive(:unstick_or_continue_sticking)
+      expect(ApplicationRecord.sticking)
+        .not_to receive(:find_caught_up_replica)
 
-      middleware.unstick_or_continue_sticking({})
+      middleware.find_caught_up_replica({})
     end
 
     it 'sticks to the primary if a warden user is found' do
       env = { 'warden' => warden_user }
 
-      expect(Gitlab::Database::LoadBalancing::Sticking)
-        .to receive(:unstick_or_continue_sticking)
-        .with(:user, 42)
+      Gitlab::Database::LoadBalancing.base_models.each do |model|
+        expect(model.sticking)
+          .to receive(:find_caught_up_replica)
+          .with(:user, 42)
+      end
 
-      middleware.unstick_or_continue_sticking(env)
+      middleware.find_caught_up_replica(env)
     end
 
     it 'sticks to the primary if a sticking namespace and identifier is found' do
       env = { described_class::STICK_OBJECT => single_sticking_object }
 
-      expect(Gitlab::Database::LoadBalancing::Sticking)
-        .to receive(:unstick_or_continue_sticking)
-        .with(:user, 42)
+      expect(ApplicationRecord.sticking)
+        .to receive(:find_caught_up_replica)
+        .with(:user, 99)
 
-      middleware.unstick_or_continue_sticking(env)
+      middleware.find_caught_up_replica(env)
     end
 
     it 'sticks to the primary if multiple sticking namespaces and identifiers were found' do
       env = { described_class::STICK_OBJECT => multiple_sticking_objects }
 
-      expect(Gitlab::Database::LoadBalancing::Sticking)
-        .to receive(:unstick_or_continue_sticking)
+      expect(ApplicationRecord.sticking)
+        .to receive(:find_caught_up_replica)
         .with(:user, 42)
         .ordered
 
-      expect(Gitlab::Database::LoadBalancing::Sticking)
-        .to receive(:unstick_or_continue_sticking)
+      expect(ApplicationRecord.sticking)
+        .to receive(:find_caught_up_replica)
         .with(:runner, '123456789')
         .ordered
 
-      expect(Gitlab::Database::LoadBalancing::Sticking)
-        .to receive(:unstick_or_continue_sticking)
+      expect(ApplicationRecord.sticking)
+        .to receive(:find_caught_up_replica)
         .with(:runner, '1234')
         .ordered
 
-      middleware.unstick_or_continue_sticking(env)
+      middleware.find_caught_up_replica(env)
     end
   end
 
   describe '#stick_if_necessary' do
-    it 'does not stick to the primary if not necessary' do
-      expect(Gitlab::Database::LoadBalancing::Sticking)
-        .not_to receive(:stick_if_necessary)
+    let(:env) { { 'warden' => warden, described_class::STICK_OBJECT => stick_object }.compact }
+    let(:stick_object) { nil }
+    let(:write_performed) { true }
+    let(:warden) { warden_user }
 
-      middleware.stick_if_necessary({})
+    before do
+      Gitlab::Database::LoadBalancing.base_models.each do |model|
+        allow(::Gitlab::Database::LoadBalancing::SessionMap.current(model.load_balancer))
+          .to receive(:performed_write?)
+          .and_return(write_performed)
+      end
     end
 
-    it 'sticks to the primary if a warden user is found' do
-      env = { 'warden' => warden_user }
+    subject { middleware.stick_if_necessary(env) }
 
-      expect(Gitlab::Database::LoadBalancing::Sticking)
-        .to receive(:stick_if_necessary)
-        .with(:user, 42)
+    it 'sticks to the primary for the user' do
+      Gitlab::Database::LoadBalancing.base_models.each do |model|
+        expect(model.sticking)
+          .to receive(:stick)
+          .with(:user, 42)
+      end
 
-      middleware.stick_if_necessary(env)
+      subject
     end
 
-    it 'sticks to the primary if a a single sticking object is found' do
-      env = { described_class::STICK_OBJECT => single_sticking_object }
+    context 'when no write was performed' do
+      let(:write_performed) { false }
 
-      expect(Gitlab::Database::LoadBalancing::Sticking)
-        .to receive(:stick_if_necessary)
-        .with(:user, 42)
+      it 'does not stick to the primary' do
+        expect(ApplicationRecord.sticking)
+          .not_to receive(:stick)
 
-      middleware.stick_if_necessary(env)
+        subject
+      end
     end
 
-    it 'sticks to the primary if multiple sticking namespaces and identifiers were found' do
-      env = { described_class::STICK_OBJECT => multiple_sticking_objects }
+    context 'when there is no user in the env' do
+      let(:warden) { nil }
 
-      expect(Gitlab::Database::LoadBalancing::Sticking)
-        .to receive(:stick_if_necessary)
-        .with(:user, 42)
-        .ordered
+      context 'when there is an explicit single sticking object in the env' do
+        let(:stick_object) { single_sticking_object }
 
-      expect(Gitlab::Database::LoadBalancing::Sticking)
-        .to receive(:stick_if_necessary)
-        .with(:runner, '123456789')
-        .ordered
+        it 'sticks to the single sticking object' do
+          expect(ApplicationRecord.sticking)
+            .to receive(:stick)
+            .with(:user, 99)
 
-      expect(Gitlab::Database::LoadBalancing::Sticking)
-        .to receive(:stick_if_necessary)
-        .with(:runner, '1234')
-        .ordered
+          subject
+        end
+      end
 
-      middleware.stick_if_necessary(env)
+      context 'when there is multiple explicit sticking objects' do
+        let(:stick_object) { multiple_sticking_objects }
+
+        it 'sticks to the sticking objects' do
+          expect(ApplicationRecord.sticking)
+            .to receive(:stick)
+            .with(:user, 42)
+            .ordered
+
+          expect(ApplicationRecord.sticking)
+            .to receive(:stick)
+            .with(:runner, '123456789')
+            .ordered
+
+          expect(ApplicationRecord.sticking)
+            .to receive(:stick)
+            .with(:runner, '1234')
+            .ordered
+
+          subject
+        end
+      end
+
+      context 'when there no explicit sticking objects' do
+        it 'does not stick to the primary' do
+          expect(ApplicationRecord.sticking)
+            .not_to receive(:stick)
+
+          subject
+        end
+      end
     end
   end
 
   describe '#clear' do
     it 'clears the currently used host and session' do
-      lb = double(:lb)
-      session = double(:session)
+      session = spy(:session)
 
-      allow(middleware).to receive(:load_balancer).and_return(lb)
+      stub_const('Gitlab::Database::LoadBalancing::SessionMap', session)
 
-      expect(lb).to receive(:release_host)
-
-      stub_const('Gitlab::Database::LoadBalancing::RackMiddleware::Session',
-                 session)
-
-      expect(session).to receive(:clear_session)
+      expect(Gitlab::Database::LoadBalancing).to receive(:release_hosts)
 
       middleware.clear
+
+      expect(session).to have_received(:clear_session)
     end
   end
 
-  describe '.load_balancer' do
-    it 'returns a the load balancer' do
-      proxy = double(:proxy)
-
-      expect(Gitlab::Database::LoadBalancing).to receive(:proxy)
-        .and_return(proxy)
-
-      expect(proxy).to receive(:load_balancer)
-
-      middleware.load_balancer
-    end
-  end
-
-  describe '#sticking_namespaces_and_ids' do
+  describe '#sticking_namespaces' do
     context 'using a Warden request' do
       it 'returns the warden user if present' do
         env = { 'warden' => warden_user }
+        ids = Gitlab::Database::LoadBalancing.base_models.map do |model|
+          [model.sticking, :user, 42]
+        end
 
-        expect(middleware.sticking_namespaces_and_ids(env)).to eq([[:user, 42]])
+        expect(middleware.sticking_namespaces(env)).to eq(ids)
       end
 
       it 'returns an empty Array if no user was present' do
         warden = double(:warden, user: nil)
         env = { 'warden' => warden }
 
-        expect(middleware.sticking_namespaces_and_ids(env)).to eq([])
+        expect(middleware.sticking_namespaces(env)).to eq([])
       end
     end
 
@@ -231,17 +216,18 @@ RSpec.describe Gitlab::Database::LoadBalancing::RackMiddleware, :redis do
       it 'returns the sticking object' do
         env = { described_class::STICK_OBJECT => multiple_sticking_objects }
 
-        expect(middleware.sticking_namespaces_and_ids(env)).to eq([
-          [:user, 42],
-          [:runner, '123456789'],
-          [:runner, '1234']
-        ])
+        expect(middleware.sticking_namespaces(env)).to eq(
+          [
+            [ActiveRecord::Base.sticking, :user, 42],
+            [ActiveRecord::Base.sticking, :runner, '123456789'],
+            [ActiveRecord::Base.sticking, :runner, '1234']
+          ])
       end
     end
 
     context 'using a regular request' do
       it 'returns an empty Array' do
-        expect(middleware.sticking_namespaces_and_ids({})).to eq([])
+        expect(middleware.sticking_namespaces({})).to eq([])
       end
     end
   end

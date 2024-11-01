@@ -1,147 +1,38 @@
 ---
 stage: Verify
-group: Pipeline Execution
-info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/engineering/ux/technical-writing/#assignments
+group: Pipeline Authoring
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# CI Lint API **(FREE)**
+# CI Lint API
 
-## Validate the CI YAML configuration
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** GitLab.com, Self-managed, GitLab Dedicated
 
-Checks if CI/CD YAML configuration is valid. This endpoint validates basic CI/CD
-configuration syntax. It doesn't have any namespace specific context.
+## Validate sample CI/CD configuration
 
-Access to this endpoint does not require authentication when the instance
-[allows new sign ups](../user/admin_area/settings/sign_up_restrictions.md#disable-new-sign-ups)
-and:
+Checks if a sample CI/CD YAML configuration is valid. This endpoint validates the
+CI/CD configuration in the context of the project, including:
 
-- Does not have an [allowlist or denylist](../user/admin_area/settings/sign_up_restrictions.md#allow-or-deny-sign-ups-using-specific-email-domains).
-- Does not [require administrator approval for new sign ups](../user/admin_area/settings/sign_up_restrictions.md#require-administrator-approval-for-new-sign-ups).
-- Does not have additional [sign up
-  restrictions](../user/admin_area/settings/sign_up_restrictions.html#sign-up-restrictions).
-
-Otherwise, authentication is required.
-
-```plaintext
-POST /ci/lint
-```
-
-| Attribute  | Type    | Required | Description |
-| ---------- | ------- | -------- | -------- |
-| `content`              | string     | yes      | The CI/CD configuration content. |
-| `include_merged_yaml`  | boolean    | no       | If the [expanded CI/CD configuration](#yaml-expansion) should be included in the response. |
-
-```shell
-curl --header "Content-Type: application/json" --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/ci/lint" --data '{"content": "{ \"image\": \"ruby:2.6\", \"services\": [\"postgres\"], \"before_script\": [\"bundle install\", \"bundle exec rake db:create\"], \"variables\": {\"DB_NAME\": \"postgres\"}, \"types\": [\"test\", \"deploy\", \"notify\"], \"rspec\": { \"script\": \"rake spec\", \"tags\": [\"ruby\", \"postgres\"], \"only\": [\"branches\"]}}"}'
-```
-
-Be sure to paste the exact contents of your GitLab CI/CD YAML configuration because YAML
-is very sensitive about indentation and spacing.
-
-Example responses:
-
-- Valid content:
-
-  ```json
-  {
-    "status": "valid",
-    "errors": [],
-    "warnings": []
-  }
-  ```
-
-- Valid content with warnings:
-
-  ```json
-  {
-    "status": "valid",
-    "errors": [],
-    "warnings": ["jobs:job may allow multiple pipelines to run for a single action due to
-    `rules:when` clause with no `workflow:rules` - read more:
-    https://docs.gitlab.com/ee/ci/troubleshooting.html#pipeline-warnings"]
-  }
-  ```
-
-- Invalid content:
-
-  ```json
-  {
-    "status": "invalid",
-    "errors": [
-      "variables config should be a hash of key value pairs"
-    ],
-    "warnings": []
-  }
-  ```
-
-- Without the content attribute:
-
-  ```json
-  {
-    "error": "content is missing"
-  }
-  ```
-
-### YAML expansion
-
-> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/29568) in GitLab 13.5.
-
-The CI lint returns an expanded version of the configuration. The expansion does not
-work for CI configuration added with [`include: local`](../ci/yaml/index.md#includelocal),
-or with [`extends:`](../ci/yaml/index.md#extends).
-
-Example contents of a `.gitlab-ci.yml` passed to the CI Lint API with
-`include_merged_yaml` set as true:
-
-```yaml
-include:
-  remote: 'https://example.com/remote.yaml'
-
-test:
-  stage: test
-  script:
-    - echo 1
-```
-
-Example contents of `https://example.com/remote.yaml`:
-
-```yaml
-another_test:
-  stage: test
-  script:
-    - echo 2
-```
-
-Example response:
-
-```json
-{
-  "status": "valid",
-  "errors": [],
-  "merged_yaml": "---\n:another_test:\n  :stage: test\n  :script: echo 2\n:test:\n  :stage: test\n  :script: echo 1\n"
-}
-```
-
-## Validate a CI YAML configuration with a namespace
-
-> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/231352) in GitLab 13.6.
-
-Checks if CI/CD YAML configuration is valid. This endpoint has namespace
-specific context.
+- Using the project's CI/CD variables.
+- Searching the project's files for `include:local` entries.
 
 ```plaintext
 POST /projects/:id/ci/lint
 ```
 
-| Attribute  | Type    | Required | Description |
-| ---------- | ------- | -------- | -------- |
-| `content`  | string  | yes      | The CI/CD configuration content. |
-| `dry_run`  | boolean | no       | Run [pipeline creation simulation](../ci/lint.md#pipeline-simulation), or only do static check. This is false by default. |
+| Attribute      | Type    | Required | Description |
+|----------------|---------|----------|-------------|
+| `content`      | string  | Yes      | The CI/CD configuration content. |
+| `dry_run`      | boolean | No       | Run [pipeline creation simulation](../ci/yaml/lint.md#simulate-a-pipeline), or only do static check. Default: `false`. |
+| `include_jobs` | boolean | No       | If the list of jobs that would exist in a static check or pipeline simulation should be included in the response. Default: `false`. |
+| `ref`          | string  | No       | When `dry_run` is `true`, sets the branch or tag context to use to validate the CI/CD YAML configuration. Defaults to the project's default branch when not set. |
 
 Example request:
 
 ```shell
-curl --header "Content-Type: application/json" "https://gitlab.example.com/api/v4/projects/:id/ci/lint" --data '{"content": "{ \"image\": \"ruby:2.6\", \"services\": [\"postgres\"], \"before_script\": [\"bundle install\", \"bundle exec rake db:create\"], \"variables\": {\"DB_NAME\": \"postgres\"}, \"types\": [\"test\", \"deploy\", \"notify\"], \"rspec\": { \"script\": \"rake spec\", \"tags\": [\"ruby\", \"postgres\"], \"only\": [\"branches\"]}}"}'
+curl --header "Content-Type: application/json" "https://gitlab.example.com/api/v4/projects/:id/ci/lint" --data '{"content": "{ \"image\": \"ruby:2.6\", \"services\": [\"postgres\"], \"before_script\": [\"bundle install\", \"bundle exec rake db:create\"], \"variables\": {\"DB_NAME\": \"postgres\"}, \"stages\": [\"test\", \"deploy\", \"notify\"], \"rspec\": { \"script\": \"rake spec\", \"tags\": [\"ruby\", \"postgres\"], \"only\": [\"branches\"]}}"}'
 ```
 
 Example responses:
@@ -151,7 +42,7 @@ Example responses:
   ```json
   {
     "valid": true,
-    "merged_yaml": "---\n:test_job:\n  :script: echo 1\n",
+    "merged_yaml": "---\ntest_job:\n  script: echo 1\n",
     "errors": [],
     "warnings": []
   }
@@ -162,7 +53,7 @@ Example responses:
   ```json
   {
     "valid": false,
-    "merged_yaml": "---\n:test_job:\n  :script: echo 1\n",
+    "merged_yaml": "---\ntest_job:\n  script: echo 1\n",
     "errors": [
       "jobs config should contain at least one visible job"
     ],
@@ -170,21 +61,30 @@ Example responses:
   }
   ```
 
-## Validate a project's CI configuration
+## Validate a project's CI/CD configuration
 
-> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/231352) in GitLab 13.5.
+> - `sha` attribute [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/369212) in GitLab 16.5.
+> - `sha` and `ref` [renamed](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/143098) to `content_ref` and `dry_run_ref` in GitLab 16.10.
 
-Checks if a project's latest (`HEAD` of the project's default branch)
-`.gitlab-ci.yml` configuration is valid. This endpoint uses all namespace
-specific data available, including variables, local includes, and so on.
+Checks if a project's `.gitlab-ci.yml` configuration in a given ref (the
+`content_ref` parameter, by default `HEAD` of the project's default branch) is valid.
+This endpoint validates the CI/CD configuration, including:
+
+- Using the project's CI/CD variables.
+- Searching the project's files for `include:local` entries.
 
 ```plaintext
 GET /projects/:id/ci/lint
 ```
 
-| Attribute  | Type    | Required | Description |
-| ---------- | ------- | -------- | -------- |
-| `dry_run`  | boolean | no       | Run pipeline creation simulation, or only do static check. |
+| Attribute      | Type    | Required | Description |
+|----------------|---------|----------|-------------|
+| `content_ref`  | string  | No       | The CI/CD configuration content is taken from this commit SHA, branch or tag. Defaults to the SHA of the head of the project's default branch when not set. |
+| `dry_run_ref`  | string  | No       | When `dry_run` is `true`, sets the branch or tag context to use to validate the CI/CD YAML configuration. Defaults to the project's default branch when not set. |
+| `dry_run`      | boolean | No       | Run pipeline creation simulation, or only do static check. |
+| `include_jobs` | boolean | No       | If the list of jobs that would exist in a static check or pipeline simulation should be included in the response. Default: `false`. |
+| `ref`          | string  | No       | (Deprecated) When `dry_run` is `true`, sets the branch or tag context to use to validate the CI/CD YAML configuration. Defaults to the project's default branch when not set. Use `dry_run_ref` instead. |
+| `sha`          | string  | No       | (Deprecated) The CI/CD configuration content is taken from this commit SHA, branch or tag. Defaults to the SHA of the head of the project's default branch when not set. Use `content_ref` instead. |
 
 Example request:
 
@@ -199,7 +99,7 @@ Example responses:
 ```json
 {
   "valid": true,
-  "merged_yaml": "---\n:test_job:\n  :script: echo 1\n",
+  "merged_yaml": "---\ntest_job:\n  script: echo 1\n",
   "errors": [],
   "warnings": []
 }
@@ -210,7 +110,7 @@ Example responses:
 ```json
 {
   "valid": false,
-  "merged_yaml": "---\n:test_job:\n  :script: echo 1\n",
+  "merged_yaml": "---\ntest_job:\n  script: echo 1\n",
   "errors": [
     "jobs config should contain at least one visible job"
   ],
@@ -231,7 +131,7 @@ a JSON payload, you can use `jq`. For example, create a file named `example-gitl
 ```yaml
 .api_test:
   rules:
-    - if: '$CI_PIPELINE_SOURCE=="merge_request_event"'
+    - if: $CI_PIPELINE_SOURCE=="merge_request_event"
       changes:
         - src/api/*
 deploy:
@@ -255,7 +155,7 @@ GitLab API using `curl` and `jq` in a one-line command:
 
 ```shell
 jq --null-input --arg yaml "$(<example-gitlab-ci.yml)" '.content=$yaml' \
-| curl "https://gitlab.com/api/v4/ci/lint?include_merged_yaml=true" \
+| curl "https://gitlab.com/api/v4/projects/:id/ci/lint?include_merged_yaml=true" \
 --header 'Content-Type: application/json' \
 --data @-
 ```
@@ -272,24 +172,24 @@ jq --raw-output '.merged_yaml | fromjson' <your_input_here>
 Example input:
 
 ```json
-{"status":"valid","errors":[],"merged_yaml":"---\n:.api_test:\n  :rules:\n  - :if: $CI_PIPELINE_SOURCE==\"merge_request_event\"\n    :changes:\n    - src/api/*\n:deploy:\n  :rules:\n  - :when: manual\n    :allow_failure: true\n  :extends:\n  - \".api_test\"\n  :script:\n  - echo \"hello world\"\n"}
+{"status":"valid","errors":[],"merged_yaml":"---\n.api_test:\n  rules:\n  - if: $CI_PIPELINE_SOURCE==\"merge_request_event\"\n    changes:\n    - src/api/*\ndeploy:\n  rules:\n  - when: manual\n    allow_failure: true\n  extends:\n  - \".api_test\"\n  script:\n  - echo \"hello world\"\n"}
 ```
 
 Becomes:
 
 ```yaml
-:.api_test:
-  :rules:
-  - :if: $CI_PIPELINE_SOURCE=="merge_request_event"
-    :changes:
+.api_test:
+  rules:
+  - if: $CI_PIPELINE_SOURCE=="merge_request_event"
+    changes:
     - src/api/*
-:deploy:
-  :rules:
-  - :when: manual
-    :allow_failure: true
-  :extends:
+deploy:
+  rules:
+  - when: manual
+    allow_failure: true
+  extends:
   - ".api_test"
-  :script:
+  script:
   - echo "hello world"
 ```
 
@@ -302,7 +202,7 @@ With a one-line command, you can:
 
 ```shell
 jq --null-input --arg yaml "$(<example-gitlab-ci.yml)" '.content=$yaml' \
-| curl "https://gitlab.com/api/v4/ci/lint?include_merged_yaml=true" \
+| curl "https://gitlab.com/api/v4/projects/:id/ci/lint?include_merged_yaml=true" \
 --header 'Content-Type: application/json' --data @- \
 | jq --raw-output '.merged_yaml | fromjson'
 ```

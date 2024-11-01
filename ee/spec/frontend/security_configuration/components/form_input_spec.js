@@ -1,6 +1,7 @@
 import { GlFormInput, GlLink } from '@gitlab/ui';
 import { mount } from '@vue/test-utils';
-import { SCHEMA_TO_PROP_SIZE_MAP } from 'ee/security_configuration/components/constants';
+import { nextTick } from 'vue';
+import { SCHEMA_TO_PROP_SIZE_MAP } from 'ee/security_configuration/constants';
 import FormInput from 'ee/security_configuration/components/form_input.vue';
 
 describe('FormInput component', () => {
@@ -25,13 +26,8 @@ describe('FormInput component', () => {
 
   const findInput = () => wrapper.find('input[type="text"]');
   const findLabel = () => wrapper.find('label');
-  const findInputComponent = () => wrapper.find(GlFormInput);
-  const findRestoreDefaultLink = () => wrapper.find(GlLink);
-
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
+  const findInputComponent = () => wrapper.findComponent(GlFormInput);
+  const findRestoreDefaultLink = () => wrapper.findComponent(GlLink);
 
   describe('label', () => {
     beforeEach(() => {
@@ -114,9 +110,9 @@ describe('FormInput component', () => {
       });
 
       describe('disabling the input', () => {
-        beforeEach(() => {
+        beforeEach(async () => {
           wrapper.setProps({ disabled: true });
-          return wrapper.vm.$nextTick();
+          await nextTick();
         });
 
         it('does not display the custom value message', () => {
@@ -128,7 +124,7 @@ describe('FormInput component', () => {
 
   describe('size prop', () => {
     it.each(Object.entries(SCHEMA_TO_PROP_SIZE_MAP))(
-      'maps the %p size prop to %p',
+      'maps the %p width prop to %p',
       (size, mappedSize) => {
         createComponent({
           props: {
@@ -137,7 +133,7 @@ describe('FormInput component', () => {
           },
         });
 
-        expect(findInputComponent().props('size')).toBe(mappedSize);
+        expect(findInputComponent().props('width')).toBe(mappedSize);
       },
     );
   });

@@ -5,24 +5,18 @@ module Ci
     include Gitlab::OptimisticLocking
 
     def execute(pipeline)
-      unless can?(current_user, :update_pipeline, pipeline)
-        raise Gitlab::Access::AccessDeniedError
-      end
-
-      needs = Set.new
+      access_response = check_access(pipeline)
+      return access_response if access_response.error?
 
       pipeline.ensure_scheduling_type!
 
       builds_relation(pipeline).find_each do |build|
         next unless can_be_retried?(build)
 
-        Ci::RetryBuildService.new(project, current_user)
-          .reprocess!(build)
-
-        needs += build.needs.map(&:name)
+        Ci::RetryJobService.new(project, current_user).clone!(build)
       end
 
-      pipeline.builds.latest.skipped.find_each do |skipped|
+      pipeline.processables.latest.skipped.find_each do |skipped|
         retry_optimistic_lock(skipped, name: 'ci_retry_pipeline') { |build| build.process(current_user) }
       end
 
@@ -32,9 +26,19 @@ module Ci
         .new(project: project, current_user: current_user)
         .close_all(pipeline)
 
-      Ci::ProcessPipelineService
-        .new(pipeline)
-        .execute
+      start_pipeline(pipeline)
+
+      ServiceResponse.success
+    rescue Gitlab::Access::AccessDeniedError => e
+      ServiceResponse.error(message: e.message, http_status: :forbidden)
+    end
+
+    def check_access(pipeline)
+      if can?(current_user, :update_pipeline, pipeline)
+        ServiceResponse.success
+      else
+        ServiceResponse.error(message: '403 Forbidden', http_status: :forbidden)
+      end
     end
 
     private
@@ -45,6 +49,10 @@ module Ci
 
     def can_be_retried?(build)
       can?(current_user, :update_build, build)
+    end
+
+    def start_pipeline(pipeline)
+      Ci::PipelineCreation::StartPipelineService.new(pipeline).execute
     end
   end
 end

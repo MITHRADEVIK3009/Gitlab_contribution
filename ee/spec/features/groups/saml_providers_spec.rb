@@ -2,27 +2,26 @@
 
 require 'spec_helper'
 
-RSpec.describe 'SAML provider settings' do
+RSpec.describe 'SAML provider settings', feature_category: :system_access do
   let_it_be_with_refind(:user) { create(:user) }
-  let_it_be_with_refind(:group) { create(:group) }
+  let_it_be_with_refind(:group) { create(:group, owners: user) }
 
   let(:callback_path) { "/groups/#{group.path}/-/saml/callback" }
-
-  before_all do
-    group.add_owner(user)
-  end
 
   before do
     stub_default_url_options(protocol: "https")
     stub_saml_config
   end
 
+  # This emulate a successful response from the SAML provider
   around do |example|
     with_omniauth_full_host { example.run }
   end
 
   def submit
-    click_button('Save changes')
+    page.within('.saml_provider') do
+      click_button('Save changes')
+    end
   end
 
   def test_sso
@@ -71,7 +70,7 @@ RSpec.describe 'SAML provider settings' do
 
         uncheck 'Enforce SSO-only authentication for web activity for this group'
 
-        expect(page).to have_content 'Warning - Enabling SSO enforcement can reduce security risks.'
+        expect(page).to have_content 'Warning - Enable SSO enforcement to reduce security risks.'
       end
     end
 
@@ -81,7 +80,7 @@ RSpec.describe 'SAML provider settings' do
       fill_in 'Identity provider single sign-on URL', with: 'https://localhost:9999/adfs/ls'
       fill_in 'Certificate fingerprint', with: 'aa:bb:cc:dd:ee:ff:11:22:33:44:55:66:77:88:99:0a:1b:2c:3d:00'
 
-      expect { submit }.to change(SamlProvider, :count).by(1)
+      expect { submit }.to change { SamlProvider.count }.by(1)
     end
 
     it 'shows errors if fields missing' do
@@ -89,7 +88,7 @@ RSpec.describe 'SAML provider settings' do
 
       submit
 
-      expect(find('#error_explanation')).to have_text("Certificate fingerprint can't be blank")
+      expect(find('.gl-alert-danger')).to have_text("Certificate fingerprint can't be blank")
     end
 
     context 'with existing SAML provider' do
@@ -112,48 +111,25 @@ RSpec.describe 'SAML provider settings' do
         expect(login_url).to end_with "?token=#{group.reload.saml_discovery_token}"
       end
 
+      it 'updates disable_password_authentication_for_enterprise_users setting', :js do
+        visit group_saml_providers_path(group)
+
+        check 'Disable password authentication for enterprise users'
+
+        expect { submit }.to change { saml_provider.reload.disable_password_authentication_for_enterprise_users }.to(true)
+      end
+
       it 'updates the enforced sso setting', :js do
         visit group_saml_providers_path(group)
 
         uncheck 'Enforce SSO-only authentication for web activity for this group'
 
         expect { submit }.to change { saml_provider.reload.enforced_sso }.to(false)
-        expect(page).to have_content 'Warning - Enabling SSO enforcement can reduce security risks.'
+        expect(page).to have_content 'Warning - Enable SSO enforcement to reduce security risks.'
       end
 
-      context 'enforced_group_managed_accounts enabled', :js do
-        before do
-          create(:group_saml_identity, saml_provider: saml_provider, user: user)
-          stub_feature_flags(group_managed_accounts: true)
-        end
-
-        it 'updates the enforced_group_managed_accounts flag' do
-          visit group_saml_providers_path(group)
-
-          check 'Enforce users to have dedicated group-managed accounts for this group'
-
-          expect { submit }.to change { saml_provider.reload.enforced_group_managed_accounts }.to(true)
-        end
-
-        it 'updates the prohibited_outer_forks flag' do
-          visit group_saml_providers_path(group)
-
-          check 'Enforce users to have dedicated group-managed accounts for this group'
-          check 'Prohibit outer forks for this group'
-
-          expect { submit }.to change { saml_provider.reload.prohibited_outer_forks }.to(true)
-        end
-      end
-
-      context 'enforced_group_managed_accounts disabled' do
-        it 'does not render toggles' do
-          stub_feature_flags(group_managed_accounts: false)
-
-          visit group_saml_providers_path(group)
-
-          expect(page).not_to have_field('Enforce users to have dedicated group-managed accounts for this group')
-          expect(page).not_to have_field('Prohibit outer forks for this group')
-        end
+      it_behaves_like 'Microsoft Azure integration form' do
+        let(:path) { group_saml_providers_path(group) }
       end
     end
 
@@ -221,13 +197,12 @@ RSpec.describe 'SAML provider settings' do
     context 'with existing SAML provider' do
       let!(:saml_provider) { create(:saml_provider, group: group) }
 
-      context 'when not signed in' do
+      context 'when not signed in', :js do
         it "shows the sso page so user can sign in" do
           visit sso_group_saml_providers_path(group)
 
-          expect(page).to have_content('SAML SSO')
-          expect(page).to have_content("Sign in to \"#{group.full_name}\"")
-          expect(page).to have_content('Sign in with Single Sign-On')
+          expect(page).to have_content('SAML single sign-on')
+          expect(page).to have_content("Sign in to #{group.full_name}")
         end
       end
 
@@ -240,7 +215,6 @@ RSpec.describe 'SAML provider settings' do
           visit sso_group_saml_providers_path(group)
 
           expect(page).to have_content(/Allow .* to sign you in/)
-          expect(page).to have_content(saml_provider.sso_url)
           expect(page).to have_content('Authorize')
         end
 
@@ -251,7 +225,7 @@ RSpec.describe 'SAML provider settings' do
 
           click_link 'Authorize'
 
-          expect(page).to have_content(/SAML for .* was added to your connected accounts/)
+          expect(page).to have_content("Your organization's SSO has been connected to your GitLab account")
           expect(user.identities.last.extern_uid).to eq external_uid
         end
 
@@ -264,15 +238,14 @@ RSpec.describe 'SAML provider settings' do
           it 'sign in button redirects to auth flow' do
             visit sso_group_saml_providers_path(group)
 
-            click_link 'Sign in with Single Sign-On'
+            click_link 'Sign in with single sign-on'
 
-            expect(current_path).to eq group_path(group)
-            expect(page).to have_content('Already signed in')
+            expect(page).to have_current_path group_path(group), ignore_query: true
           end
         end
       end
 
-      context 'when user has access locked' do
+      context 'when user has access locked', :js do
         before do
           user.lock_access!
           identity = create(:group_saml_identity, saml_provider: saml_provider, user: user)
@@ -282,7 +255,7 @@ RSpec.describe 'SAML provider settings' do
         it 'warns user that their account is locked' do
           visit sso_group_saml_providers_path(group)
 
-          click_link 'Sign in with Single Sign-On'
+          click_link 'Sign in'
 
           expect(page).to have_content('Your account is locked.')
         end
@@ -295,10 +268,10 @@ RSpec.describe 'SAML provider settings' do
           it 'warns user their account is locked' do
             visit sso_group_saml_providers_path(group)
 
-            click_link 'Sign in with Single Sign-On'
+            click_link 'Sign in'
 
             expect(page).to have_content('Your account is locked.')
-            expect(current_path).to eq sso_group_saml_providers_path(group)
+            expect(page).to have_current_path sso_group_saml_providers_path(group), ignore_query: true
           end
         end
       end
@@ -310,13 +283,13 @@ RSpec.describe 'SAML provider settings' do
           it "doesn't show sso page" do
             visit sso_group_saml_providers_path(group)
 
-            expect(current_path).to eq(new_user_session_path)
+            expect(page).to have_current_path(new_user_session_path, ignore_query: true)
           end
 
           it "shows the sso page if the token is given" do
             visit sso_group_saml_providers_path(group, token: group.saml_discovery_token)
 
-            expect(current_path).to eq sso_group_saml_providers_path(group)
+            expect(page).to have_current_path sso_group_saml_providers_path(group), ignore_query: true
           end
         end
 
@@ -328,16 +301,14 @@ RSpec.describe 'SAML provider settings' do
           end
 
           it 'displays sign in button' do
-            expect(current_path).to eq sso_group_saml_providers_path(group)
+            expect(page).to have_current_path sso_group_saml_providers_path(group), ignore_query: true
 
-            within '.login-box' do
-              expect(page).to have_link 'Authorize'
-            end
+            has_testid?('saml-sso-signin-button')
+            expect(page).to have_link _('Authorize')
           end
 
           it "doesn't leak group information" do
             expect(page).not_to have_selector('.group-avatar')
-            expect(page).not_to have_selector('.nav-sidebar')
           end
         end
       end

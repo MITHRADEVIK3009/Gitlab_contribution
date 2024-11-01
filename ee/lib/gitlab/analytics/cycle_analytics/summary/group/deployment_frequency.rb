@@ -16,16 +16,22 @@ module Gitlab
             end
 
             def title
-              _('Deployment Frequency')
+              _('Deployment frequency')
             end
 
             def value
-              @value ||=
-                frequency(@deployments, options[:from], options[:to] || Time.current)
+              @value ||= frequency(@deployments, options[:from], options[:to] || Time.current)
             end
 
             def unit
-              _('per day')
+              _('/day')
+            end
+
+            def links
+              [
+                { "name" => _('Deployment frequency'), "url" => Gitlab::Routing.url_helpers.group_analytics_ci_cd_analytics_path(group, tab: 'deployment-frequency'), "label" => s_('ValueStreamAnalytics|Dashboard') },
+                { "name" => _('Deployment frequency'), "url" => Gitlab::Routing.url_helpers.help_page_path('user/analytics/index.md', anchor: 'definitions'), "docs_link" => true, "label" => s_('ValueStreamAnalytics|Go to docs') }
+              ]
             end
           end
         end

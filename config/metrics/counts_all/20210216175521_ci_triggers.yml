@@ -1,13 +1,10 @@
 ---
-data_category: Optional
+data_category: optional
 key_path: counts.ci_triggers
 description: Total configured Triggers in project
-product_section: ops
-product_stage: verify
-product_group: group::pipeline execution
-product_category: continuous_integration
+product_group: pipeline_execution
 value_type: number
-status: data_available
+status: active
 time_frame: all
 data_source: database
 distribution:
@@ -17,3 +14,6 @@ tier:
 - free
 - premium
 - ultimate
+performance_indicator_type: []
+milestone: "<13.9"
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/54332

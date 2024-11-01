@@ -51,15 +51,15 @@ export default {
     :state="isValid"
   >
     <template #default="{ inputId }">
-      <div class="gl-display-flex gl-align-items-center">
+      <div class="gl-flex gl-items-center">
         <gl-form-input
           :id="inputId"
           :value="percentage"
           :state="isValid"
-          class="rollout-percentage gl-text-right gl-w-9"
           type="number"
           min="0"
           max="100"
+          width="xs"
           @input="onPercentageChange"
         />
         <span class="gl-ml-2">%</span>

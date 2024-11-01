@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Updating an existing HTTP Integration' do
+RSpec.describe 'Updating an existing HTTP Integration', feature_category: :incident_management do
   include GraphqlHelpers
 
   let_it_be(:current_user) { create(:user) }
@@ -115,8 +115,8 @@ RSpec.describe 'Updating an existing HTTP Integration' do
 
     let_it_be(:current_mapping) do
       {
-        'title' => { 'path' => %w(alert name), 'type' => 'string', 'label' => 'Title' },
-        'description' => { 'path' => %w(alert desc), 'type' => 'string' }
+        'title' => { 'path' => %w[alert name], 'type' => 'string', 'label' => 'Title' },
+        'description' => { 'path' => %w[alert desc], 'type' => 'string' }
       }
     end
 

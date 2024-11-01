@@ -1,40 +1,29 @@
-#import "~/graphql_shared/fragments/pageInfo.fragment.graphql"
+#import "~/clusters_list/graphql/fragments/cluster_agent.fragment.graphql"
 
-query getAgents(
-  $defaultBranchName: String!
-  $projectPath: ID!
-  $first: Int
-  $last: Int
-  $afterAgent: String
-  $afterTree: String
-  $beforeAgent: String
-  $beforeTree: String
-) {
+query getAgentsEE($projectPath: ID!) {
   project(fullPath: $projectPath) {
-    clusterAgents(first: $first, last: $last, before: $beforeAgent, after: $afterAgent) {
+    id
+    clusterAgents {
       nodes {
-        id
-        name
-        webPath
-      }
-
-      pageInfo {
-        ...PageInfo
+        ...ClusterAgentFragment
+        isReceptive
       }
     }
 
-    repository {
-      tree(path: ".gitlab/agents", ref: $defaultBranchName) {
-        trees(first: $first, last: $last, after: $afterTree, before: $beforeTree) {
-          nodes {
-            name
-            path
-            webPath
-          }
+    ciAccessAuthorizedAgents {
+      nodes {
+        agent {
+          ...ClusterAgentFragment
+          isReceptive
+        }
+      }
+    }
 
-          pageInfo {
-            ...PageInfo
-          }
+    userAccessAuthorizedAgents {
+      nodes {
+        agent {
+          ...ClusterAgentFragment
+          isReceptive
         }
       }
     }

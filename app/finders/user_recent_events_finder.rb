@@ -55,7 +55,18 @@ class UserRecentEventsFinder
 
     return Event.none if users.empty?
 
-    event_filter.apply_filter(Event.where(author: users).limit_recent(limit, params[:offset] || 0))
+    array_data = {
+      scope_ids: users,
+      scope_model: User,
+      mapping_column: :author_id
+    }
+    query_builder_params = event_filter.in_operator_query_builder_params(array_data)
+
+    Gitlab::Pagination::Keyset::InOperatorOptimization::QueryBuilder
+      .new(**query_builder_params)
+      .execute
+      .limit(limit)
+      .offset(params[:offset] || 0)
   end
   # rubocop: enable CodeReuse/ActiveRecord
 

@@ -7,13 +7,16 @@ module Elastic
       include Elastic::Latest::Routing
       include Elastic::Latest::QueryContext::Aware
 
+      ADVANCED_QUERY_SYNTAX_REGEX = /[+*"\-|()~\\]/
+
       def search(query, search_options = {})
         es_options = routing_options(search_options)
 
         # Counts need to be fast as we load one count per type of document
         # on every page load. Fail early if they are slow since they don't
         # need to be accurate.
-        es_options[:timeout] = '1s' if search_options[:count_only]
+        es_options[:timeout] = search_options[:count_only] ? '1s' : '30s'
+        es_options[:index] = search_options[:index_name] if search_options[:index_name]
 
         # Calling elasticsearch-ruby method
         super(query, es_options)
@@ -24,7 +27,7 @@ module Elastic
       end
 
       def es_import(**options)
-        transform = lambda do |r|
+        transform = ->(r) do
           proxy = r.__elasticsearch__.version(version_namespace)
 
           { index: { _id: proxy.es_id, data: proxy.as_indexed_json } }.tap do |data|
@@ -34,7 +37,7 @@ module Elastic
 
         options[:transform] = transform
 
-        self.import(options)
+        import(options)
       end
 
       # Should be overriden in *ClassProxy for specific model if data needs to
@@ -45,10 +48,11 @@ module Elastic
 
       private
 
-      def default_operator
-        return :or if Feature.enabled?(:elasticsearch_use_or_default_operator)
-
-        :and
+      def match_none
+        {
+          query: { match_none: {} },
+          size: 0
+        }
       end
 
       def highlight_options(fields)
@@ -56,57 +60,60 @@ module Elastic
           memo[field.to_sym] = {}
         end
 
-        # Adding number_of_fragments: 0 to not split results into snippets.  This way controllers can decide how to handle the highlighted data.
+        # Adding number_of_fragments: 0 to not split results into snippets.
+        # This way controllers can decide how to handle the highlighted data.
         {
-            fields: es_fields,
-            number_of_fragments: 0,
-            pre_tags: [::Elastic::Latest::GitClassProxy::HIGHLIGHT_START_TAG],
-            post_tags: [::Elastic::Latest::GitClassProxy::HIGHLIGHT_END_TAG]
+          fields: es_fields,
+          number_of_fragments: 0,
+          pre_tags: [::Elastic::Latest::GitClassProxy::HIGHLIGHT_START_TAG],
+          post_tags: [::Elastic::Latest::GitClassProxy::HIGHLIGHT_END_TAG]
         }
       end
 
-      def basic_query_hash(fields, query, count_only: false)
+      def build_match_phrase_query(options)
+        {
+          multi_match: {
+            _name: context.name(es_type, :multi_match_phrase, :search_terms),
+            type: :phrase,
+            fields: options[:fields],
+            query: options[:query],
+            lenient: true
+          }
+        }
+      end
+
+      def build_multi_match_query(options, operator)
+        {
+          multi_match: {
+            _name: context.name(es_type, :multi_match, operator, :search_terms),
+            fields: options[:fields],
+            query: options[:query],
+            operator: operator,
+            lenient: true
+          }
+        }
+      end
+
+      def basic_query_hash(fields, query, options = {})
         fields = CustomLanguageAnalyzers.add_custom_analyzers_fields(fields)
 
-        fields = remove_fields_boost(fields) if count_only
+        fields = remove_fields_boost(fields) if options[:count_only]
 
         query_hash =
           if query.present?
             simple_query_string = {
               simple_query_string: {
-                _name: context.name(self.es_type, :match, :search_terms),
+                _name: context.name(es_type, :match, :search_terms),
                 fields: fields,
                 query: query,
                 lenient: true,
-                default_operator: default_operator
+                default_operator: :and
               }
             }
 
-            must = []
-
-            filter = [{
-              term: {
-                type: {
-                  _name: context.name(:doc, :is_a, self.es_type),
-                  value: self.es_type
-                }
-              }
-            }]
-
-            if count_only
-              filter << simple_query_string
-            else
-              must << simple_query_string
-            end
-
-            {
-              query: {
-                bool: {
-                  must: must,
-                  filter: filter
-                }
-              }
-            }
+            options[:fields] = fields
+            options[:query] = query
+            build_query_filter(simple_query_string, options)
           else
             {
               query: {
@@ -118,7 +125,7 @@ module Elastic
             }
           end
 
-        if count_only
+        if options[:count_only]
           query_hash[:size] = 0
         else
           query_hash[:highlight] = highlight_options(fields)
@@ -127,17 +134,95 @@ module Elastic
         query_hash
       end
 
+      def build_query_filter(simple_query_string, options)
+        should = []
+        must = []
+
+        filter = if options[:no_join_project]
+                   []
+                 else
+                   [
+                     {
+                       term: {
+                         type: {
+                           _name: context.name(:doc, :is_a, es_type),
+                           value: es_type
+                         }
+                       }
+                     }
+                   ]
+                 end
+
+        use_match_queries = use_match_queries?(options)
+
+        if options[:count_only] && use_match_queries
+          filter << { bool: {
+            _name: context.name(:count, es_type, :using_match_queries),
+            minimum_should_match: 1,
+            should: [
+              build_multi_match_query(options, :or),
+              build_multi_match_query(options, :and),
+              build_match_phrase_query(options)
+            ]
+          } }
+        elsif options[:count_only]
+          filter << simple_query_string
+        elsif use_match_queries
+          should.push(build_multi_match_query(options, :or), build_multi_match_query(options, :and),
+            build_match_phrase_query(options))
+        else
+          must << simple_query_string
+        end
+
+        query_hash = {
+          query: {
+            bool: {
+              must: must,
+              should: should,
+              filter: filter
+            }
+          }
+        }
+
+        query_hash[:query][:bool][:minimum_should_match] = 1 if !should.empty? && use_match_queries
+
+        query_hash
+      end
+
+      def use_match_queries?(options)
+        Feature.enabled?(:search_uses_match_queries,
+          options[:current_user]) && !query_using_advanced_syntax?(options[:query])
+      end
+
+      def query_using_advanced_syntax?(query_string)
+        ADVANCED_QUERY_SYNTAX_REGEX.match?(query_string)
+      end
+
       def iid_query_hash(iid)
         {
           query: {
             bool: {
               filter: [
-                { term: { iid: { _name: context.name(self.es_type, :related, :iid), value: iid } } },
-                { term: { type: { _name: context.name(:doc, :is_a, self.es_type), value: self.es_type } } }
+                { term: { iid: { _name: context.name(es_type, :related, :iid), value: iid } } },
+                { term: { type: { _name: context.name(:doc, :is_a, es_type), value: es_type } } }
               ]
             }
           }
         }
+      end
+
+      def get_query_hash_for_project_and_group_searches(scoped_project_ids, current_user, query_hash, feature)
+        context.name(:project) do
+          query_hash[:query][:bool][:filter] ||= []
+          query_hash[:query][:bool][:filter] << {
+            terms: {
+              _name: context.name,
+              project_id: filter_ids_by_feature(scoped_project_ids, current_user, feature)
+            }
+          }
+        end
+
+        query_hash
       end
 
       # Builds an elasticsearch query that will select child documents from a
@@ -148,8 +233,9 @@ module Elastic
             options[:current_user],
             options[:project_ids],
             options[:public_and_internal_projects],
-            options[:features],
-            options[:no_join_project]
+            features: options[:features],
+            no_join_project: options[:no_join_project],
+            project_id_field: options[:project_id_field]
           )
 
           query_hash[:query][:bool][:filter] ||= []
@@ -157,13 +243,14 @@ module Elastic
           query_hash[:query][:bool][:filter] << if options[:no_join_project]
                                                   # Some models have denormalized project permissions into the
                                                   # document so that we do not need to use joins
+                                                  project_query[:_name] = context.name
                                                   {
                                                     bool: project_query
                                                   }
                                                 else
                                                   {
                                                     has_parent: {
-                                                      _name: context.name,
+                                                      _name: "#{context.name}:parent",
                                                       parent_type: "project",
                                                       query: {
                                                         bool: project_query
@@ -213,20 +300,39 @@ module Elastic
         fields.map { |m| m.split('^').first }
       end
 
+      def archived_filter(query_hash)
+        archived_false_query = { bool: { filter: { term: { archived: { value: false } } } } }
+        archived_missing_query = { bool: { must_not: { exists: { field: 'archived' } } } }
+        exclude_archived_query = { bool: { _name: context.name(:non_archived),
+                                           should: [archived_false_query, archived_missing_query] } }
+        query_hash[:query][:bool] ||= {}
+        query_hash[:query][:bool][:filter] ||= []
+        query_hash[:query][:bool][:filter] << exclude_archived_query
+
+        query_hash
+      end
+
       # Builds an elasticsearch query that will select projects the user is
       # granted access to.
       #
       # If a project feature(s) is specified, it indicates interest in child
       # documents gated by that project feature - e.g., "issues". The feature's
       # visibility level must be taken into account.
-      def project_ids_query(user, project_ids, public_and_internal_projects, features = nil, no_join_project = false)
+      def project_ids_query(
+        user, project_ids, public_and_internal_projects, features: nil,
+        no_join_project: false, project_id_field: nil)
         scoped_project_ids = scoped_project_ids(user, project_ids)
 
         # At least one condition must be present, so pick no projects for
         # anonymous users.
         # Pick private, internal and public projects the user is a member of.
         # Pick all private projects for admins & auditors.
-        conditions = pick_projects_by_membership(scoped_project_ids, user, no_join_project, features)
+        conditions = pick_projects_by_membership(
+          scoped_project_ids,
+          user, no_join_project,
+          features: features,
+          project_id_field: project_id_field
+        )
 
         if public_and_internal_projects
           context.name(:visibility) do
@@ -254,18 +360,23 @@ module Elastic
       # Admins & auditors are given access to all private projects. Access to
       # internal or public projects where the project feature is private is not
       # granted here.
-      def pick_projects_by_membership(project_ids, user, no_join_project, features = nil)
+      def pick_projects_by_membership(project_ids, user, no_join_project, features: nil, project_id_field: nil)
         # This method is used to construct a query on the join as well as query
         # on top level doc. When querying top level doc the project's ID is
-        # `project_id` . When joining it is just `id`.
-        id_field = no_join_project ? :project_id : :id
+        # used from project_id_field with the default value of `project_id`
+        # When joining it is just `id`.
+        id_field = if no_join_project
+                     project_id_field || :project_id
+                   else
+                     :id
+                   end
 
         if features.nil?
           if project_ids == :any
             return [{ term: { visibility_level: { _name: context.name(:any), value: Project::PRIVATE } } }]
-          else
-            return [{ terms: { _name: context.name(:membership, :id), id_field => project_ids } }]
           end
+
+          return [{ terms: { _name: context.name(:membership, :id), id_field => project_ids } }]
         end
 
         Array(features).map do |feature|
@@ -273,7 +384,12 @@ module Elastic
             if project_ids == :any
               { term: { visibility_level: { _name: context.name(:any), value: Project::PRIVATE } } }
             else
-              { terms: { _name: context.name(:membership, :id), id_field => filter_ids_by_feature(project_ids, user, feature) } }
+              {
+                terms: {
+                  _name: context.name(:membership, :id),
+                  id_field => filter_ids_by_feature(project_ids, user, feature)
+                }
+              }
             end
 
           limit = {
@@ -301,6 +417,27 @@ module Elastic
 
           limit_by_feature(condition, features, include_members_only: user&.can_read_all_resources?)
         end
+      end
+
+      # Useful when performing group searches by traversal_id to prevent
+      # access to projects in the group hierarchy that the user does not have
+      # permission to view.
+      def rejected_project_filter(namespaces, options)
+        current_user = options[:current_user]
+        scoped_project_ids = scoped_project_ids(current_user, options[:project_ids])
+        return {} if scoped_project_ids == :any
+
+        project_ids = filter_ids_by_feature(scoped_project_ids, current_user, options[:features])
+        rejected_ids = namespaces.flat_map do |namespace|
+          namespace.all_project_ids_except(project_ids).pluck_primary_key
+        end
+
+        {
+          terms: {
+            _name: context.name,
+            project_id: rejected_ids
+          }
+        }
       end
 
       # If a project feature(s) is specified, access is dependent on its visibility
@@ -362,11 +499,13 @@ module Elastic
 
         # When reading cross project is not allowed, only allow searching a
         # a single project, so the `:read_*` ability is only checked once.
-        unless Ability.allowed?(current_user, :read_cross_project)
-          return [] if project_ids.size > 1
-        end
+        return [] if !Ability.allowed?(current_user, :read_cross_project) && project_ids.size > 1
 
         project_ids
+      end
+
+      def should_use_project_ids_filter?(options)
+        options[:project_ids] == :any || options[:group_ids].blank?
       end
 
       def authorized_project_ids(current_user, options = {})
@@ -380,6 +519,102 @@ module Elastic
         authorized_project_ids &= scoped_project_ids.to_set unless scoped_project_ids == :any
 
         authorized_project_ids.to_a
+      end
+
+      def authorized_namespace_ids(current_user, options = {})
+        return [] unless current_user && options[:group_ids].present?
+
+        authorized_ids = current_user.authorized_groups.pluck_primary_key.to_set
+        authorized_ids.intersection(options[:group_ids].to_set).to_a
+      end
+
+      def traversal_ids_filter(query_hash, namespaces, options)
+        namespace_ancestry = namespaces.map(&:elastic_namespace_ancestry)
+
+        context.name(:reject_projects) do
+          query_hash[:query][:bool][:must_not] ||= []
+          query_hash[:query][:bool][:must_not] << rejected_project_filter(namespaces, options)
+        end
+
+        traversal_ids_ancestry_filter(query_hash, namespace_ancestry, options)
+      end
+
+      def traversal_ids_ancestry_filter(query_hash, namespace_ancestry, options)
+        context.name(:namespace) do
+          query_hash[:query][:bool][:filter] ||= []
+          query_hash = add_filter(query_hash, :query, :bool, :filter) do
+            ancestry_filter(options[:current_user],
+              namespace_ancestry,
+              prefix: options.fetch(:traversal_ids_prefix, :traversal_ids)
+            )
+          end
+        end
+        query_hash
+      end
+
+      def authorization_filter(query_hash, options)
+        return project_ids_filter(query_hash, options) if should_use_project_ids_filter?(options)
+
+        namespaces = Namespace.find(authorized_namespace_ids(options[:current_user], options))
+
+        return project_ids_filter(query_hash, options) if namespaces.blank?
+
+        traversal_ids_filter(query_hash, namespaces, options)
+      end
+
+      def ancestry_filter(current_user, namespace_ancestry, prefix:)
+        return {} unless current_user
+        return {} if namespace_ancestry.blank?
+
+        context.name(:ancestry_filter) do
+          filters = namespace_ancestry.map do |namespace_ids|
+            {
+              prefix: {
+                "#{prefix}": {
+                  _name: context.name(:descendants),
+                  value: namespace_ids
+                }
+              }
+            }
+          end
+
+          {
+            bool: {
+              should: filters
+            }
+          }
+        end
+      end
+
+      # This is a helper method that we are using to add filter conditions
+      # in this method we are skipping all blank hashes and we can use it for adding nested filter conditions.
+      # `path` is a sequence of key objects (Hash#dig syntax). The value by that path should be an array.
+      def add_filter(query_hash, *path)
+        filter_result = yield
+
+        return query_hash if filter_result.blank?
+
+        query_hash.dig(*path) << filter_result
+        query_hash
+      end
+
+      def apply_simple_query_string(name:, fields:, query:, bool_expr:, count_only:)
+        path = if count_only
+                 fields = remove_fields_boost(fields)
+                 :filter
+               else
+                 :must
+               end
+
+        simple_query_string = {
+          simple_query_string: {
+            _name: name,
+            fields: fields,
+            query: query,
+            default_operator: :and
+          }
+        }
+        add_filter(bool_expr, path) { simple_query_string }
       end
     end
   end

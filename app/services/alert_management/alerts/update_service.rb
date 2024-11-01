@@ -2,7 +2,7 @@
 
 module AlertManagement
   module Alerts
-    class UpdateService
+    class UpdateService < ::BaseProjectService
       include Gitlab::Utils::StrongMemoize
 
       # @param alert [AlertManagement::Alert]
@@ -10,10 +10,10 @@ module AlertManagement
       # @param params [Hash] Attributes of the alert
       def initialize(alert, current_user, params)
         @alert = alert
-        @current_user = current_user
-        @params = params
         @param_errors = []
         @status = params.delete(:status)
+
+        super(project: alert.project, current_user: current_user, params: params)
       end
 
       def execute
@@ -36,7 +36,7 @@ module AlertManagement
 
       private
 
-      attr_reader :alert, :current_user, :params, :param_errors, :status
+      attr_reader :alert, :param_errors, :status
 
       def allowed?
         current_user&.can?(:update_alert_management_alert, alert)
@@ -109,7 +109,7 @@ module AlertManagement
       end
 
       def add_assignee_system_note(old_assignees)
-        SystemNoteService.change_issuable_assignees(alert, alert.project, current_user, old_assignees)
+        SystemNoteService.change_issuable_assignees(alert, project, current_user, old_assignees)
       end
 
       # ------ Status-related behavior -------
@@ -140,8 +140,9 @@ module AlertManagement
       end
 
       def filter_duplicate
-        # Only need to check if changing to an open status
-        return unless params[:status_event] && AlertManagement::Alert.open_status?(status)
+        # Only need to check if changing to a not-resolved status
+        return if params[:status_event].blank? || params[:status_event] == :resolve
+        return unless alert.resolved?
 
         param_errors << unresolved_alert_error if duplicate_alert?
       end
@@ -149,24 +150,23 @@ module AlertManagement
       def duplicate_alert?
         return if alert.fingerprint.blank?
 
-        open_alerts.any? && open_alerts.exclude?(alert)
+        unresolved_alert.present?
       end
 
-      def open_alerts
-        strong_memoize(:open_alerts) do
-          AlertManagement::Alert.for_fingerprint(alert.project, alert.fingerprint).open
+      def unresolved_alert
+        strong_memoize(:unresolved_alert) do
+          AlertManagement::Alert.find_unresolved_alert(project, alert.fingerprint)
         end
       end
 
       def unresolved_alert_error
         _('An %{link_start}alert%{link_end} with the same fingerprint is already open. ' \
           'To change the status of this alert, resolve the linked alert.'
-         ) % open_alert_url_params
+         ) % unresolved_alert_url_params
       end
 
-      def open_alert_url_params
-        open_alert = open_alerts.first
-        alert_path = Gitlab::Routing.url_helpers.details_project_alert_management_path(alert.project, open_alert)
+      def unresolved_alert_url_params
+        alert_path = Gitlab::Routing.url_helpers.details_project_alert_management_path(project, unresolved_alert)
 
         {
           link_start: '<a href="%{url}">'.html_safe % { url: alert_path },

@@ -66,32 +66,36 @@ RSpec.describe 'EE-specific project routing' do
   end
 
   describe Projects::Security::PoliciesController, 'routing' do
-    it 'to #show' do
-      expect(get('/gitlab/gitlabhq/-/security/policy')).to route_to('projects/security/policies#show', namespace_id: 'gitlab', project_id: 'gitlabhq')
-    end
-  end
-
-  describe Projects::ThreatMonitoringController, 'routing' do
     where(:id) do
       %w[test.1.2 test-policy test:policy]
     end
 
+    it "to #new" do
+      expect(get("/gitlab/gitlabhq/-/security/policies/new")).to route_to('projects/security/policies#new', namespace_id: 'gitlab', project_id: 'gitlabhq')
+    end
+
+    it 'to #index' do
+      expect(get('/gitlab/gitlabhq/-/security/policies')).to route_to('projects/security/policies#index', namespace_id: 'gitlab', project_id: 'gitlabhq')
+    end
+
     with_them do
-      it "to #edit" do
-        expect(get("/gitlab/gitlabhq/-/threat_monitoring/policies/#{id}/edit")).to route_to('projects/threat_monitoring#edit', namespace_id: 'gitlab', project_id: 'gitlabhq', id: id)
+      it 'to #edit' do
+        expect(get("/gitlab/gitlabhq/-/security/policies/#{id}/edit")).to route_to('projects/security/policies#edit', namespace_id: 'gitlab', project_id: 'gitlabhq', id: id)
       end
     end
   end
 
-  describe Projects::Security::NetworkPoliciesController, 'routing' do
-    where(:id) do
-      %w[test.1.2 test-policy test:policy]
+  describe Projects::TargetBranchRulesController, 'routing' do
+    it "to #index" do
+      expect(get("/gitlab/gitlabhq/-/target_branch_rules")).to route_to('projects/target_branch_rules#index', namespace_id: 'gitlab', project_id: 'gitlabhq')
     end
 
-    with_them do
-      it "to #update" do
-        expect(put("/gitlab/gitlabhq/-/security/network_policies/#{id}")).to route_to('projects/security/network_policies#update', namespace_id: 'gitlab', project_id: 'gitlabhq', id: id)
-      end
+    it "to #create" do
+      expect(post("/gitlab/gitlabhq/-/target_branch_rules")).to route_to('projects/target_branch_rules#create', namespace_id: 'gitlab', project_id: 'gitlabhq')
+    end
+
+    it "to #destroy" do
+      expect(delete("/gitlab/gitlabhq/-/target_branch_rules/1")).to route_to('projects/target_branch_rules#destroy', namespace_id: 'gitlab', project_id: 'gitlabhq', id: '1')
     end
   end
 end

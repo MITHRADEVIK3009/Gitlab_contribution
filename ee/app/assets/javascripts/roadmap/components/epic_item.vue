@@ -1,40 +1,54 @@
 <script>
-import { delay } from 'lodash';
+import { s__ } from '~/locale';
+import { createAlert } from '~/alert';
+import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 
-import { EPIC_HIGHLIGHT_REMOVE_AFTER } from '../constants';
 import CommonMixin from '../mixins/common_mixin';
 import MonthsPresetMixin from '../mixins/months_preset_mixin';
 import QuartersPresetMixin from '../mixins/quarters_preset_mixin';
 import WeeksPresetMixin from '../mixins/weeks_preset_mixin';
 
+import epicChildEpics from '../queries/epic_child_epics.query.graphql';
+import localRoadmapSettingsQuery from '../queries/local_roadmap_settings.query.graphql';
+import {
+  formatRoadmapItemDetails,
+  timeframeStartDate,
+  timeframeEndDate,
+} from '../utils/roadmap_item_utils';
+import { mapLocalSettings } from '../utils/roadmap_utils';
+
 import CurrentDayIndicator from './current_day_indicator.vue';
 
 import EpicItemDetails from './epic_item_details.vue';
 import EpicItemTimeline from './epic_item_timeline.vue';
+import EpicItemContainer from './epic_item_container.vue';
 
 export default {
+  name: 'EpicItem',
+  errorMessage: s__('GroupRoadmap|Something went wrong while fetching epics'),
   components: {
     CurrentDayIndicator,
     EpicItemDetails,
     EpicItemTimeline,
+    EpicItemContainer,
   },
-  mixins: [CommonMixin, QuartersPresetMixin, MonthsPresetMixin, WeeksPresetMixin],
+  mixins: [
+    CommonMixin,
+    QuartersPresetMixin,
+    MonthsPresetMixin,
+    WeeksPresetMixin,
+    glFeatureFlagsMixin(),
+  ],
+  inject: ['currentGroupId'],
   props: {
-    presetType: {
-      type: String,
-      required: true,
-    },
     epic: {
       type: Object,
       required: true,
     },
-    timeframe: {
-      type: Array,
-      required: true,
-    },
-    currentGroupId: {
-      type: Number,
-      required: true,
+    epicsHaveChildren: {
+      type: Boolean,
+      required: false,
+      default: false,
     },
     clientWidth: {
       type: Number,
@@ -45,18 +59,6 @@ export default {
       type: Number,
       required: true,
     },
-    childrenEpics: {
-      type: Object,
-      required: true,
-    },
-    childrenFlags: {
-      type: Object,
-      required: true,
-    },
-    hasFiltersApplied: {
-      type: Boolean,
-      required: true,
-    },
   },
   data() {
     const currentDate = new Date();
@@ -64,9 +66,65 @@ export default {
 
     return {
       currentDate,
+      isExpanded: false,
+      childEpics: [],
+      localRoadmapSettings: null,
     };
   },
+  apollo: {
+    childEpics: {
+      query: epicChildEpics,
+      variables() {
+        return {
+          iid: this.epic.iid,
+          fullPath: this.epic.group?.fullPath,
+          state: this.epicsState,
+          sort: this.sortedBy,
+          ...this.filterParams,
+        };
+      },
+      update(data) {
+        const rawChildren = data.group.epic.children.nodes;
+
+        return rawChildren.reduce((filteredChildren, epic) => {
+          const { presetType, timeframe } = this;
+          const formattedChild = formatRoadmapItemDetails(
+            epic,
+            timeframeStartDate(presetType, timeframe),
+            timeframeEndDate(presetType, timeframe),
+          );
+
+          formattedChild.isChildEpic = true;
+
+          // Exclude any Epic that has invalid dates
+          if (formattedChild.startDate.getTime() <= formattedChild.endDate.getTime()) {
+            filteredChildren.push(formattedChild);
+          }
+          return filteredChildren;
+        }, []);
+      },
+      skip() {
+        return !this.isExpanded || !this.localRoadmapSettings;
+      },
+      error() {
+        createAlert({
+          message: this.$options.errorMessage,
+        });
+      },
+    },
+    localRoadmapSettings: {
+      query: localRoadmapSettingsQuery,
+    },
+  },
   computed: {
+    ...mapLocalSettings([
+      'epicsState',
+      'sortedBy',
+      'filterParams',
+      'timeframe',
+      'presetType',
+      'isShowingLabels',
+    ]),
     /**
      * In case Epic start date is out of range
      * we need to use original date instead of proxy date
@@ -89,36 +147,18 @@ export default {
       return this.epic.endDate;
     },
     isChildrenEmpty() {
-      return this.childrenEpics[this.epic.id] && this.childrenEpics[this.epic.id].length === 0;
+      return this.childEpics.length === 0;
     },
     hasChildrenToShow() {
-      return this.childrenFlags[this.epic.id].itemExpanded && this.childrenEpics[this.epic.id];
+      return this.isExpanded && this.childEpics?.length > 0;
+    },
+    isFetchingChildren() {
+      return this.$apollo.queries.childEpics.loading;
     },
   },
-  updated() {
-    this.removeHighlight();
-  },
   methods: {
-    /**
-     * When new epics are added to the list on
-     * timeline scroll, we set `newEpic` flag
-     * as true and then use it in template
-     * to set `newly-added-epic` class for
-     * highlighting epic using CSS animations
-     *
-     * Once animation is complete, we need to
-     * remove the flag so that animation is not
-     * replayed when list is re-rendered.
-     */
-    removeHighlight() {
-      if (this.epic.newEpic) {
-        this.$nextTick(() => {
-          delay(() => {
-            // eslint-disable-next-line vue/no-mutating-props
-            this.epic.newEpic = false;
-          }, EPIC_HIGHLIGHT_REMOVE_AFTER);
-        });
-      }
+    toggleEpic() {
+      this.isExpanded = !this.isExpanded;
     },
   },
 };
@@ -126,21 +166,24 @@ export default {
 
 <template>
   <div class="epic-item-container">
-    <div :class="{ 'newly-added-epic': epic.newEpic }" class="epics-list-item clearfix">
+    <div class="epics-list-item gl-flex gl-flex-row gl-items-stretch gl-clearfix">
       <epic-item-details
         :epic="epic"
-        :current-group-id="currentGroupId"
+        :epics-have-children="epicsHaveChildren"
         :timeframe-string="timeframeString(epic)"
         :child-level="childLevel"
-        :children-flags="childrenFlags"
-        :has-filters-applied="hasFiltersApplied"
+        :is-expanded="isExpanded"
+        :is-fetching-children="isFetchingChildren"
         :is-children-empty="isChildrenEmpty"
+        :filter-params="filterParams"
+        :is-showing-labels="isShowingLabels"
+        @toggleEpic="toggleEpic"
       />
       <span
         v-for="(timeframeItem, index) in timeframe"
         :key="index"
-        class="epic-timeline-cell"
-        data-qa-selector="epic_timeline_cell"
+        class="epic-timeline-cell gl-flex"
+        data-testid="epic-timeline-cell"
       >
         <!--
           CurrentDayIndicator internally checks if a given timeframeItem is for today.
@@ -154,8 +197,6 @@ export default {
         />
         <epic-item-timeline
           v-if="index === roadmapItemIndex"
-          :preset-type="presetType"
-          :timeframe="timeframe"
           :timeframe-item="timeframeItem"
           :epic="epic"
           :start-date="startDate"
@@ -166,15 +207,10 @@ export default {
     </div>
     <epic-item-container
       v-if="hasChildrenToShow"
-      :preset-type="presetType"
-      :timeframe="timeframe"
-      :current-group-id="currentGroupId"
+      :epics-have-children="epicsHaveChildren"
       :client-width="clientWidth"
-      :children="childrenEpics[epic.id] || []"
+      :children="childEpics"
       :child-level="childLevel + 1"
-      :children-epics="childrenEpics"
-      :children-flags="childrenFlags"
-      :has-filters-applied="hasFiltersApplied"
     />
   </div>
 </template>

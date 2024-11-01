@@ -15,9 +15,9 @@ RSpec.describe Resolvers::RequirementsManagement::RequirementsResolver do
   end
 
   context 'with a project' do
-    let_it_be(:requirement1) { create(:requirement, project: project, state: :opened, created_at: 5.hours.ago, title: 'it needs to do the thing', author: current_user) }
-    let_it_be(:requirement2) { create(:requirement, project: project, state: :archived, created_at: 3.hours.ago, title: 'it needs to not break', author: other_user) }
-    let_it_be(:requirement3) { create(:requirement, project: project, state: :archived, created_at: 4.hours.ago, title: 'do the kubernetes!', author: third_user) }
+    let_it_be(:requirement1) { create(:work_item, :requirement, project: project, iid: 2033, state: :opened, created_at: 5.hours.ago, title: 'it needs to do the thing', author: current_user).requirement }
+    let_it_be(:requirement2) { create(:work_item, :requirement, project: project, iid: 121, state: :closed, created_at: 3.hours.ago, title: 'it needs to not break', author: other_user).requirement }
+    let_it_be(:requirement3) { create(:work_item, :requirement, project: project, iid: 232, state: :closed, created_at: 4.hours.ago, title: 'do the kubernetes!', author: third_user).requirement }
 
     before do
       project.add_developer(current_user)
@@ -34,19 +34,43 @@ RSpec.describe Resolvers::RequirementsManagement::RequirementsResolver do
         expect(resolve_requirements(state: 'archived')).to contain_exactly(requirement2, requirement3)
       end
 
-      it 'filters by iid' do
-        expect(resolve_requirements(iid: requirement1.iid)).to contain_exactly(requirement1)
-      end
+      describe 'filtering by requirement (legacy) iid or work_item_iid' do
+        it 'filters by requirement iid' do
+          expect(resolve_requirements(iid: requirement1.iid)).to contain_exactly(requirement1)
+        end
 
-      it 'filters by iids' do
-        expect(resolve_requirements(iids: [requirement1.iid, requirement3.iid])).to contain_exactly(requirement1, requirement3)
+        it 'filters by requirement iids' do
+          expect(resolve_requirements(iids: [requirement1.iid, requirement3.iid])).to contain_exactly(requirement1, requirement3)
+        end
+
+        it 'filters by work_item_iid' do
+          expect(resolve_requirements(work_item_iid: requirement1.requirement_issue.iid)).to contain_exactly(requirement1)
+        end
+
+        it 'filters by work_item_iids' do
+          expect(resolve_requirements(work_item_iids: [requirement1.requirement_issue.iid, requirement3.requirement_issue.iid])).to contain_exactly(requirement1, requirement3)
+        end
+
+        describe 'iid filter combinations' do
+          it 'returns an empty set for an impossible query' do
+            expect(resolve_requirements(work_item_iids: [requirement1.requirement_issue.iid], iid: requirement3.iid)).to be_empty
+          end
+
+          it 'returns the intersection set of given iids' do
+            expect(resolve_requirements(work_item_iids: [requirement1.requirement_issue.iid], iids: [requirement1.iid, requirement3.iid])).to contain_exactly(requirement1)
+          end
+
+          it 'treats empty query values as "any"' do
+            expect(resolve_requirements(work_item_iids: [requirement1.requirement_issue.iid], iids: [])).to contain_exactly(requirement1)
+          end
+        end
       end
 
       it 'preloads correct latest test report' do
-        requirement_2_latest_report = create(:test_report, requirement: requirement2, created_at: 1.hour.ago)
-        create(:test_report, requirement: requirement1, created_at: 2.hours.ago)
-        create(:test_report, requirement: requirement2, created_at: 4.hours.ago)
-        requirement_3_latest_report = create(:test_report, requirement: requirement3, created_at: 3.hours.ago)
+        requirement_2_latest_report = create(:test_report, requirement_issue: requirement2.requirement_issue, created_at: 1.hour.ago)
+        create(:test_report, requirement_issue: requirement1.requirement_issue, created_at: 2.hours.ago)
+        create(:test_report, requirement_issue: requirement2.requirement_issue, created_at: 4.hours.ago)
+        requirement_3_latest_report = create(:test_report, requirement_issue: requirement3.requirement_issue, created_at: 3.hours.ago)
 
         requirements = resolve_requirements(sort: 'created_desc').to_a
 
@@ -57,9 +81,9 @@ RSpec.describe Resolvers::RequirementsManagement::RequirementsResolver do
       context 'when filtering by last test report state' do
         before do
           create(:test_report, state: :failed)
-          create(:test_report, requirement: requirement1, state: :passed)
-          create(:test_report, requirement: requirement1, state: :failed)
-          create(:test_report, requirement: requirement3, state: :passed)
+          create(:test_report, requirement_issue: requirement1.requirement_issue, state: :passed)
+          create(:test_report, requirement_issue: requirement1.requirement_issue, state: :failed)
+          create(:test_report, requirement_issue: requirement3.requirement_issue, state: :passed)
         end
 
         it 'filters by failed requirements' do
@@ -89,7 +113,7 @@ RSpec.describe Resolvers::RequirementsManagement::RequirementsResolver do
 
       it 'finds only the requirements within the project we are looking at' do
         another_project = create(:project, :public)
-        create(:requirement, project: another_project, iid: requirement1.iid)
+        create(:work_item, :requirement, project: another_project, iid: requirement1.iid)
 
         expect(resolve_requirements).to contain_exactly(requirement1, requirement2, requirement3)
       end

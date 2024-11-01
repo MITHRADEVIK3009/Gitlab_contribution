@@ -1,5 +1,5 @@
-import milestones from '~/pages/milestones/shared';
-import initMilestonesShow from '~/pages/milestones/shared/init_milestones_show';
+import { initShow } from '~/milestones';
+import InitMoreActionsDropdown from '~/milestones/init_more_actions_dropdown';
 
-initMilestonesShow();
-milestones();
+initShow();
+InitMoreActionsDropdown();

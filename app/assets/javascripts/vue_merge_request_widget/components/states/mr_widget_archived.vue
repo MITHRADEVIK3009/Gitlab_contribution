@@ -1,27 +1,30 @@
 <script>
-import { GlButton } from '@gitlab/ui';
-import statusIcon from '../mr_widget_status_icon.vue';
+import { s__ } from '~/locale';
+import BoldText from '~/vue_merge_request_widget/components/bold_text.vue';
+import StateContainer from '../state_container.vue';
+
+const message = s__(
+  'mrWidget|%{boldStart}Merge unavailable:%{boldEnd} merge requests are read-only on archived projects.',
+);
 
 export default {
   name: 'MRWidgetArchived',
+  message,
   components: {
-    GlButton,
-    statusIcon,
+    BoldText,
+    StateContainer,
+  },
+  props: {
+    mr: {
+      type: Object,
+      required: true,
+    },
   },
 };
 </script>
+
 <template>
-  <div class="mr-widget-body media">
-    <div class="space-children">
-      <status-icon status="warning" />
-      <gl-button category="secondary" variant="success" :disabled="true">
-        {{ s__('mrWidget|Merge') }}
-      </gl-button>
-    </div>
-    <div class="media-body">
-      <span class="bold">
-        {{ s__('mrWidget|This project is archived, write access has been disabled') }}
-      </span>
-    </div>
-  </div>
+  <state-container status="failed" is-collapsible>
+    <bold-text :message="$options.message" />
+  </state-container>
 </template>

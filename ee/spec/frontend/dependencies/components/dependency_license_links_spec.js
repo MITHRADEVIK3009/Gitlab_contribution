@@ -1,7 +1,7 @@
 import { GlModal, GlLink, GlIntersperse } from '@gitlab/ui';
-import { shallowMount } from '@vue/test-utils';
-
+import { shallowMount, createWrapper } from '@vue/test-utils';
 import DependenciesLicenseLinks from 'ee/dependencies/components/dependency_license_links.vue';
+import { BV_SHOW_MODAL } from '~/lib/utils/constants';
 
 describe('DependencyLicenseLinks component', () => {
   // data helpers
@@ -33,14 +33,10 @@ describe('DependencyLicenseLinks component', () => {
   const findModalItem = () => wrapper.findAll(jsTestClassSelector('modal-item'));
   const findModalTrigger = () => wrapper.find(jsTestClassSelector('modal-trigger'));
 
-  afterEach(() => {
-    wrapper.destroy();
-  });
-
   it('intersperses the list of licenses correctly', () => {
     factory();
 
-    const intersperseInstance = wrapper.find(GlIntersperse);
+    const intersperseInstance = wrapper.findComponent(GlIntersperse);
 
     expect(intersperseInstance.exists()).toBe(true);
     expect(intersperseInstance.attributes('lastseparator')).toBe(' and ');
@@ -65,16 +61,16 @@ describe('DependencyLicenseLinks component', () => {
     ({ numLicenses, numLicensesWithUrl, expectedNumVisibleLinks, expectedNumModalLinks }) => {
       factory({ numLicenses, numLicensesWithUrl });
 
-      expect(findLicensesList().findAll(GlLink)).toHaveLength(expectedNumVisibleLinks);
+      expect(findLicensesList().findAllComponents(GlLink)).toHaveLength(expectedNumVisibleLinks);
 
-      expect(findModal().findAll(GlLink)).toHaveLength(expectedNumModalLinks);
+      expect(findModal().findAllComponents(GlLink)).toHaveLength(expectedNumModalLinks);
     },
   );
 
   it('sets all links to open in new windows/tabs', () => {
     factory({ numLicenses: 8, numLicensesWithUrl: 8 });
 
-    const links = wrapper.findAll(GlLink);
+    const links = wrapper.findAllComponents(GlLink);
 
     links.wrappers.forEach((link) => {
       expect(link.attributes('target')).toBe('_blank');
@@ -108,19 +104,19 @@ describe('DependencyLicenseLinks component', () => {
     ({ numLicenses, expectedNumModals }) => {
       factory({ numLicenses, expectedNumModals });
 
-      expect(wrapper.findAll(GlModal)).toHaveLength(expectedNumModals);
+      expect(wrapper.findAllComponents(GlModal)).toHaveLength(expectedNumModals);
     },
   );
 
   it('opens the modal when the trigger gets clicked', () => {
     factory({ numLicenses: 3 });
-    const modalId = wrapper.find(GlModal).props('modalId');
+    const modalId = wrapper.findComponent(GlModal).props('modalId');
     const modalTrigger = findModalTrigger();
 
-    const rootEmit = jest.spyOn(wrapper.vm.$root, '$emit');
+    const rootWrapper = createWrapper(wrapper.vm.$root);
 
     modalTrigger.trigger('click');
-    expect(rootEmit.mock.calls[0]).toContain(modalId);
+    expect(rootWrapper.emitted(BV_SHOW_MODAL)[0]).toContain(modalId);
   });
 
   it('assigns a unique modal-id to each of its instances', () => {
@@ -129,7 +125,7 @@ describe('DependencyLicenseLinks component', () => {
 
     while (usedModalIds.length < 10) {
       factory({ numLicenses });
-      const modalId = wrapper.find(GlModal).props('modalId');
+      const modalId = wrapper.findComponent(GlModal).props('modalId');
 
       expect(usedModalIds).not.toContain(modalId);
       usedModalIds.push(modalId);
@@ -140,13 +136,13 @@ describe('DependencyLicenseLinks component', () => {
     const title = 'test-dependency';
     factory({ numLicenses: 3, title });
 
-    expect(wrapper.find(GlModal).attributes('title')).toEqual(title);
+    expect(wrapper.findComponent(GlModal).attributes('title')).toEqual(title);
   });
 
   it('assigns the correct action button text to the modal', () => {
     factory({ numLicenses: 3 });
 
-    expect(wrapper.find(GlModal).attributes('ok-title')).toEqual('Close');
+    expect(wrapper.findComponent(GlModal).attributes('ok-title')).toEqual('Close');
   });
 
   it.each`

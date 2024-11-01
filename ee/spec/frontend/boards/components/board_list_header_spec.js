@@ -1,21 +1,47 @@
-import { GlButton, GlButtonGroup } from '@gitlab/ui';
-import { shallowMount, createLocalVue } from '@vue/test-utils';
-import Vuex from 'vuex';
-
+import { GlButtonGroup } from '@gitlab/ui';
+import Vue, { nextTick } from 'vue';
+import VueApollo from 'vue-apollo';
 import BoardListHeader from 'ee/boards/components/board_list_header.vue';
-import defaultGetters from 'ee/boards/stores/getters';
-import { mockLabelList } from 'jest/boards/mock_data';
-import { ListType, inactiveId } from '~/boards/constants';
-import boardsEventHub from '~/boards/eventhub';
-import sidebarEventHub from '~/sidebar/event_hub';
+import createMockApollo from 'helpers/mock_apollo_helper';
+import waitForPromises from 'helpers/wait_for_promises';
+import { mountExtended } from 'helpers/vue_test_utils_helper';
+import {
+  boardListQueryResponse,
+  epicBoardListQueryResponse,
+  mockList,
+  mockLabelList,
+} from 'jest/boards/mock_data';
+import { ListType } from '~/boards/constants';
+import * as cacheUpdates from '~/boards/graphql/cache_updates';
+import listQuery from 'ee/boards/graphql/board_lists_deferred.query.graphql';
+import epicListQuery from 'ee/boards/graphql/epic_board_lists_deferred.query.graphql';
 
-const localVue = createLocalVue();
+Vue.use(VueApollo);
 
-localVue.use(Vuex);
+const listMocks = {
+  [ListType.assignee]: {
+    assignee: {},
+  },
+  [ListType.label]: {
+    ...mockLabelList,
+  },
+  [ListType.backlog]: {
+    ...mockList,
+  },
+};
 
 describe('Board List Header Component', () => {
-  let store;
   let wrapper;
+  let fakeApollo;
+
+  const mockClientToggleListCollapsedResolver = jest.fn();
+  const mockClientToggleEpicListCollapsedResolver = jest.fn();
+
+  afterEach(() => {
+    fakeApollo = null;
+
+    localStorage.clear();
+  });
 
   const createComponent = ({
     listType = ListType.backlog,
@@ -23,22 +49,21 @@ describe('Board List Header Component', () => {
     withLocalStorage = true,
     isSwimlanesHeader = false,
     weightFeatureAvailable = false,
+    canCreateEpic = true,
+    listQueryHandler = jest.fn().mockResolvedValue(boardListQueryResponse()),
+    epicListQueryHandler = jest.fn().mockResolvedValue(epicBoardListQueryResponse()),
     currentUserId = 1,
-    state = { activeId: inactiveId },
-    getters = {},
+    isEpicBoard = false,
+    issuableType = 'issue',
+    injectedProps = {},
   } = {}) => {
-    const boardId = '1';
+    const boardId = 'gid://gitlab/Board/1';
 
     const listMock = {
-      ...mockLabelList,
+      ...listMocks[listType],
       listType,
       collapsed,
     };
-
-    if (listType === ListType.assignee) {
-      delete listMock.label;
-      listMock.assignee = {};
-    }
 
     if (withLocalStorage) {
       localStorage.setItem(
@@ -47,119 +72,122 @@ describe('Board List Header Component', () => {
       );
     }
 
-    store = new Vuex.Store({
-      state,
-      getters: {
-        ...defaultGetters,
-        ...getters,
+    fakeApollo = createMockApollo(
+      [
+        [listQuery, listQueryHandler],
+        [epicListQuery, epicListQueryHandler],
+      ],
+      {
+        Mutation: {
+          clientToggleListCollapsed: mockClientToggleListCollapsedResolver,
+          clientToggleEpicListCollapsed: mockClientToggleEpicListCollapsedResolver,
+        },
       },
-    });
+    );
 
-    jest.spyOn(store, 'dispatch').mockImplementation();
-
-    wrapper = shallowMount(BoardListHeader, {
-      store,
-      localVue,
+    wrapper = mountExtended(BoardListHeader, {
+      apolloProvider: fakeApollo,
       propsData: {
-        disabled: false,
         list: listMock,
+        filterParams: {},
         isSwimlanesHeader,
+        boardId,
       },
       provide: {
-        boardId,
         weightFeatureAvailable,
         currentUserId,
+        canCreateEpic,
+        isEpicBoard,
+        disabled: false,
+        issuableType,
+        ...injectedProps,
+      },
+      stubs: {
+        GlButtonGroup,
       },
     });
   };
 
-  const findSettingsButton = () => wrapper.find({ ref: 'settingsBtn' });
+  const newEpicText = 'Create new epic';
+  const listSettingsText = 'Edit list settings';
+  const newEpicBtnTestId = 'new-epic-btn';
+  const listSettingsTestId = 'settings-btn';
+
+  const findButtonGroup = () => wrapper.findComponent(GlButtonGroup);
+  const findNewEpicButton = () => wrapper.findByTestId(newEpicBtnTestId);
+  const findSettingsButton = () => wrapper.findByTestId(listSettingsTestId);
+  const findCaret = () => wrapper.findByTestId('board-title-caret');
+
+  beforeEach(() => {
+    cacheUpdates.setError = jest.fn();
+  });
 
   afterEach(() => {
-    wrapper.destroy();
-
     localStorage.clear();
   });
 
   describe('New epic button', () => {
-    let newEpicButton;
-
     beforeEach(() => {
-      jest.spyOn(boardsEventHub, '$emit');
+      createComponent({ isEpicBoard: true, issuableType: 'epic' });
+    });
+
+    it('renders Create new epic button', () => {
+      expect(findButtonGroup().exists()).toBe(true);
+
+      expect(findNewEpicButton().exists()).toBe(true);
+
+      expect(findNewEpicButton().attributes()).toMatchObject({
+        'data-testid': newEpicBtnTestId,
+        title: newEpicText,
+        'aria-label': newEpicText,
+      });
+    });
+
+    it('does not render button group and New epic button when canCreateEpic is false', () => {
       createComponent({
-        getters: {
-          isIssueBoard: () => false,
-          isEpicBoard: () => true,
-          isGroupBoard: () => true,
-        },
+        canCreateEpic: false,
+        isEpicBoard: true,
+        issuableType: 'epic',
       });
-      newEpicButton = wrapper.findComponent(GlButtonGroup).findComponent(GlButton);
+
+      expect(findButtonGroup().exists()).toBe(false);
     });
 
-    it('renders New epic button', () => {
-      expect(newEpicButton.exists()).toBe(true);
-      expect(newEpicButton.attributes()).toMatchObject({
-        title: 'New epic',
-        'aria-label': 'New epic',
-      });
-    });
+    it('emits `toggleNewForm` event when clicked', () => {
+      expect(wrapper.emitted('toggleNewForm')).toBeUndefined();
 
-    it('emits `toggle-epic-form` event on Sidebar eventHub when clicked', async () => {
-      await newEpicButton.vm.$emit('click');
+      findNewEpicButton().trigger('click');
 
-      expect(boardsEventHub.$emit).toHaveBeenCalledWith(`toggle-epic-form-${mockLabelList.id}`);
-      expect(boardsEventHub.$emit).toHaveBeenCalledTimes(1);
+      expect(wrapper.emitted('toggleNewForm')).toHaveLength(1);
     });
   });
 
   describe('Settings Button', () => {
     const hasSettings = [ListType.assignee, ListType.milestone, ListType.iteration, ListType.label];
-    const hasNoSettings = [ListType.backlog, ListType.closed];
 
     it.each(hasSettings)('does render for List Type `%s`', (listType) => {
       createComponent({ listType });
 
-      expect(findSettingsButton().exists()).toBe(true);
+      expect(findSettingsButton().attributes()).toMatchObject({
+        'data-testid': listSettingsTestId,
+        title: listSettingsText,
+        'aria-label': listSettingsText,
+      });
     });
 
-    it.each(hasNoSettings)('does not render for List Type `%s`', (listType) => {
+    it('does not render for List Type `backlog`', () => {
+      const listType = ListType.backlog;
+
       createComponent({ listType });
 
       expect(findSettingsButton().exists()).toBe(false);
     });
 
-    it('has a test for each list type', () => {
-      createComponent();
+    it('does not render button group for List Type `closed`', () => {
+      const listType = ListType.closed;
+      createComponent({ listType });
 
-      Object.values(ListType).forEach((value) => {
-        expect([...hasSettings, ...hasNoSettings]).toContain(value);
-      });
-    });
-
-    describe('emits sidebar.closeAll event on openSidebarSettings', () => {
-      beforeEach(() => {
-        jest.spyOn(sidebarEventHub, '$emit');
-      });
-
-      it('emits event if no active List', () => {
-        // Shares the same behavior for any settings-enabled List type
-        createComponent({ listType: hasSettings[0] });
-        wrapper.vm.openSidebarSettings();
-
-        expect(sidebarEventHub.$emit).toHaveBeenCalledWith('sidebar.closeAll');
-      });
-
-      it('does not emit event when there is an active List', () => {
-        createComponent({
-          listType: hasSettings[0],
-          state: {
-            activeId: mockLabelList.id,
-          },
-        });
-        wrapper.vm.openSidebarSettings();
-
-        expect(sidebarEventHub.$emit).not.toHaveBeenCalled();
-      });
+      expect(findButtonGroup().exists()).toBe(false);
     });
   });
 
@@ -171,17 +199,107 @@ describe('Board List Header Component', () => {
     });
   });
 
-  describe('weightFeatureAvailable', () => {
-    it('weightFeatureAvailable is true', () => {
-      createComponent({ weightFeatureAvailable: true });
+  describe('setTotalIssuesCount event', () => {
+    const listId = boardListQueryResponse().data.boardList.id;
+    const count = boardListQueryResponse().data.boardList.issuesCount;
 
-      expect(wrapper.find({ ref: 'weightTooltip' }).exists()).toBe(true);
+    it('emits setTotalIssuesCount when isEpicBoard is false', async () => {
+      createComponent({ isEpicBoard: false });
+      await waitForPromises();
+
+      expect(wrapper.emitted('setTotalIssuesCount')).toHaveLength(1);
+      expect(wrapper.emitted('setTotalIssuesCount')[0]).toEqual([listId, count]);
+    });
+
+    it('does not emit setTotalIssuesCount when isEpicBoard is true', async () => {
+      createComponent({ isEpicBoard: true, issuableType: 'epic' });
+      await waitForPromises();
+
+      expect(wrapper.emitted('setTotalIssuesCount')).toBeUndefined();
+    });
+  });
+
+  describe('weightFeatureAvailable', () => {
+    describe('weightFeatureAvailable is true', () => {
+      it.each`
+        isEpicBoard | issuableType | totalWeight
+        ${true}     | ${'epic'}    | ${epicBoardListQueryResponse().data.epicBoardList.metadata.totalWeight}
+        ${false}    | ${'issue'}   | ${boardListQueryResponse().data.boardList.totalIssueWeight}
+      `('isEpicBoard is $isEpicBoard', async ({ isEpicBoard, totalWeight, issuableType }) => {
+        createComponent({
+          weightFeatureAvailable: true,
+          isEpicBoard,
+          issuableType,
+        });
+
+        await waitForPromises();
+
+        const weightTooltip = wrapper.findComponent({ ref: 'weightTooltip' });
+
+        expect(weightTooltip.exists()).toBe(true);
+        expect(weightTooltip.text()).toContain(totalWeight.toString());
+      });
     });
 
     it('weightFeatureAvailable is false', () => {
       createComponent();
 
-      expect(wrapper.find({ ref: 'weightTooltip' }).exists()).toBe(false);
+      expect(wrapper.findComponent({ ref: 'weightTooltip' }).exists()).toBe(false);
+    });
+  });
+
+  it.each`
+    issuableType | isEpicBoard | queryHandler                                 | notCalledHandler
+    ${'epic'}    | ${true}     | ${mockClientToggleEpicListCollapsedResolver} | ${mockClientToggleListCollapsedResolver}
+    ${'issue'}   | ${false}    | ${mockClientToggleListCollapsedResolver}     | ${mockClientToggleEpicListCollapsedResolver}
+  `(
+    'sets $issuableType list collapsed state',
+    async ({ issuableType, isEpicBoard, queryHandler, notCalledHandler }) => {
+      createComponent({
+        injectedProps: { issuableType, isEpicBoard },
+      });
+
+      await nextTick();
+      findCaret().vm.$emit('click');
+      await nextTick();
+
+      expect(queryHandler).toHaveBeenCalledWith(
+        {},
+        {
+          list: mockList,
+          collapsed: true,
+        },
+        expect.anything(),
+        expect.anything(),
+      );
+      expect(notCalledHandler).not.toHaveBeenCalled();
+    },
+  );
+
+  describe('when fetch list query fails', () => {
+    const errorMessage = 'Failed to fetch list';
+    const listQueryHandlerFailure = jest.fn().mockRejectedValue(new Error(errorMessage));
+
+    beforeEach(() => {
+      createComponent({
+        listQueryHandler: listQueryHandlerFailure,
+      });
+    });
+
+    it.each`
+      issuableType | isEpicBoard
+      ${'epic'}    | ${true}
+      ${'issue'}   | ${false}
+    `('sets error for $issuableType', async ({ issuableType, isEpicBoard }) => {
+      createComponent({
+        listQueryHandler: listQueryHandlerFailure,
+        epicListQueryHandler: listQueryHandlerFailure,
+        injectedProps: { issuableType, isEpicBoard },
+      });
+
+      await waitForPromises();
+
+      expect(cacheUpdates.setError).toHaveBeenCalled();
     });
   });
 });

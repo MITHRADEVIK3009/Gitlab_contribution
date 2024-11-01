@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 require 'rouge/plugins/common_mark'
-require "asciidoctor/extensions/asciidoctor_kroki/extension"
+require 'asciidoctor/extensions/asciidoctor_kroki/version'
+require 'asciidoctor/extensions/asciidoctor_kroki/extension'
 
 # Generated HTML is transformed back to GFM by app/assets/javascripts/behaviors/markdown/nodes/code_block.js
 module Banzai
@@ -9,12 +10,13 @@ module Banzai
     # HTML Filter to highlight fenced code blocks
     #
     class SyntaxHighlightFilter < HTML::Pipeline::Filter
-      include OutputSafety
+      prepend Concerns::TimeoutFilterHandler
+      prepend Concerns::PipelineTimingCheck
+      include Concerns::OutputSafety
 
-      PARAMS_DELIMITER = ':'
-      LANG_PARAMS_ATTR = 'data-lang-params'
+      CSS_CLASSES = 'code highlight js-syntax-highlight'
 
-      CSS   = 'pre:not([data-math-style]):not([data-mermaid-style]):not([data-kroki-style]) > code'
+      CSS   = 'pre:not([data-kroki-style]) > code:only-child'
       XPATH = Gitlab::Utils::Nokogiri.css_to_xpath(CSS).freeze
 
       def call
@@ -25,9 +27,13 @@ module Banzai
         doc
       end
 
-      def highlight_node(node)
-        css_classes = +'code highlight js-syntax-highlight'
-        lang, lang_params = parse_lang_params(node.attr('lang'))
+      def highlight_node(code_node)
+        return if code_node.parent&.parent.nil?
+
+        # maintain existing attributes already added. e.g math and mermaid nodes
+        pre_node = code_node.parent
+
+        lang = pre_node['data-canonical-lang']
         retried = false
 
         if use_rouge?(lang)
@@ -39,8 +45,7 @@ module Banzai
         end
 
         begin
-          code = Rouge::Formatters::HTMLGitlab.format(lex(lexer, node.text), tag: language)
-          css_classes << " language-#{language}" if language
+          code = Rouge::Formatters::HTMLGitlab.format(lex(lexer, code_node.text), tag: language)
         rescue StandardError
           # Gracefully handle syntax highlighter bugs/errors to ensure users can
           # still access an issue/comment/etc. First, retry with the plain text
@@ -55,25 +60,25 @@ module Banzai
           retry
         end
 
-        highlighted = %(<pre class="#{css_classes}"
-                             lang="#{language}"
-                             #{lang_params}
-                             v-pre="true"><code>#{code}</code></pre>)
+        code_node.children = code
+
+        # ensure there are no extra children, such as a text node that might
+        # show up from an XSS attack
+        pre_node.children = code_node
+
+        pre_node.add_class(CSS_CLASSES)
+        pre_node.add_class("language-#{language}") if language
+        pre_node.set_attribute('v-pre', 'true')
+        copy_code_btn = "<copy-code></copy-code>" unless language == 'suggestion'
+        insert_code_snippet_btn = "<insert-code-snippet></insert-code-snippet>" unless language == 'suggestion'
+
+        highlighted = %(<div class="gl-relative markdown-code-block js-markdown-code">#{pre_node.to_html}#{copy_code_btn}#{insert_code_snippet_btn}</div>)
 
         # Extracted to a method to measure it
-        replace_parent_pre_element(node, highlighted)
+        replace_pre_element(pre_node, highlighted)
       end
 
       private
-
-      def parse_lang_params(language)
-        return unless language
-
-        lang, params = language.split(PARAMS_DELIMITER, 2)
-        formatted_params = %(#{LANG_PARAMS_ATTR}="#{escape_once(params)}") if params
-
-        [lang, formatted_params]
-      end
 
       # Separate method so it can be instrumented.
       def lex(lexer, code)
@@ -84,13 +89,13 @@ module Banzai
         (Rouge::Lexer.find(language) || Rouge::Lexers::PlainText).new
       end
 
-      def replace_parent_pre_element(node, highlighted)
-        # Replace the parent `pre` element with the entire highlighted block
-        node.parent.replace(highlighted)
+      # Replace the `pre` element with the entire highlighted block
+      def replace_pre_element(pre_node, highlighted)
+        pre_node.replace(highlighted)
       end
 
       def use_rouge?(language)
-        (%w(math suggestion) + ::AsciidoctorExtensions::Kroki::SUPPORTED_DIAGRAM_NAMES).exclude?(language)
+        (%w[math suggestion] + ::AsciidoctorExtensions::Kroki::SUPPORTED_DIAGRAM_NAMES).exclude?(language)
       end
     end
   end

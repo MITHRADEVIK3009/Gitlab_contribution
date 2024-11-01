@@ -1,11 +1,11 @@
 import { shallowMount } from '@vue/test-utils';
-import Text from 'ee/vulnerabilities/components/generic_report/types/value.vue';
+import Text from 'ee/vulnerabilities/components/generic_report/types/report_type_value.vue';
 
-describe('ee/vulnerabilities/components/generic_report/types/value.vue', () => {
+describe('ee/vulnerabilities/components/generic_report/types/report_type_value.vue', () => {
   let wrapper;
 
   describe.each`
-    field type   | value
+    fieldType    | value
     ${'string'}  | ${'some string'}
     ${'number'}  | ${8}
     ${'boolean'} | ${true}
@@ -23,10 +23,6 @@ describe('ee/vulnerabilities/components/generic_report/types/value.vue', () => {
 
     beforeEach(() => {
       wrapper = createWrapper();
-    });
-
-    afterEach(() => {
-      wrapper.destroy();
     });
 
     it(`renders ${fieldType} type`, () => {

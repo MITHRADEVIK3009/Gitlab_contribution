@@ -1,13 +1,12 @@
 import { GlButton } from '@gitlab/ui';
-import { createLocalVue, mount } from '@vue/test-utils';
+import { shallowMount } from '@vue/test-utils';
+import Vue from 'vue';
 import VueApollo from 'vue-apollo';
-import Component, { i18n } from 'ee/vue_shared/security_reports/components/create_jira_issue.vue';
-import vulnerabilityExternalIssueLinkCreate from 'ee/vue_shared/security_reports/graphql/vulnerabilityExternalIssueLinkCreate.mutation.graphql';
+import CreateJiraIssue from 'ee/vue_shared/security_reports/components/create_jira_issue.vue';
+import vulnerabilityExternalIssueLinkCreate from 'ee/vue_shared/security_reports/graphql/vulnerability_external_issue_link_create.mutation.graphql';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import { vulnerabilityExternalIssueLinkCreateMockFactory } from './apollo_mocks';
-
-const localVue = createLocalVue();
 
 describe('create_jira_issue', () => {
   let wrapper;
@@ -17,11 +16,6 @@ describe('create_jira_issue', () => {
   };
 
   const findButton = () => wrapper.findComponent(GlButton);
-
-  const clickOnButton = async () => {
-    await findButton().trigger('click');
-    return waitForPromises();
-  };
 
   const successHandler = jest
     .fn()
@@ -34,83 +28,114 @@ describe('create_jira_issue', () => {
   const pendingHandler = jest.fn().mockReturnValue(new Promise(() => {}));
 
   function createMockApolloProvider(handler) {
-    localVue.use(VueApollo);
+    Vue.use(VueApollo);
     const requestHandlers = [[vulnerabilityExternalIssueLinkCreate, handler]];
-
     return createMockApollo(requestHandlers);
   }
 
   const createComponent = (options = {}) => {
-    wrapper = mount(Component, {
-      localVue,
+    wrapper = shallowMount(CreateJiraIssue, {
       apolloProvider: options.mockApollo,
       propsData: {
         ...defaultProps,
         ...options.propsData,
       },
+      provide: {
+        ...options.provide,
+      },
     });
   };
 
-  afterEach(() => {
-    wrapper.destroy();
+  describe('create jira issue button', () => {
+    const clickButton = () => {
+      findButton().vm.$emit('click');
+      return waitForPromises();
+    };
+
+    it.each`
+      createJiraIssueUrl      | customizeJiraIssueEnabled
+      ${''}                   | ${false}
+      ${'/create-jira-issue'} | ${false}
+      ${''}                   | ${true}
+    `(
+      'renders create jira issue button when createJiraIssueUrl is $createJiraIssueUrl and customizeJiraIssueEnabled is $customizeJiraIssueEnabled',
+      ({ createJiraIssueUrl, customizeJiraIssueEnabled }) => {
+        createComponent({ provide: { createJiraIssueUrl, customizeJiraIssueEnabled } });
+
+        // if href is not set it's the create jira issue button
+        expect(findButton().props('href')).toBeUndefined();
+      },
+    );
+
+    it('should render button with correct text and props', () => {
+      createComponent();
+
+      expect(findButton().text()).toBe('Create Jira issue');
+      expect(findButton().props()).toMatchObject({
+        variant: 'confirm',
+        category: 'secondary',
+      });
+    });
+
+    describe('given a pending response', () => {
+      beforeEach(() => {
+        const mockApollo = createMockApolloProvider(pendingHandler);
+        createComponent({ mockApollo });
+      });
+
+      it('renders spinner correctly', async () => {
+        const button = findButton();
+        expect(button.props('loading')).toBe(false);
+        await clickButton();
+        expect(button.props('loading')).toBe(true);
+      });
+    });
+
+    describe('given an error response', () => {
+      beforeEach(async () => {
+        const mockApollo = createMockApolloProvider(errorHandler);
+        createComponent({ mockApollo });
+        await clickButton();
+      });
+
+      it('show throw createJiraIssueError event with correct message', () => {
+        expect(wrapper.emitted('create-jira-issue-error')).toEqual([['foo']]);
+      });
+    });
+
+    describe('given an successful response', () => {
+      beforeEach(async () => {
+        const mockApollo = createMockApolloProvider(successHandler);
+        createComponent({ mockApollo });
+        await clickButton();
+      });
+
+      it('should emit mutated event', () => {
+        expect(wrapper.emitted('mutated')).not.toBe(undefined);
+      });
+    });
   });
 
-  it('should render button with correct text in default variant', () => {
-    createComponent();
-
-    expect(findButton().exists()).toBe(true);
-    expect(findButton().text()).toBe(i18n.createNewIssueLinkText);
-  });
-
-  it('should render button in correct variant as passed in as props', () => {
-    createComponent({ propsData: { variant: 'info' } });
-
-    expect(findButton().props().variant).toBe('info');
-  });
-
-  describe('given a pending response', () => {
+  describe('customize jira issue button', () => {
     beforeEach(() => {
-      const mockApollo = createMockApolloProvider(pendingHandler);
-
-      createComponent({ mockApollo });
+      createComponent({
+        provide: { createJiraIssueUrl: '/create-jira-issue', customizeJiraIssueEnabled: true },
+      });
     });
 
-    it('renders spinner correctly', async () => {
-      const button = findButton();
-
-      expect(button.props('loading')).toBe(false);
-
-      await clickOnButton();
-
-      expect(button.props('loading')).toBe(true);
-    });
-  });
-
-  describe('given an error response', () => {
-    beforeEach(async () => {
-      const mockApollo = createMockApolloProvider(errorHandler);
-
-      createComponent({ mockApollo });
-
-      await clickOnButton();
+    it('renders customize jira issue button when createJiraIssueUrl is given and customizeJiraIssueEnabled is true', () => {
+      // if href is set, it's the customize jira issue button
+      expect(findButton().attributes('href')).toBe('/create-jira-issue');
     });
 
-    it('show throw createJiraIssueError event with correct message', () => {
-      expect(wrapper.emitted('create-jira-issue-error')).toEqual([['foo']]);
-    });
-  });
-
-  describe('given an successful response', () => {
-    beforeEach(async () => {
-      const mockApollo = createMockApolloProvider(successHandler);
-
-      createComponent({ mockApollo });
-
-      await clickOnButton();
-    });
-
-    it('should emit mutated event', () => {
-      expect(wrapper.emitted('mutated')).not.toBe(undefined);
+    it('should render button with correct text and props', () => {
+      expect(findButton().text()).toBe('Create Jira issue');
+      expect(findButton().props()).toMatchObject({
+        variant: 'confirm',
+        category: 'secondary',
+        icon: 'external-link',
+        target: '_blank',
+      });
     });
   });
 });

@@ -39,6 +39,27 @@ RSpec.describe DiffNote do
       subject { build(:diff_note_on_commit, project: project, commit_id: commit_id, position: position) }
     end
 
+    it 'traces the line_code when no line_code is not already set' do
+      note = build(:diff_note_on_merge_request, project: project, position: position, noteable: merge_request)
+
+      expect(note.position).to receive(:line_code).and_return('new_line_code')
+
+      note.valid?
+
+      expect(note.line_code).to eq('new_line_code')
+    end
+
+    it 'does not trace the line code when already set' do
+      note = build(:diff_note_on_merge_request, project: project, position: position, noteable: merge_request,
+        line_code: 'test_line_code')
+
+      expect(note.position).not_to receive(:line_code)
+
+      note.valid?
+
+      expect(note.line_code).to eq('test_line_code')
+    end
+
     it "is not valid when noteable is empty" do
       note = build(:diff_note_on_merge_request, project: project, noteable: nil)
 
@@ -115,11 +136,13 @@ RSpec.describe DiffNote do
   describe '#create_diff_file callback' do
     context 'merge request' do
       let(:position) do
-        Gitlab::Diff::Position.new(old_path: "files/ruby/popen.rb",
-                                   new_path: "files/ruby/popen.rb",
-                                   old_line: nil,
-                                   new_line: 9,
-                                   diff_refs: merge_request.diff_refs)
+        Gitlab::Diff::Position.new(
+          old_path: "files/ruby/popen.rb",
+          new_path: "files/ruby/popen.rb",
+          old_line: nil,
+          new_line: 9,
+          diff_refs: merge_request.diff_refs
+        )
       end
 
       subject { build(:diff_note_on_merge_request, project: project, position: position, noteable: merge_request) }
@@ -131,10 +154,12 @@ RSpec.describe DiffNote do
       let(:diff_file) do
         diffs = merge_request.diffs
         raw_diff = diffs.diffable.raw_diffs(diffs.diff_options.merge(paths: ['files/ruby/popen.rb'])).first
-        Gitlab::Diff::File.new(raw_diff,
-                               repository: diffs.project.repository,
-                               diff_refs: diffs.diff_refs,
-                               fallback_diff_refs: diffs.fallback_diff_refs)
+        Gitlab::Diff::File.new(
+          raw_diff,
+          repository: diffs.project.repository,
+          diff_refs: diffs.diff_refs,
+          fallback_diff_refs: diffs.fallback_diff_refs
+        )
       end
 
       let(:diff_line) { diff_file.diff_lines.first }
@@ -188,10 +213,12 @@ RSpec.describe DiffNote do
               end
 
               it 'raises an error' do
-                expect { subject.save! }.to raise_error(::DiffNote::NoteDiffFileCreationError,
-                                                       "Failed to find diff line for: #{diff_file.file_path}, "\
-                                                       "old_line: #{position.old_line}"\
-                                                       ", new_line: #{position.new_line}")
+                expect { subject.save! }.to raise_error(
+                  ::DiffNote::NoteDiffFileCreationError,
+                  "Failed to find diff line for: #{diff_file.file_path}, "\
+                  "old_line: #{position.old_line}"\
+                  ", new_line: #{position.new_line}"
+                )
               end
             end
 
@@ -260,32 +287,12 @@ RSpec.describe DiffNote do
     end
 
     context 'when the discussion was created in the diff' do
-      context 'when file_identifier_hash is disabled' do
-        before do
-          stub_feature_flags(file_identifier_hash: false)
-        end
+      it 'returns correct diff file' do
+        diff_file = subject.diff_file
 
-        it 'returns correct diff file' do
-          diff_file = subject.diff_file
-
-          expect(diff_file.old_path).to eq(position.old_path)
-          expect(diff_file.new_path).to eq(position.new_path)
-          expect(diff_file.diff_refs).to eq(position.diff_refs)
-        end
-      end
-
-      context 'when file_identifier_hash is enabled' do
-        before do
-          stub_feature_flags(file_identifier_hash: true)
-        end
-
-        it 'returns correct diff file' do
-          diff_file = subject.diff_file
-
-          expect(diff_file.old_path).to eq(position.old_path)
-          expect(diff_file.new_path).to eq(position.new_path)
-          expect(diff_file.diff_refs).to eq(position.diff_refs)
-        end
+        expect(diff_file.old_path).to eq(position.old_path)
+        expect(diff_file.new_path).to eq(position.new_path)
+        expect(diff_file.diff_refs).to eq(position.diff_refs)
       end
     end
 
@@ -403,8 +410,7 @@ RSpec.describe DiffNote do
         subject { create(:diff_note_on_commit, project: project, position: position, commit_id: commit.id) }
 
         it "doesn't update the position" do
-          is_expected.to have_attributes(original_position: position,
-                                         position: position)
+          is_expected.to have_attributes(original_position: position, position: position)
         end
       end
 
@@ -550,6 +556,41 @@ RSpec.describe DiffNote do
 
     it "returns true for on_image?" do
       expect(subject.on_image?).to be_truthy
+    end
+  end
+
+  describe '#to_ability_name' do
+    subject { described_class.new.to_ability_name }
+
+    it { is_expected.to eq('note') }
+  end
+
+  describe '#shas' do
+    it 'returns list of SHAs based on original_position' do
+      expect(subject.shas).to match_array(
+        [
+          position.base_sha,
+          position.start_sha,
+          position.head_sha
+        ])
+    end
+
+    context 'when position changes' do
+      before do
+        subject.position = new_position
+      end
+
+      it 'includes the new position SHAs' do
+        expect(subject.shas).to match_array(
+          [
+            position.base_sha,
+            position.start_sha,
+            position.head_sha,
+            new_position.base_sha,
+            new_position.start_sha,
+            new_position.head_sha
+          ])
+      end
     end
   end
 end

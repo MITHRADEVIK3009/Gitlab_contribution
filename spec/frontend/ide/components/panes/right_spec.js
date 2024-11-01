@@ -1,5 +1,6 @@
-import { createLocalVue, shallowMount } from '@vue/test-utils';
-import Vue from 'vue';
+import { shallowMount } from '@vue/test-utils';
+import Vue, { nextTick } from 'vue';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
 import CollapsibleSidebar from '~/ide/components/panes/collapsible_sidebar.vue';
 import RightPane from '~/ide/components/panes/right.vue';
@@ -7,8 +8,7 @@ import { rightSidebarViews } from '~/ide/constants';
 import { createStore } from '~/ide/stores';
 import extendStore from '~/ide/stores/extend';
 
-const localVue = createLocalVue();
-localVue.use(Vuex);
+Vue.use(Vuex);
 
 describe('ide/components/panes/right.vue', () => {
   let wrapper;
@@ -18,7 +18,6 @@ describe('ide/components/panes/right.vue', () => {
     extendStore(store, document.createElement('div'));
 
     wrapper = shallowMount(RightPane, {
-      localVue,
       store,
       propsData: {
         ...props,
@@ -30,16 +29,23 @@ describe('ide/components/panes/right.vue', () => {
     store = createStore();
   });
 
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
+  describe('default', () => {
+    beforeEach(() => {
+      createComponent();
+    });
+
+    it('renders collapsible-sidebar', () => {
+      expect(wrapper.findComponent(CollapsibleSidebar).props()).toMatchObject({
+        side: 'right',
+      });
+    });
   });
 
   describe('pipelines tab', () => {
     it('is always shown', () => {
       createComponent();
 
-      expect(wrapper.find(CollapsibleSidebar).props('extensionTabs')).toEqual(
+      expect(wrapper.findComponent(CollapsibleSidebar).props('extensionTabs')).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
             show: true,
@@ -58,55 +64,29 @@ describe('ide/components/panes/right.vue', () => {
     });
   });
 
-  describe('clientside live preview tab', () => {
-    it('is shown if there is a packageJson and clientsidePreviewEnabled', () => {
-      Vue.set(store.state.entries, 'package.json', {
-        name: 'package.json',
-      });
-      store.state.clientsidePreviewEnabled = true;
-
-      createComponent();
-
-      expect(wrapper.find(CollapsibleSidebar).props('extensionTabs')).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            show: true,
-            title: 'Live preview',
-            views: expect.arrayContaining([
-              expect.objectContaining({
-                name: rightSidebarViews.clientSidePreview.name,
-              }),
-            ]),
-          }),
-        ]),
-      );
-    });
-  });
-
   describe('terminal tab', () => {
     beforeEach(() => {
       createComponent();
     });
 
-    it('adds terminal tab', () => {
+    it('adds terminal tab', async () => {
       store.state.terminal.isVisible = true;
 
-      return wrapper.vm.$nextTick().then(() => {
-        expect(wrapper.find(CollapsibleSidebar).props('extensionTabs')).toEqual(
-          expect.arrayContaining([
-            expect.objectContaining({
-              show: true,
-              title: 'Terminal',
-            }),
-          ]),
-        );
-      });
+      await nextTick();
+      expect(wrapper.findComponent(CollapsibleSidebar).props('extensionTabs')).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            show: true,
+            title: 'Terminal',
+          }),
+        ]),
+      );
     });
 
     it('hides terminal tab when not visible', () => {
       store.state.terminal.isVisible = false;
 
-      expect(wrapper.find(CollapsibleSidebar).props('extensionTabs')).toEqual(
+      expect(wrapper.findComponent(CollapsibleSidebar).props('extensionTabs')).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
             show: false,

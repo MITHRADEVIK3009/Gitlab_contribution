@@ -22,12 +22,14 @@ RSpec.describe SnippetRepository, :request_store, :geo, type: :model do
     let!(:project_snippet_1) { create(:project_snippet, project: project_1) }
     let!(:project_snippet_2) { create(:project_snippet, project: project_2) }
     let!(:personal_snippet_1) { create(:personal_snippet) }
+    let!(:personal_snippet_2) { create(:personal_snippet) }
+    let!(:personal_snippet_3) { create(:personal_snippet) }
 
     let!(:snippet_repository_1) { create(:snippet_repository, snippet: project_snippet_1) }
     let!(:snippet_repository_2) { create(:snippet_repository, snippet: personal_snippet_1) }
 
-    let!(:snippet_repository_3) { create(:snippet_repository, shard_name: 'broken') }
-    let!(:snippet_repository_4) { create(:snippet_repository) }
+    let!(:snippet_repository_3) { create(:snippet_repository, snippet: personal_snippet_2, shard_name: 'broken') }
+    let!(:snippet_repository_4) { create(:snippet_repository, snippet: personal_snippet_3) }
     let!(:snippet_repository_5) { create(:snippet_repository, snippet: project_snippet_2) }
 
     describe '#in_replicables_for_current_secondary?' do
@@ -78,25 +80,27 @@ RSpec.describe SnippetRepository, :request_store, :geo, type: :model do
 
     describe '#replicables_for_current_secondary' do
       it 'returns all snippet_repositories without selective sync' do
-        expect(described_class.replicables_for_current_secondary(1..described_class.last.id)).to match_array([
-          snippet_repository_1,
-          snippet_repository_2,
-          snippet_repository_3,
-          snippet_repository_4,
-          snippet_repository_5
-        ])
+        expect(described_class.replicables_for_current_secondary(1..described_class.last.id)).to match_array(
+          [
+            snippet_repository_1,
+            snippet_repository_2,
+            snippet_repository_3,
+            snippet_repository_4,
+            snippet_repository_5
+          ])
       end
 
       context 'with selective sync by namespace' do
         it 'returns snippet_repositories that belong to the namespaces + personal snippets' do
           node.update!(selective_sync_type: 'namespaces', namespaces: [group_1])
 
-          expect(described_class.replicables_for_current_secondary(1..described_class.last.id)).to match_array([
-            snippet_repository_1,
-            snippet_repository_2,
-            snippet_repository_3,
-            snippet_repository_4
-          ])
+          expect(described_class.replicables_for_current_secondary(1..described_class.last.id)).to match_array(
+            [
+              snippet_repository_1,
+              snippet_repository_2,
+              snippet_repository_3,
+              snippet_repository_4
+            ])
         end
       end
 
@@ -104,12 +108,13 @@ RSpec.describe SnippetRepository, :request_store, :geo, type: :model do
         it 'returns snippet_repositories that belong to the shards' do
           node.update!(selective_sync_type: 'shards', selective_sync_shards: ['default'])
 
-          expect(described_class.replicables_for_current_secondary(1..described_class.last.id)).to match_array([
-            snippet_repository_1,
-            snippet_repository_2,
-            snippet_repository_4,
-            snippet_repository_5
-          ])
+          expect(described_class.replicables_for_current_secondary(1..described_class.last.id)).to match_array(
+            [
+              snippet_repository_1,
+              snippet_repository_2,
+              snippet_repository_4,
+              snippet_repository_5
+            ])
         end
       end
 
@@ -117,6 +122,46 @@ RSpec.describe SnippetRepository, :request_store, :geo, type: :model do
         node.update_attribute(:selective_sync_type, 'unknown')
 
         expect(described_class.replicables_for_current_secondary(1..described_class.last.id)).to be_empty
+      end
+    end
+  end
+
+  describe '.search' do
+    let_it_be(:snippet_repository1) { create(:snippet_repository) }
+    let_it_be(:snippet_repository2) { create(:snippet_repository) }
+
+    context 'when search query is empty' do
+      it 'returns all records' do
+        result = described_class.search('')
+
+        expect(result).to contain_exactly(snippet_repository1, snippet_repository2)
+      end
+    end
+
+    context 'when search query is not empty' do
+      context 'without matches' do
+        it 'filters all records' do
+          result = described_class.search('something_that_does_not_exist')
+
+          expect(result).to be_empty
+        end
+      end
+
+      context 'with matches by attributes' do
+        where(:searchable_attribute) { described_class::EE_SEARCHABLE_ATTRIBUTES }
+
+        before do
+          # Use update_column to bypass attribute validations like regex formatting, checksum, etc.
+          snippet_repository1.update_column(searchable_attribute, 'any_keyword')
+        end
+
+        with_them do
+          it do
+            result = described_class.search('any_keyword')
+
+            expect(result).to contain_exactly(snippet_repository1)
+          end
+        end
       end
     end
   end

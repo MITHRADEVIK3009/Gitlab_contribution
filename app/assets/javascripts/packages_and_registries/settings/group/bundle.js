@@ -1,7 +1,6 @@
 import { GlToast } from '@gitlab/ui';
 import Vue from 'vue';
 
-import { parseBoolean } from '~/lib/utils/common_utils';
 import Translate from '~/vue_shared/translate';
 import SettingsApp from './components/group_settings_app.vue';
 import { apolloProvider } from './graphql';
@@ -18,8 +17,8 @@ export default () => {
     el,
     apolloProvider,
     provide: {
-      defaultExpanded: parseBoolean(el.dataset.defaultExpanded),
       groupPath: el.dataset.groupPath,
+      groupDependencyProxyPath: el.dataset.groupDependencyProxyPath,
     },
     render(createElement) {
       return createElement(SettingsApp);

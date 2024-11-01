@@ -1,10 +1,8 @@
-import { GlKeysetPagination, GlLoadingIcon } from '@gitlab/ui';
-import { createLocalVue } from '@vue/test-utils';
-import { nextTick } from 'vue';
+import { GlKeysetPagination, GlLoadingIcon, GlEmptyState } from '@gitlab/ui';
+import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
 import IterationCadenceListItem from 'ee/iterations/components/iteration_cadence_list_item.vue';
 import IterationCadencesList from 'ee/iterations/components/iteration_cadences_list.vue';
-import { Namespace } from 'ee/iterations/constants';
 import destroyIterationCadence from 'ee/iterations/queries/destroy_cadence.mutation.graphql';
 import cadencesListQuery from 'ee/iterations/queries/group_iteration_cadences_list.query.graphql';
 import projectCadencesListQuery from 'ee/iterations/queries/project_iteration_cadences_list.query.graphql';
@@ -13,14 +11,13 @@ import createMockApollo from 'helpers/mock_apollo_helper';
 import { TEST_HOST } from 'helpers/test_constants';
 import { mountExtended as mount } from 'helpers/vue_test_utils_helper';
 import waitForPromises from 'helpers/wait_for_promises';
-
-const localVue = createLocalVue();
+import { WORKSPACE_GROUP, WORKSPACE_PROJECT } from '~/issues/constants';
 
 const baseUrl = '/cadences/';
 const router = createRouter(baseUrl);
 
 function createMockApolloProvider(requestHandlers) {
-  localVue.use(VueApollo);
+  Vue.use(VueApollo);
 
   return createMockApollo(requestHandlers);
 }
@@ -54,21 +51,24 @@ describe('Iteration cadences list', () => {
 
   const startCursor = 'MQ';
   const endCursor = 'MjA';
-  const querySuccessResponse = {
-    data: {
-      workspace: {
-        id: 'id',
-        iterationCadences: {
-          nodes: cadences,
-          pageInfo: {
-            hasNextPage: true,
-            hasPreviousPage: false,
-            startCursor,
-            endCursor,
+  const querySuccessResponse = (nodes = cadences) => {
+    return {
+      data: {
+        workspace: {
+          id: 'id',
+          iterationCadences: {
+            nodes,
+            pageInfo: {
+              __typename: 'PageInfo',
+              hasNextPage: true,
+              hasPreviousPage: false,
+              startCursor,
+              endCursor,
+            },
           },
         },
       },
-    },
+    };
   };
 
   const queryEmptyResponse = {
@@ -88,12 +88,16 @@ describe('Iteration cadences list', () => {
     },
   };
 
+  const queryErrorResponse = {
+    message: 'Network error',
+  };
+
   function createComponent({
     canCreateCadence,
     canEditCadence,
-    namespaceType = Namespace.Group,
+    namespaceType = WORKSPACE_GROUP,
     query = cadencesListQuery,
-    resolverMock = jest.fn().mockResolvedValue(querySuccessResponse),
+    resolverMock = jest.fn().mockResolvedValue(querySuccessResponse()),
     destroyMutationMock = jest
       .fn()
       .mockResolvedValue({ data: { iterationCadenceDestroy: { errors: [] } } }),
@@ -104,7 +108,6 @@ describe('Iteration cadences list', () => {
     ]);
 
     wrapper = mount(IterationCadencesList, {
-      localVue,
       apolloProvider,
       router,
       provide: {
@@ -112,6 +115,7 @@ describe('Iteration cadences list', () => {
         namespaceType,
         cadencesListPath,
         canCreateCadence,
+        canCreateIteration: false,
         canEditCadence,
       },
     });
@@ -122,12 +126,11 @@ describe('Iteration cadences list', () => {
   const createCadenceButton = () =>
     wrapper.findByRole('link', { name: 'New iteration cadence', href: cadencesListPath });
   const findNextPageButton = () => wrapper.findByRole('button', { name: 'Next' });
-  const findPrevPageButton = () => wrapper.findByRole('button', { name: 'Prev' });
+  const findPrevPageButton = () => wrapper.findByRole('button', { name: 'Previous' });
   const findLoadingIcon = () => wrapper.findComponent(GlLoadingIcon);
   const findPagination = () => wrapper.findComponent(GlKeysetPagination);
 
   afterEach(() => {
-    wrapper.destroy();
     apolloProvider = null;
   });
 
@@ -163,7 +166,9 @@ describe('Iteration cadences list', () => {
 
       expect(findLoadingIcon().exists()).toBe(false);
       expect(findPagination().exists()).toBe(false);
-      expect(wrapper.text()).toContain('No iteration cadences to show');
+      expect(wrapper.findComponent(GlEmptyState).props('title')).toBe(
+        'No iteration cadences to show',
+      );
     });
 
     it('shows cadences after loading', async () => {
@@ -178,7 +183,7 @@ describe('Iteration cadences list', () => {
 
     it('loads project iterations for Project namespaceType', async () => {
       await createComponent({
-        namespaceType: Namespace.Project,
+        namespaceType: WORKSPACE_PROJECT,
         query: projectCadencesListQuery,
       });
 
@@ -191,7 +196,7 @@ describe('Iteration cadences list', () => {
 
     it('shows alert on query error', async () => {
       await createComponent({
-        resolverMock: jest.fn().mockRejectedValue(queryEmptyResponse),
+        resolverMock: jest.fn().mockRejectedValue(queryErrorResponse),
       });
 
       await waitForPromises();
@@ -204,9 +209,8 @@ describe('Iteration cadences list', () => {
       let resolverMock;
 
       beforeEach(async () => {
-        resolverMock = jest.fn().mockResolvedValue(querySuccessResponse);
+        resolverMock = jest.fn().mockResolvedValue(querySuccessResponse());
         await createComponent({ resolverMock });
-
         await waitForPromises();
 
         resolverMock.mockReset();

@@ -1,5 +1,5 @@
-import { mount, createLocalVue } from '@vue/test-utils';
-import { nextTick } from 'vue';
+import { mount } from '@vue/test-utils';
+import Vue, { nextTick } from 'vue';
 import VueRouter from 'vue-router';
 import App from '~/design_management/components/app.vue';
 import DesignDetail from '~/design_management/pages/design/index.vue';
@@ -9,10 +9,7 @@ import { DESIGNS_ROUTE_NAME, DESIGN_ROUTE_NAME } from '~/design_management/route
 import '~/commons/bootstrap';
 
 function factory(routeArg) {
-  const localVue = createLocalVue();
-  localVue.use(VueRouter);
-
-  window.gon = { sprite_icons: '' };
+  Vue.use(VueRouter);
 
   const router = createRouter('/');
   if (routeArg !== undefined) {
@@ -20,8 +17,9 @@ function factory(routeArg) {
   }
 
   return mount(App, {
-    localVue,
     router,
+    provide: { issueIid: '1' },
+    stubs: { Toolbar: true },
     mocks: {
       $apollo: {
         queries: {
@@ -36,15 +34,11 @@ function factory(routeArg) {
 }
 
 describe('Design management router', () => {
-  afterEach(() => {
-    window.location.hash = '';
-  });
-
   describe.each([['/'], [{ name: DESIGNS_ROUTE_NAME }]])('root route', (routeArg) => {
     it('pushes home component', () => {
       const wrapper = factory(routeArg);
 
-      expect(wrapper.find(Designs).exists()).toBe(true);
+      expect(wrapper.findComponent(Designs).exists()).toBe(true);
     });
   });
 
@@ -55,7 +49,7 @@ describe('Design management router', () => {
         const wrapper = factory(routeArg);
 
         return nextTick().then(() => {
-          const detail = wrapper.find(DesignDetail);
+          const detail = wrapper.findComponent(DesignDetail);
           expect(detail.exists()).toBe(true);
           expect(detail.props('id')).toEqual('1');
         });

@@ -1,7 +1,7 @@
 <script>
 import { GlTooltip } from '@gitlab/ui';
 
-import { formatDate } from '~/lib/utils/datetime_utility';
+import { localeDateFormat, newDate } from '~/lib/utils/datetime_utility';
 import { __ } from '~/locale';
 import timeagoMixin from '~/vue_shared/mixins/timeago';
 
@@ -61,7 +61,7 @@ export default {
   },
   methods: {
     getTimestamp(rawTimestamp) {
-      return rawTimestamp ? formatDate(new Date(rawTimestamp)) : '';
+      return rawTimestamp ? localeDateFormat.asDateTimeFull.format(newDate(rawTimestamp)) : '';
     },
     getTimestampInWords(rawTimestamp) {
       return rawTimestamp ? this.timeFormatted(rawTimestamp) : '';
@@ -72,11 +72,11 @@ export default {
 
 <template>
   <gl-tooltip :target="getTargetRef()">
-    <div ref="statePath" class="bold">
+    <div ref="statePath" class="gl-font-bold">
       {{ path }}
     </div>
-    <div class="text-tertiary">
-      <span ref="stateText" class="bold">
+    <div class="gl-text-tertiary">
+      <span ref="stateText" class="gl-font-bold">
         {{ stateText }}
       </span>
       {{ stateTimeInWords }}

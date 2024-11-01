@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Groups::UpdateService, '#execute' do
+RSpec.describe Groups::UpdateService, '#execute', feature_category: :groups_and_projects do
   let!(:user) { create(:user) }
   let!(:group) { create(:group, :public) }
 
@@ -14,6 +14,7 @@ RSpec.describe Groups::UpdateService, '#execute' do
         entity_type: 'Group',
         details: {
           author_name: user.name,
+          author_class: user.class.name,
           target_id: group.id,
           target_type: 'Group',
           target_details: group.full_path
@@ -21,31 +22,98 @@ RSpec.describe Groups::UpdateService, '#execute' do
       }
     end
 
+    before do
+      group.add_owner(user)
+    end
+
     describe '#visibility' do
-      before do
-        group.add_owner(user)
-      end
-
       include_examples 'audit event logging' do
-        let(:operation) do
-          update_group(group, user, visibility_level: Gitlab::VisibilityLevel::PRIVATE)
-        end
-
         let(:fail_condition!) do
           allow(group).to receive(:save).and_return(false)
         end
+
+        let(:operation_params) { { visibility_level: Gitlab::VisibilityLevel::PRIVATE } }
 
         let(:attributes) do
           audit_event_params.tap do |param|
             param[:details].merge!(
               change: 'visibility',
               from: 'Public',
-              to: 'Private'
+              to: 'Private',
+              custom_message: "Changed visibility from Public to Private",
+              event_name: 'group_visibility_level_updated'
             )
           end
         end
       end
     end
+
+    describe 'ip restrictions' do
+      context 'when IP restrictions were changed' do
+        before do
+          group.add_owner(user)
+        end
+
+        include_examples 'audit event logging' do
+          let(:fail_condition!) do
+            allow(group).to receive(:save).and_return(false)
+          end
+
+          let(:operation_params) { { ip_restriction_ranges: '192.168.0.0/24,10.0.0.0/8' } }
+
+          let(:attributes) do
+            audit_event_params.tap do |param|
+              param[:details].merge!(
+                event_name: 'ip_restrictions_changed',
+                custom_message: "Group IP restrictions updated from '' to '192.168.0.0/24,10.0.0.0/8'"
+              )
+            end
+          end
+        end
+      end
+    end
+
+    describe 'allowed email domain' do
+      context 'when allowed email domains were changed' do
+        before do
+          group.add_owner(user)
+        end
+
+        include_examples 'audit event logging' do
+          let(:fail_condition!) do
+            allow(group).to receive(:save).and_return(false)
+          end
+
+          let(:operation_params) { { allowed_email_domains_list: 'abcd.com,test.com' } }
+
+          let(:attributes) do
+            audit_event_params.tap do |param|
+              param[:details].merge!(
+                event_name: 'allowed_email_domain_updated',
+                custom_message: "Allowed email domain names updated from '' to 'abcd.com,test.com'"
+              )
+            end
+          end
+        end
+      end
+    end
+
+    def operation(update_params = operation_params)
+      update_group(group, user, **update_params)
+    end
+  end
+
+  context 'sub group' do
+    let(:parent_group) { create :group }
+    let(:group) { create :group, parent: parent_group }
+
+    subject { update_group(group, user, { name: 'new_sub_group_name' }) }
+
+    before do
+      parent_group.add_owner(user)
+    end
+
+    include_examples 'sends streaming audit event'
   end
 
   describe 'changing file_template_project_id' do
@@ -134,25 +202,48 @@ RSpec.describe Groups::UpdateService, '#execute' do
   end
 
   context 'repository_size_limit assignment as Bytes' do
-    let(:group) { create(:group, :public, repository_size_limit: 0) }
+    let_it_be(:group) { create(:group, repository_size_limit: 0) }
+    let_it_be(:admin_user) { create(:admin) }
 
-    context 'when param present' do
-      let(:opts) { { repository_size_limit: '100' } }
+    context 'when the user is an admin and admin mode is enabled', :enable_admin_mode do
+      context 'when the param is present' do
+        let(:opts) { { repository_size_limit: '100' } }
 
-      it 'converts from MB to Bytes' do
-        update_group(group, user, opts)
+        it 'converts from MiB to Bytes' do
+          update_group(group, admin_user, opts)
 
-        expect(group.reload.repository_size_limit).to eql(100 * 1024 * 1024)
+          expect(group.reload.repository_size_limit).to eql(100 * 1024 * 1024)
+        end
+      end
+
+      context 'when the param is an empty string' do
+        let(:opts) { { repository_size_limit: '' } }
+
+        it 'assigns a nil value' do
+          update_group(group, admin_user, opts)
+
+          expect(group.reload.repository_size_limit).to be_nil
+        end
       end
     end
 
-    context 'when param not present' do
-      let(:opts) { { repository_size_limit: '' } }
+    context 'when the user is an admin and admin mode is disabled' do
+      let(:opts) { { repository_size_limit: '100' } }
 
-      it 'assign nil value' do
+      it 'does not update the limit' do
+        update_group(group, admin_user, opts)
+
+        expect(group.reload.repository_size_limit).to eq(0)
+      end
+    end
+
+    context 'when the user is not an admin' do
+      let(:opts) { { repository_size_limit: '100' } }
+
+      it 'does not persist the limit' do
         update_group(group, user, opts)
 
-        expect(group.reload.repository_size_limit).to be_nil
+        expect(group.reload.repository_size_limit).to eq(0)
       end
     end
   end
@@ -330,6 +421,46 @@ RSpec.describe Groups::UpdateService, '#execute' do
     end
   end
 
+  context 'updating analytics_dashboards_pointer_attributes.target_project_id param' do
+    let(:attrs) { { analytics_dashboards_pointer_attributes: { target_project_id: private_project.id } } }
+    let(:private_project) do
+      create(:project, :private, group: group).tap do |project|
+        project.add_maintainer(user)
+      end
+    end
+
+    it 'updates the Analytics Dashboards pointer project' do
+      update_group(group, user, attrs)
+
+      expect(group.analytics_dashboards_pointer.target_project).to eq(private_project)
+    end
+
+    context 'when passing a bogus target project' do
+      let(:attrs) { { analytics_dashboards_pointer_attributes: { target_project_id: create(:project).id } } }
+
+      it 'fails' do
+        success = update_group(group, user, attrs)
+
+        expect(success).to eq(false)
+        expect(group).to be_invalid
+      end
+    end
+
+    context 'when pointer project is empty' do
+      let(:existing_pointer) do
+        create(:analytics_dashboards_pointer, namespace: group, target_project: private_project)
+      end
+
+      let(:attrs) { { analytics_dashboards_pointer_attributes: { id: existing_pointer.id, target_project_id: '' } } }
+
+      it 'removes pointer project' do
+        update_group(group, user, attrs)
+
+        expect(group.reload.analytics_dashboards_pointer).to eq(nil)
+      end
+    end
+  end
+
   context 'updating `max_personal_access_token_lifetime` param' do
     subject { update_group(group, user, attrs) }
 
@@ -341,7 +472,7 @@ RSpec.describe Groups::UpdateService, '#execute' do
     let(:attrs) { { max_personal_access_token_lifetime: limit } }
 
     shared_examples_for 'it does not call the update lifetime service' do
-      it 'doesn not call the update lifetime service' do
+      it "doesn't call the update lifetime service" do
         expect(::PersonalAccessTokens::Groups::UpdateLifetimeService).not_to receive(:new)
 
         subject
@@ -389,6 +520,121 @@ RSpec.describe Groups::UpdateService, '#execute' do
             subject
           end
         end
+      end
+    end
+  end
+
+  context 'updating user cap params' do
+    let_it_be(:user) { create(:user) }
+    let_it_be(:group) do
+      create(:group, :public,
+        namespace_settings: create(:namespace_settings, seat_control: :user_cap, new_user_signups_cap: 1))
+    end
+
+    let_it_be(:member) { create(:group_member, :awaiting, :maintainer, source: group) }
+
+    before_all do
+      group.add_owner(user)
+    end
+
+    subject(:update_cap) { update_group(group, user, attrs) }
+
+    context 'when disabling the setting' do
+      let(:attrs) { { seat_control: :off, new_user_signups_cap: nil } }
+
+      it 'auto approves pending members' do
+        update_cap
+
+        expect(member.reload).to be_active
+      end
+    end
+
+    context 'when disabling the setting and leaving the new_user_signups_cap value' do
+      let(:attrs) { { seat_control: :off } }
+
+      it 'auto approves pending members' do
+        update_cap
+
+        expect(member.reload).to be_active
+      end
+    end
+
+    context 'when not disabling the setting' do
+      let(:attrs) { { new_user_signups_cap: 25 } }
+
+      it 'does not auto approve pending members' do
+        update_cap
+
+        expect(member.reload).to be_awaiting
+      end
+    end
+  end
+
+  context 'when updating duo_features_enabled' do
+    let_it_be_with_reload(:user) { create(:user) }
+    let_it_be_with_reload(:group) { create(:group, :public) }
+    let(:params) { { duo_features_enabled: false } }
+
+    context 'as a normal user' do
+      before_all do
+        group.add_maintainer(user)
+      end
+
+      it 'does not change settings' do
+        expect { update_group(group, user, params) }
+          .not_to(change { group.namespace_settings.duo_features_enabled })
+      end
+    end
+
+    context 'as a group owner' do
+      before_all do
+        group.add_owner(user)
+      end
+
+      it 'changes settings' do
+        expect { update_group(group, user, params) }
+          .to(change { group.namespace_settings.duo_features_enabled }.to(false))
+      end
+
+      context 'group has subgroups' do
+        let(:subgroup) { create(:group, parent: group) }
+
+        it 'runs worker that sets subgroup duo_features_enabled to match group', :sidekiq_inline do
+          subgroup.namespace_settings.update!(duo_features_enabled: true)
+
+          update_group(group, user, params)
+
+          expect(subgroup.reload.namespace_settings.reload.duo_features_enabled).to eq false
+        end
+      end
+    end
+  end
+
+  context 'when updating lock_duo_features_enabled' do
+    let_it_be_with_reload(:user) { create(:user) }
+    let_it_be_with_reload(:group) { create(:group, :public) }
+
+    let(:params) { { lock_duo_features_enabled: true } }
+
+    context 'as a normal user' do
+      before_all do
+        group.add_maintainer(user)
+      end
+
+      it 'does not change settings' do
+        expect { update_group(group, user, params) }
+         .not_to(change { group.namespace_settings.lock_duo_features_enabled })
+      end
+    end
+
+    context 'as a group owner' do
+      before_all do
+        group.add_owner(user)
+      end
+
+      it 'changes the group settings' do
+        expect { update_group(group, user, params) }
+          .to(change { group.namespace_settings.lock_duo_features_enabled }.to(true))
       end
     end
   end

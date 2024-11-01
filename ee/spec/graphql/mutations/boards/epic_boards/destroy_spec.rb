@@ -10,19 +10,19 @@ RSpec.describe ::Mutations::Boards::EpicBoards::Destroy do
   let_it_be_with_reload(:board) { create(:epic_board, group: group) }
   let_it_be(:another_board) { create(:epic_board, group: group) }
 
-  let(:mutation) { described_class.new(object: nil, context: { current_user: current_user }, field: nil) }
+  let(:mutation) { described_class.new(object: nil, context: query_context, field: nil) }
 
   subject { mutation.resolve(id: board.to_global_id) }
+
+  before do
+    stub_licensed_features(epics: true)
+  end
 
   context 'field tests' do
     subject { described_class }
 
-    it { is_expected.to have_graphql_arguments(:id) }
+    it { is_expected.to have_graphql_arguments(:clientMutationId, :id) }
     it { is_expected.to have_graphql_fields(:epic_board).at_least }
-  end
-
-  before do
-    stub_licensed_features(epics: true)
   end
 
   it 'raises error when user does not have permission to destroy the board' do

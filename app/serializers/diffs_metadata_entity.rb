@@ -2,14 +2,23 @@
 
 class DiffsMetadataEntity < DiffsEntity
   unexpose :diff_files
-  expose :diff_files, using: DiffFileMetadataEntity do |diffs, _|
-    diffs.raw_diff_files(sorted: true)
+  expose :diff_files do |diffs, options|
+    DiffFileMetadataEntity.represent(
+      diffs.raw_diff_files(sorted: true),
+      options.merge(
+        conflicts: conflicts_with_types
+      )
+    )
   end
 
   expose :conflict_resolution_path do |_, options|
     presenter(options[:merge_request]).conflict_resolution_path
   end
 
+  # #cannot_be_merged? is generally indicative of conflicts, and is set via
+  #   MergeRequests::MergeabilityCheckService. However, it can also indicate
+  #   that either #has_no_commits? or #branch_missing? are true.
+  #
   expose :has_conflicts do |_, options|
     options[:merge_request].cannot_be_merged?
   end
@@ -23,6 +32,17 @@ class DiffsMetadataEntity < DiffsEntity
 
   expose :username
   expose :user_full_name
+
+  expose :has_encoded_file_paths do |_, options|
+    diff =
+      if options[:only_context_commits]
+        options[:merge_request].context_commits_diff
+      else
+        options[:merge_request_diff].presence || options[:commit]
+      end
+
+    diff&.has_encoded_file_paths?
+  end
 
   private
 

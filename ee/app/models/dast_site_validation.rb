@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-class DastSiteValidation < ApplicationRecord
+class DastSiteValidation < Gitlab::Database::SecApplicationRecord
   HEADER = 'Gitlab-On-Demand-DAST'
 
   belongs_to :dast_site_token
@@ -9,11 +9,11 @@ class DastSiteValidation < ApplicationRecord
   validates :dast_site_token_id, presence: true
   validates :validation_strategy, presence: true
 
-  scope :by_project_id, -> (project_id) do
+  scope :by_project_id, ->(project_id) do
     joins(:dast_site_token).where(dast_site_tokens: { project_id: project_id })
   end
 
-  scope :by_url_base, -> (url_base) do
+  scope :by_url_base, ->(url_base) do
     where(url_base: url_base)
   end
 
@@ -23,7 +23,7 @@ class DastSiteValidation < ApplicationRecord
 
   before_create :set_normalized_url_base
 
-  enum validation_strategy: { text_file: 0, header: 1 }
+  enum validation_strategy: { text_file: 0, header: 1, meta_tag: 2 }
 
   delegate :project, :dast_site, to: :dast_site_token, allow_nil: true
 
@@ -36,7 +36,7 @@ class DastSiteValidation < ApplicationRecord
 
   state_machine :state, initial: INITIAL_STATE.to_sym do
     event :start do
-      transition pending: :inprogress
+      transition any => :inprogress
     end
 
     event :retry do
@@ -69,9 +69,9 @@ class DastSiteValidation < ApplicationRecord
   end
 
   def self.get_normalized_url_base(url)
-    uri = URI(url)
+    uri = Addressable::URI.parse(url)
 
-    "%{scheme}://%{host}:%{port}" % { scheme: uri.scheme, host: uri.host, port: uri.port }
+    "%{scheme}://%{host}:%{port}" % { scheme: uri.scheme, host: uri.host, port: uri.inferred_port }
   end
 
   private

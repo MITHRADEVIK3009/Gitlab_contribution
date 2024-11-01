@@ -1,120 +1,399 @@
 ---
 stage: Create
 group: Source Code
-info: "To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/engineering/ux/technical-writing/#assignments"
-type: concepts, howto
+info: "To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments"
+description: "Understand how to name, manage, and protect Git branches."
 ---
 
-# Branches **(FREE)**
+# Branches
 
-A branch is a version of a project's working tree. You create a branch for each
-set of related changes you make. This keeps each set of changes separate from
-each other, allowing changes to be made in parallel, without affecting each
-other.
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** GitLab.com, Self-managed, GitLab Dedicated
 
-After pushing your changes to a new branch, you can:
+A branch is a version of a project's working tree. Branches are the
+foundation of development in a project. When you create a new
+[project](../../index.md), GitLab creates a [default branch](default.md)
+for your repository. Default branch settings are configured in a project,
+subgroup, group, or instance.
 
-- Create a [merge request](../../merge_requests/index.md)
-- Perform inline code review
-- [Discuss](../../../discussions/index.md) your implementation with your team
-- Preview changes submitted to a new branch with [Review Apps](../../../../ci/review_apps/index.md).
+As your project grows, your team creates more branches.
+Each branch represents a set of changes, which allows development work to be done
+in parallel. Development work in one branch does not affect another branch.
 
-You can also request [approval](../../merge_requests/approvals/index.md)
-from your managers.
+The development workflow for branches is:
 
-For more information on managing branches using the GitLab UI, see:
+1. [Create a branch](#create-a-branch) and add commits to it.
+   To streamline this process, you should follow
+   [branch naming patterns](#prefix-branch-names-with-issue-numbers).
+1. When the work is ready for review, create a [merge request](../../merge_requests/index.md) to propose merging the changes in your branch.
+1. Preview the changes with a [review app](../../../../ci/review_apps/index.md).
+1. [Request a review](../../../project/merge_requests/reviews/index.md#request-a-review).
+1. After your merge request is approved, merge your branch to the origin branch.
+   The [merge method](../../../project/merge_requests/methods/index.md) determines how merge requests
+   are handled in your project.
+1. After the contents of your branch are merged, [delete the merged branch](#delete-merged-branches).
 
-- [Default branches](default.md): When you create a new [project](../../index.md), GitLab creates a
-  default branch for the repository. You can change this setting at the project,
-  subgroup, group, or instance level.
-- [Create a branch](../web_editor.md#create-a-new-branch)
-- [Protected branches](../../protected_branches.md#protected-branches)
-- [Delete merged branches](#delete-merged-branches)
-- [Branch filter search box](#branch-filter-search-box)
+## View all branches
 
-You can also manage branches using the
-[command line](../../../../gitlab-basics/start-using-git.md#create-a-branch).
+To view and manage your branches in the GitLab user interface:
 
-<i class="fa fa-youtube-play youtube" aria-hidden="true"></i>Watch the video [GitLab Flow](https://www.youtube.com/watch?v=InKNIvky2KE).
+1. On the left sidebar, select **Search or go to** and find your project.
+1. On the left sidebar, select **Code > Branches**.
 
-See also:
+On this page, you can:
 
-- [Branches API](../../../../api/branches.md), for information on operating on repository branches using the GitLab API.
-- [GitLab Flow](../../../../topics/gitlab_flow.md) documentation.
-- [Getting started with Git](../../../../topics/git/index.md) and GitLab.
+- See all branches, or filter to see only active or stale branches.
 
-## Compare
+  A branch is considered active if a commit has been made to it in the last three months.
+  Otherwise it is considered stale.
+
+- [Create new branches](#create-a-branch).
+- [Compare branches](#compare-branches).
+- [Delete merged branches](#delete-merged-branches).
+- See merge request links that point to the default branch.
+
+  Branches with merge requests that do not point to the default branch display the **{merge-request}** **New** merge request button.
+
+- [View branch rules](branch_rules.md#view-branch-rules).
+- See latest pipeline status on the branch.
+
+## Create a branch
+
+Prerequisites:
+
+- You must have at least the Developer role for the project.
+
+To create a new branch from the GitLab UI:
+
+1. On the left sidebar, select **Search or go to** and find your project.
+1. Select **Code > Branches**.
+1. In the upper-right corner, select **New branch**.
+1. Enter a **Branch name**.
+1. In **Create from**, select the base of your branch: an existing branch, an existing
+   tag, or a commit SHA.
+1. Select **Create branch**.
+
+### In a blank project
+
+A [blank project](../../index.md#create-a-blank-project) does not contain a branch, but
+you can add one.
+
+Prerequisites:
+
+- You must have at least the Developer role for the project.
+- If you don't have the Maintainer or Owner role, the
+  [default branch protection](../../../group/manage.md#change-the-default-branch-protection-of-a-group)
+  must be set to `Partially protected` or `Not protected` for you to push a commit
+  to the default branch.
+
+To add a [default branch](default.md) to a blank project:
+
+1. On the left sidebar, select **Search or go to** and find your project.
+1. Scroll to **The repository for this project is empty** and select the type of
+   file you want to add.
+1. In the Web IDE, make any desired changes to this file, then select **Create commit**.
+1. Enter a commit message, and select **Commit**.
+
+GitLab creates a default branch and adds your file to it.
+
+### From an issue
+
+When viewing an issue, you can create an associated branch directly from that page.
+Branches created this way use the
+[default pattern for branch names from issues](#configure-default-pattern-for-branch-names-from-issues),
+including variables.
+
+Prerequisites:
+
+- You must have at least the Developer role for the project.
+
+To create a branch from an issue:
+
+1. On the left sidebar, select **Search or go to** and find your project.
+1. Select **Plan > Issues** and find your issue.
+1. Below the issue description, find the **Create merge request** dropdown list, and select
+   **{chevron-down}** to display the dropdown list.
+1. Select **Create branch**. A default **Branch name** is provided, based on the
+   [default pattern](#configure-default-pattern-for-branch-names-from-issues) for
+   this project. If desired, enter a different **Branch name**.
+1. Select **Create branch** to create the branch based on your project's
+   [default branch](default.md).
+
+## Name your branch
+
+Git enforces [branch name rules](https://git-scm.com/docs/git-check-ref-format)
+to help ensure branch names remain compatible with other tools. GitLab
+adds extra requirements for branch names, and provides benefits for well-structured branch names.
+
+GitLab enforces these additional rules on all branches:
+
+- No spaces are allowed in branch names.
+- Branch names with 40 hexadecimal characters are prohibited, because they are similar to Git commit hashes.
+- Branch names are case-sensitive.
+
+Common software packages, like Docker, can enforce
+[additional branch naming restrictions](../../../../administration/packages/container_registry_troubleshooting.md#docker-connection-error).
+
+For the best compatibility with other software packages, use only:
+
+- Numbers
+- Hyphens (`-`)
+- Underscores (`_`)
+- Lowercase letters from the ASCII standard table
+
+You can use forward slashes (`/`) and emoji in branch names, but compatibility with other
+software packages cannot be guaranteed.
+
+Branch names with specific formatting offer extra benefits:
+
+- Streamline your merge request workflow by
+  [prefixing branch names with issue numbers](#prefix-branch-names-with-issue-numbers).
+- Automate [branch protections](../../repository/branches/protected.md) based on branch name.
+- Test branch names with [push rules](../push_rules.md) before branches are pushed up to GitLab.
+- Define which [CI/CD jobs](../../../../ci/jobs/index.md) to run on merge requests.
+
+### Configure default pattern for branch names from issues
+
+By default, GitLab uses the pattern `%{id}-%{title}` when creating a branch from
+an issue, but you can change this pattern.
+
+Prerequisites:
+
+- You must have at least the Maintainer role for the project.
+
+To change the default pattern for branches created from issues:
+
+1. On the left sidebar, select **Search or go to** and find your project.
+1. Select **Settings > Repository**.
+1. Expand **Branch defaults**.
+1. Scroll to **Branch name template** and enter a value. The field supports these variables:
+   - `%{id}`: The numeric ID of the issue.
+   - `%{title}`: The title of the issue, modified to use only characters acceptable in Git branch names.
+1. Select **Save changes**.
+
+### Prefix branch names with issue numbers
+
+To streamline the creation of merge requests, start your Git branch name with the
+issue number, followed by a hyphen.
+For example, to link a branch to issue `#123`, start the branch name with `123-`.
+
+The issue and the branch must be in the same project.
+
+GitLab uses the issue number to import data into the merge request:
+
+- The issue is marked as related to the merge request. The issue and merge request
+  display links to each other.
+- The branch is connected to the issue.
+- If your project is configured with a
+  [default closing pattern](../../issues/managing_issues.md#default-closing-pattern),
+  merging the merge request [also closes](../../issues/managing_issues.md#closing-issues-automatically)
+  the related issue.
+- If the merge request is in the same project, and not a fork, the issue milestone
+  and labels are copied to the merge request.
+
+## Manage and protect branches
+
+GitLab provides multiple methods to protect individual branches. These methods
+ensure your branches receive oversight and quality checks from their creation to their deletion. To view and edit branch protections, see [Branch rules](branch_rules.md).
+
+## Compare branches
 
 To compare branches in a repository:
 
-1. Navigate to your project's repository.
-1. Select **Repository > Compare** in the sidebar.
-1. Select the target repository to compare with the [repository filter search box](#repository-filter-search-box).
-1. Select branches to compare using the [branch filter search box](#branch-filter-search-box).
-1. Click **Compare** to view the changes inline:
-
-   ![compare branches](img/compare_branches_v13_12.png)
+1. On the left sidebar, select **Search or go to** and find your project.
+1. Select **Code > Compare revisions**.
+1. Select the **Source** branch to search for your desired branch. Exact matches are
+   shown first. You can refine your search with operators:
+   - `^` matches the beginning of the branch name: `^feat` matches `feat/user-authentication`.
+   - `$` matches the end of the branch name: `widget$` matches `feat/search-box-widget`.
+   - `*` matches using a wildcard: `branch*cache*` matches `fix/branch-search-cache-expiration`.
+   - You can combine operators: `^chore/*migration$` matches `chore/user-data-migration`.
+1. Select the **Target** repository and branch. Exact matches are shown first.
+1. Below **Show changes**, select the method to compare branches:
+   <!-- vale gitlab_base.SubstitutionWarning = NO -->
+   <!-- Disable Vale gitlab_base.SubstitutionWarning rule so that Vale doesn't flag "since" -->
+   - **Only incoming changes from source** (default) shows differences from the source branch since
+     the latest common commit on both branches.
+     It doesn't include unrelated changes made to the target branch after the source branch was created.
+     This method uses the `git diff <from>...<to>`
+     [Git command](../../../../topics/git/commands.md).
+     To compare branches, this method uses the merge base instead of the actual commit, so
+     changes from cherry-picked commits are shown as new changes.
+   - **Include changes to target since source was created** shows all the differences between the two
+     branches.
+     This method uses the `git diff <from> <to>`
+     [Git command](../../../../topics/git/commands.md).
+   <!-- vale gitlab_base.SubstitutionWarning = YES -->
+1. Select **Compare** to show the list of commits, and changed files.
+1. Optional. To reverse the **Source** and **Target**, select **Swap revisions** (**{substitute}**).
 
 ## Delete merged branches
 
-> [Introduced](https://gitlab.com/gitlab-org/gitlab-foss/-/merge_requests/6449) in GitLab 8.14.
+Merged branches can be deleted in bulk if they meet all of these criteria:
 
-![Delete merged branches](img/delete_merged_branches.png)
+- They are not [protected branches](../../repository/branches/protected.md).
+- They have been merged into the project's default branch.
 
-This feature allows merged branches to be deleted in bulk. Only branches that
-have been merged and [are not protected](../../protected_branches.md) are deleted as part of
-this operation.
+Prerequisites:
 
-It's particularly useful to clean up old branches that were not deleted
-automatically when a merge request was merged.
+- You must have at least the Developer role for the project.
 
-## Repository filter search box
+To do this:
 
-> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/52967) in GitLab 13.10.
+1. On the left sidebar, select **Search or go to** and find your project.
+1. Select **Code > Branches**.
+1. In the upper right corner of the page, select **More** **{ellipsis_v}**.
+1. Select **Delete merged branches**.
+1. In the dialog, enter the word `delete` to confirm, then select **Delete merged branches**.
 
-This feature allows you to search and select a repository quickly when [comparing branches](#compare).
+## Configure workflows for target branches
 
-![Repository filter search box](img/repository_filter_search_box_v13_12.png)
+DETAILS:
+**Tier:** Premium, Ultimate
+**Offering:** GitLab.com, Self-managed, GitLab Dedicated
 
-Search results appear in the following order:
+> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/127115) in GitLab 16.4 [with a flag](../../../../administration/feature_flags.md) named `target_branch_rules_flag`. Enabled by default.
+> - [Feature flag removed](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/136431) in GitLab 16.7.
 
-- Repositories with names exactly matching the search terms.
-- Other repositories with names that include search terms, sorted alphabetically.
+Some projects use multiple long-term branches for development, like `develop` and `qa`.
+In these projects, you might want to keep `main` as the default branch, but expect
+merge requests to target `develop` or `qa` instead. Target branch workflows help ensure
+merge requests target the appropriate development branch for your project.
 
-## Branch filter search box
+When you create a merge request, the workflow checks the name of the branch. If the
+branch name matches the workflow, the merge request targets the branch you specify. If the branch name does not match, the merge request targets the
+default branch of the project.
 
-> [Introduced](https://gitlab.com/gitlab-org/gitlab-foss/-/merge_requests/22166) in GitLab 11.5.
+Rules are processed on a "first-match" basis - if two rules match the same branch name, the top-most rule is applied.
 
-![Branch filter search box](img/branch_filter_search_box_v13_12.png)
+Prerequisites:
 
-This feature allows you to search and select branches quickly. Search results appear in the following order:
+- You must have at least the Maintainer role.
 
-- Branches with names that matched search terms exactly.
-- Other branches with names that include search terms, sorted alphabetically.
+To create a target branch workflow:
 
-Sometimes when you have hundreds of branches you may want a more flexible matching pattern. In such cases you can use the following:
+1. On the left sidebar, select **Search or go to** and find your project.
+1. Select **Settings > Merge requests**.
+1. Scroll down to **Merge request branch workflow**
+1. Select **Add branch target**.
+1. For **Branch name pattern**, provide a string or wild card to compare against branch names.
+1. Select the **Target branch** to use when the branch name matches the **Branch name pattern**.
+1. Select **Save**.
 
-- `^feature` matches only branch names that begin with 'feature'.
-- `feature$` matches only branch names that end with 'feature'.
+### Target branch workflow example
 
-## Swap revisions
+You could configure your project to have the following target branch workflows:
 
-> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/60491) in GitLab 13.12.
+| Branch name pattern   | Target branch |
+|-------------|---------------|
+| `feature/*` | `develop`     |
+| `bug/*`     | `develop`     |
+| `release/*` | `main`        |
 
-![Before swap revisions](img/swap_revisions_before_v13_12.png)
+These target branches simplify the process of creating merge requests for a project that:
 
-The Swap revisions feature allows you to swap the Source and Target revisions. When the Swap revisions button is clicked, the selected revisions for Source and Target will be swapped.
+- Uses `main` to represent the deployed state of your application.
+- Tracks current, unreleased development work in another long-running branch, like `develop`.
 
-![After swap revisions](img/swap_revisions_after_v13_12.png)
+If your workflow initially places new features in `develop` instead of `main`, these target branches
+ensure all branches matching either `feature/*` or `bug/*` do not target `main` by mistake.
 
-<!-- ## Troubleshooting
+When you're ready to release to `main`, create a branch named `release/*`, and
+ensure this branch targets `main`.
 
-Include any troubleshooting steps that you can foresee. If you know beforehand what issues
-one might have when setting this up, or when something is changed, or on upgrading, it's
-important to describe those, too. Think of things that may go wrong and include them here.
-This is important to minimize requests for support, and to avoid doc comments with
-questions that you know someone might ask.
+### Delete a target branch workflow
 
-Each scenario can be a third-level heading, e.g. `### Getting error message X`.
-If you have none to add when creating a doc, leave this section in place
-but commented out to help encourage others to add to it in the future. -->
+When you remove a target branch workflow, existing merge requests remain unchanged.
+
+Prerequisites:
+
+- You must have at least the Maintainer role.
+
+To do this:
+
+1. On the left sidebar, select **Search or go to** and find your project.
+1. Select **Settings > Merge requests**.
+1. Select **Delete** on the branch target you want to delete.
+
+## Related topics
+
+- [Protected branches](../../repository/branches/protected.md)
+- [Branches API](../../../../api/branches.md)
+- [Protected Branches API](../../../../api/protected_branches.md)
+- [Getting started with Git](../../../../topics/git/index.md)
+- [Branches in a Nutshell](https://git-scm.com/book/en/v2/Git-Branching-Branches-in-a-Nutshell)
+
+## Troubleshooting
+
+### Multiple branches containing the same commit
+
+At a deeper technical level, Git branches aren't separate entities, but labels
+attached to a set of commit SHAs. When GitLab determines whether or not a branch has been
+merged, it checks the target branch for the existence of those commit SHAs.
+This behavior can cause unexpected results when two merge requests contain the same
+commits. In this example, branches `B` and `C` both start from the same commit (`3`)
+on branch `A`:
+
+```mermaid
+%%{init: { "fontFamily": "GitLab Sans" }}%%
+gitGraph
+    accTitle: Diagram of multiple branches with the same commit
+    accDescr: Branches A and B contain the same commit, but branch B also contains other commits. Merging branch B makes branch A appear as merged, because all its commits are merged.
+    commit id:"a"
+    branch "branch A"
+    commit id:"b"
+    commit id:"c" type: HIGHLIGHT
+    branch "branch B"
+    commit id:"d"
+    checkout "branch A"
+    branch "branch C"
+    commit id:"e"
+    checkout main
+    merge "branch B" id:"merges commits b, c, d"
+```
+
+If you merge branch `B`, branch `A` also appears as merged (without any action from you)
+because all commits from branch `A` now appear in the target branch `main`. Branch `C`
+remains unmerged, because commit `5` wasn't part of branch `A` or `B`.
+
+Merge request `A` remains merged, even if you attempt to push new commits
+to its branch. If any changes in merge request `A` remain unmerged (because they
+weren't part of merge request `A`), open a new merge request for them.
+
+### Error: ambiguous `HEAD` branch exists
+
+In versions of Git earlier than 2.16.0, you could create a branch named `HEAD`.
+This branch named `HEAD` collides with the internal reference (also named `HEAD`)
+Git uses to describe the active (checked out) branch. This naming collision can
+prevent you from updating the default branch of your repository:
+
+```plaintext
+Error: Could not set the default branch. Do you have a branch named 'HEAD' in your repository?
+```
+
+To fix this problem:
+
+1. On the left sidebar, select **Search or go to** and find your project.
+1. Select **Code > Branches**.
+1. Search for a branch named `HEAD`.
+1. Make sure the branch has no uncommitted changes.
+1. Select **Delete branch**, then **Yes, delete branch**.
+
+Git versions [2.16.0 and later](https://github.com/git/git/commit/a625b092cc59940521789fe8a3ff69c8d6b14eb2),
+prevent you from creating a branch with this name.
+
+### Find all branches you've authored
+
+To find all branches you've authored in a project, run this command in a Git repository:
+
+```shell
+git for-each-ref --format='%(authoremail) %(refname:short)' | grep $(git config --get user.email)
+```
+
+To get a total of all branches in a project, sorted by author, run this command
+in a Git repository:
+
+```shell
+git for-each-ref --format='%(authoremail)'  | sort | uniq -c | sort -g
+```

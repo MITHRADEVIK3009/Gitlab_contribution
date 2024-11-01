@@ -2,21 +2,13 @@
 
 module Ci
   class BuildPresenter < ProcessablePresenter
-    def erased_by_user?
-      # Build can be erased through API, therefore it does not have
-      # `erased_by` user assigned in that case.
-      erased? && erased_by
-    end
+    presents ::Ci::Build, as: :build
 
-    def erased_by_name
-      erased_by.name if erased_by_user?
-    end
-
-    def status_title
+    def status_title(status = detailed_status)
       if auto_canceled?
         "Job is redundant and is auto-canceled by Pipeline ##{auto_canceled_by_id}"
       else
-        tooltip_for_badge
+        tooltip_for_badge(status)
       end
     end
 
@@ -31,22 +23,22 @@ module Ci
         end
     end
 
-    def tooltip_message
-      "#{subject.name} - #{detailed_status.status_tooltip}"
-    end
-
     def execute_in
       scheduled? && scheduled_at && [0, scheduled_at - Time.now].max
     end
 
+    def failure_message
+      callout_failure_message if build.failed?
+    end
+
     private
 
-    def tooltip_for_badge
-      detailed_status.badge_tooltip.capitalize
+    def tooltip_for_badge(status)
+      status.badge_tooltip.capitalize
     end
 
     def detailed_status
-      @detailed_status ||= subject.detailed_status(user)
+      @detailed_status ||= build.detailed_status(user)
     end
   end
 end

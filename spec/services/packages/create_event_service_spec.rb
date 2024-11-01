@@ -1,9 +1,10 @@
 # frozen_string_literal: true
 require 'spec_helper'
 
-RSpec.describe Packages::CreateEventService do
-  let(:scope) { 'container' }
-  let(:event_name) { 'push_package' }
+RSpec.describe Packages::CreateEventService, feature_category: :package_registry do
+  let_it_be(:project) { create(:project) }
+  let(:scope) { 'generic' }
+  let(:event_name) { 'pull_package' }
 
   let(:params) do
     {
@@ -12,105 +13,112 @@ RSpec.describe Packages::CreateEventService do
     }
   end
 
-  subject { described_class.new(nil, user, params).execute }
+  subject(:service) { described_class.new(project, user, params).execute }
 
   describe '#execute' do
-    shared_examples 'db package event creation' do |originator_type, expected_scope|
-      before do
-        allow(::Gitlab::UsageDataCounters::HLLRedisCounter).to receive(:track_event)
+    let(:label) { 'generic' }
+    let(:event_attrs) do
+      {
+        category: 'InternalEventTracking',
+        label: label,
+        namespace: project.namespace,
+        project: project,
+        property: property,
+        user: nil
+      }
+    end
+
+    let(:common_metrics) do
+      ['counts.package_events_i_package_pull_package', "counts.package_events_i_package_#{label}_pull_package"]
+    end
+
+    shared_examples 'updates the correct metrics' do
+      context 'with a user' do
+        let_it_be(:user) { create(:user) }
+
+        let(:property) { 'user' }
+        let(:event_attrs) { super().merge(user: user) }
+
+        it 'updates the correct metrics' do
+          expect { service }.to trigger_internal_events('pull_package_from_registry').with(event_attrs)
+            .and increment_usage_metrics(
+              'counts.package_events_i_package_pull_package_by_user',
+              *common_metrics,
+              'redis_hll_counters.user_packages.user_packages_total_unique_counts_monthly',
+              'redis_hll_counters.user_packages.user_packages_total_unique_counts_weekly'
+            ).and not_increment_usage_metrics(
+              'counts.package_events_i_package_pull_package_by_deploy_token',
+              'counts.package_events_i_package_pull_package_by_guest',
+              'redis_hll_counters.deploy_token_packages.deploy_token_packages_total_unique_counts_monthly',
+              'redis_hll_counters.deploy_token_packages.deploy_token_packages_total_unique_counts_weekly'
+            )
+        end
       end
 
-      context 'with feature flag disable' do
-        before do
-          stub_feature_flags(collect_package_events: false)
-        end
+      context 'with a deploy token' do
+        let_it_be(:user) { create(:deploy_token) }
 
-        it 'does not create an event' do
-          expect { subject }.not_to change { Packages::Event.count }
-        end
-      end
+        let(:property) { 'deploy_token' }
 
-      context 'with feature flag enabled' do
-        before do
-          stub_feature_flags(collect_package_events: true)
-        end
-
-        it 'creates the event' do
-          expect { subject }.to change { Packages::Event.count }.by(1)
-
-          expect(subject.originator_type).to eq(originator_type)
-          expect(subject.originator).to eq(user&.id)
-          expect(subject.event_scope).to eq(expected_scope)
-          expect(subject.event_type).to eq(event_name)
-        end
-
-        context 'on a read-only instance' do
-          before do
-            allow(Gitlab::Database).to receive(:read_only?).and_return(true)
-          end
-
-          it 'does not create an event' do
-            expect { subject }.not_to change { Packages::Event.count }
-          end
+        it 'updates the correct metrics' do
+          expect { service }.to trigger_internal_events('pull_package_from_registry').with(event_attrs)
+            .and increment_usage_metrics(
+              'counts.package_events_i_package_pull_package_by_deploy_token',
+              *common_metrics,
+              'redis_hll_counters.deploy_token_packages.deploy_token_packages_total_unique_counts_monthly',
+              'redis_hll_counters.deploy_token_packages.deploy_token_packages_total_unique_counts_weekly'
+            ).and not_increment_usage_metrics(
+              'counts.package_events_i_package_pull_package_by_guest',
+              'counts.package_events_i_package_pull_package_by_user',
+              'redis_hll_counters.user_packages.user_packages_total_unique_counts_monthly',
+              'redis_hll_counters.user_packages.user_packages_total_unique_counts_weekly'
+            )
         end
       end
-    end
 
-    shared_examples 'redis package unique event creation' do |originator_type, expected_scope|
-      it 'tracks the event' do
-        expect(::Gitlab::UsageDataCounters::HLLRedisCounter).to receive(:track_event).with(/package/, values: user.id)
+      context 'with no user' do
+        let_it_be(:user) { nil }
 
-        subject
-      end
-    end
+        let(:property) { 'guest' }
 
-    shared_examples 'redis package count event creation' do |originator_type, expected_scope|
-      it 'tracks the event' do
-        expect(::Gitlab::UsageDataCounters::PackageEventCounter).to receive(:count).at_least(:once)
-
-        subject
+        it 'updates the correct metrics' do
+          expect { service }.to trigger_internal_events('pull_package_from_registry').with(event_attrs)
+            .and increment_usage_metrics(
+              'counts.package_events_i_package_pull_package_by_guest',
+              *common_metrics
+            ).and not_increment_usage_metrics(
+              'counts.package_events_i_package_pull_package_by_deploy_token',
+              'counts.package_events_i_package_pull_package_by_user',
+              'redis_hll_counters.user_packages.user_packages_total_unique_counts_monthly',
+              'redis_hll_counters.user_packages.user_packages_total_unique_counts_weekly',
+              'redis_hll_counters.deploy_token_packages.deploy_token_packages_total_unique_counts_monthly',
+              'redis_hll_counters.deploy_token_packages.deploy_token_packages_total_unique_counts_weekly'
+            )
+        end
       end
     end
 
-    context 'with a user' do
-      let(:user) { create(:user) }
-
-      it_behaves_like 'db package event creation', 'user', 'container'
-      it_behaves_like 'redis package unique event creation', 'user', 'container'
-      it_behaves_like 'redis package count event creation', 'user', 'container'
-    end
-
-    context 'with a deploy token' do
-      let(:user) { create(:deploy_token) }
-
-      it_behaves_like 'db package event creation', 'deploy_token', 'container'
-      it_behaves_like 'redis package unique event creation', 'deploy_token', 'container'
-      it_behaves_like 'redis package count event creation', 'deploy_token', 'container'
-    end
-
-    context 'with no user' do
-      let(:user) { nil }
-
-      it_behaves_like 'db package event creation', 'guest', 'container'
-      it_behaves_like 'redis package count event creation', 'guest', 'container'
-    end
+    it_behaves_like 'updates the correct metrics'
 
     context 'with a package as scope' do
       let(:scope) { create(:npm_package) }
+      let(:label) { 'npm' }
 
-      context 'as guest' do
-        let(:user) { nil }
+      it_behaves_like 'updates the correct metrics'
+    end
 
-        it_behaves_like 'db package event creation', 'guest', 'npm'
-        it_behaves_like 'redis package count event creation', 'guest', 'npm'
+    context "with not allowed event_name used" do
+      let(:event_name) { 'boil_package' }
+      let_it_be(:user) { create(:user) }
+
+      it "doesn't trigger internal events" do
+        expect { service }.not_to trigger_internal_events
       end
 
-      context 'with user' do
-        let(:user) { create(:user) }
+      it "doesn't update RedisHLL keys" do
+        expect(::Gitlab::UsageDataCounters::HLLRedisCounter).not_to receive(:track_event)
 
-        it_behaves_like 'db package event creation', 'user', 'npm'
-        it_behaves_like 'redis package unique event creation', 'user', 'npm'
-        it_behaves_like 'redis package count event creation', 'user', 'npm'
+        service
       end
     end
   end

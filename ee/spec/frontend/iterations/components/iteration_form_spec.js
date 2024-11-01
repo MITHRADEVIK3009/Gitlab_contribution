@@ -1,17 +1,34 @@
 import { mount } from '@vue/test-utils';
 import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
+import { GlFormInput } from '@gitlab/ui';
 import IterationForm from 'ee/iterations/components/iteration_form.vue';
 import readIteration from 'ee/iterations/queries/iteration.query.graphql';
 import createIteration from 'ee/iterations/queries/iteration_create.mutation.graphql';
 import updateIteration from 'ee/iterations/queries/update_iteration.mutation.graphql';
+import groupIterationsInCadenceQuery from 'ee/iterations/queries/group_iterations_in_cadence.query.graphql';
+import readCadence from 'ee/iterations/queries/iteration_cadence.query.graphql';
 import createRouter from 'ee/iterations/router';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import { extendedWrapper } from 'helpers/vue_test_utils_helper';
 import waitForPromises from 'helpers/wait_for_promises';
-import { convertToGraphQLId } from '~/graphql_shared/utils';
+import { TYPENAME_ITERATIONS_CADENCE } from '~/graphql_shared/constants';
+import { convertToGraphQLId, getIdFromGraphQLId } from '~/graphql_shared/utils';
+import { dayAfter, formatDate } from '~/lib/utils/datetime_utility';
+import {
+  manualIterationCadence as cadence,
+  mockManualIterationNode as iteration,
+  createMutationSuccess,
+  createMutationFailure,
+  updateMutationSuccess,
+  emptyGroupIterationsSuccess,
+  nonEmptyGroupIterationsSuccess,
+  readManualCadenceSuccess,
+} from '../mock_data';
 
 const baseUrl = '/cadences/';
+const iterationId = getIdFromGraphQLId(iteration.id);
+const cadenceId = getIdFromGraphQLId(cadence.id);
 
 function createMockApolloProvider(requestHandlers) {
   Vue.use(VueApollo);
@@ -19,43 +36,46 @@ function createMockApolloProvider(requestHandlers) {
   return createMockApollo(requestHandlers);
 }
 
+const mockGroupIterationsFactory = (nodes = [iteration]) => {
+  return {
+    data: {
+      group: {
+        id: 'gid://gitlab/Group/114',
+        iterations: {
+          nodes,
+          pageInfo: {
+            hasNextPage: true,
+            hasPreviousPage: true,
+            startCursor: 'first-item',
+            endCursor: 'last-item',
+            __typename: 'PageInfo',
+          },
+          __typename: 'IterationConnection',
+        },
+        __typename: 'Group',
+      },
+    },
+  };
+};
+
 describe('Iteration Form', () => {
   let wrapper;
   let router;
   const groupPath = 'gitlab-org';
-  const iterationId = 72;
-  const cadenceId = 2;
-  const iteration = {
-    id: `gid://gitlab/Iteration/${iterationId}`,
-    iid: 70,
-    title: 'An iteration',
-    state: 'opened',
-    webPath: '/test',
-    description: 'The words',
-    descriptionHtml: '<p>The words</p>',
-    startDate: '2020-06-28',
-    dueDate: '2020-07-05',
-  };
-
-  const readMutationSuccess = {
-    data: { group: { iterations: { nodes: [iteration] }, errors: [] } },
-  };
-  const createMutationSuccess = { data: { iterationCreate: { iteration, errors: [] } } };
-  const createMutationFailure = {
-    data: { iterationCreate: { iteration, errors: ['alas, your data is unchanged'] } },
-  };
-  const updateMutationSuccess = { data: { updateIteration: { iteration, errors: [] } } };
 
   function createComponent({
     mutationQuery = createIteration,
     mutationResult = createMutationSuccess,
     query = readIteration,
-    result = readMutationSuccess,
+    result = mockGroupIterationsFactory(),
     resolverMock = jest.fn().mockResolvedValue(mutationResult),
+    groupIterationsSuccess = emptyGroupIterationsSuccess,
   } = {}) {
     const apolloProvider = createMockApolloProvider([
       [query, jest.fn().mockResolvedValue(result)],
       [mutationQuery, resolverMock],
+      [groupIterationsInCadenceQuery, jest.fn().mockResolvedValue(groupIterationsSuccess)],
+      [readCadence, jest.fn().mockResolvedValue(readManualCadenceSuccess)],
     ]);
     wrapper = extendedWrapper(
       mount(IterationForm, {
@@ -76,15 +96,13 @@ describe('Iteration Form', () => {
     });
   });
 
-  afterEach(() => {
-    wrapper.destroy();
-  });
-
-  const findPageTitle = () => wrapper.find({ ref: 'pageTitle' });
-  const findTitle = () => wrapper.find('#iteration-title');
-  const findDescription = () => wrapper.find('#iteration-description');
-  const findStartDate = () => wrapper.find('#iteration-start-date');
-  const findDueDate = () => wrapper.find('#iteration-due-date');
+  const findPageTitle = () => wrapper.findComponent({ ref: 'pageTitle' });
+  const findTitle = () => wrapper.findByLabelText('Title');
+  const findDescription = () => wrapper.findByLabelText('Description');
+  const findStartDate = () => wrapper.findByTestId('start-date');
+  const findStartDateInputText = () => findStartDate().findComponent(GlFormInput).element.value;
+  const findDueDate = () => wrapper.findByTestId('due-date');
+  const findDueDateInputText = () => findDueDate().findComponent(GlFormInput).element.value;
   const findSaveButton = () => wrapper.findByTestId('save-iteration');
   const findCancelButton = () => wrapper.findByTestId('cancel-iteration');
   const clickSave = () => findSaveButton().trigger('click');
@@ -92,8 +110,11 @@ describe('Iteration Form', () => {
   describe('New iteration', () => {
     const resolverMock = jest.fn().mockResolvedValue(createMutationSuccess);
 
-    beforeEach(() => {
-      router.replace({ name: 'newIteration', params: { cadenceId, iterationId: undefined } });
+    beforeEach(async () => {
+      await router.replace({
+        name: 'newIteration',
+        params: { cadenceId },
+      });
       createComponent({ resolverMock });
     });
 
@@ -112,11 +133,10 @@ describe('Iteration Form', () => {
         const startDate = '2020-05-05';
         const dueDate = '2020-05-25';
 
-        findTitle().vm.$emit('input', title);
+        findTitle().setValue(title);
         findDescription().setValue(description);
-        findStartDate().vm.$emit('input', startDate);
-        findDueDate().vm.$emit('input', dueDate);
-
+        findStartDate().vm.$emit('input', new Date(startDate));
+        findDueDate().vm.$emit('input', new Date(dueDate));
         await clickSave();
 
         expect(resolverMock).toHaveBeenCalledWith({
@@ -124,7 +144,7 @@ describe('Iteration Form', () => {
             groupPath,
             title,
             description,
-            iterationsCadenceId: convertToGraphQLId('Iterations::Cadence', cadenceId),
+            iterationsCadenceId: convertToGraphQLId(TYPENAME_ITERATIONS_CADENCE, cadence.id),
             startDate,
             dueDate,
           },
@@ -157,21 +177,70 @@ describe('Iteration Form', () => {
         });
       });
     });
+
+    describe('prefill start date field', () => {
+      describe('cadence with iterations', () => {
+        it('starts next day after the last iteration', async () => {
+          await createComponent({
+            groupIterationsSuccess: nonEmptyGroupIterationsSuccess,
+          });
+
+          await waitForPromises();
+
+          const expectedDate = formatDate(
+            dayAfter(new Date(iteration.dueDate), { utc: true }),
+            'yyyy-mm-dd',
+          );
+
+          expect(findStartDateInputText()).toBe(expectedDate);
+        });
+      });
+
+      describe('manual cadence without iterations', () => {
+        beforeEach(async () => {
+          await createComponent({
+            groupIterationsSuccess: emptyGroupIterationsSuccess,
+          });
+
+          await waitForPromises();
+        });
+
+        it('uses cadence start date', () => {
+          const expectedDate = cadence.startDate;
+
+          expect(findStartDateInputText()).toBe(expectedDate);
+        });
+      });
+    });
+
+    it('shows a button to switch to rich text editor', () => {
+      expect(wrapper.text()).toContain('Switch to rich text editing');
+    });
   });
 
-  describe('Edit iteration', () => {
-    beforeEach(() => {
-      router.replace({ name: 'editIteration', params: { cadenceId, iterationId } });
-    });
+  describe('Edit iteration for manual cadence', () => {
+    beforeEach(() =>
+      router.replace({
+        name: 'editIteration',
+        params: { cadenceId, iterationId },
+      }),
+    );
 
-    afterEach(() => {
-      router.replace({ name: 'index' });
-    });
+    afterEach(() => router.replace({ name: 'index' }));
 
     it('shows update text title', () => {
       createComponent();
 
       expect(findPageTitle().text()).toBe('Edit iteration');
+    });
+
+    it('parses dates without adding timezone offsets', async () => {
+      createComponent();
+
+      await waitForPromises();
+
+      expect(findStartDate().props('value').getTimezoneOffset()).toBe(0);
+      expect(findDueDate().props('value').getTimezoneOffset()).toBe(0);
     });
 
     it('prefills form fields', async () => {
@@ -181,31 +250,34 @@ describe('Iteration Form', () => {
 
       expect(findTitle().element.value).toBe(iteration.title);
       expect(findDescription().element.value).toBe(iteration.description);
-      expect(findStartDate().element.value).toBe(iteration.startDate);
-      expect(findDueDate().element.value).toBe(iteration.dueDate);
+      expect(findStartDateInputText()).toBe(iteration.startDate);
+      expect(findDueDateInputText()).toBe(iteration.dueDate);
     });
 
     it('shows update text on submit button', () => {
       createComponent();
 
-      expect(findSaveButton().text()).toBe('Update iteration');
+      expect(findSaveButton().text()).toBe('Save changes');
     });
 
-    it('triggers mutation with form data', () => {
+    it('triggers mutation with form data', async () => {
       const resolverMock = jest.fn().mockResolvedValue(updateMutationSuccess);
       createComponent({ mutationQuery: updateIteration, resolverMock });
+
+      await waitForPromises();
 
       const title = 'Updated title';
       const description = 'Updated description';
       const startDate = '2020-05-06';
       const dueDate = '2020-05-26';
 
-      findTitle().vm.$emit('input', title);
+      findTitle().setValue(title);
       findDescription().setValue(description);
-      findStartDate().vm.$emit('input', startDate);
-      findDueDate().vm.$emit('input', dueDate);
+      findStartDate().vm.$emit('input', new Date(startDate));
+      findDueDate().vm.$emit('input', new Date(dueDate));
 
       clickSave();
+      await waitForPromises();
 
       expect(resolverMock).toHaveBeenCalledWith({
         input: {
@@ -225,22 +297,30 @@ describe('Iteration Form', () => {
         mutationQuery: updateIteration,
         resolverMock,
       });
+      await waitForPromises();
 
       clickSave();
-
       await nextTick();
-
       expect(findSaveButton().props('loading')).toBe(true);
+
+      await waitForPromises();
+
       expect(resolverMock).toHaveBeenCalledWith({
         input: {
           groupPath,
           id: iterationId,
-          startDate: '',
-          dueDate: '',
-          title: '',
-          description: '',
+          startDate: iteration.startDate,
+          dueDate: iteration.dueDate,
+          title: iteration.title,
+          description: iteration.description,
         },
       });
+    });
+
+    it('shows a button to switch to rich text editor', () => {
+      createComponent();
+
+      expect(wrapper.text()).toContain('Switch to rich text editing');
     });
   });
 });

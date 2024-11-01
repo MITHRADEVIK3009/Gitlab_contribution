@@ -1,65 +1,64 @@
-import '~/boards/models/list';
 import { GlFormInput } from '@gitlab/ui';
-import { shallowMount, createLocalVue } from '@vue/test-utils';
-import axios from 'axios';
-import MockAdapter from 'axios-mock-adapter';
-import { noop } from 'lodash';
-import Vuex from 'vuex';
+import Vue, { nextTick } from 'vue';
+import VueApollo from 'vue-apollo';
 import BoardSettingsWipLimit from 'ee_component/boards/components/board_settings_wip_limit.vue';
+import listUpdateLimitMetricsMutation from 'ee_component/boards/graphql/list_update_limit_metrics.mutation.graphql';
+import createMockApollo from 'helpers/mock_apollo_helper';
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import waitForPromises from 'helpers/wait_for_promises';
-import boardsStore from '~/boards/stores/boards_store';
+import { mockLabelList } from 'jest/boards/mock_data';
+import * as cacheUpdates from '~/boards/graphql/cache_updates';
+import { mockUpdateListWipLimitResponse } from '../mock_data';
 
-const localVue = createLocalVue();
-
-localVue.use(Vuex);
+Vue.use(VueApollo);
 
 describe('BoardSettingsWipLimit', () => {
   let wrapper;
-  let storeActions;
-  const labelTitle = 'test';
-  const labelColor = '#FFFF';
-  const listId = 1;
+  let mockApollo;
+  const listId = mockLabelList.id;
   const currentWipLimit = 1; // Needs to be other than null to trigger requests
-  let mock;
 
-  const addList = (maxIssueCount = 0) => {
-    boardsStore.addList({
-      id: listId,
-      label: { title: labelTitle, color: labelColor },
-      max_issue_count: maxIssueCount,
-      list_type: 'label',
-    });
-  };
-  const clickEdit = () => wrapper.find('.js-edit-button').vm.$emit('click');
-  const findRemoveWipLimit = () => wrapper.find('.js-remove-limit');
-  const findWipLimit = () => wrapper.find('.js-wip-limit');
-  const findInput = () => wrapper.find(GlFormInput);
+  const findRemoveWipLimit = () => wrapper.findByTestId('remove-limit');
+  const findWipLimit = () => wrapper.findByTestId('wip-limit');
+  const findInput = () => wrapper.findComponent(GlFormInput);
+
+  const listUpdateLimitMetricsMutationHandler = jest
+    .fn()
+    .mockResolvedValue(mockUpdateListWipLimitResponse);
+  const errorMessage = 'Failed to update list';
+  const listUpdateLimitMetricsMutationHandlerFailure = jest
+    .fn()
+    .mockRejectedValue(new Error(errorMessage));
 
   const createComponent = ({
-    vuexState = { activeId: listId },
-    actions = {},
     localState = {},
     props = { maxIssueCount: 0 },
+    injectedProps = {},
+    listUpdateWipLimitMutationHandler = listUpdateLimitMetricsMutationHandler,
   }) => {
-    storeActions = actions;
+    mockApollo = createMockApollo([
+      [listUpdateLimitMetricsMutation, listUpdateWipLimitMutationHandler],
+    ]);
 
-    const store = new Vuex.Store({
-      state: vuexState,
-      actions: storeActions,
-      getters: { shouldUseGraphQL: () => false },
-    });
-
-    wrapper = shallowMount(BoardSettingsWipLimit, {
-      propsData: props,
-      store,
-      localVue,
+    wrapper = shallowMountExtended(BoardSettingsWipLimit, {
+      apolloProvider: mockApollo,
+      provide: injectedProps,
+      propsData: {
+        activeListId: listId,
+        ...props,
+      },
       data() {
         return localState;
       },
     });
   };
 
-  const triggerBlur = (type) => {
+  const clickEdit = async () => {
+    wrapper.findByTestId('edit-button').vm.$emit('click');
+    await nextTick();
+  };
+
+  const triggerBlur = async (type) => {
     if (type === 'blur') {
       findInput().vm.$emit('blur');
     }
@@ -67,41 +66,34 @@ describe('BoardSettingsWipLimit', () => {
     if (type === 'enter') {
       findInput().trigger('keydown.enter');
     }
+
+    await nextTick();
   };
 
   beforeEach(() => {
-    boardsStore.create();
-    mock = new MockAdapter(axios);
-  });
-
-  afterEach(() => {
-    mock.restore();
-    jest.restoreAllMocks();
-    wrapper.destroy();
+    cacheUpdates.setError = jest.fn();
   });
 
   describe('when activeList is present', () => {
     describe('when activeListWipLimit is 0', () => {
       it('renders "None" in the block', () => {
-        createComponent({ vuexState: { activeId: listId } });
+        createComponent({
+          props: { maxIssueCount: 0 },
+        });
 
         expect(findWipLimit().text()).toBe('None');
       });
     });
 
-    describe('when activeId is greater than 0', () => {
-      afterEach(() => {
-        boardsStore.removeList(listId);
-      });
-
+    describe('when activeListWipLimit is greater than 0', () => {
       it.each`
         num   | expected
         ${1}  | ${'1 issue'}
         ${11} | ${'11 issues'}
-      `('it renders $num', ({ num, expected }) => {
-        addList(4);
-
-        createComponent({ vuexState: { activeId: num }, props: { maxIssueCount: num } });
+      `('renders $num', ({ num, expected }) => {
+        createComponent({
+          props: { maxIssueCount: num },
+        });
 
         expect(findWipLimit().text()).toBe(expected);
       });
@@ -112,14 +104,10 @@ describe('BoardSettingsWipLimit', () => {
     const maxIssueCount = 4;
     beforeEach(async () => {
       createComponent({
-        vuexState: { activeId: listId },
-        actions: { updateListWipLimit: noop },
         props: { maxIssueCount },
       });
 
-      clickEdit();
-
-      await wrapper.vm.$nextTick();
+      await clickEdit();
     });
 
     it('renders an input', () => {
@@ -131,43 +119,36 @@ describe('BoardSettingsWipLimit', () => {
     });
 
     it('sets wipLimit to be the value of list.maxIssueCount', () => {
-      expect(findInput().attributes('value')).toBe(String(maxIssueCount));
+      expect(findInput().attributes('value')).toBe(maxIssueCount.toString());
     });
   });
 
   describe('remove limit', () => {
     describe('when wipLimit is set', () => {
       beforeEach(() => {
-        addList(4);
-
-        const spy = jest.fn().mockResolvedValue({
-          config: { data: JSON.stringify({ list: { max_issue_count: 0 } }) },
-        });
-
         createComponent({
-          vuexState: { activeId: listId },
-          actions: { updateListWipLimit: spy },
           props: { maxIssueCount: 4 },
         });
       });
 
       it('resets wipLimit to 0', async () => {
-        expect(findWipLimit().text()).toContain(4);
+        expect(findWipLimit().text()).toContain('4');
 
         findRemoveWipLimit().vm.$emit('click');
+        await waitForPromises();
+        await nextTick();
 
-        await wrapper.vm.$nextTick();
-
-        // WARNING: https://gitlab.com/gitlab-org/gitlab/-/issues/232573
-        expect(boardsStore.findList('id', listId).maxIssueCount).toBe(0);
+        expect(listUpdateLimitMetricsMutationHandler).toHaveBeenCalledWith({
+          input: { listId, maxIssueCount: 0 },
+        });
       });
     });
 
     describe('when wipLimit is not set', () => {
       beforeEach(() => {
-        addList();
-
-        createComponent({ vuexState: { activeId: listId }, actions: { updateListWipLimit: noop } });
+        createComponent({
+          props: { maxIssueCount: 0 },
+        });
       });
 
       it('does not render the remove limit button', () => {
@@ -177,123 +158,83 @@ describe('BoardSettingsWipLimit', () => {
   });
 
   describe('when edit is true', () => {
-    beforeEach(() => {
-      addList(2);
-    });
-
-    afterEach(() => {
-      boardsStore.removeList(listId);
-    });
-
     describe.each`
       blurMethod
       ${'enter'}
       ${'blur'}
     `('$blurMethod', ({ blurMethod }) => {
       describe(`when blur is triggered by ${blurMethod}`, () => {
-        it('calls updateListWipLimit', async () => {
-          const spy = jest.fn().mockResolvedValue({
-            config: { data: JSON.stringify({ list: { max_issue_count: '4' } }) },
-          });
+        it('calls listUpdateLimitMetricsMutation', async () => {
           createComponent({
-            vuexState: { activeId: listId },
-            actions: { updateListWipLimit: spy },
             localState: { edit: true, currentWipLimit },
           });
 
-          triggerBlur(blurMethod);
+          await triggerBlur(blurMethod);
 
-          await wrapper.vm.$nextTick();
-
-          expect(spy).toHaveBeenCalledTimes(1);
+          expect(listUpdateLimitMetricsMutationHandler).toHaveBeenCalledWith({
+            input: { listId, maxIssueCount: currentWipLimit },
+          });
         });
 
         describe('when component wipLimit and List.maxIssueCount are equal', () => {
-          it('doesnt call updateListWipLimit', async () => {
-            const spy = jest.fn().mockResolvedValue({});
+          it('does not call listUpdateLimitMetricsMutation', async () => {
             createComponent({
-              vuexState: { activeId: listId },
-              actions: { updateListWipLimit: spy },
               localState: { edit: true, currentWipLimit: 2 },
               props: { maxIssueCount: 2 },
             });
 
-            triggerBlur(blurMethod);
+            await triggerBlur(blurMethod);
 
-            await wrapper.vm.$nextTick();
-
-            expect(spy).toHaveBeenCalledTimes(0);
+            expect(listUpdateLimitMetricsMutationHandler).toHaveBeenCalledTimes(0);
           });
         });
 
         describe('when currentWipLimit is null', () => {
-          it('doesnt call updateListWipLimit', async () => {
-            const spy = jest.fn().mockResolvedValue({});
+          it('does not call listUpdateLimitMetricsMutation', async () => {
             createComponent({
-              vuexState: { activeId: listId },
-              actions: { updateListWipLimit: spy },
               localState: { edit: true, currentWipLimit: null },
             });
 
-            triggerBlur(blurMethod);
+            await triggerBlur(blurMethod);
 
-            await wrapper.vm.$nextTick();
-
-            expect(spy).toHaveBeenCalledTimes(0);
+            expect(listUpdateLimitMetricsMutationHandler).toHaveBeenCalledTimes(0);
           });
         });
 
         describe('when response is successful', () => {
           const maxIssueCount = 11;
 
-          beforeEach(() => {
-            const spy = jest.fn().mockResolvedValue({});
+          beforeEach(async () => {
             createComponent({
-              vuexState: { activeId: listId },
-              actions: { updateListWipLimit: spy },
               localState: { edit: true, currentWipLimit: maxIssueCount },
+              props: { maxIssueCount },
             });
 
-            triggerBlur(blurMethod);
-
-            return waitForPromises();
+            await triggerBlur(blurMethod);
           });
 
           it('sets activeWipLimit to new maxIssueCount value', () => {
-            /*
-             * DANGER: bad coupling to the computed prop of the component because the
-             * computed prop relys on the list from boardStore, for now this is the way around
-             * stale values from boardsStore being updated, when we move List and BoardsStore to Vuex
-             * or Graphql we will be able to query the DOM for the new value.
-             */
-
-            expect(boardsStore.findList('id', 1).maxIssueCount).toBe(maxIssueCount);
+            expect(findWipLimit().text()).toContain(maxIssueCount.toString());
           });
 
           it('toggles GlFormInput on blur', () => {
             expect(findInput().exists()).toBe(false);
             expect(findWipLimit().exists()).toBe(true);
-            expect(wrapper.vm.updating).toBe(false);
           });
         });
 
         describe('when response fails', () => {
-          beforeEach(() => {
-            const spy = jest.fn().mockRejectedValue();
+          beforeEach(async () => {
             createComponent({
-              vuexState: { activeId: listId },
-              actions: { updateListWipLimit: spy, unsetActiveId: noop },
               localState: { edit: true, currentWipLimit },
+              listUpdateWipLimitMutationHandler: listUpdateLimitMetricsMutationHandlerFailure,
             });
-            jest.spyOn(wrapper.vm, 'setError').mockImplementation(() => {});
 
-            triggerBlur(blurMethod);
-
-            return waitForPromises();
+            await triggerBlur(blurMethod);
           });
 
-          it('calls flash with expected error', () => {
-            expect(wrapper.vm.setError).toHaveBeenCalledTimes(1);
+          it('sets error', () => {
+            expect(cacheUpdates.setError).toHaveBeenCalled();
           });
         });
       });
@@ -302,8 +243,6 @@ describe('BoardSettingsWipLimit', () => {
     describe('passing of props to gl-form-input', () => {
       beforeEach(() => {
         createComponent({
-          vuexState: { activeId: listId },
-          actions: { updateListWipLimit: noop },
           localState: { edit: true },
         });
       });

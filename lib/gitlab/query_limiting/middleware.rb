@@ -13,7 +13,7 @@ module Gitlab
       end
 
       def call(env)
-        transaction, retval = Transaction.run do
+        transaction, retval = ::Gitlab::QueryLimiting::Transaction.run do
           @app.call(env)
         end
 
@@ -46,7 +46,11 @@ module Gitlab
 
       def action_for_grape(env)
         endpoint = env[ENDPOINT_KEY]
-        route = endpoint.route rescue nil
+        route = begin
+          endpoint.route
+        rescue StandardError
+          nil
+        end
 
         "#{route.request_method} #{route.path}" if route
       end

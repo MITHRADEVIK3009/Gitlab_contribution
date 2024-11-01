@@ -1,12 +1,12 @@
 # frozen_string_literal: true
 
-require 'octokit'
-require 'faker'
 require 'base64'
 
 module QA
-  describe 'Verify', :github, :requires_admin, only: { subdomain: :staging } do
-    describe 'Pipeline for project mirrors Github' do
+  describe 'Verify', :github, :requires_admin, only: { subdomain: %i[staging staging-canary] } do
+    describe 'Pipeline for project mirrors Github', product_group: :pipeline_execution do
+      include QA::Support::Data::Github
+
       let(:commit_message) { "Update #{github_data[:file_name]} - #{Time.now}" }
       let(:project_name) { 'github-project-with-pipeline' }
       let(:github_client) { Octokit::Client.new(access_token: github_data[:access_token]) }
@@ -16,22 +16,13 @@ module QA
         {
           access_token: Runtime::Env.github_access_token,
           file_name: 'text_file.txt',
-          repo: 'gitlab-qa-github/test-project'
+          repo: "#{github_username}/test-project"
         }
       end
 
-      let(:group) do
-        Resource::Group.fabricate_via_api! do |resource|
-          resource.api_client = admin_api_client
-        end
-      end
+      let(:group) { create(:group, api_client: admin_api_client) }
 
-      let(:user) do
-        Resource::User.fabricate_via_api! do |resource|
-          resource.api_client = admin_api_client
-          resource.hard_delete_on_api_removal = true
-        end
-      end
+      let(:user) { create(:user, :hard_delete, api_client: admin_api_client) }
 
       let(:imported_project) do
         EE::Resource::ImportRepoWithCiCd.fabricate_via_browser_ui! do |project|
@@ -41,6 +32,7 @@ module QA
           project.github_personal_access_token = github_data[:access_token]
           project.github_repository_path = github_data[:repo]
           project.api_client = user_api_client
+          project.allow_partial_import = true
         end
       end
 
@@ -51,26 +43,24 @@ module QA
         group.add_member(user, Resource::Members::AccessLevel::OWNER)
 
         Flow::Login.sign_in(as: user)
-        imported_project.reload! # import project and populate attributes
-      end
-
-      after do
-        imported_project.remove_via_api!
-        group.remove_via_api!
-        user.remove_via_api!
+        imported_project # import project
       end
 
       it(
         'user commits to GitHub triggers CI pipeline',
-        testcase: 'https://gitlab.com/gitlab-org/quality/testcases/-/issues/144'
+        testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347679',
+        quarantine: {
+          type: :investigating,
+          issue: "https://gitlab.com/gitlab-org/gitlab/-/issues/417675"
+        }
       ) do
-        Page::Project::Menu.perform(&:click_ci_cd_pipelines)
+        Page::Project::Menu.perform(&:go_to_pipelines)
         Page::Project::Pipeline::Index.perform do |index|
           expect(index).to have_no_pipeline, 'Expect to have NO pipeline before mirroring.'
 
           edit_github_file
           imported_project.trigger_project_mirror
-          index.wait_until(reload: false) { index.has_pipeline? }
+          index.has_any_pipeline?
 
           expect(index).to have_content(commit_message), 'Expect new pipeline to have latest commit message from Github'
         end

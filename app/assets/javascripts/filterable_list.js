@@ -8,6 +8,7 @@ import axios from './lib/utils/axios_utils';
  */
 
 export default class FilterableList {
+  // eslint-disable-next-line max-params
   constructor(form, filter, holder, filterInputField = 'filter_groups') {
     this.filterForm = form;
     this.listFilterElement = filter;
@@ -81,6 +82,7 @@ export default class FilterableList {
 
   onFilterSuccess(response, queryData) {
     if (response.data.html) {
+      // eslint-disable-next-line no-unsanitized/property
       this.listHolderElement.innerHTML = response.data.html;
     }
 

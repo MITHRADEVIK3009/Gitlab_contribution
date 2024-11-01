@@ -31,27 +31,7 @@ export default {
       return lastDayOfCurrentWeek;
     },
     timelineHeaderLabel() {
-      const timeframeItemMonth = this.timeframeItem.getMonth();
-      const timeframeItemDate = this.timeframeItem.getDate();
-
-      if (this.timeframeIndex === 0 || (timeframeItemMonth === 0 && timeframeItemDate <= 7)) {
-        return `${monthInWords(this.timeframeItem, true)} ${timeframeItemDate}`;
-      }
-
-      return `${monthInWords(this.timeframeItem, true)} ${timeframeItemDate}`;
-    },
-    timelineHeaderClass() {
-      const currentDateTime = this.$options.currentDate.getTime();
-      const lastDayOfCurrentWeekTime = this.lastDayOfCurrentWeek.getTime();
-
-      if (
-        currentDateTime >= this.timeframeItem.getTime() &&
-        currentDateTime <= lastDayOfCurrentWeekTime
-      ) {
-        return 'label-bold';
-      }
-
-      return '';
+      return monthInWords(this.timeframeItem, true);
     },
     timelineHeaderStyles() {
       return {
@@ -63,12 +43,8 @@ export default {
 </script>
 
 <template>
-  <span class="timeline-header-item" :style="timelineHeaderStyles">
-    <div
-      :class="timelineHeaderClass"
-      class="item-label label-dark gl-pl-5 gl-py-4"
-      data-testid="timeline-header-label"
-    >
+  <span class="timeline-header-item gl-float-left" :style="timelineHeaderStyles">
+    <div class="gl-pl-6 gl-font-bold gl-text-gray-500" data-testid="timeline-header-label">
       {{ timelineHeaderLabel }}
     </div>
     <weeks-header-sub-item :timeframe-item="timeframeItem" />

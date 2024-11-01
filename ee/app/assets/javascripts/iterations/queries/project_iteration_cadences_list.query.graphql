@@ -1,6 +1,6 @@
-#import "~/graphql_shared/fragments/pageInfo.fragment.graphql"
+#import "~/graphql_shared/fragments/page_info.fragment.graphql"
 
-query IterationCadences(
+query projectIterationCadences(
   $fullPath: ID!
   $beforeCursor: String = ""
   $afterCursor: String = ""
@@ -20,6 +20,7 @@ query IterationCadences(
         id
         title
         durationInWeeks
+        automatic
       }
       pageInfo {
         ...PageInfo

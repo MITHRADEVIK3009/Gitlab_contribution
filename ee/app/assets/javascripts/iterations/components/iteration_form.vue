@@ -1,24 +1,47 @@
 <script>
-import { GlAlert, GlButton, GlForm, GlFormInput } from '@gitlab/ui';
-import initDatePicker from '~/behaviors/date_picker';
-import createFlash from '~/flash';
+import { GlAlert, GlButton, GlDatepicker, GlForm, GlFormGroup, GlFormInput } from '@gitlab/ui';
+import { createAlert } from '~/alert';
+import { STATUS_ALL } from '~/issues/constants';
+import { dayAfter, formatDate, newDate } from '~/lib/utils/datetime_utility';
+import { TYPENAME_ITERATION, TYPENAME_ITERATIONS_CADENCE } from '~/graphql_shared/constants';
 import { convertToGraphQLId, getIdFromGraphQLId } from '~/graphql_shared/utils';
 import { __, s__ } from '~/locale';
-import MarkdownField from '~/vue_shared/components/markdown/field.vue';
+import MarkdownEditor from '~/vue_shared/components/markdown/markdown_editor.vue';
 import readIteration from '../queries/iteration.query.graphql';
 import createIteration from '../queries/iteration_create.mutation.graphql';
+import readCadence from '../queries/iteration_cadence.query.graphql';
 import updateIteration from '../queries/update_iteration.mutation.graphql';
+import iterationsInCadence from '../queries/group_iterations_in_cadence.query.graphql';
 
 export default {
+  i18n: {
+    title: {
+      edit: s__('Iterations|Edit iteration'),
+      new: s__('Iterations|New iteration'),
+    },
+    form: {
+      title: s__('Iterations|Title'),
+      startDate: s__('Iterations|Start date'),
+      dueDate: s__('Iterations|Due date'),
+      description: s__('Iterations|Description'),
+    },
+    submitButton: {
+      save: s__('Iterations|Save changes'),
+      create: s__('Iterations|Create iteration'),
+    },
+    cancelButton: s__('Iterations|Cancel'),
+  },
   cadencesList: {
     name: 'index',
   },
   components: {
     GlAlert,
+    GlDatepicker,
     GlButton,
     GlForm,
     GlFormInput,
-    MarkdownField,
+    GlFormGroup,
+    MarkdownEditor,
   },
   apollo: {
     group: {
@@ -26,27 +49,28 @@ export default {
       skip() {
         return !this.iterationId;
       },
-      /* eslint-disable @gitlab/require-i18n-strings */
       variables() {
         return {
           fullPath: this.fullPath,
-          id: convertToGraphQLId('Iteration', this.iterationId),
+          id: convertToGraphQLId(TYPENAME_ITERATION, this.iterationId),
           isGroup: true,
         };
       },
-      /* eslint-enable @gitlab/require-i18n-strings */
       result({ data }) {
         const iteration = data.group.iterations?.nodes[0];
 
         if (!iteration) {
           this.error = s__('Iterations|Unable to find iteration.');
-          return;
+          return null;
         }
 
         this.title = iteration.title;
         this.description = iteration.description;
-        this.startDate = iteration.startDate;
-        this.dueDate = iteration.dueDate;
+        this.startDate = newDate(iteration.startDate);
+        this.dueDate = newDate(iteration.dueDate);
+        this.automatic = iteration.iterationCadence.automatic;
+
+        return iteration;
       },
       error(err) {
         this.error = err.message;
@@ -59,10 +83,19 @@ export default {
       loading: false,
       error: '',
       group: { iteration: {} },
+      cadence: {},
       title: '',
       description: '',
-      startDate: '',
-      dueDate: '',
+      startDate: null,
+      dueDate: null,
+      automatic: null,
+      formFieldProps: {
+        id: 'iteration-description',
+        name: 'iteration-description',
+        'aria-label': this.$options.i18n.form.description,
+        'data-testid': 'iteration-description-field',
+        class: 'note-textarea js-gfm-input js-autosize markdown-area',
+      },
     };
   },
   computed: {
@@ -75,19 +108,83 @@ export default {
     isEditing() {
       return Boolean(this.iterationId);
     },
-    variables() {
+    isAutoModeEdit() {
+      return this.isEditing && this.automatic;
+    },
+    formattedStartDate() {
+      return formatDate(this.startDate, 'yyyy-mm-dd');
+    },
+    formattedDueDate() {
+      return formatDate(this.dueDate, 'yyyy-mm-dd');
+    },
+    formattedDates() {
+      return {
+        startDate: this.formattedStartDate,
+        dueDate: this.formattedDueDate,
+      };
+    },
+    createVariables() {
       return {
         groupPath: this.fullPath,
         title: this.title,
         description: this.description,
-        startDate: this.startDate,
-        dueDate: this.dueDate,
+        ...this.formattedDates,
       };
     },
+    updateVariables() {
+      const baseVariables = {
+        id: this.iterationId,
+        groupPath: this.fullPath,
+        description: this.description,
+      };
+
+      return this.automatic
+        ? baseVariables
+        : { ...baseVariables, title: this.title, ...this.formattedDates };
+    },
+    autocompleteDataSources() {
+      return gl.GfmAutoComplete?.dataSources;
+    },
   },
-  mounted() {
-    // TODO: utilize GlDatepicker instead of relying on this jQuery behavior
-    initDatePicker();
+  async mounted() {
+    // prefill start date for the New cadence form
+    // if there's iterations in the cadence, use last end_date + 1
+    // else use cadence startDate
+    if (!this.isEditing && this.cadenceId) {
+      const { data } = await this.$apollo.query({
+        query: iterationsInCadence,
+        variables: {
+          fullPath: this.fullPath,
+          iterationCadenceId: convertToGraphQLId(TYPENAME_ITERATIONS_CADENCE, this.cadenceId),
+          lastPageSize: 1,
+          state: STATUS_ALL,
+        },
+      });
+      const iteration = data.workspace.iterations?.nodes[0];
+
+      if (iteration) {
+        this.startDate = dayAfter(new Date(iteration.dueDate), { utc: true });
+      } else {
+        const { data: cadenceData } = await this.$apollo.query({
+          query: readCadence,
+          variables: {
+            fullPath: this.fullPath,
+            id: convertToGraphQLId(TYPENAME_ITERATIONS_CADENCE, this.cadenceId),
+          },
+        });
+
+        if (cadenceData.group) {
+          const cadence = cadenceData.group?.iterationCadences?.nodes[0];
+
+          if (!cadence) {
+            this.error = s__('Iterations|Unable to find iteration cadence.');
+            return;
+          }
+
+          this.startDate = cadence.startDate ? new Date(cadence.startDate) : null;
+        }
+      }
+    }
   },
   methods: {
     save() {
@@ -100,8 +197,8 @@ export default {
           mutation: createIteration,
           variables: {
             input: {
-              ...this.variables,
-              iterationsCadenceId: convertToGraphQLId('Iterations::Cadence', this.cadenceId),
+              ...this.createVariables,
+              iterationsCadenceId: convertToGraphQLId(TYPENAME_ITERATIONS_CADENCE, this.cadenceId),
             },
           },
         })
@@ -110,7 +207,7 @@ export default {
 
           if (errors.length > 0) {
             this.loading = false;
-            createFlash({
+            createAlert({
               message: errors[0],
             });
             return;
@@ -126,7 +223,7 @@ export default {
         })
         .catch(() => {
           this.loading = false;
-          createFlash({
+          createAlert({
             message: __('Unable to save iteration. Please try again'),
           });
         });
@@ -136,16 +233,13 @@ export default {
         .mutate({
           mutation: updateIteration,
           variables: {
-            input: {
-              ...this.variables,
-              id: this.iterationId,
-            },
+            input: this.updateVariables,
           },
         })
         .then(({ data }) => {
           const { errors } = data.updateIteration;
           if (errors.length > 0) {
-            createFlash({
+            createAlert({
               message: errors[0],
             });
             return;
@@ -160,7 +254,7 @@ export default {
           });
         })
         .catch(() => {
-          createFlash({
+          createAlert({
             message: __('Unable to save iteration. Please try again'),
           });
         })
@@ -180,118 +274,76 @@ export default {
 
 <template>
   <div>
-    <div class="gl-display-flex">
-      <h3 ref="pageTitle" class="page-title">
-        {{ isEditing ? s__('Iterations|Edit iteration') : s__('Iterations|New iteration') }}
-      </h3>
+    <div class="gl-flex">
+      <h1 ref="pageTitle" class="page-title gl-text-size-h-display">
+        {{ isEditing ? $options.i18n.title.edit : $options.i18n.title.new }}
+      </h1>
     </div>
     <hr class="gl-mt-0" />
 
     <gl-alert v-if="error" class="gl-mb-5" variant="danger" @dismiss="error = ''">{{
       error
     }}</gl-alert>
-    <gl-form class="row common-note-form">
-      <div class="col-md-6">
-        <div class="form-group row">
-          <div class="col-form-label col-sm-2">
-            <label for="iteration-title">{{ __('Title') }}</label>
-          </div>
-          <div class="col-sm-10">
-            <gl-form-input
-              id="iteration-title"
-              v-model="title"
-              autocomplete="off"
-              data-qa-selector="iteration_title_field"
-            />
-          </div>
-        </div>
-
-        <div class="form-group row">
-          <div class="col-form-label col-sm-2">
-            <label for="iteration-description">{{ __('Description') }}</label>
-          </div>
-          <div class="col-sm-10">
-            <markdown-field
-              :markdown-preview-path="previewMarkdownPath"
-              :can-attach-file="false"
-              :enable-autocomplete="true"
-              label="Description"
-              :textarea-value="description"
-              markdown-docs-path="/help/user/markdown"
-              :add-spacing-classes="false"
-              class="md-area"
-            >
-              <template #textarea>
-                <textarea
-                  id="iteration-description"
-                  v-model="description"
-                  class="note-textarea js-gfm-input js-autosize markdown-area"
-                  dir="auto"
-                  data-supports-quick-actions="false"
-                  :aria-label="__('Description')"
-                  data-qa-selector="iteration_description_field"
-                >
-                </textarea>
-              </template>
-            </markdown-field>
-          </div>
-        </div>
-      </div>
-
-      <div class="col-md-6">
-        <div class="form-group row">
-          <div class="col-form-label col-sm-2">
-            <label for="iteration-start-date">{{ __('Start date') }}</label>
-          </div>
-          <div class="col-sm-10">
-            <gl-form-input
-              id="iteration-start-date"
-              v-model="startDate"
-              class="datepicker form-control"
-              :placeholder="__('Select start date')"
-              autocomplete="off"
-              data-qa-selector="iteration_start_date_field"
-              @change="updateStartDate"
-            />
-            <a class="inline float-right gl-mt-2 js-clear-start-date" href="#">{{
-              __('Clear start date')
-            }}</a>
-          </div>
-        </div>
-        <div class="form-group row">
-          <div class="col-form-label col-sm-2">
-            <label for="iteration-due-date">{{ __('Due date') }}</label>
-          </div>
-          <div class="col-sm-10">
-            <gl-form-input
-              id="iteration-due-date"
-              v-model="dueDate"
-              class="datepicker form-control"
-              :placeholder="__('Select due date')"
-              autocomplete="off"
-              data-qa-selector="iteration_due_date_field"
-              @change="updateDueDate"
-            />
-            <a class="inline float-right gl-mt-2 js-clear-due-date" href="#">{{
-              __('Clear due date')
-            }}</a>
-          </div>
-        </div>
-      </div>
-    </gl-form>
-
-    <div class="form-actions d-flex">
-      <gl-button
-        :loading="loading"
-        data-testid="save-iteration"
-        variant="confirm"
-        data-qa-selector="save_iteration_button"
-        @click="save"
+    <gl-form class="common-note-form">
+      <p v-if="isAutoModeEdit && title">
+        <span class="gl-block gl-pb-3 gl-font-bold">{{ $options.i18n.form.title }}</span>
+        <span>{{ title }}</span>
+      </p>
+      <gl-form-group
+        v-else-if="!automatic || !isEditing"
+        :label="$options.i18n.form.title"
+        label-for="iteration-title"
       >
-        {{ isEditing ? __('Update iteration') : __('Create iteration') }}
+        <gl-form-input
+          id="iteration-title"
+          v-model="title"
+          autocomplete="off"
+          data-testid="iteration-title-field"
+        />
+      </gl-form-group>
+      <gl-form-group :label="$options.i18n.form.startDate" label-for="iteration-start-date">
+        <span v-if="isAutoModeEdit">{{ formattedStartDate }}</span>
+        <gl-datepicker
+          v-else
+          input-id="iteration-start-date"
+          data-testid="start-date"
+          :value="startDate"
+          show-clear-button
+          autocomplete="off"
+          @input="updateStartDate"
+          @clear="updateStartDate(null)"
+        />
+      </gl-form-group>
+      <gl-form-group :label="$options.i18n.form.dueDate" label-for="iteration-due-date">
+        <span v-if="isAutoModeEdit">{{ formattedDueDate }}</span>
+        <gl-datepicker
+          v-else
+          input-id="iteration-due-date"
+          data-testid="due-date"
+          :value="dueDate"
+          show-clear-button
+          autocomplete="off"
+          @input="updateDueDate"
+          @clear="updateDueDate(null)"
+        />
+      </gl-form-group>
+      <gl-form-group :label="$options.i18n.form.description" label-for="iteration-description">
+        <markdown-editor
+          v-model="description"
+          :render-markdown-path="previewMarkdownPath"
+          markdown-docs-path="/help/user/markdown"
+          :form-field-props="formFieldProps"
+          enable-autocomplete
+          :autocomplete-data-sources="autocompleteDataSources"
+        />
+      </gl-form-group>
+    </gl-form>
+    <div class="form-actions gl-flex">
+      <gl-button :loading="loading" data-testid="save-iteration" variant="confirm" @click="save">
+        {{ isEditing ? $options.i18n.submitButton.save : $options.i18n.submitButton.create }}
       </gl-button>
       <gl-button class="gl-ml-3" data-testid="cancel-iteration" :to="$options.cadencesList">
-        {{ __('Cancel') }}
+        {{ $options.i18n.cancelButton }}
       </gl-button>
     </div>
   </div>

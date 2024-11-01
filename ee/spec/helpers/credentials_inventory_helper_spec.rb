@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe CredentialsInventoryHelper do
+RSpec.describe CredentialsInventoryHelper, feature_category: :user_management do
   let(:filter) { nil }
 
   before do
@@ -24,6 +24,28 @@ RSpec.describe CredentialsInventoryHelper do
       before do
         stub_licensed_features(credentials_inventory: false)
       end
+
+      it { is_expected.to be_falsey }
+    end
+  end
+
+  describe '#show_resource_access_tokens?' do
+    subject { show_resource_access_tokens? }
+
+    context 'when filter value equals resource_access_tokens' do
+      let(:filter) { 'resource_access_tokens' }
+
+      it { is_expected.to be_truthy }
+    end
+
+    context 'when filter value is a value other than resource_access_tokens' do
+      let(:filter) { 'other_access_tokens' }
+
+      it { is_expected.to be_falsey }
+    end
+
+    context 'when filter value is nil' do
+      let(:filter) { nil }
 
       it { is_expected.to be_falsey }
     end
@@ -87,5 +109,11 @@ RSpec.describe CredentialsInventoryHelper do
 
       it { is_expected.to be_truthy }
     end
+  end
+
+  describe '#resource_access_tokens_available?' do
+    subject { resource_access_tokens_available? }
+
+    it { is_expected.to be_falsey }
   end
 end

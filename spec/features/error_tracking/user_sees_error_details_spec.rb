@@ -2,12 +2,13 @@
 
 require 'spec_helper'
 
-RSpec.describe 'View error details page', :js, :use_clean_rails_memory_store_caching, :sidekiq_inline do
+RSpec.describe 'View error details page', :js, :use_clean_rails_memory_store_caching, :sidekiq_inline,
+  feature_category: :observability do
   include_context 'sentry error tracking context feature'
 
   context 'with current user as project owner' do
     before do
-      sign_in(project.owner)
+      sign_in(project.first_owner)
 
       visit details_project_error_tracking_index_path(project, issue_id: issue_id)
     end
@@ -26,7 +27,7 @@ RSpec.describe 'View error details page', :js, :use_clean_rails_memory_store_cac
     end
 
     it 'renders not found' do
-      expect(page).to have_content('Page Not Found')
+      expect(page).to have_content('Page not found')
     end
   end
 end

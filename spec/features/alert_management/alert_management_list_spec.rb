@@ -2,13 +2,9 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Alert Management index', :js do
+RSpec.describe 'Alert Management index', :js, feature_category: :incident_management do
   let_it_be(:project) { create(:project) }
-  let_it_be(:developer) { create(:user) }
-
-  before_all do
-    project.add_developer(developer)
-  end
+  let_it_be(:developer) { create(:user, developer_of: project) }
 
   context 'when a developer displays the alert list' do
     before do
@@ -22,7 +18,7 @@ RSpec.describe 'Alert Management index', :js do
       expect(page).to have_content('Alerts')
       expect(page).to have_content('Surface alerts in GitLab')
       expect(page).not_to have_selector('.gl-table')
-      page.within('.layout-page') do
+      page.within('#content-body') do
         expect(page).not_to have_css('[data-testid="search-icon"]')
       end
     end
@@ -31,7 +27,7 @@ RSpec.describe 'Alert Management index', :js do
       it 'renders correctly' do
         expect(page).to have_content('Alerts')
         expect(page).to have_selector('.gl-table')
-        page.within('.layout-page') do
+        page.within('#content-body') do
           expect(page).to have_css('[data-testid="search-icon"]')
         end
       end
@@ -53,30 +49,6 @@ RSpec.describe 'Alert Management index', :js do
       let_it_be(:integration) { create(:prometheus_integration, project: project) }
 
       it_behaves_like 'alert page with title, filtered search, and table'
-    end
-  end
-
-  describe 'managed_alerts_deprecation feature flag' do
-    subject { page }
-
-    before do
-      stub_feature_flags(managed_alerts_deprecation: feature_flag_value)
-      sign_in(developer)
-
-      visit project_alert_management_index_path(project)
-      wait_for_requests
-    end
-
-    context 'feature flag on' do
-      let(:feature_flag_value) { true }
-
-      it { is_expected.to have_pushed_frontend_feature_flags(managedAlertsDeprecation: true) }
-    end
-
-    context 'feature flag off' do
-      let(:feature_flag_value) { false }
-
-      it { is_expected.to have_pushed_frontend_feature_flags(managedAlertsDeprecation: false) }
     end
   end
 end

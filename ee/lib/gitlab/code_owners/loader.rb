@@ -39,6 +39,16 @@ module Gitlab
         code_owners_file.empty?
       end
 
+      def has_code_owners_file?
+        repository = @project.repository
+        objects = repository.possible_code_owner_blobs(ref: @ref).map { |array| array.join(':') }
+        begin
+          repository.check_objects_exist(objects).values.any?
+        rescue Gitlab::Git::Repository::NoRepository
+          false
+        end
+      end
+
       def code_owners_path
         code_owners_file&.path
       end
@@ -51,11 +61,39 @@ module Gitlab
         code_owners_file&.optional_section?(section)
       end
 
+      def file_valid?
+        code_owners_file.valid?
+      end
+      strong_memoize_attr :file_valid?
+
+      def file_errors
+        file_valid?
+        code_owners_file.errors
+      end
+      strong_memoize_attr :file_errors
+
+      def track_file_validation
+        return if file_valid?
+
+        file_errors.each do |error|
+          Gitlab::Tracking.event(
+            self.class.name,
+            'file_validation',
+            label: error.message.to_s,
+            project: @project,
+            extra: {
+              file_path: error.path,
+              line_number: error.line_number
+            }
+          )
+        end
+      end
+
       private
 
       def load_bare_entries_for_paths
         entries = @paths.map do |path|
-          code_owners_file.entry_for_path(path)
+          code_owners_file.entries_for_path(path)
         end
 
         entries.flatten.compact.uniq

@@ -5,8 +5,9 @@
     overflow: hidden;
     width: 20rem;
 
+    // stylelint-disable-next-line gitlab/no-gl-class
     &,
-    .gl-new-dropdown-inner {
+    .gl-dropdown-inner {
       max-height: $dropdown-max-height-lg;
     }
   }

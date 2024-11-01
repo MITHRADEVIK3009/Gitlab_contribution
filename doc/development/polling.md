@@ -1,7 +1,7 @@
 ---
 stage: none
 group: unassigned
-info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/engineering/ux/technical-writing/#assignments
+info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
 ---
 
 # Polling with ETag caching
@@ -32,11 +32,33 @@ Instead you should use polling mechanism with ETag caching in Redis.
 
 Cache Miss:
 
-![Cache miss](img/cache-miss.svg)
+```mermaid
+%%{init: { "fontFamily": "GitLab Sans" }}%%
+sequenceDiagram
+   Client->>+Rails: GET /projects/5/pipelines
+   Rails->>+EtagCaching: GET /projects/5/pipelines
+   EtagCaching->>+Redis: read(key = 'GET <ETag>')
+   rect rgb(255, 204, 203)
+     Redis->>+EtagCaching: cache MISS
+   end
+   EtagCaching->>+Redis: write('<New ETag>')
+   EtagCaching->>+Rails: GET /projects/5/pipelines
+   Rails->>+Client: JSON response with ETag
+```
 
 Cache Hit:
 
-![Cache hit](img/cache-hit.svg)
+```mermaid
+%%{init: { "fontFamily": "GitLab Sans" }}%%
+sequenceDiagram
+   Client->>+Rails: GET /projects/5/pipelines
+   Rails->>+EtagCaching: GET /projects/5/pipelines
+   EtagCaching->>+Redis: read(key = 'GET <ETag>')
+   rect rgb(144, 238, 144)
+     Redis->>+EtagCaching: cache HIT
+   end
+   EtagCaching->>+Client: 304 Not Modified
+```
 
 1. Whenever a resource changes we generate a random value and store it in
    Redis.
@@ -61,5 +83,5 @@ route matching easier.
 For more information see:
 
 - [`Poll-Interval` header](fe_guide/performance.md#real-time-components)
-- [RFC 7232](https://tools.ietf.org/html/rfc7232)
+- [RFC 7232](https://www.rfc-editor.org/rfc/rfc7232)
 - [ETag proposal](https://gitlab.com/gitlab-org/gitlab-foss/-/issues/26926)

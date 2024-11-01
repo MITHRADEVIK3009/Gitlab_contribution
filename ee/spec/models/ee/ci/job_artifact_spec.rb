@@ -2,56 +2,154 @@
 
 require 'spec_helper'
 
-RSpec.describe Ci::JobArtifact do
+RSpec.describe Ci::JobArtifact, feature_category: :geo_replication do
   using RSpec::Parameterized::TableSyntax
   include EE::GeoHelpers
 
-  it { is_expected.to delegate_method(:validate_schema?).to(:job) }
+  let_it_be(:job) { create(:ci_build) }
+
+  include_examples 'a replicable model with a separate table for verification state' do
+    before do
+      stub_artifacts_object_storage
+    end
+
+    let(:verifiable_model_record) { build(:ci_job_artifact, job: job, partition_id: job.partition_id) } # add extra params if needed to make sure the record is included in `available_verifiables`
+    let(:unverifiable_model_record) { build(:ci_job_artifact, :remote_store, job: job, partition_id: job.partition_id) } # add extra params if needed to make sure the record is NOT included in `available_verifiables`
+  end
 
   describe '#destroy' do
     let_it_be(:primary) { create(:geo_node, :primary) }
     let_it_be(:secondary) { create(:geo_node) }
 
-    it 'creates a JobArtifactDeletedEvent' do
+    before do
       stub_current_geo_node(primary)
+    end
 
-      job_artifact = create(:ee_ci_job_artifact, :archive)
+    context 'when pipeline is destroyed' do
+      it 'creates a Geo delete event async' do
+        job_artifact = create(:ee_ci_job_artifact, :archive)
 
-      expect do
-        job_artifact.destroy!
-      end.to change { Geo::JobArtifactDeletedEvent.count }.by(1)
+        payload = {
+          model_record_id: job_artifact.id,
+          blob_path: job_artifact.file.relative_path,
+          uploader_class: 'JobArtifactUploader'
+        }
+
+        expect(::Geo::JobArtifactReplicator)
+          .to receive(:bulk_create_delete_events_async)
+          .with([payload])
+          .once
+
+        job_artifact.job.pipeline.destroy!
+      end
+    end
+
+    context 'JobArtifact destroy fails' do
+      it 'does not create a JobArtifactDeletedEvent' do
+        job_artifact = create(:ee_ci_job_artifact, :archive)
+
+        allow(job_artifact).to receive(:destroy!)
+                           .and_raise(ActiveRecord::RecordNotDestroyed)
+
+        expect { job_artifact.destroy! }.to raise_error(ActiveRecord::RecordNotDestroyed)
+                                        .and not_change { Ci::JobArtifact.count }
+      end
     end
   end
 
-  describe '.license_scanning_reports' do
-    subject { Ci::JobArtifact.license_scanning_reports }
+  describe '.file_types_for_report' do
+    it 'returns the report file types for the report type' do
+      expect(described_class.file_types_for_report(:sbom)).to match_array(%w[cyclonedx])
+    end
 
-    let_it_be(:artifact) { create(:ee_ci_job_artifact, :license_scanning) }
-
-    it { is_expected.to eq([artifact]) }
+    context 'when given an unrecognized report type' do
+      it 'raises error' do
+        expect { described_class.file_types_for_report(:blah) }.to raise_error(ArgumentError, "Unrecognized report type: blah")
+      end
+    end
   end
 
-  describe '.cluster_image_scanning_reports' do
-    subject { Ci::JobArtifact.cluster_image_scanning_reports }
+  describe '.of_report_type' do
+    subject { described_class.of_report_type(report_type) }
 
-    let_it_be(:artifact) { create(:ee_ci_job_artifact, :cluster_image_scanning) }
+    describe 'license_scanning_reports' do
+      let(:report_type) { :license_scanning }
 
-    it { is_expected.to eq([artifact]) }
-  end
-
-  describe '.metrics_reports' do
-    subject { Ci::JobArtifact.metrics_reports }
-
-    context 'when there is a metrics report' do
-      let!(:artifact) { create(:ee_ci_job_artifact, :metrics) }
+      let_it_be(:artifact) { create(:ee_ci_job_artifact, :license_scanning) }
 
       it { is_expected.to eq([artifact]) }
     end
 
-    context 'when there is no metrics reports' do
-      let!(:artifact) { create(:ee_ci_job_artifact, :trace) }
+    describe 'cluster_image_scanning_reports' do
+      let(:report_type) { :cluster_image_scanning }
 
-      it { is_expected.to be_empty }
+      let_it_be(:artifact) { create(:ee_ci_job_artifact, :cluster_image_scanning) }
+
+      it { is_expected.to eq([artifact]) }
+    end
+
+    describe 'metrics_reports' do
+      let(:report_type) { :metrics }
+
+      context 'when there is a metrics report' do
+        let!(:artifact) { create(:ee_ci_job_artifact, :metrics) }
+
+        it { is_expected.to eq([artifact]) }
+      end
+
+      context 'when there is no metrics reports' do
+        let!(:artifact) { create(:ee_ci_job_artifact, :trace) }
+
+        it { is_expected.to be_empty }
+      end
+    end
+
+    describe 'coverage_fuzzing_reports' do
+      let(:report_type) { :coverage_fuzzing }
+
+      context 'when there is a metrics report' do
+        let!(:artifact) { create(:ee_ci_job_artifact, :coverage_fuzzing) }
+
+        it { is_expected.to eq([artifact]) }
+      end
+
+      context 'when there is no coverage fuzzing reports' do
+        let!(:artifact) { create(:ee_ci_job_artifact, :trace) }
+
+        it { is_expected.to be_empty }
+      end
+    end
+
+    describe 'api_fuzzing_reports' do
+      let(:report_type) { :api_fuzzing }
+
+      context 'when there is a metrics report' do
+        let!(:artifact) { create(:ee_ci_job_artifact, :api_fuzzing) }
+
+        it { is_expected.to eq([artifact]) }
+      end
+
+      context 'when there is no coverage fuzzing reports' do
+        let!(:artifact) { create(:ee_ci_job_artifact, :trace) }
+
+        it { is_expected.to be_empty }
+      end
+    end
+
+    describe 'sbom_reports' do
+      let(:report_type) { :sbom }
+
+      context 'when there is an sbom report' do
+        let!(:artifact) { create(:ee_ci_job_artifact, :cyclonedx) }
+
+        it { is_expected.to match_array([artifact]) }
+      end
+
+      context 'when there is no sbom report' do
+        let!(:artifact) { create(:ee_ci_job_artifact, :trace) }
+
+        it { is_expected.to be_empty }
+      end
     end
   end
 
@@ -59,10 +157,10 @@ RSpec.describe Ci::JobArtifact do
     context 'when the `file_types` parameter is provided' do
       let!(:sast_artifact) { create(:ee_ci_job_artifact, :sast) }
 
-      subject { Ci::JobArtifact.security_reports(file_types: file_types) }
+      subject { described_class.security_reports(file_types: file_types) }
 
       context 'when the provided file_types is array' do
-        let(:file_types) { %w(secret_detection) }
+        let(:file_types) { %w[secret_detection] }
 
         context 'when there is a security report with the given value' do
           let!(:secret_detection_artifact) { create(:ee_ci_job_artifact, :secret_detection) }
@@ -84,7 +182,7 @@ RSpec.describe Ci::JobArtifact do
     end
 
     context 'when the file_types parameter is not provided' do
-      subject { Ci::JobArtifact.security_reports }
+      subject { described_class.security_reports }
 
       context 'when there is a security report' do
         let!(:sast_artifact) { create(:ee_ci_job_artifact, :sast) }
@@ -101,34 +199,16 @@ RSpec.describe Ci::JobArtifact do
     end
   end
 
-  describe '.coverage_fuzzing_reports' do
-    subject { Ci::JobArtifact.coverage_fuzzing }
+  describe '.repository_xray_reports' do
+    subject { described_class.repository_xray_reports }
 
-    context 'when there is a metrics report' do
-      let!(:artifact) { create(:ee_ci_job_artifact, :coverage_fuzzing) }
+    context 'when there is a repository_xray report' do
+      let!(:xray_artifact) { create(:ee_ci_job_artifact, :repository_xray) }
 
-      it { is_expected.to eq([artifact]) }
+      it { is_expected.to eq([xray_artifact]) }
     end
 
-    context 'when there is no coverage fuzzing reports' do
-      let!(:artifact) { create(:ee_ci_job_artifact, :trace) }
-
-      it { is_expected.to be_empty }
-    end
-  end
-
-  describe '.api_fuzzing_reports' do
-    subject { Ci::JobArtifact.api_fuzzing }
-
-    context 'when there is a metrics report' do
-      let!(:artifact) { create(:ee_ci_job_artifact, :api_fuzzing) }
-
-      it { is_expected.to eq([artifact]) }
-    end
-
-    context 'when there is no coverage fuzzing reports' do
-      let!(:artifact) { create(:ee_ci_job_artifact, :trace) }
-
+    context 'when there are no repository_xray reports' do
       it { is_expected.to be_empty }
     end
   end
@@ -136,18 +216,80 @@ RSpec.describe Ci::JobArtifact do
   describe '.associated_file_types_for' do
     using RSpec::Parameterized::TableSyntax
 
-    subject { Ci::JobArtifact.associated_file_types_for(file_type) }
+    subject { described_class.associated_file_types_for(file_type) }
 
     where(:file_type, :result) do
-      'license_scanning'    | %w(license_scanning)
-      'codequality'         | %w(codequality)
-      'browser_performance' | %w(browser_performance performance)
-      'load_performance'    | %w(load_performance)
+      'license_scanning'    | %w[license_scanning]
+      'codequality'         | %w[codequality]
+      'browser_performance' | %w[browser_performance performance]
+      'load_performance'    | %w[load_performance]
       'quality'             | nil
     end
 
     with_them do
       it { is_expected.to eq result }
+    end
+  end
+
+  describe '.search' do
+    let_it_be(:project1) do
+      create(:project, name: 'project_1_name', path: 'project_1_path', description: 'project_desc_1')
+    end
+
+    let_it_be(:project2) do
+      create(:project, name: 'project_2_name', path: 'project_2_path', description: 'project_desc_2')
+    end
+
+    let_it_be(:project3) do
+      create(:project, name: 'another_name', path: 'another_path', description: 'another_description')
+    end
+
+    let_it_be(:ci_build1) { create(:ci_build, project: project1) }
+    let_it_be(:ci_build2) { create(:ci_build, project: project2) }
+    let_it_be(:ci_build3) { create(:ci_build, project: project3) }
+
+    let_it_be(:job_artifact1) { create(:ci_job_artifact, job: ci_build1) }
+    let_it_be(:job_artifact2) { create(:ci_job_artifact, job: ci_build2) }
+    let_it_be(:job_artifact3) { create(:ci_job_artifact, job: ci_build3) }
+
+    context 'when search query is empty' do
+      it 'returns all records' do
+        result = described_class.search('')
+
+        expect(result).to contain_exactly(job_artifact1, job_artifact2, job_artifact3)
+      end
+    end
+
+    context 'when search query is not empty' do
+      context 'without matches' do
+        it 'filters all job artifacts' do
+          result = described_class.search('something_that_does_not_exist')
+
+          expect(result).to be_empty
+        end
+      end
+
+      context 'with matches' do
+        context 'with project association' do
+          it 'filters by project path' do
+            result = described_class.search('project_1_PATH')
+
+            expect(result).to contain_exactly(job_artifact1)
+          end
+
+          it 'filters by project name' do
+            result = described_class.search('Project_2_NAME')
+
+            expect(result).to contain_exactly(job_artifact2)
+          end
+
+          it 'filters project description' do
+            result = described_class.search('Project_desc')
+
+            expect(result).to contain_exactly(job_artifact1, job_artifact2)
+          end
+        end
+      end
     end
   end
 
@@ -177,11 +319,13 @@ RSpec.describe Ci::JobArtifact do
       let(:project) { create(*project_factory) } # rubocop:disable Rails/SaveBang
       let(:ci_build) { create(:ci_build, project: project) }
       let(:node) do
-        create(:geo_node_with_selective_sync_for,
-               model: project,
-               namespaces: selective_sync_namespaces,
-               shards: selective_sync_shards,
-               sync_object_storage: sync_object_storage)
+        create(
+          :geo_node_with_selective_sync_for,
+          model: project,
+          namespaces: selective_sync_namespaces,
+          shards: selective_sync_shards,
+          sync_object_storage: sync_object_storage
+        )
       end
 
       before do
@@ -224,7 +368,7 @@ RSpec.describe Ci::JobArtifact do
   end
 
   describe '#security_report' do
-    let(:job_artifact) { create(:ee_ci_job_artifact, :sast) }
+    let(:job_artifact) { create(:ee_ci_job_artifact, :sast, job: job) }
     let(:validate) { false }
     let(:security_report) { job_artifact.security_report(validate: validate) }
 
@@ -245,7 +389,7 @@ RSpec.describe Ci::JobArtifact do
       end
 
       with_them do
-        let(:job_artifact) { create(:ee_ci_job_artifact, file_type) }
+        let(:job_artifact) { create(:ee_ci_job_artifact, file_type, job: job) }
 
         subject { security_report.is_a?(::Gitlab::Ci::Reports::Security::Report) }
 
@@ -254,7 +398,7 @@ RSpec.describe Ci::JobArtifact do
     end
 
     context 'when the parsing fails' do
-      let(:job_artifact) { create(:ee_ci_job_artifact, :sast) }
+      let(:job_artifact) { create(:ee_ci_job_artifact, :sast, job: job) }
       let(:errors) { security_report.errors }
 
       before do
@@ -267,21 +411,25 @@ RSpec.describe Ci::JobArtifact do
     end
 
     describe 'schema validation' do
-      where(:validate, :build_is_subject_to_validation?, :expected_validate_flag) do
-        false | false | false
-        false | true  | false
-        true  | false | false
-        true  | true  | true
+      before do
+        allow(::Gitlab::Ci::Parsers).to receive(:fabricate!).and_return(mock_parser)
       end
 
-      with_them do
-        let(:mock_parser) { double(:parser, parse!: true) }
-        let(:expected_parser_args) { ['sast', instance_of(String), instance_of(::Gitlab::Ci::Reports::Security::Report), validate: expected_validate_flag] }
+      let(:mock_parser) { double(:parser, parse!: true) }
+      let(:expected_parser_args) { ['sast', instance_of(String), instance_of(::Gitlab::Ci::Reports::Security::Report), { signatures_enabled: false, validate: validate }] }
 
-        before do
-          allow(job_artifact.job).to receive(:validate_schema?).and_return(build_is_subject_to_validation?)
-          allow(::Gitlab::Ci::Parsers).to receive(:fabricate!).and_return(mock_parser)
+      context 'when validate is false' do
+        let(:validate) { false }
+
+        it 'calls the parser with the correct arguments' do
+          security_report
+
+          expect(::Gitlab::Ci::Parsers).to have_received(:fabricate!).with(*expected_parser_args)
         end
+      end
+
+      context 'when validate is true' do
+        let(:validate) { true }
 
         it 'calls the parser with the correct arguments' do
           security_report
@@ -293,7 +441,7 @@ RSpec.describe Ci::JobArtifact do
   end
 
   describe '#clear_security_report' do
-    let(:job_artifact) { create(:ee_ci_job_artifact, :sast) }
+    let(:job_artifact) { create(:ee_ci_job_artifact, :sast, job: job) }
 
     subject(:clear_security_report) { job_artifact.clear_security_report }
 

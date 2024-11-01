@@ -1,10 +1,11 @@
 <script>
-/* eslint-disable vue/no-v-html */
 import { GlModal } from '@gitlab/ui';
 import { escape } from 'lodash';
+// eslint-disable-next-line no-restricted-imports
 import { mapState, mapActions } from 'vuex';
+import SafeHtml from '~/vue_shared/directives/safe_html';
 
-import { sprintf } from '~/locale';
+import { sprintf, __ } from '~/locale';
 
 import { ChildType, RemoveItemModalProps, itemRemoveModalId } from '../constants';
 
@@ -13,10 +14,20 @@ export default {
   components: {
     GlModal,
   },
+  directives: {
+    SafeHtml,
+  },
   computed: {
-    ...mapState(['parentItem', 'removeItemModalProps']),
+    ...mapState(['childrenFlags', 'parentItem', 'removeItemModalProps']),
     removeItemType() {
-      return this.removeItemModalProps.item.type;
+      const removeItem = this.removeItemModalProps.item;
+      if (
+        removeItem.type === ChildType.Epic &&
+        this.childrenFlags[removeItem.reference].itemHasChildren
+      ) {
+        return ChildType.EpicWithChildren;
+      }
+      return removeItem.type;
     },
     modalTitle() {
       return this.removeItemType ? RemoveItemModalProps[this.removeItemType].title : '';
@@ -28,7 +39,10 @@ export default {
           bEnd: '</b>',
         };
 
-        if (this.removeItemType === ChildType.Epic) {
+        if (
+          this.removeItemType === ChildType.Epic ||
+          this.removeItemType === ChildType.EpicWithChildren
+        ) {
           Object.assign(sprintfParams, {
             targetEpicTitle: escape(this.removeItemModalProps.item.title),
             parentEpicTitle: escape(this.parentItem.title),
@@ -46,6 +60,20 @@ export default {
       return '';
     },
   },
+  modal: {
+    actionPrimary: {
+      text: __('Remove'),
+      attributes: {
+        variant: 'danger',
+      },
+    },
+    actionCancel: {
+      text: __('Cancel'),
+      attributes: {
+        variant: 'default',
+      },
+    },
+  },
   methods: {
     ...mapActions(['removeItem']),
   },
@@ -56,16 +84,16 @@ export default {
   <gl-modal
     :modal-id="$options.itemRemoveModalId"
     :title="modalTitle"
-    :ok-title="__('Remove')"
-    ok-variant="danger"
     no-fade
-    @ok="
+    :action-primary="$options.modal.actionPrimary"
+    :action-cancel="$options.modal.actionCancel"
+    @primary="
       removeItem({
         parentItem: removeItemModalProps.parentItem,
         item: removeItemModalProps.item,
       })
     "
   >
-    <p v-html="modalBody"></p>
+    <p v-safe-html="modalBody"></p>
   </gl-modal>
 </template>

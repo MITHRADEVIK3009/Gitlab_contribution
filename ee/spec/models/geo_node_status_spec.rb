@@ -2,8 +2,9 @@
 
 require 'spec_helper'
 
-RSpec.describe GeoNodeStatus, :geo do
+RSpec.describe GeoNodeStatus, :geo, feature_category: :geo_replication do
   include ::EE::GeoHelpers
+
   using RSpec::Parameterized::TableSyntax
 
   let!(:primary) { create(:geo_node, :primary) }
@@ -18,6 +19,9 @@ RSpec.describe GeoNodeStatus, :geo do
   subject(:status) { described_class.current_node_status }
 
   before do
+    # We disable the transaction_open? check because Gitlab::Database::BatchCounter.batch_count
+    # is not allowed within a transaction but all RSpec tests run inside of a transaction.
+    stub_batch_counter_transaction_open_check
     stub_current_geo_node(secondary)
   end
 
@@ -128,245 +132,71 @@ RSpec.describe GeoNodeStatus, :geo do
   end
 
   describe '#projects_count' do
-    it 'counts the number of projects on a primary node' do
+    it 'returns nil on a primary site' do
       stub_current_geo_node(primary)
 
-      expect(subject.projects_count).to eq 4
+      expect(subject.projects_count).to be_nil
     end
 
-    it 'counts the number of projects on a secondary node' do
+    it 'returns nil on a secondary site' do
       stub_current_geo_node(secondary)
 
-      create(:geo_project_registry, :synced, project: project_1)
-      create(:geo_project_registry, project: project_3)
+      create(:geo_project_repository_registry, :synced, project: project_1)
+      create(:geo_project_repository_registry, project: project_3)
 
-      expect(subject.projects_count).to eq 2
+      expect(subject.projects_count).to be_nil
     end
   end
 
-  describe '#attachments_synced_count' do
-    it 'only counts successful syncs' do
-      create_list(:user, 3, avatar: fixture_file_upload('spec/fixtures/dk.png', 'image/png'))
-      uploads = Upload.pluck(:id)
+  describe '#repositories_count' do
+    it 'counts the number of project repositories on a primary site' do
+      stub_current_geo_node(primary)
 
-      create(:geo_upload_registry, :avatar, file_id: uploads[0])
-      create(:geo_upload_registry, :avatar, file_id: uploads[1])
-      create(:geo_upload_registry, :avatar, :failed, file_id: uploads[2])
-
-      expect(subject.attachments_synced_count).to eq(2)
-    end
-  end
-
-  describe '#attachments_synced_missing_on_primary_count' do
-    it 'only counts successful syncs' do
-      create_list(:user, 3, avatar: fixture_file_upload('spec/fixtures/dk.png', 'image/png'))
-      uploads = Upload.pluck(:id)
-
-      create(:geo_upload_registry, :avatar, file_id: uploads[0], missing_on_primary: true)
-      create(:geo_upload_registry, :avatar, file_id: uploads[1])
-      create(:geo_upload_registry, :avatar, :failed, file_id: uploads[2])
-
-      expect(subject.attachments_synced_missing_on_primary_count).to eq(1)
-    end
-  end
-
-  describe '#attachments_failed_count' do
-    it 'counts failed avatars, attachment, personal snippets and files' do
-      # These two should be ignored
-      create(:geo_lfs_object_registry, :failed)
-      create(:geo_upload_registry, :with_file)
-
-      create(:geo_upload_registry, :with_file, :failed, file_type: :personal_file)
-      create(:geo_upload_registry, :with_file, :failed, file_type: :attachment)
-      create(:geo_upload_registry, :avatar, :with_file, :failed)
-      create(:geo_upload_registry, :with_file, :failed)
-
-      expect(subject.attachments_failed_count).to eq(4)
-    end
-  end
-
-  describe '#attachments_synced_in_percentage' do
-    it 'returns 0 when no registries are available' do
-      expect(subject.attachments_synced_in_percentage).to eq(0)
+      expect(subject.repositories_count).to eq 4
     end
 
-    it 'returns the right percentage' do
-      create_list(:user, 4, avatar: fixture_file_upload('spec/fixtures/dk.png', 'image/png'))
-      uploads = Upload.pluck(:id)
+    it 'counts the number of project repository registries on a secondary site' do
+      stub_current_geo_node(secondary)
 
-      create(:geo_upload_registry, :avatar, file_id: uploads[0])
-      create(:geo_upload_registry, :avatar, file_id: uploads[1])
-      create(:geo_upload_registry, :avatar, :failed, file_id: uploads[2])
-      create(:geo_upload_registry, :avatar, :never_synced, file_id: uploads[3])
+      create(:geo_project_repository_registry, :synced, project: project_1)
+      create(:geo_project_repository_registry, project: project_3)
 
-      expect(subject.attachments_synced_in_percentage).to be_within(0.0001).of(50)
+      expect(subject.repositories_count).to eq 2
     end
   end
 
   describe '#db_replication_lag_seconds' do
-    it 'returns the set replication lag if secondary' do
-      allow(Gitlab::Geo).to receive(:secondary?).and_return(true)
-      geo_health_check = double('Gitlab::Geo::HealthCheck', perform_checks: '', db_replication_lag_seconds: 1000)
-      allow(Gitlab::Geo::HealthCheck).to receive(:new).and_return(geo_health_check)
+    context 'when in a secondary node' do
+      before do
+        allow(Gitlab::Geo).to receive(:secondary?).and_return(true)
+        allow(Gitlab::Geo::HealthCheck).to receive(:new).and_return(geo_health_check)
+      end
 
-      expect(subject.db_replication_lag_seconds).to eq(1000)
+      context 'when replication is enabled' do
+        let(:geo_health_check) { instance_double(Gitlab::Geo::HealthCheck, perform_checks: '', db_replication_lag_seconds: 1000) }
+
+        it 'returns the set replication lag' do
+          expect(subject.db_replication_lag_seconds).to eq(1000)
+        end
+      end
+
+      context 'when replication is disabled' do
+        let(:geo_health_check) { instance_double(Gitlab::Geo::HealthCheck, perform_checks: '', db_replication_lag_seconds: nil) }
+
+        before do
+          allow(Gitlab::Geo::HealthCheck).to receive(:new).and_return(geo_health_check)
+        end
+
+        it 'returns nil' do
+          expect(subject.db_replication_lag_seconds).to be_nil
+        end
+      end
     end
 
     it "doesn't attempt to set replication lag if primary" do
       stub_current_geo_node(primary)
 
       expect(subject.db_replication_lag_seconds).to eq(nil)
-    end
-  end
-
-  describe '#job_artifacts_synced_count' do
-    it 'counts synced job artifacts' do
-      # These should be ignored
-      create(:geo_upload_registry)
-      create(:geo_job_artifact_registry, :with_artifact, success: false)
-
-      create(:geo_job_artifact_registry, :with_artifact, success: true)
-
-      expect(subject.job_artifacts_synced_count).to eq(1)
-    end
-  end
-
-  describe '#job_artifacts_synced_missing_on_primary_count' do
-    it 'counts job artifacts marked as synced due to file missing on the primary' do
-      # These should be ignored
-      create(:geo_upload_registry, missing_on_primary: true)
-      create(:geo_job_artifact_registry, :with_artifact, success: true)
-
-      create(:geo_job_artifact_registry, :with_artifact, success: true, missing_on_primary: true)
-
-      expect(subject.job_artifacts_synced_missing_on_primary_count).to eq(1)
-    end
-  end
-
-  describe '#job_artifacts_failed_count' do
-    it 'counts failed job artifacts' do
-      # These should be ignored
-      create(:geo_upload_registry, :failed)
-      create(:geo_upload_registry, :avatar, :failed)
-      create(:geo_upload_registry, :attachment, :failed)
-      create(:geo_job_artifact_registry, :with_artifact, success: true)
-
-      create(:geo_job_artifact_registry, :with_artifact, :failed)
-
-      expect(subject.job_artifacts_failed_count).to eq(1)
-    end
-  end
-
-  describe '#job_artifacts_synced_in_percentage' do
-    context 'when artifacts are available' do
-      before do
-        [project_1, project_2, project_3, project_4].each_with_index do |project, index|
-          build = create(:ci_build, project: project)
-          job_artifact = create(:ci_job_artifact, job: build)
-
-          create(:geo_job_artifact_registry, success: index.even?, artifact_id: job_artifact.id)
-        end
-      end
-
-      it 'returns the right percentage with no group restrictions' do
-        expect(subject.job_artifacts_synced_in_percentage).to be_within(0.0001).of(50)
-      end
-
-      it 'returns the right percentage with group restrictions' do
-        secondary.update_attribute(:namespaces, [group])
-
-        expect(subject.job_artifacts_synced_in_percentage).to be_within(0.0001).of(50)
-      end
-    end
-
-    it 'returns 0 when no artifacts are available' do
-      expect(subject.job_artifacts_synced_in_percentage).to eq(0)
-    end
-  end
-
-  describe '#repositories_synced_count' do
-    it 'returns the right number of synced registries' do
-      create(:geo_project_registry, :synced, project: project_1)
-      create(:geo_project_registry, :synced, project: project_3)
-      create(:geo_project_registry, :repository_syncing, project: project_4)
-      create(:geo_project_registry, :wiki_syncing)
-
-      expect(subject.repositories_synced_count).to eq(3)
-    end
-  end
-
-  describe '#wikis_synced_count' do
-    it 'returns the right number of synced registries' do
-      create(:geo_project_registry, :synced, project: project_1)
-      create(:geo_project_registry, :synced, project: project_3)
-      create(:geo_project_registry, :repository_syncing, project: project_4)
-      create(:geo_project_registry, :wiki_syncing)
-
-      expect(subject.wikis_synced_count).to eq(3)
-    end
-  end
-
-  describe '#repositories_failed_count' do
-    it 'returns the right number of failed registries' do
-      create(:geo_project_registry, :sync_failed, project: project_1)
-      create(:geo_project_registry, :sync_failed, project: project_3)
-      create(:geo_project_registry, :repository_syncing, project: project_4)
-      create(:geo_project_registry, :wiki_syncing)
-
-      expect(subject.repositories_failed_count).to eq(2)
-    end
-  end
-
-  describe '#wikis_failed_count' do
-    it 'returns the right number of failed registries' do
-      create(:geo_project_registry, :sync_failed, project: project_1)
-      create(:geo_project_registry, :sync_failed, project: project_3)
-      create(:geo_project_registry, :repository_syncing, project: project_4)
-      create(:geo_project_registry, :wiki_syncing)
-
-      expect(subject.wikis_failed_count).to eq(2)
-    end
-  end
-
-  describe '#repositories_synced_in_percentage' do
-    it 'returns 0 when no projects are available' do
-      expect(subject.repositories_synced_in_percentage).to eq(0)
-    end
-
-    it 'returns 0 when project count is unknown' do
-      allow(subject).to receive(:projects_count).and_return(nil)
-
-      expect(subject.repositories_synced_in_percentage).to eq(0)
-    end
-
-    it 'returns the right percentage' do
-      create(:geo_project_registry, :synced, project: project_1)
-      create(:geo_project_registry, project: project_2)
-      create(:geo_project_registry, project: project_3)
-      create(:geo_project_registry, project: project_4)
-
-      expect(subject.repositories_synced_in_percentage).to be_within(0.0001).of(25)
-    end
-  end
-
-  describe '#wikis_synced_in_percentage' do
-    it 'returns 0 when no projects are available' do
-      expect(subject.wikis_synced_in_percentage).to eq(0)
-    end
-
-    it 'returns 0 when project count is unknown' do
-      allow(subject).to receive(:projects_count).and_return(nil)
-
-      expect(subject.wikis_synced_in_percentage).to eq(0)
-    end
-
-    it 'returns the right percentage' do
-      create(:geo_project_registry, :synced, project: project_1)
-      create(:geo_project_registry, project: project_2)
-      create(:geo_project_registry, project: project_3)
-      create(:geo_project_registry, project: project_4)
-
-      expect(subject.wikis_synced_in_percentage).to be_within(0.0001).of(25)
     end
   end
 
@@ -412,492 +242,6 @@ RSpec.describe GeoNodeStatus, :geo do
       allow(primary).to receive(:replication_slots_max_retained_wal_bytes).and_return(900.gigabytes)
 
       expect(subject.replication_slots_max_retained_wal_bytes).to eq(900.gigabytes)
-    end
-  end
-
-  describe '#repositories_checksummed_count' do
-    before do
-      stub_current_geo_node(primary)
-    end
-
-    it 'returns the right number of checksummed repositories' do
-      create(:repository_state, :repository_verified)
-      create(:repository_state, :repository_verified)
-
-      expect(subject.repositories_checksummed_count).to eq(2)
-    end
-
-    it 'returns existing value when feature flag is off' do
-      allow(Gitlab::Geo).to receive(:repository_verification_enabled?).and_return(false)
-      create(:geo_node_status, :healthy, geo_node: primary)
-
-      expect(subject.repositories_checksummed_count).to eq(600)
-    end
-  end
-
-  describe '#repositories_checksum_failed_count' do
-    before do
-      stub_current_geo_node(primary)
-    end
-
-    it 'returns the right number of failed repositories' do
-      create(:repository_state, :repository_failed)
-      create(:repository_state, :repository_failed)
-
-      expect(subject.repositories_checksum_failed_count).to eq(2)
-    end
-
-    it 'returns existing value when feature flag if off' do
-      allow(Gitlab::Geo).to receive(:repository_verification_enabled?).and_return(false)
-      create(:geo_node_status, :healthy, geo_node: primary)
-
-      expect(subject.repositories_checksum_failed_count).to eq(120)
-    end
-  end
-
-  describe '#repositories_checksummed_in_percentage' do
-    before do
-      stub_current_geo_node(primary)
-    end
-
-    it 'returns 0 when no projects are available' do
-      expect(subject.repositories_checksummed_in_percentage).to eq(0)
-    end
-
-    it 'returns 0 when project count is unknown' do
-      allow(subject).to receive(:projects_count).and_return(nil)
-
-      expect(subject.repositories_checksummed_in_percentage).to eq(0)
-    end
-
-    it 'returns the right percentage' do
-      create(:repository_state, :repository_verified, project: project_1)
-
-      expect(subject.repositories_checksummed_in_percentage).to be_within(0.0001).of(25)
-    end
-  end
-
-  describe '#wikis_checksummed_count' do
-    before do
-      stub_current_geo_node(primary)
-    end
-
-    it 'returns the right number of checksummed wikis' do
-      create(:repository_state, :wiki_verified)
-      create(:repository_state, :wiki_verified)
-
-      expect(subject.wikis_checksummed_count).to eq(2)
-    end
-
-    it 'returns existing value when feature flag if off' do
-      allow(Gitlab::Geo).to receive(:repository_verification_enabled?).and_return(false)
-      create(:geo_node_status, :healthy, geo_node: primary)
-
-      expect(subject.wikis_checksummed_count).to eq(585)
-    end
-  end
-
-  describe '#wikis_checksum_failed_count' do
-    before do
-      stub_current_geo_node(primary)
-    end
-
-    it 'returns the right number of failed wikis' do
-      create(:repository_state, :wiki_failed)
-      create(:repository_state, :wiki_failed)
-
-      expect(subject.wikis_checksum_failed_count).to eq(2)
-    end
-
-    it 'returns existing value when feature flag if off' do
-      allow(Gitlab::Geo).to receive(:repository_verification_enabled?).and_return(false)
-      create(:geo_node_status, :healthy, geo_node: primary)
-
-      expect(subject.wikis_checksum_failed_count).to eq(55)
-    end
-  end
-
-  describe '#wikis_checksummed_in_percentage' do
-    before do
-      stub_current_geo_node(primary)
-    end
-
-    it 'returns 0 when no projects are available' do
-      expect(subject.wikis_checksummed_in_percentage).to eq(0)
-    end
-
-    it 'returns 0 when project count is unknown' do
-      allow(subject).to receive(:projects_count).and_return(nil)
-
-      expect(subject.wikis_checksummed_in_percentage).to eq(0)
-    end
-
-    it 'returns the right percentage' do
-      create(:repository_state, :wiki_verified, project: project_1)
-
-      expect(subject.wikis_checksummed_in_percentage).to be_within(0.0001).of(25)
-    end
-  end
-
-  describe '#container_repositories_count' do
-    let!(:container_1) { create(:container_repository_registry, :synced) }
-    let!(:container_2) { create(:container_repository_registry, :sync_failed) }
-    let!(:container_3) { create(:container_repository_registry, :sync_failed) }
-    let!(:container_4) { create(:container_repository) }
-
-    context 'when container repositories replication is active' do
-      before do
-        stub_geo_setting(registry_replication: { enabled: true })
-      end
-
-      it 'counts number of registries for repositories' do
-        expect(subject.container_repositories_count).to eq(3)
-      end
-    end
-
-    context 'when container repositories replication is inactive' do
-      before do
-        stub_geo_setting(registry_replication: { enabled: false })
-      end
-
-      it 'returns nil' do
-        expect(subject.container_repositories_count).to be_nil
-      end
-    end
-  end
-
-  describe '#container_repositories_synced_count' do
-    let!(:container_1) { create(:container_repository_registry, :synced) }
-    let!(:container_2) { create(:container_repository_registry, :synced) }
-    let!(:container_3) { create(:container_repository_registry, :sync_failed) }
-
-    context 'when container repositories replication is active' do
-      before do
-        stub_geo_setting(registry_replication: { enabled: true })
-      end
-
-      it 'counts synced repositories' do
-        expect(subject.container_repositories_synced_count).to eq(2)
-      end
-    end
-
-    context 'when container repositories replication is inactive' do
-      before do
-        stub_geo_setting(registry_replication: { enabled: false })
-      end
-
-      it 'returns nil' do
-        expect(subject.container_repositories_synced_count).to be_nil
-      end
-    end
-  end
-
-  describe '#container_repositories_failed_count' do
-    let!(:container_1) { create(:container_repository_registry, :synced) }
-    let!(:container_2) { create(:container_repository_registry, :sync_failed) }
-    let!(:container_3) { create(:container_repository_registry, :sync_failed) }
-
-    context 'when container repositories replication is active' do
-      before do
-        stub_geo_setting(registry_replication: { enabled: true })
-      end
-
-      it 'counts failed to sync repositories' do
-        expect(subject.container_repositories_failed_count).to eq(2)
-      end
-    end
-
-    context 'when container repositories replication is inactive' do
-      before do
-        stub_geo_setting(registry_replication: { enabled: false })
-      end
-
-      it 'returns nil' do
-        expect(subject.container_repositories_failed_count).to be_nil
-      end
-    end
-  end
-
-  describe '#container_repositories_registry_count' do
-    let!(:container_1) { create(:container_repository_registry, :synced) }
-    let!(:container_2) { create(:container_repository_registry, :sync_failed) }
-    let!(:container_3) { create(:container_repository_registry, :sync_failed) }
-    let!(:container_4) { create(:container_repository) }
-
-    context 'when container repositories replication is active' do
-      before do
-        stub_geo_setting(registry_replication: { enabled: true })
-      end
-
-      it 'counts number of registries for repositories' do
-        expect(subject.container_repositories_registry_count).to eq(3)
-      end
-    end
-
-    context 'when container repositories replication is inactive' do
-      before do
-        stub_geo_setting(registry_replication: { enabled: false })
-      end
-
-      it 'returns nil' do
-        expect(subject.container_repositories_registry_count).to be_nil
-      end
-    end
-  end
-
-  describe '#container_repositories_synced_in_percentage' do
-    context 'when container repositories replication is active' do
-      before do
-        stub_geo_setting(registry_replication: { enabled: true })
-      end
-
-      it 'returns 0 when no objects are available' do
-        expect(subject.container_repositories_synced_in_percentage).to eq(0)
-      end
-
-      it 'returns the right percentage' do
-        create(:container_repository_registry, :synced)
-        create(:container_repository_registry)
-        create(:container_repository_registry)
-        create(:container_repository_registry)
-
-        expect(subject.container_repositories_synced_in_percentage).to be_within(0.0001).of(25)
-      end
-    end
-
-    it 'when container repositories replication is inactive returns 0' do
-      stub_geo_setting(registry_replication: { enabled: false })
-
-      create(:container_repository_registry, :synced)
-
-      expect(subject.container_repositories_synced_in_percentage).to eq(0)
-    end
-  end
-
-  describe '#design_repositories_count' do
-    it 'counts number of registries for repositories' do
-      create(:geo_design_registry, :sync_failed)
-      create(:geo_design_registry)
-      create(:geo_design_registry, :synced)
-
-      expect(subject.design_repositories_count).to eq(3)
-    end
-  end
-
-  describe '#design_repositories_synced_count' do
-    it 'counts synced repositories' do
-      create(:geo_design_registry, :synced)
-      create(:geo_design_registry, :sync_failed)
-
-      expect(subject.design_repositories_synced_count).to eq(1)
-    end
-  end
-
-  describe '#design_repositories_failed_count' do
-    it 'counts failed to sync repositories' do
-      create(:geo_design_registry, :sync_failed)
-      create(:geo_design_registry, :synced)
-
-      expect(subject.design_repositories_failed_count).to eq(1)
-    end
-  end
-
-  describe '#design_repositories_registry_count' do
-    it 'counts number of registries for repositories' do
-      create(:geo_design_registry, :sync_failed)
-      create(:geo_design_registry)
-      create(:geo_design_registry, :synced)
-
-      expect(subject.design_repositories_registry_count).to eq(3)
-    end
-  end
-
-  describe '#design_repositories_synced_in_percentage' do
-    it 'returns 0 when no objects are available' do
-      expect(subject.design_repositories_synced_in_percentage).to eq(0)
-    end
-
-    it 'returns the right percentage' do
-      create(:geo_design_registry, :synced)
-      create(:geo_design_registry, :sync_failed)
-
-      expect(subject.design_repositories_synced_in_percentage).to be_within(0.0001).of(50)
-    end
-  end
-
-  describe '#repositories_verified_count' do
-    before do
-      stub_current_geo_node(secondary)
-    end
-
-    it 'returns the right number of verified registries' do
-      create(:geo_project_registry, :repository_verified, project: project_1)
-      create(:geo_project_registry, :repository_verified, :repository_checksum_mismatch, project: project_3)
-      create(:geo_project_registry, :repository_verification_failed)
-      create(:geo_project_registry, :wiki_verified, project: project_4)
-
-      expect(subject.repositories_verified_count).to eq(2)
-    end
-
-    it 'returns existing value when feature flag if off' do
-      allow(Gitlab::Geo).to receive(:repository_verification_enabled?).and_return(false)
-      create(:geo_node_status, :healthy, geo_node: secondary)
-
-      expect(subject.repositories_verified_count).to eq(501)
-    end
-  end
-
-  describe '#repositories_checksum_mismatch_count' do
-    before do
-      stub_current_geo_node(secondary)
-    end
-
-    it 'returns the right number of registries that checksum mismatch' do
-      create(:geo_project_registry, :repository_checksum_mismatch, project: project_1)
-      create(:geo_project_registry, :repository_checksum_mismatch, project: project_3)
-      create(:geo_project_registry, :repository_verified)
-      create(:geo_project_registry, :wiki_checksum_mismatch, project: project_4)
-
-      expect(subject.repositories_checksum_mismatch_count).to eq(2)
-    end
-
-    it 'returns existing value when feature flag if off' do
-      allow(Gitlab::Geo).to receive(:repository_verification_enabled?).and_return(false)
-      create(:geo_node_status, :healthy, geo_node: secondary)
-
-      expect(subject.repositories_checksum_mismatch_count).to eq(15)
-    end
-  end
-
-  describe '#repositories_verification_failed_count' do
-    before do
-      stub_current_geo_node(secondary)
-    end
-
-    it 'returns the right number of registries that verification failed' do
-      create(:geo_project_registry, :repository_verification_failed, project: project_1)
-      create(:geo_project_registry, :repository_verification_failed, project: project_3)
-      create(:geo_project_registry, :repository_verified)
-      create(:geo_project_registry, :wiki_verification_failed, project: project_4)
-
-      expect(subject.repositories_verification_failed_count).to eq(2)
-    end
-
-    it 'returns existing value when feature flag if off' do
-      allow(Gitlab::Geo).to receive(:repository_verification_enabled?).and_return(false)
-      create(:geo_node_status, :healthy, geo_node: secondary)
-
-      expect(subject.repositories_verification_failed_count).to eq(100)
-    end
-  end
-
-  describe '#repositories_retrying_verification_count' do
-    before do
-      stub_current_geo_node(secondary)
-    end
-
-    it 'returns the right number of registries retrying verification' do
-      create(:geo_project_registry, :repository_verification_failed, repository_verification_retry_count: 1, project: project_1)
-      create(:geo_project_registry, :repository_verification_failed, repository_verification_retry_count: nil, project: project_3)
-      create(:geo_project_registry, :repository_verified)
-      create(:geo_project_registry, :repository_verification_failed, repository_verification_retry_count: 1, project: project_4)
-
-      expect(subject.repositories_retrying_verification_count).to eq(2)
-    end
-
-    it 'returns existing value when feature flag if off' do
-      allow(Gitlab::Geo).to receive(:repository_verification_enabled?).and_return(false)
-      create(:geo_node_status, :healthy, geo_node: secondary)
-
-      expect(subject.repositories_retrying_verification_count).to eq(25)
-    end
-  end
-
-  describe '#wikis_verified_count' do
-    before do
-      stub_current_geo_node(secondary)
-    end
-
-    it 'returns the right number of verified registries' do
-      create(:geo_project_registry, :wiki_verified, project: project_1)
-      create(:geo_project_registry, :wiki_verified, :wiki_checksum_mismatch, project: project_3)
-      create(:geo_project_registry, :wiki_verification_failed)
-      create(:geo_project_registry, :repository_verified, project: project_4)
-
-      expect(subject.wikis_verified_count).to eq(2)
-    end
-
-    it 'returns existing value when feature flag if off' do
-      allow(Gitlab::Geo).to receive(:repository_verification_enabled?).and_return(false)
-      create(:geo_node_status, :healthy, geo_node: secondary)
-
-      expect(subject.wikis_verified_count).to eq(499)
-    end
-  end
-
-  describe '#wikis_checksum_mismatch_count' do
-    before do
-      stub_current_geo_node(secondary)
-    end
-
-    it 'returns the right number of registries that checksum mismatch' do
-      create(:geo_project_registry, :wiki_checksum_mismatch, project: project_1)
-      create(:geo_project_registry, :wiki_checksum_mismatch, project: project_3)
-      create(:geo_project_registry, :wiki_verified)
-      create(:geo_project_registry, :repository_checksum_mismatch, project: project_4)
-
-      expect(subject.wikis_checksum_mismatch_count).to eq(2)
-    end
-
-    it 'returns existing value when feature flag if off' do
-      allow(Gitlab::Geo).to receive(:repository_verification_enabled?).and_return(false)
-      create(:geo_node_status, :healthy, geo_node: secondary)
-
-      expect(subject.wikis_checksum_mismatch_count).to eq(10)
-    end
-  end
-
-  describe '#wikis_verification_failed_count' do
-    before do
-      stub_current_geo_node(secondary)
-    end
-
-    it 'returns the right number of registries that verification failed' do
-      create(:geo_project_registry, :wiki_verification_failed, project: project_1)
-      create(:geo_project_registry, :wiki_verification_failed, project: project_3)
-      create(:geo_project_registry, :wiki_verified)
-      create(:geo_project_registry, :repository_verification_failed, project: project_4)
-
-      expect(subject.wikis_verification_failed_count).to eq(2)
-    end
-
-    it 'returns existing value when feature flag if off' do
-      allow(Gitlab::Geo).to receive(:repository_verification_enabled?).and_return(false)
-      create(:geo_node_status, :healthy, geo_node: secondary)
-
-      expect(subject.wikis_verification_failed_count).to eq(99)
-    end
-  end
-
-  describe '#wikis_retrying_verification_count' do
-    before do
-      stub_current_geo_node(secondary)
-    end
-
-    it 'returns the right number of registries retrying verification' do
-      create(:geo_project_registry, :wiki_verification_failed, wiki_verification_retry_count: 1, project: project_1)
-      create(:geo_project_registry, :wiki_verification_failed, wiki_verification_retry_count: nil, project: project_3)
-      create(:geo_project_registry, :wiki_verified)
-      create(:geo_project_registry, :wiki_verification_failed, wiki_verification_retry_count: 1, project: project_4)
-
-      expect(subject.wikis_retrying_verification_count).to eq(2)
-    end
-
-    it 'returns existing value when feature flag if off' do
-      allow(Gitlab::Geo).to receive(:repository_verification_enabled?).and_return(false)
-      create(:geo_node_status, :healthy, geo_node: secondary)
-
-      expect(subject.wikis_retrying_verification_count).to eq(3)
     end
   end
 
@@ -948,10 +292,8 @@ RSpec.describe GeoNodeStatus, :geo do
 
   describe '#[]' do
     it 'returns values for each attribute' do
-      create(:geo_project_registry, project: project_1)
-
-      expect(subject[:projects_count]).to eq(1)
-      expect(subject[:repositories_synced_count]).to eq(0)
+      expect(subject[:project_repositories_count]).to eq(0)
+      expect(subject[:projects_count]).to be_nil
     end
 
     it 'raises an error for invalid attributes' do
@@ -984,22 +326,6 @@ RSpec.describe GeoNodeStatus, :geo do
   describe '#storage_shards' do
     it "returns the current node's shard config" do
       expect(subject[:storage_shards].as_json).to eq(StorageShard.all.as_json)
-    end
-  end
-
-  describe '#from_json' do
-    it 'returns a new GeoNodeStatus excluding parameters' do
-      status = create(:geo_node_status)
-
-      data = GeoNodeStatusSerializer.new.represent(status).as_json
-      data['id'] = 10000
-
-      result = described_class.from_json(data)
-
-      expect(result.id).to be_nil
-      expect(result.attachments_count).to eq(status.attachments_count)
-      expect(result.cursor_last_event_date).to eq(Time.zone.at(status.cursor_last_event_timestamp))
-      expect(result.storage_shards.count).to eq(Settings.repositories.storages.count)
     end
   end
 
@@ -1047,7 +373,7 @@ RSpec.describe GeoNodeStatus, :geo do
         project_1.update!(last_repository_check_at: 2.minutes.ago)
         project_2.update!(last_repository_check_at: 7.minutes.ago)
 
-        expect(status.repositories_checked_count).to eq(2)
+        expect(status.repositories_checked_count).to be_nil
       end
     end
 
@@ -1056,12 +382,11 @@ RSpec.describe GeoNodeStatus, :geo do
         stub_current_geo_node(secondary)
       end
 
-      it 'counts the number of repo checked projects' do
-        create(:geo_project_registry, project: project_1, last_repository_check_at: 2.minutes.ago)
-        create(:geo_project_registry, project: project_2, last_repository_check_at: 7.minutes.ago)
-        create(:geo_project_registry, project: project_3)
+      it 'returns nil' do
+        project_1.update!(last_repository_check_at: 2.minutes.ago)
+        project_2.update!(last_repository_check_at: 7.minutes.ago)
 
-        expect(status.repositories_checked_count).to eq(2)
+        expect(status.repositories_checked_count).to be_nil
       end
     end
   end
@@ -1080,7 +405,7 @@ RSpec.describe GeoNodeStatus, :geo do
         project_1.update!(last_repository_check_at: 2.minutes.ago, last_repository_check_failed: true)
         project_2.update!(last_repository_check_at: 7.minutes.ago, last_repository_check_failed: false)
 
-        expect(status.repositories_checked_failed_count).to eq(1)
+        expect(status.repositories_checked_failed_count).to be_nil
       end
     end
 
@@ -1089,12 +414,11 @@ RSpec.describe GeoNodeStatus, :geo do
         stub_current_geo_node(secondary)
       end
 
-      it 'counts the number of repo check failed projects' do
-        create(:geo_project_registry, project: project_1, last_repository_check_at: 2.minutes.ago, last_repository_check_failed: true)
-        create(:geo_project_registry, project: project_2, last_repository_check_at: 7.minutes.ago, last_repository_check_failed: false)
-        create(:geo_project_registry, project: project_3)
+      it 'returns nil' do
+        project_1.update!(last_repository_check_at: 2.minutes.ago, last_repository_check_failed: true)
+        project_2.update!(last_repository_check_at: 7.minutes.ago, last_repository_check_failed: false)
 
-        expect(status.repositories_checked_failed_count).to eq(1)
+        expect(status.repositories_checked_failed_count).to be_nil
       end
     end
   end
@@ -1115,62 +439,152 @@ RSpec.describe GeoNodeStatus, :geo do
     end
 
     described_class.usage_data_fields.each do |field|
-      context "##{field}" do
+      describe "##{field}" do
         it_behaves_like 'a field from secondary_usage_data', field
       end
     end
   end
 
   context 'Replicator stats' do
-    where(:replicator, :model_factory, :registry_factory) do
-      Geo::LfsObjectReplicator             | :lfs_object                  | :geo_lfs_object_registry
-      Geo::MergeRequestDiffReplicator      | :external_merge_request_diff | :geo_merge_request_diff_registry
-      Geo::PackageFileReplicator           | :package_file                | :geo_package_file_registry
-      Geo::TerraformStateVersionReplicator | :terraform_state_version     | :geo_terraform_state_version_registry
-      Geo::SnippetRepositoryReplicator     | :snippet_repository          | :geo_snippet_repository_registry
-      Geo::GroupWikiRepositoryReplicator   | :group_wiki_repository       | :geo_group_wiki_repository_registry
+    before do
+      Project.delete_all
+
+      stub_geo_setting(registry_replication: { enabled: true })
     end
 
+    where(
+      replicator: Gitlab::Geo::REPLICATOR_CLASSES
+    )
+
     with_them do
+      let(:registry_class) { replicator.registry_class }
       let(:replicable_name) { replicator.replicable_name_plural }
+      let(:model_factory) { model_class_factory_name(registry_class) }
+      let(:registry_factory) { registry_factory_name(registry_class) }
 
       context 'replication' do
-        let(:registry_count_method) { "#{replicable_name}_registry_count" }
-        let(:failed_count_method) { "#{replicable_name}_failed_count" }
-        let(:synced_count_method) { "#{replicable_name}_synced_count" }
-        let(:synced_in_percentage_method) { "#{replicable_name}_synced_in_percentage" }
-
-        describe '#<replicable_name>_[registry|synced|failed]_count' do
-          context 'when package registries available' do
-            before do
-              create(registry_factory, :failed)
-              create(registry_factory, :failed)
-              create(registry_factory, :synced)
-            end
-
-            it 'returns the right number of repos in registry' do
-              expect(subject.send(registry_count_method)).to eq(3)
-            end
-
-            it 'returns the right number of failed and synced repos' do
-              expect(subject.send(failed_count_method)).to eq(2)
-              expect(subject.send(synced_count_method)).to eq(1)
-            end
-
-            it 'returns the percent of synced replicables' do
-              expect(subject.send(synced_in_percentage_method)).to be_within(0.01).of(33.33)
-            end
+        context 'on the primary' do
+          before do
+            stub_current_geo_node(primary)
           end
 
-          context 'when no package registries available' do
-            it 'returns 0' do
-              expect(subject.send(registry_count_method)).to eq(0)
-              expect(subject.send(failed_count_method)).to eq(0)
-              expect(subject.send(synced_count_method)).to eq(0)
+          describe '#<replicable_name>_count' do
+            let(:replicable_count_method) { "#{replicable_name}_count" }
+
+            context 'when replication is enabled' do
+              before do
+                allow(replicator).to receive(:replication_enabled?).and_return(true)
+              end
+
+              context 'when there are replicables' do
+                before do
+                  create_list(model_factory, 2)
+                end
+
+                it 'returns the number of available replicables on primary' do
+                  expect(subject.send(replicable_count_method)).to eq(2)
+                end
+              end
+
+              context 'when there are no replicables' do
+                before do
+                  Project.delete_all
+                end
+
+                it 'returns 0' do
+                  expect(subject.send(replicable_count_method)).to eq(0)
+                end
+              end
             end
 
-            it 'returns 0' do
-              expect(subject.send(synced_in_percentage_method)).to eq(0)
+            context 'when replication is disabled' do
+              before do
+                allow(replicator).to receive(:replication_enabled?).and_return(false)
+              end
+
+              context 'and primary checksumming is enabled' do
+                before do
+                  allow(replicator).to receive(:verification_enabled?).and_return(true)
+                end
+
+                context 'when there are replicables' do
+                  before do
+                    create_list(model_factory, 2)
+                  end
+
+                  it 'returns the number of available replicables on primary' do
+                    expect(subject.send(replicable_count_method)).to eq(2)
+                  end
+                end
+
+                context 'when there are no replicables' do
+                  before do
+                    Project.delete_all
+                  end
+
+                  it 'returns 0' do
+                    expect(subject.send(replicable_count_method)).to eq(0)
+                  end
+                end
+              end
+
+              context 'and primary checksumming is disabled' do
+                before do
+                  allow(replicator).to receive(:verification_enabled?).and_return(false)
+
+                  create_list(model_factory, 1)
+                end
+
+                it 'returns nil' do
+                  expect(subject.send(replicable_count_method)).to be_nil
+                end
+              end
+            end
+          end
+        end
+
+        context 'on the secondary' do
+          let(:registry_count_method) { "#{replicable_name}_registry_count" }
+          let(:failed_count_method) { "#{replicable_name}_failed_count" }
+          let(:synced_count_method) { "#{replicable_name}_synced_count" }
+          let(:synced_in_percentage_method) { "#{replicable_name}_synced_in_percentage" }
+
+          before do
+            stub_current_geo_node(secondary)
+          end
+
+          describe '#<replicable_name>_(registry|synced|failed)_count' do
+            context 'when there are registries' do
+              before do
+                create(registry_factory, :failed)
+                create(registry_factory, :failed)
+                create(registry_factory, :synced)
+              end
+
+              it 'returns the right number of registries' do
+                expect(subject.send(registry_count_method)).to eq(3)
+              end
+
+              it 'returns the right number of failed and synced replicables' do
+                expect(subject.send(failed_count_method)).to eq(2)
+                expect(subject.send(synced_count_method)).to eq(1)
+              end
+
+              it 'returns the percent of synced replicables' do
+                expect(subject.send(synced_in_percentage_method)).to be_within(0.01).of(33.33)
+              end
+            end
+
+            context 'when there are no registries' do
+              it 'returns 0' do
+                expect(subject.send(registry_count_method)).to eq(0)
+                expect(subject.send(failed_count_method)).to eq(0)
+                expect(subject.send(synced_count_method)).to eq(0)
+              end
+
+              it 'returns 0' do
+                expect(subject.send(synced_in_percentage_method)).to eq(0)
+              end
             end
           end
         end
@@ -1187,8 +601,6 @@ RSpec.describe GeoNodeStatus, :geo do
 
           context 'when verification is enabled' do
             before do
-              skip "#{replicator.model} does not include the VerificationState concern yet" unless replicator.model.respond_to?(:verification_state)
-
               allow(replicator).to receive(:verification_enabled?).and_return(true)
             end
 
@@ -1257,16 +669,14 @@ RSpec.describe GeoNodeStatus, :geo do
 
           context 'when verification is enabled' do
             before do
-              skip "#{replicator.registry_class} does not include the VerificationState concern yet" unless replicator.registry_class.respond_to?(:verification_state)
-
               allow(replicator).to receive(:verification_enabled?).and_return(true)
             end
 
             context 'when there are replicables' do
               before do
-                create(model_factory, :verification_succeeded)
-                create(model_factory, :verification_succeeded)
-                create(model_factory, :verification_failed)
+                create(registry_factory, :verification_succeeded)
+                create(registry_factory, :verification_succeeded)
+                create(registry_factory, :verification_failed)
               end
 
               describe '#<replicable_name>_verified_count' do
@@ -1343,12 +753,6 @@ RSpec.describe GeoNodeStatus, :geo do
         stub_current_geo_node(primary)
       end
 
-      it 'does not call AttachmentRegistryFinder#registry_count' do
-        expect_any_instance_of(Geo::AttachmentRegistryFinder).not_to receive(:registry_count)
-
-        subject
-      end
-
       it 'does not call JobArtifactRegistryFinder#registry_count' do
         expect_any_instance_of(Geo::JobArtifactRegistryFinder).not_to receive(:registry_count)
 
@@ -1357,41 +761,17 @@ RSpec.describe GeoNodeStatus, :geo do
     end
 
     context 'on the secondary' do
-      it 'calls AttachmentRegistryFinder#registry_count' do
-        expect_any_instance_of(Geo::AttachmentRegistryFinder).to receive(:registry_count).twice
+      it 'returns data from the deprecated field if it is not defined in the status field' do
+        subject.write_attribute(:projects_count, 10)
+        subject.status = {}
 
-        subject
+        expect(subject.projects_count).to eq 10
       end
 
-      it 'calls JobArtifactRegistryFinder#registry_count' do
-        expect_any_instance_of(Geo::JobArtifactRegistryFinder).to receive(:registry_count).twice
+      it 'sets data in the new status field' do
+        subject.projects_count = 10
 
-        subject
-      end
-    end
-
-    context 'backward compatibility when counters stored in separate columns' do
-      describe '#projects_count' do
-        it 'returns data from the deprecated field if it is not defined in the status field' do
-          subject.write_attribute(:projects_count, 10)
-          subject.status = {}
-
-          expect(subject.projects_count).to eq 10
-        end
-
-        it 'sets data in the new status field' do
-          subject.projects_count = 10
-
-          expect(subject.projects_count).to eq 10
-        end
-
-        it 'uses column counters when calculates percents using attr_in_percentage' do
-          subject.write_attribute(:design_repositories_count, 10)
-          subject.write_attribute(:design_repositories_synced_count, 5)
-          subject.status = {}
-
-          expect(subject.design_repositories_synced_in_percentage).to be_within(0.0001).of(50)
-        end
+        expect(subject.projects_count).to eq 10
       end
     end
 
@@ -1405,9 +785,9 @@ RSpec.describe GeoNodeStatus, :geo do
 
     context 'status booleans are converted into booleans' do
       it 'returns boolean value' do
-        subject.status = { "repositories_replication_enabled" => "true" }
+        subject.status = { "container_repositories_replication_enabled" => "true" }
 
-        expect(subject.repositories_replication_enabled).to eq true
+        expect(subject.container_repositories_replication_enabled).to eq true
       end
     end
   end

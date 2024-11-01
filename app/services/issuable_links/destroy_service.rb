@@ -2,13 +2,13 @@
 
 module IssuableLinks
   class DestroyService < BaseService
-    include IncidentManagement::UsageData
-
-    attr_reader :link, :current_user
+    attr_reader :link, :current_user, :source, :target
 
     def initialize(link, user)
       @link = link
       @current_user = user
+      @source = link.source
+      @target = link.target
     end
 
     def execute
@@ -22,6 +22,11 @@ module IssuableLinks
 
     private
 
+    def create_notes
+      SystemNoteService.unrelate_issuable(source, target, current_user)
+      SystemNoteService.unrelate_issuable(target, source, current_user)
+    end
+
     def after_destroy
       create_notes
       track_event
@@ -33,6 +38,10 @@ module IssuableLinks
 
     def not_found_message
       'No Issue Link found'
+    end
+
+    def track_event
+      # no op
     end
   end
 end

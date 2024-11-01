@@ -6,25 +6,19 @@ module AppSec
       class UpdateService < BaseService
         include Gitlab::Allowable
 
-        def execute(id:, profile_name:, target_timeout:, spider_timeout:, scan_type: nil, use_ajax_spider: nil, show_debug_messages: nil)
+        def execute
           return unauthorized unless can_update_scanner_profile?
 
-          dast_scanner_profile = find_dast_scanner_profile(id)
+          dast_scanner_profile = find_dast_scanner_profile(params[:id])
           return ServiceResponse.error(message: _('Scanner profile not found for given parameters')) unless dast_scanner_profile
           return ServiceResponse.error(message: _('Cannot modify %{profile_name} referenced in security policy') % { profile_name: dast_scanner_profile.name }) if referenced_in_security_policy?(dast_scanner_profile)
+          return ServiceResponse.error(message: _('Cannot modify %{profile_name} referenced in scan') % { profile_name: dast_scanner_profile.name }) unless dast_scanner_profile.can_edit_profile?(current_user)
 
           old_params = dast_scanner_profile.attributes.symbolize_keys
-          params = {
-            name: profile_name,
-            target_timeout: target_timeout,
-            spider_timeout: spider_timeout,
-            scan_type: scan_type,
-            use_ajax_spider: use_ajax_spider,
-            show_debug_messages: show_debug_messages
-          }.compact
+          update_params = update_params(params[:profile_name])
 
-          if dast_scanner_profile.update(params)
-            create_audit_events(dast_scanner_profile, params, old_params)
+          if dast_scanner_profile.update(update_params)
+            create_audit_events(dast_scanner_profile, update_params, old_params)
 
             ServiceResponse.success(payload: dast_scanner_profile)
           else
@@ -64,6 +58,12 @@ module AppSec
               message: "Changed DAST scanner profile #{property} from #{old_value} to #{new_value}"
             )
           end
+        end
+
+        def update_params(profile_name)
+          params = base_params
+          params[:name] = profile_name
+          params.compact
         end
       end
     end

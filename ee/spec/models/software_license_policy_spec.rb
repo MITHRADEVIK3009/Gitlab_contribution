@@ -2,20 +2,63 @@
 
 require 'spec_helper'
 
-RSpec.describe SoftwareLicensePolicy do
-  subject { build(:software_license_policy) }
+RSpec.describe SoftwareLicensePolicy, feature_category: :software_composition_analysis do
+  let(:software_license_policy) { build(:software_license_policy) }
+
+  subject { software_license_policy }
+
+  describe 'associations' do
+    it { is_expected.to belong_to(:project) }
+    it { is_expected.to belong_to(:software_license) }
+    it { is_expected.to belong_to(:custom_software_license) }
+    it { is_expected.to belong_to(:scan_result_policy_read) }
+    it { is_expected.to belong_to(:approval_policy_rule) }
+  end
 
   describe 'validations' do
     it { is_expected.to include_module(Presentable) }
-    it { is_expected.to validate_presence_of(:software_license) }
     it { is_expected.to validate_presence_of(:project) }
     it { is_expected.to validate_presence_of(:classification) }
-    it { is_expected.to validate_uniqueness_of(:software_license).scoped_to(:project_id).with_message(/has already been taken/) }
+
+    context 'when not associated with a software_license or custom_software_license' do
+      let(:software_license_policy) { build(:software_license_policy, software_license: nil, custom_software_license: nil) }
+
+      it { is_expected.not_to be_valid }
+    end
+
+    context 'when associated with a software_license' do
+      let(:software_license_policy) { build(:software_license_policy, software_license: build(:software_license), custom_software_license: nil) }
+
+      it { is_expected.to be_valid }
+
+      it { is_expected.to validate_uniqueness_of(:software_license).scoped_to([:project_id, :scan_result_policy_id]).with_message(/has already been taken/) }
+    end
+
+    context 'when associated with a custom_software_license' do
+      let_it_be(:project) { create(:project) }
+      let_it_be(:custom_software_license) { create(:custom_software_license) }
+      let_it_be(:software_license_policy) { build(:software_license_policy, project: project, software_license: nil, custom_software_license: custom_software_license) }
+
+      it { is_expected.to be_valid }
+
+      context 'when uniqueness is enforced' do
+        let!(:software_license_policy) { create(:software_license_policy, project: project, software_license: nil, custom_software_license: custom_software_license) }
+
+        context 'with same custom_license, project, and scan_result_policy' do
+          let(:message) { 'Custom software license has already been taken' }
+
+          it 'disallows on create' do
+            another_software_license_policy = build(:software_license_policy, project: project, software_license: nil, custom_software_license: custom_software_license)
+
+            expect(another_software_license_policy).not_to be_valid
+            expect(another_software_license_policy.errors.full_messages).to include(message)
+          end
+        end
+      end
+    end
   end
 
-  describe ".with_license_by_name" do
-    subject { described_class }
-
+  shared_examples 'find license by name' do
     let!(:mit_policy) { create(:software_license_policy, software_license: mit) }
     let!(:mit) { create(:software_license, :mit) }
     let!(:apache_policy) { create(:software_license_policy, software_license: apache) }
@@ -34,6 +77,50 @@ RSpec.describe SoftwareLicensePolicy do
     end
   end
 
+  describe ".with_license_by_name" do
+    subject { described_class }
+
+    it_behaves_like 'find license by name'
+  end
+
+  describe ".with_license_or_custom_license_by_name" do
+    subject { described_class }
+
+    context 'when related to software license' do
+      it_behaves_like 'find license by name'
+    end
+
+    context 'when related to a custom software license' do
+      let_it_be(:custom_software_license) { create(:custom_software_license, name: 'Custom-License') }
+      let_it_be(:custom_software_license_policy) do
+        create(:software_license_policy,
+          project: custom_software_license.project,
+          software_license: nil,
+          custom_software_license: custom_software_license)
+      end
+
+      let_it_be(:other_custom_software_license) { create(:custom_software_license, name: 'Other-Custom-License') }
+      let_it_be(:other_custom_software_license_policy) do
+        create(:software_license_policy,
+          project: other_custom_software_license.project,
+          software_license: nil,
+          custom_software_license: other_custom_software_license)
+      end
+
+      it 'finds a custom license by an exact match' do
+        expect(subject.with_license_or_custom_license_by_name(custom_software_license.name)).to match_array([custom_software_license_policy])
+      end
+
+      it 'finds a custom license by a case insensitive match' do
+        expect(subject.with_license_or_custom_license_by_name('cuStom-LiCense')).to match_array([custom_software_license_policy])
+      end
+
+      it 'finds multiple custom licenses' do
+        expect(subject.with_license_or_custom_license_by_name([custom_software_license.name, other_custom_software_license.name])).to match_array([custom_software_license_policy, other_custom_software_license_policy])
+      end
+    end
+  end
+
   describe ".by_spdx" do
     let_it_be(:mit) { create(:software_license, :mit) }
     let_it_be(:mit_policy) { create(:software_license_policy, software_license: mit) }
@@ -45,15 +132,46 @@ RSpec.describe SoftwareLicensePolicy do
     it { expect(described_class.by_spdx(SecureRandom.uuid)).to be_empty }
   end
 
+  describe '.exclusion_allowed' do
+    let_it_be(:mit) { create(:software_license, :mit) }
+    let_it_be(:scan_result_policy_read_with_inclusion) { create(:scan_result_policy_read, match_on_inclusion_license: true) }
+    let_it_be(:scan_result_policy_read_without_inclusion) { create(:scan_result_policy_read, match_on_inclusion_license: false) }
+    let!(:mit_policy) { create(:software_license_policy, software_license: mit) }
+    let!(:mit_policy_with_inclusion) { create(:software_license_policy, software_license: mit, scan_result_policy_read: scan_result_policy_read_with_inclusion) }
+    let!(:mit_policy_without_inclusion) { create(:software_license_policy, software_license: mit, scan_result_policy_read: scan_result_policy_read_without_inclusion) }
+
+    it { expect(described_class.exclusion_allowed).to eq([mit_policy_without_inclusion]) }
+  end
+
   describe "#name" do
-    specify { expect(subject.name).to eql(subject.software_license.name) }
+    context 'when the feature flag custom_software_license is disabled' do
+      before do
+        stub_feature_flags(custom_software_license: false)
+      end
+
+      specify { expect(subject.name).to eql(subject.software_license.name) }
+    end
+
+    context 'when the feature flag custom_software_license is enabled' do
+      before do
+        stub_feature_flags(custom_software_license: true)
+      end
+
+      context 'when associated with a custom_software_license' do
+        let_it_be(:project) { create(:project) }
+        let_it_be(:custom_software_license) { create(:custom_software_license) }
+        let_it_be(:software_license_policy) { build(:software_license_policy, project: project, software_license: nil, custom_software_license: custom_software_license) }
+
+        specify { expect(subject.name).to eql(subject.custom_software_license.name) }
+      end
+    end
   end
 
   describe "#approval_status" do
     where(:classification, :approval_status) do
       [
-        %w[allowed approved],
-        %w[denied blacklisted]
+        %w[allowed allowed],
+        %w[denied denied]
       ]
     end
 
@@ -64,18 +182,30 @@ RSpec.describe SoftwareLicensePolicy do
     end
   end
 
-  describe ".to_classification" do
-    where(:approval_status, :classification) do
-      [
-        %w[approved allowed],
-        %w[blacklisted denied]
-      ]
+  describe "#spdx_identifier" do
+    subject { software_license_policy.spdx_identifier }
+
+    context 'when associated with a custom_software_license' do
+      let_it_be(:custom_software_license) { create(:custom_software_license) }
+      let(:software_license_policy) { build(:software_license_policy, software_license: nil, custom_software_license: custom_software_license) }
+
+      it { is_expected.to be_nil }
     end
 
-    with_them do
-      subject { described_class.to_classification(approval_status) }
+    context 'when associated with a software_license' do
+      let(:software_license_policy) { build(:software_license_policy, software_license: software_license, custom_software_license: nil) }
 
-      it { expect(subject).to eql(classification) }
+      context 'when software_license does not have an spdx_identifier' do
+        let(:software_license) { create(:software_license, spdx_identifier: nil) }
+
+        it { is_expected.to be_nil }
+      end
+
+      context 'when software_license has an spdx_identifier' do
+        let(:software_license) { create(:software_license, :mit) }
+
+        it { is_expected.to eq(software_license.spdx_identifier) }
+      end
     end
   end
 end

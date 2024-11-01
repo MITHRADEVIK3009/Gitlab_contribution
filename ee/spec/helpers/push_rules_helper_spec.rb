@@ -2,15 +2,19 @@
 
 require 'spec_helper'
 
-RSpec.describe PushRulesHelper do
-  let(:global_push_rule) { create(:push_rule_sample) }
-  let(:push_rule) { create(:push_rule) }
-  let(:admin) { create(:admin) }
-  let(:project_owner) { push_rule.project.owner }
+RSpec.describe PushRulesHelper, feature_category: :source_code_management do
+  let_it_be(:project) { create(:project) }
+  let_it_be(:admin) { create(:admin) }
+  let_it_be(:project_owner) { project.first_owner }
+
+  let(:global_push_rule) { create(:push_rule_sample, project: project) }
+  let(:push_rule) { create(:push_rule, project: project) }
+
   let(:possible_help_texts) do
     {
-      commit_committer_check_base_help: /Users can only push commits to this repository that were committed with one of their own verified emails/,
+      commit_committer_check_base_help: /Users can only push commits to this repository if the committer email is one of their own verified emails/,
       reject_unsigned_commits_base_help: /Only signed commits can be pushed to this repository/,
+      reject_non_dco_commits_base_help: %r{Only commits that include a <code>Signed-off-by:</code> element can be pushed to this repository},
       default_admin_help: /This setting will be applied to all projects unless overridden by an admin/,
       setting_can_be_overridden: /This setting is applied on the server level and can be overridden by an admin/,
       setting_has_been_overridden: /This setting is applied on the server level but has been overridden for this project/,
@@ -48,23 +52,34 @@ RSpec.describe PushRulesHelper do
 
   with_them do
     PushRule::SETTINGS_WITH_GLOBAL_DEFAULT.each do |rule_attr|
-      before do
-        global_push_rule.update_column(rule_attr, enabled_globally)
-        push_rule.update_column(rule_attr, enabled_in_project)
+      context "when `#{rule_attr}`" do
+        before do
+          global_push_rule.update_column(rule_attr, enabled_globally)
+          push_rule.update_column(rule_attr, enabled_in_project)
 
-        allow(helper).to receive(:current_user).and_return(users[current_user])
-      end
+          allow(helper).to receive(:current_user).and_return(users[current_user])
+        end
 
-      it 'has the correct help text' do
-        rule = global_setting ? global_push_rule : push_rule
-        message = possible_help_texts["#{rule_attr}_#{help_text}".to_sym].presence || possible_help_texts[help_text]
+        it "has the correct help text" do
+          rule = global_setting ? global_push_rule : push_rule
+          message = possible_help_texts["#{rule_attr}_#{help_text}".to_sym].presence || possible_help_texts[help_text]
 
-        expect(helper.public_send("#{rule_attr}_description", rule)).to match(message)
+          expect(helper.public_send("#{rule_attr}_description", rule)).to match(message)
 
-        if invalid_text
-          expect(helper.public_send("#{rule_attr}_description", rule)).not_to match(possible_help_texts[invalid_text])
+          if invalid_text
+            expect(helper.public_send("#{rule_attr}_description", rule)).not_to match(possible_help_texts[invalid_text])
+          end
         end
       end
+    end
+  end
+
+  describe '#commit_committer_name_check_description' do
+    it 'returns the right description' do
+      expect(
+        helper.commit_committer_name_check_description(push_rule)
+      ).to eq(s_("ProjectSettings|Users can only push commits to this repository "\
+        "if the commit author name is consistent with their GitLab account name."))
     end
   end
 end

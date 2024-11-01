@@ -2,14 +2,17 @@
 
 require './spec/support/sidekiq_middleware'
 require './spec/support/helpers/test_env'
+require 'active_support/testing/time_helpers'
 
 class Gitlab::Seeder::Burndown
+  include ActiveSupport::Testing::TimeHelpers
+
   def initialize(project, perf: false)
     @project = project
   end
 
   def seed!
-    Timecop.travel 10.days.ago
+    travel_to(10.days.ago)
 
     Sidekiq::Worker.skipping_transaction_check do
       Sidekiq::Testing.inline! do
@@ -27,7 +30,7 @@ class Gitlab::Seeder::Burndown
       end
     end
 
-    Timecop.return
+    travel_back
 
     print '.'
   end
@@ -57,24 +60,24 @@ class Gitlab::Seeder::Burndown
         weight: rand(1..9)
       }
 
-      Issues::CreateService.new(project: @project, current_user: @project.team.users.sample, params: issue_params, spam_params: nil).execute
+      Issues::CreateService.new(container: @project, current_user: @project.team.users.sample, params: issue_params, perform_spam_check: false).execute
     end
   end
 
   def close_issues
     @milestone.start_date.upto(@milestone.due_date) do |date|
-      Timecop.travel(date)
+      travel_to(date)
 
       close_number = rand(1..3)
       open_issues  = @milestone.issues.opened
       open_issues  = open_issues.limit(close_number)
 
       open_issues.each do |issue|
-        Issues::CloseService.new(project: @project, current_user: @project.team.users.sample).execute(issue)
+        Issues::CloseService.new(container: @project, current_user: @project.team.users.sample).execute(issue)
       end
     end
 
-    Timecop.return
+    travel_back
   end
 
   def reopen_issues

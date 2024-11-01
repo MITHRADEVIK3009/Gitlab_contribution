@@ -58,14 +58,14 @@ module EE
             )
           end
 
-          def self.safe_find_or_create_by(*args)
+          def self.safe_find_or_create_by(...)
             safe_ensure_unique(retries: 1) do
-              find_or_create_by(*args)
+              find_or_create_by(...)
             end
           end
 
           def self.safe_ensure_unique(retries: 0)
-            transaction(requires_new: true) do
+            transaction(requires_new: true) do # rubocop:disable Performance/ActiveRecordSubtransactions
               yield
             end
           rescue ActiveRecord::RecordNotUnique
@@ -171,7 +171,7 @@ module EE
           self.table_name = 'users'
         end
 
-        ALLOWED_TARGET_TYPES = %w{MergeRequest Project}.freeze
+        ALLOWED_TARGET_TYPES = %w[MergeRequest Project].freeze
 
         # @param target_type [String] class of target, either 'MergeRequest' or 'Project'
         # @param target_id [Integer] id of target

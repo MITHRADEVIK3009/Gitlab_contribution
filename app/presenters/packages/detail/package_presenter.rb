@@ -15,7 +15,7 @@ module Packages
           id: @package.id,
           created_at: @package.created_at,
           name: name,
-          package_files: @package.package_files.map { |pf| build_package_file_view(pf) },
+          package_files: package_file_views,
           package_type: @package.package_type,
           status: @package.status,
           project_id: @package.project_id,
@@ -27,9 +27,13 @@ module Packages
         package_detail[:conan_package_name] = @package.name if @package.conan?
         package_detail[:maven_metadatum] = @package.maven_metadatum if @package.maven_metadatum
         package_detail[:nuget_metadatum] = @package.nuget_metadatum if @package.nuget_metadatum
-        package_detail[:composer_metadatum] = @package.composer_metadatum if @package.composer_metadatum
-        package_detail[:conan_metadatum] = @package.conan_metadatum if @package.conan_metadatum
-        package_detail[:dependency_links] = @package.dependency_links.map(&method(:build_dependency_links))
+        package_detail[:composer_metadatum] = @package.composer_metadatum if @package.try(:composer_metadatum)
+        package_detail[:conan_metadatum] = @package.conan_metadatum if @package.conan? && @package.conan_metadatum
+        if @package.terraform_module? && @package.terraform_module_metadatum
+          package_detail[:terraform_module_metadatum] = @package.terraform_module_metadatum
+        end
+
+        package_detail[:dependency_links] = @package.dependency_links.map { |link| build_dependency_links(link) }
         package_detail[:pipeline] = build_pipeline_info(@package.pipeline) if @package.pipeline
         package_detail[:pipelines] = build_pipeline_infos(@package.pipelines) if @package.pipelines.present?
 
@@ -37,6 +41,12 @@ module Packages
       end
 
       private
+
+      def package_file_views
+        package_files = @package.installable_package_files
+
+        package_files.map { |pf| build_package_file_view(pf) }
+      end
 
       def build_package_file_view(package_file)
         file_view = {

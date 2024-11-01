@@ -2,10 +2,18 @@
 
 require 'spec_helper'
 
-RSpec.describe PipelineProcessWorker do
+RSpec.describe PipelineProcessWorker, feature_category: :continuous_integration do
   let_it_be(:pipeline) { create(:ci_pipeline) }
 
-  include_examples 'an idempotent worker' do
+  it 'has the `until_executed` deduplicate strategy' do
+    expect(described_class.get_deduplicate_strategy).to eq(:until_executed)
+  end
+
+  it 'has the option to reschedule once if deduplicated and a TTL of 1 minute' do
+    expect(described_class.get_deduplication_options).to include({ if_deduplicated: :reschedule_once, ttl: 1.minute })
+  end
+
+  it_behaves_like 'an idempotent worker' do
     let(:pipeline) { create(:ci_pipeline, :created) }
     let(:job_args) { [pipeline.id] }
 
@@ -26,16 +34,6 @@ RSpec.describe PipelineProcessWorker do
 
       expect(pipeline.reload.status).to eq('pending')
       expect(pipeline.processables.pluck(:status)).to contain_exactly('pending')
-    end
-  end
-
-  context 'when the FF ci_idempotent_pipeline_process_worker is disabled' do
-    before do
-      stub_feature_flags(ci_idempotent_pipeline_process_worker: false)
-    end
-
-    it 'is not deduplicated' do
-      expect(described_class).not_to be_deduplication_enabled
     end
   end
 

@@ -1,6 +1,7 @@
+<!-- eslint-disable vue/multi-word-component-names -->
 <script>
 import { GlLink } from '@gitlab/ui';
-import { numberToHumanSize } from '~/lib/utils/number_utils';
+import { decimalBytes } from '~/lib/utils/unit_format';
 import { s__ } from '~/locale';
 
 export default {
@@ -18,17 +19,21 @@ export default {
   },
   computed: {
     fileSize() {
-      return numberToHumanSize(this.corpus.size);
+      return decimalBytes(this.corpus.package.packageFiles.nodes[0].size, 0, {
+        unitSeparator: ' ',
+      });
     },
     jobUrl() {
-      /*
-       * TODO: Replace with relative path when we complete backend
-       * https://gitlab.com/gitlab-org/gitlab/-/issues/321618
-       */
-      return `https://www.gitlab.com/${this.corpus.latestJobPath}`;
+      return this.corpus.package.pipelines.nodes[0]?.path;
     },
-    jobPath() {
-      return this.corpus.latestJobPath;
+    ref() {
+      return this.corpus.package.pipelines.nodes[0]?.ref;
+    },
+    latestJob() {
+      return `${this.jobUrl} (${this.ref})`;
+    },
+    name() {
+      return this.corpus.package.name;
     },
   },
 };
@@ -36,13 +41,13 @@ export default {
 <template>
   <div>
     <div class="gl-text-gray-900" data-testid="corpus-name">
-      {{ corpus.name }} <span data-testid="file-size">{{ fileSize }}</span
-      >)
+      {{ name }}
+      <span class="gl-text-gray-500" data-testid="file-size">({{ fileSize }})</span>
     </div>
-    <div data-testid="latest-job">
-      {{ this.$options.i18n.latestJob }}
-      <gl-link v-if="jobPath" class="gl-display-inline-block" :href="jobUrl" target="_blank">
-        {{ jobPath }}
+    <div class="gl-truncate">
+      {{ $options.i18n.latestJob }}
+      <gl-link v-if="jobUrl" :href="jobUrl" target="_blank">
+        {{ latestJob }}
       </gl-link>
       <template v-else>-</template>
     </div>

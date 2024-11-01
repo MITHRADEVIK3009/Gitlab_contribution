@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Setting weight of an issue' do
+RSpec.describe 'Setting weight of an issue', feature_category: :team_planning do
   include GraphqlHelpers
 
   let(:current_user) { create(:user) }
@@ -16,14 +16,14 @@ RSpec.describe 'Setting weight of an issue' do
       iid: issue.iid.to_s
     }
     graphql_mutation(:issue_set_weight, variables.merge(input),
-                     <<-QL.strip_heredoc
+      <<-QL.strip_heredoc
                        clientMutationId
                        errors
                        issue {
                          iid
                          weight
                        }
-                     QL
+      QL
     )
   end
 
@@ -61,16 +61,6 @@ RSpec.describe 'Setting weight of an issue' do
 
       expect(response).to have_gitlab_http_status(:success)
       expect(mutation_response['issue']['weight']).to eq(nil)
-    end
-  end
-
-  context 'when weight is not given' do
-    let(:input) { {} }
-
-    it 'returns an error' do
-      post_graphql_mutation(mutation, current_user: current_user)
-
-      expect(graphql_errors).to include(a_hash_including('message' => /The `weight` argument is required \(`null` accepted\)/))
     end
   end
 

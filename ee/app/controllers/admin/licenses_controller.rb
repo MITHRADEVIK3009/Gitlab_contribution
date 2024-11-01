@@ -8,52 +8,42 @@ class Admin::LicensesController < Admin::ApplicationController
 
   respond_to :html
 
-  feature_category :license
-
-  def new
-    @license ||= License.new(data: params[:trial_key])
-  end
+  feature_category :plan_provisioning
+  urgency :low
 
   def create
-    return upload_license_error if license_params[:data].blank? && license_params[:data_file].blank?
+    service_response = GitlabSubscriptions::UploadLicenseService.new(license_params, admin_subscription_path).execute
+    @license = service_response.payload[:license]
 
-    @license = License.new(license_params)
-
-    return upload_license_error if @license.cloud_license?
-
-    respond_with(@license, location: admin_subscription_path) do
-      if @license.save
-        notice = if @license.started?
-                   _('The license was successfully uploaded and is now active. You can see the details below.')
-                 else
-                   _('The license was successfully uploaded and will be active from %{starts_at}. You can see the details below.' % { starts_at: @license.starts_at })
-                 end
-
-        flash[:notice] = notice
-      end
+    if service_response.success?
+      flash[:notice] = service_response.message
+      redirect_to admin_subscription_path
+    else
+      flash[:alert] = service_response.message
+      redirect_to general_admin_application_settings_path
     end
   end
 
   def destroy
     Licenses::DestroyService.new(license, current_user).execute
 
-    if License.current
-      flash[:notice] = _('The license was removed. GitLab has fallen back on the previous license.')
-    else
-      flash[:alert] = _('The license was removed. GitLab now no longer has a valid license.')
+    respond_to do |format|
+      format.json do
+        if License.current
+          flash[:notice] = _('The license was removed. GitLab has fallen back on the previous license.')
+        else
+          flash[:alert] = _('The license was removed. GitLab now no longer has a valid license.')
+        end
+
+        render json: { success: true }
+      end
     end
-
-    redirect_to admin_subscription_path, status: :found
-  rescue Licenses::DestroyService::DestroyCloudLicenseError => e
-    flash[:error] = e.message
-
-    redirect_to admin_subscription_path, status: :found
   end
 
   def sync_seat_link
     respond_to do |format|
       format.json do
-        if Gitlab::SeatLinkData.new.sync
+        if Gitlab::SeatLinkData.new(refresh_token: true).sync
           render json: { success: true }
         else
           render json: { success: false }, status: :unprocessable_entity
@@ -68,11 +58,5 @@ class Admin::LicensesController < Admin::ApplicationController
     license_params = params.require(:license).permit(:data_file, :data)
     license_params.delete(:data) if license_params[:data_file]
     license_params
-  end
-
-  def upload_license_error
-    flash[:alert] = _('Please enter or upload a valid license.')
-    @license = License.new
-    redirect_to new_admin_license_path
   end
 end

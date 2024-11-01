@@ -1,7 +1,7 @@
 <script>
 import { GlFormGroup, GlFormCheckbox } from '@gitlab/ui';
-import { mapGetters } from 'vuex';
-import eventHub from '../event_hub';
+// eslint-disable-next-line no-restricted-imports
+import { mapGetters, mapState } from 'vuex';
 
 export default {
   name: 'ActiveCheckbox',
@@ -16,17 +16,18 @@ export default {
   },
   computed: {
     ...mapGetters(['isInheriting', 'propsSource']),
+    ...mapState(['customState']),
+    disabled() {
+      return this.isInheriting || this.customState.activateDisabled;
+    },
   },
   mounted() {
     this.activated = this.propsSource.initialActivated;
-    // Initialize view
-    this.$nextTick(() => {
-      this.onChange(this.activated);
-    });
+    this.onChange(this.activated);
   },
   methods: {
-    onChange(e) {
-      eventHub.$emit('toggle', e);
+    onChange(isChecked) {
+      this.$emit('toggle-integration-active', isChecked);
     },
   },
 };
@@ -35,12 +36,7 @@ export default {
 <template>
   <gl-form-group :label="__('Enable integration')" label-for="service[active]">
     <input name="service[active]" type="hidden" :value="activated || false" />
-    <gl-form-checkbox
-      v-model="activated"
-      class="gl-display-block"
-      :disabled="isInheriting"
-      @change="onChange"
-    >
+    <gl-form-checkbox v-model="activated" class="gl-block" :disabled="disabled" @change="onChange">
       {{ __('Active') }}
     </gl-form-checkbox>
   </gl-form-group>

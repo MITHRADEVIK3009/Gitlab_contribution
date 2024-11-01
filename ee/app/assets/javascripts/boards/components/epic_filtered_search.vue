@@ -1,49 +1,44 @@
 <script>
-import BoardFilteredSearch from '~/boards/components/board_filtered_search.vue';
-import issueBoardFilter from '~/boards/issue_board_filters';
-import { TYPE_USER } from '~/graphql_shared/constants';
+import { orderBy } from 'lodash';
+import BoardFilteredSearch from 'ee/boards/components/board_filtered_search.vue';
+import issueBoardFilters from '~/boards/issue_board_filters';
+import { TYPENAME_USER } from '~/graphql_shared/constants';
 import { convertToGraphQLId } from '~/graphql_shared/utils';
 import { __ } from '~/locale';
-import AuthorToken from '~/vue_shared/components/filtered_search_bar/tokens/author_token.vue';
+import {
+  OPERATORS_IS_NOT,
+  TOKEN_TITLE_AUTHOR,
+  TOKEN_TITLE_LABEL,
+  TOKEN_TYPE_AUTHOR,
+  TOKEN_TYPE_LABEL,
+} from '~/vue_shared/components/filtered_search_bar/constants';
+import UserToken from '~/vue_shared/components/filtered_search_bar/tokens/user_token.vue';
 import LabelToken from '~/vue_shared/components/filtered_search_bar/tokens/label_token.vue';
 
 export default {
-  i18n: {
-    search: __('Search'),
-    label: __('Label'),
-    author: __('Author'),
-    is: __('is'),
-    isNot: __('is not'),
-  },
   components: { BoardFilteredSearch },
+  inject: ['fullPath', 'boardType', 'isGroupBoard'],
   props: {
-    fullPath: {
-      type: String,
-      required: true,
+    board: {
+      type: Object,
+      required: false,
+      default: () => {},
     },
-    boardType: {
-      type: String,
+    filters: {
+      type: Object,
       required: true,
     },
   },
   computed: {
     tokens() {
-      const { fetchLabels, fetchAuthors } = issueBoardFilter(
-        this.$apollo,
-        this.fullPath,
-        this.boardType,
-      );
+      const { fetchLabels } = issueBoardFilters(this.$apollo, this.fullPath, this.isGroupBoard);
 
-      const { label, is, isNot, author } = this.$options.i18n;
-      return [
+      const tokens = [
         {
           icon: 'labels',
-          title: label,
-          type: 'label_name',
-          operators: [
-            { value: '=', description: is },
-            { value: '!=', description: isNot },
-          ],
+          title: TOKEN_TITLE_LABEL,
+          type: TOKEN_TYPE_LABEL,
+          operators: OPERATORS_IS_NOT,
           token: LabelToken,
           unique: false,
           symbol: '~',
@@ -52,27 +47,27 @@ export default {
         },
         {
           icon: 'pencil',
-          title: author,
-          type: 'author_username',
-          operators: [
-            { value: '=', description: is },
-            { value: '!=', description: isNot },
-          ],
+          title: TOKEN_TITLE_AUTHOR,
+          type: TOKEN_TYPE_AUTHOR,
+          operators: OPERATORS_IS_NOT,
           symbol: '@',
-          token: AuthorToken,
+          token: UserToken,
           unique: true,
-          fetchAuthors,
-          preloadedAuthors: this.preloadedAuthors(),
+          isProject: !this.isGroupBoard,
+          fullPath: this.fullPath,
+          preloadedUsers: this.preloadedUsers(),
         },
       ];
+
+      return orderBy(tokens, ['title']);
     },
   },
   methods: {
-    preloadedAuthors() {
+    preloadedUsers() {
       return gon?.current_user_id
         ? [
             {
-              id: convertToGraphQLId(TYPE_USER, gon.current_user_id),
+              id: convertToGraphQLId(TYPENAME_USER, gon.current_user_id),
               name: gon.current_user_fullname,
               username: gon.current_username,
               avatarUrl: gon.current_user_avatar_url,
@@ -85,5 +80,11 @@ export default {
 </script>
 
 <template>
-  <board-filtered-search data-testid="epic-filtered-search" :tokens="tokens" />
+  <board-filtered-search
+    data-testid="epic-filtered-search"
+    :tokens="tokens"
+    :board="board"
+    :filters="filters"
+    @setFilters="$emit('setFilters', $event)"
+  />
 </template>

@@ -12,19 +12,14 @@ module QA
               super
 
               base.class_eval do
-                view 'app/views/shared/issuable/_search_bar.html.haml' do
-                  element :issue_filter_form, /form_tag.+class: 'filter-form / # rubocop:disable QA/ElementWithPattern
-                  element :issue_filter_input, /%input.form-control.filtered-search/ # rubocop:disable QA/ElementWithPattern
-                end
-
-                view 'app/assets/javascripts/issues_list/components/issuable.vue' do
-                  element :issuable_weight_content
+                view 'ee/app/assets/javascripts/issues/list/components/issue_card_time_info.vue' do
+                  element 'issuable-weight-content'
                 end
               end
             end
 
             def issuable_weight
-              find_element(:issuable_weight_content)
+              find_element('issuable-weight-content')
             end
 
             def wait_for_issue_replication(issue)
@@ -38,9 +33,13 @@ module QA
             end
 
             def filter_by_title(title)
-              page.within('form.filter-form') do
-                fill_in class: 'filtered-search', with: title
-              end
+              filter_input = page.find('.gl-filtered-search-term-input')
+              filter_input.click
+              filter_input.set("#{title}:")
+
+              filter_first_suggestion = page.find('.gl-filtered-search-suggestion-list') \
+                                            .first('.gl-filtered-search-suggestion')
+              filter_first_suggestion.click
             end
           end
         end

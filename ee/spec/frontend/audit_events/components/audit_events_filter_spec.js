@@ -3,13 +3,13 @@ import { shallowMount } from '@vue/test-utils';
 
 import AuditEventsFilter from 'ee/audit_events/components/audit_events_filter.vue';
 import { AVAILABLE_TOKEN_TYPES } from 'ee/audit_events/constants';
-import { OPERATOR_IS_ONLY } from '~/vue_shared/components/filtered_search_bar/constants';
+import { OPERATORS_IS } from '~/vue_shared/components/filtered_search_bar/constants';
 
 describe('AuditEventsFilter', () => {
   let wrapper;
 
   const value = [{ type: 'project', value: { data: 1, operator: '=' } }];
-  const findFilteredSearch = () => wrapper.find(GlFilteredSearch);
+  const findFilteredSearch = () => wrapper.findComponent(GlFilteredSearch);
   const getAvailableTokens = () => findFilteredSearch().props('availableTokens');
   const getAvailableTokenProps = (type) =>
     getAvailableTokens().find((token) => token.type === type);
@@ -21,11 +21,6 @@ describe('AuditEventsFilter', () => {
       },
     });
   };
-
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
 
   describe.each`
     type         | title
@@ -39,7 +34,7 @@ describe('AuditEventsFilter', () => {
       expect(getAvailableTokenProps(type)).toMatchObject({
         title,
         unique: true,
-        operators: OPERATOR_IS_ONLY,
+        operators: OPERATORS_IS,
       });
     });
   });
@@ -113,5 +108,16 @@ describe('AuditEventsFilter', () => {
       expect(getAvailableTokens().length).toEqual(1);
       expect(getAvailableTokens()).toMatchObject([{ type }]);
     });
+  });
+
+  describe('view-only state', () => {
+    it.each([true, false])(
+      'passes the view-only value to the filtered search component when %s',
+      (viewOnly) => {
+        initComponent({ viewOnly });
+
+        expect(findFilteredSearch().props('viewOnly')).toBe(viewOnly);
+      },
+    );
   });
 });

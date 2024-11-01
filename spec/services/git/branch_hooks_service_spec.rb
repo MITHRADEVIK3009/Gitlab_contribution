@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Git::BranchHooksService, :clean_gitlab_redis_shared_state do
+RSpec.describe Git::BranchHooksService, :clean_gitlab_redis_shared_state, feature_category: :source_code_management do
   include RepoHelpers
   include ProjectForksHelper
 
@@ -29,6 +29,7 @@ RSpec.describe Git::BranchHooksService, :clean_gitlab_redis_shared_state do
         before: oldrev,
         after: newrev,
         ref: ref,
+        ref_protected: project.protected_for?(ref),
         user_id: user.id,
         user_name: user.name,
         project_id: project.id
@@ -92,7 +93,7 @@ RSpec.describe Git::BranchHooksService, :clean_gitlab_redis_shared_state do
   end
 
   describe 'Push Event' do
-    let(:event) { Event.pushed_action.first }
+    let(:event) { Event.pushed_action.take }
 
     subject(:execute_service) { service.execute }
 
@@ -120,39 +121,24 @@ RSpec.describe Git::BranchHooksService, :clean_gitlab_redis_shared_state do
 
         let!(:commit_author) { create(:user, email: sample_commit.author_email) }
 
-        let(:tracking_params) do
-          ['o_pipeline_authoring_unique_users_committing_ciconfigfile', values: commit_author.id]
-        end
-
         it 'tracks the event' do
-          time = Time.zone.now
-
-          execute_service
-
-          expect(Gitlab::UsageDataCounters::HLLRedisCounter.unique_events(event_names: 'o_pipeline_authoring_unique_users_committing_ciconfigfile', start_date: time, end_date: time + 7.days)).to eq(1)
-        end
-
-        context 'when usage ping is disabled' do
-          before do
-            stub_application_setting(usage_ping_enabled: false)
-          end
-
-          it 'does not track the event' do
-            execute_service
-
-            expect(Gitlab::UsageDataCounters::HLLRedisCounter)
-              .not_to receive(:track_event).with(*tracking_params)
-          end
+          expect { subject }
+          .to trigger_internal_events('commit_change_to_ciconfigfile')
+          .with(category: 'Git::BranchHooksService', user: commit_author, project: project)
+          .and increment_usage_metrics(
+            'redis_hll_counters.pipeline_authoring.o_pipeline_authoring_unique_users_committing_ciconfigfile_weekly',
+            'redis_hll_counters.pipeline_authoring.o_pipeline_authoring_unique_users_committing_ciconfigfile_monthly',
+            'redis_hll_counters.pipeline_authoring.pipeline_authoring_total_unique_counts_weekly',
+            'redis_hll_counters.pipeline_authoring.pipeline_authoring_total_unique_counts_monthly'
+          )
         end
 
         context 'when the branch is not the main branch' do
           let(:branch) { 'feature' }
 
           it 'does not track the event' do
-            execute_service
-
-            expect(Gitlab::UsageDataCounters::HLLRedisCounter)
-              .not_to receive(:track_event).with(*tracking_params)
+            expect { subject }
+            .not_to trigger_internal_events('commit_change_to_ciconfigfile')
           end
         end
 
@@ -162,17 +148,15 @@ RSpec.describe Git::BranchHooksService, :clean_gitlab_redis_shared_state do
           end
 
           it 'does not track the event' do
-            execute_service
-
-            expect(Gitlab::UsageDataCounters::HLLRedisCounter)
-              .not_to receive(:track_event).with(*tracking_params)
+            expect { subject }
+            .not_to trigger_internal_events('commit_change_to_ciconfigfile')
           end
         end
       end
     end
 
-    context "with a new branch" do
-      let(:oldrev) { Gitlab::Git::BLANK_SHA }
+    context "with a new default branch" do
+      let(:oldrev) { Gitlab::Git::SHA1_BLANK_SHA }
 
       it 'generates a push event with more than one commit' do
         execute_service
@@ -183,14 +167,40 @@ RSpec.describe Git::BranchHooksService, :clean_gitlab_redis_shared_state do
         expect(event.push_event_payload).to be_an_instance_of(PushEventPayload)
         expect(event.push_event_payload.commit_from).to be_nil
         expect(event.push_event_payload.commit_to).to eq(newrev)
-        expect(event.push_event_payload.commit_title).to eq('Initial commit')
+        expect(event.push_event_payload.commit_title).to eq('Change some files')
         expect(event.push_event_payload.ref).to eq('master')
+        expect(event.push_event_payload.commit_count).to be > 1
+      end
+
+      it 'correctly marks branch as protected' do
+        execute_service
+
+        expect(ProtectedBranch.protected?(project, branch)).to eq(true)
+      end
+    end
+
+    context "with a new non-default branch" do
+      let(:oldrev) { Gitlab::Git::SHA1_BLANK_SHA }
+      let(:branch) { 'fix' }
+      let(:commit_id) { project.commit(branch).id }
+
+      it 'generates a push event with more than one commit' do
+        execute_service
+
+        expect(event).to be_an_instance_of(PushEvent)
+        expect(event.project).to eq(project)
+        expect(event).to be_pushed_action
+        expect(event.push_event_payload).to be_an_instance_of(PushEventPayload)
+        expect(event.push_event_payload.commit_from).to be_nil
+        expect(event.push_event_payload.commit_to).to eq(newrev)
+        expect(event.push_event_payload.commit_title).to eq('Test file for directories with a leading dot')
+        expect(event.push_event_payload.ref).to eq('fix')
         expect(event.push_event_payload.commit_count).to be > 1
       end
     end
 
     context 'removing a branch' do
-      let(:newrev) { Gitlab::Git::BLANK_SHA }
+      let(:newrev) { Gitlab::Git::SHA1_BLANK_SHA }
 
       it 'generates a push event with no commits' do
         execute_service
@@ -214,7 +224,7 @@ RSpec.describe Git::BranchHooksService, :clean_gitlab_redis_shared_state do
       )
     end
 
-    let(:blank_sha) { Gitlab::Git::BLANK_SHA }
+    let(:blank_sha) { Gitlab::Git::SHA1_BLANK_SHA }
 
     def clears_cache(extended: [])
       expect(service).to receive(:invalidated_file_types).and_return(extended)
@@ -342,6 +352,9 @@ RSpec.describe Git::BranchHooksService, :clean_gitlab_redis_shared_state do
       end
     end
 
+    let(:commits_count) { service.send(:commits_count) }
+    let(:threshold_limit) { described_class::PROCESS_COMMIT_LIMIT + 1 }
+
     let(:oldrev) { project.commit(commit_ids.first).parent_id }
     let(:newrev) { commit_ids.last }
 
@@ -350,41 +363,87 @@ RSpec.describe Git::BranchHooksService, :clean_gitlab_redis_shared_state do
     end
 
     context 'creating the default branch' do
-      let(:oldrev) { Gitlab::Git::BLANK_SHA }
+      let(:oldrev) { Gitlab::Git::SHA1_BLANK_SHA }
 
       it 'processes a limited number of commit messages' do
+        expect(project.repository)
+          .to receive(:commits)
+          .with(newrev, limit: threshold_limit)
+          .and_call_original
+
         expect(ProcessCommitWorker).to receive(:perform_async).twice
 
         service.execute
+
+        expect(commits_count).to eq(project.repository.commit_count_for_ref(newrev))
+      end
+
+      it 'collects the related metrics' do
+        expect(Gitlab::Metrics).to receive(:add_event).with(:push_commit, { branch: 'master' })
+        expect(Gitlab::Metrics).to receive(:add_event).with(:push_branch, {})
+        expect(Gitlab::Metrics).to receive(:add_event).with(:change_default_branch, {})
+        expect(Gitlab::Metrics).to receive(:add_event).with(:process_commit_limit_overflow)
+
+        service.execute
+      end
+
+      context 'when limit is not hit' do
+        before do
+          stub_const("::Git::BaseHooksService::PROCESS_COMMIT_LIMIT", 100)
+        end
+
+        it 'does not collect the corresponding metric' do
+          expect(Gitlab::Metrics).not_to receive(:add_event).with(:process_commit_limit_overflow)
+
+          service.execute
+        end
       end
     end
 
     context 'updating the default branch' do
       it 'processes a limited number of commit messages' do
+        expect(project.repository)
+          .to receive(:commits_between)
+          .with(oldrev, newrev, limit: threshold_limit)
+          .and_call_original
+
         expect(ProcessCommitWorker).to receive(:perform_async).twice
 
         service.execute
+
+        expect(commits_count).to eq(project.repository.count_commits_between(oldrev, newrev))
       end
     end
 
     context 'removing the default branch' do
-      let(:newrev) { Gitlab::Git::BLANK_SHA }
+      let(:newrev) { Gitlab::Git::SHA1_BLANK_SHA }
 
       it 'does not process commit messages' do
+        expect(project.repository).not_to receive(:commits)
+        expect(project.repository).not_to receive(:commits_between)
         expect(ProcessCommitWorker).not_to receive(:perform_async)
 
         service.execute
+
+        expect(commits_count).to eq(0)
       end
     end
 
     context 'creating a normal branch' do
       let(:branch) { 'fix' }
-      let(:oldrev) { Gitlab::Git::BLANK_SHA }
+      let(:oldrev) { Gitlab::Git::SHA1_BLANK_SHA }
 
       it 'processes a limited number of commit messages' do
+        expect(project.repository)
+          .to receive(:commits_between)
+          .with(project.default_branch, newrev, limit: threshold_limit)
+          .and_call_original
+
         expect(ProcessCommitWorker).to receive(:perform_async).twice
 
         service.execute
+
+        expect(commits_count).to eq(project.repository.count_commits_between(project.default_branch, branch))
       end
     end
 
@@ -392,20 +451,31 @@ RSpec.describe Git::BranchHooksService, :clean_gitlab_redis_shared_state do
       let(:branch) { 'fix' }
 
       it 'processes a limited number of commit messages' do
+        expect(project.repository)
+          .to receive(:commits_between)
+          .with(oldrev, newrev, limit: threshold_limit)
+          .and_call_original
+
         expect(ProcessCommitWorker).to receive(:perform_async).twice
 
         service.execute
+        expect(commits_count).to eq(project.repository.count_commits_between(oldrev, newrev))
       end
     end
 
     context 'removing a normal branch' do
       let(:branch) { 'fix' }
-      let(:newrev) { Gitlab::Git::BLANK_SHA }
+      let(:newrev) { Gitlab::Git::SHA1_BLANK_SHA }
 
       it 'does not process commit messages' do
+        expect(project.repository).not_to receive(:commits)
+        expect(project.repository).not_to receive(:commits_between)
         expect(ProcessCommitWorker).not_to receive(:perform_async)
+        expect(service).to receive(:branch_remove_hooks)
 
         service.execute
+
+        expect(commits_count).to eq(0)
       end
     end
 
@@ -463,7 +533,7 @@ RSpec.describe Git::BranchHooksService, :clean_gitlab_redis_shared_state do
     let(:branch) { 'fix' }
 
     context 'oldrev is the blank SHA' do
-      let(:oldrev) { Gitlab::Git::BLANK_SHA }
+      let(:oldrev) { Gitlab::Git::SHA1_BLANK_SHA }
 
       it 'is treated as a new branch' do
         expect(service).to receive(:branch_create_hooks)
@@ -493,104 +563,46 @@ RSpec.describe Git::BranchHooksService, :clean_gitlab_redis_shared_state do
     end
   end
 
-  describe 'Metrics dashboard sync' do
-    shared_examples 'trigger dashboard sync' do
-      it 'imports metrics to database' do
-        expect(Metrics::Dashboard::SyncDashboardsWorker).to receive(:perform_async)
+  describe '#enqueue_jira_connect_remove_branches' do
+    let(:newrev) { Gitlab::Git::SHA1_BLANK_SHA }
+    let(:extracted_keys) { ['JIRA-1'] }
+
+    before do
+      allow(Atlassian::JiraIssueKeyExtractors::Branch)
+        .to receive(:has_keys?)
+        .with(project, branch)
+        .and_return(extracted_keys)
+    end
+
+    context 'when there is no jira subscription' do
+      it 'does not call JiraConnect' do
+        expect(Integrations::JiraConnect::RemoveBranchWorker).not_to receive(:perform_async)
 
         service.execute
       end
     end
 
-    shared_examples 'no dashboard sync' do
-      it 'does not sync metrics to database' do
-        expect(Metrics::Dashboard::SyncDashboardsWorker).not_to receive(:perform_async)
+    context 'when there is a jira subscription' do
+      before do
+        allow(project).to receive(:jira_subscription_exists?).and_return(true)
+      end
+
+      it 'calls JiraConnect' do
+        expect(Integrations::JiraConnect::RemoveBranchWorker)
+          .to receive(:perform_async)
 
         service.execute
       end
-    end
 
-    def change_repository(**changes)
-      actions = changes.flat_map do |(action, paths)|
-        Array(paths).flat_map do |file_path|
-          { action: action, file_path: file_path, content: SecureRandom.hex }
+      context 'when the branch has no Jira keys in its name' do
+        let(:extracted_keys) { nil }
+
+        it 'does not call JiraConnect' do
+          expect(Integrations::JiraConnect::RemoveBranchWorker).not_to receive(:perform_async)
+
+          service.execute
         end
       end
-
-      project.repository.multi_action(
-        user, message: 'message', branch_name: branch, actions: actions
-      )
-    end
-
-    let(:charts) { '.gitlab/dashboards/charts.yml' }
-    let(:readme) { 'README.md' }
-    let(:commit_id) { change_repository(**commit_changes) }
-
-    context 'with default branch' do
-      context 'when adding files' do
-        let(:new_file) { 'somenewfile.md' }
-
-        context 'also related' do
-          let(:commit_changes) { { create: [charts, new_file] } }
-
-          include_examples 'trigger dashboard sync'
-        end
-
-        context 'only unrelated' do
-          let(:commit_changes) { { create: new_file } }
-
-          include_examples 'no dashboard sync'
-        end
-      end
-
-      context 'when deleting files' do
-        before do
-          change_repository(create: charts)
-        end
-
-        context 'also related' do
-          let(:commit_changes) { { delete: [charts, readme] } }
-
-          include_examples 'trigger dashboard sync'
-        end
-
-        context 'only unrelated' do
-          let(:commit_changes) { { delete: readme } }
-
-          include_examples 'no dashboard sync'
-        end
-      end
-
-      context 'when updating files' do
-        before do
-          change_repository(create: charts)
-        end
-
-        context 'also related' do
-          let(:commit_changes) { { update: [charts, readme] } }
-
-          include_examples 'trigger dashboard sync'
-        end
-
-        context 'only unrelated' do
-          let(:commit_changes) { { update: readme } }
-
-          include_examples 'no dashboard sync'
-        end
-      end
-
-      context 'without changes' do
-        let(:commit_changes) { {} }
-
-        include_examples 'no dashboard sync'
-      end
-    end
-
-    context 'with other branch' do
-      let(:branch) { 'fix' }
-      let(:commit_changes) { { create: charts } }
-
-      include_examples 'no dashboard sync'
     end
   end
 end

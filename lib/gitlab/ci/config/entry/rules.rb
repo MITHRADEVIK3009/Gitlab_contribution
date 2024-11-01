@@ -13,7 +13,7 @@ module Gitlab
           end
 
           def value
-            @config
+            [super].flatten
           end
 
           def composable_class

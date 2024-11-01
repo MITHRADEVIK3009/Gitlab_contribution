@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'getting group information' do
+RSpec.describe 'getting group information', feature_category: :groups_and_projects do
   include GraphqlHelpers
 
   let(:user) { create(:user) }
@@ -41,6 +41,23 @@ RSpec.describe 'getting group information' do
 
         expect(response).to have_gitlab_http_status(:ok)
         expect(graphql_data['group']['id']).to eq(group.to_global_id.to_s)
+      end
+    end
+
+    context 'when marked_for_deletion_on filter is applied' do
+      let(:marked_for_deletion_on) { Date.parse('2024-01-01') }
+      let(:group) { create(:group_with_deletion_schedule, marked_for_deletion_on: marked_for_deletion_on, owners: user) }
+
+      before do
+        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
+      end
+
+      it 'returns groups with marked_for_deletion_on' do
+        post_graphql(group_query(group), current_user: user)
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(graphql_data['group']['id']).to eq(group.to_global_id.to_s)
+        expect(graphql_data['group']['markedForDeletionOn']).to eq(marked_for_deletion_on.iso8601)
       end
     end
 
@@ -102,10 +119,10 @@ RSpec.describe 'getting group information' do
       let_it_be(:public_project) { create(:project, group: public_group) }
       let_it_be(:private_project) { create(:project, group: private_group) }
 
-      let_it_be(:vulnerability_1) { create(:vulnerability, :dismissed, :critical_severity, :with_notes, notes_count: 2, project: public_project) }
-      let_it_be(:vulnerability_2) { create(:vulnerability, :confirmed, :high_severity, :with_notes, notes_count: 3, project: public_project) }
-      let_it_be(:vulnerability_3) { create(:vulnerability, :dismissed, :medium_severity, :with_notes, notes_count: 4, project: private_project) }
-      let_it_be(:vulnerability_4) { create(:vulnerability, :confirmed, :low_severity, :with_notes, notes_count: 7, project: private_project) }
+      let_it_be(:vulnerability_1) { create(:vulnerability, :dismissed, :critical_severity, :with_notes, :with_finding, notes_count: 2, project: public_project) }
+      let_it_be(:vulnerability_2) { create(:vulnerability, :confirmed, :high_severity, :with_notes, :with_finding, notes_count: 3, project: public_project) }
+      let_it_be(:vulnerability_3) { create(:vulnerability, :dismissed, :medium_severity, :with_notes, :with_finding, notes_count: 4, project: private_project) }
+      let_it_be(:vulnerability_4) { create(:vulnerability, :confirmed, :low_severity, :with_notes, :with_finding, notes_count: 7, project: private_project) }
 
       let_it_be(:vulnerability_statistic_1) { create(:vulnerability_statistic, :grade_c, project: public_project) }
       let_it_be(:vulnerability_statistic_2) { create(:vulnerability_statistic, :grade_d, project: private_project) }
@@ -209,11 +226,11 @@ RSpec.describe 'getting group information' do
         create_list(:epic, 10, group: group)
         group.reload
 
-        control_count = ActiveRecord::QueryRecorder.new(skip_cached: false) do
+        control = ActiveRecord::QueryRecorder.new(skip_cached: false) do
           query_epics(1)
-        end.count
+        end
 
-        expect { query_epics(10) }.not_to exceed_all_query_limit(control_count)
+        expect { query_epics(10) }.not_to exceed_all_query_limit(control)
       end
     end
 
@@ -331,6 +348,87 @@ RSpec.describe 'getting group information' do
         it_behaves_like 'correct access to release statistics'
       end
     end
+
+    context 'when loading pending members' do
+      let_it_be(:group) { create(:group, :private) }
+
+      let(:query_fields) do
+        <<~QUERY
+        pendingMembers {
+          nodes {
+            id
+            name
+            username
+            email
+            webUrl
+            invited
+            avatarUrl
+            approved
+          }
+        }
+        QUERY
+      end
+
+      let(:query) do
+        graphql_query_for('group', { 'fullPath' => group.full_path }, query_fields)
+      end
+
+      let(:pending_members) do
+        graphql_data.with_indifferent_access.dig(:group, :pendingMembers, :nodes)
+      end
+
+      context 'when user does not have permission' do
+        it 'does not return pending members of the group' do
+          create(:group_member, :awaiting, group: group)
+
+          post_graphql(query, current_user: user)
+
+          expect(pending_members).to be_nil
+        end
+      end
+
+      context 'when user has permission' do
+        before do
+          group.add_owner(user)
+        end
+
+        it 'returns pending members of the group' do
+          pending_member = create(:group_member, :awaiting, group: group)
+
+          post_graphql(query, current_user: user)
+
+          expect(pending_members).not_to be_empty
+          expect(pending_members.first[:name]).to eq(pending_member.user.name)
+          expect(pending_members.first[:username]).to eq(pending_member.user.username)
+          expect(pending_members.first[:email]).to eq(pending_member.user.email)
+          expect(pending_members.first[:webUrl]).to eq(Gitlab::Routing.url_helpers.user_url(pending_member.user))
+          expect(pending_members.first[:avatarUrl]).to eq(GravatarService.new.execute(pending_member.user.email))
+          expect(pending_members.first[:approved]).to eq(pending_member.active?)
+          expect(pending_members.first[:invited]).to eq(pending_member.invite?)
+        end
+
+        it 'returns pending project members' do
+          project = create(:project, namespace: group)
+          pending_member = create(:project_member, :awaiting, project: project)
+
+          post_graphql(query, current_user: user)
+
+          expect(pending_members).not_to be_empty
+          expect(pending_members.first[:username]).to eq(pending_member.user.username)
+        end
+
+        it 'does not produce N+1 queries' do
+          create(:group_member, :awaiting, group: group)
+
+          baseline = ActiveRecord::QueryRecorder.new { post_graphql(query, current_user: user) }
+
+          create(:group_member, :awaiting, group: group)
+          create(:group_member, :awaiting, group: group)
+
+          expect { post_graphql(query, current_user: user) }.not_to exceed_query_limit(baseline)
+        end
+      end
+    end
   end
 
   describe 'pagination' do
@@ -364,10 +462,11 @@ RSpec.describe 'getting group information' do
       let(:start_date) { 5.weeks.ago.to_date.to_s }
 
       it_behaves_like 'sorted paginated query' do
+        include_context 'no sort argument'
+
         let(:node_path) { ['averageCoverage'] }
-        let(:sort_param) { }
         let(:first_param) { 2 }
-        let(:expected_results) { [cov_1, cov_2, cov_3, cov_4, cov_5].reverse.map(&:coverage) }
+        let(:all_records) { [cov_1, cov_2, cov_3, cov_4, cov_5].reverse.map(&:coverage) }
       end
     end
   end

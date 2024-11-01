@@ -3,13 +3,15 @@
 require 'spec_helper'
 
 RSpec.describe Mutations::Dast::Profiles::Delete do
+  include GraphqlHelpers
+
   let_it_be(:project) { create(:project) }
-  let_it_be(:user) { create(:user) }
-  let_it_be(:dast_profile) { create(:dast_profile, project: project) }
+  let_it_be(:current_user) { create(:user) }
+  let_it_be(:dast_profile) { create(:dast_profile, project: project, branch_name: project.default_branch) }
 
   let(:dast_profile_gid) { dast_profile.to_global_id }
 
-  subject(:mutation) { described_class.new(object: nil, context: { current_user: user }, field: nil) }
+  subject(:mutation) { described_class.new(object: nil, context: query_context, field: nil) }
 
   before do
     stub_licensed_features(security_on_demand_scans: true)
@@ -28,7 +30,7 @@ RSpec.describe Mutations::Dast::Profiles::Delete do
 
     context 'when the user can destroy a DAST profile' do
       before do
-        project.add_developer(user)
+        project.add_developer(current_user)
       end
 
       it 'deletes the profile' do
@@ -36,7 +38,7 @@ RSpec.describe Mutations::Dast::Profiles::Delete do
       end
 
       context 'when the dast_profile does not exist' do
-        let(:dast_profile_gid) { Gitlab::GlobalId.build(nil, model_name: 'Dast::Profile', id: 'does_not_exist') }
+        let(:dast_profile_gid) { global_id_of(id: 'does_not_exist', model_name: 'Dast::Profile') }
 
         it 'raises an exception' do
           expect { subject }.to raise_error(Gitlab::Graphql::Errors::ResourceNotAvailable)
@@ -44,7 +46,7 @@ RSpec.describe Mutations::Dast::Profiles::Delete do
       end
 
       context 'when DAST profile belongs to a project the user does not have access to' do
-        let_it_be(:dast_profile) { create(:dast_profile) }
+        let_it_be(:dast_profile) { create(:dast_profile, branch_name: project.default_branch) }
 
         it 'raises an exception' do
           expect { subject }.to raise_error(Gitlab::Graphql::Errors::ResourceNotAvailable)

@@ -1,11 +1,10 @@
 import Vue from 'vue';
 import VueApollo from 'vue-apollo';
 
-import { IssuableStates } from '~/issuable_list/constants';
-import createDefaultClient from '~/lib/graphql';
+import { STATUS_OPEN } from '~/issues/constants';
+import { apolloProvider } from '~/graphql_shared/issuable_client';
 import { parseBoolean, convertObjectPropsToCamelCase } from '~/lib/utils/common_utils';
-// eslint-disable-next-line import/no-deprecated
-import { urlParamsToObject } from '~/lib/utils/url_utility';
+import { queryToObject } from '~/lib/utils/url_utility';
 
 import EpicsListApp from './components/epics_list_root.vue';
 
@@ -18,32 +17,27 @@ export default function initEpicsList({ mountPointSelector }) {
     return null;
   }
 
-  const apolloProvider = new VueApollo({
-    defaultClient: createDefaultClient(),
-  });
-
   const {
     page = 1,
     prev = '',
     next = '',
-    initialState = IssuableStates.Opened,
+    initialState = STATUS_OPEN,
     initialSortBy = 'start_date_desc',
     canCreateEpic,
     canBulkEditEpics,
-    epicsCountOpened,
-    epicsCountClosed,
-    epicsCountAll,
+    hasScopedLabelsFeature,
     epicNewPath,
     listEpicsPath,
     groupFullPath,
-    groupLabelsPath,
+    labelsManagePath,
+    labelsFetchPath,
     groupMilestonesPath,
     emptyStatePath,
     isSignedIn,
+    hasIssuableHealthStatusFeature,
   } = mountPointEl.dataset;
 
-  // eslint-disable-next-line import/no-deprecated
-  const rawFilterParams = urlParamsToObject(window.location.search);
+  const rawFilterParams = queryToObject(window.location.search, { gatherArrays: true });
   const initialFilterParams = {
     ...convertObjectPropsToCamelCase(rawFilterParams, {
       dropKeys: ['scope', 'utf8', 'state', 'sort'], // These keys are unsupported/unnecessary
@@ -57,6 +51,7 @@ export default function initEpicsList({ mountPointSelector }) {
 
   return new Vue({
     el: mountPointEl,
+    name: 'EpicsListRoot',
     apolloProvider,
     provide: {
       initialState,
@@ -66,18 +61,18 @@ export default function initEpicsList({ mountPointSelector }) {
       page: parseInt(page, 10),
       canCreateEpic: parseBoolean(canCreateEpic),
       canBulkEditEpics: parseBoolean(canBulkEditEpics),
-      epicsCount: {
-        [IssuableStates.Opened]: parseInt(epicsCountOpened, 10),
-        [IssuableStates.Closed]: parseInt(epicsCountClosed, 10),
-        [IssuableStates.All]: parseInt(epicsCountAll, 10),
-      },
+      hasScopedLabelsFeature: parseBoolean(hasScopedLabelsFeature),
+      labelsFetchPath: `${labelsFetchPath}?only_group_labels=true`,
+      hasIssuableHealthStatusFeature: parseBoolean(hasIssuableHealthStatusFeature),
       epicNewPath,
       listEpicsPath,
       groupFullPath,
-      groupLabelsPath,
+      fullPath: groupFullPath,
+      labelsManagePath,
       groupMilestonesPath,
       emptyStatePath,
       isSignedIn: parseBoolean(isSignedIn),
+      isGroup: true,
     },
     render: (createElement) =>
       createElement(EpicsListApp, {

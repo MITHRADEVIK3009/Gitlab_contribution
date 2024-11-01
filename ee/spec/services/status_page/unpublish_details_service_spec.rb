@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe StatusPage::UnpublishDetailsService do
+RSpec.describe StatusPage::UnpublishDetailsService, feature_category: :incident_management do
   let_it_be(:project, refind: true) { create(:project) }
 
   let(:issue) { instance_double(Issue, iid: incident_id) }
@@ -19,8 +19,7 @@ RSpec.describe StatusPage::UnpublishDetailsService do
     let(:storage_client) { instance_double(Gitlab::StatusPage::Storage::S3Client) }
 
     let(:status_page_setting) do
-      instance_double(StatusPage::ProjectSetting, enabled?: status_page_setting_enabled,
-                      storage_client: storage_client)
+      instance_double(StatusPage::ProjectSetting, enabled?: status_page_setting_enabled, storage_client: storage_client)
     end
 
     before do
@@ -54,9 +53,11 @@ RSpec.describe StatusPage::UnpublishDetailsService do
 
       it 'untracks the issue' do
         expect(StatusPage::PublishedIncident).to receive(:untrack).with(issue)
-        expect(Gitlab::StatusPage::UsageDataCounters::IncidentCounter).to receive(:count).with(:unpublishes).once
-
         result
+      end
+
+      it_behaves_like 'internal event tracking' do
+        let(:event) { 'status_page_incident_unpublished' }
       end
     end
 

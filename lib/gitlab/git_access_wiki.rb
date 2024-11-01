@@ -27,6 +27,23 @@ module Gitlab
       :create_wiki
     end
 
+    private
+
+    override :build_can_download?
+    def build_can_download?
+      super && user_access.can_do_action?(download_ability)
+    end
+
+    override :deploy_token_can_download?
+    def deploy_token_can_download?
+      super && deploy_token.can?(download_ability, container)
+    end
+
+    override :repository_access_level
+    def repository_access_level
+      project&.wiki_access_level
+    end
+
     override :check_change_access!
     def check_change_access!
       raise ForbiddenError, write_to_wiki_message unless user_can_push?

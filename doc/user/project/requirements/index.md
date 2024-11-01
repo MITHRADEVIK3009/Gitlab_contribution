@@ -1,14 +1,14 @@
 ---
-type: reference, howto
 stage: Plan
-group: Certify
-info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/engineering/ux/technical-writing/#assignments
+group: Product Planning
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# Requirements Management **(ULTIMATE)**
+# Requirements management
 
-> - [Introduced](https://gitlab.com/groups/gitlab-org/-/epics/2703) in [GitLab Ultimate](https://about.gitlab.com/pricing/) 12.10.
-> - The ability to add and edit a requirement's long description [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/224622) in [GitLab Ultimate](https://about.gitlab.com/pricing/) 13.5.
+DETAILS:
+**Tier:** Ultimate
+**Offering:** GitLab.com, Self-managed, GitLab Dedicated
 
 With requirements, you can set criteria to check your products against. They can be based on users,
 stakeholders, system, software, or anything else you find important to capture.
@@ -20,12 +20,18 @@ If an industry standard *requires* that your application has a certain feature o
 [create a requirement](#create-a-requirement) to reflect this.
 When a feature is no longer necessary, you can [archive the related requirement](#archive-a-requirement).
 
-<i class="fa fa-youtube-play youtube" aria-hidden="true"></i>
-For an overview, see [GitLab 12.10 Introduces Requirements Management](https://www.youtube.com/watch?v=uSS7oUNSEoU).
+NOTE:
+Requirements and [test cases](../../../ci/test_cases/index.md) are being
+[migrated to work items](https://gitlab.com/groups/gitlab-org/-/epics/5171).
+[Issue 323790](https://gitlab.com/gitlab-org/gitlab/-/issues/323790) proposes to link requirements to test cases.
+For more information, see [Product Stage Direction - Plan](https://about.gitlab.com/direction/plan/).
 
 <i class="fa fa-youtube-play youtube" aria-hidden="true"></i>
-For a more in-depth walkthrough using a [demonstration project](https://gitlab.com/gitlab-org/requiremeents-mgmt),
-see [GitLab Requirements Traceability Walkthrough](https://youtu.be/VIiuTQYFVa0) (Feb 2021).
+For an overview, see [Requirements Management](https://www.youtube.com/watch?v=uSS7oUNSEoU).
+<!-- Video published on 2020-04-09 -->
+
+<i class="fa fa-youtube-play youtube" aria-hidden="true"></i>
+For a more in-depth walkthrough see [GitLab Requirements Traceability Walkthrough](https://youtu.be/VIiuTQYFVa0) (Feb 2021).
 
 ![requirements list view](img/requirements_list_v13_5.png)
 
@@ -34,13 +40,15 @@ see [GitLab Requirements Traceability Walkthrough](https://youtu.be/VIiuTQYFVa0)
 A paginated list of requirements is available in each project, and there you
 can create a new requirement.
 
-Users with Reporter or higher [permissions](../../permissions.md) can create requirements.
+Prerequisites:
+
+- You must have at least the Reporter role.
 
 To create a requirement:
 
-1. In a project, go to **Requirements**.
+1. In a project, go to **Plan > Requirements**.
 1. Select **New requirement**.
-1. Enter a title and description and select **Create requirement**.
+1. Enter a title and description and select **New requirement**.
 
 ![requirement create view](img/requirement_create_v13_5.png)
 
@@ -58,25 +66,31 @@ next to the requirement title.
 
 ## Edit a requirement
 
-> The ability to mark a requirement as Satisfied [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/218607) in [GitLab Ultimate](https://about.gitlab.com/pricing/) 13.5.
+> - [Changed](https://gitlab.com/gitlab-org/gitlab/-/issues/424961) in GitLab 16.11: Authors and assignees can edit requirements even if they don’t have the Reporter role.
 
 You can edit a requirement from the requirements list page.
 
-Users with Reporter or higher [permissions](../../permissions.md) can edit requirements.
+Prerequisites:
+
+- You must have at least the Reporter role or be the author or assignee of the requirement.
 
 To edit a requirement:
 
 1. From the requirements list, select the **Edit** icon (**{pencil}**).
 1. Update the title and description in text input field. You can also mark a
-   requirement as satisfied in the edit form by using the check box **Satisfied**.
+   requirement as satisfied in the edit form by using the checkbox **Satisfied**.
 1. Select **Save changes**.
 
 ## Archive a requirement
 
+> - [Changed](https://gitlab.com/gitlab-org/gitlab/-/issues/424961) in GitLab 16.11: Authors and assignees can archive requirements even if they don’t have the Reporter role.
+
 You can archive an open requirement while
 you're in the **Open** tab.
 
-Users with Reporter or higher [permissions](../../permissions.md) can archive requirements.
+Prerequisites:
+
+- You must have at least the Reporter role or be the author or assignee of the requirement.
 
 To archive a requirement, select **Archive** (**{archive}**).
 
@@ -84,9 +98,13 @@ As soon as a requirement is archived, it no longer appears in the **Open** tab.
 
 ## Reopen a requirement
 
+> - [Changed](https://gitlab.com/gitlab-org/gitlab/-/issues/424961) in GitLab 16.11: Authors and assignees can re-open requirements even if they don’t have the Reporter role.
+
 You can view the list of archived requirements in the **Archived** tab.
 
-Users with Reporter or higher [permissions](../../permissions.md) can reopen archived requirements.
+Prerequisites:
+
+- You must have at least the Reporter role or be the author or assignee of the requirement.
 
 ![archived requirements list](img/requirements_archived_list_view_v13_1.png)
 
@@ -96,9 +114,6 @@ As soon as a requirement is reopened, it no longer appears in the **Archived** t
 
 ## Search for a requirement
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/212543) in [GitLab Ultimate](https://about.gitlab.com/pricing/) 13.1.
-> - Searching by status [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/224614) in GitLab 13.10.
-
 You can search for a requirement from the requirements list page based on the following criteria:
 
 - Title
@@ -107,22 +122,19 @@ You can search for a requirement from the requirements list page based on the fo
 
 To search for a requirement:
 
-1. In a project, go to  **Requirements > List**.
-1. Select the **Search or filter results** field. A dropdown menu appears.
-1. Select the requirement author or status from the dropdown or enter plain text to search by requirement title.
+1. In a project, go to **Plan > Requirements > List**.
+1. Select the **Search or filter results** field. A dropdown list appears.
+1. Select the requirement author or status from the dropdown list or enter plain text to search by requirement title.
 1. Press <kbd>Enter</kbd> on your keyboard to filter the list.
 
 You can also sort the requirements list by:
 
 - Created date
-- Last updated
+- Updated date
 
 ## Allow requirements to be satisfied from a CI job
 
-> - [Introduced](https://gitlab.com/groups/gitlab-org/-/epics/2859) in [GitLab Ultimate](https://about.gitlab.com/pricing/) 13.1.
-> - [Added](https://gitlab.com/gitlab-org/gitlab/-/issues/215514) ability to specify individual requirements and their statuses in [GitLab Ultimate](https://about.gitlab.com/pricing/) 13.2.
-
-GitLab supports [requirements test reports](../../../ci/yaml/index.md#artifactsreportsrequirements) now.
+GitLab supports [requirements test reports](../../../ci/yaml/artifacts_reports.md#artifactsreportsrequirements) now.
 You can add a job to your CI pipeline that, when triggered, marks all existing
 requirements as Satisfied (you may manually satisfy a requirement in the edit form [edit a requirement](#edit-a-requirement)).
 
@@ -201,16 +213,22 @@ requirements_confirmation:
       requirements: tmp/requirements.json
 ```
 
+Because requirements and [test cases](../../../ci/test_cases/index.md) are being
+[migrated to work items](https://gitlab.com/groups/gitlab-org/-/epics/5171), if you have enabled work items
+in a project, you must replace `requirements` in above configs with `requirements_v2`:
+
+```yaml
+      requirements_v2: tmp/requirements.json
+```
+
 ## Import requirements from a CSV file
 
-> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/246857) in GitLab 13.7.
+You must have at least the Reporter role.
 
 You can import requirements to a project by uploading a [CSV file](https://en.wikipedia.org/wiki/Comma-separated_values)
 with the columns `title` and `description`.
 
 After the import, the user uploading the CSV file is set as the author of the imported requirements.
-
-Users with Reporter or higher [permissions](../../permissions.md) can import requirements.
 
 ### Import the file
 
@@ -222,10 +240,11 @@ Before you import your file:
 
 To import requirements:
 
-1. In a project, go to **Requirements**.
-   - If the project already has existing requirements, select the import icon (**{import}**) in the
-     top right.
-   - For a project without any requirements, select **Import CSV** in the middle of the page.
+1. In a project, go to **Plan > Requirements**.
+   - For a project with requirements, in the
+     upper-right corner, select the vertical ellipsis (**{ellipsis_v}**),
+     then select **Import requirements** (**{import}**).
+   - For a project without requirements, in the middle of the page, select **Import CSV**.
 1. Select the file and select **Import requirements**.
 
 The file is processed in the background and a notification email is sent
@@ -265,10 +284,6 @@ For GitLab.com, it is set to 10 MB.
 
 ## Export requirements to a CSV file
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/290813) in GitLab 13.8.
-> - Revised CSV column headers [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/299247) in GitLab 13.9.
-> - Ability to select which fields to export [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/290823) in GitLab 13.9.
-
 You can export GitLab requirements to a
 [CSV file](https://en.wikipedia.org/wiki/Comma-separated_values) sent to your default notification
 email as an attachment.
@@ -277,12 +292,15 @@ By exporting requirements, you and your team can import them into another tool o
 your customers. Exporting requirements can aid collaboration with higher-level systems, as well as
 audit and regulatory compliance tasks.
 
-Users with Reporter or higher [permissions](../../permissions.md) can export requirements.
+Prerequisites:
+
+- You must have at least the Reporter role.
 
 To export requirements:
 
-1. In a project, go to **Requirements**.
-1. In the top right, select the **Export as CSV** icon (**{export}**).
+1. In a project, go to **Plan > Requirements**.
+1. In the upper-right corner, select the vertical ellipsis (**{ellipsis_v}**),
+   then select **Export as CSV** (**{export}**).
 
    A confirmation modal appears.
 
@@ -294,29 +312,20 @@ To export requirements:
 
 ### Exported CSV file format
 
-<!-- vale gitlab.Spelling = NO -->
+<!-- vale gitlab_base.Spelling = NO -->
+
 You can preview the exported CSV file in a spreadsheet editor, such as Microsoft Excel,
 OpenOffice Calc, or Google Sheets.
-<!-- vale gitlab.Spelling = YES -->
+
+<!-- vale gitlab_base.Spelling = YES -->
 
 The exported CSV file contains the following headers:
 
-- In GitLab 13.8:
-
-  - Requirement ID
-  - Title
-  - Description
-  - Author Username
-  - Latest Test Report State
-  - Latest Test Report Created At (UTC)
-
-- In GitLab 13.9 and later:
-
-  - Requirement ID
-  - Title
-  - Description
-  - Author
-  - Author Username
-  - Created At (UTC)
-  - State
-  - State Updated At (UTC)
+- Requirement ID
+- Title
+- Description
+- Author
+- Author Username
+- Created At (UTC)
+- State
+- State Updated At (UTC)

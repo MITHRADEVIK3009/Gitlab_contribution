@@ -4,31 +4,31 @@ module Mutations
   module Boards
     module Epics
       class Create < ::Mutations::BaseMutation
-        include Mutations::ResolvesGroup
-
         graphql_name 'BoardEpicCreate'
 
-        argument :group_path, GraphQL::ID_TYPE,
-                 required: true,
-                 description: 'Group the epic to create is in.'
+        include Mutations::ResolvesGroup
+
+        argument :group_path, GraphQL::Types::ID,
+          required: true,
+          description: 'Group the epic to create is in.'
 
         argument :board_id, ::Types::GlobalIDType[::Boards::EpicBoard],
-                 required: true,
-                 description: 'Global ID of the board that the epic is in.'
+          required: true,
+          description: 'Global ID of the board that the epic is in.'
 
         argument :list_id, ::Types::GlobalIDType[::Boards::EpicList],
-                 required: true,
-                 description: 'Global ID of the epic board list in which epic will be created.'
+          required: true,
+          description: 'Global ID of the epic board list in which epic will be created.'
 
         argument :title,
-                 GraphQL::STRING_TYPE,
-                 required: true,
-                 description: 'Title of the epic.'
+          GraphQL::Types::String,
+          required: true,
+          description: 'Title of the epic.'
 
         field :epic,
-              Types::EpicType,
-              null: true,
-              description: 'Epic after creation.'
+          Types::EpicType,
+          null: true,
+          description: 'Epic after creation.'
 
         authorize :create_epic
 
@@ -45,8 +45,8 @@ module Mutations
 
         def mutation_response(service_response)
           {
-              epic: service_response.success? ? service_response.payload : nil,
-              errors: Array.wrap(service_response.errors)
+            epic: service_response.success? ? service_response.payload : nil,
+            errors: Array.wrap(service_response.errors)
           }
         end
 

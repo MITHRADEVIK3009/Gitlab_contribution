@@ -2,18 +2,18 @@
 
 module Vulnerabilities
   class Finding
-    class Evidence < ApplicationRecord
+    class Evidence < Gitlab::Database::SecApplicationRecord
       self.table_name = 'vulnerability_finding_evidences'
 
-      belongs_to :finding, class_name: 'Vulnerabilities::Finding', inverse_of: :evidence, foreign_key: 'vulnerability_occurrence_id', optional: false
+      belongs_to :finding,
+        class_name: 'Vulnerabilities::Finding',
+        inverse_of: :finding_evidence,
+        foreign_key: 'vulnerability_occurrence_id',
+        optional: false
 
-      has_one :request, class_name: 'Vulnerabilities::Finding::Evidence::Request', inverse_of: :evidence, foreign_key: 'vulnerability_finding_evidence_id'
-      has_one :response, class_name: 'Vulnerabilities::Finding::Evidence::Response', inverse_of: :evidence, foreign_key: 'vulnerability_finding_evidence_id'
-      has_one :supporting_message, class_name: 'Vulnerabilities::Finding::Evidence::SupportingMessage', inverse_of: :evidence, foreign_key: 'vulnerability_finding_evidence_id'
-      has_one :source, class_name: 'Vulnerabilities::Finding::Evidence::Source', inverse_of: :evidence, foreign_key: 'vulnerability_finding_evidence_id'
-      has_many :assets, class_name: 'Vulnerabilities::Finding::Evidence::Asset', inverse_of: :evidence, foreign_key: 'vulnerability_finding_evidence_id'
+      validates :data, length: { maximum: 16_000_000 }, presence: true
 
-      validates :summary, length: { maximum: 8_000_000 }
+      scope :by_finding_id, ->(finding_ids) { where(finding: finding_ids) }
     end
   end
 end

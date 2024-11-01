@@ -2,7 +2,8 @@
 
 require 'spec_helper'
 
-RSpec.describe Projects::Security::ScannedResourcesController do
+RSpec.describe Projects::Security::ScannedResourcesController,
+  feature_category: :dynamic_application_security_testing do
   let_it_be(:user) { create(:user) }
   let_it_be(:project) { create(:project, :repository) }
 
@@ -24,7 +25,7 @@ RSpec.describe Projects::Security::ScannedResourcesController do
       project.add_developer(user)
     end
 
-    include_context '"Security & Compliance" permissions' do
+    include_context '"Security and compliance" permissions' do
       let(:valid_request) { request }
     end
 

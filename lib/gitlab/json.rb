@@ -16,6 +16,9 @@ module Gitlab
       # @return [Boolean, String, Array, Hash]
       # @raise [JSON::ParserError] raised if parsing fails
       def parse(string, opts = {})
+        # Parse nil as nil
+        return if string.nil?
+
         # First we should ensure this really is a string, not some other
         # type which purports to be a string. This handles some legacy
         # usage of the JSON class.
@@ -30,11 +33,18 @@ module Gitlab
       end
 
       alias_method :parse!, :parse
+      alias_method :load, :parse
+      alias_method :decode, :parse
 
       # Restricted method for converting a Ruby object to JSON. If you
       # need to pass options to this, you should use `.generate` instead,
       # as the underlying implementation of this varies wildly based on
       # the adapter in use.
+      #
+      # This method does, in some situations, differ in the data it returns
+      # compared to .generate. Counter-intuitively, this is closest in
+      # terms of response to JSON.generate and to the default ActiveSupport
+      # .to_json method.
       #
       # @param object [Object] the object to convert to JSON
       # @return [String]
@@ -52,6 +62,8 @@ module Gitlab
         adapter_generate(object, opts)
       end
 
+      alias_method :encode, :generate
+
       # Generates JSON for an object and makes it look purdy
       #
       # The Oj variant in this looks seriously weird but these are the settings
@@ -65,6 +77,14 @@ module Gitlab
       # @return [String]
       def pretty_generate(object, opts = {})
         ::JSON.pretty_generate(object, opts)
+      end
+
+      # The standard parser error we should be returning. Defined in a method
+      # so we can potentially override it later.
+      #
+      # @return [JSON::ParserError]
+      def parser_error
+        ::JSON::ParserError
       end
 
       private
@@ -83,7 +103,7 @@ module Gitlab
         opts = standardize_opts(opts)
 
         Oj.load(string, opts)
-      rescue Oj::ParseError, Encoding::UndefinedConversionError => ex
+      rescue Oj::ParseError, EncodingError, Encoding::UndefinedConversionError, JSON::GeneratorError => ex
         raise parser_error, ex
       end
 
@@ -134,14 +154,6 @@ module Gitlab
         opts
       end
 
-      # The standard parser error we should be returning. Defined in a method
-      # so we can potentially override it later.
-      #
-      # @return [JSON::ParserError]
-      def parser_error
-        ::JSON::ParserError
-      end
-
       # @param [Nil, Boolean] an extracted :legacy_mode key from the opts hash
       # @return [Boolean]
       def legacy_mode_enabled?(arg_value)
@@ -155,22 +167,7 @@ module Gitlab
       # @return [Boolean, String, Array, Hash, Object]
       # @raise [JSON::ParserError]
       def handle_legacy_mode!(data)
-        return data unless feature_table_exists?
-        return data unless Feature.enabled?(:json_wrapper_legacy_mode, default_enabled: true)
-
         raise parser_error if INVALID_LEGACY_TYPES.any? { |type| data.is_a?(type) }
-      end
-
-      # There are a variety of database errors possible when checking the feature
-      # flags at the wrong time during boot, e.g. during migrations. We don't care
-      # about these errors, we just need to ensure that we skip feature detection
-      # if they will fail.
-      #
-      # @return [Boolean]
-      def feature_table_exists?
-        Feature::FlipperFeature.table_exists?
-      rescue StandardError
-        false
       end
     end
 
@@ -179,9 +176,6 @@ module Gitlab
 
     class GrapeFormatter
       # Convert an object to JSON.
-      #
-      # This will default to the built-in Grape formatter if either :oj_json or :grape_gitlab_json
-      # flags are disabled.
       #
       # The `env` param is ignored because it's not needed in either our formatter or Grape's,
       # but it is passed through for consistency.
@@ -194,11 +188,7 @@ module Gitlab
       def self.call(object, env = nil)
         return object.to_s if object.is_a?(PrecompiledJson)
 
-        if Feature.enabled?(:grape_gitlab_json, default_enabled: true)
-          Gitlab::Json.dump(object)
-        else
-          Grape::Formatter::Json.call(object, env)
-        end
+        ::Gitlab::Json.dump(object)
       end
     end
 
@@ -248,8 +238,6 @@ module Gitlab
       # @return [String]
       # @raise [LimitExceeded] if the resulting json string is bigger than the specified limit
       def self.encode(object, limit: 25.megabytes)
-        return ::Gitlab::Json.dump(object) unless Feature.enabled?(:json_limited_encoder)
-
         buffer = StringIO.new
         buffer_size = 0
 
@@ -263,6 +251,20 @@ module Gitlab
         end
 
         buffer.string
+      end
+    end
+
+    class RailsEncoder < ActiveSupport::JSON::Encoding::JSONGemEncoder
+      # Rails doesn't provide a way of changing the JSON adapter for
+      # render calls in controllers, so here we're overriding the parent
+      # class method to use our generator, and it's monkey-patched in
+      # config/initializers/active_support_json.rb
+      def stringify(jsonified)
+        ::Gitlab::Json.dump(jsonified)
+      rescue EncodingError => ex
+        # Raise the same error as the default implementation if we encounter
+        # an error. These are usually related to invalid UTF-8 errors.
+        raise JSON::GeneratorError, ex
       end
     end
   end

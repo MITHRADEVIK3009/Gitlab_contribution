@@ -1,9 +1,10 @@
 <script>
-import { GlTooltipDirective, GlIcon } from '@gitlab/ui';
+import { GlTooltipDirective, GlButton } from '@gitlab/ui';
+import { TOOLBAR_CONTROL_TRACKING_ACTION, MARKDOWN_EDITOR_TRACKING_LABEL } from './tracking';
 
 export default {
   components: {
-    GlIcon,
+    GlButton,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
@@ -19,7 +20,8 @@ export default {
     },
     tag: {
       type: String,
-      required: true,
+      required: false,
+      default: '',
     },
     tagBlock: {
       type: String,
@@ -46,6 +48,11 @@ export default {
       required: false,
       default: 0,
     },
+    command: {
+      type: String,
+      required: false,
+      default: '',
+    },
 
     /**
      * A string (or an array of strings) of
@@ -60,18 +67,34 @@ export default {
       required: false,
       default: () => [],
     },
+    trackingProperty: {
+      type: String,
+      required: false,
+      default: null,
+    },
   },
   computed: {
     shortcutsString() {
       const shortcutArray = Array.isArray(this.shortcuts) ? this.shortcuts : [this.shortcuts];
       return JSON.stringify(shortcutArray);
     },
+    trackingProps() {
+      const { trackingProperty } = this;
+
+      return trackingProperty
+        ? {
+            'data-track-action': TOOLBAR_CONTROL_TRACKING_ACTION,
+            'data-track-label': MARKDOWN_EDITOR_TRACKING_LABEL,
+            'data-track-property': trackingProperty,
+          }
+        : {};
+    },
   },
 };
 </script>
 
 <template>
-  <button
+  <gl-button
     v-gl-tooltip
     :data-md-tag="tag"
     :data-md-cursor-offset="cursorOffset"
@@ -80,13 +103,16 @@ export default {
     :data-md-tag-content="tagContent"
     :data-md-prepend="prepend"
     :data-md-shortcuts="shortcutsString"
+    :data-md-command="command"
     :title="buttonTitle"
     :aria-label="buttonTitle"
+    :icon="icon"
+    v-bind="trackingProps"
     type="button"
-    class="toolbar-btn js-md"
+    category="tertiary"
+    size="small"
+    class="js-md gl-mr-2"
     data-container="body"
-    @click="() => $emit('click')"
-  >
-    <gl-icon :name="icon" />
-  </button>
+    @click="$emit('click', $event)"
+  />
 </template>

@@ -2,9 +2,9 @@
 
 require 'spec_helper'
 
-RSpec.describe Integrations::Github do
-  let(:project) { create(:project) }
-  let(:pipeline) { create(:ci_pipeline, project: project) }
+RSpec.describe Integrations::Github, feature_category: :integrations do
+  let_it_be_with_refind(:project) { create(:project) }
+  let_it_be_with_reload(:pipeline) { create(:ci_pipeline, project: project) }
   let(:pipeline_sample_data) { Gitlab::DataBuilder::Pipeline.build(pipeline) }
   let(:owner) { 'my-user' }
   let(:token) { 'aaaaaaaaa' }
@@ -25,7 +25,17 @@ RSpec.describe Integrations::Github do
   subject { described_class.create!(integration_params) }
 
   before do
-    stub_licensed_features(github_project_service_integration: true)
+    stub_licensed_features(github_integration: true)
+  end
+
+  describe 'default values' do
+    it { expect(subject.pipeline_events).to eq(true) }
+  end
+
+  it_behaves_like Integrations::HasAvatar
+
+  it_behaves_like Integrations::ResetSecretFields do
+    let(:integration) { subject }
   end
 
   describe "Associations" do
@@ -134,6 +144,7 @@ RSpec.describe Integrations::Github do
     let(:status_options) { { context: 'security', target_url: 'https://localhost.pipeline.example.com', description: "SAST passed" } }
     let(:status_message) { double(sha: sha, status: :success, status_options: status_options) }
     let(:notifier) { instance_double(Integrations::Github::StatusNotifier) }
+    let(:api_response) { instance_double(Sawyer::Response) }
 
     context 'the integration is invalid' do
       it 'does not notify GitHub of a status change' do
@@ -147,6 +158,7 @@ RSpec.describe Integrations::Github do
 
     it 'notifies GitHub of a status change' do
       expect(notifier).to receive(:notify)
+      expect(notifier).to receive(:last_client_response)
       expect(Integrations::Github::StatusNotifier).to receive(:new).with(token, remote_repo_path, anything)
                                                             .and_return(notifier)
 
@@ -167,6 +179,9 @@ RSpec.describe Integrations::Github do
     describe 'passes StatusMessage values to StatusNotifier' do
       before do
         allow(Integrations::Github::StatusNotifier).to receive(:new).and_return(notifier)
+        allow(api_response).to receive(:status).and_return(201)
+        allow(notifier).to receive(:last_client_response).and_return(api_response)
+        allow(status_message).to receive(:pipeline_id).and_return(pipeline.id)
         allow(Integrations::Github::StatusMessage).to receive(:from_pipeline_data).and_return(status_message)
       end
 
@@ -207,7 +222,11 @@ RSpec.describe Integrations::Github do
 
     it 'uses GitHub API to update status' do
       github_status_api = "https://api.github.com/repos/#{owner}/#{repository_name}/statuses/#{sha}"
-      stub_request(:post, github_status_api)
+      stub_request(:post, github_status_api).to_return(
+        status: 200,
+        body: { id: 1, state: 'success' }.to_json,
+        headers: { 'Content-Type' => 'application/json' }
+      )
 
       subject.execute(pipeline_sample_data)
 
@@ -223,6 +242,7 @@ RSpec.describe Integrations::Github do
 
       it 'hands custom api url to StatusNotifier' do
         allow(notifier).to receive(:notify)
+        allow(notifier).to receive(:last_client_response)
         expect(Integrations::Github::StatusNotifier).to receive(:new).with(anything, anything, api_endpoint: api_url)
                                                               .and_return(notifier)
 
@@ -233,7 +253,7 @@ RSpec.describe Integrations::Github do
     context 'when an external pull request pipeline exists' do
       let(:external_pr) { create(:external_pull_request, project: project) }
 
-      let!(:external_pipeline) do
+      before do
         create(:ci_pipeline,
           source: :external_pull_request_event,
           external_pull_request: external_pr,
@@ -259,6 +279,22 @@ RSpec.describe Integrations::Github do
 
     context 'when the pipeline is an external pull request pipeline' do
       let(:external_pr) { create(:external_pull_request, project: project) }
+      let(:notifier) { instance_double(Integrations::Github::StatusNotifier) }
+      let(:api_response) { instance_double(Sawyer::Response) }
+      let(:response_result) do
+        {
+          id: 1234,
+          node_id: "FOO_BAR",
+          state: "success",
+          description: "Pipeline passed on GitLab",
+          target_url: "https://gitlab.example.com/pipelines/1234",
+          context: "ci/gitlab/gitlab.example.com",
+          created_at: "2022-05-20T09:04:21.000Z",
+          updated_at: "2022-05-20T09:04:22.000Z",
+          avatar_url: "https://gitlab.example.com/avatar-ignored.png",
+          creator: { section_not_to_be_logged: "some_ignored_value" }
+        }
+      end
 
       before do
         pipeline.update!(
@@ -272,11 +308,30 @@ RSpec.describe Integrations::Github do
 
         subject.execute(pipeline_sample_data)
       end
+
+      it 'logs result of GitHub API call without the "creator" section and "avatar_url" field' do
+        expect(subject).to receive(:notifier).twice.and_return(notifier)
+        expect(notifier).to receive(:notify).once.and_return(response_result)
+        expect(notifier).to receive(:last_client_response).once.and_return(api_response)
+        expect(api_response).to receive(:status).once.and_return(201)
+
+        expect(subject).to receive(:log_info).once.with(
+          "GitHub Commit Status update API call succeeded",
+          {
+            github_response: response_result.except(:creator, :avatar_url),
+            github_response_status: 201,
+            pipeline_id: pipeline.id,
+            pipeline_status: pipeline.status.to_sym
+          }
+        )
+
+        subject.execute(pipeline_sample_data)
+      end
     end
 
     context 'without a license' do
       it 'does nothing' do
-        stub_licensed_features(github_project_service_integration: false)
+        stub_licensed_features(github_integration: false)
 
         result = subject.execute(pipeline_sample_data)
 
@@ -287,7 +342,7 @@ RSpec.describe Integrations::Github do
 
   describe '#testable?' do
     it 'is false if there are no pipelines' do
-      project.ci_pipelines.delete_all
+      project.ci_pipelines.destroy_all # rubocop:disable Cop/DestroyAll -- cannot delete due to not-null constraint
 
       expect(subject).not_to be_testable
     end
@@ -322,7 +377,7 @@ RSpec.describe Integrations::Github do
 
     context 'without a license' do
       it 'fails gracefully' do
-        stub_licensed_features(github_project_service_integration: false)
+        stub_licensed_features(github_integration: false)
 
         result = subject.test(pipeline_sample_data)
 

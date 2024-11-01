@@ -3,18 +3,27 @@
 class Admin::CredentialsController < Admin::ApplicationController
   extend ::Gitlab::Utils::Override
   include CredentialsInventoryActions
-  include RedisTracking
+  include ProductAnalyticsTracking
 
   helper_method :credentials_inventory_path, :user_detail_path, :personal_access_token_revoke_path,
-                :ssh_key_delete_path, :gpg_keys_available?
+    :ssh_key_delete_path, :gpg_keys_available?, :resource_access_tokens_available?
 
   before_action :check_license_credentials_inventory_available!, only: [:index, :revoke, :destroy]
 
-  track_redis_hll_event :index, name: 'i_compliance_credential_inventory'
+  track_internal_event :index,
+    name: 'visit_compliance_credential_inventory'
 
-  feature_category :compliance_management
+  feature_category :user_management
 
   private
+
+  def tracking_namespace_source
+    nil
+  end
+
+  def tracking_project_source
+    nil
+  end
 
   def check_license_credentials_inventory_available!
     render_404 unless credentials_inventory_feature_available?
@@ -47,6 +56,11 @@ class Admin::CredentialsController < Admin::ApplicationController
 
   override :gpg_keys_available?
   def gpg_keys_available?
+    true
+  end
+
+  override :resource_access_tokens_available?
+  def resource_access_tokens_available?
     true
   end
 

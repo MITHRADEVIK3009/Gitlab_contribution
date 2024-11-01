@@ -5,12 +5,12 @@ module Mutations
     module OncallRotation
       class Base < BaseMutation
         MAXIMUM_PARTICIPANTS = 100
-        TIME_FORMAT = /^(0\d|1\d|2[0-3]):[0-5]\d$/.freeze
+        TIME_FORMAT = /^(0\d|1\d|2[0-3]):[0-5]\d$/
 
         field :oncall_rotation,
-              ::Types::IncidentManagement::OncallRotationType,
-              null: true,
-              description: 'The on-call rotation.'
+          ::Types::IncidentManagement::OncallRotationType,
+          null: true,
+          description: 'On-call rotation.'
 
         authorize :admin_incident_management_oncall_schedule
 
@@ -72,7 +72,7 @@ module Mutations
 
           raise_too_many_users_error if user_array.size > MAXIMUM_PARTICIPANTS
 
-          usernames = user_array.map {|h| h[:username] }
+          usernames = user_array.map { |h| h[:username] }
           raise_duplicate_users_error if usernames.size != usernames.uniq.size
 
           matched_users = UsersFinder.new(current_user, username: usernames).execute.index_by(&:username)
@@ -82,7 +82,7 @@ module Mutations
         end
 
         def active_period_times(args)
-          active_period_args = args.dig(:active_period)
+          active_period_args = args[:active_period]
 
           return [nil, nil] if active_period_args.blank?
 

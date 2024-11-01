@@ -1,3 +1,51 @@
+.issue-token-link {
+  &[href] {
+    color: $blue-600;
+  }
+
+  &:hover,
+  &:focus {
+    outline: none;
+    text-decoration: none;
+  }
+}
+
+.issue-token-reference {
+  margin-right: 1px;
+  background-color: $gray-10;
+  transition: background $general-hover-transition-duration $general-hover-transition-curve, color $general-hover-transition-duration $general-hover-transition-curve;
+
+  .issue-token:hover &,
+  .issue-token-link:focus > & {
+    background-color: $gray-50;
+    color: $blue-800;
+    text-decoration: none;
+  }
+}
+
+.issue-token-title {
+  background-color: $gray-50;
+  transition: background $general-hover-transition-duration $general-hover-transition-curve;
+
+  .issue-token:hover &,
+  .issue-token-link:focus > & {
+    background-color: $gray-100;
+  }
+}
+
+.issue-token-remove-button {
+  background-color: $gray-50;
+  transition: background $general-hover-transition-duration $general-hover-transition-curve;
+
+  &:hover,
+  &:focus,
+  .issue-token:hover &,
+  .issue-token-link:focus + & {
+    background-color: $gray-100;
+    outline: none;
+  }
+}
+
 .issue-realtime-pre-pulse {
   opacity: 0;
 }
@@ -7,36 +55,8 @@
   opacity: 1;
 }
 
-.check-all-holder {
-  line-height: 36px;
-  float: left;
-  margin-right: 15px;
-}
-
-form.edit-issue {
-  margin: 0;
-}
-
-ul.related-merge-requests > li {
-  display: flex;
-  align-items: center;
-
-  .merge-request-id {
-    flex-shrink: 0;
-  }
-
-  .merge-request-info {
-    margin-left: 5px;
-  }
-
-  gl-emoji {
-    font-size: 1em;
-  }
-}
-
-.related-branches-title {
-  font-size: 16px;
-  font-weight: $gl-font-weight-bold;
+ul.related-merge-requests > li gl-emoji {
+  font-size: 1em;
 }
 
 .merge-request-status {
@@ -55,26 +75,9 @@ ul.related-merge-requests > li {
 
 .merge-request,
 .issue {
-  &.today {
-    background: $issues-today-bg;
-    border-color: $issues-today-border;
-  }
-
   &.closed,
   &.merged {
-    background: $gray-light;
-    border-color: $border-color;
-  }
-}
-
-.related-merge-requests {
-  .ci-status-link {
-    display: block;
-    margin-right: 5px;
-  }
-
-  svg {
-    display: block;
+    background: $gray-10;
   }
 }
 
@@ -86,49 +89,22 @@ ul.related-merge-requests > li {
   }
 }
 
-.issue-form {
-  .select2-container {
-    width: 250px !important;
-  }
-}
-
-.issues-footer {
-  padding-top: $gl-padding;
-  padding-bottom: 37px;
-}
-
-.issues-nav-controls,
-.new-branch-col {
-  font-size: 0;
-}
-
-.issues-nav-controls {
-  .btn-group:empty {
-    display: none;
-  }
-}
-
-.email-modal-input-group {
-  margin-bottom: 10px;
-
-  .form-control {
-    background-color: $white;
-  }
-
-  .btn {
-    background-color: $gray-light;
-    border: 1px solid $border-gray-normal;
-  }
-}
-
 .recaptcha {
   margin-bottom: 30px;
 }
 
 .new-branch-col {
   .discussion-filter-container {
-    &:not(:only-child) {
-      margin-right: $gl-padding-8;
+    &:not(:last-child) {
+      margin-right: $gl-spacing-scale-3;
+    }
+  }
+
+  @include media-breakpoint-down(xs) {
+    width: 100%;
+
+    > div:not(:last-child) {
+      margin-bottom: $gl-spacing-scale-3;
     }
   }
 }
@@ -150,6 +126,16 @@ ul.related-merge-requests > li {
 
   .btn-group:not(.hidden) {
     display: flex;
+
+    @include media-breakpoint-down(xs) {
+      .btn.btn-confirm {
+        justify-content: flex-start;
+
+        &.dropdown-toggle {
+          flex-grow: 0;
+        }
+      }
+    }
   }
 
   .js-create-merge-request {
@@ -167,14 +153,14 @@ ul.related-merge-requests > li {
     // override dropdown item styles
     .btn.btn-confirm {
       @include btn-default;
-      @include btn-blue;
+      @include btn-color($blue-500, $blue-600, $blue-600, $blue-700, $blue-700, $blue-800, $white-contrast);
 
       border-width: 1px;
       line-height: $line-height-base;
       width: auto;
 
       &.disabled {
-        background-color: $gray-light;
+        background-color: $gray-10;
         border-color: $gray-100;
         color: $gl-text-color-disabled;
       }
@@ -206,8 +192,8 @@ ul.related-merge-requests > li {
     display: flex;
 
     .new-branch-col {
-      padding-top: 0;
-      align-self: center;
+      padding-bottom: 0;
+      align-self: flex-end;
     }
   }
 
@@ -232,79 +218,73 @@ ul.related-merge-requests > li {
       outline: none;
 
       &::after {
-        content: image-url('icon_anchor.svg');
+        @include gl-dark-invert-keep-hue;
+        content: url('icon_anchor.svg');
         visibility: hidden;
       }
     }
 
     &:hover > a.anchor::after {
+      position: relative;
+      top: -3px;
       visibility: visible;
     }
   }
 }
 
 .issue-sticky-header {
-  @include gl-left-0;
-  @include gl-w-full;
-  top: $header-height;
+  left: var(--application-bar-left);
+  right: var(--application-bar-right);
+  width: auto;
+  top: $calc-application-header-height;
+}
 
-  // collapsed right sidebar
-  @include media-breakpoint-up(sm) {
-    width: calc(100% - #{$gutter-collapsed-width});
-  }
-
+.limit-container-width {
   .issue-sticky-header-text {
     max-width: $limited-layout-width;
   }
 }
 
-.with-performance-bar .issue-sticky-header {
-  top: $header-height + $performance-bar-height;
-}
+.issue-sticky-header-text {
+  padding: 0 $container-margin;
 
-@include media-breakpoint-up(md) {
-  // collapsed left sidebar + collapsed right sidebar
-  .issue-sticky-header {
-    left: $contextual-sidebar-collapsed-width;
-    width: calc(100% - #{$contextual-sidebar-collapsed-width} - #{$gutter-collapsed-width});
-  }
-
-  // collapsed left sidebar + expanded right sidebar
-  .right-sidebar-expanded .issue-sticky-header {
-    width: calc(100% - #{$contextual-sidebar-collapsed-width} - #{$gutter-width});
+  @include media-breakpoint-up(xl) {
+    padding: 0 $container-margin-xl;
   }
 }
 
-@include media-breakpoint-up(xl) {
-  // expanded left sidebar + collapsed right sidebar
-  .issue-sticky-header {
-    left: $contextual-sidebar-width;
-    width: calc(100% - #{$contextual-sidebar-width} - #{$gutter-collapsed-width});
-  }
-
-  // collapsed left sidebar + collapsed right sidebar
-  .page-with-icon-sidebar .issue-sticky-header {
-    left: $contextual-sidebar-collapsed-width;
-    width: calc(100% - #{$contextual-sidebar-collapsed-width} - #{$gutter-collapsed-width});
-  }
-
-  // expanded left sidebar + expanded right sidebar
-  .right-sidebar-expanded .issue-sticky-header {
-    width: calc(100% - #{$contextual-sidebar-width} - #{$gutter-width});
-  }
-
-  // collapsed left sidebar + expanded right sidebar
-  .right-sidebar-expanded.page-with-icon-sidebar .issue-sticky-header {
-    width: calc(100% - #{$contextual-sidebar-collapsed-width} - #{$gutter-width});
-  }
-}
-
+// These are composite classes for use with Vue Transition
+// https://vuejs.org/guide/built-ins/transition
 .issuable-header-slide-enter-active,
 .issuable-header-slide-leave-active {
-  @include gl-transition-slow;
+  @apply gl-transition-all;
 }
 
 .issuable-header-slide-enter,
 .issuable-header-slide-leave-to {
   transform: translateY(-100%);
+}
+
+.issuable-sticky-header-visible {
+  --issuable-sticky-header-height: 40px;
+}
+
+.md-header-preview {
+  z-index: 1;
+  position: sticky;
+  top: calc(#{$calc-application-header-height} + var(--issuable-sticky-header-height, 0px));
+}
+
+.detail-page-description .md-header {
+  top: $calc-application-header-height;
+}
+
+// stylelint-disable-next-line gitlab/no-gl-class
+.gl-drawer .md-header {
+  top: 0;
+}
+
+// stylelint-disable-next-line gitlab/no-gl-class
+.gl-modal .md-header {
+  top: -$gl-padding-8;
 }

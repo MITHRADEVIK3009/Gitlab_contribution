@@ -2,7 +2,8 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Project fork' do
+RSpec.describe 'Project fork', feature_category: :source_code_management do
+  include ListboxHelpers
   include ProjectForksHelper
 
   let(:user) { create(:user) }
@@ -13,22 +14,79 @@ RSpec.describe 'Project fork' do
   end
 
   shared_examples 'fork button on project page' do
-    it 'allows user to fork project from the project page' do
-      visit project_path(project)
-
-      expect(page).not_to have_css('a.disabled', text: 'Fork')
-    end
-
-    context 'user has exceeded personal project limit' do
+    context 'when the user has access to only one namespace and has already forked the project', :js do
       before do
-        user.update!(projects_limit: 0)
+        fork_project(project, user, repository: true, namespace: user.namespace)
       end
 
-      it 'disables fork button on project page' do
+      it 'allows user to go to their fork' do
         visit project_path(project)
 
-        expect(page).to have_css('a.disabled', text: 'Fork')
+        path = namespace_project_path(user, user.fork_of(project))
+
+        fork_button = find_link 'Fork'
+        expect(fork_button['href']).to include(path)
+        expect(fork_button['class']).not_to include('disabled')
       end
+    end
+
+    shared_examples 'fork button creates new fork' do
+      it 'allows user to fork the project from the project page' do
+        visit project_path(project)
+
+        path = new_project_fork_path(project)
+
+        fork_button = find_link 'Fork'
+        expect(fork_button['href']).to include(path)
+        expect(fork_button['class']).not_to include('disabled')
+      end
+
+      context 'when the user cannot fork the project' do
+        let(:project) do
+          # Disabling the repository makes sure that the user cannot fork the project
+          create(:project, :public, :repository, :repository_disabled, description: 'some description')
+        end
+
+        it 'disables fork button on project page' do
+          visit project_path(project)
+
+          path = new_project_fork_path(project)
+
+          fork_button = find_link 'Fork'
+          expect(fork_button['href']).to include(path)
+          expect(fork_button['class']).to include('disabled')
+        end
+      end
+
+      context 'user has exceeded personal project limit' do
+        before do
+          user.update!(projects_limit: 0)
+        end
+
+        it 'disables fork button on project page' do
+          visit project_path(project)
+
+          path = new_project_fork_path(project)
+
+          fork_button = find_link 'Fork'
+          expect(fork_button['href']).to include(path)
+          expect(fork_button['class']).to include('disabled')
+        end
+      end
+    end
+
+    context 'when the user has not already forked the project', :js do
+      it_behaves_like 'fork button creates new fork'
+    end
+
+    context 'when the user has access to more than one namespace', :js do
+      let(:group) { create(:group) }
+
+      before do
+        group.add_developer(user)
+      end
+
+      it_behaves_like 'fork button creates new fork'
     end
   end
 
@@ -38,20 +96,19 @@ RSpec.describe 'Project fork' do
         :forking_access_level, forking_access_level)
     end
 
-    context 'forking is enabled' do
+    context 'forking is enabled', :js do
       let(:forking_access_level) { ProjectFeature::ENABLED }
 
       it 'enables fork button' do
         visit project_path(project)
 
-        expect(page).to have_css('a', text: 'Fork')
-        expect(page).not_to have_css('a.disabled', text: 'Select')
+        fork_button = find_link 'Fork'
+        expect(fork_button['class']).not_to include('disabled')
       end
 
       it 'renders new project fork page' do
         visit new_project_fork_path(project)
 
-        expect(page.status_code).to eq(200)
         expect(page).to have_text(fork_page_text)
       end
     end
@@ -59,10 +116,13 @@ RSpec.describe 'Project fork' do
     context 'forking is disabled' do
       let(:forking_access_level) { ProjectFeature::DISABLED }
 
-      it 'does not render fork button' do
+      it 'render a disabled fork button', :js do
         visit project_path(project)
 
-        expect(page).not_to have_css('a', text: 'Fork')
+        fork_button = find_link 'Fork'
+
+        expect(fork_button['class']).to include('disabled')
+        expect(page).to have_selector('[data-testid="forks-count"]')
       end
 
       it 'does not render new project fork page' do
@@ -80,10 +140,13 @@ RSpec.describe 'Project fork' do
       end
 
       context 'user is not a team member' do
-        it 'does not render fork button' do
+        it 'render a disabled fork button', :js do
           visit project_path(project)
 
-          expect(page).not_to have_css('a', text: 'Fork')
+          fork_button = find_link 'Fork'
+
+          expect(fork_button['class']).to include('disabled')
+          expect(page).to have_selector('[data-testid="forks-count"]')
         end
 
         it 'does not render new project fork page' do
@@ -93,7 +156,7 @@ RSpec.describe 'Project fork' do
         end
       end
 
-      context 'user is a team member' do
+      context 'user is a team member', :js do
         before do
           project.add_developer(user)
         end
@@ -101,14 +164,15 @@ RSpec.describe 'Project fork' do
         it 'enables fork button' do
           visit project_path(project)
 
-          expect(page).to have_css('a', text: 'Fork')
-          expect(page).not_to have_css('a.disabled', text: 'Fork')
+          fork_button = find_link 'Fork'
+
+          expect(fork_button['class']).not_to include('disabled')
+          expect(page).to have_selector('[data-testid="forks-count"]')
         end
 
         it 'renders new project fork page' do
           visit new_project_fork_path(project)
 
-          expect(page.status_code).to eq(200)
           expect(page).to have_text(fork_page_text)
         end
       end
@@ -120,10 +184,13 @@ RSpec.describe 'Project fork' do
 
   context 'fork form', :js do
     let(:group) { create(:group) }
-    let(:user) { create(:group_member, :maintainer, user: create(:user), group: group ).user }
+    let(:group2) { create(:group) }
+    let(:user) { create(:group_member, :maintainer, user: create(:user), group: group).user }
 
-    def submit_form
-      select(group.name)
+    def submit_form(group_obj = group)
+      click_button(s_('ForkProject|Select a namespace'))
+      send_keys group_obj.name
+      select_listbox_item(group_obj.name)
       click_button 'Fork project'
     end
 
@@ -132,6 +199,13 @@ RSpec.describe 'Project fork' do
       submit_form
 
       expect(page).to have_content 'Forked from'
+    end
+
+    it 'redirects to the source project when cancel is clicked' do
+      visit new_project_fork_path(project)
+      click_on 'Cancel'
+
+      expect(page).to have_current_path(project_path(project))
     end
 
     it 'shows the new forked project on the forks page' do
@@ -160,200 +234,36 @@ RSpec.describe 'Project fork' do
         expect(page).to have_content("#{group.name} / #{fork_name}")
       end
     end
-  end
 
-  context 'with fork_project_form feature flag disabled' do
-    before do
-      stub_feature_flags(fork_project_form: false)
-      sign_in(user)
-    end
-
-    it_behaves_like 'fork button on project page'
-
-    context 'user has exceeded personal project limit' do
+    context 'when user is a maintainer in multiple groups' do
       before do
-        user.update!(projects_limit: 0)
+        create(:group_member, :maintainer, user: user, group: group2)
       end
 
-      context 'with a group to fork to' do
-        let!(:group) { create(:group).tap { |group| group.add_owner(user) } }
+      it "increments the fork counter on the source project's page", :sidekiq_might_not_need_inline do
+        create_forks
 
-        it 'allows user to fork only to the group on fork page', :js do
-          visit new_project_fork_path(project)
-
-          to_personal_namespace = find('[data-qa-selector=fork_namespace_button].disabled')
-          to_group = find(".fork-groups button[data-qa-name=#{group.name}]")
-
-          expect(to_personal_namespace).not_to be_nil
-          expect(to_group).not_to be_disabled
-        end
-      end
-    end
-
-    it_behaves_like 'create fork page', ' Select a namespace to fork the project '
-
-    it 'forks the project', :sidekiq_might_not_need_inline do
-      visit project_path(project)
-
-      click_link 'Fork'
-
-      page.within '.fork-thumbnail-container' do
-        click_link 'Select'
-      end
-
-      expect(page).to have_content 'Forked from'
-
-      visit project_path(project)
-
-      expect(page).to have_content(/new merge request/i)
-
-      page.within '.nav-sidebar' do
-        first(:link, 'Merge requests').click
-      end
-
-      expect(page).to have_content(/new merge request/i)
-
-      page.within '#content-body' do
-        click_link('New merge request')
-      end
-
-      expect(current_path).to have_content(/#{user.namespace.path}/i)
-    end
-
-    it 'shows avatars when Gravatar is disabled' do
-      stub_application_setting(gravatar_enabled: false)
-
-      visit project_path(project)
-
-      click_link 'Fork'
-
-      page.within('.fork-thumbnail-container') do
-        expect(page).to have_css('span.identicon')
-      end
-    end
-
-    it 'shows the forked project on the list' do
-      visit project_path(project)
-
-      click_link 'Fork'
-
-      page.within '.fork-thumbnail-container' do
-        click_link 'Select'
-      end
-
-      visit project_forks_path(project)
-
-      forked_project = user.fork_of(project.reload)
-
-      page.within('.js-projects-list-holder') do
-        expect(page).to have_content("#{forked_project.namespace.human_name} / #{forked_project.name}")
-      end
-
-      forked_project.update!(path: 'test-crappy-path')
-
-      visit project_forks_path(project)
-
-      page.within('.js-projects-list-holder') do
-        expect(page).to have_content("#{forked_project.namespace.human_name} / #{forked_project.name}")
-      end
-    end
-
-    context 'when the project is private' do
-      let(:project) { create(:project, :repository) }
-      let(:another_user) { create(:user, name: 'Mike') }
-
-      before do
-        project.add_reporter(user)
-        project.add_reporter(another_user)
-      end
-
-      it 'renders private forks of the project' do
         visit project_path(project)
 
-        another_project_fork = Projects::ForkService.new(project, another_user).execute
-
-        click_link 'Fork'
-
-        page.within '.fork-thumbnail-container' do
-          click_link 'Select'
-        end
-
-        visit project_forks_path(project)
-
-        page.within('.js-projects-list-holder') do
-          user_project_fork = user.fork_of(project.reload)
-          expect(page).to have_content("#{user_project_fork.namespace.human_name} / #{user_project_fork.name}")
-        end
-
-        expect(page).not_to have_content("#{another_project_fork.namespace.human_name} / #{another_project_fork.name}")
-      end
-    end
-
-    context 'when the user already forked the project' do
-      before do
-        create(:project, :repository, name: project.name, namespace: user.namespace)
-      end
-
-      it 'renders error' do
-        visit project_path(project)
-
-        click_link 'Fork'
-
-        page.within '.fork-thumbnail-container' do
-          click_link 'Select'
-        end
-
-        expect(page).to have_content "Name has already been taken"
-      end
-    end
-
-    context 'maintainer in group' do
-      let(:group) { create(:group) }
-
-      before do
-        group.add_maintainer(user)
-      end
-
-      it 'allows user to fork project to group or to user namespace', :js do
-        visit project_path(project)
-        wait_for_requests
-
-        expect(page).not_to have_css('a.disabled', text: 'Fork')
-
-        click_link 'Fork'
-
-        expect(page).to have_css('.fork-thumbnail')
-        expect(page).to have_css('.group-row')
-        expect(page).not_to have_css('.fork-thumbnail.disabled')
-      end
-
-      it 'allows user to fork project to group and not user when exceeded project limit', :js do
-        user.projects_limit = 0
-        user.save!
-
-        visit project_path(project)
-        wait_for_requests
-
-        expect(page).not_to have_css('a.disabled', text: 'Fork')
-
-        click_link 'Fork'
-
-        expect(page).to have_css('.fork-thumbnail.disabled')
-        expect(page).to have_css('.group-row')
-      end
-
-      it 'links to the fork if the project was already forked within that namespace', :sidekiq_might_not_need_inline, :js do
-        forked_project = fork_project(project, user, namespace: group, repository: true)
-
-        visit new_project_fork_path(project)
-        wait_for_requests
-
-        expect(page).to have_css('.group-row a.btn', text: 'Go to fork')
-
-        click_link 'Go to fork'
-
-        expect(current_path).to eq(project_path(forked_project))
+        forks_count_button = find_by_testid('forks-count')
+        expect(forks_count_button).to have_content("2")
       end
     end
   end
+end
+
+private
+
+def create_fork(group_obj = group)
+  visit project_path(project)
+
+  click_link 'Fork'
+
+  submit_form(group_obj)
+  wait_for_requests
+end
+
+def create_forks
+  create_fork
+  create_fork(group2)
 end

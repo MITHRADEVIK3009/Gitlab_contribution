@@ -1,22 +1,34 @@
 # frozen_string_literal: true
 
-require 'logger'
-require 'forwardable'
-
 module QA
   module Runtime
-    module Logger
-      extend SingleForwardable
-
-      def_delegators :logger, :debug, :info, :warn, :error, :fatal, :unknown
-
-      singleton_class.module_eval do
-        attr_writer :logger
-
+    class Logger
+      class << self
+        # Global logger instance
+        #
+        # @return [ActiveSupport::Logger]
         def logger
-          @logger ||= ::Logger.new(Runtime::Env.log_destination).tap do |logger|
-            logger.level = Runtime::Env.debug? ? ::Logger::DEBUG : ::Logger::ERROR
+          @logger ||= Gitlab::QA::TestLogger.logger(
+            level: Gitlab::QA::Runtime::Env.log_level,
+            source: logger_source,
+            path: log_path
+          )
+        end
+
+        delegate :debug, :info, :warn, :error, :fatal, :unknown, to: :logger
+
+        private
+
+        def logger_source
+          if ENV['TEST_ENV_NUMBER']
+            "QA Tests ENV-#{ENV['TEST_ENV_NUMBER']}"
+          else
+            "QA Tests"
           end
+        end
+
+        def log_path
+          File.expand_path('../../tmp', __dir__)
         end
       end
     end

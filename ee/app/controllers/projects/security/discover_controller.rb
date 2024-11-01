@@ -5,7 +5,8 @@ module Projects
     class DiscoverController < Projects::ApplicationController
       include SecurityAndCompliancePermissions
 
-      feature_category :navigation
+      feature_category :activation
+      urgency :low
 
       def show
         render_404 unless helpers.show_discover_project_security?(@project)

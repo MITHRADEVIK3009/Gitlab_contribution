@@ -1,13 +1,10 @@
 ---
-data_category: Optional
+data_category: optional
 key_path: counts.projects_inheriting_prometheus_active
 description: Count of active projects inheriting integrations for Prometheus
-product_section: ops
-product_stage:
-product_group: group::monitor
-product_category: metrics
+product_group: platform_insights
 value_type: number
-status: data_available
+status: active
 time_frame: all
 data_source: database
 distribution:
@@ -17,3 +14,6 @@ tier:
 - free
 - premium
 - ultimate
+performance_indicator_type: []
+milestone: "<13.9"
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/54332

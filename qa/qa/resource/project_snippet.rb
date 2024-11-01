@@ -12,7 +12,7 @@ module QA
       def fabricate!
         project.visit!
 
-        Page::Project::Menu.perform { |sidebar| sidebar.click_snippets }
+        Page::Project::Menu.perform(&:go_to_snippets)
 
         Page::Project::Snippet::New.perform do |new_snippet|
           new_snippet.click_create_first_snippet
@@ -30,6 +30,8 @@ module QA
 
           new_snippet.click_create_snippet_button
         end
+
+        @id = Page::Project::Snippet::Show.perform(&:snippet_id)
       end
 
       def api_get_path

@@ -3,48 +3,50 @@
 module Mutations
   module Iterations
     class Update < BaseMutation
+      graphql_name 'UpdateIteration'
+
+      ITERATION_DEPRECATION_MESSAGE = 'Manual iteration updates are deprecated, only `description` updates will be allowed in the future'
+
       include Mutations::ResolvesGroup
       include ResolvesProject
-
-      graphql_name 'UpdateIteration'
 
       authorize :admin_iteration
 
       field :iteration,
-            Types::IterationType,
-            null: true,
-            description: 'Updated iteration.'
+        Types::IterationType,
+        null: true,
+        description: 'Updated iteration.'
 
-      argument :group_path, GraphQL::ID_TYPE,
-               required: true,
-               description: 'Group of the iteration.'
+      argument :group_path, GraphQL::Types::ID,
+        required: true,
+        description: 'Group of the iteration.'
 
       # rubocop:disable Graphql/IDType
       argument :id,
-               GraphQL::ID_TYPE,
-               required: true,
-               description: 'Global ID of the iteration.'
+        GraphQL::Types::ID,
+        required: true,
+        description: 'Global ID of the iteration.'
       # rubocop:enable Graphql/IDType
 
       argument :title,
-               GraphQL::STRING_TYPE,
-               required: false,
-               description: 'Title of the iteration.'
+        GraphQL::Types::String,
+        required: false,
+        description: 'Title of the iteration.'
 
       argument :description,
-               GraphQL::STRING_TYPE,
-               required: false,
-               description: 'Description of the iteration.'
+        GraphQL::Types::String,
+        required: false,
+        description: 'Description of the iteration.'
 
       argument :start_date,
-               GraphQL::STRING_TYPE,
-               required: false,
-               description: 'Start date of the iteration.'
+        GraphQL::Types::String,
+        required: false,
+        description: 'Start date of the iteration.'
 
       argument :due_date,
-               GraphQL::STRING_TYPE,
-               required: false,
-               description: 'End date of the iteration.'
+        GraphQL::Types::String,
+        required: false,
+        description: 'End date of the iteration.'
 
       def resolve(args)
         validate_arguments!(args)
@@ -53,18 +55,31 @@ module Mutations
         parent = resolve_group(full_path: args[:group_path]).try(:sync)
         iteration = authorized_find!(parent: parent, id: args[:id])
 
+        validate_allowed_attributes_if_automatic!(iteration, args)
+
         response = ::Iterations::UpdateService.new(parent, current_user, args).execute(iteration)
 
         response_object = response.success? ? response.payload[:iteration] : nil
         response_errors = response.error? ? (response.payload[:errors] || response.message) : []
 
         {
-            iteration: response_object,
-            errors: response_errors
+          iteration: response_object,
+          errors: response_errors
         }
       end
 
       private
+
+      # Raising an error only if automatic as that would mean the cadence was created with the
+      # iteration_cadences feature flag enabled
+      def validate_allowed_attributes_if_automatic!(iteration, args)
+        return unless iteration.iterations_cadence.automatic?
+
+        deprecated_arguments = [:title, :start_date, :due_date]
+        return if (deprecated_arguments & args.keys).empty?
+
+        raise Gitlab::Graphql::Errors::ArgumentError, ITERATION_DEPRECATION_MESSAGE
+      end
 
       def find_object(parent:, id:)
         params = { parent: parent, id: id }

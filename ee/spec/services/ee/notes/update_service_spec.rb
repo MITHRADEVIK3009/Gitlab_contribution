@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Notes::UpdateService do
+RSpec.describe Notes::UpdateService, feature_category: :team_planning do
   let_it_be(:project) { create(:project) }
   let_it_be(:user) { create(:user) }
 
@@ -29,7 +29,7 @@ RSpec.describe Notes::UpdateService do
         include_examples 'trigger status page publish'
 
         context 'without recognized emoji' do
-          let(:emoji_name) { 'thumbsup' }
+          let(:emoji_name) { AwardEmoji::THUMBS_UP }
 
           include_examples 'no trigger status page publish'
         end
@@ -56,7 +56,7 @@ RSpec.describe Notes::UpdateService do
     subject(:service) { described_class.new(nil, user, opts) }
 
     it 'tracks epic note creation' do
-      expect(::Gitlab::UsageDataCounters::EpicActivityUniqueCounter).to receive(:track_epic_note_updated_action).with(author: user)
+      expect(::Gitlab::UsageDataCounters::EpicActivityUniqueCounter).to receive(:track_epic_note_updated_action).with(author: user, namespace: epic.group)
 
       described_class.new(nil, user, opts).execute(note)
     end

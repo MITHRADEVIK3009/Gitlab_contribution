@@ -1,17 +1,20 @@
 ---
-data_category: Operational
+data_category: operational
 key_path: gitaly.servers
 description: Total Gitalty Servers
-product_section: growth
-product_stage: growth
-product_group: group::product intelligence
-product_category: collection
+product_group: gitaly_cluster
 value_type: number
-status: data_available
+status: active
 time_frame: all
-data_source:
+data_source: system
 distribution:
 - ce
+- ee
 tier:
 - free
-skip_validation: true
+- premium
+- ultimate
+performance_indicator_type:
+- customer_health_score
+milestone: "<13.9"
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/51974

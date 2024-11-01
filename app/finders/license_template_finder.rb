@@ -13,6 +13,8 @@
 class LicenseTemplateFinder
   include Gitlab::Utils::StrongMemoize
 
+  EXCLUDED_LICENSES = %w[wtfpl].freeze
+
   attr_reader :project, :params
 
   def initialize(project, params = {})
@@ -34,9 +36,17 @@ class LicenseTemplateFinder
 
   private
 
+  def available_licenses
+    Licensee::License.all(
+      hidden: true,
+      pseudo: false,
+      featured: popular_only?
+    ).reject { |license| EXCLUDED_LICENSES.include? license.key }
+  end
+
   def vendored_licenses
     strong_memoize(:vendored_licenses) do
-      Licensee::License.all(featured: popular_only?).map do |license|
+      available_licenses.map do |license|
         LicenseTemplate.new(
           key: license.key,
           name: license.name,

@@ -2,12 +2,12 @@
 
 require 'spec_helper'
 
-RSpec.describe Iterations::Cadences::UpdateService do
+RSpec.describe Iterations::Cadences::UpdateService, feature_category: :team_planning do
   subject(:results) { described_class.new(iteration_cadence, user, params).execute }
 
   let_it_be(:group, refind: true) { create(:group) }
   let_it_be(:user) { create(:user) }
-  let_it_be(:iteration_cadence, refind: true) { create(:iterations_cadence, group: group, start_date: Date.today, duration_in_weeks: 1, iterations_in_advance: 2) }
+  let_it_be(:iteration_cadence, refind: true) { create(:iterations_cadence, group: group, start_date: 7.days.from_now, duration_in_weeks: 1, iterations_in_advance: 2) }
 
   let(:params) do
     {
@@ -92,25 +92,6 @@ RSpec.describe Iterations::Cadences::UpdateService do
     context 'when iterations feature disabled' do
       before do
         stub_licensed_features(iterations: false)
-      end
-
-      context 'when user is authorized' do
-        before do
-          group.add_developer(user)
-        end
-
-        it_behaves_like 'cadence update fails with message', message: 'Operation not allowed'
-      end
-
-      context 'when user is not authorized' do
-        it_behaves_like 'cadence update fails with message', message: 'Operation not allowed'
-      end
-    end
-
-    context 'when iteration cadences feature flag disabled' do
-      before do
-        stub_licensed_features(iterations: true)
-        stub_feature_flags(iteration_cadences: false)
       end
 
       context 'when user is authorized' do

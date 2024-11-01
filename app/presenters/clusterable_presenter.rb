@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 class ClusterablePresenter < Gitlab::View::Presenter::Delegated
-  presents :clusterable
+  presents ::Project, ::Group, ::Clusters::Instance, as: :clusterable
 
   def self.fabricate(clusterable, **attributes)
     presenter_class = "#{clusterable.class.name}ClusterablePresenter".constantize
@@ -16,6 +16,10 @@ class ClusterablePresenter < Gitlab::View::Presenter::Delegated
     can?(current_user, :add_cluster, clusterable)
   end
 
+  def can_admin_cluster?
+    can?(current_user, :admin_cluster, clusterable)
+  end
+
   def can_create_cluster?
     can?(current_user, :create_cluster, clusterable)
   end
@@ -24,35 +28,19 @@ class ClusterablePresenter < Gitlab::View::Presenter::Delegated
     polymorphic_path([clusterable, :clusters], options)
   end
 
-  def new_path(options = {})
-    new_polymorphic_path([clusterable, :cluster], options)
+  def connect_path
+    polymorphic_path([clusterable, :clusters], action: :connect)
   end
 
-  def authorize_aws_role_path
-    polymorphic_path([clusterable, :clusters], action: :authorize_aws_role)
+  def new_cluster_docs_path
+    polymorphic_path([clusterable, :clusters], action: :new_cluster_docs)
   end
 
   def create_user_clusters_path
     polymorphic_path([clusterable, :clusters], action: :create_user)
   end
 
-  def create_gcp_clusters_path
-    polymorphic_path([clusterable, :clusters], action: :create_gcp)
-  end
-
-  def create_aws_clusters_path
-    polymorphic_path([clusterable, :clusters], action: :create_aws)
-  end
-
   def cluster_status_cluster_path(cluster, params = {})
-    raise NotImplementedError
-  end
-
-  def install_applications_cluster_path(cluster, application)
-    raise NotImplementedError
-  end
-
-  def update_applications_cluster_path(cluster, application)
     raise NotImplementedError
   end
 
@@ -61,10 +49,6 @@ class ClusterablePresenter < Gitlab::View::Presenter::Delegated
   end
 
   def cluster_path(cluster, params = {})
-    raise NotImplementedError
-  end
-
-  def metrics_dashboard_path(cluster)
     raise NotImplementedError
   end
 

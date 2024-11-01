@@ -5,99 +5,107 @@ module QA
     module Project
       module Import
         class Github < Page::Base
-          include Page::Component::Select2
-
           view 'app/views/import/github/new.html.haml' do
-            element :personal_access_token_field
-            element :authenticate_button
+            element 'personal-access-token-field'
+            element 'authenticate-button'
+          end
+
+          view 'app/assets/javascripts/import_entities/import_projects/components/advanced_settings.vue' do
+            element 'advanced-settings-checkbox'
           end
 
           view 'app/assets/javascripts/import_entities/import_projects/components/provider_repo_table_row.vue' do
-            element :project_import_row
-            element :project_path_field
-            element :import_button
-            element :project_path_content
-            element :go_to_project_button
+            element 'project-import-row'
+            element 'project-path-field'
+            element 'import-button'
+            element 'go-to-project-link'
+            element 'import-status-indicator'
           end
 
-          view "app/assets/javascripts/import_entities/components/group_dropdown.vue" do
-            element :target_namespace_selector_dropdown
+          view "app/assets/javascripts/import_entities/components/import_target_dropdown.vue" do
+            element 'target-namespace-dropdown'
           end
 
+          # Add personal access token
+          #
+          # @param [String] personal_access_token
+          # @return [void]
           def add_personal_access_token(personal_access_token)
             # If for some reasons this process is retried, user cannot re-enter github token in the same group
             # In this case skip this step and proceed to import project row
-            return unless has_element?(:personal_access_token_field)
+            return unless has_element?('personal-access-token-field')
 
-            fill_element(:personal_access_token_field, personal_access_token)
-            click_element(:authenticate_button)
+            raise ArgumentError, "No personal access token was provided" if personal_access_token.empty?
+
+            fill_element('personal-access-token-field', personal_access_token)
+            click_element('authenticate-button')
             finished_loading?
           end
 
-          def import!(full_path, name)
-            return if already_imported(full_path)
+          # Import project
+          #
+          # @param [String] source_project_name
+          # @param [String] target_group_path
+          # @return [void]
+          def import!(gh_project_name, target_group_path, project_name)
+            within_element('project-import-row', source_project: gh_project_name) do
+              click_element('target-namespace-dropdown')
+              click_element("listbox-item-#{target_group_path}", wait: 10)
+              fill_element('project-path-field', project_name)
 
-            choose_test_namespace(full_path)
-            set_path(full_path, name)
-            import_project(full_path)
-
-            wait_for_success
-          end
-
-          # TODO: refactor to use 'go to project' button instead of generic main menu
-          def go_to_project(name)
-            Page::Main::Menu.perform(&:go_to_projects)
-            Page::Dashboard::Projects.perform do |dashboard|
-              dashboard.go_to_project(name)
+              retry_until do
+                click_element('import-button')
+                # Make sure import started before waiting for completion
+                has_no_element?('import-status-indicator', text: "Not started", wait: 1)
+              end
             end
           end
 
-          private
-
-          def within_repo_path(full_path, &block)
-            project_import_row = find_element(:project_import_row, text: full_path)
-
-            within(project_import_row, &block)
-          end
-
-          def choose_test_namespace(full_path)
-            within_repo_path(full_path) do
-              within_element(:target_namespace_selector_dropdown) { click_button(class: 'dropdown-toggle') }
-              click_element(:target_group_dropdown_item, group_name: Runtime::Namespace.path)
+          # Check Go to project button present
+          #
+          # @param [String] gh_project_name
+          # @return [Boolean]
+          def has_go_to_project_link?(gh_project_name)
+            within_element('project-import-row', source_project: gh_project_name) do
+              has_element?('go-to-project-link')
             end
           end
 
-          def set_path(full_path, name)
-            within_repo_path(full_path) do
-              fill_element(:project_path_field, name)
+          # Check if import page has a successfully imported project
+          #
+          # @param [String] source_project_name
+          # @param [Integer] wait
+          # @return [Boolean]
+          def has_imported_project?(
+            gh_project_name,
+            wait: QA::Support::WaitForRequests::DEFAULT_MAX_WAIT_TIME,
+            allow_partial_import: false
+          )
+            within_element('project-import-row', source_project: gh_project_name, skip_finished_loading_check: true) do
+              wait_until(
+                max_duration: wait,
+                sleep_interval: 5,
+                reload: false,
+                skip_finished_loading_check_on_refresh: true
+              ) do
+                status_selector = 'import-status-indicator'
+
+                next has_element?(status_selector, text: "Complete", wait: 1) unless allow_partial_import
+
+                ["Partially completed", "Complete"].any? do |status|
+                  has_element?(status_selector, text: status, wait: 1)
+                end
+              end
             end
           end
+          alias_method :wait_for_success, :has_imported_project?
 
-          def import_project(full_path)
-            within_repo_path(full_path) do
-              click_element(:import_button)
-            end
-          end
-
-          def wait_for_success
-            # TODO: set reload:false and remove skip_finished_loading_check_on_refresh when
-            # https://gitlab.com/gitlab-org/gitlab/-/issues/292861 is fixed
-            wait_until(
-              max_duration: 90,
-              sleep_interval: 5.0,
-              reload: true,
-              skip_finished_loading_check_on_refresh: true
-            ) do
-              # TODO: Refactor to explicitly wait for specific project import successful status
-              # This check can create false positive if main importing message appears with delay and check exits early
-              page.has_no_content?('Importing 1 repository', wait: 3)
-            end
-          end
-
-          def already_imported(full_path)
-            within_repo_path(full_path) do
-              has_element?(:project_path_content) && has_element?(:go_to_project_button)
-            end
+          # Select advanced github import option
+          #
+          # @param [Symbol] option_name
+          # @return [void]
+          def select_advanced_option(option_name)
+            check_element('advanced-settings-checkbox', true, option_name: option_name)
           end
         end
       end

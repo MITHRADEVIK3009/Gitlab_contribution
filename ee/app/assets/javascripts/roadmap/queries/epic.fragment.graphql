@@ -8,8 +8,11 @@ fragment BaseEpic on Epic {
   startDate
   dueDate
   hasChildren
+  hasChildrenWithinTimeframe
   hasParent
   confidential
+  blocked
+  blockedByCount
   descendantWeightSum {
     closedIssues
     openedIssues
@@ -17,11 +20,27 @@ fragment BaseEpic on Epic {
   descendantCounts {
     openedEpics
     closedEpics
+    closedIssues
+    openedIssues
   }
   group {
     id
     name
     fullName
     fullPath
+  }
+  labels {
+    nodes {
+      id
+      title
+      description
+      color
+      textColor
+    }
+  }
+  ancestors {
+    nodes {
+      id
+    }
   }
 }

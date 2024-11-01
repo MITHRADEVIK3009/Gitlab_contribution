@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Projects::Security::ScannedResourcesController, type: :request do
+RSpec.describe Projects::Security::ScannedResourcesController, type: :request, feature_category: :dynamic_application_security_testing do
   describe 'GET #index' do
     let_it_be(:user) { create(:user) }
     let_it_be(:project) { create(:project, :repository) }
@@ -21,7 +21,7 @@ RSpec.describe Projects::Security::ScannedResourcesController, type: :request do
       login_as(user)
     end
 
-    include_context '"Security & Compliance" permissions' do
+    include_context '"Security and compliance" permissions' do
       let(:valid_request) { request }
 
       before_request do

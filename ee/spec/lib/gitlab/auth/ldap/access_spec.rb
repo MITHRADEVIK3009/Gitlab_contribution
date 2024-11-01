@@ -2,10 +2,10 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Auth::Ldap::Access do
+RSpec.describe Gitlab::Auth::Ldap::Access, feature_category: :system_access do
   include LdapHelpers
 
-  let(:user) { create(:omniauth_user) }
+  let(:user) { create(:omniauth_user, :ldap) }
   let(:provider) { user.ldap_identity.provider }
 
   subject(:access) { described_class.new(user) }
@@ -13,15 +13,17 @@ RSpec.describe Gitlab::Auth::Ldap::Access do
   describe '#allowed?' do
     context 'LDAP user' do
       it 'finds a user by dn first' do
-        expect(Gitlab::Auth::Ldap::Person).to receive(:find_by_dn).and_return(:ldap_user)
+        allow(Gitlab::Auth::Ldap::Person).to receive(:disabled_via_active_directory?).and_return(false)
+        expect(Gitlab::Auth::Ldap::Person).to receive(:find_by_dn).and_return(user)
         expect(Gitlab::Auth::Ldap::Person).not_to receive(:find_by_email)
 
         access.allowed?
       end
 
       it 'finds a user by email if not found by dn' do
+        allow(Gitlab::Auth::Ldap::Person).to receive(:disabled_via_active_directory?).and_return(false)
         expect(Gitlab::Auth::Ldap::Person).to receive(:find_by_dn).and_return(nil)
-        expect(Gitlab::Auth::Ldap::Person).to receive(:find_by_email)
+        expect(Gitlab::Auth::Ldap::Person).to receive(:find_by_email).and_return(user)
 
         access.allowed?
       end
@@ -157,6 +159,21 @@ RSpec.describe Gitlab::Auth::Ldap::Access do
         it 'does not update the name if the user email is different' do
           expect { access.update_user }.not_to change(user, :name)
         end
+
+        context 'when the email is synced' do
+          before do
+            user.create_user_synced_attributes_metadata(email_synced: true, provider: 'ldapmain')
+          end
+
+          it 'updates the email if the user email is different' do
+            expect { access.update_user }.to change { user.reload.email }.to('new_email@example.com')
+          end
+
+          it 'does not update if the new email is in use' do
+            create(:user, email: 'new_email@example.com')
+            expect { access.update_user }.not_to change { user.reload.email }
+          end
+        end
       end
     end
 
@@ -165,54 +182,126 @@ RSpec.describe Gitlab::Auth::Ldap::Access do
         stub_ldap_person_find_by_dn(entry, provider)
       end
 
-      it 'does not update name if name attribute is not set' do
-        expect { access.update_user }.not_to change(user, :name)
-      end
-
-      it 'does not update the name if the user has the same name in GitLab and in LDAP' do
-        entry['cn'] = [user.name]
-
-        expect { access.update_user }.not_to change(user, :name)
-      end
-
-      context 'when cn is different' do
+      context 'when sync_name config is true' do
         before do
-          entry['cn'] = ['New Name']
+          allow(Gitlab.config.ldap).to receive(:enabled).and_return(true)
+          stub_ldap_config(sync_name: true)
         end
 
-        it 'does not update the name when in a read-only GitLab instance' do
-          allow(Gitlab::Database).to receive(:read_only?).and_return(true)
+        it 'does not update name if name attribute is not set' do
+          expect { access.update_user }.not_to change(user, :name)
+        end
+
+        it 'does not update the name if the user has the same name in GitLab and in LDAP' do
+          entry['cn'] = [user.name]
 
           expect { access.update_user }.not_to change(user, :name)
         end
 
-        it 'updates the name if the user name is different' do
-          expect { access.update_user }.to change(user, :name)
+        context 'when cn is different' do
+          before do
+            entry['cn'] = ['New Name']
+          end
+
+          it 'does not update the name when in a read-only GitLab instance' do
+            allow(Gitlab::Database).to receive(:read_only?).and_return(true)
+
+            expect { access.update_user }.not_to change(user, :name)
+          end
+
+          it 'updates the name if the user name is different' do
+            expect { access.update_user }.to change(user, :name)
+          end
+
+          it 'does not update the email if the user name is different' do
+            expect { access.update_user }.not_to change(user, :email)
+          end
+
+          it 'updates the name if the user name is different and user cannot change name manually in GitLab' do
+            stub_licensed_features(disable_name_update_for_users: true)
+            stub_application_setting(updating_name_disabled_for_users: true)
+
+            expect { access.update_user }.to change(user, :name)
+          end
         end
 
-        it 'does not update the email if the user name is different' do
-          expect { access.update_user }.not_to change(user, :email)
+        context 'when first and last name attributes passed' do
+          before do
+            entry['givenName'] = ['Jane']
+            entry['sn'] = ['Doe']
+          end
+
+          it 'does not update the name when in a read-only GitLab instance' do
+            allow(Gitlab::Database).to receive(:read_only?).and_return(true)
+
+            expect { access.update_user }.not_to change(user, :name)
+          end
+
+          it 'updates the name if the user name is different' do
+            expect { access.update_user }.to change(user, :name).to('Jane Doe')
+          end
+
+          it 'does not update the email if the user name is different' do
+            expect { access.update_user }.not_to change(user, :email)
+          end
         end
       end
 
-      context 'when first and last name attributes passed' do
+      context 'when sync_name config is false' do
         before do
-          entry['givenName'] = ['Jane']
-          entry['sn'] = ['Doe']
+          allow(Gitlab.config.ldap).to receive(:enabled).and_return(true)
+          stub_ldap_config(sync_name: false)
         end
 
-        it 'does not update the name when in a read-only GitLab instance' do
-          allow(Gitlab::Database).to receive(:read_only?).and_return(true)
+        it 'does not update name if name attribute is not set' do
+          expect { access.update_user }.not_to change(user, :name)
+        end
+
+        it 'does not update the name if the user has the same name in GitLab and in LDAP' do
+          entry['cn'] = [user.name]
 
           expect { access.update_user }.not_to change(user, :name)
         end
 
-        it 'updates the name if the user name is different' do
-          expect { access.update_user }.to change(user, :name).to('Jane Doe')
+        context 'when cn is different' do
+          before do
+            entry['cn'] = ['New Name']
+          end
+
+          it 'does not update the name when in a read-only GitLab instance' do
+            allow(Gitlab::Database).to receive(:read_only?).and_return(true)
+
+            expect { access.update_user }.not_to change(user, :name)
+          end
+
+          it 'does not update the name if the user name is different' do
+            expect { access.update_user }.not_to change(user, :name)
+          end
+
+          it 'does not update the email if the user name is different' do
+            expect { access.update_user }.not_to change(user, :email)
+          end
         end
 
-        it 'does not update the email if the user name is different' do
-          expect { access.update_user }.not_to change(user, :email)
+        context 'when first and last name attributes passed' do
+          before do
+            entry['givenName'] = ['Jane']
+            entry['sn'] = ['Doe']
+          end
+
+          it 'does not update the name when in a read-only GitLab instance' do
+            allow(Gitlab::Database).to receive(:read_only?).and_return(true)
+
+            expect { access.update_user }.not_to change(user, :name)
+          end
+
+          it 'does not update the name if the user name is different' do
+            expect { access.update_user }.not_to change(user, :name)
+          end
+
+          it 'does not update the email if the user name is different' do
+            expect { access.update_user }.not_to change(user, :email)
+          end
         end
       end
     end
@@ -251,8 +340,8 @@ RSpec.describe Gitlab::Auth::Ldap::Access do
 
         it "doesn't trigger a sync when there are no links for the provider" do
           _another_provider = create(:ldap_group_link,
-                                     cn: 'Group1',
-                                     provider: 'not-this-ldap')
+            cn: 'Group1',
+            provider: 'not-this-ldap')
 
           expect(LdapGroupSyncWorker).not_to receive(:perform_async)
 
@@ -260,9 +349,9 @@ RSpec.describe Gitlab::Auth::Ldap::Access do
         end
 
         it 'does not performs the membership update for existing users' do
-          user.created_at = Time.now - 10.minutes
-          user.last_credential_check_at = Time.now
-          user.save
+          user.created_at = Time.current - 10.minutes
+          user.last_credential_check_at = Time.current
+          user.save!
 
           expect(LdapGroupLink).not_to receive(:where)
           expect(LdapGroupSyncWorker).not_to receive(:perform_async)
@@ -282,7 +371,8 @@ RSpec.describe Gitlab::Auth::Ldap::Access do
     end
 
     context 'SSH keys' do
-      let(:ssh_key) { 'ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQCrSQHff6a1rMqBdHFt+FwIbytMZ+hJKN3KLkTtOWtSvNIriGhnTdn4rs+tjD/w+z+revytyWnMDM9dS7J8vQi006B16+hc9Xf82crqRoPRDnBytgAFFQY1G/55ql2zdfsC5yvpDOFzuwIJq5dNGsojS82t6HNmmKPq130fzsenFnj5v1pl3OJvk513oduUyKiZBGTroWTn7H/eOPtu7s9MD7pAdEjqYKFLeaKmyidiLmLqQlCRj3Tl2U9oyFg4PYNc0bL5FZJ/Z6t0Ds3i/a2RanQiKxrvgu3GSnUKMx7WIX373baL4jeM7cprRGiOY/1NcS+1cAjfJ8oaxQF/1dYj' }
+      let_it_be(:ssh_key) { Gitlab::SSHPublicKey.new(SSHData::PrivateKey::RSA.generate(3072).public_key.openssh).key_text }
+
       let(:ssh_key_attribute_name) { 'altSecurityIdentities' }
       let(:entry) { Net::LDAP::Entry.from_single_ldif_string("dn: cn=foo, dc=bar, dc=com\n#{ssh_key_attribute_name}: SSHKey:#{ssh_key}\n#{ssh_key_attribute_name}: KerberosKey:bogus") }
 
@@ -321,7 +411,7 @@ RSpec.describe Gitlab::Auth::Ldap::Access do
 
       context 'user has at least one LDAPKey' do
         before do
-          user.keys.ldap.create key: ssh_key, title: 'to be removed'
+          user.keys.ldap.create! key: ssh_key, title: 'to be removed'
         end
 
         it 'removes a SSH key if it is no longer in LDAP' do
@@ -356,7 +446,7 @@ RSpec.describe Gitlab::Auth::Ldap::Access do
 
       it 'updates existing Kerberos identity in GitLab if Active Directory has a different one' do
         allow_any_instance_of(EE::Gitlab::Auth::Ldap::Person).to receive_messages(kerberos_principal: 'otherlogin@BAR.COM')
-        user.identities.build(provider: 'kerberos', extern_uid: 'mylogin@FOO.COM').save
+        user.identities.build(provider: 'kerberos', extern_uid: 'mylogin@FOO.COM').save!
 
         expect { access.update_user }.not_to change(user.identities.where(provider: 'kerberos'), :count)
         expect(user.identities.where(provider: 'kerberos').last.extern_uid).to eq('otherlogin@BAR.COM')
@@ -364,7 +454,7 @@ RSpec.describe Gitlab::Auth::Ldap::Access do
 
       it 'does not remove Kerberos identities from GitLab if they are none in the LDAP provider' do
         allow_any_instance_of(EE::Gitlab::Auth::Ldap::Person).to receive_messages(kerberos_principal: nil)
-        user.identities.build(provider: 'kerberos', extern_uid: 'otherlogin@BAR.COM').save
+        user.identities.build(provider: 'kerberos', extern_uid: 'otherlogin@BAR.COM').save!
 
         expect { access.update_user }.not_to change(user.identities.where(provider: 'kerberos'), :count)
         expect(user.identities.where(provider: 'kerberos').last.extern_uid).to eq('otherlogin@BAR.COM')

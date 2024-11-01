@@ -2,11 +2,12 @@
 
 require 'spec_helper'
 
-RSpec.describe Ci::Minutes::TrackLiveConsumptionService do
+RSpec.describe Ci::Minutes::TrackLiveConsumptionService, :saas, feature_category: :hosted_runners do
   let(:project) { create(:project, :private, shared_runners_enabled: true, namespace: namespace) }
-  let(:namespace) { create(:namespace, shared_runners_minutes_limit: 100) }
+  let(:pipeline) { create(:ci_pipeline, project: project) }
+  let(:namespace) { create(:namespace_with_plan, plan: :default_plan, shared_runners_minutes_limit: 100) }
   let(:user) { create(:user) }
-  let(:build) { create(:ci_build, :running, project: project, runner: runner, user: user) }
+  let(:build) { create(:ci_build, :running, project: project, pipeline: pipeline, runner: runner, user: user) }
   let(:runner) { create(:ci_runner, :instance) }
 
   let(:service) { described_class.new(build) }
@@ -27,7 +28,7 @@ RSpec.describe Ci::Minutes::TrackLiveConsumptionService do
       it 'does not drop the build', :aggregate_failures do
         response = subject
         expect(response).to be_success
-        expect(response.message).to eq('CI minutes limit not exceeded')
+        expect(response.message).to eq('Compute minutes limit not exceeded')
         expect(response.payload.fetch(:current_balance).round).to eq(expected_balance)
 
         expect(service.live_consumption.to_i).to eq(expected_consumption)
@@ -38,7 +39,7 @@ RSpec.describe Ci::Minutes::TrackLiveConsumptionService do
       it 'drops the build' do
         response = subject
         expect(response).to be_success
-        expect(response.message).to eq('Build dropped due to CI minutes limit exceeded')
+        expect(response.message).to eq('Build dropped due to compute minutes limit exceeded')
         expect(response.payload.fetch(:current_balance).round).to eq(-1001)
 
         expect(build.reload).to be_failed
@@ -48,8 +49,9 @@ RSpec.describe Ci::Minutes::TrackLiveConsumptionService do
       end
 
       it 'logs event' do
+        allow(Gitlab::AppLogger).to receive(:info).and_call_original
         expect(Gitlab::AppLogger).to receive(:info).with(
-          message: 'Build dropped due to CI minutes limit exceeded',
+          message: 'Build dropped due to compute minutes limit exceeded',
           namespace: project.root_namespace.name,
           project_path: project.full_path,
           build_id: build.id,
@@ -67,17 +69,26 @@ RSpec.describe Ci::Minutes::TrackLiveConsumptionService do
     end
 
     context 'when runner is not of instance type' do
-      let(:runner) { create(:ci_runner, :project) }
+      let(:runner) { create(:ci_runner, :project, projects: [project]) }
 
-      it_behaves_like 'returns early', 'CI minutes limit not enabled for build'
+      it_behaves_like 'returns early', 'Cost factor not enabled for build'
     end
 
-    context 'when shared runners limit is not enabled for build' do
+    context 'when cost factor is not enabled for build' do
       before do
-        allow(build).to receive(:shared_runners_minutes_limit_enabled?).and_return(false)
+        allow(build).to receive(:cost_factor_enabled?).and_return(false)
       end
 
-      it_behaves_like 'returns early', 'CI minutes limit not enabled for build'
+      it_behaves_like 'returns early', 'Cost factor not enabled for build'
+    end
+
+    context 'when namespace has unlimited minutes' do
+      before do
+        usage = double('usage', quota_enabled?: false)
+        allow(project).to receive(:ci_minutes_usage).and_return(usage)
+      end
+
+      it_behaves_like 'returns early', 'Cost factor not enabled for build'
     end
 
     context 'when build has not been tracked recently' do
@@ -116,27 +127,20 @@ RSpec.describe Ci::Minutes::TrackLiveConsumptionService do
       it_behaves_like 'limit exceeded'
 
       context 'when namespace is on a trial hosted plan' do
-        before do
-          create(:gitlab_subscription, :premium, :active_trial, namespace: namespace)
+        let(:namespace) do
+          create(:namespace_with_plan,
+            plan: :premium_plan,
+            trial_ends_on: Date.current.advance(days: 15),
+            shared_runners_minutes_limit: 100)
         end
 
         it_behaves_like 'limit exceeded'
       end
 
       context 'when namespace is on a paid plan' do
-        before do
-          create(:gitlab_subscription, :premium, namespace: namespace)
-        end
+        let(:namespace) { create(:namespace_with_plan, plan: :premium_plan, shared_runners_minutes_limit: 100) }
 
         it_behaves_like 'limit exceeded'
-      end
-
-      context 'when feature flag is disabled' do
-        before do
-          stub_feature_flags(ci_minutes_track_live_consumption: false)
-        end
-
-        it_behaves_like 'returns early', 'Feature not enabled'
       end
     end
   end

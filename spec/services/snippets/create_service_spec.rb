@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Snippets::CreateService do
+RSpec.describe Snippets::CreateService, feature_category: :source_code_management do
   describe '#execute' do
     let_it_be(:user) { create(:user) }
     let_it_be(:admin) { create(:user, :admin) }
@@ -20,9 +20,8 @@ RSpec.describe Snippets::CreateService do
 
     let(:extra_opts) { {} }
     let(:creator) { admin }
-    let(:spam_params) { double }
 
-    subject { described_class.new(project: project, current_user: creator, params: opts, spam_params: spam_params).execute }
+    subject { described_class.new(project: project, current_user: creator, params: opts).execute }
 
     let(:snippet) { subject.payload[:snippet] }
 
@@ -79,18 +78,16 @@ RSpec.describe Snippets::CreateService do
     end
 
     shared_examples 'snippet create data is tracked' do
-      let(:counter) { Gitlab::UsageDataCounters::SnippetCounter }
+      let(:event) { 'create_snippet' }
+      let(:category) { 'Snippets::CreateService' }
+      let(:user) { admin }
 
-      it 'increments count when create succeeds' do
-        expect { subject }.to change { counter.read(:create) }.by 1
-      end
+      it_behaves_like 'internal event tracking'
 
       context 'when create fails' do
         let(:opts) { {} }
 
-        it 'does not increment count' do
-          expect { subject }.not_to change { counter.read(:create) }
-        end
+        it_behaves_like 'internal event not tracked'
       end
     end
 
@@ -119,6 +116,14 @@ RSpec.describe Snippets::CreateService do
         blob = snippet.repository.blob_at('master', base_opts[:file_name])
 
         expect(blob.data).to eq base_opts[:content]
+      end
+
+      it 'passes along correct commit attributes' do
+        expect_next_instance_of(Repository) do |repository|
+          expect(repository).to receive(:commit_files).with(anything, a_hash_including(skip_target_sha: true))
+        end
+
+        subject
       end
 
       context 'when repository creation action fails' do
@@ -303,10 +308,6 @@ RSpec.describe Snippets::CreateService do
       end
     end
 
-    before do
-      stub_spam_services
-    end
-
     context 'when ProjectSnippet' do
       let_it_be(:project) { create(:project) }
 
@@ -337,6 +338,20 @@ RSpec.describe Snippets::CreateService do
           subject
         end
       end
+
+      context 'when Current.organization is set', :with_current_organization do
+        let(:extra_opts) { { organization_id: Current.organization_id } }
+
+        it 'sets the organization_id to nil' do
+          expect(snippet.organization_id).to be_nil
+        end
+      end
+
+      context 'when Current.organization is not set' do
+        it 'sets the organization_id to nil' do
+          expect(snippet.organization_id).to be_nil
+        end
+      end
     end
 
     context 'when PersonalSnippet' do
@@ -351,6 +366,26 @@ RSpec.describe Snippets::CreateService do
       it_behaves_like 'after_save callback to store_mentions', PersonalSnippet
       it_behaves_like 'when snippet_actions param is present'
       it_behaves_like 'invalid params error response'
+
+      context 'when Current.organization is set', :with_current_organization do
+        let(:extra_opts) { { organization_id: Current.organization_id } }
+
+        it 'sets the organization_id to the current organization' do
+          expect(snippet.organization_id).to eq(Current.organization_id)
+        end
+
+        it 'does not set organization_id to the default organization' do
+          expect(snippet.organization_id)
+            .not_to eq(Organizations::Organization::DEFAULT_ORGANIZATION_ID)
+        end
+      end
+
+      context 'when Current.organization is not set' do
+        it 'still uses the default organization_id' do
+          expect(snippet.organization_id)
+            .to eq(Organizations::Organization::DEFAULT_ORGANIZATION_ID)
+        end
+      end
 
       context 'when the snippet description contains files' do
         include FileMoverHelpers

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Issue actions', :js do
+RSpec.describe 'Issue actions', :js, feature_category: :team_planning do
   let(:group) { create(:group) }
   let(:project) { create(:project, group: group) }
   let(:issue) { create(:issue, project: project) }
@@ -21,12 +21,9 @@ RSpec.describe 'Issue actions', :js do
       end
 
       it 'does not show "Promote to epic" item in issue actions dropdown' do
-        page.within '.detail-page-header' do
-          # Click on ellipsis dropdown button
-          click_button 'Issue actions'
+        click_button 'Issue actions'
 
-          expect(page).not_to have_button('Promote to epic')
-        end
+        expect(page).not_to have_button('Promote to epic')
       end
     end
 
@@ -34,17 +31,14 @@ RSpec.describe 'Issue actions', :js do
       before do
         group.add_owner(user)
         visit project_issue_path(project, issue)
+        # TODO: restore threshold after epic-work item sync
+        # issue: https://gitlab.com/gitlab-org/gitlab/-/issues/438295
+        allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(112)
       end
 
       it 'clicking "Promote to epic" creates and redirects user to epic' do
-        page.within '.detail-page-header' do
-          # Click on ellipsis dropdown button
-          click_button 'Issue actions'
-
-          click_button 'Promote to epic'
-        end
-
-        wait_for_requests
+        click_button 'Issue actions'
+        click_button 'Promote to epic'
 
         expect(page).to have_current_path(group_epic_path(group, 1))
       end

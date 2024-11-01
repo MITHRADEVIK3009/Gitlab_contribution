@@ -11,6 +11,13 @@ module EE
             cost_factor_disabled?(build_matcher) || !minutes_used_up?(build_matcher)
           end
 
+          def matches_allowed_plans?(build_matcher)
+            return true if ::Feature.disabled?(:ci_runner_separation_by_plan, :instance, type: :ops)
+            return true if allowed_plan_ids.empty?
+
+            allowed_plan_ids.include?(build_matcher.project.actual_plan.id)
+          end
+
           private
 
           def cost_factor_disabled?(build_matcher)
@@ -26,7 +33,7 @@ module EE
           def minutes_used_up?(build_matcher)
             build_matcher
               .project
-              .ci_minutes_quota
+              .ci_minutes_usage
               .minutes_used_up?
           end
         end

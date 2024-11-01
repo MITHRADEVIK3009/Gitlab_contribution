@@ -1,7 +1,7 @@
 <script>
 import { GlFormCheckbox } from '@gitlab/ui';
 import { __ } from '~/locale';
-import { IterationIDs } from '../constants';
+import { IterationIDs, CURRENT_ITERATION } from '../constants';
 
 export default {
   i18n: {
@@ -17,9 +17,9 @@ export default {
       required: true,
     },
     iterationId: {
-      type: Number,
+      type: String,
       required: false,
-      default: 0,
+      default: null,
     },
   },
   data() {
@@ -30,8 +30,8 @@ export default {
   methods: {
     handleToggle() {
       this.checked = !this.checked;
-      const iterationId = this.checked ? IterationIDs.CURRENT : null;
-      this.$emit('set-iteration', iterationId);
+      const iteration = this.checked ? CURRENT_ITERATION : { id: null };
+      this.$emit('set-iteration', iteration);
     },
   },
 };
@@ -46,7 +46,6 @@ export default {
       :disabled="!canAdminBoard"
       :checked="checked"
       class="gl-text-gray-500"
-      data-testid="scope-to-current-iteration"
       @change="handleToggle"
       >{{ $options.i18n.label }}
     </gl-form-checkbox>

@@ -1,14 +1,25 @@
 # frozen_string_literal: true
 
 module Vulnerabilities
-  class Export < ApplicationRecord
+  class Export < Gitlab::Database::SecApplicationRecord
+    include Gitlab::Utils::StrongMemoize
     include FileStoreMounter
+    include SafelyChangeColumnDefault
+
+    columns_changing_default :organization_id
+
+    EXPORTER_CLASS = VulnerabilityExports::ExportService
+    MAX_EXPORT_DURATION = 24.hours
 
     self.table_name = "vulnerability_exports"
 
     belongs_to :project
     belongs_to :group
     belongs_to :author, optional: false, class_name: 'User'
+    belongs_to :organization, class_name: 'Organizations::Organization'
+
+    has_many :export_parts, class_name: 'Vulnerabilities::Export::Part', foreign_key: 'vulnerability_export_id',
+      dependent: :destroy, inverse_of: :vulnerability_export
 
     mount_file_store_uploader AttachmentUploader
 
@@ -63,7 +74,7 @@ module Vulnerabilities
       when Group
         make_group_level_export(value)
       when InstanceSecurityDashboard
-        make_instance_level_export
+        make_instance_level_export(value)
       else
         raise "Can not assign #{value.class} as exportable"
       end
@@ -77,20 +88,39 @@ module Vulnerabilities
       Upload.find_by(model: self, path: paths)
     end
 
+    def export_service
+      EXPORTER_CLASS.new(self)
+    end
+
+    def schedule_export_deletion
+      VulnerabilityExports::ExportDeletionWorker.perform_in(1.hour, id)
+    end
+
+    def timed_out?
+      created_at < MAX_EXPORT_DURATION.ago
+    end
+
     private
 
     def make_project_level_export(project)
       self.project = project
       self.group = nil
+      self.organization_id = set_organization(project.namespace)
     end
 
     def make_group_level_export(group)
       self.group = group
       self.project = nil
+      self.organization_id = set_organization(group)
     end
 
-    def make_instance_level_export
+    def make_instance_level_export(security_dashboard)
       self.project = self.group = nil
+      self.organization_id = set_organization(security_dashboard.user.namespace)
+    end
+
+    def set_organization(namespace)
+      namespace&.organization_id || Organizations::Organization::DEFAULT_ORGANIZATION_ID
     end
 
     def only_one_exportable

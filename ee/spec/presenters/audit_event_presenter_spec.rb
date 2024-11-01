@@ -67,6 +67,21 @@ RSpec.describe AuditEventPresenter do
         end
       end
     end
+
+    context 'event authored by a runner registration token user' do
+      let(:author_double) { double(:author) }
+      let(:audit_event) do
+        build(:audit_event, ip_address: '127.0.0.1', target_type: ::Ci::Runner.name, entity_path: 'path', details: { runner_registration_token: 'abc123' })
+      end
+
+      it "returns author's full_path" do
+        allow(author_double).to receive(:is_a?).with(Gitlab::Audit::NullAuthor).and_return(true)
+        expect(author_double).to receive(:full_path).and_return('author path')
+
+        expect(audit_event).to receive(:author).at_least(:once).and_return(author_double)
+        expect(presenter.author_url).to eq('author path')
+      end
+    end
   end
 
   describe '#target' do
@@ -105,10 +120,38 @@ RSpec.describe AuditEventPresenter do
 
       expect(presenter.object_url).to be_blank
     end
+
+    context 'when object is of type instance scope' do
+      let_it_be(:audit_event) do
+        create(
+          :audit_event, :instance_event
+        )
+      end
+
+      it 'returns the instance admin root url' do
+        expect(presenter.object_url).to eq(Gitlab::Routing.url_helpers.admin_root_url)
+      end
+    end
+
+    context 'when a project in a user namespace has been deleted' do
+      let(:project) { build(:project, namespace: create(:user).namespace).destroy! }
+      let(:audit_event) do
+        build(
+          :audit_event,
+          entity_type: 'Namespaces::UserNamespace',
+          entity_id: project.parent.id,
+          target_type: "Project"
+        )
+      end
+
+      it 'returns no object url' do
+        expect(presenter.object_url).to be_blank
+      end
+    end
   end
 
   it 'exposes the date' do
-    expect(presenter.date).to eq(audit_event.created_at.to_s(:db))
+    expect(presenter.date).to eq(audit_event.created_at.utc)
   end
 
   it 'exposes the action' do

@@ -4,6 +4,7 @@ require 'spec_helper'
 
 RSpec.describe Gitlab::GitAccessSnippet do
   include ProjectHelpers
+  include UserHelpers
   include TermsHelper
   include AdminModeHelper
   include_context 'ProjectPolicyTable context'
@@ -12,7 +13,7 @@ RSpec.describe Gitlab::GitAccessSnippet do
   let_it_be(:user) { create(:user) }
   let_it_be(:project) { create(:project, :public) }
   let_it_be(:snippet) { create(:project_snippet, :public, :repository, project: project) }
-  let_it_be(:migration_bot) { User.migration_bot }
+  let_it_be(:migration_bot) { Users::Internal.migration_bot }
 
   let(:repository) { snippet.repository }
   let(:actor) { user }
@@ -23,7 +24,7 @@ RSpec.describe Gitlab::GitAccessSnippet do
   let(:push_access_check) { access.check('git-receive-pack', changes) }
   let(:pull_access_check) { access.check('git-upload-pack', changes) }
 
-  subject(:access) { Gitlab::GitAccessSnippet.new(actor, snippet, protocol, authentication_abilities: authentication_abilities) }
+  subject(:access) { described_class.new(actor, snippet, protocol, authentication_abilities: authentication_abilities) }
 
   describe 'when actor is a DeployKey' do
     let(:actor) { build(:deploy_key) }
@@ -121,13 +122,19 @@ RSpec.describe Gitlab::GitAccessSnippet do
             if Ability.allowed?(user, :update_snippet, snippet)
               expect { push_access_check }.not_to raise_error
             else
-              expect { push_access_check }.to raise_error(described_class::ForbiddenError)
+              expect { push_access_check }.to raise_error(
+                described_class::ForbiddenError,
+                described_class::ERROR_MESSAGES[:update_snippet]
+              )
             end
 
             if Ability.allowed?(user, :read_snippet, snippet)
               expect { pull_access_check }.not_to raise_error
             else
-              expect { pull_access_check }.to raise_error(described_class::ForbiddenError)
+              expect { pull_access_check }.to raise_error(
+                described_class::ForbiddenError,
+                described_class::ERROR_MESSAGES[:read_snippet]
+              )
             end
           end
         end
@@ -304,7 +311,7 @@ RSpec.describe Gitlab::GitAccessSnippet do
   end
 
   describe 'repository size restrictions' do
-    let_it_be(:snippet) { create(:personal_snippet, :public, :repository) }
+    let_it_be_with_refind(:snippet) { create(:personal_snippet, :public, :repository) }
 
     let(:actor) { snippet.author }
     let(:oldrev) { TestEnv::BRANCH_SHA["snippet/single-file"] }
@@ -339,7 +346,7 @@ RSpec.describe Gitlab::GitAccessSnippet do
         expect(snippet.repository_size_checker).to receive(:above_size_limit?).and_return(false)
         expect(snippet.repository_size_checker)
           .to receive(:changes_will_exceed_size_limit?)
-            .with(change_size)
+            .with(change_size, nil)
             .and_return(false)
 
         expect { push_access_check }.not_to raise_error
@@ -353,7 +360,7 @@ RSpec.describe Gitlab::GitAccessSnippet do
         expect(snippet.repository_size_checker).to receive(:above_size_limit?).and_return(false)
         expect(snippet.repository_size_checker)
           .to receive(:changes_will_exceed_size_limit?)
-            .with(change_size)
+            .with(change_size, nil)
             .and_return(true)
 
         expect do
@@ -364,14 +371,13 @@ RSpec.describe Gitlab::GitAccessSnippet do
       it_behaves_like 'migration bot does not err'
     end
 
-    context 'when GIT_OBJECT_DIRECTORY_RELATIVE env var is set' do
+    context 'when GIT_OBJECT_DIRECTORY_RELATIVE env var is set', :request_store do
       let(:change_size) { 100 }
 
       before do
-        allow(Gitlab::Git::HookEnv)
-          .to receive(:all)
-            .with(repository.gl_repository)
-            .and_return({ 'GIT_OBJECT_DIRECTORY_RELATIVE' => 'objects' })
+        ::Gitlab::Git::HookEnv.set(repository.gl_repository,
+          repository.raw_repository.relative_path,
+          'GIT_OBJECT_DIRECTORY_RELATIVE' => 'objects')
 
         # Stub the object directory size to "simulate" quarantine size
         allow(repository).to receive(:object_directory_size).and_return(change_size)
@@ -382,12 +388,11 @@ RSpec.describe Gitlab::GitAccessSnippet do
       it_behaves_like 'a push to repository to make it over the limit'
     end
 
-    shared_examples_for 'a change with GIT_OBJECT_DIRECTORY_RELATIVE env var unset' do
+    context 'a change with GIT_OBJECT_DIRECTORY_RELATIVE env var unset' do
       let(:change_size) { 200 }
 
       before do
-        stub_feature_flags(git_access_batched_changes_size: batched)
-        allow(snippet.repository).to receive(expected_call).and_return(
+        allow(snippet.repository).to receive(:blobs).and_return(
           [double(:blob, size: change_size)]
         )
       end
@@ -395,52 +400,6 @@ RSpec.describe Gitlab::GitAccessSnippet do
       it_behaves_like 'a push to repository already over the limit'
       it_behaves_like 'a push to repository below the limit'
       it_behaves_like 'a push to repository to make it over the limit'
-    end
-
-    context 'when batched computation is enabled' do
-      let(:batched) { true }
-      let(:expected_call) { :blobs }
-
-      it_behaves_like 'a change with GIT_OBJECT_DIRECTORY_RELATIVE env var unset'
-    end
-
-    context 'when batched computation is disabled' do
-      let(:batched) { false }
-      let(:expected_call) { :new_blobs }
-
-      it_behaves_like 'a change with GIT_OBJECT_DIRECTORY_RELATIVE env var unset'
-    end
-  end
-
-  describe 'HEAD realignment' do
-    let_it_be(:snippet) { create(:project_snippet, :private, :repository, project: project) }
-
-    shared_examples 'HEAD is updated to the snippet default branch' do
-      let(:actor) { snippet.author }
-
-      specify do
-        expect(snippet).to receive(:change_head_to_default_branch).and_call_original
-
-        subject
-      end
-
-      context 'when an error is raised' do
-        let(:actor) { nil }
-
-        it 'does not realign HEAD' do
-          expect(snippet).not_to receive(:change_head_to_default_branch).and_call_original
-
-          expect { subject }.to raise_error(described_class::ForbiddenError)
-        end
-      end
-    end
-
-    it_behaves_like 'HEAD is updated to the snippet default branch' do
-      subject { push_access_check }
-    end
-
-    it_behaves_like 'HEAD is updated to the snippet default branch' do
-      subject { pull_access_check }
     end
   end
 

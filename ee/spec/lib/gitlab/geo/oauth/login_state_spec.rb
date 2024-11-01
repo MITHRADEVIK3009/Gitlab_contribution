@@ -2,18 +2,22 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Geo::Oauth::LoginState do
+RSpec.describe Gitlab::Geo::Oauth::LoginState, feature_category: :geo_replication do
   let(:salt) { 'b9653b6aa2ff6b54' }
   let(:token) { 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkYXRhIjp7InJldHVybl90byI6Ii9wcm9qZWN0L3Rlc3Q_Zm9vPWJhciN6b28ifSwianRpIjoiODdjZDQ2M2MtOTgyNC00ZjliLWI5NDMtOGFkMjJmY2E2MmZhIiwiaWF0IjoxNTQ5ODI1MjAwLCJuYmYiOjE1NDk4MjUxOTUsImV4cCI6MTU0OTgyNTI2MH0.qZE6kuoeW6BK1URuIl8l8MiCfGjtTTXixVdMCE80gVA' }
   let(:return_to) { 'http://fake-secondary.com:3000/project/test?foo=bar#zoo' }
   let(:timestamp) { Time.utc(2019, 2, 10, 19, 0, 0) }
 
   around do |example|
-    Timecop.freeze(timestamp) { example.run }
+    if example.metadata[:no_traveling]
+      example.run
+    else
+      travel_to(timestamp) { example.run }
+    end
   end
 
   before do
-    allow(Gitlab::Application.secrets).to receive(:secret_key_base)
+    allow(Gitlab::Application.credentials).to receive(:secret_key_base)
       .and_return('712f2a504647cb8aa7b06f2273c1db026dd9d2566acf228cd44f25f7d372c165af72209f34cb9df6623780425ce717884cf0c7f85c1deb108bd45a8cd2c93427')
   end
 
@@ -68,12 +72,14 @@ RSpec.describe Gitlab::Geo::Oauth::LoginState do
       expect(subject.valid?).to eq(false)
     end
 
-    it "returns false when token's expired" do
-      subject = described_class.new(return_to: return_to, salt: salt, token: token)
+    it "returns false when token's expired", :no_traveling do
+      subject = travel_to(timestamp) do
+        described_class.new(return_to: return_to, salt: salt, token: token)
+      end
 
       # Needs to be at least 120 seconds, because the default expiry is
       # 60 seconds with an additional 60 second leeway.
-      Timecop.freeze(timestamp + 125) do
+      travel_to(timestamp + 125) do
         expect(subject.valid?).to eq(false)
       end
     end

@@ -2,27 +2,29 @@
 
 class GroupsController < Groups::ApplicationController
   include API::Helpers::RelatedResourcesHelpers
+  include Groups::Params
   include IssuableCollectionsAction
   include ParamsBackwardCompatibility
   include PreviewMarkdown
   include RecordUserLastActivity
   include SendFileUpload
   include FiltersEvents
-  include Recaptcha::Verify
+  include Recaptcha::Adapters::ControllerMethods
   extend ::Gitlab::Utils::Override
 
   respond_to :html
 
   prepend_before_action(only: [:show, :issues]) { authenticate_sessionless_user!(:rss) }
   prepend_before_action(only: [:issues_calendar]) { authenticate_sessionless_user!(:ics) }
-  prepend_before_action :ensure_export_enabled, only: [:export, :download_export]
   prepend_before_action :check_captcha, only: :create, if: -> { captcha_enabled? }
 
   before_action :authenticate_user!, only: [:new, :create]
   before_action :group, except: [:index, :new, :create]
 
   # Authorize
-  before_action :authorize_admin_group!, only: [:edit, :update, :destroy, :projects, :transfer, :export, :download_export]
+  before_action :authorize_admin_group!, only: [:update, :projects, :transfer, :export, :download_export]
+  before_action :authorize_view_edit_page!, only: :edit
+  before_action :authorize_remove_group!, only: :destroy
   before_action :authorize_create_group!, only: [:new]
   before_action :load_recaptcha, only: [:new], if: -> { captcha_required? }
 
@@ -31,51 +33,70 @@ class GroupsController < Groups::ApplicationController
 
   before_action :user_actions, only: [:show]
 
-  before_action do
-    push_frontend_feature_flag(:vue_issuables_list, @group)
-    push_frontend_feature_flag(:iteration_cadences, @group, default_enabled: :yaml)
+  before_action :check_export_rate_limit!, only: [:export, :download_export]
+
+  before_action only: :issues do
+    push_frontend_feature_flag(:frontend_caching, group)
+    push_force_frontend_feature_flag(:work_items, group.work_items_feature_flag_enabled?)
+    push_force_frontend_feature_flag(:work_items_beta, group.work_items_beta_feature_flag_enabled?)
+    push_force_frontend_feature_flag(:work_items_alpha, group.work_items_alpha_feature_flag_enabled?)
+    push_frontend_feature_flag(:issues_grid_view)
+    push_frontend_feature_flag(:issues_list_drawer, group)
+    push_force_frontend_feature_flag(:namespace_level_work_items, group.namespace_work_items_enabled?)
   end
 
-  before_action :export_rate_limit, only: [:export, :download_export]
+  before_action only: :merge_requests do
+    push_frontend_feature_flag(:mr_approved_filter, type: :ops)
+  end
 
   helper_method :captcha_required?
 
-  skip_cross_project_access_check :index, :new, :create, :edit, :update,
-                                  :destroy, :projects
+  skip_cross_project_access_check :index, :new, :create, :edit, :update, :destroy, :projects
   # When loading show as an atom feed, we render events that could leak cross
   # project information
   skip_cross_project_access_check :show, if: -> { request.format.html? }
 
   layout :determine_layout
 
-  feature_category :subgroups, [
-                     :index, :new, :create, :show, :edit, :update,
-                     :destroy, :details, :transfer, :activity
-                   ]
-
-  feature_category :issue_tracking, [:issues, :issues_calendar, :preview_markdown]
-  feature_category :code_review, [:merge_requests, :unfoldered_environment_names]
-  feature_category :projects, [:projects]
+  feature_category :groups_and_projects, [
+    :index, :new, :create, :show, :edit, :update,
+    :destroy, :details, :transfer, :activity, :projects
+  ]
+  feature_category :team_planning, [:issues, :issues_calendar, :preview_markdown]
+  feature_category :code_review_workflow, [:merge_requests, :unfoldered_environment_names]
   feature_category :importers, [:export, :download_export]
+  urgency :low, [:export, :download_export]
+
+  urgency :high, [:unfoldered_environment_names]
+
+  urgency :low, [:issues, :issues_calendar, :preview_markdown]
+  # TODO: Set #show to higher urgency after resolving https://gitlab.com/gitlab-org/gitlab/-/issues/334795
+  urgency :low, [:merge_requests, :show, :create, :new, :update, :projects, :destroy, :edit, :activity]
 
   def index
     redirect_to(current_user ? dashboard_groups_path : explore_groups_path)
   end
 
   def new
+    @parent_group = Group.find_by_id(params[:parent_id])
     @group = Group.new(params.permit(:parent_id))
+    @group.build_namespace_settings
   end
 
   def create
-    @group = Groups::CreateService.new(current_user, group_params).execute
+    response = Groups::CreateService.new(
+      current_user,
+      group_params.merge(organization_id: Current.organization_id)
+    ).execute
+    @group = response[:group]
 
-    if @group.persisted?
+    if response.success?
       successful_creation_hooks
 
       notice = if @group.chat_team.present?
-                 "Group '#{@group.name}' and its Mattermost team were successfully created."
+                 format(_("Group %{group_name} and its Mattermost team were successfully created."), group_name: @group.name)
                else
-                 "Group '#{@group.name}' was successfully created."
+                 format(_("Group %{group_name} was successfully created."), group_name: @group.name)
                end
 
       redirect_to @group, notice: notice
@@ -103,7 +124,7 @@ class GroupsController < Groups::ApplicationController
   def details
     respond_to do |format|
       format.html do
-        render_details_html
+        redirect_to group_path(group)
       end
 
       format.atom do
@@ -133,9 +154,14 @@ class GroupsController < Groups::ApplicationController
 
   def update
     if Groups::UpdateService.new(@group, current_user, group_params).execute
-      notice = "Group '#{@group.name}' was successfully updated."
 
-      redirect_to edit_group_origin_location, notice: notice
+      if @group.namespace_settings.errors.present?
+        flash[:alert] = group.namespace_settings.errors.full_messages.to_sentence
+      else
+        flash[:notice] = "Group '#{@group.name}' was successfully updated."
+      end
+
+      redirect_to edit_group_origin_location
     else
       @group.reset
       render action: "edit"
@@ -153,7 +179,9 @@ class GroupsController < Groups::ApplicationController
   def destroy
     Groups::DestroyService.new(@group, current_user).async_execute
 
-    redirect_to root_path, status: :found, alert: "Group '#{@group.name}' was scheduled for deletion."
+    flash[:toast] = format(_("Group '%{group_name}' is being deleted."), group_name: @group.full_name)
+
+    redirect_to root_path, status: :found
   end
 
   # rubocop: disable CodeReuse/ActiveRecord
@@ -172,7 +200,11 @@ class GroupsController < Groups::ApplicationController
   # rubocop: enable CodeReuse/ActiveRecord
 
   def export
-    export_service = Groups::ImportExport::ExportService.new(group: @group, user: current_user)
+    export_service = Groups::ImportExport::ExportService.new(
+      group: @group,
+      user: current_user,
+      exported_by_admin: current_user.can_admin_all_resources?
+    )
 
     if export_service.async_execute
       redirect_to edit_group_path(@group), notice: _('Group export started. A download link will be sent by email and made available on this page.')
@@ -182,12 +214,13 @@ class GroupsController < Groups::ApplicationController
   end
 
   def download_export
-    if @group.export_file_exists?
-      if @group.export_archive_exists?
-        send_upload(@group.export_file, attachment: @group.export_file.filename)
+    if @group.export_file_exists?(current_user)
+      if @group.export_archive_exists?(current_user)
+        export_file = @group.export_file(current_user)
+        send_upload(export_file, attachment: export_file.filename)
       else
         redirect_to edit_group_path(@group),
-                    alert: _('The file containing the export is not available yet; it may still be transferring. Please try again later.')
+          alert: _('The file containing the export is not available yet; it may still be transferring. Please try again later.')
       end
     else
       redirect_to edit_group_path(@group),
@@ -203,21 +236,33 @@ class GroupsController < Groups::ApplicationController
     end
   end
 
+  def issues
+    return super unless html_request?
+
+    @has_issues = IssuesFinder.new(current_user, group_id: group.id, include_subgroups: true).execute
+                              .non_archived
+                              .exists?
+
+    @has_projects = group_projects.exists?
+
+    set_sort_order
+
+    respond_to do |format|
+      format.html
+    end
+  end
+
   protected
 
   def render_show_html
-    record_experiment_user(:invite_members_empty_group_version_a) if ::Gitlab.com?
+    Gitlab::Tracking.event('group_overview', 'render', user: current_user, namespace: @group)
 
     render 'groups/show', locals: { trial: params[:trial] }
   end
 
-  def render_details_html
-    render 'groups/show'
-  end
-
   def render_details_view_atom
     load_events
-    render layout: 'xml.atom', template: 'groups/show'
+    render layout: 'xml', template: 'groups/show'
   end
 
   # rubocop: disable CodeReuse/ActiveRecord
@@ -235,44 +280,12 @@ class GroupsController < Groups::ApplicationController
 
   def determine_layout
     if [:new, :create].include?(action_name.to_sym)
-      'application'
+      'dashboard'
     elsif [:edit, :update, :projects].include?(action_name.to_sym)
       'group_settings'
     else
       'group'
     end
-  end
-
-  def group_params
-    params.require(:group).permit(group_params_attributes)
-  end
-
-  def group_params_attributes
-    [
-      :avatar,
-      :description,
-      :emails_disabled,
-      :mentions_disabled,
-      :lfs_enabled,
-      :name,
-      :path,
-      :public,
-      :request_access_enabled,
-      :share_with_group_lock,
-      :visibility_level,
-      :parent_id,
-      :create_chat_team,
-      :chat_team_name,
-      :require_two_factor_authentication,
-      :two_factor_grace_period,
-      :project_creation_level,
-      :subgroup_creation_level,
-      :default_branch_protection,
-      :default_branch_name,
-      :allow_mfa_for_subgroups,
-      :resource_access_token_creation_allowed,
-      :prevent_sharing_groups_outside_hierarchy
-    ]
   end
 
   # rubocop: disable CodeReuse/ActiveRecord
@@ -281,13 +294,13 @@ class GroupsController < Groups::ApplicationController
 
     options = { include_subgroups: true }
     projects = GroupProjectsFinder.new(params: params, group: group, options: options, current_user: current_user)
-                 .execute
-                 .includes(:namespace)
+                                  .execute
+                                  .includes(:namespace)
 
     @events = EventCollection
-      .new(projects, offset: params[:offset].to_i, filter: event_filter, groups: groups)
-      .to_a
-      .map(&:present)
+                .new(projects, offset: params[:offset].to_i, filter: event_filter, groups: groups)
+                .to_a
+                .map(&:present)
 
     Events::RenderService
       .new(current_user)
@@ -296,9 +309,7 @@ class GroupsController < Groups::ApplicationController
   # rubocop: enable CodeReuse/ActiveRecord
 
   def user_actions
-    if current_user
-      @notification_setting = current_user.notification_settings_for(group)
-    end
+    @notification_setting = current_user.notification_settings_for(group) if current_user
   end
 
   def build_canonical_path(group)
@@ -309,20 +320,12 @@ class GroupsController < Groups::ApplicationController
     url_for(safe_params)
   end
 
-  def export_rate_limit
+  def check_export_rate_limit!
     prefixed_action = "group_#{params[:action]}".to_sym
 
     scope = params[:action] == :download_export ? @group : nil
 
-    if Gitlab::ApplicationRateLimiter.throttled?(prefixed_action, scope: [current_user, scope].compact)
-      Gitlab::ApplicationRateLimiter.log_request(request, "#{prefixed_action}_request_limit".to_sym, current_user)
-
-      render plain: _('This endpoint has been requested too many times. Try again later.'), status: :too_many_requests
-    end
-  end
-
-  def ensure_export_enabled
-    render_404 unless Feature.enabled?(:group_import_export, @group, default_enabled: true)
+    check_rate_limit!(prefixed_action, scope: [current_user, scope].compact)
   end
 
   private
@@ -341,29 +344,40 @@ class GroupsController < Groups::ApplicationController
     flash[:alert] = _('There was an error with the reCAPTCHA. Please solve the reCAPTCHA again.')
     flash.delete :recaptcha_error
     @group = Group.new(group_params)
+    add_gon_variables
     render action: 'new'
   end
 
-  def successful_creation_hooks; end
-
-  def groups
-    if @group.supports_events?
-      @group.self_and_descendants.public_or_visible_to_user(current_user)
-    end
+  def successful_creation_hooks
+    update_user_role_and_setup_for_company
   end
 
-  override :markdown_service_params
-  def markdown_service_params
-    params.merge(group: group)
+  def update_user_role_and_setup_for_company
+    user_params = params.fetch(:user, {}).permit(:role)
+
+    if !@group.setup_for_company.nil? && current_user.setup_for_company.nil?
+      user_params[:setup_for_company] = @group.setup_for_company
+    end
+
+    Users::UpdateService.new(current_user, user_params.merge(user: current_user)).execute if user_params.present?
+  end
+
+  def groups
+    @group.self_and_descendants.public_or_visible_to_user(current_user) if @group.supports_events?
+  end
+
+  override :resource_parent
+  def resource_parent
+    group
   end
 
   override :has_project_list?
   def has_project_list?
-    %w(details show index).include?(action_name)
+    %w[details show index].include?(action_name)
   end
 
   def captcha_enabled?
-    Gitlab::Recaptcha.enabled? && Feature.enabled?(:recaptcha_on_top_level_group_creation, type: :ops)
+    helpers.recaptcha_enabled? && Feature.enabled?(:recaptcha_on_top_level_group_creation, type: :ops)
   end
 
   def captcha_required?
@@ -371,4 +385,4 @@ class GroupsController < Groups::ApplicationController
   end
 end
 
-GroupsController.prepend_mod_with('GroupsController')
+GroupsController.prepend_mod

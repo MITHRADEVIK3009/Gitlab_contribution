@@ -8,10 +8,9 @@ class Groups::LdapGroupLinksController < Groups::ApplicationController
 
   layout 'group_settings'
 
-  feature_category :authentication_and_authorization
+  feature_category :system_access
 
-  def index
-  end
+  def index; end
 
   def create
     ldap_group_link = @group.ldap_group_links.build(ldap_group_link_params)
@@ -49,6 +48,7 @@ class Groups::LdapGroupLinksController < Groups::ApplicationController
   def ldap_group_link_params
     attrs = %i[cn group_access provider]
     attrs << :filter if ::License.feature_available?(:ldap_group_sync_filter)
+    attrs << :member_role_id if group.custom_roles_enabled?
 
     params.require(:ldap_group_link).permit(attrs)
   end

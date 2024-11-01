@@ -1,11 +1,11 @@
 - if local_assigns.fetch(:show_toggle, true)
   %span.diff-toggle-caret
-    = sprite_icon('chevron-right', css_class: 'chevron-right gl-display-none')
-    = sprite_icon('chevron-down', css_class: 'chevron-down gl-display-none')
+    = sprite_icon('chevron-right', css_class: 'chevron-right gl-hidden')
+    = sprite_icon('chevron-down', css_class: 'chevron-down gl-hidden')
 
 - if diff_file.submodule?
   %span
-    = sprite_icon('archive')
+    = sprite_icon('folder-git', file_icon: true)
 
     %strong.file-title-name
       = submodule_link(diff_file.blob, diff_file.content_sha, diff_file.repository)
@@ -17,13 +17,13 @@
 
     - if diff_file.renamed_file?
       - old_path, new_path = mark_inline_diffs(diff_file.old_path, diff_file.new_path)
-      %strong.file-title-name.has-tooltip.gl-word-break-all{ data: { title: diff_file.old_path, container: 'body' } }
+      %strong.file-title-name.has-tooltip.gl-break-all{ data: { title: diff_file.old_path, container: 'body' } }
         = old_path
       &rarr;
-      %strong.file-title-name.has-tooltip.gl-word-break-all{ data: { title: diff_file.new_path, container: 'body' } }
+      %strong.file-title-name.has-tooltip.gl-break-all{ data: { title: diff_file.new_path, container: 'body' } }
         = new_path
     - else
-      %strong.file-title-name.has-tooltip.gl-word-break-all{ data: { title: diff_file.file_path, container: 'body', qa_selector: 'file_name_content' } }
+      %strong.file-title-name.has-tooltip.gl-break-all{ data: { title: diff_file.file_path, container: 'body', testid: 'file-name-content' } }
         = diff_file.file_path
 
       - if diff_file.deleted_file?
@@ -36,5 +36,5 @@
       #{diff_file.a_mode} → #{diff_file.b_mode}
 
   - if diff_file.stored_externally? && diff_file.external_storage == :lfs
-    %span.badge.label-lfs.gl-mr-2 LFS
+    = gl_badge_tag(_('LFS'), variant: :neutral)
 

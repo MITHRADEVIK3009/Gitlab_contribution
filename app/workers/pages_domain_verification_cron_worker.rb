@@ -5,10 +5,10 @@ class PagesDomainVerificationCronWorker # rubocop:disable Scalability/Idempotent
 
   data_consistency :always
 
-  sidekiq_options retry: 3
   include CronjobQueue
 
   feature_category :pages
+  worker_resource_boundary :cpu
 
   def perform
     return if Gitlab::Database.read_only?

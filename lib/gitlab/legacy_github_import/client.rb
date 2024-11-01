@@ -8,9 +8,10 @@ module Gitlab
 
       attr_reader :access_token, :host, :api_version, :wait_for_rate_limit_reset
 
-      def initialize(access_token, host: nil, api_version: 'v3', wait_for_rate_limit_reset: true)
+      def initialize(access_token, host: nil, api_version: 'v3', wait_for_rate_limit_reset: true, hostname: nil)
         @access_token = access_token
         @host = host.to_s.sub(%r{/+\z}, '')
+        @hostname = hostname
         @api_version = api_version
         @users = {}
         @wait_for_rate_limit_reset = wait_for_rate_limit_reset
@@ -28,10 +29,12 @@ module Gitlab
           # If there is no config, we're connecting to github.com and we
           # should verify ssl.
           connection_options: {
-            ssl: { verify: config ? config['verify_ssl'] : true }
+            ssl: { verify: config ? config['verify_ssl'] : true },
+            headers: { host: @hostname }.compact
           }
         )
       end
+      alias_method :octokit, :api
 
       def client
         unless config
@@ -46,10 +49,11 @@ module Gitlab
         )
       end
 
-      def authorize_url(redirect_uri)
+      def authorize_url(redirect_uri, state = nil)
         client.auth_code.authorize_url({
           redirect_uri: redirect_uri,
-          scope: "repo, user, user:email"
+          scope: "repo, user, user:email",
+          state: state
         })
       end
 
@@ -76,6 +80,20 @@ module Gitlab
         @users[login] = api.user(login)
       end
 
+      def repository(id)
+        request(:repository, id).to_h
+      end
+
+      def repos
+        repositories = request(:repos, nil)
+
+        if repositories.is_a?(Array)
+          repositories.map(&:to_h)
+        else
+          repositories
+        end
+      end
+
       private
 
       def api_endpoint
@@ -96,9 +114,9 @@ module Gitlab
 
       def github_options
         if config
-          config["args"]["client_options"].deep_symbolize_keys
+          config["args"]["client_options"].to_h.deep_symbolize_keys
         else
-          OmniAuth::Strategies::GitHub.default_options[:client_options].symbolize_keys
+          OmniAuth::Strategies::GitHub.default_options[:client_options].to_h.symbolize_keys
         end
       end
 
@@ -133,7 +151,7 @@ module Gitlab
 
         last_response = api.last_response
 
-        if block_given?
+        if block
           yield data
           # api.last_response could change while we're yielding (e.g. fetching labels for each PR)
           # so we cache our own last response

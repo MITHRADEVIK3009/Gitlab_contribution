@@ -9,19 +9,17 @@ export default {
     GlLink,
   },
   props: {
-    fileName: {
-      type: String,
+    blob: {
+      type: Object,
       required: true,
     },
-    filePath: {
-      type: String,
-      required: true,
-    },
-    fileSize: {
-      type: Number,
-      required: false,
-      default: 0,
-    },
+  },
+  data() {
+    return {
+      fileName: this.blob.name,
+      filePath: this.blob.externalStorageUrl || this.blob.rawPath,
+      fileSize: this.blob.rawSize || 0,
+    };
   },
   computed: {
     downloadFileSize() {
@@ -40,7 +38,7 @@ export default {
 </script>
 
 <template>
-  <div class="gl-text-center gl-py-13 gl-bg-gray-50">
+  <div class="gl-bg-gray-50 gl-py-13 gl-text-center">
     <gl-link :href="filePath" rel="nofollow" :download="fileName" target="_blank">
       <div>
         <gl-icon :size="16" name="download" class="gl-text-gray-900" />

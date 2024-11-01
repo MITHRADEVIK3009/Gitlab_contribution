@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Admin::EmailsController, :clean_gitlab_redis_shared_state do
+RSpec.describe Admin::EmailsController, :clean_gitlab_redis_shared_state, feature_category: :shared do
   include ExclusiveLeaseHelpers
 
   let_it_be(:admin) { create(:admin) }
@@ -43,7 +43,7 @@ RSpec.describe Admin::EmailsController, :clean_gitlab_redis_shared_state do
 
       context 'when usage ping is enabled' do
         before do
-          stub_licensed_features(send_emails_from_admin_area: false)
+          allow(License).to receive(:current).and_return(nil)
           stub_application_setting(usage_ping_enabled: true)
         end
 
@@ -164,7 +164,7 @@ RSpec.describe Admin::EmailsController, :clean_gitlab_redis_shared_state do
 
       context 'when usage ping is enabled' do
         before do
-          stub_licensed_features(send_emails_from_admin_area: false)
+          allow(License).to receive(:current).and_return(nil)
           stub_application_setting(usage_ping_enabled: true)
         end
 

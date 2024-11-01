@@ -15,6 +15,7 @@ const defaultProvide = {
   authorUsernameQuery: '',
   assigneeUsernameQuery: '',
   slaFeatureAvailable: true,
+  canCreateIncident: true,
 };
 
 describe('Incidents Service Level Agreement', () => {
@@ -46,10 +47,6 @@ describe('Incidents Service Level Agreement', () => {
       },
     });
   }
-
-  afterEach(() => {
-    wrapper.destroy();
-  });
 
   describe('Incident SLA field', () => {
     it('displays the column when the feature is available', () => {

@@ -5,6 +5,24 @@ module EE
     module ContainerRegistryAuthenticationService
       extend ::Gitlab::Utils::Override
 
+      StorageError = Class.new(StandardError)
+
+      override :execute
+      def execute(authentication_abilities:)
+        super
+      rescue StorageError
+        error(
+          'DENIED',
+          status: 403,
+          message: format(
+            _("Your action has been rejected because the namespace storage limit has been reached. " \
+            "For more information, " \
+            "visit %{doc_url}."),
+            doc_url: Rails.application.routes.url_helpers.help_page_url('user/storage_usage_quotas.md')
+          )
+        )
+      end
+
       private
 
       override :can_access?
@@ -13,6 +31,8 @@ module EE
           @access_denied_in_maintenance_mode = true # rubocop:disable Gitlab/ModuleWithInstanceVariables
           return false
         end
+
+        raise StorageError if storage_error?(requested_project, requested_action)
 
         super
       end
@@ -27,8 +47,38 @@ module EE
         })
       end
 
+      override :find_or_create_repository_from_path
+      def find_or_create_repository_from_path(path)
+        new_record = !::ContainerRepository.find_by_path(path)
+
+        repository = super(path)
+        audit_repository_created(repository) if new_record
+
+        repository
+      end
+
+      def audit_repository_created(repository)
+        audit_context = {
+          name: "container_repository_created",
+          author: current_user || deploy_token&.user || ::Gitlab::Audit::DeployTokenAuthor.new,
+          scope: repository.project,
+          target: repository,
+          target_details: repository.path,
+          message: "Container repository #{repository.path} created"
+        }
+
+        ::Gitlab::Audit::Auditor.audit(audit_context)
+      end
+
       def access_denied_in_maintenance_mode?
         @access_denied_in_maintenance_mode
+      end
+
+      def storage_error?(project, action)
+        return false unless project
+        return false unless action == 'push'
+
+        project.root_ancestor.over_storage_limit?
       end
     end
   end

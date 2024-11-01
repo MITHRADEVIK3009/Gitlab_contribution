@@ -6,164 +6,62 @@ exports[`RotationsListSectionComponent when the timeframe includes today renders
 >
   <div>
     <div
-      class="gl-clearfix"
+      class="gl-border-t gl-clearfix"
     >
       <span
-        class="details-cell gl-display-flex gl-justify-content-space-between gl-align-items-center gl-pl-3"
+        class="details-cell gl-flex gl-float-left gl-items-center gl-justify-between gl-left-0 gl-sticky"
       >
         <span
           aria-label="Rotation 242"
-          class="gl-text-truncate"
+          class="gl-text-gray-700 gl-truncate"
           data-testid="rotation-name-gid://gitlab/IncidentManagement::OncallRotation/2"
         >
           Rotation 242
         </span>
-         
-        <div
-          class="gl-px-2 btn-group"
-          role="group"
+        <gl-button-group-stub
+          class="gl-px-2"
+          data-testid="rotation-edit-button-group"
         >
-          <button
+          <gl-button-stub
             aria-label="Edit rotation"
-            class="btn btn-default btn-md gl-button btn-default-tertiary btn-icon"
+            buttontextclasses=""
+            category="tertiary"
+            icon="pencil"
+            role="button"
+            size="medium"
+            tabindex="0"
             title="Edit rotation"
-            type="button"
-          >
-            <!---->
-             
-            <svg
-              aria-hidden="true"
-              class="gl-button-icon gl-icon s16"
-              data-testid="pencil-icon"
-              role="img"
-            >
-              <use
-                href="#pencil"
-              />
-            </svg>
-              
-            <!---->
-          </button>
-           
-          <button
+            variant="default"
+          />
+          <gl-button-stub
             aria-label="Delete rotation"
-            class="btn btn-default btn-md gl-button btn-default-tertiary btn-icon"
+            buttontextclasses=""
+            category="tertiary"
+            icon="remove"
+            role="button"
+            size="medium"
+            tabindex="0"
             title="Delete rotation"
-            type="button"
-          >
-            <!---->
-             
-            <svg
-              aria-hidden="true"
-              class="gl-button-icon gl-icon s16"
-              data-testid="remove-icon"
-              role="img"
-            >
-              <use
-                href="#remove"
-              />
-            </svg>
-              
-            <!---->
-          </button>
-        </div>
+            variant="default"
+          />
+        </gl-button-group-stub>
       </span>
-       
       <span
-        class="timeline-cell gl-border-b-solid gl-border-b-gray-100 gl-border-b-1 gl-overflow-hidden"
+        class="gl-float-left gl-overflow-hidden gl-relative timeline-cell"
         data-testid="timeline-cell"
         style="width: calc(100% - 180px);"
       >
-        <span
-          class="current-day-indicator"
-          data-testid="current-day-indicator"
-          style="left: 14.285714285714286%;"
+        <current-day-indicator-stub
+          data-testid="current-day-indicator-with-rotations"
+          presettype="WEEKS"
+          timeframeitem="Tue Jan 12 2021 00:00:00 GMT+0000 (Greenwich Mean Time)"
+          timelinewidth="2"
         />
-         
-        <div>
-          <div
-            class="gl-absolute gl-h-7 gl-mt-3 gl-pr-1"
-            style="left: 0px; width: 0px;"
-          >
-            <div
-              class="gl-h-6 gl-display-flex gl-justify-content-center gl-align-items-center"
-              data-testid="rotation-assignee"
-              id="rotation-assignee-2"
-              style="background-color: rgb(87, 114, 255);"
-            >
-              <div
-                class="gl-text-white gl-display-flex gl-justify-content-center gl-align-items-center"
-              >
-                <!---->
-                 
-                <!---->
-              </div>
-            </div>
-             
-            <div
-              class="gl-popover"
-            >
-              <p
-                class="gl-m-0"
-                data-testid="rotation-assignee-starts-at"
-              >
-                
-      Starts: January 12, 2021, 10:04 (UTC: +0000)
-    
-              </p>
-               
-              <p
-                class="gl-m-0"
-                data-testid="rotation-assignee-ends-at"
-              >
-                
-      Ends: January 15, 2021, 10:04 (UTC: +0000)
-    
-              </p>
-            </div>
-          </div>
-          <div
-            class="gl-absolute gl-h-7 gl-mt-3 gl-pr-1"
-            style="left: 0px; width: 0px;"
-          >
-            <div
-              class="gl-h-6 gl-display-flex gl-justify-content-center gl-align-items-center"
-              data-testid="rotation-assignee"
-              id="rotation-assignee-3"
-              style="background-color: rgb(209, 78, 0);"
-            >
-              <div
-                class="gl-text-white gl-display-flex gl-justify-content-center gl-align-items-center"
-              >
-                <!---->
-                 
-                <!---->
-              </div>
-            </div>
-             
-            <div
-              class="gl-popover"
-            >
-              <p
-                class="gl-m-0"
-                data-testid="rotation-assignee-starts-at"
-              >
-                
-      Starts: January 16, 2021, 10:04 (UTC: +0000)
-    
-              </p>
-               
-              <p
-                class="gl-m-0"
-                data-testid="rotation-assignee-ends-at"
-              >
-                
-      Ends: January 18, 2021, 10:04 (UTC: +0000)
-    
-              </p>
-            </div>
-          </div>
-        </div>
+        <schedule-shift-wrapper-stub
+          presettype="WEEKS"
+          rotation="[object Object]"
+          timeframe="Tue Jan 12 2021 00:00:00 GMT+0000 (Greenwich Mean Time),Tue Jan 19 2021 00:00:00 GMT+0000 (Greenwich Mean Time)"
+        />
       </span>
     </div>
   </div>

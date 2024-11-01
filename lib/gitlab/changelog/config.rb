@@ -7,9 +7,9 @@ module Gitlab
       # When rendering changelog entries, authors are not included.
       AUTHORS_NONE = 'none'
 
-      # The path to the configuration file as stored in the project's Git
+      # The default path to the configuration file as stored in the project's Git
       # repository.
-      FILE_PATH = '.gitlab/changelog_config.yml'
+      DEFAULT_FILE_PATH = '.gitlab/changelog_config.yml'
 
       # The default date format to use for formatting release dates.
       DEFAULT_DATE_FORMAT = '%Y-%m-%d'
@@ -34,17 +34,20 @@ module Gitlab
         '(?:-(?P<pre>(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))' \
         '?(?:\+(?P<meta>[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$'
 
-      attr_accessor :date_format, :categories, :template, :tag_regex
+      attr_accessor :date_format, :categories, :template, :tag_regex, :always_credit_user_ids
 
-      def self.from_git(project)
-        if (yaml = project.repository.changelog_config)
-          from_hash(project, YAML.safe_load(yaml))
-        else
-          new(project)
-        end
+      def self.from_git(project, user = nil, path = nil)
+        config_path = path.presence || DEFAULT_FILE_PATH
+        config_yaml = project.repository.changelog_config('HEAD', config_path)
+        config_hash = YAML.safe_load(config_yaml) if config_yaml.present?
+        return new(project) if config_hash.nil?
+
+        from_hash(project, config_hash, user)
+      rescue Psych::Exception
+        raise Error, "#{config_path} does not contain valid YAML"
       end
 
-      def self.from_hash(project, hash)
+      def self.from_hash(project, hash, user = nil)
         config = new(project)
 
         if (date = hash['date_format'])
@@ -72,6 +75,14 @@ module Gitlab
           config.tag_regex = regex
         end
 
+        config.always_credit_user_ids = Set.new
+        if (group_paths = Array(hash['include_groups']))
+          group_paths.each do |group_path|
+            group = Group.find_by_full_path(group_path)
+            config.always_credit_user_ids.merge(group&.users_ids_of_direct_members&.compact) if user&.can?(:read_group, group)
+          end
+        end
+
         config
       end
 
@@ -89,7 +100,11 @@ module Gitlab
       end
 
       def contributor?(user)
-        @project.team.contributor?(user)
+        @project.team.contributor?(user&.id)
+      end
+
+      def always_credit_author?(user)
+        always_credit_user_ids&.include?(user&.id) || false
       end
 
       def category(name)

@@ -1,4 +1,5 @@
 <script>
+// eslint-disable-next-line no-restricted-imports
 import { mapGetters, mapState, mapActions } from 'vuex';
 import { viewerTypes } from '../constants';
 import EditorModeDropdown from './editor_mode_dropdown.vue';
@@ -59,7 +60,7 @@ export default {
           @click="updateViewer"
         />
       </div>
-      <div class="gl-mt-2 ide-review-sub-header">
+      <div class="ide-review-sub-header gl-mt-2">
         <template v-if="showLatestChangesText">
           {{ __('Latest changes') }}
         </template>

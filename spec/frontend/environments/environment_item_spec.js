@@ -1,20 +1,24 @@
 import { mount } from '@vue/test-utils';
+import { GlAvatarLink, GlAvatar } from '@gitlab/ui';
 import { cloneDeep } from 'lodash';
 import { format } from 'timeago.js';
+import { mockTracking, unmockTracking, triggerEvent } from 'helpers/tracking_helper';
+import ActionsComponent from '~/environments/components/environment_actions.vue';
 import DeleteComponent from '~/environments/components/environment_delete.vue';
+import ExternalUrlComponent from '~/environments/components/environment_external_url.vue';
 import EnvironmentItem from '~/environments/components/environment_item.vue';
 import PinComponent from '~/environments/components/environment_pin.vue';
+import RollbackComponent from '~/environments/components/environment_rollback.vue';
+import StopComponent from '~/environments/components/environment_stop.vue';
+import TerminalButtonComponent from '~/environments/components/environment_terminal_button.vue';
 import { differenceInMilliseconds } from '~/lib/utils/datetime_utility';
 import { environment, folder, tableData } from './mock_data';
 
 describe('Environment item', () => {
   let wrapper;
+  let tracking;
 
   const factory = (options = {}) => {
-    // This destroys any wrappers created before a nested call to factory reassigns it
-    if (wrapper && wrapper.destroy) {
-      wrapper.destroy();
-    }
     wrapper = mount(EnvironmentItem, {
       ...options,
     });
@@ -24,22 +28,29 @@ describe('Environment item', () => {
     factory({
       propsData: {
         model: environment,
-        canReadEnvironment: true,
         tableData,
       },
     });
+
+    tracking = mockTracking(undefined, wrapper.element, jest.spyOn);
+  });
+
+  afterEach(() => {
+    unmockTracking();
   });
 
   const findAutoStop = () => wrapper.find('.js-auto-stop');
   const findUpcomingDeployment = () => wrapper.find('[data-testid="upcoming-deployment"]');
+  const findLastDeployment = () => wrapper.find('[data-testid="environment-deployment-id-cell"]');
   const findUpcomingDeploymentContent = () =>
     wrapper.find('[data-testid="upcoming-deployment-content"]');
   const findUpcomingDeploymentStatusLink = () =>
     wrapper.find('[data-testid="upcoming-deployment-status-link"]');
-
-  afterEach(() => {
-    wrapper.destroy();
-  });
+  const findLastDeploymentAvatarLink = () => findLastDeployment().findComponent(GlAvatarLink);
+  const findLastDeploymentAvatar = () => findLastDeployment().findComponent(GlAvatar);
+  const findUpcomingDeploymentAvatarLink = () =>
+    findUpcomingDeployment().findComponent(GlAvatarLink);
+  const findUpcomingDeploymentAvatar = () => findUpcomingDeployment().findComponent(GlAvatar);
 
   describe('when item is not folder', () => {
     it('should render environment name', () => {
@@ -49,7 +60,7 @@ describe('Environment item', () => {
     describe('With deployment', () => {
       it('should render deployment internal id', () => {
         expect(wrapper.find('.deployment-column span').text()).toContain(
-          environment.last_deployment.iid,
+          environment.last_deployment.iid.toString(),
         );
 
         expect(wrapper.find('.deployment-column span').text()).toContain('#');
@@ -62,14 +73,24 @@ describe('Environment item', () => {
       });
 
       it('should not render the delete button', () => {
-        expect(wrapper.find(DeleteComponent).exists()).toBe(false);
+        expect(wrapper.findComponent(DeleteComponent).exists()).toBe(false);
       });
 
       describe('With user information', () => {
         it('should render user avatar with link to profile', () => {
-          expect(wrapper.find('.js-deploy-user-container').attributes('href')).toEqual(
-            environment.last_deployment.user.web_url,
-          );
+          const avatarLink = findLastDeploymentAvatarLink();
+          const avatar = findLastDeploymentAvatar();
+          const { username, avatar_url: src, web_url } = environment.last_deployment.user;
+
+          expect(avatarLink.attributes('href')).toBe(web_url);
+          expect(avatar.props()).toMatchObject({
+            src,
+            entityName: username,
+          });
+          expect(avatar.attributes()).toMatchObject({
+            title: username,
+            alt: `${username}'s avatar`,
+          });
         });
       });
 
@@ -96,9 +117,16 @@ describe('Environment item', () => {
       describe('When the envionment has an upcoming deployment', () => {
         describe('When the upcoming deployment has a deployable', () => {
           it('should render the build ID and user', () => {
-            expect(findUpcomingDeploymentContent().text()).toMatchInterpolatedText(
-              '#27 by upcoming-username',
-            );
+            const avatarLink = findUpcomingDeploymentAvatarLink();
+            const avatar = findUpcomingDeploymentAvatar();
+            const { username, avatar_url: src, web_url } = environment.upcoming_deployment.user;
+
+            expect(findUpcomingDeploymentContent().text()).toMatchInterpolatedText('#27 by');
+            expect(avatarLink.attributes('href')).toBe(web_url);
+            expect(avatar.props()).toMatchObject({
+              src,
+              entityName: username,
+            });
           });
 
           it('should render a status icon with a link and tooltip', () => {
@@ -122,16 +150,22 @@ describe('Environment item', () => {
             factory({
               propsData: {
                 model: environmentWithoutDeployable,
-                canReadEnvironment: true,
                 tableData,
               },
             });
           });
 
-          it('should still renders the build ID and user', () => {
-            expect(findUpcomingDeploymentContent().text()).toMatchInterpolatedText(
-              '#27 by upcoming-username',
-            );
+          it('should still render the build ID and user avatar', () => {
+            const avatarLink = findUpcomingDeploymentAvatarLink();
+            const avatar = findUpcomingDeploymentAvatar();
+            const { username, avatar_url: src, web_url } = environment.upcoming_deployment.user;
+
+            expect(findUpcomingDeploymentContent().text()).toMatchInterpolatedText('#27 by');
+            expect(avatarLink.attributes('href')).toBe(web_url);
+            expect(avatar.props()).toMatchObject({
+              src,
+              entityName: username,
+            });
           });
 
           it('should not render the status icon', () => {
@@ -148,7 +182,6 @@ describe('Environment item', () => {
           factory({
             propsData: {
               model: environmentWithoutUpcomingDeployment,
-              canReadEnvironment: true,
               tableData,
             },
           });
@@ -164,7 +197,6 @@ describe('Environment item', () => {
           factory({
             propsData: {
               model: environment,
-              canReadEnvironment: true,
               tableData,
               shouldShowAutoStopDate: true,
             },
@@ -176,12 +208,14 @@ describe('Environment item', () => {
         });
 
         it('should not render the auto-stop button', () => {
-          expect(wrapper.find(PinComponent).exists()).toBe(false);
+          expect(wrapper.findComponent(PinComponent).exists()).toBe(false);
         });
       });
 
       describe('With auto-stop date', () => {
         describe('in the future', () => {
+          let pin;
+
           const futureDate = new Date(Date.now() + 100000);
           beforeEach(() => {
             factory({
@@ -190,11 +224,13 @@ describe('Environment item', () => {
                   ...environment,
                   auto_stop_at: futureDate,
                 },
-                canReadEnvironment: true,
                 tableData,
                 shouldShowAutoStopDate: true,
               },
             });
+            tracking = mockTracking(undefined, wrapper.element, jest.spyOn);
+
+            pin = wrapper.findComponent(PinComponent);
           });
 
           it('renders the date', () => {
@@ -202,7 +238,15 @@ describe('Environment item', () => {
           });
 
           it('should render the auto-stop button', () => {
-            expect(wrapper.find(PinComponent).exists()).toBe(true);
+            expect(pin.exists()).toBe(true);
+          });
+
+          it('should tracks clicks', () => {
+            pin.trigger('click');
+
+            expect(tracking).toHaveBeenCalledWith('_category_', 'click_button', {
+              label: 'environment_pin',
+            });
           });
         });
 
@@ -215,7 +259,6 @@ describe('Environment item', () => {
                   ...environment,
                   auto_stop_at: pastDate,
                 },
-                canReadEnvironment: true,
                 tableData,
                 shouldShowAutoStopDate: true,
               },
@@ -227,33 +270,104 @@ describe('Environment item', () => {
           });
 
           it('should not render the suto-stop button', () => {
-            expect(wrapper.find(PinComponent).exists()).toBe(false);
+            expect(wrapper.findComponent(PinComponent).exists()).toBe(false);
           });
         });
       });
     });
 
     describe('With manual actions', () => {
+      let actions;
+
+      beforeEach(() => {
+        actions = wrapper.findComponent(ActionsComponent);
+      });
+
       it('should render actions component', () => {
-        expect(wrapper.find('.js-manual-actions-container')).toBeDefined();
+        expect(actions.exists()).toBe(true);
+      });
+
+      it('should track clicks', () => {
+        actions.trigger('click');
+        expect(tracking).toHaveBeenCalledWith('_category_', 'click_dropdown', {
+          label: 'environment_actions',
+        });
       });
     });
 
     describe('With external URL', () => {
+      let externalUrl;
+
+      beforeEach(() => {
+        externalUrl = wrapper.findComponent(ExternalUrlComponent);
+      });
+
       it('should render external url component', () => {
-        expect(wrapper.find('.js-external-url-container')).toBeDefined();
+        expect(externalUrl.exists()).toBe(true);
+      });
+
+      it('should track clicks', () => {
+        externalUrl.trigger('click');
+        expect(tracking).toHaveBeenCalledWith('_category_', 'click_button', {
+          label: 'environment_url',
+        });
       });
     });
 
     describe('With stop action', () => {
+      let stop;
+
+      beforeEach(() => {
+        stop = wrapper.findComponent(StopComponent);
+      });
+
       it('should render stop action component', () => {
-        expect(wrapper.find('.js-stop-component-container')).toBeDefined();
+        expect(stop.exists()).toBe(true);
+      });
+
+      it('should track clicks', () => {
+        stop.trigger('click');
+        expect(tracking).toHaveBeenCalledWith('_category_', 'click_button', {
+          label: 'environment_stop',
+        });
       });
     });
 
     describe('With retry action', () => {
+      let rollback;
+
+      beforeEach(() => {
+        rollback = wrapper.findComponent(RollbackComponent);
+      });
+
       it('should render rollback component', () => {
-        expect(wrapper.find('.js-rollback-component-container')).toBeDefined();
+        expect(rollback.exists()).toBe(true);
+      });
+
+      it('should track clicks', () => {
+        rollback.trigger('click');
+        expect(tracking).toHaveBeenCalledWith('_category_', 'click_button', {
+          label: 'environment_rollback',
+        });
+      });
+    });
+
+    describe('With terminal path', () => {
+      let terminal;
+
+      beforeEach(() => {
+        terminal = wrapper.findComponent(TerminalButtonComponent);
+      });
+
+      it('should render terminal action component', () => {
+        expect(terminal.exists()).toBe(true);
+      });
+
+      it('should track clicks', () => {
+        triggerEvent(terminal.element);
+        expect(tracking).toHaveBeenCalledWith('_category_', 'click_button', {
+          label: 'environment_terminal',
+        });
       });
     });
   });
@@ -263,14 +377,9 @@ describe('Environment item', () => {
       factory({
         propsData: {
           model: folder,
-          canReadEnvironment: true,
           tableData,
         },
       });
-    });
-
-    afterEach(() => {
-      wrapper.destroy();
     });
 
     it('should render folder icon and name', () => {
@@ -279,7 +388,7 @@ describe('Environment item', () => {
     });
 
     it('should render the number of children in a badge', () => {
-      expect(wrapper.find('.folder-name .badge').text()).toContain(folder.size);
+      expect(wrapper.find('.folder-name .badge').text()).toContain(folder.size.toString());
     });
 
     it('should not render the "Upcoming deployment" column', () => {
@@ -293,7 +402,7 @@ describe('Environment item', () => {
     });
 
     it('should hide non-folder properties', () => {
-      expect(wrapper.find('[data-testid="environment-deployment-id-cell"]').exists()).toBe(false);
+      expect(findLastDeployment().exists()).toBe(false);
       expect(wrapper.find('[data-testid="environment-build-cell"]').exists()).toBe(false);
     });
   });
@@ -312,7 +421,17 @@ describe('Environment item', () => {
     });
 
     it('should render the delete button', () => {
-      expect(wrapper.find(DeleteComponent).exists()).toBe(true);
+      expect(wrapper.findComponent(DeleteComponent).exists()).toBe(true);
+    });
+
+    it('should trigger a tracking event', async () => {
+      tracking = mockTracking(undefined, wrapper.element, jest.spyOn);
+
+      await wrapper.findComponent(DeleteComponent).trigger('click');
+
+      expect(tracking).toHaveBeenCalledWith('_category_', 'click_button', {
+        label: 'environment_delete',
+      });
     });
   });
 });

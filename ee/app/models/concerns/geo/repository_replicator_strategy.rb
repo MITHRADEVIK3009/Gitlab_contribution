@@ -5,12 +5,15 @@ module Geo
     extend ActiveSupport::Concern
 
     include ::Geo::VerifiableReplicator
-    include Gitlab::Geo::LogHelpers
+
+    EVENT_CREATED = 'created'
+    EVENT_UPDATED = 'updated'
+    EVENT_DELETED = 'deleted'
 
     included do
-      event :created
-      event :updated
-      event :deleted
+      event EVENT_CREATED
+      event EVENT_UPDATED
+      event EVENT_DELETED
     end
 
     class_methods do
@@ -25,21 +28,48 @@ module Geo
       def data_type_title
         _('Git')
       end
+
+      def data_type_sort_order
+        0
+      end
+
+      # Override this to disable git housekeeping
+      def housekeeping_enabled?
+        true
+      end
     end
 
     # Called by Gitlab::Geo::Replicator#consume
     def consume_event_updated(**params)
       return unless in_replicables_for_current_secondary?
 
+      # Race condition mitigation for mutable types.
+      #
+      # Within an updated event, we know that the source repo has changed. If a
+      # sync is currently running, then *this* sync will be deduplicated (exit
+      # early due to not being able to take the exclusive lease). In that case,
+      # moving the registry to "pending" will block the currently running sync
+      # from moving it to "synced". The running sync will then reschedule
+      # itself to ensure a sync begins *after* the last known change to the
+      # source repo. See `ReplicableRegistry#mark_synced_atomically`.
+      #
+      # We avoid saving when unpersisted since this should only occur if a
+      # resource was just created but not yet replicated. And all saves after
+      # the first one will raise the error `ActiveRecord::RecordNotUnique` anyway.
+      registry.pending! if registry.persisted? && mutable?
+
       sync_repository
     end
 
     # Called by Gitlab::Geo::Replicator#consume
-    def consume_event_created(**params)
-      consume_event_updated(**params)
+    def consume_event_created(...)
+      consume_event_updated(...)
     end
 
     # Called by Gitlab::Geo::Replicator#consume
+    # Keep in mind that in_replicables_for_current_secondary? is not called here
+    # This is because delete event should be handled by all the nodes
+    # even if they're out of scope
     def consume_event_deleted(**params)
       replicate_destroy(params)
     end
@@ -48,12 +78,40 @@ module Geo
       Geo::RepositoryRegistryRemovalService.new(self, params).execute
     end
 
-    def sync_repository
+    def sync
       Geo::FrameworkRepositorySyncService.new(self).execute
+    end
+    alias_method :sync_repository, :sync # Backwards compatible with old docs, keep at least till 17.6
+    alias_method :resync, :sync # Backwards compatible with old docs, keep at least till 17.6
+
+    def enqueue_sync
+      reschedule_sync
     end
 
     def reschedule_sync
-      Geo::EventWorker.perform_async(replicable_name, 'updated', { model_record_id: model_record.id })
+      Geo::EventWorker.perform_async(replicable_name, EVENT_UPDATED, { 'model_record_id' => model_record.id })
+    end
+
+    # Schedules a verification job after a model record is created/updated
+    #
+    # Called by Gitlab::Geo::Replicator#geo_handle_after_(create|update)
+    def after_verifiable_update
+      verify_async if should_primary_verify_after_save?
+    end
+
+    # Called by Geo::FrameworkHousekeepingService#execute
+    def before_housekeeping
+      # no-op
+    end
+
+    # Called by Geo::FrameworkRepositorySyncService#execute_housekeeping
+    #
+    # Override this if you need to pass a different model instance to
+    # the Repositories::HousekeepingService.
+    #
+    # @return [ApplicationRecord] instance
+    def housekeeping_model_record
+      model_record
     end
 
     def remote_url
@@ -61,11 +119,9 @@ module Geo
     end
 
     def jwt_authentication_header
-      authorization = ::Gitlab::Geo::RepoSyncRequest.new(
+      ::Gitlab::Geo::RepoSyncRequest.new(
         scope: repository.full_path
       ).authorization
-
-      { "http.#{remote_url}.extraHeader" => "Authorization: #{authorization}" }
     end
 
     def deleted_params
@@ -87,10 +143,14 @@ module Geo
       raise
     end
 
-    # Return whether it's capable of generating a checksum of itself
+    # Returns whether the Git repository exists
     #
-    # @return [Boolean] whether it can generate a checksum
-    def checksummable?
+    # Does a hard check because we are doing these checks for replication or
+    # verification purposes, so we should not just trust the data in the DB if
+    # we don't absolutely have to.
+    #
+    # @return [Boolean] whether the Git repository exists
+    def resource_exists?
       repository.exists?
     end
 

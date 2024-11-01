@@ -2,23 +2,20 @@
 import { generateKey } from '../utils/epic_utils';
 
 export default {
+  name: 'EpicItemContainer',
+  components: {
+    EpicItem: () => import('./epic_item.vue'),
+  },
   props: {
-    presetType: {
-      type: String,
-      required: true,
-    },
-    timeframe: {
-      type: Array,
-      required: true,
-    },
-    currentGroupId: {
-      type: Number,
-      required: true,
-    },
     clientWidth: {
       type: Number,
       required: false,
       default: 0,
+    },
+    epicsHaveChildren: {
+      type: Boolean,
+      required: false,
+      default: false,
     },
     children: {
       type: Array,
@@ -26,18 +23,6 @@ export default {
     },
     childLevel: {
       type: Number,
-      required: true,
-    },
-    childrenEpics: {
-      type: Object,
-      required: true,
-    },
-    childrenFlags: {
-      type: Object,
-      required: true,
-    },
-    hasFiltersApplied: {
-      type: Boolean,
       required: true,
     },
   },
@@ -52,15 +37,10 @@ export default {
     <epic-item
       v-for="child in children"
       :key="generateKey(child)"
-      :preset-type="presetType"
       :epic="child"
-      :timeframe="timeframe"
-      :current-group-id="currentGroupId"
+      :epics-have-children="epicsHaveChildren"
       :client-width="clientWidth"
       :child-level="childLevel"
-      :children-epics="childrenEpics"
-      :children-flags="childrenFlags"
-      :has-filters-applied="hasFiltersApplied"
     />
   </div>
 </template>

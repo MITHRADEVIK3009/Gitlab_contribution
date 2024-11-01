@@ -1,17 +1,4 @@
-export const Namespace = {
-  Group: 'group',
-  Project: 'project',
-};
+export const CADENCE_AND_DUE_DATE_DESC = 'CADENCE_AND_DUE_DATE_DESC';
 
-export const GroupBy = {
-  None: 'none',
-  Label: 'label',
-};
-
-export const iterationStates = {
-  closed: 'closed',
-  upcoming: 'upcoming',
-  expired: 'expired',
-};
-
-export default {};
+export const GROUP_BY_LABEL = 'label';
+export const GROUP_BY_NONE = 'none';

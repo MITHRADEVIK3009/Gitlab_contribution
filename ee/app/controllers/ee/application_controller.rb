@@ -6,11 +6,13 @@ module EE
     extend ::Gitlab::Utils::Override
 
     prepended do
+      include ::Onboarding::Redirect
+
       around_action :set_current_ip_address
     end
 
     def check_if_gl_com_or_dev
-      render_404 unless ::Gitlab.dev_env_or_com?
+      render_404 unless ::Gitlab.com?
     end
 
     def verify_namespace_plan_check_enabled
@@ -36,8 +38,7 @@ module EE
     end
 
     def log_audit_event
-      AuditEvents::ImpersonationAuditEventService.new(impersonator, request.remote_ip, 'Stopped Impersonation')
-        .for_user(full_path: current_user.username, entity_id: current_user.id).security_event
+      ::AuditEvents::UserImpersonationEventCreateWorker.perform_async(impersonator.id, current_user.id, request.remote_ip, 'stopped', DateTime.current)
     end
 
     def set_current_ip_address(&block)

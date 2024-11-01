@@ -11,15 +11,25 @@ module FeatureFlags
     def destroy_feature_flag(feature_flag)
       return error('Access Denied', 403) unless can_destroy?(feature_flag)
 
-      ActiveRecord::Base.transaction do
+      ApplicationRecord.transaction do
         if feature_flag.destroy
-          save_audit_event(audit_event(feature_flag))
+          update_last_feature_flag_updated_at!
 
           success(feature_flag: feature_flag)
         else
           error(feature_flag.errors.full_messages)
         end
       end
+    end
+
+    def audit_context(feature_flag)
+      {
+        name: 'feature_flag_deleted',
+        message: audit_message(feature_flag),
+        author: current_user,
+        scope: feature_flag.project,
+        target: feature_flag
+      }
     end
 
     def audit_message(feature_flag)

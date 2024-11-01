@@ -1,22 +1,14 @@
 <script>
-import { GlBadge } from '@gitlab/ui';
-import isProjectPendingRemoval from 'ee_else_ce/groups/mixins/is_project_pending_removal';
-import timeAgoTooltip from '~/vue_shared/components/time_ago_tooltip.vue';
-import {
-  ITEM_TYPE,
-  VISIBILITY_TYPE_ICON,
-  GROUP_VISIBILITY_TYPE,
-  PROJECT_VISIBILITY_TYPE,
-} from '../constants';
-import itemStatsValue from './item_stats_value.vue';
+import TimeAgoTooltip from '~/vue_shared/components/time_ago_tooltip.vue';
+import { numberToMetricPrefix } from '~/lib/utils/number_utils';
+import { ITEM_TYPE } from '../constants';
+import ItemStatsValue from './item_stats_value.vue';
 
 export default {
   components: {
-    timeAgoTooltip,
-    itemStatsValue,
-    GlBadge,
+    TimeAgoTooltip,
+    ItemStatsValue,
   },
-  mixins: [isProjectPendingRemoval],
   props: {
     item: {
       type: Object,
@@ -24,59 +16,75 @@ export default {
     },
   },
   computed: {
-    visibilityIcon() {
-      return VISIBILITY_TYPE_ICON[this.item.visibility];
-    },
-    visibilityTooltip() {
-      if (this.item.type === ITEM_TYPE.GROUP) {
-        return GROUP_VISIBILITY_TYPE[this.item.visibility];
-      }
-      return PROJECT_VISIBILITY_TYPE[this.item.visibility];
-    },
     isProject() {
       return this.item.type === ITEM_TYPE.PROJECT;
     },
     isGroup() {
       return this.item.type === ITEM_TYPE.GROUP;
     },
+    subgroupCount() {
+      return this.numberToMetricPrefixWithFallback(this.item.subgroupCount);
+    },
+    projectCount() {
+      return this.numberToMetricPrefixWithFallback(this.item.projectCount);
+    },
+    starCount() {
+      return this.numberToMetricPrefixWithFallback(this.item.starCount);
+    },
+  },
+  methods: {
+    displayValue(value) {
+      return this.isGroup && value !== undefined;
+    },
+    numberToMetricPrefixWithFallback(number) {
+      if (typeof number === 'undefined') {
+        return '0';
+      }
+
+      try {
+        return numberToMetricPrefix(number);
+      } catch (e) {
+        return '0';
+      }
+    },
   },
 };
 </script>
 
 <template>
-  <div class="stats gl-text-gray-500">
+  <div class="stats gl-text-subtle">
     <item-stats-value
-      v-if="isGroup"
+      v-if="displayValue(item.subgroupCount)"
       :title="__('Subgroups')"
-      :value="item.subgroupCount"
+      :value="subgroupCount"
       css-class="number-subgroups gl-ml-5"
-      icon-name="folder-o"
+      icon-name="subgroup"
+      data-testid="subgroup-count"
     />
     <item-stats-value
-      v-if="isGroup"
+      v-if="displayValue(item.projectCount)"
       :title="__('Projects')"
-      :value="item.projectCount"
+      :value="projectCount"
       css-class="number-projects gl-ml-5"
-      icon-name="bookmark"
+      icon-name="project"
+      data-testid="project-count"
     />
     <item-stats-value
       v-if="isGroup"
-      :title="__('Members')"
+      :title="__('Direct members')"
       :value="item.memberCount"
       css-class="number-users gl-ml-5"
       icon-name="users"
     />
     <item-stats-value
       v-if="isProject"
-      :value="item.starCount"
+      :value="starCount"
       css-class="project-stars"
+      data-testid="star-count"
       icon-name="star"
     />
-    <div v-if="isProjectPendingRemoval">
-      <gl-badge variant="warning">{{ __('pending deletion') }}</gl-badge>
-    </div>
-    <div v-if="isProject" class="last-updated">
-      <time-ago-tooltip :time="item.updatedAt" tooltip-placement="bottom" />
+    <div v-if="isProject" class="last-updated gl-text-sm">
+      <time-ago-tooltip :time="item.lastActivityAt" tooltip-placement="bottom" />
     </div>
   </div>
 </template>

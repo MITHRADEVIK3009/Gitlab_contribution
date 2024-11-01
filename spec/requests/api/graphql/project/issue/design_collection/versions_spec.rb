@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Getting versions related to an issue' do
+RSpec.describe 'Getting versions related to an issue', feature_category: :design_management do
   include GraphqlHelpers
   include DesignManagementTestHelpers
 
@@ -24,7 +24,7 @@ RSpec.describe 'Getting versions related to an issue' do
     create(:design_version, issue: issue)
   end
 
-  let_it_be(:owner) { issue.project.owner }
+  let_it_be(:owner) { issue.project.first_owner }
 
   def version_query(params = version_params)
     query_graphql_field(:versions, params, version_query_fields)
@@ -73,7 +73,7 @@ RSpec.describe 'Getting versions related to an issue' do
       post_graphql(query, current_user: current_user)
 
       keys = graphql_data.dig(*edges_path).first['node'].keys
-      expect(keys).to match_array(%w(id sha createdAt author))
+      expect(keys).to match_array(%w[id sha createdAt author])
     end
   end
 

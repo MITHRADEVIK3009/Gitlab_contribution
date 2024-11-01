@@ -13,12 +13,7 @@ describe('DynamicFields component', () => {
     });
   };
 
-  const findFields = () => wrapper.findAll({ ref: 'fields' });
-
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
+  const findFields = () => wrapper.findAllComponents({ ref: 'fields' });
 
   describe.each`
     context                                     | entities

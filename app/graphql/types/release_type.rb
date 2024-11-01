@@ -5,7 +5,7 @@ module Types
     graphql_name 'Release'
     description 'Represents a release'
 
-    connection_type_class(Types::CountableConnectionType)
+    connection_type_class Types::CountableConnectionType
 
     authorize :read_release
 
@@ -13,43 +13,50 @@ module Types
 
     present_using ReleasePresenter
 
-    field :tag_name, GraphQL::STRING_TYPE, null: true, method: :tag,
-          description: 'Name of the tag associated with the release.',
-          authorize: :download_code
-    field :tag_path, GraphQL::STRING_TYPE, null: true,
-          description: 'Relative web path to the tag associated with the release.',
-          authorize: :download_code
-    field :description, GraphQL::STRING_TYPE, null: true,
-          description: 'Description (also known as "release notes") of the release.'
-    markdown_field :description_html, null: true
-    field :name, GraphQL::STRING_TYPE, null: true,
-          description: 'Name of the release.'
-    field :created_at, Types::TimeType, null: true,
-          description: 'Timestamp of when the release was created.'
-    field :released_at, Types::TimeType, null: true,
-          description: 'Timestamp of when the release was released.'
-    field :upcoming_release, GraphQL::BOOLEAN_TYPE, null: true, method: :upcoming_release?,
-          description: 'Indicates the release is an upcoming release.'
     field :assets, Types::ReleaseAssetsType, null: true, method: :itself,
-          description: 'Assets of the release.'
-    field :links, Types::ReleaseLinksType, null: true, method: :itself,
-          description: 'Links of the release.'
-    field :milestones, Types::MilestoneType.connection_type, null: true,
-          description: 'Milestones associated to the release.',
-          resolver: ::Resolvers::ReleaseMilestonesResolver
+      description: 'Assets of the release.'
+    field :created_at, Types::TimeType, null: true,
+      description: 'Timestamp of when the release was created.'
+    field :description,
+      GraphQL::Types::String,
+      null: true,
+      description: 'Description (also known as "release notes") of the release.'
     field :evidences, Types::EvidenceType.connection_type, null: true,
-          description: 'Evidence for the release.'
+      description: 'Evidence for the release.'
+    field :historical_release, GraphQL::Types::Boolean, null: true, method: :historical_release?,
+      description: 'Indicates the release is an historical release.'
+    field :id, ::Types::GlobalIDType[Release],
+      null: false,
+      description: 'Global ID of the release.'
+    field :links, Types::ReleaseLinksType, null: true, method: :itself,
+      description: 'Links of the release.'
+    field :milestones, Types::MilestoneType.connection_type, null: true,
+      description: 'Milestones associated to the release.',
+      resolver: ::Resolvers::ReleaseMilestonesResolver
+    field :name, GraphQL::Types::String, null: true,
+      description: 'Name of the release.'
+    field :released_at, Types::TimeType, null: true,
+      description: 'Timestamp of when the release was released.'
+    field :tag_name, GraphQL::Types::String, null: true, method: :tag,
+      description: 'Name of the tag associated with the release.'
+    field :tag_path, GraphQL::Types::String, null: true,
+      description: 'Relative web path to the tag associated with the release.',
+      authorize: :read_code
+    field :upcoming_release, GraphQL::Types::Boolean, null: true, method: :upcoming_release?,
+      description: 'Indicates the release is an upcoming release.'
 
     field :author, Types::UserType, null: true,
-          description: 'User that created the release.'
+      description: 'User that created the release.'
+
+    field :commit, Types::CommitType, null: true,
+      complexity: 10, calls_gitaly: true,
+      description: 'Commit associated with the release.'
+
+    markdown_field :description_html, null: true
 
     def author
       Gitlab::Graphql::Loaders::BatchModelLoader.new(User, release.author_id).find
     end
-
-    field :commit, Types::CommitType, null: true,
-          complexity: 10, calls_gitaly: true,
-          description: 'The commit associated with the release.'
 
     def commit
       return if release.sha.nil?

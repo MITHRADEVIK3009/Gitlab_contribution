@@ -7,28 +7,42 @@ import {
   GlTable,
   GlPopover,
   GlLink,
+  GlLoadingIcon,
 } from '@gitlab/ui';
 import { cloneDeep } from 'lodash';
-import { s__ } from '~/locale';
+import { DOCS_URL_IN_EE_DIR } from 'jh_else_ce/lib/utils/url_utility';
+import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import { NAMESPACE_ORGANIZATION, NAMESPACE_PROJECT, DEPENDENCIES_TABLE_I18N } from '../constants';
 import DependencyLicenseLinks from './dependency_license_links.vue';
 import DependencyLocation from './dependency_location.vue';
+import DependencyLocationCount from './dependency_location_count.vue';
+import DependencyProjectCount from './dependency_project_count.vue';
 import DependencyVulnerabilities from './dependency_vulnerabilities.vue';
 
-const tdClass = (value, key, item) => {
-  const classes = [];
+const tdClass =
+  (defaultClasses = []) =>
+  (value, key, item) => {
+    const classes = [...defaultClasses];
 
-  // Don't draw a border between a row and its `row-details` slot
-  // eslint-disable-next-line no-underscore-dangle
-  if (item._showDetails) {
-    classes.push('border-bottom-0');
-  }
+    // Don't draw a border between a row and its `row-details` slot
+    // eslint-disable-next-line no-underscore-dangle
+    if (item._showDetails) {
+      classes.push('border-bottom-0');
+    }
 
-  if (key === 'isVulnerable') {
-    classes.push('text-right');
-  }
+    return classes;
+  };
 
-  return classes;
-};
+const sharedFields = [
+  { key: 'component', label: DEPENDENCIES_TABLE_I18N.component, tdClass: tdClass() },
+  { key: 'packager', label: DEPENDENCIES_TABLE_I18N.packager, tdClass: tdClass() },
+  {
+    key: 'location',
+    label: DEPENDENCIES_TABLE_I18N.location,
+    tdClass: tdClass(['md:gl-max-w-26']),
+  },
+  { key: 'license', label: DEPENDENCIES_TABLE_I18N.license, tdClass: tdClass() },
+];
 
 export default {
   name: 'DependenciesTable',
@@ -36,6 +50,8 @@ export default {
     DependencyLicenseLinks,
     DependencyVulnerabilities,
     DependencyLocation,
+    DependencyLocationCount,
+    DependencyProjectCount,
     GlBadge,
     GlIcon,
     GlButton,
@@ -43,30 +59,48 @@ export default {
     GlTable,
     GlPopover,
     GlLink,
+    GlLoadingIcon,
   },
+  mixins: [glFeatureFlagsMixin()],
+  inject: ['namespaceType'],
   props: {
     dependencies: {
       type: Array,
       required: true,
+    },
+    vulnerabilityInfo: {
+      type: Object,
+      required: true,
+    },
+    vulnerabilityItemsLoading: {
+      type: Array,
+      required: false,
+      default: () => [],
     },
     isLoading: {
       type: Boolean,
       required: true,
     },
   },
-  data() {
-    return {
-      localDependencies: this.transformDependenciesForUI(this.dependencies),
-    };
-  },
   computed: {
     anyDependencyHasVulnerabilities() {
-      return this.localDependencies.some(({ vulnerabilities }) => vulnerabilities.length > 0);
+      return this.localDependencies.some((dependency) => dependency.vulnerabilityCount);
     },
-  },
-  watch: {
-    dependencies(dependencies) {
-      this.localDependencies = this.transformDependenciesForUI(dependencies);
+    fields() {
+      if (this.isOrganizationNamespace) {
+        return this.$options.organizationFields;
+      }
+
+      return this.isProjectNamespace ? this.$options.projectFields : this.$options.groupFields;
+    },
+    isProjectNamespace() {
+      return this.namespaceType === NAMESPACE_PROJECT;
+    },
+    isOrganizationNamespace() {
+      return this.namespaceType === NAMESPACE_ORGANIZATION;
+    },
+    localDependencies() {
+      return this.transformDependenciesForUI(this.dependencies);
     },
   },
   methods: {
@@ -82,51 +116,56 @@ export default {
         vulnerabilities: vulnerabilities ? cloneDeep(vulnerabilities) : [],
       }));
     },
+    packager(dependency) {
+      return dependency.packager || this.$options.i18n.unknown;
+    },
+    vulnerabilities(item) {
+      return this.vulnerabilityInfo[item.occurrenceId];
+    },
+    rowExpanded(showDetails, item) {
+      showDetails();
+      this.$emit('row-click', item);
+    },
   },
-  fields: [
-    { key: 'component', label: s__('Dependencies|Component'), tdClass },
-    { key: 'packager', label: s__('Dependencies|Packager'), tdClass },
-    { key: 'location', label: s__('Dependencies|Location'), tdClass },
-    { key: 'license', label: s__('Dependencies|License'), tdClass },
-    { key: 'isVulnerable', label: '', tdClass },
+  organizationFields: [...sharedFields],
+  groupFields: [
+    ...sharedFields,
+    { key: 'projects', label: DEPENDENCIES_TABLE_I18N.projects, tdClass: tdClass() },
+    { key: 'isVulnerable', label: '', tdClass: tdClass(['gl-text-right']) },
+  ],
+  projectFields: [
+    ...sharedFields,
+    { key: 'isVulnerable', label: '', tdClass: tdClass(['gl-text-right']) },
   ],
   DEPENDENCIES_PER_PAGE: 20,
-  DEPENDENCY_PATH_LINK:
-    'https://docs.gitlab.com/ee/user/application_security/dependency_list/#dependency-paths',
-  i18n: {
-    tooltipText: s__(
-      'Dependencies|The component dependency path is based on the lock file. There may be several paths. In these cases, the longest path is displayed.',
-    ),
-    tooltipMoreText: s__('Dependencies|Learn more about dependency paths'),
-  },
+  DEPENDENCY_PATH_LINK: `${DOCS_URL_IN_EE_DIR}/user/application_security/dependency_list/#dependency-paths`,
+  i18n: DEPENDENCIES_TABLE_I18N,
 };
 </script>
 
 <template>
   <gl-table
-    :fields="$options.fields"
+    :fields="fields"
     :items="localDependencies"
     :busy="isLoading"
-    data-qa-selector="dependencies_table_content"
+    data-testid="dependencies-table-content"
     details-td-class="pt-0"
     stacked="md"
+    show-empty
   >
     <template #head(location)="data">
       {{ data.label }}
-      <gl-icon id="location-info" name="information" class="gl-text-blue-600" />
+      <gl-icon id="location-info" name="information-o" class="gl-ml-2 gl-text-blue-600" />
       <gl-popover
         target="location-info"
         placement="top"
-        :title="s__('Dependencies|Location and dependency path')"
+        :title="$options.i18n.locationDependencyTitle"
       >
         {{ $options.i18n.tooltipText }}
         <div class="gl-mt-4">
-          <gl-link
-            :href="$options.DEPENDENCY_PATH_LINK"
-            target="_blank"
-            class="font-size-inherit"
-            >{{ $options.i18n.tooltipMoreText }}</gl-link
-          >
+          <gl-link :href="$options.DEPENDENCY_PATH_LINK" target="_blank">{{
+            $options.i18n.tooltipMoreText
+          }}</gl-link>
         </div>
       </gl-popover>
     </template>
@@ -137,49 +176,63 @@ export default {
     <template #cell(component)="{ item, toggleDetails, detailsShowing }">
       <gl-button
         v-if="anyDependencyHasVulnerabilities"
-        class="d-none d-md-inline"
-        :class="{ invisible: !item.vulnerabilities.length }"
-        variant="link"
-        :aria-label="s__('Dependencies|Toggle vulnerability list')"
-        @click="toggleDetails"
-      >
-        <gl-icon
-          :name="detailsShowing ? 'chevron-up' : 'chevron-down'"
-          class="text-secondary-900"
-        />
-      </gl-button>
-      <span class="bold">{{ item.name }}</span
+        class="gl-hidden md:gl-inline"
+        :class="{ invisible: !item.vulnerabilityCount }"
+        category="tertiary"
+        size="small"
+        :aria-label="$options.i18n.toggleVulnerabilityList"
+        :icon="detailsShowing ? 'chevron-up' : 'chevron-down'"
+        @click="rowExpanded(toggleDetails, item)"
+      />
+      <span class="gl-font-bold">{{ item.name }}</span
       >&nbsp;{{ item.version }}
     </template>
 
+    <template #cell(packager)="{ item }">
+      <span>{{ packager(item) }}</span>
+    </template>
+
     <template #cell(location)="{ item }">
-      <dependency-location :location="item.location" />
+      <dependency-location-count
+        v-if="item.occurrenceCount"
+        :location-count="item.occurrenceCount"
+        :component-id="item.componentId"
+      />
+      <dependency-location v-else-if="item.location" :location="item.location" />
     </template>
 
     <template #cell(license)="{ item }">
       <dependency-license-links :licenses="item.licenses" :title="item.name" />
     </template>
 
+    <template #cell(projects)="{ item }">
+      <dependency-project-count
+        :project-count="item.projectCount"
+        :component-id="item.componentId"
+      />
+    </template>
+
     <template #cell(isVulnerable)="{ item, toggleDetails }">
       <gl-badge
-        v-if="item.vulnerabilities.length"
+        v-if="item.vulnerabilityCount"
         variant="warning"
         href="#"
-        @click.native="toggleDetails"
+        @click.native="rowExpanded(toggleDetails, item)"
       >
-        <gl-icon name="warning" class="text-warning-500 mr-1" />
+        <gl-icon name="warning" class="mr-1 gl-text-orange-500" />
         {{
           n__(
             'Dependencies|%d vulnerability detected',
             'Dependencies|%d vulnerabilities detected',
-            item.vulnerabilities.length,
+            item.vulnerabilityCount,
           )
         }}
       </gl-badge>
     </template>
 
     <template #row-details="{ item }">
-      <dependency-vulnerabilities class="ml-4" :vulnerabilities="item.vulnerabilities" />
+      <gl-loading-icon v-if="vulnerabilityItemsLoading.includes(item)" size="md" />
+      <dependency-vulnerabilities v-else class="ml-4" :vulnerabilities="vulnerabilities(item)" />
     </template>
 
     <template #table-busy>

@@ -2,11 +2,40 @@
 
 require 'spec_helper'
 
-RSpec.describe 'New project', :js do
+RSpec.describe 'New project', :js, feature_category: :importers do
+  include ListboxHelpers
+
   let(:user) { create(:admin) }
+  let(:premium_plan) { create(:license, plan: License::PREMIUM_PLAN) }
 
   before do
+    stub_application_setting(import_sources: Gitlab::ImportSources.values)
+
     sign_in(user)
+  end
+
+  context 'with premium license' do
+    before do
+      allow(License).to receive(:current).and_return(premium_plan)
+    end
+
+    it 'creates a new project in personal namespace' do
+      visit(new_project_path)
+
+      click_link 'Create blank project'
+      fill_in(:project_name, with: 'Project with premium license')
+
+      click_on 'Pick a group or namespace'
+      select_listbox_item user.username
+
+      page.within('#content-body') do
+        click_button('Create project')
+      end
+
+      project = Project.last
+
+      expect(page).to have_current_path(project_path(project))
+    end
   end
 
   context 'repository mirrors' do
@@ -17,7 +46,7 @@ RSpec.describe 'New project', :js do
 
       it 'shows mirror repository checkbox enabled', :js do
         visit new_project_path
-        find('[data-qa-panel-name="import_project"]').click
+        click_link 'Import project'
         first('.js-import-git-toggle-button').click
 
         expect(page).to have_unchecked_field('Mirror repository', disabled: false)
@@ -31,7 +60,7 @@ RSpec.describe 'New project', :js do
 
       it 'does not show mirror repository option' do
         visit new_project_path
-        find('[data-qa-panel-name="import_project"]').click
+        click_link 'Import project'
         first('.js-import-git-toggle-button').click
 
         expect(page).not_to have_content('Mirror repository')
@@ -51,65 +80,10 @@ RSpec.describe 'New project', :js do
       )
     end
 
-    context 'when licensed' do
-      before do
-        stub_licensed_features(ci_cd_projects: true)
-        stub_feature_flags(remove_legacy_github_client: false)
-      end
-
-      it 'shows CI/CD tab and pane' do
+    shared_examples 'CI/CD for GitHub' do
+      it 'creates CI/CD project from GitHub', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/455603' do
         visit new_project_path
-
-        expect(page).to have_css('[data-qa-panel-name="cicd_for_external_repo"]')
-
-        find('[data-qa-panel-name="cicd_for_external_repo"]').click
-
-        expect(page).to have_css('#ci-cd-project-pane')
-      end
-
-      it '"Import project" tab creates projects with features enabled' do
-        visit new_project_path
-        find('[data-qa-panel-name="import_project"]').click
-
-        page.within '#import-project-pane' do
-          first('.js-import-git-toggle-button').click
-
-          fill_in 'project_import_url', with: 'http://foo.git'
-          fill_in 'project_name', with: 'import-project-with-features1'
-          fill_in 'project_path', with: 'import-project-with-features1'
-          choose 'project_visibility_level_20'
-          click_button 'Create project'
-
-          created_project = Project.last
-
-          expect(current_path).to eq(project_import_path(created_project))
-          expect(created_project.project_feature).to be_issues_enabled
-        end
-      end
-
-      it 'creates CI/CD project from repo URL', :sidekiq_might_not_need_inline do
-        visit new_project_path
-        find('[data-qa-panel-name="cicd_for_external_repo"]').click
-
-        page.within '#ci-cd-project-pane' do
-          find('.js-import-git-toggle-button').click
-
-          fill_in 'project_import_url', with: 'http://foo.git'
-          fill_in 'project_name', with: 'CI CD Project1'
-          fill_in 'project_path', with: 'ci-cd-project1'
-          choose 'project_visibility_level_20'
-          click_button 'Create project'
-
-          created_project = Project.last
-          expect(current_path).to eq(project_path(created_project))
-          expect(created_project.mirror).to eq(true)
-          expect(created_project.project_feature).not_to be_issues_enabled
-        end
-      end
-
-      it 'creates CI/CD project from GitHub' do
-        visit new_project_path
-        find('[data-qa-panel-name="cicd_for_external_repo"]').click
+        click_link 'Run CI/CD for external repository'
 
         page.within '#ci-cd-project-pane' do
           find('.js-import-github').click
@@ -117,15 +91,35 @@ RSpec.describe 'New project', :js do
 
         expect(page).to have_text('Authenticate with GitHub')
 
-        allow_any_instance_of(Gitlab::LegacyGithubImport::Client).to receive(:repos).and_return([repo])
+        octokit = instance_double(Octokit::Client,
+          access_token: 'fake-token',
+          organizations: [])
+
+        allow_next_instance_of(Gitlab::GithubImport::Clients::Proxy) do |proxy|
+          allow(proxy).to receive(:repos).and_return({ repos: [repo] })
+        end
+        allow_next_instance_of(Gitlab::GithubImport::Client) do |client|
+          allow(client).to receive(:user).and_return({ login: 'my-user' })
+          allow(client).to receive_message_chain(:octokit, :rate_limit)
+          allow(client).to receive(:octokit).and_return(octokit)
+        end
+
+        allow(octokit).to receive_message_chain(:rate_limit, :remaining).and_return(100)
+        allow(octokit).to receive(:repository).and_return({ status: 200 })
+        allow(octokit).to receive(:collaborators).and_return({ status: 200 })
 
         fill_in 'personal_access_token', with: 'fake-token'
+
         click_button 'Authenticate'
         wait_for_requests
 
         # Mock the POST `/import/github`
-        allow_any_instance_of(Gitlab::LegacyGithubImport::Client).to receive(:repository).and_return(repo)
-        project = create(:project, name: 'some-github-repo', creator: user, import_type: 'github')
+        allow_any_instance_of(Gitlab::GithubImport::Client).to receive(:repository).and_return(repo)
+        project = create(
+          :project,
+          name: 'some-github-repo', creator: user,
+          import_type: 'github', import_source: 'my-user/some-github-repo'
+        )
         create(:import_state, :finished, import_url: repo.clone_url, project: project)
         allow_any_instance_of(CiCd::SetupProject).to receive(:setup_external_service)
         CiCd::SetupProject.new(project, user).execute
@@ -133,8 +127,10 @@ RSpec.describe 'New project', :js do
           .to receive(:execute).with(hash_including(ci_cd_only: true))
           .and_return(project)
 
-        click_button 'Connect'
-        wait_for_requests
+        # Avoid click_button since this has been patched to call
+        # wait_for_requests, which might wait endlessly since the
+        # frontend polls the import status constantly.
+        find(:button, 'Connect').click
 
         expect(page).to have_text('Complete')
 
@@ -144,15 +140,18 @@ RSpec.describe 'New project', :js do
         expect(created_project.project_feature).not_to be_issues_enabled
       end
 
-      it 'stays on GitHub import page after access token failure' do
+      it 'stays on GitHub import page after access token failure',
+        quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/455603' do
         visit new_project_path
-        find('[data-qa-panel-name="cicd_for_external_repo"]').click
+        click_link 'Run CI/CD for external repository'
 
         page.within '#ci-cd-project-pane' do
           find('.js-import-github').click
         end
 
-        allow_any_instance_of(Gitlab::LegacyGithubImport::Client).to receive(:repos).and_raise(Octokit::Unauthorized)
+        allow_next_instance_of(Gitlab::GithubImport::Client) do |client|
+          allow(client).to receive(:search_repos_by_name_graphql).and_raise(Octokit::Unauthorized)
+        end
 
         fill_in 'personal_access_token', with: 'unauthorized-fake-token'
         click_button 'Authenticate'
@@ -160,6 +159,85 @@ RSpec.describe 'New project', :js do
         expect(page).to have_text('Access denied to your GitHub account.')
         expect(page).to have_current_path(new_import_github_path(ci_cd_only: true))
       end
+    end
+
+    context 'when licensed' do
+      before do
+        stub_licensed_features(ci_cd_projects: true)
+      end
+
+      it 'shows CI/CD tab and pane' do
+        visit new_project_path
+
+        expect(page).to have_link 'Run CI/CD for external repository'
+
+        click_link 'Run CI/CD for external repository'
+
+        expect(page).to have_css('#ci-cd-project-pane')
+      end
+
+      it '"Import project" tab creates projects with features enabled' do
+        stub_request(:get, "http://foo.git/info/refs?service=git-upload-pack").to_return(status: 200, body: "001e# service=git-upload-pack", headers: { 'Content-Type': 'application/x-git-upload-pack-advertisement' })
+
+        visit new_project_path
+        click_link 'Import project'
+
+        page.within '#import-project-pane' do
+          first('.js-import-git-toggle-button').click
+
+          fill_in 'project_import_url', with: 'http://foo.git'
+
+          wait_for_requests
+
+          click_on 'Pick a group or namespace'
+          select_listbox_item user.username
+
+          fill_in 'project_name', with: 'import-project-with-features1'
+          fill_in 'project_path', with: 'import-project-with-features1'
+          choose 'project_visibility_level_20'
+          click_button 'Create project'
+          wait_for_requests
+
+          created_project = Project.last
+
+          expect(page).to have_current_path(project_import_path(created_project), ignore_query: true)
+          expect(created_project.project_feature).to be_issues_enabled
+        end
+      end
+
+      it 'creates CI/CD project from repo URL', :sidekiq_might_not_need_inline do
+        visit new_project_path
+        click_link 'Run CI/CD for external repository'
+
+        page.within '#ci-cd-project-pane' do
+          stub_request(:get, "http://foo.git/info/refs?service=git-upload-pack")
+            .to_return(status: 200, body: "001e# service=git-upload-pack", headers: { 'Content-Type': 'application/x-git-upload-pack-advertisement' })
+          find('.js-import-git-toggle-button').click
+
+          fill_in 'project_import_url', with: 'http://foo.git'
+          fill_in 'project_name', with: 'CI CD Project1'
+          fill_in 'project_path', with: 'ci-cd-project1'
+          click_on 'Pick a group or namespace'
+          select_listbox_item user.username
+          choose 'project_visibility_level_20'
+          click_button 'Create project'
+
+          created_project = Project.last
+          expect(page).to have_current_path(project_path(created_project), ignore_query: true)
+          expect(created_project.mirror).to eq(true)
+          expect(created_project.project_feature).not_to be_issues_enabled
+        end
+      end
+
+      it_behaves_like 'CI/CD for GitHub'
+    end
+
+    context 'when available through usage ping features' do
+      before do
+        stub_usage_ping_features(true)
+      end
+
+      it_behaves_like 'CI/CD for GitHub'
     end
 
     context 'when unlicensed' do
@@ -170,7 +248,7 @@ RSpec.describe 'New project', :js do
       it 'does not show CI/CD only tab' do
         visit new_project_path
 
-        expect(page).not_to have_css('[data-qa-panel-name="cicd_for_external_repo"]')
+        expect(page).not_to have_text 'Run CI/CD for external repository'
       end
     end
   end
@@ -229,43 +307,45 @@ RSpec.describe 'New project', :js do
             page.find(".template-option input[value='#{subgroup1_project1.id}']").first(:xpath, './/..').click
             wait_for_all_requests
           end
+
+          # Open Project URL dropdown
+          click_button button_text
         end
 
         context 'when template is selected' do
           context 'namespace selector' do
             it "only shows the template's group hierarchy options" do
               page.within('#create-from-template-pane') do
-                elements = page.find_all("#project_namespace_id option:not(.hidden)", visible: false).map { |e| e['data-name'] }
-                expect(elements).to contain_exactly(group1.name, subgroup1.name, subsubgroup1.name)
+                elements = find_all('.gl-new-dropdown-item-content').map { |e| e['innerText'] }
+                expect(elements).to contain_exactly(group1.full_path, subgroup1.full_path, subsubgroup1.full_path)
               end
             end
 
             it 'does not show the user namespace options' do
               page.within('#create-from-template-pane') do
-                expect(page.find_all("#project_namespace_id optgroup.hidden[label='Users']", visible: false)).not_to be_empty
+                expect(page).not_to have_text 'Users'
               end
             end
           end
         end
 
         context 'when user changes template' do
-          let(:url) { new_project_path }
-
           before do
             page.within('#create-from-template-pane') do
               click_button 'Change template'
 
               page.find(:xpath, "//input[@type='radio' and @value='#{subgroup1_project1.id}']/..").click
-
               wait_for_all_requests
             end
+
+            # Open Project URL dropdown
+            click_button button_text
           end
 
           it 'list the appropriate groups' do
             page.within('#create-from-template-pane') do
-              elements = page.find_all("#project_namespace_id option:not(.hidden)", visible: false).map { |e| e['data-name'] }
-
-              expect(elements).to contain_exactly(group1.name, subgroup1.name, subsubgroup1.name)
+              elements = find_all('.gl-new-dropdown-item-content').map { |e| e['innerText'] }
+              expect(elements).to contain_exactly(group1.full_path, subgroup1.full_path, subsubgroup1.full_path)
             end
           end
         end
@@ -303,7 +383,9 @@ RSpec.describe 'New project', :js do
             let(:template_number) { 5 }
           end
 
-          it_behaves_like 'template selected'
+          it_behaves_like 'template selected' do
+            let(:button_text) { 'Pick a group or namespace' }
+          end
         end
 
         context 'when namespace context' do
@@ -313,7 +395,9 @@ RSpec.describe 'New project', :js do
             let(:template_number) { 2 }
           end
 
-          it_behaves_like 'template selected'
+          it_behaves_like 'template selected' do
+            let(:button_text) { group1.full_path }
+          end
         end
 
         context 'when creating project from subgroup when template set on top-level group' do
@@ -323,7 +407,9 @@ RSpec.describe 'New project', :js do
             let(:template_number) { 2 }
           end
 
-          it_behaves_like 'template selected'
+          it_behaves_like 'template selected' do
+            let(:button_text) { subgroup1.full_path }
+          end
         end
 
         context 'when creating project from top-level group when template set on a sub-subgroup' do
@@ -354,13 +440,13 @@ RSpec.describe 'New project', :js do
           end
         end
 
-        context 'when namespace is supposed to be checked' do
+        context 'when namespace is supposed to be checked', :saas do
           context 'when in proper plan' do
             context 'when creating project from top-level group with templates' do
               let(:url) { new_project_path(namespace_id: group1.id) }
 
               before do
-                allow(Gitlab::CurrentSettings).to receive(:should_check_namespace_plan?) { true }
+                allow(Gitlab::CurrentSettings).to receive(:should_check_namespace_plan?).and_return(true)
                 create(:gitlab_subscription, :ultimate, namespace: group1)
               end
 
@@ -458,7 +544,7 @@ RSpec.describe 'New project', :js do
     def visit_create_from_built_in_templates_tab
       visit new_project_path
 
-      find('[data-qa-panel-name="create_from_template"]').click
+      click_link 'Create from template'
     end
   end
 end

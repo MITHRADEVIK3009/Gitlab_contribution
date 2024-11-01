@@ -5,12 +5,13 @@ import * as actions from 'ee/insights/stores/modules/insights/actions';
 import { TEST_HOST } from 'helpers/test_constants';
 import testAction from 'helpers/vuex_action_helper';
 
-import createFlash from '~/flash';
+import { createAlert } from '~/alert';
 import axios from '~/lib/utils/axios_utils';
+import { HTTP_STATUS_INTERNAL_SERVER_ERROR, HTTP_STATUS_OK } from '~/lib/utils/http_status';
 
 const ERROR_MESSAGE = 'TEST_ERROR_MESSAGE';
 
-jest.mock('~/flash');
+jest.mock('~/alert');
 
 describe('Insights store actions', () => {
   const key = 'bugsPerTeam';
@@ -54,34 +55,32 @@ describe('Insights store actions', () => {
   });
 
   describe('receiveConfigError', () => {
-    it('commits RECEIVE_CONFIG_ERROR and shows flash message', () => {
-      return testAction(
+    it('commits RECEIVE_CONFIG_ERROR and shows alert message', async () => {
+      await testAction(
         actions.receiveConfigError,
         ERROR_MESSAGE,
         null,
         [{ type: 'RECEIVE_CONFIG_ERROR' }],
         [],
-        () => {
-          expect(createFlash).toHaveBeenCalledWith({
-            message: `There was an error fetching configuration for charts: ${ERROR_MESSAGE}`,
-          });
-        },
       );
+
+      expect(createAlert).toHaveBeenCalledWith({
+        message: `There was an error fetching configuration for charts: ${ERROR_MESSAGE}`,
+      });
     });
 
-    it('flashes Unknown Error when error message is falsey', () => {
-      return testAction(
+    it('shows `Unknown Error` alert when error message is falsy', async () => {
+      await testAction(
         actions.receiveConfigError,
         null,
         null,
         expect.any(Array),
         expect.any(Array),
-        () => {
-          expect(createFlash).toHaveBeenCalledWith({
-            message: `There was an error fetching configuration for charts: Unknown Error`,
-          });
-        },
       );
+
+      expect(createAlert).toHaveBeenCalledWith({
+        message: `There was an error fetching configuration for charts: Unknown Error`,
+      });
     });
   });
 
@@ -98,7 +97,7 @@ describe('Insights store actions', () => {
 
     describe('success calls', () => {
       beforeEach(() => {
-        mock.onGet(TEST_HOST).reply(200, configData);
+        mock.onGet(TEST_HOST).reply(HTTP_STATUS_OK, configData);
       });
 
       it('calls requestConfig and receiveConfigSuccess', () => {
@@ -114,7 +113,7 @@ describe('Insights store actions', () => {
 
     describe('failed calls', () => {
       beforeEach(() => {
-        mock.onGet(TEST_HOST).reply(500, { message: ERROR_MESSAGE });
+        mock.onGet(TEST_HOST).reply(HTTP_STATUS_INTERNAL_SERVER_ERROR, { message: ERROR_MESSAGE });
       });
 
       it('calls receiveConfigError upon error from service', () => {
@@ -130,7 +129,7 @@ describe('Insights store actions', () => {
 
     describe('success calls with null data', () => {
       beforeEach(() => {
-        mock.onGet(TEST_HOST).reply(200, null);
+        mock.onGet(TEST_HOST).reply(HTTP_STATUS_OK, null);
       });
 
       it('calls receiveConfigError upon null config data returned', () => {
@@ -217,7 +216,7 @@ describe('Insights store actions', () => {
 
     describe('successful request', () => {
       beforeEach(() => {
-        mock.onPost(`${TEST_HOST}/query`, chart).reply(200, chartData);
+        mock.onPost(`${TEST_HOST}/query`, chart).reply(HTTP_STATUS_OK, chartData);
       });
 
       it('calls receiveChartDataSuccess with chart data', () => {
@@ -236,7 +235,7 @@ describe('Insights store actions', () => {
 
     describe('failed request', () => {
       beforeEach(() => {
-        mock.onPost(`${TEST_HOST}/query`, chart).reply(500);
+        mock.onPost(`${TEST_HOST}/query`, chart).reply(HTTP_STATUS_INTERNAL_SERVER_ERROR);
       });
 
       it('calls receiveChartDataError with error message', () => {
@@ -277,11 +276,11 @@ describe('Insights store actions', () => {
     it('does not mutate with no configData', () => {
       state = { configData: null };
 
-      testAction(actions.setActiveTab, key, state, [], []);
+      return testAction(actions.setActiveTab, key, state, [], []);
     });
 
     it('does not mutate with no matching tab', () => {
-      testAction(actions.setActiveTab, 'invalidTab', state, [], []);
+      return testAction(actions.setActiveTab, 'invalidTab', state, [], []);
     });
   });
 

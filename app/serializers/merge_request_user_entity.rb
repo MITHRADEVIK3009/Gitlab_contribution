@@ -16,16 +16,18 @@ class MergeRequestUserEntity < ::API::Entities::UserBasic
     request.current_user&.can?(:update_merge_request, options[:merge_request])
   end
 
-  expose :reviewed, if: satisfies(:present?, :allows_reviewers?) do |reviewer, options|
-    reviewer = options[:merge_request].find_reviewer(reviewer)
-
-    reviewer&.reviewed?
+  expose :reviewed, if: satisfies(:present?, :allows_reviewers?) do |user, options|
+    options[:merge_request].find_reviewer(user)&.reviewed?
   end
 
   expose :approved, if: satisfies(:present?) do |user, options|
     # This approach is preferred over MergeRequest#approved_by? since this
     # makes one query per merge request, whereas #approved_by? makes one per user
     options[:merge_request].approvals.any? { |app| app.user_id == user.id }
+  end
+
+  expose :suggested, if: satisfies(:present?) do |user, options|
+    options[:suggested]
   end
 end
 

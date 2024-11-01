@@ -1,7 +1,17 @@
 # frozen_string_literal: true
 
 module VulnerabilitiesHelper
-  FINDING_FIELDS = %i[metadata identifiers name issue_feedback merge_request_feedback project project_fingerprint scanner uuid details dismissal_feedback].freeze
+  FINDING_FIELDS = %i[metadata identifiers name issue_feedback merge_request_feedback project project_fingerprint scanner uuid details dismissal_feedback false_positive state_transitions issue_links merge_request_links].freeze
+
+  def vulnerability_details_app_data(vulnerability, pipeline, project)
+    {
+      vulnerability: vulnerability_details_json(vulnerability, pipeline),
+      can_view_false_positive: project.licensed_feature_available?(:sast_fp_reduction).to_s,
+      commit_path_template: commit_path_template(project),
+      project_full_path: project.full_path,
+      customize_jira_issue_enabled: project.jira_integration&.customize_jira_issue_enabled.to_s
+    }
+  end
 
   def vulnerability_details_json(vulnerability, pipeline)
     vulnerability_details(vulnerability, pipeline).to_json
@@ -14,17 +24,17 @@ module VulnerabilitiesHelper
       timestamp: Time.now.to_i,
       new_issue_url: new_issue_url_for(vulnerability),
       create_jira_issue_url: create_jira_issue_url_for(vulnerability),
-      related_jira_issues_path: project_integrations_jira_issues_path(vulnerability.project, vulnerability_ids: [vulnerability.id]),
-      jira_integration_settings_path: edit_project_service_path(vulnerability.project, ::Integrations::Jira),
-      has_mr: !!vulnerability.finding.merge_request_feedback.try(:merge_request_id),
+      related_jira_issues_path: project_integrations_jira_issues_path(vulnerability.project, state: 'all', vulnerability_ids: [vulnerability.id]),
+      jira_integration_settings_path: edit_project_settings_integration_path(vulnerability.project, ::Integrations::Jira),
       create_mr_url: create_vulnerability_feedback_merge_request_path(vulnerability.finding.project),
       discussions_url: discussions_project_security_vulnerability_path(vulnerability.project, vulnerability),
       notes_url: project_security_vulnerability_notes_path(vulnerability.project, vulnerability),
-      related_issues_help_path: help_page_path('user/application_security/index', anchor: 'managing-related-issues-for-a-vulnerability'),
+      related_issues_help_path: help_page_path('user/application_security/vulnerabilities.md', anchor: 'linking-a-vulnerability-to-issues'),
       pipeline: vulnerability_pipeline_data(pipeline),
       can_modify_related_issues: current_user.can?(:admin_vulnerability_issue_link, vulnerability),
-      issue_tracking_help_path: help_page_path('user/project/settings', anchor: 'sharing-and-permissions'),
-      permissions_help_path: help_page_path('user/permissions', anchor: 'project-members-permissions'),
+      can_admin: current_user.can?(:admin_vulnerability, vulnerability.project),
+      issue_tracking_help_path: help_page_path('user/project/issues/index.md'),
+      permissions_help_path: help_page_path('user/permissions.md', anchor: 'project-members-permissions'),
       dismissal_descriptions: dismissal_descriptions
     }
 
@@ -32,7 +42,7 @@ module VulnerabilitiesHelper
   end
 
   def dismissal_descriptions
-    Vulnerabilities::DismissalReasonEnum.definition.transform_values { |v| v[:description] }
+    Vulnerabilities::DismissalReasonEnum.translated_descriptions
   end
 
   def new_issue_url_for(vulnerability)
@@ -41,13 +51,21 @@ module VulnerabilitiesHelper
     new_project_issue_path(vulnerability.project, { vulnerability_id: vulnerability.id })
   end
 
+  # This method can be called with an instance of the following models;
+  # - Vulnerability
+  # - Vulnerabilities::Finding
+  # - Security::Finding
+  #
   def create_jira_issue_url_for(vulnerability)
     return unless vulnerability.project.configured_to_create_issues_from_vulnerabilities?
 
     decorated_vulnerability = vulnerability.present
     summary = _('Investigate vulnerability: %{title}') % { title: decorated_vulnerability.title }
-    description = ApplicationController.render(template: 'vulnerabilities/jira_issue_description.md.erb',
-                                               locals: { vulnerability: decorated_vulnerability })
+    description = ApplicationController.render(
+      template: 'vulnerabilities/jira_issue_description',
+      formats: :md,
+      locals: { vulnerability: decorated_vulnerability }
+    )
 
     vulnerability.project.jira_integration.new_issue_url_with_predefined_fields(summary, description)
   end
@@ -70,6 +88,11 @@ module VulnerabilitiesHelper
   def vulnerability_finding_data(vulnerability)
     data = Vulnerabilities::FindingSerializer.new(current_user: current_user).represent(vulnerability.finding, only: FINDING_FIELDS)
     data[:location].merge!('blob_path' => vulnerability.blob_path).compact!
+    data[:description_html] = markdown(vulnerability.present.description)
+    data[:solution_html] = markdown(vulnerability.present.solution)
+    data[:ai_explanation_available] = vulnerability.finding.ai_explanation_available?
+    data[:ai_resolution_available] = vulnerability.finding.ai_resolution_available?
+    data[:ai_resolution_enabled] = vulnerability.finding.ai_resolution_enabled?
     data
   end
 

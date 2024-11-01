@@ -1,15 +1,16 @@
 ---
-data_category: Optional
+data_category: optional
 key_path: counts.projects_with_expiration_policy_enabled_with_keep_n_set_to_10
 description: A count of projects with the cleanup policy set to keep 10 tags
-product_section: ops
-product_stage: package
-product_group: group::package
-product_category: container registry
+product_group: container_registry
 value_type: number
-status: data_available
+status: active
 time_frame: all
 data_source: database
+instrumentation_class: DistinctCountProjectsWithExpirationPolicyMetric
+options:
+  enabled: true
+  keep_n: 10
 distribution:
 - ee
 - ce
@@ -17,3 +18,6 @@ tier:
 - free
 - premium
 - ultimate
+performance_indicator_type: []
+milestone: "<13.9"
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/54332

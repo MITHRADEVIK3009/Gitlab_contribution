@@ -2,17 +2,21 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Setting the epic of an issue' do
+RSpec.describe 'Setting the epic of an issue', feature_category: :team_planning do
   include GraphqlHelpers
 
   let(:new_epic_group) { nil }
 
   let_it_be(:current_user) { create(:user) }
-  let_it_be(:group) { create(:group) }
-  let_it_be(:project) { create(:project, group: group) }
+  let_it_be(:organization) { create(:organization) }
+  let_it_be(:group) { create(:group, developers: current_user, organization: organization) }
+  let_it_be(:project) { create(:project, group: group, developers: current_user, organization: organization) }
   let_it_be(:issue) { create(:issue, project: project) }
   let_it_be(:user) { create(:user) }
 
+  # TODO: restore threshold after epic-work item sync
+  # issue: https://gitlab.com/gitlab-org/gitlab/-/issues/438295
+  let(:queries_count_threshold) { 123 }
   let(:input) { { group_path: new_epic_group&.full_path } }
 
   let(:mutation) do
@@ -42,17 +46,12 @@ RSpec.describe 'Setting the epic of an issue' do
     graphql_mutation_response(:promote_to_epic)
   end
 
-  before_all do
-    project.add_developer(current_user)
-    group.add_developer(current_user)
-  end
-
   before do
     stub_licensed_features(epics: true)
     # todo: investigate too many qeuries issue as part of Project Management Database and Query Performance
     # epic: https://gitlab.com/groups/gitlab-org/-/epics/5804
     # specific issue: https://gitlab.com/gitlab-org/gitlab/-/issues/333845
-    stub_const('Gitlab::QueryLimiting::Transaction::THRESHOLD', 110)
+    allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(queries_count_threshold)
   end
 
   it 'returns an error if the user is not allowed to update the issue' do
@@ -83,7 +82,7 @@ RSpec.describe 'Setting the epic of an issue' do
   end
 
   context 'when epic has to be in a different group' do
-    let(:new_epic_group) { create(:group) }
+    let(:new_epic_group) { create(:group, organization: organization) }
 
     context 'when user cannot create epic in new group' do
       it 'does not promote the issue to epic' do
@@ -96,6 +95,8 @@ RSpec.describe 'Setting the epic of an issue' do
     end
 
     context 'when user can create epic in new group' do
+      let(:queries_count_threshold) { 131 }
+
       before do
         new_epic_group.add_developer(current_user)
       end

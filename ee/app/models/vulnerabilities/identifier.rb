@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 module Vulnerabilities
-  class Identifier < ApplicationRecord
+  class Identifier < ::Gitlab::Database::SecApplicationRecord
+    include EachBatch
     include ShaAttribute
 
     self.table_name = "vulnerability_identifiers"
@@ -23,8 +24,11 @@ module Vulnerabilities
     # TODO: find out why it fails
     # validates :fingerprint, presence: true, uniqueness: { scope: :project_id }
     validates :name, presence: true
+    validates :url, url: { schemes: %w[http https ftp], allow_nil: true }
 
-    scope :with_fingerprint, -> (fingerprints) { where(fingerprint: fingerprints) }
+    scope :by_projects, ->(values) { where(project_id: values) }
+    scope :with_fingerprint, ->(fingerprints) { where(fingerprint: fingerprints) }
+    scope :with_external_type, ->(external_type) { where('LOWER(external_type) = LOWER(?)', external_type) }
 
     def cve?
       external_type.casecmp?('cve')
@@ -37,5 +41,10 @@ module Vulnerabilities
     def other?
       !(cve? || cwe?)
     end
+
+    # This is included at the bottom of the model definition because
+    # BulkInsertSafe complains about the autosave callbacks generated
+    # for the `has_many` associations otherwise.
+    include BulkInsertSafe
   end
 end

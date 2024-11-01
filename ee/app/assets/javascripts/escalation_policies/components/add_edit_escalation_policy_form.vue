@@ -1,10 +1,16 @@
 <script>
 import { GlLink, GlForm, GlFormGroup, GlFormInput } from '@gitlab/ui';
 import { cloneDeep, uniqueId } from 'lodash';
-import createFlash from '~/flash';
+import { createAlert } from '~/alert';
 import { s__, __ } from '~/locale';
-import { DEFAULT_ACTION, DEFAULT_ESCALATION_RULE, MAX_RULES_LENGTH } from '../constants';
+import {
+  EMAIL_ONCALL_SCHEDULE_USER,
+  DEFAULT_ESCALATION_RULE,
+  EMAIL_USER,
+  MAX_RULES_LENGTH,
+} from '../constants';
 import getOncallSchedulesQuery from '../graphql/queries/get_oncall_schedules.query.graphql';
+import { getParticipantsWithTokenStyles } from '../utils';
 import EscalationRule from './escalation_rule.vue';
 
 export const i18n = {
@@ -14,8 +20,14 @@ export const i18n = {
       validation: {
         empty: __("Can't be empty"),
       },
+      help: s__(
+        'EscalationPolicies|Distinguishes this policy from others you may create (for example, "Critical alert escalation").',
+      ),
     },
-    description: { title: __('Description (optional)') },
+    description: {
+      title: __('Description (optional)'),
+      help: s__('EscalationPolicies|More detailed information about your policy.'),
+    },
     rules: {
       title: s__('EscalationPolicies|Escalation rules'),
     },
@@ -49,6 +61,7 @@ export default {
     return {
       schedules: [],
       rules: [],
+      mappedParticipants: [],
     };
   },
   apollo: {
@@ -64,7 +77,7 @@ export default {
         return nodes;
       },
       error(error) {
-        createFlash({ message: i18n.failedLoadingSchedules, captureError: true, error });
+        createAlert({ message: i18n.failedLoadingSchedules, captureError: true, error });
       },
     },
   },
@@ -78,20 +91,19 @@ export default {
   },
   mounted() {
     this.rules = this.form.rules.map((rule) => {
-      const {
-        status,
-        elapsedTimeMinutes,
-        oncallSchedule: { iid: oncallScheduleIid },
-      } = rule;
+      const { status, elapsedTimeMinutes, oncallSchedule, user } = rule;
 
       return {
         status,
         elapsedTimeMinutes,
-        action: DEFAULT_ACTION,
-        oncallScheduleIid,
+        action: user ? EMAIL_USER : EMAIL_ONCALL_SCHEDULE_USER,
+        oncallScheduleIid: oncallSchedule?.iid,
+        username: user?.username,
         key: uniqueId(),
       };
     });
+
+    this.mappedParticipants = getParticipantsWithTokenStyles(this.rules);
 
     if (!this.rules.length) {
       this.addRule();
@@ -102,7 +114,9 @@ export default {
       this.rules.push({ ...cloneDeep(DEFAULT_ESCALATION_RULE), key: uniqueId() });
     },
     updateEscalationRules({ rule, index }) {
-      this.rules[index] = { ...this.rules[index], ...rule };
+      const { key } = this.rules[index];
+      this.rules[index] = { key, ...rule };
+      this.mappedParticipants = getParticipantsWithTokenStyles(this.rules);
       this.emitRulesUpdate();
     },
     removeEscalationRule(index) {
@@ -118,9 +132,8 @@ export default {
 
 <template>
   <gl-form>
-    <div class="w-75 gl-xs-w-full!">
+    <div class="gl-w-full sm:gl-w-3/4">
       <gl-form-group
-        data-testid="escalation-policy-name"
         :label="$options.i18n.fields.name.title"
         :invalid-feedback="$options.i18n.fields.name.validation.empty"
         label-size="sm"
@@ -130,11 +143,11 @@ export default {
       >
         <gl-form-input
           id="escalation-policy-name"
+          data-testid="escalation-policy-name-field"
           :value="form.name"
-          @blur="
-            $emit('update-escalation-policy-form', { field: 'name', value: $event.target.value })
-          "
+          @input="$emit('update-escalation-policy-form', { field: 'name', value: $event })"
         />
+        <span class="form-text text-muted">{{ $options.i18n.fields.name.help }}</span>
       </gl-form-group>
 
       <gl-form-group
@@ -145,13 +158,14 @@ export default {
         <gl-form-input
           id="escalation-policy-description"
           :value="form.description"
-          @blur="
+          @input="
             $emit('update-escalation-policy-form', {
               field: 'description',
-              value: $event.target.value,
+              value: $event,
             })
           "
         />
+        <span class="form-text text-muted">{{ $options.i18n.fields.description.help }}</span>
       </gl-form-group>
     </div>
 
@@ -161,6 +175,7 @@ export default {
         :key="rule.key"
         :rule="rule"
         :index="index"
+        :mapped-participants="mappedParticipants"
         :schedules="schedules"
         :schedules-loading="schedulesLoading"
         :validation-state="validationState.rules[index]"

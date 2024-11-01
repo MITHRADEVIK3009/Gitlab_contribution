@@ -2,8 +2,8 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Merge request > User uses quick actions', :js do
-  include Spec::Support::Helpers::Features::NotesHelpers
+RSpec.describe 'Merge request > User uses quick actions', :js, feature_category: :code_review_workflow do
+  include Features::NotesHelpers
 
   describe 'merge-request-only commands' do
     let(:user) { create(:user) }

@@ -2,7 +2,8 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Issues csv', :js do
+RSpec.describe 'Issues csv', :js, feature_category: :team_planning do
+  include FilteredSearchHelpers
   let(:user) { create(:user) }
   let(:project) { create(:project, :public) }
   let(:milestone) { create(:milestone, title: 'v1.0', project: project) }
@@ -12,10 +13,11 @@ RSpec.describe 'Issues csv', :js do
 
   before do
     sign_in(user)
+    visit project_issues_path(project)
   end
 
-  def request_csv(params = {})
-    visit project_issues_path(project, params)
+  def request_csv
+    click_button 'Actions'
     click_button 'Export as CSV'
     click_on 'Export issues'
   end
@@ -44,16 +46,16 @@ RSpec.describe 'Issues csv', :js do
     request_csv
 
     expect(page).to have_content 'CSV export has started'
-    expect(page).to have_content "emailed to #{user.notification_email}"
+    expect(page).to have_content "emailed to #{user.notification_email_or_default}"
   end
 
-  it 'includes a csv attachment', :sidekiq_might_not_need_inline do
+  it 'includes a csv attachment', :sidekiq_inline do
     request_csv
 
     expect(attachment.content_type).to include('text/csv')
   end
 
-  it 'ignores pagination', :sidekiq_might_not_need_inline do
+  it 'ignores pagination', :sidekiq_inline do
     create_list(:issue, 30, project: project, author: user)
 
     request_csv
@@ -61,38 +63,55 @@ RSpec.describe 'Issues csv', :js do
     expect(csv.count).to eq 31
   end
 
-  it 'uses filters from issue index', :sidekiq_might_not_need_inline do
-    request_csv(state: :closed)
+  it 'uses filters from issue index', :sidekiq_inline do
+    click_link 'Closed'
+    request_csv
 
     expect(csv.count).to eq 0
   end
 
-  it 'ignores sorting from issue index', :sidekiq_might_not_need_inline do
+  it 'ignores sorting from issue index', :sidekiq_inline do
     issue2 = create(:labeled_issue, project: project, author: user, labels: [feature_label])
 
-    request_csv(sort: :label_priority)
+    change_sort_by("Label priority")
+    request_csv
 
     expected = [issue.iid.to_s, issue2.iid.to_s]
     expect(csv.map { |row| row['Issue ID'] }).to eq expected
   end
 
-  it 'uses array filters, such as label_name', :sidekiq_might_not_need_inline do
+  it 'uses array filters, such as label_name', :sidekiq_inline do
     issue.update!(labels: [idea_label])
 
-    request_csv("label_name[]" => 'Bug')
+    select_tokens 'Label', '||', feature_label.title, idea_label.title, submit: true
+    request_csv
 
-    expect(csv.count).to eq 0
+    expect(csv.count).to eq 1
   end
 
-  it 'avoids excessive database calls' do
-    control_count = ActiveRecord::QueryRecorder.new { request_csv }.count
-    create_list(:labeled_issue,
-                10,
-                project: project,
-                assignees: [user],
-                author: user,
-                milestone: milestone,
-                labels: [feature_label, idea_label])
-    expect { request_csv }.not_to exceed_query_limit(control_count + 5)
+  context "with multiple issue authors" do
+    let(:user2) { create(:user, developer_of: project) }
+    let!(:issue2) { create(:issue, project: project, author: user2) }
+
+    it 'exports issues by selected author', :sidekiq_inline do
+      select_tokens 'Author', '=', user2.username, submit: true
+      request_csv
+
+      expect(csv.count).to eq 1
+    end
+
+    it 'exports issues by selected multiple authors', :sidekiq_inline do
+      select_tokens 'Author', '||', user2.username, user.username, submit: true
+      request_csv
+
+      expect(csv.count).to eq 2
+    end
+
+    it 'does not export issues by excluded multiple authors', :sidekiq_inline do
+      select_tokens 'Author', '!=', user.username, user2.username, submit: true
+      request_csv
+
+      expect(csv.count).to eq 0
+    end
   end
 end

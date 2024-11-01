@@ -6,23 +6,31 @@ module Gitlab
       class MergeRequestDiffBase < Base
         extend ::Gitlab::Utils::Override
 
+        # This is the minimum 'max blob size' we request for each of the diff files
+        # We use the blobs for checking encoding type and LFS pointer
+        # https://gitlab.com/gitlab-org/gitlab/-/blob/ab046ed8500fb691450d565710cad9f7a5257218/lib/gitlab/git/blob.rb#L10
+        MAX_BLOB_SIZE = 512.kilobytes
+
         delegate :real_size, :overflow?, :cache_key, to: :@merge_request_diff
 
         def initialize(merge_request_diff, diff_options:)
           @merge_request_diff = merge_request_diff
 
           super(merge_request_diff,
-            project: merge_request_diff.project,
-            diff_options: merged_diff_options(diff_options),
-            diff_refs: merge_request_diff.diff_refs,
-            fallback_diff_refs: merge_request_diff.fallback_diff_refs)
+                project: merge_request_diff.project,
+                diff_options: diff_options,
+                diff_refs: merge_request_diff.diff_refs,
+                fallback_diff_refs: merge_request_diff.fallback_diff_refs
+          )
         end
 
         def diff_files(sorted: false)
           strong_memoize(:diff_files) do
             diff_files = super
 
-            diff_files.each { |diff_file| highlight_cache.decorate(diff_file) }
+            Gitlab::Metrics.measure(:diffs_highlight_cache_decorate) do
+              diff_files.each { |diff_file| highlight_cache.decorate(diff_file) }
+            end
 
             diff_files
           end
@@ -46,6 +54,14 @@ module Gitlab
           diff_stats_cache.clear
         end
 
+        override :max_blob_size
+        def self.max_blob_size(project)
+          # We take into account for the highlight limit to avoid an extra gitaly call
+          # When the real blob size is between the highlight limit and the max blob size
+          # https://gitlab.com/gitlab-org/gitlab/-/merge_requests/152151#note_1904271976
+          [MAX_BLOB_SIZE, Gitlab::Highlight.file_size_limit].max
+        end
+
         private
 
         def highlight_cache
@@ -67,13 +83,6 @@ module Gitlab
 
             diff_stats_cache.read || super
           end
-        end
-
-        def merged_diff_options(diff_options)
-          project = @merge_request_diff.project
-          max_diff_options = ::Commit.max_diff_options(project: project).merge(project: project)
-
-          diff_options.present? ? diff_options.merge(max_diff_options) : max_diff_options
         end
       end
     end

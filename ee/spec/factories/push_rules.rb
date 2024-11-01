@@ -4,9 +4,7 @@
 
 FactoryBot.define do
   factory :push_rule do
-    force_push_regex { 'feature\/.*' }
     deny_delete_tag { false }
-    delete_branch_regex { 'bug\/.*' }
     project
 
     trait :commit_message do
@@ -14,7 +12,7 @@ FactoryBot.define do
     end
 
     trait :author_email do
-      author_email_regex { '.*@veryspecificedomain.com' }
+      author_email_regex { '.*@veryspecificdomain.com' }
     end
 
     factory :push_rule_sample do

@@ -2,13 +2,13 @@
 
 require 'spec_helper'
 
-RSpec.describe ::SystemNotes::ZoomService do
+RSpec.describe ::SystemNotes::ZoomService, feature_category: :integrations do
   let_it_be(:project) { create(:project, :repository) }
   let_it_be(:author)  { create(:user) }
 
   let(:noteable)      { create(:issue, project: project) }
 
-  let(:service) { described_class.new(noteable: noteable, project: project, author: author) }
+  let(:service) { described_class.new(noteable: noteable, container: project, author: author) }
 
   describe '#zoom_link_added' do
     subject { service.zoom_link_added }

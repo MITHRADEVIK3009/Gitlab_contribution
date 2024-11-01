@@ -1,215 +1,152 @@
 ---
 stage: Verify
 group: Pipeline Execution
-info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/engineering/ux/technical-writing/#assignments
-type: reference, index
-last_update: 2019-07-03
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# Pipelines for merge requests **(FREE)**
+# Merge request pipelines
 
-> [Introduced](https://gitlab.com/gitlab-org/gitlab-foss/-/issues/15310) in GitLab 11.6.
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** GitLab.com, Self-managed, GitLab Dedicated
 
-In a [basic configuration](pipeline_architectures.md#basic-pipelines), GitLab runs a pipeline each time
-changes are pushed to a branch.
+You can configure your pipeline to run every time you make changes to the
+source branch in a merge request.
 
-If you want the pipeline to run jobs **only** on commits associated with a merge request,
-you can use *pipelines for merge requests*.
+This type of pipeline, called a merge request pipeline, runs when you:
 
-In the UI, these pipelines are labeled as `detached`. Otherwise, these pipelines are the same
-as other pipelines.
+- Create a new merge request from a source branch that has one or more commits.
+- Push a new commit to the source branch for a merge request.
+- Go to the **Pipelines** tab in a merge request and select **Run pipeline**.
 
-Pipelines for merge requests can run when you:
+In addition, merge request pipelines:
 
-- Create a new merge request.
-- Commit changes to the source branch for the merge request.
-- Select the **Run pipeline** button from the **Pipelines** tab in the merge request.
+- Have access to [more predefined variables](merge_request_pipelines.md#available-predefined-variables).
+- Do not have access to [protected variables](../variables/index.md#protect-a-cicd-variable) or
+  [protected runners](../runners/configure_runners.md#prevent-runners-from-revealing-sensitive-information).
 
-If you use this feature with [merge when pipeline succeeds](../../user/project/merge_requests/merge_when_pipeline_succeeds.md),
-pipelines for merge requests take precedence over other pipelines.
+These pipelines display a `merge request` label in pipeline lists.
+
+Merge request pipelines run on the contents of the source branch only, ignoring the content
+of the target branch. To run a pipeline that tests the result of merging the source
+and target branches together, use merged results pipelines.
 
 ## Prerequisites
 
-To enable pipelines for merge requests:
+To use merge request pipelines:
 
-- Your repository must be a GitLab repository, not an
-  [external repository](../ci_cd_for_external_repos/index.md).
-- You must have the Developer [role](../../user/permissions.md)
-  to run a pipeline for merge requests.
+- Your project's `.gitlab-ci.yml` file must be
+  [configured with jobs that run in merge request pipelines](#add-jobs-to-merge-request-pipelines).
+- You must have at least the Developer role for the
+  source project to run a merge request pipeline.
+- Your repository must be a GitLab repository, not an [external repository](../ci_cd_for_external_repos/index.md).
 
-## Configure pipelines for merge requests
+## Add jobs to merge request pipelines
 
-To configure pipelines for merge requests, you must configure your [CI/CD configuration file](../yaml/index.md).
-To do this, you can use [`rules`](#use-rules-to-run-pipelines-for-merge-requests) or [`only/except`](#use-only-or-except-to-run-pipelines-for-merge-requests).
-
-### Use `rules` to run pipelines for merge requests
-
-GitLab recommends that you use the `rules` keyword, which is available in
-[`workflow:rules` templates](../yaml/index.md#workflowrules-templates).
-
-### Use `only` or `except` to run pipelines for merge requests
-
-You can use the `only/except` keywords. However, with this method, you must specify `only: - merge_requests` for each job.
-
-In the following example, the pipeline contains a `test` job that is configured to run on merge requests.
-The `build` and `deploy` jobs don't have the `only: - merge_requests` keyword,
-so they don't run on merge requests.
+Use the [`rules`](../yaml/index.md#rules) keyword to configure jobs to run in
+merge request pipelines. For example:
 
 ```yaml
-build:
-  stage: build
-  script: ./build
-  only:
-    - main
-
-test:
-  stage: test
-  script: ./test
-  only:
-    - merge_requests
-
-deploy:
-  stage: deploy
-  script: ./deploy
-  only:
-    - main
-```
-
-#### Exclude specific jobs
-
-When you use `only: [merge_requests]`, only jobs with
-that keyword are run in the context of a merge request. No other jobs run.
-
-However, you can invert this behavior and have all of your jobs run except
-for one or two. For example, you might have a pipeline with jobs `A`, `B`, and `C`, and you want:
-
-- All pipelines to always run `A` and `B`.
-- `C` to run only for merge requests.
-
-To achieve this outcome, configure your `.gitlab-ci.yml` file as follows:
-
-```yaml
-.only-default: &only-default
-  only:
-    - main
-    - merge_requests
-    - tags
-
-A:
-  <<: *only-default
+job1:
   script:
-    - ...
-
-B:
-  <<: *only-default
-  script:
-    - ...
-
-C:
-  script:
-    - ...
-  only:
-    - merge_requests
+    - echo "This job runs in merge request pipelines"
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
 ```
 
-- `A` and `B` always run, because they get the `only:` rule to execute in all cases.
-- `C` only runs for merge requests. It doesn't run for any pipeline
-  except a merge request pipeline.
-
-In this example, you don't have to add the `only:` rule to all of your jobs to make
-them always run. You can use this format to set up a Review App, which helps to
-save resources.
-
-#### Exclude specific branches
-
-Branch refs use this format: `refs/heads/my-feature-branch`.
-Merge request refs use this format: `refs/merge-requests/:iid/head`.
-
-Because of this difference, the following configuration does not work as expected:
+You can also use the [`workflow: rules`](../yaml/index.md#workflowrules) keyword
+to configure the entire pipeline to run in merge request pipelines. For example:
 
 ```yaml
-# Does not exclude a branch named "docs-my-fix"!
-test:
-  only: [merge_requests]
-  except: [/^docs-/]
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+
+job1:
+  script:
+    - echo "This job runs in merge request pipelines"
+
+job2:
+  script:
+    - echo "This job also runs in merge request pipelines"
 ```
 
-Instead, use the
-[`$CI_COMMIT_REF_NAME` predefined environment
-variable](../variables/predefined_variables.md) in
-combination with
-[`only:variables`](../yaml/index.md#onlyvariables--exceptvariables) to
-accomplish this behavior:
+A common `workflow` configuration is to have pipelines run for merge requests, tags, and the default branch. For example:
 
 ```yaml
-test:
-  only: [merge_requests]
-  except:
-    variables:
-      - $CI_COMMIT_REF_NAME =~ /^docs-/
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+    - if: $CI_COMMIT_TAG
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 ```
 
-## Run pipelines in the parent project for merge requests from a forked project **(PREMIUM)**
+## Use with forked projects
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/217451) in GitLab 13.3.
-> - [Moved](https://about.gitlab.com/blog/2021/01/26/new-gitlab-product-subscription-model/) to GitLab Premium in 13.9.
+External contributors who work in forks can't create pipelines in the parent project.
 
-By default, external contributors who work in forks can't create pipelines in the
-parent project. When a merge request that comes from a fork triggers a pipeline:
+A merge request from a fork that is submitted to the parent project triggers a
+pipeline that:
 
-- The pipeline is created and runs in the fork (source) project, not the parent (target) project.
-- The pipeline uses the fork project's CI/CD configuration and resources.
+- Is created and runs in the fork (source) project, not the parent (target) project.
+- Uses the fork project's CI/CD configuration, resources, and project CI/CD variables.
 
-If a pipeline runs in a fork, a **fork** badge appears for the pipeline in the merge request.
+Pipelines for forks display with the **fork** badge in the parent project.
 
-![Pipeline ran in fork](img/pipeline-fork_v13_7.png)
+### Run pipelines in the parent project
 
-Sometimes parent project members want the pipeline to run in the parent
-project. They may want to ensure that the post-merge pipeline passes in the parent project.
-For example, a fork project could try to use a corrupted runner that doesn't execute
-test scripts properly, but reports a passed pipeline. Reviewers in the parent project
-could mistakenly trust the merge request because it passed a faked pipeline.
+Project members in the parent project can trigger a merge request pipeline
+for a merge request submitted from a fork project. This pipeline:
 
-Parent project members with at least the [Developer role](../../user/permissions.md)
-can create pipelines in the parent project for merge requests
-from a forked project. In the merge request, go to the **Pipelines** tab and select
-**Run pipeline**.
+- Is created and runs in the parent (target) project, not the fork (source) project.
+- Uses the CI/CD configuration present in the fork project's branch.
+- Uses the parent project's CI/CD settings, resources, and project CI/CD variables.
+- Uses the permissions of the parent project member that triggers the pipeline.
+
+Run pipelines in fork project MRs to ensure that the post-merge pipeline passes in
+the parent project. Additionally, if you do not trust the fork project's runner,
+running the pipeline in the parent project uses the parent project's trusted runners.
 
 WARNING:
-Fork merge requests can contain malicious code that tries to steal secrets in the
-parent project when the pipeline runs, even before merge. As a reviewer, you must carefully
-check the changes in the merge request before triggering the pipeline. GitLab shows
-a warning that you must accept before you can trigger the pipeline.
+Fork merge requests can contain malicious code that tries to steal secrets in the parent project
+when the pipeline runs, even before merge. As a reviewer, carefully check the changes
+in the merge request before triggering the pipeline. Unless you trigger the pipeline
+through the API or the [`/rebase` quick action](../../user/project/quick_actions.md#issues-merge-requests-and-epics),
+GitLab shows a warning that you must accept before the pipeline runs. Otherwise, **no warning displays**.
 
-## Predefined variables available for pipelines for merge requests
+Prerequisites:
 
-When you use pipelines for merge requests, [additional predefined variables](../variables/predefined_variables.md#predefined-variables-for-merge-request-pipelines) are available to the CI/CD jobs.
-These variables contain information from the associated merge request, so that you can
-integrate your job with the [GitLab Merge Request API](../../api/merge_requests.md).
+- The parent project's `.gitlab-ci.yml` file must be configured to
+  [run jobs in merge request pipelines](#prerequisites).
+- You must be a member of the parent project with [permissions to run CI/CD pipelines](../../user/permissions.md#cicd).
+  You might need additional permissions if the branch is protected.
+- The fork project must be [visible](../../user/public_access.md) to the
+  user running the pipeline. Otherwise, the **Pipelines** tab does not display
+  in the merge request.
 
-## Troubleshooting
+To use the UI to run a pipeline in the parent project for a merge request from a fork project:
 
-### Two pipelines created when pushing to a merge request
+1. In the merge request, go to the **Pipelines** tab.
+1. Select **Run pipeline**. You must read and accept the warning, or the pipeline does not run.
 
-If you are experiencing duplicated pipelines when using `rules`, take a look at
-the [important differences between `rules` and `only`/`except`](../jobs/job_control.md#avoid-duplicate-pipelines),
-which helps you get your starting configuration correct.
+### Prevent pipelines from fork projects
 
-If you are seeing two pipelines when using `only/except`, please see the caveats
-related to using `only/except` above (or, consider moving to `rules`).
+> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/325189) in GitLab 15.3.
 
-In [GitLab 13.7](https://gitlab.com/gitlab-org/gitlab/-/issues/201845) and later,
-you can add `workflow:rules` to [switch from branch pipelines to merge request pipelines](../yaml/index.md#switch-between-branch-pipelines-and-merge-request-pipelines).
-After a merge request is open on the branch, the pipeline switches to a merge request pipeline.
+To prevent users from running new pipelines for fork projects in the parent project
+use [the projects API](../../api/projects.md#edit-a-project) to disable the `ci_allow_fork_pipelines_to_run_in_parent_project`
+setting.
 
-### Two pipelines created when pushing an invalid CI configuration file
+WARNING:
+Pipelines created before the setting was disabled are not affected and continue to run.
+If you rerun a job in an older pipeline, the job uses the same context as when the
+pipeline was originally created.
 
-Pushing to a branch with an invalid CI configuration file can trigger
-the creation of two types of failed pipelines. One pipeline is a failed merge request
-pipeline, and the other is a failed branch pipeline, but both are caused by the same
-invalid configuration.
+## Available predefined variables
 
-## Related topics
+When you use merge request pipelines, you can use:
 
-- [Pipelines for merged results](pipelines_for_merged_results.md).
-- [Merge trains](merge_trains.md).
+- All the same [predefined variables](../variables/predefined_variables.md) that are
+  available in branch pipelines.
+- [Additional predefined variables](../variables/predefined_variables.md#predefined-variables-for-merge-request-pipelines)
+  available only to jobs in merge request pipelines.

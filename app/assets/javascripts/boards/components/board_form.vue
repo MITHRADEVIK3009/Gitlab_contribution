@@ -1,14 +1,11 @@
 <script>
-import { GlModal, GlAlert } from '@gitlab/ui';
-import { mapGetters, mapActions, mapState } from 'vuex';
-import ListLabel from '~/boards/models/label';
-import { TYPE_ITERATION, TYPE_MILESTONE, TYPE_USER } from '~/graphql_shared/constants';
-import { convertToGraphQLId } from '~/graphql_shared/utils';
-import { getParameterByName, visitUrl } from '~/lib/utils/url_utility';
+import { GlForm, GlModal, GlAlert, GlButton } from '@gitlab/ui';
+import { visitUrl } from '~/lib/utils/url_utility';
 import { __, s__ } from '~/locale';
-import { fullLabelId, fullBoardId } from '../boards_util';
 import { formType } from '../constants';
 
+import { setError } from '../graphql/cache_updates';
+import errorQuery from '../graphql/client/error.query.graphql';
 import createBoardMutation from '../graphql/board_create.mutation.graphql';
 import destroyBoardMutation from '../graphql/board_destroy.mutation.graphql';
 import updateBoardMutation from '../graphql/board_update.mutation.graphql';
@@ -18,40 +15,59 @@ const boardDefaults = {
   id: false,
   name: '',
   labels: [],
-  milestone_id: undefined,
-  iteration_id: undefined,
+  milestone: {},
+  iterationCadence: {},
+  iterationCadenceId: null,
+  iteration: {},
   assignee: {},
-  assignee_id: undefined,
   weight: null,
-  hide_backlog_list: false,
-  hide_closed_list: false,
+  hideBacklogList: false,
+  hideClosedList: false,
 };
 
 export default {
   i18n: {
-    [formType.new]: { title: s__('Board|Create new board'), btnText: s__('Board|Create board') },
-    [formType.delete]: { title: s__('Board|Delete board'), btnText: __('Delete') },
-    [formType.edit]: { title: s__('Board|Edit board'), btnText: __('Save changes') },
-    scopeModalTitle: s__('Board|Board scope'),
+    [formType.new]: { title: s__('Boards|Create new board'), btnText: s__('Boards|Create board') },
+    [formType.delete]: { title: s__('Boards|Delete board'), btnText: __('Delete') },
+    [formType.edit]: { title: s__('Boards|Configure board'), btnText: __('Save changes') },
+    scopeModalTitle: s__('Boards|Board configuration'),
     cancelButtonText: __('Cancel'),
-    deleteErrorMessage: s__('Board|Failed to delete board. Please try again.'),
+    deleteButtonText: s__('Boards|Delete board'),
+    deleteErrorMessage: s__('Boards|Failed to delete board. Please try again.'),
     saveErrorMessage: __('Unable to save your changes. Please try again.'),
-    deleteConfirmationMessage: s__('Board|Are you sure you want to delete this board?'),
+    deleteConfirmationMessage: s__('Boards|Are you sure you want to delete this board?'),
+    lastBoardDefaultMessage: s__(
+      'Boards|Because this is the only board here, when this board is deleted, a new default Development board will be created.',
+    ),
+    lastBoardGroupMessage: s__(
+      'Boards|Because this is the only board in this group, when this board is deleted, a new default Development board will be created.',
+    ),
+    lastBoardProjectMessage: s__(
+      'Boards|Because this is the only board in this project, when this board is deleted, a new default Development board will be created.',
+    ),
     titleFieldLabel: __('Title'),
-    titleFieldPlaceholder: s__('Board|Enter board name'),
+    titleFieldPlaceholder: s__('Boards|Enter board name'),
   },
   components: {
     BoardScope: () => import('ee_component/boards/components/board_scope.vue'),
     GlModal,
+    GlButton,
     BoardConfigurationOptions,
     GlAlert,
+    GlForm,
   },
   inject: {
     fullPath: {
       default: '',
     },
-    rootPath: {
+    boardBaseUrl: {
       default: '',
+    },
+    isGroupBoard: {
+      default: false,
+    },
+    isProjectBoard: {
+      default: false,
     },
   },
   props: {
@@ -59,38 +75,15 @@ export default {
       type: Boolean,
       required: true,
     },
-    labelsPath: {
-      type: String,
-      required: true,
-    },
-    labelsWebUrl: {
-      type: String,
-      required: true,
-    },
     scopedIssueBoardFeatureEnabled: {
       type: Boolean,
       required: false,
       default: false,
     },
-    projectId: {
-      type: Number,
-      required: false,
-      default: 0,
-    },
-    groupId: {
-      type: Number,
-      required: false,
-      default: 0,
-    },
     weights: {
       type: Array,
       required: false,
       default: () => [],
-    },
-    enableScopedLabels: {
-      type: Boolean,
-      required: false,
-      default: false,
     },
     currentBoard: {
       type: Object,
@@ -100,6 +93,16 @@ export default {
       type: String,
       required: true,
     },
+    isLastBoard: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
+    parentType: {
+      type: String,
+      required: false,
+      default: null,
+    },
   },
   data() {
     return {
@@ -107,9 +110,14 @@ export default {
       isLoading: false,
     };
   },
+  apollo: {
+    // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
+    error: {
+      query: errorQuery,
+      update: (data) => data.boardsAppError,
+    },
+  },
   computed: {
-    ...mapState(['error']),
-    ...mapGetters(['isIssueBoard', 'isGroupBoard', 'isProjectBoard']),
     isNewForm() {
       return this.currentPage === formType.new;
     },
@@ -123,9 +131,6 @@ export default {
       return this.$options.i18n[this.currentPage].btnText;
     },
     buttonKind() {
-      if (this.isNewForm) {
-        return 'success';
-      }
       if (this.isDeleteForm) {
         return 'danger';
       }
@@ -147,14 +152,12 @@ export default {
     primaryProps() {
       return {
         text: this.buttonText,
-        attributes: [
-          {
-            variant: this.buttonKind,
-            disabled: this.submitDisabled,
-            loading: this.isLoading,
-            'data-qa-selector': 'save_changes_button',
-          },
-        ],
+        attributes: {
+          variant: this.buttonKind,
+          disabled: this.submitDisabled,
+          loading: this.isLoading,
+          'data-testid': 'save-changes-button',
+        },
       };
     },
     cancelProps() {
@@ -169,17 +172,16 @@ export default {
       return destroyBoardMutation;
     },
     baseMutationVariables() {
-      const { board } = this;
-      const variables = {
-        name: board.name,
-        hideBacklogList: board.hide_backlog_list,
-        hideClosedList: board.hide_closed_list,
-      };
+      const {
+        board: { name, hideBacklogList, hideClosedList, id },
+      } = this;
 
-      return board.id
+      const variables = { name, hideBacklogList, hideClosedList };
+
+      return id
         ? {
             ...variables,
-            id: fullBoardId(board.id),
+            id,
           }
         : {
             ...variables,
@@ -187,32 +189,20 @@ export default {
             groupPath: this.isGroupBoard ? this.fullPath : undefined,
           };
     },
-    issueBoardScopeMutationVariables() {
-      return {
-        weight: this.board.weight,
-        assigneeId: this.board.assignee?.id
-          ? convertToGraphQLId(TYPE_USER, this.board.assignee.id)
-          : null,
-        milestoneId:
-          this.board.milestone?.id || this.board.milestone?.id === 0
-            ? convertToGraphQLId(TYPE_MILESTONE, this.board.milestone.id)
-            : null,
-        iterationId: this.board.iteration_id
-          ? convertToGraphQLId(TYPE_ITERATION, this.board.iteration_id)
-          : null,
-      };
-    },
-    boardScopeMutationVariables() {
-      return {
-        labelIds: this.board.labels.map(fullLabelId),
-        ...(this.isIssueBoard && this.issueBoardScopeMutationVariables),
-      };
-    },
     mutationVariables() {
-      return {
-        ...this.baseMutationVariables,
-        ...(this.scopedIssueBoardFeatureEnabled ? this.boardScopeMutationVariables : {}),
-      };
+      return this.baseMutationVariables;
+    },
+    canDelete() {
+      return this.canAdminBoard && this.isEditForm;
+    },
+    lastBoardMessage() {
+      if (this.parentType === 'group') {
+        return this.$options.i18n.lastBoardGroupMessage;
+      }
+      if (this.parentType === 'project') {
+        return this.$options.i18n.lastBoardProjectMessage;
+      }
+      return this.$options.i18n.lastBoardDefaultMessage;
     },
   },
   mounted() {
@@ -220,18 +210,12 @@ export default {
     if (this.$refs.name) {
       this.$refs.name.focus();
     }
+    this.$emit('shown');
   },
   methods: {
-    ...mapActions(['setError', 'unsetError']),
-    boardCreateResponse(data) {
-      return data.createBoard.board.webPath;
-    },
-    boardUpdateResponse(data) {
-      const path = data.updateBoard.board.webPath;
-      const param = getParameterByName('group_by')
-        ? `?group_by=${getParameterByName('group_by')}`
-        : '';
-      return `${path}${param}`;
+    setError,
+    isFocusMode() {
+      return Boolean(document.querySelector('.content-wrapper > .js-focus-mode-board.is-focused'));
     },
     cancel() {
       this.$emit('cancel');
@@ -243,16 +227,19 @@ export default {
       });
 
       if (!this.board.id) {
-        return this.boardCreateResponse(response.data);
+        return response.data.createBoard.board;
       }
 
-      return this.boardUpdateResponse(response.data);
+      return response.data.updateBoard.board;
+    },
+    openDeleteModal() {
+      this.$emit('showBoardModal', this.$options.formType.delete);
     },
     async deleteBoard() {
       await this.$apollo.mutate({
         mutation: this.deleteMutation,
         variables: {
-          id: fullBoardId(this.board.id),
+          id: this.board.id,
         },
       });
     },
@@ -262,18 +249,23 @@ export default {
       if (this.isDeleteForm) {
         try {
           await this.deleteBoard();
-          visitUrl(this.rootPath);
-        } catch {
-          this.setError({ message: this.$options.i18n.deleteErrorMessage });
+          visitUrl(this.boardBaseUrl);
+        } catch (error) {
+          setError({ error, message: this.$options.i18n.deleteErrorMessage });
         } finally {
           this.isLoading = false;
         }
       } else {
         try {
-          const url = await this.createOrUpdateBoard();
-          visitUrl(url);
-        } catch {
-          this.setError({ message: this.$options.i18n.saveErrorMessage });
+          const board = await this.createOrUpdateBoard();
+          if (this.board.id) {
+            this.$emit('updateBoard', board);
+          } else {
+            this.$emit('addBoard', board);
+          }
+          this.cancel();
+        } catch (error) {
+          setError({ error, message: this.$options.i18n.saveErrorMessage });
         } finally {
           this.isLoading = false;
         }
@@ -287,26 +279,43 @@ export default {
         this.board = { ...boardDefaults, ...this.currentBoard };
       }
     },
-    setIteration(iterationId) {
-      this.board.iteration_id = iterationId;
+    setIteration(iteration) {
+      this.board.iterationCadenceId = iteration.iterationCadenceId;
+
+      this.board = {
+        ...this.board,
+        iteration: {
+          id: iteration.id,
+        },
+      };
     },
     setBoardLabels(labels) {
-      labels.forEach((label) => {
-        if (label.set && !this.board.labels.find((l) => l.id === label.id)) {
-          this.board.labels.push(
-            new ListLabel({
-              id: label.id,
-              title: label.title,
-              color: label.color,
-              textColor: label.text_color,
-            }),
-          );
-        } else if (!label.set) {
-          this.board.labels = this.board.labels.filter((selected) => selected.id !== label.id);
-        }
-      });
+      this.board.labels = labels;
+    },
+    setAssignee(assigneeId) {
+      this.board = {
+        ...this.board,
+        assignee: {
+          id: assigneeId,
+        },
+      };
+    },
+    setMilestone(milestoneId) {
+      this.board = {
+        ...this.board,
+        milestone: {
+          id: milestoneId,
+        },
+      };
+    },
+    setWeight(weight) {
+      this.board = {
+        ...this.board,
+        weight,
+      };
     },
   },
+  formType,
 };
 </script>
 
@@ -316,6 +325,7 @@ export default {
     modal-class="board-config-modal"
     content-class="gl-absolute gl-top-7"
     visible
+    :static="isFocusMode()"
     :hide-footer="readonly"
     :title="title"
     :action-primary="primaryProps"
@@ -330,16 +340,21 @@ export default {
       class="gl-mb-3"
       variant="danger"
       :dismissible="true"
-      @dismiss="unsetError"
+      @dismiss="() => setError({ message: null, captureError: false })"
     >
       {{ error }}
     </gl-alert>
-    <p v-if="isDeleteForm" data-testid="delete-confirmation-message">
-      {{ $options.i18n.deleteConfirmationMessage }}
-    </p>
-    <form v-else class="js-board-config-modal" data-testid="board-form-wrapper" @submit.prevent>
+    <div v-if="isDeleteForm">
+      <p data-testid="delete-confirmation-message">
+        {{ $options.i18n.deleteConfirmationMessage }}
+      </p>
+      <p v-if="isLastBoard" data-testid="delete-last-board-message">
+        {{ lastBoardMessage }}
+      </p>
+    </div>
+    <gl-form v-else data-testid="board-form-wrapper" @submit.prevent="submit">
       <div v-if="!readonly" class="gl-mb-5" data-testid="board-form">
-        <label class="gl-font-weight-bold gl-font-lg" for="board-new-name">
+        <label class="gl-text-lg gl-font-bold" for="board-new-name">
           {{ $options.i18n.titleFieldLabel }}
         </label>
         <input
@@ -347,16 +362,15 @@ export default {
           ref="name"
           v-model="board.name"
           class="form-control"
-          data-qa-selector="board_name_field"
+          data-testid="board-name-field"
           type="text"
           :placeholder="$options.i18n.titleFieldPlaceholder"
-          @keyup.enter="submit"
         />
       </div>
 
       <board-configuration-options
-        :hide-backlog-list.sync="board.hide_backlog_list"
-        :hide-closed-list.sync="board.hide_closed_list"
+        :hide-backlog-list.sync="board.hideBacklogList"
+        :hide-closed-list.sync="board.hideClosedList"
         :readonly="readonly"
       />
 
@@ -365,15 +379,31 @@ export default {
         :collapse-scope="isNewForm"
         :board="board"
         :can-admin-board="canAdminBoard"
-        :labels-path="labelsPath"
-        :labels-web-url="labelsWebUrl"
-        :enable-scoped-labels="enableScopedLabels"
-        :project-id="projectId"
-        :group-id="groupId"
         :weights="weights"
         @set-iteration="setIteration"
         @set-board-labels="setBoardLabels"
+        @set-assignee="setAssignee"
+        @set-milestone="setMilestone"
+        @set-weight="setWeight"
       />
-    </form>
+    </gl-form>
+    <template v-if="canDelete" #modal-footer>
+      <div class="gl-m-0 gl-flex gl-w-full gl-justify-between">
+        <gl-button
+          category="secondary"
+          variant="danger"
+          data-testid="delete-board-button"
+          @click="openDeleteModal"
+        >
+          {{ $options.i18n.deleteButtonText }}</gl-button
+        >
+        <div>
+          <gl-button @click="cancel">{{ cancelProps.text }}</gl-button>
+          <gl-button v-bind="primaryProps.attributes" @click="submit">{{
+            primaryProps.text
+          }}</gl-button>
+        </div>
+      </div>
+    </template>
   </gl-modal>
 </template>

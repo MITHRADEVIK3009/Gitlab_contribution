@@ -21,7 +21,7 @@ RSpec.describe 'projects/merge_requests/_commits.html.haml', :sidekiq_might_not_
     controller.prepend_view_path('app/views/projects')
 
     assign(:merge_request, merge_request)
-    assign(:commits, merge_request.commits)
+    assign(:commits, merge_request.commits(load_from_gitaly: true))
     assign(:hidden_commit_count, 0)
   end
 
@@ -34,15 +34,29 @@ RSpec.describe 'projects/merge_requests/_commits.html.haml', :sidekiq_might_not_
     expect(rendered).to have_link(href: href)
   end
 
-  context 'when there are hidden commits' do
-    before do
-      assign(:hidden_commit_count, 1)
-    end
+  it 'shows signature verification badge' do
+    render
 
-    it 'shows notice about omitted commits' do
+    expect(rendered).to have_css('.js-loading-signature-badge')
+  end
+
+  context 'when MR has no commits' do
+    let(:merge_request) { create(:merge_request, source_project: create(:project, :custom_repo)) }
+
+    it 'renders empty state' do
+      assign(:context_commits, [])
+
       render
 
-      expect(rendered).to match(/1 additional commit has been omitted to prevent performance issues/)
+      expect(rendered).to have_css('.gl-empty-state')
+    end
+
+    it 'renders the svg' do
+      assign(:context_commits, [])
+
+      render
+
+      expect(rendered).to include('empty-commit-md')
     end
   end
 end

@@ -48,7 +48,7 @@ module Gitlab
         raw_keys.each_with_object({}) do |raw_key, grouped_subkeys|
           primary_subkey_id = raw_key.primary_subkey.keyid
 
-          grouped_subkeys[primary_subkey_id] = raw_key.subkeys[1..-1].map do |s|
+          grouped_subkeys[primary_subkey_id] = raw_key.subkeys[1..].map do |s|
             { keyid: s.keyid, fingerprint: s.fingerprint }
           end
         end
@@ -111,8 +111,8 @@ module Gitlab
         # This means we left a GPG-agent process hanging. Logging the problem in
         # sentry will make this more visible.
         Gitlab::ErrorTracking.track_and_raise_for_dev_exception(e,
-                                       issue_url: 'https://gitlab.com/gitlab-org/gitlab/issues/20918',
-                                       tmp_dir: tmp_dir, contents: folder_contents)
+          issue_url: 'https://gitlab.com/gitlab-org/gitlab/issues/20918',
+          tmp_dir: tmp_dir, contents: folder_contents)
       end
 
       tmp_keychains_removed.increment unless File.exist?(tmp_dir)

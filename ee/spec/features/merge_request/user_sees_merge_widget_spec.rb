@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 require 'spec_helper'
 
-RSpec.describe 'Merge request > User sees merge widget', :js do
+RSpec.describe 'Merge request > User sees merge widget', :js, feature_category: :code_review_workflow do
   include ProjectForksHelper
 
   let(:project) { create(:project, :repository) }
@@ -48,7 +48,7 @@ RSpec.describe 'Merge request > User sees merge widget', :js do
     end
 
     context 'when the head pipeline is merge train pipeline' do
-      let(:traits) { [:with_merge_train_pipeline] }
+      let(:traits) { [:with_pending_merge_train_pipeline] }
       let(:options) { { merge_sha: project.commit.sha } }
       let(:pipeline) { merge_request.all_pipelines.first }
 
@@ -60,7 +60,8 @@ RSpec.describe 'Merge request > User sees merge widget', :js do
         visit project_merge_request_path(project, merge_request)
 
         within '.ci-widget-content' do
-          expect(page).to have_content("Merge train pipeline ##{pipeline.id} pending for #{pipeline.short_sha}")
+          expect(page).to have_content("Merge train pipeline ##{pipeline.id} pending")
+          expect(page).to have_content("Merge train pipeline pending for #{pipeline.short_sha}")
         end
       end
     end

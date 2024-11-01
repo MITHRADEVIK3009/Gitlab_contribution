@@ -2,47 +2,48 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Project elastic search', :js, :elastic do
-  let(:user) { create(:user) }
-  let(:project) { create(:project, :repository, :wiki_repo, namespace: user.namespace) }
+RSpec.describe 'Project elastic search', :js, :elastic, :disable_rate_limiter, feature_category: :global_search do
+  let_it_be(:user) { create(:user, maintainer_of: project) }
+  let_it_be(:project) { create(:project, :repository, :wiki_repo, namespace: user.namespace) }
 
   before do
-    stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
+    stub_ee_application_setting(
+      elasticsearch_search: true,
+      elasticsearch_indexing: true
+    )
+    sign_in(user)
   end
 
   describe 'searching' do
     before do
-      project.add_maintainer(user)
-      sign_in(user)
-
       visit project_path(project)
     end
 
-    it 'finds issues', :sidekiq_inline do
+    it 'finds issues' do
       create(:issue, project: project, title: 'Test searching for an issue')
       ensure_elasticsearch_index!
 
-      submit_search('Test')
+      submit_dashboard_search('Test')
       select_search_scope('Issues')
 
       expect(page).to have_selector('.results', text: 'Test searching for an issue')
     end
 
-    it 'finds merge requests', :sidekiq_inline do
+    it 'finds merge requests' do
       create(:merge_request, source_project: project, target_project: project, title: 'Test searching for an MR')
       ensure_elasticsearch_index!
 
-      submit_search('Test')
+      submit_dashboard_search('Test')
       select_search_scope('Merge requests')
 
       expect(page).to have_selector('.results', text: 'Test searching for an MR')
     end
 
-    it 'finds milestones', :sidekiq_inline do
+    it 'finds milestones' do
       create(:milestone, project: project, title: 'Test searching for a milestone')
       ensure_elasticsearch_index!
 
-      submit_search('Test')
+      submit_dashboard_search('Test')
       select_search_scope('Milestones')
 
       expect(page).to have_selector('.results', text: 'Test searching for a milestone')
@@ -51,18 +52,19 @@ RSpec.describe 'Project elastic search', :js, :elastic do
     it 'finds wiki pages', :sidekiq_inline do
       project.wiki.create_page('test.md', 'Test searching for a wiki page')
       project.wiki.index_wiki_blobs
+      ensure_elasticsearch_index!
 
-      submit_search('Test')
+      submit_dashboard_search('Test')
       select_search_scope('Wiki')
 
       expect(page).to have_selector('.results', text: 'Test searching for a wiki page')
     end
 
-    it 'finds notes', :sidekiq_inline do
+    it 'finds notes' do
       create(:note, project: project, note: 'Test searching for a comment')
       ensure_elasticsearch_index!
 
-      submit_search('Test')
+      submit_dashboard_search('Test')
       select_search_scope('Comments')
 
       expect(page).to have_selector('.results', text: 'Test searching for a comment')
@@ -70,8 +72,9 @@ RSpec.describe 'Project elastic search', :js, :elastic do
 
     it 'finds commits', :sidekiq_inline do
       project.repository.index_commits_and_blobs
+      ensure_elasticsearch_index!
 
-      submit_search('initial')
+      submit_dashboard_search('initial')
       select_search_scope('Commits')
 
       expect(page).to have_selector('.results', text: 'Initial commit')
@@ -79,8 +82,9 @@ RSpec.describe 'Project elastic search', :js, :elastic do
 
     it 'finds blobs', :sidekiq_inline do
       project.repository.index_commits_and_blobs
+      ensure_elasticsearch_index!
 
-      submit_search('def')
+      submit_dashboard_search('def')
       select_search_scope('Code')
 
       expect(page).to have_selector('.results', text: 'def username_regex')
@@ -90,45 +94,102 @@ RSpec.describe 'Project elastic search', :js, :elastic do
 
   describe 'displays Advanced Search status' do
     before do
-      sign_in(user)
+      visit search_path(project_id: project.id, repository_ref: repository_ref, scope: scope, search: 'test')
+    end
 
-      visit search_path(project_id: project.id, repository_ref: repository_ref)
+    context "when `repository_ref` is the default branch" do
+      let(:repository_ref) { project.default_branch }
+      let(:scope) { "" }
+
+      it 'displays that advanced search is enabled' do
+        expect(page).to have_content('Advanced search is enabled.')
+      end
     end
 
     context "when `repository_ref` isn't the default branch" do
-      let(:repository_ref) { Gitlab::Git::BLANK_SHA }
+      let(:repository_ref) { Gitlab::Git::SHA1_BLANK_SHA }
+      let(:scope) { "blobs" }
 
-      it 'displays that advanced search is disabled' do
-        expect(page).to have_selector('[data-testid="es-status-marker"][data-enabled="false"]')
-
-        default_branch_link = page.find('a[data-testid="es-search-default-branch"]')
-        params = CGI.parse(URI.parse(default_branch_link[:href]).query)
-
-        expect(default_branch_link).to have_content(project.default_branch)
-        expect(params).not_to include(:repository_ref)
+      it 'displays that exact code search is disabled' do
+        expect(page).to have_content('Advanced search is disabled')
+        expect(page).to have_link('Learn more.',
+          href: help_page_path('user/search/advanced_search.md', anchor: 'syntax'))
       end
     end
 
     context "when `repository_ref` is unset" do
       let(:repository_ref) { "" }
+      let(:scope) { "" }
 
       it 'displays that advanced search is enabled' do
-        expect(page).to have_selector('[data-testid="es-status-marker"][data-enabled="true"]')
-      end
-    end
-
-    context "when `repository_ref` is the default branch" do
-      let(:repository_ref) { project.default_branch }
-
-      it 'displays that advanced search is enabled' do
-        expect(page).to have_selector('[data-testid="es-status-marker"][data-enabled="true"]')
+        wait_for_requests
+        expect(page).to have_text('Advanced search is enabled')
       end
     end
   end
-end
 
-RSpec.describe 'Project elastic search redactions', :elastic do
-  it_behaves_like 'a redacted search results page' do
-    let(:search_path) { project_path(public_restricted_project) }
+  describe 'when zoekt is not enabled' do
+    before do
+      visit project_path(project)
+      ensure_elasticsearch_index!
+
+      submit_dashboard_search('test')
+      select_search_scope('Code')
+    end
+
+    it 'does not display exact code search is enabled' do
+      expect(page).to have_text('Advanced search is enabled')
+      expect(page).not_to have_text('Exact code search (powered by Zoekt) is enabled')
+    end
+  end
+
+  describe 'renders error when zoekt search fails' do
+    let(:query) { 'test' }
+    let(:search_service) do
+      instance_double(Search::ProjectService,
+        scope: 'blobs',
+        use_elasticsearch?: true,
+        use_zoekt?: true,
+        elasticsearchable_scope: project,
+        search_type: 'zoekt'
+      )
+    end
+
+    let_it_be(:zoekt_node) { create(:zoekt_node) }
+
+    let(:results) { Search::Zoekt::SearchResults.new(user, query, ::Project.id_in(project.id), node_id: zoekt_node.id) }
+
+    before do
+      sign_in(user)
+      # this tests tests only non-multimatch search
+      # multimatch search is tested in jest
+      stub_feature_flags(zoekt_multimatch_frontend: false)
+
+      allow_next_instance_of(SearchService) do |service|
+        allow(service).to receive(:search_service).and_return(search_service)
+        allow(service).to receive(:show_epics?).and_return(false)
+        allow(service).to receive(:search_results).and_return(results)
+      end
+
+      allow(::Gitlab::Search::Zoekt::Client.instance).to receive(:search)
+          .and_return(Gitlab::Search::Zoekt::Response.new({ Error: 'failed to parse query' }))
+      visit search_path(search: query, project_id: project.id)
+    end
+
+    it 'renders error information' do
+      expect(page).to have_content('A problem has occurred')
+      expect(page).to have_link(
+        'What is the supported syntax',
+        href: help_page_path('user/search/exact_code_search.md', anchor: 'syntax')
+      )
+    end
+
+    it 'sets tab count to 0' do
+      within_testid('search-filter') do
+        link = find_link 'Code'
+
+        expect(link).to have_text('0')
+      end
+    end
   end
 end

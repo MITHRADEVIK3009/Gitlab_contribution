@@ -35,11 +35,15 @@ module Integrations
         }
       end
 
+      def attachment_color
+        '#345'
+      end
+
       private
 
       def humanized_action(short: false)
         action, ref_link, target_link = compose_action_details
-        text = [user_combined_name, action, ref_type, ref_link]
+        text = [strip_markup(user_combined_name), action, ref_type, ref_link]
         text << target_link unless short
         text.join(' ')
       end
@@ -67,7 +71,7 @@ module Integrations
 
         url = commit[:url]
 
-        "[#{id}](#{url}): #{title} - #{author}"
+        "#{link(id, url)}: #{strip_markup(title)} - #{strip_markup(author)}"
       end
 
       def new_branch?
@@ -82,24 +86,24 @@ module Integrations
         if ref_type == 'tag'
           "#{project_url}/-/tags/#{ref}"
         else
-          "#{project_url}/commits/#{ref}"
+          "#{project_url}/-/commits/#{ref}"
         end
       end
 
       def compare_url
-        "#{project_url}/compare/#{before}...#{after}"
+        "#{project_url}/-/compare/#{before}...#{after}"
       end
 
       def ref_link
-        "[#{ref}](#{ref_url})"
+        link(ref, ref_url)
       end
 
       def project_link
-        "[#{project_name}](#{project_url})"
+        link(project_name, project_url)
       end
 
       def compare_link
-        "[Compare changes](#{compare_url})"
+        link('Compare changes', compare_url)
       end
 
       def compose_action_details
@@ -110,10 +114,6 @@ module Integrations
         else
           ['pushed to', ref_link, "of #{project_link} (#{compare_link})"]
         end
-      end
-
-      def attachment_color
-        '#345'
       end
     end
   end

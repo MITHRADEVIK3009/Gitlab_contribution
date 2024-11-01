@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Projects > Settings > User changes avatar' do
+RSpec.describe 'Projects > Settings > User changes avatar', feature_category: :groups_and_projects do
   let(:project) { create(:project, :repository) }
   let(:user) { project.creator }
 
@@ -39,7 +39,7 @@ RSpec.describe 'Projects > Settings > User changes avatar' do
       :project_avatar,
       File.join(Rails.root, 'spec', 'fixtures', 'banana_sample.gif')
     )
-    page.within '.general-settings' do
+    within_testid('general-settings-content') do
       click_button 'Save changes'
     end
   end

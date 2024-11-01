@@ -8,11 +8,14 @@ module Projects
 
       alias_method :vulnerable, :project
 
-      feature_category :dynamic_application_security_testing
-
-      def show
-        not_found unless Feature.enabled?(:dast_configuration_ui, @project, default_enabled: :yaml)
+      before_action do
+        push_frontend_feature_flag(:dast_pre_scan_verification, @project)
       end
+
+      feature_category :dynamic_application_security_testing
+      urgency :low, [:show]
+
+      def show; end
     end
   end
 end

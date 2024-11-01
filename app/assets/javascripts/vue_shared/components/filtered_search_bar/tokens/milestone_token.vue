@@ -1,27 +1,24 @@
 <script>
-import {
-  GlFilteredSearchToken,
-  GlFilteredSearchSuggestion,
-  GlDropdownDivider,
-  GlLoadingIcon,
-} from '@gitlab/ui';
-import { debounce } from 'lodash';
-
-import createFlash from '~/flash';
+import { GlFilteredSearchSuggestion } from '@gitlab/ui';
+import { createAlert } from '~/alert';
 import { __ } from '~/locale';
-import { sortMilestonesByDueDate } from '~/milestones/milestone_utils';
-
-import { DEFAULT_MILESTONES, DEBOUNCE_DELAY } from '../constants';
-import { stripQuotes } from '../filtered_search_utils';
+import { WORKSPACE_GROUP, WORKSPACE_PROJECT } from '~/issues/constants';
+import searchMilestonesQuery from '~/issues/list/queries/search_milestones.query.graphql';
+import { sortMilestonesByDueDate } from '~/milestones/utils';
+import BaseToken from '~/vue_shared/components/filtered_search_bar/tokens/base_token.vue';
+import { stripQuotes } from '~/lib/utils/text_utility';
+import { DEFAULT_MILESTONES } from '../constants';
 
 export default {
   components: {
-    GlFilteredSearchToken,
+    BaseToken,
     GlFilteredSearchSuggestion,
-    GlDropdownDivider,
-    GlLoadingIcon,
   },
   props: {
+    active: {
+      type: Boolean,
+      required: true,
+    },
     config: {
       type: Object,
       required: true,
@@ -34,84 +31,106 @@ export default {
   data() {
     return {
       milestones: this.config.initialMilestones || [],
-      defaultMilestones: this.config.defaultMilestones || DEFAULT_MILESTONES,
       loading: false,
     };
   },
   computed: {
-    currentValue() {
-      return this.value.data.toLowerCase();
+    defaultMilestones() {
+      return this.config.defaultMilestones || DEFAULT_MILESTONES;
     },
-    activeMilestone() {
-      return this.milestones.find(
-        (milestone) => milestone.title.toLowerCase() === stripQuotes(this.currentValue),
-      );
+    namespace() {
+      return this.config.isProject ? WORKSPACE_PROJECT : WORKSPACE_GROUP;
     },
-  },
-  watch: {
-    active: {
-      immediate: true,
-      handler(newValue) {
-        if (!newValue && !this.milestones.length) {
-          this.fetchMilestoneBySearchTerm(this.value.data);
-        }
-      },
+    fetchMilestonesQuery() {
+      return this.config.fetchMilestones
+        ? this.config.fetchMilestones
+        : this.fetchMilestonesBySearchTerm;
     },
   },
   methods: {
-    fetchMilestoneBySearchTerm(searchTerm = '') {
-      if (this.loading) {
-        return;
-      }
+    getActiveMilestone(milestones, data) {
+      /* We need to check default milestones against the value not the
+       * title because there is a discrepancy between the value graphql
+       * accepts and the title.
+       * https://gitlab.com/gitlab-org/gitlab/-/issues/337687#note_648058797
+       */
 
+      return (
+        milestones.find(
+          (milestone) =>
+            this.getMilestoneTitle(milestone).toLowerCase() === stripQuotes(data).toLowerCase(),
+        ) || this.defaultMilestones.find(({ value }) => value === data)
+      );
+    },
+    getMilestoneTitle(milestone) {
+      return milestone.title;
+    },
+    fetchMilestonesBySearchTerm(search) {
+      return this.$apollo
+        .query({
+          query: searchMilestonesQuery,
+          variables: { fullPath: this.config.fullPath, search, isProject: this.config.isProject },
+        })
+        .then(({ data }) => data[this.namespace]?.milestones.nodes);
+    },
+    fetchMilestones(searchTerm) {
       this.loading = true;
-      this.config
-        .fetchMilestones(searchTerm)
+      this.fetchMilestonesQuery(searchTerm)
         .then((response) => {
           const data = Array.isArray(response) ? response : response.data;
-          this.milestones = data.slice().sort(sortMilestonesByDueDate);
+
+          const uniqueData = data.reduce((acc, current) => {
+            const existingItem = acc.find((item) => item.title === current.title);
+
+            if (!existingItem) {
+              acc.push(current);
+            }
+
+            return acc;
+          }, []);
+
+          if (this.config.shouldSkipSort) {
+            this.milestones = uniqueData;
+          } else {
+            this.milestones = uniqueData.slice().sort(sortMilestonesByDueDate);
+          }
         })
-        .catch(() => createFlash({ message: __('There was a problem fetching milestones.') }))
+        .catch(() => {
+          createAlert({ message: __('There was a problem fetching milestones.') });
+        })
         .finally(() => {
           this.loading = false;
         });
     },
-    searchMilestones: debounce(function debouncedSearch({ data }) {
-      this.fetchMilestoneBySearchTerm(data);
-    }, DEBOUNCE_DELAY),
   },
 };
 </script>
 
 <template>
-  <gl-filtered-search-token
+  <base-token
+    :active="active"
     :config="config"
-    v-bind="{ ...$props, ...$attrs }"
+    :value="value"
+    :default-suggestions="defaultMilestones"
+    :suggestions="milestones"
+    :suggestions-loading="loading"
+    :get-active-token-value="getActiveMilestone"
+    :value-identifier="getMilestoneTitle"
+    v-bind="$attrs"
+    @fetch-suggestions="fetchMilestones"
     v-on="$listeners"
-    @input="searchMilestones"
   >
-    <template #view="{ inputValue }">
-      <span>%{{ activeMilestone ? activeMilestone.title : inputValue }}</span>
+    <template #view="{ viewTokenProps: { inputValue, activeTokenValue } }">
+      %{{ activeTokenValue ? getMilestoneTitle(activeTokenValue) : inputValue }}
     </template>
-    <template #suggestions>
+    <template #suggestions-list="{ suggestions }">
       <gl-filtered-search-suggestion
-        v-for="milestone in defaultMilestones"
-        :key="milestone.value"
-        :value="milestone.value"
+        v-for="milestone in suggestions"
+        :key="milestone.id"
+        :value="getMilestoneTitle(milestone)"
       >
-        {{ milestone.text }}
+        {{ getMilestoneTitle(milestone) }}
       </gl-filtered-search-suggestion>
-      <gl-dropdown-divider v-if="defaultMilestones.length" />
-      <gl-loading-icon v-if="loading" size="sm" />
-      <template v-else>
-        <gl-filtered-search-suggestion
-          v-for="milestone in milestones"
-          :key="milestone.id"
-          :value="milestone.title"
-        >
-          <div>{{ milestone.title }}</div>
-        </gl-filtered-search-suggestion>
-      </template>
     </template>
-  </gl-filtered-search-token>
+  </base-token>
 </template>

@@ -2,18 +2,40 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Query.vulnerabilities.location' do
+RSpec.describe 'Query.vulnerabilities.location', feature_category: :vulnerability_management do
   include GraphqlHelpers
 
   subject { graphql_data.dig('vulnerabilities', 'nodes') }
 
   let_it_be(:project) { create(:project) }
   let_it_be(:user) { create(:user, security_dashboard_projects: [project]) }
+  let_it_be(:agent) { create(:cluster_agent, project: project) }
 
   let_it_be(:fields) do
     <<~QUERY
       location {
         __typename
+        ... on VulnerabilityLocationClusterImageScanning {
+          image
+          operatingSystem
+          dependency {
+            version
+            package {
+              name
+            }
+          }
+          kubernetesResource {
+            namespace
+            kind
+            name
+            containerName
+            clusterId
+            agent {
+              id
+              name
+            }
+          }
+        }
         ... on VulnerabilityLocationContainerScanning {
           image
           operatingSystem
@@ -55,6 +77,9 @@ RSpec.describe 'Query.vulnerabilities.location' do
           vulnerableClass
           vulnerableMethod
           blobPath
+        }
+        ... on VulnerabilityLocationGeneric {
+          description
         }
       }
     QUERY
@@ -110,6 +135,32 @@ RSpec.describe 'Query.vulnerabilities.location' do
     end
   end
 
+  context 'when the vulnerability was found by a generic scanner' do
+    let_it_be(:vulnerability) do
+      create(:vulnerability, project: project, report_type: :generic)
+    end
+
+    let_it_be(:finding) do
+      create(
+        :vulnerabilities_finding,
+        vulnerability: vulnerability,
+        raw_metadata: metadata.to_json
+      )
+    end
+
+    let_it_be(:metadata) do
+      {
+        description: "Something really bad"
+      }
+    end
+
+    it 'returns a generic location' do
+      location = subject.first['location']
+
+      expect(location['__typename']).to eq('VulnerabilityLocationGeneric')
+    end
+  end
+
   context 'when the vulnerability was found by a cluster image scan' do
     let_it_be(:vulnerability) do
       create(:vulnerability, project: project, report_type: :cluster_image_scanning)
@@ -125,6 +176,14 @@ RSpec.describe 'Query.vulnerabilities.location' do
             package: {
               name: 'vulnerable_container'
             }
+          },
+          kubernetes_resource: {
+            namespace: "production",
+            kind: "Deployment",
+            name: "nginx-deployment",
+            container_name: "nginx",
+            cluster_id: "1",
+            agent_id: agent.id.to_s
           }
         }
       }
@@ -138,14 +197,21 @@ RSpec.describe 'Query.vulnerabilities.location' do
       )
     end
 
-    it 'returns a container location' do
+    it 'returns a cluster image scanning location' do
       location = subject.first['location']
 
-      expect(location['__typename']).to eq('VulnerabilityLocationContainerScanning')
+      expect(location['__typename']).to eq('VulnerabilityLocationClusterImageScanning')
       expect(location['image']).to eq('vulnerable_image')
       expect(location['operatingSystem']).to eq('vulnerable_os')
       expect(location['dependency']['version']).to eq('6.6.6')
       expect(location['dependency']['package']['name']).to eq('vulnerable_container')
+      expect(location['kubernetesResource']['namespace']).to eq('production')
+      expect(location['kubernetesResource']['kind']).to eq('Deployment')
+      expect(location['kubernetesResource']['name']).to eq('nginx-deployment')
+      expect(location['kubernetesResource']['containerName']).to eq('nginx')
+      expect(location['kubernetesResource']['clusterId']).to eq('gid://gitlab/Clusters::Cluster/1')
+      expect(location['kubernetesResource']['agent']['id']).to eq("gid://gitlab/Clusters::Agent/#{agent.id}")
+      expect(location['kubernetesResource']['agent']['name']).to eq(agent.name)
     end
   end
 
@@ -173,9 +239,9 @@ RSpec.describe 'Query.vulnerabilities.location' do
     let_it_be(:finding) do
       create(
         :vulnerabilities_finding,
+        :with_pipeline,
         vulnerability: vulnerability,
-        raw_metadata: metadata.to_json,
-        pipelines: [pipeline]
+        raw_metadata: metadata.to_json
       )
     end
 
@@ -212,9 +278,9 @@ RSpec.describe 'Query.vulnerabilities.location' do
     let_it_be(:finding) do
       create(
         :vulnerabilities_finding,
+        :with_pipeline,
         vulnerability: vulnerability,
-        raw_metadata: metadata.to_json,
-        pipelines: [pipeline]
+        raw_metadata: metadata.to_json
       )
     end
 
@@ -252,9 +318,9 @@ RSpec.describe 'Query.vulnerabilities.location' do
     let_it_be(:finding) do
       create(
         :vulnerabilities_finding,
+        :with_pipeline,
         vulnerability: vulnerability,
-        raw_metadata: metadata.to_json,
-        pipelines: [pipeline]
+        raw_metadata: metadata.to_json
       )
     end
 

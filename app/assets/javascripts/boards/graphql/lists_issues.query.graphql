@@ -1,9 +1,9 @@
 #import "ee_else_ce/boards/graphql/issue.fragment.graphql"
 
-query ListIssues(
+query BoardListsEE(
   $fullPath: ID!
-  $boardId: ID!
-  $id: ID
+  $boardId: BoardID!
+  $id: ListID
   $filters: BoardIssueInput
   $isGroup: Boolean = false
   $isProject: Boolean = false
@@ -11,16 +11,16 @@ query ListIssues(
   $first: Int
 ) {
   group(fullPath: $fullPath) @include(if: $isGroup) {
+    id
     board(id: $boardId) {
+      id
       lists(id: $id, issueFilters: $filters) {
         nodes {
           id
-          issuesCount
+          listType
           issues(first: $first, filters: $filters, after: $after) {
-            edges {
-              node {
-                ...IssueNode
-              }
+            nodes {
+              ...Issue
             }
             pageInfo {
               endCursor
@@ -32,16 +32,16 @@ query ListIssues(
     }
   }
   project(fullPath: $fullPath) @include(if: $isProject) {
+    id
     board(id: $boardId) {
+      id
       lists(id: $id, issueFilters: $filters) {
         nodes {
           id
-          issuesCount
+          listType
           issues(first: $first, filters: $filters, after: $after) {
-            edges {
-              node {
-                ...IssueNode
-              }
+            nodes {
+              ...Issue
             }
             pageInfo {
               endCursor

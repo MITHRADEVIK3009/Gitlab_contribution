@@ -1,47 +1,28 @@
 <script>
-import { GlFilteredSearchToken } from '@gitlab/ui';
+// eslint-disable-next-line no-restricted-imports
 import { mapState } from 'vuex';
-import { getParameterByName, setUrlParams, queryToObject } from '~/lib/utils/url_utility';
-import { s__ } from '~/locale';
+import { getParameterByName, setUrlParams, queryToObject, visitUrl } from '~/lib/utils/url_utility';
 import {
-  SEARCH_TOKEN_TYPE,
   SORT_QUERY_PARAM_NAME,
   ACTIVE_TAB_QUERY_PARAM_NAME,
-} from '~/members/constants';
-import { OPERATOR_IS_ONLY } from '~/vue_shared/components/filtered_search_bar/constants';
+  AVAILABLE_FILTERED_SEARCH_TOKENS,
+  FILTERED_SEARCH_MAX_ROLE,
+} from 'ee_else_ce/members/constants';
+import { FILTERED_SEARCH_TERM } from '~/vue_shared/components/filtered_search_bar/constants';
 import FilteredSearchBar from '~/vue_shared/components/filtered_search_bar/filtered_search_bar_root.vue';
 
 export default {
   name: 'MembersFilteredSearchBar',
   components: { FilteredSearchBar },
-  availableTokens: [
-    {
-      type: 'two_factor',
-      icon: 'lock',
-      title: s__('Members|2FA'),
-      token: GlFilteredSearchToken,
-      unique: true,
-      operators: OPERATOR_IS_ONLY,
-      options: [
-        { value: 'enabled', title: s__('Members|Enabled') },
-        { value: 'disabled', title: s__('Members|Disabled') },
-      ],
-      requiredPermissions: 'canManageMembers',
-    },
-    {
-      type: 'with_inherited_permissions',
-      icon: 'group',
-      title: s__('Members|Membership'),
-      token: GlFilteredSearchToken,
-      unique: true,
-      operators: OPERATOR_IS_ONLY,
-      options: [
-        { value: 'exclude', title: s__('Members|Direct') },
-        { value: 'only', title: s__('Members|Inherited') },
-      ],
-    },
-  ],
-  inject: ['namespace', 'sourceId', 'canManageMembers'],
+  availableTokens: AVAILABLE_FILTERED_SEARCH_TOKENS,
+  searchButtonAttributes: { 'data-testid': 'search-button' },
+  inject: {
+    namespace: {},
+    sourceId: {},
+    canManageMembers: {},
+    canFilterByEnterprise: { default: false },
+    availableRoles: {},
+  },
   data() {
     return {
       initialFilterValue: [],
@@ -55,10 +36,19 @@ export default {
     }),
     tokens() {
       return this.$options.availableTokens.filter((token) => {
+        if (token.type === FILTERED_SEARCH_MAX_ROLE.type) {
+          const maxRoleToken = token;
+          maxRoleToken.options = this.availableRoles;
+        }
+
         if (
           Object.prototype.hasOwnProperty.call(token, 'requiredPermissions') &&
           !this[token.requiredPermissions]
         ) {
+          return false;
+        }
+
+        if (token.type === 'user_type' && !gon.features?.serviceAccountsCrud) {
           return false;
         }
 
@@ -81,7 +71,7 @@ export default {
 
     if (query[this.filteredSearchBar.searchParam]) {
       tokens.push({
-        type: SEARCH_TOKEN_TYPE,
+        type: FILTERED_SEARCH_TERM,
         value: {
           data: query[this.filteredSearchBar.searchParam],
         },
@@ -99,7 +89,7 @@ export default {
           return accumulator;
         }
 
-        if (type === SEARCH_TOKEN_TYPE) {
+        if (type === FILTERED_SEARCH_TERM) {
           if (value.data !== '') {
             const { searchParam } = this.filteredSearchBar;
             const { [searchParam]: searchParamValue } = accumulator;
@@ -122,14 +112,16 @@ export default {
       const sortParamValue = getParameterByName(SORT_QUERY_PARAM_NAME);
       const activeTabParamValue = getParameterByName(ACTIVE_TAB_QUERY_PARAM_NAME);
 
-      window.location.href = setUrlParams(
-        {
-          ...params,
-          ...(sortParamValue && { [SORT_QUERY_PARAM_NAME]: sortParamValue }),
-          ...(activeTabParamValue && { [ACTIVE_TAB_QUERY_PARAM_NAME]: activeTabParamValue }),
-        },
-        window.location.href,
-        true,
+      visitUrl(
+        setUrlParams(
+          {
+            ...params,
+            ...(sortParamValue && { [SORT_QUERY_PARAM_NAME]: sortParamValue }),
+            ...(activeTabParamValue && { [ACTIVE_TAB_QUERY_PARAM_NAME]: activeTabParamValue }),
+          },
+          window.location.href,
+          true,
+        ),
       );
     },
   },
@@ -139,10 +131,13 @@ export default {
 <template>
   <filtered-search-bar
     :namespace="sourceId.toString()"
+    terms-as-tokens
     :tokens="tokens"
     :recent-searches-storage-key="filteredSearchBar.recentSearchesStorageKey"
     :search-input-placeholder="filteredSearchBar.placeholder"
     :initial-filter-value="initialFilterValue"
+    :search-button-attributes="$options.searchButtonAttributes"
+    :search-input-attributes="$options.searchInputAttributes"
     data-testid="members-filtered-search-bar"
     @onFilter="handleFilter"
   />

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Merge request > User sees approval widget', :js do
+RSpec.describe 'Merge request > User sees approval widget', :js, feature_category: :code_review_workflow do
   let(:project) { create(:project, :public, :repository) }
   let(:user) { project.creator }
   let(:merge_request) { create(:merge_request, source_project: project) }
@@ -42,7 +42,7 @@ RSpec.describe 'Merge request > User sees approval widget', :js do
       it 'the renders the number of required approvals' do
         wait_for_requests
 
-        expect(page).to have_content('Requires 3 more approvals.')
+        expect(page).to have_content('Requires 3 approvals from eligible users.')
       end
     end
 
@@ -50,10 +50,12 @@ RSpec.describe 'Merge request > User sees approval widget', :js do
       let(:members) { create_list(:user, 2) }
 
       let!(:rule) do
-        create(:approval_merge_request_rule,
-               merge_request: merge_request,
-               users: members,
-               approvals_required: 1)
+        create(
+          :approval_merge_request_rule,
+          merge_request: merge_request,
+          users: members,
+          approvals_required: 1
+        )
       end
 
       before do
@@ -66,12 +68,13 @@ RSpec.describe 'Merge request > User sees approval widget', :js do
         visit project_merge_request_path(project, merge_request)
 
         wait_for_requests
-        expect(page).to have_content("Requires approval from #{rule.name}")
+        expect(page).to have_content("Requires 1 approval from #{rule.name}")
 
-        click_on 'View eligible approvers'
+        click_button 'Expand eligible approvers'
+
         wait_for_requests
 
-        within('.mr-widget-workflow table') do
+        within('.mr-section-container table') do
           expect(page).to have_content(rule.name)
         end
       end
@@ -80,10 +83,12 @@ RSpec.describe 'Merge request > User sees approval widget', :js do
         let(:code_owners) { create_list(:user, 2) }
 
         let!(:code_owner_rule) do
-          create(:code_owner_rule,
-                 merge_request: merge_request,
-                 users: code_owners,
-                 name: '*.js')
+          create(
+            :code_owner_rule,
+            merge_request: merge_request,
+            users: code_owners,
+            name: '*.js'
+          )
         end
 
         before do
@@ -94,12 +99,13 @@ RSpec.describe 'Merge request > User sees approval widget', :js do
           visit project_merge_request_path(project, merge_request)
 
           wait_for_requests
-          expect(page).to have_content("Requires approval from #{rule.name}.")
+          expect(page).to have_content("Requires 1 approval from #{rule.name}.")
 
-          click_on 'View eligible approvers'
+          click_button 'Expand eligible approvers'
+
           wait_for_requests
 
-          within('.mr-widget-workflow table .gl-font-monospace') do
+          within('.mr-section-container table .gl-font-monospace') do
             code_owner_row = find(:xpath, "//tr[td[contains(.,'#{code_owner_rule.name}')]]")
 
             expect(code_owner_row).to have_content('Optional')
@@ -118,12 +124,13 @@ RSpec.describe 'Merge request > User sees approval widget', :js do
             visit project_merge_request_path(project, merge_request)
             wait_for_requests
 
-            expect(page).to have_content("Requires 2 more approvals from #{rule.name} and Code Owners")
+            expect(page).to have_content("Requires 2 approvals from #{rule.name} and Code Owners")
 
-            click_on 'View eligible approvers'
+            click_button 'Expand eligible approvers'
+
             wait_for_requests
 
-            within('.mr-widget-workflow table .gl-font-monospace') do
+            within('.mr-section-container table .gl-font-monospace') do
               code_owner_row = find(:xpath, "//tr[td[contains(.,'#{code_owner_rule.name}')]]")
 
               expect(code_owner_row).to have_content('0 of 1')

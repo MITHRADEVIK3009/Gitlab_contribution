@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 require 'spec_helper'
 
-RSpec.describe Packages::GroupPackagesFinder do
+RSpec.describe Packages::GroupPackagesFinder, feature_category: :package_registry do
   using RSpec::Parameterized::TableSyntax
 
   let_it_be(:user) { create(:user) }
@@ -23,6 +23,16 @@ RSpec.describe Packages::GroupPackagesFinder do
       let(:params) { { exclude_subgroups: false, package_type: package_type } }
 
       it { is_expected.to match_array([send("package_#{package_type}")]) }
+    end
+
+    shared_examples 'disabling package registry for project' do
+      let(:params) { super().merge(with_package_registry_enabled: true) }
+
+      before do
+        project.update!(package_registry_access_level: 'disabled', packages_enabled: false)
+      end
+
+      it { is_expected.to match_array(packages_returned) }
     end
 
     def self.package_types
@@ -98,12 +108,43 @@ RSpec.describe Packages::GroupPackagesFinder do
               )
 
               unless role == :anonymous
-                project.add_user(user, role)
-                subproject.add_user(user, role)
+                project.add_member(user, role)
+                subproject.add_member(user, role)
               end
             end
 
             it { is_expected.to match_array(expected_packages) }
+          end
+        end
+
+        context 'deploy tokens' do
+          let(:add_user_to_group) { false }
+
+          context 'group deploy token' do
+            let_it_be(:deploy_token_for_group) { create(:deploy_token, :group, read_package_registry: true) }
+            let_it_be(:group_deploy_token) { create(:group_deploy_token, deploy_token: deploy_token_for_group, group: group) }
+
+            let(:user) { deploy_token_for_group }
+
+            it { is_expected.to match_array([package1, package2, package4]) }
+
+            it_behaves_like 'disabling package registry for project' do
+              let(:packages_returned) { [package4] }
+            end
+          end
+
+          context 'project deploy token' do
+            let_it_be(:deploy_token_for_project) { create(:deploy_token, read_package_registry: true) }
+            let_it_be(:project_deploy_token) { create(:project_deploy_token, deploy_token: deploy_token_for_project, project: subproject) }
+
+            let(:user) { deploy_token_for_project }
+
+            it { is_expected.to match_array([package4]) }
+
+            it_behaves_like 'disabling package registry for project' do
+              let(:project) { subproject }
+              let(:packages_returned) { [] }
+            end
           end
         end
 
@@ -127,6 +168,22 @@ RSpec.describe Packages::GroupPackagesFinder do
         it { is_expected.to match_array([package1, package2]) }
       end
 
+      context 'preload_pipelines' do
+        it 'preloads pipelines by default' do
+          expect(Packages::Package).to receive(:preload_pipelines).and_call_original
+          expect(subject).to match_array([package1, package2])
+        end
+
+        context 'set to false' do
+          let(:params) { { preload_pipelines: false } }
+
+          it 'does not preload pipelines' do
+            expect(Packages::Package).not_to receive(:preload_pipelines)
+            expect(subject).to match_array([package1, package2])
+          end
+        end
+      end
+
       context 'with package_name' do
         let_it_be(:named_package) { create(:maven_package, project: project, name: 'maven') }
 
@@ -147,15 +204,58 @@ RSpec.describe Packages::GroupPackagesFinder do
         end
       end
 
+      context 'with exact package_name' do
+        let_it_be(:named_package) { create(:maven_package, project: project, name: 'maven') }
+        let_it_be(:other_package) { create(:maven_package, project: project, name: 'maventoo') }
+
+        let(:params) { { exact_name: true, package_name: package_name } }
+
+        context 'as complete name' do
+          let(:package_name) { 'maven' }
+
+          it { is_expected.to match_array([named_package]) }
+        end
+      end
+
+      context 'within public registry in private group/project' do
+        let(:add_user_to_group) { false }
+        let(:params) { { within_public_package_registry: true } }
+
+        before do
+          project.update_column(:visibility_level, Gitlab::VisibilityLevel::PRIVATE)
+          project.project_feature.update!(package_registry_access_level: ProjectFeature::PUBLIC)
+        end
+
+        it { is_expected.to match_array([package1, package2]) }
+
+        context 'with public registry in a different group' do
+          before do
+            package3.project.update_column(:visibility_level, Gitlab::VisibilityLevel::PRIVATE)
+            package3.project.project_feature.update!(package_registry_access_level: ProjectFeature::PUBLIC)
+          end
+
+          it { is_expected.to match_array([package1, package2]) }
+        end
+
+        context 'when within_public_package_registry is false' do
+          let(:params) { { within_public_package_registry: false } }
+
+          it { is_expected.to be_empty }
+        end
+      end
+
       it_behaves_like 'concerning versionless param'
       it_behaves_like 'concerning package statuses'
+      it_behaves_like 'disabling package registry for project' do
+        let(:packages_returned) { [] }
+      end
     end
 
     context 'group has package of all types' do
-      package_types.each { |pt| let_it_be("package_#{pt}") { create("#{pt}_package", project: project) } }
+      package_types.each do |type| # rubocop:disable RSpec/UselessDynamicDefinition -- `type` used in `let`
+        let_it_be("package_#{type}") { create("#{type}_package", project: project) }
 
-      package_types.each do |package_type|
-        it_behaves_like 'with package type', package_type
+        it_behaves_like 'with package type', type
       end
     end
 
@@ -166,7 +266,7 @@ RSpec.describe Packages::GroupPackagesFinder do
     context 'group is nil' do
       subject { described_class.new(user, nil).execute }
 
-      it { is_expected.to be_empty}
+      it { is_expected.to be_empty }
     end
 
     context 'package type is nil' do
@@ -174,7 +274,7 @@ RSpec.describe Packages::GroupPackagesFinder do
 
       subject { described_class.new(user, group, package_type: nil).execute }
 
-      it { is_expected.to match_array([package1])}
+      it { is_expected.to match_array([package1]) }
     end
 
     context 'with invalid package_type' do

@@ -6,17 +6,24 @@ module Types
       graphql_name 'BoardIssueInput'
 
       argument :not, NegatedBoardIssueInputType,
-               required: false,
-               prepare: ->(negated_args, ctx) { negated_args.to_h },
-               description: 'List of negated arguments.'
+        required: false,
+        description: 'List of negated arguments.'
 
-      argument :search, GraphQL::STRING_TYPE,
-               required: false,
-               description: 'Search query for issue title or description.'
+      argument :or, Types::Issues::UnionedIssueFilterInputType,
+        required: false,
+        description: 'List of arguments with inclusive OR.'
 
-      argument :assignee_wildcard_id, ::Types::Boards::AssigneeWildcardIdEnum,
-               required: false,
-               description: 'Filter by assignee wildcard. Incompatible with assigneeUsername.'
+      argument :search, GraphQL::Types::String,
+        required: false,
+        description: 'Search query for issue title or description.'
+
+      argument :assignee_wildcard_id, ::Types::AssigneeWildcardIdEnum,
+        required: false,
+        description: 'Filter by assignee wildcard. Incompatible with assigneeUsername and assigneeUsernames.'
+
+      argument :confidential, GraphQL::Types::Boolean,
+        required: false,
+        description: 'Filter by confidentiality.'
     end
   end
 end

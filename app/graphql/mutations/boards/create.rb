@@ -3,16 +3,15 @@
 module Mutations
   module Boards
     class Create < ::Mutations::BaseMutation
-      include Mutations::ResolvesResourceParent
-
       graphql_name 'CreateBoard'
 
+      include Mutations::ResolvesResourceParent
       include Mutations::Boards::CommonMutationArguments
 
       field :board,
-            Types::BoardType,
-            null: true,
-            description: 'The board after mutation.'
+        Types::BoardType,
+        null: true,
+        description: 'Board after mutation.'
 
       authorize :admin_issue_board
 

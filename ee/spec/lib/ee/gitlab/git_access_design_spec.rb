@@ -6,7 +6,7 @@ RSpec.describe Gitlab::GitAccessDesign do
   using RSpec::Parameterized::TableSyntax
 
   let_it_be(:project) { create(:project) }
-  let_it_be(:user) { project.owner }
+  let_it_be(:user) { project.first_owner }
 
   let(:actor) { :geo }
 
@@ -22,7 +22,7 @@ RSpec.describe Gitlab::GitAccessDesign do
     end
 
     where(:protocol_name) do
-      %w(ssh web http https)
+      %w[ssh web http https]
     end
 
     with_them do

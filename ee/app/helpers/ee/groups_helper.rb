@@ -3,70 +3,58 @@
 module EE
   module GroupsHelper
     extend ::Gitlab::Utils::Override
-
-    override :issuables_count_service_class
-    def issuables_count_service_class(type)
-      return super unless type == :epics
-
-      ::Groups::EpicsCountService
-    end
-
-    def group_nav_link_paths
-      %w[saml_providers#show usage_quotas#index billings#index]
-    end
-
-    def group_settings_nav_link_paths
-      if ::Feature.disabled?(:group_administration_nav_item, @group)
-        super + group_nav_link_paths
-      else
-        super
-      end
-    end
-
-    def group_administration_nav_link_paths
-      group_nav_link_paths
-    end
+    include ::Gitlab::Utils::StrongMemoize
+    include ::GitlabSubscriptions::CodeSuggestionsHelper
+    include ::Subscriptions::HandRaiseLeadsHelper
+    include ::Nav::GitlabDuoSettingsPage
 
     def size_limit_message_for_group(group)
-      show_lfs = group.lfs_enabled? ? 'including LFS files' : ''
+      repository_size_limit_link = link_to _('Learn more'), help_page_path('administration/settings/account_and_limit_settings.md', anchor: 'repository-size-limit')
+      message = group.lfs_enabled? ? _("Max size for repositories within this group, including LFS files. %{repository_size_limit_link}.") : _("Max size for repositories within this group. %{repository_size_limit_link}.")
 
-      "Max size for repositories within this group #{show_lfs}. Can be overridden inside each project. For no limit, enter 0. To inherit the global value, leave blank."
+      safe_format(message, repository_size_limit_link: repository_size_limit_link)
     end
 
-    override :group_packages_nav_link_paths
-    def group_packages_nav_link_paths
-      %w[
-        groups/packages#index
-        groups/dependency_proxies#show
-        groups/container_registries#index
-      ]
+    override :subgroup_creation_data
+    def subgroup_creation_data(group)
+      super.merge({
+        identity_verification_required: current_user.requires_identity_verification_to_create_group?(group).to_s,
+        identity_verification_path: identity_verification_path
+      })
     end
 
-    override :group_packages_nav?
-    def group_packages_nav?
-      super || group_dependency_proxy_nav?
-    end
-
-    def group_dependency_proxy_nav?
-      @group.dependency_proxy_feature_available?
-    end
-
-    def group_path_params(group)
-      { group_id: group }
+    override :can_admin_service_accounts?
+    def can_admin_service_accounts?(group)
+      Ability.allowed?(current_user, :admin_service_accounts, group)
     end
 
     override :remove_group_message
-    def remove_group_message(group)
+    def remove_group_message(group, permanently_remove)
+      return super if permanently_remove
       return super unless group.licensed_feature_available?(:adjourned_deletion_for_projects_and_groups)
+      return super if group.marked_for_deletion?
+      return super unless group.adjourned_deletion?
 
-      date = permanent_deletion_date(Time.now.utc)
+      date = permanent_deletion_date_formatted(group, Time.now.utc)
 
-      _("The contents of this group, its subgroups and projects will be permanently removed after %{deletion_adjourned_period} days on %{date}. After this point, your data cannot be recovered.") %
+      _("The contents of this group, its subgroups and projects will be permanently deleted after %{deletion_adjourned_period} days on %{date}. After this point, your data cannot be recovered.") %
         { date: date, deletion_adjourned_period: deletion_adjourned_period }
     end
 
-    def permanent_deletion_date(date)
-      (date + deletion_adjourned_period.days).strftime('%F')
+    def immediately_remove_group_message(group)
+      message = _('This action will %{strongOpen}permanently remove%{strongClose} %{codeOpen}%{group}%{codeClose} %{strongOpen}immediately%{strongClose}.')
+
+      ERB::Util.html_escape(message) % {
+        group: group.path,
+        strongOpen: '<strong>'.html_safe,
+        strongClose: '</strong>'.html_safe,
+        codeOpen: '<code>'.html_safe,
+        codeClose: '</code>'.html_safe
+      }
+    end
+
+    def permanent_deletion_date_formatted(group, date)
+      group.permanent_deletion_date(date).strftime('%F')
     end
 
     def deletion_adjourned_period
@@ -76,90 +64,145 @@ module EE
     def show_discover_group_security?(group)
       !!current_user &&
         ::Gitlab.com? &&
-        !@group.licensed_feature_available?(:security_dashboard) &&
-        can?(current_user, :admin_group, @group)
+        !group.licensed_feature_available?(:security_dashboard) &&
+        can?(current_user, :admin_group, group)
     end
 
     def show_group_activity_analytics?
       can?(current_user, :read_group_activity_analytics, @group)
     end
 
-    def show_usage_quotas_in_sidebar?
-      License.feature_available?(:usage_quotas)
+    def show_product_purchase_success_alert?
+      !params[:purchased_product].blank?
     end
 
-    def show_billing_in_sidebar?
-      ::Gitlab::CurrentSettings.should_check_namespace_plan?
+    def show_user_cap_alert?
+      root_namespace = @group.root_ancestor
+
+      return false unless root_namespace.present? &&
+        can?(current_user, :admin_group, root_namespace) &&
+        root_namespace.user_cap_available? &&
+        root_namespace.namespace_settings.present?
+
+      root_namespace.user_cap_enabled?
     end
 
-    def show_administration_nav?(group)
-      ::Feature.enabled?(:group_administration_nav_item, group) &&
-      group.parent.nil? &&
-      can?(current_user, :admin_group, group)
+    def pending_members_link
+      link_to('', pending_members_group_usage_quotas_path(@group.root_ancestor))
     end
 
-    def administration_nav_path(group)
-      if show_saml_in_sidebar?(group)
-        group_saml_providers_path(group)
-      elsif show_usage_quotas_in_sidebar?
-        group_usage_quotas_path(group)
-      elsif show_billing_in_sidebar?
-        group_billings_path(group)
+    def group_seats_usage_quota_app_data(group)
+      {
+        namespace_id: group.id,
+        namespace_name: group.name,
+        is_public_namespace: group.public?.to_s,
+        full_path: group.full_path,
+        seat_usage_export_path: group_seat_usage_path(group, format: :csv),
+        subscription_history_href: subscription_history_group_usage_quotas_path(group),
+        add_seats_href: add_seats_url(group),
+        has_no_subscription: group.has_free_or_no_subscription?.to_s,
+        max_free_namespace_seats: ::Namespaces::FreeUserCap.dashboard_limit,
+        explore_plans_path: group_billings_path(group),
+        enforcement_free_user_cap_enabled: ::Namespaces::FreeUserCap::Enforcement.new(group).enforce_cap?.to_s
+      }
+    end
+
+    def code_suggestions_usage_app_data(group)
+      {
+        full_path: group.full_path,
+        group_id: group.id,
+        add_duo_pro_href: duo_pro_url(group),
+        duo_pro_bulk_user_assignment_available: duo_pro_bulk_user_assignment_available?(group).to_s,
+        hand_raise_lead: code_suggestions_usage_app_hand_raise_lead_data,
+        is_free_namespace: group.has_free_or_no_subscription?.to_s,
+        buy_subscription_path: group_billings_path(group)
+      }.merge(duo_pro_trial_link(group), active_duo_trial_data(group), active_subscription_data(group))
+    end
+
+    def active_subscription_data(group)
+      return {} unless group_gitlab_subscription(group)
+
+      {
+        subscription_start_date: group_gitlab_subscription(group).start_date,
+        subscription_end_date: group_gitlab_subscription(group).end_date
+      }
+    end
+
+    def group_gitlab_subscription(group)
+      strong_memoize(:group_gitlab_subscription) do
+        group.gitlab_subscription
       end
     end
 
-    def show_delayed_project_removal_setting?(group)
-      group.licensed_feature_available?(:adjourned_deletion_for_projects_and_groups)
+    def active_duo_trial_data(group)
+      active_duo_trial_add_on = group.subscription_add_on_purchases.for_duo_pro_or_duo_enterprise.active.trial.first
+
+      return {} unless active_duo_trial_add_on
+
+      {
+        duo_active_trial_start_date: active_duo_trial_add_on.started_at,
+        duo_active_trial_end_date: active_duo_trial_add_on.expires_on
+      }
+    end
+
+    def product_analytics_usage_quota_app_data(group)
+      {
+        namespace_path: group.full_path,
+        empty_state_illustration_path: image_path('illustrations/empty-state/empty-dashboard-md.svg'),
+        product_analytics_enabled: ::Gitlab::CurrentSettings.product_analytics_enabled?.to_s
+      }
+    end
+
+    def show_usage_quotas_tab?(group, tab)
+      case tab
+      when :seats
+        License.feature_available?(:seat_usage_quotas)
+      when :code_suggestions
+        show_gitlab_duo_settings_app?(group)
+      when :pipelines
+        Ability.allowed?(current_user, :admin_ci_minutes, group) &&
+          License.feature_available?(:pipelines_usage_quotas)
+      when :transfer
+        ::Feature.enabled?(:data_transfer_monitoring, group) &&
+          License.feature_available?(:transfer_usage_quotas)
+      when :product_analytics
+        License.feature_available?(:product_analytics_usage_quotas)
+      when :pages
+        License.feature_available?(:pages_multiple_versions)
+      else
+        false
+      end
+    end
+
+    def saml_sso_settings_generate_helper_text(display_none:, text:)
+      content_tag(:span, text, class: ['js-helper-text', 'gl-clearfix', ('gl-hidden' if display_none)])
+    end
+
+    def group_transfer_app_data(group)
+      {
+        full_path: group.full_path
+      }
+    end
+
+    def pages_deployments_app_data(group)
+      limit = group.actual_limits.active_versioned_pages_deployments_limit_by_namespace
+
+      {
+        full_path: group.full_path,
+        deployments_count: ::PagesDeployment.count_versioned_deployments_for(group, limit),
+        deployments_limit: limit
+      }
     end
 
     private
 
-    def get_group_sidebar_links
-      links = super
-
-      resources = [:cycle_analytics, :merge_request_analytics, :repository_analytics]
-
-      links += resources.select do |resource|
-        can?(current_user, "read_group_#{resource}".to_sym, @group)
+    def duo_pro_trial_link(group)
+      if GitlabSubscriptions::DuoPro.no_add_on_purchase_for_namespace?(group) &&
+          GitlabSubscriptions::DuoPro.namespace_eligible?(group, current_user)
+        return { duo_pro_trial_href: new_trials_duo_pro_path(namespace_id: group.id) }
       end
 
-      if can?(current_user, :read_group_contribution_analytics, @group) || show_promotions?
-        links << :contribution_analytics
-      end
-
-      if can?(current_user, :read_epic, @group)
-        links << :epics
-      end
-
-      if @group.licensed_feature_available?(:issues_analytics)
-        links << :analytics
-      end
-
-      if @group.insights_available?
-        links << :group_insights
-      end
-
-      if @group.licensed_feature_available?(:productivity_analytics) && can?(current_user, :view_productivity_analytics, @group)
-        links << :productivity_analytics
-      end
-
-      if ::Feature.enabled?(:group_iterations, @group, default_enabled: true) && @group.licensed_feature_available?(:iterations)
-        if ::Feature.enabled?(:iteration_cadences, @group, default_enabled: :yaml) && can?(current_user, :read_iteration_cadence, @group)
-          links << :iteration_cadences
-        elsif can?(current_user, :read_iteration, @group)
-          links << :iterations
-        end
-      end
-
-      if ::Feature.enabled?(:group_ci_cd_analytics_page, @group, default_enabled: true) && @group.licensed_feature_available?(:group_ci_cd_analytics) && can?(current_user, :view_group_ci_cd_analytics, @group)
-        links << :group_ci_cd_analytics
-      end
-
-      if can?(current_user, :view_group_devops_adoption, @group)
-        links << :group_devops_adoption
-      end
-
-      links
+      {}
     end
   end
 end

@@ -1,23 +1,16 @@
 import { GlSprintf } from '@gitlab/ui';
-import { mount, shallowMount } from '@vue/test-utils';
+import { shallowMount } from '@vue/test-utils';
 import MockAdapter from 'axios-mock-adapter';
+import last180DaysData from 'test_fixtures/api/dora/metrics/daily_lead_time_for_changes_for_last_180_days.json';
+import lastWeekData from 'test_fixtures/api/dora/metrics/daily_lead_time_for_changes_for_last_week.json';
+import lastMonthData from 'test_fixtures/api/dora/metrics/daily_lead_time_for_changes_for_last_month.json';
+import last90DaysData from 'test_fixtures/api/dora/metrics/daily_lead_time_for_changes_for_last_90_days.json';
 import { useFixturesFakeDate } from 'helpers/fake_date';
-import createFlash from '~/flash';
+import { createAlert } from '~/alert';
 import axios from '~/lib/utils/axios_utils';
-import httpStatus from '~/lib/utils/http_status';
-import CiCdAnalyticsCharts from '~/vue_shared/components/ci_cd_analytics/ci_cd_analytics_charts.vue';
+import { HTTP_STATUS_OK } from '~/lib/utils/http_status';
 
-jest.mock('~/flash');
-
-const lastWeekData = getJSONFixture(
-  'api/dora/metrics/daily_lead_time_for_changes_for_last_week.json',
-);
-const lastMonthData = getJSONFixture(
-  'api/dora/metrics/daily_lead_time_for_changes_for_last_month.json',
-);
-const last90DaysData = getJSONFixture(
-  'api/dora/metrics/daily_lead_time_for_changes_for_last_90_days.json',
-);
+jest.mock('~/alert');
 
 describe('lead_time_charts.vue', () => {
   useFixturesFakeDate();
@@ -57,16 +50,12 @@ describe('lead_time_charts.vue', () => {
           start_date,
         },
       })
-      .replyOnce(httpStatus.OK, data);
+      .replyOnce(HTTP_STATUS_OK, data);
   };
 
   afterEach(() => {
-    wrapper.destroy();
     mock.restore();
   });
-
-  const getTooltipValue = () => wrapper.find('[data-testid="tooltip-value"]').text();
-  const findCiCdAnalyticsCharts = () => wrapper.findComponent(CiCdAnalyticsCharts);
 
   describe('when there are no network errors', () => {
     beforeEach(async () => {
@@ -84,43 +73,26 @@ describe('lead_time_charts.vue', () => {
         start_date: '2015-04-05T00:00:00+0000',
         data: last90DaysData,
       });
+      setUpMockLeadTime({
+        start_date: '2015-01-05T00:00:00+0000',
+        data: last180DaysData,
+      });
 
       createComponent();
 
       await axios.waitForAll();
     });
 
-    it('makes 3 GET requests - one for each chart', () => {
-      expect(mock.history.get).toHaveLength(3);
+    it('makes 4 GET requests - one for each chart', () => {
+      expect(mock.history.get).toHaveLength(4);
     });
 
-    it('does not show a flash message', () => {
-      expect(createFlash).not.toHaveBeenCalled();
+    it('does not show an alert message', () => {
+      expect(createAlert).not.toHaveBeenCalled();
     });
 
     it('renders a header', () => {
       expect(wrapper.findComponent(DoraChartHeader).exists()).toBe(true);
-    });
-
-    describe('methods', () => {
-      describe('formatTooltipText', () => {
-        it('displays a humanized version of the time interval in the tooltip', async () => {
-          createComponent({ mountFn: mount });
-
-          await axios.waitForAll();
-
-          const params = { seriesData: [{}, { data: ['Apr 7', 5328] }] };
-
-          // Simulate the child CiCdAnalyticsCharts component calling the
-          // function bound to the `format-tooltip-text`.
-          const formatTooltipText = findCiCdAnalyticsCharts().vm.$attrs['format-tooltip-text'];
-          formatTooltipText(params);
-
-          await wrapper.vm.$nextTick();
-
-          expect(getTooltipValue()).toBe('1.5 hours');
-        });
-      });
     });
   });
 
@@ -133,9 +105,9 @@ describe('lead_time_charts.vue', () => {
       await axios.waitForAll();
     });
 
-    it('shows a flash message', () => {
-      expect(createFlash).toHaveBeenCalledTimes(1);
-      expect(createFlash.mock.calls[0]).toEqual([
+    it('shows an alert message', () => {
+      expect(createAlert).toHaveBeenCalledTimes(1);
+      expect(createAlert.mock.calls[0]).toEqual([
         {
           message: 'Something went wrong while getting lead time data.',
           captureError: true,
@@ -149,8 +121,8 @@ describe('lead_time_charts.vue', () => {
     beforeEach(() => {
       mock = new MockAdapter(axios);
 
-      mock.onGet(/projects\/test%2Fproject\/dora\/metrics/).reply(httpStatus.OK, lastWeekData);
-      mock.onGet(/groups\/test%2Fgroup\/dora\/metrics/).reply(httpStatus.OK, lastWeekData);
+      mock.onGet(/projects\/test%2Fproject\/dora\/metrics/).reply(HTTP_STATUS_OK, lastWeekData);
+      mock.onGet(/groups\/test%2Fgroup\/dora\/metrics/).reply(HTTP_STATUS_OK, lastWeekData);
     });
 
     describe('when projectPath is provided', () => {
@@ -167,12 +139,12 @@ describe('lead_time_charts.vue', () => {
       });
 
       it('makes a call to the project API endpoint', () => {
-        expect(mock.history.get.length).toBe(3);
+        expect(mock.history.get.length).toBe(4);
         expect(mock.history.get[0].url).toMatch('/projects/test%2Fproject/dora/metrics');
       });
 
       it('does not throw an error', () => {
-        expect(createFlash).not.toHaveBeenCalled();
+        expect(createAlert).not.toHaveBeenCalled();
       });
     });
 
@@ -190,12 +162,12 @@ describe('lead_time_charts.vue', () => {
       });
 
       it('makes a call to the group API endpoint', () => {
-        expect(mock.history.get.length).toBe(3);
+        expect(mock.history.get.length).toBe(4);
         expect(mock.history.get[0].url).toMatch('/groups/test%2Fgroup/dora/metrics');
       });
 
       it('does not throw an error', () => {
-        expect(createFlash).not.toHaveBeenCalled();
+        expect(createAlert).not.toHaveBeenCalled();
       });
     });
 
@@ -213,8 +185,8 @@ describe('lead_time_charts.vue', () => {
         await axios.waitForAll();
       });
 
-      it('throws an error (which shows a flash message)', () => {
-        expect(createFlash).toHaveBeenCalled();
+      it('throws an error (which shows an alert message)', () => {
+        expect(createAlert).toHaveBeenCalled();
       });
     });
 
@@ -229,8 +201,8 @@ describe('lead_time_charts.vue', () => {
         await axios.waitForAll();
       });
 
-      it('throws an error (which shows a flash message)', () => {
-        expect(createFlash).toHaveBeenCalled();
+      it('throws an error (which shows an alert message)', () => {
+        expect(createAlert).toHaveBeenCalled();
       });
     });
   });

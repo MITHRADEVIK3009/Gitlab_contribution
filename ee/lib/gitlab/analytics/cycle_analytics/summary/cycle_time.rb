@@ -6,14 +6,14 @@ module Gitlab
       module Summary
         class CycleTime < BaseTime
           def title
-            _('Cycle Time')
+            _('Cycle time')
           end
 
-          def start_event_identifier
+          def self.start_event_identifier
             :issue_first_mentioned_in_commit
           end
 
-          def end_event_identifier
+          def self.end_event_identifier
             :issue_closed
           end
         end

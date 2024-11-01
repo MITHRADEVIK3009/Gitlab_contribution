@@ -1,5 +1,7 @@
-import createFlash from '~/flash';
+import { createAlert } from '~/alert';
 import { __ } from '~/locale';
+import { validateAdditionalProperties } from '~/tracking/utils';
+import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import axios from './lib/utils/axios_utils';
 import { joinPaths } from './lib/utils/url_utility';
 
@@ -26,6 +28,7 @@ const Api = {
   projectPackagePath: '/api/:version/projects/:id/packages/:package_id',
   projectPackageFilePath:
     '/api/:version/projects/:id/packages/:package_id/package_files/:package_file_id',
+  projectGroupsPath: '/api/:version/projects/:id/groups.json',
   groupProjectsPath: '/api/:version/groups/:id/projects.json',
   groupSharePath: '/api/:version/groups/:id/share',
   projectsPath: '/api/:version/projects.json',
@@ -42,10 +45,12 @@ const Api = {
   projectMergeRequestVersionsPath: '/api/:version/projects/:id/merge_requests/:mrid/versions',
   projectRunnersPath: '/api/:version/projects/:id/runners',
   projectProtectedBranchesPath: '/api/:version/projects/:id/protected_branches',
+  projectProtectedBranchesNamePath: '/api/:version/projects/:id/protected_branches/:name',
   projectSearchPath: '/api/:version/projects/:id/search',
   projectSharePath: '/api/:version/projects/:id/share',
   projectMilestonesPath: '/api/:version/projects/:id/milestones',
   projectIssuePath: '/api/:version/projects/:id/issues/:issue_iid',
+  projectCreateIssuePath: '/api/:version/projects/:id/issues',
   mergeRequestsPath: '/api/:version/merge_requests',
   groupLabelsPath: '/api/:version/groups/:namespace_path/labels',
   issuableTemplatePath: '/:namespace_path/:project_path/templates/:type/:key',
@@ -71,7 +76,6 @@ const Api = {
   releaseLinkPath: '/api/:version/projects/:id/releases/:tag_name/assets/links/:link_id',
   mergeRequestsPipeline: '/api/:version/projects/:id/merge_requests/:merge_request_iid/pipelines',
   adminStatisticsPath: '/api/:version/application/statistics',
-  pipelineJobsPath: '/api/:version/projects/:id/pipelines/:pipeline_id/jobs',
   pipelineSinglePath: '/api/:version/projects/:id/pipelines/:pipeline_id',
   pipelinesPath: '/api/:version/projects/:id/pipelines/',
   createPipelinePath: '/api/:version/projects/:id/pipeline',
@@ -84,6 +88,7 @@ const Api = {
   freezePeriodsPath: '/api/:version/projects/:id/freeze_periods',
   freezePeriodPath: '/api/:version/projects/:id/freeze_periods/:freeze_period_id',
   serviceDataIncrementCounterPath: '/api/:version/usage_data/increment_counter',
+  serviceDataInternalEventPath: '/api/:version/usage_data/track_event',
   serviceDataIncrementUniqueUsersPath: '/api/:version/usage_data/increment_unique_users',
   featureFlagUserLists: '/api/:version/projects/:id/feature_flags_user_lists',
   featureFlagUserList: '/api/:version/projects/:id/feature_flags_user_lists/:list_iid',
@@ -91,6 +96,11 @@ const Api = {
   projectNotificationSettingsPath: '/api/:version/projects/:id/notification_settings',
   groupNotificationSettingsPath: '/api/:version/groups/:id/notification_settings',
   notificationSettingsPath: '/api/:version/notification_settings',
+  deployKeysPath: '/api/:version/deploy_keys',
+  secureFilePath: '/api/:version/projects/:project_id/secure_files/:secure_file_id',
+  secureFilesPath: '/api/:version/projects/:project_id/secure_files',
+  dependencyProxyPath: '/api/:version/groups/:id/dependency_proxy/cache',
+  markdownPath: '/api/:version/markdown',
 
   group(groupId, callback = () => {}) {
     const url = Api.buildUrl(Api.groupPath).replace(':id', groupId);
@@ -120,6 +130,20 @@ const Api = {
   projectPackage(projectId, packageId) {
     const url = this.buildProjectPackageUrl(projectId, packageId);
     return axios.get(url);
+  },
+
+  projectGroups(id, options) {
+    const url = Api.buildUrl(this.projectGroupsPath).replace(':id', encodeURIComponent(id));
+
+    return axios
+      .get(url, {
+        params: {
+          ...options,
+        },
+      })
+      .then(({ data }) => {
+        return data;
+      });
   },
 
   deleteProjectPackage(projectId, packageId) {
@@ -152,13 +176,18 @@ const Api = {
     });
   },
 
-  addGroupMembersByUserId(id, data) {
-    const url = Api.buildUrl(this.groupMembersPath).replace(':id', encodeURIComponent(id));
+  groupSubgroups(id, options) {
+    const url = Api.buildUrl(this.subgroupsPath).replace(':id', encodeURIComponent(id));
 
-    return axios.post(url, data);
+    return axios.get(url, {
+      params: {
+        per_page: DEFAULT_PER_PAGE,
+        ...options,
+      },
+    });
   },
 
-  inviteGroupMembersByEmail(id, data) {
+  inviteGroupMembers(id, data) {
     const url = Api.buildUrl(this.groupInvitationsPath).replace(':id', encodeURIComponent(id));
 
     return axios.post(url, data);
@@ -232,7 +261,7 @@ const Api = {
 
     return axios
       .get(url, {
-        params: Object.assign(defaults, options),
+        params: { ...defaults, ...options },
       })
       .then(({ data, headers }) => {
         callback(data);
@@ -254,13 +283,7 @@ const Api = {
       .then(({ data }) => data);
   },
 
-  addProjectMembersByUserId(id, data) {
-    const url = Api.buildUrl(this.projectMembersPath).replace(':id', encodeURIComponent(id));
-
-    return axios.post(url, data);
-  },
-
-  inviteProjectMembersByEmail(id, data) {
+  inviteProjectMembers(id, data) {
     const url = Api.buildUrl(this.projectInvitationsPath).replace(':id', encodeURIComponent(id));
 
     return axios.post(url, data);
@@ -369,6 +392,14 @@ const Api = {
       .then(({ data }) => data);
   },
 
+  projectProtectedBranch(id, branchName) {
+    const url = Api.buildUrl(Api.projectProtectedBranchesNamePath)
+      .replace(':id', encodeURIComponent(id))
+      .replace(':name', branchName);
+
+    return axios.get(url).then(({ data }) => data);
+  },
+
   projectSearch(id, options = {}) {
     const url = Api.buildUrl(Api.projectSearchPath).replace(':id', encodeURIComponent(id));
 
@@ -412,6 +443,7 @@ const Api = {
     return axios.get(url, { params });
   },
 
+  // eslint-disable-next-line max-params
   newLabel(namespacePath, projectPath, data, callback) {
     let url;
     let payload;
@@ -443,7 +475,8 @@ const Api = {
   },
 
   // Return group projects list. Filtered by query
-  groupProjects(groupId, query, options, callback) {
+  // eslint-disable-next-line max-params
+  groupProjects(groupId, query, options, callback = () => {}) {
     const url = Api.buildUrl(Api.groupProjectsPath).replace(':id', groupId);
     const defaults = {
       search: query,
@@ -453,14 +486,9 @@ const Api = {
       .get(url, {
         params: { ...defaults, ...options },
       })
-      .then(({ data }) => (callback ? callback(data) : data))
-      .catch(() => {
-        createFlash({
-          message: __('Something went wrong while fetching projects'),
-        });
-        if (callback) {
-          callback();
-        }
+      .then(({ data, headers }) => {
+        callback(data);
+        return { data, headers };
       });
   },
 
@@ -471,6 +499,7 @@ const Api = {
       expires_at: options.expires_at,
       group_access: options.group_access,
       group_id: options.group_id,
+      member_role_id: options.member_role_id,
     });
   },
 
@@ -499,10 +528,10 @@ const Api = {
     return axios.put(url, params);
   },
 
-  applySuggestionBatch(ids) {
+  applySuggestionBatch(ids, message) {
     const url = Api.buildUrl(Api.applySuggestionBatchPath);
 
-    return axios.put(url, { ids });
+    return axios.put(url, { ids, commit_message: message });
   },
 
   commitPipelines(projectId, sha) {
@@ -526,6 +555,7 @@ const Api = {
     return axios.get(url);
   },
 
+  // eslint-disable-next-line max-params
   projectTemplate(id, type, key, options, callback) {
     const url = Api.buildUrl(this.projectTemplatePath)
       .replace(':id', encodeURIComponent(id))
@@ -539,6 +569,7 @@ const Api = {
     });
   },
 
+  // eslint-disable-next-line max-params
   projectTemplates(id, type, params = {}, callback) {
     const url = Api.buildUrl(this.projectTemplatesPath)
       .replace(':id', encodeURIComponent(id))
@@ -551,6 +582,7 @@ const Api = {
     });
   },
 
+  // eslint-disable-next-line max-params
   issueTemplate(namespacePath, projectPath, key, type, callback) {
     const url = this.buildIssueTemplateUrl(
       Api.issuableTemplatePath,
@@ -564,6 +596,7 @@ const Api = {
       .catch(callback);
   },
 
+  // eslint-disable-next-line max-params
   issueTemplates(namespacePath, projectPath, type, callback) {
     const url = this.buildIssueTemplateUrl(
       Api.issuableTemplatesPath,
@@ -577,6 +610,7 @@ const Api = {
       .catch(callback);
   },
 
+  // eslint-disable-next-line max-params
   buildIssueTemplateUrl(path, type, projectPath, namespacePath) {
     return Api.buildUrl(path)
       .replace(':type', type)
@@ -634,6 +668,7 @@ const Api = {
    * @deprecated This method will be removed soon. Use the
    * `getUserProjects` method in `~/rest_api` instead.
    */
+  // eslint-disable-next-line max-params
   userProjects(userId, query, options, callback) {
     const url = Api.buildUrl(Api.userProjectsPath).replace(':id', userId);
     const defaults = {
@@ -646,7 +681,7 @@ const Api = {
       })
       .then(({ data }) => callback(data))
       .catch(() =>
-        createFlash({
+        createAlert({
           message: __('Something went wrong while fetching projects'),
         }),
       );
@@ -692,7 +727,11 @@ const Api = {
       .replace(':id', encodeURIComponent(id))
       .replace(':merge_request_iid', mergeRequestId);
 
-    return axios.post(url);
+    const params = {
+      async: true,
+    };
+
+    return axios.post(url, params);
   },
 
   releases(id, options = {}) {
@@ -758,14 +797,6 @@ const Api = {
     return axios.get(url);
   },
 
-  pipelineJobs(projectId, pipelineId, params) {
-    const url = Api.buildUrl(this.pipelineJobsPath)
-      .replace(':id', encodeURIComponent(projectId))
-      .replace(':pipeline_id', encodeURIComponent(pipelineId));
-
-    return axios.get(url, { params });
-  },
-
   // Return all pipelines for a project or filter by query params
   pipelines(id, options = {}) {
     const url = Api.buildUrl(this.pipelinesPath).replace(':id', encodeURIComponent(id));
@@ -814,12 +845,13 @@ const Api = {
     return axios.delete(url, { data });
   },
 
-  getRawFile(id, path, params = {}) {
+  // eslint-disable-next-line max-params
+  getRawFile(id, path, params = {}, options = {}) {
     const url = Api.buildUrl(this.rawFilePath)
       .replace(':id', encodeURIComponent(id))
       .replace(':path', encodeURIComponent(path));
 
-    return axios.get(url, { params });
+    return axios.get(url, { params, ...options });
   },
 
   updateIssue(project, issue, data = {}) {
@@ -850,6 +882,14 @@ const Api = {
     });
   },
 
+  tag(id, tagName) {
+    const url = Api.buildUrl(this.tagPath)
+      .replace(':id', encodeURIComponent(id))
+      .replace(':tag_name', encodeURIComponent(tagName));
+
+    return axios.get(url);
+  },
+
   freezePeriods(id) {
     const url = Api.buildUrl(this.freezePeriodsPath).replace(':id', encodeURIComponent(id));
 
@@ -870,11 +910,15 @@ const Api = {
     return axios.put(url, freezePeriod);
   },
 
-  trackRedisCounterEvent(event) {
-    if (!gon.features?.usageDataApi) {
-      return null;
-    }
+  deleteFreezePeriod(id, freezePeriodId) {
+    const url = Api.buildUrl(this.freezePeriodPath)
+      .replace(':id', encodeURIComponent(id))
+      .replace(':freeze_period_id', encodeURIComponent(freezePeriodId));
 
+    return axios.delete(url);
+  },
+
+  trackRedisCounterEvent(event) {
     const url = Api.buildUrl(this.serviceDataIncrementCounterPath);
     const headers = {
       'Content-Type': 'application/json',
@@ -884,7 +928,7 @@ const Api = {
   },
 
   trackRedisHllUserEvent(event) {
-    if (!gon.current_user_id || !gon.features?.usageDataApi) {
+    if (!gon.current_user_id) {
       return null;
     }
 
@@ -894,6 +938,29 @@ const Api = {
     };
 
     return axios.post(url, { event }, { headers });
+  },
+
+  trackInternalEvent(event, additionalProperties = {}) {
+    if (!gon.current_user_id) {
+      return null;
+    }
+    validateAdditionalProperties(additionalProperties);
+    const url = Api.buildUrl(this.serviceDataInternalEventPath);
+    const headers = {
+      'Content-Type': 'application/json',
+    };
+
+    const { data = {} } = { ...window.gl?.snowplowStandardContext };
+    const { project_id, namespace_id } = data;
+    return axios
+      .post(
+        url,
+        { event, project_id, namespace_id, additional_properties: additionalProperties },
+        { headers },
+      )
+      .catch((error) => {
+        Sentry.captureException(error);
+      });
   },
 
   buildUrl(url) {
@@ -942,6 +1009,35 @@ const Api = {
     return axios.delete(url);
   },
 
+  deployKeys(params = {}) {
+    const url = Api.buildUrl(this.deployKeysPath);
+
+    return axios.get(url, { params: { per_page: DEFAULT_PER_PAGE, ...params } });
+  },
+
+  // TODO: replace this when GraphQL support has been added https://gitlab.com/gitlab-org/gitlab/-/issues/352184
+  projectSecureFiles(projectId, options = {}) {
+    const url = Api.buildUrl(this.secureFilesPath).replace(':project_id', projectId);
+
+    return axios.get(url, { params: { per_page: DEFAULT_PER_PAGE, ...options } });
+  },
+
+  uploadProjectSecureFile(projectId, fileData) {
+    const url = Api.buildUrl(this.secureFilesPath).replace(':project_id', projectId);
+
+    const headers = { 'Content-Type': 'multipart/form-data' };
+
+    return axios.post(url, fileData, { headers });
+  },
+
+  deleteProjectSecureFile(projectId, secureFileId) {
+    const url = Api.buildUrl(this.secureFilePath)
+      .replace(':project_id', projectId)
+      .replace(':secure_file_id', secureFileId);
+
+    return axios.delete(url);
+  },
+
   async updateNotificationSettings(projectId, groupId, data = {}) {
     let url = Api.buildUrl(this.notificationSettingsPath);
 
@@ -968,6 +1064,18 @@ const Api = {
     const result = await axios.get(url);
 
     return result;
+  },
+
+  deleteDependencyProxyCacheList(groupId, options = {}) {
+    const url = Api.buildUrl(this.dependencyProxyPath).replace(':id', groupId);
+
+    return axios.delete(url, { params: { ...options } });
+  },
+
+  markdown(data = {}) {
+    const url = Api.buildUrl(this.markdownPath);
+
+    return axios.post(url, data);
   },
 };
 

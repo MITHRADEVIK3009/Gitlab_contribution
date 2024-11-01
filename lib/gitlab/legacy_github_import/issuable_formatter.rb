@@ -9,24 +9,46 @@ module Gitlab
         raise NotImplementedError
       end
 
-      delegate :number, to: :raw_data
+      def number
+        raw_data[:number]
+      end
 
       def find_condition
         { iid: number }
       end
 
+      def create!
+        record = super
+
+        return record unless assignee_id
+
+        # Fetch first assignee because Gitea's API only returns one assignee for issue assignees
+        assignee_record = record.method(project_assignee_association).call.first
+        push_placeholder_references(assignee_record, contributing_users: contributing_assignee_formatters)
+
+        record
+      end
+
+      def project_assignee_association
+        raise NotImplementedError
+      end
+
+      def contributing_assignee_formatters
+        raise NotImplementedError
+      end
+
       private
 
       def state
-        raw_data.state == 'closed' ? 'closed' : 'opened'
+        raw_data[:state] == 'closed' ? 'closed' : 'opened'
       end
 
       def assigned?
-        raw_data.assignee.present?
+        raw_data[:assignee].present?
       end
 
       def author
-        @author ||= UserFormatter.new(client, raw_data.user)
+        @author ||= UserFormatter.new(client, raw_data[:user], project, source_user_mapper)
       end
 
       def author_id
@@ -35,7 +57,7 @@ module Gitlab
 
       def assignee
         if assigned?
-          @assignee ||= UserFormatter.new(client, raw_data.assignee)
+          @assignee ||= UserFormatter.new(client, raw_data[:assignee], project, source_user_mapper)
         end
       end
 
@@ -46,7 +68,7 @@ module Gitlab
       end
 
       def body
-        raw_data.body || ""
+        raw_data[:body] || ""
       end
 
       def description
@@ -59,8 +81,8 @@ module Gitlab
 
       # rubocop: disable CodeReuse/ActiveRecord
       def milestone
-        if raw_data.milestone.present?
-          milestone = MilestoneFormatter.new(project, raw_data.milestone)
+        if raw_data[:milestone].present?
+          milestone = MilestoneFormatter.new(project, raw_data[:milestone])
           project.milestones.find_by(milestone.find_condition)
         end
       end

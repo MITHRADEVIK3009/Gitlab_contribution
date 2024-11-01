@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Security::ReportSummaryService, '#execute' do
+RSpec.describe Security::ReportSummaryService, '#execute', feature_category: :vulnerability_management do
   let_it_be(:pipeline) { create(:ci_pipeline, :success) }
 
   let_it_be(:build_ds) { create(:ci_build, :success, name: 'dependency_scanning', pipeline: pipeline) }
@@ -25,7 +25,7 @@ RSpec.describe Security::ReportSummaryService, '#execute' do
   let_it_be(:report_cs) { create(:ci_reports_security_report, type: :container_scanning) }
   let_it_be(:scan_cs) { create(:security_scan, scan_type: :container_scanning, build: build_cs) }
 
-  before(:all) do
+  before_all do
     ds_content = File.read(artifact_ds.file.path)
     Gitlab::Ci::Parsers::Security::DependencyScanning.parse!(ds_content, report_ds)
     report_ds.merge!(report_ds)
@@ -44,12 +44,13 @@ RSpec.describe Security::ReportSummaryService, '#execute' do
 
     { artifact_cs => report_cs, artifact_dast => report_dast, artifact_ds => report_ds, artifact_sast => report_sast }.each do |artifact, report|
       report.findings.each do |finding|
-        create(:security_finding,
-              severity: finding.severity,
-              confidence: finding.confidence,
-              project_fingerprint: finding.project_fingerprint,
-              deduplicated: true,
-              scan: artifact.job.security_scans.first)
+        create(
+          :security_finding,
+          severity: finding.severity,
+          project_fingerprint: finding.project_fingerprint,
+          deduplicated: true,
+          scan: artifact.job.security_scans.first
+        )
       end
     end
   end
@@ -134,20 +135,20 @@ RSpec.describe Security::ReportSummaryService, '#execute' do
 
     it 'returns the scanned_resources_count' do
       expect(result).to match(a_hash_including(
-                                dast: a_hash_including(scanned_resources_count: 26),
-                                sast: a_hash_including(scanned_resources_count: 0),
-                                container_scanning: a_hash_including(scanned_resources_count: 0),
-                                dependency_scanning: a_hash_including(scanned_resources_count: 0)
-                              ))
+        dast: a_hash_including(scanned_resources_count: 26),
+        sast: a_hash_including(scanned_resources_count: 0),
+        container_scanning: a_hash_including(scanned_resources_count: 0),
+        dependency_scanning: a_hash_including(scanned_resources_count: 0)
+      ))
     end
 
     it 'returns the vulnerability count' do
       expect(result).to match(a_hash_including(
-                                dast: a_hash_including(vulnerabilities_count: 20),
-                                sast: a_hash_including(vulnerabilities_count: 5),
-                                container_scanning: a_hash_including(vulnerabilities_count: 8),
-                                dependency_scanning: a_hash_including(vulnerabilities_count: 4)
-                              ))
+        dast: a_hash_including(vulnerabilities_count: 20),
+        sast: a_hash_including(vulnerabilities_count: 5),
+        container_scanning: a_hash_including(vulnerabilities_count: 8),
+        dependency_scanning: a_hash_including(vulnerabilities_count: 4)
+      ))
     end
 
     it 'returns the scanned resources limited to 20' do

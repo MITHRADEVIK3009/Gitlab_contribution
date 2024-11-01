@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe PersonalAccessTokens::RevokeInvalidTokens do
+RSpec.describe PersonalAccessTokens::RevokeInvalidTokens, feature_category: :system_access do
   subject(:service) { described_class.new(user, expiration_date) }
 
   describe '#execute' do
@@ -10,8 +10,7 @@ RSpec.describe PersonalAccessTokens::RevokeInvalidTokens do
 
     let_it_be(:user) { create(:user) }
     let_it_be(:pat) { create(:personal_access_token, expires_at: 5.days.from_now, user: user) }
-    let_it_be(:invalid_pat1) { create(:personal_access_token, expires_at: nil, user: user) }
-    let_it_be(:invalid_pat2) { create(:personal_access_token, expires_at: 20.days.from_now, user: user) }
+    let_it_be(:invalid_pat) { create(:personal_access_token, expires_at: 20.days.from_now, user: user) }
 
     before do
       stub_licensed_features(personal_access_token_expiration_policy: true)
@@ -38,8 +37,7 @@ RSpec.describe PersonalAccessTokens::RevokeInvalidTokens do
             service.execute
 
             expect(pat.reload).not_to be_revoked
-            expect(invalid_pat1.reload).to be_revoked
-            expect(invalid_pat2.reload).to be_revoked
+            expect(invalid_pat.reload).to be_revoked
           end
         end
 
@@ -49,33 +47,13 @@ RSpec.describe PersonalAccessTokens::RevokeInvalidTokens do
           it "does not revoke user's invalid tokens" do
             service.execute
 
-            [pat, invalid_pat1, invalid_pat2].each do |token_object|
+            [pat, invalid_pat].each do |token_object|
               expect(token_object.reload).not_to be_revoked
             end
           end
         end
 
         it_behaves_like 'revokes token'
-
-        context 'enforcement of personal access token expiry' do
-          using RSpec::Parameterized::TableSyntax
-
-          where(:licensed, :application_setting, :behavior) do
-            true  | true   | 'revokes token'
-            true  | false  | 'does not revoke token'
-            false | true   | 'revokes token'
-            false | false  | 'revokes token'
-          end
-
-          with_them do
-            before do
-              stub_licensed_features(enforce_personal_access_token_expiration: licensed)
-              stub_application_setting(enforce_pat_expiration: application_setting)
-
-              it_behaves_like behavior
-            end
-          end
-        end
 
         context 'user optout for notifications' do
           before do

@@ -81,9 +81,11 @@ export const setPageTitleForFile = (state, file) => {
 export const commitActionForFile = (file) => {
   if (file.prevPath) {
     return commitActionTypes.move;
-  } else if (file.deleted) {
+  }
+  if (file.deleted) {
     return commitActionTypes.delete;
-  } else if (file.tempFile) {
+  }
+  if (file.tempFile) {
     return commitActionTypes.create;
   }
 
@@ -117,7 +119,7 @@ export const createCommitPayload = ({
       action: commitActionForFile(f),
       file_path: f.path,
       previous_path: f.prevPath || undefined,
-      content: f.prevPath && !f.changed ? null : content || undefined,
+      content: content || undefined,
       encoding: isBlob ? 'base64' : 'text',
       last_commit_id: newBranch || f.deleted || f.prevPath ? undefined : f.lastCommitSha,
     };
@@ -131,7 +133,8 @@ export const createNewMergeRequestUrl = (projectUrl, source, target) =>
 const sortTreesByTypeAndName = (a, b) => {
   if (a.type === 'tree' && b.type === 'blob') {
     return -1;
-  } else if (a.type === 'blob' && b.type === 'tree') {
+  }
+  if (a.type === 'blob' && b.type === 'tree') {
     return 1;
   }
   if (a.name < b.name) return -1;
@@ -181,6 +184,7 @@ export const mergeTrees = (fromTree, toTree) => {
   return toTree;
 };
 
+// eslint-disable-next-line max-params
 export const swapInStateArray = (state, arr, key, entryPath) =>
   Object.assign(state, {
     [arr]: state[arr].map((f) => (f.key === key ? state.entries[entryPath] : f)),
@@ -189,6 +193,7 @@ export const swapInStateArray = (state, arr, key, entryPath) =>
 export const getEntryOrRoot = (state, path) =>
   path ? state.entries[path] : state.trees[`${state.currentProjectId}/${state.currentBranchId}`];
 
+// eslint-disable-next-line max-params
 export const swapInParentTreeWithSorting = (state, oldKey, newPath, parentPath) => {
   if (!newPath) {
     return;
@@ -246,6 +251,7 @@ export function extractMarkdownImagesFromEntries(mdFile, entries) {
   let content = mdFile.content || mdFile.raw;
   let i = 0;
 
+  // eslint-disable-next-line max-params
   content = content.replace(reMdImage, (_, alt, path, title) => {
     const imagePath = (isRootRelative(path) ? path : relativePathToAbsolute(path, mdFile.path))
       .substr(1)

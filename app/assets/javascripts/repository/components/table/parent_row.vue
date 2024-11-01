@@ -1,10 +1,15 @@
 <script>
-import { GlLoadingIcon } from '@gitlab/ui';
+import { GlLoadingIcon, GlTooltipDirective } from '@gitlab/ui';
+import { joinPaths, buildURLwithRefType } from '~/lib/utils/url_utility';
 
 export default {
   components: {
     GlLoadingIcon,
   },
+  directives: {
+    GlTooltip: GlTooltipDirective,
+  },
+  inject: ['refType'],
   props: {
     commitRef: {
       type: String,
@@ -28,7 +33,9 @@ export default {
       return splitArray.map((p) => encodeURIComponent(p)).join('/');
     },
     parentRoute() {
-      return { path: `/-/tree/${this.commitRef}/${this.parentPath}` };
+      const path = joinPaths('/-/tree', this.commitRef, this.parentPath);
+
+      return buildURLwithRefType({ path, refType: this.refType });
     },
   },
   methods: {
@@ -41,12 +48,18 @@ export default {
 
 <template>
   <tr class="tree-item">
-    <td colspan="3" class="tree-item-file-name" @click.self="clickRow">
+    <td
+      v-gl-tooltip.left.viewport
+      :title="__('Go to parent directory')"
+      colspan="3"
+      class="tree-item-file-name"
+      @click.self="clickRow"
+    >
       <gl-loading-icon
         v-if="parentPath === loadingPath"
         size="sm"
         inline
-        class="d-inline-block align-text-bottom"
+        class="align-text-bottom gl-inline-block"
       />
       <router-link v-else :to="parentRoute" :aria-label="__('Go to parent')"> .. </router-link>
     </td>

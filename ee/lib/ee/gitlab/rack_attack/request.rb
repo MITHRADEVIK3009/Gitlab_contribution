@@ -12,7 +12,15 @@ module EE
         end
 
         def geo?
-          ::Gitlab::Geo::JwtRequestDecoder.geo_auth_attempt?(env['HTTP_AUTHORIZATION']) if env['HTTP_AUTHORIZATION']
+          if env['HTTP_AUTHORIZATION']
+            ::Gitlab::Geo::JwtRequestDecoder.geo_auth_attempt?(env['HTTP_AUTHORIZATION'])
+          else
+            false
+          end
+        end
+
+        def alerts_notify?
+          web_request? && logical_path.include?('alerts/notify')
         end
       end
     end

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Vulnerabilities::CreateService do
+RSpec.describe Vulnerabilities::CreateService, feature_category: :vulnerability_management do
   before do
     stub_licensed_features(security_dashboard: true)
   end
@@ -18,13 +18,47 @@ RSpec.describe Vulnerabilities::CreateService do
 
   subject { described_class.new(project, user, finding_id: finding_id).execute }
 
+  shared_examples 'creates a vulnerability state transition record with note' do
+    let(:comment) { "Dismissal comment" }
+    let(:dismissal_reason) { 'false_positive' }
+    let(:service) do
+      described_class.new(
+        project, user,
+        finding_id: finding_id,
+        state: "dismissed",
+        comment: comment,
+        dismissal_reason: dismissal_reason
+      )
+    end
+
+    it 'creates a vulnerability state transition record' do
+      expect { service.execute }.to change { Vulnerabilities::StateTransition.count }.from(0).to(1)
+
+      state_transition = Vulnerabilities::StateTransition.last
+
+      expect(state_transition.from_state).to eq(finding.state)
+      expect(state_transition.to_state).to eq("dismissed")
+      expect(state_transition.comment).to eq(comment)
+      expect(state_transition.dismissal_reason).to eq(dismissal_reason)
+      expect(state_transition.author).to eq(user)
+    end
+
+    it 'creates a note' do
+      expect { service.execute }.to change { Note.count }.from(0).to(1)
+
+      note = Note.last
+
+      expect(note.noteable).to eq(project.vulnerabilities.last)
+      expect(note.author).to eq(user)
+    end
+  end
+
   context 'with an authorized user with proper permissions' do
     before do
-      project.add_developer(user)
+      project.add_maintainer(user)
     end
 
     it_behaves_like 'calls Vulnerabilities::Statistics::UpdateService'
-    it_behaves_like 'calls Vulnerabilities::HistoricalStatistics::UpdateService'
 
     it 'creates a vulnerability from finding and attaches it to the vulnerability' do
       expect { subject }.to change { project.vulnerabilities.count }.by(1)
@@ -35,21 +69,30 @@ RSpec.describe Vulnerabilities::CreateService do
           state: finding.state,
           severity: finding.severity,
           severity_overridden: false,
-          confidence: finding.confidence,
           confidence_overridden: false,
-          report_type: finding.report_type
+          report_type: finding.report_type,
+          present_on_default_branch: true,
+          finding_id: finding.id
         ))
     end
 
+    it_behaves_like 'creates a vulnerability state transition record with note'
+
     context 'and finding is dismissed' do
-      let(:finding) { create(:vulnerabilities_finding, :with_dismissal_feedback, project: project) }
+      subject { described_class.new(project, user, finding_id: finding.id, state: state).execute }
 
-      it 'creates a vulnerability in a dismissed state and sets dismissal information' do
-        expect { subject }.to change { project.vulnerabilities.count }.by(1)
+      context 'when the state is set to dismissed' do
+        let_it_be(:state) { :dismissed }
 
-        expect(vulnerability.state).to eq('dismissed')
-        expect(vulnerability.dismissed_at).to eq(finding.dismissal_feedback.created_at)
-        expect(vulnerability.dismissed_by_id).to eq(finding.dismissal_feedback.author_id)
+        it 'creates a vulnerability in a dismissed state and sets dismissal information' do
+          freeze_time do
+            expect { subject }.to change { project.vulnerabilities.count }.by(1)
+
+            expect(vulnerability.state).to eq('dismissed')
+            expect(vulnerability.dismissed_at).to be_like_time(Time.current)
+            expect(vulnerability.dismissed_by_id).to eq(user.id)
+          end
+        end
       end
     end
 
@@ -62,11 +105,24 @@ RSpec.describe Vulnerabilities::CreateService do
       end
     end
 
-    it 'starts a new transaction for the create sequence' do
-      allow(Vulnerabilities::Finding).to receive(:transaction).and_call_original
+    context 'when the state parameter is sent' do
+      let(:finding) { create(:vulnerabilities_finding, :with_dismissal_feedback, project: project) }
 
-      subject
-      expect(Vulnerabilities::Finding).to have_received(:transaction).with(requires_new: true).once
+      subject { described_class.new(project, user, finding_id: finding.id, state: 'confirmed').execute }
+
+      it 'creates a new vulnerability with the given state' do
+        expect { subject }.to change { project.vulnerabilities.count }.by(1)
+        expect(vulnerability.state).to eq('confirmed')
+      end
+    end
+
+    context 'when present_on_default_branch parameter is sent' do
+      subject { described_class.new(project, user, finding_id: finding.id, present_on_default_branch: false).execute }
+
+      it 'creates a new vulnerability with the given present_on_default_branch' do
+        expect { subject }.to change { project.vulnerabilities.count }.by(1)
+        expect(vulnerability.present_on_default_branch).to eq(false)
+      end
     end
 
     context 'when finding id is unknown' do
@@ -83,6 +139,10 @@ RSpec.describe Vulnerabilities::CreateService do
       it 'adds expected error to the response' do
         expect(subject.errors.messages).to eq(expected_error_messages)
       end
+
+      it 'does not associate vulnerability with the finding' do
+        expect(Vulnerability.where(finding_id: finding.id).count).to eq(0)
+      end
     end
 
     context 'when a vulnerability already exists for a specific finding' do
@@ -92,6 +152,12 @@ RSpec.describe Vulnerabilities::CreateService do
 
       it 'rejects creation of a new vulnerability from this finding' do
         expect(subject.errors.messages).to eq(expected_error_messages)
+      end
+
+      it 'does not update vulnerability statistics' do
+        subject
+
+        expect(Vulnerabilities::Statistics::UpdateService).not_to receive(:update_for)
       end
     end
 

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Projects::PushRulesController do
+RSpec.describe Projects::PushRulesController, feature_category: :source_code_management do
   let(:project) { create(:project, push_rule: create(:push_rule, prevent_secrets: false)) }
   let(:user) { create(:user) }
 
@@ -50,6 +50,7 @@ RSpec.describe Projects::PushRulesController do
         before do
           stub_licensed_features(rule_attr => false)
         end
+
         it_behaves_like 'updateable setting', rule_attr, false, true
       end
 
@@ -57,6 +58,7 @@ RSpec.describe Projects::PushRulesController do
         before do
           stub_licensed_features(rule_attr => true)
         end
+
         it_behaves_like 'updateable setting', rule_attr, updates, true
       end
 
@@ -65,6 +67,7 @@ RSpec.describe Projects::PushRulesController do
           stub_licensed_features(rule_attr => true)
           create(:push_rule_sample, rule_attr => true)
         end
+
         it_behaves_like 'updateable setting', rule_attr, updates_when_global_enabled, false
       end
     end
@@ -81,6 +84,7 @@ RSpec.describe Projects::PushRulesController do
           before do
             project.add_maintainer(user)
           end
+
           it_behaves_like 'a setting with global default', rule_attr, updates: true
         end
 
@@ -88,7 +92,74 @@ RSpec.describe Projects::PushRulesController do
           before do
             project.add_developer(user)
           end
+
           it_behaves_like 'a setting with global default', rule_attr, updates: false, updates_when_global_enabled: false
+        end
+      end
+    end
+
+    shared_examples 'updates push rule commit_committer_name_check of project' do |result|
+      it 'matches the given result' do
+        patch :update, params: { namespace_id: project.namespace, project_id: project, id: 1, push_rule: { commit_committer_name_check: true } }
+
+        expect(project.reload_push_rule.commit_committer_name_check).to eq(result)
+      end
+    end
+
+    context "Updating commit_committer_name_check rule" do
+      context 'when commit_committer_name_check is disabled' do
+        before do
+          stub_licensed_features(commit_committer_name_check: false)
+        end
+
+        context 'as an admin' do
+          let(:user) { create(:admin) }
+
+          it_behaves_like 'updates push rule commit_committer_name_check of project', false
+        end
+
+        context 'as a maintainer user' do
+          before do
+            project.add_maintainer(user)
+          end
+
+          it_behaves_like 'updates push rule commit_committer_name_check of project', false
+        end
+
+        context 'as a developer user' do
+          before do
+            project.add_developer(user)
+          end
+
+          it_behaves_like 'updates push rule commit_committer_name_check of project', false
+        end
+      end
+
+      context 'when commit_committer_name_check is enabled' do
+        before do
+          stub_licensed_features(commit_committer_name_check: true)
+        end
+
+        context 'as an admin' do
+          let(:user) { create(:admin) }
+
+          it_behaves_like 'updates push rule commit_committer_name_check of project', true
+        end
+
+        context 'as a maintainer user' do
+          before do
+            project.add_maintainer(user)
+          end
+
+          it_behaves_like 'updates push rule commit_committer_name_check of project', true
+        end
+
+        context 'as a developer user' do
+          before do
+            project.add_developer(user)
+          end
+
+          it_behaves_like 'updates push rule commit_committer_name_check of project', false
         end
       end
     end

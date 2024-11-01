@@ -1,10 +1,9 @@
 fragment OnCallParticipant on OncallParticipantType {
+  id
   user {
     id
     name
     username
     avatarUrl
   }
-  colorWeight
-  colorPalette
 }

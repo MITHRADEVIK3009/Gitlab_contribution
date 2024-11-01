@@ -8,6 +8,12 @@ FactoryBot.modify do
       end
     end
 
+    trait :blocked do
+      after :create do |merge_request, _|
+        create(:merge_request_block, blocked_merge_request: merge_request)
+      end
+    end
+
     trait :on_train do
       transient do
         train_creator { author }
@@ -19,14 +25,16 @@ FactoryBot.modify do
       merge_user { train_creator }
 
       after :create do |merge_request, evaluator|
-        merge_request.create_merge_train(status: evaluator.status,
-                                         user: evaluator.train_creator,
-                                         target_project: merge_request.target_project,
-                                         target_branch: merge_request.target_branch)
+        merge_request.create_merge_train_car(
+          status: evaluator.status,
+          user: evaluator.train_creator,
+          target_project: merge_request.target_project,
+          target_branch: merge_request.target_branch
+        )
       end
     end
 
-    trait :with_merge_train_pipeline do
+    trait :with_pending_merge_train_pipeline do
       with_merge_request_pipeline
 
       after(:create) do |merge_request, evaluator|
@@ -35,9 +43,28 @@ FactoryBot.modify do
       end
     end
 
+    trait :with_failed_merge_train_pipeline do
+      with_merge_request_pipeline
+
+      transient do
+        status { 'failed' }
+      end
+
+      after(:create) do |merge_request, evaluator|
+        merge_request.pipelines_for_merge_request.last
+          .update!(ref: merge_request.train_ref_path, status: evaluator.status)
+      end
+    end
+
     trait :add_to_merge_train_when_pipeline_succeeds do
       auto_merge_enabled { true }
       auto_merge_strategy { AutoMergeService::STRATEGY_ADD_TO_MERGE_TRAIN_WHEN_PIPELINE_SUCCEEDS }
+      merge_user { author }
+    end
+
+    trait :add_to_merge_train_when_checks_pass do
+      auto_merge_enabled { true }
+      auto_merge_strategy { AutoMergeService::STRATEGY_ADD_TO_MERGE_TRAIN_WHEN_CHECKS_PASS }
       merge_user { author }
     end
 
@@ -151,6 +178,18 @@ FactoryBot.define do
           :ee_ci_pipeline,
           :success,
           :with_metrics_report,
+          project: merge_request.source_project,
+          ref: merge_request.source_branch,
+          sha: merge_request.diff_head_sha)
+      end
+    end
+
+    trait :with_cyclonedx_reports do
+      after(:build) do |merge_request|
+        merge_request.head_pipeline = build(
+          :ee_ci_pipeline,
+          :success,
+          :with_cyclonedx_report,
           project: merge_request.source_project,
           ref: merge_request.source_branch,
           sha: merge_request.diff_head_sha)

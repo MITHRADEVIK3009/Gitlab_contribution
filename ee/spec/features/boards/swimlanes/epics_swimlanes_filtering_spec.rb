@@ -2,13 +2,13 @@
 
 require 'spec_helper'
 
-RSpec.describe 'epics swimlanes filtering', :js do
+RSpec.describe 'epics swimlanes filtering', :js, feature_category: :team_planning do
   include BoardHelpers
 
   let_it_be(:user) { create(:user) }
   let_it_be(:user2)   { create(:user) }
   let_it_be(:group) { create(:group, :public) }
-  let_it_be(:project) { create(:project, :public, group: group) }
+  let_it_be(:project) { create(:project, :public, group: group, maintainers: [user, user2]) }
   let_it_be(:board) { create(:board, project: project) }
 
   let_it_be(:milestone) { create(:milestone, project: project) }
@@ -33,14 +33,13 @@ RSpec.describe 'epics swimlanes filtering', :js do
 
   let(:all_issues) { [confidential_issue, issue1, issue2, issue3, issue4, issue5, issue6, issue7, issue8] }
 
-  before_all do
-    project.add_maintainer(user)
-    project.add_maintainer(user2)
-  end
+  let(:filter_input) { find('.gl-filtered-search-term-input') }
+  let(:filter_first_suggestion) { find('.gl-filtered-search-suggestion-list').first('.gl-filtered-search-suggestion') }
+  let(:filter_submit) { find('.gl-search-box-by-click-search-button') }
 
   context 'filtering' do
     before do
-      stub_const("Gitlab::QueryLimiting::Transaction::THRESHOLD", 200)
+      allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(200)
       stub_licensed_features(epics: true, swimlanes: true)
 
       sign_in(user)
@@ -120,18 +119,20 @@ RSpec.describe 'epics swimlanes filtering', :js do
   end
 
   def set_filter(type, text)
-    find('.filtered-search').native.send_keys("#{type}:=#{text}")
+    filter_input.click
+    filter_input.set("#{type}:")
+    filter_first_suggestion.click # Select `=` operator
   end
 
   def submit_filter
-    find('.filtered-search').native.send_keys(:enter)
+    filter_submit.click
   end
 
   def click_filter_link(link_text)
-    page.within('.filtered-search-box') do
-      expect(page).to have_button(link_text)
+    page.within('.gl-filtered-search-suggestion-list') do
+      expect(page).to have_link(link_text)
 
-      click_button(link_text)
+      click_on link_text
     end
   end
 end

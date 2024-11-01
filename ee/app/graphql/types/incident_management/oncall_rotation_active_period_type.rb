@@ -7,13 +7,13 @@ module Types
       graphql_name 'OncallRotationActivePeriodType'
       description 'Active period time range for on-call rotation'
 
-      field :start_time, GraphQL::STRING_TYPE,
-            null: true,
-            description: 'The start of the rotation active period.'
+      field :start_time, GraphQL::Types::String,
+        null: true,
+        description: 'Start of the rotation active period.'
 
-      field :end_time, GraphQL::STRING_TYPE,
-            null: true,
-            description: 'The end of the rotation active period.'
+      field :end_time, GraphQL::Types::String,
+        null: true,
+        description: 'End of the rotation active period.'
 
       alias_method :active_period, :object
 

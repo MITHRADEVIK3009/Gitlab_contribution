@@ -2,21 +2,21 @@
 
 require 'spec_helper'
 
-RSpec.describe GitlabSchema.types['DastSiteProfile'] do
+RSpec.describe GitlabSchema.types['DastSiteProfile'], feature_category: :dynamic_application_security_testing do
   include GraphqlHelpers
   include RepoHelpers
 
   let_it_be(:project) { create(:project) }
-  let_it_be(:user) { create(:user, developer_projects: [project]) }
+  let_it_be(:user) { create(:user, developer_of: project) }
   let_it_be(:object, reload: true) { create(:dast_site_profile, project: project) }
-  let_it_be(:fields) { %i[id profileName targetUrl targetType editPath excludedUrls requestHeaders validationStatus userPermissions normalizedTargetUrl auth referencedInSecurityPolicies] }
+  let_it_be(:fields) { %i[id profileName targetUrl targetType editPath excludedUrls requestHeaders validationStatus userPermissions normalizedTargetUrl auth referencedInSecurityPolicies scanMethod scanFilePath validationStartedAt] }
 
   before do
     stub_licensed_features(security_on_demand_scans: true)
   end
 
   specify { expect(described_class.graphql_name).to eq('DastSiteProfile') }
-  specify { expect(described_class).to require_graphql_authorizations(:read_on_demand_scans) }
+  specify { expect(described_class).to require_graphql_authorizations(:read_on_demand_dast_scan) }
   specify { expect(described_class).to expose_permissions_using(Types::PermissionTypes::DastSiteProfile) }
 
   it { expect(described_class).to have_graphql_fields(fields) }
@@ -48,7 +48,7 @@ RSpec.describe GitlabSchema.types['DastSiteProfile'] do
 
   describe 'editPath field' do
     it 'is the relative path to edit the dast_site_profile' do
-      path = "/#{project.full_path}/-/security/configuration/dast_scans/dast_site_profiles/#{object.id}/edit"
+      path = "/#{project.full_path}/-/security/configuration/profile_library/dast_site_profiles/#{object.id}/edit"
 
       expect(resolve_field(:edit_path, object, current_user: user)).to eq(path)
     end
@@ -75,7 +75,7 @@ RSpec.describe GitlabSchema.types['DastSiteProfile'] do
 
     context 'when there an associated secret variable' do
       it 'is redacted' do
-        create(:dast_site_profile_secret_variable, dast_site_profile: object, key: Dast::SiteProfileSecretVariable::REQUEST_HEADERS)
+        create(:dast_site_profile_secret_variable, :request_headers, dast_site_profile: object)
 
         expect(resolve_field(:request_headers, object, current_user: user)).to eq('••••••••')
       end
@@ -102,6 +102,22 @@ RSpec.describe GitlabSchema.types['DastSiteProfile'] do
 
       expect(field_value).to be_a(GraphQL::Execution::Lazy)
       expect(field_value.value).to eq(object.referenced_in_security_policies)
+    end
+  end
+
+  describe 'scan_method field' do
+    it 'is the scan method' do
+      expect(resolve_field(:scan_method, object, current_user: user)).to eq('site')
+    end
+  end
+
+  describe 'scan_file_path field' do
+    let_it_be(:target_type) { 'api' }
+    let_it_be(:scan_file_path) { 'https://www.domain.com/test-api-specification.json' }
+    let_it_be(:object, reload: true) { create(:dast_site_profile, project: project, target_type: target_type, scan_file_path: scan_file_path) }
+
+    it 'is the scan file path' do
+      expect(resolve_field(:scan_file_path, object, current_user: user)).to eq(scan_file_path)
     end
   end
 
@@ -138,47 +154,51 @@ RSpec.describe GitlabSchema.types['DastSiteProfile'] do
       let_it_be(:policies_project) { create(:project, :repository) }
       let_it_be(:security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, project: project, security_policy_management_project: policies_project) }
 
-      let_it_be(:policy_yml) do
-        <<-EOS
-        scan_execution_policy:
-        - name: Run DAST in every pipeline
-          description: This policy enforces to run DAST for every pipeline within the project
-          enabled: true
-          rules:
-          - type: pipeline
-            branches:
-            - "master"
-          actions:
-          - scan: dast
-            site_profile: Site Profile
-            scanner_profile: Scanner Profile
-          - scan: dast
-            site_profile: Site Profile 2
-            scanner_profile: Scanner Profile 2
-        - name: Run DAST in every pipeline 2
-          description: This policy enforces to run DAST for every pipeline within the project
-          enabled: true
-          rules:
-          - type: pipeline
-            branches:
-            - "master"
-          actions:
-          - scan: dast
-            site_profile: Site Profile 3
-            scanner_profile: Scanner Profile 3
-          - scan: dast
-            site_profile: Site Profile 4
-            scanner_profile: Scanner Profile 4
-        EOS
+      let(:policy1) do
+        build(:scan_execution_policy, rules: [{ type: 'pipeline', branches: %w[master] }], actions: [
+          { scan: 'dast', site_profile: 'Site Profile', scanner_profile: 'Scanner Profile' },
+          { scan: 'dast', site_profile: 'Site Profile 2', scanner_profile: 'Scanner Profile 2' }
+        ])
       end
 
+      let(:policy2) do
+        build(:scan_execution_policy, name: 'Run DAST in every pipeline 2', rules: [{ type: 'pipeline', branches: %w[master] }], actions: [
+          { scan: 'dast', site_profile: 'Site Profile 3', scanner_profile: 'Scanner Profile 3' },
+          { scan: 'dast', site_profile: 'Site Profile 4', scanner_profile: 'Scanner Profile 4' }
+        ])
+      end
+
+      let(:policy_yaml) { build(:orchestration_policy_yaml, scan_execution_policy: [policy1, policy2]) }
+
       before do
-        create_list(:dast_site_profile, 30, project: project)
-        create_file_in_repo(policies_project, 'master', 'master', Security::OrchestrationPolicyConfiguration::POLICY_PATH, policy_yml)
+        create_list(:dast_site_profile, 2, project: project)
+        create_file_in_repo(policies_project, 'master', 'master', Security::OrchestrationPolicyConfiguration::POLICY_PATH, policy_yaml)
       end
 
       it 'only calls Gitaly twice when multiple profiles are present', :request_store do
         expect { response }.to change { Gitlab::GitalyClient.get_request_count }.by(2)
+      end
+    end
+  end
+
+  describe 'validation_started_at field' do
+    context 'when dast_site_validation association does not exist' do
+      it 'is the validation_started_at' do
+        expect(resolve_field(:validation_started_at, object, current_user: user)).to be_nil
+      end
+    end
+
+    context 'when dast_site_validation association does exist' do
+      let(:validation_started_at) { Time.new(2022).utc }
+      let(:dast_site_token) { create(:dast_site_token, project: project) }
+      let(:dast_site_validation) { create(:dast_site_validation, validation_started_at: validation_started_at, dast_site_token: dast_site_token) }
+
+      before do
+        object.dast_site.update!(dast_site_validation_id: dast_site_validation.id)
+      end
+
+      it 'is the validation_started_at' do
+        expect(resolve_field(:validation_started_at, object, current_user: user)).to eq(dast_site_validation.validation_started_at)
       end
     end
   end

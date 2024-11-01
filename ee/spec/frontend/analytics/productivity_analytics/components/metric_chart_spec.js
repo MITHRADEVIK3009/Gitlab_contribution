@@ -1,7 +1,7 @@
-import { GlLoadingIcon, GlDropdown, GlDropdownItem, GlAlert, GlIcon } from '@gitlab/ui';
+import { GlLoadingIcon, GlCollapsibleListbox, GlAlert } from '@gitlab/ui';
 import { shallowMount } from '@vue/test-utils';
 import MetricChart from 'ee/analytics/productivity_analytics/components/metric_chart.vue';
-import httpStatusCodes from '~/lib/utils/http_status';
+import { HTTP_STATUS_INTERNAL_SERVER_ERROR } from '~/lib/utils/http_status';
 
 describe('MetricChart component', () => {
   let wrapper;
@@ -32,15 +32,10 @@ describe('MetricChart component', () => {
     });
   };
 
-  afterEach(() => {
-    wrapper.destroy();
-  });
-
-  const findLoadingIndicator = () => wrapper.find(GlLoadingIcon);
-  const findInfoMessage = () => wrapper.find(GlAlert);
-  const findMetricDropdown = () => wrapper.find(GlDropdown);
-  const findMetricDropdownItems = () => findMetricDropdown().findAll(GlDropdownItem);
-  const findChartSlot = () => wrapper.find({ ref: 'chart' });
+  const findLoadingIndicator = () => wrapper.findComponent(GlLoadingIcon);
+  const findInfoMessage = () => wrapper.findComponent(GlAlert);
+  const findMetricDropdown = () => wrapper.findComponent(GlCollapsibleListbox);
+  const findChartSlot = () => wrapper.findComponent({ ref: 'chart' });
 
   describe('template', () => {
     describe('when title exists', () => {
@@ -108,7 +103,7 @@ describe('MetricChart component', () => {
 
         describe('and there is a 500 error', () => {
           it('shows a "too much data" info text', () => {
-            factory({ isLoading, chartData: [], errorCode: httpStatusCodes.INTERNAL_SERVER_ERROR });
+            factory({ isLoading, chartData: [], errorCode: HTTP_STATUS_INTERNAL_SERVER_ERROR });
 
             expect(findInfoMessage().text()).toBe(
               'There is too much data to calculate. Please change your selection.',
@@ -117,8 +112,21 @@ describe('MetricChart component', () => {
         });
       });
 
+      describe('and chartData is empty (object)', () => {
+        it('does not show the slot for the chart', () => {
+          factory({ isLoading, chartData: {} });
+          expect(findChartSlot().exists()).toBe(false);
+        });
+      });
+
       describe('and chartData is not empty', () => {
         const chartData = [[0, 1]];
+
+        it('does not render a metric dropdown', () => {
+          factory({ isLoading, chartData });
+
+          expect(findMetricDropdown().exists()).toBe(false);
+        });
 
         describe('and metricTypes exist', () => {
           beforeEach(() => {
@@ -134,22 +142,44 @@ describe('MetricChart component', () => {
           });
 
           it('renders a dropdown item for each item in metricTypes', () => {
-            expect(findMetricDropdownItems()).toHaveLength(2);
+            expect(findMetricDropdown().props('items')).toHaveLength(2);
           });
 
           it('should emit `metricTypeChange` event when dropdown item gets clicked', () => {
-            jest.spyOn(wrapper.vm, '$emit');
+            findMetricDropdown().vm.$emit('select', metricTypes[0].key);
 
-            findMetricDropdownItems().at(0).vm.$emit('click');
-
-            expect(wrapper.vm.$emit).toHaveBeenCalledWith('metricTypeChange', 'time_to_merge');
+            expect(wrapper.emitted('metricTypeChange')).toEqual([['time_to_merge']]);
           });
 
-          it('should set the `invisible` class on the icon of the first dropdown item', () => {
-            wrapper.setProps({ selectedMetric: 'time_to_last_commit' });
+          it('should render the default dropdown label', () => {
+            expect(findMetricDropdown().props('toggleText')).toContain('Please select a metric');
+          });
 
-            return wrapper.vm.$nextTick().then(() => {
-              expect(findMetricDropdownItems().at(0).find(GlIcon).classes()).toContain('invisible');
+          describe('and a metric is selected', () => {
+            beforeEach(() => {
+              factory({
+                ...defaultProps,
+                metricTypes,
+                chartData,
+                selectedMetric: 'time_to_last_commit',
+              });
+            });
+
+            it('should only set `invisible` class on the icon of first dropdown item', () => {
+              expect(findMetricDropdown().props('selected')).toBe(metricTypes[1].key);
+            });
+
+            it('renders the correct text in the dropdown', () => {
+              expect(findMetricDropdown().props('toggleText')).toBe(
+                'Time from first comment to last commit',
+              );
+            });
+
+            it('should render correct items', () => {
+              expect(findMetricDropdown().props('selected')).toBe(metricTypes[1].key);
+              expect(findMetricDropdown().props('items')).toEqual(
+                metricTypes.map(({ key, label }) => ({ value: key, text: label })),
+              );
             });
           });
         });
@@ -166,70 +196,12 @@ describe('MetricChart component', () => {
           expect(findChartSlot().text()).toBe(mockChart);
         });
       });
-    });
-  });
 
-  describe('computed', () => {
-    describe('hasMetricTypes', () => {
-      it('returns true if metricTypes exist', () => {
-        factory({ metricTypes });
-        expect(wrapper.vm.hasMetricTypes).toBe(2);
-      });
-
-      it('returns true if no metricTypes exist', () => {
-        factory();
-        expect(wrapper.vm.hasMetricTypes).toBe(0);
-      });
-    });
-
-    describe('metricDropdownLabel', () => {
-      describe('when a metric is selected', () => {
-        it('returns the label of the currently selected metric', () => {
-          factory({ metricTypes, selectedMetric: 'time_to_merge' });
-          expect(wrapper.vm.metricDropdownLabel).toBe('Time from last commit to merge');
+      describe('and chartData is not empty (object)', () => {
+        it('contains chart from slot', () => {
+          factory({ isLoading, chartData: { 1: 0 } });
+          expect(findChartSlot().text()).toBe(mockChart);
         });
-      });
-
-      describe('when no metric is selected', () => {
-        it('returns the default dropdown label', () => {
-          factory({ metricTypes });
-          expect(wrapper.vm.metricDropdownLabel).toBe('Please select a metric');
-        });
-      });
-    });
-
-    describe('hasChartData', () => {
-      describe('when chartData is an object', () => {
-        it('returns true if chartData is not empty', () => {
-          factory({ chartData: { 1: 0 } });
-          expect(wrapper.vm.hasChartData).toBe(true);
-        });
-
-        it('returns false if chartData is empty', () => {
-          factory({ chartData: {} });
-          expect(wrapper.vm.hasChartData).toBe(false);
-        });
-      });
-
-      describe('when chartData is an array', () => {
-        it('returns true if chartData is not empty', () => {
-          factory({ chartData: [[1, 0]] });
-          expect(wrapper.vm.hasChartData).toBe(true);
-        });
-
-        it('returns false if chartData is empty', () => {
-          factory({ chartData: [] });
-          expect(wrapper.vm.hasChartData).toBe(false);
-        });
-      });
-    });
-  });
-
-  describe('methods', () => {
-    describe('isSelectedMetric', () => {
-      it('returns true if the given key matches the selectedMetric prop', () => {
-        factory({ selectedMetric: 'time_to_merge' });
-        expect(wrapper.vm.isSelectedMetric('time_to_merge')).toBe(true);
       });
     });
   });

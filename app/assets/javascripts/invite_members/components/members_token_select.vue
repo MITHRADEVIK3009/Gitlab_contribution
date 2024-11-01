@@ -1,9 +1,18 @@
 <script>
 import { GlTokenSelector, GlAvatar, GlAvatarLabeled, GlIcon, GlSprintf } from '@gitlab/ui';
-import { debounce } from 'lodash';
+import { debounce, isEmpty } from 'lodash';
 import { __ } from '~/locale';
 import { getUsers } from '~/rest_api';
-import { SEARCH_DELAY } from '../constants';
+import * as Sentry from '~/sentry/sentry_browser_wrapper';
+import { memberName } from '../utils/member_utils';
+import {
+  SEARCH_DELAY,
+  USERS_FILTER_ALL,
+  USERS_FILTER_SAML_PROVIDER_ID,
+  VALID_TOKEN_BACKGROUND,
+  WARNING_TOKEN_BACKGROUND,
+  INVALID_TOKEN_BACKGROUND,
+} from '../constants';
 
 export default {
   components: {
@@ -23,27 +32,50 @@ export default {
       type: String,
       required: true,
     },
-    validationState: {
+    exceptionState: {
       type: Boolean,
       required: false,
+      default: false,
+    },
+    usersFilter: {
+      type: String,
+      required: false,
+      default: USERS_FILTER_ALL,
+    },
+    filterId: {
+      type: Number,
+      required: false,
       default: null,
+    },
+    usersWithWarning: {
+      type: Object,
+      required: false,
+      default: () => ({}),
+    },
+    invalidMembers: {
+      type: Object,
+      required: true,
+    },
+    inputId: {
+      type: String,
+      required: false,
+      default: '',
     },
   },
   data() {
     return {
       loading: false,
       query: '',
+      originalInput: '',
       users: [],
       selectedTokens: [],
-      hasBeenFocused: false,
-      hideDropdownWithNoItems: true,
     };
   },
   computed: {
     emailIsValid() {
-      const regex = /.+@/;
+      const regex = /^\S+@\S+$/;
 
-      return this.query.match(regex) !== null;
+      return this.originalInput.match(regex) !== null;
     },
     placeholderText() {
       if (this.selectedTokens.length === 0) {
@@ -51,54 +83,116 @@ export default {
       }
       return '';
     },
+    queryOptions() {
+      if (this.usersFilter === USERS_FILTER_SAML_PROVIDER_ID) {
+        return {
+          saml_provider_id: this.filterId,
+          ...this.$options.defaultQueryOptions,
+        };
+      }
+      return this.$options.defaultQueryOptions;
+    },
+    hasErrorOrWarning() {
+      return !isEmpty(this.invalidMembers) || !isEmpty(this.usersWithWarning);
+    },
+    textInputAttrs() {
+      return {
+        'data-testid': 'members-token-select-input',
+        id: this.inputId,
+      };
+    },
+  },
+  watch: {
+    // We might not really want this to be *reactive* since we want the "class" state to be
+    // tied to the specific `selectedToken` such that if the token is removed and re-added, this
+    // state is reset.
+    // See https://gitlab.com/gitlab-org/gitlab/-/merge_requests/90076#note_1027165312
+    hasErrorOrWarning: {
+      handler(newValue) {
+        // Only update tokens if we receive users with error or warning
+        if (!newValue) {
+          return;
+        }
+
+        this.updateTokenClasses();
+      },
+    },
   },
   methods: {
-    handleTextInput(query) {
-      this.hideDropdownWithNoItems = false;
-      this.query = query;
+    memberName,
+    handleTextInput(inputQuery) {
+      this.originalInput = inputQuery;
+      this.query = inputQuery.trim();
       this.loading = true;
-      this.retrieveUsers(query);
+      this.retrieveUsers();
     },
-    retrieveUsers: debounce(function debouncedRetrieveUsers() {
-      return getUsers(this.query, this.$options.queryOptions)
-        .then((response) => {
-          this.users = response.data.map((token) => ({
-            id: token.id,
-            name: token.name,
-            username: token.username,
-            avatar_url: token.avatar_url,
-          }));
-          this.loading = false;
-        })
-        .catch(() => {
-          this.loading = false;
-        });
+    updateTokenClasses() {
+      this.selectedTokens = this.selectedTokens.map((token) => ({
+        ...token,
+        class: this.tokenClass(token),
+      }));
+    },
+    retrieveUsersRequest() {
+      return getUsers(this.query, this.queryOptions);
+    },
+    retrieveUsers: debounce(async function debouncedRetrieveUsers() {
+      try {
+        const { data } = await this.retrieveUsersRequest();
+        this.users = data.map((token) => ({
+          id: token.id,
+          name: token.name,
+          username: token.username,
+          avatar_url: token.avatar_url,
+        }));
+      } catch (error) {
+        Sentry.captureException(error);
+      }
+
+      this.loading = false;
     }, SEARCH_DELAY),
+    tokenClass(token) {
+      if (this.hasError(token)) {
+        return INVALID_TOKEN_BACKGROUND;
+      }
+
+      if (this.hasWarning(token)) {
+        return WARNING_TOKEN_BACKGROUND;
+      }
+
+      // assume success for this token
+      return VALID_TOKEN_BACKGROUND;
+    },
     handleInput() {
       this.$emit('input', this.selectedTokens);
     },
-    handleBlur() {
-      this.hideDropdownWithNoItems = false;
-    },
     handleFocus() {
-      // The modal auto-focuses on the input when opened.
-      // This prevents the dropdown from opening when the modal opens.
-      if (this.hasBeenFocused) {
-        this.loading = true;
-        this.retrieveUsers();
-      }
-
-      this.hasBeenFocused = true;
+      // Search for users when focused on the input
+      this.loading = true;
+      this.retrieveUsers();
     },
-    handleTokenRemove() {
+    handleTokenRemove(value) {
       if (this.selectedTokens.length) {
+        this.$emit('token-remove', value);
+
         return;
       }
 
       this.$emit('clear');
     },
+    handleTab(event) {
+      if (this.originalInput.length > 0) {
+        event.preventDefault();
+        this.$refs.tokenSelector.handleEnter();
+      }
+    },
+    hasWarning(token) {
+      return Object.prototype.hasOwnProperty.call(this.usersWithWarning, memberName(token));
+    },
+    hasError(token) {
+      return Object.prototype.hasOwnProperty.call(this.invalidMembers, memberName(token));
+    },
   },
-  queryOptions: { exclude_internal: true, active: true },
+  defaultQueryOptions: { without_project_bots: true, active: true },
   i18n: {
     inviteTextMessage: __('Invite "%{email}" by email'),
   },
@@ -107,27 +201,43 @@ export default {
 
 <template>
   <gl-token-selector
+    ref="tokenSelector"
     v-model="selectedTokens"
-    :state="validationState"
+    :state="exceptionState"
     :dropdown-items="users"
     :loading="loading"
     :allow-user-defined-tokens="emailIsValid"
-    :hide-dropdown-with-no-items="hideDropdownWithNoItems"
     :placeholder="placeholderText"
     :aria-labelledby="ariaLabelledby"
-    :text-input-attrs="{
-      'data-testid': 'members-token-select-input',
-      'data-qa-selector': 'members_token_select_input',
-    }"
-    @blur="handleBlur"
+    :text-input-attrs="textInputAttrs"
     @text-input="handleTextInput"
     @input="handleInput"
     @focus="handleFocus"
     @token-remove="handleTokenRemove"
+    @keydown.tab="handleTab"
   >
     <template #token-content="{ token }">
-      <gl-icon v-if="validationState === false" name="error" :size="16" class="gl-mr-2" />
-      <gl-avatar v-else-if="token.avatar_url" :src="token.avatar_url" :size="16" />
+      <gl-icon
+        v-if="hasError(token)"
+        name="error"
+        :size="16"
+        class="gl-mr-2"
+        :data-testid="`error-icon-${token.id}`"
+      />
+      <gl-icon
+        v-else-if="hasWarning(token)"
+        name="warning"
+        :size="16"
+        class="gl-mr-2"
+        :data-testid="`warning-icon-${token.id}`"
+      />
+      <gl-avatar
+        v-else-if="token.avatar_url"
+        :src="token.avatar_url"
+        :size="16"
+        :alt="memberName(token)"
+        data-testid="token-avatar"
+      />
       {{ token.name }}
     </template>
 

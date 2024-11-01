@@ -1,16 +1,30 @@
-import initRelatedFeatureFlags from 'ee/related_feature_flags';
-import initSidebarBundle from 'ee/sidebar/sidebar_bundle';
+const initLegacyIssuePage = async () => {
+  const imports = [import('ee/issues'), import('~/issues'), import('~/user_callout')];
 
-import initShow from '~/pages/projects/issues/show';
-import initRelatedIssues from '~/related_issues';
-import UserCallout from '~/user_callout';
+  const [
+    { initRelatedFeatureFlags, initUnableToLinkVulnerabilityError },
+    { initShow },
+    userCalloutModule,
+  ] = await Promise.all(imports);
 
-initShow();
-initSidebarBundle();
-initRelatedIssues();
-initRelatedFeatureFlags();
+  initShow();
+  initRelatedFeatureFlags();
+  initUnableToLinkVulnerabilityError();
 
-// eslint-disable-next-line no-new
-new UserCallout({ className: 'js-epics-sidebar-callout' });
-// eslint-disable-next-line no-new
-new UserCallout({ className: 'js-weight-sidebar-callout' });
+  const UserCallout = userCalloutModule.default;
+
+  new UserCallout({ className: 'js-epics-sidebar-callout' }); // eslint-disable-line no-new
+  new UserCallout({ className: 'js-weight-sidebar-callout' }); // eslint-disable-line no-new
+};
+
+const initWorkItemPage = async () => {
+  const [{ initWorkItemsRoot }] = await Promise.all([import('~/work_items')]);
+
+  initWorkItemsRoot({ workItemType: 'issue' });
+};
+
+if (gon.features.workItemsViewPreference && gon.current_user_use_work_items_view) {
+  initWorkItemPage();
+} else {
+  initLegacyIssuePage();
+}

@@ -1,6 +1,7 @@
 import { GlTooltip } from '@gitlab/ui';
 import { shallowMount } from '@vue/test-utils';
 
+import { nextTick } from 'vue';
 import StateTooltip from 'ee/related_items_tree/components/state_tooltip.vue';
 
 // Ensure that mock dates dynamically computed from today
@@ -42,30 +43,24 @@ describe('RelatedItemsTree', () => {
       wrapper = createComponent({});
     });
 
-    afterEach(() => {
-      wrapper.destroy();
-    });
-
     describe('computed', () => {
       describe('stateText', () => {
-        it('returns string `Created` when `isOpen` prop is true', () => {
+        it('returns string `Created` when `isOpen` prop is true', async () => {
           wrapper.setProps({
             isOpen: true,
           });
 
-          return wrapper.vm.$nextTick(() => {
-            expect(wrapper.vm.stateText).toBe('Created');
-          });
+          await nextTick();
+          expect(wrapper.vm.stateText).toBe('Created');
         });
 
-        it('returns string `Closed` when `isOpen` prop is false', () => {
+        it('returns string `Closed` when `isOpen` prop is false', async () => {
           wrapper.setProps({
             isOpen: false,
           });
 
-          return wrapper.vm.$nextTick(() => {
-            expect(wrapper.vm.stateText).toBe('Closed');
-          });
+          await nextTick();
+          expect(wrapper.vm.stateText).toBe('Closed');
         });
       });
 
@@ -83,57 +78,53 @@ describe('RelatedItemsTree', () => {
 
       describe('createdAtTimestamp', () => {
         it('returns string containing date timestamp for `createdAt` prop', () => {
-          expect(wrapper.vm.createdAtTimestamp).toContain(mockCreatedAtYear);
+          expect(wrapper.vm.createdAtTimestamp).toContain(mockCreatedAtYear.toString());
         });
       });
 
       describe('closedAtTimestamp', () => {
         it('returns string containing date timestamp for `closedAt` prop', () => {
-          expect(wrapper.vm.closedAtTimestamp).toContain(mockClosedAtYear);
+          expect(wrapper.vm.closedAtTimestamp).toContain(mockClosedAtYear.toString());
         });
       });
 
       describe('stateTimeInWords', () => {
-        it('returns string using `createdAtInWords` prop when `isOpen` is true', () => {
+        it('returns string using `createdAtInWords` prop when `isOpen` is true', async () => {
           wrapper.setProps({
             isOpen: true,
           });
 
-          return wrapper.vm.$nextTick(() => {
-            expect(wrapper.vm.stateTimeInWords).toBe('2 years ago');
-          });
+          await nextTick();
+          expect(wrapper.vm.stateTimeInWords).toBe('2 years ago');
         });
 
-        it('returns string using `closedAtInWords` prop when `isOpen` is false', () => {
+        it('returns string using `closedAtInWords` prop when `isOpen` is false', async () => {
           wrapper.setProps({
             isOpen: false,
           });
 
-          return wrapper.vm.$nextTick(() => {
-            expect(wrapper.vm.stateTimeInWords).toBe('1 year ago');
-          });
+          await nextTick();
+          expect(wrapper.vm.stateTimeInWords).toBe('1 year ago');
         });
       });
 
       describe('stateTimestamp', () => {
-        it('returns string using `createdAtTimestamp` prop when `isOpen` is true', () => {
+        it('returns string using `createdAtTimestamp` prop when `isOpen` is true', async () => {
           wrapper.setProps({
             isOpen: true,
           });
 
-          return wrapper.vm.$nextTick(() => {
-            expect(wrapper.vm.stateTimestamp).toContain(mockCreatedAtYear);
-          });
+          await nextTick();
+          expect(wrapper.vm.stateTimestamp).toContain(mockCreatedAtYear.toString());
         });
 
-        it('returns string using `closedAtInWords` prop when `isOpen` is false', () => {
+        it('returns string using `closedAtInWords` prop when `isOpen` is false', async () => {
           wrapper.setProps({
             isOpen: false,
           });
 
-          return wrapper.vm.$nextTick(() => {
-            expect(wrapper.vm.stateTimestamp).toContain(mockClosedAtYear);
-          });
+          await nextTick();
+          expect(wrapper.vm.stateTimestamp).toContain(mockClosedAtYear.toString());
         });
       });
     });
@@ -141,7 +132,7 @@ describe('RelatedItemsTree', () => {
     describe('methods', () => {
       describe('getTimestamp', () => {
         it('returns timestamp string from rawTimestamp', () => {
-          expect(wrapper.vm.getTimestamp(mockClosedAt)).toContain(mockClosedAtYear);
+          expect(wrapper.vm.getTimestamp(mockClosedAt)).toContain(mockClosedAtYear.toString());
         });
       });
 
@@ -154,15 +145,15 @@ describe('RelatedItemsTree', () => {
 
     describe('template', () => {
       it('renders gl-tooltip as container element', () => {
-        expect(wrapper.find(GlTooltip).isVisible()).toBe(true);
+        expect(wrapper.findComponent(GlTooltip).isVisible()).toBe(true);
       });
 
       it('renders path in bold', () => {
-        expect(wrapper.find({ ref: 'statePath' }).text().trim()).toBe('/foo/bar#1');
+        expect(wrapper.findComponent({ ref: 'statePath' }).text().trim()).toBe('/foo/bar#1');
       });
 
       it('renders stateText in bold', () => {
-        expect(wrapper.find({ ref: 'stateText' }).text().trim()).toBe('Closed');
+        expect(wrapper.findComponent({ ref: 'stateText' }).text().trim()).toBe('Closed');
       });
 
       it('renders stateTimeInWords', () => {
@@ -170,7 +161,9 @@ describe('RelatedItemsTree', () => {
       });
 
       it('renders stateTimestamp in muted', () => {
-        expect(wrapper.find({ ref: 'stateTimestamp' }).text().trim()).toContain(mockClosedAtYear);
+        expect(wrapper.findComponent({ ref: 'stateTimestamp' }).text().trim()).toContain(
+          mockClosedAtYear.toString(),
+        );
       });
     });
   });

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Pipeline Badge' do
+RSpec.describe 'Pipeline Badge', feature_category: :continuous_integration do
   let_it_be(:project) { create(:project, :repository, :public) }
 
   let(:ref) { project.default_branch }
@@ -68,14 +68,14 @@ RSpec.describe 'Pipeline Badge' do
         visit pipeline_project_badges_path(project, ref: ref, format: :svg)
 
         expect(page.status_code).to eq(200)
-        expect(page.response_headers['Cache-Control']).to eq('no-store')
+        expect(page.response_headers['Cache-Control']).to eq('private, no-store')
       end
     end
 
     def expect_badge(status)
       svg = Nokogiri::XML.parse(page.body)
       expect(page.response_headers['Content-Type']).to include('image/svg+xml')
-      expect(svg.at(%Q{text:contains("#{status}")})).to be_truthy
+      expect(svg.at(%{text:contains("#{status}")})).to be_truthy
     end
   end
 end

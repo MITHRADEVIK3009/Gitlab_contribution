@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe IssuableMetricImage do
+RSpec.describe IssuableMetricImage, feature_category: :observability do
   subject { build(:issuable_metric_image) }
 
   describe 'associations' do
@@ -15,6 +15,7 @@ RSpec.describe IssuableMetricImage do
 
     it { is_expected.not_to allow_value(txt_file).for(:file) }
     it { is_expected.to allow_value(img_file).for(:file) }
+    it { is_expected.to validate_length_of(:url_text).is_at_most(128) }
 
     describe 'url' do
       it { is_expected.not_to allow_value('test').for(:url) }
@@ -40,7 +41,7 @@ RSpec.describe IssuableMetricImage do
   end
 
   describe '.available_for?' do
-    subject { IssuableMetricImage.available_for?(issue.project) }
+    subject { described_class.available_for?(issue.project) }
 
     before do
       stub_licensed_features(incident_metric_upload: true)
@@ -58,6 +59,29 @@ RSpec.describe IssuableMetricImage do
       end
 
       it { is_expected.to eq(false) }
+    end
+  end
+
+  describe '#file_path' do
+    let(:issuable_metric_image) { create(:issuable_metric_image) }
+    let(:expected_path) { issuable_metric_image.file.url }
+
+    subject(:file_path) { issuable_metric_image.file_path }
+
+    context 'with asset host configured' do
+      it 'returns a full URL with the asset host and system path' do
+        asset_host = 'https://gitlab-assets.example.com'
+        allow(ActionController::Base).to receive(:asset_host) { asset_host }
+
+        expect(file_path).to eq("#{asset_host}#{expected_path}")
+      end
+    end
+
+    context 'no asset path configured' do
+      it 'returns a full URL with the base url and system path' do
+        base_url = Gitlab.config.gitlab.base_url
+        expect(file_path).to eq("#{base_url}#{expected_path}")
+      end
     end
   end
 end

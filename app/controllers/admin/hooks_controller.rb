@@ -1,48 +1,14 @@
 # frozen_string_literal: true
 
 class Admin::HooksController < Admin::ApplicationController
-  include HooksExecution
+  include ::WebHooks::HookActions
 
-  before_action :hook_logs, only: :edit
+  urgency :low, [:test]
 
-  feature_category :integrations
-
-  def index
-    @hooks = SystemHook.all
-    @hook = SystemHook.new
-  end
-
-  def create
-    @hook = SystemHook.new(hook_params.to_h)
-
-    if @hook.save
-      redirect_to admin_hooks_path, notice: _('Hook was successfully created.')
-    else
-      @hooks = SystemHook.all
-      render :index
-    end
-  end
-
-  def edit
-  end
-
-  def update
-    if hook.update(hook_params)
-      flash[:notice] = _('System hook was successfully updated.')
-      redirect_to admin_hooks_path
-    else
-      render 'edit'
-    end
-  end
-
-  def destroy
-    destroy_hook(hook)
-
-    redirect_to admin_hooks_path, status: :found
-  end
+  before_action :not_found, unless: -> { system_hooks? }
 
   def test
-    result = TestHooks::SystemService.new(hook, current_user, params[:trigger]).execute
+    result = TestHooks::SystemService.new(hook, current_user, params.permit(:trigger)[:trigger]).execute
 
     set_hook_execution_notice(result)
 
@@ -51,20 +17,23 @@ class Admin::HooksController < Admin::ApplicationController
 
   private
 
+  def relation
+    SystemHook
+  end
+
   def hook
-    @hook ||= SystemHook.find(params[:id])
+    @hook ||= SystemHook.find(params.permit(:id)[:id])
   end
 
-  def hook_logs
-    @hook_logs ||= hook.web_hook_logs.recent.page(params[:page])
+  def hook_param_names
+    %i[enable_ssl_verification name description token url]
   end
 
-  def hook_params
-    params.require(:hook).permit(
-      :enable_ssl_verification,
-      :token,
-      :url,
-      *SystemHook.triggers.values
-    )
+  def trigger_values
+    SystemHook.triggers.values
+  end
+
+  def system_hooks?
+    !Gitlab.com? # rubocop:disable Gitlab/AvoidGitlabInstanceChecks -- Not related to SaaS offerings
   end
 end

@@ -1,17 +1,28 @@
 # frozen_string_literal: true
 
 module Gitlab
+  # DEPRECATED. Use Gitlab::BackgroundTask for new code instead.
   class Daemon
-    def self.initialize_instance(*args)
-      raise "#{name} singleton instance already initialized" if @instance
+    # Options:
+    # - recreate: We usually only allow a single instance per process to exist;
+    #             this can be overridden with this switch, so that existing
+    #             instances are stopped and recreated.
+    def self.initialize_instance(*args, recreate: false, **options)
+      if @instance
+        if recreate
+          @instance.stop
+        else
+          raise "#{name} singleton instance already initialized"
+        end
+      end
 
-      @instance = new(*args)
+      @instance = new(*args, **options)
       Kernel.at_exit(&@instance.method(:stop))
       @instance
     end
 
-    def self.instance(*args)
-      @instance ||= initialize_instance(*args)
+    def self.instance(...)
+      @instance ||= initialize_instance(...)
     end
 
     attr_reader :thread
@@ -20,7 +31,10 @@ module Gitlab
       !thread.nil?
     end
 
-    def initialize
+    # Possible options:
+    # - synchronous [Boolean] if true, turns `start` into a blocking call
+    def initialize(**options)
+      @synchronous = options[:synchronous]
       @mutex = Mutex.new
     end
 
@@ -43,6 +57,10 @@ module Gitlab
             Thread.current.name = thread_name
             run_thread
           end
+
+          @thread.join if @synchronous
+
+          @thread
         end
       end
     end

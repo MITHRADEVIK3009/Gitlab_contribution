@@ -1,125 +1,174 @@
 ---
-stage: Manage
-group: Access
-info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/engineering/ux/technical-writing/#assignments
-type: howto
+stage: Govern
+group: Authentication
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# How to reset user password
+# Reset a user's password
 
-There are a few ways to reset the password of a user.
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** Self-managed, GitLab Dedicated
 
-## Rake Task
+You can reset user passwords by using the UI, a Rake task, a Rails console, or the
+[Users API](../api/users.md#modify-a-user).
 
-> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/52347) in GitLab 13.9.
+## Prerequisites
 
-GitLab provides a Rake Task to reset passwords of users using their usernames,
-which can be invoked by the following command:
+To reset a user password, you must be an administrator of a self-managed GitLab instance.
+
+The user's new password must meet all [password requirements](../user/profile/user_passwords.md#password-requirements).
+
+## Use the UI
+
+To reset a user's password in the UI:
+
+1. On the left sidebar, at the bottom, select **Admin**.
+1. Select **Overview > Users**.
+1. For the user whose password you want to update, select **Edit**.
+1. In the **Password** area, type a password and password confirmation.
+1. Select **Save changes**.
+
+A confirmation is displayed.
+
+## Use a Rake task
+
+Use the following Rake task to reset a user's password.
+
+::Tabs
+
+:::TabTitle Linux package (Omnibus)
 
 ```shell
 sudo gitlab-rake "gitlab:password:reset"
 ```
 
-GitLab asks for a username, a password, and a password confirmation. Upon giving
-proper values for them, the password of the specified user is updated.
-
-The Rake task also takes the username as an argument, as shown in the example
-below:
+:::TabTitle Self-compiled (source)
 
 ```shell
-sudo gitlab-rake "gitlab:password:reset[johndoe]"
+bundle exec rake "gitlab:password:reset"
 ```
 
-NOTE:
-To reset the default admin password, run this Rake task with the username
-`root`, which is the default username of that admin account.
+::EndTabs
 
-## Rails console
+GitLab requests a username, a password, and confirmation of the password. When complete, the user's password is updated.
 
-The Rake task is capable of finding users via their usernames. However, if only
-user ID or email ID of the user is known, Rails console can be used to find user
-using user ID and then change password of the user manually.
+The Rake task can take a username as an argument. For example, to reset the password for the user with username
+`sidneyjones`:
 
-1. [Start a Rails console](../administration/operations/rails_console.md)
+::Tabs
 
-1. Find the user either by username, user ID or email ID:
+:::TabTitle Linux package (Omnibus)
 
-    ```ruby
-    user = User.find_by_username 'exampleuser'
+  ```shell
+  sudo gitlab-rake "gitlab:password:reset[sidneyjones]"
+  ```
 
-    #or
+:::TabTitle Self-compiled (source)
 
-    user = User.find(123)
+  ```shell
+  bundle exec rake "gitlab:password:reset[sidneyjones]"
+  ```
 
-    #or
+::EndTabs
 
-    user = User.find_by(email: 'user@example.com')
-    ```
+## Use a Rails console
 
-1. Reset the password
+If you know the username, user ID, or email address, you can use the Rails console to reset their password:
 
-    ```ruby
-    user.password = 'secret_pass'
-    user.password_confirmation = 'secret_pass'
-    ```
+1. Open a [Rails console](../administration/operations/rails_console.md).
+1. Find the user:
 
-1. When using this method instead of the [Users API](../api/users.md#user-modification),
-   GitLab sends an email to the user stating that the user changed their
-   password. If the password was changed by an administrator, execute the
-   following command to notify the user by email:
+   - By username:
 
-    ```ruby
-    user.send_only_admin_changed_your_password_notification!
-    ```
+     ```ruby
+     user = User.find_by_username 'exampleuser'
+     ```
+
+   - By user ID:
+
+     ```ruby
+     user = User.find(123)
+     ```
+
+   - By email address:
+
+     ```ruby
+     user = User.find_by(email: 'user@example.com')
+     ```
+
+1. Reset the password by setting a value for `user.password` and `user.password_confirmation`. For example, to set a new random
+   password:
+
+   ```ruby
+   new_password = ::User.random_password
+   user.password = new_password
+   user.password_confirmation = new_password
+   user.password_automatically_set = false
+   ```
+
+   To set a specific value for the new password:
+
+   ```ruby
+   new_password = 'examplepassword'
+   user.password = new_password
+   user.password_confirmation = new_password
+   user.password_automatically_set = false
+   ```
+
+1. Optional. Notify the user that an administrator changed their password:
+
+   ```ruby
+   user.send_only_admin_changed_your_password_notification!
+   ```
 
 1. Save the changes:
 
-    ```ruby
-    user.save!
-    ```
+   ```ruby
+   user.save!
+   ```
 
-1. Exit the console, and then try to sign in with your new password.
+1. Exit the console:
 
-NOTE:
-You can also reset passwords by using the [Users API](../api/users.md#user-modification).
+   ```ruby
+   exit
+   ```
 
-## Password reset does not appear to work
+## Reset the root password
 
-If you can't sign on with the new password, it might be because of the [reconfirmation feature](../user/upgrade_email_bypass.md).
+To reset the root password, follow the steps listed previously.
 
-Try fixing this on the rails console. For example, if your new `root` password isn't working:
+- If the root account name hasn't changed, use the username `root`.
+- If the root account name has changed and you don't know the new username,
+  you might be able to use a Rails console with user ID `1`. In almost all
+  cases, the first user is the default administrator account.
 
-1. [Start a Rails console](../administration/operations/rails_console.md).
+## Troubleshooting
 
-1. Find the user and skip reconfirmation, using any of the methods above:
+Use the following information to troubleshoot issues when resetting a
+user's password.
 
-    ```ruby
-    user = User.find(1)
-    user.skip_reconfirmation!
-    ```
+### Email confirmation issues
 
-1. Try to sign in again.
+If the new password doesn't work, it might be an email confirmation issue. You can
+attempt to fix this issue in a Rails console. For example, if a new `root` password isn't working:
 
-## Reset your root password
+1. Start a [Rails console](../administration/operations/rails_console.md).
+1. Find the user and skip reconfirmation:
 
-The previously described steps can also be used to reset the root password.
+   ```ruby
+   user = User.find(1)
+   user.skip_reconfirmation!
+   ```
 
-In normal installations where the username of root account hasn't been changed
-manually, the Rake task can be used with username `root` to reset the root
-password.
+1. Attempt to sign in again.
 
-If the username was changed to something else and has been forgotten, one
-possible way is to reset the password using Rails console with user ID `1` (in
-almost all the cases, the first user is the default admin account).
+### Unmet password requirements
 
-<!-- ## Troubleshooting
+The password might be too short, too weak, or not meet complexity
+requirements. Ensure the password you are attempting to set meets all
+[password requirements](../user/profile/user_passwords.md#password-requirements).
 
-Include any troubleshooting steps that you can foresee. If you know beforehand what issues
-one might have when setting this up, or when something is changed, or on upgrading, it's
-important to describe those, too. Think of things that may go wrong and include them here.
-This is important to minimize requests for support, and to avoid doc comments with
-questions that you know someone might ask.
+### Expired password
 
-Each scenario can be a third-level heading, e.g. `### Getting error message X`.
-If you have none to add when creating a doc, leave this section in place
-but commented out to help encourage others to add to it in the future. -->
+You might not be able to reset a user's expired password due to the [Password Expired error on Git Fetch via SSH for LDAP users](../topics/git/troubleshooting_git.md#password-expired-error-on-git-fetch-with-ssh-for-ldap-user).

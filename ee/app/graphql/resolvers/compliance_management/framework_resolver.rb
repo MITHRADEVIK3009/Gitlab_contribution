@@ -5,49 +5,51 @@ module Resolvers
     class FrameworkResolver < BaseResolver
       include Gitlab::Graphql::Authorize::AuthorizeResource
 
+      authorize :read_compliance_framework
+
       type ::Types::ComplianceManagement::ComplianceFrameworkType.connection_type, null: true
 
       argument :id, ::Types::GlobalIDType[::ComplianceManagement::Framework],
-               description: 'Global ID of a specific compliance framework to return.',
-               required: false
+        description: 'Global ID of a specific compliance framework to return.',
+        required: false
 
-      def resolve(id: nil)
-        # TODO: remove this line when the compatibility layer is removed
-        # See: https://gitlab.com/gitlab-org/gitlab/-/issues/257883
-        id = ::Types::GlobalIDType[::ComplianceManagement::Framework].coerce_isolated_input(id) unless id.nil?
+      argument :search, GraphQL::Types::String,
+        required: false,
+        default_value: nil,
+        description: 'Search framework with most similar names.'
 
+      argument :ids, [::Types::GlobalIDType[::ComplianceManagement::Framework]],
+        description: 'List of Global IDs of compliance frameworks to return.',
+        required: false
+
+      def resolve(id: nil, ids: nil, search: nil)
+        ids = [id] if ids.nil? || id.present?
+        model_ids = ids.map { |single_id| single_id&.model_id }
         BatchLoader::GraphQL
-          .for([object.id, id&.model_id])
-          .batch(default_value: []) do |keys, loader|
-          namespace_ids = keys.map(&:first).uniq
-          by_namespace_id = keys.group_by(&:first).transform_values { |k| k.map(&:second) }
+          .for(object.root_ancestor.id)
+          .batch(key: [:framework_id, model_ids], default_value: []) do |namespace_ids, loader|
+          by_namespace_id = namespace_ids.index_with { |_namespace_id| model_ids }
 
-          evaluate(namespace_ids, by_namespace_id, loader)
+          evaluate(namespace_ids, by_namespace_id, loader, search)
         end
       end
 
       private
 
-      def evaluate(namespace_ids, by_namespace_id, loader)
-        frameworks(namespace_ids).group_by(&:namespace_id).each do |ns_id, group|
+      def evaluate(namespace_ids, by_namespace_id, loader, search)
+        frameworks(namespace_ids, search).group_by(&:namespace_id).each do |ns_id, group|
           by_namespace_id[ns_id].each do |fw_id|
-            authorize!
-
             group.each do |fw|
               next unless fw_id.nil? || fw_id.to_i == fw.id
 
-              loader.call([ns_id, fw_id]) { |array| array << fw }
+              loader.call(ns_id) { |array| array << fw }
             end
           end
         end
       end
 
-      def frameworks(namespace_ids)
-        ::ComplianceManagement::Framework.with_namespaces(namespace_ids)
-      end
-
-      def authorize!
-        Ability.allowed?(context[:current_user], :admin_compliance_framework, object) || raise_resource_not_available_error!
+      def frameworks(namespace_ids, search)
+        ::ComplianceManagement::Framework.with_namespaces(namespace_ids).search(search)
       end
     end
   end

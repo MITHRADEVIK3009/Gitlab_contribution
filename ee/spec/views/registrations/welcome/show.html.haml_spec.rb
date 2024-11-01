@@ -2,91 +2,88 @@
 
 require 'spec_helper'
 
-RSpec.describe 'registrations/welcome/show' do
-  using RSpec::Parameterized::TableSyntax
-
-  let_it_be(:user) { create(:user) }
+RSpec.describe 'registrations/welcome/show', feature_category: :onboarding do
+  let(:hide_setup_for_company_field?) { false }
+  let(:show_joining_project?) { true }
+  let(:onboarding_status) do
+    instance_double(
+      ::Onboarding::Status,
+      hide_setup_for_company_field?: hide_setup_for_company_field?,
+      setup_for_company_label_text: '_text_',
+      setup_for_company_help_text: '_help_text_',
+      show_joining_project?: show_joining_project?,
+      welcome_submit_button_text: '_button_text_',
+      tracking_label: 'free_registration'
+    )
+  end
 
   before do
-    allow(view).to receive(:current_user).and_return(user)
-    allow(Gitlab).to receive(:com?).and_return(true)
+    allow(view).to receive(:onboarding_status).and_return(onboarding_status)
+    allow(view).to receive(:current_user).and_return(build_stubbed(:user))
+    controller.params[:glm_content] = '_glm_content_'
+    controller.params[:glm_source] = '_glm_source_'
+
+    render
   end
 
-  describe 'forms and progress bar' do
-    let_it_be(:user_other_role_details_enabled) { false }
-    let_it_be(:stubbed_experiments) { {} }
+  subject { rendered }
 
-    before do
-      allow(view).to receive(:redirect_path).and_return(redirect_path)
-      allow(view).to receive(:signup_onboarding_enabled?).and_return(signup_onboarding_enabled)
-      stub_feature_flags(user_other_role_details: user_other_role_details_enabled)
-      stub_experiments(stubbed_experiments)
-
-      render
+  context 'with basic form items' do
+    it do
+      is_expected.to have_css('form[action="/users/sign_up/welcome?glm_content=_glm_content_&glm_source=_glm_source_"]')
     end
 
-    subject { rendered }
-
-    where(:redirect_path, :signup_onboarding_enabled, :show_progress_bar, :flow, :is_continue) do
-      '/-/subscriptions/new'    | false | true  | :subscription | true
-      '/-/subscriptions/new'    | true  | true  | :subscription | true
-      '/-/trials/new'           | false | false | :trial        | true
-      '/-/trials/new'           | true  | false | :trial        | true
-      '/oauth/authorize/abc123' | false | false | nil           | false
-      '/oauth/authorize/abc123' | true  | false | nil           | false
-      nil                       | false | false | nil           | false
-      nil                       | true  | true  | nil           | true
+    it 'the text for the :setup_for_company label' do
+      is_expected.to have_selector('label[for="user_setup_for_company"]', text: '_text_')
     end
 
-    with_them do
-      it 'shows the correct text for the :setup_for_company label' do
-        expected_text = "Who will be using #{flow.nil? ? 'GitLab' : "this GitLab #{flow}"}?"
+    it 'shows the text for the submit button' do
+      is_expected.to have_button('_button_text_')
+    end
 
-        is_expected.to have_selector('label[for="user_setup_for_company"]', text: expected_text)
-      end
+    it 'has the joining_project fields' do
+      is_expected.to have_selector('#joining_project_true')
+    end
 
-      it 'shows the correct text for the submit button' do
-        expected_text = is_continue ? 'Continue' : 'Get started!'
-
-        is_expected.to have_button(expected_text)
-      end
-
-      it { is_expected_to_have_progress_bar(status: show_progress_bar) }
-
-      context 'feature flag other_role_details is enabled' do
-        let_it_be(:user_other_role_details_enabled) { true }
-
-        it 'has a text field for other role' do
-          is_expected.not_to have_selector('input[type="hidden"][name="user[other_role]"]', visible: false)
-          is_expected.to have_selector('input[type="text"][name="user[other_role]"]')
-        end
-      end
-
-      context 'experiment(:jobs_to_be_done)' do
-        let_it_be(:stubbed_experiments) { { jobs_to_be_done: :candidate } }
-
-        it 'renders a select and text field for additional information' do
-          is_expected.to have_selector('select[name="jobs_to_be_done"]')
-          is_expected.to have_selector('input[name="jobs_to_be_done_other"]', visible: false)
-        end
-      end
+    it 'renders a select and text field for additional information' do
+      is_expected.to have_selector('select[name="user[registration_objective]"]')
+      is_expected.to have_selector('input[name="jobs_to_be_done_other"]', visible: false)
     end
   end
 
-  def is_expected_to_have_progress_bar(status: true)
-    allow(view).to receive(:show_signup_flow_progress_bar?).and_return(status)
+  context 'when setup for company field should be hidden' do
+    let(:hide_setup_for_company_field?) { true }
 
-    if status
-      is_expected.to have_selector('#progress-bar')
-    else
-      is_expected.not_to have_selector('#progress-bar')
+    it 'does not have setup_for_company label' do
+      is_expected.not_to have_selector('label[for="user_setup_for_company"]')
+    end
+
+    it 'the text for the :setup_for_company help text' do
+      is_expected.not_to have_text('_help_text_')
+    end
+
+    it 'has a hidden input for setup_for_company' do
+      is_expected.to have_field('user[setup_for_company]', type: :hidden)
     end
   end
 
-  context 'rendering the hidden email opt in checkbox' do
-    subject { render }
+  context 'when not showing joining project' do
+    let(:show_joining_project?) { false }
 
-    it { is_expected.to have_selector('input[name="user[email_opted_in]"]') }
-    it { is_expected.to have_css('.js-email-opt-in.hidden') }
+    it 'does not have the joining_project fields' do
+      is_expected.not_to have_selector('#joining_project_true')
+    end
+  end
+
+  context 'when setup for company field is not hidden' do
+    let(:hide_setup_for_company_field?) { false }
+
+    it 'has setup_for_company label' do
+      is_expected.to have_selector('label[for="user_setup_for_company"]')
+    end
+
+    it 'the text for the :setup_for_company help text' do
+      is_expected.to have_text('_help_text_')
+    end
   end
 end

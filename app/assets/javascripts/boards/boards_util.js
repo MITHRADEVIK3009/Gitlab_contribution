@@ -1,6 +1,18 @@
-import { sortBy, cloneDeep } from 'lodash';
-import { getIdFromGraphQLId } from '~/graphql_shared/utils';
-import { ListType } from './constants';
+import { sortBy, cloneDeep, find, inRange } from 'lodash';
+import {
+  TYPENAME_BOARD,
+  TYPENAME_ITERATION,
+  TYPENAME_MILESTONE,
+  TYPENAME_USER,
+} from '~/graphql_shared/constants';
+import { isGid, convertToGraphQLId, getIdFromGraphQLId } from '~/graphql_shared/utils';
+import {
+  ListType,
+  MilestoneIDs,
+  AssigneeFilterType,
+  MilestoneFilterType,
+  boardQuery,
+} from 'ee_else_ce/boards/constants';
 
 export function getMilestone() {
   return null;
@@ -16,6 +28,17 @@ export function updateListPosition(listObj) {
   }
 
   return { ...listObj, position };
+}
+
+export function calculateNewPosition(listPosition, initialPosition, targetPosition) {
+  if (
+    listPosition === null ||
+    !(inRange(listPosition, initialPosition, targetPosition) || listPosition === targetPosition)
+  ) {
+    return listPosition;
+  }
+  const offset = initialPosition < targetPosition ? -1 : 1;
+  return listPosition + offset;
 }
 
 export function formatBoardLists(lists) {
@@ -37,24 +60,20 @@ export function formatIssue(issue) {
 
 export function formatListIssues(listIssues) {
   const boardItems = {};
-  let listItemsCount;
 
   const listData = listIssues.nodes.reduce((map, list) => {
-    listItemsCount = list.issuesCount;
-    let sortedIssues = list.issues.edges.map((issueNode) => ({
-      ...issueNode.node,
-    }));
-    sortedIssues = sortBy(sortedIssues, 'relativePosition');
+    let sortedIssues = list.issues.nodes;
+    if (list.listType !== ListType.closed) {
+      sortedIssues = sortBy(sortedIssues, 'relativePosition');
+    }
 
     return {
       ...map,
       [list.id]: sortedIssues.map((i) => {
-        const id = getIdFromGraphQLId(i.id);
+        const { id } = i;
 
         const listIssue = {
           ...i,
-          id,
-          fullId: i.id,
           labels: i.labels?.nodes || [],
           assignees: i.assignees?.nodes || [],
         };
@@ -66,7 +85,7 @@ export function formatListIssues(listIssues) {
     };
   }, {});
 
-  return { listData, boardItems, listItemsCount };
+  return { listData, boardItems };
 }
 
 export function formatListsPageInfo(lists) {
@@ -80,22 +99,28 @@ export function formatListsPageInfo(lists) {
 }
 
 export function fullBoardId(boardId) {
-  return `gid://gitlab/Board/${boardId}`;
+  if (!boardId) {
+    return null;
+  }
+  return convertToGraphQLId(TYPENAME_BOARD, boardId);
 }
 
 export function fullIterationId(id) {
-  return `gid://gitlab/Iteration/${id}`;
+  return convertToGraphQLId(TYPENAME_ITERATION, id);
 }
 
 export function fullUserId(id) {
-  return `gid://gitlab/User/${id}`;
+  return convertToGraphQLId(TYPENAME_USER, id);
 }
 
 export function fullMilestoneId(id) {
-  return `gid://gitlab/Milestone/${id}`;
+  return convertToGraphQLId(TYPENAME_MILESTONE, id);
 }
 
 export function fullLabelId(label) {
+  if (isGid(label.id)) {
+    return label.id;
+  }
   if (label.project_id && label.project_id !== null) {
     return `gid://gitlab/ProjectLabel/${label.id}`;
   }
@@ -104,13 +129,17 @@ export function fullLabelId(label) {
 
 export function formatIssueInput(issueInput, boardConfig) {
   const { labelIds = [], assigneeIds = [] } = issueInput;
-  const { labels, assigneeId, milestoneId } = boardConfig;
+  const { labels, assigneeId, milestoneId, weight } = boardConfig;
 
   return {
     ...issueInput,
-    milestoneId: milestoneId ? fullMilestoneId(milestoneId) : null,
+    milestoneId:
+      milestoneId && milestoneId !== MilestoneIDs.ANY
+        ? fullMilestoneId(milestoneId)
+        : issueInput?.milestoneId,
     labelIds: [...labelIds, ...(labels?.map((l) => fullLabelId(l)) || [])],
     assigneeIds: [...assigneeIds, ...(assigneeId ? [fullUserId(assigneeId)] : [])],
+    weight: weight > -1 ? weight : undefined,
   };
 }
 
@@ -146,7 +175,8 @@ export function getMoveData(state, params) {
 }
 
 export function moveItemListHelper(item, fromList, toList) {
-  const updatedItem = item;
+  const updatedItem = cloneDeep(item);
+
   if (
     toList.listType === ListType.label &&
     !updatedItem.labels.find((label) => label.id === toList.label.id)
@@ -172,6 +202,40 @@ export function moveItemListHelper(item, fromList, toList) {
   return updatedItem;
 }
 
+export function moveItemVariables({
+  iid,
+  itemId,
+  epicId = null,
+  fromListId,
+  toListId,
+  moveBeforeId,
+  moveAfterId,
+  isIssue,
+  boardId,
+  itemToMove,
+}) {
+  if (isIssue) {
+    return {
+      iid,
+      boardId,
+      projectPath: itemToMove.referencePath.split(/[#]/)[0],
+      moveBeforeId: moveBeforeId ? getIdFromGraphQLId(moveBeforeId) : undefined,
+      moveAfterId: moveAfterId ? getIdFromGraphQLId(moveAfterId) : undefined,
+      fromListId: getIdFromGraphQLId(fromListId),
+      toListId: getIdFromGraphQLId(toListId),
+    };
+  }
+  return {
+    itemId,
+    epicId,
+    boardId,
+    moveBeforeId,
+    moveAfterId,
+    fromListId,
+    toListId,
+  };
+}
+
 export function isListDraggable(list) {
   return list.listType !== ListType.backlog && list.listType !== ListType.closed;
 }
@@ -179,6 +243,7 @@ export function isListDraggable(list) {
 export const FiltersInfo = {
   assigneeUsername: {
     negatedSupport: true,
+    remap: (k, v) => (v === AssigneeFilterType.any ? 'assigneeWildcardId' : k),
   },
   assigneeId: {
     // assigneeId should be renamed to assigneeWildcardId.
@@ -197,12 +262,24 @@ export const FiltersInfo = {
   },
   milestoneTitle: {
     negatedSupport: true,
+    remap: (k, v) => (Object.values(MilestoneFilterType).includes(v) ? 'milestoneWildcardId' : k),
+  },
+  milestoneWildcardId: {
+    negatedSupport: true,
+    transform: (val) => val.toUpperCase(),
   },
   myReactionEmoji: {
     negatedSupport: true,
   },
   releaseTag: {
     negatedSupport: true,
+  },
+  types: {
+    negatedSupport: true,
+  },
+  confidential: {
+    negatedSupport: false,
+    transform: (val) => val === 'yes',
   },
   search: {
     negatedSupport: false,
@@ -280,6 +357,17 @@ export const filterVariables = ({ filters, issuableType, filterInfo, filterField
 // EE-specific feature. Find the implementation in the `ee/`-folder
 export function transformBoardConfig() {
   return '';
+}
+
+export function getBoardQuery(boardType) {
+  return boardQuery[boardType].query;
+}
+
+export function getListByTypeId(lists, type, id) {
+  // type can be assignee/label/milestone/iteration
+  if (type && id) return find(lists, (l) => l.listType === ListType[type] && l[type]?.id === id);
+
+  return null;
 }
 
 export default {

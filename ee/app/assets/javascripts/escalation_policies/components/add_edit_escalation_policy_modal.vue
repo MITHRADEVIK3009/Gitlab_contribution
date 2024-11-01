@@ -9,7 +9,7 @@ import {
 import createEscalationPolicyMutation from '../graphql/mutations/create_escalation_policy.mutation.graphql';
 import updateEscalationPolicyMutation from '../graphql/mutations/update_escalation_policy.mutation.graphql';
 import getEscalationPoliciesQuery from '../graphql/queries/get_escalation_policies.query.graphql';
-import { isNameFieldValid, getRulesValidationState, serializeRule } from '../utils';
+import { isNameFieldValid, getRulesValidationState, serializeRule, getRules } from '../utils';
 import AddEditEscalationPolicyForm from './add_edit_escalation_policy_form.vue';
 
 export const i18n = {
@@ -49,7 +49,7 @@ export default {
       form: this.getInitialState(),
       initialState: this.getInitialState(),
       validationState: {
-        name: null,
+        name: this.isEditMode,
         rules: [],
       },
       error: null,
@@ -66,11 +66,11 @@ export default {
       return {
         primary: {
           text: this.primaryBtnText,
-          attributes: [
-            { variant: 'info' },
-            { loading: this.loading },
-            { disabled: !this.isFormValid || !this.isFormDirty },
-          ],
+          attributes: {
+            variant: 'confirm',
+            loading: this.loading,
+            disabled: !this.isFormValid || !this.isFormDirty,
+          },
         },
         cancel: {
           text: i18n.cancel,
@@ -82,7 +82,8 @@ export default {
         this.validationState.name &&
         (this.isEditMode ? true : this.validationState.rules.length) &&
         this.validationState.rules.every(
-          ({ isTimeValid, isScheduleValid }) => isTimeValid && isScheduleValid,
+          ({ isTimeValid, isScheduleValid, isUserValid }) =>
+            isTimeValid && isScheduleValid && isUserValid,
         )
       );
     },
@@ -90,12 +91,12 @@ export default {
       return (
         this.form.name !== this.initialState.name ||
         this.form.description !== this.initialState.description ||
-        !isEqual(this.getRules(this.form.rules), this.getRules(this.initialState.rules))
+        !isEqual(getRules(this.form.rules), getRules(this.initialState.rules))
       );
     },
     requestParams() {
       const id = this.isEditMode ? { id: this.escalationPolicy.id } : {};
-      return { ...this.form, ...id, rules: this.getRules(this.form.rules).map(serializeRule) };
+      return { ...this.form, ...id, rules: getRules(this.form.rules).map(serializeRule) };
     },
   },
   methods: {
@@ -140,7 +141,7 @@ export default {
               throw error;
             }
             this.$refs.addUpdateEscalationPolicyModal.hide();
-            this.$emit('policyCreated');
+            this.$emit('policy-created');
             this.resetForm();
           },
         )
@@ -188,15 +189,6 @@ export default {
           this.loading = false;
         });
     },
-    getRules(rules) {
-      return rules.map(
-        ({ status, elapsedTimeMinutes, oncallScheduleIid, oncallSchedule: { iid } = {} }) => ({
-          status,
-          elapsedTimeMinutes,
-          oncallScheduleIid: oncallScheduleIid || iid,
-        }),
-      );
-    },
     validateForm(field) {
       if (field === 'name') {
         this.validationState.name = isNameFieldValid(this.form.name);
@@ -209,23 +201,11 @@ export default {
       this.error = null;
     },
     resetForm() {
-      if (this.isEditMode) {
-        const { name, description, rules } = this.escalationPolicy;
-        this.form = {
-          name,
-          description,
-          rules,
-        };
-      } else {
-        this.form = {
-          name: '',
-          description: '',
-          rules: [],
-        };
-      }
+      this.form = this.getInitialState();
+      this.initialState = this.getInitialState();
 
       this.validationState = {
-        name: null,
+        name: this.isEditMode,
         rules: [],
       };
       this.hideErrorAlert();
@@ -242,12 +222,11 @@ export default {
     :title="title"
     :action-primary="actionsProps.primary"
     :action-cancel="actionsProps.cancel"
-    scrollable
     @primary.prevent="isEditMode ? updateEscalationPolicy() : createEscalationPolicy()"
     @canceled="resetForm"
     @close="resetForm"
   >
-    <gl-alert v-if="error" variant="danger" class="gl-mt-n3 gl-mb-3" @dismiss="hideErrorAlert">
+    <gl-alert v-if="error" variant="danger" class="-gl-mt-3 gl-mb-3" @dismiss="hideErrorAlert">
       {{ error }}
     </gl-alert>
     <add-edit-escalation-policy-form

@@ -1,15 +1,16 @@
 ---
-data_category: Operational
+data_category: operational
 key_path: redis_hll_counters.terraform.p_terraform_state_api_unique_users_monthly
 description: Monthly active users of GitLab Managed Terraform states
-product_section: ops
-product_stage: configure
-product_group: group::configure
-product_category: infrastructure_as_code
+product_group: environments
 value_type: number
-status: data_available
+status: active
 time_frame: 28d
 data_source: redis_hll
+instrumentation_class: RedisHLLMetric
+options:
+  events:
+  - p_terraform_state_api_unique_users
 distribution:
 - ce
 - ee
@@ -17,3 +18,11 @@ tier:
 - free
 - premium
 - ultimate
+tiers:
+- free
+- premium
+- ultimate
+performance_indicator_type:
+- customer_health_score
+milestone: "<13.9"
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/54332

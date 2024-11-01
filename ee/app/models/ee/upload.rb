@@ -10,14 +10,48 @@ module EE
 
     prepended do
       include ::Gitlab::SQL::Pattern
+      include ::Geo::ReplicableModel
+      include ::Geo::VerifiableModel
 
-      after_destroy :log_geo_deleted_event
+      delegate(*::Geo::VerificationState::VERIFICATION_METHODS, to: :upload_state)
+
+      with_replicator ::Geo::UploadReplicator
 
       scope :for_model, ->(model) { where(model_id: model.id, model_type: model.class.name) }
-      scope :syncable, -> { with_files_stored_locally }
+      scope :with_verification_state, ->(state) { joins(:upload_state).where(upload_states: { verification_state: verification_state_value(state) }) }
+      scope :checksummed, -> { joins(:upload_state).where.not(upload_states: { verification_checksum: nil }) }
+      scope :not_checksummed, -> { joins(:upload_state).where(upload_states: { verification_checksum: nil }) }
+      scope :by_checksum, ->(value) { where(checksum: value) }
+
+      scope :available_verifiables, -> { joins(:upload_state) }
+
+      has_one :upload_state,
+        autosave: false,
+        inverse_of: :upload,
+        class_name: '::Geo::UploadState'
+
+      after_save :save_verification_details
+
+      around_save :ignore_save_verification_details_in_transaction, prepend: true
+
+      def ignore_save_verification_details_in_transaction(&blk)
+        ::Gitlab::Database::QueryAnalyzers::PreventCrossDatabaseModification.temporary_ignore_tables_in_transaction(
+          %w[upload_states], url: "https://gitlab.com/gitlab-org/gitlab/-/issues/398199", &blk)
+      end
+
+      def verification_state_object
+        upload_state
+      end
     end
 
     class_methods do
+      extend ::Gitlab::Utils::Override
+
+      override :verification_state_table_class
+      def verification_state_table_class
+        ::Geo::UploadState
+      end
+
       # @param primary_key_in [Range, Upload] arg to pass to primary_key_in scope
       # @return [ActiveRecord::Relation<Upload>] everything that should be synced to this node, restricted by primary key
       def replicables_for_current_secondary(primary_key_in)
@@ -28,14 +62,15 @@ module EE
           .merge(object_storage_scope(node))
       end
 
-      # Searches for a list of uploads based on the query given in `query`.
+      # Search for a list of uploads based on the query given in `query`.
       #
-      # On PostgreSQL this method uses "ILIKE" to perform a case-insensitive
-      # search.
+      # @param [String] query term that will search over upload :checksum attribute
       #
-      # query - The search query as a String.
+      # @return [ActiveRecord::Relation<Upload>] a collection of uploads
       def search(query)
-        fuzzy_search(query, [:path])
+        return all if query.empty?
+
+        by_checksum(query)
       end
 
       private
@@ -73,7 +108,12 @@ module EE
     end
 
     def log_geo_deleted_event
-      ::Geo::UploadDeletedEventStore.new(self).create!
+      # Keep empty for now. Should be addressed in future
+      # by https://gitlab.com/gitlab-org/gitlab/issues/33817
+    end
+
+    def upload_state
+      super || build_upload_state
     end
   end
 end

@@ -8,12 +8,14 @@ import {
   GlIcon,
   GlTooltipDirective,
 } from '@gitlab/ui';
-import createFlash from '~/flash';
+import { TYPE_ISSUE } from '~/issues/constants';
+import { createAlert } from '~/alert';
 import { __, sprintf } from '~/locale';
 import SidebarEditableItem from '~/sidebar/components/sidebar_editable_item.vue';
 import { Tracking } from '~/sidebar/constants';
 import autofocusonshow from '~/vue_shared/directives/autofocusonshow';
-import { weightQueries, MAX_DISPLAY_WEIGHT } from '../../constants';
+import { MAX_DISPLAY_WEIGHT } from '../../constants';
+import { weightQueries } from '../../queries/constants';
 
 export default {
   tracking: {
@@ -51,12 +53,15 @@ export default {
   },
   data() {
     return {
-      weight: null,
+      issuable: {},
       loading: false,
+      oldIid: null,
+      localWeight: '',
+      previousWeight: null,
     };
   },
   apollo: {
-    weight: {
+    issuable: {
       query() {
         return weightQueries[this.issuableType].query;
       },
@@ -66,27 +71,46 @@ export default {
           iid: String(this.iid),
         };
       },
-      update(data) {
-        return data.workspace?.issuable?.weight;
+      skip() {
+        return !this.iid;
       },
-      result({ data }) {
-        this.$emit('weightUpdated', data.workspace?.issuable?.weight);
+      update(data) {
+        return data.workspace?.issuable || {};
       },
       error() {
-        createFlash({
+        createAlert({
           message: sprintf(__('Something went wrong while setting %{issuableType} weight.'), {
             issuableType: this.issuableType,
           }),
         });
       },
+      result({ data }) {
+        this.localWeight = data?.workspace.issuable.weight ?? '';
+      },
+      subscribeToMore: {
+        document() {
+          return weightQueries[this.issuableType].subscription;
+        },
+        variables() {
+          return {
+            issuableId: this.issuableId,
+          };
+        },
+        skip() {
+          return this.skipIssueWeightSubscription;
+        },
+      },
     },
   },
   computed: {
+    weight() {
+      return this.issuable.weight ?? null;
+    },
     isLoading() {
-      return this.$apollo.queries?.weight?.loading || this.loading;
+      return this.$apollo.queries?.issuable?.loading || this.loading;
     },
     hasWeight() {
-      return this.weight != null;
+      return this.weight !== null;
     },
     weightLabel() {
       return this.hasWeight ? this.weight : this.$options.i18n.noWeightLabel;
@@ -105,11 +129,24 @@ export default {
         ? this.weight.toString().substr(0, 5)
         : this.$options.i18n.noWeightLabel;
     },
+    issuableId() {
+      return this.issuable.id;
+    },
+    skipIssueWeightSubscription() {
+      return this.issuableType !== TYPE_ISSUE || !this.issuableId || this.isLoading;
+    },
+  },
+  watch: {
+    iid(_, oldVal) {
+      this.oldIid = oldVal;
+    },
   },
   methods: {
     setWeight(remove) {
-      const shouldRemoveWeight = remove || this.weight === '';
-      const weight = shouldRemoveWeight ? null : this.weight;
+      const shouldRemoveWeight = remove || this.localWeight === '';
+      const weight = shouldRemoveWeight ? null : this.localWeight;
+      const currentIid = shouldRemoveWeight ? this.iid : this.oldIid || this.iid;
+      const previousWeight = this.hasWeight ? this.weight : 0;
       this.loading = true;
       this.$apollo
         .mutate({
@@ -117,26 +154,27 @@ export default {
           variables: {
             input: {
               projectPath: this.fullPath,
-              iid: this.iid,
+              iid: currentIid,
               weight,
             },
           },
         })
-        .then(
-          ({
-            data: {
-              issuableSetWeight: { errors },
-            },
-          }) => {
-            if (errors.length) {
-              createFlash({
-                message: errors[0],
-              });
-            }
-          },
-        )
+        .then(({ data: { issuableSetWeight } }) => {
+          if (issuableSetWeight.errors?.length) {
+            createAlert({
+              message: issuableSetWeight.errors[0],
+            });
+          } else {
+            this.$emit('weightUpdated', {
+              weight: shouldRemoveWeight
+                ? null
+                : (issuableSetWeight?.issuable?.weight || 0) - previousWeight,
+              id: issuableSetWeight?.issuable?.id,
+            });
+          }
+        })
         .catch(() => {
-          createFlash({
+          createAlert({
             message: sprintf(__('Something went wrong while setting %{issuableType} weight.'), {
               issuableType: this.issuableType,
             }),
@@ -173,22 +211,22 @@ export default {
     :loading="isLoading"
     class="block weight"
     data-testid="sidebar-weight"
+    @open="oldIid = null"
     @close="setWeight()"
   >
     <template #collapsed>
-      <div class="gl-display-flex gl-align-items-center hide-collapsed">
+      <div class="hide-collapsed gl-flex gl-items-center">
         <span
-          :class="hasWeight ? 'gl-text-gray-900 gl-font-weight-bold' : 'gl-text-gray-500'"
+          :class="hasWeight ? 'gl-font-bold gl-text-gray-900' : 'gl-text-gray-500'"
           data-testid="sidebar-weight-value"
-          data-qa-selector="weight_label_value"
         >
           {{ weightLabel }}
         </span>
-        <div v-if="hasWeight && canUpdate" class="gl-display-flex">
+        <div v-if="hasWeight && canUpdate" class="gl-flex">
           <span class="gl-mx-2">-</span>
           <gl-button
             variant="link"
-            class="gl-text-gray-500!"
+            class="!gl-text-gray-500"
             :disabled="loading"
             @click="setWeight(true)"
           >
@@ -204,7 +242,10 @@ export default {
       >
         <gl-icon :size="16" name="weight" />
         <gl-loading-icon v-if="isLoading" class="js-weight-collapsed-loading-icon" />
-        <span v-else class="js-weight-collapsed-weight-label">
+        <span
+          v-else
+          class="js-weight-collapsed-weight-label collapse-truncated-title gl-px-3 gl-pt-2 gl-text-sm"
+        >
           {{ collapsedWeightLabel }}
           <template v-if="weight > $options.maxDisplayWeight">&hellip;</template>
         </span>
@@ -215,7 +256,7 @@ export default {
         <gl-form-group :label="__('Weight')" label-for="weight-input" label-sr-only>
           <gl-form-input
             id="weight-input"
-            v-model.number="weight"
+            v-model.number="localWeight"
             v-autofocusonshow
             type="number"
             min="0"

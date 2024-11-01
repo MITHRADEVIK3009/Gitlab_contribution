@@ -14,11 +14,18 @@ module Epics
       error_message = validate_objects
       return error(error_message) if error_message.present?
 
-      error_message = set_new_parent
-      return error(error_message) if error_message.present?
+      service_response = set_new_parent
+      return error(service_response[:message]) if service_response&.fetch(:status) == :error
 
       move!
       success
+    rescue Epics::SyncAsWorkItem::SyncAsWorkItemError => error
+      Gitlab::ErrorTracking.track_exception(
+        error, moving_object_id: moving_object.id, moving_object_class: moving_object.class.name
+      )
+      Gitlab::EpicWorkItemSync::Logger.error(error: error)
+
+      error("Couldn't perform re-order due to an internal error.", 422)
     end
 
     private
@@ -26,10 +33,13 @@ module Epics
     def set_new_parent
       return unless new_parent && new_parent_different?
 
-      service = create_issuable_links(new_parent)
-      return unless service[:status] == :error
+      service_response = create_issuable_links(new_parent)
+      return service_response if service_response[:status] == :error
 
-      service[:message]
+      # The `moving_object` references might have changed.
+      @moving_object = service_response[:created_references].first
+
+      service_response
     end
 
     def new_parent_different?
@@ -37,9 +47,10 @@ module Epics
     end
 
     def create_issuable_links(parent)
-      service, issuable = if moving_object.is_a?(Epic)
-                            [EpicLinks::CreateService, moving_object]
-                          elsif moving_object.is_a?(EpicIssue)
+      service, issuable = case moving_object
+                          when Epic
+                            [Epics::EpicLinks::CreateService, moving_object]
+                          when EpicIssue
                             [EpicIssues::CreateService, moving_object.issue]
                           end
 
@@ -55,7 +66,10 @@ module Epics
         moving_object.move_to_start
       end
 
-      moving_object.save!(touch: false)
+      ApplicationRecord.transaction do
+        moving_object.save!(touch: false)
+        sync_move_to_work_item!
+      end
     end
 
     def before_object
@@ -92,7 +106,7 @@ module Epics
     end
 
     def valid_relative_position?
-      %w(before after).include?(params[:relative_position])
+      %w[before after].include?(params[:relative_position])
     end
 
     def different_epic_parent?
@@ -108,33 +122,55 @@ module Epics
     end
 
     def authorized?
-      return false unless can?(current_user, :admin_epic, base_epic.group)
+      return false unless can_reorder_object?(moving_object)
 
       if adjacent_reference
-        return false unless can?(current_user, :admin_epic, adjacent_reference_group)
+        return false unless can_reorder_adjacent_reference?
       end
 
       if new_parent
-        return false unless can?(current_user, :admin_epic, new_parent.group)
-        return false unless moving_object.parent && can?(current_user, :admin_epic, moving_object.parent.group)
-
-        if moving_object.is_a?(Epic)
-          return false unless can?(current_user, :admin_epic_link, moving_object.parent.group)
-        end
+        return false unless can_move_under_new_parent?
       end
 
       true
     end
 
-    def adjacent_reference_group
-      case adjacent_reference
-      when EpicIssue
-        adjacent_reference&.epic&.group
+    def can_reorder_object?(moving_object)
+      return false unless can_admin_epic_relation?(base_epic)
+
+      case moving_object
       when Epic
-        adjacent_reference&.group
-      else
-        nil
+        can_admin_epic_relation?(moving_object, tree_object: true)
+      when EpicIssue
+        can_admin_epic_issue?(moving_object)
       end
+    end
+
+    def can_reorder_adjacent_reference?
+      case adjacent_reference
+      when Epic
+        can_admin_epic_relation?(adjacent_reference)
+      when EpicIssue
+        can_admin_epic_issue?(adjacent_reference)
+      end
+    end
+
+    def can_move_under_new_parent?
+      return false unless can_admin_epic_relation?(new_parent, tree_object: true)
+      return false unless moving_object.parent && can_admin_epic_relation?(moving_object.parent)
+
+      true
+    end
+
+    def can_admin_epic_issue?(epic_issue)
+      can?(current_user, :admin_issue_relation, epic_issue.issue) &&
+        can_admin_epic_relation?(epic_issue.epic)
+    end
+
+    def can_admin_epic_relation?(epic, tree_object: false)
+      ability = tree_object ? :admin_epic_tree_relation : :admin_epic_relation
+
+      can?(current_user, ability, epic)
     end
 
     def base_epic
@@ -155,6 +191,44 @@ module Epics
 
     def find_object(id)
       GitlabSchema.find_by_gid(id)
+    end
+
+    def sync_move_to_work_item!
+      return if new_parent_has_no_adjacent_item? || not_all_items_have_a_work_item?
+
+      result = WorkItems::ParentLinks::ReorderService.new(work_item_parent, current_user,
+        work_item_reorder_params).execute
+
+      raise SyncAsWorkItem::SyncAsWorkItemError, result[:message] if result[:status] == :error
+    end
+
+    # No need to sync the relative_position if we move the work item to a new parent without an adjacent reference.
+    def new_parent_has_no_adjacent_item?
+      new_parent.present? && adjacent_reference.nil?
+    end
+
+    # We can't sync the moving object when its parent or adjacent has no synced work item because we can't determine the
+    # correct relative position.
+    def not_all_items_have_a_work_item?
+      adjacent_reference&.work_item.nil? || moving_object.work_item.nil? || work_item_parent.nil?
+    end
+
+    def work_item_parent
+      @work_item_parent ||= new_parent ? new_parent.work_item : moving_object.work_item&.work_item_parent
+    end
+
+    def work_item_reorder_params
+      # We changed the API for WorkItems::ParentLinks:
+      # 1. The `relative_position` is uppercase
+      # 2. The logic of the `relative_position`` is about the work item, instead of the adjacent objet.
+      #    e.g. if relative_position is `AFTER` then the work item will be after the given adjacent object. Compared to
+      #    the Epics::TreeReorderService where the adjacent object will be placed after the work item.
+      {
+        adjacent_work_item: adjacent_reference.work_item,
+        target_issuable: moving_object.work_item,
+        synced_work_item: true,
+        relative_position: params[:relative_position] == 'after' ? 'BEFORE' : 'AFTER'
+      }
     end
   end
 end

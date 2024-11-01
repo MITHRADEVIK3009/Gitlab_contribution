@@ -1,14 +1,16 @@
 import { GlButton } from '@gitlab/ui';
-import { shallowMount, createLocalVue } from '@vue/test-utils';
+import Vue, { nextTick } from 'vue';
 import Draggable from 'vuedraggable';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
-
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
+import { ESC_KEY_CODE } from '~/lib/utils/keycodes';
+import { DRAG_DELAY } from '~/sortable/constants';
 import TreeRoot from 'ee/related_items_tree/components/tree_root.vue';
-
-import { treeItemChevronBtnClassName } from 'ee/related_items_tree/constants';
+import { treeItemChevronBtnKey } from 'ee/related_items_tree/constants';
 import createDefaultStore from 'ee/related_items_tree/store';
 import * as epicUtils from 'ee/related_items_tree/utils/epic_utils';
-
+import { gqClient } from 'ee/related_items_tree/utils/epic_utils';
 import {
   mockQueryResponse,
   mockInitialConfig,
@@ -19,57 +21,60 @@ import {
 
 const { epic } = mockQueryResponse.data.group;
 
-const localVue = createLocalVue();
-localVue.use(Vuex);
-
-const createComponent = ({
-  parentItem = mockParentItem,
-  epicPageInfo = epic.children.pageInfo,
-  issuesPageInfo = epic.issues.pageInfo,
-} = {}) => {
-  const store = createDefaultStore();
-  const children = epicUtils.processQueryResponse(mockQueryResponse.data.group);
-
-  store.dispatch('setInitialParentItem', mockParentItem);
-  store.dispatch('setInitialConfig', mockInitialConfig);
-  store.dispatch('setItemChildrenFlags', {
-    isSubItem: false,
-    children,
-  });
-
-  store.dispatch('setEpicPageInfo', {
-    parentItem,
-    pageInfo: epicPageInfo,
-  });
-
-  store.dispatch('setIssuePageInfo', {
-    parentItem,
-    pageInfo: issuesPageInfo,
-  });
-
-  return shallowMount(TreeRoot, {
-    localVue,
-    store,
-    stubs: {
-      'tree-item': true,
-    },
-    propsData: {
-      parentItem,
-      children,
-    },
-  });
+const mockElement = {
+  addEventListener: jest.fn(),
+  removeEventListener: jest.fn(),
 };
 
-describe('RelatedItemsTree', () => {
-  describe('TreeRoot', () => {
-    let wrapper;
+Vue.use(Vuex);
 
-    beforeEach(() => {
-      wrapper = createComponent();
+describe('RelatedItemsTree', () => {
+  let wrapper;
+  let store;
+
+  const createComponent = ({
+    parentItem = mockParentItem,
+    epicPageInfo = epic.children.pageInfo,
+    issuesPageInfo = epic.issues.pageInfo,
+  } = {}) => {
+    store = createDefaultStore();
+    const children = epicUtils.processQueryResponse(mockQueryResponse.data.group);
+
+    store.dispatch('setInitialParentItem', mockParentItem);
+    store.dispatch('setInitialConfig', mockInitialConfig);
+    store.dispatch('setItemChildrenFlags', {
+      isSubItem: false,
+      children,
     });
 
-    afterEach(() => {
-      wrapper.destroy();
+    store.dispatch('setEpicPageInfo', {
+      parentItem,
+      pageInfo: epicPageInfo,
+    });
+
+    store.dispatch('setIssuePageInfo', {
+      parentItem,
+      pageInfo: issuesPageInfo,
+    });
+
+    wrapper = shallowMountExtended(TreeRoot, {
+      store,
+      stubs: {
+        'tree-item': true,
+      },
+      propsData: {
+        parentItem,
+        children,
+      },
+    });
+  };
+
+  const findTreeRoot = () => wrapper.findByTestId('tree-root');
+  const findMoreChildren = () => findTreeRoot().find('li');
+
+  describe('TreeRoot', () => {
+    beforeEach(() => {
+      createComponent();
     });
 
     describe('mixins', () => {
@@ -91,46 +96,48 @@ describe('RelatedItemsTree', () => {
         describe('computed', () => {
           describe('treeRootWrapper', () => {
             it('should return Draggable reference when userSignedIn prop is true', () => {
-              expect(wrapper.vm.treeRootWrapper).toBe(Draggable);
+              expect(findTreeRoot().element.tagName).toBe('DRAGGABLE-STUB');
             });
 
-            it('should return string "ul" when userSignedIn prop is false', () => {
-              wrapper.vm.$store.dispatch('setInitialConfig', {
+            it('should return string "ul" when userSignedIn prop is false', async () => {
+              await store.dispatch('setInitialConfig', {
                 ...mockInitialConfig,
                 userSignedIn: false,
               });
 
-              expect(wrapper.vm.treeRootWrapper).toBe('ul');
+              expect(findTreeRoot().element.tagName).toBe('UL');
             });
           });
 
           describe('treeRootOptions', () => {
-            it('should return object containing Vue.Draggable config extended from `defaultSortableConfig` when userSignedIn prop is true', () => {
-              expect(wrapper.vm.treeRootOptions).toEqual(
+            it('should return object containing Vue.Draggable config extended from `defaultSortableOptions` when userSignedIn prop is true', () => {
+              expect(findTreeRoot().attributes()).toEqual(
                 expect.objectContaining({
-                  animation: 200,
-                  forceFallback: true,
-                  fallbackClass: 'is-dragging',
-                  fallbackOnBody: false,
-                  ghostClass: 'is-ghost',
-                  group: 'sortable-container',
+                  animation: '200',
+                  delay: '100',
+                  forcefallback: 'true',
+                  fallbackclass: 'is-dragging',
+                  ghostclass: 'is-ghost',
+                  group: 'crud-body',
                   tag: 'ul',
-                  'ghost-class': 'tree-item-drag-active',
                   'data-parent-reference': mockParentItem.reference,
                   'data-parent-id': mockParentItem.id,
-                  value: wrapper.vm.children,
-                  filter: `.${treeItemChevronBtnClassName}`,
+                  filter: `[data-button-type=${treeItemChevronBtnKey}]`,
                 }),
               );
             });
 
-            it('should return an empty object when userSignedIn prop is false', () => {
-              wrapper.vm.$store.dispatch('setInitialConfig', {
+            it('should return an empty object when userSignedIn prop is false', async () => {
+              await store.dispatch('setInitialConfig', {
                 ...mockInitialConfig,
                 userSignedIn: false,
               });
 
-              expect(wrapper.vm.treeRootOptions).toEqual(expect.objectContaining({}));
+              expect(Object.keys(findTreeRoot().attributes())).toEqual([
+                'move',
+                'data-testid',
+                'class',
+              ]);
             });
           });
         });
@@ -251,54 +258,95 @@ describe('RelatedItemsTree', () => {
             it('adds a class `is-dragging` to document body', () => {
               expect(document.body.classList.contains('is-dragging')).toBe(false);
 
-              wrapper.vm.handleDragOnStart();
+              wrapper.vm.handleDragOnStart({
+                to: wrapper.element,
+              });
 
               expect(document.body.classList.contains('is-dragging')).toBe(true);
+            });
+
+            it('adds and removes a click event handler to ignore clicks while dragging', () => {
+              wrapper.vm.handleDragOnStart({
+                to: mockElement,
+              });
+              jest.runAllTimers();
+
+              expect(mockElement.addEventListener).toHaveBeenCalled();
+              expect(mockElement.removeEventListener).toHaveBeenCalled();
+            });
+
+            it('attaches `keyup` event listener on document', async () => {
+              jest.spyOn(document, 'addEventListener');
+              wrapper.findComponent(Draggable).vm.$emit('start', {
+                to: wrapper.element,
+              });
+              await nextTick();
+
+              expect(document.addEventListener).toHaveBeenCalledWith('keyup', expect.any(Function));
+            });
+
+            it('sets delay and delayOnTouchOnly attributes on list', () => {
+              const listEl = wrapper.findComponent(Draggable);
+
+              expect(listEl.vm.$attrs.delay).toBe(DRAG_DELAY);
+              expect(listEl.vm.$attrs.delayOnTouchOnly).toBe(true);
             });
           });
 
           describe('handleDragOnEnd', () => {
-            it('removes class `is-dragging` from document body', () => {
-              jest.spyOn(wrapper.vm, 'reorderItem').mockImplementation(() => {});
+            it('removes class `is-dragging` from document body', async () => {
               document.body.classList.add('is-dragging');
 
-              wrapper.vm.handleDragOnEnd({
-                oldIndex: 1,
-                newIndex: 0,
-              });
+              wrapper.findComponent(Draggable).vm.$emit('end', {});
+              await nextTick();
 
               expect(document.body.classList.contains('is-dragging')).toBe(false);
             });
 
-            describe('origin parent is destination parent', () => {
-              it('does not call `reorderItem` action when newIndex is same as oldIndex', () => {
-                jest.spyOn(wrapper.vm, 'reorderItem').mockImplementation(() => {});
+            it('detaches `keyup` event listener on document', async () => {
+              jest.spyOn(document, 'removeEventListener');
 
-                wrapper.vm.handleDragOnEnd({
+              wrapper.findComponent(Draggable).vm.$emit('end', { oldIndex: 0, newIndex: 0 });
+              await nextTick();
+
+              expect(document.removeEventListener).toHaveBeenCalledWith(
+                'keyup',
+                expect.any(Function),
+              );
+            });
+
+            describe('origin parent is destination parent', () => {
+              it('does not call `reorderItem` action when newIndex is same as oldIndex', async () => {
+                jest.spyOn(store, 'dispatch').mockImplementation(() => {});
+
+                wrapper.findComponent(Draggable).vm.$emit('end', {
                   oldIndex: 0,
                   newIndex: 0,
                   from: wrapper.element,
                   to: wrapper.element,
                 });
+                await nextTick();
 
-                expect(wrapper.vm.reorderItem).not.toHaveBeenCalled();
+                expect(store.dispatch).not.toHaveBeenCalled();
               });
 
-              it('calls `reorderItem` action when newIndex is different from oldIndex', () => {
-                jest.spyOn(wrapper.vm, 'reorderItem').mockImplementation(() => {});
+              it('calls `reorderItem` action when newIndex is different from oldIndex', async () => {
+                jest.spyOn(store, 'dispatch').mockImplementation(() => {});
 
-                wrapper.vm.handleDragOnEnd({
+                wrapper.findComponent(Draggable).vm.$emit('end', {
                   oldIndex: 1,
                   newIndex: 0,
                   from: wrapper.element,
                   to: wrapper.element,
                 });
+                await nextTick();
 
-                expect(wrapper.vm.reorderItem).toHaveBeenCalledWith(
+                expect(store.dispatch).toHaveBeenCalledWith(
+                  'reorderItem',
                   expect.objectContaining({
                     treeReorderMutation: expect.any(Object),
-                    parentItem: wrapper.vm.parentItem,
-                    targetItem: wrapper.vm.children[1],
+                    parentItem: mockParentItem,
+                    targetItem: epicUtils.processQueryResponse(mockQueryResponse.data.group)[1],
                     oldIndex: 1,
                     newIndex: 0,
                   }),
@@ -307,17 +355,19 @@ describe('RelatedItemsTree', () => {
             });
 
             describe('origin parent is different than destination parent', () => {
-              it('calls `moveItem`', () => {
-                jest.spyOn(wrapper.vm, 'moveItem').mockImplementation(() => {});
+              it('calls `moveItem`', async () => {
+                jest.spyOn(store, 'dispatch').mockImplementation(() => {});
 
-                wrapper.vm.handleDragOnEnd({
+                wrapper.findComponent(Draggable).vm.$emit('end', {
                   oldIndex: 1,
                   newIndex: 0,
                   from: wrapper.element,
                   to: wrapper.find('li:first-child .sub-tree-root'),
                 });
+                await nextTick();
 
-                expect(wrapper.vm.moveItem).toHaveBeenCalledWith(
+                expect(store.dispatch).toHaveBeenCalledWith(
+                  'moveItem',
                   expect.objectContaining({
                     oldParentItem: wrapper.vm.parentItem,
                     newParentItem: wrapper.find('li:first-child .sub-tree-root').dataset,
@@ -329,53 +379,27 @@ describe('RelatedItemsTree', () => {
               });
             });
           });
-        });
-      });
-    });
 
-    describe('computed', () => {
-      describe('hasMoreChildren', () => {
-        it('returns `true` when either `hasMoreEpics` or `hasMoreIssues` is true', () => {
-          expect(wrapper.vm.hasMoreChildren).toBe(true);
-        });
+          describe('handleKeyUp', () => {
+            it('dispatches `mouseup` event when Escape key is pressed', () => {
+              jest.spyOn(store, 'dispatch').mockImplementation(() => {});
+              jest.spyOn(document, 'dispatchEvent');
 
-        it('returns `false` when both `hasMoreEpics` and `hasMoreIssues` is false', () => {
-          const wrapperNoMoreChild = createComponent({
-            epicPageInfo: {
-              hasNextPage: false,
-              endCursor: 'abc',
-            },
-            issuesPageInfo: {
-              hasNextPage: false,
-              endCursor: 'def',
-            },
+              document.dispatchEvent(
+                new Event('keyup', {
+                  keyCode: ESC_KEY_CODE,
+                }),
+              );
+
+              expect(document.dispatchEvent).toHaveBeenCalledWith(new Event('mouseup'));
+              expect(store.dispatch).not.toHaveBeenCalled();
+            });
           });
-
-          expect(wrapperNoMoreChild.vm.hasMoreChildren).toBe(false);
-
-          wrapperNoMoreChild.destroy();
         });
       });
     });
 
     describe('methods', () => {
-      describe('handleShowMoreClick', () => {
-        it('sets `fetchInProgress` to true and calls `fetchNextPageItems` action with parentItem as param', () => {
-          jest
-            .spyOn(wrapper.vm, 'fetchNextPageItems')
-            .mockImplementation(() => new Promise(() => {}));
-
-          wrapper.vm.handleShowMoreClick();
-
-          expect(wrapper.vm.fetchInProgress).toBe(true);
-          expect(wrapper.vm.fetchNextPageItems).toHaveBeenCalledWith(
-            expect.objectContaining({
-              parentItem: mockParentItem,
-            }),
-          );
-        });
-      });
-
       describe('onMove', () => {
         let mockEvt;
         let mockOriginalEvt;
@@ -401,16 +425,19 @@ describe('RelatedItemsTree', () => {
         });
 
         it('calls toggleItem action after a delay if move event finds epic with children and mouse cursor is over it', () => {
-          jest.spyOn(wrapper.vm, 'toggleItem').mockImplementation(() => {});
+          jest.spyOn(store, 'dispatch');
           wrapper.vm.onMove(mockEvt, mockOriginalEvt);
 
           jest.runAllTimers();
 
-          expect(wrapper.vm.toggleItem).toHaveBeenCalled();
+          expect(store.dispatch).toHaveBeenCalledWith('toggleItem', {
+            isDragging: true,
+            parentItem: mockParentItem,
+          });
         });
 
         it('does not call toggleItem action if move event does not find epic with children', () => {
-          jest.spyOn(wrapper.vm, 'toggleItem').mockImplementation(() => {});
+          jest.spyOn(store, 'dispatch').mockImplementation(() => {});
           mockEvt = {
             relatedContext: {
               element: mockIssue2,
@@ -421,44 +448,68 @@ describe('RelatedItemsTree', () => {
             clientY: 10,
           };
 
-          wrapper.vm.onMove(mockEvt, mockOriginalEvt);
+          wrapper.vm.$emit('start', mockOriginalEvt);
 
-          expect(wrapper.vm.toggleItem).not.toHaveBeenCalled();
+          expect(store.dispatch).not.toHaveBeenCalled();
         });
 
         it('does not call toggleItem action if move event no longer have cursor over an epic with children', () => {
-          jest.spyOn(wrapper.vm, 'toggleItem').mockImplementation(() => {});
-
-          wrapper.vm.onMove(mockEvt, mockOriginalEvt);
-
-          // Simulate cursor movement.
-          wrapper.setData({
-            currentClientX: 10,
-            currentClientY: 20,
-          });
+          jest.spyOn(store, 'dispatch').mockImplementation(() => {});
+          wrapper.vm.$emit('start', mockOriginalEvt);
 
           jest.runAllTimers();
 
-          expect(wrapper.vm.toggleItem).not.toHaveBeenCalled();
+          expect(store.dispatch).not.toHaveBeenCalled();
         });
       });
     });
 
     describe('template', () => {
+      describe('Children', () => {
+        it('displays children when either when either `hasMoreEpics` or `hasMoreIssues` are true', () => {
+          expect(findMoreChildren().exists()).toBe(true);
+        });
+
+        it('does not display children when both `hasMoreEpics` and `hasMoreIssues` are false', () => {
+          createComponent({
+            epicPageInfo: {
+              hasNextPage: false,
+              endCursor: 'abc',
+            },
+            issuesPageInfo: {
+              hasNextPage: false,
+              endCursor: 'def',
+            },
+          });
+
+          expect(findMoreChildren().exists()).toBe(false);
+        });
+      });
+
       it('renders tree item component', () => {
         expect(wrapper.html()).toContain('tree-item-stub');
       });
 
       it('renders `Show more` link', () => {
-        expect(wrapper.find(GlButton).text()).toBe('Show more');
+        expect(wrapper.findComponent(GlButton).text()).toBe('Show more');
       });
 
-      it('calls `handleShowMoreClick` when `Show more` link is clicked', () => {
-        jest.spyOn(wrapper.vm, 'handleShowMoreClick').mockImplementation(() => {});
-
-        wrapper.find(GlButton).vm.$emit('click');
-
-        expect(wrapper.vm.handleShowMoreClick).toHaveBeenCalled();
+      it('fetches more when `Show more` link is clicked and disables the button', async () => {
+        jest.spyOn(gqClient, 'query').mockResolvedValue({ data: {} });
+        await wrapper.findComponent(GlButton).vm.$emit('click');
+        expect(gqClient.query).toHaveBeenCalled();
+        expect(wrapper.findComponent(GlButton).exists()).toBe(false);
+        const { fullPath, iid } = mockParentItem;
+        expect(gqClient.query).toHaveBeenCalledWith(
+          expect.objectContaining({
+            variables: {
+              epicEndCursor: 'abc',
+              fullPath,
+              iid,
+              issueEndCursor: 'def',
+            },
+          }),
+        );
       });
     });
   });

@@ -12,9 +12,13 @@
 #     provider: string
 #     search: string
 #     active: boolean
+#     admins: boolean
 #     blocked: boolean
+#     humans: boolean
 #     external: boolean
 #     non_external: boolean
+#     without_active: boolean
+#     without_humans: boolean
 #     without_projects: boolean
 #     sort: string
 #     id: integer
@@ -32,13 +36,16 @@ class UsersFinder
   end
 
   def execute
-    users = User.all.order_id_desc
+    users = base_scope
     users = by_username(users)
     users = by_id(users)
     users = by_admins(users)
+    users = by_humans(users)
+    users = by_without_humans(users)
     users = by_search(users)
     users = by_blocked(users)
     users = by_active(users)
+    users = by_without_active(users)
     users = by_external_identity(users)
     users = by_external(users)
     users = by_non_external(users)
@@ -47,11 +54,26 @@ class UsersFinder
     users = by_without_projects(users)
     users = by_custom_attributes(users)
     users = by_non_internal(users)
+    users = by_without_project_bots(users)
 
     order(users)
   end
 
   private
+
+  def base_scope
+    group = params[:group]
+
+    if group
+      raise Gitlab::Access::AccessDeniedError unless user_can_read_group?(group)
+
+      scope = ::Autocomplete::GroupUsersFinder.new(group: group).execute # rubocop: disable CodeReuse/Finder -- For SQL optimization sake we need to scope out group members first see: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/137647#note_1664081899
+    else
+      scope = current_user&.can_admin_all_resources? ? User.all : User.without_forbidden_states
+    end
+
+    scope.order_id_desc
+  end
 
   def by_username(users)
     return users unless params[:username]
@@ -71,10 +93,26 @@ class UsersFinder
     users.admins
   end
 
+  def by_humans(users)
+    return users unless params[:humans]
+
+    users.human
+  end
+
+  def by_without_humans(users)
+    return users unless params[:without_humans]
+
+    users.without_humans
+  end
+
   def by_search(users)
     return users unless params[:search].present?
 
-    users.search(params[:search])
+    users.search(
+      params[:search],
+      with_private_emails: current_user&.can_admin_all_resources?,
+      use_minimum_char_limit: params[:use_minimum_char_limit]
+    )
   end
 
   def by_blocked(users)
@@ -89,21 +127,23 @@ class UsersFinder
     users.active
   end
 
-  # rubocop: disable CodeReuse/ActiveRecord
-  def by_external_identity(users)
-    return users unless current_user&.admin? && params[:extern_uid] && params[:provider]
+  def by_without_active(users)
+    return users unless params[:without_active]
 
-    users.joins(:identities).merge(Identity.with_extern_uid(params[:provider], params[:extern_uid]))
+    users.without_active
   end
-  # rubocop: enable CodeReuse/ActiveRecord
 
-  # rubocop: disable CodeReuse/ActiveRecord
+  def by_external_identity(users)
+    return users unless params[:extern_uid] && params[:provider]
+
+    users.by_provider_and_extern_uid(params[:provider], params[:extern_uid])
+  end
+
   def by_external(users)
     return users unless params[:external]
 
     users.external
   end
-  # rubocop: enable CodeReuse/ActiveRecord
 
   def by_non_external(users)
     return users unless params[:non_external]
@@ -134,13 +174,21 @@ class UsersFinder
     users.non_internal
   end
 
-  # rubocop: disable CodeReuse/ActiveRecord
+  def by_without_project_bots(users)
+    return users unless params[:without_project_bots]
+
+    users.without_project_bot
+  end
+
   def order(users)
     return users unless params[:sort]
 
     users.order_by(params[:sort])
   end
-  # rubocop: enable CodeReuse/ActiveRecord
+
+  def user_can_read_group?(group)
+    Ability.allowed?(current_user, :read_group, group)
+  end
 end
 
 UsersFinder.prepend_mod_with('UsersFinder')

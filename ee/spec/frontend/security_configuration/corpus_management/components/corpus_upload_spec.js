@@ -1,35 +1,34 @@
-import { GlButton } from '@gitlab/ui';
-import { shallowMount } from '@vue/test-utils';
+import { GlSprintf } from '@gitlab/ui';
+import { mount } from '@vue/test-utils';
 import CorpusUpload from 'ee/security_configuration/corpus_management/components/corpus_upload.vue';
-
-const TEST_PROJECT_FULL_PATH = '/namespace/project';
-const TEST_CORPUS_HELP_PATH = '/docs/corpus-management';
+import { decimalBytes } from '~/lib/utils/unit_format';
 
 describe('Corpus Upload', () => {
   let wrapper;
 
-  const createComponentFactory = (mountFn = shallowMount) => (options = {}) => {
-    const defaultProps = { totalSize: 4e8 };
-    wrapper = mountFn(CorpusUpload, {
-      propsData: defaultProps,
-      provide: {
-        projectFullPath: TEST_PROJECT_FULL_PATH,
-        corpusHelpPath: TEST_CORPUS_HELP_PATH,
-      },
-      ...options,
-    });
-  };
+  const findGlSprintf = () => wrapper.findComponent(GlSprintf);
+  const findTotalSizeText = () => wrapper.find('[data-testid="total-size"]');
+  const defaultProps = { totalSize: 4e8 };
+
+  const createComponentFactory =
+    (mountFn = mount) =>
+    (options = {}) => {
+      wrapper = mountFn(CorpusUpload, {
+        propsData: defaultProps,
+        ...options,
+      });
+    };
 
   const createComponent = createComponentFactory();
 
-  afterEach(() => {
-    wrapper.destroy();
-  });
-
   describe('component', () => {
-    it('renders header', () => {
+    it('renders total size', () => {
       createComponent();
-      expect(wrapper.findComponent(GlButton).exists()).toBe(true);
+
+      expect(findGlSprintf().exists()).toBe(true);
+      expect(findTotalSizeText().text()).toContain(
+        decimalBytes(defaultProps.totalSize, 0, { unitSeparator: ' ' }),
+      );
       expect(wrapper.element).toMatchSnapshot();
     });
   });

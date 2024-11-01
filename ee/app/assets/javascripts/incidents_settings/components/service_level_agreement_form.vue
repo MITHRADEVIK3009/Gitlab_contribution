@@ -6,7 +6,6 @@ import {
   GlFormGroup,
   GlFormInput,
   GlFormSelect,
-  GlFormText,
   GlTab,
 } from '@gitlab/ui';
 import { s__ } from '~/locale';
@@ -45,7 +44,6 @@ export default {
     GlFormGroup,
     GlFormInput,
     GlFormSelect,
-    GlFormText,
     GlTab,
   },
   inject: ['service', 'serviceLevelAgreementSettings'],
@@ -115,14 +113,14 @@ export default {
     active
   >
     <gl-form class="gl-pt-3" @submit.prevent="updateServiceLevelAgreementSettings">
-      <p class="gl-line-height-20">
+      <p class="gl-leading-20">
         {{ $options.i18n.description }}
       </p>
       <gl-form-checkbox v-model="enabled" class="gl-my-4">
         <span>{{ s__('IncidentSettings|Activate "time to SLA" countdown timer') }}</span>
-        <gl-form-text class="gl-font-base gl-text-gray-400">
+        <template #help>
           {{ $options.i18n.checkboxDetail }}
-        </gl-form-text>
+        </template>
       </gl-form-checkbox>
       <gl-form-group
         :invalid-feedback="invalidFeedback"
@@ -130,18 +128,18 @@ export default {
         label-for="sla-duration"
         :state="showValidFeedback"
       >
-        <div class="gl-display-flex gl-flex-direction-row">
+        <div class="gl-flex gl-flex-row">
           <gl-form-input
             id="sla-duration"
             v-model="duration"
             number
-            size="xs"
+            width="xs"
             :step="$options.units[unit].step"
             type="number"
           />
           <gl-form-select
             v-model="unit"
-            class="gl-w-auto gl-ml-3 gl-line-height-normal gl-border-gray-400"
+            class="gl-ml-3 gl-w-auto gl-border-gray-400 gl-leading-normal"
             :options="$options.selectOptions"
           />
         </div>

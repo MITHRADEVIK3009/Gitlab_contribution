@@ -11,13 +11,8 @@ module EE
 
     class_methods do
       def issuable_attrs
-        %i(epic).freeze + super
+        %i[epic].freeze + super
       end
-    end
-
-    override :discussion_id_key
-    def discussion_id_key
-      (super + [label&.scoped_label?]).compact # label can be nil as we don't remove resource events when deleting labels
     end
 
     override :issuable
@@ -25,9 +20,13 @@ module EE
       epic || super
     end
 
-    override :banzai_render_context
-    def banzai_render_context(field)
-      epic ? super.merge(label_url_method: :group_epics_url) : super
+    private
+
+    override :label_url_method
+    def label_url_method
+      return :group_epics_url if issuable.is_a?(Epic)
+
+      super
     end
   end
 end

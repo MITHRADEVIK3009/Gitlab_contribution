@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe EE::API::Helpers do
+RSpec.describe EE::API::Helpers, feature_category: :shared do
   include Rack::Test::Methods
 
   let(:helper) do
@@ -73,11 +73,15 @@ RSpec.describe EE::API::Helpers do
     end
 
     context 'unauthorized param' do
+      let(:exception) { Exception.new('Forbidden') }
+
       before do
-        allow(subject).to receive(:authorize!).and_raise(Exception.new("Forbidden"))
+        allow(subject).to receive(:authorize!).and_raise(exception)
       end
+
       it 'throws exception if unauthorized param is present' do
-        expect { subject.authorize_change_param(project, :change_commit_committer_check) }.to raise_error
+        expect { subject.authorize_change_param(project, :change_commit_committer_check) }
+          .to raise_error(exception)
       end
 
       it 'does not throw exception is unauthorized param is not present' do
@@ -123,6 +127,134 @@ RSpec.describe EE::API::Helpers do
 
           subject.find_project!(project.id)
         end
+      end
+    end
+  end
+
+  describe '#find_pipeline!' do
+    let(:pipeline) { create(:ci_pipeline) }
+
+    let(:helper) do
+      stub_const('API::MockHelpers', Module.new)
+
+      API::MockHelpers.module_eval do
+        def find_pipeline!(id)
+          Ci::Pipeline.find(id)
+        end
+      end
+      klass = Class.new do
+        include API::MockHelpers
+        include EE::API::Helpers
+      end
+
+      klass.new
+    end
+
+    subject(:find_pipeline!) { helper.find_pipeline!(pipeline.id) }
+
+    context 'when authenticated using job token' do
+      before do
+        allow(helper).to receive(:job_token_authentication?).and_return(true)
+        allow(helper).to receive(:not_found!).and_raise(ActiveRecord::RecordNotFound)
+      end
+
+      it 'returns not found' do
+        expect { find_pipeline! }.to raise_error(ActiveRecord::RecordNotFound)
+      end
+    end
+
+    context 'when not authenticated using job token' do
+      before do
+        allow(helper).to receive(:job_token_authentication?).and_return(false)
+      end
+
+      it { is_expected.to eq pipeline }
+    end
+  end
+
+  describe '#find_subscription_add_on!' do
+    subject(:find_or_create_subscription_add_on!) { helper.find_or_create_subscription_add_on!(name) }
+
+    let(:helper) do
+      klass = Class.new do
+        include API::Helpers
+        include EE::API::Helpers
+      end
+
+      klass.new
+    end
+
+    let(:name) { GitlabSubscriptions::AddOn.names.each_key.first }
+
+    context 'when add-on name is not a defined one' do
+      let(:name) { 'non-existing-add-on' }
+
+      it 'returns not found' do
+        allow(helper).to receive(:not_found!).and_raise(ActiveRecord::RecordNotFound)
+
+        expect { find_or_create_subscription_add_on! }.to raise_error(ActiveRecord::RecordNotFound)
+      end
+    end
+
+    context 'when add-on does not exist' do
+      it 'creates the add-on' do
+        expect { find_or_create_subscription_add_on! }.to change { GitlabSubscriptions::AddOn.count }
+        expect(GitlabSubscriptions::AddOn.last).to have_attributes(
+          name: name,
+          description: GitlabSubscriptions::AddOn.descriptions[name.to_sym]
+        )
+      end
+    end
+
+    context 'when add-on exists' do
+      it 'returns found add-on' do
+        subscription_add_on = create(:gitlab_subscription_add_on, name: name)
+
+        expect(find_or_create_subscription_add_on!).to eq(subscription_add_on)
+      end
+    end
+  end
+
+  describe '#find_subscription_add_on_purchase!' do
+    subject(:find_subscription_add_on_purchase!) do
+      helper = Class.new.include(described_class).new
+      helper.find_subscription_add_on_purchase!(namespace, subscription_add_on)
+    end
+
+    let(:namespace) { create(:group) }
+    let(:subscription_add_on) { create(:gitlab_subscription_add_on) }
+
+    shared_examples 'not found' do
+      it 'returns not found' do
+        expect { find_subscription_add_on_purchase! }.to raise_error(ActiveRecord::RecordNotFound)
+      end
+    end
+
+    context 'when namespace does not exist' do
+      let(:add_on) { nil }
+
+      include_examples 'not found'
+    end
+
+    context 'when add-on does not exist' do
+      let(:namespace) { nil }
+
+      include_examples 'not found'
+    end
+
+    context 'when namespace and add-on exist' do
+      context 'when add-on purchase exists' do
+        let!(:subscription_add_on_purchase) do
+          create(:gitlab_subscription_add_on_purchase, namespace: namespace, add_on: subscription_add_on)
+        end
+
+        it 'returns found add-on purchase' do
+          expect(find_subscription_add_on_purchase!).to eq(subscription_add_on_purchase)
+        end
+      end
+
+      context 'when add-on purchase does not exist' do
+        include_examples 'not found'
       end
     end
   end

@@ -2,69 +2,75 @@
 
 module API
   class Lint < ::API::Base
-    feature_category :pipeline_authoring
-
-    namespace :ci do
-      desc 'Validation of .gitlab-ci.yml content'
-      params do
-        requires :content, type: String, desc: 'Content of .gitlab-ci.yml'
-        optional :include_merged_yaml, type: Boolean, desc: 'Whether or not to include merged CI config yaml in the response'
-      end
-      post '/lint' do
-        unauthorized! if (Gitlab::CurrentSettings.signup_disabled? || Gitlab::CurrentSettings.signup_limited?) && current_user.nil?
-
-        result = Gitlab::Ci::YamlProcessor.new(params[:content], user: current_user).execute
-
-        status 200
-
-        response = if result.errors.empty?
-                     { status: 'valid', errors: [], warnings: result.warnings }
-                   else
-                     { status: 'invalid', errors: result.errors, warnings: result.warnings }
-                   end
-
-        response.tap do |response|
-          response[:merged_yaml] = result.merged_yaml if params[:include_merged_yaml]
-        end
-      end
-    end
+    feature_category :pipeline_composition
 
     resource :projects, requirements: API::NAMESPACE_OR_PROJECT_REQUIREMENTS do
-      desc 'Validation of .gitlab-ci.yml content' do
-        detail 'This feature was introduced in GitLab 13.5.'
+      desc 'Validates a CI YAML configuration with a namespace' do
+        detail 'Checks if a project’s .gitlab-ci.yml configuration in a given commit (by default HEAD of the
+        project’s default branch) is valid'
+        success Entities::Ci::Lint::Result
+        tags %w[ci_lint]
+        failure [
+          { code: 404, message: 'Not found' }
+        ]
       end
       params do
-        optional :dry_run, type: Boolean, default: false, desc: 'Run pipeline creation simulation, or only do static check.'
-      end
-      get ':id/ci/lint' do
-        authorize! :download_code, user_project
+        optional :sha, type: String, desc: 'Deprecated: Use content_ref instead'
+        optional :content_ref, type: String, desc: "The CI/CD configuration content is taken from this commit SHA, branch or tag. Defaults to the HEAD of the project's default branch"
+        mutually_exclusive :sha, :content_ref
 
-        content = user_project.repository.gitlab_ci_yml_for(user_project.commit.id, user_project.ci_config_path_or_default)
+        optional :dry_run, type: Boolean, default: false, desc: 'Run pipeline creation simulation, or only do static check. This is false by default'
+        optional :include_jobs, type: Boolean, desc: 'If the list of jobs that would exist in a static check or pipeline
+        simulation should be included in the response. This is false by default'
+
+        optional :ref, type: String, desc: 'Deprecated: Use dry_run_ref instead'
+        optional :dry_run_ref, type: String, desc: 'Branch or tag used as context when executing a dry run. Defaults to the default branch of the project. Only used when dry_run is true'
+        mutually_exclusive :ref, :dry_run_ref
+      end
+
+      get ':id/ci/lint', urgency: :low do
+        authorize_read_code!
+
+        not_found! 'Repository' if user_project.empty_repo?
+
+        content_ref = params[:content_ref] || params[:sha] || user_project.repository.root_ref_sha
+        dry_run_ref = params[:dry_run_ref] || params[:ref] || user_project.default_branch
+
+        commit = user_project.commit(content_ref)
+        not_found! 'Commit' unless commit.present?
+
+        content = user_project.repository.blob_data_at(commit.sha, user_project.ci_config_path_or_default)
         result = Gitlab::Ci::Lint
-          .new(project: user_project, current_user: current_user)
-          .validate(content, dry_run: params[:dry_run])
+          .new(project: user_project, current_user: current_user, sha: commit.sha)
+          .validate(content, dry_run: params[:dry_run], ref: dry_run_ref)
 
-        present result, with: Entities::Ci::Lint::Result, current_user: current_user
+        present result, with: Entities::Ci::Lint::Result, current_user: current_user, include_jobs: params[:include_jobs]
       end
     end
 
     resource :projects, requirements: API::NAMESPACE_OR_PROJECT_REQUIREMENTS do
-      desc 'Validation of .gitlab-ci.yml content' do
-        detail 'This feature was introduced in GitLab 13.6.'
+      desc 'Validate a CI YAML configuration with a namespace' do
+        detail 'Checks if CI/CD YAML configuration is valid. This endpoint has namespace specific context'
+        success code: 200, model: Entities::Ci::Lint::Result
+        tags %w[ci_lint]
       end
       params do
         requires :content, type: String, desc: 'Content of .gitlab-ci.yml'
-        optional :dry_run, type: Boolean, default: false, desc: 'Run pipeline creation simulation, or only do static check.'
+        optional :dry_run, type: Boolean, default: false, desc: 'Run pipeline creation simulation, or only do static check. This is false by default'
+        optional :include_jobs, type: Boolean, desc: 'If the list of jobs that would exist in a static check or pipeline
+        simulation should be included in the response. This is false by default'
+        optional :ref, type: String, desc: 'When dry_run is true, sets the branch or tag to use. Defaults to the project’s default branch when not set'
       end
-      post ':id/ci/lint' do
+
+      post ':id/ci/lint', urgency: :low do
         authorize! :create_pipeline, user_project
 
         result = Gitlab::Ci::Lint
           .new(project: user_project, current_user: current_user)
-          .validate(params[:content], dry_run: params[:dry_run])
+          .validate(params[:content], dry_run: params[:dry_run], ref: params[:ref] || user_project.default_branch)
 
         status 200
-        present result, with: Entities::Ci::Lint::Result, current_user: current_user
+        present result, with: Entities::Ci::Lint::Result, current_user: current_user, include_jobs: params[:include_jobs]
       end
     end
   end

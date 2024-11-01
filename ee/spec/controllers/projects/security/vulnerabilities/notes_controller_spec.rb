@@ -2,10 +2,10 @@
 
 require 'spec_helper'
 
-RSpec.describe Projects::Security::Vulnerabilities::NotesController do
+RSpec.describe Projects::Security::Vulnerabilities::NotesController, feature_category: :vulnerability_management do
   let_it_be(:user) { create(:user) }
   let_it_be(:project) { create(:project) }
-  let_it_be(:vulnerability) { create(:vulnerability, project: project) }
+  let_it_be(:vulnerability) { create(:vulnerability, :with_finding, project: project) }
 
   let!(:note) { create(:note, noteable: vulnerability, project: project) }
 
@@ -15,6 +15,8 @@ RSpec.describe Projects::Security::Vulnerabilities::NotesController do
 
   describe 'GET index' do
     subject(:view_all_notes) do
+      request.headers['X-Last-Fetched-At'] = 0
+
       get :index, params: { namespace_id: project.namespace, project_id: project, vulnerability_id: vulnerability }
     end
 
@@ -23,7 +25,7 @@ RSpec.describe Projects::Security::Vulnerabilities::NotesController do
       sign_in(user)
     end
 
-    include_context '"Security & Compliance" permissions' do
+    include_context '"Security and compliance" permissions' do
       let(:valid_request) { view_all_notes }
     end
 
@@ -64,7 +66,7 @@ RSpec.describe Projects::Security::Vulnerabilities::NotesController do
       sign_in(user)
     end
 
-    include_context '"Security & Compliance" permissions' do
+    include_context '"Security and compliance" permissions' do
       let(:valid_request) { create_note }
     end
 
@@ -139,9 +141,12 @@ RSpec.describe Projects::Security::Vulnerabilities::NotesController do
       end
     end
 
-    it_behaves_like 'request exceeding rate limit', :clean_gitlab_redis_cache do
-      let(:params) { request_params.except(:format) }
-      let(:request_full_path) { project_security_vulnerability_notes_path(project, vulnerability) }
+    it_behaves_like 'create notes request exceeding rate limit', :clean_gitlab_redis_cache do
+      let_it_be(:current_user, reload: true) { user }
+
+      def request
+        post :create, params: request_params.except(:format)
+      end
     end
   end
 
@@ -166,7 +171,7 @@ RSpec.describe Projects::Security::Vulnerabilities::NotesController do
       sign_in(user)
     end
 
-    include_context '"Security & Compliance" permissions' do
+    include_context '"Security and compliance" permissions' do
       let(:valid_request) { update_note }
     end
 
@@ -215,7 +220,7 @@ RSpec.describe Projects::Security::Vulnerabilities::NotesController do
       sign_in(user)
     end
 
-    include_context '"Security & Compliance" permissions' do
+    include_context '"Security and compliance" permissions' do
       let(:valid_request) { delete_note }
     end
 
@@ -247,7 +252,7 @@ RSpec.describe Projects::Security::Vulnerabilities::NotesController do
   end
 
   describe 'POST toggle_award_emoji' do
-    let(:emoji_name) { 'thumbsup' }
+    let(:emoji_name) { AwardEmoji::THUMBS_UP }
     let(:request_params) do
       {
         id: note,
@@ -265,7 +270,7 @@ RSpec.describe Projects::Security::Vulnerabilities::NotesController do
       project.add_developer(user)
     end
 
-    include_context '"Security & Compliance" permissions' do
+    include_context '"Security and compliance" permissions' do
       let(:valid_request) { toggle_award_emoji }
     end
 

@@ -3,6 +3,10 @@
 module Elastic
   module Latest
     class NoteInstanceProxy < ApplicationInstanceProxy
+      # Schema version. The format is Date.today.strftime('%y_%m')
+      # Please update if you're changing the schema of the document
+      SCHEMA_VERSION = 23_08
+
       delegate :noteable, to: :target
 
       def as_indexed_json(options = {})
@@ -20,6 +24,12 @@ module Elastic
           data[attr.to_s] = safely_read_attribute_for_elasticsearch(attr)
         end
 
+        # We're migrating the `confidential` Note column to `internal` and therefore write to both attributes.
+        # https://gitlab.com/groups/gitlab-org/-/epics/9634
+        data['internal'] = safely_read_attribute_for_elasticsearch(:internal)
+
+        data['hashed_root_namespace_id'] = target&.project&.namespace&.hashed_root_namespace_id
+
         if noteable.is_a?(Issue)
           data['issue'] = {
             'assignee_id' => noteable.assignee_ids,
@@ -30,16 +40,13 @@ module Elastic
 
         data['visibility_level'] = target.project&.visibility_level || Gitlab::VisibilityLevel::PRIVATE
         merge_project_feature_access_level(data)
-
+        data['archived'] = target.project.archived if target.project
+        data['schema_version'] = SCHEMA_VERSION
         data.merge(generic_attributes)
       end
 
       def generic_attributes
-        if Elastic::DataMigrationService.migration_has_finished?(:migrate_notes_to_separate_index)
-          super.except('join_field')
-        else
-          super
-        end
+        super.except('join_field')
       end
 
       private

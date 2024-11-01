@@ -3,28 +3,38 @@
 module Mutations
   module SecurityPolicy
     class AssignSecurityPolicyProject < BaseMutation
-      include FindsProject
-
       graphql_name 'SecurityPolicyProjectAssign'
+      description 'Assigns the specified project(`security_policy_project_id`) as security policy project '\
+      'for the given project(`full_path`). If the project already has a security policy project, '\
+      'this reassigns the project\'s security policy project with the given `security_policy_project_id`'
+
+      include FindsProjectOrGroupForSecurityPolicies
 
       authorize :update_security_orchestration_policy_project
 
-      argument :project_path, GraphQL::ID_TYPE,
-               required: true,
-               description: 'Full path of the project.'
+      argument :full_path, GraphQL::Types::String,
+        required: false,
+        description: 'Full path of the project or group.'
+
+      argument :project_path, GraphQL::Types::ID,
+        required: false,
+        deprecated: { reason: 'Use `fullPath`', milestone: '14.10' },
+        description: 'Full path of the project.'
 
       argument :security_policy_project_id, ::Types::GlobalIDType[::Project],
-               required: true,
-               description: 'ID of the security policy project.'
+        required: true,
+        description: 'ID of the security policy project.'
 
       def resolve(args)
-        project = authorized_find!(args[:project_path])
-        raise Gitlab::Graphql::Errors::ResourceNotAvailable, 'Feature disabled' unless allowed?(project)
+        project_or_group = authorized_find!(**args)
 
         policy_project = find_policy_project(args[:security_policy_project_id])
-        raise_resource_not_available_error! unless policy_project.present?
 
-        result = assign_project(project, policy_project)
+        unless policy_project.present? && can_access_security_policy?(policy_project)
+          raise_resource_not_available_error!
+        end
+
+        result = assign_project(project_or_group, policy_project)
         {
           errors: result.success? ? [] : [result.message]
         }
@@ -33,20 +43,17 @@ module Mutations
       private
 
       def find_policy_project(id)
-        # TODO: remove explicit coercion once compatibility layer has been removed
-        # See: https://gitlab.com/gitlab-org/gitlab/-/issues/257883
-        id = ::Types::GlobalIDType[::Project].coerce_isolated_input(id)
         ::Gitlab::Graphql::Lazy.force(GitlabSchema.object_from_id(id, expected_type: Project))
       end
 
-      def allowed?(project)
-        Feature.enabled?(:security_orchestration_policies_configuration, project)
+      def assign_project(project_or_group, policy_project)
+        ::Security::Orchestration::AssignService
+          .new(container: project_or_group, current_user: current_user, params: { policy_project_id: policy_project.id })
+          .execute
       end
 
-      def assign_project(project, policy_project)
-        ::Security::Orchestration::AssignService
-          .new(project, current_user, policy_project_id: policy_project.id)
-          .execute
+      def can_access_security_policy?(policy_project)
+        Ability.allowed?(current_user, :read_security_orchestration_policy_project, policy_project)
       end
     end
   end

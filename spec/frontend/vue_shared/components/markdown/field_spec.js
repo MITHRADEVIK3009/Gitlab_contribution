@@ -1,20 +1,22 @@
-import { mount } from '@vue/test-utils';
-import AxiosMockAdapter from 'axios-mock-adapter';
 import $ from 'jquery';
+import { nextTick } from 'vue';
+import AxiosMockAdapter from 'axios-mock-adapter';
 import { TEST_HOST, FIXTURES_PATH } from 'spec/test_constants';
 import axios from '~/lib/utils/axios_utils';
+import { HTTP_STATUS_OK } from '~/lib/utils/http_status';
 import MarkdownField from '~/vue_shared/components/markdown/field.vue';
+import MarkdownFieldHeader from '~/vue_shared/components/markdown/header.vue';
+import MarkdownToolbar from '~/vue_shared/components/markdown/toolbar.vue';
+import { mountExtended, shallowMountExtended } from 'helpers/vue_test_utils_helper';
+import { renderGFM } from '~/behaviors/markdown/render_gfm';
+
+jest.mock('~/behaviors/markdown/render_gfm');
 
 const markdownPreviewPath = `${TEST_HOST}/preview`;
 const markdownDocsPath = `${TEST_HOST}/docs`;
 const textareaValue = 'testing\n123';
 const uploadsPath = 'test/uploads';
-
-function assertMarkdownTabs(isWrite, writeLink, previewLink, wrapper) {
-  expect(writeLink.element.parentNode.classList.contains('active')).toBe(isWrite);
-  expect(previewLink.element.parentNode.classList.contains('active')).toBe(!isWrite);
-  expect(wrapper.find('.md-preview-holder').element.style.display).toBe(isWrite ? 'none' : '');
-}
+const restrictedToolBarItems = ['quote'];
 
 describe('Markdown field component', () => {
   let axiosMock;
@@ -28,14 +30,13 @@ describe('Markdown field component', () => {
 
   afterEach(() => {
     subject.destroy();
-    subject = null;
     axiosMock.restore();
   });
 
-  function createSubject() {
+  function createSubject({ lines = [], enablePreview = true, showContentEditorSwitcher } = {}) {
     // We actually mount a wrapper component so that we can force Vue to rerender classes in order to test a regression
     // caused by mixing Vanilla JS and Vue.
-    subject = mount(
+    subject = mountExtended(
       {
         components: {
           MarkdownField,
@@ -60,27 +61,58 @@ describe('Markdown field component', () => {
           markdownPreviewPath,
           isSubmitting: false,
           textareaValue,
+          lines,
+          enablePreview,
+          restrictedToolBarItems,
+          showContentEditorSwitcher,
+          supportsQuickActions: true,
+        },
+        mocks: {
+          $apollo: {
+            queries: {
+              currentUser: {
+                loading: false,
+              },
+            },
+          },
         },
       },
     );
   }
 
-  const getPreviewLink = () => subject.find('.nav-links .js-preview-link');
-  const getWriteLink = () => subject.find('.nav-links .js-write-link');
+  function createWrapper({ autocompleteDataSources = {} } = {}) {
+    subject = shallowMountExtended(MarkdownField, {
+      propsData: {
+        markdownDocsPath,
+        markdownPreviewPath,
+        isSubmitting: false,
+        textareaValue,
+        lines: [],
+        enablePreview: true,
+        restrictedToolBarItems,
+        showContentEditorSwitcher: false,
+        autocompleteDataSources,
+      },
+    });
+  }
+
+  const getPreviewToggle = () => subject.findByTestId('preview-toggle');
   const getMarkdownButton = () => subject.find('.js-md');
-  const getAllMarkdownButtons = () => subject.findAll('.js-md');
+  const getListBulletedButton = () => subject.findAll('.js-md[title="Add a bullet list"]');
   const getVideo = () => subject.find('video');
-  const getAttachButton = () => subject.find('.button-attach-file');
+  const getAttachButton = () => subject.findByTestId('button-attach-file');
   const clickAttachButton = () => getAttachButton().trigger('click');
   const findDropzone = () => subject.find('.div-dropzone');
+  const findMarkdownHeader = () => subject.findComponent(MarkdownFieldHeader);
+  const findMarkdownToolbar = () => subject.findComponent(MarkdownToolbar);
+  const findGlForm = () => $(subject.vm.$refs['gl-form']).data('glForm');
 
   describe('mounted', () => {
     const previewHTML = `
     <p>markdown preview</p>
-    <video src="${FIXTURES_PATH}/static/mock-video.mp4" muted="muted"></video>
+    <video src="${FIXTURES_PATH}/static/mock-video.mp4"></video>
   `;
-    let previewLink;
-    let writeLink;
+    let previewToggle;
     let dropzoneSpy;
 
     beforeEach(() => {
@@ -89,134 +121,172 @@ describe('Markdown field component', () => {
       findDropzone().element.addEventListener('click', dropzoneSpy);
     });
 
+    describe('GlForm', () => {
+      beforeEach(() => {
+        createWrapper({ autocompleteDataSources: { commands: '/foobar/-/autocomplete_sources' } });
+      });
+
+      it('initializes GlForm with autocomplete data sources', () => {
+        expect(findGlForm().autoComplete.dataSources).toMatchObject({
+          commands: '/foobar/-/autocomplete_sources',
+        });
+      });
+    });
+
     it('renders textarea inside backdrop', () => {
       expect(subject.find('.zen-backdrop textarea').element).not.toBeNull();
     });
 
+    it('renders referenced commands on markdown preview', async () => {
+      axiosMock
+        .onPost(markdownPreviewPath)
+        .reply(HTTP_STATUS_OK, { references: { users: [], commands: 'test command' } });
+
+      previewToggle = getPreviewToggle();
+      previewToggle.vm.$emit('click', true);
+
+      await axios.waitFor(markdownPreviewPath);
+      const referencedCommands = subject.find('[data-testid="referenced-commands"]');
+
+      expect(referencedCommands.exists()).toBe(true);
+      expect(referencedCommands.text()).toContain('test command');
+    });
+
+    it('clears referenced commands if there are no referenced commands on markdown preview', async () => {
+      axiosMock.onPost(markdownPreviewPath).reply(HTTP_STATUS_OK, { references: { users: [] } });
+
+      previewToggle = getPreviewToggle();
+      previewToggle.vm.$emit('click', true);
+
+      await axios.waitFor(markdownPreviewPath);
+      const referencedCommands = subject.find('[data-testid="referenced-commands"]');
+
+      expect(referencedCommands.exists()).toBe(false);
+    });
+
     describe('markdown preview', () => {
-      beforeEach(() => {
-        axiosMock.onPost(markdownPreviewPath).reply(200, { body: previewHTML });
-      });
-
-      it('sets preview link as active', () => {
-        previewLink = getPreviewLink();
-        previewLink.trigger('click');
-
-        return subject.vm.$nextTick().then(() => {
-          expect(previewLink.element.parentNode.classList.contains('active')).toBeTruthy();
+      describe.each`
+        data
+        ${{ body: previewHTML }}
+        ${{ html: previewHTML }}
+      `('when api returns $data', ({ data }) => {
+        beforeEach(() => {
+          axiosMock.onPost(markdownPreviewPath).reply(HTTP_STATUS_OK, data);
         });
-      });
 
-      it('shows preview loading text', () => {
-        previewLink = getPreviewLink();
-        previewLink.trigger('click');
+        it('sets preview toggle as active', async () => {
+          previewToggle = getPreviewToggle();
 
-        return subject.vm.$nextTick(() => {
+          expect(previewToggle.text()).toBe('Preview');
+
+          previewToggle.vm.$emit('click', true);
+
+          await nextTick();
+          expect(previewToggle.text()).toBe('Continue editing');
+        });
+
+        it('shows preview loading text', async () => {
+          previewToggle = getPreviewToggle();
+          previewToggle.vm.$emit('click', true);
+
+          await nextTick();
           expect(subject.find('.md-preview-holder').element.textContent.trim()).toContain(
             'Loading…',
           );
         });
-      });
 
-      it('renders markdown preview and GFM', () => {
-        const renderGFMSpy = jest.spyOn($.fn, 'renderGFM');
+        it('renders markdown preview and GFM', async () => {
+          previewToggle = getPreviewToggle();
 
-        previewLink = getPreviewLink();
+          previewToggle.vm.$emit('click', true);
 
-        previewLink.trigger('click');
-
-        return axios.waitFor(markdownPreviewPath).then(() => {
+          await axios.waitFor(markdownPreviewPath);
           expect(subject.find('.md-preview-holder').element.innerHTML).toContain(previewHTML);
-          expect(renderGFMSpy).toHaveBeenCalled();
+          expect(renderGFM).toHaveBeenCalled();
         });
-      });
 
-      it('calls video.pause() on comment input when isSubmitting is changed to true', () => {
-        previewLink = getPreviewLink();
-        previewLink.trigger('click');
+        it('calls video.pause() on comment input when isSubmitting is changed to true', async () => {
+          previewToggle = getPreviewToggle();
+          previewToggle.vm.$emit('click', true);
 
-        let callPause;
+          await axios.waitFor(markdownPreviewPath);
+          const video = getVideo();
+          const callPause = jest.spyOn(video.element, 'pause').mockImplementation(() => true);
 
-        return axios
-          .waitFor(markdownPreviewPath)
-          .then(() => {
-            const video = getVideo();
-            callPause = jest.spyOn(video.element, 'pause').mockImplementation(() => true);
+          subject.setProps({ isSubmitting: true });
 
-            subject.setProps({ isSubmitting: true });
+          await nextTick();
+          expect(callPause).toHaveBeenCalled();
+        });
 
-            return subject.vm.$nextTick();
-          })
-          .then(() => {
-            expect(callPause).toHaveBeenCalled();
+        it('switches between preview/write on toggle', async () => {
+          previewToggle = getPreviewToggle();
+
+          previewToggle.vm.$emit('click', true);
+          await nextTick();
+          expect(subject.find('.md-preview-holder').element.style.display).toBe(''); // visible
+
+          previewToggle.vm.$emit('click', false);
+          await nextTick();
+          expect(subject.find('.md-preview-holder').element.style.display).toBe('none');
+        });
+
+        it('passes correct props to MarkdownHeader and MarkdownToolbar', () => {
+          expect(findMarkdownToolbar().props()).toEqual({
+            canAttachFile: true,
+            markdownDocsPath,
+            showCommentToolBar: true,
+            showContentEditorSwitcher: false,
           });
-      });
 
-      it('clicking already active write or preview link does nothing', async () => {
-        writeLink = getWriteLink();
-        previewLink = getPreviewLink();
-
-        writeLink.trigger('click');
-        await subject.vm.$nextTick();
-
-        assertMarkdownTabs(true, writeLink, previewLink, subject);
-        writeLink.trigger('click');
-        await subject.vm.$nextTick();
-
-        assertMarkdownTabs(true, writeLink, previewLink, subject);
-        previewLink.trigger('click');
-        await subject.vm.$nextTick();
-
-        assertMarkdownTabs(false, writeLink, previewLink, subject);
-        previewLink.trigger('click');
-        await subject.vm.$nextTick();
-
-        assertMarkdownTabs(false, writeLink, previewLink, subject);
+          expect(findMarkdownHeader().props()).toMatchObject({
+            supportsQuickActions: true,
+          });
+        });
       });
     });
 
     describe('markdown buttons', () => {
-      it('converts single words', () => {
+      beforeEach(() => {
+        // needed for the underlying insertText to work
+        document.execCommand = jest.fn(() => false);
+      });
+
+      it('converts single words', async () => {
         const textarea = subject.find('textarea').element;
         textarea.setSelectionRange(0, 7);
         const markdownButton = getMarkdownButton();
         markdownButton.trigger('click');
 
-        return subject.vm.$nextTick(() => {
-          expect(textarea.value).toContain('**testing**');
-        });
+        await nextTick();
+        expect(textarea.value).toContain('**testing**');
       });
 
-      it('converts a line', () => {
+      it('converts a line', async () => {
         const textarea = subject.find('textarea').element;
         textarea.setSelectionRange(0, 0);
-        const markdownButton = getAllMarkdownButtons().wrappers[5];
+        const markdownButton = getListBulletedButton();
         markdownButton.trigger('click');
 
-        return subject.vm.$nextTick(() => {
-          expect(textarea.value).toContain('- testing');
-        });
+        await nextTick();
+        expect(textarea.value).toContain('- testing');
       });
 
-      it('converts multiple lines', () => {
+      it('converts multiple lines', async () => {
         const textarea = subject.find('textarea').element;
         textarea.setSelectionRange(0, 50);
-        const markdownButton = getAllMarkdownButtons().wrappers[5];
+        const markdownButton = getListBulletedButton();
         markdownButton.trigger('click');
 
-        return subject.vm.$nextTick(() => {
-          expect(textarea.value).toContain('- testing\n- 123');
-        });
+        await nextTick();
+        expect(textarea.value).toContain('- testing\n- 123');
       });
-    });
-
-    it('should render attach a file button', () => {
-      expect(getAttachButton().text()).toBe('Attach a file');
     });
 
     it('should trigger dropzone when attach button is clicked', () => {
       expect(dropzoneSpy).not.toHaveBeenCalled();
 
+      getAttachButton().trigger('click');
       clickAttachButton();
 
       expect(dropzoneSpy).toHaveBeenCalled();
@@ -227,7 +297,7 @@ describe('Markdown field component', () => {
         // Do something to trigger rerendering the class
         subject.setProps({ wrapperClasses: 'foo' });
 
-        await subject.vm.$nextTick();
+        await nextTick();
       });
 
       it('should have rerendered classes and kept gfm-form', () => {
@@ -241,6 +311,100 @@ describe('Markdown field component', () => {
 
         expect(dropzoneSpy).toHaveBeenCalled();
       });
+
+      describe('mentioning all users', () => {
+        const users = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => `user_${i}`);
+
+        it('shows warning on mention of all users', async () => {
+          axiosMock.onPost(markdownPreviewPath).reply(HTTP_STATUS_OK, { references: { users } });
+
+          subject.setProps({ textareaValue: 'hello @all' });
+
+          await axios.waitFor(markdownPreviewPath).then(() => {
+            expect(subject.text()).toContain(
+              'You are about to add 11 people to the discussion. They will all receive a notification.',
+            );
+          });
+        });
+
+        it('removes warning when all mention is removed', async () => {
+          axiosMock.onPost(markdownPreviewPath).reply(HTTP_STATUS_OK, { references: { users } });
+
+          subject.setProps({ textareaValue: 'hello @all' });
+
+          await axios.waitFor(markdownPreviewPath);
+
+          jest.spyOn(axios, 'post');
+
+          subject.setProps({ textareaValue: 'hello @allan' });
+
+          await nextTick();
+
+          expect(axios.post).not.toHaveBeenCalled();
+          expect(subject.text()).not.toContain(
+            'You are about to add 11 people to the discussion. They will all receive a notification.',
+          );
+        });
+
+        it('removes warning when all mention is removed while endpoint is loading', async () => {
+          axiosMock.onPost(markdownPreviewPath).reply(HTTP_STATUS_OK, { references: { users } });
+          jest.spyOn(axios, 'post');
+
+          subject.setProps({ textareaValue: 'hello @all' });
+
+          await nextTick();
+
+          subject.setProps({ textareaValue: 'hello @allan' });
+
+          await axios.waitFor(markdownPreviewPath);
+
+          expect(axios.post).toHaveBeenCalled();
+          expect(subject.text()).not.toContain(
+            'You are about to add 11 people to the discussion. They will all receive a notification.',
+          );
+        });
+      });
+    });
+  });
+
+  describe('suggestions', () => {
+    it('escapes new line characters', () => {
+      createSubject({ lines: [{ rich_text: 'hello world\\n' }] });
+
+      expect(findMarkdownHeader().props('lineContent')).toBe('hello world%br');
+    });
+  });
+
+  it('allows enabling and disabling Markdown Preview', () => {
+    createSubject({ enablePreview: false });
+
+    expect(subject.findComponent(MarkdownFieldHeader).props('enablePreview')).toBe(false);
+
+    subject.destroy();
+    createSubject({ enablePreview: true });
+
+    expect(subject.findComponent(MarkdownFieldHeader).props('enablePreview')).toBe(true);
+  });
+
+  it('passess restricted tool bar items', () => {
+    createSubject();
+
+    expect(subject.findComponent(MarkdownFieldHeader).props('restrictedToolBarItems')).toBe(
+      restrictedToolBarItems,
+    );
+  });
+
+  describe('showContentEditorSwitcher', () => {
+    it('defaults to false', () => {
+      createSubject();
+
+      expect(findMarkdownToolbar().props('showContentEditorSwitcher')).toBe(false);
+    });
+
+    it('passes showContentEditorSwitcher', () => {
+      createSubject({ showContentEditorSwitcher: true });
+
+      expect(findMarkdownToolbar().props('showContentEditorSwitcher')).toBe(true);
     });
   });
 });

@@ -4,16 +4,14 @@ Rails.autoloaders.each do |autoloader|
   # We need to ignore these since these are non-Ruby files
   # that do not define Ruby classes / modules
   autoloader.ignore(Rails.root.join('lib/support'))
+  autoloader.ignore(Rails.root.join('lib/gitlab/ci/parsers/security/validators/schemas'))
+  autoloader.ignore(Rails.root.join('ee/lib/ee/gitlab/ci/parsers/security/validators/schemas')) if Gitlab.ee?
 
-  # Ignore generators since these are loaded manually by Rails
-  # https://github.com/rails/rails/blob/v6.1.3.2/railties/lib/rails/command/behavior.rb#L56-L65
-  autoloader.ignore(Rails.root.join('lib/generators'))
-  autoloader.ignore(Rails.root.join('ee/lib/generators')) if Gitlab.ee?
-
-  # Mailer previews are also loaded manually by Rails
+  # Mailer previews are loaded manually by Rails
   # https://github.com/rails/rails/blob/v6.1.3.2/actionmailer/lib/action_mailer/preview.rb#L121-L125
   autoloader.ignore(Rails.root.join('app/mailers/previews'))
   autoloader.ignore(Rails.root.join('ee/app/mailers/previews')) if Gitlab.ee?
+  autoloader.ignore(Rails.root.join('jh/app/mailers/previews')) if Gitlab.jh?
 
   autoloader.inflector.inflect(
     'api' => 'API',
@@ -27,8 +25,8 @@ Rails.autoloaders.each do |autoloader|
     'cidr' => 'CIDR',
     'cli' => 'CLI',
     'dn' => 'DN',
+    'gitlab_cli_activity_unique_counter' => 'GitLabCliActivityUniqueCounter',
     'global_id_type' => 'GlobalIDType',
-    'global_id_compatibility' => 'GlobalIDCompatibility',
     'hll' => 'HLL',
     'hll_redis_counter' => 'HLLRedisCounter',
     'redis_hll_metric' => 'RedisHLLMetric',
@@ -37,11 +35,12 @@ Rails.autoloaders.each do |autoloader|
     'html_parser' => 'HTMLParser',
     'html_gitlab' => 'HTMLGitlab',
     'http' => 'HTTP',
-    'http_connection_adapter' => 'HTTPConnectionAdapter',
     'http_clone_enabled_check' => 'HTTPCloneEnabledCheck',
     'hangouts_chat_http_override' => 'HangoutsChatHTTPOverride',
     'chunked_io' => 'ChunkedIO',
     'http_io' => 'HttpIO',
+    'jetbrains_plugin_activity_unique_counter' => 'JetBrainsPluginActivityUniqueCounter',
+    'jetbrains_bundled_plugin_activity_unique_counter' => 'JetBrainsBundledPluginActivityUniqueCounter',
     'json_formatter' => 'JSONFormatter',
     'json_web_token' => 'JSONWebToken',
     'as_json' => 'AsJSON',
@@ -55,7 +54,6 @@ Rails.autoloaders.each do |autoloader|
     'sca' => 'SCA',
     'spdx' => 'SPDX',
     'sql' => 'SQL',
-    'sse_helpers' => 'SSEHelpers',
     'ssh_key' => 'SSHKey',
     'ssh_key_with_user' => 'SSHKeyWithUser',
     'ssh_public_key' => 'SSHPublicKey',
@@ -66,7 +64,7 @@ Rails.autoloaders.each do |autoloader|
     'svg' => 'SVG',
     'function_uri' => 'FunctionURI',
     'uuid' => 'UUID',
-    'vulnerability_uuid' => 'VulnerabilityUUID',
-    'vs_code_extension_activity_unique_counter' => 'VSCodeExtensionActivityUniqueCounter'
+    'occurrence_uuid' => 'OccurrenceUUID',
+    'vulnerability_uuid' => 'VulnerabilityUUID'
   )
 end

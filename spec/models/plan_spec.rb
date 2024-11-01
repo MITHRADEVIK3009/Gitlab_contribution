@@ -3,6 +3,18 @@
 require 'spec_helper'
 
 RSpec.describe Plan do
+  describe 'scopes', :aggregate_failures do
+    let_it_be(:default_plan) { create(:default_plan) }
+
+    describe '.by_name' do
+      it 'returns plans by their name' do
+        expect(described_class.by_name('default')).to match_array([default_plan])
+        expect(described_class.by_name(%w[default unknown])).to match_array([default_plan])
+        expect(described_class.by_name(nil)).to be_empty
+      end
+    end
+  end
+
   describe '#default?' do
     subject { plan.default? }
 
@@ -48,5 +60,21 @@ RSpec.describe Plan do
     it 'successfully updates the limits' do
       expect(plan.actual_limits.update!(ci_instance_level_variables: 100)).to be_truthy
     end
+  end
+
+  describe '#ids_for_names' do
+    let_it_be(:default_plan) { create(:default_plan) }
+
+    subject(:plan) { described_class.ids_for_names([default_plan.name]) }
+
+    it { is_expected.to eq([default_plan.id]) }
+  end
+
+  describe '#names_for_ids' do
+    let_it_be(:default_plan) { create(:default_plan) }
+
+    subject(:plan) { described_class.names_for_ids([default_plan.id]) }
+
+    it { is_expected.to eq([default_plan.name]) }
   end
 end

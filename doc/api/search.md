@@ -1,41 +1,49 @@
 ---
-stage: Create
-group: Source Code
-info: "To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/engineering/ux/technical-writing/#assignments"
-type: reference, api
+stage: Data Stores
+group: Global Search
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# Search API **(FREE)**
+# Search API
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab-foss/-/issues/41763) in GitLab 10.5.
-> - [Feature flag `search_filter_by_confidential` removed](https://gitlab.com/gitlab-org/gitlab/-/issues/244923) in GitLab 13.6.
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** GitLab.com, Self-managed, GitLab Dedicated
 
 Every API call to search must be authenticated.
 
-## Advanced Search API
+When [advanced search is enabled](../user/search/advanced_search.md#enable-advanced-search),
+these additional scopes are available for the [advanced search](#advanced-search-api),
+[group search](#group-search-api), and [project search](#project-search-api) APIs:
 
-Search globally across the GitLab instance.
+- `wiki_blobs`
+- `commits`
+- `blobs`
+- `notes`
+
+If you want to use basic search instead, see
+[specify a search type](../user/search/index.md#specify-a-search-type).
+
+## Advanced search API
+
+Search for a [term](../user/search/advanced_search.md#syntax) across the entire GitLab instance.
+The response depends on the requested scope.
 
 ```plaintext
 GET /search
 ```
 
-| Attribute     | Type     | Required   | Description            |
-| ------------------- | ---------------- | ---------- | ---------------------------------------------------------------------------------------|
-| `scope`       | string   | yes        | The scope to search in                |
-| `search`      | string   | yes        | The search query  |
-| `state`       | string   | no        | Filter by state. Issues and merge requests are supported; it is ignored for other scopes. |
-| `confidential` | boolean   | no         | Filter by confidentiality. Issues scope is supported; it is ignored for other scopes. |
-| `order_by`    | string   | no         | Allowed values are `created_at` only. If this is not set, the results are either sorted by `created_at` in descending order for basic search, or by the most relevant documents when using advanced search.|
-| `sort`    | string   | no         | Allowed values are `asc` or `desc` only. If this is not set, the results are either sorted by `created_at` in descending order for basic search, or by the most relevant documents when using advanced search.|
+| Attribute     | Type     | Required   | Description |
+| ------------- | -------- | ---------- | ------------|
+| `scope`       | string   | Yes | The scope to search in. Values include `projects`, `issues`, `merge_requests`, `milestones`, `snippet_titles`, and `users`. Additional scopes are `wiki_blobs`, `commits`, `blobs`, and `notes`. |
+| `search`      | string   | Yes | The search term. |
+| `confidential` | boolean   | No | Filter by confidentiality. Supports `issues` scope; other scopes are ignored. |
+| `order_by`    | string   | No | Allowed values are `created_at` only. If not set, results are sorted by `created_at` in descending order for basic search, or by the most relevant documents for advanced search.|
+| `sort`    | string   | No | Allowed values are `asc` or `desc` only. If not set, results are sorted by `created_at` in descending order for basic search, or by the most relevant documents for advanced search.|
+| `state`       | string   | No | Filter by state. Supports `issues` and `merge_requests` scopes; other scopes are ignored. |
+| `fields` | array of strings | No | Array of fields you wish to search, allowed values are `title` only. Supports `issues` and `merge_requests` scopes; other scopes are ignored. Premium and Ultimate only. |
 
-Search the expression within the specified scope. Currently these scopes are supported: projects, issues, merge_requests, milestones, snippet_titles, users.
-
-If Elasticsearch is enabled additional scopes available are blobs, wiki_blobs, notes, and commits. Find more about [the feature](../integration/elasticsearch.md). **(PREMIUM)**
-
-The response depends on the requested scope.
-
-### Scope: projects
+### Scope: `projects`
 
 ```shell
 curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/search?scope=projects&search=flight"
@@ -53,12 +61,13 @@ Example response:
     "path": "flight",
     "path_with_namespace": "twitter/flight",
     "created_at": "2017-09-05T07:58:01.621Z",
-    "default_branch": "master",
+    "default_branch": "main",
     "tag_list":[], //deprecated, use `topics` instead
     "topics":[],
     "ssh_url_to_repo": "ssh://jarka@localhost:2222/twitter/flight.git",
     "http_url_to_repo": "http://localhost:3000/twitter/flight.git",
     "web_url": "http://localhost:3000/twitter/flight",
+    "readme_url": "http://localhost:3000/twitter/flight/-/blob/main/README.md",
     "avatar_url": null,
     "star_count": 0,
     "forks_count": 0,
@@ -67,7 +76,7 @@ Example response:
 ]
 ```
 
-### Scope: issues
+### Scope: `issues`
 
 ```shell
 curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/search?scope=issues&search=file"
@@ -131,9 +140,9 @@ Example response:
 ```
 
 NOTE:
-`assignee` column is deprecated, now we show it as a single-sized array `assignees` to conform to the GitLab EE API.
+The `assignee` column is deprecated. It is shown as a single-sized array `assignees` to conform to the GitLab EE API.
 
-### Scope: merge_requests
+### Scope: `merge_requests`
 
 ```shell
 curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/search?scope=merge_requests&search=file"
@@ -152,7 +161,7 @@ Example response:
     "state": "opened",
     "created_at": "2018-01-22T14:21:50.830Z",
     "updated_at": "2018-02-06T12:40:33.295Z",
-    "target_branch": "master",
+    "target_branch": "main",
     "source_branch": "jaja-test",
     "upvotes": 0,
     "downvotes": 0,
@@ -212,7 +221,7 @@ Example response:
 ]
 ```
 
-### Scope: milestones
+### Scope: `milestones`
 
 ```shell
 curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/search?scope=milestones&search=release"
@@ -237,7 +246,7 @@ Example response:
 ]
 ```
 
-### Scope: snippet_titles
+### Scope: `snippet_titles`
 
 ```shell
 curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/search?scope=snippet_titles&search=sample"
@@ -268,11 +277,33 @@ Example response:
 ]
 ```
 
-### Scope: wiki_blobs **(PREMIUM)**
+### Scope: `users`
 
-> Moved to GitLab Premium in 13.9.
+```shell
+curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/search?scope=users&search=doe"
+```
 
-This scope is available only if [Elasticsearch](../integration/elasticsearch.md) is enabled.
+Example response:
+
+```json
+[
+  {
+    "id": 1,
+    "name": "John Doe1",
+    "username": "user1",
+    "state": "active",
+    "avatar_url": "http://www.gravatar.com/avatar/c922747a93b40d1ea88262bf1aebee62?s=80&d=identicon",
+    "web_url": "http://localhost/user1"
+  }
+]
+```
+
+### Scope: `wiki_blobs`
+
+DETAILS:
+**Tier:** Premium, Ultimate
+
+This scope is available only when [advanced search is enabled](../user/search/advanced_search.md#enable-advanced-search).
 
 ```shell
 curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/search?scope=wiki_blobs&search=bye"
@@ -289,9 +320,10 @@ Example response:
     "path": "home.md",
     "filename": "home.md",
     "id": null,
-    "ref": "master",
+    "ref": "main",
     "startline": 5,
-    "project_id": 6
+    "project_id": 6,
+    "group_id": null
   }
 ]
 ```
@@ -299,11 +331,12 @@ Example response:
 NOTE:
 `filename` is deprecated in favor of `path`. Both return the full path of the file inside the repository, but in the future `filename` is intended to be only the filename and not the full path. For details, see [issue 34521](https://gitlab.com/gitlab-org/gitlab/-/issues/34521).
 
-### Scope: commits **(PREMIUM)**
+### Scope: `commits`
 
-> Moved to GitLab Premium in 13.9.
+DETAILS:
+**Tier:** Premium, Ultimate
 
-This scope is available only if [Elasticsearch](../integration/elasticsearch.md) is enabled.
+This scope is available only when [advanced search is enabled](../user/search/advanced_search.md#enable-advanced-search).
 
 ```shell
 curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/search?scope=commits&search=bye"
@@ -334,19 +367,20 @@ Example response:
 ]
 ```
 
-### Scope: blobs **(PREMIUM)**
+### Scope: `blobs`
 
-> Moved to GitLab Premium in 13.9.
+DETAILS:
+**Tier:** Premium, Ultimate
 
-This scope is available only if [Elasticsearch](../integration/elasticsearch.md) is enabled.
+This scope is available only when [advanced search is enabled](../user/search/advanced_search.md#enable-advanced-search).
 
-Filters are available for this scope:
+The following filters are available for this scope:
 
-- filename
-- path
-- extension
+- `filename`
+- `path`
+- `extension`
 
-to use a filter simply include it in your query like so: `a query filename:some_name*`.
+To use a filter, include it in your query. For example: `a query filename:some_name*`.
 
 You may use wildcards (`*`) to use glob matching.
 
@@ -365,7 +399,7 @@ Example response:
     "path": "README.md",
     "filename": "README.md",
     "id": null,
-    "ref": "master",
+    "ref": "main",
     "startline": 46,
     "project_id": 6
   }
@@ -375,14 +409,15 @@ Example response:
 NOTE:
 `filename` is deprecated in favor of `path`. Both return the full path of the file inside the repository, but in the future `filename` is intended to be only the filename and not the full path. For details, see [issue 34521](https://gitlab.com/gitlab-org/gitlab/-/issues/34521).
 
-### Scope: notes **(PREMIUM)**
+### Scope: `notes`
 
-> Moved to GitLab Premium in 13.9.
+DETAILS:
+**Tier:** Premium, Ultimate
 
-This scope is available only if [Elasticsearch](../integration/elasticsearch.md) is enabled.
+This scope is available only when [advanced search is enabled](../user/search/advanced_search.md#enable-advanced-search).
 
 ```shell
-curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/projects/6/search?scope=notes&search=maxime"
+curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/search?scope=notes&search=maxime"
 ```
 
 Example response:
@@ -406,59 +441,35 @@ Example response:
     "system": false,
     "noteable_id": 22,
     "noteable_type": "Issue",
+    "project_id": 6,
     "noteable_iid": 2
   }
 ]
 ```
 
-### Scope: users
+## Group search API
 
-```shell
-curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/search?scope=users&search=doe"
-```
+Search for a [term](../user/search/index.md) in the specified group.
 
-Example response:
-
-```json
-[
-  {
-    "id": 1,
-    "name": "John Doe1",
-    "username": "user1",
-    "state": "active",
-    "avatar_url": "http://www.gravatar.com/avatar/c922747a93b40d1ea88262bf1aebee62?s=80&d=identicon",
-    "web_url": "http://localhost/user1"
-  }
-]
-```
-
-## Group Search API
-
-Search within the specified group.
-
-If a user is not a member of a group and the group is private, a `GET` request on that group results in a `404` status code.
+If a user is not a member of a group and the group is private, a `GET` request on that group results in a `404 Not Found` status code.
 
 ```plaintext
 GET /groups/:id/search
 ```
 
-| Attribute     | Type     | Required   | Description            |
-| ------------------- | ---------------- | ---------- | ---------------------------------------------------------------------------------------|
-| `id`                | integer/string   | yes        | The ID or [URL-encoded path of the group](index.md#namespaced-path-encoding) owned by the authenticated user                |
-| `scope`       | string   | yes        | The scope to search in                |
-| `search`      | string   | yes        | The search query  |
-| `state`       | string   | no        | Filter by state. Issues and merge requests are supported; it is ignored for other scopes. |
-| `confidential` | boolean   | no         | Filter by confidentiality. Issues scope is supported; it is ignored for other scopes. |
-| `order_by`    | string   | no         | Allowed values are `created_at` only. If this is not set, the results are either sorted by `created_at` in descending order for basic search, or by the most relevant documents when using advanced search.|
-| `sort`    | string   | no         | Allowed values are `asc` or `desc` only. If this is not set, the results are either sorted by `created_at` in descending order for basic search, or by the most relevant documents when using advanced search.|
-
-Search the expression within the specified scope. Currently these scopes are supported: projects, issues, merge_requests, milestones, users.
-
-If Elasticsearch is enabled additional scopes available are blobs, wiki_blobs, notes, and commits. Find more about [the feature](../integration/elasticsearch.md). **(PREMIUM)**
+| Attribute | Type | Required | Description  |
+| --------- | ---- | -------- | -------------|
+| `id`                | integer or string   | Yes | The ID or [URL-encoded path of the group](rest/index.md#namespaced-paths). |
+| `scope`       | string   | Yes | The scope to search in. Values include `projects`, `issues`, `merge_requests`, `milestones`, and `users`. Additional scopes are `wiki_blobs`, `commits`, `blobs`, and `notes`. |
+| `search`      | string   | Yes | The search term. |
+| `confidential` | boolean   | No | Filter by confidentiality. Supports only `issues` scope; other scopes are ignored. |
+| `order_by`    | string   | No | Allowed values are `created_at` only. If not set, results are sorted by `created_at` in descending order for basic search, or by the most relevant documents for advanced search.|
+| `sort`    | string   | No | Allowed values are `asc` or `desc` only. If not set, results are sorted by `created_at` in descending order for basic search, or by the most relevant documents for advanced search.|
+| `state`       | string   | No | Filter by state. Supports `issues` and `merge_requests` only; other scopes are ignored. |
 
 The response depends on the requested scope.
 
-### Scope: projects
+### Scope: `projects`
 
 ```shell
 curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/groups/3/search?scope=projects&search=flight"
@@ -476,12 +487,13 @@ Example response:
     "path": "flight",
     "path_with_namespace": "twitter/flight",
     "created_at": "2017-09-05T07:58:01.621Z",
-    "default_branch": "master",
+    "default_branch": "main",
     "tag_list":[], //deprecated, use `topics` instead
     "topics":[],
     "ssh_url_to_repo": "ssh://jarka@localhost:2222/twitter/flight.git",
     "http_url_to_repo": "http://localhost:3000/twitter/flight.git",
     "web_url": "http://localhost:3000/twitter/flight",
+    "readme_url": "http://localhost:3000/twitter/flight/-/blob/main/README.md",
     "avatar_url": null,
     "star_count": 0,
     "forks_count": 0,
@@ -490,7 +502,7 @@ Example response:
 ]
 ```
 
-### Scope: issues
+### Scope: `issues`
 
 ```shell
 curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/groups/3/search?scope=issues&search=file"
@@ -556,7 +568,7 @@ Example response:
 NOTE:
 `assignee` column is deprecated, now we show it as a single-sized array `assignees` to conform to the GitLab EE API.
 
-### Scope: merge_requests
+### Scope: `merge_requests`
 
 ```shell
 curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/groups/3/search?scope=merge_requests&search=file"
@@ -575,7 +587,7 @@ Example response:
     "state": "opened",
     "created_at": "2018-01-22T14:21:50.830Z",
     "updated_at": "2018-02-06T12:40:33.295Z",
-    "target_branch": "master",
+    "target_branch": "main",
     "source_branch": "jaja-test",
     "upvotes": 0,
     "downvotes": 0,
@@ -635,7 +647,7 @@ Example response:
 ]
 ```
 
-### Scope: milestones
+### Scope: `milestones`
 
 ```shell
 curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/groups/3/search?scope=milestones&search=release"
@@ -660,11 +672,33 @@ Example response:
 ]
 ```
 
-### Scope: wiki_blobs **(PREMIUM)**
+### Scope: `users`
 
-> Moved to GitLab Premium in 13.9.
+```shell
+curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/groups/3/search?scope=users&search=doe"
+```
 
-This scope is available only if [Elasticsearch](../integration/elasticsearch.md) is enabled.
+Example response:
+
+```json
+[
+  {
+    "id": 1,
+    "name": "John Doe1",
+    "username": "user1",
+    "state": "active",
+    "avatar_url": "http://www.gravatar.com/avatar/c922747a93b40d1ea88262bf1aebee62?s=80&d=identicon",
+    "web_url": "http://localhost/user1"
+  }
+]
+```
+
+### Scope: `wiki_blobs`
+
+DETAILS:
+**Tier:** Premium, Ultimate
+
+This scope is available only when [advanced search is enabled](../user/search/advanced_search.md#enable-advanced-search).
 
 ```shell
 curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/groups/6/search?scope=wiki_blobs&search=bye"
@@ -681,9 +715,10 @@ Example response:
     "path": "home.md",
     "filename": "home.md",
     "id": null,
-    "ref": "master",
+    "ref": "main",
     "startline": 5,
-    "project_id": 6
+    "project_id": 6,
+    "group_id": 1
   }
 ]
 ```
@@ -691,11 +726,12 @@ Example response:
 NOTE:
 `filename` is deprecated in favor of `path`. Both return the full path of the file inside the repository, but in the future `filename` is intended to be only the filename and not the full path. For details, see [issue 34521](https://gitlab.com/gitlab-org/gitlab/-/issues/34521).
 
-### Scope: commits **(PREMIUM)**
+### Scope: `commits`
 
-> Moved to GitLab Premium in 13.9.
+DETAILS:
+**Tier:** Premium, Ultimate
 
-This scope is available only if [Elasticsearch](../integration/elasticsearch.md) is enabled.
+This scope is available only when [advanced search is enabled](../user/search/advanced_search.md#enable-advanced-search).
 
 ```shell
 curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/groups/6/search?scope=commits&search=bye"
@@ -726,19 +762,20 @@ Example response:
 ]
 ```
 
-### Scope: blobs **(PREMIUM)**
+### Scope: `blobs`
 
-> Moved to GitLab Premium in 13.9.
+DETAILS:
+**Tier:** Premium, Ultimate
 
-This scope is available only if [Elasticsearch](../integration/elasticsearch.md) is enabled.
+This scope is available only when [advanced search is enabled](../user/search/advanced_search.md#enable-advanced-search).
 
-Filters are available for this scope:
+The following filters are available for this scope:
 
-- filename
-- path
-- extension
+- `filename`
+- `path`
+- `extension`
 
-to use a filter simply include it in your query like so: `a query filename:some_name*`.
+To use a filter, include it in your query. For example: `a query filename:some_name*`.
 
 You may use wildcards (`*`) to use glob matching.
 
@@ -757,7 +794,7 @@ Example response:
     "path": "README.md",
     "filename": "README.md",
     "id": null,
-    "ref": "master",
+    "ref": "main",
     "startline": 46,
     "project_id": 6
   }
@@ -767,14 +804,15 @@ Example response:
 NOTE:
 `filename` is deprecated in favor of `path`. Both return the full path of the file inside the repository, but in the future `filename` is intended to be only the filename and not the full path. For details, see [issue 34521](https://gitlab.com/gitlab-org/gitlab/-/issues/34521).
 
-### Scope: notes **(PREMIUM)**
+### Scope: `notes`
 
-> Moved to GitLab Premium in 13.9.
+DETAILS:
+**Tier:** Premium, Ultimate
 
-This scope is available only if [Elasticsearch](../integration/elasticsearch.md) is enabled.
+This scope is available only when [advanced search is enabled](../user/search/advanced_search.md#enable-advanced-search).
 
 ```shell
-curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/projects/6/search?scope=notes&search=maxime"
+curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/groups/6/search?scope=notes&search=maxime"
 ```
 
 Example response:
@@ -798,35 +836,15 @@ Example response:
     "system": false,
     "noteable_id": 22,
     "noteable_type": "Issue",
+    "project_id": 6,
     "noteable_iid": 2
   }
 ]
 ```
 
-### Scope: users
+## Project search API
 
-```shell
-curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/groups/3/search?scope=users&search=doe"
-```
-
-Example response:
-
-```json
-[
-  {
-    "id": 1,
-    "name": "John Doe1",
-    "username": "user1",
-    "state": "active",
-    "avatar_url": "http://www.gravatar.com/avatar/c922747a93b40d1ea88262bf1aebee62?s=80&d=identicon",
-    "web_url": "http://localhost/user1"
-  }
-]
-```
-
-## Project Search API
-
-Search within the specified project.
+Search for a [term](../user/search/index.md) in the specified project.
 
 If a user is not a member of a project and the project is private, a `GET` request on that project results in a `404` status code.
 
@@ -834,22 +852,20 @@ If a user is not a member of a project and the project is private, a `GET` reque
 GET /projects/:id/search
 ```
 
-| Attribute     | Type     | Required   | Description            |
-| ------------------- | ---------------- | ---------- | ---------------------------------------------------------------------------------------|
-| `id`                | integer/string   | yes        | The ID or [URL-encoded path of the project](index.md#namespaced-path-encoding) owned by the authenticated user                |
-| `scope`       | string   | yes        | The scope to search in                |
-| `search`      | string   | yes        | The search query  |
-| `ref`         | string   | no         | The name of a repository branch or tag to search on. The project's default branch is used by default. This is only applicable for scopes: commits, blobs, and wiki_blobs.  |
-| `state`       | string   | no        | Filter by state. Issues and merge requests are supported; it is ignored for other scopes. |
-| `confidential` | boolean   | no         | Filter by confidentiality. Issues scope is supported; it is ignored for other scopes. |
-| `order_by`    | string   | no         | Allowed values are `created_at` only. If this is not set, the results are either sorted by `created_at` in descending order for basic search, or by the most relevant documents when using advanced search.|
-| `sort`    | string   | no         | Allowed values are `asc` or `desc` only. If this is not set, the results are either sorted by `created_at` in descending order for basic search, or by the most relevant documents when using advanced search.|
-
-Search the expression within the specified scope. Currently these scopes are supported: issues, merge_requests, milestones, notes, wiki_blobs, commits, blobs, users.
+| Attribute | Type | Required | Description |
+| --------- | ---- | -------- | ------------|
+| `id` | integer or string | Yes | The ID or [URL-encoded path of the project](rest/index.md#namespaced-paths). |
+| `scope`       | string   | Yes | The scope to search in. Values include `issues`, `merge_requests`, `milestones`, and `users`. Additional scopes are `wiki_blobs`, `commits`, `blobs`, and `notes`. |
+| `search`      | string   | Yes | The search term. |
+| `confidential` | boolean   | No | Filter by confidentiality. Supports `issues` scope; other scopes are ignored. |
+| `ref`         | string   | No | The name of a repository branch or tag to search on. The project's default branch is used by default. Applicable only for scopes `blobs`, `commits`, and `wiki_blobs`. |
+| `order_by`    | string   | No | Allowed values are `created_at` only. If not set, results are sorted by `created_at` in descending order for basic search, or by the most relevant documents for advanced search.|
+| `sort`    | string   | No | Allowed values are `asc` or `desc` only. If not set, results are sorted by `created_at` in descending order for basic search, or by the most relevant documents for advanced search.|
+| `state`       | string   | No | Filter by state. Supports the `issues` and `merge_requests` scopes; other scopes are ignored. |
 
 The response depends on the requested scope.
 
-### Scope: issues
+### Scope: `issues`
 
 ```shell
 curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/projects/12/search?scope=issues&search=file"
@@ -915,7 +931,7 @@ Example response:
 NOTE:
 `assignee` column is deprecated, now we show it as a single-sized array `assignees` to conform to the GitLab EE API.
 
-### Scope: merge_requests
+### Scope: `merge_requests`
 
 ```shell
 curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/projects/6/search?scope=merge_requests&search=file"
@@ -934,7 +950,7 @@ Example response:
     "state": "opened",
     "created_at": "2018-01-22T14:21:50.830Z",
     "updated_at": "2018-02-06T12:40:33.295Z",
-    "target_branch": "master",
+    "target_branch": "main",
     "source_branch": "jaja-test",
     "upvotes": 0,
     "downvotes": 0,
@@ -994,7 +1010,7 @@ Example response:
 ]
 ```
 
-### Scope: milestones
+### Scope: `milestones`
 
 ```shell
 curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/projects/12/search?scope=milestones&search=release"
@@ -1019,14 +1035,10 @@ Example response:
 ]
 ```
 
-### Scope: notes **(PREMIUM)**
-
-> Moved to GitLab Premium in 13.9.
-
-This scope is available only if [Elasticsearch](../integration/elasticsearch.md) is enabled.
+### Scope: `users`
 
 ```shell
-curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/projects/6/search?scope=notes&search=maxime"
+curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/projects/6/search?scope=users&search=doe"
 ```
 
 Example response:
@@ -1034,40 +1046,30 @@ Example response:
 ```json
 [
   {
-    "id": 191,
-    "body": "Harum maxime consequuntur et et deleniti assumenda facilis.",
-    "attachment": null,
-    "author": {
-      "id": 23,
-      "name": "User 1",
-      "username": "user1",
-      "state": "active",
-      "avatar_url": "https://www.gravatar.com/avatar/111d68d06e2d317b5a59c2c6c5bad808?s=80&d=identicon",
-      "web_url": "http://localhost:3000/user1"
-    },
-    "created_at": "2017-09-05T08:01:32.068Z",
-    "updated_at": "2017-09-05T08:01:32.068Z",
-    "system": false,
-    "noteable_id": 22,
-    "noteable_type": "Issue",
-    "noteable_iid": 2
+    "id": 1,
+    "name": "John Doe1",
+    "username": "user1",
+    "state": "active",
+    "avatar_url": "http://www.gravatar.com/avatar/c922747a93b40d1ea88262bf1aebee62?s=80&d=identicon",
+    "web_url": "http://localhost/user1"
   }
 ]
 ```
 
-### Scope: wiki_blobs **(PREMIUM)**
+### Scope: `wiki_blobs`
 
-> Moved to GitLab Premium in 13.9.
+DETAILS:
+**Tier:** Premium, Ultimate
 
-This scope is available only if [Elasticsearch](../integration/elasticsearch.md) is enabled.
+This scope is available only when [advanced search is enabled](../user/search/advanced_search.md#enable-advanced-search).
 
-Filters are available for this scope:
+The following filters are available for this scope:
 
-- filename
-- path
-- extension
+- `filename`
+- `path`
+- `extension`
 
-To use a filter simply include it in your query like: `a query filename:some_name*`.
+To use a filter, include it in your query. For example: `a query filename:some_name*`.
 You may use wildcards (`*`) to use glob matching.
 
 Wiki blobs searches are performed on both filenames and contents. Search
@@ -1093,21 +1095,23 @@ Example response:
     "path": "home.md",
     "filename": "home.md",
     "id": null,
-    "ref": "master",
+    "ref": "main",
     "startline": 5,
-    "project_id": 6
+    "project_id": 6,
+    "group_id": 1
   }
 ]
 ```
 
 NOTE:
-`filename` is deprecated in favor of `path`. Both return the full path of the file inside the repository, but in the future `filename` are intended to be only the filename and not the full path. For details, see [issue 34521](https://gitlab.com/gitlab-org/gitlab/-/issues/34521).
+`filename` is deprecated in favor of `path`. Both return the full path of the file inside the repository, but in the future `filename` is intended to be only the filename and not the full path. For details, see [issue 34521](https://gitlab.com/gitlab-org/gitlab/-/issues/34521).
 
-### Scope: commits **(PREMIUM)**
+### Scope: `commits`
 
-> Moved to GitLab Premium in 13.9.
+DETAILS:
+**Tier:** Premium, Ultimate
 
-This scope is available only if [Elasticsearch](../integration/elasticsearch.md) is enabled.
+This scope is available only when [advanced search is enabled](../user/search/advanced_search.md#enable-advanced-search).
 
 ```shell
 curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/projects/6/search?scope=commits&search=bye"
@@ -1138,19 +1142,20 @@ Example response:
 ]
 ```
 
-### Scope: blobs **(PREMIUM)**
+### Scope: `blobs`
 
-> Moved to GitLab Premium in 13.9.
+DETAILS:
+**Tier:** Premium, Ultimate
 
-This scope is available only if [Elasticsearch](../integration/elasticsearch.md) is enabled.
+This scope is available only when [advanced search is enabled](../user/search/advanced_search.md#enable-advanced-search).
 
-Filters are available for this scope:
+The following filters are available for this scope:
 
-- filename
-- path
-- extension
+- `filename`
+- `path`
+- `extension`
 
-To use a filter simply include it in your query like: `a query filename:some_name*`.
+To use a filter, include it in your query. For example: `a query filename:some_name*`.
 You may use wildcards (`*`) to use glob matching.
 
 Blobs searches are performed on both filenames and contents. Search results:
@@ -1161,7 +1166,7 @@ Blobs searches are performed on both filenames and contents. Search results:
   times in the content.
 
 ```shell
-curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/projects/6/search?scope=blobs&search=installation&ref=feature"
+curl --request GET --header "PRIVATE-TOKEN: <your_access_token>" https://gitlab.example.com/api/v4/projects/6/search?scope=blobs&search=keyword%20filename:*.py
 ```
 
 Example response:
@@ -1175,7 +1180,7 @@ Example response:
     "path": "README.md",
     "filename": "README.md",
     "id": null,
-    "ref": "feature",
+    "ref": "main",
     "startline": 46,
     "project_id": 6
   }
@@ -1185,10 +1190,13 @@ Example response:
 NOTE:
 `filename` is deprecated in favor of `path`. Both return the full path of the file inside the repository, but in the future `filename` is intended to be only the filename and not the full path. For details, see [issue 34521](https://gitlab.com/gitlab-org/gitlab/-/issues/34521).
 
-### Scope: users
+### Scope: `notes`
+
+DETAILS:
+**Tier:** Premium, Ultimate
 
 ```shell
-curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/projects/6/search?scope=users&search=doe"
+curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/projects/6/search?scope=notes&search=maxime"
 ```
 
 Example response:
@@ -1196,12 +1204,24 @@ Example response:
 ```json
 [
   {
-    "id": 1,
-    "name": "John Doe1",
-    "username": "user1",
-    "state": "active",
-    "avatar_url": "http://www.gravatar.com/avatar/c922747a93b40d1ea88262bf1aebee62?s=80&d=identicon",
-    "web_url": "http://localhost/user1"
+    "id": 191,
+    "body": "Harum maxime consequuntur et et deleniti assumenda facilis.",
+    "attachment": null,
+    "author": {
+      "id": 23,
+      "name": "User 1",
+      "username": "user1",
+      "state": "active",
+      "avatar_url": "https://www.gravatar.com/avatar/111d68d06e2d317b5a59c2c6c5bad808?s=80&d=identicon",
+      "web_url": "http://localhost:3000/user1"
+    },
+    "created_at": "2017-09-05T08:01:32.068Z",
+    "updated_at": "2017-09-05T08:01:32.068Z",
+    "system": false,
+    "noteable_id": 22,
+    "noteable_type": "Issue",
+    "project_id": 6,
+    "noteable_iid": 2
   }
 ]
 ```

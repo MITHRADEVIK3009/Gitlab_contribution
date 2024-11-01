@@ -4,7 +4,7 @@ module QA
   module Resource
     module Events
       MAX_WAIT = 60
-      RAISE_ON_FAILURE = true
+      RAISE_ON_FAILURE = false
 
       EventNotFoundError = Class.new(RuntimeError)
 
@@ -15,7 +15,7 @@ module QA
           query << "target_type=#{CGI.escape(target_type)}" if target_type
           path = [api_get_events]
           path << "?#{query.join("&")}" unless query.empty?
-          parse_body(api_get_from("#{path.join}"))
+          parse_body(api_get_from(path.join.to_s))
         end
 
         private

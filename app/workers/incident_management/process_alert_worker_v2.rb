@@ -1,10 +1,11 @@
 # frozen_string_literal: true
 
 module IncidentManagement
-  class ProcessAlertWorkerV2 # rubocop:disable Scalability/IdempotentWorker
+  class ProcessAlertWorkerV2
     include ApplicationWorker
 
     data_consistency :always
+    worker_resource_boundary :cpu
 
     queue_namespace :incident_management
     feature_category :incident_management
@@ -31,18 +32,18 @@ module IncidentManagement
 
     def create_issue_for(alert)
       AlertManagement::CreateAlertIssueService
-        .new(alert, User.alert_bot)
+        .new(alert, Users::Internal.alert_bot)
         .execute
     end
 
     def log_warning(alert, result)
-      issue_id = result.payload[:issue]&.id
+      issue_id = result[:issue]&.id
 
       Gitlab::AppLogger.warn(
         message: 'Cannot process an Incident',
         issue_id: issue_id,
         alert_id: alert.id,
-        errors: result.message
+        errors: result.errors.join(', ')
       )
     end
   end

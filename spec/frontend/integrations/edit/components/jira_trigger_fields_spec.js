@@ -1,10 +1,15 @@
 import { GlFormCheckbox } from '@gitlab/ui';
+import Vue, { nextTick } from 'vue';
+// eslint-disable-next-line no-restricted-imports
+import Vuex from 'vuex';
 import { mountExtended } from 'helpers/vue_test_utils_helper';
-
 import JiraTriggerFields from '~/integrations/edit/components/jira_trigger_fields.vue';
+
+Vue.use(Vuex);
 
 describe('JiraTriggerFields', () => {
   let wrapper;
+  let store;
 
   const defaultProps = {
     initialTriggerCommit: false,
@@ -13,17 +18,17 @@ describe('JiraTriggerFields', () => {
   };
 
   const createComponent = (props, isInheriting = false) => {
-    wrapper = mountExtended(JiraTriggerFields, {
-      propsData: { ...defaultProps, ...props },
-      computed: {
+    store = new Vuex.Store({
+      getters: {
         isInheriting: () => isInheriting,
       },
     });
-  };
 
-  afterEach(() => {
-    wrapper.destroy();
-  });
+    wrapper = mountExtended(JiraTriggerFields, {
+      propsData: { ...defaultProps, ...props },
+      store,
+    });
+  };
 
   const findCommentSettings = () => wrapper.findByTestId('comment-settings');
   const findCommentDetail = () => wrapper.findByTestId('comment-detail');
@@ -71,12 +76,11 @@ describe('JiraTriggerFields', () => {
       });
 
       describe('on enable comments', () => {
-        it('shows comment detail', () => {
+        it('shows comment detail', async () => {
           findCommentSettingsCheckbox().vm.$emit('input', true);
 
-          return wrapper.vm.$nextTick().then(() => {
-            expect(findCommentDetail().isVisible()).toBe(true);
-          });
+          await nextTick();
+          expect(findCommentDetail().isVisible()).toBe(true);
         });
       });
     });
@@ -107,7 +111,7 @@ describe('JiraTriggerFields', () => {
     });
 
     describe('initialJiraIssueTransitionAutomatic is false, initialJiraIssueTransitionId is not set', () => {
-      it('selects automatic transitions when enabling transitions', () => {
+      it('selects automatic transitions when enabling transitions', async () => {
         createComponent({
           initialTriggerCommit: true,
           initialEnableComments: true,
@@ -115,13 +119,11 @@ describe('JiraTriggerFields', () => {
 
         const checkbox = findIssueTransitionEnabled();
         expect(checkbox.element.checked).toBe(false);
-        checkbox.trigger('click');
+        await checkbox.setChecked(true);
 
-        return wrapper.vm.$nextTick().then(() => {
-          const [radio1, radio2] = findIssueTransitionModeRadios().wrappers;
-          expect(radio1.element.checked).toBe(true);
-          expect(radio2.element.checked).toBe(false);
-        });
+        const [radio1, radio2] = findIssueTransitionModeRadios().wrappers;
+        expect(radio1.element.checked).toBe(true);
+        expect(radio2.element.checked).toBe(false);
       });
     });
 
@@ -193,7 +195,7 @@ describe('JiraTriggerFields', () => {
       );
 
       wrapper.findAll('[type=text], [type=checkbox], [type=radio]').wrappers.forEach((input) => {
-        expect(input.attributes('disabled')).toBe('disabled');
+        expect(input.attributes('disabled')).toBeDefined();
       });
     });
   });

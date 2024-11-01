@@ -2,16 +2,19 @@
 
 require 'spec_helper'
 
-RSpec.describe 'admin Geo Sidebar', :js, :geo do
+RSpec.describe 'admin Geo Sidebar', :js, :geo, feature_category: :geo_replication do
   include ::EE::GeoHelpers
   include StubENV
 
   let_it_be(:admin) { create(:admin) }
+  let_it_be(:primary_node) { create(:geo_node, :primary) }
 
   before do
+    allow(admin).to receive(:can_admin_all_resources?).and_return(true)
     stub_licensed_features(geo: true)
+    stub_current_geo_node(primary_node)
     sign_in(admin)
-    gitlab_enable_admin_mode_sign_in(admin)
+    enable_admin_mode!(admin)
   end
 
   shared_examples 'active sidebar link' do |link_name|
@@ -21,13 +24,14 @@ RSpec.describe 'admin Geo Sidebar', :js, :geo do
     end
 
     it 'has active class' do
-      sidebar_link = page.find("a[title=\"#{link_name}\"]").find(:xpath, '..')
-      expect(sidebar_link[:class]).to include('active')
+      within_testid('super-sidebar') do
+        expect(page).to have_css('a[aria-current="page"]', text: link_name)
+      end
     end
   end
 
-  describe 'visiting geo nodes' do
-    it_behaves_like 'active sidebar link', 'Nodes' do
+  describe 'visiting geo sites' do
+    it_behaves_like 'active sidebar link', 'Sites' do
       let(:path) { admin_geo_nodes_path }
     end
   end
@@ -47,27 +51,9 @@ RSpec.describe 'admin Geo Sidebar', :js, :geo do
       stub_secondary_node
     end
 
-    describe 'visiting geo projects' do
-      it_behaves_like 'active sidebar link', 'Replication' do
-        let(:path) { admin_geo_projects_path }
-      end
-    end
-
-    describe 'visiting geo designs' do
-      it_behaves_like 'active sidebar link', 'Replication' do
-        let(:path) { admin_geo_designs_path }
-      end
-    end
-
-    describe 'visiting geo uploads' do
-      it_behaves_like 'active sidebar link', 'Replication' do
-        let(:path) { admin_geo_uploads_path }
-      end
-    end
-
     describe 'visiting geo replicables' do
-      Gitlab::Geo.enabled_replicator_classes.each do |replicator_class|
-        it_behaves_like 'active sidebar link', 'Replication' do
+      Gitlab::Geo.replication_enabled_replicator_classes.each do |replicator_class|
+        it_behaves_like 'active sidebar link', 'Sites' do
           let(:path) { admin_geo_replicables_path(replicable_name_plural: replicator_class.replicable_name_plural) }
         end
       end

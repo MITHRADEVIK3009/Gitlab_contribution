@@ -3,19 +3,29 @@
 module Gitlab
   module RackAttack
     module Request
+      include ::Gitlab::Utils::StrongMemoize
+
+      API_PATH_REGEX = %r{^/api/|/oauth/}
+      FILES_PATH_REGEX = %r{^/api/v\d+/projects/[^/]+/repository/files/.+}
+      GROUP_PATH_REGEX = %r{^/api/v\d+/groups/[^/]+/?$}
+
       def unauthenticated?
-        !(authenticated_user_id([:api, :rss, :ics]) || authenticated_runner_id)
+        !(authenticated_identifier([:api, :rss, :ics]) || authenticated_runner_id)
       end
 
-      def throttled_user_id(request_formats)
-        user_id = authenticated_user_id(request_formats)
+      def throttled_identifer(request_formats)
+        identifier = authenticated_identifier(request_formats)
+        return unless identifier
 
-        if Gitlab::RackAttack.user_allowlist.include?(user_id)
+        identifier_type = identifier[:identifier_type]
+        identifier_id = identifier[:identifier_id]
+
+        if identifier_type == :user && Gitlab::RackAttack.user_allowlist.include?(identifier_id)
           Gitlab::Instrumentation::Throttle.safelist = 'throttle_user_allowlist'
           return
         end
 
-        user_id
+        "#{identifier_type}:#{identifier_id}"
       end
 
       def authenticated_runner_id
@@ -23,23 +33,31 @@ module Gitlab
       end
 
       def api_request?
-        path.start_with?('/api')
+        matches?(API_PATH_REGEX)
+      end
+
+      def logical_path
+        @logical_path ||= path.delete_prefix(Gitlab.config.gitlab.relative_url_root)
+      end
+
+      def matches?(regex)
+        logical_path.match?(regex)
       end
 
       def api_internal_request?
-        path =~ %r{^/api/v\d+/internal/}
+        matches?(%r{^/api/v\d+/internal/})
       end
 
       def health_check_request?
-        path =~ %r{^/-/(health|liveness|readiness|metrics)}
+        matches?(%r{^/-/(health|liveness|readiness|metrics)})
       end
 
       def container_registry_event?
-        path =~ %r{^/api/v\d+/container_registry_event/}
+        matches?(%r{^/api/v\d+/container_registry_event/})
       end
 
       def product_analytics_collector_request?
-        path.start_with?('/-/collector/i')
+        logical_path.start_with?('/-/collector/i')
       end
 
       def should_be_skipped?
@@ -51,68 +69,156 @@ module Gitlab
       end
 
       def protected_path?
-        !protected_path_regex.nil?
+        matches?(protected_paths_regex)
       end
 
-      def protected_path_regex
-        path =~ protected_paths_regex
+      def get_request_protected_path?
+        matches?(protected_paths_for_get_request_regex)
       end
 
-      def throttle_unauthenticated?
-        !should_be_skipped? &&
-        !throttle_unauthenticated_packages_api? &&
-        Gitlab::Throttle.settings.throttle_unauthenticated_enabled &&
-        unauthenticated?
+      def throttle?(throttle, authenticated:)
+        fragment = Gitlab::Throttle.throttle_fragment!(throttle, authenticated: authenticated)
+
+        __send__("#{fragment}?") # rubocop:disable GitlabSecurity/PublicSend
+      end
+
+      def throttle_unauthenticated_api?
+        api_request? &&
+          !should_be_skipped? &&
+          !frontend_request? &&
+          !throttle_unauthenticated_packages_api? &&
+          !throttle_unauthenticated_files_api? &&
+          !throttle_unauthenticated_deprecated_api? &&
+          Gitlab::Throttle.settings.throttle_unauthenticated_api_enabled &&
+          unauthenticated?
+      end
+
+      def throttle_unauthenticated_web?
+        (web_request? || frontend_request?) &&
+          !should_be_skipped? &&
+          !git_path? &&
+          # TODO: Column will be renamed in https://gitlab.com/gitlab-org/gitlab/-/issues/340031
+          Gitlab::Throttle.settings.throttle_unauthenticated_enabled &&
+          unauthenticated?
       end
 
       def throttle_authenticated_api?
         api_request? &&
-        !throttle_authenticated_packages_api? &&
-        Gitlab::Throttle.settings.throttle_authenticated_api_enabled
+          !frontend_request? &&
+          !throttle_authenticated_packages_api? &&
+          !throttle_authenticated_files_api? &&
+          !throttle_authenticated_deprecated_api? &&
+          Gitlab::Throttle.settings.throttle_authenticated_api_enabled
       end
 
       def throttle_authenticated_web?
-        web_request? &&
-        Gitlab::Throttle.settings.throttle_authenticated_web_enabled
+        (web_request? || frontend_request?) &&
+          !throttle_authenticated_git_lfs? &&
+          Gitlab::Throttle.settings.throttle_authenticated_web_enabled
       end
 
       def throttle_unauthenticated_protected_paths?
         post? &&
-        !should_be_skipped? &&
-        protected_path? &&
-        Gitlab::Throttle.protected_paths_enabled? &&
-        unauthenticated?
+          !should_be_skipped? &&
+          protected_path? &&
+          Gitlab::Throttle.protected_paths_enabled? &&
+          unauthenticated?
       end
 
       def throttle_authenticated_protected_paths_api?
         post? &&
-        api_request? &&
-        protected_path? &&
-        Gitlab::Throttle.protected_paths_enabled?
+          api_request? &&
+          protected_path? &&
+          Gitlab::Throttle.protected_paths_enabled?
       end
 
       def throttle_authenticated_protected_paths_web?
         post? &&
-        web_request? &&
-        protected_path? &&
-        Gitlab::Throttle.protected_paths_enabled?
+          web_request? &&
+          protected_path? &&
+          Gitlab::Throttle.protected_paths_enabled?
+      end
+
+      def throttle_unauthenticated_get_protected_paths?
+        get? &&
+          !should_be_skipped? &&
+          get_request_protected_path? &&
+          Gitlab::Throttle.protected_paths_enabled? &&
+          unauthenticated?
+      end
+
+      def throttle_authenticated_get_protected_paths_api?
+        get? &&
+          api_request? &&
+          get_request_protected_path? &&
+          Gitlab::Throttle.protected_paths_enabled?
+      end
+
+      def throttle_authenticated_get_protected_paths_web?
+        get? &&
+          web_request? &&
+          get_request_protected_path? &&
+          Gitlab::Throttle.protected_paths_enabled?
       end
 
       def throttle_unauthenticated_packages_api?
         packages_api_path? &&
-        Gitlab::Throttle.settings.throttle_unauthenticated_packages_api_enabled &&
-        unauthenticated?
+          Gitlab::Throttle.settings.throttle_unauthenticated_packages_api_enabled &&
+          unauthenticated?
       end
 
       def throttle_authenticated_packages_api?
         packages_api_path? &&
-        Gitlab::Throttle.settings.throttle_authenticated_packages_api_enabled
+          Gitlab::Throttle.settings.throttle_authenticated_packages_api_enabled
+      end
+
+      def throttle_unauthenticated_git_http?
+        git_path? &&
+          Gitlab::Throttle.settings.throttle_unauthenticated_git_http_enabled &&
+          unauthenticated?
+      end
+
+      def throttle_authenticated_git_lfs?
+        git_lfs_path? &&
+          Gitlab::Throttle.settings.throttle_authenticated_git_lfs_enabled
+      end
+
+      def throttle_unauthenticated_files_api?
+        files_api_path? &&
+          Gitlab::Throttle.settings.throttle_unauthenticated_files_api_enabled &&
+          unauthenticated?
+      end
+
+      def throttle_authenticated_files_api?
+        files_api_path? &&
+          Gitlab::Throttle.settings.throttle_authenticated_files_api_enabled
+      end
+
+      def throttle_unauthenticated_deprecated_api?
+        deprecated_api_request? &&
+          Gitlab::Throttle.settings.throttle_unauthenticated_deprecated_api_enabled &&
+          unauthenticated?
+      end
+
+      def throttle_authenticated_deprecated_api?
+        deprecated_api_request? &&
+          Gitlab::Throttle.settings.throttle_authenticated_deprecated_api_enabled
       end
 
       private
 
-      def authenticated_user_id(request_formats)
-        request_authenticator.user(request_formats)&.id
+      def authenticated_identifier(request_formats)
+        requester = request_authenticator.find_authenticated_requester(request_formats)
+
+        return unless requester
+
+        identifier_type = if requester.is_a?(DeployToken)
+                            :deploy_token
+                          else
+                            :user
+                          end
+
+        { identifier_type: identifier_type, identifier_id: requester.id }
       end
 
       def request_authenticator
@@ -127,8 +233,46 @@ module Gitlab
         Regexp.union(protected_paths.map { |path| /\A#{Regexp.escape(path)}/ })
       end
 
+      def protected_paths_for_get_request
+        Gitlab::CurrentSettings.current_application_settings.protected_paths_for_get_request
+      end
+
+      def protected_paths_for_get_request_regex
+        Regexp.union(protected_paths_for_get_request.map { |path| /\A#{Regexp.escape(path)}/ })
+      end
+
       def packages_api_path?
-        path =~ ::Gitlab::Regex::Packages::API_PATH_REGEX
+        matches?(::Gitlab::Regex::Packages::API_PATH_REGEX)
+      end
+
+      def git_path?
+        matches?(::Gitlab::PathRegex.repository_git_route_regex)
+      end
+
+      def git_lfs_path?
+        matches?(::Gitlab::PathRegex.repository_git_lfs_route_regex)
+      end
+
+      def files_api_path?
+        matches?(FILES_PATH_REGEX)
+      end
+
+      def frontend_request?
+        strong_memoize(:frontend_request) do
+          next false unless env.include?('HTTP_X_CSRF_TOKEN') && session.include?(:_csrf_token)
+
+          # CSRF tokens are not verified for GET/HEAD requests, so we pretend that we always have a POST request.
+          Gitlab::RequestForgeryProtection.verified?(env.merge('REQUEST_METHOD' => 'POST'))
+        end
+      end
+
+      def deprecated_api_request?
+        # The projects member of the groups endpoint is deprecated. If left
+        # unspecified, with_projects defaults to true
+        with_projects = params['with_projects']
+        with_projects = true if with_projects.blank?
+
+        matches?(GROUP_PATH_REGEX) && Gitlab::Utils.to_boolean(with_projects)
       end
     end
   end

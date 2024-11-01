@@ -15,10 +15,14 @@ module Gitlab
     #     end
     class Client
       include ::Gitlab::Utils::StrongMemoize
+      include ::Gitlab::GithubImport::Clients::SearchRepos
 
       attr_reader :octokit
 
       SEARCH_MAX_REQUESTS_PER_MINUTE = 30
+      DEFAULT_PER_PAGE = 100
+      LOWER_PER_PAGE = 50
+      CLIENT_CONNECTION_ERROR = ::Faraday::ConnectionFailed # used/set in sawyer agent which octokit uses
 
       # A single page of data and the corresponding page number.
       Page = Struct.new(:objects, :number)
@@ -44,7 +48,7 @@ module Gitlab
       #            this value to `true` for parallel importing is crucial as
       #            otherwise hitting the rate limit will result in a thread
       #            being blocked in a `sleep()` call for up to an hour.
-      def initialize(token, host: nil, per_page: 100, parallel: true)
+      def initialize(token, host: nil, per_page: DEFAULT_PER_PAGE, parallel: true)
         @host = host
         @octokit = ::Octokit::Client.new(
           access_token: token,
@@ -63,25 +67,41 @@ module Gitlab
       end
 
       # Returns the details of a GitHub user.
+      # 304 (Not Modified) status means the user is cached - API won't return user data.
       #
-      # username - The username of the user.
-      def user(username)
-        with_rate_limit { octokit.user(username) }
+      # @param username[String] the username of the user.
+      # @param options[Hash] the optional parameters.
+      def user(username, options = {})
+        with_rate_limit do
+          user = octokit.user(username, options)
+
+          next if octokit.last_response&.status == 304
+
+          user.to_h
+        end
       end
 
       def pull_request_reviews(repo_name, iid)
         each_object(:pull_request_reviews, repo_name, iid)
       end
 
+      def pull_request_review_requests(repo_name, iid)
+        with_rate_limit { octokit.pull_request_review_requests(repo_name, iid).to_h }
+      end
+
+      def repos(options = {})
+        octokit.repos(nil, options).map(&:to_h)
+      end
+
       # Returns the details of a GitHub repository.
       #
       # name - The path (in the form `owner/repository`) of the repository.
       def repository(name)
-        with_rate_limit { octokit.repo(name) }
+        with_rate_limit { octokit.repo(name).to_h }
       end
 
       def pull_request(repo_name, iid)
-        with_rate_limit { octokit.pull_request(repo_name, iid) }
+        with_rate_limit { octokit.pull_request(repo_name, iid).to_h }
       end
 
       def labels(*args)
@@ -96,6 +116,18 @@ module Gitlab
         each_object(:releases, *args)
       end
 
+      def branches(*args)
+        each_object(:branches, *args)
+      end
+
+      def collaborators(*args)
+        each_object(:collaborators, *args)
+      end
+
+      def branch_protection(repo_name, branch_name)
+        with_rate_limit { octokit.branch_protection(repo_name, branch_name).to_h }
+      end
+
       # Fetches data from the GitHub API and yields a Page object for every page
       # of data, without loading all of them into memory.
       #
@@ -104,7 +136,7 @@ module Gitlab
       #
       # rubocop: disable GitlabSecurity/PublicSend
       def each_page(method, *args, &block)
-        return to_enum(__method__, method, *args) unless block_given?
+        return to_enum(__method__, method, *args) unless block
 
         page =
           if args.last.is_a?(Hash) && args.last[:page]
@@ -131,11 +163,11 @@ module Gitlab
       # method - The method to send to Octokit for querying data.
       # args - Any arguments to pass to the Octokit method.
       def each_object(method, *args, &block)
-        return to_enum(__method__, method, *args) unless block_given?
+        return to_enum(__method__, method, *args) unless block
 
         each_page(method, *args) do |page|
           page.objects.each do |object|
-            yield object
+            yield object.to_h
           end
         end
       end
@@ -146,34 +178,21 @@ module Gitlab
       # whether we are running in parallel mode or not. For more information see
       # `#rate_or_wait_for_rate_limit`.
       def with_rate_limit
-        return yield unless rate_limiting_enabled?
+        return with_retry { yield } unless rate_limiting_enabled?
 
         request_count_counter.increment
 
-        raise_or_wait_for_rate_limit unless requests_remaining?
+        raise_or_wait_for_rate_limit('Internal threshold reached') unless requests_remaining?
 
         begin
-          yield
-        rescue ::Octokit::TooManyRequests
-          raise_or_wait_for_rate_limit
+          with_retry { yield }
+        rescue ::Octokit::TooManyRequests => e
+          raise_or_wait_for_rate_limit(e.response_body)
 
           # This retry will only happen when running in sequential mode as we'll
           # raise an error in parallel mode.
           retry
         end
-      end
-
-      def search_repos_by_name(name, options = {})
-        octokit.search_repositories(search_query(str: name, type: :name), options)
-      end
-
-      def search_query(str:, type:, include_collaborations: true, include_orgs: true)
-        query = "#{str} in:#{type} is:public,private user:#{octokit.user.login}"
-
-        query = [query, collaborations_subquery].join(' ') if include_collaborations
-        query = [query, organizations_subquery].join(' ') if include_orgs
-
-        query
       end
 
       # Returns `true` if we're still allowed to perform API calls.
@@ -194,11 +213,11 @@ module Gitlab
         octokit.rate_limit.limit
       end
 
-      def raise_or_wait_for_rate_limit
+      def raise_or_wait_for_rate_limit(message)
         rate_limit_counter.increment
 
         if parallel?
-          raise RateLimitError
+          raise RateLimitError, message
         else
           sleep(rate_limit_resets_in)
         end
@@ -218,11 +237,11 @@ module Gitlab
       end
 
       def api_endpoint
-        @host || custom_api_endpoint || default_api_endpoint
+        formatted_host || custom_api_endpoint || default_api_endpoint
       end
 
       def web_endpoint
-        @host || custom_api_endpoint || ::Octokit::Default.web_endpoint
+        formatted_host || custom_api_endpoint || ::Octokit::Default.web_endpoint
       end
 
       def custom_api_endpoint
@@ -257,16 +276,33 @@ module Gitlab
 
       private
 
-      def collaborations_subquery
-        each_object(:repos, nil, { affiliation: 'collaborator' })
-          .map { |repo| "repo:#{repo.full_name}" }
-          .join(' ')
+      def formatted_host
+        strong_memoize(:formatted_host) do
+          next if @host.nil?
+
+          uri = URI.parse(@host)
+          uri.path = '/api/v3' if uri.host != 'github.com' && !uri.path.start_with?('/api/')
+          uri.to_s
+        end
       end
 
-      def organizations_subquery
-        each_object(:organizations)
-          .map { |org| "org:#{org.login}" }
-          .join(' ')
+      def with_retry
+        Retriable.retriable(on: CLIENT_CONNECTION_ERROR, on_retry: on_retry) do
+          yield
+        end
+      end
+
+      def on_retry
+        proc do |exception, try, elapsed_time, next_interval|
+          Logger.info(
+            message: "GitHub connection retry triggered",
+            'error.class': exception.class,
+            'exception.message': exception.message,
+            try_count: try,
+            elapsed_time_s: elapsed_time,
+            wait_to_retry_s: next_interval
+          )
+        end
       end
     end
   end

@@ -34,8 +34,7 @@ RSpec.describe LdapGroupLink do
       it 'validates uniqueness based on group_id and provider' do
         create(:ldap_group_link, filter: '(a=b)', group_id: 1, provider: 'ldapmain', cn: nil)
 
-        group_link = build(:ldap_group_link,
-                           filter: '(a=b)', group_id: 1, provider: 'ldapmain', cn: nil)
+        group_link = build(:ldap_group_link, filter: '(a=b)', group_id: 1, provider: 'ldapmain', cn: nil)
         expect(group_link).not_to be_valid
 
         group_link.group_id = 2
@@ -56,12 +55,16 @@ RSpec.describe LdapGroupLink do
     describe 'provider' do
       it 'shows the set value' do
         ldap_group_link.provider = '1235'
-        expect( ldap_group_link.provider ).to eql '1235'
+        expect(ldap_group_link.provider).to eql '1235'
       end
 
       it 'defaults to the first ldap server if empty' do
-        expect( klass.new.provider ).to eql Gitlab::Auth::Ldap::Config.providers.first
+        expect(klass.new.provider).to eql Gitlab::Auth::Ldap::Config.providers.first
       end
     end
+  end
+
+  it_behaves_like 'model with member role relation' do
+    subject(:model) { ldap_group_link }
   end
 end

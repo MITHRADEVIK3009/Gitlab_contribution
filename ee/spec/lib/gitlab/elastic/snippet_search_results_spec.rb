@@ -2,12 +2,13 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Elastic::SnippetSearchResults, :elastic, :clean_gitlab_redis_shared_state, :sidekiq_might_not_need_inline do
+RSpec.describe Gitlab::Elastic::SnippetSearchResults, :elastic_clean, :clean_gitlab_redis_shared_state, :sidekiq_might_not_need_inline do
   let(:snippet) { create(:personal_snippet, title: 'foo', description: 'foo') }
   let(:results) { described_class.new(snippet.author, 'foo', []) }
 
   before do
     stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
+    stub_feature_flags(search_uses_match_queries: false)
 
     perform_enqueued_jobs { snippet }
     ensure_elasticsearch_index!
@@ -40,10 +41,30 @@ RSpec.describe Gitlab::Elastic::SnippetSearchResults, :elastic, :clean_gitlab_re
     end
   end
 
+  describe '#formatted_count' do
+    using RSpec::Parameterized::TableSyntax
+
+    where(:value, :expected) do
+      1     | '1'
+      9999  | '9,999'
+      10000 | '10,000+'
+      20000 | '10,000+'
+      0     | '0'
+      nil   | '0'
+    end
+
+    with_them do
+      it 'returns the expected formatted count limited and delimited' do
+        expect(results).to receive(:snippet_titles_count).and_return(value)
+        expect(results.formatted_count('snippets')).to eq(expected)
+      end
+    end
+  end
+
   describe '#highlight_map' do
     it 'returns the expected highlight map' do
-      expect(results).to receive(:snippet_titles).and_return([{ _source: { id: 1 }, highlight: 'test <span class="gl-text-gray-900 gl-font-weight-bold">highlight</span>' }])
-      expect(results.highlight_map('snippet_titles')).to eq({ 1 => 'test <span class="gl-text-gray-900 gl-font-weight-bold">highlight</span>' })
+      expect(results).to receive(:snippet_titles).and_return([{ _source: { id: 1 }, highlight: 'test <span class="gl-text-gray-900 gl-font-bold">highlight</span>' }])
+      expect(results.highlight_map('snippet_titles')).to eq({ 1 => 'test <span class="gl-text-gray-900 gl-font-bold">highlight</span>' })
     end
   end
 

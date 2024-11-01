@@ -10,37 +10,12 @@ module Gitlab
     class DocumentReference
       include Gitlab::Utils::StrongMemoize
 
+      DEFAULT_DELIMITER = '|'
+      LEGACY_DELIMITER = ' '
+
+      PRELOAD_BATCH_SIZE = 1_000
+
       InvalidError = Class.new(StandardError)
-
-      class Collection
-        include Enumerable
-
-        def initialize
-          @refs = []
-        end
-
-        def deserialize_and_add(string)
-          @refs << ::Gitlab::Elastic::DocumentReference.deserialize(string)
-        end
-
-        def each(&blk)
-          @refs.each(&blk)
-        end
-
-        def preload_database_records
-          @refs.group_by(&:klass).each do |klass, group|
-            ids = group.map(&:db_id)
-
-            records = klass.id_in(ids).preload_indexing_data
-            records_by_id = records.each_with_object({}) { |record, hash| hash[record.id] = record }
-
-            group.each do |ref|
-              ref.database_record = records_by_id[ref.db_id.to_i]
-            end
-          end
-          self
-        end
-      end
 
       class << self
         def build(instance)
@@ -69,17 +44,33 @@ module Gitlab
         def serialize_array(array)
           test_array!(array)
 
-          array.join(' ')
+          array.join(LEGACY_DELIMITER)
         end
 
         def deserialize(string)
-          deserialize_array(string.split(' '))
+          delimiter = string.include?(DEFAULT_DELIMITER) ? DEFAULT_DELIMITER : LEGACY_DELIMITER
+          deserialize_array(string.split(delimiter))
         end
 
         def deserialize_array(array)
           test_array!(array)
 
           new(*array)
+        end
+
+        def preload_indexing_data(refs)
+          refs.group_by(&:klass).each do |klass, group|
+            ids = group.map(&:db_id)
+
+            records = klass.id_in(ids).preload_indexing_data
+            records_by_id = records.index_by(&:id)
+
+            group.each do |ref|
+              ref.database_record = records_by_id[ref.database_id.to_i]
+            end
+          end
+
+          refs
         end
 
         private
@@ -90,10 +81,11 @@ module Gitlab
         end
       end
 
-      attr_reader :klass, :db_id, :es_id
+      attr_reader :klass, :db_id, :es_id, :es_parent
 
-      # This attribute is nil for some records, e.g., projects
-      attr_reader :es_parent
+      alias_attribute :identifier, :es_id
+      alias_attribute :routing, :es_parent
+      alias_attribute :database_id, :db_id
 
       def initialize(klass_or_name, db_id, es_id, es_parent = nil)
         @klass = klass_or_name
@@ -122,6 +114,43 @@ module Gitlab
 
       def serialize
         self.class.serialize_array([klass_name, db_id, es_id, es_parent].compact)
+      end
+
+      def operation
+        database_record.present? ? index_operation : :delete
+      end
+      strong_memoize_attr :operation
+
+      def as_indexed_json
+        proxy.as_indexed_json
+      end
+
+      def index_name
+        operation == :delete ? klass_proxy.index_name : proxy.index_name
+      end
+
+      def document_type
+        operation == :delete ? klass_proxy.document_type : proxy.document_type
+      end
+
+      def proxy
+        database_record.__elasticsearch__
+      end
+
+      def klass_proxy
+        klass.__elasticsearch__
+      end
+
+      private
+
+      def index_operation
+        return :upsert if klass == Issue && issue_upsert?
+
+        :index
+      end
+
+      def issue_upsert?
+        ::Elastic::DataMigrationService.migration_has_finished?(:add_routing_to_issues)
       end
     end
   end

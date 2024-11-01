@@ -37,8 +37,23 @@ module EE
 
       override :destroy_project_related_records
       def destroy_project_related_records(project)
-        super && log_destroy_events
+        with_scheduling_epic_cache_update do
+          super && log_destroy_events
+        end
       end
+
+      # rubocop:disable Scalability/BulkPerformWithContext
+      def with_scheduling_epic_cache_update
+        ids = project.epic_ids_referenced_by_issues
+
+        yield
+
+        ::Epics::UpdateCachedMetadataWorker.bulk_perform_in(
+          1.minute,
+          ids.each_slice(::Epics::UpdateCachedMetadataWorker::BATCH_SIZE).map { |ids| [ids] }
+        )
+      end
+      # rubocop:enable Scalability/BulkPerformWithContext
 
       def log_destroy_events
         log_geo_event(project)
@@ -52,19 +67,27 @@ module EE
       end
 
       def log_geo_event(project)
-        ::Geo::RepositoryDeletedEventStore.new(
-          project,
-          repo_path: project.disk_path,
-          wiki_path: project.wiki.disk_path
-        ).create!
+        project.geo_handle_after_destroy
+        project.wiki_repository.geo_handle_after_destroy if project.wiki_repository
+        project.design_management_repository.geo_handle_after_destroy if project.design_management_repository
       end
 
       def log_audit_event(project)
-        ::AuditEventService.new(
-          current_user,
-          project,
-          action: :destroy
-        ).for_project.security_event
+        audit_scope = project.parent.instance_of?(::Namespaces::UserNamespace) ? project.parent.owner : project.parent
+
+        audit_context = {
+          name: 'project_destroyed',
+          author: current_user,
+          scope: audit_scope,
+          target: project,
+          message: 'Project destroyed',
+          target_details: project.full_path,
+          additional_details: {
+            remove: 'project'
+          }
+        }
+
+        ::Gitlab::Audit::Auditor.audit(audit_context)
       end
     end
   end

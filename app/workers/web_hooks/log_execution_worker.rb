@@ -5,10 +5,12 @@ module WebHooks
     include ApplicationWorker
 
     data_consistency :always
+    feature_category :webhooks
+    urgency :low
+    sidekiq_options retry: 3
+    loggable_arguments 0, 2, 3
 
     idempotent!
-    feature_category :integrations
-    urgency :low
 
     # This worker accepts an extra argument. This enables us to
     # treat this worker as idempotent. Currently this is set to

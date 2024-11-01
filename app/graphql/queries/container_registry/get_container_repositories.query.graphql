@@ -10,6 +10,7 @@ query getProjectContainerRepositories(
 ) {
   project(fullPath: $fullPath) @skip(if: $isGroupPage) {
     __typename
+    id
     containerRepositoriesCount
     containerRepositories(
       name: $name
@@ -22,14 +23,22 @@ query getProjectContainerRepositories(
       __typename
       nodes {
         id
+        migrationState
         name
         path
         status
         location
-        canDelete
         createdAt
         expirationPolicyStartedAt
         expirationPolicyCleanupStatus
+        project {
+          id
+          path
+        }
+        protectionRuleExists
+        userPermissions {
+          destroyContainerRepository
+        }
         __typename
       }
       pageInfo {
@@ -43,6 +52,7 @@ query getProjectContainerRepositories(
   }
   group(fullPath: $fullPath) @include(if: $isGroupPage) {
     __typename
+    id
     containerRepositoriesCount
     containerRepositories(
       name: $name
@@ -55,14 +65,24 @@ query getProjectContainerRepositories(
       __typename
       nodes {
         id
+        migrationState
         name
         path
         status
         location
-        canDelete
         createdAt
         expirationPolicyStartedAt
         expirationPolicyCleanupStatus
+        project {
+          id
+          name
+          path
+          webUrl
+        }
+        protectionRuleExists
+        userPermissions {
+          destroyContainerRepository
+        }
         __typename
       }
       pageInfo {

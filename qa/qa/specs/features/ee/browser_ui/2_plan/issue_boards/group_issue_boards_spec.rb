@@ -1,17 +1,13 @@
 # frozen_string_literal: true
 
-require 'securerandom'
-
 module QA
-  RSpec.describe 'Plan', :reliable do
+  RSpec.describe 'Plan', :blocking, product_group: :project_management do
     describe 'Group issue boards' do
       let(:board_1) { "Board-#{SecureRandom.hex(4)}" }
       let(:board_2) { "Board-#{SecureRandom.hex(4)}" }
       let(:board_3) { "Board-#{SecureRandom.hex(4)}" }
 
-      let(:group) do
-        QA::Resource::Group.fabricate_via_api!
-      end
+      let(:group) { create(:group) }
 
       before do
         Flow::Login.sign_in
@@ -27,13 +23,13 @@ module QA
         Page::Group::Menu.perform(&:go_to_issue_boards)
       end
 
-      it 'shows multiple group boards in the boards dropdown menu', testcase: 'https://gitlab.com/gitlab-org/quality/testcases/-/issues/1675' do
+      it 'shows multiple group boards in the boards dropdown menu', testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347950' do
         Page::Component::IssueBoard::Show.perform do |show|
           show.click_boards_dropdown_button
 
-          expect(show.boards_dropdown_content).to have_content(board_1)
-          expect(show.boards_dropdown_content).to have_content(board_2)
-          expect(show.boards_dropdown_content).to have_content(board_3)
+          expect(show.boards_dropdown).to have_content(board_1)
+          expect(show.boards_dropdown).to have_content(board_2)
+          expect(show.boards_dropdown).to have_content(board_3)
         end
       end
 

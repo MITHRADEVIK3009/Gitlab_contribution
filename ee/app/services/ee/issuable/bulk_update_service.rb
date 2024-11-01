@@ -14,14 +14,14 @@ module EE
         model_class
           .id_in(ids)
           .in_selected_groups(parent.self_and_descendants)
-          .includes_for_bulk_update
+          .includes_for_bulk_update.each(&:lazy_labels) # preload unified labels
       end
 
       override :permitted_attrs
       def permitted_attrs(type)
         return super unless type == 'issue'
 
-        super.push(:health_status, :epic_id)
+        super.push(:health_status, :epic_id, :sprint_id)
       end
 
       override :set_update_params

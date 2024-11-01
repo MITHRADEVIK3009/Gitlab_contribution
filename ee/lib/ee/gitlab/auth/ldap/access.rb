@@ -98,11 +98,16 @@ module EE
 
             attrs = { user: user }
             attrs[:email] = ldap_email if ldap_email.present?
-            attrs[:name] = ldap_name if ldap_name.present?
+            attrs.merge!(name: ldap_name, force_name_change: true) if ldap_name.present? && sync_ldap_name?
+            attrs[:ldap_sync] = true
 
             ::Users::UpdateService.new(user, attrs).execute do |user|
               user.skip_reconfirmation!
             end
+          end
+
+          def sync_ldap_name?
+            adapter.config.enabled? && adapter.config.sync_name
           end
 
           def update_identity
@@ -118,7 +123,7 @@ module EE
 
           def import_kerberos_identities?
             # Kerberos may be enabled for Git HTTP access and/or as an Omniauth provider
-            ldap_config.active_directory && (::Gitlab.config.kerberos.enabled || ::AuthHelper.kerberos_enabled? )
+            ldap_config.active_directory && (::Gitlab.config.kerberos.enabled || ::AuthHelper.kerberos_enabled?)
           end
 
           # rubocop: disable CodeReuse/ActiveRecord

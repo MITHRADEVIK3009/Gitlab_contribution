@@ -1,6 +1,7 @@
 import {
   ERRORS,
   NAME_MAX_LENGTH,
+  editableFormFieldKeys,
 } from 'ee/analytics/cycle_analytics/components/create_value_stream_form/constants';
 import {
   initializeFormData,
@@ -9,11 +10,9 @@ import {
   hasDirtyStage,
   formatStageDataForSubmission,
   generateInitialStageData,
+  cleanStageName,
 } from 'ee/analytics/cycle_analytics/components/create_value_stream_form/utils';
-import { defaultStageConfig } from '../../mock_data';
 import { emptyErrorsState, emptyState, formInitialData } from './mock_data';
-
-const defaultStageNames = defaultStageConfig.map(({ name }) => name);
 
 describe('initializeFormData', () => {
   const checkInitializedData = (
@@ -86,8 +85,16 @@ describe('initializeFormData', () => {
   });
 });
 
-const expectFieldError = ({ error, field, result }) =>
-  expect(result).toMatchObject({ [field]: [error] });
+describe('cleanStageName', () => {
+  it.each`
+    value       | result
+    ${'Issue'}  | ${'issue'}
+    ${' Code '} | ${'code'}
+    ${'PlAn '}  | ${'plan'}
+  `('returns `$result` when given `$value`', ({ result, value }) => {
+    expect(cleanStageName(value)).toBe(result);
+  });
+});
 
 describe('validateStage', () => {
   const defaultFields = {
@@ -97,20 +104,37 @@ describe('validateStage', () => {
     custom: true,
   };
 
-  it.each`
-    field                   | value                              | error                          | msg
-    ${'name'}               | ${'a'.repeat(NAME_MAX_LENGTH + 1)} | ${ERRORS.MAX_LENGTH}           | ${'is too long'}
-    ${'name'}               | ${'issue'}                         | ${ERRORS.STAGE_NAME_EXISTS}    | ${'is a lowercase default name'}
-    ${'name'}               | ${'Issue'}                         | ${ERRORS.STAGE_NAME_EXISTS}    | ${'is a capitalized default name'}
-    ${'endEventIdentifier'} | ${''}                              | ${ERRORS.START_EVENT_REQUIRED} | ${'has no corresponding start event'}
-  `('returns "$error" if $field $msg', ({ field, value, error }) => {
-    const result = validateStage({ ...defaultFields, [field]: value }, defaultStageNames);
-    expectFieldError({ result, error, field });
+  const expectFieldError = ({ error, field, result }) =>
+    expect(result).toMatchObject({ [field]: [error] });
+
+  describe('name field', () => {
+    const currentStageNames = ['issue', 'Plan', 'code', 'Test'];
+
+    it.each`
+      value                              | error                       | msg
+      ${'a'.repeat(NAME_MAX_LENGTH + 1)} | ${ERRORS.MAX_LENGTH}        | ${'is too long'}
+      ${'issue'}                         | ${ERRORS.STAGE_NAME_EXISTS} | ${'is a lowercase default name'}
+      ${'Issue'}                         | ${ERRORS.STAGE_NAME_EXISTS} | ${'is a capitalized default name'}
+      ${' Code '}                        | ${ERRORS.STAGE_NAME_EXISTS} | ${'has whitespace'}
+    `('returns "$error" if name field $msg', ({ value, error }) => {
+      const result = validateStage(
+        { ...defaultFields, name: value },
+        currentStageNames.concat(cleanStageName(value)),
+      );
+      expectFieldError({ result, error, field: 'name' });
+    });
   });
 
-  it(`returns "${ERRORS.END_EVENT_REQUIRED}" with a start event and no end event set`, () => {
-    const result = validateStage({ ...defaultFields, startEventIdentifier: 'start-event' });
-    expectFieldError({ result, error: ERRORS.END_EVENT_REQUIRED, field: 'endEventIdentifier' });
+  describe('event fields', () => {
+    it(`returns "${ERRORS.START_EVENT_REQUIRED}" with a end event set, but no start event`, () => {
+      const result = validateStage({ ...defaultFields, endEventIdentifier: 'end-event' });
+      expectFieldError({ result, error: ERRORS.START_EVENT_REQUIRED, field: 'endEventIdentifier' });
+    });
+
+    it(`returns "${ERRORS.END_EVENT_REQUIRED}" with a start event and no end event set`, () => {
+      const result = validateStage({ ...defaultFields, startEventIdentifier: 'start-event' });
+      expectFieldError({ result, error: ERRORS.END_EVENT_REQUIRED, field: 'endEventIdentifier' });
+    });
   });
 });
 
@@ -122,7 +146,8 @@ describe('validateValueStreamName', () => {
   it.each`
     name                               | error                                  | msg
     ${'a'.repeat(NAME_MAX_LENGTH + 1)} | ${ERRORS.MAX_LENGTH}                   | ${'too long'}
-    ${''}                              | ${ERRORS.VALUE_STREAM_NAME_MIN_LENGTH} | ${'too short'}
+    ${''}                              | ${ERRORS.VALUE_STREAM_NAME_REQUIRED}   | ${'blank'}
+    ${'aa'}                            | ${ERRORS.VALUE_STREAM_NAME_MIN_LENGTH} | ${'too short'}
   `('returns "$error" if name is $msg', ({ name, error }) => {
     const result = validateValueStreamName({ name });
     expect(result).toEqual([error]);
@@ -177,14 +202,9 @@ describe('formatStageDataForSubmission', () => {
       expect(Object.keys(res).includes('id')).toBe(false);
     });
 
-    it('will not include the event fields', () => {
-      [
-        'start_event_identifier',
-        'start_event_label_id',
-        'end_event_identifier',
-        'end_event_label_id',
-      ].forEach((field) => {
-        expect(Object.keys(res).includes(field)).toBe(false);
+    it('will only include editable fields', () => {
+      Object.keys(res).forEach((field) => {
+        expect(editableFormFieldKeys.includes(field)).toBe(true);
       });
     });
 
@@ -225,7 +245,7 @@ describe('formatStageDataForSubmission', () => {
     });
   });
 
-  describe('isEditing = true ', () => {
+  describe('isEditing = true', () => {
     it('will include the `id` if it has a value', () => {
       [res] = formatStageDataForSubmission([{ ...fakeStage, id: 10, custom: true }], true);
       expect(Object.keys(res).includes('id')).toBe(true);

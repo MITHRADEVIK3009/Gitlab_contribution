@@ -1,7 +1,8 @@
+<!-- eslint-disable vue/multi-word-component-names -->
 <script>
 import { GlDiscreteScatterChart } from '@gitlab/ui/dist/charts';
-import dateFormat from 'dateformat';
 import { dateFormats } from '~/analytics/shared/constants';
+import dateFormat from '~/lib/dateformat';
 import { scatterChartLineProps } from '../constants';
 
 export default {
@@ -26,6 +27,11 @@ export default {
       required: false,
       default: () => [],
     },
+    medianLineOptions: {
+      type: Object,
+      required: false,
+      default: () => ({}),
+    },
     tooltipDateFormat: {
       type: String,
       required: false,
@@ -41,6 +47,11 @@ export default {
           type: 'time',
           axisLabel: {
             formatter: (date) => dateFormat(date, dateFormats.defaultDate),
+          },
+        },
+        yAxis: {
+          axisLabel: {
+            formatter: (value) => value,
           },
         },
         dataZoom: [
@@ -66,6 +77,7 @@ export default {
         result.push({
           data: this.medianLineData,
           ...scatterChartLineProps.default,
+          ...this.medianLineOptions,
         });
       }
 
@@ -94,7 +106,7 @@ export default {
       <div>{{ tooltipTitle }} ({{ xAxisTitle }})</div>
     </template>
     <template #tooltip-content>
-      <div class="d-flex">
+      <div class="gl-flex">
         <div class="flex-grow-1">{{ yAxisTitle }}:&nbsp;</div>
         <div class="font-weight-bold">{{ tooltipContent }}</div>
       </div>

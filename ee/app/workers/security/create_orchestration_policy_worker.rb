@@ -10,21 +10,12 @@ module Security
     include CronjobQueue
     # rubocop:enable Scalability/CronWorkerContext
 
-    feature_category :security_orchestration
+    feature_category :security_policy_management
 
     def perform
       Security::OrchestrationPolicyConfiguration.with_outdated_configuration.each_batch do |configurations|
         configurations.each do |configuration|
-          unless configuration.policy_configuration_valid?
-            configuration.delete_all_schedules
-            next
-          end
-
-          configuration.active_policies.each_with_index do |policy, policy_index|
-            Security::SecurityOrchestrationPolicies::ProcessRuleService
-              .new(policy_configuration: configuration, policy_index: policy_index, policy: policy)
-              .execute
-          end
+          Security::SyncScanPoliciesWorker.perform_async(configuration.id)
         end
       end
     end

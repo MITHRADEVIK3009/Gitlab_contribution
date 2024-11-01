@@ -1,6 +1,6 @@
 import * as getters from 'ee/related_items_tree/store/getters';
 import createDefaultState from 'ee/related_items_tree/store/state';
-import { issuableTypesMap } from '~/related_issues/constants';
+import { TYPE_EPIC, TYPE_ISSUE } from '~/issues/constants';
 
 import { mockEpic1, mockEpic2 } from '../mock_data';
 
@@ -63,7 +63,7 @@ describe('RelatedItemsTree', () => {
             autoCompleteSources: 'foo',
             isEpic: true,
           };
-          state.issuableType = issuableTypesMap.Epic;
+          state.issuableType = TYPE_EPIC;
           state.autoCompleteEpics = true;
 
           expect(getters.itemAutoCompleteSources(state, mockGetter)).toBe('foo');
@@ -79,7 +79,7 @@ describe('RelatedItemsTree', () => {
           const mockGetter = {
             autoCompleteSources: 'foo',
           };
-          state.issuableType = issuableTypesMap.Issue;
+          state.issuableType = TYPE_ISSUE;
           state.autoCompleteIssues = true;
 
           expect(getters.itemAutoCompleteSources(state, mockGetter)).toBe('foo');
@@ -98,7 +98,7 @@ describe('RelatedItemsTree', () => {
             },
           };
           state.issuesEndpoint = '/epics';
-          state.issuableType = issuableTypesMap.Issue;
+          state.issuableType = TYPE_ISSUE;
           state.autoCompleteIssues = true;
 
           expect(getters.itemAutoCompleteSources(state, mockGetter)).toEqual({
@@ -126,10 +126,10 @@ describe('RelatedItemsTree', () => {
 
       describe('isEpic', () => {
         it.each`
-          issuableType              | expectedValue
-          ${null}                   | ${false}
-          ${issuableTypesMap.ISSUE} | ${false}
-          ${issuableTypesMap.EPIC}  | ${true}
+          issuableType  | expectedValue
+          ${null}       | ${false}
+          ${TYPE_ISSUE} | ${false}
+          ${TYPE_EPIC}  | ${true}
         `(
           'for issuableType = issuableType is $expectedValue',
           ({ issuableType, expectedValue }) => {

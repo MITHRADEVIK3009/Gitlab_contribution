@@ -2,10 +2,13 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Billing plan pages', :feature, :js do
+RSpec.describe 'Billing plan pages', :feature, :saas, :js, feature_category: :subscription_management do
   include SubscriptionPortalHelpers
+  include Features::HandRaiseLeadHelpers
+  include Features::BillingPlansHelpers
 
-  let(:user) { create(:user) }
+  let(:user) { create(:user, first_name: 'James', last_name: 'Bond', organization: 'ACME') }
+  let(:auditor) { create(:auditor, first_name: 'James', last_name: 'Bond', organization: 'ACME') }
   let(:namespace) { user.namespace }
   let(:free_plan) { create(:free_plan) }
   let(:bronze_plan) { create(:bronze_plan) }
@@ -15,35 +18,29 @@ RSpec.describe 'Billing plan pages', :feature, :js do
   let(:plans_data) { billing_plans_data }
 
   before do
-    stub_feature_flags(show_billing_eoa_banner: true)
-    stub_feature_flags(hide_deprecated_billing_plans: false)
-    stub_experiment_for_subject(contact_sales_btn_in_app: true)
-    stub_billing_plans(namespace.id, plan.name, plans_data.to_json)
-    stub_eoa_eligibility_request(namespace.id)
+    stub_signing_key
     stub_application_setting(check_namespace_plan: true)
-    allow(Gitlab).to receive(:com?) { true }
+
+    stub_billing_plans(nil)
+    stub_billing_plans(namespace.id, plan.name, plans_data.to_json)
+    stub_subscription_management_data(namespace.id)
+    stub_temporary_extension_data(namespace.id)
+    stub_get_billing_account_details
+
     sign_in(user)
   end
 
   def external_upgrade_url(namespace, plan)
+    subscription_portal_url = ::Gitlab::Routing.url_helpers.subscription_portal_url
+
     if Plan::PAID_HOSTED_PLANS.include?(plan.name)
-      "#{EE::SUBSCRIPTIONS_URL}/gitlab/namespaces/#{namespace.id}/upgrade/#{plan.name}-external-id"
-    end
-  end
-
-  shared_examples 'does not display EoA banner' do
-    it 'does not display the banner', :js do
-      travel_to(Date.parse(EE::UserCalloutsHelper::EOA_BRONZE_PLAN_END_DATE) - 1.day) do
-        visit page_path
-
-        expect(page).not_to have_content("End of availability for the Bronze Plan")
-      end
+      "#{subscription_portal_url}/gitlab/namespaces/#{namespace.id}/upgrade/#{plan.name}-external-id"
     end
   end
 
   shared_examples 'does not display the billing plans' do
     it 'does not display the plans' do
-      expect(page).not_to have_css('.billing-plans')
+      expect(page).not_to have_selector("[data-testid='billing-plans']")
     end
   end
 
@@ -59,17 +56,13 @@ RSpec.describe 'Billing plan pages', :feature, :js do
     end
   end
 
-  shared_examples 'can contact sales' do
+  shared_examples 'can not contact sales' do
     before do
       visit page_path
     end
 
-    it 'displays the contact sales link' do
-      # see ApplicationHelper#contact_sales_url
-      contact_sales_url = "https://#{ApplicationHelper.promo_host}/sales"
-      page.within('.content') do
-        expect(page).to have_link('Contact sales', href: %r{#{contact_sales_url}\?test=inappcontactsales(bronze|premium|gold)})
-      end
+    it 'does not render in-app hand raise lead' do
+      should_have_hand_raise_lead_button
     end
   end
 
@@ -122,6 +115,30 @@ RSpec.describe 'Billing plan pages', :feature, :js do
     end
   end
 
+  shared_examples 'subscription table with management buttons' do
+    before do
+      visit page_path
+    end
+
+    it 'displays subscription table' do
+      expect(page).to have_link('Add seats')
+      expect(page).to have_link('Manage')
+      expect(page).to have_link('Renew')
+    end
+  end
+
+  shared_examples 'subscription table without management buttons' do
+    before do
+      visit page_path
+    end
+
+    it 'displays subscription table' do
+      expect(page).not_to have_link('Manage')
+      expect(page).not_to have_link('Add seats')
+      expect(page).not_to have_link('Renew')
+    end
+  end
+
   shared_examples 'used seats rendering for non paid subscriptions' do
     before do
       visit page_path
@@ -130,67 +147,6 @@ RSpec.describe 'Billing plan pages', :feature, :js do
     it 'displays the number of seats' do
       page.within('.js-subscription-table') do
         expect(page).to have_selector('p.property-value.gl-mt-2.gl-mb-0.number', text: '1')
-      end
-    end
-  end
-
-  shared_examples 'active deprecated plan' do
-    let(:legacy_plan) { plans_data.find { |plan_data| plan_data[:id] == 'bronze-external-id' } }
-    let(:expected_card_header) { "#{legacy_plan[:name]} (Legacy)" }
-
-    before do
-      stub_feature_flags(hide_deprecated_billing_plans: true)
-
-      visit page_path
-    end
-
-    it 'renders the plan card marked as Legacy' do
-      page.within('.billing-plans') do
-        panels = page.all('.card')
-        expect(panels.length).to eq(plans_data.length)
-
-        panel_with_legacy_plan = page.find("[data-testid='plan-card-#{legacy_plan[:code]}']")
-
-        expect(panel_with_legacy_plan.find('.card-header')).to have_content(expected_card_header)
-        expect(panel_with_legacy_plan.find('.card-body')).to have_link('frequently asked questions')
-      end
-    end
-  end
-
-  shared_examples 'inactive deprecated plan' do
-    let(:legacy_plan) { plans_data.find { |plan_data| plan_data[:id] == 'bronze-external-id' } }
-
-    before do
-      stub_feature_flags(hide_deprecated_billing_plans: true)
-
-      visit page_path
-    end
-
-    it 'does not render the card for that plan' do
-      expect(page).not_to have_selector("[data-testid='plan-card-#{legacy_plan[:code]}']")
-    end
-  end
-
-  shared_examples 'plan with free upgrade' do
-    before do
-      visit page_path
-    end
-
-    it 'displays the free upgrade' do
-      within '.card-badge' do
-        expect(page).to have_text('Free upgrade!')
-      end
-    end
-  end
-
-  shared_examples 'plan with sales-assisted upgrade' do
-    before do
-      visit page_path
-    end
-
-    it 'displays the sales assisted offer' do
-      within '.card-badge' do
-        expect(page).to have_text('Upgrade offers available!')
       end
     end
   end
@@ -218,50 +174,29 @@ RSpec.describe 'Billing plan pages', :feature, :js do
 
     context 'on bronze plan' do
       let(:plan) { bronze_plan }
-
+      let(:premium_plan_data) { plans_data.find { |plan_data| plan_data[:id] == 'premium-external-id' } }
       let!(:subscription) { create(:gitlab_subscription, namespace: namespace, hosted_plan: plan, seats: 15) }
-
-      it 'shows the EoA bronze banner that can be dismissed permanently', :js do
-        travel_to(Date.parse(EE::UserCalloutsHelper::EOA_BRONZE_PLAN_END_DATE) - 1.day) do
-          visit page_path
-
-          page.within(".js-eoa-bronze-plan-banner") do
-            expect(page).to have_content("End of availability for the Bronze Plan")
-
-            click_button "Dismiss"
-          end
-
-          visit page_path
-
-          expect(page).not_to have_content("End of availability for the Bronze Plan")
-        end
-      end
 
       it_behaves_like 'plan with header'
       it_behaves_like 'downgradable plan'
-      it_behaves_like 'upgradable plan'
-      it_behaves_like 'can contact sales'
+      it_behaves_like 'can not contact sales'
       it_behaves_like 'plan with subscription table'
 
-      context 'when hide_deprecated_billing_plans is active' do
-        let(:premium_plan_data) { plans_data.find { |plan_data| plan_data[:id] == 'premium-external-id' } }
+      context 'with an active deprecated plan' do
+        let(:legacy_plan) { plans_data.find { |plan_data| plan_data[:id] == 'bronze-external-id' } }
+        let(:expected_card_header) { "#{legacy_plan[:name]} (Legacy)" }
 
-        before do
-          stub_feature_flags(hide_deprecated_billing_plans: true)
-          stub_eoa_eligibility_request(namespace.id, true, premium_plan_data[:id])
-        end
+        it 'renders the plan card marked as Legacy' do
+          visit page_path
+          within_testid('billing-plans') do
+            panels = page.all('.card')
+            expect(panels.length).to eq(plans_data.length)
 
-        it_behaves_like 'plan with free upgrade'
-        it_behaves_like 'active deprecated plan'
+            panel_with_legacy_plan = find_by_testid("plan-card-#{legacy_plan[:code]}")
 
-        context 'with more than 25 users' do
-          let!(:subscription) { create(:gitlab_subscription, namespace: namespace, hosted_plan: plan, seats: 30) }
-
-          before do
-            stub_eoa_eligibility_request(namespace.id, false, premium_plan_data[:id])
+            expect(panel_with_legacy_plan.find('.card-header')).to have_content(expected_card_header)
+            expect(panel_with_legacy_plan.find('.card-body')).to have_link('frequently asked questions')
           end
-
-          it_behaves_like 'plan with sales-assisted upgrade'
         end
       end
     end
@@ -274,9 +209,8 @@ RSpec.describe 'Billing plan pages', :feature, :js do
       it_behaves_like 'plan with header'
       it_behaves_like 'downgradable plan'
       it_behaves_like 'upgradable plan'
-      it_behaves_like 'can contact sales'
+      it_behaves_like 'can not contact sales'
       it_behaves_like 'plan with subscription table'
-      it_behaves_like 'does not display EoA banner'
     end
 
     context 'on ultimate plan' do
@@ -288,7 +222,6 @@ RSpec.describe 'Billing plan pages', :feature, :js do
       it_behaves_like 'downgradable plan'
       it_behaves_like 'non-upgradable plan'
       it_behaves_like 'plan with subscription table'
-      it_behaves_like 'does not display EoA banner'
     end
 
     context 'when CustomersDot is unavailable' do
@@ -314,8 +247,14 @@ RSpec.describe 'Billing plan pages', :feature, :js do
       let(:plan) { free_plan }
 
       let!(:subscription) do
-        create(:gitlab_subscription, namespace: namespace, hosted_plan: plan,
-               trial: true, trial_ends_on: Date.current.tomorrow, seats: 15)
+        create(
+          :gitlab_subscription,
+          namespace: namespace,
+          hosted_plan: plan,
+          trial: true,
+          trial_ends_on: Date.current.tomorrow,
+          seats: 15
+        )
       end
 
       before do
@@ -332,8 +271,7 @@ RSpec.describe 'Billing plan pages', :feature, :js do
 
       it_behaves_like 'plan with header'
       it_behaves_like 'downgradable plan'
-      it_behaves_like 'upgradable plan'
-      it_behaves_like 'can contact sales'
+      it_behaves_like 'can not contact sales'
     end
 
     context 'on ultimate plan' do
@@ -351,7 +289,7 @@ RSpec.describe 'Billing plan pages', :feature, :js do
     let(:namespace) { create(:group) }
     let!(:group_member) { create(:group_member, :owner, group: namespace, user: user) }
 
-    context 'top-most group' do
+    context 'when a group is the top-level group' do
       let(:page_path) { group_billings_path(namespace) }
 
       context 'on ultimate' do
@@ -359,23 +297,36 @@ RSpec.describe 'Billing plan pages', :feature, :js do
 
         let!(:subscription) { create(:gitlab_subscription, namespace: namespace, hosted_plan: plan, seats: 15) }
 
+        it 'displays plan header' do
+          visit page_path
+
+          page.within('.billing-plan-header') do
+            expect(page).to have_content("#{namespace.name} is currently using the Ultimate Plan")
+
+            expect(page).to have_css('.billing-plan-logo .gl-avatar-identicon')
+          end
+        end
+
+        it_behaves_like 'does not display the billing plans'
+        it_behaves_like 'plan with subscription table'
+        it_behaves_like 'subscription table with management buttons'
+      end
+
+      context 'on premium' do
+        let(:plan) { premium_plan }
+        let!(:subscription) { create(:gitlab_subscription, namespace: namespace, hosted_plan: plan, seats: 15) }
+
         before do
           visit page_path
         end
 
-        it 'displays plan header' do
-          page.within('.billing-plan-header') do
-            expect(page).to have_content("#{namespace.name} is currently using the Ultimate Plan")
+        it 'renders in-app hand raise lead for code suggestions' do
+          find_by_testid('code-suggestions-hand-raise-lead-button').click
 
-            expect(page).to have_css('.billing-plan-logo .identicon')
-          end
+          fill_in_and_submit_hand_raise_lead(
+            user, namespace, glm_content: 'code-suggestions', product_interaction: 'Requested Contact-Duo Pro Add-On'
+          )
         end
-
-        it 'does not display the billing plans table' do
-          expect(page).not_to have_css('.billing-plans')
-        end
-
-        it_behaves_like 'plan with subscription table'
       end
 
       context 'on bronze' do
@@ -391,30 +342,44 @@ RSpec.describe 'Billing plan pages', :feature, :js do
           page.within('.billing-plan-header') do
             expect(page).to have_content("#{namespace.name} is currently using the Bronze Plan")
 
-            expect(page).to have_css('.billing-plan-logo .identicon')
+            expect(page).to have_css('.billing-plan-logo .gl-avatar-identicon')
           end
         end
 
         it 'does display the billing plans table' do
-          expect(page).to have_css('.billing-plans')
+          expect(page).to have_selector("[data-testid='billing-plans']")
         end
 
-        it_behaves_like 'can contact sales'
+        context 'when submitting hand raise lead' do
+          it 'displays the in-app hand raise lead' do
+            click_premium_contact_sales_button_and_submit_form(user, namespace)
+          end
+        end
+
         it_behaves_like 'plan with subscription table'
       end
 
       context 'on free' do
         let(:plan) { free_plan }
 
-        it_behaves_like 'used seats rendering for non paid subscriptions'
+        it 'submits hand raise lead form' do
+          visit page_path
+
+          click_button 'Talk to an expert'
+
+          fill_in_and_submit_hand_raise_lead(user, namespace, glm_content: 'billing-group')
+        end
       end
 
       context 'on trial' do
         let(:plan) { free_plan }
 
         let!(:subscription) do
-          create(:gitlab_subscription, namespace: namespace, hosted_plan: premium_plan,
-                 trial: true, trial_ends_on: Date.current.tomorrow, seats: 15)
+          create(:gitlab_subscription, :active_trial,
+            namespace: namespace,
+            hosted_plan: premium_plan,
+            seats: 15
+          )
         end
 
         before do
@@ -422,12 +387,90 @@ RSpec.describe 'Billing plan pages', :feature, :js do
         end
 
         it 'displays the billing plans table' do
-          expect(page).to have_css('.billing-plans')
+          expect(page).to have_selector("[data-testid='billing-plans']")
         end
 
         it_behaves_like 'non-upgradable plan'
         it_behaves_like 'used seats rendering for non paid subscriptions'
         it_behaves_like 'plan with subscription table'
+        it_behaves_like 'subscription table with management buttons'
+      end
+
+      context 'with auditor user' do
+        let(:plan) { ultimate_plan }
+        let!(:subscription) { create(:gitlab_subscription, namespace: namespace, hosted_plan: plan, seats: 15) }
+
+        before do
+          stub_licensed_features(auditor_user: true)
+
+          sign_in(auditor)
+        end
+
+        it_behaves_like 'does not display the billing plans'
+        it_behaves_like 'plan with subscription table'
+        it_behaves_like 'subscription table without management buttons'
+      end
+    end
+
+    context 'when a group is the subgroup' do
+      let(:namespace) { create(:group_with_plan) }
+      let(:plan) { namespace.actual_plan }
+      let(:subgroup) { create(:group, parent: namespace) }
+
+      it 'shows the subgroup page context for billing', :aggregate_failures do
+        visit group_billings_path(subgroup)
+
+        expect(page).to have_text('is currently using the')
+        expect(page).to have_text('This group uses the plan associated with its parent group')
+        expect(page).to have_link('Manage plan')
+        expect(page).not_to have_selector("[data-testid='billing-plans']")
+      end
+    end
+
+    context 'seat refresh button' do
+      let_it_be(:developer) { create(:user) }
+      let_it_be(:guest) { create(:user) }
+
+      let!(:subscription) { create(:gitlab_subscription, namespace: namespace, hosted_plan: plan, seats: 1) }
+
+      let(:plan) { ultimate_plan }
+
+      before do
+        namespace.add_developer(developer)
+        namespace.add_guest(guest)
+
+        visit group_billings_path(namespace)
+      end
+
+      it 'updates seat counts on click' do
+        expect(seats_in_subscription).to eq '1'
+        expect(seats_currently_in_use).to eq '0'
+        expect(max_seats_used).to eq '0'
+        expect(seats_owed).to eq '0'
+
+        click_button 'Refresh Seats'
+        wait_for_requests
+
+        expect(seats_in_subscription).to eq '1'
+        expect(seats_currently_in_use).to eq '2'
+        expect(max_seats_used).to eq '2'
+        expect(seats_owed).to eq '1'
+      end
+
+      def seats_in_subscription
+        find_by_testid('seats-in-subscription').text
+      end
+
+      def seats_currently_in_use
+        find_by_testid('seats-currently-in-use').text
+      end
+
+      def max_seats_used
+        find_by_testid('max-seats-used').text
+      end
+
+      def seats_owed
+        find_by_testid('seats-owed').text
       end
     end
   end
@@ -463,7 +506,7 @@ RSpec.describe 'Billing plan pages', :feature, :js do
     end
 
     it 'displays all plans' do
-      page.within('.billing-plans') do
+      within_testid('billing-plans') do
         panels = page.all('.card')
         expect(panels.length).to eq(plans_data.length)
         plans_data.each_with_index do |data, index|

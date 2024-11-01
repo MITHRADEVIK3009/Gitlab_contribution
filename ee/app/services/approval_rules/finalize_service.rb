@@ -11,49 +11,75 @@ module ApprovalRules
     def execute
       return unless merge_request.merged?
 
-      ActiveRecord::Base.transaction do
-        if merge_request.approval_rules.regular.exists?
-          merge_group_members_into_users
-        else
-          copy_project_approval_rules
-        end
+      merge_request.finalize_rules do
+        ApplicationRecord.transaction do
+          handling_of_rules
 
-        merge_request.approval_rules.each(&:sync_approved_approvers)
+          merge_request.approval_rules.each(&:sync_approved_approvers)
+        end
       end
     end
 
     private
 
+    def handling_of_rules
+      if merge_request.approval_state.approval_rules_overwritten?
+        merge_group_members_into_users
+      else
+        copy_project_rules
+      end
+
+      update_code_owner_rules
+    end
+
+    def update_code_owner_rules
+      wrapped_rules = merge_request.approval_rules.code_owner.map do |rule|
+        ApprovalWrappedRule.wrap(merge_request, rule)
+      end
+
+      wrapped_rules.each(&:finalize!)
+    end
+
     def merge_group_members_into_users
       merge_request.approval_rules.each do |rule|
         rule.users |= rule.group_users
+        applicable_post_merge = rule.applicable_to_branch?(merge_request.target_branch)
+
+        rule.update!(applicable_post_merge: applicable_post_merge)
       end
     end
 
-    # This freezes the approval state at the time of merge. By copying
-    # project-level rules as merge request-level rules, the approval
-    # state will be unaffected if project rules get changed or removed.
-    def copy_project_approval_rules
-      rules_by_name = merge_request.approval_rules.index_by(&:name)
+    def copy_project_rules
+      attributes_to_slice = %w[approvals_required name report_type rule_type]
 
-      merge_request.target_project.approval_rules.each do |project_rule|
+      # All User Defined MR rules are not applicable as we used project rules during merge
+      # All other rules need to take into consideration if they are applicable or not
+      applicable_ids = merge_request.approval_rules.not_regular_or_any_approver
+        .applicable_to_branch(merge_request.target_branch)
+        .map(&:id)
+
+      merge_request.approval_rules.set_applicable_when_copying_rules(applicable_ids)
+
+      merge_request.target_project.regular_or_any_approver_approval_rules.each do |project_rule|
         users = project_rule.approvers
         groups = project_rule.groups.public_or_visible_to_user(merge_request.author)
-        name = project_rule.name
+        applicable_post_merge = project_rule.applies_to_branch?(merge_request.target_branch)
 
-        next unless name.present?
-
-        rule = rules_by_name[name]
-
-        # If the rule already exists, we just skip this one without
-        # updating the current state. If the approval rules were changed
-        # after merging a merge request, syncing the data might make it
-        # appear as though this merge request hadn't been approved.
-        next if rule
-
-        merge_request.approval_rules.create!(
-          project_rule.attributes.slice('approvals_required', 'name').merge(users: users, groups: groups)
+        new_rule = merge_request.approval_rules.build(
+          project_rule.attributes.slice(*attributes_to_slice)
+          .merge(users: users, groups: groups,
+            applicable_post_merge: applicable_post_merge)
         )
+
+        if new_rule.valid?
+          new_rule.save!
+        else
+          merge_request.approval_rules.delete(new_rule)
+
+          Gitlab::AppLogger.debug(
+            "Failed to persist approval rule: #{new_rule.errors.full_messages}."
+          )
+        end
       end
     end
   end

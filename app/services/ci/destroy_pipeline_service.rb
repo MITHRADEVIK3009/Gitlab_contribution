@@ -7,8 +7,19 @@ module Ci
 
       Ci::ExpirePipelineCacheService.new.execute(pipeline, delete: true)
 
-      pipeline.cancel_running if pipeline.cancelable? && ::Feature.enabled?(:cancel_pipelines_prior_to_destroy, pipeline.project, default_enabled: :yaml)
+      # ensure cancellation happens sync so we accumulate compute minutes successfully
+      # before deleting the pipeline.
+      ::Ci::CancelPipelineService.new(
+        pipeline: pipeline,
+        current_user: current_user,
+        cascade_to_children: true,
+        execute_async: false).force_execute
 
+      # The pipeline, the builds, job and pipeline artifacts all get destroyed here.
+      # Ci::Pipeline#destroy triggers fast destroy on job_artifacts and
+      # build_trace_chunks to remove the records and data stored in object storage.
+      # ci_builds records are deleted using ON DELETE CASCADE from ci_pipelines
+      #
       pipeline.reset.destroy!
 
       ServiceResponse.success(message: 'Pipeline not found')
@@ -17,3 +28,5 @@ module Ci
     end
   end
 end
+
+Ci::DestroyPipelineService.prepend_mod

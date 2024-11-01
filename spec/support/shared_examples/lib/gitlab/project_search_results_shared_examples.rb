@@ -1,14 +1,14 @@
 # frozen_string_literal: true
 
-RSpec.shared_examples 'access restricted confidential issues' do
+RSpec.shared_examples 'access restricted confidential issues' do |document_type: :issue|
   let(:query) { 'issue' }
   let(:author) { create(:user) }
   let(:assignee) { create(:user) }
   let(:project) { create(:project, :internal) }
 
-  let!(:issue) { create(:issue, project: project, title: 'Issue 1') }
-  let!(:security_issue_1) { create(:issue, :confidential, project: project, title: 'Security issue 1', author: author) }
-  let!(:security_issue_2) { create(:issue, :confidential, title: 'Security issue 2', project: project, assignees: [assignee]) }
+  let!(:issue) {  create(document_type, project: project, title: 'Issue 1') }
+  let!(:security_issue_1) {  create(document_type, :confidential, project: project, title: 'Security issue 1', author: author) }
+  let!(:security_issue_2) {  create(document_type, :confidential, title: 'Security issue 2', project: project, assignees: [assignee]) }
 
   subject(:objects) do
     described_class.new(user, query, project: project).objects('issues')
@@ -38,8 +38,7 @@ RSpec.shared_examples 'access restricted confidential issues' do
     let(:user) { author }
 
     it 'lists project confidential issues' do
-      expect(objects).to contain_exactly(issue,
-                                         security_issue_1)
+      expect(objects).to contain_exactly(issue, security_issue_1)
       expect(results.limited_issues_count).to eq 2
     end
   end
@@ -48,8 +47,7 @@ RSpec.shared_examples 'access restricted confidential issues' do
     let(:user) { assignee }
 
     it 'lists project confidential issues for assignee' do
-      expect(objects).to contain_exactly(issue,
-                                         security_issue_2)
+      expect(objects).to contain_exactly(issue, security_issue_2)
       expect(results.limited_issues_count).to eq 2
     end
   end
@@ -60,9 +58,7 @@ RSpec.shared_examples 'access restricted confidential issues' do
     end
 
     it 'lists project confidential issues' do
-      expect(objects).to contain_exactly(issue,
-                                         security_issue_1,
-                                         security_issue_2)
+      expect(objects).to contain_exactly(issue, security_issue_1, security_issue_2)
       expect(results.limited_issues_count).to eq 3
     end
   end
@@ -72,9 +68,7 @@ RSpec.shared_examples 'access restricted confidential issues' do
 
     context 'when admin mode is enabled', :enable_admin_mode do
       it 'lists all project issues' do
-        expect(objects).to contain_exactly(issue,
-                                           security_issue_1,
-                                           security_issue_2)
+        expect(objects).to contain_exactly(issue, security_issue_1, security_issue_2)
       end
     end
 

@@ -2,12 +2,17 @@
 
 require 'spec_helper'
 
-RSpec.describe Projects::UpdateMirrorService do
+RSpec.describe Projects::UpdateMirrorService, feature_category: :source_code_management do
+  let(:lfs_enabled) { false }
   let(:project) do
     create(:project, :repository, :mirror, import_url: Project::UNKNOWN_IMPORT_URL, only_mirror_protected_branches: false)
   end
 
-  subject(:service) { described_class.new(project, project.owner) }
+  subject(:service) { described_class.new(project, project.first_owner) }
+
+  before do
+    allow(project).to receive(:lfs_enabled?).and_return(lfs_enabled)
+  end
 
   describe "#execute" do
     context 'unlicensed' do
@@ -76,13 +81,47 @@ RSpec.describe Projects::UpdateMirrorService do
 
     context "when the URL is blocked" do
       before do
-        allow(Gitlab::UrlBlocker).to receive(:blocked_url?).and_return(true)
+        allow(Gitlab::HTTP_V2::UrlBlocker).to receive(:blocked_url?).and_return(true)
 
         stub_fetch_mirror(project)
       end
 
       it "fails and returns error status" do
         expect(service.execute[:status]).to eq(:error)
+      end
+    end
+
+    context "when the URL local" do
+      before do
+        allow(project).to receive(:import_url).and_return('https://localhost:3000')
+
+        stub_fetch_mirror(project)
+      end
+
+      context "when local requests are allowed" do
+        before do
+          stub_application_setting(allow_local_requests_from_web_hooks_and_services: true)
+        end
+
+        it "succeeds" do
+          result = service.execute
+
+          expect(result[:status]).to eq(:success)
+          expect(result[:message]).to be_nil
+        end
+      end
+
+      context "when local requests are not allowed" do
+        before do
+          stub_application_setting(allow_local_requests_from_web_hooks_and_services: false)
+        end
+
+        it "fails and returns error status" do
+          result = service.execute
+
+          expect(result[:status]).to eq(:error)
+          expect(result[:message]).to eq('The import URL is invalid.')
+        end
       end
     end
 
@@ -98,13 +137,13 @@ RSpec.describe Projects::UpdateMirrorService do
       end
     end
 
-    context "updating tags" do
-      it "creates new tags, expiring cache if there are tag changes" do
+    context 'updating tags', :aggregate_failures do
+      it 'creates new tags, expiring cache if there are tag changes' do
         stub_fetch_mirror(project)
 
         expect(project.repository).to receive(:expire_tags_cache).and_call_original
 
-        service.execute
+        expect(service.execute).to eq(status: :success)
 
         expect(project.repository.tag_names).to include('new-tag')
       end
@@ -114,17 +153,52 @@ RSpec.describe Projects::UpdateMirrorService do
 
         expect(project.repository).not_to receive(:expire_tags_cache)
 
-        service.execute
+        expect(service.execute).to eq(status: :success)
       end
 
-      it "only invokes Git::TagPushService for tags pointing to commits" do
+      it 'only invokes Git::TagPushService for tags pointing to commits' do
         stub_fetch_mirror(project)
 
+        allow(Git::TagPushService).to receive(:new).and_call_original
         expect(Git::TagPushService).to receive(:new)
-          .with(project, project.owner, change: hash_including(ref: 'refs/tags/new-tag'), mirror_update: true)
+          .with(project, project.first_owner, change: hash_including(ref: 'refs/tags/new-tag'), mirror_update: true)
           .and_return(double(execute: true))
 
-        service.execute
+        expect(service.execute).to eq(status: :success)
+      end
+
+      describe 'Protected tags mirroring' do
+        context 'when user has permissions to create a protected tag' do
+          let!(:protected_tag) { create(:protected_tag, project: project, name: 'protected-tag') }
+
+          it 'creates the protected tag' do
+            stub_fetch_mirror(project)
+
+            expect(project.repository).to receive(:expire_tags_cache).and_call_original
+            expect(Git::TagPushService).to receive(:new).and_call_original.twice
+
+            expect(service.execute).to eq(status: :success)
+
+            expect(project.repository.tag_names).to include('new-tag', 'protected-tag')
+          end
+        end
+
+        context 'when user cannot create a protected tag' do
+          let!(:protected_tag) { create(:protected_tag, :no_one_can_create, project: project, name: 'protected-tag') }
+
+          it 'creates only tags that user can create' do
+            stub_fetch_mirror(project)
+
+            expect(Git::TagPushService).to receive(:new).and_call_original.once
+
+            expect(service.execute).to eq(
+              message: "You are not allowed to create tags: 'protected-tag' as they are protected.",
+              status: :error
+            )
+            expect(project.repository.tag_names).not_to include('protected-tag')
+            expect(project.repository.tag_names).to include('new-tag')
+          end
+        end
       end
     end
 
@@ -141,78 +215,9 @@ RSpec.describe Projects::UpdateMirrorService do
       end
     end
 
-    context 'when tags on mirror are modified' do
-      let(:mirror_project) { create(:project, :repository)}
-      let(:mirror_path) { File.join(TestEnv.repos_path, mirror_project.repository.relative_path) }
-      let(:mirror_rugged) { Rugged::Repository.new(mirror_path) }
-      let!(:mirror_modified_tag_sha) { modify_tag(mirror_project.repository, 'v1.0.0') }
-      let!(:mirror_modified_branch_sha) { modify_branch(mirror_project.repository, 'feature') }
-      let(:project) do
-        create(:project, :repository, :mirror, import_url: Project::UNKNOWN_IMPORT_URL, only_mirror_protected_branches: false)
-      end
-
-      before do
-        allow(project).to receive(:import_url).and_return(mirror_path)
-
-        allow(Gitlab::UrlBlocker).to receive(:blocked_url?).and_return(false)
-      end
-
-      context 'when mirror_overwrites_diverged_branches is true' do
-        before do
-          project.mirror_overwrites_diverged_branches = true
-        end
-
-        it 'updates the tag' do
-          result = service.execute
-
-          expect(result[:status]).to eq(:success)
-          expect(project.repository.find_tag('v1.0.0').dereferenced_target.id).to eq(mirror_modified_tag_sha)
-        end
-
-        it 'updates the modified branch' do
-          service.execute
-
-          expect(project.repository.find_branch('feature').dereferenced_target.id).to eq(mirror_modified_branch_sha)
-        end
-
-        it 'returns success' do
-          result = service.execute
-
-          expect(result[:status]).to eq(:success)
-        end
-      end
-
-      context 'when mirror_overwrites_diverged_branches is false' do
-        let(:error_message) { "Fetching remote upstream failed" }
-
-        before do
-          project.mirror_overwrites_diverged_branches = false
-        end
-
-        it 'updates the tag' do
-          result = service.execute
-
-          expect(result[:status]).to eq(:success)
-          expect(project.repository.find_tag('v1.0.0').dereferenced_target.id).to eq(mirror_modified_tag_sha)
-        end
-
-        it 'does not update the modified branch' do
-          service.execute
-
-          expect(project.repository.find_branch('feature').dereferenced_target.id).not_to eq(mirror_modified_branch_sha)
-        end
-
-        it 'returns success' do
-          result = service.execute
-
-          expect(result[:status]).to eq(:success)
-        end
-      end
-    end
-
     context 'updating branches' do
       context 'when the mirror has a repository' do
-        let(:master) { "master"}
+        let(:master) { "master" }
 
         before do
           stub_fetch_mirror(project)
@@ -224,11 +229,32 @@ RSpec.describe Projects::UpdateMirrorService do
           expect(project.repository.branch_names).to include("new-branch")
         end
 
+        it 'does not execute N+1 redis cache commands' do
+          modify_branch(project.repository, 'branch-1', remote: true)
+          modify_branch(project.repository, 'branch-2', remote: true)
+
+          control = RedisCommands::Recorder.new(pattern: ':branch_names:') { service.execute }
+
+          expect(control).not_to exceed_redis_command_calls_limit(:sadd, 1)
+        end
+
         it 'updates existing branches' do
           service.execute
 
           expect(project.repository.find_branch("existing-branch").dereferenced_target)
             .to eq(project.repository.find_branch(master).dereferenced_target)
+        end
+
+        context 'when branch cannot be created' do
+          before do
+            modify_branch(project.repository, 'HEAD', remote: true)
+          end
+
+          it 'returns an error' do
+            result = service.execute
+
+            expect(result).to eq(status: :error, message: 'Branch name is invalid')
+          end
         end
 
         context 'when mirror only protected branches option is set' do
@@ -272,8 +298,53 @@ RSpec.describe Projects::UpdateMirrorService do
           end
         end
 
+        context 'when mirror_branch_regex is set' do
+          let(:new_branch_name) { "new-branch" }
+          let(:existing_branch_name) { "existing-branch" }
+          let(:fake_regex) { instance_spy(Gitlab::UntrustedRegexp) }
+          let!(:project_setting) { create(:project_setting, project: project, mirror_branch_regex: 'fake_regex') }
+
+          before do
+            allow(Gitlab::UntrustedRegexp).to receive(:new)
+                                    .with('fake_regex')
+                                    .and_return(fake_regex)
+
+            allow(fake_regex).to receive(:match?).and_return(false)
+          end
+
+          it 'create a new matched branch' do
+            allow(fake_regex).to receive(:match?).with(new_branch_name).and_return(true)
+
+            service.execute
+
+            expect(project.repository.branch_names).to include(new_branch_name)
+          end
+
+          it 'does not create mismatched branch' do
+            service.execute
+
+            expect(project.repository.branch_names).not_to include(new_branch_name)
+          end
+
+          it 'updates existing matched branches' do
+            allow(fake_regex).to receive(:match?).with('existing-branch').and_return(true)
+
+            service.execute
+
+            expect(project.repository.find_branch(existing_branch_name).dereferenced_target)
+              .to eq(project.repository.find_branch(master).dereferenced_target)
+          end
+
+          it 'does not update mismatched branches' do
+            service.execute
+
+            expect(project.repository.find_branch(existing_branch_name).dereferenced_target)
+              .not_to eq(project.repository.find_branch(master).dereferenced_target)
+          end
+        end
+
         context 'with diverged branches' do
-          let(:diverged_branch) { "markdown"}
+          let(:diverged_branch) { "markdown" }
 
           context 'when mirror_overwrites_diverged_branches is true' do
             it 'update diverged branches' do
@@ -326,7 +397,7 @@ RSpec.describe Projects::UpdateMirrorService do
 
       def create_file(repository)
         repository.create_file(
-          project.owner,
+          project.first_owner,
           '/newfile.txt',
           'hello',
           message: 'Add newfile.txt',
@@ -337,9 +408,7 @@ RSpec.describe Projects::UpdateMirrorService do
 
     context 'updating LFS objects' do
       context 'when repository does not change' do
-        before do
-          allow(project).to receive(:lfs_enabled?).and_return(true)
-        end
+        let(:lfs_enabled) { true }
 
         it 'does not attempt to update LFS objects' do
           expect(Projects::LfsPointers::LfsImportService).not_to receive(:new)
@@ -353,30 +422,31 @@ RSpec.describe Projects::UpdateMirrorService do
           stub_fetch_mirror(project)
         end
 
-        context 'when Lfs is disabled in the project' do
+        context 'when LFS is disabled in the project' do
           it 'does not update LFS objects' do
-            allow(project).to receive(:lfs_enabled?).and_return(false)
             expect(Projects::LfsPointers::LfsObjectDownloadListService).not_to receive(:new)
+
+            expect(Gitlab::Metrics::Lfs).not_to receive(:update_objects_error_rate)
 
             service.execute
           end
         end
 
-        context 'when Lfs is enabled in the project' do
-          before do
-            allow(project).to receive(:lfs_enabled?).and_return(true)
-          end
+        context 'when LFS is enabled in the project' do
+          let(:lfs_enabled) { true }
 
           it 'updates LFS objects' do
             expect(Projects::LfsPointers::LfsImportService).to receive(:new).and_call_original
             expect_next_instance_of(Projects::LfsPointers::LfsObjectDownloadListService) do |instance|
-              expect(instance).to receive(:execute).and_return({})
+              expect(instance).to receive(:each_list_item)
             end
+
+            expect(Gitlab::Metrics::Lfs).to receive_message_chain(:update_objects_error_rate, :increment).with(error: false, labels: {})
 
             service.execute
           end
 
-          context 'when Lfs import fails' do
+          context 'when LFS import fails' do
             let(:error_message) { 'error_message' }
 
             before do
@@ -397,6 +467,8 @@ RSpec.describe Projects::UpdateMirrorService do
 
             # Remove once https://gitlab.com/gitlab-org/gitlab-foss/issues/61834 is closed
             it 'does not fail mirror operation' do
+              expect(Gitlab::Metrics::Lfs).to receive_message_chain(:update_objects_error_rate, :increment).with(error: true, labels: {})
+
               result = subject.execute
 
               expect(result[:status]).to eq :success
@@ -406,6 +478,8 @@ RSpec.describe Projects::UpdateMirrorService do
               expect_next_instance_of(Gitlab::UpdateMirrorServiceJsonLogger) do |instance|
                 expect(instance).to receive(:error).with(hash_including(error_message: error_message))
               end
+
+              expect(Gitlab::Metrics::Lfs).to receive_message_chain(:update_objects_error_rate, :increment).with(error: true, labels: {})
 
               subject.execute
             end
@@ -438,53 +512,114 @@ RSpec.describe Projects::UpdateMirrorService do
     end
   end
 
-  def stub_fetch_mirror(project, repository: project.repository, tags_changed: true )
+  describe "#update_lfs_objects_and_branches" do
+    context "when the lfs_sync_before_branch_updates FF is disabled" do
+      before do
+        stub_feature_flags(lfs_sync_before_branch_updates: false)
+      end
+
+      it 'calls #update_lfs_objects after #update_branches' do
+        expect(service).to receive(:update_branches).ordered
+        expect(service).to receive(:update_lfs_objects).ordered
+
+        service.update_lfs_objects_and_branches(nil)
+      end
+    end
+
+    context "when the lfs_sync_before_branch_updates FF is enabled" do
+      before do
+        stub_feature_flags(lfs_sync_before_branch_updates: true)
+      end
+
+      context "but fetch_result does not have the repo_changed attribute" do
+        let(:fetch_result) { double('Gitaly::FetchRemoteResponse') }
+
+        it 'calls #update_lfs_objects after #update_branches' do
+          expect(service).to receive(:update_branches).ordered
+          expect(service).to receive(:update_lfs_objects).ordered
+
+          service.update_lfs_objects_and_branches(nil)
+        end
+      end
+
+      context "and fetch_result has the repo_changed attribute" do
+        let(:fetch_result) { double('Gitaly::FetchRemoteResponse', repo_changed: repo_changed) }
+
+        context "and fetch_result.repo_changed is false" do
+          let(:repo_changed) { false }
+
+          it 'does not call #update_lfs_objects' do
+            expect(service).not_to receive(:update_lfs_objects)
+
+            service.update_lfs_objects_and_branches(fetch_result)
+          end
+        end
+
+        context "and fetch_result.repo_changed is true" do
+          let(:repo_changed) { true }
+
+          it 'calls #update_lfs_objects before #update_branches' do
+            expect(service).to receive(:update_lfs_objects).ordered
+            expect(service).to receive(:update_branches).ordered
+
+            service.update_lfs_objects_and_branches(fetch_result)
+          end
+        end
+      end
+    end
+  end
+
+  def stub_fetch_mirror(project, repository: project.repository, tags_changed: true)
     allow(project).to receive(:fetch_mirror) { fetch_mirror(repository, tags_changed: tags_changed) }
   end
 
   def fetch_mirror(repository, tags_changed: true)
-    rugged = rugged_repo(repository)
     masterrev = repository.find_branch("master").dereferenced_target.id
 
     parentrev = repository.commit(masterrev).parent_id
-    rugged.references.create("refs/heads/existing-branch", parentrev)
+    repository.write_ref("refs/heads/existing-branch", parentrev)
 
     repository.expire_branches_cache
     repository.branches
 
     # New branch
-    rugged.references.create('refs/remotes/upstream/new-branch', masterrev)
+    repository.write_ref('refs/remotes/upstream/new-branch', masterrev)
 
     # Updated existing branch
-    rugged.references.create('refs/remotes/upstream/existing-branch', masterrev)
+    repository.write_ref('refs/remotes/upstream/existing-branch', masterrev)
 
     # Diverged branch
-    rugged.references.create('refs/remotes/upstream/markdown', masterrev)
+    repository.write_ref('refs/remotes/upstream/markdown', masterrev)
 
     # New tag
-    rugged.references.create('refs/tags/new-tag', masterrev)
+    repository.write_ref('refs/tags/new-tag', masterrev)
+
+    # Protected tag
+    repository.write_ref('refs/tags/protected-tag', masterrev)
 
     # New tag that point to a blob
-    rugged.references.create('refs/tags/new-tag-on-blob', 'c74175afd117781cbc983664339a0f599b5bb34e')
+    repository.write_ref('refs/tags/new-tag-on-blob', 'c74175afd117781cbc983664339a0f599b5bb34e')
 
     Gitaly::FetchRemoteResponse.new(tags_changed: tags_changed)
   end
 
   def modify_tag(repository, tag_name)
-    rugged = rugged_repo(repository)
     masterrev = repository.find_branch('master').dereferenced_target.id
 
     # Modify tag
-    rugged.references.update("refs/tags/#{tag_name}", masterrev)
+    repository.write_ref("refs/tags/#{tag_name}", masterrev)
     repository.find_tag(tag_name).dereferenced_target.id
   end
 
-  def modify_branch(repository, branch_name)
-    rugged = rugged_repo(repository)
+  def modify_branch(repository, branch_name, remote: false)
     masterrev = repository.find_branch('master').dereferenced_target.id
 
     # Modify branch
-    rugged.references.update("refs/heads/#{branch_name}", masterrev)
-    repository.find_branch(branch_name).dereferenced_target.id
+    if remote
+      repository.write_ref("refs/remotes/upstream/#{branch_name}", masterrev)
+    else
+      repository.write_ref("refs/heads/#{branch_name}", masterrev)
+      repository.find_branch(branch_name).dereferenced_target.id
+    end
   end
 end

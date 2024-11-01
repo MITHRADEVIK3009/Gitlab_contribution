@@ -17,11 +17,6 @@ describe('Remediated badge component', () => {
     return shallowMount(IssuesBadge, { propsData, stubs: { GlPopover, GlBadge } });
   };
 
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
-
   describe('when there are multiple issues', () => {
     beforeEach(() => {
       wrapper = createWrapper({ propsData: { issues, externalIssues: [] } });
@@ -32,7 +27,7 @@ describe('Remediated badge component', () => {
     });
 
     it('links the badge and the popover', () => {
-      const popover = wrapper.find({ ref: 'popover' });
+      const popover = wrapper.findComponent({ ref: 'popover' });
       expect(popover.props('target')()).toEqual(findIcon().element.parentNode);
     });
 

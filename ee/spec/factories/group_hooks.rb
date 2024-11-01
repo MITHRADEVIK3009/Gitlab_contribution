@@ -3,6 +3,9 @@
 FactoryBot.define do
   factory :group_hook do
     url { generate(:url) }
+    name { generate(:name) }
+    description { "Description of #{name}" }
+
     group
 
     trait :all_events_enabled do
@@ -19,6 +22,9 @@ FactoryBot.define do
       wiki_page_events { true }
       releases_events { true }
       subgroup_events { true }
+      emoji_events { true }
+      resource_access_token_events { true }
+      member_events { true }
     end
   end
 end

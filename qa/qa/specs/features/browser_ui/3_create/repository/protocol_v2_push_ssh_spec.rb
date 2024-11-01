@@ -2,7 +2,7 @@
 
 module QA
   RSpec.describe 'Create' do
-    describe 'Push over SSH using Git protocol version 2', :requires_git_protocol_v2 do
+    describe 'Push over SSH using Git protocol version 2', :requires_git_protocol_v2, product_group: :source_code do
       # Note: If you run this test against GDK make sure you've enabled sshd and
       # enabled setting the Git protocol by adding `AcceptEnv GIT_PROTOCOL` to
       # `sshd_config`
@@ -22,15 +22,11 @@ module QA
 
         example.run
 
-        ssh_key.remove_via_api!
-
-        Page::Main::Menu.perform(&:sign_out_if_signed_in)
+        ssh_key&.remove_via_api!
       end
 
-      it 'user pushes to the repository', testcase: 'https://gitlab.com/gitlab-org/quality/testcases/-/issues/1763' do
-        project = Resource::Project.fabricate_via_api! do |project|
-          project.name = 'git-protocol-project'
-        end
+      it 'user pushes to the repository', :blocking, testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347734' do
+        project = create(:project, name: 'git-protocol-project')
 
         file_name = 'README.md'
         file_content = 'Test Git protocol v2'

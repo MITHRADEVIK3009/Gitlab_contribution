@@ -2,9 +2,9 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Ci::Config::Yaml::Tags::Reference do
+RSpec.describe Gitlab::Ci::Config::Yaml::Tags::Reference, feature_category: :pipeline_composition do
   let(:config) do
-    Gitlab::Ci::Config::Yaml.load!(yaml)
+    Gitlab::Ci::Config::Yaml::Loader.new(yaml).load.content
   end
 
   describe '.tag' do
@@ -66,6 +66,23 @@ RSpec.describe Gitlab::Ci::Config::Yaml::Tags::Reference do
         it 'raises an error' do
           expect { subject }.to raise_error Gitlab::Ci::Config::Yaml::Tags::TagError, error_message
         end
+      end
+    end
+
+    context 'when the references are valid but do not match the config' do
+      let(:yaml) do
+        <<~YML
+        a: [1, 2]
+        b: [3, 4]
+        c: !reference [a, b]
+        YML
+      end
+
+      it 'raises a MissingReferenceError' do
+        expect { subject }.to raise_error(
+          Gitlab::Ci::Config::Yaml::Tags::Reference::MissingReferenceError,
+          '!reference ["a", "b"] could not be found'
+        )
       end
     end
 

@@ -24,11 +24,11 @@ export default {
 };
 </script>
 <template>
-  <div class="gl-my-7 gl-display-flex">
+  <div class="gl-my-7 gl-flex" data-testid="throughput-stats">
     <div v-for="stat in stats" :key="stat.title">
       <gl-skeleton-loader v-if="isLoading" :height="$options.loaderHeight" />
       <gl-single-stat
-        v-else
+        v-show="!isLoading"
         :value="stat.value"
         :title="stat.title"
         :unit="stat.unit"

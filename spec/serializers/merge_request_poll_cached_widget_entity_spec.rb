@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe MergeRequestPollCachedWidgetEntity do
+RSpec.describe MergeRequestPollCachedWidgetEntity, feature_category: :code_review_workflow do
   using RSpec::Parameterized::TableSyntax
 
   let_it_be(:project, refind: true)  { create :project, :repository }
@@ -21,12 +21,6 @@ RSpec.describe MergeRequestPollCachedWidgetEntity do
     is_expected.to include(:target_branch_sha)
   end
 
-  it 'has public_merge_status as merge_status' do
-    expect(resource).to receive(:public_merge_status).and_return('checking')
-
-    expect(subject[:merge_status]).to eq 'checking'
-  end
-
   it 'has blob path data' do
     allow(resource).to receive_messages(
       base_pipeline: pipeline,
@@ -38,11 +32,26 @@ RSpec.describe MergeRequestPollCachedWidgetEntity do
     expect(subject[:blob_path]).to include(:head_path)
   end
 
+  describe 'merge_status' do
+    it 'calls for MergeRequest#check_mergeability' do
+      expect(resource).to receive(:check_mergeability).with(async: true)
+
+      subject[:merge_status]
+    end
+
+    it 'has public_merge_status as merge_status' do
+      expect(resource).to receive(:public_merge_status).and_return('checking')
+
+      expect(subject[:merge_status]).to eq 'checking'
+    end
+  end
+
   describe 'diverged_commits_count' do
     context 'when MR open and its diverging' do
       it 'returns diverged commits count' do
-        allow(resource).to receive_messages(open?: true, diverged_from_target_branch?: true,
-                                            diverged_commits_count: 10)
+        allow(resource).to receive_messages(
+          open?: true, diverged_from_target_branch?: true, diverged_commits_count: 10
+        )
 
         expect(subject[:diverged_commits_count]).to eq(10)
       end
@@ -144,10 +153,10 @@ RSpec.describe MergeRequestPollCachedWidgetEntity do
             .to eq(closed_event.author_id)
 
           expect(subject.dig(:metrics, :merged_at).to_s)
-            .to eq(merge_event.updated_at.to_s)
+            .to eq(merge_event.updated_at.iso8601)
 
           expect(subject.dig(:metrics, :closed_at).to_s)
-            .to eq(closed_event.updated_at.to_s)
+            .to eq(closed_event.updated_at.iso8601)
         end
       end
 
@@ -172,22 +181,6 @@ RSpec.describe MergeRequestPollCachedWidgetEntity do
       expect(commits_in_widget.length).to eq(resource.commits.without_merge_commits.length)
       commits_in_widget.each do |c|
         expect(find_matching_commit(c[:short_id]).merge_commit?).to eq(false)
-      end
-    end
-  end
-
-  describe 'auto merge' do
-    context 'when auto merge is enabled' do
-      let(:resource) { create(:merge_request, :merge_when_pipeline_succeeds) }
-
-      it 'returns auto merge related information' do
-        expect(subject[:auto_merge_enabled]).to be_truthy
-      end
-    end
-
-    context 'when auto merge is not enabled' do
-      it 'returns auto merge related information' do
-        expect(subject[:auto_merge_enabled]).to be_falsy
       end
     end
   end
@@ -275,7 +268,7 @@ RSpec.describe MergeRequestPollCachedWidgetEntity do
       expect(subject[:merge_pipeline]).to be_nil
     end
 
-    context 'when is merged' do
+    context 'when is merged', :sidekiq_inline do
       let(:resource) { create(:merged_merge_request, source_project: project, merge_commit_sha: project.commit.id) }
       let(:pipeline) { create(:ci_empty_pipeline, project: project, ref: resource.target_branch, sha: resource.merge_commit_sha) }
 
@@ -296,16 +289,6 @@ RSpec.describe MergeRequestPollCachedWidgetEntity do
       context 'when user cannot read pipelines on target project' do
         before do
           project.add_guest(user)
-        end
-
-        it 'returns nil' do
-          expect(subject[:merge_pipeline]).to be_nil
-        end
-      end
-
-      context 'when merge_request_cached_merge_pipeline_serializer is disabled' do
-        before do
-          stub_feature_flags(merge_request_cached_merge_pipeline_serializer: false)
         end
 
         it 'returns nil' do
@@ -344,6 +327,41 @@ RSpec.describe MergeRequestPollCachedWidgetEntity do
 
         it 'does not set reports path' do
           expect(subject[path_field]).to be_nil
+        end
+      end
+    end
+  end
+
+  describe 'favicon overlay path' do
+    context 'when merged' do
+      before do
+        resource.mark_as_merged!
+        resource.metrics.update!(merged_by: user)
+      end
+
+      it 'returns merged favicon overlay' do
+        expect(subject[:favicon_overlay_path]).to match_asset_path('/assets/mr_favicons/favicon_status_merged.png')
+      end
+
+      context 'with pipeline' do
+        let_it_be(:pipeline) { create(:ci_empty_pipeline, project: project, ref: resource.source_branch, sha: resource.source_branch_sha, head_pipeline_of: resource) }
+
+        it 'returns merged favicon overlay' do
+          expect(subject[:favicon_overlay_path]).to match_asset_path('/assets/mr_favicons/favicon_status_merged.png')
+        end
+      end
+    end
+
+    context 'when not merged' do
+      it 'returns no favicon overlay' do
+        expect(subject[:favicon_overlay_path]).to be_nil
+      end
+
+      context 'with pipeline' do
+        let_it_be(:pipeline) { create(:ci_empty_pipeline, project: project, ref: resource.source_branch, sha: resource.source_branch_sha, head_pipeline_of: resource) }
+
+        it 'returns pipeline favicon overlay' do
+          expect(subject[:favicon_overlay_path]).to match_asset_path('/assets/ci_favicons/favicon_status_pending.png')
         end
       end
     end

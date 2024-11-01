@@ -18,7 +18,7 @@ RSpec.describe Subscriptions::IssuableUpdated do
     subject { resolver.resolve_with_support(issuable_id: issuable_id) }
 
     context 'initial subscription' do
-      let(:resolver) { resolver_instance(described_class, ctx: { current_user: current_user }, subscription_update: false) }
+      let(:resolver) { resolver_instance(described_class, ctx: query_context, subscription_update: false) }
 
       it 'returns nil' do
         expect(subject).to eq(nil)
@@ -39,18 +39,10 @@ RSpec.describe Subscriptions::IssuableUpdated do
           expect { subject }.to raise_error(GraphQL::ExecutionError)
         end
       end
-
-      context 'when a GraphQL::ID_TYPE is provided' do
-        let(:issuable_id) { issue.to_gid.to_s }
-
-        it 'raises an exception' do
-          expect { subject }.to raise_error(Gitlab::Graphql::Errors::ArgumentError)
-        end
-      end
     end
 
     context 'subscription updates' do
-      let(:resolver) { resolver_instance(described_class, obj: issue, ctx: { current_user: current_user }, subscription_update: true) }
+      let(:resolver) { resolver_instance(described_class, obj: issue, ctx: query_context, subscription_update: true) }
 
       it 'returns the resolved object' do
         expect(subject).to eq(issue)
@@ -60,7 +52,8 @@ RSpec.describe Subscriptions::IssuableUpdated do
         let(:current_user) { unauthorized_user }
 
         it 'unsubscribes the user' do
-          expect { subject }.to throw_symbol(:graphql_subscription_unsubscribed)
+          # GraphQL::Execution::Skip is returned when unsubscribed
+          expect(subject).to be_an(GraphQL::Execution::Skip)
         end
       end
     end

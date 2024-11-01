@@ -1,11 +1,11 @@
 <script>
 import { GlLoadingIcon } from '@gitlab/ui';
 import Sortable from 'sortablejs';
-import sortableConfig from '~/sortable/sortable_config';
-import RelatedIssuableItem from '~/vue_shared/components/issue/related_issuable_item.vue';
+import RelatedIssuableItem from '~/issuable/components/related_issuable_item.vue';
+import { TYPE_ISSUE } from '~/issues/constants';
+import { defaultSortableOptions } from '~/sortable/constants';
 
 export default {
-  name: 'RelatedIssuesList',
   components: {
     GlLoadingIcon,
     RelatedIssuableItem,
@@ -20,6 +20,11 @@ export default {
       type: Boolean,
       required: false,
       default: false,
+    },
+    listLinkType: {
+      type: String,
+      required: false,
+      default: '',
     },
     heading: {
       type: String,
@@ -48,7 +53,7 @@ export default {
   mounted() {
     if (this.canReorder) {
       this.sortable = Sortable.create(this.$refs.list, {
-        ...sortableConfig,
+        ...defaultSortableOptions,
         onStart: this.addDraggingCursor,
         onEnd: this.reordered,
       });
@@ -84,24 +89,19 @@ export default {
       document.body.classList.remove('is-dragging');
     },
     issuableOrderingId({ epicIssueId, id }) {
-      return this.issuableType === 'issue' ? epicIssueId : id;
+      return this.issuableType === TYPE_ISSUE ? epicIssueId : id;
     },
   },
 };
 </script>
 
 <template>
-  <div>
-    <h4 v-if="heading" class="gl-font-base mt-0">{{ heading }}</h4>
-    <div
-      class="related-issues-token-body bordered-box bg-white"
-      :class="{ 'sortable-container': canReorder }"
-    >
-      <div
-        v-if="isFetching"
-        class="related-issues-loading-icon"
-        data-qa-selector="related_issues_loading_placeholder"
-      >
+  <div :data-link-type="listLinkType">
+    <h4 v-if="heading" class="gl-mx-5 -gl-mb-2 gl-mt-4 gl-text-sm gl-font-semibold gl-text-subtle">
+      {{ heading }}
+    </h4>
+    <div class="related-issues-token-body" :class="{ 'sortable-container': canReorder }">
+      <div v-if="isFetching" class="gl-mb-2" data-testid="related-issues-loading-placeholder">
         <gl-loading-icon
           ref="loadingIcon"
           size="sm"
@@ -109,21 +109,22 @@ export default {
           class="gl-mt-2"
         />
       </div>
-      <ul ref="list" :class="{ 'content-list': !canReorder }" class="related-items-list">
+      <ul ref="list" :class="{ 'content-list': !canReorder }" class="related-items-list !gl-m-3">
         <li
           v-for="issue in relatedIssues"
           :key="issue.id"
           :class="{
-            'user-can-drag': canReorder,
+            'gl-cursor-grab': canReorder,
             'sortable-row': canReorder,
             'card card-slim': canReorder,
           }"
           :data-key="issue.id"
           :data-ordering-id="issuableOrderingId(issue)"
-          class="js-related-issues-token-list-item list-item pt-0 pb-0"
+          class="js-related-issues-token-list-item list-item !gl-border-b-0 !gl-p-0"
         >
           <related-issuable-item
             :id-key="issue.id"
+            :iid="issue.iid"
             :display-reference="issue.reference"
             :confidential="issue.confidential"
             :title="issue.title"
@@ -140,8 +141,9 @@ export default {
             :path-id-separator="pathIdSeparator"
             :is-locked="issue.lockIssueRemoval"
             :locked-message="issue.lockedMessage"
+            :work-item-type="issue.type"
             event-namespace="relatedIssue"
-            data-qa-selector="related_issuable_content"
+            data-testid="related-issuable-content"
             @relatedIssueRemoveRequest="$emit('relatedIssueRemoveRequest', $event)"
           />
         </li>

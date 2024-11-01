@@ -1,47 +1,57 @@
+import { DATA_VIZ_BLUE_500, DATA_VIZ_ORANGE_600 } from '@gitlab/ui/src/tokens/build/js/tokens';
 import { uniq } from 'lodash';
+import valueStreamAnalyticsStages from 'test_fixtures/analytics/value_stream_analytics/stages.json';
+import valueStreamAnalyticsSummary from 'test_fixtures/analytics/metrics/value_stream_analytics/summary.json';
+import valueStreamAnalyticsTimeSummary from 'test_fixtures/analytics/metrics/value_stream_analytics/time_summary.json';
+import tasksByType from 'test_fixtures/analytics/charts/type_of_work/tasks_by_type.json';
+import apiGroupLabels from 'test_fixtures/api/group_labels.json';
+
+import issueStageFixtures from 'test_fixtures/analytics/value_stream_analytics/stages/issue/records.json';
+import planStageFixtures from 'test_fixtures/analytics/value_stream_analytics/stages/plan/records.json';
+import reviewStageFixtures from 'test_fixtures/analytics/value_stream_analytics/stages/review/records.json';
+import codeStageFixtures from 'test_fixtures/analytics/value_stream_analytics/stages/code/records.json';
+import testStageFixtures from 'test_fixtures/analytics/value_stream_analytics/stages/test/records.json';
+import stagingStageFixtures from 'test_fixtures/analytics/value_stream_analytics/stages/staging/records.json';
+
+import issueCountFixture from 'test_fixtures/analytics/value_stream_analytics/stages/issue/count.json';
+import planCountFixture from 'test_fixtures/analytics/value_stream_analytics/stages/plan/count.json';
+import reviewCountFixture from 'test_fixtures/analytics/value_stream_analytics/stages/review/count.json';
+import codeCountFixture from 'test_fixtures/analytics/value_stream_analytics/stages/code/count.json';
+import testCountFixture from 'test_fixtures/analytics/value_stream_analytics/stages/test/count.json';
+import stagingCountFixture from 'test_fixtures/analytics/value_stream_analytics/stages/staging/count.json';
+
 import {
-  TASKS_BY_TYPE_SUBJECT_ISSUE,
   OVERVIEW_STAGE_CONFIG,
+  DURATION_CHART_Y_AXIS_TITLE,
 } from 'ee/analytics/cycle_analytics/constants';
+import {
+  STACKED_AREA_CHART_SERIES_OPTIONS,
+  STACKED_AREA_CHART_NULL_SERIES_OPTIONS,
+} from 'ee/analytics/shared/constants';
 import * as types from 'ee/analytics/cycle_analytics/store/mutation_types';
 import mutations from 'ee/analytics/cycle_analytics/store/mutations';
-import {
-  getTasksByTypeData,
-  transformRawTasksByTypeData,
-} from 'ee/analytics/cycle_analytics/utils';
-import { toYmd } from 'ee/analytics/shared/utils';
-import { getJSONFixture } from 'helpers/fixtures';
+import { transformRawTasksByTypeData } from 'ee/analytics/cycle_analytics/utils';
 import {
   getStageByTitle,
-  defaultStages,
   rawStageMedians,
   createdBefore,
   createdAfter,
-} from 'jest/cycle_analytics/mock_data';
+  deepCamelCase,
+} from 'jest/analytics/cycle_analytics/mock_data';
+import { toYmd } from '~/analytics/shared/utils';
 import {
-  PAGINATION_TYPE,
-  PAGINATION_SORT_DIRECTION_DESC,
-  PAGINATION_SORT_FIELD_END_EVENT,
-} from '~/cycle_analytics/constants';
-import { transformStagesForPathNavigation } from '~/cycle_analytics/utils';
+  transformStagesForPathNavigation,
+  formatMedianValues,
+} from '~/analytics/cycle_analytics/utils';
 import { convertObjectPropsToCamelCase } from '~/lib/utils/common_utils';
 import { getDatesInRange } from '~/lib/utils/datetime_utility';
-
-const fixtureEndpoints = {
-  customizableCycleAnalyticsStagesAndEvents: 'analytics/value_stream_analytics/stages.json', // customizable stages and events endpoint
-  stageEvents: (stage) => `analytics/value_stream_analytics/stages/${stage}/records.json`,
-  stageMedian: (stage) => `analytics/value_stream_analytics/stages/${stage}/median.json`,
-  stageCount: (stage) => `analytics/value_stream_analytics/stages/${stage}/count.json`,
-  recentActivityData: 'analytics/metrics/value_stream_analytics/summary.json',
-  timeMetricsData: 'analytics/metrics/value_stream_analytics/time_summary.json',
-  groupLabels: 'api/group_labels.json',
-};
 
 export const endpoints = {
   groupLabels: /groups\/[A-Z|a-z|\d|\-|_]+\/-\/labels.json/,
   recentActivityData: /analytics\/value_stream_analytics\/summary/,
   timeMetricsData: /analytics\/value_stream_analytics\/time_summary/,
-  durationData: /analytics\/value_stream_analytics\/value_streams\/\w+\/stages\/\w+\/average_duration_chart/,
+  durationData:
+    /analytics\/value_stream_analytics\/value_streams\/\w+\/stages\/\w+\/average_duration_chart/,
   stageData: /analytics\/value_stream_analytics\/value_streams\/\w+\/stages\/\w+\/records/,
   stageMedian: /analytics\/value_stream_analytics\/value_streams\/\w+\/stages\/\w+\/median/,
   stageCount: /analytics\/value_stream_analytics\/value_streams\/\w+\/stages\/\w+\/count/,
@@ -56,16 +66,21 @@ export const valueStreams = [
   { id: 2, name: 'Value stream 2' },
 ];
 
-export const groupLabels = getJSONFixture(fixtureEndpoints.groupLabels).map(
-  convertObjectPropsToCamelCase,
-);
+export const vsaPath = '/analytics/value_stream_analytics';
+export const valueStreamPath = `${vsaPath}?value_stream_id=${valueStreams[0].id}`;
+export const newValueStreamPath = `${vsaPath}/value_streams/new`;
+export const editValueStreamPath = `${vsaPath}/value_streams/:id/edit`;
 
-export const recentActivityData = getJSONFixture(fixtureEndpoints.recentActivityData);
-export const timeMetricsData = getJSONFixture(fixtureEndpoints.timeMetricsData);
-
-export const customizableStagesAndEvents = getJSONFixture(
-  fixtureEndpoints.customizableCycleAnalyticsStagesAndEvents,
+export const groupLabels = apiGroupLabels.map((l) =>
+  convertObjectPropsToCamelCase({ ...l, title: l.name }),
 );
+export const groupLabelNames = groupLabels.map(({ title }) => title);
+
+export const recentActivityData = valueStreamAnalyticsSummary;
+
+export const timeMetricsData = valueStreamAnalyticsTimeSummary;
+
+export const customizableStagesAndEvents = valueStreamAnalyticsStages;
 
 const dummyState = {};
 
@@ -105,74 +120,79 @@ export const stagingStage = getStageByTitle(dummyState.stages, 'staging');
 
 export const allowedStages = [issueStage, planStage, codeStage];
 
-const deepCamelCase = (obj) => convertObjectPropsToCamelCase(obj, { deep: true });
+const stageFixtures = {
+  issue: issueStageFixtures,
+  plan: planStageFixtures,
+  review: reviewStageFixtures,
+  code: codeStageFixtures,
+  test: testStageFixtures,
+  staging: stagingStageFixtures,
+};
 
-const stageFixtures = defaultStages.reduce((acc, stage) => {
-  const events = getJSONFixture(fixtureEndpoints.stageEvents(stage));
-  return {
-    ...acc,
-    [stage]: events,
-  };
-}, {});
+const getStageId = (name) => {
+  const { id } = getStageByTitle(dummyState.stages, name);
+  return id;
+};
 
-export const stageMedians = rawStageMedians.reduce(
-  (acc, { id, value }) => ({
-    ...acc,
-    [id]: value,
+export const stageMediansWithNumericIds = formatMedianValues(
+  rawStageMedians.map(({ id: name, ...rest }) => {
+    const id = getStageId(name);
+    return { ...rest, name, id };
   }),
-  {},
 );
 
-export const stageMediansWithNumericIds = rawStageMedians.reduce((acc, { id, value }) => {
-  const { id: stageId } = getStageByTitle(dummyState.stages, id);
+export const rawStageCounts = [
+  {
+    id: 'issue',
+    ...issueCountFixture,
+  },
+  {
+    id: 'plan',
+    ...planCountFixture,
+  },
+  {
+    id: 'review',
+    ...reviewCountFixture,
+  },
+  {
+    id: 'code',
+    ...codeCountFixture,
+  },
+  {
+    id: 'test',
+    ...testCountFixture,
+  },
+  {
+    id: 'staging',
+    ...stagingCountFixture,
+  },
+];
+
+export const stageCounts = rawStageCounts.reduce((acc, { id: name, count }) => {
+  const id = getStageId(name);
   return {
     ...acc,
-    [stageId]: value,
+    [id]: count,
   };
-}, {});
-
-export const rawStageCounts = defaultStages.map((id) => ({
-  id,
-  ...getJSONFixture(fixtureEndpoints.stageCount(id)),
-}));
-
-// Once https://gitlab.com/gitlab-org/gitlab/-/issues/328422 is fixed
-// we should be able to use the rawStageCounts for building
-// the stage counts mock data
-/*
-export const stageCounts = rawStageCounts.reduce(
-  (acc, { id, value }) => ({
-    ...acc,
-    [id]: value,
-  }),
-  {},
-);
-*/
-
-export const stageCounts = rawStageMedians.reduce((acc, { id, value }) => {
-  const { id: stageId } = getStageByTitle(dummyState.stages, id);
-  return { ...acc, [stageId]: value };
 }, {});
 
 export const issueEvents = deepCamelCase(stageFixtures.issue);
-export const planEvents = deepCamelCase(stageFixtures.plan);
 export const reviewEvents = deepCamelCase(stageFixtures.review);
-export const codeEvents = deepCamelCase(stageFixtures.code);
 export const testEvents = deepCamelCase(stageFixtures.test);
 export const stagingEvents = deepCamelCase(stageFixtures.staging);
 export const rawCustomStage = {
   name: 'Coolest beans stage',
   title: 'Coolest beans stage',
   hidden: false,
-  legend: '',
-  description: '',
+  legend: 'Cool legend',
+  description: 'Time before an issue gets scheduled',
   id: 18,
   custom: true,
   start_event_identifier: 'issue_first_mentioned_in_commit',
   end_event_identifier: 'issue_first_added_to_board',
 };
 
-export const medians = stageMedians;
+export const medians = stageMediansWithNumericIds;
 
 export const rawCustomStageEvents = customizableStagesAndEvents.events;
 export const camelCasedStageEvents = rawCustomStageEvents.map(deepCamelCase);
@@ -199,9 +219,7 @@ export const labelEndEvent = customStageLabelEvents.find(
 
 const dateRange = getDatesInRange(createdAfter, createdBefore, toYmd);
 
-export const apiTasksByTypeData = getJSONFixture(
-  'analytics/charts/type_of_work/tasks_by_type.json',
-).map((labelData) => {
+export const apiTasksByTypeData = tasksByType.map((labelData) => {
   // add data points for our mock date range
   const maxValue = 10;
   const series = dateRange.map((date) => [date, Math.floor(Math.random() * Math.floor(maxValue))]);
@@ -212,7 +230,6 @@ export const apiTasksByTypeData = getJSONFixture(
 });
 
 export const rawTasksByTypeData = transformRawTasksByTypeData(apiTasksByTypeData);
-export const transformedTasksByTypeData = getTasksByTypeData(apiTasksByTypeData);
 
 export const transformedStagePathData = transformStagesForPathNavigation({
   stages: [{ ...OVERVIEW_STAGE_CONFIG }, ...allowedStages],
@@ -231,84 +248,178 @@ export const tasksByTypeData = {
   groupBy: ['Group 1', 'Group 2', 'Group 3'],
 };
 
-export const taskByTypeFilters = {
-  currentGroup: {
-    id: 22,
-    name: 'Gitlab Org',
-    fullName: 'Gitlab Org',
-    fullPath: 'gitlab-org',
-  },
-  selectedProjectIds: [],
-  startDate: new Date('2019-12-11'),
-  endDate: new Date('2020-01-10'),
-  subject: TASKS_BY_TYPE_SUBJECT_ISSUE,
-  selectedLabelIds: [1, 2, 3],
+export const currentGroup = {
+  id: 22,
+  name: 'Gitlab Org',
+  fullName: 'Gitlab Org',
+  fullPath: 'gitlab-org',
 };
-
-export const rawDurationData = [
-  {
-    average_duration_in_seconds: 1234000,
-    date: '2019-01-01T00:00:00.000Z',
-  },
-  {
-    average_duration_in_seconds: 4321000,
-    date: '2019-01-02T00:00:00.000Z',
-  },
-];
 
 export const transformedDurationData = [
   {
-    slug: 1,
+    id: issueStage.id,
+    name: 'Issue',
     selected: true,
-    data: rawDurationData,
+    data: [
+      {
+        average_duration_in_seconds: 1134000, // ~13 days
+        date: '2019-01-01T00:00:00.000Z',
+      },
+      {
+        average_duration_in_seconds: 2321000, // ~27 days
+        date: '2019-01-02T00:00:00.000Z',
+      },
+    ],
   },
   {
-    slug: 2,
+    id: planStage.id,
+    name: 'Plan',
     selected: true,
-    data: rawDurationData,
+    data: [
+      {
+        average_duration_in_seconds: 2142000, // ~25 days
+        date: '2019-01-01T00:00:00.000Z',
+      },
+      {
+        average_duration_in_seconds: 3635000, // ~42 days
+        date: '2019-01-02T00:00:00.000Z',
+      },
+    ],
+  },
+  {
+    id: codeStage.id,
+    name: 'Code',
+    selected: true,
+    data: [
+      {
+        average_duration_in_seconds: 1234000, // ~14 days
+        date: '2019-01-01T00:00:00.000Z',
+      },
+      {
+        average_duration_in_seconds: 4321000, // ~50 days
+        date: '2019-01-02T00:00:00.000Z',
+      },
+    ],
   },
 ];
 
 export const flattenedDurationData = [
-  { average_duration_in_seconds: 1234000, date: '2019-01-01' },
-  { average_duration_in_seconds: 4321000, date: '2019-01-02' },
+  { average_duration_in_seconds: 1134000, date: '2019-01-01' },
+  { average_duration_in_seconds: 2321000, date: '2019-01-02' },
+  { average_duration_in_seconds: 2142000, date: '2019-01-01' },
+  { average_duration_in_seconds: 3635000, date: '2019-01-02' },
   { average_duration_in_seconds: 1234000, date: '2019-01-01' },
   { average_duration_in_seconds: 4321000, date: '2019-01-02' },
 ];
 
 export const durationChartPlottableData = [
-  ['2019-01-01', 14, '2019-01-01'],
-  ['2019-01-02', 50, '2019-01-02'],
-];
-
-export const rawDurationMedianData = [
-  {
-    average_duration_in_seconds: 1234000,
-    date: '2018-12-01T00:00:00.000Z',
-  },
-  {
-    average_duration_in_seconds: 4321000,
-    date: '2018-12-02T00:00:00.000Z',
-  },
+  ['2019-01-01', 1503333.3333333333],
+  ['2019-01-02', 3425666.6666666665],
 ];
 
 export const pathNavIssueMetric = 172800;
 
-export const initialPaginationQuery = {
-  page: 15,
-  sort: PAGINATION_SORT_FIELD_END_EVENT,
-  direction: PAGINATION_SORT_DIRECTION_DESC,
+export const aggregationData = {
+  enabled: true,
+  lastRunAt: '2022-03-11T04:34:59Z',
+  nextRunAt: '2022-03-11T05:21:01Z',
 };
 
-export const initialPaginationState = {
-  ...initialPaginationQuery,
-  page: null,
-  hasNextPage: false,
+export const durationDataSeries = {
+  areaStyle: {
+    opacity: 0,
+  },
+  data: durationChartPlottableData,
+  name: DURATION_CHART_Y_AXIS_TITLE,
+  itemStyle: { color: '#617ae2' },
+  lineStyle: {
+    color: DATA_VIZ_BLUE_500,
+  },
+  showSymbol: true,
 };
 
-export const basePaginationResult = {
-  pagination: PAGINATION_TYPE,
-  sort: PAGINATION_SORT_FIELD_END_EVENT,
-  direction: PAGINATION_SORT_DIRECTION_DESC,
-  page: null,
+export const durationDataNullSeries = {
+  areaStyle: {
+    color: 'none',
+  },
+  data: [
+    ['2019-01-01', null],
+    ['2019-01-02', null],
+  ],
+  itemStyle: {
+    color: '#a4a3a8',
+  },
+  lineStyle: {
+    color: '#a4a3a8',
+    type: 'dashed',
+  },
+  name: `${DURATION_CHART_Y_AXIS_TITLE} no data series`,
+  showSymbol: false,
 };
+
+export const durationOverviewChartPlottableData = [
+  {
+    name: 'Issue',
+    data: [
+      ['2019-01-01', 1134000],
+      ['2019-01-02', 2321000],
+    ],
+  },
+  {
+    name: 'Plan',
+    data: [
+      ['2019-01-01', 2142000],
+      ['2019-01-02', 3635000],
+    ],
+  },
+];
+
+export const durationOverviewChartOptionsData = durationOverviewChartPlottableData.map(
+  (stageDetails) => ({
+    ...stageDetails,
+    ...STACKED_AREA_CHART_SERIES_OPTIONS,
+  }),
+);
+
+export const durationOverviewDataSeries = durationOverviewChartPlottableData.map(
+  (stageDetails, idx) => {
+    const colors = [DATA_VIZ_BLUE_500, DATA_VIZ_ORANGE_600];
+
+    return {
+      ...stageDetails,
+      lineStyle: {
+        color: colors[idx],
+        type: 'solid',
+      },
+    };
+  },
+);
+
+export const durationOverviewDataNullSeries = durationOverviewChartPlottableData.map(
+  ({ name }) => ({
+    areaStyle: {
+      color: 'none',
+    },
+    data: [
+      ['2019-01-01', null],
+      ['2019-01-02', null],
+    ],
+    itemStyle: {
+      color: '#a4a3a8',
+    },
+    lineStyle: {
+      color: '#a4a3a8',
+      type: 'dashed',
+    },
+    name,
+    showSymbol: false,
+    ...STACKED_AREA_CHART_NULL_SERIES_OPTIONS,
+  }),
+);
+
+export const durationOverviewLegendSeriesInfo = durationOverviewDataSeries.map(
+  ({ name, lineStyle }) => ({
+    name,
+    ...lineStyle,
+  }),
+);

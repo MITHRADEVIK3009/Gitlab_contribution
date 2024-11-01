@@ -1,51 +1,65 @@
 ---
-type: reference
-stage: Manage
-group: Import
-info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/engineering/ux/technical-writing/#assignments
+stage: Create
+group: Source Code
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+description: "To speed up project creation in your group, build custom project templates and share them with your group."
 ---
 
-# Custom group-level project templates **(PREMIUM)**
+# Custom group-level project templates
 
-> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/6861) in [GitLab Premium](https://about.gitlab.com/pricing/) 11.6.
+DETAILS:
+**Tier:** Premium, Ultimate
+**Offering:** GitLab.com, Self-managed, GitLab Dedicated
 
-[Group owners](../permissions.md#group-members-permissions) can set a subgroup to
-be the source of project templates that are selectable when a new project is created
-in the group. These templates can be selected when you go to **New project > Create from template**
-in the group and select the **Group** tab.
+When you create a project, you can [choose from a list of templates](../project/index.md).
+These templates, for things like GitLab Pages or Ruby, populate the new project with a copy of the files contained in the
+template. This information is identical to the information used by [GitLab project import/export](../project/settings/import_export.md)
+and can help you start a new project more quickly.
 
-Every project in the subgroup, but not nested subgroups, can be selected by members
-of the group when a new project is created.
+You can [customize the list](../project/index.md) of available templates, so
+that all projects in your group have the same list. To do this, you populate a subgroup with the projects you want to
+use as templates.
 
-Repository and database information that is copied over to each new project is identical to the
-data exported with the [GitLab Project Import/Export](../project/settings/import_export.md).
-
-To set custom project templates at the instance level, see [Custom instance-level project templates](../admin_area/custom_project_templates.md).
+You can also configure [custom templates for the instance](../../administration/custom_project_templates.md).
 
 ## Set up group-level project templates
+
+Prerequisites:
+
+- You must have the Owner role for the group.
 
 To set up custom project templates in a group, add the subgroup that contains the
 project templates to the group settings:
 
 1. In the group, create a [subgroup](subgroups/index.md).
 1. [Add projects to the new subgroup](index.md#add-projects-to-a-group) as your templates.
-1. In the left menu for the group, go to **Settings > General**.
+1. In the left menu for the group, select **Settings > General**.
 1. Expand **Custom project templates** and select the subgroup.
 
-If all enabled [project features](../project/settings/index.md#sharing-and-permissions)
-(except for GitLab Pages) are set to **Everyone With Access**, then every project
-template in the subgroup is available to every member of the group.
+The next time a group member creates a project, they can select any of the projects in the subgroup.
 
-Any projects added to the subgroup later can be selected the next time a group member
-creates a new project.
+Projects in nested subgroups are not included in the template list.
 
-### Example structure
+## Which projects are available as templates
 
-Here's a sample group/project structure for project templates, for a hypothetical _Acme Co_:
+- Public and internal projects can be selected by any authenticated user as a template for a new project,
+  if all [project features](../project/settings/index.md#configure-project-features-and-permissions)
+  except for **GitLab Pages** and **Security and compliance** are set to **Everyone With Access**.
+- Private projects can be selected only by users who are members of the projects.
+
+There is a [known issue](https://gitlab.com/gitlab-org/gitlab/-/issues/295646):
+[Inherited members](../project/members/index.md#membership-types) can't select project templates,
+unless the `project_templates_without_min_access` feature flag is enabled.
+This feature flag [is disabled](https://gitlab.com/gitlab-org/gitlab/-/issues/425452)
+on GitLab.com, and so users must be granted direct membership of the template project.
+
+## Example structure
+
+Here's a sample group and project structure for project templates, for `myorganization`:
 
 ```plaintext
 # GitLab instance and group
-gitlab.com/acmeco/
+gitlab.com/myorganization/
     # Subgroups
     internal
     tools
@@ -55,7 +69,7 @@ gitlab.com/acmeco/
             # Project templates
             client-site-django
             client-site-gatsby
-            client-site-hTML
+            client-site-html
 
         # Other projects
         client-site-a
@@ -64,14 +78,39 @@ gitlab.com/acmeco/
         ...
 ```
 
-<!-- ## Troubleshooting
+## What is copied from the templates
 
-Include any troubleshooting steps that you can foresee. If you know beforehand what issues
-one might have when setting this up, or when something is changed, or on upgrading, it's
-important to describe those, too. Think of things that may go wrong and include them here.
-This is important to minimize requests for support, and to avoid doc comments with
-questions that you know someone might ask.
+The entire custom instance-level project templates repository is copied, including:
 
-Each scenario can be a third-level heading, e.g. `### Getting error message X`.
-If you have none to add when creating a doc, leave this section in place
-but commented out to help encourage others to add to it in the future. -->
+- Branches
+- Commits
+- Tags
+
+If the user:
+
+- Has the Owner role on the custom instance-level project templates project or is a GitLab administrator,
+  all project settings, including project members, are copied over to the new project.
+- Doesn't have the Owner role or is not a GitLab administrator,
+  project deploy keys and project webhooks aren't copied over because they contain sensitive data.
+
+To learn more about what is migrated, see
+[Items that are exported](../project/settings/import_export.md#project-items-that-are-exported).
+
+## User assignments in templates
+
+When you use a template created by another user, any items that were assigned
+to a user in the template are reassigned to you. It's important to understand
+this reassignment when you configure security features like protected branches
+and tags. For example, if the template contains a protected branch:
+
+- In the template, the branch allows the _template owner_ to merge into the default branch.
+- In the project created from the template, the branch allows _you_ to merge into
+  the default branch.
+
+## Troubleshooting
+
+### Administrator cannot see custom group-level project templates when creating a project
+
+Custom group-level project templates are only available to group members.
+If the administrator account you are using is not a member of a group,
+you can't access the templates.

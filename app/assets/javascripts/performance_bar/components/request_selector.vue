@@ -1,12 +1,9 @@
 <script>
-/* eslint-disable vue/no-v-html */
-import { GlPopover } from '@gitlab/ui';
-import { glEmojiTag } from '~/emoji';
-import { n__ } from '~/locale';
+import { GlFormSelect } from '@gitlab/ui';
 
 export default {
   components: {
-    GlPopover,
+    GlFormSelect,
   },
   props: {
     currentRequest: {
@@ -23,48 +20,24 @@ export default {
       currentRequestId: this.currentRequest.id,
     };
   },
-  computed: {
-    requestsWithWarnings() {
-      return this.requests.filter((request) => request.hasWarnings);
-    },
-    warningMessage() {
-      return n__(
-        '%d request with warnings',
-        '%d requests with warnings',
-        this.requestsWithWarnings.length,
-      );
-    },
-  },
   watch: {
     currentRequestId(newRequestId) {
       this.$emit('change-current-request', newRequestId);
     },
   },
-  methods: {
-    glEmojiTag,
-  },
 };
 </script>
 <template>
-  <div id="peek-request-selector" data-qa-selector="request_dropdown" class="view">
-    <select v-model="currentRequestId">
+  <div id="peek-request-selector" data-testid="request-dropdown" class="view gl-mr-5">
+    <gl-form-select v-model="currentRequestId">
       <option
         v-for="request in requests"
         :key="request.id"
         :value="request.id"
-        data-qa-selector="request_dropdown_option"
+        data-testid="request-dropdown-option"
       >
-        {{ request.truncatedUrl }}
-        <span v-if="request.hasWarnings">(!)</span>
+        {{ request.displayName }}
       </option>
-    </select>
-    <span v-if="requestsWithWarnings.length" class="gl-cursor-default">
-      <span id="performance-bar-request-selector-warning" v-html="glEmojiTag('warning')"></span>
-      <gl-popover
-        placement="bottom"
-        target="performance-bar-request-selector-warning"
-        :content="warningMessage"
-      />
-    </span>
+    </gl-form-select>
   </div>
 </template>

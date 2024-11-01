@@ -2,291 +2,184 @@
 
 require 'spec_helper'
 
-RSpec.shared_examples 'TokenAuthenticatable' do
-  describe 'dynamically defined methods' do
-    it { expect(described_class).to respond_to("find_by_#{token_field}") }
-    it { is_expected.to respond_to("ensure_#{token_field}") }
-    it { is_expected.to respond_to("set_#{token_field}") }
-    it { is_expected.to respond_to("reset_#{token_field}!") }
-  end
-end
+RSpec.describe TokenAuthenticatable, feature_category: :shared do
+  let(:field) { 'token' }
+  let(:digest_field) { "#{field}_digest" }
+  let(:encrypted_field) { "#{field}_encrypted" }
+  let(:base_class) do
+    Struct.new(:name, :token_prefix, field) do
+      include TokenAuthenticatable
 
-RSpec.describe User, 'TokenAuthenticatable' do
-  let(:token_field) { :feed_token }
+      alias_method :read_attribute, :[]
 
-  it_behaves_like 'TokenAuthenticatable'
-
-  describe 'ensures authentication token' do
-    subject { create(:user).send(token_field) }
-
-    it { is_expected.to be_a String }
-  end
-end
-
-RSpec.describe ApplicationSetting, 'TokenAuthenticatable' do
-  let(:token_field) { :runners_registration_token }
-  let(:settings) { described_class.new }
-
-  it_behaves_like 'TokenAuthenticatable'
-
-  describe 'generating new token' do
-    context 'token is not generated yet' do
-      describe 'token field accessor' do
-        subject { settings.send(token_field) }
-
-        it { is_expected.not_to be_blank }
-      end
-
-      describe "ensure_runners_registration_token" do
-        subject { settings.send("ensure_#{token_field}") }
-
-        it { is_expected.to be_a String }
-        it { is_expected.not_to be_blank }
-
-        it 'does not persist token' do
-          expect(settings).not_to be_persisted
-        end
-      end
-
-      describe 'ensure_runners_registration_token!' do
-        subject { settings.send("ensure_#{token_field}!") }
-
-        it 'persists new token as an encrypted string' do
-          expect(subject).to eq settings.reload.runners_registration_token
-          expect(settings.read_attribute('runners_registration_token_encrypted'))
-            .to eq TokenAuthenticatableStrategies::EncryptionHelper.encrypt_token(subject)
-          expect(settings).to be_persisted
-        end
-
-        it 'does not persist token in a clear text' do
-          expect(subject).not_to eq settings.reload
-            .read_attribute('runners_registration_token_encrypted')
-        end
-      end
-    end
-
-    context 'token is generated' do
-      before do
-        settings.send("reset_#{token_field}!")
-      end
-
-      it 'persists a new token' do
-        expect(settings.runners_registration_token).to be_a String
+      def has_attribute?(_)
+        true
       end
     end
   end
 
-  describe 'setting new token' do
-    subject { settings.send("set_#{token_field}", '0123456789') }
+  let(:options) { {} }
 
-    it { is_expected.to eq '0123456789' }
-  end
-
-  describe 'multiple token fields' do
-    before(:all) do
-      described_class.send(:add_authentication_token_field, :yet_another_token)
+  let(:test_class) do
+    Class.new(base_class).tap do |klass|
+      klass.send(:add_authentication_token_field, field, options)
     end
-
-    it { is_expected.to respond_to(:ensure_runners_registration_token) }
-    it { is_expected.to respond_to(:ensure_yet_another_token) }
   end
+
+  subject(:instance) { test_class.new }
 
   describe 'setting same token field multiple times' do
-    subject { described_class.send(:add_authentication_token_field, :runners_registration_token) }
+    let(:test_class) do
+      Class.new(base_class).tap do |klass|
+        klass.send(:add_authentication_token_field, field, options)
+        klass.send(:add_authentication_token_field, field, options)
+      end
+    end
 
     it 'raises error' do
-      expect {subject}.to raise_error(ArgumentError)
-    end
-  end
-end
-
-RSpec.describe PersonalAccessToken, 'TokenAuthenticatable' do
-  shared_examples 'changes personal access token' do
-    it 'sets new token' do
-      subject
-
-      expect(personal_access_token.token).to eq("#{PersonalAccessToken.token_prefix}#{token_value}")
-      expect(personal_access_token.token_digest).to eq(Gitlab::CryptoHelper.sha256("#{PersonalAccessToken.token_prefix}#{token_value}"))
+      expect { test_class.new }.to raise_error(ArgumentError)
     end
   end
 
-  shared_examples 'does not change personal access token' do
-    it 'sets new token' do
-      subject
+  describe '.encrypted_token_authenticatable_fields' do
+    subject(:token_authenticatable_fields) { test_class.encrypted_token_authenticatable_fields }
 
-      expect(personal_access_token.token).to be(nil)
-      expect(personal_access_token.token_digest).to eq(token_digest)
+    it { is_expected.to be_empty }
+
+    context 'with encrypted: true' do
+      let(:options) { { encrypted: true } }
+
+      it { is_expected.to contain_exactly(field) }
+    end
+
+    context 'with digest: true' do
+      let(:options) { { digest: true } }
+
+      it { is_expected.to be_empty }
     end
   end
 
-  let(:token_value) { 'token' }
-  let(:token_digest) { Gitlab::CryptoHelper.sha256(token_value) }
-  let(:user) { create(:user) }
-  let(:personal_access_token) do
-    described_class.new(name: 'test-pat-01',
-                        user_id: user.id,
-                        scopes: [:api],
-                        token_digest: token_digest)
-  end
+  describe '.token_authenticatable_fields' do
+    subject(:token_authenticatable_fields) { test_class.token_authenticatable_fields }
 
-  before do
-    allow(Devise).to receive(:friendly_token).and_return(token_value)
-  end
+    it { is_expected.to contain_exactly(field) }
 
-  describe '.find_by_token' do
-    subject { PersonalAccessToken.find_by_token(token_value) }
+    context 'with encrypted: true' do
+      let(:options) { { encrypted: true } }
 
-    it 'finds the token' do
-      personal_access_token.save!
+      it { is_expected.to contain_exactly(field) }
+    end
 
-      expect(subject).to eq(personal_access_token)
+    context 'with digest: true' do
+      let(:options) { { digest: true } }
+
+      it { is_expected.to contain_exactly(field) }
     end
   end
 
-  describe '#set_token'   do
-    let(:new_token_value) { 'new-token' }
+  describe '.token_authenticatable_sensitive_fields' do
+    subject(:token_authenticatable_fields) { test_class.token_authenticatable_sensitive_fields }
 
-    subject { personal_access_token.set_token(new_token_value) }
+    it { is_expected.to contain_exactly(field.to_sym) }
 
-    it 'sets new token' do
-      subject
+    context 'with encrypted: true' do
+      let(:options) { { encrypted: true } }
 
-      expect(personal_access_token.token).to eq(new_token_value)
-      expect(personal_access_token.token_digest).to eq(Gitlab::CryptoHelper.sha256(new_token_value))
+      it { is_expected.to contain_exactly(field.to_sym, encrypted_field.to_sym) }
+    end
+
+    context 'with digest: true' do
+      let(:options) { { digest: true } }
+
+      it { is_expected.to contain_exactly(field.to_sym, digest_field.to_sym) }
+    end
+
+    context 'with expires_at option' do
+      let(:options) { { expires_at: -> { Time.current } } }
+
+      it { is_expected.to contain_exactly(field.to_sym) }
     end
   end
 
-  describe '#ensure_token' do
-    subject { personal_access_token.ensure_token }
+  describe 'dynamic methods' do
+    let(:strategy) { instance_double(TokenAuthenticatableStrategies::Base, sensitive_fields: []) }
 
-    context 'token_digest does not exist' do
-      let(:token_digest) { nil }
-
-      it_behaves_like 'changes personal access token'
+    before do
+      allow(TokenAuthenticatableStrategies::Base)
+        .to receive(:fabricate).with(anything, field, options)
+        .and_return(strategy)
     end
 
-    context 'token_digest already generated' do
-      let(:token_digest) { 's3cr3t' }
+    describe '#<field>' do
+      it 'delegates to strategy' do
+        expect(strategy).to receive(:get_token).with(instance)
 
-      it_behaves_like 'does not change personal access token'
-    end
-  end
-
-  describe '#ensure_token!' do
-    subject { personal_access_token.ensure_token! }
-
-    context 'token_digest does not exist' do
-      let(:token_digest) { nil }
-
-      it_behaves_like 'changes personal access token'
-    end
-
-    context 'token_digest already generated' do
-      let(:token_digest) { 's3cr3t' }
-
-      it_behaves_like 'does not change personal access token'
-    end
-  end
-
-  describe '#reset_token!' do
-    subject { personal_access_token.reset_token! }
-
-    context 'token_digest does not exist' do
-      let(:token_digest) { nil }
-
-      it_behaves_like 'changes personal access token'
-    end
-
-    context 'token_digest already generated' do
-      let(:token_digest) { 's3cr3t' }
-
-      it_behaves_like 'changes personal access token'
-    end
-  end
-end
-
-RSpec.describe Ci::Build, 'TokenAuthenticatable' do
-  let(:token_field) { :token }
-  let(:build) { FactoryBot.build(:ci_build) }
-
-  it_behaves_like 'TokenAuthenticatable'
-
-  describe 'generating new token' do
-    context 'token is not generated yet' do
-      describe 'token field accessor' do
-        it 'makes it possible to access token' do
-          expect(build.token).to be_nil
-
-          build.save!
-
-          expect(build.token).to be_present
-        end
-      end
-
-      describe "ensure_token" do
-        subject { build.ensure_token }
-
-        it { is_expected.to be_a String }
-        it { is_expected.not_to be_blank }
-
-        it 'does not persist token' do
-          expect(build).not_to be_persisted
-        end
-      end
-
-      describe 'ensure_token!' do
-        it 'persists a new token' do
-          expect(build.ensure_token!).to eq build.reload.token
-          expect(build).to be_persisted
-        end
-
-        it 'persists new token as an encrypted string' do
-          build.ensure_token!
-
-          encrypted = TokenAuthenticatableStrategies::EncryptionHelper.encrypt_token(build.token)
-
-          expect(build.read_attribute('token_encrypted')).to eq encrypted
-        end
-
-        it 'does not persist a token in a clear text' do
-          build.ensure_token!
-
-          expect(build.read_attribute('token')).to be_nil
-        end
+        instance.public_send(field)
       end
     end
 
-    describe '#reset_token!' do
-      it 'persists a new token' do
-        build.save!
+    describe '#set_<field>' do
+      it 'delegates to strategy' do
+        expect(strategy).to receive(:set_token).with(instance, 'foo')
 
-        build.token.yield_self do |previous_token|
-          build.reset_token!
-
-          expect(build.token).not_to eq previous_token
-          expect(build.token).to be_a String
-        end
+        instance.public_send(:"set_#{field}", 'foo')
       end
     end
-  end
 
-  describe 'setting a new token' do
-    subject { build.set_token('0123456789') }
+    describe '#ensure_<field>' do
+      it 'delegates to strategy' do
+        expect(strategy).to receive(:ensure_token).with(instance)
 
-    it 'returns the token' do
-      expect(subject).to eq '0123456789'
+        instance.public_send(:"ensure_#{field}")
+      end
     end
 
-    it 'writes a new encrypted token' do
-      expect(build.read_attribute('token_encrypted')).to be_nil
-      expect(subject).to eq '0123456789'
-      expect(build.read_attribute('token_encrypted')).to be_present
+    describe '#ensure_<field>!' do
+      it 'delegates to strategy' do
+        expect(strategy).to receive(:ensure_token!).with(instance)
+
+        instance.public_send(:"ensure_#{field}!")
+      end
     end
 
-    it 'does not write a new cleartext token' do
-      expect(build.read_attribute('token')).to be_nil
-      expect(subject).to eq '0123456789'
-      expect(build.read_attribute('token')).to be_nil
+    describe '#reset_<field>!' do
+      it 'delegates to strategy' do
+        expect(strategy).to receive(:reset_token!).with(instance)
+
+        instance.public_send(:"reset_#{field}!")
+      end
+    end
+
+    describe '#<field>_matches?' do
+      it 'delegates to strategy' do
+        instance.public_send(:"#{field}=", 'foo')
+
+        expect(instance.public_send(:"#{field}_matches?", 'bar')).to eq(false)
+      end
+    end
+
+    describe '#<field>_expires_at' do
+      it 'delegates to strategy' do
+        expect(strategy).to receive(:expires_at).with(instance)
+
+        instance.public_send(:"#{field}_expires_at")
+      end
+    end
+
+    describe '#<field>_expired?' do
+      it 'delegates to strategy' do
+        expect(strategy).to receive(:expired?).with(instance)
+
+        instance.public_send(:"#{field}_expired?")
+      end
+    end
+
+    describe '#<field>_with_expiration' do
+      it 'delegates to strategy' do
+        expect(strategy).to receive(:token_with_expiration).with(instance)
+
+        instance.public_send(:"#{field}_with_expiration")
+      end
     end
   end
 end

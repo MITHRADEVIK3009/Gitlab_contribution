@@ -1,55 +1,37 @@
 # frozen_string_literal: true
 
-require 'faker'
-
 module QA
-  RSpec.describe 'Verify', :runner do
+  RSpec.describe 'Verify', :runner, :blocking, product_group: :pipeline_execution do
     describe 'Pipelines for merged results and merge trains' do
-      let(:executor) { "qa-runner-#{Faker::Alphanumeric.alphanumeric(8)}" }
-
+      let!(:project) { create(:project, name: 'pipelines-for-merge-trains') }
+      let!(:executor) { "qa-runner-#{Faker::Alphanumeric.alphanumeric(number: 8)}" }
       let!(:runner) do
-        Resource::Runner.fabricate_via_api! do |runner|
-          runner.project = project
-          runner.name = executor
-          runner.tags = [executor]
-        end
-      end
-
-      let(:project) do
-        Resource::Project.fabricate_via_api! do |project|
-          project.name = 'pipelines-for-merge-trains'
-        end
+        create(:project_runner, project: project, name: executor, tags: [executor])
       end
 
       let!(:ci_file) do
-        Resource::Repository::Commit.fabricate_via_api! do |commit|
-          commit.project = project
-          commit.commit_message = 'Add .gitlab-ci.yml'
-          commit.add_files(
-            [
-              {
-                file_path: '.gitlab-ci.yml',
-                content: <<~YAML
-                  test:
-                    tags: [#{executor}]
-                    script: echo 'OK'
-                    only:
-                    - merge_requests
-                YAML
-              }
-            ]
-          )
-        end
+        create(:commit, project: project, commit_message: 'Add .gitlab-ci.yml', actions: [
+          {
+            action: 'create',
+            file_path: '.gitlab-ci.yml',
+            content: <<~YAML
+              test:
+                tags: [#{executor}]
+                script: echo 'OK'
+                only:
+                - merge_requests
+            YAML
+          }
+        ])
       end
 
       let(:merge_request) do
-        Resource::MergeRequest.fabricate_via_api! do |merge_request|
-          merge_request.project = project
-          merge_request.description = Faker::Lorem.sentence
-          merge_request.target_new_branch = false
-          merge_request.file_name = Faker::Lorem.word
-          merge_request.file_content = Faker::Lorem.sentence
-        end
+        create(:merge_request,
+          project: project,
+          description: Faker::Lorem.sentence,
+          target_new_branch: false,
+          file_name: Faker::File.unique.file_name,
+          file_content: Faker::Lorem.sentence)
       end
 
       before do
@@ -62,7 +44,10 @@ module QA
         runner.remove_via_api! if runner
       end
 
-      it 'creates a pipeline with merged results', testcase: 'https://gitlab.com/gitlab-org/quality/testcases/-/issues/562' do
+      it(
+        'creates a pipeline with merged results',
+        testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/348034'
+      ) do
         merge_request.visit!
 
         Page::MergeRequest::Show.perform do |show|
@@ -76,7 +61,7 @@ module QA
         end
       end
 
-      it 'merges via a merge train', testcase: 'https://gitlab.com/gitlab-org/quality/testcases/-/issues/561' do
+      it 'merges via a merge train', testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/348033' do
         merge_request.visit!
 
         Page::MergeRequest::Show.perform do |show|

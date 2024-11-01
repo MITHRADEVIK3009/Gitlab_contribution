@@ -24,12 +24,6 @@
     margin: $gl-padding 0 0;
   }
 
-  .note-preview-holder {
-    > p {
-      overflow-x: auto;
-    }
-  }
-
   img {
     max-width: 100%;
   }
@@ -37,14 +31,18 @@
 
 .note-textarea {
   display: block;
-  padding: 10px 0;
-  color: $gl-text-color;
+  padding: 10px 16px;
+  @apply gl-text-primary;
   font-family: $regular-font;
   border: 0;
 
   &:focus {
     outline: 0;
   }
+}
+
+.gfm-form .note-textarea, .md .ProseMirror {
+  resize: vertical !important;
 }
 
 .note-image-attach {
@@ -54,26 +52,15 @@
 
 .common-note-form {
   .md-area {
-    padding: $gl-padding-top $gl-padding;
-    border: 1px solid $border-color;
-    border-radius: $border-radius-base;
+    @apply gl-rounded-lg;
+    border: 1px solid var(--gl-control-border-color-default);
+    background: var(--gl-control-background-color-default);
     transition: border-color ease-in-out 0.15s,
       box-shadow ease-in-out 0.15s;
-    background-color: $white;
-
-    &.is-focused {
-      border-color: $input-focus-border-color;
-      box-shadow: $input-focus-box-shadow;
-
-      .comment-toolbar,
-      .nav-links {
-        border-color: $blue-300;
-      }
-    }
 
     &.is-dropzone-hover {
       border-color: $green-500;
-      box-shadow: 0 0 2px $black-transparent,
+      box-shadow: 0 0 2px $t-gray-a-24,
         0 0 4px $green-500-focus;
 
       .comment-toolbar,
@@ -81,7 +68,59 @@
         border-color: $green-500;
       }
     }
+
+    &:hover,
+    &:focus-within {
+      @apply gl-shadow-md;
+    }
+
+    &:hover {
+      border: 1px solid $gray-500;
+    }
+
+    &:focus-within {
+      border: 1px solid $gray-900;
+    }
+
+    // Add focus
+    .zen-backdrop:not(.fullscreen) textarea {
+      width: calc(100% - 4px);
+      margin: 2px;
+      padding-left: calc(#{$gl-spacing-scale-5} - 2px);
+
+      // stylelint-disable-next-line gitlab/no-gl-class
+      .gl-dark & {
+        width: calc(100% - 6px);
+        margin: 2px 3px;
+        padding-left: calc(#{$gl-spacing-scale-5} - 3px);
+
+        // cf. https://gitlab.com/gitlab-org/gitlab/-/merge_requests/147476
+        &.note-textarea-rounded-bottom {
+          margin-bottom: 3px;
+          @apply gl-rounded-b-base;
+        }
+      }
+
+      &:focus {
+        @apply gl-focus;
+      }
+    }
+
+    .note-textarea-rounded-bottom {
+      border-bottom-left-radius: calc(#{$border-radius-large} - 3px);
+      border-bottom-right-radius: calc(#{$border-radius-large} - 3px);
+    }
   }
+
+  &.is-invalid {
+    .md-area {
+      border-color: var(--red-500, $red-500);
+    }
+  }
+}
+
+.md-header {
+  min-height: 32px;
 }
 
 .md-header .nav-links {
@@ -89,16 +128,23 @@
   flex-flow: row wrap;
   width: 100%;
 
-  .float-right {
+  // stylelint-disable-next-line gitlab/no-gl-class
+  .gl-float-right {
     // Flexbox quirk to make sure right-aligned items stay right-aligned.
     margin-left: auto;
   }
 }
 
+// stylelint-disable-next-line gitlab/no-gl-class
+.md-header .gl-tabs-nav {
+  border-bottom: 0;
+}
+
 .issuable-note-warning {
   color: $orange-600;
   background-color: $orange-50;
-  border-radius: $border-radius-default $border-radius-default 0 0;
+  @apply gl-rounded-t-base gl-rounded-b-none;
+
   padding: 3px 12px;
   margin: auto;
   align-items: center;
@@ -109,14 +155,13 @@
   }
 
   .icon {
-    margin-right: $issuable-warning-icon-margin;
+    margin-right: $gl-padding-4;
     vertical-align: text-bottom;
     fill: $orange-600;
   }
 
   + .md-area {
-    border-top-left-radius: 0;
-    border-top-right-radius: 0;
+    @apply gl-border-t-0;
   }
 
   .disabled-comment {
@@ -124,20 +169,11 @@
     border-radius: $label-border-radius;
     padding-top: $gl-vert-padding;
     padding-bottom: $gl-vert-padding;
-
-    .icon svg {
-      position: relative;
-      top: 2px;
-      margin-right: $btn-margin-5;
-      width: $gl-font-size;
-      height: $gl-font-size;
-      fill: $orange-600;
-    }
   }
 }
 
 .sidebar-item-icon {
-  border-radius: $border-radius-default;
+  @apply gl-rounded-base;
   margin: 0 5px 0 0;
   vertical-align: text-bottom;
 
@@ -159,7 +195,7 @@
   padding: 16px;
 
   .text {
-    color: $text-color;
+    @apply gl-text-primary;
   }
 
   .sidebar-item-warning-message-actions {
@@ -172,7 +208,7 @@
 }
 
 .discussion-form {
-  background-color: $white;
+  @apply gl-bg-default;
 
   @include media-breakpoint-down(xs) {
     .user-avatar-link {
@@ -220,7 +256,7 @@ table {
   font-size: 14px;
 
   .md-area {
-    background-color: $white;
+    @apply gl-bg-default gl-rounded-base;
   }
 }
 
@@ -245,22 +281,24 @@ table {
   }
 }
 
+.discussion-body .notes .timeline-entry:first-of-type + .discussion-reply-holder {
+  padding-top: $gl-padding !important;
+}
+
 .discussion-body,
 .diff-file,
 .commit-diff {
   .discussion-reply-holder {
-    background-color: $gray-light;
-    border-radius: 0 0 3px 3px;
-    padding: $gl-padding;
-    border-top: 1px solid $gray-50;
+    padding: 0 $gl-padding $gl-padding-12 $gl-padding;
+    @apply gl-rounded-t-none gl-rounded-b-base;
 
     + .new-note {
-      background-color: $gray-light;
-      border-top: 1px solid $gray-50;
+      @apply gl-border-t gl-border-t-subtle;
     }
 
-    &.is-replying {
-      padding-bottom: $gl-padding;
+    &.internal-note,
+    &.internal-note.is-replying {
+      padding-top: $gl-padding-12 !important;
     }
 
     .user-avatar-link {
@@ -271,6 +309,31 @@ table {
   }
 }
 
+.code-commit .discussion-notes .notes .note-comment:first-child {
+  @apply gl-bg-default gl-border-b gl-border-b-subtle;
+
+  // stylelint-disable-next-line gitlab/no-gl-class
+  .gl-dark & {
+    @apply gl-bg-strong gl-border-b-default;
+  }
+}
+
+.code-commit .discussion-notes .notes .note-comment:first-child {
+  + .discussion-reply-holder {
+    &,
+    + .discussion-reply-holder {
+      margin-top: $gl-padding;
+    }
+  }
+}
+
+
+.code-commit .discussion-reply-holder,
+.diff-td > .content > .discussion-reply-holder {
+  padding-top: $gl-padding-12;
+  @apply gl-bg-subtle;
+}
+
 .discussion-with-resolve-btn {
   @include media-breakpoint-up(sm) {
     display: flex;
@@ -278,10 +341,6 @@ table {
 
   .discussion-actions {
     display: table;
-
-    svg {
-      fill: $gray-500;
-    }
 
     .btn-group {
       display: table-cell;
@@ -295,27 +354,30 @@ table {
       }
     }
   }
-
-  @include media-breakpoint-down(xs) {
-    .btn {
-      width: 100%;
-    }
-  }
 }
 
 .discussion-reply-holder {
   .reply-placeholder-text-field {
-    font-family: $monospace-font;
-    font-size: $gl-font-size-monospace;
-    border-radius: $gl-border-radius-base;
+    @apply gl-bg-default gl-rounded-base;
     width: 100%;
     resize: none;
     padding: $gl-padding-8 $gl-padding-12;
     line-height: 1;
-    border: 1px solid $border-color;
-    background-color: $white;
+    border: 1px solid $gray-200;
     overflow: hidden;
+    transition: border-color ease-in-out 0.15s,
+      box-shadow ease-in-out 0.15s;
 
+    @include media-breakpoint-down(xs) {
+      margin-bottom: $gl-padding-8;
+    }
+
+    &:hover {
+      border: 1px solid $gray-500;
+    }
+  }
+
+  .reply-placeholder-input-field {
     @include media-breakpoint-down(xs) {
       margin-bottom: $gl-padding-8;
     }
@@ -323,9 +385,7 @@ table {
 }
 
 .comment-toolbar {
-  padding-top: $gl-padding-top;
-  color: $gl-text-color-secondary;
-  border-top: 1px solid $border-color;
+  @apply gl-text-subtle;
 }
 
 .toolbar-button {
@@ -337,7 +397,7 @@ table {
 
   &:hover,
   &:focus {
-    color: $blue-600;
+    @apply gl-text-link;
     outline: 0;
   }
 
@@ -354,16 +414,11 @@ table {
 
 .toolbar-text {
   font-size: 14px;
-  line-height: 16px;
-  margin-top: 2px;
-
-  @include media-breakpoint-up(md) {
-    float: left;
-  }
+  line-height: $gl-spacing-scale-7;
 }
 
 .note-form-actions {
-  color: $gl-text-color;
+  @apply gl-text-primary;
 
   @include media-breakpoint-down(xs) {
     .btn {
@@ -394,12 +449,6 @@ table {
     width: 100%;
     margin-bottom: 10px;
 
-    .btn-success {
-      flex-grow: 1;
-      flex-shrink: 0;
-      width: auto;
-    }
-
     .dropdown-toggle {
       flex-grow: 0;
       flex-shrink: 1;
@@ -414,6 +463,10 @@ table {
   @include media-breakpoint-down(xs) {
     float: left;
     margin-top: 5px;
+  }
+
+  button {
+    font-size: $gl-font-size-sm !important;
   }
 }
 
@@ -436,11 +489,10 @@ table {
 }
 
 .markdown-selector {
-  color: $blue-600;
+  @apply gl-text-link;
 }
 
 .comment-warning-wrapper {
-  .md-area {
-    border: 0;
-  }
+  transition: border-color ease-in-out 0.15s,
+    box-shadow ease-in-out 0.15s;
 }

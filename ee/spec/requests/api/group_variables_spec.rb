@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe API::GroupVariables do
+RSpec.describe API::GroupVariables, feature_category: :secrets_management do
   let(:group) { create(:group) }
   let(:user) { create(:user) }
 
@@ -80,7 +80,7 @@ RSpec.describe API::GroupVariables do
         end
 
         context 'a variable with the same key and scope exists already' do
-          let!(:variable) { create(:ci_group_variable, group: group, key: 'KEY', environment_scope: 'production')}
+          let!(:variable) { create(:ci_group_variable, group: group, key: 'KEY', environment_scope: 'production') }
 
           it 'does not create a variable' do
             expect { subject }.not_to change { group.variables.count }
@@ -101,7 +101,7 @@ RSpec.describe API::GroupVariables do
         end
 
         context 'a variable with the same key and scope exists already' do
-          let!(:variable) { create(:ci_group_variable, group: group, key: 'KEY', environment_scope: '*')}
+          let!(:variable) { create(:ci_group_variable, group: group, key: 'KEY', environment_scope: '*') }
 
           it 'does not create a variable' do
             expect { subject }.not_to change { group.variables.count }
@@ -136,13 +136,52 @@ RSpec.describe API::GroupVariables do
         end
 
         context 'a variable with the same key and scope exists already' do
-          let!(:conflicting_variable) { create(:ci_group_variable, group: group, key: variable.key, environment_scope: 'production')}
+          let!(:conflicting_variable) { create(:ci_group_variable, group: group, key: variable.key, environment_scope: 'production') }
 
           it 'does not update the variable' do
             subject
 
             expect(response).to have_gitlab_http_status(:bad_request)
             expect(variable.reload.environment_scope).to eq('*')
+          end
+        end
+
+        context 'when there are two variables with the same key on different environments' do
+          let!(:var1) { create(:ci_group_variable, group: group, key: 'key1', environment_scope: 'staging') }
+          let!(:var2) { create(:ci_group_variable, group: group, key: 'key1', environment_scope: 'production') }
+
+          # Naturally we would expect a 409 (conflict) here, but
+          # the PUT endpoint was originally introduced without
+          # `filter` support so we have to retain this behavior.
+          # See https://gitlab.com/gitlab-org/gitlab/-/merge_requests/136475
+          context 'when filter[environment_scope] is not passed' do
+            it 'returns 200' do
+              put api("/groups/#{group.id}/variables/key1", user)
+
+              expect(response).to have_gitlab_http_status(:ok)
+            end
+          end
+
+          # Naturally we would expect a 404 (not_found) here, but
+          # the PUT endpoint was originally introduced without
+          # `filter` support so we have to retain this behavior.
+          # See https://gitlab.com/gitlab-org/gitlab/-/merge_requests/136475
+          context 'when wrong filter[environment_scope] is passed' do
+            it 'returns 200' do
+              put api("/groups/#{group.id}/variables/key1", user), params: { 'filter[environment_scope]': 'invalid' }
+
+              expect(response).to have_gitlab_http_status(:ok)
+            end
+          end
+
+          context 'when filter[environment_scope] is passed' do
+            it 'updates the correct variable' do
+              put api("/groups/#{group.id}/variables/key1", user), params: { value: 'newvalue', 'filter[environment_scope]': var2.environment_scope }
+
+              expect(response).to have_gitlab_http_status(:ok)
+              expect(var2.reload.value).to eq('newvalue')
+              expect(json_response['value']).to eq('newvalue')
+            end
           end
         end
       end

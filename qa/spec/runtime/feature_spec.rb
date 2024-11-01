@@ -46,7 +46,7 @@ RSpec.describe QA::Runtime::Feature do
         expect(QA::Runtime::Logger).to receive(:info).with("Disabling feature: a_flag for scope \"#{scope}: #{actor_name}\"")
         expect(QA::Runtime::Logger).to receive(:info).with("Successfully disabled and verified feature flag: a_flag")
 
-        described_class.disable(feature_flag, scope => actor )
+        described_class.disable(feature_flag, scope => actor)
       end
     end
 
@@ -59,9 +59,9 @@ RSpec.describe QA::Runtime::Feature do
             .and_return(request)
           expect(described_class)
             .to receive(:get)
-            .and_return(Struct.new(:code, :body).new(200, %Q([{ "name": "a_flag", "state": "conditional", "gates": #{gates} }])))
+            .and_return(Struct.new(:code, :body).new(200, %([{ "name": "a_flag", "state": "conditional", "gates": #{gates} }])))
 
-          expect(described_class.enabled?(feature_flag, scope => actor)).to be_truthy
+          expect(described_class.enabled?(feature_flag, scope => actor)).to be true
         end
       end
     end
@@ -172,7 +172,21 @@ RSpec.describe QA::Runtime::Feature do
           .to receive(:get)
           .and_return(Struct.new(:code, :body).new(200, '[{ "name": "a_flag", "state": "on" }]'))
 
-        expect(described_class.enabled?(feature_flag)).to be_truthy
+        expect(described_class.enabled?(feature_flag)).to be true
+      end
+
+      it 'raises an error when the scope is unknown' do
+        expect(QA::Runtime::API::Request)
+          .to receive(:new)
+          .with(api_client, "/features")
+          .and_return(request)
+        expect(described_class)
+          .to receive(:get)
+          .and_return(
+            Struct.new(:code, :body)
+                  .new(200, %([{ "name": "a_flag", "state": "conditional", "gates": { "key": "groups", "value": ["foo"] } }])))
+
+        expect { described_class.enabled?(feature_flag, scope: 'foo') }.to raise_error(QA::Runtime::Feature::UnknownScopeError)
       end
 
       context 'when a project scope is provided' do
@@ -210,6 +224,109 @@ RSpec.describe QA::Runtime::Feature do
           let(:gates) { %q([{"key": "groups", "value": ["foo"]}]) }
         end
       end
+
+      context 'when a feature flag is not found via the API and there is no definition file' do
+        before do
+          allow(QA::Runtime::API::Request)
+            .to receive(:new)
+            .with(api_client, "/features")
+            .and_return(request)
+          allow(described_class)
+            .to receive(:get)
+            .and_return(Struct.new(:code, :body).new(200, '[]'))
+          allow(Dir).to receive(:glob).and_return([])
+        end
+
+        it 'raises an error' do
+          expect { described_class.enabled?(feature_flag) }
+            .to raise_error(QA::Runtime::Feature::UnknownFeatureFlagError)
+        end
+      end
+
+      context 'with definition files' do
+        context 'when no features are found via the API' do
+          before do
+            allow(QA::Runtime::API::Request)
+              .to receive(:new)
+              .with(api_client, "/features")
+              .and_return(request)
+            allow(described_class)
+              .to receive(:get)
+              .and_return(Struct.new(:code, :body).new(200, '[]'))
+            allow(Dir).to receive(:glob).and_return(['file_path'])
+            allow(File).to receive(:read).and_return(definition)
+          end
+
+          context 'with a default enabled defintion' do
+            let(:definition) { 'default_enabled: true' }
+
+            it 'returns a default enabled flag' do
+              expect(described_class.enabled?(feature_flag)).to be true
+            end
+          end
+
+          context 'with a default disabled defintion' do
+            let(:definition) { 'default_enabled: false' }
+
+            it 'returns a default disabled flag' do
+              expect(described_class.enabled?(feature_flag)).to be false
+            end
+          end
+        end
+
+        context 'when the feature is found via the API' do
+          before do
+            allow(QA::Runtime::API::Request)
+              .to receive(:new)
+              .with(api_client, "/features")
+              .and_return(request)
+            allow(described_class)
+              .to receive(:get)
+              .and_return(Struct.new(:code, :body).new(200, '[{ "name": "a_flag", "state": "on" }]'))
+          end
+
+          it 'returns the value from the API not the definition file' do
+            expect(Dir).not_to receive(:glob)
+            expect(File).not_to receive(:read)
+
+            expect(described_class.enabled?(feature_flag)).to be true
+          end
+        end
+      end
+    end
+  end
+
+  describe '.set' do
+    let(:scope) { { scope: 'actor' } }
+
+    it 'raises an error when the flag state is unknown' do
+      expect(described_class).not_to receive(:enable)
+      expect(described_class).not_to receive(:disable)
+
+      expect { described_class.set({ foo: 'bar' }, **scope) }.to raise_error(QA::Runtime::Feature::UnknownStateError, 'Unknown feature flag state: bar')
+    end
+
+    it 'enables feature flags' do
+      expect(described_class).to receive(:enable).with(:flag1, scope)
+      expect(described_class).to receive(:enable).with(:flag2, scope)
+      expect(described_class).not_to receive(:disable)
+
+      described_class.set({ flag1: 'enabled', flag2: 'enable' }, **scope)
+    end
+
+    it 'disables feature flags' do
+      expect(described_class).to receive(:disable).with(:flag1, scope)
+      expect(described_class).to receive(:disable).with(:flag2, scope)
+      expect(described_class).not_to receive(:enable)
+
+      described_class.set({ flag1: 'disable', flag2: 'disable' }, **scope)
+    end
+
+    it 'enables and disables feature flags' do
+      expect(described_class).to receive(:enable).with(:flag1, scope)
+      expect(described_class).to receive(:disable).with(:flag2, scope)
+
+      described_class.set({ flag1: 'enabled', flag2: 'disabled' }, **scope)
     end
   end
 end

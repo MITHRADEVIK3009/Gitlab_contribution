@@ -1,14 +1,11 @@
 ---
-data_category: Operational
+data_category: operational
 key_path: ingress_modsecurity_enabled
 description: Whether or not ModSecurity is enabled within Ingress
-product_section: sec
-product_stage: protect
-product_group: group::container security
-product_category: web_firewall
+product_group: security_policies
 value_type: boolean
 status: removed
-milestone_removed: 14.0
+milestone_removed: "14.0"
 time_frame: none
 data_source: system
 distribution:
@@ -18,3 +15,11 @@ tier:
 - free
 - premium
 - ultimate
+tiers:
+- free
+- premium
+- ultimate
+performance_indicator_type: []
+milestone: "<13.9"
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/54332
+removed_by_url:

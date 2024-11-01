@@ -4,12 +4,20 @@ module Ci
   module Minutes
     # Track usage of Shared Runners minutes at root project level.
     # This class ensures that we keep 1 record per project per month.
-    class ProjectMonthlyUsage < ApplicationRecord
-      self.table_name = "ci_project_monthly_usages"
+    class ProjectMonthlyUsage < Ci::ApplicationRecord
+      include Ci::NamespacedModelName
 
       belongs_to :project
 
       scope :current_month, -> { where(date: beginning_of_month) }
+
+      scope :for_namespace_monthly_usage, ->(namespace_monthly_usage) do
+        all_namespace_ids = namespace_monthly_usage.namespace.self_and_descendant_ids.ids
+        where(
+          date: namespace_monthly_usage.date,
+          project: Ci::ProjectMirror.by_namespace_id(all_namespace_ids).select(:project_id)
+        ).where('amount_used > 0 OR shared_runners_duration > 0').order(amount_used: :desc)
+      end
 
       def self.beginning_of_month(time = Time.current)
         time.utc.beginning_of_month
@@ -23,13 +31,14 @@ module Ci
         current_month.safe_find_or_create_by(project_id: project_id)
       end
 
-      def self.increase_usage(usage, amount)
-        return unless amount > 0
+      def increase_usage(increments)
+        increment_params = increments.select { |_attribute, value| value > 0 }
+        return if increment_params.empty?
 
         # The use of `update_counters` ensures we do a SQL update rather than
         # incrementing the counter for the object in memory and then save it.
         # This is better for concurrent updates.
-        update_counters(usage, amount_used: amount)
+        self.class.update_counters(self, increment_params)
       end
     end
   end

@@ -1,32 +1,39 @@
 <script>
 import {
   GlSearchBoxByType,
-  GlDropdown,
-  GlDropdownItem,
+  GlCollapsibleListbox,
   GlButton,
   GlModal,
   GlSprintf,
   GlModalDirective,
 } from '@gitlab/ui';
+// eslint-disable-next-line no-restricted-imports
 import { mapActions, mapState, mapGetters } from 'vuex';
-import { s__, __, sprintf } from '~/locale';
-import { DEFAULT_SEARCH_DELAY, ACTION_TYPES, FILTER_STATES, RESYNC_MODAL_ID } from '../constants';
+import { s__, sprintf } from '~/locale';
+import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import { capitalizeFirstCharacter } from '~/lib/utils/text_utility';
+import {
+  DEFAULT_SEARCH_DELAY,
+  ACTION_TYPES,
+  FILTER_STATES,
+  GEO_BULK_ACTION_MODAL_ID,
+  FILTER_OPTIONS,
+} from '../constants';
 
 export default {
   name: 'GeoReplicableFilterBar',
   i18n: {
     resyncAll: s__('Geo|Resync all'),
-    resyncAllReplicables: s__('Geo|Resync all %{replicableType}'),
-    dropdownTitle: s__('Geo|Filter by status'),
+    reverifyAll: s__('Geo|Reverify all'),
+    modalTitle: s__('Geo|%{action} %{replicableType}'),
     searchPlaceholder: s__('Geo|Filter by name'),
     modalBody: s__(
-      'Geo|This will resync all %{replicableType}. It may take some time to complete. Are you sure you want to continue?',
+      'Geo|This will %{action} %{replicableType}. It may take some time to complete. Are you sure you want to continue?',
     ),
   },
   components: {
     GlSearchBoxByType,
-    GlDropdown,
-    GlDropdownItem,
+    GlCollapsibleListbox,
     GlButton,
     GlModal,
     GlSprintf,
@@ -34,8 +41,14 @@ export default {
   directives: {
     GlModalDirective,
   },
+  mixins: [glFeatureFlagMixin()],
+  data() {
+    return {
+      modalAction: null,
+    };
+  },
   computed: {
-    ...mapState(['currentFilterIndex', 'filterOptions', 'searchFilter']),
+    ...mapState(['statusFilter', 'searchFilter', 'replicableItems', 'verificationEnabled']),
     ...mapGetters(['replicableTypeName']),
     search: {
       get() {
@@ -46,74 +59,99 @@ export default {
         this.fetchReplicableItems();
       },
     },
-    resyncText() {
-      return sprintf(this.$options.i18n.resyncAllReplicables, {
+    dropdownItems() {
+      return FILTER_OPTIONS.map((option) => {
+        if (option.value === FILTER_STATES.ALL.value) {
+          return { ...option, text: `${option.label} ${this.replicableTypeName}` };
+        }
+
+        return { ...option, text: option.label };
+      });
+    },
+    hasReplicableItems() {
+      return this.replicableItems.length > 0;
+    },
+    showBulkActions() {
+      return this.hasReplicableItems;
+    },
+    showSearch() {
+      // To be implemented via https://gitlab.com/gitlab-org/gitlab/-/issues/411982
+      return false;
+    },
+    modalTitle() {
+      return sprintf(this.$options.i18n.modalTitle, {
+        action: this.readableModalAction && capitalizeFirstCharacter(this.readableModalAction),
         replicableType: this.replicableTypeName,
       });
     },
+    readableModalAction() {
+      return this.modalAction?.replace('_', ' ');
+    },
   },
   methods: {
-    ...mapActions(['setFilter', 'setSearch', 'fetchReplicableItems', 'initiateAllReplicableSyncs']),
-    filterChange(filterIndex) {
-      this.setFilter(filterIndex);
+    ...mapActions([
+      'setStatusFilter',
+      'setSearch',
+      'fetchReplicableItems',
+      'initiateAllReplicableAction',
+    ]),
+    filterChange(filter) {
+      this.setStatusFilter(filter);
       this.fetchReplicableItems();
+    },
+    setModalData(action) {
+      this.modalAction = action;
     },
   },
   actionTypes: ACTION_TYPES,
-  filterStates: FILTER_STATES,
   debounce: DEFAULT_SEARCH_DELAY,
-  MODAL_PRIMARY_ACTION: {
-    text: s__('Geo|Resync all'),
-  },
-  MODAL_CANCEL_ACTION: {
-    text: __('Cancel'),
-  },
-  RESYNC_MODAL_ID,
+  GEO_BULK_ACTION_MODAL_ID,
 };
 </script>
 
 <template>
-  <nav class="bg-secondary border-bottom border-secondary-100 p-3">
-    <div class="row d-flex flex-column flex-sm-row">
-      <div class="col">
-        <div class="d-sm-flex mx-n1">
-          <gl-dropdown :text="$options.i18n.dropdownTitle" class="px-1 my-1 my-sm-0 w-100">
-            <gl-dropdown-item
-              v-for="(filter, index) in filterOptions"
-              :key="index"
-              :class="{ 'bg-secondary-100': index === currentFilterIndex }"
-              @click="filterChange(index)"
-            >
-              <span v-if="filter === $options.filterStates.ALL"
-                >{{ filter.label }} {{ replicableTypeName }}</span
-              >
-              <span v-else>{{ filter.label }}</span>
-            </gl-dropdown-item>
-          </gl-dropdown>
-          <gl-search-box-by-type
-            v-model="search"
-            :debounce="$options.debounce"
-            class="px-1 my-1 my-sm-0 bg-white w-100"
-            type="text"
-            :placeholder="$options.i18n.searchPlaceholder"
-          />
-        </div>
+  <nav class="gl-bg-gray-50 gl-p-5">
+    <div class="geo-replicable-filter-grid gl-grid gl-gap-3">
+      <div class="gl-flex gl-flex-col gl-items-center sm:gl-flex-row">
+        <gl-collapsible-listbox
+          class="gl-w-1/2"
+          :items="dropdownItems"
+          :selected="statusFilter"
+          block
+          @select="filterChange"
+        />
+        <gl-search-box-by-type
+          v-if="showSearch"
+          v-model="search"
+          :debounce="$options.debounce"
+          class="gl-ml-0 gl-mt-3 gl-w-full sm:gl-ml-3 sm:gl-mt-0"
+          :placeholder="$options.i18n.searchPlaceholder"
+        />
       </div>
-      <div class="col col-sm-5 d-flex justify-content-end my-1 my-sm-0 w-100">
-        <gl-button v-gl-modal-directive="$options.RESYNC_MODAL_ID">{{
-          $options.i18n.resyncAll
-        }}</gl-button>
+      <div v-if="showBulkActions" class="gl-ml-auto">
+        <gl-button
+          v-gl-modal-directive="$options.GEO_BULK_ACTION_MODAL_ID"
+          data-testid="geo-resync-all"
+          @click="setModalData($options.actionTypes.RESYNC_ALL)"
+          >{{ $options.i18n.resyncAll }}</gl-button
+        >
+        <gl-button
+          v-if="verificationEnabled"
+          v-gl-modal-directive="$options.GEO_BULK_ACTION_MODAL_ID"
+          data-testid="geo-reverify-all"
+          @click="setModalData($options.actionTypes.REVERIFY_ALL)"
+          >{{ $options.i18n.reverifyAll }}</gl-button
+        >
       </div>
     </div>
     <gl-modal
-      :modal-id="$options.RESYNC_MODAL_ID"
-      :title="resyncText"
-      :action-primary="$options.MODAL_PRIMARY_ACTION"
-      :action-cancel="$options.MODAL_CANCEL_ACTION"
+      :modal-id="$options.GEO_BULK_ACTION_MODAL_ID"
+      :title="modalTitle"
       size="sm"
-      @primary="initiateAllReplicableSyncs($options.actionTypes.RESYNC)"
+      @primary="initiateAllReplicableAction({ action: modalAction })"
     >
       <gl-sprintf :message="$options.i18n.modalBody">
+        <template #action>{{ readableModalAction }}</template>
         <template #replicableType>{{ replicableTypeName }}</template>
       </gl-sprintf>
     </gl-modal>

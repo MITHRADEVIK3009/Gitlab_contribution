@@ -7,17 +7,19 @@ export default () => {
   const selector = '#js-error_tracking';
 
   const domEl = document.querySelector(selector);
-  const {
-    indexPath,
-    enableErrorTrackingLink,
-    illustrationPath,
-    projectPath,
-    listPath,
+  const { indexPath, enableErrorTrackingLink, illustrationPath, projectPath, listPath } =
+    domEl.dataset;
+  let {
+    errorTrackingEnabled,
+    userCanEnableErrorTracking,
+    showIntegratedTrackingDisabledAlert,
+    integratedErrorTrackingEnabled,
   } = domEl.dataset;
-  let { errorTrackingEnabled, userCanEnableErrorTracking } = domEl.dataset;
 
   errorTrackingEnabled = parseBoolean(errorTrackingEnabled);
   userCanEnableErrorTracking = parseBoolean(userCanEnableErrorTracking);
+  integratedErrorTrackingEnabled = parseBoolean(integratedErrorTrackingEnabled);
+  showIntegratedTrackingDisabledAlert = parseBoolean(showIntegratedTrackingDisabledAlert);
 
   // eslint-disable-next-line no-new
   new Vue({
@@ -36,6 +38,8 @@ export default () => {
           userCanEnableErrorTracking,
           projectPath,
           listPath,
+          showIntegratedTrackingDisabledAlert,
+          integratedErrorTrackingEnabled,
         },
       });
     },

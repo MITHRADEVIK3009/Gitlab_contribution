@@ -11,42 +11,49 @@ module EE
 
     private
 
+    # rubocop:disable Gitlab/NoCodeCoverageComment
+    # :nocov: undercoverage spec keeps failing here, it's tested in ee/spec/workers/post_receive_spec.rb
     def after_project_changes_hooks(project, user, refs, changes)
-      super
-
-      if audit_push?(project)
-        ::RepositoryPushAuditEventWorker.perform_async(changes, project.id, user.id)
-      end
-
-      if ::Gitlab::Geo.primary?
-        ::Geo::RepositoryUpdatedService.new(project.repository, refs: refs, changes: changes).execute
-      end
-    end
-
-    def process_wiki_changes(post_received, wiki)
       super
 
       return unless ::Gitlab::Geo.primary?
 
+      project.geo_handle_after_update
+    end
+    # :nocov:
+    # rubocop:enable Gitlab/NoCodeCoverageComment
+
+    def process_wiki_changes(post_received, wiki)
+      super
+
       if wiki.is_a?(ProjectWiki)
-        ::Geo::RepositoryUpdatedService.new(wiki.repository).execute
+        process_project_wiki_changes(wiki)
       else
-        group_wiki_repository = wiki.group.group_wiki_repository
-        group_wiki_repository.replicator.handle_after_update if group_wiki_repository
+        process_group_wiki_changes(wiki)
       end
+    end
+
+    def process_project_wiki_changes(wiki)
+      project_wiki_repository = wiki.project.wiki_repository
+      project_wiki_repository.geo_handle_after_update if project_wiki_repository
+    end
+
+    def process_group_wiki_changes(wiki)
+      return unless wiki.group.group_wiki_repository
+
+      wiki.group.group_wiki_repository.geo_handle_after_update
     end
 
     override :replicate_snippet_changes
     def replicate_snippet_changes(snippet)
       if ::Gitlab::Geo.primary?
-        # We don't use Geo::RepositoryUpdatedService anymore as
-        # it's already deprecated. See https://gitlab.com/groups/gitlab-org/-/epics/2809
-        snippet.snippet_repository.replicator.handle_after_update if snippet.snippet_repository
+        snippet.snippet_repository.geo_handle_after_update if snippet.snippet_repository
       end
     end
 
-    def audit_push?(project)
-      project.push_audit_events_enabled? && !::Gitlab::Database.read_only?
+    override :replicate_design_management_repository_changes
+    def replicate_design_management_repository_changes(design_management_repository)
+      design_management_repository.geo_handle_after_update if design_management_repository
     end
   end
 end

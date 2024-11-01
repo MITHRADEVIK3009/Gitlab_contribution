@@ -1,4 +1,9 @@
-import { shallowMount } from '@vue/test-utils';
+import {
+  GlDisclosureDropdown,
+  GlDisclosureDropdownGroup,
+  GlDisclosureDropdownItem,
+} from '@gitlab/ui';
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import ItemActions from '~/groups/components/item_actions.vue';
 import eventHub from '~/groups/event_hub';
 import { mockParentGroupItem, mockChildren } from '../mock_data';
@@ -13,18 +18,20 @@ describe('ItemActions', () => {
   };
 
   const createComponent = (props = {}) => {
-    wrapper = shallowMount(ItemActions, {
+    wrapper = shallowMountExtended(ItemActions, {
       propsData: { ...defaultProps, ...props },
+      stubs: {
+        GlDisclosureDropdownItem,
+      },
     });
   };
 
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
-
-  const findEditGroupBtn = () => wrapper.find('[data-testid="edit-group-btn"]');
-  const findLeaveGroupBtn = () => wrapper.find('[data-testid="leave-group-btn"]');
+  const findDropdown = () => wrapper.findComponent(GlDisclosureDropdown);
+  const findDropdownItem = (testid) => findDropdown().find(`[data-testid=${testid}]`);
+  const findEditGroupBtn = () => findDropdownItem(`edit-group-${mockParentGroupItem.id}-btn`);
+  const findLeaveGroupBtn = () => findDropdownItem(`leave-group-${mockParentGroupItem.id}-btn`);
+  const findRemoveGroupBtn = () => findDropdownItem(`remove-group-${mockParentGroupItem.id}-btn`);
+  const findDropdownGroup = () => wrapper.findComponent(GlDisclosureDropdownGroup);
 
   describe('template', () => {
     let group;
@@ -34,6 +41,7 @@ describe('ItemActions', () => {
         ...mockParentGroupItem,
         canEdit: true,
         canLeave: true,
+        canRemove: true,
       };
       createComponent({ group });
     });
@@ -41,32 +49,32 @@ describe('ItemActions', () => {
     it('renders component template correctly', () => {
       createComponent();
 
-      expect(wrapper.classes()).toContain('controls');
+      expect(wrapper.classes()).toContain('gl-flex', 'gl-content-end', 'gl-ml-5');
     });
 
-    it('renders "Edit group" button with correct attribute values', () => {
+    it('renders "Edit" group button with correct attribute values', () => {
       const button = findEditGroupBtn();
       expect(button.exists()).toBe(true);
-      expect(button.props('icon')).toBe('pencil');
-      expect(button.attributes('aria-label')).toBe('Edit group');
+      expect(button.attributes('href')).toBe(mockParentGroupItem.editPath);
     });
 
-    it('renders "Leave this group" button with correct attribute values', () => {
-      const button = findLeaveGroupBtn();
+    it('renders "Delete" group button with correct attribute values', () => {
+      const button = findRemoveGroupBtn();
       expect(button.exists()).toBe(true);
-      expect(button.props('icon')).toBe('leave');
-      expect(button.attributes('aria-label')).toBe('Leave this group');
+      expect(button.attributes('href')).toBe(
+        `${mockParentGroupItem.editPath}#js-remove-group-form`,
+      );
     });
 
-    it('emits `showLeaveGroupModal` event in the event hub', () => {
+    it('emits `showLeaveGroupModal` event in the event hub', async () => {
       jest.spyOn(eventHub, '$emit');
-      findLeaveGroupBtn().vm.$emit('click', { stopPropagation: () => {} });
+      await findLeaveGroupBtn().trigger('click');
 
       expect(eventHub.$emit).toHaveBeenCalledWith('showLeaveGroupModal', group, parentGroup);
     });
   });
 
-  it('emits `showLeaveGroupModal` event with the correct prefix if `action` prop is passed', () => {
+  it('emits `showLeaveGroupModal` event with the correct prefix if `action` prop is passed', async () => {
     const group = {
       ...mockParentGroupItem,
       canEdit: true,
@@ -77,7 +85,7 @@ describe('ItemActions', () => {
       action: 'test',
     });
     jest.spyOn(eventHub, '$emit');
-    findLeaveGroupBtn().vm.$emit('click', { stopPropagation: () => {} });
+    await findLeaveGroupBtn().trigger('click');
 
     expect(eventHub.$emit).toHaveBeenCalledWith('testshowLeaveGroupModal', group, parentGroup);
   });
@@ -102,5 +110,28 @@ describe('ItemActions', () => {
     });
 
     expect(findEditGroupBtn().exists()).toBe(false);
+  });
+
+  it('does not render delete button if group can not be edited', () => {
+    createComponent({
+      group: {
+        ...mockParentGroupItem,
+        canRemove: false,
+      },
+    });
+
+    expect(findRemoveGroupBtn().exists()).toBe(false);
+  });
+
+  it('does not render dangerous actions group', () => {
+    createComponent({
+      group: {
+        ...mockParentGroupItem,
+        canLeave: false,
+        canDelete: false,
+      },
+    });
+
+    expect(findDropdownGroup().exists()).toBe(false);
   });
 });

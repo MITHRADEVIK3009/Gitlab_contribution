@@ -8,17 +8,35 @@ module EE
       override :execute
       def execute
         enqueue_elasticsearch_indexing
+        enqueue_zoekt_indexing
         enqueue_update_external_pull_requests
+        enqueue_product_analytics_event_metrics
+        enqueue_repository_xray
 
         super
       end
 
       private
 
+      def enqueue_product_analytics_event_metrics
+        return unless project.product_analytics_enabled?
+        return unless default_branch?
+
+        ::ProductAnalytics::PostPushWorker.perform_async(project.id, newrev, current_user.id)
+      end
+
       def enqueue_elasticsearch_indexing
         return unless should_index_commits?
 
         project.repository.index_commits_and_blobs
+      end
+
+      def enqueue_zoekt_indexing
+        return false unless ::Gitlab::CurrentSettings.zoekt_indexing_enabled?
+        return false unless default_branch?
+        return false unless project.use_zoekt?
+
+        project.repository.async_update_zoekt_index
       end
 
       def enqueue_update_external_pull_requests
@@ -36,6 +54,14 @@ module EE
         return false unless default_branch?
 
         project.use_elasticsearch?
+      end
+
+      def enqueue_repository_xray
+        return unless ::Feature.enabled?(:ai_enable_internal_repository_xray_service, project)
+        return if removing_branch?
+        return unless default_branch? && project.duo_features_enabled
+
+        ::Ai::RepositoryXray::ScanDependenciesWorker.perform_async(project.id)
       end
     end
   end

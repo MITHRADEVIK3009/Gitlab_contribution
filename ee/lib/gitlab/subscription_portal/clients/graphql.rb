@@ -7,25 +7,55 @@ module Gitlab
         extend ActiveSupport::Concern
 
         CONNECTIVITY_ERROR = 'CONNECTIVITY_ERROR'
+        RESCUABLE_HTTP_ERRORS = [
+          Gitlab::HTTP::BlockedUrlError,
+          HTTParty::Error,
+          Errno::ECONNREFUSED,
+          Errno::ECONNRESET,
+          SocketError,
+          Timeout::Error,
+          OpenSSL::SSL::SSLError
+        ].freeze
 
         class_methods do
-          def activate(activation_code)
-            uuid = Gitlab::CurrentSettings.uuid
-
+          def activate(activation_code, automated:)
             variables = {
               activationCode: activation_code,
-              instanceIdentifier: uuid
+              instanceIdentifier: Gitlab::CurrentSettings.uuid,
+              automated: automated,
+              gitlabVersion: Gitlab::VERSION,
+              hostname: Gitlab.config.gitlab.host
             }
 
             query = <<~GQL
-              mutation($activationCode: String!, $instanceIdentifier: String!) {
+              mutation(
+                $activationCode: String!,
+                $instanceIdentifier: String!,
+                $automated: Boolean!,
+                $gitlabVersion: String!,
+                $hostname: String!
+              ) {
                 cloudActivationActivate(
                   input: {
                     activationCode: $activationCode,
-                    instanceIdentifier: $instanceIdentifier
+                    instanceIdentifier: $instanceIdentifier,
+                    automated: $automated,
+                    gitlabVersion: $gitlabVersion,
+                    hostname: $hostname
                   }
                 ) {
                   licenseKey
+                  futureSubscriptions {
+                    cloudLicenseEnabled
+                    offlineCloudLicenseEnabled
+                    plan
+                    company
+                    email
+                    name
+                    startsAt
+                    expiresAt
+                    usersInLicenseCount
+                  }
                   errors
                 }
               }
@@ -40,42 +70,49 @@ module Gitlab
             response = response.dig(:data, 'data', 'cloudActivationActivate')
 
             if response['errors'].blank?
-              { success: true, license_key: response['licenseKey'] }
+              future_subscriptions = Array(response['futureSubscriptions']).each do |future_subscription_hash|
+                future_subscription_hash.deep_transform_keys!(&:underscore)
+              end
+
+              {
+                success: true,
+                license_key: response['licenseKey'],
+                future_subscriptions: future_subscriptions
+              }
             else
               error(response['errors'])
             end
-          rescue Gitlab::HTTP::BlockedUrlError, HTTParty::Error, Errno::ECONNREFUSED, Errno::ECONNRESET, SocketError, Timeout::Error => e
+          rescue *RESCUABLE_HTTP_ERRORS => e
             Gitlab::ErrorTracking.log_exception(e)
             error(CONNECTIVITY_ERROR)
           end
 
-          def plan_upgrade_offer(namespace_id)
+          def subscription_seat_usage_alerts_eligibility(namespace_id)
+            return error('Must provide a namespace ID') unless namespace_id
+
             query = <<~GQL
-              {
-                subscription(namespaceId: "#{namespace_id}") {
-                  eoaStarterBronzeEligible
-                  assistedUpgradePlanId
-                  freeUpgradePlanId
+              query($namespaceId: ID!) {
+                subscription(namespaceId: $namespaceId) {
+                  eligibleForSeatUsageAlerts
                 }
               }
             GQL
 
-            response = execute_graphql_query({ query: query }).dig(:data)
+            response = execute_graphql_query({ query: query, variables: { namespaceId: namespace_id } })
 
-            if response['errors'].blank?
-              eligible = response.dig('data', 'subscription', 'eoaStarterBronzeEligible')
-              assisted_upgrade = response.dig('data', 'subscription', 'assistedUpgradePlanId')
-              free_upgrade = response.dig('data', 'subscription', 'freeUpgradePlanId')
-
+            if response[:success]
               {
                 success: true,
-                eligible_for_free_upgrade: eligible,
-                assisted_upgrade_plan_id: assisted_upgrade,
-                free_upgrade_plan_id: free_upgrade
+                eligible_for_seat_usage_alerts: response.dig(:data, 'data', 'subscription',
+                  'eligibleForSeatUsageAlerts')
               }
             else
-              error
+              error(response.dig(:data, :errors))
             end
+          rescue *RESCUABLE_HTTP_ERRORS => e
+            Gitlab::ErrorTracking.log_exception(e)
+
+            error(CONNECTIVITY_ERROR)
           end
 
           def subscription_last_term(namespace_id)
@@ -98,11 +135,33 @@ module Gitlab
             end
           end
 
-          def filter_purchase_eligible_namespaces(user, namespaces)
+          def get_plans(tags:)
             query = <<~GQL
-            query FilterEligibleNamespaces($customerUid: Int!, $namespaces: [GitlabNamespaceInput!]!) {
-              namespaceEligibility(customerUid: $customerUid, namespaces: $namespaces, eligibleForPurchase: true) {
+            query getPlans($tags: [PlanTag!]) {
+              plans(planTags: $tags) {
                 id
+              }
+            }
+            GQL
+
+            response = http_post('graphql', admin_headers, { query: query, variables: { tags: tags } })[:data]
+
+            if response['errors'].blank? && (data = response.dig('data', 'plans'))
+              { success: true, data: data }
+            else
+              track_error(query, response)
+
+              error(response['errors'])
+            end
+          end
+
+          def filter_purchase_eligible_namespaces(user, namespaces, plan_id: nil, any_self_service_plan: nil)
+            query = <<~GQL
+            query FilterEligibleNamespaces($customerUid: Int!, $namespaces: [GitlabNamespaceInput!]!, $planId: ID, $eligibleForPurchase: Boolean) {
+              namespaceEligibility(customerUid: $customerUid, namespaces: $namespaces, planId: $planId, eligibleForPurchase: $eligibleForPurchase) {
+                id
+                accountId: zuoraAccountId
+                subscription { name }
               }
             }
             GQL
@@ -112,23 +171,181 @@ module Gitlab
                 id: namespace.id,
                 parentId: namespace.parent_id,
                 plan: namespace.actual_plan_name,
-                trial: !!namespace.trial?
+                trial: !!namespace.trial?,
+                kind: namespace.kind,
+                membersCountWithDescendants: namespace.group_namespace? ? namespace.users_with_descendants.count : nil
               }
             end
 
             response = http_post(
-              "graphql",
+              'graphql',
               admin_headers,
-              { query: query, variables: { customerUid: user.id, namespaces: namespace_data } }
+              { query: query, variables: {
+                customerUid: user.id,
+                namespaces: namespace_data,
+                planId: plan_id,
+                eligibleForPurchase: any_self_service_plan
+              } }
             )[:data]
 
-            if response['errors'].blank?
-              { success: true, data: response.dig('data', 'namespaceEligibility') }
+            if response['errors'].blank? && (data = response.dig('data', 'namespaceEligibility'))
+              { success: true, data: data }
             else
               track_error(query, response)
 
               error(response['errors'])
             end
+          end
+
+          def update_namespace_name(namespace_id, namespace_name)
+            variables = {
+              namespaceId: namespace_id,
+              namespaceName: namespace_name
+            }
+
+            query = <<~GQL
+              mutation($namespaceId: ID!, $namespaceName: String!) {
+                orderNamespaceNameUpdate(
+                  input: {
+                    namespaceId: $namespaceId,
+                    namespaceName: $namespaceName
+                  }
+                ) {
+                  errors
+                }
+              }
+            GQL
+
+            response = execute_graphql_query(
+              { query: query, variables: variables }
+            )
+
+            parse_errors(response, query_name: 'orderNamespaceNameUpdate').presence || { success: true }
+          rescue *RESCUABLE_HTTP_ERRORS => e
+            Gitlab::ErrorTracking.log_exception(e)
+
+            error(CONNECTIVITY_ERROR)
+          end
+
+          def send_seat_overage_notification(group:, max_seats_used:)
+            query = <<~GQL
+              mutation($namespaceId: Int!, $maxSeatsUsed: Int!, $groupOwners: [GitlabEmailsUserInput!]!) {
+                sendSeatOverageNotificationEmail(input: {
+                  glNamespaceId: $namespaceId,
+                  maxSeatsUsed: $maxSeatsUsed,
+                  groupOwners: $groupOwners
+                }) {
+                  errors
+                }
+              }
+            GQL
+
+            owners_data = group.map_member_user(access_level: GroupMember::OWNER) do |owner|
+              { id: owner.id, email: owner.notification_email_for(group), fullName: owner.name }
+            end
+
+            response = execute_graphql_query(
+              {
+                query: query,
+                variables: { namespaceId: group.id, maxSeatsUsed: max_seats_used, groupOwners: owners_data }
+              }
+            )
+
+            parse_errors(response, query_name: 'sendSeatOverageNotificationEmail').presence || { success: true }
+          rescue *RESCUABLE_HTTP_ERRORS => e
+            Gitlab::ErrorTracking.log_exception(e)
+
+            error(CONNECTIVITY_ERROR)
+          end
+
+          def send_seat_overage_notification_batch(namespaces)
+            query = <<~GQL
+              mutation($namespaces: [NamespaceSeatOverageInput!]) {
+                sendSeatOverageNotificationEmail(input: {
+                  namespaces: $namespaces
+                }) {
+                  errors
+                }
+              }
+            GQL
+
+            response = execute_graphql_query(
+              query: query,
+              variables: { namespaces: namespaces }
+            )
+
+            parse_errors(response, query_name: 'sendSeatOverageNotificationEmail').presence || { success: true }
+          rescue *RESCUABLE_HTTP_ERRORS => e
+            Gitlab::ErrorTracking.log_exception(e)
+
+            error(CONNECTIVITY_ERROR)
+          end
+
+          def get_cloud_connector_access_data(license_key)
+            query = <<~GQL
+            query cloudConnectorAccess($licenseKey: String!, $gitlabVersion: String!) {
+              cloudConnectorAccess(licenseKey: $licenseKey, gitlabVersion: $gitlabVersion) {
+                serviceToken {
+                  token
+                  expiresAt
+                }
+                availableServices {
+                  name
+                  serviceStartTime
+                  bundledWith
+                }
+              }
+            }
+            GQL
+
+            response = http_post('graphql',
+              json_headers,
+              {
+                query: query,
+                variables: {
+                  licenseKey: license_key,
+                  gitlabVersion: Gitlab::VERSION
+                }
+              }
+            )[:data]
+
+            if response['errors'].blank?
+              token = response.dig('data', 'cloudConnectorAccess', 'serviceToken', 'token')
+              expires_at = response.dig('data', 'cloudConnectorAccess', 'serviceToken', 'expiresAt')
+              available_services = response.dig('data', 'cloudConnectorAccess', 'availableServices')
+              {
+                success: true,
+                token: token,
+                expires_at: expires_at,
+                available_services: available_services
+              }
+            else
+              track_error(query, response)
+
+              error(response['errors'])
+            end
+          end
+
+          def get_billing_account_details(user)
+            query = <<~GQL
+            query getBillingAccount {
+              billingAccount {
+                zuoraAccountName
+              }
+            }
+            GQL
+
+            response = http_post('graphql',
+              user_auth_headers(user),
+              { query: query }
+            )
+
+            parse_errors(response, query_name: 'getBillingAccount').presence ||
+              { success: true, billing_account_details: response.dig(:data, 'data') }
+          rescue *RESCUABLE_HTTP_ERRORS => e
+            Gitlab::ErrorTracking.log_exception(e)
+
+            error(CONNECTIVITY_ERROR)
           end
 
           private
@@ -144,7 +361,7 @@ module Gitlab
           end
 
           def graphql_endpoint
-            EE::SUBSCRIPTIONS_GRAPHQL_URL
+            ::Gitlab::Routing.url_helpers.subscription_portal_graphql_url
           end
 
           def track_error(query, response)
@@ -153,6 +370,19 @@ module Gitlab
               query: query,
               response: response
             )
+          end
+
+          def parse_errors(response, query_name: nil)
+            return error(CONNECTIVITY_ERROR) unless response[:success]
+
+            errors = [
+              response.dig(:data, 'errors'),
+              response.dig(:data, 'data', query_name, 'errors')
+            ]
+
+            errors = errors.flat_map(&:presence).compact
+
+            error(errors) if errors.any?
           end
 
           def error(errors = nil)

@@ -1,5 +1,7 @@
-import { GlDropdown, GlDropdownItem, GlSearchBoxByType, GlLoadingIcon } from '@gitlab/ui';
-import { mount, createLocalVue } from '@vue/test-utils';
+import { GlCollapsibleListbox, GlListboxItem } from '@gitlab/ui';
+import { mount } from '@vue/test-utils';
+import Vue, { nextTick } from 'vue';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
 import Api from '~/api';
 import GitlabUserList from '~/feature_flags/components/strategies/gitlab_user_list.vue';
@@ -12,24 +14,21 @@ const DEFAULT_PROPS = {
   strategy: userListStrategy,
 };
 
-const localVue = createLocalVue();
-localVue.use(Vuex);
+Vue.use(Vuex);
 
 describe('~/feature_flags/components/strategies/gitlab_user_list.vue', () => {
   let wrapper;
 
   const factory = (props = {}) =>
     mount(GitlabUserList, {
-      localVue,
       store: createStore({ projectId: '1' }),
       propsData: { ...DEFAULT_PROPS, ...props },
     });
 
-  const findDropdown = () => wrapper.find(GlDropdown);
+  const findDropdown = () => wrapper.findComponent(GlCollapsibleListbox);
+  const findGlListboxItem = () => wrapper.findAllComponents(GlListboxItem).at(0);
 
   describe('with user lists', () => {
-    const findDropdownItem = () => wrapper.find(GlDropdownItem);
-
     beforeEach(() => {
       Api.searchFeatureFlagUserLists.mockResolvedValue({ data: [userList] });
       wrapper = factory();
@@ -38,22 +37,19 @@ describe('~/feature_flags/components/strategies/gitlab_user_list.vue', () => {
     it('should show the input for userListId with the correct value', () => {
       const dropdownWrapper = findDropdown();
       expect(dropdownWrapper.exists()).toBe(true);
-      expect(dropdownWrapper.props('text')).toBe(userList.name);
+      expect(dropdownWrapper.props('toggleText')).toBe(userList.name);
     });
 
     it('should show a check for the selected list', () => {
-      const itemWrapper = findDropdownItem();
-      expect(itemWrapper.props('isChecked')).toBe(true);
+      expect(findGlListboxItem().props('isSelected')).toBe(true);
     });
 
     it('should display the name of the list in the drop;down', () => {
-      const itemWrapper = findDropdownItem();
-      expect(itemWrapper.text()).toBe(userList.name);
+      expect(findGlListboxItem().text()).toBe(userList.name);
     });
 
     it('should emit a change event when altering the userListId', () => {
-      const inputWrapper = findDropdownItem();
-      inputWrapper.vm.$emit('click');
+      findDropdown().vm.$emit('select', userList.id);
       expect(wrapper.emitted('change')).toEqual([
         [
           {
@@ -64,25 +60,19 @@ describe('~/feature_flags/components/strategies/gitlab_user_list.vue', () => {
     });
 
     it('should search when the filter changes', async () => {
+      findDropdown().vm.$emit('search', 'new');
       let r;
       Api.searchFeatureFlagUserLists.mockReturnValue(
         new Promise((resolve) => {
           r = resolve;
         }),
       );
-      const searchWrapper = wrapper.find(GlSearchBoxByType);
-      searchWrapper.vm.$emit('input', 'new');
-      await wrapper.vm.$nextTick();
-      const loadingIcon = wrapper.find(GlLoadingIcon);
 
-      expect(loadingIcon.exists()).toBe(true);
       expect(Api.searchFeatureFlagUserLists).toHaveBeenCalledWith('1', 'new');
 
       r({ data: [userList] });
 
-      await wrapper.vm.$nextTick();
-
-      expect(loadingIcon.exists()).toBe(false);
+      await nextTick();
     });
   });
 

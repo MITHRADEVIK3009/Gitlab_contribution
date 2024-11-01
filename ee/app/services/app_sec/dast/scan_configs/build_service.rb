@@ -4,6 +4,8 @@ module AppSec
   module Dast
     module ScanConfigs
       class BuildService < BaseContainerService
+        STAGE_NAME = 'dast'
+
         include Gitlab::Utils::StrongMemoize
 
         def execute
@@ -13,8 +15,6 @@ module AppSec
           ServiceResponse.success(
             payload: {
               dast_profile: dast_profile,
-              dast_site_profile: dast_site_profile,
-              dast_scanner_profile: dast_scanner_profile,
               branch: branch,
               ci_configuration: ci_configuration
             }
@@ -24,7 +24,7 @@ module AppSec
         private
 
         def active_scan_allowed?
-          return true unless dast_scanner_profile&.full_scan_enabled?
+          return true unless dast_scanner_profile&.active?
 
           url_base = DastSiteValidation.get_normalized_url_base(dast_site&.url)
 
@@ -42,17 +42,31 @@ module AppSec
         end
 
         def ci_configuration
-          {
-            'stages' => ['dast'],
-            'include' => [{ 'template' => 'DAST-On-Demand-Scan.gitlab-ci.yml' }],
-            'variables' => ci_variables.to_hash.to_hash # Collection#to_hash returns HashWithIndifferentAccess which does not serialise correctly
-          }.to_yaml
+          ci_config = {
+            'stages' => [STAGE_NAME],
+            'include' => [{ 'template' => dast_template }],
+            'dast' => {
+              'dast_configuration' => { 'site_profile' => dast_site_profile.name, 'scanner_profile' => dast_scanner_profile&.name }.compact
+            }
+          }
+
+          if dast_profile&.tags.present?
+            ci_config['dast']['tags'] = dast_profile.tag_list
+          end
+
+          ci_config.to_yaml
         end
 
-        def ci_variables
-          dast_site_profile.ci_variables.tap do |collection|
-            collection.concat(dast_scanner_profile.ci_variables) if dast_scanner_profile
+        def dast_template
+          if should_use_api_scan?
+            'Security/DAST-On-Demand-API-Scan.gitlab-ci.yml'
+          else
+            'Security/DAST-On-Demand-Scan.gitlab-ci.yml'
           end
+        end
+
+        def should_use_api_scan?
+          dast_site_profile.target_type == 'api'
         end
 
         def dast_profile

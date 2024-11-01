@@ -5,8 +5,8 @@ require 'spec_helper'
 RSpec.describe Projects::ErrorTrackingHelper do
   include Gitlab::Routing.url_helpers
 
-  let_it_be(:project, reload: true) { create(:project) }
-  let_it_be(:current_user) { create(:user) }
+  let(:project) { build_stubbed(:project) }
+  let(:current_user) { build_stubbed(:user) }
 
   describe '#error_tracking_data' do
     let(:can_enable_error_tracking) { true }
@@ -32,22 +32,24 @@ RSpec.describe Projects::ErrorTrackingHelper do
           'user-can-enable-error-tracking' => 'true',
           'enable-error-tracking-link' => setting_path,
           'error-tracking-enabled' => 'false',
+          'integrated-error-tracking-enabled' => 'false',
           'list-path' => list_path,
           'project-path' => project_path,
-          'illustration-path' => match_asset_path('/assets/illustrations/cluster_popover.svg')
+          'illustration-path' => match_asset_path('/assets/illustrations/empty-state/empty-radar-md.svg'),
+          'show-integrated-tracking-disabled-alert' => 'false'
         )
       end
     end
 
     context 'with error_tracking_setting' do
-      let(:error_tracking_setting) do
-        create(:project_error_tracking_setting, project: project)
+      let(:project) { build_stubbed(:project, :with_error_tracking_setting) }
+
+      before do
+        project.error_tracking_setting.enabled = enabled
       end
 
       context 'when enabled' do
-        before do
-          error_tracking_setting.update!(enabled: true)
-        end
+        let(:enabled) { true }
 
         it 'show error tracking enabled' do
           expect(helper.error_tracking_data(current_user, project)).to include(
@@ -57,14 +59,46 @@ RSpec.describe Projects::ErrorTrackingHelper do
       end
 
       context 'when disabled' do
-        before do
-          error_tracking_setting.update!(enabled: false)
-        end
+        let(:enabled) { false }
 
         it 'show error tracking not enabled' do
           expect(helper.error_tracking_data(current_user, project)).to include(
             'error-tracking-enabled' => 'false'
           )
+        end
+      end
+
+      context 'with integrated error tracking feature' do
+        using RSpec::Parameterized::TableSyntax
+
+        where(:feature_flag, :enabled, :settings_integrated, :show_alert, :integrated_enabled) do
+          false | true  | true  | true | false
+          false | true  | false | false | false
+          false | false | true  | false | false
+          false | false | false | false | false
+          true  | true  | true  | false | true
+          true  | true  | false | false | false
+          true  | false | true  | false | false
+          true  | false | false | false | false
+        end
+
+        with_them do
+          before do
+            stub_feature_flags(integrated_error_tracking: feature_flag)
+
+            project.error_tracking_setting.attributes = {
+              enabled: enabled,
+              integrated: settings_integrated
+            }
+          end
+
+          specify do
+            data = helper.error_tracking_data(current_user, project)
+            expect(data).to include(
+              'show-integrated-tracking-disabled-alert' => show_alert.to_s,
+              'integrated-error-tracking-enabled' => integrated_enabled.to_s
+            )
+          end
         end
       end
     end
@@ -81,6 +115,7 @@ RSpec.describe Projects::ErrorTrackingHelper do
   end
 
   describe '#error_details_data' do
+    let(:project) { build_stubbed(:project, :with_error_tracking_setting) }
     let(:issue_id) { 1234 }
     let(:route_params) { [project.owner, project, issue_id, { format: :json }] }
     let(:project_path) { project.full_path }
@@ -103,6 +138,36 @@ RSpec.describe Projects::ErrorTrackingHelper do
 
     it 'creates an issue and redirects to issue show page' do
       expect(result['project-issues-path']).to eq issues_path
+    end
+
+    context 'with integrated error tracking feature' do
+      using RSpec::Parameterized::TableSyntax
+
+      where(:feature_flag, :enabled, :settings_integrated, :integrated_enabled) do
+        false | true  | true   | false
+        false | true  | false  | false
+        false | false | true   | false
+        false | false | false  | false
+        true  | true  | true   | true
+        true  | true  | false  | false
+        true  | false | true   | false
+        true  | false | false  | false
+      end
+
+      with_them do
+        before do
+          stub_feature_flags(integrated_error_tracking: feature_flag)
+
+          project.error_tracking_setting.attributes = {
+            enabled: enabled,
+            integrated: settings_integrated
+          }
+        end
+
+        specify do
+          expect(result['integrated-error-tracking-enabled']).to eq integrated_enabled.to_s
+        end
+      end
     end
   end
 end

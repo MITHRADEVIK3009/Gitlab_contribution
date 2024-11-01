@@ -11,6 +11,12 @@ module Gitlab
         geo_logger.info(data)
       end
 
+      def log_warning(message, details = {})
+        data = base_log_data(message)
+        data.merge!(details) if details
+        geo_logger.warn(data)
+      end
+
       def log_error(message, error = nil, details = {})
         data = base_log_data(message)
         data[:error] = error.to_s if error
@@ -18,12 +24,18 @@ module Gitlab
         geo_logger.error(data)
       end
 
+      def log_debug(message, details = {})
+        data = base_log_data(message)
+        data.merge!(details) if details
+        geo_logger.debug(data)
+      end
+
       protected
 
       def base_log_data(message)
         {
           class: self.class.name,
-          host: Gitlab.config.gitlab.host,
+          gitlab_host: Gitlab.config.gitlab.host,
           message: message,
           job_id: get_sidekiq_job_id
         }.merge(extra_log_data).compact
@@ -45,7 +57,19 @@ module Gitlab
         index = context_data.index('JID-')
         return unless index
 
-        context_data[index + 4..-1]
+        context_data[index + 4..]
+      end
+
+      # If ExclusiveLeaseGuard is used, this overrides the log message to add
+      # "so there is no need for this one to continue", to soften it a bit.
+      def lease_taken_message
+        "Cannot obtain an exclusive lease. There must be another instance already in execution " \
+          "so there is no need for this one to continue."
+      end
+
+      # If ExclusiveLeaseGuard is used, this overrides :error level
+      def lease_taken_log_level
+        :info
       end
     end
   end

@@ -5,22 +5,28 @@ module QA
     module Page
       module Group
         class ContributionAnalytics < QA::Page::Base
-          view 'ee/app/views/groups/contribution_analytics/show.html.haml' do
-            element :push_content
-            element :merge_request_content
-            element :issue_content
+          view 'ee/app/assets/javascripts/analytics/contribution_analytics/components/issues_chart.vue' do
+            element 'issue-content'
           end
 
-          def has_push_element?(text)
-            has_element? :push_content, text: text
+          view 'ee/app/assets/javascripts/analytics/contribution_analytics/components/merge_requests_chart.vue' do
+            element 'merge-request-content'
           end
 
-          def has_mr_element?(text)
-            has_element? :merge_request_content, text: text
+          view 'ee/app/assets/javascripts/analytics/contribution_analytics/components/pushes_chart.vue' do
+            element 'push-content'
           end
 
-          def has_issue_element?(text)
-            has_element? :issue_content, text: text
+          def issue_analytics_content
+            find_element('issue-content')
+          end
+
+          def mr_analytics_content
+            find_element('merge-request-content')
+          end
+
+          def push_analytics_content
+            find_element('push-content')
           end
         end
       end

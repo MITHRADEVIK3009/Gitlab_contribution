@@ -25,8 +25,7 @@ RSpec.describe Clusters::EnvironmentEntity do
 
       context 'deploy board available' do
         before do
-          allow(group).to receive(:feature_available?).and_call_original
-          allow(group).to receive(:feature_available?).with(:cluster_deployments).and_return(true)
+          stub_licensed_features(cluster_deployments: true)
         end
 
         it 'matches expected schema' do
@@ -40,7 +39,7 @@ RSpec.describe Clusters::EnvironmentEntity do
 
       context 'deploy board not available' do
         before do
-          allow(group).to receive(:feature_available?).with(:cluster_deployments).and_return(false)
+          stub_licensed_features(cluster_deployments: false)
         end
 
         it 'matches expected schema' do
@@ -50,30 +49,6 @@ RSpec.describe Clusters::EnvironmentEntity do
         it 'does not expose rollout_status' do
           expect(subject).not_to include(:rollout_status)
         end
-      end
-
-      it 'exposes logs_path' do
-        expect(subject).to include(:logs_path)
-      end
-    end
-
-    context 'with developer access' do
-      before do
-        group.add_developer(user)
-      end
-
-      it 'exposes logs_path' do
-        expect(subject).to include(:logs_path)
-      end
-    end
-
-    context 'with reporter access' do
-      before do
-        group.add_reporter(user)
-      end
-
-      it 'does not expose logs_path' do
-        expect(subject).not_to include(:logs_path)
       end
     end
   end

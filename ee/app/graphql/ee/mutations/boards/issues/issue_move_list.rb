@@ -12,8 +12,9 @@ module EE
 
           prepended do
             argument :epic_id, EpicID,
-                      required: false,
-                      description: 'The ID of the parent epic. NULL when removing the association.'
+              required: false,
+              description: 'ID of the parent epic. NULL when removing the association.',
+              deprecated: { reason: 'This will be replaced by WorkItem hierarchyWidget', milestone: '17.5' }
           end
 
           override :move_issue
@@ -29,9 +30,6 @@ module EE
 
           override :move_arguments
           def move_arguments(args)
-            # TODO: remove this line once the compatibility layer is removed
-            # See: https://gitlab.com/gitlab-org/gitlab/-/issues/257883
-            coerce_global_id_arguments!(args)
             epic_arguments = args.slice(:epic_id).transform_values { |id| id&.model_id }
 
             super.merge!(epic_arguments)

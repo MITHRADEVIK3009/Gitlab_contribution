@@ -1,8 +1,6 @@
 # frozen_string_literal: true
 
 require 'spec_helper'
-require 'fast_spec_helper'
-require "test_prof/recipes/rspec/let_it_be"
 
 RSpec.describe Gitlab::Graphql::Queries do
   shared_examples 'a valid GraphQL query for the blog schema' do
@@ -21,30 +19,30 @@ RSpec.describe Gitlab::Graphql::Queries do
   let_it_be(:schema) do
     author = Class.new(GraphQL::Schema::Object) do
       graphql_name 'Author'
-      field :name, GraphQL::STRING_TYPE, null: true
-      field :handle, GraphQL::STRING_TYPE, null: false
-      field :verified, GraphQL::BOOLEAN_TYPE, null: false
+      field :name, GraphQL::Types::String, null: true
+      field :handle, GraphQL::Types::String, null: false
+      field :verified, GraphQL::Types::Boolean, null: false
     end
 
     post = Class.new(GraphQL::Schema::Object) do
       graphql_name 'Post'
-      field :name, GraphQL::STRING_TYPE, null: false
-      field :title, GraphQL::STRING_TYPE, null: false
-      field :content, GraphQL::STRING_TYPE, null: true
+      field :name, GraphQL::Types::String, null: false
+      field :title, GraphQL::Types::String, null: false
+      field :content, GraphQL::Types::String, null: true
       field :author, author, null: false
     end
     author.field :posts, [post], null: false do
-      argument :blog_title, GraphQL::STRING_TYPE, required: false
+      argument :blog_title, GraphQL::Types::String, required: false
     end
 
     blog = Class.new(GraphQL::Schema::Object) do
       graphql_name 'Blog'
-      field :title, GraphQL::STRING_TYPE, null: false
-      field :description, GraphQL::STRING_TYPE, null: false
+      field :title, GraphQL::Types::String, null: false
+      field :description, GraphQL::Types::String, null: false
       field :main_author, author, null: false
       field :posts, [post], null: false
       field :post, post, null: true do
-        argument :slug, GraphQL::STRING_TYPE, required: true
+        argument :slug, GraphQL::Types::String, required: true
       end
     end
 
@@ -52,10 +50,10 @@ RSpec.describe Gitlab::Graphql::Queries do
       query(Class.new(GraphQL::Schema::Object) do
         graphql_name 'Query'
         field :blog, blog, null: true do
-          argument :title, GraphQL::STRING_TYPE, required: true
+          argument :title, GraphQL::Types::String, required: true
         end
         field :post, post, null: true do
-          argument :slug, GraphQL::STRING_TYPE, required: true
+          argument :slug, GraphQL::Types::String, required: true
         end
       end)
     end
@@ -87,11 +85,15 @@ RSpec.describe Gitlab::Graphql::Queries do
   describe '.all' do
     it 'is the combination of finding queries in CE and EE' do
       expect(described_class)
-        .to receive(:find).with(Rails.root / 'app/assets/javascripts').and_return([:ce])
+        .to receive(:find).with(Rails.root / 'app/assets/javascripts').and_return([:ce_assets])
       expect(described_class)
-        .to receive(:find).with(Rails.root / 'ee/app/assets/javascripts').and_return([:ee])
+        .to receive(:find).with(Rails.root / 'ee/app/assets/javascripts').and_return([:ee_assets])
+      expect(described_class)
+        .to receive(:find).with(Rails.root / 'app/graphql/queries').and_return([:ce_gql])
+      expect(described_class)
+        .to receive(:find).with(Rails.root / 'ee/app/graphql/queries').and_return([:ee_gql])
 
-      expect(described_class.all).to eq([:ce, :ee])
+      expect(described_class.all).to contain_exactly(:ce_assets, :ee_assets, :ce_gql, :ee_gql)
     end
   end
 
@@ -340,9 +342,22 @@ RSpec.describe Gitlab::Graphql::Queries do
 
       it_behaves_like 'an invalid GraphQL query for the blog schema' do
         let(:errors) do
-          contain_exactly(
-            have_attributes(message: include('Parse error'))
-          )
+          if GraphQL::VERSION >= Gem::Version.new('2.3.12')
+            # TODO: Clean up after the following MR is merged and the graphql
+            # gem is ugpraded to 2.3.12
+            # https://gitlab.com/gitlab-org/gitlab/-/merge_requests/159460
+            contain_exactly(
+              have_attributes(
+                message: include('Expected NAME, actual: RCURLY ("}") at [1, 7]')
+              )
+            )
+          else
+            contain_exactly(
+              have_attributes(
+                message: include('Expected LCURLY, actual: RCURLY ("}") at [1, 7]')
+              )
+            )
+          end
         end
       end
     end
@@ -357,6 +372,30 @@ RSpec.describe Gitlab::Graphql::Queries do
           )
         end
       end
+    end
+
+    context 'a query containing a persist directive' do
+      let(:path) { 'persist_directive.query.graphql' }
+
+      it_behaves_like 'a valid GraphQL query for the blog schema'
+
+      it 'is tagged as a client query' do
+        expect(subject.validate(schema).first).to eq :client_query
+      end
+    end
+
+    context 'a query containing a persistantly directive' do
+      let(:path) { 'persistantly_directive.query.graphql' }
+
+      it 'is not tagged as a client query' do
+        expect(subject.validate(schema).first).not_to eq :client_query
+      end
+    end
+
+    context 'a query containing a persist field' do
+      let(:path) { 'persist_field.query.graphql' }
+
+      it_behaves_like 'a valid GraphQL query for the blog schema'
     end
   end
 end

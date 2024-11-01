@@ -1,43 +1,52 @@
 <script>
-import '~/behaviors/markdown/render_gfm';
 import {
   GlDrawer,
   GlButton,
   GlFormCheckbox,
   GlTooltipDirective,
-  GlSafeHtmlDirective as SafeHtml,
+  GlSprintf,
+  GlLink,
 } from '@gitlab/ui';
 import $ from 'jquery';
 import { isEmpty } from 'lodash';
-import IssuableBody from '~/issuable_show/components/issuable_body.vue';
+import IssuableBody from '~/vue_shared/issuable/show/components/issuable_body.vue';
 import { TAB_KEY_CODE } from '~/lib/utils/keycodes';
-import { __, sprintf } from '~/locale';
+import { __ } from '~/locale';
 import ZenMode from '~/zen_mode';
 
-import { MAX_TITLE_LENGTH, TestReportStatus } from '../constants';
+import { renderGFM } from '~/behaviors/markdown/render_gfm';
+import { TITLE_LENGTH_MAX } from '~/issues/constants';
+import {
+  I18N_LEGACY_REFERENCE_DEPRECATION_NOTE_TITLE,
+  I18N_LEGACY_REFERENCE_DEPRECATION_NOTE_DETAIL,
+  STATE_FAILED,
+  STATE_PASSED,
+} from '../constants';
 import RequirementMeta from '../mixins/requirement_meta';
 import RequirementStatusBadge from './requirement_status_badge.vue';
 
 export default {
-  maxTitleLength: MAX_TITLE_LENGTH,
+  maxTitleLength: TITLE_LENGTH_MAX,
   events: {
     drawerClose: 'drawer-close',
     disableEdit: 'disable-edit',
     enableEdit: 'enable-edit',
   },
-  titleInvalidMessage: sprintf(__('Requirement title cannot have more than %{limit} characters.'), {
-    limit: MAX_TITLE_LENGTH,
-  }),
+  i18n: {
+    legacyReferenceDeprecationTitle: I18N_LEGACY_REFERENCE_DEPRECATION_NOTE_TITLE,
+    legacyReferenceDeprecationText: I18N_LEGACY_REFERENCE_DEPRECATION_NOTE_DETAIL,
+  },
   components: {
     GlDrawer,
     GlFormCheckbox,
     GlButton,
     RequirementStatusBadge,
     IssuableBody,
+    GlSprintf,
+    GlLink,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
-    SafeHtml,
   },
   mixins: [RequirementMeta],
   inject: ['descriptionPreviewPath', 'descriptionHelpPath'],
@@ -70,9 +79,6 @@ export default {
   computed: {
     isCreate() {
       return isEmpty(this.requirement);
-    },
-    fieldLabel() {
-      return this.isCreate ? __('New Requirement') : __('Edit Requirement');
     },
     saveButtonLabel() {
       return this.isCreate ? __('Create requirement') : __('Save changes');
@@ -116,7 +122,7 @@ export default {
   mounted() {
     this.handleDocumentKeydown = this.handleDrawerKeydown.bind(this);
     this.zenMode = new ZenMode();
-    $(this.$refs.gfmContainer).renderGFM();
+    renderGFM(this.$refs.gfmContainer);
     $(document).on('zen_mode:enter', () => {
       this.zenModeEnabled = true;
     });
@@ -157,7 +163,7 @@ export default {
         this.satisfied !== this.requirement.satisfied;
 
       if (updateCondition1 || updateCondition2) {
-        return this.satisfied ? TestReportStatus.Passed : TestReportStatus.Failed;
+        return this.satisfied ? STATE_PASSED : STATE_FAILED;
       }
 
       return null;
@@ -230,12 +236,15 @@ export default {
     :open="drawerOpen"
     :header-height="getDrawerHeaderHeight()"
     :class="{ 'zen-mode gl-absolute': zenModeEnabled }"
-    class="requirement-form-drawer"
+    :z-index="211"
+    class="requirement-form-drawer gl-drawer-responsive"
     @close="handleDrawerClose"
   >
     <template #title>
-      <h4 v-if="isCreate" class="gl-m-0">{{ __('New Requirement') }}</h4>
-      <div v-else class="gl-display-flex gl-align-items-center">
+      <h4 v-if="isCreate" class="gl-m-0" data-testid="new-requirement-title">
+        {{ __('New requirement') }}
+      </h4>
+      <div v-else class="gl-flex gl-items-center">
         <strong class="gl-text-gray-500">{{ reference }}</strong>
         <requirement-status-badge
           v-if="testReport"
@@ -255,7 +264,6 @@ export default {
       :show-field-title="true"
       :description-preview-path="descriptionPreviewPath"
       :description-help-path="descriptionHelpPath"
-      status-badge-class="status-box-open"
       status-icon="issue-open-m"
       @edit-issuable="$emit($options.events.enableEdit, $event)"
       @keydown-title.escape.exact.stop="handleFormInputKeyDown"
@@ -266,10 +274,10 @@ export default {
       @keydown-description.ctrl.enter="handleSave(arguments[1])"
     >
       <template #edit-form-actions="issuableMeta">
-        <gl-form-checkbox v-if="!isCreate" v-model="satisfied" class="gl-mt-6">{{
+        <gl-form-checkbox v-if="!isCreate" v-model="satisfied">{{
           __('Satisfied')
         }}</gl-form-checkbox>
-        <div class="gl-display-flex requirement-form-actions gl-mt-6">
+        <div class="requirement-form-actions gl-flex gl-gap-3">
           <gl-button
             :disabled="
               requirementRequestActive ||
@@ -278,9 +286,9 @@ export default {
             "
             :loading="requirementRequestActive"
             data-testid="requirement-save"
-            variant="success"
+            variant="confirm"
             category="primary"
-            class="gl-mr-auto js-requirement-save"
+            class="js-requirement-save"
             @click="handleSave(issuableMeta)"
           >
             {{ saveButtonLabel }}
@@ -295,6 +303,27 @@ export default {
             {{ __('Cancel') }}
           </gl-button>
         </div>
+      </template>
+      <template #secondary-content>
+        <aside>
+          <h2 class="gl-text-base">
+            <gl-sprintf :message="$options.i18n.legacyReferenceDeprecationTitle">
+              <template #legacyId
+                ><span class="gl-font-normal">{{ legacyReference }}</span></template
+              >
+            </gl-sprintf>
+          </h2>
+          <p class="gl-text-sm gl-leading-20">
+            <gl-sprintf :message="$options.i18n.legacyReferenceDeprecationText">
+              <template #id>{{ reference }}</template>
+              <template #link="{ content }">
+                <gl-link :href="$options.legacyReferenceDeprecationUrl" target="_blank">{{
+                  content
+                }}</gl-link>
+              </template>
+            </gl-sprintf>
+          </p>
+        </aside>
       </template>
     </issuable-body>
   </gl-drawer>

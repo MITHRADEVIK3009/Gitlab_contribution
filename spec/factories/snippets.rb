@@ -1,13 +1,22 @@
 # frozen_string_literal: true
 
 FactoryBot.define do
-  factory :snippet do
-    author
+  factory :project_snippet, class: :ProjectSnippet do
+    # Project specific attributes
+    project
+    author { project.creator }
+    organization { nil }
+
+    # Shared attributes
     title { generate(:title) }
     content { generate(:title) }
     description { generate(:title) }
     file_name { generate(:filename) }
     secret { false }
+
+    transient do
+      repository_storage { 'default' }
+    end
 
     trait :public do
       visibility_level { Snippet::PUBLIC }
@@ -23,12 +32,13 @@ FactoryBot.define do
 
     # Test repository - https://gitlab.com/gitlab-org/gitlab-test
     trait :repository do
-      after :create do |snippet|
-        TestEnv.copy_repo(snippet,
-          bare_repo: TestEnv.factory_repo_path_bare,
-          refs: TestEnv::BRANCH_SHA)
+      after :create do |snippet, evaluator|
+        snippet.track_snippet_repository(evaluator.repository_storage)
 
-        snippet.track_snippet_repository(snippet.repository.storage)
+        # There are various tests that rely on there being no repository cache.
+        # Using raw avoids caching.
+        repo = Gitlab::GlRepository::SNIPPET.repository_for(snippet).raw
+        repo.create_from_bundle(TestEnv.factory_repo_bundle_path)
       end
     end
 
@@ -39,16 +49,15 @@ FactoryBot.define do
     end
   end
 
-  factory :project_snippet, parent: :snippet, class: :ProjectSnippet do
-    project
-    author { project.creator }
-  end
+  # Using an inheritance from project_snippet to share traits
+  factory :personal_snippet, parent: :project_snippet, class: :PersonalSnippet do
+    author { association(:author, :with_namespace) }
+    organization { author&.namespace&.organization || association(:organization) }
+    project { nil }
 
-  factory :personal_snippet, parent: :snippet, class: :PersonalSnippet do
     trait :secret do
       visibility_level { Snippet::PUBLIC }
       secret { true }
-      project { nil }
     end
   end
 end

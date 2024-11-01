@@ -2,13 +2,13 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Creating an External Issue Link' do
+RSpec.describe 'Creating an External Issue Link', feature_category: :vulnerability_management do
   include GraphqlHelpers
 
   let_it_be(:current_user) { create(:user) }
   let_it_be(:project) { create(:project) }
   let_it_be(:pipeline) { create(:ci_pipeline, :success, project: project) }
-  let_it_be(:finding) { create(:vulnerabilities_finding, pipelines: [pipeline], project: project, severity: :high) }
+  let_it_be(:finding) { create(:vulnerabilities_finding, :with_pipeline, project: project, severity: :high) }
   let_it_be(:vulnerability) { create(:vulnerability, title: 'My vulnerability', project: project, findings: [finding]) }
   let_it_be(:external_provider) { 'jira' }
 
@@ -36,7 +36,7 @@ RSpec.describe 'Creating an External Issue Link' do
 
   context 'when the user has permission' do
     before do
-      vulnerability.project.add_developer(current_user)
+      vulnerability.project.add_maintainer(current_user)
     end
 
     context 'when security_dashboard is disabled' do

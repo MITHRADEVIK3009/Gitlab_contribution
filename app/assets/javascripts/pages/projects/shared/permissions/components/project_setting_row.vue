@@ -1,10 +1,5 @@
 <script>
-import { GlIcon } from '@gitlab/ui';
-
 export default {
-  components: {
-    GlIcon,
-  },
   props: {
     label: {
       type: String,
@@ -21,18 +16,30 @@ export default {
       required: false,
       default: null,
     },
+    locked: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
   },
 };
 </script>
 
 <template>
   <div class="project-feature-row">
-    <label v-if="label" class="label-bold">
-      {{ label }}
-      <a v-if="helpPath" :href="helpPath" target="_blank">
-        <gl-icon name="question-o" />
-      </a>
-    </label>
-    <span v-if="helpText" class="form-text text-muted"> {{ helpText }} </span> <slot></slot>
+    <div class="gl-flex">
+      <label v-if="label" class="label-bold" :class="{ 'gl-text-gray-400': locked }">
+        {{ label }}
+      </label>
+      <slot name="label-icon"></slot>
+    </div>
+    <div>
+      <span v-if="helpText" class="gl-text-gray-400"> {{ helpText }} </span>
+      <span v-if="helpPath"
+        ><a :href="helpPath" target="_blank">{{ __('Learn more') }}</a
+        >.</span
+      >
+    </div>
+    <slot></slot>
   </div>
 </template>

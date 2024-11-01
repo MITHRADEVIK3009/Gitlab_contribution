@@ -11,12 +11,9 @@ module QA
             super
 
             base.class_eval do
-              prepend QA::Page::Project::SubMenus::Common
-              prepend SubMenus::LicenseCompliance
-              prepend SubMenus::SecurityCompliance
-              prepend SubMenus::Analytics
-              prepend SubMenus::Repository
-              prepend SubMenus::Settings
+              prepend SubMenus::Secure
+              prepend SubMenus::Code
+              prepend SubMenus::Analyze
             end
           end
         end

@@ -1,12 +1,20 @@
-import { within } from '@testing-library/dom';
-import { mount, createLocalVue, createWrapper } from '@vue/test-utils';
+import Vue from 'vue';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
-import { member as memberMock, directMember, members } from 'jest/members/mock_data';
+import { mountExtended } from 'helpers/vue_test_utils_helper';
+import {
+  upgradedMember as memberMock,
+  directMember,
+  members,
+  bannedMember,
+} from 'ee_jest/members/mock_data';
 import MembersTable from '~/members/components/table/members_table.vue';
-import { MEMBER_TYPES } from '~/members/constants';
+import { MEMBERS_TAB_TYPES, TAB_QUERY_PARAM_VALUES } from '~/members/constants';
+import RoleBadges from 'ee/members/components/table/role_badges.vue';
+import UserLimitReachedAlert from 'ee/members/components/table/user_limit_reached_alert.vue';
+import waitForPromises from 'helpers/wait_for_promises';
 
-const localVue = createLocalVue();
-localVue.use(Vuex);
+Vue.use(Vuex);
 
 describe('MemberList', () => {
   let wrapper;
@@ -14,14 +22,14 @@ describe('MemberList', () => {
   const createStore = (state = {}) => {
     return new Vuex.Store({
       modules: {
-        [MEMBER_TYPES.user]: {
+        [MEMBERS_TAB_TYPES.user]: {
           namespaced: true,
           state: {
             members: [],
+            memberPath: 'member/path/:id',
             tableFields: [],
             tableAttrs: {
-              table: { 'data-qa-selector': 'members_list' },
-              tr: { 'data-qa-selector': 'member_row' },
+              tr: { 'data-testid': 'member-row' },
             },
             pagination: {},
             ...state,
@@ -31,46 +39,69 @@ describe('MemberList', () => {
     });
   };
 
-  const createComponent = (state) => {
-    wrapper = mount(MembersTable, {
-      localVue,
+  const createComponent = (state, props = {}) => {
+    wrapper = mountExtended(MembersTable, {
       store: createStore(state),
+      propsData: {
+        tabQueryParamValue: TAB_QUERY_PARAM_VALUES.group,
+        ...props,
+      },
       provide: {
         sourceId: 1,
         currentUserId: 1,
-        namespace: MEMBER_TYPES.user,
+        namespace: MEMBERS_TAB_TYPES.user,
+        canManageMembers: true,
+        group: {},
+        canApproveAccessRequests: true,
+        namespaceUserLimit: true,
+        glFeatures: { showRoleDetailsInDrawer: true },
       },
-      stubs: [
-        'member-avatar',
-        'member-source',
-        'expires-at',
-        'created-at',
-        'member-action-buttons',
-        'role-dropdown',
-        'remove-group-link-modal',
-        'remove-member-modal',
-        'expiration-datepicker',
-      ],
+      stubs: {
+        MemberAvatar: true,
+        MemberSource: true,
+        ExpiresAt: true,
+        CreatedAt: true,
+        MemberActionButtons: true,
+        MaxRole: true,
+        DisableTwoFactorModal: true,
+        RemoveGroupLinkModal: true,
+        RemoveMemberModal: true,
+        ExpirationDatepicker: true,
+        LdapOverrideConfirmationModal: true,
+      },
     });
+    // Need this to await components imported using import('ee_component/...').
+    return waitForPromises();
   };
 
-  const getByTestId = (id, options) =>
-    createWrapper(within(wrapper.element).getByTestId(id, options));
   const findTableCellByMemberId = (tableCellLabel, memberId) =>
-    getByTestId(`members-table-row-${memberId}`).find(
-      `[data-label="${tableCellLabel}"][role="cell"]`,
-    );
-
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
+    wrapper
+      .findByTestId(`members-table-row-${memberId}`)
+      .find(`[data-label="${tableCellLabel}"][role="cell"]`);
 
   describe('fields', () => {
+    describe('Max role field', () => {
+      it('shows role badges component', async () => {
+        await createComponent({ members: [memberMock], tableFields: ['maxRole'] });
+
+        expect(wrapper.findComponent(RoleBadges).exists()).toBe(true);
+      });
+    });
+
     describe('"Actions" field', () => {
       const memberCanOverride = {
         ...directMember,
         canOverride: true,
+      };
+
+      const memberCanUnban = {
+        ...bannedMember,
+        canUnban: true,
+      };
+
+      const memberCanDisableTwoFactor = {
+        ...memberMock,
+        canDisableTwoFactor: true,
       };
 
       const memberNoPermissions = {
@@ -78,31 +109,50 @@ describe('MemberList', () => {
         id: 2,
       };
 
-      describe('when one of the members has `canOverride` permissions', () => {
+      describe.each([
+        ['canOverride', memberCanOverride],
+        ['canUnban', memberCanUnban],
+        ['canDisableTwoFactor', memberCanDisableTwoFactor],
+      ])('when one of the members has `%s` permissions', (_, memberWithPermission) => {
         it('renders the "Actions" field', () => {
           createComponent({
-            members: [memberNoPermissions, memberCanOverride],
+            members: [memberNoPermissions, memberWithPermission],
             tableFields: ['actions'],
           });
 
-          expect(within(wrapper.element).queryByTestId('col-actions')).not.toBe(null);
+          expect(wrapper.findByTestId('col-actions').exists()).toBe(true);
 
           expect(
             findTableCellByMemberId('Actions', memberNoPermissions.id).classes(),
-          ).toStrictEqual(['col-actions', 'gl-display-none!', 'gl-lg-display-table-cell!']);
-          expect(findTableCellByMemberId('Actions', memberCanOverride.id).classes()).toStrictEqual([
-            'col-actions',
-          ]);
+          ).toStrictEqual(['col-actions', '!gl-hidden', 'lg:!gl-table-cell', '!gl-align-middle']);
+          expect(
+            findTableCellByMemberId('Actions', memberWithPermission.id).classes(),
+          ).toStrictEqual(['col-actions', '!gl-align-middle']);
         });
       });
 
-      describe('when none of the members have `canOverride` permissions', () => {
-        it('does not render the "Actions" field', () => {
-          createComponent({ members, tableFields: ['actions'] });
+      describe.each([['canOverride'], ['canUnban'], ['canDisableTwoFactor']])(
+        'when none of the members has `%s` permissions',
+        () => {
+          it('does not render the "Actions" field', () => {
+            createComponent({ members, tableFields: ['actions'] });
 
-          expect(within(wrapper.element).queryByTestId('col-actions')).toBe(null);
-        });
-      });
+            expect(wrapper.findByTestId('col-actions').exists()).toBe(false);
+          });
+        },
+      );
+    });
+  });
+
+  describe('User limit reached alert', () => {
+    it.each`
+      phrase             | tabQueryParamValue                      | isShown
+      ${'shows'}         | ${TAB_QUERY_PARAM_VALUES.accessRequest} | ${true}
+      ${'does not show'} | ${TAB_QUERY_PARAM_VALUES.group}         | ${false}
+    `('$phrase alert when the tab is $tab', async ({ tabQueryParamValue, isShown }) => {
+      await createComponent({}, { tabQueryParamValue });
+
+      expect(wrapper.findComponent(UserLimitReachedAlert).exists()).toBe(isShown);
     });
   });
 });

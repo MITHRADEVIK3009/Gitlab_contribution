@@ -2,9 +2,8 @@
 
 module LicenseHelper
   include ActionView::Helpers::AssetTagHelper
-  include ActionView::Helpers::UrlHelper
 
-  delegate :new_admin_license_path, to: 'Gitlab::Routing.url_helpers'
+  delegate :general_admin_application_settings_path, to: 'Gitlab::Routing.url_helpers'
 
   def seats_calculation_message(license)
     return unless license.exclude_guests_from_active_count?
@@ -13,27 +12,30 @@ module LicenseHelper
   end
 
   def current_license_title
-    License.current&.plan&.titleize || 'Core'
+    License.current&.plan&.titleize || s_('BillingPlans|Free')
   end
 
   def has_active_license?
     License.current.present?
   end
 
+  # EE:Self Managed
   def new_trial_url
     return_to_url = CGI.escape(Gitlab.config.gitlab.url)
-    uri = URI.parse(::EE::SUBSCRIPTIONS_URL)
+    uri = URI.parse(subscription_portal_url)
     uri.path = '/trials/new'
     uri.query = "return_to=#{return_to_url}&id=#{Base64.strict_encode64(current_user.email)}"
     uri.to_s
   end
 
-  def show_promotions?(selected_user = current_user)
+  def show_promotions?(selected_user = current_user, hide_on_self_managed: false)
     return false unless selected_user
 
     if Gitlab::CurrentSettings.current_application_settings
-      .should_check_namespace_plan?
+      .should_check_namespace_plan? # that checks Gitlab.com? too
       true
+    elsif hide_on_self_managed
+      false
     else
       license = License.current
       license.nil? || license.expired?
@@ -52,19 +54,21 @@ module LicenseHelper
     end
   end
 
+  # EE:Self Managed
   def cloud_license_view_data
     {
-      buy_subscription_path: ::EE::SUBSCRIPTIONS_PLANS_URL,
-      customers_portal_url: ::EE::SUBSCRIPTIONS_MANAGE_URL,
+      buy_subscription_path: Gitlab::Saas.about_pricing_url,
+      customers_portal_url: subscription_portal_manage_url,
       free_trial_path: new_trial_url,
       has_active_license: (has_active_license? ? 'true' : 'false'),
-      license_upload_path: new_admin_license_path,
       license_remove_path: admin_license_path,
       subscription_sync_path: sync_seat_link_admin_license_path,
-      congratulation_svg_path: image_path('illustrations/illustration-congratulation-purchase.svg'),
-      subscription_activation_banner_callout_name: ::EE::UserCalloutsHelper::CL_SUBSCRIPTION_ACTIVATION
+      congratulation_svg_path: image_path('illustrations/cloud-check-sm.svg'),
+      license_usage_file_path: admin_license_usage_export_path(format: :csv)
     }
   end
 
   extend self
 end
+
+LicenseHelper.prepend_mod

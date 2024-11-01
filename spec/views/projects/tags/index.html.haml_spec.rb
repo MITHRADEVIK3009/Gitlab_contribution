@@ -3,10 +3,14 @@
 require 'spec_helper'
 
 RSpec.describe 'projects/tags/index.html.haml' do
-  let(:project)  { create(:project, :repository) }
-  let(:tags)     { TagsFinder.new(project.repository, {}).execute }
-  let(:git_tag)  { project.repository.tags.last }
-  let(:release)  { create(:release, project: project, sha: git_tag.target_commit.sha) }
+  include RenderedHtml
+
+  let_it_be(:project)  { create(:project, :repository) }
+  let_it_be(:git_tag)  { project.repository.tags.last }
+  let_it_be(:release)  do
+    create(:release, project: project, sha: git_tag.target_commit.sha, tag: 'v1.1.0')
+  end
+
   let(:pipeline) { create(:ci_pipeline, :success, project: project, ref: git_tag.name, sha: release.sha) }
 
   before do
@@ -20,42 +24,47 @@ RSpec.describe 'projects/tags/index.html.haml' do
     allow(view).to receive(:current_user).and_return(project.namespace.owner)
   end
 
-  it 'renders links to the Releases page for tags associated with a release' do
-    render
-    expect(rendered).to have_link(release.name, href: project_releases_path(project, anchor: release.tag))
-  end
-
-  context 'when the most recent build for a tag has artifacts' do
-    let!(:build) { create(:ci_build, :success, :artifacts, pipeline: pipeline) }
-
-    it 'renders the Artifacts section in the download list' do
-      render
-      expect(rendered).to have_selector('li', text: 'Artifacts')
+  context 'when project has no tags' do
+    before do
+      assign(:tags, [])
     end
 
-    it 'renders artifact download links' do
+    it 'show empty state' do
       render
-      expect(rendered).to have_link(href: latest_succeeded_project_artifacts_path(project, "#{pipeline.ref}/download", job: 'test'))
+      expect(rendered).to have_css('[data-testid="tags-empty-state"]')
     end
   end
 
-  context 'when the most recent build for a tag has expired artifacts' do
-    let!(:build) { create(:ci_build, :success, :expired, :artifacts, pipeline: pipeline) }
-
-    it 'does not render the Artifacts section in the download list' do
-      render
-      expect(rendered).not_to have_selector('li', text: 'Artifacts')
+  context 'when tag is associated with a release' do
+    context 'when name does not contain a backslash' do
+      it 'renders a link to the release page' do
+        render
+        expect(rendered).to have_link(release.name, href: project_release_path(project, release))
+      end
     end
 
-    it 'does not render artifact download links' do
-      render
-      expect(rendered).not_to have_link(href: latest_succeeded_project_artifacts_path(project, "#{pipeline.ref}/download", job: 'test'))
+    context 'when name contains backslash' do
+      let_it_be(:release) { create(:release, project: project, tag: 'test/v1') }
+
+      before_all do
+        project.repository.add_tag(project.owner, 'test/v1', project.default_branch_or_main)
+        project.repository.expire_tags_cache
+
+        project.releases.reload
+
+        assign(:tags, Kaminari.paginate_array(tags).page(0))
+      end
+
+      it 'renders a link to the release page with backslash escaped' do
+        render
+        expect(rendered).to have_link(release.name, href: project_release_path(project, release))
+      end
     end
   end
 
   context 'build stats' do
     let(:tag) { 'v1.0.0' }
-    let(:page) { Capybara::Node::Simple.new(rendered) }
+    let(:page) { rendered_html }
 
     it 'shows build status or placeholder when pipelines present' do
       create(:ci_pipeline,
@@ -67,14 +76,13 @@ RSpec.describe 'projects/tags/index.html.haml' do
 
       render
 
-      expect(page.find('.tags .content-list li', text: tag)).to have_css 'a.ci-status-icon-success'
-      expect(page.all('.tags .content-list li')).to all(have_css('svg.s24'))
+      expect(page.find('.content-list li', text: tag)).to have_css '[data-testid="status_success_borderless-icon"]'
     end
 
     it 'shows no build status or placeholder when no pipelines present' do
       render
 
-      expect(page.all('.tags .content-list li')).not_to have_css 'svg.s24'
+      expect(page.find('.content-list li', text: tag)).not_to have_css '[data-testid="status_success_borderless-icon"]'
     end
 
     it 'shows no build status or placeholder when pipelines are private' do
@@ -83,7 +91,24 @@ RSpec.describe 'projects/tags/index.html.haml' do
 
       render
 
-      expect(page.all('.tags .content-list li')).not_to have_css 'svg.s24'
+      expect(page.find('.content-list li', text: tag)).not_to have_css '[data-testid="status_success_borderless-icon"]'
     end
+  end
+
+  context 'when Gitaly is unavailable' do
+    it 'renders an error' do
+      assign(:tags_loading_error, GRPC::Unavailable.new)
+
+      content = render
+
+      expect(content).to include("Unable to load tags")
+      expect(content).to include(
+        "The git server, Gitaly, is not available at this time. Please contact your administrator."
+      )
+    end
+  end
+
+  def tags
+    project.repository.tags
   end
 end

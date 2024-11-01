@@ -2,9 +2,18 @@
 
 module Ci
   class PipelinesFinder
+    include UpdatedAtFilter
+
     attr_reader :project, :pipelines, :params, :current_user
 
     ALLOWED_INDEXED_COLUMNS = %w[id status ref updated_at user_id].freeze
+    ALLOWED_SCOPES = {
+      RUNNING: 'running',
+      PENDING: 'pending',
+      FINISHED: 'finished',
+      BRANCHES: 'branches',
+      TAGS: 'tags'
+    }.freeze
 
     def initialize(project, current_user, params = {})
       @project = project
@@ -14,29 +23,36 @@ module Ci
     end
 
     def execute
-      unless Ability.allowed?(current_user, :read_pipeline, project)
-        return Ci::Pipeline.none
-      end
+      return Ci::Pipeline.none unless Ability.allowed?(current_user, :read_pipeline, project)
 
-      items = pipelines
-      items = items.no_child unless params[:iids].present?
+      items = prefiltered_pipelines
+      items = by_ids(items)
       items = by_iids(items)
       items = by_scope(items)
       items = by_status(items)
       items = by_ref(items)
       items = by_sha(items)
-      items = by_name(items)
       items = by_username(items)
       items = by_yaml_errors(items)
       items = by_updated_at(items)
+      items = by_source(items)
+      items = by_name(items)
+
       sort_items(items)
     end
 
     private
 
     # rubocop: disable CodeReuse/ActiveRecord
-    def ids_for_ref(refs)
-      pipelines.where(ref: refs).group(:ref).select('max(id)')
+    def ids_for_ref(items, refs)
+      unfiltered_items =
+        if Feature.enabled?(:exclude_child_pipelines_from_tag_branch_query, project)
+          items
+        else
+          pipelines
+        end
+
+      unfiltered_items.where(ref: refs).group(:ref).select('max(id)')
     end
     # rubocop: enable CodeReuse/ActiveRecord
 
@@ -54,6 +70,21 @@ module Ci
       project.repository.tag_names
     end
 
+    def prefiltered_pipelines
+      return pipelines if params[:iids].present?
+      return pipelines if params[:source] == 'parent_pipeline'
+
+      pipelines.no_child
+    end
+
+    def by_ids(items)
+      if params[:ids].present?
+        items.id_in(params[:ids])
+      else
+        items
+      end
+    end
+
     def by_iids(items)
       if params[:iids].present?
         items.for_iid(params[:iids])
@@ -64,16 +95,16 @@ module Ci
 
     def by_scope(items)
       case params[:scope]
-      when 'running'
+      when ALLOWED_SCOPES[:RUNNING]
         items.running
-      when 'pending'
+      when ALLOWED_SCOPES[:PENDING]
         items.pending
-      when 'finished'
+      when ALLOWED_SCOPES[:FINISHED]
         items.finished
-      when 'branches'
-        from_ids(ids_for_ref(branches))
-      when 'tags'
-        from_ids(ids_for_ref(tags))
+      when ALLOWED_SCOPES[:BRANCHES]
+        from_ids(ids_for_ref(items, branches))
+      when ALLOWED_SCOPES[:TAGS]
+        from_ids(ids_for_ref(items, tags))
       else
         items
       end
@@ -86,6 +117,12 @@ module Ci
       items.where(status: params[:status])
     end
     # rubocop: enable CodeReuse/ActiveRecord
+
+    def by_source(items)
+      return items unless ::Ci::Pipeline.sources.key?(params[:source])
+
+      items.with_pipeline_source(params[:source])
+    end
 
     # rubocop: disable CodeReuse/ActiveRecord
     def by_ref(items)
@@ -101,16 +138,6 @@ module Ci
     def by_sha(items)
       if params[:sha].present?
         items.where(sha: params[:sha])
-      else
-        items
-      end
-    end
-    # rubocop: enable CodeReuse/ActiveRecord
-
-    # rubocop: disable CodeReuse/ActiveRecord
-    def by_name(items)
-      if params[:name].present?
-        items.joins(:user).where(users: { name: params[:name] })
       else
         items
       end
@@ -141,11 +168,10 @@ module Ci
     end
     # rubocop: enable CodeReuse/ActiveRecord
 
-    def by_updated_at(items)
-      items = items.updated_before(params[:updated_before]) if params[:updated_before].present?
-      items = items.updated_after(params[:updated_after]) if params[:updated_after].present?
+    def by_name(items)
+      return items unless params[:name].present?
 
-      items
+      items.for_name(params[:name])
     end
 
     # rubocop: disable CodeReuse/ActiveRecord
@@ -156,7 +182,7 @@ module Ci
                    :id
                  end
 
-      sort = if params[:sort] =~ /\A(ASC|DESC)\z/i
+      sort = if /\A(ASC|DESC)\z/i.match?(params[:sort])
                params[:sort]
              else
                :desc

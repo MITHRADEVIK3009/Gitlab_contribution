@@ -2,10 +2,13 @@
 
 class Upload < ApplicationRecord
   include Checksummable
+  include EachBatch
+
   # Upper limit for foreground checksum processing
   CHECKSUM_THRESHOLD = 100.megabytes
 
   belongs_to :model, polymorphic: true # rubocop:disable Cop/PolymorphicAssociations
+  belongs_to :uploaded_by_user, class_name: 'User', optional: true
 
   validates :size, presence: true
   validates :path, presence: true
@@ -14,13 +17,18 @@ class Upload < ApplicationRecord
 
   scope :with_files_stored_locally, -> { where(store: ObjectStorage::Store::LOCAL) }
   scope :with_files_stored_remotely, -> { where(store: ObjectStorage::Store::REMOTE) }
+  scope :for_model_type_and_id, ->(type, id) { where(model_type: type, model_id: id) }
+  scope :for_uploader, ->(uploader_class) { where(uploader: uploader_class.to_s) }
+  scope :order_by_created_at_desc, -> { reorder(created_at: :desc) }
+  scope :preload_uploaded_by_user, -> { preload(:uploaded_by_user) }
 
-  before_save  :calculate_checksum!, if: :foreground_checksummable?
-  after_commit :schedule_checksum,   if: :needs_checksum?
-
+  before_save :calculate_checksum!, if: :foreground_checksummable?
   # as the FileUploader is not mounted, the default CarrierWave ActiveRecord
   # hooks are not executed and the file will not be deleted
   after_destroy :delete_file!, if: -> { uploader_class <= FileUploader }
+  after_commit :schedule_checksum, if: :needs_checksum?
+
+  after_commit :update_project_statistics, on: [:create, :destroy], if: :project?
 
   class << self
     def inner_join_local_uploads_projects
@@ -49,9 +57,9 @@ class Upload < ApplicationRecord
 
     ##
     # FastDestroyAll concerns
-    def finalize_fast_destroy(keys)
-      keys.each do |store_class, paths|
-        store_class.new.delete_keys_async(paths)
+    def finalize_fast_destroy(items_to_remove)
+      items_to_remove.each do |store_class, keys|
+        store_class.new.delete_keys_async(keys)
       end
     end
   end
@@ -63,11 +71,15 @@ class Upload < ApplicationRecord
     uploader_class.absolute_path(self)
   end
 
+  def relative_path
+    uploader_class.relative_path(self)
+  end
+
   def calculate_checksum!
     self.checksum = nil
     return unless needs_checksum?
 
-    self.checksum = self.class.hexdigest(absolute_path)
+    self.checksum = self.class.sha256_hexdigest(absolute_path)
   end
 
   # Initialize the associated Uploader class with current model
@@ -87,7 +99,7 @@ class Upload < ApplicationRecord
   # @return [GitlabUploader] one of the subclasses, defined at the model's uploader attribute
   def retrieve_uploader(mounted_as = nil)
     build_uploader(mounted_as).tap do |uploader|
-      uploader.retrieve_from_store!(identifier)
+      uploader.retrieve_from_store!(filename)
     end
   end
 
@@ -113,8 +125,9 @@ class Upload < ApplicationRecord
 
   def uploader_context
     {
-      identifier: identifier,
-      secret: secret
+      identifier: filename,
+      secret: secret,
+      uploaded_by_user_id: uploaded_by_user_id
     }.compact
   end
 
@@ -130,6 +143,10 @@ class Upload < ApplicationRecord
   # @return [Boolean] whether generating a checksum is needed
   def needs_checksum?
     checksum.nil? && local? && exist?
+  end
+
+  def filename
+    File.basename(path)
   end
 
   private
@@ -154,12 +171,16 @@ class Upload < ApplicationRecord
     Object.const_get(uploader, false)
   end
 
-  def identifier
-    File.basename(path)
-  end
-
   def mount_point
     super&.to_sym
+  end
+
+  def project?
+    model_type == "Project"
+  end
+
+  def update_project_statistics
+    ProjectCacheWorker.perform_async(model_id, [], ['uploads_size'])
   end
 end
 

@@ -16,7 +16,24 @@ module Vulnerabilities
     def execute
       raise Gitlab::Access::AccessDeniedError unless authorized?
 
-      @vulnerability.transaction do
+      update_vulnerability_with(state: :dismissed, dismissed_by: @user, dismissed_at: Time.current) do
+        begin
+          Vulnerabilities::StateTransition.create!(
+            vulnerability: @vulnerability,
+            from_state: @vulnerability.state,
+            to_state: :dismissed,
+            comment: @comment,
+            dismissal_reason: @dismissal_reason,
+            author: @user
+          )
+
+          Vulnerabilities::Read.by_vulnerabilities(@vulnerability).update_all(dismissal_reason: @dismissal_reason)
+        rescue ActiveRecord::RecordInvalid => invalid
+          errors = invalid.record.errors
+          messages = errors.full_messages.join
+          raise Gitlab::Graphql::Errors::ArgumentError, messages if errors[:to_state].present?
+        end
+
         if dismiss_findings
           result = dismiss_vulnerability_findings
 
@@ -25,8 +42,6 @@ module Vulnerabilities
             raise ActiveRecord::Rollback
           end
         end
-
-        update_with_note(@vulnerability, state: Vulnerability.states[:dismissed], dismissed_by: @user, dismissed_at: Time.current)
       end
 
       @vulnerability
@@ -47,9 +62,10 @@ module Vulnerabilities
         project_fingerprint: finding.project_fingerprint,
         comment: @comment,
         dismissal_reason: @dismissal_reason,
-        pipeline: @project.latest_pipeline_with_security_reports(only_successful: true),
+        pipeline: @project.latest_ingested_security_pipeline,
         finding_uuid: finding.uuid_v5,
-        dismiss_vulnerability: false
+        dismiss_vulnerability: false,
+        migrated_to_state_transition: true
       }
     end
 

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Banzai::Filter::VideoLinkFilter do
+RSpec.describe Banzai::Filter::VideoLinkFilter, feature_category: :markdown do
   def filter(doc, contexts = {})
     contexts.reverse_merge!({
       project: project
@@ -11,33 +11,34 @@ RSpec.describe Banzai::Filter::VideoLinkFilter do
     described_class.call(doc, contexts)
   end
 
-  def link_to_image(path)
+  def link_to_image(path, height = nil, width = nil)
     return '<img/>' if path.nil?
 
-    %(<img src="#{path}"/>)
+    attrs = %(src="#{path}")
+    attrs += %( width="#{width}") if width
+    attrs += %( height="#{height}") if height
+
+    %(<img #{attrs}/>)
   end
 
   let(:project) { create(:project, :repository) }
 
   shared_examples 'a video element' do
-    let(:image) { link_to_image(src) }
+    let(:image) { link_to_image(src, height, width) }
 
     it 'replaces the image tag with a video tag' do
       container = filter(image).children.first
 
-      expect(container.name).to eq 'div'
-      expect(container['class']).to eq 'video-container'
+      expect(container.name).to eq 'span'
+      expect(container['class']).to eq 'media-container video-container'
 
-      video, paragraph = container.children
+      video, link = container.children
 
       expect(video.name).to eq 'video'
       expect(video['src']).to eq src
-      expect(video['width']).to eq "400"
+      expect(video['height']).to eq height if height
+      expect(video['width']).to eq width if width
       expect(video['preload']).to eq 'metadata'
-
-      expect(paragraph.name).to eq 'p'
-
-      link = paragraph.children.first
 
       expect(link.name).to eq 'a'
       expect(link['href']).to eq src
@@ -55,6 +56,9 @@ RSpec.describe Banzai::Filter::VideoLinkFilter do
   end
 
   context 'when the element src has a video extension' do
+    let(:height) { nil }
+    let(:width) { nil }
+
     Gitlab::FileTypeDetection::SAFE_VIDEO_EXT.each do |ext|
       it_behaves_like 'a video element' do
         let(:src) { "/path/video.#{ext}" }
@@ -63,6 +67,25 @@ RSpec.describe Banzai::Filter::VideoLinkFilter do
       it_behaves_like 'a video element' do
         let(:src) { "/path/video.#{ext.upcase}" }
       end
+    end
+  end
+
+  context 'when the element has height or width specified' do
+    let(:src) { '/path/video.mp4' }
+
+    it_behaves_like 'a video element' do
+      let(:height) { '100%' }
+      let(:width) { '50px' }
+    end
+
+    it_behaves_like 'a video element' do
+      let(:height) { nil }
+      let(:width) { '50px' }
+    end
+
+    it_behaves_like 'a video element' do
+      let(:height) { '50px' }
+      let(:width) { nil }
     end
   end
 
@@ -89,6 +112,8 @@ RSpec.describe Banzai::Filter::VideoLinkFilter do
 
     context 'and src is a video' do
       let(:src) { '/path/video.mp4' }
+      let(:height) { nil }
+      let(:width) { nil }
 
       it_behaves_like 'a video element'
     end
@@ -107,16 +132,16 @@ RSpec.describe Banzai::Filter::VideoLinkFilter do
       image = %(<img src="#{proxy_src}" data-canonical-src="#{canonical_src}"/>)
       container = filter(image).children.first
 
-      expect(container['class']).to eq 'video-container'
+      expect(container['class']).to eq 'media-container video-container'
 
-      video, paragraph = container.children
+      video, link = container.children
 
       expect(video['src']).to eq proxy_src
       expect(video['data-canonical-src']).to eq canonical_src
 
-      link = paragraph.children.first
-
       expect(link['href']).to eq proxy_src
     end
   end
+
+  it_behaves_like 'pipeline timing check'
 end

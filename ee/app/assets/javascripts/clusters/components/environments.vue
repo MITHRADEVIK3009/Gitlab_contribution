@@ -1,11 +1,21 @@
+<!-- eslint-disable vue/multi-word-component-names -->
 <script>
-import { GlTable, GlEmptyState, GlLoadingIcon, GlIcon, GlLink, GlSprintf } from '@gitlab/ui';
+import {
+  GlBadge,
+  GlTable,
+  GlEmptyState,
+  GlLoadingIcon,
+  GlIcon,
+  GlLink,
+  GlSprintf,
+} from '@gitlab/ui';
 import { __ } from '~/locale';
-import deploymentInstance from '~/vue_shared/components/deployment_instance.vue';
+import DeploymentInstance from '~/vue_shared/components/deployment_instance.vue';
 import TimeAgo from '~/vue_shared/components/time_ago_tooltip.vue';
 
 export default {
   components: {
+    GlBadge,
     GlEmptyState,
     GlTable,
     GlIcon,
@@ -13,7 +23,7 @@ export default {
     GlLink,
     GlLoadingIcon,
     GlSprintf,
-    deploymentInstance,
+    DeploymentInstance,
   },
   props: {
     isFetching: {
@@ -120,7 +130,7 @@ export default {
 
       <!-- column: Pods in use -->
       <template #head(rolloutStatus)="data">
-        {{ data.label }} <span class="badge badge-pill pods-badge bold">{{ podsInUseCount }}</span>
+        {{ data.label }} <gl-badge>{{ podsInUseCount }}</gl-badge>
       </template>
 
       <template #cell(rolloutStatus)="row">
@@ -128,13 +138,13 @@ export default {
         <gl-loading-icon
           v-if="isLoadingRollout(row.item.rolloutStatus)"
           size="sm"
-          class="d-inline-flex mt-1"
+          class="mt-1 gl-inline-flex"
         />
 
         <!-- Rollout Instances -->
         <div
           v-else-if="hasInstances(row.item.rolloutStatus)"
-          class="d-flex flex-wrap flex-row justify-content-end justify-content-md-start"
+          class="flex-row justify-content-end justify-content-md-start gl-flex gl-flex-wrap"
         >
           <template v-for="(instance, i) in row.item.rolloutStatus.instances">
             <deployment-instance
@@ -143,17 +153,13 @@ export default {
               :tooltip-text="instance.tooltip"
               :pod-name="instance.pod_name"
               :stable="instance.stable"
-              :logs-path="row.item.logsPath"
             />
           </template>
         </div>
 
         <!-- Empty state -->
-        <div v-else class="deployments-empty d-flex">
-          <gl-icon
-            name="warning"
-            class="cluster-deployments-warning mr-2 align-self-center flex-shrink-0"
-          />
+        <div v-else class="deployments-empty gl-flex">
+          <gl-icon name="warning" class="mr-2 align-self-center flex-shrink-0 gl-text-orange-500" />
           <span>
             <gl-sprintf
               :message="

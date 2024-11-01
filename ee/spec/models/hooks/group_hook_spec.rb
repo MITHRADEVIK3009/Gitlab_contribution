@@ -2,31 +2,33 @@
 
 require 'spec_helper'
 
-RSpec.describe GroupHook do
+RSpec.describe GroupHook, feature_category: :webhooks do
+  include_examples 'a hook that gets automatically disabled on failure' do
+    let_it_be(:group) { create(:group) }
+
+    let(:hook) { build(:group_hook, group: group) }
+    let(:hook_factory) { :group_hook }
+    let(:default_factory_arguments) { { group: group } }
+
+    def find_hooks
+      group.hooks
+    end
+  end
+
   describe 'associations' do
     it { is_expected.to belong_to :group }
   end
 
   it_behaves_like 'includes Limitable concern' do
-    subject { build(:group_hook, group: create(:group)) }
+    subject { build(:group_hook) }
   end
 
-  describe '#rate_limit' do
-    let_it_be(:default_limits) { create(:plan_limits, :default_plan, web_hook_calls: 100) }
-    let_it_be(:ultimate_limits) { create(:plan_limits, plan: create(:ultimate_plan), web_hook_calls: 500) }
+  describe '#parent' do
+    it 'returns the associated group' do
+      group = build(:group)
+      hook = build(:group_hook, group: group)
 
-    let_it_be(:group) { create(:group) }
-    let_it_be(:group_ultimate) { create(:group_with_plan, plan: :ultimate_plan) }
-
-    let_it_be(:hook) { create(:group_hook, group: group) }
-    let_it_be(:hook_ultimate) { create(:group_hook, group: group_ultimate) }
-
-    it 'returns the default limit for a group without a plan' do
-      expect(hook.rate_limit).to be(100)
-    end
-
-    it 'returns the configured limit for a group with the Ultimate plan' do
-      expect(hook_ultimate.rate_limit).to be(500)
+      expect(hook.parent).to eq(group)
     end
   end
 

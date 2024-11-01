@@ -5,8 +5,8 @@ require 'spec_helper'
 RSpec.describe Gitlab::Config::Entry::Factory do
   describe '#create!' do
     before do
-      stub_const('Script', Class.new(Gitlab::Config::Entry::Node))
-      Script.class_eval do
+      stub_const('Commands', Class.new(Gitlab::Config::Entry::Node))
+      Commands.class_eval do
         include Gitlab::Config::Entry::Validatable
 
         validations do
@@ -15,22 +15,22 @@ RSpec.describe Gitlab::Config::Entry::Factory do
       end
     end
 
-    let(:entry) { Script }
+    let(:entry) { Commands }
     let(:factory) { described_class.new(entry) }
 
     context 'when setting a concrete value' do
       it 'creates entry with valid value' do
         entry = factory
-          .value(%w(ls pwd))
+          .value(%w[ls pwd])
           .create!
 
-        expect(entry.value).to eq %w(ls pwd)
+        expect(entry.value).to eq %w[ls pwd]
       end
 
       context 'when setting description' do
         before do
           factory
-            .value(%w(ls pwd))
+            .value(%w[ls pwd])
             .with(description: 'test description')
         end
 
@@ -41,7 +41,7 @@ RSpec.describe Gitlab::Config::Entry::Factory do
         it 'creates entry with description' do
           entry = factory.create!
 
-          expect(entry.value).to eq %w(ls pwd)
+          expect(entry.value).to eq %w[ls pwd]
           expect(entry.description).to eq 'test description'
         end
       end
@@ -49,7 +49,7 @@ RSpec.describe Gitlab::Config::Entry::Factory do
       context 'when setting inherit' do
         before do
           factory
-            .value(%w(ls pwd))
+            .value(%w[ls pwd])
             .with(inherit: true)
         end
 
@@ -61,7 +61,7 @@ RSpec.describe Gitlab::Config::Entry::Factory do
       context 'when setting key' do
         it 'creates entry with custom key' do
           entry = factory
-            .value(%w(ls pwd))
+            .value(%w[ls pwd])
             .with(key: 'test key')
             .create!
 
@@ -113,6 +113,17 @@ RSpec.describe Gitlab::Config::Entry::Factory do
 
         expect(entry).to have_received(:new)
           .with('some value', { some: 'hash' })
+      end
+    end
+
+    context 'when setting deprecation information' do
+      it 'passes deprecation as a parameter' do
+        entry = factory
+           .value('some value')
+           .with(deprecation: { deprecated: '10.0', warning: '10.1', removed: '11.0', documentation: 'docs' })
+           .create!
+
+        expect(entry.deprecation).to eq({ deprecated: '10.0', warning: '10.1', removed: '11.0', documentation: 'docs' })
       end
     end
   end

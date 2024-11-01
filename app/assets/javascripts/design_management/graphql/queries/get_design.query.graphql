@@ -10,6 +10,7 @@ query getDesign(
   project(fullPath: $fullPath) {
     id
     issue(iid: $iid) {
+      id
       designCollection {
         designs(atVersion: $atVersion, filenames: $filenames) {
           nodes {
@@ -23,6 +24,10 @@ query getDesign(
                 nodes {
                   ...Author
                 }
+              }
+              userPermissions {
+                createDesign
+                updateDesign
               }
             }
           }

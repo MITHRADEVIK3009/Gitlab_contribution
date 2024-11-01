@@ -8,8 +8,6 @@ module Banzai
       self.reference_type = :merge_request
 
       def nodes_visible_to_user(user, nodes)
-        return super if Feature.disabled?(:optimize_merge_request_parser, user, default_enabled: :yaml)
-
         merge_request_nodes = nodes.select { |node| node.has_attribute?(self.class.data_attribute) }
         records = projects_for_nodes(merge_request_nodes)
 
@@ -21,17 +19,21 @@ module Banzai
       end
 
       def records_for_nodes(nodes)
+        node_includes = [
+          :author,
+          :assignees,
+          {
+            # These associations are primarily used for checking permissions.
+            # Eager loading these ensures we don't end up running dozens of
+            # queries in this process.
+            target_project: [{ namespace: :route }, :project_feature, :route]
+          }
+        ]
+        node_includes << :milestone if context.options[:extended_preload]
+
         @merge_requests_for_nodes ||= grouped_objects_for_nodes(
           nodes,
-          MergeRequest.includes(
-            :author,
-            :assignees,
-            {
-              # These associations are primarily used for checking permissions.
-              # Eager loading these ensures we don't end up running dozens of
-              # queries in this process.
-              target_project: [{ namespace: :route }, :project_feature, :route]
-            }),
+          MergeRequest.includes(node_includes),
           self.class.data_attribute
         )
       end

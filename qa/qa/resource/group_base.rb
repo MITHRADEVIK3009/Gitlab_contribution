@@ -7,18 +7,52 @@ module QA
     class GroupBase < Base
       include Members
 
-      attr_accessor :path
+      MAX_NAME_LENGTH = 255
+
+      attr_accessor :avatar
 
       attributes :id,
-                 :runners_token,
-                 :name,
-                 :full_path
+        :runners_token,
+        :name,
+        :path,
+        :full_path,
+        # Add visibility to enable create private group
+        :visibility
+
+      # Get group projects
+      #
+      # @return [Array<QA::Resource::Project>]
+      def projects(auto_paginate: false)
+        response = if auto_paginate
+                     auto_paginated_response(request_url("#{api_get_path}/projects", per_page: '100'))
+                   else
+                     parse_body(api_get_from("#{api_get_path}/projects"))
+                   end
+
+        response.map do |project|
+          Project.init do |resource|
+            resource.add_name_uuid = false
+            resource.api_client = api_client
+            resource.group = self
+            resource.id = project[:id]
+            resource.name = project[:name]
+            resource.description = project[:description]
+            resource.path_with_namespace = project[:path_with_namespace]
+          end
+        end
+      end
 
       # Get group labels
       #
       # @return [Array<QA::Resource::GroupLabel>]
-      def labels
-        parse_body(api_get_from("#{api_get_path}/labels")).map do |label|
+      def labels(auto_paginate: false)
+        response = if auto_paginate
+                     auto_paginated_response(request_url("#{api_get_path}/labels", per_page: '100'))
+                   else
+                     parse_body(api_get_from("#{api_get_path}/labels"))
+                   end
+
+        response.map do |label|
           GroupLabel.init do |resource|
             resource.api_client = api_client
             resource.group = self
@@ -28,6 +62,58 @@ module QA
             resource.color = label[:color]
           end
         end
+      end
+
+      # Get group milestones
+      #
+      # @return [Array<QA::Resource::GroupMilestone>]
+      def milestones(auto_paginate: false)
+        response = if auto_paginate
+                     auto_paginated_response(request_url("#{api_get_path}/milestones", per_page: '100'))
+                   else
+                     parse_body(api_get_from("#{api_get_path}/milestones"))
+                   end
+
+        response.map do |milestone|
+          GroupMilestone.init do |resource|
+            resource.api_client = api_client
+            resource.group = self
+            resource.id = milestone[:id]
+            resource.iid = milestone[:iid]
+            resource.title = milestone[:title]
+            resource.description = milestone[:description]
+          end
+        end
+      end
+
+      # Get group badges
+      #
+      # @return [Array<QA::Resource::GroupBadge>]
+      def badges(auto_paginate: false)
+        response = if auto_paginate
+                     auto_paginated_response(request_url("#{api_get_path}/badges", per_page: '100'))
+                   else
+                     parse_body(api_get_from("#{api_get_path}/badges"))
+                   end
+
+        response.map do |badge|
+          GroupBadge.init do |resource|
+            resource.api_client = api_client
+            resource.group = self
+            resource.id = badge[:id]
+            resource.name = badge[:name]
+            resource.link_url = badge[:link_url]
+            resource.image_url = badge[:image_url]
+          end
+        end
+      end
+
+      # Get group runners
+      #
+      # @param [Hash] **kwargs optional query arguments, see: https://docs.gitlab.com/ee/api/runners.html#list-groups-runners
+      # @return [Array]
+      def runners(**kwargs)
+        auto_paginated_response(request_url(api_runners_path, **kwargs))
       end
 
       # API get path
@@ -58,19 +144,21 @@ module QA
         "/groups/#{id}"
       end
 
+      # API path to GET runners
+      # See https://docs.gitlab.com/ee/api/runners.html#list-groups-runners
+      #
+      # @return [String]
+      def api_runners_path
+        "#{api_get_path}/runners"
+      end
+
       # Object comparison
+      # Override to make sure we are comparing descendands of GroupBase
       #
       # @param [QA::Resource::GroupBase] other
       # @return [Boolean]
       def ==(other)
-        other.is_a?(GroupBase) && comparable_group == other.comparable_group
-      end
-
-      # Override inspect for a better rspec failure diff output
-      #
-      # @return [String]
-      def inspect
-        JSON.pretty_generate(comparable_group)
+        other.is_a?(GroupBase) && comparable == other.comparable
       end
 
       protected
@@ -78,7 +166,7 @@ module QA
       # Return subset of fields for comparing groups
       #
       # @return [Hash]
-      def comparable_group
+      def comparable
         reload! if api_response.nil?
 
         api_resource.slice(
@@ -93,7 +181,7 @@ module QA
           :require_two_factor_authentication,
           :share_with_group_lock,
           :subgroup_creation_level,
-          :two_factor_grace_perion
+          :two_factor_grace_period
           # TODO: Add back visibility comparison once https://gitlab.com/gitlab-org/gitlab/-/issues/331252 is fixed
           # :visibility
         )
@@ -101,3 +189,5 @@ module QA
     end
   end
 end
+
+QA::Resource::GroupBase.prepend_mod_with('Resource::GroupBase', namespace: QA)

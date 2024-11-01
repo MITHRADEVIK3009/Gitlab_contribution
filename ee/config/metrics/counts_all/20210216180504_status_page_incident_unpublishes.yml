@@ -1,16 +1,20 @@
 ---
-data_category: Optional
+data_category: optional
 key_path: counts.status_page_incident_unpublishes
 description: Cumulative count of usages of unpublish operation
-product_section: ops
-product_stage: monitor
-product_group: group::monitor
-product_category: incident_management
+product_group: platform_insights
 value_type: number
-status: data_available
+status: active
 time_frame: all
-data_source: database
+data_source: internal_events
+events:
+  - name: status_page_incident_unpublished
 distribution:
-- ee
+  - ee
 tier:
-- ultimate
+  - ultimate
+tiers:
+  - ultimate
+performance_indicator_type: []
+milestone: '<13.9'
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/54332

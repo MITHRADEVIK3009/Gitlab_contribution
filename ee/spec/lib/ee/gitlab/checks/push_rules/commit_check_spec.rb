@@ -2,14 +2,49 @@
 
 require 'spec_helper'
 
-RSpec.describe EE::Gitlab::Checks::PushRules::CommitCheck do
+RSpec.describe EE::Gitlab::Checks::PushRules::CommitCheck, feature_category: :source_code_management do
   include_context 'push rules checks context'
+
+  shared_examples 'check is skipped for commits signed by GitLab' do
+    context 'when a commit has a signature' do
+      before do
+        allow_any_instance_of(Commit).to receive(:has_signature?).and_return(true)
+      end
+
+      it 'raises an error' do
+        expect { subject.validate! }.to raise_error(Gitlab::GitAccess::ForbiddenError, error_message)
+      end
+
+      context 'when a commit is signed by GitLab' do
+        before do
+          allow(subject).to receive(:commit_signatures).and_return(
+            new_commits.to_h { |commit| [commit.id, { signer: :SIGNER_SYSTEM }] }
+          )
+        end
+
+        it 'does not raise an error' do
+          expect { subject.validate! }.not_to raise_error
+        end
+
+        context 'when skip_committer_email_check is disabled' do
+          before do
+            stub_feature_flags(skip_committer_email_check: false)
+          end
+
+          it 'raises an error' do
+            expect { subject.validate! }.to raise_error(Gitlab::GitAccess::ForbiddenError, error_message)
+          end
+        end
+      end
+    end
+  end
 
   describe '#validate!' do
     context 'commit message rules' do
       let!(:push_rule) { create(:push_rule, :commit_message) }
 
       it_behaves_like 'check ignored when push rule unlicensed'
+      it_behaves_like 'use predefined push rules'
 
       it 'returns an error if the rule fails due to missing required characters' do
         expect { subject.validate! }.to raise_error(Gitlab::GitAccess::ForbiddenError, "Commit message does not follow the pattern '#{push_rule.commit_message_regex}'")
@@ -33,6 +68,32 @@ RSpec.describe EE::Gitlab::Checks::PushRules::CommitCheck do
         push_rule.commit_message_negative_regex = '+'
 
         expect { subject.validate! }.to raise_error(Gitlab::GitAccess::ForbiddenError, /\ARegular expression '\+' is invalid/)
+      end
+    end
+
+    context 'DCO check rules' do
+      let(:push_rule) { create(:push_rule, reject_non_dco_commits: true) }
+
+      before do
+        stub_licensed_features(reject_non_dco_commits: true)
+      end
+
+      it_behaves_like 'check ignored when push rule unlicensed'
+
+      context 'when enabled in Project and commit is not DCO signed' do
+        it 'returns an error' do
+          expect { subject.validate! }.to raise_error(Gitlab::GitAccess::ForbiddenError, "Commit message must contain a DCO signoff")
+        end
+      end
+
+      context 'when enabled in Project and the commit is DCO signed' do
+        it 'does not return an error' do
+          commit_message = "DCO Signed Commit\n\nSigned-off-by: Test user <test-user@example.com>"
+
+          allow_any_instance_of(Commit).to receive(:safe_message).and_return(commit_message)
+
+          expect { subject.validate! }.not_to raise_error
+        end
       end
     end
 
@@ -63,6 +124,28 @@ RSpec.describe EE::Gitlab::Checks::PushRules::CommitCheck do
 
         expect { subject.validate! }.to raise_error(Gitlab::GitAccess::ForbiddenError, /\ARegular expression '\+' is invalid/)
       end
+
+      context 'when a commit is created from web' do
+        let(:protocol) { 'web' }
+
+        it 'returns an error if the rule fails for the author' do
+          allow_any_instance_of(Commit).to receive(:author_email).and_return('joan@invalid.com')
+
+          expect { subject.validate! }.to raise_error(Gitlab::GitAccess::ForbiddenError, "Author's email 'joan@invalid.com' does not follow the pattern '.*@valid.com'")
+        end
+
+        context 'when the rule fails for committer' do
+          before do
+            allow_any_instance_of(Commit).to receive(:committer_email).and_return('ana@invalid.com')
+          end
+
+          it_behaves_like 'check is skipped for commits signed by GitLab' do
+            let(:error_message) do
+              "Committer's email 'ana@invalid.com' does not follow the pattern '.*@valid.com'"
+            end
+          end
+        end
+      end
     end
 
     context 'existing member rules' do
@@ -75,6 +158,15 @@ RSpec.describe EE::Gitlab::Checks::PushRules::CommitCheck do
           allow_any_instance_of(Commit).to receive(:author_email).and_return(user_email)
 
           expect { subject.validate! }.to raise_error(Gitlab::GitAccess::ForbiddenError, "Author '#{user_email}' is not a member of team")
+        end
+
+        it 'returns an error if private commit email is not associated with a committer' do
+          user_email = "#{non_existing_record_id}-foo@#{::Gitlab::CurrentSettings.current_application_settings.commit_email_hostname}"
+
+          allow_any_instance_of(Commit).to receive(:author_email).and_return(user.private_commit_email)
+          allow_any_instance_of(Commit).to receive(:committer_email).and_return(user_email)
+
+          expect { subject.validate! }.to raise_error(Gitlab::GitAccess::ForbiddenError, "Committer '#{user_email}' is not a member of team")
         end
 
         it 'returns true when private commit email was associated to a user' do
@@ -94,6 +186,16 @@ RSpec.describe EE::Gitlab::Checks::PushRules::CommitCheck do
 
         it 'returns an error if the commit author is not a GitLab member' do
           expect { subject.validate! }.to raise_error(Gitlab::GitAccess::ForbiddenError, "Author 'some@mail.com' is not a member of team")
+        end
+
+        context 'when a commit is created from web' do
+          let(:protocol) { 'web' }
+
+          it_behaves_like 'check is skipped for commits signed by GitLab' do
+            let(:error_message) do
+              "Author 'some@mail.com' is not a member of team"
+            end
+          end
         end
       end
     end
@@ -137,7 +239,7 @@ RSpec.describe EE::Gitlab::Checks::PushRules::CommitCheck do
           context 'but the change is made in the web application' do
             let(:protocol) { 'web' }
 
-            it 'does not return an error' do
+            it 'does not raise an error' do
               expect { subject.validate! }.not_to raise_error
             end
           end
@@ -191,41 +293,113 @@ RSpec.describe EE::Gitlab::Checks::PushRules::CommitCheck do
 
             expect { subject.validate! }
               .to raise_error(Gitlab::GitAccess::ForbiddenError,
-                              "You cannot push commits for '#{user_email}'. You can only push commits that were committed with one of your own verified emails.")
+                "You cannot push commits for '#{user_email}'. You can only push commits if the committer email is one of your own verified emails.")
           end
         end
 
-        context 'without private commit email' do
+        context 'with primary email' do
           before do
             allow_any_instance_of(Commit).to receive(:committer_email).and_return(user.email)
           end
 
-          it 'does not return an error' do
-            expect { subject.validate! }.not_to raise_error
+          context 'when the email is confirmed' do
+            it 'does not raise an error' do
+              expect { subject.validate! }.not_to raise_error
+            end
           end
 
-          it 'allows the commit when they were done with another email that belongs to the current user' do
-            user.emails.create(email: 'secondary_email@user.com', confirmed_at: Time.now)
-            allow_any_instance_of(Commit).to receive(:committer_email).and_return('secondary_email@user.com')
+          context 'when the email is unconfirmed' do
+            let(:user) { create(:user, :unconfirmed) }
 
-            expect { subject.validate! }.not_to raise_error
+            it 'raises an error' do
+              expect { subject.validate! }
+                .to raise_error(Gitlab::GitAccess::ForbiddenError,
+                  "Committer email '#{user.email}' is not verified.")
+            end
+
+            context 'when a commit is created from web' do
+              let(:protocol) { 'web' }
+              let(:author_email) { user.email }
+
+              before do
+                allow_any_instance_of(Commit).to receive(:author_email).and_return(author_email)
+              end
+
+              it 'raises an error' do
+                expect { subject.validate! }
+                  .to raise_error(Gitlab::GitAccess::ForbiddenError,
+                    "Committer email '#{user.email}' is not verified.")
+              end
+
+              context 'when email of author is confirmed' do
+                let(:author_email) { create(:email, :confirmed, user: user).email }
+
+                it_behaves_like 'check is skipped for commits signed by GitLab' do
+                  let(:error_message) do
+                    "Committer email '#{user.email}' is not verified."
+                  end
+                end
+              end
+            end
+          end
+        end
+
+        context 'with secondary email' do
+          before do
+            allow_any_instance_of(Commit).to receive(:committer_email).and_return(email.email)
           end
 
-          it 'raises an error when the commit was done with an unverified email' do
-            user.emails.create(email: 'secondary_email@user.com')
-            allow_any_instance_of(Commit).to receive(:committer_email).and_return('secondary_email@user.com')
+          context 'when the email is confirmed' do
+            let(:email) { create(:email, :confirmed, email: 'secondary@example.com', user: user) }
 
-            expect { subject.validate! }
-              .to raise_error(Gitlab::GitAccess::ForbiddenError,
-                              "Committer email 'secondary_email@user.com' is not verified.")
+            it 'does not raise an error' do
+              expect { subject.validate! }.not_to raise_error
+            end
           end
 
-          it 'raises an error when using an unknown email' do
+          context 'when the email is unconfirmed' do
+            let(:email) { create(:email, email: 'secondary@example.com', user: user) }
+
+            it 'raises an error' do
+              expect { subject.validate! }
+                .to raise_error(Gitlab::GitAccess::ForbiddenError,
+                  "You cannot push commits for '#{email.email}'. You can only push commits if the committer email is one of your own verified emails.")
+            end
+
+            context 'when a commit is created from web' do
+              let(:protocol) { 'web' }
+              let(:author_email) { email.email }
+
+              before do
+                allow_any_instance_of(Commit).to receive(:author_email).and_return(author_email)
+              end
+
+              it 'raises an error' do
+                expect { subject.validate! }
+                  .to raise_error(Gitlab::GitAccess::ForbiddenError,
+                    "You cannot push commits for '#{author_email}'. You can only push commits if the committer email is one of your own verified emails.")
+              end
+
+              context 'when email of author is confirmed' do
+                let(:author_email) { create(:email, :confirmed, user: user).email }
+
+                it_behaves_like 'check is skipped for commits signed by GitLab' do
+                  let(:error_message) do
+                    "You cannot push commits for '#{email.email}'. You can only push commits if the committer email is one of your own verified emails."
+                  end
+                end
+              end
+            end
+          end
+        end
+
+        context 'with unknown email' do
+          it 'raises an error' do
             allow_any_instance_of(Commit).to receive(:committer_email).and_return('some@mail.com')
 
             expect { subject.validate! }
               .to raise_error(Gitlab::GitAccess::ForbiddenError,
-                              "You cannot push commits for 'some@mail.com'. You can only push commits that were committed with one of your own verified emails.")
+                "You cannot push commits for 'some@mail.com'. You can only push commits if the committer email is one of your own verified emails.")
           end
         end
       end
@@ -250,20 +424,25 @@ RSpec.describe EE::Gitlab::Checks::PushRules::CommitCheck do
         #
         # That means only the merge commit should be validated.
         let(:newrev) do
-          rugged = rugged_repo(project.repository)
           base = oldrev
           to_merge = '2d1096e3a0ecf1d2baf6dee036cc80775d4940ba'
 
-          merge_index = rugged.merge_commits(base, to_merge)
-          options = {
-            parents: [base, to_merge],
-            tree: merge_index.write_tree(rugged),
-            message: 'The merge commit',
-            author: { name: user.name, email: user.email, time: Time.now },
-            committer: { name: user.name, email: user.email, time: Time.now }
-          }
+          merge_id = project.repository.raw.merge_to_ref(
+            user,
+            branch: base,
+            first_parent_ref: base,
+            source_sha: to_merge,
+            target_ref: 'refs/merge-requests/test',
+            message: 'The merge commit'
+          )
 
-          Rugged::Commit.create(rugged, options)
+          # We are trying to simulate what the repository would look like
+          # during the pre-receive hook, before the actual ref is
+          # written/created. Repository#new_commits relies on there being no
+          # ref pointing to the merge commit.
+          project.repository.delete_refs('refs/merge-requests/test')
+
+          merge_id
         end
 
         before do
@@ -275,6 +454,56 @@ RSpec.describe EE::Gitlab::Checks::PushRules::CommitCheck do
                                      .and_call_original
 
           expect { subject.validate! }.not_to raise_error
+        end
+      end
+    end
+
+    context 'Check commit author name rules' do
+      let(:push_rule) { create(:push_rule, commit_committer_name_check: true) }
+
+      before do
+        stub_licensed_features(commit_committer_name_check: true)
+      end
+
+      context 'when committer email is consistent with user email' do
+        context 'with consistent user name' do
+          before do
+            allow_any_instance_of(Commit).to receive(:author_name).and_return(user.name)
+          end
+
+          it 'does not raise an error' do
+            expect { subject.validate! }.not_to raise_error
+          end
+        end
+
+        context 'with inconsistent user name' do
+          it 'raises error' do
+            expect { subject.validate! }
+              .to raise_error(Gitlab::GitAccess::ForbiddenError,
+                "Your git author name is inconsistent with GitLab account name")
+          end
+        end
+      end
+
+      context 'when committer email is inconsistent with user email' do
+        before do
+          allow_any_instance_of(Commit).to receive(:committer_email).and_return("#{user.email}1")
+        end
+
+        context 'with consistent user name' do
+          before do
+            allow_any_instance_of(Commit).to receive(:author_name).and_return(user.name)
+          end
+
+          it 'does not raise error' do
+            expect { subject.validate! }.not_to raise_error
+          end
+        end
+
+        context 'with inconsistent user name' do
+          it 'does not raise error' do
+            expect { subject.validate! }.not_to raise_error
+          end
         end
       end
     end

@@ -22,7 +22,7 @@ module QA
           def perform(options, *rspec_options)
             # Alias QA::Runtime::Scenario.gitlab_address to @address since
             # some components depends on QA::Runtime::Scenario.gitlab_address.
-            QA::Runtime::Scenario.define(:gitlab_address, QA::Runtime::Scenario.geo_primary_address)
+            QA::Support::GitlabAddress.define_gitlab_address_attribute!(QA::Runtime::Scenario.geo_primary_address)
             QA::Runtime::Scenario.define(:network, 'geo')
 
             unless options[:geo_skip_setup?]
@@ -40,6 +40,9 @@ module QA
                 authorize
               end
             end
+
+            # Save the scenario class name
+            QA::Runtime::Scenario.define(:klass, self.class.name)
 
             Specs::Runner.perform do |specs|
               specs.tty = true
@@ -60,7 +63,7 @@ module QA
               puts 'Adding GitLab EE license ...'
 
               QA::Runtime::Browser.visit(:geo_primary, QA::Page::Main::Login) do
-                Resource::License.fabricate!(ENV['EE_LICENSE'])
+                Resource::License.fabricate!(QA::Runtime::Env.ee_license)
               end
             end
 

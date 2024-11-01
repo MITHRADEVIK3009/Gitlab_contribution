@@ -4,19 +4,70 @@ require 'uri'
 
 module Integrations
   class Irker < Integration
-    prop_accessor :server_host, :server_port, :default_irc_uri
-    prop_accessor :recipients, :channels
-    boolean_accessor :colorize_messages
     validates :recipients, presence: true, if: :validate_recipients?
-
     before_validation :get_channels
 
-    def title
-      'Irker (IRC gateway)'
+    field :server_host,
+      placeholder: 'localhost',
+      title: -> { s_('IrkerService|Server host (optional)') },
+      help: -> { s_('IrkerService|irker daemon hostname (defaults to localhost).') }
+
+    field :server_port,
+      placeholder: 6659,
+      title: -> { s_('IrkerService|Server port (optional)') },
+      help: -> { s_('IrkerService|irker daemon port (defaults to 6659).') }
+
+    field :default_irc_uri,
+      title: -> { s_('IrkerService|Default IRC URI (optional)') },
+      help: -> { s_('IrkerService|URI to add before each recipient.') },
+      placeholder: 'irc://irc.network.net:6697/'
+
+    field :recipients,
+      type: :textarea,
+      title: -> { s_('IrkerService|Recipients') },
+      placeholder: 'irc[s]://irc.network.net[:port]/#channel',
+      required: true,
+      help: -> do
+        recipients_docs_link = ActionController::Base.helpers.link_to(
+          s_('IrkerService|How to enter channels or users?'),
+          Rails.application.routes.url_helpers.help_page_url(
+            'user/project/integrations/irker.md',
+            anchor: 'enter-irker-recipients'
+          ),
+          target: '_blank', rel: 'noopener noreferrer'
+        )
+
+        ERB::Util.html_escape(
+          s_('IrkerService|Channels and users separated by whitespaces. %{recipients_docs_link}')
+        ) % {
+          recipients_docs_link: recipients_docs_link.html_safe # rubocop:disable Rails/OutputSafety -- It is fine to call html_safe here
+        }
+      end
+
+    field :colorize_messages,
+      type: :checkbox,
+      title: -> { _('Colorize messages') }
+
+    # NOTE: This field is only used internally to store the parsed
+    # channels from the `recipients` field, it should not be exposed
+    # in the UI or API.
+    prop_accessor :channels
+
+    def self.title
+      s_('IrkerService|irker (IRC gateway)')
     end
 
-    def description
-      'Send IRC messages.'
+    def self.description
+      s_('IrkerService|Send update messages to an irker server.')
+    end
+
+    def self.help
+      build_help_page_url(
+        'user/project/integrations/irker.md',
+        s_('IrkerService|Send update messages to an irker server. Before you can use this, ' \
+        'you need to set up the irker daemon.'),
+        { anchor: 'set-up-an-irker-daemon' }
+      )
     end
 
     def self.to_param
@@ -24,51 +75,25 @@ module Integrations
     end
 
     def self.supported_events
-      %w(push)
+      %w[push]
     end
 
     def execute(data)
       return unless supported_events.include?(data[:object_kind])
 
-      IrkerWorker.perform_async(project_id, channels,
-                                colorize_messages, data, settings)
+      serialized_data = data.deep_stringify_keys
+
+      Integrations::IrkerWorker.perform_async(
+        project_id, channels,
+        colorize_messages, serialized_data, settings
+      )
     end
 
     def settings
       {
-        server_host: server_host.presence || 'localhost',
-        server_port: server_port.presence || 6659
+        'server_host' => server_host.presence || 'localhost',
+        'server_port' => server_port.presence || 6659
       }
-    end
-
-    def fields
-      [
-        { type: 'text', name: 'server_host', placeholder: 'localhost',
-          help: 'Irker daemon hostname (defaults to localhost)' },
-        { type: 'text', name: 'server_port', placeholder: 6659,
-          help: 'Irker daemon port (defaults to 6659)' },
-        { type: 'text', name: 'default_irc_uri', title: 'Default IRC URI',
-          help: 'A default IRC URI to prepend before each recipient (optional)',
-          placeholder: 'irc://irc.network.net:6697/' },
-        { type: 'textarea', name: 'recipients',
-          placeholder: 'Recipients/channels separated by whitespaces', required: true,
-          help: 'Recipients have to be specified with a full URI: '\
-          'irc[s]://irc.network.net[:port]/#channel. Special cases: if '\
-          'you want the channel to be a nickname instead, append ",isnick" to ' \
-          'the channel name; if the channel is protected by a secret password, ' \
-          ' append "?key=secretpassword" to the URI (Note that due to a bug, if you ' \
-          ' want to use a password, you have to omit the "#" on the channel). If you ' \
-          ' specify a default IRC URI to prepend before each recipient, you can just ' \
-          ' give a channel name.' },
-        { type: 'checkbox', name: 'colorize_messages' }
-      ]
-    end
-
-    def help
-      ' NOTE: Irker does NOT have built-in authentication, which makes it' \
-      ' vulnerable to spamming IRC channels if it is hosted outside of a ' \
-      ' firewall. Please make sure you run the daemon within a secured network ' \
-      ' to prevent abuse. For more details, read: http://www.catb.org/~esr/irker/security.html.'
     end
 
     private
@@ -112,12 +137,11 @@ module Integrations
     end
 
     def consider_uri(uri)
-      return if uri.scheme.nil?
-
+      return unless uri.is_a?(URI) && uri.scheme.present?
       # Authorize both irc://domain.com/#chan and irc://domain.com/chan
-      if uri.is_a?(URI) && uri.scheme[/^ircs?\z/] && !uri.path.nil?
-        uri.to_s
-      end
+      return unless uri.scheme =~ /\Aircs?\z/ && !uri.path.nil?
+
+      uri.to_s
     end
   end
 end

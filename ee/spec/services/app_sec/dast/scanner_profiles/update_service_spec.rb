@@ -2,7 +2,8 @@
 
 require 'spec_helper'
 
-RSpec.describe AppSec::Dast::ScannerProfiles::UpdateService do
+RSpec.describe AppSec::Dast::ScannerProfiles::UpdateService, :dynamic_analysis,
+  feature_category: :dynamic_application_security_testing do
   let_it_be(:user) { create(:user) }
   let_it_be(:dast_profile, reload: true) { create(:dast_scanner_profile, target_timeout: 200, spider_timeout: 5000) }
   let_it_be(:dast_profile_2, reload: true) { create(:dast_scanner_profile) }
@@ -17,22 +18,24 @@ RSpec.describe AppSec::Dast::ScannerProfiles::UpdateService do
   let(:new_use_ajax_spider) { !dast_profile.use_ajax_spider }
   let(:new_show_debug_messages) { !dast_profile.show_debug_messages }
 
+  let(:params) do
+    {
+      id: dast_scanner_profile_id,
+      profile_name: new_profile_name,
+      target_timeout: new_target_timeout,
+      spider_timeout: new_spider_timeout,
+      scan_type: new_scan_type,
+      use_ajax_spider: new_use_ajax_spider,
+      show_debug_messages: new_show_debug_messages
+    }
+  end
+
   before do
     stub_licensed_features(security_on_demand_scans: true)
   end
 
   describe '#execute' do
-    subject do
-      described_class.new(project, user).execute(
-        id: dast_scanner_profile_id,
-        profile_name: new_profile_name,
-        target_timeout: new_target_timeout,
-        spider_timeout: new_spider_timeout,
-        scan_type: new_scan_type,
-        use_ajax_spider: new_use_ajax_spider,
-        show_debug_messages: new_show_debug_messages
-      )
-    end
+    subject { described_class.new(project: project, current_user: user, params: params).execute }
 
     let(:dast_scanner_profile_id) { dast_profile.id }
     let(:status) { subject.status }
@@ -49,14 +52,47 @@ RSpec.describe AppSec::Dast::ScannerProfiles::UpdateService do
       end
     end
 
+    context 'when the scanner profile is associated with a branch' do
+      let_it_be(:project) { create(:project, :repository) }
+      let_it_be(:dast_profile) { create(:dast_profile, project: project, branch_name: 'master') }
+      let(:dast_scanner_profile_id) { dast_profile.dast_scanner_profile_id }
+      let(:new_use_ajax_spider) { false }
+      let(:new_show_debug_messages) { false }
+
+      before_all do
+        project.add_developer(user)
+      end
+
+      context 'when the user is allowed to push to the branch' do
+        it 'returns a success status' do
+          expect_next_instance_of(Gitlab::UserAccess) do |instance|
+            expect(instance).to receive(:can_push_to_branch?).with('master').and_return(true)
+          end
+
+          expect(status).to eq(:success)
+        end
+      end
+
+      context 'when the user is not allowed to push to the branch' do
+        it 'returns an error' do
+          expect_next_instance_of(Gitlab::UserAccess) do |instance|
+            expect(instance).to receive(:can_push_to_branch?).with('master').and_return(false)
+          end
+
+          expect(status).to eq(:error)
+          expect(message).to eq("Cannot modify #{DastScannerProfile.find(dast_profile.dast_scanner_profile_id).name} referenced in scan")
+        end
+      end
+    end
+
     context 'when the dast_scanner_profile exists on a different project' do
       before do
         project.add_developer(user)
         project_2.add_developer(user)
       end
 
-      subject do
-        described_class.new(project_2, user).execute(
+      let(:params) do
+        {
           id: dast_profile.id,
           profile_name: new_profile_name,
           target_timeout: new_target_timeout,
@@ -64,8 +100,10 @@ RSpec.describe AppSec::Dast::ScannerProfiles::UpdateService do
           scan_type: new_scan_type,
           use_ajax_spider: new_use_ajax_spider,
           show_debug_messages: new_show_debug_messages
-        )
+        }
       end
+
+      subject { described_class.new(project: project_2, current_user: user, params: params).execute }
 
       it 'returns an error status' do
         expect(status).to eq(:error)
@@ -77,21 +115,27 @@ RSpec.describe AppSec::Dast::ScannerProfiles::UpdateService do
         [
           {
             author_name: user.name,
+            author_class: user.class.name,
             custom_message: "Changed DAST scanner profile name from #{dast_profile.name} to #{new_profile_name}",
+            event_name: 'dast_scanner_profile_update',
             target_id: dast_profile.id,
             target_type: 'DastScannerProfile',
             target_details: new_profile_name
           },
           {
             author_name: user.name,
+            author_class: user.class.name,
             custom_message: "Changed DAST scanner profile target_timeout from #{dast_profile.target_timeout} to #{new_target_timeout}",
+            event_name: 'dast_scanner_profile_update',
             target_id: dast_profile.id,
             target_type: 'DastScannerProfile',
             target_details: new_profile_name
           },
           {
             author_name: user.name,
+            author_class: user.class.name,
             custom_message: "Changed DAST scanner profile spider_timeout from #{dast_profile.spider_timeout} to #{new_spider_timeout}",
+            event_name: 'dast_scanner_profile_update',
             target_id: dast_profile.id,
             target_type: 'DastScannerProfile',
             target_details: new_profile_name
@@ -104,14 +148,16 @@ RSpec.describe AppSec::Dast::ScannerProfiles::UpdateService do
       end
 
       context 'when the user omits unrequired elements' do
-        subject do
-          described_class.new(project, user).execute(
+        let(:params) do
+          {
             id: dast_scanner_profile_id,
             profile_name: new_profile_name,
             target_timeout: new_target_timeout,
             spider_timeout: new_spider_timeout
-          )
+          }
         end
+
+        subject { described_class.new(project: project, current_user: user, params: params).execute }
 
         it 'does not update those elements' do
           updated_dast_scanner_profile = payload.reload
@@ -167,21 +213,27 @@ RSpec.describe AppSec::Dast::ScannerProfiles::UpdateService do
           expect(audit_events_details).to match_array(base_audit_details + [
             {
               author_name: user.name,
+              author_class: user.class.name,
               custom_message: "Changed DAST scanner profile scan_type from #{dast_profile.scan_type} to #{new_scan_type}",
+              event_name: 'dast_scanner_profile_update',
               target_id: profile.id,
               target_type: 'DastScannerProfile',
               target_details: new_profile_name
             },
             {
               author_name: user.name,
+              author_class: user.class.name,
               custom_message: "Changed DAST scanner profile use_ajax_spider from #{dast_profile.use_ajax_spider} to #{new_use_ajax_spider}",
+              event_name: 'dast_scanner_profile_update',
               target_id: profile.id,
               target_type: 'DastScannerProfile',
               target_details: new_profile_name
             },
             {
               author_name: user.name,
+              author_class: user.class.name,
               custom_message: "Changed DAST scanner profile show_debug_messages from #{dast_profile.show_debug_messages} to #{new_show_debug_messages}",
+              event_name: 'dast_scanner_profile_update',
               target_id: profile.id,
               target_type: 'DastScannerProfile',
               target_details: new_profile_name

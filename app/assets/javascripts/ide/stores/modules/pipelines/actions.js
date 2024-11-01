@@ -1,8 +1,8 @@
 import axios from 'axios';
 import Visibility from 'visibilityjs';
-import httpStatus from '../../../../lib/utils/http_status';
-import Poll from '../../../../lib/utils/poll';
-import { __ } from '../../../../locale';
+import { HTTP_STATUS_NOT_FOUND } from '~/lib/utils/http_status';
+import Poll from '~/lib/utils/poll';
+import { __ } from '~/locale';
 import { rightSidebarViews } from '../../../constants';
 import service from '../../../services';
 import * as types from './mutation_types';
@@ -24,7 +24,7 @@ export const forcePipelineRequest = () => {
 
 export const requestLatestPipeline = ({ commit }) => commit(types.REQUEST_LATEST_PIPELINE);
 export const receiveLatestPipelineError = ({ commit, dispatch }, err) => {
-  if (err.status !== httpStatus.NOT_FOUND) {
+  if (err.status !== HTTP_STATUS_NOT_FOUND) {
     dispatch(
       'setErrorMessage',
       {
@@ -53,8 +53,14 @@ export const receiveLatestPipelineSuccess = ({ rootGetters, commit }, { pipeline
   commit(types.RECEIVE_LASTEST_PIPELINE_SUCCESS, lastCommitPipeline);
 };
 
-export const fetchLatestPipeline = ({ dispatch, rootGetters }) => {
+export const fetchLatestPipeline = ({ commit, dispatch, rootGetters }) => {
   if (eTagPoll) return;
+
+  if (!rootGetters.lastCommit) {
+    commit(types.RECEIVE_LASTEST_PIPELINE_SUCCESS, null);
+    dispatch('stopPipelinePolling');
+    return;
+  }
 
   dispatch('requestLatestPipeline');
 
@@ -139,6 +145,7 @@ export const receiveJobLogsSuccess = ({ commit }, data) =>
 export const fetchJobLogs = ({ dispatch, state }) => {
   dispatch('requestJobLogs');
 
+  // update trace endpoint once BE compeletes trace re-naming in #340626
   return axios
     .get(`${state.detailJob.path}/trace`, { params: { format: 'json' } })
     .then(({ data }) => dispatch('receiveJobLogsSuccess', data))

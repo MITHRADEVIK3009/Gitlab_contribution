@@ -1,17 +1,24 @@
 ---
-data_category: Optional
+data_category: operational
 key_path: usage_activity_by_stage_monthly.release.failed_deployments
-description: Total failed deployments
-product_section: ops
-product_stage:
-product_group: group::release
-product_category:
+description: Disinct users who initiated a failed deployment.
+product_group: environments
 value_type: number
-status: data_available
+status: active
 time_frame: 28d
-data_source:
+data_source: database
 distribution:
 - ce
+- ee
 tier:
 - free
-skip_validation: true
+- premium
+- ultimate
+tiers:
+- free
+- premium
+- ultimate
+performance_indicator_type:
+- customer_health_score
+milestone: "<13.9"
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/54332

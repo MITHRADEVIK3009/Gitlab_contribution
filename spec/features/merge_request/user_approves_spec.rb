@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Merge request > User approves', :js do
+RSpec.describe 'Merge request > User approves', :js, feature_category: :code_review_workflow do
   let(:user) { create(:user) }
   let(:project) { create(:project, :public, :repository) }
   let(:merge_request) { create(:merge_request, source_project: project) }
@@ -17,7 +17,7 @@ RSpec.describe 'Merge request > User approves', :js do
 
   it 'approves merge request' do
     click_approval_button('Approve')
-    expect(page).to have_content('Merge request approved')
+    expect(page).to have_content('Approved by you')
 
     verify_approvals_count_on_index!
 
@@ -27,7 +27,11 @@ RSpec.describe 'Merge request > User approves', :js do
 
   def verify_approvals_count_on_index!
     visit(project_merge_requests_path(project, state: :all))
-    expect(page.all('li').any? { |item| item["title"] == "1 approver (you've approved)"}).to be true
+    expect(
+      page.all('[data-testid="mr-appovals"]').any? do |item|
+        item["aria-label"] == "1 approval"
+      end
+    ).to be true
     visit project_merge_request_path(project, merge_request)
   end
 

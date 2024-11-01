@@ -7,14 +7,14 @@ module Mutations
         graphql_name 'DestroyEpicBoard'
 
         field :epic_board,
-              Types::Boards::EpicBoardType,
-              null: true,
-              description: 'Epic board after mutation.'
+          Types::Boards::EpicBoardType,
+          null: true,
+          description: 'Epic board after mutation.'
 
         argument :id,
-                 ::Types::GlobalIDType[::Boards::EpicBoard],
-                 required: true,
-                 description: 'Global ID of the board to destroy.'
+          ::Types::GlobalIDType[::Boards::EpicBoard],
+          required: true,
+          description: 'Global ID of the board to destroy.'
 
         authorize :admin_epic_board
 
@@ -27,12 +27,6 @@ module Mutations
             epic_board: response.success? ? nil : board,
             errors: response.errors
           }
-        end
-
-        private
-
-        def find_object(id:)
-          GitlabSchema.find_by_gid(id)
         end
       end
     end

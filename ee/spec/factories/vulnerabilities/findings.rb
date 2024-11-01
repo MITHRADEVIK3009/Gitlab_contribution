@@ -41,10 +41,26 @@ FactoryBot.define do
   end
 
   factory :vulnerabilities_finding, class: 'Vulnerabilities::Finding' do
+    after(:build) do |finding, evaluator|
+      finding.project = evaluator.vulnerability_project
+
+      if evaluator.pipeline
+        pipeline_id = evaluator.pipeline.id
+        finding.initial_pipeline_id = finding.initial_pipeline_id || pipeline_id
+        finding.latest_pipeline_id = finding.latest_pipeline_id || pipeline_id
+      end
+    end
+
+    transient do
+      pipeline { nil }
+      vulnerability_project { vulnerability&.project || pipeline&.project || project }
+      false_positive { false }
+    end
+
     name { 'Cipher with no integrity' }
     project
     project_fingerprint { generate(:project_fingerprint) }
-    primary_identifier factory: :vulnerabilities_identifier
+    primary_identifier { association(:vulnerabilities_identifier, project: project) }
     location_fingerprint { SecureRandom.hex(20) }
     report_type { :sast }
     uuid do
@@ -56,9 +72,8 @@ FactoryBot.define do
       )
     end
     severity { :high }
-    confidence { :medium }
     detection_method { :gitlab_security_report }
-    scanner factory: :vulnerabilities_scanner
+    scanner { association(:vulnerabilities_scanner, project: project) }
     metadata_version { 'sast:1.0' }
 
     details do
@@ -74,7 +89,6 @@ FactoryBot.define do
     raw_metadata do
       {
         description: 'The cipher does not provide data integrity update 1',
-        message: 'The cipher does not provide data integrity',
         cve: '818bf5dacb291e15d9e6dc3c5ac32178:CIPHER',
         solution: 'GCM mode introduces an HMAC into the resulting encrypted data, providing integrity of the result.',
         location: {
@@ -146,9 +160,18 @@ FactoryBot.define do
       }.to_json
     end
 
+    trait :with_pipeline do
+      pipeline { association(:ci_pipeline, project: project) }
+    end
+
     trait :detected do
       after(:create) do |finding|
-        create(:vulnerability, :detected, project: finding.project, findings: [finding])
+        create(
+          :vulnerability, :detected,
+          project: finding.project,
+          vulnerability_finding: finding,
+          findings: [finding]
+        )
       end
     end
 
@@ -174,33 +197,30 @@ FactoryBot.define do
 
     trait :with_dismissal_feedback do
       after(:create) do |finding|
-        create(:vulnerability_feedback,
-               :dismissal,
-               project: finding.project,
-               project_fingerprint: finding.project_fingerprint)
+        create(:vulnerability_feedback, :dismissal, project: finding.project, finding_uuid: finding.uuid)
       end
     end
 
     trait :with_issue_feedback do
       after(:create) do |finding|
-        create(:vulnerability_feedback,
-               :issue,
-               project: finding.project,
-               project_fingerprint: finding.project_fingerprint)
+        create(
+          :vulnerability_feedback,
+          :issue,
+          project: finding.project,
+          project_fingerprint: finding.project_fingerprint
+        )
       end
     end
 
     trait :with_secret_detection do
       after(:build) do |finding|
         finding.severity = "critical"
-        finding.confidence = "unknown"
         finding.report_type = "secret_detection"
         finding.name = "AWS API key"
         finding.metadata_version = "3.0"
         finding.raw_metadata =
           { category: "secret_detection",
             name: "AWS API key",
-            message: "AWS API key",
             description: "Amazon Web Services API key detected; please remove and revoke it if this is a leak.",
             cve: "aws-key.py:fac8c3618ca3c0b55431402635743c0d6884016058f696be4a567c4183c66cfd:AWS",
             severity: "Critical",
@@ -209,6 +229,32 @@ FactoryBot.define do
             scanner: { id: "gitleaks", name: "Gitleaks" },
             location: { file: "aws-key.py",
                         commit: { author: "Analyzer", sha: "d874aae969588eb718e1ed18aa0be73ea69b3539" },
+                        start_line: 5, end_line: 5 },
+            identifiers: [{ type: "gitleaks_rule_id", name: "Gitleaks rule ID AWS", value: "AWS" }] }.to_json
+      end
+
+      after(:create) do |finding|
+        create(:vulnerability, :detected, project: finding.project, findings: [finding])
+      end
+    end
+
+    trait :with_secret_detection_in_no_git_mode do
+      after(:build) do |finding|
+        finding.severity = "critical"
+        finding.report_type = "secret_detection"
+        finding.name = "AWS API key"
+        finding.metadata_version = "3.0"
+        finding.raw_metadata =
+          { category: "secret_detection",
+            name: "AWS API key",
+            description: "Amazon Web Services API key detected; please remove and revoke it if this is a leak.",
+            cve: "aws-key.py:fac8c3618ca3c0b55431402635743c0d6884016058f696be4a567c4183c66cfd:AWS",
+            severity: "Critical",
+            confidence: "Unknown",
+            raw_source_code_extract: "AKIAIOSFODNN7EXAMPLE",
+            scanner: { id: "gitleaks", name: "Gitleaks" },
+            location: { file: "aws-key.py",
+                        commit: { sha: "0000000" },
                         start_line: 5, end_line: 5 },
             identifiers: [{ type: "gitleaks_rule_id", name: "Gitleaks rule ID AWS", value: "AWS" }] }.to_json
       end
@@ -229,14 +275,6 @@ FactoryBot.define do
           }
         ]
         finding.raw_metadata = raw_metadata.to_json
-      end
-    end
-
-    trait :with_pipeline do
-      after(:create) do |finding|
-        pipeline = create(:ci_pipeline, project: finding.project)
-
-        finding.pipelines = [pipeline]
       end
     end
 
@@ -457,6 +495,44 @@ FactoryBot.define do
             type: 'text',
             name: 'Text with more info',
             value: 'More info about this vulnerability'
+          },
+          code_flows: {
+            name: 'Code Flows',
+            type: 'code-flows',
+            items: [
+              [
+                {
+                  file_location: {
+                    file_name: "app/app.py",
+                    line_end: 8,
+                    line_start: 8,
+                    type: "file-location"
+                  },
+                  node_type: "source",
+                  type: "code-flow-node"
+                },
+                {
+                  file_location: {
+                    file_name: "app/app.py",
+                    line_end: 8,
+                    line_start: 8,
+                    type: "file-location"
+                  },
+                  node_type: "propagation",
+                  type: "code-flow-node"
+                },
+                {
+                  file_location: {
+                    file_name: "app/utils.py",
+                    line_end: 5,
+                    line_start: 5,
+                    type: "file-location"
+                  },
+                  node_type: "sink",
+                  type: "code-flow-node"
+                }
+              ]
+            ]
           }
         }
       end
@@ -474,46 +550,177 @@ FactoryBot.define do
       after(:build) do |finding, evaluator|
         finding.report_type = "dependency_scanning"
         finding.name = "Vulnerabilities in libxml2"
-        finding.message = "Vulnerabilities in libxml2 in nokogiri"
         finding.metadata_version = "2.1"
+        finding.location = {
+          file: evaluator.file,
+          dependency: {
+            package: {
+              name: evaluator.package
+            },
+            version: evaluator.version
+          }
+        }
         finding.raw_metadata = {
-          "category": "dependency_scanning",
-          "name": "Vulnerabilities in libxml2",
-          "message": "Vulnerabilities in libxml2 in nokogiri",
-          "description": "  The version of libxml2 packaged with Nokogiri contains several vulnerabilities.",
-          "cve": "rails/Gemfile.lock:nokogiri:gemnasium:06565b64-486d-4326-b906-890d9915804d",
-          "severity": evaluator.raw_severity,
-          "solution": "Upgrade to latest version.",
-          "scanner": {
-            "id": "gemnasium",
-            "name": "Gemnasium"
+          category: "dependency_scanning",
+          name: "Vulnerabilities in libxml2",
+          description: "  The version of libxml2 packaged with Nokogiri contains several vulnerabilities.",
+          cve: "rails/Gemfile.lock:nokogiri:gemnasium:06565b64-486d-4326-b906-890d9915804d",
+          severity: evaluator.raw_severity,
+          solution: "Upgrade to latest version.",
+          scanner: {
+            id: "gemnasium",
+            name: "Gemnasium"
           },
-          "location": {
-            "file": evaluator.file,
-            "dependency": {
-              "package": {
-                "name": evaluator.package
+          location: {
+            file: evaluator.file,
+            dependency: {
+              package: {
+                name: evaluator.package
               },
-              "version": evaluator.version
+              version: evaluator.version
             }
           },
-          "identifiers": [
+          identifiers: [
             {
-              "type": "gemnasium",
-              "name": evaluator.id,
-              "value": "06565b64-486d-4326-b906-890d9915804d",
-              "url": "https://deps.sec.gitlab.com/packages/gem/nokogiri/versions/1.8.0/advisories"
+              type: "gemnasium",
+              name: evaluator.id,
+              value: "06565b64-486d-4326-b906-890d9915804d",
+              url: "https://deps.sec.gitlab.com/packages/gem/nokogiri/versions/1.8.0/advisories"
             },
             {
-              "type": "usn",
-              "name": "USN-3424-1",
-              "value": "USN-3424-1",
-              "url": "https://usn.ubuntu.com/3424-1/"
+              type: "usn",
+              name: "USN-3424-1",
+              value: "USN-3424-1",
+              url: "https://usn.ubuntu.com/3424-1/"
             }
           ],
-          "links": [
+          links: [
             {
-              "url": "https://github.com/sparklemotion/nokogiri/issues/1673"
+              url: "https://github.com/sparklemotion/nokogiri/issues/1673"
+            }
+          ]
+        }.to_json
+      end
+    end
+
+    trait :with_container_scanning_metadata do
+      transient do
+        raw_severity { "Critical" }
+        id { "CVE-2021-44228" }
+        image { "package-registry/package:tag" }
+        package { "org.apache.logging.log4j:log4j-api" }
+        version { "2.14.1" }
+        container_repository_url { 'gitlab.localdev:3000/project/container_registry/1' }
+        operating_system { 'Unknown' }
+      end
+
+      after(:build) do |finding, evaluator|
+        finding.report_type = "container_scanning"
+        finding.name = "CVE-2021-44228 in org.apache.logging.log4j:log4j-api-2.14.1"
+        finding.metadata_version = "2.1"
+        finding.location = {
+          image: evaluator.image,
+          container_repository_url: evaluator.container_repository_url,
+          dependency: {
+            package: {
+              name: evaluator.package
+            },
+            operating_system: evaluator.operating_system,
+            version: evaluator.version
+          }
+        }
+        finding.raw_metadata = {
+          category: "container_scanning",
+          name: "CVE-2021-44228 in org.apache.logging.log4j:log4j-api-2.14.1",
+          description: "Apache Log4j2 <=2.14.1 JNDI features used in configuration, log messages, and parameters do not protect against attacker controlled LDAP and other JNDI related endpoints.",
+          severity: evaluator.raw_severity,
+          scanner: {
+            id: "trivy",
+            name: "Trivy"
+          },
+          location: {
+            image: evaluator.image,
+            dependency: {
+              package: {
+                name: evaluator.package
+              },
+              operating_system: "Unknown",
+              version: evaluator.version
+            }
+          },
+          identifiers: [
+            {
+              type: "cve",
+              name: evaluator.id,
+              value: "CVE-2021-44228",
+              url: "http://packetstormsecurity.com/files/165225/Apache-Log4j2-2.14.1-Remote-Code-Execution.html"
+            }
+          ],
+          links: [
+            {
+              url: "http://packetstormsecurity.com/files/165225/Apache-Log4j2-2.14.1-Remote-Code-Execution.html"
+            }
+          ]
+        }.to_json
+      end
+    end
+
+    trait :with_cluster_image_scanning_scanning_metadata do
+      transient do
+        location_image { "alpine:3.7" }
+        agent_id { nil }
+      end
+
+      after(:build) do |finding, evaluator|
+        finding.report_type = "cluster_image_scanning"
+        finding.name = "CVE-2017-16997 in libc"
+        finding.metadata_version = "2.3"
+        finding.location = {
+          dependency: {
+            package: {
+              name: "glibc"
+            },
+            version: "2.24-11+deb9u3"
+          },
+          operating_system: "alpine 3.7",
+          image: evaluator.location_image,
+          kubernetes_resource: {
+            cluster_id: "1",
+            agent_id: evaluator.agent_id
+          }
+        }
+        finding.raw_metadata = {
+          category: "cluster_image_scanning",
+          name: "CVE-2017-16997 in libc",
+          severity: "high",
+          solution: "Upgrade glibc from 2.24-11+deb9u3 to 2.24-11+deb9u4",
+          scanner: {
+            id: "starboard",
+            name: "Starboard"
+          },
+          location: {
+            dependency: {
+              package: {
+                name: "glibc"
+              },
+              version: "2.24-11+deb9u3"
+            },
+            operating_system: "alpine 3.7",
+            image: "alpine:3.7",
+            kubernetes_resource: {
+              cluster_id: "1",
+              agent_id: evaluator.agent_id
+            }
+          },
+          identifiers: [{
+            type: "cve",
+            name: "CVE-2017-16997",
+            value: "CVE-2017-16997",
+            url: "https://security-tracker.debian.org/tracker/CVE-2017-16997"
+          }],
+          links: [
+            {
+              url: "https://security-tracker.debian.org/tracker/CVE-2017-16997"
             }
           ]
         }.to_json

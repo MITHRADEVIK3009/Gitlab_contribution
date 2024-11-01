@@ -15,15 +15,10 @@ module Sidebars
           add_item(pipeline_schedules_menu_item)
         end
 
-        override :link
-        def link
-          project_pipelines_path(context.project)
-        end
-
         override :extra_container_html_options
         def extra_container_html_options
           {
-            class: 'shortcuts-pipelines rspec-link-pipelines'
+            class: 'shortcuts-pipelines'
           }
         end
 
@@ -32,16 +27,14 @@ module Sidebars
           _('CI/CD')
         end
 
-        override :title_html_options
-        def title_html_options
-          {
-            id: 'js-onboarding-pipelines-link'
-          }
-        end
-
         override :sprite_icon
         def sprite_icon
           'rocket'
+        end
+
+        override :serialize_as_menu_item_args
+        def serialize_as_menu_item_args
+          nil
         end
 
         private
@@ -50,6 +43,7 @@ module Sidebars
           ::Sidebars::MenuItem.new(
             title: _('Pipelines'),
             link: project_pipelines_path(context.project),
+            super_sidebar_parent: ::Sidebars::Projects::SuperSidebarMenus::BuildMenu,
             container_html_options: { class: 'shortcuts-pipelines' },
             active_routes: { path: pipelines_routes },
             item_id: :pipelines
@@ -73,9 +67,14 @@ module Sidebars
             return ::Sidebars::NilMenuItem.new(item_id: :pipelines_editor)
           end
 
+          params = {
+            branch_name: context.current_ref || context.project.default_branch
+          }
+
           ::Sidebars::MenuItem.new(
-            title: s_('Pipelines|Editor'),
-            link: project_ci_pipeline_editor_path(context.project),
+            title: context.is_super_sidebar ? _('Pipeline editor') : s_('Pipelines|Editor'),
+            link: project_ci_pipeline_editor_path(context.project, params),
+            super_sidebar_parent: ::Sidebars::Projects::SuperSidebarMenus::BuildMenu,
             active_routes: { path: 'projects/ci/pipeline_editor#show' },
             item_id: :pipelines_editor
           )
@@ -85,6 +84,7 @@ module Sidebars
           ::Sidebars::MenuItem.new(
             title: _('Jobs'),
             link: project_jobs_path(context.project),
+            super_sidebar_parent: ::Sidebars::Projects::SuperSidebarMenus::BuildMenu,
             container_html_options: { class: 'shortcuts-builds' },
             active_routes: { controller: :jobs },
             item_id: :jobs
@@ -92,13 +92,10 @@ module Sidebars
         end
 
         def artifacts_menu_item
-          unless Feature.enabled?(:artifacts_management_page, context.project)
-            return ::Sidebars::NilMenuItem.new(item_id: :artifacts)
-          end
-
           ::Sidebars::MenuItem.new(
             title: _('Artifacts'),
             link: project_artifacts_path(context.project),
+            super_sidebar_parent: ::Sidebars::Projects::SuperSidebarMenus::BuildMenu,
             container_html_options: { class: 'shortcuts-builds' },
             active_routes: { path: 'artifacts#index' },
             item_id: :artifacts
@@ -107,8 +104,9 @@ module Sidebars
 
         def pipeline_schedules_menu_item
           ::Sidebars::MenuItem.new(
-            title: _('Schedules'),
+            title: context.is_super_sidebar ? _('Pipeline schedules') : _('Schedules'),
             link: pipeline_schedules_path(context.project),
+            super_sidebar_parent: ::Sidebars::Projects::SuperSidebarMenus::BuildMenu,
             container_html_options: { class: 'shortcuts-builds' },
             active_routes: { controller: :pipeline_schedules },
             item_id: :pipeline_schedules

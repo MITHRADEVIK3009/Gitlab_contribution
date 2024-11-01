@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Geo::SecondaryUsageDataCronWorker, :clean_gitlab_redis_shared_state do
+RSpec.describe Geo::SecondaryUsageDataCronWorker, :clean_gitlab_redis_shared_state, feature_category: :geo_replication do
   include ::EE::GeoHelpers
 
   before do
@@ -13,7 +13,6 @@ RSpec.describe Geo::SecondaryUsageDataCronWorker, :clean_gitlab_redis_shared_sta
 
   it 'uses a cronjob queue' do
     expect(subject.sidekiq_options_hash).to include(
-      'queue' => 'cronjob:geo_secondary_usage_data_cron',
       'queue_namespace' => :cronjob
     )
   end

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe ::Ci::DestroyPipelineService do
+RSpec.describe ::Ci::DestroyPipelineService, feature_category: :continuous_integration do
   let_it_be(:project) { create(:project, :repository) }
 
   let!(:pipeline) { create(:ci_pipeline, :success, project: project, sha: project.commit.id) }
@@ -10,7 +10,7 @@ RSpec.describe ::Ci::DestroyPipelineService do
   subject { described_class.new(project, user).execute(pipeline) }
 
   context 'user is owner' do
-    let(:user) { project.owner }
+    let(:user) { project.first_owner }
 
     it 'destroys the pipeline' do
       subject
@@ -66,29 +66,45 @@ RSpec.describe ::Ci::DestroyPipelineService do
           expect { subject }.to change { Ci::DeletedObject.count }
         end
       end
+
+      context 'when job has trace chunks' do
+        let(:connection_params) { Gitlab.config.artifacts.object_store.connection.symbolize_keys }
+        let(:connection) { ::Fog::Storage.new(connection_params) }
+
+        before do
+          stub_object_storage(connection_params: connection_params, remote_directory: 'artifacts')
+          stub_artifacts_object_storage
+        end
+
+        let!(:trace_chunk) { create(:ci_build_trace_chunk, :fog_with_data, build: build) }
+
+        it 'destroys associated trace chunks' do
+          subject
+
+          expect { trace_chunk.reload }.to raise_error(ActiveRecord::RecordNotFound)
+        end
+
+        it 'removes data from object store' do
+          expect { subject }.to change { Ci::BuildTraceChunks::Fog.new.data(trace_chunk) }
+        end
+      end
     end
 
-    context 'when pipeline is in cancelable state' do
-      before do
-        allow(pipeline).to receive(:cancelable?).and_return(true)
-      end
+    context 'when pipeline is in cancelable state', :sidekiq_inline do
+      let!(:build) { create(:ci_build, :running, pipeline: pipeline) }
+      let!(:child_pipeline) { create(:ci_pipeline, :running, child_of: pipeline) }
+      let!(:child_build) { create(:ci_build, :running, pipeline: child_pipeline) }
 
-      it 'cancels the pipeline' do
-        expect(pipeline).to receive(:cancel_running)
+      it 'cancels the pipelines sync' do
+        cancel_pipeline_service = instance_double(::Ci::CancelPipelineService)
+        expect(::Ci::CancelPipelineService)
+          .to receive(:new)
+          .with(pipeline: pipeline, current_user: user, cascade_to_children: true, execute_async: false)
+          .and_return(cancel_pipeline_service)
+
+        expect(cancel_pipeline_service).to receive(:force_execute)
 
         subject
-      end
-
-      context 'when cancel_pipelines_prior_to_destroy is disabled' do
-        before do
-          stub_feature_flags(cancel_pipelines_prior_to_destroy: false)
-        end
-
-        it "doesn't cancel the pipeline" do
-          expect(pipeline).not_to receive(:cancel_running)
-
-          subject
-        end
       end
     end
   end

@@ -34,6 +34,7 @@ describe('Ref selector Vuex store mutations', () => {
             error: null,
           },
         },
+        params: null,
         selectedRef: null,
         requestCount: 0,
       });
@@ -45,6 +46,23 @@ describe('Ref selector Vuex store mutations', () => {
       mutations[types.SET_ENABLED_REF_TYPES](state, ALL_REF_TYPES);
 
       expect(state.enabledRefTypes).toBe(ALL_REF_TYPES);
+    });
+  });
+
+  describe(`${types.SET_USE_SYMBOLIC_REF_NAMES}`, () => {
+    it('sets useSymbolicRefNames on the state', () => {
+      mutations[types.SET_USE_SYMBOLIC_REF_NAMES](state, true);
+
+      expect(state.useSymbolicRefNames).toBe(true);
+    });
+  });
+
+  describe(`${types.SET_PARAMS}`, () => {
+    it('sets the additional query params', () => {
+      const params = { sort: 'updated_desc' };
+      mutations[types.SET_PARAMS](state, params);
+
+      expect(state.params).toBe(params);
     });
   });
 
@@ -132,6 +150,7 @@ describe('Ref selector Vuex store mutations', () => {
           {
             name: 'main',
             default: true,
+            protected: true,
           },
           {
             name: 'my-feature-branch',

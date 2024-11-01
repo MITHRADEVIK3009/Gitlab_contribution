@@ -1,12 +1,15 @@
 # frozen_string_literal: true
 
-require 'rake_helper'
+require 'spec_helper'
 
-RSpec.describe 'gitlab:geo rake tasks', :geo, :silence_stdout do
+RSpec.describe 'gitlab:geo rake tasks', :geo, :silence_stdout, feature_category: :geo_replication do
   include ::EE::GeoHelpers
 
   before do
     Rake.application.rake_require 'tasks/gitlab/geo'
+    # We disable the transaction_open? check because Gitlab::Database::BatchCounter.batch_count
+    # is not allowed within a transaction but all RSpec tests run inside of a transaction.
+    stub_batch_counter_transaction_open_check
     stub_licensed_features(geo: true)
   end
 
@@ -51,53 +54,67 @@ RSpec.describe 'gitlab:geo rake tasks', :geo, :silence_stdout do
     end
   end
 
-  describe 'gitlab:geo:check_database_replication_working' do
+  describe 'gitlab:geo:prevent_updates_to_primary_site' do
     let(:run_task) do
-      run_rake_task('gitlab:geo:check_database_replication_working')
+      run_rake_task('gitlab:geo:prevent_updates_to_primary_site')
     end
 
-    before do
-      stub_secondary_node
-    end
-
-    context 'when DB replication is enabled' do
-      let(:enabled) { true }
-
+    context 'on a primary site' do
       before do
-        allow_next_instance_of(Gitlab::Geo::HealthCheck) do |health_check|
-          allow(health_check).to receive(:replication_enabled?).and_return(enabled)
-          allow(health_check).to receive(:replication_working?).and_return(working)
-        end
+        stub_primary_node
       end
 
-      context 'when DB replication is working' do
-        let(:working) { true }
+      it 'enables maintenance mode and drains non-Geo queues' do
+        expect(Gitlab::Geo::GeoTasks).to receive(:enable_maintenance_mode)
+        expect(Gitlab::Geo::GeoTasks).to receive(:drain_non_geo_queues)
 
-        it 'prints a success message' do
-          expect { run_task }.to output(/SUCCESS - Database replication is working/).to_stdout
-        end
-      end
-
-      context 'when DB replication is not working' do
-        let(:working) { false }
-
-        it 'exits with non-success code' do
-          expect { run_task }.to abort_execution.with_message(/ERROR - Database replication is enabled, but not working/)
-        end
+        run_task
       end
     end
 
-    context 'when DB replication is not enabled' do
-      let(:enabled) { false }
+    context 'on a secondary site' do
+      it 'aborts' do
+        stub_secondary_node
 
+        expect { run_task }.to abort_execution.with_message(/This command is only available on a primary node/)
+      end
+    end
+
+    context 'on a site without Geo enabled' do
+      it 'aborts' do
+        expect { run_task }.to abort_execution.with_message(/This command is only available on a primary node/)
+      end
+    end
+  end
+
+  describe 'gitlab:geo:wait_until_replicated_and_verified' do
+    let(:run_task) do
+      run_rake_task('gitlab:geo:wait_until_replicated_and_verified')
+    end
+
+    context 'on a primary site' do
+      it 'aborts' do
+        stub_primary_node
+
+        expect { run_task }.to abort_execution.with_message(/This command is only available on a secondary node/)
+      end
+    end
+
+    context 'on a secondary site' do
       before do
-        allow_next_instance_of(Gitlab::Geo::HealthCheck) do |health_check|
-          allow(health_check).to receive(:replication_enabled?).and_return(enabled)
-        end
+        stub_secondary_node
       end
 
-      it 'exits with non-success code' do
-        expect { run_task }.to abort_execution.with_message(/ERROR - Database replication is not enabled/)
+      it 'waits until everything is replicated and verified' do
+        expect(Gitlab::Geo::GeoTasks).to receive(:wait_until_replicated_and_verified)
+
+        run_task
+      end
+    end
+
+    context 'on a site without Geo enabled' do
+      it 'aborts' do
+        expect { run_task }.to abort_execution.with_message(/This command is only available on a secondary node/)
       end
     end
   end

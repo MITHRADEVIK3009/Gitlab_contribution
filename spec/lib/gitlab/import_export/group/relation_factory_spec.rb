@@ -2,14 +2,14 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::ImportExport::Group::RelationFactory do
+RSpec.describe Gitlab::ImportExport::Group::RelationFactory, feature_category: :importers do
   let(:group) { create(:group) }
   let(:members_mapper) { double('members_mapper').as_null_object }
   let(:admin) { create(:admin) }
   let(:importer_user) { admin }
   let(:excluded_keys) { [] }
   let(:created_object) do
-    described_class.create(
+    described_class.create( # rubocop:disable Rails/SaveBang
       relation_sym: relation_sym,
       relation_hash: relation_hash,
       relation_index: 1,
@@ -17,7 +17,9 @@ RSpec.describe Gitlab::ImportExport::Group::RelationFactory do
       object_builder: Gitlab::ImportExport::Group::ObjectBuilder,
       user: importer_user,
       importable: group,
-      excluded_keys: excluded_keys
+      import_source: ::Import::SOURCE_GROUP_EXPORT_IMPORT,
+      excluded_keys: excluded_keys,
+      rewrite_mentions: true
     )
   end
 
@@ -85,6 +87,30 @@ RSpec.describe Gitlab::ImportExport::Group::RelationFactory do
         },
         'events' => []
       }
+    end
+  end
+
+  context 'when relation is a milestone' do
+    let(:relation_sym) { :milestone }
+    let(:relation_hash) { { 'description' => "I said to @sam the code should follow @bob's advice. @alice?" } }
+
+    it 'updates username mentions with backticks' do
+      expect(created_object.description).to eq("I said to `@sam` the code should follow `@bob`'s advice. `@alice`?")
+    end
+  end
+
+  context 'when relation is namespace_settings' do
+    let(:relation_sym) { :namespace_settings }
+    let(:relation_hash) do
+      {
+        'namespace_id' => 1,
+        'prevent_forking_outside_group' => true,
+        'prevent_sharing_groups_outside_hierarchy' => true
+      }
+    end
+
+    it do
+      expect(created_object).to eq(nil)
     end
   end
 

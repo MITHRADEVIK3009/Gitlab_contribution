@@ -1,30 +1,44 @@
 # frozen_string_literal: true
 
-class CommitStatus < ApplicationRecord
+class CommitStatus < Ci::ApplicationRecord
+  include Ci::Partitionable
   include Ci::HasStatus
   include Importable
   include AfterCommitQueue
   include Presentable
-  include EnumWithNil
   include BulkInsertableAssociations
   include TaggableQueries
 
-  self.table_name = 'ci_builds'
+  self.table_name = :p_ci_builds
+  self.sequence_name = :ci_builds_id_seq
+  self.primary_key = :id
+
+  query_constraints :id, :partition_id
+  partitionable scope: :pipeline, partitioned: true
 
   belongs_to :user
   belongs_to :project
-  belongs_to :pipeline, class_name: 'Ci::Pipeline', foreign_key: :commit_id
-  belongs_to :auto_canceled_by, class_name: 'Ci::Pipeline'
+  belongs_to :pipeline, ->(build) { in_partition(build) }, class_name: 'Ci::Pipeline', foreign_key: :commit_id, inverse_of: :statuses, partition_foreign_key: :partition_id
+  belongs_to :auto_canceled_by, class_name: 'Ci::Pipeline', inverse_of: :auto_canceled_jobs
+  belongs_to :ci_stage, ->(build) { in_partition(build) }, class_name: 'Ci::Stage', foreign_key: :stage_id, partition_foreign_key: :partition_id
 
   has_many :needs, class_name: 'Ci::BuildNeed', foreign_key: :build_id, inverse_of: :build
 
+  attribute :retried, default: false
+
   enum scheduling_type: { stage: 0, dag: 1 }, _prefix: true
+  # We use `Enums::Ci::CommitStatus.failure_reasons` here so that EE can more easily
+  # extend this `Hash` with new values.
+  enum failure_reason: Enums::Ci::CommitStatus.failure_reasons
 
   delegate :commit, to: :pipeline
   delegate :sha, :short_sha, :before_sha, to: :pipeline
 
   validates :pipeline, presence: true, unless: :importing?
   validates :name, presence: true, unless: :importing?
+  validates :ci_stage, presence: true, on: :create, unless: :importing?
+  validates :ref, :target_url, :description, length: { maximum: 255 }
+  validates :project, presence: true
 
   alias_attribute :author, :user
   alias_attribute :pipeline_id, :commit_id
@@ -33,37 +47,38 @@ class CommitStatus < ApplicationRecord
     where(allow_failure: true, status: [:failed, :canceled])
   end
 
-  scope :order_id_desc, -> { order('ci_builds.id DESC') }
-
-  scope :exclude_ignored, -> do
-    # We want to ignore failed but allowed to fail jobs.
-    #
-    # TODO, we also skip ignored optional manual actions.
-    where("allow_failure = ? OR status IN (?)",
-      false, all_state_names - [:failed, :canceled, :manual])
-  end
+  scope :order_id_desc, -> { order(id: :desc) }
 
   scope :latest, -> { where(retried: [false, nil]) }
   scope :retried, -> { where(retried: true) }
   scope :ordered, -> { order(:name) }
   scope :ordered_by_stage, -> { order(stage_idx: :asc) }
   scope :latest_ordered, -> { latest.ordered.includes(project: :namespace) }
-  scope :retried_ordered, -> { retried.ordered.includes(project: :namespace) }
+  scope :retried_ordered, -> { retried.order(name: :asc, id: :desc).includes(project: :namespace) }
   scope :ordered_by_pipeline, -> { order(pipeline_id: :asc) }
-  scope :before_stage, -> (index) { where('stage_idx < ?', index) }
-  scope :for_stage, -> (index) { where(stage_idx: index) }
-  scope :after_stage, -> (index) { where('stage_idx > ?', index) }
-  scope :for_ref, -> (ref) { where(ref: ref) }
-  scope :by_name, -> (name) { where(name: name) }
+  scope :before_stage, ->(index) { where('stage_idx < ?', index) }
+  scope :for_stage, ->(index) { where(stage_idx: index) }
+  scope :after_stage, ->(index) { where('stage_idx > ?', index) }
+  scope :for_project, ->(project_id) { where(project_id: project_id) }
+  scope :for_ref, ->(ref) { where(ref: ref) }
+  scope :by_name, ->(name) { where(name: name) }
   scope :in_pipelines, ->(pipelines) { where(pipeline: pipelines) }
-  scope :eager_load_pipeline, -> { eager_load(:pipeline, project: { namespace: :route }) }
   scope :with_pipeline, -> { joins(:pipeline) }
-  scope :updated_before, ->(lookback:, timeout:) {
-    where('(ci_builds.created_at BETWEEN ? AND ?) AND (ci_builds.updated_at BETWEEN ? AND ?)', lookback, timeout, lookback, timeout)
+  scope :updated_at_before, ->(date) { where("#{quoted_table_name}.updated_at < ?", date) }
+  scope :created_at_before, ->(date) { where("#{quoted_table_name}.created_at < ?", date) }
+  scope :scheduled_at_before, ->(date) {
+    where("#{quoted_table_name}.scheduled_at IS NOT NULL AND #{quoted_table_name}.scheduled_at < ?", date)
   }
+  scope :with_when_executed, ->(when_executed) { where(when: when_executed) }
+  scope :with_type, ->(type) { where(type: type) }
 
-  scope :for_project_paths, -> (paths) do
-    where(project: Project.where_full_path_in(Array(paths)))
+  # The scope applies `pluck` to split the queries. Use with care.
+  scope :for_project_paths, ->(paths) do
+    # Pluck is used to split this query. Splitting the query is required for database decomposition for `ci_*` tables.
+    # https://docs.gitlab.com/ee/development/database/transaction_guidelines.html#database-decomposition-and-sharding
+    project_ids = Project.where_full_path_in(Array(paths), preload_routes: false).pluck(:id)
+
+    for_project(project_ids)
   end
 
   scope :with_preloads, -> do
@@ -74,7 +89,12 @@ class CommitStatus < ApplicationRecord
     preload(project: :namespace)
   end
 
-  scope :match_id_and_lock_version, -> (items) do
+  scope :scoped_pipeline, -> do
+    where(arel_table[:commit_id].eq(Ci::Pipeline.arel_table[:id]))
+    .where(arel_table[:partition_id].eq(Ci::Pipeline.arel_table[:partition_id]))
+  end
+
+  scope :match_id_and_lock_version, ->(items) do
     # it expects that items are an array of attributes to match
     # each hash needs to have `id` and `lock_version`
     or_conditions = items.inject(none) do |relation, item|
@@ -84,25 +104,6 @@ class CommitStatus < ApplicationRecord
     end
 
     merge(or_conditions)
-  end
-
-  # We use `Enums::Ci::CommitStatus.failure_reasons` here so that EE can more easily
-  # extend this `Hash` with new values.
-  enum_with_nil failure_reason: Enums::Ci::CommitStatus.failure_reasons
-
-  default_value_for :retried, false
-
-  ##
-  # We still create some CommitStatuses outside of CreatePipelineService.
-  #
-  # These are pages deployments and external statuses.
-  #
-  before_create unless: :importing? do
-    # rubocop: disable CodeReuse/ServiceClass
-    Ci::EnsureStageService.new(project, user).execute(self) do |stage|
-      self.run_after_commit { StageUpdateWorker.perform_async(stage.id) }
-    end
-    # rubocop: enable CodeReuse/ServiceClass
   end
 
   before_save if: :status_changed?, unless: :importing? do
@@ -139,15 +140,18 @@ class CommitStatus < ApplicationRecord
     end
 
     event :drop do
-      transition [:created, :waiting_for_resource, :preparing, :pending, :running, :scheduled] => :failed
+      transition canceling: :canceled # runner returns success/failed
+      transition [:created, :waiting_for_resource, :preparing, :waiting_for_callback, :pending, :running, :manual, :scheduled] => :failed
     end
 
     event :success do
-      transition [:created, :waiting_for_resource, :preparing, :pending, :running] => :success
+      transition canceling: :canceled # runner returns success/failed
+      transition [:created, :waiting_for_resource, :preparing, :waiting_for_callback, :pending, :running] => :success
     end
 
     event :cancel do
-      transition [:created, :waiting_for_resource, :preparing, :pending, :running, :manual, :scheduled] => :canceled
+      transition running: :canceling, if: :supports_canceling?
+      transition CANCELABLE_STATUSES.map(&:to_sym) + [:manual] => :canceled
     end
 
     before_transition [:created, :waiting_for_resource, :preparing, :skipped, :manual, :scheduled] => :pending do |commit_status|
@@ -163,8 +167,14 @@ class CommitStatus < ApplicationRecord
     end
 
     before_transition any => :failed do |commit_status, transition|
-      failure_reason = transition.args.first
-      commit_status.failure_reason = CommitStatus.failure_reasons[failure_reason]
+      reason = ::Gitlab::Ci::Build::Status::Reason
+        .fabricate(commit_status, transition.args.first)
+
+      commit_status.failure_reason = reason.failure_reason_enum
+      commit_status.allow_failure = true if reason.force_allow_failure?
+      # Windows exit codes can reach a max value of 32-bit unsigned integer
+      # We only allow a smallint for exit_code in the db, hence the added limit of 32767
+      commit_status.exit_code = reason.exit_code
     end
 
     before_transition [:skipped, :manual] => :created do |commit_status, transition|
@@ -183,7 +193,8 @@ class CommitStatus < ApplicationRecord
 
       commit_status.run_after_commit do
         PipelineProcessWorker.perform_async(pipeline_id) unless transition_options[:skip_pipeline_processing]
-        ExpireJobCacheWorker.perform_async(id)
+
+        expire_etag_cache!
       end
     end
 
@@ -214,11 +225,17 @@ class CommitStatus < ApplicationRecord
   end
 
   def group_name
-    name.to_s.sub(%r{([\b\s:]+((\[.*\])|(\d+[\s:\/\\]+\d+)))+\s*\z}, '').strip
+    # [\b\s:] -> whitespace or column
+    # (\[.*\])|(\d+[\s:\/\\]+\d+) -> variables/matrix or parallel-jobs numbers
+    # {1,3} -> number of times that matches the variables/matrix or parallel-jobs numbers
+    #          we limit this to 3 because of possible abuse
+    regex = %r{([\b\s:]+((\[.*\])|(\d+[\s:\/\\]+\d+))){1,3}\s*\z}
+
+    name.to_s.sub(regex, '').strip
   end
 
-  def failed_but_allowed?
-    allow_failure? && (failed? || canceled?)
+  def supports_canceling?
+    false
   end
 
   # Time spent running.
@@ -275,7 +292,7 @@ class CommitStatus < ApplicationRecord
 
   def sortable_name
     name.to_s.split(/(\d+)/).map do |v|
-      v =~ /\d+/ ? v.to_i : v
+      /\d+/.match?(v) ? v.to_i : v
     end
   end
 
@@ -292,11 +309,32 @@ class CommitStatus < ApplicationRecord
       .update_all(retried: true, processed: true)
   end
 
+  def expire_etag_cache!
+    job_path = Gitlab::Routing.url_helpers.project_build_path(project, id, format: :json)
+
+    Gitlab::EtagCaching::Store.new.touch(job_path)
+  end
+
+  def stage_name
+    ci_stage&.name
+  end
+
+  # Handled only by ci_build
+  def exit_code=(value); end
+
+  # For AiAction
+  def to_ability_name
+    'build'
+  end
+
+  # For AiAction
+  def resource_parent
+    project
+  end
+
   private
 
   def unrecoverable_failure?
     script_failure? || missing_dependency_failure? || archived_failure? || scheduler_failure? || data_integrity_failure?
   end
 end
-
-CommitStatus.prepend_mod_with('CommitStatus')

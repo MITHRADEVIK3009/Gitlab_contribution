@@ -6,6 +6,8 @@ import CommonMixin from '../mixins/common_mixin';
 import MonthsPresetMixin from '../mixins/months_preset_mixin';
 import QuartersPresetMixin from '../mixins/quarters_preset_mixin';
 import WeeksPresetMixin from '../mixins/weeks_preset_mixin';
+import localRoadmapSettingsQuery from '../queries/local_roadmap_settings.query.graphql';
+import { mapLocalSettings } from '../utils/roadmap_utils';
 
 export default {
   cellWidth: TIMELINE_CELL_MIN_WIDTH,
@@ -15,14 +17,6 @@ export default {
   },
   mixins: [CommonMixin, QuartersPresetMixin, MonthsPresetMixin, WeeksPresetMixin],
   props: {
-    presetType: {
-      type: String,
-      required: true,
-    },
-    timeframe: {
-      type: Array,
-      required: true,
-    },
     timeframeItem: {
       type: [Date, Object],
       required: true,
@@ -37,7 +31,14 @@ export default {
       hoverStyles: {},
     };
   },
+  apollo: {
+    // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
+    localRoadmapSettings: {
+      query: localRoadmapSettingsQuery,
+    },
+  },
   computed: {
+    ...mapLocalSettings(['presetType', 'timeframe']),
     startDate() {
       return this.milestone.startDateOutOfRange
         ? this.milestone.originalStartDate
@@ -71,7 +72,8 @@ export default {
       const { subgroupMilestone, projectMilestone } = this.milestone;
       if (projectMilestone) {
         return __('Project milestone');
-      } else if (subgroupMilestone) {
+      }
+      if (subgroupMilestone) {
         return __('Subgroup milestone');
       }
 
@@ -81,7 +83,8 @@ export default {
       const { subgroupMilestone, projectMilestone } = this.milestone;
       if (projectMilestone) {
         return 'project';
-      } else if (subgroupMilestone) {
+      }
+      if (subgroupMilestone) {
         return 'subgroup';
       }
 
@@ -116,15 +119,16 @@ export default {
         smallClass,
       ]"
       :style="timelineBarStyles(milestone)"
-      class="milestone-item-details d-inline-block position-absolute"
+      class="milestone-item-details position-absolute gl-inline-block"
+      data-testid="milestone-item-wrapper"
     >
-      <a :href="milestone.webPath" class="milestone-url d-block">
+      <a :href="milestone.webPath" class="milestone-url gl-block">
         <span
           :id="`milestone-item-${milestone.id}`"
-          class="milestone-item-title str-truncated-100 bold position-sticky"
+          class="milestone-item-title str-truncated-100 position-sticky gl-font-bold"
           >{{ milestone.title }}</span
         >
-        <span class="timeline-bar position-relative d-block"></span>
+        <span class="timeline-bar position-relative gl-block"></span>
       </a>
       <div class="milestone-start-and-end position-relative" :style="hoverStyles"></div>
       <gl-popover
@@ -133,9 +137,9 @@ export default {
         placement="left"
         :title="milestone.title"
       >
-        <div class="milestone-item-type gl-line-height-normal">
-          <gl-icon :name="typeIcon" class="gl-vertical-align-middle" />
-          <span class="d-inline-block gl-vertical-align-middle">{{ milestoneType }}</span>
+        <div class="milestone-item-type gl-leading-normal">
+          <gl-icon :name="typeIcon" class="gl-align-middle" />
+          <span class="gl-inline-block gl-align-middle">{{ milestoneType }}</span>
         </div>
         <div class="milestone-item-date">{{ timeframeString(milestone) }}</div>
       </gl-popover>

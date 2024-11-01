@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe StatusPage::TriggerPublishService do
+RSpec.describe StatusPage::TriggerPublishService, feature_category: :incident_management do
   let_it_be(:user) { create(:user) }
   let_it_be(:project, refind: true) { create(:project, :repository) }
 
@@ -106,8 +106,7 @@ RSpec.describe StatusPage::TriggerPublishService do
       let(:emoji_name) { Gitlab::StatusPage::AWARD_EMOJI }
 
       before do
-        create(:award_emoji, user: user, name: emoji_name,
-               awardable: triggered_by)
+        create(:award_emoji, user: user, name: emoji_name, awardable: triggered_by)
       end
 
       context 'for issues' do
@@ -130,7 +129,7 @@ RSpec.describe StatusPage::TriggerPublishService do
         context 'when destroyed' do
           include_examples 'trigger status page publish' do
             before do
-              triggered_by.destroy
+              triggered_by.destroy!
             end
           end
         end
@@ -148,7 +147,7 @@ RSpec.describe StatusPage::TriggerPublishService do
         end
 
         context 'without recognized emoji' do
-          let(:emoji_name) { 'thumbsup' }
+          let(:emoji_name) { AwardEmoji::THUMBS_UP }
 
           context 'when changed' do
             include_examples 'no trigger status page publish' do
@@ -161,7 +160,7 @@ RSpec.describe StatusPage::TriggerPublishService do
           context 'when destroyed' do
             include_examples 'trigger status page publish' do
               before do
-                triggered_by.destroy
+                triggered_by.destroy!
               end
             end
           end
@@ -197,7 +196,7 @@ RSpec.describe StatusPage::TriggerPublishService do
         include_examples 'trigger status page publish'
 
         context 'without recognized emoji' do
-          let(:emoji_name) { 'thumbsup' }
+          let(:emoji_name) { AwardEmoji::THUMBS_UP }
 
           include_examples 'no trigger status page publish'
         end
@@ -241,7 +240,7 @@ RSpec.describe StatusPage::TriggerPublishService do
       context 'when status page is missing' do
         include_examples 'no trigger status page publish' do
           before do
-            project.status_page_setting.destroy
+            project.status_page_setting.destroy!
             project.reload
           end
         end

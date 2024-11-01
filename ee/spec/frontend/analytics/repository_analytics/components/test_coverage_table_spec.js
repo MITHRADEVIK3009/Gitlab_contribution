@@ -1,21 +1,22 @@
-import { GlTable } from '@gitlab/ui';
-import { mount, shallowMount, createLocalVue } from '@vue/test-utils';
-import { nextTick } from 'vue';
+import { GlTableLite } from '@gitlab/ui';
+import { mount, shallowMount } from '@vue/test-utils';
+import Vue from 'vue';
 import VueApollo from 'vue-apollo';
 import SelectProjectsDropdown from 'ee/analytics/repository_analytics/components/select_projects_dropdown.vue';
 import TestCoverageTable from 'ee/analytics/repository_analytics/components/test_coverage_table.vue';
 import getGroupProjects from 'ee/analytics/repository_analytics/graphql/queries/get_group_projects.query.graphql';
 import getProjectsTestCoverage from 'ee/analytics/repository_analytics/graphql/queries/get_projects_test_coverage.query.graphql';
 import createMockApollo from 'helpers/mock_apollo_helper';
+import waitForPromises from 'helpers/wait_for_promises';
 import { extendedWrapper } from 'helpers/vue_test_utils_helper';
 import Api from '~/api';
 import { getTimeago } from '~/lib/utils/datetime_utility';
+import DownloadTestCoverage from 'ee/analytics/repository_analytics/components/download_test_coverage.vue';
 import { defaultTestCoverageTable, projects } from '../mock_data';
 
 jest.mock('~/api.js');
 
-const localVue = createLocalVue();
-localVue.use(VueApollo);
+Vue.use(VueApollo);
 
 describe('Test coverage table component', () => {
   let wrapper;
@@ -25,7 +26,7 @@ describe('Test coverage table component', () => {
   const findProjectsDropdown = () => wrapper.findComponent(SelectProjectsDropdown);
   const findEmptyState = () => wrapper.findByTestId('test-coverage-table-empty-state');
   const findLoadingState = () => wrapper.findByTestId('test-coverage-loading-state');
-  const findTable = () => wrapper.findComponent(GlTable);
+  const findTable = () => wrapper.findComponent(GlTableLite);
   const findTableRows = () => findTable().findAll('tbody tr');
   const findProjectNameById = (id) => wrapper.findByTestId(`${id}-name`);
   const findProjectAverageById = (id) => wrapper.findByTestId(`${id}-average`);
@@ -33,11 +34,12 @@ describe('Test coverage table component', () => {
   const findProjectDateById = (id) => wrapper.findByTestId(`${id}-date`);
 
   const clickSelectAllProjects = async () => {
-    findProjectsDropdown().vm.$emit('select-all-projects');
-
-    await nextTick();
+    await findProjectsDropdown().vm.$emit(
+      'select-all-projects',
+      projects.map(({ id }) => id),
+    );
     jest.runOnlyPendingTimers();
-    await nextTick();
+    await waitForPromises();
   };
 
   const createComponent = ({ glFeatures = {}, mockData = {}, mountFn = shallowMount } = {}) => {
@@ -48,7 +50,6 @@ describe('Test coverage table component', () => {
 
     wrapper = extendedWrapper(
       mountFn(TestCoverageTable, {
-        localVue,
         apolloProvider: mockApollo,
         data() {
           return {
@@ -66,13 +67,8 @@ describe('Test coverage table component', () => {
 
   beforeEach(() => {
     getProjectsTestCoverageSpy = jest.fn().mockResolvedValue({
-      data: { group: { projects: { nodes: projects } } },
+      data: { group: { id: '1', projects: { nodes: projects } } },
     });
-  });
-
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
   });
 
   describe('when code coverage is empty', () => {
@@ -92,6 +88,12 @@ describe('Test coverage table component', () => {
   });
 
   describe('when code coverage is available', () => {
+    it('renders the download test coverage component', () => {
+      createComponent({ mountFn: mount });
+
+      expect(wrapper.findComponent(DownloadTestCoverage).exists()).toBe(true);
+    });
+
     it('renders coverage table', async () => {
       const {
         id,
@@ -118,6 +120,7 @@ describe('Test coverage table component', () => {
       getProjectsTestCoverageSpy = jest.fn().mockResolvedValue({
         data: {
           group: {
+            id: '1',
             projects: {
               nodes: [
                 {

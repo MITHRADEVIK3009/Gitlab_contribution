@@ -13,11 +13,11 @@ module LfsHttpHelpers
   end
 
   def authorize_deploy_key
-    Gitlab::LfsToken.new(key).basic_encoding
+    Gitlab::LfsToken.new(key, nil).basic_encoding
   end
 
   def authorize_user_key
-    Gitlab::LfsToken.new(user).basic_encoding
+    Gitlab::LfsToken.new(user, nil).basic_encoding
   end
 
   def authorize_deploy_token
@@ -52,11 +52,9 @@ module LfsHttpHelpers
   end
 
   def request_body(operation, objects)
-    objects = [objects] unless objects.is_a?(Array)
-
     {
       'operation' => operation,
-      'objects' => objects
+      'objects' => Array.wrap(objects)
     }
   end
 end

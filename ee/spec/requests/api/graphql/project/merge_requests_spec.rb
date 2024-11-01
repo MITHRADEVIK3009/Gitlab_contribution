@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'getting merge request listings (EE) nested in a project' do
+RSpec.describe 'getting merge request listings (EE) nested in a project', feature_category: :code_review_workflow do
   include GraphqlHelpers
 
   let_it_be(:project) { create(:project, :repository, :public) }
@@ -22,9 +22,7 @@ RSpec.describe 'getting merge request listings (EE) nested in a project' do
     graphql_query_for(
       :project,
       { full_path: project.full_path },
-      query_graphql_field(:merge_requests, search_params, [
-        query_graphql_field(:nodes, nil, fields)
-      ])
+      query_graphql_field(:merge_requests, search_params, [query_graphql_field(:nodes, nil, fields)])
     )
   end
 
@@ -36,7 +34,15 @@ RSpec.describe 'getting merge request listings (EE) nested in a project' do
   context 'when requesting approval fields' do
     let(:search_params) { { iids: [merge_request_a.iid.to_s] } }
     let(:requested_fields) { [:approved, :approvals_left, :approvals_required] }
-    let(:approval_state) { instance_double(ApprovalState, approvals_required: 5, approvals_left: 3, approved?: false) }
+    let(:approval_state) do
+      instance_double(
+        ApprovalState,
+        approvals_required: 5,
+        approvals_left: 3,
+        temporarily_unapproved?: false,
+        approved?: false
+      )
+    end
 
     before do
       allow_next_found_instance_of(MergeRequest) do |mr|

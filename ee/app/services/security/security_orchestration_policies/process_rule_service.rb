@@ -10,9 +10,7 @@ module Security
       end
 
       def execute
-        policy_configuration.delete_all_schedules
         create_new_schedule_rules
-        policy_configuration.update!(configured_at: Time.current)
       end
 
       private
@@ -20,18 +18,21 @@ module Security
       attr_reader :policy_configuration, :policy_index, :policy
 
       def create_new_schedule_rules
-        return unless policy_configuration.enabled?
+        policy[:rules].each_with_index do |rule, rule_index|
+          next if rule[:type] != Security::ScanExecutionPolicy::RULE_TYPES[:schedule]
 
-        policy[:rules]
-          .select { |rule| rule[:type] == Security::OrchestrationPolicyConfiguration::RULE_TYPES[:schedule] }
-          .each do |rule|
-          Security::OrchestrationPolicyRuleSchedule
-            .create!(
-              security_orchestration_policy_configuration: policy_configuration,
-              policy_index: policy_index,
-              cron: rule[:cadence],
-              owner: policy_configuration.policy_last_updated_by
-            )
+          rule_schedule = Security::OrchestrationPolicyRuleSchedule.new(
+            security_orchestration_policy_configuration: policy_configuration,
+            policy_index: policy_index,
+            rule_index: rule_index,
+            cron: rule[:cadence],
+            owner: policy_configuration.policy_last_updated_by,
+            policy_type: 'scan_execution_policy'
+          )
+
+          next if rule_schedule.exceeds_limits? || !rule_schedule.valid?
+
+          rule_schedule.save!
         end
       end
     end

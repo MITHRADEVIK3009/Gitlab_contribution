@@ -8,23 +8,35 @@ module Projects
       NUMBER_OF_RUNNERS_PER_PAGE = 20
 
       layout 'project_settings'
-      before_action :authorize_admin_pipeline!
+      before_action :authorize_admin_pipeline!, except: [:reset_cache, :show]
+      before_action :authorize_show_cicd_settings!, only: :show
+      before_action :authorize_reset_cache!, only: :reset_cache
+      before_action :check_builds_available!
       before_action :define_variables
+
       before_action do
-        push_frontend_feature_flag(:ajax_new_deploy_token, @project)
-        push_frontend_feature_flag(:ci_scoped_job_token, @project, default_enabled: :yaml)
+        push_frontend_feature_flag(:ci_variables_pages, current_user)
+        push_frontend_feature_flag(:allow_push_repository_for_job_token, @project)
+
+        push_frontend_ability(ability: :admin_project, resource: @project, user: current_user)
       end
 
       helper_method :highlight_badge
 
       feature_category :continuous_integration
+      urgency :low
 
       def show
-        if Feature.enabled?(:ci_pipeline_triggers_settings_vue_ui, @project)
-          @triggers_json = ::Ci::TriggerSerializer.new.represent(
-            @project.triggers, current_user: current_user, project: @project
-          ).to_json
-        end
+        @entity = :project
+        @variable_limit = ::Plan.default.actual_limits.project_ci_variables
+
+        triggers = ::Ci::TriggerSerializer.new.represent(
+          @project.triggers, current_user: current_user, project: @project
+        )
+
+        @triggers_json = Gitlab::Json.dump(triggers)
+
+        render
       end
 
       def update
@@ -55,7 +67,7 @@ module Projects
       end
 
       def reset_registration_token
-        @project.reset_runners_token!
+        ::Ci::Runners::ResetRegistrationTokenService.new(@project, current_user).execute
 
         flash[:toast] = _("New runners registration token has been generated!")
         redirect_to namespace_project_settings_ci_cd_path
@@ -65,7 +77,45 @@ module Projects
         private_runner_setup_scripts
       end
 
+      def export_job_token_authorizations
+        response = ::Ci::JobToken::ExportAuthorizationsService
+          .new(current_user: current_user, accessed_project: @project)
+          .execute
+
+        respond_to do |format|
+          format.csv do
+            if response.success?
+              send_data(response.payload.fetch(:data),
+                type: 'text/csv; charset=utf-8',
+                filename: response.payload.fetch(:filename))
+            else
+              flash[:alert] = _('Failed to generate export')
+
+              redirect_to project_settings_ci_cd_path(@project)
+            end
+          end
+        end
+      end
+
       private
+
+      def authorize_reset_cache!
+        return if can_any?(current_user, [
+          :admin_pipeline,
+          :admin_runner
+        ], project)
+
+        access_denied!
+      end
+
+      def authorize_show_cicd_settings!
+        return if can_any?(current_user, [
+          :admin_cicd_variables,
+          :admin_runner
+        ], project)
+
+        access_denied!
+      end
 
       def highlight_badge(name, content, language = nil)
         Gitlab::Highlight.highlight(name, content, language: language)
@@ -78,10 +128,10 @@ module Projects
       def permitted_project_params
         [
           :runners_token, :builds_enabled, :build_allow_git_fetch,
-          :build_timeout_human_readable, :build_coverage_regex, :public_builds,
+          :build_timeout_human_readable, :public_builds, :ci_separated_caches,
           :auto_cancel_pending_pipelines, :ci_config_path, :auto_rollback_enabled,
-          auto_devops_attributes: [:id, :domain, :enabled, :deploy_strategy],
-          ci_cd_settings_attributes: [:default_git_depth, :forward_deployment_enabled]
+          { auto_devops_attributes: [:id, :domain, :enabled, :deploy_strategy],
+            ci_cd_settings_attributes: [:default_git_depth, :forward_deployment_enabled, :forward_deployment_rollback_allowed] }
         ].tap do |list|
           list << :max_artifacts_size if can?(current_user, :update_max_artifacts_size, project)
         end
@@ -99,8 +149,7 @@ module Projects
         CreatePipelineWorker.perform_async(project.id, current_user.id, project.default_branch, :web, ignore_skip_ci: true, save_on_errors: false)
         # rubocop:enable CodeReuse/Worker
 
-        pipelines_link_start = '<a href="%{url}">'.html_safe % { url: project_pipelines_path(@project) }
-        flash[:toast] = _("A new Auto DevOps pipeline has been created, go to %{pipelines_link_start}Pipelines page%{pipelines_link_end} for details") % { pipelines_link_start: pipelines_link_start, pipelines_link_end: "</a>".html_safe }
+        flash[:toast] = _("A new Auto DevOps pipeline has been created, go to the Pipelines page for details")
       end
 
       def define_variables
@@ -121,11 +170,13 @@ module Projects
           .page(params[:specific_page]).per(NUMBER_OF_RUNNERS_PER_PAGE)
           .with_tags
 
-        @shared_runners = ::Ci::Runner.instance_type.active.with_tags
+        active_shared_runners = ::Ci::Runner.instance_type.active
+        @shared_runners_count = active_shared_runners.count
+        @shared_runners = active_shared_runners.page(params[:shared_runners_page]).per(NUMBER_OF_RUNNERS_PER_PAGE).with_tags
 
-        @shared_runners_count = @shared_runners.count(:all)
-
-        @group_runners = ::Ci::Runner.belonging_to_parent_group_of_project(@project.id).with_tags
+        parent_group_runners = ::Ci::Runner.belonging_to_parent_groups_of_project(@project.id)
+        @group_runners_count = parent_group_runners.count
+        @group_runners = parent_group_runners.page(params[:group_runners_page]).per(NUMBER_OF_RUNNERS_PER_PAGE).with_tags
       end
 
       def define_ci_variables
@@ -147,11 +198,13 @@ module Projects
         @ref = params[:ref] || @project.default_branch_or_main
 
         @badges = [Gitlab::Ci::Badge::Pipeline::Status,
-                   Gitlab::Ci::Badge::Coverage::Report]
+          Gitlab::Ci::Badge::Coverage::Report]
 
         @badges.map! do |badge|
           badge.new(@project, @ref).metadata
         end
+
+        @badges.append(Gitlab::Ci::Badge::Release::LatestRelease.new(@project, current_user).metadata)
       end
 
       def define_auto_devops_variables

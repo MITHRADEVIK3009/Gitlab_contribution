@@ -7,8 +7,8 @@ module Types
       class JobRestrictionType < BaseObject
         graphql_name 'CiConfigJobRestriction'
 
-        field :refs, [GraphQL::STRING_TYPE], null: true,
-              description: 'The Git refs the job restriction applies to.'
+        field :refs, [GraphQL::Types::String], null: true,
+          description: 'Git refs the job restriction applies to.'
       end
     end
   end

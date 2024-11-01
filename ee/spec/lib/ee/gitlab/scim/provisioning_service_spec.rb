@@ -2,19 +2,21 @@
 
 require 'spec_helper'
 
-RSpec.describe ::EE::Gitlab::Scim::ProvisioningService do
-  describe '#execute' do
-    let(:group) { create(:group) }
-    let(:service) { described_class.new(group, service_params) }
-    let(:enforced_sso) { false }
-    let!(:saml_provider) do
-      create(:saml_provider, group: group,
-                             enforced_sso: enforced_sso,
-                             default_membership_role: Gitlab::Access::DEVELOPER)
-    end
+RSpec.describe ::EE::Gitlab::Scim::ProvisioningService, feature_category: :system_access do
+  include LoginHelpers
 
-    before do
-      stub_licensed_features(group_saml: true)
+  describe '#execute' do
+    let_it_be(:organization) { create(:organization) }
+
+    let(:service) { described_class.new(service_params) }
+    let_it_be(:service_params) do
+      {
+        email: 'work@example.com',
+        name: 'Test Name',
+        extern_uid: 'test_uid',
+        username: 'username',
+        organization_id: organization.id
+      }
     end
 
     shared_examples 'success response' do
@@ -27,29 +29,22 @@ RSpec.describe ::EE::Gitlab::Scim::ProvisioningService do
       end
     end
 
-    shared_examples 'existing user' do
-      it 'does not create a new user' do
-        expect { service.execute }.not_to change { User.count }
-      end
-
-      it_behaves_like 'success response'
-
-      it 'creates the SCIM identity' do
-        expect { service.execute }.to change { ScimIdentity.count }.by(1)
-      end
-
-      it 'does not create the SAML identity' do
-        expect { service.execute }.not_to change { Identity.count }
-      end
+    it 'creates the SCIM identity' do
+      expect { service.execute }.to change { ScimIdentity.count }.by(1)
     end
 
-    context 'valid params' do
+    it 'does not creates the SAML identity' do
+      expect { service.execute }.not_to change { Identity.count }
+    end
+
+    context 'when valid params' do
       let_it_be(:service_params) do
         {
           email: 'work@example.com',
           name: 'Test Name',
           extern_uid: 'test_uid',
-          username: 'username'
+          username: 'username',
+          organization_id: organization.id
         }
       end
 
@@ -63,35 +58,33 @@ RSpec.describe ::EE::Gitlab::Scim::ProvisioningService do
         expect { service.execute }.to change { User.count }.by(1)
       end
 
-      it 'creates the group member' do
-        expect { service.execute }.to change { GroupMember.count }.by(1)
-      end
-
       it 'creates the correct user attributes' do
         service.execute
 
         expect(user).to be_a(User)
       end
 
-      context 'access level of created group member' do
-        let!(:saml_provider) do
-          create(:saml_provider, group: group, default_membership_role: Gitlab::Access::DEVELOPER)
+      context 'when email confirmation setting is set' do
+        using RSpec::Parameterized::TableSyntax
+
+        where(:email_confirmation_setting, :confirmed) do
+          'soft' | false
+          'hard' | false
+          'off' | true
         end
 
-        it 'sets the access level of the member as specified in saml_provider' do
-          service.execute
+        with_them do
+          before do
+            stub_application_setting_enum('email_confirmation_setting', email_confirmation_setting)
+          end
 
-          access_level = group.group_member(user).access_level
+          it "sets user confirmation according to setting" do
+            service.execute
 
-          expect(access_level).to eq(Gitlab::Access::DEVELOPER)
+            expect(user).to be_present
+            expect(user.reload.confirmed?).to be(confirmed)
+          end
         end
-      end
-
-      it 'user record requires confirmation' do
-        service.execute
-
-        expect(user).to be_present
-        expect(user).not_to be_confirmed
       end
 
       context 'when the current minimum password length is different from the default minimum password length' do
@@ -103,14 +96,45 @@ RSpec.describe ::EE::Gitlab::Scim::ProvisioningService do
           expect { service.execute }.to change { User.count }.by(1)
         end
       end
+
+      context 'when username contains invalid characters' do
+        subject(:result) { service.execute }
+
+        let_it_be(:service_params) do
+          {
+            email: 'work@example.com',
+            name: 'Test Name',
+            extern_uid: 'test_uid',
+            username: ' --ricky.^#!__the._raccoon--',
+            organization_id: organization.id
+          }
+        end
+
+        it 'sanitizes more special characters from the username' do
+          expect { result }.to change { User.count }.by(1)
+          expect(user.username).to eq('ricky.the.raccoon')
+        end
+
+        context 'and there is an existing user with the sanitized username' do
+          before do
+            create(:user, :with_namespace, username: 'ricky.the.raccoon')
+          end
+
+          it 'creates new user with non-conflicting username' do
+            expect { result }.to change { User.count }.by(1)
+            expect(user.username).to eq('ricky.the.raccoon1')
+          end
+        end
+      end
     end
 
-    context 'invalid params' do
+    context 'when invalid params' do
       let_it_be(:service_params) do
         {
           email: 'work@example.com',
           name: 'Test Name',
-          extern_uid: 'test_uid'
+          extern_uid: 'test_uid',
+          organization_id: organization.id
         }
       end
 
@@ -121,64 +145,78 @@ RSpec.describe ::EE::Gitlab::Scim::ProvisioningService do
       it 'fails with missing params' do
         expect(service.execute.message).to eq("Missing params: [:username]")
       end
-    end
 
-    let_it_be(:service_params) do
-      {
-        email: 'work@example.com',
-        name: 'Test Name',
-        extern_uid: 'test_uid',
-        username: 'username'
-      }
-    end
+      context 'when invalid user params' do
+        let_it_be(:service_params) do
+          {
+            email: 'work@example.com',
+            name: 'Test Name',
+            extern_uid: '',
+            username: '',
+            organization_id: organization.id
+          }
+        end
 
-    it 'creates the SCIM identity' do
-      expect { service.execute }.to change { ScimIdentity.count }.by(1)
-    end
+        let(:provision_response) do
+          ::EE::Gitlab::Scim::ProvisioningResponse.new(identity: nil,
+            status: :error,
+            message: "Extern uid can't be blank")
+        end
 
-    it 'creates the SAML identity' do
-      expect { service.execute }.to change { Identity.count }.by(1)
+        it 'does not return nil result' do
+          expect(service.execute).not_to be_nil
+        end
+
+        it 'returns error response' do
+          expect(service.execute.to_json).to eq(provision_response.to_json)
+        end
+      end
     end
 
     context 'for an existing user' do
       before do
-        create(:email, user: user, email: 'work@example.com')
+        create(:email, :confirmed, user: user, email: 'work@example.com')
       end
+
       let(:user) { create(:user) }
 
-      context 'when user is not a group member' do
-        it_behaves_like 'existing user'
-
-        it 'creates the group member' do
-          expect { service.execute }.to change { GroupMember.count }.by(1)
-        end
-
-        context 'with enforced SSO' do
-          let(:enforced_sso) { true }
-
-          it 'does not create the group member' do
-            expect { service.execute }.not_to change { GroupMember.count }
-          end
-
-          it 'does not create the SAML identity' do
-            expect { service.execute }.not_to change { Identity.count }
-          end
-
-          it 'does not create the SCIM identity' do
-            expect { service.execute }.not_to change { ScimIdentity.count }
-          end
-        end
+      it 'does not create a new user' do
+        expect { service.execute }.not_to change { User.count }
       end
 
-      context 'when user is an existing group member' do
-        before do
-          group.add_guest(user)
+      it_behaves_like 'success response'
+
+      it 'creates the SCIM identity' do
+        expect { service.execute }.to change { ScimIdentity.count }.by(1)
+      end
+
+      it 'does not create the SAML identity' do
+        expect { service.execute }.not_to change { Identity.count }
+      end
+
+      context 'when invalid identity' do
+        let_it_be(:service_params) do
+          {
+            email: 'work@example.com',
+            name: 'Test Name',
+            extern_uid: '',
+            username: 'username',
+            organization_id: organization.id
+          }
         end
 
-        it_behaves_like 'existing user'
+        let(:provision_response) do
+          ::EE::Gitlab::Scim::ProvisioningResponse.new(identity: nil,
+            status: :error,
+            message: "Extern uid can't be blank")
+        end
 
-        it 'does not create the group member' do
-          expect { service.execute }.not_to change { GroupMember.count }
+        it 'does not return nil result' do
+          expect(service.execute).not_to be_nil
+        end
+
+        it 'returns error response' do
+          expect(service.execute.to_json).to eq(provision_response.to_json)
         end
       end
     end

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Geo::LogCursor::Daemon, :clean_gitlab_redis_shared_state do
+RSpec.describe Gitlab::Geo::LogCursor::Daemon, :clean_gitlab_redis_shared_state, feature_category: :geo_replication do
   include ::EE::GeoHelpers
   include ExclusiveLeaseHelpers
 
@@ -81,12 +81,10 @@ RSpec.describe Gitlab::Geo::LogCursor::Daemon, :clean_gitlab_redis_shared_state 
 
           is_expected.to receive(:find_and_handle_events!).and_raise('any error').twice
 
-          Timecop.freeze do
-            daemon.run_once!
+          daemon.run_once!
 
-            Timecop.travel(described_class::MAX_ERROR_DURATION + 1.second) do
-              daemon.run_once!
-            end
+          travel_to((described_class::MAX_ERROR_DURATION + 1.second).from_now) do
+            daemon.run_once!
           end
         end
       end
@@ -95,17 +93,15 @@ RSpec.describe Gitlab::Geo::LogCursor::Daemon, :clean_gitlab_redis_shared_state 
         it 'does not call `#exit!`' do
           is_expected.not_to receive(:exit!)
 
-          Timecop.freeze do
-            is_expected.to receive(:find_and_handle_events!).and_raise('any error')
+          is_expected.to receive(:find_and_handle_events!).and_raise('any error')
+          daemon.run_once!
+
+          travel_to((described_class::MAX_ERROR_DURATION + 1.second).from_now) do
+            is_expected.to receive(:find_and_handle_events!) # successful
             daemon.run_once!
 
-            Timecop.travel(described_class::MAX_ERROR_DURATION + 1.second) do
-              is_expected.to receive(:find_and_handle_events!) # successful
-              daemon.run_once!
-
-              is_expected.to receive(:find_and_handle_events!).and_raise('any error')
-              daemon.run_once!
-            end
+            is_expected.to receive(:find_and_handle_events!).and_raise('any error')
+            daemon.run_once!
           end
         end
       end
@@ -114,9 +110,8 @@ RSpec.describe Gitlab::Geo::LogCursor::Daemon, :clean_gitlab_redis_shared_state 
 
   describe '#find_and_handle_events!' do
     context 'with some event logs' do
-      let(:project) { create(:project) }
-      let(:repository_updated_event) { create(:geo_repository_updated_event, project: project) }
-      let(:event_log) { create(:geo_event_log, repository_updated_event: repository_updated_event) }
+      let(:cache_invalidation_event) { create(:geo_cache_invalidation_event) }
+      let(:event_log) { create(:geo_event_log, cache_invalidation_event: cache_invalidation_event) }
       let(:batch) { [event_log] }
       let!(:event_log_state) { create(:geo_event_log_state, event_id: event_log.id - 1) }
 
@@ -127,7 +122,7 @@ RSpec.describe Gitlab::Geo::LogCursor::Daemon, :clean_gitlab_redis_shared_state 
       end
 
       it 'calls #handle_gap_event for each gap the gap tracking finds' do
-        second_event_log = create(:geo_event_log, repository_updated_event: repository_updated_event)
+        second_event_log = create(:geo_event_log, cache_invalidation_event: cache_invalidation_event)
 
         allow_any_instance_of(::Gitlab::Geo::LogCursor::EventLogs).to receive(:fetch_in_batches)
         allow(daemon.send(:gap_tracking)).to receive(:fill_gaps).and_yield(event_log).and_yield(second_event_log)
@@ -143,104 +138,6 @@ RSpec.describe Gitlab::Geo::LogCursor::Daemon, :clean_gitlab_redis_shared_state 
         allow(daemon).to receive(:exit?).and_return(true)
 
         expect(daemon).not_to receive(:handle_events)
-
-        daemon.find_and_handle_events!
-      end
-    end
-
-    context 'when node has namespace restrictions' do
-      let(:group_1) { create(:group) }
-      let(:group_2) { create(:group) }
-      let(:project) { create(:project, group: group_1) }
-      let(:repository_updated_event) { create(:geo_repository_updated_event, project: project) }
-      let(:event_log) { create(:geo_event_log, repository_updated_event: repository_updated_event) }
-      let!(:event_log_state) { create(:geo_event_log_state, event_id: event_log.id - 1) }
-      let!(:registry) { create(:geo_project_registry, :synced, project: project) }
-
-      before do
-        allow(Gitlab::ShardHealthCache).to receive(:healthy_shard?).with('default').and_return(true)
-        allow(Gitlab::Geo::Logger).to receive(:info).and_call_original
-      end
-
-      it 'replays events for projects that belong to selected namespaces to replicate' do
-        secondary.update!(namespaces: [group_1])
-
-        expect(Geo::ProjectSyncWorker).to receive(:perform_async).with(project.id, anything).once
-
-        daemon.find_and_handle_events!
-      end
-
-      it 'does not replay events for projects that do not belong to selected namespaces to replicate' do
-        secondary.update!(selective_sync_type: 'namespaces', namespaces: [group_2])
-
-        expect(Geo::ProjectSyncWorker).not_to receive(:perform_async).with(project.id, anything)
-
-        daemon.find_and_handle_events!
-      end
-
-      it 'detects when an event was skipped' do
-        updated_event = create(:geo_repository_updated_event, project: project)
-        new_event = create(:geo_event_log, id: event_log.id + 2, repository_updated_event: updated_event)
-
-        daemon.find_and_handle_events!
-
-        create(:geo_event_log, id: event_log.id + 1)
-
-        expect(read_gaps).to eq([event_log.id + 1])
-
-        expect(::Geo::EventLogState.last_processed.id).to eq(new_event.id)
-      end
-
-      it 'detects when an event was skipped between batches' do
-        updated_event = create(:geo_repository_updated_event, project: project)
-        new_event = create(:geo_event_log, repository_updated_event: updated_event)
-
-        daemon.find_and_handle_events!
-
-        create(:geo_event_log, id: new_event.id + 3, repository_updated_event: updated_event)
-
-        daemon.find_and_handle_events!
-
-        create(:geo_event_log, id: new_event.id + 1, repository_updated_event: updated_event)
-        create(:geo_event_log, id: new_event.id + 2, repository_updated_event: updated_event)
-
-        expect(read_gaps).to eq([new_event.id + 1, new_event.id + 2])
-      end
-
-      it "logs a message if an associated event can't be found" do
-        new_event = create(:geo_event_log)
-
-        expect(Gitlab::Geo::Logger).to receive(:warn)
-                                        .with(hash_including(
-                                                class: 'Gitlab::Geo::LogCursor::Daemon',
-                                                message: '#handle_single_event: unknown event',
-                                                event_log_id: new_event.id))
-
-        daemon.find_and_handle_events!
-
-        expect(::Geo::EventLogState.last_processed.id).to eq(new_event.id)
-      end
-
-      it 'logs a message for skipped events' do
-        secondary.update!(selective_sync_type: 'namespaces', namespaces: [group_2])
-
-        expect(Gitlab::Geo::Logger).to receive(:info).with(hash_including(
-                                                             :pid,
-                                                             :cursor_delay_s,
-                                                             message: 'Skipped event',
-                                                             class: 'Gitlab::Geo::LogCursor::Daemon',
-                                                             event_log_id: event_log.id,
-                                                             event_id: repository_updated_event.id,
-                                                             event_type: 'Geo::RepositoryUpdatedEvent',
-                                                             project_id: project.id))
-
-        daemon.find_and_handle_events!
-      end
-
-      it 'does not replay events for projects that do not belong to selected shards to replicate' do
-        secondary.update!(selective_sync_type: 'shards', selective_sync_shards: ['broken'])
-
-        expect(Geo::ProjectSyncWorker).not_to receive(:perform_async).with(project.id, anything)
 
         daemon.find_and_handle_events!
       end
@@ -277,7 +174,7 @@ RSpec.describe Gitlab::Geo::LogCursor::Daemon, :clean_gitlab_redis_shared_state 
   end
 
   describe '#handle_single_event' do
-    let_it_be(:event_log) { create(:geo_event_log, :updated_event) }
+    let_it_be(:event_log) { create(:geo_event_log, :geo_event) }
 
     it 'skips execution when no event data is found' do
       event_log = build(:geo_event_log)
@@ -303,7 +200,7 @@ RSpec.describe Gitlab::Geo::LogCursor::Daemon, :clean_gitlab_redis_shared_state 
   def read_gaps
     gaps = []
 
-    Timecop.travel(12.minutes) do
+    travel_to(12.minutes.from_now) do
       daemon.send(:gap_tracking).send(:fill_gaps) { |event| gaps << event.id }
     end
 

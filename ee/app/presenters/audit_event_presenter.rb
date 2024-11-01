@@ -1,16 +1,18 @@
 # frozen_string_literal: true
 
 class AuditEventPresenter < Gitlab::View::Presenter::Simple
-  presents :audit_event
+  presents ::AuditEvent, as: :audit_event
 
   def author_name
     audit_event.author_name
   end
 
   def author_url
-    return if author.is_a?(Gitlab::Audit::NullAuthor)
-
-    url_for(user_path(author))
+    if author.is_a?(Gitlab::Audit::NullAuthor)
+      author.full_path
+    else
+      url_for(user_path(author))
+    end
   end
 
   def target
@@ -34,11 +36,15 @@ class AuditEventPresenter < Gitlab::View::Presenter::Simple
   def object_url
     return if entity.is_a?(Gitlab::Audit::NullEntity)
 
+    return Gitlab::Routing.url_helpers.admin_root_url if entity.is_a?(Gitlab::Audit::InstanceScope)
+
     url_for(entity)
+  rescue NoMethodError
+    ''
   end
 
   def date
-    audit_event.created_at.to_s(:db)
+    audit_event.created_at.utc
   end
 
   def action
@@ -52,6 +58,6 @@ class AuditEventPresenter < Gitlab::View::Presenter::Simple
   end
 
   def entity
-    @entity ||= audit_event.lazy_entity
+    @entity ||= audit_event.entity
   end
 end

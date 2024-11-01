@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Merge requests > User merges immediately', :js do
+RSpec.describe 'Merge requests > User merges immediately', :js, feature_category: :code_review_workflow do
   let_it_be(:project) { create(:project, :repository) }
   let_it_be(:user) { create(:user) }
 
@@ -18,32 +18,47 @@ RSpec.describe 'Merge requests > User merges immediately', :js do
 
   before_all do
     project.add_maintainer(user)
-    project.update!(merge_pipelines_enabled: true, merge_trains_enabled: true)
+    project.update!(merge_pipelines_enabled: true, merge_trains_enabled: true, merge_trains_skip_train_allowed: true)
     merge_request.all_pipelines.first.succeed!
     merge_request.update_head_pipeline
   end
 
-  before do
-    stub_feature_flags(disable_merge_trains: false)
-    stub_licensed_features(merge_pipelines: true, merge_trains: true)
-    stub_ci_pipeline_yaml_file(YAML.dump(ci_yaml))
-
-    sign_in(user)
-    visit project_merge_request_path(project, merge_request)
-    wait_for_requests
+  def merge_button
+    find('[data-testid="ready_to_merge_state"] .accept-merge-request.btn-confirm')
   end
 
-  context 'when the merge request is on the merge train' do
-    def merge_button
-      find('.mr-widget-body .accept-merge-request.btn-confirm')
+  def open_warning_dialog(confirm_button: 'Merge immediately', dialog_id: '#merge-immediately-confirmation-dialog')
+    find('[data-testid="ready_to_merge_state"] .gl-new-dropdown-toggle').click
+
+    click_button confirm_button
+
+    expect(page).to have_selector(dialog_id)
+  end
+
+  def merge_from_warning_dialog(
+    confirm_button: 'Merge now and restart train',
+    dropdown_button: "Merge now and restart train")
+    Sidekiq::Testing.fake! do
+      open_warning_dialog(confirm_button: confirm_button,
+        dialog_id: '#merge-train-restart-train-confirmation-dialog')
+
+      click_button dropdown_button
+
+      wait_for_requests
+
+      expect(find_by_testid('merging-state')).to have_content('Merging!')
     end
+  end
 
-    def open_warning_dialog
-      find('.mr-widget-body .dropdown-toggle').click
+  context 'when the merge request is on the merge train and the merge_trains_skip_train feature flag is disabled' do
+    before do
+      stub_licensed_features(merge_pipelines: true, merge_trains: true)
+      stub_feature_flags(merge_trains_skip_train: false)
+      stub_ci_pipeline_yaml_file(YAML.dump(ci_yaml))
 
-      click_button 'Merge immediately'
-
-      expect(page).to have_selector('#merge-immediately-confirmation-dialog')
+      sign_in(user)
+      visit project_merge_request_path(project, merge_request)
+      wait_for_requests
     end
 
     it 'shows a warning dialog and does nothing if the user selects "Cancel"' do
@@ -52,7 +67,7 @@ RSpec.describe 'Merge requests > User merges immediately', :js do
 
         find(':focus').send_keys :enter
 
-        expect(merge_button).to have_no_content('Merge in progress')
+        expect(merge_button).to have_content('Merge')
       end
     end
 
@@ -62,8 +77,40 @@ RSpec.describe 'Merge requests > User merges immediately', :js do
 
         click_button 'Merge immediately'
 
-        expect(merge_button).to have_content('Merge in progress')
+        expect(find_by_testid('merging-state')).to have_content('Merging!')
       end
+    end
+  end
+
+  context 'when the merge request is on the merge train and the merge_trains_skip_train feature flag is enabled' do
+    before do
+      stub_licensed_features(merge_pipelines: true, merge_trains: true)
+      stub_feature_flags(merge_trains_skip_train: true)
+      stub_ci_pipeline_yaml_file(YAML.dump(ci_yaml))
+
+      sign_in(user)
+      visit project_merge_request_path(project, merge_request)
+      wait_for_requests
+    end
+
+    it 'shows a warning dialog and does nothing if the user selects "Cancel"' do
+      Sidekiq::Testing.fake! do
+        open_warning_dialog(confirm_button: 'Merge now and restart train',
+          dialog_id: '#merge-train-restart-train-confirmation-dialog')
+
+        find(':focus').send_keys :enter
+
+        expect(merge_button).to have_content('Merge')
+      end
+    end
+
+    it 'shows a warning dialog and merges immediately while restarting the train after the user confirms' do
+      merge_from_warning_dialog
+    end
+
+    it 'shows a warning dialog and merges immediately without restarting the train after the user confirms' do
+      merge_from_warning_dialog(confirm_button: "Merge now and don't restart train",
+        dropdown_button: "Merge now and don't restart train")
     end
   end
 end

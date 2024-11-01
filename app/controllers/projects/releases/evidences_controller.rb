@@ -8,6 +8,7 @@ module Projects
       before_action :authorize_read_release_evidence!
 
       feature_category :release_evidence
+      urgency :low
 
       def show
         respond_to do |format|
@@ -20,7 +21,6 @@ module Projects
       private
 
       def authorize_read_release_evidence!
-        access_denied! unless Feature.enabled?(:release_evidence, project, default_enabled: true)
         access_denied! unless can?(current_user, :read_release_evidence, evidence)
       end
 

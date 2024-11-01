@@ -3,7 +3,7 @@
 module Elastic
   class DataMigrationService
     MIGRATIONS_PATH = 'ee/elastic/migrate'
-    MIGRATION_REGEXP = /\A([0-9]+)_([_a-z0-9]*)\.rb\z/.freeze
+    MIGRATION_REGEXP = /\A([0-9]+)_([_a-z0-9]*)\.rb\z/
     CACHE_TIMEOUT = 30.minutes
 
     class << self
@@ -11,13 +11,14 @@ module Elastic
         Dir[migrations_full_path]
       end
 
-      def migrations
+      def migrations(exclude_skipped: false)
         migrations = migration_files.map do |file|
           version, name = parse_migration_filename(file)
 
           Elastic::MigrationRecord.new(version: version.to_i, name: name.camelize, filename: file)
         end
 
+        migrations.reject!(&:skip?) if exclude_skipped
         migrations.sort_by(&:version)
       end
 
@@ -69,13 +70,13 @@ module Elastic
       end
 
       def pending_migrations?
-        migrations.reverse.any? do |migration|
+        migrations(exclude_skipped: true).reverse.any? do |migration|
           !migration_has_finished?(migration.name_for_key)
         end
       end
 
       def pending_migrations
-        migrations.select do |migration|
+        migrations(exclude_skipped: true).select do |migration|
           !migration_has_finished?(migration.name_for_key)
         end
       end
@@ -93,10 +94,16 @@ module Elastic
       end
 
       def mark_all_as_completed!
-        migrations.each do |migration|
-          migration.save!(completed: true)
+        bulk_request = migrations.flat_map do |migration|
           drop_migration_has_finished_cache!(migration)
+
+          [
+            { index: { _id: migration.version } },
+            migration.to_h(completed: true)
+          ]
         end
+
+        helper.client.bulk(index: helper.migrations_index_name, body: bulk_request, refresh: true)
       end
 
       private
@@ -111,6 +118,10 @@ module Elastic
 
       def migrations_full_path
         Rails.root.join(MIGRATIONS_PATH, '**', '[0-9]*_*.rb').to_s
+      end
+
+      def helper
+        @helper ||= ::Gitlab::Elastic::Helper.default
       end
     end
   end

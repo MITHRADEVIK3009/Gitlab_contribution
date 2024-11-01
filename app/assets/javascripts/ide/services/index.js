@@ -1,18 +1,9 @@
-import getIdeProject from 'ee_else_ce/ide/queries/get_ide_project.query.graphql';
 import Api from '~/api';
-import dismissUserCallout from '~/graphql_shared/mutations/dismiss_user_callout.mutation.graphql';
+import getIdeProject from 'ee_else_ce/ide/queries/get_ide_project.query.graphql';
+import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import axios from '~/lib/utils/axios_utils';
 import { joinPaths, escapeFileUrl } from '~/lib/utils/url_utility';
-import ciConfig from '~/pipeline_editor/graphql/queries/ci_config.graphql';
-import { query, mutate } from './gql';
-
-const fetchApiProjectData = (projectPath) => Api.project(projectPath).then(({ data }) => data);
-
-const fetchGqlProjectData = (projectPath) =>
-  query({
-    query: getIdeProject,
-    variables: { projectPath },
-  }).then(({ data }) => data.project);
+import { query } from './gql';
 
 export default {
   getFileData(endpoint) {
@@ -61,18 +52,6 @@ export default {
       )
       .then(({ data }) => data);
   },
-  getProjectData(namespace, project) {
-    const projectPath = `${namespace}/${project}`;
-
-    return Promise.all([fetchApiProjectData(projectPath), fetchGqlProjectData(projectPath)]).then(
-      ([apiProjectData, gqlProjectData]) => ({
-        data: {
-          ...apiProjectData,
-          ...gqlProjectData,
-        },
-      }),
-    );
-  },
   getProjectMergeRequests(projectId, params = {}) {
     return Api.projectMergeRequests(projectId, params);
   },
@@ -103,16 +82,13 @@ export default {
     const url = `${gon.relative_url_root}/${projectPath}/service_ping/web_ide_pipelines_count`;
     return axios.post(url);
   },
-  getCiConfig(projectPath, content) {
+  getProjectPermissionsData(projectPath) {
     return query({
-      query: ciConfig,
-      variables: { projectPath, content },
-    }).then(({ data }) => data.ciConfig);
-  },
-  dismissUserCallout(name) {
-    return mutate({
-      mutation: dismissUserCallout,
-      variables: { input: { featureName: name } },
-    }).then(({ data }) => data);
+      query: getIdeProject,
+      variables: { projectPath },
+    }).then(({ data }) => ({
+      ...data.project,
+      id: getIdFromGraphQLId(data.project.id),
+    }));
   },
 };

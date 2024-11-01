@@ -2,8 +2,8 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Epic quick actions', :js do
-  include Spec::Support::Helpers::Features::NotesHelpers
+RSpec.describe 'Epic quick actions', :js, feature_category: :team_planning do
+  include Features::NotesHelpers
 
   let(:user) { create(:user) }
   let(:group) { create(:group) }
@@ -11,6 +11,7 @@ RSpec.describe 'Epic quick actions', :js do
 
   before do
     stub_licensed_features(epics: true)
+    stub_feature_flags(namespace_level_work_items: false, work_item_epics: false)
     group.add_developer(user)
 
     sign_in(user)

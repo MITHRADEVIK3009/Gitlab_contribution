@@ -5,34 +5,28 @@ module Mutations
     class Delete < BaseMutation
       graphql_name 'DastSiteProfileDelete'
 
-      argument :full_path, GraphQL::ID_TYPE,
-               required: true,
-               description: 'The project the site profile belongs to.'
+      ProfileID = ::Types::GlobalIDType[::DastSiteProfile]
 
-      argument :id, ::Types::GlobalIDType[::DastSiteProfile],
-               required: true,
-               description: 'ID of the site profile to be deleted.'
+      argument :full_path, GraphQL::Types::ID,
+        required: false,
+        deprecated: { reason: 'Full path not required to qualify Global ID', milestone: '14.5' },
+        description: 'Project the site profile belongs to.'
+
+      argument :id, ProfileID,
+        required: true,
+        description: 'ID of the site profile to be deleted.'
 
       authorize :create_on_demand_dast_scan
 
-      def resolve(full_path:, id:)
-        project = authorized_find!(full_path)
-        # TODO: remove explicit coercion once compatibility layer is removed
-        # See: https://gitlab.com/gitlab-org/gitlab/-/issues/257883
-        id = ::Types::GlobalIDType[::DastSiteProfile].coerce_isolated_input(id)
+      def resolve(id:, full_path: nil)
+        dast_site_profile = authorized_find!(id: id)
 
-        service = ::AppSec::Dast::SiteProfiles::DestroyService.new(project, current_user)
-        result = service.execute(id: id.model_id)
+        service = ::AppSec::Dast::SiteProfiles::DestroyService.new(dast_site_profile.project, current_user)
+        result = service.execute(id: dast_site_profile.id)
 
         return { errors: result.errors } unless result.success?
 
         { errors: [] }
-      end
-
-      private
-
-      def find_object(full_path)
-        Project.find_by_full_path(full_path)
       end
     end
   end

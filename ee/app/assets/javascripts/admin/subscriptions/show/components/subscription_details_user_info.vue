@@ -1,44 +1,16 @@
 <script>
-import { GlCard, GlLink, GlSprintf } from '@gitlab/ui';
-import { helpPagePath } from '~/helpers/help_page_helper';
-import {
-  billableUsersText,
-  billableUsersTitle,
-  maximumUsersText,
-  maximumUsersTitle,
-  usersInSubscriptionText,
-  usersInSubscriptionTitle,
-  usersInSubscriptionUnlimited,
-  usersOverSubscriptionText,
-  usersOverSubscriptionTitle,
-} from '../constants';
-
-export const billableUsersURL = helpPagePath('subscriptions/self_managed/index', {
-  anchor: 'billable-users',
-});
-export const trueUpURL =
-  'https://about.gitlab.com/pricing/licensing-faq/#what-does-users-over-license-mean';
+import { GlCard, GlSprintf } from '@gitlab/ui';
+import { n__, __ } from '~/locale';
+import HelpPageLink from '~/vue_shared/components/help_page_link/help_page_link.vue';
+import PromoPageLink from '~/vue_shared/components/promo_page_link/promo_page_link.vue';
 
 export default {
-  i18n: {
-    billableUsersTitle,
-    maximumUsersTitle,
-    usersInSubscriptionTitle,
-    usersOverSubscriptionTitle,
-    billableUsersText,
-    maximumUsersText,
-    usersInSubscriptionText,
-    usersOverSubscriptionText,
-  },
-  links: {
-    billableUsersURL,
-    trueUpURL,
-  },
   name: 'SubscriptionDetailsUserInfo',
   components: {
     GlCard,
-    GlLink,
     GlSprintf,
+    HelpPageLink,
+    PromoPageLink,
   },
   props: {
     subscription: {
@@ -48,7 +20,7 @@ export default {
   },
   computed: {
     usersInSubscription() {
-      return this.subscription.usersInLicenseCount ?? usersInSubscriptionUnlimited;
+      return this.subscription.usersInLicenseCount ?? __('Unlimited');
     },
     billableUsers() {
       return this.subscription.billableUsersCount;
@@ -59,76 +31,108 @@ export default {
     usersOverSubscription() {
       return this.subscription.usersOverLicenseCount;
     },
+    usersOverSubscriptionText() {
+      if (this.subscription.trial) {
+        return __(
+          "You are using a trial license. When you use a paid subscription, you'll be charged for %{trueUpLinkStart}users over license%{trueUpLinkEnd}.",
+        );
+      }
+
+      return __(
+        "You'll be charged for %{trueUpLinkStart}users over license%{trueUpLinkEnd} on a quarterly or annual basis, depending on the terms of your agreement.",
+      );
+    },
+    isUsersInSubscriptionVisible() {
+      return this.subscription.plan === 'ultimate';
+    },
+    usersInSubscriptionTitle() {
+      if (this.subscription.usersInLicenseCount) {
+        return n__(
+          'User in subscription',
+          'Users in subscription',
+          this.subscription.usersInLicenseCount,
+        );
+      }
+
+      return __('Users in subscription');
+    },
   },
+  trueUpPath: '/pricing/licensing-faq/#what-does-users-over-license-mean',
 };
 </script>
 
 <template>
-  <section class="row">
-    <div class="col-md-6 gl-mb-5">
-      <gl-card class="gl-h-full" data-testid="users-in-subscription">
-        <header>
-          <h2 data-qa-selector="users_in_subscription">{{ usersInSubscription }}</h2>
-          <h5 class="gl-font-weight-normal text-uppercase">
-            {{ $options.i18n.usersInSubscriptionTitle }}
-          </h5>
-        </header>
-        <p>
-          {{ $options.i18n.usersInSubscriptionText }}
-        </p>
-      </gl-card>
-    </div>
+  <div class="gl-mb-6 gl-grid gl-gap-5 sm:gl-grid-cols-2">
+    <gl-card>
+      <header>
+        <h5 class="gl-mt-0 gl-font-normal gl-text-secondary">{{ usersInSubscriptionTitle }}</h5>
+        <h2 class="!gl-mt-0" data-testid="users-in-subscription-content">
+          {{ usersInSubscription }}
+        </h2>
+      </header>
+      <div v-if="isUsersInSubscriptionVisible" data-testid="users-in-subscription-desc">
+        {{
+          __(
+            `Users with a Guest role or those who don't belong to a Project or Group will not use a seat from your license.`,
+          )
+        }}
+      </div>
+    </gl-card>
 
-    <div class="col-md-6 gl-mb-5">
-      <gl-card class="gl-h-full" data-testid="billable-users">
-        <header>
-          <h2 data-qa-selector="billable_users">{{ billableUsers }}</h2>
-          <h5 class="gl-font-weight-normal text-uppercase">
-            {{ $options.i18n.billableUsersTitle }}
-          </h5>
-        </header>
-        <p>
-          <gl-sprintf :message="$options.i18n.billableUsersText">
-            <template #billableUsersLink="{ content }">
-              <gl-link :href="$options.links.billableUsersURL" target="_blank"
-                >{{ content }}
-              </gl-link>
-            </template>
-          </gl-sprintf>
-        </p>
-      </gl-card>
-    </div>
+    <gl-card data-testid="billable-users">
+      <header>
+        <h5 class="gl-mt-0 gl-font-normal gl-text-secondary">
+          {{ __('Billable users') }}
+        </h5>
+        <h2 class="!gl-mt-0" data-testid="billable-users-count">{{ billableUsers }}</h2>
+      </header>
+      <div>
+        <gl-sprintf
+          :message="
+            __(
+              'This is the number of %{billableUsersLinkStart}billable users%{billableUsersLinkEnd} on your installation, and this is the minimum number you need to purchase when you renew your license.',
+            )
+          "
+        >
+          <template #billableUsersLink="{ content }">
+            <help-page-link href="subscriptions/self_managed/index#billable-users">
+              {{ content }}
+            </help-page-link>
+          </template>
+        </gl-sprintf>
+      </div>
+    </gl-card>
 
-    <div class="col-md-6 gl-mb-5">
-      <gl-card class="gl-h-full" data-testid="maximum-users">
-        <header>
-          <h2 data-qa-selector="maximum_users">{{ maximumUsers }}</h2>
-          <h5 class="gl-font-weight-normal text-uppercase">
-            {{ $options.i18n.maximumUsersTitle }}
-          </h5>
-        </header>
-        <p>
-          {{ $options.i18n.maximumUsersText }}
-        </p>
-      </gl-card>
-    </div>
+    <gl-card data-testid="maximum-users">
+      <header>
+        <h5 class="gl-mt-0 gl-font-normal gl-text-secondary">
+          {{ __('Maximum users') }}
+        </h5>
+        <h2 class="!gl-mt-0">{{ maximumUsers }}</h2>
+      </header>
+      <div>
+        {{
+          __('This is the highest peak of users on your installation since the license started.')
+        }}
+      </div>
+    </gl-card>
 
-    <div class="col-md-6 gl-mb-5">
-      <gl-card class="gl-h-full" data-testid="users-over-license">
-        <header>
-          <h2 data-qa-selector="users_over_subscription">{{ usersOverSubscription }}</h2>
-          <h5 class="gl-font-weight-normal text-uppercase">
-            {{ $options.i18n.usersOverSubscriptionTitle }}
-          </h5>
-        </header>
-        <p>
-          <gl-sprintf :message="$options.i18n.usersOverSubscriptionText">
-            <template #trueUpLink="{ content }">
-              <gl-link :href="$options.links.trueUpURL">{{ content }}</gl-link>
-            </template>
-          </gl-sprintf>
-        </p>
-      </gl-card>
-    </div>
-  </section>
+    <gl-card data-testid="users-over-license">
+      <header>
+        <h5 class="gl-mt-0 gl-font-normal gl-text-secondary">
+          {{ __('Users over subscription') }}
+        </h5>
+        <h2 class="!gl-mt-0">{{ usersOverSubscription }}</h2>
+      </header>
+      <div>
+        <gl-sprintf :message="usersOverSubscriptionText">
+          <template #trueUpLink="{ content }">
+            <promo-page-link :path="$options.trueUpPath">
+              {{ content }}
+            </promo-page-link>
+          </template>
+        </gl-sprintf>
+      </div>
+    </gl-card>
+  </div>
 </template>

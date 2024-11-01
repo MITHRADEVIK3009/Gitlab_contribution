@@ -1,14 +1,16 @@
 import { GlLink, GlLoadingIcon, GlSprintf } from '@gitlab/ui';
-import { shallowMount } from '@vue/test-utils';
-import { merge } from 'lodash';
 import Vue from 'vue';
 import VueApollo from 'vue-apollo';
-import SASTConfigurationApp from 'ee/security_configuration/sast/components/app.vue';
+import createMockApollo from 'helpers/mock_apollo_helper';
+import PageHeading from '~/vue_shared/components/page_heading.vue';
+import ConfigurationPageLayout from 'ee/security_configuration/components/configuration_page_layout.vue';
+import SASTConfigurationApp, { i18n } from 'ee/security_configuration/sast/components/app.vue';
 import ConfigurationForm from 'ee/security_configuration/sast/components/configuration_form.vue';
 import sastCiConfigurationQuery from 'ee/security_configuration/sast/graphql/sast_ci_configuration.query.graphql';
-import { stripTypenames } from 'helpers/graphql_helpers';
-import createMockApollo from 'helpers/mock_apollo_helper';
+import waitForPromises from 'helpers/wait_for_promises';
+import { mountExtended } from 'helpers/vue_test_utils_helper';
 import { sastCiConfigurationQueryResponse } from '../mock_data';
+import { specificErrorMessage } from '../constants';
 
 Vue.use(VueApollo);
 
@@ -19,47 +21,40 @@ describe('SAST Configuration App', () => {
   let wrapper;
 
   const pendingHandler = () => new Promise(() => {});
-  const successHandler = async () => sastCiConfigurationQueryResponse;
-  const failureHandler = async () => ({ errors: [{ message: 'some error' }] });
-  const createMockApolloProvider = (handler) =>
-    createMockApollo([[sastCiConfigurationQuery, handler]]);
+  const successHandler = () => sastCiConfigurationQueryResponse;
+  const failureHandler = jest.fn().mockRejectedValue(new Error('Error'));
+  const failureHandlerGraphQL = () => ({ errors: [{ message: specificErrorMessage }] });
 
-  const createComponent = (options) => {
-    wrapper = shallowMount(
-      SASTConfigurationApp,
-      merge(
-        {
-          // Use a function reference here so it's lazily initialized, and can
-          // be replaced with other handlers in certain tests without
-          // initialising twice.
-          apolloProvider: () => createMockApolloProvider(successHandler),
-          provide: {
-            sastDocumentationPath,
-            projectPath,
-          },
-        },
-        options,
-      ),
-    );
+  const createMockApolloProvider = (handler) => {
+    return createMockApollo([[sastCiConfigurationQuery, handler]]);
   };
 
-  const findHeader = () => wrapper.find('header');
-  const findSubHeading = () => findHeader().find('p');
-  const findLink = (container = wrapper) => container.find(GlLink);
-  const findConfigurationForm = () => wrapper.find(ConfigurationForm);
-  const findLoadingIcon = () => wrapper.find(GlLoadingIcon);
-  const findErrorAlert = () => wrapper.find('[data-testid="error-alert"]');
-  const findFeedbackAlert = () => wrapper.find('[data-testid="feedback-alert"]');
+  const createComponent = ({ options, customMock } = {}) => {
+    wrapper = mountExtended(SASTConfigurationApp, {
+      apolloProvider: customMock || createMockApolloProvider(successHandler),
+      provide: {
+        sastDocumentationPath,
+        projectPath,
+      },
+      options,
+      stubs: {
+        PageHeading,
+      },
+    });
+    return waitForPromises();
+  };
 
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
+  const findHeadingDescription = () => wrapper.findByTestId('page-heading-description');
+  const findLink = (container = wrapper) => container.findComponent(GlLink);
+  const findConfigurationForm = () => wrapper.findComponent(ConfigurationForm);
+  const findLoadingIcon = () => wrapper.findComponent(GlLoadingIcon);
+  const findErrorAlert = () => wrapper.findByTestId('error-alert');
+  const findFeedbackAlert = () => wrapper.findByTestId('configuration-page-alert');
 
   describe('feedback alert', () => {
     beforeEach(() => {
       createComponent({
-        stubs: { GlSprintf },
+        options: { stubs: { GlSprintf, ConfigurationPageLayout } },
       });
     });
 
@@ -68,21 +63,10 @@ describe('SAST Configuration App', () => {
     });
 
     it('links to the feedback issue', () => {
-      const link = findFeedbackAlert().find(GlLink);
+      const link = findFeedbackAlert().findComponent(GlLink);
       expect(link.attributes()).toMatchObject({
         href: SASTConfigurationApp.feedbackIssue,
         target: '_blank',
-      });
-    });
-
-    describe('when it is dismissed', () => {
-      beforeEach(() => {
-        findFeedbackAlert().vm.$emit('dismiss');
-        return wrapper.vm.$nextTick();
-      });
-
-      it('should not be displayed', () => {
-        expect(findFeedbackAlert().exists()).toBe(false);
       });
     });
   });
@@ -90,24 +74,24 @@ describe('SAST Configuration App', () => {
   describe('header', () => {
     beforeEach(() => {
       createComponent({
-        stubs: { GlSprintf },
+        options: { stubs: { GlSprintf, ConfigurationPageLayout } },
       });
     });
 
     it('displays a link to sastDocumentationPath', () => {
-      expect(findLink(findHeader()).attributes('href')).toBe(sastDocumentationPath);
+      expect(findLink(findHeadingDescription()).attributes('href')).toBe(sastDocumentationPath);
     });
 
     it('displays the subheading', () => {
-      expect(findSubHeading().text()).toMatchInterpolatedText(SASTConfigurationApp.i18n.helpText);
+      expect(findHeadingDescription().text()).toMatchInterpolatedText(
+        SASTConfigurationApp.i18n.helpText,
+      );
     });
   });
 
   describe('when loading', () => {
     beforeEach(() => {
-      createComponent({
-        apolloProvider: createMockApolloProvider(pendingHandler),
-      });
+      createComponent({ customMock: createMockApolloProvider(pendingHandler) });
     });
 
     it('displays a loading spinner', () => {
@@ -123,11 +107,10 @@ describe('SAST Configuration App', () => {
     });
   });
 
-  describe('when loading failed', () => {
+  describe('when loading failed with a GraphQl error', () => {
     beforeEach(() => {
-      createComponent({
-        apolloProvider: createMockApolloProvider(failureHandler),
-      });
+      createComponent({ customMock: createMockApolloProvider(failureHandlerGraphQL) });
+      return waitForPromises();
     });
 
     it('does not display a loading spinner', () => {
@@ -141,11 +124,29 @@ describe('SAST Configuration App', () => {
     it('displays an alert message', () => {
       expect(findErrorAlert().exists()).toBe(true);
     });
+
+    it('shows a specific error message with link when defined', () => {
+      expect(findErrorAlert().exists()).toBe(true);
+      expect(findErrorAlert().text()).toContain('some specific error');
+      expect(findErrorAlert().html()).toContain('<a href="#" rel="noopener">error</a>');
+    });
+  });
+
+  describe('when loading failed with a network error', () => {
+    beforeEach(() => {
+      createComponent({ customMock: createMockApolloProvider(failureHandler) });
+      return waitForPromises();
+    });
+
+    it('shows generic error message when no specific message is defined', () => {
+      expect(findErrorAlert().exists()).toBe(true);
+      expect(findErrorAlert().text()).toContain(i18n.genericErrorText);
+    });
   });
 
   describe('when loaded', () => {
     beforeEach(() => {
-      createComponent();
+      createComponent({ customMock: createMockApolloProvider(successHandler) });
     });
 
     it('does not display a loading spinner', () => {
@@ -158,7 +159,7 @@ describe('SAST Configuration App', () => {
 
     it('passes the sastCiConfiguration to the sastCiConfiguration prop', () => {
       expect(findConfigurationForm().props('sastCiConfiguration')).toEqual(
-        stripTypenames(sastCiConfigurationQueryResponse.data.project.sastCiConfiguration),
+        sastCiConfigurationQueryResponse.data.project.sastCiConfiguration,
       );
     });
 

@@ -2,16 +2,12 @@
 
 require 'spec_helper'
 
-RSpec.describe Groups::SamlGroupLinksController do
+RSpec.describe Groups::SamlGroupLinksController, feature_category: :system_access do
   let_it_be(:group) { create(:group) }
-  let_it_be(:user)  { create(:user) }
-
-  before_all do
-    group.add_owner(user)
-  end
+  let_it_be(:user)  { create(:user, owner_of: group) }
 
   before do
-    stub_licensed_features(group_saml: true, group_saml_group_sync: true)
+    stub_licensed_features(group_saml: true, saml_group_sync: true)
 
     sign_in(user)
   end
@@ -60,22 +56,62 @@ RSpec.describe Groups::SamlGroupLinksController do
       let_it_be(:saml_provider) { create(:saml_provider, group: group, enabled: true) }
 
       context 'with valid parameters' do
-        let_it_be(:params) { route_params.merge(saml_group_link: { access_level: 'Reporter', saml_group_name: generate(:saml_group_name) }) }
+        let_it_be(:saml_group_name) { generate(:saml_group_name) }
+        let_it_be(:params) { route_params.merge(saml_group_link: { access_level: ::Gitlab::Access::REPORTER, saml_group_name: saml_group_name }) }
 
         it 'responds with success' do
+          expect(::Gitlab::Audit::Auditor)
+            .to receive(:audit).with(
+              hash_including(
+                { name: "saml_group_links_created",
+                  author: user,
+                  scope: group,
+                  target: group,
+                  message: "SAML group links created. Group Name - #{saml_group_name}, Access Level - 20" })
+            ).and_call_original
+
           call_action
 
           expect(response).to have_gitlab_http_status(:found)
           expect(flash[:notice]).to include('New SAML group link saved.')
+          expect(AuditEvent.last.details[:custom_message]).to eq("SAML group links created. Group Name - #{saml_group_name}, Access Level - 20")
         end
 
         it 'creates the group link' do
           expect { call_action }.to change { group.saml_group_links.count }.by(1)
         end
+
+        context 'when a member_role_id is provided', feature_category: :permissions do
+          let(:custom_roles_enabled) { true }
+          let_it_be(:member_role) { create(:member_role, namespace: group) }
+          let_it_be(:params) do
+            route_params.merge(saml_group_link: { access_level: ::Gitlab::Access::DEVELOPER, saml_group_name: saml_group_name, member_role_id: member_role.id })
+          end
+
+          before do
+            stub_licensed_features(group_saml: true, saml_group_sync: true, custom_roles: custom_roles_enabled)
+          end
+
+          it 'sets the member_role' do
+            call_action
+
+            expect(group.saml_group_links.last.member_role).to eq(member_role)
+          end
+
+          context 'when custom roles are not enabled' do
+            let(:custom_roles_enabled) { false }
+
+            it 'does not set the member_role' do
+              call_action
+
+              expect(group.saml_group_links.last.member_role).to eq(nil)
+            end
+          end
+        end
       end
 
       context 'with missing parameters' do
-        let_it_be(:params) { route_params.merge(saml_group_link: { access_level: 'Maintainer' }) }
+        let_it_be(:params) { route_params.merge(saml_group_link: { access_level: ::Gitlab::Access::MAINTAINER }) }
 
         it 'displays an error' do
           call_action
@@ -102,10 +138,21 @@ RSpec.describe Groups::SamlGroupLinksController do
         let_it_be(:params) { route_params }
 
         it 'responds with success' do
+          expect(::Gitlab::Audit::Auditor)
+            .to receive(:audit).with(
+              hash_including(
+                { name: "saml_group_links_removed",
+                  author: user,
+                  scope: group,
+                  target: group,
+                  message: "SAML group links removed. Group Name - #{group_link.saml_group_name}" })
+            ).and_call_original
+
           call_action
 
           expect(response).to have_gitlab_http_status(:found)
           expect(flash[:notice]).to include('SAML group link was successfully removed.')
+          expect(AuditEvent.last.details[:custom_message]).to eq("SAML group links removed. Group Name - #{group_link.saml_group_name}")
         end
 
         it 'removes the group link' do

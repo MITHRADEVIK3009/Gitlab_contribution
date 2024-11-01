@@ -2,14 +2,10 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Incident Management index', :js do
+RSpec.describe 'Incident Management index', :js, feature_category: :incident_management do
   let_it_be(:project) { create(:project) }
-  let_it_be(:developer) { create(:user) }
+  let_it_be(:developer) { create(:user, developer_of: project) }
   let_it_be(:incident) { create(:incident, project: project) }
-
-  before_all do
-    project.add_developer(developer)
-  end
 
   before do
     sign_in(developer)
@@ -33,6 +29,16 @@ RSpec.describe 'Incident Management index', :js do
 
     it 'alert page title' do
       expect(page).to have_content('Incidents')
+    end
+
+    it 'has expected columns' do
+      table = page.find('.gl-table')
+
+      expect(table).to have_content('Severity')
+      expect(table).to have_content('Incident')
+      expect(table).to have_content('Status')
+      expect(table).to have_content('Date created')
+      expect(table).to have_content('Assignees')
     end
   end
 end

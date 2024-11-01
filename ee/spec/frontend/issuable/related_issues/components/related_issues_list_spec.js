@@ -1,6 +1,6 @@
 import { mount } from '@vue/test-utils';
-import IssueWeight from 'ee/boards/components/issue_card_weight.vue';
-import { issuable1 } from 'jest/vue_shared/components/issue/related_issuable_mock_data';
+import IssueWeight from 'ee_component/issues/components/issue_weight.vue';
+import { issuable1 } from 'jest/issuable/components/related_issuable_mock_data';
 import RelatedIssuesList from '~/related_issues/components/related_issues_list.vue';
 import { PathIdSeparator } from '~/related_issues/constants';
 
@@ -10,13 +10,6 @@ import { PathIdSeparator } from '~/related_issues/constants';
 describe('RelatedIssuesList', () => {
   let wrapper;
 
-  afterEach(() => {
-    if (wrapper) {
-      wrapper.destroy();
-      wrapper = null;
-    }
-  });
-
   describe('related item contents', () => {
     beforeAll(() => {
       wrapper = mount(RelatedIssuesList, {
@@ -25,11 +18,14 @@ describe('RelatedIssuesList', () => {
           pathIdSeparator: PathIdSeparator.Issue,
           relatedIssues: [issuable1],
         },
+        provide: {
+          reportAbusePath: '/report/abuse/path',
+        },
       });
     });
 
     it('shows weight', () => {
-      expect(wrapper.find(IssueWeight).find('.board-card-info-text').text()).toBe(
+      expect(wrapper.findComponent(IssueWeight).find('.board-card-info-text').text()).toBe(
         issuable1.weight.toString(),
       );
     });

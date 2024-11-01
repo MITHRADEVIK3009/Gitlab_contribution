@@ -2,8 +2,9 @@
 
 class SearchServicePresenter < Gitlab::View::Presenter::Delegated
   include RendersCommits
+  include RendersProjectsList
 
-  presents :search_service
+  presents ::SearchService, as: :search_service
 
   SCOPE_PRELOAD_METHOD = {
     projects: :with_web_entity_associations,
@@ -16,17 +17,20 @@ class SearchServicePresenter < Gitlab::View::Presenter::Delegated
     blobs: :with_web_entity_associations
   }.freeze
 
-  SORT_ENABLED_SCOPES = %w(issues merge_requests epics).freeze
+  SORT_ENABLED_SCOPES = %w[issues merge_requests epics].freeze
 
+  delegator_override :search_objects
   def search_objects
     @search_objects ||= begin
       objects = search_service.search_objects(SCOPE_PRELOAD_METHOD[scope.to_sym])
 
       case scope
       when 'users'
-        objects.eager_load(:status) # rubocop:disable CodeReuse/ActiveRecord
+        objects.respond_to?(:eager_load) ? objects.eager_load(:status) : objects # rubocop:disable CodeReuse/ActiveRecord
       when 'commits'
         prepare_commits_for_rendering(objects)
+      when 'projects'
+        prepare_projects_for_rendering(objects)
       else
         objects
       end
@@ -44,4 +48,14 @@ class SearchServicePresenter < Gitlab::View::Presenter::Delegated
   def without_count?
     search_objects.is_a?(Kaminari::PaginatableWithoutCount)
   end
+
+  def advanced_search_enabled?
+    false
+  end
+
+  def zoekt_enabled?
+    false
+  end
 end
+
+SearchServicePresenter.prepend_mod_with('SearchServicePresenter')

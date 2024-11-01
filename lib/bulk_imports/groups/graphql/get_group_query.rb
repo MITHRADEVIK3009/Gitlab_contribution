@@ -3,16 +3,20 @@
 module BulkImports
   module Groups
     module Graphql
-      module GetGroupQuery
-        extend self
+      class GetGroupQuery
+        attr_reader :context
+
+        def initialize(context:)
+          @context = context
+        end
 
         def to_s
           <<-'GRAPHQL'
           query($full_path: ID!) {
             group(fullPath: $full_path) {
+              id
               name
               path
-              full_path: fullPath
               description
               visibility
               emails_disabled: emailsDisabled
@@ -29,7 +33,7 @@ module BulkImports
           GRAPHQL
         end
 
-        def variables(context)
+        def variables
           { full_path: context.entity.source_full_path }
         end
 

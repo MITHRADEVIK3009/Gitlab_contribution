@@ -1,5 +1,6 @@
 import initSecurityDashboard from 'ee/security_dashboard/security_dashboard_init';
 import { DASHBOARD_TYPES } from 'ee/security_dashboard/store/constants';
+import setWindowLocation from 'helpers/set_window_location_helper';
 import { TEST_HOST } from 'helpers/test_constants';
 
 const EMPTY_DIV = document.createElement('div');
@@ -7,8 +8,8 @@ const EMPTY_DIV = document.createElement('div');
 const TEST_DATASET = {
   link: '/test/link',
   svgPath: '/test/no_changes_state.svg',
-  dashboardDocumentation: '/test/dashboard_page',
   emptyStateSvgPath: '/test/empty_state.svg',
+  hasProjects: 'true',
 };
 
 describe('Security Dashboard', () => {
@@ -19,16 +20,13 @@ describe('Security Dashboard', () => {
     root = document.createElement('div');
     document.body.appendChild(root);
 
-    global.jsdom.reconfigure({
-      url: `${TEST_HOST}/-/security/dashboard`,
-    });
+    setWindowLocation(`${TEST_HOST}/-/security/dashboard`);
   });
 
   afterEach(() => {
     if (vm) {
       vm.$destroy();
     }
-    vm = null;
     root.remove();
   });
 

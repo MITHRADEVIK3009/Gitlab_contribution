@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
-RSpec.shared_context 'project service activation' do
-  include_context 'integration activation'
+RSpec.shared_context 'project integration activation' do
+  include_context 'with integration activation'
 
-  let(:project) { create(:project) }
-  let(:user) { create(:user) }
+  let_it_be(:project) { create(:project) }
+  let_it_be(:user) { create(:user) }
 
   before do
     project.add_maintainer(user)
@@ -19,7 +19,7 @@ RSpec.shared_context 'project service activation' do
     visit_project_integrations
 
     within('#content-body') do
-      click_link(name)
+      click_link(name, match: :prefer_exact)
     end
   end
 
@@ -28,7 +28,7 @@ RSpec.shared_context 'project service activation' do
   end
 
   def click_test_integration
-    click_link('Test settings')
+    click_button('Test settings')
   end
 
   def click_test_then_save_integration(expect_test_to_fail: true)

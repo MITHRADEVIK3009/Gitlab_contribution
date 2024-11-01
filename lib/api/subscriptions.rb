@@ -15,28 +15,28 @@ module API
         entity: Entities::MergeRequest,
         source: Project,
         finder: ->(id) { find_merge_request_with_access(id, :update_merge_request) },
-        feature_category: :code_review
+        feature_category: :code_review_workflow
       },
       {
         type: 'issues',
         entity: Entities::Issue,
         source: Project,
         finder: ->(id) { find_project_issue(id) },
-        feature_category: :issue_tracking
+        feature_category: :team_planning
       },
       {
         type: 'labels',
         entity: Entities::ProjectLabel,
         source: Project,
         finder: ->(id) { find_label(user_project, id) },
-        feature_category: :issue_tracking
+        feature_category: :team_planning
       },
       {
         type: 'labels',
         entity: Entities::GroupLabel,
         source: Group,
         finder: ->(id) { find_label(user_group, id) },
-        feature_category: :issue_tracking
+        feature_category: :team_planning
       }
     ]
 
@@ -87,8 +87,6 @@ module API
         case source_type
         when 'project'
           user_project
-        else
-          nil
         end
       end
     end

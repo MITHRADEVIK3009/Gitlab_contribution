@@ -1,4 +1,6 @@
-import { shallowMount, createLocalVue } from '@vue/test-utils';
+import { shallowMount } from '@vue/test-utils';
+import Vue, { nextTick } from 'vue';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
 import ResizablePanel from '~/ide/components/resizable_panel.vue';
 import { SIDE_LEFT, SIDE_RIGHT } from '~/ide/constants';
@@ -8,8 +10,7 @@ const TEST_WIDTH = 500;
 const TEST_MIN_WIDTH = 400;
 
 describe('~/ide/components/resizable_panel', () => {
-  const localVue = createLocalVue();
-  localVue.use(Vuex);
+  Vue.use(Vuex);
 
   let wrapper;
   let store;
@@ -17,11 +18,6 @@ describe('~/ide/components/resizable_panel', () => {
   beforeEach(() => {
     store = new Vuex.Store({});
     jest.spyOn(store, 'dispatch').mockImplementation();
-  });
-
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
   });
 
   const createComponent = (props = {}) => {
@@ -33,10 +29,9 @@ describe('~/ide/components/resizable_panel', () => {
         ...props,
       },
       store,
-      localVue,
     });
   };
-  const findResizer = () => wrapper.find(PanelResizer);
+  const findResizer = () => wrapper.findComponent(PanelResizer);
   const findInlineStyle = () => wrapper.element.style.cssText;
   const createInlineStyle = (width) => `width: ${width}px;`;
 
@@ -100,15 +95,14 @@ describe('~/ide/components/resizable_panel', () => {
       });
     });
 
-    it('when resizer emits update:size, changes inline width', () => {
+    it('when resizer emits update:size, changes inline width', async () => {
       const newSize = TEST_WIDTH - 100;
       const resizer = findResizer();
 
       resizer.vm.$emit('update:size', newSize);
 
-      return wrapper.vm.$nextTick().then(() => {
-        expect(findInlineStyle()).toBe(createInlineStyle(newSize));
-      });
+      await nextTick();
+      expect(findInlineStyle()).toBe(createInlineStyle(newSize));
     });
   });
 });

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Getting issues for an epic' do
+RSpec.describe 'Getting issues for an epic', feature_category: :portfolio_management do
   include GraphqlHelpers
 
   let_it_be(:current_user) { create(:user) }
@@ -36,7 +36,7 @@ RSpec.describe 'Getting issues for an epic' do
 
   def epic_query(params = {}, epic_fields = epic_node)
     graphql_query_for("group", { "fullPath" => group.full_path },
-                       query_graphql_field("epics", params, epic_fields)
+      query_graphql_field("epics", params, epic_fields)
     )
   end
 
@@ -71,7 +71,7 @@ RSpec.describe 'Getting issues for an epic' do
         post_graphql(epic_query(iid: epic.iid), current_user: user)
 
         expect(response).to have_gitlab_http_status(:success)
-        expect(issue_ids[epic.iid]).to eq [issue.to_global_id.to_s, confidential_issue.to_global_id.to_s]
+        expect(issue_ids[epic.iid]).to match_array [issue.to_global_id.to_s, confidential_issue.to_global_id.to_s]
       end
 
       context 'pagination' do
@@ -86,10 +86,11 @@ RSpec.describe 'Getting issues for an epic' do
         end
 
         it_behaves_like 'sorted paginated query' do
+          include_context 'no sort argument'
+
           let(:current_user) { user }
-          let(:sort_param) { }
           let(:first_param) { 1 }
-          let(:expected_results) { [issue, confidential_issue].map { |i| global_id_of(i) } }
+          let(:all_records) { [issue, confidential_issue].map { |i| global_id_of(i).to_s } }
         end
       end
     end
@@ -120,21 +121,28 @@ RSpec.describe 'Getting issues for an epic' do
 
         expect(response).to have_gitlab_http_status(:success)
         result = issue_ids
-        expect(result[epic.iid]).to eq [issue.to_global_id.to_s, confidential_issue.to_global_id.to_s]
-        expect(result[epic2.iid]).to eq [issue2.to_global_id.to_s]
+        expect(result[epic.iid]).to match_array [issue.to_global_id.to_s, confidential_issue.to_global_id.to_s]
+        expect(result[epic2.iid]).to match_array [issue2.to_global_id.to_s]
       end
 
-      it 'avoids N+1 queries' do
-        user_1 = create(:user, developer_projects: [project])
-        user_2 = create(:user, developer_projects: [project])
+      it 'does limited number of N+1 queries' do
+        # extra queries:
+        # epic_issues - for each epic issues are loaded ordered by relatve_position
+        # issue_assignees - issue policy checks if user is between issue assignees
+        # when https://gitlab.com/gitlab-org/gitlab/-/issues/353375 is fixed, we can
+        # preload also issue assignees
+        extra_queries_count = 2
+
+        # warm-up query
+        post_graphql(epic_query(iid: epic.iid), current_user: user)
 
         control_count = ActiveRecord::QueryRecorder.new(query_recorder_debug: true) do
-          post_graphql(epic_query(iid: epic.iid), current_user: user_1)
+          post_graphql(epic_query(iid: epic.iid), current_user: user)
         end
 
         expect do
-          post_graphql(epic_query(params), current_user: user_2)
-        end.not_to exceed_query_limit(control_count).ignoring(/FROM "namespaces"/)
+          post_graphql(epic_query(params), current_user: user)
+        end.not_to exceed_query_limit(control_count).with_threshold(extra_queries_count)
 
         expect(graphql_errors).to be_nil
       end

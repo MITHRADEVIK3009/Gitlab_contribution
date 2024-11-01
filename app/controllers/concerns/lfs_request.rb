@@ -4,6 +4,7 @@
 # - a `#container` accessor
 # - a `#project` accessor
 # - a `#user` accessor
+# - a `#deploy_token` accessor
 # - a `#authentication_result` accessor
 # - a `#can?(object, action, subject)` method
 # - a `#ci?` method
@@ -77,33 +78,29 @@ module LfsRequest
   end
 
   def lfs_download_access?
-    strong_memoize(:lfs_download_access) do
-      ci? || lfs_deploy_token? || user_can_download_code? || build_can_download_code? || deploy_token_can_download_code?
-    end
+    ci? || lfs_deploy_token? || user_can_download_code? || build_can_download_code? || deploy_token_can_download_code?
   end
+  strong_memoize_attr :lfs_download_access?
 
   def deploy_token_can_download_code?
-    deploy_token_present? &&
-      deploy_token.project == project &&
-      deploy_token.active? &&
+    deploy_token.present? &&
+      deploy_token.has_access_to?(project) &&
       deploy_token.read_repository?
   end
 
-  def deploy_token_present?
-    user && user.is_a?(DeployToken)
-  end
-
-  def deploy_token
-    user
-  end
-
   def lfs_upload_access?
-    strong_memoize(:lfs_upload_access) do
-      next false unless has_authentication_ability?(:push_code)
-      next false if limit_exceeded?
+    return false unless has_authentication_ability?(:push_code)
+    return false if limit_exceeded?
 
-      lfs_deploy_token? || can?(user, :push_code, project)
-    end
+    lfs_deploy_token? ||
+      can?(user, :push_code, project) ||
+      can?(deploy_token, :push_code, project) ||
+      any_branch_allows_collaboration?
+  end
+  strong_memoize_attr :lfs_upload_access?
+
+  def any_branch_allows_collaboration?
+    project.merge_requests_allowing_push_to_user(user).any?
   end
 
   def lfs_deploy_token?
@@ -111,7 +108,7 @@ module LfsRequest
   end
 
   def user_can_download_code?
-    has_authentication_ability?(:download_code) && can?(user, :download_code, project) && !deploy_token_present?
+    has_authentication_ability?(:download_code) && can?(user, :download_code, project)
   end
 
   def build_can_download_code?

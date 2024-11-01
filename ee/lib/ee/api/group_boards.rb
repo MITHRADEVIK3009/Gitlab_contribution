@@ -8,7 +8,8 @@ module EE
 
       prepend EE::API::BoardsResponses # rubocop: disable Cop/InjectEnterpriseEditionModule
 
-      feature_category :boards
+      feature_category :team_planning
+      urgency :low
 
       before do
         authenticate!

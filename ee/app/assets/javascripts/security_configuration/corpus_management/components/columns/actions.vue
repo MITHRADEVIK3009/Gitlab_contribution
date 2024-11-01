@@ -1,6 +1,7 @@
+<!-- eslint-disable vue/multi-word-component-names -->
 <script>
 import { GlButton, GlModal, GlModalDirective } from '@gitlab/ui';
-import { s__ } from '~/locale';
+import { __, s__ } from '~/locale';
 
 export default {
   components: {
@@ -10,6 +11,7 @@ export default {
   directives: {
     GlModalDirective,
   },
+  inject: ['canReadCorpus', 'canDestroyCorpus'],
   props: {
     corpus: {
       type: Object,
@@ -21,20 +23,22 @@ export default {
   },
   modal: {
     actionPrimary: {
-      text: s__('Delete'),
+      text: __('Delete corpus'),
       attributes: { variant: 'danger', 'data-testid': 'modal-confirm' },
     },
     actionCancel: {
-      text: s__('Cancel'),
+      text: __('Cancel'),
     },
   },
   computed: {
     downloadPath() {
-      /*
-       * TODO: Replace with relative path when we complete backend
-       * https://gitlab.com/gitlab-org/gitlab/-/issues/321618
-       */
-      return `https://www.gitlab.com/${this.corpus.downloadPath}`;
+      return this.corpus.package.packageFiles.nodes[0].downloadPath;
+    },
+    name() {
+      return this.corpus.package.name;
+    },
+    directiveName() {
+      return `confirmation-modal-${this.name}`;
     },
   },
 };
@@ -42,25 +46,29 @@ export default {
 <template>
   <span>
     <gl-button
+      v-if="canReadCorpus"
       class="gl-mr-2"
       icon="download"
-      category="secondary"
-      variant="confirm"
       :href="downloadPath"
+      :aria-label="__('Download')"
+      data-testid="download-corpus"
     />
     <gl-button
-      v-gl-modal-directive="`confirmation-modal-${corpus.name}`"
+      v-if="canDestroyCorpus"
+      v-gl-modal-directive="directiveName"
       icon="remove"
       category="secondary"
       variant="danger"
+      :aria-label="__('Delete')"
+      data-testid="destroy-corpus"
     />
 
     <gl-modal
       header-class="gl-border-b-initial"
-      body-class="gl-display-none"
+      body-class="gl-hidden"
       size="sm"
       :title="$options.i18n.deleteCorpusMessage"
-      :modal-id="`confirmation-modal-${corpus.name}`"
+      :modal-id="directiveName"
       :action-primary="$options.modal.actionPrimary"
       :action-cancel="$options.modal.actionCancel"
       @primary="$emit('delete', corpus)"

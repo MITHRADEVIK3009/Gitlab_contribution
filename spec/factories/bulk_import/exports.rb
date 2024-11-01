@@ -2,7 +2,7 @@
 
 FactoryBot.define do
   factory :bulk_import_export, class: 'BulkImports::Export', traits: %i[started] do
-    group
+    group { association(:group) if project.nil? }
     relation { 'labels' }
 
     trait :started do
@@ -19,6 +19,10 @@ FactoryBot.define do
 
     trait :failed do
       status { -1 }
+    end
+
+    trait :batched do
+      batched { true }
     end
   end
 end

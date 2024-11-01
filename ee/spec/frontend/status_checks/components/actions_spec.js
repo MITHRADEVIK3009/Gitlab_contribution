@@ -27,24 +27,20 @@ describe('Status checks actions', () => {
     createWrapper();
   });
 
-  afterEach(() => {
-    wrapper.destroy();
-  });
-
   const findEditBtn = () => wrapper.findByTestId('edit-btn');
-  const findRemoveBtn = () => wrapper.findByTestId('remove-btn');
+  const findDeleteBtn = () => wrapper.findByTestId('delete-btn');
 
   describe.each`
-    text           | button           | event
-    ${'Edit'}      | ${findEditBtn}   | ${'open-update-modal'}
-    ${'Remove...'} | ${findRemoveBtn} | ${'open-delete-modal'}
-  `('$text button', ({ text, button, event }) => {
-    it(`renders the button text as '${text}'`, () => {
-      expect(button().text()).toBe(text);
+    ariaLabel   | button           | event
+    ${'Edit'}   | ${findEditBtn}   | ${'open-update-modal'}
+    ${'Delete'} | ${findDeleteBtn} | ${'open-delete-modal'}
+  `('$text button', ({ ariaLabel, button, event }) => {
+    it(`renders the button with the aria-label '${ariaLabel}'`, () => {
+      expect(button().attributes('aria-label')).toBe(ariaLabel);
     });
 
     it(`sends the status check with the '${event}' event`, () => {
-      button().trigger('click');
+      button().vm.$emit('click');
 
       expect(wrapper.emitted(event)[0][0]).toStrictEqual(statusCheck);
     });

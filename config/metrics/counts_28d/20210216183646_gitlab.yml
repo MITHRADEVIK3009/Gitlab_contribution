@@ -1,15 +1,17 @@
 ---
-data_category: Optional
+data_category: optional
 key_path: usage_activity_by_stage_monthly.manage.project_imports.gitlab
 description: Count of projects imported from GitLab using Project Export/Import
-product_section: dev
-product_stage: manage
-product_group: group::import
-product_category: ''
+product_group: import_and_integrate
 value_type: number
-status: data_available
+status: removed
+removed_by_url: "https://gitlab.com/gitlab-org/gitlab/-/merge_requests/118891"
+milestone_removed: "16.0"
 time_frame: 28d
 data_source: database
+instrumentation_class: CountImportedProjectsMetric
+options:
+  import_type: gitlab
 distribution:
 - ce
 - ee
@@ -17,3 +19,9 @@ tier:
 - free
 - premium
 - ultimate
+tiers:
+- free
+- premium
+- ultimate
+milestone: "<13.9"
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/54332

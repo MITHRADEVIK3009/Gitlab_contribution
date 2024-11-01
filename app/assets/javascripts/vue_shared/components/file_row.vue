@@ -1,5 +1,5 @@
 <script>
-import { GlTruncate } from '@gitlab/ui';
+import { GlTruncate, GlIcon, GlTooltipDirective } from '@gitlab/ui';
 import { escapeFileUrl } from '~/lib/utils/url_utility';
 import FileIcon from '~/vue_shared/components/file_icon.vue';
 import FileHeader from '~/vue_shared/components/file_row_header.vue';
@@ -10,6 +10,10 @@ export default {
     FileHeader,
     FileIcon,
     GlTruncate,
+    GlIcon,
+  },
+  directives: {
+    GlTooltip: GlTooltipDirective,
   },
   props: {
     file: {
@@ -43,17 +47,13 @@ export default {
     isBlob() {
       return this.file.type === 'blob';
     },
-    levelIndentation() {
-      return {
-        marginLeft: this.level ? `${this.level * 16}px` : null,
-      };
-    },
     fileClass() {
       return {
         'file-open': this.isBlob && this.file.opened,
         'is-active': this.isBlob && this.file.active,
         folder: this.isTree,
         'is-open': this.file.opened,
+        'is-linked': this.file.linked,
       };
     },
     textForTitle() {
@@ -137,20 +137,23 @@ export default {
     @click="clickFile"
     @mouseleave="$emit('mouseleave', $event)"
   >
-    <div
-      class="file-row-name-container"
-      data-qa-selector="file_row_container"
-      :data-qa-file-name="file.name"
-    >
+    <div class="file-row-name-container">
       <span
         ref="textOutput"
-        :style="levelIndentation"
         class="file-row-name"
-        data-qa-selector="file_name_content"
+        :title="file.name"
         :data-qa-file-name="file.name"
         data-testid="file-row-name-container"
         :class="[fileClasses, { 'str-truncated': !truncateMiddle, 'gl-min-w-0': truncateMiddle }]"
       >
+        <gl-icon
+          v-if="file.linked"
+          v-gl-tooltip="
+            __('This file was linked in the page URL and will appear as the first one in the list')
+          "
+          name="link"
+          :size="16"
+        />
         <file-icon
           class="file-row-icon"
           :class="{ 'text-secondary': file.type === 'tree' }"
@@ -173,7 +176,7 @@ export default {
 .file-row {
   display: flex;
   align-items: center;
-  height: 32px;
+  height: var(--file-row-height, 32px);
   padding: 4px 8px;
   margin-left: -8px;
   margin-right: -8px;
@@ -197,6 +200,7 @@ export default {
   line-height: 16px;
   text-overflow: ellipsis;
   white-space: nowrap;
+  margin-left: calc(var(--level) * 16px);
 }
 
 .file-row-name .file-row-icon {

@@ -13,16 +13,38 @@ module EE
       GOLD = 'gold'
       ULTIMATE = 'ultimate'
       ULTIMATE_TRIAL = 'ultimate_trial'
+      ULTIMATE_TRIAL_PAID_CUSTOMER = 'ultimate_trial_paid_customer'
       PREMIUM_TRIAL = 'premium_trial'
+      OPEN_SOURCE = 'opensource'
 
       EE_DEFAULT_PLANS = (const_get(:DEFAULT_PLANS, false) + [FREE]).freeze
-      PAID_HOSTED_PLANS = [BRONZE, SILVER, PREMIUM, GOLD, ULTIMATE, ULTIMATE_TRIAL, PREMIUM_TRIAL].freeze
+      PAID_HOSTED_PLANS = [
+        BRONZE,
+        SILVER,
+        PREMIUM,
+        GOLD,
+        ULTIMATE,
+        ULTIMATE_TRIAL,
+        ULTIMATE_TRIAL_PAID_CUSTOMER,
+        PREMIUM_TRIAL,
+        OPEN_SOURCE
+      ].freeze
+      FREE_TRIAL_PLANS = [ULTIMATE_TRIAL, PREMIUM_TRIAL].freeze
       EE_ALL_PLANS = (EE_DEFAULT_PLANS + PAID_HOSTED_PLANS).freeze
       PLANS_ELIGIBLE_FOR_TRIAL = EE_DEFAULT_PLANS
+      # TODO remove PLANS_ELIGIBLE_FOR_COMBINED_TRIAL and replace with PLANS_ELIGIBLE_FOR_TRIAL after
+      # duo_enterprise_trial feature flag is removed.
+      PLANS_ELIGIBLE_FOR_COMBINED_TRIAL = (PLANS_ELIGIBLE_FOR_TRIAL | [PREMIUM]).freeze
+      TOP_PLANS = [GOLD, ULTIMATE, OPEN_SOURCE].freeze
+      CURRENT_ACTIVE_PLANS = [FREE, PREMIUM, ULTIMATE].freeze
 
       has_many :hosted_subscriptions, class_name: 'GitlabSubscription', foreign_key: 'hosted_plan_id'
 
       EE::Plan.private_constant :EE_ALL_PLANS, :EE_DEFAULT_PLANS
+
+      scope :with_subscriptions, -> { joins(:hosted_subscriptions) }
+      scope :by_namespace, ->(namespace) { where(gitlab_subscriptions: { namespace_id: namespace }) }
+      scope :by_distinct_names, ->(names) { by_name(names).distinct }
     end
 
     class_methods do
@@ -53,16 +75,25 @@ module EE
         namespaces = Array(namespaces)
 
         ::Plan
-          .joins(:hosted_subscriptions)
-          .where(name: PAID_HOSTED_PLANS)
-          .where(gitlab_subscriptions: { namespace_id: namespaces })
+          .with_subscriptions
+          .by_name(PAID_HOSTED_PLANS)
+          .by_namespace(namespaces)
           .distinct
+          .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/422013')
       end
     end
 
     override :paid?
     def paid?
       PAID_HOSTED_PLANS.include?(name)
+    end
+
+    def paid_excluding_trials?
+      (PAID_HOSTED_PLANS - FREE_TRIAL_PLANS).include?(name)
+    end
+
+    def open_source?
+      name == OPEN_SOURCE
     end
   end
 end

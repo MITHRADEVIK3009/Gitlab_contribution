@@ -1,17 +1,17 @@
 # frozen_string_literal: true
 require 'spec_helper'
 
-RSpec.describe API::Internal::Base do
+RSpec.describe API::Internal::Base, feature_category: :source_code_management do
+  include GitlabShellHelpers
   include EE::GeoHelpers
   include APIInternalBaseHelpers
+  include NamespaceStorageHelpers
 
   let_it_be(:primary_url) { 'http://primary.example.com' }
   let_it_be(:secondary_url) { 'http://secondary.example.com' }
   let_it_be(:primary_node, reload: true) { create(:geo_node, :primary, url: primary_url) }
   let_it_be(:secondary_node, reload: true) { create(:geo_node, url: secondary_url) }
-  let_it_be(:user) { create(:user) }
-
-  let(:secret_token) { Gitlab::Shell.secret_token }
+  let_it_be_with_reload(:user) { create(:user) }
 
   describe 'POST /internal/post_receive', :geo do
     let(:key) { create(:key, user: user) }
@@ -25,7 +25,6 @@ RSpec.describe API::Internal::Base do
     let(:valid_params) do
       {
         gl_repository: gl_repository,
-        secret_token: secret_token,
         identifier: identifier,
         changes: changes,
         push_options: {}
@@ -35,7 +34,7 @@ RSpec.describe API::Internal::Base do
     let(:branch_name) { 'feature' }
 
     let(:changes) do
-      "#{Gitlab::Git::BLANK_SHA} 570e7b2abdd848b95f2f578043fc23bd6f6fd24d refs/heads/#{branch_name}"
+      "#{Gitlab::Git::SHA1_BLANK_SHA} 570e7b2abdd848b95f2f578043fc23bd6f6fd24d refs/heads/#{branch_name}"
     end
 
     let(:git_push_http) { double('GitPushHttp') }
@@ -63,7 +62,7 @@ RSpec.describe API::Internal::Base do
           http://primary.example.com/#{project.full_path}.git
         STR
 
-        post api('/internal/post_receive'), params: valid_params
+        post api('/internal/post_receive'), params: valid_params, headers: gitlab_shell_internal_api_request_header
 
         expect(response).to have_gitlab_http_status(:ok)
         expect(json_response['messages']).to include({
@@ -88,9 +87,9 @@ RSpec.describe API::Internal::Base do
             action: "git-upload-pack",
             key_id: key.id,
             project: alias_name,
-            protocol: 'ssh',
-            secret_token: secret_token
-          }
+            protocol: 'ssh'
+          },
+          headers: gitlab_shell_internal_api_request_header
         )
       end
 
@@ -143,8 +142,9 @@ RSpec.describe API::Internal::Base do
                     project: project.full_path,
                     gl_repository: "project-#{project.id}",
                     action: 'git-upload-pack',
-                    secret_token: secret_token,
-                    protocol: 'ssh' })
+                    protocol: 'ssh' },
+          headers: gitlab_shell_internal_api_request_header
+        )
       end
 
       before do
@@ -154,14 +154,14 @@ RSpec.describe API::Internal::Base do
         project.add_developer(user)
       end
 
-      context 'user with a smartcard session', :clean_gitlab_redis_shared_state do
+      context 'user with a smartcard session', :clean_gitlab_redis_sessions do
         let(:session_id) { '42' }
         let(:stored_session) do
           { 'smartcard_signins' => { 'last_signin_at' => 5.minutes.ago } }
         end
 
         before do
-          Gitlab::Redis::SharedState.with do |redis|
+          Gitlab::Redis::Sessions.with do |redis|
             redis.set("session:gitlab:#{session_id}", Marshal.dump(stored_session))
             redis.sadd("session:lookup:user:gitlab:#{user.id}", [session_id])
           end
@@ -197,7 +197,7 @@ RSpec.describe API::Internal::Base do
     end
 
     context 'ip restriction' do
-      let_it_be(:group) { create(:group)}
+      let_it_be(:group) { create(:group) }
       let_it_be(:project) { create(:project, :repository, namespace: group) }
 
       let(:params) do
@@ -206,7 +206,6 @@ RSpec.describe API::Internal::Base do
           project: project.full_path,
           gl_repository: "project-#{project.id}",
           action: 'git-upload-pack',
-          secret_token: secret_token,
           protocol: 'ssh'
         }
       end
@@ -233,7 +232,8 @@ RSpec.describe API::Internal::Base do
           subject do
             post(
               api('/internal/allowed'),
-              params: check_ip_present ? params.merge(check_ip: ip) : params
+              params: check_ip_present ? params.merge(check_ip: ip) : params,
+              headers: gitlab_shell_internal_api_request_header
             )
           end
 
@@ -277,6 +277,406 @@ RSpec.describe API::Internal::Base do
         end
       end
     end
+
+    context 'with Deploy Key authentication' do
+      let_it_be(:project) { create(:project, :repository) }
+      let_it_be(:key) { create(:deploy_key, user: user) }
+      let_it_be(:deploy_keys_project) do
+        create(:deploy_keys_project, :write_access, project: project, deploy_key: key)
+      end
+
+      before_all do
+        project.add_developer(user)
+      end
+
+      it 'passes the deploy key to the auditor context' do
+        # new log_git_streaming_audit_events FF will check need_git_audit_event? by new workflow,
+        # so we need set it to be false to confirm the original workflow is used
+        stub_feature_flags(log_git_streaming_audit_events: false)
+
+        expect(::Gitlab::Audit::Auditor).to receive(:audit).with(hash_including(author: key))
+
+        push(key, project)
+      end
+
+      context 'when log_git_streaming_audit_events is enabled' do
+        it 'does not passes the deploy key to the auditor context' do
+          expect(::Gitlab::Audit::Auditor).not_to receive(:audit).with(hash_including(author: key))
+
+          push(key, project)
+        end
+      end
+    end
+
+    context 'git audit streaming event' do
+      it_behaves_like 'sends git audit streaming event' do
+        subject { pull(key, project) }
+      end
+    end
+
+    context 'with excess repository size limits', :saas do
+      let_it_be(:group) { create(:group) }
+      let_it_be(:project) { create(:project, :repository, group: group) }
+
+      let(:sha_with_2_mb_file) { 'bf12d2567099e26f59692896f73ac819bae45b00' }
+
+      context 'with a public fork of a project' do
+        let_it_be(:project_fork, refind: true) { create(:project, :public, :repository, group: group) }
+        let_it_be(:fork_network) { create(:fork_network, root_project: project) }
+        let_it_be(:fork_network_member) do
+          create(:fork_network_member, project: project_fork,
+            fork_network: fork_network, forked_from_project: project)
+        end
+
+        before_all do
+          project_fork.add_developer(user)
+        end
+
+        context 'when the push size would exceed the size limit' do
+          before do
+            stub_ee_application_setting(check_namespace_plan: true)
+            stub_ee_application_setting(namespace_storage_forks_cost_factor: 0.25)
+
+            project_fork.update!(repository_size_limit: 4.megabytes)
+            project_fork.statistics.update!(repository_size: 3.megabytes)
+            project_fork.repository.delete_branch('2-mb-file')
+          end
+
+          it 'does not apply a cost factor to the push size and rejects the push' do
+            push(key, project_fork, changes: "#{Gitlab::Git::SHA1_BLANK_SHA} #{sha_with_2_mb_file} refs/heads/my_branch_2")
+
+            expect(response).to have_gitlab_http_status(:unauthorized)
+            expect(json_response["status"]).to eq(false)
+            expect(json_response["message"]).to eq(
+              "Your push to this repository would cause it to exceed " \
+              "the size limit of 4 MiB so it has been rejected. " \
+              "Please contact your GitLab administrator for more information."
+            )
+          end
+        end
+      end
+    end
+
+    context 'with a namespace storage size limit', :saas do
+      let_it_be(:group, refind: true) { create(:group) }
+      let_it_be(:project) { create(:project, :repository, :wiki_repo, group: group) }
+
+      let(:sha_with_2_mb_file) { 'bf12d2567099e26f59692896f73ac819bae45b00' }
+
+      before_all do
+        project.add_developer(user)
+        create(:gitlab_subscription, :ultimate, namespace: group)
+        create(:namespace_root_storage_statistics, namespace: group)
+        set_enforcement_limit(group, megabytes: 4)
+      end
+
+      before do
+        enforce_namespace_storage_limit(group)
+        stub_ee_application_setting(namespace_storage_forks_cost_factor: 0.25)
+      end
+
+      context 'with a project' do
+        before do
+          project.repository.delete_branch('2-mb-file')
+        end
+
+        context 'requests without changes' do
+          it 'returns ok when the size limit has been exceeded' do
+            set_used_storage(group, megabytes: 6)
+
+            push(key, project, changes: '_any')
+
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(json_response["status"]).to eq(true)
+          end
+
+          it 'returns ok when the size is under the limit' do
+            set_used_storage(group, megabytes: 1)
+
+            push(key, project, changes: '_any')
+
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(json_response["status"]).to eq(true)
+          end
+        end
+
+        context 'requests with changes' do
+          let(:size_checker) { Namespaces::Storage::RootSize.new(group) }
+
+          it 'rejects git push when the size limit has been exceeded' do
+            set_used_storage(group, megabytes: 6)
+
+            push(key, project)
+
+            expect(response).to have_gitlab_http_status(:unauthorized)
+            expect(json_response["status"]).to eq(false)
+            expect(json_response["message"]).to eq(size_checker.error_message.push_error)
+          end
+
+          it 'rejects git push when the push size would exceed the limit' do
+            set_used_storage(group, megabytes: 3)
+            usage_guide = ::Gitlab::Routing.url_helpers.help_page_url('user/storage_usage_quotas.md', anchor: 'manage-storage-usage')
+            read_only_guide = ::Gitlab::Routing.url_helpers.help_page_url('user/read_only_namespaces.md', anchor: 'restricted-actions')
+
+            push(key, project, changes: "#{Gitlab::Git::SHA1_BLANK_SHA} #{sha_with_2_mb_file} refs/heads/my_branch_2")
+
+            expect(response).to have_gitlab_http_status(:unauthorized)
+            expect(json_response["status"]).to eq(false)
+            expect(json_response["message"]).to eq(
+              "Your push to this repository has been rejected because " \
+              "it would exceed the namespace storage limit of 4 MiB. " \
+              "Reduce your namespace storage or purchase additional storage." \
+              "To manage storage, or purchase additional storage, see #{usage_guide}. " \
+              "To learn more about restricted actions, see #{read_only_guide}"
+            )
+          end
+
+          it 'accepts git push when the size is under the limit' do
+            set_used_storage(group, megabytes: 1)
+
+            push(key, project, changes: "#{Gitlab::Git::SHA1_BLANK_SHA} #{sha_with_2_mb_file} refs/heads/my_branch_2")
+
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(json_response["status"]).to eq(true)
+          end
+        end
+      end
+
+      context 'with a public fork of a project' do
+        let_it_be(:project_fork) { create(:project, :public, :repository, group: group) }
+        let_it_be(:fork_network) { create(:fork_network, root_project: project) }
+        let_it_be(:fork_network_member) do
+          create(:fork_network_member, project: project_fork,
+            fork_network: fork_network, forked_from_project: project)
+        end
+
+        before do
+          project_fork.add_developer(user)
+          project_fork.repository.delete_branch('2-mb-file')
+        end
+
+        it 'accepts git push to a fork when the push size with the cost factor applied is under the limit' do
+          set_used_storage(group, megabytes: 3)
+
+          push(key, project_fork, changes: "#{Gitlab::Git::SHA1_BLANK_SHA} #{sha_with_2_mb_file} refs/heads/my_branch_2")
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response["status"]).to eq(true)
+        end
+      end
+
+      context 'with a snippet' do
+        let_it_be(:project_snippet) { create(:project_snippet, :repository, author: user, project: project) }
+
+        let(:snippet_changes) { "#{TestEnv::BRANCH_SHA['snippet/single-file']} #{TestEnv::BRANCH_SHA['snippet/edit-file']} refs/heads/snippet/edit-file" }
+
+        it 'rejects git push when the size limit has been exceeded' do
+          set_used_storage(group, megabytes: 6)
+
+          push(key, project_snippet, changes: snippet_changes)
+
+          expect(response).to have_gitlab_http_status(:unauthorized)
+          expect(json_response["status"]).to eq(false)
+          expect(json_response["message"]).to eq("You are not allowed to update this snippet.")
+        end
+      end
+
+      context 'with a wiki' do
+        let_it_be(:wiki) { create(:project_wiki, project: project) }
+
+        it 'rejects git push when the size limit has been exceeded' do
+          set_used_storage(group, megabytes: 6)
+
+          push(key, wiki)
+
+          expect(response).to have_gitlab_http_status(:unauthorized)
+          expect(json_response["status"]).to eq(false)
+          expect(json_response["message"]).to eq("You are not allowed to write to this project's wiki.")
+        end
+      end
+    end
+
+    context 'when namespace storage size limits are enabled', :saas do
+      let_it_be(:group, refind: true) { create(:group_with_plan, plan: :ultimate_plan) }
+      let_it_be(:project) { create(:project, :repository, group: group) }
+
+      let(:sha_with_2_mb_file) { 'bf12d2567099e26f59692896f73ac819bae45b00' }
+
+      before_all do
+        project.add_developer(user)
+      end
+
+      before do
+        stub_application_setting(enforce_namespace_storage_limit: true)
+        stub_application_setting(automatic_purchased_storage_allocation: true)
+        stub_feature_flags(namespace_storage_limit: true)
+      end
+
+      context 'with a project in a paid namespace' do
+        context 'requests with changes' do
+          it 'accepts git push when the project repository size limit has been exceeded but is within the additional purchased storage size' do
+            group.update!(additional_purchased_storage_size: 3)
+            project.update!(repository_size_limit: 4.megabytes)
+            project.statistics.update!(repository_size: 6.megabytes)
+
+            push(key, project)
+
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(json_response["status"]).to eq(true)
+          end
+        end
+      end
+    end
+
+    context 'when authenticated via an SSH certificate' do
+      let_it_be_with_refind(:root_group) { create(:group) }
+      let_it_be(:group) { create(:group, parent: root_group) }
+      let_it_be(:project) { create(:project, :public, :repository, group: group) }
+
+      let(:namespace_path) { nil }
+
+      let(:params) do
+        {
+          action: "git-upload-pack",
+          user_id: user.id,
+          project: project.full_path,
+          protocol: 'ssh',
+          changes: '_any',
+          namespace_path: namespace_path
+        }
+      end
+
+      def check_allowed
+        post(
+          api("/internal/allowed"),
+          params: params,
+          headers: gitlab_shell_internal_api_request_header
+        )
+      end
+
+      before do
+        stub_licensed_features(ssh_certificates: group)
+      end
+
+      context 'when group is not specified' do
+        it 'returns success response' do
+          check_allowed
+
+          expect(response).to have_gitlab_http_status(:ok)
+        end
+
+        context 'when auth via SSH certificates is enforced' do
+          before do
+            root_group.namespace_settings.enforce_ssh_certificates = true
+            root_group.save!
+          end
+
+          it 'returns an unauthorized error response' do
+            check_allowed
+
+            expect(response).to have_gitlab_http_status(:unauthorized)
+            expect(json_response['status']).to eq(false)
+            expect(json_response['message']).to eq('You are not allowed to access projects in this namespace.')
+          end
+
+          context 'when the changes list is specified' do
+            let(:params) do
+              super().merge({
+                changes: "#{Gitlab::Git::SHA1_BLANK_SHA} 570e7b2abdd848b95f2f578043fc23bd6f6fd24d refs/heads/mybranch"
+              })
+            end
+
+            it 'returns success response' do
+              check_allowed
+
+              expect(response).to have_gitlab_http_status(:ok)
+            end
+          end
+
+          context 'when enforce_ssh_certificates_via_settings feature flag is disabled' do
+            before do
+              stub_feature_flags(enforce_ssh_certificates_via_settings: false)
+            end
+
+            it 'returns success response' do
+              check_allowed
+
+              expect(response).to have_gitlab_http_status(:ok)
+            end
+          end
+
+          context 'when service account is used' do
+            let(:params) do
+              super().merge({
+                user_id: create(:user, :service_account).id
+              })
+            end
+
+            it 'returns success response' do
+              check_allowed
+
+              expect(response).to have_gitlab_http_status(:ok)
+            end
+          end
+
+          context 'when deploy key is used' do
+            let(:params) do
+              super().without(:user_id).merge({
+                key_id: create(:deploy_key).id
+              })
+            end
+
+            it 'returns success response' do
+              check_allowed
+
+              expect(response).to have_gitlab_http_status(:ok)
+            end
+          end
+        end
+      end
+
+      context 'when non-root group is specified' do
+        let(:namespace_path) { group.full_path }
+
+        it 'returns an unauthorized error response' do
+          check_allowed
+
+          expect(response).to have_gitlab_http_status(:unauthorized)
+          expect(json_response['status']).to eq(false)
+          expect(json_response['message']).to eq('You are not allowed to access projects in this namespace.')
+        end
+      end
+
+      context 'when root group is specified' do
+        let(:namespace_path) { root_group.full_path }
+
+        it 'is successful' do
+          check_allowed
+
+          expect(response).to have_gitlab_http_status(:ok)
+        end
+
+        context 'when ssh_certificates licensed feature is not available' do
+          it 'returns an unauthorized error response' do
+            stub_licensed_features(ssh_certificates: false)
+
+            check_allowed
+
+            expect(response).to have_gitlab_http_status(:unauthorized)
+          end
+        end
+
+        context 'when personal project is accessed' do
+          let_it_be(:project) { create(:project, :public, :repository, namespace: user.namespace) }
+
+          it 'returns an unauthorized error response' do
+            check_allowed
+
+            expect(response).to have_gitlab_http_status(:unauthorized)
+          end
+        end
+      end
+    end
   end
 
   describe "POST /internal/lfs_authenticate", :geo do
@@ -304,14 +704,14 @@ RSpec.describe API::Internal::Base do
         api("/internal/lfs_authenticate"),
         params: {
           user_id: user_id,
-          secret_token: secret_token,
           project: project.full_path
-        }
+        },
+        headers: gitlab_shell_internal_api_request_header
       )
     end
   end
 
-  describe 'POST /internal/personal_access_token' do
+  describe 'POST /internal/personal_access_token', :system_access, :with_current_organization do
     let_it_be(:key) { create(:key, user: user) }
 
     let(:instance_level_max_personal_access_token_lifetime) { nil }
@@ -324,19 +724,20 @@ RSpec.describe API::Internal::Base do
     context 'with a max token lifetime on the instance' do
       let(:instance_level_max_personal_access_token_lifetime) { 10 }
 
-      it 'returns an error message when the expiry date exceeds the max token lifetime' do
+      it 'returns an error message when the expiry date exceeds the max token lifetime', :freeze_time do
+        max_expiry_date = Date.current + instance_level_max_personal_access_token_lifetime
         post api('/internal/personal_access_token'),
-             params: {
-               secret_token: secret_token,
-               key_id:  key.id,
-               name: 'newtoken',
-               scopes: %w(read_api read_repository),
-               expires_at: (instance_level_max_personal_access_token_lifetime + 1).days.from_now.to_date.to_s
-             }
+          params: {
+            key_id: key.id,
+            name: 'newtoken',
+            scopes: %w[read_api read_repository],
+            expires_at: max_expiry_date + 1
+          },
+          headers: gitlab_shell_internal_api_request_header
 
         aggregate_failures do
           expect(json_response['success']).to eq(false)
-          expect(json_response['message']).to eq("Failed to create token: Expires at is invalid")
+          expect(json_response['message']).to eq("Failed to create token: Expiration date must be before #{max_expiry_date.iso8601}")
         end
       end
 
@@ -345,29 +746,29 @@ RSpec.describe API::Internal::Base do
         token_size = (PersonalAccessToken.token_prefix || '').size + 20
 
         post api('/internal/personal_access_token'),
-             params: {
-               secret_token: secret_token,
-               key_id:  key.id,
-               name: 'newtoken',
-               scopes: %w(read_api read_repository),
-               expires_at: expires_at
-             }
+          params: {
+            key_id: key.id,
+            name: 'newtoken',
+            scopes: %w[read_api read_repository],
+            expires_at: expires_at
+          },
+          headers: gitlab_shell_internal_api_request_header
 
         aggregate_failures do
           expect(json_response['success']).to eq(true)
           expect(json_response['token']).to match(/\A\S{#{token_size}}\z/)
-          expect(json_response['scopes']).to match_array(%w(read_api read_repository))
+          expect(json_response['scopes']).to match_array(%w[read_api read_repository])
           expect(json_response['expires_at']).to eq(expires_at)
         end
       end
     end
   end
 
-  describe 'POST /internal/two_factor_otp_check' do
+  describe 'POST /internal/two_factor_manual_otp_check' do
     let_it_be(:key) { create(:key, user: user) }
 
     let(:key_id) { key.id }
-    let(:otp) { '123456'}
+    let(:otp) { '123456' }
 
     before do
       stub_feature_flags(two_factor_for_cli: true)
@@ -375,12 +776,9 @@ RSpec.describe API::Internal::Base do
     end
 
     subject do
-      post api('/internal/two_factor_otp_check'),
-           params: {
-             secret_token: secret_token,
-             key_id: key_id,
-             otp_attempt: otp
-           }
+      post api('/internal/two_factor_manual_otp_check'),
+        params: { key_id: key_id, otp_attempt: otp },
+        headers: gitlab_shell_internal_api_request_header
     end
 
     it_behaves_like 'actor key validations'
@@ -403,7 +801,7 @@ RSpec.describe API::Internal::Base do
 
       context 'when the OTP is valid' do
         it 'registers a new OTP session and returns success' do
-          allow_next_instance_of(Users::ValidateOtpService) do |service|
+          allow_next_instance_of(Users::ValidateManualOtpService) do |service|
             allow(service).to receive(:execute).with(otp).and_return(status: :success)
           end
 
@@ -418,9 +816,158 @@ RSpec.describe API::Internal::Base do
       end
 
       context 'when the OTP is invalid' do
-        it 'is not success' do
-          allow_next_instance_of(Users::ValidateOtpService) do |service|
+        before do
+          allow_next_instance_of(Users::ValidateManualOtpService) do |service|
             allow(service).to receive(:execute).with(otp).and_return(status: :error)
+          end
+        end
+
+        it_behaves_like 'an auditable failed authentication' do
+          let(:operation) { subject }
+          let(:method) { 'OTP' }
+        end
+
+        it 'is not success' do
+          subject
+
+          expect(json_response['success']).to be_falsey
+        end
+
+        it "locks the user out after maximum attempts is reached" do
+          user.update!(failed_attempts: User.maximum_attempts.pred)
+
+          # make invalid request to lock user before next request
+          post api('/internal/two_factor_manual_otp_check'),
+            params: { key_id: key_id, otp_attempt: otp },
+            headers: gitlab_shell_internal_api_request_header
+
+          # user is now locked
+          subject
+
+          expect(json_response['success']).to be_falsey
+          expect(json_response['message']).to eq 'Your account is locked'
+        end
+
+        it "logs the failure" do
+          expect(::Gitlab::AppLogger).to receive(:info).with(
+            hash_including(
+              message: 'Failed OTP login',
+              user_id: user.id,
+              failed_attempts: user.failed_attempts + 1,
+              ip: '127.0.0.1'
+            ))
+            .and_call_original
+
+          subject
+        end
+      end
+    end
+
+    context 'when the two factor is disabled' do
+      before do
+        allow_any_instance_of(User).to receive(:two_factor_enabled?).and_return(false) # rubocop:disable RSpec/AnyInstanceOf
+      end
+
+      it 'returns an error message' do
+        subject
+
+        expect(json_response['success']).to be_falsey
+        expect(json_response['message']).to eq 'Two-factor authentication is not enabled for this user'
+      end
+    end
+
+    context 'feature flag is disabled' do
+      before do
+        stub_feature_flags(two_factor_for_cli: false)
+      end
+
+      context 'when two-factor is enabled for the user' do
+        it 'returns user two factor config' do
+          allow_next_instance_of(User) do |instance|
+            allow(instance).to receive(:two_factor_enabled?).and_return(true)
+          end
+
+          subject
+
+          expect(json_response['success']).to be_falsey
+        end
+      end
+    end
+
+    context 'licensed feature is not available' do
+      before do
+        stub_licensed_features(git_two_factor_enforcement: false)
+      end
+
+      context 'when two-factor is enabled for the user' do
+        it 'returns user two factor config' do
+          allow_next_instance_of(User) do |instance|
+            allow(instance).to receive(:two_factor_enabled?).and_return(true)
+          end
+
+          subject
+
+          expect(json_response['success']).to be_falsey
+        end
+      end
+    end
+  end
+
+  describe 'POST /internal/two_factor_push_otp_check' do
+    let_it_be(:key) { create(:key, user: user) }
+
+    let(:key_id) { key.id }
+    let(:otp) { '123456' }
+
+    before do
+      stub_feature_flags(two_factor_for_cli: true)
+      stub_licensed_features(git_two_factor_enforcement: true)
+    end
+
+    subject do
+      post api('/internal/two_factor_push_otp_check'),
+        params: { key_id: key_id, otp_attempt: otp },
+        headers: gitlab_shell_internal_api_request_header
+    end
+
+    it_behaves_like 'actor key validations'
+
+    context 'when the key is a deploy key' do
+      let(:key_id) { create(:deploy_key).id }
+
+      it 'returns an error message' do
+        subject
+
+        expect(json_response['success']).to be_falsey
+        expect(json_response['message']).to eq('Deploy keys cannot be used for Two Factor')
+      end
+    end
+
+    context 'when the two factor is enabled' do
+      before do
+        allow_any_instance_of(User).to receive(:two_factor_enabled?).and_return(true) # rubocop:disable RSpec/AnyInstanceOf
+      end
+
+      context 'when the OTP is valid' do
+        it 'registers a new OTP session and returns success' do
+          allow_next_instance_of(Users::ValidatePushOtpService) do |service|
+            allow(service).to receive(:execute).and_return(status: :success)
+          end
+
+          expect_next_instance_of(::Gitlab::Auth::Otp::SessionEnforcer) do |session_enforcer|
+            expect(session_enforcer).to receive(:update_session).once
+          end
+
+          subject
+
+          expect(json_response['success']).to be_truthy
+        end
+      end
+
+      context 'when the OTP is invalid' do
+        it 'is not success' do
+          allow_next_instance_of(Users::ValidatePushOtpService) do |service|
+            allow(service).to receive(:execute).and_return(status: :error)
           end
 
           subject
@@ -476,6 +1023,87 @@ RSpec.describe API::Internal::Base do
 
           expect(json_response['success']).to be_falsey
         end
+      end
+    end
+  end
+
+  describe "GET /internal/authorized_certs" do
+    let_it_be(:group) { create(:group) }
+    let_it_be(:cert) { create(:group_ssh_certificate, group: group) }
+
+    let(:params) { { key: cert.fingerprint, user_identifier: user.username } }
+
+    before do
+      stub_licensed_features(ssh_certificates: group)
+    end
+
+    context 'when user is a member of the group' do
+      before do
+        group.add_developer(user)
+      end
+
+      context 'when the user is not an enterprise user of the group' do
+        it 'returns 403' do
+          get(api('/internal/authorized_certs'), params: params, headers: gitlab_shell_internal_api_request_header)
+
+          expect(response).to have_gitlab_http_status(:forbidden)
+          expect(json_response['message']).to eq('Not an Enterprise User of the group')
+        end
+      end
+
+      context 'when the user is an enterprise user of the group' do
+        let(:user) { create(:enterprise_user, enterprise_group: group) }
+
+        it 'finds the cert and the user' do
+          get(api('/internal/authorized_certs'), params: params, headers: gitlab_shell_internal_api_request_header)
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response['success']).to eq(true)
+          expect(json_response['namespace']).to eq(group.full_path)
+          expect(json_response['username']).to eq(user.username)
+        end
+      end
+
+      context 'when cert is not found' do
+        let(:params) { super().merge(key: 'invalid') }
+
+        it 'returns 404' do
+          get(api('/internal/authorized_certs'), params: params, headers: gitlab_shell_internal_api_request_header)
+
+          expect(response).to have_gitlab_http_status(:not_found)
+          expect(json_response['message']).to eq('Certificate Not Found')
+        end
+      end
+
+      context 'when user is not found' do
+        let(:params) { super().merge(user_identifier: 'invalid') }
+
+        it 'returns 404' do
+          get(api('/internal/authorized_certs'), params: params, headers: gitlab_shell_internal_api_request_header)
+
+          expect(response).to have_gitlab_http_status(:not_found)
+          expect(json_response['message']).to eq('User Not Found')
+        end
+      end
+    end
+
+    context 'when user is not a member of the group' do
+      it 'returns 404' do
+        get(api('/internal/authorized_certs'), params: params, headers: gitlab_shell_internal_api_request_header)
+
+        expect(response).to have_gitlab_http_status(:not_found)
+        expect(json_response['message']).to eq('User Not Found')
+      end
+    end
+
+    context 'when ssh_certificates licensed feature is not available' do
+      it 'returns error' do
+        stub_licensed_features(ssh_certificates: false)
+
+        get(api('/internal/authorized_certs'), params: params, headers: gitlab_shell_internal_api_request_header)
+
+        expect(response).to have_gitlab_http_status(:forbidden)
+        expect(json_response['message']).to eq('Feature is not available')
       end
     end
   end

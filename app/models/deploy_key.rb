@@ -2,19 +2,32 @@
 
 class DeployKey < Key
   include FromUnion
-  include IgnorableColumns
   include PolicyActor
+  include Presentable
+  include Gitlab::SQL::Pattern
+
+  self.allow_legacy_sti_class = true
 
   has_many :deploy_keys_projects, inverse_of: :deploy_key, dependent: :destroy # rubocop:disable Cop/ActiveRecordDependent
   has_many :projects, through: :deploy_keys_projects
-  has_many :protected_branch_push_access_levels, class_name: '::ProtectedBranch::PushAccessLevel'
+
+  has_many :deploy_keys_projects_with_write_access, -> { with_write_access }, class_name: "DeployKeysProject", inverse_of: :deploy_key
+  has_many :deploy_keys_projects_with_readonly_access, -> { with_readonly_access }, class_name: "DeployKeysProject", inverse_of: :deploy_key
+  has_many :projects_with_write_access, -> { includes(:route) }, class_name: 'Project', through: :deploy_keys_projects_with_write_access, source: :project
+  has_many :projects_with_readonly_access, -> { includes(:route) }, class_name: 'Project', through: :deploy_keys_projects_with_readonly_access, source: :project
+  has_many :protected_branch_push_access_levels, class_name: '::ProtectedBranch::PushAccessLevel', inverse_of: :deploy_key
+  has_many :protected_tag_create_access_levels, class_name: '::ProtectedTag::CreateAccessLevel', inverse_of: :deploy_key
 
   scope :in_projects, ->(projects) { joins(:deploy_keys_projects).where(deploy_keys_projects: { project_id: projects }) }
   scope :with_write_access, -> { joins(:deploy_keys_projects).merge(DeployKeysProject.with_write_access) }
+  scope :with_readonly_access, -> { joins(:deploy_keys_projects).merge(DeployKeysProject.with_readonly_access) }
   scope :are_public, -> { where(public: true) }
-  scope :with_projects, -> { includes(deploy_keys_projects: { project: [:route, namespace: :route] }) }
+  scope :with_projects, -> { includes(deploy_keys_projects: { project: [:route, { namespace: :route }, :fork_network] }) }
+  scope :including_projects_with_write_access, -> { includes(:projects_with_write_access) }
+  scope :including_projects_with_readonly_access, -> { includes(:projects_with_readonly_access) }
+  scope :not_in, ->(keys) { where.not(id: keys.select(:id)) }
 
-  accepts_nested_attributes_for :deploy_keys_projects
+  accepts_nested_attributes_for :deploy_keys_projects, reject_if: :reject_deploy_keys_projects?
 
   def private?
     !public?
@@ -33,7 +46,11 @@ class DeployKey < Key
   end
 
   def user
-    super || User.ghost
+    super || Users::Internal.ghost
+  end
+
+  def audit_details
+    title
   end
 
   def has_access_to?(project)
@@ -52,14 +69,21 @@ class DeployKey < Key
     end
   end
 
-  def projects_with_write_access
-    Project.with_route.where(id: deploy_keys_projects.with_write_access.select(:project_id))
-  end
-
   def self.with_write_access_for_project(project, deploy_key: nil)
     query = in_projects(project).with_write_access
     query = query.where(id: deploy_key) if deploy_key
 
     query
+  end
+
+  # This is used for the internal logic of AuditEvents::BuildService.
+  def impersonated?
+    false
+  end
+
+  private
+
+  def reject_deploy_keys_projects?
+    !self.valid?
   end
 end

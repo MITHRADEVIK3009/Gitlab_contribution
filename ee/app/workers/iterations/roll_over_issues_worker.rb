@@ -11,14 +11,13 @@ module Iterations
     idempotent!
 
     queue_namespace :iterations
-    feature_category :issue_tracking
+    feature_category :team_planning
 
     def perform(iteration_ids)
       Iteration.closed.id_in(iteration_ids).each_batch(of: BATCH_SIZE) do |iterations_batch|
         iterations_batch.with_cadence.each do |iteration|
           cadence = iteration.iterations_cadence
 
-          next unless cadence.group.iteration_cadences_feature_flag_enabled? # keep this behind FF for now
           next unless cadence.can_roll_over?
 
           new_iteration = cadence.next_open_iteration(iteration.due_date)
@@ -54,7 +53,7 @@ module Iterations
     end
 
     def automation_bot
-      @automation_bot_id ||= User.automation_bot
+      @automation_bot_id ||= Users::Internal.automation_bot
     end
   end
 end

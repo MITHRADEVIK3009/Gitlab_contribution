@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe IssuableExportCsvWorker do
+RSpec.describe IssuableExportCsvWorker, feature_category: :team_planning do
   let_it_be(:user) { create(:user) }
   let_it_be(:project) { create(:project, creator: user) }
 
@@ -24,14 +24,17 @@ RSpec.describe IssuableExportCsvWorker do
       subject
     end
 
-    it 'calls the Requirements finder' do
-      expect(RequirementsManagement::RequirementsFinder).to receive(:new).once.and_call_original
+    it 'calls the Work Items finder' do
+      expect(WorkItems::WorkItemsFinder).to receive(:new)
+        .with(user, { "project_id" => project.id, "issue_types" => [:requirement] })
+        .once
+        .and_call_original
 
       subject
     end
 
     context 'with selected fields are present' do
-      let(:selected_fields) { %w(Title Description State') }
+      let(:selected_fields) { %w[Title Description State'] }
 
       it 'calls the Requirements export service with selected fields' do
         params[:selected_fields] = selected_fields
@@ -66,9 +69,22 @@ RSpec.describe IssuableExportCsvWorker do
     end
   end
 
+  context 'when issuable type is :issue' do
+    let(:issuable_type) { :issue }
+
+    context 'when issuable type is :issue' do
+      it 'calls Issues::ExportCsvService with specific parameters' do
+        expect(Issues::ExportCsvService)
+          .to receive(:new).with(anything, project, user).once.and_call_original
+
+        subject
+      end
+    end
+  end
+
   context 'when issuable type is not :requirement' do
     context 'with a valid type' do
-      let(:issuable_type) { :issue }
+      let(:issuable_type) { :merge_request }
 
       it 'does not raise an exception' do
         expect { subject }.not_to raise_error
@@ -81,7 +97,7 @@ RSpec.describe IssuableExportCsvWorker do
       it 'raises an exception with expected message' do
         expect { subject }.to raise_error(
           ArgumentError,
-          'Type parameter must be :issue, :merge_request, or :requirements, it was test'
+          'Type parameter must be :issue, :merge_request, :work_item or :requirement, it was test'
         )
       end
     end

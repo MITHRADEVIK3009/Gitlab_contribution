@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Elastic::Latest::GitInstanceProxy do
+RSpec.describe Elastic::Latest::GitInstanceProxy, feature_category: :global_search do
   let(:project) { create(:project, :repository) }
   let(:included_class) { Elastic::Latest::RepositoryInstanceProxy }
 
@@ -18,8 +18,16 @@ RSpec.describe Elastic::Latest::GitInstanceProxy do
   end
 
   describe '#es_parent' do
-    it 'contains project id' do
-      expect(subject.es_parent).to eq("project_#{project.id}")
+    context 'for wiki is false' do
+      it 'contains project id' do
+        expect(included_class.new(project.repository).es_parent).to eq("project_#{project.id}")
+      end
+    end
+
+    context 'for wiki is true' do
+      it 'returns nil' do
+        expect(included_class.new(project.wiki.repository).es_parent(true)).to be nil
+      end
     end
   end
 
@@ -76,6 +84,34 @@ RSpec.describe Elastic::Latest::GitInstanceProxy do
       expect(subject.class).to receive(:elastic_search_as_found_blob).with('foo', params)
 
       subject.elastic_search_as_found_blob('foo', **params)
+    end
+  end
+
+  describe '#blob_aggregations' do
+    let(:options) do
+      {
+        project_ids: [project.id],
+        public_and_internal_projects: false,
+        order_by: nil,
+        sort: nil
+      }
+    end
+
+    it 'provides repository_id if not provided' do
+      expected_params = options.deep_dup
+      expected_params[:repository_id] = project.id
+
+      expect(subject.class).to receive(:blob_aggregations).with('foo', expected_params)
+
+      subject.blob_aggregations('foo', **options)
+    end
+
+    it 'uses provided repository_id' do
+      options[:repository_id] = 42
+
+      expect(subject.class).to receive(:blob_aggregations).with('foo', options)
+
+      subject.blob_aggregations('foo', **options)
     end
   end
 

@@ -1,6 +1,7 @@
 <script>
 import { GlDaterangePicker } from '@gitlab/ui';
 import { dateAtFirstDayOfMonth, getDateInPast } from '~/lib/utils/datetime_utility';
+import { __, n__, sprintf } from '~/locale';
 import { CURRENT_DATE, MAX_DATE_RANGE } from '../constants';
 import DateRangeButtons from './date_range_buttons.vue';
 
@@ -40,29 +41,41 @@ export default {
         this.$emit('selected', { startDate, endDate });
       }
     },
+    daysSelectedMessage(daysSelected) {
+      return n__('1 day selected', '%d days selected', daysSelected);
+    },
   },
   CURRENT_DATE,
   MAX_DATE_RANGE,
+  i18n: {
+    dateRangeTooltip: sprintf(__('Date range limited to %{number} days'), {
+      number: MAX_DATE_RANGE,
+    }),
+  },
 };
 </script>
 
 <template>
-  <div
-    class="gl-display-flex gl-align-items-flex-end gl-xs-align-items-baseline gl-xs-flex-direction-column"
-  >
-    <div class="gl-pr-5 gl-mb-5">
-      <date-range-buttons :date-range="defaultDateRange" @input="onInput" />
-    </div>
+  <div class="gl-mb-3 gl-flex gl-flex-col gl-gap-3 md:gl-flex-row">
+    <date-range-buttons :date-range="defaultDateRange" @input="onInput" />
     <gl-daterange-picker
-      class="gl-display-flex gl-pl-0 gl-w-full"
+      class="daterange-picker md:gl-flex"
       :default-start-date="defaultStartDate"
       :default-end-date="defaultEndDate"
       :default-max-date="$options.CURRENT_DATE"
       :max-date-range="$options.MAX_DATE_RANGE"
       :same-day-selection="true"
-      start-picker-class="gl-mb-5 gl-pr-5 gl-display-flex gl-flex-direction-column gl-lg-flex-direction-row gl-flex-grow-1 gl-lg-align-items-flex-end"
-      end-picker-class="gl-mb-5 gl-lg-pr-5 gl-display-flex gl-flex-direction-column gl-lg-flex-direction-row gl-flex-grow-1 gl-lg-align-items-flex-end"
+      :tooltip="$options.i18n.dateRangeTooltip"
+      start-picker-class="md:gl-flex lg:gl-items-end"
+      end-picker-class="md:gl-flex lg:gl-items-end"
+      date-range-indicator-class="gl-whitespace-nowrap"
       @input="onInput"
-    />
+    >
+      <template #default="{ daysSelected }">
+        <template v-if="daysSelected > 0">
+          {{ daysSelectedMessage(daysSelected) }}
+        </template>
+      </template>
+    </gl-daterange-picker>
   </div>
 </template>

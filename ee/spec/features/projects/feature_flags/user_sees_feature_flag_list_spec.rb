@@ -2,15 +2,11 @@
 
 require 'spec_helper'
 
-RSpec.describe 'User sees feature flag list', :js do
+RSpec.describe 'User sees feature flag list', :js, feature_category: :feature_flags do
   include FeatureFlagHelpers
 
   let_it_be(:user) { create(:user) }
-  let_it_be(:project) { create(:project, namespace: user.namespace) }
-
-  before_all do
-    project.add_developer(user)
-  end
+  let_it_be(:project) { create(:project, namespace: user.namespace, developers: user) }
 
   before do
     sign_in(user)
@@ -18,8 +14,13 @@ RSpec.describe 'User sees feature flag list', :js do
 
   context 'with new version flags' do
     before do
-      create(:operations_feature_flag, :new_version_flag, project: project,
-             name: 'my_flag', active: false)
+      create(
+        :operations_feature_flag,
+        :new_version_flag,
+        project: project,
+        name: 'my_flag',
+        active: false
+      )
     end
 
     it 'user updates the status toggle' do
@@ -38,6 +39,7 @@ RSpec.describe 'User sees feature flag list', :js do
       )
     end
   end
+
   context 'with too many feature flags' do
     before do
       plan_limits = create(:plan_limits, :default_plan)
@@ -47,7 +49,7 @@ RSpec.describe 'User sees feature flag list', :js do
 
     it 'stops users from adding another' do
       visit(project_feature_flags_path(project))
-      expect(page).to have_text('Feature flags limit reached (1). Delete one or more feature flags before adding new ones.')
+      expect(page).to have_text("You've reached your feature flag limit (1). To add more, delete at least one feature flag, or upgrade to a higher tier.")
     end
   end
 end

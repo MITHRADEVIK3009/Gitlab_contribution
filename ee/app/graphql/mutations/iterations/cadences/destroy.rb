@@ -8,10 +8,15 @@ module Mutations
 
         authorize :admin_iteration_cadence
 
-        argument :id, ::Types::GlobalIDType[::Iterations::Cadence], required: true,
+        argument :id,
+          ::Types::GlobalIDType[::Iterations::Cadence],
+          required: true,
           description: copy_field_description(Types::Iterations::CadenceType, :id)
 
-        field :group, ::Types::GroupType, null: false, description: 'Group the iteration cadence belongs to.'
+        field :group,
+          ::Types::GroupType,
+          null: false,
+          description: 'Group the iteration cadence belongs to.'
 
         def resolve(id:)
           iteration_cadence = authorized_find!(id: id)
@@ -22,14 +27,6 @@ module Mutations
             group: response.payload[:group],
             errors: response.errors
           }
-        end
-
-        private
-
-        def find_object(id:)
-          # TODO: Remove coercion when working on https://gitlab.com/gitlab-org/gitlab/-/issues/257883
-          id = ::Types::GlobalIDType[::Iterations::Cadence].coerce_isolated_input(id)
-          GitlabSchema.find_by_gid(id)
         end
       end
     end

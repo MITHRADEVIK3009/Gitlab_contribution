@@ -66,19 +66,11 @@ module Gitlab
       end
 
       def lhs_neighbour
-        scoped_items
-          .where('relative_position < ?', relative_position)
-          .reorder(relative_position: :desc)
-          .first
-          .then { |x| neighbour(x) }
+        neighbour(object.next_object_by_relative_position(ignoring: ignoring, order: :desc))
       end
 
       def rhs_neighbour
-        scoped_items
-          .where('relative_position > ?', relative_position)
-          .reorder(relative_position: :asc)
-          .first
-          .then { |x| neighbour(x) }
+        neighbour(object.next_object_by_relative_position(ignoring: ignoring, order: :asc))
       end
 
       def neighbour(item)
@@ -87,26 +79,19 @@ module Gitlab
         self.class.new(item, range, ignoring: ignoring)
       end
 
-      def scoped_items
-        r = model_class.relative_positioning_query_base(object)
-        r = object.exclude_self(r, excluded: ignoring) if ignoring.present?
-        r
-      end
-
       def calculate_relative_position(calculation)
         # When calculating across projects, this is much more efficient than
         # MAX(relative_position) without the GROUP BY, due to index usage:
         # https://gitlab.com/gitlab-org/gitlab-foss/issues/54276#note_119340977
         relation = scoped_items
-                     .order(Gitlab::Database.nulls_last_order('position', 'DESC'))
+                     .order(Arel.sql('position').desc.nulls_last)
                      .group(grouping_column)
                      .limit(1)
 
         relation = yield relation if block_given?
 
         relation
-          .pluck(grouping_column, Arel.sql("#{calculation}(relative_position) AS position"))
-          .first&.last
+          .pick(grouping_column, Arel.sql("#{calculation}(relative_position) AS position"))&.last
       end
 
       def grouping_column
@@ -115,7 +100,7 @@ module Gitlab
 
       def max_sibling
         sib = relative_siblings
-          .order(Gitlab::Database.nulls_last_order('relative_position', 'DESC'))
+          .order(model_class.arel_table[:relative_position].desc.nulls_last)
           .first
 
         neighbour(sib)
@@ -123,7 +108,7 @@ module Gitlab
 
       def min_sibling
         sib = relative_siblings
-          .order(Gitlab::Database.nulls_last_order('relative_position', 'ASC'))
+          .order(model_class.arel_table[:relative_position].asc.nulls_last)
           .first
 
         neighbour(sib)
@@ -177,13 +162,15 @@ module Gitlab
         gap = model_class
           .from(items_with_next_pos, :items)
           .where('next_pos IS NULL OR ABS(pos::bigint - next_pos::bigint) >= ?', MIN_GAP)
-          .limit(1)
-          .pluck(:pos, :next_pos)
-          .first
+          .pick(:pos, :next_pos)
 
         return if gap.nil? || gap.first == default_end
 
         Gap.new(gap.first, gap.second || default_end)
+      end
+
+      def scoped_items
+        object.relative_positioning_scoped_items(ignoring: ignoring)
       end
 
       def relative_position

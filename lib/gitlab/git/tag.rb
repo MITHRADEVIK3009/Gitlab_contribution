@@ -5,6 +5,8 @@ module Gitlab
     class Tag < Ref
       extend Gitlab::EncodingHelper
 
+      delegate :id, to: :@raw_tag
+
       attr_reader :object_sha, :repository
 
       MAX_TAG_MESSAGE_DISPLAY_SIZE = 10.megabytes
@@ -23,6 +25,18 @@ module Gitlab
 
         def get_messages(repository, tag_ids)
           repository.gitaly_ref_client.get_tag_messages(tag_ids)
+        end
+
+        def extract_signature_lazily(repository, tag_id)
+          BatchLoader.for(tag_id).batch(key: repository) do |tag_ids, loader, args|
+            batch_signature_extraction(args[:key], tag_ids).each do |tag_id, signature_data|
+              loader.call(tag_id, signature_data)
+            end
+          end
+        end
+
+        def batch_signature_extraction(repository, tag_ids)
+          repository.gitaly_ref_client.get_tag_signatures(tag_ids)
         end
       end
 
@@ -49,7 +63,7 @@ module Gitlab
       end
 
       def init_from_gitaly
-        @name = encode!(@raw_tag.name.dup)
+        @name = encode_utf8_with_escaping!(@raw_tag.name.dup)
         @target = @raw_tag.id
         @message = message_from_gitaly_tag
 
@@ -62,8 +76,16 @@ module Gitlab
         encode! @message
       end
 
-      def tagger
-        @raw_tag.tagger
+      def user_name
+        encode! tagger.name if tagger
+      end
+
+      def user_email
+        encode! tagger.email if tagger
+      end
+
+      def date
+        Time.at(tagger.date.seconds).utc if tagger&.date&.seconds
       end
 
       def has_signature?
@@ -81,9 +103,7 @@ module Gitlab
         when :PGP
           nil # not implemented, see https://gitlab.com/gitlab-org/gitlab/issues/19260
         when :X509
-          X509::Tag.new(@raw_tag).signature
-        else
-          nil
+          X509::Tag.new(@repository, self).signature
         end
       end
 
@@ -92,6 +112,10 @@ module Gitlab
       end
 
       private
+
+      def tagger
+        @raw_tag.tagger
+      end
 
       def message_from_gitaly_tag
         return @raw_tag.message.dup if full_message_fetched_from_gitaly?

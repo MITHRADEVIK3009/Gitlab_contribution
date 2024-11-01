@@ -3,8 +3,11 @@
 class GroupHook < WebHook
   include CustomModelNaming
   include TriggerableHooks
+  include Presentable
   include Limitable
   extend ::Gitlab::Utils::Override
+
+  self.allow_legacy_sti_class = true
 
   self.limit_name = 'group_hooks'
   self.limit_scope = :group
@@ -23,28 +26,30 @@ class GroupHook < WebHook
     :deployment_hooks,
     :release_hooks,
     :member_hooks,
-    :subgroup_hooks
+    :subgroup_hooks,
+    :feature_flag_hooks,
+    :confidential_note_hooks,
+    :emoji_hooks,
+    :resource_access_token_hooks
   ]
 
   belongs_to :group
 
-  validates :url, presence: true, addressable_url: true
-
   def pluralized_name
-    _('Group Hooks')
-  end
-
-  def web_hooks_disable_failed?
-    Feature.enabled?(:web_hooks_disable_failed, group)
-  end
-
-  override :rate_limit
-  def rate_limit
-    group.actual_limits.limit_for(:web_hook_calls)
+    s_('Webhooks|Group hooks')
   end
 
   override :application_context
   def application_context
     super.merge(namespace: group)
+  end
+
+  override :parent
+  def parent
+    group
+  end
+
+  def present
+    super(presenter_class: ::WebHooks::Group::HookPresenter)
   end
 end

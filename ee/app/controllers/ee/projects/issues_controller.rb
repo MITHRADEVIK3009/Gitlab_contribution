@@ -6,29 +6,71 @@ module EE
       extend ActiveSupport::Concern
       extend ::Gitlab::Utils::Override
 
+      EE_ISSUES_EXCEPT_ACTIONS = [:delete_description_version, :description_diff].freeze
+
       prepended do
         include DescriptionDiffActions
+        include GeoInstrumentation
+        include GitlabSubscriptions::SeatCountAlert
+        include Observability::ObservabilityIssuesHelper
 
         before_action :disable_query_limiting_ee, only: [:update]
         before_action only: [:new, :create] do
+          if can?(current_user, :generate_description, project)
+            push_licensed_feature(:generate_description, project)
+          end
+
           populate_vulnerability_id
         end
 
+        before_action only: :new do
+          if can?(current_user, :read_observability, project)
+            @observability_values = gather_observability_values(params)
+          end
+        end
+
         before_action only: :show do
-          push_frontend_feature_flag(:cve_id_request_button, project)
+          push_licensed_feature(:escalation_policies, project)
+
+          if can?(current_user, :summarize_comments, issue)
+            push_licensed_feature(:summarize_comments, project)
+          end
+
+          push_frontend_ability(ability: :summarize_comments, resource: issue, user: current_user)
         end
 
         before_action :redirect_if_test_case, only: [:show]
 
-        feature_category :issue_tracking, [:delete_description_version, :description_diff]
+        before_action only: :index do
+          push_force_frontend_feature_flag(:okrs_mvc, project&.okrs_mvc_feature_flag_enabled?)
+          push_licensed_feature(:okrs, project)
+        end
+
+        before_action do
+          push_frontend_feature_flag(:namespace_level_work_items, project&.group)
+          push_force_frontend_feature_flag(:work_item_epics, project&.group&.work_item_epics_enabled?)
+        end
+
+        before_action only: %i[show index] do
+          @seat_count_data = generate_seat_count_alert_data(@project)
+        end
+
+        feature_category :team_planning, [:delete_description_version, :description_diff]
+        urgency :low, [:delete_description_version, :description_diff]
       end
 
       private
+
+      override :work_item_redirect_except_actions
+      def work_item_redirect_except_actions
+        super + EE_ISSUES_EXCEPT_ACTIONS
+      end
 
       def issue_params_attributes
         attrs = super
         attrs.unshift(:weight) if project.feature_available?(:issue_weights)
         attrs.unshift(:epic_id) if project.group&.feature_available?(:epics)
+        attrs.unshift(:sprint_id) if project.group&.feature_available?(:iterations)
 
         attrs
       end
@@ -62,13 +104,9 @@ module EE
           current_user,
           vulnerability_issue_feedback_params(issue, vulnerability)
         ).execute
+        show_error = result[:message].errors.any?
 
-        errors = []
-        result[:message].full_messages.each do |error|
-          errors << render_vulnerability_link_alert(error)
-        end
-
-        flash[:alert] = errors.join('<br\>').html_safe unless errors.blank?
+        flash[:raw] = render_vulnerability_link_alert.html_safe if show_error
       end
 
       def vulnerability
@@ -91,6 +129,7 @@ module EE
           feedback_type: 'issue',
           category: vulnerability.report_type,
           project_fingerprint: vulnerability.finding.project_fingerprint,
+          finding_uuid: vulnerability.finding_uuid,
           vulnerability_data: vulnerability.as_json
         }
 
@@ -101,17 +140,18 @@ module EE
 
       def render_vulnerability_description
         render_to_string(
-          template: 'vulnerabilities/issue_description.md.erb',
+          template: 'vulnerabilities/issue_description',
+          formats: :md,
           locals: { vulnerability: vulnerability.present }
         )
       end
 
-      def render_vulnerability_link_alert(error_message)
+      def render_vulnerability_link_alert
         render_to_string(
-          partial: 'vulnerabilities/unable_to_link_vulnerability.html.haml',
+          partial: 'vulnerabilities/unable_to_link_vulnerability',
+          formats: :html,
           locals: {
-            vulnerability_link: vulnerability_path(vulnerability),
-            error_message: error_message
+            vulnerability_link: vulnerability_path(vulnerability)
           }
         )
       end
@@ -121,7 +161,7 @@ module EE
       end
 
       def redirect_if_test_case
-        return unless issue.test_case?
+        return unless issue.work_item_type&.test_case?
 
         redirect_to project_quality_test_case_path(project, issue)
       end

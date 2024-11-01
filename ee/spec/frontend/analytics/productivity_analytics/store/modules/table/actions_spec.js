@@ -1,5 +1,6 @@
 import axios from 'axios';
 import MockAdapter from 'axios-mock-adapter';
+import { HTTP_STATUS_INTERNAL_SERVER_ERROR, HTTP_STATUS_OK } from '~/lib/utils/http_status';
 import * as actions from 'ee/analytics/productivity_analytics/store/modules/table/actions';
 import * as types from 'ee/analytics/productivity_analytics/store/modules/table/mutation_types';
 import getInitialState from 'ee/analytics/productivity_analytics/store/modules/table/state';
@@ -86,7 +87,7 @@ describe('Productivity analytics table actions', () => {
   describe('fetchMergeRequests', () => {
     describe('success', () => {
       beforeEach(() => {
-        mock.onGet(mockedState.endpoint).replyOnce(200, mockMergeRequests, headers);
+        mock.onGet(mockedState.endpoint).replyOnce(HTTP_STATUS_OK, mockMergeRequests, headers);
       });
 
       it('calls API with pparams', () => {
@@ -104,7 +105,7 @@ describe('Productivity analytics table actions', () => {
         });
       });
 
-      it('dispatches success with received data', (done) =>
+      it('dispatches success with received data', () =>
         testAction(
           actions.fetchMergeRequests,
           null,
@@ -117,17 +118,16 @@ describe('Productivity analytics table actions', () => {
               payload: { data: mockMergeRequests, headers },
             },
           ],
-          done,
         ));
     });
 
     describe('error', () => {
       beforeEach(() => {
-        mock.onGet(mockedState.endpoint).replyOnce(500);
+        mock.onGet(mockedState.endpoint).replyOnce(HTTP_STATUS_INTERNAL_SERVER_ERROR);
       });
 
-      it('dispatches error', (done) => {
-        testAction(
+      it('dispatches error', async () => {
+        await testAction(
           actions.fetchMergeRequests,
           null,
           mockedState,
@@ -139,26 +139,24 @@ describe('Productivity analytics table actions', () => {
               payload: new Error('Request failed with status code 500'),
             },
           ],
-          done,
         );
       });
     });
   });
 
   describe('requestMergeRequests', () => {
-    it('should commit the request mutation', (done) =>
+    it('should commit the request mutation', () =>
       testAction(
         actions.requestMergeRequests,
         null,
         mockedContext.state,
         [{ type: types.REQUEST_MERGE_REQUESTS }],
         [],
-        done,
       ));
   });
 
   describe('receiveMergeRequestsSuccess', () => {
-    it('should commit received data', (done) =>
+    it('should commit received data', () =>
       testAction(
         actions.receiveMergeRequestsSuccess,
         { headers, data: mockMergeRequests },
@@ -170,24 +168,22 @@ describe('Productivity analytics table actions', () => {
           },
         ],
         [],
-        done,
       ));
   });
 
   describe('receiveMergeRequestsError', () => {
-    it('should commit error', (done) =>
+    it('should commit error', () =>
       testAction(
         actions.receiveMergeRequestsError,
-        { response: { status: 500 } },
+        { response: { status: HTTP_STATUS_INTERNAL_SERVER_ERROR } },
         mockedContext.state,
-        [{ type: types.RECEIVE_MERGE_REQUESTS_ERROR, payload: 500 }],
+        [{ type: types.RECEIVE_MERGE_REQUESTS_ERROR, payload: HTTP_STATUS_INTERNAL_SERVER_ERROR }],
         [],
-        done,
       ));
   });
 
   describe('setSortField', () => {
-    it('should commit setSortField', (done) =>
+    it('should commit setSortField', () =>
       testAction(
         actions.setSortField,
         'time_to_last_commit',
@@ -197,53 +193,48 @@ describe('Productivity analytics table actions', () => {
           { type: 'setColumnMetric', payload: 'time_to_last_commit' },
           { type: 'fetchMergeRequests' },
         ],
-        done,
       ));
 
-    it('should not dispatch setColumnMetric when metric is "days_to_merge"', (done) =>
+    it('should not dispatch setColumnMetric when metric is "days_to_merge"', () =>
       testAction(
         actions.setSortField,
         'days_to_merge',
         mockedContext.state,
         [{ type: types.SET_SORT_FIELD, payload: 'days_to_merge' }],
         [{ type: 'fetchMergeRequests' }],
-        done,
       ));
   });
 
   describe('toggleSortOrder', () => {
-    it('should commit toggleSortOrder', (done) =>
+    it('should commit toggleSortOrder', () =>
       testAction(
         actions.toggleSortOrder,
         null,
         mockedContext.state,
         [{ type: types.TOGGLE_SORT_ORDER }],
         [{ type: 'fetchMergeRequests' }],
-        done,
       ));
   });
 
   describe('setColumnMetric', () => {
-    it('should commit setColumnMetric', (done) =>
+    it('should commit setColumnMetric', () =>
       testAction(
         actions.setColumnMetric,
         'time_to_first_comment',
         mockedContext.state,
         [{ type: types.SET_COLUMN_METRIC, payload: 'time_to_first_comment' }],
         [],
-        done,
       ));
   });
 
   describe('setPage', () => {
-    it('should commit setPage', (done) =>
+    it('should commit setPage', () =>
       testAction(
         actions.setPage,
         2,
         mockedContext.state,
         [{ type: types.SET_PAGE, payload: 2 }],
         [{ type: 'fetchMergeRequests' }],
-        done,
       ));
   });
 });

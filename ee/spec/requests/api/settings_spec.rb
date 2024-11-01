@@ -2,30 +2,169 @@
 
 require 'spec_helper'
 
-RSpec.describe API::Settings, 'EE Settings' do
+RSpec.describe API::Settings, 'EE Settings', :aggregate_failures, feature_category: :shared do
+  using RSpec::Parameterized::TableSyntax
   include StubENV
 
   let(:user) { create(:user) }
   let(:admin) { create(:admin) }
   let(:project) { create(:project) }
+  let(:path) { "/application/settings" }
 
   before do
     stub_env('IN_MEMORY_APPLICATION_SETTINGS', 'false')
   end
 
-  describe "PUT /application/settings" do
-    it 'sets EE specific settings' do
-      stub_licensed_features(custom_file_templates: true)
+  it_behaves_like 'GET request permissions for admin mode'
 
-      put api("/application/settings", admin),
+  describe 'GET /application/settings' do
+    it "returns application settings" do
+      get api(path, admin, admin_mode: true)
+
+      expect(response).to have_gitlab_http_status(:ok)
+      expect(json_response).to be_an Hash
+      expect(json_response['receptive_cluster_agents_enabled']).to eq(false)
+    end
+  end
+
+  describe "PUT /application/settings" do
+    it_behaves_like 'PUT request permissions for admin mode' do
+      let(:params) { { file_template_project_id: project.id } }
+    end
+
+    it 'sets EE specific settings' do
+      stub_licensed_features(
+        custom_file_templates: true,
+        cluster_receptive_agents: true
+      )
+
+      put api(path, admin, admin_mode: true),
         params: {
-          help_text: 'Help text',
-          file_template_project_id: project.id
+          file_template_project_id: project.id,
+          package_metadata_purl_types: [1],
+          receptive_cluster_agents_enabled: true
         }
 
       expect(response).to have_gitlab_http_status(:ok)
-      expect(json_response['help_text']).to eq('Help text')
       expect(json_response['file_template_project_id']).to eq(project.id)
+      expect(json_response['package_metadata_purl_types']).to eq([1])
+      expect(json_response['receptive_cluster_agents_enabled']).to be(true)
+    end
+
+    context 'service access tokens expiration enforced setting' do
+      let(:params) { { file_template_project_id: project.id, service_access_tokens_expiration_enforced: false } }
+
+      it_behaves_like 'PUT request permissions for admin mode'
+
+      subject(:api_request) do
+        put api(path, admin, admin_mode: true), params: params
+      end
+
+      it 'sets setting when licensed feature is there' do
+        stub_licensed_features(service_accounts: true)
+
+        api_request
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response['service_access_tokens_expiration_enforced']).to eq(false)
+      end
+
+      it 'does not set the value when licensed feature is not there' do
+        stub_licensed_features(service_accounts: false)
+
+        api_request
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response['service_access_tokens_expiration_enforced']).to eq(nil)
+      end
+    end
+
+    context 'allow top_level group owners to create service accounts' do
+      let(:params) { { file_template_project_id: project.id, allow_top_level_group_owners_to_create_service_accounts: true } }
+
+      it_behaves_like 'PUT request permissions for admin mode'
+
+      subject(:api_request) do
+        put api(path, admin, admin_mode: true), params: params
+      end
+
+      it 'sets setting when licensed feature is available' do
+        stub_licensed_features(service_accounts: true)
+
+        api_request
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response['allow_top_level_group_owners_to_create_service_accounts']).to eq(true)
+      end
+
+      it 'does not set the value when licensed feature is not available' do
+        stub_licensed_features(service_accounts: false)
+
+        api_request
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response['allow_top_level_group_owners_to_create_service_accounts']).to eq(nil)
+      end
+    end
+
+    context 'with duo_features_enabled settings' do
+      let(:params) { { duo_features_enabled: false, lock_duo_features_enabled: true } }
+
+      it_behaves_like 'PUT request permissions for admin mode'
+
+      subject(:api_request) do
+        put api(path, admin, admin_mode: true), params: params
+      end
+
+      it 'sets setting when licensed feature is there' do
+        stub_licensed_features(ai_features: true)
+
+        api_request
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response['duo_features_enabled']).to eq(false)
+        expect(json_response['lock_duo_features_enabled']).to eq(true)
+      end
+
+      it 'does not set the value when licensed feature is not there' do
+        stub_licensed_features(ai_features: false)
+
+        api_request
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response['duo_features_enabled']).to eq(true)
+        expect(json_response['lock_duo_features_enabled']).to eq(false)
+      end
+    end
+
+    context 'with disabled_direct_code_suggestions settings', :with_cloud_connector do
+      let(:params) { { disabled_direct_code_suggestions: true } }
+
+      it_behaves_like 'PUT request permissions for admin mode'
+
+      subject(:api_request) do
+        put api(path, admin, admin_mode: true), params: params
+      end
+
+      it 'sets setting when code suggestions are available' do
+        allow(CloudConnector::AvailableServices)
+          .to receive_message_chain(:find_by_name, :purchased?).and_return(true)
+
+        api_request
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response['disabled_direct_code_suggestions']).to eq(true)
+      end
+
+      it 'does not set the value when code suggestions are not available' do
+        allow(CloudConnector::AvailableServices)
+          .to receive_message_chain(:find_by_name, :purchased?).and_return(false)
+
+        api_request
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response['disabled_direct_code_suggestions']).to eq(nil)
+      end
     end
 
     context 'elasticsearch settings' do
@@ -33,12 +172,12 @@ RSpec.describe API::Settings, 'EE Settings' do
         namespace_ids = create_list(:namespace, 2).map(&:id)
         project_ids = create_list(:project, 2).map(&:id)
 
-        put api('/application/settings', admin),
-            params: {
-              elasticsearch_limit_indexing: true,
-              elasticsearch_project_ids: project_ids.join(','),
-              elasticsearch_namespace_ids: namespace_ids.join(',')
-            }
+        put api('/application/settings', admin, admin_mode: true),
+          params: {
+            elasticsearch_limit_indexing: true,
+            elasticsearch_project_ids: project_ids.join(','),
+            elasticsearch_namespace_ids: namespace_ids.join(',')
+          }
 
         expect(response).to have_gitlab_http_status(:ok)
         expect(json_response['elasticsearch_limit_indexing']).to eq(true)
@@ -53,13 +192,13 @@ RSpec.describe API::Settings, 'EE Settings' do
         create(:elasticsearch_indexed_namespace).namespace.id
         create(:elasticsearch_indexed_project).project.id
 
-        put api('/application/settings', admin),
-            params: {
-              elasticsearch_namespace_ids: []
-            }.to_json,
-            headers: {
-              'CONTENT_TYPE' => 'application/json'
-            }
+        put api('/application/settings', admin, admin_mode: true),
+          params: {
+            elasticsearch_namespace_ids: []
+          }.to_json,
+          headers: {
+            'CONTENT_TYPE' => 'application/json'
+          }
 
         expect(response).to have_gitlab_http_status(:ok)
         expect(json_response['elasticsearch_namespace_ids']).to eq([])
@@ -75,7 +214,7 @@ RSpec.describe API::Settings, 'EE Settings' do
         let(:revocation_token) { 'AKDD345$%^^' }
 
         it 'updates secret_detection_token_revocation_url' do
-          put api('/application/settings', admin),
+          put api('/application/settings', admin, admin_mode: true),
             params: {
               secret_detection_token_revocation_enabled: true,
               secret_detection_token_revocation_url: revocation_url,
@@ -93,10 +232,61 @@ RSpec.describe API::Settings, 'EE Settings' do
 
       context 'missing secret_detection_token_revocation_url value' do
         it 'returns a blank parameter error message' do
-          put api('/application/settings', admin), params: { secret_detection_token_revocation_enabled: true }
+          put api('/application/settings', admin, admin_mode: true), params: { secret_detection_token_revocation_enabled: true }
 
           expect(response).to have_gitlab_http_status(:bad_request)
           expect(json_response['error']).to include('secret_detection_token_revocation_url is missing, secret_detection_revocation_token_types_url is missing')
+        end
+      end
+    end
+
+    context 'with billable member management' do
+      context 'when the feature is not available' do
+        it 'does not change enable_member_promotion_management to true' do
+          put api('/application/settings', admin, admin_mode: true),
+            params: { enable_member_promotion_management: true }
+
+          expect(json_response['enable_member_promotion_management']).to eq(false)
+        end
+      end
+
+      context 'when the feature is available' do
+        before do
+          allow_next_instance_of(::ApplicationSettings::UpdateService) do |instance|
+            allow(instance).to receive(:promotion_management_available?).and_return(true)
+          end
+        end
+
+        where(param_value: [true, false])
+
+        with_them do
+          it 'changes enable_member_promotion_management' do
+            ::Gitlab::CurrentSettings.update!(enable_member_promotion_management: !param_value)
+
+            put api('/application/settings', admin, admin_mode: true),
+              params: { enable_member_promotion_management: param_value }
+
+            expect(json_response['enable_member_promotion_management']).to eq(param_value)
+          end
+        end
+
+        context 'when there are pending promotions' do
+          before do
+            allow_next_instance_of(
+              ::GitlabSubscriptions::MemberManagement::SelfManaged::MaxAccessLevelMemberApprovalsFinder
+            ) do |instance|
+              allow(instance).to receive(:execute).and_return(['mock_non_empty_return'])
+            end
+          end
+
+          it 'does not change enable_member_promotion_management to false' do
+            ::Gitlab::CurrentSettings.update!(enable_member_promotion_management: true)
+
+            put api('/application/settings', admin, admin_mode: true),
+              params: { enable_member_promotion_management: false }
+
+            expect(json_response['enable_member_promotion_management']).to eq(true)
+          end
         end
       end
     end
@@ -107,7 +297,7 @@ RSpec.describe API::Settings, 'EE Settings' do
 
     before do
       # Make sure the settings exist before the specs
-      get api("/application/settings", admin)
+      get api(path, admin, admin_mode: true)
     end
 
     context 'when the feature is not available' do
@@ -116,7 +306,7 @@ RSpec.describe API::Settings, 'EE Settings' do
       end
 
       it 'hides the attributes in the API' do
-        get api("/application/settings", admin)
+        get api(path, admin, admin_mode: true)
 
         expect(response).to have_gitlab_http_status(:ok)
         attribute_names.each do |attribute|
@@ -125,7 +315,11 @@ RSpec.describe API::Settings, 'EE Settings' do
       end
 
       it 'does not update application settings' do
-        expect { put api("/application/settings", admin), params: settings }
+        put api(path, admin, admin_mode: true), params: settings
+
+        expect(response).to have_gitlab_http_status(:ok)
+
+        expect { put api(path, admin, admin_mode: true), params: settings }
           .not_to change { ApplicationSetting.current.reload.attributes.slice(*attribute_names) }
       end
     end
@@ -136,7 +330,7 @@ RSpec.describe API::Settings, 'EE Settings' do
       end
 
       it 'includes the attributes in the API' do
-        get api("/application/settings", admin)
+        get api(path, admin, admin_mode: true)
 
         expect(response).to have_gitlab_http_status(:ok)
         attribute_names.each do |attribute|
@@ -145,7 +339,7 @@ RSpec.describe API::Settings, 'EE Settings' do
       end
 
       it 'allows updating the settings' do
-        put api("/application/settings", admin), params: settings
+        put api(path, admin, admin_mode: true), params: settings
         expect(response).to have_gitlab_http_status(:ok)
 
         settings.each do |attribute, value|
@@ -158,6 +352,13 @@ RSpec.describe API::Settings, 'EE Settings' do
   context 'mirroring settings' do
     let(:settings) { { mirror_max_capacity: 15 } }
     let(:feature) { :repository_mirrors }
+
+    it_behaves_like 'settings for licensed features'
+  end
+
+  context 'pre_receive_secret_detection_enabled' do
+    let(:settings) { { pre_receive_secret_detection_enabled: true } }
+    let(:feature) { :pre_receive_secret_detection }
 
     it_behaves_like 'settings for licensed features'
   end
@@ -237,10 +438,6 @@ RSpec.describe API::Settings, 'EE Settings' do
   end
 
   context 'maintenance mode' do
-    before do
-      stub_feature_flags(maintenance_mode: true)
-    end
-
     let(:settings) do
       {
         maintenance_mode: true,
@@ -249,6 +446,115 @@ RSpec.describe API::Settings, 'EE Settings' do
     end
 
     let(:feature) { :geo }
+
+    it_behaves_like 'settings for licensed features'
+
+    context 'when geo feature is disabled' do
+      let(:attribute_names) { settings.keys.map(&:to_s) }
+
+      context "with registration features disabled" do
+        before do
+          stub_application_setting(usage_ping_features_enabled: false)
+        end
+
+        it 'hides the attributes in the API' do
+          get api(path, admin, admin_mode: true)
+
+          expect(response).to have_gitlab_http_status(:ok)
+          attribute_names.each do |attribute|
+            expect(json_response.keys).not_to include(attribute)
+          end
+        end
+
+        it 'does not update application settings' do
+          put api(path, admin, admin_mode: true), params: settings
+
+          expect(response).to have_gitlab_http_status(:ok)
+
+          expect { put api(path, admin, admin_mode: true), params: settings }
+            .not_to change { ApplicationSetting.current.reload.attributes.slice(*attribute_names) }
+        end
+      end
+
+      context "with registration features enabled" do
+        before do
+          stub_application_setting(usage_ping_features_enabled: true)
+        end
+
+        it 'includes the attributes in the API' do
+          get api(path, admin, admin_mode: true)
+
+          expect(response).to have_gitlab_http_status(:ok)
+          attribute_names.each do |attribute|
+            expect(json_response.keys).to include(attribute)
+          end
+        end
+
+        it 'allows updating the settings' do
+          put api(path, admin, admin_mode: true), params: settings
+          expect(response).to have_gitlab_http_status(:ok)
+
+          settings.each do |attribute, value|
+            expect(ApplicationSetting.current.public_send(attribute)).to eq(value)
+          end
+        end
+      end
+    end
+  end
+
+  context 'password complexity settings' do
+    let(:settings) do
+      {
+        password_number_required: true,
+        password_symbol_required: true,
+        password_uppercase_required: true,
+        password_lowercase_required: true
+      }
+    end
+
+    let(:feature) { :password_complexity }
+
+    it_behaves_like 'settings for licensed features'
+  end
+
+  context 'git abuse rate limit settings', feature_category: :insider_threat do
+    let(:user) { create(:user) }
+
+    let(:settings) do
+      {
+        max_number_of_repository_downloads: 5,
+        max_number_of_repository_downloads_within_time_period: 60,
+        git_rate_limit_users_allowlist: [user.username],
+        git_rate_limit_users_alertlist: [user.id],
+        auto_ban_user_on_excessive_projects_download: true
+      }
+    end
+
+    let(:feature) { :git_abuse_rate_limit }
+
+    it_behaves_like 'settings for licensed features'
+  end
+
+  context 'disable personal access tokens setting' do
+    let(:settings) { { disable_personal_access_tokens: false } }
+    let(:feature) { :disable_personal_access_tokens }
+
+    it_behaves_like 'settings for licensed features'
+  end
+
+  context 'delete unconfirmed users setting' do
+    let(:feature) { :delete_unconfirmed_users }
+    let(:settings) do
+      {
+        delete_unconfirmed_users: true,
+        unconfirmed_users_delete_after_days: 30
+      }
+    end
+
+    before do
+      # email confirmation cannot be `off` if `delete_unconfirmed_users` is true
+      stub_application_setting_enum('email_confirmation_setting', 'soft')
+    end
 
     it_behaves_like 'settings for licensed features'
   end

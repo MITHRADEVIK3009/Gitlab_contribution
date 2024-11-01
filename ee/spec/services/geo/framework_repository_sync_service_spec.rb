@@ -2,19 +2,23 @@
 
 require 'spec_helper'
 
-RSpec.describe Geo::FrameworkRepositorySyncService, :geo do
+RSpec.describe Geo::FrameworkRepositorySyncService, :geo, feature_category: :geo_replication do
   include ::EE::GeoHelpers
   include ExclusiveLeaseHelpers
+  using RSpec::Parameterized::TableSyntax
 
   let_it_be(:primary) { create(:geo_node, :primary) }
   let_it_be(:secondary) { create(:geo_node) }
   let_it_be(:project) { create(:project_empty_repo) }
   let_it_be(:snippet) { create(:project_snippet, :public, :repository, project: project) }
   let_it_be(:replicator) { snippet.snippet_repository.replicator }
+  let_it_be(:replicator_class) { replicator.class }
+  let_it_be(:model_record) { replicator.model_record }
 
-  let(:repository) { snippet.repository }
-  let(:lease_key) { "geo_sync_ssf_service:snippet_repository:#{replicator.model_record.id}" }
-  let(:lease_uuid) { 'uuid'}
+  let(:housekeeping_incremental_repack_period) { Gitlab::CurrentSettings.housekeeping_incremental_repack_period }
+  let(:repository) { model_record.repository }
+  let(:lease_key) { "geo_sync_ssf_service:snippet_repository:#{model_record.id}" }
+  let(:lease_uuid) { 'uuid' }
   let(:registry) { replicator.registry }
 
   subject { described_class.new(replicator) }
@@ -28,47 +32,119 @@ RSpec.describe Geo::FrameworkRepositorySyncService, :geo do
 
   context 'reschedules sync due to race condition instead of waiting for backfill' do
     describe '#mark_sync_as_successful' do
-      let(:mark_sync_as_successful) { subject.send(:mark_sync_as_successful) }
-      let(:registry) { subject.send(:registry) }
+      context 'when updated event was processed during a sync' do
+        it 'sets reschedule sync' do
+          expect_any_instance_of(registry.class)
+            .to receive(:synced!)
+            .once
+            .and_call_original
 
-      context 'when UpdatedEvent was processed during a sync' do
-        it 'reschedules the sync' do
-          expect(::Geo::EventWorker).to receive(:perform_async)
-          expect_any_instance_of(registry.class).to receive(:synced!).and_return(false)
+          registry.pending!
 
-          mark_sync_as_successful
+          expect do
+            subject.send(:mark_sync_as_successful)
+          end.to change { subject.send(:reschedule_sync?) }.from(nil).to(true)
+        end
+      end
+    end
+
+    describe '#execute' do
+      context 'when reschedule sync is set' do
+        it 'reschedules the sync after the lease block' do
+          # Stub most of execute. Only testing rescheduling after everything.
+          allow(subject).to receive(:try_obtain_lease)
+          # Set reschedule sync as if it occurred during replication work
+          subject.send(:set_reschedule_sync)
+
+          expect(replicator).to receive(:reschedule_sync).once
+
+          subject.execute
         end
       end
     end
   end
 
-  describe '#execute' do
+  describe '#execute', :clean_gitlab_redis_shared_state, :aggregate_failures do
+    shared_examples 'runs the garbage collection task specifically' do
+      it 'runs the garbage collection task specifically' do
+        expect_next_instance_of(Repositories::HousekeepingService, model_record, :gc) do |service|
+          expect(service).to receive(:increment!).once
+          expect(service).to receive(:execute).once
+        end
+
+        subject.execute
+      end
+    end
+
+    shared_examples 'does not run any task specifically' do
+      it 'does not run any task specifically' do
+        expect_next_instance_of(Repositories::HousekeepingService, model_record, nil) do |service|
+          expect(service).to receive(:increment!).once
+          expect(service).to receive(:execute).once
+        end
+
+        subject.execute
+      end
+    end
+
+    shared_examples 'does not run housekeeping' do
+      it 'does not run housekeeping' do
+        expect_next_instance_of(Repositories::HousekeepingService, model_record, nil) do |service|
+          expect(service).to receive(:increment!).once
+          expect(service).not_to receive(:execute)
+        end
+
+        subject.execute
+      end
+    end
+
     let(:url_to_repo) { replicator.remote_url }
 
     before do
       stub_exclusive_lease(lease_key, lease_uuid)
 
-      allow_any_instance_of(Repository).to receive(:fetch_as_mirror)
-        .and_return(true)
+      allow(repository).to receive(:fetch_as_mirror).and_return(true)
+      allow(repository).to receive(:clone_as_mirror).and_return(true)
+      allow(repository).to receive(:find_remote_root_ref)
+                             .with(url_to_repo, anything)
+                             .and_return('master')
 
-      allow_any_instance_of(Repository)
-        .to receive(:find_remote_root_ref)
-        .with('geo', url_to_repo, anything)
-        .and_return('master')
+      git_garbage_collect_worker_klass = double(perform_async: :the_jid) # rubocop:disable RSpec/VerifiedDoubles
+
+      allow_any_instance_of(replicator_class.model).to receive(:git_garbage_collect_worker_klass)
+                                                         .and_return(git_garbage_collect_worker_klass)
     end
 
-    include_context 'lease handling'
+    context 'lease handling' do
+      it 'returns the lease when succeed' do
+        expect_to_cancel_exclusive_lease(lease_key, lease_uuid)
 
-    it 'fetches project repository with JWT credentials' do
-      expect(repository).to receive(:with_config)
-        .with("http.#{url_to_repo}.extraHeader" => anything)
-        .and_call_original
+        subject.execute
+      end
 
-      expect(repository).to receive(:fetch_as_mirror)
-        .with(url_to_repo, remote_name: 'geo', forced: true)
-        .once
+      it 'returns the lease when sync fail' do
+        allow(repository).to receive(:fetch_as_mirror)
+          .with(url_to_repo, forced: true, http_authorization_header: anything)
+          .and_raise(Gitlab::Shell::Error)
 
-      subject.execute
+        expect_to_cancel_exclusive_lease(lease_key, lease_uuid)
+
+        subject.execute
+      end
+
+      it 'does not fetch project repository if cannot obtain a lease' do
+        stub_exclusive_lease_taken(lease_key)
+
+        expect(repository).not_to receive(:fetch_as_mirror)
+
+        subject.execute
+      end
+    end
+
+    it 'voids the failure message when it succeeds after an error' do
+      registry.update!(last_sync_failure: 'error')
+
+      expect { subject.execute }.to change { registry.reload.last_sync_failure }.to(nil)
     end
 
     it 'expires repository caches' do
@@ -79,77 +155,222 @@ RSpec.describe Geo::FrameworkRepositorySyncService, :geo do
       subject.execute
     end
 
-    it 'voids the failure message when it succeeds after an error' do
-      registry.update!(last_sync_failure: 'error')
+    context 'repository housekeeping' do
+      before do
+        allow(model_record).to receive(:pushes_since_gc).and_return(housekeeping_incremental_repack_period)
+      end
 
-      expect { subject.execute }.to change { registry.reload.last_sync_failure}.to(nil)
+      context 'when the replicator class supports housekeeping' do
+        before do
+          allow(replicator_class).to receive(:housekeeping_enabled?).and_return(true)
+        end
+
+        it 'runs housekeeping' do
+          expect_next_instance_of(Repositories::HousekeepingService, model_record, anything) do |service|
+            expect(service).to receive(:increment!).once
+            expect(service).to receive(:execute).once.and_call_original
+          end
+
+          expect(replicator).to receive(:before_housekeeping).once.and_call_original
+
+          subject.execute
+        end
+
+        it 'does not raise an error when a lease can not be taken' do
+          allow_next_instance_of(Gitlab::ExclusiveLease, "#{model_record.class.name.underscore.pluralize}_housekeeping:#{model_record.id}", anything) do |lease|
+            expect(lease).to receive(:try_obtain).and_return(nil)
+          end
+
+          allow_next_instance_of(Repositories::HousekeepingService, model_record, anything) do |service|
+            expect(service).to receive(:increment!).once
+            expect(service).to receive(:execute).once.and_call_original
+          end
+
+          expect { subject.execute }.not_to raise_error
+        end
+
+        it 'skips housekeeping when repository is invalid' do
+          allow(repository)
+            .to receive(:fetch_as_mirror)
+            .with(url_to_repo, forced: true, http_authorization_header: anything)
+            .and_raise(Gitlab::Git::Repository::NoRepository)
+
+          expect(Repositories::HousekeepingService).not_to receive(:new)
+
+          subject.execute
+        end
+
+        it 'skips housekeeping when repository is not found' do
+          allow(repository)
+            .to receive(:fetch_as_mirror)
+            .with(url_to_repo, forced: true, http_authorization_header: anything)
+            .and_raise(Gitlab::Shell::Error.new(Gitlab::GitAccessSnippet::ERROR_MESSAGES[:no_repo]))
+
+          expect(Repositories::HousekeepingService).not_to receive(:new)
+
+          subject.execute
+        end
+      end
+
+      context 'when the replicator class does not support housekeeping' do
+        before do
+          allow(replicator_class).to receive(:housekeeping_enabled?).and_return(false)
+        end
+
+        it 'does not run housekeeping' do
+          expect(Repositories::HousekeepingService).not_to receive(:new)
+
+          subject.execute
+        end
+      end
     end
 
-    it 'rescues when Gitlab::Shell::Error is raised' do
-      allow(repository).to receive(:fetch_as_mirror)
-        .with(url_to_repo, remote_name: 'geo', forced: true)
-        .and_raise(Gitlab::Shell::Error)
+    context 'with existing repository' do
+      it 'fetches git repository with JWT credentials' do
+        expect(repository).to receive(:fetch_as_mirror)
+                                .with(url_to_repo, forced: true, http_authorization_header: anything)
+                                .once
 
-      expect { subject.execute }.not_to raise_error
+        subject.execute
+      end
+
+      it 'rescues when Gitlab::Shell::Error is raised' do
+        allow(repository).to receive(:fetch_as_mirror)
+                               .with(url_to_repo, forced: true, http_authorization_header: anything)
+                               .and_raise(Gitlab::Shell::Error)
+
+        expect { subject.execute }.not_to raise_error
+      end
+
+      it 'rescues exception and fires after_create hook when Gitlab::Git::Repository::NoRepository is raised' do
+        allow(repository).to receive(:fetch_as_mirror)
+                               .with(url_to_repo, forced: true, http_authorization_header: anything)
+                               .and_raise(Gitlab::Git::Repository::NoRepository)
+
+        expect(repository).to receive(:after_create)
+
+        expect { subject.execute }.not_to raise_error
+      end
+
+      it 'increases retry count when Gitlab::Git::Repository::NoRepository is raised' do
+        registry.save!
+
+        allow(repository).to receive(:fetch_as_mirror)
+                               .with(url_to_repo, forced: true, http_authorization_header: anything)
+                               .and_raise(Gitlab::Git::Repository::NoRepository)
+
+        subject.execute
+
+        expect(registry.reload).to have_attributes(
+          state: Geo::SnippetRepositoryRegistry::STATE_VALUES[:failed],
+          retry_count: 1)
+      end
+
+      it 'marks sync as successful if repository is not found' do
+        allow(repository).to receive(:fetch_as_mirror)
+                               .with(url_to_repo, forced: true, http_authorization_header: anything)
+                               .and_raise(Gitlab::Shell::Error.new(Gitlab::GitAccessSnippet::ERROR_MESSAGES[:no_repo]))
+
+        expect(replicator.class).to receive(:no_repo_message).once.and_call_original
+
+        subject.execute
+
+        expect(registry).to have_attributes(
+          state: Geo::SnippetRepositoryRegistry::STATE_VALUES[:synced],
+          missing_on_primary: true)
+      end
+
+      it 'marks sync as failed' do
+        subject.execute
+
+        expect(registry.synced?).to be true
+
+        allow(repository).to receive(:fetch_as_mirror)
+                               .with(url_to_repo, forced: true, http_authorization_header: anything)
+                               .and_raise(Gitlab::Git::Repository::NoRepository)
+
+        subject.execute
+
+        expect(registry.reload.failed?).to be true
+      end
+
+      context 'repository housekeeping' do
+        before do
+          allow(replicator_class).to receive(:housekeeping_enabled?).and_return(true)
+        end
+
+        context 'when the count is high enough' do
+          before do
+            allow(model_record).to receive(:pushes_since_gc).and_return(housekeeping_incremental_repack_period)
+          end
+
+          include_examples 'does not run any task specifically'
+
+          context 'when there were errors' do
+            before do
+              allow(repository).to receive(:fetch_as_mirror)
+                                     .with(url_to_repo, forced: true, http_authorization_header: anything)
+                                     .and_raise(Gitlab::Shell::Error)
+            end
+
+            include_examples 'does not run any task specifically'
+          end
+        end
+
+        context 'when the count is low enough' do
+          before do
+            allow(model_record).to receive(:pushes_since_gc).and_return(housekeeping_incremental_repack_period - 1)
+          end
+
+          include_examples 'does not run housekeeping'
+
+          context 'when there were errors' do
+            before do
+              allow(repository).to receive(:fetch_as_mirror)
+                         .with(url_to_repo, forced: true, http_authorization_header: anything)
+                         .and_raise(Gitlab::Shell::Error)
+            end
+
+            include_examples 'does not run housekeeping'
+          end
+        end
+      end
     end
 
-    it 'rescues exception and fires after_create hook when Gitlab::Git::Repository::NoRepository is raised' do
-      allow(repository).to receive(:fetch_as_mirror)
-      .with(url_to_repo, remote_name: 'geo', forced: true)
-      .and_raise(Gitlab::Git::Repository::NoRepository)
+    context 'with a never synced repository' do
+      before do
+        allow(repository).to receive(:exists?) { false }
+      end
 
-      expect(repository).to receive(:after_create)
+      it 'clones repository with JWT credentials' do
+        expect(repository).to receive(:clone_as_mirror)
+                                .with(url_to_repo, http_authorization_header: anything)
+                                .once
 
-      expect { subject.execute }.not_to raise_error
-    end
+        subject.execute
+      end
 
-    it 'increases retry count when Gitlab::Git::Repository::NoRepository is raised' do
-      registry.save!
+      context 'repository housekeeping' do
+        before do
+          allow(model_record).to receive(:pushes_since_gc).and_return(0)
+          allow(replicator_class).to receive(:housekeeping_enabled?).and_return(true)
+        end
 
-      allow(repository).to receive(:fetch_as_mirror)
-        .with(url_to_repo, remote_name: 'geo', forced: true)
-        .and_raise(Gitlab::Git::Repository::NoRepository)
+        include_examples 'runs the garbage collection task specifically'
 
-      subject.execute
+        context 'when there were errors' do
+          before do
+            allow(repository).to receive(:clone_as_mirror)
+                     .with(url_to_repo, http_authorization_header: anything)
+                     .and_raise(Gitlab::Shell::Error)
+          end
 
-      expect(registry.reload).to have_attributes(
-        state: Geo::SnippetRepositoryRegistry::STATE_VALUES[:failed],
-        retry_count: 1
-      )
-    end
-
-    it 'marks sync as successful if no repository found' do
-      allow(repository).to receive(:fetch_as_mirror)
-        .with(url_to_repo, remote_name: 'geo', forced: true)
-        .and_raise(Gitlab::Shell::Error.new(Gitlab::GitAccessSnippet::ERROR_MESSAGES[:no_repo]))
-
-      subject.execute
-
-      expect(registry).to have_attributes(
-        state: Geo::SnippetRepositoryRegistry::STATE_VALUES[:synced],
-        missing_on_primary: true
-      )
-    end
-
-    it 'marks sync as failed' do
-      subject.execute
-
-      expect(registry.synced?).to be true
-
-      allow(repository).to receive(:fetch_as_mirror)
-        .with(url_to_repo, remote_name: 'geo', forced: true)
-        .and_raise(Gitlab::Git::Repository::NoRepository)
-
-      subject.execute
-
-      expect(registry.reload.failed?).to be true
+          include_examples 'does not run housekeeping'
+        end
+      end
     end
 
     context 'tracking database' do
-      context 'temporary repositories' do
-        include_examples 'cleans temporary repositories'
-      end
-
       context 'when repository sync succeed' do
         it 'sets last_synced_at' do
           subject.execute
@@ -176,24 +397,12 @@ RSpec.describe Geo::FrameworkRepositorySyncService, :geo do
         context 'with non empty repositories' do
           context 'when HEAD change' do
             before do
-              allow(repository)
-                .to receive(:find_remote_root_ref)
-                .with('geo', url_to_repo, anything)
-                .and_return('feature')
-            end
-
-            it 'syncs gitattributes to info/attributes' do
-              expect(repository).to receive(:copy_gitattributes)
-
-              subject.execute
+              allow(repository).to receive(:find_remote_root_ref)
+                                     .with(url_to_repo, anything)
+                                     .and_return('feature')
             end
 
             it 'updates the default branch' do
-              expect(repository).to receive(:with_config)
-                .with("http.#{url_to_repo}.extraHeader" => anything)
-                .and_call_original
-                .once
-
               expect(repository).to receive(:change_head).with('feature').once
 
               subject.execute
@@ -201,18 +410,7 @@ RSpec.describe Geo::FrameworkRepositorySyncService, :geo do
           end
 
           context 'when HEAD does not change' do
-            it 'syncs gitattributes to info/attributes' do
-              expect(repository).to receive(:copy_gitattributes)
-
-              subject.execute
-            end
-
             it 'updates the default branch' do
-              expect(repository).to receive(:with_config)
-                .with("http.#{url_to_repo}.extraHeader" => anything)
-                .and_call_original
-                .once
-
               expect(repository).to receive(:change_head).with('master').once
 
               subject.execute
@@ -224,120 +422,20 @@ RSpec.describe Geo::FrameworkRepositorySyncService, :geo do
       context 'when repository sync fail' do
         before do
           allow(repository).to receive(:fetch_as_mirror)
-            .with(url_to_repo, remote_name: 'geo', forced: true)
+            .with(url_to_repo, forced: true, http_authorization_header: anything)
             .and_raise(Gitlab::Shell::Error.new('shell error'))
         end
 
         it 'sets correct values for registry record' do
           subject.execute
 
-          expect(registry).to have_attributes(last_synced_at: be_present,
-                                              retry_count: 1,
-                                              retry_at: be_present,
-                                              last_sync_failure: 'Error syncing repository: shell error'
-                                             )
+          expect(registry).to have_attributes(
+            last_synced_at: be_present,
+            retry_count: 1,
+            retry_at: be_present,
+            last_sync_failure: 'Error syncing repository: shell error'
+          )
         end
-
-        it 'calls repository cleanup' do
-          expect(repository).to receive(:clean_stale_repository_files)
-
-          subject.execute
-        end
-      end
-    end
-
-    context 'retries' do
-      it 'tries to fetch repo' do
-        registry.update!(retry_count: described_class::RETRIES_BEFORE_REDOWNLOAD - 1)
-
-        expect(subject).to receive(:sync_repository)
-
-        subject.execute
-      end
-
-      it 'sets the redownload flag to false after success' do
-        registry.update!(retry_count: described_class::RETRIES_BEFORE_REDOWNLOAD + 1, force_to_redownload: true)
-
-        subject.execute
-
-        expect(registry.reload.force_to_redownload).to be false
-      end
-
-      it 'tries to redownload repo' do
-        registry.update!(retry_count: described_class::RETRIES_BEFORE_REDOWNLOAD + 1)
-
-        expect(subject).to receive(:sync_repository).and_call_original
-        expect(subject.gitlab_shell).to receive(:mv_repository).twice.and_call_original
-
-        expect(subject.gitlab_shell).to receive(:remove_repository).twice.and_call_original
-
-        subject.execute
-
-        repo_path = Gitlab::GitalyClient::StorageSettings.allow_disk_access do
-          repository.path
-        end
-
-        expect(File.directory?(repo_path)).to be true
-      end
-
-      it 'tries to redownload repo when force_redownload flag is set' do
-        registry.update!(
-          retry_count: described_class::RETRIES_BEFORE_REDOWNLOAD - 1,
-          force_to_redownload: true
-        )
-
-        expect(subject).to receive(:sync_repository)
-
-        subject.execute
-      end
-
-      it 'cleans temporary repo after redownload' do
-        registry.update!(
-          retry_count: described_class::RETRIES_BEFORE_REDOWNLOAD - 1,
-          force_to_redownload: true
-        )
-
-        expect(subject).to receive(:fetch_geo_mirror)
-        expect(subject).to receive(:clean_up_temporary_repository).twice.and_call_original
-        expect(subject.gitlab_shell).to receive(:repository_exists?).twice.with(replicator.model_record.repository_storage, /.git$/)
-
-        subject.execute
-      end
-
-      it 'successfully redownloads the repository even if the retry time exceeds max value' do
-        timestamp = Time.current.utc
-        registry.update!(
-          retry_count: described_class::RETRIES_BEFORE_REDOWNLOAD + 2000,
-          retry_at: timestamp,
-          force_to_redownload: true
-        )
-
-        subject.execute
-
-        # The repository should be redownloaded and cleared without errors. If
-        # the timestamp were not capped, we would have seen a "timestamp out
-        # of range" in the first update to the registry.
-        registry.reload
-        expect(registry.retry_at).to be_nil
-      end
-
-      context 'no repository' do
-        it 'does not raise an error' do
-          registry.update!(force_to_redownload: true)
-
-          expect(repository).to receive(:expire_exists_cache).twice.and_call_original
-          expect(subject).not_to receive(:fail_registry_sync!)
-
-          subject.execute
-        end
-      end
-    end
-
-    it_behaves_like 'sync retries use the snapshot RPC' do
-      let(:retry_count) { described_class::RETRIES_BEFORE_REDOWNLOAD }
-
-      def registry_with_retry_count(retries)
-        replicator.registry.update!(retry_count: retries)
       end
     end
   end

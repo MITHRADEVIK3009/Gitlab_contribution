@@ -1,18 +1,21 @@
 <script>
-import { GlIcon, GlLink, GlPopover, GlIntersperse } from '@gitlab/ui';
+import { GlIcon, GlIntersperse, GlLink, GlPopover, GlTruncate } from '@gitlab/ui';
 import { n__ } from '~/locale';
+import { DEPENDENCIES_TABLE_I18N } from '../constants';
 import DependencyPathViewer from './dependency_path_viewer.vue';
 
 export const VISIBLE_DEPENDENCY_COUNT = 2;
+export const CONTAINER_IMAGE_PREFIX = 'container-image:';
 
 export default {
   name: 'DependencyLocation',
   components: {
     DependencyPathViewer,
     GlIcon,
+    GlIntersperse,
     GlLink,
     GlPopover,
-    GlIntersperse,
+    GlTruncate,
   },
   props: {
     location: {
@@ -24,11 +27,24 @@ export default {
     ancestors() {
       return this.location.ancestors || [];
     },
+    locationComponent() {
+      return this.isContainerImageDependency ? 'span' : GlLink;
+    },
     hasAncestors() {
       return this.ancestors.length > 0;
     },
+    isContainerImageDependency() {
+      return this.location.path.startsWith(CONTAINER_IMAGE_PREFIX);
+    },
+    locationPath() {
+      if (this.isContainerImageDependency) {
+        return this.location.path.slice(CONTAINER_IMAGE_PREFIX.length);
+      }
+
+      return this.location.path;
+    },
     isTopLevelDependency() {
-      return this.location.top_level;
+      return this.location.topLevel;
     },
     visibleDependencies() {
       return this.ancestors.slice(0, VISIBLE_DEPENDENCY_COUNT);
@@ -42,7 +58,11 @@ export default {
     nMoreMessage() {
       return n__('Dependencies|%d more', 'Dependencies|%d more', this.remainingDependenciesCount);
     },
+    hasPaths() {
+      return this.location.path && this.location.blobPath;
+    },
   },
+  i18n: DEPENDENCIES_TABLE_I18N,
 };
 </script>
 
@@ -50,10 +70,24 @@ export default {
   <gl-intersperse separator=" / " class="gl-text-gray-500">
     <!-- We need to put an extra span to avoid separator between path & top level label -->
     <span>
-      <gl-link :href="location.blob_path">
-        <gl-icon name="doc-text" class="gl-vertical-align-middle!" />
-        {{ location.path }}
-      </gl-link>
+      <component
+        :is="locationComponent"
+        v-if="hasPaths"
+        class="md:gl-whitespace-nowrap"
+        data-testid="dependency-path"
+        :href="location.blobPath"
+      >
+        <gl-icon v-if="isContainerImageDependency" name="container-image" />
+        <gl-icon v-else name="doc-text" />
+        <gl-truncate
+          class="gl-hidden md:gl-inline-flex"
+          position="start"
+          :text="locationPath"
+          with-tooltip
+        />
+        <span class="md:gl-hidden">{{ locationPath }}</span>
+      </component>
+      <span v-else>{{ $options.i18n.unknown }}</span>
       <span v-if="isTopLevelDependency">{{ s__('Dependencies|(top level)') }}</span>
     </span>
 
@@ -61,7 +95,7 @@ export default {
 
     <!-- We need to put an extra span to avoid separator between link & popover -->
     <span v-if="showMoreLink">
-      <gl-link ref="moreLink" class="gl-white-space-nowrap">{{ nMoreMessage }}</gl-link>
+      <gl-link ref="moreLink" class="gl-whitespace-nowrap">{{ nMoreMessage }}</gl-link>
 
       <gl-popover
         :target="() => $refs.moreLink.$el"
@@ -72,12 +106,8 @@ export default {
 
         <!-- footer -->
         <div class="gl-mt-4">
-          <gl-icon
-            class="gl-vertical-align-middle! gl-text-blue-600"
-            name="information"
-            :size="12"
-          />
-          <span class="gl-text-gray-500 gl-vertical-align-middle">
+          <gl-icon class="!gl-align-middle gl-text-blue-600" name="information" :size="12" />
+          <span class="gl-align-middle gl-text-gray-500">
             {{ s__('Dependencies|There may be multiple paths') }}
           </span>
         </div>

@@ -6,10 +6,10 @@ module Ci
       # All possible statuses available here:
       # https://developer.github.com/v3/activity/events/types/#pullrequestevent
       GITHUB_ACTIONS_TO_STATUS = {
-        'opened'      => :open,
-        'reopened'    => :open,
+        'opened' => :open,
+        'reopened' => :open,
         'synchronize' => :open,
-        'closed'      => :closed
+        'closed' => :closed
       }.freeze
 
       def execute(webhook_params)
@@ -22,7 +22,7 @@ module Ci
         # and the pipeline is created for all newly pushed branches.
         # At that point we will be able to reference it back if a pull request
         # was created.
-        ::ExternalPullRequest.create_or_update_from_params(params).tap do |pull_request|
+        ::Ci::ExternalPullRequest.create_or_update_from_params(params).tap do |pull_request|
           if pull_request.errors.empty?
             Ci::ExternalPullRequests::CreatePipelineService.new(project, current_user)
               .execute(pull_request)

@@ -10,6 +10,7 @@ module EE
       def set_filter_values(filters)
         filter_by_epic(filters)
         filter_by_iteration(filters)
+        filter_by_iteration_cadence(filters)
         filter_by_weight(filters)
 
         super
@@ -34,10 +35,26 @@ module EE
 
       def filter_by_iteration(filters)
         iteration_wildcard_id = filters.delete(:iteration_wildcard_id)
+        iterations = filters[:iteration_id]
 
-        if iteration_wildcard_id
+        if iterations.present? && iteration_wildcard_id
+          raise ::Gitlab::Graphql::Errors::ArgumentError, 'Incompatible arguments: iterationId, iterationWildCardId.'
+        end
+
+        if iterations.present?
+          filters[:iteration_id] = iterations.map do |global_id|
+            global_id&.model_id
+          end
+
+        elsif iteration_wildcard_id
           filters[:iteration_id] = iteration_wildcard_id
         end
+      end
+
+      def filter_by_iteration_cadence(filters)
+        return if filters[:iteration_cadence_id].blank?
+
+        filters[:iteration_cadence_id].map!(&:model_id)
       end
 
       def filter_by_weight(filters)

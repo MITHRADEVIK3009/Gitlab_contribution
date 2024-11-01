@@ -2,9 +2,19 @@
 
 require "spec_helper"
 
-RSpec.describe SystemHook do
+RSpec.describe SystemHook, feature_category: :webhooks do
+  it_behaves_like 'a hook that does not get automatically disabled on failure' do
+    let(:hook) { build(:system_hook) }
+    let(:hook_factory) { :system_hook }
+    let(:default_factory_arguments) { {} }
+
+    def find_hooks
+      described_class.all
+    end
+  end
+
   context 'default attributes' do
-    let(:system_hook) { build(:system_hook) }
+    let(:system_hook) { described_class.new }
 
     it 'sets defined default parameters' do
       attrs = {
@@ -16,13 +26,28 @@ RSpec.describe SystemHook do
     end
   end
 
+  describe 'validations' do
+    describe 'url' do
+      let(:url) { 'http://localhost:9000' }
+
+      it { is_expected.not_to allow_value(url).for(:url) }
+
+      it 'is valid if application settings allow local requests from system hooks' do
+        settings = ApplicationSetting.new(allow_local_requests_from_system_hooks: true)
+        allow(ApplicationSetting).to receive(:current).and_return(settings)
+
+        is_expected.to allow_value(url).for(:url)
+      end
+    end
+  end
+
   describe "execute", :sidekiq_might_not_need_inline do
-    let(:system_hook) { create(:system_hook) }
-    let(:user)        { create(:user) }
-    let(:project)     { create(:project, namespace: user.namespace) }
-    let(:group)       { create(:group) }
+    let_it_be(:system_hook) { create(:system_hook) }
+    let_it_be(:user) { create(:user) }
+    let(:project) { build(:project, namespace: user.namespace) }
+    let(:group) { build(:group) }
     let(:params) do
-      { name: 'John Doe', username: 'jduser', email: 'jg@example.com', password: 'mydummypass' }
+      { name: 'John Doe', username: 'jduser', email: 'jg@example.com', password: User.random_password }
     end
 
     before do
@@ -92,6 +117,27 @@ RSpec.describe SystemHook do
       ).once
     end
 
+    %i[project group].each do |parent|
+      it "#{parent} member access request hook" do
+        create(:"#{parent}_member", requested_at: Time.current.utc)
+
+        expect(WebMock).to have_requested(:post, system_hook.url).with(
+          body: /user_access_request_to_#{parent}/,
+          headers: { 'Content-Type' => 'application/json', 'X-Gitlab-Event' => 'System Hook' }
+        ).once
+      end
+
+      it "#{parent} member access request revoked hook" do
+        member = create(:"#{parent}_member", requested_at: Time.current.utc)
+        member.destroy!
+
+        expect(WebMock).to have_requested(:post, system_hook.url).with(
+          body: /user_access_request_revoked_for_#{parent}/,
+          headers: { 'Content-Type' => 'application/json', 'X-Gitlab-Event' => 'System Hook' }
+        ).once
+      end
+    end
+
     it 'group create hook' do
       create(:group)
 
@@ -102,7 +148,7 @@ RSpec.describe SystemHook do
     end
 
     it 'group destroy hook' do
-      group.destroy!
+      create(:group).destroy!
 
       expect(WebMock).to have_requested(:post, system_hook.url).with(
         body: /group_destroy/,
@@ -130,6 +176,7 @@ RSpec.describe SystemHook do
     end
 
     it 'group member update hook' do
+      group = create(:group)
       group.add_guest(user)
       group.add_maintainer(user)
 
@@ -153,28 +200,21 @@ RSpec.describe SystemHook do
     let(:data) { { key: 'value' } }
     let(:hook_name) { 'system_hook' }
 
-    before do
-      expect(WebHookService).to receive(:new).with(hook, data, hook_name).and_call_original
-    end
-
     it '#execute' do
+      expect(WebHookService).to receive(:new).with(hook, data, hook_name, idempotency_key: anything,
+        force: false).and_call_original
+
       expect_any_instance_of(WebHookService).to receive(:execute)
 
       hook.execute(data, hook_name)
     end
 
     it '#async_execute' do
+      expect(WebHookService).to receive(:new).with(hook, data, hook_name, idempotency_key: anything).and_call_original
+
       expect_any_instance_of(WebHookService).to receive(:async_execute)
 
       hook.async_execute(data, hook_name)
-    end
-  end
-
-  describe '#rate_limit' do
-    let(:hook) { build(:system_hook) }
-
-    it 'returns nil' do
-      expect(hook.rate_limit).to be_nil
     end
   end
 

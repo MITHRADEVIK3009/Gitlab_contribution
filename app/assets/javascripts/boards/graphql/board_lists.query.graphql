@@ -1,15 +1,19 @@
 #import "ee_else_ce/boards/graphql/board_list.fragment.graphql"
 
-query ListIssues(
+query BoardLists(
   $fullPath: ID!
-  $boardId: ID!
+  $boardId: BoardID!
+  $listId: ListID
   $filters: BoardIssueInput
   $isGroup: Boolean = false
   $isProject: Boolean = false
 ) {
   group(fullPath: $fullPath) @include(if: $isGroup) {
+    id
     board(id: $boardId) {
-      lists(issueFilters: $filters) {
+      id
+      hideBacklogList
+      lists(issueFilters: $filters, id: $listId) {
         nodes {
           ...BoardListFragment
         }
@@ -17,8 +21,11 @@ query ListIssues(
     }
   }
   project(fullPath: $fullPath) @include(if: $isProject) {
+    id
     board(id: $boardId) {
-      lists(issueFilters: $filters) {
+      id
+      hideBacklogList
+      lists(issueFilters: $filters, id: $listId) {
         nodes {
           ...BoardListFragment
         }

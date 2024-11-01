@@ -1,10 +1,8 @@
 # frozen_string_literal: true
 module BoardHelpers
   def load_epic_swimlanes
-    page.within('.board-swimlanes-toggle-wrapper') do
-      page.find('.dropdown-toggle').click
-      page.find('.dropdown-item', text: 'Epic').click
-    end
+    page.find("[data-testid='board-options-dropdown'] button").click
+    page.find("[data-testid='epic-swimlanes-toggle-item']").click
 
     wait_for_requests
   end

@@ -40,43 +40,9 @@ RSpec.describe TimeboxesHelper do
     end
   end
 
-  describe '#show_burndown_placeholder?' do
-    let_it_be(:user) { build(:user) }
-
-    subject { helper.show_burndown_placeholder?(milestone) }
-
-    before do
-      allow(helper).to receive(:current_user).and_return(user)
-    end
-
-    describe('milestone does not support burndown charts') do
-      let(:milestone) { double('Milestone', supports_milestone_charts?: false) }
-
-      it { is_expected.to be false }
-    end
-
-    describe('user without permission') do
-      let(:milestone) { double('Milestone', supports_milestone_charts?: true, resource_parent: 'board') }
-
-      before do
-        stub_can_admin_milestone(false)
-      end
-
-      it { is_expected.to be false }
-    end
-
-    describe('user with permission') do
-      let(:milestone) { double('Milestone', supports_milestone_charts?: true, resource_parent: 'board') }
-
-      before do
-        stub_can_admin_milestone(true)
-      end
-
-      it { is_expected.to be true }
-    end
-  end
-
   describe '#legacy_milestone?' do
+    let_it_be(:issue) { create(:issue) }
+
     subject { legacy_milestone?(milestone) }
 
     describe 'without any ResourceStateEvents' do
@@ -89,7 +55,7 @@ RSpec.describe TimeboxesHelper do
       let(:milestone) { double('Milestone', created_at: Date.current) }
 
       before do
-        create_resource_state_event(Date.yesterday)
+        create_resource_state_event(issue, Date.yesterday)
       end
 
       it { is_expected.to eq(false) }
@@ -99,7 +65,7 @@ RSpec.describe TimeboxesHelper do
       let(:milestone) { double('Milestone', created_at: Date.current) }
 
       before do
-        create_resource_state_event
+        create_resource_state_event(issue)
       end
 
       it { is_expected.to eq(false) }
@@ -109,15 +75,55 @@ RSpec.describe TimeboxesHelper do
       let(:milestone) { double('Milestone', created_at: Date.yesterday) }
 
       before do
-        create_resource_state_event
+        create_resource_state_event(issue)
       end
 
       it { is_expected.to eq(true) }
     end
   end
 
-  def create_resource_state_event(created_at = Date.current)
-    create(:resource_state_event, created_at: created_at)
+  describe "#recent_releases_with_counts" do
+    before do
+      stub_licensed_features(group_milestone_project_releases: true)
+    end
+
+    let_it_be(:group) { create(:group, :public) }
+    let_it_be(:milestone) { create(:milestone, group: group) }
+    let_it_be(:public_project) { create(:project, :public, namespace: group) }
+    let_it_be(:private_project) { create(:project, namespace: group) }
+    let_it_be(:user) { create(:user) }
+
+    # can't use let_it_be because can't stub group_milestone_project_releases outside of example
+    let!(:public_release) { create(:release, project: public_project, milestones: [milestone]) }
+    let!(:private_release) { create(:release, project: private_project, milestones: [milestone]) }
+
+    subject { helper.recent_releases_with_counts(milestone, user) }
+
+    it "hides private release" do
+      is_expected.to eq([[public_release], 2, 1])
+    end
+
+    context "when user is nil" do
+      let(:user) { nil }
+
+      it "hides private release" do
+        is_expected.to eq([[public_release], 2, 1])
+      end
+    end
+
+    context "when user has access to the project" do
+      before do
+        private_project.add_developer(user)
+      end
+
+      it "returns both releases" do
+        is_expected.to match([match_array([public_release, private_release]), 2, 0])
+      end
+    end
+  end
+
+  def create_resource_state_event(issue, created_at = Date.current)
+    create(:resource_state_event, issue: issue, created_at: created_at)
   end
 
   def stub_can_admin_milestone(ability)

@@ -8,17 +8,13 @@ module Projects
     UpdateError = Class.new(Error)
 
     def execute
-      if project.import_url && Gitlab::UrlBlocker.blocked_url?(normalized_url(project.import_url))
-        return error("The import URL is invalid.")
-      end
+      return error("The import URL is invalid.") if import_url_invalid?
 
       unless can?(current_user, :access_git)
         return error('The mirror user is not allowed to perform any git operations.')
       end
 
-      unless project.mirror?
-        return success
-      end
+      return success unless project.mirror?
 
       # This should be an error, but to prevent the mirroring
       # from being disabled when moving between shards
@@ -30,17 +26,11 @@ module Projects
         return error("The mirror user is not allowed to push code to all branches on this project.")
       end
 
-      checksum_before = project.repository.checksum
-
-      update_tags do
-        project.fetch_mirror(forced: true, check_tags_changed: true)
+      fetch_result = update_tags do
+        project.fetch_mirror(forced: true, check_tags_changed: true, check_repo_changed: true)
       end
 
-      update_branches
-
-      # Updating LFS objects is expensive since it requires scanning for blobs with pointers.
-      # Let's skip this if the repository hasn't changed.
-      update_lfs_objects if project.repository.checksum != checksum_before
+      update_lfs_objects_and_branches(fetch_result)
 
       # Running git fetch in the repository creates loose objects in the same
       # way running git push *to* the repository does, so ensure we run regular
@@ -52,18 +42,58 @@ module Projects
       error(e.message)
     end
 
+    def update_lfs_objects_and_branches(fetch_result)
+      if ::Feature.enabled?(:lfs_sync_before_branch_updates, project) && fetch_result.try(:repo_changed)
+        # If project.fetch_mirror() indicates the 'repo changed', let's sync LFS
+        # objects _before_ we call #update_branches() so there's no race
+        # condition where branches have been updated but LFS objects are still
+        # being fetched and stored.
+        #
+        # We also need to check `Gitaly::FetchRemoteResponse` to ensure it knows
+        # about the `repo_changed` field, as the necessary Gitaly work may not
+        # be merged yet.
+        #
+        update_lfs_objects
+      end
+
+      # Update git branches from project.fetch_mirror()'s work
+      update_branches
+
+      if !::Feature.enabled?(:lfs_sync_before_branch_updates, project) || !fetch_result.respond_to?(:repo_changed)
+        # We also need to check `Gitaly::FetchRemoteResponse` to ensure it knows
+        # about the `repo_changed` field, as the necessary Gitaly work may not
+        # be merged yet. In the event `Gitaly::FetchRemoteResponse` doesn't
+        # know about the `repo_changed` field, we call update_lfs_objects() here
+        # only after update_branches() has been called, which was the prior logic
+        # order.
+        #
+        update_lfs_objects
+      end
+    end
+
     private
 
+    def import_url_invalid?
+      project.import_url && Gitlab::HTTP_V2::UrlBlocker.blocked_url?(
+        normalized_url(project.import_url),
+        schemes: Project::VALID_MIRROR_PROTOCOLS,
+        allow_localhost: Gitlab::CurrentSettings.allow_local_requests_from_web_hooks_and_services?,
+        allow_local_network: Gitlab::CurrentSettings.allow_local_requests_from_web_hooks_and_services?,
+        deny_all_requests_except_allowed: Gitlab::CurrentSettings.deny_all_requests_except_allowed?,
+        outbound_local_requests_allowlist: Gitlab::CurrentSettings.outbound_local_requests_whitelist) # rubocop:disable Naming/InclusiveLanguage -- existing setting
+    end
+
     def normalized_url(url)
-      strong_memoize(:normalized_url) do
+      strong_memoize_with(:normalized_url, url) do
         CGI.unescape(Gitlab::UrlSanitizer.sanitize(url))
       end
     end
 
     def update_branches
-      local_branches = repository.branches.each_with_object({}) { |branch, branches| branches[branch.name] = branch }
+      local_branches = repository.branches.index_by(&:name)
 
       errors = []
+      branches_to_create = {}
 
       repository.upstream_branches.each do |upstream_branch|
         name = upstream_branch.name
@@ -73,10 +103,7 @@ module Projects
         local_branch = local_branches[name]
 
         if local_branch.nil?
-          result = ::Branches::CreateService.new(project, current_user).execute(name, upstream_branch.dereferenced_target.sha, create_default_branch_if_empty: false)
-          if result[:status] == :error
-            errors << result[:message]
-          end
+          branches_to_create[name] = upstream_branch.dereferenced_target.sha
         elsif local_branch.dereferenced_target == upstream_branch.dereferenced_target
           # Already up to date
         elsif repository.diverged_from_upstream?(name)
@@ -90,13 +117,18 @@ module Projects
         end
       end
 
+      result = ::Branches::CreateService.new(project, current_user).bulk_create(branches_to_create)
+      if result[:status] == :error
+        errors << result[:message]
+      end
+
       unless errors.empty?
         raise UpdateError, errors.join("\n\n")
       end
     end
 
     def update_tags(&block)
-      old_tags = repository_tags_with_target.each_with_object({}) { |tag, tags| tags[tag.name] = tag }
+      old_tags = repository_tags_with_target.index_by(&:name)
 
       fetch_result = yield
       return fetch_result unless fetch_result&.tags_changed
@@ -105,35 +137,61 @@ module Projects
 
       tags = repository_tags_with_target
 
+      tags_to_remove = []
+
       tags.each do |tag|
         old_tag = old_tags[tag.name]
         tag_target = tag.dereferenced_target.sha
-        old_tag_target = old_tag ? old_tag.dereferenced_target.sha : Gitlab::Git::BLANK_SHA
+        old_tag_target = old_tag ? old_tag.dereferenced_target.sha : repository.blank_ref
 
         next if old_tag_target == tag_target
 
-        Git::TagPushService.new(
-          project,
-          current_user,
-          change: {
-            oldrev: old_tag_target,
-            newrev: tag_target,
-            ref: "#{Gitlab::Git::TAG_REF_PREFIX}#{tag.name}"
-          },
-          mirror_update: true
-        ).execute
+        unless can_create_tag?(tag)
+          tags_to_remove << tag
+          next
+        end
+
+        change = { oldrev: old_tag_target, newrev: tag_target, ref: tag_reference(tag) }
+
+        Git::TagPushService.new(project, current_user, change: change, mirror_update: true).execute
+      end
+
+      if tags_to_remove.present?
+        refs = tags_to_remove.map { |tag| tag_reference(tag) }
+
+        project.repository.delete_refs(*refs)
+        project.repository.expire_tags_cache
+
+        # Only take 10 tags to keep the error message short
+        not_allowed_tags = tags_to_remove.first(10).map { |tag| "'#{tag.name}'" }
+        not_allowed_tags << 'and others' if tags_to_remove.count > 10
+
+        raise UpdateError, "You are not allowed to create tags: #{not_allowed_tags.join(', ')} as they are protected."
       end
 
       fetch_result
     end
 
+    def can_create_tag?(tag)
+      ::Gitlab::UserAccess.new(current_user, container: project).can_create_tag?(tag.name)
+    end
+
+    def tag_reference(tag)
+      "#{Gitlab::Git::TAG_REF_PREFIX}#{tag.name}"
+    end
+
     def update_lfs_objects
+      return unless project.lfs_enabled?
+
       result = Projects::LfsPointers::LfsImportService.new(project).execute
 
       if result[:status] == :error
+        Gitlab::Metrics::Lfs.update_objects_error_rate.increment(error: true, labels: {})
         log_error(result[:message])
         # Uncomment once https://gitlab.com/gitlab-org/gitlab-foss/issues/61834 is closed
         # raise UpdateError, result[:message]
+      else
+        Gitlab::Metrics::Lfs.update_objects_error_rate.increment(error: false, labels: {})
       end
     end
 
@@ -169,8 +227,20 @@ module Projects
       repository.tags.select(&:dereferenced_target)
     end
 
-    def skip_branch?(name)
+    def skip_mismatched_branch?(name)
+      project.mirror_branch_regex.present? && !branch_regex.match?(name)
+    end
+
+    def branch_regex
+      @branch_regex ||= Gitlab::UntrustedRegexp.new(project.mirror_branch_regex)
+    end
+
+    def skip_unprotected_branch?(name)
       project.only_mirror_protected_branches && !ProtectedBranch.protected?(project, name)
+    end
+
+    def skip_branch?(name)
+      skip_unprotected_branch?(name) || skip_mismatched_branch?(name)
     end
 
     def service_logger

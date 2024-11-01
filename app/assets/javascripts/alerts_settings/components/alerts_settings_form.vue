@@ -13,9 +13,10 @@ import {
   GlTabs,
   GlTab,
 } from '@gitlab/ui';
-import * as Sentry from '@sentry/browser';
 import { isEqual, isEmpty, omit } from 'lodash';
+import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import ClipboardButton from '~/vue_shared/components/clipboard_button.vue';
+import { PROMO_URL, DOCS_URL_IN_EE_DIR } from '~/constants';
 import {
   integrationTypes,
   integrationSteps,
@@ -37,6 +38,7 @@ export default {
   placeholders: {
     prometheus: targetPrometheusUrlPlaceholder,
   },
+  incidentManagementDocsLink: `${DOCS_URL_IN_EE_DIR}/operations/incident_management/integrations.html#configuration`,
   JSON_VALIDATE_DELAY,
   typeSet,
   integrationSteps,
@@ -120,15 +122,14 @@ export default {
         name: '',
         token: '',
         url: '',
-        apiUrl: '',
       },
       activeTabIndex: this.tabIndex,
       currentIntegration: null,
       parsedPayload: [],
       validationState: {
         name: true,
-        apiUrl: true,
       },
+      pricingLink: `${PROMO_URL}/pricing`,
     };
   },
   computed: {
@@ -185,20 +186,19 @@ export default {
       );
     },
     isFormDirty() {
-      const { type, active, name, apiUrl, payloadAlertFields = [], payloadAttributeMappings = [] } =
-        this.currentIntegration || {};
       const {
-        name: formName,
-        apiUrl: formApiUrl,
-        active: formActive,
-        type: formType,
-      } = this.integrationForm;
+        type,
+        active,
+        name,
+        payloadAlertFields = [],
+        payloadAttributeMappings = [],
+      } = this.currentIntegration || {};
+      const { name: formName, active: formActive, type: formType } = this.integrationForm;
 
       const isDirty =
         type !== formType ||
         active !== formActive ||
         name !== formName ||
-        apiUrl !== formApiUrl ||
         !isEqual(this.parsedPayload, payloadAlertFields) ||
         !isEqual(this.mapping, this.getCleanMapping(payloadAttributeMappings));
 
@@ -208,24 +208,18 @@ export default {
       return this.isFormValid && this.isFormDirty;
     },
     dataForSave() {
-      const { name, apiUrl, active } = this.integrationForm;
+      const { name, active } = this.integrationForm;
       const customMappingVariables = {
         payloadAttributeMappings: this.mapping,
         payloadExample: this.samplePayload.json || '{}',
       };
 
-      const variables = this.isHttp
-        ? { name, active, ...customMappingVariables }
-        : { apiUrl, active };
+      const variables = this.isHttp ? { name, active, ...customMappingVariables } : { active };
 
       return { type: this.integrationForm.type, variables };
     },
     testAlertModal() {
       return this.isFormDirty ? testAlertModalId : null;
-    },
-    prometheusUrlInvalidFeedback() {
-      const { blankUrlError, invalidUrlError } = i18n.integrationFormSteps.prometheusFormUrl;
-      return this.integrationForm.apiUrl?.length ? invalidUrlError : blankUrlError;
     },
   },
   watch: {
@@ -244,13 +238,12 @@ export default {
         type,
         active,
         url,
-        apiUrl,
         token,
         payloadExample,
         payloadAlertFields,
         payloadAttributeMappings,
       } = val;
-      this.integrationForm = { type, name, active, url, apiUrl, token };
+      this.integrationForm = { type, name, active, url, token };
 
       if (this.showMappingBuilder) {
         this.resetPayloadAndMappingConfirmed = false;
@@ -265,16 +258,16 @@ export default {
     getCleanMapping(mapping) {
       return mapping.map((mappingItem) => omit(mappingItem, '__typename'));
     },
+    setIntegrationName(value) {
+      this.integrationForm.name = value;
+      this.validateName();
+    },
+    setJSONPayload(value) {
+      this.testPayload.json = value;
+      this.validateJson(false);
+    },
     validateName() {
       this.validationState.name = Boolean(this.integrationForm.name?.length);
-    },
-    validateApiUrl() {
-      try {
-        const parsedUrl = new URL(this.integrationForm.apiUrl);
-        this.validationState.apiUrl = ['http:', 'https:'].includes(parsedUrl.protocol);
-      } catch (e) {
-        this.validationState.apiUrl = false;
-      }
     },
     isValidNonEmptyJSON(JSONString) {
       if (JSONString) {
@@ -295,14 +288,12 @@ export default {
     },
     triggerValidation() {
       if (this.isHttp) {
-        this.validationState.apiUrl = true;
         this.validateName();
         if (!this.validationState.name) {
           this.$refs.integrationName.$el.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
       } else if (this.isPrometheus) {
         this.validationState.name = true;
-        this.validateApiUrl();
       }
     },
     sendTestAlert() {
@@ -329,7 +320,6 @@ export default {
       this.integrationForm.type = integrationTypes.none.value;
       this.integrationForm.name = '';
       this.integrationForm.active = false;
-      this.integrationForm.apiUrl = '';
       this.samplePayload = {
         json: null,
         error: null,
@@ -377,7 +367,7 @@ export default {
             this.resetPayloadAndMappingConfirmed = false;
 
             this.$toast.show(
-              this.$options.i18n.integrationFormSteps.mapFields.payloadParsedSucessMsg,
+              this.$options.i18n.integrationFormSteps.mapFields.payloadParsedSuccessMsg,
             );
           },
         )
@@ -410,7 +400,7 @@ export default {
 </script>
 
 <template>
-  <gl-form class="gl-mt-6" @submit.prevent="submit" @reset.prevent="reset">
+  <gl-form @submit.prevent="submit" @reset.prevent="reset">
     <gl-tabs v-model="activeTabIndex">
       <gl-tab :title="$options.i18n.integrationTabs.configureDetails" class="gl-mt-3">
         <gl-form-group
@@ -428,15 +418,17 @@ export default {
             v-model="integrationForm.type"
             :disabled="isSelectDisabled"
             class="gl-max-w-full"
+            data-testid="integration-type-dropdown"
             :options="integrationTypesOptions"
+            autofocus
           />
 
           <alert-settings-form-help-block
             v-if="!canAddIntegration"
             disabled="true"
-            class="gl-display-inline-block gl-my-4"
+            class="gl-my-4 gl-inline-block"
             :message="$options.i18n.integrationFormSteps.selectType.enterprise"
-            link="https://about.gitlab.com/pricing"
+            :link="pricingLink"
             data-testid="multi-integrations-not-supported"
           />
         </gl-form-group>
@@ -456,10 +448,11 @@ export default {
             <gl-form-input
               id="name-integration"
               ref="integrationName"
-              v-model="integrationForm.name"
+              :value="integrationForm.name"
               type="text"
               :placeholder="$options.i18n.integrationFormSteps.nameIntegration.placeholder"
-              @input="validateName"
+              data-testid="integration-name-field"
+              @input="setIntegrationName"
             />
           </gl-form-group>
 
@@ -481,30 +474,10 @@ export default {
               v-model="integrationForm.active"
               :is-loading="loading"
               :label="$options.i18n.integrationFormSteps.nameIntegration.activeToggle"
-              class="gl-mt-4 gl-font-weight-normal"
+              data-testid="active-toggle-container"
+              class="gl-mt-4 gl-font-normal"
             />
           </gl-form-group>
-
-          <gl-form-group
-            v-if="isPrometheus"
-            class="gl-my-4"
-            :label="$options.i18n.integrationFormSteps.prometheusFormUrl.label"
-            label-for="api-url"
-            :invalid-feedback="prometheusUrlInvalidFeedback"
-            :state="validationState.apiUrl"
-          >
-            <gl-form-input
-              id="api-url"
-              v-model="integrationForm.apiUrl"
-              type="text"
-              :placeholder="$options.placeholders.prometheus"
-              @input="validateApiUrl"
-            />
-            <span class="gl-text-gray-400">
-              {{ $options.i18n.integrationFormSteps.prometheusFormUrl.help }}
-            </span>
-          </gl-form-group>
-
           <template v-if="showMappingBuilder">
             <gl-form-group
               data-testid="sample-payload-section"
@@ -515,7 +488,7 @@ export default {
                 )
               "
               label-for="sample-payload"
-              class="gl-mb-0!"
+              class="!gl-mb-0"
               :invalid-feedback="samplePayload.error"
             >
               <span>{{ $options.i18n.integrationFormSteps.mapFields.help }}</span>
@@ -530,6 +503,7 @@ export default {
                 :debounce="$options.JSON_VALIDATE_DELAY"
                 rows="6"
                 max-rows="10"
+                no-resize
                 @input="validateJson"
               />
             </gl-form-group>
@@ -575,7 +549,7 @@ export default {
             </div>
           </template>
         </div>
-        <div class="gl-display-flex gl-justify-content-start gl-py-3">
+        <div class="gl-flex gl-flex-col gl-justify-start gl-gap-3 md:gl-flex-row">
           <gl-button
             :disabled="!canSubmitForm"
             variant="confirm"
@@ -590,14 +564,14 @@ export default {
             :disabled="!canSubmitForm"
             variant="confirm"
             category="secondary"
-            class="gl-ml-3 js-no-auto-disable"
-            data-testid="integration-form-test-and-submit"
+            class="js-no-auto-disable"
+            data-testid="save-and-create-alert-button"
             @click="submit(true)"
           >
             {{ $options.i18n.saveAndTestIntegration }}
           </gl-button>
 
-          <gl-button type="reset" class="gl-ml-3 js-no-auto-disable">{{
+          <gl-button type="reset" class="js-no-auto-disable">{{
             $options.i18n.cancelAndClose
           }}</gl-button>
         </div>
@@ -610,12 +584,12 @@ export default {
       >
         <alert-settings-form-help-block
           :message="viewCredentialsHelpMsg"
-          link="https://docs.gitlab.com/ee/operations/incident_management/alert_integrations.html"
+          :link="$options.incidentManagementDocsLink"
         />
 
         <gl-form-group id="integration-webhook">
           <div class="gl-my-4">
-            <span class="gl-font-weight-bold">
+            <span class="gl-font-bold">
               {{ $options.i18n.integrationFormSteps.setupCredentials.webhookUrl }}
             </span>
 
@@ -624,14 +598,14 @@ export default {
                 <clipboard-button
                   :text="integrationForm.url || ''"
                   :title="$options.i18n.copy"
-                  class="gl-m-0!"
+                  class="!gl-m-0"
                 />
               </template>
             </gl-form-input-group>
           </div>
 
           <div class="gl-my-4">
-            <span class="gl-font-weight-bold">
+            <span class="gl-font-bold">
               {{ $options.i18n.integrationFormSteps.setupCredentials.authorizationKey }}
             </span>
 
@@ -645,19 +619,19 @@ export default {
                 <clipboard-button
                   :text="integrationForm.token || ''"
                   :title="$options.i18n.copy"
-                  class="gl-m-0!"
+                  class="!gl-m-0"
                 />
               </template>
             </gl-form-input-group>
           </div>
         </gl-form-group>
 
-        <div class="gl-display-flex gl-justify-content-start gl-py-3">
+        <div class="gl-flex gl-justify-start gl-py-3">
           <gl-button v-gl-modal.authKeyModal variant="danger">
             {{ $options.i18n.integrationFormSteps.setupCredentials.reset }}
           </gl-button>
 
-          <gl-button type="reset" class="gl-ml-3 js-no-auto-disable">
+          <gl-button type="reset" class="js-no-auto-disable gl-ml-3">
             {{ $options.i18n.cancelAndClose }}
           </gl-button>
         </div>
@@ -686,17 +660,19 @@ export default {
 
           <gl-form-textarea
             id="test-payload"
-            v-model="testPayload.json"
+            :value="testPayload.json"
             :state="isTestPayloadValid"
             :placeholder="$options.i18n.integrationFormSteps.testPayload.placeholder"
             class="gl-my-3"
             :debounce="$options.JSON_VALIDATE_DELAY"
             rows="6"
             max-rows="10"
-            @input="validateJson(false)"
+            no-resize
+            data-testid="test-payload-field"
+            @input="setJSONPayload"
           />
         </gl-form-group>
-        <div class="gl-display-flex gl-justify-content-start gl-py-3">
+        <div class="gl-flex gl-justify-start gl-py-3">
           <gl-button
             v-gl-modal="testAlertModal"
             :disabled="!isTestPayloadValid"
@@ -709,7 +685,7 @@ export default {
             {{ $options.i18n.send }}
           </gl-button>
 
-          <gl-button type="reset" class="gl-ml-3 js-no-auto-disable">
+          <gl-button type="reset" class="js-no-auto-disable gl-ml-3">
             {{ $options.i18n.cancelAndClose }}
           </gl-button>
         </div>

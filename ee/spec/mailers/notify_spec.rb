@@ -3,7 +3,7 @@
 require 'spec_helper'
 require 'email_spec'
 
-RSpec.describe Notify do
+RSpec.describe Notify, feature_category: :shared do
   include EmailSpec::Helpers
   include EmailSpec::Matchers
   include EmailHelpers
@@ -25,7 +25,7 @@ RSpec.describe Notify do
       aggregate_failures do
         is_expected.to have_header('Message-ID', /\A<.*@#{host}>\Z/)
         is_expected.to have_header('In-Reply-To', "<#{route_key}@#{host}>")
-        is_expected.to have_header('References',  /\A<reply\-.*@#{host}> <#{route_key}@#{host}>\Z/ )
+        is_expected.to have_header('References',  /\A<reply\-.*@#{host}> <#{route_key}@#{host}>\Z/)
         is_expected.to have_subject(/^Re: /)
       end
     end
@@ -50,25 +50,34 @@ RSpec.describe Notify do
   let_it_be(:assignee2) { create(:user, email: 'assignee2@example.com', name: 'Jane Doe') }
 
   let_it_be(:merge_request, reload: true) do
-    create(:merge_request, source_project: project,
-                           target_project: project,
-                           author: current_user,
-                           assignees: [assignee, assignee2],
-                           description: 'Awesome description')
+    create(
+      :merge_request,
+      source_project: project,
+      target_project: project,
+      author: current_user,
+      assignees: [assignee, assignee2],
+      description: 'Awesome description'
+    )
   end
 
   let_it_be(:issue, reload: true) do
-    create(:issue, author: current_user,
-                   assignees: [assignee],
-                   project: project,
-                   description: 'My awesome description!')
+    create(
+      :issue,
+      author: current_user,
+      assignees: [assignee],
+      project: project,
+      description: 'My awesome description!'
+    )
   end
 
   let_it_be(:project2, reload: true) { create(:project, :repository) }
   let_it_be(:merge_request_without_assignee, reload: true) do
-    create(:merge_request, source_project: project2,
-                           author: current_user,
-                           description: 'Awesome description')
+    create(
+      :merge_request,
+      source_project: project2,
+      author: current_user,
+      description: 'Awesome description'
+    )
   end
 
   context 'for a project' do
@@ -83,7 +92,7 @@ RSpec.describe Notify do
         end
 
         it "contains the approvers list" do
-          is_expected.to have_body_text %r[#{merge_request.approvers.first.user.name}]
+          is_expected.to have_body_text %r{#{merge_request.approvers.first.user.name}}
         end
       end
 
@@ -120,7 +129,7 @@ RSpec.describe Notify do
         end
 
         it 'contains a link to the merge request' do
-          is_expected.to have_body_text("#{project_merge_request_path project, merge_request}")
+          is_expected.to have_body_text(project_merge_request_path(project, merge_request))
         end
 
         it 'contains the names of all of the approvers' do
@@ -182,7 +191,7 @@ RSpec.describe Notify do
         end
 
         it 'contains a link to the merge request' do
-          is_expected.to have_body_text("#{project_merge_request_path project, merge_request}")
+          is_expected.to have_body_text(project_merge_request_path(project, merge_request))
         end
 
         it 'contains the names of all of the approvers' do
@@ -217,8 +226,9 @@ RSpec.describe Notify do
   end
 
   context 'for a group' do
+    let_it_be(:group) { create(:group) }
+
     describe 'for epics' do
-      let_it_be(:group) { create(:group) }
       let_it_be(:epic) { create(:epic, group: group) }
 
       context 'that are new' do
@@ -285,6 +295,70 @@ RSpec.describe Notify do
         it_behaves_like 'a note email'
       end
     end
+
+    describe 'for compliance standards adherence' do
+      subject do
+        described_class.compliance_standards_adherence_csv_email(
+          user: current_user,
+          group: group,
+          attachment: 'csv_data',
+          filename: 'filename.csv'
+        )
+      end
+
+      it_behaves_like 'an email sent from GitLab'
+      it { have_subject "#{group.name} | #{Date.current.iso8601} Standards adherence export" }
+      it { is_expected.to have_body_text('Your standards adherence CSV export for the group') }
+    end
+
+    describe 'for compliance violations' do
+      subject do
+        described_class.compliance_violations_csv_email(
+          user: current_user,
+          group: group,
+          attachment: 'csv_data',
+          filename: 'filename.csv'
+        )
+      end
+
+      it_behaves_like 'an email sent from GitLab'
+      it { have_subject "#{group.name} | Compliance Violations Export" }
+      it { is_expected.to have_body_text('Your Compliance Violations CSV export for the group') }
+    end
+
+    describe 'for compliance project frameworks' do
+      let_it_be(:fedramp) { create :compliance_framework, name: 'FedRamp', namespace: group }
+
+      subject do
+        described_class.compliance_project_frameworks_csv_email(
+          user: current_user,
+          group: group,
+          attachment: "csv_data",
+          filename: "filename.csv"
+        )
+      end
+
+      it_behaves_like 'an email sent from GitLab'
+      it { have_subject "#{group.name} | Compliance Project Framework Export" }
+      it { is_expected.to have_body_text('Your Compliance Project Frameworks CSV export for the group') }
+    end
+
+    describe 'for compliance frameworks' do
+      let_it_be(:fedramp) { create :compliance_framework, name: 'FedRamp', namespace: group }
+
+      subject do
+        described_class.compliance_frameworks_csv_email(
+          user: current_user,
+          group: group,
+          attachment: "csv_data",
+          filename: "filename.csv"
+        )
+      end
+
+      it_behaves_like 'an email sent from GitLab'
+      it { have_subject "#{group.name} | Compliance Framework Export" }
+      it { is_expected.to have_body_text('A compliance frameworks CSV export for the group') }
+    end
   end
 
   describe 'mirror was hard failed' do
@@ -295,6 +369,8 @@ RSpec.describe Notify do
     it_behaves_like 'an email sent from GitLab'
     it_behaves_like 'it should not have Gmail Actions links'
     it_behaves_like "a user cannot unsubscribe through footer link"
+    it_behaves_like 'appearance header and footer enabled'
+    it_behaves_like 'appearance header and footer not enabled'
 
     it 'has the correct subject and body' do
       is_expected.to have_subject("#{project.name} | Repository mirroring paused")
@@ -311,6 +387,8 @@ RSpec.describe Notify do
     it_behaves_like 'an email sent from GitLab'
     it_behaves_like 'it should not have Gmail Actions links'
     it_behaves_like "a user cannot unsubscribe through footer link"
+    it_behaves_like 'appearance header and footer enabled'
+    it_behaves_like 'appearance header and footer not enabled'
 
     it 'has the correct subject and body' do
       is_expected.to have_subject("#{project.name} | Repository mirroring disabled")
@@ -340,38 +418,12 @@ RSpec.describe Notify do
     it_behaves_like 'an email sent from GitLab'
     it_behaves_like 'it should not have Gmail Actions links'
     it_behaves_like "a user cannot unsubscribe through footer link"
+    it_behaves_like 'appearance header and footer enabled'
+    it_behaves_like 'appearance header and footer not enabled'
 
     it 'has the correct subject and body' do
       is_expected.to have_subject("#{project.name} | Mirror user changed")
       is_expected.to have_body_text(project.full_path)
-    end
-  end
-
-  describe 'new user was created via saml' do
-    let(:group_member) { create(:group_member, user: create(:user, :unconfirmed)) }
-    let(:group) { group_member.source }
-    let(:recipient) { group_member.user }
-
-    subject { described_class.provisioned_member_access_granted_email(group_member.id) }
-
-    it_behaves_like 'an email sent from GitLab'
-    it_behaves_like 'it should not have Gmail Actions links'
-    it_behaves_like 'a user cannot unsubscribe through footer link'
-    it_behaves_like 'appearance header and footer enabled'
-    it_behaves_like 'appearance header and footer not enabled'
-
-    it 'delivers mail to user email' do
-      expect(subject).to deliver_to(recipient.email)
-    end
-
-    it 'contains all the useful information' do
-      is_expected.to have_subject 'Welcome to GitLab'
-      is_expected.to have_body_text group.name
-      is_expected.to have_body_text group.web_url
-      is_expected.to have_body_text recipient.username
-      is_expected.to have_body_text recipient.email
-      is_expected.to have_body_text 'To get started, click the link below to confirm your account'
-      is_expected.to have_body_text recipient.confirmation_token
     end
   end
 

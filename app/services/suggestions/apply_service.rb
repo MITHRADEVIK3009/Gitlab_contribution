@@ -33,7 +33,7 @@ module Suggestions
         .update_all(commit_id: result[:result], applied: true)
 
       Gitlab::UsageDataCounters::MergeRequestActivityUniqueCounter
-        .track_apply_suggestion_action(user: current_user)
+        .track_apply_suggestion_action(user: current_user, suggestions: suggestion_set.suggestions)
     end
 
     def author
@@ -54,7 +54,14 @@ module Suggestions
         author_email: author&.email
       }
 
-      ::Files::MultiService.new(suggestion_set.project, current_user, params)
+      if ::Feature.enabled?(:web_ui_commit_author_change, project)
+        params.merge!({
+          author_name: current_user.name,
+          author_email: current_user.commit_email_or_default
+        })
+      end
+
+      ::Files::MultiService.new(suggestion_set.source_project, current_user, params)
     end
 
     def commit_message

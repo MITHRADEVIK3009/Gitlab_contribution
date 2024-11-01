@@ -1,18 +1,15 @@
-import { mount, createLocalVue } from '@vue/test-utils';
+import { mount } from '@vue/test-utils';
+import Vue from 'vue';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
-
-import diffFileMockDataReadable from 'jest/diffs/mock_data/diff_file';
+import { getDiffFileMock } from 'jest/diffs/mock_data/diff_file';
 import DiffViewComponent from '~/diffs/components/diff_view.vue';
-
 import createDiffsStore from '~/diffs/store/modules';
 
-const getReadableFile = () => JSON.parse(JSON.stringify(diffFileMockDataReadable));
-
 function createComponent({ withCodequality = true, provide = {} }) {
-  const diffFile = getReadableFile();
-  const localVue = createLocalVue();
+  const diffFile = getDiffFileMock();
 
-  localVue.use(Vuex);
+  Vue.use(Vuex);
 
   const store = new Vuex.Store({
     modules: {
@@ -22,8 +19,10 @@ function createComponent({ withCodequality = true, provide = {} }) {
 
   store.state.diffs.diffFiles = [diffFile];
 
+  let codequalityData = null;
+
   if (withCodequality) {
-    store.state.diffs.codequalityDiff = {
+    codequalityData = {
       files: {
         [diffFile.file_path]: [
           { line: 1, description: 'Unexpected alert.', severity: 'minor' },
@@ -39,16 +38,15 @@ function createComponent({ withCodequality = true, provide = {} }) {
 
   const wrapper = mount(DiffViewComponent, {
     store,
-    localVue,
     propsData: {
       diffFile,
       diffLines: [],
+      codequalityData,
     },
     provide,
   });
 
   return {
-    localVue,
     wrapper,
     store,
   };
@@ -57,10 +55,6 @@ function createComponent({ withCodequality = true, provide = {} }) {
 describe('EE DiffView', () => {
   let wrapper;
 
-  afterEach(() => {
-    wrapper.destroy();
-  });
-
   describe('when there is diff data for the file', () => {
     beforeEach(() => {
       ({ wrapper } = createComponent({
@@ -68,8 +62,8 @@ describe('EE DiffView', () => {
       }));
     });
 
-    it('has the with-codequality class', () => {
-      expect(wrapper.classes('with-codequality')).toBe(true);
+    it('has the with-inline-findings class', () => {
+      expect(wrapper.classes('with-inline-findings')).toBe(true);
     });
   });
 
@@ -78,8 +72,8 @@ describe('EE DiffView', () => {
       ({ wrapper } = createComponent({ withCodequality: false }));
     });
 
-    it('does not have the with-codequality class', () => {
-      expect(wrapper.classes('with-codequality')).toBe(false);
+    it('does not have the with-inline-findings class', () => {
+      expect(wrapper.classes('with-inline-findings')).toBe(false);
     });
   });
 });

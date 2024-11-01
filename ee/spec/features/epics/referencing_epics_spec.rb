@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Referencing Epics', :js do
+RSpec.describe 'Referencing Epics', :js, feature_category: :portfolio_management do
   let(:user) { create(:user) }
   let(:group) { create(:group, :public) }
   let(:epic) { create(:epic, group: group) }
@@ -97,6 +97,7 @@ RSpec.describe 'Referencing Epics', :js do
       let(:note_text) { "Check #{epic.to_reference(full: true)}" }
 
       before do
+        stub_feature_flags(namespace_level_work_items: false, work_item_epics: false)
         visit project_issue_path(project, issue)
 
         fill_in 'note[note]', with: note_text
@@ -113,7 +114,7 @@ RSpec.describe 'Referencing Epics', :js do
 
         find('div#notes li.note div.note-text a').click
 
-        page.within('div#notes li.note .system-note-message') do
+        page.within('div#notes li.system-note .system-note-message') do
           expect(page).to have_content('mentioned in issue')
           expect(page.find('a')).to have_content(issue.to_reference(full: true))
         end
@@ -139,7 +140,7 @@ RSpec.describe 'Referencing Epics', :js do
 
           find('div#notes li.note div.note-text a').click
 
-          page.within('div#notes li.note.system-note .system-note-message') do
+          page.within('div#notes li.system-note .system-note-message') do
             expect(page).to have_content('mentioned in epic')
             expect(page.find('a')).to have_content(epic.to_reference(full: true))
           end

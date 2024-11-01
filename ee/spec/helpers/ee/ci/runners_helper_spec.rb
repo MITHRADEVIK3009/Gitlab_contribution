@@ -2,13 +2,55 @@
 
 require "spec_helper"
 
-RSpec.describe EE::Ci::RunnersHelper do
+RSpec.describe EE::Ci::RunnersHelper, feature_category: :fleet_visibility do
   let_it_be(:user, refind: true) { create(:user) }
   let_it_be(:namespace) { create(:namespace, owner: user) }
   let_it_be(:project) { create(:project, namespace: namespace) }
 
   before do
     allow(helper).to receive(:current_user).and_return(user)
+  end
+
+  describe '#admin_runners_data_attributes' do
+    subject(:data_attributes) { helper.admin_runners_data_attributes }
+
+    it 'has no runner_dashboard_path if runner_performance_insights feature is not licensed' do
+      expect(data_attributes[:runner_dashboard_path]).to be_nil
+    end
+
+    context 'when runner_performance_insights feature is licensed' do
+      let(:expected_path) { ::Gitlab::Routing.url_helpers.dashboard_admin_runners_path }
+
+      before do
+        stub_licensed_features(runner_performance_insights: true)
+      end
+
+      it 'returns dashboard path' do
+        expect(data_attributes[:runner_dashboard_path]).to eq expected_path
+      end
+    end
+  end
+
+  describe '#group_runners_data_attributes' do
+    let_it_be(:group) { create(:group) }
+
+    subject(:data_attributes) { helper.group_runners_data_attributes(group) }
+
+    it 'has no runner_dashboard_path if runner_performance_insights_for_namespace feature is not licensed' do
+      expect(data_attributes[:runner_dashboard_path]).to be_nil
+    end
+
+    context 'when runner_performance_insights_for_namespace feature is licensed' do
+      let(:expected_path) { ::Gitlab::Routing.url_helpers.dashboard_group_runners_path(group) }
+
+      before do
+        stub_licensed_features(runner_performance_insights_for_namespace: [group])
+      end
+
+      it 'returns dashboard path' do
+        expect(data_attributes[:runner_dashboard_path]).to eq expected_path
+      end
+    end
   end
 
   shared_examples_for 'minutes notification' do
@@ -21,8 +63,8 @@ RSpec.describe EE::Ci::RunnersHelper do
     end
 
     context 'with a project and namespace' do
-      context 'when not on dot com' do
-        let(:dev_env_or_com) { false }
+      context 'without purchases_additional_minutes feature' do
+        let(:saas_feature_enabled) { false }
 
         it { is_expected.to be_falsey }
       end
@@ -86,35 +128,21 @@ RSpec.describe EE::Ci::RunnersHelper do
 
     subject { helper.toggle_shared_runners_settings_data(project) }
 
-    before do
-      expect(user).to receive(:has_required_credit_card_to_enable_shared_runners?).with(project).and_return(valid_card)
-    end
-
-    context 'when user has a valid credit card' do
-      it 'return is_credit_card_validation_required as "false"' do
-        expect(subject[:is_credit_card_validation_required]).to eq('false')
-      end
-    end
-
-    context 'when user does not have a valid credit card' do
-      let(:valid_card) { false }
-
-      it 'return is_credit_card_validation_required as "true"' do
-        expect(subject[:is_credit_card_validation_required]).to eq('true')
-      end
+    it 'includes identity_verification_path' do
+      expect(subject[:identity_verification_path]).to eq identity_verification_path
     end
   end
 
   context 'with notifications' do
-    let(:dev_env_or_com) { true }
+    let(:saas_feature_enabled) { true }
 
     describe '.show_buy_pipeline_minutes?' do
       subject { helper.show_buy_pipeline_minutes?(project, namespace) }
 
-      context 'when on dot com' do
+      context 'with purchases_additional_minutes: feature' do
         it_behaves_like 'minutes notification' do
           before do
-            allow(::Gitlab).to receive(:dev_env_or_com?).and_return(dev_env_or_com)
+            stub_saas_features(purchases_additional_minutes: saas_feature_enabled)
           end
         end
       end
@@ -124,14 +152,14 @@ RSpec.describe EE::Ci::RunnersHelper do
       subject { helper.show_pipeline_minutes_notification_dot?(project, namespace) }
 
       before do
-        allow(::Gitlab).to receive(:dev_env_or_com?).and_return(dev_env_or_com)
+        stub_saas_features(purchases_additional_minutes: saas_feature_enabled)
       end
 
       it_behaves_like 'minutes notification'
 
       context 'when the notification dot has been acknowledged' do
         before do
-          create(:user_callout, user: user, feature_name: described_class::BUY_PIPELINE_MINUTES_NOTIFICATION_DOT)
+          create(:callout, user: user, feature_name: described_class::BUY_PIPELINE_MINUTES_NOTIFICATION_DOT)
           expect(helper).not_to receive(:show_out_of_pipeline_minutes_notification?)
         end
 
@@ -151,7 +179,7 @@ RSpec.describe EE::Ci::RunnersHelper do
       subject { helper.show_buy_pipeline_with_subtext?(project, namespace) }
 
       before do
-        allow(::Gitlab).to receive(:dev_env_or_com?).and_return(dev_env_or_com)
+        stub_saas_features(purchases_additional_minutes: saas_feature_enabled)
       end
 
       context 'when the notification dot has not been acknowledged' do
@@ -164,29 +192,11 @@ RSpec.describe EE::Ci::RunnersHelper do
 
       context 'when the notification dot has been acknowledged' do
         before do
-          create(:user_callout, user: user, feature_name: described_class::BUY_PIPELINE_MINUTES_NOTIFICATION_DOT)
+          create(:callout, user: user, feature_name: described_class::BUY_PIPELINE_MINUTES_NOTIFICATION_DOT)
           expect(helper).to receive(:show_out_of_pipeline_minutes_notification?).and_return(true)
         end
 
         it { is_expected.to be_truthy }
-      end
-    end
-
-    describe '.root_ancestor_namespace' do
-      subject(:root_ancestor) { helper.root_ancestor_namespace(project, namespace) }
-
-      context 'with a project' do
-        it 'returns the project root ancestor' do
-          expect(root_ancestor).to eq project.root_ancestor
-        end
-      end
-
-      context 'with only a namespace' do
-        let(:project) { nil }
-
-        it 'returns the namespace root ancestor' do
-          expect(root_ancestor).to eq namespace.root_ancestor
-        end
       end
     end
   end

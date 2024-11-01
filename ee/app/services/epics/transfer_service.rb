@@ -30,13 +30,15 @@ module Epics
 
     private
 
+    attr_reader :epic_created_events
+
     # rubocop: disable CodeReuse/ActiveRecord
     def epics_to_transfer
       Epic.joins(:issues)
         .where(
           issues: { project_id: project.id },
           group_id: old_group.self_and_descendants
-        )
+        ).distinct
     end
     # rubocop: enable CodeReuse/ActiveRecord
 
@@ -46,7 +48,10 @@ module Epics
       epic_params = epic.attributes
                         .slice('title', 'description', 'start_date', 'end_date', 'confidential')
 
-      CreateService.new(group: project.group, current_user: current_user, params: epic_params).execute
+      CreateService.new(
+        group: project.group,
+        current_user: current_user,
+        params: epic_params).execute_without_rate_limiting
     end
 
     # rubocop: disable CodeReuse/ActiveRecord

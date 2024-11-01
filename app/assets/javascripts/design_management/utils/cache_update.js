@@ -1,8 +1,7 @@
-/* eslint-disable @gitlab/require-i18n-strings */
-
 import produce from 'immer';
 import { differenceBy } from 'lodash';
-import createFlash from '~/flash';
+import { createAlert } from '~/alert';
+import { TYPENAME_DISCUSSION, TYPENAME_TODO, TYPENAME_USER } from '~/graphql_shared/constants';
 import { extractCurrentDiscussion, extractDesign, extractDesigns } from './design_management_utils';
 import {
   ADD_IMAGE_DIFF_NOTE_ERROR,
@@ -53,6 +52,7 @@ const addNewVersionToStore = (store, query, version) => {
   });
 };
 
+// eslint-disable-next-line max-params
 const addImageDiffNoteToStore = (store, createImageDiffNote, query, variables) => {
   const sourceData = store.readQuery({
     query,
@@ -60,7 +60,7 @@ const addImageDiffNoteToStore = (store, createImageDiffNote, query, variables) =
   });
 
   const newDiscussion = {
-    __typename: 'Discussion',
+    __typename: TYPENAME_DISCUSSION,
     id: createImageDiffNote.note.discussion.id,
     replyId: createImageDiffNote.note.discussion.replyId,
     resolvable: true,
@@ -86,7 +86,7 @@ const addImageDiffNoteToStore = (store, createImageDiffNote, query, variables) =
       design.issue.participants.nodes = [
         ...design.issue.participants.nodes,
         {
-          __typename: 'User',
+          __typename: TYPENAME_USER,
           ...createImageDiffNote.note.author,
         },
       ];
@@ -100,6 +100,7 @@ const addImageDiffNoteToStore = (store, createImageDiffNote, query, variables) =
   });
 };
 
+// eslint-disable-next-line max-params
 const updateImageDiffNoteInStore = (store, repositionImageDiffNote, query, variables) => {
   const sourceData = store.readQuery({
     query,
@@ -190,6 +191,7 @@ const moveDesignInStore = (store, designManagementMove, query) => {
   });
 };
 
+// eslint-disable-next-line max-params
 export const addPendingTodoToStore = (store, pendingTodo, query, queryVariables) => {
   const sourceData = store.readQuery({
     query,
@@ -199,7 +201,7 @@ export const addPendingTodoToStore = (store, pendingTodo, query, queryVariables)
   const data = produce(sourceData, (draftData) => {
     const design = extractDesign(draftData);
     const existingTodos = design.currentUserTodos?.nodes || [];
-    const newTodoNodes = [...existingTodos, { ...pendingTodo, __typename: 'Todo' }];
+    const newTodoNodes = [...existingTodos, { ...pendingTodo, __typename: TYPENAME_TODO }];
 
     if (!design.currentUserTodos) {
       design.currentUserTodos = {
@@ -214,6 +216,7 @@ export const addPendingTodoToStore = (store, pendingTodo, query, queryVariables)
   store.writeQuery({ query, variables: queryVariables, data });
 };
 
+// eslint-disable-next-line max-params
 export const deletePendingTodoFromStore = (store, todoMarkDone, query, queryVariables) => {
   const sourceData = store.readQuery({
     query,
@@ -234,7 +237,7 @@ export const deletePendingTodoFromStore = (store, todoMarkDone, query, queryVari
 };
 
 const onError = (data, message) => {
-  createFlash({ message });
+  createAlert({ message });
   throw new Error(data.errors);
 };
 
@@ -248,15 +251,17 @@ export const hasErrors = ({ errors = [] }) => errors?.length;
  * @param {Object} query
  * @param {Array} designs
  */
+// eslint-disable-next-line max-params
 export const updateStoreAfterDesignsDelete = (store, data, query, designs) => {
   if (hasErrors(data)) {
-    onError(data, designDeletionError({ singular: designs.length === 1 }));
+    onError(data, designDeletionError(designs.length));
   } else {
     deleteDesignsFromStore(store, query, designs);
     addNewVersionToStore(store, query, data.version);
   }
 };
 
+// eslint-disable-next-line max-params
 export const updateStoreAfterAddImageDiffNote = (store, data, query, queryVariables) => {
   if (hasErrors(data)) {
     onError(data, ADD_IMAGE_DIFF_NOTE_ERROR);
@@ -265,6 +270,7 @@ export const updateStoreAfterAddImageDiffNote = (store, data, query, queryVariab
   }
 };
 
+// eslint-disable-next-line max-params
 export const updateStoreAfterRepositionImageDiffNote = (store, data, query, queryVariables) => {
   if (hasErrors(data)) {
     onError(data, UPDATE_IMAGE_DIFF_NOTE_ERROR);
@@ -283,12 +289,13 @@ export const updateStoreAfterUploadDesign = (store, data, query) => {
 
 export const updateDesignsOnStoreAfterReorder = (store, data, query) => {
   if (hasErrors(data)) {
-    createFlash({ message: data.errors[0] });
+    createAlert({ message: data.errors[0] });
   } else {
     moveDesignInStore(store, data, query);
   }
 };
 
+// eslint-disable-next-line max-params
 export const updateStoreAfterDeleteDesignTodo = (store, data, query, queryVariables) => {
   if (hasErrors(data)) {
     onError(data, DELETE_DESIGN_TODO_ERROR);

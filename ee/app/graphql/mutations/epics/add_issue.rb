@@ -3,34 +3,35 @@
 module Mutations
   module Epics
     class AddIssue < Base
-      include Mutations::ResolvesIssuable
-
       graphql_name 'EpicAddIssue'
 
-      authorize :admin_epic
+      include Mutations::ResolvesIssuable
 
-      argument :project_path, GraphQL::ID_TYPE,
-               required: true,
-               description: 'The full path of the project the issue belongs to.'
+      authorize :admin_epic_relation
 
-      argument :issue_iid, GraphQL::STRING_TYPE,
-               required: true,
-               description: 'The IID of the issue to be added.'
+      argument :project_path, GraphQL::Types::ID,
+        required: true,
+        description: 'Full path of the project the issue belongs to.'
+
+      argument :issue_iid, GraphQL::Types::String,
+        required: true,
+        description: 'IID of the issue to be added.'
 
       field :epic_issue,
-            Types::EpicIssueType,
-            null: true,
-            description: 'The epic-issue relation.'
+        Types::EpicIssueType,
+        null: true,
+        description: 'Epic-issue relationship.'
 
       def resolve(group_path:, iid:, project_path:, issue_iid:)
         epic = authorized_find!(group_path: group_path, iid: iid)
         issue = resolve_issuable(type: :issue, parent_path: project_path, iid: issue_iid)
         service = create_epic_issue(epic, issue)
         epic_issue = service[:status] == :success ? find_epic_issue(epic, issue) : nil
+        error_message = service[:message]
 
         {
           epic_issue: epic_issue,
-          errors: service[:message] || []
+          errors: error_message.present? ? [error_message] : []
         }
       end
 

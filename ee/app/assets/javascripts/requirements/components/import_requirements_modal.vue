@@ -54,7 +54,6 @@ export default {
     modal-id="import-requirements"
     :title="__('Import requirements')"
     :ok-title="__('Import requirements')"
-    ok-variant="success"
     :ok-disabled="importDisabled"
     ok-only
     @ok="handleImport"
@@ -62,17 +61,21 @@ export default {
     <p>
       {{
         __(
-          "Your requirements will be imported in the background. Once it's finished, you'll get a confirmation email. ",
+          "Your requirements will be imported in the background. After it's finished, you'll get a confirmation email.",
         )
       }}
     </p>
 
     <div>
-      <gl-form-group label="Upload CSV file" label-for="import-requirements-file-input">
+      <gl-form-group
+        label="Upload CSV file"
+        class="gl-truncate"
+        label-for="import-requirements-file-input"
+      >
         <input
           id="import-requirements-file-input"
           ref="fileInput"
-          class="gl-mt-3 gl-mb-2"
+          class="gl-mb-2 gl-mt-3"
           type="file"
           accept=".csv,text/csv"
           @change="handleCSVFile"

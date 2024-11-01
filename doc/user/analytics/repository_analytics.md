@@ -1,41 +1,41 @@
 ---
-stage: Manage
+stage: Plan
 group: Optimize
-info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/engineering/ux/technical-writing/#assignments
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# Repository Analytics
+# Repository analytics for projects
 
-Get high-level overview of the project's Git repository.
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** GitLab.com, Self-managed, GitLab Dedicated
 
-![Repository Analytics](img/repository_analytics_v13_0.png)
+Repository analytics is part of [GitLab Community Edition](https://gitlab.com/gitlab-org/gitlab-foss)
+and is available to users with permission to clone the repository.
 
-## Availability
+Use repository analytics to view information about a project's Git repository, such as:
 
-Repository Analytics is part of [GitLab Community Edition](https://gitlab.com/gitlab-org/gitlab-foss). It's available to anyone who has permission to clone the repository.
+- Programming languages used in the repository's default branch.
+- Code coverage statistics for the last three months.
+- Commit statistics for the last month.
+- Number of commits per day of month, per weekday, and per hour.
 
-The feature requires:
+## Chart data processing
 
-- An initialized Git repository.
-- At least one commit in the default branch (`master` by default).
+Data in the charts is queued.
+Background workers update the charts 10 minutes after each commit to the default branch.
+Depending on the size of GitLab installation and background job queues, it might take longer for data to refresh.
 
-## Overview
+## View repository analytics
 
-You can find Repository Analytics in the project's sidebar. To access the page, go to **{chart}** **Analytics > Repository**.
+Prerequisites:
 
-NOTE:
-Without a Git commit in the default branch, the menu item won't be visible.
-Commits in a project's [wiki](../project/wiki/index.md#track-wiki-events) are not included in the analysis.
+- You must have an initialized Git repository.
+- There must be at least one commit in the default branch (`main` by default), excluding commits in a project's [wiki](../project/wiki/index.md#track-wiki-events), which are not included in the analysis.
 
-### Charts
+To view repository analytics for a project:
 
-The data in the charts are updated soon after each commit in the default branch.
-
-Available charts:
-
-- Programming languages used in the repository
-- Code coverage history (last 3 months) ([Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/33743) in GitLab 13.1)
-- Commit statistics (last month)
-- Commits per day of month
-- Commits per weekday
-- Commits per day hour (UTC)
+1. On the left sidebar, select **Search or go to** and find your project.
+1. Select **Analyze > Repository analytics**.
+1. To view details about a category, hover over a bar in the chart.
+1. To view statistics of code coverage and commits in a specific branch, from the dropdown list next to **Commit statistics**, select a branch.

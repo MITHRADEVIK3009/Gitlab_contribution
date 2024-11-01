@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Elastic::MigrationOptions do
+RSpec.describe Elastic::MigrationOptions, feature_category: :global_search do
   let(:migration_class) do
     Class.new do
       include Elastic::MigrationOptions
@@ -46,6 +46,70 @@ RSpec.describe Elastic::MigrationOptions do
       migration_class.throttle_delay 30.seconds
 
       expect(subject).to eq(30.seconds)
+    end
+  end
+
+  describe '#batch_size' do
+    subject { migration_class.new.batch_size }
+
+    it 'has a default' do
+      expect(subject).to eq(described_class::DEFAULT_BATCH_SIZE)
+    end
+
+    it 'respects when batch_size is set for the class' do
+      migration_class.batch_size 10000
+
+      expect(subject).to eq(10000)
+    end
+  end
+
+  describe '#retry_on_failure?' do
+    subject { migration_class.new.retry_on_failure? }
+
+    it 'returns false when max_attempts is not set' do
+      expect(subject).to be_falsey
+    end
+
+    it 'returns true when max_attempts is set' do
+      migration_class.retry_on_failure
+
+      expect(subject).to be_truthy
+    end
+  end
+
+  describe '#max_attempts' do
+    subject { migration_class.new.max_attempts }
+
+    it 'returns default when retry_on_failure is set' do
+      migration_class.retry_on_failure
+
+      expect(subject).to eq(described_class::DEFAULT_MAX_ATTEMPTS)
+    end
+
+    it 'returns max_attempts when it is set' do
+      migration_class.retry_on_failure max_attempts: 1_000
+
+      expect(subject).to eq(1_000)
+    end
+  end
+
+  describe '#skip_migration?' do
+    subject { migration_class.new }
+
+    it 'defaults to false' do
+      expect(subject.skippable?).to be_falsey
+      expect(subject.skip_migration?).to be_falsey
+    end
+
+    context 'when skip_if is defined' do
+      [true, false].each do |skip_if_value|
+        it "is #{skip_if_value} if skip_if evaluates to #{skip_if_value}" do
+          migration_class.skip_if -> { skip_if_value }
+
+          expect(subject.skippable?).to be_truthy
+          expect(subject.skip_migration?).to eq(skip_if_value)
+        end
+      end
     end
   end
 end

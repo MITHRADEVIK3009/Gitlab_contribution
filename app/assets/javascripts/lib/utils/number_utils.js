@@ -1,5 +1,5 @@
-import { sprintf, __ } from '~/locale';
-import { BYTES_IN_KIB } from './constants';
+import { formatNumber, sprintf, __ } from '~/locale';
+import { BYTES_IN_KIB, THOUSAND, MILLION } from './constants';
 
 /**
  * Function that allows a number with an X amount of decimals
@@ -64,26 +64,82 @@ export function bytesToGiB(number) {
 }
 
 /**
- * Port of rails number_to_human_size
  * Formats the bytes in number into a more understandable
- * representation (e.g., giving it 1500 yields 1.5 KB).
+ * representation. Returns an array with the first value being the human size
+ * and the second value being the label (e.g., [1.5, 'KiB']).
  *
- * @param {Number} size
- * @returns {String}
+ * @param {number} size
+ * @param {number} [digits=2] - The number of digits to appear after the decimal point
+ * @param {string} locale
+ * @returns {string[]}
  */
-export function numberToHumanSize(size) {
+export function numberToHumanSizeSplit({ size, digits = 2, locale } = {}) {
   const abs = Math.abs(size);
+  const digitsOptions = { minimumFractionDigits: digits, maximumFractionDigits: digits };
+  const formatNumberWithLocaleAndDigits = (n) => formatNumber(n, digitsOptions, locale);
 
   if (abs < BYTES_IN_KIB) {
-    return sprintf(__('%{size} bytes'), { size });
-  } else if (abs < BYTES_IN_KIB ** 2) {
-    return sprintf(__('%{size} KiB'), { size: bytesToKiB(size).toFixed(2) });
-  } else if (abs < BYTES_IN_KIB ** 3) {
-    return sprintf(__('%{size} MiB'), { size: bytesToMiB(size).toFixed(2) });
+    return [size.toString(), __('B')];
   }
-  return sprintf(__('%{size} GiB'), { size: bytesToGiB(size).toFixed(2) });
+  if (abs < BYTES_IN_KIB ** 2) {
+    return [formatNumberWithLocaleAndDigits(bytesToKiB(size)), __('KiB')];
+  }
+  if (abs < BYTES_IN_KIB ** 3) {
+    return [formatNumberWithLocaleAndDigits(bytesToMiB(size)), __('MiB')];
+  }
+  return [formatNumberWithLocaleAndDigits(bytesToGiB(size)), __('GiB')];
 }
 
+/**
+ * Port of rails number_to_human_size
+ * Formats the bytes in number into a more understandable
+ * representation (e.g., giving it 1536 yields 1.5 KiB).
+ *
+ * @param {number} size
+ * @param {number} [digits=2] - The number of digits to appear after the decimal point
+ * @param {string} locale
+ * @returns {string}
+ */
+export function numberToHumanSize(size, digits = 2, locale) {
+  const [humanSize, label] = numberToHumanSizeSplit({ size, digits, locale });
+
+  switch (label) {
+    case __('B'):
+      return sprintf(__('%{size} B'), { size: humanSize });
+    case __('KiB'):
+      return sprintf(__('%{size} KiB'), { size: humanSize });
+    case __('MiB'):
+      return sprintf(__('%{size} MiB'), { size: humanSize });
+    case __('GiB'):
+      return sprintf(__('%{size} GiB'), { size: humanSize });
+    default:
+      return '';
+  }
+}
+
+/**
+ * Converts a number to kilos or megas.
+ *
+ * For example:
+ * - 123 becomes 123
+ * - 123456 becomes 123.4k
+ * - 123456789 becomes 123.4m
+ *
+ * @param number Number to format
+ * @param digits The number of digits to appear after the decimal point
+ * @param uppercase Whether to use uppercase suffix (K, M)
+ * @return {string} Formatted number
+ */
+export function numberToMetricPrefix(number, uppercase = false) {
+  if (number < THOUSAND) {
+    return number.toString();
+  }
+  const digits = 1;
+  if (number < MILLION) {
+    return `${Number((number / THOUSAND).toFixed(digits))}${uppercase ? 'K' : 'k'}`;
+  }
+  return `${Number((number / MILLION).toFixed(digits))}${uppercase ? 'M' : 'm'}`;
+}
 /**
  * A simple method that returns the value of a + b
  * It seems unessesary, but when combined with a reducer it

@@ -217,6 +217,10 @@ module Gitlab
       fallback
     end
 
+    def memoize_method_cache_value(method, value)
+      strong_memoize(memoizable_name(method)) { value }
+    end
+
     # Expires the caches of a specific set of methods
     def expire_method_caches(methods)
       methods.each do |name|
@@ -238,7 +242,7 @@ module Gitlab
     private
 
     def memoizable_name(name)
-      "#{name.to_s.tr('?!', '')}"
+      name.to_s.tr('?!', '').to_s
     end
 
     def expire_request_store_method_caches(methods)

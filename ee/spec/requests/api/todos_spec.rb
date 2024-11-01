@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe API::Todos do
+RSpec.describe API::Todos, feature_category: :team_planning do
   let_it_be(:group) { create(:group) }
   let_it_be(:project) { create(:project, group: group) }
 
@@ -31,6 +31,8 @@ RSpec.describe API::Todos do
       let!(:epic_todo) { create_todo_for_new_epic }
 
       before do
+        stub_licensed_features(epics: true)
+
         get api('/todos', personal_access_token: pat)
       end
 
@@ -38,7 +40,7 @@ RSpec.describe API::Todos do
         expect(response).to have_gitlab_http_status(:ok)
       end
 
-      it 'avoids N+1 queries', :request_store do
+      it 'avoids N+1 queries', :request_store, quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/448371' do
         create_todo_for_new_epic
 
         control = ActiveRecord::QueryRecorder.new { get api('/todos', personal_access_token: pat) }

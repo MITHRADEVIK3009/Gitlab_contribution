@@ -3,26 +3,30 @@
 module Mutations
   module SecurityPolicy
     class CreateSecurityPolicyProject < BaseMutation
-      include FindsProject
-
       graphql_name 'SecurityPolicyProjectCreate'
+      description 'Creates and assigns a security policy project for the given project or group (`full_path`)'
+
+      include FindsProjectOrGroupForSecurityPolicies
 
       authorize :update_security_orchestration_policy_project
 
-      argument :project_path, GraphQL::ID_TYPE,
-               required: true,
-               description: 'Full path of the project.'
+      argument :full_path, GraphQL::Types::String,
+        required: false,
+        description: 'Full path of the project or group.'
+
+      argument :project_path, GraphQL::Types::ID,
+        required: false,
+        deprecated: { reason: 'Use `fullPath`', milestone: '14.10' },
+        description: 'Full path of the project.'
 
       field :project, Types::ProjectType,
-            null: true,
-            description: 'Security Policy Project that was created.'
+        null: true,
+        description: 'Security Policy Project that was created.'
 
       def resolve(args)
-        project = authorized_find!(args[:project_path])
-        raise Gitlab::Graphql::Errors::ResourceNotAvailable, 'Feature disabled' unless allowed?(project)
+        project_or_group = authorized_find!(**args)
 
-        result = create_project(project)
-
+        result = create_project(project_or_group)
         return { project: nil, errors: [result[:message]] } if result[:status] == :error
 
         {
@@ -33,13 +37,9 @@ module Mutations
 
       private
 
-      def allowed?(project)
-        Feature.enabled?(:security_orchestration_policies_configuration, project)
-      end
-
-      def create_project(project)
+      def create_project(project_or_group)
         ::Security::SecurityOrchestrationPolicies::ProjectCreateService
-          .new(project: project, current_user: current_user)
+          .new(container: project_or_group, current_user: current_user)
           .execute
       end
     end

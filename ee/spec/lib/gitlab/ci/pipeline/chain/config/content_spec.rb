@@ -2,7 +2,9 @@
 
 require 'spec_helper'
 
-RSpec.describe ::Gitlab::Ci::Pipeline::Chain::Config::Content do
+RSpec.describe ::Gitlab::Ci::Pipeline::Chain::Config::Content, feature_category: :continuous_integration do
+  include FakeBlobHelpers
+
   let(:ci_config_path) { nil }
   let(:pipeline) { build(:ci_pipeline, project: project) }
   let(:content) { nil }
@@ -17,15 +19,26 @@ RSpec.describe ::Gitlab::Ci::Pipeline::Chain::Config::Content do
     EOY
   end
 
-  subject { described_class.new(pipeline, command) }
+  subject(:step) { described_class.new(pipeline, command) }
 
   shared_examples 'does not include compliance pipeline configuration content' do
     it do
-      subject.perform!
+      step.perform!
 
       expect(pipeline.config_source).not_to eq 'compliance_source'
       expect(pipeline.pipeline_config.content).not_to eq(content_result)
       expect(command.config_content).not_to eq(content_result)
+    end
+  end
+
+  shared_examples 'does include compliance pipeline configuration content' do
+    it do
+      step.perform!
+
+      expect(pipeline.config_source).to eq 'compliance_source'
+      expect(pipeline.pipeline_config.content).to eq(content_result)
+      expect(command.config_content).to eq(content_result)
+      expect(command.pipeline_config.internal_include_prepended?).to eq(true)
     end
   end
 
@@ -36,27 +49,34 @@ RSpec.describe ::Gitlab::Ci::Pipeline::Chain::Config::Content do
 
     context 'when feature is available' do
       before do
-        stub_feature_flags(ff_evaluate_group_level_compliance_pipeline: true)
         stub_licensed_features(evaluate_group_level_compliance_pipeline: true)
       end
 
       context 'when compliance pipeline configuration is defined' do
         let(:framework) do
-          create(:compliance_framework,
-                 namespace: compliance_group,
-                 pipeline_configuration_full_path: ".compliance-gitlab-ci.yml@compliance/hippa")
+          create(
+            :compliance_framework,
+            namespace: compliance_group,
+            pipeline_configuration_full_path: ".compliance-gitlab-ci.yml@compliance/hippa"
+          )
         end
 
         let!(:framework_project_setting) do
           create(:compliance_framework_project_setting, project: project, compliance_management_framework: framework)
         end
 
-        it 'includes compliance pipeline configuration content' do
-          subject.perform!
+        it_behaves_like 'does include compliance pipeline configuration content'
 
-          expect(pipeline.config_source).to eq 'compliance_source'
-          expect(pipeline.pipeline_config.content).to eq(content_result)
-          expect(command.config_content).to eq(content_result)
+        context 'when pipeline is downstream of a bridge' do
+          let(:command) { Gitlab::Ci::Pipeline::Chain::Command.new(project: project, content: content, source: source, bridge: create(:ci_bridge)) }
+
+          it_behaves_like 'does include compliance pipeline configuration content'
+
+          context 'when pipeline source is parent pipeline' do
+            let(:source) { :parent_pipeline }
+
+            it_behaves_like 'does not include compliance pipeline configuration content'
+          end
         end
       end
 
@@ -82,23 +102,12 @@ RSpec.describe ::Gitlab::Ci::Pipeline::Chain::Config::Content do
       end
     end
 
-    context 'when feature is not available' do
-      using RSpec::Parameterized::TableSyntax
-
-      where(:licensed, :feature_flag) do
-        true  | false
-        false | true
-        false | false
+    context 'when feature is not licensed' do
+      before do
+        stub_licensed_features(evaluate_group_level_compliance_pipeline: false)
       end
 
-      with_them do
-        before do
-          stub_feature_flags(ff_evaluate_group_level_compliance_pipeline: licensed)
-          stub_licensed_features(evaluate_group_level_compliance_pipeline: feature_flag)
-        end
-
-        it_behaves_like 'does not include compliance pipeline configuration content'
-      end
+      it_behaves_like 'does not include compliance pipeline configuration content'
     end
   end
 
@@ -107,11 +116,75 @@ RSpec.describe ::Gitlab::Ci::Pipeline::Chain::Config::Content do
 
     context 'when feature is available' do
       before do
-        stub_feature_flags(ff_evaluate_group_level_compliance_pipeline: true)
         stub_licensed_features(evaluate_group_level_compliance_pipeline: true)
       end
 
       it_behaves_like 'does not include compliance pipeline configuration content'
+    end
+  end
+
+  context 'when there are execution policy pipelines' do
+    let_it_be(:project) { create(:project) }
+    let(:ci_config_path) { nil }
+    let(:execution_policy_pipelines) { build_list(:pipeline_execution_policy_pipeline, 2) }
+
+    let(:config_content_result) do
+      <<~EOY
+          ---
+          Pipeline execution policy trigger:
+            stage: ".pre"
+            script:
+            - echo "Forcing project pipeline to run policy jobs."
+      EOY
+    end
+
+    before do
+      command.execution_policy_pipelines = execution_policy_pipelines
+    end
+
+    it 'forces the pipeline creation' do
+      step.perform!
+
+      expect(pipeline.config_source).to eq 'pipeline_execution_policy_forced'
+      expect(pipeline.pipeline_config.content).to eq(config_content_result)
+      expect(command.config_content).to eq(config_content_result)
+      expect(command.pipeline_config.internal_include_prepended?).to eq(false)
+    end
+
+    context 'and a policy uses the override_project_ci strategy' do
+      let_it_be(:project) { create(:project) }
+
+      let(:blob) { fake_blob(path: '.gitlab-ci.yml', data: project_content) }
+      let(:execution_policy_pipelines) { build_list(:pipeline_execution_policy_pipeline, 2, :override_project_ci) }
+
+      let(:project_content) do
+        <<~EOY
+            ---
+            project job:
+              stage: "test"
+              script:
+              - echo "Run a test"
+        EOY
+      end
+
+      before do
+        allow(project.repository).to receive(:blob_at).with(pipeline.sha, '.gitlab-ci.yml').and_return(blob)
+      end
+
+      it 'does not include the project CI/CD configuration' do
+        step.perform!
+
+        expect(pipeline.pipeline_config.content).to eq(config_content_result)
+        expect(command.config_content).to eq(config_content_result)
+      end
+
+      it 'initializes Gitlab::Ci::ProjectConfig with the pipeline_policy_context option' do
+        expect(Gitlab::Ci::ProjectConfig).to receive(:new).with(
+          hash_including(pipeline_policy_context: anything)
+        ).and_call_original
+
+        step.perform!
+      end
     end
   end
 end

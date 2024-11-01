@@ -1,17 +1,24 @@
 ---
-data_category: Operational
+data_category: operational
 key_path: gitaly.version
 description: Version of Gitaly
-product_section: growth
-product_stage: growth
-product_group: group::product intelligence
-product_category: collection
+product_group: gitaly_cluster
 value_type: string
-status: data_available
+status: active
+milestone: "<13.9"
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/51974
 time_frame: none
 data_source: system
 distribution:
 - ce
+- ee
 tier:
 - free
-skip_validation: true
+- premium
+- ultimate
+tiers:
+- free
+- premium
+- ultimate
+performance_indicator_type:
+- customer_health_score

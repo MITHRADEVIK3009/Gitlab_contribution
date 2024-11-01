@@ -1,14 +1,17 @@
 # frozen_string_literal: true
 
 module Ci
-  class PipelineMessage < ApplicationRecord
-    extend Gitlab::Ci::Model
+  class PipelineMessage < Ci::ApplicationRecord
+    include Ci::Partitionable
 
     MAX_CONTENT_LENGTH = 10_000
 
     belongs_to :pipeline
 
+    validates :project_id, presence: true
     validates :content, presence: true
+
+    partitionable scope: :pipeline
 
     before_save :truncate_long_content
 

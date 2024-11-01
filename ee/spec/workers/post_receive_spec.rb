@@ -2,8 +2,9 @@
 
 require 'spec_helper'
 
-RSpec.describe PostReceive do
+RSpec.describe PostReceive, feature_category: :shared do
   include AfterNextHelpers
+  include ::EE::GeoHelpers
 
   let(:changes) { "123456 789012 refs/heads/tést\n654321 210987 refs/tags/tag" }
   let(:changes_with_master) { "#{changes}\n423423 797823 refs/heads/master" }
@@ -11,16 +12,17 @@ RSpec.describe PostReceive do
   let(:base64_changes) { Base64.encode64(wrongly_encoded_changes) }
   let(:base64_changes_with_master) { Base64.encode64(changes_with_master) }
   let(:gl_repository) { "project-#{project.id}" }
-  let(:key) { create(:key, user: project.owner) }
+  let(:key) { create(:key, user: project.first_owner) }
   let(:key_id) { key.shell_id }
-  let(:project) { create(:project, :repository) }
+  let_it_be(:project) { create(:project, :repository) }
+  let_it_be(:primary) { create(:geo_node, :primary) }
+  let_it_be(:secondary) { create(:geo_node) }
 
   describe "#process_project_changes" do
     context 'after project changes hooks' do
       let(:fake_hook_data) { Hash.new(event_name: 'repository_update') }
 
       before do
-        allow(RepositoryPushAuditEventWorker).to receive(:perform_async)
         allow_next(Gitlab::DataBuilder::Repository)
           .to receive(:update).and_return(fake_hook_data)
 
@@ -31,62 +33,30 @@ RSpec.describe PostReceive do
         expect_next(Git::BranchPushService).to receive(:execute).and_return(true)
       end
 
-      context 'when DB is readonly' do
+      context 'when on a Geo primary site' do
         before do
-          allow(Gitlab::Database).to receive(:read_only?) { true }
+          stub_current_geo_node(primary)
         end
 
-        it 'does not call RepositoryPushAuditEventWorker' do
-          expect(::RepositoryPushAuditEventWorker).not_to receive(:perform_async)
+        it 'calls replicator to update Geo' do
+          expect_next_instance_of(Geo::ProjectRepositoryReplicator) do |instance|
+            expect(instance).to receive(:geo_handle_after_update)
+          end
 
           described_class.new.perform(gl_repository, key_id, base64_changes)
         end
       end
 
-      context 'when DB is not readonly' do
+      context 'when not on a Geo primary site' do
         before do
-          allow(Gitlab::Database).to receive(:read_only?) { false }
+          stub_current_geo_node(secondary)
         end
 
-        it 'calls RepositoryPushAuditEventWorker' do
-          expected_changes = [
-            { after: '789012', before: '123456', ref: 'refs/heads/tést' },
-            { after: '210987', before: '654321', ref: 'refs/tags/tag' }
-          ]
-
-          expect(::RepositoryPushAuditEventWorker).to receive(:perform_async)
-            .with(expected_changes, project.id, project.owner.id)
+        it 'does not call replicator to update Geo' do
+          expect_next_instance_of(Geo::ProjectRepositoryReplicator).never
 
           described_class.new.perform(gl_repository, key_id, base64_changes)
         end
-
-        context 'when feature flag is off' do
-          before do
-            stub_feature_flags(repository_push_audit_event: false)
-          end
-
-          it 'does not call RepositoryPushAuditEventWorker' do
-            expect(::RepositoryPushAuditEventWorker).not_to receive(:perform_async)
-
-            described_class.new.perform(gl_repository, key_id, base64_changes)
-          end
-        end
-      end
-
-      it 'calls Geo::RepositoryUpdatedService when running on a Geo primary node' do
-        allow(Gitlab::Geo).to receive(:primary?) { true }
-
-        expect(::Geo::RepositoryUpdatedService).to get_executed
-
-        described_class.new.perform(gl_repository, key_id, base64_changes)
-      end
-
-      it 'does not call Geo::RepositoryUpdatedService when not running on a Geo primary node' do
-        allow(Gitlab::Geo).to receive(:primary?) { false }
-
-        expect_next_instance_of(::Geo::RepositoryUpdatedService).never
-
-        described_class.new.perform(gl_repository, key_id, base64_changes)
       end
     end
   end
@@ -103,26 +73,60 @@ RSpec.describe PostReceive do
 
     context 'assuming calls to process_changes are successful' do
       before do
-        # We instantiate the wiki here so that expect_next(ProjectWiki) captures the right thing.
-        project.wiki
-
         allow_next(Git::WikiPushService).to receive(:execute)
       end
 
-      it 'calls Geo::RepositoryUpdatedService when running on a Geo primary node' do
-        allow(Gitlab::Geo).to receive(:primary?) { true }
+      context 'when on a Geo primary site' do
+        before do
+          stub_current_geo_node(primary)
+        end
 
-        expect(::Geo::RepositoryUpdatedService).to get_executed
+        context 'when wiki_repository does not exist' do
+          it 'does not create a Geo::Event' do
+            expect { described_class.new.perform(gl_repository, key_id, base64_changes) }
+              .not_to change { ::Geo::Event.count }
+          end
+        end
 
-        described_class.new.perform(gl_repository, key_id, base64_changes)
+        context 'when wiki_repository exists' do
+          it 'creates a Geo::Event' do
+            create(:project_wiki_repository, project: project)
+
+            event_params = {
+              event_name: :updated,
+              replicable_name: :project_wiki_repository
+            }
+
+            expect { described_class.new.perform(gl_repository, key_id, base64_changes) }
+              .to change { ::Geo::Event.where(event_params).count }.by(1)
+          end
+        end
       end
 
-      it 'does not call Geo::RepositoryUpdatedService when not running on a Geo primary node' do
-        allow(Gitlab::Geo).to receive(:primary?) { false }
+      context 'when not on a Geo primary site' do
+        before do
+          stub_current_geo_node(secondary)
+        end
 
-        expect_next_instance_of(::Geo::RepositoryUpdatedService).never
+        context 'when wiki_repository does not exist' do
+          before do
+            project.wiki_repository.destroy!
+          end
 
-        described_class.new.perform(gl_repository, key_id, base64_changes)
+          it 'does not create a Geo::Event' do
+            expect { described_class.new.perform(gl_repository, key_id, base64_changes) }
+              .not_to change { ::Geo::Event.count }
+          end
+        end
+
+        context 'when wiki_repository exists' do
+          it 'does not create a Geo::Event' do
+            create(:project_wiki_repository, project: project)
+
+            expect { described_class.new.perform(gl_repository, key_id, base64_changes) }
+              .not_to change { ::Geo::Event.count }
+          end
+        end
       end
     end
 
@@ -139,15 +143,9 @@ RSpec.describe PostReceive do
         described_class.new.perform(gl_repository, key_id, base64_changes)
       end
 
-      context 'when on a Geo primary node' do
+      context 'when on a Geo primary site' do
         before do
-          allow(Gitlab::Geo).to receive(:primary?) { true }
-        end
-
-        it 'does not call Geo::RepositoryUpdatedService' do
-          expect_next_instance_of(::Geo::RepositoryUpdatedService).never
-
-          described_class.new.perform(gl_repository, key_id, base64_changes)
+          stub_current_geo_node(primary)
         end
 
         context 'when wiki is a project wiki' do
@@ -176,7 +174,7 @@ RSpec.describe PostReceive do
 
             expect(group.group_wiki_repository).to be_present
             expect_next_instance_of(Geo::GroupWikiRepositoryReplicator) do |instance|
-              expect(instance).to receive(:handle_after_update)
+              expect(instance).to receive(:geo_handle_after_update)
             end
 
             described_class.new.perform(gl_repository, key_id, base64_changes)
@@ -184,12 +182,50 @@ RSpec.describe PostReceive do
         end
       end
 
-      context 'when not on a Geo primary node' do
+      context 'when not on a Geo primary site' do
+        before do
+          stub_current_geo_node(secondary)
+        end
+
         it 'does not call replicator to update Geo' do
           wiki.create_wiki_repository
 
           expect(group.group_wiki_repository).to be_present
           expect_next_instance_of(Geo::GroupWikiRepositoryReplicator).never
+
+          described_class.new.perform(gl_repository, key_id, base64_changes)
+        end
+      end
+    end
+
+    context 'with a design repository' do
+      let(:gl_repository) { "design-#{project.design_management_repository.id}" }
+
+      before do
+        project.design_repository
+      end
+
+      context 'when on a Geo primary site' do
+        before do
+          stub_primary_node
+        end
+
+        it 'calls replicator to update Geo' do
+          expect_next_instance_of(Geo::DesignManagementRepositoryReplicator) do |instance|
+            expect(instance).to receive(:geo_handle_after_update)
+          end
+
+          described_class.new.perform(gl_repository, key_id, base64_changes)
+        end
+      end
+
+      context 'when not on a Geo primary site' do
+        before do
+          stub_current_geo_node(secondary)
+        end
+
+        it 'does not call replicator to update Geo' do
+          expect_next_instance_of(Geo::DesignManagementRepositoryReplicator).never
 
           described_class.new.perform(gl_repository, key_id, base64_changes)
         end

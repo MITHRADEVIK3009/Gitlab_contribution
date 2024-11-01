@@ -1,15 +1,17 @@
-import { GlAlert, GlDropdown, GlDropdownItem, GlEmptyState } from '@gitlab/ui';
-import { createLocalVue, shallowMount } from '@vue/test-utils';
+import { GlDisclosureDropdown, GlEmptyState, GlSprintf } from '@gitlab/ui';
+import Vue, { nextTick } from 'vue';
 import axios from 'axios';
 import MockAdapter from 'axios-mock-adapter';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
+import { INSIGHTS_CONFIGURATION_TEXT } from 'ee/insights/constants';
 import Insights from 'ee/insights/components/insights.vue';
 import { createStore } from 'ee/insights/stores';
 import { pageInfo } from 'ee_jest/insights/mock_data';
 import { TEST_HOST } from 'helpers/test_constants';
 
-const localVue = createLocalVue();
-localVue.use(Vuex);
+Vue.use(Vuex);
 const defaultMocks = {
   $route: {
     params: {},
@@ -20,14 +22,32 @@ const defaultMocks = {
   },
 };
 
+const defaultKey = 'issues';
+const selectedKey = 'mrs';
+const selectedKeyMocks = {
+  $route: {
+    params: {
+      tabId: selectedKey,
+    },
+  },
+};
+
+const invalidKeyMocks = {
+  $route: {
+    params: {
+      tabId: 'invalid',
+    },
+  },
+};
+
 const createComponent = (store, options = {}) => {
-  const { mocks = defaultMocks } = options;
-  return shallowMount(Insights, {
-    localVue,
+  const { mocks = defaultMocks, props = {} } = options;
+  return shallowMountExtended(Insights, {
     store,
     propsData: {
       endpoint: TEST_HOST,
       queryEndpoint: `${TEST_HOST}/query`,
+      ...props,
     },
     stubs: ['router-link', 'router-view'],
     mocks,
@@ -39,6 +59,10 @@ describe('Insights component', () => {
   let wrapper;
   let vuexStore;
 
+  const findGlDisclosureDropdown = () => wrapper.findComponent(GlDisclosureDropdown);
+  const findFilteredOutAlert = () => wrapper.findByTestId('insights-filtered-out-alert');
+  const findNoticeAlert = () => wrapper.findByTestId('insights-notice-alert');
+
   beforeEach(() => {
     mock = new MockAdapter(axios);
     vuexStore = createStore();
@@ -49,15 +73,20 @@ describe('Insights component', () => {
   afterEach(() => {
     mock.restore();
     vuexStore.dispatch.mockReset();
-    wrapper.destroy();
   });
 
   it('fetches config data when mounted', () => {
     expect(vuexStore.dispatch).toHaveBeenCalledWith('insights/fetchConfigData', TEST_HOST);
   });
 
+  it('renders insights configuration text', () => {
+    const text = wrapper.findComponent(GlSprintf).attributes('message');
+
+    expect(text).toBe(INSIGHTS_CONFIGURATION_TEXT);
+  });
+
   describe('when loading config', () => {
-    it('renders config loading state', async () => {
+    it('renders config loading state', () => {
       vuexStore.state.insights.configLoading = true;
 
       expect(wrapper.find('.insights-config-loading').exists()).toBe(true);
@@ -85,14 +114,14 @@ describe('Insights component', () => {
       });
 
       it('has the correct nav tabs', async () => {
-        await wrapper.vm.$nextTick();
-        expect(wrapper.find(GlDropdown).exists()).toBe(true);
-        expect(wrapper.find(GlDropdown).find(GlDropdownItem).text()).toBe(title);
+        await nextTick();
+        expect(findGlDisclosureDropdown().exists()).toBe(true);
+        expect(findGlDisclosureDropdown().props('items')[0].text).toBe(title);
       });
 
       it('should not disable the tab selector', async () => {
-        await wrapper.vm.$nextTick();
-        expect(wrapper.find(GlDropdown).attributes().disabled).toBeUndefined();
+        await nextTick();
+        expect(findGlDisclosureDropdown().attributes().disabled).toBeUndefined();
       });
     });
 
@@ -111,14 +140,14 @@ describe('Insights component', () => {
       });
 
       it('has the correct nav tabs', async () => {
-        await wrapper.vm.$nextTick();
-        expect(wrapper.find(GlDropdown).exists()).toBe(true);
-        expect(wrapper.find(GlDropdown).find(GlDropdownItem).text()).toBe(title);
+        await nextTick();
+        expect(findGlDisclosureDropdown().exists()).toBe(true);
+        expect(findGlDisclosureDropdown().props('items')[0].text).toBe(title);
       });
 
       it('disables the tab selector', async () => {
-        await wrapper.vm.$nextTick();
-        expect(wrapper.find(GlDropdown).attributes()).toMatchObject({ disabled: 'true' });
+        await nextTick();
+        expect(findGlDisclosureDropdown().props('disabled')).toBe(true);
       });
     });
 
@@ -141,8 +170,8 @@ describe('Insights component', () => {
       });
 
       it('enables the tab selector', async () => {
-        await wrapper.vm.$nextTick();
-        expect(wrapper.find(GlDropdown).attributes()).toMatchObject({ disabled: 'true' });
+        await nextTick();
+        expect(findGlDisclosureDropdown().attributes()).toMatchObject({ disabled: 'true' });
       });
     });
 
@@ -164,8 +193,8 @@ describe('Insights component', () => {
       });
 
       it('disables the tab selector', async () => {
-        await wrapper.vm.$nextTick();
-        expect(wrapper.find(GlDropdown).attributes()).toMatchObject({ disabled: 'true' });
+        await nextTick();
+        expect(findGlDisclosureDropdown().attributes()).toMatchObject({ disabled: 'true' });
       });
     });
 
@@ -188,8 +217,8 @@ describe('Insights component', () => {
       });
 
       it('enables the tab selector', async () => {
-        await wrapper.vm.$nextTick();
-        expect(wrapper.find(GlDropdown).attributes().disabled).toBeUndefined();
+        await nextTick();
+        expect(findGlDisclosureDropdown().attributes().disabled).toBeUndefined();
       });
     });
 
@@ -212,8 +241,46 @@ describe('Insights component', () => {
       });
 
       it('enables the tab selector', async () => {
-        await wrapper.vm.$nextTick();
-        expect(wrapper.find(GlDropdown).attributes().disabled).toBeUndefined();
+        await nextTick();
+        expect(findGlDisclosureDropdown().attributes().disabled).toBeUndefined();
+      });
+    });
+
+    describe('notice alert', () => {
+      const page = {
+        title,
+        charts: [chart1, chart2],
+      };
+
+      const mockNotice = 'Sample notice';
+
+      beforeEach(() => {
+        vuexStore.state.insights.configLoading = false;
+        vuexStore.state.insights.activePage = page;
+        vuexStore.state.insights.configData = {
+          bugsPerTeam: page,
+        };
+      });
+
+      describe('when there is a notice', () => {
+        beforeEach(() => {
+          wrapper = createComponent(vuexStore, { props: { notice: mockNotice } });
+        });
+
+        it('should display a notice alert with the correct text', () => {
+          expect(findNoticeAlert().exists()).toBe(true);
+          expect(findNoticeAlert().text()).toBe(mockNotice);
+        });
+      });
+
+      describe('when there is no notice', () => {
+        beforeEach(() => {
+          wrapper = createComponent(vuexStore, { props: { notice: '' } });
+        });
+
+        it('should not display a notice alert', () => {
+          expect(findNoticeAlert().exists()).toBe(false);
+        });
       });
     });
   });
@@ -224,16 +291,16 @@ describe('Insights component', () => {
       vuexStore.state.insights.configData = null;
     });
 
-    it('it displays a warning', async () => {
-      await wrapper.vm.$nextTick();
-      expect(wrapper.find(GlEmptyState).attributes()).toMatchObject({
+    it('displays a warning', async () => {
+      await nextTick();
+      expect(wrapper.findComponent(GlEmptyState).attributes()).toMatchObject({
         title: 'Invalid Insights config file detected',
       });
     });
 
     it('does not display dropdown', async () => {
-      await wrapper.vm.$nextTick();
-      expect(wrapper.find(GlDropdown).exists()).toBe(false);
+      await nextTick();
+      expect(findGlDisclosureDropdown().exists()).toBe(false);
     });
   });
 
@@ -243,26 +310,23 @@ describe('Insights component', () => {
       vuexStore.state.insights.configData = {};
     });
 
-    it('it displays a warning', async () => {
-      await wrapper.vm.$nextTick();
-      expect(wrapper.find(GlAlert).text()).toContain(
+    it('displays a warning', async () => {
+      await nextTick();
+      expect(findFilteredOutAlert().text()).toContain(
         'This project is filtered out in the insights.yml file',
       );
     });
 
     it('does not display dropdown', async () => {
-      await wrapper.vm.$nextTick();
-      expect(wrapper.find(GlDropdown).exists()).toBe(false);
+      await nextTick();
+      expect(findGlDisclosureDropdown().exists()).toBe(false);
     });
   });
 
   describe('hash fragment present', () => {
-    const defaultKey = 'issues';
-    const selectedKey = 'mrs';
-
     const configData = {};
-    configData[defaultKey] = {};
-    configData[selectedKey] = {};
+    configData[defaultKey] = { title: 'title1' };
+    configData[selectedKey] = { title: 'title2' };
 
     beforeEach(() => {
       vuexStore.state.insights.configLoading = false;
@@ -271,35 +335,53 @@ describe('Insights component', () => {
     });
 
     it('selects the first tab if invalid', async () => {
-      const mocks = {
-        $route: {
-          params: {
-            tabId: 'invalid',
-          },
-        },
-      };
-      wrapper = createComponent(vuexStore, { mocks: { ...defaultMocks, ...mocks } });
+      wrapper = createComponent(vuexStore, { mocks: { ...defaultMocks, ...invalidKeyMocks } });
 
       jest.runOnlyPendingTimers();
 
-      await wrapper.vm.$nextTick();
+      await nextTick();
       expect(vuexStore.dispatch).toHaveBeenCalledWith('insights/setActiveTab', defaultKey);
     });
 
     it('selects the specified tab if valid', async () => {
-      const mocks = {
-        $route: {
-          params: {
-            tabId: selectedKey,
-          },
-        },
-      };
-      wrapper = createComponent(vuexStore, { mocks: { ...defaultMocks, ...mocks } });
+      wrapper = createComponent(vuexStore, { mocks: { ...defaultMocks, ...selectedKeyMocks } });
 
       jest.runOnlyPendingTimers();
 
-      await wrapper.vm.$nextTick();
+      await nextTick();
       expect(vuexStore.dispatch).toHaveBeenCalledWith('insights/setActiveTab', selectedKey);
+    });
+  });
+
+  describe('dropdown title', () => {
+    const configData = {};
+    configData[defaultKey] = { title: 'Default key title' };
+    configData[selectedKey] = { title: 'Selected key title' };
+
+    beforeEach(() => {
+      vuexStore.state.insights.configLoading = false;
+      vuexStore.state.insights.configData = configData;
+      vuexStore.state.insights.activePage = pageInfo;
+    });
+
+    it('uses the default title when there is no active tab specified', async () => {
+      wrapper = createComponent(vuexStore, { mocks: { ...defaultMocks, ...selectedKeyMocks } });
+
+      jest.runOnlyPendingTimers();
+
+      await nextTick();
+      expect(findGlDisclosureDropdown().props('toggleText')).toBe('Select report');
+    });
+
+    it('sets the title when there is an active tab specified', async () => {
+      vuexStore.state.insights.activeTab = selectedKey;
+
+      wrapper = createComponent(vuexStore, { mocks: { ...defaultMocks, ...selectedKeyMocks } });
+
+      jest.runOnlyPendingTimers();
+
+      await nextTick();
+      expect(findGlDisclosureDropdown().props('toggleText')).toBe('Selected key title');
     });
   });
 });

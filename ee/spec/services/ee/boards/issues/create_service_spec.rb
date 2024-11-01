@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Boards::Issues::CreateService do
+RSpec.describe Boards::Issues::CreateService, feature_category: :portfolio_management do
   describe '#execute' do
     let(:project) { create(:project) }
     let(:board)   { create(:board, project: project) }
@@ -25,13 +25,17 @@ RSpec.describe Boards::Issues::CreateService do
         project.add_developer(board_assignee)
         board_milestone = create(:milestone, project: project)
         board_label = create(:label, project: project)
-        board.update!(assignee: board_assignee,
-                      milestone: board_milestone,
-                      label_ids: [board_label.id],
-                      weight: 4)
+        board.update!(
+          assignee: board_assignee,
+          milestone: board_milestone,
+          label_ids: [board_label.id],
+          weight: 4
+        )
 
-        issue = service.execute
+        result = service.execute
+        issue = result[:issue]
 
+        expect(result).to be_success
         expect(issue.assignees).to eq([board_assignee])
         expect(issue.weight).to eq(board.weight)
         expect(issue.milestone).to eq(board_milestone)
@@ -40,29 +44,35 @@ RSpec.describe Boards::Issues::CreateService do
 
       context 'when board is scoped by weight' do
         it 'creates issue weight 0 weight' do
-          board.update(weight: 0)
+          board.update!(weight: 0)
 
-          issue = service.execute
+          result = service.execute
+          issue = result[:issue]
 
+          expect(result).to be_success
           expect(issue.weight).to be_zero
           expect(issue).to be_valid
         end
 
         it 'creates issue with nil weight' do
-          board.update(weight: nil)
+          board.update!(weight: nil)
 
-          issue = service.execute
+          result = service.execute
+          issue = result[:issue]
 
+          expect(result).to be_success
           expect(issue.weight).to be_nil
           expect(issue).to be_valid
         end
 
         context 'when board weight is invalid' do
           it 'creates issue with nil weight' do
-            board.update(weight: -1)
+            board.update!(weight: -1)
 
-            issue = service.execute
+            result = service.execute
+            issue = result[:issue]
 
+            expect(result).to be_success
             expect(issue.weight).to be_nil
             expect(issue).to be_valid
           end
@@ -80,8 +90,10 @@ RSpec.describe Boards::Issues::CreateService do
       end
 
       it 'assigns the issue to the List assignee' do
-        issue = service.execute
+        result = service.execute
+        issue = result[:issue]
 
+        expect(result).to be_success
         expect(issue.assignees).to eq([user])
       end
     end
@@ -97,8 +109,10 @@ RSpec.describe Boards::Issues::CreateService do
       end
 
       it 'assigns the issue to the list milestone' do
-        issue = service.execute
+        result = service.execute
+        issue = result[:issue]
 
+        expect(result).to be_success
         expect(issue.milestone).to eq(milestone)
       end
     end

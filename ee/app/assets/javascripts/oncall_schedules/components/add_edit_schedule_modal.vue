@@ -45,11 +45,7 @@ export default {
   data() {
     return {
       loading: false,
-      form: {
-        name: this.schedule?.name,
-        description: this.schedule?.description,
-        timezone: this.timezones.find(({ identifier }) => this.schedule?.timezone === identifier),
-      },
+      form: this.getInitialFormState(),
       error: '',
       validationState: {
         name: true,
@@ -62,11 +58,12 @@ export default {
       return {
         primary: {
           text: this.primaryBtnText,
-          attributes: [
-            { variant: 'info' },
-            { loading: this.loading },
-            { disabled: !this.isFormValid },
-          ],
+          attributes: {
+            variant: 'confirm',
+            loading: this.loading,
+            disabled: !this.isFormValid,
+            'data-testid': 'add-schedule-button',
+          },
         },
         cancel: {
           text: i18n.cancel,
@@ -96,7 +93,16 @@ export default {
     },
   },
   methods: {
+    triggerFormValidation() {
+      this.validateForm('timezone');
+    },
     createSchedule() {
+      this.triggerFormValidation();
+
+      if (!this.isFormValid) {
+        return;
+      }
+
       this.loading = true;
       const { projectPath } = this;
 
@@ -127,24 +133,29 @@ export default {
             if (error) {
               throw error;
             }
+
+            this.loading = false;
             this.$refs.addUpdateScheduleModal.hide();
             this.$emit('scheduleCreated');
-            this.clearScheduleForm();
+            this.resetForm();
           },
         )
         .catch((error) => {
           this.error = error;
-        })
-        .finally(() => {
           this.loading = false;
         });
     },
     editSchedule() {
+      this.loading = true;
+
       const {
         projectPath,
-        form: { timezone },
+        form: {
+          timezone: { identifier },
+        },
       } = this;
-      this.loading = true;
+
+      const isTimezoneUpdated = identifier !== this.schedule.timezone;
 
       this.$apollo
         .mutate({
@@ -167,17 +178,18 @@ export default {
             if (error) {
               throw error;
             }
+
+            this.loading = false;
             this.$refs.addUpdateScheduleModal.hide();
+
+            if (isTimezoneUpdated) {
+              window.location.reload();
+            }
           },
         )
         .catch((error) => {
           this.error = error;
-        })
-        .finally(() => {
           this.loading = false;
-          if (timezone !== this.schedule.timezone) {
-            window.location.reload();
-          }
         });
     },
     hideErrorAlert() {
@@ -194,10 +206,19 @@ export default {
         this.validationState.timezone = !isEmpty(this.form.timezone);
       }
     },
-    clearScheduleForm() {
-      this.form.name = '';
-      this.form.description = '';
-      this.form.timezone = {};
+    getInitialFormState() {
+      return {
+        name: this.schedule?.name,
+        description: this.schedule?.description,
+        timezone: this.timezones.find(({ identifier }) => this.schedule?.timezone === identifier),
+      };
+    },
+    resetForm() {
+      this.validationState = {
+        name: true,
+        timezone: true,
+      };
+      this.form = this.getInitialFormState();
     },
   },
 };
@@ -212,8 +233,10 @@ export default {
     :action-primary="actionsProps.primary"
     :action-cancel="actionsProps.cancel"
     @primary.prevent="isEditMode ? editSchedule() : createSchedule()"
+    @canceled="resetForm"
+    @close="resetForm"
   >
-    <gl-alert v-if="error" variant="danger" class="gl-mt-n3 gl-mb-3" @dismiss="hideErrorAlert">
+    <gl-alert v-if="error" variant="danger" class="-gl-mt-3 gl-mb-3" @dismiss="hideErrorAlert">
       {{ errorMsg }}
     </gl-alert>
     <add-edit-schedule-form

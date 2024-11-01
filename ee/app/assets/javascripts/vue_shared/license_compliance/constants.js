@@ -1,28 +1,14 @@
 import { __, s__ } from '~/locale';
 
-import { STATUS_FAILED, STATUS_NEUTRAL, STATUS_SUCCESS } from '~/reports/constants';
+import { STATUS_FAILED, STATUS_NEUTRAL, STATUS_SUCCESS } from '~/ci/reports/constants';
 
-/*
- * Legacy endpoint still returns 'approved' & 'blacklisted'
- * even though we adopted 'allowed' & 'denied' in the UI
- */
-export const LICENSE_APPROVAL_STATUS = {
-  ALLOWED: 'approved',
-  DENIED: 'blacklisted',
-};
-
-/*
- * New project licenses endpoint returns 'allowed' & 'denied'
- */
-export const LICENSE_APPROVAL_CLASSIFICATION = {
+const STATUSES = {
   ALLOWED: 'allowed',
   DENIED: 'denied',
+  UNCLASSIFIED: 'unclassified',
 };
 
-export const LICENSE_APPROVAL_ACTION = {
-  ALLOW: 'allow',
-  DENY: 'deny',
-};
+export const LICENSE_APPROVAL_STATUS = STATUSES;
 
 export const REPORT_GROUPS = [
   {
@@ -41,3 +27,9 @@ export const REPORT_GROUPS = [
     status: STATUS_SUCCESS,
   },
 ];
+
+export const LICENSE_LINK_TELEMETRY_EVENT =
+  'users_clicking_license_testing_visiting_external_website';
+
+export const CLICK_EXTERNAL_LINK_LICENSE_COMPLIANCE = 'click_external_link_license_compliance';
+export const LICENSE_LIST = 'licenseList';

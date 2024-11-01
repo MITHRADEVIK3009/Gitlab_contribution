@@ -31,7 +31,7 @@ RSpec.describe Gitlab::ReferenceExtractor do
     project.add_reporter(@u_foo)
     project.add_reporter(@u_bar)
 
-    subject.analyze(%Q{
+    subject.analyze(%(
       Inline code: `@foo`
 
       Code block:
@@ -43,7 +43,7 @@ RSpec.describe Gitlab::ReferenceExtractor do
       Quote:
 
       > @offteam
-    })
+    ))
 
     expect(subject.users).to match_array([])
   end
@@ -193,7 +193,7 @@ RSpec.describe Gitlab::ReferenceExtractor do
   end
 
   context 'with an external issue tracker' do
-    let(:project) { create(:jira_project) }
+    let_it_be(:project) { create(:project, :with_jira_integration) }
     let(:issue)   { create(:issue, project: project) }
 
     context 'when GitLab issues are enabled' do
@@ -262,8 +262,11 @@ RSpec.describe Gitlab::ReferenceExtractor do
 
   describe '#all' do
     let(:issue) { create(:issue, project: project) }
+    let(:issue2) { create(:issue, project: project) }
+    let(:issue2_url) { Rails.application.routes.url_helpers.project_issue_url(project, issue2) }
     let(:label) { create(:label, project: project) }
-    let(:text) { "Ref. #{issue.to_reference} and #{label.to_reference}" }
+    let(:alert) { create(:alert_management_alert, project: project) }
+    let(:text) { "Ref. #{issue.to_reference} and #{label.to_reference} and #{alert.to_reference} and #{issue2_url}" }
 
     before do
       project.add_developer(project.creator)
@@ -271,7 +274,22 @@ RSpec.describe Gitlab::ReferenceExtractor do
     end
 
     it 'returns all referables' do
-      expect(subject.all).to match_array([issue, label])
+      expect(subject.all).to match_array([issue, label, alert, issue2])
+    end
+  end
+
+  describe '#alerts' do
+    let(:alert1) { create(:alert_management_alert, project: project) }
+    let(:alert2) { create(:alert_management_alert, project: project) }
+    let(:text) { "Alert ref: #{alert1.to_reference} URL: #{alert2.details_url} Infalid ref: ^alert#0" }
+
+    before do
+      project.add_developer(project.creator)
+      subject.analyze(text)
+    end
+
+    it 'returns alert referables' do
+      expect(subject.alerts).to match_array([alert1, alert2])
     end
   end
 
@@ -283,7 +301,7 @@ RSpec.describe Gitlab::ReferenceExtractor do
 
   describe 'referables prefixes' do
     def prefixes
-      described_class::REFERABLES.each_with_object({}) do |referable, result|
+      described_class.referrables.each_with_object({}) do |referable, result|
         class_name = referable.to_s.camelize
         klass = class_name.constantize if Object.const_defined?(class_name)
 
@@ -296,13 +314,14 @@ RSpec.describe Gitlab::ReferenceExtractor do
     end
 
     it 'returns all supported prefixes' do
-      expect(prefixes.keys.uniq).to match_array(%w(@ # ~ % ! $ & [vulnerability: *iteration:))
+      expect(prefixes.keys.uniq).to include(*%w(@ # ~ % ! $ & [vulnerability:))
     end
 
     it 'does not allow one prefix for multiple referables if not allowed specificly' do
       # make sure you are not overriding existing prefix before changing this hash
       multiple_allowed = {
-        '@' => 3
+        '@' => 3,
+        '#' => 2
       }
 
       prefixes.each do |prefix, referables|
@@ -332,14 +351,90 @@ RSpec.describe Gitlab::ReferenceExtractor do
       it 'returns visible references of given type' do
         expect(subject.references(:issue)).to eq([issue])
       end
+    end
 
-      it 'does not increase stateful_not_visible_counter' do
-        expect { subject.references(:issue) }.not_to change { subject.stateful_not_visible_counter }
+    it 'does not return any references' do
+      expect(subject.references(:issue)).to be_empty
+    end
+  end
+
+  describe '#all_visible?' do
+    let_it_be(:user) { create(:user) }
+    let_it_be(:project2) { create(:project) }
+    let_it_be(:issue) { create(:issue, project: project) }
+    let_it_be(:issue2) { create(:issue, project: project2) }
+
+    let(:text) { "Ref. #{issue.to_reference} and #{issue2.to_reference(project)}" }
+
+    subject { described_class.new(project, user) }
+
+    before do
+      subject.analyze(text)
+    end
+
+    it 'returns true if no references were parsed yet' do
+      expect(subject.all_visible?).to be_truthy
+    end
+
+    context 'when references was already called' do
+      let(:membership) { [] }
+
+      before do
+        membership.each { |p| p.add_developer(user) }
+
+        subject.references(:issue)
+      end
+
+      it 'returns false' do
+        expect(subject.all_visible?).to be_falsey
+      end
+
+      context 'when user can access only some references' do
+        let(:membership) { [project] }
+
+        it 'returns false' do
+          expect(subject.all_visible?).to be_falsey
+        end
+      end
+
+      context 'when user can access all references' do
+        let(:membership) { [project, project2] }
+
+        it 'returns true' do
+          expect(subject.all_visible?).to be_truthy
+        end
+      end
+    end
+  end
+
+  describe '#has_work_item_references?' do
+    let_it_be(:user) { create(:user) }
+    let_it_be(:project) { create(:project, :public) }
+    let(:work_item) { create(:work_item, project: project) }
+    let(:work_item_path) { "/#{work_item.project.namespace.path}/#{work_item.project.path}/-/work_items/#{work_item.iid}" }
+    let(:work_item_url) { "http://#{Gitlab.config.gitlab.host}#{work_item_path}" }
+    let(:text) { "Ref. #{work_item_url}" }
+
+    subject { described_class.new(project, user) }
+
+    context 'when work item references are present' do
+      before do
+        subject.analyze(text)
+      end
+
+      it 'returns true' do
+        expect(subject.has_work_item_references?).to be_truthy
       end
     end
 
-    it 'increases stateful_not_visible_counter' do
-      expect { subject.references(:issue) }.to change { subject.stateful_not_visible_counter }.by(1)
+    context 'when work item references are not present' do
+      before do
+        subject.analyze("No work item references here")
+      end
+
+      it 'returns false' do
+        expect(subject.has_work_item_references?).to be_falsey
+      end
     end
   end
 end

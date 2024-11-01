@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe SessionsController, :geo do
+RSpec.describe SessionsController, :geo, feature_category: :system_access do
   include DeviseHelpers
   include EE::GeoHelpers
 
@@ -27,7 +27,7 @@ RSpec.describe SessionsController, :geo do
           redirect_params = CGI.parse(redirect_uri.query)
 
           expect(response).to have_gitlab_http_status(:found)
-          expect(response).to redirect_to %r(\A#{Gitlab.config.gitlab.url}/oauth/geo/auth)
+          expect(response).to redirect_to %r{\A#{Gitlab.config.gitlab.url}/oauth/geo/auth}
           expect(redirect_params['state'].first).to end_with(':')
         end
       end
@@ -64,13 +64,33 @@ RSpec.describe SessionsController, :geo do
         it_behaves_like 'a valid oauth authentication redirect'
       end
     end
+
+    context 'when login fails' do
+      before do
+        @request.env["warden.options"] = { action: 'unauthenticated' }
+      end
+
+      it 'creates a failed authentication audit event' do
+        audit_context = {
+          name: "login_failed_with_standard_authentication",
+          message: "Failed to login with STANDARD authentication",
+          target: be_an_instance_of(Gitlab::Audit::UnauthenticatedAuthor),
+          scope: be_an_instance_of(Gitlab::Audit::InstanceScope),
+          author: be_an_instance_of(Gitlab::Audit::UnauthenticatedAuthor),
+          additional_details: {
+            failed_login: 'STANDARD'
+          }
+        }
+
+        expect(Audit::UnauthenticatedSecurityEventAuditor).to receive(:new).with('foo@bar.com').and_call_original
+        expect(Gitlab::Audit::Auditor).to receive(:audit).with(audit_context).and_call_original
+
+        get(:new, params: { user: { login: 'foo@bar.com' } })
+      end
+    end
   end
 
-  describe '#create' do
-    before do
-      allow(::Gitlab).to receive(:com?).and_return(true)
-    end
-
+  describe '#create', :saas do
     context 'with wrong credentials' do
       context 'when is a trial form' do
         it 'redirects to new trial sign in page' do
@@ -96,21 +116,9 @@ RSpec.describe SessionsController, :geo do
 
       context 'when OTP authentication fails' do
         it_behaves_like 'an auditable failed authentication' do
-          let(:user) { create(:user, :two_factor) }
+          let_it_be(:user) { create(:user, :two_factor) }
           let(:operation) { authenticate_2fa(otp_attempt: 'invalid', otp_user_id: user.id) }
           let(:method) { 'OTP' }
-        end
-      end
-
-      context 'when U2F authentication fails' do
-        before do
-          allow(U2fRegistration).to receive(:authenticate).and_return(false)
-        end
-
-        it_behaves_like 'an auditable failed authentication' do
-          let(:user) { create(:user, :two_factor_via_u2f) }
-          let(:operation) { authenticate_2fa(device_response: 'invalid', otp_user_id: user.id) }
-          let(:method) { 'U2F' }
         end
       end
 
@@ -122,21 +130,32 @@ RSpec.describe SessionsController, :geo do
         end
 
         it_behaves_like 'an auditable failed authentication' do
-          let(:user) { create(:user, :two_factor_via_webauthn) }
+          let_it_be(:user) { create(:user, :two_factor_via_webauthn) }
           let(:operation) { authenticate_2fa(device_response: 'invalid', otp_user_id: user.id) }
           let(:method) { 'WebAuthn' }
         end
       end
     end
 
-    context 'when user is not allowed to log in using password' do
-      let_it_be(:user) { create(:user, provisioned_by_group: build(:group)) }
+    context 'when password authentication disabled by enterprise group' do
+      let_it_be(:enterprise_group) { create(:group) }
+      let_it_be(:saml_provider) do
+        create(
+          :saml_provider,
+          group: enterprise_group,
+          enabled: true,
+          disable_password_authentication_for_enterprise_users: true
+        )
+      end
+
+      let_it_be(:user) { create(:enterprise_user, enterprise_group: enterprise_group) }
 
       it 'does not authenticate the user' do
         post(:create, params: { user: { login: user.username, password: user.password } })
 
+        expect(response).to have_gitlab_http_status(:ok)
         expect(@request.env['warden']).not_to be_authenticated
-        expect(flash[:alert]).to include('You are not allowed to log in using password')
+        expect(flash[:alert]).to include(I18n.t('devise.failure.invalid'))
       end
     end
   end

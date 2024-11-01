@@ -8,7 +8,8 @@ import createRouter from './router';
 
 export default () => {
   const el = document.querySelector('.js-design-management');
-  const { issueIid, projectPath, issuePath } = el.dataset;
+  const { issueIid, projectPath, issuePath, registerPath, signInPath, newCommentTemplatePaths } =
+    el.dataset;
   const router = createRouter(issuePath);
 
   apolloProvider.clients.defaultClient.cache.writeQuery({
@@ -24,11 +25,15 @@ export default () => {
 
   return new Vue({
     el,
+    name: 'DesignRoot',
     router,
     apolloProvider,
     provide: {
       projectPath,
       issueIid,
+      registerPath,
+      signInPath,
+      newCommentTemplatePaths: JSON.parse(newCommentTemplatePaths),
     },
     mounted() {
       performanceMarkAndMeasure({

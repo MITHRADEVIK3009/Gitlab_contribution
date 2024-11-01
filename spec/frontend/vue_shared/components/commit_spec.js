@@ -9,11 +9,11 @@ describe('Commit component', () => {
   let wrapper;
 
   const findIcon = (name) => {
-    const icons = wrapper.findAll(GlIcon).filter((c) => c.attributes('name') === name);
+    const icons = wrapper.findAllComponents(GlIcon).filter((c) => c.attributes('name') === name);
     return icons.length ? icons.at(0) : icons;
   };
 
-  const findUserAvatar = () => wrapper.find(UserAvatarLink);
+  const findUserAvatar = () => wrapper.findComponent(UserAvatarLink);
   const findRefName = () => wrapper.findByTestId('ref-name');
 
   const createComponent = (propsData) => {
@@ -23,10 +23,6 @@ describe('Commit component', () => {
       }),
     );
   };
-
-  afterEach(() => {
-    wrapper.destroy();
-  });
 
   it('should render a fork icon if it does not represent a tag', () => {
     createComponent({
@@ -47,7 +43,7 @@ describe('Commit component', () => {
       },
     });
 
-    expect(wrapper.find('.icon-container').find(GlIcon).exists()).toBe(true);
+    expect(wrapper.findByTestId('commit-ref-info').findComponent(GlIcon).exists()).toBe(true);
   });
 
   describe('Given all the props', () => {
@@ -77,17 +73,17 @@ describe('Commit component', () => {
     });
 
     it('should render a link to the ref url', () => {
-      expect(wrapper.find('.ref-name').attributes('href')).toBe(props.commitRef.ref_url);
+      expect(wrapper.findByTestId('ref-name').attributes('href')).toBe(props.commitRef.ref_url);
     });
 
     it('should render the ref name', () => {
-      expect(wrapper.find('.ref-name').text()).toContain(props.commitRef.name);
+      expect(wrapper.findByTestId('ref-name').text()).toContain(props.commitRef.name);
     });
 
     it('should render the commit short sha with a link to the commit url', () => {
-      expect(wrapper.find('.commit-sha').attributes('href')).toEqual(props.commitUrl);
+      expect(wrapper.findByTestId('commit-sha').attributes('href')).toEqual(props.commitUrl);
 
-      expect(wrapper.find('.commit-sha').text()).toContain(props.shortSha);
+      expect(wrapper.findByTestId('commit-sha').text()).toContain(props.shortSha);
     });
 
     it('should render icon for commit', () => {
@@ -111,9 +107,9 @@ describe('Commit component', () => {
     });
 
     it('should render the commit title', () => {
-      expect(wrapper.find('.commit-row-message').attributes('href')).toEqual(props.commitUrl);
+      expect(wrapper.findByTestId('commit-title').attributes('href')).toEqual(props.commitUrl);
 
-      expect(wrapper.find('.commit-row-message').text()).toContain(props.title);
+      expect(wrapper.findByTestId('commit-title').text()).toContain(props.title);
     });
   });
 
@@ -134,7 +130,7 @@ describe('Commit component', () => {
 
       createComponent(props);
 
-      expect(wrapper.find('.commit-title span').text()).toContain(
+      expect(wrapper.findByTestId('commit-no-title').text()).toContain(
         "Can't find HEAD commit for this branch",
       );
     });
@@ -156,13 +152,11 @@ describe('Commit component', () => {
       };
 
       createComponent(props);
-      const refEl = wrapper.find('.ref-name');
+      const refEl = wrapper.findByTestId('ref-name');
 
       expect(refEl.text()).toContain('main');
 
       expect(refEl.attributes('href')).toBe(props.commitRef.ref_url);
-
-      expect(refEl.attributes('title')).toBe(props.commitRef.name);
 
       expect(findIcon('branch').exists()).toBe(true);
     });
@@ -189,15 +183,13 @@ describe('Commit component', () => {
       };
 
       createComponent(props);
-      const refEl = wrapper.find('.ref-name');
+      const refEl = wrapper.findByTestId('ref-name');
 
       expect(refEl.text()).toContain('1234');
 
       expect(refEl.attributes('href')).toBe(props.mergeRequestRef.path);
 
-      expect(refEl.attributes('title')).toBe(props.mergeRequestRef.title);
-
-      expect(findIcon('git-merge').exists()).toBe(true);
+      expect(findIcon('merge-request').exists()).toBe(true);
     });
   });
 
@@ -224,7 +216,7 @@ describe('Commit component', () => {
 
       createComponent(props);
 
-      expect(wrapper.find('.ref-name').exists()).toBe(false);
+      expect(wrapper.findByTestId('ref-name').exists()).toBe(false);
     });
   });
 

@@ -5,13 +5,19 @@
 # params - Hash
 #   parent - The group in which to look-up iterations.
 #   include_ancestors - whether to look-up iterations in group ancestors.
-#   order - Orders by field default due date asc.
+#   include_descendants - whether to look-up iterations in group descendants.
 #   title - Filter by title.
+#   search - Filter by fuzzy searching the given query in the selected fields.
+#   in - Array of searchable fields used with search param.
 #   state - Filters by state.
+#   sort - Items are sorted by due_date and title with id as a tie breaker if unspecified.
 
 class IterationsFinder
   include FinderMethods
   include TimeFrameFilter
+  include UpdatedAtFilter
+
+  SEARCHABLE_FIELDS = %i[title cadence_title].freeze
 
   attr_reader :params, :current_user
 
@@ -20,24 +26,39 @@ class IterationsFinder
     @current_user = current_user
   end
 
-  def execute
+  def execute(skip_authorization: false)
+    @skip_authorization = skip_authorization
+
+    handle_wildcard_params
+
     items = Iteration.all
     items = by_id(items)
     items = by_iid(items)
     items = by_groups(items)
     items = by_title(items)
-    items = by_search_title(items)
+    items = by_search(items)
     items = by_state(items)
     items = by_timeframe(items)
     items = by_iteration_cadences(items)
+    items = by_updated_at(items)
 
     order(items)
   end
 
   private
 
+  attr_reader :skip_authorization
+
+  # wildcard params do not override other explicitly given params
+  def handle_wildcard_params
+    if params[:iteration_wildcard_id] && params[:iteration_wildcard_id].casecmp?(::Iteration::Predefined::Current.title)
+      params[:start_date] ||= Date.today
+      params[:end_date] ||= Date.today
+    end
+  end
+
   def by_groups(items)
-    return Iteration.none unless Ability.allowed?(current_user, :read_iteration, params[:parent])
+    return Iteration.none unless skip_authorization || Ability.allowed?(current_user, :read_iteration, params[:parent])
 
     items.of_groups(groups)
   end
@@ -58,18 +79,27 @@ class IterationsFinder
     items.with_title(params[:title])
   end
 
-  def by_search_title(items)
-    return items unless params[:search_title].present?
+  def by_search(items)
+    return items unless params[:search].present? && params[:in].present?
 
-    items.search_title(params[:search_title])
+    unknown_in_values = params[:in] - SEARCHABLE_FIELDS
+    raise ArgumentError, "Unknown in param value(s): #{unknown_in_values.join(', ')}" if unknown_in_values.present?
+
+    query = params[:search]
+    in_title = params[:in].include?(:title)
+    in_cadence_title = params[:in].include?(:cadence_title)
+
+    if in_title && in_cadence_title
+      items.search_title_or_cadence_title(query)
+    elsif in_title
+      items.search_title(query)
+    elsif in_cadence_title
+      items.search_cadence_title(query)
+    end
   end
 
   def by_state(items)
     return items unless params[:state].present?
-
-    # `started` was deprecated in 14.1 in favor of `current`. Support for `started`
-    # will be removed in 14.6 https://gitlab.com/gitlab-org/gitlab/-/issues/334018
-    params[:state] = 'current' if params[:state] == 'started'
 
     Iteration.filter_by_state(items, params[:state])
   end
@@ -82,13 +112,21 @@ class IterationsFinder
 
   # rubocop: disable CodeReuse/ActiveRecord
   def order(items)
-    order_statement = Gitlab::Database.nulls_last_order('due_date', 'ASC')
-    items.reorder(order_statement).order(:title)
+    case params[:sort]
+    when :cadence_and_due_date_asc
+      items.sort_by_cadence_id_and_due_date_asc
+    when :cadence_and_due_date_desc
+      items.sort_by_cadence_id_and_due_date_desc
+    else
+      items.reorder(:due_date).order(:title, { id: :asc })
+    end
   end
   # rubocop: enable CodeReuse/ActiveRecord
 
   def groups
     parent = params[:parent]
+    include_ancestors = params[:include_ancestors].present?
+    include_descendants = params[:include_descendants].present?
 
     group = case parent
             when Group
@@ -99,6 +137,14 @@ class IterationsFinder
               raise ArgumentError, 'Invalid parent class. Only Project and Group are supported.'
             end
 
-    params[:include_ancestors] ? group.self_and_ancestors : group
+    return group unless include_ancestors || include_descendants
+
+    if include_ancestors && include_descendants
+      group.self_and_hierarchy
+    elsif include_ancestors
+      group.self_and_ancestors
+    else
+      group.self_and_descendants
+    end
   end
 end

@@ -8,15 +8,15 @@ Vue.use(Translate);
 export default () => {
   const el = document.getElementById('js-geo-settings-form');
 
+  const {
+    dataset: { sitesPath },
+  } = el;
+
   return new Vue({
     el,
-    store: createStore(),
-    components: {
-      GeoSettingsApp,
-    },
-
+    store: createStore(sitesPath),
     render(createElement) {
-      return createElement('geo-settings-app');
+      return createElement(GeoSettingsApp);
     },
   });
 };

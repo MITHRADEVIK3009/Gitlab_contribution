@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe MergeRequestBlock do
+RSpec.describe MergeRequestBlock, feature_category: :code_review_workflow do
   describe 'associations' do
     it { is_expected.to belong_to(:blocking_merge_request).class_name('MergeRequest') }
     it { is_expected.to belong_to(:blocked_merge_request).class_name('MergeRequest') }
@@ -33,6 +33,16 @@ RSpec.describe MergeRequestBlock do
       expect(another_block).to be_valid
     end
 
+    it 'limits the number of blocking MRs to MAX_BLOCKED_BY_COUNT' do
+      expect(block).to receive(:blocked_by_count).and_return(MergeRequestBlock::MAX_BLOCKED_BY_COUNT)
+      expect(block).not_to be_valid
+    end
+
+    it 'limits the number of blocked MRs to MAX_BLOCKS_COUNT' do
+      expect(block).to receive(:blocks_count).and_return(MergeRequestBlock::MAX_BLOCKS_COUNT)
+      expect(block).not_to be_valid
+    end
+
     it 'allows an MR to be blocked by multiple MRs' do
       another_block = described_class.new(
         blocking_merge_request: another_mr,
@@ -56,16 +66,16 @@ RSpec.describe MergeRequestBlock do
       expect(new_block).not_to be_valid
     end
 
-    it 'forbids blocking MR from becoming blocked' do
+    it 'allows a blocking MR to become blocked' do
       new_block = build(:merge_request_block, blocked_merge_request: block.blocking_merge_request)
 
-      expect(new_block).not_to be_valid
+      expect(new_block).to be_valid
     end
 
-    it 'forbids blocked MR from becoming a blocker' do
+    it 'allows a blocked MR to become a blocker' do
       new_block = build(:merge_request_block, blocking_merge_request: block.blocked_merge_request)
 
-      expect(new_block).not_to be_valid
+      expect(new_block).to be_valid
     end
   end
 

@@ -37,16 +37,10 @@ RSpec.describe GroupClusterablePresenter do
     it { is_expected.to eq(group_clusters_path(group)) }
   end
 
-  describe '#new_path' do
-    subject { presenter.new_path }
+  describe '#connect_path' do
+    subject { presenter.connect_path }
 
-    it { is_expected.to eq(new_group_cluster_path(group)) }
-  end
-
-  describe '#authorize_aws_role_path' do
-    subject { presenter.authorize_aws_role_path }
-
-    it { is_expected.to eq(authorize_aws_role_group_clusters_path(group)) }
+    it { is_expected.to eq(connect_group_clusters_path(group)) }
   end
 
   describe '#create_user_clusters_path' do
@@ -55,32 +49,10 @@ RSpec.describe GroupClusterablePresenter do
     it { is_expected.to eq(create_user_group_clusters_path(group)) }
   end
 
-  describe '#create_gcp_clusters_path' do
-    subject { presenter.create_gcp_clusters_path }
-
-    it { is_expected.to eq(create_gcp_group_clusters_path(group)) }
-  end
-
   describe '#cluster_status_cluster_path' do
     subject { presenter.cluster_status_cluster_path(cluster) }
 
     it { is_expected.to eq(cluster_status_group_cluster_path(group, cluster)) }
-  end
-
-  describe '#install_applications_cluster_path' do
-    let(:application) { :helm }
-
-    subject { presenter.install_applications_cluster_path(cluster, application) }
-
-    it { is_expected.to eq(install_applications_group_cluster_path(group, cluster, application)) }
-  end
-
-  describe '#update_applications_cluster_path' do
-    let(:application) { :helm }
-
-    subject { presenter.update_applications_cluster_path(cluster, application) }
-
-    it { is_expected.to eq(update_applications_group_cluster_path(group, cluster, application)) }
   end
 
   describe '#clear_cluster_cache_path' do
@@ -95,9 +67,9 @@ RSpec.describe GroupClusterablePresenter do
     it { is_expected.to eq(group_cluster_path(group, cluster)) }
   end
 
-  describe '#metrics_dashboard_path' do
-    subject { presenter.metrics_dashboard_path(cluster) }
+  describe '#learn_more_link' do
+    subject { presenter.learn_more_link }
 
-    it { is_expected.to eq(metrics_dashboard_group_cluster_path(group, cluster)) }
+    it { is_expected.to include('user/group/clusters/index') }
   end
 end

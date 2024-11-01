@@ -3,6 +3,8 @@
 module SystemCheck
   module Geo
     class AuthorizedKeysCheck < ::SystemCheck::BaseCheck
+      include ::SystemCheck::MultiCheckHelpers
+
       set_name 'OpenSSH configured to use AuthorizedKeysCommand'
 
       AUTHORIZED_KEYS_DOCS = 'doc/administration/operations/fast_ssh_key_lookup.md'
@@ -14,7 +16,7 @@ module SystemCheck
         \k<quote>              # boundary for command, backtracks the same detected quote, or none
         \s*                    # optional any amount of space character
         (?:\#.*)?$             # optional start-comment symbol followed by optionally any character until end of line
-      }x.freeze
+      }x
       OPENSSH_AUTHORIZED_KEYS_USER_REGEXP = %r{
         ^AuthorizedKeysCommandUser # line starts with
         \s+                        # one space or more
@@ -23,7 +25,7 @@ module SystemCheck
         \k<quote>                  # boundary for command, backtracks the same detected quote, or none
         \s*                        # optional any amount of space character
         (?:\#.*)?$                 # optional start-comment symbol followed by optionally any character until end of line
-      }x.freeze
+      }x
       OPENSSH_EXPECTED_COMMAND = '/opt/gitlab/embedded/service/gitlab-shell/bin/gitlab-shell-authorized-keys-check git %u %k'
 
       def multi_check
@@ -119,7 +121,7 @@ module SystemCheck
           return
         end
 
-        $stdout.puts 'yes'.color(:green)
+        $stdout.puts Rainbow('yes').green
         true
       end
 
@@ -132,37 +134,14 @@ module SystemCheck
       end
 
       def openssh_config_path
-        @openssh_config_path ||= begin
-          if in_docker?
-            '/assets/sshd_config' # path in our official docker containers
-          else
-            '/etc/ssh/sshd_config'
-          end
-        end
+        @openssh_config_path ||= if in_docker?
+                                   '/assets/sshd_config' # path in our official docker containers
+                                 else
+                                   '/etc/ssh/sshd_config'
+                                 end
       end
 
       private
-
-      def print_skipped(reason)
-        $stdout.puts 'skipped'.color(:magenta)
-
-        $stdout.puts '  Reason:'.color(:blue)
-        $stdout.puts "  #{reason}"
-      end
-
-      def print_warning(reason)
-        $stdout.puts 'warning'.color(:magenta)
-
-        $stdout.puts '  Reason:'.color(:blue)
-        $stdout.puts "  #{reason}"
-      end
-
-      def print_failure(reason)
-        $stdout.puts 'no'.color(:red)
-
-        $stdout.puts '  Reason:'.color(:blue)
-        $stdout.puts "  #{reason}"
-      end
 
       def openssh_config_exists?
         File.file?(openssh_config_path)
@@ -193,11 +172,11 @@ module SystemCheck
 
         File.open(openssh_config_path) do |f|
           f.each_line do |line|
-            if (match = line.strip.match(regexp))
-              raw_content = match[:content]
-              # remove linebreak, and lead and trailing spaces
-              return raw_content.chomp.strip # rubocop:disable Cop/AvoidReturnFromBlocks
-            end
+            next unless (match = line.strip.match(regexp))
+
+            raw_content = match[:content]
+            # remove linebreak, and lead and trailing spaces
+            return raw_content.chomp.strip # rubocop:disable Cop/AvoidReturnFromBlocks
           end
         end
 

@@ -2,207 +2,97 @@
 
 require 'spec_helper'
 
-RSpec.describe NamespacesHelper do
+RSpec.describe NamespacesHelper, feature_category: :groups_and_projects do
   let!(:admin) { create(:admin) }
   let!(:admin_project_creation_level) { nil }
   let!(:admin_group) do
-    create(:group,
-           :private,
-           project_creation_level: admin_project_creation_level)
+    create(:group, :private, project_creation_level: admin_project_creation_level)
   end
 
   let!(:user) { create(:user) }
   let!(:user_project_creation_level) { nil }
   let!(:user_group) do
-    create(:group,
-           :private,
-           project_creation_level: user_project_creation_level)
+    create(:group, :private, project_creation_level: user_project_creation_level)
   end
 
   let!(:subgroup1) do
-    create(:group,
-           :private,
-           parent: admin_group,
-           project_creation_level: nil)
+    create(:group, :private, parent: admin_group, project_creation_level: nil)
   end
 
   let!(:subgroup2) do
-    create(:group,
-           :private,
-           parent: admin_group,
-           project_creation_level: ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS)
+    create(
+      :group,
+      :private,
+      parent: admin_group,
+      project_creation_level: ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS
+    )
   end
 
   let!(:subgroup3) do
-    create(:group,
-           :private,
-           parent: admin_group,
-           project_creation_level: ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS)
+    create(
+      :group,
+      :private,
+      parent: admin_group,
+      project_creation_level: ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS
+    )
   end
+
+  let!(:project1) { build(:project, namespace: subgroup1) }
+  let!(:project2) do
+    user.create_namespace!(path: user.username, name: user.name) unless user.namespace
+    build(:project, namespace: user.namespace)
+  end
+
+  let_it_be(:attribute) { :math_rendering_limits_enabled }
 
   before do
     admin_group.add_owner(admin)
     user_group.add_owner(user)
   end
 
-  describe '#namespaces_options' do
-    context 'when admin mode is enabled', :enable_admin_mode do
-      it 'returns groups without being a member for admin' do
-        allow(helper).to receive(:current_user).and_return(admin)
-
-        options = helper.namespaces_options(user_group.id, display_path: true, extra_group: user_group.id)
-
-        expect(options).to include(admin_group.name)
-        expect(options).to include(user_group.name)
+  describe '#check_group_lock' do
+    context 'when the method exists on namespace_settings' do
+      it 'calls the method on namespace_settings' do
+        expect(subgroup1.namespace_settings).to receive(attribute).and_return(true)
+        expect(helper.check_group_lock(subgroup1, attribute)).to be true
       end
     end
 
-    context 'when admin mode is disabled' do
-      it 'returns only allowed namespaces for admin' do
-        allow(helper).to receive(:current_user).and_return(admin)
-
-        options = helper.namespaces_options(user_group.id, display_path: true, extra_group: user_group.id)
-
-        expect(options).to include(admin_group.name)
-        expect(options).not_to include(user_group.name)
-      end
-    end
-
-    it 'returns only allowed namespaces for user' do
-      allow(helper).to receive(:current_user).and_return(user)
-
-      options = helper.namespaces_options
-
-      expect(options).not_to include(admin_group.name)
-      expect(options).to include(user_group.name)
-      expect(options).to include(user.name)
-    end
-
-    it 'avoids duplicate groups when extra_group is used' do
-      allow(helper).to receive(:current_user).and_return(admin)
-
-      options = helper.namespaces_options(user_group.id, display_path: true, extra_group: build(:group, name: admin_group.name))
-
-      expect(options.scan("data-name=\"#{admin_group.name}\"").count).to eq(1)
-      expect(options).to include(admin_group.name)
-    end
-
-    context 'when admin mode is disabled' do
-      it 'selects existing group' do
-        allow(helper).to receive(:current_user).and_return(admin)
-        user_group.add_owner(admin)
-
-        options = helper.namespaces_options(:extra_group, display_path: true, extra_group: user_group)
-
-        expect(options).to include("selected=\"selected\" value=\"#{user_group.id}\"")
-        expect(options).to include(admin_group.name)
-      end
-    end
-
-    it 'selects the new group by default' do
-      # Ensure we don't select a group with the same name
-      create(:group, name: 'new-group', path: 'another-path')
-
-      allow(helper).to receive(:current_user).and_return(user)
-
-      options = helper.namespaces_options(:extra_group, display_path: true, extra_group: build(:group, name: 'new-group', path: 'new-group'))
-
-      expect(options).to include(user_group.name)
-      expect(options).not_to include(admin_group.name)
-      expect(options).to include("selected=\"selected\" value=\"-1\"")
-    end
-
-    it 'falls back to current user selection' do
-      allow(helper).to receive(:current_user).and_return(user)
-
-      options = helper.namespaces_options(:extra_group, display_path: true, extra_group: build(:group, name: admin_group.name))
-
-      expect(options).to include(user_group.name)
-      expect(options).not_to include(admin_group.name)
-      expect(options).to include("selected=\"selected\" value=\"#{user.namespace.id}\"")
-    end
-
-    it 'returns only groups if groups_only option is true' do
-      allow(helper).to receive(:current_user).and_return(user)
-
-      options = helper.namespaces_options(nil, groups_only: true)
-
-      expect(options).not_to include(user.name)
-      expect(options).to include(user_group.name)
-    end
-
-    context 'when nested groups are available' do
-      it 'includes groups nested in groups the user can administer' do
-        allow(helper).to receive(:current_user).and_return(user)
-        child_group = create(:group, :private, parent: user_group)
-
-        options = helper.namespaces_options
-
-        expect(options).to include(child_group.name)
-      end
-
-      it 'orders the groups correctly' do
-        allow(helper).to receive(:current_user).and_return(user)
-        child_group = create(:group, :private, parent: user_group)
-        other_child = create(:group, :private, parent: user_group)
-        sub_child = create(:group, :private, parent: child_group)
-
-        expect(helper).to receive(:options_for_group)
-                            .with([user_group, child_group, sub_child, other_child], anything)
-                            .and_call_original
-        allow(helper).to receive(:options_for_group).and_call_original
-
-        helper.namespaces_options
-      end
-    end
-
-    describe 'include_groups_with_developer_maintainer_access parameter' do
-      context 'when DEVELOPER_MAINTAINER_PROJECT_ACCESS is set for a project' do
-        let!(:admin_project_creation_level) { ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS }
-
-        it 'returns groups where user is a developer' do
-          allow(helper).to receive(:current_user).and_return(user)
-          stub_application_setting(default_project_creation: ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS)
-          admin_group.add_user(user, GroupMember::DEVELOPER)
-
-          options = helper.namespaces_options_with_developer_maintainer_access
-
-          expect(options).to include(admin_group.name)
-          expect(options).not_to include(subgroup1.name)
-          expect(options).to include(subgroup2.name)
-          expect(options).not_to include(subgroup3.name)
-          expect(options).to include(user_group.name)
-          expect(options).to include(user.name)
-        end
-      end
-
-      context 'when DEVELOPER_MAINTAINER_PROJECT_ACCESS is set globally' do
-        it 'return groups where default is not overridden' do
-          allow(helper).to receive(:current_user).and_return(user)
-          stub_application_setting(default_project_creation: ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS)
-          admin_group.add_user(user, GroupMember::DEVELOPER)
-
-          options = helper.namespaces_options_with_developer_maintainer_access
-
-          expect(options).to include(admin_group.name)
-          expect(options).to include(subgroup1.name)
-          expect(options).to include(subgroup2.name)
-          expect(options).not_to include(subgroup3.name)
-          expect(options).to include(user_group.name)
-          expect(options).to include(user.name)
-        end
+    context 'when the method does not exist on namespace_settings' do
+      it 'returns false' do
+        expect(helper.check_group_lock(subgroup1, :non_existent_method)).to be false
       end
     end
   end
 
-  describe '#cascading_namespace_settings_popover_data' do
-    attribute = :delayed_project_removal
+  describe '#check_project_lock' do
+    let(:project) { build(:project, group: subgroup1) }
 
+    it 'returns true when the method exists and returns true' do
+      allow(project.project_setting).to receive(attribute).and_return(true)
+      expect(helper.check_project_lock(project, attribute)).to be true
+    end
+
+    it 'returns false when the method does not exist' do
+      expect(helper.check_project_lock(project, :non_existent_method)).to be false
+    end
+  end
+
+  describe '#cascading_namespace_settings_tooltip_data' do
+    it 'returns tooltip data with testid' do
+      allow(helper).to receive(:cascading_namespace_settings_tooltip_raw_data).and_return({ key: 'value' })
+      result = helper.cascading_namespace_settings_tooltip_data(attribute, subgroup1, -> {})
+      expect(result[:tooltip_data]).to eq('{"key":"value"}')
+      expect(result[:testid]).to eq('cascading-settings-lock-icon')
+    end
+  end
+
+  describe '#cascading_namespace_settings_tooltip_raw_data' do
     subject do
-      helper.cascading_namespace_settings_popover_data(
+      helper.cascading_namespace_settings_tooltip_data(
         attribute,
         subgroup1,
-        -> (locked_ancestor) { edit_group_path(locked_ancestor, anchor: 'js-permissions-settings') }
+        ->(locked_ancestor) { edit_group_path(locked_ancestor, anchor: 'js-permissions-settings') }
       )
     end
 
@@ -214,7 +104,7 @@ RSpec.describe NamespacesHelper do
 
       it 'returns expected hash' do
         expect(subject).to match({
-          popover_data: {
+          tooltip_data: {
             locked_by_application_setting: true,
             locked_by_ancestor: false
           }.to_json,
@@ -232,7 +122,7 @@ RSpec.describe NamespacesHelper do
 
       it 'returns expected hash' do
         expect(subject).to match({
-          popover_data: {
+          tooltip_data: {
             locked_by_application_setting: false,
             locked_by_ancestor: true,
             ancestor_namespace: {
@@ -246,9 +136,98 @@ RSpec.describe NamespacesHelper do
     end
   end
 
-  describe '#cascading_namespace_setting_locked?' do
-    let(:attribute) { :delayed_project_removal }
+  describe '#project_cascading_namespace_settings_tooltip_data' do
+    using RSpec::Parameterized::TableSyntax
 
+    let(:settings_path_helper) { ->(locked_ancestor) { edit_group_path(locked_ancestor) } }
+
+    subject do
+      helper.project_cascading_namespace_settings_tooltip_data(attribute, project, settings_path_helper)
+    end
+
+    shared_examples 'returns correct data' do
+      context 'when attribute is nil' do
+        let(:attribute) { nil }
+
+        it { is_expected.to be nil }
+      end
+
+      context 'when project is nil' do
+        let(:project) { nil }
+
+        it { is_expected.to be nil }
+      end
+
+      context 'when settings_path_helper is nil' do
+        let(:settings_path_helper) { nil }
+
+        it { is_expected.to be nil }
+      end
+
+      where(:locked_by_ancestor, :locked_by_application_setting, :locked_by_project, :expected_result) do
+        false | false | false | { locked_by_application_setting: false, locked_by_ancestor: false }
+        false | true  | false | { locked_by_application_setting: true, locked_by_ancestor: false }
+        true  | false | false | { locked_by_application_setting: false, locked_by_ancestor: true, ancestor_namespace: { full_name: String, path: String } }
+        false | false | true  | { locked_by_application_setting: false, locked_by_ancestor: true, ancestor_namespace: { full_name: String, path: String } }
+      end
+
+      with_them do
+        before do
+          allow(helper).to receive(:check_project_lock)
+            .with(project, "#{attribute}_locked_by_application_setting?")
+            .and_return(locked_by_application_setting)
+
+          allow(helper).to receive(:check_project_lock)
+            .with(project, "#{attribute}_locked_by_ancestor?")
+            .and_return(locked_by_ancestor)
+
+          allow(helper).to receive(:check_project_lock)
+            .with(project, "#{attribute}_locked?")
+            .and_return(locked_by_project)
+        end
+
+        it 'returns the expected result' do
+          is_expected.to include(expected_result)
+
+          if expected_result[:ancestor_namespace]
+            expect(subject[:ancestor_namespace][:full_name]).to eq(project.parent.name)
+            expect(subject[:ancestor_namespace][:path]).to eq(Gitlab::UrlBuilder.build(project.parent, only_path: true))
+          end
+        end
+
+        context 'when data is already locked by ancestor' do
+          before do
+            allow(helper).to receive(:check_group_lock)
+              .with(project.namespace, "#{attribute}_locked_by_ancestor?")
+              .and_return(true)
+            allow(helper).to receive(:check_group_lock)
+              .with(project.namespace, "#{attribute}_locked_by_application_setting?")
+              .and_return(false)
+          end
+
+          it 'returns early without modifying data' do
+            expect(helper).not_to receive(:check_project_lock)
+
+            is_expected.to eq({ locked_by_ancestor: true, locked_by_application_setting: false })
+          end
+        end
+      end
+    end
+
+    context 'when project parent is a group' do
+      let(:project) { project1 }
+
+      it_behaves_like 'returns correct data'
+    end
+
+    context 'when project parent is a user namespace' do
+      let(:project) { project2 }
+
+      it_behaves_like 'returns correct data'
+    end
+  end
+
+  describe '#cascading_namespace_setting_locked?' do
     context 'when `group` argument is `nil`' do
       it 'returns `false`' do
         expect(helper.cascading_namespace_setting_locked?(attribute, nil)).to eq(false)
@@ -263,14 +242,26 @@ RSpec.describe NamespacesHelper do
 
     context 'when `*_locked?` method does exist' do
       before do
-        allow(admin_group.namespace_settings).to receive(:delayed_project_removal_locked?).and_return(true)
+        allow(admin_group.namespace_settings).to receive(:"#{attribute}_locked?").and_return(true)
       end
 
       it 'calls corresponding `*_locked?` method' do
         helper.cascading_namespace_setting_locked?(attribute, admin_group, include_self: true)
 
-        expect(admin_group.namespace_settings).to have_received(:delayed_project_removal_locked?).with(include_self: true)
+        expect(admin_group.namespace_settings).to have_received(:"#{attribute}_locked?").with(include_self: true)
       end
+    end
+  end
+
+  describe '#pipeline_usage_app_data', unless: Gitlab.ee?, feature_category: :consumables_cost_management do
+    it 'returns a hash with necessary data for the frontend' do
+      expect(helper.pipeline_usage_app_data(user_group)).to eql({
+        namespace_actual_plan_name: user_group.actual_plan_name,
+        namespace_path: user_group.full_path,
+        namespace_id: user_group.id,
+        user_namespace: user_group.user_namespace?.to_s,
+        page_size: Kaminari.config.default_per_page
+      })
     end
   end
 end

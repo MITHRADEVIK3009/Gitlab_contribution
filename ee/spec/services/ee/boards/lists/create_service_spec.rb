@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Boards::Lists::CreateService do
+RSpec.describe Boards::Lists::CreateService, feature_category: :portfolio_management do
   describe '#execute' do
     let_it_be(:group) { create(:group) }
     let_it_be_with_refind(:project) { create(:project, group: group) }
@@ -29,6 +29,20 @@ RSpec.describe Boards::Lists::CreateService do
         expect(response.success?).to eq(true)
         expect(response.payload[:list].list_type).to eq('assignee')
       end
+
+      it 'allows invited group members as assignee list' do
+        invited_group = create(:group)
+        invited_group_user = create(:user, guest_of: invited_group)
+
+        create(:project_group_link, group: invited_group, project: project)
+
+        service = described_class.new(project, user, 'assignee_id' => invited_group_user.id)
+        response = service.execute(board)
+
+        expect(response.success?).to eq(true)
+        expect(response.payload[:list].list_type).to eq('assignee')
+        expect(response.payload[:list].user_id).to eq(invited_group_user.id)
+      end
     end
 
     context 'when milestone_id param is sent' do
@@ -53,7 +67,7 @@ RSpec.describe Boards::Lists::CreateService do
     end
 
     context 'when iteration_id param is sent' do
-      let_it_be(:iteration) { create(:iteration, group: group) }
+      let_it_be(:iteration) { create(:iteration, iterations_cadence: create(:iterations_cadence, group: group)) }
 
       before_all do
         group.add_developer(user)
@@ -81,15 +95,6 @@ RSpec.describe Boards::Lists::CreateService do
           expect(response.success?).to eq(false)
           expect(response.errors).to include('Iteration not found')
         end
-      end
-
-      it 'returns an error when feature flag is disabled' do
-        stub_feature_flags(iteration_board_lists: false)
-
-        response = service.execute(board)
-
-        expect(response.success?).to eq(false)
-        expect(response.errors).to include('iteration_board_lists feature flag is disabled')
       end
 
       it 'returns an error when license is unavailable' do
@@ -143,9 +148,11 @@ RSpec.describe Boards::Lists::CreateService do
               attrs = service.send(:create_list_attributes, nil, nil, nil)
 
               if wip_limits_enabled
-                expect(attrs).to include(max_issue_count: expected_max_issue_count,
-                                         max_issue_weight: expected_max_issue_weight,
-                                         limit_metric: expected_limit_metric)
+                expect(attrs).to include(
+                  max_issue_count: expected_max_issue_count,
+                  max_issue_weight: expected_max_issue_weight,
+                  limit_metric: expected_limit_metric
+                )
               else
                 expect(attrs).not_to include(max_issue_count: 0, max_issue_weight: 0, limit_metric: nil)
               end

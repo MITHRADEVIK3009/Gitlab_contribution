@@ -2,12 +2,18 @@
 
 require "spec_helper"
 
+# We can disable the cop that enforces the use of this class
+# as we need to test around it.
+#
+# rubocop: disable Gitlab/Json
 RSpec.describe Gitlab::Json do
-  before do
-    stub_feature_flags(json_wrapper_legacy_mode: true)
-  end
-
   describe ".parse" do
+    it "is aliased" do
+      [:parse!, :load, :decode].each do |method|
+        expect(described_class.method(method)).to eq(described_class.method(:parse))
+      end
+    end
+
     context "legacy_mode is disabled by default" do
       it "parses an object" do
         expect(subject.parse('{ "foo": "bar" }')).to eq({ "foo" => "bar" })
@@ -49,32 +55,6 @@ RSpec.describe Gitlab::Json do
 
       it "raises an error on a false bool" do
         expect { subject.parse("false", legacy_mode: true) }.to raise_error(JSON::ParserError)
-      end
-    end
-
-    context "feature flag is disabled" do
-      before do
-        stub_feature_flags(json_wrapper_legacy_mode: false)
-      end
-
-      it "parses an object" do
-        expect(subject.parse('{ "foo": "bar" }', legacy_mode: true)).to eq({ "foo" => "bar" })
-      end
-
-      it "parses an array" do
-        expect(subject.parse('[{ "foo": "bar" }]', legacy_mode: true)).to eq([{ "foo" => "bar" }])
-      end
-
-      it "parses a string" do
-        expect(subject.parse('"foo"', legacy_mode: true)).to eq("foo")
-      end
-
-      it "parses a true bool" do
-        expect(subject.parse("true", legacy_mode: true)).to be(true)
-      end
-
-      it "parses a false bool" do
-        expect(subject.parse("false", legacy_mode: true)).to be(false)
       end
     end
   end
@@ -123,32 +103,6 @@ RSpec.describe Gitlab::Json do
         expect { subject.parse!("false", legacy_mode: true) }.to raise_error(JSON::ParserError)
       end
     end
-
-    context "feature flag is disabled" do
-      before do
-        stub_feature_flags(json_wrapper_legacy_mode: false)
-      end
-
-      it "parses an object" do
-        expect(subject.parse!('{ "foo": "bar" }', legacy_mode: true)).to eq({ "foo" => "bar" })
-      end
-
-      it "parses an array" do
-        expect(subject.parse!('[{ "foo": "bar" }]', legacy_mode: true)).to eq([{ "foo" => "bar" }])
-      end
-
-      it "parses a string" do
-        expect(subject.parse!('"foo"', legacy_mode: true)).to eq("foo")
-      end
-
-      it "parses a true bool" do
-        expect(subject.parse!("true", legacy_mode: true)).to be(true)
-      end
-
-      it "parses a false bool" do
-        expect(subject.parse!("false", legacy_mode: true)).to be(false)
-      end
-    end
   end
 
   describe ".dump" do
@@ -176,6 +130,10 @@ RSpec.describe Gitlab::Json do
   describe ".generate" do
     let(:obj) do
       { test: true, "foo.bar" => "baz", is_json: 1, some: [1, 2, 3] }
+    end
+
+    it "is aliased" do
+      expect(described_class.method(:encode)).to eq(described_class.method(:generate))
     end
 
     it "generates JSON" do
@@ -284,18 +242,6 @@ RSpec.describe Gitlab::Json do
     end
   end
 
-  context "the feature table is missing" do
-    before do
-      allow(Feature::FlipperFeature).to receive(:table_exists?).and_return(false)
-    end
-
-    it "skips legacy mode handling" do
-      expect(Feature).not_to receive(:enabled?).with(:json_wrapper_legacy_mode, default_enabled: true)
-
-      subject.send(:handle_legacy_mode!, {})
-    end
-  end
-
   context "the database is missing" do
     before do
       allow(Feature::FlipperFeature).to receive(:table_exists?).and_raise(PG::ConnectionBad)
@@ -317,36 +263,14 @@ RSpec.describe Gitlab::Json do
     let(:env) { {} }
     let(:result) { "{\"test\":true}" }
 
-    context "grape_gitlab_json flag is enabled" do
-      before do
-        stub_feature_flags(grape_gitlab_json: true)
-      end
-
-      it "generates JSON" do
-        expect(subject).to eq(result)
-      end
-
-      it "uses Gitlab::Json" do
-        expect(Gitlab::Json).to receive(:dump).with(obj)
-
-        subject
-      end
+    it "generates JSON" do
+      expect(subject).to eq(result)
     end
 
-    context "grape_gitlab_json flag is disabled" do
-      before do
-        stub_feature_flags(grape_gitlab_json: false)
-      end
+    it "uses Gitlab::Json" do
+      expect(Gitlab::Json).to receive(:dump).with(obj)
 
-      it "generates JSON" do
-        expect(subject).to eq(result)
-      end
-
-      it "uses Grape::Formatter::Json" do
-        expect(Grape::Formatter::Json).to receive(:call).with(obj, env)
-
-        subject
-      end
+      subject
     end
 
     context "precompiled JSON" do
@@ -440,15 +364,57 @@ RSpec.describe Gitlab::Json do
         expect(subject.size).to eq(10001)
       end
     end
+  end
 
-    context 'when json_limited_encoder is disabled' do
-      let(:obj) { [{ test: true }] * 1000 }
+  describe Gitlab::Json::RailsEncoder do
+    let(:obj) do
+      { foo: "<span>bar</span>" }
+    end
 
-      it 'does not raise an error' do
-        stub_feature_flags(json_limited_encoder: false)
-
-        expect { subject }.not_to raise_error
+    it "is used by ActiveSupport::JSON" do
+      expect_next_instance_of(described_class) do |encoder|
+        expect(encoder).to receive(:encode).with(obj)
       end
+
+      ActiveSupport::JSON.encode(obj)
+    end
+
+    it "is used by .to_json calls" do
+      expect_next_instance_of(described_class) do |encoder|
+        expect(encoder).to receive(:encode).with(obj)
+      end
+
+      obj.to_json
+    end
+
+    it "is consistent with the original JSON implementation" do
+      default_encoder = ActiveSupport::JSON::Encoding::JSONGemEncoder
+
+      original_result = ActiveSupport::JSON::Encoding.use_encoder(default_encoder) do
+        ActiveSupport::JSON.encode(obj)
+      end
+
+      new_result = ActiveSupport::JSON::Encoding.use_encoder(described_class) do
+        ActiveSupport::JSON.encode(obj)
+      end
+
+      expect(new_result).to eq(original_result)
+    end
+
+    it "behaves the same when processing invalid unicode data" do
+      invalid_obj = { test: "Gr\x80\x81e" }
+      default_encoder = ActiveSupport::JSON::Encoding::JSONGemEncoder
+
+      original_result = ActiveSupport::JSON::Encoding.use_encoder(default_encoder) do
+        expect { ActiveSupport::JSON.encode(invalid_obj) }.to raise_error(JSON::GeneratorError)
+      end
+
+      new_result = ActiveSupport::JSON::Encoding.use_encoder(described_class) do
+        expect { ActiveSupport::JSON.encode(invalid_obj) }.to raise_error(JSON::GeneratorError)
+      end
+
+      expect(new_result).to eq(original_result)
     end
   end
 end
+# rubocop: enable Gitlab/Json

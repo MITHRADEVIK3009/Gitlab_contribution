@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe ErrorTracking::SentryClient::Projects do
+RSpec.describe ErrorTracking::SentryClient::Projects, feature_category: :observability do
   include SentryClientHelpers
 
   let(:sentry_url) { 'https://sentrytest.gitlab.com/api/0/projects/sentry-org/sentry-project' }
@@ -16,7 +16,7 @@ RSpec.describe ErrorTracking::SentryClient::Projects do
 
   shared_examples 'has correct return type' do |klass|
     it "returns objects of type #{klass}" do
-      expect(subject).to all( be_a(klass) )
+      expect(subject).to all(be_a(klass))
     end
   end
 
@@ -35,10 +35,11 @@ RSpec.describe ErrorTracking::SentryClient::Projects do
 
     it_behaves_like 'has correct return type', Gitlab::ErrorTracking::Project
     it_behaves_like 'has correct length', 2
+    it_behaves_like 'Sentry API response size limit'
 
     context 'essential keys missing in API response' do
       let(:sentry_api_response) do
-        projects_sample_response[0...1].map do |project|
+        projects_sample_response.first(1).map do |project|
           project.except(:slug)
         end
       end
@@ -50,7 +51,7 @@ RSpec.describe ErrorTracking::SentryClient::Projects do
 
     context 'optional keys missing in sentry response' do
       let(:sentry_api_response) do
-        projects_sample_response[0...1].map do |project|
+        projects_sample_response.first(1).map do |project|
           project[:organization].delete(:id)
           project.delete(:id)
           project.except(:status)

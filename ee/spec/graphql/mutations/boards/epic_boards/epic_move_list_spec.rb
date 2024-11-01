@@ -14,7 +14,6 @@ RSpec.describe ::Mutations::Boards::EpicBoards::EpicMoveList do
   let_it_be(:backlog) { create(:epic_list, epic_board: board, list_type: :backlog) }
   let_it_be(:labeled_list) { create(:epic_list, epic_board: board, label: development) }
 
-  let(:current_ctx) { { current_user: current_user } }
   let(:params) do
     {
       board_id: board.to_global_id,
@@ -30,13 +29,17 @@ RSpec.describe ::Mutations::Boards::EpicBoards::EpicMoveList do
   end
 
   subject do
-    sync(resolve(described_class, args: params.merge(move_params), ctx: current_ctx))
+    sync(resolve(described_class, args: params.merge(move_params), ctx: query_context))
   end
 
   context 'arguments' do
     subject { described_class }
 
-    it { is_expected.to have_graphql_arguments(:boardId, :epicId, :fromListId, :toListId, :moveBeforeId, :moveAfterId) }
+    it 'has the correct arguments' do
+      expect(subject).to have_graphql_arguments(
+        :clientMutationId, :boardId, :epicId, :fromListId, :toListId, :moveBeforeId, :moveAfterId, :positionInList
+      )
+    end
   end
 
   describe '#resolve' do
@@ -46,7 +49,9 @@ RSpec.describe ::Mutations::Boards::EpicBoards::EpicMoveList do
 
     context 'when user does not have permissions' do
       it 'does not allow the move' do
-        expect { subject }.to raise_error
+        expect_graphql_error_to_be_created(Gitlab::Graphql::Errors::ResourceNotAvailable) do
+          subject
+        end
       end
     end
 

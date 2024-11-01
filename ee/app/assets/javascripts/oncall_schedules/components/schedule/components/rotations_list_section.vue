@@ -18,7 +18,7 @@ import CurrentDayIndicator from './current_day_indicator.vue';
 export const i18n = {
   editRotationLabel: s__('OnCallSchedules|Edit rotation'),
   deleteRotationLabel: s__('OnCallSchedules|Delete rotation'),
-  addRotationLabel: s__('OnCallSchedules|Currently no rotation.'),
+  addRotationLabel: s__('OnCallSchedules|Currently no rotation'),
 };
 
 export default {
@@ -36,6 +36,7 @@ export default {
     GlModal: GlModalDirective,
     GlTooltip: GlTooltipDirective,
   },
+  inject: ['userCanCreateSchedule'],
   props: {
     loading: {
       type: Boolean,
@@ -89,18 +90,18 @@ export default {
 <template>
   <div class="list-section">
     <gl-loading-icon v-if="loading" size="sm" />
-    <div v-else-if="rotations.length === 0 && !loading" class="gl-clearfix">
+    <div v-else-if="rotations.length === 0 && !loading" class="gl-border-t gl-clearfix">
       <span
-        class="details-cell gl-display-flex gl-justify-content-space-between gl-align-items-center gl-pl-3"
+        class="details-cell gl-sticky gl-left-0 gl-float-left gl-flex gl-items-center gl-justify-between"
       >
-        <span class="gl-text-truncate">{{ $options.i18n.addRotationLabel }}</span>
+        <span class="gl-truncate gl-text-gray-700">{{ $options.i18n.addRotationLabel }}</span>
       </span>
       <span
-        class="timeline-cell gl-border-b-solid gl-border-b-gray-100 gl-border-b-1 gl-overflow-hidden"
+        class="timeline-cell gl-relative gl-float-left gl-overflow-hidden"
         :style="timelineStyles"
-        data-testid="empty-timeline-cell"
       >
         <current-day-indicator
+          data-testid="current-day-indicator"
           :preset-type="presetType"
           :timeframe-item="timeframe[0]"
           :timeline-width="2"
@@ -108,18 +109,22 @@ export default {
       </span>
     </div>
     <div v-else>
-      <div v-for="rotation in rotations" :key="rotation.id" class="gl-clearfix">
+      <div v-for="rotation in rotations" :key="rotation.id" class="gl-border-t gl-clearfix">
         <span
-          class="details-cell gl-display-flex gl-justify-content-space-between gl-align-items-center gl-pl-3"
+          class="details-cell gl-sticky gl-left-0 gl-float-left gl-flex gl-items-center gl-justify-between"
         >
           <span
             v-gl-tooltip="{ boundary: 'viewport', title: rotation.name }"
-            class="gl-text-truncate"
+            class="gl-truncate gl-text-gray-700"
             :aria-label="rotation.name"
             :data-testid="`rotation-name-${rotation.id}`"
             >{{ rotation.name }}</span
           >
-          <gl-button-group class="gl-px-2">
+          <gl-button-group
+            v-if="userCanCreateSchedule"
+            class="gl-px-2"
+            data-testid="rotation-edit-button-group"
+          >
             <gl-button
               v-gl-modal="editRotationModalId"
               v-gl-tooltip
@@ -141,11 +146,12 @@ export default {
           </gl-button-group>
         </span>
         <span
-          class="timeline-cell gl-border-b-solid gl-border-b-gray-100 gl-border-b-1 gl-overflow-hidden"
+          class="timeline-cell gl-relative gl-float-left gl-overflow-hidden"
           :style="timelineStyles"
           data-testid="timeline-cell"
         >
           <current-day-indicator
+            data-testid="current-day-indicator-with-rotations"
             :preset-type="presetType"
             :timeframe-item="timeframe[0]"
             :timeline-width="2"

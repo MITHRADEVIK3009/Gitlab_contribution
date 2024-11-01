@@ -1,23 +1,20 @@
-import { GlButton, GlCard, GlIcon, GlCollapse } from '@gitlab/ui';
-import { createLocalVue } from '@vue/test-utils';
-import { nextTick } from 'vue';
+import { GlButton, GlCard, GlIcon, GlCollapse, GlCollapsibleListbox } from '@gitlab/ui';
+import Vue from 'vue';
 import VueApollo from 'vue-apollo';
+import mockTimezones from 'test_fixtures/timezones/full.json';
 import OnCallSchedule, { i18n } from 'ee/oncall_schedules/components/oncall_schedule.vue';
 import RotationsListSection from 'ee/oncall_schedules/components/schedule/components/rotations_list_section.vue';
 import ScheduleTimelineSection from 'ee/oncall_schedules/components/schedule/components/schedule_timeline_section.vue';
 import * as utils from 'ee/oncall_schedules/components/schedule/utils';
 import { PRESET_TYPES } from 'ee/oncall_schedules/constants';
 import getShiftsForRotationsQuery from 'ee/oncall_schedules/graphql/queries/get_oncall_schedules_with_rotations_shifts.query.graphql';
-import * as commonUtils from 'ee/oncall_schedules/utils/common_utils';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import * as dateTimeUtility from '~/lib/utils/datetime/date_calculation_utility';
-import { getOncallSchedulesQueryResponse } from './mocks/apollo_mock';
-import mockTimezones from './mocks/mock_timezones.json';
+import { getOncallSchedulesQueryResponseWithRotations } from './mocks/apollo_mock';
 
-const localVue = createLocalVue();
-localVue.use(VueApollo);
+Vue.use(VueApollo);
 
 describe('On-call schedule', () => {
   let wrapper;
@@ -40,23 +37,23 @@ describe('On-call schedule', () => {
     new Date('7 Jan 2021'),
     new Date('14 Jan 2021'),
   ];
-  const formattedTimezone = '(UTC-09:00) AKST Alaska';
 
   const createComponent = ({
     schedule = mockSchedule,
     scheduleIndex = 0,
     getShiftsForRotationsQueryHandler = jest
       .fn()
-      .mockResolvedValue(getOncallSchedulesQueryResponse),
+      .mockResolvedValue(getOncallSchedulesQueryResponseWithRotations),
     props = {},
     provide = {},
+    userCanCreateSchedule = true,
+    presetType = PRESET_TYPES.WEEKS,
   } = {}) => {
     fakeApollo = createMockApollo([
       [getShiftsForRotationsQuery, getShiftsForRotationsQueryHandler],
     ]);
 
     wrapper = shallowMountExtended(OnCallSchedule, {
-      localVue,
       apolloProvider: fakeApollo,
       propsData: {
         schedule,
@@ -66,11 +63,13 @@ describe('On-call schedule', () => {
       data() {
         return {
           rotations: schedule.rotations.nodes,
+          presetType,
         };
       },
       provide: {
         timezones: mockTimezones,
         projectPath,
+        userCanCreateSchedule,
         ...provide,
       },
       stubs: {
@@ -81,44 +80,41 @@ describe('On-call schedule', () => {
 
   beforeEach(() => {
     jest.spyOn(utils, 'getTimeframeForWeeksView').mockReturnValue(mockWeeksTimeFrame);
-    jest.spyOn(commonUtils, 'getFormattedTimezone').mockReturnValue(formattedTimezone);
     createComponent();
   });
 
   afterEach(() => {
-    wrapper.destroy();
     fakeApollo = null;
   });
 
-  const findScheduleHeader = () => wrapper.findByTestId('scheduleHeader');
-  const findRotationsHeader = () => wrapper.findByTestId('rotationsHeader');
-  const findSchedule = () => wrapper.findByTestId('scheduleBody');
-  const findScheduleDescription = () => findSchedule().text();
-  const findRotations = () => wrapper.findByTestId('rotationsBody');
-  const findRotationsShiftPreset = () => wrapper.findByTestId('shift-preset-change');
-  const findAddRotationsBtn = () => findRotationsHeader().find(GlButton);
-  const findScheduleTimeline = () => findRotations().find(ScheduleTimelineSection);
-  const findRotationsList = () => findRotations().find(RotationsListSection);
+  const findScheduleHeader = () => wrapper.findByTestId('schedule-header');
+  const findRotationsHeader = () => wrapper.findByTestId('rotations-header');
+  const findRotations = () => wrapper.findByTestId('rotations-body');
+  const findRotationsShiftPreset = () => wrapper.findComponent(GlCollapsibleListbox);
+  const findAddRotationsBtn = () => findRotationsHeader().findComponent(GlButton);
+  const findScheduleTimeline = () => findRotations().findComponent(ScheduleTimelineSection);
+  const findRotationsList = () => findRotations().findComponent(RotationsListSection);
   const findLoadPreviousTimeframeBtn = () => wrapper.findByTestId('previous-timeframe-btn');
   const findLoadNextTimeframeBtn = () => wrapper.findByTestId('next-timeframe-btn');
   const findCollapsible = () => wrapper.findComponent(GlCollapse);
   const findCollapsibleIcon = () => wrapper.findComponent(GlIcon);
-
-  it('shows schedule title', () => {
-    expect(findScheduleHeader().text()).toBe(mockSchedule.name);
-  });
+  const findEditAndDeleteButtons = () => wrapper.findByTestId('schedule-edit-button-group');
 
   describe('Timeframe schedule card header information', () => {
     const timezone = lastTz.identifier;
     const offset = `(UTC ${lastTz.formatted_offset})`;
 
+    it('shows schedule title and timezone', () => {
+      expect(findScheduleHeader().text()).toContain(mockSchedule.name);
+    });
+
     it('shows timezone info', () => {
-      expect(findScheduleDescription()).toContain(timezone);
-      expect(findScheduleDescription()).toContain(offset);
+      expect(findScheduleHeader().text()).toContain(timezone);
+      expect(findScheduleHeader().text()).toContain(offset);
     });
 
     it('shows schedule description if present', () => {
-      expect(findScheduleDescription()).toContain(mockSchedule.description);
+      expect(findScheduleHeader().text()).toContain(mockSchedule.description);
     });
 
     it('does not show schedule description if none present', () => {
@@ -127,7 +123,7 @@ describe('On-call schedule', () => {
         loading: false,
         scheduleIndex: 0,
       });
-      expect(findScheduleDescription()).not.toContain(mockSchedule.description);
+      expect(findScheduleHeader()).not.toContain(mockSchedule.description);
     });
   });
 
@@ -145,7 +141,8 @@ describe('On-call schedule', () => {
     });
   });
 
-  it('renders rotations list', () => {
+  it('renders rotations list', async () => {
+    await waitForPromises();
     const rotationsList = findRotationsList();
     expect(rotationsList.exists()).toBe(true);
     expect(rotationsList.props()).toEqual({
@@ -157,15 +154,19 @@ describe('On-call schedule', () => {
     });
   });
 
+  it('renders edit and delete buttons', () => {
+    expect(findEditAndDeleteButtons().exists()).toBe(true);
+  });
+
   it('renders a open card for the first in the list by default', () => {
-    expect(findCollapsible().attributes('visible')).toBe('true');
-    expect(findCollapsibleIcon().props('name')).toBe('angle-down');
+    expect(findCollapsible().props('visible')).toBe(true);
+    expect(findCollapsibleIcon().props('name')).toBe('chevron-lg-down');
   });
 
   it('renders a collapsed card if not the first in the list by default', () => {
     createComponent({ scheduleIndex: 1 });
-    expect(findCollapsible().attributes('visible')).toBeUndefined();
-    expect(findCollapsibleIcon().props('name')).toBe('angle-right');
+    expect(findCollapsible().props('visible')).toBe(false);
+    expect(findCollapsibleIcon().props('name')).toBe('chevron-lg-up');
   });
 
   describe('Timeframe shift preset type', () => {
@@ -174,25 +175,17 @@ describe('On-call schedule', () => {
     });
 
     it('sets shift preset type with a default type', () => {
-      const presetBtns = findRotationsShiftPreset().findAllComponents(GlButton);
-      expect(presetBtns.at(0).attributes('selected')).toBe(undefined);
-      expect(presetBtns.at(1).attributes('selected')).toBe('true');
+      expect(findRotationsShiftPreset().props('selected')).toBe(PRESET_TYPES.WEEKS);
     });
 
     it('updates the rotation preset type on click', async () => {
-      const presetBtns = findRotationsShiftPreset().findAllComponents(GlButton);
-      await presetBtns.at(0).vm.$emit('click');
-      expect(presetBtns.at(0).attributes('selected')).toBe('true');
-      expect(presetBtns.at(1).attributes('selected')).toBe(undefined);
+      await findRotationsShiftPreset().vm.$emit('select', PRESET_TYPES.DAYS);
+      expect(findRotationsShiftPreset().props('selected')).toBe(PRESET_TYPES.DAYS);
     });
   });
 
   describe('Timeframe update', () => {
     describe('WEEKS view', () => {
-      beforeEach(() => {
-        wrapper.setData({ presetType: PRESET_TYPES.WEEKS });
-      });
-
       it('should load next timeframe', () => {
         const mockDate = new Date('2021/01/28');
         jest.spyOn(dateTimeUtility, 'nWeeksAfter').mockReturnValue(mockDate);
@@ -224,8 +217,9 @@ describe('On-call schedule', () => {
 
     describe('DAYS view', () => {
       beforeEach(() => {
-        wrapper.setData({ presetType: PRESET_TYPES.DAYS });
+        createComponent({ presetType: PRESET_TYPES.DAYS });
       });
+
       it('should load next timeframe', () => {
         const mockDate = new Date('2021/01/28');
         jest.spyOn(dateTimeUtility, 'nDaysAfter').mockReturnValue(mockDate);
@@ -264,18 +258,27 @@ describe('On-call schedule', () => {
       expect(findRotationsList().props('rotations')).toHaveLength(4);
 
       expect(findRotationsList().props('rotations')).toEqual(
-        getOncallSchedulesQueryResponse.data.project.incidentManagementOncallSchedules.nodes[0]
-          .rotations.nodes,
+        getOncallSchedulesQueryResponseWithRotations.data.project.incidentManagementOncallSchedules
+          .nodes[0].rotations.nodes,
       );
     });
 
     it('does not renders rotations list from API response when skipped', async () => {
       createComponent({ scheduleIndex: 1 });
-      await nextTick();
       await waitForPromises();
 
       expect(findRotationsList().props('rotations')).toHaveLength(0);
       expect(findRotationsList().props('rotations')).toEqual([]);
+    });
+  });
+
+  describe('when user cannot create schedule', () => {
+    beforeEach(() => {
+      createComponent({ userCanCreateSchedule: false });
+    });
+
+    it('does not render edit and delete buttons', () => {
+      expect(findEditAndDeleteButtons().exists()).toBe(false);
     });
   });
 });

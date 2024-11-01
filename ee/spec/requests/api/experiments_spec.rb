@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe API::Experiments do
+RSpec.describe API::Experiments, feature_category: :acquisition do
   let_it_be(:user) { create(:user) }
   let_it_be(:group) { create(:group, name: 'GitLab.com', path: 'gitlab-com') }
 
@@ -15,13 +15,14 @@ RSpec.describe API::Experiments do
         stub_experiments(null_hypothesis: :candidate)
 
         definition = YAML.load_file(definition_yaml).deep_symbolize_keys!
-        allow(Feature::Definition.definitions).to receive(:values).and_return([
-          Feature::Definition.new(definition_yaml.to_s, definition),
-          Feature::Definition.new(
-            'foo/non_experiment.yml',
-            definition.merge(type: 'development', name: 'non_experiment')
-          )
-        ])
+        allow(Feature::Definition.definitions).to receive(:values).and_return(
+          [
+            Feature::Definition.new(definition_yaml.to_s, definition),
+            Feature::Definition.new(
+              'foo/non_experiment.yml',
+              definition.merge(type: 'development', name: 'non_experiment')
+            )
+          ])
       end
 
       it 'returns a 401 for anonymous users' do
@@ -50,34 +51,56 @@ RSpec.describe API::Experiments do
           group.add_developer(user)
         end
 
-        it 'returns the feature flag details' do
+        it 'returns the feature flag details', :aggregate_failures do
           get api('/experiments', user)
 
           expect(response).to have_gitlab_http_status(:ok)
           expect(json_response).to include({
             key: 'null_hypothesis',
-            state: :off,
-            enabled: false,
-            name: 'null_hypothesis',
-            introduced_by_url: 'https://gitlab.com/gitlab-org/gitlab/-/merge_requests/45840',
-            rollout_issue_url: nil,
-            milestone: '13.7',
-            type: 'experiment',
-            group: 'group::adoption',
-            default_enabled: false
+            definition: {
+              name: 'null_hypothesis',
+              feature_issue_url: nil,
+              introduced_by_url: 'https://gitlab.com/gitlab-org/gitlab/-/merge_requests/45840',
+              rollout_issue_url: nil,
+              milestone: '13.7',
+              type: 'experiment',
+              group: 'group::acquisition',
+              default_enabled: false,
+              log_state_changes: nil
+            },
+            current_status: {
+              state: :off,
+              gates: [
+                {
+                  key: :boolean,
+                  value: false
+                }
+              ]
+            }
           }.as_json)
         end
 
-        it 'understands the state of the feature flag and what that means for an experiment' do
+        it 'understands the state of the feature flag and what that means for an experiment', :aggregate_failures do
           Feature.enable_percentage_of_actors(:null_hypothesis, 1)
 
           get api('/experiments', user)
 
           expect(response).to have_gitlab_http_status(:ok)
           expect(json_response).to include(hash_including({
-            state: :conditional,
-            enabled: true,
-            name: 'null_hypothesis'
+            key: 'null_hypothesis',
+            current_status: {
+              state: :conditional,
+              gates: [
+                {
+                  key: :boolean,
+                  value: false
+                },
+                {
+                  key: :percentage_of_actors,
+                  value: 1
+                }
+              ]
+            }
           }.as_json))
         end
 
@@ -98,7 +121,7 @@ RSpec.describe API::Experiments do
 
             # Yes, we really do want to test this and the only way to get here
             # is by calling a private method.
-            expect(Gitlab::Tracking.send(:snowplow)).to receive(:event).with(
+            expect(Gitlab::Tracking.send(:tracker)).to receive(:event).with(
               'null_hypothesis',
               'assignment',
               label: nil,
@@ -127,7 +150,7 @@ RSpec.describe API::Experiments do
             })
           end
 
-          it 'returns a 400 if experimentation seems broken' do
+          it 'returns a 400 if experimentation seems broken', :aggregate_failures do
             # we assume that rendering control would only be done in error.
             stub_experiments(null_hypothesis: :control)
 
@@ -140,18 +163,17 @@ RSpec.describe API::Experiments do
           end
 
           it 'publishes into a collection of experiments that have been run in the request' do
-            pending 'requires gitlab-experiment >= 0.5.4 -- resolved in a follow up MR'
-
-            get api('/experiments', user)
-
-            expect(ApplicationExperiment.published_experiments).to eq(
-              'null_hypothesis' => {
+            expect(RequestStore).to receive(:clear!).and_wrap_original do |clear|
+              expect(ApplicationExperiment.published_experiments['null_hypothesis']).to include(
                 excluded: false,
                 experiment: 'null_hypothesis',
-                key: 'abc123',
                 variant: 'candidate'
-              }
-            )
+              )
+
+              clear.call
+            end
+
+            get api('/experiments', user)
           end
         end
       end

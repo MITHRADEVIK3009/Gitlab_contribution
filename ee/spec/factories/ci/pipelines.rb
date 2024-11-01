@@ -2,12 +2,15 @@
 
 FactoryBot.define do
   factory :ee_ci_pipeline, class: 'Ci::Pipeline', parent: :ci_pipeline do
-    %i[api_fuzzing browser_performance codequality container_scanning cluster_image_scanning coverage_fuzzing dast dependency_list dependency_scanning license_scanning load_performance sast secret_detection].each do |report_type|
+    %i[api_fuzzing browser_performance codequality container_scanning cluster_image_scanning
+      coverage_fuzzing dast dependency_list dependency_scanning license_scanning
+      load_performance sast secret_detection repository_xray].each do |report_type|
       trait "with_#{report_type}_report".to_sym do
         status { :success }
 
         after(:build) do |pipeline, evaluator|
           pipeline.builds << build(:ee_ci_build, report_type, :success, pipeline: pipeline, project: pipeline.project)
+          create(:vulnerability_statistic, project: pipeline.project, pipeline: pipeline)
         end
       end
     end
@@ -113,6 +116,46 @@ FactoryBot.define do
 
       after(:build) do |pipeline, evaluator|
         pipeline.builds << build(:ee_ci_build, :metrics_alternate, pipeline: pipeline, project: pipeline.project)
+      end
+    end
+
+    trait :with_cyclonedx_report do
+      status { :success }
+
+      after(:build) do |pipeline, evaluator|
+        pipeline.builds << build(:ee_ci_build, :cyclonedx, pipeline: pipeline, project: pipeline.project)
+      end
+    end
+
+    trait :with_cyclonedx_report_with_license do
+      status { :success }
+
+      after(:build) do |pipeline, evaluator|
+        pipeline.builds << build(:ee_ci_build, :cyclonedx_with_license, pipeline: pipeline, project: pipeline.project)
+      end
+    end
+
+    trait :with_cyclonedx_pypi_only do
+      status { :success }
+
+      after(:build) do |pipeline, evaluator|
+        pipeline.builds << build(:ee_ci_build, :cyclonedx_pypi_only, pipeline: pipeline, project: pipeline.project)
+      end
+    end
+
+    trait :with_corrupted_cyclonedx_report do
+      status { :success }
+
+      after(:build) do |pipeline, evaluator|
+        pipeline.builds << build(:ee_ci_build, :corrupted_cyclonedx, pipeline: pipeline, project: pipeline.project)
+      end
+    end
+
+    trait :with_cyclonedx_container_scanning do
+      status { :success }
+
+      after(:build) do |pipeline, evaluator|
+        pipeline.builds << build(:ee_ci_build, :cyclonedx_container_scanning, pipeline: pipeline, project: pipeline.project)
       end
     end
   end

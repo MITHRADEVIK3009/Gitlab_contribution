@@ -1,9 +1,7 @@
 <script>
-import createFlash from '~/flash';
-import { BV_HIDE_MODAL } from '~/lib/utils/constants';
 import Approvals from '~/vue_merge_request_widget/components/approvals/approvals.vue';
-import { FETCH_ERROR } from '~/vue_merge_request_widget/components/approvals/messages';
 import approvalsMixin from '~/vue_merge_request_widget/mixins/approvals';
+import assignReviewersActionButton from '../../mixins/assign_reviewers_action_button';
 import ApprovalsAuth from './approvals_auth.vue';
 import ApprovalsFooter from './approvals_footer.vue';
 
@@ -14,7 +12,7 @@ export default {
     ApprovalsAuth,
     ApprovalsFooter,
   },
-  mixins: [approvalsMixin],
+  mixins: [assignReviewersActionButton, approvalsMixin],
   props: {
     mr: {
       type: Object,
@@ -27,62 +25,36 @@ export default {
   },
   data() {
     return {
-      isLoadingRules: false,
-      isExpanded: false,
       modalId: 'approvals-auth',
+      collapsed: true,
     };
   },
   computed: {
     isBasic() {
       return this.mr.approvalsWidgetType === 'base';
     },
-    approvals() {
-      return this.mr.approvals || {};
-    },
     approvedBy() {
-      return this.approvals.approved_by ? this.approvals.approved_by.map((x) => x.user) : [];
+      return this.approvals?.approvedBy?.nodes || [];
     },
     approvalsRequired() {
-      return (!this.isBasic && this.approvals.approvals_required) || 0;
+      return (!this.isBasic && this.approvals?.approvalsRequired) || 0;
     },
     isOptional() {
       return !this.approvedBy.length && !this.approvalsRequired;
     },
     hasFooter() {
-      return Boolean(this.mr.approvals);
+      return Boolean(this.approvals);
     },
     requirePasswordToApprove() {
-      return !this.isBasic && this.approvals.require_password_to_approve;
+      return !this.isBasic && this.mr.requirePasswordToApprove;
     },
-  },
-  watch: {
-    isExpanded(val) {
-      if (val) {
-        this.refreshAll();
-      }
+    hasAllApprovals() {
+      return (this.approvals?.approvalsLeft || 0) === 0;
     },
   },
   methods: {
-    refreshAll() {
-      if (this.isBasic) return Promise.resolve();
-
-      return Promise.all([this.refreshRules(), this.refreshApprovals()]).catch(() =>
-        createFlash({
-          message: FETCH_ERROR,
-        }),
-      );
-    },
-    refreshRules() {
-      if (this.isBasic) return Promise.resolve();
-
-      this.$root.$emit(BV_HIDE_MODAL, this.modalId);
-
-      this.isLoadingRules = true;
-
-      return this.service.fetchApprovalSettings().then((settings) => {
-        this.mr.setApprovalRules(settings);
-        this.isLoadingRules = false;
-      });
+    toggleCollapsed() {
+      this.collapsed = !this.collapsed;
     },
   },
 };
@@ -94,7 +66,10 @@ export default {
     :is-optional-default="isOptional"
     :require-password-to-approve="requirePasswordToApprove"
     :modal-id="modalId"
-    @updated="refreshRules"
+    :collapsed="collapsed"
+    :has-all-approvals="hasAllApprovals"
+    :action-buttons="tertiaryActionsButtons"
+    @toggle="toggleCollapsed"
   >
     <template v-if="!isBasic" #default="{ isApproving, approveWithAuth, hasApprovalAuthError }">
       <approvals-auth
@@ -105,15 +80,13 @@ export default {
         @hide="clearError"
       />
     </template>
-    <template v-if="!isBasic" #footer>
+    <template v-if="!isBasic && !collapsed" #footer>
       <approvals-footer
         v-if="hasFooter"
-        v-model="isExpanded"
-        :suggested-approvers="approvals.suggested_approvers"
-        :approval-rules="mr.approvalRules"
-        :is-loading-rules="isLoadingRules"
-        :security-approvals-help-page-path="mr.securityApprovalsHelpPagePath"
+        :code-coverage-check-help-page-path="mr.codeCoverageCheckHelpPagePath"
         :eligible-approvers-docs-path="mr.eligibleApproversDocsPath"
+        :project-path="mr.targetProjectFullPath"
+        :iid="`${mr.iid}`"
       />
     </template>
   </approvals>

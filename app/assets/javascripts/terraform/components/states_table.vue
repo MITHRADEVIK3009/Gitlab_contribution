@@ -2,26 +2,25 @@
 import {
   GlAlert,
   GlBadge,
-  GlIcon,
   GlLink,
   GlLoadingIcon,
   GlSprintf,
   GlTable,
   GlTooltip,
+  GlTooltipDirective,
 } from '@gitlab/ui';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
-import { s__ } from '~/locale';
-import CiBadge from '~/vue_shared/components/ci_badge_link.vue';
+import { s__, sprintf } from '~/locale';
+import CiIcon from '~/vue_shared/components/ci_icon/ci_icon.vue';
 import TimeAgoTooltip from '~/vue_shared/components/time_ago_tooltip.vue';
 import timeagoMixin from '~/vue_shared/mixins/timeago';
 import StateActions from './states_table_actions.vue';
 
 export default {
   components: {
-    CiBadge,
+    CiIcon,
     GlAlert,
     GlBadge,
-    GlIcon,
     GlLink,
     GlLoadingIcon,
     GlSprintf,
@@ -29,6 +28,9 @@ export default {
     GlTooltip,
     StateActions,
     TimeAgoTooltip,
+  },
+  directives: {
+    GlTooltip: GlTooltipDirective,
   },
   mixins: [timeagoMixin],
   props: {
@@ -78,6 +80,8 @@ export default {
     locked: s__('Terraform|Locked'),
     lockedByUser: s__('Terraform|Locked by %{user} %{timeAgo}'),
     lockingState: s__('Terraform|Locking state'),
+    deleting: s__('Terraform|Removed'),
+    deletionInProgress: s__('Terraform|Deletion in progress'),
     name: s__('Terraform|Name'),
     pipeline: s__('Terraform|Pipeline'),
     removing: s__('Terraform|Removing'),
@@ -94,6 +98,12 @@ export default {
     },
     lockedByUserName(item) {
       return item.lockedByUser?.name || this.$options.i18n.unknownUser;
+    },
+    lockedByUserText(item) {
+      return sprintf(this.$options.i18n.lockedByUser, {
+        user: this.lockedByUserName(item),
+        timeAgo: this.timeFormatted(item.lockedAt),
+      });
     },
     pipelineDetailedStatus(item) {
       return item.latestVersion?.job?.detailedStatus;
@@ -122,79 +132,67 @@ export default {
     :items="states"
     :fields="fields"
     data-testid="terraform-states-table"
-    details-td-class="gl-p-0!"
+    details-td-class="!gl-p-0"
     fixed
     stacked="md"
   >
     <template #cell(name)="{ item }">
       <div
-        class="gl-display-flex align-items-center gl-justify-content-end gl-justify-content-md-start"
         data-testid="terraform-states-table-name"
+        class="gl-align-center gl-flex gl-justify-end gl-gap-3 md:gl-justify-start"
       >
-        <p class="gl-font-weight-bold gl-m-0 gl-text-gray-900">
+        <p class="gl-m-0 gl-text-gray-900">
           {{ item.name }}
         </p>
 
-        <div v-if="item.loadingLock" class="gl-mx-3">
-          <p class="gl-display-flex gl-justify-content-start gl-align-items-baseline gl-m-0">
-            <gl-loading-icon size="sm" class="gl-pr-1" />
-            {{ loadingLockText(item) }}
-          </p>
+        <div v-if="item.loadingLock">
+          <gl-loading-icon size="sm" class="gl-inline gl-pr-1" />
+          {{ loadingLockText(item) }}
         </div>
 
-        <div v-else-if="item.loadingRemove" class="gl-mx-3">
-          <p
-            class="gl-display-flex gl-justify-content-start gl-align-items-baseline gl-m-0 gl-text-red-500"
-          >
-            <gl-loading-icon size="sm" class="gl-pr-1" />
-            {{ $options.i18n.removing }}
-          </p>
+        <div v-else-if="item.loadingRemove">
+          <gl-loading-icon size="sm" class="gl-inline gl-pr-1" />
+          {{ $options.i18n.removing }}
+        </div>
+
+        <div
+          v-else-if="item.deletedAt"
+          v-gl-tooltip.right
+          :title="$options.i18n.deletionInProgress"
+          :data-testid="`state-badge-${item.name}`"
+        >
+          <gl-badge icon="remove">
+            {{ $options.i18n.deleting }}
+          </gl-badge>
         </div>
 
         <div
           v-else-if="item.lockedAt"
-          :id="`terraformLockedBadgeContainer${item.name}`"
-          class="gl-mx-3"
+          v-gl-tooltip.right
+          :title="lockedByUserText(item)"
+          :data-testid="`state-badge-${item.name}`"
         >
-          <gl-badge :id="`terraformLockedBadge${item.name}`">
-            <gl-icon name="lock" />
+          <gl-badge icon="lock">
             {{ $options.i18n.locked }}
           </gl-badge>
-
-          <gl-tooltip
-            :container="`terraformLockedBadgeContainer${item.name}`"
-            :target="`terraformLockedBadge${item.name}`"
-            placement="right"
-          >
-            <gl-sprintf :message="$options.i18n.lockedByUser">
-              <template #user>
-                {{ lockedByUserName(item) }}
-              </template>
-
-              <template #timeAgo>
-                {{ timeFormatted(item.lockedAt) }}
-              </template>
-            </gl-sprintf>
-          </gl-tooltip>
         </div>
       </div>
     </template>
 
     <template #cell(pipeline)="{ item }">
-      <div data-testid="terraform-states-table-pipeline" class="gl-min-h-7">
+      <div
+        data-testid="terraform-states-table-pipeline"
+        class="gl-flex gl-items-center gl-justify-end gl-gap-3 md:gl-justify-start"
+      >
         <gl-link v-if="pipelineID(item)" :href="pipelinePath(item)">
           #{{ pipelineID(item) }}
         </gl-link>
 
-        <div
-          v-if="pipelineDetailedStatus(item)"
-          :id="`terraformJobStatusContainer${item.name}`"
-          class="gl-my-2"
-        >
-          <ci-badge
+        <div v-if="pipelineDetailedStatus(item)" :id="`terraformJobStatusContainer${item.name}`">
+          <ci-icon
             :id="`terraformJobStatus${item.name}`"
             :status="pipelineDetailedStatus(item)"
-            class="gl-py-1"
+            show-status-text
           />
 
           <gl-tooltip
@@ -234,11 +232,7 @@ export default {
         variant="danger"
         @dismiss="row.toggleDetails"
       >
-        <span
-          v-for="errorMessage in row.item.errorMessages"
-          :key="errorMessage"
-          class="gl-display-flex gl-justify-content-start"
-        >
+        <span v-for="errorMessage in row.item.errorMessages" :key="errorMessage">
           {{ errorMessage }}
         </span>
       </gl-alert>

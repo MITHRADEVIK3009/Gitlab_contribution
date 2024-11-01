@@ -1,7 +1,10 @@
 # frozen_string_literal: true
 require 'spec_helper'
 
-RSpec.describe 'Sort Issuable List' do
+RSpec.describe 'Sort Issuable List', feature_category: :team_planning do
+  include Features::SortingHelpers
+  include ListboxHelpers
+
   let(:project) { create(:project, :public) }
 
   let(:first_created_issuable) { issuables.order_created_asc.first }
@@ -43,7 +46,7 @@ RSpec.describe 'Sort Issuable List' do
         let(:issuable_type) { :merge_request }
 
         it 'is "created date"' do
-          visit_merge_requests_with_state(project, 'open')
+          visit_merge_requests_with_state(project, 'opened')
 
           expect(selected_sort_order).to eq('created date')
           expect(first_merge_request).to include(last_created_issuable.title)
@@ -54,10 +57,10 @@ RSpec.describe 'Sort Issuable List' do
       context 'in the "merge requests / merged" tab', :js do
         let(:issuable_type) { :merged_merge_request }
 
-        it 'is "last updated"' do
+        it 'is "updated date"' do
           visit_merge_requests_with_state(project, 'merged')
 
-          expect(page).to have_button 'Last updated'
+          expect(page).to have_button 'Updated date'
           expect(first_merge_request).to include(last_updated_issuable.title)
           expect(last_merge_request).to include(first_updated_issuable.title)
         end
@@ -66,10 +69,10 @@ RSpec.describe 'Sort Issuable List' do
       context 'in the "merge requests / closed" tab', :js do
         let(:issuable_type) { :closed_merge_request }
 
-        it 'is "last updated"' do
+        it 'is "updated date"' do
           visit_merge_requests_with_state(project, 'closed')
 
-          expect(page).to have_button 'Last updated'
+          expect(page).to have_button 'Updated date'
           expect(first_merge_request).to include(last_updated_issuable.title)
           expect(last_merge_request).to include(first_updated_issuable.title)
         end
@@ -88,14 +91,13 @@ RSpec.describe 'Sort Issuable List' do
       end
     end
 
-    context 'custom sorting' do
+    context 'custom sorting', :js do
       let(:issuable_type) { :merge_request }
 
       it 'supports sorting in asc and desc order' do
-        visit_merge_requests_with_state(project, 'open')
+        visit_merge_requests_with_state(project, 'opened')
 
-        click_button('Created date')
-        click_link('Last updated')
+        select_from_listbox('Updated date', from: 'Created date')
 
         expect(first_merge_request).to include(last_updated_issuable.title)
         expect(last_merge_request).to include(first_updated_issuable.title)
@@ -152,10 +154,10 @@ RSpec.describe 'Sort Issuable List' do
       context 'in the "issues / closed" tab', :js do
         let(:issuable_type) { :closed_issue }
 
-        it 'is "last updated"' do
+        it 'is "updated date"' do
           visit_issues_with_state(project, 'closed')
 
-          expect(page).to have_button 'Last updated'
+          expect(page).to have_button 'Updated date'
           expect(first_issue).to include(last_updated_issuable.title)
           expect(last_issue).to include(first_updated_issuable.title)
         end
@@ -194,26 +196,21 @@ RSpec.describe 'Sort Issuable List' do
       it 'supports sorting in asc and desc order' do
         visit_issues_with_state(project, 'opened')
 
-        click_button('Created date')
-        click_on('Last updated')
+        pajamas_sort_by 'Updated date', from: 'Created date'
 
-        wait_for_requests
-
-        expect(first_issue).to include(last_updated_issuable.title)
-        expect(last_issue).to include(first_updated_issuable.title)
+        expect(page).to have_css('.issue:first-child', text: last_updated_issuable.title)
+        expect(page).to have_css('.issue:last-child', text: first_updated_issuable.title)
 
         click_on 'Sort direction'
 
-        wait_for_requests
-
-        expect(first_issue).to include(first_updated_issuable.title)
-        expect(last_issue).to include(last_updated_issuable.title)
+        expect(page).to have_css('.issue:first-child', text: first_updated_issuable.title)
+        expect(page).to have_css('.issue:last-child', text: last_updated_issuable.title)
       end
     end
   end
 
   def selected_sort_order
-    find('.filter-dropdown-container .dropdown button').text.downcase
+    find('.sort-dropdown-container').text.downcase
   end
 
   def visit_merge_requests_with_state(project, state)

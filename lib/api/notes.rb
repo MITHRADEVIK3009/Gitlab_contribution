@@ -3,10 +3,19 @@
 module API
   class Notes < ::API::Base
     include PaginationParams
+    include APIGuard
     helpers ::API::Helpers::NotesHelpers
-    helpers Helpers::RateLimiter
 
     before { authenticate! }
+
+    allow_access_with_scope :ai_workflows, if: ->(request) do
+      request.get? || request.head? || request.post?
+    end
+
+    urgency :low, [
+      '/projects/:id/merge_requests/:noteable_id/notes',
+      '/projects/:id/merge_requests/:noteable_id/notes/:note_id'
+    ]
 
     Helpers::NotesHelpers.feature_category_per_noteable_type.each do |noteable_type, feature_category|
       parent_type = noteable_type.parent_class.to_s.underscore
@@ -22,11 +31,11 @@ module API
         params do
           requires :noteable_id, type: Integer, desc: 'The ID of the noteable'
           optional :order_by, type: String, values: %w[created_at updated_at], default: 'created_at',
-                              desc: 'Return notes ordered by `created_at` or `updated_at` fields.'
+            desc: 'Return notes ordered by `created_at` or `updated_at` fields.'
           optional :sort, type: String, values: %w[asc desc], default: 'desc',
-                          desc: 'Return notes sorted in `asc` or `desc` order.'
+            desc: 'Return notes sorted in `asc` or `desc` order.'
           optional :activity_filter, type: String, values: UserPreference::NOTES_FILTERS.stringify_keys.keys, default: 'all_notes',
-                           desc: 'The type of notables which are returned.'
+            desc: 'The type of notables which are returned.'
           use :pagination
         end
         # rubocop: disable CodeReuse/ActiveRecord
@@ -47,7 +56,7 @@ module API
           notes = paginate(raw_notes)
           notes = prepare_notes_for_rendering(notes)
           notes = notes.select { |note| note.readable_by?(current_user) }
-          present notes, with: Entities::Note
+          present notes, with: Entities::Note, current_user: current_user
         end
         # rubocop: enable CodeReuse/ActiveRecord
 
@@ -69,29 +78,32 @@ module API
         params do
           requires :noteable_id, type: Integer, desc: 'The ID of the noteable'
           requires :body, type: String, desc: 'The content of a note'
-          optional :confidential, type: Boolean, desc: 'Confidentiality note flag, default is false'
+          optional :confidential, type: Boolean, desc: '[Deprecated in 15.5] Renamed to internal'
+          optional :internal, type: Boolean, desc: 'Internal note flag, default is false'
           optional :created_at, type: String, desc: 'The creation date of the note'
+          optional :merge_request_diff_head_sha, type: String, desc: 'The SHA of the head commit'
         end
         post ":id/#{noteables_str}/:noteable_id/notes", feature_category: feature_category do
           allowlist =
             Gitlab::CurrentSettings.current_application_settings.notes_create_limit_allowlist
-          check_rate_limit! :notes_create, [current_user], allowlist
+          check_rate_limit! :notes_create, scope: current_user, users_allowlist: allowlist
           noteable = find_noteable(noteable_type, params[:noteable_id])
 
           opts = {
             note: params[:body],
             noteable_type: noteables_str.classify,
             noteable_id: noteable.id,
-            confidential: params[:confidential],
-            created_at: params[:created_at]
+            internal: params[:internal] || params[:confidential],
+            created_at: params[:created_at],
+            merge_request_diff_head_sha: params[:merge_request_diff_head_sha]
           }
 
           note = create_note(noteable, opts)
 
-          if note.errors.keys == [:commands_only]
+          if note.errors.attribute_names == [:commands_only, :command_names]
             status 202
             present note, with: Entities::NoteCommands
-          elsif note.valid?
+          elsif note.persisted?
             present note, with: Entities.const_get(note.class.name, false)
           else
             note.errors.delete(:commands_only) if note.errors.has_key?(:commands)
@@ -106,7 +118,7 @@ module API
           requires :noteable_id, type: Integer, desc: 'The ID of the noteable'
           requires :note_id, type: Integer, desc: 'The ID of a note'
           optional :body, type: String, allow_blank: false, desc: 'The content of a note'
-          optional :confidential, type: Boolean, desc: 'Confidentiality note flag'
+          optional :confidential, type: Boolean, desc: '[Deprecated in 14.10] No longer allowed to update confidentiality of notes'
         end
         put ":id/#{noteables_str}/:noteable_id/notes/:note_id", feature_category: feature_category do
           noteable = find_noteable(noteable_type, params[:noteable_id])

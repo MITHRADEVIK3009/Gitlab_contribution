@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Banzai::Filter::InlineDiffFilter do
+RSpec.describe Banzai::Filter::InlineDiffFilter, feature_category: :source_code_management do
   include FilterSpecHelper
 
   it 'adds inline diff span tags for deletions when using square brackets' do
@@ -66,5 +66,20 @@ RSpec.describe Banzai::Filter::InlineDiffFilter do
   it 'preserves content inside tt tags' do
     doc = "<tt>START {+something added+} END</tt>"
     expect(filter(doc).to_html).to eq(doc)
+  end
+
+  it 'protects against malicious backtracking' do
+    doc = '[-{-' * 250_000
+
+    expect do
+      Timeout.timeout(BANZAI_FILTER_TIMEOUT_MAX) { filter(doc) }
+    end.not_to raise_error
+  end
+
+  it_behaves_like 'pipeline timing check'
+
+  it_behaves_like 'limits the number of filtered items' do
+    let(:text) { '[+added+] [+added+] [+added+]' }
+    let(:ends_with) { '</span> [+added+]' }
   end
 end

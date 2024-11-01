@@ -2,6 +2,9 @@
 - breadcrumb_title @application.name
 - page_title _("Edit"), @application.name, _("Applications")
 
-%h3.page-title Edit application
+= render 'web_ide_oauth_application_callout', application: @application
+
+%h1.page-title.gl-text-size-h-display
+  = _('Edit application')
 - @url = admin_application_path(@application)
 = render 'form', application: @application

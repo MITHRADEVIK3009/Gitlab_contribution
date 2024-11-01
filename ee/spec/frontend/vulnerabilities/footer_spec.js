@@ -1,6 +1,9 @@
-import { shallowMount } from '@vue/test-utils';
-import MockAdapter from 'axios-mock-adapter';
+import { GlLoadingIcon } from '@gitlab/ui';
+import Visibility from 'visibilityjs';
+import Vue from 'vue';
+import VueApollo from 'vue-apollo';
 import Api from 'ee/api';
+import vulnerabilityDiscussionsQuery from 'ee/security_dashboard/graphql/queries/vulnerability_discussions.query.graphql';
 import MergeRequestNote from 'ee/vue_shared/security_reports/components/merge_request_note.vue';
 import SolutionCard from 'ee/vue_shared/security_reports/components/solution_card.vue';
 import VulnerabilityFooter from 'ee/vulnerabilities/components/footer.vue';
@@ -10,20 +13,22 @@ import RelatedIssues from 'ee/vulnerabilities/components/related_issues.vue';
 import RelatedJiraIssues from 'ee/vulnerabilities/components/related_jira_issues.vue';
 import StatusDescription from 'ee/vulnerabilities/components/status_description.vue';
 import { VULNERABILITY_STATES } from 'ee/vulnerabilities/constants';
-import createFlash from '~/flash';
-import axios from '~/lib/utils/axios_utils';
-import initUserPopovers from '~/user_popovers';
+import { normalizeGraphQLNote } from 'ee/vulnerabilities/helpers';
+import createMockApollo from 'helpers/mock_apollo_helper';
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
+import waitForPromises from 'helpers/wait_for_promises';
+import { createAlert } from '~/alert';
+import { addTypenamesToDiscussion, generateNote } from './mock_data';
 
-const mockAxios = new MockAdapter(axios);
-jest.mock('~/flash');
-jest.mock('~/user_popovers');
+jest.mock('~/alert');
+
+Vue.use(VueApollo);
 
 describe('Vulnerability Footer', () => {
   let wrapper;
 
   const vulnerability = {
     id: 1,
-    discussionsUrl: '/discussions',
     notesUrl: '/notes',
     project: {
       fullPath: '/root/security-reports',
@@ -31,248 +36,263 @@ describe('Vulnerability Footer', () => {
     },
     canModifyRelatedIssues: true,
     relatedIssuesHelpPath: 'help/path',
-    hasMr: false,
     pipeline: {},
+    mergeRequestLinks: [],
   };
 
-  const createWrapper = (properties = {}, mountOptions = {}) => {
-    wrapper = shallowMount(VulnerabilityFooter, {
+  let discussion1;
+  let discussion2;
+
+  const discussionsHandler = ({
+    discussions: nodes,
+    errors = [],
+    success = true,
+    handler = jest.fn(),
+  }) =>
+    handler[success ? 'mockResolvedValueOnce' : 'mockRejectedValueOnce']({
+      data: {
+        errors,
+        vulnerability: {
+          id: `gid://gitlab/Vulnerability/${vulnerability.id}`,
+          discussions: {
+            nodes,
+          },
+        },
+      },
+    });
+
+  const createWrapper = ({ properties, queryHandler, mountOptions } = {}) => {
+    wrapper = shallowMountExtended(VulnerabilityFooter, {
       propsData: { vulnerability: { ...vulnerability, ...properties } },
+      apolloProvider: createMockApollo([[vulnerabilityDiscussionsQuery, queryHandler]]),
       ...mountOptions,
     });
   };
 
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-    mockAxios.reset();
+  const findDiscussions = () => wrapper.findAllComponents(HistoryEntry);
+  const findLoadingIcon = () => wrapper.findComponent(GlLoadingIcon);
+  const findMergeRequestNote = () => wrapper.findComponent(MergeRequestNote);
+  const findRelatedIssues = () => wrapper.findComponent(RelatedIssues);
+  const findRelatedJiraIssues = () => wrapper.findComponent(RelatedJiraIssues);
+
+  beforeEach(() => {
+    discussion1 = {
+      id: 'gid://gitlab/Discussion/7b4aa2d000ec81ba374a29b3ca3ee4c5f274f9ab',
+      replyId: 'gid://gitlab/Discussion/7b4aa2d000ec81ba374a29b3ca3ee4c5f274f9ab',
+      notes: {
+        nodes: [generateNote({ id: 100 })],
+      },
+    };
+
+    discussion2 = {
+      id: 'gid://gitlab/Discussion/0656f86109dc755c99c288c54d154b9705aaa796',
+      replyId: 'gid://gitlab/Discussion/0656f86109dc755c99c288c54d154b9705aaa796',
+      notes: {
+        nodes: [generateNote({ id: 200 })],
+      },
+    };
   });
 
-  describe('fetching discussions', () => {
-    it('calls the discussion url on if fetchDiscussions is called by the root', async () => {
-      createWrapper();
-      jest.spyOn(axios, 'get');
-      wrapper.vm.fetchDiscussions();
+  describe('discussions', () => {
+    const createWrapperAndFetchDiscussions = async ({ discussions, errors, success }) => {
+      createWrapper({ queryHandler: discussionsHandler({ discussions, errors, success }) });
+      await waitForPromises();
+    };
 
-      await axios.waitForAll();
+    const refetchDiscussions = async () => {
+      findDiscussions().at(0).vm.$emit('onCommentUpdated');
+      await waitForPromises();
+    };
 
-      expect(axios.get).toHaveBeenCalledTimes(1);
+    it('displays a loading spinner while fetching discussions', async () => {
+      createWrapper({ queryHandler: discussionsHandler({ discussions: [] }) });
+      expect(findDiscussions().exists()).toBe(false);
+      expect(findLoadingIcon().exists()).toBe(true);
+      await waitForPromises();
+      expect(findLoadingIcon().exists()).toBe(false);
+    });
+
+    it('fetches discussions and notes on mount', async () => {
+      await createWrapperAndFetchDiscussions({
+        discussions: [addTypenamesToDiscussion(discussion1), addTypenamesToDiscussion(discussion2)],
+      });
+
+      expect(findDiscussions().at(0).props()).toMatchObject({
+        discussion: {
+          ...addTypenamesToDiscussion(discussion1),
+          notes: [normalizeGraphQLNote(discussion1.notes.nodes[0])],
+        },
+      });
+
+      expect(findDiscussions().at(1).props()).toStrictEqual({
+        discussion: {
+          ...addTypenamesToDiscussion(discussion2),
+          notes: [normalizeGraphQLNote(discussion2.notes.nodes[0])],
+        },
+      });
+    });
+
+    it.each`
+      description                       | updateVulnerabilityState
+      ${'should fetch discussions'}     | ${true}
+      ${'should not fetch discussions'} | ${false}
+    `(
+      `$description when the passed-in vulnerability's state is "$updateVulnerabilityState"`,
+      async ({ updateVulnerabilityState }) => {
+        const queryHandler = discussionsHandler({ discussions: [] });
+        createWrapper({ queryHandler });
+        await waitForPromises();
+
+        expect(queryHandler).toHaveBeenCalledTimes(1);
+
+        await wrapper.setProps({
+          vulnerability: {
+            ...vulnerability,
+            state: updateVulnerabilityState ? 'newState' : vulnerability.state,
+          },
+        });
+
+        const expectedQueryCalls = updateVulnerabilityState ? 2 : 1;
+        expect(queryHandler).toHaveBeenCalledTimes(expectedQueryCalls);
+      },
+    );
+
+    it('shows an error the discussions could not be retrieved', async () => {
+      await createWrapperAndFetchDiscussions({
+        errors: [{ message: 'Something went wrong' }],
+        success: false,
+      });
+      expect(createAlert).toHaveBeenCalledWith({
+        message:
+          'Something went wrong while trying to retrieve the vulnerability history. Please try again later.',
+      });
+    });
+
+    it('polls the server every 10 seconds for new discussions and attaches a listener to visibility-js', async () => {
+      const setIntervalSpy = jest.spyOn(window, 'setInterval');
+      const visibilityChangeSpy = jest.spyOn(Visibility, 'change');
+      createWrapper({ queryHandler: discussionsHandler({ discussions: [] }) });
+      expect(setIntervalSpy).not.toHaveBeenCalled();
+      expect(visibilityChangeSpy).not.toHaveBeenCalled();
+      await waitForPromises();
+      expect(setIntervalSpy).toHaveBeenCalledWith(wrapper.vm.fetchDiscussions, 10000);
+      expect(visibilityChangeSpy).toHaveBeenCalled();
+    });
+
+    it('removes the poll and visibility listener when unmounted', async () => {
+      const clearIntervalSpy = jest.spyOn(window, 'clearInterval');
+      const visibilityUnbindSpy = jest.spyOn(Visibility, 'unbind');
+      await createWrapperAndFetchDiscussions({ discussions: [] });
+      wrapper.destroy();
+      expect(clearIntervalSpy).toHaveBeenCalled();
+      expect(visibilityUnbindSpy).toHaveBeenCalled();
+    });
+
+    it('does not remove the listener when the visibility changes', async () => {
+      const clearIntervalSpy = jest.spyOn(window, 'clearInterval');
+      const visibilityUnbindSpy = jest.spyOn(Visibility, 'unbind');
+      const visibilityHiddenSpy = jest
+        .spyOn(Visibility, 'hidden')
+        .mockImplementationOnce(() => false) // This is called in startPolling
+        .mockImplementationOnce(() => true); // This is called in visibilityChangeListener
+      const visibilityChangeSpy = jest
+        .spyOn(Visibility, 'change')
+        .mockImplementation((callback) => callback());
+      await createWrapperAndFetchDiscussions({ discussions: [] });
+      expect(visibilityHiddenSpy).toHaveBeenCalled();
+      expect(visibilityChangeSpy).toHaveBeenCalled();
+      expect(clearIntervalSpy).toHaveBeenCalled();
+      expect(visibilityUnbindSpy).not.toHaveBeenCalled();
+    });
+
+    it('emits the vulnerability-state-change event when the system note is new', async () => {
+      const eventName = 'vulnerability-state-change';
+      const queryHandler = discussionsHandler({
+        discussions: [addTypenamesToDiscussion(discussion1)],
+      }); // first call
+      discussionsHandler({
+        discussions: [addTypenamesToDiscussion(discussion1)],
+        handler: queryHandler,
+      }); // second call is the same
+      discussionsHandler({
+        discussions: [addTypenamesToDiscussion(discussion1), addTypenamesToDiscussion(discussion2)],
+        handler: queryHandler,
+      }); // for the third call we change the number of discussions
+
+      createWrapper({
+        queryHandler,
+      });
+
+      // Wait that the initial call has been made
+      await waitForPromises();
+
+      // At this stage the handler should not be called because it's the first call (so page load).
+      expect(wrapper.emitted(eventName)).toBeUndefined();
+
+      // Fetch again with same data
+      await refetchDiscussions();
+
+      // There should be no new discussions so the event should be emitted once
+      expect(wrapper.emitted(eventName)).toBeUndefined();
+
+      // Fetch again with different data
+      await refetchDiscussions();
+
+      // The event should be emitted once as there is a new discussion
+      expect(wrapper.emitted(eventName)).toHaveLength(1);
     });
   });
 
   describe('solution card', () => {
-    it('does show solution card when there is one', () => {
-      const properties = { remediations: [{ diff: [{}] }], solution: 'some solution' };
-      createWrapper(properties);
+    it.each`
+      solutionHtml       | solution      | remediations                | expected
+      ${'solution HTML'} | ${null}       | ${[]}                       | ${'solution HTML'}
+      ${null}            | ${'solution'} | ${[]}                       | ${'solution'}
+      ${null}            | ${null}       | ${[{ summary: 'summary' }]} | ${'summary'}
+      ${'solution HTML'} | ${'solution'} | ${[{ summary: 'summary' }]} | ${'solution HTML'}
+      ${null}            | ${'solution'} | ${[{ summary: 'summary' }]} | ${'solution'}
+    `(
+      `shows the solution card with expected text: '$expected'`,
+      ({ solutionHtml, solution, remediations, expected }) => {
+        createWrapper({ properties: { solutionHtml, solution, remediations } });
 
-      expect(wrapper.find(SolutionCard).exists()).toBe(true);
-      expect(wrapper.find(SolutionCard).props()).toEqual({
-        solution: properties.solution,
-        remediation: properties.remediations[0],
-        hasDownload: true,
-        hasMr: vulnerability.hasMr,
-      });
-    });
+        expect(wrapper.findComponent(SolutionCard).props('solutionText')).toBe(expected);
+      },
+    );
 
-    it('does not show solution card when there is not one', () => {
+    it('does not show solution card when there is no solution', () => {
       createWrapper();
-      expect(wrapper.find(SolutionCard).exists()).toBe(false);
+      expect(wrapper.findComponent(SolutionCard).exists()).toBe(false);
     });
   });
 
   describe('merge request note', () => {
-    const mergeRequestNote = () => wrapper.find(MergeRequestNote);
-
     it('does not show merge request note when a merge request does not exist for the vulnerability', () => {
       createWrapper();
-      expect(mergeRequestNote().exists()).toBe(false);
+      expect(findMergeRequestNote().exists()).toBe(false);
     });
 
     it('shows merge request note when a merge request exists for the vulnerability', () => {
       // The object itself does not matter, we just want to make sure it's passed to the issue note.
-      const mergeRequestFeedback = {};
+      const mergeRequestLinks = [{}];
 
-      createWrapper({ mergeRequestFeedback });
-      expect(mergeRequestNote().exists()).toBe(true);
-      expect(mergeRequestNote().props('feedback')).toBe(mergeRequestFeedback);
-    });
-  });
-
-  describe('state history', () => {
-    const discussionUrl = vulnerability.discussionsUrl;
-
-    const historyList = () => wrapper.find({ ref: 'historyList' });
-    const historyEntries = () => wrapper.findAll(HistoryEntry);
-
-    it('does not render the history list if there are no history items', () => {
-      mockAxios.onGet(discussionUrl).replyOnce(200, []);
-      createWrapper();
-      expect(historyList().exists()).toBe(false);
-    });
-
-    it('renders the history list if there are history items', () => {
-      // The shape of this object doesn't matter for this test, we just need to verify that it's passed to the history
-      // entry.
-      const historyItems = [
-        { id: 1, note: 'some note' },
-        { id: 2, note: 'another note' },
-      ];
-      mockAxios.onGet(discussionUrl).replyOnce(200, historyItems, { date: Date.now() });
-      createWrapper();
-
-      return axios.waitForAll().then(() => {
-        expect(historyList().exists()).toBe(true);
-        expect(historyEntries()).toHaveLength(2);
-        const entry1 = historyEntries().at(0);
-        const entry2 = historyEntries().at(1);
-        expect(entry1.props('discussion')).toEqual(historyItems[0]);
-        expect(entry2.props('discussion')).toEqual(historyItems[1]);
-      });
-    });
-
-    it('calls initUserPopovers when a new history item is retrieved', () => {
-      const historyItems = [{ id: 1, note: 'some note' }];
-      mockAxios.onGet(discussionUrl).replyOnce(200, historyItems, { date: Date.now() });
-
-      expect(initUserPopovers).not.toHaveBeenCalled();
-      createWrapper();
-
-      return axios.waitForAll().then(() => {
-        expect(initUserPopovers).toHaveBeenCalled();
-      });
-    });
-
-    it('shows an error the history list could not be retrieved', () => {
-      mockAxios.onGet(discussionUrl).replyOnce(500);
-      createWrapper();
-
-      return axios.waitForAll().then(() => {
-        expect(createFlash).toHaveBeenCalledTimes(1);
-      });
-    });
-
-    describe('new notes polling', () => {
-      jest.useFakeTimers();
-
-      const getDiscussion = (entries, index) => entries.at(index).props('discussion');
-      const createNotesRequest = (...notes) =>
-        mockAxios
-          .onGet(vulnerability.notes_url)
-          .replyOnce(200, { notes, lastFetchedAt: Date.now() });
-
-      // Following #217184 the vulnerability polling uses an initial timeout
-      // which we need to run and then wait for the subsequent request.
-      const startTimeoutsAndAwaitRequests = async () => {
-        expect(setTimeout).toHaveBeenCalledTimes(1);
-        jest.runAllTimers();
-
-        return axios.waitForAll();
-      };
-
-      beforeEach(() => {
-        const historyItems = [
-          { id: 1, notes: [{ id: 100, note: 'some note', discussion_id: 1 }] },
-          { id: 2, notes: [{ id: 200, note: 'another note', discussion_id: 2 }] },
-        ];
-        mockAxios.onGet(discussionUrl).replyOnce(200, historyItems, { date: Date.now() });
-        createWrapper();
-      });
-
-      it('updates an existing note if it already exists', () => {
-        const note = { id: 100, note: 'updated note', discussion_id: 1 };
-        createNotesRequest(note);
-
-        return axios.waitForAll().then(async () => {
-          await startTimeoutsAndAwaitRequests();
-
-          const entries = historyEntries();
-          expect(entries).toHaveLength(2);
-          const discussion = getDiscussion(entries, 0);
-          expect(discussion.notes.length).toBe(1);
-          expect(discussion.notes[0].note).toBe('updated note');
-        });
-      });
-
-      it('adds a new note to an existing discussion if the note does not exist', () => {
-        const note = { id: 101, note: 'new note', discussion_id: 1 };
-        createNotesRequest(note);
-
-        return axios.waitForAll().then(async () => {
-          await startTimeoutsAndAwaitRequests();
-
-          const entries = historyEntries();
-          expect(entries).toHaveLength(2);
-          const discussion = getDiscussion(entries, 0);
-          expect(discussion.notes.length).toBe(2);
-          expect(discussion.notes[1].note).toBe('new note');
-        });
-      });
-
-      it('creates a new discussion with a new note if the discussion does not exist', () => {
-        const note = { id: 300, note: 'new note on a new discussion', discussion_id: 3 };
-        createNotesRequest(note);
-
-        return axios.waitForAll().then(async () => {
-          await startTimeoutsAndAwaitRequests();
-
-          const entries = historyEntries();
-          expect(entries).toHaveLength(3);
-          const discussion = getDiscussion(entries, 2);
-          expect(discussion.notes.length).toBe(1);
-          expect(discussion.notes[0].note).toBe('new note on a new discussion');
-        });
-      });
-
-      it('calls initUserPopovers when a new note is retrieved', () => {
-        expect(initUserPopovers).not.toHaveBeenCalled();
-        const note = { id: 300, note: 'new note on a new discussion', discussion_id: 3 };
-        createNotesRequest(note);
-
-        return axios.waitForAll().then(() => {
-          expect(initUserPopovers).toHaveBeenCalled();
-        });
-      });
-
-      it('shows an error if the notes poll fails', () => {
-        mockAxios.onGet(vulnerability.notes_url).replyOnce(500);
-
-        return axios.waitForAll().then(async () => {
-          await startTimeoutsAndAwaitRequests();
-
-          expect(historyEntries()).toHaveLength(2);
-          expect(mockAxios.history.get).toHaveLength(2);
-          expect(createFlash).toHaveBeenCalled();
-        });
-      });
-
-      it('emits the vulnerability-state-change event when the system note is new', async () => {
-        const handler = jest.fn();
-        wrapper.vm.$on('vulnerability-state-change', handler);
-
-        const note = { system: true, id: 1, discussion_id: 3 };
-        createNotesRequest(note);
-
-        await axios.waitForAll();
-
-        await startTimeoutsAndAwaitRequests();
-
-        expect(handler).toHaveBeenCalledTimes(1);
-      });
+      createWrapper({ properties: { mergeRequestLinks } });
+      expect(findMergeRequestNote().exists()).toBe(true);
+      expect(findMergeRequestNote().props('feedback')).toBe(mergeRequestLinks.at(-1));
     });
   });
 
   describe('related issues', () => {
-    const relatedIssues = () => wrapper.find(RelatedIssues);
-
     it('has the correct props', () => {
       const endpoint = Api.buildUrl(Api.vulnerabilityIssueLinksPath).replace(
         ':id',
         vulnerability.id,
       );
+
       createWrapper();
 
-      expect(relatedIssues().exists()).toBe(true);
-      expect(relatedIssues().props()).toMatchObject({
+      expect(findRelatedIssues().exists()).toBe(true);
+      expect(findRelatedIssues().props()).toMatchObject({
         endpoint,
         canModifyRelatedIssues: vulnerability.canModifyRelatedIssues,
         projectPath: vulnerability.project.fullPath,
@@ -282,39 +302,27 @@ describe('Vulnerability Footer', () => {
   });
 
   describe('related jira issues', () => {
-    const relatedJiraIssues = () => wrapper.find(RelatedJiraIssues);
-
     describe.each`
-      createJiraIssueUrl | createVulnerabilityJiraIssueViaGraphql | shouldShowRelatedJiraIssues
-      ${'http://foo'}    | ${false}                               | ${true}
-      ${'http://foo'}    | ${true}                                | ${true}
-      ${''}              | ${true}                                | ${true}
-      ${''}              | ${false}                               | ${false}
+      createJiraIssueUrl | shouldShowRelatedJiraIssues
+      ${'http://foo'}    | ${true}
+      ${''}              | ${false}
     `(
-      'with createVulnerabilityJiraIssueViaGraphql set to "$createVulnerabilityJiraIssueViaGraphql"',
-      ({
-        createJiraIssueUrl,
-        createVulnerabilityJiraIssueViaGraphql,
-        shouldShowRelatedJiraIssues,
-      }) => {
+      'with "createJiraIssueUrl" set to "$createJiraIssueUrl"',
+      ({ createJiraIssueUrl, shouldShowRelatedJiraIssues }) => {
         beforeEach(() => {
-          createWrapper(
-            {},
-            {
+          createWrapper({
+            mountOptions: {
               provide: {
                 createJiraIssueUrl,
-                glFeatures: {
-                  createVulnerabilityJiraIssueViaGraphql,
-                },
               },
             },
-          );
+          });
         });
 
         it(`${
           shouldShowRelatedJiraIssues ? 'should' : 'should not'
         } show related Jira issues`, () => {
-          expect(relatedJiraIssues().exists()).toBe(shouldShowRelatedJiraIssues);
+          expect(findRelatedJiraIssues().exists()).toBe(shouldShowRelatedJiraIssues);
         });
       },
     );
@@ -322,21 +330,29 @@ describe('Vulnerability Footer', () => {
 
   describe('detection note', () => {
     const detectionNote = () => wrapper.find('[data-testid="detection-note"]');
-    const statusDescription = () => wrapper.find(StatusDescription);
+    const statusDescription = () => wrapper.findComponent(StatusDescription);
     const vulnerabilityStates = Object.keys(VULNERABILITY_STATES);
 
     it.each(vulnerabilityStates)(
       `shows detection note when vulnerability state is '%s'`,
       (state) => {
-        createWrapper({ state });
+        createWrapper({ properties: { state } });
 
         expect(detectionNote().exists()).toBe(true);
         expect(statusDescription().props('vulnerability')).toEqual({
           state: 'detected',
           pipeline: vulnerability.pipeline,
+          scanner: vulnerability.scanner,
+          detectedAt: vulnerability.detectedAt,
         });
       },
     );
+
+    it('does not show the detection note when the vulnerability has no pipeline (e.g.: was manually created)', () => {
+      createWrapper({ properties: { pipeline: null } });
+
+      expect(detectionNote().exists()).toBe(false);
+    });
   });
 
   describe('generic report', () => {
@@ -346,7 +362,7 @@ describe('Vulnerability Footer', () => {
 
     describe('when a vulnerability contains a details property', () => {
       beforeEach(() => {
-        createWrapper({ details: mockDetails });
+        createWrapper({ properties: { details: mockDetails } });
       });
 
       it('renders the report section', () => {

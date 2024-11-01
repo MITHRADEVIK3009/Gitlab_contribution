@@ -8,15 +8,32 @@ class DashboardController < Dashboard::ApplicationController
   prepend_before_action(only: [:issues_calendar]) { authenticate_sessionless_user!(:ics) }
 
   before_action :event_filter, only: :activity
-  before_action :projects, only: [:issues, :merge_requests]
-  before_action :set_show_full_reference, only: [:issues, :merge_requests]
-  before_action :check_filters_presence!, only: [:issues, :merge_requests]
+  before_action :projects, only: [:issues, :merge_requests, :search_merge_requests]
+  before_action :set_show_full_reference, only: [:issues, :merge_requests, :search_merge_requests]
+  before_action :check_filters_presence!, only: [:issues, :merge_requests, :search_merge_requests]
+
+  before_action only: :issues do
+    push_frontend_feature_flag(:frontend_caching)
+  end
+
+  before_action only: [:merge_requests, :search_merge_requests] do
+    push_frontend_feature_flag(:mr_approved_filter, type: :ops)
+  end
+
+  before_action only: [:merge_requests] do
+    if request.query_string.present? && current_user.merge_request_dashboard_enabled?
+      redirect_to merge_requests_search_dashboard_path(params: request.query_parameters), status: :moved_permanently
+    end
+  end
 
   respond_to :html
 
-  feature_category :users, [:activity]
-  feature_category :issue_tracking, [:issues, :issues_calendar]
-  feature_category :code_review, [:merge_requests]
+  feature_category :user_profile, [:activity]
+  feature_category :team_planning, [:issues, :issues_calendar]
+  feature_category :code_review_workflow, [:merge_requests, :search_merge_requests]
+
+  urgency :low, [:merge_requests, :activity, :search_merge_requests]
+  urgency :low, [:issues, :issues_calendar]
 
   def activity
     respond_to do |format|
@@ -29,21 +46,28 @@ class DashboardController < Dashboard::ApplicationController
     end
   end
 
+  def search_merge_requests
+    render_merge_requests
+  end
+
   protected
 
   def load_events
     @events =
-      if params[:filter] == "followed"
-        load_user_events
-      else
+      case params[:filter]
+      when "projects", "starred"
         load_project_events
+      when "followed"
+        load_user_events(current_user.followees)
+      else
+        load_user_events(current_user)
       end
 
     Events::RenderService.new(current_user).execute(@events)
   end
 
-  def load_user_events
-    UserRecentEventsFinder.new(current_user, current_user.followees, event_filter, params).execute
+  def load_user_events(user)
+    UserRecentEventsFinder.new(current_user, user, event_filter, params).execute
   end
 
   def load_project_events
@@ -65,10 +89,15 @@ class DashboardController < Dashboard::ApplicationController
   end
 
   def check_filters_presence!
-    no_scalar_filters_set = finder_type.scalar_params.none? { |k| params.key?(k) }
-    no_array_filters_set = finder_type.array_params.none? { |k, _| params.key?(k) }
+    no_scalar_filters_set = finder_type.scalar_params.none? { |k| params[k].present? }
+    no_array_filters_set = finder_type.array_params.none? { |k, _| params[k].present? }
 
-    @no_filters_set = no_scalar_filters_set && no_array_filters_set
+    # The `in` param is a modifier of `search`. If it's present while the `search`
+    # param isn't, the finder won't use the `in` param. We consider this as a no
+    # filter scenario.
+    no_search_filter_set = params[:in].present? && params[:search].blank?
+
+    @no_filters_set = (no_scalar_filters_set && no_array_filters_set) || no_search_filter_set
 
     return unless @no_filters_set
 

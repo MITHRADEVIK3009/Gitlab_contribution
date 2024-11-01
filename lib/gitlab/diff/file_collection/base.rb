@@ -11,7 +11,7 @@ module Gitlab
         delegate :count, :size, :real_size, to: :raw_diff_files
 
         def self.default_options
-          ::Commit.max_diff_options.merge(ignore_whitespace_change: false, expanded: false, include_stats: true)
+          ::Commit.max_diff_options.merge(ignore_whitespace_change: false, expanded: false, include_stats: true, use_extra_viewer_as_main: false)
         end
 
         def initialize(diffable, project:, diff_options: nil, diff_refs: nil, fallback_diff_refs: nil)
@@ -25,6 +25,7 @@ module Gitlab
           @diff_refs = diff_refs
           @fallback_diff_refs = fallback_diff_refs
           @repository = project.repository
+          @use_extra_viewer_as_main = diff_options.delete(:use_extra_viewer_as_main)
         end
 
         def diffs
@@ -43,8 +44,16 @@ module Gitlab
           end
         end
 
+        # This is either the new path, otherwise the old path for the diff_file
         def diff_file_paths
-          diff_files.map(&:file_path)
+          diffs.map do |diff|
+            diff.new_path.presence || diff.old_path
+          end
+        end
+
+        # This is both the new and old paths for the diff_file
+        def diff_paths
+          diff_files.map(&:paths).flatten.uniq
         end
 
         def pagination_data
@@ -61,20 +70,12 @@ module Gitlab
           end
         end
 
-        def diff_file_with_old_path(old_path, a_mode = nil)
-          if Feature.enabled?(:file_identifier_hash) && a_mode.present?
-            diff_files.find { |diff_file| diff_file.old_path == old_path && diff_file.a_mode == a_mode }
-          else
-            diff_files.find { |diff_file| diff_file.old_path == old_path }
-          end
+        def diff_file_with_old_path(old_path)
+          diff_files.find { |diff_file| diff_file.old_path == old_path }
         end
 
-        def diff_file_with_new_path(new_path, b_mode = nil)
-          if Feature.enabled?(:file_identifier_hash) && b_mode.present?
-            diff_files.find { |diff_file| diff_file.new_path == new_path && diff_file.b_mode == b_mode }
-          else
-            diff_files.find { |diff_file| diff_file.new_path == new_path }
-          end
+        def diff_file_with_new_path(new_path)
+          diff_files.find { |diff_file| diff_file.new_path == new_path }
         end
 
         def clear_cache
@@ -114,16 +115,25 @@ module Gitlab
 
           stats = diff_stats_collection&.find_by_path(diff.new_path)
 
-          Gitlab::Diff::File.new(diff,
-                                 repository: project.repository,
-                                 diff_refs: diff_refs,
-                                 fallback_diff_refs: fallback_diff_refs,
-                                 stats: stats)
+          diff_file = Gitlab::Diff::File.new(diff,
+            repository: project.repository,
+            diff_refs: diff_refs,
+            fallback_diff_refs: fallback_diff_refs,
+            stats: stats,
+            max_blob_size: self.class.max_blob_size(project))
+
+          if @use_extra_viewer_as_main && diff_file.has_renderable?
+            diff_file.rendered
+          else
+            diff_file
+          end
         end
 
         def sort_diffs(diffs)
           Gitlab::Diff::FileCollectionSorter.new(diffs).sort
         end
+
+        def self.max_blob_size(_) = nil
       end
     end
   end

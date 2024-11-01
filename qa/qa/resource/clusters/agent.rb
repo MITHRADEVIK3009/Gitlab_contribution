@@ -16,37 +16,31 @@ module QA
           @name = "my-agent"
         end
 
-        def fabricate!
-          puts 'TODO: FABRICATE VIA UI'
+        def fabricate!; end
+
+        def resource_web_url(resource)
+          super
+        rescue ResourceURLMissingError
+          # this particular resource does not expose a web_url property
         end
-        # TODO
-        #
-        # The UI for this model is not yet implemented. So far it can only be
-        # created through the GraphQL API
-        # def fabricate
-        #
-        # end
 
         def api_get_path
-          "gid://gitlab/Clusters::Agent/#{id}"
+          "/projects/#{project.id}/cluster_agents/#{id}"
         end
 
         def api_post_path
-          "/graphql"
+          "/projects/#{project.id}/cluster_agents"
+        end
+
+        def api_delete_path
+          api_get_path
         end
 
         def api_post_body
-          <<~GQL
-          mutation createAgent {
-            createClusterAgent(input: { projectPath: "#{project.full_path}", name: "#{@name}" }) {
-              clusterAgent {
-                id
-                name
-              }
-              errors
-            }
+          {
+            id: project.id,
+            name: name
           }
-          GQL
         end
       end
     end

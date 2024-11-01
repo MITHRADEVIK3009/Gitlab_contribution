@@ -3,6 +3,7 @@
 class ContextCommitsDiff
   include ActsAsPaginatedDiff
 
+  delegate :head, :base, to: :compare
   attr_reader :merge_request
 
   def initialize(merge_request)
@@ -35,6 +36,10 @@ class ContextCommitsDiff
       base_sha: commits.last&.diff_refs&.base_sha,
       head_sha: commits.first&.diff_refs&.head_sha
     )
+  end
+
+  def has_encoded_file_paths?
+    merge_request.merge_request_context_commit_diff_files.where(encoded_file_path: true).any?
   end
 
   private

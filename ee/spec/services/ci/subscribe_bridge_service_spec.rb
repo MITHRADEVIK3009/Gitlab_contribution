@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Ci::SubscribeBridgeService do
+RSpec.describe Ci::SubscribeBridgeService, feature_category: :continuous_integration do
   let(:project) { create(:project) }
   let(:user) { create(:user) }
   let(:bridge) { build(:ci_bridge, upstream: upstream_project) }
@@ -17,11 +17,10 @@ RSpec.describe Ci::SubscribeBridgeService do
 
       context 'when the upstream project has a pipeline' do
         let!(:upstream_pipeline) do
-          create(
-            :ci_pipeline, project: upstream_project,
+          create(:ci_pipeline,
+            project: upstream_project,
             ref: upstream_project.default_branch,
-            sha: upstream_project.commit.sha
-          )
+            sha: upstream_project.commit.sha)
         end
 
         context 'when the user has permissions' do

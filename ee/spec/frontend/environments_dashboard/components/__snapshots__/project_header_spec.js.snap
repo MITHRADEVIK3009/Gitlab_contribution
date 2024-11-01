@@ -2,82 +2,74 @@
 
 exports[`Project Header matches the snapshot 1`] = `
 <div
-  class="gl-display-flex gl-align-items-center page-title-holder text-secondary gl-justify-content-space-between pb-2 mb-3"
+  class="gl-border-1 gl-border-b-solid gl-border-gray-100 gl-flex gl-items-center gl-justify-between gl-mb-5 gl-pb-3 gl-text-gray-500"
 >
   <div
-    class="gl-display-flex gl-align-items-center"
+    class="gl-flex gl-items-center"
   >
     <project-avatar-stub
-      class="flex-shrink-0"
-      project="[object Object]"
-      size="20"
+      class="gl-mr-3"
+      projectavatarurl="/namespace-avatar"
+      projectid="1"
+      projectname="hello"
+      size="24"
     />
-     
     <gl-link-stub
-      class="js-namespace-link text-secondary"
+      class="gl-mr-3 gl-text-gray-500"
+      data-testid="namespace-link"
       href="/hello"
     >
-      <span
-        class="js-namespace gl-mr-3"
-      >
-         hello 
-      </span>
+      hello
     </gl-link-stub>
-     
     <span
       class="gl-mr-3"
     >
       &gt;
     </span>
-     
     <project-avatar-stub
-      class="flex-shrink-0"
-      project="[object Object]"
-      size="20"
+      class="gl-mr-3"
+      projectavatarurl="/project-avatar"
+      projectid="2"
+      projectname="world"
+      size="24"
     />
-     
     <gl-link-stub
-      class="js-project-link text-secondary"
+      class="gl-mr-3 gl-text-gray-500"
+      data-testid="project-link"
     >
-      <span
-        class="js-name gl-mr-3"
-      >
-         world 
-      </span>
+      world
     </gl-link-stub>
   </div>
-   
   <div
-    class="gl-display-flex js-more-actions"
+    class="gl-flex"
   >
-    <gl-dropdown-stub
+    <gl-disclosure-dropdown-stub
+      autoclose="true"
       category="primary"
-      headertext=""
-      hideheaderborder="true"
-      right="true"
+      class="gl-text-gray-500"
+      icon="ellipsis_v"
+      items=""
+      nocaret="true"
+      placement="bottom-start"
+      positioningstrategy="absolute"
       size="medium"
-      text=""
-      toggleclass="js-more-actions-toggle gl-display-flex gl-align-items-center gl-px-3! gl-bg-transparent gl-shadow-none!"
+      textsronly="true"
+      title="More actions"
+      toggleclass="gl-flex gl-items-center !gl-px-3 gl-bg-transparent !gl-shadow-none"
+      toggleid="dropdown-toggle-btn-2"
+      toggletext="More actions"
       variant="default"
     >
-       
-      <gl-dropdown-item-stub
-        avatarurl=""
-        class="js-remove-button"
-        iconcolor=""
-        iconname=""
-        iconrightarialabel=""
-        iconrightname=""
-        secondarytext=""
-        variant="link"
+      <gl-disclosure-dropdown-item-stub
+        data-testid="remove-project-button"
       >
         <span
-          class="text-danger"
+          class="gl-text-red-500"
         >
-           Remove 
+          Remove
         </span>
-      </gl-dropdown-item-stub>
-    </gl-dropdown-stub>
+      </gl-disclosure-dropdown-item-stub>
+    </gl-disclosure-dropdown-stub>
   </div>
 </div>
 `;

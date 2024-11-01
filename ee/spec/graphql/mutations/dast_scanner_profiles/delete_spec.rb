@@ -3,14 +3,15 @@
 require 'spec_helper'
 
 RSpec.describe Mutations::DastScannerProfiles::Delete do
+  include GraphqlHelpers
+
   let_it_be(:project) { create(:project) }
-  let_it_be(:user) { create(:user) }
-  let_it_be(:full_path) { project.full_path }
+  let_it_be(:current_user) { create(:user) }
   let_it_be(:dast_scanner_profile) { create(:dast_scanner_profile, project: project) }
 
   let(:dast_scanner_profile_id) { dast_scanner_profile.to_global_id }
 
-  subject(:mutation) { described_class.new(object: nil, context: { current_user: user }, field: nil) }
+  subject(:mutation) { described_class.new(object: nil, context: query_context, field: nil) }
 
   before do
     stub_licensed_features(security_on_demand_scans: true)
@@ -20,18 +21,7 @@ RSpec.describe Mutations::DastScannerProfiles::Delete do
 
   describe '#resolve' do
     subject do
-      mutation.resolve(
-        full_path: full_path,
-        id: dast_scanner_profile_id
-      )
-    end
-
-    context 'when the project does not exist' do
-      let(:full_path) { SecureRandom.hex }
-
-      it 'raises an exception' do
-        expect { subject }.to raise_error(Gitlab::Graphql::Errors::ResourceNotAvailable)
-      end
+      mutation.resolve(id: dast_scanner_profile_id)
     end
 
     context 'when the user is not associated with the project' do
@@ -42,7 +32,7 @@ RSpec.describe Mutations::DastScannerProfiles::Delete do
 
     context 'when the user can run a DAST scan' do
       before do
-        project.add_developer(user)
+        project.add_developer(current_user)
       end
 
       it 'deletes the DAST scanner profile' do
@@ -50,10 +40,10 @@ RSpec.describe Mutations::DastScannerProfiles::Delete do
       end
 
       context 'when the dast_scanner_profile does not exist' do
-        let(:dast_scanner_profile_id) { Gitlab::GlobalId.build(nil, model_name: 'DastScannerProfile', id: 'does_not_exist') }
+        let(:dast_scanner_profile_id) { global_id_of(model_name: 'DastScannerProfile', id: 'does_not_exist') }
 
-        it 'returns an error' do
-          expect(subject[:errors]).to include('Scanner profile not found for given parameters')
+        it 'raises an exception' do
+          expect { subject }.to raise_error(Gitlab::Graphql::Errors::ResourceNotAvailable)
         end
       end
 

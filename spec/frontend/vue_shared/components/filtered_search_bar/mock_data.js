@@ -1,17 +1,38 @@
 import { GlFilteredSearchToken } from '@gitlab/ui';
-import { mockLabels } from 'jest/vue_shared/components/sidebar/labels_select_vue/mock_data';
+import { mockLabels } from 'jest/sidebar/components/labels/labels_select_vue/mock_data';
 import Api from '~/api';
-import { OPERATOR_IS_ONLY } from '~/vue_shared/components/filtered_search_bar/constants';
-import AuthorToken from '~/vue_shared/components/filtered_search_bar/tokens/author_token.vue';
+import {
+  FILTERED_SEARCH_TERM,
+  OPERATORS_IS,
+  TOKEN_TITLE_AUTHOR,
+  TOKEN_TITLE_CONTACT,
+  TOKEN_TITLE_LABEL,
+  TOKEN_TITLE_MILESTONE,
+  TOKEN_TITLE_MY_REACTION,
+  TOKEN_TITLE_ORGANIZATION,
+  TOKEN_TITLE_RELEASE,
+  TOKEN_TITLE_SOURCE_BRANCH,
+  TOKEN_TYPE_AUTHOR,
+  TOKEN_TYPE_CONFIDENTIAL,
+  TOKEN_TYPE_CONTACT,
+  TOKEN_TYPE_LABEL,
+  TOKEN_TYPE_MILESTONE,
+  TOKEN_TYPE_MY_REACTION,
+  TOKEN_TYPE_ORGANIZATION,
+  TOKEN_TYPE_RELEASE,
+  TOKEN_TYPE_SOURCE_BRANCH,
+} from '~/vue_shared/components/filtered_search_bar/constants';
+import { EMOJI_THUMBS_UP } from '~/emoji/constants';
+import UserToken from '~/vue_shared/components/filtered_search_bar/tokens/user_token.vue';
 import BranchToken from '~/vue_shared/components/filtered_search_bar/tokens/branch_token.vue';
 import EmojiToken from '~/vue_shared/components/filtered_search_bar/tokens/emoji_token.vue';
-import EpicToken from '~/vue_shared/components/filtered_search_bar/tokens/epic_token.vue';
-import IterationToken from '~/vue_shared/components/filtered_search_bar/tokens/iteration_token.vue';
 import LabelToken from '~/vue_shared/components/filtered_search_bar/tokens/label_token.vue';
 import MilestoneToken from '~/vue_shared/components/filtered_search_bar/tokens/milestone_token.vue';
-import WeightToken from '~/vue_shared/components/filtered_search_bar/tokens/weight_token.vue';
+import ReleaseToken from '~/vue_shared/components/filtered_search_bar/tokens/release_token.vue';
+import CrmContactToken from '~/vue_shared/components/filtered_search_bar/tokens/crm_contact_token.vue';
+import CrmOrganizationToken from '~/vue_shared/components/filtered_search_bar/tokens/crm_organization_token.vue';
 
-export const mockAuthor1 = {
+export const mockUser1 = {
   id: 1,
   name: 'Administrator',
   username: 'root',
@@ -20,7 +41,7 @@ export const mockAuthor1 = {
   web_url: 'http://0.0.0.0:3000/root',
 };
 
-export const mockAuthor2 = {
+export const mockUser2 = {
   id: 2,
   name: 'Claudio Beer',
   username: 'ericka_terry',
@@ -29,7 +50,7 @@ export const mockAuthor2 = {
   web_url: 'http://0.0.0.0:3000/ericka_terry',
 };
 
-export const mockAuthor3 = {
+export const mockUser3 = {
   id: 6,
   name: 'Shizue Hartmann',
   username: 'junita.weimann',
@@ -38,7 +59,7 @@ export const mockAuthor3 = {
   web_url: 'http://0.0.0.0:3000/junita.weimann',
 };
 
-export const mockAuthors = [mockAuthor1, mockAuthor2, mockAuthor3];
+export const mockUsers = [mockUser1, mockUser2, mockUser3];
 
 export const mockBranches = [{ name: 'Main' }, { name: 'v1.x' }, { name: 'my-Branch' }];
 
@@ -54,6 +75,19 @@ export const mockEscapedMilestone = {
   title: '5.0 RC1',
 };
 
+export const mockDuplicateMilestones = [
+  {
+    id: 99,
+    name: '99.0',
+    title: '99.0',
+  },
+  {
+    id: 100,
+    name: '99.0',
+    title: '99.0',
+  },
+];
+
 export const mockMilestones = [
   {
     id: 2,
@@ -64,13 +98,156 @@ export const mockMilestones = [
   mockEscapedMilestone,
 ];
 
-export const mockEpics = [
-  { iid: 1, id: 1, title: 'Foo', group_full_path: 'gitlab-org' },
-  { iid: 2, id: 2, title: 'Bar', group_full_path: 'gitlab-org/design' },
+export const projectMilestonesResponse = {
+  data: {
+    project: {
+      id: 'gid://gitlab/Project/1',
+      attributes: {
+        nodes: mockMilestones,
+        __typename: 'MilestoneConnection',
+      },
+      __typename: 'Project',
+    },
+  },
+};
+
+export const projectUsersResponse = {
+  data: {
+    project: {
+      id: 'gid://gitlab/Project/1',
+      attributes: {
+        nodes: mockUsers,
+        __typename: 'UserConnection',
+      },
+      __typename: 'Project',
+    },
+  },
+};
+
+export const mockCrmContacts = [
+  {
+    __typename: 'CustomerRelationsContact',
+    id: 'gid://gitlab/CustomerRelations::Contact/1',
+    firstName: 'John',
+    lastName: 'Smith',
+    email: 'john@smith.com',
+  },
+  {
+    __typename: 'CustomerRelationsContact',
+    id: 'gid://gitlab/CustomerRelations::Contact/2',
+    firstName: 'Andy',
+    lastName: 'Green',
+    email: 'andy@green.net',
+  },
 ];
 
+export const mockCrmOrganizations = [
+  {
+    __typename: 'CustomerRelationsOrganization',
+    id: 'gid://gitlab/CustomerRelations::Organization/1',
+    name: 'First Org Ltd.',
+  },
+  {
+    __typename: 'CustomerRelationsOrganization',
+    id: 'gid://gitlab/CustomerRelations::Organization/2',
+    name: 'Organizer S.p.a.',
+  },
+];
+
+export const mockProjectCrmContactsQueryResponse = {
+  data: {
+    project: {
+      __typename: 'Project',
+      id: 1,
+      group: {
+        __typename: 'Group',
+        id: 1,
+        contacts: {
+          __typename: 'CustomerRelationsContactConnection',
+          nodes: [
+            {
+              ...mockCrmContacts[0],
+            },
+            {
+              ...mockCrmContacts[1],
+            },
+          ],
+        },
+      },
+    },
+  },
+};
+
+export const mockProjectCrmOrganizationsQueryResponse = {
+  data: {
+    project: {
+      __typename: 'Project',
+      id: 1,
+      group: {
+        __typename: 'Group',
+        id: 1,
+        organizations: {
+          __typename: 'CustomerRelationsOrganizationConnection',
+          nodes: [
+            {
+              ...mockCrmOrganizations[0],
+            },
+            {
+              ...mockCrmOrganizations[1],
+            },
+          ],
+        },
+      },
+    },
+  },
+};
+
+export const mockGroupCrmContactsQueryResponse = {
+  data: {
+    group: {
+      __typename: 'Group',
+      id: 1,
+      contacts: {
+        __typename: 'CustomerRelationsContactConnection',
+        nodes: [
+          {
+            __typename: 'CustomerRelationsContact',
+            ...mockCrmContacts[0],
+          },
+          {
+            __typename: 'CustomerRelationsContact',
+            ...mockCrmContacts[1],
+          },
+        ],
+      },
+    },
+  },
+};
+
+export const mockGroupCrmOrganizationsQueryResponse = {
+  data: {
+    group: {
+      __typename: 'Group',
+      id: 1,
+      organizations: {
+        __typename: 'CustomerRelationsOrganizationConnection',
+        nodes: [
+          {
+            __typename: 'CustomerRelationsOrganization',
+            ...mockCrmOrganizations[0],
+          },
+          {
+            __typename: 'CustomerRelationsOrganization',
+            ...mockCrmOrganizations[1],
+          },
+        ],
+      },
+    },
+  },
+};
+
 export const mockEmoji1 = {
-  name: 'thumbsup',
+  name: EMOJI_THUMBS_UP,
 };
 
 export const mockEmoji2 = {
@@ -80,78 +257,88 @@ export const mockEmoji2 = {
 export const mockEmojis = [mockEmoji1, mockEmoji2];
 
 export const mockBranchToken = {
-  type: 'source_branch',
+  type: TOKEN_TYPE_SOURCE_BRANCH,
   icon: 'branch',
-  title: 'Source Branch',
+  title: TOKEN_TITLE_SOURCE_BRANCH,
   unique: true,
   token: BranchToken,
-  operators: OPERATOR_IS_ONLY,
+  operators: OPERATORS_IS,
   fetchBranches: Api.branches.bind(Api),
 };
 
 export const mockAuthorToken = {
-  type: 'author_username',
+  type: TOKEN_TYPE_AUTHOR,
   icon: 'user',
-  title: 'Author',
+  title: TOKEN_TITLE_AUTHOR,
   unique: false,
   symbol: '@',
-  token: AuthorToken,
-  operators: OPERATOR_IS_ONLY,
-  fetchPath: 'gitlab-org/gitlab-test',
-  fetchAuthors: Api.projectUsers.bind(Api),
-};
-
-export const mockIterationToken = {
-  type: 'iteration',
-  icon: 'iteration',
-  title: 'Iteration',
-  unique: true,
-  token: IterationToken,
-  fetchIterations: () => Promise.resolve(),
+  token: UserToken,
+  operators: OPERATORS_IS,
+  fullPath: 'gitlab-org/gitlab-test',
+  isProject: true,
 };
 
 export const mockLabelToken = {
-  type: 'label_name',
+  type: TOKEN_TYPE_LABEL,
   icon: 'labels',
-  title: 'Label',
+  title: TOKEN_TITLE_LABEL,
   unique: false,
   symbol: '~',
   token: LabelToken,
-  operators: OPERATOR_IS_ONLY,
+  operators: OPERATORS_IS,
   fetchLabels: () => Promise.resolve(mockLabels),
 };
 
 export const mockMilestoneToken = {
-  type: 'milestone_title',
-  icon: 'clock',
-  title: 'Milestone',
+  type: TOKEN_TYPE_MILESTONE,
+  icon: 'milestone',
+  title: TOKEN_TITLE_MILESTONE,
   unique: true,
   symbol: '%',
   token: MilestoneToken,
-  operators: OPERATOR_IS_ONLY,
-  fetchMilestones: () => Promise.resolve({ data: mockMilestones }),
+  operators: OPERATORS_IS,
+  fullPath: 'gitlab-org',
+  isProject: true,
 };
 
-export const mockEpicToken = {
-  type: 'epic_iid',
-  icon: 'clock',
-  title: 'Epic',
-  unique: true,
-  symbol: '&',
-  token: EpicToken,
-  operators: OPERATOR_IS_ONLY,
-  idProperty: 'iid',
-  fetchEpics: () => Promise.resolve({ data: mockEpics }),
+export const mockReleaseToken = {
+  type: TOKEN_TYPE_RELEASE,
+  icon: 'rocket',
+  title: TOKEN_TITLE_RELEASE,
+  token: ReleaseToken,
+  fetchReleases: () => Promise.resolve(),
 };
 
 export const mockReactionEmojiToken = {
-  type: 'my_reaction_emoji',
+  type: TOKEN_TYPE_MY_REACTION,
   icon: 'thumb-up',
-  title: 'My-Reaction',
+  title: TOKEN_TITLE_MY_REACTION,
   unique: true,
   token: EmojiToken,
-  operators: OPERATOR_IS_ONLY,
+  operators: OPERATORS_IS,
   fetchEmojis: () => Promise.resolve(mockEmojis),
+};
+
+export const mockCrmContactToken = {
+  type: TOKEN_TYPE_CONTACT,
+  title: TOKEN_TITLE_CONTACT,
+  icon: 'user',
+  token: CrmContactToken,
+  isProject: false,
+  fullPath: 'group',
+  operators: OPERATORS_IS,
+  unique: true,
+};
+
+export const mockCrmOrganizationToken = {
+  type: TOKEN_TYPE_ORGANIZATION,
+  title: TOKEN_TITLE_ORGANIZATION,
+  icon: 'user',
+  token: CrmOrganizationToken,
+  isProject: false,
+  fullPath: 'group',
+  operators: OPERATORS_IS,
+  unique: true,
 };
 
 export const mockMembershipToken = {
@@ -160,19 +347,11 @@ export const mockMembershipToken = {
   title: 'Membership',
   token: GlFilteredSearchToken,
   unique: true,
-  operators: OPERATOR_IS_ONLY,
+  operators: OPERATORS_IS,
   options: [
     { value: 'exclude', title: 'Direct' },
     { value: 'only', title: 'Inherited' },
   ],
-};
-
-export const mockWeightToken = {
-  type: 'weight',
-  icon: 'weight',
-  title: 'Weight',
-  unique: true,
-  token: WeightToken,
 };
 
 export const mockMembershipTokenOptionsWithoutTitles = {
@@ -183,7 +362,7 @@ export const mockMembershipTokenOptionsWithoutTitles = {
 export const mockAvailableTokens = [mockAuthorToken, mockLabelToken, mockMilestoneToken];
 
 export const tokenValueAuthor = {
-  type: 'author_username',
+  type: TOKEN_TYPE_AUTHOR,
   value: {
     data: 'root',
     operator: '=',
@@ -191,7 +370,7 @@ export const tokenValueAuthor = {
 };
 
 export const tokenValueLabel = {
-  type: 'label_name',
+  type: TOKEN_TYPE_LABEL,
   value: {
     operator: '=',
     data: 'bug',
@@ -199,7 +378,7 @@ export const tokenValueLabel = {
 };
 
 export const tokenValueMilestone = {
-  type: 'milestone_title',
+  type: TOKEN_TYPE_MILESTONE,
   value: {
     operator: '=',
     data: 'v1.0',
@@ -215,7 +394,7 @@ export const tokenValueMembership = {
 };
 
 export const tokenValueConfidential = {
-  type: 'confidential',
+  type: TOKEN_TYPE_CONFIDENTIAL,
   value: {
     operator: '=',
     data: true,
@@ -223,16 +402,8 @@ export const tokenValueConfidential = {
 };
 
 export const tokenValuePlain = {
-  type: 'filtered-search-term',
+  type: FILTERED_SEARCH_TERM,
   value: { data: 'foo' },
-};
-
-export const tokenValueEpic = {
-  type: 'epic_iid',
-  value: {
-    operator: '=',
-    data: '"foo"::&42',
-  },
 };
 
 export const mockHistoryItems = [

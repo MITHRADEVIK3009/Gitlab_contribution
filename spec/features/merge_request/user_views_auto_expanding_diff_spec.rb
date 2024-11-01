@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'User views diffs file-by-file', :js do
+RSpec.describe 'User views diffs file-by-file', :js, feature_category: :code_review_workflow do
   let(:merge_request) do
     create(:merge_request, source_branch: 'squash-large-files', source_project: project, target_project: project)
   end
@@ -24,7 +24,7 @@ RSpec.describe 'User views diffs file-by-file', :js do
     page.within('#diffs') do
       expect(page).not_to have_content('This diff is collapsed')
 
-      find('.page-link.next-page-item').click
+      find_by_testid('gl-pagination-next').click
 
       expect(page).not_to have_content('This diff is collapsed')
       expect(page).to have_selector('.diff-file .file-title', text: 'large_diff_renamed.md')

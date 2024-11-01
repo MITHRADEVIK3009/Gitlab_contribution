@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Geo::VerificationBatchWorker, :geo do
+RSpec.describe Geo::VerificationBatchWorker, :geo, feature_category: :geo_replication do
   include EE::GeoHelpers
 
   let(:replicable_name) { 'widget' }
@@ -17,7 +17,6 @@ RSpec.describe Geo::VerificationBatchWorker, :geo do
 
   it 'uses a Geo queue' do
     expect(job.sidekiq_options_hash).to include(
-      'queue' => 'geo:geo_verification_batch',
       'queue_namespace' => :geo
     )
   end

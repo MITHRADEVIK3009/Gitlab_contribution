@@ -2,15 +2,15 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Requirements list', :js do
+RSpec.describe 'Requirements list', :js, feature_category: :requirements_management do
   let_it_be(:user) { create(:user) }
   let_it_be(:user_guest) { create(:user) }
   let_it_be(:project) { create(:project) }
   let_it_be(:public_project) { create(:project, :public) }
-  let_it_be(:requirement1) { create(:requirement, project: project, title: 'Some requirement-1', description: 'Sample description', author: user, created_at: 5.days.ago, updated_at: 2.days.ago) }
-  let_it_be(:requirement2) { create(:requirement, project: project, title: 'Some requirement-2', description: 'Sample description', author: user, created_at: 6.days.ago, updated_at: 2.days.ago) }
-  let_it_be(:requirement3) { create(:requirement, project: project, title: 'Some requirement-3', description: 'Sample description', author: user, created_at: 7.days.ago, updated_at: 2.days.ago) }
-  let_it_be(:requirement_archived) { create(:requirement, project: project, title: 'Some requirement-3', description: 'Sample description', state: :archived, author: user, created_at: 8.days.ago, updated_at: 2.days.ago) }
+  let_it_be(:requirement1) { create(:work_item, :requirement, project: project, title: 'Some requirement-1', description: 'Sample description', author: user, created_at: 5.days.ago, updated_at: 2.days.ago).requirement }
+  let_it_be(:requirement2) { create(:work_item, :requirement, project: project, title: 'Some requirement-2', description: 'Sample description', author: user, created_at: 6.days.ago, updated_at: 2.days.ago).requirement }
+  let_it_be(:requirement3) { create(:work_item, :requirement, project: project, title: 'Some requirement-3', description: 'Sample description', author: user, created_at: 7.days.ago, updated_at: 2.days.ago).requirement }
+  let_it_be(:requirement_archived) { create(:work_item, :requirement, project: project, title: 'Some requirement-3', description: 'Sample description', state: :closed, author: user, created_at: 8.days.ago, updated_at: 2.days.ago).requirement }
 
   def create_requirement(title)
     page.within('.nav-controls') do
@@ -41,7 +41,9 @@ RSpec.describe 'Requirements list', :js do
     end
 
     it 'shows the requirements in the navigation sidebar' do
-      expect(first('.nav-sidebar  .active a .nav-item-name')).to have_content('Requirements')
+      within_testid('super-sidebar') do
+        expect(page).to have_selector('a[aria-current="page"]', text: 'Requirements')
+      end
     end
 
     it 'shows requirements tabs for each status type' do
@@ -62,9 +64,8 @@ RSpec.describe 'Requirements list', :js do
         expect(page).to have_selector('.gl-search-box-by-click')
         expect(page.find('.gl-filtered-search-term-input')[:placeholder]).to eq('Search requirements')
 
-        expect(page).to have_selector('.sort-dropdown-container')
-        page.find('.sort-dropdown-container button.gl-dropdown-toggle').click
-        expect(page.find('.sort-dropdown-container')).to have_selector('li', count: 2)
+        click_button 'Created date'
+        expect(page).to have_selector('[role="option"]', count: 2)
       end
     end
 
@@ -158,7 +159,8 @@ RSpec.describe 'Requirements list', :js do
 
       it 'shows title, metadata and actions within each requirement item' do
         page.within('.requirements-list li.requirement', match: :first) do
-          expect(page.find('.issuable-reference')).to have_content("REQ-#{requirement1.iid}")
+          expect(page).to have_content("##{requirement1.iid}")
+          expect(page).to have_content("REQ-#{requirement1.requirement_issue.iid}")
           expect(page.find('.issue-title-text')).to have_content(requirement1.title)
           expect(page.find('.issuable-authored')).to have_content('created 5 days ago by')
           expect(page.find('.author')).to have_content(user.name)
@@ -184,9 +186,9 @@ RSpec.describe 'Requirements list', :js do
         end
 
         page.within('.requirement-form-drawer') do
-          expect(page.find('.gl-drawer-header span', match: :first)).to have_content("REQ-#{requirement1.iid}")
-          expect(page.find('input#issuable-title')['value']).to have_content("#{requirement1.title}")
-          expect(page.find('textarea#issuable-description')['value']).to have_content("#{requirement1.description}")
+          expect(page.find('.gl-drawer-header', match: :first)).to have_content("##{requirement1.iid}")
+          expect(page.find('input#issuable-title')['value']).to have_content(requirement1.title)
+          expect(page.find('textarea#issuable-description')['value']).to have_content(requirement1.description)
           expect(page.find('input[type="checkbox"]')['checked']).to eq(requirement1.last_test_report_state)
           expect(page.find('.js-requirement-save')).to have_content('Save changes')
         end
@@ -250,7 +252,8 @@ RSpec.describe 'Requirements list', :js do
 
       it 'shows title, metadata and actions within each requirement item' do
         page.within('.requirements-list li.requirement', match: :first) do
-          expect(page.find('.issuable-reference')).to have_content("REQ-#{requirement_archived.iid}")
+          expect(page).to have_content("##{requirement_archived.iid}")
+          expect(page).to have_content("REQ-#{requirement_archived.requirement_issue.iid}")
           expect(page.find('.issue-title-text')).to have_content(requirement_archived.title)
           expect(page.find('.issuable-authored')).to have_content('created 1 week ago by')
           expect(page.find('.author')).to have_content(user.name)
@@ -301,8 +304,7 @@ RSpec.describe 'Requirements list', :js do
 
       it 'shows sort dropdown' do
         page.within('.vue-filtered-search-bar-container') do
-          expect(page).to have_selector('.gl-new-dropdown button.gl-dropdown-toggle')
-          expect(page).to have_selector('.gl-new-dropdown ul.dropdown-menu', visible: false)
+          expect(page).to have_button('Created date')
         end
       end
     end
@@ -330,7 +332,7 @@ RSpec.describe 'Requirements list', :js do
     end
 
     it 'renders the empty state' do
-      expect(page).to have_selector('.requirements-empty-state-container')
+      expect(page).to have_selector('[data-testid="requirements-empty-state"]')
     end
   end
 end

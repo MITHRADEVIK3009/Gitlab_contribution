@@ -1,17 +1,22 @@
+import { flatMap } from 'lodash';
 import { Node } from '@tiptap/core';
-import { Document } from '@tiptap/extension-document';
-import { Paragraph } from '@tiptap/extension-paragraph';
-import { Text } from '@tiptap/extension-text';
 import { Editor } from '@tiptap/vue-2';
-import { builders, eq } from 'prosemirror-test-builder';
+import { nextTick } from 'vue';
+import waitForPromises from 'helpers/wait_for_promises';
+import * as builtInExtensions from '~/content_editor/extensions';
 
-export const createDocBuilder = ({ tiptapEditor, names = {} }) => {
-  const docBuilders = builders(tiptapEditor.schema, {
-    p: { nodeType: 'paragraph' },
-    ...names,
-  });
+export const DEFAULT_WAIT_TIMEOUT = 100;
 
-  return { eq, builders: docBuilders };
+export const emitEditorEvent = ({ tiptapEditor, event, params = {} }) => {
+  tiptapEditor.emit(event, { editor: tiptapEditor, ...params });
+
+  return nextTick();
+};
+
+export const createTransactionWithMeta = (metaKey, metaValue) => {
+  return {
+    getMeta: (key) => (key === metaKey ? metaValue : null),
+  };
 };
 
 /**
@@ -27,7 +32,12 @@ export const createDocBuilder = ({ tiptapEditor, names = {} }) => {
  */
 export const createTestEditor = ({ extensions = [] } = {}) => {
   return new Editor({
-    extensions: [Document, Text, Paragraph, ...extensions],
+    extensions: [
+      builtInExtensions.Document,
+      builtInExtensions.Text,
+      builtInExtensions.Paragraph,
+      ...extensions,
+    ],
   });
 };
 
@@ -82,7 +92,10 @@ export const createTestContentEditorExtension = ({ commands = [] } = {}) => {
         return commands.reduce(
           (accum, commandName) => ({
             ...accum,
-            [commandName]: (...params) => () => commandMocks[commandName](...params),
+            [commandName]:
+              (...params) =>
+              () =>
+                commandMocks[commandName](...params),
           }),
           {},
         );
@@ -91,9 +104,7 @@ export const createTestContentEditorExtension = ({ commands = [] } = {}) => {
         return {
           labelName: {
             default: null,
-            parseHTML: (element) => {
-              return { labelName: element.dataset.labelName };
-            },
+            parseHTML: (element) => element.dataset.labelName,
           },
         };
       },
@@ -113,4 +124,107 @@ export const createTestContentEditorExtension = ({ commands = [] } = {}) => {
       state.closeBlock(node);
     },
   };
+};
+
+export const triggerNodeInputRule = ({ tiptapEditor, inputRuleText }) => {
+  const { view } = tiptapEditor;
+  const { state } = tiptapEditor;
+  const { selection } = state;
+
+  // Triggers the event handler that input rules listen to
+  view.someProp('handleTextInput', (f) => f(view, selection.from, selection.to, inputRuleText));
+};
+
+export const triggerMarkInputRule = ({ tiptapEditor, inputRuleText }) => {
+  const { view } = tiptapEditor;
+
+  tiptapEditor.chain().setContent(inputRuleText).setTextSelection(1).run();
+
+  const { state } = tiptapEditor;
+  const { selection } = state;
+
+  // Triggers the event handler that input rules listen to
+  view.someProp('handleTextInput', (f) =>
+    f(view, selection.from, inputRuleText.length + 1, inputRuleText),
+  );
+};
+
+export const triggerKeyboardInput = ({ tiptapEditor, key, shiftKey = false }) => {
+  let isCaptured = false;
+  tiptapEditor.view.someProp('handleKeyDown', (f) => {
+    isCaptured = f(tiptapEditor.view, new KeyboardEvent('keydown', { key, shiftKey }));
+    return isCaptured;
+  });
+  return isCaptured;
+};
+
+/**
+ * Executes an action that triggers a transaction in the
+ * tiptap Editor. Returns a promise that resolves
+ * after the transaction completes
+ * @param {*} params.tiptapEditor Tiptap editor
+ * @param {*} params.action A function that triggers a transaction in the tiptap Editor
+ * @returns A promise that resolves when the transaction completes
+ */
+export const waitUntilNextDocTransaction = ({ tiptapEditor, action = () => {} }) => {
+  return new Promise((resolve) => {
+    const handleTransaction = () => {
+      tiptapEditor.off('update', handleTransaction);
+      resolve();
+    };
+
+    tiptapEditor.on('update', handleTransaction);
+    action();
+  });
+};
+
+export const waitUntilTransaction = ({ tiptapEditor, number, action }) => {
+  return new Promise((resolve) => {
+    let counter = 0;
+    const handleTransaction = () => {
+      counter += 1;
+      if (counter === number) {
+        tiptapEditor.off('update', handleTransaction);
+        resolve();
+      }
+    };
+
+    tiptapEditor.on('update', handleTransaction);
+    action();
+  });
+};
+
+export const sleep = (time = DEFAULT_WAIT_TIMEOUT) => {
+  jest.useRealTimers();
+  const promise = new Promise((resolve) => {
+    setTimeout(resolve, time);
+  });
+  jest.useFakeTimers();
+
+  return promise;
+};
+
+export const expectDocumentAfterTransaction = ({ tiptapEditor, number, expectedDoc, action }) => {
+  return new Promise((resolve) => {
+    let counter = 0;
+    const handleTransaction = async () => {
+      counter += 1;
+      if (counter === number) {
+        expect(tiptapEditor.state.doc.toJSON()).toEqual(expectedDoc.toJSON());
+        tiptapEditor.off('update', handleTransaction);
+        await waitForPromises();
+        resolve();
+      }
+    };
+
+    tiptapEditor.on('update', handleTransaction);
+    action();
+  });
+};
+
+export const createTiptapEditor = (extensions = []) => {
+  const { Document, Text, Paragraph, Sourcemap, ...otherExtensions } = builtInExtensions;
+  return createTestEditor({
+    extensions: [...flatMap(otherExtensions), ...extensions],
+  });
 };

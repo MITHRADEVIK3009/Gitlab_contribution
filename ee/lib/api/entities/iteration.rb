@@ -4,8 +4,8 @@ module API
   module Entities
     class Iteration < Grape::Entity
       expose :id, :iid
-      expose :project_id, if: -> (entity, options) { entity&.project_id }
-      expose :group_id, if: -> (entity, options) { entity&.group_id }
+      expose :sequence
+      expose :group_id
       expose :title, :description
       expose :state_enum, as: :state
       expose :created_at, :updated_at

@@ -1,9 +1,12 @@
-import { createLocalVue, shallowMount } from '@vue/test-utils';
+import { shallowMount } from '@vue/test-utils';
 import axios from 'axios';
 import MockAdapter from 'axios-mock-adapter';
+import Vue, { nextTick } from 'vue';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
 import FilterBar from 'ee/analytics/merge_request_analytics/components/filter_bar.vue';
 import storeConfig from 'ee/analytics/merge_request_analytics/store';
+import { MAX_LABEL_SUGGESTIONS } from 'ee/analytics/merge_request_analytics/constants';
 import { mockBranches } from 'jest/vue_shared/components/filtered_search_bar/mock_data';
 import {
   filterMilestones,
@@ -14,23 +17,30 @@ import {
   getFilterParams,
   getFilterValues,
 } from 'jest/vue_shared/components/filtered_search_bar/store/modules/filters/test_helper';
-import { ITEM_TYPE } from '~/groups/constants';
+import { WORKSPACE_PROJECT } from '~/issues/constants';
 import * as commonUtils from '~/lib/utils/common_utils';
 import * as urlUtils from '~/lib/utils/url_utility';
+import {
+  TOKEN_TYPE_ASSIGNEE,
+  TOKEN_TYPE_AUTHOR,
+  TOKEN_TYPE_LABEL,
+  TOKEN_TYPE_MILESTONE,
+  TOKEN_TYPE_SOURCE_BRANCH,
+  TOKEN_TYPE_TARGET_BRANCH,
+} from '~/vue_shared/components/filtered_search_bar/constants';
 import FilteredSearchBar from '~/vue_shared/components/filtered_search_bar/filtered_search_bar_root.vue';
 import * as utils from '~/vue_shared/components/filtered_search_bar/filtered_search_utils';
 import initialFiltersState from '~/vue_shared/components/filtered_search_bar/store/modules/filters/state';
 import UrlSync from '~/vue_shared/components/url_sync.vue';
 
-const localVue = createLocalVue();
-localVue.use(Vuex);
+Vue.use(Vuex);
 
-const sourceBranchTokenType = 'source_branch';
-const targetBranchTokenType = 'target_branch';
-const milestoneTokenType = 'milestone';
-const labelsTokenType = 'labels';
-const authorTokenType = 'author';
-const assigneeTokenType = 'assignee';
+const sourceBranchTokenType = TOKEN_TYPE_SOURCE_BRANCH;
+const targetBranchTokenType = TOKEN_TYPE_TARGET_BRANCH;
+const milestoneTokenType = TOKEN_TYPE_MILESTONE;
+const labelsTokenType = TOKEN_TYPE_LABEL;
+const authorTokenType = TOKEN_TYPE_AUTHOR;
+const assigneeTokenType = TOKEN_TYPE_ASSIGNEE;
 
 const initialFilterBarState = {
   selectedSourceBranch: null,
@@ -57,7 +67,7 @@ const defaultParams = {
 };
 
 async function shouldMergeUrlParams(wrapper, result) {
-  await wrapper.vm.$nextTick();
+  await nextTick();
   expect(urlUtils.mergeUrlParams).toHaveBeenCalledWith(result, window.location.href, {
     spreadArrays: true,
   });
@@ -101,9 +111,8 @@ describe('Filter bar', () => {
   };
 
   function createComponent(initialStore, options = {}) {
-    const { type = ITEM_TYPE.PROJECT } = options;
+    const { type = WORKSPACE_PROJECT } = options;
     return shallowMount(FilterBar, {
-      localVue,
       store: initialStore,
       provide: () => ({
         fullPath: 'foo',
@@ -120,11 +129,10 @@ describe('Filter bar', () => {
   });
 
   afterEach(() => {
-    wrapper.destroy();
     mock.restore();
   });
 
-  const findFilteredSearch = () => wrapper.find(FilteredSearchBar);
+  const findFilteredSearch = () => wrapper.findComponent(FilteredSearchBar);
   const getSearchToken = (type) =>
     findFilteredSearch()
       .props('tokens')
@@ -138,6 +146,10 @@ describe('Filter bar', () => {
 
     it('renders FilteredSearchBar component', () => {
       expect(findFilteredSearch().exists()).toBe(true);
+    });
+
+    it('passes the `terms-as-tokens` prop', () => {
+      expect(findFilteredSearch().props('termsAsTokens')).toBe(true);
     });
   });
 
@@ -192,14 +204,20 @@ describe('Filter bar', () => {
       expect(initialLabels).toHaveLength(filterLabels.length);
     });
 
-    it('provides the initial author token', () => {
-      const { initialAuthors } = getSearchToken(authorTokenType);
+    it('restricts the maximum number of label suggestions', () => {
+      const { maxSuggestions } = getSearchToken(labelsTokenType);
 
-      expect(initialAuthors).toHaveLength(filterUsers.length);
+      expect(maxSuggestions).toBe(MAX_LABEL_SUGGESTIONS);
+    });
+
+    it('provides the initial author token', () => {
+      const { initialUsers } = getSearchToken(authorTokenType);
+
+      expect(initialUsers).toHaveLength(filterUsers.length);
     });
 
     it('provides the initial assignee token', () => {
-      const { initialAuthors: initialAssignees } = getSearchToken(assigneeTokenType);
+      const { initialUsers: initialAssignees } = getSearchToken(assigneeTokenType);
 
       expect(initialAssignees).toHaveLength(filterUsers.length);
     });
@@ -218,18 +236,27 @@ describe('Filter bar', () => {
     it('clicks on the search button, setFilters is dispatched', () => {
       const filters = [
         {
-          type: 'source_branch',
+          type: TOKEN_TYPE_SOURCE_BRANCH,
           value: getFilterParams(mockBranches, { key: 'data', prop: 'name' })[2],
         },
         {
-          type: 'target_branch',
+          type: TOKEN_TYPE_TARGET_BRANCH,
           value: getFilterParams(mockBranches, { key: 'data', prop: 'name' })[0],
         },
-        { type: 'milestone', value: getFilterParams(filterMilestones, { key: 'data' })[2] },
-        { type: 'labels', value: getFilterParams(filterLabels, { key: 'data' })[2] },
-        { type: 'labels', value: getFilterParams(filterLabels, { key: 'data' })[4] },
-        { type: 'assignee', value: getFilterParams(filterUsers, { key: 'data', prop: 'name' })[2] },
-        { type: 'author', value: getFilterParams(filterUsers, { key: 'data', prop: 'name' })[1] },
+        {
+          type: TOKEN_TYPE_MILESTONE,
+          value: getFilterParams(filterMilestones, { key: 'data' })[2],
+        },
+        { type: TOKEN_TYPE_LABEL, value: getFilterParams(filterLabels, { key: 'data' })[2] },
+        { type: TOKEN_TYPE_LABEL, value: getFilterParams(filterLabels, { key: 'data' })[4] },
+        {
+          type: TOKEN_TYPE_ASSIGNEE,
+          value: getFilterParams(filterUsers, { key: 'data', prop: 'name' })[2],
+        },
+        {
+          type: TOKEN_TYPE_AUTHOR,
+          value: getFilterParams(filterUsers, { key: 'data', prop: 'name' })[1],
+        },
       ];
 
       findFilteredSearch().vm.$emit('onFilter', filters);

@@ -2,11 +2,22 @@
 
 FactoryBot.modify do
   factory :group do
+    after(:create) do |group, evaluator|
+      create(:namespace_settings, namespace: group) unless group.namespace_settings
+      create(:namespace_ci_cd_settings, namespace: group) unless group.ci_cd_settings
+    end
+
     trait :wiki_repo do
       after(:create) do |group|
+        stub_feature_flags(main_branch_over_master: false)
+
         raise 'Failed to create wiki repository!' unless group.create_wiki
       end
     end
+
+    trait(:wiki_enabled) { wiki_access_level { ProjectFeature::ENABLED } }
+    trait(:wiki_disabled) { wiki_access_level { ProjectFeature::DISABLED } }
+    trait(:wiki_private) { wiki_access_level { ProjectFeature::PRIVATE } }
   end
 end
 
@@ -28,9 +39,9 @@ FactoryBot.define do
       after(:create) do |group, evaluator|
         group.ldap_group_links << create(
           :ldap_group_link,
-            cn: evaluator.cn,
-            group_access: evaluator.group_access,
-            provider: evaluator.provider
+          cn: evaluator.cn,
+          group_access: evaluator.group_access,
+          provider: evaluator.provider
         )
       end
     end
@@ -39,10 +50,10 @@ FactoryBot.define do
       after(:create) do |group, evaluator|
         group.ldap_group_links << create(
           :ldap_group_link,
-            filter: '(a=b)',
-            cn: nil,
-            group_access: evaluator.group_access,
-            provider: evaluator.provider
+          filter: '(a=b)',
+          cn: nil,
+          group_access: evaluator.group_access,
+          provider: evaluator.provider
         )
       end
     end
@@ -51,7 +62,7 @@ FactoryBot.define do
   factory :group_with_deletion_schedule, parent: :group do
     transient do
       deleting_user { association(:user) }
-      marked_for_deletion_on { nil }
+      marked_for_deletion_on { Date.current }
     end
 
     after(:create) do |group, evaluator|
@@ -73,17 +84,21 @@ FactoryBot.define do
 
   factory :group_with_plan, parent: :group do
     transient do
-      plan { :default_plan }
+      plan { :free_plan }
+      trial_starts_on { nil }
       trial_ends_on { nil }
     end
 
     after(:create) do |group, evaluator|
       if evaluator.plan
-        create(:gitlab_subscription,
-               namespace: group,
-               hosted_plan: create(evaluator.plan),
-               trial: evaluator.trial_ends_on.present?,
-               trial_ends_on: evaluator.trial_ends_on)
+        create(
+          :gitlab_subscription,
+          namespace: group,
+          hosted_plan: create(evaluator.plan),
+          trial: evaluator.trial_ends_on.present?,
+          trial_starts_on: evaluator.trial_starts_on,
+          trial_ends_on: evaluator.trial_ends_on
+        )
       end
     end
   end

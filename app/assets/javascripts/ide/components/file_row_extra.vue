@@ -1,5 +1,6 @@
 <script>
 import { GlIcon, GlTooltipDirective } from '@gitlab/ui';
+// eslint-disable-next-line no-restricted-imports
 import { mapGetters } from 'vuex';
 import { n__ } from '~/locale';
 import ChangedFileIcon from '~/vue_shared/components/changed_file_icon.vue';
@@ -64,7 +65,7 @@ export default {
 </script>
 
 <template>
-  <div class="float-right ide-file-icon-holder">
+  <div class="ide-file-icon-holder gl-float-right">
     <mr-file-icon v-if="file.mrChange" />
     <span v-if="showTreeChangesCount" class="ide-tree-changes">
       {{ changesCount }}
@@ -75,7 +76,7 @@ export default {
         data-container="body"
         data-placement="right"
         name="file-modified"
-        class="gl-ml-2 ide-file-modified"
+        class="ide-file-modified gl-ml-2"
       />
     </span>
     <changed-file-icon

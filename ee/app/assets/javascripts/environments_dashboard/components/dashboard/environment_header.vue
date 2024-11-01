@@ -49,15 +49,15 @@ export default {
 </script>
 
 <template>
-  <div :class="headerClasses" class="card-header border-0 py-2 d-flex align-items-center">
+  <div :class="headerClasses" class="card-header border-0 gl-flex gl-items-center gl-py-3">
     <div class="flex-grow-1 block-truncated">
       <gl-link
         v-gl-tooltip
-        class="js-environment-link cgray"
+        class="js-environment-link gl-text-primary"
         :href="environment.environment_path"
         :title="environment.name"
       >
-        <span class="js-environment-name bold"> {{ environment.name }}</span>
+        <span class="js-environment-name gl-font-bold"> {{ environment.name }}</span>
       </gl-link>
       <gl-badge v-if="environment.within_folder" class="dashboard-card-icon">{{
         environment.size

@@ -12,14 +12,20 @@ module BulkImports
 
     belongs_to :project, optional: true
     belongs_to :group, optional: true
+    belongs_to :user, optional: true
 
     has_one :upload, class_name: 'BulkImports::ExportUpload'
+    has_many :batches, class_name: 'BulkImports::ExportBatch'
 
     validates :project, presence: true, unless: :group
     validates :group, presence: true, unless: :project
     validates :relation, :status, presence: true
 
     validate :portable_relation?
+
+    scope :for_status, ->(status) { where(status: status) }
+    scope :for_user, ->(user) { where(user: user) }
+    scope :for_user_and_relation, ->(user, relation) { where(user: user, relation: relation) }
 
     state_machine :status, initial: :started do
       state :started, value: STARTED
@@ -31,12 +37,17 @@ module BulkImports
       end
 
       event :finish do
-        transition started: :finished
-        transition failed: :failed
+        transition any => :finished
       end
 
       event :fail_op do
         transition any => :failed
+      end
+
+      after_transition any => :finished do |export|
+        if export.config.user_contributions_relation?(export.relation)
+          UserContributionsExportMapper.new(export.portable).clear_cache
+        end
       end
     end
 
@@ -53,13 +64,24 @@ module BulkImports
     end
 
     def relation_definition
-      config.portable_tree[:include].find { |include| include[relation.to_sym] }
+      config.relation_definition_for(relation)
     end
 
     def config
       strong_memoize(:config) do
         FileTransfer.config_for(portable)
       end
+    end
+
+    def remove_existing_upload!
+      return unless upload&.export_file&.file
+
+      upload.remove_export_file!
+      upload.save!
+    end
+
+    def relation_has_user_contributions?
+      config.relation_has_user_contributions?(relation)
     end
   end
 end

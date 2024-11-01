@@ -2,10 +2,16 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Dashboard operations', :js do
-  it 'displays information about the last pipeline to an authenticated developer on the project' do
+RSpec.describe 'Dashboard operations', :js, feature_category: :shared do
+  let_it_be(:user) { create(:user) }
+
+  before do
     stub_licensed_features(operations_dashboard: true)
-    user = create(:user)
+  end
+
+  it_behaves_like 'a "Your work" page with sidebar and breadcrumbs', :operations_path, :operations_dashboard
+
+  it 'displays information about the last pipeline to an authenticated developer on the project' do
     project = create(:project, :repository, name: 'Great Project')
     pipeline = create(:ci_pipeline, project: project, sha: project.commit.sha, status: :running)
     project.add_developer(user)
@@ -18,18 +24,15 @@ RSpec.describe 'Dashboard operations', :js do
     expect(page).to have_text(pipeline.ref)
     expect(page).to have_text(pipeline.short_sha)
     expect(page).to have_text('Alerts')
-    expect(page).to have_text(pipeline.status)
+    expect(page).to have_text('Running')
   end
 
-  context 'when opened on gitlab.com' do
+  context 'when opened on gitlab.com', :saas do
     before do
       stub_application_setting(check_namespace_plan: true)
-      stub_licensed_features(operations_dashboard: true)
     end
 
     it 'masks projects without valid license' do
-      user = create(:user)
-
       ultimate_group = create(:group)
       bronze_group = create(:group)
 
@@ -70,7 +73,7 @@ RSpec.describe 'Dashboard operations', :js do
       expect(card).to have_text(pipeline.ref)
       expect(card).to have_text(pipeline.short_sha)
       expect(card).to have_text('Alerts')
-      expect(card).to have_text(pipeline.status)
+      expect(card).to have_text('Running')
     end
 
     def assert_masked(card, project, pipeline, group)
@@ -79,7 +82,7 @@ RSpec.describe 'Dashboard operations', :js do
       expect(card).not_to have_text(pipeline.ref)
       expect(card).not_to have_text(pipeline.short_sha)
       expect(card).not_to have_text('Alerts')
-      expect(card).not_to have_text(pipeline.status)
+      expect(card).not_to have_text('Running')
     end
   end
 end

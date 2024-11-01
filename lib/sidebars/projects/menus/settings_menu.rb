@@ -6,24 +6,12 @@ module Sidebars
       class SettingsMenu < ::Sidebars::Menu
         override :configure_menu_items
         def configure_menu_items
-          return false unless can?(context.current_user, :admin_project, context.project)
+          return false if enabled_menu_items.empty?
 
-          add_item(general_menu_item)
-          add_item(integrations_menu_item)
-          add_item(webhooks_menu_item)
-          add_item(access_tokens_menu_item)
-          add_item(repository_menu_item)
-          add_item(ci_cd_menu_item)
-          add_item(monitor_menu_item)
-          add_item(pages_menu_item)
-          add_item(packages_and_registries_menu_item)
-
+          enabled_menu_items.each do |menu_item|
+            add_item(menu_item)
+          end
           true
-        end
-
-        override :link
-        def link
-          edit_project_path(context.project)
         end
 
         override :title
@@ -31,19 +19,41 @@ module Sidebars
           _('Settings')
         end
 
-        override :title_html_options
-        def title_html_options
-          {
-            id: 'js-onboarding-settings-link'
-          }
-        end
-
         override :sprite_icon
         def sprite_icon
           'settings'
         end
 
+        override :pick_into_super_sidebar?
+        def pick_into_super_sidebar?
+          true
+        end
+
+        override :separated?
+        def separated?
+          true
+        end
+
         private
+
+        def enabled_menu_items
+          if can?(context.current_user, :admin_project, context.project)
+            [
+              general_menu_item,
+              integrations_menu_item,
+              webhooks_menu_item,
+              access_tokens_menu_item,
+              repository_menu_item,
+              merge_requests_menu_item,
+              ci_cd_menu_item,
+              packages_and_registries_menu_item,
+              monitor_menu_item,
+              usage_quotas_menu_item
+            ]
+          else
+            []
+          end
+        end
 
         def general_menu_item
           ::Sidebars::MenuItem.new(
@@ -58,7 +68,7 @@ module Sidebars
           ::Sidebars::MenuItem.new(
             title: _('Integrations'),
             link: project_settings_integrations_path(context.project),
-            active_routes: { path: %w[integrations#show services#edit] },
+            active_routes: { path: %w[integrations#index integrations#edit] },
             item_id: :integrations
           )
         end
@@ -78,7 +88,7 @@ module Sidebars
           end
 
           ::Sidebars::MenuItem.new(
-            title: _('Access Tokens'),
+            title: _('Access tokens'),
             link: project_settings_access_tokens_path(context.project),
             active_routes: { path: 'access_tokens#index' },
             item_id: :access_tokens
@@ -107,6 +117,19 @@ module Sidebars
           )
         end
 
+        def packages_and_registries_menu_item
+          unless can?(context.current_user, :view_package_registry_project_settings, context.project)
+            return ::Sidebars::NilMenuItem.new(item_id: :packages_and_registries)
+          end
+
+          ::Sidebars::MenuItem.new(
+            title: _('Packages and registries'),
+            link: project_settings_packages_and_registries_path(context.project),
+            active_routes: { controller: :packages_and_registries },
+            item_id: :packages_and_registries
+          )
+        end
+
         def monitor_menu_item
           if context.project.archived? || !can?(context.current_user, :admin_operations, context.project)
             return ::Sidebars::NilMenuItem.new(item_id: :monitor)
@@ -120,33 +143,28 @@ module Sidebars
           )
         end
 
-        def pages_menu_item
-          unless context.project.pages_available?
-            return ::Sidebars::NilMenuItem.new(item_id: :pages)
-          end
-
+        def usage_quotas_menu_item
           ::Sidebars::MenuItem.new(
-            title: _('Pages'),
-            link: project_pages_path(context.project),
-            active_routes: { path: 'pages#show' },
-            item_id: :pages
+            title: s_('UsageQuota|Usage Quotas'),
+            link: project_usage_quotas_path(context.project),
+            active_routes: { path: 'usage_quotas#index' },
+            item_id: :usage_quotas
           )
         end
 
-        def packages_and_registries_menu_item
-          if !Gitlab.config.registry.enabled ||
-            !can?(context.current_user, :destroy_container_image, context.project)
-            return ::Sidebars::NilMenuItem.new(item_id: :packages_and_registries)
-          end
+        def merge_requests_menu_item
+          return unless context.project.merge_requests_enabled?
 
           ::Sidebars::MenuItem.new(
-            title: _('Packages & Registries'),
-            link: project_settings_packages_and_registries_path(context.project),
-            active_routes: { path: 'packages_and_registries#index' },
-            item_id: :packages_and_registries
+            title: _('Merge requests'),
+            link: project_settings_merge_requests_path(context.project),
+            active_routes: { path: 'projects/settings/merge_requests#show' },
+            item_id: context.is_super_sidebar ? :merge_request_settings : :merge_requests
           )
         end
       end
     end
   end
 end
+
+Sidebars::Projects::Menus::SettingsMenu.prepend_mod_with('Sidebars::Projects::Menus::SettingsMenu')

@@ -8,8 +8,10 @@ module Jira
     # https://confluence.atlassian.com/jirasoftwareserver082/search-syntax-for-text-fields-974359692.html
     JQL_SPECIAL_CHARS = %w[" + . , ; ? | * / % ^ $ # @ [ ] \\].freeze
 
-    def initialize(jira_project_key, params = {})
-      @jira_project_key = jira_project_key
+    # @param [String] jira_project_keys - Jira project keys. Comma separated values
+    # @param [Hash] params - Search parameters
+    def initialize(jira_project_keys, params = {})
+      @jira_project_keys = jira_project_keys
       @search = params[:search]
       @labels = params[:labels]
       @status = params[:status]
@@ -26,12 +28,12 @@ module Jira
       [
         jql_filters,
         order_by
-      ].join(' ')
+      ].compact_blank.join(' ')
     end
 
     private
 
-    attr_reader :jira_project_key, :sort, :sort_direction, :search, :labels, :status, :reporter, :assignee, :state, :vulnerability_ids, :issue_ids
+    attr_reader :jira_project_keys, :sort, :sort_direction, :search, :labels, :status, :reporter, :assignee, :state, :vulnerability_ids, :issue_ids
 
     def jql_filters
       [
@@ -51,23 +53,25 @@ module Jira
       return if search.blank?
 
       escaped_search = remove_special_chars(search)
-      %Q[(summary ~ "#{escaped_search}" OR description ~ "#{escaped_search}")]
+      %[(summary ~ "#{escaped_search}" OR description ~ "#{escaped_search}")]
     end
 
     def by_project
-      "project = #{jira_project_key}"
+      return if jira_project_keys.blank?
+
+      %(project in \(#{escape_quotes(jira_project_keys)}\))
     end
 
     def by_labels
       return if labels.blank?
 
-      labels.map { |label| %Q[labels = "#{escape_quotes(label)}"] }.join(' AND ')
+      labels.map { |label| %(labels = "#{escape_quotes(label)}") }.join(' AND ')
     end
 
     def by_status
       return if status.blank?
 
-      %Q[status = "#{escape_quotes(status)}"]
+      %(status = "#{escape_quotes(status)}")
     end
 
     def order_by
@@ -77,13 +81,13 @@ module Jira
     def by_reporter
       return if reporter.blank?
 
-      %Q[reporter = "#{escape_quotes(reporter)}"]
+      %(reporter = "#{escape_quotes(reporter)}")
     end
 
     def by_assignee
       return if assignee.blank?
 
-      %Q[assignee = "#{escape_quotes(assignee)}"]
+      %(assignee = "#{escape_quotes(assignee)}")
     end
 
     def by_open_and_closed
@@ -91,9 +95,9 @@ module Jira
 
       case state
       when 'opened'
-        %q[statusCategory != Done]
+        %q(statusCategory != Done)
       when 'closed'
-        %q[statusCategory = Done]
+        %q(statusCategory = Done)
       end
     end
 
@@ -101,7 +105,7 @@ module Jira
       return if vulnerability_ids.blank?
 
       vulnerability_ids
-        .map { |vulnerability_id| %Q[description ~ "/-/security/vulnerabilities/#{escape_quotes(vulnerability_id.to_s)}"] }
+        .map { |vulnerability_id| %(description ~ "/-/security/vulnerabilities/#{escape_quotes(vulnerability_id.to_s)}") }
         .join(' OR ')
         .then { |query| "(#{query})" }
     end
@@ -110,7 +114,7 @@ module Jira
       return if issue_ids.blank?
 
       issue_ids
-        .map { |issue_id| %Q[id = #{escape_quotes(issue_id.to_s)}] }
+        .map { |issue_id| %(id = #{escape_quotes(issue_id.to_s)}) }
         .join(' OR ')
         .then { |query| "(#{query})" }
     end

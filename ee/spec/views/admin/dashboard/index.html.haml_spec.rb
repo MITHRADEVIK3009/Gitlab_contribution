@@ -5,15 +5,20 @@ require 'spec_helper'
 RSpec.describe 'admin/dashboard/index.html.haml' do
   include Devise::Test::ControllerHelpers
 
-  before do
-    counts = Admin::DashboardController::COUNTED_ITEMS.each_with_object({}) do |item, hash|
-      hash[item] = 100
+  let(:reflections) do
+    Gitlab::Database.database_base_models.transform_values do |base_model|
+      ::Gitlab::Database::Reflection.new(base_model)
     end
+  end
+
+  before do
+    counts = Admin::DashboardController::COUNTED_ITEMS.index_with { 100 }
 
     assign(:counts, counts)
     assign(:projects, create_list(:project, 1))
     assign(:users, create_list(:user, 1))
     assign(:groups, create_list(:group, 1))
+    assign(:database_reflections, reflections)
 
     allow(view).to receive(:admin?).and_return(true)
     allow(view).to receive(:current_application_settings).and_return(Gitlab::CurrentSettings.current_application_settings)
@@ -29,26 +34,27 @@ RSpec.describe 'admin/dashboard/index.html.haml' do
 
       render
 
-      expect(rendered).to have_content /An alert.*Users in License/
+      expect(rendered).to have_content(/An alert.*Users in License/)
     end
 
     it 'includes license overview' do
       render
 
-      expect(rendered).to have_content "License overview"
-      expect(rendered).to have_content "Plan:"
-      expect(rendered).to have_content "Expires:"
-      expect(rendered).to have_content "Licensed to:"
-      expect(rendered).to have_link 'View details', href: admin_subscription_path
+      expect(rendered).to have_content _('License overview')
+      expect(rendered).to have_content _('Plan:')
+      expect(rendered).to have_content s_('Subscriptions|End date:')
+      expect(rendered).to have_content _('Licensed to:')
+      expect(rendered).to have_content _('Type:')
+      expect(rendered).to have_link _('View details'), href: admin_subscription_path
     end
 
     it 'includes license breakdown' do
       render
 
-      expect(rendered).to have_content "Users in License"
-      expect(rendered).to have_content "Billable Users"
-      expect(rendered).to have_content "Maximum Users"
-      expect(rendered).to have_content "Users over License"
+      expect(rendered).to have_content _('Users in License')
+      expect(rendered).to have_content _('Billable Users')
+      expect(rendered).to have_content _('Maximum Users')
+      expect(rendered).to have_content _('Users over License')
     end
   end
 
@@ -57,6 +63,132 @@ RSpec.describe 'admin/dashboard/index.html.haml' do
       render
 
       expect(rendered).not_to have_content "USERS IN LICENSE"
+    end
+  end
+
+  describe 'license expirations' do
+    shared_examples_for 'expiration message' do |start_date:, expire_date:, is_trial:, message:|
+      before do
+        assign(
+          :license,
+          create(
+            :license,
+            restrictions: { trial: is_trial },
+            data: create(
+              :gitlab_license,
+              licensee: { 'Company' => 'GitLab', 'Email' => 'test@gitlab.com' },
+              starts_at: start_date,
+              expires_at: expire_date
+            ).export
+          )
+        )
+      end
+
+      it "shows '#{message}'" do
+        render
+        expect(rendered).to have_content message.to_s
+      end
+    end
+
+    context 'when paid license is loaded' do
+      context 'when is active' do
+        today = Date.current
+        it_behaves_like 'expiration message',
+          start_date: today - 30.days,
+          expire_date: today + 30.days,
+          is_trial: false,
+          message: "#{s_('Subscriptions|End date:')} #{(today + 30.days).strftime('%b %-d, %Y')}"
+      end
+
+      context 'when is expired' do
+        today = Date.current
+        it_behaves_like 'expiration message',
+          start_date: today - 60.days,
+          expire_date: today - 30.days,
+          is_trial: false,
+          message: "#{_('Expired:')} #{(today - 30.days).strftime('%b %-d, %Y')}"
+      end
+
+      context 'when never expires' do
+        today = Date.current
+        it_behaves_like 'expiration message',
+          start_date: today - 30.days,
+          expire_date: nil,
+          is_trial: false,
+          message: "#{s_('Subscriptions|End date:')} #{s_('Subscriptions|None')}"
+      end
+    end
+
+    context 'when trial license is loaded' do
+      context 'when is active' do
+        today = Date.current
+        days_left = 23
+        it_behaves_like 'expiration message',
+          start_date: today - 30.days,
+          expire_date: today + days_left.days,
+          is_trial: true,
+          message: "#{s_('Subscriptions|End date:')} Free trial will expire in #{days_left} days"
+      end
+
+      context 'when is expired' do
+        today = Date.current
+        it_behaves_like 'expiration message',
+          start_date: today - 60.days,
+          expire_date: today - 30.days,
+          is_trial: true,
+          message: "#{_('Expired:')} #{(today - 30.days).strftime('%b %-d, %Y')}"
+      end
+
+      context 'when never expires' do
+        today = Date.current
+        it_behaves_like 'expiration message',
+          start_date: today - 30.days,
+          expire_date: nil,
+          is_trial: true,
+          message: "#{s_('Subscriptions|End date:')} #{s_('Subscriptions|None')}"
+      end
+    end
+  end
+
+  describe 'Components' do
+    describe 'Geo' do
+      context 'when no Geo sites are configured' do
+        it 'does not render the number of sites' do
+          render
+
+          expect(rendered).not_to have_content "site"
+        end
+      end
+
+      context 'when 1 Geo site is configured' do
+        let_it_be(:site1) { create(:geo_node, :primary) }
+
+        it 'renders 1 site' do
+          render
+
+          expect(rendered).to have_content "1 site"
+        end
+
+        context 'when a 2nd Geo site is configured' do
+          let_it_be(:site2) { create(:geo_node, :secondary) }
+
+          it 'renders 2 sites' do
+            render
+
+            expect(rendered).to have_content "2 sites"
+          end
+
+          context 'when a 3rd Geo site is configured' do
+            let_it_be(:site3) { create(:geo_node, :secondary) }
+
+            it 'renders 3 sites' do
+              render
+
+              expect(rendered).to have_content "3 sites"
+            end
+          end
+        end
+      end
     end
   end
 end

@@ -26,6 +26,7 @@ RSpec.describe GroupDescendant do
         test_group = create(:group, parent: subsub_group).reload
 
         recorder = ActiveRecord::QueryRecorder.new { test_group.hierarchy(subgroup) }
+
         expect(recorder.count).to eq(1)
       end
 

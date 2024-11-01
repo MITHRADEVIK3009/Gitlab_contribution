@@ -1,6 +1,8 @@
-import { within, fireEvent } from '@testing-library/dom';
-import { mount, shallowMount, createLocalVue } from '@vue/test-utils';
+import { within } from '@testing-library/dom';
+import Vue, { nextTick } from 'vue';
 import { merge } from 'lodash';
+import { GlButton, GlTable } from '@gitlab/ui';
+import { mount, shallowMount } from '@vue/test-utils';
 import VueApollo from 'vue-apollo';
 import ProfilesList from 'ee/security_configuration/dast_profiles/components/dast_profiles_list.vue';
 import Component from 'ee/security_configuration/dast_profiles/components/dast_site_profiles_list.vue';
@@ -12,6 +14,7 @@ import {
 } from 'ee/security_configuration/dast_site_validation/constants';
 import dastSiteValidationsQuery from 'ee/security_configuration/dast_site_validation/graphql/dast_site_validations.query.graphql';
 import createApolloProvider from 'helpers/mock_apollo_helper';
+import waitForPromises from 'helpers/wait_for_promises';
 import * as responses from '../mocks/apollo_mock';
 import { siteProfiles } from '../mocks/mock_data';
 
@@ -20,7 +23,6 @@ jest.mock('ee/security_configuration/dast_profiles/graphql/cache_utils', () => (
 }));
 
 describe('EE - DastSiteProfileList', () => {
-  let localVue;
   let wrapper;
   let requestHandlers;
   let apolloProvider;
@@ -39,24 +41,25 @@ describe('EE - DastSiteProfileList', () => {
   };
 
   const createMockApolloProvider = (handlers) => {
-    localVue.use(VueApollo);
+    Vue.use(VueApollo);
     requestHandlers = handlers;
     return createApolloProvider([[dastSiteValidationsQuery, requestHandlers.dastSiteValidations]]);
   };
 
-  const wrapperFactory = (mountFn = shallowMount) => (options = {}, handlers) => {
-    localVue = createLocalVue();
-    apolloProvider = handlers && createMockApolloProvider(handlers);
-    wrapper = mountFn(
-      Component,
-      merge(
-        {
-          propsData: defaultProps,
-        },
-        { ...options, localVue, apolloProvider },
-      ),
-    );
-  };
+  const wrapperFactory =
+    (mountFn = shallowMount) =>
+    (options = {}, handlers) => {
+      apolloProvider = handlers && createMockApolloProvider(handlers);
+      wrapper = mountFn(
+        Component,
+        merge(
+          {
+            propsData: defaultProps,
+          },
+          { ...options, apolloProvider },
+        ),
+      );
+    };
   const createComponent = wrapperFactory();
   const createFullComponent = wrapperFactory(mount);
 
@@ -71,10 +74,25 @@ describe('EE - DastSiteProfileList', () => {
   const getAllTableRows = () => within(getTableBody()).getAllByRole('row');
   const getTableRowForProfile = (profile) => getAllTableRows()[siteProfiles.indexOf(profile)];
 
-  const findProfileList = () => wrapper.find(ProfilesList);
+  const findProfileList = () => wrapper.findComponent(ProfilesList);
+  const findButtons = (f) => wrapper.findAllComponents(GlButton).filter(f);
+  const findSetProfileButtons = () =>
+    findButtons((b) => b.attributes('data-testid') === 'set-profile-button');
+  const findDastSiteValidationModal = () =>
+    wrapper.findComponent({ ref: DAST_SITE_VALIDATION_MODAL_ID });
+  const findDastSiteValidationRevokeModal = () =>
+    wrapper.findComponent({ ref: DAST_SITE_VALIDATION_REVOKE_MODAL_ID });
+  const getCell = (trIdx, tdIdx) => {
+    return wrapper
+      .findComponent(GlTable)
+      .find('tbody')
+      .findAll('tr')
+      .at(trIdx)
+      .findAll('td')
+      .at(tdIdx);
+  };
 
   afterEach(() => {
-    wrapper.destroy();
     apolloProvider = null;
   });
 
@@ -83,7 +101,7 @@ describe('EE - DastSiteProfileList', () => {
       propsData: { profiles: siteProfiles },
     });
 
-    expect(findProfileList()).toExist();
+    expect(findProfileList().exists()).toBe(true);
   });
 
   it('passes down the props properly', () => {
@@ -120,10 +138,12 @@ describe('EE - DastSiteProfileList', () => {
               {
                 normalizedTargetUrl: pendingValidation.normalizedTargetUrl,
                 status: DAST_SITE_VALIDATION_STATUS.FAILED,
+                validationStartedAt: '2022-10-31T15:47:21Z',
               },
               {
                 normalizedTargetUrl: inProgressValidation.normalizedTargetUrl,
                 status: DAST_SITE_VALIDATION_STATUS.PASSED,
+                validationStartedAt: new Date(Date.now() - 1000 * 60 * 30),
               },
             ]),
           ),
@@ -155,7 +175,7 @@ describe('EE - DastSiteProfileList', () => {
           const validateButton = within(actionsCell).queryByRole('button', {
             name: buttonLabel,
           });
-          expect(validateButton).toExist();
+          expect(validateButton).not.toBe(null);
         });
 
         it(`should ${isBtnDisabled ? '' : 'not '}disable ${buttonLabel} button`, () => {
@@ -170,39 +190,38 @@ describe('EE - DastSiteProfileList', () => {
     );
 
     describe('Actions', () => {
-      beforeEach(() => {
-        wrapper.vm.showModal = jest.fn();
-        jest.clearAllMocks();
-      });
+      const VALIDATE_BUTTON_COL_INDEX = 3;
 
       it('validate button should open correct modal', async () => {
+        expect(findDastSiteValidationModal().exists()).toBe(false);
         const profile = siteProfiles.find(
           ({ validationStatus }) => validationStatus === DAST_SITE_VALIDATION_STATUS.NONE,
         );
-        const actionsCell = getTableRowForProfile(profile).cells[3];
-        const validateButton = within(actionsCell).queryByRole('button', {
-          name: /validate/i,
-        });
-        await fireEvent.click(validateButton);
 
-        expect(wrapper.vm.showModal).toHaveBeenCalledWith(DAST_SITE_VALIDATION_MODAL_ID);
+        const rowIndex = siteProfiles.indexOf(profile);
+        getCell(rowIndex, VALIDATE_BUTTON_COL_INDEX).findComponent(GlButton).vm.$emit('click');
+        await nextTick();
+
+        expect(findDastSiteValidationModal().exists()).toBe(true);
       });
 
       it('revoke validation button should open correct modal', async () => {
+        expect(findDastSiteValidationRevokeModal().exists()).toBe(false);
         const profile = siteProfiles.find(
           ({ validationStatus }) => validationStatus === DAST_SITE_VALIDATION_STATUS.PASSED,
         );
-        const actionsCell = getTableRowForProfile(profile).cells[3];
-        const validateButton = within(actionsCell).queryByRole('button', {
-          name: /revoke validation/i,
-        });
-        await fireEvent.click(validateButton);
 
-        expect(wrapper.vm.showModal).toHaveBeenCalledWith(DAST_SITE_VALIDATION_REVOKE_MODAL_ID);
+        const rowIndex = siteProfiles.indexOf(profile);
+        getCell(rowIndex, VALIDATE_BUTTON_COL_INDEX).findComponent(GlButton).vm.$emit('click');
+        await nextTick();
+
+        expect(findDastSiteValidationRevokeModal().exists()).toBe(true);
       });
     });
 
-    it('fetches validation statuses for all profiles that are being validated and updates the cache', () => {
+    it('fetches validation statuses for all profiles that are being validated and updates the cache', async () => {
+      await waitForPromises();
+
       expect(requestHandlers.dastSiteValidations).toHaveBeenCalledWith({
         fullPath: defaultProps.fullPath,
         urls: urlsPendingValidation,
@@ -216,12 +235,54 @@ describe('EE - DastSiteProfileList', () => {
       ${2}    | ${inProgressValidation.normalizedTargetUrl} | ${DAST_SITE_VALIDATION_STATUS.PASSED}
     `(
       'in the local cache, profile with normalized URL $normalizedTargetUrl has its status set to $status',
-      ({ nthCall, normalizedTargetUrl, status }) => {
+      async ({ nthCall, normalizedTargetUrl, status }) => {
+        await waitForPromises();
+
         expect(updateSiteProfilesStatuses).toHaveBeenNthCalledWith(nthCall, {
           fullPath: defaultProps.fullPath,
           normalizedTargetUrl,
           status,
           store: apolloProvider.defaultClient,
+        });
+      },
+    );
+  });
+
+  describe('site validation stuck validation', () => {
+    describe.each`
+      timeElapsedMin | statusEnum                                | statusLabel            | buttonLabel           | isBtnDisabled
+      ${30}          | ${DAST_SITE_VALIDATION_STATUS.PENDING}    | ${'Validating...'}     | ${'Validate'}         | ${true}
+      ${62}          | ${DAST_SITE_VALIDATION_STATUS.PENDING}    | ${'Validation failed'} | ${'Retry validation'} | ${false}
+      ${null}        | ${DAST_SITE_VALIDATION_STATUS.PENDING}    | ${'Validating...'}     | ${'Validate'}         | ${true}
+      ${null}        | ${DAST_SITE_VALIDATION_STATUS.PENDING}    | ${'Validating...'}     | ${'Validate'}         | ${true}
+      ${30}          | ${DAST_SITE_VALIDATION_STATUS.INPROGRESS} | ${'Validating...'}     | ${'Validate'}         | ${true}
+      ${62}          | ${DAST_SITE_VALIDATION_STATUS.INPROGRESS} | ${'Validation failed'} | ${'Retry validation'} | ${false}
+      ${30}          | ${DAST_SITE_VALIDATION_STATUS.PASSED}     | ${'Validated'}         | ${'Validate'}         | ${true}
+      ${62}          | ${DAST_SITE_VALIDATION_STATUS.PASSED}     | ${'Validated'}         | ${'Validate'}         | ${true}
+    `(
+      'profile with $statusEnum validation',
+      ({ timeElapsedMin, statusEnum, statusLabel, buttonLabel, isBtnDisabled }) => {
+        const siteProfilesCopy = [...siteProfiles];
+
+        it(`should have correct status label`, async () => {
+          /**
+           * Set up time difference nad mock Date.now()
+           */
+          const dateNowMock = jest
+            .spyOn(Date, 'now')
+            .mockImplementation(() => new Date('2022-10-31T15:47:21Z').getTime());
+          const validationStartedAt = new Date(dateNowMock() - 1000 * 60 * timeElapsedMin);
+
+          const siteProfile = siteProfilesCopy[0];
+          siteProfile.validationStartedAt = validationStartedAt;
+          siteProfile.validationStatus = statusEnum;
+          createFullComponent({ propsData: { profiles: siteProfilesCopy } });
+          await waitForPromises();
+          const validationStatusCell = getTableRowForProfile(siteProfile).cells[2];
+
+          expect(validationStatusCell.innerText).toContain(statusLabel);
+          expect(findSetProfileButtons().at(0).text()).toBe(buttonLabel);
+          expect(findSetProfileButtons().at(0).props('disabled')).toBe(isBtnDisabled);
         });
       },
     );

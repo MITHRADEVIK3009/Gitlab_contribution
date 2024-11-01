@@ -2,13 +2,19 @@
 
 require 'spec_helper'
 
-RSpec.describe Geo::PruneEventLogWorker, :geo do
+RSpec.describe Geo::PruneEventLogWorker, :geo, feature_category: :geo_replication do
   include ::EE::GeoHelpers
 
   subject(:worker) { described_class.new }
 
   let_it_be(:primary) { create(:geo_node, :primary) }
   let_it_be(:secondary, refind: true) { create(:geo_node) }
+
+  before do
+    allow(Postgresql::ReplicationSlot)
+      .to receive(:lag_too_great?)
+      .and_return(false)
+  end
 
   describe '#perform' do
     context 'current node secondary' do
@@ -29,8 +35,11 @@ RSpec.describe Geo::PruneEventLogWorker, :geo do
       end
 
       it 'does nothing when database is not feeling healthy' do
-        allow(EE::Gitlab::Database).to receive(:healthy?).and_return(false)
+        allow(Postgresql::ReplicationSlot)
+          .to receive(:lag_too_great?)
+          .and_return(true)
 
+        expect(GeoNode).not_to receive(:secondary_nodes)
         expect(Geo::PruneEventLogService).not_to receive(:new)
 
         worker.perform
@@ -43,14 +52,14 @@ RSpec.describe Geo::PruneEventLogWorker, :geo do
       end
 
       it 'deletes also associated event table rows' do
-        create_list(:geo_event_log, 2, :updated_event)
+        create_list(:geo_event_log, 2, :geo_event)
         create(:geo_node_status, :healthy, cursor_last_event_id: Geo::EventLog.last.id, geo_node_id: secondary.id)
 
-        expect { worker.perform }.to change { Geo::RepositoryUpdatedEvent.count }.by(-1)
+        expect { worker.perform }.to change { Geo::Event.count }.by(-1)
       end
 
       it 'delegates pruning to Geo::PruneEventLogService' do
-        create(:geo_event_log, :updated_event)
+        create(:geo_event_log, :geo_event)
         create(:geo_node_status, :healthy, cursor_last_event_id: Geo::EventLog.last.id, geo_node_id: secondary.id)
 
         prune_service = spy(:prune_service)
@@ -92,7 +101,7 @@ RSpec.describe Geo::PruneEventLogWorker, :geo do
       context 'multiple secondary nodes' do
         let_it_be(:secondary2) { create(:geo_node) }
 
-        let!(:events) { create_list(:geo_event_log, 5, :updated_event) }
+        let!(:events) { create_list(:geo_event_log, 5, :geo_event) }
 
         it 'aborts when there is a node without status' do
           create(:geo_node_status, :healthy, cursor_last_event_id: events.last.id, geo_node_id: secondary.id)

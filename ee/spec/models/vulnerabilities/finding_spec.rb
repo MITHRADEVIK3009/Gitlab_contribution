@@ -2,17 +2,15 @@
 
 require 'spec_helper'
 
-RSpec.describe Vulnerabilities::Finding do
-  it { is_expected.to define_enum_for(:confidence) }
+RSpec.describe Vulnerabilities::Finding, feature_category: :vulnerability_management do
   it { is_expected.to define_enum_for(:report_type) }
   it { is_expected.to define_enum_for(:severity) }
   it { is_expected.to define_enum_for(:detection_method) }
 
-  where(vulnerability_finding_signatures_enabled: [true, false])
+  where(vulnerability_finding_signatures: [true, false])
   with_them do
     before do
-      stub_feature_flags(vulnerability_finding_tracking_signatures: vulnerability_finding_signatures_enabled)
-      stub_licensed_features(vulnerability_finding_signatures: vulnerability_finding_signatures_enabled)
+      stub_licensed_features(vulnerability_finding_signatures: vulnerability_finding_signatures)
     end
 
     describe 'associations' do
@@ -20,15 +18,20 @@ RSpec.describe Vulnerabilities::Finding do
       it { is_expected.to belong_to(:primary_identifier).class_name('Vulnerabilities::Identifier') }
       it { is_expected.to belong_to(:scanner).class_name('Vulnerabilities::Scanner') }
       it { is_expected.to belong_to(:vulnerability).inverse_of(:findings) }
-      it { is_expected.to have_many(:pipelines).class_name('Ci::Pipeline') }
-      it { is_expected.to have_many(:finding_pipelines).class_name('Vulnerabilities::FindingPipeline').with_foreign_key('occurrence_id') }
+      it { is_expected.to have_one(:one_vulnerability).class_name('Vulnerability').inverse_of(:vulnerability_finding) }
       it { is_expected.to have_many(:identifiers).class_name('Vulnerabilities::Identifier') }
       it { is_expected.to have_many(:finding_identifiers).class_name('Vulnerabilities::FindingIdentifier').with_foreign_key('occurrence_id') }
       it { is_expected.to have_many(:finding_links).class_name('Vulnerabilities::FindingLink').with_foreign_key('vulnerability_occurrence_id') }
       it { is_expected.to have_many(:finding_remediations).class_name('Vulnerabilities::FindingRemediation').with_foreign_key('vulnerability_occurrence_id') }
       it { is_expected.to have_many(:vulnerability_flags).class_name('Vulnerabilities::Flag').with_foreign_key('vulnerability_occurrence_id') }
       it { is_expected.to have_many(:remediations).through(:finding_remediations) }
-      it { is_expected.to have_one(:evidence).class_name('Vulnerabilities::Finding::Evidence').with_foreign_key('vulnerability_occurrence_id') }
+      it { is_expected.to have_one(:finding_evidence).class_name('Vulnerabilities::Finding::Evidence').with_foreign_key('vulnerability_occurrence_id') }
+      it { is_expected.to have_many(:feedbacks).with_primary_key('uuid').class_name('Vulnerabilities::Feedback').with_foreign_key('finding_uuid') }
+      it { is_expected.to have_many(:state_transitions).through(:vulnerability) }
+      it { is_expected.to have_many(:issue_links).through(:vulnerability) }
+      it { is_expected.to have_many(:external_issue_links).through(:vulnerability) }
+      it { is_expected.to have_many(:merge_request_links).through(:vulnerability) }
+      it { is_expected.to have_many(:security_findings).class_name('Security::Finding') }
     end
 
     describe 'validations' do
@@ -45,28 +48,392 @@ RSpec.describe Vulnerabilities::Finding do
       it { is_expected.to validate_presence_of(:metadata_version) }
       it { is_expected.to validate_presence_of(:raw_metadata) }
       it { is_expected.to validate_presence_of(:severity) }
-      it { is_expected.to validate_presence_of(:confidence) }
       it { is_expected.to validate_presence_of(:detection_method) }
 
       it { is_expected.to validate_length_of(:description).is_at_most(15000) }
-      it { is_expected.to validate_length_of(:message).is_at_most(3000) }
       it { is_expected.to validate_length_of(:solution).is_at_most(7000) }
       it { is_expected.to validate_length_of(:cve).is_at_most(48400) }
 
-      context 'when value for details field is valid' do
-        it 'is valid' do
-          finding.details = {}
+      context 'details property' do
+        subject { finding }
 
-          expect(finding).to be_valid
+        before do
+          finding.details = details
         end
-      end
 
-      context 'when value for details field is invalid' do
-        it 'returns errors' do
-          finding.details = { invalid: 'data' }
+        context 'when value for details field is valid' do
+          context 'when details is empty' do
+            let(:details) { {} }
 
-          expect(finding).to be_invalid
-          expect(finding.errors.full_messages).to eq(["Details must be a valid json schema"])
+            it { is_expected.to be_valid }
+          end
+
+          context 'when details contains named-list' do
+            let(:details) do
+              {
+                "named-list" => {
+                  "name" => "named_list example",
+                  "type" => "named-list",
+                  "items" => {
+                    "Comment #1" => { "name" => "Fred=>", "type" => "text", "value" => "Hi Wilma" },
+                    "Comment #2" => { "name" => "Wilma=>", "type" => "markdown", "value" => "Hi Fred. Checkout [GitLab](https://gitlab.com)" },
+                    "A list" => { "name" => "resources", "type" => "list",
+                                  "items" => [{ "type" => "value", "value" => "42" },
+                                    { "type" => "value", "value" => "Life, the universe and everything" },
+                                    { "type" => "commit", "name" => "commit1", "value" => "initial-commit" }] }
+                  }
+                }
+              }
+            end
+
+            it { is_expected.to be_valid }
+          end
+
+          context 'when details contains list' do
+            let(:details) do
+              {
+                "list" => {
+                  "name" => "URLs",
+                  "type" => "list",
+                  "items" => [
+                    { "type" => "url", "href" => "https://site.com/page/1" }, { "type" => "url", "href" => "https://site.com/page/2" }, { "type" => "url", "href" => "https://site.com/page/3" }
+                  ]
+                }
+              }
+            end
+
+            it { is_expected.to be_valid }
+          end
+
+          context 'when details contains table' do
+            let(:details) do
+              {
+                "table" => {
+                  "name" => "Pretty Table Example",
+                  "type" => "table",
+                  "header" => [{ "type" => "text", "value" => "Number" }, { "type" => "text", "value" => "Address" }],
+                  "rows" => [[{ "type" => "text", "value" => "1" }, { "type" => "url", "href" => "https://1.example.com/" }]]
+                }
+              }
+            end
+
+            it { is_expected.to be_valid }
+          end
+
+          context 'when details contains code' do
+            let(:details) do
+              {
+                "code" => {
+                  "name" => "Code Sample",
+                  "type" => "code",
+                  "value" => "<img src=x onerror=alert(1)>",
+                  "lang" => "html"
+                }
+              }
+            end
+
+            it { is_expected.to be_valid }
+          end
+
+          context 'when details contains diff' do
+            let(:details) do
+              {
+                "diff example": {
+                  "name" => "An Example Diff",
+                  "type" => "diff",
+                  "before" => "one potato,\ntwo potato,\nthree potato",
+                  "after" => "one potato,\ntwo potato,\nhot potato"
+                }
+
+              }
+            end
+
+            it { is_expected.to be_valid }
+          end
+
+          context 'when details contains markdown' do
+            let(:details) do
+              {
+                "markdown example" => {
+                  "name" => "Markdown Example",
+                  "type" => "markdown",
+                  "value" => "**Markdown** _example_ with a [link](https://www.gitlab.com)"
+                }
+              }
+            end
+
+            it { is_expected.to be_valid }
+          end
+
+          context 'when details contains file location' do
+            let(:details) do
+              {
+                "file" => {
+                  "name" => "File Location Example",
+                  "type" => "file-location",
+                  "file_name" => "index.js",
+                  "line_start" => 1,
+                  "line_end" => 2
+                }
+              }
+            end
+
+            it { is_expected.to be_valid }
+          end
+
+          context 'when details contains module location' do
+            let(:details) do
+              {
+                "module" => {
+                  "name" => "A Module Location Example",
+                  "type" => "module-location",
+                  "module_name" => "dynamic-library.dll",
+                  "offset" => 500
+                }
+              }
+            end
+
+            it { is_expected.to be_valid }
+          end
+
+          context 'when details contains code_flows' do
+            let(:details) do
+              {
+                "code_flows" => {
+                  "name" => "code_flows",
+                  "type" => "code-flows",
+                  "items" => [
+                    [
+                      { "file_location" => { "file_name" => "app/app.py", "line_end" => 8, "line_start" => 8, "type" => "file-location" }, "node_type" => "source", "type" => "code-flow-node" },
+                      { "file_location" => { "file_name" => "app/app.py", "line_end" => 8, "line_start" => 8, "type" => "file-location" }, "node_type" => "propagation", "type" => "code-flow-node" },
+                      { "file_location" => { "file_name" => "app/app.py", "line_end" => 9, "line_start" => 9, "type" => "file-location" }, "node_type" => "propagation", "type" => "code-flow-node" },
+                      { "file_location" => { "file_name" => "app/utils.py", "line_end" => 4, "line_start" => 4, "type" => "file-location" }, "node_type" => "propagation", "type" => "code-flow-node" },
+                      { "file_location" => { "file_name" => "app/utils.py", "line_end" => 5, "line_start" => 5, "type" => "file-location" }, "node_type" => "sink", "type" => "code-flow-node" }
+                    ]
+                  ]
+                }
+              }
+            end
+
+            it { is_expected.to be_valid }
+          end
+        end
+
+        context 'when value for details field is invalid' do
+          context 'returns errors' do
+            let(:details) { { invalid: 'data' } }
+
+            it 'is invalid and returns an error message' do
+              expect(subject).to be_invalid
+              expect(finding.errors.full_messages).to eq(["Details must be a valid json schema"])
+            end
+          end
+
+          context 'when value of named-list field is invalid' do
+            let(:details) do
+              {
+                "named-list" => {
+                  "name" => "named_list example",
+                  "type" => "named-list",
+                  "items" => [{ "name" => "Fred=>", "type" => "text", "value" => "Hi Wilma" }] # should be object, not an array
+                }
+              }
+            end
+
+            it { is_expected.to be_invalid }
+          end
+
+          context 'when value of list field is invalid' do
+            let(:details) do
+              {
+                "list" => {
+                  "type" => "List", # Wrong type. should be "list"
+                  "items" => [{ "type" => "url", "href" => "https://site.com/page/1" }]
+                }
+              }
+            end
+
+            it { is_expected.to be_invalid }
+          end
+
+          context 'when value of table field is invalid' do
+            context 'when rows are missing' do
+              let(:details) do
+                {
+                  "table" => {
+                    "type" => "table",
+                    "header" => [{ "type" => "text", "value" => "Number" }, { "type" => "text", "value" => "Address" }]
+                  }
+                }
+              end
+
+              it { is_expected.to be_invalid }
+            end
+
+            context 'when header type is wrong' do
+              let(:details) do
+                {
+                  "table" => {
+                    "type" => "table",
+                    "header" => ['Col name 1', 'Col name 2'], # wrong type. should be array of objects
+                    "rows" => [{ "type" => "text", "value" => "1" }, { "type" => "text", "value" => "2" }]
+                  }
+                }
+              end
+
+              it { is_expected.to be_invalid }
+            end
+          end
+
+          context 'when value of code field is invalid' do
+            let(:details) do
+              {
+                "code" => {
+                  "type" => "python", # wrong type. should be "code"
+                  "value" => "<img src=x onerror=alert(1)>"
+                }
+              }
+            end
+
+            it { is_expected.to be_invalid }
+          end
+
+          context 'when value of diff field is invalid' do
+            context 'when before field is missing ' do
+              let(:details) do
+                {
+                  "diff example": {
+                    "name" => "An Example Diff",
+                    "type" => "diff",
+                    "after" => "one potato,\ntwo potato,\nhot potato"
+                  }
+                }
+              end
+
+              it { is_expected.to be_invalid }
+            end
+
+            context 'when after field is missing ' do
+              let(:details) do
+                {
+                  "diff example": {
+                    "name" => "An Example Diff",
+                    "type" => "diff",
+                    "before" => "one potato,\ntwo potato,\nhot potato"
+                  }
+                }
+              end
+
+              it { is_expected.to be_invalid }
+            end
+          end
+
+          context 'when value of file-location field is invalid' do
+            context 'when file_name field is missing ' do
+              let(:details) do
+                {
+                  "file" => {
+                    "type" => "file-location",
+                    "line_start" => 1
+                  }
+                }
+              end
+
+              it { is_expected.to be_invalid }
+            end
+
+            context 'when line_start field is missing ' do
+              let(:details) do
+                {
+                  "file" => {
+                    "type" => "file-location",
+                    "file_name" => "index.js"
+                  }
+                }
+              end
+
+              it { is_expected.to be_invalid }
+            end
+
+            context 'when line_start field has wrong type ' do
+              let(:details) do
+                {
+                  "file" => {
+                    "type" => "file-location",
+                    "file_name" => "index.js",
+                    "line_start" => "require 'spec_helper'" # wrong type. should be an integer
+                  }
+                }
+              end
+
+              it { is_expected.to be_invalid }
+            end
+          end
+
+          context 'when value of module-location field is invalid' do
+            context 'when module_name field is too short' do
+              let(:details) do
+                {
+                  "module" => {
+                    "name" => "A Module Location Example",
+                    "module_name" => "",
+                    "offset" => 500
+                  }
+                }
+              end
+
+              it { is_expected.to be_invalid }
+            end
+
+            context 'when offset field has wrong type' do
+              let(:details) do
+                {
+                  "module" => {
+                    "name" => "Hello World",
+                    "type" => "module-location",
+                    "module_name" => "dynamic-library.dll",
+                    "offset" => "500" # wrong type. should be an integer.
+                  }
+                }
+              end
+
+              it { is_expected.to be_invalid }
+            end
+          end
+
+          context 'when details contains code flows' do
+            let(:details) do
+              {
+                "code_flows" => {
+                  "items" => items,
+                  "name" => "code_flows",
+                  "type" => "code-flows"
+                }
+              }
+            end
+
+            context 'when items contains invalid node_type' do
+              let(:items) do
+                [
+                  [
+                    { "file_location" => { "file_name" => "app/utils.py", "line_end" => 5, "line_start" => 5, "type" => "file-location" }, "node_type" => "unknown", "type" => "code-flow-node" }
+                  ]
+                ]
+              end
+
+              it { is_expected.to be_invalid }
+            end
+
+            context 'when items contains an empty flows array' do
+              let(:items) do
+                [
+                  []
+                ]
+              end
+
+              it { is_expected.to be_invalid }
+            end
+          end
         end
       end
     end
@@ -98,12 +465,18 @@ RSpec.describe Vulnerabilities::Finding do
     end
 
     context 'order' do
-      let!(:finding1) { create(:vulnerabilities_finding, confidence: ::Enums::Vulnerability.confidence_levels[:high], severity: ::Enums::Vulnerability.severity_levels[:high]) }
-      let!(:finding2) { create(:vulnerabilities_finding, confidence: ::Enums::Vulnerability.confidence_levels[:medium], severity: ::Enums::Vulnerability.severity_levels[:critical]) }
-      let!(:finding3) { create(:vulnerabilities_finding, confidence: ::Enums::Vulnerability.confidence_levels[:high], severity: ::Enums::Vulnerability.severity_levels[:critical]) }
+      subject { described_class.all.ordered }
 
-      it 'orders by severity and confidence' do
-        expect(described_class.all.ordered).to eq([finding3, finding2, finding1])
+      let!(:expected_order) do
+        [
+          create(:vulnerabilities_finding, id: 2001, severity: ::Enums::Vulnerability.severity_levels[:critical]),
+          create(:vulnerabilities_finding, id: 3001, severity: ::Enums::Vulnerability.severity_levels[:critical]),
+          create(:vulnerabilities_finding, id: 1001, severity: ::Enums::Vulnerability.severity_levels[:high])
+        ]
+      end
+
+      it 'orders by severity desc and id asc' do
+        is_expected.to eq expected_order
       end
     end
 
@@ -126,21 +499,6 @@ RSpec.describe Vulnerabilities::Finding do
         it 'does not select the finding' do
           is_expected.to be_empty
         end
-      end
-    end
-
-    describe '.for_pipelines_with_sha' do
-      let(:project) { create(:project) }
-      let(:pipeline) { create(:ci_pipeline, :success, project: project) }
-
-      before do
-        create(:vulnerabilities_finding, pipelines: [pipeline], project: project)
-      end
-
-      subject(:findings) { described_class.for_pipelines_with_sha([pipeline]) }
-
-      it 'sets the sha' do
-        expect(findings.first.sha).to eq(pipeline.sha)
       end
     end
 
@@ -184,7 +542,7 @@ RSpec.describe Vulnerabilities::Finding do
       end
 
       context 'without found record' do
-        let(:param) { ::Enums::Vulnerability.report_types['container_scanning']}
+        let(:param) { ::Enums::Vulnerability.report_types['container_scanning'] }
 
         it 'returns empty collection' do
           is_expected.to be_empty
@@ -244,29 +602,6 @@ RSpec.describe Vulnerabilities::Finding do
       end
     end
 
-    describe '.by_confidences' do
-      let!(:vulnerability_high) { create(:vulnerabilities_finding, confidence: :high) }
-      let!(:vulnerability_low) { create(:vulnerabilities_finding, confidence: :low) }
-
-      subject { described_class.by_confidences(param) }
-
-      context 'with matching param' do
-        let(:param) { described_class.confidences[:low] }
-
-        it 'returns found record' do
-          is_expected.to contain_exactly(vulnerability_low)
-        end
-      end
-
-      context 'with non-matching param' do
-        let(:param) { described_class.confidences[:unknown] }
-
-        it 'returns empty collection' do
-          is_expected.to be_empty
-        end
-      end
-    end
-
     describe '.counted_by_severity' do
       let!(:high_vulnerabilities) { create_list(:vulnerabilities_finding, 3, severity: :high) }
       let!(:medium_vulnerabilities) { create_list(:vulnerabilities_finding, 2, severity: :medium) }
@@ -279,181 +614,175 @@ RSpec.describe Vulnerabilities::Finding do
       end
     end
 
-    describe '.undismissed' do
+    context 'when determining dimissal status of findings' do
       let_it_be(:project) { create(:project) }
       let_it_be(:project2) { create(:project) }
 
       let!(:finding1) { create(:vulnerabilities_finding, project: project) }
-      let!(:finding2) { create(:vulnerabilities_finding, project: project, report_type: :dast) }
+      let!(:finding2) { create(:vulnerabilities_finding, project: project2, report_type: :dast) }
       let!(:finding3) { create(:vulnerabilities_finding, project: project2) }
+      let!(:finding4) { create(:vulnerabilities_finding, project: project) }
 
       before do
         create(
           :vulnerability_feedback,
           :dismissal,
-          project: finding1.project,
-          project_fingerprint: finding1.project_fingerprint
+          finding_uuid: finding1.uuid
         )
         create(
           :vulnerability_feedback,
           :dismissal,
-          project_fingerprint: finding2.project_fingerprint,
-          project: project2
-        )
-        create(
-          :vulnerability_feedback,
-          :dismissal,
-          category: :sast,
-          project_fingerprint: finding2.project_fingerprint,
-          project: finding2.project
+          finding_uuid: finding2.uuid
         )
       end
 
-      it 'returns all non-dismissed findings' do
-        expect(described_class.undismissed).to contain_exactly(finding2, finding3)
+      describe '.undismissed' do
+        it 'returns all non-dismissed findings' do
+          expect(described_class.undismissed).to contain_exactly(finding3, finding4)
+        end
+
+        it 'returns non-dismissed findings for project' do
+          expect(project2.vulnerability_findings.undismissed).to contain_exactly(finding3)
+        end
       end
 
-      it 'returns non-dismissed findings for project' do
-        expect(project2.vulnerability_findings.undismissed).to contain_exactly(finding3)
+      describe '.dismissed' do
+        it 'returns all dismissed findings' do
+          expect(described_class.dismissed).to contain_exactly(finding1, finding2)
+        end
+
+        it 'returns dismissed findings for project' do
+          expect(project.vulnerability_findings.dismissed).to contain_exactly(finding1)
+        end
       end
     end
 
-    describe '.dismissed' do
-      let_it_be(:project) { create(:project) }
-      let_it_be(:project2) { create(:project) }
-
-      let!(:finding1) { create(:vulnerabilities_finding, project: project) }
-      let!(:finding2) { create(:vulnerabilities_finding, project: project, report_type: :dast) }
-      let!(:finding3) { create(:vulnerabilities_finding, project: project2) }
+    describe '.by_location_image' do
+      let_it_be(:vulnerability) { create(:vulnerability, report_type: 'cluster_image_scanning') }
+      let_it_be(:finding) { create(:vulnerabilities_finding, :with_cluster_image_scanning_scanning_metadata, vulnerability: vulnerability) }
+      let_it_be(:image) { finding.location['image'] }
 
       before do
-        create(
-          :vulnerability_feedback,
-          :dismissal,
-          project: finding1.project,
-          project_fingerprint: finding1.project_fingerprint
-        )
-        create(
-          :vulnerability_feedback,
-          :dismissal,
-          project_fingerprint: finding2.project_fingerprint,
-          project: project2
-        )
-        create(
-          :vulnerability_feedback,
-          :dismissal,
-          category: :sast,
-          project_fingerprint: finding2.project_fingerprint,
-          project: finding2.project
-        )
-      end
-
-      it 'returns all dismissed findings' do
-        expect(described_class.dismissed).to contain_exactly(finding1)
-      end
-
-      it 'returns dismissed findings for project' do
-        expect(project.vulnerability_findings.dismissed).to contain_exactly(finding1)
-      end
-    end
-
-    describe '.batch_count_by_project_and_severity' do
-      let(:pipeline) { create(:ci_pipeline, :success, project: project) }
-      let(:project) { create(:project) }
-
-      it 'fetches a vulnerability count for the given project and severity' do
-        create(:vulnerabilities_finding, pipelines: [pipeline], project: project, severity: :high)
-
-        count = described_class.batch_count_by_project_and_severity(project.id, 'high')
-
-        expect(count).to be(1)
-      end
-
-      it 'only returns vulnerabilities from the latest successful pipeline' do
-        old_pipeline = create(:ci_pipeline, :success, project: project)
-        latest_pipeline = create(:ci_pipeline, :success, project: project)
-        latest_failed_pipeline = create(:ci_pipeline, :failed, project: project)
-        create(:vulnerabilities_finding, pipelines: [old_pipeline], project: project, severity: :critical)
-        create(
+        finding_with_different_image = create(
           :vulnerabilities_finding,
-          pipelines: [latest_failed_pipeline],
-          project: project,
-          severity: :critical
+          :with_cluster_image_scanning_scanning_metadata,
+          vulnerability: create(:vulnerability, report_type: 'cluster_image_scanning')
         )
-        create_list(
-          :vulnerabilities_finding, 2,
-          pipelines: [latest_pipeline],
-          project: project,
-          severity: :critical
-        )
+        finding_with_different_image.location['image'] = 'alpine:latest'
+        finding_with_different_image.save!
 
-        count = described_class.batch_count_by_project_and_severity(project.id, 'critical')
-
-        expect(count).to be(2)
+        create(:vulnerabilities_finding, report_type: :dast)
       end
 
-      it 'returns 0 when there are no vulnerabilities for that severity level' do
-        count = described_class.batch_count_by_project_and_severity(project.id, 'high')
+      subject(:cluster_findings) { described_class.by_location_image(image) }
 
-        expect(count).to be(0)
+      it 'returns findings with given image' do
+        expect(cluster_findings).to contain_exactly(finding)
+      end
+    end
+
+    describe '.by_location_cluster' do
+      let_it_be(:vulnerability) { create(:vulnerability, report_type: 'cluster_image_scanning') }
+      let_it_be(:finding) { create(:vulnerabilities_finding, :with_cluster_image_scanning_scanning_metadata, vulnerability: vulnerability) }
+      let_it_be(:cluster_ids) { [finding.location['kubernetes_resource']['cluster_id']] }
+
+      before do
+        finding_with_different_cluster_id = create(
+          :vulnerabilities_finding,
+          :with_cluster_image_scanning_scanning_metadata,
+          vulnerability: create(:vulnerability, report_type: 'cluster_image_scanning')
+        )
+        finding_with_different_cluster_id.location['kubernetes_resource']['cluster_id'] = '2'
+        finding_with_different_cluster_id.save!
+
+        create(:vulnerabilities_finding, report_type: :dast)
       end
 
-      it 'batch loads the counts' do
-        projects = create_list(:project, 2)
+      subject(:cluster_findings) { described_class.by_location_cluster(cluster_ids) }
 
-        projects.each do |project|
-          pipeline = create(:ci_pipeline, :success, project: project)
+      it 'returns findings with given cluster_id' do
+        expect(cluster_findings).to contain_exactly(finding)
+      end
+    end
 
-          create(:vulnerabilities_finding, pipelines: [pipeline], project: project, severity: :high)
-          create(:vulnerabilities_finding, pipelines: [pipeline], project: project, severity: :low)
+    describe '.by_location_cluster_agent' do
+      let_it_be(:vulnerability) { create(:vulnerability, report_type: 'cluster_image_scanning') }
+      let_it_be(:cluster_agent) { create(:cluster_agent, project: vulnerability.project) }
+      let_it_be(:other_cluster_agent) { create(:cluster_agent, project: vulnerability.project) }
+      let_it_be(:finding) { create(:vulnerabilities_finding, :with_cluster_image_scanning_scanning_metadata, agent_id: cluster_agent.id.to_s, vulnerability: vulnerability) }
+      let_it_be(:finding_with_different_agent_id) { create(:vulnerabilities_finding, :with_cluster_image_scanning_scanning_metadata, agent_id: other_cluster_agent.id.to_s, vulnerability: vulnerability) }
+      let_it_be(:agent_ids) { [finding.location['kubernetes_resource']['agent_id']] }
+
+      before do
+        create(:vulnerabilities_finding, report_type: :dast)
+      end
+
+      subject(:cluster_findings) { described_class.by_location_cluster_agent(agent_ids) }
+
+      it 'returns findings with given agent_id' do
+        expect(cluster_findings).to contain_exactly(finding)
+      end
+    end
+
+    describe '.by_primary_identifiers' do
+      let_it_be(:user) { create(:user) }
+      let_it_be(:pipeline) { create(:ci_pipeline, user: user) }
+      let_it_be(:identifier) do
+        create(:vulnerabilities_identifier, external_type: 'find_sec_bugs_type', external_id: 'PREDICTABLE_RANDOM')
+      end
+
+      let_it_be(:finding) do
+        create(:vulnerabilities_finding,
+          project_id: pipeline.project_id, primary_identifier_id: identifier.id, identifiers: [identifier]
+        )
+      end
+
+      let_it_be(:vulnerability) do
+        create(:vulnerability, :detected, resolved_on_default_branch: true, project_id: pipeline.project_id).tap do |vuln|
+          finding.update!(vulnerability_id: vuln.id)
         end
+      end
 
-        projects_and_severities = [
-          [projects.first, 'high'],
-          [projects.first, 'low'],
-          [projects.second, 'high'],
-          [projects.second, 'low']
-        ]
+      subject(:identifier_findings) { described_class.by_primary_identifiers(identifier.id) }
 
-        counts = projects_and_severities.map do |(project, severity)|
-          described_class.batch_count_by_project_and_severity(project.id, severity)
+      it 'returns findings with given agent_id' do
+        expect(identifier_findings).to contain_exactly(finding)
+      end
+    end
+
+    describe '.with_false_positive' do
+      let_it_be(:finding) { create(:vulnerabilities_finding) }
+      let_it_be(:finding_with_fp) { create(:vulnerabilities_finding, vulnerability_flags: [create(:vulnerabilities_flag)]) }
+
+      context 'when false_positive is true' do
+        it 'returns findings with false positive' do
+          expect(described_class.with_false_positive(true)).to contain_exactly(finding_with_fp)
         end
-
-        expect { expect(counts).to all(be 1) }.not_to exceed_query_limit(1)
       end
 
-      it 'does not include dismissed vulnerabilities in the counts' do
-        create(:vulnerabilities_finding, pipelines: [pipeline], project: project, severity: :high)
-        dismissed_vulnerability = create(:vulnerabilities_finding, pipelines: [pipeline], project: project, severity: :high)
-        create(
-          :vulnerability_feedback,
-          project: project,
-          project_fingerprint: dismissed_vulnerability.project_fingerprint,
-          feedback_type: :dismissal
-        )
+      context 'when false_positive is false' do
+        it 'returns findings without false positive' do
+          expect(described_class.with_false_positive(false)).to include(finding)
+        end
+      end
+    end
 
-        count = described_class.batch_count_by_project_and_severity(project.id, 'high')
+    describe '.with_fix_available' do
+      let_it_be(:finding) { create(:vulnerabilities_finding) }
+      let_it_be(:finding_with_remediation) { create(:vulnerabilities_finding) }
+      let_it_be(:finding_with_solution) { create(:vulnerabilities_finding, solution: 'test fix') }
+      let_it_be(:remediation) { create(:vulnerabilities_remediation, findings: [finding_with_remediation]) }
 
-        expect(count).to be(1)
+      context 'when fix_available is true' do
+        it 'returns findings with fix' do
+          expect(described_class.with_fix_available(true)).to contain_exactly(finding_with_remediation, finding_with_solution)
+        end
       end
 
-      it "does not overwrite one project's counts with another's" do
-        project1 = create(:project)
-        project2 = create(:project)
-        pipeline1 = create(:ci_pipeline, :success, project: project1)
-        pipeline2 = create(:ci_pipeline, :success, project: project2)
-        create(:vulnerabilities_finding, pipelines: [pipeline1], project: project1, severity: :critical)
-        create(:vulnerabilities_finding, pipelines: [pipeline2], project: project2, severity: :high)
-
-        project1_critical_count = described_class.batch_count_by_project_and_severity(project1.id, 'critical')
-        project1_high_count = described_class.batch_count_by_project_and_severity(project1.id, 'high')
-        project2_critical_count = described_class.batch_count_by_project_and_severity(project2.id, 'critical')
-        project2_high_count = described_class.batch_count_by_project_and_severity(project2.id, 'high')
-
-        expect(project1_critical_count).to be(1)
-        expect(project1_high_count).to be(0)
-        expect(project2_critical_count).to be(0)
-        expect(project2_high_count).to be(1)
+      context 'when fix_available is false' do
+        it 'returns findings without fix' do
+          expect(described_class.with_fix_available(false)).to include(finding)
+        end
       end
     end
 
@@ -475,7 +804,7 @@ RSpec.describe Vulnerabilities::Finding do
         create(
           :vulnerabilities_finding,
           raw_metadata: {
-            links: [{ url: 'https://raw.gitlab.com', name: 'raw_metadata_link' }]
+            links: [{ url: 'https://raw.example.com', name: 'raw_metadata_link' }]
           }.to_json
         )
       end
@@ -484,15 +813,15 @@ RSpec.describe Vulnerabilities::Finding do
 
       context 'when there are no finding links' do
         it 'returns links from raw_metadata' do
-          expect(links).to eq([{ 'url' => 'https://raw.gitlab.com', 'name' => 'raw_metadata_link' }])
+          expect(links).to eq([{ 'url' => 'https://raw.example.com', 'name' => 'raw_metadata_link' }])
         end
       end
 
       context 'when there are finding links assigned to given finding' do
-        let_it_be(:finding_link) { create(:finding_link, name: 'finding_link', url: 'https://link.gitlab.com', finding: finding) }
+        let_it_be(:finding_link) { create(:finding_link, name: 'finding_link', url: 'https://link.example.com', finding: finding) }
 
         it 'returns links from finding link' do
-          expect(links).to eq([{ 'url' => 'https://link.gitlab.com', 'name' => 'finding_link' }])
+          expect(links).to match_array([{ 'url' => 'https://link.example.com', 'name' => 'finding_link' }])
         end
       end
     end
@@ -532,6 +861,23 @@ RSpec.describe Vulnerabilities::Finding do
       end
     end
 
+    describe "#identifier_names" do
+      let_it_be(:finding) { create(:vulnerabilities_finding) }
+      let(:cwe_1) { 'CWE-0000' }
+      let(:cwe_2) { 'CWE-0001' }
+      let(:cwe_3) { 'CWE-0002' }
+
+      subject { finding.identifier_names }
+
+      before do
+        finding.identifiers << create(:vulnerabilities_identifier, external_type: 'cwe', name: cwe_1)
+        finding.identifiers << create(:vulnerabilities_identifier, external_type: 'cwe', name: cwe_2)
+        finding.identifiers << create(:vulnerabilities_identifier, external_type: 'cwe', name: cwe_3)
+      end
+
+      it { is_expected.to eql(finding.identifiers.pluck(:name)) }
+    end
+
     describe 'feedback' do
       let_it_be(:project) { create(:project) }
 
@@ -551,15 +897,14 @@ RSpec.describe Vulnerabilities::Finding do
             :dependency_scanning,
             :issue,
             issue: issue,
-            project: project,
-            project_fingerprint: finding.project_fingerprint
+            finding_uuid: finding.uuid
           )
         end
 
         let(:vulnerability) { create(:vulnerability, findings: [finding]) }
 
         context 'when there is issue link present' do
-          let!(:issue_link) { create(:vulnerabilities_issue_link, vulnerability: vulnerability, issue: issue)}
+          let!(:issue_link) { create(:vulnerabilities_issue_link, vulnerability: vulnerability, issue: issue) }
 
           it 'returns associated feedback' do
             expect(finding.issue_feedback).to eq(issue_feedback)
@@ -597,7 +942,7 @@ RSpec.describe Vulnerabilities::Finding do
             :dependency_scanning,
             :dismissal,
             project: project,
-            project_fingerprint: finding.project_fingerprint
+            finding_uuid: finding.uuid
           )
         end
 
@@ -619,7 +964,7 @@ RSpec.describe Vulnerabilities::Finding do
             :merge_request,
             merge_request: merge_request,
             project: project,
-            project_fingerprint: finding.project_fingerprint
+            finding_uuid: finding.uuid
           )
         end
 
@@ -650,7 +995,7 @@ RSpec.describe Vulnerabilities::Finding do
           :dependency_scanning,
           :dismissal,
           project: project,
-          project_fingerprint: finding.project_fingerprint
+          finding_uuid: finding.uuid
         )
       end
 
@@ -675,7 +1020,7 @@ RSpec.describe Vulnerabilities::Finding do
             :dependency_scanning,
             :dismissal,
             project: project,
-            project_fingerprint: finding_2.project_fingerprint
+            finding_uuid: finding_2.uuid
           )
         end
 
@@ -712,16 +1057,6 @@ RSpec.describe Vulnerabilities::Finding do
 
       it 'returns the expected state for a dismissed finding' do
         expect(dismissed_finding.state).to eq 'dismissed'
-      end
-
-      context 'when a vulnerability present for a dismissed finding' do
-        before do
-          create(:vulnerability, project: dismissed_finding.project, findings: [dismissed_finding])
-        end
-
-        it 'still reports a dismissed state' do
-          expect(dismissed_finding.state).to eq 'dismissed'
-        end
       end
 
       context 'when a non-dismissal feedback present for a finding belonging to a closed vulnerability' do
@@ -802,82 +1137,99 @@ RSpec.describe Vulnerabilities::Finding do
       end
     end
 
+    describe '#image' do
+      let(:finding) { build(:vulnerabilities_finding, :with_container_scanning_metadata) }
+      let(:expected_location) { finding.metadata['location']['image'] }
+
+      subject { finding.image }
+
+      it { is_expected.to eq(expected_location) }
+    end
+
     describe '#evidence' do
       subject { finding.evidence }
 
-      context 'has an evidence fields' do
-        let(:finding) { create(:vulnerabilities_finding) }
-        let(:evidence) { finding.metadata['evidence'] }
+      shared_examples 'evidence schema' do
+        it 'matches evidence schema' do
+          example_evidence = evidence.with_indifferent_access
 
-        it do
           is_expected.to match a_hash_including(
-            summary: evidence['summary'],
+            summary: example_evidence['summary']
+          )
+
+          is_expected.to match a_hash_including(
             request: {
               headers: [
                 {
-                  name: evidence['request']['headers'][0]['name'],
-                  value: evidence['request']['headers'][0]['value']
+                  name: example_evidence['request']['headers'][0]['name'],
+                  value: example_evidence['request']['headers'][0]['value']
                 }
               ],
-              url: evidence['request']['url'],
-              method: evidence['request']['method'],
-              body: evidence['request']['body']
-            },
+              url: example_evidence['request']['url'],
+              method: example_evidence['request']['method'],
+              body: example_evidence['request']['body']
+            }
+          )
+
+          is_expected.to match a_hash_including(
             response: {
               headers: [
                 {
-                  name: evidence['response']['headers'][0]['name'],
-                  value: evidence['response']['headers'][0]['value']
+                  name: example_evidence['response']['headers'][0]['name'],
+                  value: example_evidence['response']['headers'][0]['value']
                 }
               ],
-              reason_phrase: evidence['response']['reason_phrase'],
-              status_code: evidence['response']['status_code'],
-              body: evidence['request']['body']
+              reason_phrase: example_evidence['response']['reason_phrase'],
+              status_code: example_evidence['response']['status_code'],
+              body: example_evidence['request']['body']
             },
             source: {
-              id: evidence.dig('source', 'id'),
-              name: evidence.dig('source', 'name'),
-              url: evidence.dig('source', 'url')
-            },
+              id: example_evidence.dig('source', 'id'),
+              name: example_evidence.dig('source', 'name'),
+              url: example_evidence.dig('source', 'url')
+            }
+          )
+
+          is_expected.to match a_hash_including(
             supporting_messages: [
               {
-                name: evidence.dig('supporting_messages')[0].dig('name'),
+                name: example_evidence['supporting_messages'][0]['name'],
                 request: {
                   headers: [
                     {
-                      name: evidence.dig('supporting_messages')[0].dig('request', 'headers')[0].dig('name'),
-                      value: evidence.dig('supporting_messages')[0].dig('request', 'headers')[0].dig('value')
+                      name: example_evidence['supporting_messages'][0].dig('request', 'headers')[0]['name'],
+                      value: example_evidence['supporting_messages'][0].dig('request', 'headers')[0]['value']
                     }
                   ],
-                  url: evidence.dig('supporting_messages')[0].dig('request', 'url'),
-                  method: evidence.dig('supporting_messages')[0].dig('request', 'method'),
-                  body: evidence.dig('supporting_messages')[0].dig('request', 'body')
+                  url: example_evidence['supporting_messages'][0].dig('request', 'url'),
+                  method: example_evidence['supporting_messages'][0].dig('request', 'method'),
+                  body: example_evidence['supporting_messages'][0].dig('request', 'body')
                 },
-                response: evidence.dig('supporting_messages')[0].dig('response')
+                response: example_evidence['supporting_messages'][0]['response']
               },
               {
-                name: evidence.dig('supporting_messages')[1].dig('name'),
+                name: example_evidence['supporting_messages'][1]['name'],
                 request: {
                   headers: [
                     {
-                      name: evidence.dig('supporting_messages')[1].dig('request', 'headers')[0].dig('name'),
-                      value: evidence.dig('supporting_messages')[1].dig('request', 'headers')[0].dig('value')
+                      name: example_evidence['supporting_messages'][1].dig('request', 'headers')[0]['name'],
+                      value: example_evidence['supporting_messages'][1].dig('request', 'headers')[0]['value']
                     }
                   ],
-                  url: evidence.dig('supporting_messages')[1].dig('request', 'url'),
-                  method: evidence.dig('supporting_messages')[1].dig('request', 'method'),
-                  body: evidence.dig('supporting_messages')[1].dig('request', 'body')
+                  url: example_evidence['supporting_messages'][1].dig('request', 'url'),
+                  method: example_evidence['supporting_messages'][1].dig('request', 'method'),
+                  body: example_evidence['supporting_messages'][1].dig('request', 'body')
                 },
                 response: {
                   headers: [
                     {
-                      name: evidence.dig('supporting_messages')[1].dig('response', 'headers')[0].dig('name'),
-                      value: evidence.dig('supporting_messages')[1].dig('response', 'headers')[0].dig('value')
+                      name: example_evidence['supporting_messages'][1].dig('response', 'headers')[0]['name'],
+                      value: example_evidence['supporting_messages'][1].dig('response', 'headers')[0]['value']
                     }
                   ],
-                  reason_phrase: evidence.dig('supporting_messages')[1].dig('response', 'reason_phrase'),
-                  status_code: evidence.dig('supporting_messages')[1].dig('response', 'status_code'),
-                  body: evidence.dig('supporting_messages')[1].dig('response', 'body')
+                  reason_phrase: example_evidence['supporting_messages'][1].dig('response', 'reason_phrase'),
+                  status_code: example_evidence['supporting_messages'][1].dig('response', 'status_code'),
+                  body: example_evidence['supporting_messages'][1].dig('response', 'body')
                 }
               }
             ]
@@ -885,34 +1237,32 @@ RSpec.describe Vulnerabilities::Finding do
         end
       end
 
-      context 'has no evidence summary when evidence is present, summary is not' do
-        let(:finding) { create(:vulnerabilities_finding, raw_metadata: { evidence: {} }) }
+      context 'without finding_evidence' do
+        context 'has an evidence fields' do
+          let(:finding) { create(:vulnerabilities_finding) }
+          let(:evidence) { finding.metadata['evidence'] }
 
-        it do
-          is_expected.to match a_hash_including(
-            summary: nil,
-            source: nil,
-            supporting_messages: [],
-            request: nil,
-            response: nil)
+          include_examples 'evidence schema'
+        end
+
+        context 'has no evidence summary when evidence is present, summary is not' do
+          let(:finding) { create(:vulnerabilities_finding, raw_metadata: { evidence: {} }) }
+
+          it { is_expected.to be_nil }
         end
       end
-    end
 
-    describe '#message' do
-      let(:finding) { build(:vulnerabilities_finding) }
-      let(:expected_message) { finding.metadata['message'] }
+      context 'with finding_evidence' do
+        let(:finding_evidence) { build(:vulnerabilties_finding_evidence) }
+        let(:finding) { finding_evidence.finding }
+        let(:evidence) { finding_evidence.data }
 
-      subject { finding.message }
+        before do
+          finding_evidence.data[:summary] = "finding_evidence Summary"
+          finding_evidence.save!
+        end
 
-      context 'when message metadata key is present' do
-        it { is_expected.to eql(expected_message) }
-      end
-
-      context 'when message data is present' do
-        let(:finding) { build(:vulnerabilities_finding, message: 'Vulnerability message') }
-
-        it { is_expected.to eq('Vulnerability message') }
+        include_examples 'evidence schema'
       end
     end
 
@@ -930,10 +1280,10 @@ RSpec.describe Vulnerabilities::Finding do
         it { is_expected.to eql(expected_cve) }
       end
 
-      context 'when cve data is present' do
+      context 'when cve text field is present' do
         let(:finding) { build(:vulnerabilities_finding, cve: 'Vulnerability cve') }
 
-        it { is_expected.to eq('Vulnerability cve') }
+        it { is_expected.to eq(expected_cve) }
       end
     end
 
@@ -996,11 +1346,13 @@ RSpec.describe Vulnerabilities::Finding do
       let(:identifier) { build(:vulnerabilities_identifier, fingerprint: identifier_fingerprint) }
       let(:expected_uuid) { 'this-is-supposed-to-a-uuid' }
       let(:finding) do
-        build(:vulnerabilities_finding, report_type,
-              uuid: uuid,
-              project: project,
-              primary_identifier: identifier,
-              location_fingerprint: location_fingerprint)
+        build(
+          :vulnerabilities_finding, report_type,
+          uuid: uuid,
+          project: project,
+          primary_identifier: identifier,
+          location_fingerprint: location_fingerprint
+        )
       end
 
       subject(:uuid_v5) { finding.uuid_v5 }
@@ -1037,17 +1389,21 @@ RSpec.describe Vulnerabilities::Finding do
       let(:location_fingerprint1) { 'fingerprint1' }
       let(:location_fingerprint2) { 'fingerprint2' }
       let(:finding1) do
-        build(:vulnerabilities_finding, report_type,
-              project: project,
-              primary_identifier: identifier,
-              location_fingerprint: location_fingerprint1)
+        build(
+          :vulnerabilities_finding, report_type,
+          project: project,
+          primary_identifier: identifier,
+          location_fingerprint: location_fingerprint1
+        )
       end
 
       let(:finding2) do
-        build(:vulnerabilities_finding, report_type,
-              project: project,
-              primary_identifier: identifier,
-              location_fingerprint: location_fingerprint2)
+        build(
+          :vulnerabilities_finding, report_type,
+          project: project,
+          primary_identifier: identifier,
+          location_fingerprint: location_fingerprint2
+        )
       end
 
       it 'matches the finding based on enabled tracking methods (if feature flag enabled)' do
@@ -1068,7 +1424,7 @@ RSpec.describe Vulnerabilities::Finding do
         expect(signature1.eql?(signature2)).to be(true)
 
         # now verify that the correct matching method was used for eql?
-        expect(finding1.eql?(finding2)).to be(vulnerability_finding_signatures_enabled)
+        expect(finding1.eql?(finding2)).to be(vulnerability_finding_signatures)
       end
 
       it 'wont match other record types' do
@@ -1082,7 +1438,7 @@ RSpec.describe Vulnerabilities::Finding do
         let(:same_hash) { false }
         let(:same_location) { false }
         let(:create_scope_offset) { false }
-        let(:same_scope_offset) { false}
+        let(:same_scope_offset) { false }
 
         let(:create_signatures) do
           signature1_hash = create(
@@ -1137,13 +1493,243 @@ RSpec.describe Vulnerabilities::Finding do
         end
         with_them do
           it 'matches correctly' do
-            next unless vulnerability_finding_signatures_enabled
+            next unless vulnerability_finding_signatures
 
             create_signatures
             expect(finding1.eql?(finding2)).to be(should_match)
           end
         end
       end
+    end
+
+    context 'when testing pipeline associations' do
+      let_it_be(:pipelines) { create_list(:ci_pipeline, 2) }
+      let_it_be(:finding) do
+        create(
+          :vulnerabilities_finding,
+          pipeline: pipelines.first,
+          latest_pipeline_id: pipelines.last.id
+        )
+      end
+
+      describe '#first_finding_pipeline' do
+        subject { finding.first_finding_pipeline }
+
+        it { is_expected.to eq pipelines.first }
+      end
+
+      describe '#last_finding_pipeline' do
+        subject { finding.last_finding_pipeline }
+
+        it { is_expected.to eq pipelines.last }
+      end
+    end
+  end
+
+  describe 'constants' do
+    it 'HIGH_CONFIDENCE_AI_RESOLUTION_CWES matches the list of supported CWEs' do
+      expect(Vulnerabilities::Finding::HIGH_CONFIDENCE_AI_RESOLUTION_CWES).to match_array %w[
+        CWE-23
+        CWE-73
+        CWE-80
+        CWE-116
+        CWE-118
+        CWE-119
+        CWE-120
+        CWE-126
+        CWE-190
+        CWE-200
+        CWE-208
+        CWE-209
+        CWE-272
+        CWE-287
+        CWE-295
+        CWE-297
+        CWE-305
+        CWE-310
+        CWE-311
+        CWE-323
+        CWE-327
+        CWE-328
+        CWE-330
+        CWE-338
+        CWE-345
+        CWE-346
+        CWE-352
+        CWE-362
+        CWE-369
+        CWE-377
+        CWE-378
+        CWE-400
+        CWE-489
+        CWE-521
+        CWE-539
+        CWE-599
+        CWE-611
+        CWE-676
+        CWE-704
+        CWE-754
+        CWE-770
+        CWE-1004
+        CWE-1275
+      ]
+
+      expect(Vulnerabilities::Finding::HIGH_CONFIDENCE_AI_RESOLUTION_CWES.count).to be(43)
+    end
+  end
+
+  describe '.by_location_fingerprints' do
+    let(:finding) { create(:vulnerabilities_finding) }
+
+    subject { described_class.by_location_fingerprints(finding.location_fingerprint) }
+
+    it { is_expected.to contain_exactly(finding) }
+  end
+
+  describe '.excluding_uuids' do
+    let(:finding_1) { create(:vulnerabilities_finding) }
+    let(:finding_2) { create(:vulnerabilities_finding) }
+    let(:finding_3) { create(:vulnerabilities_finding) }
+
+    subject { described_class.excluding_uuids([finding_1.uuid, finding_3.uuid]) }
+
+    it { is_expected.to contain_exactly(finding_2) }
+  end
+
+  describe "#vulnerable_code" do
+    let_it_be(:source_code) do
+      <<~SOURCE
+      #include <stdio.h>
+
+      int main(int argc, char *argv[])
+      {
+        char buf[8];
+        memcpy(&buf, "123456789");
+        printf("hello, world!");
+      }
+      SOURCE
+    end
+
+    let_it_be(:project) do
+      create(:project, :custom_repo, files: {
+        'src/main.c' => source_code
+      })
+    end
+
+    let_it_be(:finding) do
+      create(:vulnerabilities_finding).tap do |finding|
+        finding.project = project
+        finding.location['file'] = 'src/main.c'
+      end
+    end
+
+    subject { finding.vulnerable_code }
+
+    context "with a start and end line number" do
+      before do
+        finding.location['start_line'] = 5
+        finding.location['end_line'] = 6
+      end
+
+      it 'returns the vulnerables lines of code' do
+        vulnerable_lines = <<-LINES
+  char buf[8];
+  memcpy(&buf, "123456789");
+        LINES
+        expect(subject).to eq(vulnerable_lines)
+      end
+    end
+
+    context "with a start line number but no end line number" do
+      before do
+        finding.location['start_line'] = 6
+        finding.location.delete('end_line')
+      end
+
+      it 'returns the single line of code' do
+        vulnerable_lines = <<-LINES
+  memcpy(&buf, "123456789");
+        LINES
+        expect(subject).to eq(vulnerable_lines)
+      end
+    end
+
+    context "without any line numbers" do
+      before do
+        finding.location.delete('start_line')
+        finding.location.delete('end_line')
+      end
+
+      it 'returns the entire file' do
+        expect(subject).to eq(source_code)
+      end
+    end
+  end
+
+  context 'with loose foreign key on vulnerability_occurrences.initial_pipeline_id' do
+    it_behaves_like 'cleanup by a loose foreign key' do
+      let_it_be(:parent) { create(:ci_pipeline) }
+      let_it_be(:model) { create(:vulnerabilities_finding, initial_pipeline_id: parent.id) }
+    end
+  end
+
+  context 'with loose foreign key on vulnerability_occurrences.latest_pipeline_id' do
+    it_behaves_like 'cleanup by a loose foreign key' do
+      let_it_be(:parent) { create(:ci_pipeline) }
+      let_it_be(:model) { create(:vulnerabilities_finding, latest_pipeline_id: parent.id) }
+    end
+  end
+
+  describe '#ai_explanation_available?' do
+    let(:finding) { build(:vulnerabilities_finding) }
+
+    it 'returns true if the finding is a SAST finding' do
+      expect(finding.ai_explanation_available?).to be true
+    end
+
+    it 'returns false if the finding is not a SAST finding' do
+      finding.report_type = 'dast'
+      expect(finding.ai_explanation_available?).to be false
+    end
+  end
+
+  describe '#ai_resolution_available?' do
+    let(:finding) { build(:vulnerabilities_finding) }
+
+    it 'returns true if the finding is a SAST finding' do
+      expect(finding.ai_resolution_available?).to be true
+    end
+
+    it 'returns false if the finding is not a SAST finding' do
+      finding.report_type = 'dast'
+      expect(finding.ai_resolution_available?).to be false
+    end
+  end
+
+  describe '#ai_resolution_enabled?' do
+    using RSpec::Parameterized::TableSyntax
+    let(:finding) { build(:vulnerabilities_finding) }
+
+    where(:finding_report_type, :cwe, :enabled_value) do
+      'sast' | 'CWE-1'  | false
+      'sast' | 'CWE-23' | true
+      'dast' | 'CWE-1'  | false
+      'dast' | 'CWE-23' | false
+    end
+
+    with_them do
+      it 'returns the expected value for enabled' do
+        finding.report_type = finding_report_type
+        finding.identifiers << build(:vulnerabilities_identifier, external_type: 'cwe', name: cwe)
+        expect(finding.ai_resolution_enabled?).to be enabled_value
+      end
+    end
+  end
+
+  context 'with loose foreign key on vulnerability_occurrences.project_id' do
+    it_behaves_like 'cleanup by a loose foreign key' do
+      let_it_be(:parent) { create(:project) }
+      let_it_be(:model) { create(:vulnerabilities_finding, vulnerability_project: parent) }
     end
   end
 end

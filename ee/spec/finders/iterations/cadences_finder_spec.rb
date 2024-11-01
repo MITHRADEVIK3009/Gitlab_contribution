@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Iterations::CadencesFinder do
+RSpec.describe Iterations::CadencesFinder, feature_category: :team_planning do
   let(:params) { {} }
 
   let_it_be(:group) { create(:group, :private) }
@@ -14,17 +14,23 @@ RSpec.describe Iterations::CadencesFinder do
   let_it_be(:automatic_iterations_cadence) { create(:iterations_cadence, group: group, automatic: true, duration_in_weeks: 1, title: 'one week iterations') }
   let_it_be(:active_sub_group_iterations_cadence) { create(:iterations_cadence, group: sub_group, active: true, duration_in_weeks: 1, title: 'one week iterations') }
   let_it_be(:inactive_sub_group_iterations_cadence) { create(:iterations_cadence, group: sub_group, active: false, duration_in_weeks: 2, title: 'two weeks iterations') }
-  let_it_be(:non_automatic_sub_group_iterations_cadence) { create(:iterations_cadence, group: sub_group, automatic: false, duration_in_weeks: 1, title: 'one week iterations') }
+  let_it_be(:non_automatic_sub_group_iterations_cadence) { build(:iterations_cadence, group: sub_group, automatic: false, duration_in_weeks: 1, title: 'one week iterations').tap { |cadence| cadence.save!(validate: false) } }
   let_it_be(:current_group) { group }
 
   subject { described_class.new(user, current_group, params).execute }
 
   context 'without permissions' do
     context 'groups and projects' do
+      subject(:service) { described_class.new(user, current_group, params) }
+
       let(:params) { {} }
 
       it 'returns no iterations cadences for group' do
-        expect(subject).to be_empty
+        expect(service.execute).to be_empty
+      end
+
+      it 'returns iterations cadences for group when `skip_authorization` param is true' do
+        expect(service.execute(skip_authorization: true)).to match_array(current_group.iterations_cadences)
       end
     end
   end
@@ -32,16 +38,6 @@ RSpec.describe Iterations::CadencesFinder do
   context 'with permissions' do
     before do
       group.add_reporter(user)
-    end
-
-    context 'with feature flag disabled' do
-      before do
-        stub_feature_flags(iteration_cadences: false)
-      end
-
-      it 'returns no cadences' do
-        expect(subject).to be_empty
-      end
     end
 
     context 'iterations cadences for group' do
@@ -84,6 +80,17 @@ RSpec.describe Iterations::CadencesFinder do
     context 'with filters' do
       let(:current_group) { sub_group }
       let(:params) { { include_ancestor_groups: true } }
+
+      it 'filters by exact title' do
+        params[:exact_title] = 'one week iterations'
+
+        expect(subject).to contain_exactly(
+          active_group_iterations_cadence,
+          automatic_iterations_cadence,
+          active_sub_group_iterations_cadence,
+          non_automatic_sub_group_iterations_cadence
+        )
+      end
 
       it 'filters by title' do
         params[:title] = 'one week'

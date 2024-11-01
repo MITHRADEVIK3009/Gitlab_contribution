@@ -37,16 +37,16 @@ RSpec.describe RootController do
           user.dashboard = 'stars'
         end
 
-        it 'redirects to their specified dashboard' do
+        it 'redirects to their starred projects list' do
           get :index
 
           expect(response).to redirect_to starred_dashboard_projects_path
         end
       end
 
-      context 'who has customized their dashboard setting for project activities' do
+      context 'who has customized their dashboard setting for their own activities' do
         before do
-          user.dashboard = 'project_activity'
+          user.dashboard = 'your_activity'
         end
 
         it 'redirects to the activity list' do
@@ -56,12 +56,24 @@ RSpec.describe RootController do
         end
       end
 
+      context 'who has customized their dashboard setting for project activities' do
+        before do
+          user.dashboard = 'project_activity'
+        end
+
+        it 'redirects to the projects activity list' do
+          get :index
+
+          expect(response).to redirect_to activity_dashboard_path(filter: 'projects')
+        end
+      end
+
       context 'who has customized their dashboard setting for starred project activities' do
         before do
           user.dashboard = 'starred_project_activity'
         end
 
-        it 'redirects to the activity list' do
+        it 'redirects to their starred projects activity list' do
           get :index
 
           expect(response).to redirect_to activity_dashboard_path(filter: 'starred')
@@ -73,7 +85,7 @@ RSpec.describe RootController do
           user.dashboard = 'followed_user_activity'
         end
 
-        it 'redirects to the activity list' do
+        it 'redirects to the followed users activity list' do
           get :index
 
           expect(response).to redirect_to activity_dashboard_path(filter: 'followed')
@@ -97,10 +109,21 @@ RSpec.describe RootController do
           user.dashboard = 'todos'
         end
 
-        it 'redirects to their todo list' do
-          get :index
+        context 'with the :todos_vue_application feature flag disabled (default)' do
+          it 'redirects to the classic todo list' do
+            stub_feature_flags(todos_vue_application: false)
+            get :index
 
-          expect(response).to redirect_to dashboard_todos_path
+            expect(response).to redirect_to dashboard_todos_path
+          end
+        end
+
+        context 'with the :todos_vue_application feature flag enabled (internal beta)' do
+          it 'redirects to the new todo list' do
+            get :index
+
+            expect(response).to redirect_to vue_dashboard_todos_path
+          end
         end
       end
 
@@ -131,28 +154,10 @@ RSpec.describe RootController do
       context 'who uses the default dashboard setting', :aggregate_failures do
         render_views
 
-        context 'with customize homepage banner' do
-          it 'renders the default dashboard' do
-            get :index
+        it 'renders the default dashboard' do
+          get :index
 
-            expect(response).to render_template 'root/index'
-            expect(response.body).to have_css('.js-customize-homepage-banner')
-          end
-        end
-
-        context 'without customize homepage banner' do
-          before do
-            Users::DismissUserCalloutService.new(
-              container: nil, current_user: user, params: { feature_name: UserCalloutsHelper::CUSTOMIZE_HOMEPAGE }
-            ).execute
-          end
-
-          it 'renders the default dashboard' do
-            get :index
-
-            expect(response).to render_template 'root/index'
-            expect(response.body).not_to have_css('.js-customize-homepage-banner')
-          end
+          expect(response).to render_template 'dashboard/projects/index'
         end
       end
     end

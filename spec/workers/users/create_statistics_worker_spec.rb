@@ -2,12 +2,12 @@
 
 require 'spec_helper'
 
-RSpec.describe Users::CreateStatisticsWorker do
+RSpec.describe Users::CreateStatisticsWorker, feature_category: :user_profile do
   describe '#perform' do
     subject { described_class.new.perform }
 
     before do
-      allow(ActiveRecord::Base.connection).to receive(:transaction_open?).and_return(false)
+      allow(UsersStatistics.connection).to receive(:transaction_open?).and_return(false)
     end
 
     context 'when successful' do

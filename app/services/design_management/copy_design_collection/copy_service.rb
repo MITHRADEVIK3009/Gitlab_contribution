@@ -16,7 +16,7 @@ module DesignManagement
         @temporary_branch = "CopyDesignCollectionService_#{SecureRandom.hex}"
         # The user who triggered the copy may not have permissions to push
         # to the design repository.
-        @git_user = @target_project.default_owner
+        @git_user = @target_project.first_owner
 
         @designs = DesignManagement::Design.unscoped.where(issue: issue).order(:id).load
         @versions = DesignManagement::Version.unscoped.where(issue: issue).order(:id).includes(:designs).load
@@ -36,7 +36,7 @@ module DesignManagement
         with_temporary_branch do
           copy_commits!
 
-          ActiveRecord::Base.transaction do
+          ApplicationRecord.transaction do
             design_ids = copy_designs!
             version_ids = copy_versions!
             copy_actions!(design_ids, version_ids)
@@ -47,6 +47,8 @@ module DesignManagement
         end
 
         ServiceResponse.success
+      rescue Gitlab::Git::CommandError => ex
+        error(message: ex.message)
       rescue StandardError => error
         log_exception(error)
 
@@ -58,8 +60,8 @@ module DesignManagement
       private
 
       attr_reader :designs, :event_enum_map, :git_user, :sha_attribute, :shas,
-                  :temporary_branch, :target_design_collection, :target_issue,
-                  :target_repository, :target_project, :versions
+        :temporary_branch, :target_design_collection, :target_issue,
+        :target_repository, :target_project, :versions
 
       alias_method :merge_branch, :target_branch
 
@@ -118,7 +120,9 @@ module DesignManagement
       def remove_temporary_branch!
         return unless target_repository.branch_exists?(temporary_branch)
 
-        target_repository.rm_branch(git_user, temporary_branch)
+        target_sha = target_repository.commit(temporary_branch).id
+
+        target_repository.rm_branch(git_user, temporary_branch, target_sha: target_sha)
       end
 
       # Merge the temporary branch containing the commits to default branch
@@ -128,9 +132,9 @@ module DesignManagement
 
         target_repository.raw.merge(
           git_user,
-          source_sha,
-          merge_branch,
-          'CopyDesignCollectionService finalize merge'
+          source_sha: source_sha,
+          target_branch: merge_branch,
+          message: 'CopyDesignCollectionService finalize merge'
         ) { nil }
 
         target_design_collection.end_copy!
@@ -143,7 +147,7 @@ module DesignManagement
           gitaly_actions = version.actions.map do |action|
             design = action.design
             # Map the raw Action#event enum value to a Gitaly "action" for the
-            # `Repository#multi_action` call.
+            # `Repository#commit_files` call.
             gitaly_action_name = @event_enum_map[action.event_before_type_cast]
             # `content` will be the LfsPointer file and not the design file,
             # and can be nil for deletions.
@@ -157,7 +161,7 @@ module DesignManagement
             }.compact
           end
 
-          sha = target_repository.multi_action(
+          sha = target_repository.commit_files(
             git_user,
             branch_name: temporary_branch,
             message: commit_message(version),
@@ -172,7 +176,7 @@ module DesignManagement
       def copy_designs!
         design_attributes = attributes_config[:design_attributes]
 
-        ::DesignManagement::Design.with_project_iid_supply(target_project) do |supply|
+        DesignManagement::Design.with_project_iid_supply(target_project) do |supply|
           new_rows = designs.each_with_index.map do |design, i|
             design.attributes.slice(*design_attributes).merge(
               issue_id: target_issue.id,
@@ -181,12 +185,12 @@ module DesignManagement
             )
           end
 
-          # TODO Replace `Gitlab::Database.bulk_insert` with `BulkInsertSafe`
+          # TODO Replace `ApplicationRecord.legacy_bulk_insert` with `BulkInsertSafe`
           # once https://gitlab.com/gitlab-org/gitlab/-/issues/247718 is fixed.
           # When this is fixed, we can remove the call to
           # `with_project_iid_supply` above, since the objects will be instantiated
           # and callbacks (including `ensure_project_iid!`) will fire.
-          ::Gitlab::Database.bulk_insert( # rubocop:disable Gitlab/BulkInsert
+          ::ApplicationRecord.legacy_bulk_insert( # rubocop:disable Gitlab/BulkInsert
             DesignManagement::Design.table_name,
             new_rows,
             return_ids: true
@@ -207,9 +211,9 @@ module DesignManagement
           )
         end
 
-        # TODO Replace `Gitlab::Database.bulk_insert` with `BulkInsertSafe`
+        # TODO Replace `ApplicationRecord.legacy_bulk_insert` with `BulkInsertSafe`
         # once https://gitlab.com/gitlab-org/gitlab/-/issues/247718 is fixed.
-        ::Gitlab::Database.bulk_insert( # rubocop:disable Gitlab/BulkInsert
+        ::ApplicationRecord.legacy_bulk_insert( # rubocop:disable Gitlab/BulkInsert
           DesignManagement::Version.table_name,
           new_rows,
           return_ids: true
@@ -239,7 +243,7 @@ module DesignManagement
         end
 
         # We cannot use `BulkInsertSafe` because of the uploader mounted in `Action`.
-        ::Gitlab::Database.bulk_insert( # rubocop:disable Gitlab/BulkInsert
+        ::ApplicationRecord.legacy_bulk_insert( # rubocop:disable Gitlab/BulkInsert
           DesignManagement::Action.table_name,
           new_rows
         )
@@ -263,12 +267,15 @@ module DesignManagement
       end
       # rubocop: enable CodeReuse/ActiveRecord
 
-      # rubocop: disable CodeReuse/ActiveRecord
       def link_lfs_files!
         oids = blobs.values.flat_map(&:values).map(&:lfs_oid)
         repository_type = LfsObjectsProject.repository_types[:design]
 
-        new_rows = LfsObject.where(oid: oids).find_each(batch_size: 1000).map do |lfs_object|
+        lfs_objects = oids.each_slice(1000).flat_map do |oids_batch|
+          LfsObject.for_oids(oids_batch).not_linked_to_project(target_project, repository_type: repository_type)
+        end
+
+        new_rows = lfs_objects.compact.map do |lfs_object|
           {
             project_id: target_project.id,
             lfs_object_id: lfs_object.id,
@@ -278,13 +285,12 @@ module DesignManagement
 
         # We cannot use `BulkInsertSafe` due to the LfsObjectsProject#update_project_statistics
         # callback that fires after_commit.
-        ::Gitlab::Database.bulk_insert( # rubocop:disable Gitlab/BulkInsert
+        ::ApplicationRecord.legacy_bulk_insert( # rubocop:disable Gitlab/BulkInsert
           LfsObjectsProject.table_name,
           new_rows,
           on_conflict: :do_nothing # Upsert
         )
       end
-      # rubocop: enable CodeReuse/ActiveRecord
 
       # Blob data is used to find the oids for LfsObjects and to copy to Git.
       # Blobs are reasonably small in memory, as their data are LFS Pointer files.

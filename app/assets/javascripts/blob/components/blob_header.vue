@@ -1,14 +1,35 @@
 <script>
-import DefaultActions from './blob_header_default_actions.vue';
+import DefaultActions from 'jh_else_ce/blob/components/blob_header_default_actions.vue';
+import { getIdFromGraphQLId } from '~/graphql_shared/utils';
+import userInfoQuery from '../queries/user_info.query.graphql';
+import applicationInfoQuery from '../queries/application_info.query.graphql';
 import BlobFilepath from './blob_header_filepath.vue';
 import ViewerSwitcher from './blob_header_viewer_switcher.vue';
-import { SIMPLE_BLOB_VIEWER } from './constants';
+import { SIMPLE_BLOB_VIEWER, BLAME_VIEWER } from './constants';
+import TableOfContents from './table_contents.vue';
 
 export default {
   components: {
     ViewerSwitcher,
     DefaultActions,
     BlobFilepath,
+    TableOfContents,
+    WebIdeLink: () => import('ee_else_ce/vue_shared/components/web_ide_link.vue'),
+  },
+  apollo: {
+    // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
+    currentUser: {
+      query: userInfoQuery,
+      error() {
+        this.$emit('error');
+      },
+    },
+    gitpodEnabled: {
+      query: applicationInfoQuery,
+      error() {
+        this.$emit('error');
+      },
+    },
   },
   props: {
     blob: {
@@ -25,6 +46,11 @@ export default {
       required: false,
       default: false,
     },
+    isBinary: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
     activeViewerType: {
       type: String,
       required: false,
@@ -35,23 +61,73 @@ export default {
       required: false,
       default: false,
     },
+    showPath: {
+      type: Boolean,
+      required: false,
+      default: true,
+    },
+    overrideCopy: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
+    showForkSuggestion: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
+    showWebIdeForkSuggestion: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
+    projectPath: {
+      type: String,
+      required: false,
+      default: '',
+    },
+    projectId: {
+      type: String,
+      required: false,
+      default: '',
+    },
+    showBlameToggle: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
+    showBlobSize: {
+      type: Boolean,
+      required: false,
+      default: true,
+    },
   },
   data() {
     return {
       viewer: this.hideViewerSwitcher ? null : this.activeViewerType,
+      gitpodEnabled: false,
     };
   },
   computed: {
-    showViewerSwitcher() {
-      return !this.hideViewerSwitcher && Boolean(this.blob.simpleViewer && this.blob.richViewer);
-    },
     showDefaultActions() {
       return !this.hideDefaultActions;
+    },
+    showWebIdeLink() {
+      return !this.blob.archived && this.blob.editBlobPath;
+    },
+    isEmpty() {
+      return this.blob.rawSize === '0';
+    },
+    blobSwitcherDocIcon() {
+      return this.blob.richViewer?.fileType === 'csv' ? 'table' : 'document';
+    },
+    projectIdAsNumber() {
+      return getIdFromGraphQLId(this.projectId);
     },
   },
   watch: {
     viewer(newVal, oldVal) {
-      if (!this.hideViewerSwitcher && newVal !== oldVal) {
+      if (newVal !== BLAME_VIEWER && newVal !== oldVal) {
         this.$emit('viewer-changed', newVal);
       }
     },
@@ -65,22 +141,59 @@ export default {
 </script>
 <template>
   <div class="js-file-title file-title-flex-parent">
-    <blob-filepath :blob="blob">
-      <template #filepath-prepend>
-        <slot name="prepend"></slot>
-      </template>
-    </blob-filepath>
+    <div class="gl-flex">
+      <table-of-contents class="gl-pr-2" />
+      <blob-filepath :blob="blob" :show-path="showPath" :show-blob-size="showBlobSize">
+        <template #filepath-prepend>
+          <slot name="prepend"></slot>
+        </template>
+      </blob-filepath>
+    </div>
 
-    <div class="gl-display-none gl-sm-display-flex">
-      <viewer-switcher v-if="showViewerSwitcher" v-model="viewer" />
+    <div class="file-actions gl-flex gl-flex-wrap">
+      <viewer-switcher
+        v-if="!hideViewerSwitcher"
+        v-model="viewer"
+        :doc-icon="blobSwitcherDocIcon"
+        :show-blame-toggle="showBlameToggle"
+        :show-viewer-toggles="Boolean(blob.simpleViewer && blob.richViewer)"
+        v-on="$listeners"
+      />
+
+      <web-ide-link
+        v-if="showWebIdeLink"
+        :show-edit-button="!isBinary"
+        class="gl-mr-3"
+        :edit-url="blob.editBlobPath"
+        :web-ide-url="blob.ideEditPath"
+        :needs-to-fork="showForkSuggestion"
+        :needs-to-fork-with-web-ide="showWebIdeForkSuggestion"
+        :show-pipeline-editor-button="Boolean(blob.pipelineEditorPath)"
+        :pipeline-editor-url="blob.pipelineEditorPath"
+        :gitpod-url="blob.gitpodBlobUrl"
+        :show-gitpod-button="gitpodEnabled"
+        :gitpod-enabled="currentUser && currentUser.gitpodEnabled"
+        :project-path="projectPath"
+        :project-id="projectIdAsNumber"
+        :user-preferences-gitpod-path="currentUser && currentUser.preferencesGitpodPath"
+        :user-profile-enable-gitpod-path="currentUser && currentUser.profileEnableGitpodPath"
+        is-blob
+        disable-fork-modal
+        v-on="$listeners"
+      />
 
       <slot name="actions"></slot>
 
       <default-actions
         v-if="showDefaultActions"
-        :raw-path="blob.rawPath"
+        :raw-path="blob.externalStorageUrl || blob.rawPath"
         :active-viewer="viewer"
         :has-render-error="hasRenderError"
+        :is-binary="isBinary"
+        :environment-name="blob.environmentFormattedExternalUrl"
+        :environment-path="blob.environmentExternalUrlForRouteMap"
+        :is-empty="isEmpty"
+        :override-copy="overrideCopy"
         @copy="proxyCopyRequest"
       />
     </div>

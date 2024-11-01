@@ -1,69 +1,79 @@
 import Vue from 'vue';
-import mountInviteMembers from 'ee/groups/invite';
-import mountVisibilityLevelDropdown from '~/groups/visibility_level';
-import 'ee/pages/trials/country_select';
-import ProgressBar from '../../components/progress_bar.vue';
-import RegistrationTrialToggle from '../../components/registration_trial_toggle.vue';
-import { STEPS, SIGNUP_ONBOARDING_FLOW_STEPS } from '../../constants';
+import GlFieldErrors from '~/gl_field_errors';
+import { parseBoolean } from '~/lib/utils/common_utils';
+import { bindHowToImport } from '~/projects/project_new';
+import GroupProjectFields from './components/group_project_fields.vue';
+import createStore from './store';
 
-function mountProgressBar() {
-  const el = document.getElementById('progress-bar');
+const importButtonsSubmit = () => {
+  const buttons = document.querySelectorAll('.js-import-project-buttons a');
+  const form = document.querySelector('.js-import-project-form');
 
+  if (!form) return;
+
+  const submit = form.querySelector('input[type="submit"]');
+  const importUrlField = form.querySelector('.js-import-url');
+
+  const clickHandler = (e) => {
+    e.preventDefault();
+    importUrlField.value = e.currentTarget.getAttribute('href');
+    submit.click();
+  };
+
+  buttons.forEach((button) => button.addEventListener('click', clickHandler));
+};
+
+const mountGroupProjectFields = (el, store) => {
   if (!el) {
     return null;
   }
 
-  return new Vue({
-    el,
-    render(createElement) {
-      return createElement(ProgressBar, {
-        props: { steps: SIGNUP_ONBOARDING_FLOW_STEPS, currentStep: STEPS.yourGroup },
-      });
-    },
-  });
-}
-
-function toggleTrialForm(trial) {
-  const form = document.querySelector('.js-trial-form');
-  const fields = document.querySelectorAll('.js-trial-field');
-
-  if (!form) {
-    return null;
-  }
-
-  form.classList.toggle('hidden', !trial);
-  fields.forEach((f) => {
-    f.disabled = !trial; // eslint-disable-line no-param-reassign
-  });
-
-  return trial;
-}
-
-function mountTrialToggle() {
-  const el = document.querySelector('.js-trial-toggle');
-
-  if (!el) {
-    return null;
-  }
-
-  const { active } = el.dataset;
+  const {
+    importGroup,
+    groupPersisted,
+    groupId,
+    groupName,
+    projectName,
+    templateName,
+    initializeWithReadme,
+    rootUrl,
+    trackActionForErrors,
+  } = el.dataset;
 
   return new Vue({
     el,
+    store,
     render(createElement) {
-      return createElement(RegistrationTrialToggle, {
-        props: { active },
-        on: {
-          changed: (event) => toggleTrialForm(event.trial),
+      return createElement(GroupProjectFields, {
+        props: {
+          importGroup: parseBoolean(importGroup),
+          groupPersisted: parseBoolean(groupPersisted),
+          groupId: groupId || '',
+          groupName: groupName || '',
+          projectName: projectName || '',
+          templateName: templateName || '',
+          initializeWithReadme: parseBoolean(initializeWithReadme),
+          rootUrl,
+          trackActionForErrors,
         },
       });
     },
   });
-}
+};
+
+const mountCreateImportGroupProjectFields = () => {
+  const store = createStore();
+
+  [...document.querySelectorAll('.js-create-import-group-project-fields')].map((el) =>
+    mountGroupProjectFields(el, store),
+  );
+
+  // Since we replaced form inputs, we need to re-initialize the field errors handler
+  return new GlFieldErrors(document.querySelectorAll('.gl-show-field-errors'));
+};
 
 export default () => {
-  mountProgressBar();
-  mountVisibilityLevelDropdown();
-  mountInviteMembers();
-  mountTrialToggle();
+  importButtonsSubmit();
+  bindHowToImport();
+  mountCreateImportGroupProjectFields();
 };

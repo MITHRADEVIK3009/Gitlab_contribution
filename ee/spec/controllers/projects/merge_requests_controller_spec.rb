@@ -9,7 +9,7 @@ RSpec.shared_examples 'authorize read pipeline' do
     let(:comparison_status) { {} }
 
     it 'restricts access to signed out users' do
-      sign_out user
+      sign_out viewer
 
       subject
 
@@ -18,6 +18,40 @@ RSpec.shared_examples 'authorize read pipeline' do
 
     it 'restricts access to other users' do
       sign_in create(:user)
+
+      subject
+
+      expect(response).to have_gitlab_http_status(:not_found)
+    end
+  end
+end
+
+RSpec.shared_examples 'a security resource' do
+  context 'public project with public builds' do
+    let_it_be(:project) { create(:project, :public, :builds_enabled) }
+    let_it_be(:non_member) { create(:user) }
+    let_it_be(:guest) { create(:user, guest_of: project) }
+
+    let(:comparison_status) { {} }
+
+    it 'restricts access from signed out users' do
+      sign_out viewer
+
+      subject
+
+      expect(response).to have_gitlab_http_status(:not_found)
+    end
+
+    it 'restricts access from non-members' do
+      sign_in non_member
+
+      subject
+
+      expect(response).to have_gitlab_http_status(:not_found)
+    end
+
+    it 'restricts access from guests' do
+      sign_in guest
 
       subject
 
@@ -48,6 +82,65 @@ RSpec.shared_examples 'pending pipeline response' do
   end
 end
 
+RSpec.shared_examples 'comparable report' do
+  context 'when comparison is being processed' do
+    let(:comparison_status) { { status: :parsing } }
+
+    it 'sends polling interval' do
+      expect(::Gitlab::PollingInterval).to receive(:set_header)
+
+      subject
+    end
+
+    it 'returns 204 HTTP status' do
+      subject
+
+      expect(response).to have_gitlab_http_status(:no_content)
+    end
+  end
+
+  context 'when comparison is done' do
+    let(:comparison_status) { { status: :parsed, data: { added: [], fixed: [], existing: [] } } }
+
+    it 'does not send polling interval' do
+      expect(::Gitlab::PollingInterval).not_to receive(:set_header)
+
+      subject
+    end
+
+    it 'returns 200 HTTP status' do
+      subject
+
+      expect(response).to have_gitlab_http_status(:ok)
+      expect(json_response).to eq({ "added" => [], "fixed" => [], "existing" => [] })
+    end
+  end
+
+  context 'when user created corrupted reports' do
+    let(:error_string) { 'Report parsing error' }
+    let(:comparison_status) { { status: :error, status_reason: error_string } }
+
+    it 'does not send polling interval' do
+      expect(::Gitlab::PollingInterval).not_to receive(:set_header)
+
+      subject
+    end
+
+    it 'returns 400 HTTP status' do
+      subject
+
+      expect(response).to have_gitlab_http_status(:bad_request)
+    end
+
+    it 'returns an error string' do
+      subject
+
+      expect(json_response['status_reason']).to eq error_string
+      expect(json_response['errors']).to match_array [error_string]
+    end
+  end
+end
+
 RSpec.describe Projects::MergeRequestsController do
   include ProjectForksHelper
 
@@ -59,10 +152,11 @@ RSpec.describe Projects::MergeRequestsController do
   let(:viewer) { user }
 
   before do
+    stub_licensed_features(security_dashboard: true)
     sign_in(viewer)
   end
 
-  describe 'PUT update' do
+  describe 'PUT update', feature_category: :code_review_workflow do
     let_it_be_with_reload(:merge_request) do
       create(:merge_request_with_diffs, source_project: project, author: author)
     end
@@ -317,12 +411,124 @@ RSpec.describe Projects::MergeRequestsController do
     end
   end
 
-  describe 'POST #rebase' do
+  describe 'POST #merge', feature_category: :code_review_workflow do
+    let(:base_params) do
+      {
+        namespace_id: project.namespace,
+        project_id: project,
+        id: merge_request.iid,
+        squash: false,
+        format: 'json'
+      }
+    end
+
+    context 'with STRATEGY_MERGE_WHEN_CHECKS_PASS requested' do
+      def merge_when_pipeline_succeeds
+        post :merge, params: base_params.merge(sha: merge_request.diff_head_sha, merge_when_pipeline_succeeds: '1',
+          auto_merge_strategy: ::AutoMergeService::STRATEGY_MERGE_WHEN_CHECKS_PASS)
+      end
+
+      shared_examples_for 'merge MR when checks pass' do
+        it 'sets the MR to merge when it gets approved and the pipeline succeeds' do
+          merge_when_pipeline_succeeds
+
+          expect(json_response).to eq('status' => 'merge_when_checks_pass')
+        end
+
+        context 'when feature flag "merge_when_checks_pass" is disabled' do
+          before do
+            stub_feature_flags(merge_when_checks_pass: false)
+          end
+
+          it 'fails to merge' do
+            merge_when_pipeline_succeeds
+
+            expect(json_response).to eq('status' => 'failed')
+          end
+        end
+      end
+
+      describe 'mergeable conditions' do
+        context 'when pipeline is active and no approvals are required' do
+          let_it_be(:project) { create(:project, :repository, approvals_before_merge: 0) }
+
+          before do
+            create(:ci_empty_pipeline, project: project, sha: merge_request.diff_head_sha, ref: merge_request.source_branch, head_pipeline_of: merge_request)
+          end
+
+          it_behaves_like 'merge MR when checks pass'
+        end
+
+        context 'when pipeline has succeeded but required approvals are missing' do
+          let_it_be(:project) { create(:project, :repository, approvals_before_merge: 1) }
+
+          before do
+            create(:ci_pipeline, :success, project: project, sha: merge_request.diff_head_sha, ref: merge_request.source_branch, head_pipeline_of: merge_request)
+          end
+
+          it_behaves_like 'merge MR when checks pass'
+        end
+
+        context 'when pipeline is active and required approvals are missing' do
+          let_it_be(:project) { create(:project, :repository, approvals_before_merge: 1) }
+
+          before do
+            create(:ci_empty_pipeline, project: project, sha: merge_request.diff_head_sha, ref: merge_request.source_branch, head_pipeline_of: merge_request)
+          end
+
+          it_behaves_like 'merge MR when checks pass'
+        end
+
+        context 'when pipeline has succeeded and approvals are given' do
+          let_it_be(:project) { create(:project, :repository, approvals_before_merge: 1) }
+          let_it_be(:approver) { create(:user) }
+          let(:merge_request) { create(:merge_request_with_diffs, source_project: project, author: author, approval_users: [approver]) }
+
+          before do
+            create(:ci_pipeline, :success, project: project, sha: merge_request.diff_head_sha, ref: merge_request.source_branch, head_pipeline_of: merge_request)
+          end
+
+          it 'returns :failed' do
+            merge_when_pipeline_succeeds
+
+            expect(json_response).to eq('status' => 'failed')
+          end
+        end
+      end
+
+      context 'when auto merge has not been enabled yet' do
+        it 'calls AutoMergeService#execute' do
+          expect_next_instance_of(AutoMergeService) do |service|
+            expect(service).to receive(:execute).with(merge_request, 'merge_when_checks_pass')
+          end
+
+          merge_when_pipeline_succeeds
+        end
+      end
+
+      context 'when auto merge has already been enabled' do
+        before do
+          merge_request.update!(auto_merge_enabled: true, merge_user: user)
+        end
+
+        it 'calls AutoMergeService#update' do
+          expect_next_instance_of(AutoMergeService) do |service|
+            expect(service).to receive(:update).with(merge_request)
+          end
+
+          merge_when_pipeline_succeeds
+        end
+      end
+    end
+  end
+
+  describe 'POST #rebase', feature_category: :code_review_workflow do
     def post_rebase
       post :rebase, params: { namespace_id: project.namespace, project_id: project, id: merge_request }
     end
 
     def expect_rebase_worker_for(user)
+      allow(RebaseWorker).to receive(:with_status).and_return(RebaseWorker)
       expect(RebaseWorker).to receive(:perform_async).with(merge_request.id, user.id, false)
     end
 
@@ -339,7 +545,59 @@ RSpec.describe Projects::MergeRequestsController do
     end
   end
 
-  describe 'GET #dependency_scanning_reports' do
+  describe 'GET #edit', feature_category: :code_review_workflow do
+    render_views
+
+    let(:params) do
+      {
+        namespace_id: project.namespace.to_param,
+        project_id: project,
+        id: merge_request.iid
+      }
+    end
+
+    subject { get :edit, params: params }
+
+    context 'default templates' do
+      let(:selected_field) { 'data-default="Default"' }
+      let(:files) { { '.gitlab/merge_request_templates/Default.md' => '' } }
+      let(:project) { create(:project, :custom_repo, files: files) }
+
+      context 'when a merge request description has content' do
+        let(:merge_request) { create(:merge_request_with_diffs, source_project: project, author: author, description: 'An existing description') }
+
+        it 'does not select a default template' do
+          subject
+
+          expect(response.body).not_to include(selected_field)
+        end
+      end
+
+      context 'when a merge request description is blank' do
+        let(:merge_request) { create(:merge_request_with_diffs, source_project: project, author: author, description: '') }
+
+        context 'when a default template does not exist in the repository' do
+          let(:project) { create(:project) }
+
+          it 'does not select a default template' do
+            subject
+
+            expect(response.body).not_to include(selected_field)
+          end
+        end
+
+        context 'when a default template exists in the repository' do
+          it 'does not select a default template' do
+            subject
+
+            expect(response.body).not_to include(selected_field)
+          end
+        end
+      end
+    end
+  end
+
+  describe 'GET #dependency_scanning_reports', feature_category: :vulnerability_management do
     let_it_be_with_reload(:merge_request) { create(:ee_merge_request, :with_dependency_scanning_reports, source_project: project, author: author) }
 
     let(:params) do
@@ -353,66 +611,18 @@ RSpec.describe Projects::MergeRequestsController do
     subject { get :dependency_scanning_reports, params: params, format: :json }
 
     before do
-      allow_any_instance_of(::MergeRequest).to receive(:compare_reports)
-        .with(::Ci::CompareSecurityReportsService, viewer, 'dependency_scanning').and_return(comparison_status)
+      allow_next_found_instance_of(::MergeRequest) do |instance|
+        allow(instance).to receive(:compare_reports)
+              .with(::Ci::CompareSecurityReportsService, viewer, 'dependency_scanning').and_return(comparison_status)
+      end
     end
 
     it_behaves_like 'pending pipeline response'
-
-    context 'when comparison is being processed' do
-      let(:comparison_status) { { status: :parsing } }
-
-      it 'sends polling interval' do
-        expect(::Gitlab::PollingInterval).to receive(:set_header)
-
-        subject
-      end
-
-      it 'returns 204 HTTP status' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:no_content)
-      end
-    end
-
-    context 'when comparison is done' do
-      let(:comparison_status) { { status: :parsed, data: { added: [], fixed: [], existing: [] } } }
-
-      it 'does not send polling interval' do
-        expect(::Gitlab::PollingInterval).not_to receive(:set_header)
-
-        subject
-      end
-
-      it 'returns 200 HTTP status' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:ok)
-        expect(json_response).to eq({ "added" => [], "fixed" => [], "existing" => [] })
-      end
-    end
-
-    context 'when user created corrupted vulnerability reports' do
-      let(:comparison_status) { { status: :error, status_reason: 'Failed to parse container scanning reports' } }
-
-      it 'does not send polling interval' do
-        expect(::Gitlab::PollingInterval).not_to receive(:set_header)
-
-        subject
-      end
-
-      it 'returns 400 HTTP status' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:bad_request)
-        expect(json_response).to eq({ 'status_reason' => 'Failed to parse container scanning reports' })
-      end
-    end
-
-    it_behaves_like 'authorize read pipeline'
+    it_behaves_like 'comparable report'
+    it_behaves_like 'a security resource'
   end
 
-  describe 'GET #container_scanning_reports' do
+  describe 'GET #container_scanning_reports', feature_category: :vulnerability_management do
     let_it_be_with_reload(:merge_request) { create(:ee_merge_request, :with_container_scanning_reports, source_project: project, author: author) }
 
     let(:params) do
@@ -426,66 +636,18 @@ RSpec.describe Projects::MergeRequestsController do
     subject { get :container_scanning_reports, params: params, format: :json }
 
     before do
-      allow_any_instance_of(::MergeRequest).to receive(:compare_reports)
-        .with(::Ci::CompareSecurityReportsService, viewer, 'container_scanning').and_return(comparison_status)
+      allow_next_found_instance_of(::MergeRequest) do |instance|
+        allow(instance).to receive(:compare_reports)
+              .with(::Ci::CompareSecurityReportsService, viewer, 'container_scanning').and_return(comparison_status)
+      end
     end
 
     it_behaves_like 'pending pipeline response'
-
-    context 'when comparison is being processed' do
-      let(:comparison_status) { { status: :parsing } }
-
-      it 'sends polling interval' do
-        expect(::Gitlab::PollingInterval).to receive(:set_header)
-
-        subject
-      end
-
-      it 'returns 204 HTTP status' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:no_content)
-      end
-    end
-
-    context 'when comparison is done' do
-      let(:comparison_status) { { status: :parsed, data: { added: [], fixed: [], existing: [] } } }
-
-      it 'does not send polling interval' do
-        expect(::Gitlab::PollingInterval).not_to receive(:set_header)
-
-        subject
-      end
-
-      it 'returns 200 HTTP status' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:ok)
-        expect(json_response).to eq({ "added" => [], "fixed" => [], "existing" => [] })
-      end
-    end
-
-    context 'when user created corrupted vulnerability reports' do
-      let(:comparison_status) { { status: :error, status_reason: 'Failed to parse container scanning reports' } }
-
-      it 'does not send polling interval' do
-        expect(::Gitlab::PollingInterval).not_to receive(:set_header)
-
-        subject
-      end
-
-      it 'returns 400 HTTP status' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:bad_request)
-        expect(json_response).to eq({ 'status_reason' => 'Failed to parse container scanning reports' })
-      end
-    end
-
-    it_behaves_like 'authorize read pipeline'
+    it_behaves_like 'comparable report'
+    it_behaves_like 'a security resource'
   end
 
-  describe 'GET #sast_reports' do
+  describe 'GET #sast_reports', feature_category: :vulnerability_management do
     let_it_be_with_reload(:merge_request) { create(:ee_merge_request, :with_sast_reports, source_project: project, author: author) }
 
     let(:params) do
@@ -499,66 +661,18 @@ RSpec.describe Projects::MergeRequestsController do
     subject { get :sast_reports, params: params, format: :json }
 
     before do
-      allow_any_instance_of(::MergeRequest).to receive(:compare_reports)
-        .with(::Ci::CompareSecurityReportsService, viewer, 'sast').and_return(comparison_status)
+      allow_next_found_instance_of(::MergeRequest) do |instance|
+        allow(instance).to receive(:compare_reports)
+              .with(::Ci::CompareSecurityReportsService, viewer, 'sast').and_return(comparison_status)
+      end
     end
 
     it_behaves_like 'pending pipeline response'
-
-    context 'when comparison is being processed' do
-      let(:comparison_status) { { status: :parsing } }
-
-      it 'sends polling interval' do
-        expect(::Gitlab::PollingInterval).to receive(:set_header)
-
-        subject
-      end
-
-      it 'returns 204 HTTP status' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:no_content)
-      end
-    end
-
-    context 'when comparison is done' do
-      let(:comparison_status) { { status: :parsed, data: { added: [], fixed: [], existing: [] } } }
-
-      it 'does not send polling interval' do
-        expect(::Gitlab::PollingInterval).not_to receive(:set_header)
-
-        subject
-      end
-
-      it 'returns 200 HTTP status' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:ok)
-        expect(json_response).to eq({ "added" => [], "fixed" => [], "existing" => [] })
-      end
-    end
-
-    context 'when user created corrupted vulnerability reports' do
-      let(:comparison_status) { { status: :error, status_reason: 'Failed to parse sast reports' } }
-
-      it 'does not send polling interval' do
-        expect(::Gitlab::PollingInterval).not_to receive(:set_header)
-
-        subject
-      end
-
-      it 'returns 400 HTTP status' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:bad_request)
-        expect(json_response).to eq({ 'status_reason' => 'Failed to parse sast reports' })
-      end
-    end
-
-    it_behaves_like 'authorize read pipeline'
+    it_behaves_like 'comparable report'
+    it_behaves_like 'a security resource'
   end
 
-  describe 'GET #coverage_fuzzing_reports' do
+  describe 'GET #coverage_fuzzing_reports', feature_category: :vulnerability_management do
     let_it_be_with_reload(:merge_request) { create(:ee_merge_request, :with_coverage_fuzzing_reports, source_project: project, author: author) }
 
     let(:params) do
@@ -572,66 +686,18 @@ RSpec.describe Projects::MergeRequestsController do
     subject { get :coverage_fuzzing_reports, params: params, format: :json }
 
     before do
-      allow_any_instance_of(::MergeRequest).to receive(:compare_reports)
-        .with(::Ci::CompareSecurityReportsService, viewer, 'coverage_fuzzing').and_return(comparison_status)
+      allow_next_found_instance_of(::MergeRequest) do |instance|
+        allow(instance).to receive(:compare_reports)
+              .with(::Ci::CompareSecurityReportsService, viewer, 'coverage_fuzzing').and_return(comparison_status)
+      end
     end
 
     it_behaves_like 'pending pipeline response'
-
-    context 'when comparison is being processed' do
-      let(:comparison_status) { { status: :parsing } }
-
-      it 'sends polling interval' do
-        expect(::Gitlab::PollingInterval).to receive(:set_header)
-
-        subject
-      end
-
-      it 'returns 204 HTTP status' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:no_content)
-      end
-    end
-
-    context 'when comparison is done' do
-      let(:comparison_status) { { status: :parsed, data: { added: [], fixed: [], existing: [] } } }
-
-      it 'does not send polling interval' do
-        expect(::Gitlab::PollingInterval).not_to receive(:set_header)
-
-        subject
-      end
-
-      it 'returns 200 HTTP status' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:ok)
-        expect(json_response).to eq({ "added" => [], "fixed" => [], "existing" => [] })
-      end
-    end
-
-    context 'when user created corrupted vulnerability reports' do
-      let(:comparison_status) { { status: :error, status_reason: 'Failed to parse coverage fuzzing reports' } }
-
-      it 'does not send polling interval' do
-        expect(::Gitlab::PollingInterval).not_to receive(:set_header)
-
-        subject
-      end
-
-      it 'returns 400 HTTP status' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:bad_request)
-        expect(json_response).to eq({ 'status_reason' => 'Failed to parse coverage fuzzing reports' })
-      end
-    end
-
-    it_behaves_like 'authorize read pipeline'
+    it_behaves_like 'comparable report'
+    it_behaves_like 'a security resource'
   end
 
-  describe 'GET #api_fuzzing_reports' do
+  describe 'GET #api_fuzzing_reports', feature_category: :vulnerability_management do
     let_it_be_with_reload(:merge_request) { create(:ee_merge_request, :with_api_fuzzing_reports, source_project: project, author: author) }
 
     let(:params) do
@@ -645,66 +711,18 @@ RSpec.describe Projects::MergeRequestsController do
     subject { get :api_fuzzing_reports, params: params, format: :json }
 
     before do
-      allow_any_instance_of(::MergeRequest).to receive(:compare_reports)
-        .with(::Ci::CompareSecurityReportsService, viewer, 'api_fuzzing').and_return(comparison_status)
+      allow_next_found_instance_of(::MergeRequest) do |instance|
+        allow(instance).to receive(:compare_reports)
+              .with(::Ci::CompareSecurityReportsService, viewer, 'api_fuzzing').and_return(comparison_status)
+      end
     end
 
     it_behaves_like 'pending pipeline response'
-
-    context 'when comparison is being processed' do
-      let(:comparison_status) { { status: :parsing } }
-
-      it 'sends polling interval' do
-        expect(::Gitlab::PollingInterval).to receive(:set_header)
-
-        subject
-      end
-
-      it 'returns 204 HTTP status' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:no_content)
-      end
-    end
-
-    context 'when comparison is done' do
-      let(:comparison_status) { { status: :parsed, data: { added: [], fixed: [], existing: [] } } }
-
-      it 'does not send polling interval' do
-        expect(::Gitlab::PollingInterval).not_to receive(:set_header)
-
-        subject
-      end
-
-      it 'returns 200 HTTP status' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:ok)
-        expect(json_response).to eq({ "added" => [], "fixed" => [], "existing" => [] })
-      end
-    end
-
-    context 'when user created corrupted fuzzing reports' do
-      let(:comparison_status) { { status: :error, status_reason: 'Failed to parse api fuzzing reports' } }
-
-      it 'does not send polling interval' do
-        expect(::Gitlab::PollingInterval).not_to receive(:set_header)
-
-        subject
-      end
-
-      it 'returns 400 HTTP status' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:bad_request)
-        expect(json_response).to eq({ 'status_reason' => 'Failed to parse api fuzzing reports' })
-      end
-    end
-
-    it_behaves_like 'authorize read pipeline'
+    it_behaves_like 'comparable report'
+    it_behaves_like 'a security resource'
   end
 
-  describe 'GET #secret_detection_reports' do
+  describe 'GET #secret_detection_reports', feature_category: :vulnerability_management do
     let_it_be_with_reload(:merge_request) { create(:ee_merge_request, :with_secret_detection_reports, source_project: project, author: author) }
 
     let(:params) do
@@ -719,66 +737,18 @@ RSpec.describe Projects::MergeRequestsController do
     subject { get :secret_detection_reports, params: params, format: :json }
 
     before do
-      allow_any_instance_of(::MergeRequest).to receive(:compare_reports)
-        .with(::Ci::CompareSecurityReportsService, viewer, 'secret_detection').and_return(comparison_status)
+      allow_next_found_instance_of(::MergeRequest) do |instance|
+        allow(instance).to receive(:compare_reports)
+              .with(::Ci::CompareSecurityReportsService, viewer, 'secret_detection').and_return(comparison_status)
+      end
     end
 
     it_behaves_like 'pending pipeline response'
-
-    context 'when comparison is being processed' do
-      let(:comparison_status) { { status: :parsing } }
-
-      it 'sends polling interval' do
-        expect(::Gitlab::PollingInterval).to receive(:set_header)
-
-        subject
-      end
-
-      it 'returns 204 HTTP status' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:no_content)
-      end
-    end
-
-    context 'when comparison is done' do
-      let(:comparison_status) { { status: :parsed, data: { added: [], fixed: [], existing: [] } } }
-
-      it 'does not send polling interval' do
-        expect(::Gitlab::PollingInterval).not_to receive(:set_header)
-
-        subject
-      end
-
-      it 'returns 200 HTTP status' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:ok)
-        expect(json_response).to eq({ "added" => [], "fixed" => [], "existing" => [] })
-      end
-    end
-
-    context 'when user created corrupted vulnerability reports' do
-      let(:comparison_status) { { status: :error, status_reason: 'Failed to parse secret detection reports' } }
-
-      it 'does not send polling interval' do
-        expect(::Gitlab::PollingInterval).not_to receive(:set_header)
-
-        subject
-      end
-
-      it 'returns 400 HTTP status' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:bad_request)
-        expect(json_response).to eq({ 'status_reason' => 'Failed to parse secret detection reports' })
-      end
-    end
-
-    it_behaves_like 'authorize read pipeline'
+    it_behaves_like 'comparable report'
+    it_behaves_like 'a security resource'
   end
 
-  describe 'GET #dast_reports' do
+  describe 'GET #dast_reports', feature_category: :vulnerability_management do
     let_it_be_with_reload(:merge_request) { create(:ee_merge_request, :with_dast_reports, source_project: project) }
 
     let(:params) do
@@ -792,69 +762,21 @@ RSpec.describe Projects::MergeRequestsController do
     subject { get :dast_reports, params: params, format: :json }
 
     before do
-      allow_any_instance_of(::MergeRequest).to receive(:compare_reports)
-        .with(::Ci::CompareSecurityReportsService, viewer, 'dast').and_return(comparison_status)
+      allow_next_found_instance_of(::MergeRequest) do |instance|
+        allow(instance).to receive(:compare_reports)
+              .with(::Ci::CompareSecurityReportsService, viewer, 'dast').and_return(comparison_status)
+      end
     end
 
     it_behaves_like 'pending pipeline response'
-
-    context 'when comparison is being processed' do
-      let(:comparison_status) { { status: :parsing } }
-
-      it 'sends polling interval' do
-        expect(::Gitlab::PollingInterval).to receive(:set_header)
-
-        subject
-      end
-
-      it 'returns 204 HTTP status' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:no_content)
-      end
-    end
-
-    context 'when comparison is done' do
-      let(:comparison_status) { { status: :parsed, data: { added: [], fixed: [], existing: [] } } }
-
-      it 'does not send polling interval' do
-        expect(::Gitlab::PollingInterval).not_to receive(:set_header)
-
-        subject
-      end
-
-      it 'returns 200 HTTP status' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:ok)
-        expect(json_response).to eq({ "added" => [], "fixed" => [], "existing" => [] })
-      end
-    end
-
-    context 'when user created corrupted vulnerability reports' do
-      let(:comparison_status) { { status: :error, status_reason: 'Failed to parse DAST reports' } }
-
-      it 'does not send polling interval' do
-        expect(::Gitlab::PollingInterval).not_to receive(:set_header)
-
-        subject
-      end
-
-      it 'returns 400 HTTP status' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:bad_request)
-        expect(json_response).to eq({ 'status_reason' => 'Failed to parse DAST reports' })
-      end
-    end
-
-    it_behaves_like 'authorize read pipeline'
+    it_behaves_like 'comparable report'
+    it_behaves_like 'a security resource'
   end
 
-  describe 'GET #license_scanning_reports' do
-    let_it_be_with_reload(:merge_request) { create(:ee_merge_request, :with_license_scanning_reports, source_project: project, author: author) }
-
+  describe 'GET #license_scanning_reports', feature_category: :software_composition_analysis do
     let(:comparison_status) { { status: :parsed, data: { new_licenses: [], existing_licenses: [], removed_licenses: [] } } }
+    let(:expected_response) { { "new_licenses" => [], "existing_licenses" => [], "removed_licenses" => [] } }
+    let_it_be_with_reload(:merge_request) { create(:ee_merge_request, :with_cyclonedx_reports, source_project: project, author: author) }
 
     let(:params) do
       {
@@ -868,134 +790,59 @@ RSpec.describe Projects::MergeRequestsController do
 
     before do
       stub_licensed_features(license_scanning: true)
-      allow_any_instance_of(::MergeRequest).to receive(:compare_reports)
-        .with(::Ci::CompareLicenseScanningReportsService, viewer).and_return(comparison_status)
-    end
 
-    context 'when the pipeline is running' do
-      before do
-        allow(::Gitlab::PollingInterval).to receive(:set_header)
-        merge_request.head_pipeline.update!(status: :running)
+      allow_next_found_instance_of(::MergeRequest) do |merge_request|
+        allow(merge_request).to receive(:compare_reports)
+                                  .with(::Ci::CompareLicenseScanningReportsService, viewer)
+                                  .and_return(comparison_status)
 
-        subject
-      end
-
-      context 'when the report is being parsed' do
-        let(:comparison_status) { { status: :parsing } }
-
-        specify { expect(::Gitlab::PollingInterval).to have_received(:set_header) }
-        specify { expect(response).to have_gitlab_http_status(:no_content) }
-      end
-
-      context 'when the report is ready' do
-        let(:comparison_status) { { status: :parsed, data: { new_licenses: [], existing_licenses: [], removed_licenses: [] } } }
-
-        specify { expect(::Gitlab::PollingInterval).not_to have_received(:set_header) }
-        specify { expect(response).to have_gitlab_http_status(:ok) }
-        specify { expect(json_response).to eq({ "new_licenses" => [], "existing_licenses" => [], "removed_licenses" => [] }) }
+        allow(merge_request).to receive(:has_denied_policies?).and_return(false)
       end
     end
 
-    context 'when comparison is being processed' do
-      let(:comparison_status) { { status: :parsing } }
-
-      it 'sends polling interval' do
-        expect(::Gitlab::PollingInterval).to receive(:set_header)
-
-        subject
-      end
-
-      it 'returns 204 HTTP status' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:no_content)
-      end
-    end
-
-    context 'when comparison is done' do
-      let(:comparison_status) { { status: :parsed, data: { new_licenses: [], existing_licenses: [], removed_licenses: [] } } }
-
-      it 'does not send polling interval' do
-        expect(::Gitlab::PollingInterval).not_to receive(:set_header)
-
-        subject
-      end
-
-      it 'returns 200 HTTP status' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:ok)
-        expect(json_response).to eq({ "new_licenses" => [], "existing_licenses" => [], "removed_licenses" => [] })
-      end
-    end
-
-    context 'when user created corrupted test reports' do
-      let(:comparison_status) { { status: :error, status_reason: 'Failed to parse license scanning reports' } }
-
-      it 'does not send polling interval' do
-        expect(::Gitlab::PollingInterval).not_to receive(:set_header)
-
-        subject
-      end
-
-      it 'returns 400 HTTP status' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:bad_request)
-        expect(json_response).to eq({ 'status_reason' => 'Failed to parse license scanning reports' })
-      end
-    end
-
-    context "when a user is NOT authorized to read licenses on a project" do
-      let_it_be(:project) { create(:project, :repository, :private) }
-      let_it_be(:merge_request) { create(:ee_merge_request, :with_license_scanning_reports, source_project: project, author: author) }
-
-      let(:viewer) { create(:user) }
-
-      it 'returns a report' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:not_found)
-      end
-    end
-
-    context "when a user is authorized to read the licenses" do
-      let_it_be(:project) { create(:project, :repository, :private) }
-      let_it_be(:merge_request) { create(:ee_merge_request, :with_license_scanning_reports, source_project: project, author: author) }
-
-      let(:viewer) { create(:user) }
-
-      before do
-        project.add_reporter(viewer)
-      end
-
-      it 'returns a report' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:ok)
-      end
-    end
-
-    context "when a maintainer is authorized to read licenses on a merge request from a forked project" do
-      let(:project) { create(:project, :repository, :public, :builds_private) }
-      let(:forked_project) { fork_project(project, nil, repository: true) }
-      let(:merge_request) { create(:ee_merge_request, :with_license_scanning_reports, source_project: forked_project, target_project: project) }
-      let(:viewer) { create(:user) }
-
-      before do
-        project.add_maintainer(viewer)
-        forked_project.add_maintainer(user)
-      end
-
-      it 'returns a report' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:ok)
-      end
-    end
+    it_behaves_like 'license scanning report comparison', :with_cyclonedx_reports
+    it_behaves_like 'authorize read pipeline'
   end
 
-  describe 'GET #metrics_reports' do
+  describe 'GET #license_scanning_reports_collapsed', feature_category: :software_composition_analysis do
+    let(:comparison_status) { { status: :parsed, data: { new_licenses: 0, existing_licenses: 0, removed_licenses: 0 } } }
+    let(:comparison_status_extended) { { status: :parsed, data: { new_licenses: [], existing_licenses: [], removed_licenses: [] } } }
+    let(:expected_response) { { "new_licenses" => 0, "existing_licenses" => 0, "removed_licenses" => 0 } }
+
+    let_it_be_with_reload(:merge_request) { create(:ee_merge_request, :with_cyclonedx_reports, source_project: project, author: author) }
+
+    let(:params) do
+      {
+        namespace_id: project.namespace.to_param,
+        project_id: project,
+        id: merge_request.iid
+      }
+    end
+
+    subject { get :license_scanning_reports_collapsed, params: params, format: :json }
+
+    before do
+      stub_licensed_features(license_scanning: true)
+
+      allow_next_found_instance_of(::MergeRequest) do |merge_request|
+        allow(merge_request).to receive(:compare_reports)
+                                  .with(
+                                    ::Ci::CompareLicenseScanningReportsCollapsedService,
+                                    viewer,
+                                    'license_scanning',
+                                    { additional_params: { license_check: false } }
+                                  )
+                                  .and_return(comparison_status)
+
+        allow(merge_request).to receive(:has_denied_policies?).and_return(false)
+      end
+    end
+
+    it_behaves_like 'license scanning report comparison', :with_cyclonedx_reports
+    it_behaves_like 'authorize read pipeline'
+  end
+
+  describe 'GET #metrics_reports', feature_category: :observability do
     let_it_be_with_reload(:merge_request) { create(:ee_merge_request, :with_metrics_reports, source_project: project, author: author) }
 
     let(:params) do
@@ -1009,65 +856,21 @@ RSpec.describe Projects::MergeRequestsController do
     subject { get :metrics_reports, params: params, format: :json }
 
     before do
-      allow_any_instance_of(::MergeRequest).to receive(:compare_reports)
-        .with(::Ci::CompareMetricsReportsService).and_return(comparison_status)
-    end
-
-    context 'when comparison is being processed' do
-      let(:comparison_status) { { status: :parsing } }
-
-      it 'sends polling interval' do
-        expect(::Gitlab::PollingInterval).to receive(:set_header)
-
-        subject
-      end
-
-      it 'returns 204 HTTP status' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:no_content)
+      allow_next_found_instance_of(::MergeRequest) do |instance|
+        allow(instance).to receive(:compare_reports)
+              .with(::Ci::CompareMetricsReportsService).and_return(comparison_status)
       end
     end
 
-    context 'when comparison is done' do
-      let(:comparison_status) { { status: :parsed, data: { summary: 1 } } }
-
-      it 'does not send polling interval' do
-        expect(::Gitlab::PollingInterval).not_to receive(:set_header)
-
-        subject
-      end
-
-      it 'returns 200 HTTP status' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:ok)
-        expect(json_response).to eq({ 'summary' => 1 })
-      end
-    end
-
-    context 'when user created corrupted test reports' do
-      let(:comparison_status) { { status: :error, status_reason: 'Failed to parse test reports' } }
-
-      it 'does not send polling interval' do
-        expect(::Gitlab::PollingInterval).not_to receive(:set_header)
-
-        subject
-      end
-
-      it 'returns 400 HTTP status' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:bad_request)
-        expect(json_response).to eq({ 'status_reason' => 'Failed to parse test reports' })
-      end
-    end
-
+    it_behaves_like 'comparable report'
     it_behaves_like 'authorize read pipeline'
   end
 
   it_behaves_like DescriptionDiffActions do
     let_it_be(:project)  { create(:project, :repository, :public) }
     let_it_be(:issuable) { create(:merge_request, source_project: project) }
+    let_it_be(:version_1) { create(:description_version, issuable.base_class_name.underscore.to_sym => issuable) }
+    let_it_be(:version_2) { create(:description_version, issuable.base_class_name.underscore.to_sym => issuable) }
+    let_it_be(:version_3) { create(:description_version, issuable.base_class_name.underscore.to_sym => issuable) }
   end
 end

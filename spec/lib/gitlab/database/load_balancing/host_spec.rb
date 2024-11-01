@@ -2,16 +2,20 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Database::LoadBalancing::Host do
+RSpec.describe Gitlab::Database::LoadBalancing::Host, feature_category: :database do
   let(:load_balancer) do
-    Gitlab::Database::LoadBalancing::LoadBalancer.new(%w[localhost])
+    Gitlab::Database::LoadBalancing::LoadBalancer
+      .new(Gitlab::Database::LoadBalancing::Configuration.new(ActiveRecord::Base))
   end
 
-  let(:host) { load_balancer.host_list.hosts.first }
+  let(:host) do
+    described_class.new('localhost', load_balancer)
+  end
 
   before do
-    allow(Gitlab::Database).to receive(:create_connection_pool)
-      .and_return(ActiveRecord::Base.connection_pool)
+    allow(load_balancer).to receive(:create_replica_connection_pool) do
+      ActiveRecord::Base.connection_pool
+    end
   end
 
   def raise_and_wrap(wrapper, original)
@@ -26,6 +30,16 @@ RSpec.describe Gitlab::Database::LoadBalancing::Host do
     error
   end
 
+  def expect_next_replica_connection
+    # Ordered because we check out many times and need to put different expectations on each one
+    # since the connection objects are different each time.
+    expect(host.pool).to receive(:checkout).ordered.and_wrap_original do |m|
+      conn = m.call
+      yield conn
+      conn
+    end
+  end
+
   describe '#connection' do
     it 'returns a connection from the pool' do
       expect(host.pool).to receive(:connection)
@@ -35,35 +49,49 @@ RSpec.describe Gitlab::Database::LoadBalancing::Host do
   end
 
   describe '#disconnect!' do
-    it 'disconnects the pool' do
-      connection = double(:connection, in_use?: false)
-      pool = double(:pool, connections: [connection])
+    shared_examples 'disconnects the pool' do
+      it 'disconnects the pool' do
+        connection = double(:connection, in_use?: false)
+        pool = double(:pool, connections: [connection])
 
-      allow(host)
-        .to receive(:pool)
-        .and_return(pool)
+        allow(host)
+          .to receive(:pool)
+                .and_return(pool)
 
-      expect(host)
-        .not_to receive(:sleep)
+        expect(host)
+          .not_to receive(:sleep)
 
-      expect(host.pool)
-        .to receive(:disconnect!)
+        expect(host.pool)
+          .to receive(disconnect_method)
 
-      host.disconnect!
+        host.disconnect!
+      end
+
+      it 'disconnects the pool when waiting for connections takes too long' do
+        connection = double(:connection, in_use?: true)
+        pool = double(:pool, connections: [connection])
+
+        allow(host)
+          .to receive(:pool)
+                .and_return(pool)
+
+        expect(host.pool)
+          .to receive(disconnect_method)
+
+        host.disconnect!(timeout: 1)
+      end
     end
 
-    it 'disconnects the pool when waiting for connections takes too long' do
-      connection = double(:connection, in_use?: true)
-      pool = double(:pool, connections: [connection])
+    let(:disconnect_method) { :disconnect! }
 
-      allow(host)
-        .to receive(:pool)
-        .and_return(pool)
+    if ::Gitlab.next_rails?
+      it_behaves_like 'disconnects the pool'
+    else
+      context 'with Rails 7.0' do
+        let(:disconnect_method) { :disconnect_without_verify! }
 
-      expect(host.pool)
-        .to receive(:disconnect!)
-
-      host.disconnect!(1)
+        it_behaves_like 'disconnects the pool'
+      end
     end
   end
 
@@ -77,7 +105,11 @@ RSpec.describe Gitlab::Database::LoadBalancing::Host do
 
   describe '#offline!' do
     it 'marks the host as offline' do
-      expect(host.pool).to receive(:disconnect!)
+      if ::Gitlab.next_rails?
+        expect(host.pool).to receive(:disconnect!)
+      else
+        expect(host.pool).to receive(:disconnect_without_verify!)
+      end
 
       expect(Gitlab::Database::LoadBalancing::Logger).to receive(:warn)
         .with(hash_including(event: :host_offline))
@@ -120,11 +152,34 @@ RSpec.describe Gitlab::Database::LoadBalancing::Host do
       end
 
       it 'refreshes the status' do
-        expect(Gitlab::Database::LoadBalancing::Logger).to receive(:info)
-          .with(hash_including(event: :host_online))
-          .and_call_original
-
         expect(host).to be_online
+      end
+
+      context 'and the host was previously online' do
+        # Hosts are online by default
+
+        it 'does not log the online event' do
+          expect(Gitlab::Database::LoadBalancing::Logger)
+            .not_to receive(:info)
+            .with(hash_including(event: :host_online))
+
+          expect(host).to be_online
+        end
+      end
+
+      context 'and the host was previously offline' do
+        before do
+          host.offline!
+        end
+
+        it 'logs the online event' do
+          expect(Gitlab::Database::LoadBalancing::Logger)
+            .to receive(:info)
+            .with(hash_including(event: :host_online))
+            .and_call_original
+
+          expect(host).to be_online
+        end
       end
 
       context 'and replica is not up to date' do
@@ -168,6 +223,14 @@ RSpec.describe Gitlab::Database::LoadBalancing::Host do
 
         expect(host).not_to be_online
       end
+
+      it 'returns false when ActiveRecord::ConnectionNotEstablished is raised' do
+        allow(host)
+          .to receive(:check_replica_status?)
+          .and_raise(ActiveRecord::ConnectionNotEstablished)
+
+        expect(host).not_to be_online
+      end
     end
   end
 
@@ -182,6 +245,40 @@ RSpec.describe Gitlab::Database::LoadBalancing::Host do
       host.refresh_status
 
       expect(host).to be_online
+    end
+
+    it 'clears the cache for latest_lsn_query' do
+      allow(host).to receive(:replica_is_up_to_date?).and_return(true)
+
+      expect(host)
+        .to receive(:query_and_release)
+        .with(described_class::CAN_TRACK_LOGICAL_LSN_QUERY)
+        .twice
+        .and_return({ 'allowed' => 't' }, { 'allowed' => 'f' })
+
+      # Should receive LATEST_LSN_WITH_LOGICAL_QUERY twice even though we only
+      # return 't' once above
+      expect(host)
+        .to receive(:query_and_release)
+        .with(a_string_including(described_class::LATEST_LSN_WITH_LOGICAL_QUERY))
+        .twice
+        .and_call_original
+
+      host.replication_lag_size
+      host.replication_lag_size
+
+      # Clear the cache for latest_lsn_query
+      host.refresh_status
+
+      # Should recieve LATEST_LSN_WITHOUT_LOGICAL_QUERY since we received 'f'
+      # after clearing the cache
+      expect(host)
+        .to receive(:query_and_release)
+        .with(a_string_including(described_class::LATEST_LSN_WITHOUT_LOGICAL_QUERY))
+        .once
+        .and_call_original
+
+      host.replication_lag_size
     end
   end
 
@@ -242,6 +339,14 @@ RSpec.describe Gitlab::Database::LoadBalancing::Host do
   end
 
   describe '#replication_lag_below_threshold' do
+    let(:load_balancer_double_replication_lag_time) { false }
+    let(:load_balancer_ignore_replication_lag_time) { false }
+
+    before do
+      stub_feature_flags(load_balancer_double_replication_lag_time: load_balancer_double_replication_lag_time)
+      stub_feature_flags(load_balancer_ignore_replication_lag_time: load_balancer_ignore_replication_lag_time)
+    end
+
     it 'returns true when the lag time is below the threshold' do
       expect(host)
         .to receive(:replication_lag_time)
@@ -265,6 +370,38 @@ RSpec.describe Gitlab::Database::LoadBalancing::Host do
 
       expect(host.replication_lag_below_threshold?).to eq(false)
     end
+
+    context 'with the load_balancer_double_replication_lag_time feature flag enabled' do
+      let(:load_balancer_double_replication_lag_time) { true }
+
+      it 'returns false when lag time is above the higher threshold' do
+        expect(host)
+          .to receive(:replication_lag_time)
+          .and_return(121)
+
+        expect(host.replication_lag_below_threshold?).to eq(false)
+      end
+
+      it 'returns true when lag time is below the higher threshold' do
+        expect(host)
+          .to receive(:replication_lag_time)
+          .and_return(119)
+
+        expect(host.replication_lag_below_threshold?).to eq(true)
+      end
+    end
+
+    context 'with the load_balancer_ignore_replication_lag_time feature flag enabled' do
+      let(:load_balancer_ignore_replication_lag_time) { true }
+
+      it 'returns true no matter how high the lag time is' do
+        expect(host)
+         .to receive(:replication_lag_time)
+         .and_return(3600)
+
+        expect(host.replication_lag_below_threshold?).to eq(true)
+      end
+    end
   end
 
   describe '#data_is_recent_enough?' do
@@ -273,7 +410,12 @@ RSpec.describe Gitlab::Database::LoadBalancing::Host do
     end
 
     it 'returns false when the data is not recent enough' do
-      diff = Gitlab::Database::LoadBalancing.max_replication_difference * 2
+      diff = load_balancer.configuration.max_replication_difference * 2
+
+      expect(host)
+        .to receive(:query_and_release)
+        .with(described_class::CAN_TRACK_LOGICAL_LSN_QUERY)
+        .and_call_original
 
       expect(host)
         .to receive(:query_and_release)
@@ -303,6 +445,54 @@ RSpec.describe Gitlab::Database::LoadBalancing::Host do
 
       expect(host.replication_lag_time).to be_nil
     end
+
+    context 'with the flag set' do
+      before do
+        stub_feature_flags(load_balancer_low_statement_timeout: Feature.current_pod)
+      end
+
+      it 'returns quickly if the underlying query takes a long time' do
+        expect_next_replica_connection do |conn|
+          # Otherwise we fail to pg_sleep(5)
+          allow(conn).to receive(:select_all).and_call_original
+          expect(conn).to receive(:select_all).with(described_class::REPLICATION_LAG_QUERY) do
+            conn.select_all('select pg_sleep(5)')
+          end
+        end
+
+        duration = Benchmark.realtime do
+          expect(host.replication_lag_time).to be_nil
+        end
+        # This should ideally be roughly < 0.2, since we're setting a 100ms timeout in
+        # query_and_release_fast_timeout, but sometimes in CI the network is exceptionally slow and this flakes.
+        # Set it to a really large number, but still less than the 5 seconds from pg_sleep(5) to prove that the
+        # statement was cancelled.
+        expect(duration).to be < (4)
+      end
+    end
+
+    context 'with the flag not set' do
+      before do
+        stub_feature_flags(load_balancer_low_statement_timeout: false)
+      end
+
+      it 'waits for the underlying query when it takes a long time' do
+        allow(host.connection).to receive(:select_all).and_call_original
+        expect(host.connection).to receive(:select_all).with(described_class::REPLICATION_LAG_QUERY).once do
+          host.connection.select_all(<<~SQL)
+              SELECT
+                EXTRACT(EPOCH FROM (now() - pg_last_xact_replay_timestamp()))::float as lag,
+                pg_sleep(1) as sleep
+          SQL
+        end
+
+        duration = Benchmark.realtime do
+          expect(host.replication_lag_time).not_to be_nil
+        end
+
+        expect(duration).to be > 1
+      end
+    end
   end
 
   describe '#replication_lag_size' do
@@ -311,6 +501,11 @@ RSpec.describe Gitlab::Database::LoadBalancing::Host do
     end
 
     it 'returns nil when the database query returned no rows' do
+      expect(host)
+        .to receive(:query_and_release)
+        .with(described_class::CAN_TRACK_LOGICAL_LSN_QUERY)
+        .and_call_original
+
       expect(host)
         .to receive(:query_and_release)
         .and_return({})
@@ -327,6 +522,54 @@ RSpec.describe Gitlab::Database::LoadBalancing::Host do
 
       expect(host.replication_lag_size).to be_nil
     end
+
+    context 'when can_track_logical_lsn? is false' do
+      before do
+        allow(host).to receive(:can_track_logical_lsn?).and_return(false)
+      end
+
+      it 'uses LATEST_LSN_WITHOUT_LOGICAL_QUERY' do
+        expect(host)
+          .to receive(:query_and_release)
+          .with(a_string_including(described_class::LATEST_LSN_WITHOUT_LOGICAL_QUERY))
+          .and_call_original
+
+        expect(host.replication_lag_size('0/00000000')).to be_an_instance_of(Integer)
+      end
+    end
+
+    context 'when can_track_logical_lsn? is true' do
+      before do
+        allow(host).to receive(:can_track_logical_lsn?).and_return(true)
+      end
+
+      it 'uses LATEST_LSN_WITH_LOGICAL_QUERY' do
+        expect(host)
+          .to receive(:query_and_release)
+          .with(a_string_including(described_class::LATEST_LSN_WITH_LOGICAL_QUERY))
+          .and_call_original
+
+        expect(host.replication_lag_size('0/00000000')).to be_an_instance_of(Integer)
+      end
+    end
+
+    context 'when CAN_TRACK_LOGICAL_LSN_QUERY raises connection errors' do
+      before do
+        expect(host)
+          .to receive(:query_and_release)
+          .with(described_class::CAN_TRACK_LOGICAL_LSN_QUERY)
+          .and_raise(ActiveRecord::ConnectionNotEstablished)
+      end
+
+      it 'uses LATEST_LSN_WITHOUT_LOGICAL_QUERY' do
+        expect(host)
+          .to receive(:query_and_release)
+          .with(a_string_including(described_class::LATEST_LSN_WITHOUT_LOGICAL_QUERY))
+          .and_call_original
+
+        expect(host.replication_lag_size('0/00000000')).to be_an_instance_of(Integer)
+      end
+    end
   end
 
   describe '#primary_write_location' do
@@ -337,48 +580,55 @@ RSpec.describe Gitlab::Database::LoadBalancing::Host do
   end
 
   describe '#caught_up?' do
-    let(:connection) { double(:connection) }
+    context 'when the connection succeeds' do
+      let(:diff_result) { raise 'specify a diff result' }
 
-    before do
-      allow(connection).to receive(:quote).and_return('foo')
+      before do
+        expect_next_replica_connection do |conn|
+          expect(conn).to receive(:select_all)
+                            .with(described_class::CAN_TRACK_LOGICAL_LSN_QUERY)
+                            .and_return([{ 'has_table_privilege' => 't' }])
+        end
+        expect_next_replica_connection do |conn|
+          expect(conn).to receive(:select_all).with(/pg_wal_lsn_diff/)
+                                              .and_return(diff_result)
+        end
+      end
+
+      context 'when a host has caught up' do
+        let(:diff_result) { [{ "diff" => -1 }] }
+
+        it 'returns true' do
+          expect(host.caught_up?('foo')).to be_truthy
+        end
+      end
+
+      context 'when the diff query returns no rows' do
+        let(:diff_result) { [] }
+
+        it 'returns false' do
+          expect(host.caught_up?('foo')).to be_falsey
+        end
+      end
+
+      context 'when the host has not caught up' do
+        let(:diff_result) { [{ "diff" => 123 }] }
+
+        it 'returns false' do
+          expect(host.caught_up?('foo')).to eq(false)
+        end
+      end
     end
 
-    it 'returns true when a host has caught up' do
-      allow(host).to receive(:connection).and_return(connection)
-      expect(connection).to receive(:select_all).and_return([{ 'result' => 't' }])
+    context 'when the connection fails to checkout' do
+      it 'returns false' do
+        wrapped_error = wrapped_exception(ActionView::Template::Error, StandardError)
+        # Two connections are checked out, first to check the logical lsn query and the second for the actual caught up
+        # comparison
+        expect(host.pool).to receive(:checkout).twice.and_raise(wrapped_error)
 
-      expect(host.caught_up?('foo')).to eq(true)
-    end
-
-    it 'returns true when a host has caught up' do
-      allow(host).to receive(:connection).and_return(connection)
-      expect(connection).to receive(:select_all).and_return([{ 'result' => true }])
-
-      expect(host.caught_up?('foo')).to eq(true)
-    end
-
-    it 'returns false when a host has not caught up' do
-      allow(host).to receive(:connection).and_return(connection)
-      expect(connection).to receive(:select_all).and_return([{ 'result' => 'f' }])
-
-      expect(host.caught_up?('foo')).to eq(false)
-    end
-
-    it 'returns false when a host has not caught up' do
-      allow(host).to receive(:connection).and_return(connection)
-      expect(connection).to receive(:select_all).and_return([{ 'result' => false }])
-
-      expect(host.caught_up?('foo')).to eq(false)
-    end
-
-    it 'returns false when the connection fails' do
-      wrapped_error = wrapped_exception(ActionView::Template::Error, StandardError)
-
-      allow(host)
-        .to receive(:connection)
-        .and_raise(wrapped_error)
-
-      expect(host.caught_up?('foo')).to eq(false)
+        expect(host.caught_up?('foo')).to eq(false)
+      end
     end
   end
 
@@ -403,9 +653,8 @@ RSpec.describe Gitlab::Database::LoadBalancing::Host do
 
     it 'returns nil when the database connection fails' do
       wrapped_error = wrapped_exception(ActionView::Template::Error, StandardError)
-
-      allow(host)
-        .to receive(:connection)
+      allow(host.pool)
+        .to receive(:checkout)
               .and_raise(wrapped_error)
 
       expect(host.database_replica_location).to be_nil
@@ -421,17 +670,19 @@ RSpec.describe Gitlab::Database::LoadBalancing::Host do
     end
 
     it 'releases the connection after running the query' do
-      expect(host)
-        .to receive(:release_connection)
+      expect(host.pool)
+        .to receive(:checkin)
         .once
 
       host.query_and_release('SELECT 10 AS number')
     end
 
     it 'returns an empty Hash in the event of an error' do
-      expect(host.connection)
-        .to receive(:select_all)
-        .and_raise(RuntimeError, 'kittens')
+      expect_next_replica_connection do |conn|
+        expect(conn)
+          .to receive(:select_all)
+                .and_raise(RuntimeError, 'kittens')
+      end
 
       expect(host.query_and_release('SELECT 10 AS number')).to eq({})
     end

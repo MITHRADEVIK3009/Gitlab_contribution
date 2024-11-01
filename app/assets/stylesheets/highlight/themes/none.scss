@@ -4,46 +4,66 @@
 
 @import '../common';
 
+$none-code-mark: #d3e3f4;
+
 @mixin match-line {
-  color: $black-transparent;
-  background-color: $white-normal;
+  color: $t-gray-a-24;
+  background-color: $gray-50;
+}
+
+:root {
+  --default-diff-color-deletion: #b4b4b4;
+  --default-diff-color-addition: #b4b4b4;
 }
 
 .code.none {
+  // Highlight.js theme overrides (https://gitlab.com/gitlab-org/gitlab/-/issues/365167)
+  // We should be able to remove the overrides once the upstream issue is fixed (https://github.com/sourcegraph/sourcegraph/issues/23251)
+  &.blob-viewer {
+    [class^="hljs-"] {
+      color: $gl-text-color;
+    }
+  }
+
   // Line numbers
-  .file-line-num {
-    @include line-number-link($black-transparent);
+  .file-line-blame {
+    @include line-link($black, 'git');
+  }
+
+  .line-links {
+    @include line-hover-bg;
   }
 
   .line-numbers,
-  .diff-line-num {
-    background-color: $gray-light;
+  .diff-line-num,
+  .code-search-line {
+    background-color: $gray-10;
   }
 
   .diff-line-num,
   .diff-line-num a {
-    color: $black-transparent;
+    color: $t-gray-a-24;
   }
 
   // Code itself
   pre.code,
   .diff-line-num {
-    border-color: $white-normal;
+    border-color: $gray-50;
   }
 
   &,
   pre.code,
-  .line_holder .line_content {
+  .line_holder .line_content:not(.hll) {
     background-color: $white;
     color: $gl-text-color;
   }
 
-  .line_expansion {
-    @include diff-expansion($gray-light, $white-normal, $gl-text-color);
+  .diff-line-expand-button {
+    @include diff-expansion($gray-100, $gray-700, $gray-200, $gray-800);
   }
 
+
   // Diff line
-  $none-over-bg: #ded7fc;
   $none-expanded-border: #e0e0e0;
   $none-expanded-bg: #e0e0e0;
 
@@ -54,22 +74,29 @@
       @include match-line;
     }
 
+    &.diff-grid-row {
+      --diff-expansion-background-color: #{$gray-100};
+    }
+
     .line-coverage {
       @include line-coverage-border-color($green-500, $orange-500);
     }
 
-    .line-coverage,
-    .line-codequality {
+    .line-coverage:not(.hll),
+    .line-inline-findings:not(.hll) {
       &.old,
-      &.new {
-        background-color: $white-normal;
+      &.new,
+      &.new-nomappinginraw,
+      &.old-nomappinginraw {
+        background-color: $gray-50;
       }
     }
 
-    .diff-grid-left:hover,
-    .diff-grid-right:hover {
+    &:not(.match) .diff-grid-left:hover,
+    &:not(.match) .diff-grid-right:hover,
+    &:not(.match) &.code-search-line:hover {
       .diff-line-num:not(.empty-cell) {
-        @include line-number-hover($none-over-bg);
+        @include line-number-hover;
       }
     }
 
@@ -88,12 +115,7 @@
 
       &.is-over,
       &.hll:not(.empty-cell).is-over {
-        @include line-number-hover($none-over-bg);
-      }
-
-      &.hll:not(.empty-cell) {
-        background-color: $white;
-        border-color: $white-normal;
+        @include line-number-hover;
       }
     }
 
@@ -116,28 +138,28 @@
     }
 
     .line_content {
-      &.old {
-        background-color: $white-normal;
+      &.old, &.old-nomappinginraw {
+        background-color: $gray-50;
 
         &::before {
           color: $gl-text-color;
         }
 
         span.idiff {
-          background-color: $white-normal;
+          background-color: $gray-50;
           text-decoration: underline;
         }
       }
 
-      &.new {
-        background-color: $white-normal;
+      &.new, &.new-nomappinginraw {
+        background-color: $gray-50;
 
         &::before {
           color: $gl-text-color;
         }
 
         span.idiff {
-          background-color: $white-normal;
+          background-color: $gray-50;
           text-decoration: underline;
         }
       }
@@ -146,20 +168,16 @@
         @include match-line;
       }
 
-      &.hll:not(.empty-cell) {
-        background-color: $white-normal;
+      &.hll {
+        --highlight-border-color: #{$orange-200};
+        background-color: $orange-50;
       }
     }
   }
 
-  // highlight line via anchor
-  pre .hll {
-    background-color: $white-normal;
-  }
-
   // Search result highlight
   span.highlight_word {
-    background-color: $white-normal;
+    background-color: $gray-50;
   }
 
   // Links to URLs, emails, or dependencies
@@ -168,7 +186,31 @@
     text-decoration: underline;
   }
 
-  .hll { background-color: $white; }
+  .hll {
+    --highlight-border-color: #{$orange-200};
+    background-color: $orange-50;
+  }
+
+  // mark lines via mark_multiple_lines
+  pre.none code {
+    .selected-inline-section-marker {
+      background: $none-code-mark !important;
+    }
+
+    .inline-section-marker {
+      background: $gray-100;
+    }
+  }
+
+  .file-holder div.code.none {
+    .selected-inline-number-mark {
+      color: $gray-600;
+    }
+
+    .unselected-inline-number-mark {
+      color: $gray-200;
+    }
+  }
 
   .gd {
     color: $gl-text-color;
@@ -203,6 +245,7 @@
   .cp { color: $gl-text-color; } /* Comment.Preproc */
   .c1 { color: $gl-text-color; } /* Comment.Single */
   .cs { color: $gl-text-color; } /* Comment.Special */
+  .cd { color: $gl-text-color; } /* Comment.Doc */
   .ge { color: $gl-text-color; } /* Generic.Emph */
   .gr { color: $gl-text-color; } /* Generic.Error */
   .gh { color: $gl-text-color; } /* Generic.Heading */

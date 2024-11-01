@@ -1,11 +1,12 @@
 <script>
 import { GlButton } from '@gitlab/ui';
 import axios from 'axios';
-import createFlash from '~/flash';
-import { joinPaths, redirectTo } from '~/lib/utils/url_utility';
+import { createAlert } from '~/alert';
+import { TYPE_ISSUE } from '~/issues/constants';
+import { joinPaths, visitUrl } from '~/lib/utils/url_utility';
 import { sprintf, __, s__ } from '~/locale';
 import RelatedIssuesBlock from '~/related_issues/components/related_issues_block.vue';
-import { issuableTypesMap, PathIdSeparator } from '~/related_issues/constants';
+import { PathIdSeparator } from '~/related_issues/constants';
 import RelatedIssuesStore from '~/related_issues/stores/related_issues_store';
 import { RELATED_ISSUES_ERRORS } from '../constants';
 import { getFormattedIssue, getAddRelatedIssueRequestParams } from '../helpers';
@@ -65,7 +66,7 @@ export default {
       isFetching: false,
       isSubmitting: false,
       isFormVisible: false,
-      errorCreatingIssue: false,
+      errorMessage: null,
       inputValue: '',
     };
   },
@@ -86,18 +87,20 @@ export default {
   methods: {
     createIssue() {
       this.isProcessingAction = true;
-      redirectTo(this.newIssueUrl, { params: { vulnerability_id: this.vulnerabilityId } });
+      visitUrl(this.newIssueUrl);
     },
     toggleFormVisibility() {
       this.isFormVisible = !this.isFormVisible;
     },
     resetForm() {
+      this.errorMessage = null;
       this.isFormVisible = false;
       this.store.setPendingReferences([]);
       this.inputValue = '';
     },
     addRelatedIssue({ pendingReferences }) {
       this.processAllReferences(pendingReferences);
+      this.errorMessage = null;
       this.isSubmitting = true;
       const errors = [];
 
@@ -135,9 +138,7 @@ export default {
 
         if (hasErrors) {
           const messages = errors.map((error) => sprintf(RELATED_ISSUES_ERRORS.LINK_ERROR, error));
-          createFlash({
-            message: messages.join(' '),
-          });
+          this.errorMessage = messages.join(' ');
         }
       });
     },
@@ -152,7 +153,7 @@ export default {
           this.store.removeRelatedIssue(issue);
         })
         .catch(() => {
-          createFlash({
+          createAlert({
             message: RELATED_ISSUES_ERRORS.UNLINK_ERROR,
           });
         });
@@ -181,7 +182,7 @@ export default {
           );
         })
         .catch(() => {
-          createFlash({
+          createAlert({
             message: __('An error occurred while fetching issues.'),
           });
         })
@@ -202,7 +203,7 @@ export default {
     },
   },
   autoCompleteSources: gl?.GfmAutoComplete?.dataSources,
-  issuableType: issuableTypesMap.ISSUE,
+  issuableType: TYPE_ISSUE,
   pathIdSeparator: PathIdSeparator.Issue,
   i18n: {
     relatedIssues: __('Related issues'),
@@ -211,6 +212,7 @@ export default {
     createIssueErrorBody: s__(
       'SecurityReports|Ensure that %{trackingStart}issue tracking%{trackingEnd} is enabled for this project and you have %{permissionsStart}permission to create new issues%{permissionsEnd}.',
     ),
+    addExistingIssue: __('Add existing issue'),
   },
 };
 </script>
@@ -218,6 +220,8 @@ export default {
 <template>
   <div>
     <related-issues-block
+      :header-text="$options.i18n.relatedIssues"
+      :add-button-text="$options.i18n.addExistingIssue"
       :help-path="helpPath"
       :is-fetching="isFetching"
       :is-submitting="isSubmitting"
@@ -230,6 +234,8 @@ export default {
       :issuable-type="$options.issuableType"
       :path-id-separator="$options.pathIdSeparator"
       :show-categorized-issues="false"
+      :has-error="Boolean(errorMessage)"
+      :item-add-failure-message="errorMessage"
       @toggleAddRelatedIssuesForm="toggleFormVisibility"
       @addIssuableFormInput="addPendingReferences"
       @addIssuableFormBlur="processAllReferences"
@@ -237,16 +243,14 @@ export default {
       @addIssuableFormCancel="resetForm"
       @pendingIssuableRemoveRequest="removePendingReference"
       @relatedIssueRemoveRequest="removeRelatedIssue"
+      @showForm="isFormVisible = true"
+      @hideForm="isFormVisible = false"
     >
-      <template #headerText>
-        {{ $options.i18n.relatedIssues }}
-      </template>
       <template v-if="canCreateIssue" #header-actions>
         <gl-button
           ref="createIssue"
-          variant="confirm"
-          category="secondary"
-          data-qa-selector="create_issue_button"
+          size="small"
+          data-testid="create-issue-button"
           :loading="isProcessingAction"
           @click="createIssue"
         >

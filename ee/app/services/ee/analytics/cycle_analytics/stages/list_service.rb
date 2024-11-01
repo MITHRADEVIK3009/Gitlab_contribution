@@ -7,31 +7,52 @@ module EE
         module ListService
           extend ::Gitlab::Utils::Override
 
-          override :value_stream
           def execute
-            return forbidden unless allowed?
+            return super if filter_by_value_stream? && !value_stream.custom?
+            return forbidden unless allowed? && ::Gitlab::Analytics::CycleAnalytics.licensed?(parent)
 
-            success(persisted_stages.presence || build_default_stages)
+            stages = persisted_stages
+            stages = filter_by_value_stream(stages)
+            stages = filter_by_value_stream_ids(stages)
+            stages = filter_by_stage_ids(stages)
+
+            success(stages.for_list)
           end
 
           private
 
-          override :allowed?
-          def allowed?
-            return super unless parent.is_a?(Group)
-
-            can?(current_user, :read_group_cycle_analytics, parent)
-          end
-
           def persisted_stages
-            scope = parent.cycle_analytics_stages
-            scope = scope.by_value_stream(params[:value_stream]) if params[:value_stream]
-            scope.for_list
+            parent.cycle_analytics_stages
           end
 
-          override :value_stream
-          def value_stream
-            @value_stream ||= (params[:value_stream] || parent.value_streams.new(name: ::Analytics::CycleAnalytics::Stages::ListService::DEFAULT_VALUE_STREAM_NAME))
+          def filter_by_value_stream(stages)
+            return stages unless filter_by_value_stream?
+
+            stages.by_value_stream(params[:value_stream])
+          end
+
+          def filter_by_value_stream_ids(stages)
+            return stages unless filter_by_value_stream_ids?
+
+            stages.by_value_streams_ids(params[:value_stream_ids])
+          end
+
+          def filter_by_stage_ids(stages)
+            return stages unless filter_by_stage_ids?
+
+            stages.id_in(params[:stage_ids])
+          end
+
+          def filter_by_value_stream?
+            params[:value_stream].present?
+          end
+
+          def filter_by_value_stream_ids?
+            params[:value_stream_ids].present?
+          end
+
+          def allowed?
+            ::Gitlab::Analytics::CycleAnalytics.allowed?(current_user, parent)
           end
         end
       end

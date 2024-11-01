@@ -8,15 +8,14 @@ module Gitlab
       data_consistency :always
 
       sidekiq_options retry: 3
-      include NotifyUponDeath
       include Gitlab::JiraImport::QueueOptions
       include Gitlab::Import::DatabaseHelpers
+      include Gitlab::Import::NotifyUponDeath
 
       loggable_arguments 3
 
       def perform(project_id, jira_issue_id, issue_attributes, waiter_key)
-        issue_id = create_issue(issue_attributes, project_id)
-        JiraImport.cache_issue_mapping(issue_id, jira_issue_id, project_id)
+        create_issue(issue_attributes, project_id)
       rescue StandardError => ex
         # Todo: Record jira issue id(or better jira issue key),
         # so that we can report the list of failed to import issues to the user
@@ -28,7 +27,7 @@ module Gitlab
         JiraImport.increment_issue_failures(project_id)
       ensure
         # ensure we notify job waiter that the job has finished
-        JobWaiter.notify(waiter_key, jid) if waiter_key
+        JobWaiter.notify(waiter_key, jid, ttl: Gitlab::Import::JOB_WAITER_TTL) if waiter_key
       end
 
       private
@@ -54,7 +53,7 @@ module Gitlab
 
         label_link_attrs << build_label_attrs(issue_id, import_label_id.to_i)
 
-        Gitlab::Database.bulk_insert(LabelLink.table_name, label_link_attrs) # rubocop:disable Gitlab/BulkInsert
+        ApplicationRecord.legacy_bulk_insert(LabelLink.table_name, label_link_attrs) # rubocop:disable Gitlab/BulkInsert
       end
 
       def assign_issue(project_id, issue_id, assignee_ids)
@@ -62,7 +61,7 @@ module Gitlab
 
         assignee_attrs = assignee_ids.map { |user_id| { issue_id: issue_id, user_id: user_id } }
 
-        Gitlab::Database.bulk_insert(IssueAssignee.table_name, assignee_attrs) # rubocop:disable Gitlab/BulkInsert
+        ApplicationRecord.legacy_bulk_insert(IssueAssignee.table_name, assignee_attrs) # rubocop:disable Gitlab/BulkInsert
       end
 
       def build_label_attrs(issue_id, label_id)

@@ -3,61 +3,72 @@
 module Notes
   class UpdateService < BaseService
     def execute(note)
-      return note unless note.editable? && params.present?
+      Gitlab::Database::QueryAnalyzers::PreventCrossDatabaseModification.temporary_ignore_tables_in_transaction(
+        %w[
+          notes
+          vulnerability_user_mentions
+        ], url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/482742'
+      ) do
+        return note unless note.editable? && params.present? # rubocop:disable Cop/AvoidReturnFromBlocks -- Temp for decomp exemption
 
-      old_mentioned_users = note.mentioned_users(current_user).to_a
+        old_mentioned_users = note.mentioned_users(current_user).to_a
 
-      note.assign_attributes(params)
+        note.assign_attributes(params)
 
-      track_note_edit_usage_for_issues(note) if note.for_issue?
-      track_note_edit_usage_for_merge_requests(note) if note.for_merge_request?
+        return note unless note.valid? # rubocop:disable Cop/AvoidReturnFromBlocks -- Temp for decomp exemption
 
-      only_commands = false
+        track_note_edit_usage_for_issues(note) if note.for_issue?
+        track_note_edit_usage_for_merge_requests(note) if note.for_merge_request?
 
-      quick_actions_service = QuickActionsService.new(project, current_user)
-      if quick_actions_service.supported?(note)
-        content, update_params, message = quick_actions_service.execute(note, {})
+        only_commands = false
 
-        only_commands = content.empty?
+        quick_actions_service = QuickActionsService.new(project, current_user)
+        if quick_actions_service.supported?(note)
+          content, update_params, message = quick_actions_service.execute(note, {})
 
-        note.note = content
-      end
+          only_commands = content.empty?
 
-      if note.note_changed?
-        note.assign_attributes(last_edited_at: Time.current, updated_by: current_user)
-      end
+          note.note = content
+        end
 
-      note.with_transaction_returning_status do
-        update_confidentiality(note)
+        update_note(note, only_commands)
         note.save
-      end
 
-      unless only_commands || note.for_personal_snippet?
-        note.create_new_cross_references!(current_user)
+        unless only_commands || note.for_personal_snippet?
+          note.create_new_cross_references!(current_user)
 
-        update_todos(note, old_mentioned_users)
+          update_todos(note, old_mentioned_users)
 
-        update_suggestions(note)
-      end
+          update_suggestions(note)
 
-      if quick_actions_service.commands_executed_count.to_i > 0
-        if update_params.present?
-          quick_actions_service.apply_updates(update_params, note)
-          note.commands_changes = update_params
+          execute_note_webhook(note)
         end
 
-        if only_commands
-          delete_note(note, message)
-          note = nil
-        else
-          note.save
-        end
-      end
+        if quick_actions_service.commands_executed_count.to_i > 0
+          if update_params.present?
+            quick_actions_service.apply_updates(update_params, note)
+            note.commands_changes = update_params
+          end
 
-      note
+          if only_commands
+            delete_note(note, message)
+          else
+            note.save
+          end
+        end
+
+        note
+      end
     end
 
     private
+
+    def update_note(note, only_commands)
+      return unless note.note_changed?
+
+      note.assign_attributes(last_edited_at: Time.current, updated_by: current_user)
+      note.check_for_spam(action: :update, user: current_user) unless only_commands
+    end
 
     def delete_note(note, message)
       # We must add the error after we call #save because errors are reset
@@ -88,17 +99,21 @@ module Notes
       TodoService.new.update_note(note, current_user, old_mentioned_users)
     end
 
-    # This method updates confidentiality of all discussion notes at once
-    def update_confidentiality(note)
-      return unless params.key?(:confidential)
-      return unless note.is_a?(DiscussionNote) # we don't need to do bulk update for single notes
-      return unless note.start_of_discussion? # don't update all notes if a response is being updated
-
-      Note.id_in(note.discussion.notes.map(&:id)).update_all(confidential: params[:confidential])
+    def track_note_edit_usage_for_issues(note)
+      Gitlab::UsageDataCounters::IssueActivityUniqueCounter.track_issue_comment_edited_action(
+        author: note.author,
+        project: project
+      )
     end
 
-    def track_note_edit_usage_for_issues(note)
-      Gitlab::UsageDataCounters::IssueActivityUniqueCounter.track_issue_comment_edited_action(author: note.author)
+    def execute_note_webhook(note)
+      return unless note.project && note.previous_changes.include?('note')
+
+      note_data = Gitlab::DataBuilder::Note.build(note, note.author, :update)
+      is_confidential = note.confidential?(include_noteable: true)
+      hooks_scope = is_confidential ? :confidential_note_hooks : :note_hooks
+
+      note.project.execute_hooks(note_data, hooks_scope)
     end
 
     def track_note_edit_usage_for_merge_requests(note)

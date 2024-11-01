@@ -4,10 +4,9 @@ module Vulnerabilities
   class FeedbackPolicy < BasePolicy
     delegate { @subject.project }
 
-    condition(:issue) { @subject.for_issue? }
-    condition(:merge_request) { @subject.for_merge_request? }
-    condition(:dismissal) { @subject.for_dismissal? }
-    condition(:auto_fix_enabled) { @subject.project.security_setting&.auto_fix_enabled? }
+    condition(:issue, scope: :subject) { @subject.for_issue? }
+    condition(:merge_request, scope: :subject) { @subject.for_merge_request? }
+    condition(:dismissal, scope: :subject) { @subject.for_dismissal? }
 
     rule { issue & ~can?(:create_issue) }.prevent :create_vulnerability_feedback
 
@@ -19,10 +18,10 @@ module Vulnerabilities
     # if auto-fix feature is disabled
     rule do
       merge_request &
-        security_bot &
-        ~auto_fix_enabled
+        security_bot
     end.prevent :create_vulnerability_feedback
 
     rule { ~dismissal }.prevent :destroy_vulnerability_feedback, :update_vulnerability_feedback
+    rule { issue & can?(:create_issue) }.enable :create_vulnerability_feedback
   end
 end

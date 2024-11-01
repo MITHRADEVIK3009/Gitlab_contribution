@@ -1,13 +1,24 @@
 <script>
-import { GlCard, GlEmptyState, GlLink, GlSkeletonLoader, GlTable } from '@gitlab/ui';
-import Vue from 'vue';
+import emptyStateIllustrationUrl from '@gitlab/svgs/dist/illustrations/empty-state/empty-search-md.svg?url';
+import {
+  GlCard,
+  GlEmptyState,
+  GlLink,
+  GlSkeletonLoader,
+  GlTableLite,
+  GlIcon,
+  GlPopover,
+  GlSprintf,
+} from '@gitlab/ui';
 import api from '~/api';
 import { SUPPORTED_FORMATS, getFormatter } from '~/lib/utils/unit_format';
 import { joinPaths } from '~/lib/utils/url_utility';
 import { __, s__ } from '~/locale';
 import TimeAgoTooltip from '~/vue_shared/components/time_ago_tooltip.vue';
+import { tablei18n as i18n } from '../constants';
 import getProjectsTestCoverage from '../graphql/queries/get_projects_test_coverage.query.graphql';
 import SelectProjectsDropdown from './select_projects_dropdown.vue';
+import DownloadTestCoverage from './download_test_coverage.vue';
 
 export default {
   name: 'TestCoverageTable',
@@ -16,12 +27,19 @@ export default {
     GlEmptyState,
     GlLink,
     GlSkeletonLoader,
-    GlTable,
+    GlTableLite,
     SelectProjectsDropdown,
     TimeAgoTooltip,
+    DownloadTestCoverage,
+    GlIcon,
+    GlPopover,
+    GlSprintf,
   },
   inject: {
     groupFullPath: {
+      default: '',
+    },
+    groupName: {
       default: '',
     },
   },
@@ -68,7 +86,7 @@ export default {
   },
   data() {
     return {
-      allProjectsSelected: false,
+      allProjectsSelected: true,
       allCoverageData: [], // All data we have ever received whether selected or not
       hasError: false,
       isLoading: false,
@@ -110,7 +128,8 @@ export default {
       return [...this.selectedCoverageData].sort((a, b) => {
         if (a.codeCoverageSummary.lastUpdatedOn > b.codeCoverageSummary.lastUpdatedOn) {
           return -1;
-        } else if (a.codeCoverageSummary.lastUpdatedOn < b.codeCoverageSummary.lastUpdatedOn) {
+        }
+        if (a.codeCoverageSummary.lastUpdatedOn < b.codeCoverageSummary.lastUpdatedOn) {
           return 1;
         }
         return 0;
@@ -124,24 +143,23 @@ export default {
     onProjectClick() {
       api.trackRedisHllUserEvent(this.$options.servicePingProjectEvent);
     },
-    selectAllProjects() {
+    selectAllProjects(ids) {
       this.allProjectsSelected = true;
+
+      this.selectedProjectIds = ids.reduce((acc, key) => {
+        acc[key] = true;
+        return acc;
+      }, {});
     },
-    toggleProject({ id }) {
+    toggleProject(ids) {
       if (this.allProjectsSelected) {
-        // Reset all project selections to false
         this.allProjectsSelected = false;
-        this.selectedProjectIds = Object.fromEntries(
-          Object.entries(this.selectedProjectIds).map(([key]) => [key, false]),
-        );
       }
 
-      if (Object.prototype.hasOwnProperty.call(this.selectedProjectIds, id)) {
-        Vue.set(this.selectedProjectIds, id, !this.selectedProjectIds[id]);
-        return;
-      }
-
-      Vue.set(this.selectedProjectIds, id, true);
+      this.selectedProjectIds = ids.reduce((acc, key) => {
+        acc[key] = true;
+        return acc;
+      }, {});
     },
   },
   tableFields: [
@@ -162,13 +180,8 @@ export default {
       label: s__('RepositoriesAnalytics|Last Update'),
     },
   ],
-  text: {
-    header: s__('RepositoriesAnalytics|Latest test coverage results'),
-    emptyStateTitle: s__('RepositoriesAnalytics|Please select projects to display.'),
-    emptyStateDescription: s__(
-      'RepositoriesAnalytics|Please select a project or multiple projects to display their most recent test coverage data.',
-    ),
-  },
+  i18n,
+  emptyStateIllustrationUrl,
   LOADING_STATE: {
     rows: 4,
     height: 10,
@@ -185,14 +198,28 @@ export default {
 <template>
   <gl-card>
     <template #header>
-      <div class="gl-display-flex gl-justify-content-space-between">
-        <h5>{{ $options.text.header }}</h5>
+      <div class="gl-flex gl-flex-wrap gl-items-center gl-justify-end">
+        <div class="gl-grow">
+          <h5 class="gl-inline-block">{{ $options.i18n.header }}</h5>
+          <gl-icon
+            id="latest-coverage-help-icon"
+            name="question-o"
+            class="gl-cursor-help gl-text-blue-600"
+          />
+          <gl-popover target="latest-coverage-help-icon" :title="$options.i18n.header">
+            <gl-sprintf :message="$options.i18n.popover">
+              <template #groupName>{{ groupName }}</template>
+            </gl-sprintf>
+          </gl-popover>
+        </div>
         <select-projects-dropdown
-          class="gl-w-quarter"
+          class="gl-mb-3 gl-w-full sm:gl-mb-0 sm:gl-w-auto"
+          placement="bottom-end"
           @projects-query-error="handleError"
           @select-all-projects="selectAllProjects"
           @select-project="toggleProject"
         />
+        <download-test-coverage />
       </div>
     </template>
 
@@ -216,10 +243,8 @@ export default {
       </gl-skeleton-loader>
     </template>
 
-    <gl-table
+    <gl-table-lite
       v-else-if="hasCoverageData"
-      data-testid="test-coverage-data-table"
-      thead-class="thead-white"
       :fields="$options.tableFields"
       :items="sortedCoverageData"
     >
@@ -260,13 +285,14 @@ export default {
           :data-testid="`${item.id}-date`"
         />
       </template>
-    </gl-table>
+    </gl-table-lite>
 
     <gl-empty-state
       v-else
       class="gl-mt-3"
-      :title="$options.text.emptyStateTitle"
-      :description="$options.text.emptyStateDescription"
+      :title="$options.i18n.emptyStateTitle"
+      :description="$options.i18n.emptyStateDescription"
+      :svg-path="$options.emptyStateIllustrationUrl"
       data-testid="test-coverage-table-empty-state"
     />
   </gl-card>

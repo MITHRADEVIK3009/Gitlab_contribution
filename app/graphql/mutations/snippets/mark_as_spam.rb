@@ -6,8 +6,8 @@ module Mutations
       graphql_name 'MarkAsSpamSnippet'
 
       argument :id, ::Types::GlobalIDType[::Snippet],
-               required: true,
-               description: 'The global ID of the snippet to update.'
+        required: true,
+        description: 'Global ID of the snippet to update.'
 
       def resolve(id:)
         snippet = authorized_find!(id: id)
@@ -23,7 +23,7 @@ module Mutations
       private
 
       def mark_as_spam(snippet)
-        Spam::MarkAsSpamService.new(target: snippet).execute
+        Spam::AkismetMarkAsSpamService.new(target: snippet).execute
       end
 
       def authorized_resource?(snippet)

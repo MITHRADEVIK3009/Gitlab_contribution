@@ -5,6 +5,8 @@ module Gitlab
     module Build
       module Context
         class Base
+          include Gitlab::Utils::StrongMemoize
+
           attr_reader :pipeline
 
           def initialize(pipeline)
@@ -14,6 +16,22 @@ module Gitlab
           def variables
             raise NotImplementedError
           end
+
+          def variables_hash
+            strong_memoize(:variables_hash) do
+              variables.to_hash
+            end
+          end
+
+          def project
+            pipeline.project
+          end
+
+          def sha
+            pipeline.sha
+          end
+
+          delegate :top_level_worktree_paths, :all_worktree_paths, to: :pipeline
 
           protected
 

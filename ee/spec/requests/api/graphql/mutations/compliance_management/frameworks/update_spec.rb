@@ -2,13 +2,14 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Update a compliance framework' do
+RSpec.describe 'Update a compliance framework', feature_category: :compliance_management do
   include GraphqlHelpers
 
-  let_it_be(:framework) { create(:compliance_framework) }
+  let_it_be(:namespace) { create(:group) }
+  let_it_be(:framework) { create(:compliance_framework, namespace: namespace) }
 
+  let(:current_user) { create(:user) }
   let(:mutation) { graphql_mutation(:update_compliance_framework, { id: global_id_of(framework), **params }) }
-  let(:current_user) { framework.namespace.owner }
   let(:params) do
     {
       params: {
@@ -21,6 +22,10 @@ RSpec.describe 'Update a compliance framework' do
 
   subject { post_graphql_mutation(mutation, current_user: current_user) }
 
+  before do
+    namespace.add_owner(current_user)
+  end
+
   def mutation_response
     graphql_mutation_response(:update_compliance_framework)
   end
@@ -31,7 +36,7 @@ RSpec.describe 'Update a compliance framework' do
     end
 
     it_behaves_like 'a mutation that returns top-level errors',
-                    errors: ["The resource that you are attempting to access does not exist or you don't have permission to perform this action"]
+      errors: [Gitlab::Graphql::Authorize::AuthorizeResource::RESOURCE_ACCESS_ERROR]
   end
 
   context 'feature is licensed but disabled' do
@@ -40,7 +45,7 @@ RSpec.describe 'Update a compliance framework' do
     end
 
     it_behaves_like 'a mutation that returns top-level errors',
-                    errors: ["The resource that you are attempting to access does not exist or you don't have permission to perform this action"]
+      errors: [Gitlab::Graphql::Authorize::AuthorizeResource::RESOURCE_ACCESS_ERROR]
   end
 
   context 'feature is licensed' do
@@ -91,26 +96,15 @@ RSpec.describe 'Update a compliance framework' do
             expect(mutation_response['errors']).to contain_exactly "Pipeline configuration full path feature is not available"
           end
         end
-
-        context 'when compliance pipeline configuration feature flag is not enabled' do
-          before do
-            stub_licensed_features(custom_compliance_frameworks: true, evaluate_group_level_compliance_pipeline: true)
-            stub_feature_flags(ff_evaluate_group_level_compliance_pipeline: false)
-          end
-
-          it 'returns an error' do
-            subject
-
-            expect(mutation_response['errors']).to contain_exactly "Pipeline configuration full path feature is not available"
-          end
-        end
       end
 
       context 'current_user is not permitted to update framework' do
-        let_it_be(:current_user) { create(:user) }
+        before do
+          namespace.members.all_owners.delete_all
+        end
 
         it_behaves_like 'a mutation that returns top-level errors',
-                        errors: ["The resource that you are attempting to access does not exist or you don't have permission to perform this action"]
+          errors: [Gitlab::Graphql::Authorize::AuthorizeResource::RESOURCE_ACCESS_ERROR]
       end
     end
 

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Clusters::Cleanup::ServiceAccountService do
+RSpec.describe Clusters::Cleanup::ServiceAccountService, feature_category: :deployment_management do
   describe '#execute' do
     subject { service.execute }
 
@@ -43,6 +43,30 @@ RSpec.describe Clusters::Cleanup::ServiceAccountService do
 
     it 'deletes cluster' do
       expect { subject }.to change { Clusters::Cluster.where(id: cluster.id).exists? }.from(true).to(false)
+    end
+
+    context 'when cluster.kubeclient is nil' do
+      let(:kubeclient_instance_double) { nil }
+
+      it 'deletes cluster' do
+        expect { subject }.to change { Clusters::Cluster.where(id: cluster.id).exists? }.from(true).to(false)
+      end
+    end
+
+    context 'when there is a Kubeclient::HttpError' do
+      ['Unauthorized', 'forbidden', 'Certificate verify Failed'].each do |message|
+        context "with error:#{message}" do
+          before do
+            allow(kubeclient_instance_double)
+              .to receive(:delete_service_account)
+              .and_raise(Kubeclient::HttpError.new(401, message, nil))
+          end
+
+          it 'destroys cluster' do
+            expect { subject }.to change { Clusters::Cluster.where(id: cluster.id).exists? }.from(true).to(false)
+          end
+        end
+      end
     end
   end
 end

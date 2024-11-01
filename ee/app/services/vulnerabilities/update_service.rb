@@ -16,11 +16,10 @@ module Vulnerabilities
     end
 
     def execute
-      raise Gitlab::Access::AccessDeniedError unless can?(author, :create_vulnerability, project)
+      raise Gitlab::Access::AccessDeniedError unless can?(author, :admin_vulnerability, project)
 
       vulnerability.update!(vulnerability_params)
       Statistics::UpdateService.update_for(vulnerability)
-      HistoricalStatistics::UpdateService.update_for(project)
 
       vulnerability
     end
@@ -31,7 +30,6 @@ module Vulnerabilities
       {
         title: finding.name.truncate(::Issuable::TITLE_LENGTH_MAX),
         severity: vulnerability.severity_overridden? ? vulnerability.severity : finding.severity,
-        confidence: vulnerability.confidence_overridden? ? vulnerability.confidence : finding.confidence,
         resolved_on_default_branch: resolved_on_default_branch.nil? ? vulnerability.resolved_on_default_branch : resolved_on_default_branch
       }
     end

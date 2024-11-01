@@ -2,9 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Groups::UpdateRepositoryStorageService do
-  include Gitlab::ShellAdapter
-
+RSpec.describe Groups::UpdateRepositoryStorageService, feature_category: :groups_and_projects do
   subject { described_class.new(repository_storage_move) }
 
   describe "#execute" do
@@ -33,12 +31,8 @@ RSpec.describe Groups::UpdateRepositoryStorageService do
 
     context 'when the move succeeds' do
       it 'moves the repository to the new storage and unmarks the repository as read-only', :aggregate_failures do
-        old_path = Gitlab::GitalyClient::StorageSettings.allow_disk_access do
-          wiki.repository.path_to_repo
-        end
-
         expect(wiki_repository_double).to receive(:replicate)
-          .with(wiki.repository.raw)
+          .with(wiki.repository.raw, partition_hint: "")
         expect(wiki_repository_double).to receive(:checksum)
           .and_return(checksum)
         expect(original_wiki_repository_double).to receive(:remove)
@@ -49,8 +43,9 @@ RSpec.describe Groups::UpdateRepositoryStorageService do
         expect(result).to be_success
         expect(group).not_to be_repository_read_only
         expect(wiki.repository_storage).to eq(destination)
-        expect(gitlab_shell.repository_exists?('default', old_path)).to be(false)
         expect(group.group_wiki_repository.shard_name).to eq(destination)
+        expect(repository_storage_move.reload).to be_finished
+        expect(repository_storage_move.error_message).to be_nil
       end
     end
 
@@ -59,7 +54,7 @@ RSpec.describe Groups::UpdateRepositoryStorageService do
         expect(Gitlab::GitalyClient).to receive(:filesystem_id).twice.and_return(SecureRandom.uuid)
       end
 
-      it 'updates the database without trying to move the repostory', :aggregate_failures do
+      it 'updates the database without trying to move the repository', :aggregate_failures do
         result = subject.execute
         group.reload
 
@@ -73,8 +68,9 @@ RSpec.describe Groups::UpdateRepositoryStorageService do
     context 'when the move fails' do
       it 'unmarks the repository as read-only without updating the repository storage' do
         expect(wiki_repository_double).to receive(:replicate)
-          .with(wiki.repository.raw)
-          .and_raise(Gitlab::Git::CommandError)
+          .with(wiki.repository.raw, partition_hint: "")
+          .and_raise(Gitlab::Git::CommandError, 'Boom')
+        expect(wiki_repository_double).to receive(:remove)
 
         expect do
           subject.execute
@@ -83,13 +79,14 @@ RSpec.describe Groups::UpdateRepositoryStorageService do
         expect(group.reload).not_to be_repository_read_only
         expect(wiki.repository_storage).to eq('default')
         expect(repository_storage_move).to be_failed
+        expect(repository_storage_move.error_message).to eq('Boom')
       end
     end
 
     context 'when the cleanup fails' do
       it 'sets the correct state' do
         expect(wiki_repository_double).to receive(:replicate)
-          .with(wiki.repository.raw)
+          .with(wiki.repository.raw, partition_hint: "")
         expect(wiki_repository_double).to receive(:checksum)
           .and_return(checksum)
         expect(original_wiki_repository_double).to receive(:remove)
@@ -106,13 +103,14 @@ RSpec.describe Groups::UpdateRepositoryStorageService do
     context 'when the checksum does not match' do
       it 'unmarks the repository as read-only without updating the repository storage' do
         expect(wiki_repository_double).to receive(:replicate)
-          .with(wiki.repository.raw)
+          .with(wiki.repository.raw, partition_hint: "")
         expect(wiki_repository_double).to receive(:checksum)
           .and_return('not matching checksum')
+        expect(wiki_repository_double).to receive(:remove)
 
         expect do
           subject.execute
-        end.to raise_error(UpdateRepositoryStorageMethods::Error, /Failed to verify wiki repository checksum from \w+ to not matching checksum/)
+        end.to raise_error(Repositories::ReplicateService::Error, /Failed to verify wiki repository checksum from \w+ to not matching checksum/)
 
         expect(group).not_to be_repository_read_only
         expect(wiki.repository_storage).to eq('default')

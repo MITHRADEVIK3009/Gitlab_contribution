@@ -1,4 +1,9 @@
-- page_title s_('Pipelines|Pipeline Editor')
+- @force_fluid_layout = true
+- add_page_specific_style 'page_bundles/editor'
+- add_page_specific_style 'page_bundles/pipelines'
+- add_page_specific_style 'page_bundles/pipeline_editor'
+
+- page_title s_('Pipelines|Pipeline editor')
 - content_for :prefetch_asset_tags do
   - webpack_preload_asset_tag('monaco')
 

@@ -1,4 +1,7 @@
-import { shallowMount, createLocalVue } from '@vue/test-utils';
+import { GlSprintf, GlLink, GlCard } from '@gitlab/ui';
+import { shallowMount } from '@vue/test-utils';
+import Vue from 'vue';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
 import Project from 'ee/operations/components/dashboard/project.vue';
 import ProjectHeader from 'ee/operations/components/dashboard/project_header.vue';
@@ -7,8 +10,7 @@ import store from 'ee/vue_shared/dashboards/store';
 import Commit from '~/vue_shared/components/commit.vue';
 import { mockOneProject } from '../../mock_data';
 
-const localVue = createLocalVue();
-localVue.use(Vuex);
+Vue.use(Vuex);
 
 describe('project component', () => {
   let wrapper;
@@ -16,17 +18,19 @@ describe('project component', () => {
   const createComponent = (props = {}) => {
     wrapper = shallowMount(Project, {
       store,
-      localVue,
       propsData: {
         project: mockOneProject,
         ...props,
       },
+      stubs: {
+        GlSprintf,
+        GlLink,
+        GlCard,
+      },
     });
   };
 
-  afterEach(() => {
-    wrapper.destroy();
-  });
+  const findDashboardCard = () => wrapper.find('[data-testid="dashboard-project-card"]');
 
   describe('with unlicensed project', () => {
     let project;
@@ -43,18 +47,22 @@ describe('project component', () => {
       });
 
       it('shows project title', () => {
-        const header = wrapper.find(ProjectHeader);
+        const header = wrapper.findComponent(ProjectHeader);
 
         expect(header.props('project')).toEqual(project);
       });
 
       it('styles card with gray background', () => {
-        expect(wrapper.find('.dashboard-card-body.bg-secondary').exists()).toBe(true);
+        expect(wrapper.find('.gl-card-body:not(.gl-bg-red-50, .gl-bg-orange-50)').exists()).toBe(
+          true,
+        );
       });
 
       it('shows upgrade license text', () => {
-        expect(wrapper.find('.dashboard-card-body').html()).toContain(wrapper.vm.unlicensedMessage);
-        expect(wrapper.vm.unlicensedMessage).toContain('upgrade its group plan to Premium');
+        expect(findDashboardCard().text()).toContain('upgrade its group plan to Premium');
+        expect(findDashboardCard().findComponent(GlLink).attributes('href')).toBe(
+          project.upgrade_path,
+        );
       });
 
       it('hides commit info', () => {
@@ -74,9 +82,8 @@ describe('project component', () => {
       });
 
       it('shows upgrade license text', () => {
-        expect(wrapper.find('.dashboard-card-body').html()).toContain(wrapper.vm.unlicensedMessage);
-        expect(wrapper.vm.unlicensedMessage).not.toContain('upgrade its group plan to Premium');
-        expect(wrapper.vm.unlicensedMessage).toContain(
+        expect(findDashboardCard().text()).not.toContain('upgrade its group plan to Premium');
+        expect(findDashboardCard().text()).toContain(
           `contact an owner of group ${project.namespace.name}`,
         );
       });
@@ -90,7 +97,7 @@ describe('project component', () => {
 
     describe('project header', () => {
       it('binds project', () => {
-        const header = wrapper.find(ProjectHeader);
+        const header = wrapper.findComponent(ProjectHeader);
 
         expect(header.props('project')).toEqual(mockOneProject);
       });
@@ -98,7 +105,7 @@ describe('project component', () => {
 
     describe('alerts', () => {
       it('binds alert count to count', () => {
-        const alert = wrapper.find(Alerts);
+        const alert = wrapper.findComponent(Alerts);
 
         expect(alert.props('count')).toBe(mockOneProject.alert_count);
       });
@@ -108,7 +115,7 @@ describe('project component', () => {
       let commit;
 
       beforeEach(() => {
-        commit = wrapper.find(Commit);
+        commit = wrapper.findComponent(Commit);
       });
 
       it('binds commitRef', () => {

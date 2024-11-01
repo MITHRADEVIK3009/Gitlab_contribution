@@ -7,31 +7,31 @@ module QA
         module Settings
           class Templates < QA::Page::Base
             include ::QA::Page::Settings::Common
-            include ::QA::Page::Component::Select2
+            include ::QA::Page::Component::Dropdown
 
             view 'ee/app/views/admin/application_settings/_custom_templates_form.html.haml' do
-              element :custom_project_template_content
-              element :save_changes_button
+              element 'custom-project-template-container'
+              element 'save-changes-button'
             end
 
             def current_custom_project_template
-              expand_content(:custom_project_template_content)
+              expand_content('custom-project-template-container')
 
-              within_element(:custom_project_template_select) do
+              within_element('custom-project-template-container') do
                 wait_for_requests
                 current_selection
               end
             end
 
             def choose_custom_project_template(path)
-              expand_content(:custom_project_template_content)
+              expand_content('custom-project-template-container')
 
-              within_element(:custom_project_template_select) do
+              within_element('custom-project-template-container') do
                 clear_current_selection_if_present
+                expand_select_list
+                search_and_select(path)
+                click_element('save-changes-button')
               end
-              click_element :custom_project_template_select
-              search_and_select(path)
-              click_element :save_changes_button
             end
           end
         end

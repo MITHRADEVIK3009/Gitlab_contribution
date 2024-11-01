@@ -5,6 +5,9 @@ module API
     class UserWithAdmin < UserPublic
       expose :admin?, as: :is_admin
       expose :note
+      expose :namespace_id
+      expose :created_by, with: UserBasic
+      expose :email_reset_offered_at
     end
   end
 end

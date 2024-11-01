@@ -9,6 +9,7 @@ module EE
     module Build
       extend ActiveSupport::Concern
       extend ::Gitlab::Utils::Override
+      include ::Gitlab::Utils::StrongMemoize
 
       VALIDATE_SCHEMA_VARIABLE_NAME = 'VALIDATE_SCHEMA'
       LICENSED_PARSER_FEATURES = {
@@ -23,40 +24,55 @@ module EE
       }.with_indifferent_access.freeze
 
       EE_RUNNER_FEATURES = {
-        vault_secrets: -> (build) { build.ci_secrets_management_available? && build.secrets? }
+        vault_secrets: ->(build) { build.ci_secrets_management_available? && build.secrets? }
       }.freeze
 
       prepended do
         include UsageStatistics
         include FromUnion
+        include ::Ai::Model
 
-        has_many :security_scans, class_name: 'Security::Scan'
+        has_many :security_scans, class_name: 'Security::Scan', foreign_key: :build_id
 
-        has_one :dast_site_profiles_build, class_name: 'Dast::SiteProfilesBuild', foreign_key: :ci_build_id, inverse_of: :ci_build
-        has_one :dast_site_profile, class_name: 'DastSiteProfile', through: :dast_site_profiles_build
+        has_one :dast_site_profiles_build, class_name: 'Dast::SiteProfilesBuild', foreign_key: :ci_build_id
+        has_one :dast_site_profile, class_name: 'DastSiteProfile', through: :dast_site_profiles_build, disable_joins: true
 
-        has_one :dast_scanner_profiles_build, class_name: 'Dast::ScannerProfilesBuild', foreign_key: :ci_build_id, inverse_of: :ci_build
-        has_one :dast_scanner_profile, class_name: 'DastScannerProfile', through: :dast_scanner_profiles_build
+        has_one :dast_scanner_profiles_build, class_name: 'Dast::ScannerProfilesBuild', foreign_key: :ci_build_id
+        has_one :dast_scanner_profile, class_name: 'DastScannerProfile', through: :dast_scanner_profiles_build, disable_joins: true
 
         after_commit :track_ci_secrets_management_usage, on: :create
         delegate :service_specification, to: :runner_session, allow_nil: true
+        delegate :secrets_provider?, to: :secrets_integration
+        delegate :variable_value, to: :secrets_integration
 
-        scope :license_scan, -> { joins(:job_artifacts).merge(::Ci::JobArtifact.license_scanning_reports) }
-        scope :max_build_id_by, -> (build_name, ref, project_path) do
-          select('max(ci_builds.id) as id')
+        scope :license_scan, -> { joins(:job_artifacts).merge(::Ci::JobArtifact.of_report_type(:license_scanning)) }
+        scope :sbom_generation, -> { joins(:job_artifacts).merge(::Ci::JobArtifact.of_report_type(:sbom)) }
+        scope :max_build_id_by, ->(build_name, ref, project_path) do
+          select("max(#{quoted_table_name}.id) as id")
             .by_name(build_name)
             .for_ref(ref)
             .for_project_paths(project_path)
         end
 
+        scope :recently_failed_on_instance_runner, ->(failure_reason) do
+          merge(::Ci::InstanceRunnerFailedJobs.recent_jobs(failure_reason: failure_reason))
+        end
+
         state_machine :status do
           after_transition any => [:success, :failed, :canceled] do |build|
             build.run_after_commit do
-              if ::Feature.enabled?(:cancel_pipelines_prior_to_destroy, build.project, default_enabled: :yaml)
-                ::Ci::Minutes::UpdateBuildMinutesService.new(build.project, nil).execute(build)
-              end
+              ::Ci::Minutes::UpdateBuildMinutesService.new(build.project, nil).execute(build)
             end
           end
+        end
+      end
+
+      class_methods do
+        extend ::Gitlab::Utils::Override
+
+        override :clone_accessors
+        def clone_accessors
+          (super + %i[secrets]).freeze
         end
       end
 
@@ -64,14 +80,20 @@ module EE
       def variables
         strong_memoize(:variables) do
           super.tap do |collection|
-            collection.concat(dast_on_demand_variables)
-            collection.concat(dast_configuration_variables)
+            collection
+              .concat(dast_configuration_variables)
+              .concat(google_artifact_registry_variables)
           end
         end
       end
 
-      def shared_runners_minutes_limit_enabled?
-        project.shared_runners_minutes_limit_enabled? && runner&.cost_factor_enabled?(project)
+      override :job_jwt_variables
+      def job_jwt_variables
+        super.concat(identity_variables)
+      end
+
+      def cost_factor_enabled?
+        runner&.cost_factor_enabled?(project)
       end
 
       def log_geo_deleted_event
@@ -89,8 +111,8 @@ module EE
         job_artifacts.security_reports.any?
       end
 
-      def collect_security_reports!(security_reports)
-        each_report(::Ci::JobArtifact::SECURITY_REPORT_FILE_TYPES) do |file_type, blob, report_artifact|
+      def collect_security_reports!(security_reports, report_types: ::EE::Enums::Ci::JobArtifact.security_report_file_types)
+        each_report(report_types) do |file_type, blob, report_artifact|
           security_reports.get_report(file_type, report_artifact).tap do |security_report|
             next unless project.feature_available?(LICENSED_PARSER_FEATURES.fetch(file_type))
 
@@ -104,7 +126,7 @@ module EE
       def unmerged_security_reports
         security_reports = ::Gitlab::Ci::Reports::Security::Reports.new(pipeline)
 
-        each_report(::Ci::JobArtifact::SECURITY_REPORT_FILE_TYPES) do |file_type, blob, report_artifact|
+        each_report(::EE::Enums::Ci::JobArtifact.security_report_file_types) do |file_type, blob, report_artifact|
           report = security_reports.get_report(file_type, report_artifact)
           parse_raw_security_artifact_blob(report, blob)
         end
@@ -115,39 +137,15 @@ module EE
       def collect_license_scanning_reports!(license_scanning_report)
         return license_scanning_report unless project.feature_available?(:license_scanning)
 
-        each_report(::Ci::JobArtifact::LICENSE_SCANNING_REPORT_FILE_TYPES) do |file_type, blob|
+        each_report(::Ci::JobArtifact.file_types_for_report(:license_scanning)) do |file_type, blob|
           ::Gitlab::Ci::Parsers.fabricate!(file_type).parse!(blob, license_scanning_report)
         end
 
         license_scanning_report
       end
 
-      def collect_dependency_list_reports!(dependency_list_report)
-        if project.feature_available?(:dependency_scanning)
-          dependency_list = ::Gitlab::Ci::Parsers::Security::DependencyList.new(project, sha, pipeline)
-
-          each_report(::Ci::JobArtifact::DEPENDENCY_LIST_REPORT_FILE_TYPES) do |_, blob|
-            dependency_list.parse!(blob, dependency_list_report)
-          end
-        end
-
-        dependency_list_report
-      end
-
-      def collect_licenses_for_dependency_list!(dependency_list_report)
-        if project.feature_available?(:dependency_scanning)
-          dependency_list = ::Gitlab::Ci::Parsers::Security::DependencyList.new(project, sha, pipeline)
-
-          each_report(::Ci::JobArtifact::LICENSE_SCANNING_REPORT_FILE_TYPES) do |_, blob|
-            dependency_list.parse_licenses!(blob, dependency_list_report)
-          end
-        end
-
-        dependency_list_report
-      end
-
       def collect_metrics_reports!(metrics_report)
-        each_report(::Ci::JobArtifact::METRICS_REPORT_FILE_TYPES) do |file_type, blob|
+        each_report(::Ci::JobArtifact.file_types_for_report(:metrics)) do |file_type, blob|
           next unless project.feature_available?(:metrics_reports)
 
           ::Gitlab::Ci::Parsers.fabricate!(file_type).parse!(blob, metrics_report)
@@ -156,14 +154,24 @@ module EE
         metrics_report
       end
 
-      def collect_requirements_reports!(requirements_report)
+      def collect_requirements_reports!(requirements_report, legacy: false)
         return requirements_report unless project.feature_available?(:requirements)
 
-        each_report(::Ci::JobArtifact::REQUIREMENTS_REPORT_FILE_TYPES) do |file_type, blob, report_artifact|
+        artifact_file = legacy ? :requirements : :requirements_v2
+
+        each_report(::Ci::JobArtifact.file_types_for_report(artifact_file)) do |file_type, blob, report_artifact|
           ::Gitlab::Ci::Parsers.fabricate!(file_type).parse!(blob, requirements_report)
         end
 
         requirements_report
+      end
+
+      def collect_sbom_reports!(sbom_reports_list)
+        each_report(::Ci::JobArtifact.file_types_for_report(:sbom)) do |file_type, blob|
+          report = ::Gitlab::Ci::Reports::Sbom::Report.new
+          ::Gitlab::Ci::Parsers.fabricate!(file_type, project: project).parse!(blob, report)
+          sbom_reports_list.add_report(report)
+        end
       end
 
       def ci_secrets_management_available?
@@ -177,16 +185,22 @@ module EE
         super + ee_runner_required_feature_names
       end
 
-      def secrets_provider?
-        variable_value('VAULT_SERVER_URL').present?
+      def secrets_integration
+        ::Ci::Secrets::Integration.new(variables: variables, project: project)
       end
 
-      def variable_value(key, default = nil)
-        variables_hash.fetch(key, default)
+      def playable?
+        super && !waiting_for_deployment_approval?
       end
 
-      def validate_schema?
-        variables[VALIDATE_SCHEMA_VARIABLE_NAME]&.value&.casecmp?('true')
+      def pages
+        return {} unless pages_generator?
+
+        pages_config.tap do |pages_options|
+          pages_options[:path_prefix] = ExpandVariables.expand(pages_options[:path_prefix].to_s, -> {
+            variables.sort_and_expand_all
+          })
+        end
       end
 
       private
@@ -197,42 +211,31 @@ module EE
         end
       end
 
-      def dast_on_demand_variables
-        ::Gitlab::Ci::Variables::Collection.new.tap do |collection|
-          break collection unless pipeline.triggered_for_ondemand_dast_scan?
-
-          # Subject to change. Please see gitlab-org/gitlab#330950 for more info.
-          profile = pipeline.dast_profile || pipeline.dast_site_profile
-
-          collection.concat(profile.secret_ci_variables(pipeline.user))
-        end
-      end
-
       def dast_configuration_variables
         ::Gitlab::Ci::Variables::Collection.new.tap do |collection|
-          break collection unless ::Feature.enabled?(:dast_configuration_ui, project, default_enabled: :yaml)
           break collection unless (dast_configuration = options[:dast_configuration])
 
-          if dast_configuration[:site_profile] && dast_site_profile
+          if (site_profile = dast_configuration[:site_profile] && dast_site_profile)
             collection.concat(dast_site_profile.ci_variables)
             collection.concat(dast_site_profile.secret_ci_variables(user))
           end
 
           if dast_configuration[:scanner_profile] && dast_scanner_profile
-            collection.concat(dast_scanner_profile.ci_variables)
+            collection.concat(dast_scanner_profile.ci_variables(dast_site_profile: site_profile))
           end
         end
       end
 
       def parse_security_artifact_blob(security_report, blob)
         report_clone = security_report.clone_as_blank
+        report_clone.pipeline = pipeline # We need to set the pipeline for child pipelines
         parse_raw_security_artifact_blob(report_clone, blob)
         security_report.merge!(report_clone)
       end
 
       def parse_raw_security_artifact_blob(security_report, blob)
-        signatures_enabled = ::Feature.enabled?(:vulnerability_finding_tracking_signatures, project) && project.licensed_feature_available?(:vulnerability_finding_signatures)
-        ::Gitlab::Ci::Parsers.fabricate!(security_report.type, blob, security_report, signatures_enabled).parse!
+        signatures_enabled = project.licensed_feature_available?(:vulnerability_finding_signatures)
+        ::Gitlab::Ci::Parsers.fabricate!(security_report.type, blob, security_report, signatures_enabled: signatures_enabled).parse!
       end
 
       def ee_runner_required_feature_names
@@ -246,7 +249,46 @@ module EE
       def track_ci_secrets_management_usage
         return unless ci_secrets_management_available? && secrets?
 
-        ::Gitlab::UsageDataCounters::HLLRedisCounter.track_event('i_ci_secrets_management_vault_build_created', values: user_id)
+        providers = secrets.flat_map { |_secret, config| config.keys.map(&:to_sym) & ::Gitlab::Ci::Config::Entry::Secret::SUPPORTED_PROVIDERS }
+
+        providers.uniq.each do |provider|
+          ::Gitlab::UsageDataCounters::HLLRedisCounter.track_event("i_ci_secrets_management_#{provider}_build_created", values: user_id)
+
+          ::Gitlab::Tracking.event(
+            self.class.to_s,
+            "create_secrets_#{provider}",
+            namespace: namespace,
+            user: user,
+            label: "redis_hll_counters.ci_secrets_management.i_ci_secrets_management_#{provider}_build_created_monthly",
+            ultimate_namespace_id: namespace.root_ancestor.id,
+            context: [::Gitlab::Tracking::ServicePingContext.new(
+              data_source: :redis_hll,
+              event: "i_ci_secrets_management_#{provider}_build_created"
+            ).to_context]
+          )
+        end
+      end
+
+      def identity_variables
+        return [] if options[:identity].blank?
+
+        case options[:identity]
+        when 'google_cloud'
+          ::Gitlab::Ci::GoogleCloud::GenerateBuildEnvironmentVariablesService.new(self).execute
+        else
+          raise ArgumentError, "Unknown identity value: #{options[:identity]}"
+        end
+      end
+
+      def google_artifact_registry_variables
+        ::Gitlab::Ci::Variables::Collection.new(
+          project.google_cloud_platform_artifact_registry_integration&.ci_variables || []
+        )
+      end
+
+      def pages_config
+        config = options&.dig(:pages)
+        config.is_a?(Hash) ? config : {}
       end
     end
   end

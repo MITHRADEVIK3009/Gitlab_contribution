@@ -1,17 +1,37 @@
+<!-- eslint-disable vue/multi-word-component-names -->
 <script>
-import { GlAlert, GlDropdown, GlDropdownItem, GlEmptyState, GlLoadingIcon } from '@gitlab/ui';
+import {
+  GlAlert,
+  GlDisclosureDropdown,
+  GlEmptyState,
+  GlLoadingIcon,
+  GlLink,
+  GlSprintf,
+} from '@gitlab/ui';
+// eslint-disable-next-line no-restricted-imports
 import { mapActions, mapState } from 'vuex';
-import { EMPTY_STATE_TITLE, EMPTY_STATE_DESCRIPTION, EMPTY_STATE_SVG_PATH } from '../constants';
+import { helpPagePath } from '~/helpers/help_page_helper';
+import PageHeading from '~/vue_shared/components/page_heading.vue';
+import {
+  EMPTY_STATE_TITLE,
+  EMPTY_STATE_DESCRIPTION,
+  EMPTY_STATE_SVG_PATH,
+  INSIGHTS_CONFIGURATION_TEXT,
+  INSIGHTS_PAGE_FILTERED_OUT,
+  INSIGHTS_REPORT_DROPDOWN_EMPTY_TEXT,
+} from '../constants';
 import InsightsPage from './insights_page.vue';
 
 export default {
   components: {
+    PageHeading,
     GlAlert,
     GlLoadingIcon,
     InsightsPage,
     GlEmptyState,
-    GlDropdown,
-    GlDropdownItem,
+    GlDisclosureDropdown,
+    GlLink,
+    GlSprintf,
   },
   props: {
     endpoint: {
@@ -72,9 +92,8 @@ export default {
       }
 
       return Object.keys(configData).map((key) => ({
-        name: configData[key].title,
-        scope: key,
-        isActive: this.activeTab === key,
+        text: configData[key].title,
+        action: () => this.onChangePage(key),
       }));
     },
     allItemsAreFilteredOut() {
@@ -85,6 +104,12 @@ export default {
     },
     specifiedTab() {
       return this.$route.params.tabId;
+    },
+    pageDropdownTitle() {
+      return (
+        (this.activeTab && this.configData[this.activeTab]?.title) ||
+        INSIGHTS_REPORT_DROPDOWN_EMPTY_TEXT
+      );
     },
   },
   mounted() {
@@ -104,41 +129,43 @@ export default {
       return Object.prototype.hasOwnProperty.call(this.configData, tab);
     },
   },
+  i18n: {
+    insightsConfigurationText: INSIGHTS_CONFIGURATION_TEXT,
+    insightsPageFilteredOut: INSIGHTS_PAGE_FILTERED_OUT,
+  },
+  insightsDocumentationLink: helpPagePath('user/project/insights/index'),
 };
 </script>
 <template>
   <div class="insights-container gl-mt-3">
-    <div class="mb-3">
-      <h3>{{ __('Insights') }}</h3>
-    </div>
-    <div v-if="configLoading" class="insights-config-loading text-center">
+    <page-heading :heading="__('Insights')">
+      <template #description>
+        <gl-sprintf :message="$options.i18n.insightsConfigurationText">
+          <template #link="{ content }">
+            <gl-link :href="$options.insightsDocumentationLink">{{ content }}</gl-link>
+          </template>
+        </gl-sprintf>
+      </template>
+    </page-heading>
+
+    <div v-if="configLoading" class="insights-config-loading gl-text-center">
       <gl-loading-icon :inline="true" size="lg" />
     </div>
     <div v-else-if="allItemsAreFilteredOut" class="insights-wrapper">
-      <gl-alert>
-        {{
-          s__(
-            'Insights|This project is filtered out in the insights.yml file (see the projects.only config for more information).',
-          )
-        }}
-      </gl-alert>
+      <gl-alert data-testid="insights-filtered-out-alert">{{
+        $options.i18n.insightsPageFilteredOut
+      }}</gl-alert>
     </div>
     <div v-else-if="configPresent" class="insights-wrapper">
-      <gl-dropdown
-        class="js-insights-dropdown gl-w-full"
-        data-qa-selector="insights_dashboard_dropdown"
-        toggle-class="dropdown-menu-toggle gl-w-full gl-field-error-outline"
-        :text="__('Select Page')"
+      <gl-disclosure-dropdown
+        class="js-insights-dropdown"
+        data-testid="insights-dashboard-dropdown"
+        toggle-class="dropdown-menu-toggle gl-field-error-outline"
         :disabled="pageLoading"
-      >
-        <gl-dropdown-item
-          v-for="page in pages"
-          :key="page.scope"
-          @click="onChangePage(page.scope)"
-          >{{ page.name }}</gl-dropdown-item
-        >
-      </gl-dropdown>
-      <gl-alert v-if="notice != ''">
+        :items="pages"
+        :toggle-text="pageDropdownTitle"
+      />
+      <gl-alert v-if="notice" data-testid="insights-notice-alert" :dismissible="false">
         {{ notice }}
       </gl-alert>
       <insights-page :query-endpoint="queryEndpoint" :page-config="activePage" />
@@ -148,6 +175,7 @@ export default {
       :title="emptyState.title"
       :description="emptyState.description"
       :svg-path="emptyState.svgPath"
+      :svg-height="null"
     />
   </div>
 </template>

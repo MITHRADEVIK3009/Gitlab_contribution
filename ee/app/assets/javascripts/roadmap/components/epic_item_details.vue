@@ -1,26 +1,33 @@
 <script>
-import { GlButton, GlIcon, GlLoadingIcon, GlTooltip } from '@gitlab/ui';
-import { mapState } from 'vuex';
-import { getIdFromGraphQLId } from '~/graphql_shared/utils';
+import { GlButton, GlIcon, GlLabel, GlTooltip } from '@gitlab/ui';
+import { isEmpty } from 'lodash';
+
+import { getIdFromGraphQLId, getNodesOrDefault } from '~/graphql_shared/utils';
+import { convertObjectPropsToCamelCase, isScopedLabel } from '~/lib/utils/common_utils';
+import { queryToObject, updateHistory } from '~/lib/utils/url_utility';
 import { __, n__ } from '~/locale';
-import { EPIC_LEVEL_MARGIN } from '../constants';
-import eventHub from '../event_hub';
+import IssuableBlockedIcon from '~/vue_shared/components/issuable_blocked_icon/issuable_blocked_icon.vue';
+import { EPIC_LEVEL_MARGIN, UNSUPPORTED_ROADMAP_PARAMS } from '../constants';
+import updateLocalRoadmapSettingsMutation from '../queries/update_local_roadmap_settings.mutation.graphql';
 
 export default {
   components: {
     GlButton,
     GlIcon,
-    GlLoadingIcon,
+    GlLabel,
     GlTooltip,
+    IssuableBlockedIcon,
   },
+  inject: ['allowSubEpics', 'allowScopedLabels', 'currentGroupId'],
   props: {
     epic: {
       type: Object,
       required: true,
     },
-    currentGroupId: {
-      type: Number,
-      required: true,
+    epicsHaveChildren: {
+      type: Boolean,
+      required: false,
+      default: false,
     },
     timeframeString: {
       type: String,
@@ -30,22 +37,32 @@ export default {
       type: Number,
       required: true,
     },
-    childrenFlags: {
-      type: Object,
-      required: true,
-    },
-    hasFiltersApplied: {
-      type: Boolean,
-      required: true,
-    },
     isChildrenEmpty: {
       type: Boolean,
       required: false,
       default: false,
     },
+    isExpanded: {
+      type: Boolean,
+      required: true,
+    },
+    isFetchingChildren: {
+      type: Boolean,
+      required: true,
+    },
+    filterParams: {
+      type: Object,
+      required: true,
+    },
+    isShowingLabels: {
+      type: Boolean,
+      required: true,
+    },
   },
   computed: {
-    ...mapState(['allowSubEpics']),
+    hasFiltersApplied() {
+      return !isEmpty(this.filterParams);
+    },
     itemId() {
       return this.epic.id;
     },
@@ -56,20 +73,16 @@ export default {
       return this.currentGroupId !== this.epicGroupId;
     },
     isExpandIconHidden() {
-      return !this.epic.hasChildren;
+      return !this.epic.hasChildrenWithinTimeframe;
     },
     isEmptyChildrenWithFilter() {
-      return (
-        this.childrenFlags[this.itemId].itemExpanded &&
-        this.hasFiltersApplied &&
-        this.isChildrenEmpty
-      );
+      return this.isExpanded && this.hasFiltersApplied && this.isChildrenEmpty;
     },
     expandIconName() {
       if (this.isEmptyChildrenWithFilter) {
         return 'information-o';
       }
-      return this.childrenFlags[this.itemId].itemExpanded ? 'chevron-down' : 'chevron-right';
+      return this.isExpanded ? 'chevron-down' : 'chevron-right';
     },
     infoSearchLabel() {
       return __('No child epics match applied filters');
@@ -78,10 +91,10 @@ export default {
       if (this.isEmptyChildrenWithFilter) {
         return this.infoSearchLabel;
       }
-      return this.childrenFlags[this.itemId].itemExpanded ? __('Collapse') : __('Expand');
+      return this.isExpanded ? __('Collapse') : __('Expand');
     },
     childrenFetchInProgress() {
-      return this.epic.hasChildren && this.childrenFlags[this.itemId].itemChildrenFetchInProgress;
+      return this.epic.hasChildren && this.isFetchingChildren;
     },
     childEpicsCount() {
       const { openedEpics = 0, closedEpics = 0 } = this.epic.descendantCounts;
@@ -98,12 +111,51 @@ export default {
     childMarginClassname() {
       return EPIC_LEVEL_MARGIN[this.childLevel];
     },
+    epicLabels() {
+      return getNodesOrDefault(this.epic.labels);
+    },
+    hasLabels() {
+      return this.epicLabels.length > 0;
+    },
   },
   methods: {
-    toggleIsEpicExpanded() {
+    toggleEpic() {
       if (!this.isEmptyChildrenWithFilter) {
-        eventHub.$emit('toggleIsEpicExpanded', this.epic);
+        this.$emit('toggleEpic');
       }
+    },
+    filterByLabelUrl(label) {
+      const filterPath = window.location.search ? `${window.location.search}&` : '?';
+      const filter = `label_name[]=${encodeURIComponent(label.title)}`;
+      return `${filterPath}${filter}`;
+    },
+    filterByLabel(label) {
+      const alreadySelected = this.filterParams?.labelName?.includes(label.title);
+
+      if (!alreadySelected) {
+        updateHistory({
+          url: this.filterByLabelUrl(label),
+        });
+        this.setFilterParams(
+          convertObjectPropsToCamelCase(
+            queryToObject(window.location.search, { gatherArrays: true }),
+            { dropKeys: UNSUPPORTED_ROADMAP_PARAMS },
+          ),
+        );
+      }
+    },
+    scopedLabel(label) {
+      return this.allowScopedLabels && isScopedLabel(label);
+    },
+    setFilterParams(filterParams) {
+      this.$apollo.mutate({
+        mutation: updateLocalRoadmapSettingsMutation,
+        variables: {
+          input: {
+            filterParams,
+          },
+        },
+      });
     },
   },
 };
@@ -111,23 +163,27 @@ export default {
 
 <template>
   <div
-    class="epic-details-cell gl-display-flex gl-flex-direction-column gl-justify-content-center"
-    data-qa-selector="epic_details_cell"
+    class="epic-details-cell gl-flex gl-flex-col gl-justify-center"
+    data-testid="epic-details-cell"
   >
     <div
-      class="gl-display-flex align-items-start gl-px-3 gl-mb-1"
+      class="align-items-start gl-flex gl-p-3 gl-pl-5 xl:gl-pl-6"
       :class="[epic.isChildEpic ? childMarginClassname : '']"
+      data-testid="epic-container"
     >
       <span ref="expandCollapseInfo">
         <gl-button
-          :class="{ invisible: isExpandIconHidden }"
-          variant="link"
+          :class="{
+            invisible: isExpandIconHidden,
+            'gl-hidden': !epicsHaveChildren,
+          }"
           :aria-label="expandIconLabel"
-          @click="toggleIsEpicExpanded"
-        >
-          <gl-icon v-if="!childrenFetchInProgress" :name="expandIconName" class="text-secondary" />
-          <gl-loading-icon v-if="childrenFetchInProgress" size="sm" />
-        </gl-button>
+          category="tertiary"
+          size="small"
+          :icon="expandIconName"
+          :loading="isFetchingChildren"
+          @click="toggleEpic"
+        />
       </span>
       <gl-tooltip
         v-if="!isExpandIconHidden"
@@ -137,22 +193,34 @@ export default {
         boundary="viewport"
         offset="15"
         placement="topright"
+        data-testid="expand-icon-tooltip"
       >
         {{ expandIconLabel }}
       </gl-tooltip>
-      <div class="overflow-hidden flex-grow-1 mx-2">
-        <a
-          :href="epic.webUrl"
-          :title="epic.title"
-          class="epic-title gl-mt-1 d-block text-body bold"
-        >
-          {{ epic.title }}
-        </a>
-        <div class="epic-group-timeframe d-flex text-secondary">
+      <div class="flex-grow-1 mx-1 gl-w-13">
+        <div class="gl-mt-1 gl-flex">
+          <issuable-blocked-icon
+            v-if="epic.blocked"
+            :item="epic"
+            :unique-id="epic.id"
+            issuable-type="epic"
+            data-testid="blocked-icon"
+          />
+          <a
+            :href="epic.webUrl"
+            :title="epic.title"
+            class="epic-title text-body gl-font-bold"
+            data-testid="epic-title"
+          >
+            {{ epic.title }}
+          </a>
+        </div>
+        <div class="epic-group-timeframe text-secondary gl-flex">
           <span
             v-if="isEpicGroupDifferent && !epic.hasParent"
             :title="epic.group.fullName"
             class="epic-group"
+            data-testid="epic-group"
           >
             {{ epic.group.name }}
           </span>
@@ -161,15 +229,36 @@ export default {
           >
           <span class="epic-timeframe" :title="timeframeString">{{ timeframeString }}</span>
         </div>
+        <div v-if="hasLabels && isShowingLabels" data-testid="epic-labels" class="gl-mt-2">
+          <gl-label
+            v-for="label in epicLabels"
+            :key="label.id"
+            class="js-no-trigger gl-mr-2 gl-mt-2"
+            :background-color="label.color"
+            :title="label.title"
+            :target="filterByLabelUrl(label)"
+            :description="label.description"
+            :scoped="scopedLabel(label)"
+            @click.prevent="filterByLabel(label)"
+          />
+        </div>
       </div>
       <template v-if="allowSubEpics">
-        <div ref="childEpicsCount" class="gl-mt-1 d-flex text-secondary text-nowrap">
+        <div
+          ref="childEpicsCount"
+          class="text-secondary text-nowrap gl-mt-1 gl-flex"
+          data-testid="child-epics-count"
+        >
           <gl-icon name="epic" class="align-text-bottom mr-1" />
           <p class="m-0" :aria-label="childEpicsCountText">{{ childEpicsCount }}</p>
         </div>
-        <gl-tooltip ref="childEpicsCountTooltip" :target="() => $refs.childEpicsCount">
-          <span :class="{ bold: hasFiltersApplied }">{{ childEpicsCountText }}</span>
-          <span v-if="hasFiltersApplied" class="d-block">{{ childEpicsSearchText }}</span>
+        <gl-tooltip
+          ref="childEpicsCountTooltip"
+          :target="() => $refs.childEpicsCount"
+          data-testid="child-epics-count-tooltip"
+        >
+          <span :class="{ 'gl-font-bold': hasFiltersApplied }">{{ childEpicsCountText }}</span>
+          <span v-if="hasFiltersApplied" class="gl-block">{{ childEpicsSearchText }}</span>
         </gl-tooltip>
       </template>
     </div>

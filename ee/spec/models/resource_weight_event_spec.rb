@@ -2,16 +2,17 @@
 
 require 'spec_helper'
 
-RSpec.describe ResourceWeightEvent, type: :model do
-  it_behaves_like 'a resource event'
-  it_behaves_like 'a resource event for issues'
-
+RSpec.describe ResourceWeightEvent, feature_category: :team_planning, type: :model do
   let_it_be(:user1) { create(:user) }
   let_it_be(:user2) { create(:user) }
 
   let_it_be(:issue1) { create(:issue, author: user1) }
   let_it_be(:issue2) { create(:issue, author: user1) }
   let_it_be(:issue3) { create(:issue, author: user2) }
+
+  it_behaves_like 'a resource event'
+  it_behaves_like 'a resource event for issues'
+  it_behaves_like 'a note for work item resource event'
 
   describe 'validations' do
     it { is_expected.not_to allow_value(nil).for(:issue) }
@@ -22,19 +23,34 @@ RSpec.describe ResourceWeightEvent, type: :model do
     it { is_expected.to belong_to(:issue) }
   end
 
+  describe '.aliased_for_timebox_report', :freeze_time do
+    let!(:event) { create(:resource_weight_event, issue: issue1) }
+
+    let(:scope) { described_class.aliased_for_timebox_report.first }
+
+    it 'returns correct values with aliased names', :aggregate_failures do
+      expect(scope.event_type).to eq('weight')
+      expect(scope.id).to eq(event.id)
+      expect(scope.issue_id).to eq(event.issue_id)
+      expect(scope.value).to eq(issue1.weight)
+      expect(scope.action).to eq(nil)
+      expect(scope.created_at).to eq(event.created_at)
+    end
+  end
+
   describe '.by_issue' do
     let_it_be(:event1) { create(:resource_weight_event, issue: issue1) }
     let_it_be(:event2) { create(:resource_weight_event, issue: issue2) }
     let_it_be(:event3) { create(:resource_weight_event, issue: issue1) }
 
     it 'returns the expected records for an issue with events' do
-      events = ResourceWeightEvent.by_issue(issue1)
+      events = described_class.by_issue(issue1)
 
       expect(events).to contain_exactly(event1, event3)
     end
 
     it 'returns the expected records for an issue with no events' do
-      events = ResourceWeightEvent.by_issue(issue3)
+      events = described_class.by_issue(issue3)
 
       expect(events).to be_empty
     end
@@ -50,13 +66,13 @@ RSpec.describe ResourceWeightEvent, type: :model do
     let!(:event3) { create(:resource_weight_event, issue: issue2, created_at: created_at3) }
 
     it 'returns the expected events' do
-      events = ResourceWeightEvent.created_after(created_at3)
+      events = described_class.created_after(created_at3)
 
       expect(events).to contain_exactly(event1, event2)
     end
 
     it 'returns no events if time is after last record time' do
-      events = ResourceWeightEvent.created_after(1.minute.ago)
+      events = described_class.created_after(1.minute.ago)
 
       expect(events).to be_empty
     end

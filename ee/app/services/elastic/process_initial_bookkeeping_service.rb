@@ -7,7 +7,8 @@ module Elastic
       :merge_requests,
       :snippets,
       :notes,
-      :milestones
+      :milestones,
+      :work_items
     ].freeze
 
     class << self
@@ -19,18 +20,27 @@ module Elastic
         "elastic:bulk:initial:#{shard_number}:score"
       end
 
-      def backfill_projects!(*projects)
-        track!(*projects)
+      def backfill_projects!(*projects, skip_projects: false)
+        track!(*projects) unless skip_projects
 
         projects.each do |project|
           raise ArgumentError, 'This method only accepts Projects' unless project.is_a?(Project)
 
+          next unless project.maintaining_indexed_associations?
+
           maintain_indexed_associations(project, INDEXED_PROJECT_ASSOCIATIONS)
 
-          ElasticCommitIndexerWorker.perform_async(project.id)
-          ElasticCommitIndexerWorker.perform_async(project.id, true)
+          unless ::Gitlab::Geo.secondary?
+            ElasticCommitIndexerWorker.perform_async(project.id, false, { 'force' => true })
+          end
+
+          ElasticWikiIndexerWorker.perform_async(project.id, project.class.name, { 'force' => true })
         end
       end
+    end
+
+    def indexing_bytes_per_second_target
+      Gitlab::Metrics::GlobalSearchIndexingSlis::INITIAL_INDEXED_BYTES_PER_SECOND_TARGET
     end
   end
 end

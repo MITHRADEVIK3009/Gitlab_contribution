@@ -4,10 +4,10 @@ module Resolvers
   module FullPathResolver
     extend ActiveSupport::Concern
 
-    prepended do
+    included do
       argument :full_path, GraphQL::Types::ID,
-               required: true,
-               description: 'The full path of the project, group or namespace, e.g., `gitlab-org/gitlab-foss`.'
+        required: true,
+        description: "Full path of the #{target_type}. For example, `gitlab-org/gitlab-foss`."
     end
 
     def model_by_full_path(model, full_path)

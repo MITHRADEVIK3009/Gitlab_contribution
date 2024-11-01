@@ -2,11 +2,12 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Protected Tags', :js do
+RSpec.describe 'Protected Tags', :js, feature_category: :source_code_management,
+  quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/437960' do
   include ProtectedTagHelpers
 
-  let(:project) { create(:project, :repository) }
-  let(:user) { project.owner }
+  let_it_be(:user) { create(:user) }
+  let_it_be(:project) { create(:project, :repository, namespace: user.namespace) }
 
   before do
     sign_in(user)
@@ -51,6 +52,16 @@ RSpec.describe 'Protected Tags', :js do
                                        "Team Awesome")
         end
       end
+    end
+  end
+
+  context 'when the users for protected tags feature is on' do
+    before do
+      stub_licensed_features(protected_refs_for_users: true)
+    end
+
+    include_examples 'Deploy keys with protected tags' do
+      let(:all_dropdown_sections) { ['Roles', 'Users', 'Deploy keys'] }
     end
   end
 end

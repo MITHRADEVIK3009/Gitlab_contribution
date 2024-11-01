@@ -5,6 +5,7 @@ module Security
     include ::Gitlab::ExclusiveLeaseHelpers
 
     LEASE_TTL = 30.minutes
+    LEASE_TRY_AFTER = 3.seconds
     LEASE_NAMESPACE = "store_grouped_scans"
 
     def self.execute(artifacts)
@@ -17,7 +18,7 @@ module Security
     end
 
     def execute
-      in_lock(lease_key, ttl: LEASE_TTL) do
+      in_lock(lease_key, ttl: LEASE_TTL, sleep_sec: LEASE_TRY_AFTER) do
         sorted_artifacts.reduce(false) do |deduplicate, artifact|
           store_scan_for(artifact, deduplicate)
         end
@@ -43,12 +44,16 @@ module Security
     end
 
     def sorted_artifacts
-      @sorted_artifacts ||= artifacts.sort do |a, b|
-        report_a = a.security_report(validate: true)
-        report_b = b.security_report(validate: true)
+      @sorted_artifacts ||= artifacts.each { |artifact| prepare_report_for(artifact) }.sort do |a, b|
+        report_a = a.security_report
+        report_b = b.security_report
 
         report_a.primary_scanner_order_to(report_b)
       end
+    end
+
+    def prepare_report_for(artifact)
+      artifact.security_report(validate: true)
     end
 
     def store_scan_for(artifact, deduplicate)

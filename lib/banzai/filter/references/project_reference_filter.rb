@@ -20,8 +20,8 @@ module Banzai
         #
         # Returns a String replaced with the return of the block.
         def references_in(text, pattern = object_reference_pattern)
-          text.gsub(pattern) do |match|
-            yield match, "#{$~[:namespace]}/#{$~[:project]}"
+          Gitlab::Utils::Gsub.gsub_with_limit(text, pattern, limit: Banzai::Filter::FILTER_ITEM_LIMIT) do |match_data|
+            yield match_data[0], "#{match_data[:namespace]}/#{match_data[:project]}"
           end
         end
 
@@ -58,6 +58,7 @@ module Banzai
         # corresponding Project objects.
         def projects_hash
           @projects ||= Project.eager_load(:route, namespace: [:route])
+                               .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/420046")
                                .where_full_path_in(projects)
                                .index_by(&:full_path)
                                .transform_keys(&:downcase)

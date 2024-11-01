@@ -2,15 +2,15 @@
 
 require 'spec_helper'
 
-RSpec.describe Geo::DeletedProject, :geo, type: :model do
+RSpec.describe Geo::DeletedProject, :geo, type: :model, feature_category: :geo_replication do
   include StubConfiguration
 
   subject { described_class.new(id: 1, name: 'sample', disk_path: 'root/sample', repository_storage: 'foo') }
 
   before do
     storages = {
-      'foo' => { 'path' => 'tmp/tests/storage_foo' },
-      'bar' => { 'path' => 'tmp/tests/storage_bar' }
+      'foo' => {},
+      'bar' => {}
     }
 
     stub_storage_settings(storages)
@@ -71,14 +71,6 @@ RSpec.describe Geo::DeletedProject, :geo, type: :model do
   describe '#wiki_path' do
     it 'returns the wiki repository path on disk' do
       expect(subject.wiki_path).to eq('root/sample.wiki')
-    end
-  end
-
-  describe '#run_after_commit' do
-    it 'runs the given block changing self to the caller' do
-      expect(subject).to receive(:repository_storage).once
-
-      subject.run_after_commit { self.repository_storage }
     end
   end
 end

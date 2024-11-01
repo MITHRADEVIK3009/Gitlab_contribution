@@ -1,13 +1,17 @@
 <script>
-import { GlDropdown, GlDropdownItem, GlTooltipDirective, GlLink, GlIcon } from '@gitlab/ui';
+import {
+  GlDisclosureDropdown,
+  GlDisclosureDropdownItem,
+  GlTooltipDirective,
+  GlLink,
+} from '@gitlab/ui';
 import { s__ } from '~/locale';
-import ProjectAvatar from '~/vue_shared/components/deprecated_project_avatar/default.vue';
+import ProjectAvatar from '~/vue_shared/components/project_avatar.vue';
 
 export default {
   components: {
-    GlDropdown,
-    GlDropdownItem,
-    GlIcon,
+    GlDisclosureDropdown,
+    GlDisclosureDropdownItem,
     ProjectAvatar,
     GlLink,
   },
@@ -28,41 +32,60 @@ export default {
 
   removeProjectText: s__('EnvironmentsDashboard|Remove'),
   moreActionsText: s__('EnvironmentsDashboard|More actions'),
+  avatarSize: 24,
 };
 </script>
 
 <template>
   <div
-    class="gl-display-flex gl-align-items-center page-title-holder text-secondary gl-justify-content-space-between pb-2 mb-3"
+    class="gl-mb-5 gl-flex gl-items-center gl-justify-between gl-border-1 gl-border-gray-100 gl-pb-3 gl-text-gray-500 gl-border-b-solid"
   >
-    <div class="gl-display-flex gl-align-items-center">
-      <project-avatar :project="project.namespace" :size="20" class="flex-shrink-0" />
-      <gl-link class="js-namespace-link text-secondary" :href="`/${project.namespace.full_path}`">
-        <span class="js-namespace gl-mr-3"> {{ project.namespace.name }} </span>
+    <div class="gl-flex gl-items-center">
+      <project-avatar
+        :project-id="project.namespace.id"
+        :project-name="project.namespace.name"
+        :project-avatar-url="project.namespace.avatar_url"
+        :size="$options.avatarSize"
+        class="gl-mr-3"
+      />
+      <gl-link
+        class="gl-mr-3 gl-text-gray-500"
+        :href="`/${project.namespace.full_path}`"
+        data-testid="namespace-link"
+      >
+        {{ project.namespace.name }}
       </gl-link>
+
       <span class="gl-mr-3">&gt;</span>
-      <project-avatar :project="project" :size="20" class="flex-shrink-0" />
-      <gl-link class="js-project-link text-secondary" :href="project.web_url">
-        <span class="js-name gl-mr-3"> {{ project.name }} </span>
+
+      <project-avatar
+        :project-id="project.id"
+        :project-name="project.name"
+        :project-avatar-url="project.avatar_url"
+        :size="$options.avatarSize"
+        class="gl-mr-3"
+      />
+      <gl-link class="gl-mr-3 gl-text-gray-500" :href="project.web_url" data-testid="project-link">
+        {{ project.name }}
       </gl-link>
     </div>
-    <div class="gl-display-flex js-more-actions">
-      <gl-dropdown
-        toggle-class="js-more-actions-toggle gl-display-flex gl-align-items-center gl-px-3! gl-bg-transparent gl-shadow-none!"
-        right
+    <div class="gl-flex">
+      <gl-disclosure-dropdown
+        v-gl-tooltip
+        :toggle-text="$options.moreActionsText"
+        text-sr-only
+        :title="$options.moreActionsText"
+        icon="ellipsis_v"
+        class="gl-text-gray-500"
+        toggle-class="gl-flex gl-items-center !gl-px-3 gl-bg-transparent !gl-shadow-none"
+        no-caret
       >
-        <template #button-content>
-          <gl-icon
-            v-gl-tooltip
-            :title="$options.moreActionsText"
-            name="ellipsis_v"
-            class="text-secondary"
-          />
-        </template>
-        <gl-dropdown-item class="js-remove-button" variant="link" @click="onRemove()">
-          <span class="text-danger"> {{ $options.removeProjectText }} </span>
-        </gl-dropdown-item>
-      </gl-dropdown>
+        <gl-disclosure-dropdown-item data-testid="remove-project-button" @action="onRemove()">
+          <template #list-item>
+            <span class="gl-text-red-500"> {{ $options.removeProjectText }} </span>
+          </template>
+        </gl-disclosure-dropdown-item>
+      </gl-disclosure-dropdown>
     </div>
   </div>
 </template>

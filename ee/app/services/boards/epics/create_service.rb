@@ -11,7 +11,7 @@ module Boards
 
       def execute
         return ServiceResponse.error(message: 'This feature is not available') unless available?
-        return ServiceResponse.error(message: "The resource that you are attempting to access does not exist or you don't have permission to perform this action") unless allowed?
+        return ServiceResponse.error(message: Gitlab::Graphql::Authorize::AuthorizeResource::RESOURCE_ACCESS_ERROR) unless allowed?
 
         error = check_arguments
         if error
@@ -34,7 +34,10 @@ module Boards
       end
 
       def board
-        @board ||= parent.epic_boards.find(params.delete(:board_id))
+        @board ||= Boards::EpicBoardsFinder
+          .new(group, include_ancestor_groups: true, id: params.delete(:board_id))
+          .execute
+          .first
       end
 
       def list
@@ -50,10 +53,8 @@ module Boards
       end
 
       def check_arguments
-        begin
-          board
-        rescue ActiveRecord::RecordNotFound
-          return 'Board not found' if @board.blank?
+        unless board && Ability.allowed?(current_user, :read_epic_board, board)
+          return 'Board not found'
         end
 
         begin

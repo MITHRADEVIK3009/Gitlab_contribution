@@ -10,117 +10,221 @@ module EE
     extend ::Gitlab::Utils::Override
 
     prepended do
-      include IgnorableColumns
-
-      ignore_columns %i[elasticsearch_shards elasticsearch_replicas], remove_with: '14.1', remove_after: '2021-06-22'
-      ignore_column :seat_link_enabled, remove_with: '14.2', remove_after: '2021-07-22'
-      ignore_column :cloud_license_enabled, remove_with: '14.3', remove_after: '2021-08-22'
-
       EMAIL_ADDITIONAL_TEXT_CHARACTER_LIMIT = 10_000
       DEFAULT_NUMBER_OF_DAYS_BEFORE_REMOVAL = 7
       MASK_PASSWORD = '*****'
+      ELASTIC_REQUEST_TIMEOUT = 30
 
       belongs_to :file_template_project, class_name: "Project"
 
+      jsonb_accessor :clickhouse,
+        use_clickhouse_for_analytics: [:boolean, { default: false }]
+
+      jsonb_accessor :zoekt_settings,
+        zoekt_auto_delete_lost_nodes: [:boolean, { default: true }],
+        zoekt_indexing_enabled: [:boolean, { default: false }],
+        zoekt_indexing_paused: [:boolean, { default: false }],
+        zoekt_search_enabled: [:boolean, { default: false }],
+        zoekt_auto_index_root_namespace: [:boolean, { default: false }],
+        zoekt_cpu_to_tasks_ratio: [:float, { default: 1.0 }]
+
+      jsonb_accessor :code_creation, disabled_direct_code_suggestions: [:boolean, { default: false }]
+
+      jsonb_accessor :duo_workflow, duo_workflow_oauth_application_id: [:integer]
+
+      validates :duo_workflow, json_schema: { filename: "application_setting_duo_workflow" }
+
+      validates :clickhouse, json_schema: { filename: "application_setting_clickhouse" }
+
+      jsonb_accessor :cluster_agents,
+        receptive_cluster_agents_enabled: [:boolean, { default: false }]
+
+      validates :cluster_agents, json_schema: { filename: 'application_setting_cluster_agents' }
+
       validates :shared_runners_minutes,
-                numericality: { greater_than_or_equal_to: 0 }
+        numericality: { greater_than_or_equal_to: 0 }
 
       validates :mirror_max_delay,
-                presence: true,
-                numericality: { allow_nil: true, only_integer: true, greater_than: :mirror_max_delay_in_minutes }
-
-      validates :mirror_max_capacity,
-                presence: true,
-                numericality: { allow_nil: true, only_integer: true, greater_than: 0 }
-
-      validates :mirror_capacity_threshold,
-                presence: true,
-                numericality: { allow_nil: true, only_integer: true, greater_than: 0 }
+        numericality: { only_integer: true, greater_than: :mirror_max_delay_in_minutes }
 
       validate :mirror_capacity_threshold_less_than
 
-      validates :repository_size_limit,
-                presence: true,
-                numericality: { only_integer: true, greater_than_or_equal_to: 0 }
-
       validates :deletion_adjourned_period,
-                presence: true,
-                numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: 90 }
+        presence: true,
+        numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: 90 }
 
-      validates :elasticsearch_max_bulk_size_mb,
-                presence: true,
-                numericality: { only_integer: true, greater_than: 0 }
+      validates :mirror_capacity_threshold,
+        :mirror_max_capacity,
+        :elasticsearch_indexed_file_size_limit_kb,
+        :elasticsearch_max_bulk_concurrency,
+        :elasticsearch_max_bulk_size_mb,
+        :search_max_docs_denominator,
+        :search_min_docs_before_rollover,
+        :search_max_shard_size_gb,
+        numericality: { only_integer: true, greater_than: 0 }
 
-      validates :elasticsearch_max_bulk_concurrency,
-                presence: true,
-                numericality: { only_integer: true, greater_than: 0 }
+      validates :elasticsearch_max_code_indexing_concurrency,
+        :elasticsearch_retry_on_failure,
+        presence: true,
+        numericality: { only_integer: true, greater_than_or_equal_to: 0 }
+
+      validates :namespace_storage_forks_cost_factor,
+        presence: true,
+        numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: 1 }
 
       validates :elasticsearch_url,
-                presence: { message: "can't be blank when indexing is enabled" },
-                if: ->(setting) { setting.elasticsearch_indexing? }
+        presence: { message: "can't be blank when indexing is enabled" },
+        if: ->(setting) { setting.elasticsearch_indexing? }
 
       validates :elasticsearch_username, length: { maximum: 255 }
       validates :elasticsearch_password, length: { maximum: 255 }
 
-      validates :secret_detection_revocation_token_types_url,
-                presence: { message: "can't be blank when secret detection token revocation is enabled" },
-                if: ->(setting) { setting.secret_detection_token_revocation_enabled? }
-
-      validates :secret_detection_token_revocation_url,
-                presence: { message: "can't be blank when secret detection token revocation is enabled" },
-                if: ->(setting) { setting.secret_detection_token_revocation_enabled? }
-
-      validates :secret_detection_token_revocation_token,
-                presence: { message: "can't be blank when secret detection token revocation is enabled" },
-                if: ->(setting) { setting.secret_detection_token_revocation_enabled? }
-
       validate :check_elasticsearch_url_scheme, if: :elasticsearch_url_changed?
 
       validates :elasticsearch_aws_region,
-                presence: { message: "can't be blank when using aws hosted elasticsearch" },
-                if: ->(setting) { setting.elasticsearch_indexing? && setting.elasticsearch_aws? }
+        presence: { message: "can't be blank when using aws hosted elasticsearch" },
+        if: ->(setting) { setting.elasticsearch_aws? && setting.elasticsearch_indexing? }
 
-      validates :elasticsearch_indexed_file_size_limit_kb,
-                presence: true,
-                numericality: { only_integer: true, greater_than: 0 }
-
-      validates :elasticsearch_indexed_field_length_limit,
-                presence: true,
-                numericality: { only_integer: true, greater_than_or_equal_to: 0 }
-
-      validates :elasticsearch_client_request_timeout,
-                presence: true,
-                numericality: { only_integer: true, greater_than_or_equal_to: 0 }
+      validates :elasticsearch_worker_number_of_shards,
+        presence: true,
+        numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: Elastic::ProcessBookkeepingService::SHARDS_MAX }
 
       validates :email_additional_text,
-                allow_blank: true,
-                length: { maximum: EMAIL_ADDITIONAL_TEXT_CHARACTER_LIMIT }
+        allow_blank: true,
+        length: { maximum: EMAIL_ADDITIONAL_TEXT_CHARACTER_LIMIT }
 
-      validates :geo_node_allowed_ips, length: { maximum: 255 }, presence: true
+      attribute :future_subscriptions, ::Gitlab::Database::Type::IndifferentJsonb.new
+      validates :future_subscriptions, json_schema: { filename: 'future_subscriptions' }
 
       validates :required_instance_ci_template, presence: true, allow_nil: true
 
+      validates :geo_node_allowed_ips, length: { maximum: 255 }, presence: true
       validate :check_geo_node_allowed_ips
 
+      validates :globally_allowed_ips, length: { maximum: 255 }, allow_blank: true
+      validate :check_globally_allowed_ips
+
       validates :max_personal_access_token_lifetime,
-                allow_blank: true,
-                numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: 365 }
+        :max_ssh_key_lifetime,
+        allow_blank: true,
+        numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: :max_auth_lifetime }
 
       validates :new_user_signups_cap,
-                allow_blank: true,
-                numericality: { only_integer: true, greater_than: 0 }
-      validates :new_user_signups_cap,
-                allow_blank: true,
-                numericality: {
-                  only_integer: true,
-                  greater_than: 0,
-                  less_than_or_equal_to: proc { License.current&.restricted_user_count }
-                },
-                if: proc { License.current&.restricted_user_count? }
+        allow_blank: true,
+        numericality: { only_integer: true, greater_than: 0 }
 
       validates :git_two_factor_session_expiry,
-                presence: true,
-                numericality: { only_integer: true, greater_than_or_equal_to: 1, less_than_or_equal_to: 10080 }
+        presence: true,
+        numericality: { only_integer: true, greater_than_or_equal_to: 1, less_than_or_equal_to: 10080 }
+
+      validates :max_number_of_repository_downloads,
+        numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: 10_000 }
+
+      validates :max_number_of_repository_downloads_within_time_period,
+        numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: 10.days.to_i }
+
+      validates :git_rate_limit_users_allowlist,
+        length: { maximum: 100, message: ->(object, data) { _("exceeds maximum length (100 usernames)") } },
+        allow_nil: false,
+        user_existence: true,
+        if: :git_rate_limit_users_allowlist_changed?
+
+      validates :git_rate_limit_users_alertlist,
+        length: { maximum: 100, message: ->(object, data) { _("exceeds maximum length (100 user ids)") } },
+        allow_nil: false,
+        user_id_existence: true,
+        if: :git_rate_limit_users_alertlist_changed?
+
+      validates :dashboard_limit,
+        :repository_size_limit,
+        :elasticsearch_indexed_field_length_limit,
+        :elasticsearch_client_request_timeout,
+        numericality: { only_integer: true, greater_than_or_equal_to: 0 }
+
+      validates :dashboard_limit_enabled, inclusion: { in: [true, false], message: 'must be a boolean value' }
+
+      validates :cube_api_base_url,
+        length: { maximum: 512 },
+        addressable_url: ::ApplicationSetting::ADDRESSABLE_URL_VALIDATION_OPTIONS.merge({ allow_localhost: true }),
+        presence: true,
+        if: :product_analytics_enabled
+
+      validates :product_analytics_enabled,
+        presence: true,
+        allow_blank: true
+
+      validates :cube_api_key,
+        length: { maximum: 255 },
+        presence: true,
+        if: :product_analytics_enabled
+
+      validates :product_analytics_configurator_connection_string,
+        length: { maximum: 512 },
+        addressable_url: ::ApplicationSetting::ADDRESSABLE_URL_VALIDATION_OPTIONS.merge({ allow_localhost: true }),
+        presence: true,
+        if: ->(setting) { setting.product_analytics_enabled }
+
+      validates :security_policy_global_group_approvers_enabled,
+        inclusion: { in: [true, false], message: 'must be a boolean value' }
+
+      validates :security_approval_policies_limit,
+        numericality: {
+          only_integer: true,
+          greater_than_or_equal_to: 5,
+          less_than_or_equal_to: ::Security::ScanResultPolicy::POLICIES_LIMIT
+        }
+
+      validates :security_policies, json_schema: { filename: "application_setting_security_policies" }
+
+      jsonb_accessor :security_policies, scan_execution_policies_action_limit: [:integer, { default: 10 }]
+
+      validates :product_analytics_data_collector_host,
+        length: { maximum: 255 },
+        addressable_url: ::ApplicationSetting::ADDRESSABLE_URL_VALIDATION_OPTIONS.merge({ allow_localhost: true }),
+        presence: true,
+        if: :product_analytics_enabled
+
+      validates :package_metadata_purl_types, inclusion: { in: ::Enums::Sbom.purl_types.values }
+
+      validates :allow_account_deletion,
+        inclusion: { in: [true, false], message: N_('must be a boolean value') }
+
+      validates :delete_unconfirmed_users,
+        inclusion: { in: [true, false], message: N_('must be a boolean value') },
+        unless: :email_confirmation_setting_off?
+
+      validates :delete_unconfirmed_users,
+        inclusion: { in: [false], message: N_('must be false when email confirmation setting is off') },
+        if: :email_confirmation_setting_off?
+
+      validates :unconfirmed_users_delete_after_days,
+        numericality: { only_integer: true, greater_than: 0 },
+        unless: :email_confirmation_setting_soft?
+
+      validates :unconfirmed_users_delete_after_days,
+        numericality: { only_integer: true, greater_than: proc { Devise.allow_unconfirmed_access_for.in_days.to_i } },
+        if: :email_confirmation_setting_soft?
+
+      validates :pre_receive_secret_detection_enabled,
+        inclusion: { in: [true, false], message: N_('must be a boolean value') },
+        if: :gitlab_dedicated_instance
+
+      validates :instance_level_ai_beta_features_enabled,
+        allow_nil: false,
+        inclusion: { in: [true, false], message: N_('must be a boolean value') }
+
+      validates :zoekt_settings, json_schema: { filename: 'application_setting_zoekt_settings' }
+      validates :zoekt_cpu_to_tasks_ratio, numericality: { greater_than: 0.0 }
+
+      validates :security_policy_scheduled_scans_max_concurrency,
+        presence: true,
+        numericality: { only_integer: true, greater_than_or_equal_to: 0 }
+
+      validates :code_creation, json_schema: { filename: 'application_setting_code_creation' }
+
+      validates :observability_backend_ssl_verification_enabled,
+        allow_nil: false,
+        inclusion: { in: [true, false], message: N_('must be a boolean value') }
 
       after_commit :update_personal_access_tokens_lifetime, if: :saved_change_to_max_personal_access_token_lifetime?
       after_commit :resume_elasticsearch_indexing
@@ -135,14 +239,18 @@ module EE
           allow_group_owners_to_manage_ldap: true,
           automatic_purchased_storage_allocation: false,
           custom_project_templates_group_id: nil,
+          dashboard_limit_enabled: false,
+          dashboard_limit: 0,
           default_project_deletion_protection: false,
           deletion_adjourned_period: DEFAULT_NUMBER_OF_DAYS_BEFORE_REMOVAL,
+          disable_personal_access_tokens: false,
           elasticsearch_aws_region: ENV['ELASTIC_REGION'] || 'us-east-1',
           elasticsearch_aws: false,
           elasticsearch_indexed_field_length_limit: 0,
           elasticsearch_indexed_file_size_limit_kb: 1024, # 1 MiB (units in KiB)
           elasticsearch_max_bulk_concurrency: 10,
           elasticsearch_max_bulk_size_bytes: 10.megabytes,
+          elasticsearch_max_code_indexing_concurrency: 30,
           elasticsearch_url: ENV['ELASTIC_URL'] || 'http://localhost:9200',
           elasticsearch_username: nil,
           elasticsearch_password: nil,
@@ -153,26 +261,53 @@ module EE
           elasticsearch_analyzers_kuromoji_search: false,
           email_additional_text: nil,
           enforce_namespace_storage_limit: false,
-          enforce_pat_expiration: true,
+          future_subscriptions: [],
           geo_node_allowed_ips: '0.0.0.0/0, ::/0',
           git_two_factor_session_expiry: 15,
+          globally_allowed_ips: '',
+          license_usage_data_exported: false,
           lock_memberships_to_ldap: false,
+          lock_memberships_to_saml: false,
           maintenance_mode: false,
           max_personal_access_token_lifetime: nil,
+          max_ssh_key_lifetime: nil,
           mirror_capacity_threshold: Settings.gitlab['mirror_capacity_threshold'],
           mirror_max_capacity: Settings.gitlab['mirror_max_capacity'],
           mirror_max_delay: Settings.gitlab['mirror_max_delay'],
-          pseudonymizer_enabled: false,
           repository_size_limit: 0,
           secret_detection_token_revocation_enabled: false,
           secret_detection_token_revocation_url: nil,
           secret_detection_token_revocation_token: nil,
           secret_detection_revocation_token_types_url: nil,
-          slack_app_enabled: false,
-          slack_app_id: nil,
-          slack_app_secret: nil,
-          slack_app_verification_token: nil
+          security_policy_scheduled_scans_max_concurrency: 10000,
+          max_number_of_repository_downloads: 0,
+          max_number_of_repository_downloads_within_time_period: 0,
+          git_rate_limit_users_allowlist: [],
+          git_rate_limit_users_alertlist: [],
+          auto_ban_user_on_excessive_projects_download: false,
+          product_analytics_enabled: false,
+          product_analytics_data_collector_host: nil,
+          product_analytics_configurator_connection_string: nil,
+          cube_api_base_url: nil,
+          cube_api_key: nil
         )
+      end
+
+      override :non_production_defaults
+      def non_production_defaults
+        super.merge(
+          search_max_shard_size_gb: 1,
+          search_max_docs_denominator: 100,
+          search_min_docs_before_rollover: 50
+        )
+      end
+    end
+
+    def max_auth_lifetime
+      if ::Feature.enabled?(:buffered_token_expiration_limit) # rubocop:disable Gitlab/FeatureFlagWithoutActor -- Group setting but checked at user
+        400
+      else
+        365
       end
     end
 
@@ -206,7 +341,7 @@ module EE
       return true unless elasticsearch_limit_indexing?
 
       ::Gitlab::Elastic::ElasticsearchEnabledCache.fetch(:namespace, namespace.id) do
-        elasticsearch_limited_namespaces.exists?(namespace.id)
+        ElasticsearchIndexedNamespace.where(namespace_id: namespace.traversal_ids).exists?
       end
     end
 
@@ -219,13 +354,17 @@ module EE
       ::Gitlab::Elastic::ElasticsearchEnabledCache.delete_record(:project, project_id)
     end
 
+    def invalidate_elasticsearch_indexes_cache_for_namespace!(namespace_id)
+      ::Gitlab::Elastic::ElasticsearchEnabledCache.delete_record(:namespace, namespace_id)
+    end
+
     def elasticsearch_limited_projects(ignore_namespaces = false)
       return ::Project.where(id: ElasticsearchIndexedProject.select(:project_id)) if ignore_namespaces
 
       union = ::Gitlab::SQL::Union.new([
-                                         ::Project.where(namespace_id: elasticsearch_limited_namespaces.select(:id)),
+        ::Project.where(namespace_id: elasticsearch_limited_namespaces.select(:id)),
                                          ::Project.where(id: ElasticsearchIndexedProject.select(:project_id))
-                                       ]).to_sql
+      ]).to_sql
 
       ::Project.from("(#{union}) projects")
     end
@@ -235,25 +374,17 @@ module EE
 
       return namespaces if ignore_descendants
 
-      ::Gitlab::ObjectHierarchy.new(namespaces).base_and_descendants
-    end
-
-    def pseudonymizer_available?
-      License.feature_available?(:pseudonymizer)
-    end
-
-    def pseudonymizer_enabled?
-      pseudonymizer_available? && super
+      namespaces.self_and_descendants
     end
 
     def should_check_namespace_plan?
-      check_namespace_plan? && (Rails.env.test? || ::Gitlab.dev_env_org_or_com?)
+      check_namespace_plan? && (Rails.env.test? || ::Gitlab.org_or_com?)
     end
 
     def elasticsearch_indexing
       return false unless elasticsearch_indexing_column_exists?
 
-      License.feature_available?(:elastic_search) && super
+      super && License.feature_available?(:elastic_search) # rubocop:disable Gitlab/LicenseAvailableUsage -- Does not have cyclical dependency
     end
     alias_method :elasticsearch_indexing?, :elasticsearch_indexing
 
@@ -267,7 +398,7 @@ module EE
     def elasticsearch_search
       return false unless elasticsearch_search_column_exists?
 
-      License.feature_available?(:elastic_search) && super
+      super && License.feature_available?(:elastic_search) # rubocop:disable Gitlab/LicenseAvailableUsage -- Does not have cyclical dependency
     end
     alias_method :elasticsearch_search?, :elasticsearch_search
 
@@ -285,16 +416,18 @@ module EE
       when Array
         scope.any? { |project| elasticsearch_indexes_project?(project) }
       else
-        ::Feature.enabled?(:advanced_global_search_for_limited_indexing)
+        ::Feature.enabled?(:advanced_global_search_for_limited_indexing, type: :ops)
       end
     end
 
     def elasticsearch_url
-      read_attribute(:elasticsearch_url).split(',').map(&:strip)
+      read_attribute(:elasticsearch_url).split(',').map do |s|
+        URI.parse(s.strip)
+      end
     end
 
     def elasticsearch_url=(values)
-      cleaned = values.split(',').map {|url| url.strip.gsub(%r{/*\z}, '') }
+      cleaned = values.split(',').map { |url| url.strip.gsub(%r{/*\z}, '') }
 
       write_attribute(:elasticsearch_url, cleaned.join(','))
     end
@@ -305,35 +438,31 @@ module EE
       super
     end
 
+    def elasticsearch_aws_secret_access_key=(value)
+      return if value == MASK_PASSWORD
+
+      super
+    end
+
     def elasticsearch_url_with_credentials
-      return elasticsearch_url if elasticsearch_username.blank?
-
-      elasticsearch_url.map do |url|
-        uri = URI.parse(url)
-
-        uri.user = elasticsearch_username
-        uri.password = elasticsearch_password.presence || ''
-        uri.to_s
+      elasticsearch_url.map do |uri|
+        ::Gitlab::Elastic::Helper.connection_settings(uri: uri, user: elasticsearch_username, password: elasticsearch_password)
       end
     end
 
     def elasticsearch_config
+      client_request_timeout = Rails.env.test? ? ELASTIC_REQUEST_TIMEOUT : elasticsearch_client_request_timeout
+
       {
-        url:                    elasticsearch_url_with_credentials,
-        aws:                    elasticsearch_aws,
-        aws_access_key:         elasticsearch_aws_access_key,
-        aws_secret_access_key:  elasticsearch_aws_secret_access_key,
-        aws_region:             elasticsearch_aws_region,
-        max_bulk_size_bytes:    elasticsearch_max_bulk_size_mb.megabytes,
-        max_bulk_concurrency:   elasticsearch_max_bulk_concurrency,
-        client_request_timeout: (elasticsearch_client_request_timeout if elasticsearch_client_request_timeout > 0)
+        url: elasticsearch_url_with_credentials,
+        aws: elasticsearch_aws,
+        aws_access_key: elasticsearch_aws_access_key,
+        aws_secret_access_key: elasticsearch_aws_secret_access_key,
+        aws_region: elasticsearch_aws_region,
+        max_bulk_size_bytes: elasticsearch_max_bulk_size_mb.megabytes,
+        max_bulk_concurrency: elasticsearch_max_bulk_concurrency,
+        client_request_timeout: (client_request_timeout if client_request_timeout > 0)
       }.compact
-    end
-
-    def email_additional_text
-      return false unless email_additional_text_column_exists?
-
-      License.feature_available?(:email_additional_text) && super
     end
 
     def email_additional_text_character_limit
@@ -341,11 +470,11 @@ module EE
     end
 
     def custom_project_templates_enabled?
-      License.feature_available?(:custom_project_templates)
+      License.feature_available?(:custom_project_templates) # rubocop:disable Gitlab/LicenseAvailableUsage -- Does not have cyclical dependency
     end
 
     def custom_project_templates_group_id
-      custom_project_templates_enabled? && super
+      super if super.present? && custom_project_templates_enabled?
     end
 
     def available_custom_project_templates(subgroup_id = nil)
@@ -364,7 +493,13 @@ module EE
     end
 
     def max_personal_access_token_lifetime_from_now
-      max_personal_access_token_lifetime&.days&.from_now
+      return unless max_personal_access_token_lifetime
+
+      Date.current + max_personal_access_token_lifetime
+    end
+
+    def max_ssh_key_lifetime_from_now
+      max_ssh_key_lifetime&.days&.from_now
     end
 
     def compliance_frameworks=(values)
@@ -373,19 +508,62 @@ module EE
       write_attribute(:compliance_frameworks, cleaned)
     end
 
-    def should_apply_user_signup_cap?
-      ::Gitlab::CurrentSettings.new_user_signups_cap.present?
+    override :personal_access_tokens_disabled?
+    def personal_access_tokens_disabled?
+      ::Gitlab::CurrentSettings.disable_personal_access_tokens &&
+        License.feature_available?(:disable_personal_access_tokens) # rubocop:disable Gitlab/LicenseAvailableUsage -- Does not have cyclical dependency as it's not used in Registration features
+    end
+
+    def disable_feed_token
+      personal_access_tokens_disabled? || read_attribute(:disable_feed_token)
+    end
+    alias_method :disable_feed_token?, :disable_feed_token
+
+    def git_rate_limit_users_alertlist
+      (self[:git_rate_limit_users_alertlist].presence || ::User.admins.active.pluck_primary_key).sort
+    end
+
+    def package_metadata_purl_types_names
+      ::Enums::Sbom.purl_types_numerical.values_at(*package_metadata_purl_types)
+    end
+
+    def unique_project_download_limit_enabled?
+      return true if max_number_of_repository_downloads.nonzero? && max_number_of_repository_downloads_within_time_period.nonzero?
+
+      false
+    end
+
+    def duo_availability
+      if duo_features_enabled && !lock_duo_features_enabled
+        :default_on
+      elsif !duo_features_enabled && !lock_duo_features_enabled
+        :default_off
+      else
+        :never_on
+      end
+    end
+
+    def duo_availability=(value)
+      if value == "default_on"
+        self.duo_features_enabled = true
+        self.lock_duo_features_enabled = false
+      elsif value == "default_off"
+        self.duo_features_enabled = false
+        self.lock_duo_features_enabled = false
+      else
+        self.duo_features_enabled = false
+        self.lock_duo_features_enabled = true
+        self.instance_level_ai_beta_features_enabled = false
+      end
     end
 
     private
 
     def elasticsearch_limited_project_exists?(project)
-      indexed_namespaces = ::Gitlab::ObjectHierarchy
-        .new(::Namespace.where(id: project.namespace_id))
-        .base_and_ancestors
-        .joins(:elasticsearch_indexed_namespace)
+      project_namespaces = ::Namespace.where(id: project.namespace_id)
+      self_and_ancestors_namespaces = project_namespaces.self_and_ancestors.joins(:elasticsearch_indexed_namespace)
 
-      indexed_namespaces = ::Project.where('EXISTS (?)', indexed_namespaces)
+      indexed_namespaces = ::Project.where('EXISTS (?)', self_and_ancestors_namespaces)
       indexed_projects = ::Project.where('EXISTS (?)', ElasticsearchIndexedProject.where(project_id: project.id))
 
       ::Project
@@ -401,7 +579,7 @@ module EE
     end
 
     def update_personal_access_tokens_lifetime
-      return unless max_personal_access_token_lifetime.present? && License.feature_available?(:personal_access_token_expiration_policy)
+      return unless max_personal_access_token_lifetime.present? && License.feature_available?(:personal_access_token_expiration_policy) # rubocop:disable Gitlab/LicenseAvailableUsage -- Does not have cyclical dependency as it's not used for Registration features
 
       ::PersonalAccessTokens::Instance::UpdateLifetimeService.new.execute
     end
@@ -419,19 +597,15 @@ module EE
     end
 
     def elasticsearch_indexing_column_exists?
-      ::Gitlab::Database.cached_column_exists?(:application_settings, :elasticsearch_indexing)
+      self.class.database.cached_column_exists?(:elasticsearch_indexing)
     end
 
     def elasticsearch_pause_indexing_column_exists?
-      ::Gitlab::Database.cached_column_exists?(:application_settings, :elasticsearch_pause_indexing)
+      self.class.database.cached_column_exists?(:elasticsearch_pause_indexing)
     end
 
     def elasticsearch_search_column_exists?
-      ::Gitlab::Database.cached_column_exists?(:application_settings, :elasticsearch_search)
-    end
-
-    def email_additional_text_column_exists?
-      ::Gitlab::Database.cached_column_exists?(:application_settings, :email_additional_text)
+      self.class.database.cached_column_exists?(:elasticsearch_search)
     end
 
     def check_geo_node_allowed_ips
@@ -440,16 +614,23 @@ module EE
       errors.add(:geo_node_allowed_ips, e.message)
     end
 
+    def check_globally_allowed_ips
+      ::Gitlab::CIDR.new(globally_allowed_ips)
+    rescue ::Gitlab::CIDR::ValidationError => e
+      errors.add(:globally_allowed_ips, e.message)
+    end
+
     def check_elasticsearch_url_scheme
       # ElasticSearch only exposes a RESTful API, hence we need
       # to use the HTTP protocol on all URLs.
       elasticsearch_url.each do |str|
-        ::Gitlab::UrlBlocker.validate!(str,
-                                       schemes: %w[http https],
-                                       allow_localhost: true,
-                                       dns_rebind_protection: false)
+        ::Gitlab::HTTP_V2::UrlBlocker.validate!(str,
+          schemes: %w[http https],
+          allow_localhost: true,
+          dns_rebind_protection: false,
+          deny_all_requests_except_allowed: deny_all_requests_except_allowed?)
       end
-    rescue ::Gitlab::UrlBlocker::BlockedUrlError
+    rescue ::Gitlab::HTTP_V2::UrlBlocker::BlockedUrlError
       errors.add(:elasticsearch_url, "only supports valid HTTP(S) URLs.")
     end
   end

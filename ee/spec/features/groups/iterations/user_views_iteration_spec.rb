@@ -2,17 +2,20 @@
 
 require 'spec_helper'
 
-RSpec.describe 'User views iteration' do
-  let_it_be(:now) { Time.now }
+RSpec.describe 'User views iteration', :js, feature_category: :team_planning do
+  include Features::IterationHelpers
+
+  let_it_be(:now) { Time.zone.now }
   let_it_be(:group) { create(:group) }
   let_it_be(:sub_group) { create(:group, :private, parent: group) }
   let_it_be(:project) { create(:project, group: group) }
   let_it_be(:sub_project) { create(:project, group: sub_group) }
   let_it_be(:user) { create(:group_member, :maintainer, user: create(:user), group: group).user }
   let_it_be(:guest_user) { create(:group_member, :guest, user: create(:user), group: group).user }
-  let_it_be(:iteration) { create(:iteration, :skip_future_date_validation, iid: 1, id: 2, group: group, title: 'Correct Iteration', description: 'iteration description', start_date: now - 1.day, due_date: now) }
-  let_it_be(:other_iteration) { create(:iteration, :skip_future_date_validation, iid: 2, id: 1, group: group, title: 'Wrong Iteration', start_date: now - 4.days, due_date: now - 3.days) }
-  let_it_be(:sub_group_iteration) { create(:iteration, id: 3, group: sub_group) }
+  let_it_be(:manual_cadence) { build(:iterations_cadence, group: group, automatic: false).tap { |cadence| cadence.save!(validate: false) } }
+  let_it_be(:other_iteration) { create(:iteration, :with_due_date, iterations_cadence: manual_cadence, title: 'Wrong Iteration', start_date: 1.week.ago) }
+  let_it_be(:iteration) { create(:iteration, :with_due_date, iterations_cadence: manual_cadence, title: 'Correct Iteration', description: 'iteration description', start_date: Date.today) }
+  let_it_be(:sub_group_iteration) { create(:iteration, iterations_cadence: create(:iterations_cadence, group: sub_group)) }
   let_it_be(:label1) { create(:label, project: project) }
   let_it_be(:issue) { create(:issue, project: project, iteration: iteration, labels: [label1]) }
   let_it_be(:assigned_issue) { create(:issue, project: project, iteration: iteration, assignees: [user], labels: [label1]) }
@@ -26,30 +29,23 @@ RSpec.describe 'User views iteration' do
     end
 
     shared_examples 'shows iteration info' do
-      before do
-        sign_in(current_user)
-
-        visit group_iteration_path(iteration.group, iteration.id)
-      end
-
       it 'shows iteration info' do
         aggregate_failures 'expect Iterations highlighted on left sidebar' do
-          page.within '.sidebar-top-level-items' do
-            expect(page).to have_css('li.active > a', text: 'Iterations')
+          within_testid('super-sidebar') do
+            expect(page).to have_selector('a[aria-current="page"]', text: 'Iterations')
           end
         end
 
         aggregate_failures 'expect title, description, and dates' do
           expect(page).to have_content(iteration.title)
           expect(page).to have_content(iteration.description)
-          expect(page).to have_content(iteration.start_date.strftime('%b %-d, %Y'))
-          expect(page).to have_content(iteration.due_date.strftime('%b %-d, %Y'))
+          expect(page).to have_content(iteration_period_display(iteration))
         end
 
         aggregate_failures 'expect summary information' do
-          expect(page).to have_content("Completed")
-          expect(page).to have_content("Incomplete")
-          expect(page).to have_content("Unstarted")
+          expect(page).to have_content("Completed 25%")
+          expect(page).to have_content("Incomplete 25%")
+          expect(page).to have_content("Unstarted 50%")
         end
 
         aggregate_failures 'expect burnup and burndown charts' do
@@ -74,16 +70,66 @@ RSpec.describe 'User views iteration' do
     end
 
     context 'when user has edit permissions' do
-      it_behaves_like 'shows iteration info' do
-        let(:current_user) { user }
-        let(:shows_actions) { true }
+      let(:current_user) { user }
+      let(:shows_actions) { true }
+
+      before do
+        sign_in(current_user)
+
+        visit_iteration(iteration)
+      end
+
+      it 'shows iteration cadence title in the breadcrumb' do
+        within_testid('breadcrumb-links') do
+          expect(page).to have_content(manual_cadence.title)
+        end
+      end
+
+      it_behaves_like 'shows iteration info'
+
+      context 'when iteration cadence is manually scheduled' do
+        it 'can delete iteration' do
+          click_button 'Actions'
+          click_button 'Delete'
+          page.within '.gl-modal' do
+            click_button 'Delete'
+          end
+
+          wait_for_requests
+
+          click_button manual_cadence.title
+
+          expect(page).not_to have_content(iteration_period_display(iteration))
+        end
+      end
+
+      context 'when iteration cadence is automatically scheduled' do
+        let_it_be(:auto_cadence) { create(:iterations_cadence, group: group) }
+        let_it_be(:iteration) { create(:iteration, iterations_cadence: auto_cadence, description: 'iteration description', start_date: Date.today) }
+
+        it 'cannot delete iteration' do
+          click_button 'Actions'
+          expect(page).not_to have_button('Delete')
+        end
       end
     end
 
     context 'when user does not have edit permissions' do
-      it_behaves_like 'shows iteration info' do
-        let(:current_user) { guest_user }
-        let(:shows_actions) { false }
+      let(:current_user) { guest_user }
+      let(:shows_actions) { false }
+
+      before do
+        sign_in(current_user)
+
+        visit_iteration(iteration)
+      end
+
+      it_behaves_like 'shows iteration info'
+
+      context 'when iteration cadence is manually scheduled' do
+        it 'cannot edit iteration' do
+          expect(page).not_to have_button('Actions')
+        end
       end
     end
 
@@ -91,8 +137,7 @@ RSpec.describe 'User views iteration' do
       before do
         sign_in(user)
 
-        visit group_iteration_path(iteration.group, iteration.id)
-        wait_for_requests
+        visit_iteration(iteration)
       end
 
       it_behaves_like 'iteration report group by label'
@@ -106,10 +151,17 @@ RSpec.describe 'User views iteration' do
     end
 
     it 'shows page not found' do
-      visit group_iteration_path(iteration.group, iteration.id)
+      visit_iteration(iteration)
 
       expect(page).to have_title('Not Found')
-      expect(page).to have_content('Page Not Found')
+      expect(page).to have_content('Page not found')
     end
+  end
+
+  def visit_iteration(iteration)
+    cadence = iteration.iterations_cadence
+    visit group_iteration_cadence_iteration_path(cadence.group, iteration_cadence_id: cadence.id, id: iteration.id)
+
+    wait_for_requests
   end
 end

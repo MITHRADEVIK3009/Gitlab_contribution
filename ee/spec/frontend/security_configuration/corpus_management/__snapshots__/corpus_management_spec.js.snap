@@ -5,22 +5,15 @@ exports[`EE - CorpusManagement corpus management when loaded renders the correct
   <h4
     class="gl-my-5"
   >
-    
-      Fuzz testing corpus management
-    
+    Fuzz testing corpus management
   </h4>
-   
-  <h5
-    class="gl-font-base gl-font-weight-100"
-  >
-    
-      Corpus are used in fuzz testing as mutation source to Improve future testing.
-      
+  <p>
+    Corpus files are used in coverage-guided fuzz testing as seed inputs to improve testing.
     <gl-link-stub
       href="/docs/corpus-management"
     >
       Learn More
     </gl-link-stub>
-  </h5>
+  </p>
 </header>
 `;

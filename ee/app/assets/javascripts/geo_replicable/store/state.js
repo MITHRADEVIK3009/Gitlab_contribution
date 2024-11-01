@@ -1,26 +1,30 @@
-import { FILTER_STATES, DEFAULT_PAGE_SIZE } from '../constants';
+import { parseBoolean } from '~/lib/utils/common_utils';
 
-const createState = ({ replicableType, graphqlFieldName }) => ({
+const createState = ({
   replicableType,
   graphqlFieldName,
-  useGraphQl: Boolean(graphqlFieldName),
+  graphqlMutationRegistryClass,
+  verificationEnabled,
+  geoCurrentSiteId,
+  geoTargetSiteId,
+}) => ({
+  replicableType,
+  graphqlFieldName,
+  graphqlMutationRegistryClass,
+  verificationEnabled: parseBoolean(verificationEnabled),
+  geoCurrentSiteId,
+  geoTargetSiteId,
   isLoading: false,
 
   replicableItems: [],
   paginationData: {
-    // GraphQL
     hasNextPage: false,
     hasPreviousPage: false,
     startCursor: '',
     endCursor: '',
-    // RESTful
-    total: 0,
-    perPage: DEFAULT_PAGE_SIZE,
-    page: 1,
   },
 
   searchFilter: '',
-  currentFilterIndex: 0,
-  filterOptions: Object.values(FILTER_STATES),
+  statusFilter: '',
 });
 export default createState;

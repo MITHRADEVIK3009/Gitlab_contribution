@@ -1,98 +1,226 @@
 <script>
-import { GlButton, GlModalDirective, GlSafeHtmlDirective as SafeHtml } from '@gitlab/ui';
+import { GlAlert, GlForm } from '@gitlab/ui';
+import axios from 'axios';
+// eslint-disable-next-line no-restricted-imports
 import { mapState, mapActions, mapGetters } from 'vuex';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
-import { integrationLevels } from '../constants';
-import eventHub from '../event_hub';
-
+import * as Sentry from '~/sentry/sentry_browser_wrapper';
+import { s__ } from '~/locale';
+import SafeHtml from '~/vue_shared/directives/safe_html';
+import {
+  I18N_FETCH_TEST_SETTINGS_DEFAULT_ERROR_MESSAGE,
+  I18N_DEFAULT_ERROR_MESSAGE,
+  I18N_SUCCESSFUL_CONNECTION_MESSAGE,
+  INTEGRATION_FORM_TYPE_GOOGLE_CLOUD_ARTIFACT_REGISTRY,
+  INTEGRATION_FORM_TYPE_GOOGLE_CLOUD_IAM,
+  INTEGRATION_FORM_TYPE_SLACK,
+} from '~/integrations/constants';
+import { refreshCurrentPage } from '~/lib/utils/url_utility';
+import csrf from '~/lib/utils/csrf';
+import { testIntegrationSettings } from '../api';
 import ActiveCheckbox from './active_checkbox.vue';
-import ConfirmationModal from './confirmation_modal.vue';
 import DynamicField from './dynamic_field.vue';
-import JiraIssuesFields from './jira_issues_fields.vue';
-import JiraTriggerFields from './jira_trigger_fields.vue';
 import OverrideDropdown from './override_dropdown.vue';
-import ResetConfirmationModal from './reset_confirmation_modal.vue';
 import TriggerFields from './trigger_fields.vue';
+import IntegrationFormSection from './integration_forms/section.vue';
+import IntegrationFormActions from './integration_form_actions.vue';
 
 export default {
   name: 'IntegrationForm',
   components: {
     OverrideDropdown,
     ActiveCheckbox,
-    JiraTriggerFields,
-    JiraIssuesFields,
     TriggerFields,
     DynamicField,
-    ConfirmationModal,
-    ResetConfirmationModal,
-    GlButton,
+    IntegrationFormActions,
+    IntegrationFormSection,
+    GlAlert,
+    GlForm,
   },
   directives: {
-    GlModal: GlModalDirective,
     SafeHtml,
   },
-  mixins: [glFeatureFlagsMixin()],
-  props: {
+  inject: {
     helpHtml: {
-      type: String,
-      required: false,
       default: '',
     },
   },
+  data() {
+    return {
+      integrationActive: false,
+      isValidated: false,
+      isSaving: false,
+      isTesting: false,
+      isResetting: false,
+    };
+  },
   computed: {
-    ...mapGetters(['currentKey', 'propsSource', 'isDisabled']),
-    ...mapState([
-      'defaultState',
-      'customState',
-      'override',
-      'isSaving',
-      'isTesting',
-      'isResetting',
-    ]),
+    ...mapGetters(['currentKey', 'propsSource']),
+    ...mapState(['defaultState', 'customState', 'override']),
     isEditable() {
       return this.propsSource.editable;
     },
-    isJira() {
-      return this.propsSource.type === 'jira';
+    hasSections() {
+      return this.customState.sections.length !== 0;
     },
-    isInstanceOrGroupLevel() {
+    fieldsWithoutSection() {
+      return this.hasSections
+        ? this.propsSource.fields.filter((field) => !field.section)
+        : this.propsSource.fields;
+    },
+    hasFieldsWithoutSection() {
+      return this.fieldsWithoutSection.length;
+    },
+    isSlackIntegration() {
+      return this.propsSource.type === INTEGRATION_FORM_TYPE_SLACK;
+    },
+    isGoogleArtifactManagementIntegration() {
+      return this.propsSource.type === INTEGRATION_FORM_TYPE_GOOGLE_CLOUD_ARTIFACT_REGISTRY;
+    },
+    isGoogleCloudIAMIntegration() {
+      return this.propsSource.type === INTEGRATION_FORM_TYPE_GOOGLE_CLOUD_IAM;
+    },
+    showHelpHtml() {
+      if (
+        this.isSlackIntegration ||
+        this.isGoogleArtifactManagementIntegration ||
+        this.isGoogleCloudIAMIntegration
+      ) {
+        return this.helpHtml;
+      }
+      return !this.hasSections && this.helpHtml;
+    },
+    shouldUpgradeSlack() {
       return (
-        this.customState.integrationLevel === integrationLevels.INSTANCE ||
-        this.customState.integrationLevel === integrationLevels.GROUP
+        this.isSlackIntegration &&
+        this.customState.shouldUpgradeSlack &&
+        (this.hasFieldsWithoutSection || this.hasSections)
       );
-    },
-    showReset() {
-      return this.isInstanceOrGroupLevel && this.propsSource.resetPath;
     },
   },
   methods: {
-    ...mapActions([
-      'setOverride',
-      'setIsSaving',
-      'setIsTesting',
-      'setIsResetting',
-      'fetchResetIntegration',
-    ]),
+    ...mapActions(['setOverride', 'requestJiraIssueTypes']),
+    form() {
+      return this.$refs.integrationForm.$el;
+    },
+    setIsValidated() {
+      this.isValidated = true;
+    },
     onSaveClick() {
-      this.setIsSaving(true);
-      eventHub.$emit('saveIntegration');
+      this.isSaving = true;
+      if (this.integrationActive && !this.form().checkValidity()) {
+        this.isSaving = false;
+        this.setIsValidated();
+        return;
+      }
+
+      this.form().submit();
     },
     onTestClick() {
-      this.setIsTesting(true);
-      eventHub.$emit('testIntegration');
+      if (!this.form().checkValidity()) {
+        this.setIsValidated();
+        return;
+      }
+
+      this.isTesting = true;
+
+      testIntegrationSettings(this.propsSource.testPath, this.getFormData())
+        .then(
+          ({
+            data: {
+              error,
+              message = I18N_FETCH_TEST_SETTINGS_DEFAULT_ERROR_MESSAGE,
+              service_response: serviceResponse,
+            },
+          }) => {
+            if (error) {
+              const errorMessage = serviceResponse ? [message, serviceResponse].join(' ') : message;
+              this.setIsValidated();
+              this.$toast.show(errorMessage);
+              return;
+            }
+
+            this.$toast.show(I18N_SUCCESSFUL_CONNECTION_MESSAGE);
+          },
+        )
+        .catch((error) => {
+          this.$toast.show(I18N_DEFAULT_ERROR_MESSAGE);
+          Sentry.captureException(error);
+        })
+        .finally(() => {
+          this.isTesting = false;
+        });
     },
     onResetClick() {
-      this.fetchResetIntegration();
+      this.isResetting = true;
+      return axios
+        .post(this.propsSource.resetPath)
+        .then(() => {
+          refreshCurrentPage();
+        })
+        .catch((error) => {
+          this.$toast.show(I18N_DEFAULT_ERROR_MESSAGE);
+          Sentry.captureException(error);
+        })
+        .finally(() => {
+          this.isResetting = false;
+        });
+    },
+    getFormData() {
+      return new FormData(this.form());
+    },
+    onToggleIntegrationState(integrationActive) {
+      this.integrationActive = integrationActive;
+    },
+    onRequestJiraIssueTypes() {
+      this.requestJiraIssueTypes(this.getFormData());
     },
   },
   helpHtmlConfig: {
     ADD_TAGS: ['use'], // to support icon SVGs
+    FORBID_ATTR: [], // This is trusted input so we can override the default config to allow data-* attributes
+  },
+  csrf,
+  slackUpgradeInfo: {
+    title: s__(
+      `SlackIntegration|Update to the latest version of GitLab for Slack to get notifications`,
+    ),
+    text: s__(
+      `SlackIntegration|Update to the latest version to receive notifications from GitLab.`,
+    ),
+    btnText: s__('SlackIntegration|Update to the latest version'),
   },
 };
 </script>
 
 <template>
-  <div class="gl-mb-3">
+  <gl-form
+    ref="integrationForm"
+    method="post"
+    class="gl-show-field-errors gl-mb-3 gl-mt-6"
+    data-testid="integration-settings-form"
+    :action="propsSource.formPath"
+    :novalidate="!integrationActive"
+  >
+    <input type="hidden" name="_method" value="put" />
+    <input type="hidden" name="authenticity_token" :value="$options.csrf.token" />
+    <input
+      type="hidden"
+      name="redirect_to"
+      :value="propsSource.redirectTo"
+      data-testid="redirect-to-field"
+    />
+
+    <div v-if="shouldUpgradeSlack" class="gl-mb-6">
+      <gl-alert
+        :dismissible="false"
+        :title="$options.slackUpgradeInfo.title"
+        :primary-button-link="customState.upgradeSlackUrl"
+        :primary-button-text="$options.slackUpgradeInfo.btnText"
+        class="gl-mb-5"
+        >{{ $options.slackUpgradeInfo.text }}</gl-alert
+      >
+    </div>
+
     <override-dropdown
       v-if="defaultState !== null"
       :inherit-from-id="defaultState.id"
@@ -101,91 +229,57 @@ export default {
       @change="setOverride"
     />
 
-    <div class="row">
-      <div class="col-lg-4"></div>
+    <!-- helpHtml is trusted input -->
+    <section v-if="showHelpHtml" class="gl-mb-6">
+      <!-- helpHtml is trusted input -->
+      <div v-safe-html:[$options.helpHtmlConfig]="helpHtml" data-testid="help-html"></div>
+    </section>
 
-      <div class="col-lg-8">
-        <!-- helpHtml is trusted input -->
-        <div v-if="helpHtml" v-safe-html:[$options.helpHtmlConfig]="helpHtml"></div>
+    <section v-if="!hasSections">
+      <active-checkbox
+        v-if="propsSource.manualActivation"
+        :key="`${currentKey}-active-checkbox`"
+        @toggle-integration-active="onToggleIntegrationState"
+      />
+      <trigger-fields
+        v-if="propsSource.triggerEvents.length"
+        :key="`${currentKey}-trigger-fields`"
+        :events="propsSource.triggerEvents"
+        :type="propsSource.type"
+      />
+    </section>
 
-        <active-checkbox v-if="propsSource.showActive" :key="`${currentKey}-active-checkbox`" />
-        <jira-trigger-fields
-          v-if="isJira"
-          :key="`${currentKey}-jira-trigger-fields`"
-          v-bind="propsSource.triggerFieldsProps"
-        />
-        <trigger-fields
-          v-else-if="propsSource.triggerEvents.length"
-          :key="`${currentKey}-trigger-fields`"
-          :events="propsSource.triggerEvents"
-          :type="propsSource.type"
-        />
-        <dynamic-field
-          v-for="field in propsSource.fields"
-          :key="`${currentKey}-${field.name}`"
-          v-bind="field"
-        />
-        <jira-issues-fields
-          v-if="isJira && !isInstanceOrGroupLevel"
-          :key="`${currentKey}-jira-issues-fields`"
-          v-bind="propsSource.jiraIssuesProps"
-        />
-        <div v-if="isEditable" class="footer-block row-content-block">
-          <template v-if="isInstanceOrGroupLevel">
-            <gl-button
-              v-gl-modal.confirmSaveIntegration
-              category="primary"
-              variant="confirm"
-              :loading="isSaving"
-              :disabled="isDisabled"
-              data-qa-selector="save_changes_button"
-            >
-              {{ __('Save changes') }}
-            </gl-button>
-            <confirmation-modal @submit="onSaveClick" />
-          </template>
-          <gl-button
-            v-else
-            category="primary"
-            variant="confirm"
-            type="submit"
-            :loading="isSaving"
-            :disabled="isDisabled"
-            data-qa-selector="save_changes_button"
-            @click.prevent="onSaveClick"
-          >
-            {{ __('Save changes') }}
-          </gl-button>
+    <template v-if="hasSections">
+      <integration-form-section
+        v-for="(section, index) in customState.sections"
+        :key="section.type"
+        :section="section"
+        :is-validated="isValidated"
+        :class="{ 'gl-border-b gl-mb-6 gl-pb-3': index !== customState.sections.length - 1 }"
+        @toggle-integration-active="onToggleIntegrationState"
+        @request-jira-issue-types="onRequestJiraIssueTypes"
+      />
+    </template>
 
-          <gl-button
-            v-if="propsSource.canTest"
-            category="secondary"
-            variant="confirm"
-            :loading="isTesting"
-            :disabled="isDisabled"
-            :href="propsSource.testPath"
-            @click.prevent="onTestClick"
-          >
-            {{ __('Test settings') }}
-          </gl-button>
+    <section v-if="hasFieldsWithoutSection">
+      <dynamic-field
+        v-for="field in fieldsWithoutSection"
+        :key="`${currentKey}-${field.name}`"
+        v-bind="field"
+        :is-validated="isValidated"
+        :data-testid="`${field.name}-div`"
+      />
+    </section>
 
-          <template v-if="showReset">
-            <gl-button
-              v-gl-modal.confirmResetIntegration
-              category="secondary"
-              variant="confirm"
-              :loading="isResetting"
-              :disabled="isDisabled"
-              data-testid="reset-button"
-            >
-              {{ __('Reset') }}
-            </gl-button>
-            <reset-confirmation-modal @reset="onResetClick" />
-          </template>
-
-          <gl-button :href="propsSource.cancelPath">{{ __('Cancel') }}</gl-button>
-        </div>
-      </div>
-    </div>
-  </div>
+    <integration-form-actions
+      v-if="isEditable"
+      :has-sections="hasSections"
+      :is-saving="isSaving"
+      :is-testing="isTesting"
+      :is-resetting="isResetting"
+      @save="onSaveClick"
+      @test="onTestClick"
+      @reset="onResetClick"
+    />
+  </gl-form>
 </template>

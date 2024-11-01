@@ -2,9 +2,13 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Import/Export - Group Import', :js do
+RSpec.describe 'Import/Export - Group Import', :with_current_organization, :js, feature_category: :importers do
   let_it_be(:user) { create(:user) }
   let_it_be(:import_path) { "#{Dir.tmpdir}/group_import_spec" }
+
+  before_all do
+    current_organization.users << user
+  end
 
   before do
     allow_next_instance_of(Gitlab::ImportExport) do |import_export|
@@ -30,7 +34,7 @@ RSpec.describe 'Import/Export - Group Import', :js do
         visit new_group_path
         click_link 'Import group'
 
-        fill_in :import_group_name, with: group_name
+        fill_in s_('Groups|Group name'), with: group_name
 
         expect(page).to have_content 'Import group from file'
         attach_file(file) do
@@ -41,10 +45,12 @@ RSpec.describe 'Import/Export - Group Import', :js do
 
         group = Group.find_by(name: group_name)
 
-        expect(group).not_to be_nil
-        expect(group.description).to eq 'A voluptate non sequi temporibus quam at.'
-        expect(group.path).to eq 'test-group-import'
-        expect(group.import_state.status).to eq GroupImportState.state_machine.states[:finished].value
+        aggregate_failures do
+          expect(group).not_to be_nil
+          expect(group.description).to eq 'A voluptate non sequi temporibus quam at.'
+          expect(group.path).to eq 'test-group-import'
+          expect(group.import_state.status).to eq GroupImportState.state_machine.states[:finished].value
+        end
       end
     end
 
@@ -53,9 +59,9 @@ RSpec.describe 'Import/Export - Group Import', :js do
         visit new_group_path
         click_link 'Import group'
 
-        fill_in :import_group_name, with: 'Test Group Import'
+        fill_in s_('Groups|Group name'), with: 'Test Group Import'
 
-        fill_in :import_group_path, with: 'custom-path'
+        fill_in s_('Groups|Group URL'), with: 'custom-path'
         attach_file(file) do
           find('.js-filepicker-button').click
         end
@@ -76,8 +82,10 @@ RSpec.describe 'Import/Export - Group Import', :js do
         visit new_group_path
         click_link 'Import group'
 
-        fill_in :import_group_path, with: 'test-group-import'
-        expect(page).to have_content "Group path is already taken. We've suggested one that is available."
+        fill_in s_('Groups|Group URL'), with: 'test-group-import'
+        expect(page).to have_content s_(
+          'Groups|Group path is unavailable. Path has been replaced with a suggested available path.'
+        )
       end
     end
   end
@@ -85,11 +93,11 @@ RSpec.describe 'Import/Export - Group Import', :js do
   context 'when the user uploads an invalid export file' do
     let(:file) { File.join(Rails.root, 'spec', %w[fixtures big-image.png]) }
 
-    it 'displays an error' do
+    it 'displays an error', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/343995' do
       visit new_group_path
       click_link 'Import group'
 
-      fill_in :import_group_name, with: 'Test Group Import'
+      fill_in s_('Groups|Group name'), with: 'Test Group Import'
       attach_file(file) do
         find('.js-filepicker-button').click
       end

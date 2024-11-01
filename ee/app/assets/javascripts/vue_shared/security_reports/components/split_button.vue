@@ -1,18 +1,30 @@
 <script>
-import { GlDropdown, GlDropdownItem } from '@gitlab/ui';
+import {
+  GlButtonGroup,
+  GlButton,
+  GlCollapsibleListbox,
+  GlBadge,
+  GlTooltipDirective as GlTooltip,
+} from '@gitlab/ui';
+import { __ } from '~/locale';
 import { visitUrl } from '~/lib/utils/url_utility';
 
 export default {
   components: {
-    GlDropdown,
-    GlDropdownItem,
+    GlButtonGroup,
+    GlButton,
+    GlCollapsibleListbox,
+    GlBadge,
+  },
+  directives: {
+    GlTooltip,
   },
   props: {
     buttons: {
       type: Array,
       required: true,
     },
-    disabled: {
+    loading: {
       type: Boolean,
       required: false,
       default: false,
@@ -20,16 +32,31 @@ export default {
   },
   data() {
     return {
-      selectedButton: {},
+      selectedButtonIndex: 0,
     };
   },
-  created() {
-    this.setButton(this.buttons[0]);
+  computed: {
+    selectedButton() {
+      return this.buttons[this.selectedButtonIndex];
+    },
+    items() {
+      return this.buttons.map((button, index) => ({ ...button, value: index }));
+    },
+    category() {
+      const { category } = this.selectedButton;
+
+      if (category) {
+        return category;
+      }
+
+      if (this.buttons.length > 1) {
+        return 'primary';
+      }
+
+      return 'secondary';
+    },
   },
   methods: {
-    setButton(button) {
-      this.selectedButton = button;
-    },
     handleClick() {
       if (this.selectedButton.href) {
         visitUrl(this.selectedButton.href, true);
@@ -38,29 +65,52 @@ export default {
       }
     },
   },
+  i18n: {
+    changeAction: __('Change action'),
+  },
 };
 </script>
 
 <template>
-  <gl-dropdown
-    v-if="selectedButton"
-    :disabled="disabled"
-    variant="success"
-    :text="selectedButton.name"
-    :href="selectedButton.href"
-    split
-    @click="handleClick"
-  >
-    <gl-dropdown-item
-      v-for="button in buttons"
-      :key="button.action"
-      :is-checked="selectedButton === button"
-      is-check-item
-      @click="setButton(button)"
+  <gl-button-group v-if="selectedButton">
+    <gl-button
+      :key="selectedButton.name"
+      v-gl-tooltip
+      :title="selectedButton.tooltip"
+      :aria-label="selectedButton.tooltip"
+      variant="confirm"
+      :category="category"
+      :href="selectedButton.href"
+      :icon="selectedButton.icon"
+      :loading="loading"
+      :data-testid="`${selectedButton.action}-button`"
+      @click="handleClick"
     >
-      <strong>{{ button.name }}</strong>
-      <br />
-      <span>{{ button.tagline }}</span>
-    </gl-dropdown-item>
-  </gl-dropdown>
+      {{ selectedButton.name }}
+      <gl-badge v-if="selectedButton.badge" class="gl-ml-1" variant="info">
+        {{ selectedButton.badge }}
+      </gl-badge>
+    </gl-button>
+    <gl-collapsible-listbox
+      v-if="buttons.length > 1"
+      v-model="selectedButtonIndex"
+      variant="confirm"
+      text-sr-only
+      :toggle-text="$options.i18n.changeAction"
+      :disabled="loading"
+      :items="items"
+    >
+      <template #list-item="{ item }">
+        <div :data-testid="`${item.action}-button`">
+          <strong>
+            {{ item.name }}
+          </strong>
+          <p class="gl-m-0">
+            {{ item.tagline }}
+            <gl-badge v-if="item.badge" variant="info">{{ item.badge }}</gl-badge>
+          </p>
+        </div>
+      </template>
+    </gl-collapsible-listbox>
+  </gl-button-group>
 </template>

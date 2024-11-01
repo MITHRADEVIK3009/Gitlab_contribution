@@ -6,15 +6,13 @@ module Analytics
       extend ::Gitlab::Utils::Override
       include ApplicationWorker
 
-      data_consistency :always
+      data_consistency :sticky
 
-      sidekiq_options retry: 3
       include CronjobQueue # rubocop:disable Scalability/CronWorkerContext
 
       DEFAULT_DELAY = 3.minutes.freeze
 
       feature_category :devops_reports
-      tags :exclude_from_kubernetes
       urgency :low
 
       idempotent!

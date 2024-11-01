@@ -62,19 +62,19 @@ export default {
 </script>
 
 <template>
-  <div :id="noteId" class="d-flex align-items-center">
-    <div class="circle-icon-container gl-flex-shrink-0 gl-align-self-start" :class="iconClass">
+  <div :id="noteId" class="gl-flex gl-items-center">
+    <div class="circle-icon-container gl-shrink-0 gl-self-start" :class="iconClass">
       <gl-icon :size="16" :name="iconName" />
     </div>
-    <div class="ml-3 flex-grow-1" data-qa-selector="event_item_content">
+    <div class="gl-ml-5 gl-grow" data-testid="event-item-content">
       <note-header
         :note-id="id"
         :author="author"
         :created-at="createdAt"
         :show-spinner="false"
-        class="pb-0"
+        class="gl-pb-0 gl-pl-0"
       >
-        <slot name="header-message">&middot;</slot>
+        <slot name="header-message"><template v-if="createdAt">&middot;</template></slot>
       </note-header>
 
       <slot></slot>
@@ -82,7 +82,11 @@ export default {
 
     <slot v-if="showRightSlot" name="right-content"></slot>
 
-    <div v-else-if="showActionButtons" class="gl-flex-shrink-0 gl-align-self-start">
+    <div
+      v-else-if="showActionButtons"
+      class="gl-shrink-0 gl-self-start"
+      data-testid="action-buttons"
+    >
       <gl-button
         v-for="button in actionButtons"
         :key="button.title"

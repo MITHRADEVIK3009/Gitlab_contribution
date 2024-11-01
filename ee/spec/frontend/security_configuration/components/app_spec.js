@@ -1,184 +1,141 @@
-import { GlAlert, GlLink } from '@gitlab/ui';
-import { mount } from '@vue/test-utils';
-import { merge } from 'lodash';
-import SecurityConfigurationApp from 'ee/security_configuration/components/app.vue';
-import ConfigurationTable from 'ee/security_configuration/components/configuration_table.vue';
-import { useLocalStorageSpy } from 'helpers/local_storage_helper';
-import stubChildren from 'helpers/stub_children';
-import { scanners } from '~/security_configuration/components/constants';
-import LocalStorageSync from '~/vue_shared/components/local_storage_sync.vue';
-import { generateFeatures } from './helpers';
+import { GlTabs } from '@gitlab/ui';
+import Api from '~/api';
+import { makeMockUserCalloutDismisser } from 'helpers/mock_user_callout_dismisser';
+import { mountExtended } from 'helpers/vue_test_utils_helper';
+import SecurityConfigurationApp from '~/security_configuration/components/app.vue';
+import UpgradeBanner from 'ee/security_configuration/components/upgrade_banner.vue';
+import { securityFeaturesMock, provideMock } from 'jest/security_configuration/mock_data';
+import { SERVICE_PING_SECURITY_CONFIGURATION_THREAT_MANAGEMENT_VISIT } from '~/tracking/constants';
+import { TAB_VULNERABILITY_MANAGEMENT_INDEX } from '~/security_configuration/constants';
+import { REPORT_TYPE_CONTAINER_SCANNING_FOR_REGISTRY } from '~/vue_shared/security_reports/constants';
+import FeatureCard from '~/security_configuration/components/feature_card.vue';
+import ContainerScanningForRegistryFeatureCard from 'ee_component/security_configuration/components/container_scanning_for_registry_feature_card.vue';
 
-const propsData = {
-  features: [],
-  autoDevopsEnabled: false,
-  latestPipelinePath: 'http://latestPipelinePath',
-  autoDevopsHelpPagePath: 'http://autoDevopsHelpPagePath',
-  autoDevopsPath: 'http://autoDevopsPath',
-  helpPagePath: 'http://helpPagePath',
-  gitlabCiPresent: false,
-  gitlabCiHistoryPath: '/ci/history',
-  autoFixSettingsProps: {},
-};
+jest.mock('~/api.js');
 
-describe('Security Configuration App', () => {
+describe('~/security_configuration/components/app', () => {
   let wrapper;
-  const createComponent = (options = {}) => {
-    wrapper = mount(
-      SecurityConfigurationApp,
-      merge(
-        {},
-        {
-          stubs: {
-            ...stubChildren(SecurityConfigurationApp),
-            GlSprintf: false,
-          },
-          propsData,
-        },
-        options,
-      ),
-    );
+  let userCalloutDismissSpy;
+
+  const createComponent = ({ shouldShowCallout = true, ...propsData } = {}) => {
+    userCalloutDismissSpy = jest.fn();
+
+    wrapper = mountExtended(SecurityConfigurationApp, {
+      propsData: {
+        augmentedSecurityFeatures: securityFeaturesMock,
+        securityTrainingEnabled: true,
+        ...propsData,
+      },
+      provide: { ...provideMock, userIsProjectAdmin: true },
+      stubs: {
+        UserCalloutDismisser: makeMockUserCalloutDismisser({
+          dismiss: userCalloutDismissSpy,
+          shouldShowCallout,
+        }),
+        UpgradeBanner: false,
+      },
+    });
   };
 
-  beforeEach(() => {
-    localStorage.clear();
-  });
+  const findUpgradeBanner = () => wrapper.findComponent(UpgradeBanner);
+  const findTabsComponent = () => wrapper.findComponent(GlTabs);
+  const findFeatureCards = () => wrapper.findAllComponents(FeatureCard);
+  const findContainerScanningForRegistry = () =>
+    wrapper.findComponent(ContainerScanningForRegistryFeatureCard);
 
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
+  describe('upgrade banner', () => {
+    const makeAvailable = (available) => (feature) => ({ ...feature, available });
 
-  const getPipelinesLink = () => wrapper.find({ ref: 'pipelinesLink' });
-  const getConfigurationTable = () => wrapper.find(ConfigurationTable);
-  const getAlert = () => wrapper.find(GlAlert);
-
-  describe('header', () => {
-    it.each`
-      autoDevopsEnabled | expectedUrl
-      ${true}           | ${propsData.autoDevopsHelpPagePath}
-      ${false}          | ${propsData.latestPipelinePath}
-    `(
-      'displays a link to "$expectedUrl" when autoDevops is "$autoDevopsEnabled"',
-      ({ autoDevopsEnabled, expectedUrl }) => {
-        createComponent({ propsData: { autoDevopsEnabled } });
-
-        expect(getPipelinesLink().attributes('href')).toBe(expectedUrl);
-        expect(getPipelinesLink().attributes('target')).toBe('_blank');
-      },
-    );
-  });
-
-  describe('Auto DevOps alert', () => {
-    describe.each`
-      gitlabCiPresent | autoDevopsEnabled | canEnableAutoDevops | dismissed | shouldShowAlert
-      ${false}        | ${false}          | ${true}             | ${false}  | ${true}
-      ${false}        | ${false}          | ${true}             | ${true}   | ${false}
-      ${true}         | ${false}          | ${true}             | ${false}  | ${false}
-      ${false}        | ${true}           | ${true}             | ${false}  | ${false}
-      ${false}        | ${false}          | ${false}            | ${false}  | ${false}
-    `(
-      'given gitlabCiPresent is $gitlabCiPresent, autoDevopsEnabled is $autoDevopsEnabled, dismissed is $dismissed, canEnableAutoDevops is $canEnableAutoDevops',
-      ({ gitlabCiPresent, autoDevopsEnabled, canEnableAutoDevops, dismissed, shouldShowAlert }) => {
-        beforeEach(() => {
-          if (dismissed) {
-            localStorage.setItem(SecurityConfigurationApp.autoDevopsAlertStorageKey, 'true');
-          }
-
-          createComponent({
-            propsData: {
-              gitlabCiPresent,
-              autoDevopsEnabled,
-              canEnableAutoDevops,
-            },
-            stubs: {
-              LocalStorageSync,
-            },
-          });
-        });
-
-        it(`is${shouldShowAlert ? '' : ' not'} rendered`, () => {
-          expect(getAlert().exists()).toBe(shouldShowAlert);
-        });
-
-        if (shouldShowAlert) {
-          it('has the expected text', () => {
-            expect(getAlert().text()).toMatchInterpolatedText(
-              SecurityConfigurationApp.autoDevopsAlertMessage,
-            );
-          });
-
-          it('has a link to the Auto DevOps docs', () => {
-            const link = getAlert().find(GlLink);
-            expect(link.attributes().href).toBe(propsData.autoDevopsHelpPagePath);
-          });
-
-          it('has the correct primary button', () => {
-            expect(getAlert().props()).toMatchObject({
-              title: 'Auto DevOps',
-              primaryButtonText: 'Enable Auto DevOps',
-              primaryButtonLink: propsData.autoDevopsPath,
-            });
-          });
-        }
-      },
-    );
-
-    describe('dismissing the alert', () => {
-      useLocalStorageSpy();
-
+    describe('given at least one unavailable feature', () => {
       beforeEach(() => {
         createComponent({
-          propsData: {
-            gitlabCiPresent: false,
-            autoDevopsEnabled: false,
-            canEnableAutoDevops: true,
-          },
-          stubs: {
-            LocalStorageSync,
-          },
+          augmentedSecurityFeatures: [
+            {
+              ...securityFeaturesMock[0],
+              available: false,
+            },
+          ],
         });
-
-        getAlert().vm.$emit('dismiss');
       });
 
-      it('hides the alert', () => {
-        expect(getAlert().exists()).toBe(false);
+      it('renders the banner', () => {
+        expect(findUpgradeBanner().exists()).toBe(true);
       });
 
-      it('saves dismissal in localStorage', () => {
-        expect(localStorage.setItem.mock.calls).toEqual([
-          [SecurityConfigurationApp.autoDevopsAlertStorageKey, 'true'],
-        ]);
+      it('calls the dismiss callback when closing the banner', () => {
+        expect(userCalloutDismissSpy).not.toHaveBeenCalled();
+
+        findUpgradeBanner().vm.$emit('close');
+
+        expect(userCalloutDismissSpy).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    describe('given at least one unavailable feature, but banner is already dismissed', () => {
+      beforeEach(() => {
+        createComponent({
+          shouldShowCallout: false,
+        });
+      });
+
+      it('does not render the banner', () => {
+        expect(findUpgradeBanner().exists()).toBe(false);
+      });
+    });
+
+    describe('given all features are available', () => {
+      beforeEach(() => {
+        createComponent({
+          augmentedSecurityFeatures: securityFeaturesMock.map(makeAvailable(true)),
+        });
+      });
+
+      it('does not render the banner', () => {
+        expect(findUpgradeBanner().exists()).toBe(false);
       });
     });
   });
 
-  describe('features table', () => {
-    it('passes the expected features to the configuration table', () => {
-      const features = generateFeatures(scanners.length);
+  describe('tab change', () => {
+    beforeEach(() => {
+      createComponent();
+    });
 
-      createComponent({ propsData: { features } });
-      const table = getConfigurationTable();
-      const receivedFeatures = table.props('features');
+    it('tracks "users_visiting_security_configuration_threat_management" when threat management tab is selected', () => {
+      findTabsComponent().vm.$emit('input', TAB_VULNERABILITY_MANAGEMENT_INDEX);
 
-      scanners.forEach((scanner, i) => {
-        expect(receivedFeatures[i]).toMatchObject({
-          ...features[i],
-          name: scanner.name,
-          description: scanner.description,
-          helpPath: scanner.helpPath,
-        });
+      expect(Api.trackRedisHllUserEvent).toHaveBeenCalledTimes(1);
+      expect(Api.trackRedisHllUserEvent).toHaveBeenCalledWith(
+        SERVICE_PING_SECURITY_CONFIGURATION_THREAT_MANAGEMENT_VISIT,
+      );
+    });
+
+    it("doesn't track the metric when other tab is selected", () => {
+      findTabsComponent().vm.$emit('input', 0);
+
+      expect(Api.trackRedisHllUserEvent).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('with container scanning for registry', () => {
+    beforeEach(() => {
+      createComponent({
+        augmentedSecurityFeatures: [
+          {
+            type: REPORT_TYPE_CONTAINER_SCANNING_FOR_REGISTRY,
+          },
+        ],
       });
     });
 
-    it('passes the expected props data to the configuration table', () => {
-      createComponent();
+    it('does not render the feature card component', () => {
+      expect(findFeatureCards().length).toBe(0);
+    });
 
-      expect(getConfigurationTable().props()).toMatchObject({
-        autoDevopsEnabled: propsData.autoDevopsEnabled,
-        gitlabCiPresent: propsData.gitlabCiPresent,
-        gitlabCiHistoryPath: propsData.gitlabCiHistoryPath,
+    it('renders the component', () => {
+      expect(findContainerScanningForRegistry().exists()).toBe(true);
+      expect(findContainerScanningForRegistry().props('feature')).toEqual({
+        type: REPORT_TYPE_CONTAINER_SCANNING_FOR_REGISTRY,
       });
     });
   });

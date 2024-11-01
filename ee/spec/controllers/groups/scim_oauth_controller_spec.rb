@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Groups::ScimOauthController do
+RSpec.describe Groups::ScimOauthController, feature_category: :system_access do
   let(:saml_provider) { create(:saml_provider, group: group) }
   let(:group) { create(:group, :private, parent_id: nil) }
   let(:user) { create(:user) }
@@ -12,7 +12,7 @@ RSpec.describe Groups::ScimOauthController do
   end
 
   def stub_saml_config(enabled:)
-    providers = enabled ? %i(group_saml) : []
+    providers = enabled ? %i[group_saml] : []
     allow(Devise).to receive(:omniauth_providers).and_return(providers)
   end
 
@@ -20,38 +20,6 @@ RSpec.describe Groups::ScimOauthController do
     before do
       stub_saml_config(enabled: true)
       stub_licensed_features(group_saml: true)
-    end
-
-    describe 'GET #show' do
-      subject { get :show, params: { group_id: group }, format: :json }
-
-      before do
-        group.add_owner(user)
-      end
-
-      context 'without token' do
-        it 'shows an empty response' do
-          subject
-
-          expect(json_response).to eq({})
-        end
-      end
-
-      context 'with token' do
-        let!(:scim_token) { create(:scim_oauth_access_token, group: group) }
-
-        it 'shows the token' do
-          subject
-
-          expect(json_response['scim_token']).to eq(scim_token.token)
-        end
-
-        it 'shows the url' do
-          subject
-
-          expect(json_response['scim_api_url']).not_to be_empty
-        end
-      end
     end
 
     describe 'POST #create' do

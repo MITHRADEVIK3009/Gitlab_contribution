@@ -8,9 +8,11 @@ module GroupTree
 
     groups = if params[:filter].present?
                filtered_groups_with_ancestors(groups)
+             elsif params[:parent_id].present?
+               groups.where(parent_id: params[:parent_id]).page(params[:page])
              else
                # If `params[:parent_id]` is `nil`, we will only show root-groups
-               groups.where(parent_id: params[:parent_id]).page(params[:page])
+               groups.by_parent(nil).page(params[:page])
              end
 
     @groups = groups.with_selects_for_list(archived: params[:archived])
@@ -38,8 +40,7 @@ module GroupTree
     #
     # Pagination needs to be applied before loading the ancestors to
     # make sure ancestors are not cut off by pagination.
-    Gitlab::ObjectHierarchy.new(Group.where(id: filtered_groups.select(:id)))
-      .base_and_ancestors
+    Group.where(id: filtered_groups.select(:id)).self_and_ancestors
   end
   # rubocop: enable CodeReuse/ActiveRecord
 end

@@ -26,8 +26,10 @@ RSpec.describe Resolvers::DesignManagement::VersionInCollectionResolver do
     subject(:result) { resolve_version(issue.design_collection) }
 
     context 'Neither id nor sha is passed as parameters' do
-      it 'raises an appropriate error' do
-        expect { result }.to raise_error(appropriate_error)
+      it 'generates an appropriate error' do
+        expect_graphql_error_to_be_created(appropriate_error) do
+          result
+        end
       end
     end
 
@@ -47,15 +49,6 @@ RSpec.describe Resolvers::DesignManagement::VersionInCollectionResolver do
       let(:params) { { sha: first_version.sha, id: global_id_of(create(:design_version)) } }
 
       it { is_expected.to be_nil }
-    end
-
-    context 'we pass the id of something that is not a design_version' do
-      let(:params) { { id: global_id_of(project) } }
-      let(:appropriate_error) { ::GraphQL::CoercionError }
-
-      it 'raises an appropriate error' do
-        expect { result }.to raise_error(appropriate_error)
-      end
     end
   end
 

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe GroupWiki do
+RSpec.describe GroupWiki, feature_category: :wiki do
   it_behaves_like 'wiki model' do
     let(:wiki_container) { create(:group, :wiki_repo) }
     let(:wiki_container_without_repo) { create(:group) }
@@ -12,14 +12,15 @@ RSpec.describe GroupWiki do
     end
 
     describe '#create_wiki_repository' do
+      let(:shard) { 'foo' }
+
       it 'tracks the repository storage in the database' do
-        shard = 'foo'
         # Use a custom storage shard value, to make sure we're not falling back to the default.
         allow(subject).to receive(:repository_storage).and_return(shard)
+        allow(subject).to receive(:default_branch).and_return('bar')
 
         # Don't actually create the repository, because the storage shard doesn't exist.
         expect(subject.repository).to receive(:create_if_not_exists)
-        expect(subject).to receive(:change_head_to_default_branch)
         allow(subject).to receive(:repository_exists?).and_return(true)
 
         expect(subject).to receive(:track_wiki_repository).with(shard)
@@ -47,6 +48,16 @@ RSpec.describe GroupWiki do
             shard_name: shard
           )
         end
+
+        context 'on a read-only instance' do
+          before do
+            allow(Gitlab::Database).to receive(:read_only?).and_return(true)
+          end
+
+          it 'does not attempt to create a new entry' do
+            expect { subject.track_wiki_repository(shard) }.not_to change(wiki_container, :group_wiki_repository)
+          end
+        end
       end
 
       context 'when a tracking entry exists' do
@@ -63,6 +74,23 @@ RSpec.describe GroupWiki do
             disk_path: 'fancy/new/path',
             shard_name: shard
           )
+        end
+
+        context 'on a read-only instance' do
+          before do
+            allow(Gitlab::Database).to receive(:read_only?).and_return(true)
+          end
+
+          it 'does not update the storage location' do
+            allow(subject.storage).to receive(:disk_path).and_return('fancy/new/path')
+
+            subject.track_wiki_repository(shard)
+
+            expect(wiki_container.group_wiki_repository).not_to have_attributes(
+              disk_path: 'fancy/new/path',
+              shard_name: shard
+            )
+          end
         end
       end
     end
@@ -100,6 +128,13 @@ RSpec.describe GroupWiki do
         subject.send(:after_post_receive)
       end
     end
+
+    describe '.use_elasticsearch?' do
+      it 'group should receive use_elasticsearch?' do
+        expect(wiki_container).to receive(:use_elasticsearch?)
+        wiki.use_elasticsearch?
+      end
+    end
   end
 
   it_behaves_like 'EE wiki model' do
@@ -109,8 +144,8 @@ RSpec.describe GroupWiki do
       wiki_container.add_owner(user)
     end
 
-    it 'does not use Elasticsearch' do
-      expect(subject).not_to be_a(Elastic::WikiRepositoriesSearch)
+    it 'does use Elasticsearch' do
+      expect(subject).to be_a(Elastic::WikiRepositoriesSearch)
     end
   end
 

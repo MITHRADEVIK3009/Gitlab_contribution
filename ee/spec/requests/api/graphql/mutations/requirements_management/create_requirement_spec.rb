@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Creating a Requirement' do
+RSpec.describe 'Creating a Requirement', feature_category: :requirements_management do
   include GraphqlHelpers
 
   let_it_be(:current_user) { create(:user) }
@@ -69,6 +69,10 @@ RSpec.describe 'Creating a Requirement' do
         it 'does not create the requirement' do
           expect { post_graphql_mutation(mutation, current_user: current_user) }.not_to change(RequirementsManagement::Requirement, :count)
         end
+      end
+
+      it_behaves_like 'has spam protection' do
+        let(:mutation_class) { Mutations::RequirementsManagement::CreateRequirement }
       end
     end
   end

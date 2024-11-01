@@ -7,13 +7,13 @@ module Mutations
 
       included do
         argument :health_status,
-                 ::Types::HealthStatusEnum,
-                 required: false,
-                 description: 'The desired health status.'
+          ::Types::HealthStatusEnum,
+          required: false,
+          description: 'Desired health status.'
 
-        argument :weight, GraphQL::INT_TYPE,
-                 required: false,
-                 description: 'The weight of the issue.'
+        argument :weight, GraphQL::Types::Int,
+          required: false,
+          description: 'Weight of the issue.'
       end
     end
   end

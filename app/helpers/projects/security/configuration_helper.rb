@@ -4,7 +4,11 @@ module Projects
   module Security
     module ConfigurationHelper
       def security_upgrade_path
-        'https://about.gitlab.com/pricing/'
+        "#{ApplicationHelper.promo_url}/pricing/"
+      end
+
+      def vulnerability_training_docs_path
+        help_page_path('user/application_security/vulnerabilities/index.md', anchor: 'enable-security-training-for-vulnerabilities')
       end
     end
   end

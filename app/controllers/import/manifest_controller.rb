@@ -3,24 +3,29 @@
 class Import::ManifestController < Import::BaseController
   extend ::Gitlab::Utils::Override
 
+  MAX_MANIFEST_SIZE_IN_MB = 1
+
   before_action :disable_query_limiting, only: [:create]
   before_action :verify_import_enabled
   before_action :ensure_import_vars, only: [:create, :status]
+  before_action :check_file_size, only: [:upload]
 
-  def new
-  end
+  def new; end
 
+  # We need to re-expose controller's internal method 'status' as action.
+  # rubocop:disable Lint/UselessMethodDefinition
   def status
     super
   end
+  # rubocop:enable Lint/UselessMethodDefinition
 
   def upload
     group = Group.find(params[:group_id])
 
-    unless can?(current_user, :create_projects, group)
-      @errors = ["You don't have enough permissions to create projects in the selected group"]
+    unless can?(current_user, :import_projects, group)
+      @errors = ["You don't have enough permissions to import projects in the selected group"]
 
-      render :new && return
+      render(:new) && return
     end
 
     manifest = Gitlab::ManifestImport::Manifest.new(params[:manifest].tempfile)
@@ -36,12 +41,8 @@ class Import::ManifestController < Import::BaseController
     end
   end
 
-  def realtime_changes
-    super
-  end
-
   def create
-    repository = repositories.find do |project|
+    repository = importable_repos.find do |project|
       project[:id] == params[:repo_id].to_i
     end
 
@@ -56,14 +57,10 @@ class Import::ManifestController < Import::BaseController
 
   protected
 
-  # rubocop: disable CodeReuse/ActiveRecord
   override :importable_repos
   def importable_repos
-    already_added_projects_names = already_added_projects.pluck(:import_url)
-
-    repositories.reject { |repo| already_added_projects_names.include?(repo[:url]) }
+    @importable_repos ||= manifest_import_metadata.repositories
   end
-  # rubocop: enable CodeReuse/ActiveRecord
 
   override :incompatible_repos
   def incompatible_repos
@@ -88,9 +85,7 @@ class Import::ManifestController < Import::BaseController
   private
 
   def ensure_import_vars
-    unless group && repositories.present?
-      redirect_to(new_import_manifest_path)
-    end
+    redirect_to(new_import_manifest_path) unless group && importable_repos.present?
   end
 
   # rubocop: disable CodeReuse/ActiveRecord
@@ -103,10 +98,6 @@ class Import::ManifestController < Import::BaseController
     @manifest_import_status ||= Gitlab::ManifestImport::Metadata.new(current_user, fallback: session)
   end
 
-  def repositories
-    @repositories ||= manifest_import_metadata.repositories
-  end
-
   def find_jobs
     find_already_added_projects.to_json(only: [:id], methods: [:import_status])
   end
@@ -117,5 +108,15 @@ class Import::ManifestController < Import::BaseController
 
   def disable_query_limiting
     Gitlab::QueryLimiting.disable!('https://gitlab.com/gitlab-org/gitlab/-/issues/23147')
+  end
+
+  def check_file_size
+    return if params[:manifest].tempfile.size <= MAX_MANIFEST_SIZE_IN_MB.megabytes
+
+    @errors = [
+      format(s_("ManifestImport|Import manifest files cannot exceed %{size} MB"), size: MAX_MANIFEST_SIZE_IN_MB)
+    ]
+
+    render(:new)
   end
 end

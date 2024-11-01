@@ -1,18 +1,32 @@
-import { DEFAULT_SORT, MEMBER_TYPES } from '~/members/constants';
+import setWindowLocation from 'helpers/set_window_location_helper';
+import {
+  DEFAULT_SORT,
+  MEMBERS_TAB_TYPES,
+  I18N_USER_YOU,
+  I18N_USER_BLOCKED,
+  I18N_USER_BOT,
+  I188N_USER_2FA,
+} from '~/members/constants';
 import {
   generateBadges,
   isGroup,
-  isDirectMember,
   isCurrentUser,
   canRemove,
+  canRemoveBlockedByLastOwner,
   canResend,
   canUpdate,
+  canDisableTwoFactor,
   canOverride,
   parseSortParam,
   buildSortHref,
   parseDataAttributes,
   groupLinkRequestFormatter,
+  roleDropdownItems,
+  initialSelectedRole,
+  handleMemberRoleUpdate,
 } from '~/members/utils';
+import showGlobalToast from '~/vue_shared/plugins/global_toast';
+import { BASE_ROLES } from '~/access_level/constants';
 import {
   member as memberMock,
   directMember,
@@ -24,6 +38,8 @@ import {
   pagination,
   dataAttribute,
 } from './mock_data';
+
+jest.mock('~/vue_shared/plugins/global_toast');
 
 const IS_CURRENT_USER_ID = 123;
 const IS_NOT_CURRENT_USER_ID = 124;
@@ -51,9 +67,10 @@ describe('Members Utils', () => {
 
     it.each`
       member                                                            | expected
-      ${memberMock}                                                     | ${{ show: true, text: "It's you", variant: 'success' }}
-      ${{ ...memberMock, user: { ...memberMock.user, blocked: true } }} | ${{ show: true, text: 'Blocked', variant: 'danger' }}
-      ${member2faEnabled}                                               | ${{ show: true, text: '2FA', variant: 'info' }}
+      ${memberMock}                                                     | ${{ show: true, text: I18N_USER_YOU, variant: 'success' }}
+      ${{ ...memberMock, user: { ...memberMock.user, blocked: true } }} | ${{ show: true, text: I18N_USER_BLOCKED, variant: 'danger' }}
+      ${{ ...memberMock, user: { ...memberMock.user, isBot: true } }}   | ${{ show: true, text: I18N_USER_BOT, variant: 'muted' }}
+      ${member2faEnabled}                                               | ${{ show: true, text: I188N_USER_2FA, variant: 'info' }}
     `('returns expected output for "$expected.text" badge', ({ member, expected }) => {
       expect(
         generateBadges({ member, isCurrentUser: true, canManageMembers: true }),
@@ -80,7 +97,7 @@ describe('Members Utils', () => {
   });
 
   describe('isGroup', () => {
-    test.each`
+    it.each`
       member        | expected
       ${group}      | ${true}
       ${memberMock} | ${false}
@@ -89,18 +106,8 @@ describe('Members Utils', () => {
     });
   });
 
-  describe('isDirectMember', () => {
-    test.each`
-      member             | expected
-      ${directMember}    | ${true}
-      ${inheritedMember} | ${false}
-    `('returns $expected', ({ member, expected }) => {
-      expect(isDirectMember(member)).toBe(expected);
-    });
-  });
-
   describe('isCurrentUser', () => {
-    test.each`
+    it.each`
       currentUserId             | expected
       ${IS_CURRENT_USER_ID}     | ${true}
       ${IS_NOT_CURRENT_USER_ID} | ${false}
@@ -110,7 +117,7 @@ describe('Members Utils', () => {
   });
 
   describe('canRemove', () => {
-    test.each`
+    it.each`
       member                                     | expected
       ${{ ...directMember, canRemove: true }}    | ${true}
       ${{ ...inheritedMember, canRemove: true }} | ${false}
@@ -120,8 +127,19 @@ describe('Members Utils', () => {
     });
   });
 
+  describe('canRemoveBlockedByLastOwner', () => {
+    it.each`
+      member                                        | canManageMembers | expected
+      ${{ ...directMember, isLastOwner: true }}     | ${true}          | ${true}
+      ${{ ...inheritedMember, isLastOwner: false }} | ${true}          | ${false}
+      ${{ ...directMember, isLastOwner: true }}     | ${false}         | ${false}
+    `('returns $expected', ({ member, canManageMembers, expected }) => {
+      expect(canRemoveBlockedByLastOwner(member, canManageMembers)).toBe(expected);
+    });
+  });
+
   describe('canResend', () => {
-    test.each`
+    it.each`
       member                                                           | expected
       ${invite}                                                        | ${true}
       ${{ ...invite, invite: { ...invite.invite, canResend: false } }} | ${false}
@@ -131,7 +149,7 @@ describe('Members Utils', () => {
   });
 
   describe('canUpdate', () => {
-    test.each`
+    it.each`
       member                                     | currentUserId             | expected
       ${{ ...directMember, canUpdate: true }}    | ${IS_NOT_CURRENT_USER_ID} | ${true}
       ${{ ...directMember, canUpdate: true }}    | ${IS_CURRENT_USER_ID}     | ${false}
@@ -142,6 +160,19 @@ describe('Members Utils', () => {
     });
   });
 
+  describe('canDisableTwoFactor', () => {
+    it.each`
+      member                                           | expected
+      ${{ ...memberMock, canDisableTwoFactor: true }}  | ${false}
+      ${{ ...memberMock, canDisableTwoFactor: false }} | ${false}
+    `(
+      'returns $expected for members whose two factor authentication can be disabled',
+      ({ member, expected }) => {
+        expect(canDisableTwoFactor(member)).toBe(expected);
+      },
+    );
+  });
+
   describe('canOverride', () => {
     it('returns `false`', () => {
       expect(canOverride(memberMock)).toBe(false);
@@ -150,21 +181,18 @@ describe('Members Utils', () => {
 
   describe('parseSortParam', () => {
     beforeEach(() => {
-      delete window.location;
-      window.location = new URL(URL_HOST);
+      setWindowLocation(URL_HOST);
     });
 
     describe('when `sort` param is not present', () => {
       it('returns default sort options', () => {
-        window.location.search = '';
-
         expect(parseSortParam(['account'])).toEqual(DEFAULT_SORT);
       });
     });
 
     describe('when field passed in `sortableFields` argument does not have `sort` key defined', () => {
       it('returns default sort options', () => {
-        window.location.search = '?sort=source_asc';
+        setWindowLocation('?sort=source_asc');
 
         expect(parseSortParam(['source'])).toEqual(DEFAULT_SORT);
       });
@@ -181,8 +209,8 @@ describe('Members Utils', () => {
       ${'recent_sign_in'}    | ${{ sortByKey: 'lastSignIn', sortDesc: false }}
       ${'oldest_sign_in'}    | ${{ sortByKey: 'lastSignIn', sortDesc: true }}
     `('when `sort` query string param is `$sortParam`', ({ sortParam, expected }) => {
-      it(`returns ${JSON.stringify(expected)}`, async () => {
-        window.location.search = `?sort=${sortParam}`;
+      it(`returns ${JSON.stringify(expected)}`, () => {
+        setWindowLocation(`?sort=${sortParam}`);
 
         expect(parseSortParam(['account', 'granted', 'expires', 'maxRole', 'lastSignIn'])).toEqual(
           expected,
@@ -193,8 +221,7 @@ describe('Members Utils', () => {
 
   describe('buildSortHref', () => {
     beforeEach(() => {
-      delete window.location;
-      window.location = new URL(URL_HOST);
+      setWindowLocation(URL_HOST);
     });
 
     describe('when field passed in `sortBy` argument does not have `sort` key defined', () => {
@@ -225,7 +252,7 @@ describe('Members Utils', () => {
 
     describe('when filter params are set', () => {
       it('merges the `sort` param with the filter params', () => {
-        window.location.search = '?two_factor=enabled&with_inherited_permissions=exclude';
+        setWindowLocation('?two_factor=enabled&with_inherited_permissions=exclude');
 
         expect(
           buildSortHref({
@@ -240,7 +267,7 @@ describe('Members Utils', () => {
 
     describe('when search param is set', () => {
       it('merges the `sort` param with the search param', () => {
-        window.location.search = '?search=foobar';
+        setWindowLocation('?search=foobar');
 
         expect(
           buildSortHref({
@@ -259,7 +286,7 @@ describe('Members Utils', () => {
 
     beforeEach(() => {
       el = document.createElement('div');
-      el.setAttribute('data-members-data', dataAttribute);
+      el.dataset.membersData = dataAttribute;
     });
 
     afterEach(() => {
@@ -268,7 +295,7 @@ describe('Members Utils', () => {
 
     it('correctly parses the data attribute', () => {
       expect(parseDataAttributes(el)).toMatchObject({
-        [MEMBER_TYPES.user]: {
+        [MEMBERS_TAB_TYPES.user]: {
           members,
           pagination,
           memberPath: '/groups/foo-bar/-/group_members/:id',
@@ -286,7 +313,54 @@ describe('Members Utils', () => {
           accessLevel: 50,
           expires_at: '2020-10-16',
         }),
-      ).toEqual({ group_link: { group_access: 50, expires_at: '2020-10-16' } });
+      ).toEqual({
+        group_link: { group_access: 50, expires_at: '2020-10-16', member_role_id: null },
+      });
+
+      expect(
+        groupLinkRequestFormatter({
+          accessLevel: 50,
+          expires_at: '2020-10-16',
+          memberRoleId: 80,
+        }),
+      ).toEqual({
+        group_link: { group_access: 50, expires_at: '2020-10-16', member_role_id: 80 },
+      });
+    });
+  });
+
+  describe('roleDropdownItems', () => {
+    it('returns properly flatten and formatted dropdowns', () => {
+      const roles = roleDropdownItems(members[0]);
+
+      expect(roles).toEqual({ flatten: BASE_ROLES, formatted: BASE_ROLES });
+    });
+  });
+
+  describe('initialSelectedRole', () => {
+    it('find and return correct value', () => {
+      const role = { accessLevel: 10, memberRoleId: null, text: 'Guest', value: 'role-static-0' };
+      const initialRole = initialSelectedRole([role], { accessLevel: { integerValue: 10 } });
+
+      expect(initialRole).toBe(role);
+    });
+  });
+
+  describe('handleMemberRoleUpdate', () => {
+    const update = {
+      currentRole: 'guest',
+      requestedRole: 'dev',
+      response: { data: {} },
+    };
+
+    it('shows a toast', () => {
+      handleMemberRoleUpdate(update);
+      expect(showGlobalToast).toHaveBeenCalledWith('Role updated successfully.');
+    });
+
+    it('returns requested role', () => {
+      const role = handleMemberRoleUpdate(update);
+      expect(role).toBe(update.requestedRole);
     });
   });
 });

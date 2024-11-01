@@ -3,9 +3,11 @@
 require 'spec_helper'
 
 RSpec.describe 'admin/application_settings/_eks' do
+  include RenderedHtml
+
   let_it_be(:admin) { create(:admin) }
 
-  let(:page) { Capybara::Node::Simple.new(rendered) }
+  let(:page) { rendered_html }
 
   before do
     assign(:application_setting, application_setting)
@@ -16,8 +18,8 @@ RSpec.describe 'admin/application_settings/_eks' do
   shared_examples 'EKS secret access key input' do
     it 'renders an empty password field' do
       render
-      expect(rendered).to have_field('Secret access key', type: 'password')
-      expect(page.find_field('Secret access key').value).to be_blank
+      expect(rendered).to have_field('AWS secret access key (Optional)', type: 'password')
+      expect(page.find_field('AWS secret access key (Optional)').value).to be_blank
     end
   end
 

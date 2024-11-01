@@ -2,12 +2,15 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Member autocomplete', :js do
+RSpec.describe 'Member autocomplete', :js, feature_category: :groups_and_projects do
+  include Features::AutocompleteHelpers
+
   let_it_be(:project) { create(:project, :public, :repository) }
   let_it_be(:user) { create(:user) }
   let_it_be(:author) { create(:user) }
 
   let(:note) { create(:note, noteable: noteable, project: noteable.project) }
+  let(:noteable) { create(:issue, author: author, project: project) }
 
   before do
     note # actually create the note
@@ -29,39 +32,37 @@ RSpec.describe 'Member autocomplete', :js do
     end
   end
 
-  context 'adding a new note on a Issue' do
-    let(:noteable) { create(:issue, author: author, project: project) }
+  context 'for a member of a private group invited to the project' do
+    let_it_be(:private_group) { create(:group, :private) }
+    let_it_be(:private_group_member) { create(:user, username: 'private-a') }
 
+    before_all do
+      project.add_developer user
+
+      private_group.add_developer private_group_member
+
+      create(:project_group_link, group: private_group, project: project)
+    end
+
+    it 'suggests member of private group' do
+      visit project_issue_path(project, noteable)
+      fill_in 'Comment', with: '@priv'
+
+      expect(find_autocomplete_menu).to have_text(private_group_member.username)
+    end
+  end
+
+  context 'adding a new note on a Issue' do
     before do
-      stub_feature_flags(tribute_autocomplete: false)
       visit project_issue_path(project, noteable)
     end
 
     include_examples "open suggestions when typing @", 'issue'
   end
 
-  describe 'when tribute_autocomplete feature flag is on' do
-    context 'adding a new note on a Issue' do
-      let(:noteable) { create(:issue, author: author, project: project) }
-
-      before do
-        stub_feature_flags(tribute_autocomplete: true)
-        visit project_issue_path(project, noteable)
-
-        fill_in 'Comment', with: '@'
-      end
-
-      it 'suggests noteable author and note author' do
-        expect(find_tribute_autocomplete_menu).to have_content(author.username)
-        expect(find_tribute_autocomplete_menu).to have_content(note.author.username)
-      end
-    end
-  end
-
   context 'adding a new note on a Merge Request' do
     let(:noteable) do
-      create(:merge_request, source_project: project,
-                             target_project: project, author: author)
+      create(:merge_request, source_project: project, target_project: project, author: author)
     end
 
     before do
@@ -84,15 +85,5 @@ RSpec.describe 'Member autocomplete', :js do
     end
 
     include_examples "open suggestions when typing @", 'commit'
-  end
-
-  private
-
-  def find_autocomplete_menu
-    find('.atwho-view ul', visible: true)
-  end
-
-  def find_tribute_autocomplete_menu
-    find('.tribute-container ul', visible: true)
   end
 end

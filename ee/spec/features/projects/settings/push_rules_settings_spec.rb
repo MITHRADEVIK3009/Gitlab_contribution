@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Project settings > [EE] repository' do
+RSpec.describe 'Project settings > [EE] repository', feature_category: :code_review_workflow do
   let(:user) { create(:user) }
   let(:project) { create(:project_empty_repo) }
 
@@ -40,7 +40,7 @@ RSpec.describe 'Project settings > [EE] repository' do
       end
 
       it 'hides push rule settings' do
-        expect(page).not_to have_content('Push Rules')
+        expect(page).not_to have_content('Push rules')
       end
     end
   end

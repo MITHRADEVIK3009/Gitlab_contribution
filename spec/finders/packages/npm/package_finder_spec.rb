@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 require 'spec_helper'
 
-RSpec.describe ::Packages::Npm::PackageFinder do
-  let_it_be_with_reload(:project) { create(:project)}
+RSpec.describe ::Packages::Npm::PackageFinder, feature_category: :package_registry do
+  let_it_be_with_reload(:project) { create(:project) }
   let_it_be_with_refind(:package) { create(:npm_package, project: project) }
 
   let(:project) { package.project }
@@ -26,6 +26,7 @@ RSpec.describe ::Packages::Npm::PackageFinder do
         end
 
         it_behaves_like example_name
+        it_behaves_like 'avoids N+1 database queries in the package registry'
       end
     end
 
@@ -34,10 +35,13 @@ RSpec.describe ::Packages::Npm::PackageFinder do
       let_it_be(:namespace) { user.namespace }
 
       it_behaves_like example_name
+      it_behaves_like 'avoids N+1 database queries in the package registry'
     end
   end
 
   describe '#execute' do
+    subject { finder.execute }
+
     shared_examples 'finding packages by name' do
       it { is_expected.to eq([package]) }
 
@@ -49,19 +53,18 @@ RSpec.describe ::Packages::Npm::PackageFinder do
 
       context 'with an uninstallable package' do
         before do
-          package.update_column(:status, 1)
+          package.update_column(:status, :error)
         end
 
         it { is_expected.to be_empty }
       end
     end
 
-    subject { finder.execute }
-
     context 'with a project' do
       let(:finder) { described_class.new(package_name, project: project) }
 
       it_behaves_like 'finding packages by name'
+      it_behaves_like 'avoids N+1 database queries in the package registry'
 
       context 'set to nil' do
         let(:project) { nil }
@@ -79,6 +82,8 @@ RSpec.describe ::Packages::Npm::PackageFinder do
         let_it_be(:namespace) { nil }
 
         it { is_expected.to be_empty }
+
+        it_behaves_like 'avoids N+1 database queries in the package registry'
       end
     end
   end

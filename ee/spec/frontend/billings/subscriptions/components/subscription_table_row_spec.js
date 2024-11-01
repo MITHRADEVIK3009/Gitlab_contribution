@@ -1,13 +1,15 @@
 import { GlIcon } from '@gitlab/ui';
-import { shallowMount, createLocalVue } from '@vue/test-utils';
+import Vue from 'vue';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import SubscriptionTableRow from 'ee/billings/subscriptions/components/subscription_table_row.vue';
 import initialStore from 'ee/billings/subscriptions/store';
-import { dateInWords } from '~/lib/utils/datetime_utility';
+import { TABLE_TYPE_DEFAULT } from 'ee/billings/constants';
+import { localeDateFormat, newDate } from '~/lib/utils/datetime_utility';
 import Popover from '~/vue_shared/components/help_popover.vue';
 
-const localVue = createLocalVue();
-localVue.use(Vuex);
+Vue.use(Vuex);
 
 describe('subscription table row', () => {
   let store;
@@ -39,17 +41,21 @@ describe('subscription table row', () => {
 
   const defaultProps = { header: HEADER, columns: COLUMNS };
 
-  const createComponent = ({ props = {}, billableSeatsHref = BILLABLE_SEATS_URL } = {}) => {
-    wrapper = shallowMount(SubscriptionTableRow, {
+  const createComponent = ({
+    props = {},
+    billableSeatsHref = BILLABLE_SEATS_URL,
+    seatsLastUpdated = '12:13:14',
+  } = {}) => {
+    wrapper = shallowMountExtended(SubscriptionTableRow, {
       propsData: {
         ...defaultProps,
         ...props,
       },
       provide: {
         billableSeatsHref,
+        seatsLastUpdated,
       },
       store,
-      localVue,
     });
   };
 
@@ -58,17 +64,13 @@ describe('subscription table row', () => {
     jest.spyOn(store, 'dispatch').mockImplementation();
   });
 
-  afterEach(() => {
-    wrapper.destroy();
-  });
-
-  const findHeaderCell = () => wrapper.find('[data-testid="header-cell"]');
-  const findContentCells = () => wrapper.findAll('[data-testid="content-cell"]');
-  const findHeaderIcon = () => findHeaderCell().find(GlIcon);
+  const findHeaderCell = () => wrapper.findByTestId('header-cell');
+  const findContentCells = () => wrapper.findAllByTestId('content-cell');
+  const findHeaderIcon = () => findHeaderCell().findComponent(GlIcon);
 
   const findColumnLabelAndTitle = (columnWrapper) => {
     const label = columnWrapper.find('[data-testid="property-label"]');
-    const value = columnWrapper.find('[data-testid="property-value"]');
+    const value = columnWrapper.find('.property-value');
 
     return expect.objectContaining({
       label: label.text(),
@@ -113,15 +115,84 @@ describe('subscription table row', () => {
     it('should append the "number" css class to property value in "Column A"', () => {
       const currentCol = findContentCells().at(0);
 
-      expect(
-        currentCol.find('[data-testid="property-value"]').element.classList.contains('number'),
-      ).toBe(true);
+      expect(currentCol.find('.property-value').element.classList.contains('number')).toBe(true);
     });
 
     it('should render an info icon in "Column B"', () => {
       const currentCol = findContentCells().at(1);
 
-      expect(currentCol.find(Popover).exists()).toBe(true);
+      expect(currentCol.findComponent(Popover).exists()).toBe(true);
+    });
+  });
+
+  describe('seats last updated time', () => {
+    it.each([
+      {
+        columns: [
+          {
+            id: 'seatsInSubscription',
+            label: 'Column A',
+            value: 100,
+            colClass: 'number',
+            type: TABLE_TYPE_DEFAULT,
+          },
+        ],
+        description: 'type is default and column id is seatsInSubscription',
+        expected: 'Up to date',
+      },
+      {
+        columns: [
+          {
+            id: 'a',
+            label: 'Column A',
+            value: 100,
+            colClass: 'number',
+            type: TABLE_TYPE_DEFAULT,
+          },
+        ],
+        description: 'type is default and column id is not seatsInSubscription',
+        expected: 'Last updated at 12:13:14 UTC',
+      },
+    ])('renders seats last updated time when $description', ({ columns, expected }) => {
+      createComponent({ props: { columns } });
+
+      expect(wrapper.findByTestId('seats-last-updated').text()).toBe(expected);
+    });
+
+    it('does not render seats last updated block when table type is not default', () => {
+      createComponent({
+        seatsLastUpdated: '',
+        props: {
+          columns: [
+            {
+              id: 'seatsInSubscription',
+              label: 'Column A',
+              value: 100,
+              colClass: 'number',
+              type: TABLE_TYPE_DEFAULT,
+            },
+          ],
+        },
+      });
+
+      expect(wrapper.findByTestId('seats-last-updated').exists()).toBe(false);
+    });
+
+    it('does not render seats last updated block when seatsLastUpdated is not available', () => {
+      createComponent({
+        props: {
+          columns: [
+            {
+              id: 'a',
+              label: 'Column A',
+              value: 100,
+              colClass: 'number',
+            },
+          ],
+        },
+      });
+
+      expect(wrapper.findByTestId('seats-last-updated').exists()).toBe(false);
     });
   });
 
@@ -136,7 +207,7 @@ describe('subscription table row', () => {
     it('renders a dash when the value is zero', () => {
       createComponent({ props: { isFreePlan: true, columns: [dateColumn] } });
 
-      expect(wrapper.find('[data-testid="property-value"]').text()).toBe('-');
+      expect(wrapper.find('.property-value').text()).toBe('-');
     });
   });
 
@@ -155,11 +226,10 @@ describe('subscription table row', () => {
     it('should render the date in UTC', () => {
       const currentCol = findContentCells().at(0);
 
-      const d = dateColumn.value.split('-');
-      const outputDate = dateInWords(new Date(d[0], d[1] - 1, d[2]));
-
       expect(currentCol.find('[data-testid="property-label"]').text()).toMatch(dateColumn.label);
-      expect(currentCol.find('[data-testid="property-value"]').text()).toMatch(outputDate);
+      expect(currentCol.find('.property-value').text()).toMatch(
+        localeDateFormat.asDate.format(dateColumn.value),
+      );
     });
   });
 
@@ -181,5 +251,56 @@ describe('subscription table row', () => {
         }
       },
     );
+  });
+
+  describe('temporary extension label', () => {
+    const dateColumn = {
+      id: 'subscriptionEndDate',
+      label: 'Column C',
+      value: '2023-12-27',
+      isDate: true,
+    };
+
+    it('renders the temporary extension label', () => {
+      createComponent({
+        props: { temporaryExtensionEndDate: '2023-12-28', columns: [dateColumn] },
+      });
+
+      expect(wrapper.findByTestId('temporary-extension-label').exists()).toBe(true);
+    });
+  });
+
+  describe('next term start date', () => {
+    const testId = 'next-subscription-term-start-date';
+    const dateColumn = {
+      id: 'nextTermStartDate',
+      label: 'Next subscription term start date',
+      value: null,
+      isDate: true,
+    };
+
+    describe('when next term start date is present', () => {
+      it('renders next term start date', () => {
+        createComponent({
+          props: { nextTermStartDate: '2023-12-28', columns: [dateColumn] },
+        });
+
+        expect(wrapper.findByTestId(testId).exists()).toBe(true);
+        expect(wrapper.findByTestId(testId).text()).toBe(
+          localeDateFormat.asDate.format(newDate('2023-12-28')),
+        );
+      });
+    });
+
+    describe('when next term start date is null', () => {
+      it('renders dash', () => {
+        createComponent({
+          props: { nextTermStartDate: null, columns: [dateColumn] },
+        });
+
+        expect(wrapper.findByTestId(testId).exists()).toBe(true);
+        expect(wrapper.findByTestId(testId).text()).toBe('-');
+      });
+    });
   });
 });

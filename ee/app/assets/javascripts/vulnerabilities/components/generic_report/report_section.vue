@@ -49,24 +49,27 @@ export default {
 <template>
   <section v-if="hasDetails">
     <header
-      class="gl-display-inline-flex gl-align-items-center gl-font-size-h3 gl-cursor-pointer"
+      class="gl-font-size-h3 gl-inline-flex gl-cursor-pointer gl-items-center"
       @click="toggleShowSection"
     >
-      <gl-icon name="angle-right" class="gl-mr-2" :class="{ 'gl-rotate-90': showSection }" />
-      <h3 class="gl-my-0! gl-font-lg">
+      <gl-icon name="chevron-lg-right" class="gl-mr-2" :class="{ 'gl-rotate-90': showSection }" />
+      <h3 class="!gl-my-0 gl-text-lg">
         {{ $options.i18n.heading }}
       </h3>
     </header>
     <gl-collapse :visible="showSection">
       <div class="generic-report-container" data-testid="reports">
-        <template v-for="[label, item] in detailsEntries">
-          <div :key="label" class="generic-report-row" :data-testid="`report-row-${label}`">
-            <strong class="generic-report-column">{{ item.name || label }}</strong>
-            <div class="generic-report-column" data-testid="reportContent">
-              <report-item :item="item" :data-testid="`report-item-${label}`" />
-            </div>
+        <div
+          v-for="[label, item] in detailsEntries"
+          :key="label"
+          class="generic-report-row"
+          :data-testid="`report-row-${label}`"
+        >
+          <strong class="generic-report-column">{{ item.name || label }}</strong>
+          <div class="generic-report-column" data-testid="reportContent">
+            <report-item :item="item" :data-testid="`report-item-${label}`" />
           </div>
-        </template>
+        </div>
       </div>
     </gl-collapse>
   </section>

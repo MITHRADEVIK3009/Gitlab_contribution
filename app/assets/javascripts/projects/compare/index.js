@@ -1,67 +1,43 @@
 import Vue from 'vue';
+import { parseBoolean } from '~/lib/utils/common_utils';
 import CompareApp from './components/app.vue';
-import CompareAppLegacy from './components/app_legacy.vue';
 
 export default function init() {
   const el = document.getElementById('js-compare-selector');
 
-  if (gon.features?.compareRepoDropdown) {
-    const {
-      refsProjectPath,
-      paramsFrom,
-      paramsTo,
-      projectCompareIndexPath,
-      projectMergeRequestPath,
-      createMrPath,
-      projectTo,
-      projectsFrom,
-    } = el.dataset;
-
-    return new Vue({
-      el,
-      components: {
-        CompareApp,
-      },
-      render(createElement) {
-        return createElement(CompareApp, {
-          props: {
-            refsProjectPath,
-            paramsFrom,
-            paramsTo,
-            projectCompareIndexPath,
-            projectMergeRequestPath,
-            createMrPath,
-            defaultProject: JSON.parse(projectTo),
-            projects: JSON.parse(projectsFrom),
-          },
-        });
-      },
-    });
-  }
-
   const {
-    refsProjectPath,
+    sourceProjectRefsPath,
+    targetProjectRefsPath,
     paramsFrom,
     paramsTo,
+    straight,
     projectCompareIndexPath,
     projectMergeRequestPath,
     createMrPath,
+    sourceProject,
+    targetProject,
+    projectsFrom,
   } = el.dataset;
 
   return new Vue({
     el,
     components: {
-      CompareAppLegacy,
+      CompareApp,
     },
     render(createElement) {
-      return createElement(CompareAppLegacy, {
+      return createElement(CompareApp, {
         props: {
-          refsProjectPath,
+          sourceProjectRefsPath,
+          targetProjectRefsPath,
           paramsFrom,
           paramsTo,
+          straight: parseBoolean(straight),
           projectCompareIndexPath,
           projectMergeRequestPath,
           createMrPath,
+          sourceProject: JSON.parse(sourceProject),
+          targetProject: JSON.parse(targetProject),
+          projects: JSON.parse(projectsFrom),
         },
       });
     },

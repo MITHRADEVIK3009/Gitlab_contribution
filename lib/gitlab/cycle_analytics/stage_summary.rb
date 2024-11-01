@@ -38,13 +38,14 @@ module Gitlab
         serialize(
           Summary::DeploymentFrequency.new(
             deployments: deployments_summary.value.raw_value,
-            options: @options),
+            options: @options,
+            project: @project),
           with_unit: true
         )
       end
 
       def user_has_sufficient_access?
-        @project.team.member?(@current_user, Gitlab::Access::REPORTER)
+        @project.member?(@current_user, Gitlab::Access::REPORTER)
       end
 
       def serialize(summary_object, with_unit: false)

@@ -1,9 +1,11 @@
 <script>
 import { GlModal, GlModalDirective } from '@gitlab/ui';
+// eslint-disable-next-line no-restricted-imports
 import { mapState } from 'vuex';
 import { __ } from '~/locale';
+import { ALL_BRANCHES } from 'ee/vue_shared/components/branches_selector/constants';
 import { modalPrimaryActionProps } from '../utils';
-import StatusCheckForm from './form.vue';
+import StatusCheckForm from './status_check_form.vue';
 
 const i18n = { cancelButton: __('Cancel') };
 
@@ -55,14 +57,16 @@ export default {
     async handleFormSubmit(formData) {
       this.submitting = true;
 
-      const { branches, name, url } = formData;
+      const { branches, name, url, sharedSecret } = formData;
+      const hasExistingHmac = Boolean(this.statusCheck?.hmac);
 
       try {
         await this.action({
           externalUrl: url,
           id: this.statusCheck?.id,
           name,
-          protectedBranchIds: branches.map(({ id }) => id),
+          protectedBranchIds: branches.map((x) => x.id).filter((x) => x !== ALL_BRANCHES.id),
+          ...(hasExistingHmac ? {} : { sharedSecret }),
         });
 
         this.$refs.modal.hide();

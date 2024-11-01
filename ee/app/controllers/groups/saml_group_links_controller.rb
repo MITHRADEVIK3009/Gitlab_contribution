@@ -6,22 +6,30 @@ module Groups
 
     layout 'group_settings'
 
-    feature_category :authentication_and_authorization
+    feature_category :system_access
 
     def create
-      group_link = group.saml_group_links.build(saml_group_link_params)
+      response = ::GroupSaml::SamlGroupLinks::CreateService.new(
+        current_user: current_user,
+        group: group,
+        params: saml_group_link_params
+      ).execute
 
-      if group_link.save
+      if response.success?
         flash[:notice] = s_('GroupSAML|New SAML group link saved.')
       else
-        flash[:alert] = alert(group_link.errors.full_messages.join(', '))
+        flash[:alert] = alert(response[:error])
       end
 
       redirect_to group_saml_group_links_path(@group)
     end
 
     def destroy
-      group.saml_group_links.find(params[:id]).destroy
+      ::GroupSaml::SamlGroupLinks::DestroyService.new(
+        current_user: current_user,
+        group: group,
+        saml_group_link: group.saml_group_links.find(params[:id])
+      ).execute
 
       redirect_to group_saml_group_links_path(@group), status: :found, notice: s_('GroupSAML|SAML group link was successfully removed.')
     end
@@ -33,7 +41,10 @@ module Groups
     end
 
     def saml_group_link_params
-      params.require(:saml_group_link).permit(:saml_group_name, :access_level)
+      allowed_params = %i[saml_group_name access_level]
+      allowed_params << :member_role_id if group.custom_roles_enabled?
+
+      params.require(:saml_group_link).permit(allowed_params)
     end
 
     def alert(error_message)

@@ -2,12 +2,17 @@
 
 module Epics
   class UpdateService < Epics::BaseService
+    include Gitlab::Utils::StrongMemoize
+    include SyncAsWorkItem
+
     EPIC_DATE_FIELDS = %I[
       start_date_fixed
       start_date_is_fixed
       due_date_fixed
       due_date_is_fixed
     ].freeze
+
+    attr_reader :epic_board_id
 
     def execute(epic)
       reposition_on_board(epic)
@@ -31,19 +36,18 @@ module Epics
       track_changes(epic)
 
       assign_parent_epic_for(epic)
+      remove_parent_epic_for(epic)
       assign_child_epic_for(epic)
 
       epic
     end
 
+    override :handle_changes
     def handle_changes(epic, options)
+      super
+
       old_associations = options.fetch(:old_associations, {})
       old_mentioned_users = old_associations.fetch(:mentioned_users, [])
-      old_labels = old_associations.fetch(:labels, [])
-
-      if has_changes?(epic, old_labels: old_labels)
-        todo_service.resolve_todos_for_target(epic, current_user)
-      end
 
       todo_service.update_epic(epic, current_user, old_mentioned_users)
 
@@ -52,13 +56,34 @@ module Epics
       end
     end
 
+    override :associations_before_update
+    def associations_before_update(epic)
+      associations = super
+
+      associations[:parent] = epic.parent
+
+      associations
+    end
+
+    def handle_label_changes(epic, old_labels)
+      return false unless super
+
+      todo_service.resolve_todos_for_target(epic, current_user)
+    end
+
     def handle_confidentiality_change(epic)
       if epic.confidential?
-        ::Gitlab::UsageDataCounters::EpicActivityUniqueCounter.track_epic_confidential_action(author: current_user)
+        ::Gitlab::UsageDataCounters::EpicActivityUniqueCounter.track_epic_confidential_action(
+          author: current_user,
+          namespace: epic.group
+        )
         # don't enqueue immediately to prevent todos removal in case of a mistake
         ::TodosDestroyer::ConfidentialEpicWorker.perform_in(::Todo::WAIT_FOR_DELETE, epic.id)
       else
-        ::Gitlab::UsageDataCounters::EpicActivityUniqueCounter.track_epic_visible_action(author: current_user)
+        ::Gitlab::UsageDataCounters::EpicActivityUniqueCounter.track_epic_visible_action(
+          author: current_user,
+          namespace: epic.group
+        )
       end
     end
 
@@ -69,17 +94,51 @@ module Epics
 
     private
 
+    def transaction_update(epic, opts = {})
+      super.tap do |save_result|
+        break save_result unless save_result
+
+        update_work_item_for!(epic)
+      end
+    end
+
+    override :transaction_update_task
+    def transaction_update_task(epic)
+      super.tap do |save_result|
+        break save_result unless save_result
+
+        update_work_item_for!(epic)
+      end
+    end
+
+    def after_update(epic, _old_associations)
+      super
+
+      epic.run_after_commit_or_now do
+        # trigger this event after all actions related to saving an epic are done, after commit is not late enough,
+        # because after update epic transaction is commited, there are still things happening related to epic, e.g.
+        # some associations are updated/linked to the newly updated epic, etc.
+        ::Gitlab::EventStore.publish(::Epics::EpicUpdatedEvent.new(data: { id: epic.id, group_id: epic.group_id }))
+      end
+    end
+
     def track_fixed_dates_updated_events(epic)
       fixed_start_date_updated = epic.saved_change_to_attribute?(:start_date_fixed)
       fixed_due_date_updated = epic.saved_change_to_attribute?(:due_date_fixed)
       return unless fixed_start_date_updated || fixed_due_date_updated
 
       if fixed_start_date_updated
-        ::Gitlab::UsageDataCounters::EpicActivityUniqueCounter.track_epic_fixed_start_date_updated_action(author: current_user)
+        ::Gitlab::UsageDataCounters::EpicActivityUniqueCounter.track_epic_fixed_start_date_updated_action(
+          author: current_user,
+          namespace: epic.group
+        )
       end
 
       if fixed_due_date_updated
-        ::Gitlab::UsageDataCounters::EpicActivityUniqueCounter.track_epic_fixed_due_date_updated_action(author: current_user)
+        ::Gitlab::UsageDataCounters::EpicActivityUniqueCounter.track_epic_fixed_due_date_updated_action(
+          author: current_user,
+          namespace: epic.group
+        )
       end
     end
 
@@ -87,9 +146,15 @@ module Epics
       return unless epic.saved_change_to_attribute?(:start_date_is_fixed)
 
       if epic.start_date_is_fixed?
-        ::Gitlab::UsageDataCounters::EpicActivityUniqueCounter.track_epic_start_date_set_as_fixed_action(author: current_user)
+        ::Gitlab::UsageDataCounters::EpicActivityUniqueCounter.track_epic_start_date_set_as_fixed_action(
+          author: current_user,
+          namespace: epic.group
+        )
       else
-        ::Gitlab::UsageDataCounters::EpicActivityUniqueCounter.track_epic_start_date_set_as_inherited_action(author: current_user)
+        ::Gitlab::UsageDataCounters::EpicActivityUniqueCounter.track_epic_start_date_set_as_inherited_action(
+          author: current_user,
+          namespace: epic.group
+        )
       end
     end
 
@@ -97,34 +162,38 @@ module Epics
       return unless epic.saved_change_to_attribute?(:due_date_is_fixed)
 
       if epic.due_date_is_fixed?
-        ::Gitlab::UsageDataCounters::EpicActivityUniqueCounter.track_epic_due_date_set_as_fixed_action(author: current_user)
+        ::Gitlab::UsageDataCounters::EpicActivityUniqueCounter.track_epic_due_date_set_as_fixed_action(
+          author: current_user,
+          namespace: epic.group
+        )
       else
-        ::Gitlab::UsageDataCounters::EpicActivityUniqueCounter.track_epic_due_date_set_as_inherited_action(author: current_user)
+        ::Gitlab::UsageDataCounters::EpicActivityUniqueCounter.track_epic_due_date_set_as_inherited_action(
+          author: current_user,
+          namespace: epic.group
+        )
       end
     end
 
     def reposition_on_board(epic)
+      @epic_board_id = params.delete(:board_id)
+
       return unless params[:move_between_ids]
       return unless epic_board_id
 
       fill_missing_positions_before
 
-      epic_board_position = issuable_for_positioning(epic.id, epic_board_id, create_missing: true)
+      # we want to create missing only for the epic being moved
+      # other records are handled by PositionCreateService
+      epic_board_position = Boards::EpicBoardPosition.find_or_create_by!(epic_board_id: epic_board_id, epic_id: epic.id) # rubocop: disable CodeReuse/ActiveRecord
       handle_move_between_ids(epic_board_position)
 
       epic_board_position.save!
     end
 
-    # we want to create missing only for the epic being moved
-    # other records are handled by PositionCreateService
-    def issuable_for_positioning(id, board_id, create_missing: false)
+    def issuable_for_positioning(id, positioning_scope)
       return unless id
 
-      position = Boards::EpicBoardPosition.find_by_epic_id_and_epic_board_id(id, board_id)
-
-      return position if position
-
-      Boards::EpicBoardPosition.create!(epic_id: id, epic_board_id: board_id) if create_missing
+      positioning_scope.find_by_epic_id(id)
     end
 
     def fill_missing_positions_before
@@ -134,7 +203,7 @@ module Epics
 
       return unless before_id
       # if position for the epic above exists we don't need to create positioning records
-      return if issuable_for_positioning(before_id, epic_board_id)
+      return if Boards::EpicBoardPosition.exists?(epic_board_id: epic_board_id, epic_id: before_id) # rubocop: disable CodeReuse/ActiveRecord
 
       service_params = {
         board_id: epic_board_id,
@@ -145,25 +214,17 @@ module Epics
       Boards::Epics::PositionCreateService.new(board_group, current_user, service_params).execute
     end
 
-    def epic_board_id
-      params[positioning_scope_key]
-    end
-
-    def positioning_scope_key
-      :board_id
-    end
-
     def saved_change_to_epic_dates?(epic)
       (epic.saved_changes.keys.map(&:to_sym) & EPIC_DATE_FIELDS).present?
     end
 
     def track_changes(epic)
       if epic.saved_change_to_attribute?(:title)
-        ::Gitlab::UsageDataCounters::EpicActivityUniqueCounter.track_epic_title_changed_action(author: current_user)
+        ::Gitlab::UsageDataCounters::EpicActivityUniqueCounter.track_epic_title_changed_action(author: current_user, namespace: epic.group)
       end
 
       if epic.saved_change_to_attribute?(:description)
-        ::Gitlab::UsageDataCounters::EpicActivityUniqueCounter.track_epic_description_changed_action(author: current_user)
+        ::Gitlab::UsageDataCounters::EpicActivityUniqueCounter.track_epic_description_changed_action(author: current_user, namespace: epic.group)
         track_task_changes(epic)
       end
     end
@@ -173,9 +234,15 @@ module Epics
 
       epic.updated_tasks.each do |task|
         if task.complete?
-          Gitlab::UsageDataCounters::EpicActivityUniqueCounter.track_epic_task_checked(author: current_user)
+          Gitlab::UsageDataCounters::EpicActivityUniqueCounter.track_epic_task_checked(
+            author: current_user,
+            namespace: epic.group
+          )
         else
-          Gitlab::UsageDataCounters::EpicActivityUniqueCounter.track_epic_task_unchecked(author: current_user)
+          Gitlab::UsageDataCounters::EpicActivityUniqueCounter.track_epic_task_unchecked(
+            author: current_user,
+            namespace: epic.group
+          )
         end
       end
     end

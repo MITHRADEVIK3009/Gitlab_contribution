@@ -22,8 +22,8 @@ module HistoricalUserData
 
     def header_to_value_hash
       {
-        'Date' => -> (historical_datum) { historical_datum.recorded_at.to_s(:csv) },
-        'Active User Count' => 'active_user_count'
+        'Date' => ->(historical_datum) { historical_datum.recorded_at.utc.to_fs(:csv) },
+        'Billable User Count' => 'active_user_count'
       }
     end
 
@@ -33,13 +33,13 @@ module HistoricalUserData
 
     def header_csv
       CSV.generate do |csv|
-        csv << ['License Key', license.data]
+        csv << ['License Key', license.normalized_data]
         csv << ['Email', license.licensee_email]
-        csv << ['License Start Date', license.starts_at&.to_s(:csv)]
-        csv << ['License End Date', license.expires_at&.to_s(:csv)]
+        csv << ['License Start Date', license.starts_at&.to_fs(:csv)]
+        csv << ['License End Date', license.expires_at&.to_fs(:csv)]
         csv << ['Company', license.licensee_company]
-        csv << ['Generated At', Time.current.to_s(:csv)]
-        csv << ['']
+        csv << ['Generated At', Time.current.utc.to_fs(:csv)]
+        csv << ['', '']
       end
     end
   end

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Elastic::DataMigrationService, :elastic, :clean_gitlab_redis_shared_state do
+RSpec.describe Elastic::DataMigrationService, :elastic, :clean_gitlab_redis_shared_state, feature_category: :global_search do
   subject { described_class }
 
   describe '.migrations' do
@@ -10,8 +10,14 @@ RSpec.describe Elastic::DataMigrationService, :elastic, :clean_gitlab_redis_shar
       expect(subject.migrations.count).to eq(subject.migrations.map(&:name).uniq.count)
     end
 
+    it 'all migration versions follow the same format', :aggregate_failures do
+      subject.migrations.each do |migration|
+        expect(migration.version.to_s.length).to eq(14), "#{migration.name} version format is incorrect"
+      end
+    end
+
     context 'migration_files stubbed' do
-      let(:migration_files) { %w(ee/elastic/migrate/20201105180000_example_migration.rb ee/elastic/migrate/20201201130000_example_migration.rb) }
+      let(:migration_files) { %w[ee/elastic/migrate/20201105180000_example_migration.rb ee/elastic/migrate/20201201130000_example_migration.rb] }
 
       before do
         allow(subject).to receive(:migration_files).and_return(migration_files)
@@ -25,6 +31,70 @@ RSpec.describe Elastic::DataMigrationService, :elastic, :clean_gitlab_redis_shar
         expect(migration.version).to eq(20201105180000)
         expect(migration.name).to eq('ExampleMigration')
         expect(migration.filename).to eq(migration_files.first)
+      end
+
+      context 'when exclude_skipped is true' do
+        let(:filename) { 'test.rb' }
+        let(:version) { 20201105180000 }
+        let(:skipped_migration) { Elastic::MigrationRecord.new(version: version, name: 'Test', filename: filename) }
+        let(:migration_files) { ["ee/elastic/migrate/#{version}_#{filename}"] }
+
+        before do
+          allow(subject).to receive(:migration_files).and_return(migration_files)
+          allow(Elastic::MigrationRecord).to receive(:new).and_return(skipped_migration)
+          allow(skipped_migration).to receive(:skip?).and_return(skip)
+        end
+
+        context 'when there is one migration and it is skipped' do
+          let(:skip) { true }
+
+          it 'is empty' do
+            expect(subject.migrations(exclude_skipped: true)).to be_empty
+          end
+        end
+
+        context 'when there is one migration and it is not skipped' do
+          let(:skip) { false }
+
+          it 'returns the migration' do
+            expect(subject.migrations(exclude_skipped: true).first.version).to eq(version)
+          end
+        end
+      end
+    end
+
+    context 'migrations in optimized order for each index' do
+      it 'ensure all update migrations run before backfill migrations' do
+        error_message = <<~DOC
+          Migrations should be ordered so all migrations that use ::Elastic::MigrationUpdateMappingsHelper
+          run before any migrations that use ::Elastic::MigrationUpdateMappingsHelper. If this spec fails, rename the
+          `YYYYMMDDHHMMSS` part of the migration filename with a datetime before the last backfill migration for the
+          index_name.
+          Ref: https://docs.gitlab.com/ee/development/search/advanced_search_migration_styleguide.html#best-practices-for-advanced-search-migrations
+        DOC
+
+        migrations = subject.migrations.map { |m| m.send(:migration) }
+
+        filtered_migrations = migrations.filter do |m|
+          klass = m.class
+          klass.include?(::Elastic::MigrationUpdateMappingsHelper) || klass.include?(::Elastic::MigrationUpdateMappingsHelper)
+        end
+
+        migrations_grouped_by_index = filtered_migrations.group_by { |m| m.send(:index_name) }
+
+        migrations_grouped_by_index.each do |index_name, migrations|
+          backfill_versions = migrations.filter do |m|
+            m.class.include?(::Elastic::MigrationBackfillHelper)
+          end.map(&:version)
+
+          mapping_versions = migrations.filter do |m|
+            m.class.include?(::Elastic::MigrationUpdateMappingsHelper)
+          end.map(&:version)
+
+          backfill_ranges = backfill_versions.each_cons(2).map { |a, b| a..b }
+          result = mapping_versions.select { |v| backfill_ranges.any? { |r| r.include?(v) } }
+          expect(result).to be_empty, "index: #{index_name} - #{error_message}"
+        end
       end
     end
   end
@@ -138,8 +208,8 @@ RSpec.describe Elastic::DataMigrationService, :elastic, :clean_gitlab_redis_shar
 
   describe '.migration_halted_uncached?' do
     let(:migration) { subject.migrations.last }
-    let(:halted_response) { { '_source': { 'state': { halted: true } } }.with_indifferent_access }
-    let(:not_halted_response) { { '_source': { 'state': { halted: false } } }.with_indifferent_access }
+    let(:halted_response) { { _source: { state: { halted: true } } }.with_indifferent_access }
+    let(:not_halted_response) { { _source: { state: { halted: false } } }.with_indifferent_access }
 
     it 'returns true if migration has been halted' do
       allow(migration).to receive(:load_from_index).and_return(not_halted_response)
@@ -171,7 +241,7 @@ RSpec.describe Elastic::DataMigrationService, :elastic, :clean_gitlab_redis_shar
 
   describe '.halted_migration' do
     let(:migration) { subject.migrations.last }
-    let(:halted_response) { { '_source': { 'state': { halted: true } } }.with_indifferent_access }
+    let(:halted_response) { { _source: { state: { halted: true } } }.with_indifferent_access }
 
     before do
       allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::MemoryStore.new)
@@ -197,6 +267,11 @@ RSpec.describe Elastic::DataMigrationService, :elastic, :clean_gitlab_redis_shar
         migration.save!(completed: false)
       end
 
+      after do
+        # reset migration index to prevent flakiness
+        described_class.mark_all_as_completed!
+      end
+
       it 'returns true' do
         expect(subject.pending_migrations?).to eq(true)
       end
@@ -216,6 +291,11 @@ RSpec.describe Elastic::DataMigrationService, :elastic, :clean_gitlab_redis_shar
     before do
       pending_migration1.save!(completed: false)
       pending_migration2.save!(completed: false)
+    end
+
+    after do
+      # reset migration index to prevent flakiness
+      described_class.mark_all_as_completed!
     end
 
     it 'returns only pending migrations' do

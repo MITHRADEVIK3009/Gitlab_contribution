@@ -1,11 +1,10 @@
 # frozen_string_literal: true
 
 class NotificationSetting < ApplicationRecord
+  include EachBatch
   include FromUnion
 
-  enum level: { global: 3, watch: 2, participating: 1, mention: 4, disabled: 0, custom: 5 }
-
-  default_value_for :level, NotificationSetting.levels[:global]
+  enum level: { global: 3, watch: 2, participating: 1, mention: 4, disabled: 0, custom: 5 }, _default: :global
 
   belongs_to :user
   belongs_to :source, polymorphic: true # rubocop:disable Cop/PolymorphicAssociations
@@ -16,7 +15,7 @@ class NotificationSetting < ApplicationRecord
   validates :user_id, uniqueness: { scope: [:source_type, :source_id],
                                     message: "already exists in source",
                                     allow_nil: true }
-  validate :owns_notification_email, if: :notification_email_changed?
+  validate :notification_email_verified, if: :notification_email_changed?
 
   scope :for_groups, -> { where(source_type: 'Namespace') }
 
@@ -62,7 +61,7 @@ class NotificationSetting < ApplicationRecord
   end
 
   def self.allowed_fields(source = nil)
-    NotificationSetting.email_events(source).dup + %i(level notification_email)
+    NotificationSetting.email_events(source).dup + %i[level notification_email]
   end
 
   def email_events
@@ -72,7 +71,8 @@ class NotificationSetting < ApplicationRecord
   EXCLUDED_WATCHER_EVENTS = [
     :push_to_merge_request,
     :issue_due,
-    :success_pipeline
+    :success_pipeline,
+    :approver
   ].freeze
 
   def self.find_or_create_for(source)
@@ -83,6 +83,15 @@ class NotificationSetting < ApplicationRecord
     end
 
     setting
+  end
+
+  def self.reset_email_for_user!(email)
+    where(
+      user_id: email.user_id,
+      notification_email: email.email
+    ).each_batch(of: 500) do |relation|
+      relation.update_all(notification_email: nil)
+    end
   end
 
   # Allow people to receive both failed pipeline/fixed pipeline notifications
@@ -110,11 +119,11 @@ class NotificationSetting < ApplicationRecord
     has_attribute?(event) && !!read_attribute(event)
   end
 
-  def owns_notification_email
+  def notification_email_verified
     return if user.temp_oauth_email?
-    return if notification_email.empty?
+    return if notification_email.blank?
 
-    errors.add(:notification_email, _("is not an email you own")) unless user.verified_emails.include?(notification_email)
+    errors.add(:notification_email, _("must be an email you have verified")) unless user.verified_emails.include?(notification_email)
   end
 end
 

@@ -1,61 +1,41 @@
 .whats-new-drawer {
-  margin-top: $header-height;
-  @include gl-shadow-none;
+  box-shadow: none;
   overflow-y: hidden;
   width: 500px;
 
+  // stylelint-disable-next-line gitlab/no-gl-class
   .gl-infinite-scroll-legend {
-    @include gl-display-none;
+    display: none;
   }
 
+  // stylelint-disable-next-line gitlab/no-gl-class
   .gl-tabs {
-    @include gl-overflow-y-auto;
+    overflow-y: auto;
   }
 
+  // stylelint-disable-next-line gitlab/no-gl-class
   .gl-tabs-nav {
     flex-wrap: nowrap;
     overflow-x: scroll;
     align-items: stretch;
 
     .nav-item {
-      @include gl-flex-shrink-0;
+      flex-shrink: 0;
 
       a {
-        @include gl-h-full;
+        height: 100%;
         line-height: 1.5;
       }
     }
   }
 
+  // stylelint-disable-next-line gitlab/no-gl-class
   .gl-spinner-container {
-    @include gl-w-full;
-    @include gl-absolute;
+    width: 100%;
+    position: absolute;
     top: 50%;
     transform: translateY(-50%);
   }
-}
-
-.with-performance-bar .whats-new-drawer {
-  margin-top: calc(#{$performance-bar-height} + #{$header-height});
-}
-
-.gl-badge.whats-new-item-badge {
-  background-color: $purple-light;
-  color: $purple;
-  @include gl-font-weight-bold;
-}
-
-.whats-new-item-title-link {
-  &:hover,
-  &:focus,
-  &:active {
-    @include gl-text-gray-900;
-  }
-}
-
-.whats-new-item-image {
-  border-color: $gray-50;
-  height: 250px;
 }
 
 .whats-new-modal-backdrop {

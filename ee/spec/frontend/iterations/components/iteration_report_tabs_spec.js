@@ -4,8 +4,9 @@ import { mount, shallowMount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import IterationReportIssues from 'ee/iterations/components/iteration_report_issues.vue';
 import IterationReportTabs from 'ee/iterations/components/iteration_report_tabs.vue';
-import { GroupBy, Namespace } from 'ee/iterations/constants';
-import LabelsSelect from '~/vue_shared/components/sidebar/labels_select_vue/labels_select_root.vue';
+import { GROUP_BY_LABEL } from 'ee/iterations/constants';
+import { WORKSPACE_GROUP } from '~/issues/constants';
+import LabelsSelect from '~/sidebar/components/labels/labels_select_vue/labels_select_root.vue';
 
 describe('Iterations report tabs', () => {
   let wrapper;
@@ -14,7 +15,7 @@ describe('Iterations report tabs', () => {
   const defaultProps = {
     fullPath,
     iterationId: `gid://gitlab/Iteration/${id}`,
-    namespaceType: Namespace.Group,
+    namespaceType: WORKSPACE_GROUP,
   };
 
   const findGlFormSelectOptionAt = (index) =>
@@ -45,11 +46,6 @@ describe('Iterations report tabs', () => {
       },
     });
   };
-
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
 
   describe('IterationReportIssues component', () => {
     it('is rendered', () => {
@@ -103,7 +99,7 @@ describe('Iterations report tabs', () => {
 
       describe('when group by `Label` option is selected', () => {
         beforeEach(() => {
-          mountComponent({ data: { groupBySelection: GroupBy.Label } });
+          mountComponent({ data: { groupBySelection: GROUP_BY_LABEL } });
         });
 
         it('is shown', () => {
@@ -135,7 +131,7 @@ describe('Iterations report tabs', () => {
     ];
 
     beforeEach(() => {
-      mountComponent({ data: { groupBySelection: GroupBy.Label } });
+      mountComponent({ data: { groupBySelection: GROUP_BY_LABEL } });
     });
 
     describe('when labels with issues are selected', () => {

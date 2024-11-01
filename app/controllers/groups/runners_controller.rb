@@ -1,63 +1,73 @@
 # frozen_string_literal: true
 
 class Groups::RunnersController < Groups::ApplicationController
-  # Proper policies should be implemented per
-  # https://gitlab.com/gitlab-org/gitlab-foss/issues/45894
-  before_action :authorize_admin_group!
+  # overrriden in EE
+  def self.needs_authorize_read_group_runners
+    [:index, :show]
+  end
 
-  before_action :runner, only: [:edit, :update, :destroy, :pause, :resume, :show]
+  before_action :authorize_read_group_runners!, only: needs_authorize_read_group_runners
+  before_action :authorize_create_group_runners!, only: [:new, :register]
+  before_action :authorize_update_runner!, only: [:edit, :update]
+  before_action :runner, only: [:edit, :update, :show, :register]
 
   feature_category :runner
+  urgency :low
 
-  def show
+  def index
+    @allow_registration_token = @group.allow_runner_registration_token?
+    @group_runner_registration_token = @group.runners_token if can?(current_user, :register_group_runners, group)
+
+    @group_new_runner_path = new_group_runner_path(@group) if can?(current_user, :create_runner, group)
+
+    Gitlab::Tracking.event(self.class.name, 'index', user: current_user, namespace: @group)
   end
 
-  def edit
-  end
+  def show; end
+
+  def edit; end
 
   def update
-    if Ci::UpdateRunnerService.new(@runner).update(runner_params)
+    if Ci::Runners::UpdateRunnerService.new(current_user, @runner).execute(runner_params).success?
       redirect_to group_runner_path(@group, @runner), notice: _('Runner was successfully updated.')
     else
       render 'edit'
     end
   end
 
-  def destroy
-    if @runner.belongs_to_more_than_one_project?
-      redirect_to group_settings_ci_cd_path(@group, anchor: 'runners-settings'), status: :found, alert: _('Runner was not deleted because it is assigned to multiple projects.')
-    else
-      @runner.destroy
+  def new; end
 
-      redirect_to group_settings_ci_cd_path(@group, anchor: 'runners-settings'), status: :found
-    end
-  end
-
-  def resume
-    if Ci::UpdateRunnerService.new(@runner).update(active: true)
-      redirect_to group_settings_ci_cd_path(@group, anchor: 'runners-settings'), notice: _('Runner was successfully updated.')
-    else
-      redirect_to group_settings_ci_cd_path(@group, anchor: 'runners-settings'), alert: _('Runner was not updated.')
-    end
-  end
-
-  def pause
-    if Ci::UpdateRunnerService.new(@runner).update(active: false)
-      redirect_to group_settings_ci_cd_path(@group, anchor: 'runners-settings'), notice: _('Runner was successfully updated.')
-    else
-      redirect_to group_settings_ci_cd_path(@group, anchor: 'runners-settings'), alert: _('Runner was not updated.')
-    end
+  def register
+    render_404 unless runner.registration_available?
   end
 
   private
 
   def runner
-    @runner ||= Ci::RunnersFinder.new(current_user: current_user, group: @group, params: {}).execute
-                                                                                            .except(:limit, :offset)
-                                                                                            .find(params[:id])
+    group_params = { group: @group, membership: :all_available }
+
+    @runner ||= Ci::RunnersFinder.new(current_user: current_user, params: group_params).execute
+      .except(:limit, :offset)
+      .find(params[:id])
+  rescue Gitlab::Access::AccessDeniedError
+    nil
   end
 
   def runner_params
     params.require(:runner).permit(Ci::Runner::FORM_EDITABLE)
   end
+
+  def authorize_update_runner!
+    return if can?(current_user, :update_runner, runner)
+
+    render_404
+  end
+
+  def authorize_create_group_runners!
+    return if can?(current_user, :create_runner, group)
+
+    render_404
+  end
 end
+
+Groups::RunnersController.prepend_mod

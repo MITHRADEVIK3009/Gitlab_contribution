@@ -7,23 +7,17 @@ module Gitlab
         class Build < Seed::Base
           include Gitlab::Utils::StrongMemoize
 
-          EnvironmentCreationFailure = Class.new(StandardError)
-
           delegate :dig, to: :@seed_attributes
 
-          def initialize(context, attributes, previous_stages, current_stage)
+          def initialize(context, attributes, stages_for_needs_lookup)
             @context = context
             @pipeline = context.pipeline
             @seed_attributes = attributes
-            @stages_for_needs_lookup = if Feature.enabled?(:ci_same_stage_job_needs, @pipeline.project, default_enabled: :yaml)
-                                         (previous_stages + [current_stage]).compact
-                                       else
-                                         previous_stages
-                                       end
-
+            @stages_for_needs_lookup = stages_for_needs_lookup.compact
             @needs_attributes = dig(:needs_attributes)
             @resource_group_key = attributes.delete(:resource_group_key)
             @job_variables = @seed_attributes.delete(:job_variables)
+            @execution_config_attribute = @seed_attributes.delete(:execution_config)
             @root_variables_inheritance = @seed_attributes.delete(:root_variables_inheritance) { true }
 
             @using_rules  = attributes.key?(:rules)
@@ -35,11 +29,11 @@ module Gitlab
             @except = Gitlab::Ci::Build::Policy
               .fabricate(attributes.delete(:except))
             @rules = Gitlab::Ci::Build::Rules
-              .new(attributes.delete(:rules), default_when: 'on_success')
+              .new(attributes.delete(:rules), default_when: attributes[:when])
             @cache = Gitlab::Ci::Build::Cache
               .new(attributes.delete(:cache), @pipeline)
 
-            recalculate_yaml_variables!
+            calculate_yaml_variables!
           end
 
           def name
@@ -47,7 +41,7 @@ module Gitlab
           end
 
           def included?
-            strong_memoize(:inclusion) do
+            logger.instrument(:pipeline_seed_build_inclusion) do
               if @using_rules
                 rules_result.pass?
               elsif @using_only || @using_except
@@ -57,14 +51,18 @@ module Gitlab
               end
             end
           end
+          strong_memoize_attr :included?
 
           def errors
-            return unless included?
+            logger.instrument(:pipeline_seed_build_errors) do
+              # We check rules errors before checking "included?" because rules affects its inclusion status.
+              next rules_errors if rules_errors
+              next unless included?
 
-            strong_memoize(:errors) do
               [needs_errors, variable_expansion_errors].compact.flatten
             end
           end
+          strong_memoize_attr :errors
 
           def attributes
             @seed_attributes
@@ -73,6 +71,7 @@ module Gitlab
               .deep_merge(allow_failure_criteria_attributes)
               .deep_merge(@cache.cache_attributes)
               .deep_merge(runner_tags)
+              .deep_merge(build_execution_config_attribute)
           end
 
           def bridge?
@@ -83,55 +82,26 @@ module Gitlab
           end
 
           def to_resource
-            strong_memoize(:resource) do
-              processable = initialize_processable
-              assign_resource_group(processable)
-              processable
-            end
-          end
-
-          def initialize_processable
-            if bridge?
-              ::Ci::Bridge.new(attributes)
-            else
-              ::Ci::Build.new(attributes).tap do |build|
-                build.assign_attributes(self.class.environment_attributes_for(build))
+            logger.instrument(:pipeline_seed_build_to_resource) do
+              if bridge?
+                ::Ci::Bridge.new(attributes)
+              else
+                ::Ci::Build.new(attributes)
               end
             end
           end
-
-          def assign_resource_group(processable)
-            processable.resource_group =
-              Seed::Processable::ResourceGroup.new(processable, @resource_group_key)
-                                              .to_resource
-          end
-
-          def self.environment_attributes_for(build)
-            return {} unless build.has_environment?
-
-            environment = Seed::Environment.new(build).to_resource
-
-            # If there is a validation error on environment creation, such as
-            # the name contains invalid character, the build falls back to a
-            # non-environment job.
-            unless environment.persisted?
-              Gitlab::ErrorTracking.track_exception(
-                EnvironmentCreationFailure.new,
-                project_id: build.project_id,
-                reason: environment.errors.full_messages.to_sentence)
-
-              return { environment: nil }
-            end
-
-            {
-              deployment: Seed::Deployment.new(build, environment).to_resource,
-              metadata_attributes: {
-                expanded_environment_name: environment.name
-              }
-            }
-          end
+          strong_memoize_attr :to_resource
 
           private
+
+          delegate :logger, to: :@context
+
+          def build_execution_config_attribute
+            return {} unless @execution_config_attribute
+
+            execution_config = @context.find_or_build_execution_config(@execution_config_attribute)
+            { execution_config: execution_config }
+          end
 
           def all_of_only?
             @only.all? { |spec| spec.satisfied_by?(@pipeline, evaluate_context) }
@@ -152,6 +122,7 @@ module Gitlab
             end
 
             @needs_attributes.flat_map do |need|
+              # We ignore the optional needed job in case it is excluded from the pipeline due to the job's rules.
               next if need[:optional]
 
               result = need_present?(need)
@@ -171,7 +142,7 @@ module Gitlab
           end
 
           def variable_expansion_errors
-            expanded_collection = evaluate_context.variables.sort_and_expand_all(@pipeline.project)
+            expanded_collection = evaluate_context.variables.sort_and_expand_all
             errors = expanded_collection.errors
             ["#{name}: #{errors}"] if errors
           end
@@ -184,41 +155,46 @@ module Gitlab
               ref: @pipeline.ref,
               tag: @pipeline.tag,
               trigger_request: @pipeline.legacy_trigger,
-              protected: @pipeline.protected_ref?
+              protected: @pipeline.protected_ref?,
+              partition_id: @pipeline.partition_id,
+              metadata_attributes: { partition_id: @pipeline.partition_id }
             }
           end
 
           def rules_attributes
-            strong_memoize(:rules_attributes) do
-              next {} unless @using_rules
+            return {} unless @using_rules
 
-              rules_variables_result = ::Gitlab::Ci::Variables::Helpers.merge_variables(
-                @seed_attributes[:yaml_variables], rules_result.variables
-              )
+            rules_variables_result = ::Gitlab::Ci::Variables::Helpers.merge_variables(
+              @seed_attributes[:yaml_variables], rules_result.variables
+            )
 
-              rules_result.build_attributes.merge(yaml_variables: rules_variables_result)
-            end
+            rules_result.build_attributes.merge(yaml_variables: rules_variables_result)
           end
+          strong_memoize_attr :rules_attributes
 
           def rules_result
-            strong_memoize(:rules_result) do
-              @rules.evaluate(@pipeline, evaluate_context)
-            end
+            @rules.evaluate(@pipeline, evaluate_context)
           end
+          strong_memoize_attr :rules_result
+
+          def rules_errors
+            ["Failed to parse rule for #{name}: #{rules_result.errors.join(', ')}"] if rules_result.errors.present?
+          end
+          strong_memoize_attr :rules_errors
 
           def evaluate_context
-            strong_memoize(:evaluate_context) do
-              Gitlab::Ci::Build::Context::Build.new(@pipeline, @seed_attributes)
-            end
+            Gitlab::Ci::Build::Context::Build.new(@pipeline, @seed_attributes)
           end
+          strong_memoize_attr :evaluate_context
 
           def runner_tags
             { tag_list: evaluate_runner_tags }.compact
           end
+          strong_memoize_attr :runner_tags
 
           def evaluate_runner_tags
-            @seed_attributes[:tag_list]&.map do |tag|
-              ExpandVariables.expand_existing(tag, evaluate_context.variables)
+            @seed_attributes.delete(:tag_list)&.map do |tag|
+              ExpandVariables.expand_existing(tag, -> { evaluate_context.variables_hash })
             end
           end
 
@@ -232,7 +208,7 @@ module Gitlab
             { options: { allow_failure_criteria: nil } }
           end
 
-          def recalculate_yaml_variables!
+          def calculate_yaml_variables!
             @seed_attributes[:yaml_variables] = Gitlab::Ci::Variables::Helpers.inherit_yaml_variables(
               from: @context.root_variables, to: @job_variables, inheritance: @root_variables_inheritance
             )
@@ -242,5 +218,3 @@ module Gitlab
     end
   end
 end
-
-Gitlab::Ci::Pipeline::Seed::Build.prepend_mod_with('Gitlab::Ci::Pipeline::Seed::Build')

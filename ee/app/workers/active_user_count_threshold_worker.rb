@@ -5,14 +5,12 @@ class ActiveUserCountThresholdWorker # rubocop:disable Scalability/IdempotentWor
 
   data_consistency :always
 
-  sidekiq_options retry: 3
   # rubocop:disable Scalability/CronWorkerContext
   # This worker does not perform work scoped to a context
   include CronjobQueue
   # rubocop:enable Scalability/CronWorkerContext
 
-  feature_category :license
-  tags :exclude_from_kubernetes
+  feature_category :plan_provisioning
 
   def perform
     License.with_valid_license do |license|

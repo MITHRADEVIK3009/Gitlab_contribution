@@ -1,14 +1,14 @@
 <script>
-import { GlIcon, GlLink, GlSprintf } from '@gitlab/ui';
+import { GlLink, GlSprintf, GlAnimatedUploadIcon } from '@gitlab/ui';
 import { __ } from '~/locale';
 import { VALID_DATA_TRANSFER_TYPE, VALID_IMAGE_FILE_MIMETYPE } from './constants';
 import { isValidImage } from './utils';
 
 export default {
   components: {
-    GlIcon,
     GlLink,
     GlSprintf,
+    GlAnimatedUploadIcon,
   },
   props: {
     displayAsCard: {
@@ -20,6 +20,16 @@ export default {
       type: Boolean,
       required: false,
       default: false,
+    },
+    uploadSingleMessage: {
+      type: String,
+      required: false,
+      default: __('Drop or %{linkStart}upload%{linkEnd} file to attach'),
+    },
+    uploadMultipleMessage: {
+      type: String,
+      required: false,
+      default: __('Drop or %{linkStart}upload%{linkEnd} files to attach'),
     },
     dropToStartMessage: {
       type: String,
@@ -41,11 +51,22 @@ export default {
       required: false,
       default: false,
     },
+    inputFieldName: {
+      type: String,
+      required: false,
+      default: 'upload_file',
+    },
+    shouldUpdateInputOnFileDrop: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
   },
   data() {
     return {
       dragCounter: 0,
-      isDragDataValid: false,
+      isDragDataValid: true,
+      animateUploadIcon: false,
     };
   },
   computed: {
@@ -54,8 +75,7 @@ export default {
     },
     iconStyles() {
       return {
-        size: this.displayAsCard ? 24 : 16,
-        class: this.displayAsCard ? 'gl-mb-2' : 'gl-mr-3 gl-text-gray-500',
+        class: this.displayAsCard ? 'gl-mb-3' : 'gl-mr-3',
       };
     },
     validMimeTypeString() {
@@ -84,6 +104,30 @@ export default {
         return;
       }
 
+      // NOTE: This is a temporary solution to integrate dropzone into a Rails
+      // form. On file drop if `shouldUpdateInputOnFileDrop` is true, the file
+      // input value is updated. So that when the form is submitted — the file
+      // value would be send together with the form data. This solution should
+      // be removed when License file upload page is fully migrated:
+      // https://gitlab.com/gitlab-org/gitlab/-/issues/352501
+      // NOTE: as per https://caniuse.com/mdn-api_htmlinputelement_files, IE11
+      // is not able to set input.files property, thought the user would still
+      // be able to use the file picker dialogue option, by clicking the
+      // "openFileUpload" button
+      if (this.shouldUpdateInputOnFileDrop) {
+        // Since FileList cannot be easily manipulated, to match requirement of
+        // singleFileSelection, we're throwing an error if multiple files were
+        // dropped on the dropzone
+        // NOTE: we can drop this logic together with
+        // `shouldUpdateInputOnFileDrop` flag
+        if (this.singleFileSelection && files.length > 1) {
+          this.$emit('error');
+          return;
+        }
+
+        this.$refs.fileUpload.files = files;
+      }
+
       this.$emit('change', this.singleFileSelection ? files[0] : files);
     },
     ondragenter(e) {
@@ -99,13 +143,19 @@ export default {
     onFileInputChange(e) {
       this.$emit('change', this.singleFileSelection ? e.target.files[0] : e.target.files);
     },
+    onMouseEnter() {
+      this.animateUploadIcon = true;
+    },
+    onMouseLeave() {
+      this.animateUploadIcon = false;
+    },
   },
 };
 </script>
 
 <template>
   <div
-    class="gl-w-full gl-relative"
+    class="gl-relative gl-w-full"
     @dragstart.prevent.stop
     @dragend.prevent.stop
     @dragover.prevent.stop
@@ -115,28 +165,25 @@ export default {
   >
     <slot>
       <button
-        class="card upload-dropzone-card upload-dropzone-border gl-w-full gl-h-full gl-align-items-center gl-justify-content-center gl-p-3"
+        class="card upload-dropzone-card upload-dropzone-border gl-mb-0 gl-h-full gl-w-full gl-items-center gl-justify-center gl-px-5 gl-py-4"
+        type="button"
         @click="openFileUpload"
+        @mouseenter="onMouseEnter"
+        @mouseleave="onMouseLeave"
       >
         <div
-          :class="{ 'gl-flex-direction-column': displayAsCard }"
-          class="gl-display-flex gl-align-items-center gl-justify-content-center gl-text-center"
+          :class="{ 'gl-flex-col': displayAsCard }"
+          class="gl-flex gl-items-center gl-justify-center gl-text-center"
           data-testid="dropzone-area"
         >
-          <gl-icon name="upload" :size="iconStyles.size" :class="iconStyles.class" />
+          <gl-animated-upload-icon :is-on="animateUploadIcon" :class="iconStyles.class" />
           <p class="gl-mb-0" data-testid="upload-text">
-            <slot name="upload-text" :openFileUpload="openFileUpload">
+            <slot name="upload-text" :open-file-upload="openFileUpload">
               <gl-sprintf
-                :message="
-                  singleFileSelection
-                    ? __('Drop or %{linkStart}upload%{linkEnd} file to attach')
-                    : __('Drop or %{linkStart}upload%{linkEnd} files to attach')
-                "
+                :message="singleFileSelection ? uploadSingleMessage : uploadMultipleMessage"
               >
                 <template #link="{ content }">
-                  <gl-link @click.stop="openFileUpload">
-                    {{ content }}
-                  </gl-link>
+                  <gl-link @click.stop="openFileUpload">{{ content }}</gl-link>
                 </template>
               </gl-sprintf>
             </slot>
@@ -147,7 +194,7 @@ export default {
       <input
         ref="fileUpload"
         type="file"
-        name="upload_file"
+        :name="inputFieldName"
         :accept="validFileMimetypes"
         class="hide"
         :multiple="!singleFileSelection"
@@ -157,11 +204,11 @@ export default {
     <transition name="upload-dropzone-fade">
       <div
         v-show="dragging && !enableDragBehavior"
-        class="card upload-dropzone-border upload-dropzone-overlay gl-w-full gl-h-full gl-absolute gl-display-flex gl-align-items-center gl-justify-content-center gl-p-3 gl-bg-white"
+        class="card upload-dropzone-border upload-dropzone-overlay gl-absolute gl-flex gl-h-full gl-w-full gl-items-center gl-justify-center gl-p-4"
       >
-        <div v-show="!isDragDataValid" class="mw-50 gl-text-center">
+        <div v-show="!isDragDataValid" class="gl-max-w-1/2 gl-text-center">
           <slot name="invalid-drag-data-slot">
-            <h3 :class="{ 'gl-font-base gl-display-inline': !displayAsCard }">
+            <h3 :class="{ 'gl-inline gl-text-base': !displayAsCard }">
               {{ __('Oh no!') }}
             </h3>
             <span>{{
@@ -171,9 +218,9 @@ export default {
             }}</span>
           </slot>
         </div>
-        <div v-show="isDragDataValid" class="mw-50 gl-text-center">
+        <div v-show="isDragDataValid" class="gl-max-w-1/2 gl-text-center">
           <slot name="valid-drag-data-slot">
-            <h3 :class="{ 'gl-font-base gl-display-inline': !displayAsCard }">
+            <h3 :class="{ 'gl-inline gl-text-base': !displayAsCard }">
               {{ __('Incoming!') }}
             </h3>
             <span>{{ dropToStartMessage }}</span>

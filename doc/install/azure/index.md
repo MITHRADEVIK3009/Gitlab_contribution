@@ -1,12 +1,15 @@
 ---
-stage: Enablement
+stage: Systems
 group: Distribution
-info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/engineering/ux/technical-writing/#assignments
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 description: 'Learn how to spin up a pre-configured GitLab VM on Microsoft Azure.'
-type: howto
 ---
 
-# Install GitLab on Microsoft Azure **(FREE SELF)**
+# Install GitLab on Microsoft Azure
+
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** Self-managed
 
 For users of the Microsoft Azure business cloud, GitLab has a pre-configured offering in
 the [Azure Marketplace](https://azuremarketplace.microsoft.com/en-us/marketplace/).
@@ -15,7 +18,7 @@ Enterprise Edition in a single Virtual Machine (VM).
 
 ## Prerequisite
 
-You'll need an account on Azure. Use of the following methods to obtain an account:
+You need an account on Azure. Use of the following methods to obtain an account:
 
 - If you or your company already have an account with a subscription, use that account.
   If not, you can [open your own Azure account for free](https://azure.microsoft.com/en-us/free/).
@@ -61,9 +64,9 @@ The first items you need to configure are the basic settings of the underlying v
 1. Enter a name for the VM, for example `GitLab`.
 1. Select a region.
 1. In **Availability options**, select **Availability zone** and set it to `1`.
-   Read more about the [availability zones](https://docs.microsoft.com/en-us/azure/virtual-machines/availability).
+   Read more about the [availability zones](https://learn.microsoft.com/en-us/azure/virtual-machines/availability).
 1. Ensure the selected image is set to **GitLab - Gen1**.
-1. Select the VM size based on the [hardware requirements](../requirements.md#hardware-requirements).
+1. Select the VM size based on the [hardware requirements](../requirements.md).
    Because the minimum system requirements to run a GitLab environment for up to 500 users
    is covered by the `D4s_v3` size, select that option.
 1. Set the authentication type to **SSH public key**.
@@ -71,8 +74,8 @@ The first items you need to configure are the basic settings of the underlying v
    the user Azure uses to connect to the VM through SSH. By default, the user
    has root access.
 1. Determine if you want to provide your own SSH key or let Azure create one for you.
-   Read the [SSH documentation](../../ssh/index.md) to learn more about how to set up SSH
-   public keys.
+   For more information about how to set up SSH
+   public keys, see [SSH](../../user/ssh.md).
 
 Review your entered settings, and then proceed to the Disks tab.
 
@@ -83,7 +86,7 @@ For the disks:
 1. For the OS disk type, select **Premium SSD**.
 1. Select the default encryption.
 
-[Read more about the types of disks](https://docs.microsoft.com/en-us/azure/virtual-machines/managed-disks-overview) that Azure provides.
+[Read more about the types of disks](https://learn.microsoft.com/en-us/azure/virtual-machines/managed-disks-overview) that Azure provides.
 
 Review your settings, and then proceed to the Networking tab.
 
@@ -155,11 +158,11 @@ to assign a descriptive DNS name to the VM:
 1. Enter a descriptive DNS name for your instance in the **DNS name label** field,
    for example `gitlab-prod`. This makes the VM accessible at
    `gitlab-prod.eastus.cloudapp.azure.com`.
-1. Select **Save** for the changes to take effect.
+1. Select **Save**.
 
 Eventually, most users want to use their own domain name. For you to do this, you need to add a DNS `A` record
 with your domain registrar that points to the public IP address of your Azure VM.
-You can use [Azure's DNS](https://docs.microsoft.com/en-us/azure/dns/dns-delegate-domain-azure-dns)
+You can use [Azure's DNS](https://learn.microsoft.com/en-us/azure/dns/dns-delegate-domain-azure-dns)
 or some [other registrar](https://docs.gitlab.com/omnibus/settings/dns.html).
 
 ### Change the GitLab external URL
@@ -185,13 +188,13 @@ To set up the GitLab external URL:
 
    NOTE:
    If you need to reset your credentials, read
-   [how to reset SSH credentials for a user on an Azure VM](https://docs.microsoft.com/en-us/troubleshoot/azure/virtual-machines/troubleshoot-ssh-connection#reset-ssh-credentials-for-a-user).
+   [how to reset SSH credentials for a user on an Azure VM](https://learn.microsoft.com/en-us/troubleshoot/azure/virtual-machines/linux/troubleshoot-ssh-connection#reset-ssh-credentials-for-a-user).
 
 1. Open `/etc/gitlab/gitlab.rb` with your editor.
 1. Find `external_url` and replace it with your own domain name. For the sake
    of this example, use the default domain name Azure sets up.
    Using `https` in the URL
-   [automatically enables](https://docs.gitlab.com/omnibus/settings/ssl.html#lets-encrypt-integration),
+   [automatically enables](https://docs.gitlab.com/omnibus/settings/ssl/index.html#lets-encrypt-integration),
    Let's Encrypt, and sets HTTPS by default:
 
    ```ruby
@@ -214,6 +217,14 @@ To set up the GitLab external URL:
    sudo gitlab-ctl reconfigure
    ```
 
+1. To prevent the domain name from
+   [resetting after a reboot](https://docs.bitnami.com/aws/apps/gitlab/configuration/change-default-address/),
+   rename the utility that Bitnami uses:
+
+   ```shell
+   sudo mv /opt/bitnami/apps/gitlab/bnconfig /opt/bitnami/apps/gitlab/bnconfig.bak
+   ```
+
 You can now visit GitLab with your browser at the new external URL.
 
 ### Visit GitLab for the first time
@@ -221,14 +232,14 @@ You can now visit GitLab with your browser at the new external URL.
 Use the domain name you set up earlier to visit your new GitLab instance
 in your browser. In this example, it's `https://gitlab-prod.eastus.cloudapp.azure.com`.
 
-The first thing that appears is the sign-in page. GitLab creates an admin user by default.
+The first thing that appears is the sign-in page. GitLab creates an administrator user by default.
 The credentials are:
 
 - Username: `root`
-- Password: the password is automatically created, and there are [two ways to
-  find it](https://docs.bitnami.com/azure/faq/get-started/find-credentials/).
+- Password: the password is automatically created, and there are
+  [two ways to find it](https://docs.bitnami.com/azure/faq/get-started/find-credentials/).
 
-After signing in, be sure to immediately [change the password](../../user/profile/index.md#change-your-password).
+After signing in, be sure to immediately [change the password](../../user/profile/user_passwords.md#change-your-password).
 
 ## Maintain your GitLab instance
 
@@ -240,8 +251,8 @@ in this section whenever you need to update GitLab.
 
 To determine the version of GitLab you're currently running:
 
-1. On the top bar, select **Menu >** **{admin}** **Admin**.
-1. On the left sidebar, select **Overview > Dashboard**.
+1. On the left sidebar, at the bottom, select **Admin**.
+1. Select **Overview > Dashboard**.
 1. Find the version under the **Components** table.
 
 If there's a newer available version of GitLab that contains one or more
@@ -280,13 +291,13 @@ To update GitLab to the latest version:
    before anything else.
    ```
 
-Refresh your GitLab instance in the browser and go to the Admin Area. You should now have an
+Refresh your GitLab instance in the browser and go to the **Admin** area. You should now have an
 up-to-date GitLab instance.
 
 ## Next steps and further configuration
 
 Now that you have a functional GitLab instance, follow the
-[next steps](../index.md#next-steps) to learn what more you can do with your
+[next steps](../next_steps.md) to learn what more you can do with your
 new installation.
 
 ## Troubleshooting
@@ -304,14 +315,10 @@ a GPG key [deprecated in April 2020](https://about.gitlab.com/blog/2020/03/30/gp
 
 If you try to update the repositories, the system returns the following error:
 
-<!-- vale gitlab.ReferenceLinks = NO -->
-
 ```plaintext
 [   21.023494] apt-setup[1198]: W: GPG error: https://packages.gitlab.com/gitlab/gitlab-ee/debian buster InRelease: The following signatures couldn't be verified because the public key is not available: NO_PUBKEY 3F01618A51312F3F
 [   21.024033] apt-setup[1198]: E: The repository 'https://packages.gitlab.com/gitlab/gitlab-ee/debian buster InRelease' is not signed.
 ```
-
-<!-- vale gitlab.ReferenceLinks = YES -->
 
 To fix this, fetch the new GPG key:
 

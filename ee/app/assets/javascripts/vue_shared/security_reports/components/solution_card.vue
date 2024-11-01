@@ -1,49 +1,38 @@
 <script>
+import SafeHtml from '~/vue_shared/directives/safe_html';
+import { renderGFM } from '~/behaviors/markdown/render_gfm';
+import { s__ } from '~/locale';
+
 export default {
+  directives: {
+    SafeHtml,
+  },
   props: {
-    solution: {
+    solutionText: {
       type: String,
-      default: '',
-      required: false,
+      required: true,
     },
-    remediation: {
-      type: Object,
-      default: null,
-      required: false,
-    },
-    hasDownload: {
+    canDownloadPatch: {
       type: Boolean,
-      default: false,
-      required: false,
-    },
-    hasMr: {
-      type: Boolean,
-      default: false,
-      required: false,
+      required: true,
     },
   },
-  computed: {
-    solutionText() {
-      return this.solution || (this.remediation && this.remediation.summary);
-    },
-    showCreateMergeRequestMsg() {
-      return !this.hasMr && Boolean(this.remediation) && this.hasDownload;
-    },
+  i18n: {
+    createMergeRequestMsg: s__(
+      'ciReport|Create a merge request to implement this solution, or download and apply the patch manually.',
+    ),
+  },
+  mounted() {
+    renderGFM(this.$refs.markdownContent);
   },
 };
 </script>
 <template>
-  <div v-if="solutionText" class="md my-4">
+  <div>
     <h3>{{ s__('ciReport|Solution') }}</h3>
-    <div ref="solution-text">
-      {{ solutionText }}
-      <template v-if="showCreateMergeRequestMsg">
-        {{
-          s__(
-            'ciReport|Create a merge request to implement this solution, or download and apply the patch manually.',
-          )
-        }}
-      </template>
-    </div>
+    <p ref="markdownContent" v-safe-html="solutionText" data-testid="solution-text"></p>
+    <p v-if="canDownloadPatch" class="gl-italic" data-testid="create-mr-message">
+      {{ $options.i18n.createMergeRequestMsg }}
+    </p>
   </div>
 </template>

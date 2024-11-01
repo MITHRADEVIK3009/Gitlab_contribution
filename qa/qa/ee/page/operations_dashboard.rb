@@ -5,15 +5,19 @@ module QA
     module Page
       class OperationsDashboard < QA::Page::Base
         include QA::Page::Component::ProjectSelector
-        include QA::Page::Component::CiBadgeLink
+        include QA::Page::Component::CiIcon
 
         view 'ee/app/assets/javascripts/operations/components/dashboard/dashboard.vue' do
-          element :add_projects_button
-          element :add_projects_modal
+          element 'add-projects-button'
+          element 'add-projects-modal'
         end
 
         view 'ee/app/assets/javascripts/operations/components/dashboard/project.vue' do
-          element :dashboard_project_card
+          element 'dashboard-project-card'
+        end
+
+        view 'ee/app/assets/javascripts/operations/components/dashboard/project_header.vue' do
+          element 'remove-project-button'
         end
 
         def add_project(project_name)
@@ -22,18 +26,12 @@ module QA
           within_add_projects_modal do
             fill_project_search_input(project_name)
             select_project
-            find('button.btn.btn-success').click
-          end
-        end
-
-        def remove_all_projects
-          project_cards.each do |card|
-            card.find('button.btn.js-remove-button').click
+            find('button.btn.btn-confirm').click
           end
         end
 
         def has_project_card?
-          has_element? :dashboard_project_card
+          has_element? 'dashboard-project-card'
         end
 
         def find_project_card_by_name(name)
@@ -44,23 +42,27 @@ module QA
         end
 
         def pipeline_status(project_card)
-          project_card.find(element_selector_css(:status_badge)).text
+          within(project_card) do
+            find_element('ci-icon-text')
+          end.text
         end
 
         private
 
         def project_cards
-          all_elements(:dashboard_project_card, minimum: 1)
+          all_elements('dashboard-project-card', minimum: 1)
         end
 
-        def within_add_projects_modal
-          within_element(:add_projects_modal) do
-            yield
-          end
+        def remove_project_buttons
+          all_elements('remove-project-button', minimum: 1)
+        end
+
+        def within_add_projects_modal(&block)
+          within_element('add-projects-modal', &block)
         end
 
         def open_add_project_modal
-          click_element :add_projects_button
+          click_element 'add-projects-button'
         end
       end
     end

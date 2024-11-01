@@ -1,12 +1,13 @@
 #import "./board_list.fragment.graphql"
 
-mutation CreateBoardList(
+mutation createBoardListEE(
   $boardId: BoardID!
   $backlog: Boolean
   $labelId: LabelID
   $milestoneId: MilestoneID
   $iterationId: IterationID
   $assigneeId: UserID
+  $position: Int
 ) {
   boardListCreate(
     input: {
@@ -16,6 +17,7 @@ mutation CreateBoardList(
       milestoneId: $milestoneId
       iterationId: $iterationId
       assigneeId: $assigneeId
+      position: $position
     }
   ) {
     list {

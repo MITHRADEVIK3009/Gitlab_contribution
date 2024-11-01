@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe EpicPolicy do
+RSpec.describe EpicPolicy, feature_category: :portfolio_management do
   include ExternalAuthorizationServiceHelpers
 
   let(:user) { create(:user) }
@@ -26,23 +26,90 @@ RSpec.describe EpicPolicy do
     it { is_expected.to be_disallowed(:admin_note) }
   end
 
-  shared_examples 'can only read epics' do
+  shared_examples 'can resolve epic discussions' do
+    it { is_expected.to be_allowed(:resolve_note) }
+  end
+
+  shared_examples 'cannot resolve epic discussions' do
+    it { is_expected.to be_disallowed(:resolve_note) }
+  end
+
+  shared_examples 'can admin epic relations' do
     it do
-      is_expected.to be_allowed(:read_epic, :read_epic_iid, :read_note, :create_todo)
-      is_expected.to be_disallowed(:update_epic, :destroy_epic, :admin_epic, :create_epic)
+      is_expected.to be_allowed(
+        :admin_epic_relation,
+        :read_epic_relation,
+        :admin_epic_tree_relation,
+        :admin_epic_link_relation,
+        :read_epic_link_relation
+      )
+    end
+  end
+
+  shared_examples 'cannot admin epic relations' do
+    it do
+      is_expected.to be_disallowed(
+        :admin_epic_relation,
+        :admin_epic_tree_relation
+      )
+    end
+  end
+
+  shared_examples 'can only read epics' do
+    it 'matches expected permissions' do
+      is_expected.to be_allowed(
+        :read_epic, :read_issuable, :read_epic_iid, :read_note,
+        :create_todo, :read_issuable_participables
+      )
+      is_expected.to be_disallowed(
+        :update_epic, :destroy_epic, :admin_epic,
+        :create_epic, :set_epic_metadata, :set_confidentiality,
+        :mark_note_as_internal, :read_internal_note
+      )
     end
   end
 
   shared_examples 'can manage epics' do
-    it { is_expected.to be_allowed(:read_epic, :read_epic_iid, :read_note, :update_epic, :admin_epic, :create_epic, :create_todo) }
+    it 'matches expected permissions' do
+      is_expected.to be_allowed(
+        :read_epic, :read_issuable, :read_epic_iid, :read_note,
+        :read_issuable_participables, :read_internal_note,
+        :update_epic, :admin_epic, :create_epic, :admin_epic_relation,
+        :create_todo, :admin_epic_link_relation, :set_epic_metadata,
+        :set_confidentiality, :mark_note_as_internal,
+        :admin_epic_tree_relation
+      )
+    end
   end
 
   shared_examples 'all epic permissions disabled' do
-    it { is_expected.to be_disallowed(:read_epic, :read_epic_iid, :update_epic, :destroy_epic, :admin_epic, :create_epic, :create_note, :award_emoji, :read_note, :create_todo) }
+    it 'matches expected permissions' do
+      is_expected.to be_disallowed(
+        :read_epic, :read_issuable, :read_epic_iid, :update_epic,
+        :destroy_epic, :admin_epic, :create_epic,
+        :create_note, :award_emoji, :read_note,
+        :read_issuable_participables,
+        :create_todo, :admin_epic_link_relation,
+        :set_epic_metadata, :set_confidentiality,
+        :admin_epic_relation, :read_epic_relation,
+        :admin_epic_tree_relation, :read_epic_link_relation,
+        :create_epic_tree_relation
+      )
+    end
   end
 
   shared_examples 'all reporter epic permissions enabled' do
-    it { is_expected.to be_allowed(:read_epic, :read_epic_iid, :update_epic, :admin_epic, :create_epic, :create_note, :award_emoji, :read_note, :create_todo) }
+    it 'matches expected permissions' do
+      is_expected.to be_allowed(
+        :read_epic, :read_issuable, :read_epic_iid, :update_epic,
+        :admin_epic, :create_epic, :create_note,
+        :award_emoji, :read_note, :create_todo,
+        :read_issuable_participables, :read_internal_note,
+        :admin_epic_link_relation, :set_epic_metadata,
+        :set_confidentiality, :admin_epic_relation,
+        :admin_epic_tree_relation
+      )
+    end
   end
 
   shared_examples 'group member permissions' do
@@ -54,6 +121,8 @@ RSpec.describe EpicPolicy do
       it_behaves_like 'can only read epics'
       it_behaves_like 'can comment on epics'
       it_behaves_like 'cannot edit epic comments'
+      it_behaves_like 'can admin epic relations'
+      it_behaves_like 'cannot resolve epic discussions'
     end
 
     context 'reporter group member' do
@@ -64,6 +133,7 @@ RSpec.describe EpicPolicy do
       it_behaves_like 'can manage epics'
       it_behaves_like 'can comment on epics'
       it_behaves_like 'cannot edit epic comments'
+      it_behaves_like 'cannot resolve epic discussions'
 
       it 'cannot destroy epics' do
         is_expected.to be_disallowed(:destroy_epic)
@@ -78,6 +148,7 @@ RSpec.describe EpicPolicy do
       it_behaves_like 'can manage epics'
       it_behaves_like 'can comment on epics'
       it_behaves_like 'can edit epic comments'
+      it_behaves_like 'can resolve epic discussions'
 
       it 'cannot destroy epics' do
         is_expected.to be_disallowed(:destroy_epic)
@@ -92,6 +163,7 @@ RSpec.describe EpicPolicy do
       it_behaves_like 'can manage epics'
       it_behaves_like 'can comment on epics'
       it_behaves_like 'can edit epic comments'
+      it_behaves_like 'can resolve epic discussions'
 
       it 'can destroy epics' do
         is_expected.to be_allowed(:destroy_epic)
@@ -109,9 +181,9 @@ RSpec.describe EpicPolicy do
     it_behaves_like 'all epic permissions disabled'
   end
 
-  context 'when epics feature is enabled' do
+  context 'when epics features are enabled' do
     before do
-      stub_licensed_features(epics: true)
+      stub_licensed_features(epics: true, related_epics: true, subepics: true)
     end
 
     context 'when an epic is in a private group' do
@@ -142,25 +214,64 @@ RSpec.describe EpicPolicy do
       context 'user who is not a group member' do
         it_behaves_like 'can only read epics'
         it_behaves_like 'can comment on epics'
+        it_behaves_like 'cannot admin epic relations'
+
+        it 'matches expected permissions' do
+          is_expected.to be_allowed(:read_epic_link_relation, :read_epic_relation, :create_epic_tree_relation)
+        end
+
+        context 'when `epic_relations_for_non_members` feature flag is disabled' do
+          before do
+            stub_feature_flags(epic_relations_for_non_members: false)
+          end
+
+          it 'matches expected permissions' do
+            is_expected.to be_disallowed(:read_epic_link_relation, :read_epic_relation, :create_epic_tree_relation)
+          end
+        end
       end
 
       it_behaves_like 'group member permissions'
     end
 
     context 'when an epic is in a public group' do
-      let(:group) { create(:group, :public) }
+      let_it_be(:group) { create(:group, :public) }
 
       context 'anonymous user' do
         let(:user) { nil }
 
-        it { is_expected.to be_allowed(:read_epic, :read_epic_iid, :read_note) }
-        it { is_expected.to be_disallowed(:create_todo) }
+        it 'matches expected permissions' do
+          is_expected.to be_allowed(
+            :read_epic, :read_issuable, :read_epic_iid, :read_note, :read_issuable_participables
+          )
+
+          is_expected.to be_disallowed(
+            :create_todo, :read_internal_note, :admin_epic_tree_relation
+          )
+        end
+
         it_behaves_like 'cannot comment on epics'
+        it_behaves_like 'cannot admin epic relations'
       end
 
       context 'user who is not a group member' do
         it_behaves_like 'can only read epics'
         it_behaves_like 'can comment on epics'
+        it_behaves_like 'cannot admin epic relations'
+
+        it 'matches expected permissions' do
+          is_expected.to be_allowed(:read_epic_link_relation, :read_epic_relation, :create_epic_tree_relation)
+        end
+
+        context 'when `epic_relations_for_non_members` feature flag is disabled' do
+          before do
+            stub_feature_flags(epic_relations_for_non_members: false)
+          end
+
+          it 'matches expected permissions' do
+            is_expected.to be_disallowed(:read_epic_link_relation, :read_epic_relation, :create_epic_tree_relation)
+          end
+        end
       end
 
       it_behaves_like 'group member permissions'
@@ -184,8 +295,8 @@ RSpec.describe EpicPolicy do
     end
 
     context 'when epic is confidential' do
-      let_it_be(:group) { create(:group) }
-      let_it_be(:epic) { create(:epic, group: group, confidential: true) }
+      let_it_be_with_refind(:group) { create(:group) }
+      let_it_be_with_refind(:epic) { create(:epic, group: group, confidential: true) }
 
       context 'when user is not reporter' do
         before do
@@ -225,6 +336,176 @@ RSpec.describe EpicPolicy do
         end
 
         it_behaves_like 'all reporter epic permissions enabled'
+      end
+
+      context 'user is support bot' do
+        let_it_be(:user) { Users::Internal.support_bot }
+
+        before do
+          allow(Gitlab::ServiceDesk).to receive(:supported?).and_return(true)
+        end
+
+        context 'when group has at least one project with service desk enabled' do
+          let_it_be(:project_with_service_desk) do
+            create(:project, group: group, service_desk_enabled: true)
+          end
+
+          it 'matches expected permissions' do
+            is_expected.to be_allowed(:read_epic, :read_issuable, :read_epic_iid)
+            is_expected.to be_disallowed(
+              :update_epic, :destroy_epic, :admin_epic,
+              :create_epic, :set_epic_metadata, :set_confidentiality,
+              :mark_note_as_internal, :read_internal_note,
+              :admin_epic_tree_relation
+            )
+          end
+        end
+
+        context 'when group does not have projects with service desk enabled' do
+          let_it_be(:project_without_service_desk) do
+            create(:project, group: group, service_desk_enabled: false)
+          end
+
+          it_behaves_like 'all epic permissions disabled'
+        end
+      end
+    end
+
+    context 'when epic is locked' do
+      let_it_be(:group) { create(:group, :public) }
+      let_it_be(:epic) do
+        create(:work_item, :epic_with_legacy_epic, namespace: group, discussion_locked: true).synced_epic
+      end
+
+      context 'user who is not a group member' do
+        it_behaves_like 'cannot comment on epics'
+        it_behaves_like 'cannot edit epic comments'
+      end
+
+      context 'user who is guest' do
+        before do
+          group.add_guest(user)
+        end
+
+        it_behaves_like 'can comment on epics'
+        it_behaves_like 'cannot edit epic comments'
+      end
+
+      context 'user who is reporter' do
+        before do
+          group.add_reporter(user)
+        end
+
+        it_behaves_like 'can comment on epics'
+        it_behaves_like 'cannot edit epic comments'
+      end
+
+      context 'when user is maintainer' do
+        before do
+          group.add_maintainer(user)
+        end
+
+        it_behaves_like 'can comment on epics'
+        it_behaves_like 'can edit epic comments'
+      end
+    end
+
+    context 'when related_epics feature is not available' do
+      let(:group) { create(:group) }
+
+      before do
+        stub_licensed_features(epics: true, subepics: true)
+        group.add_maintainer(user)
+      end
+
+      it 'matches expected permissions' do
+        is_expected.to be_allowed(
+          :read_epic, :read_issuable, :read_epic_iid, :update_epic,
+          :admin_epic, :create_epic, :create_note,
+          :award_emoji, :read_note, :create_todo,
+          :read_issuable_participables, :admin_epic_relation,
+          :admin_epic_tree_relation, :create_epic_tree_relation
+        )
+        is_expected.to be_disallowed(:admin_epic_link_relation)
+      end
+    end
+
+    context 'when subepics feature is not available' do
+      let(:group) { create(:group) }
+
+      before do
+        stub_licensed_features(epics: true, related_epics: true)
+        group.add_maintainer(user)
+      end
+
+      it 'matches expected permissions' do
+        is_expected.to be_allowed(
+          :read_epic, :read_issuable, :read_epic_iid, :update_epic,
+          :admin_epic, :create_epic, :create_note,
+          :award_emoji, :read_note, :create_todo,
+          :read_issuable_participables, :admin_epic_relation,
+          :admin_epic_link_relation
+        )
+        is_expected.to be_disallowed(:admin_epic_tree_relation, :create_epic_tree_relation)
+      end
+    end
+  end
+
+  describe 'summarize_comments' do
+    let_it_be(:group) { create(:group, :private) }
+    let(:authorizer) { instance_double(::Gitlab::Llm::FeatureAuthorizer) }
+
+    context 'when user is nil' do
+      let_it_be(:group) { create(:group, :public) }
+      let(:user) { nil }
+
+      before do
+        allow(::Gitlab::Llm::FeatureAuthorizer).to receive(:new).and_return(authorizer)
+      end
+
+      it { is_expected.to be_disallowed(:summarize_comments) }
+    end
+
+    context 'when user is logged in' do
+      before do
+        stub_licensed_features(epics: true)
+        allow(user).to receive(:allowed_to_use?).and_return(cloud_connector_user_access)
+        allow(::Gitlab::Llm::FeatureAuthorizer).to receive(:new).and_return(authorizer)
+        allow(authorizer).to receive(:allowed?).and_return(true)
+      end
+
+      context "when feature is authorized" do
+        let(:cloud_connector_user_access) { true }
+
+        context "when user can read epic" do
+          before do
+            group.add_guest(user)
+          end
+
+          it { is_expected.to be_allowed(:summarize_comments) }
+
+          context "when feature is not enabled" do
+            before do
+              allow(authorizer).to receive(:allowed?).and_return(false)
+            end
+
+            it { is_expected.to be_disallowed(:summarize_comments) }
+          end
+        end
+
+        context "when user cannot read epic" do
+          it { is_expected.to be_disallowed(:summarize_comments) }
+        end
+      end
+
+      context "when feature is not authorized" do
+        before do
+          group.add_guest(user)
+        end
+
+        let(:cloud_connector_user_access) { false }
+
+        it { is_expected.to be_disallowed(:summarize_comments) }
       end
     end
   end

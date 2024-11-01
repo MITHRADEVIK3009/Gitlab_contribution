@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Burndown do
+RSpec.describe Burndown, feature_category: :team_planning do
   let_it_be(:user) { create(:user) }
 
   let(:start_date) { "2017-03-01" }
@@ -11,67 +11,64 @@ RSpec.describe Burndown do
   shared_examples 'burndown for milestone' do
     before do
       build_sample(milestone, issue_params)
-    end
-
-    around do |example|
-      Timecop.travel(due_date) do
-        example.run
-      end
+      travel_to(due_date)
     end
 
     subject { described_class.new(milestone.issues_visible_to_user(user), milestone.start_date, milestone.due_date).as_json }
 
     it 'generates an array of issues with date, issue weight and action' do
-      expect(subject).to match_array([
-        { created_at: Date.new(2017, 2, 28).beginning_of_day, weight: 2, action: 'created' },
-        { created_at: Date.new(2017, 2, 28).beginning_of_day, weight: 2, action: 'closed' },
-        { created_at: Date.new(2017, 3, 1).beginning_of_day,  weight: 2, action: 'created' },
-        { created_at: Date.new(2017, 3, 1).beginning_of_day,  weight: 2, action: 'created' },
-        { created_at: Date.new(2017, 3, 2).beginning_of_day,  weight: 2, action: 'created' },
-        { created_at: Date.new(2017, 3, 2).beginning_of_day,  weight: 2, action: 'closed' },
-        { created_at: Date.new(2017, 3, 2).beginning_of_day,  weight: 2, action: 'closed' },
-        { created_at: Date.new(2017, 3, 3).beginning_of_day,  weight: 2, action: 'created' },
-        { created_at: Date.new(2017, 3, 3).beginning_of_day,  weight: 2, action: 'reopened' }
-      ])
+      expect(subject).to match_array(
+        [
+          { created_at: Date.new(2017, 2, 28).beginning_of_day, weight: 2, action: 'created' },
+          { created_at: Date.new(2017, 2, 28).beginning_of_day, weight: 2, action: 'closed' },
+          { created_at: Date.new(2017, 3, 1).beginning_of_day,  weight: 2, action: 'created' },
+          { created_at: Date.new(2017, 3, 1).beginning_of_day,  weight: 2, action: 'created' },
+          { created_at: Date.new(2017, 3, 2).beginning_of_day,  weight: 2, action: 'created' },
+          { created_at: Date.new(2017, 3, 2).beginning_of_day,  weight: 2, action: 'closed' },
+          { created_at: Date.new(2017, 3, 2).beginning_of_day,  weight: 2, action: 'closed' },
+          { created_at: Date.new(2017, 3, 3).beginning_of_day,  weight: 2, action: 'created' },
+          { created_at: Date.new(2017, 3, 3).beginning_of_day,  weight: 2, action: 'reopened' }
+        ])
     end
 
     context 'when issues belong to a public project' do
       let_it_be(:non_member) { create(:user) }
 
       subject do
-        project.update(visibility_level: Gitlab::VisibilityLevel::PUBLIC)
+        project.update!(visibility_level: Gitlab::VisibilityLevel::PUBLIC)
         described_class.new(milestone.issues_visible_to_user(non_member), milestone.start_date, milestone.due_date).as_json.each { |event| event[:created_at] = event[:created_at].to_date }
       end
 
       it 'does not include confidential issues for users who are not project members' do
-        expect(subject).to match_array([
-          { created_at: Date.new(2017, 2, 28).beginning_of_day, weight: 2, action: 'created' },
-          { created_at: Date.new(2017, 2, 28).beginning_of_day, weight: 2, action: 'closed' },
-          { created_at: Date.new(2017, 3, 1).beginning_of_day,  weight: 2, action: 'created' },
-          { created_at: Date.new(2017, 3, 2).beginning_of_day,  weight: 2, action: 'created' },
-          { created_at: Date.new(2017, 3, 2).beginning_of_day,  weight: 2, action: 'closed' },
-          { created_at: Date.new(2017, 3, 3).beginning_of_day,  weight: 2, action: 'created' },
-          { created_at: Date.new(2017, 3, 3).beginning_of_day,  weight: 2, action: 'reopened' }
-        ])
+        expect(subject).to match_array(
+          [
+            { created_at: Date.new(2017, 2, 28).beginning_of_day, weight: 2, action: 'created' },
+            { created_at: Date.new(2017, 2, 28).beginning_of_day, weight: 2, action: 'closed' },
+            { created_at: Date.new(2017, 3, 1).beginning_of_day,  weight: 2, action: 'created' },
+            { created_at: Date.new(2017, 3, 2).beginning_of_day,  weight: 2, action: 'created' },
+            { created_at: Date.new(2017, 3, 2).beginning_of_day,  weight: 2, action: 'closed' },
+            { created_at: Date.new(2017, 3, 3).beginning_of_day,  weight: 2, action: 'created' },
+            { created_at: Date.new(2017, 3, 3).beginning_of_day,  weight: 2, action: 'reopened' }
+          ])
       end
     end
 
     it "returns empty array if milestone start date is nil" do
-      milestone.update(start_date: nil)
+      milestone.update!(start_date: nil)
 
       expect(subject).to eq([])
     end
 
     it "returns empty array if milestone due date is nil" do
-      milestone.update(due_date: nil)
+      milestone.update!(due_date: nil)
 
       expect(subject).to eq([])
     end
 
     it "counts until today if milestone due date > Date.today" do
-      Timecop.travel(milestone.due_date - 1.day) do
-        expect(subject.max_by { |event| event[:created_at] }[:created_at].to_date).to eq(Date.today)
-      end
+      travel_to(milestone.due_date - 1.day)
+
+      expect(subject.max_by { |event| event[:created_at] }[:created_at].to_date).to eq(Date.today)
     end
 
     it "ignores follow-up events with the same action" do
@@ -89,16 +86,17 @@ RSpec.describe Burndown do
       end
 
       it "considers closed_at as milestone start date" do
-        expect(subject).to match_array([
-          { created_at: Date.new(2017, 2, 28).beginning_of_day, weight: 2, action: 'created' },
-          { created_at: Date.new(2017, 3, 1).beginning_of_day,  weight: 2, action: 'created' },
-          { created_at: Date.new(2017, 3, 1).beginning_of_day,  weight: 2, action: 'created' },
-          { created_at: Date.new(2017, 3, 1).beginning_of_day,  weight: 2, action: 'closed' },
-          { created_at: Date.new(2017, 3, 1).beginning_of_day,  weight: 2, action: 'closed' },
-          { created_at: Date.new(2017, 3, 2).beginning_of_day,  weight: 2, action: 'created' },
-          { created_at: Date.new(2017, 3, 3).beginning_of_day,  weight: 2, action: 'created' },
-          { created_at: Date.new(2017, 3, 3).beginning_of_day,  weight: 2, action: 'reopened' }
-        ])
+        expect(subject).to match_array(
+          [
+            { created_at: Date.new(2017, 2, 28).beginning_of_day, weight: 2, action: 'created' },
+            { created_at: Date.new(2017, 3, 1).beginning_of_day,  weight: 2, action: 'created' },
+            { created_at: Date.new(2017, 3, 1).beginning_of_day,  weight: 2, action: 'created' },
+            { created_at: Date.new(2017, 3, 1).beginning_of_day,  weight: 2, action: 'closed' },
+            { created_at: Date.new(2017, 3, 1).beginning_of_day,  weight: 2, action: 'closed' },
+            { created_at: Date.new(2017, 3, 2).beginning_of_day,  weight: 2, action: 'created' },
+            { created_at: Date.new(2017, 3, 3).beginning_of_day,  weight: 2, action: 'created' },
+            { created_at: Date.new(2017, 3, 3).beginning_of_day,  weight: 2, action: 'reopened' }
+          ])
       end
     end
   end
@@ -181,15 +179,11 @@ RSpec.describe Burndown do
       travel_to(milestone.due_date) do
         create(:issue, milestone: milestone, weight: 2, project: project, author: user)
 
-        control_count = ActiveRecord::QueryRecorder.new(skip_cached: false) do
-          subject
-        end.count
+        control = ActiveRecord::QueryRecorder.new(skip_cached: false) { subject }
 
         create_list(:issue, 3, milestone: milestone, weight: 2, project: project, author: user)
 
-        expect do
-          subject
-        end.not_to exceed_all_query_limit(control_count)
+        expect { subject }.not_to exceed_all_query_limit(control)
       end
     end
   end
@@ -201,7 +195,7 @@ RSpec.describe Burndown do
     confidential_issues = []
 
     milestone.start_date.yesterday.upto(milestone.due_date) do |date|
-      Timecop.travel(date) do
+      travel_to(date) do
         # Make sure issues are created at exactly the beginning of the day to
         # facilitate comparison in specs
         issue_params_for_date = issue_params.merge(created_at: date.beginning_of_day)
@@ -237,12 +231,12 @@ RSpec.describe Burndown do
   end
 
   def close_issue(issue)
-    Issues::CloseService.new(project: issue.project, current_user: user).execute(issue)
+    Issues::CloseService.new(container: issue.project, current_user: user).execute(issue)
     adjust_issue_event_creation_time(issue.events.last)
   end
 
   def reopen_issue(issue)
-    Issues::ReopenService.new(project: issue.project, current_user: user).execute(issue)
+    Issues::ReopenService.new(container: issue.project, current_user: user).execute(issue)
     adjust_issue_event_creation_time(issue.events.last)
   end
 

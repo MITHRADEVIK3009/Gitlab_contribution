@@ -1,34 +1,26 @@
 # frozen_string_literal: true
 
 module Geo
-  class MetricsUpdateWorker # rubocop:disable Scalability/IdempotentWorker
+  class MetricsUpdateWorker
     include ApplicationWorker
 
-    data_consistency :always
+    idempotent!
+    worker_has_external_dependencies!
+    data_consistency :sticky
+    deduplicate :until_executed, ttl: 20.minutes
 
-    sidekiq_options retry: 3
-    include ExclusiveLeaseGuard
+    include Gitlab::Geo::LogHelpers
     # rubocop:disable Scalability/CronWorkerContext
     # This worker does not perform work scoped to a context
     include CronjobQueue
     # rubocop:enable Scalability/CronWorkerContext
 
     feature_category :geo_replication
-    tags :exclude_from_gitlab_com
-
-    LEASE_TIMEOUT = 5.minutes
 
     def perform
-      try_obtain_lease { Geo::MetricsUpdateService.new.execute }
-    end
+      return unless Feature.enabled?(:geo_metrics_update_worker, type: :ops) # rubocop:disable Gitlab/FeatureFlagWithoutActor -- Metrics collection is instance wide
 
-    def lease_timeout
-      LEASE_TIMEOUT
-    end
-
-    def log_error(message, extra_args = {})
-      args = { class: self.class.name, message: message }.merge(extra_args)
-      Gitlab::Geo::Logger.error(args)
+      Geo::MetricsUpdateService.new.execute
     end
   end
 end

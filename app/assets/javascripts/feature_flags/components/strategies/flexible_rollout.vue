@@ -17,7 +17,7 @@ export default {
     },
   },
   i18n: {
-    percentageDescription: __('Enter an integer number number between 0 and 100'),
+    percentageDescription: __('Enter an integer number between 0 and 100'),
     percentageInvalid: __('Percent rollout must be an integer number between 0 and 100'),
     percentageLabel: __('Percentage'),
     stickinessDescription: __('Consistency guarantee method'),
@@ -25,19 +25,19 @@ export default {
   },
   stickinessOptions: [
     {
-      value: 'DEFAULT',
+      value: 'default',
       text: __('Available ID'),
     },
     {
-      value: 'USERID',
+      value: 'userId',
       text: __('User ID'),
     },
     {
-      value: 'SESSIONID',
+      value: 'sessionId',
       text: __('Session ID'),
     },
     {
-      value: 'RANDOM',
+      value: 'random',
       text: __('Random'),
     },
   ],
@@ -76,7 +76,7 @@ export default {
 };
 </script>
 <template>
-  <div class="gl-display-flex">
+  <div class="gl-flex">
     <div class="gl-mr-7" data-testid="strategy-flexible-rollout-percentage">
       <parameter-form-group
         :label="$options.i18n.percentageLabel"
@@ -85,15 +85,15 @@ export default {
         :state="isValid"
       >
         <template #default="{ inputId }">
-          <div class="gl-display-flex gl-align-items-center">
+          <div class="gl-flex gl-items-center">
             <gl-form-input
               :id="inputId"
               :value="percentage"
               :state="isValid"
-              class="rollout-percentage gl-text-right gl-w-9"
               type="number"
               min="0"
               max="100"
+              width="xs"
               @input="onPercentageChange"
             />
             <span class="ml-1">%</span>

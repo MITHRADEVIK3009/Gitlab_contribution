@@ -2,19 +2,17 @@
 
 require 'spec_helper'
 
-RSpec.describe ProjectWiki, :elastic do
-  let(:project) { create(:project, :wiki_repo) }
+RSpec.describe ProjectWiki, :elastic, :sidekiq_inline, feature_category: :global_search do
+  let_it_be(:project) { create(:project, :wiki_repo) }
 
   before do
     stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
 
-    Sidekiq::Testing.inline! do
-      project.wiki.create_page("index_page", "Bla bla term1")
-      project.wiki.create_page("omega_page", "Bla bla term2")
-      project.wiki.index_wiki_blobs
+    project.wiki.create_page('index_page', 'Bla bla term1')
+    project.wiki.create_page('omega_page', 'Bla bla term2')
+    project.wiki.index_wiki_blobs
 
-      ensure_elasticsearch_index!
-    end
+    ensure_elasticsearch_index!
   end
 
   describe '#use_elasticsearch?' do
@@ -25,13 +23,13 @@ RSpec.describe ProjectWiki, :elastic do
     end
   end
 
-  it "searches wiki page" do
+  it 'searches wiki page' do
     expect(project.wiki.elastic_search('term1', type: 'wiki_blob')[:wiki_blobs][:total_count]).to eq(1)
     expect(project.wiki.elastic_search('term1 | term2', type: 'wiki_blob')[:wiki_blobs][:total_count]).to eq(2)
   end
 
-  it 'indexes' do
-    expect(ElasticCommitIndexerWorker).to receive(:perform_async).with(project.id, true)
+  it 'indexes using ElasticWikiIndexerWorker' do
+    expect(ElasticWikiIndexerWorker).to receive(:perform_async).with(project.id, project.class.name)
 
     project.wiki.index_wiki_blobs
   end

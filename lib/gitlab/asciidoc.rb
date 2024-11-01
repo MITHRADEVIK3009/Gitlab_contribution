@@ -2,6 +2,7 @@
 
 require 'asciidoctor'
 require 'asciidoctor-plantuml'
+require 'asciidoctor/extensions/asciidoctor_kroki/version'
 require 'asciidoctor/extensions/asciidoctor_kroki/extension'
 require 'asciidoctor/extensions'
 require 'gitlab/asciidoc/html5_converter'
@@ -12,12 +13,15 @@ module Gitlab
   # Parser/renderer for the AsciiDoc format that uses Asciidoctor and filters
   # the resulting HTML through HTML pipeline filters.
   module Asciidoc
-    MAX_INCLUDE_DEPTH = 5
-    MAX_INCLUDES = 32
+    # This value ensures a safe depth limit on the number of included files when using include
+    # directives in Asciidoc. By considering the exponential growth effect that comes with
+    # depth, a lower number results in a controlled number of included files.
+    MAX_INCLUDE_DEPTH = 3
+    RENDER_TIMEOUT = 10.seconds
     DEFAULT_ADOC_ATTRS = {
         'showtitle' => true,
         'sectanchors' => true,
-        'idprefix' => 'user-content-',
+        'idprefix' => Banzai::Renderer::USER_CONTENT_ID_PREFIX,
         'idseparator' => '-',
         'env' => 'gitlab',
         'env-gitlab' => '',
@@ -69,27 +73,24 @@ module Gitlab
                                         .merge({
                                                    # Define the Kroki server URL from the settings.
                                                    # This attribute cannot be overridden from the AsciiDoc document.
-                                                   'kroki-server-url' => Gitlab::CurrentSettings.kroki_url
+                                                   'kroki-server-url' => Gitlab::CurrentSettings.kroki_url,
+                                                   'allow-uri-read' => Gitlab::CurrentSettings.wiki_asciidoc_allow_uri_includes
                                                }),
                         extensions: extensions }
 
       context[:pipeline] = :ascii_doc
-      context[:max_includes] = [MAX_INCLUDES, context[:max_includes]].compact.min
+      context[:max_includes] = [::Gitlab::CurrentSettings.asciidoc_max_includes, context[:max_includes]].compact.min
 
-      plantuml_setup
+      Gitlab::Plantuml.configure
 
-      html = ::Asciidoctor.convert(input, asciidoc_opts)
-      html = Banzai.render(html, context)
-      html.html_safe
-    end
-
-    def self.plantuml_setup
-      Asciidoctor::PlantUml.configure do |conf|
-        conf.url = Gitlab::CurrentSettings.plantuml_url
-        conf.svg_enable = Gitlab::CurrentSettings.plantuml_enabled
-        conf.png_enable = Gitlab::CurrentSettings.plantuml_enabled
-        conf.txt_enable = false
+      Gitlab::RenderTimeout.timeout(foreground: RENDER_TIMEOUT) do
+        html = ::Asciidoctor.convert(input, asciidoc_opts)
+        html = Banzai.render(html, context)
+        html.html_safe
       end
+    rescue Timeout::Error => e
+      class_name = name.demodulize
+      Gitlab::ErrorTracking.track_exception(e, project_id: context[:project]&.id, class_name: class_name)
     end
   end
 end

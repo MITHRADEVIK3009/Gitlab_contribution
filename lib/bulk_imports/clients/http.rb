@@ -3,9 +3,13 @@
 module BulkImports
   module Clients
     class HTTP
+      include Gitlab::Utils::StrongMemoize
+
       API_VERSION = 'v4'
       DEFAULT_PAGE = 1
       DEFAULT_PER_PAGE = 30
+      PAT_ENDPOINT_MIN_VERSION = '15.5.0'
+      SIDEKIQ_REQUEST_TIMEOUT = 60
 
       def initialize(url:, token:, page: DEFAULT_PAGE, per_page: DEFAULT_PER_PAGE, api_version: API_VERSION)
         @url = url
@@ -33,7 +37,7 @@ module BulkImports
       end
 
       def each_page(method, resource, query = {}, &block)
-        return to_enum(__method__, method, resource, query) unless block_given?
+        return to_enum(__method__, method, resource, query) unless block
 
         next_page = @page
 
@@ -52,28 +56,71 @@ module BulkImports
         Gitlab::Utils.append_path(api_url, resource)
       end
 
-      def validate_instance_version!
-        return if @compatible_instance_version
+      def instance_version
+        Gitlab::VersionInfo.parse(metadata['version'])
+      end
+
+      def instance_enterprise
+        Gitlab::Utils.to_boolean(metadata['enterprise'], default: true)
+      end
+
+      def compatible_for_project_migration?
+        instance_version >= BulkImport.min_gl_version_for_project_migration
+      end
+
+      def options
+        { headers: { 'Content-Type' => 'application/json' }, query: { private_token: @token } }
+      end
+
+      def validate_import_scopes!
+        return true unless instance_version >= ::Gitlab::VersionInfo.parse(PAT_ENDPOINT_MIN_VERSION)
 
         response = with_error_handling do
-          Gitlab::HTTP.get(resource_url(:version), default_options)
+          Gitlab::HTTP.get(resource_url("personal_access_tokens/self"), options)
         end
 
-        version = Gitlab::VersionInfo.parse(response.parsed_response['version'])
+        return true if response['scopes']&.include?('api')
 
-        if version.major < BulkImport::MINIMUM_GITLAB_MAJOR_VERSION
-          raise ::BulkImports::Error.unsupported_gitlab_version
-        else
-          @compatible_instance_version = true
-        end
+        raise ::BulkImports::Error.scope_or_url_validation_failure
+      end
+
+      def validate_instance_version!
+        raise ::BulkImports::Error.invalid_url unless instance_version.valid?
+
+        return true unless instance_version.major < BulkImport::MIN_MAJOR_VERSION
+
+        raise ::BulkImports::Error.unsupported_gitlab_version
       end
 
       private
 
+      def metadata
+        response = begin
+          with_error_handling do
+            Gitlab::HTTP.get(resource_url(:version), options)
+          end
+        rescue BulkImports::NetworkError
+          # `version` endpoint is not available, try `metadata` endpoint instead
+          with_error_handling do
+            Gitlab::HTTP.get(resource_url(:metadata), options)
+          end
+        end
+
+        response.parsed_response
+      rescue BulkImports::NetworkError => e
+        case e&.response&.code
+        when 401, 403
+          raise ::BulkImports::Error.scope_or_url_validation_failure
+        when 404
+          raise ::BulkImports::Error.invalid_url
+        else
+          raise
+        end
+      end
+      strong_memoize_attr :metadata
+
       # rubocop:disable GitlabSecurity/PublicSend
       def request(method, resource, options = {}, &block)
-        validate_instance_version!
-
         with_error_handling do
           Gitlab::HTTP.public_send(
             method,
@@ -91,33 +138,34 @@ module BulkImports
 
       def default_options
         {
-          headers: request_headers,
-          follow_redirects: false
-        }
+          query: request_query,
+          follow_redirects: true,
+          resend_on_redirect: false,
+          limit: 2
+        }.merge(request_timeout.to_h)
       end
 
       def request_query
         {
           page: @page,
-          per_page: @per_page
+          per_page: @per_page,
+          private_token: @token
         }
       end
 
-      def request_headers
-        {
-          'Content-Type' => 'application/json',
-          'Authorization' => "Bearer #{@token}"
-        }
+      def request_timeout
+        { timeout: SIDEKIQ_REQUEST_TIMEOUT } if Gitlab::Runtime.sidekiq?
       end
 
+      # @raise [BulkImports::NetworkError] when unsuccessful
       def with_error_handling
         response = yield
 
-        raise(::BulkImports::Error, "Error #{response.code}") unless response.success?
+        return response if response.success?
 
-        response
+        raise ::BulkImports::NetworkError.new("Unsuccessful response #{response.code} from #{response.request.path.path}. Body: #{response.parsed_response}", response: response)
       rescue *Gitlab::HTTP::HTTP_ERRORS => e
-        raise(::BulkImports::Error, e)
+        raise ::BulkImports::NetworkError, e
       end
 
       def api_url

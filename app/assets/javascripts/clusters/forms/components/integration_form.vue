@@ -8,6 +8,7 @@ import {
   GlLink,
   GlButton,
 } from '@gitlab/ui';
+// eslint-disable-next-line no-restricted-imports
 import { mapState } from 'vuex';
 import { s__ } from '~/locale';
 
@@ -62,10 +63,10 @@ export default {
 </script>
 
 <template>
-  <div class="d-flex gl-flex-direction-column">
+  <div class="gl-flex gl-flex-col">
     <gl-form-group>
-      <div class="gl-display-flex gl-align-items-center">
-        <h4 class="gl-pr-3 gl-m-0">{{ s__('ClusterIntegration|GitLab Integration') }}</h4>
+      <div class="gl-flex gl-items-center">
+        <h4 class="gl-m-0 gl-pr-3">{{ s__('ClusterIntegration|GitLab Integration') }}</h4>
 
         <div class="js-cluster-enable-toggle-area">
           <gl-toggle
@@ -73,8 +74,7 @@ export default {
             v-model="toggleEnabled"
             v-gl-tooltip:tooltipcontainer
             name="cluster[enabled]"
-            class="gl-mb-0 js-project-feature-toggle"
-            data-qa-selector="integration_status_toggle"
+            class="js-project-feature-toggle gl-mb-0"
             aria-describedby="toggleCluster"
             :disabled="!editable"
             :label="$options.i18n.toggleLabel"
@@ -111,11 +111,10 @@ export default {
         id="cluster_base_domain"
         v-model="baseDomainField"
         name="cluster[base_domain]"
-        data-qa-selector="base_domain_field"
         class="col-md-6"
         type="text"
       />
-      <div class="form-text text-muted inline">
+      <div class="form-text text-muted gl-inline-block">
         <gl-sprintf
           :message="
             s__(
@@ -128,7 +127,7 @@ export default {
           </template>
         </gl-sprintf>
         <gl-sprintf
-          class="inline"
+          class="gl-inline-block"
           :message="s__('ClusterIntegration|%{linkStart}More information%{linkEnd}')"
         >
           <template #link="{ content }">
@@ -137,14 +136,13 @@ export default {
         </gl-sprintf>
       </div>
     </gl-form-group>
-    <div v-if="editable" class="form group gl-display-flex gl-justify-content-end">
+    <div v-if="editable" class="form group gl-flex gl-justify-end">
       <gl-button
         category="primary"
-        variant="success"
+        variant="confirm"
         type="submit"
         :disabled="!canSubmit"
         :aria-disabled="!canSubmit"
-        data-qa-selector="save_changes_button"
         >{{ s__('ClusterIntegration|Save changes') }}</gl-button
       >
     </div>

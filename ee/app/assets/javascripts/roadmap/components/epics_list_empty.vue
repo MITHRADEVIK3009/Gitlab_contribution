@@ -1,6 +1,7 @@
 <script>
-import { GlButton, GlSafeHtmlDirective } from '@gitlab/ui';
-import { dateInWords } from '~/lib/utils/datetime_utility';
+import { GlEmptyState } from '@gitlab/ui';
+import SafeHtml from '~/vue_shared/directives/safe_html';
+import { localeDateFormat, nDaysAfter } from '~/lib/utils/datetime_utility';
 import { s__, sprintf } from '~/locale';
 
 import {
@@ -12,13 +13,20 @@ import CommonMixin from '../mixins/common_mixin';
 
 export default {
   components: {
-    GlButton,
+    GlEmptyState,
   },
   directives: {
-    SafeHtml: GlSafeHtmlDirective,
+    SafeHtml,
   },
   mixins: [CommonMixin],
-  inject: ['newEpicPath', 'listEpicsPath', 'epicsDocsPath'],
+  inject: [
+    'newEpicPath',
+    'listEpicsPath',
+    'epicsDocsPath',
+    'canCreateEpic',
+    'emptyStateIllustrationPath',
+    'isChildEpics',
+  ],
   props: {
     presetType: {
       type: String,
@@ -36,15 +44,6 @@ export default {
       type: Boolean,
       required: true,
     },
-    emptyStateIllustrationPath: {
-      type: String,
-      required: true,
-    },
-    isChildEpics: {
-      type: Boolean,
-      required: false,
-      default: false,
-    },
     filterParams: {
       type: Object,
       required: false,
@@ -57,37 +56,17 @@ export default {
       let endDate;
 
       if (this.presetTypeQuarters) {
-        const quarterStart = this.timeframeStart.range[0];
-        const quarterEnd = this.timeframeEnd.range[2];
-        startDate = dateInWords(
-          quarterStart,
-          true,
-          quarterStart.getFullYear() === quarterEnd.getFullYear(),
-        );
-        endDate = dateInWords(quarterEnd, true);
+        startDate = this.timeframeStart.range.at(0);
+        endDate = this.timeframeEnd.range.at(2);
       } else if (this.presetTypeMonths) {
-        startDate = dateInWords(
-          this.timeframeStart,
-          true,
-          this.timeframeStart.getFullYear() === this.timeframeEnd.getFullYear(),
-        );
-        endDate = dateInWords(this.timeframeEnd, true);
+        startDate = this.timeframeStart;
+        endDate = this.timeframeEnd;
       } else if (this.presetTypeWeeks) {
-        const end = new Date(this.timeframeEnd.getTime());
-        end.setDate(end.getDate() + 6);
-
-        startDate = dateInWords(
-          this.timeframeStart,
-          true,
-          this.timeframeStart.getFullYear() === end.getFullYear(),
-        );
-        endDate = dateInWords(end, true);
+        startDate = this.timeframeStart;
+        endDate = nDaysAfter(this.timeframeEnd, 6);
       }
 
-      return {
-        startDate,
-        endDate,
-      };
+      return localeDateFormat.asDate.formatRange(startDate, endDate);
     },
     message() {
       if (this.hasFiltersApplied) {
@@ -114,51 +93,38 @@ export default {
       }
 
       if (this.hasFiltersApplied) {
-        return sprintf(emptyStateWithFilters, {
-          startDate: this.timeframeRange.startDate,
-          endDate: this.timeframeRange.endDate,
-        });
+        return sprintf(emptyStateWithFilters, { dateRange: this.timeframeRange });
       }
-      return sprintf(emptyStateDefault, {
-        startDate: this.timeframeRange.startDate,
-        endDate: this.timeframeRange.endDate,
-      });
+
+      return sprintf(emptyStateDefault, { dateRange: this.timeframeRange });
+    },
+    extraProps() {
+      const props = {};
+
+      if (this.canCreateEpic && !this.hasFiltersApplied) {
+        props.primaryButtonLink = this.newEpicPath;
+        props.primaryButtonText = s__('GroupRoadmap|New epic');
+      }
+
+      return {
+        secondaryButtonLink: this.listEpicsPath,
+        secondaryButtonText: s__('GroupRoadmap|View epics list'),
+        ...props,
+      };
     },
   },
 };
 </script>
 
 <template>
-  <div class="row empty-state">
-    <div class="col-12">
-      <div class="svg-content">
-        <img :src="emptyStateIllustrationPath" data-testid="illustration" />
-      </div>
-    </div>
-    <div class="col-12">
-      <div class="text-content">
-        <h4 data-testid="title">{{ message }}</h4>
-        <p v-safe-html="subMessage" data-testid="sub-title"></p>
-
-        <div class="gl-text-center">
-          <gl-button
-            v-if="!hasFiltersApplied"
-            :href="newEpicPath"
-            variant="success"
-            class="gl-mt-3 gl-sm-mt-0! gl-w-full gl-sm-w-auto!"
-            data-testid="new-epic-button"
-          >
-            {{ __('New epic') }}
-          </gl-button>
-          <gl-button
-            :href="listEpicsPath"
-            class="gl-mt-3 gl-sm-mt-0! gl-sm-ml-3 gl-w-full gl-sm-w-auto!"
-            data-testid="list-epics-button"
-          >
-            {{ __('View epics list') }}
-          </gl-button>
-        </div>
-      </div>
-    </div>
-  </div>
+  <gl-empty-state
+    :title="message"
+    :svg-path="emptyStateIllustrationPath"
+    data-testid="epics-list-empty-state"
+    v-bind="extraProps"
+  >
+    <template #description>
+      <p v-safe-html="subMessage" data-testid="sub-title"></p>
+    </template>
+  </gl-empty-state>
 </template>

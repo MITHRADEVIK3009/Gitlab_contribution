@@ -2,7 +2,9 @@
 
 require 'spec_helper'
 
-RSpec.describe Ci::Minutes::Notification do
+RSpec.describe Ci::Minutes::Notification, feature_category: :hosted_runners do
+  include ::Ci::MinutesHelpers
+
   let_it_be(:user) { create(:user) }
   let(:shared_runners_enabled) { true }
   let!(:project) { create(:project, :repository, namespace: group, shared_runners_enabled: shared_runners_enabled) }
@@ -24,7 +26,7 @@ RSpec.describe Ci::Minutes::Notification do
       end
 
       context 'when minutes are not yet set' do
-        let(:group) { create(:group, :with_build_minutes_limit) }
+        let(:group) { create(:group, :with_ci_minutes, ci_minutes_limit: nil) }
 
         it { is_expected.to be_falsey }
       end
@@ -32,22 +34,28 @@ RSpec.describe Ci::Minutes::Notification do
   end
 
   shared_examples 'has notifications' do
+    shared_examples 'aware of dismission cookie' do
+      it 'does not show when cookie is set' do
+        expect(subject.show?(user, { subject.dismiss_cookie_id => 'true' })).to be_falsey
+      end
+    end
+
     context 'when usage has reached a notification level' do
       before do
         group.shared_runners_minutes_limit = 20
       end
 
       context 'when at the warning level' do
-        before do
-          allow(group).to receive(:shared_runners_seconds).and_return(16.minutes)
-        end
+        let(:group) { create(:group, :with_ci_minutes, ci_minutes_used: 16) }
 
         describe '#show?' do
           it 'has warning notification' do
             expect(subject.show?(user)).to be_truthy
-            expect(subject.text).to match(/.*\shas 30% or less Shared Runner Pipeline minutes remaining/)
+            expect(subject.text).to match(/.*\shas 30% or less Shared Runner compute minutes remaining/)
             expect(subject.style).to eq :warning
           end
+
+          it_behaves_like 'aware of dismission cookie'
         end
 
         describe '#running_out?' do
@@ -70,16 +78,16 @@ RSpec.describe Ci::Minutes::Notification do
       end
 
       context 'when at the danger level' do
-        before do
-          allow(group).to receive(:shared_runners_seconds).and_return(19.minutes)
-        end
+        let(:group) { create(:group, :with_ci_minutes, ci_minutes_used: 19) }
 
         describe '#show?' do
           it 'has danger notification' do
             expect(subject.show?(user)).to be_truthy
-            expect(subject.text).to match(/.*\shas 5% or less Shared Runner Pipeline minutes remaining/)
+            expect(subject.text).to match(/.*\shas 5% or less Shared Runner compute minutes remaining/)
             expect(subject.style).to eq :danger
           end
+
+          it_behaves_like 'aware of dismission cookie'
         end
 
         describe '#running_out?' do
@@ -102,16 +110,16 @@ RSpec.describe Ci::Minutes::Notification do
       end
 
       context 'when right at the limit for notification' do
-        before do
-          allow(group).to receive(:shared_runners_seconds).and_return(14.minutes)
-        end
+        let(:group) { create(:group, :with_ci_minutes, ci_minutes_used: 14) }
 
         describe '#show?' do
           it 'has warning notification' do
             expect(subject.show?(user)).to be_truthy
-            expect(subject.text).to match(/.*\shas 30% or less Shared Runner Pipeline minutes remaining/)
+            expect(subject.text).to match(/.*\shas 30% or less Shared Runner compute minutes remaining/)
             expect(subject.style).to eq :warning
           end
+
+          it_behaves_like 'aware of dismission cookie'
         end
 
         describe '#running_out?' do
@@ -139,9 +147,11 @@ RSpec.describe Ci::Minutes::Notification do
         describe '#show?' do
           it 'has exceeded notification' do
             expect(subject.show?(user)).to be_truthy
-            expect(subject.text).to match(/.*\shas exceeded its pipeline minutes quota/)
+            expect(subject.text).to match(/.*\shas exceeded its compute minutes quota/)
             expect(subject.style).to eq :danger
           end
+
+          it_behaves_like 'aware of dismission cookie'
         end
 
         describe '#running_out?' do
@@ -168,7 +178,7 @@ RSpec.describe Ci::Minutes::Notification do
   shared_examples 'not eligible to see notifications' do
     before do
       group.shared_runners_minutes_limit = 10
-      allow(group).to receive(:shared_runners_seconds).and_return(8.minutes)
+      set_ci_minutes_used(group, 8)
     end
 
     context 'when not permitted to see notifications' do
@@ -183,7 +193,7 @@ RSpec.describe Ci::Minutes::Notification do
   context 'when at project level' do
     context 'when eligible to see notifications' do
       before do
-        group.add_developer(user)
+        group.add_owner(user)
       end
 
       describe '#show?' do
@@ -211,12 +221,22 @@ RSpec.describe Ci::Minutes::Notification do
         subject { described_class.new(injected_project, nil) }
       end
     end
+
+    context 'when user is not in the correct role' do
+      before do
+        group.add_developer user
+      end
+
+      it_behaves_like 'not eligible to see notifications' do
+        subject { described_class.new(injected_project, nil) }
+      end
+    end
   end
 
   context 'when at namespace level' do
     context 'when eligible to see notifications' do
       before do
-        group.add_developer(user)
+        group.add_owner(user)
       end
 
       context 'with a project that has runners enabled inside namespace' do
@@ -248,6 +268,16 @@ RSpec.describe Ci::Minutes::Notification do
 
     context 'when user is not authenticated' do
       let(:user) { nil }
+
+      it_behaves_like 'not eligible to see notifications' do
+        subject { described_class.new(injected_project, nil) }
+      end
+    end
+
+    context 'when user is not in the correct role' do
+      before do
+        group.add_developer user
+      end
 
       it_behaves_like 'not eligible to see notifications' do
         subject { described_class.new(injected_project, nil) }

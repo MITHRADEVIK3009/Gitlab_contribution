@@ -2,17 +2,16 @@
 
 require 'spec_helper'
 
-RSpec.describe 'GFM autocomplete', :js do
-  let_it_be(:user) { create(:user, name: '💃speciąl someone💃', username: 'someone.special') }
-  let_it_be(:group) { create(:group) }
-  let_it_be(:epic) { create(:epic, group: group) }
+RSpec.describe 'GFM autocomplete', :js, feature_category: :portfolio_management do
+  include Features::AutocompleteHelpers
 
-  before_all do
-    group.add_maintainer(user)
-  end
+  let_it_be(:user) { create(:user, name: '💃speciąl someone💃', username: 'someone.special') }
+  let_it_be(:group) { create(:group, maintainers: user) }
+  let_it_be(:epic) { create(:epic, group: group) }
 
   before do
     stub_licensed_features(epics: true)
+    stub_feature_flags(namespace_level_work_items: false, work_item_epics: false)
     sign_in(user)
   end
 
@@ -48,6 +47,10 @@ RSpec.describe 'GFM autocomplete', :js do
     context 'issuables' do
       let(:project) { create(:project, :repository, namespace: group) }
 
+      before do
+        stub_feature_flags(work_item_epics: true)
+      end
+
       context 'issues' do
         it 'shows issues of group' do
           issue_1 = create(:issue, project: project)
@@ -55,7 +58,7 @@ RSpec.describe 'GFM autocomplete', :js do
 
           fill_in 'Comment', with: '#'
 
-          expect_resources(shown: [issue_1, issue_2])
+          expect_resources(shown: [issue_1, issue_2, epic.work_item])
         end
       end
 
@@ -146,7 +149,7 @@ RSpec.describe 'GFM autocomplete', :js do
           expect_resources(shown: [backend, bug, feature_proposal])
         end
 
-        it 'shows only unset labels for /label ~' do
+        it 'shows only unset labels for /label ~', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/449075' do
           fill_in 'Comment', with: '/label ~'
 
           wait_for_requests
@@ -162,7 +165,7 @@ RSpec.describe 'GFM autocomplete', :js do
           expect_resources(shown: [backend, bug, feature_proposal])
         end
 
-        it 'shows only set labels for /unlabel ~' do
+        it 'shows only set labels for /unlabel ~', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/444686' do
           fill_in 'Comment', with: '/unlabel ~'
 
           wait_for_requests
@@ -184,7 +187,7 @@ RSpec.describe 'GFM autocomplete', :js do
           expect_resources(shown: [backend, bug, feature_proposal])
         end
 
-        it 'shows no labels for /label ~' do
+        it 'shows no labels for /label ~', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/449075' do
           fill_in 'Comment', with: '/label ~'
 
           wait_for_requests
@@ -200,7 +203,7 @@ RSpec.describe 'GFM autocomplete', :js do
           expect_resources(shown: [backend, bug, feature_proposal])
         end
 
-        it 'shows all labels for /unlabel ~' do
+        it 'shows all labels for /unlabel ~', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/456464' do
           fill_in 'Comment', with: '/unlabel ~'
           wait_for_requests
 
@@ -224,13 +227,5 @@ RSpec.describe 'GFM autocomplete', :js do
         not_shown.each { |resource| expect(page).not_to have_content(resource.title) }
       end
     end
-  end
-
-  def find_autocomplete_menu
-    find('.atwho-view ul', visible: true)
-  end
-
-  def find_highlighted_autocomplete_item
-    find('.atwho-view li.cur', visible: true)
   end
 end

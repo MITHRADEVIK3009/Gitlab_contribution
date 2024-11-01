@@ -19,6 +19,7 @@ import {
   CHEVRON_SKIPPING_PALETTE_ENUM,
 } from 'ee/oncall_schedules/constants';
 import { format24HourTimeStringFromInt } from '~/lib/utils/datetime_utility';
+import { formatParticipantsForTokenSelector } from 'ee/oncall_schedules/utils/common_utils';
 import { s__, __ } from '~/locale';
 
 export const i18n = {
@@ -32,6 +33,7 @@ export const i18n = {
     },
     rotationLength: {
       title: s__('OnCallSchedules|Rotation length'),
+      error: s__('OnCallSchedules|Rotation length must be a positive number'),
       description: s__(
         'OnCallSchedules|Please note, rotations with shifts that are less than four hours are currently not supported in the weekly view.',
       ),
@@ -97,6 +99,11 @@ export default {
       default: () => ({}),
     },
   },
+  computed: {
+    formParticipantsWithTokenStyles() {
+      return formatParticipantsForTokenSelector(this.form.participants);
+    },
+  },
   methods: {
     format24HourTimeStringFromInt,
   },
@@ -104,8 +111,8 @@ export default {
 </script>
 
 <template>
-  <gl-form @submit.prevent="createRotation">
-    <div class="w-75 gl-xs-w-full!">
+  <gl-form>
+    <div class="gl-w-full sm:gl-w-3/4">
       <gl-form-group
         :label="$options.i18n.fields.name.title"
         label-size="sm"
@@ -115,6 +122,7 @@ export default {
       >
         <gl-form-input
           id="rotation-name"
+          data-testid="rotation-name-field"
           :value="form.name"
           @change="$emit('update-rotation-form', { type: 'name', value: $event })"
         />
@@ -128,11 +136,9 @@ export default {
         :state="validationState.participants"
       >
         <gl-token-selector
-          :selected-tokens="form.participants"
+          :selected-tokens="formParticipantsWithTokenStyles"
           :dropdown-items="participants"
           :loading="isLoading"
-          container-class="gl-h-13! gl-overflow-y-auto"
-          menu-class="gl-overflow-y-auto"
           @text-input="$emit('filter-participants', $event)"
           @blur="$emit('update-rotation-form', { type: 'participants', value: form.participants })"
           @input="$emit('update-rotation-form', { type: 'participants', value: $event })"
@@ -157,12 +163,14 @@ export default {
         :description="$options.i18n.fields.rotationLength.description"
         label-size="sm"
         label-for="rotation-length"
+        :invalid-feedback="$options.i18n.fields.rotationLength.error"
+        :state="validationState.rotationLength"
       >
-        <div class="gl-display-flex">
+        <div class="gl-flex">
           <gl-form-input
             id="rotation-length"
             type="number"
-            class="gl-w-12 gl-mr-3"
+            class="gl-mr-3 gl-w-12"
             min="1"
             :value="form.rotationLength.length"
             @input="$emit('update-rotation-form', { type: 'rotationLength.length', value: $event })"
@@ -187,7 +195,7 @@ export default {
         :invalid-feedback="$options.i18n.fields.startsAt.error"
         :state="validationState.startsAt"
       >
-        <div class="gl-display-flex gl-align-items-center">
+        <div class="gl-flex gl-items-center">
           <gl-datepicker
             class="gl-mr-3"
             :value="form.startsAt.date"
@@ -196,6 +204,7 @@ export default {
             <template #default="{ formattedDate }">
               <gl-form-input
                 class="gl-w-full"
+                data-testid="state-date-field"
                 :value="formattedDate"
                 :placeholder="__(`YYYY-MM-DD`)"
               />
@@ -214,14 +223,14 @@ export default {
               is-check-item
               @click="$emit('update-rotation-form', { type: 'startsAt.time', value: time })"
             >
-              <span class="gl-white-space-nowrap"> {{ format24HourTimeStringFromInt(time) }}</span>
+              <span class="gl-whitespace-nowrap"> {{ format24HourTimeStringFromInt(time) }}</span>
             </gl-dropdown-item>
           </gl-dropdown>
           <span> {{ schedule.timezone }} </span>
         </div>
       </gl-form-group>
     </div>
-    <div class="gl-display-inline-block">
+    <div class="gl-inline-block">
       <gl-toggle
         :value="form.isEndDateEnabled"
         :label="$options.i18n.fields.endsAt.enableToggle"
@@ -244,7 +253,7 @@ export default {
           :invalid-feedback="$options.i18n.fields.endsAt.error"
           class="gl-mb-0"
         >
-          <div class="gl-display-flex gl-align-items-center">
+          <div class="gl-flex gl-items-center">
             <gl-datepicker
               class="gl-mr-3"
               :value="form.endsAt.date"
@@ -271,9 +280,7 @@ export default {
                 is-check-item
                 @click="$emit('update-rotation-form', { type: 'endsAt.time', value: time })"
               >
-                <span class="gl-white-space-nowrap">
-                  {{ format24HourTimeStringFromInt(time) }}</span
-                >
+                <span class="gl-whitespace-nowrap"> {{ format24HourTimeStringFromInt(time) }}</span>
               </gl-dropdown-item>
             </gl-dropdown>
             <span>{{ schedule.timezone }}</span>
@@ -306,7 +313,7 @@ export default {
           :invalid-feedback="$options.i18n.fields.endsAt.error"
           class="gl-mb-0"
         >
-          <div class="gl-display-flex gl-align-items-center">
+          <div class="gl-flex gl-items-center">
             <span> {{ __('From') }} </span>
             <gl-dropdown
               data-testid="restricted-from"
@@ -322,9 +329,7 @@ export default {
                   $emit('update-rotation-form', { type: 'restrictedTo.startTime', value: time })
                 "
               >
-                <span class="gl-white-space-nowrap">
-                  {{ format24HourTimeStringFromInt(time) }}</span
-                >
+                <span class="gl-whitespace-nowrap"> {{ format24HourTimeStringFromInt(time) }}</span>
               </gl-dropdown-item>
             </gl-dropdown>
             <span> {{ __('To') }} </span>
@@ -342,9 +347,7 @@ export default {
                   $emit('update-rotation-form', { type: 'restrictedTo.endTime', value: time })
                 "
               >
-                <span class="gl-white-space-nowrap">
-                  {{ format24HourTimeStringFromInt(time) }}</span
-                >
+                <span class="gl-whitespace-nowrap"> {{ format24HourTimeStringFromInt(time) }}</span>
               </gl-dropdown-item>
             </gl-dropdown>
             <span>{{ schedule.timezone }} </span>

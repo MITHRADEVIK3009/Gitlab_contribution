@@ -3,41 +3,69 @@
 module Resolvers
   class TimelogResolver < BaseResolver
     include LooksAhead
+    include Gitlab::Graphql::Authorize::AuthorizeResource
 
     type ::Types::TimelogType.connection_type, null: false
 
     argument :start_date, Types::TimeType,
-             required: false,
-             description: 'List time logs within a date range where the logged date is equal to or after startDate.'
+      required: false,
+      description: 'List timelogs within a date range where the logged date is equal to or after startDate.'
 
     argument :end_date, Types::TimeType,
-             required: false,
-             description: 'List time logs within a date range where the logged date is equal to or before endDate.'
+      required: false,
+      description: 'List timelogs within a date range where the logged date is equal to or before endDate.'
 
     argument :start_time, Types::TimeType,
-             required: false,
-             description: 'List time-logs within a time range where the logged time is equal to or after startTime.'
+      required: false,
+      description: 'List timelogs within a time range where the logged time is equal to or after startTime.'
 
     argument :end_time, Types::TimeType,
-             required: false,
-             description: 'List time-logs within a time range where the logged time is equal to or before endTime.'
+      required: false,
+      description: 'List timelogs within a time range where the logged time is equal to or before endTime.'
+
+    argument :project_id, ::Types::GlobalIDType[::Project],
+      required: false,
+      description: 'List timelogs for a project.'
+
+    argument :group_id, ::Types::GlobalIDType[::Group],
+      required: false,
+      description: 'List timelogs for a group.'
+
+    argument :username, GraphQL::Types::String,
+      required: false,
+      description: 'List timelogs for a user.'
+
+    argument :sort, Types::TimeTracking::TimelogSortEnum,
+      description: 'List timelogs in a particular order.',
+      required: false,
+      default_value: :spent_at_asc
 
     def resolve_with_lookahead(**args)
-      build_timelogs
+      validate_args!(object, args)
 
-      if args.any?
-        validate_args!(args)
-        build_parsed_args(args)
-        validate_time_difference!
-        apply_time_filter
-      end
+      args = parse_datetime_args(args)
+
+      timelogs = Timelogs::TimelogsFinder.new(object, finder_params(args)).execute
 
       apply_lookahead(timelogs)
+    rescue ArgumentError => e
+      raise_argument_error(e.message)
+    rescue ActiveRecord::RecordNotFound
+      raise_resource_not_available_error!
     end
 
     private
 
-    attr_reader :parsed_args, :timelogs
+    def finder_params(args)
+      {
+        username: args[:username],
+        start_time: args[:start_time],
+        end_time: args[:end_time],
+        group_id: args[:group_id]&.model_id,
+        project_id: args[:project_id]&.model_id,
+        sort: args[:sort]
+      }
+    end
 
     def preloads
       {
@@ -45,7 +73,11 @@ module Resolvers
       }
     end
 
-    def validate_args!(args)
+    def validate_args!(object, args)
+      unless has_parent?(object, args) || for_current_user?(args) || admin_user?
+        raise_argument_error('Non-admin users must provide a group_id, project_id, or current username')
+      end
+
       if args[:start_time] && args[:start_date]
         raise_argument_error('Provide either a start date or time, but not both')
       elsif args[:end_time] && args[:end_date]
@@ -53,38 +85,33 @@ module Resolvers
       end
     end
 
-    def build_parsed_args(args)
-      if times_provided?(args)
-        @parsed_args = args
-      else
-        @parsed_args = args.except(:start_date, :end_date)
+    def has_parent?(object, args)
+      object || args[:group_id] || args[:project_id]
+    end
 
-        @parsed_args[:start_time] = args[:start_date].beginning_of_day if args[:start_date]
-        @parsed_args[:end_time] = args[:end_date].end_of_day if args[:end_date]
+    def for_current_user?(args)
+      args[:username].present? && args[:username] == current_user&.username
+    end
+
+    def admin_user?
+      current_user&.can_read_all_resources?
+    end
+
+    def parse_datetime_args(args)
+      if times_provided?(args)
+        args
+      else
+        parsed_args = args.except(:start_date, :end_date)
+
+        parsed_args[:start_time] = args[:start_date].beginning_of_day if args[:start_date]
+        parsed_args[:end_time] = args[:end_date].end_of_day if args[:end_date]
+
+        parsed_args
       end
     end
 
     def times_provided?(args)
       args[:start_time] && args[:end_time]
-    end
-
-    def validate_time_difference!
-      return unless end_time_before_start_time?
-
-      raise_argument_error('Start argument must be before End argument')
-    end
-
-    def end_time_before_start_time?
-      times_provided?(parsed_args) && parsed_args[:end_time] < parsed_args[:start_time]
-    end
-
-    def build_timelogs
-      @timelogs = Timelog.in_group(object)
-    end
-
-    def apply_time_filter
-      @timelogs = timelogs.at_or_after(parsed_args[:start_time]) if parsed_args[:start_time]
-      @timelogs = timelogs.at_or_before(parsed_args[:end_time]) if parsed_args[:end_time]
     end
 
     def raise_argument_error(message)

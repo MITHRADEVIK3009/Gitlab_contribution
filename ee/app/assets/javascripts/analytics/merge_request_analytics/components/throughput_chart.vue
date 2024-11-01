@@ -1,6 +1,7 @@
 <script>
 import { GlAlert } from '@gitlab/ui';
 import { GlAreaChart } from '@gitlab/ui/dist/charts';
+// eslint-disable-next-line no-restricted-imports
 import { mapState } from 'vuex';
 import { filterToQueryObject } from '~/vue_shared/components/filtered_search_bar/filtered_search_utils';
 import ChartSkeletonLoader from '~/vue_shared/components/resizable_chart/skeleton_loader.vue';
@@ -52,13 +53,12 @@ export default {
         return {
           fullPath: this.fullPath,
           ...options,
+          notLabels: options['not[labels]'],
+          notMilestoneTitle: options['not[milestoneTitle]'],
         };
       },
       error() {
         this.hasError = true;
-      },
-      context: {
-        isSingleRequest: true,
       },
     },
   },
@@ -84,6 +84,9 @@ export default {
         },
         yAxis: {
           name: THROUGHPUT_CHART_STRINGS.Y_AXIS_TITLE,
+          axisLabel: {
+            formatter: (value) => value,
+          },
         },
       };
     },
@@ -115,7 +118,7 @@ export default {
 };
 </script>
 <template>
-  <div>
+  <div data-testid="throughput-chart">
     <throughput-stats :stats="singleStatsValues" :is-loading="isLoading" />
     <h4 data-testid="chartTitle">{{ $options.strings.chartTitle }}</h4>
     <div class="gl-text-gray-500" data-testid="chartDescription">

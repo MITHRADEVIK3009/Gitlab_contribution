@@ -11,9 +11,6 @@ export const SAVE_ERROR = s__(
   'ComplianceFrameworks|Unable to save this compliance framework. Please try again',
 );
 
-export const EDIT_BUTTON_LABEL = s__('ComplianceFrameworks|Edit framework');
-export const DELETE_BUTTON_LABEL = s__('ComplianceFrameworks|Delete framework');
-
 export const EDIT_PATH_ID_FORMAT = /\/id\//;
 
 // Check that it matches the format [FILE].y(a)ml@[GROUP]/[PROJECT]

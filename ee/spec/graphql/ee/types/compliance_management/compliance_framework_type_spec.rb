@@ -10,7 +10,12 @@ RSpec.describe GitlabSchema.types['ComplianceFramework'] do
     name
     description
     color
+    default
     pipeline_configuration_full_path
+    projects
+    scan_result_policies
+    scan_execution_policies
+    pipeline_execution_policies
   ]
 
   it 'has the correct fields' do

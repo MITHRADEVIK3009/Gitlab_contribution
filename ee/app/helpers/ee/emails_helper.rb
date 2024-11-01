@@ -10,5 +10,16 @@ module EE
 
       super
     end
+
+    override :service_desk_email_additional_text
+    def service_desk_email_additional_text
+      return unless show_email_additional_text?
+
+      ::Gitlab::CurrentSettings.email_additional_text
+    end
+
+    def show_email_additional_text?
+      License.feature_available?(:email_additional_text) && ::Gitlab::CurrentSettings.email_additional_text.present?
+    end
   end
 end

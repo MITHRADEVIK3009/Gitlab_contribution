@@ -1,433 +1,486 @@
 ---
 stage: Package
-group: Package
-info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/engineering/ux/technical-writing/#assignments
+group: Package Registry
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# npm packages in the Package Registry **(FREE)**
+# npm packages in the package registry
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/5934) in GitLab Premium 11.7.
-> - [Moved](https://gitlab.com/gitlab-org/gitlab/-/issues/221259) to GitLab Free in 13.3.
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** GitLab.com, Self-managed, GitLab Dedicated
 
-Publish npm packages in your project's Package Registry. Then install the
-packages whenever you need to use them as a dependency.
+Node Package Manager (npm) is the default package manager for JavaScript and Node.js. Developers use npm to share and reuse code, manage dependencies, and streamline project workflows. In GitLab, npm packages play a crucial role in the software development lifecycle.
 
-Only [scoped](https://docs.npmjs.com/misc/scope/) packages are supported.
+For documentation of the specific API endpoints that the npm package manager client uses, see the [npm API documentation](../../../api/packages/npm.md).
 
-For documentation of the specific API endpoints that the npm package manager
-client uses, see the [npm API documentation](../../../api/packages/npm.md).
+Learn how to build an [npm](../workflows/build_packages.md#npm) or [yarn](../workflows/build_packages.md#yarn) package.
 
-## Build an npm package
+Watch a [video demo](https://youtu.be/yvLxtkvsFDA) of how to publish npm packages to the GitLab package registry.
 
-This section covers how to install npm or Yarn and build a package for your
-JavaScript project.
+## Authenticate to the package registry
 
-If you already use npm and know how to build your own packages, go to
-the [next section](#authenticate-to-the-package-registry).
+You must authenticate to the package registry to publish or install a package from a private project or a private group.
+You don't need to authenticate if the project or the group is public.
+If the project is internal, you must be a registered user on the GitLab instance.
+An anonymous user cannot pull packages from an internal project.
 
-### Install npm
-
-Install Node.js and npm in your local development environment by following
-the instructions at [npmjs.com](https://docs.npmjs.com/downloading-and-installing-node-js-and-npm/).
-
-When installation is complete, verify you can use npm in your terminal by
-running:
-
-```shell
-npm --version
-```
-
-The npm version is shown in the output:
-
-```plaintext
-6.10.3
-```
-
-### Install Yarn
-
-As an alternative to npm, you can install Yarn in your local environment by following the
-instructions at [classic.yarnpkg.com](https://classic.yarnpkg.com/en/docs/install).
-
-When installation is complete, verify you can use Yarn in your terminal by
-running:
-
-```shell
-yarn --version
-```
-
-The Yarn version is shown in the output:
-
-```plaintext
-1.19.1
-```
-
-### Create a project
-
-To create a project:
-
-1. Create an empty directory.
-1. Go to the directory and initialize an empty package by running:
-
-   ```shell
-   npm init
-   ```
-
-   Or if you're using Yarn:
-
-   ```shell
-   yarn init
-   ```
-
-1. Enter responses to the questions. Ensure the **package name** follows
-   the [naming convention](#package-naming-convention) and is scoped to the
-   project or group where the registry exists.
-
-A `package.json` file is created.
-
-## Use the GitLab endpoint for npm packages
-
-To use the GitLab endpoint for npm packages, choose an option:
-
-- **Project-level**: Use when you have few npm packages and they are not in
-  the same GitLab group. The [package naming convention](#package-naming-convention) is not enforced at this level.
-  Instead, you should use a [scope](https://docs.npmjs.com/cli/v6/using-npm/scope/) for your package.
-  When you use a scope, the registry URL is [updated](#authenticate-to-the-package-registry) only for that scope.
-- **Instance-level**: Use when you have many npm packages in different
-  GitLab groups or in their own namespace. Be sure to comply with the [package naming convention](#package-naming-convention).
-
-Some features such as [publishing](#publish-an-npm-package) a package is only available on the project-level endpoint.
-
-## Authenticate to the Package Registry
-
-You must authenticate with the Package Registry when the project
-is private. Public projects do not require authentication.
-
-To authenticate, use one of the following:
+To authenticate, you can use:
 
 - A [personal access token](../../../user/profile/personal_access_tokens.md)
-  (required for two-factor authentication (2FA)), with the scope set to `api`.
-- A [deploy token](../../project/deploy_tokens/index.md), with the scope set to `read_package_registry`, `write_package_registry`, or both.
-- It's not recommended, but you can use [OAuth tokens](../../../api/oauth2.md#resource-owner-password-credentials-flow).
-  Standard OAuth tokens cannot authenticate to the GitLab npm Registry. You must use a personal access token with OAuth headers.
-- A [CI job token](#authenticate-with-a-ci-job-token).
-- Your npm package name must be in the format of [`@scope/package-name`](#package-naming-convention).
-  It must match exactly, including the case.
+  with the scope set to `api`.
+- A [deploy token](../../project/deploy_tokens/index.md) with the scope set to
+  `read_package_registry`, `write_package_registry`, or both.
+- A [CI job token](../../../ci/jobs/ci_job_token.md).
 
-### Authenticate with a personal access token or deploy token
+If your organization uses two-factor authentication (2FA), you must use a personal access token with the scope set to `api`.
+If you are publishing a package via CI/CD pipelines, you must use a CI job token.
+For more information, review the [guidance on tokens](../../../user/packages/package_registry/index.md#authenticate-with-the-registry).
 
-To authenticate with the Package Registry, you need a [personal access token](../../profile/personal_access_tokens.md) or [deploy token](../../project/deploy_tokens/index.md).
+Do not use authentication methods other than the methods documented here. Undocumented authentication methods might be removed in the future.
 
-#### Project-level npm endpoint
+### Authenticate with the `.npmrc`
 
-To use the [project-level](#use-the-gitlab-endpoint-for-npm-packages) npm endpoint, set your npm configuration:
-
-```shell
-# Set URL for your scoped packages.
-# For example package with name `@foo/bar` will use this URL for download
-npm config set @foo:registry https://gitlab.example.com/api/v4/projects/<your_project_id>/packages/npm/
-
-# Add the token for the scoped packages URL. Replace <your_project_id>
-# with the project where your package is located.
-npm config set -- '//gitlab.example.com/api/v4/projects/<your_project_id>/packages/npm/:_authToken' "<your_token>"
-```
-
-- `<your_project_id>` is your project ID, found on the project's home page.
-- `<your_token>` is your personal access token or deploy token.
-- Replace `gitlab.example.com` with your domain name.
-
-You should now be able to publish and install npm packages in your project.
-
-If you encounter an error with [Yarn](https://classic.yarnpkg.com/en/), view
-[troubleshooting steps](#troubleshooting).
-
-#### Instance-level npm endpoint
-
-To use the [instance-level](#use-the-gitlab-endpoint-for-npm-packages) npm endpoint, set your npm configuration:
+Create or edit the `.npmrc` file in the same directory as your `package.json`. Include the following lines in the `.npmrc` file:
 
 ```shell
-# Set URL for your scoped packages.
-# For example package with name `@foo/bar` will use this URL for download
-npm config set @foo:registry https://gitlab.example.com/api/v4/packages/npm/
-
-# Add the token for the scoped packages URL. This will allow you to download
-# `@foo/` packages from private projects.
-npm config set -- '//gitlab.example.com/api/v4/packages/npm/:_authToken' "<your_token>"
+  //your_domain_name/api/v4/projects/your_project_id/packages/npm/:_authToken="${NPM_TOKEN}"
 ```
 
-- `<your_token>` is your personal access token or deploy token.
-- Replace `gitlab.example.com` with your domain name.
+If you're installing:
 
-You should now be able to install npm packages in your project.
-
-If you encounter an error with [Yarn](https://classic.yarnpkg.com/en/), view
-[troubleshooting steps](#troubleshooting).
-
-### Authenticate with a CI job token
-
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/9104) in GitLab Premium 12.5.
-> - [Moved](https://gitlab.com/gitlab-org/gitlab/-/issues/221259) to GitLab Free in 13.3.
-
-If you're using npm with GitLab CI/CD, a CI job token can be used instead of a personal access token or deploy token.
-The token inherits the permissions of the user that generates the pipeline.
-
-#### Project-level npm endpoint
-
-To use the [project-level](#use-the-gitlab-endpoint-for-npm-packages) npm endpoint, add a corresponding section to your `.npmrc` file:
-
-```ini
-@foo:registry=https://gitlab.example.com/api/v4/projects/${CI_PROJECT_ID}/packages/npm/
-//gitlab.example.com/api/v4/projects/${CI_PROJECT_ID}/packages/npm/:_authToken=${CI_JOB_TOKEN}
-```
-
-#### Instance-level npm endpoint
-
-To use the [instance-level](#use-the-gitlab-endpoint-for-npm-packages) npm endpoint, add a corresponding section to your `.npmrc` file:
-
-```ini
-@foo:registry=https://gitlab.example.com/api/v4/packages/npm/
-//gitlab.example.com/api/v4/packages/npm/:_authToken=${CI_JOB_TOKEN}
-```
-
-#### Use variables to avoid hard-coding auth token values
-
-To avoid hard-coding the `authToken` value, you may use a variable in its place:
-
-```shell
-npm config set -- '//gitlab.example.com/api/v4/projects/<your_project_id>/packages/npm/:_authToken' "${NPM_TOKEN}"
-npm config set -- '//gitlab.example.com/api/v4/packages/npm/:_authToken' "${NPM_TOKEN}"
-```
-
-Then, you can run `npm publish` either locally or by using GitLab CI/CD.
-
-- **Locally:** Export `NPM_TOKEN` before publishing:
+- From an instance:
 
   ```shell
-  NPM_TOKEN=<your_token> npm publish
+  //your_domain_name/api/v4/packages/npm/:_authToken="${NPM_TOKEN}"
   ```
 
-- **GitLab CI/CD:** Set an `NPM_TOKEN` [CI/CD variable](../../../ci/variables/index.md)
-  under your project's **Settings > CI/CD > Variables**.
+- From a group:
 
-## Package naming convention
+  ```shell
+  //your_domain_name/api/v4/groups/your_group_id/-/packages/npm/:_authToken="${NPM_TOKEN}"
+  ```
 
-When you use the [instance-level endpoint](#use-the-gitlab-endpoint-for-npm-packages), only the packages with names in the format of `@scope/package-name` are available.
+- From a project:
 
-- The `@scope` is the root namespace of the GitLab project. To follow npm's convention, it should be
-  lowercase. However, the GitLab package registry allows for uppercase. Before GitLab 13.10, the
-  `@scope` had to be a case-sensitive match of the GitLab project's root namespace. This was
-  problematic because the npm public registry does not allow uppercase letters. GitLab 13.10 relaxes
-  this requirement and translates uppercase in the GitLab `@scope` to lowercase for npm. For
-  example, a package `@MyScope/package-name` in GitLab becomes `@myscope/package-name` for npm.
-- The `package-name` can be whatever you want.
+  ```shell
+  //your_domain_name/api/v4/projects/your_project_id/packages/npm/:_authToken="${NPM_TOKEN}"
+  ```
 
-For example, if your project is `https://gitlab.example.com/my-org/engineering-group/team-amazing/analytics`,
-the root namespace is `my-org`. When you publish a package, it must have `my-org` as the scope.
+In these examples:
 
-| Project                | Package                 | Supported |
-| ---------------------- | ----------------------- | --------- |
-| `my-org/bar`           | `@my-org/bar`           | Yes       |
-| `my-org/bar/baz`       | `@my-org/baz`           | Yes       |
-| `My-Org/Bar/baz`       | `@my-org/Baz`           | Yes       |
-| `My-Org/Bar/baz`       | `@My-Org/Baz`           | Yes       |
-| `my-org/bar/buz`       | `@my-org/anything`      | Yes       |
-| `gitlab-org/gitlab`    | `@gitlab-org/gitlab`    | Yes       |
-| `gitlab-org/gitlab`    | `@foo/bar`              | No        |
-
-In GitLab, this regex validates all package names from all package managers:
-
-```plaintext
-/\A\@?(([\w\-\.\+]*)\/)*([\w\-\.]+)@?(([\w\-\.\+]*)\/)*([\w\-\.]*)\z/
-```
-
-This regex allows almost all of the characters that npm allows, with a few exceptions (for example, `~` is not allowed).
-
-The regex also allows for capital letters, while npm does not.
+- Replace `your_domain_name` with your domain name, for example, `gitlab.com`.
+- Replace `your_group_id` with your group ID, found on the group's home page.
+- Replace `your_project_id` with your project ID, found on the [project overview page](../../project/working_with_projects.md#access-a-project-by-using-the-project-id).
+- Replace `your_token` with a deploy token, group access token, project access token, or personal access token.
 
 WARNING:
-When you update the path of a user or group, or transfer a subgroup or project,
-you must remove any npm packages first. You cannot update the root namespace
-of a project with npm packages. Make sure you update your `.npmrc` files to follow
-the naming convention and run `npm publish` if necessary.
+Never hardcode GitLab tokens (or any tokens) directly in `.npmrc` files or any other files that can
+be committed to a repository.
 
-## Publish an npm package
+### Authenticate with `npm config set`
 
-Prerequisites:
+To do this:
 
-- [Authenticate](#authenticate-to-the-package-registry) to the Package Registry.
-- Set a [project-level npm endpoint](#use-the-gitlab-endpoint-for-npm-packages).
+```shell
+npm config set -- //your_domain_name/:_authToken=your_token
+```
 
-To upload an npm package to your project, run this command:
+With npm version 7 or earlier, use the full URL to the endpoint.
+
+If you're installing:
+
+- From an instance:
+
+  ```shell
+  npm config set -- //your_domain_name/api/v4/packages/npm/:_authToken=your_token
+  ```
+
+- From a group:
+
+  ```shell
+  npm config set -- //your_domain_name/api/v4/groups/your_group_id/-/packages/npm/:_authToken=your_token
+  ```
+
+- From a project:
+
+  ```shell
+  npm config set -- //your_domain_name/api/v4/projects/your_project_id/packages/npm/:_authToken=your_token
+  ```
+
+In these examples:
+
+- Replace `your_domain_name` with your domain name, for example, `gitlab.com`.
+- Replace `your_group_id` with your group ID, found on the group's home page.
+- Replace `your_project_id` with your project ID, found on the [project overview page](../../project/working_with_projects.md#access-a-project-by-using-the-project-id).
+- Replace `your_token` with a deploy token, group access token, project access token, or personal access token.
+
+NOTE:
+In npm versions 8 and later, you can [use a URI fragment instead of a full URL](https://docs.npmjs.com/cli/v8/configuring-npm/npmrc/?v=true#auth-related-configuration)
+in the `_authToken` parameter. However, [group-specific endpoints](https://gitlab.com/gitlab-org/gitlab/-/issues/299834)
+are not supported.
+
+## Set up the registry URL
+
+To publish or install packages from the GitLab Package Registry, you need to configure npm to use the correct registry URL. The configuration method and URL structure depend on whether you're publishing or installing packages.
+
+Before configuring the registry URL, it's important to understand the scope of different configuration methods:
+
+- `.npmrc` file: Configuration is local to the folder containing the file.
+- `npm config set` command: This modifies the global npm configuration and affects all npm commands run on your system.
+- `publishConfig` in `package.json`: This configuration is specific to the package and only applies when publishing that package.
+
+WARNING:
+Running `npm config set` changes the global npm configuration. The change affects all npm commands
+run on your system, regardless of the current working directory. Be cautious when using this method,
+especially on shared systems.
+
+### For publishing packages
+
+When publishing packages, use the project endpoint. The URL structure is:
+
+`https://gitlab.example.com/api/v4/projects/<project_id>/packages/npm/`
+
+Replace `gitlab.example.com` with your GitLab instance's domain and `<project_id>` with your project's ID.
+To configure this URL, use one of these methods:
+
+::Tabs
+
+:::TabTitle `.npmrc` file
+
+Create or edit the `.npmrc` file in your project root: 
+
+```plaintext
+@scope:registry=https://gitlab.example.com/api/v4/projects/<project_id>/packages/npm/ //gitlab.example.com/api/v4/projects/<project_id>/packages/npm/:_authToken="${NPM_TOKEN}"
+```
+
+:::TabTitle `npm config`
+
+Use the `npm config set` command:
+
+```shell
+npm config set @scope:registry=https://gitlab.example.com/api/v4/projects/<project_id>/packages/npm/
+```
+
+:::TabTitle `package.json`
+
+Add a publishConfig section to your `package.json`:
+
+```shell
+{
+  "publishConfig": {
+    "@scope:registry": "https://gitlab.example.com/api/v4/projects/<project_id>/packages/npm/"
+  }
+}
+```
+
+::EndTabs
+
+Replace `@scope` with your package's scope.
+
+### For installing packages
+
+When installing packages, you can use project, group, or instance-level endpoints. The URL structure varies accordingly:
+
+You can configure these URLs using one of the following methods:
+
+When you install packages, you can use project, group, or instance endpoints. The URL structure varies accordingly.
+To configure these URLs, use one of these methods:
+
+::Tabs
+
+:::TabTitle `.npmrc` file 
+
+Create or edit the `.npmrc` file in your project root. Use the appropriate URL based on your needs:
+
+- For a project:
+
+  ```shell
+  npm config set @scope:registry=https://gitlab.example.com/api/v4/projects/<project_id>/packages/npm/
+  ```
+
+- For a group:
+
+  ```shell
+  npm config set @scope:registry=https://gitlab.example.com/api/v4/groups/<group_id>/-/packages/npm/
+  ```
+
+- For an instance:
+
+  ```shell
+  npm config set @scope:registry=https://gitlab.example.com/api/v4/packages/npm/
+  ```
+
+:::TabTitle `npm config`
+
+Use the `npm config set` command with the appropriate URL:
+
+- For a project:
+
+  ```shell
+  npm config set @scope:registry=https://gitlab.example.com/api/v4/projects/<project_id>/packages/npm/
+  ```
+
+- For a group:
+
+  ```shell
+  npm config set @scope:registry=https://gitlab.example.com/api/v4/groups/<group_id>/-/packages/npm/
+  ```
+
+- For an instance:
+
+  ```shell
+  npm config set @scope:registry=https://gitlab.example.com/api/v4/packages/npm/
+  ```
+
+::EndTabs
+
+Replace `gitlab.example.com`, `<project_id>`, `<group_id>`, and `@scope` with the appropriate values for your GitLab instance and package.
+
+After you configure your registry URL, set up authentication as described in the authentication section.
+
+## Publish to GitLab package registry
+
+To publish an npm package to the GitLab package registry, you must be
+[authenticated](#authenticate-to-the-package-registry).
+
+### Naming convention
+
+Depending on how the package is installed, you may need to adhere to the naming convention.
+
+You can use one of three API endpoints to install packages:
+
+- **Instance**: Use when you have many npm packages in different GitLab groups or in their own namespace.
+- **Group**: Use when you have many npm packages in different projects under the same group or subgroup.
+- **Project**: Use when you have few npm packages and they are not in the same GitLab group.
+
+If you plan to install a package from a [project](#install-from-a-project) or [group](#install-from-a-group),
+then you do not have to adhere to the naming convention.
+
+If you plan to install a package from an [instance](#install-from-an-instance), then you must name your package
+with a [scope](https://docs.npmjs.com/misc/scope/). Scoped packages begin with a `@` have the format of
+`@owner/package-name`. You can set up the scope for your package in the `.npmrc` file and by using the `publishConfig`
+option in the `package.json`.
+
+- The value used for the `@scope` is the root of the project that is hosting the packages and not the root
+  of the project with the source code of the package itself. The scope should be lowercase.
+- The package name can be anything you want
+
+| Project URL                                             | Package registry in | Scope     | Full package name      |
+| ------------------------------------------------------- | ------------------- | --------- | ---------------------- |
+| `https://gitlab.com/my-org/engineering-group/analytics` | Analytics           | `@my-org` | `@my-org/package-name` |
+
+Make sure that the name of your package in the `package.json` file matches this convention:
+
+```shell
+"name": "@my-org/package-name"
+```
+
+### Publishing a package via the command line
+
+After you [configure authentication](#authenticate-to-the-package-registry), publish the NPM package with:
 
 ```shell
 npm publish
 ```
 
-To view the package, go to your project's **Packages & Registries**.
+If you're using an `.npmrc` file for authentication, set the expected environment variables:
 
-You can also define `"publishConfig"` for your project in `package.json`. For example:
-
-```json
-{
-"publishConfig": { "@foo:registry":" https://gitlab.example.com/api/v4/projects/<your_project_id>/packages/npm/" }
-}
+```shell
+NPM_TOKEN=your_token npm publish
 ```
 
-This forces the package to publish only to the specified registry.
+Your package should now publish to the package registry.
 
-If you try to publish a package [with a name that already exists](#publishing-packages-with-the-same-name-or-version) within
-a given scope, you get a `403 Forbidden!` error.
+If the uploaded package has more than one `package.json` file, only the first one found is used, and the others are ignored.
 
-## Publish an npm package by using CI/CD
+## Publishing a package by using a CI/CD pipeline
 
-Prerequisites:
+When publishing by using a CI/CD pipeline, you can use the [predefined variables](../../../ci/variables/predefined_variables.md) `${CI_PROJECT_ID}` and `${CI_JOB_TOKEN}` to authenticate with your project's package registry. We use these variables to create a `.npmrc` file [for authentication](#authenticate-with-the-npmrc) during execution of your CI/CD job.
 
-- [Authenticate](#authenticate-to-the-package-registry) to the Package Registry.
-- Set a [project-level npm endpoint](#use-the-gitlab-endpoint-for-npm-packages).
-- Your npm package name must be in the format of [`@scope/package-name`](#package-naming-convention).
-  It must match exactly, including the case. This is different than the
-  npm naming convention, but it is required to work with the GitLab Package Registry.
+WARNING:
+When generating the `.npmrc` file, do not specify the port after `${CI_SERVER_HOST}` if it is a default port,
+such as `80` for a URL starting with `http` or `443` for a URL starting with `https`.
 
-To work with npm commands within [GitLab CI/CD](../../../ci/index.md), you can use
-`CI_JOB_TOKEN` in place of the personal access token or deploy token in your commands.
-
-An example `.gitlab-ci.yml` file for publishing npm packages:
+In the GitLab project containing your `package.json`, edit or create a `.gitlab-ci.yml` file. For example:
 
 ```yaml
-image: node:latest
+default:
+  image: node:latest
 
 stages:
   - deploy
 
-deploy:
+publish-npm:
   stage: deploy
   script:
-    - echo "//${CI_SERVER_HOST}/api/v4/projects/${CI_PROJECT_ID}/packages/npm/:_authToken=${CI_JOB_TOKEN}">.npmrc
+    - echo "@scope:registry=https://${CI_SERVER_HOST}/api/v4/projects/${CI_PROJECT_ID}/packages/npm/" > .npmrc
+    - echo "//${CI_SERVER_HOST}/api/v4/projects/${CI_PROJECT_ID}/packages/npm/:_authToken=${CI_JOB_TOKEN}" >> .npmrc
     - npm publish
 ```
 
-See the
-[Publish npm packages to the GitLab Package Registry using semantic-release](../../../ci/examples/semantic-release.md)
-step-by-step guide and demo project for a complete example.
+- Replace `@scope` with the [scope](https://docs.npmjs.com/cli/v10/using-npm/scope/) of the package that is being published.
 
-## Configure the GitLab npm registry with Yarn 2
-
-You can get started with Yarn 2 by following the [Yarn documentation](https://yarnpkg.com/getting-started/install/).
-
-To publish and install with the project-level npm endpoint, set the following configuration in
-`.yarnrc.yml`:
-
-```yaml
-npmScopes:
-  foo:
-    npmRegistryServer: "https://gitlab.example.com/api/v4/projects/<your_project_id>/packages/npm/"
-    npmPublishRegistry: "https://gitlab.example.com/api/v4/projects/<your_project_id>/packages/npm/"
-
-npmRegistries:
-  //gitlab.example.com/api/v4/projects/<your_project_id>/packages/npm/:
-    npmAlwaysAuth: true
-    npmAuthToken: "<your_token>"
-```
-
-For the instance-level npm endpoint, use this Yarn 2 configuration in `.yarnrc.yml`:
-
-```yaml
-npmScopes:
-  foo:
-    npmRegistryServer: "https://gitlab.example.com/api/v4/packages/npm/"
-
-npmRegistries:
-  //gitlab.example.com/api/v4/packages/npm/:
-    npmAlwaysAuth: true
-    npmAuthToken: "<your_token>"
-```
-
-In this configuration:
-
-- Replace `<your_token>` with your personal access token or deploy token.
-- Replace `<your_project_id>` with your project's ID, which you can find on the project's home page.
-- Replace `gitlab.example.com` with your domain name.
-- Your scope is `foo`, without `@`.
-
-## Publishing packages with the same name or version
-
-You cannot publish a package if a package of the same name and version already exists.
-You must delete the existing package first.
-
-This aligns with npmjs.org's behavior. However, npmjs.org does not ever let you publish
-the same version more than once, even if it has been deleted.
+Your package is published to the package registry when the `publish-npm` job in your pipeline runs.
 
 ## Install a package
 
-npm packages are commonly-installed by using the `npm` or `yarn` commands
-in a JavaScript project. You can install a package from the scope of a project or instance.
-
 If multiple packages have the same name and version, when you install a package, the most recently-published package is retrieved.
 
-1. Set the URL for scoped packages by running:
+You can install a package from a GitLab project, group, or instance:
+
+- **Instance**: Use when you have many npm packages in different GitLab groups or in their own namespace.
+- **Group**: Use when you have many npm packages in different projects in the same GitLab group.
+- **Project**: Use when you have few npm packages and they are not in the same GitLab group.
+
+### Install from an instance
+
+WARNING:
+To install a package from an instance, the package must have been published following the scoped [naming convention](#naming-convention).
+
+1. [Authenticate to the package registry](#authenticate-to-the-package-registry).
+
+1. Set the registry
 
    ```shell
-   npm config set @foo:registry https://gitlab.example.com/api/v4/packages/npm/
+   npm config set @scope:registry https://your_domain_name.com/api/v4/packages/npm/
    ```
 
-   Replace `@foo` with your scope.
+   - Replace `@scope` with the [root level group](#naming-convention) of the project you're installing to the package from.
+   - Replace `your_domain_name` with your domain name, for example `gitlab.com`.
+   - Replace `your_token` with a deploy token, group access token, project access token, or personal access token.
 
-1. Ensure [authentication](#authenticate-to-the-package-registry) is configured.
-
-1. To install a package in your project, run:
+1. Install the package
 
    ```shell
-   npm install @my-scope/my-package
+   npm install @scope/my-package
    ```
 
-   Or if you're using Yarn:
+### Install from a group
+
+> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/299834) in GitLab 16.0 [with a flag](../../../administration/feature_flags.md) named `npm_group_level_endpoints`. Disabled by default.
+> - [Generally available](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/121837) in GitLab 16.1. Feature flag `npm_group_level_endpoints` removed.
+
+1. [Authenticate to the package registry](#authenticate-to-the-package-registry).
+
+1. Set the registry
 
    ```shell
-   yarn add @my-scope/my-package
+   npm config set @scope:registry=https://your_domain_name/api/v4/groups/your_group_id/-/packages/npm/
    ```
 
-In [GitLab 12.9 and later](https://gitlab.com/gitlab-org/gitlab/-/issues/55344),
-when an npm package is not found in the Package Registry, the request is forwarded to [npmjs.com](https://www.npmjs.com/).
+   - Replace `@scope` with the [root level group](#naming-convention) of the group you're installing to the package from.
+   - Replace `your_domain_name` with your domain name, for example, `gitlab.com`.
+   - Replace `your_group_id` is your group ID, found on the group's home page.
 
-Administrators can disable this behavior in the [Continuous Integration settings](../../admin_area/settings/continuous_integration.md).
+1. Install the package
+
+   ```shell
+   npm install @scope/my-package
+   ```
+
+### Install from a project
+
+1. [Authenticate to the package registry](#authenticate-to-the-package-registry).
+
+1. Set the registry
+
+   ```shell
+   npm config set @scope:registry=https://your_domain_name/api/v4/projects/your_project_id/packages/npm/
+   ```
+
+   - Replace `@scope` with the [root level group](#naming-convention) of the project you're installing to the package from.
+   - Replace `your_domain_name` with your domain name, for example, `gitlab.com`.
+   - Replace `your_project_id` with your project ID, found on the [project overview page](../../project/working_with_projects.md#access-a-project-by-using-the-project-id).
+
+1. Install the package
+
+   ```shell
+   npm install @scope/my-package
+   ```
+
+### Package forwarding to npmjs.com
+
+> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/55344) in GitLab 12.9.
+> - Required role [changed](https://gitlab.com/gitlab-org/gitlab/-/issues/370471) from Maintainer to Owner in GitLab 17.0.
+
+When an npm package is not found in the package registry, GitLab responds with an HTTP redirect so the requesting client can resend the request to [npmjs.com](https://www.npmjs.com/).
+
+Administrators can disable this behavior in the [Continuous Integration settings](../../../administration/settings/continuous_integration.md).
+
+Group owners can disable this behavior in the group **Packages and registries** settings.
+
+Improvements are tracked in [epic 3608](https://gitlab.com/groups/gitlab-org/-/epics/3608).
+
+## Deprecate a package
+
+> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/396763) in GitLab 16.0.
+
+You can deprecate a package so that a deprecation warning displays when the package is fetched.
+
+Pre-requisites:
+
+- The same [permissions](../../permissions.md) as deleting a package.
+- [Authenticated to the package registry](#authenticate-to-the-package-registry).
+
+From the command line, run:
+
+```shell
+npm deprecate @scope/package "Deprecation message"
+```
+
+The CLI also accepts version ranges for `@scope/package`. For example:
+
+```shell
+npm deprecate @scope/package "All package versions are deprecated"
+npm deprecate @scope/package@1.0.1 "Only version 1.0.1 is deprecated"
+npm deprecate @scope/package@"< 1.0.5" "All package versions less than 1.0.5 are deprecated"
+```
+
+### Remove deprecation warning
+
+To remove a package's deprecation warning, specify `""` (an empty string) for the message. For example:
+
+```shell
+npm deprecate @scope/package ""
+```
+
+## Helpful hints
 
 ### Install npm packages from other organizations
 
 You can route package requests to organizations and users outside of GitLab.
 
-To do this, add lines to your `.npmrc` file. Replace `my-org` with the namespace or group that owns your project's repository,
+To do this, add lines to your `.npmrc` file. Replace `@my-other-org` with the namespace or group that owns your project's repository,
 and use your organization's URL. The name is case-sensitive and must match the name of your group or namespace exactly.
 
 ```shell
-@foo:registry=https://gitlab.example.com/api/v4/packages/npm/
-//gitlab.example.com/api/v4/packages/npm/:_authToken= "<your_token>"
-//gitlab.example.com/api/v4/projects/<your_project_id>/packages/npm/:_authToken= "<your_token>"
-
-@my-other-org:registry=https://gitlab.example.com/api/v4/packages/npm/
-//gitlab.example.com/api/v4/packages/npm/:_authToken= "<your_token>"
-//gitlab.example.com/api/v4/projects/<your_project_id>/packages/npm/:_authToken= "<your_token>"
+@scope:registry=https://my_domain_name.com/api/v4/packages/npm/
+@my-other-org:registry=https://my_domain_name.example.com/api/v4/packages/npm/
 ```
 
-### npm dependencies metadata
+### npm metadata
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/11867) in GitLab Premium 12.6.
-> - [Moved](https://gitlab.com/gitlab-org/gitlab/-/issues/221259) to GitLab Free in 13.3.
+The GitLab package registry exposes the following attributes to the npm client.
+These are similar to the [abbreviated metadata format](https://github.com/npm/registry/blob/main/docs/responses/package-metadata.md#abbreviated-version-object):
 
-In GitLab 12.6 and later, packages published to the Package Registry expose the following attributes to the npm client:
+- `name`
+- `versions`
+  - `name`
+  - `version`
+  - `deprecated`
+  - `dependencies`
+  - `devDependencies`
+  - `bundleDependencies`
+  - `peerDependencies`
+  - `bin`
+  - `directories`
+  - `dist`
+  - `engines`
+  - `_hasShrinkwrap`
+  - `hasInstallScript`: `true` if this version has the install scripts.
 
-- name
-- version
-- dist-tags
-- dependencies
-  - dependencies
-  - devDependencies
-  - bundleDependencies
-  - peerDependencies
-  - deprecated
-
-## Add npm distribution tags
-
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/9425) in GitLab Premium 12.8.
-> - [Moved](https://gitlab.com/gitlab-org/gitlab/-/issues/221259) to GitLab Free in 13.3.
+### Add npm distribution tags
 
 You can add [distribution tags](https://docs.npmjs.com/cli/dist-tag/) to newly-published packages.
 Tags are optional and can be assigned to only one package at a time.
@@ -445,142 +498,23 @@ npm dist-tag rm @scope/package@version my-tag  # Delete a tag from the package
 npm install @scope/package@my-tag              # Install a specific tag
 ```
 
-You cannot use your `CI_JOB_TOKEN` or deploy token with the `npm dist-tag` commands.
-View [this issue](https://gitlab.com/gitlab-org/gitlab/-/issues/258835) for details.
+#### From CI/CD
+
+> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/258835) in GitLab 15.10.
+
+You can use a [`CI_JOB_TOKEN`](../../../ci/jobs/ci_job_token.md) or [deploy token](../../project/deploy_tokens/index.md)
+to run `npm dist-tag` commands in a GitLab CI/CD job. For example:
+
+```yaml
+npm-deploy-job:
+  script:
+    - echo "//${CI_SERVER_HOST}/api/v4/projects/${CI_PROJECT_ID}/packages/npm/:_authToken=${CI_JOB_TOKEN}">.npmrc
+    - npm dist-tag add @scope/package@version my-tag
+```
 
 Due to a bug in npm 6.9.0, deleting distribution tags fails. Make sure your npm version is 6.9.1 or later.
 
-## Troubleshooting
-
-When troubleshooting npm issues, first run the same command with the `--verbose` flag to confirm
-what registry you are hitting.
-
-To improve performance, npm caches files related to a package. Note that npm doesn't remove data by
-itself. The cache grows as new packages are installed. If you encounter issues, clear the cache with
-this command:
-
-```shell
-npm cache clean --force
-```
-
-### Error running Yarn with the Package Registry for npm registry
-
-If you are using [Yarn](https://classic.yarnpkg.com/en/) with the npm registry, you may get
-an error message like:
-
-```shell
-yarn install v1.15.2
-warning package.json: No license field
-info No lockfile found.
-warning XXX: No license field
-[1/4] 🔍  Resolving packages...
-[2/4] 🚚  Fetching packages...
-error An unexpected error occurred: "https://gitlab.example.com/api/v4/projects/XXX/packages/npm/XXX/XXX/-/XXX/XXX-X.X.X.tgz: Request failed \"404 Not Found\"".
-info If you think this is a bug, please open a bug report with the information provided in "/Users/XXX/gitlab-migration/module-util/yarn-error.log".
-info Visit https://classic.yarnpkg.com/en/docs/cli/install for documentation about this command
-```
-
-In this case, try adding this to your `.npmrc` file (and replace `<your_token>`
-with your personal access token or deploy token):
-
-```plaintext
-//gitlab.example.com/api/v4/projects/:_authToken=<your_token>
-```
-
-You can also use `yarn config` instead of `npm config` when setting your auth-token dynamically:
-
-```shell
-yarn config set '//gitlab.example.com/api/v4/projects/<your_project_id>/packages/npm/:_authToken' "<your_token>"
-yarn config set '//gitlab.example.com/api/v4/packages/npm/:_authToken' "<your_token>"
-```
-
-### `npm publish` targets default npm registry (`registry.npmjs.org`)
-
-Ensure that your package scope is set consistently in your `package.json` and `.npmrc` files.
-
-For example, if your project name in GitLab is `foo/my-package`, then your `package.json` file
-should look like:
-
-```json
-{
-  "name": "@foo/my-package",
-  "version": "1.0.0",
-  "description": "Example package for GitLab npm registry",
-}
-```
-
-And the `.npmrc` file should look like:
-
-```ini
-//gitlab.example.com/api/v4/projects/<your_project_id>/packages/npm/:_authToken=<your_token>
-//gitlab.example.com/api/v4/packages/npm/:_authToken=<your_token>
-@foo:registry=https://gitlab.example.com/api/v4/packages/npm/
-```
-
-### `npm install` returns `Error: Failed to replace env in config: ${npm_TOKEN}`
-
-You do not need a token to run `npm install` unless your project is private. The token is only required to publish. If the `.npmrc` file was checked in with a reference to `$npm_TOKEN`, you can remove it. If you prefer to leave the reference in, you must set a value prior to running `npm install` or set the value by using [GitLab CI/CD variables](../../../ci/variables/index.md):
-
-```shell
-NPM_TOKEN=<your_token> npm install
-```
-
-### `npm install` returns `npm ERR! 403 Forbidden`
-
-If you get this error, ensure that:
-
-- Your token is not expired and has appropriate permissions.
-- A package with the same name or version doesn't already exist within the given scope.
-- Your NPM package name does not contain a dot `.`. This is a [known issue](https://gitlab.com/gitlab-org/gitlab-ee/issues/10248)
-  in GitLab 11.9 and earlier.
-- The scoped packages URL includes a trailing slash:
-  - Correct: `//gitlab.example.com/api/v4/packages/npm/`
-  - Incorrect: `//gitlab.example.com/api/v4/packages/npm`
-
-### `npm publish` returns `npm ERR! 400 Bad Request`
-
-If you get this error, one of the following problems could be causing it.
-
-#### Package name does not meet the naming convention
-
-Your package name may not meet the
-[`@scope/package-name` package naming convention](#package-naming-convention).
-
-Ensure the name meets the convention exactly, including the case.
-Then try to publish again.
-
-#### Package already exists
-
-Your package has already been published to another project in the same
-root namespace and therefore cannot be published again using the same name.
-
-This is also true even if the prior published package shares the same name,
-but not the version.
-
-### `npm publish` returns `npm ERR! 500 Internal Server Error - PUT`
-
-This is a [known issue](https://gitlab.com/gitlab-org/gitlab/-/issues/238950) in GitLab
-13.3.x and later. The error in the logs will appear as:
-
-```plaintext
->NoMethodError - undefined method `preferred_language' for #<Rack::Response
-```
-
-This might be accompanied by another error:
-
-```plaintext
->Errno::EACCES","exception.message":"Permission denied
-```
-
-This is usually a permissions issue with either:
-
-- `'packages_storage_path'` default `/var/opt/gitlab/gitlab-rails/shared/packages/`.
-- The remote bucket if [object storage](../../../administration/packages/#using-object-storage)
-  is used.
-
-In the latter case, ensure the bucket exists and GitLab has write access to it.
-
-## Supported CLI commands
+### Supported CLI commands
 
 The GitLab npm repository supports the following commands for the npm CLI (`npm`) and yarn CLI
 (`yarn`):
@@ -592,5 +526,83 @@ The GitLab npm repository supports the following commands for the npm CLI (`npm`
 - `npm dist-tag rm`: Delete a dist-tag.
 - `npm ci`: Install npm packages directly from your `package-lock.json` file.
 - `npm view`: Show package metadata.
-- `yarn add`: Install an npm package.
-- `yarn update`: Update your dependencies.
+- `npm pack`: Create a tarball from a package.
+- `npm deprecate`: Deprecate a version of a package.
+
+## Troubleshooting
+
+### `404 Not Found` errors are happening on `npm install` or `yarn`
+
+Using `CI_JOB_TOKEN` to install npm packages with dependencies in another project gives you 404 Not Found errors. You need to authenticate with a token that has access to the package and all its dependencies.
+
+If the package and its dependencies are in separate projects but in the same group, you can use a
+[group deploy token](../../project/deploy_tokens/index.md#create-a-deploy-token):
+
+```ini
+//gitlab.example.com/api/v4/packages/npm/:_authToken=<group-token>
+@group-scope:registry=https://gitlab.example.com/api/v4/packages/npm/
+```
+
+If the package and its dependencies are spread across multiple groups, you can use a [personal access token](../../profile/personal_access_tokens.md)
+from a user that has access to all the groups or individual projects:
+
+```ini
+//gitlab.example.com/api/v4/packages/npm/:_authToken=<personal-access-token>
+@group-1:registry=https://gitlab.example.com/api/v4/packages/npm/
+@group-2:registry=https://gitlab.example.com/api/v4/packages/npm/
+```
+
+WARNING:
+Personal access tokens must be treated carefully. Read our [token security considerations](../../../security/tokens/index.md#security-considerations)
+for guidance on managing personal access tokens (for example, setting a short expiry and using minimal scopes).
+
+### `npm publish` targets default npm registry (`registry.npmjs.org`)
+
+Ensure that your package scope is set consistently in your `package.json` and `.npmrc` files.
+
+For example, if your project name in GitLab is `@scope/my-package`, then your `package.json` file
+should look like:
+
+```json
+{
+  "name": "@scope/my-package"
+}
+```
+
+And the `.npmrc` file should look like:
+
+```shell
+@scope:registry=https://your_domain_name/api/v4/projects/your_project_id/packages/npm/
+//your_domain_name/api/v4/projects/your_project_id/packages/npm/:_authToken="${NPM_TOKEN}"
+```
+
+### `npm install` returns `npm ERR! 403 Forbidden`
+
+If you get this error, ensure that:
+
+- The package registry is enabled in your project settings. Although the package registry is enabled by default, it's possible to [disable it](../package_registry/index.md#disable-the-package-registry).
+- Your token is not expired and has appropriate permissions.
+- A package with the same name or version doesn't already exist within the given scope.
+- The scoped packages URL includes a trailing slash:
+  - Correct: `//gitlab.example.com/api/v4/packages/npm/`
+  - Incorrect: `//gitlab.example.com/api/v4/packages/npm`
+
+### `npm publish` returns `npm ERR! 400 Bad Request`
+
+If you get this error, one of the following problems could be causing it.
+
+### Package name does not meet the naming convention
+
+Your package name may not meet the [`@scope/package-name` package naming convention](#naming-convention).
+
+Ensure the name meets the convention exactly, including the case. Then try to publish again.
+
+### Package already exists
+
+Your package has already been published to another project in the same root namespace and therefore cannot be published again using the same name.
+
+This is also true even if the prior published package shares the same name, but not the version.
+
+### Package JSON file is too large
+
+Make sure that your `package.json` file does not exceed `20,000` characters.

@@ -5,12 +5,13 @@ module Gitlab
     module StuckImportJob
       extend ActiveSupport::Concern
 
+      StuckImportJobError = Class.new(StandardError)
+
       IMPORT_JOBS_EXPIRATION = 24.hours.seconds.to_i
 
       included do
         include ApplicationWorker
 
-        sidekiq_options retry: 3
         # rubocop:disable Scalability/CronWorkerContext
         # This worker updates several import states inline and does not schedule
         # other jobs. So no context needed
@@ -35,9 +36,9 @@ module Gitlab
       end
 
       def mark_imports_without_jid_as_failed!
-        enqueued_import_states_without_jid.each do |import_state|
-          import_state.mark_as_failed(error_message)
-        end.size
+        enqueued_import_states_without_jid
+          .each { |import_state| mark_as_failed(import_state) }
+          .size
       end
 
       def mark_imports_with_jid_as_failed!
@@ -54,14 +55,25 @@ module Gitlab
         completed_import_states = enqueued_import_states_with_jid.id_in(completed_import_state_ids)
         completed_import_state_jids = completed_import_states.map { |import_state| import_state.jid }.join(', ')
 
-        Gitlab::Import::Logger.info(
+        ::Import::Framework::Logger.info(
           message: 'Marked stuck import jobs as failed',
           job_ids: completed_import_state_jids
         )
 
-        completed_import_states.each do |import_state|
-          import_state.mark_as_failed(error_message)
-        end.size
+        completed_import_states
+          .each { |import_state| mark_as_failed(import_state) }
+          .size
+      end
+
+      def mark_as_failed(import_state)
+        raise StuckImportJobError, error_message
+      rescue StuckImportJobError => e
+        Gitlab::Import::ImportFailureService.track(
+          import_state: import_state,
+          exception: e,
+          error_source: self.class.name,
+          fail_import: true
+        )
       end
 
       def enqueued_import_states

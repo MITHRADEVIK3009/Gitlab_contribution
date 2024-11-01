@@ -1,34 +1,44 @@
 # frozen_string_literal: true
 
 class LabelPresenter < Gitlab::View::Presenter::Delegated
-  presents :label
-  delegate :name, :full_name, to: :label_subject, prefix: :subject
+  presents ::Label, as: :label
+  delegate :name, :full_name, to: :label_subject, prefix: :subject, allow_nil: true
 
   def edit_path
     case label
     when GroupLabel then edit_group_label_path(label.group, label)
     when ProjectLabel then edit_project_label_path(label.project, label)
+    else edit_admin_label_path(label)
     end
+  end
+
+  def text_color_class
+    "gl-label-text-#{label.color.contrast.luminosity}"
   end
 
   def destroy_path
     case label
     when GroupLabel then group_label_path(label.group, label)
     when ProjectLabel then project_label_path(label.project, label)
+    else admin_label_path(label)
     end
   end
 
   def filter_path(type: :issue)
     case context_subject
     when Group
-      send("#{type.to_s.pluralize}_group_path", # rubocop:disable GitlabSecurity/PublicSend
-                  context_subject,
-                  label_name: [label.name])
+      send( # rubocop:disable GitlabSecurity/PublicSend
+        "#{type.to_s.pluralize}_group_path",
+        context_subject,
+        label_name: [label.name]
+      )
     when Project
-      send("namespace_project_#{type.to_s.pluralize}_path", # rubocop:disable GitlabSecurity/PublicSend
-                  context_subject.namespace,
-                  context_subject,
-                  label_name: [label.name])
+      send( # rubocop:disable GitlabSecurity/PublicSend
+        "namespace_project_#{type.to_s.pluralize}_path",
+        context_subject.namespace,
+        context_subject,
+        label_name: [label.name]
+      )
     end
   end
 
@@ -41,7 +51,7 @@ class LabelPresenter < Gitlab::View::Presenter::Delegated
   end
 
   def label_subject
-    @label_subject ||= label.subject
+    @label_subject ||= label.subject if label.respond_to?(:subject)
   end
 
   private

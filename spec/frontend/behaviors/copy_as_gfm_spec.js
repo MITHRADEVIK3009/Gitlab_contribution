@@ -1,12 +1,28 @@
+import waitForPromises from 'helpers/wait_for_promises';
 import initCopyAsGFM, { CopyAsGFM } from '~/behaviors/markdown/copy_as_gfm';
+import * as commonUtils from '~/lib/utils/common_utils';
+
+jest.mock('~/emoji');
 
 describe('CopyAsGFM', () => {
+  const createFragment = (html) => document.createRange().createContextualFragment(html);
+
+  beforeAll(() => {
+    initCopyAsGFM();
+
+    // Fake call to nodeToGfm so the import of lazy bundle happened
+    return CopyAsGFM.nodeToGFM(document.createElement('div'));
+  });
+
   describe('CopyAsGFM.pasteGFM', () => {
     let target;
 
     beforeEach(() => {
       target = document.createElement('input');
       target.value = 'This is code: ';
+
+      // needed for the underlying insertText to work
+      document.execCommand = jest.fn(() => false);
     });
 
     // When GFM code is copied, we put the regular plain text
@@ -81,49 +97,33 @@ describe('CopyAsGFM', () => {
         stopPropagation() {},
       };
       CopyAsGFM.copyAsGFM(e, CopyAsGFM.transformGFMSelection);
-      return clipboardData;
+
+      return waitForPromises();
     };
-
-    beforeAll((done) => {
-      initCopyAsGFM();
-
-      // Fake call to nodeToGfm so the import of lazy bundle happened
-      CopyAsGFM.nodeToGFM(document.createElement('div'))
-        .then(() => {
-          done();
-        })
-        .catch(done.fail);
-    });
 
     beforeEach(() => jest.spyOn(clipboardData, 'setData'));
 
     describe('list handling', () => {
-      it('uses correct gfm for unordered lists', (done) => {
+      it('uses correct gfm for unordered lists', async () => {
         const selection = stubSelection('<li>List Item1</li><li>List Item2</li>\n', 'UL');
 
         window.getSelection = jest.fn(() => selection);
-        simulateCopy();
+        await simulateCopy();
 
-        setImmediate(() => {
-          const expectedGFM = '* List Item1\n* List Item2';
+        const expectedGFM = '* List Item1\n* List Item2';
 
-          expect(clipboardData.setData).toHaveBeenCalledWith('text/x-gfm', expectedGFM);
-          done();
-        });
+        expect(clipboardData.setData).toHaveBeenCalledWith('text/x-gfm', expectedGFM);
       });
 
-      it('uses correct gfm for ordered lists', (done) => {
+      it('uses correct gfm for ordered lists', async () => {
         const selection = stubSelection('<li>List Item1</li><li>List Item2</li>\n', 'OL');
 
         window.getSelection = jest.fn(() => selection);
-        simulateCopy();
+        await simulateCopy();
 
-        setImmediate(() => {
-          const expectedGFM = '1. List Item1\n1. List Item2';
+        const expectedGFM = '1. List Item1\n2. List Item2';
 
-          expect(clipboardData.setData).toHaveBeenCalledWith('text/x-gfm', expectedGFM);
-          done();
-        });
+        expect(clipboardData.setData).toHaveBeenCalledWith('text/x-gfm', expectedGFM);
       });
     });
   });
@@ -131,10 +131,56 @@ describe('CopyAsGFM', () => {
   describe('CopyAsGFM.quoted', () => {
     const sampleGFM = '* List 1\n* List 2\n\n`Some code`';
 
-    it('adds quote char `> ` to each line', (done) => {
+    it('adds quote char `> ` to each line', () => {
       const expectedQuotedGFM = '> * List 1\n> * List 2\n> \n> `Some code`';
       expect(CopyAsGFM.quoted(sampleGFM)).toEqual(expectedQuotedGFM);
-      done();
+    });
+  });
+
+  describe('isGfmFragment', () => {
+    it('returns false for non .md contents', () => {
+      const fragment = createFragment('<div></div>');
+      expect(CopyAsGFM.isGfmFragment(fragment)).toBe(false);
+    });
+
+    it('returns true for .md contents', () => {
+      const fragment = createFragment('<div><div></div><div class="md"></div></div>');
+      expect(CopyAsGFM.isGfmFragment(fragment)).toBe(true);
+    });
+
+    it('returns true for contents inside .md', () => {
+      const parent = createFragment('<div class="md"></div>');
+      const fragment = createFragment('<div></div>');
+      parent.querySelector('.md').replaceChildren(fragment);
+      // mimic the result of getSelectedFragment
+      fragment.originalNodes = [...parent.children];
+      expect(CopyAsGFM.isGfmFragment(fragment)).toBe(true);
+    });
+  });
+
+  describe('selectionToGfm', () => {
+    it('returns empty string for empty selection', async () => {
+      jest.spyOn(commonUtils, 'getSelectedFragment').mockReturnValueOnce(null);
+      expect(await CopyAsGFM.selectionToGfm()).toBe('');
+    });
+
+    it('returns empty string for non md selection', async () => {
+      jest
+        .spyOn(commonUtils, 'getSelectedFragment')
+        .mockReturnValueOnce(createFragment('<div></div>'));
+      expect(await CopyAsGFM.selectionToGfm()).toBe('');
+    });
+
+    it('returns transformed selection', async () => {
+      jest
+        .spyOn(commonUtils, 'getSelectedFragment')
+        .mockReturnValueOnce(createFragment('<div class="md"></div>'));
+      const transformSpy = jest.spyOn(CopyAsGFM, 'transformGFMSelection');
+      jest.spyOn(CopyAsGFM, 'nodeToGFM').mockImplementationOnce((node) => node.outerHTML);
+      expect(await CopyAsGFM.selectionToGfm()).toBe(
+        '<blockquote><div class="md"></div></blockquote>',
+      );
+      expect(transformSpy).toHaveBeenCalled();
     });
   });
 });

@@ -4,7 +4,10 @@ class Groups::Analytics::ApplicationController < ApplicationController
   include RoutableActions
   include GracefulTimeoutHandling
 
-  feature_category :planning_analytics
+  feature_category :team_planning
+  urgency :low
+
+  before_action :load_group
 
   private
 
@@ -23,13 +26,13 @@ class Groups::Analytics::ApplicationController < ApplicationController
   def load_group
     return unless params['group_id']
 
-    @group = find_routable!(Group, params['group_id'])
+    @group ||= find_routable!(Group, params['group_id'], request.fullpath)
   end
 
   def load_project
     return unless @group && params['project_id']
 
-    @project = find_routable!(@group.projects, params['project_id'])
+    @project = find_routable!(@group.all_projects, params['project_id'], request.fullpath)
   end
 
   private_class_method :increment_usage_counter

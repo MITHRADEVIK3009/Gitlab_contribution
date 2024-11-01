@@ -2,11 +2,12 @@ import MockAdapter from 'axios-mock-adapter';
 import * as actions from 'ee/status_page_settings/store/actions';
 import * as types from 'ee/status_page_settings/store/mutation_types';
 import testAction from 'helpers/vuex_action_helper';
-import createFlash from '~/flash';
+import { createAlert } from '~/alert';
 import axios from '~/lib/utils/axios_utils';
+import { HTTP_STATUS_BAD_REQUEST, HTTP_STATUS_OK } from '~/lib/utils/http_status';
 import { refreshCurrentPage } from '~/lib/utils/url_utility';
 
-jest.mock('~/flash.js');
+jest.mock('~/alert');
 jest.mock('~/lib/utils/url_utility');
 
 let mock;
@@ -18,7 +19,6 @@ describe('Status Page actions', () => {
 
   afterEach(() => {
     mock.restore();
-    createFlash.mockClear();
   });
 
   const state = {
@@ -36,7 +36,7 @@ describe('Status Page actions', () => {
     ${types.SET_ACCESS_KEY_ID}       | ${'setStatusPageAccessKey'}       | ${'key-id'}           | ${'awsAccessKey'}
     ${types.SET_SECRET_ACCESS_KEY}   | ${'setStatusPageSecretAccessKey'} | ${'secret'}           | ${'awsSecretKey'}
   `('$action will commit $mutation with $value', ({ mutation, action, value, key }) => {
-    testAction(
+    return testAction(
       actions[action],
       { [key]: value },
       null,
@@ -52,8 +52,8 @@ describe('Status Page actions', () => {
 
   describe('updateStatusPageSettings', () => {
     it('should handle successful status update', () => {
-      mock.onPatch().reply(200, {});
-      testAction(
+      mock.onPatch().reply(HTTP_STATUS_OK, {});
+      return testAction(
         actions.updateStatusPageSettings,
         null,
         state,
@@ -72,8 +72,8 @@ describe('Status Page actions', () => {
     });
 
     it('should handle unsuccessful status update', () => {
-      mock.onPatch().reply(400, {});
-      testAction(
+      mock.onPatch().reply(HTTP_STATUS_BAD_REQUEST, {});
+      return testAction(
         actions.updateStatusPageSettings,
         null,
         state,
@@ -98,22 +98,20 @@ describe('Status Page actions', () => {
   });
 
   describe('receiveStatusPageSettingsUpdateSuccess', () => {
-    it('should handle successful settings update', (done) => {
-      testAction(actions.receiveStatusPageSettingsUpdateSuccess, null, null, [], [], () => {
-        expect(refreshCurrentPage).toHaveBeenCalledTimes(1);
-        done();
-      });
+    it('should handle successful settings update', async () => {
+      await testAction(actions.receiveStatusPageSettingsUpdateSuccess, null, null, [], []);
+
+      expect(refreshCurrentPage).toHaveBeenCalledTimes(1);
     });
   });
 
   describe('receiveStatusPageSettingsUpdateError', () => {
     const error = { response: { data: { message: 'Update error' } } };
-    it('should handle error update', (done) => {
-      testAction(actions.receiveStatusPageSettingsUpdateError, error, null, [], [], () => {
-        expect(createFlash).toHaveBeenCalledWith({
-          message: `There was an error saving your changes. ${error.response.data.message}`,
-        });
-        done();
+    it('should handle error update', async () => {
+      await testAction(actions.receiveStatusPageSettingsUpdateError, error, null, [], []);
+
+      expect(createAlert).toHaveBeenCalledWith({
+        message: `There was an error saving your changes. ${error.response.data.message}`,
       });
     });
   });

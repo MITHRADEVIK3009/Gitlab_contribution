@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe API::Notes do
+RSpec.describe API::Notes, :aggregate_failures, feature_category: :portfolio_management do
   let!(:user) { create(:user) }
   let!(:project) { create(:project, :public) }
   let(:private_user) { create(:user) }
@@ -21,10 +21,32 @@ RSpec.describe API::Notes do
       stub_licensed_features(epics: true)
     end
 
-    it_behaves_like "noteable API", 'groups', 'epics', 'id' do
+    it_behaves_like "noteable API with confidential notes", 'groups', 'epics', 'id' do
       let(:parent) { group }
       let(:noteable) { epic }
       let(:note) { epic_note }
+    end
+
+    context 'when epic is locked' do
+      let(:params) { { body: 'hi!' } }
+
+      before do
+        epic.work_item.update!(discussion_locked: true)
+      end
+
+      it 'creates a new note when user is a group member' do
+        post api("/groups/#{group.id}/epics/#{epic.id}/notes", user), params: params
+
+        expect(response).to have_gitlab_http_status(:created)
+        expect(json_response['body']).to eq('hi!')
+        expect(json_response['author']['username']).to eq(user.username)
+      end
+
+      it 'does not create a new note when user is not a group member' do
+        post api("/groups/#{group.id}/epics/#{epic.id}/notes", private_user), params: params
+
+        expect(response).to have_gitlab_http_status(:forbidden)
+      end
     end
 
     context 'when issue was promoted to epic' do

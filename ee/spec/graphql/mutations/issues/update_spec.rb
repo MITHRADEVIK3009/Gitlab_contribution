@@ -3,11 +3,8 @@
 require 'spec_helper'
 
 RSpec.describe Mutations::Issues::Update do
-  let(:user) { create(:user) }
-
-  before do
-    stub_spam_services
-  end
+  include GraphqlHelpers
+  let(:current_user) { create(:user) }
 
   it_behaves_like 'updating health status' do
     let(:resource) { create(:issue) }
@@ -32,20 +29,17 @@ RSpec.describe Mutations::Issues::Update do
     end
 
     let(:mutated_issue) { subject[:issue] }
-    let(:current_user) { user }
-    let(:mutation) { described_class.new(object: nil, context: { current_user: current_user }, field: nil) }
+    let(:mutation) { described_class.new(object: nil, context: query_context, field: nil) }
 
     subject { mutation.resolve(**params) }
 
     before do
-      group.clear_memoization(:feature_available)
-      group.add_developer(user)
+      project.add_reporter(current_user)
+      group.add_guest(current_user)
     end
 
     context 'when epics feature is disabled' do
       it 'raises an error' do
-        group.add_developer(user)
-
         expect { subject }.to raise_error(::Gitlab::Graphql::Errors::ResourceNotAvailable)
       end
     end
@@ -56,7 +50,7 @@ RSpec.describe Mutations::Issues::Update do
       end
 
       context 'for user without permissions' do
-        let(:current_user) { create(:user) }
+        let(:epic) { create(:epic, :confidential, group: group) }
 
         it 'raises an error' do
           expect { subject }.to raise_error(Gitlab::Graphql::Errors::ResourceNotAvailable)

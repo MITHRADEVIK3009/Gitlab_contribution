@@ -60,13 +60,6 @@ module Gitlab
       #   my_record = Issue.select(:id, 'LOWER(title) as lowercase_title').last
       #   value = my_record[:lowercase_title]
       #
-      # **distinct**
-      #
-      # Boolean value.
-      #
-      # Tells us whether the database column contains only distinct values. If the column is covered by
-      # a unique index then set to true.
-      #
       # **nullable** (:not_nullable | :nulls_last | :nulls_first)
       #
       # Tells us whether the database column is nullable or not. This information can be
@@ -114,6 +107,20 @@ module Gitlab
       #  - When the order is a calculated expression or the column is in another table (JOIN-ed)
       #
       #  If the add_to_projections is true, the query builder will automatically add the column to the SELECT values
+      #
+      #  **sql_type**
+      #
+      # The SQL type of the column or SQL expression. This is an optional field which is only required when using the
+      # column with the InOperatorOptimization class.
+      #
+      # Example: When the order expression is a calculated SQL expression.
+      #
+      #  {
+      #    attribute_name: 'id_times_count',
+      #    order_expression: Arel.sql('(id * count)').asc,
+      #    sql_type: 'integer' # the SQL type here must match with the type of the produced data by the order_expression. Putting 'text' here would be incorrect.
+      #  }
+      #
       class ColumnOrderDefinition
         REVERSED_ORDER_DIRECTIONS = { asc: :desc, desc: :asc }.freeze
         REVERSED_NULL_POSITIONS = { nulls_first: :nulls_last, nulls_last: :nulls_first }.freeze
@@ -122,14 +129,14 @@ module Gitlab
 
         attr_reader :attribute_name, :column_expression, :order_expression, :add_to_projections, :order_direction
 
-        def initialize(attribute_name:, order_expression:, column_expression: nil, reversed_order_expression: nil, nullable: :not_nullable, distinct: true, order_direction: nil, add_to_projections: false)
+        def initialize(attribute_name:, order_expression:, column_expression: nil, reversed_order_expression: nil, nullable: :not_nullable, order_direction: nil, sql_type: nil, add_to_projections: false)
           @attribute_name = attribute_name
           @order_expression = order_expression
           @column_expression = column_expression || calculate_column_expression(order_expression)
-          @distinct = distinct
           @reversed_order_expression = reversed_order_expression || calculate_reversed_order(order_expression)
-          @nullable = parse_nullable(nullable, distinct)
+          @nullable = parse_nullable(nullable)
           @order_direction = parse_order_direction(order_expression, order_direction)
+          @sql_type = sql_type
           @add_to_projections = add_to_projections
         end
 
@@ -140,7 +147,6 @@ module Gitlab
             order_expression: reversed_order_expression,
             reversed_order_expression: order_expression,
             nullable: not_nullable? ? :not_nullable : REVERSED_NULL_POSITIONS[nullable],
-            distinct: distinct,
             order_direction: REVERSED_ORDER_DIRECTIONS[order_direction]
           )
         end
@@ -169,16 +175,30 @@ module Gitlab
           !not_nullable?
         end
 
-        def distinct?
-          distinct
+        def order_direction_as_sql_string
+          sql_string = ascending_order? ? +'ASC' : +'DESC'
+
+          if nulls_first?
+            sql_string << ' NULLS FIRST'
+          elsif nulls_last?
+            sql_string << ' NULLS LAST'
+          end
+
+          sql_string
+        end
+
+        def sql_type
+          raise Gitlab::Pagination::Keyset::SqlTypeMissingError.for_column(self) if @sql_type.nil?
+
+          @sql_type
         end
 
         private
 
-        attr_reader :reversed_order_expression, :nullable, :distinct
+        attr_reader :reversed_order_expression, :nullable
 
         def calculate_reversed_order(order_expression)
-          unless AREL_ORDER_CLASSES.has_key?(order_expression.class) # Arel can reverse simple orders
+          unless order_expression.is_a?(Arel::Nodes::Ordering)
             raise "Couldn't determine reversed order for `#{order_expression}`, please provide the `reversed_order_expression` parameter."
           end
 
@@ -194,10 +214,10 @@ module Gitlab
         end
 
         def parse_order_direction(order_expression, order_direction)
-          transformed_order_direction = if order_direction.nil? && AREL_ORDER_CLASSES[order_expression.class]
-                                          AREL_ORDER_CLASSES[order_expression.class]
-                                        elsif order_direction.present?
+          transformed_order_direction = if order_direction.present?
                                           order_direction.to_s.downcase.to_sym
+                                        elsif order_expression.is_a?(Arel::Nodes::Ordering)
+                                          AREL_ORDER_CLASSES[order_expression.class] || AREL_ORDER_CLASSES[order_expression.value.class]
                                         end
 
           unless REVERSED_ORDER_DIRECTIONS.has_key?(transformed_order_direction)
@@ -207,13 +227,9 @@ module Gitlab
           transformed_order_direction
         end
 
-        def parse_nullable(nullable, distinct)
+        def parse_nullable(nullable)
           if ALLOWED_NULLABLE_VALUES.exclude?(nullable)
             raise "Invalid `nullable` is given (value: #{nullable}), the allowed values are: #{ALLOWED_NULLABLE_VALUES.join(', ')}"
-          end
-
-          if nullable != :not_nullable && distinct
-            raise 'Invalid column definition, `distinct` and `nullable` columns are not allowed at the same time'
           end
 
           nullable

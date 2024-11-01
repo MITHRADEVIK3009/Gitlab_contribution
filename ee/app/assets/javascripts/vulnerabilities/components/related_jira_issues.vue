@@ -1,19 +1,10 @@
 <script>
-import jiraLogo from '@gitlab/svgs/dist/illustrations/logos/jira.svg';
-import {
-  GlAlert,
-  GlCard,
-  GlIcon,
-  GlLink,
-  GlLoadingIcon,
-  GlButton,
-  GlSafeHtmlDirective as SafeHtml,
-  GlSprintf,
-} from '@gitlab/ui';
+import jiraLogo from '@gitlab/svgs/dist/illustrations/logos/jira.svg?raw';
+import { GlAlert, GlCard, GlIcon, GlLink, GlLoadingIcon, GlSprintf } from '@gitlab/ui';
+import SafeHtml from '~/vue_shared/directives/safe_html';
 import CreateJiraIssue from 'ee/vue_shared/security_reports/components/create_jira_issue.vue';
 import axios from '~/lib/utils/axios_utils';
 import { s__ } from '~/locale';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 
 export const i18n = {
   cardHeading: s__('VulnerabilityManagement|Related Jira issues'),
@@ -21,15 +12,13 @@ export const i18n = {
     'VulnerabilityManagement|Something went wrong while trying to fetch related Jira issues. Please check the %{linkStart}Jira integration settings%{linkEnd} and try again.',
   ),
   helpPageLinkLabel: s__('VulnerabilityManagement|Read more about related issues'),
-  createNewIssueLinkText: s__('VulnerabilityManagement|Create Jira issue'),
-  loadingStateLabel: s__('VulnerabilityManagement, Fetching linked Jira issues'),
+  loadingStateLabel: s__('VulnerabilityManagement|Fetching linked Jira issues'),
 };
 
 export default {
   i18n,
   jiraLogo,
   components: {
-    GlButton,
     CreateJiraIssue,
     GlAlert,
     GlCard,
@@ -41,11 +30,7 @@ export default {
   directives: {
     SafeHtml,
   },
-  mixins: [glFeatureFlagsMixin()],
   inject: {
-    createJiraIssueUrl: {
-      default: '',
-    },
     relatedJiraIssuesPath: {
       default: '',
     },
@@ -138,11 +123,11 @@ export default {
     <gl-card
       :header-class="[
         'gl-py-3',
-        'gl-display-flex',
-        'gl-align-items-center',
+        'gl-flex',
+        'gl-items-center',
         { 'gl-border-b-0': !shouldShowIssuesBody },
       ]"
-      :body-class="['gl-bg-gray-10', { 'gl-display-none': !shouldShowIssuesBody }]"
+      :body-class="['gl-bg-gray-10', { 'gl-hidden': !shouldShowIssuesBody }]"
     >
       <template #header>
         <h3 class="h5 gl-m-0">{{ $options.i18n.cardHeading }}</h3>
@@ -151,40 +136,27 @@ export default {
           :aria-label="$options.i18n.helpPageLinkLabel"
           :href="relatedJiraIssuesHelpPath"
           target="_blank"
-          class="gl-display-flex gl-align-items-center gl-ml-2 gl-text-gray-500"
+          class="gl-ml-2 gl-flex gl-items-center gl-text-gray-500"
         >
-          <gl-icon name="question" :size="12" />
+          <gl-icon name="question-o" :size="12" />
         </gl-link>
         <span
-          class="gl-display-inline-flex gl-align-items-center gl-ml-4"
+          class="gl-ml-4 gl-inline-flex gl-items-center"
           data-testid="related-jira-issues-count"
         >
           <gl-icon name="issues" class="gl-mr-2 gl-text-gray-500" />
           {{ issuesCount }}
         </span>
         <create-jira-issue
-          v-if="glFeatures.createVulnerabilityJiraIssueViaGraphql"
           class="gl-ml-auto"
           :vulnerability-id="vulnerabilityId"
           @create-jira-issue-error="createJiraIssueErrorHandler"
           @mutated="fetchRelatedIssues"
         />
-        <gl-button
-          v-else
-          variant="success"
-          category="secondary"
-          :href="createJiraIssueUrl"
-          icon="external-link"
-          target="_blank"
-          class="gl-ml-auto"
-          data-testid="create-new-jira-issue-link"
-        >
-          {{ $options.i18n.createNewIssueLinkText }}
-        </gl-button>
       </template>
       <section
         :hidden="!shouldShowIssuesBody"
-        class="gl-p-0 gl-m-0"
+        class="gl-m-0 gl-p-0"
         data-testid="related-jira-issues-section"
       >
         <gl-card body-class="gl-p-0">
@@ -195,11 +167,11 @@ export default {
             :label="$options.i18n.loadingStateLabel"
             class="gl-my-3"
           />
-          <ul class="gl-list-style-none gl-m-0 gl-p-0">
+          <ul class="gl-m-0 gl-list-none gl-p-0">
             <li
               v-for="issue in relatedIssues"
               :key="issue.created_at"
-              class="gl-display-flex gl-align-items-center gl-py-3 gl-px-4"
+              class="gl-flex gl-items-center gl-px-4 gl-py-3"
               :class="
                 issue !== lastIssue && [
                   'gl-border-b-1',
@@ -210,10 +182,15 @@ export default {
             >
               <span
                 v-safe-html="$options.jiraLogo"
-                class="gl-min-h-6 gl-mr-5 gl-display-inline-flex gl-align-items-center"
+                class="gl-mr-5 gl-inline-flex gl-min-h-6 gl-items-center"
               >
               </span>
-              <gl-link :href="issue.web_url" target="_blank" class="gl-text-gray-900">
+              <gl-link
+                :href="issue.web_url"
+                target="_blank"
+                data-testid="jira-issue-link"
+                class="gl-text-gray-900"
+              >
                 {{ issue.title }}
               </gl-link>
               <span class="gl-ml-3 gl-text-gray-500">&num;{{ issue.references.relative }}</span>

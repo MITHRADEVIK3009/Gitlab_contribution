@@ -2,6 +2,7 @@
 
 module BillingPlansHelper
   include Gitlab::Utils::StrongMemoize
+  include Gitlab::Allowable
 
   def subscription_plan_info(plans_data, current_plan_code)
     current_plan = plans_data.find { |plan| plan.code == current_plan_code && plan.current_subscription_plan? }
@@ -12,68 +13,44 @@ module BillingPlansHelper
     number_to_currency(value, unit: '$', strip_insignificant_zeros: true, format: "%u%n")
   end
 
-  def upgrade_offer_type(namespace, plan)
-    return :no_offer if namespace.actual_plan_name != Plan::BRONZE || !offer_from_previous_tier?(namespace.id, plan.id)
-
-    upgrade_for_free?(namespace.id) ? :upgrade_for_free : :upgrade_for_offer
+  def show_contact_sales_button?(purchase_link_action)
+    purchase_link_action == 'upgrade'
   end
 
-  def has_upgrade?(upgrade_offer)
-    upgrade_offer == :upgrade_for_free || upgrade_offer == :upgrade_for_offer
+  def show_upgrade_button?(purchase_link_action, allow_upgrade)
+    return false if allow_upgrade == false
+
+    purchase_link_action == 'upgrade'
   end
 
-  def show_contact_sales_button?(purchase_link_action, upgrade_offer)
-    return false unless purchase_link_action == 'upgrade'
-
-    upgrade_offer == :upgrade_for_offer ||
-      (experiment_enabled?(:contact_sales_btn_in_app) && upgrade_offer == :no_offer)
+  # [namespace] can be either a namespace or a group
+  def can_edit_billing?(namespace)
+    can?(current_user, :edit_billing, namespace)
   end
 
-  def show_upgrade_button?(purchase_link_action, upgrade_offer)
-    purchase_link_action == 'upgrade' &&
-      (upgrade_offer == :no_offer || upgrade_offer == :upgrade_for_free)
-  end
-
-  def subscription_plan_data_attributes(namespace, plan)
+  # [namespace] can be either a namespace or a group
+  def subscription_plan_data_attributes(namespace, plan, read_only: false)
     return {} unless namespace
 
     {
       namespace_id: namespace.id,
       namespace_name: namespace.name,
       add_seats_href: add_seats_url(namespace),
-      plan_upgrade_href: plan_upgrade_url(namespace, plan),
       plan_renew_href: plan_renew_url(namespace),
-      customer_portal_url: "#{EE::SUBSCRIPTIONS_URL}/subscriptions",
+      customer_portal_url: ::Gitlab::Routing.url_helpers.subscription_portal_manage_url,
       billable_seats_href: billable_seats_href(namespace),
       plan_name: plan&.name,
-      free_personal_namespace: namespace.free_personal?.to_s
-    }
-  end
-
-  def use_new_purchase_flow?(namespace)
-    # new flow requires the user to already have a last name.
-    # This can be removed once https://gitlab.com/gitlab-org/gitlab/-/issues/298715 is complete.
-    return false unless current_user.last_name.present?
-
-    namespace.group? && (namespace.actual_plan_name == Plan::FREE || namespace.trial_active?)
-  end
-
-  def experiment_tracking_data_for_button_click(button_label)
-    return {} unless Gitlab::Experimentation.active?(:contact_sales_btn_in_app)
-
-    {
-      track: {
-        event: 'click_button',
-        label: button_label,
-        property: experiment_tracking_category_and_group(:contact_sales_btn_in_app)
-      }
-    }
+      read_only: read_only.to_s,
+      seats_last_updated: seats_last_updated_value(namespace)
+    }.tap do |attrs|
+      if Feature.enabled?(:refresh_billings_seats, type: :ops)
+        attrs[:refresh_seats_href] = refresh_seats_group_billings_url(namespace)
+      end
+    end
   end
 
   def plan_feature_list(plan)
-    return [] unless plan.features
-
-    plan.features.sort_by! { |feature| feature.highlight ? 0 : 1 }
+    plans_features[plan.code] || []
   end
 
   def plan_purchase_or_upgrade_url(group, plan)
@@ -85,41 +62,26 @@ module BillingPlansHelper
   end
 
   def show_plans?(namespace)
-    return false if namespace.free_personal?
-
-    namespace.trial_active? || !(namespace.gold_plan? || namespace.ultimate_plan?)
-  end
-
-  def show_trial_banner?(namespace)
-    return false unless params[:trial]
-
-    root = namespace.has_parent? ? namespace.root_ancestor : namespace
-    root.trial_active?
-  end
-
-  def namespace_for_user?(namespace)
-    namespace == current_user.namespace
-  end
-
-  def seats_data_last_update_info
-    last_enqueue_time = UpdateMaxSeatsUsedForGitlabComSubscriptionsWorker.last_enqueue_time&.utc
-    return _("Seats usage data as of %{last_enqueue_time} (Updated daily)" % { last_enqueue_time: last_enqueue_time }) if last_enqueue_time
-
-    _('Seats usage data is updated every day at 12:00pm UTC')
+    if namespace.free_personal?
+      false
+    elsif namespace.trial_active?
+      true
+    else
+      !highest_tier?(namespace)
+    end
   end
 
   def upgrade_button_css_classes(namespace, plan, is_current_plan)
-    css_classes = %w[btn btn-success gl-button]
+    css_classes = []
 
     css_classes << 'disabled' if is_current_plan && !namespace.trial_active?
-    css_classes << 'invisible' if ::Feature.enabled?(:hide_deprecated_billing_plans) && plan.deprecated?
+    css_classes << 'invisible' if plan.deprecated?
+    css_classes << "billing-cta-purchase#{'-new' unless namespace.upgradable?}"
 
     css_classes.join(' ')
   end
 
   def billing_available_plans(plans_data, current_plan)
-    return plans_data unless ::Feature.enabled?(:hide_deprecated_billing_plans)
-
     plans_data.reject do |plan_data|
       if plan_data.code == current_plan&.code
         plan_data.deprecated? && plan_data.hide_deprecated_card?
@@ -130,62 +92,174 @@ module BillingPlansHelper
   end
 
   def show_start_free_trial_messages?(namespace)
+    return false if Feature.enabled?(:duo_enterprise_trials, current_user)
+
     !namespace.free_personal? && namespace.eligible_for_trial?
   end
 
   def plan_purchase_url(group, plan)
-    if use_new_purchase_flow?(group)
-      new_subscriptions_path(plan_id: plan.id, namespace_id: group.id, source: params[:source])
+    GitlabSubscriptions::PurchaseUrlBuilder.new(
+      plan_id: plan.id,
+      namespace: group
+    ).build(source: params[:source])
+  end
+
+  def billing_upgrade_button_data(plan)
+    {
+      track_action: 'click_button',
+      track_label: 'upgrade',
+      track_property: plan.code,
+      testid: "upgrade-to-#{plan.code}"
+    }
+  end
+
+  def start_free_trial_data
+    {
+      track_action: 'click_button',
+      track_label: 'start_trial',
+      testid: 'start-your-free-trial-button'
+    }
+  end
+
+  def add_namespace_plan_to_group_instructions
+    link_end = '</a>'.html_safe
+    move_link_url = help_page_path 'user/project/settings/migrate_projects.md', anchor: "transfer-a-project-to-another-namespace"
+    move_link_start = '<a href="%{url}" target="_blank" rel="noopener noreferrer">'.html_safe % { url: move_link_url }
+
+    if current_user.owned_or_maintainers_groups.any?
+      ERB::Util.html_escape_once(
+        s_("BillingPlans|Then %{move_link_start}move any projects%{move_link_end} you wish to use with your subscription to that group.")
+      ).html_safe % {
+        move_link_start: move_link_start,
+        move_link_end: link_end
+      }
     else
-      "#{plan.purchase_link.href}&gl_namespace_id=#{group.id}"
+      create_group_link_url = new_group_path anchor: "create-group-pane"
+      create_group_link_start = '<a href="%{url}">'.html_safe % { url: create_group_link_url }
+
+      ERB::Util.html_escape_once(
+        s_("BillingPlans|You don't have any groups. You'll need to %{create_group_link_start}create one%{create_group_link_end} and %{move_link_start}move your projects to it%{move_link_end}.")
+      ).html_safe % {
+        create_group_link_start: create_group_link_start,
+        create_group_link_end: link_end,
+        move_link_start: move_link_start,
+        move_link_end: link_end
+      }
+    end
+  end
+
+  def show_duo_enterprise_trial_alert?(namespace)
+    return false if Feature.disabled?(:duo_enterprise_trials, current_user)
+
+    if namespace.ultimate_plan? || namespace.free_plan?
+      GitlabSubscriptions::DuoEnterprise.no_add_on_purchase_for_namespace?(namespace)
+    elsif namespace.premium_plan?
+      GitlabSubscriptions::Duo.no_add_on_purchase_for_namespace?(namespace)
+    else
+      false # All other plans, including trials
+    end
+  end
+
+  def duo_enterprise_trial_alert_data(namespace)
+    if namespace.ultimate_plan?
+      {
+        title: s_('BillingPlans|Introducing GitLab Duo Enterprise'),
+        body: [
+          s_('BillingPlans|Start a GitLab Duo Enterprise trial to try all end-to-end AI capabilities from GitLab. You can try it for free for 60 days, no credit card required.')
+        ]
+      }
+    elsif namespace.premium_plan?
+      {
+        title: s_('BillingPlans|Get the most out of GitLab with Ultimate and GitLab Duo Enterprise'),
+        body: [
+          s_('BillingPlans|Start an Ultimate trial with GitLab Duo Enterprise to try the complete set of features from GitLab. GitLab Duo Enterprise gives you access to the full product offering from GitLab, including AI-powered features.'),
+          s_('BillingPlans|Not ready to trial the full suite of GitLab and GitLab Duo features? Start a free trial of GitLab Duo Pro instead.')
+        ]
+      }
+    else
+      {
+        title: s_('BillingPlans|Get the most out of GitLab with Ultimate and GitLab Duo Enterprise'),
+        body: [
+          s_('BillingPlans|Start an Ultimate trial with GitLab Duo Enterprise to try the complete set of features from GitLab. GitLab Duo Enterprise gives you access to the full product offering from GitLab, including AI-powered features. You can try it for free, no credit card required.')
+        ]
+      }
     end
   end
 
   private
 
+  def seats_last_updated_value(namespace)
+    subscription = namespace.gitlab_subscription
+
+    return unless subscription
+    return unless subscription.last_seat_refresh_at
+
+    namespace.gitlab_subscription.last_seat_refresh_at.utc.strftime('%H:%M:%S')
+  end
+
   def add_seats_url(group)
     return unless group
 
-    "#{EE::SUBSCRIPTIONS_URL}/gitlab/namespaces/#{group.id}/extra_seats"
+    ::Gitlab::Routing.url_helpers.subscription_portal_add_extra_seats_url(group.id)
+  end
+
+  def duo_pro_url(group)
+    return unless group
+
+    ::Gitlab::Routing.url_helpers.subscription_portal_add_saas_duo_pro_seats_url(group.id)
   end
 
   def plan_upgrade_url(group, plan)
     return unless group && plan&.id
 
-    "#{EE::SUBSCRIPTIONS_URL}/gitlab/namespaces/#{group.id}/upgrade/#{plan.id}"
+    ::Gitlab::Routing.url_helpers.subscription_portal_upgrade_subscription_url(group.id, plan.id)
   end
 
   def plan_renew_url(group)
     return unless group
 
-    "#{EE::SUBSCRIPTIONS_URL}/gitlab/namespaces/#{group.id}/renew"
+    ::Gitlab::Routing.url_helpers.subscription_portal_renew_subscription_url(group.id)
   end
 
   def billable_seats_href(namespace)
-    return unless namespace.group?
+    return unless namespace.group_namespace?
 
-    group_seat_usage_path(namespace)
+    group_usage_quotas_path(namespace, anchor: 'seats-quota-tab')
   end
 
-  def offer_from_previous_tier?(namespace_id, plan_id)
-    upgrade_plan_id = upgrade_plan_data(namespace_id)[:upgrade_plan_id]
-
-    return false unless upgrade_plan_id
-
-    upgrade_plan_id == plan_id
+  def highest_tier?(namespace)
+    namespace.gold_plan? || namespace.ultimate_plan? || namespace.opensource_plan?
   end
 
-  def upgrade_for_free?(namespace_id)
-    !!upgrade_plan_data(namespace_id)[:upgrade_for_free]
+  def plans_features
+    Hashie::Mash.new({
+      free: [
+        { title: s_('BillingPlans|Includes'), highlight: true },
+        { title: s_('BillingPlans|All stages of the DevOps lifecycle') },
+        { title: s_('BillingPlans|Bring your own CI runners') },
+        { title: s_('BillingPlans|Bring your own production environment') },
+        { title: s_('BillingPlans|400 compute minutes') }
+      ],
+      premium: [
+        { title: s_('BillingPlans|All the benefits of Free +'), highlight: true },
+        { title: s_('BillingPlans|Cross-team project management') },
+        { title: s_('BillingPlans|Multiple approval rules') },
+        { title: s_('BillingPlans|Multi-region support') },
+        { title: s_('BillingPlans|Priority support') },
+        { title: s_('BillingPlans|10000 compute minutes') }
+      ],
+      ultimate: [
+        { title: s_('BillingPlans|All the benefits of Premium +'), highlight: true },
+        { title: s_('BillingPlans|Company wide portfolio management') },
+        { title: s_('BillingPlans|Advanced application security') },
+        { title: s_('BillingPlans|Executive level insights') },
+        { title: s_('BillingPlans|Compliance automation') },
+        { title: s_('BillingPlans|Free guest users') },
+        { title: s_('BillingPlans|50000 compute minutes') }
+      ]
+    })
   end
-
-  def upgrade_plan_data(namespace_id)
-    strong_memoize(:upgrade_plan_data) do
-      GitlabSubscriptions::PlanUpgradeService
-        .new(namespace_id: namespace_id)
-        .execute
-    end
-  end
+  strong_memoize_attr :plans_features
 end
 
 BillingPlansHelper.prepend_mod

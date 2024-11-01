@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Geo::MetricsUpdateService, :geo, :prometheus do
+RSpec.describe Geo::MetricsUpdateService, :geo, :prometheus, feature_category: :geo_replication do
   include ::EE::GeoHelpers
 
   let_it_be(:primary) { create(:geo_node, :primary) }
@@ -17,66 +17,37 @@ RSpec.describe Geo::MetricsUpdateService, :geo, :prometheus do
     {
       status_message: nil,
       db_replication_lag_seconds: 0,
-      projects_count: 10,
-      repositories_synced_count: 1,
-      repositories_failed_count: 2,
-      wikis_synced_count: 2,
-      wikis_failed_count: 3,
-      lfs_objects_count: 100,
-      lfs_objects_synced_count: 50,
-      lfs_objects_failed_count: 12,
-      lfs_objects_synced_missing_on_primary_count: 4,
-      job_artifacts_count: 100,
-      job_artifacts_synced_count: 50,
-      job_artifacts_failed_count: 12,
-      job_artifacts_synced_missing_on_primary_count: 5,
-      container_repositories_count: 100,
-      container_repositories_synced_count: 50,
-      container_repositories_failed_count: 12,
-      design_repositories_count: 100,
-      design_repositories_synced_count: 50,
-      design_repositories_failed_count: 12,
-      attachments_count: 30,
-      attachments_synced_count: 30,
-      attachments_failed_count: 25,
-      attachments_synced_missing_on_primary_count: 6,
+      project_repositories_count: 10,
       last_event_id: 2,
       last_event_date: event_date,
       cursor_last_event_id: 1,
       cursor_last_event_date: event_date,
       event_log_max_id: 555,
-      repository_created_max_id: 43,
-      repository_updated_max_id: 132,
-      repository_deleted_max_id: 23,
-      repository_renamed_max_id: 11,
-      repositories_changed_max_id: 109,
-      lfs_object_deleted_max_id: 84,
-      job_artifact_deleted_max_id: 78,
-      hashed_storage_migrated_max_id: 9,
-      hashed_storage_attachments_max_id: 65
+      project_repositories_registry_count: 10,
+      project_repositories_checksummed_count: 3,
+      project_repositories_checksum_failed_count: 4,
+      project_repositories_synced_count: 5,
+      project_repositories_failed_count: 6,
+      project_repositories_verified_count: 7,
+      project_repositories_verification_failed_count: 8
     }
   end
 
   let(:primary_data) do
     {
       status_message: nil,
-      projects_count: 10,
-      lfs_objects_count: 100,
-      job_artifacts_count: 100,
-      attachments_count: 30,
-      container_repositories_count: 100,
+      project_repositories_count: 10,
       last_event_id: 2,
       last_event_date: event_date,
       event_log_max_id: 555
     }
   end
 
-  # FIXME: we don't clear prometheus state between specs, so these specs below
-  # create *persistent* entries in the prometheus database that may cause other
-  # specs to transiently fail.
-  #
-  # Issue: https://gitlab.com/gitlab-org/gitlab-foss/issues/39968
   before do
+    # We disable the transaction_open? check because Gitlab::Database::BatchCounter.batch_count
+    # is not allowed within a transaction but all RSpec tests run inside of a transaction.
+    stub_batch_counter_transaction_open_check
+
     allow(Gitlab::Metrics).to receive(:prometheus_metrics_enabled?).and_return(true)
   end
 
@@ -91,7 +62,7 @@ RSpec.describe Geo::MetricsUpdateService, :geo, :prometheus do
       end
 
       it 'skips posting the status' do
-        expect_any_instance_of(Geo::NodeStatusRequestService).to receive(:execute).never
+        expect_any_instance_of(Geo::NodeStatusRequestService).not_to receive(:execute)
 
         subject.execute
       end
@@ -103,7 +74,7 @@ RSpec.describe Geo::MetricsUpdateService, :geo, :prometheus do
       end
 
       it 'updates the cache' do
-        status = GeoNodeStatus.from_json(primary_data.as_json)
+        status = GeoNodeStatus.new(primary_data)
         allow(GeoNodeStatus).to receive(:current_node_status).and_return(status)
 
         expect(status).to receive(:update_cache!)
@@ -111,41 +82,28 @@ RSpec.describe Geo::MetricsUpdateService, :geo, :prometheus do
         subject.execute
       end
 
-      it 'updates metrics for all nodes' do
-        allow(GeoNodeStatus).to receive(:current_node_status).and_return(GeoNodeStatus.from_json(primary_data.as_json))
+      it 'updates metrics for all sites' do
+        allow(GeoNodeStatus).to receive(:current_node_status).and_return(GeoNodeStatus.new(primary_data))
 
-        secondary.update(status: GeoNodeStatus.from_json(data.as_json))
-        another_secondary.update(status: GeoNodeStatus.from_json(data.as_json))
+        secondary.update!(status: GeoNodeStatus.new(data))
+        another_secondary.update!(status: GeoNodeStatus.new(data))
 
         subject.execute
 
-        expect(Gitlab::Metrics.registry.get(:geo_db_replication_lag_seconds).values.count).to eq(2)
-        expect(Gitlab::Metrics.registry.get(:geo_repositories).values.count).to eq(3)
-
-        expect(Gitlab::Metrics.registry.get(:geo_repositories).get({ name: secondary.name, url: secondary.name })).to eq(10)
-        expect(Gitlab::Metrics.registry.get(:geo_repositories).get({ name: another_secondary.name, url: another_secondary.name })).to eq(10)
-        expect(Gitlab::Metrics.registry.get(:geo_repositories).get({ name: primary.name, url: primary.name })).to eq(10)
+        expect(metric_value(:geo_repositories, geo_site: secondary)).to eq(10)
+        expect(metric_value(:geo_repositories, geo_site: another_secondary)).to eq(10)
+        expect(metric_value(:geo_repositories, geo_site: primary)).to eq(10)
       end
 
       it 'updates the GeoNodeStatus entry' do
         expect { subject.execute }.to change { GeoNodeStatus.count }.by(1)
-      end
-
-      it 'updates metrics when secondary nodes are cached', :request_store do
-        allow(subject).to receive(:update_prometheus_metrics).and_call_original
-        expect(subject).to receive(:update_prometheus_metrics).with(secondary, anything).twice
-        expect(subject).to receive(:update_prometheus_metrics).with(another_secondary, anything).twice
-
-        2.times do
-          subject.execute
-        end
       end
     end
 
     context 'when node is a secondary' do
       before do
         stub_current_geo_node(secondary)
-        @status = GeoNodeStatus.new(data.as_json)
+        @status = GeoNodeStatus.new(data)
         allow(GeoNodeStatus).to receive(:current_node_status).and_return(@status)
       end
 
@@ -159,37 +117,22 @@ RSpec.describe Geo::MetricsUpdateService, :geo, :prometheus do
         subject.execute
 
         expect(metric_value(:geo_db_replication_lag_seconds)).to eq(0)
-        expect(metric_value(:geo_repositories)).to eq(10)
-        expect(metric_value(:geo_repositories_synced)).to eq(1)
-        expect(metric_value(:geo_repositories_failed)).to eq(2)
-        expect(metric_value(:geo_wikis_synced)).to eq(2)
-        expect(metric_value(:geo_wikis_failed)).to eq(3)
-        expect(metric_value(:geo_lfs_objects)).to eq(100)
-        expect(metric_value(:geo_lfs_objects_synced)).to eq(50)
-        expect(metric_value(:geo_lfs_objects_failed)).to eq(12)
-        expect(metric_value(:geo_job_artifacts)).to eq(100)
-        expect(metric_value(:geo_job_artifacts_synced)).to eq(50)
-        expect(metric_value(:geo_job_artifacts_failed)).to eq(12)
-        expect(metric_value(:geo_job_artifacts_synced_missing_on_primary)).to eq(5)
-        expect(metric_value(:geo_attachments)).to eq(30)
-        expect(metric_value(:geo_attachments_synced)).to eq(30)
-        expect(metric_value(:geo_attachments_failed)).to eq(25)
-        expect(metric_value(:geo_attachments_synced_missing_on_primary)).to eq(6)
         expect(metric_value(:geo_last_event_id)).to eq(2)
         expect(metric_value(:geo_last_event_timestamp)).to eq(event_date.to_i)
         expect(metric_value(:geo_cursor_last_event_id)).to eq(1)
         expect(metric_value(:geo_cursor_last_event_timestamp)).to eq(event_date.to_i)
         expect(metric_value(:geo_last_successful_status_check_timestamp)).to be_truthy
         expect(metric_value(:geo_event_log_max_id)).to eq(555)
-        expect(metric_value(:geo_repository_created_max_id)).to eq(43)
-        expect(metric_value(:geo_repository_updated_max_id)).to eq(132)
-        expect(metric_value(:geo_repository_deleted_max_id)).to eq(23)
-        expect(metric_value(:geo_repository_renamed_max_id)).to eq(11)
-        expect(metric_value(:geo_repositories_changed_max_id)).to eq(109)
-        expect(metric_value(:geo_lfs_object_deleted_max_id)).to eq(84)
-        expect(metric_value(:geo_job_artifact_deleted_max_id)).to eq(78)
-        expect(metric_value(:geo_hashed_storage_migrated_max_id)).to eq(9)
-        expect(metric_value(:geo_hashed_storage_attachments_max_id)).to eq(65)
+
+        expect(metric_value(:geo_repositories)).to eq(10)
+        expect(metric_value(:geo_project_repositories)).to eq(10)
+        expect(metric_value(:geo_project_repositories_registry)).to eq(10)
+        expect(metric_value(:geo_project_repositories_checksummed)).to eq(3)
+        expect(metric_value(:geo_project_repositories_checksum_failed)).to eq(4)
+        expect(metric_value(:geo_project_repositories_synced)).to eq(5)
+        expect(metric_value(:geo_project_repositories_failed)).to eq(6)
+        expect(metric_value(:geo_project_repositories_verified)).to eq(7)
+        expect(metric_value(:geo_project_repositories_verification_failed)).to eq(8)
       end
 
       it 'increments a counter when metrics fail to retrieve' do
@@ -206,10 +149,10 @@ RSpec.describe Geo::MetricsUpdateService, :geo, :prometheus do
       it 'does not create GeoNodeStatus entries' do
         expect { subject.execute }.to change { GeoNodeStatus.count }.by(0)
       end
+    end
 
-      def metric_value(metric_name)
-        Gitlab::Metrics.registry.get(metric_name)&.get({ name: secondary.name, url: secondary.name })
-      end
+    def metric_value(metric_name, geo_site: secondary)
+      Gitlab::Metrics.registry.get(metric_name)&.get({ name: geo_site.name, url: geo_site.name })
     end
   end
 end

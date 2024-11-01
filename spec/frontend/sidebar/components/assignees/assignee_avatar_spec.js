@@ -1,4 +1,5 @@
 import { shallowMount } from '@vue/test-utils';
+import { GlAvatar } from '@gitlab/ui';
 import { TEST_HOST } from 'helpers/test_constants';
 import AssigneeAvatar from '~/sidebar/components/assignees/assignee_avatar.vue';
 import userDataMock from '../../user_data_mock';
@@ -7,7 +8,6 @@ const TEST_AVATAR = `${TEST_HOST}/avatar.png`;
 const TEST_DEFAULT_AVATAR_URL = `${TEST_HOST}/default/avatar/url.png`;
 
 describe('AssigneeAvatar', () => {
-  let origGon;
   let wrapper;
 
   function createComponent(props = {}) {
@@ -24,16 +24,10 @@ describe('AssigneeAvatar', () => {
   }
 
   beforeEach(() => {
-    origGon = window.gon;
     window.gon = { default_avatar_url: TEST_DEFAULT_AVATAR_URL };
   });
 
-  afterEach(() => {
-    window.gon = origGon;
-    wrapper.destroy();
-  });
-
-  const findImg = () => wrapper.find('img');
+  const findAvatar = () => wrapper.findComponent(GlAvatar);
 
   it('does not show warning icon if assignee can merge', () => {
     createComponent();
@@ -72,6 +66,6 @@ describe('AssigneeAvatar', () => {
       },
     });
 
-    expect(findImg().attributes('src')).toEqual(expected);
+    expect(findAvatar().props('src')).toEqual(expected);
   });
 });

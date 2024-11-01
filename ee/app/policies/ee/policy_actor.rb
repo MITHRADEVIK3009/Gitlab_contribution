@@ -9,5 +9,17 @@ module EE
     def visual_review_bot?
       false
     end
+
+    def suggested_reviewers_bot?
+      false
+    end
+
+    def group_sso?(_)
+      false
+    end
+
+    def security_policy_bot?
+      false
+    end
   end
 end

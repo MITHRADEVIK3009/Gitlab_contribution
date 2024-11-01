@@ -10,9 +10,10 @@ module EE
         result = super(user, options) do |delete_user|
           mirror_cleanup(delete_user)
           oncall_rotations_cleanup(delete_user)
+          escalation_rules_cleanup(delete_user)
         end
 
-        log_audit_event(user) if result.try(:destroyed?)
+        log_audit_event(user, options)
 
         result
       end
@@ -35,8 +36,15 @@ module EE
       def oncall_rotations_cleanup(user)
         ::IncidentManagement::OncallRotations::RemoveParticipantsService.new(
           user.oncall_rotations,
-          user
+          user,
+          false
         ).execute
+      end
+
+      def escalation_rules_cleanup(user)
+        rules = ::IncidentManagement::EscalationRulesFinder.new(user: user, include_removed: true).execute
+
+        ::IncidentManagement::EscalationRules::DestroyService.new(escalation_rules: rules, user: user).execute
       end
 
       private
@@ -48,12 +56,21 @@ module EE
         mirror_owners.first
       end
 
-      def log_audit_event(user)
-        ::AuditEventService.new(
-          current_user,
-          user,
-          action: :destroy
-        ).for_user.security_event
+      def log_audit_event(user, options)
+        audit_context = {
+          name: 'user_destroyed',
+          author: current_user || ::Gitlab::Audit::UnauthenticatedAuthor.new(name: '(System)'),
+          scope: user,
+          target: user,
+          target_details: user.full_path,
+          message: "User #{user.username} scheduled for deletion"
+        }
+
+        audit_context[:message] += ". Reason: #{options[:reason_for_deletion]}" if options[:reason_for_deletion]
+
+        audit_context[:scope] = options[:project_bot_resource] if user.project_bot? && options[:project_bot_resource]
+
+        ::Gitlab::Audit::Auditor.audit(audit_context)
       end
     end
   end

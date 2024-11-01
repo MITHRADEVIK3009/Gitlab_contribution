@@ -1,28 +1,23 @@
 <script>
-import {
-  GlButton,
-  GlTooltipDirective,
-  GlCarousel,
-  GlCarouselSlide,
-  GlSprintf,
-  GlLink,
-} from '@gitlab/ui';
-import securityDashboardImageUrl from 'ee_images/promotions/security-dashboard.png';
-import securityDependencyImageUrl from 'ee_images/promotions/security-dependencies.png';
-import securityScanningImageUrl from 'ee_images/promotions/security-scanning.png';
+import { GlButton, GlTooltipDirective, GlSprintf, GlLink, GlModalDirective } from '@gitlab/ui';
+import { DISCOVER_PLANS_MORE_INFO_LINK } from 'jh_else_ee/vue_shared/discover/constants';
 import { s__ } from '~/locale';
 import Tracking from '~/tracking';
+import securityDependencyImageUrl from 'ee_images/promotions/security-dependencies.png';
+import MovePersonalProjectToGroupModal from 'ee/projects/components/move_personal_project_to_group_modal.vue';
+import { MOVE_PERSONAL_PROJECT_TO_GROUP_MODAL } from 'ee/projects/constants';
 
 export default {
+  DISCOVER_PLANS_MORE_INFO_LINK,
   directives: {
     GlTooltip: GlTooltipDirective,
+    GlModalDirective,
   },
   components: {
     GlButton,
-    GlCarousel,
-    GlCarouselSlide,
     GlSprintf,
     GlLink,
+    MovePersonalProjectToGroupModal,
   },
   mixins: [Tracking.mixin()],
   props: {
@@ -46,50 +41,48 @@ export default {
       required: false,
       default: '',
     },
-    linkFeedback: {
-      type: String,
-      required: false,
-      default: '',
-    },
-  },
-  data() {
-    return {
-      slide: 0,
-      carouselImages: [
-        securityDependencyImageUrl,
-        securityScanningImageUrl,
-        securityDashboardImageUrl,
-      ],
-    };
   },
   computed: {
     discoverButtonProps() {
       return {
+        class: 'gl-ml-3',
         variant: 'info',
         // False positive i18n lint: https://gitlab.com/gitlab-org/frontend/eslint-plugin-i18n/issues/26
         // eslint-disable-next-line @gitlab/require-i18n-strings
         rel: 'noopener noreferrer',
-        class: 'discover-button justify-content-center',
-        'data-track-event': 'click_button',
+        'data-track-action': 'click_button',
+        'data-track-property': 0,
       };
     },
-  },
-  methods: {
-    onSlideStart(slide) {
-      this.track('click_button', {
-        label: 'security-discover-carousel',
-        property: `sliding${this.slide}-${slide}`,
-      });
+    upgradeButtonProps() {
+      return {
+        category: 'secondary',
+        'data-testid': 'discover-button-upgrade',
+        'data-track-label': 'security-discover-upgrade-cta',
+
+        ...this.discoverButtonProps,
+      };
+    },
+    trialButtonProps() {
+      return {
+        category: 'primary',
+        'data-testid': 'discover-button-trial',
+        'data-track-label': 'security-discover-trial-cta',
+        ...this.discoverButtonProps,
+      };
+    },
+    isPersonalProject() {
+      return this.project.isPersonal;
     },
   },
   i18n: {
     discoverTitle: s__(
       'Discover|Security capabilities, integrated into your development lifecycle',
     ),
-    discoverFeedbackLabel: s__('Discover|Give feedback for this page'),
+    discoverImageAltText: s__("Discover|An example of GitLab's Dependency list feature"),
     discoverUpgradeLabel: s__('Discover|Upgrade now'),
     discoverTrialLabel: s__('Discover|Start a free trial'),
-    carouselCaptions: [
+    captions: [
       s__(
         'Discover|Check your application for security vulnerabilities that may lead to unauthorized access, data leaks, and denial of services.',
       ),
@@ -101,102 +94,62 @@ export default {
       ),
     ],
     discoverPlanCaption: s__(
-      'Discover|See the other features of the %{linkStart}ultimate plan%{linkEnd}',
+      'Discover|See the other features of the %{linkStart}Ultimate plan%{linkEnd}.',
     ),
   },
+  modalId: MOVE_PERSONAL_PROJECT_TO_GROUP_MODAL,
+  securityDependencyImageUrl,
 };
 </script>
 
 <template>
   <div class="discover-box">
-    <h2 class="discover-title gl-text-center gl-text-gray-900 gl-mx-auto">
+    <h2 class="gl-mx-auto gl-my-8 gl-text-center gl-text-gray-900">
       {{ $options.i18n.discoverTitle }}
     </h2>
-    <div class="discover-carousels">
-      <gl-carousel
-        v-model="slide"
-        class="discover-carousel discover-image-carousel gl-mx-auto gl-text-center gl-border-solid gl-border-1 gl-bg-gray-10 gl-border-gray-50"
-        no-wrap
-        controls
-        :interval="0"
-        indicators
-        @sliding-start="onSlideStart"
-      >
-        <gl-carousel-slide
-          v-for="(imageUrl, index) in carouselImages"
-          :key="index"
-          :img-src="imageUrl"
-        />
-      </gl-carousel>
-      <gl-carousel
-        ref="textCarousel"
-        v-model="slide"
-        class="discover-carousel discover-text-carousel gl-mx-auto gl-text-center"
-        no-wrap
-        :interval="0"
-      >
-        <gl-carousel-slide v-for="caption in $options.i18n.carouselCaptions" :key="caption">
-          <template #img>
-            {{ caption }}
-          </template>
-        </gl-carousel-slide>
-      </gl-carousel>
-      <div class="discover-footer gl-mx-auto gl-my-0">
-        <p class="gl-text-gray-900 gl-text-center mb-7">
+    <div class="gl-text-center">
+      <img
+        :src="$options.securityDependencyImageUrl"
+        class="gl-mb-8 gl-max-w-full"
+        :alt="$options.i18n.discoverImageAltText"
+      />
+      <p v-for="caption in $options.i18n.captions" :key="caption">
+        {{ caption }}
+      </p>
+      <div class="gl-mx-auto gl-my-0">
+        <p class="mb-7 gl-text-center gl-text-gray-900">
           <gl-sprintf :message="$options.i18n.discoverPlanCaption">
             <template #link="{ content }">
-              <gl-link
-                href="https://about.gitlab.com/pricing/saas/feature-comparison/"
-                target="_blank"
-              >
-                {{ content }}
-              </gl-link>
+              <gl-link :href="$options.DISCOVER_PLANS_MORE_INFO_LINK" target="_blank">{{
+                content
+              }}</gl-link>
             </template>
           </gl-sprintf>
         </p>
       </div>
     </div>
-    <div
-      class="discover-buttons gl-display-flex gl-flex-direction-row gl-justify-content-space-between gl-mx-auto"
-    >
-      <gl-button
-        class="discover-button-upgrade"
-        v-bind="discoverButtonProps"
-        category="secondary"
-        data-track-label="security-discover-upgrade-cta"
-        :data-track-property="slide"
-        :href="linkSecondary"
-      >
-        {{ $options.i18n.discoverUpgradeLabel }}
-      </gl-button>
-      <gl-button
-        class="discover-button-trial"
-        v-bind="discoverButtonProps"
-        category="primary"
-        data-track-label="security-discover-trial-cta"
-        :data-track-property="slide"
-        :href="linkMain"
-      >
-        {{ $options.i18n.discoverTrialLabel }}
-      </gl-button>
-    </div>
-    <div id="tooltipcontainer" class="discover-feedback gl-fixed">
-      <gl-button
-        v-gl-tooltip:tooltipcontainer.left
-        :title="$options.i18n.discoverFeedbackLabel"
-        :aria-label="$options.i18n.discoverFeedbackLabel"
-        icon="slight-smile"
-        size="medium"
-        class="discover-feedback-icon"
-        category="secondary"
-        variant="default"
-        target="_blank"
-        rel="noopener noreferrer"
-        data-track-event="click_button"
-        data-track-label="security-discover-feedback-cta"
-        :data-track-property="slide"
-        :href="linkFeedback"
-      />
+    <div class="gl-mx-auto gl-flex gl-flex-row gl-justify-center">
+      <template v-if="isPersonalProject">
+        <gl-button v-gl-modal-directive="$options.modalId" v-bind="upgradeButtonProps">
+          {{ $options.i18n.discoverUpgradeLabel }}
+        </gl-button>
+
+        <gl-button v-gl-modal-directive="$options.modalId" v-bind="trialButtonProps">
+          {{ $options.i18n.discoverTrialLabel }}
+        </gl-button>
+
+        <move-personal-project-to-group-modal :project-name="project.name" />
+      </template>
+
+      <template v-else>
+        <gl-button v-bind="upgradeButtonProps" :href="linkSecondary">
+          {{ $options.i18n.discoverUpgradeLabel }}
+        </gl-button>
+
+        <gl-button v-bind="trialButtonProps" :href="linkMain">
+          {{ $options.i18n.discoverTrialLabel }}
+        </gl-button>
+      </template>
     </div>
   </div>
 </template>

@@ -8,14 +8,18 @@ class Projects::SubscriptionsController < Projects::ApplicationController
   before_action :authorize_upstream_project!, only: [:create]
 
   feature_category :continuous_integration
+  urgency :low
 
   def create
-    subscription = project.upstream_project_subscriptions.create(upstream_project: upstream_project)
+    subscription = project.upstream_project_subscriptions.create(
+      upstream_project: upstream_project,
+      author: current_user
+    )
 
     if subscription.persisted?
       flash[:notice] = _('Subscription successfully created.')
     else
-      flash[:alert] = subscription.errors.full_messages
+      flash[:alert] = subscription.errors.full_messages.join(", ")
     end
 
     redirect_to project_settings_ci_cd_path(project)

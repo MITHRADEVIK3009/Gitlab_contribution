@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe PushRule do
+RSpec.describe PushRule, :saas, feature_category: :source_code_management do
   using RSpec::Parameterized::TableSyntax
 
   let(:global_push_rule) { create(:push_rule_sample) }
@@ -10,19 +10,37 @@ RSpec.describe PushRule do
   let(:user) { create(:user) }
   let(:project) { Projects::CreateService.new(user, { name: 'test', namespace: user.namespace }).execute }
 
+  it_behaves_like 'cleanup by a loose foreign key' do
+    let!(:parent) { create(:organization) }
+    let!(:model) { create(:push_rule, organization: parent) }
+  end
+
   describe "Associations" do
     it { is_expected.to belong_to(:project).inverse_of(:push_rule) }
+    it { is_expected.to belong_to(:organization) }
     it { is_expected.to have_one(:group).inverse_of(:push_rule).autosave(true) }
   end
 
   describe "Validation" do
+    described_class::SHORT_REGEX_COLUMNS.each do |column|
+      context "#{column}: length validation" do
+        it { is_expected.to validate_length_of(column).is_at_most(511) }
+      end
+    end
+
+    described_class::LONG_REGEX_COLUMNS.each do |column|
+      context "#{column}: length validation" do
+        it { is_expected.to validate_length_of(column).is_at_most(2047) }
+      end
+    end
+
     it { is_expected.to validate_numericality_of(:max_file_size).is_greater_than_or_equal_to(0).only_integer }
 
     it 'validates RE2 regex syntax' do
       push_rule = build(:push_rule, branch_name_regex: '(ee|ce).*\1')
 
       expect(push_rule).not_to be_valid
-      expect(push_rule.errors.full_messages.join).to match /invalid escape sequence/
+      expect(push_rule.errors.full_messages.join).to match(/invalid escape sequence/)
     end
   end
 
@@ -41,7 +59,7 @@ RSpec.describe PushRule do
   end
 
   describe '#branch_name_allowed?' do
-    subject(:push_rule) { create(:push_rule, branch_name_regex: '\d+\-.*')}
+    subject(:push_rule) { create(:push_rule, branch_name_regex: '\d+\-.*') }
 
     it 'checks branch against regex' do
       expect(subject.branch_name_allowed?('123-feature')).to be true
@@ -52,6 +70,10 @@ RSpec.describe PushRule do
       expect_any_instance_of(Gitlab::UntrustedRegexp).to receive(:===)
 
       subject.branch_name_allowed?('123-feature')
+    end
+
+    it 'tolerates nil messages' do
+      expect(subject.branch_name_allowed?(nil)).to be false
     end
 
     context 'with legacy regex' do
@@ -65,53 +87,96 @@ RSpec.describe PushRule do
         subject.branch_name_allowed?('ee-feature-ee')
       end
 
-      it 'falls back to ruby regex engine' do
-        push_rule.update_column(:branch_name_regex, '(ee|ce).*\1')
+      context 'when unsafe regexps are available' do
+        it 'falls back to ruby regex engine' do
+          stub_feature_flags(disable_unsafe_regexp: false)
 
-        expect(subject.branch_name_allowed?('ee-feature-ee')).to be true
-        expect(subject.branch_name_allowed?('ee-feature-ce')).to be false
+          push_rule.update_column(:branch_name_regex, '(ee|ce).*\1')
+
+          expect(subject.branch_name_allowed?('ee-feature-ee')).to be true
+          expect(subject.branch_name_allowed?('ee-feature-ce')).to be false
+        end
+      end
+
+      context 'when unsafe regexps are disabled' do
+        it 'raises an exception' do
+          stub_feature_flags(disable_unsafe_regexp: true)
+
+          push_rule.update_column(:branch_name_regex, '(ee|ce).*\1')
+
+          expect { subject.branch_name_allowed?('ee-feature-ee') }
+            .to raise_error(described_class::MatchError)
+        end
       end
     end
   end
 
   describe '#commit_message_allowed?' do
-    subject(:push_rule) { create(:push_rule, commit_message_regex: '^Signed-off-by')}
+    subject(:push_rule) { create(:push_rule, commit_message_regex: '^Signed-off-by') }
 
     it 'uses multiline regex' do
       commit_message = "Some git commit feature\n\nSigned-off-by: Someone"
 
       expect(subject.commit_message_allowed?(commit_message)).to be true
     end
+
+    it 'tolerates nil messages' do
+      expect(subject.commit_message_allowed?(nil)).to be false
+    end
   end
 
   describe '#commit_message_blocked?' do
-    subject(:push_rule) { create(:push_rule, commit_message_negative_regex: 'commit')}
+    subject(:push_rule) { create(:push_rule, commit_message_negative_regex: 'commit') }
 
     it 'uses multiline regex' do
       commit_message = "Some git commit feature\n\nSigned-off-by: Someone"
 
       expect(subject.commit_message_blocked?(commit_message)).to be true
     end
+
+    it 'tolerates nil messages' do
+      expect(subject.commit_message_blocked?(nil)).to be false
+    end
+
+    context 'when commit message with break line in the last' do
+      subject(:push_rule) { create(:push_rule, commit_message_negative_regex: '^[0-9]*$') }
+
+      it 'uses multiline regex' do
+        commit_message = "Some git commit feature\n"
+        expect(subject.commit_message_blocked?(commit_message)).to be false
+      end
+    end
+
+    context 'when commit message without break line in the last' do
+      subject(:push_rule) { create(:push_rule, commit_message_negative_regex: '^[0-9]*$') }
+
+      it 'uses multiline regex' do
+        commit_message = "1234"
+        expect(subject.commit_message_blocked?(commit_message)).to be true
+      end
+    end
   end
 
   describe '#commit_validation?' do
-    let(:settings_with_global_default) { %i(reject_unsigned_commits) }
+    let(:settings_with_global_default) { %i[reject_unsigned_commits] }
 
     where(:setting, :value, :result) do
-      :commit_message_regex    | 'regex'       | true
-      :branch_name_regex       | 'regex'       | true
-      :author_email_regex      | 'regex'       | true
-      :file_name_regex         | 'regex'       | true
-      :reject_unsigned_commits | true          | true
-      :commit_committer_check  | true          | true
-      :member_check            | true          | true
-      :prevent_secrets         | true          | true
-      :max_file_size           | 1             | false
+      :commit_message_regex        | 'regex'       | true
+      :branch_name_regex           | 'regex'       | true
+      :author_email_regex          | 'regex'       | true
+      :file_name_regex             | 'regex'       | true
+      :reject_unsigned_commits     | true          | true
+      :commit_committer_check      | true          | true
+      :commit_committer_name_check | true          | true
+      :member_check                | true          | true
+      :prevent_secrets             | true          | true
+      :max_file_size               | 1             | false
     end
 
     with_them do
       context "when rule is enabled at global level" do
         before do
+          stub_feature_flags(inherited_push_rule_for_project: false)
           global_push_rule.update_column(setting, value)
         end
 
@@ -293,22 +358,32 @@ RSpec.describe PushRule do
           stub_application_setting(check_namespace_plan: true)
         end
 
-        context 'with a Bronze plan' do
-          let(:plan) { :bronze }
+        shared_examples 'different payment plans verifications' do
+          context 'with a Bronze plan' do
+            let(:plan) { :bronze }
 
-          it_behaves_like 'an unavailable push_rule'
+            it_behaves_like 'an unavailable push_rule'
+          end
+
+          context 'with a Premium plan' do
+            let(:plan) { :premium }
+
+            it_behaves_like 'an available push_rule'
+          end
+
+          context 'with a Ultimate plan' do
+            let(:plan) { :ultimate }
+
+            it_behaves_like 'an available push_rule'
+          end
         end
 
-        context 'with a Premium plan' do
-          let(:plan) { :premium }
+        it_behaves_like 'different payment plans verifications'
 
-          it_behaves_like 'an available push_rule'
-        end
+        context 'when a push rule belongs to a group' do
+          let(:push_rule) { create(:push_rule_without_project, group: group) }
 
-        context 'with a Ultimate plan' do
-          let(:plan) { :ultimate }
-
-          it_behaves_like 'an available push_rule'
+          it_behaves_like 'different payment plans verifications'
         end
       end
     end

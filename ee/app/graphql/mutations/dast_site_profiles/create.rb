@@ -3,43 +3,28 @@
 module Mutations
   module DastSiteProfiles
     class Create < BaseMutation
-      include FindsProject
-
       graphql_name 'DastSiteProfileCreate'
 
-      field :id, ::Types::GlobalIDType[::DastSiteProfile],
-            null: true,
-            description: 'ID of the site profile.'
+      include FindsProject
+      include Mutations::AppSec::Dast::SiteProfiles::SharedArguments
 
-      argument :full_path, GraphQL::ID_TYPE,
-               required: true,
-               description: 'The project the site profile belongs to.'
+      field :id, SiteProfileID,
+        null: true,
+        description: 'ID of the site profile.',
+        deprecated: { reason: 'use `dastSiteProfile.id` field', milestone: '14.10' }
 
-      argument :profile_name, GraphQL::STRING_TYPE,
-               required: true,
-               description: 'The name of the site profile.'
+      field :dast_site_profile, ::Types::DastSiteProfileType,
+        null: true,
+        description: 'Site Profile object.'
 
-      argument :target_url, GraphQL::STRING_TYPE,
-               required: false,
-               description: 'The URL of the target to be scanned.'
+      argument :full_path, GraphQL::Types::ID,
+        required: true,
+        description: 'Project the site profile belongs to.'
 
-      argument :target_type, Types::DastTargetTypeEnum,
-               required: false,
-               description: 'The type of target to be scanned.'
-
-      argument :excluded_urls, [GraphQL::STRING_TYPE],
-               required: false,
-               default_value: [],
-               description: 'The URLs to skip during an authenticated scan. Defaults to `[]`.'
-
-      argument :request_headers, GraphQL::STRING_TYPE,
-               required: false,
-               description: 'Comma-separated list of request header names and values to be ' \
-                            'added to every request made by DAST.'
-
-      argument :auth, ::Types::Dast::SiteProfileAuthInputType,
-               required: false,
-               description: 'Parameters for authentication.'
+      argument :excluded_urls, [GraphQL::Types::String],
+        required: false,
+        default_value: [],
+        description: 'URLs to skip during an authenticated scan. Defaults to `[]`.'
 
       authorize :create_on_demand_dast_scan
 
@@ -59,12 +44,16 @@ module Mutations
           auth_username_field: auth_params[:username_field],
           auth_password_field: auth_params[:password_field],
           auth_username: auth_params[:username],
-          auth_password: auth_params[:password]
+          auth_password: auth_params[:password],
+          auth_submit_field: auth_params[:submit_field]
         }.compact
+
+        dast_site_profile_params[:scan_method] = params[:scan_method]
+        dast_site_profile_params[:scan_file_path] = params[:scan_file_path]
 
         result = ::AppSec::Dast::SiteProfiles::CreateService.new(project, current_user).execute(**dast_site_profile_params)
 
-        { id: result.payload.try(:to_global_id), errors: result.errors }
+        { id: result.payload.try(:to_global_id), dast_site_profile: result.payload, errors: result.errors }
       end
     end
   end

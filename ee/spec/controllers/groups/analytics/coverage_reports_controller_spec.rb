@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Groups::Analytics::CoverageReportsController do
+RSpec.describe Groups::Analytics::CoverageReportsController, feature_category: :team_planning do
   let_it_be(:user)  { create(:user) }
   let_it_be(:group) { create(:group) }
   let_it_be(:project) { create(:project, namespace: group) }
@@ -26,6 +26,10 @@ RSpec.describe Groups::Analytics::CoverageReportsController do
   end
 
   context 'without permissions' do
+    before do
+      group.add_guest(user)
+    end
+
     describe 'GET index' do
       it 'responds 403' do
         get :index, params: valid_request_params
@@ -37,7 +41,7 @@ RSpec.describe Groups::Analytics::CoverageReportsController do
 
   context 'with permissions' do
     before do
-      group.add_owner(user)
+      group.add_reporter(user)
     end
 
     context 'without a license' do
@@ -72,11 +76,12 @@ RSpec.describe Groups::Analytics::CoverageReportsController do
         )
 
         expect(response).to have_gitlab_http_status(:ok)
-        expect(csv_response).to eq([
-          %w[date group_name project_name coverage],
-          [last_coverage.date.to_s, last_coverage.group_name, project.name, last_coverage.data['coverage'].to_s],
-          [first_coverage.date.to_s, first_coverage.group_name, project.name, first_coverage.data['coverage'].to_s]
-        ])
+        expect(csv_response).to eq(
+          [
+            %w[date group_name project_name coverage],
+            [last_coverage.date.to_s, last_coverage.group_name, project.name, last_coverage.data['coverage'].to_s],
+            [first_coverage.date.to_s, first_coverage.group_name, project.name, first_coverage.data['coverage'].to_s]
+          ])
       end
 
       context 'when ref_path is nil' do

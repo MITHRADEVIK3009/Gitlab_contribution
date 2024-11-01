@@ -2,10 +2,14 @@
 
 module API
   module Helpers
+    include Gitlab::Allowable
     include Gitlab::Utils
     include Helpers::Caching
     include Helpers::Pagination
     include Helpers::PaginationStrategies
+    include Gitlab::Ci::Artifacts::Logger
+    include Gitlab::Utils::StrongMemoize
+    include Gitlab::RackLoadBalancingHelpers
 
     SUDO_HEADER = "HTTP_SUDO"
     GITLAB_SHARED_SECRET_HEADER = "Gitlab-Shared-Secret"
@@ -13,6 +17,11 @@ module API
     API_USER_ENV = 'gitlab.api.user'
     API_EXCEPTION_ENV = 'gitlab.api.exception'
     API_RESPONSE_STATUS_CODE = 'gitlab.api.response_status_code'
+    INTEGER_ID_REGEX = /^-?\d+$/
+
+    def logger
+      API.logger
+    end
 
     def declared_params(options = {})
       options = { include_parent_namespaces: false }.merge(options)
@@ -20,7 +29,11 @@ module API
     end
 
     def check_unmodified_since!(last_modified)
-      if_unmodified_since = Time.parse(headers['If-Unmodified-Since']) rescue nil
+      if_unmodified_since = begin
+        Time.parse(headers['If-Unmodified-Since'])
+      rescue StandardError
+        nil
+      end
 
       if if_unmodified_since && last_modified && last_modified > if_unmodified_since
         render_api_error!('412 Precondition Failed', 412)
@@ -70,18 +83,24 @@ module API
 
       sudo!
 
-      validate_access_token!(scopes: scopes_registered_for_endpoint) unless sudo?
+      validate_and_save_access_token!(scopes: scopes_registered_for_endpoint) unless sudo?
 
       save_current_user_in_env(@current_user) if @current_user
 
       if @current_user
-        ::Gitlab::Database::LoadBalancing::RackMiddleware
-          .stick_or_unstick(env, :user, @current_user.id)
+        load_balancer_stick_request(::ApplicationRecord, :user, @current_user.id)
       end
 
       @current_user
     end
     # rubocop:enable Gitlab/ModuleWithInstanceVariables
+
+    def set_current_organization(user: current_user)
+      ::Current.organization = Gitlab::Current::Organization.new(
+        params: {},
+        user: user
+      ).organization
+    end
 
     def save_current_user_in_env(user)
       env[API_USER_ENV] = { user_id: user.id, username: user.username }
@@ -116,48 +135,111 @@ module API
 
     # rubocop: disable CodeReuse/ActiveRecord
     def find_project(id)
-      projects = Project.without_deleted
+      return unless id
 
-      if id.is_a?(Integer) || id =~ /^\d+$/
+      projects = find_project_scopes
+
+      if id.is_a?(Integer) || id =~ INTEGER_ID_REGEX
         projects.find_by(id: id)
       elsif id.include?("/")
-        projects.find_by_full_path(id)
+        projects.find_by_full_path(id, follow_redirects: true)
       end
     end
     # rubocop: enable CodeReuse/ActiveRecord
 
+    # Can be overriden by API endpoints
+    def find_project_scopes
+      Project.without_deleted.not_hidden
+    end
+
     def find_project!(id)
       project = find_project(id)
 
-      return forbidden! unless authorized_project_scope?(project)
+      return forbidden!("This project's CI/CD job token cannot be used to authenticate with the container registry of a different project.") unless authorized_project_scope?(project)
+      return not_found!('Project') if project.nil?
 
-      return project if can?(current_user, :read_project, project)
-      return unauthorized! if authenticate_non_public?
+      unless can?(current_user, read_project_ability, project)
+        return unauthorized! if authenticate_non_public?
 
-      not_found!('Project')
+        return handle_job_token_failure!(project)
+      end
+
+      if project_moved?(id, project)
+        return not_allowed!('Non GET methods are not allowed for moved projects') unless request.get?
+
+        return redirect!(url_with_project_id(project))
+      end
+
+      project
+    end
+
+    def read_project_ability
+      :read_project
     end
 
     def authorized_project_scope?(project)
       return true unless job_token_authentication?
       return true unless route_authentication_setting[:job_token_scope] == :project
 
-      ::Feature.enabled?(:ci_job_token_scope, project, default_enabled: :yaml) &&
-        current_authenticated_job.project == project
+      current_authenticated_job.project == project
     end
 
     # rubocop: disable CodeReuse/ActiveRecord
-    def find_group(id)
-      if id.to_s =~ /^\d+$/
-        Group.find_by(id: id)
-      else
-        Group.find_by_full_path(id)
+    def find_pipeline(id)
+      return unless id
+
+      if INTEGER_ID_REGEX.match?(id.to_s)
+        ::Ci::Pipeline.find_by(id: id)
       end
     end
     # rubocop: enable CodeReuse/ActiveRecord
 
-    def find_group!(id)
-      group = find_group(id)
+    def find_pipeline!(id)
+      pipeline = find_pipeline(id)
+      check_pipeline_access(pipeline)
+    end
 
+    def check_pipeline_access(pipeline)
+      return forbidden! unless authorized_project_scope?(pipeline&.project)
+
+      return pipeline if can?(current_user, :read_pipeline, pipeline)
+      return unauthorized! if authenticate_non_public?
+
+      not_found!('Pipeline')
+    end
+
+    def find_organization!(id)
+      organization = ::Organizations::Organization.find_by_id(id)
+      check_organization_access(organization)
+    end
+
+    # rubocop: disable CodeReuse/ActiveRecord
+    def find_group(id, organization: nil)
+      collection = organization.present? ? Group.in_organization(organization) : Group.all
+
+      if INTEGER_ID_REGEX.match?(id.to_s)
+        collection.find_by(id: id)
+      else
+        collection.find_by_full_path(id)
+      end
+    end
+    # rubocop: enable CodeReuse/ActiveRecord
+
+    def find_group!(id, organization: nil)
+      group = find_group(id, organization: organization)
+      # We need to ensure the namespace is in the context since
+      # it's possible a method such as bypass_session! might log
+      # a message before @group is set.
+      ::Gitlab::ApplicationContext.push(namespace: group) if group
+      check_group_access(group)
+    end
+
+    def find_group_by_full_path!(full_path)
+      group = Group.find_by_full_path(full_path)
+      check_group_access(group)
+    end
+
+    def check_group_access(group)
       return group if can?(current_user, :read_group, group)
       return unauthorized! if authenticate_non_public?
 
@@ -165,27 +247,30 @@ module API
     end
 
     def check_namespace_access(namespace)
-      return namespace if can?(current_user, :read_namespace, namespace)
+      return namespace if can?(current_user, :read_namespace_via_membership, namespace)
 
       not_found!('Namespace')
     end
 
+    # find_namespace returns the namespace regardless of user access level on the namespace
     # rubocop: disable CodeReuse/ActiveRecord
     def find_namespace(id)
-      if id.to_s =~ /^\d+$/
-        Namespace.find_by(id: id)
+      if INTEGER_ID_REGEX.match?(id.to_s)
+        Namespace.without_project_namespaces.find_by(id: id)
       else
-        Namespace.find_by_full_path(id)
+        find_namespace_by_path(id)
       end
     end
     # rubocop: enable CodeReuse/ActiveRecord
 
+    # find_namespace! returns the namespace if the current user can read the given namespace
+    # Otherwise, returns a not_found! error
     def find_namespace!(id)
       check_namespace_access(find_namespace(id))
     end
 
     def find_namespace_by_path(path)
-      Namespace.find_by_full_path(path)
+      Namespace.without_project_namespaces.find_by_full_path(path)
     end
 
     def find_namespace_by_path!(path)
@@ -212,7 +297,11 @@ module API
     def find_project_issue(iid, project_id = nil)
       project = project_id ? find_project!(project_id) : user_project
 
-      ::IssuesFinder.new(current_user, project_id: project.id).find_by!(iid: iid)
+      ::IssuesFinder.new(
+        current_user,
+        project_id: project.id,
+        issue_types: WorkItems::Type.allowed_types_for_issues
+      ).find_by!(iid: iid)
     end
     # rubocop: enable CodeReuse/ActiveRecord
 
@@ -251,12 +340,13 @@ module API
     end
 
     def authenticate_by_gitlab_shell_token!
-      input = params['secret_token']
-      input ||= Base64.decode64(headers[GITLAB_SHARED_SECRET_HEADER]) if headers.key?(GITLAB_SHARED_SECRET_HEADER)
+      unauthorized! unless Gitlab::Shell.verify_api_request(headers)
+    end
 
-      input&.chomp!
+    def authenticate_by_gitlab_shell_or_workhorse_token!
+      return require_gitlab_workhorse! unless Gitlab::Shell.header_set?(headers)
 
-      unauthorized! unless Devise.secure_compare(secret_token, input)
+      authenticate_by_gitlab_shell_token!
     end
 
     def authenticated_with_can_read_all_resources!
@@ -266,11 +356,15 @@ module API
 
     def authenticated_as_admin!
       authenticate!
-      forbidden! unless current_user.admin?
+      forbidden! unless current_user.can_admin_all_resources?
     end
 
     def authorize!(action, subject = :global, reason = nil)
       forbidden!(reason) unless can?(current_user, action, subject)
+    end
+
+    def authorize_any!(abilities, subject = :global, reason = nil)
+      forbidden!(reason) unless can_any?(current_user, abilities, subject)
     end
 
     def authorize_push_project
@@ -285,12 +379,28 @@ module API
       authorize! :admin_project, user_project
     end
 
+    def authorize_admin_integrations
+      authorize! :admin_integrations, user_project
+    end
+
     def authorize_admin_group
       authorize! :admin_group, user_group
     end
 
+    def authorize_admin_member_role_on_group!
+      authorize! :admin_member_role, user_group
+    end
+
+    def authorize_admin_member_role_on_instance!
+      authorize! :admin_member_role
+    end
+
     def authorize_read_builds!
       authorize! :read_build, user_project
+    end
+
+    def authorize_read_code!
+      authorize! :read_code, user_project
     end
 
     def authorize_read_build_trace!(build)
@@ -307,6 +417,10 @@ module API
 
     def authorize_update_builds!
       authorize! :update_build, user_project
+    end
+
+    def authorize_cancel_builds!
+      authorize! :cancel_build, user_project
     end
 
     def require_repository_enabled!(subject = :global)
@@ -330,15 +444,11 @@ module API
     end
 
     def require_pages_enabled!
-      not_found! unless user_project.pages_available?
+      not_found! unless ::Gitlab::Pages.enabled?
     end
 
     def require_pages_config_enabled!
       not_found! unless Gitlab.config.pages.enabled
-    end
-
-    def can?(object, action, subject = :global)
-      Ability.allowed?(object, action, subject)
     end
 
     # Checks the occurrences of required attributes, each attribute must be present in the params hash
@@ -380,24 +490,33 @@ module API
       items.search(text)
     end
 
-    def order_options_with_tie_breaker
-      order_options = { params[:order_by] => params[:sort] }
+    def order_options_with_tie_breaker(override_created_at: true)
+      order_by = if params[:order_by] == 'created_at' && override_created_at
+                   'id'
+                 else
+                   params[:order_by]
+                 end
+
+      order_options = { order_by => params[:sort] }
       order_options['id'] ||= params[:sort] || 'asc'
       order_options
+    end
+
+    # An error is raised to interrupt user's request and redirect them to the right route.
+    # The error! helper behaves similarly, but it cannot be used because it formats the
+    # response message.
+    def redirect!(location_url)
+      raise ::API::API::MovedPermanentlyError, location_url
     end
 
     # error helpers
 
     def forbidden!(reason = nil)
-      message = ['403 Forbidden']
-      message << "- #{reason}" if reason
-      render_api_error!(message.join(' '), 403)
+      render_api_error_with_reason!(403, '403 Forbidden', reason)
     end
 
     def bad_request!(reason = nil)
-      message = ['400 Bad request']
-      message << "- #{reason}" if reason
-      render_api_error!(message.join(' '), 400)
+      render_api_error_with_reason!(400, '400 Bad request', reason)
     end
 
     def bad_request_missing_attribute!(attribute)
@@ -417,8 +536,8 @@ module API
       end
     end
 
-    def unauthorized!
-      render_api_error!('401 Unauthorized', 401)
+    def unauthorized!(reason = nil)
+      render_api_error_with_reason!(401, '401 Unauthorized', reason)
     end
 
     def not_allowed!(message = nil)
@@ -429,8 +548,8 @@ module API
       render_api_error!('406 Not Acceptable', 406)
     end
 
-    def service_unavailable!
-      render_api_error!('503 Service Unavailable', 503)
+    def service_unavailable!(message = nil)
+      render_api_error!(message || '503 Service Unavailable', 503)
     end
 
     def conflict!(message = nil)
@@ -445,6 +564,12 @@ module API
       render_api_error!('413 Request Entity Too Large', 413)
     end
 
+    def too_many_requests!(message = nil, retry_after: 1.minute)
+      header['Retry-After'] = retry_after.to_i if retry_after
+
+      render_api_error!(message || '429 Too Many Requests', 429)
+    end
+
     def not_modified!
       render_api_error!('304 Not Modified', 304)
     end
@@ -457,37 +582,52 @@ module API
       render_api_error!('201 Created', 201)
     end
 
-    def accepted!
-      render_api_error!('202 Accepted', 202)
+    def accepted!(message = '202 Accepted')
+      render_api_error!(message, 202)
     end
 
-    def render_validation_error!(model)
-      if model.errors.any?
-        render_api_error!(model_error_messages(model) || '400 Bad Request', 400)
-      end
+    def render_validation_error!(models, status = 400)
+      models = Array(models)
+
+      errors = models.map { |m| model_errors(m) }.filter(&:present?)
+      messages = errors.map(&:messages)
+      messages = messages.count == 1 ? messages.first : messages.join(" ")
+
+      render_api_error!(messages || '400 Bad Request', status) if errors.any?
     end
 
-    def model_error_messages(model)
-      model.errors.messages
+    def model_errors(model)
+      model.errors
     end
 
-    def render_spam_error!
-      render_api_error!({ error: 'Spam detected' }, 400)
+    def render_api_error_with_reason!(status, message, reason)
+      message = [message]
+      message << "- #{reason}" if reason
+      render_api_error!(message.join(' '), status)
     end
 
     def render_api_error!(message, status)
+      render_structured_api_error!({ 'message' => message }, status)
+    end
+
+    def render_structured_api_error!(hash, status)
+      # Use this method instead of `render_api_error!` when you have additional top-level
+      # hash entries in addition to 'message' which need to be passed to `#error!`
+      set_status_code_in_env(status)
+      error!(hash, status, header)
+    end
+
+    def set_status_code_in_env(status)
       # grape-logging doesn't pass the status code, so this is a
       # workaround for getting that information in the loggers:
       # https://github.com/aserafin/grape_logging/issues/71
       env[API_RESPONSE_STATUS_CODE] = Rack::Utils.status_code(status)
-
-      error!({ 'message' => message }, status, header)
     end
 
     def handle_api_exception(exception)
       if report_exception?(exception)
         define_params_for_grape_middleware
-        Gitlab::ApplicationContext.push(user: current_user)
+        Gitlab::ApplicationContext.push(user: current_user, remote_ip: request.ip)
         Gitlab::ErrorTracking.track_exception(exception)
       end
 
@@ -544,24 +684,41 @@ module API
       end
     end
 
-    def present_carrierwave_file!(file, supports_direct_download: true)
+    def present_artifacts_file!(file, **args)
+      log_artifacts_filesize(file&.model)
+
+      present_carrierwave_file!(file, **args)
+    end
+
+    def present_carrierwave_file!(file, supports_direct_download: true, content_disposition: nil, content_type: nil)
       return not_found! unless file&.exists?
 
+      if content_disposition
+        response_disposition = ActionDispatch::Http::ContentDisposition.format(disposition: content_disposition, filename: file.filename)
+      end
+
       if file.file_storage?
-        present_disk_file!(file.path, file.filename)
+        file_content_type = content_type || 'application/octet-stream'
+        present_disk_file!(file.path, file.filename, file_content_type)
       elsif supports_direct_download && file.class.direct_download_enabled?
-        redirect(file.url)
+        return redirect(ObjectStorage::S3.signed_head_url(file)) if request.head? && file.fog_credentials[:provider] == 'AWS'
+
+        redirect_params = {}
+        if content_disposition
+          redirect_params[:query] = { 'response-content-disposition' => response_disposition, 'response-content-type' => content_type || file.content_type }
+        end
+
+        file_url = ObjectStorage::CDN::FileUrl.new(file: file, ip_address: ip_address, redirect_params: redirect_params)
+        redirect(file_url.url)
       else
-        header(*Gitlab::Workhorse.send_url(file.url))
+        response_headers = { 'Content-Type' => content_type, 'Content-Disposition' => response_disposition }.compact_blank
+        header(*Gitlab::Workhorse.send_url(file.url, response_headers: response_headers))
         status :ok
         body '' # to avoid an error from API::APIGuard::ResponseCoercerMiddleware
       end
     end
 
     def increment_counter(event_name)
-      feature_name = "usage_data_#{event_name}"
-      return unless Feature.enabled?(feature_name)
-
       Gitlab::UsageDataCounters.count(event_name)
     rescue StandardError => error
       Gitlab::AppLogger.warn("Redis tracking event failed for event: #{event_name}, message: #{error.message}")
@@ -575,6 +732,30 @@ module API
       Gitlab::UsageDataCounters::HLLRedisCounter.track_event(event_name, values: values)
     rescue StandardError => error
       Gitlab::AppLogger.warn("Redis tracking event failed for event: #{event_name}, message: #{error.message}")
+    end
+
+    def track_event(event_name, user:, send_snowplow_event: true, namespace_id: nil, project_id: nil, additional_properties: {})
+      return unless user.present?
+
+      namespace = Namespace.find(namespace_id) if namespace_id
+      project = Project.find(project_id) if project_id
+
+      Gitlab::InternalEvents.track_event(
+        event_name,
+        send_snowplow_event: send_snowplow_event,
+        additional_properties: additional_properties,
+        user: user,
+        namespace: namespace,
+        project: project
+      )
+    rescue Gitlab::Tracking::EventValidator::UnknownEventError => e
+      Gitlab::ErrorTracking.track_exception(e, event_name: event_name)
+
+      # We want to keep the error silent on production to keep the behavior
+      # consistent with StandardError rescue
+      unprocessable_entity!(e.message) if Gitlab.dev_or_test_env?
+    rescue StandardError => e
+      Gitlab::ErrorTracking.track_and_raise_for_dev_exception(e, event_name: event_name)
     end
 
     def order_by_similarity?(allow_unauthorized: true)
@@ -600,28 +781,39 @@ module API
       finder_params.merge!(
         params
           .slice(:search,
-                 :custom_attributes,
-                 :last_activity_after,
-                 :last_activity_before,
-                 :topic,
-                 :repository_storage)
+            :custom_attributes,
+            :last_activity_after,
+            :last_activity_before,
+            :topic,
+            :topic_id,
+            :repository_storage)
           .symbolize_keys
           .compact
       )
 
       finder_params[:with_issues_enabled] = true if params[:with_issues_enabled].present?
       finder_params[:with_merge_requests_enabled] = true if params[:with_merge_requests_enabled].present?
-      finder_params[:without_deleted] = true
       finder_params[:search_namespaces] = true if params[:search_namespaces].present?
       finder_params[:user] = params.delete(:user) if params[:user]
       finder_params[:id_after] = sanitize_id_param(params[:id_after]) if params[:id_after]
       finder_params[:id_before] = sanitize_id_param(params[:id_before]) if params[:id_before]
+      finder_params[:updated_after] = declared_params[:updated_after] if declared_params[:updated_after]
+      finder_params[:updated_before] = declared_params[:updated_before] if declared_params[:updated_before]
+      finder_params[:include_pending_delete] = declared_params[:include_pending_delete] if declared_params[:include_pending_delete]
       finder_params
     end
 
     # Overridden in EE
     def project_finder_params_ee
       {}
+    end
+
+    def validate_search_rate_limit!
+      if current_user
+        check_rate_limit!(:search_rate_limit, scope: [current_user])
+      else
+        check_rate_limit!(:search_rate_limit_unauthenticated, scope: [ip_address])
+      end
     end
 
     private
@@ -634,6 +826,9 @@ module API
         @initial_current_user = Gitlab::Auth::UniqueIpsLimiter.limit_user! { find_current_user! }
       rescue Gitlab::Auth::UnauthorizedError
         unauthorized!
+
+        # Explicitly return `nil`, otherwise an instance of `Rack::Response` is returned when reporting an error
+        nil
       end
     end
     # rubocop:enable Gitlab/ModuleWithInstanceVariables
@@ -643,15 +838,15 @@ module API
 
       unauthorized! unless initial_current_user
 
-      unless initial_current_user.admin?
+      unless initial_current_user.can_admin_all_resources?
         forbidden!('Must be admin to use sudo')
       end
 
       unless access_token
-        forbidden!('Must be authenticated using an OAuth or Personal Access Token to use sudo')
+        forbidden!('Must be authenticated using an OAuth or personal access token to use sudo')
       end
 
-      validate_access_token!(scopes: [:sudo])
+      validate_and_save_access_token!(scopes: [:sudo])
 
       sudoed_user = find_user(sudo_identifier)
       not_found!("User with ID or username '#{sudo_identifier}'") unless sudoed_user
@@ -661,6 +856,12 @@ module API
 
     def sudo_identifier
       @sudo_identifier ||= params[SUDO_PARAM] || env[SUDO_HEADER]
+    end
+
+    def check_organization_access(organization)
+      return organization if can?(current_user, :read_organization, organization)
+
+      not_found!('Organization')
     end
 
     def secret_token
@@ -674,20 +875,39 @@ module API
     def send_git_blob(repository, blob)
       env['api.format'] = :txt
       content_type 'text/plain'
-      header['Content-Disposition'] = ActionDispatch::Http::ContentDisposition.format(disposition: 'inline', filename: blob.name)
+
+      # Some browsers ignore content type when filename has an xhtml extension
+      # We remove the extensions to prevent the contents from being displayed inline
+      # See https://gitlab.com/gitlab-org/gitlab/-/issues/458236
+      filename = blob.name&.ends_with?('.xhtml') ? blob.name.split('.')[0] : blob.name
+      header['Content-Disposition'] = ActionDispatch::Http::ContentDisposition.format(disposition: 'inline', filename: filename)
 
       # Let Workhorse examine the content and determine the better content disposition
       header[Gitlab::Workhorse::DETECT_HEADER] = "true"
 
       header(*Gitlab::Workhorse.send_git_blob(repository, blob))
+
+      body ''
     end
 
     def send_git_archive(repository, **kwargs)
       header(*Gitlab::Workhorse.send_git_archive(repository, **kwargs))
+
+      body ''
+    end
+
+    # Deprecated. Use `send_artifacts_entry` instead.
+    def legacy_send_artifacts_entry(file, entry)
+      header(*Gitlab::Workhorse.send_artifacts_entry(file, entry))
+
+      body ''
     end
 
     def send_artifacts_entry(file, entry)
       header(*Gitlab::Workhorse.send_artifacts_entry(file, entry))
+      header(*Gitlab::Workhorse.detect_content_type)
+
+      body ''
     end
 
     # The Grape Error Middleware only has access to `env` but not `params` nor
@@ -718,6 +938,34 @@ module API
 
     def sanitize_id_param(id)
       id.present? ? id.to_i : nil
+    end
+
+    def project_moved?(id, project)
+      return false unless id.is_a?(String) && id.include?('/')
+      return false if project.blank? || project.full_path.casecmp?(id)
+      return false unless params[:id] == id
+
+      true
+    end
+
+    def url_with_project_id(project)
+      new_params = params.merge(id: project.id.to_s).transform_values { |v| v.is_a?(String) ? CGI.escape(v) : v }
+      new_path = GrapePathHelpers::DecoratedRoute.new(route).path_segments_with_values(new_params).join('/')
+
+      Rack::Request.new(env).tap do |r|
+        r.path_info = "/#{new_path}"
+      end.url
+    end
+
+    def handle_job_token_failure!(project)
+      if current_user&.from_ci_job_token? && current_user&.ci_job_token_scope
+        source_project = current_user.ci_job_token_scope.current_project
+        error_message = format("Authentication by CI/CD job token not allowed from %{source_project_path} to %{target_project_path}.", source_project_path: source_project.path, target_project_path: project.path)
+
+        forbidden!(error_message)
+      else
+        not_found!('Project')
+      end
     end
   end
 end

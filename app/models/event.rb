@@ -9,44 +9,47 @@ class Event < ApplicationRecord
   include Gitlab::Utils::StrongMemoize
   include UsageStatistics
   include ShaAttribute
-
-  default_scope { reorder(nil) } # rubocop:disable Cop/DefaultScope
+  include EachBatch
+  include Import::HasImportSource
 
   ACTIONS = HashWithIndifferentAccess.new(
-    created:    1,
-    updated:    2,
-    closed:     3,
-    reopened:   4,
-    pushed:     5,
-    commented:  6,
-    merged:     7,
-    joined:     8, # User joined project
-    left:       9, # User left project
-    destroyed:  10,
-    expired:    11, # User left project due to expiry
-    approved:   12
+    created: 1,
+    updated: 2,
+    closed: 3,
+    reopened: 4,
+    pushed: 5,
+    commented: 6,
+    merged: 7,
+    joined: 8, # User joined project
+    left: 9, # User left project
+    destroyed: 10,
+    expired: 11, # User left project due to expiry
+    approved: 12
   ).freeze
 
   private_constant :ACTIONS
 
   WIKI_ACTIONS = [:created, :updated, :destroyed].freeze
-
   DESIGN_ACTIONS = [:created, :updated, :destroyed].freeze
+  TEAM_ACTIONS = [:joined, :left, :expired].freeze
+  ISSUE_ACTIONS = [:created, :updated, :closed, :reopened].freeze
+  ISSUE_TYPES = [Issue.name, WorkItem.name].freeze
 
   TARGET_TYPES = HashWithIndifferentAccess.new(
-    issue:          Issue,
-    milestone:      Milestone,
-    merge_request:  MergeRequest,
-    note:           Note,
-    project:        Project,
-    snippet:        Snippet,
-    user:           User,
-    wiki:           WikiPage::Meta,
-    design:         DesignManagement::Design
+    issue: Issue,
+    milestone: Milestone,
+    merge_request: MergeRequest,
+    note: Note,
+    project: Project,
+    snippet: Snippet,
+    user: User,
+    wiki: WikiPage::Meta,
+    design: DesignManagement::Design
   ).freeze
 
   RESET_PROJECT_ACTIVITY_INTERVAL = 1.hour
   REPOSITORY_UPDATED_AT_INTERVAL = 5.minutes
+  CONTRIBUTABLE_TARGET_TYPES = %w[MergeRequest Issue WorkItem].freeze
 
   sha_attribute :fingerprint
 
@@ -61,12 +64,13 @@ class Event < ApplicationRecord
   belongs_to :author, class_name: "User"
   belongs_to :project
   belongs_to :group
+  belongs_to :personal_namespace, class_name: "Namespaces::UserNamespace"
 
   belongs_to :target, -> {
     # If the association for "target" defines an "author" association we want to
     # eager-load this so Banzai & friends don't end up performing N+1 queries to
     # get the authors of notes, issues, etc. (likewise for "noteable").
-    incs = %i(author noteable).select do |a|
+    incs = %i[author noteable work_item_type].select do |a|
       reflections['events'].active_record.reflect_on_association(a)
     end
 
@@ -76,29 +80,44 @@ class Event < ApplicationRecord
   has_one :push_event_payload
 
   # Callbacks
-  after_create :reset_project_activity
-  after_create :set_last_repository_updated_at, if: :push_action?
-  after_create ->(event) { UserInteractedProject.track(event) }
+  before_save :ensure_sharding_key
+  after_create :update_project
 
   # Scopes
   scope :recent, -> { reorder(id: :desc) }
   scope :for_wiki_page, -> { where(target_type: 'WikiPage::Meta') }
   scope :for_design, -> { where(target_type: 'DesignManagement::Design') }
+  scope :for_issue, -> { where(target_type: ISSUE_TYPES) }
+  scope :for_merge_request, -> { where(target_type: 'MergeRequest') }
   scope :for_fingerprint, ->(fingerprint) do
     fingerprint.present? ? where(fingerprint: fingerprint) : none
   end
   scope :for_action, ->(action) { where(action: action) }
+  scope :created_between, ->(start_time, end_time) { where(created_at: start_time..end_time) }
+  scope :count_by_dates, ->(date_interval) { group("DATE(created_at + #{date_interval})").count }
+
+  scope :contributions, -> do
+    contribution_actions = [actions[:pushed], actions[:commented]]
+    target_contribution_actions = [actions[:created], actions[:closed], actions[:merged], actions[:approved]]
+
+    where(
+      'action IN (?) OR (target_type IN (?) AND action IN (?))',
+      contribution_actions,
+      CONTRIBUTABLE_TARGET_TYPES, target_contribution_actions
+    )
+  end
 
   scope :with_associations, -> do
     # We're using preload for "push_event_payload" as otherwise the association
     # is not always available (depending on the query being built).
-    includes(:author, :project, project: [:project_feature, :import_data, :namespace])
-      .preload(:target, :push_event_payload)
+    includes(:project, project: [:project_feature, :import_data, :namespace])
+      .preload(:author, :target, :push_event_payload)
   end
 
   scope :for_milestone_id, ->(milestone_id) { where(target_type: "Milestone", target_id: milestone_id) }
   scope :for_wiki_meta, ->(meta) { where(target_type: 'WikiPage::Meta', target_id: meta.id) }
   scope :created_at, ->(time) { where(created_at: time) }
+  scope :with_target, -> { preload(:target) }
 
   # Authors are required as they're used to display who pushed data.
   #
@@ -126,14 +145,6 @@ class Event < ApplicationRecord
       else
         Event
       end
-    end
-
-    # Update Gitlab::ContributionsCalendar#activity_dates if this changes
-    def contributions
-      where("action = ? OR (target_type IN (?) AND action IN (?)) OR (target_type = ? AND action = ?)",
-            actions[:pushed],
-            %w(MergeRequest Issue), [actions[:created], actions[:closed], actions[:merged]],
-            "Note", actions[:commented])
     end
 
     def limit_recent(limit = 20, offset = nil)
@@ -213,6 +224,10 @@ class Event < ApplicationRecord
     target_type == 'DesignManagement::Design'
   end
 
+  def work_item?
+    target_type == 'WorkItem'
+  end
+
   def milestone
     target if milestone?
   end
@@ -274,6 +289,7 @@ class Event < ApplicationRecord
       "opened"
     end
   end
+
   # rubocop: enable Metrics/CyclomaticComplexity
   # rubocop: enable Metrics/PerceivedComplexity
 
@@ -342,8 +358,58 @@ class Event < ApplicationRecord
     end
   end
 
+  def ensure_sharding_key
+    return unless group_id.nil? && project_id.nil? && personal_namespace_id.nil?
+
+    self.personal_namespace_id = author.namespace_id
+  end
+
+  def update_project
+    return unless project_id.present?
+
+    if Feature.enabled?(:combined_project_update_on_event_creation, project)
+      update_project_activity
+    else
+      reset_project_activity
+      set_last_repository_updated_at if push_action?
+    end
+  end
+
+  # Combine last_activity_at and last_repository_updated_at updates
+  # into a single statement in oredr to reduce generated WAL
+  def update_project_activity
+    return unless project_id.present?
+
+    columns_to_update = { updated_at: created_at }
+
+    # At this point it's possible for multiple threads/processes to try to
+    # update the project. Only one query should actually perform the update,
+    # hence we add the extra WHERE clause for the columns we aim to update.
+    recently_updated_filters = []
+
+    unless recent_update?
+      columns_to_update[:last_activity_at] = created_at
+      recently_updated_filters << Project.where('last_activity_at <= ?', RESET_PROJECT_ACTIVITY_INTERVAL.ago)
+
+      Gitlab::InactiveProjectsDeletionWarningTracker.new(project_id).reset
+    end
+
+    if push_action? && !recent_repository_update?
+      columns_to_update[:last_repository_updated_at] = created_at
+      recently_updated_filters << Project.where(
+        "last_repository_updated_at < ? OR last_repository_updated_at IS NULL", REPOSITORY_UPDATED_AT_INTERVAL.ago
+      )
+    end
+
+    return if recently_updated_filters.empty?
+
+    Project.unscoped.where(id: project_id)
+      .and(recently_updated_filters.inject { |agg, s| agg.or(s) })
+      .update_all(columns_to_update)
+  end
+
   def reset_project_activity
-    return unless project
+    return unless project_id.present?
 
     # Don't bother updating if we know the project was updated recently.
     return if recent_update?
@@ -353,7 +419,9 @@ class Event < ApplicationRecord
     # hence we add the extra WHERE clause for last_activity_at.
     Project.unscoped.where(id: project_id)
       .where('last_activity_at <= ?', RESET_PROJECT_ACTIVITY_INTERVAL.ago)
-      .update_all(last_activity_at: created_at)
+      .touch_all(:last_activity_at, time: created_at)
+
+    Gitlab::InactiveProjectsDeletionWarningTracker.new(project_id).reset
   end
 
   def authored_by?(user)
@@ -366,16 +434,18 @@ class Event < ApplicationRecord
     Event._to_partial_path
   end
 
+  def has_no_project_and_group?
+    project_id.nil? && group_id.nil?
+  end
+
   protected
 
   def capability
-    @capability ||= begin
-      capabilities.flat_map do |ability, syms|
-        if syms.any? { |sym| send(sym) } # rubocop: disable GitlabSecurity/PublicSend
-          [ability]
-        else
-          []
-        end
+    @capability ||= capabilities.flat_map do |ability, syms|
+      if syms.any? { |sym| send(sym) } # rubocop: disable GitlabSecurity/PublicSend
+        [ability]
+      else
+        []
       end
     end
   end
@@ -390,7 +460,8 @@ class Event < ApplicationRecord
       read_milestone: %i[milestone?],
       read_wiki: %i[wiki_page?],
       read_design: %i[design_note? design?],
-      read_note: %i[note?]
+      read_note: %i[note?],
+      read_work_item: %i[work_item?]
     }
   end
 
@@ -426,17 +497,21 @@ class Event < ApplicationRecord
     project.last_activity_at > RESET_PROJECT_ACTIVITY_INTERVAL.ago
   end
 
+  def recent_repository_update?
+    project.last_repository_updated_at > REPOSITORY_UPDATED_AT_INTERVAL.ago
+  end
+
   def set_last_repository_updated_at
     Project.unscoped.where(id: project_id)
       .where("last_repository_updated_at < ? OR last_repository_updated_at IS NULL", REPOSITORY_UPDATED_AT_INTERVAL.ago)
-      .update_all(last_repository_updated_at: created_at)
+      .touch_all(:last_repository_updated_at, time: created_at)
   end
 
   def design_action_names
     {
-      created: _('uploaded'),
-      updated: _('revised'),
-      destroyed: _('deleted')
+      created: 'added',
+      updated: 'updated',
+      destroyed: 'removed'
     }
   end
 

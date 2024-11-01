@@ -1,9 +1,22 @@
 import { Strike } from '@tiptap/extension-strike';
 
-export const tiptapExtension = Strike;
-export const serializer = {
-  open: '~~',
-  close: '~~',
-  mixable: true,
-  expelEnclosingWhitespace: true,
-};
+export default Strike.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+
+      htmlTag: {
+        default: null,
+        renderHTML: () => '',
+      },
+    };
+  },
+
+  parseHTML() {
+    return [
+      { tag: 'del' },
+      { tag: 's', attrs: { htmlTag: 's' } },
+      { tag: 'strike', attrs: { htmlTag: 'strike' } },
+    ];
+  },
+});

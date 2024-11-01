@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Banzai::ReferenceParser::SnippetParser do
+RSpec.describe Banzai::ReferenceParser::SnippetParser, feature_category: :markdown do
   include ReferenceParserHelpers
 
   let(:project) { create(:project, :public) }
@@ -24,7 +24,7 @@ RSpec.describe Banzai::ReferenceParser::SnippetParser do
   end
 
   before do
-    project.add_user(project_member, :developer)
+    project.add_member(project_member, :developer)
   end
 
   describe '#nodes_visible_to_user' do
@@ -37,11 +37,11 @@ RSpec.describe Banzai::ReferenceParser::SnippetParser do
         # Run this once to establish a baseline
         visible_references(:public)
 
-        control_count = ActiveRecord::QueryRecorder.new(skip_cached: false) do
+        control = ActiveRecord::QueryRecorder.new(skip_cached: false) do
           subject.nodes_visible_to_user(user, [link])
         end
 
-        expect { subject.nodes_visible_to_user(user, Array.new(10, link)) }.not_to exceed_all_query_limit(control_count.count)
+        expect { subject.nodes_visible_to_user(user, Array.new(10, link)) }.not_to exceed_all_query_limit(control)
       end
 
       it 'creates a reference for guest for a public snippet' do
@@ -210,7 +210,7 @@ RSpec.describe Banzai::ReferenceParser::SnippetParser do
   end
 
   describe '#referenced_by' do
-    let(:snippet) { create(:snippet, project: project) }
+    let(:snippet) { create(:project_snippet, project: project) }
 
     describe 'when the link has a data-snippet attribute' do
       context 'using an existing snippet ID' do

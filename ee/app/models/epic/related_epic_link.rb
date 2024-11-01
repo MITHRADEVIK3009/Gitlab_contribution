@@ -1,0 +1,30 @@
+# frozen_string_literal: true
+
+class Epic::RelatedEpicLink < ApplicationRecord
+  include IssuableLink
+  include CreatedAtFilterable
+  include UpdatedAtFilterable
+
+  self.table_name = 'related_epic_links'
+
+  belongs_to :source, class_name: 'Epic'
+  belongs_to :target, class_name: 'Epic'
+  belongs_to :related_work_item_link, class_name: 'WorkItems::RelatedWorkItemLink', optional: true,
+    foreign_key: :issue_link_id, inverse_of: :related_epic_link
+
+  scope :with_api_entity_associations, -> do
+    preload(
+      source: [:sync_object, :author, :labels, { group: [:saml_provider, :route] }],
+      target: [:sync_object, :author, :labels, { group: [:saml_provider, :route] }]
+    )
+  end
+
+  class << self
+    extend ::Gitlab::Utils::Override
+
+    override :issuable_type
+    def issuable_type
+      :epic
+    end
+  end
+end

@@ -1,8 +1,8 @@
 <script>
 import { GlIcon, GlLink, GlSprintf } from '@gitlab/ui';
-import createFlash from '~/flash';
-import Api from '../../api';
-import { __ } from '../../locale';
+import { createAlert } from '~/alert';
+import Api from '~/api';
+import { __ } from '~/locale';
 import state from '../state';
 import Dropdown from './dropdown.vue';
 
@@ -58,6 +58,7 @@ export default {
         }
       } else if (this.createBtn) {
         this.createBtn.setAttribute('disabled', 'disabled');
+        this.createBtn.classList.add('disabled');
       }
     },
     normalizeProjectData(data) {
@@ -79,7 +80,7 @@ export default {
           this.selectProject(this.projects[0]);
         })
         .catch((e) => {
-          createFlash({
+          createAlert({
             message: __('Error fetching forked projects. Please try again.'),
           });
           throw e;
@@ -87,58 +88,52 @@ export default {
     },
     showWarning() {
       if (this.warningText) {
-        this.warningText.classList.remove('hidden');
-      }
-
-      if (this.createBtn) {
-        this.createBtn.classList.add('btn-warning');
-        this.createBtn.classList.remove('btn-success');
+        this.warningText.classList.remove('gl-hidden');
       }
     },
+  },
+  i18n: {
+    project: __('Project'),
+    privateForkSelected: __(
+      "To protect this issue's confidentiality, a private fork of this project was selected.",
+    ),
+    noForks: __('No forks are available to you.'),
+    forkTheProject: __(
+      `To protect this issue's confidentiality, %{linkStart}fork this project%{linkEnd} and set the fork's visibility to private.`,
+    ),
+    readMore: __('Read more'),
   },
 };
 </script>
 
 <template>
   <div class="confidential-merge-request-fork-group form-group">
-    <label>{{ __('Project') }}</label>
+    <label>{{ $options.i18n.project }}</label>
     <div>
       <dropdown
         v-if="projects.length"
         :projects="projects"
         :selected-project="selectedProject"
-        @click="selectProject"
+        @select="selectProject"
       />
-      <p class="text-muted mt-1 mb-0">
+      <p class="gl-mb-0 gl-mt-1 gl-text-gray-600">
         <template v-if="projects.length">
-          {{
-            __(
-              "To protect this issue's confidentiality, a private fork of this project was selected.",
-            )
-          }}
+          {{ $options.i18n.privateForkSelected }}
         </template>
         <template v-else>
-          {{ __('No forks are available to you.') }}<br />
-          <gl-sprintf
-            :message="
-              __(
-                `To protect this issue's confidentiality, %{forkLink} and set the fork's visibility to private.`,
-              )
-            "
-          >
-            <template #forkLink>
-              <a :href="newForkPath" target="_blank" class="help-link">{{
-                __('fork this project')
-              }}</a>
+          {{ $options.i18n.noForks }}<br />
+          <gl-sprintf :message="$options.i18n.forkTheProject">
+            <template #link="{ content }">
+              <a :href="newForkPath" target="_blank" class="help-link">{{ content }}</a>
             </template>
           </gl-sprintf>
         </template>
         <gl-link
           :href="helpPagePath"
-          class="w-auto p-0 d-inline-block text-primary bg-transparent"
+          class="gl-inline-block gl-w-auto gl-bg-transparent gl-p-0"
           target="_blank"
         >
-          <span class="sr-only">{{ __('Read more') }}</span>
+          <span class="sr-only">{{ $options.i18n.readMore }}</span>
           <gl-icon name="question-o" />
         </gl-link>
       </p>

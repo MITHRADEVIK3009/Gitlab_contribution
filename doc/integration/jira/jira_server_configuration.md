@@ -1,83 +1,75 @@
 ---
-stage: Create
-group: Ecosystem
-info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/engineering/ux/technical-writing/#assignments
+stage: Foundations
+group: Import and Integrate
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# Jira Server credentials **(FREE)**
+# Tutorial: Create Jira credentials
 
-To [integrate Jira with GitLab](index.md), you must
-create a Jira user account for your Jira projects to access projects in GitLab.
-This Jira user account must have write access to your Jira projects. To create the
-credentials, you must:
+This tutorial shows you how to create Jira credentials. You can use your new Jira credentials to
+configure the [Jira issue integration](configure.md) in GitLab for Jira Data Center or Jira Server.
 
-1. [Create a Jira Server user](#create-a-jira-server-user).
-1. [Create a Jira Server group](#create-a-jira-server-group) for the user to belong to.
-1. [Create a permission scheme for your group](#create-a-permission-scheme-for-your-group).
+To create Jira credentials, here's what we're going to do:
 
-## Create a Jira Server user
+1. [Create a Jira user](#create-a-jira-user).
+1. [Create a Jira group for the user](#create-a-jira-group-for-the-user).
+1. [Create a permission scheme for the group](#create-a-permission-scheme-for-the-group).
 
-This process creates a user named `gitlab` and adds it to a new group named `gitlab-developers`:
+Prerequisites:
 
-1. Sign in to your Jira instance as an administrator.
-1. In the upper right corner of the top menu, go to the gear icon and
-   select **User Management**.
-1. Create a new user account (`gitlab`) with write access to
-   projects in Jira.
-   - **Email address**: Jira requires a valid email address, and sends a verification
-     email, which you need to set up the password.
-   - **Username**: Jira creates the username by using the email prefix. You can change
-     this username later.
-   - **Password**: You must create a password, because the GitLab integration doesn't
-     support SSO, such as SAML. To create the password, visit the user profile, look up
-     the username, and set a password.
+- You must have at least the `Jira Administrators` [global permission](https://confluence.atlassian.com/adminjiraserver/managing-global-permissions-938847142.html).
+
+## Create a Jira user
+
+To create a Jira user:
+
+1. On the top bar, in the upper-right corner, select **Administration** (**{settings}**) > **User management**.
+1. [Create a new user account](https://confluence.atlassian.com/adminjiraserver/create-edit-or-remove-a-user-938847025.html#Create,edit,orremoveauser-CreateusersmanuallyinJira) with write access to your Jira projects.
+
+   Alternatively, you can use an existing user account, provided the user belongs to a Jira group that has been granted
+   the `Administer Projects` [permission scheme](#create-a-permission-scheme-for-the-group).
+
+   - In **Email address**, enter a valid email address.
+   - In **Username**, enter `gitlab`.
+   - In **Password**, enter a password (the Jira issue integration does not support SSO such as SAML).
 1. Select **Create user**.
 
-After you create the user, create a group for it.
+Now that you've created a user named `gitlab`, it's time to create a group for the user.
 
-## Create a Jira Server group
+## Create a Jira group for the user
 
-After you [create a Jira Server user](#create-a-jira-server-user), you can create a
-group to assign permissions to the user:
+To create a Jira group for the user:
 
-1. Sign in to your Jira instance as an administrator.
-1. In the upper right corner of the top menu, go to the gear icon and
-   select **User Management**.
-1. From the sidebar, select **Groups**.
-
-   ![Jira create new user](img/jira_create_new_group.png)
-
-1. In the **Add group** section, enter a **Name** for the group (for example,
-   `gitlab-developers`), and then select **Add group**.
-1. To add the `gitlab` user to the `gitlab-developers` group, select **Edit members**.
-   The `gitlab-developers` group should be listed in the leftmost box as a
-   selected group.
-1. In the **Add members to selected group(s)** area, enter `gitlab`.
+1. On the top bar, in the upper-right corner, select **Administration** (**{settings}**) > **User management**.
+1. On the left sidebar, select **Groups**.
+1. In the **Add group** section, enter a name for the group (for example,
+   `gitlab-developers`), then select **Add group**.
+1. To add the `gitlab` user to the new `gitlab-developers` group, select **Edit members**.
+   The `gitlab-developers` group appears as a selected group.
+<!-- vale gitlab_base.BadPlurals = NO -->
+1. In the **Add members to selected group(s)** section, enter `gitlab`.
+<!-- vale gitlab_base.BadPlurals = YES -->
 1. Select **Add selected users**.
-Jira saves your selection, and `gitlab` should appear in the **Group member(s)**
-area.
+   The `gitlab` user appears as a group member.
 
-![Jira added user to group](img/jira_added_user_to_group.png)
+Now that you've added the `gitlab` user to a new group named `gitlab-developers`,
+it's time to create a permission scheme for the group.
 
-Next, create a permission scheme for your group.
+## Create a permission scheme for the group
 
-## Create a permission scheme for your group
+To create a permission scheme for the group:
 
-After creating the group in Jira, grant permissions to the group by creating a permission scheme:
+1. On the top bar, in the upper-right corner, select **Administration** (**{settings}**) > **Issues**.
+1. On the left sidebar, select **Permission schemes**.
+1. Select **Add permission scheme**.
+1. On the **Add permission scheme** dialog:
+   - Enter a name for the scheme.
+   - Optional. Enter a description for the scheme.
+1. Select **Add**.
+1. On the **Permission schemes** page, in the **Actions** column, select **Permissions** for the new scheme.
+1. Next to **Administer Projects**, select **Edit**.
+1. On the **Grant permission** dialog, for **Granted to**, select **Group**.
+1. From the **Group** dropdown list, select `gitlab-developers`, then select **Grant**.
 
-1. Sign in to your Jira instance as an administrator.
-1. In the upper right corner of the top menu, go to the gear icon and
-   select **Issues**.
-1. From the sidebar, select **Permission Schemes**.
-1. Select **Add Permission Scheme**, enter a **Name** and (optionally) a
-   **Description**, and then select **Add**.
-1. In the permissions scheme list, locate your new permissions scheme, and
-   select **Permissions**.
-1. Next to **Administer Projects**, select **Edit**. In
-   the **Group** list, select `gitlab-developers`.
-
-   ![Jira group access](img/jira_group_access.png)
-
-Write down the new Jira username and its
-password, as you need them when
-[configuring GitLab](development_panel.md#configure-gitlab).
+You've done it! You can now use your new Jira username and password to configure the
+[Jira issue integration](configure.md) in GitLab for Jira Data Center or Jira Server.

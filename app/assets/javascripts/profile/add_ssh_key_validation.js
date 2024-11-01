@@ -1,12 +1,24 @@
 export default class AddSshKeyValidation {
-  constructor(inputElement, warningElement, originalSubmitElement, confirmSubmitElement) {
+  // eslint-disable-next-line max-params
+  constructor(
+    supportedAlgorithms,
+    inputElement,
+    warningElement,
+    originalSubmitElement,
+    confirmSubmitElement,
+    cancelButtonElement,
+  ) {
     this.inputElement = inputElement;
     this.form = inputElement.form;
+
+    this.supportedAlgorithms = supportedAlgorithms;
+    this.publicKeyRegExp = new RegExp(`^(${this.supportedAlgorithms.join('|')})`);
 
     this.warningElement = warningElement;
 
     this.originalSubmitElement = originalSubmitElement;
     this.confirmSubmitElement = confirmSubmitElement;
+    this.cancelButtonElement = cancelButtonElement;
 
     this.isValid = false;
   }
@@ -23,7 +35,7 @@ export default class AddSshKeyValidation {
   }
 
   submit(event) {
-    this.isValid = AddSshKeyValidation.isPublicKey(this.inputElement.value);
+    this.isValid = this.isPublicKey(this.inputElement.value);
 
     if (this.isValid) return true;
 
@@ -35,9 +47,10 @@ export default class AddSshKeyValidation {
   toggleWarning(isVisible) {
     this.warningElement.classList.toggle('hide', !isVisible);
     this.originalSubmitElement.classList.toggle('hide', isVisible);
+    this.cancelButtonElement?.classList.toggle('hide', isVisible);
   }
 
-  static isPublicKey(value) {
-    return /^(ssh|ecdsa-sha2)-/.test(value);
+  isPublicKey(value) {
+    return this.publicKeyRegExp.test(value);
   }
 }

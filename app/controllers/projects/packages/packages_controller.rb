@@ -6,11 +6,13 @@ module Projects
       include PackagesAccess
 
       feature_category :package_registry
+      urgency :low
 
+      def index; end
+
+      # The show action renders index to allow frontend routing to work on page refresh
       def show
-        @package = project.packages.find(params[:id])
-        @package_files = @package.package_files.recent
-        @maven_metadatum = @package.maven_metadatum
+        render :index
       end
     end
   end

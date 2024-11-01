@@ -5,8 +5,6 @@ module Projects
     extend ::Gitlab::Utils::Override
     include GitGarbageCollectMethods
 
-    tags :exclude_from_kubernetes
-
     private
 
     override :find_resource
@@ -18,7 +16,20 @@ module Projects
     def before_gitaly_call(task, resource)
       return unless gc?(task)
 
-      ::Projects::GitDeduplicationService.new(resource).execute
+      # Don't block garbage collection if we can't fetch into an object pool
+      # due to some gRPC error because we don't want to accumulate cruft.
+      # See https://gitlab.com/gitlab-org/gitaly/-/issues/4022.
+      begin
+        ::Projects::GitDeduplicationService.new(resource).execute
+      rescue Gitlab::Git::CommandTimedOut, GRPC::Internal => e
+        Gitlab::ErrorTracking.track_exception(e)
+      end
+    end
+
+    override :after_gitaly_call
+    def after_gitaly_call(task, resource)
+      return unless gc?(task)
+
       cleanup_orphan_lfs_file_references(resource)
     end
 
@@ -32,8 +43,12 @@ module Projects
     end
 
     override :update_db_repository_statistics
-    def update_db_repository_statistics(resource)
-      Projects::UpdateStatisticsService.new(resource, nil, statistics: [:repository_size, :lfs_objects_size]).execute
+    def update_db_repository_statistics(resource, stats)
+      Projects::UpdateStatisticsService.new(resource, nil, statistics: stats).execute
+    end
+
+    def stats
+      [:repository_size, :lfs_objects_size]
     end
   end
 end

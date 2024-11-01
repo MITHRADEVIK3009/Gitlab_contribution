@@ -31,16 +31,12 @@ describe('TimelineSectionComponent', () => {
     createComponent();
   });
 
-  afterEach(() => {
-    wrapper.destroy();
-  });
-
   it('renders component container element with class `timeline-section`', () => {
     expect(wrapper.html()).toContain('timeline-section');
   });
 
-  it('renders empty header cell element with class `timeline-header-blank`', () => {
-    expect(wrapper.find('.timeline-header-blank').exists()).toBe(true);
+  it('renders empty header cell element with class `timeline-header-label`', () => {
+    expect(wrapper.find('.timeline-header-label').exists()).toBe(true);
   });
 
   it('renders weeks header items based on timeframe data', () => {

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require 'spec_helper'
+require 'fast_spec_helper'
 
 RSpec.describe Gitlab::Proxy do
   describe '.detect_proxy' do
@@ -10,6 +10,7 @@ RSpec.describe Gitlab::Proxy do
       before do
         allow(described_class).to receive(:env).and_return({})
       end
+
       it 'returns an empty array' do
         expect(subject).to be_empty
       end

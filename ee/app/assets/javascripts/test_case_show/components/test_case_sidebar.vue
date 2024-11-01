@@ -1,24 +1,18 @@
 <script>
-import { GlTooltipDirective as GlTooltip, GlButton, GlIcon, GlLoadingIcon } from '@gitlab/ui';
-import Mousetrap from 'mousetrap';
-
-import { keysFor, ISSUABLE_CHANGE_LABEL } from '~/behaviors/shortcuts/keybindings';
-import { s__, __ } from '~/locale';
-import ProjectSelect from '~/vue_shared/components/sidebar/issuable_move_dropdown.vue';
-import LabelsSelect from '~/vue_shared/components/sidebar/labels_select_vue/labels_select_root.vue';
-
+import { s__ } from '~/locale';
+import ProjectSelect from '~/sidebar/components/move/issuable_move_dropdown.vue';
+import LabelsSelectWidget from '~/sidebar/components/labels/labels_select_widget/labels_select_root.vue';
+import SidebarConfidentialityWidget from '~/sidebar/components/confidential/sidebar_confidentiality_widget.vue';
+import { TYPE_TEST_CASE, WORKSPACE_PROJECT } from '~/issues/constants';
 import TestCaseGraphQL from '../mixins/test_case_graphql';
 
 export default {
+  TYPE_TEST_CASE,
+  WORKSPACE_PROJECT,
   components: {
-    GlButton,
-    GlIcon,
-    GlLoadingIcon,
-    LabelsSelect,
     ProjectSelect,
-  },
-  directives: {
-    GlTooltip,
+    LabelsSelectWidget,
+    SidebarConfidentialityWidget,
   },
   mixins: [TestCaseGraphQL],
   inject: [
@@ -29,16 +23,12 @@ export default {
     'labelsFetchPath',
     'labelsManagePath',
     'projectsFetchPath',
+    'testCasesPath',
   ],
   props: {
     sidebarExpanded: {
       type: Boolean,
       required: true,
-    },
-    todo: {
-      type: Object,
-      required: false,
-      default: null,
     },
     selectedLabels: {
       type: Array,
@@ -57,18 +47,6 @@ export default {
     };
   },
   computed: {
-    isTodoPending() {
-      return this.todo?.state === 'pending';
-    },
-    todoUpdateInProgress() {
-      return this.$apollo.queries.testCase.loading || this.testCaseTodoUpdateInProgress;
-    },
-    todoActionText() {
-      return this.isTodoPending ? __('Mark as done') : __('Add a to do');
-    },
-    todoIcon() {
-      return this.isTodoPending ? 'todo-done' : 'todo-add';
-    },
     selectProjectDropdownButtonTitle() {
       return this.testCaseMoveInProgress
         ? s__('TestCases|Moving test case')
@@ -77,27 +55,23 @@ export default {
   },
   mounted() {
     this.sidebarEl = document.querySelector('aside.right-sidebar');
-    Mousetrap.bind(keysFor(ISSUABLE_CHANGE_LABEL), this.handleLabelsCollapsedButtonClick);
-  },
-  beforeDestroy() {
-    Mousetrap.unbind(keysFor(ISSUABLE_CHANGE_LABEL));
   },
   methods: {
-    handleTodoButtonClick() {
-      if (this.isTodoPending) {
-        this.markTestCaseTodoDone();
-      } else {
-        this.addTestCaseAsTodo();
-      }
-    },
     toggleSidebar() {
       this.$emit('sidebar-toggle');
+    },
+    expandSidebar() {
+      this.toggleSidebar();
+      this.sidebarExpandedOnClick = true;
+    },
+    closeSidebar() {
+      this.sidebarExpandedOnClick = false;
+      this.toggleSidebar();
     },
     expandSidebarAndOpenDropdown(dropdownButtonSelector) {
       // Expand the sidebar if not already expanded.
       if (!this.sidebarExpanded) {
-        this.toggleSidebar();
-        this.sidebarExpandedOnClick = true;
+        this.expandSidebar();
       }
 
       this.$nextTick(() => {
@@ -116,12 +90,15 @@ export default {
     },
     handleSidebarDropdownClose() {
       if (this.sidebarExpandedOnClick) {
-        this.sidebarExpandedOnClick = false;
-        this.toggleSidebar();
+        this.closeSidebar();
       }
     },
     handleLabelsCollapsedButtonClick() {
-      this.expandSidebarAndOpenDropdown('.js-labels-block .js-sidebar-dropdown-toggle');
+      if (!this.sidebarExpanded) {
+        this.expandSidebar();
+      } else if (this.sidebarExpandedOnClick) {
+        this.closeSidebar();
+      }
     },
     handleProjectsCollapsedButtonClick() {
       this.expandSidebarAndOpenDropdown('.js-issuable-move-block .js-sidebar-dropdown-toggle');
@@ -167,47 +144,36 @@ export default {
 
 <template>
   <div class="test-case-sidebar-items">
-    <template v-if="canEditTestCase">
-      <div v-if="sidebarExpanded" data-testid="todo" class="block todo gl-display-flex">
-        <span class="gl-flex-grow-1">{{ __('To Do') }}</span>
-        <gl-button :loading="todoUpdateInProgress" size="small" @click="handleTodoButtonClick">{{
-          todoActionText
-        }}</gl-button>
-      </div>
-      <div v-else class="block todo">
-        <button
-          v-gl-tooltip.viewport="{ placement: 'left' }"
-          :title="todoActionText"
-          class="btn-blank sidebar-collapsed-icon"
-          @click="handleTodoButtonClick"
-        >
-          <gl-loading-icon v-if="todoUpdateInProgress" size="sm" />
-          <gl-icon v-else :name="todoIcon" :class="{ 'todo-undone': isTodoPending }" />
-        </button>
-      </div>
-    </template>
-    <labels-select
-      :allow-label-edit="canEditTestCase"
-      :allow-label-create="true"
+    <labels-select-widget
+      :iid="String(testCaseId)"
+      :full-path="projectFullPath"
+      :allow-label-remove="canEditTestCase"
       :allow-multiselect="true"
-      :allow-scoped-labels="true"
-      :selected-labels="selectedLabels"
-      :labels-select-in-progress="testCaseLabelsSelectInProgress"
-      :labels-fetch-path="labelsFetchPath"
-      :labels-manage-path="labelsManagePath"
-      variant="sidebar"
+      :issuable-type="$options.TYPE_TEST_CASE"
+      :attr-workspace-path="projectFullPath"
+      workspace-type="project"
       class="block labels js-labels-block"
-      @updateSelectedLabels="handleUpdateSelectedLabels"
-      @onDropdownClose="handleSidebarDropdownClose"
+      variant="sidebar"
+      :label-create-type="$options.WORKSPACE_PROJECT"
+      :labels-filter-base-path="testCasesPath"
       @toggleCollapse="handleLabelsCollapsedButtonClick"
-      >{{ __('None') }}</labels-select
     >
+      {{ __('None') }}
+    </labels-select-widget>
+    <sidebar-confidentiality-widget
+      :iid="String(testCaseId)"
+      :full-path="projectFullPath"
+      :issuable-type="$options.TYPE_TEST_CASE"
+      @expandSidebar="expandSidebar"
+      @closeForm="handleSidebarDropdownClose"
+    />
     <project-select
       v-if="canMoveTestCase && !moved"
       :projects-fetch-path="projectsFetchPath"
       :dropdown-button-title="selectProjectDropdownButtonTitle"
       :dropdown-header-title="__('Move test case')"
       :move-in-progress="testCaseMoveInProgress"
+      class="block"
       @dropdown-close="handleSidebarDropdownClose"
       @toggle-collapse="handleProjectsCollapsedButtonClick"
       @move-issuable="moveTestCase"

@@ -4,14 +4,15 @@ export const parsedData = (state) => {
   const byAuthorEmail = {};
   const total = {};
 
-  state.chartData.forEach(({ date, author_name, author_email }) => {
+  state.chartData.forEach(({ date, author_name: name, author_email: email }) => {
     total[date] = total[date] ? total[date] + 1 : 1;
 
-    const authorData = byAuthorEmail[author_email];
+    const normalizedEmail = email.toLowerCase();
+    const authorData = byAuthorEmail[normalizedEmail];
 
     if (!authorData) {
-      byAuthorEmail[author_email] = {
-        name: author_name,
+      byAuthorEmail[normalizedEmail] = {
+        name,
         commits: 1,
         dates: {
           [date]: 1,

@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 require 'spec_helper'
 
-RSpec.describe ApplicationController do
+RSpec.describe ApplicationController, feature_category: :shared do
   include TermsHelper
 
   let(:user) { create(:user) }
@@ -19,7 +19,7 @@ RSpec.describe ApplicationController do
       expect(user.ldap_user?).to be_falsey
       allow(controller).to receive(:current_user).and_return(user)
       expect(controller).to receive(:redirect_to)
-      expect(controller).to receive(:new_profile_password_path)
+      expect(controller).to receive(:new_user_settings_password_path)
 
       controller.send(:check_password_expiration)
     end
@@ -53,6 +53,34 @@ RSpec.describe ApplicationController do
       expect(controller).not_to receive(:redirect_to)
 
       controller.send(:check_password_expiration)
+    end
+  end
+
+  describe '#set_current_organization' do
+    let_it_be(:user) { create(:user) }
+    let_it_be(:current_organization) { create(:organization, users: [user]) }
+
+    before do
+      sign_in user
+    end
+
+    controller(described_class) do
+      def index; end
+    end
+
+    it 'sets current organization' do
+      get :index, format: :json
+
+      expect(Current.organization).to eq(current_organization)
+    end
+
+    context 'when multiple calls in one example are done' do
+      it 'does not update the organization' do
+        expect(Current).to receive(:organization=).once.and_call_original
+
+        get :index, format: :json
+        get :index, format: :json
+      end
     end
   end
 
@@ -100,36 +128,6 @@ RSpec.describe ApplicationController do
       let(:format) { :atom }
 
       it_behaves_like 'not setting gon variables'
-    end
-  end
-
-  describe 'session expiration' do
-    controller(described_class) do
-      # The anonymous controller will report 401 and fail to run any actions.
-      # Normally, GitLab will just redirect you to sign in.
-      skip_before_action :authenticate_user!, only: :index
-
-      def index
-        render html: 'authenticated'
-      end
-    end
-
-    context 'authenticated user' do
-      it 'does not set the expire_after option' do
-        sign_in(create(:user))
-
-        get :index
-
-        expect(request.env['rack.session.options'][:expire_after]).to be_nil
-      end
-    end
-
-    context 'unauthenticated user' do
-      it 'sets the expire_after option' do
-        get :index
-
-        expect(request.env['rack.session.options'][:expire_after]).to eq(Settings.gitlab['unauthenticated_session_expire_delay'])
-      end
     end
   end
 
@@ -474,7 +472,7 @@ RSpec.describe ApplicationController do
 
       enforce_terms
 
-      expect { get :index }.not_to exceed_query_limit(control)
+      expect { get :index }.not_to exceed_query_limit(control).with_threshold(1)
     end
 
     context 'when terms are enforced' do
@@ -502,14 +500,27 @@ RSpec.describe ApplicationController do
     controller(described_class) do
       attr_reader :last_payload
 
+      urgency :high, [:foo]
+
       def index
         render html: 'authenticated'
+      end
+
+      def foo
+        render html: ''
       end
 
       def append_info_to_payload(payload)
         super
 
         @last_payload = payload
+      end
+    end
+
+    before do
+      routes.draw do
+        get 'index' => 'anonymous#index'
+        get 'foo' => 'anonymous#foo'
       end
     end
 
@@ -533,6 +544,44 @@ RSpec.describe ApplicationController do
       get :index
 
       expect(controller.last_payload[:metadata]).to include('meta.user' => user.username)
+    end
+
+    context 'urgency information' do
+      it 'adds default urgency information to the payload' do
+        get :index
+
+        expect(controller.last_payload[:request_urgency]).to eq(:default)
+        expect(controller.last_payload[:target_duration_s]).to eq(1)
+      end
+
+      it 'adds customized urgency information to the payload' do
+        get :foo
+
+        expect(controller.last_payload[:request_urgency]).to eq(:high)
+        expect(controller.last_payload[:target_duration_s]).to eq(0.25)
+      end
+    end
+
+    it 'logs response length' do
+      sign_in user
+
+      get :index
+
+      expect(controller.last_payload[:response_bytes]).to eq('authenticated'.bytesize)
+    end
+
+    context 'with log_response_length disabled' do
+      before do
+        stub_feature_flags(log_response_length: false)
+      end
+
+      it 'logs response length' do
+        sign_in user
+
+        get :index
+
+        expect(controller.last_payload).not_to include(:response_bytes)
+      end
     end
   end
 
@@ -689,32 +738,11 @@ RSpec.describe ApplicationController do
       end
     end
 
-    context 'user not logged in' do
-      it 'sets the default headers' do
-        get :index
+    it 'sets the default headers' do
+      get :index
 
-        expect(response.headers['Cache-Control']).to be_nil
-        expect(response.headers['Pragma']).to be_nil
-      end
-    end
-
-    context 'user logged in' do
-      it 'sets the default headers' do
-        sign_in(user)
-
-        get :index
-
-        expect(response.headers['Cache-Control']).to eq 'no-store'
-        expect(response.headers['Pragma']).to eq 'no-cache'
-      end
-
-      it 'does not set the "no-store" header for XHR requests' do
-        sign_in(user)
-
-        get :index, xhr: true
-
-        expect(response.headers['Cache-Control']).to eq 'max-age=0, private, must-revalidate'
-      end
+      expect(response.headers['Cache-Control']).to be_nil
+      expect(response.headers['Pragma']).to be_nil
     end
   end
 
@@ -740,8 +768,7 @@ RSpec.describe ApplicationController do
     it 'sets no-cache headers', :aggregate_failures do
       subject
 
-      expect(response.headers['Cache-Control']).to eq 'no-store'
-      expect(response.headers['Pragma']).to eq 'no-cache'
+      expect(response.headers['Cache-Control']).to eq 'private, no-store'
       expect(response.headers['Expires']).to eq 'Fri, 01 Jan 1990 00:00:00 GMT'
     end
 
@@ -840,39 +867,12 @@ RSpec.describe ApplicationController do
     end
   end
 
-  describe '#required_signup_info' do
-    controller(described_class) do
-      def index; end
-    end
-
-    let(:user) { create(:user) }
-
-    context 'user with required role' do
-      before do
-        user.set_role_required!
-        sign_in(user)
-        get :index
-      end
-
-      it { is_expected.to redirect_to users_sign_up_welcome_path }
-    end
-
-    context 'user without a required role' do
-      before do
-        sign_in(user)
-        get :index
-      end
-
-      it { is_expected.not_to redirect_to users_sign_up_welcome_path }
-    end
-  end
-
-  describe 'rescue_from Gitlab::Auth::IpBlacklisted' do
+  describe 'rescue_from Gitlab::Auth::IpBlocked' do
     controller(described_class) do
       skip_before_action :authenticate_user!
 
       def index
-        raise Gitlab::Auth::IpBlacklisted
+        raise Gitlab::Auth::IpBlocked
       end
     end
 
@@ -890,12 +890,13 @@ RSpec.describe ApplicationController do
       get :index
 
       expect(response).to have_gitlab_http_status(:forbidden)
+      expect(response.body).to eq(Gitlab::Auth::IpBlocked.new.message)
     end
   end
 
   describe '#set_current_context' do
     controller(described_class) do
-      feature_category :issue_tracking
+      feature_category :team_planning
 
       def index
         Gitlab::ApplicationContext.with_raw_context do |context|
@@ -940,16 +941,10 @@ RSpec.describe ApplicationController do
       expect(json_response['meta.project']).to eq(project.full_path)
     end
 
-    it 'sets the caller_id as controller#action' do
-      get :index, format: :json
-
-      expect(json_response['meta.caller_id']).to eq('AnonymousController#index')
-    end
-
     it 'sets the feature_category as defined in the controller' do
       get :index, format: :json
 
-      expect(json_response['meta.feature_category']).to eq('issue_tracking')
+      expect(json_response['meta.feature_category']).to eq('team_planning')
     end
 
     it 'assigns the context to a variable for logging' do
@@ -964,6 +959,14 @@ RSpec.describe ApplicationController do
       expect { get :index, format: :json }.to raise_error('Broken')
 
       expect(assigns(:current_context)).to include('meta.user' => user.username)
+    end
+  end
+
+  describe '.endpoint_id_for_action' do
+    controller(described_class) {}
+
+    it 'returns an expected endpoint id' do
+      expect(controller.class.endpoint_id_for_action('hello')).to eq('AnonymousController#hello')
     end
   end
 
@@ -1031,15 +1034,25 @@ RSpec.describe ApplicationController do
   describe 'setting permissions-policy header' do
     controller do
       skip_before_action :authenticate_user!
+      before_action :redirect_to_example, only: [:redirect]
 
       def index
         render html: 'It is a flock of sheep, not a floc of sheep.'
+      end
+
+      def redirect
+        raise 'Should not be reached'
+      end
+
+      def redirect_to_example
+        redirect_to('https://example.com')
       end
     end
 
     before do
       routes.draw do
         get 'index' => 'anonymous#index'
+        get 'redirect' => 'anonymous#redirect'
       end
     end
 
@@ -1064,6 +1077,68 @@ RSpec.describe ApplicationController do
         get :index
 
         expect(response.headers['Permissions-Policy']).to eq('interest-cohort=()')
+      end
+
+      it 'sets the Permissions-Policy header even when redirected before_action' do
+        get :redirect
+
+        expect(response).to have_gitlab_http_status(:redirect)
+        expect(response.headers['Permissions-Policy']).to eq('interest-cohort=()')
+      end
+    end
+  end
+
+  context 'when Gitlab::Git::ResourceExhaustedError exception is raised' do
+    before do
+      sign_in user
+    end
+
+    controller(described_class) do
+      def index
+        raise Gitlab::Git::ResourceExhaustedError.new(
+          "Upstream Gitaly has been exhausted: maximum time in concurrency queue reached. Try again later", 50
+        )
+      end
+    end
+
+    it 'returns a plaintext error response with 503 status' do
+      get :index
+
+      expect(response).to have_gitlab_http_status(:service_unavailable)
+      expect(response.body).to include(
+        "Upstream Gitaly has been exhausted: maximum time in concurrency queue reached. Try again later"
+      )
+      expect(response.headers['Retry-After']).to eq(50)
+    end
+  end
+
+  context 'When Regexp::TimeoutError is raised' do
+    before do
+      sign_in user
+    end
+
+    controller(described_class) do
+      def index
+        raise Regexp::TimeoutError
+      end
+    end
+
+    it 'returns a plaintext error response with 503 status' do
+      get :index
+
+      expect(response).to have_gitlab_http_status(:service_unavailable)
+    end
+  end
+
+  describe 'cross-site request forgery protection handling' do
+    describe '#handle_unverified_request' do
+      it 'increments counter of invalid CSRF tokens detected' do
+        stub_authentication_activity_metrics do |metrics|
+          expect(metrics).to increment(:user_csrf_token_invalid_counter)
+        end
+
+        expect { described_class.new.handle_unverified_request }
+          .to raise_error(ActionController::InvalidAuthenticityToken)
       end
     end
   end

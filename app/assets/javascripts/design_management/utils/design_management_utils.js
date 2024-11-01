@@ -61,6 +61,8 @@ export const designUploadOptimisticResponse = (files) => {
     id: -uniqueId(),
     image: '',
     imageV432x230: '',
+    description: '',
+    descriptionHtml: '',
     filename: file.name,
     fullPath: '',
     notesCount: 0,
@@ -85,6 +87,13 @@ export const designUploadOptimisticResponse = (files) => {
         __typename: 'DesignVersion',
         id: -uniqueId(),
         sha: -uniqueId(),
+        createdAt: '',
+        author: {
+          __typename: 'UserCore',
+          id: -uniqueId(),
+          name: '',
+          avatarUrl: '',
+        },
       },
     },
   }));

@@ -16,6 +16,7 @@ module Gitlab
         def initialize(group:, params:, current_user:)
           @group = group
           @params = params
+          @current_user = current_user
           @finder = finder_class.new(current_user, finder_params)
         end
 
@@ -24,7 +25,6 @@ module Gitlab
         end
 
         # top N commonly used labels for Issues or MergeRequests ordered by usage
-        # rubocop: disable CodeReuse/ActiveRecord
         def top_labels(limit = TOP_LABELS_COUNT)
           targets = finder
             .execute
@@ -35,11 +35,10 @@ module Gitlab
             .top_labels_by_target(targets)
             .limit(limit)
         end
-        # rubocop: enable CodeReuse/ActiveRecord
 
         private
 
-        attr_reader :group, :params, :finder
+        attr_reader :group, :params, :finder, :current_user
 
         def finder_class
           FINDER_CLASSES.fetch(params[:subject], FINDER_CLASSES.each_value.first)
@@ -55,7 +54,10 @@ module Gitlab
         end
 
         def finder_params
-          { include_subgroups: true, group_id: group.id }.merge(params.slice(:created_after, :created_before))
+          {
+            include_subgroups: true,
+            group_id: group.id
+          }.merge(params.slice(:created_after, :created_before, :author_username, :milestone_title, :assignee_username))
         end
 
         # rubocop: disable CodeReuse/ActiveRecord
@@ -77,7 +79,14 @@ module Gitlab
         end
 
         def labels
-          @labels ||= GroupLabel.where(id: params[:label_ids])
+          return [] if params[:label_names].blank?
+
+          @labels ||= LabelsFinder.new(current_user, {
+            group_id: group.id,
+            include_ancestor_groups: true,
+            only_group_labels: true,
+            title: params[:label_names]
+          }).execute
         end
 
         # rubocop: enable CodeReuse/ActiveRecord
@@ -96,7 +105,7 @@ module Gitlab
         end
 
         def labels_by_id
-          @labels_by_id = labels.each_with_object({}) { |label, hash| hash[label.id] = label }
+          @labels_by_id = labels.index_by(&:id)
         end
       end
     end

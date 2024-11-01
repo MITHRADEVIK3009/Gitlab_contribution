@@ -1,14 +1,12 @@
 <script>
 import { GlAlert, GlSkeletonLoader } from '@gitlab/ui';
-import { GlColumnChart } from '@gitlab/ui/dist/charts';
-import dateFormat from 'dateformat';
-import { getDateInPast } from '~/lib/utils/datetime_utility';
-import { __, s__, sprintf } from '~/locale';
+import { GlColumnChart, GlChartSeriesLabel } from '@gitlab/ui/dist/charts';
+import { getDateInPast, localeDateFormat } from '~/lib/utils/datetime_utility';
+import { __, s__ } from '~/locale';
 import CiCdAnalyticsCharts from '~/vue_shared/components/ci_cd_analytics/ci_cd_analytics_charts.vue';
 import {
   DEFAULT,
   CHART_CONTAINER_HEIGHT,
-  CHART_DATE_FORMAT,
   INNER_CHART_HEIGHT,
   ONE_WEEK_AGO_DAYS,
   ONE_MONTH_AGO_DAYS,
@@ -51,6 +49,7 @@ export default {
   components: {
     GlAlert,
     GlColumnChart,
+    GlChartSeriesLabel,
     GlSkeletonLoader,
     StatisticsList,
     CiCdAnalyticsCharts,
@@ -67,6 +66,8 @@ export default {
       failureType: null,
       analytics: { ...defaultAnalyticsValues },
       counts: { ...defaultCountValues },
+      tooltipTitle: '',
+      tooltipContent: [],
     };
   },
   apollo: {
@@ -155,21 +156,26 @@ export default {
       };
     },
     successRatio() {
-      const { successfulPipelines, failedPipelines } = this.counts;
+      const { successfulPipelines, totalPipelines } = this.counts;
       const successfulCount = successfulPipelines?.count;
-      const failedCount = failedPipelines?.count;
-      const ratio = (successfulCount / (successfulCount + failedCount)) * 100;
+      const totalCount = totalPipelines?.count || 0;
 
-      return failedCount === 0 ? 100 : ratio;
+      return totalCount === 0 ? 100 : (successfulCount / totalCount) * 100;
+    },
+    failureRatio() {
+      const { failedPipelines, totalPipelines } = this.counts;
+      const failedCount = failedPipelines?.count;
+      const totalCount = totalPipelines?.count || 0;
+
+      return totalCount === 0 ? 0 : (failedCount / totalCount) * 100;
     },
     formattedCounts() {
-      const { totalPipelines, successfulPipelines, failedPipelines } = this.counts;
+      const { totalPipelines } = this.counts;
 
       return {
         total: totalPipelines?.count,
-        success: successfulPipelines?.count,
-        failed: failedPipelines?.count,
         successRatio: this.successRatio,
+        failureRatio: this.failureRatio,
       };
     },
     areaCharts() {
@@ -198,6 +204,16 @@ export default {
           data: this.mergeLabelsAndValues(this.timesChartData.labels, this.timesChartData.values),
         },
       ];
+    },
+    chartOptions() {
+      return {
+        ...this.$options.timesChartOptions,
+        yAxis: {
+          axisLabel: {
+            formatter: (value) => value,
+          },
+        },
+      };
     },
   },
   methods: {
@@ -238,8 +254,17 @@ export default {
         ],
       };
     },
+    formatTooltipText({ value, seriesData }) {
+      this.tooltipTitle = value;
+      this.tooltipContent = seriesData.map(({ seriesId, seriesName, color, value: metric }) => ({
+        key: seriesId,
+        name: seriesName,
+        color,
+        value: metric[1],
+      }));
+    },
   },
-  successColor: '#608b2f',
+  successColor: '#366800',
   chartContainerHeight: CHART_CONTAINER_HEIGHT,
   timesChartOptions: {
     height: INNER_CHART_HEIGHT,
@@ -276,22 +301,12 @@ export default {
     lastYear: __('Last year'),
   },
   get chartRanges() {
-    const today = dateFormat(new Date(), CHART_DATE_FORMAT);
-    const pastDate = (timeScale) =>
-      dateFormat(getDateInPast(new Date(), timeScale), CHART_DATE_FORMAT);
+    const today = new Date();
+    const pastDate = (timeScale) => getDateInPast(today, timeScale);
     return {
-      lastWeekRange: sprintf(__('%{oneWeekAgo} - %{today}'), {
-        oneWeekAgo: pastDate(ONE_WEEK_AGO_DAYS),
-        today,
-      }),
-      lastMonthRange: sprintf(__('%{oneMonthAgo} - %{today}'), {
-        oneMonthAgo: pastDate(ONE_MONTH_AGO_DAYS),
-        today,
-      }),
-      lastYearRange: sprintf(__('%{oneYearAgo} - %{today}'), {
-        oneYearAgo: pastDate(ONE_YEAR_AGO_DAYS),
-        today,
-      }),
+      lastWeekRange: localeDateFormat.asDate.formatRange(pastDate(ONE_WEEK_AGO_DAYS), today),
+      lastMonthRange: localeDateFormat.asDate.formatRange(pastDate(ONE_MONTH_AGO_DAYS), today),
+      lastYearRange: localeDateFormat.asDate.formatRange(pastDate(ONE_YEAR_AGO_DAYS), today),
     };
   },
 };
@@ -302,30 +317,38 @@ export default {
       failure.text
     }}</gl-alert>
     <div class="gl-mb-3">
-      <h3>{{ s__('PipelineCharts|CI/CD Analytics') }}</h3>
+      <h4>{{ s__('PipelineCharts|CI/CD Analytics') }}</h4>
     </div>
-    <h4 class="gl-my-4">{{ s__('PipelineCharts|Overall statistics') }}</h4>
-    <div class="row">
-      <div class="col-md-6">
-        <gl-skeleton-loader v-if="loading" :lines="5" />
-        <statistics-list v-else :counts="formattedCounts" />
-      </div>
-      <div v-if="!loading" class="col-md-6">
-        <strong>{{ __('Pipeline durations for the last 30 commits') }}</strong>
-        <gl-column-chart
-          :height="$options.chartContainerHeight"
-          :option="$options.timesChartOptions"
-          :bars="timesChartTransformedData"
-          :y-axis-title="__('Minutes')"
-          :x-axis-title="__('Commit')"
-          x-axis-type="category"
-        />
-      </div>
-    </div>
-    <template v-if="!loading">
-      <hr />
-      <h4 class="gl-my-4">{{ __('Pipelines charts') }}</h4>
-      <ci-cd-analytics-charts :charts="areaCharts" :chart-options="$options.areaChartOptions" />
-    </template>
+    <gl-skeleton-loader v-if="loading" :lines="5" />
+    <statistics-list v-else :counts="formattedCounts" />
+    <h4>{{ __('Pipelines charts') }}</h4>
+    <ci-cd-analytics-charts
+      :charts="areaCharts"
+      :chart-options="$options.areaChartOptions"
+      :format-tooltip-text="formatTooltipText"
+    >
+      <template #tooltip-title>{{ tooltipTitle }}</template>
+      <template #tooltip-content>
+        <div
+          v-for="{ key, name, color, value } in tooltipContent"
+          :key="key"
+          class="gl-flex gl-justify-between"
+        >
+          <gl-chart-series-label class="gl-mr-7 gl-text-sm" :color="color">
+            {{ name }}
+          </gl-chart-series-label>
+          <div class="gl-font-bold">{{ value }}</div>
+        </div>
+      </template>
+    </ci-cd-analytics-charts>
+    <h4 class="gl-mt-6">{{ __('Pipeline durations for the last 30 commits') }}</h4>
+    <gl-column-chart
+      :height="$options.chartContainerHeight"
+      :option="chartOptions"
+      :bars="timesChartTransformedData"
+      :y-axis-title="__('Minutes')"
+      :x-axis-title="__('Commit')"
+      x-axis-type="category"
+    />
   </div>
 </template>

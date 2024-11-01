@@ -2,288 +2,407 @@
 
 module Backup
   class Manager
-    ARCHIVES_TO_BACKUP = %w[uploads builds artifacts pages lfs registry].freeze
-    FOLDERS_TO_BACKUP = %w[repositories db].freeze
+    include ::Gitlab::TaskHelpers
+
     FILE_NAME_SUFFIX = '_gitlab_backup.tar'
+    MANIFEST_NAME = 'backup_information.yml'
 
-    attr_reader :progress
+    # Use the content from stdin instead of an actual filepath (used by tar as input or output)
+    USE_STDIN = '-'
 
-    def initialize(progress)
+    attr_reader :remote_storage, :options, :logger, :progress
+
+    def initialize(progress, backup_tasks: nil)
       @progress = progress
+      @backup_tasks = backup_tasks
+      @options = Backup::Options.new
+      @metadata = Backup::Metadata.new(manifest_filepath)
+      @options.extract_from_env! # preserve existing behavior
+      @logger = Gitlab::BackupLogger.new(progress)
+      @remote_storage = Backup::RemoteStorage.new(logger: logger, options: options)
     end
 
-    def write_info
-      # Make sure there is a connection
-      ActiveRecord::Base.connection.reconnect!
+    # @return [Boolean] whether all tasks succeeded
+    def create
+      # Deprecation: Using backup_id (ENV['BACKUP']) to specify previous backup was deprecated in 15.0
+      previous_backup = options.previous_backup || options.backup_id
 
-      Dir.chdir(backup_path) do
-        File.open("#{backup_path}/backup_information.yml", "w+") do |file|
-          file << backup_information.to_yaml.gsub(/^---\n/, '')
-        end
+      run_unpack(previous_backup) if options.incremental?
+
+      create_all_tasks_result = run_all_create_tasks
+
+      logger.warn "Warning: Your gitlab.rb and gitlab-secrets.json files contain sensitive data \n" \
+           "and are not included in this backup. You will need these files to restore a backup.\n" \
+           "Please back them up manually."
+      logger.info "Backup #{backup_id} is done."
+      create_all_tasks_result
+    end
+
+    # @param [Gitlab::Backup::Tasks::Task] task
+    # @return [Boolean] whether the task succeeded
+    def run_create_task(task)
+      build_backup_information
+
+      unless task.enabled?
+        logger.info "Dumping #{task.human_name} ... " + "[DISABLED]"
+        return true
       end
+
+      if options.skip_task?(task.id)
+        logger.info "Dumping #{task.human_name} ... " + "[SKIPPED]"
+        return true
+      end
+
+      logger.info "Dumping #{task.human_name} ... "
+      task.backup!(backup_path, backup_id)
+      logger.info "Dumping #{task.human_name} ... " + "done"
+      true
+
+    rescue Backup::DatabaseBackupError, Backup::FileBackupError => e
+      logger.error "Dumping #{task.human_name} failed: #{e.message}"
+      false
+    end
+
+    def restore
+      run_unpack(options.backup_id)
+      run_all_restore_tasks
+
+      logger.warn "Warning: Your gitlab.rb and gitlab-secrets.json files contain sensitive data \n" \
+        "and are not included in this backup. You will need to restore these files manually."
+      logger.info "Restore task is done."
+    end
+
+    # Verify whether a backup is compatible with current GitLab's version
+    def verify!
+      run_unpack(options.backup_id)
+      read_backup_information
+
+      preconditions = Backup::Restore::Preconditions.new(
+        backup_information: backup_information,
+        logger: logger
+      )
+
+      preconditions.validate_backup_version!
+    ensure
+      cleanup
+    end
+
+    # @param [Gitlab::Backup::Tasks::Task] task
+    def run_restore_task(task)
+      read_backup_information
+
+      restore_process = Backup::Restore::Process.new(
+        backup_id: backup_id,
+        backup_task: task,
+        backup_path: backup_path,
+        logger: logger
+      )
+
+      restore_process.execute!
+    end
+
+    # Finds a task by id
+    #
+    # @param [String] task_id
+    # @return [Backup::Tasks::Task]
+    def find_task(task_id)
+      backup_tasks[task_id].tap do |task|
+        raise ArgumentError, "Cannot find task with name: #{task_id}" unless task
+      end
+    end
+
+    private
+
+    # @return [Hash<String, Backup::Tasks::Task>]
+    def backup_tasks
+      @backup_tasks ||= {
+        Backup::Tasks::Database.id => Backup::Tasks::Database.new(progress: progress, options: options),
+        Backup::Tasks::Repositories.id => Backup::Tasks::Repositories.new(progress: progress, options: options,
+          server_side_callable: -> { backup_information[:repositories_server_side] }),
+        Backup::Tasks::Uploads.id => Backup::Tasks::Uploads.new(progress: progress, options: options),
+        Backup::Tasks::Builds.id => Backup::Tasks::Builds.new(progress: progress, options: options),
+        Backup::Tasks::Artifacts.id => Backup::Tasks::Artifacts.new(progress: progress, options: options),
+        Backup::Tasks::Pages.id => Backup::Tasks::Pages.new(progress: progress, options: options),
+        Backup::Tasks::Lfs.id => Backup::Tasks::Lfs.new(progress: progress, options: options),
+        Backup::Tasks::TerraformState.id => Backup::Tasks::TerraformState.new(progress: progress, options: options),
+        Backup::Tasks::Registry.id => Backup::Tasks::Registry.new(progress: progress, options: options),
+        Backup::Tasks::Packages.id => Backup::Tasks::Packages.new(progress: progress, options: options),
+        Backup::Tasks::CiSecureFiles.id => Backup::Tasks::CiSecureFiles.new(progress: progress, options: options),
+        Backup::Tasks::ExternalDiffs.id => Backup::Tasks::ExternalDiffs.new(progress: progress, options: options)
+      }.freeze
+    end
+
+    def run_all_create_tasks
+      if options.incremental?
+        read_backup_information
+        check_preconditions
+        update_backup_information
+      end
+
+      build_backup_information
+
+      create_task_result = []
+      backup_tasks.each_value { |task| create_task_result << run_create_task(task) }
+
+      write_backup_information
+
+      unless options.skippable_operations.archive
+        pack
+        upload
+        remove_old
+      end
+
+      create_task_result.all?
+    ensure
+      cleanup unless options.skippable_operations.archive
+      remove_tmp
+    end
+
+    def run_all_restore_tasks
+      read_backup_information
+      check_preconditions
+
+      backup_tasks.each_value do |task|
+        next unless !options.skip_task?(task.id) && task.enabled?
+
+        run_restore_task(task)
+      end
+
+      Rake::Task['gitlab:shell:setup'].invoke
+      Rake::Task['cache:clear'].invoke
+    ensure
+      cleanup unless options.skippable_operations.archive
+      remove_tmp
+    end
+
+    def run_unpack(backup_id)
+      Backup::Restore::Unpack.new(
+        backup_id: backup_id,
+        backup_path: backup_path,
+        manifest_filepath: manifest_filepath,
+        options: options,
+        logger: logger
+      ).run!
+    end
+
+    def read_backup_information
+      @metadata.load!
+
+      options.update_from_backup_information!(backup_information)
+    end
+
+    def write_backup_information
+      @metadata.save!
+    end
+
+    def build_backup_information
+      return if @metadata.backup_information
+
+      backup_created_at = Time.current
+      backup_id = if options.backup_id.present?
+                    File.basename(options.backup_id)
+                  else
+                    "#{backup_created_at.strftime('%s_%Y_%m_%d_')}#{Gitlab::VERSION}"
+                  end
+
+      @metadata.update(
+        backup_id: backup_id,
+        db_version: ActiveRecord::Migrator.current_version.to_s,
+        backup_created_at: backup_created_at,
+        gitlab_version: Gitlab::VERSION,
+        tar_version: tar_version,
+        installation_type: Gitlab::INSTALLATION_TYPE,
+        skipped: options.serialize_skippables,
+        repositories_storages: options.repositories_storages.join(','),
+        repositories_paths: options.repositories_paths.join(','),
+        skip_repositories_paths: options.skip_repositories_paths.join(','),
+        repositories_server_side: options.repositories_server_side_backup
+      )
+    end
+
+    def update_backup_information
+      backup_created_at = Time.current
+      backup_id = if options.backup_id.present?
+                    File.basename(options.backup_id)
+                  else
+                    "#{backup_created_at.strftime('%s_%Y_%m_%d_')}#{Gitlab::VERSION}"
+                  end
+
+      @metadata.update(
+        backup_id: backup_id,
+        full_backup_id: full_backup_id,
+        db_version: ActiveRecord::Migrator.current_version.to_s,
+        backup_created_at: backup_created_at,
+        gitlab_version: Gitlab::VERSION,
+        tar_version: tar_version,
+        installation_type: Gitlab::INSTALLATION_TYPE,
+        skipped: options.serialize_skippables,
+        repositories_storages: options.repositories_storages.join(','),
+        repositories_paths: options.repositories_paths.join(','),
+        skip_repositories_paths: options.skip_repositories_paths.join(',')
+      )
+    end
+
+    def backup_information
+      raise Backup::Error, "#{MANIFEST_NAME} not yet loaded" unless @metadata.backup_information
+
+      @metadata.backup_information
     end
 
     def pack
       Dir.chdir(backup_path) do
         # create archive
-        progress.print "Creating backup archive: #{tar_file} ... "
+        logger.info "Creating backup archive: #{tar_file} ... "
+
+        tar_utils = ::Gitlab::Backup::Cli::Utils::Tar.new
+        tar_command = tar_utils.pack_cmd(
+          archive_file: USE_STDIN,
+          target_directory: backup_path,
+          target: backup_contents)
+
         # Set file permissions on open to prevent chmod races.
-        tar_system_options = { out: [tar_file, 'w', Gitlab.config.backup.archive_permissions] }
-        if Kernel.system('tar', '-cf', '-', *backup_contents, tar_system_options)
-          progress.puts "done".color(:green)
+        archive_permissions = Gitlab.config.backup.archive_permissions
+        archive_file = [tar_file, 'w', archive_permissions]
+
+        result = tar_command.run_single_pipeline!(output: archive_file)
+
+        if result.status.success?
+          logger.info "Creating backup archive: #{tar_file} ... done"
         else
-          puts "creating archive #{tar_file} failed".color(:red)
+          logger.error "Creating archive #{tar_file} failed"
           raise Backup::Error, 'Backup failed'
         end
       end
     end
 
     def upload
-      progress.print "Uploading backup archive to remote storage #{remote_directory} ... "
-
-      connection_settings = Gitlab.config.backup.upload.connection
-      if connection_settings.blank?
-        progress.puts "skipped".color(:yellow)
-        return
-      end
-
-      directory = connect_to_remote_directory(Gitlab.config.backup.upload)
-
-      if directory.files.create(create_attributes)
-        progress.puts "done".color(:green)
-      else
-        puts "uploading backup to #{remote_directory} failed".color(:red)
-        raise Backup::Error, 'Backup failed'
-      end
+      remote_storage.upload(backup_information: backup_information)
     end
 
     def cleanup
-      progress.print "Deleting tmp directories ... "
+      logger.info "Deleting tar staging files ... "
 
-      backup_contents.each do |dir|
-        next unless File.exist?(File.join(backup_path, dir))
-
-        if FileUtils.rm_rf(File.join(backup_path, dir))
-          progress.puts "done".color(:green)
-        else
-          puts "deleting tmp directory '#{dir}' failed".color(:red)
-          raise Backup::Error, 'Backup failed'
-        end
+      remove_backup_path(MANIFEST_NAME)
+      backup_tasks.each_value do |task|
+        remove_backup_path(task.cleanup_path || task.destination_path)
       end
+
+      logger.info "Deleting tar staging files ... done"
+    end
+
+    def remove_backup_path(path)
+      absolute_path = backup_path.join(path)
+      return unless File.exist?(absolute_path)
+
+      logger.info "Cleaning up #{absolute_path}"
+      FileUtils.rm_rf(absolute_path)
+    end
+
+    def remove_tmp
+      # delete tmp inside backups
+      logger.info "Deleting backups/tmp ... "
+
+      FileUtils.rm_rf(backup_path.join('tmp'))
+      logger.info "Deleting backups/tmp ... " + "done"
     end
 
     def remove_old
       # delete backups
-      progress.print "Deleting old backups ... "
       keep_time = Gitlab.config.backup.keep_time.to_i
 
-      if keep_time > 0
-        removed = 0
+      if keep_time <= 0
+        logger.info "Deleting old backups ... [SKIPPED]"
+        return
+      end
 
-        Dir.chdir(backup_path) do
-          backup_file_list.each do |file|
-            # For backward compatibility, there are 3 names the backups can have:
-            # - 1495527122_gitlab_backup.tar
-            # - 1495527068_2017_05_23_gitlab_backup.tar
-            # - 1495527097_2017_05_23_9.3.0-pre_gitlab_backup.tar
-            next unless file =~ /^(\d{10})(?:_\d{4}_\d{2}_\d{2}(_\d+\.\d+\.\d+((-|\.)(pre|rc\d))?(-ee)?)?)?_gitlab_backup\.tar$/
+      logger.info "Deleting old backups ... "
+      removed = 0
 
-            timestamp = Regexp.last_match(1).to_i
+      Dir.chdir(backup_path) do
+        backup_file_list.each do |file|
+          # For backward compatibility, there are 3 names the backups can have:
+          # - 1495527122_gitlab_backup.tar
+          # - 1495527068_2017_05_23_gitlab_backup.tar
+          # - 1495527097_2017_05_23_9.3.0-pre_gitlab_backup.tar
+          matched = backup_file?(file)
+          next unless matched
 
-            if Time.at(timestamp) < (Time.now - keep_time)
-              begin
-                FileUtils.rm(file)
-                removed += 1
-              rescue StandardError => e
-                progress.puts "Deleting #{file} failed: #{e.message}".color(:red)
-              end
-            end
+          timestamp = matched[1].to_i
+
+          next unless Time.zone.at(timestamp) < (Time.current - keep_time)
+
+          begin
+            FileUtils.rm(file)
+            removed += 1
+          rescue StandardError => e
+            logger.error "Deleting #{file} failed: #{e.message}"
           end
         end
-
-        progress.puts "done. (#{removed} removed)".color(:green)
-      else
-        progress.puts "skipping".color(:yellow)
-      end
-    end
-
-    def verify_backup_version
-      Dir.chdir(backup_path) do
-        # restoring mismatching backups can lead to unexpected problems
-        if settings[:gitlab_version] != Gitlab::VERSION
-          progress.puts(<<~HEREDOC.color(:red))
-            GitLab version mismatch:
-              Your current GitLab version (#{Gitlab::VERSION}) differs from the GitLab version in the backup!
-              Please switch to the following version and try again:
-              version: #{settings[:gitlab_version]}
-          HEREDOC
-          progress.puts
-          progress.puts "Hint: git checkout v#{settings[:gitlab_version]}"
-          exit 1
-        end
-      end
-    end
-
-    def unpack
-      if ENV['BACKUP'].blank? && non_tarred_backup?
-        progress.puts "Non tarred backup found in #{backup_path}, using that"
-
-        return false
       end
 
-      Dir.chdir(backup_path) do
-        # check for existing backups in the backup dir
-        if backup_file_list.empty?
-          progress.puts "No backups found in #{backup_path}"
-          progress.puts "Please make sure that file name ends with #{FILE_NAME_SUFFIX}"
-          exit 1
-        elsif backup_file_list.many? && ENV["BACKUP"].nil?
-          progress.puts 'Found more than one backup:'
-          # print list of available backups
-          progress.puts " " + available_timestamps.join("\n ")
-          progress.puts 'Please specify which one you want to restore:'
-          progress.puts 'rake gitlab:backup:restore BACKUP=timestamp_of_backup'
-          exit 1
-        end
-
-        tar_file = if ENV['BACKUP'].present?
-                     File.basename(ENV['BACKUP']) + FILE_NAME_SUFFIX
-                   else
-                     backup_file_list.first
-                   end
-
-        unless File.exist?(tar_file)
-          progress.puts "The backup file #{tar_file} does not exist!"
-          exit 1
-        end
-
-        progress.print 'Unpacking backup ... '
-
-        if Kernel.system(*%W(tar -xf #{tar_file}))
-          progress.puts 'done'.color(:green)
-        else
-          progress.puts 'unpacking backup failed'.color(:red)
-          exit 1
-        end
-      end
+      logger.info "Deleting old backups ... done. (#{removed} removed)"
     end
 
     def tar_version
-      tar_version, _ = Gitlab::Popen.popen(%w(tar --version))
-      tar_version.dup.force_encoding('locale').split("\n").first
+      Gitlab::Backup::Cli::Utils::Tar.new.version
     end
 
-    def skipped?(item)
-      settings[:skipped] && settings[:skipped].include?(item) || disabled_features.include?(item)
+    def backup_file?(file)
+      file.match(/^(\d{10})(?:_\d{4}_\d{2}_\d{2}(_\d+\.\d+\.\d+((-|\.)(pre|rc\d))?(-ee)?)?)?_gitlab_backup\.tar$/)
     end
 
-    private
-
-    def non_tarred_backup?
-      File.exist?(File.join(backup_path, 'backup_information.yml'))
+    def manifest_filepath
+      backup_path.join(MANIFEST_NAME)
     end
 
     def backup_path
-      Gitlab.config.backup.path
+      Pathname(Gitlab.config.backup.path)
     end
 
     def backup_file_list
       @backup_file_list ||= Dir.glob("*#{FILE_NAME_SUFFIX}")
     end
 
-    def available_timestamps
-      @backup_file_list.map {|item| item.gsub("#{FILE_NAME_SUFFIX}", "")}
-    end
-
-    def connect_to_remote_directory(options)
-      config = ObjectStorage::Config.new(options)
-      config.load_provider
-
-      connection = ::Fog::Storage.new(config.credentials)
-
-      # We only attempt to create the directory for local backups. For AWS
-      # and other cloud providers, we cannot guarantee the user will have
-      # permission to create the bucket.
-      if connection.service == ::Fog::Storage::Local
-        connection.directories.create(key: remote_directory)
-      else
-        connection.directories.new(key: remote_directory)
-      end
-    end
-
-    def remote_directory
-      Gitlab.config.backup.upload.remote_directory
-    end
-
-    def remote_target
-      if ENV['DIRECTORY']
-        File.join(ENV['DIRECTORY'], tar_file)
-      else
-        tar_file
-      end
-    end
-
     def backup_contents
-      folders_to_backup + archives_to_backup + ["backup_information.yml"]
-    end
-
-    def archives_to_backup
-      ARCHIVES_TO_BACKUP.map { |name| (name + ".tar.gz") unless skipped?(name) }.compact
-    end
-
-    def folders_to_backup
-      FOLDERS_TO_BACKUP.reject { |name| skipped?(name) }
-    end
-
-    def disabled_features
-      features = []
-      features << 'registry' unless Gitlab.config.registry.enabled
-      features
-    end
-
-    def settings
-      @settings ||= YAML.load_file("backup_information.yml")
+      [MANIFEST_NAME] + backup_tasks.values.reject do |task|
+        options.skip_task?(task.id) || # task skipped via CLI option
+          !task.enabled? || # task disabled via code/configuration
+          (task.destination_optional && !File.exist?(backup_path.join(task.destination_path)))
+      end.map(&:destination_path)
     end
 
     def tar_file
-      @tar_file ||= if ENV['BACKUP'].present?
-                      File.basename(ENV['BACKUP']) + FILE_NAME_SUFFIX
-                    else
-                      "#{backup_information[:backup_created_at].strftime('%s_%Y_%m_%d_')}#{backup_information[:gitlab_version]}#{FILE_NAME_SUFFIX}"
-                    end
+      @tar_file ||= "#{backup_id}#{FILE_NAME_SUFFIX}"
     end
 
-    def backup_information
-      @backup_information ||= {
-        db_version: ActiveRecord::Migrator.current_version.to_s,
-        backup_created_at: Time.now,
-        gitlab_version: Gitlab::VERSION,
-        tar_version: tar_version,
-        installation_type: Gitlab::INSTALLATION_TYPE,
-        skipped: ENV["SKIP"]
-      }
+    def full_backup_id
+      full_backup_id = backup_information[:full_backup_id]
+      full_backup_id ||= File.basename(options.previous_backup) if options.previous_backup.present?
+      full_backup_id || backup_id
     end
 
-    def create_attributes
-      attrs = {
-        key: remote_target,
-        body: File.open(File.join(backup_path, tar_file)),
-        multipart_chunk_size: Gitlab.config.backup.upload.multipart_chunk_size,
-        encryption: Gitlab.config.backup.upload.encryption,
-        encryption_key: Gitlab.config.backup.upload.encryption_key,
-        storage_class: Gitlab.config.backup.upload.storage_class
-      }
-
-      # Google bucket-only policies prevent setting an ACL. In any case, by default,
-      # all objects are set to the default ACL, which is project-private:
-      # https://cloud.google.com/storage/docs/json_api/v1/defaultObjectAccessControls
-      attrs[:public] = false unless google_provider?
-
-      attrs
+    def backup_id
+      # Eventually the backup ID should only be fetched from
+      # backup_information, but we must have a fallback so that older backups
+      # can still be used.
+      if backup_information[:backup_id].present?
+        backup_information[:backup_id]
+      elsif options.backup_id.present?
+        File.basename(options.backup_id)
+      else
+        "#{backup_information[:backup_created_at].strftime('%s_%Y_%m_%d_')}#{backup_information[:gitlab_version]}"
+      end
     end
 
-    def google_provider?
-      Gitlab.config.backup.upload.connection&.provider&.downcase == 'google'
+    def check_preconditions
+      preconditions = Backup::Restore::Preconditions.new(
+        backup_information: backup_information,
+        logger: logger
+      )
+
+      preconditions.ensure_supported_backup_version!
     end
   end
 end
+
+Backup::Manager.prepend_mod

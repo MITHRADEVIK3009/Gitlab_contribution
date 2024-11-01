@@ -5,6 +5,7 @@ module EE
     module UpdateService
       extend ::Gitlab::Utils::Override
       extend ActiveSupport::Concern
+      include ::GitlabSubscriptions::MemberManagement::PromotionManagementUtils
 
       override :execute
       def execute
@@ -22,11 +23,17 @@ module EE
         elasticsearch_namespace_ids = params.delete(:elasticsearch_namespace_ids)
         elasticsearch_project_ids = params.delete(:elasticsearch_project_ids)
 
+        params[:enable_member_promotion_management] = get_enable_member_promotion_management
+
         if result = super
           find_or_create_elasticsearch_index if params.keys.any? { |key| key.to_s.start_with?('elasticsearch') }
           update_elasticsearch_containers(ElasticsearchIndexedNamespace, elasticsearch_namespace_ids)
           update_elasticsearch_containers(ElasticsearchIndexedProject, elasticsearch_project_ids)
           update_elasticsearch_index_settings(number_of_replicas: elasticsearch_replicas, number_of_shards: elasticsearch_shards)
+
+          # There are cases when current user is passed as nil like in elastic.rake
+          # we should not log audit events in such cases
+          log_audit_events if current_user
         end
 
         result
@@ -79,6 +86,10 @@ module EE
         super || user_cap_increased?
       end
 
+      def log_audit_events
+        Audit::ApplicationSettingChangesAuditor.new(current_user, application_setting).execute
+      end
+
       def user_cap_increased?
         return false unless application_setting.previous_changes.key?(:new_user_signups_cap)
 
@@ -96,7 +107,11 @@ module EE
 
         elasticsearch_helper.create_empty_index(options: { skip_if_exists: true })
         elasticsearch_helper.create_standalone_indices(options: { skip_if_exists: true })
-        elasticsearch_helper.create_migrations_index unless elasticsearch_helper.migrations_index_exists?
+
+        unless elasticsearch_helper.migrations_index_exists?
+          elasticsearch_helper.create_migrations_index
+          ::Elastic::DataMigrationService.mark_all_as_completed!
+        end
       rescue Faraday::Error => e
         log_error(e)
       end
@@ -107,6 +122,21 @@ module EE
 
       def elasticsearch_client
         ::Gitlab::Elastic::Client.build(application_setting.elasticsearch_config)
+      end
+
+      def get_enable_member_promotion_management
+        param_value = ActiveRecord::Type::Boolean.new.cast(params.delete(:enable_member_promotion_management))
+
+        return application_setting.enable_member_promotion_management if param_value.nil?
+        return false unless promotion_management_available?
+        return true if param_value == false && pending_member_approvals?
+
+        param_value
+      end
+
+      def pending_member_approvals?
+        ::GitlabSubscriptions::MemberManagement::SelfManaged::MaxAccessLevelMemberApprovalsFinder
+          .new(current_user).execute.any?
       end
     end
   end

@@ -3,5 +3,8 @@
 ---
 inherit_from: ../../../../../lib/gitlab/background_migration/.rubocop.yml
 
-Style/Documentation:
+Migration/BatchedMigrationBaseClass:
+  Enabled: false
+
+BackgroundMigration/AvoidSilentRescueExceptions:
   Enabled: false

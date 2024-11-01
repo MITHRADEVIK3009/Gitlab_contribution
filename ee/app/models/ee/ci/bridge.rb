@@ -36,8 +36,10 @@ module EE
           self.success!
         when 'failed'
           self.drop!
+        when 'canceling'
+          self.start_cancel!
         when 'canceled'
-          self.cancel!
+          self.finish_cancel!
         when 'skipped'
           self.skip!
         when 'manual'
@@ -59,6 +61,10 @@ module EE
         strong_memoize(:upstream_project_path) do
           options&.dig(:bridge_needs, :pipeline)
         end
+      end
+
+      def playable?
+        super && !waiting_for_deployment_approval?
       end
     end
   end

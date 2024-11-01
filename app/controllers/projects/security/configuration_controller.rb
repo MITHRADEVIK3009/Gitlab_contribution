@@ -5,14 +5,34 @@ module Projects
     class ConfigurationController < Projects::ApplicationController
       include SecurityAndCompliancePermissions
 
-      feature_category :static_application_security_testing
-
-      before_action only: [:show] do
-        push_frontend_feature_flag(:security_configuration_redesign, project, default_enabled: :yaml)
-      end
+      feature_category :static_application_security_testing, [:show]
+      urgency :low, [:show]
 
       def show
         render_403 unless can?(current_user, :read_security_configuration, project)
+
+        @configuration ||= configuration_presenter
+
+        respond_to do |format|
+          format.html
+          format.json do
+            render status: :ok, json: configuration.to_h
+          end
+        end
+      end
+
+      private
+
+      def configuration
+        configuration_presenter
+      end
+
+      def configuration_presenter
+        ::Projects::Security::ConfigurationPresenter.new(project, **presenter_attributes, current_user: current_user)
+      end
+
+      def presenter_attributes
+        {}
       end
     end
   end

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Import::GitlabGroupsController do
+RSpec.describe Import::GitlabGroupsController, :with_current_organization, feature_category: :importers do
   include WorkhorseHelpers
 
   include_context 'workhorse headers'
@@ -19,6 +19,10 @@ RSpec.describe Import::GitlabGroupsController do
     allow(Gitlab::ApplicationRateLimiter).to receive(:throttled?).and_return(false)
 
     stub_uploads_object_storage(ImportExportUploader)
+  end
+
+  before_all do
+    current_organization.users << user
   end
 
   after do
@@ -60,6 +64,7 @@ RSpec.describe Import::GitlabGroupsController do
       end
 
       it 'imports the group data', :sidekiq_inline do
+        allow(GroupImportWorker).to receive(:with_status).and_return(GroupImportWorker)
         allow(GroupImportWorker).to receive(:perform_async).and_call_original
 
         import_request
@@ -67,15 +72,14 @@ RSpec.describe Import::GitlabGroupsController do
         group = Group.find_by(name: 'test-group-import')
 
         expect(GroupImportWorker).to have_received(:perform_async).with(user.id, group.id)
-
         expect(group.description).to eq 'A voluptate non sequi temporibus quam at.'
-        expect(group.visibility_level).to eq Gitlab::VisibilityLevel::PRIVATE
+        expect(group.visibility_level).to eq Gitlab::VisibilityLevel::PUBLIC
       end
     end
 
     context 'when importing to a parent group' do
       let(:request_params) { { path: 'test-group-import', name: 'test-group-import', parent_id: parent_group.id } }
-      let(:parent_group) { create(:group) }
+      let(:parent_group) { create(:group, organization: current_organization) }
 
       before do
         parent_group.add_owner(user)
@@ -152,20 +156,6 @@ RSpec.describe Import::GitlabGroupsController do
 
         expect(response).to have_gitlab_http_status(:found)
         expect(flash[:alert]).to eq 'This endpoint has been requested too many times. Try again later.'
-      end
-    end
-
-    context 'when group import FF is disabled' do
-      let(:request_params) { { path: 'test-group-import', name: 'test-group-import' } }
-
-      before do
-        stub_feature_flags(group_import_export: false)
-      end
-
-      it 'returns an error' do
-        expect { import_request }.not_to change { Group.count }
-
-        expect(response).to have_gitlab_http_status(:not_found)
       end
     end
 

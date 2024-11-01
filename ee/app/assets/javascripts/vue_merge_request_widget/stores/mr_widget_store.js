@@ -1,7 +1,11 @@
 import { convertObjectPropsToCamelCase } from '~/lib/utils/common_utils';
 import { s__ } from '~/locale';
 import CEMergeRequestStore from '~/vue_merge_request_widget/stores/mr_widget_store';
-import { mapApprovalsResponse, mapApprovalRulesResponse } from '../mappers';
+import {
+  DETAILED_MERGE_STATUS,
+  MWCP_MERGE_STRATEGY,
+  MTWCP_MERGE_STRATEGY,
+} from '~/vue_merge_request_widget/constants';
 
 export default class MergeRequestStore extends CEMergeRequestStore {
   constructor(data) {
@@ -12,11 +16,11 @@ export default class MergeRequestStore extends CEMergeRequestStore {
     this.dastHelp = data.dast_help_path;
     this.apiFuzzingHelp = data.api_fuzzing_help_path;
     this.coverageFuzzingHelp = data.coverage_fuzzing_help_path;
-    this.secretScanningHelp = data.secret_scanning_help_path;
+    this.secretDetectionHelp = data.secret_detection_help_path;
     this.dependencyScanningHelp = data.dependency_scanning_help_path;
     this.canReadVulnerabilities = data.can_read_vulnerabilities;
-    this.vulnerabilityFeedbackPath = data.vulnerability_feedback_path;
     this.canReadVulnerabilityFeedback = data.can_read_vulnerability_feedback;
+    this.canRetryExternalStatusChecks = data.can_retry_external_status_checks;
     this.securityReportsPipelineId = data.pipeline_id;
     this.securityReportsPipelineIid = data.pipeline_iid;
     this.createVulnerabilityFeedbackIssuePath = data.create_vulnerability_feedback_issue_path;
@@ -24,31 +28,52 @@ export default class MergeRequestStore extends CEMergeRequestStore {
       data.create_vulnerability_feedback_merge_request_path;
     this.createVulnerabilityFeedbackDismissalPath =
       data.create_vulnerability_feedback_dismissal_path;
-    this.visualReviewAppAvailable = Boolean(data.visual_review_app_available);
     this.appUrl = gon && gon.gitlab_url;
+    this.licenseScanning = data.license_scanning;
+    this.requirePasswordToApprove = data.require_password_to_approve;
+    this.requireSamlAuthToApprove = data.require_saml_auth_to_approve;
+    this.mergeRequestApproversAvailable = data.merge_request_approvers_available;
+    this.aiCommitMessageEnabled = data.aiCommitMessageEnabled;
+    this.pathLocksPath = data.path_locks_path;
 
     this.initBrowserPerformanceReport(data);
     this.initLoadPerformanceReport(data);
-    this.licenseScanning = data.license_scanning;
+    this.initLicenseComplianceReport(data);
+
     this.metricsReportsPath = data.metrics_reports_path;
 
     this.enabledReports = convertObjectPropsToCamelCase(data.enabled_reports);
 
-    this.blockingMergeRequests = data.blocking_merge_requests;
-
     this.apiApprovalSettingsPath = data.api_approval_settings_path;
+    this.mergeTrainsPath = data.merge_trains_path;
+    this.pipelineEtag = data.pipeline_etag;
   }
 
   setData(data, isRebased) {
     this.initGeo(data);
 
     this.mergePipelinesEnabled = Boolean(data.merge_pipelines_enabled);
-    this.mergeTrainsCount = data.merge_trains_count || 0;
-    this.mergeTrainIndex = data.merge_train_index;
+    this.mergeTrainsSkipAllowed = data.merge_trains_skip_train_allowed;
     this.policyViolation = data.policy_violation;
     this.jiraAssociation = data.jira_associations || {};
 
     super.setData(data, isRebased);
+  }
+
+  setGraphqlData(project) {
+    super.setGraphqlData(project);
+
+    const { mergeRequest } = project;
+
+    this.mergeTrainsCount = project?.mergeTrains?.nodes[0]?.cars?.count;
+    this.mergeTrainCar = mergeRequest.mergeTrainCar;
+  }
+
+  setGraphqlSubscriptionData(data) {
+    super.setGraphqlSubscriptionData(data);
+
+    this.mergeTrainsCount = data.mergeRequest?.project?.mergeTrains?.nodes[0]?.cars?.count;
+    this.mergeTrainCar = data.mergeTrainCar;
   }
 
   setPaths(data) {
@@ -57,6 +82,7 @@ export default class MergeRequestStore extends CEMergeRequestStore {
 
     this.discoverProjectSecurityPath = data.discover_project_security_path;
     this.apiStatusChecksPath = data.api_status_checks_path;
+    this.samlApprovalPath = data.saml_approval_path;
 
     // Security scan diff paths
     this.containerScanningComparisonPath = data.container_scanning_comparison_path;
@@ -64,6 +90,13 @@ export default class MergeRequestStore extends CEMergeRequestStore {
     this.apiFuzzingComparisonPath = data.api_fuzzing_comparison_path;
     this.dastComparisonPath = data.dast_comparison_path;
     this.dependencyScanningComparisonPath = data.dependency_scanning_comparison_path;
+
+    this.containerScanningComparisonPathV2 = data.new_container_scanning_comparison_path;
+    this.coverageFuzzingComparisonPathV2 = data.new_coverage_fuzzing_comparison_path;
+    this.apiFuzzingComparisonPathV2 = data.new_api_fuzzing_comparison_path;
+    this.dastComparisonPathV2 = data.new_dast_comparison_path;
+    this.dependencyScanningComparisonPathV2 = data.new_dependency_scanning_comparison_path;
+    this.securityPoliciesPath = data.security_policies_path;
   }
 
   initGeo(data) {
@@ -71,22 +104,35 @@ export default class MergeRequestStore extends CEMergeRequestStore {
     this.geoSecondaryHelpPath = this.geoSecondaryHelpPath || data.geo_secondary_help_path;
   }
 
-  initApprovals() {
-    super.initApprovals();
-
-    this.approvalRules = this.approvalRules || [];
-  }
-
   setApprovals(data) {
     super.setApprovals(data);
 
-    this.approvals = mapApprovalsResponse(data);
-    this.approvalsLeft = Boolean(data.approvals_left);
-    this.preventMerge = !this.isApproved;
+    this.approvalsLeft = data.approvalsLeft;
+
+    this.setState();
   }
 
-  setApprovalRules(data) {
-    this.approvalRules = mapApprovalRulesResponse(data.rules, this.approvals);
+  get hasMergeChecksFailed() {
+    if (
+      this.hasApprovalsAvailable &&
+      this.approvalsLeft &&
+      this.preferredAutoMergeStrategy !== MWCP_MERGE_STRATEGY
+    ) {
+      return this.detailedMergeStatus === DETAILED_MERGE_STATUS.NOT_APPROVED;
+    }
+
+    if (this.detailedMergeStatus === DETAILED_MERGE_STATUS.BLOCKED_STATUS) return true;
+    if (this.detailedMergeStatus === DETAILED_MERGE_STATUS.EXTERNAL_STATUS_CHECKS) return true;
+
+    return super.hasMergeChecksFailed;
+  }
+
+  get preventMerge() {
+    return (
+      this.hasApprovalsAvailable &&
+      this.isApprovalNeeded &&
+      ![MWCP_MERGE_STRATEGY, MTWCP_MERGE_STRATEGY].includes(this.preferredAutoMergeStrategy)
+    );
   }
 
   initBrowserPerformanceReport(data) {
@@ -104,6 +150,20 @@ export default class MergeRequestStore extends CEMergeRequestStore {
       improved: [],
       degraded: [],
       same: [],
+    };
+  }
+
+  initLicenseComplianceReport({
+    license_scanning_comparison_path,
+    license_scanning_comparison_collapsed_path,
+    api_approvals_path,
+    license_scanning,
+  }) {
+    this.licenseCompliance = {
+      license_scanning_comparison_path,
+      license_scanning_comparison_collapsed_path,
+      api_approvals_path,
+      license_scanning,
     };
   }
 

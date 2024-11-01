@@ -2,11 +2,11 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Merge request > image review', :js do
+RSpec.describe 'Merge request > image review', :js, feature_category: :code_review_workflow do
   include MergeRequestDiffHelpers
   include RepoHelpers
 
-  let(:user) { project.owner }
+  let(:user) { project.first_owner }
   let(:project) { create(:project, :repository) }
   let(:merge_request) { create(:merge_request_with_diffs, :with_image_diffs, source_project: project, author: user) }
 
@@ -30,7 +30,7 @@ RSpec.describe 'Merge request > image review', :js do
 
     wait_for_requests
 
-    page.within(find('.draft-note-component')) do
+    page.within(find('.draft-note')) do
       expect(page).to have_content('image diff test comment')
     end
   end

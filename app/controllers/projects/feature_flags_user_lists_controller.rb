@@ -5,18 +5,15 @@ class Projects::FeatureFlagsUserListsController < Projects::ApplicationControlle
   before_action :user_list, only: [:edit, :show]
 
   feature_category :feature_flags
+  urgency :low
 
-  def index
-  end
+  def index; end
 
-  def new
-  end
+  def new; end
 
-  def edit
-  end
+  def edit; end
 
-  def show
-  end
+  def show; end
 
   private
 

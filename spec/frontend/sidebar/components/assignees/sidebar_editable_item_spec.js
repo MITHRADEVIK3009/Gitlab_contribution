@@ -1,5 +1,6 @@
 import { GlLoadingIcon } from '@gitlab/ui';
 import { shallowMount } from '@vue/test-utils';
+import { nextTick } from 'vue';
 import SidebarEditableItem from '~/sidebar/components/sidebar_editable_item.vue';
 
 describe('boards sidebar remove issue', () => {
@@ -19,11 +20,6 @@ describe('boards sidebar remove issue', () => {
       slots,
     });
   };
-
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
 
   describe('template', () => {
     it('renders title', () => {
@@ -66,15 +62,33 @@ describe('boards sidebar remove issue', () => {
       expect(findLoader().exists()).toBe(true);
     });
 
-    it('shows expanded content and hides collapsed content when clicking edit button', async () => {
-      const slots = { default: '<div>Select item</div>' };
-      createComponent({ canUpdate: true, slots });
-      findEditButton().vm.$emit('click');
+    describe('when clicking edit button', () => {
+      describe('when can edit', () => {
+        it('shows expanded (editable) content', async () => {
+          const slots = { default: '<div>Select item</div>' };
+          createComponent({ canUpdate: true, slots });
+          findEditButton().vm.$emit('click');
 
-      await wrapper.vm.$nextTick;
+          await nextTick();
 
-      expect(findCollapsed().isVisible()).toBe(false);
-      expect(findExpanded().isVisible()).toBe(true);
+          expect(findCollapsed().isVisible()).toBe(false);
+          expect(findExpanded().isVisible()).toBe(true);
+        });
+      });
+
+      describe('when cannot edit', () => {
+        it('shows collapsed (non-editable) content', async () => {
+          const slots = { default: '<div>Select item</div>' };
+          createComponent({ canUpdate: false, slots });
+          // Simulate parent component calling `expand` method when user
+          // clicks on collapsed sidebar (e.g. in sidebar_weight_widget.vue)
+          wrapper.vm.expand();
+          await nextTick();
+
+          expect(findCollapsed().isVisible()).toBe(true);
+          expect(findExpanded().isVisible()).toBe(false);
+        });
+      });
     });
   });
 
@@ -82,14 +96,14 @@ describe('boards sidebar remove issue', () => {
     beforeEach(async () => {
       createComponent({ canUpdate: true });
       findEditButton().vm.$emit('click');
-      await wrapper.vm.$nextTick();
+      await nextTick();
     });
 
     it('hides expanded section and displays collapsed section', async () => {
       expect(findExpanded().isVisible()).toBe(true);
       document.body.click();
 
-      await wrapper.vm.$nextTick();
+      await nextTick();
 
       expect(findCollapsed().isVisible()).toBe(true);
       expect(findExpanded().isVisible()).toBe(false);
@@ -101,7 +115,7 @@ describe('boards sidebar remove issue', () => {
 
     findEditButton().vm.$emit('click');
 
-    await wrapper.vm.$nextTick();
+    await nextTick();
 
     expect(wrapper.emitted().open.length).toBe(1);
   });
@@ -111,7 +125,7 @@ describe('boards sidebar remove issue', () => {
 
     findEditButton().vm.$emit('click');
 
-    await wrapper.vm.$nextTick();
+    await nextTick();
 
     wrapper.vm.collapse({ emitEvent: false });
 

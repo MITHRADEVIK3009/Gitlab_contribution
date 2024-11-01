@@ -1,4 +1,5 @@
 # frozen_string_literal: true
+
 module EE
   module Ci
     module RunnersHelper
@@ -7,37 +8,49 @@ module EE
 
       BUY_PIPELINE_MINUTES_NOTIFICATION_DOT = 'buy_pipeline_minutes_notification_dot'
 
-      override :toggle_shared_runners_settings_data
-      def toggle_shared_runners_settings_data(project)
-        super.merge(is_credit_card_validation_required: "#{validate_credit_card?(project)}")
+      override :admin_runners_data_attributes
+      def admin_runners_data_attributes
+        attributes = super
+
+        if License.feature_available?(:runner_performance_insights)
+          attributes = attributes.merge(runner_dashboard_path: dashboard_admin_runners_path)
+        end
+
+        attributes
       end
 
-      def validate_credit_card?(project)
-        !current_user.has_required_credit_card_to_enable_shared_runners?(project)
+      override :group_runners_data_attributes
+      def group_runners_data_attributes(group)
+        if group.licensed_feature_available?(:runner_performance_insights_for_namespace)
+          super.merge(runner_dashboard_path: dashboard_group_runners_path(group))
+        else
+          super
+        end
+      end
+
+      override :toggle_shared_runners_settings_data
+      def toggle_shared_runners_settings_data(project)
+        super.merge(identity_verification_path: identity_verification_path)
       end
 
       def show_buy_pipeline_minutes?(project, namespace)
-        return false unless ::Gitlab.dev_env_or_com?
+        return false unless ::Gitlab::Saas.feature_available?(:purchases_additional_minutes)
 
         show_out_of_pipeline_minutes_notification?(project, namespace)
       end
 
       def show_pipeline_minutes_notification_dot?(project, namespace)
-        return false unless ::Gitlab.dev_env_or_com?
+        return false unless ::Gitlab::Saas.feature_available?(:purchases_additional_minutes)
         return false if notification_dot_acknowledged?
 
         show_out_of_pipeline_minutes_notification?(project, namespace)
       end
 
       def show_buy_pipeline_with_subtext?(project, namespace)
-        return false unless ::Gitlab.dev_env_or_com?
+        return false unless ::Gitlab::Saas.feature_available?(:purchases_additional_minutes)
         return false unless notification_dot_acknowledged?
 
         show_out_of_pipeline_minutes_notification?(project, namespace)
-      end
-
-      def root_ancestor_namespace(project, namespace)
-        (project || namespace).root_ancestor
       end
 
       private

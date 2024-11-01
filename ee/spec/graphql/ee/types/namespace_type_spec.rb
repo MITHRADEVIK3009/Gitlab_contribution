@@ -2,19 +2,26 @@
 
 require 'spec_helper'
 
-RSpec.describe GitlabSchema.types['Namespace'] do
+RSpec.describe GitlabSchema.types['Namespace'], feature_category: :groups_and_projects do
   it 'has specific fields' do
     expected_fields = %w[
+      add_on_eligible_users
+      add_on_purchase
       additional_purchased_storage_size
       total_repository_size_excess
       total_repository_size
       contains_locked_projects
       repository_size_excess_project_count
       actual_repository_size_limit
+      actual_size_limit
       storage_size_limit
-      is_temporary_storage_increase_enabled
-      temporary_storage_increase_ends_on
       compliance_frameworks
+      pipeline_execution_policies
+      scan_execution_policies
+      approval_policies
+      security_policy_project
+      product_analytics_stored_events_limit
+      subscription_history
     ]
 
     expect(described_class).to include_graphql_fields(*expected_fields)

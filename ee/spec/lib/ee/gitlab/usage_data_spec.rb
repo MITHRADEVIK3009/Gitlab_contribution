@@ -2,20 +2,29 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::UsageData do
+RSpec.describe Gitlab::UsageData, feature_category: :service_ping do
   include UsageDataHelpers
 
   before do
     stub_usage_data_connections
+    stub_database_flavor_check
     clear_memoized_values(described_class::EE_MEMOIZED_VALUES + described_class::CE_MEMOIZED_VALUES)
   end
 
   describe '.data' do
+    let_it_be(:group) { create(:group) }
+
     # using Array.new to create a different creator User for each of the projects
-    let_it_be(:projects) { Array.new(3) { create(:project, :repository, creator: create(:user, group_view: :security_dashboard)) } }
-    let(:count_data) { subject[:counts] }
+    let_it_be(:projects) do
+      Array.new(3) do
+        creator = create(:user, group_view: :security_dashboard)
+        create(:project, :repository, group: group, creator: creator)
+      end
+    end
 
     let_it_be(:board) { create(:board, project: projects[0]) }
+
+    let(:count_data) { subject[:counts] }
 
     before_all do
       projects.last.creator.block # to get at least one non-active User
@@ -33,13 +42,7 @@ RSpec.describe Gitlab::UsageData do
       create(:ci_build, name: 'apifuzzer_fuzz_dnd', pipeline: pipeline)
       create(:ci_pipeline, source: :ondemand_dast_scan, project: projects[0])
 
-      create(:prometheus_alert, project: projects[0])
-      create(:prometheus_alert, project: projects[0])
-      create(:prometheus_alert, project: projects[1])
-
-      create(:jira_integration, project: projects[0], issues_enabled: true, project_key: 'GL')
-
-      create(:operations_feature_flag, project: projects[0])
+      create(:jira_integration, project: projects[0], issues_enabled: true, project_key: 'GL', project_keys: ['GL'])
 
       create(:issue, project: projects[1])
       create(:issue, health_status: :on_track, project: projects[1])
@@ -63,91 +66,51 @@ RSpec.describe Gitlab::UsageData do
 
     subject { described_class.data }
 
-    it 'gathers usage data' do
-      expect(subject.keys).to include(*%i(
-        historical_max_users
-        license_add_ons
-        license_plan
-        license_expires_at
-        license_starts_at
-        license_user_count
-        license_trial
-        license_subscription_id
-        licensee
-        license_md5
-        license_id
-        elasticsearch_enabled
-        geo_enabled
-        license_trial_ends_on
-        license_billable_users
-      ))
+    it 'gathers usage data', :fips_mode do
+      expect(subject.keys).to include(
+        *%i[
+          elasticsearch_enabled
+          geo_enabled
+          license_trial_ends_on
+        ])
     end
 
     it 'gathers usage counts', :aggregate_failures do
-      expect(count_data[:boards]).to eq(1)
       expect(count_data[:projects]).to eq(3)
 
-      expect(count_data.keys).to include(*%i(
-        confidential_epics
-        container_scanning_jobs
-        coverage_fuzzing_jobs
-        dast_jobs
-        dependency_list_usages_total
-        dependency_scanning_jobs
-        epics
-        epics_deepest_relationship_level
-        epic_issues
-        feature_flags
-        geo_nodes
-        geo_event_log_max_id
-        issues_with_health_status
-        ldap_group_links
-        ldap_keys
-        ldap_users
-        license_management_jobs
-        licenses_list_views
-        operations_dashboard_default_dashboard
-        operations_dashboard_users_with_projects_added
-        projects_jira_issuelist_active
-        projects_mirrored_with_pipelines_enabled
-        projects_reporting_ci_cd_back_to_github
-        sast_jobs
-        secret_detection_jobs
-        status_page_incident_publishes
-        status_page_incident_unpublishes
-        status_page_issues
-        status_page_projects
-        user_preferences_group_overview_details
-        user_preferences_group_overview_security_dashboard
-        template_repositories
-        network_policy_forwards
-        network_policy_drops
-      ))
+      expect(count_data.keys).to include(
+        *%i[
+          confidential_epics
+          epics
+          epic_issues
+          geo_nodes
+          geo_event_log_max_id
+          issues_with_health_status
+          ldap_group_links
+          ldap_keys
+          ldap_users
+          operations_dashboard_default_dashboard
+          operations_dashboard_users_with_projects_added
+          projects_mirrored_with_pipelines_enabled
+          projects_reporting_ci_cd_back_to_github
+          status_page_issues
+          status_page_projects
+          user_preferences_group_overview_details
+          template_repositories
+        ])
 
-      expect(count_data[:feature_flags]).to eq(1)
       expect(count_data[:status_page_projects]).to eq(1)
       expect(count_data[:status_page_issues]).to eq(1)
       expect(count_data[:issues_with_health_status]).to eq(2)
-      expect(count_data[:projects_jira_issuelist_active]).to eq(1)
       expect(count_data[:epic_issues]).to eq(2)
     end
 
     it 'gathers security products usage data' do
-      expect(count_data[:container_scanning_jobs]).to eq(1)
-      expect(count_data[:dast_jobs]).to eq(1)
-      expect(count_data[:dependency_scanning_jobs]).to eq(1)
-      expect(count_data[:license_management_jobs]).to eq(2)
-      expect(count_data[:sast_jobs]).to eq(1)
-      expect(count_data[:secret_detection_jobs]).to eq(1)
-      expect(count_data[:coverage_fuzzing_jobs]).to eq(1)
-      expect(count_data[:api_fuzzing_jobs]).to eq(1)
-      expect(count_data[:api_fuzzing_dnd_jobs]).to eq(1)
       expect(count_data[:dast_on_demand_pipelines]).to eq(1)
     end
 
     it 'gathers group overview preferences usage data', :aggregate_failures do
       expect(subject[:counts][:user_preferences_group_overview_details]).to eq(User.active.count - 2) # we have exactly 2 active users with security dashboard set
-      expect(subject[:counts][:user_preferences_group_overview_security_dashboard]).to eq 2
     end
 
     it 'includes a recording_ee_finished_at timestamp' do
@@ -165,35 +128,25 @@ RSpec.describe Gitlab::UsageData do
     end
   end
 
-  describe '.license_usage_data' do
-    subject { described_class.license_usage_data }
+  describe '.components_usage_data' do
+    subject { described_class.components_usage_data }
 
-    it 'gathers license data' do
-      license = ::License.current
+    it 'gathers components usage data' do
+      stub_ee_application_setting(elasticsearch_indexing: true)
 
-      expect(subject[:license_md5]).to eq(Digest::MD5.hexdigest(license.data))
-      expect(subject[:license_id]).to eq(license.license_id)
-      expect(subject[:historical_max_users]).to eq(license.historical_max)
-      expect(subject[:licensee]).to eq(license.licensee)
-      expect(subject[:license_user_count]).to eq(license.restricted_user_count)
-      expect(subject[:license_starts_at]).to eq(license.starts_at)
-      expect(subject[:license_expires_at]).to eq(license.expires_at)
-      expect(subject[:license_add_ons]).to eq(license.add_ons)
-      expect(subject[:license_trial]).to eq(license.trial?)
-      expect(subject[:license_subscription_id]).to eq(license.subscription_id)
-      expect(subject[:license_billable_users]).to eq(license.daily_billable_users_count)
+      expect(subject[:advanced_search]).to eq(Gitlab::Elastic::Helper.default.server_info)
     end
   end
 
   describe '.requirements_counts' do
     subject { described_class.requirements_counts }
 
-    let_it_be(:requirement1) { create(:requirement) }
-    let_it_be(:requirement2) { create(:requirement) }
-    let_it_be(:requirement3) { create(:requirement) }
-    let_it_be(:test_report1) { create(:test_report, requirement: requirement1) }
-    let_it_be(:test_report2) { create(:test_report, requirement: requirement2, build: nil) }
-    let_it_be(:test_report3) { create(:test_report, requirement: requirement1) }
+    let_it_be(:requirement1) { create(:work_item, :requirement) }
+    let_it_be(:requirement2) { create(:work_item, :requirement) }
+    let_it_be(:requirement3) { create(:work_item, :requirement) }
+    let_it_be(:test_report1) { create(:test_report, requirement_issue: requirement1) }
+    let_it_be(:test_report2) { create(:test_report, requirement_issue: requirement2, build: nil) }
+    let_it_be(:test_report3) { create(:test_report, requirement_issue: requirement1) }
 
     context 'when requirements are disabled' do
       it 'returns empty hash' do
@@ -218,9 +171,12 @@ RSpec.describe Gitlab::UsageData do
   end
 
   describe 'merge requests merged using approval rules' do
+    let(:merged_mr) { create(:merge_request) }
+
     before do
-      create(:approval_merge_request_rule, merge_request: create(:merge_request, :merged))
+      create(:approval_merge_request_rule, merge_request: merged_mr)
       create(:approval_merge_request_rule, merge_request: create(:merge_request))
+      merged_mr.mark_as_merged!
     end
 
     it 'counts the approval rules for merged merge requests' do
@@ -242,10 +198,10 @@ RSpec.describe Gitlab::UsageData do
     end
 
     it 'gathers data on operations dashboard' do
-      expect(subject.keys).to include(*%i(
+      expect(subject.keys).to include(*%i[
         operations_dashboard_default_dashboard
         operations_dashboard_users_with_projects_added
-      ))
+      ])
     end
 
     it 'bases counts on active users', :aggregate_failures do
@@ -254,33 +210,12 @@ RSpec.describe Gitlab::UsageData do
     end
   end
 
-  describe 'usage_activity_by_stage_configure' do
-    it 'includes accurate usage_activity_by_stage data' do
-      for_defined_days_back do
-        user = create(:user)
-        project = create(:project, creator: user)
-        create(:integrations_slack, project: project)
-        create(:slack_slash_commands_integration, project: project)
-        create(:prometheus_integration, project: project)
-      end
-
-      expect(described_class.usage_activity_by_stage_configure({})).to include(
-        projects_slack_notifications_active: 2,
-        projects_slack_slash_active: 2
-      )
-      expect(described_class.usage_activity_by_stage_configure(described_class.monthly_time_range_db_params)).to include(
-        projects_slack_notifications_active: 1,
-        projects_slack_slash_active: 1
-      )
-    end
-  end
-
   describe 'usage_activity_by_stage_create' do
     it 'includes accurate usage_activity_by_stage data', :aggregate_failures do
       for_defined_days_back do
         user = create(:user)
         project = create(:project, :repository_private, :github_imported,
-                          :test_repo, creator: user)
+          :test_repo, creator: user)
         merge_request = create(:merge_request, source_project: project)
         overridden_merge_request = create(:merge_request, source_project: project, target_branch: "override")
         project_rule = create(:approval_project_rule, project: project)
@@ -412,7 +347,7 @@ RSpec.describe Gitlab::UsageData do
         user = create(:user)
         create(:key, type: 'LDAPKey', user: user)
         create(:group_member, ldap: true, user: user)
-        create(:cycle_analytics_group_stage)
+        create(:cycle_analytics_stage)
         create(:compliance_framework_project_setting)
         create(:compliance_framework)
         create(:compliance_framework, :with_pipeline)
@@ -435,8 +370,8 @@ RSpec.describe Gitlab::UsageData do
         ldap_users: 1,
         value_stream_management_customized_group_stages: 2,
         projects_with_compliance_framework: 2,
-        custom_compliance_frameworks: 6,
-        compliance_frameworks_with_pipeline: 2,
+        custom_compliance_frameworks: 3,
+        compliance_frameworks_with_pipeline: 1,
         ldap_servers: 2,
         ldap_group_sync_enabled: true,
         ldap_admin_sync_enabled: true,
@@ -449,14 +384,14 @@ RSpec.describe Gitlab::UsageData do
         'main' =>
         {
           'provider_name' => 'ldapmain',
-          'group_base'    => 'ou=groups',
-          'admin_group'   => 'my_group'
+          'group_base' => 'ou=groups',
+          'admin_group' => 'my_group'
         },
         'secondary' =>
         {
           'provider_name' => 'ldapsecondary',
-          'group_base'    => nil,
-          'admin_group'   => nil
+          'group_base' => nil,
+          'admin_group' => nil
         }
       }
     end
@@ -512,267 +447,23 @@ RSpec.describe Gitlab::UsageData do
   end
 
   describe 'usage_activity_by_stage_release' do
-    it 'includes accurate usage_activity_by_stage data' do
+    before do
+      stub_licensed_features(group_milestone_project_releases: true)
+      group_milestone = create(:milestone, :on_group)
+      project = create(:project, group: group_milestone.group)
+
       for_defined_days_back do
         create(:project, :mirror, mirror_trigger_builds: true)
-      end
 
-      expect(described_class.usage_activity_by_stage_release({})).to include(
-        projects_mirrored_with_pipelines_enabled: 2
-      )
-      expect(described_class.usage_activity_by_stage_release(described_class.monthly_time_range_db_params)).to include(
-        projects_mirrored_with_pipelines_enabled: 1
-      )
-    end
-  end
-
-  describe 'usage_activity_by_stage_secure' do
-    let_it_be(:error_rate) { Gitlab::Database::PostgresHll::BatchDistinctCounter::ERROR_RATE }
-    let_it_be(:days_ago_within_monthly_time_period) { 3.days.ago }
-    let_it_be(:user) { create(:user, group_view: :security_dashboard, created_at: days_ago_within_monthly_time_period) }
-    let_it_be(:user2) { create(:user, group_view: :security_dashboard, created_at: days_ago_within_monthly_time_period) }
-    let_it_be(:user3) { create(:user, group_view: :security_dashboard, created_at: days_ago_within_monthly_time_period) }
-
-    before do
-      for_defined_days_back do
-        create(:ci_build, name: 'apifuzzer_fuzz', user: user)
-        create(:ci_build, name: 'apifuzzer_fuzz_dnd', user: user)
-        create(:ci_build, name: 'container_scanning', user: user)
-        create(:ci_build, name: 'coverage_fuzzing', user: user)
-        create(:ci_build, name: 'dast', user: user)
-        create(:ci_build, name: 'dependency_scanning', user: user)
-        create(:ci_build, name: 'license_management', user: user)
-        create(:ci_build, name: 'sast', user: user)
-        create(:ci_build, name: 'secret_detection', user: user)
+        create(:release, created_at: 3.days.ago, project: project, milestones: [group_milestone])
       end
     end
 
     it 'includes accurate usage_activity_by_stage data' do
-      expect(described_class.usage_activity_by_stage_secure(described_class.monthly_time_range_db_params)).to include(
-        user_preferences_group_overview_security_dashboard: 3,
-        user_container_scanning_jobs: 1,
-        user_api_fuzzing_jobs: 1,
-        user_api_fuzzing_dnd_jobs: 1,
-        user_coverage_fuzzing_jobs: 1,
-        user_dast_jobs: 1,
-        user_dependency_scanning_jobs: 1,
-        user_license_management_jobs: 1,
-        user_sast_jobs: 1,
-        user_secret_detection_jobs: 1,
-        sast_pipeline: be_within(error_rate).percent_of(0),
-        sast_scans: 0,
-        dependency_scanning_pipeline: be_within(error_rate).percent_of(0),
-        dependency_scanning_scans: 0,
-        container_scanning_pipeline: be_within(error_rate).percent_of(0),
-        container_scanning_scans: 0,
-        dast_pipeline: be_within(error_rate).percent_of(0),
-        dast_scans: 0,
-        secret_detection_pipeline: be_within(error_rate).percent_of(0),
-        secret_detection_scans: 0,
-        coverage_fuzzing_pipeline: be_within(error_rate).percent_of(0),
-        coverage_fuzzing_scans: 0,
-        api_fuzzing_pipeline: be_within(error_rate).percent_of(0),
-        api_fuzzing_scans: 0,
-        user_unique_users_all_secure_scanners: 1
-      )
-    end
-
-    it 'counts pipelines that have security jobs' do
-      for_defined_days_back do
-        ds_build = create(:ci_build, name: 'retirejs', user: user, status: 'success')
-        ds_bundler_audit_build = create(:ci_build, :failed, user: user, name: 'retirejs')
-        ds_bundler_build = create(:ci_build, name: 'bundler-audit', user: user, commit_id: ds_build.pipeline.id, status: 'success')
-        secret_detection_build = create(:ci_build, name: 'secret', user: user, commit_id: ds_build.pipeline.id, status: 'success')
-        cs_build = create(:ci_build, name: 'container-scanning', user: user, status: 'success')
-        sast_build = create(:ci_build, name: 'sast', user: user, status: 'success', retried: true)
-        create(:security_scan, build: ds_build, scan_type: 'dependency_scanning' )
-        create(:security_scan, build: ds_bundler_build, scan_type: 'dependency_scanning')
-        create(:security_scan, build: secret_detection_build, scan_type: 'secret_detection')
-        create(:security_scan, build: cs_build, scan_type: 'container_scanning')
-        create(:security_scan, build: sast_build, scan_type: 'sast')
-        create(:security_scan, build: ds_bundler_audit_build, scan_type: 'dependency_scanning')
-      end
-
-      expect(described_class.usage_activity_by_stage_secure({})).to include(
-        user_preferences_group_overview_security_dashboard: 3,
-        user_container_scanning_jobs: 1,
-        user_dast_jobs: 1,
-        user_dependency_scanning_jobs: 1,
-        user_license_management_jobs: 1,
-        user_sast_jobs: 1,
-        user_secret_detection_jobs: 1,
-        user_unique_users_all_secure_scanners: 1,
-        sast_scans: 0,
-        dependency_scanning_scans: 4,
-        container_scanning_scans: 2,
-        dast_scans: 0,
-        secret_detection_scans: 2,
-        coverage_fuzzing_scans: 0
-      )
-
-      expect(described_class.usage_activity_by_stage_secure(described_class.monthly_time_range_db_params)).to include(
-        user_preferences_group_overview_security_dashboard: 3,
-        user_api_fuzzing_jobs: 1,
-        user_api_fuzzing_dnd_jobs: 1,
-        user_container_scanning_jobs: 1,
-        user_coverage_fuzzing_jobs: 1,
-        user_dast_jobs: 1,
-        user_dependency_scanning_jobs: 1,
-        user_license_management_jobs: 1,
-        user_sast_jobs: 1,
-        user_secret_detection_jobs: 1,
-        sast_pipeline: be_within(error_rate).percent_of(0),
-        dependency_scanning_pipeline: be_within(error_rate).percent_of(1),
-        container_scanning_pipeline: be_within(error_rate).percent_of(1),
-        dast_pipeline: be_within(error_rate).percent_of(0),
-        secret_detection_pipeline: be_within(error_rate).percent_of(1),
-        coverage_fuzzing_pipeline: be_within(error_rate).percent_of(0),
-        api_fuzzing_pipeline: be_within(error_rate).percent_of(0),
-        user_unique_users_all_secure_scanners: 1,
-        sast_scans: 0,
-        dependency_scanning_scans: 2,
-        container_scanning_scans: 1,
-        dast_scans: 0,
-        secret_detection_scans: 1,
-        coverage_fuzzing_scans: 0,
-        api_fuzzing_scans: 0
-      )
-    end
-
-    it 'counts unique users correctly across multiple scanners' do
-      for_defined_days_back do
-        create(:ci_build, name: 'sast', user: user2)
-        create(:ci_build, name: 'dast', user: user2)
-        create(:ci_build, name: 'dast', user: user3)
-      end
-
-      expect(described_class.usage_activity_by_stage_secure(described_class.monthly_time_range_db_params)).to include(
-        user_preferences_group_overview_security_dashboard: 3,
-        user_api_fuzzing_jobs: 1,
-        user_api_fuzzing_dnd_jobs: 1,
-        user_container_scanning_jobs: 1,
-        user_coverage_fuzzing_jobs: 1,
-        user_dast_jobs: 3,
-        user_dependency_scanning_jobs: 1,
-        user_license_management_jobs: 1,
-        user_sast_jobs: 2,
-        user_secret_detection_jobs: 1,
-        sast_pipeline: be_within(error_rate).percent_of(0),
-        sast_scans: 0,
-        dependency_scanning_pipeline: be_within(error_rate).percent_of(0),
-        dependency_scanning_scans: 0,
-        container_scanning_pipeline: be_within(error_rate).percent_of(0),
-        container_scanning_scans: 0,
-        dast_pipeline: be_within(error_rate).percent_of(0),
-        dast_scans: 0,
-        secret_detection_pipeline: be_within(error_rate).percent_of(0),
-        secret_detection_scans: 0,
-        coverage_fuzzing_pipeline: be_within(error_rate).percent_of(0),
-        coverage_fuzzing_scans: 0,
-        api_fuzzing_pipeline: be_within(error_rate).percent_of(0),
-        api_fuzzing_scans: 0,
-        user_unique_users_all_secure_scanners: 3
-      )
-    end
-
-    it 'combines license_scanning into license_management' do
-      for_defined_days_back do
-        create(:ci_build, name: 'license_scanning', user: user)
-      end
-
-      expect(described_class.usage_activity_by_stage_secure(described_class.monthly_time_range_db_params)).to include(
-        user_preferences_group_overview_security_dashboard: 3,
-        user_api_fuzzing_jobs: 1,
-        user_api_fuzzing_dnd_jobs: 1,
-        user_container_scanning_jobs: 1,
-        user_coverage_fuzzing_jobs: 1,
-        user_dast_jobs: 1,
-        user_dependency_scanning_jobs: 1,
-        user_license_management_jobs: 2,
-        user_sast_jobs: 1,
-        user_secret_detection_jobs: 1,
-        sast_pipeline: be_within(error_rate).percent_of(0),
-        sast_scans: 0,
-        dependency_scanning_pipeline: be_within(error_rate).percent_of(0),
-        dependency_scanning_scans: 0,
-        container_scanning_pipeline: be_within(error_rate).percent_of(0),
-        container_scanning_scans: 0,
-        dast_pipeline: be_within(error_rate).percent_of(0),
-        dast_scans: 0,
-        secret_detection_pipeline: be_within(error_rate).percent_of(0),
-        secret_detection_scans: 0,
-        coverage_fuzzing_pipeline: be_within(error_rate).percent_of(0),
-        coverage_fuzzing_scans: 0,
-        api_fuzzing_pipeline: be_within(error_rate).percent_of(0),
-        api_fuzzing_scans: 0,
-        user_unique_users_all_secure_scanners: 1
-      )
-    end
-
-    it 'has to resort to 0 for counting license scan' do
-      for_defined_days_back do
-        create(:security_scan)
-      end
-
-      allow(Gitlab::Database::BatchCount).to receive(:batch_distinct_count).and_raise(ActiveRecord::StatementInvalid)
-      allow(Gitlab::Database::BatchCount).to receive(:batch_count).and_raise(ActiveRecord::StatementInvalid)
-      allow(Gitlab::Database::PostgresHll::BatchDistinctCounter).to receive(:new).and_raise(ActiveRecord::StatementInvalid)
-      allow(::Ci::Build).to receive(:distinct_count_by).and_raise(ActiveRecord::StatementInvalid)
-
-      expect(described_class.usage_activity_by_stage_secure(described_class.monthly_time_range_db_params)).to include(
-        user_preferences_group_overview_security_dashboard: -1,
-        user_api_fuzzing_jobs: -1,
-        user_api_fuzzing_dnd_jobs: -1,
-        user_container_scanning_jobs: -1,
-        user_coverage_fuzzing_jobs: -1,
-        user_dast_jobs: -1,
-        user_dependency_scanning_jobs: -1,
-        user_license_management_jobs: -1,
-        user_sast_jobs: -1,
-        user_secret_detection_jobs: -1,
-        sast_pipeline: -1,
-        sast_scans: -1,
-        dependency_scanning_pipeline: -1,
-        dependency_scanning_scans: -1,
-        container_scanning_pipeline: -1,
-        container_scanning_scans: -1,
-        dast_pipeline: -1,
-        dast_scans: -1,
-        secret_detection_pipeline: -1,
-        secret_detection_scans: -1,
-        coverage_fuzzing_pipeline: -1,
-        coverage_fuzzing_scans: -1,
-        api_fuzzing_pipeline: -1,
-        api_fuzzing_scans: -1,
-        user_unique_users_all_secure_scanners: -1
-      )
-    end
-
-    it 'counts users who have run scans' do
-      for_defined_days_back do
-        create(:ee_ci_build, :api_fuzzing, :success, user: user3)
-        create(:ee_ci_build, :dast, :running, user: user2)
-        create(:ee_ci_build, :dast, :success, user: user3)
-        create(:ee_ci_build, :container_scanning, :success, user: user3)
-        create(:ee_ci_build, :coverage_fuzzing, :success, user: user)
-        create(:ee_ci_build, :dependency_scanning, :success, user: user)
-        create(:ee_ci_build, :dependency_scanning, :failed, user: user2)
-        create(:ee_ci_build, :sast, :success, user: user2)
-        create(:ee_ci_build, :sast, :success, user: user3)
-        create(:ee_ci_build, :secret_detection, :success, user: user)
-        create(:ee_ci_build, :secret_detection, :success, user: user)
-        create(:ee_ci_build, :secret_detection, :failed, user: user2)
-      end
-
-      expect(described_class.usage_activity_by_stage_secure(described_class.monthly_time_range_db_params)).to include(
-        user_api_fuzzing_scans: be_within(error_rate).percent_of(1),
-        user_container_scanning_scans: be_within(error_rate).percent_of(1),
-        user_coverage_fuzzing_scans: be_within(error_rate).percent_of(1),
-        user_dast_scans: be_within(error_rate).percent_of(1),
-        user_dependency_scanning_scans: be_within(error_rate).percent_of(1),
-        user_sast_scans: be_within(error_rate).percent_of(2),
-        user_secret_detection_scans: be_within(error_rate).percent_of(1)
-      )
+      expect(described_class.usage_activity_by_stage_release({})).to include(projects_mirrored_with_pipelines_enabled: 2)
+      expect(described_class.usage_activity_by_stage_release(described_class.monthly_time_range_db_params)).to include(projects_mirrored_with_pipelines_enabled: 1)
+      expect(described_class.usage_activity_by_stage_release({})).to include(releases_with_group_milestones: 2)
+      expect(described_class.usage_activity_by_stage_release(described_class.monthly_time_range_db_params)).to include(releases_with_group_milestones: 1)
     end
   end
 
@@ -794,7 +485,7 @@ RSpec.describe Gitlab::UsageData do
   it 'clears memoized values' do
     allow(described_class).to receive(:clear_memoization)
 
-    described_class.uncached_data
+    described_class.data
 
     described_class::EE_MEMOIZED_VALUES.each do |key|
       expect(described_class).to have_received(:clear_memoization).with(key)

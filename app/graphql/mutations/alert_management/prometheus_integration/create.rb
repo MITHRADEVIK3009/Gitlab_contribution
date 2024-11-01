@@ -4,21 +4,21 @@ module Mutations
   module AlertManagement
     module PrometheusIntegration
       class Create < PrometheusIntegrationBase
-        include FindsProject
-
         graphql_name 'PrometheusIntegrationCreate'
 
-        argument :project_path, GraphQL::ID_TYPE,
-                 required: true,
-                 description: 'The project to create the integration in.'
+        include FindsProject
 
-        argument :active, GraphQL::BOOLEAN_TYPE,
-                 required: true,
-                 description: 'Whether the integration is receiving alerts.'
+        argument :project_path, GraphQL::Types::ID,
+          required: true,
+          description: 'Project to create the integration in.'
 
-        argument :api_url, GraphQL::STRING_TYPE,
-                 required: true,
-                 description: 'Endpoint at which Prometheus can be queried.'
+        argument :active, GraphQL::Types::Boolean,
+          required: true,
+          description: 'Whether the integration is receiving alerts.'
+
+        argument :api_url, GraphQL::Types::String,
+          required: false,
+          description: 'Endpoint at which Prometheus can be queried.'
 
         def resolve(args)
           project = authorized_find!(args[:project_path])

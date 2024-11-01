@@ -1,8 +1,10 @@
 import { GlAlert } from '@gitlab/ui';
 import { GlAreaChart } from '@gitlab/ui/dist/charts';
-import { createLocalVue, shallowMount } from '@vue/test-utils';
+import { shallowMount } from '@vue/test-utils';
+import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
 import createMockApollo from 'helpers/mock_apollo_helper';
+import waitForPromises from 'helpers/wait_for_promises';
 import UsersChart from '~/analytics/usage_trends/components/users_chart.vue';
 import usersQuery from '~/analytics/usage_trends/graphql/queries/users.query.graphql';
 import ChartSkeletonLoader from '~/vue_shared/components/resizable_chart/skeleton_loader.vue';
@@ -13,47 +15,36 @@ import {
   roundedSortedCountsMonthlyChartData2,
 } from '../mock_data';
 
-const localVue = createLocalVue();
-localVue.use(VueApollo);
+Vue.use(VueApollo);
 
 describe('UsersChart', () => {
   let wrapper;
   let queryHandler;
 
   const createComponent = ({
-    loadingError = false,
-    loading = false,
     users = [],
     additionalData = [],
+    handler = mockQueryResponse({ key: 'users', data: users, additionalData }),
   } = {}) => {
-    queryHandler = mockQueryResponse({ key: 'users', data: users, loading, additionalData });
+    queryHandler = handler;
 
-    return shallowMount(UsersChart, {
+    wrapper = shallowMount(UsersChart, {
+      apolloProvider: createMockApollo([[usersQuery, queryHandler]]),
       props: {
         startDate: new Date(2020, 9, 26),
         endDate: new Date(2020, 10, 1),
         totalDataPoints: mockCountsData2.length,
       },
-      localVue,
-      apolloProvider: createMockApollo([[usersQuery, queryHandler]]),
-      data() {
-        return { loadingError };
-      },
     });
   };
 
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
-
-  const findLoader = () => wrapper.find(ChartSkeletonLoader);
-  const findAlert = () => wrapper.find(GlAlert);
-  const findChart = () => wrapper.find(GlAreaChart);
+  const findLoader = () => wrapper.findComponent(ChartSkeletonLoader);
+  const findAlert = () => wrapper.findComponent(GlAlert);
+  const findChart = () => wrapper.findComponent(GlAreaChart);
 
   describe('while loading', () => {
     beforeEach(() => {
-      wrapper = createComponent({ loading: true });
+      createComponent({ loading: true });
     });
 
     it('displays the skeleton loader', () => {
@@ -67,8 +58,8 @@ describe('UsersChart', () => {
 
   describe('without data', () => {
     beforeEach(async () => {
-      wrapper = createComponent({ users: [] });
-      await wrapper.vm.$nextTick();
+      createComponent({ users: [] });
+      await nextTick();
     });
 
     it('renders an no data message', () => {
@@ -86,8 +77,8 @@ describe('UsersChart', () => {
 
   describe('with data', () => {
     beforeEach(async () => {
-      wrapper = createComponent({ users: mockCountsData2 });
-      await wrapper.vm.$nextTick();
+      createComponent({ users: mockCountsData2 });
+      await waitForPromises();
     });
 
     it('hides the skeleton loader', () => {
@@ -107,11 +98,17 @@ describe('UsersChart', () => {
 
   describe('with errors', () => {
     beforeEach(async () => {
-      wrapper = createComponent({ loadingError: true });
-      await wrapper.vm.$nextTick();
+      createComponent();
+      await nextTick();
     });
 
-    it('renders an error message', () => {
+    it('renders an error message', async () => {
+      createComponent({
+        handler: jest.fn().mockRejectedValue({}),
+      });
+
+      await waitForPromises();
+
       expect(findAlert().text()).toBe(
         'Could not load the user chart. Please refresh the page to try again.',
       );
@@ -129,42 +126,37 @@ describe('UsersChart', () => {
   describe('when fetching more data', () => {
     describe('when the fetchMore query returns data', () => {
       beforeEach(async () => {
-        wrapper = createComponent({
+        createComponent({
           users: mockCountsData2,
           additionalData: mockCountsData1,
         });
 
-        jest.spyOn(wrapper.vm.$apollo.queries.users, 'fetchMore');
-        await wrapper.vm.$nextTick();
+        await nextTick();
       });
 
       it('requests data twice', () => {
-        expect(queryHandler).toBeCalledTimes(2);
-      });
-
-      it('calls fetchMore', () => {
-        expect(wrapper.vm.$apollo.queries.users.fetchMore).toHaveBeenCalledTimes(1);
+        expect(queryHandler).toHaveBeenCalledTimes(2);
       });
     });
 
     describe('when the fetchMore query throws an error', () => {
-      beforeEach(() => {
-        wrapper = createComponent({
+      beforeEach(async () => {
+        createComponent({
           users: mockCountsData2,
           additionalData: mockCountsData1,
         });
 
-        jest
-          .spyOn(wrapper.vm.$apollo.queries.users, 'fetchMore')
-          .mockImplementation(jest.fn().mockRejectedValue());
-        return wrapper.vm.$nextTick();
+        await waitForPromises();
       });
 
       it('calls fetchMore', () => {
-        expect(wrapper.vm.$apollo.queries.users.fetchMore).toHaveBeenCalledTimes(1);
+        expect(queryHandler).toHaveBeenCalledTimes(2);
       });
 
-      it('renders an error message', () => {
+      it('renders an error message', async () => {
+        createComponent({ handler: jest.fn().mockRejectedValue({}) });
+        await waitForPromises();
+
         expect(findAlert().text()).toBe(
           'Could not load the user chart. Please refresh the page to try again.',
         );

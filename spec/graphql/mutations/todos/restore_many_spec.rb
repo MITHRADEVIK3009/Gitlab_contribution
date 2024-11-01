@@ -14,7 +14,7 @@ RSpec.describe Mutations::Todos::RestoreMany do
 
   let_it_be(:other_user_todo) { create(:todo, user: other_user, author: author, state: :done) }
 
-  let(:mutation) { described_class.new(object: nil, context: { current_user: current_user }, field: nil) }
+  let(:mutation) { described_class.new(object: nil, context: query_context, field: nil) }
 
   describe '#resolve' do
     it 'restores a single todo' do
@@ -45,13 +45,6 @@ RSpec.describe Mutations::Todos::RestoreMany do
 
     it 'ignores requests for todos which do not belong to the current user' do
       restore_mutation([other_user_todo])
-
-      expect_states_were_not_changed
-    end
-
-    it 'raises an error with invalid or non-Todo GIDs' do
-      expect { mutation.resolve(ids: [author.to_global_id.to_s]) }
-        .to raise_error(GraphQL::CoercionError)
 
       expect_states_were_not_changed
     end
@@ -87,7 +80,7 @@ RSpec.describe Mutations::Todos::RestoreMany do
   end
 
   def restore_mutation(todos)
-    mutation.resolve(ids: todos.map { |todo| global_id_of(todo) } )
+    mutation.resolve(ids: todos.map { |todo| global_id_of(todo) })
   end
 
   def expect_states_were_not_changed

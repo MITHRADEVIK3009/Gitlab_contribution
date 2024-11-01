@@ -9,15 +9,14 @@ class Admin::PushRulesController < Admin::ApplicationController
 
   feature_category :source_code_management
 
-  def show
-  end
+  def show; end
 
   def update
-    @push_rule.update(push_rule_params)
+    @push_rule.update(push_rule_params.merge(organization_id: Organizations::Organization::DEFAULT_ORGANIZATION_ID))
 
     if @push_rule.valid?
       link_push_rule_to_application_settings
-      redirect_to admin_push_rule_path, notice: _('Push Rule updated successfully.')
+      redirect_to admin_push_rule_path, notice: _('Push rule updated successfully.')
     else
       render :show
     end
@@ -30,9 +29,9 @@ class Admin::PushRulesController < Admin::ApplicationController
   end
 
   def push_rule_params
-    allowed_fields = %i[deny_delete_tag delete_branch_regex commit_message_regex commit_message_negative_regex
-                        branch_name_regex force_push_regex author_email_regex
-                        member_check file_name_regex max_file_size prevent_secrets]
+    allowed_fields = %i[deny_delete_tag commit_message_regex commit_message_negative_regex
+      branch_name_regex author_email_regex
+      member_check file_name_regex max_file_size prevent_secrets]
 
     if @push_rule.available?(:reject_unsigned_commits)
       allowed_fields << :reject_unsigned_commits
@@ -40,6 +39,14 @@ class Admin::PushRulesController < Admin::ApplicationController
 
     if @push_rule.available?(:commit_committer_check)
       allowed_fields << :commit_committer_check
+    end
+
+    if @push_rule.available?(:commit_committer_name_check)
+      allowed_fields << :commit_committer_name_check
+    end
+
+    if @push_rule.available?(:reject_non_dco_commits)
+      allowed_fields << :reject_non_dco_commits
     end
 
     params.require(:push_rule).permit(allowed_fields)

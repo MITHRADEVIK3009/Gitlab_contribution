@@ -1,6 +1,6 @@
 <script>
 import { GlIcon } from '@gitlab/ui';
-import { STATUS_FAILED, STATUS_NEUTRAL, STATUS_SUCCESS } from '~/reports/constants';
+import { STATUS_FAILED, STATUS_NEUTRAL, STATUS_SUCCESS } from '~/ci/reports/constants';
 
 export default {
   name: 'LicenseStatusIcon',
@@ -22,7 +22,8 @@ export default {
     iconName() {
       if (this.isStatusFailed) {
         return 'status-failed';
-      } else if (this.isStatusSuccess) {
+      }
+      if (this.isStatusSuccess) {
         return 'status-success';
       }
 
@@ -53,7 +54,7 @@ export default {
       class="gl-mb-1"
       :name="iconName"
       :size="statusIconSize"
-      :data-qa-selector="`status_${status}_icon`"
+      :data-testid="`status-${status}-icon`"
     />
   </div>
 </template>

@@ -2,34 +2,15 @@
 
 require 'spec_helper'
 
-RSpec.describe Ci::Minutes::AdditionalPacks::ChangeNamespaceService do
+RSpec.describe Ci::Minutes::AdditionalPacks::ChangeNamespaceService, feature_category: :hosted_runners do
   describe '#execute' do
     let_it_be(:namespace) { create(:group) }
-    let_it_be(:target) { create(:group) }
+    let_it_be(:target, reload: true) { create(:group) }
     let_it_be(:subgroup) { build(:group, :nested) }
-    let_it_be(:existing_packs) { create_list(:ci_minutes_additional_pack, 5, namespace: namespace) }
     let_it_be(:admin) { create(:user, :admin) }
-    let_it_be(:non_admin) { build(:user) }
 
-    subject(:change_namespace) { described_class.new(user, namespace, target).execute }
-
-    context 'with a non-admin user' do
-      let(:user) { non_admin }
-
-      it 'raises an error' do
-        expect { change_namespace }.to raise_error(Gitlab::Access::AccessDeniedError)
-      end
-    end
-
-    context 'with an admin user' do
-      let(:user) { admin }
-
-      context 'with valid namespace and target namespace' do
-        before do
-          namespace.add_owner(admin)
-          target.add_owner(admin)
-        end
-
+    shared_examples 'namespace change' do
+      context 'when updating is successful' do
         it 'moves all existing packs to the target namespace', :aggregate_failures do
           expect(target.ci_minutes_additional_packs).to be_empty
 
@@ -40,30 +21,66 @@ RSpec.describe Ci::Minutes::AdditionalPacks::ChangeNamespaceService do
           expect(change_namespace[:status]).to eq :success
         end
 
-        context 'when updating packs fails' do
-          before do
-            allow_next_instance_of(described_class) do |instance|
-              allow(instance).to receive(:success).and_raise(StandardError)
-            end
+        it 'kicks off refresh compute minutes service for namespace and target' do
+          expect_next_instance_of(::Ci::Minutes::RefreshCachedDataService, namespace) do |instance|
+            expect(instance).to receive(:execute)
           end
 
-          it 'rolls back updates for all packs', :aggregate_failures do
-            expect { change_namespace }.to raise_error(StandardError)
-            expect(namespace.ci_minutes_additional_packs.count).to eq 5
-            expect(target.ci_minutes_additional_packs.count).to eq 0
+          expect_next_instance_of(::Ci::Minutes::RefreshCachedDataService, target) do |instance|
+            expect(instance).to receive(:execute)
+          end
+
+          change_namespace
+        end
+      end
+
+      context 'when updating packs fails' do
+        before do
+          allow_next_instance_of(described_class) do |instance|
+            allow(instance).to receive(:success).and_raise(StandardError)
           end
         end
 
-        context 'when the namespace has no additional packs to move' do
-          before do
-            allow_next_instance_of(described_class) do |instance|
-              allow(instance).to receive(:additional_packs).and_return([])
-            end
-          end
+        it 'rolls back updates for all packs', :aggregate_failures do
+          expect { change_namespace }.to raise_error(StandardError)
+          expect(namespace.ci_minutes_additional_packs.count).to eq 5
+          expect(target.ci_minutes_additional_packs.count).to eq 0
+        end
+      end
 
-          it 'returns success' do
-            expect(change_namespace[:status]).to eq :success
+      context 'when the namespace has no additional packs to move' do
+        before do
+          allow_next_instance_of(described_class) do |instance|
+            allow(instance).to receive(:additional_packs).and_return([])
           end
+        end
+
+        it 'returns success' do
+          expect(change_namespace[:status]).to eq :success
+        end
+      end
+    end
+
+    context 'when no user is supplied with a skip_authorization flag' do
+      subject(:change_namespace) { described_class.new(namespace, target).execute }
+
+      context 'with valid namespace and target namespace' do
+        let!(:existing_packs) { create_list(:ci_minutes_additional_pack, 5, namespace: namespace) }
+
+        context 'when both namespaces are groups' do
+          include_examples 'namespace change'
+        end
+
+        context 'when a namespace is a kind of user' do
+          let_it_be(:namespace) { admin.namespace }
+
+          include_examples 'namespace change'
+        end
+
+        context 'when a target is a kind of user' do
+          let(:target) { admin.namespace }
+
+          include_examples 'namespace change'
         end
       end
 
@@ -103,12 +120,12 @@ RSpec.describe Ci::Minutes::AdditionalPacks::ChangeNamespaceService do
         end
       end
 
-      context 'when the namespaces do not share an owner' do
-        let(:namespace) { create(:group) }
+      context 'when the namespace is the same as the target' do
+        let(:target) { namespace }
 
         it 'returns an error' do
           expect(change_namespace[:status]).to eq :error
-          expect(change_namespace[:message]).to eq 'Both namespaces must share the same owner'
+          expect(change_namespace[:message]).to eq 'Namespace and target must be different'
         end
       end
     end

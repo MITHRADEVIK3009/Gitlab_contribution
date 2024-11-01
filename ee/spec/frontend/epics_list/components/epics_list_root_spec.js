@@ -1,36 +1,50 @@
-import { shallowMount } from '@vue/test-utils';
 import { pick } from 'lodash';
 
+import Vue, { nextTick } from 'vue';
+import VueApollo from 'vue-apollo';
 import EpicsListRoot from 'ee/epics_list/components/epics_list_root.vue';
-import { EpicsSortOptions } from 'ee/epics_list/constants';
+import { epicsSortOptions } from 'ee/epics_list/constants';
+import groupEpicsQuery from 'jh_else_ee/epics_list/queries/group_epics.query.graphql';
 import { mockFormattedEpic } from 'ee_jest/roadmap/mock_data';
-import { stubComponent } from 'helpers/stub_component';
-import { mockAuthor, mockLabels } from 'jest/issuable_list/mock_data';
+import createMockApollo from 'helpers/mock_apollo_helper';
+import waitForPromises from 'helpers/wait_for_promises';
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
+import { mockAuthor, mockLabels } from 'jest/vue_shared/issuable/list/mock_data';
+import { WORK_ITEM_TYPE_ENUM_EPIC, STATE_OPEN } from '~/work_items/constants';
 
-import IssuableList from '~/issuable_list/components/issuable_list_root.vue';
-import { IssuableListTabs } from '~/issuable_list/constants';
+import { FILTERED_SEARCH_TERM } from '~/vue_shared/components/filtered_search_bar/constants';
+import IssuableList from '~/vue_shared/issuable/list/components/issuable_list_root.vue';
+import IssuableItem from '~/vue_shared/issuable/list/components/issuable_item.vue';
+import { issuableListTabs } from '~/vue_shared/issuable/list/constants';
+import CreateWorkItemModal from '~/work_items/components/create_work_item_modal.vue';
 
-jest.mock('~/issuable_list/constants', () => ({
+Vue.use(VueApollo);
+
+jest.mock('~/vue_shared/issuable/list/constants', () => ({
   DEFAULT_PAGE_SIZE: 2,
-  IssuableListTabs: jest.requireActual('~/issuable_list/constants').IssuableListTabs,
-  AvailableSortOptions: jest.requireActual('~/issuable_list/constants').AvailableSortOptions,
+  issuableListTabs: jest.requireActual('~/vue_shared/issuable/list/constants').issuableListTabs,
+  availableSortOptions: jest.requireActual('~/vue_shared/issuable/list/constants')
+    .availableSortOptions,
 }));
 
 const mockRawEpic = {
-  ...pick(mockFormattedEpic, [
-    'title',
-    'createdAt',
-    'updatedAt',
-    'webUrl',
-    'userDiscussionsCount',
-    'confidential',
-  ]),
+  ...pick(mockFormattedEpic, ['title', 'webUrl', 'userDiscussionsCount', 'confidential']),
   author: mockAuthor,
   labels: {
-    nodes: mockLabels,
+    nodes: [...mockLabels.map((label) => ({ ...label, color: '#D9C2EE', __typename: 'Label' }))],
   },
   startDate: '2021-04-01',
   dueDate: '2021-06-30',
+  createdAt: '2021-04-01',
+  updatedAt: '2021-05-01',
+  state: STATE_OPEN,
+  blockingCount: 0,
+  upvotes: 0,
+  downvotes: 0,
+  group: {
+    id: 'id',
+    fullPath: 'gitlab-org/marketing',
+  },
 };
 
 const mockEpics = new Array(5)
@@ -40,16 +54,12 @@ const mockEpics = new Array(5)
 const mockProvide = {
   canCreateEpic: true,
   canBulkEditEpics: true,
+  hasScopedLabelsFeature: true,
   page: 1,
   prev: '',
   next: '',
   initialState: 'opened',
   initialSortBy: 'created_desc',
-  epicsCount: {
-    opened: 5,
-    closed: 0,
-    all: 5,
-  },
   epicNewPath: '/groups/gitlab-org/-/epics/new',
   groupFullPath: 'gitlab-org',
   groupLabelsPath: '/gitlab-org/-/labels.json',
@@ -64,206 +74,307 @@ const mockPageInfo = {
   endCursor: 'eyJpZCI6IjIxIiwiY3JlYXRlZF9hdCI6IjIwMjAtMDMtMzEgMTM6MzE6MTUgVVRDIn0',
 };
 
+let wrapper;
+let mockApollo;
+let requestHandler;
+
+const groupEpicsQueryHandler = ({ nodes = mockEpics, pageInfo = mockPageInfo } = {}) =>
+  jest.fn().mockResolvedValue({
+    data: {
+      group: {
+        epics: {
+          nodes,
+          pageInfo,
+        },
+        totalEpics: {
+          count: 5,
+        },
+        totalOpenedEpics: {
+          count: 5,
+        },
+        totalClosedEpics: {
+          count: 0,
+        },
+        id: 'gid://gitlab/Group/1',
+      },
+    },
+  });
+
 const createComponent = ({
   provide = mockProvide,
   initialFilterParams = {},
-  epicsLoading = false,
-  epicsList = mockEpics,
-} = {}) =>
-  shallowMount(EpicsListRoot, {
-    propsData: {
-      initialFilterParams,
-    },
-    provide,
-    mocks: {
-      $apollo: {
-        queries: {
-          epics: {
-            loading: epicsLoading,
-            list: epicsList,
-            pageInfo: mockPageInfo,
+  handler = groupEpicsQueryHandler(),
+} = {}) => {
+  requestHandler = handler;
+
+  mockApollo = createMockApollo(
+    [[groupEpicsQuery, handler]],
+    {},
+    {
+      typePolicies: {
+        Query: {
+          fields: {
+            group: {
+              merge: true,
+            },
           },
         },
       },
     },
+  );
+  wrapper = shallowMountExtended(EpicsListRoot, {
+    propsData: {
+      initialFilterParams,
+    },
+    apolloProvider: mockApollo,
+    provide,
     stubs: {
-      IssuableList: stubComponent(IssuableList),
+      IssuableList,
+      IssuableItem,
     },
   });
+};
 
 describe('EpicsListRoot', () => {
-  let wrapper;
-
-  beforeEach(() => {
-    wrapper = createComponent();
-  });
-
-  afterEach(() => {
-    wrapper.destroy();
-  });
+  const getIssuableList = () => wrapper.findComponent(IssuableList);
+  const findAllIssuableReference = () => wrapper.findAllByTestId('issuable-reference');
+  const findCreateWorkItemModal = () => wrapper.findComponent(CreateWorkItemModal);
 
   describe('methods', () => {
+    beforeEach(() => {
+      createComponent();
+    });
+
     describe('epicReference', () => {
-      const mockEpicWithPath = {
-        ...mockFormattedEpic,
-        group: {
-          fullPath: 'gitlab-org/marketing',
-        },
-      };
-      const mockEpicWithoutPath = {
-        ...mockFormattedEpic,
-        group: {
-          fullPath: 'gitlab-org',
-        },
-      };
-
-      it.each`
-        epic                   | reference
-        ${mockEpicWithPath}    | ${'gitlab-org/marketing&2'}
-        ${mockEpicWithoutPath} | ${'&2'}
-      `(
-        'returns string "$reference" based on provided `epic.group.fullPath`',
-        ({ epic, reference }) => {
-          expect(wrapper.vm.epicReference(epic)).toBe(reference);
-        },
-      );
-    });
-
-    describe('epicTimeframe', () => {
-      it.each`
-        startDate     | dueDate        | returnValue
-        ${'2021-1-1'} | ${'2021-2-28'} | ${'Jan 1 – Feb 28, 2021'}
-        ${'2021-1-1'} | ${'2022-2-28'} | ${'Jan 1, 2021 – Feb 28, 2022'}
-        ${'2021-1-1'} | ${null}        | ${'Jan 1, 2021 – No due date'}
-        ${null}       | ${'2021-2-28'} | ${'No start date – Feb 28, 2021'}
-      `(
-        'returns string "$returnValue" when startDate is $startDate and dueDate is $dueDate',
-        ({ startDate, dueDate, returnValue }) => {
-          expect(
-            wrapper.vm.epicTimeframe({
-              startDate,
-              dueDate,
-            }),
-          ).toBe(returnValue);
-        },
-      );
-    });
-
-    describe('fetchEpicsBy', () => {
-      it('updates prevPageCursor and nextPageCursor values when provided propsName param is "currentPage"', async () => {
-        wrapper.setData({
-          epics: {
-            pageInfo: mockPageInfo,
-          },
+      it('renders Epic Reference based provided `epic.group.fullPath`', async () => {
+        await waitForPromises();
+        mockEpics.forEach((epic, index) => {
+          expect(findAllIssuableReference().at(index).text()).toBe(
+            `${epic.group.fullPath}&${epic.iid}`,
+          );
         });
-        wrapper.vm.fetchEpicsBy('currentPage', 2);
-
-        await wrapper.vm.$nextTick();
-
-        expect(wrapper.vm.prevPageCursor).toBe('');
-        expect(wrapper.vm.nextPageCursor).toBe(mockPageInfo.endCursor);
-        expect(wrapper.vm.currentPage).toBe(2);
       });
+    });
+  });
+
+  describe('fetchEpicsBy', () => {
+    it('updates prevPageCursor and nextPageCursor values when provided propsName param is "currentPage"', async () => {
+      createComponent({
+        provide: {
+          ...mockProvide,
+          prev: mockPageInfo.startCursor,
+          next: mockPageInfo.endCursor,
+        },
+      });
+
+      await waitForPromises();
+
+      expect(requestHandler).toHaveBeenCalledWith(
+        expect.objectContaining({
+          prevPageCursor: mockPageInfo.startCursor,
+          nextPageCursor: '',
+          lastPageSize: 2,
+        }),
+      );
+
+      getIssuableList().vm.$emit('page-change', 2);
+
+      await waitForPromises();
+
+      expect(requestHandler).toHaveBeenCalledWith(
+        expect.objectContaining({
+          prevPageCursor: '',
+          nextPageCursor: '',
+          firstPageSize: 2,
+        }),
+      );
+    });
+
+    it('updates prevPageCursor and nextPageCursor values when provided propsName param is "sortedBy"', async () => {
+      createComponent({
+        provide: {
+          ...mockProvide,
+          page: 2,
+          prev: mockPageInfo.startCursor,
+          next: mockPageInfo.endCursor,
+        },
+      });
+
+      await waitForPromises();
+
+      expect(requestHandler).toHaveBeenCalledWith(
+        expect.objectContaining({
+          prevPageCursor: mockPageInfo.startCursor,
+          nextPageCursor: '',
+        }),
+      );
+
+      getIssuableList().vm.$emit('sort', 'TITLE_DESC');
+
+      await waitForPromises();
+
+      expect(requestHandler).toHaveBeenCalledWith(
+        expect.objectContaining({
+          prevPageCursor: '',
+          nextPageCursor: '',
+        }),
+      );
     });
   });
 
   describe('template', () => {
-    const getIssuableList = () => wrapper.find(IssuableList);
-
     it('renders issuable-list component', async () => {
-      jest.spyOn(wrapper.vm, 'getFilteredSearchTokens');
-      wrapper.setData({
-        filterParams: {
-          search: 'foo',
-        },
-      });
+      createComponent();
+      await waitForPromises();
 
-      await wrapper.vm.$nextTick();
+      getIssuableList().vm.$emit('filter', [
+        { id: 'token-1', type: FILTERED_SEARCH_TERM, value: { data: 'foo' } },
+      ]);
+
+      await nextTick();
 
       expect(getIssuableList().exists()).toBe(true);
       expect(getIssuableList().props()).toMatchObject({
         namespace: mockProvide.groupFullPath,
-        tabs: IssuableListTabs,
+        tabs: issuableListTabs,
         currentTab: 'opened',
-        tabCounts: mockProvide.epicsCount,
-        searchInputPlaceholder: 'Search or filter results...',
-        sortOptions: EpicsSortOptions,
+        tabCounts: {
+          all: 5,
+          closed: 0,
+          opened: 5,
+        },
+        sortOptions: epicsSortOptions,
         initialFilterValue: ['foo'],
         initialSortBy: 'created_desc',
-        urlParams: wrapper.vm.urlParams,
+        urlParams: {
+          author_username: undefined,
+          confidential: undefined,
+          epic_iid: undefined,
+          group_path: undefined,
+          in: undefined,
+          'label_name[]': undefined,
+          layout: undefined,
+          milestone_title: undefined,
+          milestones_type: undefined,
+          my_reaction_emoji: undefined,
+          next: undefined,
+          'not[author_username]': undefined,
+          'not[label_name][]': undefined,
+          'not[my_reaction_emoji]': undefined,
+          'or[author_username]': undefined,
+          'or[label_name][]': undefined,
+          page: 1,
+          prev: undefined,
+          progress: undefined,
+          search: 'foo',
+          show_labels: undefined,
+          show_milestones: undefined,
+          show_progress: undefined,
+          sort: 'created_desc',
+          state: 'opened',
+          timeframe_range_type: undefined,
+        },
         issuableSymbol: '&',
         recentSearchesStorageKey: 'epics',
-      });
-
-      expect(wrapper.vm.getFilteredSearchTokens).toHaveBeenCalledWith({
-        supportsEpic: false,
       });
     });
 
     it.each`
-      hasPreviousPage | hasNextPage  | returnValue
-      ${true}         | ${undefined} | ${true}
-      ${undefined}    | ${true}      | ${true}
-      ${false}        | ${undefined} | ${false}
-      ${undefined}    | ${false}     | ${false}
-      ${false}        | ${false}     | ${false}
-      ${true}         | ${true}      | ${true}
+      hasPreviousPage | hasNextPage | returnValue
+      ${true}         | ${false}    | ${true}
+      ${false}        | ${true}     | ${true}
+      ${false}        | ${false}    | ${false}
+      ${false}        | ${false}    | ${false}
+      ${false}        | ${false}    | ${false}
+      ${true}         | ${true}     | ${true}
     `(
       'sets showPaginationControls prop value as $returnValue when hasPreviousPage is $hasPreviousPage and hasNextPage is $hasNextPage within `epics.pageInfo`',
       async ({ hasPreviousPage, hasNextPage, returnValue }) => {
-        wrapper.setData({
-          epics: {
+        createComponent({
+          handler: groupEpicsQueryHandler({
             pageInfo: {
+              ...mockPageInfo,
               hasPreviousPage,
               hasNextPage,
+              __typename: 'PageInfo',
             },
-          },
+          }),
         });
 
-        await wrapper.vm.$nextTick();
-
+        await waitForPromises();
         expect(getIssuableList().props('showPaginationControls')).toBe(returnValue);
       },
     );
 
     it('sets previousPage prop value a number representing previous page based on currentPage value', async () => {
-      wrapper.setData({
-        currentPage: 3,
-      });
+      createComponent();
+      getIssuableList().vm.$emit('page-change', 3);
 
-      await wrapper.vm.$nextTick();
+      await nextTick();
 
-      expect(wrapper.vm.previousPage).toBe(2);
+      expect(getIssuableList().props('previousPage')).toBe(2);
     });
 
     it('sets nextPage prop value a number representing next page based on currentPage value', async () => {
-      wrapper.setData({
-        currentPage: 1,
-        epicsCount: {
-          opened: 5,
-          closed: 0,
-          all: 5,
+      createComponent({
+        provide: {
+          ...mockProvide,
+          page: 2,
         },
       });
 
-      await wrapper.vm.$nextTick();
+      await nextTick();
 
-      expect(getIssuableList().props('nextPage')).toBe(2);
+      expect(getIssuableList().props('nextPage')).toBe(3);
     });
 
     it('sets nextPage prop value as `null` when currentPage is already last page', async () => {
-      wrapper.setData({
-        currentPage: 3,
-        epicsCount: {
-          opened: 5,
-          closed: 0,
-          all: 5,
+      createComponent({
+        provide: {
+          ...mockProvide,
+          page: 3,
         },
       });
 
-      await wrapper.vm.$nextTick();
+      await waitForPromises();
 
       expect(getIssuableList().props('nextPage')).toBeNull();
     });
+  });
+
+  it('renders create work item modal when the user has permissions and the feature is enabled', () => {
+    createComponent({
+      provide: {
+        ...mockProvide,
+        glFeatures: {
+          namespaceLevelWorkItems: true,
+        },
+      },
+    });
+
+    expect(findCreateWorkItemModal().exists()).toBe(true);
+    expect(findCreateWorkItemModal().props()).toMatchObject({
+      isGroup: true,
+      workItemTypeName: WORK_ITEM_TYPE_ENUM_EPIC,
+    });
+  });
+
+  it('refetches the list if a new work item is created', async () => {
+    createComponent({
+      provide: {
+        ...mockProvide,
+        glFeatures: {
+          namespaceLevelWorkItems: true,
+        },
+      },
+    });
+    await waitForPromises();
+
+    expect(requestHandler).toHaveBeenCalledTimes(1);
+
+    findCreateWorkItemModal().vm.$emit('workItemCreated');
+    await waitForPromises();
+
+    expect(requestHandler).toHaveBeenCalledTimes(2);
   });
 });

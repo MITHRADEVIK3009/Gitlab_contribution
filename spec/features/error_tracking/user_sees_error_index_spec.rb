@@ -2,7 +2,8 @@
 
 require 'spec_helper'
 
-RSpec.describe 'View error index page', :js, :use_clean_rails_memory_store_caching, :sidekiq_inline do
+RSpec.describe 'View error index page', :js, :use_clean_rails_memory_store_caching, :sidekiq_inline,
+  feature_category: :observability do
   include_context 'sentry error tracking context feature'
 
   let_it_be(:issues_response_body) { fixture_file('sentry/issues_sample_response.json') }
@@ -18,7 +19,7 @@ RSpec.describe 'View error index page', :js, :use_clean_rails_memory_store_cachi
 
   context 'with current user as project owner' do
     before do
-      sign_in(project.owner)
+      sign_in(project.first_owner)
 
       visit project_error_tracking_index_path(project)
     end
@@ -43,13 +44,13 @@ RSpec.describe 'View error index page', :js, :use_clean_rails_memory_store_cachi
   context 'with error tracking settings disabled' do
     before do
       project_error_tracking_settings.update!(enabled: false)
-      sign_in(project.owner)
+      sign_in(project.first_owner)
 
       visit project_error_tracking_index_path(project)
     end
 
     it 'renders call to action' do
-      expect(page).to have_content('Enable error tracking')
+      expect(page).to have_content('Monitor your errors directly in GitLab.')
     end
   end
 
@@ -64,7 +65,7 @@ RSpec.describe 'View error index page', :js, :use_clean_rails_memory_store_cachi
     end
 
     it 'renders not found' do
-      expect(page).to have_content('Page Not Found')
+      expect(page).to have_content('Page not found')
     end
   end
 end

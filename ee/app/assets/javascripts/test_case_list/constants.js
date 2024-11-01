@@ -1,33 +1,28 @@
+import { STATUS_ALL, STATUS_CLOSED, STATUS_OPEN } from '~/issues/constants';
 import { __ } from '~/locale';
 
-export const TestCaseStates = {
-  Opened: 'opened',
-  Closed: 'closed', // Change this to `archived` once supported
-  All: 'all',
-};
-
-export const TestCaseTabs = [
+export const testCaseTabs = [
   {
     id: 'state-opened',
-    name: TestCaseStates.Opened,
+    name: STATUS_OPEN,
     title: __('Open'),
     titleTooltip: __('Filter by test cases that are currently open.'),
   },
   {
     id: 'state-archived',
-    name: TestCaseStates.Closed, // Change this to `Archived` once supported
+    name: STATUS_CLOSED, // Change this to `Archived` once supported
     title: __('Archived'),
     titleTooltip: __('Filter by test cases that are currently archived.'),
   },
   {
     id: 'state-all',
-    name: TestCaseStates.All,
+    name: STATUS_ALL,
     title: __('All'),
     titleTooltip: __('Show all test cases.'),
   },
 ];
 
-export const AvailableSortOptions = [
+export const availableSortOptions = [
   {
     id: 1,
     title: __('Created date'),
@@ -38,7 +33,7 @@ export const AvailableSortOptions = [
   },
   {
     id: 2,
-    title: __('Last updated'),
+    title: __('Updated date'),
     sortDirection: {
       descending: 'updated_desc',
       ascending: 'updated_asc',
@@ -46,9 +41,7 @@ export const AvailableSortOptions = [
   },
 ];
 
-export const FilterStateEmptyMessage = {
+export const filterStateEmptyMessage = {
   opened: __('There are no open test cases'),
   closed: __('There are no archived test cases'),
 };
-
-export const DEFAULT_PAGE_SIZE = 20;

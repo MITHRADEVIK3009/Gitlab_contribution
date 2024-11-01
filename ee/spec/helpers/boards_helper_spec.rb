@@ -8,28 +8,16 @@ RSpec.describe BoardsHelper do
   let_it_be_with_refind(:project) { create(:project) }
   let_it_be(:project_board) { create(:board, project: project) }
 
-  describe '#board_list_data' do
-    let(:results) { helper.board_list_data }
+  describe '#build_issue_link_base' do
+    context 'when epic board' do
+      let_it_be(:epic_board) { create(:epic_board, group: group) }
 
-    it 'contains an endpoint to get users list' do
-      assign(:board, project_board)
-      assign(:project, project)
+      it 'generates the correct url' do
+        assign(:board, epic_board)
+        assign(:group, group)
 
-      expect(results).to include(list_assignees_path: "/-/boards/#{project_board.id}/users.json")
-    end
-  end
-
-  describe '#current_board_json' do
-    let(:board_json) { helper.current_board_json }
-    let(:label1) { create(:label, name: "feijoa") }
-    let(:label2) { create(:label, name: "pineapple") }
-    let(:milestone) { create(:milestone) }
-
-    it 'serializes with child object attributes' do
-      board = create(:board, project: project, milestone: milestone, assignee: user, labels: [label1, label2])
-      assign(:board, board)
-
-      expect(board_json).to match_schema('current-board', dir: 'ee')
+        expect(helper.build_issue_link_base).to eq "/groups/#{group.full_path}/-/epics"
+      end
     end
   end
 
@@ -61,6 +49,11 @@ RSpec.describe BoardsHelper do
         allow(helper).to receive(:can?).with(user, :create_non_backlog_issues, project_board).and_return(true)
         allow(helper).to receive(:can?).with(user, :admin_issue, project_board).and_return(true)
         allow(helper).to receive(:can?).with(user, :admin_issue_board_list, project).and_return(false)
+        allow(helper).to receive(:can?).with(user, :admin_issue_board, project).and_return(false)
+        allow(helper).to receive(:can?).with(user, :admin_label, project).and_return(false)
+        allow(helper).to receive(:can?).with(user, :create_saved_replies, project).and_return(false)
+        allow(helper).to receive(:can?).with(user, :create_work_item, project.group).and_return(false)
+        allow(helper).to receive(:can?).with(user, :bulk_admin_epic, project).and_return(false)
       end
 
       shared_examples 'serializes the availability of a licensed feature' do |feature_name, feature_key|
@@ -93,7 +86,7 @@ RSpec.describe BoardsHelper do
       end
 
       context 'when board is scoped to an iteration' do
-        let_it_be(:iteration) { create(:iteration, group: group) }
+        let_it_be(:iteration) { create(:iteration, iterations_cadence: create(:iterations_cadence, group: group)) }
 
         before do
           project_board.update!(iteration: iteration)
@@ -107,19 +100,22 @@ RSpec.describe BoardsHelper do
 
       context "group and project-level licensed features" do
         [[:multiple_issue_assignees, :multiple_assignees_feature_available],
-         [:issue_weights, :weight_feature_available],
-         [:board_milestone_lists, :milestone_lists_available],
-         [:board_assignee_lists, :assignee_lists_available],
-         [:scoped_labels, :scoped_labels]].each do |feature_name, feature_key|
+          [:issue_weights, :weight_feature_available],
+          [:board_milestone_lists, :milestone_lists_available],
+          [:board_assignee_lists, :assignee_lists_available],
+          [:issuable_health_status, :health_status_feature_available],
+          [:scoped_labels, :scoped_labels],
+          [:scoped_issue_board, :scoped_issue_board_feature_enabled]].each do |feature_name, feature_key|
           include_examples "serializes the availability of a licensed feature", feature_name, feature_key
         end
       end
 
       context "group-level licensed features" do
         [[:board_iteration_lists, :iteration_lists_available],
-         [:epics, :epic_feature_available],
-         [:iterations, :iteration_feature_available],
-         [:subepics, :sub_epics_feature_available]].each do |feature_name, feature_key|
+          [:epics, :epic_feature_available],
+          [:iterations, :iteration_feature_available],
+          [:issuable_health_status, :health_status_feature_available],
+          [:subepics, :sub_epics_feature_available]].each do |feature_name, feature_key|
           include_examples "serializes the availability of a licensed feature", feature_name, feature_key
         end
       end
@@ -133,11 +129,22 @@ RSpec.describe BoardsHelper do
         assign(:group, group)
 
         allow(helper).to receive(:can?).with(user, :create_non_backlog_issues, epic_board).and_return(false)
+        allow(helper).to receive(:can?).with(user, :create_epic, group).and_return(true)
         allow(helper).to receive(:can?).with(user, :admin_epic, epic_board).and_return(true)
         allow(helper).to receive(:can?).with(user, :admin_epic_board_list, group).and_return(true)
+        allow(helper).to receive(:can?).with(user, :admin_epic_board, group).and_return(true)
 
         allow(helper).to receive(:can?).with(user, :admin_issue, group).and_return(false)
         allow(helper).to receive(:can?).with(user, :admin_issue_board_list, group).and_return(false)
+        allow(helper).to receive(:can?).with(user, :admin_issue_board, group).and_return(false)
+        allow(helper).to receive(:can?).with(user, :admin_label, group).and_return(false)
+        allow(helper).to receive(:can?).with(user, :create_saved_replies, group).and_return(false)
+        allow(helper).to receive(:can?).with(user, :create_work_item, group).and_return(false)
+        allow(helper).to receive(:can?).with(user, :bulk_admin_epic, group).and_return(false)
+      end
+
+      it 'returns the correct permission for creating an epic from board' do
+        expect(board_data[:can_create_epic]).to eq "true"
       end
 
       it 'returns the correct permission for updating the board' do
@@ -146,6 +153,10 @@ RSpec.describe BoardsHelper do
 
       it 'returns the correct permission for administering the boards lists' do
         expect(board_data[:can_admin_list]).to eq "true"
+      end
+
+      it 'returns the correct permission for administering the boards' do
+        expect(board_data[:can_admin_board]).to eq "true"
       end
     end
   end

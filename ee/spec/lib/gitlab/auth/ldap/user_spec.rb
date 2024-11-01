@@ -5,7 +5,8 @@ require 'spec_helper'
 RSpec.describe Gitlab::Auth::Ldap::User do
   include LdapHelpers
 
-  let(:ldap_user) { described_class.new(auth_hash) }
+  let_it_be(:organization) { create(:organization) }
+  let(:ldap_user) { described_class.new(auth_hash, organization_id: organization.id) }
   let(:gl_user) { ldap_user.gl_user }
   let(:info) do
     {
@@ -27,6 +28,7 @@ RSpec.describe Gitlab::Auth::Ldap::User do
   before do
     allow(fake_proxy).to receive(:dns_for_group_cn).with(group_cn).and_return(group_member_dns)
     stub_ldap_config(external_groups: external_groups)
+    stub_ldap_setting(enabled: true)
   end
 
   it 'includes the EE module' do
@@ -143,6 +145,12 @@ RSpec.describe Gitlab::Auth::Ldap::User do
           expect(gl_user.external).to be_truthy
         end
       end
+    end
+  end
+
+  describe '#find_user' do
+    it_behaves_like 'finding user when user cap is set' do
+      let(:o_auth_user) { ldap_user }
     end
   end
 end

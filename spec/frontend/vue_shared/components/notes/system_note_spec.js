@@ -1,13 +1,28 @@
+import MockAdapter from 'axios-mock-adapter';
 import { mount } from '@vue/test-utils';
-import initMRPopovers from '~/mr_popover/index';
+import waitForPromises from 'helpers/wait_for_promises';
 import createStore from '~/notes/stores';
 import IssueSystemNote from '~/vue_shared/components/notes/system_note.vue';
+import axios from '~/lib/utils/axios_utils';
+import { HTTP_STATUS_OK } from '~/lib/utils/http_status';
+import { renderGFM } from '~/behaviors/markdown/render_gfm';
 
-jest.mock('~/mr_popover/index', () => jest.fn());
+jest.mock('~/behaviors/markdown/render_gfm');
 
 describe('system note component', () => {
   let vm;
   let props;
+  let mock;
+
+  function createComponent(propsData = {}) {
+    const store = createStore();
+    store.dispatch('setTargetNoteHash', `note_${props.note.id}`);
+
+    vm = mount(IssueSystemNote, {
+      store,
+      propsData,
+    });
+  }
 
   beforeEach(() => {
     props = {
@@ -27,39 +42,66 @@ describe('system note component', () => {
       },
     };
 
-    const store = createStore();
-    store.dispatch('setTargetNoteHash', `note_${props.note.id}`);
-
-    vm = mount(IssueSystemNote, {
-      store,
-      propsData: props,
-    });
+    mock = new MockAdapter(axios);
   });
 
   afterEach(() => {
-    vm.destroy();
+    mock.restore();
   });
 
   it('should render a list item with correct id', () => {
+    createComponent(props);
+
     expect(vm.attributes('id')).toEqual(`note_${props.note.id}`);
   });
 
   it('should render target class is note is target note', () => {
+    createComponent(props);
+
     expect(vm.classes()).toContain('target');
   });
 
-  it('should render svg icon', () => {
-    expect(vm.find('.timeline-icon svg').exists()).toBe(true);
+  it('should render svg icon only for certain icons', () => {
+    const ALLOWED_ICONS = ['check', 'merge', 'merge-request-close', 'issue-close'];
+    createComponent(props);
+
+    expect(vm.find('[data-testid="timeline-icon"]').exists()).toBe(false);
+
+    ALLOWED_ICONS.forEach((icon) => {
+      createComponent({ note: { ...props.note, system_note_icon_name: icon } });
+      expect(vm.find('[data-testid="timeline-icon"]').exists()).toBe(true);
+    });
   });
 
   // Redcarpet Markdown renderer wraps text in `<p>` tags
   // we need to strip them because they break layout of commit lists in system notes:
   // https://gitlab.com/gitlab-org/gitlab-foss/uploads/b07a10670919254f0220d3ff5c1aa110/jqzI.png
   it('removes wrapping paragraph from note HTML', () => {
+    createComponent(props);
+
     expect(vm.find('.system-note-message').html()).toContain('<span>closed</span>');
   });
 
-  it('should initMRPopovers onMount', () => {
-    expect(initMRPopovers).toHaveBeenCalled();
+  it('should renderGFM onMount', () => {
+    createComponent(props);
+
+    expect(renderGFM).toHaveBeenCalled();
+  });
+
+  it('renders outdated code lines', async () => {
+    mock
+      .onGet('/outdated_line_change_path')
+      .reply(HTTP_STATUS_OK, [
+        { rich_text: 'console.log', type: 'new', line_code: '123', old_line: null, new_line: 1 },
+      ]);
+
+    createComponent({
+      note: { ...props.note, outdated_line_change_path: '/outdated_line_change_path' },
+    });
+
+    await vm.find("[data-testid='outdated-lines-change-btn']").trigger('click');
+    await waitForPromises();
+
+    expect(vm.find("[data-testid='outdated-lines']").exists()).toBe(true);
   });
 });

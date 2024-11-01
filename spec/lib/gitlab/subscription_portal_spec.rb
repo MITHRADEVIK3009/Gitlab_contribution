@@ -2,26 +2,38 @@
 
 require 'spec_helper'
 
-RSpec.describe ::Gitlab::SubscriptionPortal, skip: Gitlab.jh? do
+RSpec.describe ::Gitlab::SubscriptionPortal do
   using RSpec::Parameterized::TableSyntax
+  include SubscriptionPortalHelper
 
-  where(:method_name, :test, :development, :result) do
-    :default_subscriptions_url | false | false  | 'https://customers.gitlab.com'
-    :default_subscriptions_url | false | true   | 'https://customers.stg.gitlab.com'
-    :default_subscriptions_url | true  | false  | 'https://customers.stg.gitlab.com'
-    :payment_form_url          | false | false  | 'https://customers.gitlab.com/payment_forms/cc_validation'
-    :payment_form_url          | false | true   | 'https://customers.stg.gitlab.com/payment_forms/cc_validation'
-    :payment_form_url          | true  | false  | 'https://customers.stg.gitlab.com/payment_forms/cc_validation'
+  let(:env_value) { nil }
+
+  before do
+    stub_env('CUSTOMER_PORTAL_URL', env_value)
   end
 
-  with_them do
-    subject { described_class.method(method_name).call }
-
-    before do
-      allow(Rails).to receive_message_chain(:env, :test?).and_return(test)
-      allow(Rails).to receive_message_chain(:env, :development?).and_return(development)
+  describe 'class methods' do
+    where(:method_name, :result) do
+      :payment_validation_form_id | 'payment_method_validation'
+      :registration_validation_form_id | 'cc_registration_validation'
     end
 
-    it { is_expected.to eq(result) }
+    with_them do
+      subject { described_class.send(method_name) }
+
+      it { is_expected.to eq(result) }
+    end
+  end
+
+  describe 'constants' do
+    where(:constant_name, :result) do
+      'REGISTRATION_VALIDATION_FORM_ID' | 'cc_registration_validation'
+    end
+
+    with_them do
+      subject { "#{described_class}::#{constant_name}".constantize }
+
+      it { is_expected.to eq(result) }
+    end
   end
 end

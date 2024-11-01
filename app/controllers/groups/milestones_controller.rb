@@ -6,7 +6,8 @@ class Groups::MilestonesController < Groups::ApplicationController
   before_action :milestone, only: [:edit, :show, :update, :issues, :merge_requests, :participants, :labels, :destroy]
   before_action :authorize_admin_milestones!, only: [:edit, :new, :create, :update, :destroy]
 
-  feature_category :issue_tracking
+  feature_category :team_planning
+  urgency :low
 
   def index
     respond_to do |format|
@@ -34,16 +35,48 @@ class Groups::MilestonesController < Groups::ApplicationController
     end
   end
 
-  def show
-  end
+  def show; end
 
-  def edit
-  end
+  def edit; end
 
   def update
     Milestones::UpdateService.new(@milestone.parent, current_user, milestone_params).execute(@milestone)
 
-    redirect_to milestone_path(@milestone)
+    respond_to do |format|
+      format.html do
+        if @milestone.valid?
+          redirect_to milestone_path(@milestone)
+        else
+          render :edit
+        end
+      end
+
+      format.json do
+        if @milestone.valid?
+          head :no_content
+        else
+          render json: { errors: @milestone.errors.full_messages }, status: :unprocessable_entity
+        end
+      end
+    end
+  rescue ActiveRecord::StaleObjectError
+    respond_to do |format|
+      format.html do
+        @conflict = true
+        render :edit
+      end
+
+      format.json do
+        render json: {
+          errors: [
+            format(
+              _("Someone edited this %{model_name} at the same time you did. Please refresh your browser and make sure your changes will not unintentionally remove theirs."), # rubocop:disable Layout/LineLength
+              model_name: _('milestone')
+            )
+          ]
+        }, status: :conflict
+      end
+    end
   end
 
   def destroy
@@ -58,11 +91,19 @@ class Groups::MilestonesController < Groups::ApplicationController
   private
 
   def authorize_admin_milestones!
-    return render_404 unless can?(current_user, :admin_milestone, group)
+    render_404 unless can?(current_user, :admin_milestone, group)
   end
 
   def milestone_params
-    params.require(:milestone).permit(:title, :description, :start_date, :due_date, :state_event)
+    params.require(:milestone)
+    .permit(
+      :description,
+      :due_date,
+      :lock_version,
+      :start_date,
+      :state_event,
+      :title
+    )
   end
 
   def milestones

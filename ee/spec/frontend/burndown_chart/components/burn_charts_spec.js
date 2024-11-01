@@ -1,14 +1,27 @@
-import { GlButton } from '@gitlab/ui';
 import { shallowMount } from '@vue/test-utils';
 import axios from 'axios';
 import MockAdapter from 'axios-mock-adapter';
-import BurnCharts from 'ee/burndown_chart/components/burn_charts.vue';
+import timezoneMock from 'timezone-mock';
+import Vue from 'vue';
+import VueApollo from 'vue-apollo';
+import { HTTP_STATUS_OK } from '~/lib/utils/http_status';
+import SegmentedControlButtonGroup from '~/vue_shared/components/segmented_control_button_group.vue';
+import BurnupQueryIteration from 'shared_queries/burndown_chart/burnup.iteration.query.graphql';
+import BurnupQueryMilestone from 'shared_queries/burndown_chart/burnup.milestone.query.graphql';
+import BurnCharts, {
+  FILTER_BY_ISSUES,
+  FILTER_BY_ISSUE_WEIGHT,
+} from 'ee/burndown_chart/components/burn_charts.vue';
 import BurndownChart from 'ee/burndown_chart/components/burndown_chart.vue';
 import BurnupChart from 'ee/burndown_chart/components/burnup_chart.vue';
 import OpenTimeboxSummary from 'ee/burndown_chart/components/open_timebox_summary.vue';
 import TimeboxSummaryCards from 'ee/burndown_chart/components/timebox_summary_cards.vue';
+import createMockApollo from 'helpers/mock_apollo_helper';
 import { useFakeDate } from 'helpers/fake_date';
-import { day1, day2, day3, day4 } from '../mock_data';
+import waitForPromises from 'helpers/wait_for_promises';
+import { day1, day2, day3, day4, getBurnupQueryIterationSuccess } from '../mock_data';
+
+Vue.use(VueApollo);
 
 function useFakeDateFromDay({ date }) {
   const [year, month, day] = date.split('-');
@@ -20,15 +33,12 @@ describe('burndown_chart', () => {
   let wrapper;
   let mock;
 
-  const findFilterLabel = () => wrapper.find({ ref: 'filterLabel' });
-  const findIssuesButton = () => wrapper.find({ ref: 'totalIssuesButton' });
-  const findWeightButton = () => wrapper.find({ ref: 'totalWeightButton' });
-  const findActiveButtons = () =>
-    wrapper.findAll(GlButton).filter((button) => button.attributes().category === 'primary');
-  const findBurndownChart = () => wrapper.find(BurndownChart);
-  const findBurnupChart = () => wrapper.find(BurnupChart);
-  const findOldBurndownChartButton = () => wrapper.find({ ref: 'oldBurndown' });
-  const findNewBurndownChartButton = () => wrapper.find({ ref: 'newBurndown' });
+  const findFilterLabel = () => wrapper.findComponent({ ref: 'filterLabel' });
+  const findFilterByControl = () => wrapper.findComponent(SegmentedControlButtonGroup);
+  const findBurndownChart = () => wrapper.findComponent(BurndownChart);
+  const findBurnupChart = () => wrapper.findComponent(BurnupChart);
+  const findOldBurndownChartButton = () => wrapper.findComponent({ ref: 'oldBurndown' });
+  const findNewBurndownChartButton = () => wrapper.findComponent({ ref: 'newBurndown' });
 
   const defaultProps = {
     fullPath: 'gitlab-org/subgroup',
@@ -39,23 +49,24 @@ describe('burndown_chart', () => {
     burndownEventsPath: '/api/v4/projects/1234/milestones/1/burndown_events',
   };
 
-  const createComponent = ({ props = {}, data = {}, loading = false } = {}) => {
+  const iterationHandlerSuccess = jest
+    .fn()
+    .mockResolvedValue(getBurnupQueryIterationSuccess([day1, day2]));
+  const milestoneHandlerSuccess = jest.fn();
+
+  const createComponent = ({
+    props = {},
+    iterationMockResponse = iterationHandlerSuccess,
+    milestoneMockResponse = milestoneHandlerSuccess,
+  } = {}) => {
     wrapper = shallowMount(BurnCharts, {
+      apolloProvider: createMockApollo([
+        [BurnupQueryIteration, iterationMockResponse],
+        [BurnupQueryMilestone, milestoneMockResponse],
+      ]),
       propsData: {
         ...defaultProps,
         ...props,
-      },
-      mocks: {
-        $apollo: {
-          queries: {
-            report: {
-              loading,
-            },
-          },
-        },
-      },
-      data() {
-        return data;
       },
     });
   };
@@ -66,18 +77,19 @@ describe('burndown_chart', () => {
 
   afterEach(() => {
     mock.restore();
-    wrapper.destroy();
   });
 
-  it('passes loading=true through to charts', () => {
-    createComponent({ loading: true });
+  useFakeDateFromDay(day2);
+
+  it('passes loading through to charts', async () => {
+    createComponent({
+      props: { iterationId: 'gid://gitlab/Iteration/1' },
+    });
 
     expect(findBurndownChart().props('loading')).toBe(true);
     expect(findBurnupChart().props('loading')).toBe(true);
-  });
 
-  it('passes loading=false through to charts', () => {
-    createComponent({ loading: false });
+    await waitForPromises();
 
     expect(findBurndownChart().props('loading')).toBe(false);
     expect(findBurnupChart().props('loading')).toBe(false);
@@ -86,27 +98,25 @@ describe('burndown_chart', () => {
   it('includes Issues and Issue weight buttons', () => {
     createComponent();
 
-    expect(findIssuesButton().text()).toBe('Issues');
-    expect(findWeightButton().text()).toBe('Issue weight');
+    expect(findFilterByControl().props('options')).toEqual([
+      { value: 'issues', text: 'Issue count', props: { 'data-testid': 'issue-button' } },
+      { value: 'issue_weight', text: 'Issue weight', props: { 'data-testid': 'weight-button' } },
+    ]);
   });
 
   it('defaults to total issues', () => {
     createComponent();
 
-    expect(findActiveButtons()).toHaveLength(1);
-    expect(findActiveButtons().at(0).text()).toBe('Issues');
+    expect(findFilterByControl().props('value')).toBe(FILTER_BY_ISSUES);
     expect(findBurndownChart().props('issuesSelected')).toBe(true);
   });
 
   it('toggles Issue weight', async () => {
     createComponent();
 
-    findWeightButton().vm.$emit('click');
+    await findFilterByControl().vm.$emit('input', FILTER_BY_ISSUE_WEIGHT);
 
-    await wrapper.vm.$nextTick();
-
-    expect(findActiveButtons()).toHaveLength(1);
-    expect(findActiveButtons().at(0).text()).toBe('Issue weight');
+    expect(findFilterByControl().props('value')).toBe(FILTER_BY_ISSUE_WEIGHT);
     expect(findBurndownChart().props('issuesSelected')).toBe(false);
   });
 
@@ -119,35 +129,28 @@ describe('burndown_chart', () => {
   it('sets section title and chart title correctly', () => {
     createComponent();
 
-    expect(findFilterLabel().text()).toBe('Filter by');
+    expect(findFilterLabel().text()).toBe('Display by');
     expect(findBurndownChart().props().showTitle).toBe(true);
   });
 
   it('sets weight prop of burnup chart', async () => {
     createComponent();
 
-    findWeightButton().vm.$emit('click');
-
-    await wrapper.vm.$nextTick();
+    await findFilterByControl().vm.$emit('input', FILTER_BY_ISSUE_WEIGHT);
 
     expect(findBurnupChart().props('issuesSelected')).toBe(false);
   });
 
   it('renders IterationReportSummaryOpen for open iteration', () => {
     createComponent({
-      data: {
-        report: {
-          stats: {},
-        },
-      },
       props: {
         iterationState: 'open',
-        iterationId: 'gid://gitlab/Iteration/11',
+        iterationId: 'gid://gitlab/Iteration/1',
       },
     });
 
-    expect(wrapper.find(OpenTimeboxSummary).props()).toEqual({
-      iterationId: 'gid://gitlab/Iteration/11',
+    expect(wrapper.findComponent(OpenTimeboxSummary).props()).toEqual({
+      iterationId: 'gid://gitlab/Iteration/1',
       displayValue: 'count',
       namespaceType: 'group',
       fullPath: defaultProps.fullPath,
@@ -156,78 +159,114 @@ describe('burndown_chart', () => {
 
   it('renders TimeboxSummaryCards for closed iterations', () => {
     createComponent({
-      data: {
-        report: {
-          stats: {},
-        },
-      },
       props: {
         iterationState: 'closed',
         iterationId: 'gid://gitlab/Iteration/1',
       },
     });
 
-    expect(wrapper.find(TimeboxSummaryCards).exists()).toBe(true);
+    expect(wrapper.findComponent(TimeboxSummaryCards).exists()).toBe(true);
   });
 
-  it('uses burndown data computed from burnup data', () => {
-    createComponent({
-      data: {
-        report: {
-          burnupData: [day1],
+  describe('burndown props', () => {
+    beforeEach(async () => {
+      createComponent({
+        props: {
+          iterationId: 'gid://gitlab/Iteration/1',
+          startDate: day1.date,
+          dueDate: day2.date,
         },
-      },
+      });
+      await waitForPromises();
     });
-    const { openIssuesCount, openIssuesWeight } = findBurndownChart().props();
 
-    const expectedCount = [day1.date, day1.scopeCount - day1.completedCount];
-    const expectedWeight = [day1.date, day1.scopeWeight - day1.completedWeight];
+    it('sets openIssueCount based on computed burnup data', () => {
+      const { openIssuesCount } = findBurndownChart().props();
 
-    expect(openIssuesCount).toEqual([expectedCount]);
-    expect(openIssuesWeight).toEqual([expectedWeight]);
+      const expectedCount = [
+        [day1.date, day1.scopeCount - day1.completedCount],
+        [day2.date, day2.scopeCount - day2.completedCount],
+      ];
+
+      expect(openIssuesCount).toEqual(expectedCount);
+    });
+
+    it('sets openIssueWeight based on computed burnup data', async () => {
+      await findFilterByControl().vm.$emit('input', FILTER_BY_ISSUE_WEIGHT);
+      await waitForPromises();
+
+      const { openIssuesWeight } = findBurndownChart().props();
+      const expectedWeight = [
+        [day1.date, day1.scopeWeight - day1.completedWeight],
+        [day2.date, day2.scopeWeight - day2.completedWeight],
+      ];
+
+      expect(openIssuesWeight).toEqual(expectedWeight);
+    });
   });
 
   describe('showNewOldBurndownToggle', () => {
-    it('hides old/new burndown buttons if props is false', () => {
+    it('hides old/new burndown buttons when showNewOldBurndownToggle is false', () => {
       createComponent({ props: { showNewOldBurndownToggle: false } });
 
       expect(findOldBurndownChartButton().exists()).toBe(false);
       expect(findNewBurndownChartButton().exists()).toBe(false);
     });
 
-    it('shows old/new burndown buttons if prop true', () => {
+    it('shows old/new burndown buttons when showNewOldBurndownToggle is true', () => {
       createComponent({ props: { showNewOldBurndownToggle: true } });
 
       expect(findOldBurndownChartButton().exists()).toBe(true);
       expect(findNewBurndownChartButton().exists()).toBe(true);
     });
 
-    it('calls fetchLegacyBurndownEvents, but only once', () => {
-      createComponent({ props: { showNewOldBurndownToggle: true } });
-      jest.spyOn(wrapper.vm, 'fetchLegacyBurndownEvents');
-      mock.onGet(defaultProps.burndownEventsPath).reply(200, []);
+    it('calls fetchLegacyBurndownEvents, but only once', async () => {
+      createComponent({ props: { showNewOldBurndownToggle: true, startDate: day2.date } });
+      mock
+        .onGet(defaultProps.burndownEventsPath)
+        .reply(HTTP_STATUS_OK, [{ action: 'created', created_at: day2.date }]);
+      const expectedOpenIssuesCount = [[day2.date, 1]];
 
-      findOldBurndownChartButton().vm.$emit('click');
+      await findOldBurndownChartButton().vm.$emit('click');
+      await waitForPromises();
 
-      expect(wrapper.vm.fetchLegacyBurndownEvents).toHaveBeenCalledTimes(1);
+      expect(findBurndownChart().props().openIssuesCount).toEqual(expectedOpenIssuesCount);
+
+      // test that cached legacy burndown events are used by changing response
+      mock.onGet(defaultProps.burndownEventsPath).reply(HTTP_STATUS_OK, []);
+
+      await findNewBurndownChartButton().vm.$emit('click');
+      await findOldBurndownChartButton().vm.$emit('click');
+      await waitForPromises();
+
+      expect(findBurndownChart().props().openIssuesCount).toEqual(expectedOpenIssuesCount);
     });
   });
 
-  // some separate tests for the update function since it has a bunch of logic
   describe('padSparseBurnupData function', () => {
     useFakeDateFromDay(day4);
 
-    beforeEach(() => {
+    const createComponentForBurnupData = async (days) => {
       createComponent({
-        props: { startDate: day1.date, dueDate: day4.date },
+        props: {
+          startDate: day1.date,
+          dueDate: day4.date,
+          iterationId: 'gid://gitlab/Iteration/11',
+        },
+        iterationMockResponse: jest.fn().mockResolvedValue(getBurnupQueryIterationSuccess(days)),
       });
-    });
+      await waitForPromises();
+    };
 
-    it('pads data from startDate if no startDate values', () => {
-      const result = wrapper.vm.padSparseBurnupData([day2, day3, day4]);
+    const getBurnupData = () => findBurnupChart().props().burnupData;
 
-      expect(result.length).toBe(4);
-      expect(result[0]).toEqual({
+    it('pads data from startDate when no startDate values', async () => {
+      await createComponentForBurnupData([day2, day3, day4]);
+
+      const burnupData = getBurnupData();
+
+      expect(burnupData).toHaveLength(4);
+      expect(burnupData[0]).toEqual({
         date: day1.date,
         completedCount: 0,
         completedWeight: 0,
@@ -236,46 +275,96 @@ describe('burndown_chart', () => {
       });
     });
 
-    it('if dueDate is in the past, pad data using last existing value', () => {
-      const result = wrapper.vm.padSparseBurnupData([day1, day2]);
+    it('pads data using last existing value when dueDate is in the past', async () => {
+      await createComponentForBurnupData([day1, day2]);
 
-      expect(result.length).toBe(4);
-      expect(result[2]).toEqual({
-        ...day2,
+      const burnupData = getBurnupData();
+
+      expect(burnupData).toHaveLength(4);
+      expect(burnupData[2]).toMatchObject({
+        completedCount: day2.completedCount,
+        scopeCount: day2.scopeCount,
         date: day3.date,
       });
-      expect(result[3]).toEqual({
-        ...day2,
+      expect(burnupData[3]).toMatchObject({
+        completedCount: day2.completedCount,
+        scopeCount: day2.scopeCount,
         date: day4.date,
       });
+    });
+
+    it('does not add the second last day twice if no data for it and timezone is behind UTC', async () => {
+      timezoneMock.register('US/Pacific');
+
+      await createComponentForBurnupData([day1, day2, day4]);
+
+      const burnupData = getBurnupData();
+
+      expect(burnupData).toHaveLength(4);
+
+      timezoneMock.unregister();
     });
 
     describe('when dueDate is in the future', () => {
       // day3 is before the day4 we set to dueDate in the beforeEach
       useFakeDateFromDay(day3);
 
-      it('pad data up to current date using last existing value', () => {
-        const result = wrapper.vm.padSparseBurnupData([day1, day2]);
+      it('pads data up to current date using last existing value', async () => {
+        await createComponentForBurnupData([day1, day2]);
 
-        expect(result.length).toBe(3);
-        expect(result[2]).toEqual({
-          ...day2,
+        const burnupData = getBurnupData();
+
+        expect(burnupData).toHaveLength(3);
+        expect(burnupData[2]).toMatchObject({
+          scopeCount: day2.scopeCount,
+          completedCount: day2.completedCount,
           date: day3.date,
         });
       });
     });
 
-    it('pads missing days with data from previous days', () => {
-      const result = wrapper.vm.padSparseBurnupData([day1, day4]);
+    it('pads missing days with data from previous days', async () => {
+      await createComponentForBurnupData([day1, day4]);
 
-      expect(result.length).toBe(4);
-      expect(result[1]).toEqual({
-        ...day1,
+      const burnupData = getBurnupData();
+
+      expect(burnupData).toHaveLength(4);
+      expect(burnupData[1]).toMatchObject({
+        scopeCount: day1.scopeCount,
+        completedCount: day1.completedCount,
         date: day2.date,
       });
-      expect(result[2]).toEqual({
-        ...day1,
+      expect(burnupData[2]).toMatchObject({
+        scopeCount: day1.scopeCount,
+        completedCount: day1.completedCount,
         date: day3.date,
+      });
+    });
+  });
+
+  describe('fullPath is only passed for iteration report', () => {
+    it('makes a request with a fullPath for iteration', async () => {
+      createComponent({ props: { iterationId: 'gid://gitlab/Iteration/1' } });
+      await waitForPromises();
+
+      expect(iterationHandlerSuccess).toHaveBeenCalledTimes(1);
+      expect(iterationHandlerSuccess).toHaveBeenCalledWith({
+        milestoneId: '',
+        iterationId: 'gid://gitlab/Iteration/1',
+        weight: false,
+        fullPath: defaultProps.fullPath,
+      });
+    });
+
+    it('makes a request without a fullPath for milestone', async () => {
+      createComponent({ props: { milestoneId: 'gid://gitlab/Milestone/1' } });
+      await waitForPromises();
+
+      expect(milestoneHandlerSuccess).toHaveBeenCalledTimes(1);
+      expect(milestoneHandlerSuccess).toHaveBeenCalledWith({
+        milestoneId: 'gid://gitlab/Milestone/1',
+        iterationId: '',
+        weight: false,
       });
     });
   });

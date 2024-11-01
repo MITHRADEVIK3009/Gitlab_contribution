@@ -3,7 +3,7 @@
 require 'spec_helper'
 require 'tempfile'
 
-RSpec.describe 'Jobs', :clean_gitlab_redis_shared_state do
+RSpec.describe 'Jobs', :clean_gitlab_redis_shared_state, feature_category: :continuous_integration do
   let(:user) { create(:user) }
   let(:user_access_level) { :developer }
   let(:pipeline) { create(:ci_pipeline, project: project) }
@@ -24,7 +24,7 @@ RSpec.describe 'Jobs', :clean_gitlab_redis_shared_state do
         visit project_job_path(project, job)
         wait_for_requests
 
-        expect(page).to have_content('You have used 1000 out of 500 of your shared Runners pipeline minutes.')
+        expect(page).to have_content('You have used 1000 out of 500 of your instance runners compute minutes.')
       end
     end
 
@@ -36,7 +36,25 @@ RSpec.describe 'Jobs', :clean_gitlab_redis_shared_state do
         visit project_job_path(project, job)
         wait_for_requests
 
-        expect(page).not_to have_content('You have used 1000 out of 500 of your shared Runners pipeline minutes.')
+        expect(page).not_to have_content('You have used 1000 out of 500 of your shared Runners compute minutes.')
+      end
+    end
+
+    context 'when job is not running', :js do
+      let(:job) { create(:ci_build, :success, :trace_artifact, pipeline: pipeline) }
+      let(:project) { create(:project, :repository) }
+
+      context 'when namespace is in read-only mode' do
+        it 'does not show retry button' do
+          allow_next_found_instance_of(Namespace) do |instance|
+            allow(instance).to receive(:read_only?).and_return(true)
+          end
+          visit project_job_path(project, job)
+          wait_for_requests
+
+          expect(page).not_to have_link('Retry')
+          expect(page).to have_content('Job succeeded')
+        end
       end
     end
   end

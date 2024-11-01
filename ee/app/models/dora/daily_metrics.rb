@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 module Dora
-  # DevOps Research and Assessment (DORA) key metrics. Deployment Frequency,
-  # Lead Time for Changes, Change Failure Rate and Time to Restore Service
+  # DevOps Research and Assessment (DORA) key metrics. Deployment frequency,
+  # lead time for changes, change failure rate and Time to restore service
   # are tracked as daily summary.
   # Reference: https://cloud.google.com/blog/products/devops-sre/using-the-four-keys-to-measure-your-devops-performance
   class DailyMetrics < ApplicationRecord
@@ -13,121 +13,80 @@ module Dora
     INTERVAL_ALL = 'all'
     INTERVAL_MONTHLY = 'monthly'
     INTERVAL_DAILY = 'daily'
-    METRIC_DEPLOYMENT_FREQUENCY = 'deployment_frequency'
-    METRIC_LEAD_TIME_FOR_CHANGES = 'lead_time_for_changes'
-    AVAILABLE_METRICS = [METRIC_DEPLOYMENT_FREQUENCY, METRIC_LEAD_TIME_FOR_CHANGES].freeze
     AVAILABLE_INTERVALS = [INTERVAL_ALL, INTERVAL_MONTHLY, INTERVAL_DAILY].freeze
+    AVAILABLE_METRICS = BaseMetric.all_metric_classes.map { |klass| klass::METRIC_NAME }.freeze
 
-    scope :for_environments, -> (environments) do
+    scope :for_environments, ->(environments) do
       where(environment: environments)
     end
 
-    scope :in_range_of, -> (after, before) do
+    scope :in_range_of, ->(after, before) do
       where(date: after..before)
     end
 
     class << self
+      def aggregate_for!(metrics, interval)
+        select_query_part = metrics.map do |metric|
+          "#{BaseMetric.for(metric).calculation_query} as metric_#{metric}"
+        end.join(', ')
+
+        case interval
+        when INTERVAL_ALL
+          row = select(select_query_part).take
+          [transform_aggregated_row(row.attributes.merge('interval_date' => nil), metrics)]
+        when INTERVAL_MONTHLY
+          select("DATE_TRUNC('month', date)::date AS interval_date, #{select_query_part}")
+            .group("DATE_TRUNC('month', date)")
+            .order('interval_date ASC')
+            .map { |row| transform_aggregated_row(row, metrics) }
+        when INTERVAL_DAILY
+          select("date AS interval_date, #{select_query_part}")
+            .group('date')
+            .order('interval_date ASC')
+            .map { |row| transform_aggregated_row(row, metrics) }
+        else
+          raise ArgumentError, 'Unknown interval'
+        end
+      end
+
       def refresh!(environment, date)
         raise ArgumentError unless environment.is_a?(::Environment) && date.is_a?(Date)
 
-        deployment_frequency = deployment_frequency(environment, date)
-        lead_time_for_changes = lead_time_for_changes(environment, date)
+        queries_to_refresh = BaseMetric.all_metric_classes.inject({}) do |queries, klass|
+          queries.merge(klass.new(environment, date).data_queries)
+        end
+
+        return unless queries_to_refresh.present?
 
         # This query is concurrent safe upsert with the unique index.
         connection.execute(<<~SQL)
           INSERT INTO #{table_name} (
             environment_id,
             date,
-            deployment_frequency,
-            lead_time_for_changes_in_seconds
+            #{queries_to_refresh.keys.join(', ')}
           )
           VALUES (
             #{environment.id},
-            #{ActiveRecord::Base.connection.quote(date.to_s)},
-            (#{deployment_frequency}),
-            (#{lead_time_for_changes})
+            #{connection.quote(date.to_s)},
+            #{queries_to_refresh.map { |_column, query| "(#{query})" }.join(', ')}
           )
           ON CONFLICT (environment_id, date)
           DO UPDATE SET
-            deployment_frequency = (#{deployment_frequency}),
-            lead_time_for_changes_in_seconds = (#{lead_time_for_changes})
+            #{queries_to_refresh.map { |column, query| "#{column} = (#{query})" }.join(', ')}
         SQL
-      end
 
-      def aggregate_for!(metric, interval)
-        data_query = data_query_for!(metric)
-
-        case interval
-        when INTERVAL_ALL
-          select(data_query).take.data
-        when INTERVAL_MONTHLY
-          select("DATE_TRUNC('month', date)::date AS month, #{data_query}")
-            .group("DATE_TRUNC('month', date)")
-            .order('month ASC')
-            .map { |row| { 'date' => row.month.to_s, 'value' => row.data } }
-        when INTERVAL_DAILY
-          select("date, #{data_query}")
-            .group('date')
-            .order('date ASC')
-            .map { |row| { 'date' => row.date.to_s, 'value' => row.data } }
-        else
-          raise ArgumentError, 'Unknown interval'
-        end
+        Dora::PerformanceScore.refresh!(environment.project, date) if environment.production?
       end
 
       private
 
-      def data_query_for!(metric)
-        case metric
-        when METRIC_DEPLOYMENT_FREQUENCY
-          'SUM(deployment_frequency) AS data'
-        when METRIC_LEAD_TIME_FOR_CHANGES
-          # Median
-          '(PERCENTILE_CONT(0.5) WITHIN GROUP(ORDER BY lead_time_for_changes_in_seconds)) AS data'
-        else
-          raise ArgumentError, 'Unknown metric'
+      def transform_aggregated_row(row, metrics)
+        result = { 'date' => row['interval_date'] }
+        metrics.each do |key|
+          result[key] = row["metric_#{key}"]
         end
-      end
 
-      # Compose a query to calculate "Deployment Frequency" of the date
-      def deployment_frequency(environment, date)
-        deployments = Deployment.arel_table
-
-        deployments
-          .project(deployments[:id].count)
-          .where(eligible_deployments(environment, date))
-          .to_sql
-      end
-
-      # Compose a query to calculate "Lead Time for Changes" of the date
-      def lead_time_for_changes(environment, date)
-        deployments = Deployment.arel_table
-        deployment_merge_requests = DeploymentMergeRequest.arel_table
-        merge_request_metrics = MergeRequest::Metrics.arel_table
-
-        deployments
-          .project(
-            Arel.sql(
-              'PERCENTILE_CONT(0.5) WITHIN GROUP(ORDER BY EXTRACT(EPOCH FROM (deployments.finished_at - merge_request_metrics.merged_at)))'
-            )
-          )
-          .join(deployment_merge_requests).on(
-            deployment_merge_requests[:deployment_id].eq(deployments[:id])
-          )
-          .join(merge_request_metrics).on(
-            merge_request_metrics[:merge_request_id].eq(deployment_merge_requests[:merge_request_id])
-          )
-          .where(eligible_deployments(environment, date))
-          .to_sql
-      end
-
-      def eligible_deployments(environment, date)
-        deployments = Deployment.arel_table
-
-        [deployments[:environment_id].eq(environment.id),
-         deployments[:finished_at].gteq(date.beginning_of_day),
-         deployments[:finished_at].lteq(date.end_of_day),
-         deployments[:status].eq(Deployment.statuses[:success])].reduce(&:and)
+        result
       end
     end
   end

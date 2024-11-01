@@ -1,4 +1,5 @@
 <script>
+// eslint-disable-next-line no-restricted-imports
 import { mapActions } from 'vuex';
 import DiffDiscussionReply from './diff_discussion_reply.vue';
 import DiffDiscussions from './diff_discussions.vue';
@@ -28,6 +29,11 @@ export default {
       type: Boolean,
       required: false,
       default: false,
+    },
+    lineRange: {
+      type: Object,
+      required: false,
+      default: null,
     },
     linePosition: {
       type: String,
@@ -59,6 +65,7 @@ export default {
         <diff-line-note-form
           :diff-file-hash="diffFileHash"
           :line="line"
+          :range="lineRange"
           :note-target-line="line"
           :help-page-path="helpPagePath"
           :line-position="linePosition"

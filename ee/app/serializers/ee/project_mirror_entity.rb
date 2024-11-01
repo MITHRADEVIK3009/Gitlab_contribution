@@ -32,6 +32,8 @@ module EE
 
         data
       end
+
+      expose :mirror_branch_regex
     end
   end
 end

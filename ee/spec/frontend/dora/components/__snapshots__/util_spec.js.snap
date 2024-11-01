@@ -1,89 +1,90 @@
 // Jest Snapshot v1, https://goo.gl/fbAQLP
 
 exports[`ee/dora/components/util.js lead time data returns the correct lead time chart data after all processing of the API response 1`] = `
-Array [
-  Object {
-    "areaStyle": Object {
+[
+  {
+    "areaStyle": {
       "color": "none",
     },
-    "data": Array [
-      Array [
-        "Jun 27",
+    "data": [
+      [
+        "Jun 27, 2015",
         86400,
       ],
-      Array [
-        "Jun 28",
+      [
+        "Jun 28, 2015",
         86400,
       ],
-      Array [
-        "Jun 29",
+      [
+        "Jun 29, 2015",
         86400,
       ],
-      Array [
-        "Jun 30",
+      [
+        "Jun 30, 2015",
         86400,
       ],
-      Array [
-        "Jul 1",
+      [
+        "Jul 01, 2015",
         432000,
       ],
-      Array [
-        "Jul 2",
+      [
+        "Jul 02, 2015",
         518400,
       ],
-      Array [
-        "Jul 3",
+      [
+        "Jul 03, 2015",
         604800,
       ],
     ],
-    "itemStyle": Object {
-      "color": "#b24800",
+    "itemStyle": {
+      "color": "#a4a3a8",
     },
-    "lineStyle": Object {
-      "color": "#b24800",
+    "lineStyle": {
+      "color": "#a4a3a8",
       "type": "dashed",
     },
-    "name": "No merge requests were deployed during this period",
+    "name": "No data available",
+    "showSymbol": false,
   },
-  Object {
-    "areaStyle": Object {
-      "color": "#5772ff",
+  {
+    "areaStyle": {
+      "opacity": 0,
     },
-    "data": Array [
-      Array [
-        "Jun 27",
+    "data": [
+      [
+        "Jun 27, 2015",
         null,
       ],
-      Array [
-        "Jun 28",
+      [
+        "Jun 28, 2015",
         null,
       ],
-      Array [
-        "Jun 29",
+      [
+        "Jun 29, 2015",
         null,
       ],
-      Array [
-        "Jun 30",
+      [
+        "Jun 30, 2015",
         86400,
       ],
-      Array [
-        "Jul 1",
+      [
+        "Jul 01, 2015",
         432000,
       ],
-      Array [
-        "Jul 2",
+      [
+        "Jul 02, 2015",
         null,
       ],
-      Array [
-        "Jul 3",
+      [
+        "Jul 03, 2015",
         604800,
       ],
     ],
-    "itemStyle": Object {
-      "color": "#5772ff",
+    "itemStyle": {
+      "color": "#617ae2",
     },
-    "lineStyle": Object {
-      "color": "#5772ff",
+    "lineStyle": {
+      "color": "#617ae2",
     },
     "name": "Lead time",
     "showAllSymbol": true,

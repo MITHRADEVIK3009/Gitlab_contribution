@@ -11,14 +11,20 @@ module EE
         override :build
         def build(object, **options)
           case object.itself
-          when Epic
+          when ::Epic
             instance.group_epic_url(object.group, object, **options)
           when ::Boards::EpicBoard
             instance.group_epic_board_url(object.group, object, **options)
-          when Iteration
+          when ::Iteration
             instance.iteration_url(object, **options)
           when ::Vulnerability
             instance.project_security_vulnerability_url(object.project, object, **options)
+          when WorkItem
+            if object.epic_work_item? && object.project_id.nil?
+              instance.group_epic_url(object.namespace, object, **options)
+            else
+              super
+            end
           else
             super
           end
@@ -32,6 +38,8 @@ module EE
             instance.group_epic_url(noteable.group, noteable, anchor: dom_id(note), **options)
           elsif note.for_vulnerability?
             instance.project_security_vulnerability_url(noteable.project, noteable, anchor: dom_id(note), **options)
+          elsif note.for_group_wiki?
+            instance.group_wiki_page_url(note.noteable, anchor: dom_id(note), **options)
           else
             super
           end

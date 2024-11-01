@@ -1,19 +1,15 @@
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
-import securityConfigurationModule from 'ee/security_configuration/modules/configuration';
 import modalModule from '~/vuex_shared/modules/modal';
 import state from './state';
 
-export const createStoreOptions = (approvalsModule, settings) => ({
+export const createStoreOptions = (approvalsModules, settings) => ({
   state: state(settings),
   modules: {
-    ...(approvalsModule ? { approvals: approvalsModule } : {}),
-    createModal: modalModule(),
+    ...approvalsModules,
     deleteModal: modalModule(),
-    securityConfiguration: securityConfigurationModule({
-      securityConfigurationPath: settings?.securityConfigurationPath || '',
-    }),
   },
 });
 
-export default (approvalsModule, settings = {}) =>
-  new Vuex.Store(createStoreOptions(approvalsModule, settings));
+export default (approvalModules, settings = {}) =>
+  new Vuex.Store(createStoreOptions(approvalModules, settings));

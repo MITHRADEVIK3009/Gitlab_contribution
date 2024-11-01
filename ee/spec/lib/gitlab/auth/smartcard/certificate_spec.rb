@@ -3,6 +3,7 @@
 require 'spec_helper'
 
 RSpec.describe Gitlab::Auth::Smartcard::Certificate do
+  let_it_be(:organization) { create(:organization, :default) }
   let(:subject_dn) { '/O=Random Corp Ltd/CN=gitlab-user/emailAddress=gitlab-user@random-corp.org' }
   let(:issuer_dn) { '/O=Random Corp Ltd/CN=Random Corp' }
   let(:certificate_header) { 'certificate' }
@@ -66,9 +67,9 @@ RSpec.describe Gitlab::Auth::Smartcard::Certificate do
       let_it_be(:user) { create(:user, email: 'gitlab-user@random-corp.org') }
       let_it_be(:old_identity) do
         create(:smartcard_identity,
-               subject: 'old_subject',
-               issuer: 'old_issuer_dn',
-               user: user)
+          subject: 'old_subject',
+          issuer: 'old_issuer_dn',
+          user: user)
       end
 
       it_behaves_like 'an existing user'
@@ -96,6 +97,7 @@ RSpec.describe Gitlab::Auth::Smartcard::Certificate do
           expect { subject }.to change { User.count }.from(0).to(1)
           expect(User.first.username).to eql('gitlab-user')
           expect(User.first.email).to eql('gitlab-user@random-corp.org')
+          expect(User.first.namespace.organization).to eq(organization)
         end
       end
 
@@ -116,7 +118,7 @@ RSpec.describe Gitlab::Auth::Smartcard::Certificate do
                         username: 'gitlab-user',
                         email: 'gitlab-user@random-corp.org',
                         password_automatically_set: true,
-                        certificate_subject:  subject_dn,
+                        certificate_subject: subject_dn,
                         certificate_issuer: issuer_dn,
                         skip_confirmation: true }
         expect(Users::AuthorizedBuildService).to(

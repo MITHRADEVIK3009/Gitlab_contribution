@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe '[EE] Private Group access' do
+RSpec.describe '[EE] Private Group access', feature_category: :groups_and_projects do
   include AccessMatchers
 
   let_it_be(:group)   { create(:group, :private) }
@@ -23,9 +23,11 @@ RSpec.describe '[EE] Private Group access' do
     context 'when admin mode is enabled', :enable_admin_mode do
       it { is_expected.to be_allowed_for(:admin) }
     end
+
     context 'when admin mode is disabled' do
       it { is_expected.to be_denied_for(:admin) }
     end
+
     it { is_expected.to be_allowed_for(:auditor) }
     it { is_expected.to be_allowed_for(:owner).of(group) }
     it { is_expected.to be_allowed_for(:maintainer).of(group) }

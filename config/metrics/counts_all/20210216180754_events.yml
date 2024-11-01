@@ -1,18 +1,19 @@
 ---
-data_category: Optional
+data_category: operational
 key_path: usage_activity_by_stage.manage.events
-description:
-product_section: dev
-product_stage:
-product_group: group::manage
-product_category:
+description: Number of distinct users who have generated a manage event
+product_group: analytics_instrumentation
 value_type: number
-status: data_available
+status: broken
+repair_issue_url: https://gitlab.com/gitlab-org/gitlab/-/issues/344100
 time_frame: all
-data_source:
+data_source: database
 distribution:
 - ce
 - ee
 tier:
 - free
-skip_validation: true
+- premium
+- ultimate
+milestone: "<13.9"
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/54332

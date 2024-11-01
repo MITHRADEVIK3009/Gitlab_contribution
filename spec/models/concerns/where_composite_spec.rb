@@ -4,11 +4,11 @@ require 'spec_helper'
 
 RSpec.describe WhereComposite do
   describe '.where_composite' do
-    let_it_be(:test_table_name) { "test_table_#{SecureRandom.hex(10)}" }
+    let_it_be(:test_table_name) { "_test_table_where_composite" }
 
     let(:model) do
       tbl_name = test_table_name
-      Class.new(ActiveRecord::Base) do
+      Class.new(ApplicationRecord) do
         self.table_name = tbl_name
 
         include WhereComposite
@@ -16,7 +16,7 @@ RSpec.describe WhereComposite do
     end
 
     def connection
-      ActiveRecord::Base.connection
+      ApplicationRecord.connection
     end
 
     before_all do

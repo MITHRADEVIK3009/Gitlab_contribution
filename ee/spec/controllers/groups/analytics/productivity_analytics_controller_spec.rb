@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Groups::Analytics::ProductivityAnalyticsController do
+RSpec.describe Groups::Analytics::ProductivityAnalyticsController, feature_category: :team_planning do
   let_it_be(:current_user) { create(:user) }
   let_it_be(:group) { create :group }
 
@@ -13,24 +13,22 @@ RSpec.describe Groups::Analytics::ProductivityAnalyticsController do
   end
 
   describe 'usage counter' do
+    let(:event) { 'view_productivity_analytics' }
+    let(:namespace) { group }
+    let(:user) { current_user }
+
     before do
       group.add_owner(current_user)
     end
 
-    it 'increments usage counter' do
-      expect(Gitlab::UsageDataCounters::ProductivityAnalyticsCounter).to receive(:count).with(:views)
-
-      get :show, format: :html, params: { group_id: group }
-
-      expect(response).to be_successful
+    it_behaves_like 'internal event tracking' do
+      subject(:request) { get :show, format: :html, params: { group_id: group } }
     end
 
-    it "doesn't increment the usage counter when JSON request is sent" do
-      expect(Gitlab::UsageDataCounters::ProductivityAnalyticsCounter).not_to receive(:count).with(:views)
+    context "with a JSON request" do
+      subject(:request) { get :show, format: :json, params: { group_id: group } }
 
-      get :show, format: :json, params: { group_id: group }
-
-      expect(response).to be_successful
+      it_behaves_like 'internal event not tracked'
     end
   end
 
@@ -73,6 +71,27 @@ RSpec.describe Groups::Analytics::ProductivityAnalyticsController do
         let(:request_params) { { group_id: group } }
         let(:target_id) { 'g_analytics_productivity' }
       end
+
+      it_behaves_like 'Snowplow event tracking with RedisHLL context' do
+        subject { get :show, params: { group_id: group } }
+
+        let(:category) { described_class.name }
+        let(:action) { 'perform_analytics_usage_action' }
+        let(:label) { 'redis_hll_counters.analytics.analytics_total_unique_counts_monthly' }
+        let(:property) { 'g_analytics_productivity' }
+        let(:user) { current_user }
+        let(:namespace) { group }
+      end
+    end
+
+    context 'when user is an auditor' do
+      let(:current_user) { create(:user, :auditor) }
+
+      it 'allows access' do
+        subject
+
+        expect(response).to have_gitlab_http_status(:success)
+      end
     end
   end
 
@@ -84,7 +103,9 @@ RSpec.describe Groups::Analytics::ProductivityAnalyticsController do
 
     before do
       merge_requests = double
-      allow_any_instance_of(ProductivityAnalyticsFinder).to receive(:execute).and_return(merge_requests)
+      allow_next_instance_of(ProductivityAnalyticsFinder) do |instance|
+        allow(instance).to receive(:execute).and_return(merge_requests)
+      end
       allow(ProductivityAnalytics)
         .to receive(:new)
               .with(merge_requests: merge_requests, sort: params[:sort])
@@ -154,7 +175,7 @@ RSpec.describe Groups::Analytics::ProductivityAnalyticsController do
       end
 
       context 'for list of MRs' do
-        let!(:merge_request ) { create :merge_request, :merged}
+        let!(:merge_request) { create :merge_request, :merged }
 
         let(:serializer_mock) { instance_double('BaseSerializer') }
 
@@ -181,6 +202,23 @@ RSpec.describe Groups::Analytics::ProductivityAnalyticsController do
           expect(response.headers['X-Prev-Page']).to eq ''
           expect(response.headers['X-Total']).to eq '1'
           expect(response.headers['X-Total-Pages']).to eq '1'
+        end
+
+        context 'when project from a sub-group is requested' do
+          let(:subgroup) { create(:group, parent: group) }
+          let(:project) { create(:project, group: subgroup) }
+
+          let(:params) { { group_id: group, project_id: project.full_path } }
+
+          before do
+            group.add_owner(current_user)
+          end
+
+          it 'succeeds' do
+            subject
+
+            expect(response).to have_gitlab_http_status(:ok)
+          end
         end
       end
 

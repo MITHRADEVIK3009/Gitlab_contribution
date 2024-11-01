@@ -3,10 +3,13 @@
 module Projects
   class DependenciesController < Projects::ApplicationController
     include SecurityAndCompliancePermissions
+    include GovernUsageProjectTracking
 
     before_action :authorize_read_dependency_list!
 
-    feature_category :dependency_scanning
+    feature_category :dependency_management
+    urgency :low
+    track_govern_activity 'dependencies', :index
 
     def index
       respond_to do |format|
@@ -14,33 +17,57 @@ module Projects
           render status: :ok
         end
         format.json do
-          ::Gitlab::UsageCounters::DependencyList.increment(project.id)
-
-          render json: serializer.represent(dependencies, build: report_service.build)
+          render json: serializer.represent(dependencies)
         end
       end
     end
 
+    def licenses
+      catalogue = Gitlab::SPDX::Catalogue.latest
+
+      licenses = catalogue
+        .licenses
+        .append(Gitlab::SPDX::License.unknown)
+        .sort_by(&:name)
+
+      render json: ::Sbom::DependencyLicenseListEntity.represent(licenses)
+    end
+
     private
 
-    def can_access_vulnerable?
-      return true unless query_params[:filter] == 'vulnerable'
-
-      can?(current_user, :read_security_resource, project)
-    end
-
-    def can_collect_dependencies?
-      report_service.able_to_fetch? && can_access_vulnerable?
-    end
-
     def collect_dependencies
-      found_dependencies = can_collect_dependencies? ? service.execute : []
-      ::Gitlab::ItemsCollection.new(found_dependencies)
+      dependencies_finder.execute
+        .with_component
+        .with_version
+        .with_source
     end
 
     def authorize_read_dependency_list!
-      return if can?(current_user, :read_dependencies, project)
+      render_not_authorized unless can?(current_user, :read_dependency, project)
+    end
 
+    def dependencies
+      @dependencies ||= collect_dependencies
+    end
+
+    def dependency_list_params
+      params.permit(:sort_by, :sort, :filter, :page, :per_page, source_types: []).with_defaults(
+        source_types: default_source_type_filters)
+    end
+
+    def default_source_type_filters
+      ::Sbom::Source::DEFAULT_SOURCES.keys + [nil]
+    end
+
+    def serializer
+      ::DependencyListSerializer.new(project: project, user: current_user).with_pagination(request, response)
+    end
+
+    def dependencies_finder
+      ::Sbom::DependenciesFinder.new(project, params: dependency_list_params)
+    end
+
+    def render_not_authorized
       respond_to do |format|
         format.html do
           render_404
@@ -49,42 +76,6 @@ module Projects
           render_403
         end
       end
-    end
-
-    def dependencies
-      @dependencies ||= collect_dependencies
-    end
-
-    def match_disallowed(param, value)
-      param == :sort_by && !value.in?(::Security::DependencyListService::SORT_BY_VALUES) ||
-        param == :sort && !value.in?(::Security::DependencyListService::SORT_VALUES) ||
-        param == :filter && !value.in?(::Security::DependencyListService::FILTER_VALUES)
-    end
-
-    def pipeline
-      @pipeline ||= report_service.pipeline
-    end
-
-    def query_params
-      return @permitted_params if @permitted_params
-
-      @permitted_params = params.permit(:sort, :sort_by, :filter).delete_if do |key, value|
-        match_disallowed(key, value)
-      end
-    end
-
-    def report_service
-      @report_service ||= ::Security::ReportFetchService.new(project, ::Ci::JobArtifact.dependency_list_reports)
-    end
-
-    def serializer
-      serializer = ::DependencyListSerializer.new(project: project, user: current_user)
-      serializer = serializer.with_pagination(request, response) if params[:page]
-      serializer
-    end
-
-    def service
-      ::Security::DependencyListService.new(pipeline: pipeline, params: query_params)
     end
   end
 end

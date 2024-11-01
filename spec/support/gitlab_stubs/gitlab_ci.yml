@@ -1,4 +1,4 @@
-image: ruby:2.6
+image: image:1.0
 services:
   - postgres
 
@@ -7,9 +7,16 @@ before_script:
   - bundle exec rake db:create
 
 variables:
+  KEY_VALUE_VAR:
+    value: 'value x'
+    description: 'value of KEY_VALUE_VAR'
   DB_NAME: postgres
+  ENVIRONMENT_VAR:
+    value: 'env var value'
+    options: ['env var value', 'env var value2']
+    description: 'env var description'
 
-types:
+stages:
   - test
   - deploy
   - notify
@@ -36,7 +43,7 @@ staging:
     KEY1: value1
     KEY2: value2
   script: "cap deploy stating"
-  type: deploy
+  stage: deploy
   tags:
     - ruby
     - mysql
@@ -46,7 +53,7 @@ staging:
 production:
   variables:
     DB_NAME: mysql
-  type: deploy
+  stage: deploy
   script:
     - cap deploy production
     - cap notify
@@ -58,7 +65,7 @@ production:
     - /^deploy-.*$/
 
 dockerhub:
-  type: notify
+  stage: notify
   script: "curl http://dockerhub/URL"
   tags:
     - ruby

@@ -12,14 +12,13 @@ module Gitlab
       # Note that for very large tables, this may even timeout.
       class ExactCountStrategy
         attr_reader :models
+
         def initialize(models)
           @models = models
         end
 
         def count
-          models.each_with_object({}) do |model, data|
-            data[model] = model.count
-          end
+          models.index_with(&:count)
         rescue *CONNECTION_ERRORS
           {}
         end

@@ -2,7 +2,8 @@
 
 require 'spec_helper'
 
-RSpec.describe AppSec::Dast::ScannerProfiles::CreateService do
+RSpec.describe AppSec::Dast::ScannerProfiles::CreateService, :dynamic_analysis,
+  feature_category: :dynamic_application_security_testing do
   let(:user) { create(:user) }
   let(:project) { create(:project, :repository, creator: user) }
   let(:name) { FFaker::Company.catch_phrase }
@@ -12,21 +13,23 @@ RSpec.describe AppSec::Dast::ScannerProfiles::CreateService do
   let(:use_ajax_spider) { true }
   let(:show_debug_messages) { true }
 
+  let(:params) do
+    {
+      name: name,
+      target_timeout: target_timeout,
+      spider_timeout: spider_timeout,
+      scan_type: scan_type,
+      use_ajax_spider: use_ajax_spider,
+      show_debug_messages: show_debug_messages
+    }
+  end
+
   before do
     stub_licensed_features(security_on_demand_scans: true)
   end
 
   describe '#execute' do
-    subject do
-      described_class.new(project, user).execute(
-        name: name,
-        target_timeout: target_timeout,
-        spider_timeout: spider_timeout,
-        scan_type: scan_type,
-        use_ajax_spider: use_ajax_spider,
-        show_debug_messages: show_debug_messages
-      )
-    end
+    subject { described_class.new(project: project, current_user: user, params: params).execute }
 
     let(:status) { subject.status }
     let(:message) { subject.message }
@@ -101,6 +104,8 @@ RSpec.describe AppSec::Dast::ScannerProfiles::CreateService do
           expect(audit_event.target_details).to eq(profile.name)
           expect(audit_event.details).to eq({
             author_name: user.name,
+            author_class: user.class.name,
+            event_name: "dast_scanner_profile_create",
             custom_message: 'Added DAST scanner profile',
             target_id: profile.id,
             target_type: 'DastScannerProfile',

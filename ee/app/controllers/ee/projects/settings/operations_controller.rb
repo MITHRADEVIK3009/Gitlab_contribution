@@ -23,14 +23,6 @@ module EE
           def sla_feature_available?
             ::IncidentManagement::IncidentSla.available_for?(@project)
           end
-
-          def track_tracing_external_url
-            external_url_previous_change = project&.tracing_setting&.external_url_previous_change
-            return unless external_url_previous_change
-            return unless external_url_previous_change[0].blank? && external_url_previous_change[1].present?
-
-            ::Gitlab::Tracking.event('project:operations:tracing', "external_url_populated", user: current_user, project: project, namespace: project.namespace)
-          end
         end
 
         override :permitted_project_params
@@ -38,13 +30,18 @@ module EE
           permitted_params = super
 
           if has_status_page_license?
-            permitted_params.merge!(status_page_setting_params)
+            permitted_params.push(status_page_setting_params)
           end
 
           if sla_feature_available?
-            incident_params = Array(permitted_params[:incident_management_setting_attributes])
-            permitted_params[:incident_management_setting_attributes] = incident_params.push(*sla_timer_params)
+            incident_params_hash = permitted_params.find { |item| item.is_a?(Hash) && item.key?(:incident_management_setting_attributes) }
+            if incident_params_hash
+              incident_params = incident_params_hash[:incident_management_setting_attributes]
+              incident_params.push(*sla_timer_params)
+            end
           end
+
+          permitted_params.push(:observability_alerts_enabled) if can?(current_user, :read_observability, project)
 
           permitted_params
         end
@@ -55,13 +52,6 @@ module EE
 
         def sla_timer_params
           [:sla_timer, :sla_timer_minutes]
-        end
-
-        override :track_events
-        def track_events(result)
-          super
-
-          track_tracing_external_url if result[:status] == :success
         end
       end
     end

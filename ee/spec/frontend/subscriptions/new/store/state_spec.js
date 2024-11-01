@@ -5,13 +5,40 @@ constants.TAX_RATE = 0;
 
 describe('projectsSelector default state', () => {
   const availablePlans = [
-    { id: 'firstPlanId', code: 'bronze', price_per_year: 48, name: 'Bronze Plan' },
-    { id: 'secondPlanId', code: 'premium', price_per_year: 228, name: 'Premium Plan' },
+    {
+      id: 'firstPlanId',
+      code: 'bronze',
+      price_per_year: 48,
+      name: 'Bronze Plan',
+      eligible_to_use_promo_code: false,
+    },
+    {
+      id: 'secondPlanId',
+      code: 'premium',
+      price_per_year: 228,
+      name: 'Premium Plan',
+      eligible_to_use_promo_code: true,
+    },
+    {
+      id: 'thirdPlanId',
+      code: 'ultimate',
+      price_per_year: 350,
+      name: 'Ultimate Plan',
+      eligible_to_use_promo_code: false,
+    },
+    {
+      id: 'fourthPlanId',
+      code: 'ramon',
+      price_per_year: 350,
+      name: 'Ramon Plan',
+      eligible_to_use_promo_code: false,
+      maximum_seat_limit: 2000,
+    },
   ];
 
   const groupData = [
-    { id: 132, name: 'My first group', users: 3 },
-    { id: 483, name: 'My second group', users: 12 },
+    { id: 132, name: 'My first group', full_path: 'my-first-group' },
+    { id: 483, name: 'My second group', full_path: 'my-second-group' },
   ];
 
   const initialData = {
@@ -23,6 +50,8 @@ describe('projectsSelector default state', () => {
     fullName: 'Full Name',
     newUser: 'true',
     source: 'some_source',
+    isTrial: false,
+    newTrialRegistrationPath: 'newTrialRegistrationPath',
   };
 
   const currentDate = new Date('2020-01-07T12:44:08.135Z');
@@ -34,8 +63,31 @@ describe('projectsSelector default state', () => {
   describe('availablePlans', () => {
     it('sets the availablePlans to the provided parsed availablePlans', () => {
       expect(state.availablePlans).toEqual([
-        { value: 'firstPlanId', text: 'Bronze Plan', pricePerUserPerYear: 48 },
-        { value: 'secondPlanId', text: 'Premium Plan', pricePerUserPerYear: 228 },
+        {
+          value: 'firstPlanId',
+          text: 'Bronze Plan',
+          code: 'bronze',
+          isEligibleToUsePromoCode: false,
+        },
+        {
+          value: 'secondPlanId',
+          text: 'Premium Plan',
+          code: 'premium',
+          isEligibleToUsePromoCode: true,
+        },
+        {
+          value: 'thirdPlanId',
+          text: 'Ultimate Plan',
+          code: 'ultimate',
+          isEligibleToUsePromoCode: false,
+        },
+        {
+          value: 'fourthPlanId',
+          text: 'Ramon Plan',
+          code: 'ramon',
+          isEligibleToUsePromoCode: false,
+          maximumSeatLimit: 2000,
+        },
       ]);
     });
 
@@ -70,27 +122,22 @@ describe('projectsSelector default state', () => {
     });
   });
 
-  describe('isSetupForCompany', () => {
-    it('sets the isSetupForCompany to true if provided setupForCompany is "true" and the provided newUser is "true"', () => {
-      expect(state.isSetupForCompany).toEqual(true);
-    });
-
-    it('sets the isSetupForCompany to true if provided newUser is "false"', () => {
+  describe.each`
+    setupForCompanyValue | newUserValue | expectedValue
+    ${''}                | ${'true'}    | ${false}
+    ${''}                | ${'false'}   | ${true}
+    ${'false'}           | ${'true'}    | ${false}
+    ${'false'}           | ${'false'}   | ${false}
+    ${'true'}            | ${'true'}    | ${true}
+    ${'true'}            | ${'false'}   | ${true}
+  `('isSetupForCompany', ({ setupForCompanyValue, newUserValue, expectedValue }) => {
+    it(`sets the isSetupForCompany to ${expectedValue} if provided setupForCompany is "${setupForCompanyValue}" and newUser is "${newUserValue}"`, () => {
       const modifiedState = createState({
         ...initialData,
-        ...{ newUser: 'false' },
+        ...{ setupForCompany: setupForCompanyValue, newUser: newUserValue },
       });
 
-      expect(modifiedState.isSetupForCompany).toEqual(true);
-    });
-
-    it('sets the isSetupForCompany to false if provided setupForCompany is "false"', () => {
-      const modifiedState = createState({
-        ...initialData,
-        ...{ setupForCompany: 'false' },
-      });
-
-      expect(modifiedState.isSetupForCompany).toEqual(false);
+      expect(modifiedState.isSetupForCompany).toEqual(expectedValue);
     });
   });
 
@@ -101,8 +148,8 @@ describe('projectsSelector default state', () => {
   describe('groupData', () => {
     it('sets the groupData to the provided parsed groupData', () => {
       expect(state.groupData).toEqual([
-        { value: 132, text: 'My first group', numberOfUsers: 3 },
-        { value: 483, text: 'My second group', numberOfUsers: 12 },
+        { value: 132, text: 'My first group', fullPath: 'my-first-group' },
+        { value: 483, text: 'My second group', fullPath: 'my-second-group' },
       ]);
     });
 
@@ -119,6 +166,10 @@ describe('projectsSelector default state', () => {
 
   it('sets the organizationName to null', () => {
     expect(state.organizationName).toBeNull();
+  });
+
+  it('sets the promoCode to null', () => {
+    expect(state.promoCode).toBeNull();
   });
 
   it('sets the numberOfUsers to 1', () => {
@@ -147,6 +198,14 @@ describe('projectsSelector default state', () => {
 
   it('sets the zipCode to null', () => {
     expect(state.zipCode).toBeNull();
+  });
+
+  it('sets the isInvoicePreviewLoading to false', () => {
+    expect(state.isInvoicePreviewLoading).toBe(false);
+  });
+
+  it('sets the invoicePreview to null', () => {
+    expect(state.invoicePreview).toBe(null);
   });
 
   it('sets the countryOptions to an empty array', () => {
@@ -187,5 +246,13 @@ describe('projectsSelector default state', () => {
 
   it('sets isConfirmingOrder to false', () => {
     expect(state.isConfirmingOrder).toBe(false);
+  });
+
+  it('sets trial to the initial value', () => {
+    expect(state.isTrial).toBe(false);
+  });
+
+  it('sets newTrialRegistrationPath to the initial value', () => {
+    expect(state.newTrialRegistrationPath).toBe('newTrialRegistrationPath');
   });
 });

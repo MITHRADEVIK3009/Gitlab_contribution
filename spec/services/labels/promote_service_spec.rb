@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Labels::PromoteService do
+RSpec.describe Labels::PromoteService, feature_category: :team_planning do
   describe '#execute' do
     let_it_be(:user) { create(:user) }
 
@@ -171,7 +171,7 @@ RSpec.describe Labels::PromoteService do
       end
 
       context 'when there is an existing identical group label' do
-        let!(:existing_group_label) { create(:group_label, group: group_1, title: project_label_1_1.title ) }
+        let!(:existing_group_label) { create(:group_label, group: group_1, title: project_label_1_1.title) }
 
         it 'uses the existing group label' do
           expect { service.execute(project_label_1_1) }
@@ -202,7 +202,7 @@ RSpec.describe Labels::PromoteService do
 
           expect(new_label.title).to eq(promoted_label_name)
           expect(new_label.description).to eq(promoted_description)
-          expect(new_label.color).to eq(promoted_color)
+          expect(new_label.color).to be_color(promoted_color)
         end
 
         it_behaves_like 'promoting a project label to a group label'

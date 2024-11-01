@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe SyncSeatLinkWorker, type: :worker do
+RSpec.describe SyncSeatLinkWorker, type: :worker, feature_category: :plan_provisioning do
   describe '#perform' do
     context 'when current, paid license is active' do
       let(:utc_time) { Time.utc(2020, 3, 12, 12, 00) }
@@ -30,7 +30,8 @@ RSpec.describe SyncSeatLinkWorker, type: :worker do
               '2020-03-12T00:00:00Z',
               License.current.data,
               15,
-              12
+              12,
+              false
             )
         end
       end
@@ -52,7 +53,8 @@ RSpec.describe SyncSeatLinkWorker, type: :worker do
                 '2020-03-12T13:00:00+13:00',
                 License.current.data,
                 15,
-                12
+                12,
+                false
               )
           end
         end
@@ -74,7 +76,8 @@ RSpec.describe SyncSeatLinkWorker, type: :worker do
                   '2020-03-11T18:00:00-06:00',
                   License.current.data,
                   15,
-                  12
+                  12,
+                  false
                 )
             end
           end
@@ -119,7 +122,7 @@ RSpec.describe SyncSeatLinkWorker, type: :worker do
 
       context 'when the license has no expiration date' do
         before do
-          create_current_license(cloud_licensing_enabled: true, expires_at: nil, block_changes_at: nil)
+          create_current_license_without_expiration(cloud_licensing_enabled: true, block_changes_at: nil)
         end
 
         include_examples 'no seat link sync'

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe StatusPage::PublishAttachmentsService do
+RSpec.describe StatusPage::PublishAttachmentsService, feature_category: :incident_management do
   RSpec.shared_context 'second file' do
     # Setup second file
     let(:upload_secret_2) { '9cb61a79ce884d5b681dd42728d3c159' }
@@ -45,7 +45,7 @@ RSpec.describe StatusPage::PublishAttachmentsService do
 
       context 'when in markdown' do
         let(:upload_secret) { '734b8524a16d44eb0ff28a2c2e4ff3c0' }
-        let(:image_file_name) { 'tanuki.png'}
+        let(:image_file_name) { 'tanuki.png' }
         let(:upload_path) { "/uploads/#{upload_secret}/#{image_file_name}" }
         let(:markdown_field) { "![tanuki](#{upload_path})" }
         let(:status_page_upload_path) { Gitlab::StatusPage::Storage.upload_path(issue.iid, upload_secret, image_file_name) }

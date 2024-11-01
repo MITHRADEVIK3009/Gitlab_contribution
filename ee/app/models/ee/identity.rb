@@ -9,7 +9,9 @@ module EE
 
       belongs_to :saml_provider
 
-      validates :name_id, presence: true, if: :saml_provider
+      validates :name_id,
+        presence: { message: "is missing from your SAML response. Please contact your administrator" },
+        if: :saml_provider
 
       validates :saml_provider_id, presence: true, if: :group_saml?
 
@@ -52,9 +54,7 @@ module EE
       end
 
       def where_group_saml_uid(saml_provider, extern_uid)
-        where(provider: :group_saml,
-              saml_provider: saml_provider,
-              extern_uid: extern_uid)
+        where(provider: :group_saml, saml_provider: saml_provider, extern_uid: extern_uid)
       end
 
       def find_by_group_saml_uid(saml_provider, extern_uid)

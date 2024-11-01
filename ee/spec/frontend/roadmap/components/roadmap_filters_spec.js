@@ -1,11 +1,9 @@
-import { GlSegmentedControl, GlDropdown, GlDropdownItem } from '@gitlab/ui';
-import { shallowMount, createLocalVue } from '@vue/test-utils';
-import Vuex from 'vuex';
+import Vue from 'vue';
+import VueApollo from 'vue-apollo';
 
 import RoadmapFilters from 'ee/roadmap/components/roadmap_filters.vue';
-import { PRESET_TYPES, EPICS_STATES } from 'ee/roadmap/constants';
-import createStore from 'ee/roadmap/store';
-import { getTimeframeForMonthsView } from 'ee/roadmap/utils/roadmap_utils';
+import { PRESET_TYPES, DATE_RANGES } from 'ee/roadmap/constants';
+import { getTimeframeForRangeType } from 'ee/roadmap/utils/roadmap_utils';
 import {
   mockSortedBy,
   mockTimeframeInitialDate,
@@ -15,98 +13,107 @@ import {
   mockConfidentialTokenConfig,
   mockEpicTokenConfig,
   mockReactionEmojiTokenConfig,
+  mockGroupTokenConfig,
 } from 'ee_jest/roadmap/mock_data';
 
 import { TEST_HOST } from 'helpers/test_constants';
-import { visitUrl, mergeUrlParams, updateHistory } from '~/lib/utils/url_utility';
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
+import createMockApollo from 'helpers/mock_apollo_helper';
+import waitForPromises from 'helpers/wait_for_promises';
+
+import { STATUS_ALL, STATUS_CLOSED } from '~/issues/constants';
+import { updateHistory } from '~/lib/utils/url_utility';
+import {
+  TOKEN_TYPE_AUTHOR,
+  TOKEN_TYPE_CONFIDENTIAL,
+  TOKEN_TYPE_LABEL,
+  TOKEN_TYPE_MILESTONE,
+  TOKEN_TYPE_MY_REACTION,
+} from '~/vue_shared/components/filtered_search_bar/constants';
 import FilteredSearchBar from '~/vue_shared/components/filtered_search_bar/filtered_search_bar_root.vue';
+import { setLocalSettingsInCache, expectPayload } from '../local_cache_helpers';
 
 jest.mock('~/lib/utils/url_utility', () => ({
-  mergeUrlParams: jest.fn(),
-  visitUrl: jest.fn(),
   setUrlParams: jest.requireActual('~/lib/utils/url_utility').setUrlParams,
   updateHistory: jest.requireActual('~/lib/utils/url_utility').updateHistory,
 }));
 
-const createComponent = ({
-  presetType = PRESET_TYPES.MONTHS,
-  epicsState = EPICS_STATES.ALL,
-  sortedBy = mockSortedBy,
-  groupFullPath = 'gitlab-org',
-  listEpicsPath = '/groups/gitlab-org/-/epics',
-  groupMilestonesPath = '/groups/gitlab-org/-/milestones.json',
-  timeframe = getTimeframeForMonthsView(mockTimeframeInitialDate),
-  filterParams = {},
-} = {}) => {
-  const localVue = createLocalVue();
-  const store = createStore();
+Vue.use(VueApollo);
 
-  localVue.use(Vuex);
-
-  store.dispatch('setInitialData', {
-    presetType,
-    epicsState,
-    sortedBy,
-    filterParams,
-    timeframe,
-  });
-
-  return shallowMount(RoadmapFilters, {
-    localVue,
-    store,
-    provide: {
-      groupFullPath,
-      groupMilestonesPath,
-      listEpicsPath,
-    },
-  });
-};
+const updateLocalSettingsMutationMock = jest.fn();
 
 describe('RoadmapFilters', () => {
   let wrapper;
+  let apolloProvider;
 
-  beforeEach(() => {
-    wrapper = createComponent();
-  });
-
-  afterEach(() => {
-    wrapper.destroy();
-  });
-
-  describe('computed', () => {
-    describe('selectedEpicStateTitle', () => {
-      it.each`
-        returnValue       | epicsState
-        ${'All epics'}    | ${EPICS_STATES.ALL}
-        ${'Open epics'}   | ${EPICS_STATES.OPENED}
-        ${'Closed epics'} | ${EPICS_STATES.CLOSED}
-      `(
-        'returns string "$returnValue" when epicsState represents `$epicsState`',
-        ({ returnValue, epicsState }) => {
-          wrapper.vm.$store.dispatch('setEpicsState', epicsState);
-
-          expect(wrapper.vm.selectedEpicStateTitle).toBe(returnValue);
-        },
-      );
+  const createComponent = ({
+    presetType = PRESET_TYPES.MONTHS,
+    epicsState = STATUS_ALL,
+    sortedBy = mockSortedBy,
+    groupFullPath = 'gitlab-org',
+    groupMilestonesPath = '/groups/gitlab-org/-/milestones.json',
+    timeframe = getTimeframeForRangeType({
+      timeframeRangeType: DATE_RANGES.THREE_YEARS,
+      presetType: PRESET_TYPES.MONTHS,
+      initialDate: mockTimeframeInitialDate,
+    }),
+    filterParams = {},
+  } = {}) => {
+    apolloProvider = createMockApollo([], {
+      Mutation: {
+        updateLocalRoadmapSettings: updateLocalSettingsMutationMock,
+      },
     });
-  });
+    setLocalSettingsInCache(apolloProvider, {
+      presetType,
+      timeframeRangeType: DATE_RANGES.THREE_YEARS,
+      sortedBy,
+      timeframe,
+      epicsState,
+      isProgressTrackingActive: true,
+      filterParams,
+    });
+
+    wrapper = shallowMountExtended(RoadmapFilters, {
+      provide: {
+        groupFullPath,
+        groupMilestonesPath,
+      },
+      apolloProvider,
+    });
+  };
+
+  const findSettingsButton = () => wrapper.findByTestId('settings-button');
+  const findFilteredSearchBar = () => wrapper.findComponent(FilteredSearchBar);
 
   describe('watch', () => {
     describe('urlParams', () => {
       it('updates window URL based on presence of props for state, filtered search and sort criteria', async () => {
-        wrapper.vm.$store.dispatch('setEpicsState', EPICS_STATES.CLOSED);
-        wrapper.vm.$store.dispatch('setFilterParams', {
-          authorUsername: 'root',
-          labelName: ['Bug'],
-          milestoneTitle: '4.0',
-          confidential: true,
-        });
-        wrapper.vm.$store.dispatch('setSortedBy', 'end_date_asc');
-
-        await wrapper.vm.$nextTick();
+        createComponent();
+        await waitForPromises();
 
         expect(global.window.location.href).toBe(
-          `${TEST_HOST}/?state=${EPICS_STATES.CLOSED}&sort=end_date_asc&author_username=root&label_name%5B%5D=Bug&milestone_title=4.0&confidential=true`,
+          `${TEST_HOST}/?state=${STATUS_ALL}&sort=START_DATE_ASC&layout=MONTHS&timeframe_range_type=THREE_YEARS&progress=WEIGHT&show_progress=true&show_milestones=true&milestones_type=ALL&show_labels=false`,
+        );
+
+        setLocalSettingsInCache(apolloProvider, {
+          epicsState: STATUS_CLOSED,
+          sortedBy: 'end_date_asc',
+          timeframeRangeType: DATE_RANGES.CURRENT_YEAR,
+          presetType: PRESET_TYPES.MONTHS,
+          filterParams: {
+            authorUsername: 'root',
+            labelName: ['Bug'],
+            milestoneTitle: '4.0',
+            confidential: true,
+          },
+        });
+
+        jest.runOnlyPendingTimers();
+        await waitForPromises();
+
+        expect(global.window.location.href).toBe(
+          `${TEST_HOST}/?state=${STATUS_CLOSED}&sort=end_date_asc&layout=MONTHS&timeframe_range_type=CURRENT_YEAR&author_username=root&label_name[]=Bug&milestone_title=4.0&confidential=true&progress=WEIGHT&show_progress=true&show_milestones=true&milestones_type=ALL&show_labels=false`,
         );
       });
     });
@@ -117,174 +124,187 @@ describe('RoadmapFilters', () => {
       updateHistory({ url: TEST_HOST, title: document.title, replace: true });
     });
 
-    it('renders roadmap layout switching buttons', () => {
-      const layoutSwitches = wrapper.find(GlSegmentedControl);
+    it('renders settings button', () => {
+      createComponent();
 
-      expect(layoutSwitches.exists()).toBe(true);
-      expect(layoutSwitches.props('checked')).toBe(PRESET_TYPES.MONTHS);
-      expect(layoutSwitches.props('options')).toEqual([
-        { text: 'Quarters', value: PRESET_TYPES.QUARTERS },
-        { text: 'Months', value: PRESET_TYPES.MONTHS },
-        { text: 'Weeks', value: PRESET_TYPES.WEEKS },
-      ]);
+      expect(findSettingsButton().exists()).toBe(true);
     });
 
-    it('switching layout using roadmap layout switching buttons causes page to reload with selected layout', () => {
-      wrapper.find(GlSegmentedControl).vm.$emit('input', PRESET_TYPES.OPENED);
+    it('emits toggleSettings event on click settings button', () => {
+      createComponent();
+      findSettingsButton().vm.$emit('click');
 
-      expect(mergeUrlParams).toHaveBeenCalledWith(
-        expect.objectContaining({ layout: PRESET_TYPES.OPENED }),
-        `${TEST_HOST}/`,
-      );
-      expect(visitUrl).toHaveBeenCalled();
-    });
-
-    it('renders epics state toggling dropdown', () => {
-      const epicsStateDropdown = wrapper.find(GlDropdown);
-
-      expect(epicsStateDropdown.exists()).toBe(true);
-      expect(epicsStateDropdown.findAll(GlDropdownItem)).toHaveLength(3);
+      expect(wrapper.emitted('toggleSettings')).toHaveLength(1);
     });
 
     describe('FilteredSearchBar', () => {
       const mockInitialFilterValue = [
         {
-          type: 'author_username',
+          type: TOKEN_TYPE_AUTHOR,
           value: { data: 'root', operator: '=' },
         },
         {
-          type: 'author_username',
+          type: TOKEN_TYPE_AUTHOR,
           value: { data: 'John', operator: '!=' },
         },
         {
-          type: 'label_name',
+          type: TOKEN_TYPE_LABEL,
           value: { data: 'Bug', operator: '=' },
         },
         {
-          type: 'label_name',
+          type: TOKEN_TYPE_LABEL,
           value: { data: 'Feature', operator: '!=' },
         },
         {
-          type: 'milestone_title',
+          type: TOKEN_TYPE_MILESTONE,
           value: { data: '4.0' },
         },
         {
-          type: 'confidential',
+          type: TOKEN_TYPE_CONFIDENTIAL,
           value: { data: true },
         },
         {
-          type: 'my_reaction_emoji',
+          type: TOKEN_TYPE_MY_REACTION,
           value: { data: 'thumbs_up', operator: '!=' },
         },
       ];
-      let filteredSearchBar;
-
-      beforeEach(() => {
-        filteredSearchBar = wrapper.find(FilteredSearchBar);
-      });
 
       it('component is rendered with correct namespace & recent search key', () => {
-        expect(filteredSearchBar.exists()).toBe(true);
-        expect(filteredSearchBar.props('namespace')).toBe('gitlab-org');
-        expect(filteredSearchBar.props('recentSearchesStorageKey')).toBe('epics');
+        createComponent();
+
+        expect(findFilteredSearchBar().exists()).toBe(true);
+        expect(findFilteredSearchBar().props('namespace')).toBe('gitlab-org');
+        expect(findFilteredSearchBar().props('recentSearchesStorageKey')).toBe('epics');
       });
 
-      it('includes `Author`, `Milestone`, `Confidential`, `Epic` and `Label` tokens when user is not logged in', () => {
-        expect(filteredSearchBar.props('tokens')).toEqual([
+      it('includes `Author`, `Milestone`, `Confidential`, `Epic`, `Group`, and `Label` tokens when user is not logged in', () => {
+        createComponent();
+
+        expect(findFilteredSearchBar().props('tokens')).toEqual([
           mockAuthorTokenConfig,
-          mockLabelTokenConfig,
-          mockMilestoneTokenConfig,
           mockConfidentialTokenConfig,
           mockEpicTokenConfig,
+          mockGroupTokenConfig,
+          mockLabelTokenConfig,
+          mockMilestoneTokenConfig,
         ]);
       });
 
-      it('includes "Start date" and "Due date" sort options', () => {
-        expect(filteredSearchBar.props('sortOptions')).toEqual([
+      it('includes correct sort options', () => {
+        createComponent();
+
+        expect(findFilteredSearchBar().props('sortOptions')).toEqual([
           {
             id: 1,
             title: 'Start date',
             sortDirection: {
-              descending: 'start_date_desc',
-              ascending: 'start_date_asc',
+              descending: 'START_DATE_DESC',
+              ascending: 'START_DATE_ASC',
             },
           },
           {
             id: 2,
             title: 'Due date',
             sortDirection: {
-              descending: 'end_date_desc',
-              ascending: 'end_date_asc',
+              descending: 'END_DATE_DESC',
+              ascending: 'END_DATE_ASC',
+            },
+          },
+          {
+            id: 3,
+            title: 'Title',
+            sortDirection: {
+              descending: 'TITLE_DESC',
+              ascending: 'TITLE_ASC',
+            },
+          },
+          {
+            id: 4,
+            title: 'Created date',
+            sortDirection: {
+              descending: 'CREATED_AT_DESC',
+              ascending: 'CREATED_AT_ASC',
+            },
+          },
+          {
+            id: 5,
+            title: 'Last updated date',
+            sortDirection: {
+              descending: 'UPDATED_AT_DESC',
+              ascending: 'UPDATED_AT_ASC',
             },
           },
         ]);
       });
 
-      it('has initialFilterValue prop set to array of formatted values based on `filterParams`', async () => {
-        wrapper.vm.$store.dispatch('setFilterParams', {
+      it('has initialFilterValue prop set to array of formatted values based on `filterParams`', () => {
+        createComponent({
+          filterParams: {
+            authorUsername: 'root',
+            labelName: ['Bug'],
+            milestoneTitle: '4.0',
+            confidential: true,
+            'not[authorUsername]': 'John',
+            'not[labelName]': ['Feature'],
+            'not[myReactionEmoji]': 'thumbs_up',
+          },
+        });
+
+        expect(findFilteredSearchBar().props('initialFilterValue')).toEqual(mockInitialFilterValue);
+      });
+
+      it('calls `updateLocalRoadmapSettings` mutation with correct payload when `onFilter` event is emitted', async () => {
+        const filterParams = {
           authorUsername: 'root',
+          confidential: true,
           labelName: ['Bug'],
           milestoneTitle: '4.0',
-          confidential: true,
           'not[authorUsername]': 'John',
           'not[labelName]': ['Feature'],
           'not[myReactionEmoji]': 'thumbs_up',
-        });
+        };
+        createComponent();
 
-        await wrapper.vm.$nextTick();
+        findFilteredSearchBar().vm.$emit('onFilter', mockInitialFilterValue);
+        await waitForPromises();
 
-        expect(filteredSearchBar.props('initialFilterValue')).toEqual(mockInitialFilterValue);
+        expect(updateLocalSettingsMutationMock).toHaveBeenCalledWith(
+          ...expectPayload({ filterParams }),
+        );
       });
 
-      it('fetches filtered epics when `onFilter` event is emitted', async () => {
-        jest.spyOn(wrapper.vm, 'setFilterParams');
-        jest.spyOn(wrapper.vm, 'fetchEpics');
+      it('updates sort order when `onSort` event is emitted', async () => {
+        createComponent();
+        findFilteredSearchBar().vm.$emit('onSort', 'end_date_asc');
+        await waitForPromises();
 
-        await wrapper.vm.$nextTick();
-
-        filteredSearchBar.vm.$emit('onFilter', mockInitialFilterValue);
-
-        await wrapper.vm.$nextTick();
-
-        expect(wrapper.vm.setFilterParams).toHaveBeenCalledWith({
-          authorUsername: 'root',
-          labelName: ['Bug'],
-          milestoneTitle: '4.0',
-          confidential: true,
-          'not[authorUsername]': 'John',
-          'not[labelName]': ['Feature'],
-          'not[myReactionEmoji]': 'thumbs_up',
-        });
-        expect(wrapper.vm.fetchEpics).toHaveBeenCalled();
+        expect(updateLocalSettingsMutationMock).toHaveBeenCalledWith(
+          ...expectPayload({ sortedBy: 'end_date_asc' }),
+        );
       });
 
-      it('fetches epics with updated sort order when `onSort` event is emitted', async () => {
-        jest.spyOn(wrapper.vm, 'setSortedBy');
-        jest.spyOn(wrapper.vm, 'fetchEpics');
+      it('does not set filters params when onFilter event is triggered with empty filters array and cleared param set to false', () => {
+        createComponent();
+        findFilteredSearchBar().vm.$emit('onFilter', [], false);
 
-        await wrapper.vm.$nextTick();
-
-        filteredSearchBar.vm.$emit('onSort', 'end_date_asc');
-
-        await wrapper.vm.$nextTick();
-
-        expect(wrapper.vm.setSortedBy).toHaveBeenCalledWith('end_date_asc');
-        expect(wrapper.vm.fetchEpics).toHaveBeenCalled();
+        expect(updateLocalSettingsMutationMock).not.toHaveBeenCalled();
       });
 
       describe('when user is logged in', () => {
-        beforeAll(() => {
+        beforeEach(() => {
           gon.current_user_id = 1;
           gon.current_user_fullname = 'Administrator';
           gon.current_username = 'root';
           gon.current_user_avatar_url = 'avatar/url';
+
+          createComponent();
         });
 
-        it('includes `Author`, `Milestone`, `Confidential`, `Label` and `My-Reaction` tokens', () => {
-          expect(filteredSearchBar.props('tokens')).toEqual([
+        it('includes `Author`, `Milestone`, `Confidential`, `Epic`, `Group`, `Label` and `My-Reaction` tokens', () => {
+          expect(findFilteredSearchBar().props('tokens')).toEqual([
             {
               ...mockAuthorTokenConfig,
-              preloadedAuthors: [
+              preloadedUsers: [
                 {
                   id: 1,
                   name: 'Administrator',
@@ -293,10 +313,11 @@ describe('RoadmapFilters', () => {
                 },
               ],
             },
-            mockLabelTokenConfig,
-            mockMilestoneTokenConfig,
             mockConfidentialTokenConfig,
             mockEpicTokenConfig,
+            mockGroupTokenConfig,
+            mockLabelTokenConfig,
+            mockMilestoneTokenConfig,
             mockReactionEmojiTokenConfig,
           ]);
         });

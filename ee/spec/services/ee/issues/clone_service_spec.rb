@@ -2,20 +2,16 @@
 
 require 'spec_helper'
 
-RSpec.describe Issues::CloneService do
+RSpec.describe Issues::CloneService, feature_category: :team_planning do
   let_it_be(:user) { create(:user) }
-  let_it_be(:group) { create(:group) }
+  let_it_be(:group) { create(:group, reporters: user) }
   let_it_be(:old_project) { create(:project, group: group) }
   let_it_be(:new_project) { create(:project, group: group) }
   let_it_be(:old_issue, reload: true) { create(:issue, project: old_project, author: user) }
 
-  let(:clone_service) { described_class.new(project: old_project, current_user: user) }
+  let(:clone_service) { described_class.new(container: old_project, current_user: user) }
 
   subject { clone_service.execute(old_issue, new_project) }
-
-  before do
-    group.add_reporter(user)
-  end
 
   describe '#execute' do
     context 'group issue hooks' do
@@ -34,17 +30,12 @@ RSpec.describe Issues::CloneService do
       end
     end
 
-    context 'resource weight events' do
-      let_it_be(:old_issue) { create(:issue, project: old_project, author: user, weight: 5) }
-      let_it_be(:event1) { create(:resource_weight_event, issue: old_issue, weight: 1) }
-      let_it_be(:event2) { create(:resource_weight_event, issue: old_issue, weight: 42) }
-      let_it_be(:event3) { create(:resource_weight_event, issue: old_issue, weight: 5) }
+    context 'when it is not allowed to clone issues of given type' do
+      it 'throws error' do
+        requirement_issue = create(:issue, :requirement, project: old_project)
 
-      let_it_be(:another_old_issue) { create(:issue, project: new_project, author: user) }
-      let_it_be(:event4) { create(:resource_weight_event, issue: another_old_issue, weight: 2) }
-
-      it 'creates expected resource weight events' do
-        expect(subject.resource_weight_events.map(&:weight)).to contain_exactly(1, 42, 5)
+        expect { clone_service.execute(requirement_issue, new_project) }
+          .to raise_error(StandardError, 'Cannot clone issues of \'requirement\' type.')
       end
     end
 
@@ -61,15 +52,24 @@ RSpec.describe Issues::CloneService do
           expect(subject.epic).to eq(epic)
         end
 
-        it 'tracks usage data for changed epic action' do
-          expect(Gitlab::UsageDataCounters::IssueActivityUniqueCounter).to receive(:track_issue_changed_epic_action).with(author: user)
+        describe 'events tracking', :snowplow do
+          it 'tracks usage data for changed epic action' do
+            expect(Gitlab::UsageDataCounters::IssueActivityUniqueCounter).to receive(:track_issue_changed_epic_action)
+                                                                               .with(author: user, project: new_project)
 
-          subject
+            subject
+          end
+
+          it_behaves_like 'internal event tracking' do
+            let(:event) { Gitlab::UsageDataCounters::IssueActivityUniqueCounter::ISSUE_CHANGED_EPIC }
+            let(:project) { new_project }
+            let(:namespace) { project.namespace }
+          end
         end
 
         context 'user can not update the epic' do
           before do
-            group.group_member(user).destroy!
+            group.member(user).destroy!
             old_project.add_reporter(user)
             new_project.add_reporter(user)
           end

@@ -2,13 +2,13 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Merge request > User sets approval rules', :js do
+RSpec.describe 'Merge request > User sets approval rules', :js, feature_category: :code_review_workflow do
   include ProjectForksHelper
 
   include_context 'with project with approval rules'
 
   def page_rule_names
-    page.all('.js-approval-rules table .js-name')
+    page.all('[data-testid="approvals-table-name"]')
   end
 
   context "with project approval rules" do
@@ -65,11 +65,11 @@ RSpec.describe 'Merge request > User sets approval rules', :js do
         end
       end
 
-      it "persists hidden groups that author has no access to when creating MR" do
+      it "persists hidden groups that author has no access to when creating MR", :sidekiq_inline do
         click_on("Create merge request")
         wait_for_requests
 
-        click_on("View eligible approvers")
+        click_button 'Expand eligible approvers'
         wait_for_requests
 
         tr = page.find(:css, 'tr', text: private_rule.name)

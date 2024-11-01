@@ -1,18 +1,11 @@
 # frozen_string_literal: true
 
 module QA
-  # TODO: Remove :requires_admin meta when the `Runtime::Feature.enable` method call is removed
-  RSpec.describe 'Plan', :reliable, :requires_admin do
+  RSpec.describe 'Plan', :blocking, product_group: :project_management do
     describe 'Multiple assignees per issue' do
-      let(:project) do
-        Resource::Project.fabricate_via_api! do |project|
-          project.name = 'project-to-test-issue-with-multiple-assignees'
-        end
-      end
+      let(:project) { create(:project, name: 'project-to-test-issue-with-multiple-assignees') }
 
       before do
-        Runtime::Feature.enable(:invite_members_group_modal, project: project)
-
         Flow::Login.sign_in
 
         user_1 = Resource::User.fabricate_or_use(Runtime::Env.gitlab_qa_username_1, Runtime::Env.gitlab_qa_password_1)
@@ -29,23 +22,22 @@ module QA
         project.add_member(user_5)
         project.add_member(user_6)
 
-        @issue = Resource::Issue.fabricate_via_api! do |issue|
-          issue.project = project
-          issue.assignee_ids = [
+        @issue = create(:issue,
+          project: project,
+          assignee_ids: [
             user_1.id,
             user_2.id,
             user_3.id,
             user_4.id,
             user_5.id,
             user_6.id
-          ]
-        end
+          ])
       end
 
-      it 'shows the first three assignees and a +n sign in the issues list', testcase: 'https://gitlab.com/gitlab-org/quality/testcases/-/issues/1149' do
+      it 'shows the first three assignees and a +n sign in the issues list', testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347976' do
         project.visit!
 
-        Page::Project::Menu.perform(&:click_issues)
+        Page::Project::Menu.perform(&:go_to_issues)
 
         Page::Project::Issue::Index.perform do |index|
           expect(index).to have_assignee_link_count(3)
@@ -54,7 +46,7 @@ module QA
         end
       end
 
-      it 'shows the first five assignees and a +n more link in the issue page', testcase: 'https://gitlab.com/gitlab-org/quality/testcases/-/issues/1150' do
+      it 'shows the first five assignees and a +n more link in the issue page', testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347977' do
         @issue.visit!
 
         Page::Project::Issue::Show.perform do |show|

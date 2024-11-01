@@ -1,15 +1,13 @@
 # frozen_string_literal: true
 
-class RemoveUnacceptedMemberInvitesWorker # rubocop:disable Scalability/IdempotentWorker
+class RemoveUnacceptedMemberInvitesWorker
   include ApplicationWorker
 
   data_consistency :always
 
-  sidekiq_options retry: 3
   include CronjobQueue # rubocop:disable Scalability/CronWorkerContext
 
-  feature_category :authentication_and_authorization
-  tags :exclude_from_kubernetes
+  feature_category :system_access
   urgency :low
   idempotent!
 

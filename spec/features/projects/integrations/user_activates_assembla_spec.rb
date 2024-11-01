@@ -2,14 +2,14 @@
 
 require 'spec_helper'
 
-RSpec.describe 'User activates Assembla' do
-  include_context 'project service activation'
+RSpec.describe 'User activates Assembla', feature_category: :integrations do
+  include_context 'project integration activation'
 
   before do
     stub_request(:post, /.*atlas.assembla.com.*/)
   end
 
-  it 'activates service', :js do
+  it 'activates integration', :js do
     visit_project_integration('Assembla')
     fill_in('Token', with: 'verySecret')
 

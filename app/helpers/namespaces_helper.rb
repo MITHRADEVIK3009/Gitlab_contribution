@@ -5,78 +5,73 @@ module NamespacesHelper
     params.dig(:project, :namespace_id) || params[:namespace_id]
   end
 
-  def namespaces_options(selected = :current_user, display_path: false, groups: nil, extra_group: nil, groups_only: false)
-    groups ||= current_user.manageable_groups_with_routes
-    users = [current_user.namespace]
-    selected_id = selected
-
-    unless extra_group.nil? || extra_group.is_a?(Group)
-      extra_group = Group.find(extra_group) if Namespace.find(extra_group).kind == 'group'
-    end
-
-    if extra_group && extra_group.is_a?(Group)
-      extra_group = dedup_extra_group(extra_group)
-
-      if Ability.allowed?(current_user, :read_group, extra_group)
-        # Assign the value to an invalid primary ID so that the select box works
-        extra_group.id = -1 unless extra_group.persisted?
-        selected_id = extra_group.id if selected == :extra_group
-        groups |= [extra_group]
-      else
-        selected_id = current_user.namespace.id
-      end
-    end
-
-    options = []
-    options << options_for_group(groups, display_path: display_path, type: 'group')
-
-    unless groups_only
-      options << options_for_group(users, display_path: display_path, type: 'user')
-
-      if selected == :current_user && current_user.namespace
-        selected_id = current_user.namespace.id
-      end
-    end
-
-    grouped_options_for_select(options, selected_id)
-  end
-
-  def namespace_icon(namespace, size = 40)
-    if namespace.is_a?(Group)
-      group_icon_url(namespace)
+  def check_group_lock(group, method)
+    if group.namespace_settings.respond_to?(method)
+      group.namespace_settings.public_send(method) # rubocop:disable GitlabSecurity/PublicSend
     else
-      avatar_icon_for_user(namespace.owner, size)
+      false
     end
   end
 
-  def namespaces_options_with_developer_maintainer_access(options = {})
-    selected = options.delete(:selected) || :current_user
-    options[:groups] = current_user.manageable_groups_with_routes(include_groups_with_developer_maintainer_access: true)
-
-    namespaces_options(selected, **options)
+  def check_project_lock(project, method)
+    if project.project_setting.respond_to?(method)
+      project.project_setting.public_send(method) # rubocop:disable GitlabSecurity/PublicSend
+    else
+      false
+    end
   end
 
-  def cascading_namespace_settings_popover_data(attribute, group, settings_path_helper)
-    locked_by_ancestor = group.namespace_settings.public_send("#{attribute}_locked_by_ancestor?") # rubocop:disable GitlabSecurity/PublicSend
+  def cascading_namespace_settings_tooltip_data(attribute, group, settings_path_helper)
+    {
+      tooltip_data: cascading_namespace_settings_tooltip_raw_data(attribute, group, settings_path_helper).to_json,
+      testid: 'cascading-settings-lock-icon'
+    }
+  end
 
-    popover_data = {
-      locked_by_application_setting: group.namespace_settings.public_send("#{attribute}_locked_by_application_setting?"), # rubocop:disable GitlabSecurity/PublicSend
+  def cascading_namespace_settings_tooltip_raw_data(attribute, group, settings_path_helper)
+    return {} if group.nil?
+
+    locked_by_ancestor = check_group_lock(group, "#{attribute}_locked_by_ancestor?")
+    locked_by_application = check_group_lock(group, "#{attribute}_locked_by_application_setting?")
+
+    tooltip_data = {
+      locked_by_application_setting: locked_by_application,
       locked_by_ancestor: locked_by_ancestor
     }
 
     if locked_by_ancestor
-      ancestor_namespace = group.namespace_settings.public_send("#{attribute}_locked_ancestor").namespace # rubocop:disable GitlabSecurity/PublicSend
+      ancestor_namespace = group.namespace_settings&.public_send("#{attribute}_locked_ancestor")&.namespace # rubocop:disable GitlabSecurity/PublicSend
 
-      popover_data[:ancestor_namespace] = {
-        full_name: ancestor_namespace.full_name,
-        path: settings_path_helper.call(ancestor_namespace)
-      }
+      if ancestor_namespace
+        tooltip_data[:ancestor_namespace] = {
+          full_name: ancestor_namespace.full_name,
+          path: settings_path_helper.call(ancestor_namespace)
+        }
+      end
     end
 
-    {
-      popover_data: popover_data.to_json,
-      testid: 'cascading-settings-lock-icon'
+    tooltip_data
+  end
+
+  def project_cascading_namespace_settings_tooltip_data(attribute, project, settings_path_helper)
+    return unless attribute && project && settings_path_helper
+
+    data = cascading_namespace_settings_tooltip_raw_data(attribute, project.parent, settings_path_helper)
+    return data if data[:locked_by_ancestor]
+
+    data[:locked_by_application_setting] = check_project_lock(project, "#{attribute}_locked_by_application_setting?")
+    locked_by_ancestor = check_project_lock(project, "#{attribute}_locked_by_ancestor?")
+    locked_by_project = check_project_lock(project, "#{attribute}_locked?")
+
+    return data unless locked_by_ancestor || locked_by_project
+
+    data[:locked_by_ancestor] = true
+    data[:ancestor_namespace] = {
+      full_name: project.parent.name,
+      path: Gitlab::UrlBuilder.build(project.parent, only_path: true)
     }
+
+    data
   end
 
   def cascading_namespace_setting_locked?(attribute, group, **args)
@@ -88,36 +83,23 @@ module NamespacesHelper
     group.namespace_settings.public_send(method_name, **args) # rubocop:disable GitlabSecurity/PublicSend
   end
 
-  private
-
-  # Many importers create a temporary Group, so use the real
-  # group if one exists by that name to prevent duplicates.
-  # rubocop: disable CodeReuse/ActiveRecord
-  def dedup_extra_group(extra_group)
-    unless extra_group.persisted?
-      existing_group = Group.find_by(path: extra_group.path)
-      extra_group = existing_group if existing_group&.persisted?
-    end
-
-    extra_group
+  def pipeline_usage_app_data(namespace)
+    {
+      namespace_actual_plan_name: namespace.actual_plan_name,
+      namespace_path: namespace.full_path,
+      namespace_id: namespace.id,
+      user_namespace: namespace.user_namespace?.to_s,
+      page_size: page_size
+    }
   end
-  # rubocop: enable CodeReuse/ActiveRecord
 
-  def options_for_group(namespaces, display_path:, type:)
-    group_label = type.pluralize
-    elements = namespaces.sort_by(&:human_name).map! do |n|
-      [display_path ? n.full_path : n.human_name, n.id,
-       data: {
-         options_parent: group_label,
-         visibility_level: n.visibility_level_value,
-         visibility: n.visibility,
-         name: n.name,
-         show_path: type == 'group' ? group_path(n) : user_path(n),
-         edit_path: type == 'group' ? edit_group_path(n) : nil
-       }]
-    end
-
-    [group_label.camelize, elements]
+  def storage_usage_app_data(namespace)
+    {
+      namespace_id: namespace.id,
+      namespace_path: namespace.full_path,
+      user_namespace: namespace.user_namespace?.to_s,
+      default_per_page: page_size
+    }
   end
 end
 

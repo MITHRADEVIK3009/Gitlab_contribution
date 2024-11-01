@@ -15,9 +15,9 @@ FactoryBot.define do
       end
     end
 
-    trait :with_issue do
+    trait :with_incident do
       after(:create) do |alert|
-        create(:issue, alert_management_alert: alert, project: alert.project)
+        create(:incident, alert_management_alert: alert, project: alert.project)
       end
     end
 
@@ -95,10 +95,6 @@ FactoryBot.define do
       severity { 'unknown' }
     end
 
-    trait :threat_monitoring do
-      domain { :threat_monitoring }
-    end
-
     trait :prometheus do
       monitoring_tool { Gitlab::AlertManagement::Payload::MONITORING_TOOLS[:prometheus] }
       payload do
@@ -113,22 +109,8 @@ FactoryBot.define do
       end
     end
 
-    trait :cilium do
-      monitoring_tool { Gitlab::AlertManagement::Payload::MONITORING_TOOLS[:cilium] }
-      payload do
-        {
-          annotations: {
-            title: 'This is a cilium alert',
-            summary: 'Summary of the alert',
-            description: 'Description of the alert'
-          },
-          startsAt: started_at
-        }.with_indifferent_access
-      end
-    end
-
     trait :all_fields do
-      with_issue
+      with_incident
       with_assignee
       with_fingerprint
       with_service

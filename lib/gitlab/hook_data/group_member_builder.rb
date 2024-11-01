@@ -39,7 +39,7 @@ module Gitlab
           group_id: group_member.group.id,
           user_username: group_member.user.username,
           user_name: group_member.user.name,
-          user_email: group_member.user.email,
+          user_email: group_member.user.webhook_email,
           user_id: group_member.user.id,
           group_access: group_member.human_access,
           expires_at: group_member.expires_at&.xmlschema
@@ -54,6 +54,10 @@ module Gitlab
                         'user_remove_from_group'
                       when :update
                         'user_update_for_group'
+                      when :request
+                        'user_access_request_to_group'
+                      when :revoke
+                        'user_access_request_revoked_for_group'
                       end
 
         { event_name: event_name }

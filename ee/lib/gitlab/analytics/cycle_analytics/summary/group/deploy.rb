@@ -12,6 +12,10 @@ module Gitlab
               n_('Deploy', 'Deploys', value.to_i)
             end
 
+            def identifier
+              :deploys
+            end
+
             def value
               @value ||= ::Gitlab::CycleAnalytics::Summary::Value::PrettyNumeric.new(deployments_count)
             end
@@ -19,32 +23,15 @@ module Gitlab
             private
 
             def deployments_count
-              @deployments_count ||= if Feature.enabled?(:dora_deployment_frequency_in_vsa, default_enabled: :yaml)
-                                       deployment_count_via_dora_api
-                                     else
-                                       deployment_count_via_finder
-                                     end
-            end
-
-            # rubocop: disable CodeReuse/ActiveRecord
-            def deployment_count_via_finder
-              deployments = DeploymentsFinder
-                .new(group: group, finished_after: options[:from], finished_before: options[:to], status: :success, order_by: :finished_at)
-                .execute
-
-              deployments = deployments.where(project_id: options[:projects]) if options[:projects].present?
-              deployments.count
-            end
-            # rubocop: enable CodeReuse/ActiveRecord
-
-            def deployment_count_via_dora_api
               result = Dora::AggregateMetricsService.new(
                 container: group,
                 current_user: options[:current_user],
                 params: dora_aggregate_metrics_params
-              ).execute
+              ).execute_without_authorization
 
-              result[:status] == :success ? (result[:data] || 0) : 0
+              return 0 unless result[:status] == :success
+
+              result[:data].first['deployment_count'] || 0
             end
 
             def dora_aggregate_metrics_params
@@ -52,8 +39,8 @@ module Gitlab
                 start_date: options[:from].to_date,
                 end_date: (options[:to] || Date.today).to_date,
                 interval: 'all',
-                environment_tier: 'production',
-                metric: 'deployment_frequency'
+                environment_tiers: %w[production],
+                metrics: ['deployment_frequency']
               }
 
               params[:group_project_ids] = options[:projects] if options[:projects].present?

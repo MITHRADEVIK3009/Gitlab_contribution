@@ -1,16 +1,14 @@
-- breadcrumb_title _("Push Rules")
-- page_title _("Push Rules")
-- @content_class = "limit-container-width" unless fluid_layout
+- breadcrumb_title _("Push rules")
+- page_title _("Push rules")
+- add_page_specific_style 'page_bundles/settings'
 
-%section.settings.no-animate{ class: ('expanded' if expanded_by_default?) }
-  .settings-header
-    %h4
-      = _('Push Rules')
-    %button.btn.gl-button.btn-default.js-settings-toggle{ type: 'button' }
-      = expanded_by_default? ? _('Collapse') : _('Expand')
-    %p
-      = _('Rules that define what git pushes are accepted for a project. All newly created projects will use these settings.')
-  .settings-content
+= render ::Layouts::SettingsBlockComponent.new(_('Push rules'),
+  button_options: { data: { event_tracking_load: 'true', event_tracking: 'view_admin_push_rule_pageload' } },
+  id: 'js-push-rule-settings',
+  expanded: expanded_by_default?) do |c|
+  - c.with_description do
+    = _('Rules that define what git pushes are accepted for a project. All newly created projects will use these settings.')
+  - c.with_body do
     = render 'push_rules'
 
 = render 'merge_request_approvals'

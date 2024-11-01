@@ -1,11 +1,12 @@
 # frozen_string_literal: true
 
-require 'spec_helper'
+require 'fast_spec_helper'
 require 'haml_lint'
 require 'haml_lint/spec'
-require Rails.root.join('haml_lint/linter/documentation_links')
 
-RSpec.describe HamlLint::Linter::DocumentationLinks do
+require_relative '../../../haml_lint/linter/documentation_links'
+
+RSpec.describe HamlLint::Linter::DocumentationLinks, feature_category: :tooling do
   include_context 'linter'
 
   shared_examples 'link validation rules' do |link_pattern|
@@ -16,7 +17,7 @@ RSpec.describe HamlLint::Linter::DocumentationLinks do
     end
 
     context 'when link_to points to the existing file with valid anchor' do
-      let(:haml) { "= link_to 'Description', #{link_pattern}('index.md', anchor: 'overview'), target: '_blank'" }
+      let(:haml) { "= link_to 'Description', #{link_pattern}('index.md', anchor: 'user-accounts'), target: '_blank'" }
 
       it { is_expected.not_to report_lint }
     end
@@ -24,7 +25,7 @@ RSpec.describe HamlLint::Linter::DocumentationLinks do
     context 'when link_to points to the existing file path without .md extension' do
       let(:haml) { "= link_to 'Description', #{link_pattern}('index')" }
 
-      it { is_expected.not_to report_lint }
+      it { is_expected.to report_lint }
     end
 
     context 'when anchor is not correct' do
@@ -43,6 +44,12 @@ RSpec.describe HamlLint::Linter::DocumentationLinks do
       let(:haml) { "= link_to 'Description', #{link_pattern}('wrong.md'), target: '_blank'" }
 
       it { is_expected.to report_lint }
+
+      context 'when haml ends with block definition' do
+        let(:haml) { "= link_to 'Description', #{link_pattern}('wrong.md') do" }
+
+        it { is_expected.to report_lint }
+      end
     end
 
     context 'when link with wrong file path is assigned to a variable' do
@@ -64,7 +71,7 @@ RSpec.describe HamlLint::Linter::DocumentationLinks do
     end
 
     context "when a simple #{link_pattern}" do
-      let(:haml) { "- url = #{link_pattern}('wrong.md')" }
+      let(:haml) { "- url = #{link_pattern}('wrong')" }
 
       it { is_expected.to report_lint }
     end
@@ -76,23 +83,20 @@ RSpec.describe HamlLint::Linter::DocumentationLinks do
     end
 
     context 'when link is a part of the tag' do
-      let(:haml) { ".data-form{ data: { url: #{link_pattern}('wrong.md') } }" }
+      let(:haml) { ".data-form{ data: { url: #{link_pattern}('wrong') } }" }
 
       it { is_expected.to report_lint }
     end
 
     context 'when the second link is invalid' do
-      let(:haml) { ".data-form{ data: { url: #{link_pattern}('index.md'), wrong_url: #{link_pattern}('wrong.md') } }" }
+      let(:haml) { ".data-form{ data: { url: #{link_pattern}('index.md'), wrong_url: #{link_pattern}('wrong') } }" }
 
       it { is_expected.to report_lint }
     end
   end
 
-  context 'help_page_path' do
-    it_behaves_like 'link validation rules', 'help_page_path'
-  end
-
-  context 'help_page_url' do
-    it_behaves_like 'link validation rules', 'help_page_url'
-  end
+  it_behaves_like 'link validation rules', 'help_page_path'
+  it_behaves_like 'link validation rules', 'help_page_url'
+  it_behaves_like 'link validation rules', 'Rails.application.routes.url_helpers.help_page_url'
+  it_behaves_like 'link validation rules', 'Gitlab::Routing.url_helpers.help_page_url'
 end

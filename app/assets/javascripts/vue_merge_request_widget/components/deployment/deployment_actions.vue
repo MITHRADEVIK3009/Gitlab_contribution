@@ -1,8 +1,8 @@
 <script>
-import createFlash from '~/flash';
-import { visitUrl } from '~/lib/utils/url_utility';
+import { createAlert } from '~/alert';
+import { confirmAction } from '~/lib/utils/confirm_via_gl_modal/confirm_via_gl_modal';
 import { __, s__ } from '~/locale';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import eventHub from '../../event_hub';
 import MRWidgetService from '../../services/mr_widget_service';
 import {
   MANUAL_DEPLOY,
@@ -23,7 +23,6 @@ export default {
     DeploymentActionButton,
     DeploymentViewButton,
   },
-  mixins: [glFeatureFlagsMixin()],
   props: {
     computedDeploymentStatus: {
       type: String,
@@ -32,21 +31,6 @@ export default {
     deployment: {
       type: Object,
       required: true,
-    },
-    showVisualReviewApp: {
-      type: Boolean,
-      required: false,
-      default: false,
-    },
-    visualReviewAppMeta: {
-      type: Object,
-      required: false,
-      default: () => ({
-        sourceProjectId: '',
-        sourceProjectPath: '',
-        mergeRequestId: '',
-        appUrl: '',
-      }),
     },
   },
   data() {
@@ -84,16 +68,23 @@ export default {
       return this.deployment.details?.playable_build?.play_path;
     },
     redeployPath() {
-      return this.deployment.details?.playable_build?.retry_path;
+      return this.deployment.retry_url;
     },
     stopUrl() {
       return this.deployment.stop_url;
+    },
+    environmentAvailable() {
+      return Boolean(this.deployment.environment_available);
+    },
+    showDeploymentActionButton() {
+      return this.redeployPath && !this.environmentAvailable;
     },
   },
   actionsConfiguration: {
     [STOPPING]: {
       actionName: STOPPING,
       buttonText: s__('MrDeploymentActions|Stop environment'),
+      buttonVariant: 'danger',
       busyText: __('This environment is being deployed'),
       confirmMessage: __('Are you sure you want to stop this environment?'),
       errorMessage: __('Something went wrong while stopping this environment. Please try again.'),
@@ -101,6 +92,7 @@ export default {
     [DEPLOYING]: {
       actionName: DEPLOYING,
       buttonText: s__('MrDeploymentActions|Deploy'),
+      buttonVariant: 'confirm',
       busyText: __('This environment is being deployed'),
       confirmMessage: __('Are you sure you want to deploy this environment?'),
       errorMessage: __('Something went wrong while deploying this environment. Please try again.'),
@@ -108,31 +100,39 @@ export default {
     [REDEPLOYING]: {
       actionName: REDEPLOYING,
       buttonText: s__('MrDeploymentActions|Re-deploy'),
+      buttonVariant: 'confirm',
       busyText: __('This environment is being re-deployed'),
       confirmMessage: __('Are you sure you want to re-deploy this environment?'),
       errorMessage: __('Something went wrong while deploying this environment. Please try again.'),
     },
   },
   methods: {
-    executeAction(endpoint, { actionName, confirmMessage, errorMessage }) {
-      const isConfirmed = confirm(confirmMessage); //eslint-disable-line
+    async executeAction(
+      endpoint,
+      {
+        actionName,
+        buttonText: primaryBtnText,
+        buttonVariant: primaryBtnVariant,
+        confirmMessage,
+        errorMessage,
+      },
+    ) {
+      const isConfirmed = await confirmAction(confirmMessage, {
+        primaryBtnVariant,
+        primaryBtnText,
+      });
 
       if (isConfirmed) {
         this.actionInProgress = actionName;
 
         MRWidgetService.executeInlineAction(endpoint)
-          .then((resp) => {
-            const redirectUrl = resp?.data?.redirect_url;
-            if (redirectUrl) {
-              visitUrl(redirectUrl);
-            }
-          })
           .catch(() => {
-            createFlash({
+            createAlert({
               message: errorMessage,
             });
           })
           .finally(() => {
+            eventHub.$emit('FetchDeployments');
             this.actionInProgress = null;
           });
       }
@@ -151,7 +151,7 @@ export default {
 </script>
 
 <template>
-  <div class="gl-display-inline-flex">
+  <div class="gl-inline-flex gl-gap-3">
     <deployment-action-button
       v-if="canBeManuallyDeployed"
       :action-in-progress="actionInProgress"
@@ -163,26 +163,13 @@ export default {
     >
       <span>{{ $options.actionsConfiguration[constants.DEPLOYING].buttonText }}</span>
     </deployment-action-button>
-    <deployment-action-button
-      v-if="canBeManuallyRedeployed"
-      :action-in-progress="actionInProgress"
-      :actions-configuration="$options.actionsConfiguration[constants.REDEPLOYING]"
-      :computed-deployment-status="computedDeploymentStatus"
-      :icon="$options.btnIcons.repeat"
-      container-classes="js-manual-redeploy-action"
-      @click="redeploy"
-    >
-      <span>{{ $options.actionsConfiguration[constants.REDEPLOYING].buttonText }}</span>
-    </deployment-action-button>
     <deployment-view-button
-      v-if="hasExternalUrls"
+      v-if="hasExternalUrls && environmentAvailable"
       :app-button-text="appButtonText"
       :deployment="deployment"
-      :show-visual-review-app="showVisualReviewApp"
-      :visual-review-app-meta="visualReviewAppMeta"
     />
     <deployment-action-button
-      v-if="stopUrl"
+      v-if="stopUrl && environmentAvailable"
       :action-in-progress="actionInProgress"
       :computed-deployment-status="computedDeploymentStatus"
       :actions-configuration="$options.actionsConfiguration[constants.STOPPING]"
@@ -190,6 +177,16 @@ export default {
       :icon="$options.btnIcons.stop"
       container-classes="js-stop-env"
       @click="stopEnvironment"
+    />
+    <deployment-action-button
+      v-if="showDeploymentActionButton"
+      :action-in-progress="actionInProgress"
+      :computed-deployment-status="computedDeploymentStatus"
+      :actions-configuration="$options.actionsConfiguration[constants.REDEPLOYING]"
+      :button-title="$options.actionsConfiguration[constants.REDEPLOYING].buttonText"
+      :icon="$options.btnIcons.repeat"
+      container-classes="js-redeploy-action"
+      @click="redeploy"
     />
   </div>
 </template>

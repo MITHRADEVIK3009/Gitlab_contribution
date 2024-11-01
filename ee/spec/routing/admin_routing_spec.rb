@@ -2,50 +2,8 @@
 require 'spec_helper'
 
 RSpec.describe 'EE-specific admin routing' do
-  describe Admin::Geo::ProjectsController, 'routing' do
-    let(:project_registry) { create(:geo_project_registry) }
-
-    it 'routes / to #index' do
-      expect(get('/admin/geo/replication/projects')).to route_to('admin/geo/projects#index')
-    end
-
-    it 'routes delete /:id to #destroy' do
-      expect(delete("/admin/geo/replication/projects/#{project_registry.id}")).to route_to('admin/geo/projects#destroy', id: project_registry.to_param)
-    end
-
-    it 'routes post /:id/reverify to #reverify' do
-      expect(post("/admin/geo/replication/projects/#{project_registry.id}/reverify")).to route_to('admin/geo/projects#reverify', id: project_registry.to_param)
-    end
-
-    it 'routes post /:id/resync to #resync' do
-      expect(post("/admin/geo/replication/projects/#{project_registry.id}/resync")).to route_to('admin/geo/projects#resync', id: project_registry.to_param)
-    end
-
-    it 'routes post /:id/force_redownload to #force_redownload' do
-      expect(post("/admin/geo/replication/projects/#{project_registry.id}/force_redownload")).to route_to('admin/geo/projects#force_redownload', id: project_registry.to_param)
-    end
-  end
-
-  describe Admin::Geo::UploadsController, 'routing' do
-    let!(:upload_registry) { create(:geo_upload_registry, :with_file, :attachment, success: true) }
-
-    it 'routes / to #index' do
-      expect(get('/admin/geo/replication/uploads')).to route_to('admin/geo/uploads#index')
-    end
-
-    it 'routes delete /:id to #destroy' do
-      expect(delete("/admin/geo/replication/uploads/#{upload_registry.id}")).to route_to('admin/geo/uploads#destroy', id: upload_registry.to_param)
-    end
-  end
-
-  describe Admin::Geo::DesignsController, 'routing' do
-    it 'routes / to #index' do
-      expect(get('/admin/geo/replication/designs')).to route_to('admin/geo/designs#index')
-    end
-  end
-
   describe Admin::Geo::ReplicablesController, 'routing' do
-    Gitlab::Geo.enabled_replicator_classes.map(&:replicable_name_plural).each do |replicable_name_plural|
+    Gitlab::Geo.replication_enabled_replicator_classes.map(&:replicable_name_plural).each do |replicable_name_plural|
       it "routes /admin/geo/replication/#{replicable_name_plural} to replicables#index" do
         expect(get("/admin/geo/replication/#{replicable_name_plural}")).to route_to('admin/geo/replicables#index', replicable_name_plural: replicable_name_plural)
       end
@@ -56,23 +14,27 @@ RSpec.describe 'EE-specific admin routing' do
     let(:geo_node) { create(:geo_node) }
 
     it 'routes / to #index' do
-      expect(get('/admin/geo/nodes')).to route_to('admin/geo/nodes#index')
+      expect(get('/admin/geo')).to route_to('admin/geo/nodes#index')
+    end
+
+    it 'routes /sites to #index' do
+      expect(get('/admin/geo/sites')).to route_to('admin/geo/nodes#index')
     end
 
     it 'routes /new to #new' do
-      expect(get('/admin/geo/nodes/new')).to route_to('admin/geo/nodes#new')
+      expect(get('/admin/geo/sites/new')).to route_to('admin/geo/nodes#new')
     end
 
     it 'routes /edit to #edit' do
-      expect(get("/admin/geo/nodes/#{geo_node.id}/edit")).to route_to('admin/geo/nodes#edit', id: geo_node.to_param)
+      expect(get("/admin/geo/sites/#{geo_node.id}/edit")).to route_to('admin/geo/nodes#edit', id: geo_node.to_param)
     end
 
     it 'routes post / to #create' do
-      expect(post('/admin/geo/nodes/')).to route_to('admin/geo/nodes#create')
+      expect(post('/admin/geo/sites/')).to route_to('admin/geo/nodes#create')
     end
 
     it 'routes patch /:id to #update' do
-      expect(patch("/admin/geo/nodes/#{geo_node.id}")).to route_to('admin/geo/nodes#update', id: geo_node.to_param)
+      expect(patch("/admin/geo/sites/#{geo_node.id}")).to route_to('admin/geo/nodes#update', id: geo_node.to_param)
     end
   end
 
@@ -109,6 +71,12 @@ RSpec.describe 'EE-specific admin routing' do
     it 'redirects /advanced_search to to #advanced_search' do
       expect(get('/admin/application_settings/advanced_search')).to route_to('admin/application_settings#advanced_search')
       expect(patch('/admin/application_settings/advanced_search')).to route_to('admin/application_settings#advanced_search')
+    end
+  end
+
+  describe Admin::ApplicationSettings::RolesAndPermissionsController, 'routing' do
+    it 'routes to the new member role' do
+      expect(get('/admin/application_settings/roles_and_permissions/new')).to route_to('admin/application_settings/roles_and_permissions#new')
     end
   end
 end

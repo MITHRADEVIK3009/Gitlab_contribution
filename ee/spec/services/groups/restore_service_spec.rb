@@ -2,12 +2,12 @@
 
 require 'spec_helper'
 
-RSpec.describe Groups::RestoreService do
+RSpec.describe Groups::RestoreService, feature_category: :groups_and_projects do
   let(:user) { create(:user) }
   let(:group) do
     create(:group_with_deletion_schedule,
-           marked_for_deletion_on: 1.day.ago,
-           deleting_user: user)
+      marked_for_deletion_on: 1.day.ago,
+      deleting_user: user)
   end
 
   subject { described_class.new(group, user, {}).execute }
@@ -66,8 +66,26 @@ RSpec.describe Groups::RestoreService do
 
       context 'audit events' do
         it 'logs audit event' do
+          expect(::Gitlab::Audit::Auditor).to receive(:audit).with(
+            hash_including(name: 'group_restored')
+          ).and_call_original
+
           expect { subject }.to change { AuditEvent.count }.by(1)
         end
+      end
+
+      it 'logs the restore' do
+        expect(::Gitlab::AppLogger).to receive(:info).with("User #{user.id} restored group #{group.full_path}")
+
+        subject
+      end
+
+      context 'when the group is deletion is in progress' do
+        before do
+          group.namespace_details.update!(pending_delete: true)
+        end
+
+        it { is_expected.to eq({ status: :error, message: 'Group deletion is in progress' }) }
       end
     end
 

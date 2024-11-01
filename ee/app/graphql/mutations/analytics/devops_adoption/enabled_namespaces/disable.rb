@@ -5,15 +5,14 @@ module Mutations
     module DevopsAdoption
       module EnabledNamespaces
         class Disable < BaseMutation
+          graphql_name 'DisableDevopsAdoptionNamespace'
+          description '**Status:** Beta'
+
           include Mixins::CommonMethods
 
-          graphql_name 'DisableDevopsAdoptionNamespace'
-
-          description '**BETA** This endpoint is subject to change without notice.'
-
           argument :id, [::Types::GlobalIDType[::Analytics::DevopsAdoption::EnabledNamespace]],
-                   required: true,
-                   description: 'One or many IDs of the enabled namespaces to disable.'
+            required: true,
+            description: 'One or many IDs of the enabled namespaces to disable.'
 
           def resolve(id:, **)
             enabled_namespaces = GlobalID::Locator.locate_many(id)
@@ -24,7 +23,7 @@ module Mutations
 
               response = service.execute
 
-              errors = response.payload[:enabled_namespaces].sum { |ns| errors_on_object(ns) }
+              errors = response.payload[:enabled_namespaces].sum([]) { |ns| errors_on_object(ns) }
 
               { errors: errors }
             end

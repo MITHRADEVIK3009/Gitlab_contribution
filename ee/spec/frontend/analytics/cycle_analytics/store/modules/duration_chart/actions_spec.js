@@ -5,24 +5,21 @@ import * as actions from 'ee/analytics/cycle_analytics/store/modules/duration_ch
 import * as getters from 'ee/analytics/cycle_analytics/store/modules/duration_chart/getters';
 import * as types from 'ee/analytics/cycle_analytics/store/modules/duration_chart/mutation_types';
 import testAction from 'helpers/vuex_action_helper';
-import { createdAfter, createdBefore, group } from 'jest/cycle_analytics/mock_data';
-import createFlash from '~/flash';
-import httpStatusCodes from '~/lib/utils/http_status';
+import { createdAfter, createdBefore, group } from 'jest/analytics/cycle_analytics/mock_data';
+import { createAlert } from '~/alert';
+import { HTTP_STATUS_BAD_REQUEST, HTTP_STATUS_OK } from '~/lib/utils/http_status';
 import {
-  allowedStages as stages,
-  rawDurationData,
+  allowedStages as activeStages,
   transformedDurationData,
   endpoints,
   valueStreams,
 } from '../../../mock_data';
 
-jest.mock('~/flash');
+jest.mock('~/alert');
 const selectedGroup = { fullPath: group.path };
-const [stage1, stage2] = stages;
-const hiddenStage = { ...stage1, hidden: true, id: 3, slug: 3 };
-const activeStages = [stage1, stage2];
+const hiddenStage = { ...activeStages[0], hidden: true, id: 3, slug: 3 };
 const [selectedValueStream] = valueStreams;
-const error = new Error(`Request failed with status code ${httpStatusCodes.BAD_REQUEST}`);
+const error = new Error(`Request failed with status code ${HTTP_STATUS_BAD_REQUEST}`);
 
 const rootState = {
   createdAfter,
@@ -30,7 +27,7 @@ const rootState = {
   stages: [...activeStages, hiddenStage],
   selectedGroup,
   selectedValueStream,
-  featureFlags: {},
+  features: {},
 };
 
 describe('DurationChart actions', () => {
@@ -66,7 +63,15 @@ describe('DurationChart actions', () => {
 
   describe('fetchDurationData', () => {
     beforeEach(() => {
-      mock.onGet(endpoints.durationData).reply(200, [...rawDurationData]);
+      // The first 2 stages have different duration values
+      mock
+        .onGet(endpoints.durationData)
+        .replyOnce(HTTP_STATUS_OK, transformedDurationData[0].data)
+        .onGet(endpoints.durationData)
+        .replyOnce(HTTP_STATUS_OK, transformedDurationData[1].data);
+
+      // all subsequent requests should get the same data
+      mock.onGet(endpoints.durationData).reply(HTTP_STATUS_OK, transformedDurationData[2].data);
     });
 
     it("dispatches the 'requestDurationData' and 'receiveDurationDataSuccess' actions on success", () => {
@@ -103,11 +108,11 @@ describe('DurationChart actions', () => {
         });
     });
 
-    describe(`Status ${httpStatusCodes.OK} and error message in response`, () => {
+    describe(`Status ${HTTP_STATUS_OK} and error message in response`, () => {
       const dataError = 'Too much data';
 
       beforeEach(() => {
-        mock.onGet(endpoints.durationData).reply(httpStatusCodes.OK, { error: dataError });
+        mock.onGet(endpoints.durationData).reply(HTTP_STATUS_OK, { error: dataError });
       });
 
       it(`dispatches the 'receiveDurationDataError' with ${dataError}`, () => {
@@ -136,7 +141,7 @@ describe('DurationChart actions', () => {
 
     describe('receiveDurationDataError', () => {
       beforeEach(() => {
-        mock.onGet(endpoints.durationData).reply(httpStatusCodes.BAD_REQUEST, error);
+        mock.onGet(endpoints.durationData).reply(HTTP_STATUS_BAD_REQUEST, error);
       });
 
       it("dispatches the 'receiveDurationDataError' action when there is an error", () => {
@@ -163,7 +168,7 @@ describe('DurationChart actions', () => {
 
   describe('receiveDurationDataError', () => {
     it("commits the 'RECEIVE_DURATION_DATA_ERROR' mutation", () => {
-      testAction(
+      return testAction(
         actions.receiveDurationDataError,
         {},
         rootState,
@@ -177,97 +182,14 @@ describe('DurationChart actions', () => {
       );
     });
 
-    it('will flash an error', () => {
+    it('will alert an error', () => {
       actions.receiveDurationDataError({
         commit: () => {},
       });
 
-      expect(createFlash).toHaveBeenCalledWith({
+      expect(createAlert).toHaveBeenCalledWith({
         message: 'There was an error while fetching value stream analytics duration data.',
       });
-    });
-  });
-
-  describe('updateSelectedDurationChartStages', () => {
-    it("commits the 'UPDATE_SELECTED_DURATION_CHART_STAGES' mutation with all the selected stages in the duration data", () => {
-      const stateWithDurationData = {
-        ...state,
-        durationData: transformedDurationData,
-      };
-
-      testAction(
-        actions.updateSelectedDurationChartStages,
-        [...stages],
-        stateWithDurationData,
-        [
-          {
-            type: types.UPDATE_SELECTED_DURATION_CHART_STAGES,
-            payload: {
-              updatedDurationStageData: transformedDurationData,
-            },
-          },
-        ],
-        [],
-      );
-    });
-
-    it("commits the 'UPDATE_SELECTED_DURATION_CHART_STAGES' mutation with all the selected and deselected stages in the duration data", () => {
-      const stateWithDurationData = {
-        ...state,
-        durationData: transformedDurationData,
-      };
-
-      testAction(
-        actions.updateSelectedDurationChartStages,
-        [stages[0]],
-        stateWithDurationData,
-        [
-          {
-            type: types.UPDATE_SELECTED_DURATION_CHART_STAGES,
-            payload: {
-              updatedDurationStageData: [
-                transformedDurationData[0],
-                {
-                  ...transformedDurationData[1],
-                  selected: false,
-                },
-              ],
-            },
-          },
-        ],
-        [],
-      );
-    });
-
-    it("commits the 'UPDATE_SELECTED_DURATION_CHART_STAGES' mutation with all deselected stages in the duration data", () => {
-      const stateWithDurationData = {
-        ...state,
-        durationData: transformedDurationData,
-      };
-
-      testAction(
-        actions.updateSelectedDurationChartStages,
-        [],
-        stateWithDurationData,
-        [
-          {
-            type: types.UPDATE_SELECTED_DURATION_CHART_STAGES,
-            payload: {
-              updatedDurationStageData: [
-                {
-                  ...transformedDurationData[0],
-                  selected: false,
-                },
-                {
-                  ...transformedDurationData[1],
-                  selected: false,
-                },
-              ],
-            },
-          },
-        ],
-        [],
-      );
     });
   });
 });

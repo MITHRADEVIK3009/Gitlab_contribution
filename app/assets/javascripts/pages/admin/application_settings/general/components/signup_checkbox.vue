@@ -23,7 +23,12 @@ export default {
       type: Boolean,
       required: true,
     },
-    dataQaSelector: {
+    disabled: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
+    dataTestId: {
       type: String,
       required: false,
       default: '',
@@ -38,7 +43,8 @@ export default {
 
     <gl-form-checkbox
       :checked="value"
-      :data-qa-selector="dataQaSelector"
+      :data-testid="dataTestId"
+      :disabled="disabled"
       @input="$emit('input', $event)"
     >
       <span data-testid="label">{{ label }}</span>

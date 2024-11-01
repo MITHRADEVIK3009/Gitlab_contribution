@@ -6,9 +6,8 @@ import {
   GlAvatar,
 } from '@gitlab/ui';
 import { debounce } from 'lodash';
-import createFlash from '~/flash';
-import httpStatusCodes from '~/lib/utils/http_status';
-import { isNumeric } from '~/lib/utils/number_utils';
+import { createAlert } from '~/alert';
+import { HTTP_STATUS_NOT_FOUND } from '~/lib/utils/http_status';
 import { sprintf, s__, __ } from '~/locale';
 
 export default {
@@ -44,6 +43,18 @@ export default {
       type: Function,
       required: true,
     },
+    getSuggestionValue: {
+      type: Function,
+      required: true,
+    },
+    findActiveItem: {
+      type: Function,
+      required: true,
+    },
+    isValidIdentifier: {
+      type: Function,
+      required: true,
+    },
   },
   data() {
     return {
@@ -61,7 +72,7 @@ export default {
       return debounce(this.loadSuggestions, 500);
     },
     hasSuggestions() {
-      return this.suggestions.length > 0;
+      return this.suggestions?.length > 0;
     },
     lowerCaseType() {
       return this.config.type.replace('_', ' ').trim().toLowerCase();
@@ -77,14 +88,14 @@ export default {
     },
     active() {
       const { data: input } = this.value;
-      if (isNumeric(input)) {
-        this.selectActiveItem(parseInt(input, 10));
+      if (this.isValidIdentifier(input)) {
+        this.activeItem = this.findActiveItem(this.suggestions, input);
       }
     },
   },
   mounted() {
     const { data: id } = this.value;
-    if (id && isNumeric(id)) {
+    if (this.isValidIdentifier(id)) {
       this.loadView(id);
     } else {
       this.loadSuggestions();
@@ -97,23 +108,23 @@ export default {
     onApiError({ response: { status } }) {
       const type = this.lowerCaseType;
       let message;
-      if (status === httpStatusCodes.NOT_FOUND) {
+      if (status === HTTP_STATUS_NOT_FOUND) {
         message = s__('AuditLogs|Failed to find %{type}. Please search for another %{type}.');
       } else {
         message = s__('AuditLogs|Failed to find %{type}. Please try again.');
       }
-      createFlash({
+      createAlert({
         message: sprintf(message, { type }),
       });
-    },
-    selectActiveItem(id) {
-      this.activeItem = this.suggestions.find((u) => u.id === id);
     },
     loadView(id) {
       this.viewLoading = true;
       return this.fetchItem(id)
         .then((data) => {
-          this.activeItem = data;
+          if (data) {
+            this.activeItem = data;
+            this.suggestions.push(data);
+          }
         })
         .catch(this.onApiError)
         .finally(() => {
@@ -137,7 +148,7 @@ export default {
 
 <template>
   <gl-filtered-search-token
-    v-bind="{ ...this.$props, ...this.$attrs }"
+    v-bind="{ ...$props, ...$attrs }"
     :operators="config.operators"
     v-on="$listeners"
   >
@@ -150,8 +161,8 @@ export default {
           :entity-name="activeItemName"
           :entity-id="activeItem.id"
           :alt="getAvatarString(activeItem.name)"
-          shape="circle"
           class="gl-mr-2"
+          data-testid="audit-filter-item-avatar"
         />
         {{ activeItemName }}
       </template>
@@ -164,16 +175,16 @@ export default {
         <gl-filtered-search-suggestion
           v-for="item in suggestions"
           :key="item.id"
-          :value="item.id.toString()"
+          :value="getSuggestionValue(item)"
+          data-testid="audit-filter-suggestion"
         >
-          <div class="d-flex">
+          <div class="gl-flex">
             <gl-avatar
               :size="32"
               :src="item.avatar_url"
               :entity-id="item.id"
               :entity-name="item.name"
               :alt="getAvatarString(item.name)"
-              shape="circle"
             />
             <div>
               <slot name="suggestion" :item="item"></slot>

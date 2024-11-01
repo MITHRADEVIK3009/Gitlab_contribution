@@ -9,11 +9,13 @@ class GlobalPolicy < BasePolicy
   with_options scope: :user, score: 0
   condition(:access_locked) { @user&.access_locked? }
 
-  condition(:can_create_fork, scope: :user) { @user && @user.manageable_namespaces.any? { |namespace| @user.can?(:create_projects, namespace) } }
+  condition(:can_create_fork, scope: :user) { @user && @user.forkable_namespaces.any? { |namespace| @user.can?(:create_projects, namespace) } }
 
   condition(:required_terms_not_accepted, scope: :user, score: 0) do
     @user&.required_terms_not_accepted?
   end
+
+  condition(:can_create_group_and_projects, scope: :user) { @user&.allow_user_to_create_group_and_project? }
 
   condition(:password_expired, scope: :user) do
     @user&.password_expired_if_applicable?
@@ -22,11 +24,31 @@ class GlobalPolicy < BasePolicy
   condition(:project_bot, scope: :user) { @user&.project_bot? }
   condition(:migration_bot, scope: :user) { @user&.migration_bot? }
 
+  condition(:service_account, scope: :user) { @user&.service_account? }
+
+  condition(:bot, scope: :user) { @user&.bot? }
+
+  # By default bots should not be allowed to use quick actions as they have too many permissions and it can lead to
+  # surprises. We should scope down this allowlist over time as we confirm if these bots actually need to use quick
+  # actions.
+  condition(:bot_with_quick_actions_permitted) do
+    @user.alert_bot? ||
+      @user.project_bot? ||
+      @user.support_bot? ||
+      @user.admin_bot? ||
+      @user.service_account?
+  end
+
+  rule { bot & ~bot_with_quick_actions_permitted }.policy do
+    prevent :use_quick_actions
+  end
+
   rule { anonymous }.policy do
     prevent :log_in
     prevent :receive_notifications
     prevent :use_quick_actions
     prevent :create_group
+    prevent :create_organization
     prevent :execute_graphql_mutation
   end
 
@@ -56,11 +78,11 @@ class GlobalPolicy < BasePolicy
 
   rule { ~can?(:access_api) }.prevent :execute_graphql_mutation
 
-  rule { blocked | (internal & ~migration_bot & ~security_bot) }.policy do
+  rule { blocked | (internal & ~migration_bot & ~security_bot & ~security_policy_bot) }.policy do
     prevent :access_git
   end
 
-  rule { project_bot }.policy do
+  rule { project_bot | service_account }.policy do
     prevent :log_in
     prevent :receive_notifications
   end
@@ -85,6 +107,12 @@ class GlobalPolicy < BasePolicy
 
   rule { can_create_group }.policy do
     enable :create_group
+  end
+
+  rule { ~can_create_group_and_projects }.prevent :create_group
+
+  rule { can_create_organization }.policy do
+    enable :create_organization
   end
 
   rule { can?(:create_group) }.policy do
@@ -115,7 +143,9 @@ class GlobalPolicy < BasePolicy
     enable :approve_user
     enable :reject_user
     enable :read_usage_trends_measurement
-    enable :update_runners_registration_token
+    enable :create_instance_runner
+    enable :read_web_hook
+    enable :admin_web_hook
   end
 
   # We can't use `read_statistics` because the user may have different permissions for different projects

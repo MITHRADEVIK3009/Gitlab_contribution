@@ -1,13 +1,10 @@
 ---
-data_category: Optional
+data_category: optional
 key_path: counts.service_desk_enabled_projects
 description: Count of service desk enabled projects
-product_section: dev
-product_stage: plan
-product_group: group::certify
-product_category: service_desk
+product_group: platform_insights
 value_type: number
-status: data_available
+status: active
 time_frame: all
 data_source: database
 distribution:
@@ -15,3 +12,6 @@ distribution:
 - ee
 tier:
 - free
+performance_indicator_type: []
+milestone: "<13.9"
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/54332

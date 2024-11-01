@@ -4,32 +4,36 @@ module Mutations
   module QualityManagement
     module TestCases
       class Create < BaseMutation
-        include FindsProject
-
         graphql_name 'CreateTestCase'
+
+        include FindsProject
 
         authorize :create_test_case
 
-        argument :title, GraphQL::STRING_TYPE,
-                 required: true,
-                 description: 'The test case title.'
+        argument :title, GraphQL::Types::String,
+          required: true,
+          description: 'Test case title.'
 
-        argument :description, GraphQL::STRING_TYPE,
-                 required: false,
-                 description: 'The test case description.'
+        argument :description, GraphQL::Types::String,
+          required: false,
+          description: 'Test case description.'
 
         argument :label_ids,
-                 [GraphQL::ID_TYPE],
-                 required: false,
-                 description: 'The IDs of labels to be added to the test case.'
+          [GraphQL::Types::ID],
+          required: false,
+          description: 'IDs of labels to be added to the test case.'
 
-        argument :project_path, GraphQL::ID_TYPE,
-                 required: true,
-                 description: 'The project full path to create the test case.'
+        argument :project_path, GraphQL::Types::ID,
+          required: true,
+          description: 'Project full path to create the test case in.'
+
+        argument :confidential, GraphQL::Types::Boolean,
+          required: false,
+          description: 'Sets the test case confidentiality.'
 
         field :test_case, Types::IssueType,
-              null: true,
-              description: 'The test case created.'
+          null: true,
+          description: 'Test case created.'
 
         def resolve(args)
           project_path = args.delete(:project_path)
@@ -38,14 +42,12 @@ module Mutations
           result = ::QualityManagement::TestCases::CreateService.new(
             project,
             context[:current_user],
-            **args
+            params: args
           ).execute
 
-          test_case = result.payload[:issue]
-
           {
-            test_case: test_case&.persisted? ? test_case : nil,
-            errors: Array.wrap(result.message)
+            test_case: result.success? ? result[:issue] : nil,
+            errors: result.errors
           }
         end
       end

@@ -127,9 +127,9 @@ module EE
 
             def update_access_levels(access_levels, group_link)
               if member_dns = get_member_dns(group_link)
-                access_levels.set(member_dns, to: group_link.group_access)
+                access_levels.set(member_dns, to: { base_access_level: group_link.group_access, member_role_id: group_link.member_role_id })
 
-                logger.debug "Resolved '#{group.name}' group member access: #{access_levels.to_hash}"
+                logger.debug "Resolved '#{group.name}' group member access: #{access_levels[:base_access_level]}"
               end
             end
 
@@ -149,25 +149,34 @@ module EE
 
             # for all LDAP Distinguished Names in access_levels, merge access level
             # with any higher permission inherited from a parent group
-            # rubocop: disable CodeReuse/ActiveRecord
             def inherit_higher_access_levels(group, access_levels)
               return unless group.parent
 
               # for any permission granted by an ancestor group to any DN in access_levels,
-              # retrieve user DN, access_level and ID of the group providing it.
+              # retrieve user DN, and access_level.
               # Ignore unapproved access requests.
-              permissions_in_ancestry = ::GroupMember.of_groups(group.ancestors)
-                .non_request
-                .with_identity_provider(provider)
-                .where(users: { identities: ::Identity.iwhere(extern_uid: access_levels.keys) })
-                .select(:id, 'identities.extern_uid AS distinguished_name', :access_level, :source_id)
-                .references(:identities)
+              permissions_in_ancestry = ::GroupMember.of_groups(group.ancestors).non_request
 
-              permissions_in_ancestry.each do |member|
-                access_levels.set([member.distinguished_name], to: member.access_level)
+              permissions_in_ancestry.each_batch do |relation|
+                members = relation.load
+
+                identities = ::Identity
+                  .with_provider(provider)
+                  .iwhere(extern_uid: access_levels.keys)
+                  .for_user_ids(members.map(&:user_id))
+                  .group_by(&:user_id)
+
+                members.each do |member|
+                  identities_for_user = identities[member.user_id] || []
+
+                  identities_for_user.each do |identity|
+                    distinguished_name = identity.extern_uid
+
+                    access_levels.set([distinguished_name], to: { base_access_level: member.access_level, member_role_id: member.member_role_id })
+                  end
+                end
               end
             end
-            # rubocop: enable CodeReuse/ActiveRecord
 
             def update_existing_group_membership(group, access_levels)
               logger.debug "Updating existing membership for '#{group.name}' group"
@@ -220,7 +229,7 @@ module EE
                 elsif group.last_owner?(user)
                   warn_cannot_remove_last_owner(user, group)
                 else
-                  group.users.destroy(user)
+                  group.group_members.destroy(member.id)
                 end
               end
             end
@@ -259,14 +268,15 @@ module EE
 
             def add_or_update_user_membership(user, group, access, current_user: nil)
               # Prevent the last owner of a group from being demoted
-              if access < ::Gitlab::Access::OWNER && group.last_owner?(user)
+              if access[:base_access_level] < ::Gitlab::Access::OWNER && group.last_owner?(user)
                 warn_cannot_remove_last_owner(user, group)
               else
                 # If you pass the user object, instead of just user ID,
                 # it saves an extra user database query.
-                group.add_user(
+                group.add_member(
                   user,
-                  access,
+                  access[:base_access_level],
+                  member_role_id: access[:member_role_id],
                   current_user: current_user,
                   ldap: true
                 )
@@ -287,13 +297,14 @@ module EE
             def select_and_preload_group_members(group)
               group.members.select(:id, :access_level, :user_id, :ldap, :override)
                 .with_identity_provider(provider).preload(:user)
+                .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/422405")
             end
             # rubocop: enable CodeReuse/ActiveRecord
 
             # returns a hash user_id -> LDAP identity in current LDAP provider
             def resolve_ldap_identities(for_users:)
               ::Identity.for_user(for_users).with_provider(provider)
-                .to_h { |identity| [identity.user_id, identity] }
+                .index_by(&:user_id)
             end
 
             # returns a hash of normalized DN -> user for the current LDAP provider

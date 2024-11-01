@@ -7,59 +7,39 @@ module QA
         module Menu
           extend QA::Page::PageConcern
 
-          def self.prepended(base)
+          include Sidebar::Settings
+          include Sidebar::Monitoring
+
+          def self.included(base)
             super
 
             base.class_eval do
-              view 'app/views/layouts/nav/sidebar/_admin.html.haml' do
-                element :admin_settings_template_item
-                element :admin_settings_advanced_search
+              view 'ee/lib/ee/sidebars/admin/menus/admin_settings_menu.rb' do
+                element 'admin-settings-advanced-search-link'
+                element 'admin-settings-templates-link'
+                element 'admin-security-and-compliance-link'
               end
 
-              view 'ee/app/views/layouts/nav/ee/admin/_geo_sidebar.html.haml' do
-                element :link_geo_menu
+              view 'ee/lib/sidebars/admin/menus/geo_menu.rb' do
+                element 'admin-geo-menu-link'
               end
 
-              view 'ee/app/views/layouts/nav/sidebar/_licenses_link.html.haml' do
-                element :link_subscription_menu
+              view 'ee/lib/sidebars/admin/menus/subscription_menu.rb' do
+                element 'admin-subscription-menu-link'
               end
 
-              view 'ee/app/views/layouts/nav/ee/admin/_new_monitoring_sidebar.html.haml' do
-                element :admin_monitoring_audit_logs_link
-              end
-            end
-          end
-
-          def go_to_monitoring_audit_logs
-            hover_element(:admin_monitoring_link) do
-              within_submenu(:admin_sidebar_monitoring_submenu_content) do
-                click_element :admin_monitoring_audit_logs_link
+              view 'ee/lib/ee/sidebars/admin/menus/monitoring_menu.rb' do
+                element 'admin-monitoring-audit-logs-link'
               end
             end
           end
 
           def click_geo_menu_link
-            click_element :link_geo_menu
+            click_element 'admin-geo-menu-link'
           end
 
           def click_subscription_menu_link
-            click_element :link_subscription_menu
-          end
-
-          def go_to_template_settings
-            hover_element(:admin_settings_item) do
-              within_submenu(:admin_sidebar_settings_submenu_content) do
-                click_element :admin_settings_template_item
-              end
-            end
-          end
-
-          def go_to_advanced_search
-            hover_element(:admin_settings_item) do
-              within_submenu(:admin_sidebar_settings_submenu_content) do
-                click_element :admin_settings_advanced_search
-              end
-            end
+            click_element 'admin-subscription-menu-link'
           end
         end
       end

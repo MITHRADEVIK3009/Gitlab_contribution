@@ -2,13 +2,13 @@
 
 require 'spec_helper'
 
-RSpec.describe EpicIssuePresenter do
+RSpec.describe EpicIssuePresenter, feature_category: :portfolio_management do
   include Gitlab::Routing.url_helpers
 
   let(:user)         { create(:user) }
   let(:group)        { create(:group) }
   let(:project)      { create(:project, group: group) }
-  let(:epic)         { create(:epic, group: group)}
+  let(:epic)         { create(:epic, group: group) }
   let(:issue)        { create(:issue, project: project) }
   let!(:epic_issue)  { create(:epic_issue, issue: issue, epic: epic) }
   let(:target_issue) { epic.issues_readable_by(user).first }
@@ -16,7 +16,7 @@ RSpec.describe EpicIssuePresenter do
 
   before do
     stub_licensed_features(epics: true)
-    group.add_developer(user)
+    group.add_guest(user)
   end
 
   describe '#group_epic_issue_path' do

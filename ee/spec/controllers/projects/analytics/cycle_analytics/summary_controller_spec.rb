@@ -2,54 +2,15 @@
 
 require 'spec_helper'
 
-RSpec.describe Projects::Analytics::CycleAnalytics::SummaryController do
+RSpec.describe Projects::Analytics::CycleAnalytics::SummaryController, feature_category: :team_planning do
   let_it_be(:user) { create(:user) }
-  let_it_be(:project) { create(:project) }
-  let_it_be(:author) { create(:user) }
-
-  let_it_be(:issue_with_author) { create(:issue, project: project, author: author, created_at: Date.new(2015, 1, 1)) }
-  let_it_be(:issue_with_other_author) { create(:issue, project: project, author: user, created_at: Date.new(2015, 1, 1)) }
+  let_it_be(:group) { create(:group, :with_organization) }
+  let_it_be(:project) { create(:project, namespace: group) }
 
   let(:params) { { namespace_id: project.namespace.to_param, project_id: project.to_param, created_after: '2010-01-01', created_before: '2020-01-02' } }
 
   before do
     sign_in(user)
-  end
-
-  describe 'GET "show"' do
-    subject { get :show, params: params }
-
-    before do
-      params[:author_username] = issue_with_author.author.username
-
-      project.add_reporter(user)
-    end
-
-    context 'when cycle_analytics_for_projects feature is available' do
-      before do
-        stub_licensed_features(cycle_analytics_for_projects: true)
-      end
-
-      it 'filters by author username' do
-        subject
-
-        expect(response).to be_successful
-
-        issue_count = json_response.first
-        expect(issue_count['value']).to eq('1')
-      end
-    end
-
-    context 'when cycle_analytics_for_projects feature is not available' do
-      it 'does not apply the filter' do
-        subject
-
-        expect(response).to be_successful
-
-        issue_count = json_response.first
-        expect(issue_count['value']).to eq('2')
-      end
-    end
   end
 
   describe 'GET "time_summary"' do
@@ -66,7 +27,9 @@ RSpec.describe Projects::Analytics::CycleAnalytics::SummaryController do
 
     context 'when cycle_analytics_for_projects feature is available' do
       before do
-        stub_licensed_features(cycle_analytics_for_projects: true)
+        stub_licensed_features(cycle_analytics_for_projects: true, cycle_analytics_for_groups: true)
+
+        Analytics::CycleAnalytics::DataLoaderService.new(group: group, model: Issue).execute
 
         project.add_reporter(user)
       end
@@ -78,11 +41,12 @@ RSpec.describe Projects::Analytics::CycleAnalytics::SummaryController do
       end
 
       it 'returns correct value' do
-        expected_cycle_time = (closed_at - first_mentioned_in_commit_at).to_i
+        expected_cycle_time = (closed_at - first_mentioned_in_commit_at).to_f
 
         subject
 
-        expect(json_response.last["value"].to_i).to eq(expected_cycle_time)
+        lead_time = json_response.find { |result| result['identifier'] == 'cycle_time' }.symbolize_keys
+        expect(lead_time).to include({ value: expected_cycle_time.to_s, title: 'Cycle time', unit: 'days' })
       end
 
       context 'when analytics_disabled features are disabled' do

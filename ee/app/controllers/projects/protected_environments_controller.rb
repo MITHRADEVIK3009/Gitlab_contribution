@@ -4,6 +4,7 @@ class Projects::ProtectedEnvironmentsController < Projects::ApplicationControlle
   before_action :protected_environment, except: [:create, :search]
 
   feature_category :continuous_delivery
+  urgency :low
 
   def create
     protected_environment = ::ProtectedEnvironments::CreateService.new(container: @project, current_user: current_user, params: protected_environment_params).execute
@@ -52,11 +53,15 @@ class Projects::ProtectedEnvironmentsController < Projects::ApplicationControlle
   end
 
   def protected_environment_params
-    params.require(:protected_environment).permit(:name, deploy_access_levels_attributes: deploy_access_level_attributes)
+    params.require(:protected_environment).permit(
+      :name,
+      :required_approval_count,
+      deploy_access_levels_attributes: deploy_access_level_attributes
+    )
   end
 
   def deploy_access_level_attributes
-    %i(access_level id user_id _destroy group_id)
+    %i[access_level id user_id _destroy group_id]
   end
 
   def search_params

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Groups::OmniauthCallbacksController do
+RSpec.describe Groups::OmniauthCallbacksController, :with_current_organization, :aggregate_failures, feature_category: :system_access do
   include LoginHelpers
   include ForgeryProtection
 
@@ -14,6 +14,7 @@ RSpec.describe Groups::OmniauthCallbacksController do
   let(:in_response_to) { '12345' }
   let(:last_request_id) { in_response_to }
   let(:saml_response) { instance_double(OneLogin::RubySaml::Response, in_response_to: in_response_to) }
+  let(:saml_groups) { [] }
 
   before do
     stub_licensed_features(group_saml: true)
@@ -41,42 +42,161 @@ RSpec.describe Groups::OmniauthCallbacksController do
     end
   end
 
-  context "valid credentials" do
+  context 'when the user is invalid' do
+    let(:user) { build_stubbed(:user) }
+
     before do
-      @original_env_config_omniauth_auth = mock_auth_hash(provider, uid, user.email, response_object: saml_response)
+      group.saml_discovery_token # ensure discovery token is initialized
+    end
+
+    context 'when the email is blank' do
+      before do
+        @original_env_config_omniauth_auth = mock_auth_hash(provider, uid, nil, response_object: saml_response)
+        stub_omniauth_provider(provider, context: request)
+        stub_last_request_id(last_request_id)
+      end
+
+      after do
+        Rails.application.env_config['omniauth.auth'] = @original_env_config_omniauth_auth
+      end
+
+      it "redirects to the Group SAML sign in page with flash alert" do
+        post provider, params: { group_id: group }
+
+        expect(response).to redirect_to(sso_group_saml_providers_path(group, token: group.saml_discovery_token))
+        expect(flash[:alert]).to eq(s_('SAML|The SAML response did not contain an email address. Either the SAML identity provider is not configured to send the attribute, or the identity provider directory does not have an email address value for your user.'))
+      end
+    end
+
+    context 'when any other validation error occurs' do
+      before do
+        bad_name = Devise.friendly_token(150)
+        @original_env_config_omniauth_auth =
+          mock_auth_hash(provider, uid, user.email, response_object: saml_response, name: bad_name)
+        stub_omniauth_provider(provider, context: request)
+        stub_last_request_id(last_request_id)
+      end
+
+      after do
+        Rails.application.env_config['omniauth.auth'] = @original_env_config_omniauth_auth
+      end
+
+      it "redirects to the Group SAML sign in page with flash alert" do
+        post provider, params: { group_id: group }
+
+        expect(response).to redirect_to(sso_group_saml_providers_path(group, token: group.saml_discovery_token))
+        expect(flash[:alert]).to eq("First name is too long (maximum is 127 characters)")
+      end
+    end
+  end
+
+  context "valid credentials" do
+    let(:stub_last_request_id_active) { true }
+
+    before do
+      @original_env_config_omniauth_auth = mock_auth_hash(provider, uid, user.email, response_object: saml_response, groups: saml_groups)
       stub_omniauth_provider(provider, context: request)
-      stub_last_request_id(last_request_id)
+      stub_last_request_id(last_request_id) if stub_last_request_id_active
     end
 
     after do
       Rails.application.env_config['omniauth.auth'] = @original_env_config_omniauth_auth
     end
 
+    context 'when not GitLab initiated' do
+      let(:last_request_id) { 'other' }
+      let(:stub_last_request_id_active) { false }
+      let!(:user) { create_linked_user }
+
+      before do
+        sign_in(user)
+      end
+
+      it "ignores RelayState" do
+        post provider, params: { group_id: group, RelayState: '/explore' }
+
+        expect(response).to redirect_to(group_path(group))
+      end
+    end
+
     shared_examples 'works with session enforcement' do
       it 'stores that a SAML session is active' do
-        expect(Gitlab::Auth::GroupSaml::SsoEnforcer).to receive(:new).with(saml_provider).and_call_original
-        expect_any_instance_of(Gitlab::Auth::GroupSaml::SsoEnforcer).to receive(:update_session)
+        expect_next_instance_of(Gitlab::Auth::GroupSaml::SsoEnforcer, saml_provider) do |instance|
+          expect(instance).to receive(:update_session)
+        end
 
         post provider, params: { group_id: group }
       end
     end
 
     shared_examples "SAML session initiated" do
-      it "redirects to RelayState" do
+      it "redirects to RelayState if its value is a subpath and starts with a slash" do
         post provider, params: { group_id: group, RelayState: '/explore' }
 
         expect(response).to redirect_to('/explore')
       end
 
+      it "ignores RelayState that doesn't start with a slash" do
+        post provider, params: { group_id: group, RelayState: 'explore' }
+        expect(response).to redirect_to(group_path(group))
+      end
+
+      it "ignores RelayState that starts with two slashes" do
+        post provider, params: { group_id: group, RelayState: '//example.com' }
+        expect(response).to redirect_to(group_path(group))
+      end
+
+      it "ignores RelayState outside root domain without full URL" do
+        post provider, params: { group_id: group, RelayState: '.example.com' }
+        expect(response).to redirect_to(group_path(group))
+      end
+
+      it "ignores RelayState outside root domain with full URI" do
+        post provider, params: { group_id: group, RelayState: 'https://abcd.example.com' }
+        expect(response).to redirect_to(group_path(group))
+      end
+
+      it "ignores RelayState within root domain with full URI" do
+        post provider, params: { group_id: group,
+                                 RelayState: "http://#{Gitlab.config.gitlab.host}:#{Gitlab.config.gitlab.port}/explore" }
+        expect(response).to redirect_to(group_path(group))
+      end
+
+      it "ignores RelayState when invalid URI" do
+        post provider, params: { group_id: group, RelayState: "javascript://#{Gitlab.config.gitlab.host}:#{Gitlab.config.gitlab.port}/explore" }
+        expect(response).to redirect_to(group_path(group))
+      end
+
       it 'logs group audit event for authentication' do
-        audit_event_service = instance_double(AuditEventService)
+        expect(::Gitlab::Audit::Auditor).to receive(:audit).with(
+          {
+            name: 'authenticated_with_group_saml',
+            author: user,
+            scope: group,
+            target: user,
+            message: "Signed in with #{provider.upcase} authentication",
+            authentication_event: true,
+            authentication_provider: provider,
+            additional_details: {
+              with: provider,
+              registration_details: {
+                email: user.email,
+                id: user.id,
+                name: user.name,
+                username: user.username,
+                access_level: user.access_level
+              }
+            }
+          }
+        ).and_call_original
 
-        allow(AuditEventService).to receive(:new).and_call_original
-        expect(AuditEventService).to receive(:new).with(user, group, with: provider)
-          .and_return(audit_event_service)
-        expect(audit_event_service).to receive_message_chain(:for_authentication, :security_event)
+        expect { post provider, params: { group_id: group } }.to change { AuthenticationEvent.count }.by(1)
+      end
 
-        post provider, params: { group_id: group }
+      it 'logs saml_response for debugging' do
+        expect(ParameterFilters::SamlResponse).to receive(:log).with(nil)
+
+        post provider, params: { group_id: group, RelayState: '.example.com' }
       end
 
       include_examples 'works with session enforcement'
@@ -87,14 +207,8 @@ RSpec.describe Groups::OmniauthCallbacksController do
 
       it_behaves_like "SAML session initiated"
 
-      it "displays a flash message verifying group sign in" do
-        post provider, params: { group_id: group }
-
-        expect(flash[:notice]).to match(/Signed in with SAML/i)
-      end
-
       it 'uses existing linked identity' do
-        expect { post provider, params: { group_id: group } }.not_to change(linked_accounts, :count)
+        expect { post provider, params: { group_id: group } }.not_to change { linked_accounts.count }
       end
 
       it 'skips authenticity token based forgery protection' do
@@ -115,48 +229,6 @@ RSpec.describe Groups::OmniauthCallbacksController do
       end
     end
 
-    context 'when user used to be a member of a group' do
-      before do
-        user.provisioned_by_group = group
-        user.save!
-      end
-
-      it "displays a flash message verifying group sign in" do
-        post provider, params: { group_id: group }
-
-        expect(flash[:notice]).to match(/Signed in with SAML/i)
-      end
-
-      it 'adds linked identity' do
-        expect { post provider, params: { group_id: group } }.to change(linked_accounts, :count)
-      end
-
-      it 'adds group membership' do
-        expect { post provider, params: { group_id: group } }.to change { group.members.count }
-      end
-    end
-
-    context 'when user was provisioned by other group' do
-      before do
-        user.provisioned_by_group = create(:group)
-        user.save!
-      end
-
-      it "displays a flash message verifying group sign in" do
-        post provider, params: { group_id: group }
-
-        expect(flash[:notice]).to eq('Login to a GitLab account to link with your SAML identity')
-      end
-
-      it 'does not add linked identity' do
-        expect { post provider, params: { group_id: group } }.not_to change(linked_accounts, :count)
-      end
-
-      it 'does not add group membership' do
-        expect { post provider, params: { group_id: group } }.not_to change { group.members.count }
-      end
-    end
-
     context "when signed in" do
       before do
         sign_in(user)
@@ -169,10 +241,28 @@ RSpec.describe Groups::OmniauthCallbacksController do
           create(:identity, user: user, extern_uid: 'some-other-name-id', provider: provider, saml_provider: saml_provider)
         end
 
-        it 'displays warning to user' do
+        it "displays a flash message verifying group sign in" do
           post provider, params: { group_id: group }
 
-          expect(flash[:notice]).to match(/has already been taken*/)
+          expect(flash[:notice]).to eq(s_("SAML|Your organization's SSO has been connected to your GitLab account"))
+        end
+
+        context 'when user email address does not match auth hash email address' do
+          before do
+            mock_auth_hash(provider, uid, generate(:email), response_object: saml_response)
+            stub_omniauth_provider(provider, context: request)
+          end
+
+          it 'redirects and displays an error', :aggregate_failures do
+            post provider, params: { group_id: group }
+
+            expect(flash[:alert]).to eq(format(
+              s_("GroupSAML|%{group_name} SAML authentication failed: %{message}"),
+              group_name: group.name,
+              message: s_('GroupSAML|SAML Name ID and email address do not match your user account. Contact an administrator.')
+            ))
+            expect(response).to redirect_to(root_path)
+          end
         end
       end
 
@@ -181,10 +271,15 @@ RSpec.describe Groups::OmniauthCallbacksController do
           create_linked_user
         end
 
-        it 'displays warning to user' do
+        it 'redirects and displays an error' do
           post provider, params: { group_id: group }
 
-          expect(flash[:notice]).to match(/has already been taken*/)
+          expect(flash[:alert]).to eq(format(
+            s_("GroupSAML|%{group_name} SAML authentication failed: %{message}"),
+            group_name: group.name,
+            message: 'Extern uid has already been taken. Please contact your administrator to generate a unique extern_uid / NameID'
+          ))
+          expect(response).to redirect_to(root_path)
         end
       end
 
@@ -208,18 +303,56 @@ RSpec.describe Groups::OmniauthCallbacksController do
           end
         end
 
+        context 'custom roles', feature_category: :permissions do
+          let(:member_role) { create(:member_role, namespace: group) }
+
+          before do
+            stub_licensed_features(group_saml: true, saml_group_sync: true, custom_roles: true)
+          end
+
+          context 'when a custom role is specified in the SAML provider' do
+            let!(:saml_provider) do
+              create(:saml_provider, group: group,
+                default_membership_role: member_role.base_access_level,
+                member_role: member_role)
+            end
+
+            it 'sets the `member_role` of the member as per the specified `member_role`' do
+              post provider, params: { group_id: group }
+
+              expect(group.member(user).member_role).to eq(member_role)
+            end
+          end
+
+          context 'when a group is provided and a saml group link exists with a custom role' do
+            let(:custom_roles_group_name) { 'Custom Roles Group' }
+            let(:saml_groups) { [custom_roles_group_name] }
+            let!(:saml_group_link) do
+              create(:saml_group_link, group: group,
+                saml_group_name: custom_roles_group_name,
+                member_role: member_role,
+                access_level: member_role.base_access_level)
+            end
+
+            it 'sets the `member_role` of the member as defined in the saml group link', :sidekiq_inline do
+              post provider, params: { group_id: group }
+
+              expect(group.member(user).member_role).to eq(member_role)
+            end
+          end
+        end
+
         it_behaves_like "SAML session initiated"
 
         it "displays a flash indicating the account has been linked" do
           post provider, params: { group_id: group }
 
-          expect(flash[:notice]).to match(/SAML for .* was added/)
+          expect(flash[:notice]).to eq(s_("SAML|Your organization's SSO has been connected to your GitLab account"))
         end
 
         it 'logs group audit event for being added to the group' do
           audit_event_service = instance_double(AuditEventService)
 
-          expect(AuditEventService).to receive(:new).ordered.and_call_original
           expect(AuditEventService).to receive(:new).ordered.with(user, group, action: :create)
             .and_return(audit_event_service)
           expect(audit_event_service).to receive_message_chain(:for_member, :security_event)
@@ -242,44 +375,158 @@ RSpec.describe Groups::OmniauthCallbacksController do
             expect(flash[:notice]).to eq 'Request to link SAML account must be authorized'
           end
         end
-
-        context 'with enforced_group_managed_accounts enabled' do
-          let!(:saml_provider) { create(:saml_provider, :enforced_group_managed_accounts, group: group) }
-
-          it 'redirects to group sign up' do
-            post provider, params: { group_id: group }
-
-            expect(response).to redirect_to(group_sign_up_path(group))
-          end
-        end
       end
     end
 
     context "when not signed in" do
       context "and identity hasn't been linked" do
-        let!(:saml_provider) { create(:saml_provider, :enforced_group_managed_accounts, group: group) }
+        it "redirects to sign in page with flash notice" do
+          post provider, params: { group_id: group }
 
-        context 'when sign_up_on_sso feature flag is disabled' do
-          before do
-            stub_feature_flags(sign_up_on_sso: false)
+          expect(response).to redirect_to(new_user_session_path)
+          expect(flash[:notice]).to eq(s_("SAML|There is already a GitLab account associated with this email address. Sign in with your existing credentials to connect your organization's account"))
+        end
+
+        context 'when user is an enterprise user of the group' do
+          let(:user) { create(:enterprise_user, enterprise_group: group) }
+
+          it_behaves_like 'SAML session initiated'
+
+          it 'find the user by email and authenticates' do
+            post provider, params: { group_id: group }
+
+            expect(request.env['warden']).to be_authenticated
+            expect(controller.current_user).to eq user
+            expect(flash[:notice]).to match(/Signed in with SAML/i)
           end
+
+          it 'links identity' do
+            expect { post provider, params: { group_id: group } }
+              .to change { Identity.exists?(user: user, extern_uid: uid, provider: provider, saml_provider_id: group.saml_provider.id) }
+              .from(false).to(true)
+          end
+        end
+
+        context 'when user is an enterprise user of another group' do
+          let(:user) { create(:enterprise_user) }
 
           it "redirects to sign in page with flash notice" do
             post provider, params: { group_id: group }
 
             expect(response).to redirect_to(new_user_session_path)
-            expect(flash[:notice]).to start_with("Login to a GitLab account to link with your SAML identity")
+            expect(flash[:notice]).to eq(s_("SAML|There is already a GitLab account associated with this email address. Sign in with your existing credentials to connect your organization's account"))
           end
-        end
 
-        it 'redirects to group sign up page' do
-          post provider, params: { group_id: group }
-
-          expect(response).to redirect_to(group_sign_up_path(group))
+          it 'does not link identity' do
+            expect { post provider, params: { group_id: group } }
+              .not_to change { Identity.count }
+          end
         end
       end
 
       it_behaves_like "and identity already linked"
+
+      context 'oauth linked with different NameID' do
+        let(:linked_identity) { create(:identity, user: user, extern_uid: 'some-other-name-id', provider: provider, saml_provider: saml_provider) }
+
+        it "redirects to sign in page with flash notice" do
+          post provider, params: { group_id: group }
+
+          expect(response).to redirect_to(new_user_session_path)
+          expect(flash[:notice]).to eq(s_("SAML|There is already a GitLab account associated with this email address. Sign in with your existing credentials to connect your organization's account"))
+        end
+
+        context 'when user is an enterprise user of the group' do
+          let(:user) { create(:user, enterprise_group: group) }
+
+          it_behaves_like 'SAML session initiated'
+
+          it 'find the user by email and authenticates' do
+            post provider, params: { group_id: group }
+
+            expect(request.env['warden']).to be_authenticated
+            expect(controller.current_user).to eq user
+            expect(flash[:notice]).to match(/Signed in with SAML/i)
+          end
+
+          it 'updates linked identity' do
+            expect { post provider, params: { group_id: group } }
+              .to change { linked_identity.reload.extern_uid }
+              .from('some-other-name-id').to(uid)
+          end
+        end
+
+        context 'when user is an enterprise user of another group' do
+          let(:user) { create(:enterprise_user) }
+
+          it "redirects to sign in page with flash notice" do
+            post provider, params: { group_id: group }
+
+            expect(response).to redirect_to(new_user_session_path)
+            expect(flash[:notice]).to eq(s_("SAML|There is already a GitLab account associated with this email address. Sign in with your existing credentials to connect your organization's account"))
+          end
+
+          it 'does not update linked identity' do
+            expect { post provider, params: { group_id: group } }.not_to change { linked_identity.reload.extern_uid }
+          end
+        end
+      end
+
+      context 'for sign up', :aggregate_failures do
+        let(:user) { build_stubbed(:user) }
+
+        before do
+          enable_namespace_license_check!
+          stub_omniauth_setting(block_auto_created_users: false)
+        end
+
+        it 'does not enforce onboarding for sign up' do
+          post provider, params: { group_id: group }
+
+          expect(request.env['warden']).to be_authenticated
+          expect(response).to redirect_to(group_path(group))
+          created_user = User.find_by_email(user.email)
+          expect(created_user).not_to be_onboarding_in_progress
+          expect(created_user.onboarding_status_step_url).to be_nil
+        end
+      end
+    end
+
+    describe 'identity verification', feature_category: :insider_threat do
+      before do
+        allow_next_instance_of(User) do |user|
+          allow(user).to receive(:signup_identity_verification_enabled?).and_return(true)
+        end
+      end
+
+      shared_examples 'identity verification not required' do
+        it 'does not redirect to identity verification' do
+          allow_any_instance_of(::Users::EmailVerification::SendCustomConfirmationInstructionsService) do |instance|
+            expect(instance).not_to receive(:execute)
+          end
+
+          post provider, params: { group_id: group }
+
+          expect(request.session[:verification_user_id]).to be_nil
+          expect(response).not_to redirect_to(signup_identity_verification_path)
+        end
+      end
+
+      context 'on sign up' do
+        let(:user) { build(:user) }
+
+        it_behaves_like 'identity verification not required'
+      end
+
+      context 'on sign in when identity is not yet verified' do
+        let(:user) { create_linked_user }
+
+        before do
+          user.update!(confirmed_at: nil)
+        end
+
+        it_behaves_like 'identity verification not required'
+      end
     end
   end
 
@@ -328,7 +575,7 @@ RSpec.describe Groups::OmniauthCallbacksController do
       it "has descriptive error flash" do
         post :failure, params: { group_id: group }
 
-        expect(flash[:alert]).to start_with("Unable to sign you in to the group with SAML due to")
+        expect(flash[:alert]).to start_with("Unable to sign in to group with SAML:")
         expect(flash[:alert]).to include("Fingerprint mismatch")
       end
 

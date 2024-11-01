@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe GroupsController, type: :request do
+RSpec.describe GroupsController, type: :request, feature_category: :groups_and_projects do
   let(:user) { create(:user) }
   let(:group) { create(:group) }
 
@@ -150,7 +150,7 @@ RSpec.describe GroupsController, type: :request do
           expect { subject }
             .not_to change { group.reload.ip_restrictions.count }.from(0)
           expect(response).to have_gitlab_http_status(:ok)
-          expect(response.body).to include('Ip restrictions base IP subnet restriction only allowed for top-level groups')
+          expect(response.body).to include('Ip restrictions IP subnet restriction only allowed for top-level groups')
         end
       end
 
@@ -333,9 +333,171 @@ RSpec.describe GroupsController, type: :request do
         end
       end
     end
+
+    context 'setting enforce_ssh_certificates' do
+      let(:params) { { group: { enforce_ssh_certificates: true } } }
+
+      it 'does not change the column' do
+        expect { subject }.not_to change { group.reload.enforce_ssh_certificates? }
+        expect(response).to have_gitlab_http_status(:found)
+      end
+
+      context 'when ssh_certificates licensed feature is available' do
+        before do
+          stub_licensed_features(ssh_certificates: true)
+        end
+
+        it 'successfully changes the column' do
+          expect { subject }.to change { group.reload.enforce_ssh_certificates? }
+          expect(response).to have_gitlab_http_status(:found)
+        end
+
+        context 'when a group is not a top-level group' do
+          let(:group) { create(:group, :nested) }
+
+          it 'does not change the column' do
+            expect { subject }.not_to change { group.reload.enforce_ssh_certificates? }
+            expect(response).to have_gitlab_http_status(:found)
+          end
+        end
+      end
+    end
+
+    context 'settings enterprise_users_extensions_marketplace_enabled' do
+      let(:params) { { group: { enterprise_users_extensions_marketplace_enabled: true } } }
+
+      before do
+        stub_feature_flags(
+          vscode_web_ide: true,
+          web_ide_extensions_marketplace: true
+        )
+      end
+
+      it 'does not change the column' do
+        expect { subject }.not_to change { group.reload.enterprise_users_extensions_marketplace_enabled? }
+        expect(response).to have_gitlab_http_status(:found)
+      end
+
+      context 'when disable_extensions_marketplace_for_enterprise_users feature is available' do
+        before do
+          stub_licensed_features(disable_extensions_marketplace_for_enterprise_users: true)
+        end
+
+        it 'successfully changes the column' do
+          expect { subject }.to change { group.reload.enterprise_users_extensions_marketplace_enabled? }
+          expect(response).to have_gitlab_http_status(:found)
+        end
+      end
+    end
+
+    context 'setting enable_auto_assign_gitlab_duo_pro_seats' do
+      let(:params) { { group: { enable_auto_assign_gitlab_duo_pro_seats: true } } }
+
+      context 'when on SM', :with_cloud_connector do
+        before do
+          stub_saas_features(gitlab_com_subscriptions: false)
+        end
+
+        context 'when feature flag is disabled' do
+          it 'does not change the column' do
+            expect(group.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsy
+
+            subject
+
+            expect(response).to have_gitlab_http_status(:found)
+            expect(group.reload.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsy
+          end
+        end
+      end
+
+      context 'when on .com', :saas do
+        before do
+          stub_saas_features(gitlab_com_subscriptions: true)
+        end
+
+        context 'when group is not a root' do
+          before do
+            allow(group).to receive(:root?).and_return(false)
+          end
+
+          it 'does not change the column' do
+            expect(group.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsy
+
+            subject
+
+            expect(response).to have_gitlab_http_status(:found)
+            expect(group.reload.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsy
+          end
+        end
+
+        context 'when feature flag is disabled' do
+          before do
+            stub_feature_flags(auto_assign_gitlab_duo_pro_seats: false)
+          end
+
+          it 'does not change the column' do
+            expect(group.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsy
+
+            subject
+
+            expect(response).to have_gitlab_http_status(:found)
+            expect(group.reload.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsy
+          end
+        end
+
+        context 'when user is not an owner' do
+          let(:user) { create(:user) }
+
+          before do
+            group.add_developer(user)
+            login_as(user)
+          end
+
+          it 'does not change the column and returns not_found' do
+            expect(group.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsy
+
+            subject
+
+            expect(response).to have_gitlab_http_status(:not_found)
+            expect(group.reload.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsy
+          end
+        end
+
+        context 'when no add-on purchase' do
+          before do
+            allow(group).to receive(:code_suggestions_purchased?).and_return(false)
+          end
+
+          it 'does not change the column' do
+            expect(group.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsy
+
+            subject
+
+            expect(response).to have_gitlab_http_status(:found)
+            expect(group.reload.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsy
+          end
+        end
+
+        context 'when all conditions are met' do
+          before do
+            add_on = create(:gitlab_subscription_add_on)
+            create(:gitlab_subscription_add_on_purchase, quantity: 50, namespace: group, add_on: add_on)
+          end
+
+          it 'successfully updates the column' do
+            expect(group.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsy
+
+            subject
+
+            expect(response).to have_gitlab_http_status(:found)
+            expect(group.reload.enable_auto_assign_gitlab_duo_pro_seats?).to be_truthy
+          end
+        end
+      end
+    end
   end
 
-  describe 'PUT #transfer' do
+  describe 'PUT #transfer', :saas do
     let(:new_parent_group) { create(:group) }
 
     before do
@@ -373,7 +535,7 @@ RSpec.describe GroupsController, type: :request do
       login_as(user)
     end
 
-    it 'does not delete a group with a gitlab.com subscription' do
+    it 'does not delete a group with a gitlab.com subscription', :saas do
       create(:gitlab_subscription, :ultimate, namespace: group)
 
       Sidekiq::Testing.fake! do
@@ -382,13 +544,41 @@ RSpec.describe GroupsController, type: :request do
       end
     end
 
-    it 'deletes a subgroup with a parent group with a gitlab.com subscription' do
+    it 'deletes a subgroup with a parent group with a gitlab.com subscription', :saas do
       create(:gitlab_subscription, :ultimate, namespace: group)
       subgroup = create(:group, parent: group)
 
       Sidekiq::Testing.fake! do
         expect { delete(group_path(subgroup)) }.to change(GroupDestroyWorker.jobs, :size).by(1)
         expect(response).to redirect_to(root_path)
+      end
+    end
+
+    context 'delayed deletion feature is enabled' do
+      before do
+        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
+      end
+
+      it 'deletes a group with trial plan', :saas do
+        create(:gitlab_subscription, :ultimate_trial, trial: true, namespace: group)
+
+        Sidekiq::Testing.fake! do
+          expect { delete(group_path(group)) }.to change { group.reload.marked_for_deletion? }.from(false).to(true)
+        end
+      end
+    end
+
+    context 'delayed deletion feature is disabled' do
+      before do
+        stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
+      end
+
+      it 'immediately schedules a group destroy', :saas do
+        create(:gitlab_subscription, :ultimate_trial, trial: true, namespace: group)
+
+        Sidekiq::Testing.fake! do
+          expect { delete(group_path(group)) }.to change(GroupDestroyWorker.jobs, :size).by(1)
+        end
       end
     end
   end

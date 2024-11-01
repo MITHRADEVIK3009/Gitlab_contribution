@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'User edits hooks' do
+RSpec.describe 'User edits hooks', feature_category: :webhooks do
   let_it_be(:group) { create(:group) }
   let_it_be(:hook) { create(:group_hook, group: group) }
   let_it_be(:user) { create(:user) }
@@ -17,17 +17,9 @@ RSpec.describe 'User edits hooks' do
     visit(group_hooks_path(group))
   end
 
-  it 'updates existing hook' do
+  it 'shows dom element for vue', :js do
     click_link('Edit')
 
-    expect(current_path).to eq(edit_group_hook_path(group, hook))
-
-    fill_in('URL', with: url)
-
-    click_button('Save changes')
-
-    expect(hook.reload.url).to eq(url)
-    expect(current_path).to eq(group_hooks_path(group))
-    expect(page).to have_selector('.flash-notice', text: 'Hook was successfully updated.')
+    expect(page).to have_content('Push events')
   end
 end

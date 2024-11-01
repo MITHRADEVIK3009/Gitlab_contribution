@@ -1,34 +1,29 @@
-import { GlDropdownItem } from '@gitlab/ui';
+import { GlDisclosureDropdownItem } from '@gitlab/ui';
 import { shallowMount } from '@vue/test-utils';
-import { kebabCase } from 'lodash';
-import { nextTick } from 'vue';
 import Actions from '~/admin/users/components/actions';
-import SharedDeleteAction from '~/admin/users/components/actions/shared/shared_delete_action.vue';
+import Delete from '~/admin/users/components/actions/delete.vue';
+import eventHub, {
+  EVENT_OPEN_DELETE_USER_MODAL,
+} from '~/admin/users/components/modals/delete_user_modal_event_hub';
 import { capitalizeFirstCharacter } from '~/lib/utils/text_utility';
-
-import { CONFIRMATION_ACTIONS, DELETE_ACTIONS } from '../../constants';
+import { CONFIRMATION_ACTIONS } from '../../constants';
+import { paths, userDeletionObstacles } from '../../mock_data';
 
 describe('Action components', () => {
   let wrapper;
 
-  const findDropdownItem = () => wrapper.find(GlDropdownItem);
+  const findDisclosureDropdownItem = () => wrapper.findComponent(GlDisclosureDropdownItem);
 
-  const initComponent = ({ component, props, stubs = {} } = {}) => {
+  const initComponent = ({ component, props } = {}) => {
     wrapper = shallowMount(component, {
       propsData: {
         ...props,
       },
-      stubs,
     });
   };
 
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
-
   describe('CONFIRMATION_ACTIONS', () => {
-    it.each(CONFIRMATION_ACTIONS)('renders a dropdown item for "%s"', async (action) => {
+    it.each(CONFIRMATION_ACTIONS)('renders a dropdown item for "%s"', (action) => {
       initComponent({
         component: Actions[capitalizeFirstCharacter(action)],
         props: {
@@ -37,42 +32,37 @@ describe('Action components', () => {
         },
       });
 
-      await nextTick();
-
-      expect(wrapper.attributes('data-path')).toBe('/test');
-      expect(wrapper.attributes('data-modal-attributes')).toContain('John Doe');
-      expect(findDropdownItem().exists()).toBe(true);
+      expect(findDisclosureDropdownItem().exists()).toBe(true);
     });
   });
 
-  describe('DELETE_ACTION_COMPONENTS', () => {
-    const oncallSchedules = [{ name: 'schedule1' }, { name: 'schedule2' }];
-    it.each(DELETE_ACTIONS)('renders a dropdown item for "%s"', async (action) => {
+  describe('DELETE', () => {
+    beforeEach(() => {
+      jest.spyOn(eventHub, '$emit').mockImplementation();
+    });
+
+    it('renders a dropdown item that opens the delete user modal when Delete is clicked', async () => {
       initComponent({
-        component: Actions[capitalizeFirstCharacter(action)],
+        component: Delete,
         props: {
           username: 'John Doe',
-          paths: {
-            delete: '/delete',
-            block: '/block',
-          },
-          oncallSchedules,
+          userId: 1,
+          paths,
+          userDeletionObstacles,
         },
-        stubs: { SharedDeleteAction },
       });
 
-      await nextTick();
+      await findDisclosureDropdownItem().vm.$emit('action');
 
-      const sharedAction = wrapper.find(SharedDeleteAction);
-
-      expect(sharedAction.attributes('data-block-user-url')).toBe('/block');
-      expect(sharedAction.attributes('data-delete-user-url')).toBe('/delete');
-      expect(sharedAction.attributes('data-gl-modal-action')).toBe(kebabCase(action));
-      expect(sharedAction.attributes('data-username')).toBe('John Doe');
-      expect(sharedAction.attributes('data-oncall-schedules')).toBe(
-        JSON.stringify(oncallSchedules),
+      expect(eventHub.$emit).toHaveBeenCalledWith(
+        EVENT_OPEN_DELETE_USER_MODAL,
+        expect.objectContaining({
+          username: 'John Doe',
+          blockPath: paths.block,
+          deletePath: paths.delete,
+          userDeletionObstacles,
+        }),
       );
-      expect(findDropdownItem().exists()).toBe(true);
     });
   });
 });

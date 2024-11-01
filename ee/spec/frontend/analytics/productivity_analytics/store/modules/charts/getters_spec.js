@@ -1,14 +1,13 @@
+import { HTTP_STATUS_FORBIDDEN } from '~/lib/utils/http_status';
 import {
   metricTypes,
   chartKeys,
   columnHighlightStyle,
-  maxColumnChartItemsPerPage,
   scatterPlotAddonQueryDays,
 } from 'ee/analytics/productivity_analytics/constants';
 import * as getters from 'ee/analytics/productivity_analytics/store/modules/charts/getters';
 import createState from 'ee/analytics/productivity_analytics/store/modules/charts/state';
 import { getScatterPlotData, getMedianLineData } from 'ee/analytics/productivity_analytics/utils';
-import { mockHistogramData } from '../../../mock_data';
 
 jest.mock('ee/analytics/productivity_analytics/utils');
 
@@ -195,39 +194,6 @@ describe('Productivity analytics chart getters', () => {
     });
   });
 
-  describe('getColumnChartDatazoomOption', () => {
-    const chartKey = chartKeys.main;
-
-    describe(`data exceeds threshold of ${maxColumnChartItemsPerPage[chartKey]} items`, () => {
-      it('returns a dataZoom property and computes the end interval correctly', () => {
-        state.charts[chartKey].data = mockHistogramData;
-
-        const intervalEnd = 98;
-
-        const expected = {
-          dataZoom: [
-            {
-              type: 'slider',
-              bottom: 10,
-              start: 0,
-              end: intervalEnd,
-            },
-          ],
-        };
-
-        expect(getters.getColumnChartDatazoomOption(state)(chartKeys.main)).toEqual(expected);
-      });
-    });
-
-    describe(`does not exceed threshold of ${maxColumnChartItemsPerPage[chartKey]} items`, () => {
-      it('returns an empty dataZoom property', () => {
-        state.charts[chartKey].data = { 1: 1, 2: 2, 3: 3 };
-
-        expect(getters.getColumnChartDatazoomOption(state)(chartKeys.main)).toEqual({});
-      });
-    });
-  });
-
   describe('getSelectedMetric', () => {
     it('returns the currently selected metric for a given chartKey', () => {
       const metricType = 'time_to_last_commit';
@@ -281,7 +247,7 @@ describe('Productivity analytics chart getters', () => {
 
   describe('hasNoAccessError', () => {
     it('returns true if errorCode is set to 403', () => {
-      state.charts[chartKeys.main].errorCode = 403;
+      state.charts[chartKeys.main].errorCode = HTTP_STATUS_FORBIDDEN;
       expect(getters.hasNoAccessError(state)).toEqual(true);
     });
 

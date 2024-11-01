@@ -1,9 +1,11 @@
 <script>
 import { GlButton, GlIcon, GlTooltipDirective } from '@gitlab/ui';
-import { mapState, mapActions } from 'vuex';
 import { __, n__ } from '~/locale';
 import { EPIC_DETAILS_CELL_WIDTH, EPIC_ITEM_HEIGHT, TIMELINE_CELL_MIN_WIDTH } from '../constants';
 import eventHub from '../event_hub';
+import { scrollToCurrentDay } from '../utils/epic_utils';
+import updateLocalRoadmapSettingsMutation from '../queries/update_local_roadmap_settings.mutation.graphql';
+
 import MilestoneTimeline from './milestone_timeline.vue';
 
 const EXPAND_BUTTON_EXPANDED = {
@@ -28,10 +30,6 @@ export default {
     GlTooltip: GlTooltipDirective,
   },
   props: {
-    presetType: {
-      type: String,
-      required: true,
-    },
     milestones: {
       type: Array,
       required: true,
@@ -40,7 +38,7 @@ export default {
       type: Array,
       required: true,
     },
-    currentGroupId: {
+    bufferSize: {
       type: Number,
       required: true,
     },
@@ -54,10 +52,6 @@ export default {
     };
   },
   computed: {
-    ...mapState(['bufferSize']),
-    emptyRowContainerVisible() {
-      return this.milestones.length < this.bufferSize;
-    },
     sectionContainerStyles() {
       return {
         width: `${EPIC_DETAILS_CELL_WIDTH + TIMELINE_CELL_MIN_WIDTH * this.timeframe.length}px`,
@@ -83,26 +77,30 @@ export default {
   mounted() {
     eventHub.$on('epicsListScrolled', this.handleEpicsListScroll);
     this.initMounted();
+    this.$emit('milestonesMounted');
   },
   beforeDestroy() {
     eventHub.$off('epicsListScrolled', this.handleEpicsListScroll);
   },
   methods: {
-    ...mapActions(['setBufferSize']),
     initMounted() {
       this.roadmapShellEl = this.$root.$el && this.$root.$el.firstChild;
-      this.setBufferSize(Math.ceil((window.innerHeight - this.$el.offsetTop) / EPIC_ITEM_HEIGHT));
+      this.$apollo.mutate({
+        mutation: updateLocalRoadmapSettingsMutation,
+        variables: {
+          input: {
+            bufferSize: Math.ceil((window.innerHeight - this.$el.offsetTop) / EPIC_ITEM_HEIGHT),
+          },
+        },
+      });
 
       this.$nextTick(() => {
         this.offsetLeft = (this.$el.parentElement && this.$el.parentElement.offsetLeft) || 0;
 
         this.$nextTick(() => {
-          this.scrollToTodayIndicator();
+          scrollToCurrentDay(this.$el);
         });
       });
-    },
-    scrollToTodayIndicator() {
-      if (this.$el.parentElement) this.$el.parentElement.scrollBy(TIMELINE_CELL_MIN_WIDTH / 2, 0);
     },
     handleEpicsListScroll({ scrollTop, clientHeight, scrollHeight }) {
       this.showBottomShadow = Math.ceil(scrollTop) + clientHeight < scrollHeight;
@@ -115,11 +113,15 @@ export default {
 </script>
 
 <template>
-  <div :style="sectionContainerStyles" class="milestones-list-section gl-display-table clearfix">
+  <div
+    :style="sectionContainerStyles"
+    class="milestones-list-section clearfix gl-table"
+    data-testid="milestones-list-wrapper"
+  >
     <div
-      class="milestones-list-title gl-display-table-cell border-bottom gl-vertical-align-top position-sticky gl-px-3 gl-pt-2"
+      class="milestones-list-title border-bottom position-sticky gl-table-cell gl-pl-5 gl-pr-3 gl-pt-2 gl-align-top xl:gl-pl-6"
     >
-      <div class="gl-display-flex gl-align-items-center">
+      <div class="gl-flex gl-items-center">
         <span
           v-gl-tooltip.hover.topright="{
             title: expandButton.tooltip,
@@ -130,34 +132,37 @@ export default {
         >
           <gl-button
             :aria-label="expandButton.iconLabel"
-            variant="link"
+            category="tertiary"
+            size="small"
+            :icon="expandButton.name"
             @click="toggleMilestonesExpanded"
-          >
-            <gl-icon :name="expandButton.name" class="text-secondary" />
-          </gl-button>
+          />
         </span>
-        <div class="gl-overflow-hidden gl-flex-grow-1 gl-mx-3 gl-font-weight-bold">
+        <div class="gl-ml-2 gl-mr-3 gl-grow gl-overflow-hidden gl-font-bold">
           {{ __('Milestones') }}
         </div>
         <div
           v-gl-tooltip="milestonesCountText"
-          class="gl-display-flex gl-align-items-center gl-justify-content-center text-secondary gl-white-space-nowrap"
+          class="text-secondary gl-flex gl-items-center gl-justify-center gl-whitespace-nowrap"
           data-testid="count"
         >
-          <gl-icon name="clock" class="gl-mr-2" />
+          <gl-icon name="milestone" class="gl-mr-2" />
           <span :aria-label="milestonesCountText">{{ milestonesCount }}</span>
         </div>
       </div>
     </div>
-    <div class="milestones-list-items gl-display-table-cell">
+    <div class="milestones-list-items gl-table-cell">
       <milestone-timeline
-        :preset-type="presetType"
         :timeframe="timeframe"
         :milestones="milestones"
-        :current-group-id="currentGroupId"
         :milestones-expanded="milestonesExpanded"
       />
     </div>
-    <div v-show="showBottomShadow" :style="shadowCellStyles" class="scroll-bottom-shadow"></div>
+    <div
+      v-show="showBottomShadow"
+      :style="shadowCellStyles"
+      class="scroll-bottom-shadow"
+      data-testid="scroll-bottom-shadow"
+    ></div>
   </div>
 </template>

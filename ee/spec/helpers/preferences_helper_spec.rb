@@ -12,17 +12,17 @@ RSpec.describe PreferencesHelper do
   describe '#dashboard_choices' do
     context 'when allowed to read operations dashboard' do
       before do
-        allow(helper).to receive(:can?).with(user, :read_operations_dashboard) { true }
+        allow(helper).to receive(:can?).with(user, :read_operations_dashboard).and_return(true)
       end
 
       it 'does not contain operations dashboard' do
-        expect(helper.dashboard_choices).to include(['Operations Dashboard', 'operations'])
+        expect(helper.dashboard_choices).to include({ text: 'Operations Dashboard', value: 'operations' })
       end
     end
 
     context 'when not allowed to read operations dashboard' do
       before do
-        allow(helper).to receive(:can?).with(user, :read_operations_dashboard) { false }
+        allow(helper).to receive(:can?).with(user, :read_operations_dashboard).and_return(false)
       end
 
       it 'does not contain operations dashboard' do
@@ -59,6 +59,49 @@ RSpec.describe PreferencesHelper do
     end
 
     context 'when security dashboard feature is disabled' do
+      it { is_expected.to eq(false) }
+    end
+  end
+
+  describe '#should_show_code_suggestions_preferences?' do
+    subject { helper.should_show_code_suggestions_preferences?(user) }
+
+    let(:user) { create_default(:user) }
+
+    context 'when the feature flag is disabled' do
+      before do
+        stub_feature_flags(enable_hamilton_in_user_preferences: false)
+      end
+
+      it { is_expected.to eq(false) }
+    end
+
+    it { is_expected.to eq(true) }
+  end
+
+  describe '#show_exact_code_search_settings?' do
+    subject { helper.show_exact_code_search_settings?(user) }
+
+    before do
+      stub_ee_application_setting(zoekt_search_enabled: true)
+      allow(user).to receive(:has_zoekt_indexed_namespace?).and_return(true)
+    end
+
+    it { is_expected.to eq(true) }
+
+    context 'when zoekt_search_enabled? is set to false in ApplicationSetting' do
+      before do
+        stub_ee_application_setting(zoekt_search_enabled: false)
+      end
+
+      it { is_expected.to eq(false) }
+    end
+
+    context 'when has_zoekt_indexed_namespace? is false for a user' do
+      before do
+        allow(user).to receive(:has_zoekt_indexed_namespace?).and_return(false)
+      end
+
       it { is_expected.to eq(false) }
     end
   end

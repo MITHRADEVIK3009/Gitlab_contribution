@@ -1,186 +1,124 @@
-import '~/boards/models/list';
-import { GlDrawer, GlLabel } from '@gitlab/ui';
-import { shallowMount, createLocalVue } from '@vue/test-utils';
-import axios from 'axios';
-import MockAdapter from 'axios-mock-adapter';
+import { GlDrawer, GlLabel, GlModal, GlButton } from '@gitlab/ui';
+import { shallowMount } from '@vue/test-utils';
 import { MountingPortal } from 'portal-vue';
-import Vuex from 'vuex';
+import Vue, { nextTick } from 'vue';
+import VueApollo from 'vue-apollo';
+import createMockApollo from 'helpers/mock_apollo_helper';
+import { createMockDirective, getBinding } from 'helpers/vue_mock_directive';
+import waitForPromises from 'helpers/wait_for_promises';
+import { stubComponent } from 'helpers/stub_component';
 import { extendedWrapper } from 'helpers/vue_test_utils_helper';
 import BoardSettingsSidebar from '~/boards/components/board_settings_sidebar.vue';
-import { inactiveId, LIST } from '~/boards/constants';
-import { createStore } from '~/boards/stores';
-import boardsStore from '~/boards/stores/boards_store';
-import sidebarEventHub from '~/sidebar/event_hub';
+import destroyBoardListMutation from '~/boards/graphql/board_list_destroy.mutation.graphql';
+import * as cacheUpdates from '~/boards/graphql/cache_updates';
+import { mockLabelList, destroyBoardListMutationResponse } from '../mock_data';
 
-const localVue = createLocalVue();
-
-localVue.use(Vuex);
+Vue.use(VueApollo);
 
 describe('BoardSettingsSidebar', () => {
   let wrapper;
-  let mock;
-  let store;
-  const labelTitle = 'test';
-  const labelColor = '#FFFF';
-  const listId = 1;
+  let mockApollo;
+  const labelTitle = mockLabelList.label.title;
+  const labelColor = mockLabelList.label.color;
+  const modalID = 'board-settings-sidebar-modal';
 
-  const findRemoveButton = () => wrapper.findByTestId('remove-list');
+  const destroyBoardListMutationHandlerSuccess = jest
+    .fn()
+    .mockResolvedValue(destroyBoardListMutationResponse);
+  const errorMessage = 'Failed to delete list';
+  const destroyBoardListMutationHandlerFailure = jest
+    .fn()
+    .mockRejectedValue(new Error(errorMessage));
 
-  const createComponent = ({ canAdminList = false } = {}) => {
+  const createComponent = ({
+    canAdminList = false,
+    list = {},
+    destroyBoardListMutationHandler = destroyBoardListMutationHandlerSuccess,
+  } = {}) => {
+    mockApollo = createMockApollo([[destroyBoardListMutation, destroyBoardListMutationHandler]]);
+
     wrapper = extendedWrapper(
       shallowMount(BoardSettingsSidebar, {
-        store,
-        localVue,
+        apolloProvider: mockApollo,
         provide: {
           canAdminList,
+          scopedLabelsAvailable: false,
+          isIssueBoard: true,
+          boardType: 'group',
+          issuableType: 'issue',
+        },
+        propsData: {
+          listId: list.id || '',
+          boardId: 'gid://gitlab/Board/1',
+          list,
+          queryVariables: {},
+        },
+        directives: {
+          GlModal: createMockDirective('gl-modal'),
+        },
+        stubs: {
+          GlDrawer: stubComponent(GlDrawer, {
+            template: '<div><slot name="header"></slot><slot></slot></div>',
+          }),
         },
       }),
     );
+
+    // Necessary for cache update
+    mockApollo.clients.defaultClient.cache.updateQuery = jest.fn();
   };
-  const findLabel = () => wrapper.find(GlLabel);
-  const findDrawer = () => wrapper.find(GlDrawer);
+  const findLabel = () => wrapper.findComponent(GlLabel);
+  const findDrawer = () => wrapper.findComponent(GlDrawer);
+  const findModal = () => wrapper.findComponent(GlModal);
+  const findRemoveButton = () => wrapper.findComponent(GlButton);
 
   beforeEach(() => {
-    store = createStore();
-    store.state.activeId = inactiveId;
-    store.state.sidebarType = LIST;
-    boardsStore.create();
+    cacheUpdates.setError = jest.fn();
   });
 
-  afterEach(() => {
-    jest.restoreAllMocks();
-    wrapper.destroy();
-  });
-
-  it('finds a MountingPortal component', () => {
-    createComponent();
-
-    expect(wrapper.find(MountingPortal).props()).toMatchObject({
-      mountTo: '#js-right-sidebar-portal',
-      append: true,
-      name: 'board-settings-sidebar',
-    });
-  });
-
-  describe('when sidebarType is "list"', () => {
-    it('finds a GlDrawer component', () => {
+  describe('default', () => {
+    beforeEach(() => {
       createComponent();
+    });
+    it('renders a MountingPortal component', () => {
+      expect(wrapper.findComponent(MountingPortal).props()).toMatchObject({
+        mountTo: '#js-right-sidebar-portal',
+        append: true,
+        name: 'board-settings-sidebar',
+      });
+    });
 
+    it('renders a GlDrawer component', () => {
       expect(findDrawer().exists()).toBe(true);
     });
 
     describe('on close', () => {
       it('closes the sidebar', async () => {
-        createComponent();
-
         findDrawer().vm.$emit('close');
 
-        await wrapper.vm.$nextTick();
+        await nextTick();
 
-        expect(wrapper.find(GlDrawer).exists()).toBe(false);
-      });
-
-      it('closes the sidebar when emitting the correct event', async () => {
-        createComponent();
-
-        sidebarEventHub.$emit('sidebar.closeAll');
-
-        await wrapper.vm.$nextTick();
-
-        expect(wrapper.find(GlDrawer).exists()).toBe(false);
+        expect(wrapper.findComponent(GlDrawer).props('open')).toBe(false);
       });
     });
 
-    describe('when activeId is zero', () => {
+    describe('when there is no active list', () => {
       it('renders GlDrawer with open false', () => {
         createComponent();
 
         expect(findDrawer().props('open')).toBe(false);
-      });
-    });
-
-    describe('when activeId is greater than zero', () => {
-      beforeEach(() => {
-        mock = new MockAdapter(axios);
-
-        boardsStore.addList({
-          id: listId,
-          label: { title: labelTitle, color: labelColor },
-          list_type: 'label',
-        });
-        store.state.activeId = 1;
-        store.state.sidebarType = LIST;
-      });
-
-      afterEach(() => {
-        boardsStore.removeList(listId);
-      });
-
-      it('renders GlDrawer with open false', () => {
-        createComponent();
-
-        expect(findDrawer().props('open')).toBe(true);
-      });
-    });
-
-    describe('when activeId is in boardsStore', () => {
-      beforeEach(() => {
-        mock = new MockAdapter(axios);
-
-        boardsStore.addList({
-          id: listId,
-          label: { title: labelTitle, color: labelColor },
-          list_type: 'label',
-        });
-
-        store.state.activeId = listId;
-        store.state.sidebarType = LIST;
-
-        createComponent();
-      });
-
-      afterEach(() => {
-        mock.restore();
-      });
-
-      it('renders label title', () => {
-        expect(findLabel().props('title')).toBe(labelTitle);
-      });
-
-      it('renders label background color', () => {
-        expect(findLabel().props('backgroundColor')).toBe(labelColor);
-      });
-    });
-
-    describe('when activeId is not in boardsStore', () => {
-      beforeEach(() => {
-        mock = new MockAdapter(axios);
-
-        boardsStore.addList({ id: listId, label: { title: labelTitle, color: labelColor } });
-
-        store.state.activeId = inactiveId;
-
-        createComponent();
-      });
-
-      afterEach(() => {
-        mock.restore();
-      });
-
-      it('does not render GlLabel', () => {
         expect(findLabel().exists()).toBe(false);
       });
     });
-  });
 
-  describe('when sidebarType is not List', () => {
-    beforeEach(() => {
-      store.state.sidebarType = '';
-      createComponent();
-    });
+    describe('when there is an active list', () => {
+      it('renders GlDrawer with list title and label', () => {
+        createComponent({ list: mockLabelList });
 
-    it('does not render GlDrawer', () => {
-      expect(findDrawer().exists()).toBe(false);
+        expect(findDrawer().props('open')).toBe(true);
+        expect(findLabel().props('title')).toBe(labelTitle);
+        expect(findLabel().props('backgroundColor')).toBe(labelColor);
+      });
     });
   });
 
@@ -192,20 +130,44 @@ describe('BoardSettingsSidebar', () => {
 
   describe('when user can admin the boards list', () => {
     beforeEach(() => {
-      store.state.activeId = listId;
-      store.state.sidebarType = LIST;
-
-      boardsStore.addList({
-        id: listId,
-        label: { title: labelTitle, color: labelColor },
-        list_type: 'label',
-      });
-
-      createComponent({ canAdminList: true });
+      createComponent({ canAdminList: true, list: mockLabelList });
     });
 
     it('renders "Remove list" button', () => {
       expect(findRemoveButton().exists()).toBe(true);
+    });
+
+    it('removes the list', () => {
+      findRemoveButton().vm.$emit('click');
+
+      wrapper.findComponent(GlModal).vm.$emit('primary');
+
+      expect(destroyBoardListMutationHandlerSuccess).toHaveBeenCalled();
+    });
+
+    it('has the correct ID on the button', () => {
+      const binding = getBinding(findRemoveButton().element, 'gl-modal');
+      expect(binding.value).toBe(modalID);
+    });
+
+    it('has the correct ID on the modal', () => {
+      expect(findModal().props('modalId')).toBe(modalID);
+    });
+
+    it('sets error when destroy list mutation fails', async () => {
+      createComponent({
+        canAdminList: true,
+        list: mockLabelList,
+        destroyBoardListMutationHandler: destroyBoardListMutationHandlerFailure,
+      });
+
+      findRemoveButton().vm.$emit('click');
+
+      wrapper.findComponent(GlModal).vm.$emit('primary');
+
+      await waitForPromises();
+
+      expect(cacheUpdates.setError).toHaveBeenCalled();
     });
   });
 });

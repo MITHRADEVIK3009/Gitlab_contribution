@@ -1,172 +1,202 @@
 ---
 stage: Fulfillment
-group: Purchase
-info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/engineering/ux/technical-writing/#assignments
-type: index, reference
+group: Subscription Management
+description: Seat usage, compute minutes, storage limits, renewal info.
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# GitLab SaaS subscription **(PREMIUM SAAS)**
+# GitLab.com subscription
 
-GitLab SaaS is the GitLab software-as-a-service offering, which is available at GitLab.com.
-You don't need to install anything to use GitLab SaaS, you only need to
-[sign up](https://gitlab.com/users/sign_up).
-
-This page reviews the details of your GitLab SaaS subscription.
-
-## Choose a GitLab SaaS tier
-
-Pricing is [tier-based](https://about.gitlab.com/pricing/), so you can choose
-the features that fit your budget. For information on the features available
-for each tier, see the
-[GitLab SaaS feature comparison](https://about.gitlab.com/pricing/gitlab-com/feature-comparison/).
-
-## Choose the number of users
+DETAILS:
+**Tier:** Premium, Ultimate
+**Offering:** GitLab.com
 
 NOTE:
-Applied only to groups.
+The GitLab SaaS subscription is being renamed to GitLab.com. During this transition, you might see references to GitLab SaaS and GitLab.com in the UI and documentation.
 
-A GitLab SaaS subscription uses a concurrent (_seat_) model. You pay for a
-subscription according to the maximum number of users enabled at once. You can
-add and remove users during the subscription period, as long as the total users
-at any given time doesn't exceed the subscription count.
+GitLab.com is the GitLab multi-tenant software-as-a-service (SaaS) offering.
+You don't need to install anything to use GitLab.com, you only need to
+[sign up](https://gitlab.com/users/sign_up). When you sign up, you choose:
 
-Every occupied seat is counted in the subscription, with the following exception:
+- [A subscription](https://about.gitlab.com/pricing/).
+- [The number of seats you want](#how-seat-usage-is-determined).
 
-- Members with Guest permissions on an Ultimate subscription.
+The subscription determines which features are available for your private projects. Organizations with public open source projects can actively apply to our [GitLab for Open Source Program](https://about.gitlab.com/solutions/open-source/join/).
 
-NOTE:
-To support the open source community and encourage the development of open
-source projects, GitLab grants access to **Ultimate** features for all GitLab SaaS
-**public** projects, regardless of the subscription. GitLab also provides qualifying
-open source projects with 50,000 CI minutes and free access to the Ultimate tier for
-groups through the [GitLab for Open Source program](https://about.gitlab.com/solutions/open-source/).
+Qualifying open source projects also get 50,000 compute minutes and free access to the **Ultimate** tier
+through the [GitLab for Open Source program](https://about.gitlab.com/solutions/open-source/).
 
-## Obtain a GitLab SaaS subscription
+## Obtain a GitLab.com subscription
 
-To subscribe to GitLab SaaS:
+A GitLab.com subscription applies to a top-level group.
+Members of every subgroup and project in the group:
 
-1. Create a user account for yourself using our
+- Can use the features of the subscription.
+- Consume seats in the subscription.
+
+To subscribe to GitLab.com:
+
+1. View the [GitLab.com feature comparison](https://about.gitlab.com/pricing/feature-comparison/)
+   and decide which tier you want.
+1. Create a user account for yourself by using the
    [sign up page](https://gitlab.com/users/sign_up).
-1. Create a [group](../../user/group/index.md). GitLab groups help assemble related
-   projects together allowing you to grant members access to several projects
-   at once. A group is not required if you plan on having projects inside a personal
-   namespace.
+1. Create a [group](../../user/group/index.md#create-a-group). Your subscription tier applies to the top-level group, its subgroups, and projects.
 1. Create additional users and
-   [add them to the group](../../user/group/index.md#add-users-to-a-group).
-1. Select the GitLab SaaS plan through the
-   [Customers Portal](https://customers.gitlab.com/).
-1. Link your GitLab SaaS account with your Customers Portal account.
-   Once a plan has been selected, if your account is not
-   already linked, GitLab prompts you to link your account with a
-   **Sign in to GitLab.com** button.
-1. Select the namespace from the drop-down list to associate the subscription.
-1. Proceed to checkout.
+   [add them to the group](../../user/group/index.md#add-users-to-a-group). The users in this group, its subgroups, and projects can use
+   the features of your subscription tier, and they consume a seat in your subscription.
+1. On the left sidebar, select **Settings > Billing** and choose a tier. You are taken to the Customers Portal.
+1. Fill out the form to complete your purchase.
 
-NOTE:
-You can also go to the [**My Account**](https://customers.gitlab.com/customers/edit)
-page to add or change the GitLab SaaS account link.
+## View GitLab.com subscription
 
-## View your GitLab SaaS subscription
+Prerequisites:
 
-To see the status of your GitLab SaaS subscription, log in to GitLab SaaS and go
-to the **Billing** section:
+- You must have the Owner role for the group.
 
-NOTE:
-You must have Owner level [permissions](../../user/permissions.md) to view the billing page.
+To see the status of your GitLab.com subscription:
 
-The following table describes details of your subscription:
+1. On the left sidebar, select **Search or go to** and find your group.
+1. Select **Settings > Billing**.
+
+The following information is displayed:
 
 | Field                       | Description |
 |:----------------------------|:------------|
 | **Seats in subscription**   | If this is a paid plan, represents the number of seats you've bought for this group. |
-| **Seats currently in use**  | Number of seats in use. Select **See usage** to see a list of the users using these seats. For more details, see [Seat usage](#seat-usage). |
-| **Max seats used**          | Highest number of seats you've used. |
-| **Seats owed**              | _Seats owed_ = _Max seats used_ - _Seats in subscription_. |
-| **Subscription start date** | Date your subscription started. If this is for a Free plan, it's the date you transitioned off your group's paid plan. |
-| **Subscription end date**   | Date your current subscription ends. Does not apply to Free plans. |
+| **Seats currently in use**  | Number of seats in use. Select **See usage** to see a list of the users using these seats. |
+| **Maximum seats used**          | Highest number of seats you've used. |
+| **Seats owed**              | **Max seats used** minus **Seats in subscription**. |
+| **Subscription start date** | Date your subscription started. |
+| **Subscription end date**   | Date your current subscription ends. |
 
-## Seat usage
+## Renew GitLab.com subscription
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/216899) in GitLab 13.5.
-> - [Updated](https://gitlab.com/gitlab-org/gitlab/-/issues/292086) in GitLab 13.8 to include public
-    email address.
+15 days before a subscription expires, a banner with the subscription expiry date displays for group owners in the GitLab user interface.
 
-To view a list of seats being used, go to **Settings > Billing**.
-Under **Seats currently in use**, select **See usage**.
+Before you renew your GitLab.com subscription, you should [review your account](../self_managed/index.md#review-your-account).
 
-The **Seat usage** page lists all users occupying seats. Details for each user include:
+You can renew your subscription [manually](../self_managed/index.md#renew-subscription-manually) or automatically.
+Your updated subscription is applied to your namespace.
+The renewal period start date is displayed on the group Billing page under **Next subscription term start date**.
 
-- Full name
-- Username
-- Public email address (if they have provided one in their [user settings](../../user/profile/index.md#access-your-user-settings))
+You can view and [manage renewal invoice](../self_managed/index.md#manage-renewal-invoice) at any time.
 
-The Seat usage listing is updated live, but the usage statistics on the billing page are updated
-only once per day. For this reason there can be a minor difference between the seat usage listing
-and the billing page.
+### Renew for fewer seats
 
-### Search seat usage
+Subscription renewals with fewer seats must have or exceed the current number of billable users.
+Before you renew your subscription, [reduce the number of billable users](#remove-users-from-subscription)
+if it exceeds the number of seats you want to renew for.
 
-> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/262875) in GitLab 13.8.
+To manually renew your subscription for fewer seats, you can either:
 
-To search users in the **Seat usage** page, enter a string in the search field. A minimum of 3
-characters are required.
+- [Manually renew](../self_managed/index.md#renew-subscription-manually) within 15 days of the
+subscription renewal date. Ensure that you specify the seat quantity when you renew.
+- [Disable automatic renewal of your subscription](../self_managed/index.md#enable-or-disable-automatic-subscription-renewal),
+and contact the GitLab Sales team to renew it for the number of seats you want.
 
-The search returns those users whose first name, last name, or username contain the search string.
+### Automatic subscription renewal
 
-For example:
+When a subscription is set to auto-renew, it renews automatically at midnight UTC on the expiration date without a gap in available service.
+You receive [email notifications](../self_managed/index.md#email-notifications) before a subscription automatically renews.
+Subscriptions purchased through the Customers Portal or GitLab.com are set to auto-renew by default,
+but you can [disable automatic subscription renewal](../self_managed/index.md#enable-or-disable-automatic-subscription-renewal).
 
-| First name | Search string | Match ? |
-|:-----------|:--------------|:--------|
-| Amir       | `ami`         | Yes     |
-| Amir       | `amr`         | No      |
+The number of seats is adjusted to fit the [number of billable users in your group](#view-seat-usage) at the time of renewal,
+if that number is higher than the current subscription quantity.
 
-## Subscription expiry
+## Expired subscriptions
 
 When your subscription expires, you can continue to use paid features of GitLab for 14 days.
 On the 15th day, paid features are no longer available. You can
 continue to use free features.
 
+For example, if a subscription has a start date of January 1, 2024 and an end date of January 1, 2025:
+
+- It expires at 11:59:59 PM UTC December 31, 2024.
+- It is considered expired from 12:00:00 AM UTC January 1, 2025.
+- The grace period of 14 days starts at 12:00:00 AM UTC January 1, 2025 and ends at 11:59:59 PM UTC January 14, 2025.
+- Paid features are no longer available as of 12:00:00 AM UTC January 15, 2025.
+
 To resume paid feature functionality, purchase a new subscription.
 
-## Renew your GitLab SaaS subscription
+## Upgrade subscription tier
 
-To renew your subscription:
+To upgrade your [GitLab tier](https://about.gitlab.com/pricing/):
 
-1. [Prepare for renewal by reviewing your account.](#prepare-for-renewal-by-reviewing-your-account)
-1. [Renew your GitLab SaaS subscription.](#renew-or-change-a-gitlab-saas-subscription)
+1. Sign in to the [Customers Portal](https://customers.gitlab.com/customers/sign_in).
+1. Select **Upgrade** on the relevant subscription card.
+1. Select the desired upgrade.
+1. Confirm the active form of payment, or add a new form of payment.
+1. Check the **I accept the Privacy Statement and Terms of Service** checkbox.
+1. Select **Confirm purchase**.
 
-### Prepare for renewal by reviewing your account
+When the purchase has been processed, you receive confirmation of your new subscription tier.
 
-The [Customers Portal](https://customers.gitlab.com/customers/sign_in) is your
-tool for renewing and modifying your subscription. Before going ahead with renewal,
-log in and verify or update:
+## Add or change subscription contacts
 
-- The invoice contact details on the **Account details** page.
-- The credit card on file on the **Payment Methods** page.
+Contacts can renew a subscription, cancel a subscription, or transfer the subscription to a different namespace.
 
-NOTE:
-Contact our [support team](https://support.gitlab.com/hc/en-us/requests/new?ticket_form_id=360000071293)
-if you need assistance accessing the Customers Portal or if you need to change
-the contact person who manages your subscription.
+You can [change profile owner information](../customers_portal.md#change-profile-owner-information)
+and [add a secondary contact for your subscription](../customers_portal.md#add-a-secondary-contact).
 
-It's important to regularly review your user accounts, because:
+## How seat usage is determined
 
-- A GitLab subscription is based on the number of users. You could pay more than
-  you should if you renew for too many users, while the renewal fails if you
-  attempt to renew a subscription for too few users.
-- Stale user accounts can be a security risk. A regular review helps reduce this risk.
+A GitLab.com subscription uses a concurrent (_seat_) model.
+You pay for a subscription according to the maximum number of users assigned to the top-level group
+or its children during the billing period.
+You can add and remove users during the subscription period without incurring additional charges,
+as long as the total users at any given time doesn't exceed the subscription count.
+If the total users exceeds your subscription count, you will incur an overage,
+which must be paid at your next [reconciliation](../quarterly_reconciliation.md).
 
-#### Seats owed
+A top-level group can be [changed](../../user/group/manage.md#change-a-groups-path) like any other group.
 
-A GitLab subscription is valid for a specific number of users. For details, see
-[Choose the number of users](#choose-the-number-of-users).
+### Billable users
 
-If the number of [billable users](#view-your-gitlab-saas-subscription) exceeds the number included in the subscription, known
-as the number of _seats owed_, you must pay for the excess number of users before renewal.
+Billable users count toward the number of subscription seats purchased in your subscription.
 
-##### Seats owed example
+A user is not counted as a billable user if:
 
-You purchase a subscription for 10 users.
+- They are pending approval.
+- They have the [Guest role on an Ultimate subscription](#free-guest-users).
+- They are a [banned member](../../user/group/moderate_users.md#ban-a-user).
+- They are a [blocked user](../../administration/moderate_users.md#block-a-user).
+- The account is a GitLab-created service account:
+  - [Ghost User](../../user/profile/account/delete_account.md#associated-records).
+  - Bots:
+    - [Support Bot](../../user/project/service_desk/configure.md#support-bot-user).
+    - [Bot users for projects](../../user/project/settings/project_access_tokens.md#bot-users-for-projects).
+    - [Bot users for groups](../../user/group/settings/group_access_tokens.md#bot-users-for-groups).
+
+Seat usage is reviewed [quarterly or annually](../quarterly_reconciliation.md).
+
+If a user views or selects a different top-level group (one they have created themselves, for example)
+and that group does not have a paid subscription, the user does not see any of the paid features.
+
+A user can belong to two different top-level groups with different subscriptions.
+In this case, the user sees only the features available to that subscription.
+
+### Free Guest users
+
+DETAILS:
+**Tier:** Ultimate
+**Offering:** GitLab.com, Self-managed, GitLab Dedicated
+
+In the **Ultimate** tier, users who are assigned the Guest role do not consume a seat.
+The user must not be assigned any other role, anywhere in the instance or in the namespace for GitLab.com.
+
+- If your project is:
+  - Private or internal, a user with the Guest role has [a set of permissions](../../user/permissions.md#project-members-permissions).
+  - Public, all users, including those with the Guest role, can access your project.
+- For GitLab.com, if a user with the Guest role creates a project in their personal namespace, the user does not consume a seat.
+The project is under the user's personal namespace and does not relate to the group with the Ultimate subscription.
+
+### Seats owed
+
+If the number of billable users exceeds the number of **seats in subscription**, known
+as the number of **seats owed**, you must pay for the excess number of users.
+
+For example, if you purchase a subscription for 10 users:
 
 | Event                                              | Billable members | Maximum users |
 |:---------------------------------------------------|:-----------------|:--------------|
@@ -176,256 +206,250 @@ You purchase a subscription for 10 users.
 
 Seats owed = 12 - 10 (Maximum users - users in subscription)
 
-### Renew or change a GitLab SaaS subscription
+To prevent charges from seats owed, you can
+[turn on restricted access](../../administration/settings/sign_up_restrictions.md#turn-on-restricted-access).
+This setting restricts groups from adding new billable users when there are no seats left in the subscription.
 
-Starting 30 days before a subscription expires, GitLab notifies group owners
-of the date of expiry with a banner in the GitLab user interface.
+### Seat usage alerts
 
-We recommend following these steps during renewal:
+> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/348481) in GitLab 15.2 [with a flag](../../administration/feature_flags.md) named `seat_flag_alerts`.
+> - [Generally available](https://gitlab.com/gitlab-org/gitlab/-/issues/362041) in GitLab 15.4. Feature flag `seat_flag_alerts` removed.
 
-1. Prune any [inactive or unwanted users](#remove-billable-user).
-1. Determine if you have a need for user growth in the upcoming subscription.
-1. Log in to the [Customers Portal](https://customers.gitlab.com/customers/sign_in) and beneath your existing subscription, select the **Renew** button.
-1. Review your renewal details and complete the payment process.
-1. Select **Confirm purchase**.
+If you have the Owner role of the top-level group, an alert notifies you
+of your total seat usage.
 
-Your updated subscription is applied to your namespace on the renewal period start date.
+The alert displays on group, subgroup, and project
+pages, and only for top-level groups linked to subscriptions enrolled
+in [quarterly subscription reconciliations](../quarterly_reconciliation.md).
+After you dismiss the alert, it doesn't display until another seat is used.
 
-An invoice is generated for the renewal and available for viewing or download on the [View invoices](https://customers.gitlab.com/receipts) page. If you have difficulty during the renewal process, contact our [support team](https://support.gitlab.com/hc/en-us/requests/new?ticket_form_id=360000071293) for assistance.
+The alert displays based on the following seat usage. You cannot configure the
+amounts at which the alert displays.
 
-For details on upgrading your subscription tier, see
-[Upgrade your GitLab SaaS subscription tier](#upgrade-your-gitlab-saas-subscription-tier).
+| Seats in subscription | Alert displays when |
+|-----------------------|---------------------|
+| 0-15                  | One seat remains.   |
+| 16-25                 | Two seats remain.   |
+| 26-99                 | 10% of seats remain.|
+| 100-999               | 8% of seats remain. |
+| 1000+                 | 5% of seats remain. |
 
-#### Automatic renewal
+## View seat usage
 
-To view or change automatic subscription renewal (at the same tier as the
-previous period), log in to the [Customers Portal](https://customers.gitlab.com/customers/sign_in), and:
+To view a list of seats being used:
 
-- If you see a **Resume subscription** button, your subscription was canceled
-  previously. Click it to resume automatic renewal.
-- If you see **Cancel subscription**, your subscription is set to automatically
-  renew at the end of the subscription period. Click it to cancel automatic renewal.
+1. On the left sidebar, select **Search or go to** and find your group.
+1. Select **Settings > Usage Quotas**.
+1. Select the **Seats** tab.
 
-With automatic renewal enabled, the subscription automatically renews on the
-expiration date without a gap in available service. An invoice is
-generated for the renewal and available for viewing or download in the
-[View invoices](https://customers.gitlab.com/receipts) page. If you have difficulty
-during the renewal process, contact our
-[support team](https://support.gitlab.com/hc/en-us/requests/new?ticket_form_id=360000071293) for assistance.
+For each user, a list shows groups and projects where the user is a direct member.
 
-## Add users to your subscription
+- **Group invite** indicates the user is a member of a [group invited to a group](../../user/project/members/sharing_projects_groups.md#invite-a-group-to-a-group).
+- **Project invite** indicates the user is a member of a [group invited to a project](../../user/project/members/sharing_projects_groups.md#invite-a-group-to-a-project).
 
-You can add users to your subscription at any time during the subscription period. The cost of
-additional users added during the subscription period is prorated from the date of purchase through
-the end of the subscription period.
+The data in seat usage listing, **Seats in use**, and **Seats in subscription** are updated live.
+The counts for **Max seats used** and **Seats owed** are updated once per day.
 
-To add users to a subscription:
+### View billing information
 
-1. Log in to the [Customers Portal](https://customers.gitlab.com/).
-1. Navigate to the **Manage Purchases** page.
-1. Select **Add more seats** on the relevant subscription card.
+To view your subscription information and a summary of seat counts:
+
+1. On the left sidebar, select **Search or go to** and find your group.
+1. Select **Settings > Billing**.
+
+- The usage statistics are updated once per day, which may cause a difference between the information
+  in the **Usage Quotas** page and the **Billing page**.
+- The **Last login** field is updated when a user signs in after they have signed out. If there is an active session
+  when a user re-authenticates (for example, after a 24 hour SAML session timeout), this field is not updated.
+
+## Search seat usage
+
+To search seat usage:
+
+1. On the left sidebar, select **Search or go to** and find your group.
+1. Select **Settings > Usage Quotas**.
+1. On the **Seats tab**, enter a string in the search field. A minimum of 3 characters are required.
+
+The search returns users whose first name, last name, or username contain the search string.
+
+For example:
+
+| First name | Search string | Match ? |
+|:-----------|:--------------|:--------|
+| Amir       | `ami`         | Yes     |
+| Amir       | `amr`         | No      |
+
+## Export seat usage
+
+To export seat usage data as a CSV file:
+
+1. On the left sidebar, select **Search or go to** and find your group.
+1. Select **Settings > Usage Quotas**.
+1. In the **Seats** tab, select **Export list**.
+
+## Export seat usage history
+
+Prerequisites:
+
+- You must have the Owner role for the group.
+
+To export seat usage history as a CSV file:
+
+1. On the left sidebar, select **Search or go to** and find your group.
+1. Select **Settings > Usage Quotas**.
+1. In the **Seats** tab, select **Export seat usage history**.
+
+The generated list contains all seats being used,
+and is not affected by the current search.
+
+## Add seats to subscription
+
+Your subscription cost is based on the maximum number of seats you use during the billing period.
+
+- If [restricted access](../../administration/settings/sign_up_restrictions.md#turn-on-restricted-access)
+  is turned on, when there are no seats left in your subscription you must purchase more seats for groups to add new billable users.
+- If restricted access is turned off, when there are no seats left in your subscription groups can continue to add billable
+  users. GitLab [bills you for the overage](../quarterly_reconciliation.md).
+
+To add seats to a subscription:
+
+1. Sign in to the [Customers Portal](https://customers.gitlab.com/).
+1. Go to the **Subscriptions & purchases** page.
+1. Select **Add seats** on the relevant subscription card.
 1. Enter the number of additional users.
-1. Select **Proceed to checkout**.
-1. Review the **Subscription Upgrade Detail**. The system lists the total price for all users on the
-   system and a credit for what you've already paid. You are only be charged for the net change.
-1. Select **Confirm Upgrade**.
+1. Review the **Purchase summary** section. The system lists the total price for all users on the system and a credit for what you've already paid. You are only charged for the net change.
+1. Enter your payment information.
+1. Check the **I accept the Privacy Statement and Terms of Service** checkbox.
+1. Select **Purchase seats**.
 
-The following is emailed to you:
+You receive the payment receipt by email. You can also access the receipt in the Customers Portal under [**Invoices**](https://customers.gitlab.com/invoices).
 
-- A payment receipt. You can also access this information in the Customers Portal under
-  [**View invoices**](https://customers.gitlab.com/receipts).
+## Remove users from subscription
 
-## Upgrade your GitLab SaaS subscription tier
+To remove a billable user from your GitLab.com subscription:
 
-To upgrade your [GitLab tier](https://about.gitlab.com/pricing/):
-
-1. Log in to the [Customers Portal](https://customers.gitlab.com/customers/sign_in).
-1. Select **Upgrade** on the relevant subscription card on the
-   [Manage purchases](https://customers.gitlab.com/subscriptions) page.
-1. Select the desired upgrade.
-1. Confirm the active form of payment, or add a new form of payment.
-1. Check the **I accept the Privacy Policy and Terms of Service** checkbox.
-1. Select **Confirm purchase**.
-
-When the purchase has been processed, you receive confirmation of your new subscription tier.
-
-## See your subscription and billable users in GitLab.com
-
-To view information about your subscription and occupied seats:
-
-1. Go to your group's **Settings > Billing** page.
-1. In the **Seats currently in use** area, select **See usage**.
-
-### Remove billable user
-
-To remove a billable user:
-
-1. Go to your group's **Settings > Billing** page.
-1. In the **Seats currently in use** area, select **See usage**.
-1. In the row for the user you want to remove, on the right side, select the ellipsis and **Remove user**.
+1. On the left sidebar, select **Search or go to** and find your group.
+1. Select **Settings > Billing**.
+1. In the **Seats currently in use** section, select **See usage**.
+1. In the row for the user you want to remove, on the right side, select **Remove user**.
 1. Re-type the username and select **Remove user**.
 
-If you add a member to a group by using the [share a group with another group](../../user/group/index.md#share-a-group-with-another-group) feature, you can't remove the member by using this method. Instead, you can either:
+If you add a member to a group by using the [share a group with another group](../../user/project/members/sharing_projects_groups.md#invite-a-group-to-a-group) feature, you can't remove the member by using this method. Instead, you can either:
 
-- Remove the member from the shared group. You must be a group owner to do this.
-- From the group's membership page, remove access from the entire shared group.
+- [Remove the member from the shared group](../../user/group/index.md#remove-a-member-from-the-group).
+- [Remove the invited group](../../user/project/members/sharing_projects_groups.md#remove-an-invited-group).
 
-## CI pipeline minutes
+To remove a user from your self-managed instance, see [Deactivate a user](../../administration/moderate_users.md#deactivate-a-user).
 
-CI pipeline minutes are the execution time for your [pipelines](../../ci/pipelines/index.md)
-on GitLab shared runners. Each [GitLab SaaS tier](https://about.gitlab.com/pricing/)
-includes a monthly quota of CI pipeline minutes for private and public projects in
-the namespace:
+## Link subscription to a group
 
-| Plan     | CI pipeline minutes |
-|----------|---------------------|
-| Free     | 400                 |
-| Premium  | 10,000              |
-| Ultimate | 50,000              |
+To change the group linked to a GitLab.com subscription:
 
-The consumption rate for CI pipeline minutes is based on the visibility of the projects:
+1. Sign in to the [Customers Portal](https://customers.gitlab.com/customers/sign_in) with a
+   [linked](../customers_portal.md#link-a-gitlabcom-account) GitLab.com account.
+1. Do one of the following:
+   - If the subscription is not linked to a group, select **Link subscription to a group**.
+   - If the subscription is already linked to a group, select **Subscription actions** (**{ellipsis_v}**) > **Change linked group**.
+1. Select the desired group from the **New Namespace** dropdown list. For a group to appear here, you must have the Owner role for that group.
+1. If the [total number of users](#view-seat-usage) in your group exceeds the number of seats in your subscription,
+   you are prompted to pay for the additional users. Subscription charges are calculated based on
+   the total number of users in a group, including its subgroups and nested projects.
 
-- Private projects in the namespace consume pipeline minutes at a rate of 1 CI pipeline minute
-  per 1 minute of execution time on GitLab shared runners.
-- Public projects in:
-  - Namespaces [created on or after 2021-07-17](https://gitlab.com/gitlab-org/gitlab/-/issues/332708)
-    consume pipeline minutes at a slower rate, 1 CI pipeline minute per 125 minutes
-    of execution time on GitLab shared runners. The per-minute rate for public projects
-    is 0.008 CI pipeline minutes per 1 minute of execution time on GitLab shared runners.
-  - Namespaces created before 2021-07-17 do not consume CI pipeline minutes.
+   If you purchased your subscription through an authorized reseller, you are unable to pay for additional users.
+   You can either:
 
-| Plan     | CI pipeline minutes | Maximum **private** project execution time (all namespaces) | Maximum **public** project execution time (namespaces created 2021-07-17 and later) |
-|----------|---------------------|-------------------------------------------------------------|-------------------------------------------------------------------------------------|
-| Free     | 400                 | 400 minutes                                                 | 50,000 minutes                                                                      |
-| Premium  | 10,000              | 10,000 minutes                                              | 1,250,000 minutes                                                                   |
-| Ultimate | 50,000              | 50,000 minutes                                              | 6,250,000 minutes                                                                   |
+   - Remove additional users, so that no overage is detected.
+   - Contact the partner to purchase additional seats now or at the end of your subscription term.
 
-Quotas apply to:
+1. Select **Confirm changes**.
 
-- Groups, where the minutes are shared across all members of the group, its
-  subgroups, and nested projects. To view the group's usage, navigate to the group,
-  then **Settings > Usage Quotas**.
-- Your personal account, where the minutes are available for your personal projects.
-  To view and buy personal minutes:
+Only one namespace can be linked to a subscription.
 
-  1. In the top-right corner, select your avatar.
-  1. Select **Edit profile**.
-  1. In the left sidebar, select **[Usage Quotas](https://gitlab.com/-/profile/usage_quotas#pipelines-quota-tab)**.
+<i class="fa fa-youtube-play youtube" aria-hidden="true"></i>
+For a demo, see [Linking GitLab Subscription to the Namespace](https://youtu.be/8iOsN8ajBUw).
 
-Only pipeline minutes for GitLab shared runners are restricted. If you have a
-specific runner set up for your projects, there is no limit to your build time on GitLab SaaS.
+### Transfer restrictions
 
-The available quota is reset on the first of each calendar month at midnight UTC.
+You can change the linked namespace, however this is not supported for all subscription types.
 
-When the CI minutes are depleted, an email is sent automatically to notify the owner(s)
-of the namespace. You can [purchase additional CI minutes](#purchase-additional-ci-minutes),
-or upgrade your account to a higher [plan](https://about.gitlab.com/pricing/).
-Your own runners can still be used even if you reach your limits.
+You cannot transfer:
 
-### Purchase additional CI minutes
+- An expired or trial subscription.
+- A subscription with compute minutes which is already linked to a namespace.
+- A subscription with a Premium or Ultimate plan to a namespace which already has a Premium or Ultimate plan.
+- A subscription with a GitLab Duo add-on to a namespace which already has a subscriptions with a GitLab Duo add-on.
 
-If you're using GitLab SaaS, you can purchase additional CI minutes so your
-pipelines aren't blocked after you have used all your CI minutes from your
-main quota. You can find pricing for additional CI/CD minutes in the
-[GitLab Customers Portal](https://customers.gitlab.com/plans). Additional minutes:
+## Compute minutes
 
-- Are only used after the shared quota included in your subscription runs out.
-- Roll over month to month.
+[Compute minutes](../../ci/pipelines/compute_minutes.md) is the resource consumed when running
+[CI/CD pipelines](../../ci/index.md) on GitLab instance runners. If you run out of compute minutes,
+you can [purchase additional compute minutes](compute_minutes.md).
 
-To purchase additional minutes for your group on GitLab SaaS:
+## Enterprise Agile Planning
 
-1. From your group, go to **Settings > Usage Quotas**.
-1. Select **Buy additional minutes** and GitLab directs you to the Customers Portal.
-1. Locate the subscription card that's linked to your group on GitLab SaaS, click **Buy more CI minutes**, and complete the details about the transaction.
-1. Once we have processed your payment, the extra CI minutes are synced to your group namespace.
-1. To confirm the available CI minutes, go to your group, then **Settings > Usage Quotas**.
+GitLab Enterprise Agile Planning is an add-on that helps bring non-technical users into the same
+DevSecOps platform where engineers build, test, secure, and deploy code.
+The add-on enables cross-team collaboration between developers and non-developers without having to
+purchase full GitLab licenses for non-engineering team members.
+With Enterprise Agile Planning seats, non-engineering team members can participate in planning
+workflows, measure software delivery velocity and impact with Value Stream Analytics, and use
+executive dashboards to drive organizational visibility.
 
-   The **Additional minutes** displayed now includes the purchased additional CI minutes, plus any minutes rolled over from last month.
+To purchase additional Enterprise Agile Planning seats, contact your
+[GitLab sales representative](https://about.gitlab.com/sales/) for more information.
 
-To purchase additional minutes for your personal namespace:
+## Purchase more storage
 
-1. In the top-right corner, select your avatar.
-1. Select **Edit profile**.
-1. In the left sidebar, select **Usage Quotas**.
-1. Select **Buy additional minutes** and GitLab redirects you to the Customers Portal.
-1. Locate the subscription card that's linked to your personal namespace on GitLab SaaS, click **Buy more CI minutes**, and complete the details about the transaction. Once we have processed your payment, the extra CI minutes are synced to your personal namespace.
-1. To confirm the available CI minutes for your personal projects, go to the **Usage Quotas** settings again.
+To exceed the free 10 GiB storage quota, you can purchase more storage for your personal or group namespace.
 
-   The **Additional minutes** displayed now includes the purchased additional CI minutes, plus any minutes rolled over from last month.
+Prerequisites:
 
-Be aware that:
+- You must have the Owner role.
 
-- If you have purchased extra CI minutes before the purchase of a paid plan,
-  we calculate a pro-rated charge for your paid plan. That means you may
-  be charged for less than one year because your subscription was previously
-  created with the extra CI minutes.
-- After the extra CI minutes have been assigned to a Group, they can't be transferred
-  to a different Group.
-- If you have used more minutes than your default quota, these minutes will
-  be deducted from your Additional Minutes quota immediately after your purchase of additional
-  minutes.
+NOTE:
+Storage subscriptions **renew automatically each year**.
+You can [disable automatic subscription renewal](../self_managed/index.md#enable-or-disable-automatic-subscription-renewal).
 
-## Storage subscription
+### For your personal namespace
 
-Projects have a free storage quota of 10 GB. To exceed this quota you must first [purchase one or
-more storage subscription units](#purchase-more-storage). Each unit provides 10 GB of additional
-storage per namespace. A storage subscription is renewed annually. For more details, see
-[Usage Quotas](../../user/usage_quotas.md).
-
-When the amount of purchased storage reaches zero, all projects over the free storage quota are
-locked. Projects can only be unlocked by purchasing more storage subscription units.
-
-### Purchase more storage
-
-To purchase more storage for either a personal or group namespace:
-
-1. Sign in to GitLab SaaS.
+1. Sign in to GitLab.com.
 1. From either your personal homepage or the group's page, go to **Settings > Usage Quotas**.
-1. For each locked project, total by how much its **Usage** exceeds the free quota and purchased
+1. Select the **Storage** tab.
+1. For each read-only project, total by how much its **Usage** exceeds the free quota and purchased
    storage. You must purchase the storage increment that exceeds this total.
-1. Click **Purchase more storage** and you are taken to the Customers Portal.
-1. Click **Add new subscription**.
-1. Scroll to **Purchase add-on subscriptions** and select **Buy storage subscription**.
-1. In the **Subscription details** section select the name of the user or group from the dropdown.
+1. Select **Buy storage**. You are taken to the Customers Portal.
+1. In the **Subscription details** section, select the name of the user from the dropdown list.
 1. Enter the desired quantity of storage packs.
-1. In the **Billing information** section select the payment method from the dropdown.
-1. Select the **Privacy Policy** and **Terms of Service** checkbox.
-1. Select **Buy subscription**.
-1. Sign out of the Customers Portal.
-1. Switch back to the GitLab SaaS tab and refresh the page.
+1. In the **Customer information** section, verify your address.
+1. In the **Billing information** section, select the payment method from the dropdown list.
+1. Select the **Privacy Statement** and **Terms of Service** checkboxes.
+1. Select **Buy storage**.
+
+The **Purchased storage available** total is incremented by the amount purchased. The read-only
+state for all projects is removed, and their excess usage is deducted from the additional storage.
+
+### For your group namespace
+
+If you're using GitLab.com, you can purchase additional storage so your
+pipelines aren't blocked after you have used all your storage from your
+main quota. You can find pricing for additional storage on the
+[GitLab Pricing page](https://about.gitlab.com/pricing/).
+
+To purchase additional storage for your group on GitLab.com:
+
+1. On the left sidebar, select **Search or go to** and find your group.
+1. Select **Settings > Usage Quotas**.
+1. Select the **Storage** tab.
+1. Select **Buy storage**. You are taken to the Customers Portal.
+1. In the **Subscription details** section, enter the desired quantity of storage packs.
+1. In the **Customer information** section, verify your address.
+1. In the **Billing information** section, select a payment method from the dropdown list.
+1. Select the **Privacy Statement** and **Terms of Service** checkboxes.
+1. Select **Buy storage**.
+
+After your payment is processed, the extra storage is available for your group namespace.
+
+To confirm the available storage, follow the first three steps listed above.
 
 The **Purchased storage available** total is incremented by the amount purchased. All locked
 projects are unlocked and their excess usage is deducted from the additional storage.
-
-## Customers Portal
-
-The GitLab [Customers Portal](../index.md#customers-portal) enables you to manage your subscriptions
-and account details.
-
-## Contact Support
-
-Learn more about:
-
-- The tiers of [GitLab Support](https://about.gitlab.com/support/).
-- [Submit a request via the Support Portal](https://support.gitlab.com/hc/en-us/requests/new).
-
-We also encourage all users to search our project trackers for known issues and
-existing feature requests in the [GitLab](https://gitlab.com/gitlab-org/gitlab/-/issues/) project.
-
-These issues are the best avenue for getting updates on specific product plans
-and for communicating directly with the relevant GitLab team members.
-
-## Troubleshooting
-
-### Credit card declined
-
-If your credit card is declined when purchasing a GitLab subscription, possible reasons include:
-
-- The credit card details provided are incorrect.
-- The credit card account has insufficient funds.
-- You are using a virtual credit card and it has insufficient funds, or has expired.
-- The transaction exceeds the credit limit.
-- The transaction exceeds the credit card's maximum transaction amount.
-
-Check with your financial institution to confirm if any of these reasons apply. If they don't
-apply, contact [GitLab Support](https://support.gitlab.com/hc/en-us/requests/new?ticket_form_id=360000071293).

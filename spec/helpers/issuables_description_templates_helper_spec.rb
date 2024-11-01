@@ -3,9 +3,9 @@
 require 'spec_helper'
 
 RSpec.describe IssuablesDescriptionTemplatesHelper, :clean_gitlab_redis_cache do
-  include_context 'project issuable templates context'
-
   describe '#issuable_templates' do
+    include_context 'project issuable templates context'
+
     let_it_be(:inherited_from) { nil }
     let_it_be(:user) { create(:user) }
     let_it_be(:parent_group, reload: true) { create(:group) }
@@ -41,23 +41,10 @@ RSpec.describe IssuablesDescriptionTemplatesHelper, :clean_gitlab_redis_cache do
       context 'when project parent group does not have a file template project' do
         it_behaves_like 'project issuable templates'
       end
-
-      context 'when project parent group has a file template project' do
-        let_it_be(:file_template_project) { create(:project, :custom_repo, group: parent_group, files: issuable_template_files) }
-        let_it_be(:group, reload: true) { create(:group, parent: parent_group) }
-        let_it_be(:project, reload: true) { create(:project, :custom_repo, group: group, files: issuable_template_files) }
-
-        before do
-          project.update!(group: group)
-          parent_group.update_columns(file_template_project_id: file_template_project.id)
-        end
-
-        it_behaves_like 'project issuable templates'
-      end
     end
   end
 
-  describe '#issuable_templates_names' do
+  describe '#available_service_desk_templates_for' do
     let_it_be(:project) { build(:project) }
 
     before do
@@ -65,50 +52,123 @@ RSpec.describe IssuablesDescriptionTemplatesHelper, :clean_gitlab_redis_cache do
       allow(helper).to receive(:issuable_templates).and_return(templates)
     end
 
-    context 'with matching project templates' do
+    context 'with project templates' do
       let(:templates) do
         {
           "" => [
             { name: "another_issue_template", id: "another_issue_template", project_id: project.id },
             { name: "custom_issue_template", id: "custom_issue_template", project_id: project.id }
-          ],
-          "Instance" => [
-            { name: "first_issue_issue_template", id: "first_issue_issue_template", project_id: non_existing_record_id },
-            { name: "second_instance_issue_template", id: "second_instance_issue_template", project_id: non_existing_record_id }
           ]
         }
       end
 
-      it 'returns project templates only' do
-        expect(helper.issuable_templates_names(Issue.new)).to eq(%w[another_issue_template custom_issue_template])
-      end
-    end
-
-    context 'without matching project templates' do
-      let(:templates) do
-        {
-          "Project Templates" => [
-            { name: "another_issue_template", id: "another_issue_template", project_id: non_existing_record_id },
-            { name: "custom_issue_template", id: "custom_issue_template", project_id: non_existing_record_id }
-          ],
-          "Instance" => [
-            { name: "first_issue_issue_template", id: "first_issue_issue_template", project_id: non_existing_record_id },
-            { name: "second_instance_issue_template", id: "second_instance_issue_template", project_id: non_existing_record_id }
+      it 'returns project templates' do
+        value = [
+          "",
+          [
+            { name: "another_issue_template", id: "another_issue_template", project_id: project.id },
+            { name: "custom_issue_template", id: "custom_issue_template", project_id: project.id }
           ]
-        }
-      end
-
-      it 'returns empty array' do
-        expect(helper.issuable_templates_names(Issue.new)).to eq([])
+        ].to_json
+        expect(helper.available_service_desk_templates_for(@project)).to eq(value)
       end
     end
 
-    context 'when there are not templates in the project' do
+    context 'when there are no templates in the project' do
       let(:templates) { {} }
 
       it 'returns empty array' do
-        expect(helper.issuable_templates_names(Issue.new)).to eq([])
+        value = [].to_json
+        expect(helper.available_service_desk_templates_for(@project)).to eq(value)
       end
+    end
+  end
+
+  describe '#selected_template_name' do
+    let(:template_names) { %w[another_issue_template custom_issue_template] }
+
+    context 'when no issuable_template parameter is provided' do
+      it 'does not select a template' do
+        expect(helper.selected_template_name(template_names)).to be_nil
+      end
+    end
+
+    context 'when an issuable_template parameter has been provided' do
+      before do
+        allow(helper).to receive(:params).and_return({ issuable_template: template_param_value })
+      end
+
+      context 'when param matches existing templates' do
+        let(:template_param_value) { 'another_issue_template' }
+
+        it 'returns the matching issuable template' do
+          expect(helper.selected_template_name(template_names)).to eq('another_issue_template')
+        end
+      end
+
+      context 'when param does not match any templates' do
+        let(:template_param_value) { 'non_matching_issue_template' }
+
+        it 'returns nil' do
+          expect(helper.selected_template_name(template_names)).to be_nil
+        end
+      end
+    end
+  end
+
+  describe '#default_template_name' do
+    context 'when a default template is available' do
+      let(:template_names) { %w[another_issue_template deFault] }
+
+      it 'returns the default template' do
+        issue = build(:issue)
+
+        expect(helper.default_template_name(template_names, issue)).to be('deFault')
+      end
+
+      it 'returns nil when issuable has a description set' do
+        issue = build(:issue, description: 'from template in project settings')
+
+        expect(helper.default_template_name(template_names, issue)).to be_nil
+      end
+
+      it 'returns nil when issuable is persisted' do
+        issue = create(:issue)
+
+        expect(helper.default_template_name(template_names, issue)).to be_nil
+      end
+    end
+
+    context 'when there is no default template' do
+      let(:template_names) { %w[another_issue_template] }
+
+      it 'returns nil' do
+        expect(helper.default_template_name(template_names, build(:issue))).to be_nil
+      end
+    end
+  end
+
+  describe '#template_names' do
+    let(:project) { build(:project) }
+    let(:templates) do
+      {
+        "Project templates" => [
+          { name: "another_issue_template", id: "another_issue_template", project_id: project.id },
+          { name: "custom_issue_template", id: "custom_issue_template", project_id: project.id }
+        ],
+        "Group templates" => [
+          { name: "another_issue_template", id: "another_issue_template", project_id: project.id }
+        ]
+      }
+    end
+
+    before do
+      allow(helper).to receive(:ref_project).and_return(project)
+      allow(helper).to receive(:issuable_templates).and_return(templates)
+    end
+
+    it 'returns unique list of template names' do
+      expect(helper.template_names(build(:issue))).to contain_exactly('another_issue_template', 'custom_issue_template')
     end
   end
 end

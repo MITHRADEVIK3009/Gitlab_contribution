@@ -3,43 +3,53 @@
 module Ci
   # The purpose of this class is to store Build related data that can be disposed.
   # Data that should be persisted forever, should be stored with Ci::Build model.
-  class BuildMetadata < ApplicationRecord
+  class BuildMetadata < Ci::ApplicationRecord
     BuildTimeout = Struct.new(:value, :source)
 
-    extend Gitlab::Ci::Model
+    include Ci::Partitionable
     include Presentable
     include ChronicDurationAttribute
     include Gitlab::Utils::StrongMemoize
-    include IgnorableColumns
 
-    self.table_name = 'ci_builds_metadata'
+    self.table_name = 'p_ci_builds_metadata'
+    self.primary_key = 'id'
 
-    belongs_to :build, class_name: 'CommitStatus'
+    query_constraints :id, :partition_id
+    partitionable scope: :build, partitioned: true
+
+    belongs_to :build, # rubocop: disable Rails/InverseOf -- this relation is not present on CommitStatus
+      ->(metadata) { in_partition(metadata) },
+      partition_foreign_key: :partition_id,
+      class_name: 'CommitStatus'
+
     belongs_to :project
 
     before_create :set_build_project
 
     validates :build, presence: true
+    validates :id_tokens, json_schema: { filename: 'build_metadata_id_tokens' }
     validates :secrets, json_schema: { filename: 'build_metadata_secrets' }
 
-    serialize :config_options, Serializers::SymbolizedJson # rubocop:disable Cop/ActiveRecordSerialize
-    serialize :config_variables, Serializers::SymbolizedJson # rubocop:disable Cop/ActiveRecordSerialize
+    attribute :config_options, :sym_jsonb
+    attribute :config_variables, :sym_jsonb
+    attribute :runtime_runner_features, :sym_jsonb
 
     chronic_duration_attr_reader :timeout_human_readable, :timeout
 
-    scope :scoped_build, -> { where('ci_builds_metadata.build_id = ci_builds.id') }
+    scope :scoped_build, -> do
+      where(arel_table[:build_id].eq(Ci::Build.arel_table[:id]))
+      .where(arel_table[:partition_id].eq(Ci::Build.arel_table[:partition_id]))
+    end
+
     scope :with_interruptible, -> { where(interruptible: true) }
     scope :with_exposed_artifacts, -> { where(has_exposed_artifacts: true) }
 
     enum timeout_source: {
-        unknown_timeout_source: 1,
-        project_timeout_source: 2,
-        runner_timeout_source: 3,
-        job_timeout_source: 4
+      unknown_timeout_source: 1,
+      project_timeout_source: 2,
+      runner_timeout_source: 3,
+      job_timeout_source: 4
     }
-
-    ignore_column :build_id_convert_to_bigint, remove_with: '14.2', remove_after: '2021-08-22'
-    ignore_columns :id_convert_to_bigint, remove_with: '14.3', remove_after: '2021-09-22'
 
     def update_timeout_state
       timeout = timeout_with_highest_precedence
@@ -49,14 +59,28 @@ module Ci
       update(timeout: timeout.value, timeout_source: timeout.source)
     end
 
+    def set_cancel_gracefully
+      runtime_runner_features[:cancel_gracefully] = true
+    end
+
+    def cancel_gracefully?
+      runtime_runner_features[:cancel_gracefully] == true
+    end
+
+    def enable_debug_trace!
+      self.debug_trace_enabled = true
+      save! if changes.any?
+      true
+    end
+
     private
 
     def set_build_project
-      self.project_id ||= self.build.project_id
+      self.project_id ||= build.project_id
     end
 
     def timeout_with_highest_precedence
-      [(job_timeout || project_timeout), runner_timeout].compact.min_by { |timeout| timeout.value }
+      [(job_timeout || project_timeout), runner_timeout].compact.min_by(&:value)
     end
 
     def project_timeout

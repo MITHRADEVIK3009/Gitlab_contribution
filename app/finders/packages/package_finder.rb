@@ -9,8 +9,8 @@ module Packages
     def execute
       @project
         .packages
-        .including_build_info
-        .including_project_route
+        .preload_pipelines
+        .including_project_namespace_route
         .including_tags
         .displayable
         .find(@package_id)

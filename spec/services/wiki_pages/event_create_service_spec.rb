@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe WikiPages::EventCreateService do
+RSpec.describe WikiPages::EventCreateService, feature_category: :wiki do
   let_it_be(:project) { create(:project) }
   let_it_be(:user) { create(:user) }
 
@@ -33,10 +33,6 @@ RSpec.describe WikiPages::EventCreateService do
 
       it 'does not create an event' do
         expect { response }.not_to change(Event, :count)
-      end
-
-      it 'does not create a metadata record' do
-        expect { response }.not_to change(WikiPage::Meta, :count)
       end
     end
 

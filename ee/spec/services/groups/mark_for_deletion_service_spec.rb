@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Groups::MarkForDeletionService do
+RSpec.describe Groups::MarkForDeletionService, feature_category: :groups_and_projects do
   let(:user) { create(:user) }
   let(:group) { create(:group) }
 
@@ -50,8 +50,8 @@ RSpec.describe Groups::MarkForDeletionService do
         let(:deletion_date) { 3.days.ago }
         let(:group) do
           create(:group_with_deletion_schedule,
-                 marked_for_deletion_on: deletion_date,
-                 deleting_user: user)
+            marked_for_deletion_on: deletion_date,
+            deleting_user: user)
         end
 
         it 'does not change the attributes associated with delayed deletion' do
@@ -68,6 +68,10 @@ RSpec.describe Groups::MarkForDeletionService do
 
       context 'audit events' do
         it 'logs audit event' do
+          expect(::Gitlab::Audit::Auditor).to receive(:audit).with(
+            hash_including(name: 'group_deletion_marked')
+          ).and_call_original
+
           expect { subject }.to change { AuditEvent.count }.by(1)
         end
       end

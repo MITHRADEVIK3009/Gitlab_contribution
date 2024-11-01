@@ -1,61 +1,54 @@
-import { shallowMount, createLocalVue } from '@vue/test-utils';
+import { shallowMount } from '@vue/test-utils';
+import Vue from 'vue';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
-import ProgressBar from 'ee/registrations/components/progress_bar.vue';
-import Component from 'ee/subscriptions/new/components/checkout.vue';
+import Checkout from 'ee/subscriptions/new/components/checkout.vue';
 import createStore from 'ee/subscriptions/new/store';
+import { mockTracking } from 'helpers/tracking_helper';
+import SubscriptionDetails from 'ee/subscriptions/new/components/checkout/subscription_details.vue';
+import { PurchaseEvent } from 'ee/subscriptions/new/constants';
+
+Vue.use(Vuex);
 
 describe('Checkout', () => {
-  const localVue = createLocalVue();
-  localVue.use(Vuex);
-
-  let store;
+  let trackingSpy;
   let wrapper;
 
+  const findSubscriptionDetails = () => wrapper.findComponent(SubscriptionDetails);
+
   const createComponent = () => {
-    wrapper = shallowMount(Component, {
-      store,
+    trackingSpy = mockTracking(undefined, undefined, jest.spyOn);
+    wrapper = shallowMount(Checkout, {
+      store: createStore(),
     });
   };
 
-  const findProgressBar = () => wrapper.find(ProgressBar);
-
   beforeEach(() => {
-    store = createStore();
     createComponent();
   });
 
-  afterEach(() => {
-    wrapper.destroy();
-  });
-
-  describe.each([
-    [true, true],
-    [false, false],
-  ])('when isNewUser=%s', (isNewUser, visible) => {
-    beforeEach(() => {
-      store.state.isNewUser = isNewUser;
-    });
-
-    it(`progress bar visibility is ${visible}`, () => {
-      expect(findProgressBar().exists()).toBe(visible);
+  describe('tracking', () => {
+    it('tracks render on mount', () => {
+      expect(trackingSpy).toHaveBeenCalledWith(undefined, 'render', {
+        label: 'saas_checkout',
+      });
     });
   });
 
-  describe('passing the correct options to the progress bar component', () => {
-    beforeEach(() => {
-      store.state.isNewUser = true;
-    });
+  describe('when the children component emits an error event', () => {
+    it('emits an error event', () => {
+      const error = new Error('Yikes!');
+      findSubscriptionDetails().vm.$emit(PurchaseEvent.ERROR, error);
 
-    it('passes the steps', () => {
-      expect(findProgressBar().props('steps')).toEqual([
-        'Your profile',
-        'Checkout',
-        'Your GitLab group',
-      ]);
+      expect(wrapper.emitted(PurchaseEvent.ERROR)).toEqual([[error]]);
     });
+  });
 
-    it('passes the current step', () => {
-      expect(findProgressBar().props('currentStep')).toEqual('Checkout');
+  describe('when the children component emits an error-reset event', () => {
+    it('emits an error event', () => {
+      findSubscriptionDetails().vm.$emit(PurchaseEvent.ERROR_RESET);
+
+      expect(wrapper.emitted(PurchaseEvent.ERROR_RESET)).toHaveLength(1);
     });
   });
 });

@@ -16,13 +16,20 @@ export default [
     'text/html table',
     {
       input: [
-        '<table>\n',
+        '<style type="text/css">\n',
+        '\n',
+        'body {\n',
+        '  background: red;\n',
+        '}\n',
+        '\n',
+        '</style>\n',
+        '<table data-myattr="XSS">\n',
         '<tr>\n',
         '<th>Header 1</th>\n',
         '<th>Header 2</th>\n',
         '</tr>\n',
         '<tr>\n',
-        '<td>row 1, cell 1</td>\n',
+        '<td style="background: red;">row 1, cell 1</td>\n',
         '<td>row 1, cell 2</td>\n',
         '</tr>\n',
         '<tr>\n',
@@ -31,7 +38,7 @@ export default [
         '</tr>\n',
         '</table>',
       ].join(''),
-      output: '<table>',
+      output: '<table data-myattr=&quot;XSS&quot;>',
     },
   ],
   // Note: style is sanitized out
@@ -90,7 +97,8 @@ export default [
         '  </g>\n',
         '</svg>',
       ].join(),
-      output: '<svg height="115.02pt" id="svg2"',
+      output:
+        '<svg height=&quot;115.02pt&quot; id=&quot;svg2&quot; version=&quot;1.0&quot; width=&quot;388.84pt&quot; xmlns=&quot;http://www.w3.org/2000/svg&quot;>',
     },
   ],
 ];

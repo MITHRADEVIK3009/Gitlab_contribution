@@ -1,9 +1,14 @@
 # frozen_string_literal: true
 
-require_relative '../utils' # Gitlab::Utils
+require 'gitlab/utils/all' # Gitlab::Utils
 
 module Gitlab
   module Cluster
+    # We take advantage of the fact that the application is pre-loaded in the primary
+    # process. If it's a pre-fork server like Puma, this will be the Puma master process.
+    # Otherwise it is the worker itself such as for Sidekiq.
+    PRIMARY_PID = $$
+
     #
     # LifecycleEvents lets Rails initializers register application startup hooks
     # that are sensitive to forking. For example, to defer the creation of
@@ -58,6 +63,15 @@ module Gitlab
     #
     #     Sidekiq/Puma Single: This is called immediately.
     #
+    # - on_worker_stop (on worker process):
+    #
+    #     Puma Cluster: Called in the worker process
+    #       exactly once after it stops processing requests
+    #       but before it shuts down.
+    #
+    #     Sidekiq: Called after the scheduler shuts down but
+    #       before the worker finishes ongoing jobs.
+    #
     # Blocks will be executed in the order in which they are registered.
     #
     class LifecycleEvents
@@ -70,7 +84,7 @@ module Gitlab
         # Hook registration methods (called from initializers)
         #
         def on_worker_start(&block)
-          if in_clustered_environment?
+          if in_clustered_puma?
             # Defer block execution
             (@worker_start_hooks ||= []) << block
           else
@@ -101,11 +115,15 @@ module Gitlab
         end
 
         def on_master_start(&block)
-          if in_clustered_environment?
+          if in_clustered_puma?
             on_before_fork(&block)
           else
             on_worker_start(&block)
           end
+        end
+
+        def on_worker_stop(&block)
+          (@worker_stop_hooks ||= []) << block
         end
 
         #
@@ -130,6 +148,10 @@ module Gitlab
 
         def do_before_master_restart
           call(:master_restart_hooks, @master_restart_hooks)
+        end
+
+        def do_worker_stop
+          call(:worker_stop_hooks, @worker_stop_hooks)
         end
 
         # DEPRECATED
@@ -158,21 +180,8 @@ module Gitlab
           end
         end
 
-        def in_clustered_environment?
-          # Sidekiq doesn't fork
-          return false if Gitlab::Runtime.sidekiq?
-
-          # Puma sometimes forks
-          return true if in_clustered_puma?
-
-          # Default assumption is that we don't fork
-          false
-        end
-
         def in_clustered_puma?
-          return false unless Gitlab::Runtime.puma?
-
-          @puma_options && @puma_options[:workers] && @puma_options[:workers] > 0
+          Gitlab::Runtime.puma? && @puma_options && @puma_options[:workers] && @puma_options[:workers] > 0
         end
       end
     end

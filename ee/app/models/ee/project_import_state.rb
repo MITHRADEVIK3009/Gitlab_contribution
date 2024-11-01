@@ -8,7 +8,7 @@ module EE
     prepended do
       BACKOFF_PERIOD = 24.seconds
       JITTER = 6.seconds
-      SSL_CERTIFICATE_PROBLEM = /SSL certificate problem/.freeze
+      SSL_CERTIFICATE_PROBLEM = /SSL certificate problem/
 
       delegate :mirror?, :mirror_with_content?, :archived, :pending_delete, to: :project
 
@@ -32,12 +32,14 @@ module EE
 
         after_transition started: :failed do |state, _|
           if state.mirror? && state.retry_limit_exceeded?
-            ::NotificationService.new.mirror_was_hard_failed(state.project)
+            state.run_after_commit do
+              ::NotificationService.new.mirror_was_hard_failed(state.project)
+            end
           end
         end
 
         after_transition [:scheduled, :started] => [:finished, :failed] do |state, _|
-          ::Gitlab::Mirror.decrement_capacity(state.project_id) if state.mirror?
+          ::Gitlab::Mirror.decrement_capacity(state.project_id) if state.project.read_attribute('mirror')
         end
 
         before_transition started: :failed do |state, _|
@@ -65,18 +67,25 @@ module EE
         end
 
         after_transition started: :finished do |state, _|
-          # Create a Geo event so changes will be replicated to secondary node(s).
-          state.project.log_geo_updated_events
+          state.run_after_commit do
+            state.geo_handle_after_import_finished
+          end
 
-          if state.project.use_elasticsearch?
+          if state.project.use_elasticsearch? && !::Gitlab::Geo.secondary?
             state.run_after_commit do
               ElasticCommitIndexerWorker.perform_async(state.project_id)
+            end
+          end
+
+          if state.project.use_zoekt?
+            state.run_after_commit do
+              ::Search::Zoekt.index_async(state.project_id)
             end
           end
         end
 
         after_transition [:finished, :failed] => [:scheduled, :started] do |state, _|
-          ::Gitlab::Mirror.increment_capacity(state.project_id) if state.mirror?
+          ::Gitlab::Mirror.increment_capacity(state.project_id) if state.project.read_attribute('mirror')
         end
       end
     end
@@ -88,13 +97,13 @@ module EE
     end
 
     def mirror_waiting_duration
-      return unless mirror?
+      return unless project.read_attribute('mirror')
 
       (last_update_started_at.to_i - last_update_scheduled_at.to_i).seconds
     end
 
     def mirror_update_duration
-      return unless mirror?
+      return unless project.read_attribute('mirror')
 
       (last_update_at.to_i - last_update_started_at.to_i).seconds
     end
@@ -154,6 +163,13 @@ module EE
       return false if last_error.blank?
 
       last_error.match?(SSL_CERTIFICATE_PROBLEM)
+    end
+
+    # Create Geo events so changes will be replicated to secondary site(s).
+    def geo_handle_after_import_finished
+      project.geo_handle_after_update
+      project.wiki_repository&.geo_handle_after_update
+      project.design_management_repository&.geo_handle_after_update
     end
 
     # We schedule the next sync time based on the duration of the

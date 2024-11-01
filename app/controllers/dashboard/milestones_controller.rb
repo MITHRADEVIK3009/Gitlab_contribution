@@ -4,13 +4,14 @@ class Dashboard::MilestonesController < Dashboard::ApplicationController
   before_action :projects
   before_action :groups, only: :index
 
-  feature_category :issue_tracking
+  feature_category :team_planning
+  urgency :low
 
   def index
     respond_to do |format|
       format.html do
         @milestone_states = Milestone.states_count(@projects.select(:id), groups.select(:id))
-        @milestones = milestones.page(params[:page])
+        @milestones = milestones.page(pagination_params[:page])
       end
       format.json do
         render json: milestones.to_json(only: [:id, :title, :due_date], methods: :name)

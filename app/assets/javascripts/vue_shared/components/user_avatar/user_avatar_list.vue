@@ -19,9 +19,8 @@ export default {
       default: 10,
     },
     imgSize: {
-      type: Number,
-      required: false,
-      default: 20,
+      type: [Number, Object],
+      required: true,
     },
     emptyText: {
       type: String,
@@ -61,9 +60,11 @@ export default {
   methods: {
     expand() {
       this.isExpanded = true;
+      this.$emit('expanded');
     },
     collapse() {
       this.isExpanded = false;
+      this.$emit('collapsed');
     },
   },
 };
@@ -75,11 +76,14 @@ export default {
     <user-avatar-link
       v-for="item in visibleItems"
       :key="item.id"
-      :link-href="item.web_url"
-      :img-src="item.avatar_url"
+      :link-href="item.web_url || item.webUrl"
+      :img-src="item.avatar_url || item.avatarUrl"
       :img-alt="item.name"
       :tooltip-text="item.name"
       :img-size="imgSize"
+      :popover-user-id="item.id"
+      :popover-username="item.username"
+      img-css-classes="gl-mr-3"
     />
     <template v-if="hasBreakpoint">
       <gl-button v-if="hasHiddenItems" variant="link" @click="expand">

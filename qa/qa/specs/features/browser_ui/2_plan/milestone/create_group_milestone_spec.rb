@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Plan', :reliable do
+  RSpec.describe 'Plan', :blocking, :db_migrate, product_group: :project_management do
     describe 'Group milestone' do
       include Support::Dates
 
@@ -14,7 +14,7 @@ module QA
         Flow::Login.sign_in
       end
 
-      it 'creates a group milestone', testcase: 'https://gitlab.com/gitlab-org/quality/testcases/-/issues/1148' do
+      it 'creates a group milestone', testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347975' do
         group_milestone = Resource::GroupMilestone.fabricate_via_browser_ui! do |milestone|
           milestone.title = title
           milestone.description = description
@@ -30,8 +30,8 @@ module QA
         end
 
         Page::Milestone::Show.perform do |milestone|
-          expect(milestone).to have_element(:milestone_title_content, text: title)
-          expect(milestone).to have_element(:milestone_description_content, text: description)
+          expect(milestone).to have_element('data-testid': 'milestone-title-content', text: title)
+          expect(milestone).to have_element('data-testid': 'milestone-description-content', text: description)
           expect(milestone).to have_start_date(start_date)
           expect(milestone).to have_due_date(due_date)
         end

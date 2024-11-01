@@ -4,13 +4,12 @@ class Projects::DesignManagement::DesignsController < Projects::ApplicationContr
   before_action :authorize_read_design!
 
   feature_category :design_management
+  urgency :low
 
   private
 
   def authorize_read_design!
-    unless can?(current_user, :read_design, design)
-      access_denied!
-    end
+    access_denied! unless can?(current_user, :read_design, design)
   end
 
   def design

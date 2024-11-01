@@ -2,12 +2,20 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::GithubImport::ParallelScheduling do
+RSpec.describe Gitlab::GithubImport::ParallelScheduling, feature_category: :importers do
   let(:importer_class) do
     Class.new do
+      def self.name
+        'MyImporter'
+      end
+
       include(Gitlab::GithubImport::ParallelScheduling)
 
       def importer_class
+        Class
+      end
+
+      def sidekiq_worker_class
         Class
       end
 
@@ -21,7 +29,8 @@ RSpec.describe Gitlab::GithubImport::ParallelScheduling do
     end
   end
 
-  let(:project) { double(:project, id: 4, import_source: 'foo/bar') }
+  let_it_be(:project) { create(:project, :import_started, import_source: 'foo/bar') }
+
   let(:client) { double(:client) }
 
   describe '#parallel?' do
@@ -79,73 +88,142 @@ RSpec.describe Gitlab::GithubImport::ParallelScheduling do
         .to receive(:sequential_import)
         .and_return([])
 
-      expect_next_instance_of(Gitlab::Import::Logger) do |logger|
-        expect(logger)
-          .to receive(:info)
-          .with(
+      expect(Gitlab::GithubImport::Logger)
+        .to receive(:info)
+        .with(
+          {
             message: 'starting importer',
-            import_source: :github,
             parallel: false,
             project_id: project.id,
             importer: 'Class'
-          )
-        expect(logger)
-          .to receive(:info)
-          .with(
+          }
+        )
+
+      expect(Gitlab::GithubImport::Logger)
+        .to receive(:info)
+        .with(
+          {
             message: 'importer finished',
-            import_source: :github,
             parallel: false,
             project_id: project.id,
             importer: 'Class'
-          )
-      end
+          }
+        )
 
       importer.execute
     end
 
-    it 'logs the error when it fails' do
-      exception = StandardError.new('some error')
+    context 'when abort_on_failure is false' do
+      it 'logs the error when it fails' do
+        exception = StandardError.new('some error')
 
-      importer = importer_class.new(project, client, parallel: false)
+        importer = importer_class.new(project, client, parallel: false)
 
-      expect(importer)
-        .to receive(:sequential_import)
-        .and_raise(exception)
+        expect(importer)
+          .to receive(:sequential_import)
+          .and_raise(exception)
 
-      expect_next_instance_of(Gitlab::Import::Logger) do |logger|
-        expect(logger)
+        expect(Gitlab::GithubImport::Logger)
           .to receive(:info)
           .with(
-            message: 'starting importer',
-            import_source: :github,
-            parallel: false,
-            project_id: project.id,
-            importer: 'Class'
+            {
+              message: 'starting importer',
+              parallel: false,
+              project_id: project.id,
+              importer: 'Class'
+            }
           )
-        expect(logger)
-          .to receive(:error)
+
+        expect(Gitlab::Import::ImportFailureService)
+          .to receive(:track)
           .with(
-            message: 'importer failed',
-            import_source: :github,
-            project_id: project.id,
-            parallel: false,
-            importer: 'Class',
-            'error.message': 'some error'
-          )
+            {
+              project_id: project.id,
+              exception: exception,
+              error_source: 'MyImporter',
+              fail_import: false,
+              metrics: true
+            }
+          ).and_call_original
+
+        expect { importer.execute }
+          .to raise_error(exception)
+
+        expect(project.import_state.reload.status).to eq('started')
+
+        expect(project.import_failures).not_to be_empty
+        expect(project.import_failures.last.exception_class).to eq('StandardError')
+        expect(project.import_failures.last.exception_message).to eq('some error')
+      end
+    end
+
+    context 'when abort_on_failure is true' do
+      let(:importer_class) do
+        Class.new do
+          def self.name
+            'MyImporter'
+          end
+
+          include(Gitlab::GithubImport::ParallelScheduling)
+
+          def importer_class
+            Class
+          end
+
+          def object_type
+            :dummy
+          end
+
+          def collection_method
+            :issues
+          end
+
+          def abort_on_failure
+            true
+          end
+        end
       end
 
-      expect(Gitlab::ErrorTracking)
-        .to receive(:track_exception)
-        .with(
-          exception,
-          import_source: :github,
-          parallel: false,
-          project_id: project.id,
-          importer: 'Class'
-        )
-        .and_call_original
+      it 'logs the error when it fails and marks import as failed' do
+        exception = StandardError.new('some error')
 
-      expect { importer.execute }.to raise_error(exception)
+        importer = importer_class.new(project, client, parallel: false)
+
+        expect(importer)
+          .to receive(:sequential_import)
+          .and_raise(exception)
+
+        expect(Gitlab::GithubImport::Logger)
+          .to receive(:info)
+          .with(
+            {
+              message: 'starting importer',
+              parallel: false,
+              project_id: project.id,
+              importer: 'Class'
+            }
+          )
+
+        expect(Gitlab::Import::ImportFailureService)
+          .to receive(:track)
+          .with(
+            project_id: project.id,
+            exception: exception,
+            error_source: 'MyImporter',
+            fail_import: true,
+            metrics: true
+          ).and_call_original
+
+        expect { importer.execute }
+          .to raise_error(exception)
+
+        expect(project.import_state.reload.status).to eq('failed')
+        expect(project.import_state.last_error).to eq('some error')
+
+        expect(project.import_failures).not_to be_empty
+        expect(project.import_failures.last.exception_class).to eq('StandardError')
+        expect(project.import_failures.last.exception_message).to eq('some error')
+      end
     end
   end
 
@@ -169,7 +247,7 @@ RSpec.describe Gitlab::GithubImport::ParallelScheduling do
 
       expect(repr_class)
         .to receive(:from_api_response)
-        .with(object)
+        .with(object, {})
         .and_return(repr_instance)
 
       expect(importer)
@@ -188,43 +266,104 @@ RSpec.describe Gitlab::GithubImport::ParallelScheduling do
     end
   end
 
-  describe '#parallel_import' do
+  describe '#parallel_import', :clean_gitlab_redis_shared_state do
     let(:importer) { importer_class.new(project, client) }
+    let(:repr_class) { double(:representation) }
+    let(:worker_class) { double(:worker) }
+    let(:object) { double(:object) }
+    let(:batch_size) { 1000 }
+    let(:batch_delay) { 1.minute }
 
-    it 'imports data in parallel' do
-      repr_class = double(:representation)
-      worker_class = double(:worker)
-      object = double(:object)
+    before do
+      allow(importer).to receive(:representation_class).and_return(repr_class)
+      allow(importer).to receive(:sidekiq_worker_class).and_return(worker_class)
+      allow(repr_class).to receive(:from_api_response).with(object, {})
+        .and_return({ title: 'One' }, { title: 'Two' }, { title: 'Three' }, { title: 'Four' })
+    end
 
-      expect(importer)
-        .to receive(:each_object_to_import)
-        .and_yield(object)
+    it 'imports data in parallel with delays respecting parallel_import_batch definition and return job waiter' do
+      freeze_time do
+        allow(::Gitlab::JobWaiter).to receive(:generate_key).and_return('waiter-key')
+        allow(importer).to receive(:parallel_import_batch).and_return({ size: 2, delay: 1.minute })
 
-      expect(importer)
-        .to receive(:representation_class)
-        .and_return(repr_class)
+        expect(importer).to receive(:each_object_to_import)
+          .and_yield(object).and_yield(object).and_yield(object).and_yield(object)
+        expect(worker_class).to receive(:perform_in)
+          .with(1.0, project.id, { 'title' => 'One' }, 'waiter-key').ordered
+        expect(worker_class).to receive(:perform_in)
+          .with(31.0, project.id, { 'title' => 'Two' }, 'waiter-key').ordered
+        expect(worker_class).to receive(:perform_in)
+          .with(61.0, project.id, { 'title' => 'Three' }, 'waiter-key').ordered
+        expect(worker_class).to receive(:perform_in)
+          .with(91.0, project.id, { 'title' => 'Four' }, 'waiter-key').ordered
 
-      expect(importer)
-        .to receive(:sidekiq_worker_class)
-        .and_return(worker_class)
+        job_waiter = importer.parallel_import
 
-      expect(repr_class)
-        .to receive(:from_api_response)
-        .with(object)
-        .and_return({ title: 'Foo' })
+        expect(job_waiter.key).to eq('waiter-key')
+        expect(job_waiter.jobs_remaining).to eq(4)
+      end
+    end
 
-      expect(worker_class)
-        .to receive(:perform_async)
-        .with(project.id, { title: 'Foo' }, an_instance_of(String))
+    context 'when job is running for a long time' do
+      it 'deducts the job runtime from the delay' do
+        freeze_time do
+          allow(::Gitlab::JobWaiter).to receive(:generate_key).and_return('waiter-key')
+          allow(importer).to receive(:parallel_import_batch).and_return({ size: 2, delay: 1.minute })
+          allow(importer).to receive(:job_started_at).and_return(45.seconds.ago)
+          allow(importer).to receive(:each_object_to_import)
+            .and_yield(object).and_yield(object).and_yield(object).and_yield(object)
 
-      expect(importer.parallel_import)
-        .to be_an_instance_of(Gitlab::JobWaiter)
+          expect(worker_class).to receive(:perform_in)
+            .with(1.0, project.id, { 'title' => 'One' }, 'waiter-key').ordered
+          expect(worker_class).to receive(:perform_in)
+            .with(1.0, project.id, { 'title' => 'Two' }, 'waiter-key').ordered
+          expect(worker_class).to receive(:perform_in)
+            .with(16.0, project.id, { 'title' => 'Three' }, 'waiter-key').ordered
+          expect(worker_class).to receive(:perform_in)
+            .with(46.0, project.id, { 'title' => 'Four' }, 'waiter-key').ordered
+
+          importer.parallel_import
+        end
+      end
+    end
+
+    context 'when job restarts due to API rate limit or Sidekiq interruption' do
+      before do
+        cache_key = format(described_class::JOB_WAITER_CACHE_KEY,
+          project: project.id, collection: importer.collection_method)
+        Gitlab::Cache::Import::Caching.write(cache_key, 'waiter-key')
+
+        cache_key = format(described_class::JOB_WAITER_REMAINING_CACHE_KEY,
+          project: project.id, collection: importer.collection_method)
+        Gitlab::Cache::Import::Caching.write(cache_key, 3)
+      end
+
+      it "restores job waiter's key and jobs_remaining" do
+        freeze_time do
+          allow(importer).to receive(:parallel_import_batch).and_return({ size: 1, delay: 1.minute })
+
+          expect(importer).to receive(:each_object_to_import).and_yield(object).and_yield(object).and_yield(object)
+
+          expect(worker_class).to receive(:perform_in)
+            .with(1.0, project.id, { 'title' => 'One' }, 'waiter-key').ordered
+          expect(worker_class).to receive(:perform_in)
+            .with(61.0, project.id, { 'title' => 'Two' }, 'waiter-key').ordered
+          expect(worker_class).to receive(:perform_in)
+            .with(121.0, project.id, { 'title' => 'Three' }, 'waiter-key').ordered
+
+          job_waiter = importer.parallel_import
+
+          expect(job_waiter.key).to eq('waiter-key')
+          expect(job_waiter.jobs_remaining).to eq(6)
+        end
+      end
     end
   end
 
   describe '#each_object_to_import' do
     let(:importer) { importer_class.new(project, client) }
-    let(:object) { double(:object) }
+    let(:object) { {} }
+    let(:object_counter_class) { Gitlab::GithubImport::ObjectCounter }
 
     before do
       expect(importer)
@@ -249,6 +388,9 @@ RSpec.describe Gitlab::GithubImport::ParallelScheduling do
         .to receive(:already_imported?)
         .with(object)
         .and_return(false)
+
+      expect(object_counter_class)
+        .to receive(:increment)
 
       expect(importer)
         .to receive(:mark_as_imported)
@@ -279,6 +421,9 @@ RSpec.describe Gitlab::GithubImport::ParallelScheduling do
         .to receive(:already_imported?)
         .with(object)
         .and_return(false)
+
+      expect(object_counter_class)
+        .to receive(:increment)
 
       expect(importer)
         .to receive(:mark_as_imported)
@@ -323,6 +468,9 @@ RSpec.describe Gitlab::GithubImport::ParallelScheduling do
         .with(object)
         .and_return(true)
 
+      expect(object_counter_class)
+        .not_to receive(:increment)
+
       expect(importer)
         .not_to receive(:mark_as_imported)
 
@@ -331,7 +479,7 @@ RSpec.describe Gitlab::GithubImport::ParallelScheduling do
     end
   end
 
-  describe '#already_imported?', :clean_gitlab_redis_cache do
+  describe '#already_imported?', :clean_gitlab_redis_shared_state do
     let(:importer) { importer_class.new(project, client) }
 
     it 'returns false when an object has not yet been imported' do
@@ -361,7 +509,7 @@ RSpec.describe Gitlab::GithubImport::ParallelScheduling do
     end
   end
 
-  describe '#mark_as_imported', :clean_gitlab_redis_cache do
+  describe '#mark_as_imported', :clean_gitlab_redis_shared_state do
     it 'marks an object as already imported' do
       object = double(:object, id: 10)
       importer = importer_class.new(project, client)
@@ -377,6 +525,15 @@ RSpec.describe Gitlab::GithubImport::ParallelScheduling do
         .and_call_original
 
       importer.mark_as_imported(object)
+    end
+  end
+
+  describe '#increment_object_counter?' do
+    let(:github_issue) { {} }
+    let(:importer) { importer_class.new(project, client) }
+
+    it 'returns true' do
+      expect(importer).to be_increment_object_counter(github_issue)
     end
   end
 end

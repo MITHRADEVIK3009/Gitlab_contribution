@@ -1,14 +1,12 @@
 <script>
-/* eslint-disable vue/no-v-html */
-import { GlButtonGroup, GlButton, GlTooltipDirective } from '@gitlab/ui';
+import { GlButtonGroup, GlButton, GlTooltipDirective, GlFormCheckbox } from '@gitlab/ui';
+import SafeHtml from '~/vue_shared/directives/safe_html';
 
-import CommitPipelineStatus from '~/projects/tree/components/commit_pipeline_status_component.vue';
+import CommitPipelineStatus from '~/projects/tree/components/commit_pipeline_status.vue';
 import ModalCopyButton from '~/vue_shared/components/modal_copy_button.vue';
 import TimeAgoTooltip from '~/vue_shared/components/time_ago_tooltip.vue';
 import UserAvatarLink from '~/vue_shared/components/user_avatar/user_avatar_link.vue';
 import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
-
-import initUserPopovers from '../../user_popovers';
 
 /**
  * CommitItem
@@ -32,9 +30,11 @@ export default {
     CommitPipelineStatus,
     GlButtonGroup,
     GlButton,
+    GlFormCheckbox,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
+    SafeHtml,
   },
   mixins: [glFeatureFlagsMixin()],
   props: {
@@ -72,8 +72,6 @@ export default {
       return this.author.id ? this.author.id : '';
     },
     authorUrl() {
-      // name: 'mailto:' is a false positive: https://gitlab.com/gitlab-org/frontend/eslint-plugin-i18n/issues/26#possible-false-positives
-      // eslint-disable-next-line @gitlab/require-i18n-strings
       return this.author.web_url || `mailto:${this.commit.author_email}`;
     },
     authorAvatar() {
@@ -84,35 +82,29 @@ export default {
       return this.commit.description_html.replace(/^&#x000A;/, '');
     },
   },
-  created() {
-    this.$nextTick(() => {
-      initUserPopovers(this.$el.querySelectorAll('.js-user-link'));
-    });
+  safeHtmlConfig: {
+    ADD_TAGS: ['gl-emoji'],
   },
 };
 </script>
 
 <template>
   <li :class="{ 'js-toggle-container': collapsible }" class="commit">
-    <div
-      class="d-block d-sm-flex flex-row-reverse justify-content-between align-items-start flex-lg-row-reverse"
-    >
-      <div
-        class="commit-actions flex-row d-none d-sm-flex align-items-start flex-wrap justify-content-end"
-      >
-        <div v-if="commit.signature_html" v-html="commit.signature_html"></div>
+    <div class="gl-block gl-flex-row-reverse gl-items-start gl-justify-between sm:gl-flex">
+      <div class="commit-actions gl-hidden gl-flex-row gl-items-center gl-justify-end sm:gl-flex">
+        <div
+          v-if="commit.signature_html"
+          v-html="commit.signature_html /* eslint-disable-line vue/no-v-html */"
+        ></div>
         <commit-pipeline-status
           v-if="commit.pipeline_status_path"
           :endpoint="commit.pipeline_status_path"
-          class="d-inline-flex mb-2"
+          class="mb-2 gl-inline-flex"
         />
-        <gl-button-group class="gl-ml-4 gl-mb-4" data-testid="commit-sha-group">
-          <gl-button
-            label
-            class="gl-font-monospace"
-            data-testid="commit-sha-short-id"
-            v-text="commit.short_id"
-          />
+        <gl-button-group class="gl-ml-4" data-testid="commit-sha-group">
+          <gl-button label class="gl-font-monospace" data-testid="commit-sha-short-id">{{
+            commit.short_id
+          }}</gl-button>
           <modal-copy-button
             :text="commit.id"
             :title="__('Copy commit SHA')"
@@ -121,37 +113,42 @@ export default {
         </gl-button-group>
       </div>
       <div>
-        <div class="d-flex float-left align-items-center align-self-start">
-          <input
+        <div class="float-left align-self-start gl-flex gl-items-center">
+          <gl-form-checkbox
             v-if="isSelectable"
-            class="mr-2"
-            type="checkbox"
             :checked="checked"
-            @change="$emit('handleCheckboxChange', $event.target.checked)"
+            class="gl-mt-3"
+            @change="$emit('handleCheckboxChange', !checked)"
           />
           <user-avatar-link
             :link-href="authorUrl"
             :img-src="authorAvatar"
             :img-alt="authorName"
-            :img-size="40"
-            class="avatar-cell d-none d-sm-block"
+            :img-size="32"
+            class="avatar-cell gl-my-2 gl-mr-3 gl-hidden sm:gl-block"
           />
         </div>
-        <div class="commit-detail flex-list">
-          <div class="commit-content" data-qa-selector="commit_content">
+        <div
+          class="commit-detail flex-list gl-flex gl-min-w-0 gl-grow gl-items-center gl-justify-between"
+        >
+          <div class="commit-content" data-testid="commit-content">
             <a
+              v-safe-html:[$options.safeHtmlConfig]="commit.title_html"
               :href="commit.commit_url"
               class="commit-row-message item-title"
-              v-html="commit.title_html"
             ></a>
 
-            <span class="commit-row-message d-block d-sm-none">&middot; {{ commit.short_id }}</span>
+            <span class="commit-row-message !gl-block sm:!gl-hidden"
+              >&middot; {{ commit.short_id }}</span
+            >
 
             <gl-button
               v-if="commit.description_html && collapsible"
+              v-gl-tooltip
               class="js-toggle-button"
               size="small"
               icon="ellipsis_h"
+              :title="__('Toggle commit description')"
               :aria-label="__('Toggle commit description')"
             />
 
@@ -172,9 +169,9 @@ export default {
     <div>
       <pre
         v-if="commit.description_html"
-        :class="{ 'js-toggle-content': collapsible, 'd-block': !collapsible }"
-        class="commit-row-description gl-mb-3 gl-text-body"
-        v-html="commitDescription"
+        v-safe-html:[$options.safeHtmlConfig]="commitDescription"
+        :class="{ 'js-toggle-content': collapsible, '!gl-block': !collapsible }"
+        class="commit-row-description gl-mb-3 gl-whitespace-pre-wrap gl-text-primary"
       ></pre>
     </div>
   </li>

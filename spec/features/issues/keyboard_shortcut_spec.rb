@@ -2,13 +2,13 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Issues shortcut', :js do
+RSpec.describe 'Issues shortcut', :js, feature_category: :team_planning do
   context 'New Issue shortcut' do
     context 'issues are enabled' do
       let(:project) { create(:project) }
 
       before do
-        sign_in(project.owner)
+        sign_in(project.first_owner)
 
         visit project_path(project)
       end
@@ -23,7 +23,7 @@ RSpec.describe 'Issues shortcut', :js do
       let(:project) { create(:project, :issues_disabled) }
 
       before do
-        sign_in(project.owner)
+        sign_in(project.first_owner)
 
         visit project_path(project)
       end

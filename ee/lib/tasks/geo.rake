@@ -1,184 +1,68 @@
 # frozen_string_literal: true
 
-task spec: ['geo:db:test:prepare']
+task spec: ['db:test:prepare:geo']
+
+databases = ActiveRecord::Tasks::DatabaseTasks.setup_initial_database_yaml
+
+# These db:* tasks are taken from Rails 7.0 since Rails 6.1 does not have
+# built-in support for multiple databases for them. To be removed when we
+# migrate to Rails 7.0:
+# https://gitlab.com/gitlab-org/gitlab/-/issues/352190
+#
+# https://github.com/rails/rails/blob/main/activerecord/lib/active_record/railties/databases.rake
+db_namespace = namespace :db do
+  namespace :reset do
+    task all: ["db:drop", "db:setup"]
+
+    ActiveRecord::Tasks::DatabaseTasks.for_each(databases) do |name|
+      desc "Drops and recreates the #{name} database from its schema for the current environment and loads the seeds."
+      task name => ["db:drop:#{name}", "db:setup:#{name}"]
+    end
+  end
+
+  namespace :setup do
+    task all: ["db:create", :environment, "db:schema:load", :seed]
+
+    ActiveRecord::Tasks::DatabaseTasks.for_each(databases) do |name|
+      desc "Creates the #{name} database, loads the schema, and initializes with the seed data (use db:reset:#{name} to also drop the database first)"
+      task name => ["db:create:#{name}", :environment, "db:schema:load:#{name}", "db:seed:#{name}"]
+    end
+  end
+
+  namespace :version do
+    ActiveRecord::Tasks::DatabaseTasks.for_each(databases) do |name|
+      desc "Retrieves the current #{name} database schema version number"
+      # rubocop:disable Database/MultipleDatabases
+      task name => :load_config do
+        original_db_config = ActiveRecord::Base.connection_db_config
+        db_config = ActiveRecord::Base.configurations.configs_for(env_name: ActiveRecord::Tasks::DatabaseTasks.env, name: name)
+        ActiveRecord::Base.establish_connection(db_config) # rubocop: disable Database/EstablishConnection
+        puts "Current version: #{ActiveRecord::Base.connection.migration_context.current_version}"
+      ensure
+        ActiveRecord::Base.establish_connection(original_db_config) if original_db_config # rubocop: disable Database/EstablishConnection
+      end
+      # rubocop:enable Database/MultipleDatabases
+    end
+  end
+
+  namespace :seed do
+    seed_loader = Class.new do
+      def self.load_seed
+        load('ee/db/geo/seeds.rb')
+      end
+    end
+
+    desc "Loads the seed data from ee/db/geo/seeds.rb"
+    task geo: :load_config do
+      db_namespace["abort_if_pending_migrations:geo"].invoke
+      ActiveRecord::Tasks::DatabaseTasks.seed_loader = seed_loader
+      ActiveRecord::Tasks::DatabaseTasks.load_seed
+    end
+  end
+end
 
 namespace :geo do
   GEO_LICENSE_ERROR_TEXT = 'GitLab Geo is not supported with this license. Please contact the sales team: https://about.gitlab.com/sales.'
-
-  namespace :db do |ns|
-    desc 'GitLab | Geo | DB | Drops the Geo tracking database from config/database_geo.yml for the current RAILS_ENV.'
-    task drop: [:environment] do
-      Gitlab::Geo::DatabaseTasks.drop_current
-    end
-
-    desc 'GitLab | Geo | DB | Creates the Geo tracking database from config/database_geo.yml for the current RAILS_ENV.'
-    task create: [:environment] do
-      Gitlab::Geo::DatabaseTasks.create_current
-    end
-
-    desc 'GitLab | Geo | DB | Create the Geo tracking database, load the schema, and initialize with the seed data.'
-    task setup: ['geo:db:schema:load', 'geo:db:seed']
-
-    desc 'GitLab | Geo | DB | Migrate the Geo tracking database (options: VERSION=x, VERBOSE=false, SCOPE=blog).'
-    task migrate: [:environment] do
-      Gitlab::Geo::DatabaseTasks.migrate
-
-      ns['_dump'].invoke
-    end
-
-    desc 'GitLab | Geo | DB | Rolls the schema back to the previous version (specify steps w/ STEP=n).'
-    task rollback: [:environment] do
-      Gitlab::Geo::DatabaseTasks.rollback
-
-      ns['_dump'].invoke
-    end
-
-    desc 'GitLab | Geo | DB | Retrieves the current schema version number.'
-    task version: [:environment] do
-      puts "Current version: #{Gitlab::Geo::DatabaseTasks.version}"
-    end
-
-    desc 'GitLab | Geo | DB | Drops and recreates the database from ee/db/geo/schema.rb for the current environment and loads the seeds.'
-    task reset: [:environment] do
-      ns['drop'].invoke
-      ns['create'].invoke
-      ns['setup'].invoke
-    end
-
-    desc 'GitLab | Geo | DB | Load the seed data from ee/db/geo/seeds.rb'
-    task seed: [:environment] do
-      ns['abort_if_pending_migrations'].invoke
-
-      Gitlab::Geo::DatabaseTasks.load_seed
-    end
-
-    # IMPORTANT: This task won't dump the schema if ActiveRecord::Base.dump_schema_after_migration is set to false
-    task _dump: [:environment] do
-      if Gitlab::Geo::DatabaseTasks.dump_schema_after_migration?
-        ns["schema:dump"].invoke
-      end
-
-      # Allow this task to be called as many times as required. An example is the
-      # migrate:redo task, which calls other two internally that depend on this one.
-      ns['_dump'].reenable
-    end
-
-    # desc "Raises an error if there are pending migrations"
-    task abort_if_pending_migrations: [:environment] do
-      pending_migrations = Gitlab::Geo::DatabaseTasks.pending_migrations
-
-      if pending_migrations.any?
-        puts "You have #{pending_migrations.size} pending #{pending_migrations.size > 1 ? 'migrations:' : 'migration:'}"
-        pending_migrations.each do |pending_migration|
-          puts '  %4d %s' % [pending_migration.version, pending_migration.name]
-        end
-        abort %{Run `rake geo:db:migrate` to update your database then try again.}
-      end
-    end
-
-    namespace :schema do
-      desc 'GitLab | Geo | DB | Schema | Load a schema.rb file into the database'
-      task load: [:environment] do
-        Gitlab::Geo::DatabaseTasks.load_schema_current(:ruby, ENV['SCHEMA'])
-      end
-
-      desc 'GitLab | Geo | DB | Schema | Create a ee/db/geo/schema.rb file that is portable against any DB supported by AR'
-      task dump: [:environment] do
-        Gitlab::Geo::DatabaseTasks::Schema.dump
-
-        ns['schema:dump'].reenable
-      end
-    end
-
-    namespace :migrate do
-      desc 'GitLab | Geo | DB | Migrate | Runs the "up" for a given migration VERSION.'
-      task up: [:environment] do
-        Gitlab::Geo::DatabaseTasks::Migrate.up
-
-        ns['_dump'].invoke
-      end
-
-      desc 'GitLab | Geo | DB | Migrate | Runs the "down" for a given migration VERSION.'
-      task down: [:environment] do
-        Gitlab::Geo::DatabaseTasks::Migrate.down
-
-        ns['_dump'].invoke
-      end
-
-      desc 'GitLab | Geo | DB | Migrate | Rollbacks the database one migration and re migrate up (options: STEP=x, VERSION=x).'
-      task redo: [:environment] do
-        if ENV['VERSION']
-          ns['migrate:down'].invoke
-          ns['migrate:up'].invoke
-        else
-          ns['rollback'].invoke
-          ns['migrate'].invoke
-        end
-      end
-
-      desc 'GitLab | Geo | DB | Migrate | Display status of migrations'
-      task status: [:environment] do
-        Gitlab::Geo::DatabaseTasks::Migrate.status
-      end
-    end
-
-    namespace :test do
-      desc 'GitLab | Geo | DB | Test | Check for pending migrations and load the test schema'
-      task prepare: [:environment] do
-        ns['test:load'].invoke
-      end
-
-      # desc "Recreate the test database from the current schema"
-      task load: [:environment, 'geo:db:test:purge'] do
-        Gitlab::Geo::DatabaseTasks::Test.load
-      end
-
-      # desc "Empty the test database"
-      task purge: [:environment] do
-        Gitlab::Geo::DatabaseTasks::Test.purge
-      end
-    end
-  end
-
-  desc 'GitLab | Geo | Run orphaned project registry cleaner'
-  task run_orphaned_project_registry_cleaner: :environment do
-    abort GEO_LICENSE_ERROR_TEXT unless Gitlab::Geo.license_allows?
-
-    unless Gitlab::Geo.secondary?
-      abort 'This is not a secondary node'
-    end
-
-    from_project_id = ENV['FROM_PROJECT_ID'] || Geo::ProjectRegistry.minimum(:project_id)
-    to_project_id = ENV['TO_PROJECT_ID'] || Geo::ProjectRegistry.maximum(:project_id)
-
-    if from_project_id > to_project_id
-      abort 'FROM_PROJECT_ID can not be greater than TO_PROJECT_ID'
-    end
-
-    batch_size = 1000
-    total_count = 0
-    current_max_id = 0
-
-    until current_max_id >= to_project_id
-      current_max_id = [from_project_id + batch_size, to_project_id + 1].min
-
-      project_ids = Project
-        .where('id >= ? AND id < ?', from_project_id, current_max_id)
-        .pluck_primary_key
-
-      orphaned_registries = Geo::ProjectRegistry
-        .where('project_id NOT IN(?)', project_ids)
-        .where('project_id >= ? AND project_id < ?', from_project_id, current_max_id)
-      count = orphaned_registries.delete_all
-      total_count += count
-
-      puts "Checked project ids from #{from_project_id} to #{current_max_id} registries. Removed #{count} orphaned registries"
-
-      from_project_id = current_max_id
-    end
-
-    puts "Orphaned registries removed(total): #{total_count}"
-  end
 
   desc 'GitLab | Geo | Make this node the Geo primary'
   task set_primary_node: :environment do
@@ -191,6 +75,10 @@ namespace :geo do
   desc 'GitLab | Geo | Make this secondary node the primary'
   task set_secondary_as_primary: :environment do
     abort GEO_LICENSE_ERROR_TEXT unless Gitlab::Geo.license_allows?
+
+    if Gitlab::Utils.to_boolean(ENV['ENABLE_SILENT_MODE'], default: false)
+      Gitlab::SilentMode.enable!
+    end
 
     Gitlab::Geo::GeoTasks.set_secondary_as_primary
   end
@@ -207,13 +95,33 @@ namespace :geo do
     abort GEO_LICENSE_ERROR_TEXT unless Gitlab::Geo.license_allows?
 
     current_node_status = GeoNodeStatus.current_node_status
+    unless current_node_status
+      abort 'Gitlab Geo is not configured for this site'
+    end
+
     geo_node = current_node_status.geo_node
 
     unless geo_node.secondary?
-      puts 'This command is only available on a secondary node'.color(:red)
+      puts Rainbow('This command is only available on a secondary node').red
       exit
     end
 
     Gitlab::Geo::GeoNodeStatusCheck.new(current_node_status, geo_node).print_status
+  end
+
+  namespace :site do
+    desc 'GitLab | Geo | Print Geo site role'
+    task role: :environment do
+      current_node = GeoNode.current_node
+
+      if current_node&.primary?
+        puts 'primary'
+      elsif current_node&.secondary?
+        puts 'secondary'
+      else
+        puts 'misconfigured'
+        exit 1
+      end
+    end
   end
 end

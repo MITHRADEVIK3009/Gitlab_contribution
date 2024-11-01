@@ -1,11 +1,10 @@
 <script>
-import { GlIcon, GlPopover, GlBadge } from '@gitlab/ui';
+import { GlPopover, GlBadge } from '@gitlab/ui';
 import IssueLink from 'ee/vulnerabilities/components/issue_link.vue';
 import { n__ } from '~/locale';
 
 export default {
   components: {
-    GlIcon,
     GlBadge,
     GlPopover,
     IssueLink,
@@ -36,16 +35,15 @@ export default {
 </script>
 
 <template>
-  <div class="gl-display-inline-block">
-    <gl-badge ref="issueBadge" class="gl-px-3">
-      <gl-icon name="issues" class="gl-mr-2" />
+  <div class="gl-inline-block">
+    <gl-badge ref="issueBadge" icon="issues" class="gl-px-3">
       {{ numberOfIssues }}
     </gl-badge>
     <gl-popover ref="popover" :target="issueBadgeEl" placement="top">
       <template #title>
         {{ popoverTitle }}
       </template>
-      <ul class="gl-list-style-none gl-p-0 gl-m-0">
+      <ul class="gl-m-0 gl-list-none gl-p-0">
         <li v-for="{ issue } in issues" :key="issue.iid">
           <issue-link :issue="issue" :is-jira="isJira" />
         </li>

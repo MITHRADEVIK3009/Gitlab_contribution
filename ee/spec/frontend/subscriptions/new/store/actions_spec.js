@@ -1,24 +1,17 @@
 import MockAdapter from 'axios-mock-adapter';
 import Api from 'ee/api';
 import * as constants from 'ee/subscriptions/constants';
+import { CHARGE_PROCESSING_TYPE } from 'ee/subscriptions/new/constants';
 import defaultClient from 'ee/subscriptions/new/graphql';
 import * as actions from 'ee/subscriptions/new/store/actions';
-import { GENERAL_ERROR_MESSAGE } from 'ee/vue_shared/purchase_flow/constants';
-import activateNextStepMutation from 'ee/vue_shared/purchase_flow/graphql/mutations/activate_next_step.mutation.graphql';
-import { useMockLocationHelper } from 'helpers/mock_window_location_helper';
+import activateNextStepMutation from 'ee/subscriptions/shared/components/purchase_flow/graphql/mutations/activate_next_step.mutation.graphql';
 import testAction from 'helpers/vuex_action_helper';
-import createFlash from '~/flash';
 import axios from '~/lib/utils/axios_utils';
+import { HTTP_STATUS_INTERNAL_SERVER_ERROR, HTTP_STATUS_OK } from '~/lib/utils/http_status';
 
-const {
-  countriesPath,
-  countryStatesPath,
-  paymentFormPath,
-  paymentMethodPath,
-  confirmOrderPath,
-} = Api;
+const { countriesPath, countryStatesPath, paymentFormPath, paymentMethodPath } = Api;
 
-jest.mock('~/flash');
+jest.mock('~/alert');
 
 describe('Subscriptions Actions', () => {
   let mock;
@@ -34,12 +27,15 @@ describe('Subscriptions Actions', () => {
   });
 
   describe('updateSelectedPlan', () => {
-    it('updates the selected plan', async () => {
+    it('updates the selected plan and updates the number of users', async () => {
       await testAction(
         actions.updateSelectedPlan,
         'planId',
         {},
-        [{ type: 'UPDATE_SELECTED_PLAN', payload: 'planId' }],
+        [
+          { type: 'UPDATE_SELECTED_PLAN', payload: 'planId' },
+          { type: 'UPDATE_PROMO_CODE', payload: null },
+        ],
         [],
       );
     });
@@ -50,11 +46,10 @@ describe('Subscriptions Actions', () => {
       await testAction(
         actions.updateSelectedGroup,
         'groupId',
-        { selectedGroupUsers: 3 },
+        {},
         [
           { type: 'UPDATE_SELECTED_GROUP', payload: 'groupId' },
           { type: 'UPDATE_ORGANIZATION_NAME', payload: null },
-          { type: 'UPDATE_NUMBER_OF_USERS', payload: 3 },
         ],
         [],
       );
@@ -107,9 +102,21 @@ describe('Subscriptions Actions', () => {
     });
   });
 
+  describe('updatePromoCode', () => {
+    it('updates promoCode to the provided value', async () => {
+      await testAction(
+        actions.updatePromoCode,
+        'SamplePromoCode',
+        {},
+        [{ type: 'UPDATE_PROMO_CODE', payload: 'SamplePromoCode' }],
+        [],
+      );
+    });
+  });
+
   describe('fetchCountries', () => {
     it('calls fetchCountriesSuccess with the returned data on success', async () => {
-      mock.onGet(countriesPath).replyOnce(200, ['Netherlands', 'NL']);
+      mock.onGet(countriesPath).replyOnce(HTTP_STATUS_OK, ['Netherlands', 'NL']);
 
       await testAction(
         actions.fetchCountries,
@@ -121,7 +128,7 @@ describe('Subscriptions Actions', () => {
     });
 
     it('calls fetchCountriesError on error', async () => {
-      mock.onGet(countriesPath).replyOnce(500);
+      mock.onGet(countriesPath).replyOnce(HTTP_STATUS_INTERNAL_SERVER_ERROR);
 
       await testAction(actions.fetchCountries, null, {}, [], [{ type: 'fetchCountriesError' }]);
     });
@@ -150,11 +157,19 @@ describe('Subscriptions Actions', () => {
   });
 
   describe('fetchCountriesError', () => {
-    it('creates a flash', async () => {
-      await testAction(actions.fetchCountriesError, null, {}, [], []);
-      expect(createFlash).toHaveBeenCalledWith({
-        message: 'Failed to load countries. Please try again.',
-      });
+    it(`dispatches 'confirmOrderError'`, () => {
+      return testAction(
+        actions.fetchCountriesError,
+        null,
+        {},
+        [],
+        [
+          {
+            type: 'confirmOrderError',
+            payload: new Error('Failed to load countries. Please try again.'),
+          },
+        ],
+      );
     });
   });
 
@@ -162,7 +177,7 @@ describe('Subscriptions Actions', () => {
     it('calls resetStates and fetchStatesSuccess with the returned data on success', async () => {
       mock
         .onGet(countryStatesPath, { params: { country: 'NL' } })
-        .replyOnce(200, { utrecht: 'UT' });
+        .replyOnce(HTTP_STATUS_OK, { utrecht: 'UT' });
 
       await testAction(
         actions.fetchStates,
@@ -174,13 +189,13 @@ describe('Subscriptions Actions', () => {
     });
 
     it('only calls resetStates when no country selected', async () => {
-      mock.onGet(countryStatesPath).replyOnce(500);
+      mock.onGet(countryStatesPath).replyOnce(HTTP_STATUS_INTERNAL_SERVER_ERROR);
 
       await testAction(actions.fetchStates, null, { country: null }, [], [{ type: 'resetStates' }]);
     });
 
     it('calls resetStates and fetchStatesError on error', async () => {
-      mock.onGet(countryStatesPath).replyOnce(500);
+      mock.onGet(countryStatesPath).replyOnce(HTTP_STATUS_INTERNAL_SERVER_ERROR);
 
       await testAction(
         actions.fetchStates,
@@ -215,11 +230,19 @@ describe('Subscriptions Actions', () => {
   });
 
   describe('fetchStatesError', () => {
-    it('creates a flash', async () => {
-      await testAction(actions.fetchStatesError, null, {}, [], []);
-      expect(createFlash).toHaveBeenCalledWith({
-        message: 'Failed to load states. Please try again.',
-      });
+    it(`dispatches 'confirmOrderError'`, () => {
+      return testAction(
+        actions.fetchStatesError,
+        null,
+        {},
+        [],
+        [
+          {
+            type: 'confirmOrderError',
+            payload: new Error('Failed to load states. Please try again.'),
+          },
+        ],
+      );
     });
   });
 
@@ -310,6 +333,34 @@ describe('Subscriptions Actions', () => {
     });
   });
 
+  describe('updateInvoicePreviewLoading', () => {
+    it('updates isInvoicePreviewLoading to the provided value', async () => {
+      await testAction(
+        actions.updateInvoicePreviewLoading,
+        true,
+        {},
+        [{ type: 'UPDATE_INVOICE_PREVIEW_LOADING', payload: true }],
+        [],
+      );
+    });
+  });
+
+  describe('updateInvoicePreview', () => {
+    it('updates invoicePreview to the provided value', async () => {
+      const invoicePreviewPayload = {
+        invoice: { amountWithoutTax: 10 },
+        invoiceItem: [{ chargeAmount: 10, processingType: CHARGE_PROCESSING_TYPE }],
+      };
+      await testAction(
+        actions.updateInvoicePreview,
+        invoicePreviewPayload,
+        {},
+        [{ type: 'UPDATE_INVOICE_PREVIEW', payload: invoicePreviewPayload }],
+        [],
+      );
+    });
+  });
+
   describe('startLoadingZuoraScript', () => {
     it('updates isLoadingPaymentMethod to true', async () => {
       await testAction(
@@ -326,26 +377,39 @@ describe('Subscriptions Actions', () => {
     it('fetches paymentFormParams and calls fetchPaymentFormParamsSuccess with the returned data on success', async () => {
       mock
         .onGet(paymentFormPath, { params: { id: constants.PAYMENT_FORM_ID } })
-        .replyOnce(200, { token: 'x' });
+        .replyOnce(HTTP_STATUS_OK, { token: 'x' });
 
       await testAction(
         actions.fetchPaymentFormParams,
         null,
         {},
-        [],
-        [{ type: 'fetchPaymentFormParamsSuccess', payload: { token: 'x' } }],
+        [
+          {
+            payload: true,
+            type: 'UPDATE_IS_LOADING_PAYMENT_METHOD',
+          },
+        ],
+        [
+          { type: 'fetchPaymentFormParamsSuccess', payload: { token: 'x' } },
+          { type: 'zuoraIframeRendered' },
+        ],
       );
     });
 
     it('calls fetchPaymentFormParamsError on error', async () => {
-      mock.onGet(paymentFormPath).replyOnce(500);
+      mock.onGet(paymentFormPath).replyOnce(HTTP_STATUS_INTERNAL_SERVER_ERROR);
 
       await testAction(
         actions.fetchPaymentFormParams,
         null,
         {},
-        [],
-        [{ type: 'fetchPaymentFormParamsError' }],
+        [
+          {
+            payload: true,
+            type: 'UPDATE_IS_LOADING_PAYMENT_METHOD',
+          },
+        ],
+        [{ type: 'fetchPaymentFormParamsError' }, { type: 'zuoraIframeRendered' }],
       );
     });
   });
@@ -361,26 +425,36 @@ describe('Subscriptions Actions', () => {
       );
     });
 
-    it('creates a flash when errors are present', async () => {
-      await testAction(
+    it(`dispatches 'confirmOrderError'`, () => {
+      return testAction(
         actions.fetchPaymentFormParamsSuccess,
         { errors: 'error message' },
         {},
         [],
-        [],
+        [
+          {
+            type: 'confirmOrderError',
+            payload: new Error('Credit card form failed to load: error message'),
+          },
+        ],
       );
-      expect(createFlash).toHaveBeenCalledWith({
-        message: 'Credit card form failed to load: error message',
-      });
     });
   });
 
   describe('fetchPaymentFormParamsError', () => {
-    it('creates a flash', async () => {
-      await testAction(actions.fetchPaymentFormParamsError, null, {}, [], []);
-      expect(createFlash).toHaveBeenCalledWith({
-        message: 'Credit card form failed to load. Please try again.',
-      });
+    it(`dispatches 'confirmOrderError'`, () => {
+      return testAction(
+        actions.fetchPaymentFormParamsError,
+        null,
+        {},
+        [],
+        [
+          {
+            type: 'confirmOrderError',
+            payload: new Error('Credit card form failed to load. Please try again.'),
+          },
+        ],
+      );
     });
   });
 
@@ -435,18 +509,19 @@ describe('Subscriptions Actions', () => {
   });
 
   describe('paymentFormSubmittedError', () => {
-    it('creates a flash', async () => {
-      await testAction(
+    it(`dispatches 'confirmOrderError'`, () => {
+      return testAction(
         actions.paymentFormSubmittedError,
         { errorCode: 'codeFromResponse', errorMessage: 'messageFromResponse' },
         {},
         [],
-        [],
+        [
+          {
+            type: 'confirmOrderError',
+            payload: new Error('messageFromResponse', { cause: 'codeFromResponse' }),
+          },
+        ],
       );
-      expect(createFlash).toHaveBeenCalledWith({
-        message:
-          'Submitting the credit card form failed with code codeFromResponse: messageFromResponse',
-      });
     });
   });
 
@@ -454,7 +529,7 @@ describe('Subscriptions Actions', () => {
     it('fetches paymentMethodDetails and calls fetchPaymentMethodDetailsSuccess with the returned data on success and updates isLoadingPaymentMethod to false', async () => {
       mock
         .onGet(paymentMethodPath, { params: { id: 'paymentMethodId' } })
-        .replyOnce(200, { token: 'x' });
+        .replyOnce(HTTP_STATUS_OK, { token: 'x' });
 
       await testAction(
         actions.fetchPaymentMethodDetails,
@@ -466,7 +541,7 @@ describe('Subscriptions Actions', () => {
     });
 
     it('calls fetchPaymentMethodDetailsError on error and updates isLoadingPaymentMethod to false', async () => {
-      mock.onGet(paymentMethodPath).replyOnce(500);
+      mock.onGet(paymentMethodPath).replyOnce(HTTP_STATUS_INTERNAL_SERVER_ERROR);
 
       await testAction(
         actions.fetchPaymentMethodDetails,
@@ -504,10 +579,11 @@ describe('Subscriptions Actions', () => {
       });
     });
 
-    it('displays an error if activateNextStepMutation fails', async () => {
+    it(`dispatches 'confirmOrderError'`, () => {
       const error = new Error('An error happened!');
       jest.spyOn(defaultClient, 'mutate').mockRejectedValue(error);
-      await testAction(
+
+      return testAction(
         actions.fetchPaymentMethodDetailsSuccess,
         creditCardDetails,
         {},
@@ -517,100 +593,37 @@ describe('Subscriptions Actions', () => {
             payload: creditCardDetails,
           },
         ],
-        [],
+        [{ type: 'confirmOrderError', payload: error }],
       );
-      expect(createFlash).toHaveBeenCalledWith({
-        message: GENERAL_ERROR_MESSAGE,
-        error,
-        captureError: true,
-      });
     });
   });
 
   describe('fetchPaymentMethodDetailsError', () => {
-    it('creates a flash', async () => {
-      await testAction(actions.fetchPaymentMethodDetailsError, null, {}, [], []);
-      expect(createFlash).toHaveBeenCalledWith({
-        message: 'Failed to register credit card. Please try again.',
-      });
-    });
-  });
-
-  describe('confirmOrder', () => {
-    it('calls confirmOrderSuccess with a redirect location on success', async () => {
-      const response = { location: 'x' };
-      mock.onPost(confirmOrderPath).replyOnce(200, response);
-
-      await testAction(
-        actions.confirmOrder,
+    it(`dispatches 'confirmOrderError'`, () => {
+      return testAction(
+        actions.fetchPaymentMethodDetailsError,
         null,
         {},
-        [{ type: 'UPDATE_IS_CONFIRMING_ORDER', payload: true }],
-        [{ type: 'confirmOrderSuccess', payload: response }],
+        [],
+        [
+          {
+            type: 'confirmOrderError',
+            payload: new Error('Failed to register credit card. Please try again.'),
+          },
+        ],
       );
-    });
-
-    it('calls confirmOrderError with the errors on error', async () => {
-      mock.onPost(confirmOrderPath).replyOnce(200, { errors: 'errors' });
-
-      await testAction(
-        actions.confirmOrder,
-        null,
-        {},
-        [{ type: 'UPDATE_IS_CONFIRMING_ORDER', payload: true }],
-        [{ type: 'confirmOrderError', payload: '"errors"' }],
-      );
-    });
-
-    it('calls confirmOrderError on failure', async () => {
-      mock.onPost(confirmOrderPath).replyOnce(500);
-
-      await testAction(
-        actions.confirmOrder,
-        null,
-        {},
-        [{ type: 'UPDATE_IS_CONFIRMING_ORDER', payload: true }],
-        [{ type: 'confirmOrderError' }],
-      );
-    });
-  });
-
-  describe('confirmOrderSuccess', () => {
-    useMockLocationHelper();
-
-    const params = { location: 'http://example.com', plan_id: 'x', quantity: 10 };
-
-    it('changes the window location', async () => {
-      await testAction(actions.confirmOrderSuccess, params, {}, [], []);
-      expect(window.location.assign).toHaveBeenCalledWith('http://example.com');
     });
   });
 
   describe('confirmOrderError', () => {
-    it('creates a flash with a default message when no error given', async () => {
-      await testAction(
+    it(`commits 'UPDATE_IS_CONFIRMING_ORDER'`, () => {
+      return testAction(
         actions.confirmOrderError,
         null,
         {},
         [{ type: 'UPDATE_IS_CONFIRMING_ORDER', payload: false }],
         [],
       );
-      expect(createFlash).toHaveBeenCalledWith({
-        message: 'Failed to confirm your order! Please try again.',
-      });
-    });
-
-    it('creates a flash with a the error message when an error is given', async () => {
-      await testAction(
-        actions.confirmOrderError,
-        '"Error"',
-        {},
-        [{ type: 'UPDATE_IS_CONFIRMING_ORDER', payload: false }],
-        [],
-      );
-      expect(createFlash).toHaveBeenCalledWith({
-        message: 'Failed to confirm your order: "Error". Please try again.',
-      });
     });
   });
 });

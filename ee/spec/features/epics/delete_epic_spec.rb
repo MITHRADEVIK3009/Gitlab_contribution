@@ -2,7 +2,9 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Delete Epic', :js do
+RSpec.describe 'Delete Epic', :js, feature_category: :portfolio_management do
+  include Spec::Support::Helpers::ModalHelpers
+
   let(:user) { create(:user) }
   let(:group) { create(:group, :public) }
   let(:epic) { create(:epic, group: group) }
@@ -10,15 +12,21 @@ RSpec.describe 'Delete Epic', :js do
 
   before do
     stub_licensed_features(epics: true)
+    stub_feature_flags(work_item_epics: false, namespace_level_work_items: false,
+      work_item_epics_list: false)
 
     sign_in(user)
   end
 
   context 'when user who is not a group member displays the epic' do
-    it 'does not show the Delete button' do
+    before do
       visit group_epic_path(group, epic)
+      wait_for_requests
+      click_button _('Epic actions')
+    end
 
-      expect(page).not_to have_selector('.detail-page-header button')
+    it 'does not show the `Delete epic` button' do
+      expect(page).not_to have_button _('Delete epic')
     end
   end
 
@@ -27,15 +35,14 @@ RSpec.describe 'Delete Epic', :js do
       group.add_owner(user)
       visit group_epic_path(group, epic)
       wait_for_requests
-      find('.js-issuable-edit').click
+      click_button _('Epic actions')
     end
 
     it 'deletes the issue and redirect to epic list' do
-      find('.qa-delete-button').click
-      wait_for_requests
-
-      find('.js-modal-action-primary').click
-      wait_for_requests
+      click_button _('Delete epic')
+      within_modal do
+        click_button _('Delete epic')
+      end
 
       expect(find('.issuable-list')).not_to have_content(epic.title)
       expect(find('.issuable-list')).to have_content(epic2.title)

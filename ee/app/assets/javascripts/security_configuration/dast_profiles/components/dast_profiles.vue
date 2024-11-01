@@ -1,22 +1,19 @@
 <script>
-import { GlDropdown, GlDropdownItem, GlTab, GlTabs } from '@gitlab/ui';
-import * as Sentry from '@sentry/browser';
+import { GlDisclosureDropdown, GlTab, GlTabs } from '@gitlab/ui';
+import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { getLocationHash } from '~/lib/utils/url_utility';
 import { __, s__ } from '~/locale';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import * as cacheUtils from '../graphql/cache_utils';
 import { getProfileSettings } from '../settings/profiles';
 import DastFailedSiteValidations from './dast_failed_site_validations.vue';
 
 export default {
   components: {
-    GlDropdown,
-    GlDropdownItem,
+    GlDisclosureDropdown,
     GlTab,
     GlTabs,
     DastFailedSiteValidations,
   },
-  mixins: [glFeatureFlagsMixin()],
   props: {
     createNewProfilePaths: {
       type: Object,
@@ -41,6 +38,17 @@ export default {
       return getProfileSettings({
         createNewProfilePaths,
       });
+    },
+    newProfileDisclosureItems() {
+      return Object.values(this.profileSettings).map(
+        ({ i18n, createNewProfilePath, profileType }) => ({
+          text: i18n.createNewLinkText,
+          href: createNewProfilePath,
+          extraAttrs: {
+            key: profileType,
+          },
+        }),
+      );
     },
     tabIndex: {
       get() {
@@ -81,12 +89,15 @@ export default {
       });
     },
     makeProfileTypeReactive(profileType) {
-      this.$set(this.profileTypes, profileType, {
-        profiles: [],
-        pageInfo: {},
-        errorMessage: '',
-        errorDetails: [],
-      });
+      this.profileTypes = {
+        ...this.profileTypes,
+        [profileType]: {
+          profiles: [],
+          pageInfo: {},
+          errorMessage: '',
+          errorDetails: [],
+        },
+      };
     },
     hasMoreProfiles(profileType) {
       return this.profileTypes[profileType]?.pageInfo?.hasNextPage;
@@ -102,11 +113,9 @@ export default {
         result({ data, error }) {
           if (!error) {
             const { project } = data;
-            const profileEdges = project?.[profileType]?.edges ?? [];
-            const profiles = profileEdges.map(({ node }) => node);
             const pageInfo = project?.[profileType].pageInfo;
 
-            this.profileTypes[profileType].profiles = profiles;
+            this.profileTypes[profileType].profiles = project?.[profileType]?.nodes;
             this.profileTypes[profileType].pageInfo = pageInfo;
           }
         },
@@ -142,7 +151,6 @@ export default {
       $apollo.queries[profileType]
         .fetchMore({
           variables: { after: pageInfo.endCursor },
-          updateQuery: cacheUtils.appendToPreviousResult(profileType),
         })
         .catch((error) => {
           this.handleError({
@@ -154,7 +162,6 @@ export default {
     },
     deleteProfile(profileType, profileId) {
       const {
-        projectFullPath,
         handleError,
         profileSettings: {
           [profileType]: {
@@ -162,12 +169,8 @@ export default {
             graphQL: { deletion },
           },
         },
-        $apollo: {
-          queries: {
-            [profileType]: { options: queryOptions },
-          },
-        },
       } = this;
+      const profile = this.profileTypes[profileType].profiles.find(({ id }) => id === profileId);
 
       this.resetErrors(profileType);
 
@@ -176,7 +179,6 @@ export default {
           mutation: deletion.mutation,
           variables: {
             input: {
-              ...(profileType !== 'dastProfiles' ? { fullPath: projectFullPath } : {}),
               id: profileId,
             },
           },
@@ -185,16 +187,12 @@ export default {
 
             if (errors.length === 0) {
               cacheUtils.removeProfile({
-                profileId,
-                profileType,
+                profile,
                 store,
-                queryBody: {
-                  query: queryOptions.query,
-                  variables: queryOptions.variables,
-                },
               });
             } else {
               handleError({
+                profileType,
                 message: i18n.errorMessages.deletionBackendError,
                 details: errors,
               });
@@ -213,7 +211,7 @@ export default {
   },
   profilesPerPage: 10,
   i18n: {
-    heading: s__('DastProfiles|Manage DAST scans'),
+    heading: s__('DastProfiles|DAST profile library'),
     newProfileDropdownLabel: __('New'),
     subHeading: s__(
       'DastProfiles|Save commonly used configurations for target sites and scan specifications as profiles. Use these with an on-demand scan.',
@@ -224,29 +222,19 @@ export default {
 
 <template>
   <section>
-    <dast-failed-site-validations
-      v-if="glFeatures.dastFailedSiteValidations"
-      :full-path="projectFullPath"
-    />
+    <dast-failed-site-validations :full-path="projectFullPath" />
     <header>
-      <div class="gl-display-flex gl-align-items-center gl-pt-6 gl-pb-4">
+      <div class="gl-flex gl-items-center gl-pb-4 gl-pt-6">
         <h2 class="my-0">
           {{ $options.i18n.heading }}
         </h2>
-        <gl-dropdown
-          :text="$options.i18n.newProfileDropdownLabel"
-          variant="confirm"
-          right
+        <gl-disclosure-dropdown
           class="gl-ml-auto"
-        >
-          <gl-dropdown-item
-            v-for="{ i18n, createNewProfilePath, profileType } in profileSettings"
-            :key="profileType"
-            :href="createNewProfilePath"
-          >
-            {{ i18n.createNewLinkText }}
-          </gl-dropdown-item>
-        </gl-dropdown>
+          placement="bottom-end"
+          variant="confirm"
+          :toggle-text="$options.i18n.newProfileDropdownLabel"
+          :items="newProfileDisclosureItems"
+        />
       </div>
       <p>
         {{ $options.i18n.subHeading }}

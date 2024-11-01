@@ -1,13 +1,26 @@
 <script>
-import { GlTooltipDirective, GlIcon, GlLink, GlButtonGroup, GlButton, GlSprintf } from '@gitlab/ui';
+import {
+  GlTooltipDirective,
+  GlIcon,
+  GlLink,
+  GlButtonGroup,
+  GlButton,
+  GlSprintf,
+  GlAnimatedSidebarIcon,
+} from '@gitlab/ui';
+// eslint-disable-next-line no-restricted-imports
 import { mapActions, mapGetters, mapState } from 'vuex';
 import { __ } from '~/locale';
-import { setUrlParams } from '../../lib/utils/url_utility';
-import { CENTERED_LIMITED_CONTAINER_CLASSES, EVT_EXPAND_ALL_FILES } from '../constants';
-import eventHub from '../event_hub';
+import { setUrlParams } from '~/lib/utils/url_utility';
+import {
+  keysFor,
+  MR_COMMITS_NEXT_COMMIT,
+  MR_COMMITS_PREVIOUS_COMMIT,
+  MR_TOGGLE_FILE_BROWSER,
+} from '~/behaviors/shortcuts/keybindings';
+import { shouldDisableShortcuts } from '~/behaviors/shortcuts/shortcuts_toggle';
+import { sanitize } from '~/lib/dompurify';
 import CompareDropdownLayout from './compare_dropdown_layout.vue';
-import DiffStats from './diff_stats.vue';
-import SettingsDropdown from './settings_dropdown.vue';
 
 export default {
   components: {
@@ -17,44 +30,36 @@ export default {
     GlButtonGroup,
     GlButton,
     GlSprintf,
-    SettingsDropdown,
-    DiffStats,
+    GlAnimatedSidebarIcon,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
   },
   props: {
-    isLimitedContainer: {
+    toggleFileTreeVisible: {
       type: Boolean,
       required: false,
       default: false,
     },
-    diffFilesCountText: {
-      type: String,
-      required: false,
-      default: null,
-    },
   },
   computed: {
     ...mapGetters('diffs', [
-      'whichCollapsedTypes',
       'diffCompareDropdownTargetVersions',
       'diffCompareDropdownSourceVersions',
     ]),
-    ...mapState('diffs', [
-      'diffFiles',
-      'commit',
-      'showTreeList',
-      'startVersion',
-      'latestVersionPath',
-      'addedLines',
-      'removedLines',
-    ]),
+    ...mapState('diffs', ['commit', 'showTreeList', 'startVersion', 'latestVersionPath']),
+    toggleFileBrowserShortcutKey() {
+      return shouldDisableShortcuts() ? null : keysFor(MR_TOGGLE_FILE_BROWSER)[0];
+    },
     toggleFileBrowserTitle() {
       return this.showTreeList ? __('Hide file browser') : __('Show file browser');
     },
-    hasChanges() {
-      return this.diffFiles.length > 0;
+    toggleFileBrowserTooltip() {
+      const description = this.toggleFileBrowserTitle;
+      const key = this.toggleFileBrowserShortcutKey;
+      return shouldDisableShortcuts()
+        ? description
+        : sanitize(`${description} <kbd class="flat gl-ml-1" aria-hidden=true>${key}</kbd>`);
     },
     hasSourceVersions() {
       return this.diffCompareDropdownSourceVersions.length > 0;
@@ -64,47 +69,72 @@ export default {
         ? setUrlParams({ commit_id: this.commit.next_commit_id })
         : '';
     },
+    nextCommitShortcutKey() {
+      return shouldDisableShortcuts() || !this.commit.next_commit_id
+        ? null
+        : keysFor(MR_COMMITS_NEXT_COMMIT)[0];
+    },
+    nextCommitTitle() {
+      return !this.commit.next_commit_id
+        ? __("You're at the last commit")
+        : MR_COMMITS_NEXT_COMMIT.description;
+    },
+    nextCommitTooltip() {
+      const description = this.nextCommitTitle;
+      const key = this.nextCommitShortcutKey;
+      return shouldDisableShortcuts()
+        ? description
+        : sanitize(`${description} <kbd class="flat gl-ml-1" aria-hidden=true>${key}</kbd>`);
+    },
     previousCommitUrl() {
       return this.commit.prev_commit_id
         ? setUrlParams({ commit_id: this.commit.prev_commit_id })
         : '';
     },
+    previousCommitShortcutKey() {
+      return shouldDisableShortcuts() || !this.commit.prev_commit_id
+        ? null
+        : keysFor(MR_COMMITS_PREVIOUS_COMMIT)[0];
+    },
+    previousCommitTitle() {
+      return !this.commit.prev_commit_id
+        ? __("You're at the first commit")
+        : MR_COMMITS_PREVIOUS_COMMIT.description;
+    },
+    previousCommitTooltip() {
+      const description = this.previousCommitTitle;
+      const key = this.previousCommitShortcutKey;
+      return shouldDisableShortcuts()
+        ? description
+        : sanitize(`${description} <kbd class="flat gl-ml-1" aria-hidden=true>${key}</kbd>`);
+    },
     hasNeighborCommits() {
       return this.commit && (this.commit.next_commit_id || this.commit.prev_commit_id);
     },
   },
-  created() {
-    this.CENTERED_LIMITED_CONTAINER_CLASSES = CENTERED_LIMITED_CONTAINER_CLASSES;
-  },
   methods: {
-    ...mapActions('diffs', ['setInlineDiffViewType', 'setParallelDiffViewType', 'setShowTreeList']),
-    expandAllFiles() {
-      eventHub.$emit(EVT_EXPAND_ALL_FILES);
-    },
+    ...mapActions('diffs', ['setShowTreeList']),
     ...mapActions('diffs', ['moveToNeighboringCommit']),
   },
 };
 </script>
 
 <template>
-  <div class="mr-version-controls border-top">
-    <div
-      class="mr-version-menus-container content-block"
-      :class="{
-        [CENTERED_LIMITED_CONTAINER_CLASSES]: isLimitedContainer,
-      }"
-    >
+  <div class="mr-version-controls">
+    <div class="mr-version-menus-container gl-px-5 gl-pb-2 gl-pt-3">
       <gl-button
-        v-if="hasChanges"
-        v-gl-tooltip.hover
+        v-if="toggleFileTreeVisible"
+        v-gl-tooltip.html="toggleFileBrowserTooltip"
         variant="default"
-        icon="file-tree"
-        class="gl-mr-3 js-toggle-tree-list btn-icon"
-        :title="toggleFileBrowserTitle"
+        class="js-toggle-tree-list btn-icon gl-mr-3"
+        data-testid="file-tree-button"
         :aria-label="toggleFileBrowserTitle"
+        :aria-keyshortcuts="toggleFileBrowserShortcutKey"
         :selected="showTreeList"
         @click="setShowTreeList({ showTreeList: !showTreeList })"
-      />
+      >
+        <gl-animated-sidebar-icon :is-on="showTreeList" />
+      </gl-button>
       <div v-if="commit">
         {{ __('Viewing commit') }}
         <gl-link :href="commit.commit_url" class="monospace">{{ commit.short_id }}</gl-link>
@@ -112,6 +142,9 @@ export default {
       <div v-if="hasNeighborCommits" class="commit-nav-buttons">
         <gl-button-group>
           <gl-button
+            v-gl-tooltip.html="previousCommitTooltip"
+            :aria-label="previousCommitTitle"
+            :aria-keyshortcuts="previousCommitShortcutKey"
             :href="previousCommitUrl"
             :disabled="!commit.prev_commit_id"
             @click.prevent="moveToNeighboringCommit({ direction: 'previous' })"
@@ -119,13 +152,16 @@ export default {
             <span
               v-if="!commit.prev_commit_id"
               v-gl-tooltip
-              class="h-100 w-100 position-absolute position-top-0 position-left-0"
+              class="position-absolute position-top-0 position-left-0 gl-h-full gl-w-full"
               :title="__('You\'re at the first commit')"
             ></span>
             <gl-icon name="chevron-left" />
             {{ __('Prev') }}
           </gl-button>
           <gl-button
+            v-gl-tooltip.html="nextCommitTooltip"
+            :aria-label="nextCommitTitle"
+            :aria-keyshortcuts="nextCommitShortcutKey"
             :href="nextCommitUrl"
             :disabled="!commit.next_commit_id"
             @click.prevent="moveToNeighboringCommit({ direction: 'next' })"
@@ -133,7 +169,7 @@ export default {
             <span
               v-if="!commit.next_commit_id"
               v-gl-tooltip
-              class="h-100 w-100 position-absolute position-top-0 position-left-0"
+              class="position-absolute position-top-0 position-left-0 gl-h-full gl-w-full"
               :title="__('You\'re at the last commit')"
             ></span>
             {{ __('Next') }}
@@ -143,14 +179,14 @@ export default {
       </div>
       <gl-sprintf
         v-else-if="!commit && hasSourceVersions"
-        class="d-flex align-items-center compare-versions-container"
+        class="gl-flex gl-min-w-0 gl-items-center"
         :message="s__('MergeRequest|Compare %{target} and %{source}')"
       >
         <template #target>
           <compare-dropdown-layout
             :versions="diffCompareDropdownTargetVersions"
             class="mr-version-compare-dropdown"
-            data-qa-selector="target_version_dropdown"
+            data-testid="target-version-dropdown"
           />
         </template>
         <template #source>
@@ -169,22 +205,6 @@ export default {
       >
         {{ __('Show latest version') }}
       </gl-button>
-      <div v-if="hasChanges" class="inline-parallel-buttons d-none d-md-flex ml-auto">
-        <diff-stats
-          :diff-files-count-text="diffFilesCountText"
-          :added-lines="addedLines"
-          :removed-lines="removedLines"
-        />
-        <gl-button
-          v-show="whichCollapsedTypes.any"
-          variant="default"
-          class="gl-mr-3"
-          @click="expandAllFiles"
-        >
-          {{ __('Expand all') }}
-        </gl-button>
-        <settings-dropdown />
-      </div>
     </div>
   </div>
 </template>

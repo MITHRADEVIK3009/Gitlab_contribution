@@ -2,47 +2,48 @@
 
 module Clusters
   class AgentToken < ApplicationRecord
+    TOKEN_PREFIX = "glagent-"
+
     include RedisCacheable
     include TokenAuthenticatable
 
-    add_authentication_token_field :token, encrypted: :required, token_generator: -> { Devise.friendly_token(50) }
+    add_authentication_token_field :token,
+      encrypted: :required,
+      token_generator: -> { Devise.friendly_token(50) },
+      format_with_prefix: :glagent_prefix
     cached_attr_reader :last_used_at
 
     self.table_name = 'cluster_agent_tokens'
 
-    # The `UPDATE_USED_COLUMN_EVERY` defines how often the token DB entry can be updated
-    UPDATE_USED_COLUMN_EVERY = (40.minutes..55.minutes).freeze
-
     belongs_to :agent, class_name: 'Clusters::Agent', optional: false
     belongs_to :created_by_user, class_name: 'User', optional: true
+    belongs_to :project, default: -> { agent&.project }
 
     before_save :ensure_token
 
     validates :description, length: { maximum: 1024 }
     validates :name, presence: true, length: { maximum: 255 }
 
-    scope :order_last_used_at_desc, -> { order(::Gitlab::Database.nulls_last_order('last_used_at', 'DESC')) }
+    scope :order_last_used_at_desc, -> { order(arel_table[:last_used_at].desc.nulls_last) }
+    scope :with_status, ->(status) { where(status: status) }
+    scope :active, -> { where(status: :active) }
+    scope :connected, -> { active.where("last_used_at > ?", Clusters::Agent::INACTIVE_AFTER.ago) }
 
-    def track_usage
-      track_values = { last_used_at: Time.current.utc }
+    enum status: {
+      active: 0,
+      revoked: 1
+    }
 
-      cache_attributes(track_values)
-
-      # Use update_column so updated_at is skipped
-      update_columns(track_values) if can_update_track_values?
+    def revoke!
+      update(status: :revoked)
     end
 
-    private
+    def to_ability_name
+      :cluster
+    end
 
-    def can_update_track_values?
-      # Use a random threshold to prevent beating DB updates.
-      last_used_at_max_age = Random.rand(UPDATE_USED_COLUMN_EVERY)
-
-      real_last_used_at = read_attribute(:last_used_at)
-
-      # Handle too many updates from high token traffic
-      real_last_used_at.nil? ||
-        (Time.current - real_last_used_at) >= last_used_at_max_age
+    def glagent_prefix
+      TOKEN_PREFIX
     end
   end
 end

@@ -1,9 +1,11 @@
 <script>
-import { GlLoadingIcon, GlModal } from '@gitlab/ui';
+import { GlFormGroup, GlFormInput, GlModal } from '@gitlab/ui';
+import { __, s__ } from '~/locale';
 
 export default {
   components: {
-    GlLoadingIcon,
+    GlFormGroup,
+    GlFormInput,
     GlModal,
   },
   props: {
@@ -27,6 +29,28 @@ export default {
       approvalPassword: '',
     };
   },
+  computed: {
+    actionPrimaryProps() {
+      return {
+        text: __('Approve'),
+        attributes: {
+          loading: this.isApproving,
+          variant: 'confirm',
+        },
+      };
+    },
+    actionCancelProps() {
+      return {
+        text: __('Cancel'),
+      };
+    },
+    inputState() {
+      return this.hasError ? false : null;
+    },
+    invalidFeedback() {
+      return this.hasError ? s__('mrWidget|Approval password is invalid.') : null;
+    },
+  },
   methods: {
     approve(event) {
       event.preventDefault();
@@ -38,18 +62,19 @@ export default {
     },
     onShow() {
       setTimeout(() => {
-        this.$refs.approvalPasswordInput.focus();
+        this.$refs.approvalPasswordInput.$el.focus();
       }, 0);
     },
   },
 };
 </script>
+
 <template>
   <gl-modal
     :modal-id="modalId"
-    :ok-disabled="isApproving"
-    :title="s__('Enter your password to approve')"
-    ok-variant="success"
+    :title="__('Enter your password to approve')"
+    :action-primary="actionPrimaryProps"
+    :action-cancel="actionCancelProps"
     modal-class="js-mr-approvals-modal"
     @ok="approve"
     @hide="onHide"
@@ -63,31 +88,22 @@ export default {
           )
         }}
       </p>
-      <div class="form-group mb-0">
-        <label class="mb-1" for="approvalPasswordInput">{{ s__('mrWidget|Your password') }}</label>
-        <div>
-          <input
-            id="approvalPasswordInput"
-            ref="approvalPasswordInput"
-            v-model="approvalPassword"
-            type="password"
-            class="form-control"
-            :class="{ 'is-invalid': hasError }"
-            autocomplete="new-password"
-            :placeholder="s__('Password')"
-          />
-        </div>
-      </div>
-      <div v-if="hasError">
-        <span class="gl-field-error">{{ s__('mrWidget|Approval password is invalid.') }}</span>
-      </div>
+      <gl-form-group
+        :label="s__('mrWidget|Your password')"
+        label-for="approvalPasswordInput"
+        :invalid-feedback="invalidFeedback"
+        class="gl-mb-0"
+      >
+        <gl-form-input
+          id="approvalPasswordInput"
+          ref="approvalPasswordInput"
+          v-model="approvalPassword"
+          type="password"
+          autocomplete="current-password"
+          :placeholder="__('Password')"
+          :state="inputState"
+        />
+      </gl-form-group>
     </form>
-
-    <template #modal-cancel>{{ s__('Cancel') }}</template>
-
-    <template #modal-ok>
-      <gl-loading-icon v-if="isApproving" size="sm" inline />
-      {{ s__('Approve') }}
-    </template>
   </gl-modal>
 </template>

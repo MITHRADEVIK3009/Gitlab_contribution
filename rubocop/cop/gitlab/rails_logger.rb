@@ -5,7 +5,7 @@ require_relative '../../code_reuse_helpers'
 module RuboCop
   module Cop
     module Gitlab
-      class RailsLogger < ::RuboCop::Cop::Cop
+      class RailsLogger < ::RuboCop::Cop::Base
         include CodeReuseHelpers
 
         # This cop checks for the Rails.logger log methods in the codebase
@@ -38,7 +38,7 @@ module RuboCop
         def on_send(node)
           return unless rails_logger_log?(node)
 
-          add_offense(node, location: :expression)
+          add_offense(node)
         end
       end
     end

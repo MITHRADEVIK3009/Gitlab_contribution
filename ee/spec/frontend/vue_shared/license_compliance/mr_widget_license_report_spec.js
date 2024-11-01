@@ -1,20 +1,24 @@
-import { shallowMount, createLocalVue } from '@vue/test-utils';
+import Vue from 'vue';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
+import api from '~/api';
 import LicenseManagement from 'ee/vue_shared/license_compliance/mr_widget_license_report.vue';
 import { stubComponent } from 'helpers/stub_component';
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import { TEST_HOST } from 'spec/test_constants';
-import ReportItem from '~/reports/components/report_item.vue';
-import ReportSection from '~/reports/components/report_section.vue';
-import { LOADING, ERROR, SUCCESS } from '~/reports/constants';
+import ReportItem from '~/ci/reports/components/report_item.vue';
+import ReportSection from '~/ci/reports/components/report_section.vue';
+import { LOADING, ERROR, SUCCESS } from '~/ci/reports/constants';
+import { useMockInternalEventsTracking } from 'helpers/tracking_internal_events_helper';
+import SbomReportsErrorsAlert from 'ee/dependencies/components/sbom_reports_errors_alert.vue';
 import {
-  approvedLicense,
-  blacklistedLicense,
+  allowedLicense,
+  deniedLicense,
   licenseReport as licenseReportMock,
   generateReportGroup,
 } from './mock_data';
 
-const localVue = createLocalVue();
-localVue.use(Vuex);
+Vue.use(Vuex);
 
 describe('License Report MR Widget', () => {
   const apiUrl = `${TEST_HOST}/license_management`;
@@ -22,8 +26,7 @@ describe('License Report MR Widget', () => {
   let wrapper;
 
   const defaultState = {
-    managedLicenses: [approvedLicense, blacklistedLicense],
-    currentLicenseInModal: licenseReportMock[0],
+    managedLicenses: [allowedLicense, deniedLicense],
     isLoadingManagedLicenses: true,
   };
 
@@ -37,7 +40,7 @@ describe('License Report MR Widget', () => {
     licenseSummaryText() {
       return 'FOO';
     },
-    reportContainsBlacklistedLicense() {
+    reportContainsDeniedLicense() {
       return false;
     },
     licenseReportGroups() {
@@ -51,17 +54,17 @@ describe('License Report MR Widget', () => {
     licensesApiPath: `${TEST_HOST}/parsed_license_report.json`,
     approvalsApiPath: `${TEST_HOST}/path/to/approvals`,
     canManageLicenses: true,
-    licenseManagementSettingsPath: `${TEST_HOST}/lm_settings`,
+    securityPoliciesPath: `${TEST_HOST}/-/security/policies`,
     fullReportPath: `${TEST_HOST}/path/to/the/full/report`,
     apiUrl,
     licenseComplianceDocsPath,
+    sbomReportsErrors: [],
   };
 
   const defaultActions = {
     setAPISettings: () => {},
     fetchManagedLicenses: () => {},
     fetchParsedLicenseReport: () => {},
-    fetchLicenseCheckApprovalRule: () => {},
   };
 
   const mountComponent = ({
@@ -81,20 +84,14 @@ describe('License Report MR Widget', () => {
         },
       },
     });
-    wrapper = shallowMount(LicenseManagement, {
-      localVue,
+    wrapper = shallowMountExtended(LicenseManagement, {
       propsData: props,
       store,
       stubs,
     });
   };
 
-  const findAllReportItems = () => wrapper.findAll(ReportItem);
-
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
+  const findAllReportItems = () => wrapper.findAllComponents(ReportItem);
 
   describe('computed', () => {
     describe('hasLicenseReportIssues', () => {
@@ -114,6 +111,44 @@ describe('License Report MR Widget', () => {
         mountComponent();
 
         expect(wrapper.vm.hasLicenseReportIssues).toBe(true);
+      });
+    });
+
+    describe('snowplow', () => {
+      let trackUserEventSpy;
+      const { bindInternalEventDocument } = useMockInternalEventsTracking();
+
+      beforeEach(() => {
+        mountComponent();
+        trackUserEventSpy = jest.spyOn(api, 'trackRedisHllUserEvent').mockImplementation(() => {});
+      });
+
+      afterEach(() => {
+        trackUserEventSpy.mockRestore();
+      });
+
+      it('tracks users_visiting_testing_license_compliance_full_report', () => {
+        const { trackEventSpy } = bindInternalEventDocument(wrapper.element);
+
+        wrapper.find('[data-testid="full-report-button"]').vm.$emit('click');
+
+        expect(trackUserEventSpy).toHaveBeenCalledWith(
+          'users_visiting_testing_license_compliance_full_report',
+        );
+
+        expect(trackEventSpy).toHaveBeenCalledWith(
+          'click_full_report_license_compliance',
+          {},
+          undefined,
+        );
+      });
+
+      it('tracks users_visiting_testing_manage_license_compliance', () => {
+        wrapper.find('[data-testid="manage-licenses-button"]').vm.$emit('click');
+
+        expect(trackUserEventSpy).toHaveBeenCalledWith(
+          'users_visiting_testing_manage_license_compliance',
+        );
       });
     });
 
@@ -145,17 +180,17 @@ describe('License Report MR Widget', () => {
     });
 
     describe('showActionButtons', () => {
-      const { fullReportPath, licenseManagementSettingsPath, ...otherProps } = defaultProps;
+      const { fullReportPath, securityPoliciesPath, ...otherProps } = defaultProps;
 
-      it('should be true if fullReportPath AND licenseManagementSettingsPath prop are provided', () => {
-        const props = { ...otherProps, fullReportPath, licenseManagementSettingsPath };
+      it('should be true if fullReportPath AND securityPoliciesPath prop are provided', () => {
+        const props = { ...otherProps, fullReportPath, securityPoliciesPath };
         mountComponent({ props });
 
         expect(wrapper.vm.showActionButtons).toBe(true);
       });
 
-      it('should be true if only licenseManagementSettingsPath is provided', () => {
-        const props = { ...otherProps, fullReportPath: null, licenseManagementSettingsPath };
+      it('should be true if only securityPoliciesPath is provided', () => {
+        const props = { ...otherProps, fullReportPath: null, securityPoliciesPath };
         mountComponent({ props });
 
         expect(wrapper.vm.showActionButtons).toBe(true);
@@ -165,18 +200,18 @@ describe('License Report MR Widget', () => {
         const props = {
           ...otherProps,
           fullReportPath,
-          licenseManagementSettingsPath: null,
+          securityPoliciesPath: null,
         };
         mountComponent({ props });
 
         expect(wrapper.vm.showActionButtons).toBe(true);
       });
 
-      it('should be false if fullReportPath and licenseManagementSettingsPath prop are not provided', () => {
+      it('should be false if fullReportPath and securityPoliciesPath prop are not provided', () => {
         const props = {
           ...otherProps,
           fullReportPath: null,
-          licenseManagementSettingsPath: null,
+          securityPoliciesPath: null,
         };
         mountComponent({ props });
 
@@ -199,7 +234,7 @@ describe('License Report MR Widget', () => {
           },
         });
 
-        expect(wrapper.find({ ref: 'reportSectionBody' }).element).toMatchSnapshot();
+        expect(wrapper.findComponent({ ref: 'reportSectionBody' }).element).toMatchSnapshot();
       });
 
       it.each`
@@ -221,7 +256,7 @@ describe('License Report MR Widget', () => {
             },
           });
 
-          expect(wrapper.findAll({ ref: 'reportHeading' })).toHaveLength(
+          expect(wrapper.findAllByTestId('report-heading')).toHaveLength(
             expectedNumberOfReportHeadings,
           );
         },
@@ -297,18 +332,18 @@ describe('License Report MR Widget', () => {
   describe('`Manage licenses` button', () => {
     const selector = '[data-testid="manage-licenses-button"]';
 
-    it('should be rendered when licenseManagementSettingsPath prop is provided', () => {
+    it('should be rendered when securityPoliciesPath prop is provided', () => {
       mountComponent();
 
       const linkEl = wrapper.find(selector);
 
       expect(linkEl.exists()).toBe(true);
-      expect(linkEl.attributes('href')).toEqual(defaultProps.licenseManagementSettingsPath);
+      expect(linkEl.attributes('href')).toEqual(defaultProps.securityPoliciesPath);
       expect(linkEl.text()).toBe('Manage licenses');
     });
 
-    it('should not be rendered when licenseManagementSettingsPath prop is not provided', () => {
-      const props = { ...defaultProps, licenseManagementSettingsPath: null };
+    it('should not be rendered when securityPoliciesPath prop is not provided', () => {
+      const props = { ...defaultProps, securityPoliciesPath: null };
       mountComponent({ props });
 
       expect(wrapper.find(selector).exists()).toBe(false);
@@ -349,7 +384,6 @@ describe('License Report MR Widget', () => {
     const actions = {
       setAPISettings: jest.fn(),
       fetchParsedLicenseReport: jest.fn(),
-      fetchLicenseCheckApprovalRule: jest.fn(),
     };
     mountComponent({ actions });
 
@@ -361,27 +395,22 @@ describe('License Report MR Widget', () => {
     });
 
     expect(actions.fetchParsedLicenseReport).toHaveBeenCalledWith(expect.any(Object), undefined);
-
-    expect(actions.fetchLicenseCheckApprovalRule).toHaveBeenCalledWith(
-      expect.any(Object),
-      undefined,
-    );
   });
 
   describe('approval status', () => {
     const findLicenseComplianceHelpLink = () =>
       wrapper.find('[data-testid="security-approval-help-link"]');
 
-    it('does not show a link to security approval help page if report does not contain blacklisted licenses', () => {
+    it('does not show a link to security approval help page if report does not contain denied licenses', () => {
       mountComponent();
 
       expect(findLicenseComplianceHelpLink().exists()).toBe(false);
     });
 
-    it('shows a link to security approval help page if report contains blacklisted licenses', () => {
+    it('shows a link to security approval help page if report contains denied licenses', () => {
       const getters = {
         ...defaultGetters,
-        reportContainsBlacklistedLicense() {
+        reportContainsDeniedLicense() {
           return true;
         },
       };
@@ -393,6 +422,19 @@ describe('License Report MR Widget', () => {
 
       expect(findLicenseComplianceHelpLink().exists()).toBe(true);
       expect(licenseComplianceHelpLink.attributes('href')).toBe(licenseComplianceDocsPath);
+    });
+  });
+
+  describe('given SBOM report errors are present', () => {
+    const sbomErrors = [['Invalid SBOM report']];
+
+    it('passes the correct props to the sbom-report-errort alert', () => {
+      const props = { ...defaultProps, sbomReportsErrors: sbomErrors };
+      mountComponent({ props });
+
+      const componentWrapper = wrapper.findComponent(SbomReportsErrorsAlert);
+      expect(componentWrapper.exists()).toBe(true);
+      expect(componentWrapper.props('errors')).toEqual(sbomErrors);
     });
   });
 });

@@ -4,7 +4,7 @@ require 'spec_helper'
 
 RSpec.shared_examples_for 'graphql mutations security ci configuration' do
   let_it_be(:project) { create(:project, :public, :repository) }
-  let_it_be(:user) { create(:user) }
+  let_it_be(:current_user) { create(:user) }
 
   let(:branch) do
     "set-secret-config"
@@ -18,7 +18,7 @@ RSpec.shared_examples_for 'graphql mutations security ci configuration' do
     ServiceResponse.success(payload: { branch: branch, success_path: success_path })
   end
 
-  let(:error) { "An error occured!" }
+  let(:error) { "An error occurred!" }
 
   let(:service_error_response) do
     ServiceResponse.error(message: error)
@@ -29,27 +29,33 @@ RSpec.shared_examples_for 'graphql mutations security ci configuration' do
   describe '#resolve' do
     let(:result) { subject }
 
-    it 'raises an error if the resource is not accessible to the user' do
-      expect { subject }.to raise_error(Gitlab::Graphql::Errors::ResourceNotAvailable)
+    it 'generates an error if the resource is not accessible to the user' do
+      expect_graphql_error_to_be_created(Gitlab::Graphql::Errors::ResourceNotAvailable) do
+        subject
+      end
     end
 
     context 'when user does not have enough permissions' do
       before do
-        project.add_guest(user)
+        project.add_guest(current_user)
       end
 
-      it 'raises an error' do
-        expect { subject }.to raise_error(Gitlab::Graphql::Errors::ResourceNotAvailable)
+      it 'generates an error' do
+        expect_graphql_error_to_be_created(Gitlab::Graphql::Errors::ResourceNotAvailable) do
+          subject
+        end
       end
     end
 
     context 'when user is a maintainer of a different project' do
       before do
-        create(:project_empty_repo).add_maintainer(user)
+        create(:project_empty_repo).add_maintainer(current_user)
       end
 
-      it 'raises an error' do
-        expect { subject }.to raise_error(Gitlab::Graphql::Errors::ResourceNotAvailable)
+      it 'generates an error' do
+        expect_graphql_error_to_be_created(Gitlab::Graphql::Errors::ResourceNotAvailable) do
+          subject
+        end
       end
     end
 
@@ -57,7 +63,7 @@ RSpec.shared_examples_for 'graphql mutations security ci configuration' do
       let(:error_message) { 'You are not allowed to create protected branches on this project.' }
 
       before do
-        project.add_developer(user)
+        project.add_developer(current_user)
 
         allow_next_instance_of(::Files::MultiService) do |multi_service|
           allow(multi_service).to receive(:execute).and_raise(Gitlab::Git::PreReceiveError.new("GitLab: #{error_message}"))
@@ -65,7 +71,7 @@ RSpec.shared_examples_for 'graphql mutations security ci configuration' do
       end
 
       it 'returns an array of errors' do
-        expect(result).to match(
+        expect(result).to include(
           branch: be_nil,
           success_path: be_nil,
           errors: match_array([error_message])
@@ -75,7 +81,7 @@ RSpec.shared_examples_for 'graphql mutations security ci configuration' do
 
     context 'when the user can create a merge request' do
       before do
-        project.add_developer(user)
+        project.add_developer(current_user)
       end
 
       context 'when service successfully generates a path to create a new merge request' do
@@ -86,7 +92,7 @@ RSpec.shared_examples_for 'graphql mutations security ci configuration' do
         end
 
         it 'returns a success path' do
-          expect(result).to match(
+          expect(result).to include(
             branch: branch,
             success_path: success_path,
             errors: []
@@ -102,7 +108,7 @@ RSpec.shared_examples_for 'graphql mutations security ci configuration' do
         end
 
         it 'returns an array of errors' do
-          expect(result).to match(
+          expect(result).to include(
             branch: be_nil,
             success_path: be_nil,
             errors: match_array([error])

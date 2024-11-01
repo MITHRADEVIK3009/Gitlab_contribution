@@ -1,4 +1,5 @@
 # frozen_string_literal: true
+
 #
 # JsonSchemaValidator
 #
@@ -10,9 +11,9 @@
 #   end
 #
 class JsonSchemaValidator < ActiveModel::EachValidator
-  FILENAME_ALLOWED = /\A[a-z0-9_-]*\Z/.freeze
+  FILENAME_ALLOWED = /\A[a-z0-9_-]*\Z/
   FilenameError = Class.new(StandardError)
-  BASE_DIRECTORY = %w(app validators json_schemas).freeze
+  BASE_DIRECTORY = %w[app validators json_schemas].freeze
 
   def initialize(options)
     raise ArgumentError, "Expected 'filename' as an argument" unless options[:filename]
@@ -24,14 +25,48 @@ class JsonSchemaValidator < ActiveModel::EachValidator
   end
 
   def validate_each(record, attribute, value)
-    unless valid_schema?(value)
-      record.errors.add(attribute, "must be a valid json schema")
+    value = Gitlab::Json.parse(Gitlab::Json.dump(value)) if options[:hash_conversion] == true
+    value = Gitlab::Json.parse(value.to_s) if options[:parse_json] == true && !value.nil?
+
+    if options[:detail_errors]
+      validator.validate(value).each do |error|
+        message = format_error_message(error)
+        record.errors.add(attribute, message)
+      end
+    else
+      record.errors.add(attribute, _("must be a valid json schema")) unless valid_schema?(value)
     end
   end
 
   private
 
   attr_reader :base_directory
+
+  def format_error_message(error)
+    case error['type']
+    when 'oneOf'
+      format_one_of_error(error)
+    else
+      error['error']
+    end
+  end
+
+  def format_one_of_error(error)
+    schema_options = error['schema']['oneOf']
+    required_props = schema_options.flat_map { |option| option['required'] }.uniq
+
+    message = if error['root_schema']['type'] == 'array'
+                _("value at %{data_pointer} should use only one of: %{requirements}")
+              else
+                _("should use only one of: %{requirements}")
+              end
+
+    format(
+      message,
+      requirements: required_props.join(', '),
+      data_pointer: error['data_pointer']
+    )
+  end
 
   def valid_schema?(value)
     validator.valid?(value)

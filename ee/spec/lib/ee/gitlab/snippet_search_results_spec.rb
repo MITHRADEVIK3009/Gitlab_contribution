@@ -2,7 +2,7 @@
 require 'spec_helper'
 
 RSpec.describe Gitlab::SnippetSearchResults do
-  let_it_be(:snippet) { create(:snippet, title: 'foo', description: 'foo') }
+  let_it_be(:snippet) { create(:project_snippet, title: 'foo', description: 'foo') }
 
   let(:user) { snippet.author }
   let(:com_value) { true }
@@ -15,7 +15,7 @@ RSpec.describe Gitlab::SnippetSearchResults do
 
   context 'when all requirements are met' do
     it 'calls the finder with the restrictive scope' do
-      expect(SnippetsFinder).to receive(:new).with(user, authorized_and_user_personal: true).and_call_original
+      expect(SnippetsFinder).to receive(:new).with(user, { authorized_and_user_personal: true }).and_call_original
 
       subject
     end

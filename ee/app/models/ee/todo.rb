@@ -9,9 +9,19 @@ module EE
       include UsageStatistics
     end
 
-    override :resource_parent
-    def resource_parent
-      project || group
+    override :target_url
+    def target_url
+      return if target.nil?
+
+      case target
+      when Vulnerability, Epic
+        ::Gitlab::UrlBuilder.build(
+          target,
+          anchor: note.present? ? ActionView::RecordIdentifier.dom_id(note) : nil
+        )
+      else
+        super
+      end
     end
   end
 end

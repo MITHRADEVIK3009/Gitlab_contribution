@@ -21,9 +21,9 @@ function getCallout(el) {
 
 function toggleElementVisibility(el, show) {
   if (show) {
-    el.classList.remove('gl-display-none');
+    el?.classList.remove('gl-hidden');
   } else {
-    el.classList.add('gl-display-none');
+    el?.classList.add('gl-hidden');
   }
 }
 
@@ -36,24 +36,21 @@ export default class SamlSettingsForm {
         el: this.form.querySelector('.js-group-saml-enabled-input'),
       },
       {
+        name: 'disable-password-authentication-for-enterprise-users',
+        el: this.form.querySelector(
+          '.js-group-saml-disable-password-authentication-for-enterprise-users-input',
+        ),
+        dependsOn: 'group-saml',
+      },
+      {
         name: 'enforced-sso',
         el: this.form.querySelector('.js-group-saml-enforced-sso-input'),
         dependsOn: 'group-saml',
       },
       {
-        name: 'enforced-group-managed-accounts',
-        el: this.form.querySelector('.js-group-saml-enforced-group-managed-accounts-input'),
-        dependsOn: 'enforced-sso',
-      },
-      {
         name: 'enforced-git-activity-check',
         el: this.form.querySelector('.js-group-saml-enforced-git-check-input'),
         dependsOn: 'enforced-sso',
-      },
-      {
-        name: 'prohibited-outer-forks',
-        el: this.form.querySelector('.js-group-saml-prohibited-outer-forks-input'),
-        dependsOn: 'enforced-group-managed-accounts',
       },
     ]
       .filter((s) => s.el)
@@ -66,8 +63,9 @@ export default class SamlSettingsForm {
 
     this.testButtonTooltipWrapper = this.form.querySelector('#js-saml-test-button');
     this.testButton = this.testButtonTooltipWrapper.querySelector('a');
+    this.testButtonDisabled = this.testButtonTooltipWrapper.querySelector('button[disabled]');
     this.dirtyFormChecker = dirtySubmitFactory(this.form);
-    this.form.addEventListener('change', this.handleChangeEvent);
+    this.dirtyFormChecker.addInputsListener(this.handleInputsChange);
   }
 
   findSetting(name) {
@@ -99,11 +97,12 @@ export default class SamlSettingsForm {
     this.updateView();
   }
 
-  handleChangeEvent = (event) => {
+  handleInputsChange = (event) => {
     if (this.settingIsDefined(event.target)) {
       this.updateSAMLSettings();
-      this.updateView();
     }
+
+    this.updateView();
   };
 
   isFormDirty() {
@@ -118,7 +117,7 @@ export default class SamlSettingsForm {
   }
 
   testButtonTooltip() {
-    if (!this.samlProviderEnabled) {
+    if (!this.getValueWithDeps('group-saml')) {
       return __('Group SAML must be enabled to test');
     }
 
@@ -127,6 +126,16 @@ export default class SamlSettingsForm {
     }
 
     return __('Redirect to SAML provider to test configuration');
+  }
+
+  disableTestButton() {
+    toggleElementVisibility(this.testButton, false);
+    toggleElementVisibility(this.testButtonDisabled, true);
+  }
+
+  enableTestButton() {
+    toggleElementVisibility(this.testButton, true);
+    toggleElementVisibility(this.testButtonDisabled, false);
   }
 
   updateCheckboxes() {
@@ -154,9 +163,9 @@ export default class SamlSettingsForm {
 
   updateView() {
     if (this.getValueWithDeps('group-saml') && !this.isFormDirty()) {
-      this.testButton.removeAttribute('disabled');
+      this.enableTestButton();
     } else {
-      this.testButton.setAttribute('disabled', true);
+      this.disableTestButton();
     }
 
     this.updateCheckboxes();

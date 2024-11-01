@@ -1,7 +1,12 @@
-import createFlash from '~/flash';
+import { debounce } from 'lodash';
+
+import { createAlert } from '~/alert';
 import { __ } from '~/locale';
-import fetchGroupPathAvailability from '~/pages/groups/new/fetch_group_path_availability';
+import { getGroupPathAvailability } from '~/rest_api';
+import axios from '~/lib/utils/axios_utils';
 import { slugify } from './lib/utils/text_utility';
+
+const DEBOUNCE_TIMEOUT_DURATION = 1000;
 
 export default class Group {
   constructor() {
@@ -10,14 +15,15 @@ export default class Group {
     this.parentId = document.getElementById('group_parent_id');
     this.updateHandler = this.update.bind(this);
     this.resetHandler = this.reset.bind(this);
-    this.updateGroupPathSlugHandler = this.updateGroupPathSlug.bind(this);
+    this.updateGroupPathSlugHandler = debounce(
+      this.updateGroupPathSlug.bind(this),
+      DEBOUNCE_TIMEOUT_DURATION,
+    );
+    this.currentApiRequestController = null;
 
     this.groupNames.forEach((groupName) => {
-      if (groupName.value === '') {
-        groupName.addEventListener('keyup', this.updateHandler);
-
-        groupName.addEventListener('keyup', this.updateGroupPathSlugHandler);
-      }
+      groupName.addEventListener('keyup', this.updateHandler);
+      groupName.addEventListener('keyup', this.updateGroupPathSlugHandler);
     });
 
     this.groupPaths.forEach((groupPath) => {
@@ -47,13 +53,23 @@ export default class Group {
     });
   }
 
-  updateGroupPathSlug({ currentTarget: { value } = '' } = {}) {
-    const slug = this.groupPaths[0]?.value || slugify(value);
+  updateGroupPathSlug({ target: { value } = '' } = {}) {
+    if (this.currentApiRequestController !== null) {
+      this.currentApiRequestController.abort();
+    }
+
+    this.currentApiRequestController = new AbortController();
+
+    const slug = slugify(value);
     if (!slug) return;
 
-    fetchGroupPathAvailability(slug, this.parentId?.value)
+    getGroupPathAvailability(slug, this.parentId?.value, {
+      signal: this.currentApiRequestController.signal,
+    })
       .then(({ data }) => data)
       .then(({ exists, suggests }) => {
+        this.currentApiRequestController = null;
+
         if (exists && suggests.length) {
           const [suggestedSlug] = suggests;
 
@@ -61,15 +77,19 @@ export default class Group {
             element.value = suggestedSlug;
           });
         } else if (exists && !suggests.length) {
-          createFlash({
+          createAlert({
             message: __('Unable to suggest a path. Please refresh and try again.'),
           });
         }
       })
-      .catch(() =>
-        createFlash({
+      .catch((error) => {
+        if (axios.isCancel(error)) {
+          return;
+        }
+
+        createAlert({
           message: __('An error occurred while checking group path. Please refresh and try again.'),
-        }),
-      );
+        });
+      });
   }
 }

@@ -32,7 +32,7 @@ RSpec.shared_context 'incident management settings enabled' do
   end
 
   before do
-    allow(ProjectServiceWorker).to receive(:perform_async)
+    allow(Integrations::ExecuteWorker).to receive(:perform_async)
     allow(service)
       .to receive(:incident_management_setting)
       .and_return(incident_management_setting)
@@ -64,14 +64,18 @@ RSpec.shared_examples 'processes never-before-seen recovery alert' do
 end
 
 RSpec.shared_examples 'processes one firing and one resolved prometheus alerts' do
-  it 'creates AlertManagement::Alert' do
+  it 'creates alerts and returns them in the payload', :aggregate_failures do
     expect(Gitlab::AppLogger).not_to receive(:warn)
 
     expect { subject }
-      .to change(AlertManagement::Alert, :count).by(2)
-      .and change(Note, :count).by(4)
+      .to change { AlertManagement::Alert.count }.by(1)
+      .and change { Note.count }.by(1)
+
+    expect(subject).to be_success
+    expect(subject.payload).to eq({})
+    expect(subject.http_status).to eq(:created)
   end
 
   it_behaves_like 'processes incident issues'
-  it_behaves_like 'sends alert notification emails', count: 2
+  it_behaves_like 'sends alert notification emails'
 end

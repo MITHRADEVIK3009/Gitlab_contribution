@@ -1,6 +1,6 @@
 <script>
 import {
-  GlTable,
+  GlTableLite,
   GlLink,
   GlAvatarLink,
   GlAvatar,
@@ -11,11 +11,12 @@ import {
   GlIcon,
   GlPagination,
 } from '@gitlab/ui';
-import dateFormat from 'dateformat';
+// eslint-disable-next-line no-restricted-imports
 import { mapState } from 'vuex';
 import { dateFormats } from '~/analytics/shared/constants';
+import dateFormat from '~/lib/dateformat';
 import { approximateDuration, differenceInSeconds } from '~/lib/utils/datetime_utility';
-import { s__, n__ } from '~/locale';
+import { __, s__, n__ } from '~/locale';
 import { filterToQueryObject } from '~/vue_shared/components/filtered_search_bar/filtered_search_utils';
 import {
   THROUGHPUT_TABLE_STRINGS,
@@ -42,7 +43,7 @@ const initialPaginationState = {
 export default {
   name: 'ThroughputTable',
   components: {
-    GlTable,
+    GlTableLite,
     GlLink,
     GlAvatarLink,
     GlAvatar,
@@ -83,7 +84,7 @@ export default {
     },
     {
       key: 'commits',
-      label: s__('Commits'),
+      label: __('Commits'),
       tdClass: 'merge-request-analytics-td',
       thAttr: TH_TEST_ID,
     },
@@ -148,9 +149,6 @@ export default {
       error() {
         this.hasError = true;
       },
-      context: {
-        isSingleRequest: true,
-      },
     },
   },
   computed: {
@@ -163,7 +161,7 @@ export default {
       selectedLabelList: (state) => state.labels.selectedList,
     }),
     options() {
-      return filterToQueryObject({
+      const options = filterToQueryObject({
         sourceBranches: this.selectedSourceBranch,
         targetBranches: this.selectedTargetBranch,
         milestoneTitle: this.selectedMilestone,
@@ -171,6 +169,12 @@ export default {
         assigneeUsername: this.selectedAssignee,
         labels: this.selectedLabelList,
       });
+
+      return {
+        ...options,
+        notLabels: options['not[labels]'],
+        notMilestoneTitle: options['not[milestoneTitle]'],
+      };
     },
     tableDataAvailable() {
       return this.throughputTableData.list?.length;
@@ -246,6 +250,16 @@ export default {
     resetPagination() {
       this.pagination = initialPaginationState;
     },
+    hasPipelineNodes(item) {
+      return item.pipelines?.nodes;
+    },
+    assigneesBadgeSrOnlyText(item) {
+      return n__(
+        '%d additional assignee',
+        '%d additional assignees',
+        item.assignees.nodes.length - this.$options.assigneesVisible,
+      );
+    },
   },
   assigneesVisible: ASSIGNEES_VISIBLE,
   avatarSize: AVATAR_SIZE,
@@ -253,43 +267,41 @@ export default {
 };
 </script>
 <template>
-  <gl-loading-icon v-if="tableDataLoading" size="md" />
+  <gl-loading-icon v-if="tableDataLoading" size="lg" />
   <div v-else-if="tableDataAvailable">
-    <gl-table
+    <gl-table-lite
       :fields="$options.tableHeaderFields"
       :items="throughputTableData.list"
       stacked="sm"
       thead-class="gl-bg-white gl-text-color-secondary gl-border-t-0 gl-border-b-solid gl-border-b-1 gl-border-b-gray-100"
+      data-testid="mr-table"
     >
       <template #cell(mr_details)="{ item }">
         <div
-          class="gl-display-flex gl-flex-direction-column gl-flex-grow-1"
+          class="gl-flex gl-grow gl-flex-col"
           :data-testid="$options.testIds.MERGE_REQUEST_DETAILS"
         >
           <div class="merge-request-title gl-str-truncated">
-            <gl-link
-              :href="item.webUrl"
-              target="_blank"
-              class="gl-font-weight-bold gl-text-gray-900"
-              >{{ item.title }}</gl-link
-            >
-            <ul class="horizontal-list gl-mb-0">
+            <gl-link :href="item.webUrl" target="_blank" class="gl-font-bold gl-text-gray-900">{{
+              item.title
+            }}</gl-link>
+            <ul class="horizontal-list gl-mb-0 gl-mt-2">
               <li class="gl-mr-3">{{ formatMergeRequestId(item.iid) }}</li>
-              <li v-if="item.pipelines.nodes.length" class="gl-mr-3">
+              <li v-if="hasPipelineNodes(item) && item.pipelines.nodes.length" class="gl-mr-3">
                 <gl-icon
                   :name="item.pipelines.nodes[0].detailedStatus.icon"
                   :class="pipelineStatusClass(item.pipelines.nodes[0].detailedStatus.icon)"
                 />
               </li>
               <li
-                class="gl-mr-3 gl-display-flex gl-align-items-center"
+                class="gl-mr-3 gl-flex gl-items-center"
                 :class="{ 'gl-opacity-5': !item.labels.count }"
                 :data-testid="$options.testIds.LABEL_DETAILS"
               >
                 <gl-icon name="label" class="gl-mr-1" /><span>{{ item.labels.count }}</span>
               </li>
               <li
-                class="gl-mr-3 gl-display-flex gl-align-items-center"
+                class="gl-mr-3 gl-flex gl-items-center"
                 :class="{ 'gl-opacity-5': !item.userNotesCount }"
                 :data-testid="$options.testIds.COMMENT_COUNT"
               >
@@ -330,15 +342,17 @@ export default {
       </template>
 
       <template #cell(pipelines)="{ item }">
-        <div :data-testid="$options.testIds.PIPELINES">{{ item.pipelines.nodes.length }}</div>
+        <div v-if="hasPipelineNodes(item)" :data-testid="$options.testIds.PIPELINES">
+          {{ item.pipelines.nodes.length }}
+        </div>
       </template>
 
       <template #cell(line_changes)="{ item }">
         <div :data-testid="$options.testIds.LINE_CHANGES">
-          <span class="gl-font-weight-bold gl-text-green-500">{{
+          <span class="gl-font-bold gl-text-green-500">{{
             formatLineChangeAdditions(item.diffStatsSummary.additions)
           }}</span>
-          <span class="gl-font-weight-bold gl-text-red-500">{{
+          <span class="gl-font-bold gl-text-red-500">{{
             formatLineChangeDeletions(item.diffStatsSummary.deletions)
           }}</span>
         </div>
@@ -350,6 +364,7 @@ export default {
             :avatars="item.assignees.nodes"
             :avatar-size="$options.avatarSize"
             :max-visible="$options.assigneesVisible"
+            :badge-sr-only-text="assigneesBadgeSrOnlyText(item)"
             collapsed
           >
             <template #avatar="{ avatar }">
@@ -365,7 +380,7 @@ export default {
           </gl-avatars-inline>
         </div>
       </template>
-    </gl-table>
+    </gl-table-lite>
     <gl-pagination
       v-if="showPaginationControls"
       :value="pagination.currentPage"

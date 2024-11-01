@@ -1,5 +1,6 @@
 <script>
 import { GlButton } from '@gitlab/ui';
+// eslint-disable-next-line no-restricted-imports
 import { mapActions } from 'vuex';
 import { s__ } from '~/locale';
 import SharedModal from './shared_modal.vue';
@@ -25,7 +26,7 @@ export default {
 
 <template>
   <div>
-    <gl-button category="secondary" variant="confirm" size="small" @click="show()">
+    <gl-button category="secondary" size="small" @click="show">
       {{ $options.i18n.addButton }}
     </gl-button>
     <shared-modal

@@ -1,20 +1,25 @@
 # frozen_string_literal: true
 
 class Groups::ContributionAnalyticsController < Groups::ApplicationController
-  include RedisTracking
+  include ProductAnalyticsTracking
 
   before_action :group
-  before_action :check_contribution_analytics_available!
   before_action :authorize_read_contribution_analytics!
 
   layout 'group'
 
-  track_redis_hll_event :show, name: 'g_analytics_contribution'
+  track_event :show,
+    name: 'g_analytics_contribution',
+    action: 'perform_analytics_usage_action',
+    label: 'redis_hll_counters.analytics.analytics_total_unique_counts_monthly',
+    destinations: %i[redis_hll snowplow]
 
-  feature_category :planning_analytics
+  feature_category :value_stream_management
+  urgency :low
 
   def show
     @start_date = data_collector.from
+    @data_source_clickhouse = Gitlab::ClickHouse.enabled_for_analytics?(group)
 
     respond_to do |format|
       format.html
@@ -30,21 +35,11 @@ class Groups::ContributionAnalyticsController < Groups::ApplicationController
 
   def data_collector
     @data_collector ||= Gitlab::ContributionAnalytics::DataCollector
-      .new(group: @group, from: params[:start_date] || 1.week.ago.to_date)
-  end
-
-  def check_contribution_analytics_available!
-    return if group_has_access_to_feature?
-
-    show_promotions? ? render_promotion : render_404
+      .new(group: @group, from: from_date(params[:start_date]))
   end
 
   def authorize_read_contribution_analytics!
-    render_promotion unless user_has_access_to_feature?
-  end
-
-  def render_promotion
-    render 'shared/promotions/_promote_contribution_analytics'
+    render_404 unless group_has_access_to_feature? && user_has_access_to_feature?
   end
 
   def show_promotions?
@@ -57,5 +52,19 @@ class Groups::ContributionAnalyticsController < Groups::ApplicationController
 
   def user_has_access_to_feature?
     can?(current_user, :read_group_contribution_analytics, @group)
+  end
+
+  def from_date(value)
+    Date.parse(value)
+  rescue Date::Error, TypeError
+    1.week.ago.to_date
+  end
+
+  def tracking_namespace_source
+    @group
+  end
+
+  def tracking_project_source
+    nil
   end
 end

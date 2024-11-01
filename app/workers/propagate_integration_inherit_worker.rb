@@ -4,11 +4,10 @@ class PropagateIntegrationInheritWorker
   include ApplicationWorker
 
   data_consistency :always
-
   sidekiq_options retry: 3
-
   feature_category :integrations
-  tags :exclude_from_kubernetes
+  urgency :low
+
   idempotent!
 
   # rubocop: disable CodeReuse/ActiveRecord
@@ -18,7 +17,7 @@ class PropagateIntegrationInheritWorker
 
     batch = Integration.where(id: min_id..max_id).by_type(integration.type).inherit_from_id(integration.id)
 
-    BulkUpdateIntegrationService.new(integration, batch).execute
+    Integrations::Propagation::BulkUpdateService.new(integration, batch).execute
   end
   # rubocop: enable CodeReuse/ActiveRecord
 end

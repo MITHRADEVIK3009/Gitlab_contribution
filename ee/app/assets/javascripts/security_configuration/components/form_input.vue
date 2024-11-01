@@ -1,12 +1,11 @@
 <script>
-import { GlFormGroup, GlFormInput, GlFormText, GlLink, GlSprintf } from '@gitlab/ui';
-import { CUSTOM_VALUE_MESSAGE, SCHEMA_TO_PROP_SIZE_MAP, LARGE } from './constants';
+import { GlFormGroup, GlFormInput, GlLink, GlSprintf } from '@gitlab/ui';
+import { CUSTOM_VALUE_MESSAGE, SCHEMA_TO_PROP_SIZE_MAP, LARGE } from '../constants';
 
 export default {
   components: {
     GlFormGroup,
     GlFormInput,
-    GlFormText,
     GlLink,
     GlSprintf,
   },
@@ -80,23 +79,23 @@ export default {
   <gl-form-group :label-for="field">
     <template #label>
       {{ label }}
-      <gl-form-text class="gl-mt-3">{{ description }}</gl-form-text>
+      <div class="label-description">{{ description }}</div>
     </template>
 
     <gl-form-input
       :id="field"
-      :size="inputSize"
+      :width="inputSize"
       :value="value"
       :disabled="disabled"
       :placeholder="placeholder"
-      :data-qa-selector="`${field}_field`"
+      :data-testid="`${field}-field`"
       @input="$emit('input', $event)"
     />
 
     <template v-if="showCustomValueMessage" #description>
       <gl-sprintf :message="$options.i18n.CUSTOM_VALUE_MESSAGE">
         <template #anchor="{ content }">
-          <gl-link @click="resetToDefaultValue" v-text="content" />
+          <gl-link @click="resetToDefaultValue">{{ content }}</gl-link>
         </template>
       </gl-sprintf>
     </template>

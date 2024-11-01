@@ -1,31 +1,25 @@
-import { GlDropdown, GlInfiniteScroll, GlModal, GlSkeletonLoader } from '@gitlab/ui';
-import { createLocalVue, RouterLinkStub } from '@vue/test-utils';
-import { nextTick } from 'vue';
+import { GlDisclosureDropdown, GlInfiniteScroll, GlModal, GlSkeletonLoader } from '@gitlab/ui';
+import { RouterLinkStub } from '@vue/test-utils';
+import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
 import IterationCadenceListItem from 'ee/iterations/components/iteration_cadence_list_item.vue';
-import { Namespace } from 'ee/iterations/constants';
+import TimeboxStatusBadge from 'ee/iterations/components/timebox_status_badge.vue';
+import { CADENCE_AND_DUE_DATE_DESC } from 'ee/iterations/constants';
 import groupIterationsInCadenceQuery from 'ee/iterations/queries/group_iterations_in_cadence.query.graphql';
 import projectIterationsInCadenceQuery from 'ee/iterations/queries/project_iterations_in_cadence.query.graphql';
+import { getIterationPeriod } from 'ee/iterations/utils';
 import createMockApollo from 'helpers/mock_apollo_helper';
-import { mountExtended as mount } from 'helpers/vue_test_utils_helper';
+import { stubComponent } from 'helpers/stub_component';
+import { mountExtended } from 'helpers/vue_test_utils_helper';
 import waitForPromises from 'helpers/wait_for_promises';
+import { getIdFromGraphQLId } from '~/graphql_shared/utils';
+import { WORKSPACE_GROUP, WORKSPACE_PROJECT } from '~/issues/constants';
+import { automaticIterationCadence, nonEmptyGroupIterationsSuccess } from '../mock_data';
 
-const push = jest.fn();
-const $router = {
-  push,
-};
+describe('IterationCadenceListItem component', () => {
+  Vue.use(VueApollo);
 
-const localVue = createLocalVue();
-
-function createMockApolloProvider(requestHandlers) {
-  localVue.use(VueApollo);
-
-  return createMockApollo(requestHandlers);
-}
-
-describe('Iteration cadence list item', () => {
   let wrapper;
-  let apolloProvider;
 
   const fullPath = 'gitlab-org';
   const iterations = [
@@ -39,14 +33,17 @@ describe('Iteration cadence list item', () => {
       webPath: '/groups/group1/-/iterations/41',
       __typename: 'Iteration',
     },
+    {
+      id: 'gid://gitlab/Iteration/42',
+      scopedPath: '/groups/group1/-/iterations/42',
+      startDate: '2021-08-15',
+      dueDate: '2021-08-20',
+      state: 'upcoming',
+      title: null,
+      webPath: '/groups/group1/-/iterations/42',
+      __typename: 'Iteration',
+    },
   ];
-
-  const cadence = {
-    id: 'gid://gitlab/Iterations::Cadence/561',
-    title: 'Weekly cadence',
-    durationInWeeks: 3,
-  };
-
   const startCursor = 'MQ';
   const endCursor = 'MjA';
   const querySuccessResponse = {
@@ -56,6 +53,7 @@ describe('Iteration cadence list item', () => {
         iterations: {
           nodes: iterations,
           pageInfo: {
+            __typename: 'PageInfo',
             hasNextPage: true,
             hasPreviousPage: false,
             startCursor,
@@ -65,7 +63,6 @@ describe('Iteration cadence list item', () => {
       },
     },
   };
-
   const queryEmptyResponse = {
     data: {
       workspace: {
@@ -83,35 +80,45 @@ describe('Iteration cadence list item', () => {
     },
   };
 
+  const modalShowSpy = jest.fn();
+  const querySuccessHandler = jest.fn().mockResolvedValue(querySuccessResponse);
+
   function createComponent({
     props = {},
-    canCreateCadence,
+    canCreateIteration,
     canEditCadence,
-    namespaceType = Namespace.Group,
+    currentRoute,
+    namespaceType = WORKSPACE_GROUP,
     query = groupIterationsInCadenceQuery,
-    resolverMock = jest.fn().mockResolvedValue(querySuccessResponse),
+    queryHandler = querySuccessHandler,
   } = {}) {
-    apolloProvider = createMockApolloProvider([[query, resolverMock]]);
-
-    wrapper = mount(IterationCadenceListItem, {
-      localVue,
-      apolloProvider,
+    wrapper = mountExtended(IterationCadenceListItem, {
+      apolloProvider: createMockApollo([[query, queryHandler]]),
       mocks: {
-        $router,
+        $router: {
+          push: jest.fn(),
+          currentRoute,
+        },
       },
       stubs: {
+        GlModal: stubComponent(GlModal, {
+          methods: {
+            show: modalShowSpy,
+          },
+        }),
         RouterLink: RouterLinkStub,
       },
       provide: {
         fullPath,
-        canCreateCadence,
+        canCreateIteration,
         canEditCadence,
         namespaceType,
       },
       propsData: {
-        title: cadence.title,
-        cadenceId: cadence.id,
-        iterationState: 'open',
+        title: automaticIterationCadence.title,
+        cadenceId: automaticIterationCadence.id,
+        automatic: true,
+        iterationState: 'opened',
         ...props,
       },
     });
@@ -119,94 +126,193 @@ describe('Iteration cadence list item', () => {
     return nextTick();
   }
 
+  const findDisclosureDropdown = () => wrapper.findComponent(GlDisclosureDropdown);
   const findLoader = () => wrapper.findComponent(GlSkeletonLoader);
-  const expand = () => wrapper.findByRole('button', { text: cadence.title }).trigger('click');
-
-  afterEach(() => {
-    wrapper.destroy();
-    apolloProvider = null;
-  });
+  const findAddIterationButton = () => wrapper.findByTestId('add-cadence');
+  const findIterationItemText = (i) => wrapper.findAllByTestId('iteration-item').at(i).text();
+  const findDurationBadge = () => wrapper.findByTestId('duration-badge');
+  const expand = (cadence = automaticIterationCadence) =>
+    wrapper.findByRole('button', { text: cadence.title }).trigger('click');
 
   it('does not query iterations when component mounted', async () => {
-    const resolverMock = jest.fn();
-
-    await createComponent({
-      resolverMock,
-    });
-
-    expect(resolverMock).not.toHaveBeenCalled();
-  });
-
-  it('shows empty text when no results', async () => {
-    await createComponent({
-      resolverMock: jest.fn().mockResolvedValue(queryEmptyResponse),
-    });
-
-    expand();
-
-    await waitForPromises();
-
-    expect(findLoader().exists()).toBe(false);
-    expect(wrapper.text()).toContain(IterationCadenceListItem.i18n.noResults);
-  });
-
-  it('shows iterations after loading', async () => {
     await createComponent();
 
-    expand();
+    expect(querySuccessHandler).not.toHaveBeenCalled();
+  });
 
+  it.each([
+    {
+      namespaceType: WORKSPACE_GROUP,
+      query: groupIterationsInCadenceQuery,
+    },
+    {
+      namespaceType: WORKSPACE_PROJECT,
+      query: projectIterationsInCadenceQuery,
+    },
+  ])('uses DESC sort order for closed iterations', async (params) => {
+    const queryHandler = jest.fn().mockResolvedValue(queryEmptyResponse);
+    await createComponent({
+      queryHandler,
+      props: {
+        iterationState: 'closed',
+      },
+      query: params.query,
+      namespaceType: params.namespaceType,
+    });
+    expand();
     await waitForPromises();
 
-    iterations.forEach(({ title }) => {
-      expect(wrapper.text()).toContain(title);
+    expect(queryHandler).toHaveBeenCalledWith(
+      expect.objectContaining({ sort: CADENCE_AND_DUE_DATE_DESC }),
+    );
+  });
+
+  it.each`
+    iterationState | text
+    ${'opened'}    | ${'No open iterations.'}
+    ${'closed'}    | ${'No closed iterations.'}
+    ${'all'}       | ${'No iterations in cadence.'}
+  `(
+    'shows empty text when no results for list of %s iterations',
+    async ({ iterationState, text }) => {
+      await createComponent({
+        queryHandler: jest.fn().mockResolvedValue(queryEmptyResponse),
+        props: {
+          iterationState,
+        },
+      });
+      expand();
+      await waitForPromises();
+
+      expect(findLoader().exists()).toBe(false);
+      expect(wrapper.text()).toContain(text);
+    },
+  );
+
+  it('hides Add iteration button for automatic cadence', async () => {
+    await createComponent({
+      canCreateIteration: true,
+      canEditCadence: true,
     });
+    expand();
+    await waitForPromises();
+
+    expect(findAddIterationButton().exists()).toBe(false);
+  });
+
+  it.each([
+    ['hides', false],
+    ['shows', true],
+  ])(
+    '%s Add iteration button when canCreateIteration is %s for manual cadence',
+    async (_, canCreateIteration) => {
+      await createComponent({
+        props: {
+          automatic: false,
+        },
+        canCreateIteration,
+        canEditCadence: true,
+        queryHandler: jest.fn().mockResolvedValue(queryEmptyResponse),
+      });
+      expand();
+      await waitForPromises();
+
+      expect(findAddIterationButton().exists()).toBe(canCreateIteration);
+    },
+  );
+
+  describe('duration badge', () => {
+    it('does not show duration badge for manual cadence', async () => {
+      await createComponent({
+        props: {
+          automatic: false,
+          durationInWeeks: 2,
+        },
+      });
+
+      expect(findDurationBadge().exists()).toBe(false);
+    });
+
+    it('shows duration badge for automatic cadence', async () => {
+      await createComponent({
+        props: {
+          automatic: true,
+          durationInWeeks: 2,
+        },
+      });
+
+      expect(findDurationBadge().exists()).toBe(true);
+    });
+  });
+
+  const expectIterationItemToHavePeriod = () => {
+    iterations.forEach(({ startDate, dueDate }, i) => {
+      const containedText = findIterationItemText(i);
+
+      expect(containedText).toContain(getIterationPeriod({ startDate, dueDate }));
+    });
+  };
+
+  it('shows iteration dates after loading', async () => {
+    await createComponent();
+    expand();
+    await waitForPromises();
+
+    expectIterationItemToHavePeriod();
+  });
+
+  it('automatically expands for newly created cadence', async () => {
+    await createComponent({
+      currentRoute: {
+        query: { createdCadenceId: getIdFromGraphQLId(automaticIterationCadence.id) },
+      },
+    });
+    await waitForPromises();
+
+    expectIterationItemToHavePeriod();
   });
 
   it('loads project iterations for Project namespaceType', async () => {
     await createComponent({
-      namespaceType: Namespace.Project,
+      namespaceType: WORKSPACE_PROJECT,
       query: projectIterationsInCadenceQuery,
     });
-
     expand();
-
     await waitForPromises();
 
-    iterations.forEach(({ title }) => {
-      expect(wrapper.text()).toContain(title);
-    });
+    expectIterationItemToHavePeriod();
   });
 
   it('shows alert on query error', async () => {
     await createComponent({
-      resolverMock: jest.fn().mockRejectedValue(queryEmptyResponse),
+      queryHandler: jest.fn().mockRejectedValue(queryEmptyResponse),
     });
-
     await expand();
-
     await waitForPromises();
 
     expect(findLoader().exists()).toBe(false);
-    expect(wrapper.text()).toContain(IterationCadenceListItem.i18n.error);
+    expect(wrapper.text()).toContain('Error loading iterations');
   });
 
   it('calls fetchMore after scrolling down', async () => {
-    await createComponent();
-
-    jest.spyOn(wrapper.vm.$apollo.queries.workspace, 'fetchMore').mockResolvedValue({});
-
+    const queryHandler = jest
+      .fn()
+      .mockResolvedValueOnce(querySuccessResponse)
+      .mockResolvedValueOnce(nonEmptyGroupIterationsSuccess);
+    await createComponent({ queryHandler });
     expand();
-
     await waitForPromises();
+
+    expect(queryHandler).toHaveBeenNthCalledWith(
+      1,
+      expect.not.objectContaining({ afterCursor: endCursor }),
+    );
 
     wrapper.findComponent(GlInfiniteScroll).vm.$emit('bottomReached');
 
-    expect(wrapper.vm.$apollo.queries.workspace.fetchMore).toHaveBeenCalledWith(
-      expect.objectContaining({
-        variables: expect.objectContaining({
-          afterCursor: endCursor,
-        }),
-      }),
+    expect(queryHandler).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ afterCursor: endCursor }),
     );
   });
 
@@ -219,33 +325,31 @@ describe('Iteration cadence list item', () => {
       });
 
       it('hides dropdown and delete button', () => {
-        expect(wrapper.find(GlDropdown).exists()).toBe(false);
+        expect(findDisclosureDropdown().exists()).toBe(false);
       });
     });
 
     describe('canEditCadence = true', () => {
-      beforeEach(async () => {
+      beforeEach(() => {
         createComponent({
           canEditCadence: true,
         });
-
-        wrapper.vm.$refs.modal.show = jest.fn();
       });
 
       it('shows delete button', () => {
-        expect(wrapper.find(GlDropdown).exists()).toBe(true);
+        expect(findDisclosureDropdown().exists()).toBe(true);
       });
 
       it('opens confirmation modal to delete cadence', () => {
         wrapper.findByTestId('delete-cadence').trigger('click');
 
-        expect(wrapper.vm.$refs.modal.show).toHaveBeenCalled();
+        expect(modalShowSpy).toHaveBeenCalled();
       });
 
       it('emits delete-cadence event with cadence ID', () => {
-        wrapper.find(GlModal).vm.$emit('ok');
+        wrapper.findComponent(GlModal).vm.$emit('ok');
 
-        expect(wrapper.emitted('delete-cadence')).toEqual([[cadence.id]]);
+        expect(wrapper.emitted('delete-cadence')).toEqual([[automaticIterationCadence.id]]);
       });
     });
   });
@@ -253,12 +357,23 @@ describe('Iteration cadence list item', () => {
   it('hides dropdown when canEditCadence is false', async () => {
     await createComponent({ canEditCadence: false });
 
-    expect(wrapper.find(GlDropdown).exists()).toBe(false);
+    expect(findDisclosureDropdown().exists()).toBe(false);
   });
 
   it('shows dropdown when canEditCadence is true', async () => {
     await createComponent({ canEditCadence: true });
 
-    expect(wrapper.find(GlDropdown).exists()).toBe(true);
+    expect(findDisclosureDropdown().exists()).toBe(true);
+  });
+
+  it.each([
+    ['hides', false],
+    ['shows', true],
+  ])('%s status badge when showStateBadge is %s', async (_, showStateBadge) => {
+    await createComponent({ props: { showStateBadge } });
+    expand();
+    await waitForPromises();
+
+    expect(wrapper.findComponent(TimeboxStatusBadge).exists()).toBe(showStateBadge);
   });
 });

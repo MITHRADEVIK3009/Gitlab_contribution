@@ -1,88 +1,150 @@
 <script>
-import { mapState } from 'vuex';
+import { createAlert } from '~/alert';
+import { s__ } from '~/locale';
 
-import { isInViewport } from '~/lib/utils/common_utils';
-import { EXTEND_AS } from '../constants';
+import groupMilestones from '../queries/group_milestones.query.graphql';
+import localRoadmapSettingsQuery from '../queries/local_roadmap_settings.query.graphql';
+import { getEpicsTimeframeRange, mapLocalSettings } from '../utils/roadmap_utils';
+import {
+  formatRoadmapItemDetails,
+  timeframeStartDate,
+  timeframeEndDate,
+} from '../utils/roadmap_item_utils';
+
 import eventHub from '../event_hub';
+import { MILESTONES_GROUP, MILESTONES_SUBGROUP, MILESTONES_PROJECT } from '../constants';
 
-import epicsListSection from './epics_list_section.vue';
-import milestonesListSection from './milestones_list_section.vue';
-import roadmapTimelineSection from './roadmap_timeline_section.vue';
+import EpicsListSection from './epics_list_section.vue';
+import MilestonesListSection from './milestones_list_section.vue';
+import RoadmapTimelineSection from './roadmap_timeline_section.vue';
 
 export default {
   components: {
-    epicsListSection,
-    milestonesListSection,
-    roadmapTimelineSection,
+    EpicsListSection,
+    MilestonesListSection,
+    RoadmapTimelineSection,
   },
+  inject: ['fullPath', 'epicIid'],
   props: {
-    presetType: {
-      type: String,
-      required: true,
-    },
     epics: {
       type: Array,
       required: true,
     },
-    milestones: {
-      type: Array,
+    epicsFetchNextPageInProgress: {
+      type: Boolean,
       required: true,
     },
-    timeframe: {
-      type: Array,
-      required: true,
-    },
-    currentGroupId: {
-      type: Number,
-      required: true,
-    },
-    hasFiltersApplied: {
+    hasNextPage: {
       type: Boolean,
       required: true,
     },
   },
   data() {
     return {
-      timeframeStartOffset: 0,
+      containerStyles: {},
+      canCalculateEpicsListHeight: false,
+      milestones: [],
+      localRoadmapSettings: {},
     };
   },
+  apollo: {
+    milestones: {
+      query: groupMilestones,
+      variables() {
+        return {
+          fullPath: this.fullPath,
+          state: 'active',
+          ...getEpicsTimeframeRange({
+            presetType: this.presetType,
+            timeframe: this.timeframe,
+          }),
+          includeDescendants: true,
+          includeAncestors: true,
+          searchTitle: this.filterParams.milestoneTitle,
+        };
+      },
+      skip() {
+        return !this.isShowingMilestones;
+      },
+      update(data) {
+        const rawMilestones = data.group.milestones.nodes;
+        return rawMilestones.reduce((filteredMilestones, milestone) => {
+          const formattedMilestone = formatRoadmapItemDetails(
+            milestone,
+            timeframeStartDate(this.presetType, this.timeframe),
+            timeframeEndDate(this.presetType, this.timeframe),
+          );
+          // Exclude any Milestone that has invalid dates
+          // or is already present in Roadmap timeline
+          if (formattedMilestone.startDate.getTime() <= formattedMilestone.endDate.getTime()) {
+            filteredMilestones.push(formattedMilestone);
+          }
+          return filteredMilestones;
+        }, []);
+      },
+      error() {
+        createAlert({
+          message: s__('GroupRoadmap|Something went wrong while fetching milestones'),
+        });
+      },
+    },
+    localRoadmapSettings: {
+      query: localRoadmapSettingsQuery,
+    },
+  },
   computed: {
-    ...mapState(['defaultInnerHeight']),
+    ...mapLocalSettings([
+      'isShowingMilestones',
+      'milestonesType',
+      'bufferSize',
+      'timeframe',
+      'filterParams',
+      'presetType',
+    ]),
+    isScopedRoadmap() {
+      return Boolean(this.epicIid);
+    },
     displayMilestones() {
-      return Boolean(this.milestones.length);
+      return Boolean(this.milestones.length) && this.isShowingMilestones;
+    },
+    milestonesToShow() {
+      switch (this.milestonesType) {
+        case MILESTONES_GROUP:
+          return this.milestones.filter((m) => m.groupMilestone && !m.subgroupMilestone);
+        case MILESTONES_SUBGROUP:
+          return this.milestones.filter((m) => m.subgroupMilestone);
+        case MILESTONES_PROJECT:
+          return this.milestones.filter((m) => m.projectMilestone);
+        default:
+          return this.milestones;
+      }
+    },
+    footerMessageHeight() {
+      return document.querySelector('.footer-message')?.getBoundingClientRect().height || 0;
+    },
+    epicsHaveChildren() {
+      return this.epics.some((epic) => epic.hasChildren);
     },
   },
   mounted() {
     this.$nextTick(() => {
-      // We're guarding this as in tests, `roadmapTimeline`
-      // is not ready when this line is executed.
-      if (this.$refs.roadmapTimeline) {
-        this.timeframeStartOffset = this.$refs.roadmapTimeline.$el
-          .querySelector('.timeline-header-item')
-          .querySelector('.item-sublabel .sublabel-value:first-child')
-          .getBoundingClientRect().left;
-      }
+      this.containerStyles = this.getContainerStyles();
     });
   },
   methods: {
     handleScroll() {
       const { scrollTop, scrollLeft, clientHeight, scrollHeight } = this.$el;
-      const timelineEdgeStartEl = this.$refs.roadmapTimeline.$el
-        .querySelector('.timeline-header-item')
-        .querySelector('.item-sublabel .sublabel-value:first-child');
-      const timelineEdgeEndEl = this.$refs.roadmapTimeline.$el
-        .querySelector('.timeline-header-item:last-child')
-        .querySelector('.item-sublabel .sublabel-value:last-child');
-
-      // If timeline was scrolled to start
-      if (isInViewport(timelineEdgeStartEl, { left: this.timeframeStartOffset })) {
-        this.$emit('onScrollToStart', this.$refs.roadmapTimeline.$el, EXTEND_AS.PREPEND);
-      } else if (isInViewport(timelineEdgeEndEl)) {
-        // If timeline was scrolled to end
-        this.$emit('onScrollToEnd', this.$refs.roadmapTimeline.$el, EXTEND_AS.APPEND);
-      }
 
       eventHub.$emit('epicsListScrolled', { scrollTop, scrollLeft, clientHeight, scrollHeight });
+    },
+    getContainerStyles() {
+      const { top } = this.$el.getBoundingClientRect();
+      return {
+        height: this.isScopedRoadmap ? '100%' : `calc(100vh - ${top + this.footerMessageHeight}px)`,
+      };
+    },
+    toggleCanCalculateEpicsListHeight() {
+      this.canCalculateEpicsListHeight = true;
     },
   },
 };
@@ -90,8 +152,9 @@ export default {
 
 <template>
   <div
-    class="js-roadmap-shell gl-relative gl-h-full gl-w-full gl-overflow-x-auto"
-    data-qa-selector="roadmap_shell"
+    class="js-roadmap-shell gl-relative gl-w-full gl-overflow-x-auto"
+    data-testid="roadmap-shell"
+    :style="containerStyles"
     @scroll="handleScroll"
   >
     <roadmap-timeline-section
@@ -102,17 +165,20 @@ export default {
     />
     <milestones-list-section
       v-if="displayMilestones"
-      :preset-type="presetType"
-      :milestones="milestones"
+      :milestones="milestonesToShow"
       :timeframe="timeframe"
-      :current-group-id="currentGroupId"
+      :buffer-size="bufferSize"
+      @milestonesMounted="toggleCanCalculateEpicsListHeight"
     />
     <epics-list-section
-      :preset-type="presetType"
+      :key="canCalculateEpicsListHeight"
       :epics="epics"
       :timeframe="timeframe"
-      :current-group-id="currentGroupId"
-      :has-filters-applied="hasFiltersApplied"
+      :epics-fetch-next-page-in-progress="epicsFetchNextPageInProgress"
+      :epics-have-children="epicsHaveChildren"
+      :has-next-page="hasNextPage"
+      :buffer-size="bufferSize"
+      @scrolledToEnd="$emit('scrolledToEnd')"
     />
   </div>
 </template>

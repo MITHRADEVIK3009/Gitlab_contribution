@@ -1,52 +1,28 @@
 <script>
-import { GlButton, GlIcon, GlTooltipDirective } from '@gitlab/ui';
+// eslint-disable-next-line no-restricted-imports
 import { mapState, mapGetters, mapActions } from 'vuex';
 import { EVENT_ISSUABLE_VUE_APP_CHANGE } from '~/issuable/constants';
-
-import { __ } from '~/locale';
-
-import TimeagoTooltip from '~/vue_shared/components/time_ago_tooltip.vue';
-import UserAvatarLink from '~/vue_shared/components/user_avatar/user_avatar_link.vue';
-
-import { statusType } from '../constants';
+import { STATUS_CLOSED, STATUS_OPEN, TYPE_EPIC, WORKSPACE_GROUP } from '~/issues/constants';
+import IssuableHeader from '~/vue_shared/issuable/show/components/issuable_header.vue';
 import epicUtils from '../utils/epic_utils';
 
 export default {
-  directives: {
-    GlTooltipDirective,
-  },
+  TYPE_EPIC,
+  WORKSPACE_GROUP,
   components: {
-    GlIcon,
-    GlButton,
-    UserAvatarLink,
-    TimeagoTooltip,
-    GitlabTeamMemberBadge: () =>
-      import('ee_component/vue_shared/components/user_avatar/badges/gitlab_team_member_badge.vue'),
+    IssuableHeader,
+  },
+  props: {
+    formattedAuthor: {
+      type: Object,
+      required: true,
+    },
   },
   computed: {
-    ...mapState([
-      'sidebarCollapsed',
-      'epicDeleteInProgress',
-      'epicStatusChangeInProgress',
-      'author',
-      'created',
-      'canCreate',
-      'canUpdate',
-      'confidential',
-      'newEpicWebUrl',
-    ]),
+    ...mapState(['sidebarCollapsed', 'author', 'created', 'confidential', 'imported', 'state']),
     ...mapGetters(['isEpicOpen']),
     statusIcon() {
-      return this.isEpicOpen ? 'issue-open-m' : 'mobile-issue-close';
-    },
-    statusText() {
-      return this.isEpicOpen ? __('Open') : __('Closed');
-    },
-    actionButtonClass() {
-      return this.isEpicOpen ? 'btn-close' : 'btn-open';
-    },
-    actionButtonText() {
-      return this.isEpicOpen ? __('Close epic') : __('Reopen epic');
+      return this.isEpicOpen ? 'issue-open-m' : 'issue-close';
     },
   },
   mounted() {
@@ -62,89 +38,28 @@ export default {
     epicUtils.bindDocumentEvent(EVENT_ISSUABLE_VUE_APP_CHANGE, (e, isClosed) => {
       const isEpicOpen = e.detail ? !e.detail.isClosed : !isClosed;
       this.requestEpicStatusChangeSuccess({
-        state: isEpicOpen ? statusType.open : statusType.close,
+        state: isEpicOpen ? STATUS_OPEN : STATUS_CLOSED,
       });
     });
   },
   methods: {
-    ...mapActions(['toggleSidebar', 'requestEpicStatusChangeSuccess', 'toggleEpicStatus']),
+    ...mapActions(['toggleSidebar', 'requestEpicStatusChangeSuccess']),
   },
 };
 </script>
 
 <template>
-  <div class="detail-page-header gl-flex-wrap gl-py-3">
-    <div class="detail-page-header-body">
-      <div
-        :class="{ 'status-box-open': isEpicOpen, 'status-box-issue-closed': !isEpicOpen }"
-        class="issuable-status-box status-box"
-        data-testid="status-box"
-      >
-        <gl-icon :name="statusIcon" class="d-block d-sm-none" data-testid="status-icon" />
-        <span class="d-none d-sm-block" data-testid="status-text">{{ statusText }}</span>
-      </div>
-      <div class="issuable-meta" data-testid="author-details">
-        <div
-          v-if="confidential"
-          class="issuable-warning-icon inline"
-          data-testid="confidential-icon"
-        >
-          <gl-icon name="eye-slash" class="icon" />
-        </div>
-        {{ __('Created') }}
-        <timeago-tooltip :time="created" />
-        {{ __('by') }}
-        <strong class="text-nowrap">
-          <user-avatar-link
-            :link-href="author.url"
-            :img-src="author.src"
-            :img-size="24"
-            :tooltip-text="author.username"
-            :username="author.name"
-            img-css-classes="avatar-inline"
-          />
-          <gitlab-team-member-badge
-            v-if="author && author.isGitlabEmployee"
-            ref="gitlabTeamMemberBadge"
-          />
-        </strong>
-      </div>
-    </div>
-    <gl-button
-      :aria-label="__('Toggle sidebar')"
-      type="button"
-      class="float-right gl-display-block d-sm-none gl-align-self-center gutter-toggle issuable-gutter-toggle"
-      data-testid="sidebar-toggle"
-      icon="chevron-double-lg-left"
-      @click="toggleSidebar({ sidebarCollapsed })"
-    />
-    <div
-      class="detail-page-header-actions gl-display-flex gl-flex-wrap gl-align-items-center gl-w-full gl-sm-w-auto!"
-      data-testid="action-buttons"
-    >
-      <gl-button
-        v-if="canUpdate"
-        :loading="epicStatusChangeInProgress"
-        :class="actionButtonClass"
-        category="secondary"
-        variant="default"
-        class="gl-mt-3 gl-sm-mt-0! gl-w-full gl-sm-w-auto!"
-        data-qa-selector="close_reopen_epic_button"
-        data-testid="toggle-status-button"
-        @click="toggleEpicStatus(isEpicOpen)"
-      >
-        {{ actionButtonText }}
-      </gl-button>
-      <gl-button
-        v-if="canCreate"
-        :href="newEpicWebUrl"
-        category="secondary"
-        variant="confirm"
-        class="gl-mt-3 gl-sm-mt-0! gl-sm-ml-3 gl-w-full gl-sm-w-auto!"
-        data-testid="new-epic-button"
-      >
-        {{ __('New epic') }}
-      </gl-button>
-    </div>
-  </div>
+  <issuable-header
+    class="gl-mb-6 gl-mt-2 gl-p-0 md:gl-mt-0"
+    :author="formattedAuthor"
+    :confidential="confidential"
+    :is-imported="imported"
+    :created-at="created"
+    :issuable-state="state"
+    :issuable-type="$options.TYPE_EPIC"
+    :status-icon="statusIcon"
+    :workspace-type="$options.WORKSPACE_GROUP"
+    show-work-item-type-icon
+    @toggle="toggleSidebar({ sidebarCollapsed })"
+  />
 </template>

@@ -1,6 +1,6 @@
-import { GlIcon } from '@gitlab/ui';
 import { shallowMount } from '@vue/test-utils';
 import Vue from 'vue';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
 import HiddenGroupsItem from 'ee/approvals/components/hidden_groups_item.vue';
 import { createMockDirective, getBinding } from 'helpers/vue_mock_directive';
@@ -16,7 +16,7 @@ describe('Approvals HiddenGroupsItem', () => {
       shallowMount(HiddenGroupsItem, {
         ...options,
         directives: {
-          GlTooltip: createMockDirective(),
+          GlTooltip: createMockDirective('gl-tooltip'),
         },
       }),
     );
@@ -29,11 +29,6 @@ describe('Approvals HiddenGroupsItem', () => {
     factory();
   });
 
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
-
   it('contains the correct text', () => {
     expect(wrapper.text()).toContain('Private group(s)');
   });
@@ -41,15 +36,15 @@ describe('Approvals HiddenGroupsItem', () => {
   it('shows a folder icon', () => {
     const folderIcon = findFolderIcon();
 
-    expect(folderIcon.is(GlIcon)).toBe(true);
-    expect(folderIcon.props('name')).toBe('folder-o');
+    expect(folderIcon.element.tagName).toBe('GL-ICON-STUB');
+    expect(folderIcon.props('name')).toBe('folder');
   });
 
   it('shows a help-icon with a tooltip', () => {
     const helpIcon = findHelpIcon();
     const tooltip = getBinding(helpIcon.element, 'gl-tooltip');
 
-    expect(helpIcon.is(GlIcon)).toBe(true);
+    expect(helpIcon.element.tagName).toBe('GL-ICON-STUB');
     expect(helpIcon.props('name')).toBe('question-o');
 
     expect(tooltip).not.toBe(undefined);

@@ -42,23 +42,22 @@ export default {
     divClass() {
       if (this.showComparisonState) {
         return 'compare';
-      } else if (this.showEstimateOnlyState) {
+      }
+      if (this.showEstimateOnlyState) {
         return 'estimate-only';
-      } else if (this.showSpentOnlyState) {
+      }
+      if (this.showSpentOnlyState) {
         return 'spend-only';
-      } else if (this.showNoTimeTrackingState) {
+      }
+      if (this.showNoTimeTrackingState) {
         return 'no-tracking';
       }
 
       return '';
     },
     spanClass() {
-      if (this.showComparisonState) {
-        return '';
-      } else if (this.showEstimateOnlyState || this.showSpentOnlyState) {
-        return 'bold';
-      } else if (this.showNoTimeTrackingState) {
-        return 'no-value';
+      if (this.showNoTimeTrackingState) {
+        return 'no-value collapse-truncated-title gl-pt-2 gl-px-3 gl-text-sm';
       }
 
       return '';
@@ -66,11 +65,14 @@ export default {
     text() {
       if (this.showComparisonState) {
         return `${this.timeSpentHumanReadable} / ${this.timeEstimateHumanReadable}`;
-      } else if (this.showEstimateOnlyState) {
+      }
+      if (this.showEstimateOnlyState) {
         return `-- / ${this.timeEstimateHumanReadable}`;
-      } else if (this.showSpentOnlyState) {
+      }
+      if (this.showSpentOnlyState) {
         return `${this.timeSpentHumanReadable} / --`;
-      } else if (this.showNoTimeTrackingState) {
+      }
+      if (this.showNoTimeTrackingState) {
         return __('None');
       }
 
@@ -100,12 +102,12 @@ export default {
     v-gl-tooltip:body.viewport.left
     :title="tooltipText"
     data-testid="collapsedState"
-    class="sidebar-collapsed-icon"
+    class="sidebar-collapsed-icon py-1 !gl-h-auto"
   >
     <gl-icon name="timer" />
     <div class="time-tracking-collapsed-summary">
-      <div :class="divClass">
-        <span :class="spanClass"> {{ text }} </span>
+      <div class="gl-px-4" :class="divClass">
+        <span class="gl-text-sm" :class="spanClass"> {{ text }} </span>
       </div>
     </div>
   </div>

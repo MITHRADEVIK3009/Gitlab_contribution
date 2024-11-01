@@ -3,9 +3,12 @@
 module Ci
   module PipelineCreation
     class DropNotRunnableBuildsService
+      include ::Gitlab::Utils::StrongMemoize
+
       def initialize(pipeline)
         @pipeline = pipeline
-        @runner_minutes = Gitlab::Ci::Minutes::RunnersAvailability.new(pipeline.project)
+
+        @runners_availability = ::Gitlab::Ci::RunnersAvailabilityChecker.instance_for(pipeline.project)
       end
 
       ##
@@ -15,23 +18,34 @@ module Ci
       def execute
         return unless pipeline.created?
 
-        validate_build_matchers
+        drop_non_matching_jobs
       end
 
       private
 
       attr_reader :pipeline
-      attr_reader :runner_minutes
+      attr_reader :runners_availability
+
       delegate :project, to: :pipeline
 
-      def validate_build_matchers
-        build_ids = pipeline
-          .build_matchers
-          .filter_map { |matcher| matcher.build_ids unless runner_minutes.available?(matcher) }
-          .flatten
+      def drop_non_matching_jobs
+        builds_to_drop = {}
 
-        drop_all_builds(build_ids, :ci_quota_exceeded)
+        build_matchers.each do |matcher|
+          result = runners_availability.check(matcher)
+          next if result.available?
+
+          builds_to_drop[result.drop_reason] ||= []
+          builds_to_drop[result.drop_reason] |= matcher.build_ids
+        end
+
+        builds_to_drop.each { |drop_reason, build_ids| drop_all_builds(build_ids, drop_reason) }
       end
+
+      def build_matchers
+        pipeline.build_matchers
+      end
+      strong_memoize_attr :build_matchers
 
       ##
       # We skip pipeline processing until we drop all required builds. Otherwise

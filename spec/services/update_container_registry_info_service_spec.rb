@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe UpdateContainerRegistryInfoService do
+RSpec.describe UpdateContainerRegistryInfoService, feature_category: :container_registry do
   let_it_be(:application_settings) { Gitlab::CurrentSettings }
   let_it_be(:api_url) { 'http://registry.gitlab' }
 
@@ -48,11 +48,12 @@ RSpec.describe UpdateContainerRegistryInfoService do
 
       before do
         stub_registry_info({})
+        stub_supports_gitlab_api(false)
       end
 
       it 'uses a token with no access permissions' do
         expect(Auth::ContainerRegistryAuthenticationService)
-          .to receive(:access_token).with([], []).and_return(token)
+          .to receive(:access_token).with({}).and_return(token)
         expect(ContainerRegistry::Client)
           .to receive(:new).with(api_url, token: token).and_return(client)
 
@@ -63,6 +64,7 @@ RSpec.describe UpdateContainerRegistryInfoService do
     context 'when unabled to detect the container registry type' do
       it 'sets the application settings to their defaults' do
         stub_registry_info({})
+        stub_supports_gitlab_api(false)
 
         subject
 
@@ -70,26 +72,31 @@ RSpec.describe UpdateContainerRegistryInfoService do
         expect(application_settings.container_registry_vendor).to be_blank
         expect(application_settings.container_registry_version).to be_blank
         expect(application_settings.container_registry_features).to eq([])
+        expect(application_settings.container_registry_db_enabled).to be_falsey
       end
     end
 
     context 'when able to detect the container registry type' do
       context 'when using the GitLab container registry' do
         it 'updates application settings accordingly' do
-          stub_registry_info(vendor: 'gitlab', version: '2.9.1-gitlab', features: %w[a,b,c])
+          stub_registry_info(vendor: 'gitlab', version: '2.9.1-gitlab', features: %w[a b c], db_enabled: true)
+          stub_supports_gitlab_api(true)
 
           subject
 
           application_settings.reload
           expect(application_settings.container_registry_vendor).to eq('gitlab')
           expect(application_settings.container_registry_version).to eq('2.9.1-gitlab')
-          expect(application_settings.container_registry_features).to eq(%w[a,b,c])
+          expect(application_settings.container_registry_features)
+            .to match_array(%W[a b c #{ContainerRegistry::GitlabApiClient::REGISTRY_GITLAB_V1_API_FEATURE}])
+          expect(application_settings.container_registry_db_enabled).to be_truthy
         end
       end
 
       context 'when using a third-party container registry' do
         it 'updates application settings accordingly' do
-          stub_registry_info(vendor: 'other', version: nil, features: nil)
+          stub_registry_info(vendor: 'other', version: nil, features: nil, db_enabled: false)
+          stub_supports_gitlab_api(false)
 
           subject
 
@@ -97,6 +104,7 @@ RSpec.describe UpdateContainerRegistryInfoService do
           expect(application_settings.container_registry_vendor).to eq('other')
           expect(application_settings.container_registry_version).to be_blank
           expect(application_settings.container_registry_features).to eq([])
+          expect(application_settings.container_registry_db_enabled).to be_falsey
         end
       end
     end
@@ -104,12 +112,18 @@ RSpec.describe UpdateContainerRegistryInfoService do
 
   def stub_access_token
     allow(Auth::ContainerRegistryAuthenticationService)
-      .to receive(:access_token).with([], []).and_return('foo')
+      .to receive(:access_token).with({}).and_return('foo')
   end
 
   def stub_registry_info(output)
     allow_next_instance_of(ContainerRegistry::Client) do |client|
       allow(client).to receive(:registry_info).and_return(output)
+    end
+  end
+
+  def stub_supports_gitlab_api(output)
+    allow_next_instance_of(ContainerRegistry::GitlabApiClient) do |client|
+      allow(client).to receive(:supports_gitlab_api?).and_return(output)
     end
   end
 end

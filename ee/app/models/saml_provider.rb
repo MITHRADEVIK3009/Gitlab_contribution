@@ -1,13 +1,17 @@
 # frozen_string_literal: true
 
 class SamlProvider < ApplicationRecord
-  USER_ATTRIBUTES_LOCKED_FOR_MANAGED_ACCOUNTS = %i(email public_email commit_email notification_email).freeze
+  include MemberRoles::MemberRoleRelation
+
+  base_access_level_attr :default_membership_role
+
+  USER_ATTRIBUTES_LOCKED_FOR_MANAGED_ACCOUNTS = %i[email public_email commit_email notification_email].freeze
 
   belongs_to :group
   has_many :identities
 
   validates :group, presence: true, top_level_group: true
-  validates :sso_url, presence: true, addressable_url: { schemes: %w(https), ascii_only: true }
+  validates :sso_url, presence: true, addressable_url: { schemes: %w[https], ascii_only: true }
   validates :certificate_fingerprint, presence: true, certificate_fingerprint: true
   validates :default_membership_role, presence: true
   validate :git_check_enforced_allowed
@@ -24,7 +28,8 @@ class SamlProvider < ApplicationRecord
   def settings
     defaults.to_h.merge(
       idp_cert_fingerprint: certificate_fingerprint,
-      idp_sso_target_url: sso_url
+      idp_sso_target_url: sso_url,
+      attribute_statements: ::Gitlab::Auth::Saml::Config.default_attribute_statements
     )
   end
 
@@ -52,7 +57,10 @@ class SamlProvider < ApplicationRecord
     return false unless group.owned_by?(user)
     return false unless identities.for_user(user).exists?
 
-    identities.for_user(group.owners).count == 1
+    identities
+      .for_user_ids(group.non_invite_owner_members.pluck_user_ids)
+      .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/436659")
+      .count == 1
   end
 
   class DefaultOptions
@@ -81,7 +89,8 @@ class SamlProvider < ApplicationRecord
         assertion_consumer_service_url: assertion_consumer_service_url,
         issuer: issuer,
         name_identifier_format: name_identifier_format,
-        idp_sso_target_url_runtime_params: { redirect_to: :RelayState }
+        idp_sso_service_url_runtime_params: { redirect_to: :RelayState },
+        message_max_bytesize: Gitlab.config.omniauth.saml_message_max_byte_size
       }
     end
   end
@@ -109,6 +118,6 @@ class SamlProvider < ApplicationRecord
   end
 
   def strip_left_to_right_chars(input)
-    input&.gsub(/\u200E/, '')
+    input&.delete("\u200E")
   end
 end

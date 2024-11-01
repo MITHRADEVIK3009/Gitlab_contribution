@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe EpicIssues::ListService do
+RSpec.describe EpicIssues::ListService, feature_category: :portfolio_management do
   let_it_be(:user) { create :user }
   let_it_be(:group, refind: true) { create(:group, :private) }
   let_it_be(:project, refind: true) { create(:project_empty_repo, group: group) }
@@ -36,6 +36,10 @@ RSpec.describe EpicIssues::ListService do
         stub_licensed_features(epics: true)
       end
 
+      before_all do
+        create(:issue_link, source: create(:issue), target: issue1, link_type: IssueLink::TYPE_BLOCKS)
+      end
+
       it 'does not have N+1 queries', :use_clean_rails_memory_store_caching, :request_store do
         # The control query is made with the worst case scenario:
         # * Two different issues from two different projects that belong to two different groups
@@ -44,7 +48,7 @@ RSpec.describe EpicIssues::ListService do
         group.add_developer(user)
         list_service = described_class.new(epic, user)
 
-        new_group = create(:group, :private)
+        new_group = create(:group, :private, parent: group)
         new_group.add_developer(user)
         new_project = create(:project, namespace: new_group)
         milestone = create(:milestone, project: project)
@@ -54,15 +58,16 @@ RSpec.describe EpicIssues::ListService do
         create(:epic_issue, issue: new_issue1, epic: epic, relative_position: 3)
         create(:epic_issue, issue: new_issue3, epic: epic, relative_position: 5)
 
-        control_count = ActiveRecord::QueryRecorder.new { list_service.execute }.count
+        control = ActiveRecord::QueryRecorder.new { list_service.execute }
 
         new_group2 = create(:group, :private)
         new_group2.add_developer(user)
         milestone3 = create(:milestone, project: new_project)
         new_issue4 = create(:issue, project: new_project, milestone: milestone3)
         create(:epic_issue, issue: new_issue4, epic: epic, relative_position: 6)
+        create(:issue_link, source: create(:issue), target: issue2, link_type: IssueLink::TYPE_BLOCKS)
 
-        expect { list_service.execute }.not_to exceed_query_limit(control_count)
+        expect { list_service.execute }.not_to exceed_query_limit(control)
       end
 
       context 'owner can see all issues and destroy their associations' do
@@ -74,6 +79,8 @@ RSpec.describe EpicIssues::ListService do
           expected_result = [
             {
               id: issue2.id,
+              iid: issue2.iid,
+              type: issue2.issue_type.upcase,
               title: issue2.title,
               assignees: [],
               state: issue2.state,
@@ -86,10 +93,13 @@ RSpec.describe EpicIssues::ListService do
               epic_issue_id: epic_issue2.id,
               due_date: nil,
               created_at: issue2.created_at,
-              closed_at: issue2.closed_at
+              closed_at: issue2.closed_at,
+              blocked: false
             },
             {
               id: issue1.id,
+              iid: issue1.iid,
+              type: issue1.issue_type.upcase,
               title: issue1.title,
               assignees: [],
               state: issue1.state,
@@ -102,10 +112,13 @@ RSpec.describe EpicIssues::ListService do
               epic_issue_id: epic_issue1.id,
               due_date: nil,
               created_at: issue1.created_at,
-              closed_at: issue1.closed_at
+              closed_at: issue1.closed_at,
+              blocked: true
             },
             {
               id: issue3.id,
+              iid: issue3.iid,
+              type: issue3.issue_type.upcase,
               title: issue3.title,
               assignees: [],
               state: issue3.state,
@@ -118,7 +131,8 @@ RSpec.describe EpicIssues::ListService do
               epic_issue_id: epic_issue3.id,
               due_date: nil,
               created_at: issue3.created_at,
-              closed_at: issue3.closed_at
+              closed_at: issue3.closed_at,
+              blocked: false
             }
           ]
 
@@ -135,6 +149,8 @@ RSpec.describe EpicIssues::ListService do
           expected_result = [
             {
               id: issue2.id,
+              iid: issue2.iid,
+              type: issue2.issue_type.upcase,
               title: issue2.title,
               assignees: [],
               state: issue2.state,
@@ -147,10 +163,13 @@ RSpec.describe EpicIssues::ListService do
               epic_issue_id: epic_issue2.id,
               due_date: nil,
               created_at: issue2.created_at,
-              closed_at: issue2.closed_at
+              closed_at: issue2.closed_at,
+              blocked: false
             },
             {
               id: issue1.id,
+              iid: issue1.iid,
+              type: issue1.issue_type.upcase,
               title: issue1.title,
               assignees: [],
               state: issue1.state,
@@ -163,7 +182,8 @@ RSpec.describe EpicIssues::ListService do
               epic_issue_id: epic_issue1.id,
               due_date: nil,
               created_at: issue1.created_at,
-              closed_at: issue1.closed_at
+              closed_at: issue1.closed_at,
+              blocked: true
             }
           ]
 

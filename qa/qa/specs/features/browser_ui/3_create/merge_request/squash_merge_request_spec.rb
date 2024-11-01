@@ -2,22 +2,17 @@
 
 module QA
   RSpec.describe 'Create' do
-    describe 'Merge request squashing' do
-      let(:project) do
-        Resource::Project.fabricate_via_api! do |project|
-          project.name = "squash-before-merge"
-        end
-      end
-
-      let(:merge_request) do
-        Resource::MergeRequest.fabricate_via_api! do |merge_request|
-          merge_request.project = project
-          merge_request.title = 'Squashing commits'
-        end
-      end
+    describe 'Merge request squashing', :blocking, product_group: :code_review do
+      let(:project) { create(:project, name: 'squash-before-merge') }
+      let(:merge_request) { create(:merge_request, project: project, title: 'Squashing commits') }
 
       before do
         Flow::Login.sign_in
+
+        # Since the test immediately navigates to the MR after pushing a commit,
+        # the MR is blocked for 10 seconds
+        # https://gitlab.com/gitlab-org/gitlab/-/issues/431984
+        project.update_approval_configuration(reset_approvals_on_push: false)
 
         Resource::Repository::ProjectPush.fabricate! do |push|
           push.project = project
@@ -31,7 +26,7 @@ module QA
         merge_request.visit!
       end
 
-      it 'user squashes commits while merging', testcase: 'https://gitlab.com/gitlab-org/quality/testcases/-/issues/418' do
+      it 'user squashes commits while merging', testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347744' do
         Page::MergeRequest::Show.perform do |merge_request_page|
           merge_request_page.retry_on_exception(reload: true) do
             expect(merge_request_page).to have_text('to be squashed')
@@ -45,7 +40,7 @@ module QA
             repository.use_default_credentials
             repository.clone
 
-            expect(repository.commits.size).to eq 3
+            expect(repository.commits.size).to eq(3), "Expected 3 commits, got: #{repository.commits.size}"
           end
         end
       end

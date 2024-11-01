@@ -9,20 +9,6 @@ module Gitlab
       # has been completed. Sessions can be used to keep track of what hosts
       # should be used for queries.
       class Session
-        CACHE_KEY = :gitlab_load_balancer_session
-
-        def self.current
-          RequestStore[CACHE_KEY] ||= new
-        end
-
-        def self.clear_session
-          RequestStore.delete(CACHE_KEY)
-        end
-
-        def self.without_sticky_writes(&block)
-          current.ignore_writes(&block)
-        end
-
         def initialize
           @use_primary = false
           @performed_write = false
@@ -56,6 +42,7 @@ module Gitlab
         ensure
           @ignore_writes = false
         end
+        alias_method :without_sticky_writes, :ignore_writes
 
         # Indicates that the read SQL statements from anywhere inside this
         # blocks should use a replica, regardless of the current primary

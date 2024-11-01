@@ -1,12 +1,12 @@
 <script>
 import { GlAlert, GlBadge, GlEmptyState, GlFormSelect, GlLabel, GlTab, GlTabs } from '@gitlab/ui';
 import { differenceBy, unionBy } from 'lodash';
-import Vue from 'vue';
+import { WORKSPACE_GROUP, WORKSPACE_PROJECT } from '~/issues/constants';
 import { isScopedLabel } from '~/lib/utils/common_utils';
 import { __ } from '~/locale';
-import { DropdownVariant } from '~/vue_shared/components/sidebar/labels_select_vue/constants';
-import LabelsSelect from '~/vue_shared/components/sidebar/labels_select_vue/labels_select_root.vue';
-import { GroupBy, Namespace } from '../constants';
+import LabelsSelect from '~/sidebar/components/labels/labels_select_vue/labels_select_root.vue';
+import { VARIANT_STANDALONE } from '~/sidebar/components/labels/labels_select_widget/constants';
+import { GROUP_BY_LABEL, GROUP_BY_NONE } from '../constants';
 import IterationReportIssues from './iteration_report_issues.vue';
 
 export default {
@@ -16,15 +16,15 @@ export default {
   },
   selectOptions: [
     {
-      value: GroupBy.None,
+      value: GROUP_BY_NONE,
       text: __('None'),
     },
     {
-      value: GroupBy.Label,
+      value: GROUP_BY_LABEL,
       text: __('Label'),
     },
   ],
-  variant: DropdownVariant.Standalone,
+  VARIANT_STANDALONE,
   components: {
     GlAlert,
     GlBadge,
@@ -58,8 +58,8 @@ export default {
     namespaceType: {
       type: String,
       required: false,
-      default: Namespace.Group,
-      validator: (value) => Object.values(Namespace).includes(value),
+      default: WORKSPACE_GROUP,
+      validator: (value) => [WORKSPACE_GROUP, WORKSPACE_PROJECT].includes(value),
     },
     svgPath: {
       type: String,
@@ -70,13 +70,13 @@ export default {
   data() {
     return {
       issueCount: undefined,
-      groupBySelection: GroupBy.None,
+      groupBySelection: GROUP_BY_NONE,
       selectedLabels: [],
     };
   },
   computed: {
     shouldShowFilterByLabel() {
-      return this.groupBySelection === GroupBy.Label;
+      return this.groupBySelection === GROUP_BY_LABEL;
     },
     showEmptyState() {
       return this.selectedLabels.length && !this.labelsWithIssues.length;
@@ -100,7 +100,9 @@ export default {
       if (index > -1) {
         const label = this.selectedLabels[index];
         label.hasIssues = Boolean(count);
-        Vue.set(this.selectedLabels, index, label);
+        const copy = [...this.selectedLabels];
+        copy[index] = label;
+        this.selectedLabels = copy;
       }
     },
     handleRemoveLabel(labelId) {
@@ -108,7 +110,7 @@ export default {
       this.selectedLabels.splice(index, 1);
     },
     handleSelectChange() {
-      if (this.groupBySelection === GroupBy.None) {
+      if (this.groupBySelection === GROUP_BY_NONE) {
         this.selectedLabels = [];
       }
     },
@@ -135,11 +137,11 @@ export default {
   <gl-tabs>
     <gl-tab title="Issues">
       <template #title>
-        {{ __('Issues') }}
-        <gl-badge class="gl-ml-2" size="sm" variant="muted">{{ issueCount }}</gl-badge>
+        <h3 class="gl-m-0 gl-text-base">{{ __('Issues') }}</h3>
+        <gl-badge class="gl-ml-2" variant="muted">{{ issueCount }}</gl-badge>
       </template>
 
-      <div class="card gl-bg-gray-10 gl-display-flex gl-flex-direction-row gl-flex-wrap gl-px-4">
+      <div class="card gl-flex gl-flex-row gl-flex-wrap gl-bg-gray-10 gl-px-4">
         <div class="gl-my-3 gl-mr-4">
           <label for="iteration-group-by">{{ __('Group by') }}</label>
           <gl-form-select
@@ -151,19 +153,17 @@ export default {
           />
         </div>
 
-        <div
-          v-if="shouldShowFilterByLabel"
-          class="gl-display-flex gl-align-items-center gl-flex-basis-half gl-my-3"
-        >
-          <label class="gl-white-space-nowrap gl-mb-0 gl-mr-2">{{ __('Filter by label') }}</label>
+        <div v-if="shouldShowFilterByLabel" class="gl-my-3 gl-flex gl-basis-1/2 gl-items-center">
+          <label class="gl-mb-0 gl-mr-2 gl-whitespace-nowrap">{{ __('Filter by label') }}</label>
           <labels-select
             :allow-label-create="false"
-            :allow-label-edit="true"
-            :allow-multiselect="true"
+            allow-label-edit
+            allow-multiselect
             :allow-scoped-labels="hasScopedLabelsFeature"
+            allow-multiple-scoped-labels
             :labels-fetch-path="labelsFetchPath"
             :selected-labels="selectedLabels"
-            :variant="$options.variant"
+            :variant="$options.VARIANT_STANDALONE"
             @updateSelectedLabels="handleUpdateSelectedLabels"
           />
         </div>
@@ -174,7 +174,7 @@ export default {
         <gl-label
           v-for="label in labelsWithoutIssues"
           :key="label.id"
-          class="gl-ml-1 gl-vertical-align-middle"
+          class="gl-ml-1 gl-align-middle"
           :background-color="label.color"
           :description="label.description"
           :scoped="shouldShowScopedLabel(label)"
@@ -187,6 +187,7 @@ export default {
         v-if="showEmptyState"
         :description="$options.i18n.emptyStateDescription"
         :svg-path="svgPath"
+        :svg-height="null"
         :title="$options.i18n.emptyStateTitle"
       />
 

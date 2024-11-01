@@ -9,15 +9,7 @@ module Elastic
     def initialize(target, use_separate_indices: false)
       super(target)
 
-      const_name = if use_separate_indices
-                     if target.class.superclass.abstract_class?
-                       "#{target.class.name}Config"
-                     else
-                       "#{target.class.superclass.name}Config"
-                     end
-                   else
-                     'Config'
-                   end
+      const_name = use_separate_indices ? "#{target.class.base_class}Config" : 'Config'
 
       config = version_namespace.const_get(const_name, false)
 
@@ -28,7 +20,7 @@ module Elastic
     ### Multi-version utils
 
     def real_class
-      self.singleton_class.superclass
+      singleton_class.superclass
     end
 
     def version_namespace

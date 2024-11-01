@@ -14,19 +14,6 @@ describe('Vuex members mutations', () => {
       };
     });
 
-    describe(types.RECEIVE_MEMBER_ROLE_SUCCESS, () => {
-      it('updates member', () => {
-        const accessLevel = { integerValue: 30, stringValue: 'Developer' };
-
-        mutations[types.RECEIVE_MEMBER_ROLE_SUCCESS](state, {
-          memberId: members[0].id,
-          accessLevel,
-        });
-
-        expect(state.members[0].accessLevel).toEqual(accessLevel);
-      });
-    });
-
     describe(types.RECEIVE_MEMBER_ROLE_ERROR, () => {
       describe('when error does not have a message', () => {
         it('shows default error message', () => {
@@ -44,8 +31,7 @@ describe('Vuex members mutations', () => {
       describe('when error has a message', () => {
         it('shows error message', () => {
           const error = new Error('Request failed with status code 422');
-          const message =
-            'User email "john.smith@gmail.com" does not match the allowed domain of example.com';
+          const message = 'User email does not match the allowed domain of example.com';
 
           error.response = {
             data: { message },
@@ -88,8 +74,7 @@ describe('Vuex members mutations', () => {
       describe('when error has a message', () => {
         it('shows error message', () => {
           const error = new Error('Request failed with status code 422');
-          const message =
-            'User email "john.smith@gmail.com" does not match the allowed domain of example.com';
+          const message = 'User email does not match the allowed domain of example.com';
 
           error.response = {
             data: { message },

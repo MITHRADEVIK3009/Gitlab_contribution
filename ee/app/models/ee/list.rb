@@ -34,18 +34,18 @@ module EE
       base.validates :max_issue_count, numericality: { only_integer: true, greater_than_or_equal_to: 0 }
       base.validates :max_issue_weight, numericality: { only_integer: true, greater_than_or_equal_to: 0 }
       base.validates :limit_metric, inclusion: {
-          in: LIMIT_METRIC_TYPES,
-          allow_blank: true,
-          allow_nil: true
+        in: LIMIT_METRIC_TYPES,
+        allow_blank: true,
+        allow_nil: true
       }
       base.validates :list_type,
-        exclusion: { in: %w[assignee], message: -> (_object, _data) { _('Assignee lists not available with your current license') } },
+        exclusion: { in: %w[assignee], message: ->(_object, _data) { _('Assignee lists not available with your current license') } },
         unless: -> { board&.resource_parent&.feature_available?(:board_assignee_lists) }
       base.validates :list_type,
-        exclusion: { in: %w[milestone], message: -> (_object, _data) { _('Milestone lists not available with your current license') } },
+        exclusion: { in: %w[milestone], message: ->(_object, _data) { _('Milestone lists not available with your current license') } },
         unless: -> { board&.resource_parent&.feature_available?(:board_milestone_lists) }
       base.validates :list_type,
-        exclusion: { in: %w[iteration], message: -> (_object, _data) { _('Iteration lists not available with your current license') } },
+        exclusion: { in: %w[iteration], message: ->(_object, _data) { _('Iteration lists not available with your current license') } },
         unless: -> { board&.resource_parent&.feature_available?(:board_iteration_lists) }
     end
 
@@ -67,7 +67,7 @@ module EE
       when 'milestone'
         milestone.title
       when 'iteration'
-        iteration.title
+        iteration.display_text
       else
         super
       end

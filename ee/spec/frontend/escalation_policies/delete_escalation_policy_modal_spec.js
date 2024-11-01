@@ -1,5 +1,6 @@
 import { GlModal, GlAlert, GlSprintf } from '@gitlab/ui';
-import { shallowMount, createLocalVue } from '@vue/test-utils';
+import { shallowMount } from '@vue/test-utils';
+import Vue, { nextTick } from 'vue';
 import { cloneDeep } from 'lodash';
 import VueApollo from 'vue-apollo';
 import DeleteEscalationPolicyModal, {
@@ -9,6 +10,7 @@ import { deleteEscalationPolicyModalId } from 'ee/escalation_policies/constants'
 import destroyEscalationPolicyMutation from 'ee/escalation_policies/graphql/mutations/destroy_escalatiion_policy.mutation.graphql';
 import getEscalationPoliciesQuery from 'ee/escalation_policies/graphql/queries/get_escalation_policies.query.graphql';
 import createMockApollo from 'helpers/mock_apollo_helper';
+import { stubComponent } from 'helpers/stub_component';
 import waitForPromises from 'helpers/wait_for_promises';
 import {
   destroyPolicyResponse,
@@ -19,8 +21,7 @@ import mockPolicies from './mocks/mockPolicies.json';
 
 const projectPath = 'group/project';
 const mutate = jest.fn();
-const mockHideModal = jest.fn();
-const localVue = createLocalVue();
+const modalHideSpy = jest.fn();
 
 describe('DeleteEscalationPolicyModal', () => {
   let wrapper;
@@ -31,13 +32,8 @@ describe('DeleteEscalationPolicyModal', () => {
   const cachedPolicy =
     getEscalationPoliciesQueryResponse.data.project.incidentManagementEscalationPolicies.nodes[0];
 
-  const createComponent = ({ data = {}, props = {} } = {}) => {
+  const createComponent = ({ props = {} } = {}) => {
     wrapper = shallowMount(DeleteEscalationPolicyModal, {
-      data() {
-        return {
-          ...data,
-        };
-      },
       propsData: {
         modalId: deleteEscalationPolicyModalId,
         escalationPolicy,
@@ -51,15 +47,21 @@ describe('DeleteEscalationPolicyModal', () => {
           mutate,
         },
       },
-      stubs: { GlSprintf },
+      stubs: {
+        GlModal: stubComponent(GlModal, {
+          methods: {
+            hide: modalHideSpy,
+          },
+        }),
+        GlSprintf,
+      },
     });
-    wrapper.vm.$refs.deleteEscalationPolicyModal.hide = mockHideModal;
   };
 
   function createComponentWithApollo({
     destroyHandler = jest.fn().mockResolvedValue(destroyPolicyResponse),
   } = {}) {
-    localVue.use(VueApollo);
+    Vue.use(VueApollo);
     destroyPolicyHandler = destroyHandler;
 
     const requestHandlers = [
@@ -78,7 +80,6 @@ describe('DeleteEscalationPolicyModal', () => {
     });
 
     wrapper = shallowMount(DeleteEscalationPolicyModal, {
-      localVue,
       apolloProvider: fakeApollo,
       propsData: {
         escalationPolicy: cachedPolicy,
@@ -96,19 +97,9 @@ describe('DeleteEscalationPolicyModal', () => {
   const findModal = () => wrapper.findComponent(GlModal);
   const findAlert = () => wrapper.findComponent(GlAlert);
 
-  async function awaitApolloDomMock() {
-    await wrapper.vm.$nextTick(); // kick off the DOM update
-    await jest.runOnlyPendingTimers(); // kick off the mocked GQL stuff (promises)
-    await wrapper.vm.$nextTick(); // kick off the DOM update
-  }
-
-  async function deleteEscalationPolicy(localWrapper) {
+  function deleteEscalationPolicy(localWrapper) {
     localWrapper.findComponent(GlModal).vm.$emit('primary', { preventDefault: jest.fn() });
   }
-
-  afterEach(() => {
-    wrapper.destroy();
-  });
 
   describe('layout', () => {
     beforeEach(() => {
@@ -145,7 +136,7 @@ describe('DeleteEscalationPolicyModal', () => {
       mutate.mockResolvedValueOnce({ data: { escalationPolicyDestroy: { errors: [] } } });
       findModal().vm.$emit('primary', { preventDefault: jest.fn() });
       await waitForPromises();
-      expect(mockHideModal).toHaveBeenCalled();
+      expect(modalHideSpy).toHaveBeenCalled();
     });
 
     it("doesn't hide the modal and shows an error alert on deletion fail", async () => {
@@ -154,7 +145,7 @@ describe('DeleteEscalationPolicyModal', () => {
       deleteEscalationPolicy(wrapper);
       await waitForPromises();
       const alert = findAlert();
-      expect(mockHideModal).not.toHaveBeenCalled();
+      expect(modalHideSpy).not.toHaveBeenCalled();
       expect(alert.exists()).toBe(true);
       expect(alert.text()).toContain(error);
     });
@@ -165,15 +156,15 @@ describe('DeleteEscalationPolicyModal', () => {
       createComponentWithApollo();
 
       await jest.runOnlyPendingTimers();
-      await wrapper.vm.$nextTick();
+      await nextTick();
 
       expect(findModal().text()).toContain(cachedPolicy.name);
     });
 
-    it('calls a mutation with correct parameters to a policy', async () => {
+    it('calls a mutation with correct parameters to a policy', () => {
       createComponentWithApollo();
 
-      await deleteEscalationPolicy(wrapper);
+      deleteEscalationPolicy(wrapper);
 
       expect(destroyPolicyHandler).toHaveBeenCalledWith({
         input: { id: cachedPolicy.id },
@@ -185,8 +176,8 @@ describe('DeleteEscalationPolicyModal', () => {
         destroyHandler: jest.fn().mockResolvedValue(destroyPolicyResponseWithErrors),
       });
 
-      await deleteEscalationPolicy(wrapper);
-      await awaitApolloDomMock();
+      deleteEscalationPolicy(wrapper);
+      await waitForPromises();
 
       const alert = findAlert();
       expect(alert.exists()).toBe(true);

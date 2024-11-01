@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe GitlabSubscriptions::CheckFutureRenewalService, :use_clean_rails_memory_store_caching do
+RSpec.describe GitlabSubscriptions::CheckFutureRenewalService, :use_clean_rails_memory_store_caching, :saas, feature_category: :subscription_management do
   using RSpec::Parameterized::TableSyntax
 
   describe '#execute' do
@@ -58,14 +58,6 @@ RSpec.describe GitlabSubscriptions::CheckFutureRenewalService, :use_clean_rails_
 
     context 'when the namespace has no plan' do
       let(:namespace) { build(:group) }
-
-      it { is_expected.to be false }
-    end
-
-    context 'when the `gitlab_subscription_future_renewal` feature flag is disabled' do
-      before do
-        stub_feature_flags(gitlab_subscription_future_renewal: false)
-      end
 
       it { is_expected.to be false }
     end

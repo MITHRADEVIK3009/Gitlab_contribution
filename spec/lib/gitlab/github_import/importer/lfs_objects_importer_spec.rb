@@ -2,14 +2,15 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::GithubImport::Importer::LfsObjectsImporter do
-  let(:project) { double(:project, id: 4, import_source: 'foo/bar') }
+RSpec.describe Gitlab::GithubImport::Importer::LfsObjectsImporter, feature_category: :importers do
+  let_it_be(:project) { create(:project, :import_started) }
+
   let(:client) { double(:client) }
   let(:download_link) { "http://www.gitlab.com/lfs_objects/oid" }
 
   let(:lfs_attributes) do
     {
-      oid: 'oid',
+      oid: 'a' * 64,
       size: 1,
       link: 'http://www.gitlab.com/lfs_objects/oid'
     }
@@ -57,31 +58,16 @@ RSpec.describe Gitlab::GithubImport::Importer::LfsObjectsImporter do
 
         expect_next_instance_of(Projects::LfsPointers::LfsObjectDownloadListService) do |service|
           expect(service)
-            .to receive(:execute)
+            .to receive(:each_list_item)
             .and_raise(exception)
         end
 
-        expect_next_instance_of(Gitlab::Import::Logger) do |logger|
-          expect(logger)
-            .to receive(:error)
-            .with(
-              message: 'importer failed',
-              import_source: :github,
-              project_id: project.id,
-              parallel: false,
-              importer: 'Gitlab::GithubImport::Importer::LfsObjectImporter',
-              'error.message': 'Invalid Project URL'
-            )
-        end
-
-        expect(Gitlab::ErrorTracking)
-          .to receive(:track_exception)
+        expect(Gitlab::Import::ImportFailureService)
+          .to receive(:track)
           .with(
-            exception,
-            import_source: :github,
-            parallel: false,
             project_id: project.id,
-            importer: 'Gitlab::GithubImport::Importer::LfsObjectImporter'
+            exception: exception,
+            error_source: 'Gitlab::GithubImport::Importer::LfsObjectImporter'
           ).and_call_original
 
         importer.execute
@@ -93,7 +79,7 @@ RSpec.describe Gitlab::GithubImport::Importer::LfsObjectsImporter do
 
         expect_next_instance_of(Projects::LfsPointers::LfsObjectDownloadListService) do |service|
           expect(service)
-            .to receive(:execute)
+            .to receive(:each_list_item)
             .and_raise(exception)
         end
 
@@ -108,7 +94,7 @@ RSpec.describe Gitlab::GithubImport::Importer::LfsObjectsImporter do
       lfs_object_importer = double(:lfs_object_importer)
 
       expect_next_instance_of(Projects::LfsPointers::LfsObjectDownloadListService) do |service|
-        expect(service).to receive(:execute).and_return([lfs_download_object])
+        expect(service).to receive(:each_list_item).and_yield(lfs_download_object)
       end
 
       expect(Gitlab::GithubImport::Importer::LfsObjectImporter)
@@ -124,17 +110,16 @@ RSpec.describe Gitlab::GithubImport::Importer::LfsObjectsImporter do
     end
   end
 
-  describe '#parallel_import' do
+  describe '#parallel_import', :clean_gitlab_redis_shared_state do
     it 'imports each lfs object in parallel' do
       importer = described_class.new(project, client)
 
       expect_next_instance_of(Projects::LfsPointers::LfsObjectDownloadListService) do |service|
-        expect(service).to receive(:execute).and_return([lfs_download_object])
+        expect(service).to receive(:each_list_item).and_yield(lfs_download_object)
       end
 
-      expect(Gitlab::GithubImport::ImportLfsObjectWorker)
-        .to receive(:perform_async)
-        .with(project.id, an_instance_of(Hash), an_instance_of(String))
+      expect(Gitlab::GithubImport::ImportLfsObjectWorker).to receive(:perform_in)
+        .with(an_instance_of(Float), project.id, an_instance_of(Hash), an_instance_of(String))
 
       waiter = importer.parallel_import
 

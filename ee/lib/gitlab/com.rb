@@ -7,24 +7,25 @@ module Gitlab
     EXPIRY_TIME_L2_CACHE = 5.minutes
     GITLAB_COM_GROUP = 'gitlab-com'
 
-    def self.gitlab_com_group_member_id?(user_id = nil)
-      ::Feature.enabled?(:gitlab_employee_badge) && gitlab_com_group_member?(user_id)
-    end
+    def self.gitlab_com_group_member?(user_or_id)
+      user_id = if user_or_id.is_a?(::User)
+                  user_or_id.id
+                elsif user_or_id.is_a?(Integer)
+                  user_or_id
+                else
+                  return false
+                end
 
-    def self.gitlab_com_group_member?(user_id)
-      return false unless user_id
-
-      Gitlab.dev_env_or_com? && gitlab_com_user_ids.include?(user_id)
+      Gitlab.com_except_jh? && gitlab_com_user_ids.include?(user_id) # rubocop:disable Gitlab/AvoidGitlabInstanceChecks
     end
 
     # rubocop: disable CodeReuse/ActiveRecord
     def self.gitlab_com_user_ids
       l1_cache_backend.fetch(ALLOWED_USER_IDS_KEY, expires_in: EXPIRY_TIME_L1_CACHE) do
         l2_cache_backend.fetch(ALLOWED_USER_IDS_KEY, expires_in: EXPIRY_TIME_L2_CACHE) do
-          group = Group.find_by(path: GITLAB_COM_GROUP, parent_id: nil)
-
+          group = Group.top_level.find_by(path: GITLAB_COM_GROUP)
           if group
-            GroupMembersFinder.new(group).execute.pluck(:user_id)
+            group.members.pluck_user_ids.to_set
           else
             []
           end

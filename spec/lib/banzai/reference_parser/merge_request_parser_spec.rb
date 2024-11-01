@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Banzai::ReferenceParser::MergeRequestParser do
+RSpec.describe Banzai::ReferenceParser::MergeRequestParser, feature_category: :code_review_workflow do
   include ReferenceParserHelpers
 
   let(:group) { create(:group, :public) }
@@ -23,14 +23,6 @@ RSpec.describe Banzai::ReferenceParser::MergeRequestParser do
       end
 
       it_behaves_like "referenced feature visibility", "merge_requests"
-
-      context 'when optimize_merge_request_parser feature flag is off' do
-        before do
-          stub_feature_flags(optimize_merge_request_parser: false)
-        end
-
-        it_behaves_like "referenced feature visibility", "merge_requests"
-      end
     end
   end
 
@@ -69,7 +61,7 @@ RSpec.describe Banzai::ReferenceParser::MergeRequestParser do
     end
 
     def merge_request_link(merge_request)
-      Nokogiri::HTML.fragment(%Q{<a data-project="#{merge_request.project_id}" data-merge-request="#{merge_request.id}"></a>}).children[0]
+      Nokogiri::HTML.fragment(%(<a data-project="#{merge_request.project_id}" data-merge-request="#{merge_request.id}"></a>)).children[0]
     end
 
     before do

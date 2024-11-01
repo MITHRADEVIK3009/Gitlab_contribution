@@ -15,11 +15,14 @@ module SystemCheck
       end
 
       def show_error
+        return if Gitlab::Geo.postgresql_replication_agnostic_enabled?
+
         try_fixing_it(
           'Follow Geo setup instructions to configure primary and secondary nodes for replication'
         )
 
-        for_more_information('doc/gitlab-geo/database.md')
+        docs_link = construct_help_page_url('administration/geo/setup/database')
+        for_more_information(docs_link)
       end
 
       private

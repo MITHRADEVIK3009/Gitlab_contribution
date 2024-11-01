@@ -5,10 +5,10 @@ class PagesDomainSslRenewalCronWorker # rubocop:disable Scalability/IdempotentWo
 
   data_consistency :always
 
-  sidekiq_options retry: 3
   include CronjobQueue
 
   feature_category :pages
+  worker_resource_boundary :cpu
 
   def perform
     return unless ::Gitlab::LetsEncrypt.enabled?

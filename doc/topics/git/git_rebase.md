@@ -1,273 +1,219 @@
 ---
 stage: Create
 group: Source Code
-info: "To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/engineering/ux/technical-writing/#assignments"
-type: concepts, howto
-description: "Introduction to Git rebase, force-push, and resolving merge conflicts through the command line."
+info: "To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments"
+description: "Introduction to Git rebase and force push, methods to resolve merge conflicts through the command line."
 ---
 
-# Introduction to Git rebase, force-push, and merge conflicts **(FREE)**
+# Rebase and resolve merge conflicts
 
-This guide helps you to get started with rebasing, force-pushing, and fixing
-merge conflicts locally.
+In Git, a rebase updates your branch with the contents of another branch.
+A rebase confirms that changes in your branch don't conflict with
+changes in the target branch.
 
-Before diving into this document, make sure you are familiar with using
-[Git through the command line](../../gitlab-basics/start-using-git.md).
+If you have a [merge conflict](../../user/project/merge_requests/conflicts.md),
+you can rebase to fix it.
 
-## Git rebase
+When you rebase:
 
-[Rebasing](https://git-scm.com/docs/git-rebase) is a very common operation in
-Git. There are the following rebase options:
+1. Git imports all the commits submitted to your target branch after you initially created
+   your branch from it.
+1. Git applies the commits from your branch on top of the imported commits:
 
-- [Regular rebase](#regular-rebase).
-- [Interactive rebase](#interactive-rebase).
+   ![Git rebase illustration](img/git_rebase_illustration.png)
 
-### Before rebasing
+While most rebases are performed against `main`, you can rebase against any other
+branch. You can also specify a different remote repository.
+For example, `upstream` instead of `origin`.
 
 WARNING:
-`git rebase` rewrites the commit history. It **can be harmful** to do it in
-shared branches. It can cause complex and hard to resolve merge conflicts. In
-these cases, instead of rebasing your branch against the default branch,
-consider pulling it instead (`git pull origin master`). It has a similar
-effect without compromising the work of your contributors.
+`git rebase` rewrites the commit history. It can cause conflicts in
+shared branches and complex merge conflicts.
+Instead of rebasing your branch against the default branch,
+consider using `git pull origin master`. Pulling has similar
+effects with less risk of compromising others' work.
 
-It's safer to back up your branch before rebasing to make sure you don't lose
-any changes. For example, consider a [feature branch](../../gitlab-basics/start-using-git.md#branches)
-called `my-feature-branch`:
+## Rebase
 
-1. Open your feature branch in the terminal:
+When you use Git to rebase, each commit is applied to your branch.
+When merge conflicts occur, you are prompted to address them.
 
-   ```shell
-   git checkout my-feature-branch
-   ```
+For more advanced options for your commits, use [an interactive rebase](#interactive-rebase).
 
-1. Checkout a new branch from it:
+Prerequisites:
 
-   ```shell
-   git checkout -b my-feature-branch-backup
-   ```
+- You must have [permissions](../../user/permissions.md) to force push to branches.
 
-1. Go back to your original branch:
+To use Git to rebase your branch against the target branch:
 
-   ```shell
-   git checkout my-feature-branch
-   ```
-
-Now you can safely rebase it. If anything goes wrong, you can recover your
-changes by resetting `my-feature-branch` against `my-feature-branch-backup`:
-
-1. Make sure you're in the correct branch (`my-feature-branch`):
-
-   ```shell
-   git checkout my-feature-branch
-   ```
-
-1. Reset it against `my-feature-branch-backup`:
-
-   ```shell
-   git reset --hard my-feature-branch-backup
-   ```
-
-Note that if you added changes to `my-feature-branch` after creating the backup branch,
-you lose them when resetting.
-
-### Regular rebase
-
-With a regular rebase you can update your feature branch with the default
-branch (or any other branch).
-This is an important step for Git-based development strategies. You can
-ensure that the changes you're adding to the codebase do not break any
-existing changes added to the target branch _after_ you created your feature
-branch.
-
-For example, to update your branch `my-feature-branch` with your
-[default branch](../../user/project/repository/branches/default.md) (here, using `main`):
-
-1. Fetch the latest changes from `main`:
+1. Open a terminal and change to your project directory.
+1. Ensure you have the latest contents of the target branch.
+   In this example, the target branch is `main`:
 
    ```shell
    git fetch origin main
    ```
 
-1. Checkout your feature branch:
+1. Check out your branch:
 
    ```shell
-   git checkout my-feature-branch
+   git checkout my-branch
    ```
 
-1. Rebase it against `main`:
+1. Optional. Create a backup of your branch:
+
+   ```shell
+   git branch my-branch-backup
+   ```
+
+   Changes added to `my-branch` after this point are lost
+   if you restore from the backup branch.
+
+1. Rebase against the `main` branch:
 
    ```shell
    git rebase origin/main
    ```
 
-1. [Force-push](#force-push) to your branch.
+1. If merge conflicts exist:
+   1. Resolve the conflicts in your editor.
 
-When you rebase:
+   1. Stage the changes:
 
-1. Git imports all the commits submitted to `main` _after_ the
-   moment you created your feature branch until the present moment.
-1. Git puts the commits you have in your feature branch on top of all
-   the commits imported from `main`:
+      ```shell
+      git add .
+      ```
 
-![Git rebase illustration](img/git_rebase_v13_5.png)
+   1. Continue the rebase:
 
-You can replace `main` with any other branch you want to rebase against, for
-example, `release-10-3`. You can also replace `origin` with other remote
-repositories, for example, `upstream`. To check what remotes you have linked to your local
-repository, you can run `git remote -v`.
+      ```shell
+      git rebase --continue
+      ```
 
-If there are [merge conflicts](#merge-conflicts), Git prompts you to fix
-them before continuing the rebase.
-
-To learn more, check Git's documentation on [rebasing](https://git-scm.com/book/en/v2/Git-Branching-Rebasing)
-and [rebasing strategies](https://git-scm.com/book/en/v2/Git-Branching-Rebasing).
-
-#### Rebase from the GitLab UI
-
-You can rebase your feature branch directly from the merge request through a
-[quick action](../../user/project/quick_actions.md#issues-merge-requests-and-epics),
-if all of these conditions are met:
-
-- No [merge conflicts](#merge-conflicts) exist for your feature branch.
-- You have the **Developer** role for the source project. This role grants you
-  permission to push to the source branch for the source project.
-- If the merge request is in a fork, the fork must allow commits
-  [from members of the upstream project](../../user/project/merge_requests/allow_collaboration.md).
-
-To rebase from the UI:
-
-1. Go to your merge request.
-1. Type `/rebase` in a comment.
-1. Select **Comment**.
-
-GitLab schedules a rebase of the feature branch against the default branch and
-executes it as soon as possible.
-
-### Interactive rebase
-
-You can use interactive rebase to modify commits. For example, amend a commit
-message, squash (join multiple commits into one), edit, or delete
-commits. Use a rebase for changing past commit messages,
-and organizing the commit history of your branch to keep it clean.
-
-NOTE:
-If you want to keep the default branch commit history clean, you don't need to
-manually squash all your commits before merging every merge request.
-With [Squash and Merge](../../user/project/merge_requests/squash_and_merge.md),
-GitLab does it automatically.
-
-When you want to change anything in recent commits, use interactive
-rebase by passing the flag `--interactive` (or `-i`) to the rebase command.
-
-For example, if you want to edit the last three commits in your branch
-(`HEAD~3`), run:
-
-```shell
-git rebase -i HEAD~3
-```
-
-Git opens the last three commits in your terminal text editor and describes
-all the interactive rebase options you can use. The default option is `pick`,
-which maintains the commit unchanged. Replace the keyword `pick` according to
-the operation you want to perform in each commit. To do so, you need to edit
-the commits in your terminal's text editor.
-
-For example, if you're using [Vim](https://www.vim.org/) as the text editor in
-a macOS's `ZSH` shell, and you want to **squash** all the three commits
-(join them into one):
-
-1. Press <!-- vale gitlab.FirstPerson = NO --> <kbd>i</kbd> <!-- vale gitlab.FirstPerson = YES -->
-   on your keyboard to switch to Vim's editing mode.
-1. Navigate with your keyboard arrows to edit the **second** commit keyword
-   from `pick` to `squash` (or `s`). Do the same to the **third** commit.
-   The first commit should be left **unchanged** (`pick`) as we want to squash
-   the second and third into the first.
-1. Press <kbd>Escape</kbd> to leave the editing mode.
-1. Type `:wq` to "write" (save) and "quit".
-1. Git outputs the commit message so you have a chance to edit it:
-   - All lines starting with `#` are ignored and not included in the commit
-   message. Everything else is included.
-   - To leave it as it is, type `:wq`. To edit the commit message: switch to the
-   editing mode, edit the commit message, and save it as you just did.
-1. If you haven't pushed your commits to the remote branch before rebasing,
-   push your changes normally. If you had pushed these commits already,
-   [force-push](#force-push) instead.
-
-Note that the steps for editing through the command line can be slightly
-different depending on your operating system and the shell you're using.
-
-See [Numerous undo possibilities in Git](numerous_undo_possibilities_in_git/index.md#undo-staged-local-changes-without-modifying-history)
-for a deeper look into interactive rebase.
-
-## Force-push
-
-When you perform more complex operations, for example, squash commits, reset or
-rebase your branch, you must _force_ an update to the remote branch.
-These operations imply rewriting the commit history of the branch.
-To force an update, pass the flag `--force` or `-f` to the `push` command. For
-example:
-
-```shell
-git push --force origin my-feature-branch
-```
-
-Forcing an update is **not** recommended when you're working on shared
-branches.
-
-Alternatively, you can pass the flag [`--force-with-lease`](https://git-scm.com/docs/git-push#Documentation/git-push.txt---force-with-leaseltrefnamegt)
-instead. It is safer, as it does not overwrite any work on the remote
-branch if more commits were added to the remote branch by someone else:
-
-```shell
-git push --force-with-lease origin my-feature-branch
-```
-
-If the branch you want to force-push is [protected](../../user/project/protected_branches.md),
-you can't force-push to it unless you unprotect it first. Then you can
-force-push and re-protect it.
-
-## Merge conflicts
-
-As Git is based on comparing versions of a file
-line-by-line, whenever a line changed in your branch coincides with the same
-line changed in the target branch (after the moment you created your feature branch from it), Git
-identifies these changes as a merge conflict. To fix it, you need to choose
-which version of that line you want to keep.
-
-Most conflicts can be [resolved through the GitLab UI](../../user/project/merge_requests/resolve_conflicts.md).
-
-For more complex cases, there are various methods for resolving them. There are
-also [Git GUI apps](https://git-scm.com/downloads/guis) that can help by
-visualizing the differences.
-
-To fix conflicts locally, you can use the following method:
-
-1. Open the terminal and checkout your feature branch, for example, `my-feature-branch`:
+1. Force push your changes to the target branch, while protecting others' commits:
 
    ```shell
-   git checkout my-feature-branch
+   git push origin my-branch --force-with-lease
    ```
 
-1. [Rebase](#regular-rebase) your branch against the target branch so Git
-   prompts you with the conflicts:
+## Interactive rebase
+
+Use an interactive rebase to specify how to handle each commit.
+The following instructions use the [Vim](https://www.vim.org/) text editor to edit commits.
+
+To rebase interactively:
+
+1. Open a terminal and change to your project directory.
+1. Ensure you have the latest contents of the target branch. In this example, the target branch is `main`:
 
    ```shell
-   git rebase origin/master
+   git fetch origin main
    ```
 
-1. Open the conflicting file in a code editor of your preference.
-1. Look for the conflict block:
-   - It begins with the marker: `<<<<<<< HEAD`.
-   - Below, there is the content with your changes.
-   - The marker: `=======` indicates the end of your changes.
-   - Below, there's the content of the latest changes in the target branch.
-   - The marker `>>>>>>>` indicates the end of the conflict.
-1. Edit the file: choose which version (before or after `=======`) you want to
-   keep, and then delete the portion of the content you don't want in the file.
-1. Delete the markers.
+1. Check out your branch:
+
+   ```shell
+   git checkout my-branch
+   ```
+
+1. Optional. Create a backup of your branch:
+
+   ```shell
+   git branch my-branch-backup
+   ```
+
+   Changes added to `my-branch` after this point are lost
+   if you restore from the backup branch.
+
+1. In the GitLab UI, in your merge request, confirm the number of commits
+   to rebase in the **Commits** tab.
+1. Open these commits. For example, to edit the last five commits:
+
+   ```shell
+   git rebase -i HEAD~5
+   ```
+
+   Git opens the commits in your terminal text editor, oldest first.
+   Each commit shows the action to take, the SHA, and the commit title. For example:
+
+   ```shell
+   pick 111111111111 Second round of structural revisions
+   pick 222222222222 Update inbound link to this changed page
+   pick 333333333333 Shifts from H4 to H3
+   pick 444444444444 Adds revisions from editorial
+   pick 555555555555 Revisions continue to build the concept part out
+
+   # Rebase 111111111111..222222222222 onto zzzzzzzzzzzz (5 commands)
+   #
+   # Commands:
+   # p, pick <commit> = use commit
+   # r, reword <commit> = use commit, but edit the commit message
+   # e, edit <commit> = use commit, but stop for amending
+   # s, squash <commit> = use commit, but meld into previous commit
+   # f, fixup [-C | -c] <commit> = like "squash" but keep only the previous
+   ```
+
+1. Switch to Vim's edit mode by pressing <kbd>i</kbd>.
+1. Use the arrow keys to move the cursor to the commit you want to edit.
+1. For each commit, except the first one, change `pick` to `squash` or `fixup` (or `s` or `f`).
+1. Repeat for the remaining commits.
+1. End edit mode, save, and quit:
+
+   - Press <kbd>ESC</kbd>.
+   - Type `:wq`.
+
+1. When squashing, Git prompts you to edit the commit message:
+
+   - Lines starting with `#` are ignored and not included in the commit
+     message.
+   - To keep the current message, type `:wq`.
+   - To edit the commit message, switch to
+     edit mode, make changes, and save.
+
+1. Push your changes to the target branch.
+
+   - If you didn't push your commits to the target branch before rebasing:
+
+     ```shell
+     git push origin my-branch
+     ```
+
+   - If you already pushed the commits:
+
+     ```shell
+     git push origin my-branch --force-with-lease
+     ```
+
+     Some actions require a force push to make changes to the branch. For more information, see [Force push to a remote branch](#force-push-to-a-remote-branch).
+
+## Resolve conflicts from the command line
+
+To give you the most control over each change, you should fix complex conflicts locally from the command line, instead of in GitLab.
+
+Prerequisites:
+
+- You must have [permissions](../../user/permissions.md) to force push to branches.
+
+1. Open the terminal and check out your feature branch:
+
+   ```shell
+   git switch my-feature-branch
+   ```
+
+1. Rebase your branch against the target branch. In this example, the target branch is `main`:
+
+   ```shell
+   git fetch
+   git rebase origin/main
+   ```
+
+1. Open the conflicting file in your preferred code editor.
+1. Locate and resolve the conflict block:
+   1. Choose which version (before or after `=======`) you want to keep.
+   1. Delete the version you don't want to keep.
+   1. Delete the conflict markers.
 1. Save the file.
-1. Repeat the process if there are other conflicting files.
+1. Repeat the process for each file with conflicts.
 1. Stage your changes:
 
    ```shell
@@ -277,19 +223,101 @@ To fix conflicts locally, you can use the following method:
 1. Commit your changes:
 
    ```shell
-   git commit -m "Fix merge conflicts"
+   git commit -m "Resolve merge conflicts"
    ```
 
-1. Continue rebasing:
+   WARNING:
+   You can run `git rebase --abort` to stop the process before this point.
+   Git aborts the rebase and rolls back the branch to the state
+   before running `git rebase`. After you run `git rebase --continue`, you cannot abort the rebase.
+
+1. Continue the rebase:
 
    ```shell
    git rebase --continue
    ```
 
-   WARNING:
-   Up to this point, you can run `git rebase --abort` to stop the process.
-   Git aborts the rebase and rolls back the branch to the state you had before
-   running `git rebase`.
-   After you run `git rebase --continue` the rebase **cannot** be aborted.
+1. Force push the changes to your
+   remote branch:
 
-1. [Force-push](#force-push) to your remote branch.
+   ```shell
+    git push origin my-feature-branch --force-with-lease
+   ```
+
+## Force push to a remote branch
+
+Complex Git operations like squashing commits, resetting a branch, or rebasing rewrite branch history.
+Git requires a forced update for these changes.
+
+Force pushing is not recommended on shared branches, because you risk destroying
+others' changes.
+
+If the branch is [protected](../../user/project/repository/branches/protected.md),
+you can't force push unless you:
+
+- Unprotect it.
+- Allow force pushes.
+
+For more information, see [Allow force push on a protected branch](../../user/project/repository/branches/protected.md#allow-force-push-on-a-protected-branch).
+
+## Restore your backed up branch
+
+If a rebase or force push fails, restore your branch from its backup:
+
+1. Ensure you're on the correct branch:
+
+   ```shell
+   git checkout my-branch
+   ```
+
+1. Reset your branch to the backup:
+
+   ```shell
+   git reset --hard my-branch-backup
+   ```
+
+## Approving after rebase
+
+If you rebase a branch, you've added commits. If your project is configured to
+[prevent approvals by users who add commits](../../user/project/merge_requests/approvals/settings.md#prevent-approvals-by-users-who-add-commits), you can't approve a merge request you've rebased.
+
+## Related topics
+
+- [Revert and undo changes](undo.md)
+- [Git documentation for branches and rebases](https://git-scm.com/book/en/v2/Git-Branching-Rebasing)
+- [Project squash and merge settings](../../user/project/merge_requests/squash_and_merge.md#configure-squash-options-for-a-project)
+- [Merge conflicts](../../user/project/merge_requests/conflicts.md)
+
+## Troubleshooting
+
+For CI/CD pipeline troubleshooting information, see [Debugging CI/CD pipelines](../../ci/debugging.md).
+
+### `Unmergeable state` after `/rebase` quick action
+
+The `/rebase` command schedules a background task. The task attempts to rebase
+the changes in the source branch on the latest commit of the target branch.
+If, after using the `/rebase`
+[quick action](../../user/project/quick_actions.md#issues-merge-requests-and-epics),
+you see this error, a rebase cannot be scheduled:
+
+```plaintext
+This merge request is currently in an unmergeable state, and cannot be rebased.
+```
+
+This error occurs if any of these conditions are true:
+
+- Conflicts exist between the source and target branches.
+- The source branch contains no commits.
+- Either the source or target branch does not exist.
+- An error has occurred, resulting in no diff being generated.
+
+To resolve the `unmergeable state` error:
+
+1. Resolve any merge conflicts.
+1. Confirm the source branch exists, and has commits.
+1. Confirm the target branch exists.
+1. Confirm the diff has been generated.
+
+### `/merge` quick action ignored after `/rebase`
+
+If `/rebase` is used, `/merge` is ignored to avoid a race condition where the source branch is merged or deleted before it is rebased.

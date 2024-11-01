@@ -1,12 +1,14 @@
+<!-- eslint-disable vue/multi-word-component-names -->
 <script>
-import { GlDeprecatedSkeletonLoading as GlSkeletonLoading, GlTable, GlAvatar } from '@gitlab/ui';
+import { GlSkeletonLoader, GlTable, GlAvatar } from '@gitlab/ui';
+// eslint-disable-next-line no-restricted-imports
 import { mapState, mapActions } from 'vuex';
 import { __, s__ } from '~/locale';
 import TablePagination from '~/vue_shared/components/pagination/table_pagination.vue';
 
 export default {
   components: {
-    GlSkeletonLoading,
+    GlSkeletonLoader,
     GlTable,
     GlAvatar,
     TablePagination,
@@ -21,7 +23,7 @@ export default {
     },
     {
       key: 'identity',
-      label: s__('GroupSAML|Identity'),
+      label: s__('GroupSAML|Identifier'),
     },
   ],
   mounted() {
@@ -37,11 +39,11 @@ export default {
 </script>
 <template>
   <div class="gl-mt-3">
-    <gl-skeleton-loading v-if="isInitialLoadInProgress" />
+    <gl-skeleton-loader v-if="isInitialLoadInProgress" />
     <gl-table v-else :items="members" :fields="$options.fields">
       <template #cell(name)="{ item }">
-        <span class="d-flex">
-          <gl-avatar v-gl-tooltip :src="item.avatar_url" :size="48" />
+        <span class="gl-flex">
+          <gl-avatar :src="item.avatar_url" :size="48" />
           <div class="ml-2">
             <div class="font-weight-bold">
               <a
@@ -53,7 +55,7 @@ export default {
                 {{ item.name }}
               </a>
             </div>
-            <div class="cgray">@{{ item.username }}</div>
+            <div class="gl-text-primary">@{{ item.username }}</div>
           </div>
         </span>
       </template>

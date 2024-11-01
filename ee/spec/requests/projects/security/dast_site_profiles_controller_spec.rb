@@ -2,11 +2,11 @@
 
 require 'spec_helper'
 
-RSpec.describe Projects::Security::DastSiteProfilesController, type: :request do
+RSpec.describe Projects::Security::DastSiteProfilesController, type: :request, feature_category: :dynamic_application_security_testing do
   include GraphqlHelpers
 
   let(:project) { create(:project) }
-  let(:user) { create(:user) }
+  let_it_be(:user) { create(:user) }
   let(:dast_site_profile) { create(:dast_site_profile, project: project) }
 
   def with_feature_available
@@ -19,7 +19,7 @@ RSpec.describe Projects::Security::DastSiteProfilesController, type: :request do
   end
 
   shared_examples 'a GET request' do
-    include_context '"Security & Compliance" permissions' do
+    include_context '"Security and compliance" permissions' do
       let(:valid_request) { get path }
 
       before_request do
@@ -78,12 +78,12 @@ RSpec.describe Projects::Security::DastSiteProfilesController, type: :request do
 
   describe 'GET #new' do
     it_behaves_like 'a GET request' do
-      let(:path) { new_project_security_configuration_dast_scans_dast_site_profile_path(project) }
+      let(:path) { new_project_security_configuration_profile_library_dast_site_profile_path(project) }
     end
   end
 
   describe 'GET #edit' do
-    let(:edit_path) { edit_project_security_configuration_dast_scans_dast_site_profile_path(project, dast_site_profile) }
+    let(:edit_path) { edit_project_security_configuration_profile_library_dast_site_profile_path(project, dast_site_profile) }
 
     it_behaves_like 'a GET request' do
       let(:path) { edit_path }
@@ -96,40 +96,60 @@ RSpec.describe Projects::Security::DastSiteProfilesController, type: :request do
       end
 
       context 'record exists' do
+        let(:dast_site_profile) { create(:dast_site_profile, :with_dast_submit_field, project: project, target_type: 'api', scan_method: 'openapi') }
+
         before do
-          create(:dast_site_profile_secret_variable, dast_site_profile: dast_site_profile, key: Dast::SiteProfileSecretVariable::PASSWORD)
-          create(:dast_site_profile_secret_variable, dast_site_profile: dast_site_profile, key: Dast::SiteProfileSecretVariable::REQUEST_HEADERS)
+          create(:dast_site_profile_secret_variable, :password, dast_site_profile: dast_site_profile)
+          create(:dast_site_profile_secret_variable, :request_headers, dast_site_profile: dast_site_profile)
         end
 
         it 'includes a serialized dast_profile in the response body' do
           get edit_path
 
-          json_data = {
-            id: global_id_of(dast_site_profile),
-            name: dast_site_profile.name,
-            targetUrl:  dast_site_profile.dast_site.url,
+          json_data = a_graphql_entity_for(
+            dast_site_profile, :name, :excluded_urls, :referenced_in_security_policies,
+            targetUrl: dast_site_profile.dast_site.url,
             targetType: dast_site_profile.target_type.upcase,
-            excludedUrls:  dast_site_profile.excluded_urls,
-            requestHeaders:  Dast::SiteProfilePresenter::REDACTED_REQUEST_HEADERS,
-            auth: {
+            requestHeaders: Dast::SiteProfilePresenter::REDACTED_REQUEST_HEADERS,
+            scan_method: dast_site_profile.scan_method.upcase,
+            auth: a_graphql_entity_for(
               enabled: dast_site_profile.auth_enabled,
               url: dast_site_profile.auth_url,
               username: dast_site_profile.auth_username,
               usernameField: dast_site_profile.auth_username_field,
               password: Dast::SiteProfilePresenter::REDACTED_PASSWORD,
-              passwordField: dast_site_profile.auth_password_field
-            },
-            referencedInSecurityPolicies: dast_site_profile.referenced_in_security_policies
-          }.to_json
+              passwordField: dast_site_profile.auth_password_field,
+              submitField: dast_site_profile.auth_submit_field
+            )
+          )
 
           form = Nokogiri::HTML.parse(response.body).at_css('div.js-dast-site-profile-form')
+          serialized = Gitlab::Json.parse(form.attributes['data-site-profile'].value)
 
-          expect(form.attributes['data-site-profile'].value).to include(json_data)
+          expect(serialized).to match(json_data)
         end
       end
 
       context 'record does not exist' do
         let(:dast_site_profile) { 0 }
+
+        it 'sees a 404 error' do
+          get edit_path
+
+          expect(response).to have_gitlab_http_status(:not_found)
+        end
+      end
+
+      context 'can not edit scan' do
+        let_it_be(:project, reload: true) { create(:project, :repository) }
+        let_it_be(:protected_branch) { create(:protected_branch, authorize_user_to_push: nil, authorize_user_to_merge: nil, project: project, name: 'master') }
+        let_it_be(:dast_profile) { create(:dast_profile, project: project, branch_name: protected_branch.name) }
+        let_it_be(:dast_site_profile) { dast_profile.dast_site_profile }
+
+        before_all do
+          project.add_developer(user)
+          login_as(user)
+        end
 
         it 'sees a 404 error' do
           get edit_path

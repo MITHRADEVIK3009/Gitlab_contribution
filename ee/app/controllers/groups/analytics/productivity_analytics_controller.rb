@@ -1,12 +1,8 @@
 # frozen_string_literal: true
 
 class Groups::Analytics::ProductivityAnalyticsController < Groups::Analytics::ApplicationController
-  increment_usage_counter Gitlab::UsageDataCounters::ProductivityAnalyticsCounter,
-    :views, only: :show, if: -> { request.format.html? }
-
   layout 'group'
 
-  before_action :load_group
   before_action :load_project
   before_action :build_request_params
   before_action -> {
@@ -20,9 +16,15 @@ class Groups::Analytics::ProductivityAnalyticsController < Groups::Analytics::Ap
   before_action :validate_params, only: :show, if: -> { request.format.json? }
 
   include IssuableCollections
-  include RedisTracking
+  include ProductAnalyticsTracking
 
-  track_redis_hll_event :show, name: 'g_analytics_productivity'
+  track_internal_event :show, name: 'view_productivity_analytics'
+
+  track_event :show,
+    name: 'g_analytics_productivity',
+    action: 'perform_analytics_usage_action',
+    label: 'redis_hll_counters.analytics.analytics_total_unique_counts_monthly',
+    destinations: %i[redis_hll snowplow]
 
   def show
     respond_to do |format|
@@ -98,14 +100,22 @@ class Groups::Analytics::ProductivityAnalyticsController < Groups::Analytics::Ap
     @productivity_analytics ||= ProductivityAnalytics.new(merge_requests: finder.execute, sort: params[:sort])
   end
 
-  # rubocop: disable CodeReuse/ActiveRecord
   def include_relations(paginated_mrs)
     # Due to Rails bug: https://github.com/rails/rails/issues/34889 we can't use .includes statement
     # to avoid N+1 call when we load custom columns.
     # So we load relations manually here.
-    preloader = ActiveRecord::Associations::Preloader.new
-    preloader.preload(paginated_mrs, { author: [], target_project: { namespace: :route } })
+    ActiveRecord::Associations::Preloader.new(
+      records: paginated_mrs,
+      associations: { author: [], target_project: { namespace: :route } }
+    ).call
     paginated_mrs
   end
-  # rubocop: enable CodeReuse/ActiveRecord
+
+  def tracking_namespace_source
+    @group
+  end
+
+  def tracking_project_source
+    nil
+  end
 end

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Groups::Epics::NotesController do
+RSpec.describe Groups::Epics::NotesController, feature_category: :portfolio_management do
   let(:user) { create(:user) }
   let(:group) { create(:group) }
   let(:epic) { create(:epic, group: group) }
@@ -28,6 +28,8 @@ RSpec.describe Groups::Epics::NotesController do
       group.add_developer(user)
       sign_in(user)
       note
+
+      request.headers['X-Last-Fetched-At'] = 0
     end
 
     it 'responds with array of notes' do
@@ -39,7 +41,9 @@ RSpec.describe Groups::Epics::NotesController do
 
     context 'with cross-reference system note that is not visible to the current user', :request_store do
       it "does not return any note" do
-        expect_any_instance_of(Note).to receive(:readable_by?).and_return(false)
+        expect_next_found_instance_of(Note) do |instance|
+          expect(instance).to receive(:readable_by?).and_return(false)
+        end
 
         get :index, params: request_params
 
@@ -81,7 +85,7 @@ RSpec.describe Groups::Epics::NotesController do
       let(:issue) { create(:issue, project: project) }
       let!(:discussion) { create(:discussion_note_on_issue, noteable: issue, project: issue.project) }
 
-      let(:epic) { Epics::IssuePromoteService.new(project: project, current_user: user).execute(issue) }
+      let(:epic) { Epics::IssuePromoteService.new(container: project, current_user: user).execute(issue) }
       let(:request_params) do
         {
           note: { note: 'reply note', noteable_id: epic.id, noteable_type: 'Epic' },
@@ -100,9 +104,37 @@ RSpec.describe Groups::Epics::NotesController do
       end
     end
 
-    it_behaves_like 'request exceeding rate limit', :clean_gitlab_redis_cache do
-      let(:params) { request_params.except(:format) }
-      let(:request_full_path) { group_epic_notes_path(group, epic) }
+    it_behaves_like 'create notes request exceeding rate limit', :clean_gitlab_redis_cache do
+      let(:current_user) { user }
+
+      def request
+        post :create, params: request_params.except(:format)
+      end
+    end
+
+    context 'when epic is locked' do
+      before do
+        epic.work_item.update!(discussion_locked: true)
+      end
+
+      it 'creates new note when user is a group member' do
+        sign_in(user)
+
+        expect { post :create, params: request_params }.to change { Note.count }.by(1)
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(parsed_response[:errors]).to be_nil
+        expect(parsed_response[:note]).to eq('some note')
+        expect(parsed_response[:author][:username]).to eq(user.username)
+      end
+
+      it 'does not create a note when user is not a group member' do
+        sign_in(create(:user))
+
+        expect { post :create, params: request_params }.to not_change { Note.count }
+
+        expect(response).to have_gitlab_http_status(:not_found)
+      end
     end
   end
 
@@ -185,17 +217,17 @@ RSpec.describe Groups::Epics::NotesController do
 
     it "toggles the award emoji" do
       expect do
-        post(:toggle_award_emoji, params: request_params.merge(name: "thumbsup"))
+        post(:toggle_award_emoji, params: request_params.merge(name: AwardEmoji::THUMBS_UP))
       end.to change { note.award_emoji.count }.by(1)
 
       expect(response).to have_gitlab_http_status(:ok)
     end
 
     it "removes the already awarded emoji" do
-      post(:toggle_award_emoji, params: request_params.merge(name: "thumbsup"))
+      post(:toggle_award_emoji, params: request_params.merge(name: AwardEmoji::THUMBS_UP))
 
       expect do
-        post(:toggle_award_emoji, params: request_params.merge(name: "thumbsup"))
+        post(:toggle_award_emoji, params: request_params.merge(name: AwardEmoji::THUMBS_UP))
       end.to change { AwardEmoji.count }.by(-1)
 
       expect(response).to have_gitlab_http_status(:ok)

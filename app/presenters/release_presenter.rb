@@ -1,27 +1,21 @@
 # frozen_string_literal: true
 
 class ReleasePresenter < Gitlab::View::Presenter::Delegated
-  include ActionView::Helpers::UrlHelper
-
-  presents :release
-
-  delegate :project, :tag, to: :release
+  presents ::Release, as: :release
 
   def commit_path
-    return unless release.commit && can_download_code?
+    return unless release.commit && can_read_code?
 
     project_commit_path(project, release.commit.id)
   end
 
   def tag_path
-    return unless can_download_code?
+    return unless can_read_code?
 
     project_tag_path(project, release.tag)
   end
 
   def self_url
-    return unless can_download_code?
-
     project_release_url(project, release)
   end
 
@@ -51,16 +45,18 @@ class ReleasePresenter < Gitlab::View::Presenter::Delegated
     edit_project_release_url(project, release)
   end
 
+  delegator_override :assets_count
   def assets_count
-    if can_download_code?
+    if can_read_code?
       release.assets_count
     else
       release.assets_count(except: [:sources])
     end
   end
 
+  delegator_override :name
   def name
-    can_download_code? ? release.name : "Release-#{release.id}"
+    release.name
   end
 
   def download_url(filepath)
@@ -71,8 +67,8 @@ class ReleasePresenter < Gitlab::View::Presenter::Delegated
 
   private
 
-  def can_download_code?
-    can?(current_user, :download_code, project)
+  def can_read_code?
+    can?(current_user, :read_code, project)
   end
 
   def params_for_issues_and_mrs(state: 'opened')

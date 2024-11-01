@@ -5,32 +5,21 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
-	"time"
 
 	"gitlab.com/gitlab-org/gitlab/workhorse/internal/httprs"
+	"gitlab.com/gitlab-org/gitlab/workhorse/internal/transport"
 
-	"gitlab.com/gitlab-org/labkit/correlation"
 	"gitlab.com/gitlab-org/labkit/mask"
-	"gitlab.com/gitlab-org/labkit/tracing"
 )
 
 var httpClient = &http.Client{
-	Transport: tracing.NewRoundTripper(correlation.NewInstrumentedRoundTripper(&http.Transport{
-		Proxy: http.ProxyFromEnvironment,
-		DialContext: (&net.Dialer{
-			Timeout:   30 * time.Second,
-			KeepAlive: 10 * time.Second,
-		}).DialContext,
-		IdleConnTimeout:       30 * time.Second,
-		TLSHandshakeTimeout:   10 * time.Second,
-		ExpectContinueTimeout: 10 * time.Second,
-		ResponseHeaderTimeout: 30 * time.Second,
-		DisableCompression:    true,
-	})),
+	Transport: transport.NewRestrictedTransport(
+		transport.WithDisabledCompression(), // To avoid bugs when serving compressed files from object storage
+	),
 }
 
 type archive struct {
@@ -87,27 +76,29 @@ func openHTTPArchive(ctx context.Context, archivePath string) (*archive, error) 
 	req = req.WithContext(ctx)
 
 	resp, err := httpClient.Do(req.WithContext(ctx))
-	if err != nil {
+	switch {
+	case err != nil:
 		return nil, fmt.Errorf("HTTP GET %q: %v", scrubbedArchivePath, err)
-	} else if resp.StatusCode == http.StatusNotFound {
+	case resp.StatusCode == http.StatusNotFound:
 		return nil, ErrorCode[CodeArchiveNotFound]
-	} else if resp.StatusCode != http.StatusOK {
+	case resp.StatusCode != http.StatusOK:
 		return nil, fmt.Errorf("HTTP GET %q: %d: %v", scrubbedArchivePath, resp.StatusCode, resp.Status)
 	}
 
-	rs := httprs.NewHttpReadSeeker(resp, httpClient)
+	rs := httprs.NewHTTPReadSeeker(resp, httpClient)
 
 	go func() {
 		<-ctx.Done()
-		resp.Body.Close()
-		rs.Close()
+		_ = resp.Body.Close()
+		_ = rs.Close()
 	}()
 
 	return &archive{reader: rs, size: resp.ContentLength}, nil
 }
 
 func openFileArchive(ctx context.Context, archivePath string) (*archive, error) {
-	file, err := os.Open(archivePath)
+	cleanArchivePath := filepath.Clean(archivePath)
+	file, err := os.Open(cleanArchivePath)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, ErrorCode[CodeArchiveNotFound]
@@ -117,7 +108,9 @@ func openFileArchive(ctx context.Context, archivePath string) (*archive, error) 
 	go func() {
 		<-ctx.Done()
 		// We close the archive from this goroutine so that we can safely return a *zip.Reader instead of a *zip.ReadCloser
-		file.Close()
+		if err = file.Close(); err != nil {
+			fmt.Printf("Error closing archive: %v\n", err)
+		}
 	}()
 
 	stat, err := file.Stat()

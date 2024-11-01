@@ -7,10 +7,10 @@ module API
         # This is a method instead of a constant, allowing EE to more easily
         # extend it.
         {
-          Issue => :issue_tracking,
-          Snippet => :snippets,
-          MergeRequest => :code_review,
-          Commit => :code_review
+          Issue => :team_planning,
+          Snippet => :source_code_management,
+          MergeRequest => :code_review_workflow,
+          Commit => :code_review_workflow
         }
       end
     end

@@ -1,15 +1,14 @@
-import Vue from 'vue';
 import {
-  PAGINATION_SORT_FIELD_END_EVENT,
+  PAGINATION_SORT_FIELD_DURATION,
   PAGINATION_SORT_DIRECTION_DESC,
-} from '~/cycle_analytics/constants';
+} from '~/analytics/cycle_analytics/constants';
 import { convertObjectPropsToCamelCase } from '~/lib/utils/common_utils';
 import { transformRawStages, prepareStageErrors, formatMedianValuesWithOverview } from '../utils';
 import * as types from './mutation_types';
 
 export default {
-  [types.SET_FEATURE_FLAGS](state, featureFlags) {
-    state.featureFlags = featureFlags;
+  [types.SET_FEATURES](state, features) {
+    state.features = features;
   },
   [types.SET_SELECTED_PROJECTS](state, projects) {
     state.selectedProjects = projects;
@@ -20,6 +19,9 @@ export default {
   [types.SET_DATE_RANGE](state, { createdBefore, createdAfter }) {
     state.createdBefore = createdBefore;
     state.createdAfter = createdAfter;
+  },
+  [types.SET_PREDEFINED_DATE_RANGE](state, predefinedDateRange) {
+    state.predefinedDateRange = predefinedDateRange;
   },
   [types.SET_STAGE_EVENTS](state, data = []) {
     state.formEvents = data.map((ev) => convertObjectPropsToCamelCase(ev, { deep: true }));
@@ -79,39 +81,68 @@ export default {
     state.stageCounts = {};
   },
   [types.REQUEST_GROUP_STAGES](state) {
+    state.isFetchingGroupStagesAndEvents = true;
     state.stages = [];
   },
   [types.RECEIVE_GROUP_STAGES_ERROR](state) {
+    state.isFetchingGroupStagesAndEvents = false;
     state.stages = [];
   },
   [types.RECEIVE_GROUP_STAGES_SUCCESS](state, stages) {
+    state.isFetchingGroupStagesAndEvents = false;
     state.stages = transformRawStages(stages);
+  },
+  [types.REQUEST_GROUP_LABELS](state) {
+    state.isFetchingGroupLabels = true;
+    state.defaultGroupLabels = [];
+  },
+  [types.RECEIVE_GROUP_LABELS_ERROR](state) {
+    state.isFetchingGroupLabels = false;
+    state.defaultGroupLabels = [];
+  },
+  [types.RECEIVE_GROUP_LABELS_SUCCESS](state, groupLabels = []) {
+    state.isFetchingGroupLabels = false;
+    state.defaultGroupLabels = groupLabels.map(convertObjectPropsToCamelCase);
   },
   [types.INITIALIZE_VSA](
     state,
     {
-      group = null,
+      groupPath = null,
       createdAfter = null,
       createdBefore = null,
       selectedProjects = [],
       selectedValueStream = {},
       defaultStageConfig = [],
       pagination = {},
+      aggregation = {},
+      namespace = {},
+      canEdit = false,
+      enableVsdLink = false,
+      enableCustomizableStages = false,
+      enableProjectsFilter = false,
+      projectId = null,
     } = {},
   ) {
     state.isLoading = true;
-    state.currentGroup = group;
+    state.projectId = projectId;
+    state.groupPath = groupPath;
     state.selectedProjects = selectedProjects;
     state.selectedValueStream = selectedValueStream;
     state.createdBefore = createdBefore;
     state.createdAfter = createdAfter;
     state.defaultStageConfig = defaultStageConfig;
+    state.namespace = namespace;
+    state.canEdit = canEdit;
+    state.enableVsdLink = enableVsdLink;
+    state.enableCustomizableStages = enableCustomizableStages;
+    state.enableProjectsFilter = enableProjectsFilter;
 
-    Vue.set(state, 'pagination', {
+    state.aggregation = aggregation;
+    state.pagination = {
       page: pagination.page ?? state.pagination.page,
       sort: pagination.sort ?? state.pagination.sort,
       direction: pagination.direction ?? state.pagination.direction,
-    });
+    };
   },
   [types.INITIALIZE_VALUE_STREAM_SUCCESS](state) {
     state.isLoading = false;
@@ -125,10 +156,13 @@ export default {
     state.createValueStreamErrors = { ...rest, stages: prepareStageErrors(stages, stageErrors) };
     state.isCreatingValueStream = false;
   },
-  [types.RECEIVE_CREATE_VALUE_STREAM_SUCCESS](state, valueStream) {
+  [types.RECEIVE_CREATE_VALUE_STREAM_SUCCESS](state, valueStream = {}) {
     state.isCreatingValueStream = false;
     state.createValueStreamErrors = {};
     state.selectedValueStream = convertObjectPropsToCamelCase(valueStream, { deep: true });
+
+    const { stages = [] } = valueStream;
+    state.stages = transformRawStages(stages);
   },
   [types.REQUEST_UPDATE_VALUE_STREAM](state) {
     state.isEditingValueStream = true;
@@ -178,11 +212,14 @@ export default {
       });
   },
   [types.SET_PAGINATION](state, { page, hasNextPage, sort, direction }) {
-    Vue.set(state, 'pagination', {
+    state.pagination = {
       page,
       hasNextPage,
-      sort: sort || PAGINATION_SORT_FIELD_END_EVENT,
+      sort: sort || PAGINATION_SORT_FIELD_DURATION,
       direction: direction || PAGINATION_SORT_DIRECTION_DESC,
-    });
+    };
+  },
+  [types.SET_CREATING_AGGREGATION](state, value) {
+    state.isCreatingAggregation = value;
   },
 };

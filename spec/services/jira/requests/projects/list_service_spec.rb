@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Jira::Requests::Projects::ListService do
+RSpec.describe Jira::Requests::Projects::ListService, feature_category: :groups_and_projects do
   include AfterNextHelpers
 
   let(:jira_integration) { create(:jira_integration) }
@@ -43,20 +43,7 @@ RSpec.describe Jira::Requests::Projects::ListService do
           stub_request(:get, expected_url_pattern).to_return(status: 200, body: response_body, headers: response_headers)
         end
 
-        context 'when the request to Jira returns an error' do
-          before do
-            expect_next(JIRA::Client).to receive(:get).and_raise(Timeout::Error)
-          end
-
-          it 'returns an error response' do
-            expect(Gitlab::ProjectServiceLogger).to receive(:error).with(
-              hash_including(
-                error: hash_including(:exception_class, :exception_message, :exception_backtrace)))
-              .and_call_original
-            expect(subject.error?).to be_truthy
-            expect(subject.message).to eq('Jira request error: Timeout::Error')
-          end
-        end
+        it_behaves_like 'a service that handles Jira API errors'
 
         context 'when jira runs on a subpath' do
           let(:jira_integration) { create(:jira_integration, url: 'http://jira.example.com/jira') }
@@ -86,7 +73,7 @@ RSpec.describe Jira::Requests::Projects::ListService do
             payload = subject.payload
 
             expect(subject.success?).to be_truthy
-            expect(payload[:projects].map(&:key)).to eq(%w(pr1 pr2))
+            expect(payload[:projects].map(&:key)).to eq(%w[pr1 pr2])
             expect(payload[:is_last]).to be_truthy
           end
 
@@ -97,7 +84,7 @@ RSpec.describe Jira::Requests::Projects::ListService do
               payload = subject.payload
 
               expect(subject.success?).to be_truthy
-              expect(payload[:projects].map(&:key)).to eq(%w(pr1))
+              expect(payload[:projects].map(&:key)).to eq(%w[pr1])
               expect(payload[:is_last]).to be_truthy
             end
           end

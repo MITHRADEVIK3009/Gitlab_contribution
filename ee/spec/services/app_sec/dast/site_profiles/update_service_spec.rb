@@ -2,14 +2,14 @@
 
 require 'spec_helper'
 
-RSpec.describe AppSec::Dast::SiteProfiles::UpdateService do
+RSpec.describe AppSec::Dast::SiteProfiles::UpdateService, feature_category: :dynamic_application_security_testing do
   let_it_be(:user) { create(:user) }
   let_it_be(:project) { create(:project, creator: user) }
   let_it_be(:dast_site_profile) { create(:dast_site_profile, project: project) }
   let_it_be(:dast_site_profile_id) { dast_site_profile.id }
 
-  let_it_be(:request_headers_variable) { create(:dast_site_profile_secret_variable, key: Dast::SiteProfileSecretVariable::REQUEST_HEADERS, dast_site_profile: dast_site_profile) }
-  let_it_be(:password_variable) { create(:dast_site_profile_secret_variable, key: Dast::SiteProfileSecretVariable::PASSWORD, dast_site_profile: dast_site_profile) }
+  let_it_be(:request_headers_variable) { create(:dast_site_profile_secret_variable, :request_headers, dast_site_profile: dast_site_profile) }
+  let_it_be(:password_variable) { create(:dast_site_profile_secret_variable, :password, dast_site_profile: dast_site_profile) }
 
   let_it_be(:new_profile_name) { SecureRandom.hex }
   let_it_be(:new_target_url) { generate(:url) }
@@ -30,6 +30,7 @@ RSpec.describe AppSec::Dast::SiteProfiles::UpdateService do
       auth_url: new_auth_url,
       auth_username_field: 'login[username]',
       auth_password_field: 'login[password]',
+      auth_submit_field: 'css:button[type="submit_other"]',
       auth_username: new_auth_username,
       auth_password: new_auth_password
     }
@@ -61,6 +62,38 @@ RSpec.describe AppSec::Dast::SiteProfiles::UpdateService do
       end
     end
 
+    context 'when the site profile is associated with a branch' do
+      let_it_be(:project) { create(:project, :repository) }
+      let_it_be(:dast_site_profile) { create(:dast_site_profile, project: project) }
+      let_it_be(:dast_site_profile_id) { dast_site_profile.id }
+      let_it_be(:dast_profile) { create(:dast_profile, project: project, branch_name: 'master', dast_site_profile_id: dast_site_profile.id) }
+
+      before do
+        project.add_developer(user)
+      end
+
+      context 'when the user is allowed to push to the branch' do
+        it 'returns a success status' do
+          expect_next_instance_of(Gitlab::UserAccess) do |instance|
+            expect(instance).to receive(:can_push_to_branch?).with('master').and_return(true)
+          end
+
+          expect(status).to eq(:success)
+        end
+      end
+
+      context 'when the user is not allowed to push to the branch' do
+        it 'returns an error' do
+          expect_next_instance_of(Gitlab::UserAccess) do |instance|
+            expect(instance).to receive(:can_push_to_branch?).with('master').and_return(false)
+          end
+
+          expect(status).to eq(:error)
+          expect(message).to eq("Cannot modify #{dast_site_profile.name} referenced in scan")
+        end
+      end
+    end
+
     context 'when the user can run a dast scan' do
       before do
         project.add_developer(user)
@@ -87,7 +120,7 @@ RSpec.describe AppSec::Dast::SiteProfiles::UpdateService do
         audit_events = AuditEvent.where(author_id: user.id)
 
         aggregate_failures do
-          expect(audit_events.count).to be(9)
+          expect(audit_events.count).to be(10)
 
           audit_events.each do |event|
             expect(event.author).to eq(user)
@@ -98,30 +131,20 @@ RSpec.describe AppSec::Dast::SiteProfiles::UpdateService do
           end
 
           custom_messages = audit_events.map(&:details).pluck(:custom_message)
+
           expected_custom_messages = [
             "Changed DAST site profile name from #{dast_profile.name} to #{new_profile_name}",
             "Changed DAST site profile target_url from #{dast_profile.dast_site.url} to #{new_target_url}",
             'Changed DAST site profile excluded_urls (long value omitted)',
             "Changed DAST site profile auth_url from #{dast_profile.auth_url} to #{new_auth_url}",
             "Changed DAST site profile auth_username_field from #{dast_profile.auth_username_field} to login[username]",
+            "Changed DAST site profile auth_submit_field from #{dast_profile.auth_submit_field} to css:button[type=\"submit_other\"]",
             "Changed DAST site profile auth_password_field from #{dast_profile.auth_password_field} to login[password]",
             "Changed DAST site profile auth_username from #{dast_profile.auth_username} to #{new_auth_username}",
             "Changed DAST site profile auth_password (secret value omitted)",
             "Changed DAST site profile request_headers (secret value omitted)"
           ]
           expect(custom_messages).to match_array(expected_custom_messages)
-        end
-      end
-
-      context 'when the target url is localhost' do
-        let(:new_target_url) { 'http://localhost:3000/hello-world' }
-
-        it 'returns an error status' do
-          expect(status).to eq(:error)
-        end
-
-        it 'populates errors' do
-          expect(errors).to include('Url is blocked: Requests to localhost are not allowed')
         end
       end
 
@@ -196,7 +219,7 @@ RSpec.describe AppSec::Dast::SiteProfiles::UpdateService do
 
       shared_examples 'it handles secret variable updating failure' do
         before do
-          allow_next_instance_of(Dast::SiteProfileSecretVariables::CreateOrUpdateService) do |service|
+          allow_next_instance_of(AppSec::Dast::SiteProfileSecretVariables::CreateOrUpdateService) do |service|
             response = ServiceResponse.error(message: 'Something went wrong')
 
             allow(service).to receive(:execute).and_return(response)
@@ -222,8 +245,33 @@ RSpec.describe AppSec::Dast::SiteProfiles::UpdateService do
           end
         end
 
+        context 'when target URL is changed' do
+          let(:params) { default_params.merge(target_url: 'https://newurl.com') }
+
+          it 'deletes the variable' do
+            variable = Dast::SiteProfileSecretVariable.find_by(key: key, dast_site_profile: dast_site_profile)
+
+            subject
+
+            expect { variable.reload }.to raise_error(ActiveRecord::RecordNotFound)
+          end
+        end
+
+        context 'when auth URL is changed' do
+          let(:params) { default_params.merge(auth_url: 'https://newurl.com') }
+
+          it 'deletes the variable' do
+            variable = Dast::SiteProfileSecretVariable.find_by(key: key, dast_site_profile: dast_site_profile)
+
+            subject
+
+            expect { variable.reload }.to raise_error(ActiveRecord::RecordNotFound)
+          end
+        end
+
         context 'when the input value is absent' do
-          let(:params) { default_params.except(argument) }
+          let(:original_urls) { { target_url: dast_site_profile.dast_site.url, auth_url: dast_site_profile.auth_url } }
+          let(:params) { default_params.except(argument).merge(original_urls) }
 
           it 'does not delete the secret variable' do
             variable = Dast::SiteProfileSecretVariable.find_by(key: key, dast_site_profile: dast_site_profile)

@@ -7,23 +7,28 @@ module Banzai
     #
     # Based on HTML::Pipeline::EmojiFilter
     class EmojiFilter < HTML::Pipeline::Filter
-      IGNORED_ANCESTOR_TAGS = %w(pre code tt).to_set
-      IGNORE_UNICODE_EMOJIS = %w(™ © ®).freeze
+      prepend Concerns::TimeoutFilterHandler
+      prepend Concerns::PipelineTimingCheck
+
+      IGNORED_ANCESTOR_TAGS = %w[pre code tt].to_set
 
       def call
-        doc.xpath('descendant-or-self::text()').each do |node|
-          content = node.to_html
+        @emoji_count = 0
+
+        doc.xpath('descendant-or-self::text()[not(ancestor::a[@data-footnote-backref])]').each do |node|
+          break if Banzai::Filter.filter_item_limit_exceeded?(@emoji_count)
           next if has_ancestor?(node, IGNORED_ANCESTOR_TAGS)
 
-          next unless content.include?(':') || node.text.match(emoji_unicode_pattern)
+          content = node.to_html
 
           html = emoji_unicode_element_unicode_filter(content)
-          html = emoji_name_element_unicode_filter(html)
+          html = emoji_name_element_unicode_filter(html) if content.include?(':')
 
           next if html == content
 
           node.replace(html)
         end
+
         doc
       end
 
@@ -33,9 +38,16 @@ module Banzai
       #
       # Returns a String with :emoji: replaced with gl-emoji unicode.
       def emoji_name_element_unicode_filter(text)
-        text.gsub(emoji_pattern) do |match|
-          name = Regexp.last_match(1)
-          Gitlab::Emoji.gl_emoji_tag(name)
+        Gitlab::Utils::Gsub
+          .gsub_with_limit(text, emoji_pattern, limit: Banzai::Filter::FILTER_ITEM_LIMIT) do |match_data|
+          emoji = TanukiEmoji.find_by_alpha_code(match_data[0])
+
+          if emoji
+            @emoji_count += 1
+            Gitlab::Emoji.gl_emoji_tag(emoji)
+          else
+            match_data[0]
+          end
         end
       end
 
@@ -45,27 +57,28 @@ module Banzai
       #
       # Returns a String with unicode emoji replaced with gl-emoji unicode.
       def emoji_unicode_element_unicode_filter(text)
-        text.gsub(emoji_unicode_pattern) do |moji|
-          emoji_info = Gitlab::Emoji.emojis_by_moji[moji]
-          Gitlab::Emoji.gl_emoji_tag(emoji_info['name'])
+        Gitlab::Utils::Gsub
+          .gsub_with_limit(text, emoji_unicode_pattern, limit: Banzai::Filter::FILTER_ITEM_LIMIT) do |match_data|
+          emoji = TanukiEmoji.find_by_codepoints(match_data[0])
+
+          if emoji
+            @emoji_count += 1
+            Gitlab::Emoji.gl_emoji_tag(emoji)
+          else
+            match_data[0]
+          end
         end
       end
 
       # Build a regexp that matches all valid :emoji: names.
       def self.emoji_pattern
-        @emoji_pattern ||=
-          %r{(?<=[^[:alnum:]:]|\n|^)
-          :(#{Gitlab::Emoji.emojis_names.map { |name| Regexp.escape(name) }.join('|')}):
-          (?=[^[:alnum:]:]|$)}x
+        @emoji_pattern ||= TanukiEmoji.index.alpha_code_pattern
       end
 
-      # Build a regexp that matches all valid unicode emojis names.
       def self.emoji_unicode_pattern
-        @emoji_unicode_pattern ||=
-          begin
-            filtered_emojis = Gitlab::Emoji.emojis_unicodes - IGNORE_UNICODE_EMOJIS
-            /(#{filtered_emojis.map { |moji| Regexp.escape(moji) }.join('|')})/
-          end
+        # Use regex from unicode-emoji gem. This is faster than the built-in TanukiEmoji
+        # regex for large documents.
+        Unicode::Emoji::REGEX_VALID_INCLUDE_TEXT
       end
 
       private

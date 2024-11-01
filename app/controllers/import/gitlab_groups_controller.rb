@@ -3,24 +3,29 @@
 class Import::GitlabGroupsController < ApplicationController
   include WorkhorseAuthorization
 
-  before_action :ensure_group_import_enabled
-  before_action :import_rate_limit, only: %i[create]
+  before_action :check_import_rate_limit!, only: %i[create]
 
   feature_category :importers
+  urgency :low
 
   def create
     unless file_is_valid?(group_params[:file])
       return redirect_to new_group_path(anchor: 'import-group-pane'), alert: s_('GroupImport|Unable to process group import file')
     end
 
-    group_data = group_params.except(:file).merge(
-      visibility_level: closest_allowed_visibility_level,
-      import_export_upload: ImportExportUpload.new(import_file: group_params[:file])
-    )
+    group_data = group_params
+      .except(:file)
+      .merge(
+        visibility_level: closest_allowed_visibility_level,
+        import_export_upload: ImportExportUpload.new(import_file: group_params[:file], user: current_user)
+      )
+      .with_defaults(organization_id: Current.organization_id)
 
-    group = ::Groups::CreateService.new(current_user, group_data).execute
+    response = ::Groups::CreateService.new(current_user, group_data).execute
 
-    if group.persisted?
+    group = response[:group]
+
+    if response.success?
       if Groups::ImportExport::ImportService.new(group: group, user: current_user).async_execute
         redirect_to(
           group_path(group),
@@ -51,16 +56,9 @@ class Import::GitlabGroupsController < ApplicationController
     end
   end
 
-  def ensure_group_import_enabled
-    render_404 unless Feature.enabled?(:group_import_export, @group, default_enabled: true)
-  end
-
-  def import_rate_limit
-    if Gitlab::ApplicationRateLimiter.throttled?(:group_import, scope: current_user)
-      Gitlab::ApplicationRateLimiter.log_request(request, :group_import_request_limit, current_user)
-
-      flash[:alert] = _('This endpoint has been requested too many times. Try again later.')
-      redirect_to new_group_path
+  def check_import_rate_limit!
+    check_rate_limit!(:group_import, scope: current_user) do
+      redirect_to new_group_path, alert: _('This endpoint has been requested too many times. Try again later.')
     end
   end
 

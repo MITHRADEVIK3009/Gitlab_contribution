@@ -26,4 +26,14 @@ RSpec.describe Snippet do
       include_examples 'size checker for snippet'
     end
   end
+
+  describe '.by_repository_storage' do
+    let_it_be(:snippet_in_default_storage) { create(:project_snippet, :repository) }
+    let_it_be(:snippet_without_storage) { create(:project_snippet) }
+
+    it 'filters snippet by repository storage name' do
+      snippets = described_class.by_repository_storage("default")
+      expect(snippets).to eq([snippet_in_default_storage])
+    end
+  end
 end

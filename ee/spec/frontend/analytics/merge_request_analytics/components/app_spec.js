@@ -5,6 +5,7 @@ import ThroughputChart from 'ee/analytics/merge_request_analytics/components/thr
 import ThroughputTable from 'ee/analytics/merge_request_analytics/components/throughput_table.vue';
 import DateRange from '~/analytics/shared/components/daterange.vue';
 import UrlSync from '~/vue_shared/components/url_sync.vue';
+import PageHeading from '~/vue_shared/components/page_heading.vue';
 
 describe('MergeRequestAnalyticsApp', () => {
   let wrapper;
@@ -22,40 +23,35 @@ describe('MergeRequestAnalyticsApp', () => {
     createComponent();
   });
 
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
-
   it('displays the page title', () => {
-    const pageTitle = wrapper.find('[data-testid="pageTitle"').text();
+    const pageTitle = wrapper.findComponent(PageHeading).props('heading');
 
-    expect(pageTitle).toBe('Merge Request Analytics');
+    expect(pageTitle).toBe('Merge request analytics');
   });
 
   it('displays the filter bar component', () => {
-    expect(wrapper.find(FilterBar).exists()).toBe(true);
+    expect(wrapper.findComponent(FilterBar).exists()).toBe(true);
   });
 
   it('displays the date range component', () => {
-    expect(wrapper.find(DateRange).exists()).toBe(true);
+    expect(wrapper.findComponent(DateRange).exists()).toBe(true);
   });
 
   it('displays the throughput chart component', () => {
-    expect(wrapper.find(ThroughputChart).exists()).toBe(true);
+    expect(wrapper.findComponent(ThroughputChart).exists()).toBe(true);
   });
 
   it('displays the throughput table component', () => {
-    expect(wrapper.find(ThroughputTable).exists()).toBe(true);
+    expect(wrapper.findComponent(ThroughputTable).exists()).toBe(true);
   });
 
   describe('url sync', () => {
     it('includes the url sync component', () => {
-      expect(wrapper.find(UrlSync).exists()).toBe(true);
+      expect(wrapper.findComponent(UrlSync).exists()).toBe(true);
     });
 
     it('has the start and end date params', () => {
-      const urlSync = wrapper.find(UrlSync);
+      const urlSync = wrapper.findComponent(UrlSync);
 
       expect(urlSync.props('query')).toMatchObject({
         start_date: '2020-05-01',

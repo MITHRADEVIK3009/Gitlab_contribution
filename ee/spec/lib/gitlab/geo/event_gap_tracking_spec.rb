@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Geo::EventGapTracking, :clean_gitlab_redis_shared_state do
+RSpec.describe Gitlab::Geo::EventGapTracking, :clean_gitlab_redis_shared_state, feature_category: :geo_replication do
   let(:previous_event_id) { 7 }
   let(:gap_id) { previous_event_id + 1 }
   let(:event_id_with_gap) { previous_event_id + 2 }
@@ -78,12 +78,10 @@ RSpec.describe Gitlab::Geo::EventGapTracking, :clean_gitlab_redis_shared_state d
   end
 
   describe '#fill_gaps' do
-    it 'ignore gaps that are less than 10 minutes old' do
-      freeze_time do
-        gap_tracking.check!(event_id_with_gap)
+    it 'ignore gaps that are less than 10 minutes old', :freeze_time do
+      gap_tracking.check!(event_id_with_gap)
 
-        expect { |blk| gap_tracking.fill_gaps(&blk) }.not_to yield_with_args(anything)
-      end
+      expect { |blk| gap_tracking.fill_gaps(&blk) }.not_to yield_with_args(anything)
     end
 
     it 'handles gaps that are more than 10 minutes old' do
@@ -91,7 +89,7 @@ RSpec.describe Gitlab::Geo::EventGapTracking, :clean_gitlab_redis_shared_state d
 
       gap_event = create(:geo_event_log, id: gap_id)
 
-      Timecop.travel(12.minutes) do
+      travel_to(12.minutes.from_now) do
         expect { |blk| gap_tracking.fill_gaps(&blk) }.to yield_with_args(gap_event)
       end
 
@@ -101,7 +99,7 @@ RSpec.describe Gitlab::Geo::EventGapTracking, :clean_gitlab_redis_shared_state d
     it 'drops gaps older than 1 hour' do
       gap_tracking.check!(event_id_with_gap)
 
-      Timecop.travel(62.minutes) do
+      travel_to(62.minutes.from_now) do
         expect { |blk| gap_tracking.fill_gaps(&blk) }.not_to yield_with_args(anything)
       end
 
@@ -111,7 +109,7 @@ RSpec.describe Gitlab::Geo::EventGapTracking, :clean_gitlab_redis_shared_state d
     it 'avoids N+1 queries to fetch event logs and their associated events' do
       yielded = []
 
-      blk = lambda do |event_log|
+      blk = ->(event_log) do
         event_log.event
         yielded << event_log
       end
@@ -119,21 +117,21 @@ RSpec.describe Gitlab::Geo::EventGapTracking, :clean_gitlab_redis_shared_state d
       travel_to(13.minutes.ago) do
         gap_tracking.check!(event_id_with_gap)
       end
-      create(:geo_event_log, :updated_event, id: gap_id)
+      create(:geo_event_log, :geo_event, id: gap_id)
 
-      control_count = ActiveRecord::QueryRecorder.new do
+      control = ActiveRecord::QueryRecorder.new do
         expect { gap_tracking.fill_gaps(&blk) }.to change { yielded.count }.by(1)
-      end.count
+      end
 
       travel_to(12.minutes.ago) do
         gap_tracking.check!(event_id_with_gap + 3)
       end
-      create(:geo_event_log, :updated_event, id: event_id_with_gap + 1)
-      create(:geo_event_log, :updated_event, id: event_id_with_gap + 2)
+      create(:geo_event_log, :geo_event, id: event_id_with_gap + 1)
+      create(:geo_event_log, :geo_event, id: event_id_with_gap + 2)
 
       expect do
         expect { gap_tracking.fill_gaps(&blk) }.to change { yielded.count }.by(2)
-      end.not_to exceed_query_limit(control_count)
+      end.not_to exceed_query_limit(control)
     end
   end
 
@@ -144,22 +142,18 @@ RSpec.describe Gitlab::Geo::EventGapTracking, :clean_gitlab_redis_shared_state d
       gap_tracking.send(:track_gaps, event_id_with_gap)
     end
 
-    it 'saves the gap id in redis' do
-      freeze_time do
-        gap_tracking.send(:track_gaps, event_id_with_gap)
+    it 'saves the gap id in redis', :freeze_time do
+      gap_tracking.send(:track_gaps, event_id_with_gap)
 
-        expect(read_gaps).to contain_exactly([gap_id.to_s, Time.now.to_i])
-      end
+      expect(read_gaps).to contain_exactly([gap_id.to_s, Time.now.to_i])
     end
 
-    it 'saves a range of gaps id in redis' do
-      freeze_time do
-        gap_tracking.send(:track_gaps, event_id_with_gap + 3)
+    it 'saves a range of gaps id in redis', :freeze_time do
+      gap_tracking.send(:track_gaps, event_id_with_gap + 3)
 
-        expected_gaps = ((previous_event_id + 1)..(event_id_with_gap + 2)).collect { |id| [id.to_s, Time.now.to_i] }
+      expected_gaps = ((previous_event_id + 1)..(event_id_with_gap + 2)).collect { |id| [id.to_s, Time.now.to_i] }
 
-        expect(read_gaps).to match_array(expected_gaps)
-      end
+      expect(read_gaps).to match_array(expected_gaps)
     end
 
     it 'saves the gaps in order' do
@@ -170,7 +164,7 @@ RSpec.describe Gitlab::Geo::EventGapTracking, :clean_gitlab_redis_shared_state d
         expected_gaps << [gap_id.to_s, Time.now.to_i]
       end
 
-      Timecop.travel(2.minutes) do
+      travel_to(2.minutes.from_now) do
         gap_tracking.previous_id = 17
         gap_tracking.send(:track_gaps, 19)
         expected_gaps << [18.to_s, Time.now.to_i]

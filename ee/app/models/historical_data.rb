@@ -5,14 +5,12 @@ class HistoricalData < ApplicationRecord
 
   # HistoricalData.during((Time.current - 1.year)..Time.current).average(:active_user_count)
   scope :during, ->(range) { where(recorded_at: range) }
-  # HistoricalData.up_until(Time.current - 1.month).average(:active_user_count)
-  scope :up_until, ->(timestamp) { where("recorded_at <= :timestamp", timestamp: timestamp) }
 
   class << self
     def track!
       create!(
-        recorded_at:        Time.current,
-        active_user_count:  License.load_license&.daily_billable_users_count
+        recorded_at: Time.current,
+        active_user_count: License.load_license&.daily_billable_users_count
       )
     end
 

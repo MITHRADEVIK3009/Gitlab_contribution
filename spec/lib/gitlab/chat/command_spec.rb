@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Chat::Command do
+RSpec.describe Gitlab::Chat::Command, feature_category: :integrations do
   let(:chat_name) { create(:chat_name) }
 
   let(:command) do
@@ -44,13 +44,15 @@ RSpec.describe Gitlab::Chat::Command do
     let(:pipeline) { command.create_pipeline }
 
     before do
-      stub_ci_pipeline_yaml_file(gitlab_ci_yaml)
+      stub_ci_pipeline_to_return_yaml_file
 
       project.add_developer(chat_name.user)
     end
 
     it 'creates the pipeline' do
       expect(pipeline).to be_persisted
+
+      expect(pipeline.chat_data).to be_persisted
     end
 
     it 'creates the chat data for the pipeline' do
@@ -72,6 +74,7 @@ RSpec.describe Gitlab::Chat::Command do
 
       expect(vars['CHAT_INPUT']).to eq('foo')
       expect(vars['CHAT_CHANNEL']).to eq('123')
+      expect(vars['CHAT_USER_ID']).to eq(chat_name.chat_id)
     end
   end
 end

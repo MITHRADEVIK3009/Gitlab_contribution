@@ -2,41 +2,36 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::ImportExport::Project::TreeSaver do
+RSpec.describe Gitlab::ImportExport::Project::TreeSaver, :with_license, feature_category: :importers do
   let_it_be(:export_path) { "#{Dir.tmpdir}/project_tree_saver_spec" }
   let_it_be(:exportable_path) { 'project' }
+  let_it_be(:user) { create(:user) }
+  let_it_be(:group) { create(:group) }
+  let_it_be(:private_project) { create(:project, :private, group: group) }
+  let_it_be(:private_mr) { create(:merge_request, source_project: private_project, project: private_project) }
+  let_it_be(:project) { setup_project }
 
-  shared_examples 'saves project tree successfully' do |ndjson_enabled|
+  shared_examples 'saves project tree successfully' do
     include ImportExport::CommonUtil
 
-    subject { get_json(full_path, exportable_path, relation_name, ndjson_enabled) }
+    subject { get_json(full_path, exportable_path, relation_name) }
 
     describe 'saves project tree attributes' do
-      let_it_be(:user) { create(:user) }
-      let_it_be(:group) { create(:group) }
-      let_it_be(:project) { setup_project }
       let_it_be(:shared) { project.import_export_shared }
 
       let(:relation_name) { :projects }
 
-      let_it_be(:full_path) do
-        if ndjson_enabled
-          File.join(shared.export_path, 'tree')
-        else
-          File.join(shared.export_path, Gitlab::ImportExport.project_filename)
-        end
-      end
+      let_it_be(:full_path) { File.join(shared.export_path, 'tree') }
 
       before_all do
         RSpec::Mocks.with_temporary_scope do
           stub_all_feature_flags
-          stub_feature_flags(project_export_as_ndjson: ndjson_enabled)
 
           project.add_maintainer(user)
 
           project_tree_saver = described_class.new(project: project, current_user: user, shared: shared)
 
-          project_tree_saver.save
+          project_tree_saver.save # rubocop:disable Rails/SaveBang
         end
       end
 
@@ -45,7 +40,14 @@ RSpec.describe Gitlab::ImportExport::Project::TreeSaver do
       end
 
       context 'with project root' do
-        it { is_expected.to include({ 'description' => 'description', 'visibility_level' => 20 }) }
+        it do
+          is_expected.to include({
+            'description' => 'description',
+            'visibility_level' => 20,
+            'merge_commit_template' => 'merge commit message template',
+            'squash_commit_template' => 'squash commit message template'
+          })
+        end
 
         it { is_expected.not_to include("runners_token" => 'token') }
 
@@ -68,6 +70,7 @@ RSpec.describe Gitlab::ImportExport::Project::TreeSaver do
         it 'has merge request\'s milestones' do
           expect(subject.first['milestone']).not_to be_empty
         end
+
         it 'has merge request\'s source branch SHA' do
           expect(subject.first['source_branch_sha']).to eq('b83d6e391c22777fca1ed3012fce84f633d7fed0')
         end
@@ -94,14 +97,50 @@ RSpec.describe Gitlab::ImportExport::Project::TreeSaver do
 
         it 'has merge requests comments' do
           expect(subject.first['notes']).not_to be_empty
+
+          diff_note = subject.first['notes'].find { |note| note['type'] == 'DiffNote' }
+
+          expect(diff_note['note_diff_file']['diff_export']).to be_present
         end
 
         it 'has author on merge requests comments' do
           expect(subject.first['notes'].first['author']).not_to be_empty
         end
 
+        it 'has merge request approvals' do
+          approval = subject.first['approvals'].first
+
+          expect(approval).not_to be_nil
+          expect(approval['user_id']).to eq(user.id)
+        end
+
         it 'has merge request resource label events' do
           expect(subject.first['resource_label_events']).not_to be_empty
+        end
+
+        it 'has merge request assignees' do
+          reviewer = subject.first['merge_request_assignees'].first
+
+          expect(reviewer).not_to be_nil
+          expect(reviewer['user_id']).to eq(user.id)
+        end
+
+        it 'has merge request reviewers' do
+          reviewer = subject.first['merge_request_reviewers'].first
+
+          expect(reviewer).not_to be_nil
+          expect(reviewer['user_id']).to eq(user.id)
+        end
+
+        it 'has merge requests system notes' do
+          system_notes = subject.first['notes'].select { |note| note['system'] }
+
+          expect(system_notes.size).to eq(1)
+          expect(system_notes.first['note']).to eq('merged')
+        end
+
+        it 'has no merge_when_pipeline_succeeds' do
+          expect(subject.first['merge_when_pipeline_succeeds']).to be_nil
         end
       end
 
@@ -134,6 +173,12 @@ RSpec.describe Gitlab::ImportExport::Project::TreeSaver do
 
         it { is_expected.not_to be_empty }
 
+        it 'has a work_item_type' do
+          issue = subject.first
+
+          expect(issue['work_item_type']).to eq('base_type' => 'task')
+        end
+
         it 'has issue comments' do
           notes = subject.first['notes']
 
@@ -156,7 +201,7 @@ RSpec.describe Gitlab::ImportExport::Project::TreeSaver do
         it 'has project and group labels' do
           label_types = subject.first['label_links'].map { |link| link['label']['type'] }
 
-          expect(label_types).to match_array(%w(ProjectLabel GroupLabel))
+          expect(label_types).to match_array(%w[ProjectLabel GroupLabel])
         end
 
         it 'has priorities associated to labels' do
@@ -201,20 +246,29 @@ RSpec.describe Gitlab::ImportExport::Project::TreeSaver do
           expect(subject.dig(0, 'stages')).not_to be_empty
         end
 
-        it 'has pipeline statuses' do
-          expect(subject.dig(0, 'stages', 0, 'statuses')).not_to be_empty
-        end
-
         it 'has pipeline builds' do
-          builds_count = subject.dig(0, 'stages', 0, 'statuses')
-                           .count { |hash| hash['type'] == 'Ci::Build' }
+          count = subject.dig(0, 'stages', 0, 'builds').count
 
-          expect(builds_count).to eq(1)
+          expect(count).to eq(1)
         end
 
-        it 'has ci pipeline notes' do
-          expect(subject.first['notes']).not_to be_empty
+        it 'has pipeline generic_commit_statuses' do
+          count = subject.dig(0, 'stages', 0, 'generic_commit_statuses').count
+
+          expect(count).to eq(1)
         end
+
+        it 'has pipeline bridges' do
+          count = subject.dig(0, 'stages', 0, 'bridges').count
+
+          expect(count).to eq(1)
+        end
+      end
+
+      context 'with commit_notes' do
+        let(:relation_name) { :commit_notes }
+
+        it { is_expected.not_to be_empty }
       end
 
       context 'with labels' do
@@ -262,6 +316,14 @@ RSpec.describe Gitlab::ImportExport::Project::TreeSaver do
 
         it { is_expected.not_to be_empty }
       end
+
+      context 'with pipeline schedules' do
+        let(:relation_name) { :pipeline_schedules }
+
+        it 'has owner_id' do
+          expect(subject.first['owner_id']).to be_present
+        end
+      end
     end
 
     describe '#saves project tree' do
@@ -269,13 +331,7 @@ RSpec.describe Gitlab::ImportExport::Project::TreeSaver do
       let_it_be(:group) { create(:group) }
 
       let(:project) { setup_project }
-      let(:full_path) do
-        if ndjson_enabled
-          File.join(shared.export_path, 'tree')
-        else
-          File.join(shared.export_path, Gitlab::ImportExport.project_filename)
-        end
-      end
+      let(:full_path) { File.join(shared.export_path, 'tree') }
 
       let(:shared) { project.import_export_shared }
       let(:params) { {} }
@@ -283,7 +339,6 @@ RSpec.describe Gitlab::ImportExport::Project::TreeSaver do
       let(:project_tree_saver ) { described_class.new(project: project, current_user: user, shared: shared, params: params) }
 
       before do
-        stub_feature_flags(project_export_as_ndjson: ndjson_enabled)
         project.add_maintainer(user)
 
         FileUtils.rm_rf(export_path)
@@ -299,19 +354,20 @@ RSpec.describe Gitlab::ImportExport::Project::TreeSaver do
 
         let(:member_emails) do
           emails = subject.map do |pm|
-            pm['user']['email']
+            pm['user']['public_email']
           end
           emails
         end
 
         before do
+          user2.update!(public_email: user2.email)
           group.add_developer(user2)
         end
 
         context 'when has no permission' do
           before do
             group.add_developer(user)
-            project_tree_saver.save
+            project_tree_saver.save # rubocop:disable Rails/SaveBang
           end
 
           it 'does not export group members' do
@@ -323,7 +379,7 @@ RSpec.describe Gitlab::ImportExport::Project::TreeSaver do
           before do
             group.add_maintainer(user)
 
-            project_tree_saver.save
+            project_tree_saver.save # rubocop:disable Rails/SaveBang
           end
 
           it 'does not export group members' do
@@ -335,7 +391,7 @@ RSpec.describe Gitlab::ImportExport::Project::TreeSaver do
           before do
             group.add_owner(user)
 
-            project_tree_saver.save
+            project_tree_saver.save # rubocop:disable Rails/SaveBang
           end
 
           it 'exports group members as group owner' do
@@ -347,7 +403,7 @@ RSpec.describe Gitlab::ImportExport::Project::TreeSaver do
           let(:user) { create(:admin) }
 
           before do
-            project_tree_saver.save
+            project_tree_saver.save # rubocop:disable Rails/SaveBang
           end
 
           context 'when admin mode is enabled', :enable_admin_mode do
@@ -375,7 +431,7 @@ RSpec.describe Gitlab::ImportExport::Project::TreeSaver do
         let(:relation_name) { :projects }
 
         before do
-          project_tree_saver.save
+          project_tree_saver.save # rubocop:disable Rails/SaveBang
         end
 
         it { is_expected.to include({ 'description' => params[:description] }) }
@@ -386,21 +442,60 @@ RSpec.describe Gitlab::ImportExport::Project::TreeSaver do
       end
 
       it 'does not complain about non UTF-8 characters in MR diff files' do
-        ActiveRecord::Base.connection.execute("UPDATE merge_request_diff_files SET diff = '---\n- :diff: !binary |-\n    LS0tIC9kZXYvbnVsbAorKysgYi9pbWFnZXMvbnVjb3IucGRmCkBAIC0wLDAg\n    KzEsMTY3OSBAQAorJVBERi0xLjUNJeLjz9MNCisxIDAgb2JqDTw8L01ldGFk\n    YXR'")
+        MergeRequestDiffFile.connection.execute("UPDATE merge_request_diff_files SET diff = '---\n- :diff: !binary |-\n    LS0tIC9kZXYvbnVsbAorKysgYi9pbWFnZXMvbnVjb3IucGRmCkBAIC0wLDAg\n    KzEsMTY3OSBAQAorJVBERi0xLjUNJeLjz9MNCisxIDAgb2JqDTw8L01ldGFk\n    YXR'")
 
         expect(project_tree_saver.save).to be true
       end
     end
   end
 
-  context 'with JSON' do
-    it_behaves_like "saves project tree successfully", false
+  it_behaves_like "saves project tree successfully"
+
+  context 'when streaming has to retry', :aggregate_failures do
+    let(:shared) { double('shared', export_path: exportable_path) }
+    let(:logger) { Gitlab::Export::Logger.build }
+    let(:serializer) { double('serializer') }
+    let(:error_class) { Net::OpenTimeout }
+    let(:info_params) do
+      {
+        'error.class': error_class,
+        project_name: project.name,
+        project_id: project.id
+      }
+    end
+
+    before do
+      allow(Gitlab::ImportExport::Json::StreamingSerializer).to receive(:new).and_return(serializer)
+    end
+
+    subject(:project_tree_saver) do
+      described_class.new(project: project, current_user: user, shared: shared, logger: logger)
+    end
+
+    it 'retries and succeeds' do
+      call_count = 0
+      allow(serializer).to receive(:execute) do
+        call_count += 1
+        call_count > 1 ? true : raise(error_class, 'execution expired')
+      end
+
+      expect(logger).to receive(:info).with(hash_including(info_params)).once
+
+      expect(project_tree_saver.save).to be(true)
+    end
+
+    it 'retries and does not succeed' do
+      retry_count = 3
+      allow(serializer).to receive(:execute).and_raise(error_class, 'execution expired')
+
+      expect(logger).to receive(:info).with(hash_including(info_params)).exactly(retry_count).times
+      expect(shared).to receive(:error).with(instance_of(error_class))
+
+      expect(project_tree_saver.save).to be(false)
+    end
   end
 
-  context 'with NDJSON' do
-    it_behaves_like "saves project tree successfully", true
-  end
-
+  # rubocop: disable Metrics/AbcSize
   def setup_project
     release = create(:release)
 
@@ -413,9 +508,11 @@ RSpec.describe Gitlab::ImportExport::Project::TreeSaver do
       description: 'description',
       releases: [release],
       group: group,
-      approvals_before_merge: 1)
+      approvals_before_merge: 1,
+      merge_commit_template: 'merge commit message template',
+      squash_commit_template: 'squash commit message template')
 
-    issue = create(:issue, assignees: [user], project: project)
+    issue = create(:issue, :task, assignees: [user], project: project)
     snippet = create(:project_snippet, project: project)
     project_label = create(:label, project: project)
     group_label = create(:group_label, group: group)
@@ -423,15 +520,22 @@ RSpec.describe Gitlab::ImportExport::Project::TreeSaver do
     create(:label_link, label: group_label, target: issue)
     create(:label_priority, label: group_label, priority: 1)
     milestone = create(:milestone, project: project)
-    merge_request = create(:merge_request, source_project: project, milestone: milestone)
+    merge_request = create(:merge_request, source_project: project, milestone: milestone, assignees: [user], reviewers: [user])
+    create(:approval, merge_request: merge_request, user: user)
+    create(:diff_note_on_merge_request, project: project, author: user, noteable: merge_request)
 
     ci_build = create(:ci_build, project: project, when: nil)
-    ci_build.pipeline.update(project: project)
+    ci_build.pipeline.update!(project: project)
     create(:commit_status, project: project, pipeline: ci_build.pipeline)
+    create(:generic_commit_status, pipeline: ci_build.pipeline, ci_stage: ci_build.ci_stage, project: project)
+    create(:ci_bridge, pipeline: ci_build.pipeline, ci_stage: ci_build.ci_stage, project: project)
 
     create(:milestone, project: project)
     discussion_note = create(:discussion_note, noteable: issue, project: project)
     mr_note = create(:note, noteable: merge_request, project: project)
+    create(:system_note, noteable: merge_request, project: project, author: user, note: 'merged')
+    private_system_note = "mentioned in merge request #{private_mr.to_reference(project)}"
+    create(:system_note, noteable: merge_request, project: project, author: user, note: private_system_note)
     create(:note, noteable: snippet, project: project)
     create(:note_on_commit,
       author: user,
@@ -457,7 +561,9 @@ RSpec.describe Gitlab::ImportExport::Project::TreeSaver do
 
     design = create(:design, :with_file, versions_count: 2, issue: issue)
     create(:diff_note_on_design, noteable: design, project: project, author: user)
+    create(:ci_pipeline_schedule, project: project, owner: user)
 
     project
   end
+  # rubocop: enable Metrics/AbcSize
 end

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe '[EE] Internal Project Access' do
+RSpec.describe '[EE] Internal Project Access', feature_category: :groups_and_projects do
   include AccessMatchers
 
   let_it_be(:project) { create(:project, :internal, :repository) }
@@ -229,7 +229,9 @@ RSpec.describe '[EE] Internal Project Access' do
     before do
       stub_container_registry_tags(repository: :any, tags: ['latest'])
       stub_container_registry_config(enabled: true)
+      stub_container_registry_info
       project.container_repositories << container_repository
+      allow(ContainerRegistry::GitlabApiClient).to receive(:supports_gitlab_api?).and_return(true)
     end
 
     subject { project_container_registry_index_path(project) }

@@ -42,7 +42,7 @@ module Gitlab
               id == 'unknown' ? nil : id
             end
             @name = name
-            @url = url
+            @url = self.class.spdx_url(@id, url)
             @dependencies = Set.new
           end
 
@@ -66,6 +66,16 @@ module Gitlab
             super(other) ||
               (id && other.id && id.eql?(other.id)) ||
               (name && other.name && name.casecmp?(other.name))
+          end
+
+          def self.unknown?(license)
+            license.name == Gitlab::LicenseScanning::PackageLicenses::UNKNOWN_LICENSE[:name]
+          end
+
+          def self.spdx_url(id, url = nil)
+            return url unless url.blank?
+
+            Gitlab::LicenseScanning::PackageLicenses.url_for(id)
           end
         end
       end

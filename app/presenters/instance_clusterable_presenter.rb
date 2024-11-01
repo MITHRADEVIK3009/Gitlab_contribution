@@ -2,7 +2,8 @@
 
 class InstanceClusterablePresenter < ClusterablePresenter
   extend ::Gitlab::Utils::Override
-  include ActionView::Helpers::UrlHelper
+
+  presents ::Clusters::Instance
 
   def self.fabricate(clusterable, **attributes)
     attributes_with_presenter_class = attributes.merge(presenter_class: InstanceClusterablePresenter)
@@ -17,24 +18,9 @@ class InstanceClusterablePresenter < ClusterablePresenter
     admin_clusters_path(options)
   end
 
-  override :new_path
-  def new_path(options = {})
-    new_admin_cluster_path(options)
-  end
-
   override :cluster_status_cluster_path
   def cluster_status_cluster_path(cluster, params = {})
     cluster_status_admin_cluster_path(cluster, params)
-  end
-
-  override :install_applications_cluster_path
-  def install_applications_cluster_path(cluster, application)
-    install_applications_admin_cluster_path(cluster, application)
-  end
-
-  override :update_applications_cluster_path
-  def update_applications_cluster_path(cluster, application)
-    update_applications_admin_cluster_path(cluster, application)
   end
 
   override :clear_cluster_cache_path
@@ -47,24 +33,19 @@ class InstanceClusterablePresenter < ClusterablePresenter
     admin_cluster_path(cluster, params)
   end
 
+  override :connect_path
+  def connect_path
+    connect_admin_clusters_path
+  end
+
+  override :new_cluster_docs_path
+  def new_cluster_docs_path
+    nil
+  end
+
   override :create_user_clusters_path
   def create_user_clusters_path
     create_user_admin_clusters_path
-  end
-
-  override :create_gcp_clusters_path
-  def create_gcp_clusters_path
-    create_gcp_admin_clusters_path
-  end
-
-  override :create_aws_clusters_path
-  def create_aws_clusters_path
-    create_aws_admin_clusters_path
-  end
-
-  override :authorize_aws_role_path
-  def authorize_aws_role_path
-    authorize_aws_role_admin_clusters_path
   end
 
   override :empty_state_help_text
@@ -79,11 +60,7 @@ class InstanceClusterablePresenter < ClusterablePresenter
 
   override :learn_more_link
   def learn_more_link
-    link_to(s_('ClusterIntegration|Learn more about instance Kubernetes clusters'), help_page_path('user/instance/clusters/index'), target: '_blank', rel: 'noopener noreferrer')
-  end
-
-  def metrics_dashboard_path(cluster)
-    metrics_dashboard_admin_cluster_path(cluster)
+    ApplicationController.helpers.link_to(s_('ClusterIntegration|Learn more about instance Kubernetes clusters'), help_page_path('user/instance/clusters/index.md'), target: '_blank', rel: 'noopener noreferrer')
   end
 end
 

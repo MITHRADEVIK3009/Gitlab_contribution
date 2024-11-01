@@ -6,7 +6,20 @@ import { __, sprintf } from '~/locale';
 export default {
   i18n: {
     modalTitle: __('Export %{requirementsCount} requirements?'),
-    exportRequirements: __('Export requirements'),
+  },
+  modal: {
+    actionPrimary: {
+      text: __('Export requirements'),
+      attributes: {
+        variant: 'confirm',
+      },
+    },
+    actionSecondary: {
+      text: __('Cancel'),
+      attributes: {
+        variant: 'default',
+      },
+    },
   },
   components: {
     GlModal,
@@ -104,6 +117,7 @@ export default {
     { key: 'state', value: 'State' },
     { key: 'state updated at (utc)', value: 'State Updated At (UTC)' },
   ],
+  /* eslint-enable @gitlab/require-i18n-strings */
 };
 </script>
 
@@ -114,10 +128,9 @@ export default {
     modal-id="export-requirements"
     dialog-class="gl-mx-5"
     :title="modalTitle"
-    :ok-title="$options.i18n.exportRequirements"
-    ok-variant="info"
-    ok-only
-    @ok="handleExport"
+    :action-primary="$options.modal.actionPrimary"
+    :action-secondary="$options.modal.actionSecondary"
+    @primary="handleExport"
   >
     <p>
       <gl-alert :dismissible="false">
@@ -130,7 +143,7 @@ export default {
     </p>
 
     <div>
-      <h5 class="gl-mb-0! gl-mt-5">{{ __('Advanced export options') }}</h5>
+      <h5 class="!gl-mb-0 gl-mt-5">{{ __('Advanced export options') }}</h5>
       <p class="gl-mb-3">
         {{ __('Please select what should be included in each exported requirement.') }}
       </p>
@@ -144,11 +157,11 @@ export default {
             >{{ __('Select all') }}</gl-form-checkbox
           >
         </div>
-        <div class="gl-pt-5 gl-pb-4 gl-pl-6 scrollbox-body">
+        <div class="scrollbox-body gl-pb-4 gl-pl-6 gl-pt-5">
           <gl-form-checkbox
             v-for="field in $options.fields"
             :key="field.key"
-            class="gl-mb-0 gl-mr-0 form-check gl-pb-5 gl-ml-5"
+            class="form-check gl-mb-0 gl-ml-5 gl-mr-0 gl-pb-5"
             :checked="isFieldSelected(field.key)"
             @change="() => toggleField(field.key)"
             >{{ field.value }}</gl-form-checkbox

@@ -23,7 +23,7 @@ module Packages
         files[:mod] = prepare_file(version, :mod, version.gomod)
         files[:zip] = prepare_file(version, :zip, version.archive.string)
 
-        ActiveRecord::Base.transaction do
+        ApplicationRecord.transaction do
           # create new package and files
           package = create_package
           files.each { |type, (file, digests)| create_file(package, type, file, digests) }
@@ -38,10 +38,11 @@ module Packages
         raise GoZipSizeError, "#{version.mod.name}@#{version.name}.#{type} exceeds size limit" if file.size > project.actual_limits.golang_max_file_size
 
         digests = {
-          md5: Digest::MD5.hexdigest(content),
           sha1: Digest::SHA1.hexdigest(content),
           sha256: Digest::SHA256.hexdigest(content)
         }
+
+        digests[:md5] = Digest::MD5.hexdigest(content) unless Gitlab::FIPS.enabled?
 
         [file, digests]
       end

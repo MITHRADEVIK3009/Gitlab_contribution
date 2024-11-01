@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Ci::BuildTraceChunk, :clean_gitlab_redis_shared_state, :clean_gitlab_redis_trace_chunks do
+RSpec.describe Ci::BuildTraceChunk, :clean_gitlab_redis_shared_state, :clean_gitlab_redis_trace_chunks, feature_category: :pipeline_execution do
   include ExclusiveLeaseHelpers
 
   let_it_be(:build) { create(:ci_build, :running) }
@@ -15,18 +15,29 @@ RSpec.describe Ci::BuildTraceChunk, :clean_gitlab_redis_shared_state, :clean_git
     described_class.new(build: build, chunk_index: chunk_index, data_store: data_store, raw_data: raw_data)
   end
 
-  it_behaves_like 'having unique enum values'
-
   before do
     stub_feature_flags(ci_enable_live_trace: true)
     stub_artifacts_object_storage
   end
+
+  describe 'associations' do
+    it do
+      is_expected.to belong_to(:build).class_name('Ci::Build').with_foreign_key(:build_id).inverse_of(:trace_chunks)
+    end
+  end
+
+  it_behaves_like 'having unique enum values'
 
   def redis_instance
     {
       redis: Gitlab::Redis::SharedState,
       redis_trace_chunks: Gitlab::Redis::TraceChunks
     }[data_store]
+  end
+
+  describe 'default attributes' do
+    it { expect(described_class.new.data_store).to eq('redis_trace_chunks') }
+    it { expect(described_class.new(data_store: :fog).data_store).to eq('fog') }
   end
 
   describe 'chunk creation' do
@@ -49,9 +60,8 @@ RSpec.describe Ci::BuildTraceChunk, :clean_gitlab_redis_shared_state, :clean_git
   end
 
   context 'FastDestroyAll' do
-    let(:parent) { create(:project) }
-    let(:pipeline) { create(:ci_pipeline, project: parent) }
-    let!(:build) { create(:ci_build, :running, :trace_live, pipeline: pipeline, project: parent) }
+    let(:pipeline) { create(:ci_pipeline) }
+    let!(:build) { create(:ci_build, :running, :trace_live, pipeline: pipeline) }
     let(:subjects) { build.trace_chunks }
 
     describe 'Forbid #destroy and #destroy_all' do
@@ -84,7 +94,7 @@ RSpec.describe Ci::BuildTraceChunk, :clean_gitlab_redis_shared_state, :clean_git
         expect(external_data_counter).to be > 0
         expect(subjects.count).to be > 0
 
-        expect { parent.destroy! }.not_to raise_error
+        expect { pipeline.destroy! }.not_to raise_error
 
         expect(subjects.count).to eq(0)
         expect(external_data_counter).to eq(0)
@@ -132,17 +142,28 @@ RSpec.describe Ci::BuildTraceChunk, :clean_gitlab_redis_shared_state, :clean_git
       it { is_expected.to eq('Sample data in database') }
     end
 
-    context 'when data_store is fog' do
+    context 'when data_store is fog', :request_store do
       let(:data_store) { :fog }
+      let(:sample_data) { +'Sample data in fog' }
 
       before do
-        build_trace_chunk.send(:unsafe_set_data!, +'Sample data in fog')
+        build_trace_chunk.send(:unsafe_set_data!, sample_data)
       end
 
-      it { is_expected.to eq('Sample data in fog') }
+      it { is_expected.to eq(sample_data) }
 
       it 'returns a new Fog store' do
         expect(described_class.get_store_class(data_store)).to be_a(Ci::BuildTraceChunks::Fog)
+      end
+
+      it 'only initializes Fog::Storage once' do
+        RequestStore.clear!
+
+        expect(Fog::Storage).to receive(:new).and_call_original
+
+        2.times do
+          expect(build_trace_chunk.reload.build.trace_chunks.first.data).to eq(sample_data)
+        end
       end
     end
   end
@@ -629,8 +650,7 @@ RSpec.describe Ci::BuildTraceChunk, :clean_gitlab_redis_shared_state, :clean_git
               build_trace_chunk.checksum = '12345'
 
               expect { build_trace_chunk.persist_data! }
-                .to raise_error(described_class::FailedToPersistDataError,
-                                /Modifed build trace chunk detected/)
+                .to raise_error(described_class::FailedToPersistDataError, /Modifed build trace chunk detected/)
             end
           end
 
@@ -830,7 +850,7 @@ RSpec.describe Ci::BuildTraceChunk, :clean_gitlab_redis_shared_state, :clean_git
 
         expect(described_class.count).to eq(3)
 
-        subject
+        expect(subject).to be_truthy
 
         expect(described_class.count).to eq(0)
 
@@ -852,7 +872,7 @@ RSpec.describe Ci::BuildTraceChunk, :clean_gitlab_redis_shared_state, :clean_git
 
     context 'when project is destroyed' do
       let(:subject) do
-        project.destroy!
+        Projects::DestroyService.new(project, project.first_owner).execute
       end
 
       it_behaves_like 'deletes all build_trace_chunk and data in redis'
@@ -883,7 +903,7 @@ RSpec.describe Ci::BuildTraceChunk, :clean_gitlab_redis_shared_state, :clean_git
         let(:chunk) { create(:ci_build_trace_chunk) }
 
         it 'indicates the these are equal' do
-          expect(chunk <=> chunk).to be_zero # rubocop:disable Lint/UselessComparison
+          expect(chunk <=> chunk).to be_zero
         end
       end
     end
@@ -948,6 +968,35 @@ RSpec.describe Ci::BuildTraceChunk, :clean_gitlab_redis_shared_state, :clean_git
 
     with_them do
       it { is_expected.to eq(value) }
+    end
+  end
+
+  describe 'partitioning' do
+    context 'with build' do
+      let(:build) { FactoryBot.build(:ci_build, partition_id: ci_testing_partition_id) }
+      let(:build_trace_chunk) { FactoryBot.build(:ci_build_trace_chunk, build: build) }
+
+      it 'sets partition_id to the current partition value' do
+        expect { build_trace_chunk.valid? }.to change { build_trace_chunk.partition_id }.to(ci_testing_partition_id)
+      end
+
+      context 'when it is already set' do
+        let(:build_trace_chunk) { FactoryBot.build(:ci_build_trace_chunk, partition_id: 125) }
+
+        it 'does not change the partition_id value' do
+          expect { build_trace_chunk.valid? }.not_to change { build_trace_chunk.partition_id }
+        end
+      end
+    end
+
+    context 'without build' do
+      let(:build_trace_chunk) { FactoryBot.build(:ci_build_trace_chunk, build: nil, partition_id: 125) }
+
+      it { is_expected.to validate_presence_of(:partition_id) }
+
+      it 'does not change the partition_id value' do
+        expect { build_trace_chunk.valid? }.not_to change { build_trace_chunk.partition_id }
+      end
     end
   end
 end

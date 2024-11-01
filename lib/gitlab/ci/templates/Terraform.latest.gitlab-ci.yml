@@ -5,24 +5,33 @@
 
 include:
   - template: Terraform/Base.latest.gitlab-ci.yml  # https://gitlab.com/gitlab-org/gitlab/blob/master/lib/gitlab/ci/templates/Terraform/Base.latest.gitlab-ci.yml
+  - template: Jobs/SAST-IaC.latest.gitlab-ci.yml   # https://gitlab.com/gitlab-org/gitlab/blob/master/lib/gitlab/ci/templates/Jobs/SAST-IaC.latest.gitlab-ci.yml
 
 stages:
-  - init
   - validate
+  - test
   - build
   - deploy
   - cleanup
 
-init:
-  extends: .init
+fmt:
+  extends: .terraform:fmt
+  needs: []
 
 validate:
-  extends: .validate
+  extends: .terraform:validate
+  needs: []
 
 build:
-  extends: .build
+  extends: .terraform:build
+  environment:
+    name: $TF_STATE_NAME
+    action: prepare
 
 deploy:
-  extends: .deploy
+  extends: .terraform:deploy
   dependencies:
     - build
+  environment:
+    name: $TF_STATE_NAME
+    action: start

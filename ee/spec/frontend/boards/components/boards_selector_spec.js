@@ -1,154 +1,152 @@
-import { GlDropdown, GlLoadingIcon, GlDropdownSectionHeader } from '@gitlab/ui';
-import { createLocalVue, mount } from '@vue/test-utils';
-import MockAdapter from 'axios-mock-adapter';
-import { nextTick } from 'vue';
-import Vuex from 'vuex';
+import { GlCollapsibleListbox } from '@gitlab/ui';
+import { shallowMount } from '@vue/test-utils';
+import Vue, { nextTick } from 'vue';
+import VueApollo from 'vue-apollo';
 import BoardsSelector from 'ee/boards/components/boards_selector.vue';
+import epicBoardsQuery from 'ee/boards/graphql/epic_boards.query.graphql';
+import groupBoardsQuery from '~/boards/graphql/group_boards.query.graphql';
+import projectBoardsQuery from '~/boards/graphql/project_boards.query.graphql';
+import groupRecentBoardsQuery from '~/boards/graphql/group_recent_boards.query.graphql';
+import projectRecentBoardsQuery from '~/boards/graphql/project_recent_boards.query.graphql';
+import * as cacheUpdates from '~/boards/graphql/cache_updates';
+import { WORKSPACE_GROUP, WORKSPACE_PROJECT } from '~/issues/constants';
 import { TEST_HOST } from 'spec/test_constants';
-import axios from '~/lib/utils/axios_utils';
+import createMockApollo from 'helpers/mock_apollo_helper';
+import waitForPromises from 'helpers/wait_for_promises';
+import {
+  mockBoard,
+  mockGroupAllBoardsResponse,
+  mockProjectAllBoardsResponse,
+  mockProjectRecentBoardsResponse,
+  mockGroupRecentBoardsResponse,
+} from 'jest/boards/mock_data';
+import { mockEpicBoardsResponse } from '../mock_data';
 
 const throttleDuration = 1;
 
-const localVue = createLocalVue();
-localVue.use(Vuex);
-
-function boardGenerator(n) {
-  return new Array(n).fill().map((board, index) => {
-    const id = `${index}`;
-    const name = `board${id}`;
-
-    return {
-      id,
-      name,
-    };
-  });
-}
+Vue.use(VueApollo);
 
 describe('BoardsSelector', () => {
   let wrapper;
-  let allBoardsResponse;
-  let recentBoardsResponse;
-  let mock;
-  const boards = boardGenerator(20);
-  const recentBoards = boardGenerator(5);
+  let fakeApollo;
 
-  const createStore = () => {
-    return new Vuex.Store({
-      getters: {
-        isEpicBoard: () => false,
-      },
-    });
-  };
+  const findDropdown = () => wrapper.findComponent(GlCollapsibleListbox);
 
-  const getDropdownItems = () => wrapper.findAll('.js-dropdown-item');
-  const getDropdownHeaders = () => wrapper.findAllComponents(GlDropdownSectionHeader);
-  const getLoadingIcon = () => wrapper.findComponent(GlLoadingIcon);
-  const findDropdown = () => wrapper.findComponent(GlDropdown);
+  const projectBoardsQueryHandlerSuccess = jest
+    .fn()
+    .mockResolvedValue(mockProjectAllBoardsResponse);
+  const groupBoardsQueryHandlerSuccess = jest.fn().mockResolvedValue(mockGroupAllBoardsResponse);
+  const epicBoardsQueryHandlerSuccess = jest.fn().mockResolvedValue(mockEpicBoardsResponse);
 
-  beforeEach(() => {
-    mock = new MockAdapter(axios);
-    const $apollo = {
-      queries: {
-        boards: {
-          loading: false,
-        },
-      },
-    };
+  const projectRecentBoardsQueryHandlerSuccess = jest
+    .fn()
+    .mockResolvedValue(mockProjectRecentBoardsResponse);
+  const groupRecentBoardsQueryHandlerSuccess = jest
+    .fn()
+    .mockResolvedValue(mockGroupRecentBoardsResponse);
 
-    allBoardsResponse = Promise.resolve({
-      data: {
-        group: {
-          boards: {
-            edges: boards.map((board) => ({ node: board })),
-          },
-        },
-      },
-    });
-    recentBoardsResponse = Promise.resolve({
-      data: recentBoards,
-    });
+  const boardsHandlerFailure = jest.fn().mockRejectedValue(new Error('error'));
 
-    const store = createStore();
+  const createComponent = ({
+    isEpicBoard = false,
+    isGroupBoard = false,
+    isProjectBoard = false,
+    projectBoardsQueryHandler = projectBoardsQueryHandlerSuccess,
+    groupBoardsQueryHandler = groupBoardsQueryHandlerSuccess,
+    epicBoardsQueryHandler = epicBoardsQueryHandlerSuccess,
+  }) => {
+    fakeApollo = createMockApollo([
+      [projectBoardsQuery, projectBoardsQueryHandler],
+      [groupBoardsQuery, groupBoardsQueryHandler],
+      [epicBoardsQuery, epicBoardsQueryHandler],
+      [projectRecentBoardsQuery, projectRecentBoardsQueryHandlerSuccess],
+      [groupRecentBoardsQuery, groupRecentBoardsQueryHandlerSuccess],
+    ]);
 
-    wrapper = mount(BoardsSelector, {
-      localVue,
+    wrapper = shallowMount(BoardsSelector, {
+      apolloProvider: fakeApollo,
       propsData: {
         throttleDuration,
-        currentBoard: {
-          id: 1,
-          name: 'Development',
-          milestone_id: null,
-          weight: null,
-          assignee_id: null,
-          labels: [],
-        },
+        board: mockBoard,
+      },
+      attachTo: document.body,
+      provide: {
+        fullPath: '',
         boardBaseUrl: `${TEST_HOST}/board/base/url`,
         hasMissingBoards: false,
         canAdminBoard: true,
         multipleIssueBoardsAvailable: true,
-        labelsPath: `${TEST_HOST}/labels/path`,
-        labelsWebUrl: `${TEST_HOST}/labels`,
-        projectId: 42,
-        groupId: 19,
         scopedIssueBoardFeatureEnabled: true,
         weights: [],
+        isEpicBoard,
+        boardType: isGroupBoard ? WORKSPACE_GROUP : WORKSPACE_PROJECT,
+        isGroupBoard,
+        isProjectBoard,
       },
-      mocks: { $apollo },
-      attachTo: document.body,
-      provide: {
-        fullPath: '',
-        recentBoardsEndpoint: `${TEST_HOST}/recent`,
-      },
-      store,
     });
+  };
 
-    wrapper.vm.$apollo.addSmartQuery = jest.fn((_, options) => {
-      wrapper.setData({
-        [options.loadingKey]: true,
-      });
-    });
-
-    mock.onGet(`${TEST_HOST}/recent`).replyOnce(200, recentBoards);
-
-    // Emits gl-dropdown show event to simulate the dropdown is opened at initialization time
-    findDropdown().vm.$emit('show');
+  beforeEach(() => {
+    cacheUpdates.setError = jest.fn();
   });
 
   afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-    mock.restore();
+    fakeApollo = null;
   });
 
-  describe('loading', () => {
-    // we are testing loading state, so don't resolve responses until after the tests
-    afterEach(async () => {
-      await Promise.all([allBoardsResponse, recentBoardsResponse]);
-      return nextTick();
-    });
+  describe('fetching all boards', () => {
+    it.each`
+      boardType            | isEpicBoard | queryHandler                        | notCalledHandler
+      ${WORKSPACE_GROUP}   | ${false}    | ${groupBoardsQueryHandlerSuccess}   | ${projectBoardsQueryHandlerSuccess}
+      ${WORKSPACE_PROJECT} | ${false}    | ${projectBoardsQueryHandlerSuccess} | ${groupBoardsQueryHandlerSuccess}
+      ${WORKSPACE_GROUP}   | ${true}     | ${epicBoardsQueryHandlerSuccess}    | ${groupBoardsQueryHandlerSuccess}
+    `(
+      'fetches $boardType boards when isEpicBoard is $isEpicBoard',
+      async ({ boardType, isEpicBoard, queryHandler, notCalledHandler }) => {
+        createComponent({
+          isEpicBoard,
+          isProjectBoard: boardType === WORKSPACE_PROJECT,
+          isGroupBoard: boardType === WORKSPACE_GROUP,
+        });
 
-    it('shows loading spinner', () => {
-      expect(getDropdownHeaders()).toHaveLength(0);
-      expect(getDropdownItems()).toHaveLength(0);
-      expect(getLoadingIcon().exists()).toBe(true);
-    });
-  });
+        await nextTick();
 
-  describe('loaded', () => {
-    beforeEach(async () => {
-      await wrapper.setData({
-        loadingBoards: false,
-      });
-      // NOTE: Due to timing issues, this `return` of `Promise.all` is required because
-      // `app/assets/javascripts/boards/components/boards_selector.vue` does a `$nextTick()` in
-      // loadRecentBoards. For some unknown reason it doesn't work with `await`, the `return`
-      // is required.
-      return Promise.all([allBoardsResponse, recentBoardsResponse]).then(() => nextTick());
-    });
+        // Emits gl-listbox shown event to simulate the dropdown is opened at initialization time
+        findDropdown().vm.$emit('shown');
 
-    it('hides loading spinner', async () => {
-      await wrapper.vm.$nextTick();
-      expect(getLoadingIcon().exists()).toBe(false);
-    });
+        await nextTick();
+
+        expect(queryHandler).toHaveBeenCalled();
+        expect(notCalledHandler).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each`
+      boardType            | isEpicBoard
+      ${WORKSPACE_GROUP}   | ${false}
+      ${WORKSPACE_PROJECT} | ${false}
+      ${WORKSPACE_GROUP}   | ${true}
+    `(
+      'sets error when fetching $boardType boards when isEpicBoard is $isEpicBoard fails',
+      async ({ boardType, isEpicBoard }) => {
+        createComponent({
+          isEpicBoard,
+          isProjectBoard: boardType === WORKSPACE_PROJECT,
+          isGroupBoard: boardType === WORKSPACE_GROUP,
+          projectBoardsQueryHandler: boardsHandlerFailure,
+          groupBoardsQueryHandler: boardsHandlerFailure,
+          epicBoardsQueryHandler: boardsHandlerFailure,
+        });
+
+        await nextTick();
+
+        // Emits gl-listbox shown event to simulate the dropdown is opened at initialization time
+        findDropdown().vm.$emit('shown');
+
+        await waitForPromises();
+
+        expect(cacheUpdates.setError).toHaveBeenCalled();
+      },
+    );
   });
 });

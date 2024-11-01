@@ -3,19 +3,15 @@
 module Gitlab
   # Extract possible GFM references from an arbitrary String for further processing.
   class ReferenceExtractor < Banzai::ReferenceExtractor
-    REFERABLES = %i(user issue label milestone mentioned_user mentioned_group mentioned_project
-                    merge_request snippet commit commit_range directly_addressed_user epic iteration vulnerability).freeze
+    REFERABLES = %i[user issue work_item label milestone mentioned_user mentioned_group mentioned_project
+                    merge_request snippet commit commit_range directly_addressed_user epic vulnerability
+                    alert].freeze
     attr_accessor :project, :current_user, :author
-    # This counter is increased by a number of references filtered out by
-    # banzai reference exctractor. Note that this counter is stateful and
-    # not idempotent and is increased whenever you call `references`.
-    attr_reader :stateful_not_visible_counter
 
     def initialize(project, current_user = nil)
       @project = project
       @current_user = current_user
       @references = {}
-      @stateful_not_visible_counter = 0
 
       super()
     end
@@ -26,14 +22,19 @@ module Gitlab
 
     def references(type, ids_only: false)
       refs = super(type, project, current_user, ids_only: ids_only)
-      @stateful_not_visible_counter += refs[:not_visible].count
+      update_visible_nodes_set(refs[:nodes], refs[:visible_nodes])
 
       refs[:visible]
     end
 
+    # this method is stateful, it tracks if all nodes from `references`
+    # calls are visible or not
+    def all_visible?
+      not_visible_nodes.empty?
+    end
+
     def reset_memoized_values
       @references = {}
-      @stateful_not_visible_counter = 0
       super()
     end
 
@@ -42,10 +43,10 @@ module Gitlab
         @references[type] ||= references(type)
       end
 
-      if %w(mentioned_user mentioned_group mentioned_project).include?(type.to_s)
-        define_method("#{type}_ids") do
-          @references[type] ||= references(type, ids_only: true)
-        end
+      next unless %w[mentioned_user mentioned_group mentioned_project].include?(type.to_s)
+
+      define_method("#{type}_ids") do
+        @references[type] ||= references(type, ids_only: true)
       end
     end
 
@@ -63,18 +64,41 @@ module Gitlab
     end
 
     def all
-      REFERABLES.each { |referable| send(referable.to_s.pluralize) } # rubocop:disable GitlabSecurity/PublicSend
+      self.class.referrables.each { |referable| send(referable.to_s.pluralize) } # rubocop:disable GitlabSecurity/PublicSend
       @references.values.flatten
     end
 
-    def self.references_pattern
-      return @pattern if @pattern
+    class << self
+      def references_pattern
+        return @pattern if @pattern
 
-      patterns = REFERABLES.map do |type|
-        Banzai::ReferenceParser[type].reference_type.to_s.classify.constantize.try(:reference_pattern)
-      end.uniq
+        patterns = referrables.map do |type|
+          Banzai::ReferenceParser[type].reference_class.try(:reference_pattern)
+        end.uniq
 
-      @pattern = Regexp.union(patterns.compact)
+        @pattern = Regexp.union(patterns.compact)
+      end
+
+      def referrables
+        @referrables ||= REFERABLES
+      end
+    end
+
+    def has_work_item_references?
+      references(:work_item).present?
+    end
+
+    private
+
+    def update_visible_nodes_set(all, visible)
+      not_visible_nodes.merge(all)
+      not_visible_nodes.subtract(visible)
+    end
+
+    def not_visible_nodes
+      @not_visible_nodes ||= Set.new
     end
   end
 end
+
+Gitlab::ReferenceExtractor.prepend_mod

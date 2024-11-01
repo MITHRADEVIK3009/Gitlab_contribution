@@ -4,7 +4,7 @@ require 'spec_helper'
 
 RSpec.describe ImportUrlParams do
   let(:import_url_params) do
-    controller = OpenStruct.new(params: params).extend(described_class)
+    controller = double('controller', params: params).extend(described_class)
     controller.import_url_params
   end
 
@@ -50,6 +50,24 @@ RSpec.describe ImportUrlParams do
       it 'does not change the url' do
         expect(import_url_params).to eq(
           import_url: "https://user:password@url.com",
+          import_type: 'git'
+        )
+      end
+    end
+  end
+
+  context 'url with provided mixed credentials' do
+    let(:params) do
+      ActionController::Parameters.new(project: {
+        import_url: 'https://user@url.com',
+        import_url_user: '', import_url_password: 'password'
+      })
+    end
+
+    describe '#import_url_params' do
+      it 'returns import_url built from both url and hash credentials' do
+        expect(import_url_params).to eq(
+          import_url: 'https://user:password@url.com',
           import_type: 'git'
         )
       end

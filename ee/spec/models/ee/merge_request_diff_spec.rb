@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe MergeRequestDiff do
+RSpec.describe MergeRequestDiff, feature_category: :geo_replication do
   using RSpec::Parameterized::TableSyntax
   include EE::GeoHelpers
 
@@ -10,10 +10,108 @@ RSpec.describe MergeRequestDiff do
   let_it_be(:project) { create(:project, :repository, group: group) }
   let_it_be(:other_project) { create(:project, :repository) }
 
-  it { is_expected.to respond_to(:log_geo_deleted_event) }
-
   before do
     stub_external_diffs_setting(enabled: true)
+  end
+
+  it { is_expected.to respond_to(:log_geo_deleted_event) }
+
+  include_examples 'a replicable model with a separate table for verification state' do
+    let(:verifiable_model_record) { build(:merge_request_diff, :external, external_diff_store: ::ObjectStorage::Store::LOCAL) }
+    let(:unverifiable_model_record) { build(:merge_request_diff) }
+  end
+
+  describe '#after_save' do
+    let(:mr_diff) { build(:merge_request_diff, :external, external_diff_store: ::ObjectStorage::Store::LOCAL) }
+
+    context 'when diff is stored externally and locally' do
+      it 'does not create verification details when diff is without files' do
+        mr_diff[:state] = :without_files
+
+        expect { mr_diff.save! }.not_to change { MergeRequestDiffDetail.count }
+      end
+
+      it 'does not create verification details when diff is empty' do
+        mr_diff[:state] = :empty
+
+        expect { mr_diff.save! }.not_to change { MergeRequestDiffDetail.count }
+      end
+
+      it 'creates verification details' do
+        # This stub has to be set for the whole '#after_save' block but due to the bug
+        # https://gitlab.com/gitlab-org/gitlab/-/issues/413852
+        # this specs will fail in that case. Move it up when the bug is fixed
+        stub_primary_node
+        mr_diff[:state] = :collected
+
+        expect { mr_diff.save! }.to change { MergeRequestDiffDetail.count }.by(1)
+      end
+
+      context 'for a remote stored diff' do
+        before do
+          allow_next_instance_of(MergeRequestDiff) do |mr_diff|
+            allow(mr_diff).to receive(:update_external_diff_store).and_return(true)
+          end
+        end
+
+        it 'does not create verification details' do
+          mr_diff[:state] = :collected
+          mr_diff[:external_diff_store] = ::ObjectStorage::Store::REMOTE
+
+          expect { mr_diff.save! }.not_to change { MergeRequestDiffDetail.count }
+        end
+      end
+    end
+
+    context 'when diff is not stored externally' do
+      it 'does not create verification details' do
+        expect { create(:merge_request_diff, stored_externally: false) }.not_to change { MergeRequestDiffDetail.count }
+      end
+    end
+  end
+
+  describe '.search' do
+    let_it_be(:merge_request_diff1) { create(:merge_request_diff) }
+    let_it_be(:merge_request_diff2) { create(:merge_request_diff) }
+    let_it_be(:merge_request_diff3) { create(:merge_request_diff) }
+
+    context 'when search query is empty' do
+      it 'returns all records' do
+        result = described_class.search('')
+
+        expect(result).to contain_exactly(merge_request_diff1, merge_request_diff2, merge_request_diff3)
+      end
+    end
+
+    context 'when search query is not empty' do
+      context 'without matches' do
+        it 'filters all records' do
+          result = described_class.search('something_that_does_not_exist')
+
+          expect(result).to be_empty
+        end
+      end
+
+      context 'with matches by attributes' do
+        context 'for external_diff attribute' do
+          before do
+            merge_request_diff1.update_column(:external_diff, 'diff-105')
+            merge_request_diff2.update_column(:external_diff, 'diff-106')
+            merge_request_diff3.update_column(:external_diff, 'diff-107')
+          end
+
+          it 'returns merge_request_diffs limited to 1000 records' do
+            expect_any_instance_of(described_class) do |instance|
+              expect(instance).to receive(:limit).and_return(1000)
+            end
+
+            result = described_class.search('diff-106')
+
+            expect(result).to contain_exactly(merge_request_diff2)
+          end
+        end
+      end
+    end
   end
 
   describe '.with_files_stored_locally' do

@@ -1,112 +1,343 @@
 <script>
-import { GlEmptyState, GlLink, GlButton } from '@gitlab/ui';
-import { mapState, mapActions } from 'vuex';
-import { getParameterByName } from '~/lib/utils/url_utility';
-import { __ } from '~/locale';
+import { GlAlert, GlButton, GlLink, GlSprintf, GlTooltipDirective } from '@gitlab/ui';
+import { createAlert } from '~/alert';
+import { historyPushState } from '~/lib/utils/common_utils';
+import { helpPagePath } from '~/helpers/help_page_helper';
+import { scrollUp } from '~/lib/utils/scroll_utils';
+import { setUrlParams, getParameterByName } from '~/lib/utils/url_utility';
+import { i18n, PAGE_SIZE, DEFAULT_SORT } from '~/releases/constants';
+import { convertAllReleasesGraphQLResponse } from '~/releases/util';
+import { popDeleteReleaseNotification } from '~/releases/release_notification_service';
+
+import allReleasesQuery from '../graphql/queries/all_releases.query.graphql';
+
 import ReleaseBlock from './release_block.vue';
 import ReleaseSkeletonLoader from './release_skeleton_loader.vue';
+import ReleasesEmptyState from './releases_empty_state.vue';
 import ReleasesPagination from './releases_pagination.vue';
 import ReleasesSort from './releases_sort.vue';
+import CiCdCatalogWrapper from './ci_cd_catalog_wrapper.vue';
 
 export default {
-  name: 'ReleasesApp',
+  name: 'ReleasesIndexApp',
+  i18n,
+  links: {
+    alertInfoMessageLink: helpPagePath('ci/yaml/index.html', { anchor: 'release' }),
+    alertInfoPublishLink: helpPagePath('ci/components/index', { anchor: 'publish-a-new-release' }),
+  },
   components: {
-    GlEmptyState,
-    GlLink,
+    CiCdCatalogWrapper,
+    GlAlert,
     GlButton,
+    GlLink,
+    GlSprintf,
     ReleaseBlock,
-    ReleasesPagination,
     ReleaseSkeletonLoader,
+    ReleasesEmptyState,
+    ReleasesPagination,
     ReleasesSort,
   },
-  computed: {
-    ...mapState('index', [
-      'documentationPath',
-      'illustrationPath',
-      'newReleasePath',
-      'isLoading',
-      'releases',
-      'hasError',
-    ]),
-    shouldRenderEmptyState() {
-      return !this.releases.length && !this.hasError && !this.isLoading;
+  directives: {
+    GlTooltip: GlTooltipDirective,
+  },
+  inject: {
+    projectPath: {
+      default: '',
     },
-    shouldRenderSuccessState() {
-      return this.releases.length && !this.isLoading && !this.hasError;
+    newReleasePath: {
+      default: '',
     },
-    emptyStateText() {
-      return __(
-        "Releases are based on Git tags and mark specific points in a project's development history. They can contain information about the type of changes and can also deliver binaries, like compiled versions of your software.",
-      );
+    atomFeedPath: {
+      default: '',
     },
   },
-  created() {
-    this.fetchReleases();
+  apollo: {
+    /**
+     * The same query as `fullGraphqlResponse`, except that it limits its
+     * results to a single item. This causes this request to complete much more
+     * quickly than `fullGraphqlResponse`, which allows the page to show
+     * meaningful content to the user much earlier.
+     */
+    // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
+    singleGraphqlResponse: {
+      query: allReleasesQuery,
+      // This trick only works when paginating _forward_.
+      // When paginating backwards, limiting the query to a single item loads
+      // the _last_ item in the page, which is not useful for our purposes.
+      skip() {
+        return !this.includeSingleQuery;
+      },
+      variables() {
+        return {
+          ...this.queryVariables,
+          first: 1,
+        };
+      },
+      update(data) {
+        return { data };
+      },
+      error() {
+        this.singleRequestError = true;
+      },
+    },
+    // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
+    fullGraphqlResponse: {
+      query: allReleasesQuery,
+      variables() {
+        return this.queryVariables;
+      },
+      update(data) {
+        return { data };
+      },
+      error(error) {
+        this.fullRequestError = true;
 
-    window.addEventListener('popstate', this.fetchReleases);
+        createAlert({
+          message: this.$options.i18n.errorMessage,
+          captureError: true,
+          error,
+        });
+      },
+    },
   },
-  methods: {
-    ...mapActions('index', {
-      fetchReleasesStoreAction: 'fetchReleases',
-    }),
-    fetchReleases() {
-      this.fetchReleasesStoreAction({
+  data() {
+    return {
+      singleRequestError: false,
+      fullRequestError: false,
+      cursors: {
         before: getParameterByName('before'),
         after: getParameterByName('after'),
-      });
+      },
+      sort: DEFAULT_SORT,
+    };
+  },
+  computed: {
+    queryVariables() {
+      let paginationParams = { first: PAGE_SIZE };
+      if (this.cursors.after) {
+        paginationParams = {
+          after: this.cursors.after,
+          first: PAGE_SIZE,
+        };
+      } else if (this.cursors.before) {
+        paginationParams = {
+          before: this.cursors.before,
+          last: PAGE_SIZE,
+        };
+      }
+
+      return {
+        fullPath: this.projectPath,
+        ...paginationParams,
+        sort: this.sort,
+      };
+    },
+    /**
+     * @returns {Boolean} Whether or not to request/include
+     * the results of the single-item query
+     */
+    includeSingleQuery() {
+      return Boolean(!this.cursors.before || this.cursors.after);
+    },
+    isSingleRequestLoading() {
+      return this.$apollo.queries.singleGraphqlResponse.loading;
+    },
+    isFullRequestLoading() {
+      return this.$apollo.queries.fullGraphqlResponse.loading;
+    },
+    /**
+     * @returns {Boolean} `true` if the `singleGraphqlResponse`
+     * query has finished loading without errors
+     */
+    isSingleRequestLoaded() {
+      return Boolean(!this.isSingleRequestLoading && this.singleGraphqlResponse?.data.project);
+    },
+    /**
+     * @returns {Boolean} `true` if the `fullGraphqlResponse`
+     * query has finished loading without errors
+     */
+    isFullRequestLoaded() {
+      return Boolean(!this.isFullRequestLoading && this.fullGraphqlResponse?.data.project);
+    },
+    atomFeedBtnTitle() {
+      return this.$options.i18n.atomFeedBtnTitle;
+    },
+    releases() {
+      if (this.isFullRequestLoaded) {
+        return convertAllReleasesGraphQLResponse(this.fullGraphqlResponse).data;
+      }
+
+      if (this.isSingleRequestLoaded && this.includeSingleQuery) {
+        return convertAllReleasesGraphQLResponse(this.singleGraphqlResponse).data;
+      }
+
+      return [];
+    },
+    pageInfo() {
+      if (!this.isFullRequestLoaded) {
+        return {
+          hasPreviousPage: false,
+          hasNextPage: false,
+        };
+      }
+
+      return this.fullGraphqlResponse.data.project.releases.pageInfo;
+    },
+    shouldRenderEmptyState() {
+      return this.isFullRequestLoaded && this.releases.length === 0;
+    },
+    shouldRenderLoadingIndicator() {
+      return (
+        (this.isSingleRequestLoading && !this.singleRequestError && !this.isFullRequestLoaded) ||
+        (this.isFullRequestLoading && !this.fullRequestError)
+      );
+    },
+    shouldRenderPagination() {
+      return this.isFullRequestLoaded && !this.shouldRenderEmptyState;
+    },
+  },
+  mounted() {
+    popDeleteReleaseNotification(this.projectPath);
+  },
+  created() {
+    this.updateQueryParamsFromUrl();
+
+    window.addEventListener('popstate', this.updateQueryParamsFromUrl);
+  },
+  destroyed() {
+    window.removeEventListener('popstate', this.updateQueryParamsFromUrl);
+  },
+  methods: {
+    getReleaseKey(release, index) {
+      return [release.tagName, release.name, index].join('|');
+    },
+    updateQueryParamsFromUrl() {
+      this.cursors.before = getParameterByName('before');
+      this.cursors.after = getParameterByName('after');
+    },
+    onPaginationButtonPress() {
+      this.updateQueryParamsFromUrl();
+
+      // In some cases, Apollo Client is able to pull its results from the cache instead of making
+      // a new network request. In these cases, the page's content gets swapped out immediately without
+      // changing the page's scroll, leaving the user looking at the bottom of the new page.
+      // To make the experience consistent, regardless of how the data is sourced, we manually
+      // scroll to the top of the page every time a pagination button is pressed.
+      scrollUp();
+    },
+    onSortChanged(newSort) {
+      if (this.sort === newSort) {
+        return;
+      }
+
+      // Remove the "before" and "after" query parameters from the URL,
+      // effectively placing the user back on page 1 of the results.
+      // This prevents the frontend from requesting the results sorted
+      // by one field (e.g. `released_at`) while using a pagination cursor
+      // intended for a different field (e.g.) `created_at`).
+      // For more details, see the MR that introduced this change:
+      // https://gitlab.com/gitlab-org/gitlab/-/merge_requests/63434
+      historyPushState(
+        setUrlParams({
+          before: null,
+          after: null,
+        }),
+      );
+
+      this.updateQueryParamsFromUrl();
+
+      this.sort = newSort;
+    },
+    releaseBtnTitle(isCiCdCatalogProject) {
+      return isCiCdCatalogProject
+        ? this.$options.i18n.catalogResourceReleaseBtnTitle
+        : this.$options.i18n.defaultReleaseBtnTitle;
     },
   },
 };
 </script>
 <template>
-  <div class="flex flex-column mt-2">
-    <div class="gl-align-self-end gl-mb-3">
-      <releases-sort class="gl-mr-2" @sort:changed="fetchReleases" />
+  <div class="gl-mt-3 gl-flex gl-flex-col">
+    <ci-cd-catalog-wrapper>
+      <template #default="{ isCiCdCatalogProject }">
+        <gl-alert
+          v-if="isCiCdCatalogProject"
+          :title="$options.i18n.alertTitle"
+          :dismissible="false"
+          variant="warning"
+          class="mb-3 mt-2"
+        >
+          <gl-sprintf :message="$options.i18n.alertInfoMessage">
+            <template #link="{ content }">
+              <gl-link
+                :href="$options.links.alertInfoMessageLink"
+                target="_blank"
+                class="gl-mr-2 !gl-no-underline"
+              >
+                <code class="gl-pr-0">
+                  {{ content }}
+                </code>
+              </gl-link>
+            </template>
+          </gl-sprintf>
+          <gl-link :href="$options.links.alertInfoPublishLink" target="_blank">
+            {{ $options.i18n.alertInfoPublishMessage }}
+          </gl-link>
+        </gl-alert>
+      </template>
+    </ci-cd-catalog-wrapper>
+    <releases-empty-state v-if="shouldRenderEmptyState" />
+    <div v-else class="gl-flex gl-gap-3 gl-self-end">
+      <releases-sort :value="sort" @input="onSortChanged" />
 
       <gl-button
-        v-if="newReleasePath"
-        :href="newReleasePath"
-        :aria-describedby="shouldRenderEmptyState && 'releases-description'"
-        category="primary"
-        variant="success"
-        data-testid="new-release-button"
-      >
-        {{ __('New release') }}
-      </gl-button>
-    </div>
-
-    <release-skeleton-loader v-if="isLoading" />
-
-    <gl-empty-state
-      v-else-if="shouldRenderEmptyState"
-      data-testid="empty-state"
-      :title="__('Getting started with releases')"
-      :svg-path="illustrationPath"
-    >
-      <template #description>
-        <span id="releases-description">
-          {{ emptyStateText }}
-          <gl-link
-            :href="documentationPath"
-            :aria-label="__('Releases documentation')"
-            target="_blank"
-          >
-            {{ __('More information') }}
-          </gl-link>
-        </span>
-      </template>
-    </gl-empty-state>
-
-    <div v-else-if="shouldRenderSuccessState" data-testid="success-state">
-      <release-block
-        v-for="(release, index) in releases"
-        :key="index"
-        :release="release"
-        :class="{ 'linked-card': releases.length > 1 && index !== releases.length - 1 }"
+        v-if="atomFeedPath"
+        v-gl-tooltip.hover
+        :title="atomFeedBtnTitle"
+        :href="atomFeedPath"
+        icon="rss"
+        class="gl-ml-2"
+        data-testid="atom-feed-btn"
+        :aria-label="atomFeedBtnTitle"
       />
+
+      <ci-cd-catalog-wrapper>
+        <template #default="{ isCiCdCatalogProject }">
+          <div
+            v-if="newReleasePath"
+            v-gl-tooltip.hover
+            :title="releaseBtnTitle(isCiCdCatalogProject)"
+            data-testid="new-release-btn-tooltip"
+          >
+            <gl-button
+              :disabled="isCiCdCatalogProject"
+              :href="newReleasePath"
+              class="gl-ml-2"
+              category="primary"
+              variant="confirm"
+              >{{ $options.i18n.newRelease }}</gl-button
+            >
+          </div>
+        </template>
+      </ci-cd-catalog-wrapper>
     </div>
 
-    <releases-pagination v-if="!isLoading" />
+    <release-block
+      v-for="(release, index) in releases"
+      :key="getReleaseKey(release, index)"
+      :class="{ 'linked-card gl-relative': releases.length > 1 && index !== releases.length - 1 }"
+      :release="release"
+      :sort="sort"
+    />
+
+    <release-skeleton-loader v-if="shouldRenderLoadingIndicator" class="gl-mt-5" />
+
+    <releases-pagination
+      v-if="shouldRenderPagination"
+      :page-info="pageInfo"
+      @prev="onPaginationButtonPress"
+      @next="onPaginationButtonPress"
+    />
   </div>
 </template>
 <style>
@@ -117,6 +348,6 @@ export default {
   height: 17px;
   top: 100%;
   position: absolute;
-  left: 32px;
+  left: 23px;
 }
 </style>

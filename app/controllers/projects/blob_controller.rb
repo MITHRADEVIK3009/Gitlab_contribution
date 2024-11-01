@@ -10,7 +10,7 @@ class Projects::BlobController < Projects::ApplicationController
   include RedirectsForMissingPathOnTree
   include SourcegraphDecorator
   include DiffHelper
-  include RedisTracking
+  include ProductAnalyticsTracking
   extend ::Gitlab::Utils::Override
 
   prepend_before_action :authenticate_user!, only: [:edit]
@@ -18,32 +18,33 @@ class Projects::BlobController < Projects::ApplicationController
   around_action :allow_gitaly_ref_name_caching, only: [:show]
 
   before_action :require_non_empty_project, except: [:new, :create]
-  before_action :authorize_download_code!
+  before_action :authorize_download_code!, except: [:show]
+  before_action :authorize_read_code!, only: [:show]
 
   # We need to assign the blob vars before `authorize_edit_tree!` so we can
   # validate access to a specific ref.
-  before_action :assign_blob_vars
-
-  # Since BlobController doesn't use assign_ref_vars, we have to call this explicitly
-  before_action :rectify_renamed_default_branch!, only: [:show]
+  before_action :assign_blob_vars, except: [:show]
+  before_action :assign_ref_vars, only: [:show]
 
   before_action :authorize_edit_tree!, only: [:new, :create, :update, :destroy]
 
-  before_action :commit, except: [:new, :create]
-  before_action :blob, except: [:new, :create]
+  before_action :require_commit, except: [:new, :create]
+  before_action :set_is_ambiguous_ref, only: [:show]
+  before_action :check_for_ambiguous_ref, only: [:show]
+  before_action :require_blob, except: [:new, :create]
   before_action :require_branch_head, only: [:edit, :update]
   before_action :editor_variables, except: [:show, :preview, :diff]
   before_action :validate_diff_params, only: :diff
   before_action :set_last_commit_sha, only: [:edit, :update]
-  before_action :track_experiment, only: :create
 
-  track_redis_hll_event :create, :update, name: 'g_edit_by_sfe'
+  track_internal_event :create, :update, name: 'g_edit_by_sfe'
 
   feature_category :source_code_management
+  urgency :low, [:create, :show, :edit, :update, :diff]
 
   before_action do
-    push_frontend_feature_flag(:refactor_blob_viewer, @project, default_enabled: :yaml)
-    push_frontend_feature_flag(:consolidated_edit_button, @project, default_enabled: :yaml)
+    push_frontend_feature_flag(:explain_code_chat, current_user)
+    push_licensed_feature(:file_locks) if @project.licensed_feature_available?(:file_locks)
   end
 
   def new
@@ -51,14 +52,17 @@ class Projects::BlobController < Projects::ApplicationController
   end
 
   def create
-    create_commit(Files::CreateService, success_notice: _("The file has been successfully created."),
-                                        success_path: -> { create_success_path },
-                                        failure_view: :new,
-                                        failure_path: project_new_blob_path(@project, @ref))
+    create_commit(
+      Files::CreateService,
+      success_notice: _("The file has been successfully created."),
+      success_path: -> { project_blob_path(@project, File.join(@branch_name, @file_path)) },
+      failure_view: :new,
+      failure_path: project_new_blob_path(@project, @ref)
+    )
   end
 
   def show
-    conditionally_expand_blob(@blob)
+    conditionally_expand_blob(blob)
 
     respond_to do |format|
       format.html do
@@ -66,8 +70,8 @@ class Projects::BlobController < Projects::ApplicationController
       end
 
       format.json do
-        page_title @blob.path, @ref, @project.full_name
-
+        page_title blob.path, @ref, @project.full_name
+        set_last_commit_sha
         show_json
       end
     end
@@ -84,19 +88,23 @@ class Projects::BlobController < Projects::ApplicationController
   def update
     @path = params[:file_path] if params[:file_path].present?
 
-    create_commit(Files::UpdateService, success_path: -> { after_edit_path },
-                                        failure_view: :edit,
-                                        failure_path: project_blob_path(@project, @id))
+    create_commit(
+      Files::UpdateService, success_path: -> { after_edit_path },
+      failure_view: :edit,
+      failure_path: project_blob_path(@project, @id)
+    )
   rescue Files::UpdateService::FileChangedError
     @conflict = true
-    render :edit
+    render "edit", locals: {
+      commit_to_fork: @different_project
+    }
   end
 
   def preview
     @content = params[:content]
-    @blob.load_all_data!
-    diffy = Diffy::Diff.new(@blob.data, @content, diff: '-U 3', include_diff_info: true)
-    diff_lines = diffy.diff.scan(/.*\n/)[2..-1]
+    blob.load_all_data!
+    diffy = Diffy::Diff.new(blob.data, @content, diff: '-U 3', include_diff_info: true)
+    diff_lines = diffy.diff.scan(/.*\n/)[2..]
     diff_lines = Gitlab::Diff::Parser.new.parse(diff_lines).to_a
     @diff_lines = Gitlab::Diff::Highlight.new(diff_lines, repository: @repository).highlight
 
@@ -104,9 +112,12 @@ class Projects::BlobController < Projects::ApplicationController
   end
 
   def destroy
-    create_commit(Files::DeleteService, success_notice: _("The file has been successfully deleted."),
-                                        success_path: -> { after_delete_path },
-                                        failure_path: project_blob_path(@project, @id))
+    create_commit(
+      Files::DeleteService,
+      success_notice: _("The file has been successfully deleted."),
+      success_path: -> { after_delete_path },
+      failure_path: project_blob_path(@project, @id)
+    )
   end
 
   def diff
@@ -128,25 +139,35 @@ class Projects::BlobController < Projects::ApplicationController
   attr_reader :branch_name
 
   def blob
-    @blob ||= @repository.blob_at(@commit.id, @path)
+    return unless commit
 
-    if @blob
-      @blob
-    else
-      if tree = @repository.tree(@commit.id, @path)
-        if tree.entries.any?
-          return redirect_to project_tree_path(@project, File.join(@ref, @path))
-        end
-      end
+    @blob = @repository.blob_at(commit.id, @path)
+  end
+  strong_memoize_attr :blob
 
-      redirect_to_tree_root_for_missing_path(@project, @ref, @path)
+  def require_blob
+    redirect_to_project_tree_path unless blob
+  end
+
+  def redirect_to_project_tree_path
+    if @repository.tree(commit.id, @path).entries.any?
+      return redirect_to(project_tree_path(@project, File.join(@ref, @path)))
     end
+
+    redirect_to_tree_root_for_missing_path(@project, @ref, @path)
+  end
+
+  def check_for_ambiguous_ref
+    @ref_type = ref_type
   end
 
   def commit
-    @commit ||= @repository.commit(@ref)
+    @commit = @repository.commit(@ref)
+  end
+  strong_memoize_attr :commit
 
-    return render_404 unless @commit
+  def require_commit
+    render_404 unless commit
   end
 
   def redirect_renamed_default_branch?
@@ -154,16 +175,12 @@ class Projects::BlobController < Projects::ApplicationController
   end
 
   def assign_blob_vars
+    ref_extractor = ExtractsRef::RefExtractor.new(@project, {})
     @id = params[:id]
-    @ref, @path = extract_ref(@id)
+
+    @ref, @path = ref_extractor.extract_ref(@id)
   rescue InvalidPathError
     render_404
-  end
-
-  def rectify_renamed_default_branch!
-    @commit ||= @repository.commit(@ref)
-
-    super
   end
 
   # rubocop: disable CodeReuse/ActiveRecord
@@ -190,22 +207,9 @@ class Projects::BlobController < Projects::ApplicationController
   def editor_variables
     @branch_name = params[:branch_name]
 
-    @file_path =
-      if action_name.to_s == 'create'
-        if params[:file].present?
-          params[:file_name] = params[:file].original_filename
-        end
+    @file_path = fetch_file_path
 
-        File.join(@path, params[:file_name])
-      elsif params[:file_path].present?
-        params[:file_path]
-      else
-        @path
-      end
-
-    if params[:file].present?
-      params[:content] = params[:file]
-    end
+    params[:content] = params[:file] if params[:file].present?
 
     @commit_params = {
       file_path: @file_path,
@@ -217,12 +221,26 @@ class Projects::BlobController < Projects::ApplicationController
     }
   end
 
+  def fetch_file_path
+    file_params = params.permit(:file, :file_name, :file_path)
+
+    if action_name.to_s == 'create'
+      file_name = file_params[:file].present? ? file_params[:file].original_filename : file_params[:file_name]
+
+      return if file_name.nil?
+
+      return File.join(@path, file_name)
+    end
+
+    return file_params[:file_path] if file_params[:file_path].present?
+
+    @path
+  end
+
   def validate_diff_params
     return if params[:full]
 
-    if [:since, :to, :offset].any? { |key| params[key].blank? }
-      head :ok
-    end
+    head :ok if [:since, :to, :offset].any? { |key| params[key].blank? }
   end
 
   def set_last_commit_sha
@@ -231,20 +249,18 @@ class Projects::BlobController < Projects::ApplicationController
   end
 
   def show_html
-    environment_params = @repository.branch_exists?(@ref) ? { ref: @ref } : { commit: @commit }
+    environment_params = @repository.branch_exists?(@ref) ? { ref: @ref } : { commit: commit }
     environment_params[:find_latest] = true
     @environment = ::Environments::EnvironmentsByDeploymentsFinder.new(@project, current_user, environment_params).execute.last
-    @last_commit = @repository.last_commit_for_path(@commit.id, @blob.path, literal_pathspec: true)
-    @code_navigation_path = Gitlab::CodeNavigationPath.new(@project, @blob.commit_id).full_json_path_for(@blob.path)
+    @last_commit = @repository.last_commit_for_path(commit.id, blob.path, literal_pathspec: true)
+    @code_navigation_path = Gitlab::CodeNavigationPath.new(@project, blob.commit_id).full_json_path_for(blob.path)
 
     render 'show'
   end
 
   def show_json
-    set_last_commit_sha
-
-    json = {
-      id: @blob.id,
+    json = blob_viewer_json(blob).merge(
+      id: blob.id,
       last_commit_sha: @last_commit_sha,
       path: blob.path,
       name: blob.name,
@@ -260,10 +276,8 @@ class Projects::BlobController < Projects::ApplicationController
       blame_path: project_blame_path(project, @id),
       commits_path: project_commits_path(project, @id),
       tree_path: project_tree_path(project, File.join(@ref, tree_path)),
-      permalink: project_blob_path(project, File.join(@commit.id, @path))
-    }
-
-    json.merge!(blob_json(@blob) || {}) unless params[:viewer] == 'none'
+      permalink: project_blob_path(project, File.join(commit.id, @path))
+    )
 
     render json: json
   end
@@ -281,17 +295,11 @@ class Projects::BlobController < Projects::ApplicationController
     current_user&.id
   end
 
-  def create_success_path
-    if params[:code_quality_walkthrough]
-      project_pipelines_path(@project, code_quality_walkthrough: true)
-    else
-      project_blob_path(@project, File.join(@branch_name, @file_path))
-    end
-  end
+  alias_method :tracking_project_source, :project
 
-  def track_experiment
-    return unless params[:code_quality_walkthrough]
-
-    experiment(:code_quality_walkthrough, namespace: @project.root_ancestor).track(:commit_created)
+  def tracking_namespace_source
+    project&.namespace
   end
 end
+
+Projects::BlobController.prepend_mod

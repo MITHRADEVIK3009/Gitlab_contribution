@@ -3,8 +3,6 @@
 require 'securerandom'
 
 module Geo
-  # This class is similar to RepositoryBaseSyncService
-  # but it works in a scope of Self-Service-Framework
   class FrameworkRepositorySyncService
     include ExclusiveLeaseGuard
     include ::Gitlab::ShellAdapter
@@ -15,14 +13,13 @@ module Geo
 
     delegate :registry, to: :replicator
 
-    GEO_REMOTE_NAME  = 'geo'
     LEASE_TIMEOUT    = 8.hours
     LEASE_KEY_PREFIX = 'geo_sync_ssf_service'
-    RETRIES_BEFORE_REDOWNLOAD = 5
 
     def initialize(replicator)
       @replicator = replicator
       @repository = replicator.repository
+      @new_repository = false
     end
 
     def execute
@@ -33,31 +30,39 @@ module Geo
 
         log_info("Finished #{replicable_name} sync")
       end
+
+      # Must happen after releasing lease to avoid race condition where the new
+      # job cannot obtain the lease.
+      do_reschedule_sync if reschedule_sync?
     end
 
     def sync_repository
+      @skip_housekeeping = false
       start_registry_sync!
       fetch_repository
-      update_root_ref
       mark_sync_as_successful
     rescue Gitlab::Git::Repository::NoRepository => e
-      log_info('Marking the repository for a forced re-download')
-      fail_registry_sync!('Invalid repository', e, force_to_redownload: true)
+      fail_registry_sync!('Invalid repository', e)
 
       log_info('Expiring caches')
       repository.after_create
+      @skip_housekeeping = true
     rescue Gitlab::Shell::Error, Gitlab::Git::BaseError => e
-      # In some cases repository does not exist, the only way to know about this is to parse the error text.
-      # If it does not exist we should consider it as successfully downloaded.
-      if e.message.include?(replicator.class.git_access_class.error_message(:no_repo))
+      # In some cases repository does not exist, the only way to know about this
+      # is to parse the error text. If the repository does not exist on the
+      # primary, then the state on this secondary matches the primary, and
+      # therefore the repository is successfully synced.
+      if e.message.include?(replicator.class.no_repo_message)
         log_info('Repository is not found, marking it as successfully synced')
         mark_sync_as_successful(missing_on_primary: true)
+        @skip_housekeeping = true
       else
         fail_registry_sync!('Error syncing repository', e)
       end
 
     ensure
       expire_repository_caches
+      execute_housekeeping
     end
 
     def lease_key
@@ -72,85 +77,47 @@ module Geo
 
     def fetch_repository
       log_info("Trying to fetch #{replicable_name}")
-      clean_up_temporary_repository
 
-      if should_be_redownloaded?
-        redownload_repository
-        @new_repository = true
-      elsif repository.exists?
-        fetch_geo_mirror(repository)
+      if repository.exists?
+        fetch_geo_mirror
       else
-        ensure_repository
-        fetch_geo_mirror(repository)
+        clone_geo_mirror
         @new_repository = true
       end
-    end
 
-    def redownload_repository
-      log_info("Redownloading #{replicable_name}")
-
-      if fetch_snapshot_into_temp_repo
-        set_temp_repository_as_main
-
-        return
-      end
-
-      log_info("Attempting to fetch repository via git")
-
-      # `git fetch` needs an empty bare repository to fetch into
-      temp_repo.create_repository
-      fetch_geo_mirror(temp_repo)
-
-      set_temp_repository_as_main
-    ensure
-      clean_up_temporary_repository
+      update_root_ref
     end
 
     def current_node
       ::Gitlab::Geo.current_node
     end
 
-    def fetch_geo_mirror(repository)
+    # Updates an existing repository using JWT authentication mechanism
+    #
+    # @param [Repository] target_repository specify a different temporary repository (default: current repository)
+    def fetch_geo_mirror(target_repository: repository)
       # Fetch the repository, using a JWT header for authentication
-      repository.with_config(replicator.jwt_authentication_header) do
-        repository.fetch_as_mirror(replicator.remote_url, remote_name: GEO_REMOTE_NAME, forced: true)
-      end
+      target_repository.fetch_as_mirror(replicator.remote_url, forced: true, http_authorization_header: replicator.jwt_authentication_header)
     end
 
-    # Use snapshotting for redownloads *only* when enabled.
+    # Clone a Geo repository using JWT authentication mechanism
     #
-    # If writes happen to the repository while snapshotting, it may be
-    # returned in an inconsistent state. However, a subsequent git fetch
-    # will be enqueued by the log cursor, which should resolve any problems
-    # it is possible to fix.
-    def fetch_snapshot_into_temp_repo
-      # Snapshots will miss the data that are shared in object pools, and snapshotting should
-      # be avoided to guard against data loss.
-      return if replicator.model_record.pool_repository
-
-      log_info("Attempting to fetch repository via snapshot")
-
-      temp_repo.create_from_snapshot(
-        ::Gitlab::Geo.primary_node.snapshot_url(temp_repo),
-        ::Gitlab::Geo::RepoSyncRequest.new(scope: ::Gitlab::Geo::API_SCOPE).authorization
-      )
-    rescue StandardError => err
-      log_error('Snapshot attempt failed', err)
-      false
+    # @param [Repository] target_repository specify a different temporary repository (default: current repository)
+    def clone_geo_mirror(target_repository: repository)
+      target_repository.clone_as_mirror(replicator.remote_url, http_authorization_header: replicator.jwt_authentication_header)
     end
 
     def mark_sync_as_successful(missing_on_primary: false)
       log_info("Marking #{replicable_name} sync as successful")
 
       registry = replicator.registry
-      registry.force_to_redownload = false
       registry.missing_on_primary = missing_on_primary
       persisted = registry.synced!
 
-      reschedule_sync unless persisted
+      set_reschedule_sync unless persisted
 
       log_info("Finished #{replicable_name} sync",
-               download_time_s: download_time_in_seconds)
+        download_time_s: download_time_in_seconds)
     end
 
     def start_registry_sync!
@@ -159,72 +126,15 @@ module Geo
       registry.start!
     end
 
-    def fail_registry_sync!(message, error, force_to_redownload: false)
+    def fail_registry_sync!(message, error)
       log_error(message, error)
 
       registry = replicator.registry
-      registry.force_to_redownload = force_to_redownload
-      registry.failed!(message, error)
-
-      repository.clean_stale_repository_files
+      registry.failed!(message: message, error: error)
     end
 
     def download_time_in_seconds
       (Time.current.to_f - registry.last_synced_at.to_f).round(3)
-    end
-
-    def disk_path_temp
-      # We use "@" as it's not allowed to use it in a group or project name
-      @disk_path_temp ||= "@geo-temporary/#{repository.disk_path}"
-    end
-
-    def deleted_disk_path_temp
-      @deleted_path ||= "@failed-geo-sync/#{repository.disk_path}"
-    end
-
-    def temp_repo
-      @temp_repo ||= ::Repository.new(repository.full_path, repository.container, shard: repository.shard, disk_path: disk_path_temp, repo_type: repository.repo_type)
-    end
-
-    def clean_up_temporary_repository
-      exists = gitlab_shell.repository_exists?(repository_storage, disk_path_temp + '.git')
-
-      if exists && !gitlab_shell.remove_repository(repository_storage, disk_path_temp)
-        raise Gitlab::Shell::Error, "Temporary #{replicable_name} can not be removed"
-      end
-    end
-
-    def set_temp_repository_as_main
-      log_info(
-        "Setting newly downloaded repository as main",
-        storage_shard: repository_storage,
-        temp_path: disk_path_temp,
-        deleted_disk_path_temp: deleted_disk_path_temp,
-        disk_path: repository.disk_path
-      )
-
-      # Remove the deleted path in case it exists, but it may not be there
-      gitlab_shell.remove_repository(repository_storage, deleted_disk_path_temp)
-
-      # Make sure we have the most current state of exists?
-      repository.expire_exists_cache
-
-      # Move the current canonical repository to the deleted path for reference
-      if repository.exists?
-        unless gitlab_shell.mv_repository(repository_storage, repository.disk_path, deleted_disk_path_temp)
-          raise Gitlab::Shell::Error, 'Can not move original repository out of the way'
-        end
-      end
-
-      # Move the temporary repository to the canonical path
-      unless gitlab_shell.mv_repository(repository_storage, disk_path_temp, repository.disk_path)
-        raise Gitlab::Shell::Error, 'Can not move temporary repository to canonical location'
-      end
-
-      # Purge the original repository
-      unless gitlab_shell.remove_repository(repository_storage, deleted_disk_path_temp)
-        raise Gitlab::Shell::Error, 'Can not remove outdated main repository'
-      end
     end
 
     def repository_storage
@@ -244,14 +154,37 @@ module Geo
       repository.after_sync
     end
 
-    def should_be_redownloaded?
-      return true if registry.force_to_redownload
+    def execute_housekeeping
+      return unless replicator.class.housekeeping_enabled?
+      return if skip_housekeeping?
 
-      registry.retry_count > RETRIES_BEFORE_REDOWNLOAD
+      task = new_repository? ? :gc : nil
+      service = Repositories::HousekeepingService.new(replicator.housekeeping_model_record, task)
+      service.increment!
+
+      return if task.nil? && !service.needed?
+
+      service.execute do
+        replicator.before_housekeeping
+      end
+    rescue Repositories::HousekeepingService::LeaseTaken
+      # best-effort
     end
 
-    def reschedule_sync
-      log_info("Reschedule the sync because a RepositoryUpdateEvent was processed during the sync")
+    def set_reschedule_sync
+      @reschedule_sync = true
+    end
+
+    def reschedule_sync?
+      @reschedule_sync
+    end
+
+    def skip_housekeeping?
+      @skip_housekeeping
+    end
+
+    def do_reschedule_sync
+      log_info("Reschedule the sync because an updated event was processed during the sync")
 
       replicator.reschedule_sync
     end
@@ -265,7 +198,7 @@ module Geo
         scope: repository.full_path
       ).authorization
 
-      repository.update_root_ref(GEO_REMOTE_NAME, replicator.remote_url, authorization)
+      repository.update_root_ref(replicator.remote_url, authorization)
     end
   end
 end

@@ -7,10 +7,10 @@ import {
   GlLink,
   GlSprintf,
 } from '@gitlab/ui';
+// eslint-disable-next-line no-restricted-imports
 import { mapGetters } from 'vuex';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import { s__ } from '~/locale';
-import eventHub from '../event_hub';
 
 const commentDetailOptions = [
   {
@@ -37,7 +37,7 @@ const issueTransitionOptions = [
     help: s__(
       'JiraService|Automatically transitions Jira issues to the "Done" category. %{linkStart}Learn more%{linkEnd}',
     ),
-    link: helpPagePath('integration/jira/index.html', {
+    link: helpPagePath('integration/jira/issues.html', {
       anchor: 'automatic-issue-transitions',
     }),
   },
@@ -47,7 +47,7 @@ const issueTransitionOptions = [
     help: s__(
       'JiraService|Set a custom final state by using transition IDs. %{linkStart}Learn about transition IDs%{linkEnd}',
     ),
-    link: helpPagePath('integration/jira/index.html', {
+    link: helpPagePath('integration/jira/issues.html', {
       anchor: 'custom-issue-transitions',
     }),
   },
@@ -91,10 +91,14 @@ export default {
       required: false,
       default: '',
     },
+    isValidated: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
   },
   data() {
     return {
-      validated: false,
       triggerCommit: this.initialTriggerCommit,
       triggerMergeRequest: this.initialTriggerMergeRequest,
       enableComments: this.initialEnableComments,
@@ -114,19 +118,10 @@ export default {
       return this.triggerCommit || this.triggerMergeRequest;
     },
     validIssueTransitionId() {
-      return !this.validated || Boolean(this.jiraIssueTransitionId);
+      return !this.isValidated || Boolean(this.jiraIssueTransitionId);
     },
-  },
-  created() {
-    eventHub.$on('validateForm', this.validateForm);
-  },
-  beforeDestroy() {
-    eventHub.$off('validateForm', this.validateForm);
   },
   methods: {
-    validateForm() {
-      this.validated = true;
-    },
     showCustomIssueTransitions(currentOption) {
       return (
         this.jiraIssueTransitionAutomatic === ISSUE_TRANSITION_CUSTOM &&
@@ -139,15 +134,7 @@ export default {
 
 <template>
   <div>
-    <gl-form-group
-      :label="__('Trigger')"
-      label-for="service[trigger]"
-      :description="
-        s__(
-          'Integrations|When you mention a Jira issue in a commit or merge request, GitLab creates a remote link and comment (if enabled).',
-        )
-      "
-    >
+    <div class="gl-mb-5">
       <input name="service[commit_events]" type="hidden" :value="triggerCommit || false" />
       <gl-form-checkbox v-model="triggerCommit" :disabled="isInheriting">
         {{ __('Commit') }}
@@ -161,7 +148,7 @@ export default {
       <gl-form-checkbox v-model="triggerMergeRequest" :disabled="isInheriting">
         {{ __('Merge request') }}
       </gl-form-checkbox>
-    </gl-form-group>
+    </div>
 
     <gl-form-group
       v-show="showTriggerSettings"
@@ -214,7 +201,7 @@ export default {
       <gl-form-checkbox
         v-model="issueTransitionEnabled"
         :disabled="isInheriting"
-        data-qa-selector="service_jira_issue_transition_enabled_checkbox"
+        data-testid="jira-issue-transition-enabled-checkbox"
       >
         {{ s__('JiraService|Enable Jira transitions') }}
       </gl-form-checkbox>
@@ -232,7 +219,7 @@ export default {
         name="service[jira_issue_transition_automatic]"
         :value="issueTransitionOption.value"
         :disabled="isInheriting"
-        :data-qa-selector="`service_jira_issue_transition_automatic_${issueTransitionOption.value}_radio`"
+        :data-testid="`jira-issue-transition-automatic-${issueTransitionOption.value}-radio`"
       >
         {{ issueTransitionOption.label }}
 
@@ -242,7 +229,7 @@ export default {
             name="service[jira_issue_transition_id]"
             type="text"
             class="gl-my-3"
-            data-qa-selector="service_jira_issue_transition_id_field"
+            data-testid="jira-issue-transition-id-field"
             :placeholder="s__('JiraService|For example, 12, 24')"
             :disabled="isInheriting"
             :required="true"

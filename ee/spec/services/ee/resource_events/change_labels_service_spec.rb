@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe ResourceEvents::ChangeLabelsService do
+RSpec.describe ResourceEvents::ChangeLabelsService, feature_category: :team_planning do
   let_it_be(:group) { create(:group) }
   let_it_be(:user)  { create(:user) }
   let_it_be(:labels) { create_list(:group_label, 2, group: group) }
@@ -18,7 +18,7 @@ RSpec.describe ResourceEvents::ChangeLabelsService do
 
       it 'tracks the label change' do
         expect(::Gitlab::UsageDataCounters::EpicActivityUniqueCounter)
-          .to receive(:track_epic_labels_changed_action).with(author: user)
+          .to receive(:track_epic_labels_changed_action).with(author: user, namespace: group)
 
         subject
       end
@@ -30,7 +30,7 @@ RSpec.describe ResourceEvents::ChangeLabelsService do
 
       it 'tracks the label change' do
         expect(::Gitlab::UsageDataCounters::EpicActivityUniqueCounter)
-          .to receive(:track_epic_labels_changed_action).with(author: user)
+          .to receive(:track_epic_labels_changed_action).with(author: user, namespace: group)
 
         subject
       end
@@ -42,7 +42,7 @@ RSpec.describe ResourceEvents::ChangeLabelsService do
 
       it 'tracks the label change' do
         expect(::Gitlab::UsageDataCounters::EpicActivityUniqueCounter)
-          .to receive(:track_epic_labels_changed_action).with(author: user)
+          .to receive(:track_epic_labels_changed_action).with(author: user, namespace: group)
 
         subject
       end

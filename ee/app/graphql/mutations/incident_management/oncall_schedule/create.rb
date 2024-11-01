@@ -4,33 +4,33 @@ module Mutations
   module IncidentManagement
     module OncallSchedule
       class Create < OncallScheduleBase
-        include FindsProject
-
         graphql_name 'OncallScheduleCreate'
 
-        argument :project_path, GraphQL::ID_TYPE,
-                 required: true,
-                 description: 'The project to create the on-call schedule in.'
+        include FindsProject
 
-        argument :name, GraphQL::STRING_TYPE,
-                 required: true,
-                 description: 'The name of the on-call schedule.'
+        argument :project_path, GraphQL::Types::ID,
+          required: true,
+          description: 'Project to create the on-call schedule in.'
 
-        argument :description, GraphQL::STRING_TYPE,
-                 required: false,
-                 description: 'The description of the on-call schedule.'
+        argument :name, GraphQL::Types::String,
+          required: true,
+          description: 'Name of the on-call schedule.'
 
-        argument :timezone, GraphQL::STRING_TYPE,
-                 required: true,
-                 description: 'The timezone of the on-call schedule.'
+        argument :description, GraphQL::Types::String,
+          required: false,
+          description: 'Description of the on-call schedule.'
+
+        argument :timezone, GraphQL::Types::String,
+          required: true,
+          description: 'Timezone of the on-call schedule.'
 
         def resolve(args)
           project = authorized_find!(args[:project_path])
 
           response ::IncidentManagement::OncallSchedules::CreateService.new(
-            project,
-            current_user,
-            args.slice(:name, :description, :timezone)
+            project: project,
+            current_user: current_user,
+            params: args.slice(:name, :description, :timezone)
           ).execute
         end
       end

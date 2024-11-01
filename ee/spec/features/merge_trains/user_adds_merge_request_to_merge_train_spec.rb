@@ -2,9 +2,9 @@
 
 require 'spec_helper'
 
-RSpec.describe 'User adds a merge request to a merge train', :js do
-  let(:project) { create(:project, :repository) }
-  let(:user) { create(:user) }
+RSpec.describe 'User adds a merge request to a merge train', :sidekiq_inline, :js, feature_category: :merge_trains do
+  let_it_be(:project) { create(:project, :repository) }
+  let_it_be(:user) { project.owner }
 
   let!(:merge_request) do
     create(:merge_request, :with_merge_request_pipeline,
@@ -17,108 +17,306 @@ RSpec.describe 'User adds a merge request to a merge train', :js do
   end
 
   before do
-    stub_const('Gitlab::QueryLimiting::Transaction::THRESHOLD', 200)
-    stub_feature_flags(disable_merge_trains: false)
+    allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(200)
     stub_licensed_features(merge_pipelines: true, merge_trains: true)
-    project.add_maintainer(user)
-    project.update!(merge_pipelines_enabled: true, merge_trains_enabled: true)
-    merge_request.all_pipelines.first.succeed!
-    merge_request.update_head_pipeline
     stub_ci_pipeline_yaml_file(YAML.dump(ci_yaml))
+
+    allow_next_found_instance_of(ProjectCiCdSetting) do |setting|
+      allow(setting).to receive_messages(merge_pipelines_enabled: true, merge_trains_enabled: true)
+    end
 
     sign_in(user)
   end
 
-  it "shows 'Start merge train' button" do
-    visit project_merge_request_path(project, merge_request)
-
-    expect(page).to have_button('Start merge train')
-  end
-
-  context 'when merge_trains EEP license is not available' do
+  context 'when no active pipeline' do
     before do
-      stub_licensed_features(merge_trains: false)
+      merge_request.all_pipelines.first.succeed!
+      merge_request.update_head_pipeline
     end
 
-    it 'does not show Start merge train' do
+    it "shows 'Merge' button with 'Add to merge train' helper text" do
       visit project_merge_request_path(project, merge_request)
 
-      expect(page).not_to have_button('Start merge train')
-    end
-  end
-
-  context "when user clicks 'Start merge train' button" do
-    before do
-      visit project_merge_request_path(project, merge_request)
-      click_button 'Start merge train'
-      wait_for_requests
+      expect(page).to have_button('Merge')
+      expect(page).to have_content('Add to merge train')
     end
 
-    it 'informs merge request that auto merge is enabled' do
-      within('.mr-widget-section') do
-        expect(page).to have_content("Added to the merge train by #{user.name}")
-        expect(page).to have_content('The source branch will not be deleted')
-        expect(page).to have_link('Remove from merge train')
-        expect(page).to have_link('Delete source branch')
+    context 'when merge_trains EEP license is not available' do
+      before do
+        stub_licensed_features(merge_trains: false)
+      end
+
+      it 'does not show Add to merge train helper text' do
+        visit project_merge_request_path(project, merge_request)
+
+        expect(page).not_to have_content('Add to merge train')
       end
     end
 
-    context 'when pipeline for merge train succeeds', :sidekiq_might_not_need_inline do
+    context "when user clicks 'Merge' button to add to merge train" do
       before do
         visit project_merge_request_path(project, merge_request)
-        merge_request.merge_train.pipeline.builds.map(&:success!)
+        click_button 'Merge'
+        wait_for_requests
       end
 
-      it 'displays pipeline control' do
-        expect(page).to have_selector('[data-testid="mini-pipeline-graph-dropdown"]')
+      it 'shows merge request is added to merge train' do
+        page.within('.mr-state-widget') do
+          expect(page).to have_content("Added to the merge train by #{user.name}")
+          expect(page).to have_content('Source branch will not be deleted.')
+          expect(page).to have_button('Remove from merge train')
+        end
       end
 
-      it 'does not allow retry for merge train pipeline' do
-        find('[data-testid="mini-pipeline-graph-dropdown"] .dropdown-toggle').click
-        page.within '.ci-job-component' do
-          expect(page).to have_selector('.ci-status-icon')
-          expect(page).not_to have_selector('.retry')
+      context 'when pipeline for merge train succeeds' do
+        let(:project) { create(:project, :repository) }
+        let(:user) { project.owner }
+
+        before do
+          visit project_merge_request_path(project, merge_request)
+          merge_request.merge_train_car.pipeline.builds.map(&:success!)
+        end
+
+        it 'displays the expected content', :js, quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/460516' do
+          expect(page).to have_selector('[data-testid="pipeline-mini-graph-dropdown"]')
+
+          find_by_testid('pipeline-mini-graph-dropdown-toggle').click
+          page.within '.ci-job-component' do
+            expect(page).to have_selector('[data-testid="ci-icon"]')
+            expect(page).not_to have_selector('.retry')
+          end
+
+          expect(page).to have_content("Merged")
+        end
+
+        context 'when merge_when_checks_pass_merge_train is off' do
+          before do
+            stub_feature_flags(merge_when_checks_pass_merge_train: false)
+          end
+
+          it 'displays the expected content', :js do
+            expect(page).to have_selector('[data-testid="pipeline-mini-graph-dropdown"]')
+
+            find_by_testid('pipeline-mini-graph-dropdown-toggle').click
+            page.within '.ci-job-component' do
+              expect(page).to have_selector('[data-testid="ci-icon"]')
+              expect(page).not_to have_selector('.retry')
+            end
+
+            expect(page).to have_content("Merged")
+          end
+        end
+      end
+
+      context "when user clicks 'Remove from merge train' button" do
+        before do
+          click_button 'Remove from merge train'
+        end
+
+        it 'cancels automatic merge', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/462609' do
+          page.within('.mr-state-widget') do
+            expect(page).not_to have_content("Added to the merge train by #{user.name}")
+            expect(page).to have_button('Merge')
+            expect(page).to have_content('Add to merge train')
+          end
         end
       end
     end
 
-    context "when user clicks 'Remove from merge train' button" do
+    context 'when the merge request is not the first queue on the train' do
       before do
-        click_link 'Remove from merge train'
+        create(:merge_request, :on_train,
+          source_project: project, source_branch: 'signed-commits',
+          target_project: project, target_branch: 'master')
       end
 
-      it 'cancels automatic merge' do
-        within('.mr-widget-section') do
-          expect(page).not_to have_content("Added to the merge train by #{user.name}")
-          expect(page).to have_button('Start merge train')
-        end
-      end
-    end
+      it "shows 'Merge' button and 'Add to merge train' helper text" do
+        visit project_merge_request_path(project, merge_request)
 
-    context "when user clicks 'Delete source branch" do
-      before do
-        click_link 'Delete source branch'
-      end
-
-      it 'updates the merge option' do
-        within('.mr-widget-section') do
-          expect(page).to have_content('The source branch will be deleted')
-        end
+        expect(page).to have_button('Merge')
+        expect(page).to have_content('Add to merge train')
       end
     end
   end
 
-  context 'when the merge request is not the first queue on the train' do
+  context 'with an active pipeline' do
     before do
-      create(:merge_request, :on_train,
-        source_project: project, source_branch: 'signed-commits',
-        target_project: project, target_branch: 'master')
+      merge_request.all_pipelines.first.run!
+      merge_request.update_head_pipeline
     end
 
-    it "shows 'Add to merge train' button" do
+    it "shows 'Merge' button with 'Add to merge train when all merge checks pass' helper text" do
       visit project_merge_request_path(project, merge_request)
 
-      expect(page).to have_button('Add to merge train')
+      expect(page).to have_button('Merge')
+      expect(page).to have_content('Add to merge train when all merge checks pass')
+    end
+
+    context 'when merge_trains EEP license is not available' do
+      before do
+        stub_licensed_features(merge_trains: false)
+      end
+
+      it "does not show 'Add to merge train when all merge checks pass' helper text" do
+        visit project_merge_request_path(project, merge_request)
+
+        expect(page).not_to have_content('Add to merge train when all merge checks pass')
+      end
+    end
+
+    context "when user clicks 'Add to merge train when all merge checks pass' button" do
+      before do
+        visit project_merge_request_path(project, merge_request)
+        click_button 'Set to auto-merge'
+        wait_for_requests
+      end
+
+      it 'shows merge request will be added to merge train when all merge checks pass' do
+        page.within('.mr-state-widget') do
+          expect(page).to have_content("Set by #{user.name} to start a merge train when all merge checks pass")
+          expect(page).to have_content('Source branch will not be deleted.')
+          expect(page).to have_button('Cancel auto-merge')
+        end
+      end
+
+      context 'when pipeline succeeds' do
+        before do
+          merge_request.head_pipeline.succeed!
+          visit project_merge_request_path(project, merge_request)
+        end
+
+        it 'adds the MR to the merge train but not yet merged' do
+          expect(page).to have_content("Added to the merge train by #{user.name}")
+          expect(page).to have_content('Source branch will not be deleted.')
+          expect(page).to have_button('Remove from merge train')
+
+          expect(page).not_to have_content("Merged")
+        end
+
+        context 'when the merge train pipeline passes' do
+          let(:project) { create(:project, :repository) }
+          let(:user) { project.owner }
+
+          it 'merges the MR' do
+            merge_request.merge_train_car.pipeline.builds.map(&:success!)
+
+            expect(page).to have_selector('[data-testid="pipeline-mini-graph-dropdown"]')
+
+            find_by_testid('pipeline-mini-graph-dropdown-toggle').click
+            page.within '.ci-job-component' do
+              expect(page).to have_selector('[data-testid="ci-icon"]')
+              expect(page).not_to have_selector('.retry')
+            end
+
+            expect(page).to have_content("Merged")
+          end
+        end
+      end
+
+      context "when user clicks 'Cancel auto-merge' button" do
+        before do
+          click_button 'Cancel auto-merge'
+        end
+
+        it 'cancels automatic merge' do
+          wait_for_requests
+
+          page.within('.mr-state-widget') do
+            expect(page).not_to have_content("Set by #{user.name} to start a merge train when all merge checks pass")
+            expect(page).to have_button('Set to auto-merge')
+          end
+        end
+      end
+    end
+
+    context 'when merge_when_checks_pass_merge_train is off' do
+      before do
+        stub_feature_flags(merge_when_checks_pass_merge_train: false)
+      end
+
+      it "shows 'Merge' button with 'Add to merge train when pipeline succeeds' helper text" do
+        visit project_merge_request_path(project, merge_request)
+
+        expect(page).to have_button('Merge')
+        expect(page).to have_content('Add to merge train when pipeline succeeds')
+      end
+
+      context 'when merge_trains EEP license is not available' do
+        before do
+          stub_licensed_features(merge_trains: false)
+        end
+
+        it "does not show 'Add to merge train when pipeline succeeds' helper text" do
+          visit project_merge_request_path(project, merge_request)
+
+          expect(page).not_to have_content('Add to merge train when pipeline succeeds')
+        end
+      end
+
+      context "when user clicks 'Add to merge train when pipeline succeeds' button" do
+        before do
+          visit project_merge_request_path(project, merge_request)
+          click_button 'Set to auto-merge'
+          wait_for_requests
+        end
+
+        it 'shows merge request will be added to merge train when pipeline succeeds' do
+          page.within('.mr-state-widget') do
+            expect(page).to have_content("Set by #{user.name} to start a merge train when the pipeline succeeds")
+            expect(page).to have_content('Source branch will not be deleted.')
+            expect(page).to have_button('Cancel auto-merge')
+          end
+        end
+
+        context 'when pipeline succeeds' do
+          before do
+            merge_request.head_pipeline.succeed!
+            visit project_merge_request_path(project, merge_request)
+          end
+
+          it 'adds the MR to the merge train but not yet merged' do
+            expect(page).to have_content("Added to the merge train by #{user.name}")
+            expect(page).to have_content('Source branch will not be deleted.')
+            expect(page).to have_button('Remove from merge train')
+
+            expect(page).not_to have_content("Merged")
+          end
+
+          context 'when the merge train pipeline passes' do
+            let(:project) { create(:project, :repository) }
+            let(:user) { project.owner }
+
+            it 'merges the MR' do
+              merge_request.merge_train_car.pipeline.builds.map(&:success!)
+
+              expect(page).to have_selector('[data-testid="pipeline-mini-graph-dropdown"]')
+
+              find_by_testid('pipeline-mini-graph-dropdown-toggle').click
+              page.within '.ci-job-component' do
+                expect(page).to have_selector('[data-testid="ci-icon"]')
+                expect(page).not_to have_selector('.retry')
+              end
+
+              expect(page).to have_content("Merged")
+            end
+          end
+        end
+
+        context "when user clicks 'Cancel auto-merge' button" do
+          before do
+            click_button 'Cancel auto-merge'
+          end
+
+          it 'cancels automatic merge' do
+            wait_for_requests
+
+            page.within('.mr-state-widget') do
+              expect(page).not_to have_content("Set by #{user.name} to start a merge train when the pipeline succeeds")
+              expect(page).to have_button('Set to auto-merge')
+            end
+          end
+        end
+      end
     end
   end
 end

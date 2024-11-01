@@ -2,14 +2,27 @@
 
 require 'spec_helper'
 
-RSpec.describe ProtectedBranch do
-  subject { create(:protected_branch) }
+RSpec.describe ProtectedBranch, feature_category: :source_code_management do
+  subject(:protected_branch) { create(:protected_branch) }
 
   let(:project) { subject.project }
   let(:user) { create(:user) }
 
+  it_behaves_like 'protected ref with ee access levels for', :merge
+  it_behaves_like 'protected ref with ee access levels for', :push
+  it_behaves_like 'protected ref with access levels for', :unprotect
+  it_behaves_like 'protected ref with ee access levels for', :unprotect
+
   describe 'associations' do
+    it { is_expected.to have_many(:unprotect_access_levels).inverse_of(:protected_branch) }
     it { is_expected.to have_many(:required_code_owners_sections).class_name('ProtectedBranch::RequiredCodeOwnersSection') }
+    it { is_expected.to have_and_belong_to_many(:approval_project_rules) }
+
+    it do
+      is_expected
+        .to have_and_belong_to_many(:external_status_checks)
+        .class_name('::MergeRequests::ExternalStatusCheck')
+    end
   end
 
   shared_examples 'uniqueness validation' do |access_level_class|
@@ -151,7 +164,7 @@ RSpec.describe ProtectedBranch do
   describe '#can_unprotect?' do
     let(:admin) { create(:user, :admin) }
     let(:maintainer) do
-      create(:user).tap { |user| project.add_maintainer(user) }
+      create(:user, maintainer_of: project)
     end
 
     context 'without unprotect_access_levels' do
@@ -165,10 +178,16 @@ RSpec.describe ProtectedBranch do
         subject.unprotect_access_levels.create!(access_level: Gitlab::Access::MAINTAINER)
       end
 
-      it 'defaults to requiring maintainer access' do
-        expect(subject.can_unprotect?(user)).to eq false
-        expect(subject.can_unprotect?(maintainer)).to eq true
-        expect(subject.can_unprotect?(admin)).to eq true
+      it 'prevents access to users' do
+        expect(subject.can_unprotect?(user)).to eq(false)
+      end
+
+      it 'grants access to maintainers' do
+        expect(subject.can_unprotect?(maintainer)).to eq(true)
+      end
+
+      it 'prevents access to admins' do
+        expect(subject.can_unprotect?(admin)).to eq(false)
       end
     end
 
@@ -178,11 +197,11 @@ RSpec.describe ProtectedBranch do
       end
 
       it 'prevents access to maintainers' do
-        expect(subject.can_unprotect?(maintainer)).to eq false
+        expect(subject.can_unprotect?(maintainer)).to eq(false)
       end
 
       it 'grants access to admins' do
-        expect(subject.can_unprotect?(admin)).to eq true
+        expect(subject.can_unprotect?(admin)).to eq(true)
       end
     end
 
@@ -195,6 +214,183 @@ RSpec.describe ProtectedBranch do
 
       it 'grants access if any grant access' do
         expect(subject.can_unprotect?(user)).to eq true
+      end
+    end
+  end
+
+  describe '.branch_requires_code_owner_approval?' do
+    let_it_be(:group) { create(:group) }
+    let_it_be(:project) { create(:project, group: group) }
+    let(:branch_name) { "BRANCH_NAME" }
+
+    before do
+      allow(project).to receive(:code_owner_approval_required_available?).and_return(true)
+    end
+
+    subject { described_class.branch_requires_code_owner_approval?(project, branch_name) }
+
+    context 'when there are no match branches' do
+      it { is_expected.to eq(false) }
+    end
+
+    context 'when `code_owner_approval_required_available?` of project is false' do
+      before do
+        allow(project).to receive(:code_owner_approval_required_available?).and_return(false)
+      end
+
+      it { is_expected.to eq(false) }
+    end
+
+    context 'when there are matched branches' do
+      using RSpec::Parameterized::TableSyntax
+
+      where(:object, :code_owner_approval_required, :result) do
+        ref(:project)         | false        | false
+        ref(:project)         | true         | true
+        ref(:group)           | false        | false
+        ref(:group)           | true         | true
+      end
+
+      with_them do
+        before do
+          params = object.is_a?(Project) ? { project: object } : { project: nil, group: object }
+
+          create(:protected_branch, name: branch_name, code_owner_approval_required: code_owner_approval_required, **params)
+        end
+
+        it { is_expected.to eq(result) }
+      end
+    end
+
+    context 'when there are matched branches - quarantined examples',
+      quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/470328' do
+      using RSpec::Parameterized::TableSyntax
+
+      where(:object, :code_owner_approval_required, :result) do
+        ref(:group) | true | true
+      end
+
+      with_them do
+        before do
+          params = object.is_a?(Project) ? { project: object } : { project: nil, group: object }
+
+          create(:protected_branch, name: branch_name, code_owner_approval_required: code_owner_approval_required, **params)
+        end
+
+        it { is_expected.to eq(result) }
+      end
+    end
+  end
+
+  describe '#inherited?' do
+    context 'when the `namespace_id` is nil' do
+      before do
+        subject.assign_attributes(namespace_id: nil)
+      end
+
+      it { is_expected.not_to be_inherited }
+    end
+
+    context 'when the `namespace_id` is present' do
+      before do
+        subject.assign_attributes(namespace_id: 123)
+      end
+
+      it { is_expected.to be_inherited }
+    end
+  end
+
+  describe '#supports_unprotection_restrictions?' do
+    subject(:supports_unprotection_restrictions) { protected_branch.supports_unprotection_restrictions? }
+
+    context 'when the `namespace_id` is nil' do
+      before do
+        protected_branch.assign_attributes(namespace_id: nil)
+      end
+
+      context 'when feature is not licensed' do
+        before do
+          stub_licensed_features(unprotection_restrictions: false)
+        end
+
+        it { is_expected.to be_falsey }
+
+        it 'does not load group without a reason' do
+          expect { subject }.not_to exceed_query_limit(0)
+        end
+      end
+
+      context 'when feature is licensed' do
+        before do
+          stub_licensed_features(unprotection_restrictions: true)
+        end
+
+        it { is_expected.to be_truthy }
+      end
+    end
+
+    context 'when the `namespace_id` is present' do
+      before do
+        protected_branch.assign_attributes(namespace_id: 123)
+      end
+
+      it { is_expected.to be_falsey }
+    end
+  end
+
+  describe '#allow_force_push' do
+    context 'when is not protected from push by security policy' do
+      context 'when the `allow_force_push` is true' do
+        before do
+          subject.assign_attributes(allow_force_push: true)
+        end
+
+        it { is_expected.to be_allow_force_push }
+      end
+
+      context 'when the `allow_force_push` is false' do
+        before do
+          subject.assign_attributes(allow_force_push: false)
+        end
+
+        it { is_expected.not_to be_allow_force_push }
+      end
+    end
+
+    context 'when is protected from push by security policy and the `allow_force_push` is true' do
+      before do
+        subject.assign_attributes(allow_force_push: true)
+        allow_next_instance_of(::Security::SecurityOrchestrationPolicies::ProtectedBranchesPushService) do |service|
+          allow(service).to receive(:execute).and_return([protected_branch.name])
+        end
+      end
+
+      context 'when feature is not licensed' do
+        before do
+          stub_licensed_features(security_orchestration_policies: false)
+        end
+
+        it { is_expected.to be_allow_force_push }
+      end
+
+      context 'when feature is licensed' do
+        before do
+          stub_licensed_features(security_orchestration_policies: true)
+        end
+
+        context 'when protected branch is created on group level' do
+          let_it_be(:group) { create(:group) }
+
+          before do
+            subject.assign_attributes(group: group)
+          end
+
+          it { is_expected.to be_allow_force_push }
+        end
+
+        context 'when protected branch is created on project level' do
+          it { is_expected.not_to be_allow_force_push }
+        end
       end
     end
   end

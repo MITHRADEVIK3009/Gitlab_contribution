@@ -3,10 +3,25 @@
 require 'spec_helper'
 
 RSpec.describe AuditEvent do
+  describe 'associations' do
+    it { is_expected.to belong_to(:user).with_foreign_key(:author_id).inverse_of(:audit_events) }
+  end
+
   describe 'validations' do
     include_examples 'validates IP address' do
       let(:attribute) { :ip_address }
       let(:object) { create(:audit_event) }
+    end
+  end
+
+  # Do not update this spec, We are migrating audit events to new tables and want to ensure no columns are added or removed
+  # issue_url: https://gitlab.com/gitlab-org/gitlab/-/issues/454174
+  describe '.columns' do
+    it 'does not change' do
+      expect(described_class.columns.map(&:name).map(&:to_sym)).to match_array(
+        [:id, :created_at, :author_id, :target_id, :details, :ip_address,
+          :author_name, :entity_path, :target_details, :target_type,
+          :entity_id, :entity_type])
     end
   end
 
@@ -16,10 +31,10 @@ RSpec.describe AuditEvent do
         using RSpec::Parameterized::TableSyntax
 
         where(:column, :details, :expected_value) do
-          :value | nil            | :value
-          nil    | :value         | :value
+          :value | nil | :value
+          nil | :value | :value
           :value | :another_value | :value
-          nil    | nil            | nil
+          nil | nil | nil
         end
 
         with_them do
@@ -90,6 +105,39 @@ RSpec.describe AuditEvent do
 
       it 'overrides the ip_address with its string value' do
         expect(subject['ip_address']).to eq('192.168.1.1')
+      end
+    end
+  end
+
+  describe '#author' do
+    subject { audit_event.author }
+
+    context "when the target type is not Ci::Runner" do
+      let(:audit_event) { build(:project_audit_event, target_id: 678) }
+
+      it 'returns a NullAuthor' do
+        expect(::Gitlab::Audit::NullAuthor).to receive(:for)
+                                                 .and_call_original
+                                                 .once
+
+        is_expected.to be_a_kind_of(::Gitlab::Audit::NullAuthor)
+      end
+    end
+
+    context 'when the target type is Ci::Runner and details contain runner_registration_token' do
+      let(:audit_event) { build(:project_audit_event, target_type: ::Ci::Runner.name, target_id: 678, details: { runner_registration_token: 'abc123' }) }
+
+      it 'returns a CiRunnerTokenAuthor' do
+        expect(::Gitlab::Audit::CiRunnerTokenAuthor).to receive(:new)
+                                                          .with(audit_event)
+                                                          .and_call_original
+                                                          .once
+
+        is_expected.to be_an_instance_of(::Gitlab::Audit::CiRunnerTokenAuthor)
+      end
+
+      it 'name consists of prefix and token' do
+        expect(subject.name).to eq('Registration token: abc123')
       end
     end
   end

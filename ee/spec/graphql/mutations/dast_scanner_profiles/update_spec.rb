@@ -2,11 +2,13 @@
 
 require 'spec_helper'
 
-RSpec.describe Mutations::DastScannerProfiles::Update do
+RSpec.describe Mutations::DastScannerProfiles::Update, :dynamic_analysis,
+  feature_category: :dynamic_application_security_testing do
+  include GraphqlHelpers
+
   let_it_be(:group) { create(:group) }
   let_it_be(:project) { create(:project, group: group) }
-  let_it_be(:user) { create(:user) }
-  let_it_be(:full_path) { project.full_path }
+  let_it_be(:current_user) { create(:user) }
   let_it_be(:dast_scanner_profile) { create(:dast_scanner_profile, project: project, target_timeout: 200, spider_timeout: 5000) }
 
   let_it_be(:new_profile_name) { SecureRandom.hex }
@@ -16,7 +18,7 @@ RSpec.describe Mutations::DastScannerProfiles::Update do
   let_it_be(:new_use_ajax_spider) { !dast_scanner_profile.use_ajax_spider }
   let_it_be(:new_show_debug_messages) { !dast_scanner_profile.show_debug_messages }
 
-  subject(:mutation) { described_class.new(object: nil, context: { current_user: user }, field: nil) }
+  subject(:mutation) { described_class.new(object: nil, context: query_context, field: nil) }
 
   before do
     stub_licensed_features(security_on_demand_scans: true)
@@ -27,7 +29,6 @@ RSpec.describe Mutations::DastScannerProfiles::Update do
   describe '#resolve' do
     subject do
       mutation.resolve(
-        full_path: full_path,
         id: scanner_profile_id,
         profile_name: new_profile_name,
         target_timeout: new_target_timeout,
@@ -41,23 +42,14 @@ RSpec.describe Mutations::DastScannerProfiles::Update do
     let(:scanner_profile_id) { dast_scanner_profile.to_global_id }
 
     context 'when on demand scan feature is enabled' do
-      context 'when the project does not exist' do
-        let(:full_path) { SecureRandom.hex }
-
-        it 'raises an exception' do
-          expect { subject }.to raise_error(Gitlab::Graphql::Errors::ResourceNotAvailable)
-        end
-      end
-
       context 'when the user can run a DAST scan' do
         before do
-          project.add_developer(user)
+          project.add_developer(current_user)
         end
 
         context 'when the user omits unrequired elements' do
           subject do
             mutation.resolve(
-              full_path: full_path,
               id: scanner_profile_id,
               profile_name: new_profile_name,
               target_timeout: new_target_timeout,
@@ -89,11 +81,15 @@ RSpec.describe Mutations::DastScannerProfiles::Update do
           end
         end
 
+        it 'returns the complete dast_scanner_profile' do
+          expect(subject[:dast_scanner_profile]).to eq(dast_scanner_profile)
+        end
+
         context 'when dast scanner profile does not exist' do
-          let(:scanner_profile_id) { Gitlab::GlobalId.build(nil, model_name: 'DastScannerProfile', id: 'does_not_exist') }
+          let(:scanner_profile_id) { global_id_of(model_name: 'DastScannerProfile', id: 'does_not_exist') }
 
           it 'raises an exception' do
-            expect(subject[:errors]).to include('Scanner profile not found for given parameters')
+            expect { subject }.to raise_error(Gitlab::Graphql::Errors::ResourceNotAvailable)
           end
         end
       end

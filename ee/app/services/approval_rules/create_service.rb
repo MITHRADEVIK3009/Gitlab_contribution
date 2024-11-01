@@ -9,22 +9,20 @@ module ApprovalRules
       @rule = target.approval_rules.build
       @params = params
 
-      # report_approver rule_type is currently auto-set according to rulename
-      # Techdebt to be addressed with: https://gitlab.com/gitlab-org/gitlab/issues/12759
-      if target.is_a?(Project) && ApprovalProjectRule::REPORT_TYPES_BY_DEFAULT_NAME.key?(params[:name])
-        params.reverse_merge!(rule_type: :report_approver)
-      end
-
       # If merge request approvers are specified, they take precedence over project
       # approvers.
+      # WIP, enable copying of group approval properties to merge request,
+      # See https://gitlab.com/gitlab-org/gitlab/-/issues/432799.
       copy_approval_project_rule_properties(params) if target.is_a?(MergeRequest)
-      handle_any_approver_rule_creation(target, @rule.project, params)
+      handle_any_approver_rule_creation(target, params)
 
-      super(@rule.project, user, params)
+      super(container: container, current_user: user, params: params)
     end
 
     def success
-      track_onboarding_progress
+      # WIP, enable track_onboarding_progress for groups in further iteration,
+      # See https://gitlab.com/gitlab-org/gitlab/-/issues/432799.
+      track_onboarding_progress unless group_container?
 
       merge_request_activity_counter
         .track_approval_rule_added_action(user: current_user)
@@ -49,28 +47,28 @@ module ApprovalRules
       end
     end
 
-    def handle_any_approver_rule_creation(target, project, params)
+    def handle_any_approver_rule_creation(target, params)
       unless approvers_present?
         params.reverse_merge!(rule_type: :any_approver, name: ApprovalRuleLike::ALL_MEMBERS)
 
         return
       end
 
-      return if project.multiple_approval_rules_available?
+      return if container.multiple_approval_rules_available?
 
       target.approval_rules.any_approver.delete_all
     end
 
     def approvers_set?
-      @params.key?(:user_ids) || @params.key?(:group_ids)
+      @params.key?(:user_ids) || @params.key?(:group_ids) || @params.key?(:usernames)
     end
 
     def approvers_present?
-      %i(user_ids group_ids users groups).any? { |key| @params[key].present? }
+      %i[user_ids group_ids users groups usernames].any? { |key| @params[key].present? }
     end
 
     def track_onboarding_progress
-      OnboardingProgressService.new(rule.project.namespace).execute(action: :required_mr_approvals_enabled)
+      ::Onboarding::ProgressService.new(rule.project.namespace).execute(action: :required_mr_approvals_enabled)
     end
   end
 end

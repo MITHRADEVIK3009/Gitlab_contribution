@@ -1,5 +1,10 @@
-import initClonePanel from '~/clone_panel';
-import initWikis from '~/pages/shared/wikis';
+import Wikis from '~/pages/shared/wikis/wikis';
+import { mountApplications } from '~/pages/shared/wikis/edit';
+import { mountWikiSidebarEntries } from '~/pages/shared/wikis/show';
+import { mountMoreActions } from '~/pages/shared/wikis/more_actions';
 
-initWikis();
-initClonePanel();
+mountApplications();
+mountWikiSidebarEntries();
+mountMoreActions();
+
+export default new Wikis();

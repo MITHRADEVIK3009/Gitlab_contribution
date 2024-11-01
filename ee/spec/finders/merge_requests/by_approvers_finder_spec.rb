@@ -2,38 +2,38 @@
 
 require 'spec_helper'
 
-RSpec.describe MergeRequests::ByApproversFinder do
-  let(:group_user) { create(:user) }
-  let(:second_group_user) { create(:user) }
-  let(:group) do
+RSpec.describe MergeRequests::ByApproversFinder, feature_category: :code_review_workflow do
+  let_it_be(:group_user) { create(:user) }
+  let_it_be(:second_group_user) { create(:user) }
+  let_it_be(:group) do
     create(:group).tap do |group|
       group.add_developer(group_user)
       group.add_developer(second_group_user)
     end
   end
 
-  let!(:merge_request) { create(:merge_request) }
-  let!(:merge_request_with_approver) { create(:merge_request_with_approver) }
+  let_it_be(:merge_request) { create(:merge_request) }
+  let_it_be(:merge_request_with_approver) { create(:merge_request_with_approver) }
 
-  let(:project_user) { create(:user) }
-  let(:first_user) { merge_request_with_approver.approvers.first.user }
-  let(:second_user) { create(:user) }
-  let(:second_project_user) { create(:user) }
+  let_it_be(:project_user) { create(:user) }
+  let_it_be(:first_user) { merge_request_with_approver.approvers.first.user }
+  let_it_be(:second_user) { create(:user) }
+  let_it_be(:second_project_user) { create(:user) }
 
-  let!(:merge_request_with_project_approver) do
+  let_it_be(:merge_request_with_project_approver) do
     rule = create(:approval_project_rule, users: [project_user, second_project_user])
     create(:merge_request, source_project: create(:project, approval_rules: [rule]))
   end
 
-  let!(:merge_request_with_two_approvers) { create(:merge_request, approval_users: [first_user, second_user]) }
-  let!(:merge_request_with_group_approver) do
+  let_it_be(:merge_request_with_two_approvers) { create(:merge_request, approval_users: [first_user, second_user]) }
+  let_it_be(:merge_request_with_group_approver) do
     create(:merge_request).tap do |merge_request|
       rule = create(:approval_merge_request_rule, merge_request: merge_request, groups: [group])
       merge_request.approval_rules << rule
     end
   end
 
-  let!(:merge_request_with_project_group_approver) do
+  let_it_be(:merge_request_with_project_group_approver) do
     rule = create(:approval_project_rule, groups: [group])
     create(:merge_request, source_project: create(:project, approval_rules: [rule]))
   end
@@ -51,16 +51,33 @@ RSpec.describe MergeRequests::ByApproversFinder do
 
   context 'filter by any approver' do
     it 'returns only merge requests with approvers' do
-      expect(merge_requests(ids: 'Any')).to match_array([
-        merge_request_with_approver, merge_request_with_two_approvers,
-        merge_request_with_group_approver, merge_request_with_project_approver,
-        merge_request_with_project_group_approver
-      ])
-      expect(merge_requests(names: ['Any'])).to match_array([
-        merge_request_with_approver, merge_request_with_two_approvers,
-        merge_request_with_group_approver, merge_request_with_project_approver,
-        merge_request_with_project_group_approver
-      ])
+      expect(merge_requests(ids: 'Any')).to match_array(
+        [
+          merge_request_with_approver, merge_request_with_two_approvers,
+          merge_request_with_group_approver, merge_request_with_project_approver,
+          merge_request_with_project_group_approver
+        ])
+      expect(merge_requests(names: ['Any'])).to match_array(
+        [
+          merge_request_with_approver, merge_request_with_two_approvers,
+          merge_request_with_group_approver, merge_request_with_project_approver,
+          merge_request_with_project_group_approver
+        ])
+    end
+
+    context "with two approval rules targeting the same user on the same MR" do
+      let(:double_approval_user) do
+        merge_request_with_approver.approval_rules.first.approvers.first
+      end
+
+      before do
+        2.times { create(:approval_merge_request_rule, merge_request: merge_request_with_approver, users: [double_approval_user]) }
+      end
+
+      it 'correctly returns merge request' do
+        expect(merge_requests(names: [double_approval_user.username])).to match_array(
+          [merge_request_with_approver, merge_request_with_two_approvers])
+      end
     end
   end
 
@@ -88,16 +105,18 @@ RSpec.describe MergeRequests::ByApproversFinder do
 
   context 'pass empty params' do
     it 'returns all merge requests' do
-      expect(merge_requests(ids: [])).to match_array([
-        merge_request, merge_request_with_approver,
-        merge_request_with_two_approvers, merge_request_with_group_approver,
-        merge_request_with_project_approver, merge_request_with_project_group_approver
-      ])
-      expect(merge_requests(names: [])).to match_array([
-        merge_request, merge_request_with_approver,
-        merge_request_with_two_approvers, merge_request_with_group_approver,
-        merge_request_with_project_approver, merge_request_with_project_group_approver
-      ])
+      expect(merge_requests(ids: [])).to match_array(
+        [
+          merge_request, merge_request_with_approver,
+          merge_request_with_two_approvers, merge_request_with_group_approver,
+          merge_request_with_project_approver, merge_request_with_project_group_approver
+        ])
+      expect(merge_requests(names: [])).to match_array(
+        [
+          merge_request, merge_request_with_approver,
+          merge_request_with_two_approvers, merge_request_with_group_approver,
+          merge_request_with_project_approver, merge_request_with_project_group_approver
+        ])
     end
   end
 

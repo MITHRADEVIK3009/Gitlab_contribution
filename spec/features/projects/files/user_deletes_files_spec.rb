@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Projects > Files > User deletes files', :js do
+RSpec.describe 'Projects > Files > User deletes files', :js, feature_category: :source_code_management do
   let(:fork_message) do
     "You're not allowed to make changes to this project directly. "\
     "A fork of this project has been created that you can make changes in, so you can submit a merge request."
@@ -32,9 +32,9 @@ RSpec.describe 'Projects > Files > User deletes files', :js do
 
       click_on('Delete')
       fill_in(:commit_message, with: 'New commit message', visible: true)
-      click_button('Delete file')
+      click_button('Commit changes')
 
-      expect(current_path).to eq(project_tree_path(project, 'master/'))
+      expect(page).to have_current_path(project_tree_path(project, 'master/'), ignore_query: true)
       expect(page).not_to have_content('.gitignore')
     end
   end
@@ -62,11 +62,11 @@ RSpec.describe 'Projects > Files > User deletes files', :js do
 
       click_on('Delete')
       fill_in(:commit_message, with: 'New commit message', visible: true)
-      click_button('Delete file')
+      click_button('Commit changes')
 
       fork = user.fork_of(project2.reload)
 
-      expect(current_path).to eq(project_new_merge_request_path(fork))
+      expect(page).to have_current_path(project_new_merge_request_path(fork), ignore_query: true)
       expect(page).to have_content('New commit message')
     end
   end

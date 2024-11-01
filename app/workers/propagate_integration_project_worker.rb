@@ -4,11 +4,10 @@ class PropagateIntegrationProjectWorker
   include ApplicationWorker
 
   data_consistency :always
-
   sidekiq_options retry: 3
-
   feature_category :integrations
-  tags :exclude_from_kubernetes
+  urgency :low
+
   idempotent!
 
   # rubocop: disable CodeReuse/ActiveRecord
@@ -21,7 +20,7 @@ class PropagateIntegrationProjectWorker
 
     return if batch.empty?
 
-    BulkCreateIntegrationService.new(integration, batch, 'project').execute
+    Integrations::Propagation::BulkCreateService.new(integration, batch, 'project').execute
   end
   # rubocop: enable CodeReuse/ActiveRecord
 end

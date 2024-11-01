@@ -9,22 +9,28 @@ export default () => {
   const el = document.getElementById('js-geo-replicable');
   const {
     replicableType,
-    geoTroubleshootingLink,
     geoReplicableEmptySvgPath,
     graphqlFieldName,
+    graphqlMutationRegistryClass,
+    verificationEnabled,
+    geoCurrentSiteId,
+    geoTargetSiteId,
   } = el.dataset;
 
   return new Vue({
     el,
-    store: createStore({ replicableType, graphqlFieldName }),
-    components: {
-      GeoReplicableApp,
-    },
+    store: createStore({
+      replicableType,
+      graphqlFieldName,
+      graphqlMutationRegistryClass,
+      verificationEnabled,
+      geoCurrentSiteId,
+      geoTargetSiteId,
+    }),
 
     render(createElement) {
-      return createElement('geo-replicable-app', {
+      return createElement(GeoReplicableApp, {
         props: {
-          geoTroubleshootingLink,
           geoReplicableEmptySvgPath,
         },
       });

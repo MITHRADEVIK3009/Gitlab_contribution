@@ -1,12 +1,10 @@
-/* eslint-disable max-classes-per-file */
 import { editor as monacoEditor, languages as monacoLanguages } from 'monaco-editor';
-import waitForPromises from 'helpers/wait_for_promises';
+import { setHTMLFixture, resetHTMLFixture } from 'helpers/fixtures';
 import {
   SOURCE_EDITOR_INSTANCE_ERROR_NO_EL,
   URI_PREFIX,
   EDITOR_READY_EVENT,
 } from '~/editor/constants';
-import { SourceEditorExtension } from '~/editor/extensions/source_editor_extension_base';
 import SourceEditor from '~/editor/source_editor';
 import { DEFAULT_THEME, themes } from '~/ide/lib/themes';
 import { joinPaths } from '~/lib/utils/url_utility';
@@ -19,10 +17,9 @@ describe('Base editor', () => {
   const blobContent = 'Foo Bar';
   const blobPath = 'test.md';
   const blobGlobalId = 'snippet_777';
-  const fakeModel = { foo: 'bar', dispose: jest.fn() };
 
   beforeEach(() => {
-    setFixtures('<div id="editor" data-editor-loading></div>');
+    setHTMLFixture('<div id="editor" data-editor-loading></div>');
     editorEl = document.getElementById('editor');
     defaultArguments = { el: editorEl, blobPath, blobContent, blobGlobalId };
     editor = new SourceEditor();
@@ -34,6 +31,8 @@ describe('Base editor', () => {
     monacoEditor.getModels().forEach((model) => {
       model.dispose();
     });
+
+    resetHTMLFixture();
   });
 
   const uriFilePath = joinPaths('/', URI_PREFIX, blobGlobalId, blobPath);
@@ -52,16 +51,6 @@ describe('Base editor', () => {
   describe('instance of the Source Editor', () => {
     let modelSpy;
     let instanceSpy;
-    const setModel = jest.fn();
-    const dispose = jest.fn();
-    const mockModelReturn = (res = fakeModel) => {
-      modelSpy = jest.spyOn(monacoEditor, 'createModel').mockImplementation(() => res);
-    };
-    const mockDecorateInstance = (decorations = {}) => {
-      jest.spyOn(SourceEditor, 'convertMonacoToELInstance').mockImplementation((inst) => {
-        return Object.assign(inst, decorations);
-      });
-    };
 
     beforeEach(() => {
       modelSpy = jest.spyOn(monacoEditor, 'createModel');
@@ -73,46 +62,38 @@ describe('Base editor', () => {
       });
 
       it('throws an error if no dom element is supplied', () => {
-        mockDecorateInstance();
-        expect(() => {
+        const create = () => {
           editor.createInstance();
-        }).toThrow(SOURCE_EDITOR_INSTANCE_ERROR_NO_EL);
+        };
+        expect(create).toThrow(SOURCE_EDITOR_INSTANCE_ERROR_NO_EL);
 
         expect(modelSpy).not.toHaveBeenCalled();
         expect(instanceSpy).not.toHaveBeenCalled();
-        expect(SourceEditor.convertMonacoToELInstance).not.toHaveBeenCalled();
       });
 
-      it('creates model to be supplied to Monaco editor', () => {
-        mockModelReturn();
-        mockDecorateInstance({
-          setModel,
-        });
-        editor.createInstance(defaultArguments);
+      it('creates model and attaches it to the instance', () => {
+        jest.spyOn(monacoEditor, 'createModel');
+        const instance = editor.createInstance(defaultArguments);
 
-        expect(modelSpy).toHaveBeenCalledWith(
+        expect(monacoEditor.createModel).toHaveBeenCalledWith(
           blobContent,
-          undefined,
+          'markdown',
           expect.objectContaining({
             path: uriFilePath,
           }),
         );
-        expect(setModel).toHaveBeenCalledWith(fakeModel);
+        expect(instance.getModel().getValue()).toEqual(defaultArguments.blobContent);
       });
 
       it('does not create a model automatically if model is passed as `null`', () => {
-        mockDecorateInstance({
-          setModel,
-        });
-        editor.createInstance({ ...defaultArguments, model: null });
-        expect(modelSpy).not.toHaveBeenCalled();
-        expect(setModel).not.toHaveBeenCalled();
+        const instance = editor.createInstance({ ...defaultArguments, model: null });
+        expect(instance.getModel()).toBeNull();
       });
 
       it('initializes the instance on a supplied DOM node', () => {
         editor.createInstance({ el: editorEl });
 
-        expect(editor.editorEl).not.toBe(null);
+        expect(editor.editorEl).not.toBeNull();
         expect(instanceSpy).toHaveBeenCalledWith(editorEl, expect.anything());
       });
 
@@ -121,7 +102,7 @@ describe('Base editor', () => {
 
         expect(modelSpy).toHaveBeenCalledWith(
           blobContent,
-          undefined,
+          'markdown',
           expect.objectContaining({
             path: uriFilePath,
           }),
@@ -143,33 +124,63 @@ describe('Base editor', () => {
       });
 
       it('disposes instance when the global editor is disposed', () => {
-        mockDecorateInstance({
-          dispose,
-        });
-        editor.createInstance(defaultArguments);
+        const instance = editor.createInstance(defaultArguments);
+        instance.dispose = jest.fn();
 
-        expect(dispose).not.toHaveBeenCalled();
+        expect(instance.dispose).not.toHaveBeenCalled();
 
         editor.dispose();
 
-        expect(dispose).toHaveBeenCalled();
+        expect(instance.dispose).toHaveBeenCalled();
       });
 
       it("removes the disposed instance from the global editor's storage and disposes the associated model", () => {
-        mockModelReturn();
-        mockDecorateInstance({
-          setModel,
-        });
         const instance = editor.createInstance(defaultArguments);
 
         expect(editor.instances).toHaveLength(1);
-        expect(fakeModel.dispose).not.toHaveBeenCalled();
+        expect(instance.getModel()).not.toBeNull();
 
         instance.dispose();
 
         expect(editor.instances).toHaveLength(0);
-        expect(fakeModel.dispose).toHaveBeenCalled();
+        expect(instance.getModel()).toBeNull();
       });
+
+      it('resets the layout in createInstance', () => {
+        const layoutSpy = jest.fn();
+        jest.spyOn(monacoEditor, 'create').mockReturnValue({
+          layout: layoutSpy,
+          setModel: jest.fn(),
+          onDidDispose: jest.fn(),
+          dispose: jest.fn(),
+        });
+        editor.createInstance(defaultArguments);
+
+        expect(layoutSpy).toHaveBeenCalled();
+      });
+
+      it.each`
+        params                                          | expectedLanguage
+        ${{}}                                           | ${'markdown'}
+        ${{ blobPath: undefined }}                      | ${'plaintext'}
+        ${{ blobPath: undefined, language: 'ruby' }}    | ${'ruby'}
+        ${{ language: 'go' }}                           | ${'go'}
+        ${{ blobPath: undefined, language: undefined }} | ${'plaintext'}
+      `(
+        'correctly sets $expectedLanguage on the model when $params are passed',
+        ({ params, expectedLanguage }) => {
+          jest.spyOn(monacoEditor, 'createModel');
+          editor.createInstance({
+            ...defaultArguments,
+            ...params,
+          });
+          expect(monacoEditor.createModel).toHaveBeenCalledWith(
+            expect.anything(),
+            expectedLanguage,
+            expect.anything(),
+          );
+        },
+      );
     });
 
     describe('instance of the Diff Editor', () => {
@@ -203,7 +214,7 @@ describe('Base editor', () => {
         expect(modelSpy).toHaveBeenCalledTimes(2);
         expect(modelSpy.mock.calls[0]).toEqual([
           blobContent,
-          undefined,
+          'markdown',
           expect.objectContaining({
             path: uriFilePath,
           }),
@@ -214,26 +225,17 @@ describe('Base editor', () => {
       });
 
       it('correctly disposes the diff editor model', () => {
-        const modifiedModel = fakeModel;
-        const originalModel = { ...fakeModel };
-        mockDecorateInstance({
-          getModel: jest.fn().mockReturnValue({
-            original: originalModel,
-            modified: modifiedModel,
-          }),
-        });
-
         const instance = editor.createDiffInstance({ ...defaultArguments, blobOriginalContent });
 
         expect(editor.instances).toHaveLength(1);
-        expect(originalModel.dispose).not.toHaveBeenCalled();
-        expect(modifiedModel.dispose).not.toHaveBeenCalled();
+        expect(instance.getOriginalEditor().getModel()).not.toBeNull();
+        expect(instance.getModifiedEditor().getModel()).not.toBeNull();
 
         instance.dispose();
 
         expect(editor.instances).toHaveLength(0);
-        expect(originalModel.dispose).toHaveBeenCalled();
-        expect(modifiedModel.dispose).toHaveBeenCalled();
+        expect(instance.getOriginalEditor().getModel()).toBeNull();
+        expect(instance.getModifiedEditor().getModel()).toBeNull();
       });
     });
   });
@@ -246,10 +248,9 @@ describe('Base editor', () => {
     let editorEl2;
     let inst1;
     let inst2;
-    const readOnlyIndex = '78'; // readOnly option has the internal index of 78 in the editor's options
 
     beforeEach(() => {
-      setFixtures('<div id="editor1"></div><div id="editor2"></div>');
+      setHTMLFixture('<div id="editor1"></div><div id="editor2"></div>');
       editorEl1 = document.getElementById('editor1');
       editorEl2 = document.getElementById('editor2');
       inst1Args = {
@@ -267,6 +268,7 @@ describe('Base editor', () => {
 
     afterEach(() => {
       editor.dispose();
+      resetHTMLFixture();
     });
 
     it('can initialize several instances of the same editor', () => {
@@ -309,10 +311,10 @@ describe('Base editor', () => {
       });
 
       inst1 = editor.createInstance(inst1Args);
-      expect(inst1.getOption(readOnlyIndex)).toBe(true);
+      expect(inst1.getRawOptions().readOnly).toBe(true);
 
       inst2 = editor.createInstance(inst2Args);
-      expect(inst2.getOption(readOnlyIndex)).toBe(true);
+      expect(inst2.getRawOptions().readOnly).toBe(true);
     });
 
     it('allows overriding editor options on the instance level', () => {
@@ -324,7 +326,7 @@ describe('Base editor', () => {
         readOnly: false,
       });
 
-      expect(inst1.getOption(readOnlyIndex)).toBe(false);
+      expect(inst1.getRawOptions().readOnly).toBe(false);
     });
 
     it('disposes instances and relevant models independently from each other', () => {
@@ -347,290 +349,30 @@ describe('Base editor', () => {
 
   describe('implementation', () => {
     let instance;
-    beforeEach(() => {
-      instance = editor.createInstance({ el: editorEl, blobPath, blobContent });
-    });
 
     it('correctly proxies value from the model', () => {
+      instance = editor.createInstance({ el: editorEl, blobPath, blobContent });
       expect(instance.getValue()).toBe(blobContent);
     });
 
-    it('is capable of changing the language of the model', () => {
-      // ignore warnings and errors Monaco posts during setup
-      // (due to being called from Jest/Node.js environment)
-      jest.spyOn(console, 'warn').mockImplementation(() => {});
-      jest.spyOn(console, 'error').mockImplementation(() => {});
-
-      const blobRenamedPath = 'test.js';
-
-      expect(instance.getModel().getLanguageIdentifier().language).toBe('markdown');
-      instance.updateModelLanguage(blobRenamedPath);
-
-      expect(instance.getModel().getLanguageIdentifier().language).toBe('javascript');
-    });
-
-    it('falls back to plaintext if there is no language associated with an extension', () => {
-      const blobRenamedPath = 'test.myext';
-      const spy = jest.spyOn(console, 'error').mockImplementation(() => {});
-
-      instance.updateModelLanguage(blobRenamedPath);
-
-      expect(spy).not.toHaveBeenCalled();
-      expect(instance.getModel().getLanguageIdentifier().language).toBe('plaintext');
-    });
-  });
-
-  describe('extensions', () => {
-    let instance;
-    const alphaRes = jest.fn();
-    const betaRes = jest.fn();
-    const fooRes = jest.fn();
-    const barRes = jest.fn();
-    class AlphaClass {
-      constructor() {
-        this.res = alphaRes;
-      }
-      alpha() {
-        return this?.nonExistentProp || alphaRes;
-      }
-    }
-    class BetaClass {
-      beta() {
-        return this?.nonExistentProp || betaRes;
-      }
-    }
-    class WithStaticMethod {
-      constructor({ instance: inst, ...options } = {}) {
-        Object.assign(inst, options);
-      }
-      static computeBoo(a) {
-        return a + 1;
-      }
-      boo() {
-        return WithStaticMethod.computeBoo(this.base);
-      }
-    }
-    class WithStaticMethodExtended extends SourceEditorExtension {
-      static computeBoo(a) {
-        return a + 1;
-      }
-      boo() {
-        return WithStaticMethodExtended.computeBoo(this.base);
-      }
-    }
-    const AlphaExt = new AlphaClass();
-    const BetaExt = new BetaClass();
-    const FooObjExt = {
-      foo() {
-        return fooRes;
-      },
-    };
-    const BarObjExt = {
-      bar() {
-        return barRes;
-      },
-    };
-
-    describe('basic functionality', () => {
-      beforeEach(() => {
-        instance = editor.createInstance({ el: editorEl, blobPath, blobContent });
-      });
-
-      it('does not fail if no extensions supplied', () => {
-        const spy = jest.spyOn(global.console, 'error');
-        instance.use();
-
-        expect(spy).not.toHaveBeenCalled();
-      });
-
-      it("does not extend instance with extension's constructor", () => {
-        expect(instance.constructor).toBeDefined();
-        const { constructor } = instance;
-
-        expect(AlphaExt.constructor).toBeDefined();
-        expect(AlphaExt.constructor).not.toEqual(constructor);
-
-        instance.use(AlphaExt);
-        expect(instance.constructor).toBe(constructor);
-      });
-
-      it.each`
-        type                                        | extensions                | methods              | expectations
-        ${'ES6 classes'}                            | ${AlphaExt}               | ${['alpha']}         | ${[alphaRes]}
-        ${'multiple ES6 classes'}                   | ${[AlphaExt, BetaExt]}    | ${['alpha', 'beta']} | ${[alphaRes, betaRes]}
-        ${'simple objects'}                         | ${FooObjExt}              | ${['foo']}           | ${[fooRes]}
-        ${'multiple simple objects'}                | ${[FooObjExt, BarObjExt]} | ${['foo', 'bar']}    | ${[fooRes, barRes]}
-        ${'combination of ES6 classes and objects'} | ${[AlphaExt, BarObjExt]}  | ${['alpha', 'bar']}  | ${[alphaRes, barRes]}
-      `('is extensible with $type', ({ extensions, methods, expectations } = {}) => {
-        methods.forEach((method) => {
-          expect(instance[method]).toBeUndefined();
-        });
-
-        instance.use(extensions);
-
-        methods.forEach((method) => {
-          expect(instance[method]).toBeDefined();
-        });
-
-        expectations.forEach((expectation, i) => {
-          expect(instance[methods[i]].call()).toEqual(expectation);
-        });
-      });
-
-      it('does not extend instance with private data of an extension', () => {
-        const ext = new WithStaticMethod({ instance });
-        ext.staticMethod = () => {
-          return 'foo';
+    it('emits the EDITOR_READY_EVENT event passing the instance after setting it up', () => {
+      jest.spyOn(monacoEditor, 'create').mockImplementation(() => {
+        return {
+          setModel: jest.fn(),
+          onDidDispose: jest.fn(),
+          layout: jest.fn(),
+          dispose: jest.fn(),
         };
-        ext.staticProp = 'bar';
-
-        expect(instance.boo).toBeUndefined();
-        expect(instance.staticMethod).toBeUndefined();
-        expect(instance.staticProp).toBeUndefined();
-
-        instance.use(ext);
-
-        expect(instance.boo).toBeDefined();
-        expect(instance.staticMethod).toBeUndefined();
-        expect(instance.staticProp).toBeUndefined();
       });
-
-      it.each([WithStaticMethod, WithStaticMethodExtended])(
-        'properly resolves data for an extension with private data',
-        (ExtClass) => {
-          const base = 1;
-          expect(instance.base).toBeUndefined();
-          expect(instance.boo).toBeUndefined();
-
-          const ext = new ExtClass({ instance, base });
-
-          instance.use(ext);
-          expect(instance.base).toBe(1);
-          expect(instance.boo()).toBe(2);
-        },
-      );
-
-      it('uses the last definition of a method in case of an overlap', () => {
-        const FooObjExt2 = { foo: 'foo2' };
-        instance.use([FooObjExt, BarObjExt, FooObjExt2]);
-        expect(instance).toMatchObject({
-          foo: 'foo2',
-          ...BarObjExt,
-        });
+      let passedInstance;
+      const eventSpy = jest.fn().mockImplementation((ev) => {
+        passedInstance = ev.detail.instance;
       });
-
-      it('correctly resolves references withing extensions', () => {
-        const FunctionExt = {
-          inst() {
-            return this;
-          },
-          mod() {
-            return this.getModel();
-          },
-        };
-        instance.use(FunctionExt);
-        expect(instance.inst()).toEqual(editor.instances[0]);
-      });
-    });
-
-    describe('extensions as an instance parameter', () => {
-      let editorExtensionSpy;
-      const instanceConstructor = (extensions = []) => {
-        return editor.createInstance({
-          el: editorEl,
-          blobPath,
-          blobContent,
-          extensions,
-        });
-      };
-
-      beforeEach(() => {
-        editorExtensionSpy = jest
-          .spyOn(SourceEditor, 'pushToImportsArray')
-          .mockImplementation((arr) => {
-            arr.push(
-              Promise.resolve({
-                default: {},
-              }),
-            );
-          });
-      });
-
-      it.each([undefined, [], [''], ''])(
-        'does not fail and makes no fetch if extensions is %s',
-        () => {
-          instance = instanceConstructor(null);
-          expect(editorExtensionSpy).not.toHaveBeenCalled();
-        },
-      );
-
-      it.each`
-        type                  | value             | callsCount
-        ${'simple string'}    | ${'foo'}          | ${1}
-        ${'combined string'}  | ${'foo, bar'}     | ${2}
-        ${'array of strings'} | ${['foo', 'bar']} | ${2}
-      `('accepts $type as an extension parameter', ({ value, callsCount }) => {
-        instance = instanceConstructor(value);
-        expect(editorExtensionSpy).toHaveBeenCalled();
-        expect(editorExtensionSpy.mock.calls).toHaveLength(callsCount);
-      });
-
-      it.each`
-        desc                                     | path                      | expectation
-        ${'~/editor'}                            | ${'foo'}                  | ${'~/editor/foo'}
-        ${'~/CUSTOM_PATH with leading slash'}    | ${'/my_custom_path/bar'}  | ${'~/my_custom_path/bar'}
-        ${'~/CUSTOM_PATH without leading slash'} | ${'my_custom_path/delta'} | ${'~/my_custom_path/delta'}
-      `('fetches extensions from $desc path', ({ path, expectation }) => {
-        instance = instanceConstructor(path);
-        expect(editorExtensionSpy).toHaveBeenCalledWith(expect.any(Array), expectation);
-      });
-
-      it('emits EDITOR_READY_EVENT event after all extensions were applied', async () => {
-        const calls = [];
-        const eventSpy = jest.fn().mockImplementation(() => {
-          calls.push('event');
-        });
-        const useSpy = jest.fn().mockImplementation(() => {
-          calls.push('use');
-        });
-        jest.spyOn(SourceEditor, 'convertMonacoToELInstance').mockImplementation((inst) => {
-          const decoratedInstance = inst;
-          decoratedInstance.use = useSpy;
-          return decoratedInstance;
-        });
-        editorEl.addEventListener(EDITOR_READY_EVENT, eventSpy);
-        instance = instanceConstructor('foo, bar');
-        await waitForPromises();
-        expect(useSpy.mock.calls).toHaveLength(2);
-        expect(calls).toEqual(['use', 'use', 'event']);
-      });
-    });
-
-    describe('multiple instances', () => {
-      let inst1;
-      let inst2;
-      let editorEl1;
-      let editorEl2;
-
-      beforeEach(() => {
-        setFixtures('<div id="editor1"></div><div id="editor2"></div>');
-        editorEl1 = document.getElementById('editor1');
-        editorEl2 = document.getElementById('editor2');
-        inst1 = editor.createInstance({ el: editorEl1, blobPath: `foo-${blobPath}` });
-        inst2 = editor.createInstance({ el: editorEl2, blobPath: `bar-${blobPath}` });
-      });
-
-      afterEach(() => {
-        editor.dispose();
-        editorEl1.remove();
-        editorEl2.remove();
-      });
-
-      it('extends all instances if no specific instance is passed', () => {
-        editor.use(AlphaExt);
-        expect(inst1.alpha()).toEqual(alphaRes);
-        expect(inst2.alpha()).toEqual(alphaRes);
-      });
+      editorEl.addEventListener(EDITOR_READY_EVENT, eventSpy);
+      expect(eventSpy).not.toHaveBeenCalled();
+      instance = editor.createInstance({ el: editorEl });
+      expect(eventSpy).toHaveBeenCalled();
+      expect(passedInstance).toBe(instance);
     });
   });
 

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Note do
+RSpec.describe Note, feature_category: :team_planning do
   include ::EE::GeoHelpers
 
   it_behaves_like 'an editable mentionable with EE-specific mentions' do
@@ -11,6 +11,100 @@ RSpec.describe Note do
     let(:issue) { create(:issue, project: create(:project, :repository)) }
     let(:backref_text) { issue.gfm_reference }
     let(:set_mentionable_text) { ->(txt) { subject.note = txt } }
+  end
+
+  describe 'validation' do
+    describe 'confidentiality' do
+      context 'for a new note' do
+        let(:note_params) { { confidential: true, noteable: noteable, project: noteable.project } }
+
+        subject(:note) { build(:note, **note_params) }
+
+        context 'when noteable is a epic' do
+          let_it_be(:noteable) { create(:epic) }
+
+          it 'can not be set confidential' do
+            expect(note).to be_valid
+          end
+        end
+      end
+    end
+  end
+
+  describe 'callbacks' do
+    describe '#touch_noteable' do
+      it 'calls #touch on the noteable' do
+        noteable = create(:issue)
+        note = build(:note, project: noteable.project, noteable: noteable)
+
+        expect(note).to receive(:touch_noteable).and_call_original
+        expect(note.noteable).to receive(:touch)
+
+        note.save!
+      end
+
+      context 'when noteable is an epic' do
+        let_it_be(:noteable) { create(:epic) }
+        let(:note) { build(:note, project: nil, noteable: noteable) }
+        let(:noteable_association) { note.association(:noteable) }
+
+        before do
+          allow(noteable_association).to receive(:loaded?).and_return(object_loaded)
+          allow(note).to receive(:touch_noteable).and_call_original
+        end
+
+        context 'when noteable is loaded' do
+          let(:object_loaded) { true }
+
+          it 'calls #touch and #sync_work_item_updated_at on the noteable' do
+            expect(note.noteable).to receive(:touch)
+            expect(note.noteable).to receive(:sync_work_item_updated_at)
+
+            note.save!
+          end
+        end
+
+        context 'when noteable is not loaded' do
+          let(:object_loaded) { false }
+
+          it 'calls #touch and #sync_work_item_updated_at on the noteable' do
+            expect_any_instance_of(::Epic) do |epic|
+              expect(epic).to receive(:touch)
+              expect(epic).to receive(:sync_work_item_updated_at)
+            end
+
+            note.save!
+          end
+        end
+      end
+    end
+  end
+
+  describe '#ensure_namespace_id' do
+    context 'for an epic note' do
+      let_it_be(:epic) { create(:epic) }
+
+      it 'copies the group_id of the epic' do
+        note = build(:note, noteable: epic, project: nil)
+
+        note.valid?
+
+        expect(note.namespace_id).to eq(epic.group_id)
+      end
+
+      context 'when noteable is changed' do
+        let_it_be(:another_epic) { create(:epic) }
+
+        it 'updates the namespace_id' do
+          note = create(:note, noteable: epic, project: nil)
+
+          note.noteable = another_epic
+          note.valid?
+
+          expect(note.namespace_id).to eq(another_epic.group_id)
+        end
+      end
+    end
   end
 
   describe '#readable_by?' do
@@ -42,12 +136,12 @@ RSpec.describe Note do
         end
 
         it 'returns visible but not readable for a non-member user' do
-          expect(note.system_note_with_references_visible_for?(non_member)).to be_truthy
+          expect(note.system_note_visible_for?(non_member)).to be_truthy
           expect(note.readable_by?(non_member)).to be_falsy
         end
 
         it 'returns visible but not readable for a nil user' do
-          expect(note.system_note_with_references_visible_for?(nil)).to be_truthy
+          expect(note.system_note_visible_for?(nil)).to be_truthy
           expect(note.readable_by?(nil)).to be_falsy
         end
       end
@@ -91,29 +185,6 @@ RSpec.describe Note do
     end
   end
 
-  context 'object storage with background upload' do
-    before do
-      stub_uploads_object_storage(AttachmentUploader, background_upload: true)
-    end
-
-    context 'when running in a Geo primary node' do
-      let_it_be(:primary) { create(:geo_node, :primary) }
-      let_it_be(:secondary) { create(:geo_node) }
-
-      before do
-        stub_current_geo_node(primary)
-      end
-
-      it 'creates a Geo deleted log event for attachment' do
-        Sidekiq::Testing.inline! do
-          expect do
-            create(:note, :with_attachment)
-          end.to change(Geo::UploadDeletedEvent, :count).by(1)
-        end
-      end
-    end
-  end
-
   describe '#resource_parent' do
     it 'returns group for epic notes' do
       group = create(:group)
@@ -143,7 +214,8 @@ RSpec.describe Note do
       create(:note, noteable: vulnerability_2, project: vulnerability_2.project)
       create(:note, noteable: vulnerability_2, project: vulnerability_2.project)
 
-      expect(described_class.count_for_vulnerability_id([vulnerability_1.id, vulnerability_2.id])).to eq(vulnerability_1.id => 1, vulnerability_2.id => 2)
+      expect(described_class.count_for_vulnerability_id([vulnerability_1.id,
+        vulnerability_2.id])).to eq(vulnerability_1.id => 1, vulnerability_2.id => 2)
     end
   end
 
@@ -176,6 +248,48 @@ RSpec.describe Note do
 
         it { is_expected.to be_truthy }
       end
+    end
+  end
+
+  describe '#updated_by_or_author' do
+    subject(:updated_by_or_author) { note.updated_by_or_author }
+
+    context 'when updated_by is nil' do
+      let(:note) { create(:note, updated_by: nil) }
+
+      it 'returns the author' do
+        expect(updated_by_or_author).to be(note.author)
+      end
+    end
+
+    context 'when updated_by is present' do
+      let(:user) { create(:user) }
+      let(:note) { create(:note, updated_by: user) }
+
+      it 'returns the last user who updated the note' do
+        expect(updated_by_or_author).to be(user)
+      end
+    end
+  end
+
+  describe '#for_group_wiki?' do
+    it 'returns true for a group-level wiki page' do
+      expect(build_stubbed(:note_on_wiki_page, :on_group_level_wiki).for_group_wiki?).to be_truthy
+    end
+
+    it 'returns false for a project-level wiki page' do
+      expect(build_stubbed(:note_on_wiki_page, :on_project_level_wiki).for_group_wiki?).to be_falsy
+    end
+  end
+
+  describe '.note_starting_with' do
+    it 'returns a note matching the prefix' do
+      create(:note)
+      create(:note, note: 'non-matching prefix note')
+      create(:note, note: 'non-matching')
+      matching_note = create(:note, note: 'prefix note')
+
+      expect(described_class.note_starting_with('prefix')).to contain_exactly(matching_note)
     end
   end
 end

@@ -2,8 +2,16 @@
 
 require 'spec_helper'
 
-RSpec.describe RemoteMirror, :mailer do
-  include GitHelpers
+RSpec.describe RemoteMirror, :mailer, feature_category: :source_code_management do
+  before do
+    stub_feature_flags(remote_mirror_no_delay: false)
+  end
+
+  describe 'validations' do
+    it { is_expected.to allow_value(true, false).for(:only_protected_branches) }
+    it { is_expected.not_to allow_value(nil).for(:only_protected_branches) }
+    it { is_expected.to validate_presence_of(:project) }
+  end
 
   describe 'URL validation' do
     context 'with a valid URL' do
@@ -92,53 +100,6 @@ RSpec.describe RemoteMirror, :mailer do
         expect(mirror.url).to eq('http://foo:bar@test.com')
         expect(mirror.credentials).to eq({ user: 'foo', password: 'bar' })
       end
-
-      it 'updates the remote config if credentials changed' do
-        mirror = create_mirror(url: 'http://foo:bar@test.com')
-        repo = mirror.project.repository
-
-        mirror.update_attribute(:url, 'http://foo:baz@test.com')
-
-        config = rugged_repo(repo).config
-        expect(config["remote.#{mirror.remote_name}.url"]).to eq('http://foo:baz@test.com')
-      end
-
-      it 'removes previous remote' do
-        mirror = create_mirror(url: 'http://foo:bar@test.com')
-
-        expect(RepositoryRemoveRemoteWorker).to receive(:perform_async).with(mirror.project.id, mirror.remote_name).and_call_original
-
-        mirror.update(url: 'http://test.com')
-      end
-    end
-  end
-
-  describe '#remote_name' do
-    context 'when remote name is persisted in the database' do
-      it 'returns remote name with random value' do
-        allow(SecureRandom).to receive(:hex).and_return('secret')
-
-        remote_mirror = create(:remote_mirror)
-
-        expect(remote_mirror.remote_name).to eq('remote_mirror_secret')
-      end
-    end
-
-    context 'when remote name is not persisted in the database' do
-      it 'returns remote name with remote mirror id' do
-        remote_mirror = create(:remote_mirror)
-        remote_mirror.remote_name = nil
-
-        expect(remote_mirror.remote_name).to eq("remote_mirror_#{remote_mirror.id}")
-      end
-    end
-
-    context 'when remote is not persisted in the database' do
-      it 'returns nil' do
-        remote_mirror = build(:remote_mirror, remote_name: nil)
-
-        expect(remote_mirror.remote_name).to be_nil
-      end
     end
   end
 
@@ -157,34 +118,19 @@ RSpec.describe RemoteMirror, :mailer do
   end
 
   describe '#update_repository' do
-    shared_examples 'an update' do
-      it 'performs update including options' do
-        git_remote_mirror = stub_const('Gitlab::Git::RemoteMirror', spy)
-        mirror = build(:remote_mirror)
+    it 'performs update including options' do
+      git_remote_mirror = stub_const('Gitlab::Git::RemoteMirror', spy)
+      mirror = build(:remote_mirror)
 
-        expect(mirror).to receive(:options_for_update).and_return(keep_divergent_refs: true)
-        mirror.update_repository(inmemory_remote: inmemory)
+      expect(mirror).to receive(:options_for_update).and_return(keep_divergent_refs: true)
+      mirror.update_repository
 
-        expect(git_remote_mirror).to have_received(:new).with(
-          mirror.project.repository.raw,
-          mirror.remote_name,
-          inmemory ? mirror.url : nil,
-          keep_divergent_refs: true
-        )
-        expect(git_remote_mirror).to have_received(:update)
-      end
-    end
-
-    context 'with inmemory remote' do
-      let(:inmemory) { true }
-
-      it_behaves_like 'an update'
-    end
-
-    context 'with on-disk remote' do
-      let(:inmemory) { false }
-
-      it_behaves_like 'an update'
+      expect(git_remote_mirror).to have_received(:new).with(
+        mirror.project.repository.raw,
+        mirror.url,
+        keep_divergent_refs: true
+      )
+      expect(git_remote_mirror).to have_received(:update)
     end
   end
 
@@ -279,7 +225,7 @@ RSpec.describe RemoteMirror, :mailer do
   end
 
   describe '#hard_retry!' do
-    let(:remote_mirror) { create(:remote_mirror).tap {|mirror| mirror.update_column(:url, 'invalid') } }
+    let(:remote_mirror) { create(:remote_mirror).tap { |mirror| mirror.update_column(:url, 'invalid') } }
 
     it 'transitions an invalid mirror to the to_retry state' do
       remote_mirror.hard_retry!('Invalid')
@@ -290,7 +236,7 @@ RSpec.describe RemoteMirror, :mailer do
   end
 
   describe '#hard_fail!' do
-    let(:remote_mirror) { create(:remote_mirror).tap {|mirror| mirror.update_column(:url, 'invalid') } }
+    let(:remote_mirror) { create(:remote_mirror).tap { |mirror| mirror.update_column(:url, 'invalid') } }
 
     it 'transitions an invalid mirror to the failed state' do
       remote_mirror.hard_fail!('Invalid')
@@ -303,10 +249,8 @@ RSpec.describe RemoteMirror, :mailer do
   end
 
   context 'when remote mirror gets destroyed' do
-    it 'removes remote' do
+    it 'does not remove the remote' do
       mirror = create_mirror(url: 'http://foo:bar@test.com')
-
-      expect(RepositoryRemoveRemoteWorker).to receive(:perform_async).with(mirror.project.id, mirror.remote_name).and_call_original
 
       mirror.destroy!
     end
@@ -314,19 +258,23 @@ RSpec.describe RemoteMirror, :mailer do
 
   context 'stuck mirrors' do
     it 'includes mirrors that were started over an hour ago' do
-      mirror = create_mirror(url: 'http://cantbeblank',
-                             update_status: 'started',
-                             last_update_started_at: 3.hours.ago,
-                             last_update_at: 2.hours.ago)
+      mirror = create_mirror(
+        url: 'http://cantbeblank',
+        update_status: 'started',
+        last_update_started_at: 3.hours.ago,
+        last_update_at: 2.hours.ago
+      )
 
       expect(described_class.stuck.last).to eq(mirror)
     end
 
     it 'includes mirrors started over 3 hours ago for their first sync' do
-      mirror = create_mirror(url: 'http://cantbeblank',
-                             update_status: 'started',
-                             last_update_at: nil,
-                             last_update_started_at: 4.hours.ago)
+      mirror = create_mirror(
+        url: 'http://cantbeblank',
+        update_status: 'started',
+        last_update_at: nil,
+        last_update_started_at: 4.hours.ago
+      )
 
       expect(described_class.stuck.last).to eq(mirror)
     end
@@ -341,7 +289,15 @@ RSpec.describe RemoteMirror, :mailer do
 
     context 'with remote mirroring disabled' do
       it 'returns nil' do
-        remote_mirror.update(enabled: false)
+        remote_mirror.update!(enabled: false)
+
+        expect(remote_mirror.sync).to be_nil
+      end
+    end
+
+    context 'with silent mode enabled' do
+      it 'returns nil' do
+        allow(Gitlab::SilentMode).to receive(:enabled?).and_return(true)
 
         expect(remote_mirror.sync).to be_nil
       end
@@ -397,31 +353,21 @@ RSpec.describe RemoteMirror, :mailer do
 
             remote_mirror.sync
           end
+
+          context 'when remote_mirror_no_delay is enabled' do
+            before do
+              stub_feature_flags(remote_mirror_no_delay: true)
+            end
+
+            it 'schedules a RepositoryUpdateRemoteMirrorWorker to run now' do
+              remote_mirror.last_update_started_at = Time.current - 30.seconds
+
+              expect(RepositoryUpdateRemoteMirrorWorker).to receive(:perform_async).with(remote_mirror.id, Time.current)
+
+              remote_mirror.sync
+            end
+          end
         end
-      end
-    end
-  end
-
-  describe '#ensure_remote!' do
-    let(:remote_mirror) { create(:project, :repository, :remote_mirror).remote_mirrors.first }
-    let(:project) { remote_mirror.project }
-    let(:repository) { project.repository }
-
-    it 'adds a remote multiple times with no errors' do
-      expect(repository).to receive(:add_remote).with(remote_mirror.remote_name, remote_mirror.url).twice.and_call_original
-
-      2.times do
-        remote_mirror.ensure_remote!
-      end
-    end
-
-    context 'SSH public-key authentication' do
-      it 'omits the password from the URL' do
-        remote_mirror.update!(auth_method: 'ssh_public_key', url: 'ssh://git:pass@example.com')
-
-        expect(repository).to receive(:add_remote).with(remote_mirror.remote_name, 'ssh://git@example.com')
-
-        remote_mirror.ensure_remote!
       end
     end
   end
@@ -430,11 +376,13 @@ RSpec.describe RemoteMirror, :mailer do
     let(:remote_mirror) { create(:project, :repository, :remote_mirror).remote_mirrors.first }
 
     it 'resets all the columns when URL changes' do
-      remote_mirror.update(last_error: Time.current,
-                           last_update_at: Time.current,
-                           last_successful_update_at: Time.current,
-                           update_status: 'started',
-                           error_notification_sent: true)
+      remote_mirror.update!(
+        last_error: Time.current,
+        last_update_at: Time.current,
+        last_successful_update_at: Time.current,
+        update_status: 'started',
+        error_notification_sent: true
+      )
 
       expect { remote_mirror.update_attribute(:url, 'http://new.example.com') }
         .to change { remote_mirror.last_error }.to(nil)
@@ -454,7 +402,7 @@ RSpec.describe RemoteMirror, :mailer do
     end
 
     before do
-      remote_mirror.update(last_update_started_at: Time.current)
+      remote_mirror.update!(last_update_started_at: Time.current)
     end
 
     context 'when remote mirror does not have status failed' do
@@ -469,7 +417,7 @@ RSpec.describe RemoteMirror, :mailer do
 
     context 'when remote mirror has status failed' do
       it 'returns false when last update started after the timestamp' do
-        remote_mirror.update(update_status: 'failed')
+        remote_mirror.update!(update_status: 'failed')
 
         expect(remote_mirror.updated_since?(timestamp)).to be false
       end
@@ -478,14 +426,16 @@ RSpec.describe RemoteMirror, :mailer do
 
   context 'no project' do
     it 'includes mirror with a project in pending_delete' do
-      mirror = create_mirror(url: 'http://cantbeblank',
-                             update_status: 'finished',
-                             enabled: true,
-                             last_update_at: nil,
-                             updated_at: 25.hours.ago)
+      mirror = create_mirror(
+        url: 'http://cantbeblank',
+        update_status: 'finished',
+        enabled: true,
+        last_update_at: nil,
+        updated_at: 25.hours.ago
+      )
       project = mirror.project
       project.pending_delete = true
-      project.save
+      project.save!
       mirror.reload
 
       expect(mirror.sync).to be_nil

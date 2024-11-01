@@ -1,6 +1,5 @@
 import Vue from 'vue';
-import VueApollo from 'vue-apollo';
-import createDefaultClient from '~/lib/graphql';
+import apolloProvider from 'ee/vue_shared/security_configuration/graphql/provider';
 import DastConfigurationApp from './components/app.vue';
 
 export default function init() {
@@ -10,12 +9,6 @@ export default function init() {
     return undefined;
   }
 
-  Vue.use(VueApollo);
-
-  const apolloProvider = new VueApollo({
-    defaultClient: createDefaultClient({}, { assumeImmutableResults: true }),
-  });
-
   const {
     securityConfigurationPath,
     fullPath,
@@ -24,19 +17,32 @@ export default function init() {
     scannerProfilesLibraryPath,
     newScannerProfilePath,
     newSiteProfilePath,
+    pipelineCreatedAt,
+    pipelineId,
+    pipelinePath,
+    scannerProfile,
+    siteProfile,
   } = el.dataset;
+
+  const dastEnabled = 'dastEnabled' in el.dataset;
 
   return new Vue({
     el,
     apolloProvider,
     provide: {
       securityConfigurationPath,
-      fullPath,
+      projectPath: fullPath,
       gitlabCiYamlEditPath,
       siteProfilesLibraryPath,
       scannerProfilesLibraryPath,
       newScannerProfilePath,
       newSiteProfilePath,
+      dastEnabled,
+      pipelineCreatedAt,
+      pipelineId,
+      pipelinePath,
+      scannerProfile,
+      siteProfile,
     },
     render(createElement) {
       return createElement(DastConfigurationApp);

@@ -10,7 +10,6 @@ module Geo
 
       data_consistency :always
 
-      sidekiq_options retry: 3
       prepend Reenqueuer
       include ::Gitlab::Geo::LogHelpers
 
@@ -18,21 +17,25 @@ module Geo
       include CronjobQueue # rubocop:disable Scalability/CronWorkerContext
 
       feature_category :geo_replication
-      tags :exclude_from_gitlab_com
 
       REGISTRY_CLASSES = [
         Geo::ContainerRepositoryRegistry,
-        Geo::DesignRegistry,
+        Geo::DesignManagementRepositoryRegistry,
         Geo::JobArtifactRegistry,
         Geo::LfsObjectRegistry,
         Geo::MergeRequestDiffRegistry,
         Geo::PackageFileRegistry,
         Geo::PipelineArtifactRegistry,
-        Geo::ProjectRegistry,
         Geo::TerraformStateVersionRegistry,
         Geo::UploadRegistry,
         Geo::SnippetRepositoryRegistry,
-        Geo::GroupWikiRepositoryRegistry
+        Geo::GroupWikiRepositoryRegistry,
+        Geo::PagesDeploymentRegistry,
+        Geo::CiSecureFileRegistry,
+        Geo::DependencyProxyBlobRegistry,
+        Geo::DependencyProxyManifestRegistry,
+        Geo::ProjectWikiRepositoryRegistry,
+        Geo::ProjectRepositoryRegistry
       ].freeze
 
       BATCH_SIZE = 10000

@@ -1,16 +1,4 @@
-.modal-xl {
-  max-width: 98%;
-}
-
-.modal-1040 {
-  @include media-breakpoint-up(xl) {
-    max-width: 1040px;
-  }
-}
-
 .modal-header {
-  background-color: $modal-body-bg;
-
   .page-title,
   .modal-title {
     max-width: 100%;
@@ -27,8 +15,8 @@
     line-height: $gl-line-height-24;
 
     // leave enough space for the close icon
-    &.mw-100,
-    &.w-100 {
+    &.gl-max-w-full,
+    &.gl-w-full {
       margin-right: -$modal-header-padding-x;
       padding-right: $modal-header-padding-x;
     }
@@ -43,7 +31,6 @@
 }
 
 .modal-body {
-  background-color: $modal-body-bg;
   line-height: $line-height-base;
   position: relative;
   min-height: $modal-body-height;
@@ -53,10 +40,6 @@
 
   .form-actions {
     margin: #{2 * $grid-size} #{-2 * $grid-size} #{-2 * $grid-size};
-  }
-
-  .text-danger {
-    font-weight: $gl-font-weight-bold;
   }
 }
 
@@ -95,7 +78,7 @@ body.modal-open {
 }
 
 .modal {
-  background-color: $black-transparent;
+  background-color: $t-gray-a-24;
 
   .modal-content {
     border-radius: $modal-border-radius;
@@ -108,33 +91,6 @@ body.modal-open {
     > :last-child {
       border-bottom-left-radius: $modal-border-radius;
       border-bottom-right-radius: $modal-border-radius;
-    }
-  }
-}
-
-.recaptcha-modal .recaptcha-form {
-  display: inline-block;
-
-  .recaptcha {
-    margin: 0;
-  }
-}
-
-.issues-import-modal,
-.issuable-export-modal {
-  .modal-body {
-    padding: 0;
-
-    .modal-subheader {
-      justify-content: flex-start;
-      align-items: center;
-      border-bottom: 1px solid $modal-border-color;
-      padding: 14px;
-    }
-
-    .modal-text {
-      padding: $gl-padding-24 $gl-padding;
-      min-height: $modal-body-height;
     }
   }
 }

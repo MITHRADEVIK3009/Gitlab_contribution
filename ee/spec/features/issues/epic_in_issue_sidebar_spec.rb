@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Epic in issue sidebar', :js do
+RSpec.describe 'Epic in issue sidebar', :js, feature_category: :team_planning do
   let_it_be(:user) { create(:user) }
   let_it_be(:group) { create(:group, :public) }
   let_it_be(:epic1) { create(:epic, group: group, title: 'Epic Foo') }
@@ -12,6 +12,8 @@ RSpec.describe 'Epic in issue sidebar', :js do
   let_it_be(:issue) { create(:issue, project: project) }
   let_it_be(:epic_issue) { create(:epic_issue, epic: epic1, issue: issue) }
 
+  let_it_be(:work_item_epic) { create(:work_item, :epic, namespace: group, title: 'Work item Epic') }
+
   let_it_be(:subgroup) { create(:group, :public, parent: group) }
   let_it_be(:subproject) { create(:project, :public, group: subgroup) }
   let_it_be(:subepic) { create(:epic, group: subgroup, title: 'Subgroup epic') }
@@ -19,9 +21,16 @@ RSpec.describe 'Epic in issue sidebar', :js do
 
   let_it_be(:sidebar_epic_selector) { '[data-testid="sidebar-epic"]' }
 
+  before do
+    create(:callout, user: user, feature_name: :duo_chat_callout)
+  end
+
   shared_examples 'epic in issue sidebar' do
     before do
       group.add_owner(user)
+
+      stub_feature_flags(work_item_epics: false)
+
       sign_in user
     end
 
@@ -44,11 +53,12 @@ RSpec.describe 'Epic in issue sidebar', :js do
           click_edit
 
           aggregate_failures do
-            expect(page).to have_selector('.gl-new-dropdown-contents .gl-new-dropdown-item', count: 4)
+            expect(page).to have_selector('.gl-dropdown-contents .gl-dropdown-item', count: 4)
             expect(page).to have_content 'No epic'
             expect(page).to have_content epic1.title
             expect(page).to have_content epic2.title
             expect(page).to have_content epic3.title
+            expect(page).not_to have_content work_item_epic.title
           end
         end
       end
@@ -62,7 +72,7 @@ RSpec.describe 'Epic in issue sidebar', :js do
           wait_for_all_requests
 
           aggregate_failures do
-            expect(page).to have_selector('.gl-new-dropdown-contents .gl-new-dropdown-item', count: 2)
+            expect(page).to have_selector('.gl-dropdown-contents .gl-dropdown-item', count: 2)
             expect(page).to have_content 'No epic'
             expect(page).to have_content epic1.title
           end
@@ -73,11 +83,11 @@ RSpec.describe 'Epic in issue sidebar', :js do
         page.within(sidebar_epic_selector) do
           click_edit
 
-          find('.gl-new-dropdown-item', text: epic2.title).click
+          find('.gl-dropdown-item', text: epic2.title).click
 
           wait_for_all_requests
 
-          expect(page.find('[data-testid="select-epic"]')).to have_content(epic2.title)
+          expect(find_by_testid('select-epic')).to have_content(epic2.title)
         end
       end
     end
@@ -93,7 +103,7 @@ RSpec.describe 'Epic in issue sidebar', :js do
           click_edit
 
           aggregate_failures do
-            expect(page).to have_selector('.gl-new-dropdown-contents .gl-new-dropdown-item', count: 5)
+            expect(page).to have_selector('.gl-dropdown-contents .gl-dropdown-item', count: 5)
             expect(page).to have_content 'No epic'
             expect(page).to have_content epic1.title
             expect(page).to have_content epic2.title
@@ -125,7 +135,7 @@ RSpec.describe 'Epic in issue sidebar', :js do
 
     it_behaves_like 'epic in issue sidebar'
 
-    context 'with namespaced plans' do
+    context 'with namespaced plans', :saas do
       before do
         stub_application_setting(check_namespace_plan: true)
       end
@@ -144,6 +154,43 @@ RSpec.describe 'Epic in issue sidebar', :js do
 
           expect_no_epic
         end
+      end
+    end
+  end
+
+  context 'when work item epics available' do
+    before do
+      group.add_owner(user)
+      stub_licensed_features(epics: true)
+      stub_feature_flags(work_item_epics: true)
+
+      sign_in(user)
+
+      visit project_issue_path(project, issue)
+    end
+
+    it 'shows work item epic in select dropdown' do
+      page.within(sidebar_epic_selector) do
+        click_edit
+
+        aggregate_failures do
+          expect(page).to have_selector('.gl-dropdown-contents .gl-dropdown-item', count: 5)
+          expect(page).to have_content 'No epic'
+          expect(page).to have_content epic1.title
+          expect(page).to have_content epic2.title
+          expect(page).to have_content epic3.title
+          expect(page).to have_content work_item_epic.title
+        end
+      end
+    end
+
+    it 'select a work item epic from the dropdown' do
+      page.within(sidebar_epic_selector) do
+        click_edit
+
+        click_button work_item_epic.title
+
+        expect(page).to have_link(work_item_epic.title)
       end
     end
   end

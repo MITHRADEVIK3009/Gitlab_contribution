@@ -8,7 +8,7 @@ RSpec.describe Gitlab::ImportExport::Group::TreeSaver do
     let_it_be(:group) { create(:group) }
     let_it_be(:label) { create(:group_label) }
     let_it_be(:parent_epic) { create(:epic, group: group) }
-    let_it_be(:epic) { create(:epic, group: group, parent: parent_epic) }
+    let_it_be(:epic, reload: true) { create(:epic, group: group, parent: parent_epic) }
     let_it_be(:epic_event) { create(:event, :created, target: epic, group: group, author: user) }
     let_it_be(:epic_label_link) { create(:label_link, label: label, target: epic) }
     let_it_be(:epic_push_event) { create(:event, :pushed, target: epic, group: group, author: user) }
@@ -37,6 +37,10 @@ RSpec.describe Gitlab::ImportExport::Group::TreeSaver do
     end
 
     context 'epics relation' do
+      before do
+        stub_licensed_features(epics: true)
+      end
+
       let(:epic_json) do
         read_association(group, 'epics').find do |attrs|
           attrs['id'] == epic.id
@@ -105,7 +109,38 @@ RSpec.describe Gitlab::ImportExport::Group::TreeSaver do
         epic_label = epic_json['label_links'].first['label']
         expect(epic_label['title']).to eq(label.title)
         expect(epic_label['description']).to eq(label.description)
-        expect(epic_label['color']).to eq(label.color)
+        expect(epic_label['color']).to be_color(label.color)
+      end
+
+      it 'saves resource state events' do
+        epic.resource_state_events.create!(user: user, state: 'closed')
+
+        expect_successful_save(group_tree_saver)
+
+        event = epic_json['resource_state_events'].first
+
+        expect(event['state']).to eq('closed')
+      end
+
+      context 'with inaccessible resources' do
+        let_it_be(:external_parent) { create(:epic, group: create(:group, :private)) }
+
+        it 'filters out inaccessible epic parent' do
+          epic.update!(parent: external_parent)
+
+          expect_successful_save(group_tree_saver)
+          expect(epic_json['parent']).to be_nil
+        end
+
+        it 'filters out inaccessible epic notes' do
+          note_text = "added epic #{external_parent.to_reference(full: true)} as parent epic"
+          note2 = create(:system_note, noteable: epic, note: note_text)
+          create(:system_note_metadata, note: note2, action: 'relate_epic')
+
+          expect_successful_save(group_tree_saver)
+          expect(epic_json['notes'].count).to eq(1)
+          expect(epic_json['notes'].first['note']).to eq(note.note)
+        end
       end
     end
 
@@ -157,9 +192,9 @@ RSpec.describe Gitlab::ImportExport::Group::TreeSaver do
 
       expect(board_data).to include(
         'milestone_id' => milestone.id,
-        'milestone'    => {
-          'id'    => milestone.id,
-          'name'  => milestone.name,
+        'milestone' => {
+          'id' => milestone.id,
+          'name' => milestone.name,
           'title' => milestone.title
         }
       )
@@ -175,11 +210,26 @@ RSpec.describe Gitlab::ImportExport::Group::TreeSaver do
 
       expect(board_data).to include(
         'milestone_id' => milestone.id,
-        'milestone'    => a_hash_including(
-          'id'    => milestone.id,
+        'milestone' => a_hash_including(
+          'id' => milestone.id,
           'title' => milestone.title
         )
       )
+    end
+
+    context 'iteration cadences relation' do
+      it 'saves iteration cadences with iterations', :aggregate_failures do
+        cadence = create(:iterations_cadence, group: group, description: 'description')
+        iteration = create(:iteration, iterations_cadence: cadence)
+
+        expect_successful_save(group_tree_saver)
+
+        cadence_data = read_association(group, 'iterations_cadences').first
+        iteration_data = cadence_data['iterations'].first
+
+        expect(cadence_data).to include('title' => cadence.title, 'description' => cadence.description)
+        expect(iteration_data).to include('iid' => iteration.iid)
+      end
     end
   end
 
@@ -188,9 +238,9 @@ RSpec.describe Gitlab::ImportExport::Group::TreeSaver do
   end
 
   def read_association(group, association)
-    path = exported_path_for(File.join("#{group.id}", "#{association}.ndjson"))
+    path = exported_path_for(File.join(group.id.to_s, "#{association}.ndjson"))
 
-    File.foreach(path).map {|line| Gitlab::Json.parse(line) }
+    File.foreach(path).map { |line| Gitlab::Json.parse(line) }
   end
 
   def expect_successful_save(group_tree_saver)

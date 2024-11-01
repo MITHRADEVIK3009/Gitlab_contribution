@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe ResourceEvents::MergeIntoNotesService do
+RSpec.describe ResourceEvents::MergeIntoNotesService, feature_category: :team_planning do
   def create_label_event(params)
     event_params = { action: :add, label: label, issue: resource,
                      user: user }
@@ -45,24 +45,22 @@ RSpec.describe ResourceEvents::MergeIntoNotesService do
 
       notes = described_class.new(resource, user).execute
 
-      added_scoped_labels_refs = [scoped_label_group1_2, scoped_label_group2_1, scoped_label_group3_1].map(&:to_reference).sort.join(' ')
-      removed_scoped_labels_refs = [scoped_label_group1_1, scoped_label_group2_2].map(&:to_reference).sort.join(' ')
+      added_scoped_labels_refs = [scoped_label_group2_1, scoped_label_group3_1, scoped_label_group1_2, label].map(&:to_reference).join(' ')
+      removed_scoped_labels_refs = [scoped_label_group2_2, scoped_label_group1_1, label2].map(&:to_reference).join(' ')
 
       expected = [
-        "added #{added_scoped_labels_refs} scoped labels " \
-          "and automatically removed #{removed_scoped_labels_refs} labels",
-        "added #{label.to_reference} label and removed #{label2.to_reference} label",
+        "added #{added_scoped_labels_refs} labels and removed #{removed_scoped_labels_refs} labels",
         "added #{label.to_reference} label",
         "added #{label2.to_reference} label"
       ]
 
-      expect(notes.count).to eq(4)
+      expect(notes.count).to eq(3)
       expect(notes.map(&:note)).to match_array(expected)
     end
 
     context 'scoped labels' do
-      context 'when all labels are automatically removed' do
-        it 'adds "automatically removed" message' do
+      context 'when all labels are removed' do
+        it 'adds "removed" message for scoped labels' do
           create_label_event(created_at: time, label: scoped_label_group1_1, action: :add)
           create_label_event(created_at: time, label: scoped_label_group1_2, action: :remove)
           create_label_event(created_at: time, label: scoped_label_group2_1, action: :add)
@@ -70,10 +68,10 @@ RSpec.describe ResourceEvents::MergeIntoNotesService do
 
           note = described_class.new(resource, user).execute.first.note
 
-          added_scoped_labels_refs = [scoped_label_group1_1, scoped_label_group2_1].map(&:to_reference).sort.join(' ')
-          removed_scoped_labels_refs = [scoped_label_group1_2, scoped_label_group2_2].map(&:to_reference).sort.join(' ')
+          added_scoped_labels_refs = [scoped_label_group2_1, scoped_label_group1_1].map(&:to_reference).join(' ')
+          removed_scoped_labels_refs = [scoped_label_group2_2, scoped_label_group1_2].map(&:to_reference).join(' ')
 
-          expect(note).to eq("added #{added_scoped_labels_refs} scoped labels and automatically removed #{removed_scoped_labels_refs} labels")
+          expect(note).to eq("added #{added_scoped_labels_refs} labels and removed #{removed_scoped_labels_refs} labels")
         end
       end
 
@@ -86,9 +84,9 @@ RSpec.describe ResourceEvents::MergeIntoNotesService do
           note = described_class.new(resource, user).execute.first.note
 
           added_scoped_labels_refs = scoped_label_group1_1.to_reference
-          removed_scoped_labels_refs = [scoped_label_group1_2, scoped_label_group2_1].map(&:to_reference).sort.join(' ')
+          removed_scoped_labels_refs = [scoped_label_group2_1, scoped_label_group1_2].map(&:to_reference).join(' ')
 
-          expect(note).to eq("added #{added_scoped_labels_refs} scoped label and removed #{removed_scoped_labels_refs} labels")
+          expect(note).to eq("added #{added_scoped_labels_refs} label and removed #{removed_scoped_labels_refs} labels")
         end
       end
     end
@@ -103,9 +101,9 @@ RSpec.describe ResourceEvents::MergeIntoNotesService do
 
         expect(notes.size).to eq(3)
 
-        expect(notes[0].note).to eq('changed weight to 3')
-        expect(notes[1].note).to eq('changed weight to 1')
-        expect(notes[2].note).to eq('changed weight to 5')
+        expect(notes[0].note).to eq('set weight to 3')
+        expect(notes[1].note).to eq('set weight to 1')
+        expect(notes[2].note).to eq('set weight to 5')
       end
     end
   end

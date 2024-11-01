@@ -2,13 +2,14 @@
 
 require 'spec_helper'
 
-RSpec.describe Snippet, :elastic do
+RSpec.describe Snippet, :elastic, feature_category: :global_search do
   before do
     stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
+    stub_feature_flags(search_uses_match_queries: false)
   end
 
   it 'always returns global result for Elasticsearch indexing for #use_elasticsearch?' do
-    snippet = create :snippet
+    snippet = create :personal_snippet
 
     expect(snippet.use_elasticsearch?).to eq(true)
 
@@ -21,10 +22,10 @@ RSpec.describe Snippet, :elastic do
     user = create(:user)
 
     Sidekiq::Testing.inline! do
-      create(:snippet, :public, title: 'home')
-      create(:snippet, :private, title: 'home 1')
-      create(:snippet, :public, description: 'a test snippet')
-      create(:snippet)
+      create(:personal_snippet, :public, title: 'home')
+      create(:personal_snippet, :private, title: 'home 1')
+      create(:personal_snippet, :public, description: 'a test snippet')
+      create(:personal_snippet)
 
       ensure_elasticsearch_index!
     end
@@ -38,9 +39,7 @@ RSpec.describe Snippet, :elastic do
   it "names elasticsearch queries" do
     described_class.elastic_search('*').total_count
 
-    assert_named_queries('doc:is_a:snippet',
-                         'snippet:match:search_terms',
-                         'snippet:authorized')
+    assert_named_queries('doc:is_a:snippet', 'snippet:match:search_terms', 'snippet:authorized')
   end
 
   it 'returns json with all needed elements' do
@@ -56,14 +55,12 @@ RSpec.describe Snippet, :elastic do
       'project_id',
       'author_id',
       'visibility_level'
-    ).merge({
-      'type' => snippet.es_type
-    })
+    ).merge({ 'type' => snippet.es_type, 'schema_version' => Elastic::Latest::SnippetInstanceProxy::SCHEMA_VERSION })
 
     expect(snippet.__elasticsearch__.as_indexed_json).to eq(expected_hash)
   end
 
-  it 'uses same index for Snippet subclasses' do
+  it 'uses same index for Snippet subclasses', :eager_load do
     Snippet.subclasses.each do |snippet_class|
       expect(snippet_class.index_name).to eq(Snippet.index_name)
       expect(snippet_class.document_type).to eq(Snippet.document_type)

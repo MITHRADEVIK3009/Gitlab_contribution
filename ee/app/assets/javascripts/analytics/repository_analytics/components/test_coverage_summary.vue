@@ -1,16 +1,19 @@
 <script>
-import chartEmptyStateIllustration from '@gitlab/svgs/dist/illustrations/chart-empty-state.svg';
-import {
-  GlCard,
-  GlSprintf,
-  GlDeprecatedSkeletonLoading as GlSkeletonLoading,
-  GlSafeHtmlDirective as SafeHtml,
-} from '@gitlab/ui';
+import emptyStateIllustrationUrl from '@gitlab/svgs/dist/illustrations/empty-state/empty-radar-md.svg?url';
+import { GlCard, GlSprintf, GlSkeletonLoader, GlPopover, GlEmptyState } from '@gitlab/ui';
 import { GlSingleStat, GlAreaChart } from '@gitlab/ui/dist/charts';
-import { formatDate } from '~/lib/utils/datetime_utility';
+import SafeHtml from '~/vue_shared/directives/safe_html';
+import {
+  formatDate,
+  getTimeago,
+  isToday,
+  newDate,
+  timeagoLanguageCode,
+} from '~/lib/utils/datetime_utility';
 import { SUPPORTED_FORMATS, getFormatter } from '~/lib/utils/unit_format';
-import { __, s__ } from '~/locale';
+import { __ } from '~/locale';
 import ChartSkeletonLoader from '~/vue_shared/components/resizable_chart/skeleton_loader.vue';
+import { summaryi18n as i18n } from '../constants';
 import getGroupTestCoverage from '../graphql/queries/get_group_test_coverage.query.graphql';
 
 const formatPercent = getFormatter(SUPPORTED_FORMATS.percentHundred);
@@ -22,8 +25,10 @@ export default {
     GlAreaChart,
     GlCard,
     GlSprintf,
-    GlSkeletonLoading,
+    GlSkeletonLoader,
     GlSingleStat,
+    GlPopover,
+    GlEmptyState,
   },
   directives: {
     SafeHtml,
@@ -32,8 +37,12 @@ export default {
     groupFullPath: {
       default: '',
     },
+    groupName: {
+      default: '',
+    },
   },
   apollo: {
+    // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
     group: {
       query: getGroupTestCoverage,
       variables() {
@@ -46,16 +55,22 @@ export default {
       },
       result({ data }) {
         const groupCoverage = data.group.codeCoverageActivities.nodes;
-        const { projectCount, averageCoverage, coverageCount } =
+        const { projectCount, averageCoverage, coverageCount, date } =
           groupCoverage?.[groupCoverage.length - 1] || {};
 
         this.projectCount = projectCount;
         this.averageCoverage = averageCoverage;
         this.coverageCount = coverageCount;
+        this.latestCoverageDate = date;
         this.groupCoverageChartData = [
           {
             name: this.$options.i18n.graphName,
-            data: groupCoverage.map((coverage) => [coverage.date, coverage.averageCoverage]),
+            data: groupCoverage.map((coverage) => [
+              coverage.date,
+              coverage.averageCoverage,
+              coverage.projectCount,
+              coverage.coverageCount,
+            ]),
           },
         ];
       },
@@ -76,9 +91,13 @@ export default {
       projectCount: null,
       averageCoverage: null,
       coverageCount: null,
+      latestCoverageDate: null,
       groupCoverageChartData: [],
       coveragePercentage: null,
       tooltipTitle: null,
+      tooltipAverageCoverage: null,
+      tooltipProjectCount: null,
+      tooltipCoverageCount: null,
       hasError: false,
       isLoading: false,
     };
@@ -93,17 +112,20 @@ export default {
           key: 'projectCount',
           value: this.projectCount,
           label: this.$options.i18n.metrics.projectCountLabel,
+          popover: this.$options.i18n.metrics.projectCountPopover,
         },
         {
           key: 'averageCoverage',
           value: this.averageCoverage,
           unit: '%',
           label: this.$options.i18n.metrics.averageCoverageLabel,
+          popover: this.$options.i18n.metrics.averageCoveragePopover,
         },
         {
           key: 'coverageCount',
           value: this.coverageCount,
           label: this.$options.i18n.metrics.coverageCountLabel,
+          popover: this.$options.i18n.metrics.coverageCountPopover,
         },
       ];
     },
@@ -134,66 +156,81 @@ export default {
         },
       };
     },
+    latestCoverageTimeAgo() {
+      if (!this.latestCoverageDate) {
+        return null;
+      }
+      if (isToday(newDate(this.latestCoverageDate))) {
+        return __('today');
+      }
+      return getTimeago().format(this.latestCoverageDate, timeagoLanguageCode);
+    },
   },
   methods: {
     formatTooltipText(params) {
+      const [, averageCoverage, projectCount, coverageCount] = params.seriesData[0].data;
+
       this.tooltipTitle = formatDate(params.value, 'mmm dd');
-      this.coveragePercentage = formatPercent(params.seriesData?.[0]?.data?.[1], 2);
+      this.tooltipAverageCoverage = formatPercent(averageCoverage, 2);
+      this.tooltipProjectCount = projectCount;
+      this.tooltipCoverageCount = coverageCount;
     },
   },
-  i18n: {
-    emptyChart: s__('RepositoriesAnalytics|No test coverage to display'),
-    graphCardHeader: s__('RepositoriesAnalytics|Average test coverage last 30 days'),
-    yAxisName: __('Coverage'),
-    xAxisName: __('Date'),
-    graphName: s__('RepositoriesAnalytics|Average coverage'),
-    graphTooltipMessage: __('Code Coverage: %{coveragePercentage}'),
-    metrics: {
-      projectCountLabel: s__('RepositoriesAnalytics|Projects with Coverage'),
-      averageCoverageLabel: s__('RepositoriesAnalytics|Average Coverage by Job'),
-      coverageCountLabel: s__('RepositoriesAnalytics|Jobs with Coverage'),
-    },
-  },
-  chartEmptyStateIllustration,
+  i18n,
+  emptyStateIllustrationUrl,
 };
 </script>
 <template>
   <div>
-    <div
-      class="gl-display-flex gl-flex-direction-column gl-md-flex-direction-row gl-my-6 gl-align-items-flex-start"
-    >
-      <gl-skeleton-loading v-if="isLoading" />
-      <gl-single-stat
-        v-for="metric in metrics"
-        v-else
-        :key="metric.key"
-        class="gl-pr-9 gl-my-4 gl-md-mt-0 gl-md-mb-0"
-        :value="`${metric.value || '-'}`"
-        :unit="metric.value ? metric.unit : null"
-        :title="metric.label"
-        :should-animate="true"
-      />
+    <div class="gl-flex gl-items-center">
+      <h4 data-testid="test-coverage-header">
+        {{ $options.i18n.codeCoverageHeader }}
+      </h4>
+      <strong class="gl-ml-3 gl-text-gray-600" data-testid="test-coverage-last-updated">
+        <gl-sprintf v-if="!isChartEmpty" :message="$options.i18n.lastUpdated">
+          <template #timeAgo>{{ latestCoverageTimeAgo }}</template>
+        </gl-sprintf>
+      </strong>
+    </div>
+    <div class="gl-my-6 gl-flex gl-flex-col gl-items-start md:gl-flex-row">
+      <gl-skeleton-loader v-if="isLoading" />
+      <template v-for="metric in metrics" v-else>
+        <gl-single-stat
+          :id="metric.key"
+          :key="metric.key"
+          class="gl-my-4 gl-pr-9 md:gl-mb-0 md:gl-mt-0"
+          :value="`${metric.value || '-'}`"
+          :unit="metric.value ? metric.unit : null"
+          :title="metric.label"
+          :should-animate="true"
+        />
+        <gl-popover :key="`${metric.key}-popover`" :target="metric.key" :title="metric.label">
+          <gl-sprintf :message="metric.popover(metric.value || 0)">
+            <template #groupName>{{ groupName }}</template>
+            <template #metricValue>{{ metric.value || 0 }}{{ metric.unit }}</template>
+          </gl-sprintf>
+        </gl-popover>
+      </template>
     </div>
 
     <gl-card>
       <template #header>
-        <h5>{{ $options.i18n.graphCardHeader }}</h5>
+        <div class="gl-flex gl-items-center">
+          <h5>{{ $options.i18n.graphCardHeader }}</h5>
+          <strong class="gl-ml-3 gl-text-sm gl-text-gray-600">{{
+            $options.i18n.graphCardSubheader
+          }}</strong>
+        </div>
       </template>
 
       <chart-skeleton-loader v-if="isLoading" data-testid="group-coverage-chart-loading" />
 
-      <div
+      <gl-empty-state
         v-else-if="isChartEmpty"
-        class="d-flex flex-column justify-content-center gl-my-7"
+        :svg-path="$options.emptyStateIllustrationUrl"
+        :title="$options.i18n.emptyChart"
         data-testid="group-coverage-chart-empty"
-      >
-        <div
-          v-safe-html="$options.chartEmptyStateIllustration"
-          class="gl-my-5 svg-w-100 d-flex align-items-center"
-          data-testid="chart-empty-state-illustration"
-        ></div>
-        <h5 class="text-center">{{ $options.i18n.emptyChart }}</h5>
-      </div>
+      />
 
       <gl-area-chart
         v-else
@@ -202,15 +239,22 @@ export default {
         :include-legend-avg-max="false"
         :format-tooltip-text="formatTooltipText"
         data-testid="group-coverage-chart"
+        responsive
       >
         <template #tooltip-title>
           {{ tooltipTitle }}
         </template>
         <template #tooltip-content>
-          <gl-sprintf :message="$options.i18n.graphTooltipMessage">
-            <template #coveragePercentage>
-              {{ coveragePercentage }}
-            </template>
+          <gl-sprintf :message="$options.i18n.graphTooltip.averageCoverage">
+            <template #averageCoverage> {{ tooltipAverageCoverage }}</template>
+          </gl-sprintf>
+          <br />
+          <gl-sprintf :message="$options.i18n.graphTooltip.projectCount">
+            <template #projectCount> {{ tooltipProjectCount }} </template>
+          </gl-sprintf>
+          <br />
+          <gl-sprintf :message="$options.i18n.graphTooltip.coverageCount">
+            <template #coverageCount> {{ tooltipCoverageCount }} </template>
           </gl-sprintf>
         </template>
       </gl-area-chart>

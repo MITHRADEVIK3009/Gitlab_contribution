@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Ci::ExternalPullRequests::ProcessGithubEventService do
+RSpec.describe Ci::ExternalPullRequests::ProcessGithubEventService, feature_category: :continuous_integration do
   let_it_be(:project) { create(:project, :repository) }
   let_it_be(:user) { create(:user) }
 
@@ -30,7 +30,7 @@ RSpec.describe Ci::ExternalPullRequests::ProcessGithubEventService do
 
   describe '#execute' do
     before do
-      stub_licensed_features(ci_cd_projects: true, github_project_service_integration: true)
+      stub_licensed_features(ci_cd_projects: true, github_integration: true)
     end
 
     context 'when project is not a mirror' do
@@ -53,21 +53,17 @@ RSpec.describe Ci::ExternalPullRequests::ProcessGithubEventService do
           let(:source_branch) { branch.name }
           let(:source_sha) { branch.target }
 
-          let(:create_pipeline_service) { instance_double(Ci::CreatePipelineService) }
+          it 'enqueues Ci::ExternalPullRequests::CreatePipelineWorker' do
+            expect { subject.execute(params) }
+             .to change { ::Ci::ExternalPullRequest.count }.by(1)
+             .and change { ::Ci::ExternalPullRequests::CreatePipelineWorker.jobs.count }.by(1)
 
-          it 'creates a pipeline and the external pull request' do
-            pipeline_params = {
-              ref: Gitlab::Git::BRANCH_REF_PREFIX + branch.name,
-              source_sha: branch.target,
-              target_sha: 'a09386439ca39abe575675ffd4b89ae824fec22f'
-            }
-            expect(Ci::CreatePipelineService).to receive(:new)
-              .with(project, user, pipeline_params)
-              .and_return(create_pipeline_service)
-            expect(create_pipeline_service).to receive(:execute)
-              .with(:external_pull_request_event, any_args)
+            args = ::Ci::ExternalPullRequests::CreatePipelineWorker.jobs.last['args']
+            pull_request = ::Ci::ExternalPullRequest.last
 
-            expect { subject.execute(params) }.to change { ExternalPullRequest.count }.by(1)
+            expect(args[0]).to eq(project.id)
+            expect(args[1]).to eq(user.id)
+            expect(args[2]).to eq(pull_request.id)
           end
         end
 
@@ -78,9 +74,9 @@ RSpec.describe Ci::ExternalPullRequests::ProcessGithubEventService do
           it 'only saves pull request info' do
             expect(Ci::CreatePipelineService).not_to receive(:new)
 
-            expect { subject.execute(params) }.to change { ExternalPullRequest.count }.by(1)
+            expect { subject.execute(params) }.to change { ::Ci::ExternalPullRequest.count }.by(1)
 
-            pull_request = ExternalPullRequest.last
+            pull_request = ::Ci::ExternalPullRequest.last
 
             expect(pull_request).to be_persisted
             expect(pull_request.project).to eq(project)
@@ -167,7 +163,7 @@ RSpec.describe Ci::ExternalPullRequests::ProcessGithubEventService do
 
       before do
         allow(project).to receive(:mirror?).and_return(true)
-        stub_licensed_features(ci_cd_projects: false, github_project_service_integration: false)
+        stub_licensed_features(ci_cd_projects: false, github_integration: false)
       end
 
       it 'does nothing' do

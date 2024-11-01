@@ -1,18 +1,41 @@
 <script>
 import { GlAlert, GlLink, GlLoadingIcon, GlSprintf } from '@gitlab/ui';
-import { s__ } from '~/locale';
+import { __, s__ } from '~/locale';
+import DismissibleFeedbackAlert from '~/vue_shared/components/dismissible_feedback_alert.vue';
 import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import SafeHtml from '~/vue_shared/directives/safe_html';
+import ConfigurationPageLayout from '../../components/configuration_page_layout.vue';
 import sastCiConfigurationQuery from '../graphql/sast_ci_configuration.query.graphql';
 import ConfigurationForm from './configuration_form.vue';
 
+export const i18n = {
+  feedbackAlertMessage: __(`
+      As we continue to build more features for SAST, we'd love your feedback
+      on the SAST configuration feature in %{linkStart}this issue%{linkEnd}.`),
+  helpText: s__(
+    `SecurityConfiguration|Customize common SAST settings to suit your
+      requirements. Configuration changes made here override those provided by
+      GitLab and are excluded from updates. For details of more advanced
+      configuration options, see the %{linkStart}GitLab SAST documentation%{linkEnd}.`,
+  ),
+  genericErrorText: s__(
+    `SecurityConfiguration|Could not retrieve configuration data. Please
+      refresh the page, or try again later.`,
+  ),
+};
+
 export default {
+  i18n,
   components: {
     ConfigurationForm,
+    ConfigurationPageLayout,
+    DismissibleFeedbackAlert,
     GlAlert,
     GlLink,
     GlLoadingIcon,
     GlSprintf,
   },
+  directives: { SafeHtml },
   mixins: [glFeatureFlagsMixin()],
   inject: {
     sastDocumentationPath: {
@@ -35,77 +58,60 @@ export default {
       update({ project }) {
         return project?.sastCiConfiguration;
       },
-      result({ loading }) {
+      result({ loading, error }) {
         if (!loading && !this.sastCiConfiguration) {
-          this.onError();
+          this.onError(error);
         }
       },
-      error() {
-        this.onError();
+      error(error) {
+        this.onError(error);
       },
     },
   },
+  safeHtmlConfig: { ALLOWED_TAGS: ['a'], ALLOWED_ATTR: ['href', 'rel'] },
   data() {
     return {
       sastCiConfiguration: null,
       hasLoadingError: false,
-      showFeedbackAlert: true,
+      specificErrorText: undefined,
+      errorText: '',
     };
   },
   methods: {
-    dismissFeedbackAlert() {
-      this.showFeedbackAlert = false;
-    },
-    onError() {
+    onError(error) {
+      const { gqlError, networkError } = error;
       this.hasLoadingError = true;
+      this.errorText = networkError ? this.$options.i18n.genericErrorText : gqlError.message;
     },
-  },
-  i18n: {
-    feedbackAlertMessage: s__(`
-      As we continue to build more features for SAST, we'd love your feedback
-      on the SAST configuration feature in %{linkStart}this issue%{linkEnd}.`),
-    helpText: s__(
-      `SecurityConfiguration|Customize common SAST settings to suit your
-      requirements. Configuration changes made here override those provided by
-      GitLab and are excluded from updates. For details of more advanced
-      configuration options, see the %{linkStart}GitLab SAST documentation%{linkEnd}.`,
-    ),
-    loadingErrorText: s__(
-      `SecurityConfiguration|Could not retrieve configuration data. Please
-      refresh the page, or try again later.`,
-    ),
   },
   feedbackIssue: 'https://gitlab.com/gitlab-org/gitlab/-/issues/225991',
 };
 </script>
 
 <template>
-  <article>
-    <gl-alert
-      v-if="showFeedbackAlert"
-      data-testid="feedback-alert"
-      class="gl-mt-4"
-      @dismiss="dismissFeedbackAlert"
-    >
-      <gl-sprintf :message="$options.i18n.feedbackAlertMessage">
-        <template #link="{ content }">
-          <gl-link :href="$options.feedbackIssue" target="_blank">{{ content }}</gl-link>
-        </template>
-      </gl-sprintf>
-    </gl-alert>
-
-    <header class="gl-my-5 gl-border-b-1 gl-border-b-gray-100 gl-border-b-solid">
-      <h2 class="h4">
-        {{ s__('SecurityConfiguration|SAST Configuration') }}
-      </h2>
-      <p>
-        <gl-sprintf :message="$options.i18n.helpText">
+  <configuration-page-layout>
+    <template #alert>
+      <dismissible-feedback-alert
+        feature-name="sast"
+        class="gl-mt-4"
+        data-testid="configuration-page-alert"
+      >
+        <gl-sprintf :message="$options.i18n.feedbackAlertMessage">
           <template #link="{ content }">
-            <gl-link :href="sastDocumentationPath" target="_blank" v-text="content" />
+            <gl-link :href="$options.feedbackIssue" target="_blank">{{ content }}</gl-link>
           </template>
         </gl-sprintf>
-      </p>
-    </header>
+      </dismissible-feedback-alert>
+    </template>
+
+    <template #heading> {{ s__('SecurityConfiguration|SAST configuration') }} </template>
+    <template #description>
+      <gl-sprintf :message="$options.i18n.helpText">
+        <template #link="{ content }">
+          <gl-link :href="sastDocumentationPath" target="_blank">{{ content }}</gl-link>
+        </template>
+      </gl-sprintf>
+    </template>
 
     <gl-loading-icon v-if="$apollo.loading" size="lg" />
 
@@ -114,9 +120,10 @@ export default {
       variant="danger"
       :dismissible="false"
       data-testid="error-alert"
-      >{{ $options.i18n.loadingErrorText }}</gl-alert
     >
+      <span v-safe-html:[$options.safeHtmlConfig]="errorText"></span>
+    </gl-alert>
 
     <configuration-form v-else :sast-ci-configuration="sastCiConfiguration" />
-  </article>
+  </configuration-page-layout>
 </template>

@@ -4,6 +4,11 @@ unless Rails.env.production?
   namespace :frontend do
     desc 'GitLab | Frontend | Generate fixtures for JavaScript tests'
     RSpec::Core::RakeTask.new(:fixtures, [:pattern]) do |t, args|
+      require 'fileutils'
+      require_relative '../../spec/support/helpers/javascript_fixtures_helpers'
+
+      FileUtils.rm_r(JavaScriptFixturesHelpers.fixture_root_path, force: true)
+
       directories = %w[spec]
       directories << 'ee/spec' if Gitlab.ee?
       directory_glob = "{#{directories.join(',')}}"

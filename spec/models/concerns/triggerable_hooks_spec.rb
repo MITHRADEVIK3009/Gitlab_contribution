@@ -4,9 +4,15 @@ require 'spec_helper'
 
 RSpec.describe TriggerableHooks do
   before do
-    class TestableHook < WebHook
+    stub_const('TestableHook', Class.new(WebHook))
+
+    TestableHook.class_eval do
       include TriggerableHooks
       triggerable_hooks [:push_hooks]
+
+      self.allow_legacy_sti_class = true
+
+      scope :executable, -> { all }
     end
   end
 
@@ -46,7 +52,7 @@ RSpec.describe TriggerableHooks do
   describe '.select_active' do
     it 'returns hooks that match the active filter' do
       TestableHook.create!(url: 'http://example1.com', push_events: true)
-      TestableHook.create!(url: 'http://example2.com', push_events: true)
+      TestableHook.create!(url: 'http://example.org', push_events: true)
       filter1 = double(:filter1)
       filter2 = double(:filter2)
       allow(ActiveHookFilter).to receive(:new).twice.and_return(filter1, filter2)

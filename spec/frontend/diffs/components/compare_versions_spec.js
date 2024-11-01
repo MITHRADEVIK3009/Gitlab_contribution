@@ -1,40 +1,43 @@
-import { mount, createLocalVue } from '@vue/test-utils';
-import Vuex from 'vuex';
+import { GlAnimatedSidebarIcon } from '@gitlab/ui';
+import { mount } from '@vue/test-utils';
+import { nextTick } from 'vue';
+import getDiffWithCommit from 'test_fixtures/merge_request_diffs/with_commit.json';
+import setWindowLocation from 'helpers/set_window_location_helper';
 import { TEST_HOST } from 'helpers/test_constants';
 import { trimText } from 'helpers/text_helper';
 import CompareVersionsComponent from '~/diffs/components/compare_versions.vue';
-import { createStore } from '~/mr_notes/stores';
-import getDiffWithCommit from '../mock_data/diff_with_commit';
+import store from '~/mr_notes/stores';
 import diffsMockData from '../mock_data/merge_request_diffs';
 
-const localVue = createLocalVue();
-localVue.use(Vuex);
+jest.mock('~/mr_notes/stores', () => jest.requireActual('helpers/mocks/mr_notes/stores'));
 
 const NEXT_COMMIT_URL = `${TEST_HOST}/?commit_id=next`;
 const PREV_COMMIT_URL = `${TEST_HOST}/?commit_id=prev`;
 
+beforeEach(() => {
+  setWindowLocation(TEST_HOST);
+});
+
 describe('CompareVersions', () => {
   let wrapper;
-  let store;
   const targetBranchName = 'tmp-wine-dev';
-  const { commit } = getDiffWithCommit();
+  const { commit } = getDiffWithCommit;
 
-  const createWrapper = (props = {}, commitArgs = {}, createCommit = true) => {
+  const createWrapper = ({ props = {}, commitArgs = {}, createCommit = true } = {}) => {
     if (createCommit) {
       store.state.diffs.commit = { ...store.state.diffs.commit, ...commitArgs };
     }
 
     wrapper = mount(CompareVersionsComponent, {
-      localVue,
-      store,
       propsData: {
-        mergeRequestDiffs: diffsMockData,
-        diffFilesCountText: '1',
+        toggleFileTreeVisible: true,
         ...props,
+      },
+      mocks: {
+        $store: store,
       },
     });
   };
-  const findLimitedContainer = () => wrapper.find('.container-limited.limit-container-width');
   const findCompareSourceDropdown = () => wrapper.find('.mr-version-dropdown');
   const findCompareTargetDropdown = () => wrapper.find('.mr-version-compare-dropdown');
   const getCommitNavButtonsElement = () => wrapper.find('.commit-nav-buttons');
@@ -44,8 +47,25 @@ describe('CompareVersions', () => {
     getCommitNavButtonsElement().find('.btn-group > *:first-child');
 
   beforeEach(() => {
-    store = createStore();
+    store.reset();
+
     const mergeRequestDiff = diffsMockData[0];
+    const version = {
+      ...mergeRequestDiff,
+      href: `${TEST_HOST}/latest/version`,
+      versionName: 'latest version',
+    };
+    store.getters['diffs/diffCompareDropdownSourceVersions'] = [version];
+    store.getters['diffs/diffCompareDropdownTargetVersions'] = [
+      {
+        ...version,
+        selected: true,
+        versionName: targetBranchName,
+      },
+    ];
+    store.getters['diffs/whichCollapsedTypes'] = { any: false };
+    store.getters['diffs/isInlineView'] = false;
+    store.getters['diffs/isParallelView'] = false;
 
     store.state.diffs.addedLines = 10;
     store.state.diffs.removedLines = 20;
@@ -55,22 +75,17 @@ describe('CompareVersions', () => {
     store.state.diffs.mergeRequestDiffs = diffsMockData;
   });
 
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
-
   describe('template', () => {
     beforeEach(() => {
-      createWrapper({}, {}, false);
+      createWrapper({ createCommit: false });
     });
 
     it('should render Tree List toggle button with correct attribute values', () => {
       const treeListBtn = wrapper.find('.js-toggle-tree-list');
 
       expect(treeListBtn.exists()).toBe(true);
-      expect(treeListBtn.attributes('title')).toBe('Hide file browser');
-      expect(treeListBtn.props('icon')).toBe('file-tree');
+      expect(treeListBtn.attributes('aria-label')).toBe('Hide file browser');
+      expect(treeListBtn.findComponent(GlAnimatedSidebarIcon).exists()).toBe(true);
     });
 
     it('should render comparison dropdowns with correct values', () => {
@@ -82,70 +97,18 @@ describe('CompareVersions', () => {
       expect(sourceDropdown.find('a p').html()).toContain('latest version');
       expect(targetDropdown.find('button').html()).toContain(targetBranchName);
     });
-
-    it('should render view types buttons with correct values', () => {
-      const inlineBtn = wrapper.find('#inline-diff-btn');
-      const parallelBtn = wrapper.find('#parallel-diff-btn');
-
-      expect(inlineBtn.exists()).toBe(true);
-      expect(parallelBtn.exists()).toBe(true);
-      expect(inlineBtn.attributes('data-view-type')).toEqual('inline');
-      expect(parallelBtn.attributes('data-view-type')).toEqual('parallel');
-      expect(inlineBtn.html()).toContain('Inline');
-      expect(parallelBtn.html()).toContain('Side-by-side');
-    });
-
-    it('adds container-limiting classes when showFileTree is false with inline diffs', () => {
-      createWrapper({ isLimitedContainer: true });
-
-      expect(findLimitedContainer().exists()).toBe(true);
-    });
-
-    it('does not add container-limiting classes when showFileTree is false with inline diffs', () => {
-      createWrapper({ isLimitedContainer: false });
-
-      expect(findLimitedContainer().exists()).toBe(false);
-    });
   });
 
-  describe('noChangedFiles', () => {
-    beforeEach(() => {
-      store.state.diffs.diffFiles = [];
-    });
+  it('should not render Tree List toggle button when a prop is false', () => {
+    createWrapper({ props: { toggleFileTreeVisible: false } });
+    const treeListBtn = wrapper.find('.js-toggle-tree-list');
 
-    it('should not render Tree List toggle button when there are no changes', () => {
-      createWrapper();
-
-      const treeListBtn = wrapper.find('.js-toggle-tree-list');
-
-      expect(treeListBtn.exists()).toBe(false);
-    });
-  });
-
-  describe('setInlineDiffViewType', () => {
-    it('should persist the view type in the url', () => {
-      createWrapper();
-
-      const viewTypeBtn = wrapper.find('#inline-diff-btn');
-      viewTypeBtn.trigger('click');
-
-      expect(window.location.toString()).toContain('?view=inline');
-    });
-  });
-
-  describe('setParallelDiffViewType', () => {
-    it('should persist the view type in the url', () => {
-      createWrapper();
-      const viewTypeBtn = wrapper.find('#parallel-diff-btn');
-      viewTypeBtn.trigger('click');
-
-      expect(window.location.toString()).toContain('?view=parallel');
-    });
+    expect(treeListBtn.exists()).toBe(false);
   });
 
   describe('commit', () => {
     beforeEach(() => {
-      store.state.diffs.commit = getDiffWithCommit().commit;
+      store.state.diffs.commit = commit;
       createWrapper();
     });
 
@@ -160,7 +123,7 @@ describe('CompareVersions', () => {
 
     it('renders short commit ID', () => {
       expect(wrapper.text()).toContain('Viewing commit');
-      expect(wrapper.text()).toContain(wrapper.vm.commit.short_id);
+      expect(wrapper.text()).toContain(commit.short_id);
     });
   });
 
@@ -178,7 +141,7 @@ describe('CompareVersions', () => {
 
   describe('without neighbor commits', () => {
     beforeEach(() => {
-      createWrapper({ commit: { ...commit, prev_commit_id: null, next_commit_id: null } });
+      createWrapper({ commitArgs: { ...commit, prev_commit_id: null, next_commit_id: null } });
     });
 
     it('does not render any navigation buttons', () => {
@@ -196,38 +159,22 @@ describe('CompareVersions', () => {
         prev_commit_id: 'prev',
       };
 
-      createWrapper({}, mrCommit);
+      createWrapper({ commitArgs: mrCommit });
     });
 
     it('renders the commit navigation buttons', () => {
       expect(getCommitNavButtonsElement().exists()).toEqual(true);
 
-      createWrapper({
-        commit: { ...mrCommit, next_commit_id: null },
-      });
+      createWrapper({ commitArgs: { ...mrCommit, next_commit_id: null } });
       expect(getCommitNavButtonsElement().exists()).toEqual(true);
 
-      createWrapper({
-        commit: { ...mrCommit, prev_commit_id: null },
-      });
+      createWrapper({ commitArgs: { ...mrCommit, prev_commit_id: null } });
       expect(getCommitNavButtonsElement().exists()).toEqual(true);
     });
 
     describe('prev commit', () => {
       beforeAll(() => {
-        global.jsdom.reconfigure({
-          url: `${TEST_HOST}?commit_id=${mrCommit.id}`,
-        });
-      });
-
-      afterAll(() => {
-        global.jsdom.reconfigure({
-          url: TEST_HOST,
-        });
-      });
-
-      beforeEach(() => {
-        jest.spyOn(wrapper.vm, 'moveToNeighboringCommit').mockImplementation(() => {});
+        setWindowLocation(`?commit_id=${mrCommit.id}`);
       });
 
       it('uses the correct href', () => {
@@ -236,19 +183,18 @@ describe('CompareVersions', () => {
         expect(link.element.getAttribute('href')).toEqual(PREV_COMMIT_URL);
       });
 
-      it('triggers the correct Vuex action on click', () => {
+      it('triggers the correct Vuex action on click', async () => {
         const link = getPrevCommitNavElement();
 
         link.trigger('click');
-        return wrapper.vm.$nextTick().then(() => {
-          expect(wrapper.vm.moveToNeighboringCommit).toHaveBeenCalledWith({
-            direction: 'previous',
-          });
+        await nextTick();
+        expect(store.dispatch).toHaveBeenCalledWith('diffs/moveToNeighboringCommit', {
+          direction: 'previous',
         });
       });
 
       it('renders a disabled button when there is no prev commit', () => {
-        createWrapper({}, { ...mrCommit, prev_commit_id: null });
+        createWrapper({ commitArgs: { ...mrCommit, prev_commit_id: null } });
 
         const button = getPrevCommitNavElement();
 
@@ -258,19 +204,7 @@ describe('CompareVersions', () => {
 
     describe('next commit', () => {
       beforeAll(() => {
-        global.jsdom.reconfigure({
-          url: `${TEST_HOST}?commit_id=${mrCommit.id}`,
-        });
-      });
-
-      afterAll(() => {
-        global.jsdom.reconfigure({
-          url: TEST_HOST,
-        });
-      });
-
-      beforeEach(() => {
-        jest.spyOn(wrapper.vm, 'moveToNeighboringCommit').mockImplementation(() => {});
+        setWindowLocation(`?commit_id=${mrCommit.id}`);
       });
 
       it('uses the correct href', () => {
@@ -279,17 +213,18 @@ describe('CompareVersions', () => {
         expect(link.element.getAttribute('href')).toEqual(NEXT_COMMIT_URL);
       });
 
-      it('triggers the correct Vuex action on click', () => {
+      it('triggers the correct Vuex action on click', async () => {
         const link = getNextCommitNavElement();
 
         link.trigger('click');
-        return wrapper.vm.$nextTick().then(() => {
-          expect(wrapper.vm.moveToNeighboringCommit).toHaveBeenCalledWith({ direction: 'next' });
+        await nextTick();
+        expect(store.dispatch).toHaveBeenCalledWith('diffs/moveToNeighboringCommit', {
+          direction: 'next',
         });
       });
 
       it('renders a disabled button when there is no next commit', () => {
-        createWrapper({}, { ...mrCommit, next_commit_id: null });
+        createWrapper({ commitArgs: { ...mrCommit, next_commit_id: null } });
 
         const button = getNextCommitNavElement();
 

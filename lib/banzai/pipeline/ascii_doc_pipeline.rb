@@ -6,13 +6,18 @@ module Banzai
       def self.filters
         FilterArray[
           Filter::AsciiDocSanitizationFilter,
+          Filter::SanitizeLinkFilter,
+          Filter::CodeLanguageFilter,
+          Filter::GollumTagsFilter,
+          Filter::WikiLinkGollumFilter,
           Filter::AssetProxyFilter,
-          Filter::SyntaxHighlightFilter,
           Filter::ExternalLinkFilter,
           Filter::PlantumlFilter,
           Filter::ColorFilter,
           Filter::ImageLazyLoadFilter,
           Filter::ImageLinkFilter,
+          Filter::WikiLinkFilter,
+          Filter::SyntaxHighlightFilter, # this filter should remain next to last
           Filter::AsciiDocPostProcessingFilter
         ]
       end

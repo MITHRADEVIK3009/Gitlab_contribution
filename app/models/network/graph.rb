@@ -2,7 +2,7 @@
 
 module Network
   class Graph
-    attr_reader :days, :commits, :map, :notes, :repo
+    attr_reader :days, :commits, :map, :repo
 
     def self.max_count
       @max_count ||= 650
@@ -17,34 +17,24 @@ module Network
 
       @commits = collect_commits
       @days = index_commits
-      @notes = collect_notes
     end
 
     protected
-
-    def collect_notes
-      h = Hash.new(0)
-
-      @project
-        .notes
-        .where(noteable_type: 'Commit')
-        .group('notes.commit_id')
-        .select('notes.commit_id, count(notes.id) as note_count')
-        .each do |item|
-          h[item.commit_id] = item.note_count.to_i
-        end
-
-      h
-    end
 
     # Get commits from repository
     #
     def collect_commits
       # https://gitlab.com/gitlab-org/gitlab-foss/issues/58013
       Gitlab::GitalyClient.allow_n_plus_1_calls do
-        find_commits(count_to_display_commit_in_center).map do |commit|
-          # Decorate with app/model/network/commit.rb
-          Network::Commit.new(commit)
+        # Decorate with app/model/network/commit.rb
+        if Feature.enabled?(:use_list_commits_rpc_network_graph, @project, type: :gitlab_com_derisk)
+          list_commits(count_to_display_commit_in_center).map do |commit|
+            Network::Commit.new(commit)
+          end
+        else
+          find_commits(count_to_display_commit_in_center).map do |commit|
+            Network::Commit.new(commit)
+          end
         end
       end
     end
@@ -78,12 +68,20 @@ module Network
       days
     end
 
+    # TODO: `skip` is not a valid parameter for `ListCommitsRequest` RPC
+    # Issue: https://gitlab.com/gitlab-org/gitlab/-/issues/481720
+
     # Skip count that the target commit is displayed in center.
     def count_to_display_commit_in_center
       offset = -1
       skip = 0
       while offset == -1
-        tmp_commits = find_commits(skip)
+        tmp_commits = if Feature.enabled?(:use_list_commits_rpc_network_graph, @project, type: :gitlab_com_derisk)
+                        list_commits(skip)
+                      else
+                        find_commits(skip)
+                      end
+
         if tmp_commits.present?
           index = tmp_commits.index do |c|
             c.id == @commit.id
@@ -103,22 +101,45 @@ module Network
 
       if self.class.max_count / 2 < offset
         # get max index that commit is displayed in the center.
-        offset - self.class.max_count / 2
+        offset - (self.class.max_count / 2)
       else
         0
       end
     end
 
     def find_commits(skip = 0)
-      opts = {
-        max_count: self.class.max_count,
-        skip: skip,
-        order: :date
-      }
+      Gitlab::SafeRequestStore.fetch([@project, :network_graph_commits, skip]) do
+        opts = {
+          max_count: self.class.max_count,
+          skip: skip,
+          order: :date
+        }
 
-      opts[:ref] = @commit.id if @filter_ref
+        opts[:ref] = @commit.id if @filter_ref
 
-      Gitlab::Git::Commit.find_all(@repo.raw_repository, opts)
+        Gitlab::Git::Commit.find_all(@repo.raw_repository, opts)
+      end
+    end
+
+    def list_commits(skip = 0)
+      Gitlab::SafeRequestStore.fetch([@project, :network_graph_commits, skip]) do
+        opts = {
+          revisions: %w[--tags --branches],
+          pagination_params: { limit: self.class.max_count },
+          reverse: false,
+          order: :date,
+          skip: skip
+        }
+
+        if @filter_ref
+          opts[:ref] = @commit.id
+          opts[:before] = @commit.committed_date
+        else
+          opts[:ref] = @ref
+        end
+
+        Gitlab::Git::Commit.list_all(@repo.raw_repository, opts)
+      end
     end
 
     def commits_sort_by_ref
@@ -211,7 +232,7 @@ module Network
 
       # Visit branching chains
       leaves.each do |l|
-        parents = l.parents(@map).select {|p| p.space == 0}
+        parents = l.parents(@map).select { |p| p.space == 0 }
         parents.each do |p|
           place_chain(p, l.time)
         end

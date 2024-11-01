@@ -1,5 +1,6 @@
 <script>
-import { GlButton, GlDropdown, GlDropdownItem } from '@gitlab/ui';
+import { GlCollapsibleListbox, GlButton } from '@gitlab/ui';
+import { s__ } from '~/locale';
 
 const ANY_WEIGHT = 'Any weight';
 const NO_WEIGHT = 'None';
@@ -7,8 +8,7 @@ const NO_WEIGHT = 'None';
 export default {
   components: {
     GlButton,
-    GlDropdown,
-    GlDropdownItem,
+    GlCollapsibleListbox,
   },
   props: {
     board: {
@@ -28,9 +28,13 @@ export default {
   data() {
     return {
       dropdownHidden: true,
+      selected: this.board.weight,
     };
   },
   computed: {
+    listBoxItems() {
+      return this.weights.map((item) => ({ value: item, text: item }));
+    },
     valueClass() {
       if (this.valueText === ANY_WEIGHT) {
         return 'text-secondary';
@@ -38,7 +42,7 @@ export default {
       return 'bold';
     },
     valueText() {
-      const { weight } = this.board;
+      const weight = this.selected;
       if (weight > 0 || weight === 0) return weight.toString();
       if (weight === -2) return NO_WEIGHT;
       return ANY_WEIGHT;
@@ -47,21 +51,37 @@ export default {
   methods: {
     showDropdown() {
       this.dropdownHidden = false;
-      this.$refs.dropdown.$children[0].show();
+
+      this.$nextTick(() => {
+        this.$refs.dropdown.open();
+      });
     },
-    selectWeight(weight) {
-      // eslint-disable-next-line vue/no-mutating-props
-      this.board.weight = this.weightInt(weight);
+    selectWeight(rawWeight) {
+      const weight = this.weightInt(rawWeight);
+      this.selected = weight;
       this.dropdownHidden = true;
+      this.$emit('set-weight', weight);
     },
     weightInt(weight) {
       if (weight >= 0) {
         return weight;
-      } else if (weight === NO_WEIGHT) {
+      }
+      if (weight === NO_WEIGHT) {
         return -2;
       }
-      return -1;
+      return null;
     },
+    toggleEdit() {
+      if (this.dropdownHidden) {
+        this.showDropdown();
+      } else {
+        this.dropdownHidden = true;
+      }
+    },
+  },
+  i18n: {
+    label: s__('BoardScope|Weight'),
+    edit: s__('BoardScope|Edit'),
   },
 };
 </script>
@@ -69,33 +89,30 @@ export default {
 <template>
   <div class="block weight">
     <div class="title gl-mb-3">
-      {{ __('Weight') }}
+      {{ $options.i18n.label }}
       <gl-button
         v-if="canEdit"
-        variant="link"
-        class="float-right gl-text-gray-800!"
-        @click="showDropdown"
+        category="tertiary"
+        size="small"
+        class="edit-link gl-float-right"
+        @click="toggleEdit"
       >
-        {{ __('Edit') }}
+        {{ $options.i18n.edit }}
       </gl-button>
     </div>
-    <div :class="valueClass" :hidden="!dropdownHidden" class="value">{{ valueText }}</div>
+    <div v-if="dropdownHidden" :class="valueClass" data-testid="selected-weight">
+      {{ valueText }}
+    </div>
 
-    <gl-dropdown
+    <gl-collapsible-listbox
+      v-if="!dropdownHidden"
       ref="dropdown"
-      :hidden="dropdownHidden"
-      :text="valueText"
       block
-      toggle-class="d-flex justify-content-between"
-    >
-      <gl-dropdown-item
-        v-for="weight in weights"
-        :key="weight"
-        :value="weight"
-        @click="selectWeight(weight)"
-      >
-        {{ weight }}
-      </gl-dropdown-item>
-    </gl-dropdown>
+      toggle-class="gl-w-full"
+      :items="listBoxItems"
+      :selected="selected"
+      :toggle-text="valueText"
+      @select="selectWeight"
+    />
   </div>
 </template>

@@ -1,102 +1,115 @@
-import { GlModal } from '@gitlab/ui';
-import { shallowMount } from '@vue/test-utils';
+import { GlModal, GlForm } from '@gitlab/ui';
 import Vue from 'vue';
-import Vuex from 'vuex';
+import VueApollo from 'vue-apollo';
 
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import BoardForm from 'ee/boards/components/board_form.vue';
 import createEpicBoardMutation from 'ee/boards/graphql/epic_board_create.mutation.graphql';
 import destroyEpicBoardMutation from 'ee/boards/graphql/epic_board_destroy.mutation.graphql';
 import updateEpicBoardMutation from 'ee/boards/graphql/epic_board_update.mutation.graphql';
+import updateMutation from '~/boards/graphql/board_update.mutation.graphql';
+import * as cacheUpdates from '~/boards/graphql/cache_updates';
 
-import { TEST_HOST } from 'helpers/test_constants';
+import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 
 import { formType } from '~/boards/constants';
 import { visitUrl } from '~/lib/utils/url_utility';
 
 jest.mock('~/lib/utils/url_utility', () => ({
+  ...jest.requireActual('~/lib/utils/url_utility'),
   visitUrl: jest.fn().mockName('visitUrlMock'),
-  stripFinalUrlSegment: jest.requireActual('~/lib/utils/url_utility').stripFinalUrlSegment,
 }));
 
-Vue.use(Vuex);
-
 const currentBoard = {
-  id: 1,
+  id: 'gid://gitlab/Board/1',
   name: 'test',
   labels: [],
-  milestone_id: undefined,
+  milestone: {},
   assignee: {},
-  assignee_id: undefined,
+  iteration: {},
+  iterationCadence: {},
   weight: null,
-  hide_backlog_list: false,
-  hide_closed_list: false,
+  hideBacklogList: false,
+  hideClosedList: false,
+};
+
+const currentEpicBoard = {
+  ...currentBoard,
+  id: 'gid://gitlab/Boards::EpicBoard/321',
 };
 
 const defaultProps = {
   canAdminBoard: false,
-  labelsPath: `${TEST_HOST}/labels/path`,
-  labelsWebUrl: `${TEST_HOST}/-/labels`,
   currentBoard,
   currentPage: '',
 };
 
 describe('BoardForm', () => {
   let wrapper;
-  let mutate;
-  let location;
+  let requestHandlers;
 
   const findModal = () => wrapper.findComponent(GlModal);
   const findModalActionPrimary = () => findModal().props('actionPrimary');
-  const findFormWrapper = () => wrapper.find('[data-testid="board-form-wrapper"]');
-  const findDeleteConfirmation = () => wrapper.find('[data-testid="delete-confirmation-message"]');
+  const findFormWrapper = () => wrapper.findByTestId('board-form-wrapper');
+  const findDeleteConfirmation = () => wrapper.findByTestId('delete-confirmation-message');
   const findInput = () => wrapper.find('#board-new-name');
+  const findInputFormWrapper = () => wrapper.findComponent(GlForm);
 
-  const createStore = () => {
-    return new Vuex.Store({
-      getters: {
-        isIssueBoard: () => false,
-        isEpicBoard: () => true,
-        isGroupBoard: () => true,
-        isProjectBoard: () => false,
-      },
-    });
+  const defaultHandlers = {
+    create: jest.fn().mockResolvedValue({}),
+    destroy: jest.fn().mockResolvedValue({}),
+    update: jest.fn().mockResolvedValue({}),
   };
 
-  const store = createStore();
+  const createMockApolloProvider = (handlers) => {
+    Vue.use(VueApollo);
 
-  const createComponent = (props) => {
-    wrapper = shallowMount(BoardForm, {
+    requestHandlers = handlers;
+
+    return createMockApollo([
+      [createEpicBoardMutation, handlers.create],
+      [updateEpicBoardMutation, handlers.update],
+      [destroyEpicBoardMutation, handlers.destroy],
+      [updateMutation, handlers.updateBoard],
+    ]);
+  };
+
+  const createComponent = ({
+    props,
+    iterationCadences = false,
+    isIssueBoard = false,
+    isEpicBoard = true,
+    handlers = defaultHandlers,
+  } = {}) => {
+    const apolloProvider = createMockApolloProvider(handlers);
+
+    wrapper = shallowMountExtended(BoardForm, {
+      apolloProvider,
       propsData: { ...defaultProps, ...props },
       provide: {
-        rootPath: 'root',
-      },
-      mocks: {
-        $apollo: {
-          mutate,
-        },
+        boardBaseUrl: 'root',
+        glFeatures: { iterationCadences },
+        isIssueBoard,
+        isEpicBoard,
+        isGroupBoard: true,
+        isProjectBoard: false,
       },
       attachTo: document.body,
-      store,
+      stubs: {
+        GlForm,
+      },
     });
   };
 
-  beforeAll(() => {
-    location = window.location;
-    delete window.location;
-  });
-
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-    mutate = null;
-    window.location = location;
+  beforeEach(() => {
+    cacheUpdates.setError = jest.fn();
   });
 
   describe('when creating a new epic board', () => {
     describe('on non-scoped-board', () => {
       beforeEach(() => {
-        createComponent({ canAdminBoard: true, currentPage: formType.new });
+        createComponent({ props: { canAdminBoard: true, currentPage: formType.new } });
       });
 
       it('clears the form', () => {
@@ -109,7 +122,7 @@ describe('BoardForm', () => {
 
       it('passes correct primary action text and variant', () => {
         expect(findModalActionPrimary().text).toBe('Create board');
-        expect(findModalActionPrimary().attributes[0].variant).toBe('success');
+        expect(findModalActionPrimary().attributes.variant).toBe('confirm');
       });
 
       it('does not render delete confirmation message', () => {
@@ -125,133 +138,293 @@ describe('BoardForm', () => {
       const fillForm = () => {
         findInput().value = 'Test name';
         findInput().trigger('input');
-        findInput().trigger('keyup.enter', { metaKey: true });
+        findInputFormWrapper().trigger('submit');
       };
 
-      beforeEach(() => {
-        mutate = jest.fn().mockResolvedValue({
-          data: {
-            epicBoardCreate: {
-              epicBoard: { id: 'gid://gitlab/Boards::EpicBoard/123', webPath: 'test-path' },
-            },
-          },
-        });
-      });
-
       it('does not call API if board name is empty', async () => {
-        createComponent({ canAdminBoard: true, currentPage: formType.new });
-        findInput().trigger('keyup.enter', { metaKey: true });
-
-        await waitForPromises();
-
-        expect(mutate).not.toHaveBeenCalled();
-      });
-
-      it('calls a correct GraphQL mutation and redirects to correct page from existing board', async () => {
-        createComponent({ canAdminBoard: true, currentPage: formType.new });
-        fillForm();
-
-        await waitForPromises();
-
-        expect(mutate).toHaveBeenCalledWith({
-          mutation: createEpicBoardMutation,
-          variables: {
-            input: expect.objectContaining({
-              name: 'test',
+        createComponent({
+          props: { canAdminBoard: true, currentPage: formType.new },
+          handlers: {
+            ...defaultHandlers,
+            create: jest.fn().mockResolvedValue({
+              data: {
+                epicBoardCreate: {
+                  epicBoard: { id: 'gid://gitlab/Boards::EpicBoard/123', webPath: 'test-path' },
+                },
+              },
             }),
           },
         });
+        findInputFormWrapper().trigger('submit');
 
         await waitForPromises();
-        expect(visitUrl).toHaveBeenCalledWith('test-path');
+
+        expect(requestHandlers.create).not.toHaveBeenCalled();
       });
 
-      it('shows a GlAlert if GraphQL mutation fails', async () => {
-        mutate = jest.fn().mockRejectedValue('Houston, we have a problem');
-        createComponent({ canAdminBoard: true, currentPage: formType.new });
-        jest.spyOn(wrapper.vm, 'setError').mockImplementation(() => {});
+      it('calls a correct GraphQL mutation and updates board on state', async () => {
+        createComponent({
+          props: { canAdminBoard: true, currentPage: formType.new },
+          handlers: {
+            ...defaultHandlers,
+            create: jest.fn().mockResolvedValue({
+              data: {
+                epicBoardCreate: {
+                  epicBoard: { id: 'gid://gitlab/Boards::EpicBoard/123', webPath: 'test-path' },
+                  errors: [],
+                },
+              },
+            }),
+          },
+        });
+        fillForm();
+
+        await waitForPromises();
+        expect(requestHandlers.create).toHaveBeenCalledWith({
+          input: {
+            groupPath: '',
+            hideBacklogList: false,
+            hideClosedList: false,
+            labelIds: [],
+            name: 'test',
+            projectPath: undefined,
+          },
+        });
+      });
+
+      it('sets error if GraphQL mutation fails', async () => {
+        createComponent({
+          props: { canAdminBoard: true, currentPage: formType.new },
+          handlers: {
+            create: jest.fn().mockRejectedValue({}),
+          },
+        });
         fillForm();
 
         await waitForPromises();
 
-        expect(mutate).toHaveBeenCalled();
+        expect(requestHandlers.create).toHaveBeenCalled();
 
         await waitForPromises();
-        expect(visitUrl).not.toHaveBeenCalled();
-        expect(wrapper.vm.setError).toHaveBeenCalled();
+        expect(cacheUpdates.setError).toHaveBeenCalled();
+      });
+    });
+  });
+
+  describe('when editing a scoped issue board', () => {
+    it('should use global ids for assignee, milestone and iteration when calling GraphQL mutation', async () => {
+      createComponent({
+        props: {
+          currentBoard: {
+            ...currentBoard,
+            assignee: {
+              id: 1,
+            },
+            milestone: {
+              id: 'gid://gitlab/Milestone/2',
+            },
+            iteration: {
+              id: 'gid://gitlab/Iteration/3',
+            },
+          },
+          canAdminBoard: true,
+          currentPage: formType.edit,
+          scopedIssueBoardFeatureEnabled: true,
+        },
+        isIssueBoard: true,
+        isEpicBoard: false,
+        handlers: {
+          updateBoard: jest.fn().mockResolvedValue({
+            data: {
+              updateBoard: {
+                board: { id: 'gid://gitlab/Board/321' },
+                errors: [],
+              },
+            },
+          }),
+        },
+      });
+
+      findInputFormWrapper().trigger('submit');
+
+      await waitForPromises();
+
+      expect(requestHandlers.updateBoard).toHaveBeenCalledWith({
+        input: {
+          hideBacklogList: false,
+          hideClosedList: false,
+          id: currentBoard.id,
+          iterationCadenceId: null,
+          assigneeId: 'gid://gitlab/User/1',
+          milestoneId: 'gid://gitlab/Milestone/2',
+          labelIds: [],
+          iterationId: 'gid://gitlab/Iteration/3',
+          name: 'test',
+          weight: null,
+        },
+      });
+    });
+
+    it('should send iterationCadenceId', async () => {
+      createComponent({
+        props: {
+          currentBoard: {
+            ...currentBoard,
+            assignee: {
+              id: 1,
+            },
+            milestone: {
+              id: 'gid://gitlab/Milestone/2',
+            },
+            iteration: {
+              id: 'gid://gitlab/Iteration/3',
+            },
+            iterationCadenceId: 'gid://gitlab/Iterations::Cadence/4',
+          },
+          canAdminBoard: true,
+          currentPage: formType.edit,
+          scopedIssueBoardFeatureEnabled: true,
+        },
+        iterationCadences: true,
+        isIssueBoard: true,
+        isEpicBoard: false,
+        handlers: {
+          updateBoard: jest.fn().mockResolvedValue({
+            data: {
+              updateBoard: {
+                board: { id: 'gid://gitlab/Board/321' },
+                errors: [],
+              },
+            },
+          }),
+        },
+      });
+
+      findInputFormWrapper().trigger('submit');
+
+      await waitForPromises();
+
+      expect(requestHandlers.updateBoard).toHaveBeenCalledWith({
+        input: {
+          assigneeId: 'gid://gitlab/User/1',
+          hideBacklogList: false,
+          hideClosedList: false,
+          id: currentBoard.id,
+          iterationCadenceId: 'gid://gitlab/Iterations::Cadence/4',
+          iterationId: 'gid://gitlab/Iteration/3',
+          labelIds: [],
+          milestoneId: 'gid://gitlab/Milestone/2',
+          name: 'test',
+          weight: null,
+        },
       });
     });
   });
 
   describe('when editing an epic board', () => {
     it('calls GraphQL mutation with correct parameters', async () => {
-      mutate = jest.fn().mockResolvedValue({
-        data: {
-          epicBoardUpdate: {
-            epicBoard: { id: 'gid://gitlab/Boards::EpicBoard/321', webPath: 'test-path' },
-          },
+      createComponent({
+        props: {
+          canAdminBoard: true,
+          currentPage: formType.edit,
+          currentBoard: currentEpicBoard,
         },
-      });
-      window.location = new URL('https://test/boards/1');
-      createComponent({ canAdminBoard: true, currentPage: formType.edit });
-
-      findInput().trigger('keyup.enter', { metaKey: true });
-
-      await waitForPromises();
-
-      expect(mutate).toHaveBeenCalledWith({
-        mutation: updateEpicBoardMutation,
-        variables: {
-          input: expect.objectContaining({
-            id: `gid://gitlab/Boards::EpicBoard/${currentBoard.id}`,
+        handlers: {
+          update: jest.fn().mockResolvedValue({
+            data: {
+              epicBoardUpdate: {
+                epicBoard: { id: currentEpicBoard.id, webPath: 'test-path' },
+                errors: [],
+              },
+            },
           }),
         },
       });
 
+      findInputFormWrapper().trigger('submit');
+
       await waitForPromises();
-      expect(visitUrl).toHaveBeenCalledWith('test-path');
+
+      expect(requestHandlers.update).toHaveBeenCalledWith({
+        input: {
+          hideBacklogList: false,
+          hideClosedList: false,
+          id: currentEpicBoard.id,
+          labelIds: [],
+          name: 'test',
+        },
+      });
     });
 
-    it('shows a GlAlert if GraphQL mutation fails', async () => {
-      mutate = jest.fn().mockRejectedValue('Houston, we have a problem');
-      createComponent({ canAdminBoard: true, currentPage: formType.edit });
-      jest.spyOn(wrapper.vm, 'setError').mockImplementation(() => {});
-      findInput().trigger('keyup.enter', { metaKey: true });
+    it('sets error if GraphQL mutation fails', async () => {
+      createComponent({
+        props: {
+          canAdminBoard: true,
+          currentPage: formType.edit,
+          currentBoard: currentEpicBoard,
+        },
+        handlers: {
+          update: jest.fn().mockRejectedValue({}),
+        },
+      });
+      findInputFormWrapper().trigger('submit');
 
       await waitForPromises();
 
-      expect(mutate).toHaveBeenCalled();
+      expect(requestHandlers.update).toHaveBeenCalled();
 
       await waitForPromises();
-      expect(visitUrl).not.toHaveBeenCalled();
-      expect(wrapper.vm.setError).toHaveBeenCalled();
+      expect(cacheUpdates.setError).toHaveBeenCalled();
     });
   });
 
   describe('when deleting an epic board', () => {
     it('passes correct primary action text and variant', () => {
-      createComponent({ canAdminBoard: true, currentPage: formType.delete });
+      createComponent({
+        props: {
+          canAdminBoard: true,
+          currentPage: formType.delete,
+          currentBoard: currentEpicBoard,
+        },
+      });
       expect(findModalActionPrimary().text).toBe('Delete');
-      expect(findModalActionPrimary().attributes[0].variant).toBe('danger');
+      expect(findModalActionPrimary().attributes.variant).toBe('danger');
     });
 
     it('renders delete confirmation message', () => {
-      createComponent({ canAdminBoard: true, currentPage: formType.delete });
+      createComponent({
+        props: {
+          canAdminBoard: true,
+          currentPage: formType.delete,
+          currentBoard: currentEpicBoard,
+        },
+      });
       expect(findDeleteConfirmation().exists()).toBe(true);
     });
 
     it('calls a correct GraphQL mutation and redirects to correct page after deleting board', async () => {
-      mutate = jest.fn().mockResolvedValue({});
-      createComponent({ canAdminBoard: true, currentPage: formType.delete });
+      createComponent({
+        props: {
+          canAdminBoard: true,
+          currentPage: formType.delete,
+          currentBoard: currentEpicBoard,
+        },
+        handlers: {
+          destroy: jest.fn().mockResolvedValue({
+            data: {
+              destroyEpicBoard: {
+                epicBoard: { id: '1' },
+              },
+            },
+          }),
+        },
+      });
       findModal().vm.$emit('primary');
 
       await waitForPromises();
 
-      expect(mutate).toHaveBeenCalledWith({
-        mutation: destroyEpicBoardMutation,
-        variables: {
-          id: 'gid://gitlab/Boards::EpicBoard/1',
-        },
+      expect(requestHandlers.destroy).toHaveBeenCalledWith({
+        id: currentEpicBoard.id,
       });
 
       await waitForPromises();
@@ -259,18 +432,24 @@ describe('BoardForm', () => {
     });
 
     it('shows a GlAlert if GraphQL mutation fails', async () => {
-      mutate = jest.fn().mockRejectedValue('Houston, we have a problem');
-      createComponent({ canAdminBoard: true, currentPage: formType.delete });
-      jest.spyOn(wrapper.vm, 'setError').mockImplementation(() => {});
+      createComponent({
+        props: {
+          canAdminBoard: true,
+          currentPage: formType.delete,
+          currentBoard: currentEpicBoard,
+        },
+        handlers: { destroy: jest.fn().mockRejectedValue({}) },
+      });
+
       findModal().vm.$emit('primary');
 
       await waitForPromises();
 
-      expect(mutate).toHaveBeenCalled();
+      expect(requestHandlers.destroy).toHaveBeenCalled();
 
       await waitForPromises();
       expect(visitUrl).not.toHaveBeenCalled();
-      expect(wrapper.vm.setError).toHaveBeenCalled();
+      expect(cacheUpdates.setError).toHaveBeenCalled();
     });
   });
 });

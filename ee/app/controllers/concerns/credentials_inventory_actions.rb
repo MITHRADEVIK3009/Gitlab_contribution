@@ -5,7 +5,7 @@ module CredentialsInventoryActions
   include CredentialsInventoryHelper
 
   def index
-    @credentials = filter_credentials.page(params[:page]).preload_users.without_count # rubocop:disable Gitlab/ModuleWithInstanceVariables
+    @credentials = filter_credentials.page(params[:page]).preload_users.without_count.load # rubocop:disable Gitlab/ModuleWithInstanceVariables
 
     respond_to do |format|
       format.html do
@@ -30,10 +30,15 @@ module CredentialsInventoryActions
   end
 
   def revoke
-    personal_access_token = personal_access_token_finder.find_by_id(params[:id])
+    personal_access_token = personal_access_token_finder.find_by_id(params[:id] || params[:credential_id])
     return render_404 unless personal_access_token
+    return render_404 if params[:resource_id] && !resource_type
 
-    result = revoke_service(personal_access_token).execute
+    result = revoke_service(
+      personal_access_token,
+      resource_type: resource_type,
+      resource_id: params[:resource_id]
+    ).execute
 
     if result.success?
       flash[:notice] = result.message
@@ -49,23 +54,26 @@ module CredentialsInventoryActions
 
   def filter_credentials
     if show_personal_access_tokens?
-      ::PersonalAccessTokensFinder.new({ users: users, impersonation: false, sort: 'id_desc' }).execute
+      ::PersonalAccessTokensFinder.new({ users: users, impersonation: false, sort: 'id_desc', owner_type: 'human' }).execute
     elsif show_ssh_keys?
       ::KeysFinder.new({ users: users, key_type: 'ssh' }).execute
+    elsif show_resource_access_tokens?
+      ::PersonalAccessTokensFinder.new(users: users, impersonation: false, sort: 'id_desc').execute.project_access_token
     end
   end
 
   def notify_deleted_or_revoked_credential(credential)
-    if credential.is_a?(Key)
+    case credential
+    when Key
       CredentialsInventoryMailer.ssh_key_deleted_email(
         params: {
-          notification_email: credential.user.notification_email,
+          notification_email: credential.user.notification_email_or_default,
           title: credential.title,
           last_used_at: credential.last_used_at,
           created_at: credential.created_at
         }, deleted_by: current_user
       ).deliver_later
-    elsif credential.is_a?(PersonalAccessToken)
+    when PersonalAccessToken
       CredentialsInventoryMailer.personal_access_token_revoked_email(token: credential, revoked_by: current_user).deliver_later
     end
   end
@@ -78,7 +86,16 @@ module CredentialsInventoryActions
     end
   end
 
-  def revoke_service(token)
+  def resource_type
+    type = params[:resource_type]
+    return unless type == "Group" || type == "Project"
+
+    type.constantize
+  end
+
+  def revoke_service(token, resource_id: nil, resource_type: nil)
+    return ::ResourceAccessTokens::RevokeService.new(current_user, resource_type.find_by_id(resource_id), token) if resource_id
+
     if revocable.instance_of?(Group)
       ::PersonalAccessTokens::RevokeService.new(current_user, token: token, group: revocable)
     else

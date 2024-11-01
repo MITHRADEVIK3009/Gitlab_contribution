@@ -8,22 +8,31 @@ import {
   getLabelEventsIdentifiers,
   flattenDurationChartData,
   getDurationChartData,
+  getDurationOverviewChartData,
   transformRawStages,
-  isPersistedStage,
   getTasksByTypeData,
   flattenTaskByTypeSeries,
   orderByDate,
   toggleSelectedLabel,
-  prepareTimeMetricsData,
   prepareStageErrors,
   formatMedianValuesWithOverview,
+  generateFilterTextDescription,
+  groupDurationsByDay,
+  formatDurationOverviewChartData,
 } from 'ee/analytics/cycle_analytics/utils';
-import { toYmd } from 'ee/analytics/shared/utils';
-import { createdAfter, createdBefore, rawStageMedians } from 'jest/cycle_analytics/mock_data';
-import { OVERVIEW_STAGE_ID } from '~/cycle_analytics/constants';
-import { medianTimeToParsedSeconds } from '~/cycle_analytics/utils';
-import { getDatesInRange } from '~/lib/utils/datetime_utility';
-import { slugify } from '~/lib/utils/text_utility';
+import {
+  TASKS_BY_TYPE_SUBJECT_MERGE_REQUEST,
+  TASKS_BY_TYPE_SUBJECT_FILTER_OPTIONS,
+} from 'ee/analytics/cycle_analytics/constants';
+import {
+  createdAfter,
+  createdBefore,
+  rawStageMedians,
+} from 'jest/analytics/cycle_analytics/mock_data';
+import { toYmd } from '~/analytics/shared/utils';
+import { OVERVIEW_STAGE_ID } from '~/analytics/cycle_analytics/constants';
+import { medianTimeToParsedSeconds } from '~/analytics/cycle_analytics/utils';
+import { getDatesInRange, getDayDifference } from '~/lib/utils/datetime_utility';
 import {
   customStageEvents as events,
   customStageLabelEvents as labelEvents,
@@ -32,10 +41,10 @@ import {
   transformedDurationData,
   flattenedDurationData,
   durationChartPlottableData,
+  durationOverviewChartPlottableData,
   issueStage,
   rawCustomStage,
   rawTasksByTypeData,
-  timeMetricsData,
 } from './mock_data';
 
 const labelEventIds = labelEvents.map((ev) => ev.identifier);
@@ -137,21 +146,171 @@ describe('Value Stream Analytics utils', () => {
     });
   });
 
-  describe('cycleAnalyticsDurationChart', () => {
-    it('computes the plottable data as expected', () => {
-      const plottableData = getDurationChartData(
-        transformedDurationData,
-        createdAfter,
-        createdBefore,
-      );
+  describe('groupDurationsByDay', () => {
+    it('returns a Map of the durations with the day as key', () => {
+      const grouped = groupDurationsByDay(flattenDurationChartData(transformedDurationData));
 
-      expect(plottableData).toStrictEqual(durationChartPlottableData);
+      expect(grouped.size).toBe(2);
+
+      expect(grouped.has('2019-01-01')).toBe(true);
+      expect(grouped.get('2019-01-01')).toEqual([1134000, 2142000, 1234000]);
+
+      expect(grouped.has('2019-01-02')).toBe(true);
+      expect(grouped.get('2019-01-02')).toEqual([2321000, 3635000, 4321000]);
+    });
+
+    it('returns an empty Map given an empty array', () => {
+      const grouped = groupDurationsByDay([]);
+
+      expect(grouped.size).toBe(0);
+    });
+  });
+
+  describe('cycleAnalyticsDurationChart', () => {
+    let plottableData;
+
+    const totalDays = getDayDifference(createdAfter, createdBefore);
+
+    const nulledData = [{ data: [] }, { data: [] }];
+    const zerodData = [
+      { data: [{ average_duration_in_seconds: 0, date: '2019-01-01T00:00:00.000Z' }] },
+      { data: [{ average_duration_in_seconds: 0, date: '2019-01-02T00:00:00.000Z' }] },
+    ];
+
+    const nulledPlottableData = [
+      ['2019-01-01', null],
+      ['2019-01-02', null],
+    ];
+
+    const zeroedPlottableData = [
+      ['2019-01-01', 0],
+      ['2019-01-02', 0],
+    ];
+
+    it.each`
+      description                          | rawData                    | result
+      ${'with positive average durations'} | ${transformedDurationData} | ${durationChartPlottableData}
+      ${'with zeroes'}                     | ${zerodData}               | ${zeroedPlottableData}
+      ${'with nulls'}                      | ${nulledData}              | ${nulledPlottableData}
+    `('computes the plottable data for each day $description', ({ rawData, result }) => {
+      plottableData = getDurationChartData(rawData, createdAfter, createdBefore);
+
+      expect(plottableData).toEqual(expect.arrayContaining(result));
+      expect(plottableData).toHaveLength(totalDays + 1);
+    });
+  });
+
+  describe('formatDurationOverviewChartData', () => {
+    it('formats the duration overview chart data as expected', () => {
+      const durationData = [
+        { average_duration_in_seconds: null, date: '2023-04-01' },
+        { average_duration_in_seconds: 259200, date: '2023-04-02' },
+        { average_duration_in_seconds: null, date: '2023-04-03' },
+      ];
+
+      const groupedDataByDay = new Map();
+
+      groupedDataByDay.set('2023-04-01', [null, null, null]);
+      groupedDataByDay.set('2023-04-02', [86400, 259200, null]);
+      groupedDataByDay.set('2023-04-03', [432000, 172800, null]);
+
+      const formattedDurationOverviewChartData = [
+        ['2023-04-01', null],
+        ['2023-04-02', 259200],
+        ['2023-04-03', 0],
+      ];
+
+      expect(formatDurationOverviewChartData(durationData, groupedDataByDay)).toStrictEqual(
+        formattedDurationOverviewChartData,
+      );
+    });
+  });
+
+  describe('getDurationOverviewChartData', () => {
+    const nulledData = [
+      {
+        name: 'Plan',
+        data: [
+          { average_duration_in_seconds: null, date: '2019-01-01T00:00:00.000Z' },
+          { average_duration_in_seconds: null, date: '2019-01-02T00:00:00.000Z' },
+        ],
+      },
+    ];
+
+    const zerodData = [
+      {
+        name: 'Issue',
+        data: [
+          { average_duration_in_seconds: 0, date: '2019-01-01T00:00:00.000Z' },
+          { average_duration_in_seconds: 0, date: '2019-01-02T00:00:00.000Z' },
+        ],
+      },
+    ];
+
+    const nullAndPositiveData = [
+      {
+        name: 'Issue',
+        data: [
+          { average_duration_in_seconds: null, date: '2019-01-01T00:00:00.000Z' },
+          { average_duration_in_seconds: 259200, date: '2019-01-02T00:00:00.000Z' },
+        ],
+      },
+      ...nulledData,
+    ];
+
+    const nulledPlottableData = [
+      {
+        name: 'Plan',
+        data: [
+          ['2019-01-01', null],
+          ['2019-01-02', null],
+        ],
+      },
+    ];
+
+    const zeroedPlottableData = [
+      {
+        name: 'Issue',
+        data: [
+          ['2019-01-01', 0],
+          ['2019-01-02', 0],
+        ],
+      },
+    ];
+
+    const nullAndPositivePlottableData = [
+      {
+        name: 'Issue',
+        data: [
+          ['2019-01-01', null],
+          ['2019-01-02', 259200],
+        ],
+      },
+      {
+        name: 'Plan',
+        data: [
+          ['2019-01-01', null],
+          ['2019-01-02', 0],
+        ],
+      },
+    ];
+
+    it.each`
+      description                                    | rawData                    | result
+      ${'with positive average durations'}           | ${transformedDurationData} | ${durationOverviewChartPlottableData}
+      ${'with zeroes'}                               | ${zerodData}               | ${zeroedPlottableData}
+      ${'with nulls'}                                | ${nulledData}              | ${nulledPlottableData}
+      ${'with positive average durations and nulls'} | ${nullAndPositiveData}     | ${nullAndPositivePlottableData}
+    `('computes the plottable data for each stage $description', ({ rawData, result }) => {
+      const plottableDurationOverviewData = getDurationOverviewChartData(rawData);
+
+      expect(plottableDurationOverviewData).toEqual(expect.arrayContaining(result));
     });
   });
 
   describe('transformRawStages', () => {
     it('retains all the stage properties', () => {
-      const transformed = transformRawStages([issueStage, rawCustomStage]);
+      const transformed = transformRawStages([rawCustomStage]);
       expect(transformed).toMatchSnapshot();
     });
 
@@ -160,13 +319,6 @@ describe('Value Stream Analytics utils', () => {
       expect(transformedCustomStage).toMatchObject({
         endEventIdentifier: 'issue_first_added_to_board',
         startEventIdentifier: 'issue_first_mentioned_in_commit',
-      });
-    });
-
-    it('sets the slug to the value of the stage id', () => {
-      const transformed = transformRawStages([issueStage, rawCustomStage]);
-      transformed.forEach((t) => {
-        expect(t.slug).toEqual(t.id);
       });
     });
 
@@ -193,24 +345,12 @@ describe('Value Stream Analytics utils', () => {
 
     it('returns the same number of error objects as stages', () => {
       const res = prepareStageErrors(stages, stageErrors);
-      expect(res.length).toEqual(stages.length);
+      expect(res).toHaveLength(stages.length);
     });
 
     it('returns an empty object for each stage if there are no errors', () => {
       const res = prepareStageErrors(stages, {});
       expect(res).toEqual([{}, {}, {}]);
-    });
-  });
-
-  describe('isPersistedStage', () => {
-    it.each`
-      custom   | id                    | expected
-      ${true}  | ${'this-is-a-string'} | ${true}
-      ${true}  | ${42}                 | ${true}
-      ${false} | ${42}                 | ${true}
-      ${false} | ${'this-is-a-string'} | ${false}
-    `('with custom=$custom and id=$id', ({ custom, id, expected }) => {
-      expect(isPersistedStage({ custom, id })).toEqual(expected);
     });
   });
 
@@ -231,7 +371,7 @@ describe('Value Stream Analytics utils', () => {
     it('extracts the value from an array of datetime / value pairs', () => {
       expect(transformedDummySeries.every(isNumber)).toEqual(true);
       Object.values(dummySeries).forEach((v) => {
-        expect(transformedDummySeries.includes(v)).toBeTruthy();
+        expect(transformedDummySeries.includes(v)).toBe(true);
       });
     });
 
@@ -270,22 +410,20 @@ describe('Value Stream Analytics utils', () => {
     });
 
     it('will return blank arrays if given no data', () => {
-      [{ data: [], startDate: createdAfter, endDate: createdBefore }, [], {}].forEach(
-        (chartData) => {
-          transformed = getTasksByTypeData(chartData);
-          ['data', 'groupBy'].forEach((key) => {
-            expect(transformed[key]).toEqual([]);
-          });
-        },
-      );
+      [{ data: [], createdAfter, createdBefore }, [], {}].forEach((chartData) => {
+        transformed = getTasksByTypeData(chartData);
+        ['data', 'groupBy'].forEach((key) => {
+          expect(transformed[key]).toEqual([]);
+        });
+      });
     });
 
     describe('with data', () => {
       beforeEach(() => {
         transformed = getTasksByTypeData({
           data: rawTasksByTypeData,
-          startDate: createdAfter,
-          endDate: createdBefore,
+          createdAfter,
+          createdBefore,
         });
       });
 
@@ -328,45 +466,23 @@ describe('Value Stream Analytics utils', () => {
   });
 
   describe('toggleSelectedLabel', () => {
-    const selectedLabelIds = [1, 2, 3];
+    const selectedLabels = [{ title: 'a' }, { title: 'b' }, { title: 'c' }];
 
     it('will return the array if theres no value given', () => {
-      expect(toggleSelectedLabel({ selectedLabelIds })).toEqual([1, 2, 3]);
+      expect(toggleSelectedLabel({ selectedLabels })).toEqual(selectedLabels);
     });
 
-    it('will remove an id that exists', () => {
-      expect(toggleSelectedLabel({ selectedLabelIds, value: 2 })).toEqual([1, 3]);
+    it('will add a label that does not exist', () => {
+      expect(toggleSelectedLabel({ selectedLabels, value: { title: 'd' } })).toEqual([
+        ...selectedLabels,
+        { title: 'd' },
+      ]);
     });
 
-    it('will add an id that does not exist', () => {
-      expect(toggleSelectedLabel({ selectedLabelIds, value: 4 })).toEqual([1, 2, 3, 4]);
-    });
-  });
-
-  describe('prepareTimeMetricsData', () => {
-    let prepared;
-    const [{ title: firstTitle }, { title: secondTitle }] = timeMetricsData;
-    const firstKey = slugify(firstTitle);
-    const secondKey = slugify(secondTitle);
-
-    beforeEach(() => {
-      prepared = prepareTimeMetricsData(timeMetricsData, {
-        [firstKey]: { description: 'Is a value that is good' },
-      });
-    });
-
-    it('will add a `key` based on the title', () => {
-      expect(prepared).toMatchObject([{ key: firstKey }, { key: secondKey }]);
-    });
-
-    it('will add a `label` key', () => {
-      expect(prepared).toMatchObject([{ label: 'Lead Time' }, { label: 'Cycle Time' }]);
-    });
-
-    it('will add a popover description using the key if it is provided', () => {
-      expect(prepared).toMatchObject([
-        { description: 'Is a value that is good' },
-        { description: '' },
+    it('filters by label title', () => {
+      expect(toggleSelectedLabel({ selectedLabels, value: { title: 'b' } })).toEqual([
+        { title: 'a' },
+        { title: 'c' },
       ]);
     });
   });
@@ -381,7 +497,36 @@ describe('Value Stream Analytics utils', () => {
     });
 
     it('calculates a median for the overview stage', () => {
-      expect(calculatedMedians).toMatchObject({ [OVERVIEW_STAGE_ID]: '3w' });
+      expect(calculatedMedians).toMatchObject({ [OVERVIEW_STAGE_ID]: '3 weeks' });
     });
+  });
+
+  describe('generateFilterTextDescription', () => {
+    it.each`
+      selectedLabelsCount | selectedProjectsCount | text
+      ${2}                | ${2}                  | ${"Shows Merge Requests and 2 labels for group 'Earth special forces' and 2 projects from Dec 11, 2019 to Jan 10, 2020"}
+      ${2}                | ${1}                  | ${"Shows Merge Requests and 2 labels for group 'Earth special forces' and 1 project from Dec 11, 2019 to Jan 10, 2020"}
+      ${2}                | ${0}                  | ${"Shows Merge Requests and 2 labels for group 'Earth special forces' from Dec 11, 2019 to Jan 10, 2020"}
+      ${1}                | ${2}                  | ${"Shows Merge Requests and 1 label for group 'Earth special forces' and 2 projects from Dec 11, 2019 to Jan 10, 2020"}
+      ${1}                | ${1}                  | ${"Shows Merge Requests and 1 label for group 'Earth special forces' and 1 project from Dec 11, 2019 to Jan 10, 2020"}
+      ${1}                | ${0}                  | ${"Shows Merge Requests and 1 label for group 'Earth special forces' from Dec 11, 2019 to Jan 10, 2020"}
+      ${0}                | ${2}                  | ${"Shows Merge Requests for group 'Earth special forces' and 2 projects from Dec 11, 2019 to Jan 10, 2020"}
+      ${0}                | ${1}                  | ${"Shows Merge Requests for group 'Earth special forces' and 1 project from Dec 11, 2019 to Jan 10, 2020"}
+      ${0}                | ${0}                  | ${"Shows Merge Requests for group 'Earth special forces' from Dec 11, 2019 to Jan 10, 2020"}
+    `(
+      'with labels=$selectedLabelsCount and projects=$selectedProjectsCount returns "$text"',
+      ({ selectedProjectsCount, selectedLabelsCount, text }) => {
+        const str = generateFilterTextDescription({
+          selectedSubjectFilterText:
+            TASKS_BY_TYPE_SUBJECT_FILTER_OPTIONS[TASKS_BY_TYPE_SUBJECT_MERGE_REQUEST],
+          groupName: 'Earth special forces',
+          createdAfter: 'Dec 11, 2019',
+          createdBefore: 'Jan 10, 2020',
+          selectedProjectsCount,
+          selectedLabelsCount,
+        });
+        expect(str).toBe(text);
+      },
+    );
   });
 });

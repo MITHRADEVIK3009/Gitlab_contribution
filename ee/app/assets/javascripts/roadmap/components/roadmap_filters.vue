@@ -1,64 +1,86 @@
 <script>
-import {
-  GlFormGroup,
-  GlSegmentedControl,
-  GlDropdown,
-  GlDropdownItem,
-  GlDropdownDivider,
-} from '@gitlab/ui';
-import { mapState, mapActions } from 'vuex';
+import { GlButton } from '@gitlab/ui';
 
-import { visitUrl, mergeUrlParams, updateHistory, setUrlParams } from '~/lib/utils/url_utility';
+import { updateHistory, setUrlParams } from '~/lib/utils/url_utility';
 import { __ } from '~/locale';
 import FilteredSearchBar from '~/vue_shared/components/filtered_search_bar/filtered_search_bar_root.vue';
+import updateLocalRoadmapSettingsMutation from '../queries/update_local_roadmap_settings.mutation.graphql';
+import localRoadmapSettingsQuery from '../queries/local_roadmap_settings.query.graphql';
 
-import { EPICS_STATES, PRESET_TYPES } from '../constants';
 import EpicsFilteredSearchMixin from '../mixins/filtered_search_mixin';
+import { mapLocalSettings } from '../utils/roadmap_utils';
 
 export default {
-  epicStates: EPICS_STATES,
-  availablePresets: [
-    { text: __('Quarters'), value: PRESET_TYPES.QUARTERS },
-    { text: __('Months'), value: PRESET_TYPES.MONTHS },
-    { text: __('Weeks'), value: PRESET_TYPES.WEEKS },
-  ],
   availableSortOptions: [
     {
       id: 1,
       title: __('Start date'),
       sortDirection: {
-        descending: 'start_date_desc',
-        ascending: 'start_date_asc',
+        descending: 'START_DATE_DESC',
+        ascending: 'START_DATE_ASC',
       },
     },
     {
       id: 2,
       title: __('Due date'),
       sortDirection: {
-        descending: 'end_date_desc',
-        ascending: 'end_date_asc',
+        descending: 'END_DATE_DESC',
+        ascending: 'END_DATE_ASC',
+      },
+    },
+    {
+      id: 3,
+      title: __('Title'),
+      sortDirection: {
+        descending: 'TITLE_DESC',
+        ascending: 'TITLE_ASC',
+      },
+    },
+    {
+      id: 4,
+      title: __('Created date'),
+      sortDirection: {
+        descending: 'CREATED_AT_DESC',
+        ascending: 'CREATED_AT_ASC',
+      },
+    },
+    {
+      id: 5,
+      title: __('Last updated date'),
+      sortDirection: {
+        descending: 'UPDATED_AT_DESC',
+        ascending: 'UPDATED_AT_ASC',
       },
     },
   ],
   components: {
-    GlFormGroup,
-    GlSegmentedControl,
-    GlDropdown,
-    GlDropdownItem,
-    GlDropdownDivider,
+    GlButton,
     FilteredSearchBar,
   },
   mixins: [EpicsFilteredSearchMixin],
-  computed: {
-    ...mapState(['presetType', 'epicsState', 'sortedBy', 'filterParams']),
-    selectedEpicStateTitle() {
-      if (this.epicsState === EPICS_STATES.ALL) {
-        return __('All epics');
-      } else if (this.epicsState === EPICS_STATES.OPENED) {
-        return __('Open epics');
-      }
-      return __('Closed epics');
+  data() {
+    return {
+      localRoadmapSettings: {},
+    };
+  },
+  apollo: {
+    localRoadmapSettings: {
+      query: localRoadmapSettingsQuery,
     },
+  },
+  computed: {
+    ...mapLocalSettings([
+      'filterParams',
+      'epicsState',
+      'sortedBy',
+      'timeframeRangeType',
+      'isProgressTrackingActive',
+      'progressTracking',
+      'isShowingMilestones',
+      'milestonesType',
+      'isShowingLabels',
+      'presetType',
+    ]),
   },
   watch: {
     urlParams: {
@@ -67,7 +89,7 @@ export default {
       handler(params) {
         if (Object.keys(params).length) {
           updateHistory({
-            url: setUrlParams(params, window.location.href, true),
+            url: setUrlParams(params, window.location.href, true, false, true),
             title: document.title,
             replace: true,
           });
@@ -76,77 +98,56 @@ export default {
     },
   },
   methods: {
-    ...mapActions(['setEpicsState', 'setFilterParams', 'setSortedBy', 'fetchEpics']),
-    handleRoadmapLayoutChange(presetType) {
-      visitUrl(mergeUrlParams({ layout: presetType }, window.location.href));
+    setLocalSettings(settings) {
+      this.$apollo.mutate({
+        mutation: updateLocalRoadmapSettingsMutation,
+        variables: {
+          input: settings,
+        },
+      });
     },
-    handleEpicStateChange(epicsState) {
-      this.setEpicsState(epicsState);
-      this.fetchEpics();
-    },
-    handleFilterEpics(filters) {
-      this.setFilterParams(this.getFilterParams(filters));
-      this.fetchEpics();
+    handleFilterEpics(filters, cleared) {
+      if (filters.length || cleared) {
+        this.setLocalSettings({ filterParams: this.getFilterParams(filters) });
+      }
     },
     handleSortEpics(sortedBy) {
-      this.setSortedBy(sortedBy);
-      this.fetchEpics();
+      this.setLocalSettings({ sortedBy });
     },
+  },
+  i18n: {
+    settings: __('Settings'),
   },
 };
 </script>
 
 <template>
-  <div class="epics-filters epics-roadmap-filters epics-roadmap-filters-gl-ui">
+  <div class="epics-filters epics-roadmap-filters epics-roadmap-filters-gl-ui gl-relative">
     <div
-      class="epics-details-filters filtered-search-block gl-display-flex gl-flex-direction-column gl-xl-flex-direction-row row-content-block second-block"
+      class="epics-details-filters filtered-search-block row-content-block second-block gl-flex gl-flex-col gl-px-5 gl-py-3 sm:gl-flex-row sm:gl-gap-3 xl:gl-px-6"
     >
-      <gl-form-group class="mb-0">
-        <gl-segmented-control
-          :checked="presetType"
-          :options="$options.availablePresets"
-          class="gl-display-flex d-xl-block"
-          buttons
-          @input="handleRoadmapLayoutChange"
-        />
-      </gl-form-group>
-      <gl-dropdown
-        :text="selectedEpicStateTitle"
-        class="gl-my-2 my-xl-0 mx-xl-2"
-        toggle-class="gl-rounded-small"
-      >
-        <gl-dropdown-item
-          :is-check-item="true"
-          :is-checked="epicsState === $options.epicStates.ALL"
-          @click="handleEpicStateChange('all')"
-          >{{ __('All epics') }}</gl-dropdown-item
-        >
-        <gl-dropdown-divider />
-        <gl-dropdown-item
-          :is-check-item="true"
-          :is-checked="epicsState === $options.epicStates.OPENED"
-          @click="handleEpicStateChange('opened')"
-          >{{ __('Open epics') }}</gl-dropdown-item
-        >
-        <gl-dropdown-item
-          :is-check-item="true"
-          :is-checked="epicsState === $options.epicStates.CLOSED"
-          @click="handleEpicStateChange('closed')"
-          >{{ __('Closed epics') }}</gl-dropdown-item
-        >
-      </gl-dropdown>
       <filtered-search-bar
         :namespace="groupFullPath"
-        :search-input-placeholder="__('Search or filter results...')"
         :tokens="getFilteredSearchTokens()"
         :sort-options="$options.availableSortOptions"
         :initial-filter-value="getFilteredSearchValue()"
         :initial-sort-by="sortedBy"
+        sync-filter-and-sort
+        terms-as-tokens
         recent-searches-storage-key="epics"
-        class="gl-flex-grow-1"
+        class="gl-grow"
         @onFilter="handleFilterEpics"
         @onSort="handleSortEpics"
       />
+      <gl-button
+        icon="settings"
+        class="gl-mt-3 !gl-shadow-inner-1-gray-400 sm:gl-mt-0"
+        :aria-label="$options.i18n.settings"
+        data-testid="settings-button"
+        @click="$emit('toggleSettings', $event)"
+      >
+        {{ $options.i18n.settings }}
+      </gl-button>
     </div>
   </div>
 </template>

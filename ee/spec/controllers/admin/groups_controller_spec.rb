@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Admin::GroupsController do
+RSpec.describe Admin::GroupsController, feature_category: :continuous_integration do
   let(:admin) { create(:admin) }
   let(:group) { create(:group) }
 
@@ -10,11 +10,11 @@ RSpec.describe Admin::GroupsController do
     sign_in(admin)
   end
 
-  describe 'POST #reset_runner_minutes' do
+  describe 'POST #reset_runner_minutes', feature_category: :hosted_runners do
     subject { post :reset_runners_minutes, params: { id: group } }
 
     before do
-      allow_next_instance_of(ClearNamespaceSharedRunnersMinutesService) do |instance|
+      allow_next_instance_of(Ci::Minutes::ResetUsageService) do |instance|
         allow(instance).to receive(:execute).and_return(clear_runners_minutes_service_result)
       end
     end
@@ -29,16 +29,29 @@ RSpec.describe Admin::GroupsController do
         expect(controller).to set_flash[:notice]
       end
     end
+  end
 
-    context 'when the reset is not successful' do
-      let(:clear_runners_minutes_service_result) { false }
+  describe 'POST #create', :with_current_organization do
+    subject(:post_request) { post :create, params: { group: params } }
 
-      it 'redirects back to group edit page' do
-        subject
+    context 'when repository size limit is provided' do
+      let(:params) { { path: 'test', name: 'test', repository_size_limit: '5000' } }
 
-        expect(response).to render_template(:edit)
-        expect(controller).to set_flash.now[:error]
+      it 'creates a group with a correct repository limit' do
+        expect { post_request }.to change { Group.count }.by(1)
+
+        expect(Group.last.repository_size_limit).to eq(5000.megabytes)
       end
+    end
+  end
+
+  describe 'PUT #update' do
+    it 'converts the user entered MiB value into bytes' do
+      put :update, params: { id: group, group: { repository_size_limit: '5000' } }
+
+      expect(controller).to set_flash[:notice].to 'Group was successfully updated.'
+      expect(response).to redirect_to(admin_group_path(group))
+      expect(group.reload.repository_size_limit).to eq(5000.megabytes)
     end
   end
 end

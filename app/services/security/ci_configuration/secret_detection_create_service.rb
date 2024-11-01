@@ -6,7 +6,11 @@ module Security
       private
 
       def action
-        Security::CiConfiguration::SecretDetectionBuildAction.new(project.auto_devops_enabled?, existing_gitlab_ci_content).generate
+        Security::CiConfiguration::SecretDetectionBuildAction.new(
+          project.auto_devops_enabled?,
+          existing_gitlab_ci_content,
+          project.ci_config_path
+        ).generate
       end
 
       def next_branch
@@ -18,7 +22,11 @@ module Security
       end
 
       def description
-        _('Configure Secret Detection in `.gitlab-ci.yml` using the GitLab managed template. You can [add variable overrides](https://docs.gitlab.com/ee/user/application_security/secret_detection/#customizing-settings) to customize Secret Detection settings.')
+        _('Configure Secret Detection in `.gitlab-ci.yml` using the GitLab managed template. You can [add variable overrides](https://docs.gitlab.com/ee/user/application_security/secret_detection/pipeline/#configuration) to customize Secret Detection settings.')
+      end
+
+      def name
+        'Secret Detection'
       end
     end
   end

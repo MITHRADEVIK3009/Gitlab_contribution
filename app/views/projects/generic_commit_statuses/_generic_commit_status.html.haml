@@ -7,7 +7,10 @@
 
 %tr.generic-commit-status{ class: ('retried' if retried) }
   %td.status
-    = render 'ci/status/badge', status: generic_commit_status.detailed_status(current_user)
+    = render 'ci/status/icon', status: generic_commit_status.detailed_status(current_user), show_status_text: true
+
+  %td
+    = generic_commit_status.name
 
   %td.generic-commit-status-link
     - if can?(current_user, :read_commit_status, generic_commit_status) && generic_commit_status.target_url
@@ -36,10 +39,9 @@
     .label-container
       - if generic_commit_status.tags.any?
         - generic_commit_status.tags.each do |tag|
-          %span.badge.badge-primary
-            = tag
+          = gl_badge_tag tag, variant: :info
       - if retried
-        %span.badge.badge-warning retried
+        = gl_badge_tag retried, variant: :warning
 
   - if pipeline_link
     %td
@@ -47,7 +49,7 @@
         %span.pipeline-id ##{generic_commit_status.pipeline.id}
       %span by
       - if generic_commit_status.pipeline.user
-        = user_avatar(user: generic_commit_status.pipeline.user, size: 20)
+        = user_avatar(user: generic_commit_status.pipeline.user, size: 24)
       - else
         %span.monospace API
 
@@ -64,9 +66,6 @@
   - if stage
     %td
       = generic_commit_status.stage
-
-  %td
-    = generic_commit_status.name
 
   %td
     - if generic_commit_status.duration

@@ -4,14 +4,17 @@ module Geo
   # Fail verification for records which started verification a long time ago
   class VerificationTimeoutWorker
     include ApplicationWorker
-
-    data_consistency :always
     include GeoQueue
     include ::Gitlab::Geo::LogHelpers
 
+    # Do not execute (in fact, don't even enqueue) another instance of
+    # this Worker with the same args.
+    deduplicate :until_executed, including_scheduled: true
     idempotent!
-    sidekiq_options retry: false, dead: false
-    tags :exclude_from_kubernetes, :exclude_from_gitlab_com
+
+    data_consistency :always
+
+    sidekiq_options retry: false
     loggable_arguments 0
 
     def perform(replicable_name)

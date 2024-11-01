@@ -1,3 +1,6 @@
-import { initTrialStatusWidgetAndPopover } from 'ee/contextual_sidebar/init_trial_status_widget_and_popover';
+import { initHandRaiseLead } from 'ee/hand_raise_leads/hand_raise_lead';
+import { initAiSettings } from 'ee/ai/settings/index';
+import AiGroupSettings from 'ee/ai/settings/pages/ai_group_settings.vue';
 
-initTrialStatusWidgetAndPopover();
+initHandRaiseLead();
+initAiSettings('js-ai-settings', AiGroupSettings);

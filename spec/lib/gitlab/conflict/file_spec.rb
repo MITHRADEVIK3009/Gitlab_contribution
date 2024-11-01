@@ -3,29 +3,34 @@
 require 'spec_helper'
 
 RSpec.describe Gitlab::Conflict::File do
-  include GitHelpers
-
   let(:project) { create(:project, :repository) }
   let(:repository) { project.repository }
-  let(:rugged) { rugged_repo(repository) }
-  let(:their_commit) { rugged.branches['conflict-start'].target }
-  let(:our_commit) { rugged.branches['conflict-resolvable'].target }
+  let(:their_commit) { TestEnv::BRANCH_SHA['conflict-start'] }
+  let(:our_commit) { TestEnv::BRANCH_SHA['conflict-resolvable'] }
   let(:merge_request) { create(:merge_request, source_branch: 'conflict-resolvable', target_branch: 'conflict-start', source_project: project) }
-  let(:index) { rugged.merge_commits(our_commit, their_commit) }
-  let(:rugged_conflict) { index.conflicts.last }
-  let(:raw_conflict_content) { index.merge_file('files/ruby/regex.rb')[:data] }
-  let(:raw_conflict_file) { Gitlab::Git::Conflict::File.new(repository, our_commit.oid, rugged_conflict, raw_conflict_content) }
+  let(:conflicts_client) { repository.gitaly_conflicts_client(our_commit, their_commit) }
+  let(:raw_conflict_files) { conflicts_client.list_conflict_files }
+  let(:conflict_file_name) { 'files/ruby/regex.rb' }
+  let(:raw_conflict_file) { raw_conflict_files.find { |conflict| conflict.our_path == conflict_file_name } }
   let(:conflict_file) { described_class.new(raw_conflict_file, merge_request: merge_request) }
 
   describe 'delegates' do
+    it { expect(conflict_file).to delegate_method(:type).to(:raw) }
+    it { expect(conflict_file).to delegate_method(:content).to(:raw) }
     it { expect(conflict_file).to delegate_method(:path).to(:raw) }
+    it { expect(conflict_file).to delegate_method(:ancestor_path).to(:raw) }
+    it { expect(conflict_file).to delegate_method(:their_path).to(:raw) }
+    it { expect(conflict_file).to delegate_method(:our_path).to(:raw) }
+    it { expect(conflict_file).to delegate_method(:our_mode).to(:raw) }
+    it { expect(conflict_file).to delegate_method(:our_blob).to(:raw) }
+    it { expect(conflict_file).to delegate_method(:repository).to(:raw) }
   end
 
   describe '#resolve_lines' do
     let(:section_keys) { conflict_file.sections.map { |section| section[:id] }.compact }
 
     context 'when resolving everything to the same side' do
-      let(:resolution_hash) { section_keys.to_h { |key| [key, 'head'] } }
+      let(:resolution_hash) { section_keys.index_with { 'head' } }
       let(:resolved_lines) { conflict_file.resolve_lines(resolution_hash) }
       let(:expected_lines) { conflict_file.lines.reject { |line| line.type == 'old' } }
 
@@ -53,13 +58,13 @@ RSpec.describe Gitlab::Conflict::File do
 
       it 'returns a file containing only the chosen parts of the resolved sections' do
         expect(resolved_lines.chunk { |line| line.type || 'both' }.map(&:first))
-          .to eq(%w(both new both old both new both))
+          .to eq(%w[both new both old both new both])
       end
     end
 
     it 'raises ResolutionError when passed a hash without resolutions for all sections' do
-      empty_hash = section_keys.to_h { |key| [key, nil] }
-      invalid_hash = section_keys.to_h { |key| [key, 'invalid'] }
+      empty_hash = section_keys.index_with { nil }
+      invalid_hash = section_keys.index_with { 'invalid' }
 
       expect { conflict_file.resolve_lines({}) }
         .to raise_error(Gitlab::Git::Conflict::Resolver::ResolutionError)
@@ -129,23 +134,23 @@ RSpec.describe Gitlab::Conflict::File do
     end
 
     context 'when there are unchanged trailing lines' do
-      let(:rugged_conflict) { index.conflicts.first }
-      let(:raw_conflict_content) { index.merge_file('files/ruby/popen.rb')[:data] }
+      let(:conflict_file_name) { 'files/ruby/popen.rb' }
 
       it 'assign conflict types and adds match line to the end of the section' do
-        expect(diff_line_types).to eq([
-          'match',
-          nil, nil, nil,
-          "conflict_marker_our",
-          "conflict_our",
-          "conflict_marker",
-          "conflict_their",
-          "conflict_their",
-          "conflict_their",
-          "conflict_marker_their",
-          nil, nil, nil,
-          "match"
-        ])
+        expect(diff_line_types).to eq(
+          [
+            'match',
+            nil, nil, nil,
+            "conflict_marker_our",
+            "conflict_our",
+            "conflict_marker",
+            "conflict_their",
+            "conflict_their",
+            "conflict_their",
+            "conflict_marker_their",
+            nil, nil, nil,
+            "match"
+          ])
       end
     end
   end
@@ -188,7 +193,7 @@ RSpec.describe Gitlab::Conflict::File do
     it 'sets conflict to true for sections with only changed lines' do
       conflict_file.sections.select { |section| section[:conflict] }.each do |section|
         section[:lines].each do |line|
-          expect(line.type).to be_in(%w(new old))
+          expect(line.type).to be_in(%w[new old])
         end
       end
     end
@@ -285,6 +290,8 @@ RSpec.describe Gitlab::Conflict::File do
         FILE
       end
 
+      let(:conflict) { { ancestor: { path: '' }, theirs: { path: conflict_file_name }, ours: { path: conflict_file_name } } }
+      let(:raw_conflict_file) { Gitlab::Git::Conflict::File.new(repository, our_commit, conflict, raw_conflict_content) }
       let(:sections) { conflict_file.sections }
 
       it 'sets the correct match line headers' do
@@ -315,7 +322,7 @@ RSpec.describe Gitlab::Conflict::File do
   describe '#as_json' do
     it 'includes the blob path for the file' do
       expect(conflict_file.as_json[:blob_path])
-        .to eq("/#{project.full_path}/-/blob/#{our_commit.oid}/files/ruby/regex.rb")
+        .to eq("/#{project.full_path}/-/blob/#{our_commit}/files/ruby/regex.rb")
     end
 
     it 'includes the blob icon for the file' do
@@ -326,6 +333,29 @@ RSpec.describe Gitlab::Conflict::File do
       it 'includes the full content of the conflict' do
         expect(conflict_file.as_json(full_content: true)).to have_key(:content)
       end
+    end
+  end
+
+  describe '#conflict_type' do
+    using RSpec::Parameterized::TableSyntax
+
+    let(:conflict) { { ancestor: { path: ancestor_path }, theirs: { path: their_path }, ours: { path: our_path } } }
+    let(:raw_conflict_file) { Gitlab::Git::Conflict::File.new(repository, our_commit, conflict, '') }
+
+    subject(:conflict_type) { conflict_file.conflict_type(when_renamed: renamed_file?) }
+
+    where(:ancestor_path, :their_path, :our_path, :renamed_file?, :result) do
+      '/ancestor/path' | '/their/path' | '/our/path' | false | :both_modified
+      '/ancestor/path' | ''            | '/our/path' | false | :modified_source_removed_target
+      '/ancestor/path' | '/their/path' | ''          | false | :modified_target_removed_source
+      ''               | '/their/path' | '/our/path' | false | :both_added
+      ''               | ''            | '/our/path' | false | :removed_target_renamed_source
+      ''               | ''            | '/our/path' | true  | :renamed_same_file
+      ''               | '/their/path' | ''          | false | :removed_source_renamed_target
+    end
+
+    with_them do
+      it { expect(conflict_type).to eq(result) }
     end
   end
 end

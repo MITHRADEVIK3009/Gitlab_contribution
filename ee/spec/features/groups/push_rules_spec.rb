@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Groups > Push Rules', :js do
+RSpec.describe 'Groups > Push rules', :js, feature_category: :source_code_management do
   let_it_be(:user) { create(:user) }
   let_it_be(:push_rule) { create(:push_rule_without_project) }
   let_it_be(:group) { create(:group, push_rule: push_rule) }
@@ -25,7 +25,7 @@ RSpec.describe 'Groups > Push Rules', :js do
         end
 
         it 'does not render the setting checkbox' do
-          visit edit_group_push_rules_path(group)
+          visit group_settings_repository_path(group, anchor: 'js-push-rules')
 
           expect(page).not_to have_content(title)
         end
@@ -37,12 +37,12 @@ RSpec.describe 'Groups > Push Rules', :js do
         end
 
         it 'renders the setting checkbox' do
-          visit edit_group_push_rules_path(group)
+          visit group_settings_repository_path(group, anchor: 'js-push-rules')
 
           expect(page).to have_content(title)
         end
 
-        describe 'with GL.com plans' do
+        describe 'with GL.com plans', :saas do
           before do
             stub_application_setting(check_namespace_plan: true)
           end
@@ -51,7 +51,7 @@ RSpec.describe 'Groups > Push Rules', :js do
             it 'does not render the setting checkbox' do
               create(:gitlab_subscription, :bronze, namespace: group)
 
-              visit edit_group_push_rules_path(group)
+              visit group_settings_repository_path(group, anchor: 'js-push-rules')
 
               expect(page).not_to have_content(title)
             end
@@ -61,7 +61,7 @@ RSpec.describe 'Groups > Push Rules', :js do
             it 'renders the setting checkbox' do
               create(:gitlab_subscription, :ultimate, namespace: group)
 
-              visit edit_group_push_rules_path(group)
+              visit group_settings_repository_path(group, anchor: 'js-push-rules')
 
               expect(page).to have_content(title)
             end

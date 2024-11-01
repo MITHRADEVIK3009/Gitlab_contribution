@@ -2,11 +2,13 @@
 
 require 'spec_helper'
 
-RSpec.describe 'User creates iteration in a cadence', :js do
-  let_it_be(:now) { Time.now }
+RSpec.describe 'User creates iteration in a cadence', :js, feature_category: :team_planning do
+  include Features::IterationHelpers
+
+  let_it_be(:now) { Time.zone.now }
   let_it_be(:group) { create(:group) }
-  let_it_be(:user) { create(:group_member, :maintainer, user: create(:user), group: group ).user }
-  let_it_be(:cadence) { create(:iterations_cadence, group: group, automatic: false, duration_in_weeks: 0) }
+  let_it_be(:user) { create(:group_member, :maintainer, user: create(:user), group: group).user }
+  let_it_be(:cadence) { build(:iterations_cadence, group: group, automatic: false, duration_in_weeks: 0).tap { |cadence| cadence.save!(validate: false) } }
 
   before do
     stub_licensed_features(iterations: true)
@@ -23,8 +25,8 @@ RSpec.describe 'User creates iteration in a cadence', :js do
 
     fill_in('Title', with: title)
     fill_in('Description', with: desc)
-    fill_in('Start date', with: start_date.strftime('%Y-%m-%d'))
-    fill_in('Due date', with: due_date.strftime('%Y-%m-%d'))
+    fill_in('Start date', with: start_date.to_date.iso8601)
+    fill_in('Due date', with: due_date.to_date.iso8601)
     click_button('Create iteration')
 
     wait_for_requests
@@ -34,8 +36,7 @@ RSpec.describe 'User creates iteration in a cadence', :js do
     aggregate_failures do
       expect(page).to have_content(title)
       expect(page).to have_content(desc)
-      expect(page).to have_content(start_date.strftime('%b %-d, %Y'))
-      expect(page).to have_content(due_date.strftime('%b %-d, %Y'))
+      expect(page).to have_content(iteration_period_display(iteration))
       expect(page).to have_current_path(group_iteration_cadence_iteration_path(group, iteration_cadence_id: cadence.id, id: iteration.id))
     end
   end

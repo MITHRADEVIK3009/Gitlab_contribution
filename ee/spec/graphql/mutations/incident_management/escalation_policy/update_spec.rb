@@ -3,6 +3,7 @@
 require 'spec_helper'
 
 RSpec.describe Mutations::IncidentManagement::EscalationPolicy::Update do
+  include GraphqlHelpers
   let_it_be(:maintainer) { create(:user) }
   let_it_be(:reporter) { create(:user) }
   let_it_be(:project) { create(:project) }
@@ -35,7 +36,7 @@ RSpec.describe Mutations::IncidentManagement::EscalationPolicy::Update do
   describe '#resolve' do
     let(:current_user) { maintainer }
 
-    subject(:resolve) { mutation_for(current_user).resolve(**args) }
+    subject(:resolve) { described_class.new(object: nil, context: query_context, field: nil).resolve(**args) }
 
     # Requires `expected_rules` to be defined
     shared_examples 'successful update with no errors' do
@@ -47,7 +48,7 @@ RSpec.describe Mutations::IncidentManagement::EscalationPolicy::Update do
 
         expect(resolve[:escalation_policy]).to have_attributes(escalation_policy.reload.attributes)
         expect(escalation_policy).to have_attributes(args.slice(:name, :description))
-        expect(escalation_policy.rules).to match_array(expected_rules)
+        expect(escalation_policy.active_rules).to match_array(expected_rules)
       end
     end
 
@@ -110,6 +111,7 @@ RSpec.describe Mutations::IncidentManagement::EscalationPolicy::Update do
 
     context 'with rule updates' do
       let(:oncall_schedule_iid) { oncall_schedule.iid }
+      let(:username) { reporter.username }
       let(:rule_args) do
         [
           {
@@ -119,6 +121,13 @@ RSpec.describe Mutations::IncidentManagement::EscalationPolicy::Update do
           },
           {
             oncall_schedule_iid: oncall_schedule_iid,
+            username: nil,
+            elapsed_time_seconds: 800,
+            status: :acknowledged
+          },
+          {
+            oncall_schedule_iid: nil,
+            username: username,
             elapsed_time_seconds: 800,
             status: :acknowledged
           }
@@ -128,22 +137,17 @@ RSpec.describe Mutations::IncidentManagement::EscalationPolicy::Update do
       let(:expected_rules) do
         [
           first_rule,
-          have_attributes(oncall_schedule_id: oncall_schedule.id, elapsed_time_seconds: 800, status: 'acknowledged')
+          have_attributes(oncall_schedule_id: oncall_schedule.id, user: nil, elapsed_time_seconds: 800, status: 'acknowledged'),
+          have_attributes(oncall_schedule_id: nil, user: reporter, elapsed_time_seconds: 800, status: 'acknowledged')
         ]
       end
 
       it_behaves_like 'successful update with no errors'
 
       context 'when schedule does not exist' do
-        let(:error_message) { eq("The oncall schedule for iid #{non_existing_record_iid} could not be found") }
         let(:oncall_schedule_iid) { non_existing_record_iid }
 
-        it 'returns errors in the body of the response' do
-          expect(resolve).to eq(
-            escalation_policy: nil,
-            errors: ['All escalations rules must have a schedule in the same project as the policy']
-          )
-        end
+        it_behaves_like 'failed update with a top-level access error'
 
         context 'the user does not have permission to update policies regardless' do
           let(:current_user) { reporter }
@@ -151,12 +155,12 @@ RSpec.describe Mutations::IncidentManagement::EscalationPolicy::Update do
           it_behaves_like 'failed update with a top-level access error'
         end
       end
+
+      context "when rule's user does not exist" do
+        let(:username) { 'invalid-username' }
+
+        it_behaves_like 'failed update with a top-level access error'
+      end
     end
-  end
-
-  private
-
-  def mutation_for(user)
-    described_class.new(object: nil, context: { current_user: user }, field: nil)
   end
 end

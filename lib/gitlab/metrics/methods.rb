@@ -13,8 +13,12 @@ module Gitlab
       end
 
       class_methods do
-        def reload_metric!(name)
-          @@_metrics_provider_cache.delete(name)
+        def reload_metric!(name = nil)
+          if name.nil?
+            @@_metrics_provider_cache = {}
+          else
+            @@_metrics_provider_cache.delete(name)
+          end
         end
 
         private
@@ -52,7 +56,8 @@ module Gitlab
         end
 
         def disabled_by_feature(options)
-          options.with_feature && !::Feature.enabled?(options.with_feature, type: :ops)
+          options.with_feature && !::Feature.enabled?(options.with_feature,
+            type: :undefined, default_enabled_if_undefined: false)
         end
 
         def build_metric!(type, name, options)

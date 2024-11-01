@@ -1,22 +1,25 @@
 # frozen_string_literal: true
 
 module AuthHelper
-  PROVIDERS_WITH_ICONS = %w(
+  PROVIDERS_WITH_ICONS = %w[
+    alicloud
     atlassian_oauth2
-    authentiq
+    auth0
     azure_activedirectory_v2
     azure_oauth2
     bitbucket
-    facebook
     github
     gitlab
     google_oauth2
+    jwt
     openid_connect
-    salesforce
+    shibboleth
     twitter
-  ).freeze
-  LDAP_PROVIDER = /\Aldap/.freeze
-  POPULAR_PROVIDERS = %w(google_oauth2 github).freeze
+  ].freeze
+  LDAP_PROVIDER = /\Aldap/
+  POPULAR_PROVIDERS = %w[google_oauth2 github].freeze
+
+  delegate :slack_app_id, to: :'Gitlab::CurrentSettings.current_application_settings'
 
   def ldap_enabled?
     Gitlab::Auth::Ldap::Config.enabled?
@@ -28,6 +31,20 @@ module AuthHelper
 
   def omniauth_enabled?
     Gitlab::Auth.omniauth_enabled?
+  end
+
+  def enabled_button_based_providers_for_signup
+    if Gitlab.config.omniauth.allow_single_sign_on.is_a?(Array)
+      enabled_button_based_providers & Gitlab.config.omniauth.allow_single_sign_on
+    elsif Gitlab.config.omniauth.allow_single_sign_on
+      enabled_button_based_providers
+    else
+      []
+    end
+  end
+
+  def signup_button_based_providers_enabled?
+    omniauth_enabled? && enabled_button_based_providers_for_signup.any?
   end
 
   def provider_has_custom_icon?(name)
@@ -42,9 +59,12 @@ module AuthHelper
     provider_has_builtin_icon?(name) || provider_has_custom_icon?(name)
   end
 
-  def qa_class_for_provider(provider)
+  def test_id_for_provider(provider)
     {
-      saml: 'qa-saml-login-button'
+      saml: 'saml-login-button',
+      openid_connect: 'oidc-login-button',
+      github: 'github-login-button',
+      gitlab: 'gitlab-oauth-login-button'
     }[provider.to_sym]
   end
 
@@ -61,15 +81,13 @@ module AuthHelper
   end
 
   def form_based_provider_priority
-    ['crowd', /^ldap/, 'kerberos']
+    ['crowd', /^ldap/]
   end
 
   def form_based_provider_with_highest_priority
-    @form_based_provider_with_highest_priority ||= begin
-      form_based_provider_priority.each do |provider_regexp|
-        highest_priority = form_based_providers.find { |provider| provider.match?(provider_regexp) }
-        break highest_priority unless highest_priority.nil?
-      end
+    @form_based_provider_with_highest_priority ||= form_based_provider_priority.each do |provider_regexp|
+      highest_priority = form_based_providers.find { |provider| provider.match?(provider_regexp) }
+      break highest_priority unless highest_priority.nil?
     end
   end
 
@@ -83,6 +101,14 @@ module AuthHelper
 
   def form_based_providers
     auth_providers.select { |provider| form_based_provider?(provider) }
+  end
+
+  def saml_providers
+    providers = Gitlab.config.omniauth.providers.select do |provider|
+      provider.name == 'saml' || provider.dig('args', 'strategy_class') == 'OmniAuth::Strategies::SAML'
+    end
+
+    providers.map(&:name).map(&:to_sym)
   end
 
   def any_form_based_providers_enabled?
@@ -162,23 +188,75 @@ module AuthHelper
     current_user.allow_password_authentication_for_web? && !current_user.password_automatically_set?
   end
 
-  def google_tag_manager_enabled?
-    Gitlab.com? &&
-      extra_config.has_key?('google_tag_manager_id') &&
-      extra_config.google_tag_manager_id.present? &&
-      !current_user
-  end
-
   def auth_app_owner_text(owner)
-    return unless owner
+    return _('An administrator added this OAuth application ') unless owner
 
     if owner.is_a?(Group)
       group_link = link_to(owner.name, group_path(owner))
-      _("This application was created for group %{group_link}.").html_safe % { group_link: group_link }
+      safe_format(_("%{group_link} added this OAuth application "), group_link: group_link)
     else
       user_link = link_to(owner.name, user_path(owner))
-      _("This application was created by %{user_link}.").html_safe % { user_link: user_link }
+      safe_format(_("%{user_link} added this OAuth application "), user_link: user_link)
     end
+  end
+
+  def delete_otp_authenticator_data(password_required)
+    message = if password_required
+                _('Are you sure you want to delete this one-time password authenticator? ' \
+                  'Enter your password to continue.')
+              else
+                _('Are you sure you want to delete this one-time password authenticator?')
+              end
+
+    { button_text: _('Delete one-time password authenticator'),
+      message: message,
+      path: destroy_otp_profile_two_factor_auth_path,
+      password_required: password_required.to_s }
+  end
+
+  def delete_webauthn_device_data(password_required, path)
+    message = if password_required
+                _('Are you sure you want to delete this WebAuthn device? ' \
+                  'Enter your password to continue.')
+              else
+                _('Are you sure you want to delete this WebAuthn device?')
+              end
+
+    { button_text: _('Delete WebAuthn device'),
+      icon: 'remove',
+      message: message,
+      path: path,
+      password_required: password_required.to_s }
+  end
+
+  def disable_two_factor_authentication_data(password_required)
+    message = if password_required
+                _('Are you sure you want to invalidate your one-time password authenticator and WebAuthn devices? ' \
+                  'Enter your password to continue. This action cannot be undone.')
+              else
+                _('Are you sure you want to invalidate your one-time password authenticator and WebAuthn devices?')
+              end
+
+    { button_text: _('Disable two-factor authentication'),
+      message: message,
+      path: profile_two_factor_auth_path,
+      password_required: password_required.to_s }
+  end
+
+  def codes_two_factor_authentication_data(password_required)
+    message = if password_required
+                _('Are you sure you want to regenerate recovery codes? ' \
+                  'Enter your password to continue.')
+              else
+                _('Are you sure you want to regenerate recovery codes?')
+              end
+
+    { button_text: _('Regenerate recovery codes'),
+      message: message,
+      method: 'post',
+      path: codes_profile_two_factor_auth_path,
+      password_required: password_required.to_s,
+      variant: 'default' }
   end
 
   extend self

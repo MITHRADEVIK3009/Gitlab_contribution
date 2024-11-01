@@ -2,91 +2,126 @@
 
 module ServicePing
   class SubmitService
-    PRODUCTION_URL = 'https://version.gitlab.com/usage_data'
-    STAGING_URL = 'https://gitlab-services-version-gitlab-com-staging.gs-staging.gitlab.org/usage_data'
-
-    METRICS = %w[leader_issues instance_issues percentage_issues leader_notes instance_notes
-                 percentage_notes leader_milestones instance_milestones percentage_milestones
-                 leader_boards instance_boards percentage_boards leader_merge_requests
-                 instance_merge_requests percentage_merge_requests leader_ci_pipelines
-                 instance_ci_pipelines percentage_ci_pipelines leader_environments instance_environments
-                 percentage_environments leader_deployments instance_deployments percentage_deployments
-                 leader_projects_prometheus_active instance_projects_prometheus_active
-                 percentage_projects_prometheus_active leader_service_desk_issues instance_service_desk_issues
-                 percentage_service_desk_issues].freeze
+    PRODUCTION_BASE_URL = 'https://version.gitlab.com'
+    STAGING_BASE_URL = 'https://gitlab-org-gitlab-services-version-gitlab-com-staging.version-staging.gitlab.org'
+    USAGE_DATA_PATH = 'usage_data'
+    ERROR_PATH = 'usage_ping_errors'
+    METADATA_PATH = 'usage_ping_metadata'
 
     SubmissionError = Class.new(StandardError)
 
+    def initialize(payload: nil)
+      @payload = payload
+    end
+
     def execute
-      return unless ServicePing::PermitDataCategoriesService.new.product_intelligence_enabled?
+      return unless ServicePing::ServicePingSettings.enabled_and_consented?
+
+      start_time = Time.current
 
       begin
-        usage_data = BuildPayloadService.new.execute
-        raw_usage_data, response = submit_usage_data_payload(usage_data)
-      rescue StandardError
-        return unless Gitlab::CurrentSettings.usage_ping_enabled?
+        response = submit_usage_data_payload
 
-        usage_data = Gitlab::UsageData.data(force_refresh: true)
-        raw_usage_data, response = submit_usage_data_payload(usage_data)
+        raise SubmissionError, "Unsuccessful response code: #{response.code}" unless response.success?
+
+        handle_response(response)
+        submit_metadata_payload
+      rescue StandardError => e
+        submit_error_payload(e, start_time)
+
+        raise
       end
+    end
 
-      version_usage_data_id = response.dig('conv_index', 'usage_data_id') || response.dig('dev_ops_score', 'usage_data_id')
+    private
+
+    attr_reader :payload
+
+    def metadata(service_ping_payload)
+      {
+        metadata: {
+          uuid: service_ping_payload[:uuid],
+          metrics: metrics_collection_metadata(service_ping_payload)
+        }
+      }
+    end
+
+    def metrics_collection_metadata(payload, parents = [])
+      return [] unless payload.is_a?(Hash)
+
+      payload.flat_map do |key, metric_value|
+        key_path = parents.dup.append(key)
+        if metric_value.respond_to?(:duration)
+          { name: key_path.join('.'), time_elapsed: metric_value.duration, error: metric_value.error }.compact
+        else
+          metrics_collection_metadata(metric_value, key_path)
+        end
+      end
+    end
+
+    def submit_payload(payload, path: USAGE_DATA_PATH)
+      Gitlab::HTTP.post(
+        URI.join(base_url, path),
+        body: Gitlab::Json.dump(payload),
+        allow_local_requests: true,
+        headers: {
+          'Content-type' => 'application/json',
+          'Accept' => 'application/json'
+        }
+      )
+    end
+
+    def submit_usage_data_payload
+      raise SubmissionError, 'Usage data payload is blank' if payload.blank?
+
+      submit_payload(payload)
+    end
+
+    def handle_response(response)
+      version_usage_data_id =
+        response.dig('conv_index', 'usage_data_id') || response.dig('dev_ops_score', 'usage_data_id')
 
       unless version_usage_data_id.is_a?(Integer) && version_usage_data_id > 0
         raise SubmissionError, "Invalid usage_data_id in response: #{version_usage_data_id}"
       end
 
+      raw_usage_data = save_raw_usage_data(payload)
       raw_usage_data.update_version_metadata!(usage_data_id: version_usage_data_id)
-
-      store_metrics(response)
+      ServicePing::DevopsReport.new(response).execute
     end
 
-    private
+    def submit_error_payload(error, start_time)
+      current_time = Time.current
+      error_payload = {
+        time: current_time,
+        uuid: Gitlab::CurrentSettings.uuid,
+        hostname: Gitlab.config.gitlab.host,
+        version: Gitlab.version_info.to_s,
+        message: "#{error.message.presence || error.class} at #{error.backtrace[0]}",
+        elapsed: (current_time - start_time).round(1)
+      }
 
-    def submit_payload(usage_data)
-      Gitlab::HTTP.post(
-        url,
-        body: usage_data.to_json,
-        allow_local_requests: true,
-        headers: { 'Content-type' => 'application/json' }
-      )
+      submit_payload({ error: error_payload }, path: ERROR_PATH)
     end
 
-    def submit_usage_data_payload(usage_data)
-      raise SubmissionError, 'Usage data is blank' if usage_data.blank?
-
-      raw_usage_data = save_raw_usage_data(usage_data)
-
-      response = submit_payload(usage_data)
-
-      raise SubmissionError, "Unsuccessful response code: #{response.code}" unless response.success?
-
-      [raw_usage_data, response]
+    def submit_metadata_payload
+      submit_payload(metadata(payload), path: METADATA_PATH)
     end
 
     def save_raw_usage_data(usage_data)
-      RawUsageData.safe_find_or_create_by(recorded_at: usage_data[:recorded_at]) do |record|
+      # safe_find_or_create_by! was originally called here.
+      # We merely switched to `find_or_create_by!`
+      # rubocop: disable CodeReuse/ActiveRecord
+      RawUsageData.find_or_create_by(recorded_at: usage_data[:recorded_at]) do |record|
         record.payload = usage_data
+        record.organization_id = Organizations::Organization::DEFAULT_ORGANIZATION_ID
       end
-    end
-
-    def store_metrics(response)
-      metrics = response['conv_index'] || response['dev_ops_score'] # leaving dev_ops_score here, as the response data comes from the gitlab-version-com
-
-      return unless metrics.present?
-
-      DevOpsReport::Metric.create!(
-        metrics.slice(*METRICS)
-      )
+      # rubocop: enable CodeReuse/ActiveRecord
     end
 
     # See https://gitlab.com/gitlab-org/gitlab/-/issues/233615 for details
-    def url
-      if Rails.env.production?
-        PRODUCTION_URL
-      else
-        STAGING_URL
-      end
+    def base_url
+      Rails.env.production? ? PRODUCTION_BASE_URL : STAGING_BASE_URL
     end
   end
 end

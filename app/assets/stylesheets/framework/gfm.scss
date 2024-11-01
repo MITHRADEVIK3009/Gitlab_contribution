@@ -4,17 +4,21 @@
 
 .gfm-commit,
 .gfm-commit_range {
-  @include gl-font-monospace;
+  @apply gl-font-monospace;
   font-size: 95%;
 }
 
-.gfm-project_member {
+// Increase specificity to ensure that it is applied
+.gfm-project_member.gfm-project_member,
+.md a.gfm-project_member {
   padding: 0 2px;
-  background-color: $blue-100;
-  border-radius: $border-radius-default;
+  color: var(--gl-link-mention-text-color-default);
+  background-color: var(--gl-link-mention-background-color-default);
+  border-radius: $gl-border-radius-base;
 
   &.current-user {
-    background-color: $orange-50;
+    color: var(--gl-link-mention-text-color-current);
+    background-color: var(--gl-link-mention-background-color-current);
   }
 }
 
@@ -32,8 +36,8 @@
   width: $chip-size;
   height: $chip-size;
   background: $white;
-  background-image: linear-gradient(135deg, $gray-dark 25%, transparent 0%, transparent 75%, $gray-dark 0%),
-    linear-gradient(135deg, $gray-dark 25%, transparent 0%, transparent 75%, $gray-dark 0%);
+  background-image: linear-gradient(135deg, $gray-100 25%, transparent 0%, transparent 75%, $gray-100 0%),
+    linear-gradient(135deg, $gray-100 25%, transparent 0%, transparent 75%, $gray-100 0%);
   background-size: $bg-size $bg-size;
   background-position: 0 0, $bg-pos $bg-pos;
 
@@ -43,6 +47,6 @@
     height: 100%;
     margin-bottom: 2px;
     border-radius: 3px;
-    border: 1px solid $black-transparent;
+    border: 1px solid $t-gray-a-24;
   }
 }

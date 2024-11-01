@@ -2,69 +2,33 @@
 
 require 'spec_helper'
 
-RSpec.describe Security::CreateOrchestrationPolicyWorker do
+RSpec.describe Security::CreateOrchestrationPolicyWorker, feature_category: :security_policy_management do
   describe '#perform' do
-    let_it_be(:configuration) { create(:security_orchestration_policy_configuration) }
-    let_it_be(:schedule) { create(:security_orchestration_policy_rule_schedule, security_orchestration_policy_configuration: configuration) }
-
-    before do
-      allow_next_instance_of(Repository) do |repository|
-        allow(repository).to receive(:blob_data_at).and_return({ scan_execution_policy: active_policies }.to_yaml)
-      end
-    end
+    let(:configuration) { create(:security_orchestration_policy_configuration, configured_at: configured_at) }
 
     subject(:worker) { described_class.new }
 
-    context 'when policy is valid' do
-      let(:active_policies) do
-        [
-          {
-            name: 'Scheduled DAST 1',
-            description: 'This policy runs DAST for every 20 mins',
-            enabled: true,
-            rules: [{ type: 'schedule', branches: %w[production], cadence: '*/20 * * * *' }],
-            actions: [
-              { scan: 'dast', site_profile: 'Site Profile', scanner_profile: 'Scanner Profile' }
-            ]
-          },
-          {
-            name: 'Scheduled DAST 2',
-            description: 'This policy runs DAST for every 20 mins',
-            enabled: true,
-            rules: [{ type: 'schedule', branches: %w[production], cadence: '*/20 * * * *' }],
-            actions: [
-              { scan: 'dast', site_profile: 'Site Profile', scanner_profile: 'Scanner Profile' }
-            ]
-          }
-        ]
-      end
+    context 'when newly created' do
+      let(:configured_at) { nil }
 
-      it 'executes the process rule service' do
-        active_policies.each_with_index do |policy, policy_index|
-          expect_next_instance_of(Security::SecurityOrchestrationPolicies::ProcessRuleService,
-                                  policy_configuration: configuration, policy_index: policy_index, policy: policy) do |service|
-            expect(service).to receive(:execute)
-          end
-        end
+      it 'schedules Security::SyncScanPoliciesWorker job' do
+        expect(Security::SyncScanPoliciesWorker).to receive(:perform_async).with(configuration.id)
 
-        expect { worker.perform }.not_to change(Security::OrchestrationPolicyRuleSchedule, :count)
+        worker.perform
       end
     end
 
-    context 'when policy is invalid' do
-      let(:active_policies) do
-        [
-          {
-            key: 'invalid',
-            label: 'invalid'
-          }
-        ]
+    context 'when project has been updated earlier than configuration policy', :freeze_time do
+      let(:configured_at) { 10.minutes.from_now }
+
+      before do
+        allow(configuration.security_policy_management_project).to receive(:last_repository_updated_at) { Time.current }
       end
 
-      it 'does not execute process rule service' do
-        expect(Security::SecurityOrchestrationPolicies::ProcessRuleService).not_to receive(:new)
+      it 'does not schedules Security::SyncScanPoliciesWorker job' do
+        expect(Security::SyncScanPoliciesWorker).not_to receive(:perform_async)
 
-        expect { worker.perform }.to change(Security::OrchestrationPolicyRuleSchedule, :count).by(-1)
+        worker.perform
       end
     end
   end

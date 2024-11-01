@@ -1,6 +1,6 @@
 import { GlFormInput } from '@gitlab/ui';
 import { shallowMount } from '@vue/test-utils';
-import { GlFormGroup } from 'jest/registry/shared/stubs';
+import { GlFormGroup } from 'jest/packages_and_registries/shared/stubs';
 import component from '~/packages_and_registries/settings/project/components/expiration_run_text.vue';
 import {
   NEXT_CLEANUP_LABEL,
@@ -9,10 +9,10 @@ import {
 
 describe('ExpirationToggle', () => {
   let wrapper;
-  const value = 'foo';
+  const value = new Date().toISOString();
 
-  const findInput = () => wrapper.find(GlFormInput);
-  const findFormGroup = () => wrapper.find(GlFormGroup);
+  const findInput = () => wrapper.findComponent(GlFormInput);
+  const findFormGroup = () => wrapper.findComponent(GlFormGroup);
 
   const mountComponent = (propsData) => {
     wrapper = shallowMount(component, {
@@ -22,11 +22,6 @@ describe('ExpirationToggle', () => {
       propsData,
     });
   };
-
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
 
   describe('structure', () => {
     it('has an input component', () => {
@@ -49,7 +44,7 @@ describe('ExpirationToggle', () => {
   describe('formattedValue', () => {
     it.each`
       valueProp    | enabled  | expected
-      ${value}     | ${true}  | ${value}
+      ${value}     | ${true}  | ${'July 6, 2020 at 12:00:00 AM GMT'}
       ${value}     | ${false} | ${NOT_SCHEDULED_POLICY_TEXT}
       ${undefined} | ${false} | ${NOT_SCHEDULED_POLICY_TEXT}
       ${undefined} | ${true}  | ${NOT_SCHEDULED_POLICY_TEXT}

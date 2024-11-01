@@ -29,11 +29,6 @@ describe('DAST Modal', () => {
     createWrapper();
   });
 
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
-
   it('has the download button with required attrs', () => {
     const downloadLink = findDownloadLink();
 
@@ -45,7 +40,7 @@ describe('DAST Modal', () => {
 
   it('should contain the dynamic title', () => {
     createWrapper({ scannedResourcesCount: 20 });
-    expect(wrapper.find(GlModal).props('title')).toBe('20 Scanned URLs');
+    expect(wrapper.findComponent(GlModal).props('title')).toBe('20 Scanned URLs');
   });
 
   it('should not show download button when link is not present', () => {

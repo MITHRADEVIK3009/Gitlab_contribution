@@ -2,7 +2,8 @@
 
 require 'spec_helper'
 
-RSpec.describe 'epics swimlanes sidebar', :js do
+RSpec.describe 'epics swimlanes sidebar', :js, feature_category: :team_planning,
+  quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/390752' do
   include BoardHelpers
 
   let_it_be(:user) { create(:user) }
@@ -55,11 +56,11 @@ RSpec.describe 'epics swimlanes sidebar', :js do
   end
 
   def first_card
-    find("[data-testid='board-lane-unassigned-issues']").first("[data-testid='board_card']")
+    find_by_testid('board-lane-unassigned-issues').first("[data-testid='board-card']")
   end
 
   def first_card_with_epic
-    find("[data-testid='board-epic-lane-issues']").first("[data-testid='board_card']")
+    find_by_testid('board-epic-lane-issues').first("[data-testid='board-card']")
   end
 
   def refresh_and_click_first_card

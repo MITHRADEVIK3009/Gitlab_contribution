@@ -9,11 +9,13 @@
 class LegacyDiffNote < Note
   include NoteOnDiff
 
+  self.allow_legacy_sti_class = true
+
   serialize :st_diff # rubocop:disable Cop/ActiveRecordSerialize
 
   validates :line_code, presence: true, line_code: true
 
-  before_create :set_diff
+  before_create :set_diff, unless: :skip_setting_st_diff?
 
   def discussion_class(*)
     LegacyDiffDiscussion
@@ -88,6 +90,10 @@ class LegacyDiffNote < Note
     diff ||= find_diff
 
     self.st_diff = diff.to_hash if diff
+  end
+
+  def skip_setting_st_diff?
+    st_diff.present? && importing?
   end
 
   def diff_for_line_code

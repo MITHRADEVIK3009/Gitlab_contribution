@@ -1,38 +1,29 @@
-import { shallowMount, createLocalVue } from '@vue/test-utils';
-import DownloadTestCoverage from 'ee/analytics/repository_analytics/components/download_test_coverage.vue';
+import { shallowMount } from '@vue/test-utils';
 import GroupRepositoryAnalytics, {
   VISIT_EVENT_FEATURE_FLAG,
   VISIT_EVENT_NAME,
 } from 'ee/analytics/repository_analytics/components/group_repository_analytics.vue';
+import TestCoverageSummary from 'ee/analytics/repository_analytics/components/test_coverage_summary.vue';
+import TestCoverageTable from 'ee/analytics/repository_analytics/components/test_coverage_table.vue';
 import Api from '~/api';
 
-const localVue = createLocalVue();
 jest.mock('~/api.js');
 
 describe('Group repository analytics app', () => {
   let wrapper;
 
   const createComponent = (glFeatures = {}) => {
-    wrapper = shallowMount(GroupRepositoryAnalytics, { localVue, provide: { glFeatures } });
+    wrapper = shallowMount(GroupRepositoryAnalytics, { provide: { glFeatures } });
   };
-
-  afterEach(() => {
-    wrapper.destroy();
-  });
 
   describe('test coverage', () => {
     beforeEach(() => {
       createComponent();
     });
 
-    it('renders test coverage header', () => {
-      const header = wrapper.find('[data-testid="test-coverage-header"]');
-
-      expect(header.exists()).toBe(true);
-    });
-
-    it('renders the download test coverage component', () => {
-      expect(wrapper.find(DownloadTestCoverage).exists()).toBe(true);
+    it('renders coverage summary and coverage table components', () => {
+      expect(wrapper.findComponent(TestCoverageSummary).exists()).toBe(true);
+      expect(wrapper.findComponent(TestCoverageTable).exists()).toBe(true);
     });
   });
 
@@ -44,16 +35,6 @@ describe('Group repository analytics app', () => {
 
       it('tracks a visit event on mount', () => {
         expect(Api.trackRedisHllUserEvent).toHaveBeenCalledWith(VISIT_EVENT_NAME);
-      });
-    });
-
-    describe('with the feature flag disabled', () => {
-      beforeEach(() => {
-        createComponent({ [VISIT_EVENT_FEATURE_FLAG]: false });
-      });
-
-      it('does not track a visit event on mount', () => {
-        expect(Api.trackRedisHllUserEvent).not.toHaveBeenCalled();
       });
     });
   });

@@ -1,114 +1,172 @@
-import { GlLink, GlButton } from '@gitlab/ui';
-import { createLocalVue, mount } from '@vue/test-utils';
+import Vue from 'vue';
+// eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import GeoReplicableItem from 'ee/geo_replicable/components/geo_replicable_item.vue';
+import GeoReplicableStatus from 'ee/geo_replicable/components/geo_replicable_status.vue';
+import GeoReplicableTimeAgo from 'ee/geo_replicable/components/geo_replicable_time_ago.vue';
 import { ACTION_TYPES } from 'ee/geo_replicable/constants';
 import { getStoreConfig } from 'ee/geo_replicable/store';
-import { MOCK_BASIC_FETCH_DATA_MAP, MOCK_REPLICABLE_TYPE } from '../mock_data';
+import { MOCK_BASIC_GRAPHQL_DATA, MOCK_REPLICABLE_TYPE } from '../mock_data';
 
-const localVue = createLocalVue();
-localVue.use(Vuex);
+Vue.use(Vuex);
 
 describe('GeoReplicableItem', () => {
   let wrapper;
-  const mockReplicable = MOCK_BASIC_FETCH_DATA_MAP[0];
+  const mockReplicable = MOCK_BASIC_GRAPHQL_DATA[0];
 
   const actionSpies = {
-    initiateReplicableSync: jest.fn(),
+    initiateReplicableAction: jest.fn(),
   };
 
   const defaultProps = {
     name: mockReplicable.name,
-    projectId: mockReplicable.projectId,
+    registryId: mockReplicable.id,
     syncStatus: mockReplicable.state,
     lastSynced: mockReplicable.lastSyncedAt,
-    lastVerified: null,
-    lastChecked: null,
+    lastVerified: mockReplicable.verifiedAt,
   };
 
-  const createComponent = (props = {}) => {
-    const fakeStore = new Vuex.Store({
-      ...getStoreConfig({ replicableType: MOCK_REPLICABLE_TYPE, graphqlFieldName: null }),
+  const createComponent = (props = {}, state = {}, featureFlags = {}) => {
+    const store = new Vuex.Store({
+      ...getStoreConfig({
+        replicableType: MOCK_REPLICABLE_TYPE,
+        ...state,
+      }),
       actions: actionSpies,
     });
 
-    wrapper = mount(GeoReplicableItem, {
-      localVue,
-      store: fakeStore,
+    wrapper = shallowMountExtended(GeoReplicableItem, {
+      store,
       propsData: {
         ...defaultProps,
         ...props,
       },
+      provide: { glFeatures: { ...featureFlags } },
     });
   };
 
-  afterEach(() => {
-    wrapper.destroy();
+  const findReplicableItemHeader = () => wrapper.findByTestId('replicable-item-header');
+  const findReplicableItemSyncStatus = () =>
+    findReplicableItemHeader().findComponent(GeoReplicableStatus);
+  const findResyncButton = () => wrapper.findByTestId('geo-resync-item');
+  const findReverifyButton = () => wrapper.findByTestId('geo-reverify-item');
+  const findReplicableItemNoLinkText = () => findReplicableItemHeader().find('span');
+  const findReplicableItemTimeAgos = () => wrapper.findAllComponents(GeoReplicableTimeAgo);
+  const findReplicableTimeAgosDateStrings = () =>
+    findReplicableItemTimeAgos().wrappers.map((w) => w.props('dateString'));
+  const findReplicableTimeAgosDefaultTexts = () =>
+    findReplicableItemTimeAgos().wrappers.map((w) => w.props('defaultText'));
+
+  describe.each`
+    verificationEnabled | showResyncAction | showReverifyAction
+    ${false}            | ${true}          | ${false}
+    ${true}             | ${true}          | ${true}
+  `('template', ({ verificationEnabled, showResyncAction, showReverifyAction }) => {
+    describe(`when verificationEnabled is ${verificationEnabled}`, () => {
+      beforeEach(() => {
+        createComponent(null, { verificationEnabled });
+      });
+
+      it('renders GeoReplicableStatus', () => {
+        expect(findReplicableItemSyncStatus().exists()).toBe(true);
+      });
+
+      it('renders title as plain text', () => {
+        expect(findReplicableItemNoLinkText().text()).toBe(mockReplicable.name);
+      });
+
+      it(`${showResyncAction ? 'does' : 'does not'} render Resync Button`, () => {
+        expect(findResyncButton().exists()).toBe(showResyncAction);
+      });
+
+      it(`${showReverifyAction ? 'does' : 'does not'} render Reverify Button`, () => {
+        expect(findReverifyButton().exists()).toBe(showReverifyAction);
+      });
+    });
   });
 
-  const findCard = () => wrapper.find('.card');
-  const findGlLink = () => findCard().find(GlLink);
-  const findGlButton = () => findCard().find(GlButton);
-  const findCardHeader = () => findCard().find('.card-header');
-  const findTextTitle = () => findCardHeader().find('span');
-  const findCardBody = () => findCard().find('.card-body');
-
-  describe('template', () => {
+  describe('Resync button action', () => {
     beforeEach(() => {
-      createComponent();
+      createComponent(null, null);
     });
 
-    it('renders card', () => {
-      expect(findCard().exists()).toBe(true);
-    });
+    it('calls initiateReplicableAction when clicked', () => {
+      findResyncButton().vm.$emit('click');
 
-    it('renders card header', () => {
-      expect(findCardHeader().exists()).toBe(true);
-    });
-
-    it('renders card body', () => {
-      expect(findCardBody().exists()).toBe(true);
-    });
-
-    describe('with projectId', () => {
-      it('GlLink renders correctly', () => {
-        expect(findGlLink().exists()).toBe(true);
-        expect(findGlLink().text()).toBe(mockReplicable.name);
-      });
-
-      describe('ReSync Button', () => {
-        it('renders', () => {
-          expect(findGlButton().exists()).toBe(true);
-        });
-
-        it('calls initiateReplicableSync when clicked', () => {
-          findGlButton().trigger('click');
-          expect(actionSpies.initiateReplicableSync).toHaveBeenCalledWith(expect.any(Object), {
-            projectId: mockReplicable.projectId,
-            name: mockReplicable.name,
-            action: ACTION_TYPES.RESYNC,
-          });
-        });
+      expect(actionSpies.initiateReplicableAction).toHaveBeenCalledWith(expect.any(Object), {
+        registryId: defaultProps.registryId,
+        name: defaultProps.name,
+        action: ACTION_TYPES.RESYNC,
       });
     });
+  });
 
-    describe('without projectId', () => {
-      beforeEach(() => {
-        createComponent({ projectId: null });
-      });
+  describe('Reverify button action', () => {
+    beforeEach(() => {
+      createComponent(null, { verificationEnabled: true });
+    });
 
-      it('Text title renders correctly', () => {
-        expect(findTextTitle().exists()).toBe(true);
-        expect(findTextTitle().text()).toBe(mockReplicable.name);
-      });
+    it('calls initiateReplicableAction when clicked', () => {
+      findReverifyButton().vm.$emit('click');
 
-      it('GlLink does not render', () => {
-        expect(findGlLink().exists()).toBe(false);
+      expect(actionSpies.initiateReplicableAction).toHaveBeenCalledWith(expect.any(Object), {
+        registryId: defaultProps.registryId,
+        name: defaultProps.name,
+        action: ACTION_TYPES.REVERIFY,
       });
+    });
+  });
 
-      it('ReSync Button does not render', () => {
-        expect(findGlButton().exists()).toBe(false);
-      });
+  describe('when verificationEnabled is true', () => {
+    beforeEach(() => {
+      createComponent(null, { verificationEnabled: 'true' });
+    });
+
+    it('renders GeoReplicableTimeAgo component for each element in timeAgoArray', () => {
+      expect(findReplicableItemTimeAgos().length).toBe(2);
+    });
+
+    it('passes the correct date strings to the GeoReplicableTimeAgo component', () => {
+      expect(findReplicableTimeAgosDateStrings().length).toBe(2);
+      expect(findReplicableTimeAgosDateStrings()).toStrictEqual([
+        mockReplicable.lastSyncedAt,
+        mockReplicable.verifiedAt,
+      ]);
+    });
+
+    it('passes the correct date defaultTexts to the GeoReplicableTimeAgo component', () => {
+      expect(findReplicableTimeAgosDefaultTexts().length).toBe(2);
+      expect(findReplicableTimeAgosDefaultTexts()).toStrictEqual([
+        GeoReplicableItem.i18n.unknown,
+        GeoReplicableItem.i18n.unknown,
+      ]);
+    });
+  });
+
+  describe('when verificationEnabled is false', () => {
+    beforeEach(() => {
+      createComponent(null, { verificationEnabled: 'false' });
+    });
+
+    it('renders GeoReplicableTimeAgo component for each element in timeAgoArray', () => {
+      expect(findReplicableItemTimeAgos().length).toBe(2);
+    });
+
+    it('passes the correct date strings to the GeoReplicableTimeAgo component', () => {
+      expect(findReplicableTimeAgosDateStrings().length).toBe(2);
+      expect(findReplicableTimeAgosDateStrings()).toStrictEqual([
+        mockReplicable.lastSyncedAt,
+        mockReplicable.verifiedAt,
+      ]);
+    });
+
+    it('passes the correct date defaultTexts to the GeoReplicableTimeAgo component', () => {
+      expect(findReplicableTimeAgosDefaultTexts().length).toBe(2);
+      expect(findReplicableTimeAgosDefaultTexts()).toStrictEqual([
+        GeoReplicableItem.i18n.unknown,
+        GeoReplicableItem.i18n.nA,
+      ]);
     });
   });
 });

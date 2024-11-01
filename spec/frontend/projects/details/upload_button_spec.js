@@ -1,10 +1,7 @@
 import { GlButton } from '@gitlab/ui';
 import { shallowMount } from '@vue/test-utils';
 import UploadButton from '~/projects/details/upload_button.vue';
-import { trackFileUploadEvent } from '~/projects/upload_file_experiment_tracking';
 import UploadBlobModal from '~/repository/components/upload_blob_modal.vue';
-
-jest.mock('~/projects/upload_file_experiment_tracking');
 
 const MODAL_ID = 'details-modal-upload-blob';
 
@@ -30,16 +27,12 @@ describe('UploadButton', () => {
     wrapper = createComponent();
   });
 
-  afterEach(() => {
-    wrapper.destroy();
-  });
-
   it('displays an upload button', () => {
-    expect(wrapper.find(GlButton).exists()).toBe(true);
+    expect(wrapper.findComponent(GlButton).exists()).toBe(true);
   });
 
   it('contains a modal', () => {
-    const modal = wrapper.find(UploadBlobModal);
+    const modal = wrapper.findComponent(UploadBlobModal);
 
     expect(modal.exists()).toBe(true);
     expect(modal.props('modalId')).toBe(MODAL_ID);
@@ -47,11 +40,7 @@ describe('UploadButton', () => {
 
   describe('when clickinig the upload file button', () => {
     beforeEach(() => {
-      wrapper.find(GlButton).vm.$emit('click');
-    });
-
-    it('tracks the click_upload_modal_trigger event', () => {
-      expect(trackFileUploadEvent).toHaveBeenCalledWith('click_upload_modal_trigger');
+      wrapper.findComponent(GlButton).vm.$emit('click');
     });
 
     it('opens the modal', () => {

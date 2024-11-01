@@ -2,12 +2,11 @@
 
 require 'spec_helper'
 
-RSpec.describe ChatNames::AuthorizeUserService do
+RSpec.describe ChatNames::AuthorizeUserService, feature_category: :user_profile do
   describe '#execute' do
-    subject { described_class.new(service, params) }
-
     let(:result) { subject.execute }
-    let(:service) { create(:service) }
+
+    subject { described_class.new(params) }
 
     context 'when all parameters are valid' do
       let(:params) { { team_id: 'T0001', team_domain: 'myteam', user_id: 'U0001', user_name: 'user' } }

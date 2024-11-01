@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Geo::CacheInvalidationEventStore do
+RSpec.describe Geo::CacheInvalidationEventStore, feature_category: :geo_replication do
   include EE::GeoHelpers
 
   let_it_be(:secondary_node) { create(:geo_node) }
@@ -19,7 +19,7 @@ RSpec.describe Geo::CacheInvalidationEventStore do
     end
 
     context 'when the key is an Array' do
-      let(:cache_key) { %w{a cache key} }
+      let(:cache_key) { %w[a cache key] }
 
       it 'expands the key' do
         expect(subject.key).to eq('a/cache/key')
@@ -46,7 +46,7 @@ RSpec.describe Geo::CacheInvalidationEventStore do
 
         expected_message = {
           class: described_class.name,
-          host: "localhost",
+          gitlab_host: "localhost",
           cache_key: '',
           message: 'Cache invalidation event could not be created',
           error: "Validation failed: Key can't be blank"

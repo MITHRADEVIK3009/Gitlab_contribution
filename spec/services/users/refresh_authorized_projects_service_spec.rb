@@ -2,14 +2,14 @@
 
 require 'spec_helper'
 
-RSpec.describe Users::RefreshAuthorizedProjectsService do
+RSpec.describe Users::RefreshAuthorizedProjectsService, feature_category: :user_management do
   include ExclusiveLeaseHelpers
 
   # We're using let! here so that any expectations for the service class are not
   # triggered twice.
   let!(:project) { create(:project) }
 
-  let(:user) { project.namespace.owner }
+  let(:user) { project.namespace.first_owner }
   let(:service) { described_class.new(user) }
 
   describe '#execute', :clean_gitlab_redis_shared_state do
@@ -29,8 +29,7 @@ RSpec.describe Users::RefreshAuthorizedProjectsService do
       context 'incorrect_auth_found_callback callback' do
         let(:user) { create(:user) }
         let(:service) do
-          described_class.new(user,
-                              incorrect_auth_found_callback: callback)
+          described_class.new(user, incorrect_auth_found_callback: callback)
         end
 
         it 'is called' do
@@ -45,18 +44,30 @@ RSpec.describe Users::RefreshAuthorizedProjectsService do
 
       context 'missing_auth_found_callback callback' do
         let(:service) do
-          described_class.new(user,
-                              missing_auth_found_callback: callback)
+          described_class.new(user, missing_auth_found_callback: callback)
         end
 
         it 'is called' do
           ProjectAuthorization.delete_all
 
-          expect(callback).to receive(:call).with(project.id, Gitlab::Access::MAINTAINER).once
+          expect(callback).to receive(:call).with(project.id, Gitlab::Access::OWNER).once
 
           service.execute
         end
       end
+    end
+
+    it 'logs the duration statistics' do
+      expect(Gitlab::AppJsonLogger).to receive(:info).with(
+        hash_including(
+          event: 'authorized_projects_refresh',
+          user_id: user.id,
+          obtain_redis_lease_duration_s: anything,
+          find_records_due_for_refresh_duration_s: anything,
+          update_authorizations_duration_s: anything
+        )
+      )
+      service.execute
     end
   end
 
@@ -67,45 +78,44 @@ RSpec.describe Users::RefreshAuthorizedProjectsService do
 
     it 'updates the authorized projects of the user' do
       project2 = create(:project)
-      to_remove = user.project_authorizations
+      project_authorization = user.project_authorizations
         .create!(project: project2, access_level: Gitlab::Access::MAINTAINER)
 
+      to_be_removed = [project_authorization.project_id]
+
+      to_be_added = [
+        { user_id: user.id, project_id: project.id, access_level: Gitlab::Access::OWNER }
+      ]
+
       expect(service).to receive(:update_authorizations)
-        .with([to_remove.project_id], [[user.id, project.id, Gitlab::Access::MAINTAINER]])
+        .with(to_be_removed, to_be_added)
 
       service.execute_without_lease
-    end
-
-    it 'removes duplicate entries' do
-      [Gitlab::Access::MAINTAINER, Gitlab::Access::REPORTER].each do |access_level|
-        user.project_authorizations.create!(project: project, access_level: access_level)
-      end
-
-      expect(service).to(
-        receive(:update_authorizations)
-          .with([project.id], [[user.id, project.id, Gitlab::Access::MAINTAINER]])
-          .and_call_original)
-
-      service.execute_without_lease
-
-      expect(user.project_authorizations.count).to eq(1)
-      project_authorization = ProjectAuthorization.where(
-        project_id: project.id,
-        user_id: user.id,
-        access_level: Gitlab::Access::MAINTAINER)
-      expect(project_authorization).to exist
     end
 
     it 'sets the access level of a project to the highest available level' do
       user.project_authorizations.delete_all
 
-      to_remove = user.project_authorizations
+      project_authorization = user.project_authorizations
         .create!(project: project, access_level: Gitlab::Access::DEVELOPER)
 
+      to_be_removed = [project_authorization.project_id]
+
+      to_be_added = [
+        { user_id: user.id, project_id: project.id, access_level: Gitlab::Access::OWNER }
+      ]
+
       expect(service).to receive(:update_authorizations)
-        .with([to_remove.project_id], [[user.id, project.id, Gitlab::Access::MAINTAINER]])
+        .with(to_be_removed, to_be_added)
 
       service.execute_without_lease
+    end
+
+    it 'updates project_authorizations_recalculated_at', :freeze_time do
+      default_date = Time.zone.local('2010')
+      expect do
+        service.execute_without_lease
+      end.to change { user.project_authorizations_recalculated_at }.from(default_date).to(Time.zone.now)
     end
 
     it 'returns a User' do
@@ -116,10 +126,7 @@ RSpec.describe Users::RefreshAuthorizedProjectsService do
   describe '#update_authorizations' do
     context 'when there are no rows to add and remove' do
       it 'does not change authorizations' do
-        expect(user).not_to receive(:remove_project_authorizations)
-        expect(ProjectAuthorization).not_to receive(:insert_authorizations)
-
-        service.update_authorizations([], [])
+        expect { service.update_authorizations([], []) }.to not_change { user.project_authorizations.count }
       end
     end
 
@@ -134,7 +141,11 @@ RSpec.describe Users::RefreshAuthorizedProjectsService do
     it 'inserts authorizations that should be added' do
       user.project_authorizations.delete_all
 
-      service.update_authorizations([], [[user.id, project.id, Gitlab::Access::MAINTAINER]])
+      to_be_added = [
+        { user_id: user.id, project_id: project.id, access_level: Gitlab::Access::MAINTAINER }
+      ]
+
+      service.update_authorizations([], to_be_added)
 
       authorizations = user.project_authorizations
 
@@ -149,18 +160,23 @@ RSpec.describe Users::RefreshAuthorizedProjectsService do
       service = described_class.new(user, source: source)
       user.project_authorizations.delete_all
 
-      expect(Gitlab::AppJsonLogger).to(
-        receive(:info)
-          .with(event: 'authorized_projects_refresh',
-                user_id: user.id,
-                'authorized_projects_refresh.source': source,
-                'authorized_projects_refresh.rows_deleted_count': 0,
-                'authorized_projects_refresh.rows_added_count': 1,
-                'authorized_projects_refresh.rows_deleted_slice': [],
-                'authorized_projects_refresh.rows_added_slice': [[user.id, project.id, Gitlab::Access::MAINTAINER]])
+      expect(Gitlab::AppJsonLogger).to receive(:info).with(
+        hash_including(
+          event: 'authorized_projects_refresh',
+          user_id: user.id,
+          'authorized_projects_refresh.source': source,
+          'authorized_projects_refresh.rows_deleted_count': 0,
+          'authorized_projects_refresh.rows_added_count': 1,
+          'authorized_projects_refresh.rows_deleted_slice': [],
+          'authorized_projects_refresh.rows_added_slice': [[user.id, project.id, Gitlab::Access::MAINTAINER, true]]
+        )
       )
 
-      service.update_authorizations([], [[user.id, project.id, Gitlab::Access::MAINTAINER]])
+      to_be_added = [
+        { user_id: user.id, project_id: project.id, access_level: Gitlab::Access::MAINTAINER }
+      ]
+
+      service.update_authorizations([], to_be_added)
     end
   end
 end

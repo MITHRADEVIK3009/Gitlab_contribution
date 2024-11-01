@@ -33,38 +33,23 @@ module Gitlab
             found_licenses[license.canonical_id] ||= license
           end
 
+          def dependency_names
+            found_licenses.values.flat_map(&:dependencies).map(&:name).uniq
+          end
+
           def by_license_name(name)
-            licenses.find { |license| license.name == name }
-          end
-
-          def apply_details_from!(dependency_list_report)
-            return if dependency_list_report.blank?
-
-            merge_dependencies_info!(dependency_list_report.dependencies_with_licenses)
-          end
-
-          def merge_dependencies_info!(dependencies_with_licenses)
-            return if dependencies_with_licenses.blank?
-            return if found_licenses.empty?
-
-            found_licenses.values.each do |license|
-              matched_dependencies = dependencies_with_licenses.select do |dependency|
-                dependency[:licenses].map { |l| l[:name] }.include?(license.name)
-              end
-
-              matched_dependencies.each do |dependency|
-                license_dependency = license.dependencies.find { |l_dependency| l_dependency.name == dependency[:name] }
-
-                next unless license_dependency
-
-                license_dependency.path = dependency.dig(:location, :blob_path)
-              end
-            end
+            licenses.find { |license| license.name.casecmp?(name) }
           end
 
           def violates?(software_license_policies)
             policies_with_matching_license_name = software_license_policies.denied.with_license_by_name(license_names)
             policies_with_matching_spdx_id = software_license_policies.denied.by_spdx(licenses.map(&:id).compact)
+            policies_with_matching_spdx_id.or(policies_with_matching_license_name).exists?
+          end
+
+          def violates_for_licenses?(software_license_policies, ids, names)
+            policies_with_matching_license_name = software_license_policies.denied.with_license_by_name(names)
+            policies_with_matching_spdx_id = software_license_policies.denied.by_spdx(ids)
             policies_with_matching_spdx_id.or(policies_with_matching_license_name).exists?
           end
 
@@ -77,12 +62,6 @@ module Gitlab
               unchanged: (base & head),
               removed: (base - head)
             }
-          end
-
-          def self.parse_from(json)
-            new.tap do |report|
-              ::Gitlab::Ci::Parsers::LicenseCompliance::LicenseScanning.new.parse!(json, report)
-            end
           end
 
           private

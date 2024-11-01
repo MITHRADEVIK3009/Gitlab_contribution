@@ -3,24 +3,25 @@
 module Mutations
   module Epics
     class Create < BaseMutation
+      graphql_name 'CreateEpic'
+
       include Mutations::ResolvesGroup
       prepend Mutations::SharedEpicArguments
-
-      graphql_name 'CreateEpic'
 
       authorize :create_epic
 
       field :epic,
-            Types::EpicType,
-            null: true,
-            description: 'The created epic.'
+        Types::EpicType,
+        null: true,
+        description: 'Created epic.'
 
       def resolve(args)
         group_path = args.delete(:group_path)
 
-        validate_arguments!(args)
-
         group = authorized_find!(group_path: group_path)
+
+        validate_arguments!(args, group)
+
         epic = ::Epics::CreateService.new(group: group, current_user: current_user, params: args).execute
 
         response_object = epic if epic.valid?
@@ -39,3 +40,6 @@ module Mutations
     end
   end
 end
+
+# JH required
+::Mutations::Epics::Create.prepend_mod

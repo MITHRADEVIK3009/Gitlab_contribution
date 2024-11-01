@@ -4,6 +4,7 @@ import {
   REPORT_FILE_TYPES,
 } from 'ee_else_ce/vue_shared/security_reports/constants';
 
+// eslint-disable-next-line max-params
 const addReportTypeIfExists = (acc, reportTypes, reportType, getName, downloadPath) => {
   if (reportTypes && reportTypes.includes(reportType)) {
     acc.push({
@@ -14,7 +15,7 @@ const addReportTypeIfExists = (acc, reportTypes, reportType, getName, downloadPa
   }
 };
 
-const extractSecurityReportArtifacts = (reportTypes, jobs) => {
+export const extractSecurityReportArtifacts = (reportTypes, jobs) => {
   return jobs.reduce((acc, job) => {
     const artifacts = job.artifacts?.nodes ?? [];
 
@@ -38,14 +39,4 @@ const extractSecurityReportArtifacts = (reportTypes, jobs) => {
 
     return acc;
   }, []);
-};
-
-export const extractSecurityReportArtifactsFromPipeline = (reportTypes, data) => {
-  const jobs = data.project?.pipeline?.jobs?.nodes ?? [];
-  return extractSecurityReportArtifacts(reportTypes, jobs);
-};
-
-export const extractSecurityReportArtifactsFromMergeRequest = (reportTypes, data) => {
-  const jobs = data.project?.mergeRequest?.headPipeline?.jobs?.nodes ?? [];
-  return extractSecurityReportArtifacts(reportTypes, jobs);
 };

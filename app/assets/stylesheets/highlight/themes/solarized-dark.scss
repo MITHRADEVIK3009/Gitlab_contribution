@@ -1,6 +1,7 @@
 /* https://gist.github.com/qguv/7936275 */
 
 @import '../common';
+@import 'highlight.js/styles/base16/solarized-dark';
 
 /*
 * Solarized dark colors
@@ -10,6 +11,7 @@ $solarized-dark-new-idiff: rgba(133, 153, 0, 0.25);
 $solarized-dark-old-bg: rgba(220, 50, 47, 0.3);
 $solarized-dark-old-idiff: rgba(220, 50, 47, 0.25);
 $solarized-dark-border: #113b46;
+$solarized-dark-code-mark: #113953;
 $solarized-dark-pre-bg: #002b36;
 $solarized-dark-pre-color: #93a1a1;
 $solarized-dark-pre-border: #113b46;
@@ -19,7 +21,6 @@ $solarized-dark-line-color-new: #5a766c;
 $solarized-dark-line-color-old: #7a6c71;
 $solarized-dark-highlight: #094554;
 $solarized-dark-hll-bg: #174652;
-$solarized-dark-over-bg: #9f9ab5;
 $solarized-dark-expanded-bg: #010d10;
 $solarized-dark-coverage: #859900;
 $solarized-dark-no-coverage: #cb4b16;
@@ -36,6 +37,7 @@ $solarized-dark-cm: #586e75;
 $solarized-dark-cp: #859900;
 $solarized-dark-c1: #586e75;
 $solarized-dark-cs: #859900;
+$solarized-dark-cd: #586e75;
 $solarized-dark-gd: #2aa198;
 $solarized-dark-ge: #93a1a1;
 $solarized-dark-gr: #dc322f;
@@ -92,20 +94,63 @@ $solarized-dark-vg: #268bd2;
 $solarized-dark-vi: #268bd2;
 $solarized-dark-il: #2aa198;
 
+:root {
+  --default-diff-color-deletion: #ff362c;
+  --default-diff-color-addition: #647e0e;
+}
+
 .code.solarized-dark {
+  // Highlight.js theme overrides (https://gitlab.com/gitlab-org/gitlab/-/issues/365167)
+  // We should be able to remove the overrides once the upstream issue is fixed (https://github.com/sourcegraph/sourcegraph/issues/23251)
+    @include hljs-override('string', $solarized-dark-s);
+    @include hljs-override('attr', $solarized-dark-na);
+    @include hljs-override('attribute', $solarized-dark-n);
+    @include hljs-override('selector-tag', $solarized-dark-nt);
+    @include hljs-override('keyword', $solarized-dark-k);
+    @include hljs-override('variable', $solarized-dark-nv);
+    @include hljs-override('variable\\.language_', $solarized-dark-k);
+    @include hljs-override('variable\\.language', $solarized-dark-k);
+    @include hljs-override('variable\\.constant', $solarized-dark-no);
+    @include hljs-override('title', $solarized-dark-nf);
+    @include hljs-override('name', $solarized-dark-k);
+    @include hljs-override('tag', $solarized-dark-nt);
+    @include hljs-override('type', $solarized-dark-nc);
+    @include hljs-override('number', $solarized-dark-mf);
+    @include hljs-override('literal', $solarized-dark-kc);
+    @include hljs-override('built_in', $solarized-dark-n);
+    @include hljs-override('section', $solarized-dark-gh);
+    @include hljs-override('bullet', $solarized-dark-n);
+    @include hljs-override('subst', $solarized-dark-p);
+    @include hljs-override('symbol', $solarized-dark-ni);
+    @include hljs-override('title\\.class_\\.inherited__', $solarized-dark-no);
+    @include hljs-override('title\\.class', $solarized-dark-nc);
+    @include hljs-override('title\\.class\\.inherited', $solarized-dark-no);
+    @include hljs-override('title\\.function', $solarized-dark-nf);
+    @include hljs-override('params', $solarized-dark-nb);
+
   // Line numbers
-  .file-line-num {
-    @include line-number-link($solarized-dark-line-color);
+  .file-line-blame {
+    @include line-link($white, 'git');
+  }
+
+  .line-links {
+    @include line-hover-bg($solarized-dark-pre-bg);
   }
 
   .line-numbers,
-  .diff-line-num {
+  .diff-line-num,
+  .code-search-line {
     background-color: $solarized-dark-line-bg;
   }
 
   .diff-line-num,
   .diff-line-num a {
     color: $solarized-dark-line-color;
+  }
+
+  .diff-grid-row.line_holder.diff-tr .diff-td.commented:not(.hll) {
+    --highlight-border-color: #{$blue-600};
+    background-color: $blue-900;
   }
 
   // Code itself
@@ -121,8 +166,8 @@ $solarized-dark-il: #2aa198;
     color: $solarized-dark-pre-color;
   }
 
-  .line_expansion {
-    @include diff-expansion($solarized-dark-line-bg, $solarized-dark-border, $solarized-dark-kd);
+  .diff-line-expand-button {
+    @include diff-expansion(lighten($solarized-dark-pre-bg, 10%), $gray-200, lighten($solarized-dark-pre-bg, 20%), $white);
   }
 
   // Diff line
@@ -133,32 +178,43 @@ $solarized-dark-il: #2aa198;
       @include dark-diff-match-line;
     }
 
-    .diff-td.diff-line-num.hll:not(.empty-cell),
-    .diff-td.line-coverage.hll:not(.empty-cell),
-    .diff-td.line-codequality.hll:not(.empty-cell),
-    .diff-td.line_content.hll:not(.empty-cell),
-    td.diff-line-num.hll:not(.empty-cell),
-    td.line-coverage.hll:not(.empty-cell),
-    td.line_content.hll:not(.empty-cell) {
-      background-color: $solarized-dark-hll-bg;
-      border-color: darken($solarized-dark-hll-bg, 15%);
+    &.diff-grid-row {
+      --diff-expansion-background-color: #{lighten($solarized-dark-pre-bg, 10%)};
+
+      @include dark-diff-expansion-line;
+    }
+
+    .diff-td.diff-line-num.hll,
+    .diff-td.line-coverage.hll,
+    .diff-td.line-inline-findings.hll,
+    .diff-td.line_content.hll,
+    td.diff-line-num.hll,
+    td.line-coverage.hll,
+    td.line_content.hll {
+      --highlight-border-color: #{$orange-500};
+      background-color: $orange-800;
     }
 
     .line-coverage {
       @include line-coverage-border-color($solarized-dark-coverage, $solarized-dark-no-coverage);
     }
 
-    .diff-grid-left:hover,
-    .diff-grid-right:hover {
+    &:not(.match) .diff-grid-left:hover,
+    &:not(.match) .diff-grid-right:hover,
+    &.code-search-line:hover {
       .diff-line-num:not(.empty-cell) {
-        @include line-number-hover($solarized-dark-over-bg);
+        @include line-number-hover-dark;
       }
     }
 
     .diff-line-num.new,
     .line-coverage.new,
-    .line-codequality.new,
-    .line_content.new {
+    .line-inline-findings.new,
+    .line_content.new,
+    .diff-line-num.new-nomappinginraw,
+    .line-coverage.new-nomappinginraw,
+    .line-inline-findings.new-nomappinginraw,
+    .line_content.new-nomappinginraw {
       @include diff-background($solarized-dark-new-bg, $solarized-dark-new-idiff, $solarized-dark-border);
 
       &::before,
@@ -169,8 +225,12 @@ $solarized-dark-il: #2aa198;
 
     .diff-line-num.old,
     .line-coverage.old,
-    .line-codequality.old,
-    .line_content.old {
+    .line-inline-findings.old,
+    .line_content.old,
+    .diff-line-num.old-nomappinginraw,
+    .line-coverage.old-nomappinginraw,
+    .line-inline-findings.old-nomappinginraw,
+    .line_content.old-nomappinginraw {
       @include diff-background($solarized-dark-old-bg, $solarized-dark-old-idiff, $solarized-dark-border);
 
       &::before,
@@ -182,7 +242,7 @@ $solarized-dark-il: #2aa198;
     .diff-line-num {
       &.is-over,
       &.hll:not(.empty-cell).is-over {
-        @include line-number-hover($solarized-dark-over-bg);
+        @include line-number-hover-dark;
       }
     }
 
@@ -214,6 +274,27 @@ $solarized-dark-il: #2aa198;
   // highlight line via anchor
   pre .hll {
     background-color: $solarized-dark-hll-bg !important;
+  }
+
+  // mark lines via mark_multiple_lines
+  pre.solarized-dark code {
+    .selected-inline-section-marker {
+      background: $solarized-dark-code-mark !important;
+    }
+
+    .inline-section-marker {
+      background: $solarized-dark-hll-bg;
+    }
+  }
+
+  .file-holder div.code.solarized-dark {
+    .selected-inline-number-mark {
+      color: $gray-200;
+    }
+
+    .unselected-inline-number-mark {
+      color: $gray-600;
+    }
   }
 
   // Search result highlight
@@ -257,6 +338,7 @@ $solarized-dark-il: #2aa198;
   .cp { color: $solarized-dark-cp; } /* Comment.Preproc */
   .c1 { color: $solarized-dark-c1; } /* Comment.Single */
   .cs { color: $solarized-dark-cs; } /* Comment.Special */
+  .cd { color: $solarized-dark-cd; } /* Comment.Doc */
   .gd { color: $solarized-dark-gd; } /* Generic.Deleted */
   .ge { /* Generic.Emph */
     color: $solarized-dark-ge;

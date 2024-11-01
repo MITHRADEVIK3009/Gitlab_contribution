@@ -2,12 +2,13 @@
 
 require 'spec_helper'
 
-RSpec.describe Dast::ScannerProfilesBuild, type: :model do
+RSpec.describe Dast::ScannerProfilesBuild, :dynamic_analysis,
+  feature_category: :dynamic_application_security_testing do
   subject { create(:dast_scanner_profiles_build) }
 
   describe 'associations' do
-    it { is_expected.to belong_to(:ci_build).class_name('Ci::Build').inverse_of(:dast_scanner_profiles_build).required }
-    it { is_expected.to belong_to(:dast_scanner_profile).class_name('DastScannerProfile').inverse_of(:dast_scanner_profiles_builds).required }
+    it { is_expected.to belong_to(:ci_build).class_name('Ci::Build').required }
+    it { is_expected.to belong_to(:dast_scanner_profile).class_name('DastScannerProfile').required }
   end
 
   describe 'validations' do
@@ -26,5 +27,10 @@ RSpec.describe Dast::ScannerProfilesBuild, type: :model do
         expect(subject.errors.full_messages).to include('Ci build project_id must match dast_scanner_profile.project_id')
       end
     end
+  end
+
+  it_behaves_like 'cleanup by a loose foreign key' do
+    let!(:model) { create(:dast_scanner_profiles_build) }
+    let(:parent) { model.ci_build }
   end
 end

@@ -2,7 +2,9 @@
 
 require 'spec_helper'
 
-RSpec.describe Mutations::Issues::Create do
+RSpec.describe Mutations::Issues::Create, feature_category: :api do
+  include GraphqlHelpers
+
   let_it_be(:project) { create(:project) }
   let_it_be(:user) { create(:user) }
   let_it_be(:assignee1) { create(:user) }
@@ -19,8 +21,7 @@ RSpec.describe Mutations::Issues::Create do
       description: 'new description',
       confidential: true,
       due_date: Date.tomorrow,
-      discussion_locked: true,
-      issue_type: 'issue'
+      discussion_locked: true
     }
   end
 
@@ -29,7 +30,8 @@ RSpec.describe Mutations::Issues::Create do
       project_path: project.full_path,
       milestone_id: milestone.to_global_id,
       labels: [project_label1.title, project_label2.title, new_label1, new_label2],
-      assignee_ids: [assignee1.to_global_id, assignee2.to_global_id]
+      assignee_ids: [assignee1.to_global_id, assignee2.to_global_id],
+      issue_type: 'issue'
     }.merge(expected_attributes)
   end
 
@@ -40,7 +42,9 @@ RSpec.describe Mutations::Issues::Create do
     }
   end
 
-  let(:mutation) { described_class.new(object: nil, context: { current_user: user }, field: nil) }
+  let(:query) { GraphQL::Query.new(empty_schema, document: nil, context: {}, variables: {}) }
+  let(:context) { GraphQL::Query::Context.new(query: query, values: { current_user: user }) }
+  let(:mutation) { described_class.new(object: nil, context: context, field: nil) }
   let(:mutated_issue) { subject[:issue] }
 
   specify { expect(described_class).to require_graphql_authorizations(:create_issue) }
@@ -50,14 +54,26 @@ RSpec.describe Mutations::Issues::Create do
       stub_licensed_features(multiple_issue_assignees: false, issue_weights: false)
       project.add_guest(assignee1)
       project.add_guest(assignee2)
-      stub_spam_services
     end
 
-    subject { mutation.resolve(**mutation_params) }
+    def resolve
+      mutation.resolve(**mutation_params)
+    end
+
+    subject { resolve }
 
     context 'when the user does not have permission to create an issue' do
       it 'raises an error' do
         expect { subject }.to raise_error(Gitlab::Graphql::Errors::ResourceNotAvailable)
+      end
+    end
+
+    context 'when the user has exceeded the rate limit' do
+      it 'raises an error' do
+        allow(::Gitlab::ApplicationRateLimiter).to receive(:throttled?).and_return(true)
+        project.add_developer(user)
+
+        expect { resolve }.to raise_error(RateLimitedService::RateLimitedError, _('This endpoint has been requested too many times. Try again later.'))
       end
     end
 
@@ -108,7 +124,7 @@ RSpec.describe Mutations::Issues::Create do
       end
 
       context 'when creating an issue as owner' do
-        let_it_be(:user) { project.owner }
+        let_it_be(:user) { project.first_owner }
 
         before do
           mutation_params.merge!(special_params)
@@ -123,17 +139,6 @@ RSpec.describe Mutations::Issues::Create do
   end
 
   describe "#ready?" do
-    context 'when passing in both labels and label_ids' do
-      before do
-        mutation_params.merge!(label_ids: [project_label1.to_global_id, project_label2.to_global_id])
-      end
-
-      it 'raises exception when mutually exclusive params are given' do
-        expect { mutation.ready?(**mutation_params) }
-          .to raise_error(Gitlab::Graphql::Errors::ArgumentError, /one and only one of/)
-      end
-    end
-
     context 'when passing only `discussion_to_resolve` param' do
       before do
         mutation_params.merge!(discussion_to_resolve: 'abc')

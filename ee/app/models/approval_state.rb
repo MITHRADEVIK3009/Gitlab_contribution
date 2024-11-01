@@ -10,7 +10,7 @@ class ApprovalState
 
   attr_reader :merge_request, :project
 
-  def_delegators :@merge_request, :merge_status, :approved_by_users, :approvals, :approval_feature_available?
+  def_delegators :@merge_request, :merge_status, :approved_by_users, :approvals, :approval_feature_available?, :approved_by?
   alias_method :approved_approvers, :approved_by_users
 
   def initialize(merge_request, target_branch: nil)
@@ -20,8 +20,10 @@ class ApprovalState
   end
 
   # Excludes the author if 'author-approval' is explicitly disabled on project settings.
+  # For Ultimate projects, a scan result policy may override this behaviour by its
+  # `approval_settings.prevent_approval_by_author` attribute.
   def self.filter_author(users, merge_request)
-    return users if merge_request.target_project.merge_requests_author_approval?
+    return users if merge_request.merge_requests_author_approval?
 
     if users.is_a?(ActiveRecord::Relation) && !users.loaded?
       users.where.not(id: merge_request.author_id)
@@ -32,12 +34,12 @@ class ApprovalState
 
   # Excludes the author if 'committers-approval' is explicitly disabled on project settings.
   def self.filter_committers(users, merge_request)
-    return users unless merge_request.target_project.merge_requests_disable_committers_approval?
+    return users unless merge_request.merge_requests_disable_committers_approval?
 
     if users.is_a?(ActiveRecord::Relation) && !users.loaded?
-      users.where.not(id: merge_request.committers.select(:id))
+      users.where.not(id: merge_request.committers(with_merge_commits: true, include_author_when_signed: true).select(:id))
     else
-      users - merge_request.committers
+      users - merge_request.committers(with_merge_commits: true, lazy: true, include_author_when_signed: true)
     end
   end
 
@@ -45,7 +47,15 @@ class ApprovalState
     strong_memoize(:wrapped_approval_rules) do
       next [] unless approval_feature_available?
 
-      user_defined_rules + code_owner_rules + report_approver_rules
+      if merge_request.merged?
+        # After merging, we have historical data that we contain invalid approval rules associated with
+        # the merge request. We should remove any of these invalid approver rules.
+        # We also removed any that are not approved, as they would have not been
+        # applicable at the time of merge.
+        (all_approval_rules - invalid_approvers_rules).select(&:approved?)
+      else
+        all_approval_rules
+      end
     end
   end
 
@@ -62,14 +72,57 @@ class ApprovalState
   end
 
   def approved?
-    strong_memoize(:approved) do
-      wrapped_approval_rules.all?(&:approved?)
+    return false if temporarily_unapproved?
+
+    wrapped_approval_rules.all?(&:approved?)
+  end
+  strong_memoize_attr :approved?
+
+  def expire_unapproved_key!
+    Gitlab::Redis::SharedState.with do |redis|
+      redis.del(temporarily_unapproved_cache_key)
+    end
+  end
+
+  def temporarily_unapprove!
+    Gitlab::Redis::SharedState.with do |redis|
+      redis.set(temporarily_unapproved_cache_key, true, ex: 15.seconds)
+    end
+  end
+
+  def temporarily_unapproved?
+    Gitlab::Redis::SharedState.with do |redis|
+      redis.exists?(temporarily_unapproved_cache_key)
     end
   end
 
   def approvals_required
     strong_memoize(:approvals_required) do
-      wrapped_approval_rules.sum(&:approvals_required)
+      [regular_rules_required + code_owner_rules_required + report_approver_rules_required, any_approver_rules_required].max
+    end
+  end
+
+  def code_owner_rules_required
+    strong_memoize(:code_owner_rules_required) do
+      code_owner_rules.sum(&:approvals_required)
+    end
+  end
+
+  def report_approver_rules_required
+    strong_memoize(:report_approver_rules_required) do
+      report_approver_rules.sum(&:approvals_required)
+    end
+  end
+
+  def regular_rules_required
+    strong_memoize(:regular_rules_required) do
+      regular_approval_rules.sum(&:approvals_required)
+    end
+  end
+
+  def any_approver_rules_required
+    strong_memoize(:any_approver_rules_required) do
+      any_approver_approval_rules.sum(&:approvals_required)
     end
   end
 
@@ -77,12 +130,42 @@ class ApprovalState
   # considered approved.
   def approvals_left
     strong_memoize(:approvals_left) do
-      wrapped_approval_rules.sum(&:approvals_left)
+      [regular_rules_left + code_owner_rules_left + report_approver_rules_left, any_approver_rules_left].max
+    end
+  end
+
+  def code_owner_rules_left
+    strong_memoize(:code_owner_rules_left) do
+      code_owner_rules.sum(&:approvals_left)
+    end
+  end
+
+  def report_approver_rules_left
+    strong_memoize(:report_approver_rules_left) do
+      report_approver_rules.sum(&:approvals_left)
+    end
+  end
+
+  def regular_rules_left
+    strong_memoize(:regular_rules_left) do
+      regular_approval_rules.sum(&:approvals_left)
+    end
+  end
+
+  def any_approver_rules_left
+    strong_memoize(:any_approver_rules_left) do
+      any_approver_approval_rules.sum(&:approvals_left)
     end
   end
 
   def approval_rules_left
-    wrapped_approval_rules.reject(&:approved?)
+    rules = if any_approver_rules_left <= regular_rules_left + code_owner_rules_left + report_approver_rules_left
+              wrapped_approval_rules.reject(&:any_approver?)
+            else
+              wrapped_approval_rules
+            end
+
+    rules.reject(&:approved?)
   end
 
   def approvers
@@ -113,29 +196,30 @@ class ApprovalState
     filter_approvers(rules.flat_map(&:approvers), unactioned: true)
   end
 
-  def can_approve?(user)
-    return merge_request.can_be_approved_by?(user) unless merge_request.approval_feature_available?
-
+  def eligible_for_approval_by?(user)
     return false unless user
     return false unless user.can?(:approve_merge_request, merge_request)
 
     return true if unactioned_approvers.include?(user)
     # Users can only approve once.
-    return false if approvals.where(user: user).any?
+    return false if approved_by?(user)
     # At this point, follow self-approval rules. Otherwise authors must
     # have been in the list of unactioned_approvers to have been approved.
     return false if !authors_can_approve? && merge_request.author == user
-    return false if !committers_can_approve? && merge_request.committers.include?(user)
+
+    if !committers_can_approve? && merge_request.committers(include_author_when_signed: true).include?(user)
+      return false
+    end
 
     true
   end
 
   def authors_can_approve?
-    project.merge_requests_author_approval?
+    merge_request.merge_requests_author_approval?
   end
 
   def committers_can_approve?
-    !project.merge_requests_disable_committers_approval?
+    !merge_request.merge_requests_disable_committers_approval?
   end
 
   # TODO: remove after #1979 is closed
@@ -151,7 +235,7 @@ class ApprovalState
 
   def user_defined_rules
     strong_memoize(:user_defined_rules) do
-      if approval_rules_overwritten?
+      if approval_rules_overwritten? || (merge_request.merged? && user_defined_merge_request_rules.any?)
         user_defined_merge_request_rules
       else
         project.visible_user_defined_rules(branch: target_branch).map do |rule|
@@ -166,9 +250,28 @@ class ApprovalState
     approvals.size
   end
 
+  def invalid_approvers_rules
+    strong_memoize(:invalid_approvers_rules) do
+      all_approval_rules.select do |rule|
+        next if rule.any_approver?
+        next if rule.approvers.any? && rule.approvers.size >= rule.approvals_required
+
+        if rule.code_owner?
+          rule.branch_requires_code_owner_approval?
+        else
+          rule.approvals_required > rule.approvers.size
+        end
+      end
+    end
+  end
+
   private
 
   attr_reader :target_branch
+
+  def temporarily_unapproved_cache_key
+    "mr_#{merge_request.id}_cannot_merge"
+  end
 
   def filter_approvers(approvers, unactioned:)
     approvers = approvers.uniq
@@ -203,13 +306,41 @@ class ApprovalState
     end
   end
 
+  def regular_approval_rules
+    strong_memoize(:regular_approval_rules) do
+      wrapped_approval_rules.select(&:regular?)
+    end
+  end
+
+  def any_approver_approval_rules
+    strong_memoize(:any_approver_approval_rules) do
+      wrapped_approval_rules.select(&:any_approver?)
+    end
+  end
+
   def wrapped_rules
     strong_memoize(:wrapped_rules) do
-      merge_request_rules = merge_request.approval_rules.applicable_to_branch(target_branch)
+      rules = if merge_request.merged?
+                merge_request.applicable_post_merge_approval_rules
+              else
+                merge_request.approval_rules.applicable_to_branch(target_branch)
+              end
 
-      merge_request_rules.map! do |rule|
-        ApprovalWrappedRule.wrap(merge_request, rule)
+      grouped_merge_request_rules = rules.group_by do |rule|
+        rule.from_scan_result_policy? ? :scan_finding : rule.report_type
       end
+
+      grouped_merge_request_rules.flat_map do |report_type, merge_request_rules|
+        Approvals::WrappedRuleSet.wrap(merge_request, merge_request_rules, report_type).wrapped_rules
+      end
+    end
+  end
+
+  def all_approval_rules
+    strong_memoize(:all_approval_rules) do
+      next [] unless approval_feature_available?
+
+      user_defined_rules + code_owner_rules + report_approver_rules
     end
   end
 end

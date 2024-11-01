@@ -12,26 +12,12 @@ module EE
           override :integrations
           def integrations
             super.merge(
-              'github' => [
-                {
-                  required: true,
-                  name: :token,
-                  type: String,
-                  desc: 'GitHub API token with repo:status OAuth scope'
-                },
-                {
-                  required: true,
-                  name: :repository_url,
-                  type: String,
-                  desc: "GitHub repository URL"
-                },
-                {
-                  required: false,
-                  name: :static_context,
-                  type: ::API::Services::Boolean,
-                  desc: 'Append instance name instead of branch to status check name'
-                }
-              ]
+              'github' => ::Integrations::Github.api_arguments,
+              'git-guardian' => ::Integrations::GitGuardian.api_arguments,
+              'google-cloud-platform-artifact-registry' =>
+                ::Integrations::GoogleCloudPlatform::ArtifactRegistry.api_arguments,
+              'google-cloud-platform-workload-identity-federation' =>
+                ::Integrations::GoogleCloudPlatform::WorkloadIdentityFederation.api_arguments
             )
           end
 
@@ -39,8 +25,24 @@ module EE
           def integration_classes
             [
               ::Integrations::Github,
+              ::Integrations::GitGuardian,
+              ::Integrations::GoogleCloudPlatform::ArtifactRegistry,
+              ::Integrations::GoogleCloudPlatform::WorkloadIdentityFederation,
               *super
             ]
+          end
+
+          override :chat_notification_channels
+          def chat_notification_channels
+            [
+              *super,
+              {
+                required: false,
+                name: :vulnerability_channel,
+                type: String,
+                desc: 'The name of the channel to receive vulnerability_events notifications'
+              }
+            ].freeze
           end
         end
       end

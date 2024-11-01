@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe GeoNode, :request_store, :geo, type: :model do
+RSpec.describe GeoNode, :request_store, :geo, type: :model, feature_category: :geo_replication do
   using RSpec::Parameterized::TableSyntax
   include ::EE::GeoHelpers
 
@@ -27,7 +27,7 @@ RSpec.describe GeoNode, :request_store, :geo, type: :model do
   context 'validations' do
     subject { build(:geo_node) }
 
-    it { is_expected.to validate_inclusion_of(:selective_sync_type).in_array([nil, *GeoNode::SELECTIVE_SYNC_TYPES]) }
+    it { is_expected.to validate_inclusion_of(:selective_sync_type).in_array(GeoNode::SELECTIVE_SYNC_TYPES).allow_nil }
     it { is_expected.to validate_numericality_of(:repos_max_capacity).is_greater_than_or_equal_to(0) }
     it { is_expected.to validate_numericality_of(:files_max_capacity).is_greater_than_or_equal_to(0) }
     it { is_expected.to validate_numericality_of(:verification_max_capacity).is_greater_than_or_equal_to(0) }
@@ -547,19 +547,26 @@ RSpec.describe GeoNode, :request_store, :geo, type: :model do
     end
   end
 
+  describe '#omniauth_host_url' do
+    it 'returns a string' do
+      expect(new_node.omniauth_host_url).to be_a String
+    end
+
+    it 'is the URL without the trailing slash' do
+      expect("#{new_node.omniauth_host_url}/").to eq(new_node.url)
+    end
+
+    it 'includes schema home port and relative_url without a terminating /' do
+      expected_url = 'https://localhost:3000/gitlab'
+      expect(new_node.omniauth_host_url).to eq(expected_url)
+    end
+  end
+
   describe '#geo_retrieve_url' do
     let(:retrieve_url) { "https://localhost:3000/gitlab/api/#{api_version}/geo/retrieve/package_file/1" }
 
     it 'returns api url based on node uri' do
       expect(new_node.geo_retrieve_url(replicable_name: :package_file, replicable_id: 1)).to eq(retrieve_url)
-    end
-  end
-
-  describe '#geo_transfers_url' do
-    let(:transfers_url) { "https://localhost:3000/gitlab/api/#{api_version}/geo/transfers/lfs/1" }
-
-    it 'returns api url based on node uri' do
-      expect(new_node.geo_transfers_url(:lfs, 1)).to eq(transfers_url)
     end
   end
 
@@ -574,6 +581,12 @@ RSpec.describe GeoNode, :request_store, :geo, type: :model do
   describe '#node_api_url' do
     it 'returns an api url based on the node uri and provided node id' do
       expect(new_primary_node.node_api_url(new_node)).to eq("https://localhost:3000/gitlab/api/#{api_version}/geo_nodes/#{new_node.id}")
+    end
+  end
+
+  describe '#graphql_url' do
+    it 'returns an api url to the graphql endpoint' do
+      expect(new_primary_node.graphql_url).to eq("https://localhost:3000/gitlab/api/#{api_version}/geo/graphql")
     end
   end
 
@@ -629,15 +642,21 @@ RSpec.describe GeoNode, :request_store, :geo, type: :model do
     end
   end
 
-  describe '#geo_projects_url' do
-    it 'returns the Geo Projects url for the specific node' do
-      expected_url = 'https://localhost:3000/gitlab/admin/geo/projects'
+  describe '#geo_replication_details_url' do
+    before do
+      allow(Gitlab::Geo).to receive(:replication_enabled_replicator_classes).and_return(
+        instance_double("Array", first: class_double("Gitlab::Geo::Replicator", replicable_name_plural: 'replicables'))
+      )
+    end
 
-      expect(new_node.geo_projects_url).to eq(expected_url)
+    it 'returns the Geo Replicables url for the specific node' do
+      expected_url = "https://localhost:3000/gitlab/admin/geo/sites/#{new_node.id}/replication/replicables"
+
+      expect(new_node.geo_replication_details_url).to eq(expected_url)
     end
 
     it 'returns nil when node is a primary one' do
-      expect(primary_node.geo_projects_url).to be_nil
+      expect(primary_node.geo_replication_details_url).to be_nil
     end
   end
 

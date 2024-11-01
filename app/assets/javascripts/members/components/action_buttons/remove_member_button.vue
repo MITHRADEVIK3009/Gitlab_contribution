@@ -1,5 +1,6 @@
 <script>
 import { GlButton, GlTooltipDirective } from '@gitlab/ui';
+// eslint-disable-next-line no-restricted-imports
 import { mapActions, mapState } from 'vuex';
 
 export default {
@@ -14,11 +15,6 @@ export default {
       type: Number,
       required: true,
     },
-    memberType: {
-      type: String,
-      required: false,
-      default: null,
-    },
     message: {
       type: String,
       required: true,
@@ -26,11 +22,6 @@ export default {
     title: {
       type: String,
       required: true,
-    },
-    icon: {
-      type: String,
-      required: false,
-      default: 'remove',
     },
     isAccessRequest: {
       type: Boolean,
@@ -42,7 +33,7 @@ export default {
       required: false,
       default: false,
     },
-    oncallSchedules: {
+    userDeletionObstacles: {
       type: Object,
       required: false,
       default: () => ({}),
@@ -59,9 +50,8 @@ export default {
         isAccessRequest: this.isAccessRequest,
         isInvite: this.isInvite,
         memberPath: this.memberPath.replace(':id', this.memberId),
-        memberType: this.memberType,
         message: this.message,
-        oncallSchedules: this.oncallSchedules,
+        userDeletionObstacles: this.userDeletionObstacles,
       };
     },
   },
@@ -78,11 +68,10 @@ export default {
 <template>
   <gl-button
     v-gl-tooltip
-    variant="danger"
     :title="title"
     :aria-label="title"
-    :icon="icon"
-    data-qa-selector="delete_member_button"
+    icon="remove"
+    data-testid="delete-member-button"
     @click="showRemoveMemberModal(modalData)"
   />
 </template>

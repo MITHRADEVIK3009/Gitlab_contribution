@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require 'digest/md5'
-
 module Gitlab
   module Insights
     module Serializers
@@ -116,7 +114,7 @@ module Gitlab
           end
 
           def generate_color_code(label)
-            Gitlab::Insights::STATIC_COLOR_MAP[label] || "##{Digest::MD5.hexdigest(label.to_s)[0..5]}"
+            Gitlab::Insights::STATIC_COLOR_MAP[label] || ::Gitlab::Color.color_for(label).to_s
           end
         end
       end

@@ -4,43 +4,32 @@ module FeatureFlags
   class BaseService < ::BaseService
     include Gitlab::Utils::StrongMemoize
 
-    AUDITABLE_ATTRIBUTES = %w(name description active).freeze
+    AUDITABLE_ATTRIBUTES = %w[name description active].freeze
 
     def success(**args)
       sync_to_jira(args[:feature_flag])
+
+      audit_event(args[:feature_flag], args[:audit_context])
       super
     end
 
     protected
 
-    def audit_event(feature_flag)
-      message = audit_message(feature_flag)
+    def audit_event(feature_flag, context = nil)
+      context ||= audit_context(feature_flag)
 
-      return if message.blank?
+      return if context[:message].blank?
 
-      details =
-        {
-          custom_message: message,
-          target_id: feature_flag.id,
-          target_type: feature_flag.class.name,
-          target_details: feature_flag.name
-        }
-
-      ::AuditEventService.new(
-        current_user,
-        feature_flag.project,
-        details
-      )
+      ::Gitlab::Audit::Auditor.audit(context)
     end
 
-    def save_audit_event(audit_event)
-      return unless audit_event
-
-      audit_event.security_event
+    def update_last_feature_flag_updated_at!
+      Operations::FeatureFlagsClient.update_last_feature_flag_updated_at!(project)
     end
 
     def sync_to_jira(feature_flag)
       return unless feature_flag.present?
+      return unless project.jira_subscription_exists?
 
       seq_id = ::Atlassian::JiraConnect::Client.generate_update_sequence_id
       feature_flag.run_after_commit do
@@ -48,10 +37,11 @@ module FeatureFlags
       end
     end
 
-    def created_scope_message(scope)
-      "Created rule #{scope.environment_scope} "\
-      "and set it as #{scope.active ? "active" : "inactive"} "\
-      "with strategies #{scope.strategies}."
+    def created_strategy_message(strategy)
+      scopes = strategy.scopes
+                 .map { |scope| %("#{scope.environment_scope}") }
+                 .join(', ')
+      %(Created strategy "#{strategy.name}" with scopes #{scopes}.)
     end
 
     def feature_flag_by_name
@@ -64,6 +54,12 @@ module FeatureFlags
       strong_memoize(:feature_flag_scope_by_environment_scope) do
         feature_flag_by_name.scopes.find_by_environment_scope(params[:environment_scope])
       end
+    end
+
+    private
+
+    def audit_message(feature_flag)
+      raise NotImplementedError, "This method should be overriden by subclasses"
     end
   end
 end

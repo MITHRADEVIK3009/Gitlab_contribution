@@ -5,9 +5,9 @@ module Resolvers
     class ProjectsResolver < BaseResolver
       type ::Types::ProjectType, null: true
 
-      argument :search, GraphQL::STRING_TYPE,
-               required: false,
-               description: 'Search query for project name, path, or description.'
+      argument :search, GraphQL::Types::String,
+        required: false,
+        description: 'Search query, which can be for the project name, a path, or a description.'
 
       alias_method :dashboard, :object
 

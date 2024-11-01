@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Groups::ClustersController do
+RSpec.describe Groups::ClustersController, feature_category: :deployment_management do
   include AccessMatchersForController
 
   let_it_be(:group) { create(:group) }
@@ -44,9 +44,11 @@ RSpec.describe Groups::ClustersController do
       context 'when admin mode is enabled', :enable_admin_mode do
         it { expect { go }.to be_allowed_for(:admin) }
       end
+
       context 'when admin mode is disabled' do
         it { expect { go }.to be_denied_for(:admin) }
       end
+
       it { expect { go }.to be_allowed_for(:owner).of(clusterable) }
       it { expect { go }.to be_allowed_for(:maintainer).of(clusterable) }
       it { expect { go }.to be_denied_for(:developer).of(clusterable) }
@@ -61,7 +63,7 @@ RSpec.describe Groups::ClustersController do
     let(:cluster) { create(:cluster_for_group, groups: [group]) }
 
     before do
-      create(:deployment, :success, cluster: cluster)
+      create(:deployment, :success)
     end
 
     def get_cluster_environments
@@ -86,9 +88,11 @@ RSpec.describe Groups::ClustersController do
       context 'when admin mode is enabled', :enable_admin_mode do
         it { expect { get_cluster_environments }.to be_allowed_for(:admin) }
       end
+
       context 'when admin mode is disabled' do
         it { expect { get_cluster_environments }.to be_denied_for(:admin) }
       end
+
       it { expect { get_cluster_environments }.to be_allowed_for(:owner).of(group) }
       it { expect { get_cluster_environments }.to be_allowed_for(:maintainer).of(group) }
       it { expect { get_cluster_environments }.to be_denied_for(:developer).of(group) }

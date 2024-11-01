@@ -5,13 +5,13 @@ fragment AlertDetailItem on AlertManagementAlert {
   ...AlertListItem
   createdAt
   monitoringTool
-  metricsDashboardUrl
   service
   description
   updatedAt
   endedAt
   hosts
   environment {
+    id
     name
     path
   }

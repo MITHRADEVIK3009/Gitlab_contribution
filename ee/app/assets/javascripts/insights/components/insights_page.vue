@@ -1,9 +1,15 @@
 <script>
 import { GlEmptyState } from '@gitlab/ui';
 import { isUndefined } from 'lodash';
+// eslint-disable-next-line no-restricted-imports
 import { mapActions, mapState } from 'vuex';
 
 import { __ } from '~/locale';
+import { InternalEvents } from '~/tracking';
+import {
+  INSIGHTS_CHART_ITEM_SETTINGS,
+  INSIGHTS_CHART_ITEM_TRACKING_CLICK_ACTION,
+} from 'ee/insights/constants';
 import InsightsChart from './insights_chart.vue';
 
 export default {
@@ -11,6 +17,7 @@ export default {
     GlEmptyState,
     InsightsChart,
   },
+  mixins: [InternalEvents.mixin()],
   props: {
     queryEndpoint: {
       type: String,
@@ -60,23 +67,50 @@ export default {
         );
       }
     },
+    onChartItemClicked(dataSourceType) {
+      const { trackingClickAction } = INSIGHTS_CHART_ITEM_SETTINGS[dataSourceType] || {};
+
+      if (trackingClickAction) {
+        this.trackEvent(INSIGHTS_CHART_ITEM_TRACKING_CLICK_ACTION);
+        this.trackEvent(trackingClickAction);
+      }
+    },
   },
 };
 </script>
 <template>
-  <div class="insights-page" data-qa-selector="insights_page">
+  <div class="insights-page" data-testid="insights-page">
     <div v-if="hasChartsConfigured" class="js-insights-page-container">
       <h4 class="text-center">{{ pageConfig.title }}</h4>
-      <div class="insights-charts" data-qa-selector="insights_charts">
+      <div class="insights-charts" data-testid="insights-charts">
         <insights-chart
-          v-for="({ loaded, type, description, data, error }, key, index) in chartData"
+          v-for="(
+            {
+              loaded,
+              type,
+              description,
+              data,
+              dataSourceType,
+              error,
+              filterLabels,
+              collectionLabels,
+              groupBy,
+            },
+            key,
+            index
+          ) in chartData"
           :key="index"
           :loaded="loaded"
           :type="type"
           :title="key"
           :description="description"
           :data="data"
+          :data-source-type="dataSourceType"
           :error="error"
+          :filter-labels="filterLabels"
+          :collection-labels="collectionLabels"
+          :group-by="groupBy"
+          @chart-item-clicked="onChartItemClicked(dataSourceType)"
         />
       </div>
     </div>
@@ -84,7 +118,7 @@ export default {
       v-else
       :title="emptyState.title"
       :description="emptyState.description"
-      svg-path="/assets/illustrations/monitoring/getting_started.svg"
+      svg-path="/assets/illustrations/empty-state/empty-dashboard-md.svg"
     />
   </div>
 </template>

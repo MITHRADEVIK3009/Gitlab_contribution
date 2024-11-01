@@ -5,9 +5,9 @@ class Admin::DeployKeysController < Admin::ApplicationController
   before_action :deploy_key, only: [:destroy, :edit, :update]
 
   feature_category :continuous_delivery
+  urgency :low
 
-  def index
-  end
+  def index; end
 
   def new
     @deploy_key = deploy_keys.new
@@ -22,8 +22,7 @@ class Admin::DeployKeysController < Admin::ApplicationController
     end
   end
 
-  def edit
-  end
+  def edit; end
 
   def update
     if deploy_key.update(update_params)
@@ -46,7 +45,7 @@ class Admin::DeployKeysController < Admin::ApplicationController
   protected
 
   def deploy_key
-    @deploy_key ||= deploy_keys.find(params[:id])
+    @deploy_key ||= deploy_keys.find(params.permit(:id)[:id])
   end
 
   def deploy_keys
@@ -54,7 +53,7 @@ class Admin::DeployKeysController < Admin::ApplicationController
   end
 
   def create_params
-    params.require(:deploy_key).permit(:key, :title)
+    params.require(:deploy_key).permit(:key, :title, :expires_at)
   end
 
   def update_params

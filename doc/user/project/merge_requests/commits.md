@@ -1,87 +1,146 @@
 ---
 stage: Create
 group: Code Review
-info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/engineering/ux/technical-writing/#assignments
-type: index, reference
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+description: "Understand how to read the display of commits in a merge request."
 ---
 
-# Commits tab in merge requests **(FREE)**
+# Commits
 
-The **Commits** tab in a merge request displays a sequential list of commits
-to the Git branch your merge request is based on. From this page, you can review
-full commit messages and copy a commit's SHA when you need to
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** GitLab.com, Self-managed, GitLab Dedicated
+
+A commit records and sends the source code changes to the [repository](../repository/index.md).
+For more information, see [Recording Changes to the Repository](https://git-scm.com/book/en/v2/Git-Basics-Recording-Changes-to-the-Repository).
+
+## Commit changes using the command line
+
+When you use the command line, use [`git commit`](../../../topics/git/commands.md#git-commit).
+You can add multiple commits before pushing your changes.
+
+- **Commit message:**
+
+  A commit message identifies what is changed and why. Use descriptive messages to clarify the changes.
+  In GitLab, you can add keywords to the commit message to perform one of the following actions:
+
+  - **Trigger a GitLab CI/CD pipeline:**
+
+    If the project is configured with [GitLab CI/CD](../../../ci/index.md),
+    you trigger a pipeline per push, not per commit.
+
+  - **Skip pipelines:**
+
+    Add the [`ci skip`](../../../ci/pipelines/index.md#skip-a-pipeline) keyword to
+    your commit message to make GitLab CI/CD skip the pipeline.
+
+  - **Cross-link issues and merge requests:**
+
+    Use [cross-linking](../issues/crosslinking_issues.md#from-commit-messages)
+    to keep track of related parts of your workflow.
+    If you mention an issue or a merge request in a commit message, they are displayed
+    on their respective thread.
+
+- **Cherry-pick a commit:**
+
+  In GitLab, you can [cherry-pick a commit](../merge_requests/cherry_pick_changes.md#cherry-pick-a-single-commit)
+  from the UI.
+
+- **Revert a commit:**
+
+  [Revert a commit](../merge_requests/revert_changes.md#revert-a-commit)
+  from the UI to a selected branch.
+
+- **Sign a commit:**
+
+  Add extra security by [signing your commits](../repository/signed_commits/index.md).
+
+For additional information, see [Stage, commit, and push changes](../../../topics/git/commit.md).
+
+## Merge request commits
+
+Each merge request has a history of the commits made to the source branch
+after the merge request was created.
+
+These commits are displayed on the merge request's **Commits** tab.
+From this tab, you can review commit messages and copy a commit's SHA when you need to
 [cherry-pick changes](cherry_pick_changes.md).
 
-## Merge requests commit navigation
+### View commits in a merge request
 
-> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/18140) in GitLab 13.0.
+To see the commits included in a merge request:
 
-To seamlessly navigate among commits in a merge request:
+1. On the left sidebar, select **Search or go to** and find your project.
+1. Select **Code > Merge requests**, then select your merge request.
+1. To show a list of the commits in the merge request, newest first, select **Commits** .
+   To read more about the commit, select **Toggle commit description** (**{ellipsis_h}**)
+   on any commit.
+1. To view the changes in the commit, select the title of the commit link.
+1. To view other commits in the merge request, either:
 
-1. Select the **Commits** tab.
-1. Select a commit to open it in the single-commit view.
-1. Navigate through the commits by either:
+   - Select **Prev** or **Next**.
+   - Use keyboard shortcuts: <kbd>X</kbd> (previous commit) and <kbd>C</kbd> (next commit).
 
-   - Selecting **Prev** and **Next** buttons below the tab buttons.
-   - Using the <kbd>X</kbd> and <kbd>C</kbd> keyboard shortcuts.
+If your merge request builds upon a previous merge request, you might
+need to [include more commits for context](#show-commits-from-previous-merge-requests).
 
-![Merge requests commit navigation](img/commit_nav_v13_11.png)
+### Show commits from previous merge requests
 
-## View merge request commits in context
+When you review a merge request, you might need information from previous commits
+to help understand the commits you're reviewing. You might need more context
+if another merge request:
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/29274) in GitLab 13.12.
-> - [Deployed behind a feature flag](../../feature_flags.md), enabled by default.
-> - Disabled on GitLab.com.
-> - Not recommended for production use.
-> - To use in GitLab self-managed instances, ask a GitLab administrator to [enable it](#enable-or-disable-viewing-merge-request-commits-in-context). **(FREE SELF)**
-
-WARNING:
-This feature is in [beta](https://about.gitlab.com/handbook/product/gitlab-the-product/#beta)
-and is [incomplete](https://gitlab.com/groups/gitlab-org/-/epics/1192).
-Previously merged commits can be added, but they can't be removed due to
-[this bug](https://gitlab.com/gitlab-org/gitlab/-/issues/325538).
-
-This in-development feature might not be available for your use. There can be
-[risks when enabling features still in development](../../feature_flags.md#risks-when-enabling-features-still-in-development).
-Refer to this feature's version history for more details.
-
-When reviewing a merge request, it helps to have more context about the changes
-made. That includes unchanged lines in unchanged files, and previous commits
-that have already merged that the change is built on.
+- Changed files your current merge request doesn't modify, so those files aren't shown
+  in your current merge request's diff.
+- Changed files that you're modifying in your current merge request, and you need
+  to see the progression of work.
 
 To add previously merged commits to a merge request for more context:
 
-1. Go to your merge request.
-1. Select the **Commits** tab.
-1. Scroll to the end of the list of commits, and select **Add previously merged commits**:
-
-   ![Add previously merged commits button](img/add_previously_merged_commits_button_v14_1.png)
-
+1. On the left sidebar, select **Search or go to** and find your project.
+1. Select **Code > Merge requests**, then select your merge request.
+1. Select **Commits**.
+1. Scroll to the end of the list of commits, and select **Add previously merged commits**.
 1. Select the commits that you want to add.
 1. Select **Save changes**.
 
-To view the changes done on those previously merged commits:
+Previously merged commits are referred to as **Context Commits** in
+the [API](../../../api/merge_request_context_commits.md).
 
-1. On your merge request, select the **Changes** tab.
-1. Scroll to **(file-tree)** **Compare** and select **previously merged commits**:
+### Add a comment to a commit
 
-   ![Previously merged commits](img/previously_merged_commits_v14_1.png)
+WARNING:
+Threads created this way are lost if the commit ID changes after a
+force push.
 
-### Enable or disable viewing merge request commits in context **(FREE SELF)**
+To add discussion to a specific commit:
 
-Viewing merge request commits in context is under development and not ready for production use. It is
-deployed behind a feature flag that is **disabled by default**.
-[GitLab administrators with access to the GitLab Rails console](../../../administration/feature_flags.md)
-can enable it.
+1. On the left sidebar, select **Search or go to** and find your project.
+1. Select **Code > Commits**.
+1. Below the commits, in the **Comment** field, enter a comment.
+1. Save your comment as either a standalone comment, or a thread:
+   - To add a comment, select **Comment**.
+   - To start a thread, select the down arrow (**{chevron-down}**), then select **Start thread**.
 
-To enable it:
+### View diffs between commits
 
-```ruby
-Feature.enable(:context_commits)
-```
+To view the changes between previously merged commits:
 
-To disable it:
+1. On the left sidebar, select **Search or go to** and find your project.
+1. Select **Code > Merge requests**, then select your merge request.
+1. Select **Changes**.
+1. By **Compare** (**{file-tree}**), select the commits to compare:
 
-```ruby
-Feature.disable(:context_commits)
-```
+   ![Previously merged commits](img/previously_merged_commits_v16_0.png)
+
+If you selected to add previously merged commits for context, those commits are
+also shown in the list.
+
+### Find the merge request that introduced a change
+
+When you view the commit details page, GitLab links to one or more merge requests
+that contain that commit.
+
+This behavior only applies to commits that are in the most recent version of a merge
+request. If the commits were in a merge request and were rebased out of that merge
+request, the commits are not linked.

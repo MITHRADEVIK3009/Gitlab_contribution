@@ -14,7 +14,6 @@ module Gitlab
 
         METRICS_SHARD_TAG_PREFIX = 'metrics_shard::'
         DEFAULT_METRICS_SHARD = 'default'
-        JOBS_RUNNING_FOR_PROJECT_MAX_BUCKET = 5
 
         OPERATION_COUNTERS = [
           :build_can_pick,
@@ -57,7 +56,7 @@ module Gitlab
 
         def register_success(job)
           labels = { shared_runner: runner.instance_type?,
-                     jobs_running_for_project: jobs_running_for_project(job),
+                     jobs_running_for_project: job.project_jobs_running_on_instance_runners_count,
                      shard: DEFAULT_METRICS_SHARD }
 
           if runner.instance_type?
@@ -65,29 +64,18 @@ module Gitlab
             labels[:shard] = shard.gsub(METRICS_SHARD_TAG_PREFIX, '') if shard
           end
 
-          self.class.job_queue_duration_seconds.observe(labels, Time.current - job.queued_at) unless job.queued_at.nil?
+          self.class.job_queue_duration_seconds.observe(labels, job.time_in_queue_seconds) unless job.queued_at.nil?
           self.class.attempt_counter.increment
         end
-
-        # rubocop: disable CodeReuse/ActiveRecord
-        def jobs_running_for_project(job)
-          return '+Inf' unless runner.instance_type?
-
-          # excluding currently started job
-          running_jobs_count = job.project.builds.running.where(runner: ::Ci::Runner.instance_type)
-                                  .limit(JOBS_RUNNING_FOR_PROJECT_MAX_BUCKET + 1).count - 1
-          running_jobs_count < JOBS_RUNNING_FOR_PROJECT_MAX_BUCKET ? running_jobs_count : "#{JOBS_RUNNING_FOR_PROJECT_MAX_BUCKET}+"
-        end
-        # rubocop: enable CodeReuse/ActiveRecord
 
         def increment_queue_operation(operation)
           self.class.increment_queue_operation(operation)
         end
 
         def observe_queue_depth(queue, size)
-          return unless Feature.enabled?(:gitlab_ci_builds_queuing_metrics, default_enabled: false)
+          return unless Feature.enabled?(:gitlab_ci_builds_queuing_metrics, type: :ops)
 
-          if !Rails.env.production? && !QUEUE_DEPTH_HISTOGRAMS.include?(queue)
+          if !Rails.env.production? && QUEUE_DEPTH_HISTOGRAMS.exclude?(queue)
             raise ArgumentError, "unknown queue depth label: #{queue}"
           end
 
@@ -95,9 +83,11 @@ module Gitlab
         end
 
         def observe_queue_size(size_proc, runner_type)
-          return unless Feature.enabled?(:gitlab_ci_builds_queuing_metrics, default_enabled: false)
+          return unless Feature.enabled?(:gitlab_ci_builds_queuing_metrics, type: :ops)
 
-          self.class.queue_size_total.observe({ runner_type: runner_type }, size_proc.call.to_f)
+          size = size_proc.call.to_f
+          self.class.queue_size_total.observe({ runner_type: runner_type }, size)
+          self.class.current_queue_size.set({ runner_type: runner_type }, size)
         end
 
         def observe_queue_time(metric, runner_type)
@@ -105,7 +95,7 @@ module Gitlab
 
           result = yield
 
-          return result unless Feature.enabled?(:gitlab_ci_builds_queuing_metrics, default_enabled: false)
+          return result unless Feature.enabled?(:gitlab_ci_builds_queuing_metrics, type: :ops)
 
           seconds = ::Gitlab::Metrics::System.monotonic_time - start_time
 
@@ -122,7 +112,7 @@ module Gitlab
         end
 
         def self.increment_queue_operation(operation)
-          if !Rails.env.production? && !OPERATION_COUNTERS.include?(operation)
+          if !Rails.env.production? && OPERATION_COUNTERS.exclude?(operation)
             raise ArgumentError, "unknown queue operation: #{operation}"
           end
 
@@ -130,7 +120,7 @@ module Gitlab
         end
 
         def self.observe_active_runners(runners_proc)
-          return unless Feature.enabled?(:gitlab_ci_builds_queuing_metrics, default_enabled: false)
+          return unless Feature.enabled?(:gitlab_ci_builds_queuing_metrics, type: :ops)
 
           queue_active_runners_total.observe({}, runners_proc.call.to_f)
         end
@@ -142,7 +132,7 @@ module Gitlab
         def self.failed_attempt_counter
           strong_memoize(:failed_attempt_counter) do
             name = :job_register_attempts_failed_total
-            comment = 'Counts the times a runner tries to register a job'
+            comment = 'Counts the times a runner fails to register a job'
 
             Gitlab::Metrics.counter(name, comment)
           end
@@ -196,6 +186,15 @@ module Gitlab
             labels = {}
 
             Gitlab::Metrics.histogram(name, comment, labels, buckets)
+          end
+        end
+
+        def self.current_queue_size
+          strong_memoize(:current_queue_size) do
+            name = :gitlab_ci_current_queue_size
+            comment = 'Current size of initialized CI/CD builds queue'
+
+            Gitlab::Metrics.gauge(name, comment)
           end
         end
 

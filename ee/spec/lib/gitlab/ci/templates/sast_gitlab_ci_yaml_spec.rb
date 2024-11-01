@@ -2,16 +2,18 @@
 
 require 'spec_helper'
 
-RSpec.describe 'SAST.gitlab-ci.yml' do
+RSpec.describe 'SAST.gitlab-ci.yml', feature_category: :continuous_integration do
+  include Ci::PipelineMessageHelpers
+
   subject(:template) { Gitlab::Template::GitlabCiYmlTemplate.find('SAST') }
 
   describe 'the created pipeline' do
     let(:default_branch) { 'master' }
     let(:files) { { 'README.txt' => '' } }
     let(:project) { create(:project, :custom_repo, files: files) }
-    let(:user) { project.owner }
+    let(:user) { project.first_owner }
     let(:service) { Ci::CreatePipelineService.new(project, user, ref: 'master') }
-    let(:pipeline) { service.execute!(:push).payload }
+    let(:pipeline) { service.execute(:push).payload }
     let(:build_names) { pipeline.builds.pluck(:name) }
 
     before do
@@ -29,7 +31,8 @@ RSpec.describe 'SAST.gitlab-ci.yml' do
         end
 
         it 'includes no jobs' do
-          expect { pipeline }.to raise_error(Ci::CreatePipelineService::CreateError)
+          expect(build_names).to be_empty
+          expect(pipeline.errors.full_messages).to match_array([sanitize_message(Ci::Pipeline.rules_failure_message)])
         end
       end
 
@@ -41,51 +44,39 @@ RSpec.describe 'SAST.gitlab-ci.yml' do
         end
 
         it 'includes no jobs' do
-          expect { pipeline }.to raise_error(Ci::CreatePipelineService::CreateError)
+          expect(build_names).to be_empty
+          expect(pipeline.errors.full_messages).to match_array([sanitize_message(Ci::Pipeline.rules_failure_message)])
         end
       end
 
       context 'by default' do
         describe 'language detection' do
-          sast_experimental_features = { 'SAST_EXPERIMENTAL_FEATURES' => 'true' }
-          android = 'Android'
-          ios = 'iOS'
-          mobsf_android_build = %w(mobsf-android-sast)
-          mobsf_ios_build = %w(mobsf-ios-sast)
-
           using RSpec::Parameterized::TableSyntax
 
-          where(:case_name, :files, :variables, :include_build_names) do
-            android                | { 'AndroidManifest.xml' => '', 'a.java' => '' } | sast_experimental_features                 | mobsf_android_build
-            android                | { 'app/src/main/AndroidManifest.xml' => '' }    | sast_experimental_features                 | mobsf_android_build
-            android                | { 'a/b/AndroidManifest.xml' => '' }             | sast_experimental_features                 | mobsf_android_build
-            android                | { 'a/b/android.apk' => '' }                     | sast_experimental_features                 | mobsf_android_build
-            android                | { 'android.apk' => '' }                         | sast_experimental_features                 | mobsf_android_build
-            'Apex'                 | { 'app.cls' => '' }                             | {}                                         | %w(pmd-apex-sast)
-            'C'                    | { 'app.c' => '' }                               | {}                                         | %w(flawfinder-sast)
-            'C++'                  | { 'app.cpp' => '' }                             | {}                                         | %w(flawfinder-sast)
-            'C#'                   | { 'app.csproj' => '' }                          | {}                                         | %w(security-code-scan-sast)
-            'Elixir'               | { 'mix.exs' => '' }                             | {}                                         | %w(sobelow-sast)
-            'Golang'               | { 'main.go' => '' }                             | {}                                         | %w(gosec-sast)
-            'Groovy'               | { 'app.groovy' => '' }                          | {}                                         | %w(spotbugs-sast)
-            ios                    | { 'a.xcodeproj/x.pbxproj' => '' }               | sast_experimental_features                 | mobsf_ios_build
-            ios                    | { 'a/b/ios.ipa' => '' }                         | sast_experimental_features                 | mobsf_ios_build
-            'Java'                 | { 'app.java' => '' }                            | {}                                         | %w(spotbugs-sast)
-            'Java with MobSF'      | { 'app.java' => '' }                            | sast_experimental_features                 | %w(spotbugs-sast)
-            'Java without MobSF'   | { 'AndroidManifest.xml' => '', 'a.java' => '' } | {}                                         | %w(spotbugs-sast)
-            'Javascript'           | { 'app.js' => '' }                              | {}                                         | %w(eslint-sast semgrep-sast)
-            'JSX'                  | { 'app.jsx' => '' }                             | {}                                         | %w(eslint-sast semgrep-sast)
-            'Javascript Node'      | { 'package.json' => '' }                        | {}                                         | %w(nodejs-scan-sast)
-            'HTML'                 | { 'index.html' => '' }                          | {}                                         | %w(eslint-sast)
-            'Kubernetes Manifests' | { 'Chart.yaml' => '' }                          | { 'SCAN_KUBERNETES_MANIFESTS' => 'true' }  | %w(kubesec-sast)
-            'Multiple languages'   | { 'app.java' => '', 'app.js' => '' }            | {}                                         | %w(eslint-sast spotbugs-sast)
-            'PHP'                  | { 'app.php' => '' }                             | {}                                         | %w(phpcs-security-audit-sast)
-            'Python'               | { 'app.py' => '' }                              | {}                                         | %w(bandit-sast semgrep-sast)
-            'Ruby'                 | { 'config/routes.rb' => '' }                    | {}                                         | %w(brakeman-sast)
-            'Scala'                | { 'app.scala' => '' }                           | {}                                         | %w(spotbugs-sast)
-            'Typescript'           | { 'app.ts' => '' }                              | {}                                         | %w(eslint-sast semgrep-sast)
-            'Typescript JSX'       | { 'app.tsx' => '' }                             | {}                                         | %w(eslint-sast semgrep-sast)
-            'Visual Basic'         | { 'app.vbproj' => '' }                          | {}                                         | %w(security-code-scan-sast)
+          where(:case_name, :files, :variables, :jobs) do
+            'Apex'                 | { 'app.cls' => '' }                                    | {}                                         | %w[pmd-apex-sast]
+            'C'                    | { 'app.c' => '' }                                      | {}                                         | %w[semgrep-sast]
+            'C++'                  | { 'app.cpp' => '' }                                    | {}                                         | %w[semgrep-sast]
+            'C#'                   | { 'app.cs' => '' }                                     | {}                                         | %w[semgrep-sast]
+            'Elixir'               | { 'mix.exs' => '' }                                    | {}                                         | %w[sobelow-sast]
+            'Elixir, nested'       | { 'a/b/mix.exs' => '' }                                | {}                                         | %w[sobelow-sast]
+            'Golang'               | { 'main.go' => '' }                                    | {}                                         | %w[semgrep-sast]
+            'Groovy'               | { 'app.groovy' => '' }                                 | {}                                         | %w[spotbugs-sast]
+            'Java'                 | { 'app.java' => '' }                                   | {}                                         | %w[semgrep-sast]
+            'Javascript'           | { 'app.js' => '' }                                     | {}                                         | %w[semgrep-sast]
+            'JSX'                  | { 'app.jsx' => '' }                                    | {}                                         | %w[semgrep-sast]
+            'Kotlin'               | { 'app.kt' => '' }                                     | {}                                         | %w[semgrep-sast]
+            'Kubernetes Manifests' | { 'Chart.yaml' => '' }                                 | { 'SCAN_KUBERNETES_MANIFESTS' => 'true' }  | %w[kubesec-sast]
+            'Multiple languages'   | { 'app.java' => '', 'app.js' => '', 'app.php' => '' }  | {}                                         | %w[semgrep-sast]
+            'Objective C'          | { 'app.m' => '' }                                      | {}                                         | %w[semgrep-sast]
+            'PHP'                  | { 'app.php' => '' }                                    | {}                                         | %w[semgrep-sast]
+            'Python'               | { 'app.py' => '' }                                     | {}                                         | %w[semgrep-sast]
+            'Ruby'                 | { 'config/routes.rb' => '' }                           | {}                                         | %w[semgrep-sast]
+            'Scala'                | { 'app.scala' => '' }                                  | {}                                         | %w[semgrep-sast]
+            'Scala'                | { 'app.sc' => '' }                                     | {}                                         | %w[semgrep-sast]
+            'Swift'                | { 'app.swift' => '' }                                  | {}                                         | %w[semgrep-sast]
+            'Typescript'           | { 'app.ts' => '' }                                     | {}                                         | %w[semgrep-sast]
+            'Typescript JSX'       | { 'app.tsx' => '' }                                    | {}                                         | %w[semgrep-sast]
           end
 
           with_them do
@@ -95,8 +86,61 @@ RSpec.describe 'SAST.gitlab-ci.yml' do
               end
             end
 
-            it 'creates a pipeline with the expected jobs' do
-              expect(build_names).to include(*include_build_names)
+            it_behaves_like 'acts as branch pipeline', params[:jobs]
+          end
+        end
+      end
+    end
+
+    context 'when project has Ultimate license' do
+      let(:license) { build(:license, plan: License::ULTIMATE_PLAN) }
+
+      before do
+        allow(License).to receive(:current).and_return(license)
+      end
+
+      describe 'language detection' do
+        using RSpec::Parameterized::TableSyntax
+
+        where(:case_name, :files, :variables, :jobs) do
+          'Golang with advanced SAST'              | { 'main.go' => '' }          | { 'GITLAB_ADVANCED_SAST_ENABLED' => 'true' }                 | %w[gitlab-advanced-sast]
+          'Java with advanced SAST'                | { 'app.java' => '' }         | { 'GITLAB_ADVANCED_SAST_ENABLED' => 'true' }                 | %w[gitlab-advanced-sast]
+          'JSP with advanced SAST'                 | { 'app.jsp' => '' }          | { 'GITLAB_ADVANCED_SAST_ENABLED' => 'true' }                 | %w[gitlab-advanced-sast]
+          'Javascript with advanced SAST'          | { 'app.js' => '' }           | { 'GITLAB_ADVANCED_SAST_ENABLED' => 'true' }                 | %w[gitlab-advanced-sast]
+          'C# with advanced SAST'                  | { 'app.cs' => '' }           | { 'GITLAB_ADVANCED_SAST_ENABLED' => 'true' }                 | %w[gitlab-advanced-sast]
+          'Python with advanced SAST'              | { 'app.py' => '' }           | { 'GITLAB_ADVANCED_SAST_ENABLED' => 'true' }                 | %w[gitlab-advanced-sast]
+          'Ruby with advanced SAST'                | { 'config/routes.rb' => '' } | { 'GITLAB_ADVANCED_SAST_ENABLED' => 'true' }                 | %w[gitlab-advanced-sast]
+          'Python and Ruby with advanced SAST'     | { 'app.py' => '', 'config/routes.rb' => '' } | { 'GITLAB_ADVANCED_SAST_ENABLED' => 'true' } | %w[gitlab-advanced-sast]
+          'Python and Objective C with advanced SAST' | { 'app.py' => '', 'app.m' => '' } | { 'GITLAB_ADVANCED_SAST_ENABLED' => 'true' }         | %w[gitlab-advanced-sast semgrep-sast]
+          'Golang without advanced SAST'           | { 'main.go' => '' }          | {}                                                           | %w[semgrep-sast]
+          'Golang with disabled advanced SAST'     | { 'main.go' => '' }          | { 'GITLAB_ADVANCED_SAST_ENABLED' => 'false' }                | %w[semgrep-sast]
+          'Java with disabled advanced SAST'       | { 'app.java' => '' }         | { 'GITLAB_ADVANCED_SAST_ENABLED' => 'false' }                | %w[semgrep-sast]
+          'JSP with disabled advanced SAST'        | { 'app.jsp' => '' }          | { 'GITLAB_ADVANCED_SAST_ENABLED' => 'false' }                | %w[]
+          'Python with disabled advanced SAST'     | { 'app.py' => '' }           | { 'GITLAB_ADVANCED_SAST_ENABLED' => 'false' }                | %w[semgrep-sast]
+          'Ruby with disabled advanced SAST'       | { 'config/routes.rb' => '' } | { 'GITLAB_ADVANCED_SAST_ENABLED' => 'false' }                | %w[semgrep-sast]
+          'Javascript with disabled advanced SAST' | { 'app.js' => '' }           | { 'GITLAB_ADVANCED_SAST_ENABLED' => 'false' }                | %w[semgrep-sast]
+          'C# with disabled advanced SAST'         | { 'app.cs' => '' } | { 'GITLAB_ADVANCED_SAST_ENABLED' => 'false' }                          | %w[semgrep-sast]
+        end
+
+        with_them do
+          before do
+            variables.each do |(key, value)|
+              create(:ci_variable, project: project, key: key, value: value)
+            end
+          end
+
+          it_behaves_like 'acts as branch pipeline', params[:jobs]
+
+          it 'excludes already-covered extensions when both gitlab-advanced-sast and semgrep-sast run' do
+            gitlab_advanced_sast_extensions = %w[.py .go .java .js .jsx .ts .tsx .cjs .mjs .cs]
+
+            if build_names.include?('gitlab-advanced-sast') && build_names.include?('semgrep-sast')
+              # expect the variable SAST_EXCLUDED_PATHS of semgrep-sast to contain the list of extensions supported by gitlab-advanced-sast
+              variables = pipeline.builds.find_by(name: 'semgrep-sast').variables
+              sast_excluded_paths = variables.find { |v| v.key == 'SAST_EXCLUDED_PATHS' }.value
+              gitlab_advanced_sast_extensions.each do |ext|
+                expect(sast_excluded_paths).to include("**/*#{ext}")
+              end
             end
           end
         end

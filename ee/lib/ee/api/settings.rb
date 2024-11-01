@@ -10,6 +10,8 @@ module EE
           extend ::Gitlab::Utils::Override
 
           # rubocop:disable Metrics/CyclomaticComplexity
+          # rubocop:disable Metrics/PerceivedComplexity
+          # rubocop:disable Metrics/AbcSize
           override :filter_attributes_using_license
           def filter_attributes_using_license(attrs)
             unless ::License.feature_available?(:repository_mirrors)
@@ -29,7 +31,7 @@ module EE
             end
 
             unless License.feature_available?(:adjourned_deletion_for_projects_and_groups)
-              attrs = attrs.except(:deletion_adjourned_period)
+              attrs = attrs.except(:delayed_project_deletion, :delayed_group_deletion, :deletion_adjourned_period)
             end
 
             unless License.feature_available?(:disable_name_update_for_users)
@@ -41,7 +43,15 @@ module EE
             end
 
             unless License.feature_available?(:package_forwarding)
-              attrs = attrs.except(:npm_package_requests_forwarding)
+              attrs = attrs.except(
+                :npm_package_requests_forwarding,
+                :pypi_package_requests_forwarding,
+                :maven_package_requests_forwarding
+              )
+            end
+
+            unless ::License.feature_available?(:password_complexity)
+              attrs = attrs.except(*EE::ApplicationSettingsHelper.password_complexity_attributes)
             end
 
             unless License.feature_available?(:default_branch_protection_restriction_in_groups)
@@ -52,13 +62,48 @@ module EE
               attrs = attrs.except(:git_two_factor_session_expiry)
             end
 
-            unless ::Gitlab::Geo.license_allows?
+            unless RegistrationFeatures::MaintenanceMode.feature_available?
               attrs = attrs.except(:maintenance_mode, :maintenance_mode_message)
+            end
+
+            unless License.feature_available?(:git_abuse_rate_limit)
+              attrs = attrs.except(*EE::ApplicationSettingsHelper.git_abuse_rate_limit_attributes)
+            end
+
+            unless License.feature_available?(:disable_personal_access_tokens)
+              attrs = attrs.except(:disable_personal_access_tokens)
+            end
+
+            unless License.feature_available?(:delete_unconfirmed_users)
+              attrs = attrs.except(:delete_unconfirmed_users_attributes)
+            end
+
+            unless License.feature_available?(:disable_private_profiles) &&
+                ::Feature.enabled?(:disallow_private_profiles)
+              attrs = attrs.except(:make_profile_private)
+            end
+
+            unless License.feature_available?(:service_accounts)
+              attrs = attrs.except(:service_access_tokens_expiration_enforced)
+            end
+
+            unless License.ai_features_available?
+              attrs = attrs.except(:duo_features_enabled, :lock_duo_features_enabled)
+            end
+
+            unless CloudConnector::AvailableServices.find_by_name(:code_suggestions)&.purchased?
+              attrs = attrs.except(:disabled_direct_code_suggestions)
+            end
+
+            unless ::License.feature_available?(:cluster_receptive_agents)
+              attrs = attrs.except(:receptive_cluster_agents_enabled)
             end
 
             attrs
           end
           # rubocop:enable Metrics/CyclomaticComplexity
+          # rubocop:enable Metrics/PerceivedComplexity
+          # rubocop:enable Metrics/AbcSize
         end
       end
     end

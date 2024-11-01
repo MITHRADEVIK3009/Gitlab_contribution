@@ -1,26 +1,23 @@
 import { GlAvatar, GlSprintf, GlLink, GlSkeletonLoader } from '@gitlab/ui';
-import { shallowMount } from '@vue/test-utils';
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
+import PageHeading from '~/vue_shared/components/page_heading.vue';
 import component from '~/vue_shared/components/registry/title_area.vue';
 
 describe('title area', () => {
   let wrapper;
 
-  const DYNAMIC_SLOT = 'metadata-dynamic-slot';
-
-  const findSubHeaderSlot = () => wrapper.find('[data-testid="sub-header"]');
-  const findRightActionsSlot = () => wrapper.find('[data-testid="right-actions"]');
-  const findMetadataSlot = (name) => wrapper.find(`[data-testid="${name}"]`);
-  const findTitle = () => wrapper.find('[data-testid="title"]');
-  const findAvatar = () => wrapper.find(GlAvatar);
-  const findInfoMessages = () => wrapper.findAll('[data-testid="info-message"]');
-  const findDynamicSlot = () => wrapper.find(`[data-testid="${DYNAMIC_SLOT}`);
-  const findSlotOrderElements = () => wrapper.findAll('[slot-test]');
-  const findSkeletonLoader = () => wrapper.find(GlSkeletonLoader);
+  const findSubHeaderSlot = () => wrapper.findByTestId('sub-header');
+  const findRightActionsSlot = () => wrapper.findByTestId('right-actions');
+  const findMetadataSlot = (name) => wrapper.findByTestId(name);
+  const findTitle = () => wrapper.findByTestId('page-heading');
+  const findAvatar = () => wrapper.findComponent(GlAvatar);
+  const findInfoMessages = () => wrapper.findAllByTestId('info-message');
+  const findSkeletonLoader = () => wrapper.findComponent(GlSkeletonLoader);
 
   const mountComponent = ({ propsData = { title: 'foo' }, slots } = {}) => {
-    wrapper = shallowMount(component, {
+    wrapper = shallowMountExtended(component, {
       propsData,
-      stubs: { GlSprintf },
+      stubs: { GlSprintf, PageHeading },
       slots: {
         'sub-header': '<div data-testid="sub-header" />',
         'right-actions': '<div data-testid="right-actions" />',
@@ -29,10 +26,11 @@ describe('title area', () => {
     });
   };
 
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
+  const generateSlotMocks = (names) =>
+    names.reduce((acc, current) => {
+      acc[current] = `<div data-testid="${current}" />`;
+      return acc;
+    }, {});
 
   describe('title', () => {
     it('if slot is not present defaults to prop', () => {
@@ -40,6 +38,7 @@ describe('title area', () => {
 
       expect(findTitle().text()).toBe('foo');
     });
+
     it('if slot is present uses slot', () => {
       mountComponent({
         slots: {
@@ -88,24 +87,19 @@ describe('title area', () => {
     ${['metadata-foo', 'metadata-bar']}
     ${['metadata-foo', 'metadata-bar', 'metadata-baz']}
   `('$slotNames metadata slots', ({ slotNames }) => {
-    const slotMocks = slotNames.reduce((acc, current) => {
-      acc[current] = `<div data-testid="${current}" />`;
-      return acc;
-    }, {});
+    const slots = generateSlotMocks(slotNames);
 
-    it('exist when the slot is present', async () => {
-      mountComponent({ slots: slotMocks });
+    it('exist when the slot is present', () => {
+      mountComponent({ slots });
 
-      await wrapper.vm.$nextTick();
       slotNames.forEach((name) => {
         expect(findMetadataSlot(name).exists()).toBe(true);
       });
     });
 
-    it('is/are hidden when metadata-loading is true', async () => {
-      mountComponent({ slots: slotMocks, propsData: { title: 'foo', metadataLoading: true } });
+    it('is/are hidden when metadata-loading is true', () => {
+      mountComponent({ slots, propsData: { title: 'foo', metadataLoading: true } });
 
-      await wrapper.vm.$nextTick();
       slotNames.forEach((name) => {
         expect(findMetadataSlot(name).exists()).toBe(false);
       });
@@ -113,61 +107,18 @@ describe('title area', () => {
   });
 
   describe('metadata skeleton loader', () => {
+    const slots = generateSlotMocks(['metadata-foo']);
+
     it('is hidden when metadata loading is false', () => {
-      mountComponent();
+      mountComponent({ slots });
 
       expect(findSkeletonLoader().exists()).toBe(false);
     });
 
     it('is shown when metadata loading is true', () => {
-      mountComponent({ propsData: { metadataLoading: true } });
+      mountComponent({ propsData: { metadataLoading: true }, slots });
 
       expect(findSkeletonLoader().exists()).toBe(true);
-    });
-  });
-
-  describe('dynamic slots', () => {
-    const createDynamicSlot = () => {
-      return wrapper.vm.$createElement('div', {
-        attrs: {
-          'data-testid': DYNAMIC_SLOT,
-          'slot-test': true,
-        },
-      });
-    };
-    it('shows dynamic slots', async () => {
-      mountComponent();
-      // we manually add a new slot to simulate dynamic slots being evaluated after the initial mount
-      wrapper.vm.$slots[DYNAMIC_SLOT] = createDynamicSlot();
-
-      await wrapper.vm.$nextTick();
-      expect(findDynamicSlot().exists()).toBe(false);
-
-      await wrapper.vm.$nextTick();
-      expect(findDynamicSlot().exists()).toBe(true);
-    });
-
-    it('preserve the order of the slots', async () => {
-      mountComponent({
-        slots: {
-          'metadata-foo': '<div slot-test data-testid="metadata-foo"></div>',
-        },
-      });
-
-      // rewrite slot putting dynamic slot as first
-      wrapper.vm.$slots = {
-        'metadata-dynamic-slot': createDynamicSlot(),
-        'metadata-foo': wrapper.vm.$slots['metadata-foo'],
-      };
-
-      await wrapper.vm.$nextTick();
-      expect(findDynamicSlot().exists()).toBe(false);
-      expect(findMetadataSlot('metadata-foo').exists()).toBe(true);
-
-      await wrapper.vm.$nextTick();
-
-      expect(findSlotOrderElements().at(0).attributes('data-testid')).toBe(DYNAMIC_SLOT);
-      expect(findSlotOrderElements().at(1).attributes('data-testid')).toBe('metadata-foo');
     });
   });
 
@@ -189,7 +140,7 @@ describe('title area', () => {
 
       const message = findInfoMessages().at(0);
 
-      expect(message.find(GlLink).attributes('href')).toBe('bar');
+      expect(message.findComponent(GlLink).attributes('href')).toBe('bar');
       expect(message.text()).toBe('foo link');
     });
 

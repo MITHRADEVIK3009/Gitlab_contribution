@@ -5,12 +5,11 @@ class AdjournedGroupDeletionWorker # rubocop:disable Scalability/IdempotentWorke
 
   data_consistency :always
 
-  sidekiq_options retry: 3
   include CronjobQueue
 
-  INTERVAL = 10.seconds.to_i
+  INTERVAL = 20.seconds.to_i
 
-  feature_category :authentication_and_authorization
+  feature_category :groups_and_projects
 
   def perform
     deletion_cutoff = Gitlab::CurrentSettings.deletion_adjourned_period.days.ago.to_date
@@ -22,8 +21,12 @@ class AdjournedGroupDeletionWorker # rubocop:disable Scalability/IdempotentWorke
       deletion_schedule = group.deletion_schedule
       delay = index * INTERVAL
 
-      with_context(namespace: group, user: deletion_schedule.deleting_user) do
-        GroupDestroyWorker.perform_in(delay, group.id, deletion_schedule.user_id)
+      user = deletion_schedule.deleting_user
+
+      with_context(namespace: group, user: user) do
+        Namespaces::Groups::AdjournedDeletionService
+          .new(group: group, current_user: user, params: { delay: delay })
+          .execute
       end
     end
   end

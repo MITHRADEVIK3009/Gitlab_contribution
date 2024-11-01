@@ -1,0 +1,62 @@
+# frozen_string_literal: true
+
+require 'spec_helper'
+
+RSpec.describe Gitlab::Llm::VertexAi::ModelConfigurations::Chat, feature_category: :ai_abstraction_layer do
+  let_it_be(:host) { 'cloud.gitlab.com' }
+  let_it_be(:project) { 'PROJECT' }
+  let_it_be(:user) { create(:user) }
+
+  subject(:code_chat) { described_class.new(user: user) }
+
+  before do
+    stub_application_setting(vertex_ai_host: host)
+    stub_application_setting(vertex_ai_project: project)
+  end
+
+  describe '#payload' do
+    it 'returns default payload' do
+      messages = [
+        { author: 'user', content: 'foo' },
+        { author: 'content', content: 'bar' },
+        { author: 'user', content: 'baz' }
+      ]
+
+      expect(subject.payload(messages)).to eq(
+        {
+          instances: [
+            {
+              messages: messages
+            }
+          ],
+          parameters: Gitlab::Llm::VertexAi::Configuration.default_payload_parameters
+        }
+      )
+    end
+  end
+
+  describe '#url' do
+    it 'returns correct url replacing default value',
+      quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/480660' do
+      expect(subject.url).to eq(
+        "https://#{host}/ai/v1/proxy/vertex-ai/v1/projects/#{project}/locations/LOCATION/publishers/google/models/chat-bison:predict"
+      )
+    end
+  end
+
+  describe '#as_json' do
+    it 'returns serializable attributes', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/480661' do
+      attrs = {
+        vertex_ai_host: host,
+        vertex_ai_project: project,
+        model: described_class::NAME,
+        temperature: Gitlab::Llm::VertexAi::Configuration::DEFAULT_TEMPERATURE,
+        maxOutputTokens: Gitlab::Llm::VertexAi::Configuration::DEFAULT_MAX_OUTPUT_TOKENS,
+        topK: Gitlab::Llm::VertexAi::Configuration::DEFAULT_TOP_K,
+        topP: Gitlab::Llm::VertexAi::Configuration::DEFAULT_TOP_P
+      }
+
+      expect(subject.as_json).to eq(attrs)
+    end
+  end
+end

@@ -2,18 +2,19 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Delete a DAST Scanner Profile' do
+RSpec.describe 'Delete a DAST Scanner Profile', feature_category: :dynamic_application_security_testing do
   include GraphqlHelpers
-  let!(:dast_scanner_profile) { create(:dast_scanner_profile, project: project, target_timeout: 200, spider_timeout: 5000) }
 
-  let(:dast_scanner_profile_id) { dast_scanner_profile.to_global_id.to_s }
+  let_it_be(:project) { create(:project) }
+  let_it_be(:current_user) { create(:user) }
+  let_it_be(:dast_scanner_profile) { create(:dast_scanner_profile, project: project) }
+
+  let_it_be(:dast_scanner_profile_id) { global_id_of(dast_scanner_profile) }
+
   let(:mutation_name) { :dast_scanner_profile_delete }
+
   let(:mutation) do
-    graphql_mutation(
-      mutation_name,
-      full_path: full_path,
-      id: dast_scanner_profile_id
-    )
+    graphql_mutation(mutation_name, id: dast_scanner_profile_id)
   end
 
   it_behaves_like 'an on-demand scan mutation when user cannot run an on-demand scan'
@@ -22,17 +23,10 @@ RSpec.describe 'Delete a DAST Scanner Profile' do
       expect { subject }.to change { DastScannerProfile.count }.by(-1)
     end
 
-    context 'when the dast_scanner_profile belongs to another project' do
-      let(:project_1) { create(:project, :repository, creator: current_user) }
-      let(:full_path) { project_1.full_path }
-
-      it_behaves_like 'a mutation that returns a top-level access error'
-    end
-
     context 'when the dast_scanner_profile does not exist' do
-      let(:dast_scanner_profile_id) { Gitlab::GlobalId.build(nil, model_name: 'DastScannerProfile', id: 'does_not_exist') }
+      let(:dast_scanner_profile_id) { Gitlab::GlobalId.build(nil, model_name: 'DastScannerProfile', id: non_existing_record_id) }
 
-      it_behaves_like 'a mutation that returns errors in the response', errors: ['Scanner profile not found for given parameters']
+      it_behaves_like 'a mutation that returns top-level errors', errors: [Gitlab::Graphql::Authorize::AuthorizeResource::RESOURCE_ACCESS_ERROR]
     end
   end
 end

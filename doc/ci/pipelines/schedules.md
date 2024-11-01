@@ -1,148 +1,145 @@
 ---
 stage: Verify
 group: Pipeline Execution
-info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/engineering/ux/technical-writing/#assignments
-disqus_identifier: 'https://docs.gitlab.com/ee/user/project/pipelines/schedules.html'
-type: reference, howto
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# Pipeline schedules **(FREE)**
+# Scheduled pipelines
 
-Pipelines are normally run based on certain conditions being met. For example, when a branch is pushed to repository.
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** GitLab.com, Self-managed, GitLab Dedicated
 
-Pipeline schedules can be used to also run [pipelines](index.md) at specific intervals. For example:
-
-- Every month on the 22nd for a certain branch.
-- Once every day.
-
-In addition to using the GitLab UI, pipeline schedules can be maintained using the
-[Pipeline schedules API](../../api/pipeline_schedules.md).
-
-Schedule timing is configured with cron notation, parsed by [Fugit](https://github.com/floraison/fugit).
+Use scheduled pipelines to run GitLab CI/CD [pipelines](index.md) at regular intervals.
 
 ## Prerequisites
 
-In order for a scheduled pipeline to be created successfully:
+For a scheduled pipeline to run:
 
-- The schedule owner must have [permissions](../../user/permissions.md) to merge into the target branch.
-- The pipeline configuration must be valid.
+- The schedule owner must have the Developer role. For pipelines on protected branches,
+  the schedule owner must be [allowed to merge](../../user/project/repository/branches/protected.md#add-protection-to-existing-branches)
+  to the branch.
+- The `.gitlab-ci.yml` file must have valid syntax.
 
-Otherwise the pipeline is not created.
+Otherwise, the pipeline is not created. No error message is displayed.
 
-## Configuring pipeline schedules
+## Add a pipeline schedule
 
-To schedule a pipeline for project:
+To add a pipeline schedule:
 
-1. Navigate to the project's **CI/CD > Schedules** page.
-1. Click the **New schedule** button.
-1. Fill in the **Schedule a new pipeline** form.
-1. Click the **Save pipeline schedule** button.
+1. On the left sidebar, select **Search or go to** and find your project.
+1. Select **Build > Pipeline schedules**.
+1. Select **New schedule** and fill in the form.
+   - **Interval Pattern**: Select one of the preconfigured intervals, or enter a custom
+     interval in [cron notation](../../topics/cron/index.md). You can use any cron value,
+     but scheduled pipelines cannot run more frequently than the instance's
+     [maximum scheduled pipeline frequency](../../administration/cicd/index.md#change-maximum-scheduled-pipeline-frequency).
+   - **Target branch or tag**: Select the branch or tag for the pipeline.
+   - **Variables**: Add any number of [CI/CD variables](../variables/index.md) to the schedule.
+     These variables are available only when the scheduled pipeline runs,
+     and not in any other pipeline run.
 
-![New Schedule Form](img/pipeline_schedules_new_form.png)
+If the project already has the [maximum number of pipeline schedules](../../administration/instance_limits.md#number-of-pipeline-schedules),
+you must delete unused schedules before you can add another.
 
-NOTE:
-Pipelines execution [timing is dependent](#advanced-configuration) on Sidekiq's own schedule.
+## Edit a pipeline schedule
 
-In the **Schedules** index page you can see a list of the pipelines that are
-scheduled to run. The next run is automatically calculated by the server GitLab
-is installed on.
+The owner of a pipeline schedule can edit it:
 
-![Schedules list](img/pipeline_schedules_list.png)
+1. On the left sidebar, select **Search or go to** and find your project.
+1. Select **Build > Pipeline schedules**.
+1. Next to the schedule, select **Edit** (**{pencil}**) and fill in the form.
 
-### Using variables
+The user must have the Developer role or above for the project. If the user is
+not the owner of the schedule, they must first [take ownership](#take-ownership)
+of the schedule.
 
-You can pass any number of arbitrary variables. They are available in
-GitLab CI/CD so that they can be used in your [`.gitlab-ci.yml` file](../../ci/yaml/index.md).
+## Run manually
 
-![Scheduled pipeline variables](img/pipeline_schedule_variables.png)
+To trigger a pipeline schedule manually, so that it runs immediately instead of
+the next scheduled time:
 
-### Using `rules`
+1. On the left sidebar, select **Search or go to** and find your project.
+1. Select **Build > Pipeline schedules**.
+1. On the right of the list, for
+   the pipeline you want to run, select **Run** (**{play}**).
 
-To configure a job to be executed only when the pipeline has been
-scheduled, use the [`rules`](../yaml/index.md#rules) keyword.
+You can manually run scheduled pipelines once per minute.
 
-In this example, `make world` runs in scheduled pipelines, and `make build`
-runs in branch and tag pipelines:
+When you run a scheduled pipeline manually, the pipeline runs with the
+permissions of the user who triggered it, not the permissions of the schedule owner.
 
-```yaml
-job:on-schedule:
-  rules:
-    - if: $CI_PIPELINE_SOURCE == "schedule"
-  script:
-    - make world
+## Take ownership
 
-job:
-  rules:
-    - if: $CI_PIPELINE_SOURCE = "push"
-  script:
-    - make build
-```
+Scheduled pipelines execute with the permissions of the user
+who owns the schedule. The pipeline has access to the same resources as the pipeline owner,
+including [protected environments](../environments/protected_environments.md) and the
+[CI/CD job token](../jobs/ci_job_token.md).
 
-### Advanced configuration **(FREE SELF)**
+To take ownership of a pipeline created by a different user:
 
-The pipelines are not executed exactly on schedule because schedules are handled by
-Sidekiq, which runs according to its interval.
+1. On the left sidebar, select **Search or go to** and find your project.
+1. Select **Build > Pipeline schedules**.
+1. On the right of the list, for
+   the pipeline you want to become owner of, select **Take ownership**.
 
-For example, only two pipelines are created per day if:
+You need at least the Maintainer role to take ownership of a pipeline created by a different user.
 
-- You set a schedule to create a pipeline every minute (`* * * * *`).
-- The Sidekiq worker runs on 00:00 and 12:00 every day (`0 */12 * * *`).
+## Related topics
 
-To change the Sidekiq worker's frequency:
+- [Pipeline schedules API](../../api/pipeline_schedules.md)
+- [Run jobs for scheduled pipelines](../jobs/job_rules.md#run-jobs-for-scheduled-pipelines)
 
-1. Edit the `gitlab_rails['pipeline_schedule_worker_cron']` value in your instance's `gitlab.rb` file.
-1. [Reconfigure GitLab](../../administration/restart_gitlab.md#omnibus-gitlab-reconfigure) for the changes to take effect.
+## Troubleshooting
 
-For GitLab.com, refer to the [dedicated settings page](../../user/gitlab_com/index.md#gitlab-cicd).
+When working with pipeline schedules, you might encounter the following issues.
 
-## Working with scheduled pipelines
+### Short refs are expanded to full refs
 
-After configuration, GitLab supports many functions for working with scheduled pipelines.
+When you provide a short `ref` to the API, it is automatically expanded to a full `ref`.
+This behavior is intended and ensures explicit resource identification.
 
-### Running manually
+The API accepts both short refs (such as `main`) and full refs (such as `refs/heads/main` or `refs/tags/main`).
 
-> [Introduced](https://gitlab.com/gitlab-org/gitlab-foss/-/merge_requests/15700) in GitLab 10.4.
+### Ambiguous refs
 
-To trigger a pipeline schedule manually, click the "Play" button:
+In some cases, the API can't automatically expand a short `ref` to a full `ref`. This can happen when:
 
-![Play Pipeline Schedule](img/pipeline_schedule_play.png)
+- You provide a short `ref` (such as `main`), but both a branch and a tag exist with that name.
+- You provide a short `ref`, but no branch or tag with that name exists.
 
-This schedules a background job to run the pipeline schedule. A flash
-message provides a link to the CI/CD Pipeline index page.
+To resolve this issue, provide the full `ref` to ensure the correct resource is identified.
 
-NOTE:
-To help avoid abuse, users are rate limited to triggering a pipeline once per
-minute.
+### View and optimize pipeline schedules
 
-### Taking ownership
+To prevent [excessive load](pipeline_efficiency.md) caused by too many pipelines starting simultaneously,
+you can review and optimize your pipeline schedules.
 
-Pipelines are executed as a user, who owns a schedule. This influences what projects and other resources the pipeline has access to.
+To get an overview of all existing schedules and identify opportunities to distribute them more evenly:
 
-If a user does not own a pipeline, you can take ownership by clicking the **Take ownership** button.
-The next time a pipeline is scheduled, your credentials are used.
+1. Run this command to extract and format schedule data:
 
-![Schedules list](img/pipeline_schedules_ownership.png)
+   ```shell
+   outfile=/tmp/gitlab_ci_schedules.tsv
+   sudo gitlab-psql --command "
+    COPY (SELECT
+        ci_pipeline_schedules.cron,
+        projects.path   AS project,
+        users.email
+    FROM ci_pipeline_schedules
+    JOIN projects ON projects.id = ci_pipeline_schedules.project_id
+    JOIN users    ON users.id    = ci_pipeline_schedules.owner_id
+    ) TO '$outfile' CSV HEADER DELIMITER E'\t' ;"
+   sort  "$outfile" | uniq -c | sort -n
+   ```
 
-If the owner of a pipeline schedule cannot create
-pipelines on the target branch, the schedule stops creating new
-pipelines.
+1. Review the output to identify popular `cron` patterns.
+   For example, you might see many schedules set to run at the start of each hour (`0 * * * *`).
+1. Adjust the schedules to create a staggered [`cron` pattern](../../topics/cron/index.md#cron-syntax), especially for large repositories.
+   For example, instead of multiple schedules running at the start of each hour, distribute them throughout the hour (`5 * * * *`, `15 * * * *`, `25 * * * *`).
 
-This can happen if, for example:
+### Scheduled pipeline suddenly becomes inactive
 
-- The owner is blocked or removed from the project.
-- The target branch or tag is protected.
-
-In this case, someone with sufficient privileges must take ownership of the
-schedule.
-
-<!-- ## Troubleshooting
-
-Include any troubleshooting steps that you can foresee. If you know beforehand what issues
-one might have when setting this up, or when something is changed, or on upgrading, it's
-important to describe those, too. Think of things that may go wrong and include them here.
-This is important to minimize requests for support, and to avoid doc comments with
-questions that you know someone might ask.
-
-Each scenario can be a third-level heading, e.g. `### Getting error message X`.
-If you have none to add when creating a doc, leave this section in place
-but commented out to help encourage others to add to it in the future. -->
+If a scheduled pipeline status changes to `Inactive` unexpectedly, it might be because
+the owner of the schedule was blocked or removed. [Take ownership](#take-ownership)
+of the schedule to modify and activate it.

@@ -3,6 +3,7 @@
 module Storage
   class Hashed
     attr_accessor :container
+
     delegate :gitlab_shell, :repository_storage, to: :container
 
     REPOSITORY_PATH_PREFIX = '@hashed'
@@ -28,10 +29,6 @@ module Storage
     # without `.git`, `.wiki.git`, or any other extension
     def disk_path
       "#{base_dir}/#{disk_hash}" if disk_hash
-    end
-
-    def rename_repo(old_full_path: nil, new_full_path: nil)
-      true
     end
 
     private

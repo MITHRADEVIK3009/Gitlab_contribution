@@ -2,13 +2,12 @@
 
 module Geo
   class BlobDownloadService
+    include ExclusiveLeaseGuard
     include Gitlab::Geo::LogHelpers
 
     # Imagine a multi-gigabyte LFS object file and an instance on the other side
     # of the earth
     LEASE_TIMEOUT = 8.hours.freeze
-
-    include ExclusiveLeaseGuard
 
     # Initialize a new blob downloader service
     #
@@ -26,25 +25,37 @@ module Geo
     def execute
       try_obtain_lease do
         start_time = Time.current
+        sync_successful = false
 
         registry.start!
 
-        download_result = ::Gitlab::Geo::Replication::BlobDownloader.new(replicator: @replicator).execute
+        begin
+          downloader = ::Gitlab::Geo::Replication::BlobDownloader.new(replicator: @replicator)
+          download_result = downloader.execute
 
-        mark_as_synced = download_result.success || download_result.primary_missing_file
+          sync_successful = process_download_result(download_result)
+        rescue StandardError => error
+          # if an exception raises here, it will be stuck in "started" state until
+          # the cleanup process forces it to failed much later.
+          # To avoid that, catch the error, mark sync as
+          # failed, and re-raise the exception here.
+          registry.failed!(
+            message: "Error while attempting to sync",
+            error: error
+          )
+          track_exception(error)
 
-        if mark_as_synced
-          registry.synced!
-        else
-          message = download_result.reason
-          error = download_result.extra_details&.fetch(:error, nil)
-
-          registry.failed!(message, error)
+          raise error
+        ensure
+          # make sure we're not stuck in a started state still
+          if registry.started?
+            sync_successful ? registry.synced! : registry.failed!(message: "Unknown system error")
+          end
         end
 
-        log_download(mark_as_synced, download_result, start_time)
+        log_download(sync_successful, download_result, start_time)
 
-        !!mark_as_synced
+        sync_successful
       end
     end
 
@@ -54,8 +65,26 @@ module Geo
       @registry ||= @replicator.registry
     end
 
+    def process_download_result(download_result)
+      if download_result.success
+        registry.synced!
+        return true
+      end
+
+      message = download_result.reason
+      error = download_result.extra_details&.delete(:error)
+
+      track_exception(error) if error
+
+      registry.failed!(message: message, error: error, missing_on_primary: download_result.primary_missing_file)
+
+      false
+    end
+
     def log_download(mark_as_synced, download_result, start_time)
       metadata = {
+        replicable_name: @replicator.replicable_name,
+        model_record_id: @replicator.model_record_id,
         mark_as_synced: mark_as_synced,
         download_success: download_result.success,
         bytes_downloaded: download_result.bytes_downloaded,
@@ -63,9 +92,17 @@ module Geo
         download_time_s: (Time.current - start_time).to_f.round(3),
         reason: download_result.reason
       }
-      metadata.merge(download_result.extra_details) if download_result.extra_details
+      metadata.merge!(download_result.extra_details) if download_result.extra_details
 
       log_info("Blob download", metadata)
+    end
+
+    def track_exception(exception)
+      Gitlab::ErrorTracking.track_exception(
+        exception,
+        replicable_name: @replicator.replicable_name,
+        model_record_id: @replicator.model_record_id
+      )
     end
 
     def lease_key

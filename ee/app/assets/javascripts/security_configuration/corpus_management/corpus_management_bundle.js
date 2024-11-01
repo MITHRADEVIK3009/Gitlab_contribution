@@ -1,7 +1,9 @@
-import { defaultDataIdFromObject } from 'apollo-cache-inmemory';
+import { defaultDataIdFromObject } from '@apollo/client/core';
 import Vue from 'vue';
 import VueApollo from 'vue-apollo';
+import { helpPagePath } from '~/helpers/help_page_helper';
 import createDefaultClient from '~/lib/graphql';
+import { parseBoolean } from '~/lib/utils/common_utils';
 import CorpusManagement from './components/corpus_management.vue';
 import resolvers from './graphql/resolvers/resolvers';
 
@@ -15,7 +17,6 @@ export default () => {
   }
 
   const defaultClient = createDefaultClient(resolvers, {
-    assumeImmutableResults: true,
     cacheConfig: {
       dataIdFromObject: (object) => {
         return object.id || defaultDataIdFromObject(object);
@@ -24,19 +25,26 @@ export default () => {
   });
 
   const {
-    dataset: { projectFullPath },
+    dataset: {
+      emptyStateSvgPath,
+      projectFullPath,
+      canUploadCorpus,
+      canReadCorpus,
+      canDestroyCorpus,
+    },
   } = el;
 
-  let {
-    dataset: { corpusHelpPath },
-  } = el;
-
-  // TODO: This is fake data for a POC and will be removed as part of https://gitlab.com/groups/gitlab-org/-/epics/5017
-  corpusHelpPath = 'https://docs.gitlab.com/ee/user/application_security/coverage_fuzzing/';
+  const corpusHelpPath = helpPagePath('user/application_security/coverage_fuzzing/index', {
+    anchor: 'corpus-registry',
+  });
 
   const provide = {
+    emptyStateSvgPath,
     projectFullPath,
     corpusHelpPath,
+    canUploadCorpus: parseBoolean(canUploadCorpus),
+    canReadCorpus: parseBoolean(canReadCorpus),
+    canDestroyCorpus: parseBoolean(canDestroyCorpus),
   };
 
   return new Vue({

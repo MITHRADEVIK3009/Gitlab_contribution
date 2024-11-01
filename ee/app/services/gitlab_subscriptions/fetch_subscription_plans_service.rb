@@ -1,8 +1,6 @@
 # frozen_string_literal: true
 module GitlabSubscriptions
   class FetchSubscriptionPlansService
-    URL = "#{EE::SUBSCRIPTIONS_URL}/gitlab_plans"
-
     def initialize(plan:, namespace_id: nil)
       @plan = plan
       @namespace_id = namespace_id
@@ -15,8 +13,10 @@ module GitlabSubscriptions
     private
 
     def send_request
+      plans_url = ::Gitlab::Routing.url_helpers.subscription_portal_gitlab_plans_url
+
       response = Gitlab::HTTP.get(
-        URL,
+        plans_url,
         allow_local_requests: true,
         query: { plan: @plan, namespace_id: @namespace_id },
         headers: { 'Accept' => 'application/json' }
@@ -54,12 +54,10 @@ module GitlabSubscriptions
         else
           "subscription-plan-#{@plan}"
         end
+      elsif @namespace_id.present?
+        "subscription-plans-#{@plan}-#{@namespace_id}"
       else
-        if @namespace_id.present?
-          "subscription-plans-#{@plan}-#{@namespace_id}"
-        else
-          "subscription-plans-#{@plan}"
-        end
+        "subscription-plans-#{@plan}"
       end
     end
   end

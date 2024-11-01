@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Destroying an iteration cadence' do
+RSpec.describe 'Destroying an iteration cadence', feature_category: :team_planning do
   include GraphqlHelpers
 
   let_it_be(:current_user) { create(:user) }
@@ -56,14 +56,6 @@ RSpec.describe 'Destroying an iteration cadence' do
         end.to change(Iterations::Cadence, :count).by(-1)
 
         expect(mutation_response).to include('group' => hash_including('id' => group.to_global_id.to_s))
-      end
-
-      context 'when iteration_cadences feature flag is disabled' do
-        before do
-          stub_feature_flags(iteration_cadences: false)
-        end
-
-        it_behaves_like 'a mutation that returns errors in the response', errors: ["Operation not allowed"]
       end
 
       context 'when required arguments are missing' do

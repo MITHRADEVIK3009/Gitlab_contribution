@@ -1,18 +1,18 @@
 <script>
 import { GlButton, GlFormInput } from '@gitlab/ui';
-import { mapActions, mapGetters, mapState } from 'vuex';
-import boardsStoreEE from 'ee/boards/stores/boards_store_ee';
-import { inactiveId } from '~/boards/constants';
 import { __, n__ } from '~/locale';
 import autofocusonshow from '~/vue_shared/directives/autofocusonshow';
+import { setError } from '~/boards/graphql/cache_updates';
+import listUpdateLimitMetricsMutation from '../graphql/list_update_limit_metrics.mutation.graphql';
 
 export default {
   i18n: {
-    wipLimitText: __('Work in progress Limit'),
-    editLinkText: __('Edit'),
+    wipLimitText: __('Work in progress limit'),
+    editButtonText: __('Edit'),
     noneText: __('None'),
     inputPlaceholderText: __('Enter number of issues'),
     removeLimitText: __('Remove limit'),
+    updateListError: __('Something went wrong while updating your list settings'),
   },
   components: {
     GlButton,
@@ -22,6 +22,10 @@ export default {
     autofocusonshow,
   },
   props: {
+    activeListId: {
+      type: String,
+      required: true,
+    },
     maxIssueCount: {
       type: Number,
       required: true,
@@ -35,8 +39,6 @@ export default {
     };
   },
   computed: {
-    ...mapState(['activeId']),
-    ...mapGetters(['shouldUseGraphQL']),
     wipLimitTypeText() {
       return n__('%d issue', '%d issues', this.maxIssueCount);
     },
@@ -48,7 +50,6 @@ export default {
     },
   },
   methods: {
-    ...mapActions(['unsetActiveId', 'updateListWipLimit', 'setError']),
     showInput() {
       this.edit = true;
       this.currentWipLimit = this.maxIssueCount > 0 ? this.maxIssueCount : null;
@@ -73,57 +74,49 @@ export default {
         this.updating = true;
         // need to reassign bc were clearing the ref in resetStateAfterUpdate.
         const wipLimit = this.currentWipLimit;
-        const id = this.activeId;
 
-        this.updateListWipLimit({ maxIssueCount: wipLimit, listId: id })
-          .then(() => {
-            if (!this.shouldUseGraphQL) {
-              boardsStoreEE.setMaxIssueCountOnList(id, wipLimit);
-            }
-          })
-          .catch(() => {
-            this.unsetActiveId();
-            this.setError({
-              message: __('Something went wrong while updating your list settings'),
-            });
-          })
-          .finally(() => {
-            this.resetStateAfterUpdate();
-          });
+        this.updateWipLimit(this.activeListId, wipLimit);
       } else {
         this.edit = false;
       }
     },
     clearWipLimit() {
-      this.updateListWipLimit({ maxIssueCount: 0, listId: this.activeId })
-        .then(() => {
-          if (!this.shouldUseGraphQL) {
-            boardsStoreEE.setMaxIssueCountOnList(this.activeId, inactiveId);
-          }
-        })
-        .catch(() => {
-          this.unsetActiveId();
-          this.setError({
-            message: __('Something went wrong while updating your list settings'),
-          });
-        })
-        .finally(() => {
-          this.resetStateAfterUpdate();
+      this.updateWipLimit(this.activeListId, 0);
+    },
+    async updateWipLimit(listId, maxIssueCount) {
+      try {
+        await this.$apollo.mutate({
+          mutation: listUpdateLimitMetricsMutation,
+          variables: {
+            input: {
+              listId,
+              maxIssueCount,
+            },
+          },
         });
+        this.resetStateAfterUpdate();
+      } catch (error) {
+        setError({
+          error,
+          message: this.$options.i18n.updateListError,
+        });
+      }
     },
   },
 };
 </script>
 
 <template>
-  <div class="gl-display-flex gl-justify-content-space-between gl-flex-direction-column">
-    <div class="gl-display-flex gl-justify-content-space-between gl-align-items-center gl-mb-2">
+  <div class="gl-flex gl-flex-col gl-justify-between">
+    <div class="gl-mb-2 gl-flex gl-items-center gl-justify-between">
       <label class="m-0">{{ $options.i18n.wipLimitText }}</label>
       <gl-button
-        class="js-edit-button gl-h-full gl-border-0 text-dark"
-        variant="link"
+        class="text-dark gl-h-full gl-border-0"
+        category="tertiary"
+        size="small"
+        data-testid="edit-button"
         @click="showInput"
-        >{{ $options.i18n.editLinkText }}</gl-button
+        >{{ $options.i18n.editButtonText }}</gl-button
       >
     </div>
     <gl-form-input
@@ -140,13 +133,17 @@ export default {
       @keydown.enter.native="onEnter"
       @blur="offFocus"
     />
-    <div v-else class="gl-display-flex gl-align-items-center">
-      <p class="js-wip-limit bold gl-m-0 text-secondary">{{ activeListWipLimit }}</p>
+    <div v-else class="gl-flex gl-items-center">
+      <p class="text-secondary gl-m-0 gl-font-bold" data-testid="wip-limit">
+        {{ activeListWipLimit }}
+      </p>
       <template v-if="wipLimitIsSet">
         <span class="m-1">-</span>
         <gl-button
-          class="js-remove-limit gl-h-full gl-border-0 text-secondary"
-          variant="link"
+          class="text-secondary gl-h-full gl-border-0"
+          category="tertiary"
+          size="small"
+          data-testid="remove-limit"
           @click="clearWipLimit"
           >{{ $options.i18n.removeLimitText }}</gl-button
         >

@@ -2,17 +2,17 @@
 
 require 'spec_helper'
 
-RSpec.describe API::Analytics::CodeReviewAnalytics do
+RSpec.describe API::Analytics::CodeReviewAnalytics, feature_category: :value_stream_management do
   let_it_be(:group) { create(:group, :private) }
   let_it_be(:project) { create(:project, namespace: group) }
   let(:current_user) { reporter }
 
   let_it_be(:reporter) do
-    create(:user).tap { |u| project.add_reporter(u) }
+    create(:user, reporter_of: project)
   end
 
   let_it_be(:guest) do
-    create(:user).tap { |u| project.add_guest(u) }
+    create(:user, guest_of: project)
   end
 
   describe 'GET code_review' do
@@ -41,7 +41,7 @@ RSpec.describe API::Analytics::CodeReviewAnalytics do
       it 'returns list of open MRs with pagination headers' do
         api_call
 
-        expect(json_response.map { |mr| mr['id']}).to match_array([merge_request_1.id, merge_request_2.id, merge_request_3.id])
+        expect(json_response.map { |mr| mr['id'] }).to match_array([merge_request_1.id, merge_request_2.id, merge_request_3.id])
         expect(json_response.first.keys)
           .to include(*%w[id iid web_url created_at milestone review_time author approved_by notes_count diff_stats])
         expect(response.headers).to include(*%w[X-Per-Page X-Page X-Next-Page X-Prev-Page X-Total X-Total-Pages])
@@ -53,7 +53,7 @@ RSpec.describe API::Analytics::CodeReviewAnalytics do
         it 'applies filter' do
           api_call
 
-          expect(json_response.map { |mr| mr['id']}).to match_array([merge_request_3.id])
+          expect(json_response.map { |mr| mr['id'] }).to match_array([merge_request_3.id])
         end
       end
 

@@ -9,14 +9,15 @@ module EE
   module Gitlab
     module Access
       extend ActiveSupport::Concern
-      ADMIN = 60
+      extend ::Gitlab::Utils::Override
+
       MINIMAL_ACCESS_HASH = { "Minimal Access" => ::Gitlab::Access::MINIMAL_ACCESS }.freeze
 
       class_methods do
         extend ::Gitlab::Utils::Override
 
         def vulnerability_access_levels
-          @vulnerability_access_levels ||= options_with_owner.except('Guest')
+          @vulnerability_access_levels ||= sym_options_with_owner.values_at(:developer, :maintainer, :owner).freeze
         end
 
         def options_with_minimal_access
@@ -28,9 +29,21 @@ module EE
         end
 
         override :human_access
-        def human_access(access)
-          options_with_minimal_access.key(access)
+        def human_access(access, member_role = nil)
+          member_role&.name || options_with_minimal_access.key(access)
         end
+      end
+
+      override :human_access
+      def human_access
+        ::Gitlab::Access.human_access(access_field, member_role)
+      end
+
+      override :human_access_labeled
+      def human_access_labeled
+        return super unless member_role
+
+        "#{s_('Custom role')}: #{member_role.name}"
       end
     end
   end

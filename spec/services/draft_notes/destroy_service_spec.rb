@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 require 'spec_helper'
 
-RSpec.describe DraftNotes::DestroyService do
+RSpec.describe DraftNotes::DestroyService, feature_category: :code_review_workflow do
   let(:merge_request) { create(:merge_request) }
   let(:project) { merge_request.target_project }
   let(:user) { merge_request.author }
@@ -24,6 +24,19 @@ RSpec.describe DraftNotes::DestroyService do
 
     expect { destroy }.to change { DraftNote.count }.by(-2) # rubocop:disable Rails/SaveBang
     expect(DraftNote.count).to eq(0)
+  end
+
+  it 'updates reviewer state when all draft notes are deleted' do
+    draft = create(:draft_note, merge_request: merge_request, author: user)
+
+    expect_next_instance_of(
+      MergeRequests::UpdateReviewerStateService,
+      project: project, current_user: user
+    ) do |service|
+      expect(service).to receive(:execute).with(merge_request, 'unreviewed')
+    end
+
+    destroy(draft)
   end
 
   context 'diff highlight cache clearing' do

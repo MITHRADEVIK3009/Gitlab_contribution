@@ -8,11 +8,17 @@ class PoolRepository < ApplicationRecord
   include AfterCommitQueue
 
   belongs_to :source_project, class_name: 'Project'
-  validates :source_project, presence: true
 
   has_many :member_projects, class_name: 'Project'
 
-  after_create :correct_disk_path
+  after_create :set_disk_path
+
+  scope :by_source_project, ->(project) { where(source_project: project) }
+  scope :by_disk_path, ->(disk_path) { where(disk_path: disk_path) }
+  scope :by_disk_path_and_shard_name, ->(disk_path, shard_name) do
+    by_disk_path(disk_path)
+      .for_repository_storage(shard_name)
+  end
 
   state_machine :state, initial: :none do
     state :scheduled
@@ -69,6 +75,8 @@ class PoolRepository < ApplicationRecord
 
   def create_object_pool
     object_pool.create
+  rescue GRPC::AlreadyExists
+    # The object pool already exists. Nothing to do here.
   end
 
   # The members of the pool should have fetched the missing objects to their own
@@ -81,7 +89,9 @@ class PoolRepository < ApplicationRecord
     object_pool.link(repository.raw)
   end
 
-  def mark_obsolete_if_last(repository)
+  def unlink_repository(repository, disconnect: true)
+    repository.disconnect_alternates if disconnect
+
     if member_projects.where.not(id: repository.project.id).exists?
       true
     else
@@ -93,8 +103,8 @@ class PoolRepository < ApplicationRecord
     @object_pool ||= Gitlab::Git::ObjectPool.new(
       shard.name,
       disk_path + '.git',
-      source_project.repository.raw,
-      source_project.full_path
+      source_project&.repository&.raw,
+      source_project&.full_path
     )
   end
 
@@ -105,8 +115,8 @@ class PoolRepository < ApplicationRecord
 
   private
 
-  def correct_disk_path
-    update!(disk_path: storage.disk_path)
+  def set_disk_path
+    update!(disk_path: storage.disk_path) if disk_path.blank?
   end
 
   def storage

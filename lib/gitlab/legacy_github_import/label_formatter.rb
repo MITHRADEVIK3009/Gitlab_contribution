@@ -15,7 +15,7 @@ module Gitlab
         :labels
       end
 
-      def create!
+      def create_record
         params  = attributes.except(:project)
         service = ::Labels::FindOrCreateService.new(nil, project, params)
         label   = service.execute(skip_authorization: true)
@@ -25,14 +25,18 @@ module Gitlab
         label
       end
 
+      def contributing_user_formatters
+        {}
+      end
+
       private
 
       def color
-        "##{raw_data.color}"
+        "##{raw_data[:color]}"
       end
 
       def title
-        raw_data.name
+        raw_data[:name]
       end
     end
   end

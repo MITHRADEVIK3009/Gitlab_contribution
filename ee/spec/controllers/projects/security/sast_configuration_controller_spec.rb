@@ -2,16 +2,12 @@
 
 require 'spec_helper'
 
-RSpec.describe Projects::Security::SastConfigurationController do
+RSpec.describe Projects::Security::SastConfigurationController,
+  feature_category: :static_application_security_testing do
   let_it_be(:group) { create(:group) }
   let_it_be(:project) { create(:project, :repository, namespace: group) }
-  let_it_be(:developer) { create(:user) }
-  let_it_be(:guest) { create(:user) }
-
-  before_all do
-    group.add_developer(developer)
-    group.add_guest(guest)
-  end
+  let_it_be(:developer) { create(:user, developer_of: group) }
+  let_it_be(:guest) { create(:user, guest_of: group) }
 
   before do
     stub_licensed_features(security_dashboard: true)
@@ -22,7 +18,7 @@ RSpec.describe Projects::Security::SastConfigurationController do
 
     render_views
 
-    include_context '"Security & Compliance" permissions' do
+    include_context '"Security and compliance" permissions' do
       let(:valid_request) { request }
 
       before_request do
@@ -45,12 +41,6 @@ RSpec.describe Projects::Security::SastConfigurationController do
 
         expect(response).to have_gitlab_http_status(:ok)
         expect(response).to render_template(:show)
-      end
-
-      it 'renders the side navigation with the correct submenu set as active' do
-        request
-
-        expect(response.body).to have_active_sub_navigation('Configuration')
       end
     end
 

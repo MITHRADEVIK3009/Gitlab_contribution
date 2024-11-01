@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe API::MergeRequestApprovals do
+RSpec.describe API::MergeRequestApprovals, :aggregate_failures, feature_category: :source_code_management do
   let_it_be(:user) { create(:user) }
   let_it_be(:user2) { create(:user) }
   let_it_be(:admin) { create(:user, :admin) }
@@ -57,6 +57,7 @@ RSpec.describe API::MergeRequestApprovals do
 
   describe 'GET :id/merge_requests/:merge_request_iid/approvals' do
     let!(:rule) { create(:approval_merge_request_rule, merge_request: merge_request, approvals_required: 2, name: 'foo') }
+    let(:path) { "/projects/#{project.id}/merge_requests/#{merge_request.iid}/approvals" }
 
     it 'retrieves the approval status' do
       project.add_developer(approver)
@@ -65,7 +66,7 @@ RSpec.describe API::MergeRequestApprovals do
       rule.users << approver
       rule.groups << group
 
-      get api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/approvals", user)
+      get api(path, user)
 
       expect(response).to have_gitlab_http_status(:ok)
       expect(json_response['approvals_required']).to eq 2
@@ -83,9 +84,10 @@ RSpec.describe API::MergeRequestApprovals do
       project.add_developer(approver)
       project.add_developer(create(:user))
       rule.users << approver
+      rule.users << create(:user)
       rule.groups << group
 
-      get api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/approvals", approver)
+      get api(path, approver)
 
       expect(response).to have_gitlab_http_status(:ok)
       expect(json_response['approvals_required']).to eq 2
@@ -110,7 +112,7 @@ RSpec.describe API::MergeRequestApprovals do
       end
 
       it 'hides private group' do
-        get api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/approvals", user)
+        get api(path, user)
 
         expect(response).to have_gitlab_http_status(:ok)
         expect(json_response['approver_groups'].size).to eq(0)
@@ -118,7 +120,7 @@ RSpec.describe API::MergeRequestApprovals do
 
       context 'when admin' do
         it 'shows all approver groups' do
-          get api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/approvals", admin)
+          get api(path, admin, admin_mode: true)
 
           expect(response).to have_gitlab_http_status(:ok)
           expect(json_response['approver_groups'].size).to eq(1)
@@ -129,7 +131,7 @@ RSpec.describe API::MergeRequestApprovals do
     context 'when approvers are set to zero' do
       before do
         create(:approval_project_rule, project: project, approvals_required: 0)
-        get api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/approvals", user)
+        get api(path, user)
       end
 
       it 'returns a 200' do
@@ -142,7 +144,7 @@ RSpec.describe API::MergeRequestApprovals do
     context 'when merge_status is cannot_be_merged_rechecking' do
       before do
         merge_request.update!(merge_status: 'cannot_be_merged_rechecking')
-        get api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/approvals", user)
+        get api(path, user)
       end
 
       it 'returns `checking`' do
@@ -274,34 +276,72 @@ RSpec.describe API::MergeRequestApprovals do
   end
 
   describe 'POST :id/merge_requests/:merge_request_iid/approvals' do
-    shared_examples_for 'user allowed to override approvals_before_merge' do
-      context 'when disable_overriding_approvers_per_merge_request is false on the project' do
+    let(:path) { "/projects/#{project.id}/merge_requests/#{merge_request.iid}/approvals" }
+    let(:params) { { approvals_required: 5 } }
+    let(:current_user) { user }
+
+    it_behaves_like 'POST request permissions for admin mode'
+
+    shared_examples_for 'cannot update approval rules' do
+      context 'when users cannot update approval rules' do
         before do
-          project.update!(disable_overriding_approvers_per_merge_request: false)
+          allow(Ability).to receive(:allowed?).and_call_original
+          allow(Ability).to receive(:allowed?).with(current_user, :edit_approval_rule, anything).and_return(false)
         end
 
-        it 'allows you to set approvals required' do
-          expect do
-            post api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/approvals", current_user), params: { approvals_required: 5 }
-          end.to change { merge_request.reload.approvals_before_merge }.from(nil).to(5)
+        it 'returns 403 error' do
+          post api(path, current_user, admin_mode: true), params: params
+
+          expect(response).to have_gitlab_http_status(:forbidden)
+          expect(json_response['message']).to eq ['Prohibited']
+        end
+      end
+    end
+
+    shared_examples_for 'user allowed to override approvals_before_merge' do
+      context 'when approval rule is missing for the merge request' do
+        it 'creates an approval rule with required number of approvals' do
+          post api(path, current_user, admin_mode: true), params: params
+
+          approval_rule = merge_request.approval_rules.any_approver.first
+          expect(approval_rule.approvals_required).to eq(5)
 
           expect(response).to have_gitlab_http_status(:created)
           expect(json_response['approvals_required']).to eq(5)
         end
+
+        it_behaves_like 'cannot update approval rules'
       end
 
-      context 'when disable_overriding_approvers_per_merge_request is true on the project' do
-        before do
-          project.update!(disable_overriding_approvers_per_merge_request: true)
-        end
+      context 'when approval rules already exist for the merge request' do
+        let!(:any_approver_rule) { create(:any_approver_rule, merge_request: merge_request, approvals_required: 1) }
+        let!(:custom_rule) { create(:approval_merge_request_rule, merge_request: merge_request, approvals_required: 2) }
 
-        it 'does not allow you to set approvals_before_merge' do
+        it 'updates any approval rule with required number of approvals' do
           expect do
-            post api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/approvals", current_user), params: { approvals_required: 5 }
-          end.not_to change { merge_request.reload.approvals_before_merge }
+            post api(path, current_user, admin_mode: true), params: params
+          end.to change { any_approver_rule.reload.approvals_required }.from(1).to(5)
+                   .and change { custom_rule.reload.approvals_required }.by(0)
 
-          expect(response).to have_gitlab_http_status(:unprocessable_entity)
+          expect(response).to have_gitlab_http_status(:created)
+          expect(json_response['approvals_required']).to eq(5)
         end
+
+        it_behaves_like 'cannot update approval rules'
+      end
+    end
+
+    context 'when disable_overriding_approvers_per_merge_request is true on the project' do
+      before do
+        project.update!(disable_overriding_approvers_per_merge_request: true)
+      end
+
+      it 'does not allow you to set approvals_before_merge' do
+        expect do
+          post api(path, current_user, admin_mode: true), params: params
+        end.not_to change { merge_request.approval_rules.any_approver.reload.first }.from(nil)
+
+        expect(response).to have_gitlab_http_status(:unprocessable_entity)
       end
     end
 
@@ -326,8 +366,8 @@ RSpec.describe API::MergeRequestApprovals do
 
       it 'does not allow you to override approvals required' do
         expect do
-          post api("/projects/#{project.id}/merge_requests/#{merge_request.iid}/approvals", user2), params: { approvals_required: 5 }
-        end.not_to change { merge_request.reload.approvals_before_merge }
+          post api(path, user2), params: params
+        end.not_to change { merge_request.approval_rules.any_approver.reload.first }.from(nil)
 
         expect(response).to have_gitlab_http_status(:forbidden)
       end
@@ -405,7 +445,6 @@ RSpec.describe API::MergeRequestApprovals do
       context 'when project requires force auth for approval' do
         before do
           project.update!(require_password_to_approve: true)
-          approver.update!(password: 'password')
         end
 
         it 'does not approve the merge request with no password' do
@@ -423,7 +462,7 @@ RSpec.describe API::MergeRequestApprovals do
         end
 
         it 'approves the merge request with correct password' do
-          approve(approval_password: 'password')
+          approve(approval_password: approver.password)
 
           expect(response).to have_gitlab_http_status(:created)
           expect(merge_request.reload.approvals_left).to eq(1)

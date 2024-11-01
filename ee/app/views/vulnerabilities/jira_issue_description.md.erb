@@ -9,14 +9,15 @@ h3. <%= _("Description") %>:
 <% if vulnerability.severity.present? %>
 * <%= _("Severity") %>: <%= vulnerability.severity %>
 <% end %>
-<% if vulnerability.confidence.present? %>
-* <%= _("Confidence") %>: <%= vulnerability.confidence %>
-<% end %>
 <% if vulnerability.try(:location_text) && vulnerability.try(:location_link) %>
 * <%= _("Location") %>: [<%= vulnerability.try(:location_text) %>|<%= vulnerability.try(:location_link) %>]
 <% end %>
+<% if vulnerability.try(:evidence_issue_description) %>
 
+<%= vulnerability.evidence_issue_description %>
+<% end %>
 <% if vulnerability.solution.present? && vulnerability.is_a?(Vulnerability) %>
+
 ### <%= _("Solution") %>:
 
 <%= _("See vulnerability %{vulnerability_link} for any Solution details.".html_safe) % { vulnerability_link: "[#{vulnerability.id}|#{vulnerability_url(vulnerability)}]" } %>
@@ -46,7 +47,7 @@ h3. <%= _("Links") %>:
 <% end %>
 <% end %>
 
-<% if vulnerability.remediations.present? && vulnerability.remediations.any? %>
+<% if vulnerability.is_a?(Vulnerability) && vulnerability.remediations.present? %>
 ### <%= _("Remediations") %>:
 
 <%= _("See vulnerability %{vulnerability_link} for any Remediation details.".html_safe) % { vulnerability_link: "[#{vulnerability.id}|#{vulnerability_url(vulnerability)}]" } %>
@@ -63,6 +64,7 @@ h3. <%= _("Scanner") %>:
 <% if scan_data.type.present? %>
 * <%= _("Type") %>: <%= scan_data.type %>
 <% end %>
+<% unless vulnerability.is_a?(Security::Finding) %>
 <% if scan_data.status.present? %>
 * <%= _("Status") %>: <%= scan_data.status %>
 <% end %>
@@ -71,6 +73,7 @@ h3. <%= _("Scanner") %>:
 <% end %>
 <% if scan_data.end_time.present? %>
 * <%= _("End Time") %>: <%= scan_data.end_time %>
+<% end %>
 <% end %>
 <% end %>
 <% end %>

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Analytics::MergeRequestMetricsCalculator do
+RSpec.describe Analytics::MergeRequestMetricsCalculator, feature_category: :code_review_workflow do
   subject { described_class.new(merge_request) }
 
   let_it_be(:merge_request) { create(:merge_request, :merged, created_at: 31.days.ago) }
@@ -12,20 +12,20 @@ RSpec.describe Analytics::MergeRequestMetricsCalculator do
 
   let_it_be(:merge_request_author_note) do
     create(:diff_note_on_merge_request,
-           noteable: merge_request,
-           project: merge_request.source_project,
-           author: merge_request.author,
-           created_at: 11.months.ago
-          )
+      noteable: merge_request,
+      project: merge_request.source_project,
+      author: merge_request.author,
+      created_at: 11.months.ago
+    )
   end
 
   let_it_be(:merge_request_bot_note) do
     create(:diff_note_on_merge_request,
-           noteable: merge_request,
-           project: merge_request.source_project,
-           author: create(:user, :bot),
-           created_at: 12.months.ago
-          )
+      noteable: merge_request,
+      project: merge_request.source_project,
+      author: create(:user, :bot),
+      created_at: 12.months.ago
+    )
   end
 
   describe '#productivity_data' do
@@ -60,9 +60,9 @@ RSpec.describe Analytics::MergeRequestMetricsCalculator do
 
   describe '#first_reassigned_at' do
     it 'returns earliest non-author assignee creation timestamp' do
-      merge_request.merge_request_assignees.create(assignee: merge_request.author, created_at: 5.days.ago)
-      merge_request.merge_request_assignees.create(assignee: create(:user), created_at: 3.days.ago)
-      merge_request.merge_request_assignees.create(assignee: create(:user), created_at: 1.day.ago)
+      merge_request.merge_request_assignees.create!(assignee: merge_request.author, created_at: 5.days.ago)
+      merge_request.merge_request_assignees.create!(assignee: create(:user), created_at: 3.days.ago)
+      merge_request.merge_request_assignees.create!(assignee: create(:user), created_at: 1.day.ago)
 
       expect(subject.first_reassigned_at).to be_like_time(3.days.ago)
     end

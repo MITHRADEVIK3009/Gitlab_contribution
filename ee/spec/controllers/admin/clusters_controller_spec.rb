@@ -33,7 +33,7 @@ RSpec.describe Admin::ClustersController do
     let(:cluster) { create(:cluster, :instance, :provided_by_gcp) }
 
     before do
-      create(:deployment, :success, cluster: cluster)
+      create(:deployment, :success)
     end
 
     def get_cluster_environments
@@ -75,15 +75,5 @@ RSpec.describe Admin::ClustersController do
 
       get_cluster
     end
-  end
-
-  private
-
-  def prometheus_proxy_params(params = {})
-    {
-      id: cluster.id.to_s,
-      proxy_path: 'query',
-      query: '1'
-    }.merge(params)
   end
 end

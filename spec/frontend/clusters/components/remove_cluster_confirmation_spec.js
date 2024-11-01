@@ -1,66 +1,80 @@
-import { GlModal } from '@gitlab/ui';
+import { GlModal, GlSprintf } from '@gitlab/ui';
 import { mount } from '@vue/test-utils';
+import { nextTick } from 'vue';
+import { stubComponent } from 'helpers/stub_component';
 import RemoveClusterConfirmation from '~/clusters/components/remove_cluster_confirmation.vue';
-import SplitButton from '~/vue_shared/components/split_button.vue';
 
 describe('Remove cluster confirmation modal', () => {
   let wrapper;
+  const showMock = jest.fn();
 
-  const createComponent = (props = {}) => {
+  const createComponent = ({ props = {}, stubs = {} } = {}) => {
     wrapper = mount(RemoveClusterConfirmation, {
       propsData: {
         clusterPath: 'clusterPath',
         clusterName: 'clusterName',
         ...props,
       },
+      stubs,
     });
   };
 
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
-
-  it('renders splitbutton with modal included', () => {
+  it('renders buttons with modal included', () => {
     createComponent();
     expect(wrapper.element).toMatchSnapshot();
   });
 
-  describe('split button dropdown', () => {
-    const findModal = () => wrapper.find(GlModal).vm;
-    const findSplitButton = () => wrapper.find(SplitButton);
+  describe('two buttons', () => {
+    const findModal = () => wrapper.findComponent(GlModal);
+    const findRemoveIntegrationButton = () =>
+      wrapper.find('[data-testid="remove-integration-button"]');
+    const findRemoveIntegrationAndResourcesButton = () =>
+      wrapper.find('[data-testid="remove-integration-and-resources-button"]');
 
     beforeEach(() => {
-      createComponent({ clusterName: 'my-test-cluster' });
-      jest.spyOn(findModal(), 'show').mockReturnValue();
-    });
-
-    it('opens modal with "cleanup" option', () => {
-      findSplitButton().vm.$emit('remove-cluster-and-cleanup');
-
-      return wrapper.vm.$nextTick().then(() => {
-        expect(findModal().show).toHaveBeenCalled();
-        expect(wrapper.vm.confirmCleanup).toEqual(true);
+      createComponent({
+        props: { clusterName: 'my-test-cluster' },
+        stubs: {
+          GlSprintf,
+          GlModal: stubComponent(GlModal, {
+            methods: { show: showMock },
+          }),
+        },
       });
     });
 
-    it('opens modal without "cleanup" option', () => {
-      findSplitButton().vm.$emit('remove-cluster');
+    it('open modal with "cleanup" option', async () => {
+      findRemoveIntegrationAndResourcesButton().trigger('click');
 
-      return wrapper.vm.$nextTick().then(() => {
-        expect(findModal().show).toHaveBeenCalled();
-        expect(wrapper.vm.confirmCleanup).toEqual(false);
-      });
+      await nextTick();
+
+      expect(showMock).toHaveBeenCalled();
+      expect(wrapper.element).toMatchSnapshot();
+      expect(findModal().html()).toContain(
+        '<strong>To remove your integration and resources, type <code>my-test-cluster</code> to confirm:</strong>',
+      );
+    });
+
+    it('open modal without "cleanup" option', async () => {
+      findRemoveIntegrationButton().trigger('click');
+
+      await nextTick();
+
+      expect(showMock).toHaveBeenCalled();
+      expect(wrapper.element).toMatchSnapshot();
+      expect(findModal().html()).toContain(
+        '<strong>To remove your integration, type <code>my-test-cluster</code> to confirm:</strong>',
+      );
     });
 
     describe('with cluster management project', () => {
       beforeEach(() => {
-        createComponent({ hasManagementProject: true });
+        createComponent({ props: { hasManagementProject: true } });
       });
 
       it('renders regular button instead', () => {
-        expect(findSplitButton().exists()).toBe(false);
-        expect(wrapper.find('[data-testid="btnRemove"]').exists()).toBe(true);
+        expect(findRemoveIntegrationAndResourcesButton().exists()).toBe(false);
+        expect(findRemoveIntegrationButton().exists()).toBe(true);
       });
     });
   });

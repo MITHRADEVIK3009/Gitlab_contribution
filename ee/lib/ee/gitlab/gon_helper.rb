@@ -11,10 +11,24 @@ module EE
 
         gon.roadmap_epics_limit = 1000
 
-        if ::Gitlab.dev_env_or_com?
-          gon.subscriptions_url = ::Gitlab::SubscriptionPortal::SUBSCRIPTIONS_URL
-          gon.payment_form_url  = ::Gitlab::SubscriptionPortal::PAYMENT_FORM_URL
+        if current_user && defined?(Llm)
+          ai_chat = {
+            total_model_token: ::Llm::ExplainCodeService::TOTAL_MODEL_TOKEN_LIMIT,
+            max_response_token: ::Llm::ExplainCodeService::MAX_RESPONSE_TOKENS,
+            input_content_limit: ::Llm::ExplainCodeService::INPUT_CONTENT_LIMIT
+          }
+
+          push_to_gon_attributes('ai', 'chat', ai_chat)
         end
+
+        return unless ::Gitlab.com?
+
+        gon.subscriptions_url                = ::Gitlab::Routing.url_helpers.subscription_portal_url
+        gon.subscriptions_legacy_sign_in_url = ::Gitlab::Routing.url_helpers.subscription_portal_legacy_sign_in_url
+        gon.billing_accounts_url             = ::Gitlab::Routing.url_helpers.subscription_portal_billing_accounts_url
+        gon.payment_form_url                 = ::Gitlab::Routing.url_helpers.subscription_portal_payment_form_url
+        gon.payment_validation_form_id       = ::Gitlab::SubscriptionPortal::PAYMENT_VALIDATION_FORM_ID
+        push_frontend_feature_flag(:advanced_context_resolver, current_user)
       end
 
       # Exposes if a licensed feature is available.

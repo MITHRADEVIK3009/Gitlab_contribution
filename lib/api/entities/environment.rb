@@ -4,46 +4,23 @@ module API
   module Entities
     class Environment < Entities::EnvironmentBasic
       include RequestAwareEntity
-      include Gitlab::Utils::StrongMemoize
 
+      expose :tier, documentation: { type: 'string', example: 'development' }
       expose :project, using: Entities::BasicProjectDetails
       expose :last_deployment, using: Entities::Deployment, if: { last_deployment: true }
-      expose :state
-
-      expose :enable_advanced_logs_querying, if: -> (*) { can_read_pod_logs? } do |environment|
-        environment.elastic_stack_available?
-      end
-
-      expose :logs_api_path, if: -> (*) { can_read_pod_logs? } do |environment|
-        if environment.elastic_stack_available?
-          elasticsearch_project_logs_path(environment.project, environment_name: environment.name, format: :json)
-        else
-          k8s_project_logs_path(environment.project, environment_name: environment.name, format: :json)
-        end
-      end
-
-      expose :gitlab_managed_apps_logs_path, if: -> (*) { can_read_pod_logs? && cluster } do |environment|
-        ::Clusters::ClusterPresenter.new(cluster, current_user: current_user).gitlab_managed_apps_logs_path # rubocop: disable CodeReuse/Presenter
-      end
+      expose :state, documentation: { type: 'string', example: 'available' }
+      expose :auto_stop_at, documentation: { type: 'dateTime', example: '2019-05-25T18:55:13.252Z' }
+      expose :cluster_agent, using: Entities::Clusters::Agent, if: ->(_, _) { can_read_cluster_agent? }
+      expose :kubernetes_namespace, if: ->(_, _) { can_read_cluster_agent? }
+      expose :flux_resource_path, if: ->(_, _) { can_read_cluster_agent? }
+      expose :description, documentation: { type: 'string', example: 'description' }
 
       private
 
-      alias_method :environment, :object
+      def can_read_cluster_agent?
+        return unless object.cluster_agent.present?
 
-      def can_read_pod_logs?
-        strong_memoize(:can_read_pod_logs) do
-          current_user&.can?(:read_pod_logs, environment.project)
-        end
-      end
-
-      def cluster
-        strong_memoize(:cluster) do
-          environment&.last_deployment&.cluster
-        end
-      end
-
-      def current_user
-        options[:current_user]
+        Ability.allowed?(options[:current_user], :read_cluster_agent, object.cluster_agent)
       end
     end
   end

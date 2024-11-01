@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::ImportExport::Group::TreeRestorer do
+RSpec.describe Gitlab::ImportExport::Group::TreeRestorer, feature_category: :importers do
   include ImportExport::CommonUtil
 
   let(:user) { create(:user) }
@@ -11,21 +11,32 @@ RSpec.describe Gitlab::ImportExport::Group::TreeRestorer do
   let(:group_tree_restorer) { described_class.new(user: user, shared: shared, group: group) }
 
   before do
-    stub_licensed_features(board_assignee_lists: true, board_milestone_lists: true)
+    stub_licensed_features(epics: true, board_assignee_lists: true, board_milestone_lists: true)
 
     setup_import_export_config('group_exports/light', 'ee')
     group.add_owner(user)
-    group_tree_restorer.restore
   end
 
   describe 'restore group tree' do
+    before do
+      group_tree_restorer.restore
+    end
+
     context 'epics' do
       it 'has group epics' do
         expect(group.epics.count).to eq(3)
+        expect(group.work_items.count).to eq(3)
+
+        group.epics.each do |epic|
+          expect(epic.work_item).not_to be_nil
+
+          diff = Gitlab::EpicWorkItemSync::Diff.new(epic, epic.work_item, strict_equal: true)
+          expect(diff.attributes).to be_empty
+        end
       end
 
       it 'has award emoji' do
-        expect(group.epics.find_by_iid(1).award_emoji.first.name).to eq('thumbsup')
+        expect(group.epics.find_by_iid(1).award_emoji.first.name).to eq(AwardEmoji::THUMBS_UP)
       end
 
       it 'preserves epic state' do
@@ -59,7 +70,15 @@ RSpec.describe Gitlab::ImportExport::Group::TreeRestorer do
         expect(group.epics.first.labels.count).to eq(1)
         expect(label.title).to eq('title')
         expect(label.description).to eq('description')
-        expect(label.color).to eq('#cd2c5c')
+        expect(label.color).to be_color('#cd2c5c')
+      end
+    end
+
+    context 'epic resource state events' do
+      it 'has resource state events' do
+        event = group.epics.first.resource_state_events.first
+
+        expect(event.state).to eq('closed')
       end
     end
 
@@ -82,6 +101,27 @@ RSpec.describe Gitlab::ImportExport::Group::TreeRestorer do
         board = group.boards.find_by(name: 'first board')
 
         expect(board.milestone).to be_nil
+      end
+    end
+
+    context 'iteration candences', :aggregate_failures do
+      it 'has cadence information' do
+        cadence = group.iterations_cadences.first
+
+        expect(cadence.title).to eq('title')
+        expect(cadence.description).to eq('description')
+        expect(cadence.automatic).to eq(false)
+        expect(cadence.roll_over).to eq(false)
+      end
+
+      it 'has iterations within cadences' do
+        iteration = group.iterations_cadences.first.iterations.first
+
+        expect(iteration.iid).to eq(1)
+        expect(iteration.title).to be_nil
+        expect(iteration.state).to eq('closed')
+        expect(iteration.description).to eq('description')
+        expect(iteration.sequence).to eq(1)
       end
     end
   end

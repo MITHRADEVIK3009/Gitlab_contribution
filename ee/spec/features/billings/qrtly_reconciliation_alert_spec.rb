@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Billings > Qrtly Reconciliation Alert', :js do
+RSpec.describe 'Billings > Qrtly Reconciliation Alert', :js, :saas, feature_category: :subscription_management do
   include SubscriptionPortalHelpers
 
   let_it_be(:user) { create(:user) }
@@ -19,9 +19,15 @@ RSpec.describe 'Billings > Qrtly Reconciliation Alert', :js do
   let_it_be(:page_path) { group_billings_path(namespace) }
 
   before do
+    gitlab_plans_url = ::Gitlab::Routing.url_helpers.subscription_portal_gitlab_plans_url
+
+    stub_signing_key
     stub_ee_application_setting(should_check_namespace_plan: true)
-    stub_full_request("#{EE::SUBSCRIPTIONS_URL}/gitlab_plans?plan=#{plan.name}&namespace_id=#{namespace.id}")
+    stub_full_request("#{gitlab_plans_url}?plan=#{plan.name}&namespace_id=#{namespace.id}")
       .to_return(status: 200, body: plans_data.to_json)
+    stub_subscription_management_data(namespace.id)
+    stub_temporary_extension_data(namespace.id)
+    create(:callout, user: user, feature_name: :duo_chat_callout)
     sign_in(user)
   end
 

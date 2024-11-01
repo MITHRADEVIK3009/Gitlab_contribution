@@ -11,21 +11,27 @@ module Gitlab
       class User
         class << self
           # rubocop: disable CodeReuse/ActiveRecord
+
           def find_by_uid_and_provider(uid, provider)
             identity = ::Identity.with_extern_uid(provider, uid).take
 
-            identity && identity.user
+            return unless identity
+            raise IdentityWithUntrustedExternUidError unless identity.trusted_extern_uid?
+
+            identity.user
           end
           # rubocop: enable CodeReuse/ActiveRecord
         end
 
         SignupDisabledError = Class.new(StandardError)
         SigninDisabledForProviderError = Class.new(StandardError)
+        IdentityWithUntrustedExternUidError = Class.new(StandardError)
 
         attr_reader :auth_hash
 
-        def initialize(auth_hash)
+        def initialize(auth_hash, user_params = {})
           self.auth_hash = auth_hash
+          @user_params = user_params
           update_profile
           add_or_update_user_identities
         end
@@ -39,14 +45,16 @@ module Gitlab
         end
 
         def valid?
-          gl_user.try(:valid?)
+          !any_auth_hash_errors? && gl_user.try(:valid?)
         end
 
         def valid_sign_in?
           valid? && persisted?
         end
 
-        def save(provider = 'OAuth')
+        def save(provider = protocol_name)
+          return false if any_auth_hash_errors?
+
           raise SigninDisabledForProviderError if oauth_provider_disabled?
           raise SignupDisabledError unless gl_user
 
@@ -54,7 +62,8 @@ module Gitlab
 
           Users::UpdateService.new(gl_user, user: gl_user).execute!
 
-          gl_user.block if block_after_save
+          gl_user.block_pending_approval if block_after_save
+          activate_user_if_user_cap_not_reached
 
           log.info "(#{provider}) saving user #{auth_hash.email} from login with admin => #{gl_user.admin}, extern_uid => #{auth_hash.uid}"
           gl_user
@@ -96,7 +105,17 @@ module Gitlab
           end
         end
 
+        def protocol_name
+          'OAuth'
+        end
+
         protected
+
+        attr_reader :user_params
+
+        def activate_user_if_user_cap_not_reached
+          nil
+        end
 
         def should_save?
           true
@@ -115,8 +134,6 @@ module Gitlab
             log.info "Correct LDAP account has been found. identity to user: #{gl_user.username}."
             gl_user.identities.build(provider: ldap_person.provider, extern_uid: ldap_person.dn)
           end
-
-          identity
         end
 
         def find_or_build_ldap_user
@@ -207,8 +224,8 @@ module Gitlab
         end
 
         def build_new_user(skip_confirmation: true)
-          user_params = user_attributes.merge(skip_confirmation: skip_confirmation)
-          Users::AuthorizedBuildService.new(nil, user_params).execute
+          augmented_user_params = user_attributes.merge(skip_confirmation: skip_confirmation)
+          Users::AuthorizedBuildService.new(nil, augmented_user_params).execute
         end
 
         def user_attributes
@@ -216,24 +233,28 @@ module Gitlab
           if creating_linked_ldap_user?
             username = ldap_person.username.presence
             name = ldap_person.name.presence
-            email = ldap_person.email.first.presence
+            email = ldap_person.email&.first.presence
           end
 
           username ||= auth_hash.username
           name ||= auth_hash.name
           email ||= auth_hash.email
 
-          valid_username = ::Namespace.clean_path(username)
-          valid_username = Uniquify.new.string(valid_username) { |s| !NamespacePathValidator.valid_path?(s) }
+          valid_username = sanitize_username(username)
 
           {
-            name:                       name.strip.presence || valid_username,
-            username:                   valid_username,
-            email:                      email,
-            password:                   auth_hash.password,
-            password_confirmation:      auth_hash.password,
-            password_automatically_set: true
+            name: name.strip.presence || valid_username,
+            username: valid_username,
+            email: email,
+            password: auth_hash.password,
+            password_confirmation: auth_hash.password,
+            password_automatically_set: true,
+            organization_id: user_params[:organization_id]
           }
+        end
+
+        def sanitize_username(username)
+          ExternalUsernameSanitizer.new(username).sanitize
         end
 
         def sync_profile_from_provider?
@@ -249,9 +270,9 @@ module Gitlab
           metadata = gl_user.build_user_synced_attributes_metadata
 
           if sync_profile_from_provider?
-            UserSyncedAttributesMetadata::SYNCABLE_ATTRIBUTES.each do |key|
+            UserSyncedAttributesMetadata.syncable_attributes(auth_hash.provider).each do |key|
               if auth_hash.has_attribute?(key) && gl_user.sync_attribute?(key)
-                gl_user[key] = auth_hash.public_send(key) # rubocop:disable GitlabSecurity/PublicSend
+                gl_user.public_send("#{key}=".to_sym, auth_hash.public_send(key)) # rubocop:disable GitlabSecurity/PublicSend
                 metadata.set_attribute_synced(key, true)
               else
                 metadata.set_attribute_synced(key, false)
@@ -263,7 +284,7 @@ module Gitlab
 
           if creating_linked_ldap_user?
             metadata.set_attribute_synced(:name, true) if gl_user.name == ldap_person.name
-            metadata.set_attribute_synced(:email, true) if gl_user.email == ldap_person.email.first
+            metadata.set_attribute_synced(:email, true) if gl_user.email.downcase == ldap_person.email&.first&.downcase
             metadata.provider = ldap_person.provider
           end
         end
@@ -288,6 +309,19 @@ module Gitlab
 
           auto_link = Array(auto_link)
           auto_link.include?(auth_hash.provider)
+        end
+
+        def any_auth_hash_errors?
+          return false if auth_hash.errors.empty?
+
+          assign_errors_from_auth_hash
+          true
+        end
+
+        def assign_errors_from_auth_hash
+          auth_hash.errors.each do |attr, error|
+            gl_user.errors.add(attr, error)
+          end
         end
       end
     end

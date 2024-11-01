@@ -1,42 +1,34 @@
 <script>
-import { GlIcon } from '@gitlab/ui';
-import { mapState, mapActions } from 'vuex';
-import createFlash from '~/flash';
-import { s__, sprintf } from '~/locale';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
-import { UNFOLD_COUNT, INLINE_DIFF_VIEW_TYPE, INLINE_DIFF_LINES_KEY } from '../constants';
+import { GlTooltipDirective, GlIcon, GlLoadingIcon } from '@gitlab/ui';
+// eslint-disable-next-line no-restricted-imports
+import { mapActions } from 'vuex';
+import SafeHtml from '~/vue_shared/directives/safe_html';
+import { createAlert } from '~/alert';
+import { __, s__, sprintf } from '~/locale';
+import { UNFOLD_COUNT, INLINE_DIFF_LINES_KEY } from '../constants';
 import * as utils from '../store/utils';
 
 const EXPAND_ALL = 0;
 const EXPAND_UP = 1;
 const EXPAND_DOWN = 2;
 
-const lineNumberByViewType = (viewType, diffLine) => {
-  const numberGetters = {
-    [INLINE_DIFF_VIEW_TYPE]: (line) => line?.new_line,
-  };
-  const numberGetter = numberGetters[viewType];
-  return numberGetter && numberGetter(diffLine);
-};
-
-const i18n = {
-  showMore: sprintf(s__('Diffs|Show %{unfoldCount} lines'), { unfoldCount: UNFOLD_COUNT }),
-  showAll: s__('Diffs|Show all unchanged lines'),
-};
-
 export default {
-  i18n,
+  i18n: {
+    showMore: sprintf(s__('Diffs|Show %{unfoldCount} lines'), { unfoldCount: UNFOLD_COUNT }),
+    showAll: s__('Diffs|Show all unchanged lines'),
+    expandAllLines: __('Expand all lines'),
+  },
   components: {
     GlIcon,
+    GlLoadingIcon,
   },
-  mixins: [glFeatureFlagsMixin()],
+  directives: {
+    GlTooltip: GlTooltipDirective,
+    SafeHtml,
+  },
   props: {
-    fileHash: {
-      type: String,
-      required: true,
-    },
-    contextLinesPath: {
-      type: String,
+    file: {
+      type: Object,
       required: true,
     },
     line: {
@@ -53,35 +45,47 @@ export default {
       required: false,
       default: false,
     },
+    inline: {
+      type: Boolean,
+      required: true,
+    },
+    lineCountBetween: {
+      type: Number,
+      required: false,
+      default: -1,
+    },
+  },
+  data() {
+    return { loading: { up: false, down: false, all: false } };
   },
   computed: {
-    ...mapState({
-      diffFiles: (state) => state.diffs.diffFiles,
-    }),
     canExpandUp() {
       return !this.isBottom;
     },
     canExpandDown() {
       return this.isBottom || !this.isTop;
     },
-  },
-  created() {
-    this.EXPAND_DOWN = EXPAND_DOWN;
-    this.EXPAND_UP = EXPAND_UP;
+    isLineCountSmall() {
+      return this.lineCountBetween >= 20 || this.lineCountBetween === -1;
+    },
+    showExpandDown() {
+      return this.canExpandDown && this.isLineCountSmall;
+    },
+    showExpandUp() {
+      return this.canExpandUp && this.isLineCountSmall;
+    },
   },
   methods: {
     ...mapActions('diffs', ['loadMoreLines']),
     getPrevLineNumber(oldLineNumber, newLineNumber) {
-      const diffFile = utils.findDiffFile(this.diffFiles, this.fileHash);
-      const index = utils.getPreviousLineIndex(INLINE_DIFF_VIEW_TYPE, diffFile, {
+      const index = utils.getPreviousLineIndex(this.file, {
         oldLineNumber,
         newLineNumber,
       });
 
-      return (
-        lineNumberByViewType(INLINE_DIFF_VIEW_TYPE, diffFile[INLINE_DIFF_LINES_KEY][index - 2]) || 0
-      );
+      return this.file[INLINE_DIFF_LINES_KEY][index - 2]?.new_line || 0;
     },
+    // eslint-disable-next-line max-params
     callLoadMoreLines(
       endpoint,
       params,
@@ -91,41 +95,36 @@ export default {
       nextLineNumbers = {},
     ) {
       this.loadMoreLines({ endpoint, params, lineNumbers, fileHash, isExpandDown, nextLineNumbers })
-        .then(() => {
-          this.isRequesting = false;
-        })
         .catch(() => {
-          createFlash({
+          createAlert({
             message: s__('Diffs|Something went wrong while fetching diff lines.'),
           });
-          this.isRequesting = false;
+        })
+        .finally(() => {
+          this.loading = { up: false, down: false, all: false };
         });
     },
     handleExpandLines(type = EXPAND_ALL) {
-      if (this.isRequesting) {
-        return;
-      }
-
-      this.isRequesting = true;
-      const endpoint = this.contextLinesPath;
-      const { fileHash } = this;
-      const view = INLINE_DIFF_VIEW_TYPE;
+      const endpoint = this.file.context_lines_path;
       const oldLineNumber = this.line.meta_data.old_pos || 0;
       const newLineNumber = this.line.meta_data.new_pos || 0;
       const offset = newLineNumber - oldLineNumber;
 
-      const expandOptions = { endpoint, fileHash, view, oldLineNumber, newLineNumber, offset };
+      const expandOptions = { endpoint, oldLineNumber, newLineNumber, offset };
 
       if (type === EXPAND_UP) {
+        this.loading.up = true;
         this.handleExpandUpLines(expandOptions);
       } else if (type === EXPAND_DOWN) {
+        this.loading.down = true;
         this.handleExpandDownLines(expandOptions);
       } else {
+        this.loading.all = true;
         this.handleExpandAllLines(expandOptions);
       }
     },
     handleExpandUpLines(expandOptions) {
-      const { endpoint, fileHash, view, oldLineNumber, newLineNumber, offset } = expandOptions;
+      const { endpoint, oldLineNumber, newLineNumber, offset } = expandOptions;
 
       const bottom = this.isBottom;
       const lineNumber = newLineNumber - 1;
@@ -139,15 +138,13 @@ export default {
         unfold = false;
       }
 
-      const params = { since, to, bottom, offset, unfold, view };
+      const params = { since, to, bottom, offset, unfold };
       const lineNumbers = { oldLineNumber, newLineNumber };
-      this.callLoadMoreLines(endpoint, params, lineNumbers, fileHash);
+      this.callLoadMoreLines(endpoint, params, lineNumbers, this.file.file_hash);
     },
     handleExpandDownLines(expandOptions) {
       const {
         endpoint,
-        fileHash,
-        view,
         oldLineNumber: metaOldPos,
         newLineNumber: metaNewPos,
         offset,
@@ -183,19 +180,19 @@ export default {
         }
       }
 
-      const params = { since, to, bottom, offset, unfold, view };
+      const params = { since, to, bottom, offset, unfold };
       const lineNumbers = { oldLineNumber, newLineNumber };
       this.callLoadMoreLines(
         endpoint,
         params,
         lineNumbers,
-        fileHash,
+        this.file.file_hash,
         isExpandDown,
         nextLineNumbers,
       );
     },
     handleExpandAllLines(expandOptions) {
-      const { endpoint, fileHash, view, oldLineNumber, newLineNumber, offset } = expandOptions;
+      const { endpoint, oldLineNumber, newLineNumber, offset } = expandOptions;
       const bottom = this.isBottom;
       const unfold = false;
       let since;
@@ -213,35 +210,59 @@ export default {
         to = newLineNumber - 1;
       }
 
-      const params = { since, to, bottom, offset, unfold, view };
+      const params = { since, to, bottom, offset, unfold };
       const lineNumbers = { oldLineNumber, newLineNumber };
-      this.callLoadMoreLines(endpoint, params, lineNumbers, fileHash);
+      this.callLoadMoreLines(endpoint, params, lineNumbers, this.file.file_hash);
     },
   },
+  EXPAND_DOWN,
+  EXPAND_UP,
 };
 </script>
 
 <template>
-  <div class="content js-line-expansion-content">
-    <a
-      v-if="canExpandDown"
-      class="gl-mx-2 gl-cursor-pointer js-unfold-down gl-display-inline-block gl-py-4"
-      @click="handleExpandLines(EXPAND_DOWN)"
-    >
-      <gl-icon :size="12" name="expand-down" />
-      <span>{{ $options.i18n.showMore }}</span>
-    </a>
-    <a class="gl-mx-2 cursor-pointer js-unfold-all" @click="handleExpandLines()">
-      <gl-icon :size="12" name="expand" />
-      <span>{{ $options.i18n.showAll }}</span>
-    </a>
-    <a
-      v-if="canExpandUp"
-      class="gl-mx-2 gl-cursor-pointer js-unfold gl-display-inline-block gl-py-4"
-      @click="handleExpandLines(EXPAND_UP)"
-    >
-      <gl-icon :size="12" name="expand-up" />
-      <span>{{ $options.i18n.showMore }}</span>
-    </a>
+  <div>
+    <div class="diff-td diff-line-num gl-flex !gl-w-full gl-flex-col !gl-p-0 !gl-text-center">
+      <button
+        v-if="showExpandDown"
+        :title="s__('Diffs|Next 20 lines')"
+        :aria-label="s__('Diffs|Next 20 lines')"
+        :disabled="loading.down"
+        type="button"
+        class="js-unfold-down diff-line-expand-button gl-rounded-none gl-border-0"
+        @click="handleExpandLines($options.EXPAND_DOWN)"
+      >
+        <gl-loading-icon v-if="loading.down" size="sm" color="dark" inline />
+        <gl-icon v-else name="expand-down" />
+      </button>
+      <button
+        v-if="lineCountBetween !== -1 && lineCountBetween < 20"
+        :title="$options.i18n.expandAllLines"
+        :aria-label="$options.i18n.expandAllLines"
+        :disabled="loading.all"
+        type="button"
+        class="js-unfold-all diff-line-expand-button gl-rounded-none gl-border-0"
+        @click="handleExpandLines()"
+      >
+        <gl-loading-icon v-if="loading.all" size="sm" color="dark" inline />
+        <gl-icon v-else name="expand" />
+      </button>
+      <button
+        v-if="showExpandUp"
+        :title="s__('Diffs|Previous 20 lines')"
+        :aria-label="s__('Diffs|Previous 20 lines')"
+        :disabled="loading.up"
+        type="button"
+        class="js-unfold diff-line-expand-button gl-rounded-none gl-border-0"
+        @click="handleExpandLines($options.EXPAND_UP)"
+      >
+        <gl-loading-icon v-if="loading.up" size="sm" color="dark" inline />
+        <gl-icon v-else name="expand-up" />
+      </button>
+    </div>
+    <div
+      v-safe-html="line.rich_text"
+      class="diff-td line_content left-side gl-whitespace-normal! !gl-flex gl-flex-col gl-justify-center"
+    ></div>
   </div>
 </template>

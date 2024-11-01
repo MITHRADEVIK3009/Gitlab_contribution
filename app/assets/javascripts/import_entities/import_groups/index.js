@@ -12,34 +12,37 @@ export function mountImportGroupsApp(mountElement) {
 
   const {
     statusPath,
-    availableNamespacesPath,
     createBulkImportPath,
     jobsPath,
+    historyPath,
+    historyShowPath,
+    defaultTargetNamespace,
     sourceUrl,
     groupPathRegex,
-    groupUrlErrorMessage,
   } = mountElement.dataset;
   const apolloProvider = new VueApollo({
     defaultClient: createApolloClient({
       sourceUrl,
       endpoints: {
         status: statusPath,
-        availableNamespaces: availableNamespacesPath,
         createBulkImport: createBulkImportPath,
-        jobs: jobsPath,
       },
     }),
   });
 
   return new Vue({
     el: mountElement,
+    name: 'ImportGroupsRoot',
     apolloProvider,
     render(createElement) {
       return createElement(ImportTable, {
         props: {
           sourceUrl,
+          jobsPath,
           groupPathRegex: new RegExp(`^(${groupPathRegex})$`),
-          groupUrlErrorMessage,
+          historyPath,
+          historyShowPath,
+          defaultTargetNamespace: parseInt(defaultTargetNamespace, 10) || null,
         },
       });
     },

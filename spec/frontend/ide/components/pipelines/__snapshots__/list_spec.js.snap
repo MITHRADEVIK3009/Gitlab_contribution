@@ -4,12 +4,10 @@ exports[`IDE pipelines list when loaded renders empty state when no latestPipeli
 <div
   class="ide-pipeline"
 >
-  <!---->
-   
-  <empty-state-stub
-    cansetci="true"
-    class="mb-auto mt-auto"
-    emptystatesvgpath="http://test.host"
-  />
+  <div
+    class="gl-flex gl-flex-col gl-h-full gl-justify-center"
+  >
+    <empty-state-stub />
+  </div>
 </div>
 `;

@@ -1,13 +1,10 @@
 ---
-data_category: Optional
+data_category: optional
 key_path: counts.confidential_epics
 description: Count of confidential epics
-product_section: dev
-product_stage: plan
-product_group: group::product planning
-product_category: epics
+product_group: product_planning
 value_type: number
-status: data_available
+status: active
 time_frame: all
 data_source: database
 distribution:
@@ -15,3 +12,9 @@ distribution:
 tier:
 - premium
 - ultimate
+tiers:
+- premium
+- ultimate
+performance_indicator_type: []
+milestone: "<13.9"
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/54332

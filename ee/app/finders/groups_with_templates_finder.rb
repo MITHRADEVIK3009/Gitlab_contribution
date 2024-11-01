@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 class GroupsWithTemplatesFinder
-  def initialize(group_id = nil)
+  def initialize(user, group_id = nil)
+    @user = user
     @group_id = group_id
   end
 
@@ -15,16 +16,14 @@ class GroupsWithTemplatesFinder
 
   private
 
-  attr_reader :group_id
+  attr_reader :user, :group_id
 
   def extended_group_search
-    groups = Group.with_project_templates
-    groups_with_plan = Gitlab::ObjectHierarchy
-      .new(groups)
-      .base_and_ancestors
-      .with_feature_available_in_plan(:group_project_templates)
+    plan_ids = Plan
+      .by_name(GitlabSubscriptions::Features.saas_plans_with_feature(:group_project_templates))
+      .pluck(:id) # rubocop: disable CodeReuse/ActiveRecord
 
-    Gitlab::ObjectHierarchy.new(groups_with_plan).base_and_descendants
+    Group.by_root_id(GitlabSubscription.by_hosted_plan_ids(plan_ids).select(:namespace_id))
   end
 
   def simple_group_search(groups)

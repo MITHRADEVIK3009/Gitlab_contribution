@@ -1,60 +1,83 @@
-import { GlButton, GlIcon } from '@gitlab/ui';
-import { shallowMount } from '@vue/test-utils';
+import Vue from 'vue';
+import VueApollo from 'vue-apollo';
+
+import { GlButton, GlLabel } from '@gitlab/ui';
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
+import createMockApollo from 'helpers/mock_apollo_helper';
+
+import { updateHistory } from '~/lib/utils/url_utility';
 import EpicItemDetails from 'ee/roadmap/components/epic_item_details.vue';
-import eventHub from 'ee/roadmap/event_hub';
-import createStore from 'ee/roadmap/store';
 import {
   mockGroupId,
   mockFormattedEpic,
   mockFormattedChildEpic2,
   mockFormattedChildEpic1,
 } from 'ee_jest/roadmap/mock_data';
+import { expectPayload } from '../local_cache_helpers';
+
+jest.mock('~/lib/utils/url_utility');
+
+Vue.use(VueApollo);
+
+const updateLocalSettingsMutationMock = jest.fn();
 
 describe('EpicItemDetails', () => {
   let wrapper;
-  let store;
 
-  beforeEach(() => {
-    store = createStore();
-  });
-
-  afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
-  });
-
-  const createWrapper = (props = {}) => {
-    wrapper = shallowMount(EpicItemDetails, {
-      store,
+  const createWrapper = ({
+    currentGroupId = mockGroupId,
+    epic = mockFormattedEpic,
+    childLevel = 0,
+    allowSubEpics = true,
+    allowScopedLabels = false,
+    hasFiltersApplied = false,
+    isChildrenEmpty = false,
+    isExpanded = false,
+    isFetchingChildren = false,
+    isShowingLabels = false,
+    filterParams = {},
+  } = {}) => {
+    wrapper = shallowMountExtended(EpicItemDetails, {
       propsData: {
-        epic: mockFormattedEpic,
-        currentGroupId: mockGroupId,
+        epic,
+        currentGroupId,
         timeframeString: 'Jul 10, 2017 – Jun 2, 2018',
-        childLevel: 0,
-        childrenFlags: { [mockFormattedEpic.id]: { itemExpanded: false } },
-        hasFiltersApplied: false,
-        isChildrenEmpty: false,
-        ...props,
+        childLevel,
+        hasFiltersApplied,
+        isChildrenEmpty,
+        isExpanded,
+        isFetchingChildren,
+        filterParams,
+        isShowingLabels,
       },
+      provide: {
+        allowSubEpics,
+        allowScopedLabels,
+        currentGroupId,
+      },
+      apolloProvider: createMockApollo([], {
+        Mutation: {
+          updateLocalRoadmapSettings: updateLocalSettingsMutationMock,
+        },
+      }),
     });
   };
 
-  const getTitle = () => wrapper.find('.epic-title');
-
-  const getGroupName = () => wrapper.find('.epic-group');
-
-  const getChildMarginClassName = () => wrapper.vm.childMarginClassname;
-
-  const getExpandIconButton = () => wrapper.find(GlButton);
-
-  const getExpandIconTooltip = () => wrapper.find({ ref: 'expandIconTooltip' });
-
-  const getChildEpicsCount = () => wrapper.find({ ref: 'childEpicsCount' });
-
-  const getChildEpicsCountTooltip = () => wrapper.find({ ref: 'childEpicsCountTooltip' });
+  const getTitle = () => wrapper.findByTestId('epic-title');
+  const getGroupName = () => wrapper.findByTestId('epic-group');
+  const getEpicContainer = () => wrapper.findByTestId('epic-container');
+  const getExpandIconButton = () => wrapper.findComponent(GlButton);
+  const getExpandIconTooltip = () => wrapper.findByTestId('expand-icon-tooltip');
+  const getChildEpicsCount = () => wrapper.findByTestId('child-epics-count');
+  const getChildEpicsCountTooltip = () => wrapper.findByTestId('child-epics-count-tooltip');
+  const getBlockedIcon = () => wrapper.findByTestId('blocked-icon');
+  const findLabelsContainer = () => wrapper.findByTestId('epic-labels');
+  const findAllLabels = () => wrapper.findAllComponents(GlLabel);
+  const findRegularLabel = () => findAllLabels().at(0);
+  const findScopedLabel = () => findAllLabels().at(1);
 
   const getExpandButtonData = () => ({
-    icon: wrapper.find(GlIcon).attributes('name'),
+    icon: wrapper.findComponent(GlButton).attributes('icon'),
     iconLabel: getExpandIconButton().attributes('aria-label'),
     tooltip: getExpandIconTooltip().text(),
   });
@@ -100,7 +123,7 @@ describe('EpicItemDetails', () => {
 
     describe('when the epic group ID is the same as the current group ID', () => {
       it('is hidden', () => {
-        createWrapper({ currentGroupId: mockGroupId });
+        createWrapper();
         expect(getGroupName().exists()).toBe(false);
       });
     });
@@ -115,23 +138,23 @@ describe('EpicItemDetails', () => {
     });
   });
 
-  describe('childMarginClassname', () => {
-    it('childMarginClassname returns class for level 1 child is childLevel is 1', () => {
-      createWrapper({ childLevel: 1 });
-      expect(getChildMarginClassName()).toEqual('ml-4');
+  describe('nested children styles', () => {
+    const epic = createMockEpic({
+      ...mockFormattedEpic,
+      isChildEpic: true,
+    });
+    it('applies class for level 1 child', () => {
+      createWrapper({ epic, childLevel: 1 });
+      expect(getEpicContainer().classes('gl-ml-3')).toBe(true);
     });
 
-    it('childMarginClassname returns class for level 2 child is childLevel is 2', () => {
-      createWrapper({ childLevel: 2 });
-      expect(getChildMarginClassName()).toEqual('ml-6');
+    it('applies class for level 2 child', () => {
+      createWrapper({ epic, childLevel: 2 });
+      expect(getEpicContainer().classes('gl-ml-5')).toBe(true);
     });
   });
 
   describe('epic', () => {
-    beforeEach(() => {
-      store.state.allowSubEpics = true;
-    });
-
     describe('expand icon', () => {
       it('is hidden when it is child epic', () => {
         const epic = createMockEpic({
@@ -144,7 +167,7 @@ describe('EpicItemDetails', () => {
       describe('when epic has no child epics', () => {
         beforeEach(() => {
           const epic = createMockEpic({
-            hasChildren: false,
+            hasChildrenWithinTimeframe: false,
             descendantCounts: {
               openedEpics: 0,
               closedEpics: 0,
@@ -166,7 +189,7 @@ describe('EpicItemDetails', () => {
         let epic;
         beforeEach(() => {
           epic = createMockEpic({
-            hasChildren: true,
+            hasChildrenWithinTimeframe: true,
             children: {
               edges: [mockFormattedChildEpic1],
             },
@@ -182,22 +205,15 @@ describe('EpicItemDetails', () => {
           expect(getExpandIconButton().classes()).not.toContain('invisible');
         });
 
-        it('emits toggleIsEpicExpanded event when clicked', () => {
-          jest.spyOn(eventHub, '$emit').mockImplementation(() => {});
+        it('emits toggleEpic event when clicked', () => {
           getExpandIconButton().vm.$emit('click');
-          expect(eventHub.$emit).toHaveBeenCalledWith('toggleIsEpicExpanded', epic);
+          expect(wrapper.emitted('toggleEpic')).toEqual([[]]);
         });
 
         describe('when child epics are expanded', () => {
-          const childrenFlags = {
-            [mockFormattedEpic.id]: { itemExpanded: true },
-          };
-
-          beforeEach(() => {
-            createWrapper({ epic, childrenFlags });
-          });
-
           it('shows collapse button', () => {
+            createWrapper({ epic, isExpanded: true });
+
             expect(getExpandButtonData()).toEqual({
               icon: 'chevron-down',
               iconLabel: 'Collapse',
@@ -209,9 +225,9 @@ describe('EpicItemDetails', () => {
             beforeEach(() => {
               createWrapper({
                 epic,
-                childrenFlags,
-                hasFiltersApplied: true,
+                filterParams: { authorUsername: 'root' },
                 isChildrenEmpty: true,
+                isExpanded: true,
               });
             });
 
@@ -227,12 +243,8 @@ describe('EpicItemDetails', () => {
 
         describe('when child epics are not expanded', () => {
           beforeEach(() => {
-            const childrenFlags = {
-              [mockFormattedEpic.id]: { itemExpanded: false },
-            };
             createWrapper({
               epic,
-              childrenFlags,
             });
           });
 
@@ -252,15 +264,14 @@ describe('EpicItemDetails', () => {
           });
 
           it('has a tooltip with the count and explanation if search is being performed', () => {
-            createWrapper({ epic, hasFiltersApplied: true });
+            createWrapper({ epic, filterParams: { search: 'foo' } });
             expect(getChildEpicsCountTooltip().text()).toBe(
               '1 child epic Some child epics may be hidden due to applied filters',
             );
           });
 
           it('does not render if the user license does not support child epics', () => {
-            store.state.allowSubEpics = false;
-            createWrapper({ epic });
+            createWrapper({ epic, allowSubEpics: false });
             expect(getChildEpicsCount().exists()).toBe(false);
           });
 
@@ -277,6 +288,117 @@ describe('EpicItemDetails', () => {
             createWrapper({ epic });
             expect(getChildEpicsCount().text()).toBe('2');
           });
+        });
+
+        describe('blocked icon', () => {
+          it.each`
+            blocked  | showsBlocked
+            ${true}  | ${true}
+            ${false} | ${false}
+          `(
+            'if epic.blocked is $blocked then blocked is shown $showsBlocked',
+            ({ blocked, showsBlocked }) => {
+              epic = createMockEpic({
+                blocked,
+              });
+              createWrapper({ epic });
+
+              expect(getBlockedIcon().exists()).toBe(showsBlocked);
+            },
+          );
+        });
+      });
+    });
+  });
+
+  describe('epic labels', () => {
+    const mockLabels = mockFormattedEpic.labels.nodes;
+    const mockRegularLabel = mockLabels[0];
+    const mockScopedLabel = mockLabels[1];
+
+    it('do not display by default', () => {
+      createWrapper();
+      expect(findLabelsContainer().exists()).toBe(false);
+    });
+
+    it('display labels with correct props when isShowingLabels setting is set to true', () => {
+      createWrapper({ allowScopedLabels: true, isShowingLabels: true });
+
+      expect(findLabelsContainer().exists()).toBe(true);
+
+      expect(findRegularLabel().props()).toMatchObject({
+        title: mockRegularLabel.title,
+        backgroundColor: mockRegularLabel.color,
+        description: mockRegularLabel.description,
+        scoped: false,
+      });
+
+      expect(findScopedLabel().props()).toMatchObject({
+        title: mockScopedLabel.title,
+        backgroundColor: mockScopedLabel.color,
+        description: mockScopedLabel.description,
+        scoped: true,
+      });
+    });
+
+    it.each`
+      assertionName       | allowScopedLabels | scopedLabel
+      ${'do not display'} | ${false}          | ${false}
+      ${'display'}        | ${true}           | ${true}
+    `(
+      '$assertionName scoped labels when allowScopedLabels is $allowScopedLabels',
+      ({ allowScopedLabels, scopedLabel }) => {
+        createWrapper({ allowScopedLabels, isShowingLabels: true });
+
+        expect(findScopedLabel().props('scoped')).toBe(scopedLabel);
+      },
+    );
+
+    describe('click on label', () => {
+      beforeEach(() => {
+        createWrapper({ isShowingLabels: true });
+      });
+
+      describe('when selected label is not in the filter', () => {
+        beforeEach(() => {
+          // setWindowLocation('?');
+          wrapper.findComponent(GlLabel).vm.$emit('click', {
+            preventDefault: jest.fn(),
+          });
+        });
+
+        it('calls updateHistory', () => {
+          expect(updateHistory).toHaveBeenCalledTimes(1);
+        });
+
+        it('calls updateLocalRoadmapSettings mutation', () => {
+          expect(updateLocalSettingsMutationMock).toHaveBeenCalledWith(
+            ...expectPayload({ filterParams: {} }),
+          );
+        });
+      });
+
+      describe('when selected label is already in the filter', () => {
+        beforeEach(() => {
+          // setWindowLocation('?label_name[]=Aquanix');
+          createWrapper({
+            filterParams: {
+              labelName: ['Aquanix'],
+            },
+            isShowingLabels: true,
+          });
+
+          wrapper.findComponent(GlLabel).vm.$emit('click', {
+            preventDefault: jest.fn(),
+          });
+        });
+
+        it('does not call updateHistory', () => {
+          expect(updateHistory).not.toHaveBeenCalled();
+        });
+
+        it('does not call `updateLocalRoadmapSettings` mutation', () => {
+          expect(updateLocalSettingsMutationMock).not.toHaveBeenCalled();
         });
       });
     });

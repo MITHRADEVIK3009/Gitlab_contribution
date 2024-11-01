@@ -1,50 +1,93 @@
-import { mount } from '@vue/test-utils';
-import MockAdapter from 'axios-mock-adapter';
+import Vue, { nextTick } from 'vue';
+import VueApollo from 'vue-apollo';
+import createNoteMutation from 'ee/security_dashboard/graphql/mutations/note_create.mutation.graphql';
+import destroyNoteMutation from 'ee/security_dashboard/graphql/mutations/note_destroy.mutation.graphql';
+import updateNoteMutation from 'ee/security_dashboard/graphql/mutations/note_update.mutation.graphql';
 import EventItem from 'ee/vue_shared/security_reports/components/event_item.vue';
 import HistoryComment from 'ee/vulnerabilities/components/history_comment.vue';
 import HistoryCommentEditor from 'ee/vulnerabilities/components/history_comment_editor.vue';
-import createFlash from '~/flash';
-import axios from '~/lib/utils/axios_utils';
+import { mountExtended } from 'helpers/vue_test_utils_helper';
+import createMockApollo from 'helpers/mock_apollo_helper';
+import waitForPromises from 'helpers/wait_for_promises';
+import { createAlert } from '~/alert';
+import { TYPENAME_DISCUSSION, TYPENAME_VULNERABILITY } from '~/graphql_shared/constants';
+import { convertToGraphQLId } from '~/graphql_shared/utils';
+import { generateNote } from './mock_data';
 
-const mockAxios = new MockAdapter(axios);
-jest.mock('~/flash');
+jest.mock('~/alert');
+Vue.use(VueApollo);
+
+const CREATE_NOTE = 'createNote';
+const UPDATE_NOTE = 'updateNote';
+const DESTROY_NOTE = 'destroyNote';
+
+const TEST_VULNERABILITY_ID = '15';
+const TEST_DISCUSSION_ID = '24';
+const TEST_VULNERABILITY_GID = convertToGraphQLId(TYPENAME_VULNERABILITY, TEST_VULNERABILITY_ID);
+const TEST_DISCUSSION_GID = convertToGraphQLId(TYPENAME_DISCUSSION, TEST_DISCUSSION_ID);
 
 describe('History Comment', () => {
   let wrapper;
+  let createNoteMutationSpy;
+  let updateNoteMutationSpy;
+  let destroyNoteMutationSpy;
 
-  const createWrapper = (comment) => {
-    wrapper = mount(HistoryComment, {
-      propsData: {
-        comment,
-        notesUrl: '/notes',
+  const createMutationResponse = ({ note = {}, queryName, errors = [] }) => ({
+    data: {
+      [queryName]: {
+        errors,
+        note,
       },
+    },
+  });
+
+  const createWrapper = ({ propsData } = {}) => {
+    const apolloProvider = createMockApollo([
+      [createNoteMutation, createNoteMutationSpy],
+      [updateNoteMutation, updateNoteMutationSpy],
+      [destroyNoteMutation, destroyNoteMutationSpy],
+    ]);
+
+    wrapper = mountExtended(HistoryComment, {
+      apolloProvider,
+      provide: {
+        vulnerabilityId: TEST_VULNERABILITY_ID,
+      },
+      propsData: {
+        discussionId: TEST_DISCUSSION_ID,
+        ...propsData,
+      },
+      attachTo: document.body,
     });
   };
 
-  const comment = {
-    id: 'id',
-    note: 'note',
-    noteHtml: '<p>note</p>',
-    author: {},
-    updatedAt: new Date().toISOString(),
-    currentUser: {
-      canEdit: true,
-    },
-  };
+  const note = generateNote();
 
-  const addCommentButton = () => wrapper.find({ ref: 'addCommentButton' });
-  const commentEditor = () => wrapper.find(HistoryCommentEditor);
-  const eventItem = () => wrapper.find(EventItem);
+  beforeEach(() => {
+    createNoteMutationSpy = jest
+      .fn()
+      .mockResolvedValue(createMutationResponse({ queryName: CREATE_NOTE, note }));
+    destroyNoteMutationSpy = jest
+      .fn()
+      .mockResolvedValue(createMutationResponse({ queryName: DESTROY_NOTE, note: null }));
+    updateNoteMutationSpy = jest
+      .fn()
+      .mockResolvedValue(createMutationResponse({ queryName: UPDATE_NOTE, note }));
+  });
+
+  const addCommentTextarea = () => wrapper.findByTestId('add-comment-textarea');
+  const commentEditor = () => wrapper.findComponent(HistoryCommentEditor);
+  const eventItem = () => wrapper.findComponent(EventItem);
   const editButton = () => wrapper.find('[title="Edit Comment"]');
   const deleteButton = () => wrapper.find('[title="Delete Comment"]');
-  const confirmDeleteButton = () => wrapper.find({ ref: 'confirmDeleteButton' });
-  const cancelDeleteButton = () => wrapper.find({ ref: 'cancelDeleteButton' });
+  const confirmDeleteButton = () => wrapper.findByTestId('confirm-delete-button');
+  const cancelDeleteButton = () => wrapper.findByTestId('cancel-delete-button');
 
   // Check that the passed-in elements exist, and that everything else does not exist.
   const expectExists = (...expectedElements) => {
     const set = new Set(expectedElements);
 
-    expect(addCommentButton().exists()).toBe(set.has(addCommentButton));
+    expect(addCommentTextarea().exists()).toBe(set.has(addCommentTextarea));
     expect(commentEditor().exists()).toBe(set.has(commentEditor));
     expect(eventItem().exists()).toBe(set.has(eventItem));
     expect(editButton().exists()).toBe(set.has(editButton));
@@ -53,29 +96,32 @@ describe('History Comment', () => {
     expect(cancelDeleteButton().exists()).toBe(set.has(cancelDeleteButton));
   };
 
-  const expectAddCommentView = () => expectExists(addCommentButton);
+  const expectAddCommentView = () => expectExists(addCommentTextarea);
   const expectExistingCommentView = () => expectExists(eventItem, editButton, deleteButton);
   const expectEditCommentView = () => expectExists(commentEditor);
   const expectDeleteConfirmView = () => {
     expectExists(eventItem, confirmDeleteButton, cancelDeleteButton);
   };
 
-  // Either the add comment button or the edit button will exist, but not both at the same time, so we'll just find
-  // whichever one exists and click it to show the editor.
+  // Either the add comment textarea or the edit button will exist, but not both at the same time.
+  // If the add comment textarea exists we focus it, otherwise we click the edit button.
   const showEditView = () => {
-    if (addCommentButton().exists()) {
-      addCommentButton().trigger('click');
-    } else {
-      editButton().vm.$emit('click');
+    if (addCommentTextarea().exists()) {
+      return addCommentTextarea().trigger('focus');
     }
 
-    return wrapper.vm.$nextTick();
+    editButton().vm.$emit('click');
+    return nextTick();
+  };
+
+  const editAndSaveNewContent = async (content) => {
+    await showEditView();
+    commentEditor().vm.$emit('onSave', content);
+    return nextTick();
   };
 
   afterEach(() => {
-    wrapper.destroy();
-    mockAxios.reset();
-    createFlash.mockReset();
+    createAlert.mockReset();
   });
 
   describe(`when there's no existing comment`, () => {
@@ -85,184 +131,215 @@ describe('History Comment', () => {
       expectAddCommentView();
     });
 
-    it('shows the comment editor when the add comment button is clicked', () => {
-      return showEditView().then(() => {
-        expectEditCommentView();
-        expect(commentEditor().props('initialComment')).toBeFalsy();
-      });
+    it('shows the comment editor when the add comment button is focused', async () => {
+      await showEditView();
+
+      expectEditCommentView();
+      expect(commentEditor().props('initialComment')).toBe('');
     });
 
-    it('shows the add comment button when the cancel button is clicked in the comment editor', () => {
-      return showEditView()
-        .then(() => {
-          commentEditor().vm.$emit('onCancel');
-          return wrapper.vm.$nextTick();
-        })
-        .then(expectAddCommentView);
-    });
+    it('shows the add comment button when the cancel button is clicked in the comment editor', async () => {
+      await showEditView();
+      await commentEditor().vm.$emit('onCancel');
 
-    it('saves the comment when the save button is clicked on the comment editor', () => {
-      mockAxios.onPost().replyOnce(200, comment);
-
-      return showEditView()
-        .then(() => {
-          commentEditor().vm.$emit('onSave', 'new comment');
-          return wrapper.vm.$nextTick();
-        })
-        .then(() => {
-          expect(commentEditor().props('isSaving')).toBe(true);
-          return axios.waitForAll();
-        })
-        .then(() => {
-          expect(mockAxios.history.post).toHaveLength(1);
-          expect(wrapper.emitted().onCommentAdded).toBeTruthy();
-          expect(wrapper.emitted().onCommentAdded[0][0]).toEqual(comment);
-        });
-    });
-
-    it('shows an error message and continues showing the comment editor when the comment cannot be saved', () => {
-      mockAxios.onPost().replyOnce(500);
-
-      return showEditView()
-        .then(() => {
-          commentEditor().vm.$emit('onSave', 'new comment');
-          return axios.waitForAll();
-        })
-        .then(() => {
-          expect(mockAxios.history.post).toHaveLength(1);
-          expect(createFlash).toHaveBeenCalledTimes(1);
-          expect(commentEditor().exists()).toBe(true);
-        });
+      expectAddCommentView();
     });
   });
 
   describe(`when there's an existing comment`, () => {
-    beforeEach(() => createWrapper(comment));
+    beforeEach(() => createWrapper({ propsData: { comment: note, discussionId: '24' } }));
 
     it('shows the comment with the correct user author and timestamp and the edit/delete buttons', () => {
       expectExistingCommentView();
-      expect(eventItem().props('author')).toBe(comment.author);
-      expect(eventItem().props('createdAt')).toBe(comment.updatedAt);
-      expect(eventItem().element.innerHTML).toContain(comment.noteHtml);
+      expect(eventItem().props('author')).toBe(note.author);
+      expect(eventItem().props('createdAt')).toBe(note.updatedAt);
+      expect(eventItem().element.innerHTML).toContain(note.bodyHtml);
     });
 
     it('shows the comment editor when the edit button is clicked', () => {
       return showEditView().then(() => {
         expectEditCommentView();
-        expect(commentEditor().props('initialComment')).toBe(comment.note);
+        expect(commentEditor().props('initialComment')).toBe(note.body);
       });
     });
 
-    it('shows the comment when the cancel button is clicked in the comment editor', () => {
-      return showEditView()
-        .then(() => {
-          commentEditor().vm.$emit('onCancel');
-          return wrapper.vm.$nextTick();
-        })
-        .then(() => {
-          expectExistingCommentView();
-          expect(eventItem().element.innerHTML).toContain(comment.noteHtml);
-        });
+    it('shows the comment when the cancel button is clicked in the comment editor', async () => {
+      await showEditView();
+      await commentEditor().vm.$emit('onCancel');
+
+      expectExistingCommentView();
+      expect(eventItem().element.innerHTML).toContain(note.bodyHtml);
     });
 
-    it('shows the delete confirmation buttons when the delete button is clicked', () => {
-      deleteButton().trigger('click');
+    it('shows the delete confirmation buttons when the delete button is clicked', async () => {
+      await deleteButton().trigger('click');
 
-      return wrapper.vm.$nextTick().then(expectDeleteConfirmView);
+      expectDeleteConfirmView();
     });
 
-    it('shows the comment when the cancel button is clicked on the delete confirmation', () => {
-      deleteButton().trigger('click');
+    it('shows the comment when the cancel button is clicked on the delete confirmation', async () => {
+      await deleteButton().trigger('click');
+      await cancelDeleteButton().trigger('click');
 
-      return wrapper.vm
-        .$nextTick()
-        .then(() => {
-          cancelDeleteButton().trigger('click');
-          return wrapper.vm.$nextTick();
-        })
-        .then(() => {
-          expectExistingCommentView();
-          expect(eventItem().element.innerHTML).toContain(comment.noteHtml);
-        });
+      expectExistingCommentView();
+      expect(eventItem().element.innerHTML).toContain(note.bodyHtml);
+    });
+  });
+
+  const EXPECTED_CREATE_VARS = {
+    discussionId: TEST_DISCUSSION_GID,
+    noteableId: TEST_VULNERABILITY_GID,
+  };
+  const EXPECTED_UPDATE_VARS = {
+    id: note.id,
+  };
+
+  describe.each`
+    desc                           | propsData            | expectedVars            | mutationSpyFn                  | queryName
+    ${'inserting a new note'}      | ${{}}                | ${EXPECTED_CREATE_VARS} | ${() => createNoteMutationSpy} | ${CREATE_NOTE}
+    ${'updating an existing note'} | ${{ comment: note }} | ${EXPECTED_UPDATE_VARS} | ${() => updateNoteMutationSpy} | ${UPDATE_NOTE}
+  `('$desc', ({ propsData, expectedVars, mutationSpyFn, queryName }) => {
+    let mutationSpy;
+
+    beforeEach(() => {
+      mutationSpy = mutationSpyFn();
     });
 
-    it('deletes the comment when the confirm delete button is clicked', () => {
-      mockAxios.onDelete().replyOnce(200);
-      deleteButton().trigger('click');
+    it('sends graphql mutation', async () => {
+      createWrapper({ propsData });
 
-      return wrapper.vm
-        .$nextTick()
-        .then(() => {
-          confirmDeleteButton().trigger('click');
-          return wrapper.vm.$nextTick();
-        })
-        .then(() => {
-          expect(confirmDeleteButton().props('loading')).toBe(true);
-          expect(cancelDeleteButton().props('disabled')).toBe(true);
-          return axios.waitForAll();
-        })
-        .then(() => {
-          expect(mockAxios.history.delete).toHaveLength(1);
-          expect(wrapper.emitted().onCommentDeleted).toBeTruthy();
-          expect(wrapper.emitted().onCommentDeleted[0][0]).toEqual(comment);
-        });
+      await editAndSaveNewContent('new comment');
+
+      expect(mutationSpy).toHaveBeenCalledWith({
+        ...expectedVars,
+        body: 'new comment',
+      });
     });
 
-    it('shows an error message when the comment cannot be deleted', () => {
-      mockAxios.onDelete().replyOnce(500);
-      deleteButton().trigger('click');
+    it('shows loading', async () => {
+      createWrapper({ propsData });
 
-      return wrapper.vm
-        .$nextTick()
-        .then(() => {
-          confirmDeleteButton().trigger('click');
-          return axios.waitForAll();
-        })
-        .then(() => {
-          expect(mockAxios.history.delete).toHaveLength(1);
-          expect(createFlash).toHaveBeenCalledTimes(1);
-        });
+      await editAndSaveNewContent('new comment');
+
+      expect(commentEditor().props('isSaving')).toBe(true);
     });
 
-    it('saves the comment when the save button is clicked on the comment editor', () => {
-      const responseData = { ...comment, note: 'new comment' };
-      mockAxios.onPut().replyOnce(200, responseData);
+    it('emits event when mutation is successful with a callback function that resets the state', async () => {
+      createWrapper({ propsData });
 
-      return showEditView()
-        .then(() => {
-          commentEditor().vm.$emit('onSave', responseData.note);
-          return wrapper.vm.$nextTick();
-        })
-        .then(() => {
-          expect(commentEditor().props('isSaving')).toBe(true);
-          return axios.waitForAll();
-        })
-        .then(() => {
-          expect(mockAxios.history.put).toHaveLength(1);
-          expect(wrapper.emitted().onCommentUpdated).toBeTruthy();
-          expect(wrapper.emitted().onCommentUpdated[0][0]).toEqual(responseData);
-          expect(wrapper.emitted().onCommentUpdated[0][1]).toEqual(comment);
-        });
+      const listener = jest.fn().mockImplementation((callback) => callback());
+      wrapper.vm.$on('onCommentUpdated', listener);
+
+      await editAndSaveNewContent('new comment');
+      expect(commentEditor().props('isSaving')).toBe(true);
+      await waitForPromises();
+
+      expect(wrapper.emitted('onCommentUpdated')).toEqual([[expect.any(Function)]]);
+      expect(listener).toHaveBeenCalled();
+      expect(commentEditor().exists()).toBe(false);
     });
 
-    it('shows an error message when the comment cannot be saved', () => {
-      mockAxios.onPut().replyOnce(500);
+    describe('when mutation has data error', () => {
+      beforeEach(() => {
+        mutationSpy.mockResolvedValue({ queryName, errors: ['Some domain specific error'] });
+        createWrapper({ propsData });
+      });
 
-      return showEditView()
-        .then(() => {
-          commentEditor().vm.$emit('onSave', 'some comment');
-          return axios.waitForAll();
-        })
-        .then(() => {
-          expect(mockAxios.history.put).toHaveLength(1);
-          expect(createFlash).toHaveBeenCalledTimes(1);
+      it('shows alert', async () => {
+        await editAndSaveNewContent('new comment');
+        await waitForPromises();
+
+        expect(createAlert).toHaveBeenCalledWith({
+          message: 'Something went wrong while trying to save the comment. Please try again later.',
         });
+      });
+    });
+
+    describe('when mutation has top-level error', () => {
+      beforeEach(() => {
+        mutationSpy.mockRejectedValue(new Error('Something top-level happened'));
+
+        createWrapper({ propsData });
+      });
+
+      it('shows alert', async () => {
+        await editAndSaveNewContent('new comment');
+        await waitForPromises();
+
+        expect(createAlert).toHaveBeenCalledWith({
+          message: 'Something went wrong while trying to save the comment. Please try again later.',
+        });
+
+        expect(commentEditor().exists()).toBe(true);
+      });
+    });
+  });
+
+  describe('deleting a note', () => {
+    it('deletes the comment when the confirm delete button is clicked and submits an event to refect the discussions', async () => {
+      createWrapper({
+        propsData: { comment: note },
+      });
+
+      await deleteButton().trigger('click');
+
+      await confirmDeleteButton().trigger('click');
+
+      expect(confirmDeleteButton().props('loading')).toBe(true);
+      expect(cancelDeleteButton().props('disabled')).toBe(true);
+
+      await waitForPromises();
+      expect(wrapper.emitted().onCommentUpdated).toEqual([[expect.any(Function)]]);
+    });
+
+    it('sends mutation to delete note', async () => {
+      createWrapper({ propsData: { comment: note } });
+
+      await deleteButton().trigger('click');
+
+      confirmDeleteButton().trigger('click');
+      expect(destroyNoteMutationSpy).toHaveBeenCalledWith({
+        id: note.id,
+      });
+    });
+
+    it('with data error, shows an error message', async () => {
+      destroyNoteMutationSpy.mockResolvedValue({ errors: ['Some domain specific error'] });
+      createWrapper({ propsData: { comment: note } });
+
+      await deleteButton().trigger('click');
+
+      confirmDeleteButton().trigger('click');
+
+      await waitForPromises();
+
+      expect(createAlert).toHaveBeenCalledWith({
+        message: 'Something went wrong while trying to delete the comment. Please try again later.',
+      });
+    });
+
+    it('with top-level error, shows an error message', async () => {
+      destroyNoteMutationSpy.mockRejectedValue(new Error('Some top-level error'));
+      createWrapper({ propsData: { comment: note } });
+
+      await deleteButton().trigger('click');
+
+      confirmDeleteButton().trigger('click');
+
+      await waitForPromises();
+      expect(createAlert).toHaveBeenCalledWith({
+        message: 'Something went wrong while trying to delete the comment. Please try again later.',
+      });
     });
   });
 
   describe('no permission to edit existing comment', () => {
     it('does not show the edit/delete buttons if the current user has no edit permissions', () => {
-      createWrapper({ ...comment, currentUser: { canEdit: false } });
+      createWrapper({
+        propsData: {
+          comment: { ...note, userPermissions: { adminNote: false } },
+        },
+      });
 
       expect(editButton().exists()).toBe(false);
       expect(deleteButton().exists()).toBe(false);

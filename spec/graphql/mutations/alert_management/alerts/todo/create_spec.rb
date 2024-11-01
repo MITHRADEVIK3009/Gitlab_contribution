@@ -2,22 +2,31 @@
 
 require 'spec_helper'
 
-RSpec.describe Mutations::AlertManagement::Alerts::Todo::Create do
-  subject(:mutation) { described_class.new(object: project, context: { current_user: current_user }, field: nil) }
+RSpec.describe Mutations::AlertManagement::Alerts::Todo::Create, feature_category: :api do
+  include GraphqlHelpers
 
   let_it_be(:alert) { create(:alert_management_alert) }
   let_it_be(:project) { alert.project }
 
-  let(:current_user) { project.owner }
-
+  let(:current_user) { project.first_owner }
   let(:args) { { project_path: project.full_path, iid: alert.iid } }
 
   specify { expect(described_class).to require_graphql_authorizations(:update_alert_management_alert) }
+
+  subject(:mutation) { described_class.new(object: project, context: query_context, field: nil) }
 
   describe '#resolve' do
     subject(:resolve) { mutation.resolve(args) }
 
     it_behaves_like 'an incident management tracked event', :incident_management_alert_todo
+
+    it_behaves_like 'Snowplow event tracking with RedisHLL context' do
+      let(:namespace) { project.namespace.reload }
+      let(:category) { described_class.to_s }
+      let(:user) { current_user }
+      let(:action) { 'incident_management_alert_todo' }
+      let(:label) { 'redis_hll_counters.incident_management.incident_management_total_unique_counts_monthly' }
+    end
 
     context 'when user does not have permissions' do
       let(:current_user) { nil }

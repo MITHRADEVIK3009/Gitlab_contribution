@@ -23,13 +23,15 @@ Your caret can stop touching a `rawReference` can happen in a variety of ways:
    and hide the `AddIssuableForm` area.
 
 */
-import createFlash from '~/flash';
+import { createAlert } from '~/alert';
+import { getIdFromGraphQLId, isGid } from '~/graphql_shared/utils';
+import { TYPE_ISSUE } from '~/issues/constants';
+import { HTTP_STATUS_NOT_FOUND } from '~/lib/utils/http_status';
 import { __ } from '~/locale';
 import {
   relatedIssuesRemoveErrorMap,
   pathIndeterminateErrorMap,
   addRelatedIssueErrorMap,
-  issuableTypesMap,
   PathIdSeparator,
 } from '../constants';
 import RelatedIssuesService from '../services/related_issues_service';
@@ -39,7 +41,7 @@ import RelatedIssuesBlock from './related_issues_block.vue';
 export default {
   name: 'RelatedIssuesRoot',
   components: {
-    relatedIssuesBlock: RelatedIssuesBlock,
+    RelatedIssuesBlock,
   },
   props: {
     endpoint: {
@@ -64,9 +66,19 @@ export default {
     issuableType: {
       type: String,
       required: false,
-      default: issuableTypesMap.ISSUE,
+      default: TYPE_ISSUE,
     },
     allowAutoComplete: {
+      type: Boolean,
+      required: false,
+      default: true,
+    },
+    autoCompleteEpics: {
+      type: Boolean,
+      required: false,
+      default: true,
+    },
+    autoCompleteIssues: {
       type: Boolean,
       required: false,
       default: true,
@@ -96,6 +108,8 @@ export default {
       isSubmitting: false,
       isFormVisible: false,
       inputValue: '',
+      hasError: false,
+      errorMessage: null,
     };
   },
   computed: {
@@ -113,6 +127,14 @@ export default {
       return this.state.relatedIssues.find((issue) => issue.id === id);
     },
     onRelatedIssueRemoveRequest(idToRemove) {
+      if (isGid(idToRemove)) {
+        const deletedId = getIdFromGraphQLId(idToRemove);
+        this.state.relatedIssues = this.state.relatedIssues.filter(
+          (issue) => issue.id !== deletedId,
+        );
+        return;
+      }
+
       const issueToRemove = this.findRelatedIssueById(idToRemove);
 
       if (issueToRemove) {
@@ -121,12 +143,12 @@ export default {
             this.store.setRelatedIssues(data.issuables);
           })
           .catch((res) => {
-            if (res && res.status !== 404) {
-              createFlash({ message: relatedIssuesRemoveErrorMap[this.issuableType] });
+            if (res && res.status !== HTTP_STATUS_NOT_FOUND) {
+              createAlert({ message: relatedIssuesRemoveErrorMap[this.issuableType] });
             }
           });
       } else {
-        createFlash({ message: pathIndeterminateErrorMap[this.issuableType] });
+        createAlert({ message: pathIndeterminateErrorMap[this.issuableType] });
       }
     },
     onToggleAddRelatedIssuesForm() {
@@ -139,6 +161,7 @@ export default {
       this.processAllReferences(event.pendingReferences);
 
       if (this.state.pendingReferences.length > 0) {
+        this.hasError = false;
         this.isSubmitting = true;
         this.service
           .addRelatedIssues(this.state.pendingReferences, event.linkedIssueType)
@@ -151,11 +174,12 @@ export default {
             this.isFormVisible = false;
           })
           .catch(({ response }) => {
-            let errorMessage = addRelatedIssueErrorMap[this.issuableType];
+            this.hasError = true;
+            this.errorMessage = addRelatedIssueErrorMap[this.issuableType];
             if (response && response.data && response.data.message) {
-              errorMessage = response.data.message;
+              this.errorMessage = response.data.message;
             }
-            createFlash({ message: errorMessage });
+            this.isFormVisible = true;
           })
           .finally(() => {
             this.isSubmitting = false;
@@ -163,6 +187,7 @@ export default {
       }
     },
     onPendingFormCancel() {
+      this.hasError = false;
       this.isFormVisible = false;
       this.store.setPendingReferences([]);
       this.inputValue = '';
@@ -176,7 +201,7 @@ export default {
         })
         .catch(() => {
           this.store.setRelatedIssues([]);
-          createFlash({ message: __('An error occurred while fetching issues.') });
+          createAlert({ message: __('An error occurred while fetching issues.') });
         })
         .finally(() => {
           this.isFetching = false;
@@ -197,7 +222,7 @@ export default {
             }
           })
           .catch(() => {
-            createFlash({ message: __('An error occurred while reordering issues.') });
+            createAlert({ message: __('An error occurred while reordering issues.') });
           });
       }
     },
@@ -210,7 +235,8 @@ export default {
       const startsWithNumber = String(touchedReference).match(/^[0-9]/) !== null;
 
       if (startsWithNumber) {
-        this.inputValue = `#${touchedReference}`;
+        const { pathIdSeparator } = this;
+        this.inputValue = `${pathIdSeparator}${touchedReference}`;
       } else {
         this.inputValue = `${touchedReference}`;
       }
@@ -230,6 +256,7 @@ export default {
 
 <template>
   <related-issues-block
+    ref="relatedIssuesBlock"
     :class="cssClass"
     :help-path="helpPath"
     :is-fetching="isFetching"
@@ -241,9 +268,13 @@ export default {
     :is-form-visible="isFormVisible"
     :input-value="inputValue"
     :auto-complete-sources="autoCompleteSources"
+    :auto-complete-epics="autoCompleteEpics"
+    :auto-complete-issues="autoCompleteIssues"
     :issuable-type="issuableType"
     :path-id-separator="pathIdSeparator"
     :show-categorized-issues="showCategorizedIssues"
+    :has-error="hasError"
+    :item-add-failure-message="errorMessage"
     @saveReorder="saveIssueOrder"
     @toggleAddRelatedIssuesForm="onToggleAddRelatedIssuesForm"
     @addIssuableFormInput="onInput"
@@ -252,5 +283,7 @@ export default {
     @addIssuableFormCancel="onPendingFormCancel"
     @pendingIssuableRemoveRequest="onPendingIssueRemoveRequest"
     @relatedIssueRemoveRequest="onRelatedIssueRemoveRequest"
+    @showForm="isFormVisible = true"
+    @hideForm="isFormVisible = false"
   />
 </template>

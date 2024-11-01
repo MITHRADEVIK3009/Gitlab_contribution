@@ -6,7 +6,7 @@ class ForkNamespaceEntity < Grape::Entity
   include MarkupHelper
 
   expose :id, :name, :description, :visibility, :full_name,
-         :created_at, :updated_at, :avatar_url
+    :created_at, :updated_at, :avatar_url
 
   expose :fork_path do |namespace, options|
     project_forks_path(options[:project], namespace_key: namespace.id)
@@ -30,23 +30,13 @@ class ForkNamespaceEntity < Grape::Entity
     markdown_description(namespace)
   end
 
-  expose :can_create_project do |namespace, options|
-    if Feature.enabled?(:fork_project_form, options[:project], default_enabled: :yaml)
-      true
-    else
-      options[:current_user].can?(:create_projects, namespace)
-    end
-  end
-
   private
 
-  # rubocop: disable CodeReuse/ActiveRecord
   def membership(user, object, memberships)
     return unless user
 
     memberships[object.id]
   end
-  # rubocop: enable CodeReuse/ActiveRecord
 
   def markdown_description(namespace)
     markdown_field(namespace, :description)

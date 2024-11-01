@@ -2,9 +2,9 @@
 
 require 'spec_helper'
 
-RSpec.describe Groups::Analytics::CycleAnalytics::SummaryController do
+RSpec.describe Groups::Analytics::CycleAnalytics::SummaryController, feature_category: :team_planning do
   let_it_be(:user) { create(:user) }
-  let_it_be(:group, refind: true) { create(:group) }
+  let_it_be(:group, refind: true) { create(:group, :with_organization) }
 
   let(:params) { { group_id: group.full_path, created_after: '2010-01-01', created_before: '2010-01-02' } }
 
@@ -48,5 +48,76 @@ RSpec.describe Groups::Analytics::CycleAnalytics::SummaryController do
     subject { get :time_summary, params: params }
 
     it_behaves_like 'summary endpoint'
+
+    it 'passes the group to RequestParams' do
+      expect_next_instance_of(Gitlab::Analytics::CycleAnalytics::RequestParams) do |instance|
+        expect(instance.namespace).to eq(group)
+      end
+
+      subject
+    end
+
+    it 'uses the aggregated VSA data collector' do
+      # Ensure stage_hash_id is present for Lead Time and CycleTime
+      Analytics::CycleAnalytics::DataLoaderService.new(group: group, model: Issue).execute
+
+      # Calculating Cycle Time and Lead Time
+      expect(Gitlab::Analytics::CycleAnalytics::Aggregated::DataCollector).to receive(:new).thrice.and_call_original
+
+      subject
+
+      expect(response).to be_successful
+    end
+  end
+
+  describe 'time series endpoints' do
+    let(:params) { { group_id: group.full_path, created_after: 15.days.ago.to_date } }
+
+    let_it_be(:created_at1) { 5.days.ago }
+    let_it_be(:created_at2) { 10.days.ago }
+    let_it_be(:project) { create(:project, group: group) }
+    let_it_be(:issue1) { create(:issue, project: project, created_at: created_at1, closed_at: created_at1 + 3.days) }
+    let_it_be(:issue2) { create(:issue, project: project, created_at: created_at2, closed_at: created_at2 + 8.days) }
+
+    before(:context) do
+      issue1.metrics.update!(first_mentioned_in_commit_at: created_at1 + 2.days)
+      issue2.metrics.update!(first_mentioned_in_commit_at: created_at2 + 7.days)
+    end
+
+    before do
+      Analytics::CycleAnalytics::DataLoaderService.new(group: group, model: Issue).execute
+    end
+
+    describe 'GET "lead_times"' do
+      subject { get :lead_times, params: params }
+
+      it_behaves_like 'summary endpoint'
+
+      it 'returns the daily average durations' do
+        subject
+
+        # duration between created_at and closed_at
+        expect(json_response).to eq([{
+          'average_duration_in_seconds' => (3.days.seconds + 8.days.seconds).fdiv(2),
+          'date' => issue1.closed_at.to_date.to_s
+        }])
+      end
+    end
+
+    describe 'GET "cycle_times"' do
+      subject { get :cycle_times, params: params }
+
+      it_behaves_like 'summary endpoint'
+
+      it 'returns the daily average durations' do
+        subject
+
+        # duration between first_mentioned_in_commit_at and closed_at
+        expect(json_response).to eq([{
+          'average_duration_in_seconds' => 2.days.seconds.fdiv(2),
+          'date' => issue1.closed_at.to_date.to_s
+        }])
+      end
+    end
   end
 end

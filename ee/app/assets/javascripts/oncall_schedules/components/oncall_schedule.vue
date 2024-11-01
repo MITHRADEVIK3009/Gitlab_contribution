@@ -5,11 +5,14 @@ import {
   GlCard,
   GlCollapse,
   GlIcon,
+  GlDisclosureDropdown,
+  GlDisclosureDropdownItem,
+  GlCollapsibleListbox,
   GlModalDirective,
   GlTooltipDirective,
 } from '@gitlab/ui';
-import * as Sentry from '@sentry/browser';
 import { capitalize } from 'lodash';
+import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import {
   getStartOfWeek,
   formatDate,
@@ -18,7 +21,7 @@ import {
   nDaysBefore,
   nDaysAfter,
 } from '~/lib/utils/datetime_utility';
-import { s__ } from '~/locale';
+import { s__, __ } from '~/locale';
 import {
   addRotationModalId,
   deleteRotationModalId,
@@ -47,9 +50,29 @@ export const i18n = {
   },
   scheduleOpen: s__('OnCallSchedules|Expand schedule'),
   scheduleClose: s__('OnCallSchedules|Collapse schedule'),
+  moreActions: __('More actions'),
 };
 export const editScheduleModalId = 'editScheduleModal';
 export const deleteScheduleModalId = 'deleteScheduleModal';
+
+const editDeleteDisclosureItems = {
+  edit: {
+    text: i18n.editScheduleLabel,
+  },
+  delete: {
+    text: i18n.deleteScheduleLabel,
+  },
+};
+const presetListboxItems = [
+  {
+    text: i18n.presetTypeLabels.DAYS,
+    value: PRESET_TYPES.DAYS,
+  },
+  {
+    text: i18n.presetTypeLabels.WEEKS,
+    value: PRESET_TYPES.WEEKS,
+  },
+];
 
 export default {
   i18n,
@@ -58,6 +81,8 @@ export default {
   editScheduleModalId,
   deleteRotationModalId,
   deleteScheduleModalId,
+  editDeleteDisclosureItems,
+  presetListboxItems,
   PRESET_TYPES,
   components: {
     GlButton,
@@ -65,6 +90,9 @@ export default {
     GlCard,
     GlCollapse,
     GlIcon,
+    GlDisclosureDropdown,
+    GlDisclosureDropdownItem,
+    GlCollapsibleListbox,
     AddEditRotationModal,
     DeleteRotationModal,
     DeleteScheduleModal,
@@ -76,7 +104,7 @@ export default {
     GlModal: GlModalDirective,
     GlTooltip: GlTooltipDirective,
   },
-  inject: ['projectPath', 'timezones'],
+  inject: ['projectPath', 'timezones', 'userCanCreateSchedule'],
   props: {
     schedule: {
       type: Object,
@@ -179,7 +207,7 @@ export default {
         : this.$options.i18n.scheduleOpen;
     },
     scheduleVisibleAngleIcon() {
-      return this.scheduleVisible ? 'angle-down' : 'angle-right';
+      return this.scheduleVisible ? 'chevron-lg-down' : 'chevron-lg-up';
     },
     selectedTimezone() {
       return this.timezones.find((tz) => tz.identifier === this.schedule.timezone);
@@ -221,7 +249,11 @@ export default {
           break;
       }
     },
-    fetchRotationShifts() {
+    onRotationUpdate(message) {
+      this.$apollo.queries.rotations.refetch();
+      this.$emit('rotation-updated', message);
+    },
+    onRotationDelete() {
       this.$apollo.queries.rotations.refetch();
     },
     setRotationToUpdate(rotation) {
@@ -235,102 +267,114 @@ export default {
   <div>
     <gl-card
       class="gl-mt-5"
-      :class="{ 'gl-border-bottom-0': !scheduleVisible }"
-      :body-class="{ 'gl-p-0': !scheduleVisible }"
-      :header-class="{ 'gl-py-3': true, 'gl-rounded-small': !scheduleVisible }"
+      :class="{ 'gl-border-b-0': !scheduleVisible }"
+      body-class="gl-bg-gray-10 gl-py-0"
+      :header-class="{ 'gl-bg-white': true, 'gl-rounded-small': !scheduleVisible }"
     >
       <template #header>
-        <div class="gl-display-flex gl-align-items-center" data-testid="scheduleHeader">
+        <div class="gl-flex gl-items-start" data-testid="schedule-header">
+          <div class="gl-grow">
+            <h2 class="gl-m-0 gl-font-bold">{{ schedule.name }}</h2>
+            <p class="gl-m-0 gl-text-gray-500">
+              {{ scheduleInfo }}
+            </p>
+          </div>
+          <gl-disclosure-dropdown
+            v-if="userCanCreateSchedule"
+            v-gl-tooltip.hover
+            :title="$options.i18n.moreActions"
+            toggle-class="gl-mr-2 !gl-py-2"
+            class="gl-border-r"
+            data-testid="schedule-edit-button-group"
+            icon="ellipsis_v"
+            category="tertiary"
+            size="small"
+            left
+            text-sr-only
+            no-caret
+          >
+            <gl-disclosure-dropdown-item
+              :key="$options.i18n.editScheduleLabel"
+              v-gl-modal="editScheduleModalId"
+              :item="$options.editDeleteDisclosureItems.edit"
+            />
+            <gl-disclosure-dropdown-item
+              :key="$options.i18n.deleteScheduleLabel"
+              v-gl-modal="deleteScheduleModalId"
+              :item="$options.editDeleteDisclosureItems.delete"
+            />
+          </gl-disclosure-dropdown>
           <gl-button
-            v-gl-tooltip
-            class="gl-mr-2 gl-p-0!"
+            v-gl-tooltip.hover
             :title="scheduleVisibleAriaLabel"
             :aria-label="scheduleVisibleAriaLabel"
             category="tertiary"
+            size="small"
+            class="gl-ml-2 gl-py-2"
             @click="scheduleVisible = !scheduleVisible"
           >
-            <gl-icon :size="12" :name="scheduleVisibleAngleIcon" />
+            <gl-icon :size="16" :name="scheduleVisibleAngleIcon" />
           </gl-button>
-          <h3 class="gl-font-weight-bold gl-font-lg gl-m-0">{{ schedule.name }}</h3>
-          <gl-button-group class="gl-ml-auto">
-            <gl-button
-              v-gl-modal="editScheduleModalId"
-              v-gl-tooltip
-              :title="$options.i18n.editScheduleLabel"
-              icon="pencil"
-              :aria-label="$options.i18n.editScheduleLabel"
-            />
-            <gl-button
-              v-gl-modal="deleteScheduleModalId"
-              v-gl-tooltip
-              :title="$options.i18n.deleteScheduleLabel"
-              icon="remove"
-              :aria-label="$options.i18n.deleteScheduleLabel"
-            />
-          </gl-button-group>
         </div>
       </template>
       <gl-collapse :visible="scheduleVisible">
-        <p class="gl-text-gray-500 gl-mb-5" data-testid="scheduleBody">
-          {{ scheduleInfo }}
-        </p>
-        <div class="gl-display-flex gl-justify-content-space-between gl-mb-3">
-          <div class="gl-display-flex gl-align-items-center">
-            <gl-button-group>
-              <gl-button
-                data-testid="previous-timeframe-btn"
-                icon="chevron-left"
-                :disabled="loading"
-                :aria-label="$options.i18n.viewPreviousTimeframe"
-                @click="updateToViewPreviousTimeframe"
-              />
-              <gl-button
-                data-testid="next-timeframe-btn"
-                icon="chevron-right"
-                :disabled="loading"
-                :aria-label="$options.i18n.viewNextTimeframe"
-                @click="updateToViewNextTimeframe"
-              />
-            </gl-button-group>
-            <div class="gl-ml-3">{{ scheduleRange }}</div>
-          </div>
-          <gl-button-group data-testid="shift-preset-change">
+        <div class="gl-mt-3 gl-flex gl-justify-between" data-testid="rotations-header">
+          <h3 class="gl-m-0 gl-text-lg">{{ $options.i18n.rotationTitle }}</h3>
+          <gl-button v-if="userCanCreateSchedule" v-gl-modal="addRotationModalId" variant="link"
+            >{{ $options.i18n.addARotation }}
+          </gl-button>
+        </div>
+
+        <hr class="gl-my-3" />
+
+        <div class="gl-mb-3 gl-flex gl-items-center">
+          <gl-icon name="calendar" :size="14" class="gl-mr-2 gl-text-gray-700" />
+          <div class="gl-grow gl-font-bold gl-text-gray-700">{{ scheduleRange }}</div>
+
+          <gl-collapsible-listbox
+            :items="$options.presetListboxItems"
+            :toggle-text="$options.i18n.presetTypeLabels[presetType]"
+            :selected="presetType"
+            size="small"
+            @select="switchPresetType"
+          />
+
+          <gl-button-group class="gl-ml-3">
             <gl-button
-              v-for="type in $options.PRESET_TYPES"
-              :key="type"
-              :selected="type === presetType"
-              :title="formatPresetType(type)"
-              @click="switchPresetType(type)"
-            >
-              {{ $options.i18n.presetTypeLabels[type] }}
-            </gl-button>
+              data-testid="previous-timeframe-btn"
+              icon="chevron-left"
+              size="small"
+              :disabled="loading"
+              :aria-label="$options.i18n.viewPreviousTimeframe"
+              @click="updateToViewPreviousTimeframe"
+            />
+            <gl-button
+              data-testid="next-timeframe-btn"
+              icon="chevron-right"
+              size="small"
+              :disabled="loading"
+              :aria-label="$options.i18n.viewNextTimeframe"
+              @click="updateToViewNextTimeframe"
+            />
           </gl-button-group>
         </div>
 
-        <gl-card header-class="gl-bg-transparent">
-          <template #header>
-            <div
-              class="gl-display-flex gl-justify-content-space-between"
-              data-testid="rotationsHeader"
-            >
-              <h6 class="gl-m-0">{{ $options.i18n.rotationTitle }}</h6>
-              <gl-button v-gl-modal="addRotationModalId" variant="link"
-                >{{ $options.i18n.addARotation }}
-              </gl-button>
-            </div>
-          </template>
-          <div class="schedule-shell" data-testid="rotationsBody">
-            <schedule-timeline-section :preset-type="presetType" :timeframe="timeframe" />
-            <rotations-list-section
-              :preset-type="presetType"
-              :rotations="rotations"
-              :timeframe="timeframe"
-              :schedule-iid="schedule.iid"
-              :loading="loading"
-              @set-rotation-to-update="setRotationToUpdate"
-            />
-          </div>
-        </gl-card>
+        <hr class="gl-my-3" />
+
+        <div
+          class="schedule-shell gl-relative gl-h-full gl-w-full gl-overflow-x-auto"
+          data-testid="rotations-body"
+        >
+          <schedule-timeline-section :preset-type="presetType" :timeframe="timeframe" />
+          <rotations-list-section
+            :preset-type="presetType"
+            :rotations="rotations"
+            :timeframe="timeframe"
+            :schedule-iid="schedule.iid"
+            :loading="loading"
+            @set-rotation-to-update="setRotationToUpdate"
+          />
+        </div>
       </gl-collapse>
     </gl-card>
     <delete-schedule-modal :schedule="schedule" :modal-id="deleteScheduleModalId" />
@@ -338,20 +382,20 @@ export default {
     <add-edit-rotation-modal
       :schedule="schedule"
       :modal-id="addRotationModalId"
-      @fetch-rotation-shifts="fetchRotationShifts"
+      @rotation-updated="onRotationUpdate"
     />
     <add-edit-rotation-modal
       :schedule="schedule"
       :modal-id="editRotationModalId"
       :rotation="rotationToUpdate"
       is-edit-mode
-      @fetch-rotation-shifts="fetchRotationShifts"
+      @rotation-updated="onRotationUpdate"
     />
     <delete-rotation-modal
       :rotation="rotationToUpdate"
       :schedule="schedule"
       :modal-id="deleteRotationModalId"
-      @fetch-rotation-shifts="fetchRotationShifts"
+      @rotation-deleted="onRotationDelete"
     />
   </div>
 </template>

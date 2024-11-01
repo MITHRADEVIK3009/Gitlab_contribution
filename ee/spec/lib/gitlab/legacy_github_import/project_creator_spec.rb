@@ -2,26 +2,30 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::LegacyGithubImport::ProjectCreator do
+RSpec.describe Gitlab::LegacyGithubImport::ProjectCreator, feature_category: :importers do
   let(:user) { create(:user) }
   let(:namespace) { create(:group) }
 
   let(:repo) do
-    OpenStruct.new(
+    {
       login: 'vim',
       name: 'vim',
+      description: 'Vim',
       full_name: 'asd/vim',
-      clone_url: 'https://gitlab.com/asd/vim.git'
-    )
+      clone_url: 'https://gitlab.com/asd/vim.git',
+      private: false,
+      has_wiki: false
+    }
   end
 
   subject(:service) do
-    described_class.new(repo, repo.name, namespace, user, github_access_token: 'asdffg')
+    described_class.new(repo, repo[:name], namespace, user, github_access_token: 'asdffg')
   end
 
   before do
     namespace.add_owner(user)
     stub_licensed_features(ci_cd_projects: true)
+    stub_application_setting(import_sources: %w[github])
 
     allow_any_instance_of(EE::Project).to receive(:add_import_job)
     allow_any_instance_of(CiCd::SetupProject).to receive(:setup_external_service)

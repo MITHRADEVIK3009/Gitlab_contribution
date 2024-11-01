@@ -1,4 +1,5 @@
 # frozen_string_literal: true
+
 module Ci
   module MergeRequests
     class AddTodoWhenBuildFailsWorker
@@ -10,7 +11,6 @@ module Ci
       include PipelineQueue
 
       urgency :low
-      tags :exclude_from_kubernetes
       idempotent!
 
       def perform(job_id)

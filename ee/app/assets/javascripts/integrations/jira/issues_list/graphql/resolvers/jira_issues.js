@@ -1,7 +1,7 @@
-import { DEFAULT_PAGE_SIZE } from '~/issuable_list/constants';
+import { DEFAULT_PAGE_SIZE } from '~/vue_shared/issuable/list/constants';
+import { i18n } from '~/issues/list/constants';
 import axios from '~/lib/utils/axios_utils';
 import { convertObjectPropsToCamelCase } from '~/lib/utils/common_utils';
-import { ISSUES_LIST_FETCH_ERROR } from '../../constants';
 
 const transformJiraIssueAssignees = (jiraIssue) => {
   return jiraIssue.assignees.map((assignee) => ({
@@ -45,9 +45,8 @@ export const transformJiraIssuesREST = (response) => {
       return {
         __typename: 'JiraIssue',
         ...jiraIssue,
-        // JIRA issues don't have ID so we extract
-        // an ID equivalent from references.relative
-        id: parseInt(rawIssue.references.relative.split('-').pop(), 10),
+        // JIRA issues don't have `id` so we use references.relative
+        id: rawIssue.references.relative,
         author: transformJiraIssueAuthor(jiraIssue, index),
         labels: transformJiraIssueLabels(jiraIssue),
         assignees: transformJiraIssueAssignees(jiraIssue),
@@ -58,7 +57,18 @@ export const transformJiraIssuesREST = (response) => {
 
 export default function jiraIssuesResolver(
   _,
-  { issuesFetchPath, search, page, state, sort, labels },
+  {
+    issuesFetchPath,
+    page,
+    sort,
+    state,
+    project,
+    status,
+    authorUsername,
+    assigneeUsername,
+    labels,
+    search,
+  },
 ) {
   return axios
     .get(issuesFetchPath, {
@@ -66,8 +76,12 @@ export default function jiraIssuesResolver(
         with_labels_details: true,
         per_page: DEFAULT_PAGE_SIZE,
         page,
-        state,
         sort,
+        state,
+        project,
+        status,
+        author_username: authorUsername,
+        assignee_username: assigneeUsername,
         labels,
         search,
       },
@@ -78,7 +92,7 @@ export default function jiraIssuesResolver(
     .catch((error) => {
       return {
         __typename: 'JiraIssues',
-        errors: error?.response?.data?.errors || [ISSUES_LIST_FETCH_ERROR],
+        errors: error?.response?.data?.errors || [i18n.errorFetchingIssues],
         pageInfo: transformJiraIssuePageInfo(),
         nodes: [],
       };

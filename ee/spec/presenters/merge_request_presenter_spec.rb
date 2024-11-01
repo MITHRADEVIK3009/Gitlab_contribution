@@ -2,11 +2,13 @@
 
 require 'spec_helper'
 
-RSpec.describe MergeRequestPresenter do
+RSpec.describe MergeRequestPresenter, feature_category: :shared do
   using RSpec::Parameterized::TableSyntax
+  include LoginHelpers
+
+  let_it_be(:project) { create(:project, :repository) }
 
   let(:merge_request) { create(:merge_request, source_project: project) }
-  let(:project) { create(:project, :repository) }
   let(:user) { project.creator }
   let(:approval_feature_available) { true }
 
@@ -61,7 +63,11 @@ RSpec.describe MergeRequestPresenter do
     end
   end
 
-  describe 'create vulnerability feedback paths' do
+  describe 'create vulnerability feedback paths', feature_category: :vulnerability_management do
+    before do
+      stub_licensed_features(security_dashboard: true)
+    end
+
     where(:create_feedback_path) do
       [
         :create_vulnerability_feedback_issue_path,
@@ -107,31 +113,6 @@ RSpec.describe MergeRequestPresenter do
     end
   end
 
-  describe '#missing_security_scan_types' do
-    let(:presenter) { described_class.new(merge_request, current_user: user) }
-    let(:pipeline) { instance_double(Ci::Pipeline) }
-
-    subject(:missing_security_scan_types) { presenter.missing_security_scan_types }
-
-    where(:feature_flag_enabled?, :can_read_pipeline?, :attribute_value) do
-      false | false | nil
-      false | true  | nil
-      true  | false | nil
-      true  | true  | %w(sast)
-    end
-
-    with_them do
-      before do
-        stub_feature_flags(missing_mr_security_scan_types: feature_flag_enabled?)
-        allow(merge_request).to receive(:actual_head_pipeline).and_return(pipeline)
-        allow(presenter).to receive(:can?).with(user, :read_pipeline, pipeline).and_return(can_read_pipeline?)
-        allow(merge_request).to receive(:missing_security_scan_types).and_return(%w(sast))
-      end
-
-      it { is_expected.to eq(attribute_value) }
-    end
-  end
-
   describe '#discover_project_security_path' do
     let(:presenter) { described_class.new(merge_request, current_user: user) }
     let(:can_discover_project_security) { true }
@@ -158,6 +139,9 @@ RSpec.describe MergeRequestPresenter do
   end
 
   describe '#issue_keys' do
+    # This feature relies on having valid Jira integration active with the project
+    # if it is enabled.
+    let_it_be(:project) { create(:project, :repository, :with_jira_integration) }
     let(:presenter) { described_class.new(merge_request, current_user: user) }
 
     subject { presenter.issue_keys }
@@ -211,7 +195,7 @@ RSpec.describe MergeRequestPresenter do
 
       context 'without applicable branches' do
         before do
-          create(:external_status_check, project: project, protected_branches: [create(:protected_branch, name: 'testbranch')])
+          create(:external_status_check, project: project, protected_branches: [create(:protected_branch, name: 'testbranch', project: project)])
         end
 
         it { is_expected.to eq(nil) }
@@ -227,10 +211,117 @@ RSpec.describe MergeRequestPresenter do
 
       context 'with applicable branches' do
         before do
-          create(:external_status_check, project: project, protected_branches: [create(:protected_branch, name: merge_request.target_branch)])
+          create(:external_status_check, project: project, protected_branches: [create(:protected_branch, name: merge_request.target_branch, project: project)])
         end
 
         it { is_expected.to eq(exposed_path) }
+      end
+    end
+  end
+
+  describe '#saml_approval_path' do
+    let(:group) { create :group, name: 'group_one', saml_discovery_token: 'token777' }
+    let(:sub_group) { create :group, :nested, name: 'sub_group', parent: group, saml_discovery_token: 'foobar' }
+    let(:project) { create :project, group: sub_group }
+
+    subject(:presenter) { described_class.new(merge_request, current_user: user) }
+
+    context 'when group saml' do
+      before do
+        stub_licensed_features(group_saml: true)
+        create(:saml_provider, group: group, enabled: true)
+        allow(presenter).to receive(:group_requires_saml_auth_for_approval?).and_return(true)
+      end
+
+      it 'uses the root group for SSO path and token' do
+        expect(presenter.saml_approval_path).to start_with('/gitlab/groups/group_one/-/saml/sso?redirect')
+        expect(presenter.saml_approval_path).to include('token777')
+      end
+
+      context 'without nesting' do
+        let(:group) { create :group, name: 'group_wurzel', saml_discovery_token: 'root' }
+        let(:project) { create :project, group: group }
+
+        it 'uses the root group for SSO path and token' do
+          expect(presenter.saml_approval_path).to start_with('/gitlab/groups/group_wurzel/-/saml/sso?redirect')
+          expect(presenter.saml_approval_path).to include('root')
+        end
+      end
+
+      context 'without ff_require_saml_auth_to_approve feature flag' do
+        before do
+          stub_feature_flags(ff_require_saml_auth_to_approve: false)
+        end
+
+        it 'is disabled' do
+          expect(presenter.saml_approval_path).to be_nil
+        end
+      end
+    end
+
+    context 'when instance saml' do
+      let_it_be(:project) { create :project, :in_group }
+      let_it_be(:user) { create(:user, identities: [build(:identity, provider: 'saml')]) }
+
+      before_all do
+        project.add_developer(user)
+      end
+
+      before do
+        stub_omniauth_saml_config(
+          enabled: true,
+          auto_link_saml_user: false,
+          allow_single_sign_on: ['saml'],
+          providers: [mock_saml_config]
+        )
+
+        # if password auth is allowed, instance SAML is not enforced via SSOEnforcer
+        stub_application_setting(password_authentication_enabled_for_web: false)
+        allow(presenter).to receive(:instance_requires_saml_auth_for_approval?).and_return(true)
+      end
+
+      it 'returns the instance saml path' do
+        expect(presenter.saml_approval_path).to start_with('/gitlab/users/auth/saml')
+      end
+
+      context 'without ff_require_saml_auth_to_approve feature flag' do
+        before do
+          stub_feature_flags(ff_require_saml_auth_to_approve: false)
+        end
+
+        it 'is disabled' do
+          expect(presenter.saml_approval_path).to be_nil
+        end
+      end
+    end
+  end
+
+  describe '#require_saml_auth_to_approve' do
+    let(:group) { create :group, name: 'group_one', saml_discovery_token: 'token777' }
+    let(:project) { create :project, :in_group, group: group }
+
+    subject(:presenter) { described_class.new(merge_request, current_user: user) }
+
+    before do
+      stub_licensed_features(group_saml: true)
+      create(:saml_provider, group: group, enabled: true)
+      allow(presenter).to receive(:group_requires_saml_auth_for_approval?).and_return(true)
+      # follow-up create proper setting with factory group_merge_request_approval_setting
+      # instead of stubbing setting here
+      allow(presenter).to receive(:mr_approval_setting_password_required?).and_return(true)
+    end
+
+    it 'is enabled' do
+      expect(presenter.require_saml_auth_to_approve).to be true
+    end
+
+    context 'without ff_require_saml_auth_to_approve feature flag' do
+      before do
+        stub_feature_flags ff_require_saml_auth_to_approve: false
+      end
+
+      it 'is disabled' do
+        expect(presenter.require_saml_auth_to_approve).to be false
       end
     end
   end

@@ -1,6 +1,1 @@
-- if milestone.expired? && !milestone.closed?
-  .gl-badge.badge-warning.badge-pill.gl-mb-2= _('Expired')
-- if milestone.upcoming?
-  .gl-badge.badge-primary.badge-pill.gl-mb-2= _('Upcoming')
-- if milestone.closed?
-  .gl-badge.badge-danger.badge-pill.gl-mb-2= _('Closed')
+= gl_badge_tag milestone_status_string(milestone), { variant: milestone_badge_variant(milestone) }, { class: 'gl-mb-2' }

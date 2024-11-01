@@ -2,7 +2,10 @@
 
 require 'spec_helper'
 
-RSpec.describe Geo::RegistryConsistencyService, :geo, :use_clean_rails_memory_store_caching do
+RSpec.describe Geo::RegistryConsistencyService,
+  :geo,
+  :use_clean_rails_memory_store_caching,
+  feature_category: :geo_replication do
   include EE::GeoHelpers
 
   let(:secondary) { create(:geo_node) }
@@ -11,19 +14,6 @@ RSpec.describe Geo::RegistryConsistencyService, :geo, :use_clean_rails_memory_st
     stub_current_geo_node(secondary)
     stub_registry_replication_config(enabled: true)
     stub_external_diffs_setting(enabled: true)
-  end
-
-  def model_class_factory_name(registry_class)
-    default_factory_name = registry_class::MODEL_CLASS.underscore.tr('/', '_').to_sym
-
-    {
-      Geo::DesignRegistry => :project_with_design,
-      Geo::MergeRequestDiffRegistry => :external_merge_request_diff,
-      Geo::PackageFileRegistry => :package_file_with_file,
-      Geo::SnippetRepositoryRegistry => :snippet_repository,
-      Geo::TerraformStateVersionRegistry => :terraform_state_version,
-      Geo::PipelineArtifactRegistry => :ci_pipeline_artifact
-     }.fetch(registry_class, default_factory_name)
   end
 
   shared_examples 'registry consistency service' do |klass|
@@ -56,10 +46,6 @@ RSpec.describe Geo::RegistryConsistencyService, :geo, :use_clean_rails_memory_st
       it 'responds to .find_registry_differences' do
         expect(registry_class).to respond_to(:find_registry_differences)
       end
-
-      it 'responds to .has_create_events?' do
-        expect(registry_class).to respond_to(:has_create_events?)
-      end
     end
 
     describe '#execute' do
@@ -77,89 +63,11 @@ RSpec.describe Geo::RegistryConsistencyService, :geo, :use_clean_rails_memory_st
         end
 
         it 'does not exceed batch size' do
-          not_expected = create(model_class_factory)
+          not_expected = create(model_class_factory) # rubocop:disable Rails/SaveBang
 
           subject.execute
 
           expect(registry_class.model_id_in(not_expected)).to be_none
-        end
-
-        # Temporarily, until we implement create events for these replicables
-        context 'when the number of records is greater than 6 batches' do
-          let!(:five_batches_worth) { create_list(model_class_factory, 5 * batch_size) }
-
-          context 'when the previous batch is greater than 5 batches from the end of the table' do
-            context 'when create events are implemented for this replicable' do
-              before do
-                expect(registry_class).to receive(:has_create_events?).and_return(true)
-              end
-
-              it 'does not create missing registries in a batch at the end of the table' do
-                expected = expected_batch
-
-                expect do
-                  subject.execute
-                end.to change { registry_class.count }.by(batch_size)
-
-                expect(registry_class.model_id_in(expected).count).to eq(2)
-              end
-
-              it 'calls #handle_differences_in_range only once' do
-                expect(subject).to receive(:handle_differences_in_range).once.and_call_original
-
-                subject.execute
-              end
-            end
-
-            context 'when create events are not yet implemented for this replicable' do
-              before do
-                expect(registry_class).to receive(:has_create_events?).and_return(false)
-              end
-
-              it 'creates missing registries in a batch at the end of the table' do
-                expected = expected_batch + five_batches_worth.last(batch_size)
-
-                expect do
-                  subject.execute
-                end.to change { registry_class.count }.by(batch_size * 2)
-
-                expect(registry_class.model_id_in(expected).count).to eq(4)
-              end
-
-              it 'calls #handle_differences_in_range twice' do
-                expect(subject).to receive(:handle_differences_in_range).twice.and_call_original
-
-                subject.execute
-              end
-            end
-          end
-
-          context 'when the previous batch is less than 5 batches from the end of the table' do
-            before do
-              # Do one batch
-              subject.execute
-            end
-
-            it 'does not create registries in a batch at the end of the table' do
-              expect do
-                subject.execute
-              end.to change { registry_class.count }.by(batch_size)
-            end
-
-            it 'calls #handle_differences_in_range once' do
-              expect(subject).to receive(:handle_differences_in_range).once.and_call_original
-
-              subject.execute
-            end
-          end
-        end
-
-        context 'when the number of records is less than 6 batches' do
-          it 'calls #handle_differences_in_range once' do
-            expect(subject).to receive(:handle_differences_in_range).once.and_call_original
-
-            subject.execute
-          end
         end
       end
 
@@ -229,13 +137,17 @@ RSpec.describe Geo::RegistryConsistencyService, :geo, :use_clean_rails_memory_st
           end
 
           it 'deletes unused registries', :sidekiq_inline do
-            subject.execute
+            # Executing two times because when the first source record's ID is 3 or greater, the
+            # first execution processes a range which only skips over the gap of unused IDs.
+            2.times { subject.execute }
 
             expect(registry_class.where(model_foreign_key => unused_registry_ids)).to be_empty
           end
 
           it 'returns truthy' do
-            expect(subject.execute).to be_truthy
+            # Executing two times because when the first source record's ID is 3 or greater, the
+            # first execution processes a range which only skips over the gap of unused IDs.
+            expect(2.times { subject.execute }).to be_truthy
           end
         end
       end

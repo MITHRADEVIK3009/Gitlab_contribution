@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Notes::DestroyService do
+RSpec.describe Notes::DestroyService, feature_category: :team_planning do
   let_it_be(:project, refind: true) { create(:project) }
   let_it_be(:user) { create(:user) }
 
@@ -39,6 +39,7 @@ RSpec.describe Notes::DestroyService do
 
       it 'tracks epic note destroy' do
         expect(::Gitlab::UsageDataCounters::EpicActivityUniqueCounter).to receive(:track_epic_note_destroyed_action)
+          .with(author: user, namespace: note.noteable.group)
 
         service.execute(note)
       end

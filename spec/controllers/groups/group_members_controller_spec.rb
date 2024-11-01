@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Groups::GroupMembersController do
+RSpec.describe Groups::GroupMembersController, feature_category: :groups_and_projects do
   include ExternalAuthorizationServiceHelpers
 
   let_it_be(:user) { create(:user) }
@@ -38,12 +38,6 @@ RSpec.describe Groups::GroupMembersController do
         expect(assigns(:invited_members).map(&:invite_email)).to match_array(invited.map(&:invite_email))
       end
 
-      it 'assigns skip groups' do
-        get :index, params: { group_id: group }
-
-        expect(assigns(:skip_groups)).to match_array(group.related_group_ids)
-      end
-
       it 'restricts search to one email' do
         get :index, params: { group_id: group, search_invited: invited.first.invite_email }
 
@@ -61,6 +55,70 @@ RSpec.describe Groups::GroupMembersController do
 
         expect(assigns(:invited_members).count).to eq(1)
       end
+
+      context 'when filtering by user type' do
+        let_it_be(:service_account) { create(:user, :service_account) }
+
+        before do
+          group.add_developer(service_account)
+        end
+
+        it 'returns only service accounts' do
+          get :index, params: { group_id: group, user_type: 'service_account' }
+
+          expect(assigns(:members).map(&:user_id)).to match_array([service_account.id])
+        end
+      end
+
+      context 'when there are import source users available' do
+        it 'returns import source users count' do
+          create(:import_source_user, :pending_reassignment, namespace: group)
+          create(:import_source_user, :awaiting_approval, namespace: group)
+          create(:import_source_user, :completed, namespace: group)
+
+          get :index, params: { group_id: group }
+
+          expect(assigns(:placeholder_users_count)).to eq(
+            pagination: {
+              total_items: 3,
+              awaiting_reassignment_items: 2,
+              reassigned_items: 1
+            }
+          )
+        end
+
+        context 'where there are no import source users available' do
+          it 'returns 0 counts' do
+            get :index, params: { group_id: group }
+
+            expect(assigns(:placeholder_users_count)).to eq(
+              pagination: {
+                total_items: 0,
+                awaiting_reassignment_items: 0,
+                reassigned_items: 0
+              }
+            )
+          end
+        end
+
+        context 'when importer_user_mapping feature flag is disabled' do
+          it 'returns 0 counts' do
+            stub_feature_flags(importer_user_mapping: false)
+
+            create(:import_source_user, :pending_reassignment, namespace: group)
+
+            get :index, params: { group_id: group }
+
+            expect(assigns(:placeholder_users_count)).to eq(
+              pagination: {
+                total_items: 0,
+                awaiting_reassignment_items: 0,
+                reassigned_items: 0
+              }
+            )
+          end
+        end
+      end
     end
 
     context 'when user cannot manage members' do
@@ -68,28 +126,46 @@ RSpec.describe Groups::GroupMembersController do
         sign_in(user)
       end
 
-      it 'does not assign invited members or skip_groups', :aggregate_failures do
+      it 'does not assign invited members' do
         get :index, params: { group_id: group }
 
         expect(assigns(:invited_members)).to be_nil
-        expect(assigns(:skip_groups)).to be_nil
+      end
+
+      context 'when filtering by user type' do
+        let_it_be(:service_account) { create(:user, :service_account) }
+
+        before do
+          group.add_developer(user)
+          group.add_developer(service_account)
+        end
+
+        it 'returns only service accounts' do
+          get :index, params: { group_id: group, user_type: 'service_account' }
+
+          expect(assigns(:members).map(&:user_id)).to match_array([user.id, service_account.id])
+        end
       end
     end
 
     context 'when user has owner access to subgroup' do
       let_it_be(:nested_group) { create(:group, parent: group) }
       let_it_be(:nested_group_user) { create(:user) }
+      let_it_be(:shared_group) { create(:group, parent: group) }
+      let_it_be(:shared_group_user) { create(:user) }
 
       before do
         group.add_owner(user)
         nested_group.add_owner(nested_group_user)
+        shared_group.add_owner(shared_group_user)
+        create(:group_group_link, shared_group: nested_group, shared_with_group: shared_group)
         sign_in(user)
       end
 
-      it 'lists inherited group members by default' do
+      it 'lists all group members including members from shared group by default' do
         get :index, params: { group_id: nested_group }
 
-        expect(assigns(:members).map(&:user_id)).to contain_exactly(user.id, nested_group_user.id)
+        expect(assigns(:members).map(&:user_id)).to contain_exactly(user.id, nested_group_user.id, shared_group_user.id)
       end
 
       it 'lists direct group members only' do
@@ -98,111 +174,10 @@ RSpec.describe Groups::GroupMembersController do
         expect(assigns(:members).map(&:user_id)).to contain_exactly(nested_group_user.id)
       end
 
-      it 'lists inherited group members only' do
+      it 'lists inherited and shared group members only' do
         get :index, params: { group_id: nested_group, with_inherited_permissions: 'only' }
 
-        expect(assigns(:members).map(&:user_id)).to contain_exactly(user.id)
-      end
-    end
-  end
-
-  describe 'POST create' do
-    let_it_be(:group_user) { create(:user) }
-
-    before do
-      sign_in(user)
-    end
-
-    context 'when user does not have enough rights' do
-      before do
-        group.add_developer(user)
-      end
-
-      it 'returns 403', :aggregate_failures do
-        post :create, params: {
-                        group_id: group,
-                        user_ids: group_user.id,
-                        access_level: Gitlab::Access::GUEST
-                      }
-
-        expect(response).to have_gitlab_http_status(:forbidden)
-        expect(group.users).not_to include group_user
-      end
-    end
-
-    context 'when user has enough rights' do
-      before do
-        group.add_owner(user)
-      end
-
-      it 'adds user to members', :aggregate_failures, :snowplow do
-        post :create, params: {
-                        group_id: group,
-                        user_ids: group_user.id,
-                        access_level: Gitlab::Access::GUEST
-                      }
-
-        expect(controller).to set_flash.to 'Users were successfully added.'
-        expect(response).to redirect_to(group_group_members_path(group))
-        expect(group.users).to include group_user
-        expect_snowplow_event(
-          category: 'Members::CreateService',
-          action: 'create_member',
-          label: 'group-members-page',
-          property: 'existing_user',
-          user: user
-        )
-      end
-
-      it 'adds no user to members', :aggregate_failures do
-        post :create, params: {
-                        group_id: group,
-                        user_ids: '',
-                        access_level: Gitlab::Access::GUEST
-                      }
-
-        expect(controller).to set_flash.to 'No users specified.'
-        expect(response).to redirect_to(group_group_members_path(group))
-        expect(group.users).not_to include group_user
-      end
-    end
-
-    context 'access expiry date' do
-      before do
-        group.add_owner(user)
-      end
-
-      subject do
-        post :create, params: {
-                        group_id: group,
-                        user_ids: group_user.id,
-                        access_level: Gitlab::Access::GUEST,
-                        expires_at: expires_at
-                      }
-      end
-
-      context 'when set to a date in the past' do
-        let(:expires_at) { 2.days.ago }
-
-        it 'does not add user to members', :aggregate_failures do
-          subject
-
-          expect(flash[:alert]).to include('Expires at cannot be a date in the past')
-          expect(response).to redirect_to(group_group_members_path(group))
-          expect(group.users).not_to include group_user
-        end
-      end
-
-      context 'when set to a date in the future' do
-        let(:expires_at) { 5.days.from_now }
-
-        it 'adds user to members', :aggregate_failures do
-          subject
-
-          expect(controller).to set_flash.to 'Users were successfully added.'
-          expect(response).to redirect_to(group_group_members_path(group))
-          expect(group.users).to include group_user
-        end
+        expect(assigns(:members).map(&:user_id)).to contain_exactly(user.id, shared_group_user.id)
       end
     end
   end
@@ -292,10 +267,9 @@ RSpec.describe Groups::GroupMembersController do
 
       context 'when `expires_at` is set' do
         it 'returns correct json response' do
-          expect(json_response).to eq({
-            "expires_in" => "about 1 month",
+          expect(json_response).to include({
             "expires_soon" => false,
-            "expires_at_formatted" => expiry_date.to_time.in_time_zone.to_s(:medium)
+            "expires_at_formatted" => expiry_date.to_time.in_time_zone.to_fs(:medium)
           })
         end
       end
@@ -303,8 +277,9 @@ RSpec.describe Groups::GroupMembersController do
       context 'when `expires_at` is not set' do
         let(:expiry_date) { nil }
 
-        it 'returns empty json response' do
-          expect(json_response).to be_empty
+        it 'returns json response without expiration data' do
+          expect(json_response).not_to have_key(:expires_soon)
+          expect(json_response).not_to have_key(:expires_at_formatted)
         end
       end
     end
@@ -352,7 +327,7 @@ RSpec.describe Groups::GroupMembersController do
           expect(controller).to set_flash.to 'User was successfully removed from group.'
           expect(response).to redirect_to(group_group_members_path(group))
           expect(group.members).not_to include member
-          expect(sub_group.members).to include sub_member
+          expect(sub_group.reload.members).to include sub_member
         end
 
         it '[HTML] removes user from members including subgroups and projects', :aggregate_failures do
@@ -361,7 +336,7 @@ RSpec.describe Groups::GroupMembersController do
           expect(controller).to set_flash.to 'User was successfully removed from group and any subgroups and projects.'
           expect(response).to redirect_to(group_group_members_path(group))
           expect(group.members).not_to include member
-          expect(sub_group.members).not_to include sub_member
+          expect(sub_group.reload.members).not_to include sub_member
         end
 
         it '[JS] removes user from members', :aggregate_failures do
@@ -398,7 +373,7 @@ RSpec.describe Groups::GroupMembersController do
 
           expect(controller).to set_flash.to "You left the \"#{group.name}\" group."
           expect(response).to redirect_to(dashboard_groups_path)
-          expect(group.users).not_to include user
+          expect(group).not_to have_user(user)
         end
 
         it 'supports json request', :aggregate_failures do
@@ -414,10 +389,71 @@ RSpec.describe Groups::GroupMembersController do
           group.add_owner(user)
         end
 
-        it 'cannot removes himself from the group' do
+        it 'cannot remove user from the group' do
           delete :leave, params: { group_id: group }
 
           expect(response).to have_gitlab_http_status(:forbidden)
+        end
+
+        context 'and there is a group project bot owner' do
+          before do
+            create(:group_member, :owner, source: group, user: create(:user, :project_bot))
+          end
+
+          it 'cannot remove user from the group' do
+            delete :leave, params: { group_id: group }
+
+            expect(response).to have_gitlab_http_status(:forbidden)
+          end
+        end
+
+        context 'with owners from a parent' do
+          context 'when top-level group' do
+            context 'with group sharing' do
+              let!(:subgroup) { create(:group, parent: group) }
+
+              before do
+                create(:group_group_link, :owner, shared_group: group, shared_with_group: subgroup)
+                create(:group_member, :owner, group: subgroup)
+              end
+
+              it 'does not allow removal of last direct group owner' do
+                delete :leave, params: { group_id: group }
+
+                expect(response).to have_gitlab_http_status(:forbidden)
+              end
+            end
+          end
+
+          context 'when subgroup' do
+            let!(:subgroup) { create(:group, parent: group) }
+
+            before do
+              subgroup.add_owner(user)
+            end
+
+            it 'allows removal of last direct group owner', :aggregate_failures do
+              delete :leave, params: { group_id: subgroup }
+
+              expect(controller).to set_flash.to "You left the \"#{subgroup.human_name}\" group."
+              expect(response).to redirect_to(dashboard_groups_path)
+              expect(subgroup).not_to have_user(user)
+            end
+          end
+        end
+
+        context 'and there is another owner' do
+          before do
+            create(:group_member, :owner, source: group)
+          end
+
+          it 'removes user from members', :aggregate_failures do
+            delete :leave, params: { group_id: group }
+
+            expect(controller).to set_flash.to "You left the \"#{group.name}\" group."
+            expect(response).to redirect_to(dashboard_groups_path)
+            expect(group).not_to have_user(user)
+          end
         end
       end
 
@@ -434,7 +470,7 @@ RSpec.describe Groups::GroupMembersController do
           expect(controller).to set_flash.to 'Your access request to the group has been withdrawn.'
           expect(response).to redirect_to(group_path(group))
           expect(group.requesters).to be_empty
-          expect(group.users).not_to include user
+          expect(group).not_to have_user(user)
         end
       end
     end
@@ -451,7 +487,7 @@ RSpec.describe Groups::GroupMembersController do
       expect(controller).to set_flash.to 'Your request for access has been queued for review.'
       expect(response).to redirect_to(group_path(group))
       expect(group.requesters.exists?(user_id: user)).to be_truthy
-      expect(group.users).not_to include user
+      expect(group).not_to have_user(user)
     end
   end
 
@@ -516,23 +552,13 @@ RSpec.describe Groups::GroupMembersController do
       end
     end
 
-    describe 'POST #create' do
-      it 'is successful' do
-        post :create, params: { group_id: group, users: user, access_level: Gitlab::Access::GUEST }
-
-        expect(response).to have_gitlab_http_status(:found)
-      end
-    end
-
     describe 'PUT #update' do
       it 'is successful' do
-        put :update,
-            params: {
-              group_member: { access_level: Gitlab::Access::GUEST },
-              group_id: group,
-              id: membership
-            },
-            format: :json
+        put :update, params: {
+          group_member: { access_level: Gitlab::Access::GUEST },
+          group_id: group,
+          id: membership
+        }, format: :json
 
         expect(response).to have_gitlab_http_status(:ok)
       end
@@ -542,7 +568,7 @@ RSpec.describe Groups::GroupMembersController do
       it 'is successful' do
         delete :destroy, params: { group_id: group, id: membership }
 
-        expect(response).to have_gitlab_http_status(:found)
+        expect(response).to have_gitlab_http_status(:see_other)
       end
     end
 

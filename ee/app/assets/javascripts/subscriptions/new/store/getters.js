@@ -1,13 +1,14 @@
 import { s__ } from '~/locale';
-import { NEW_GROUP } from '../constants';
+import { NEW_GROUP, CHARGE_PROCESSING_TYPE, DISCOUNT_PROCESSING_TYPE } from '../constants';
 
 export const selectedPlanText = (state, getters) => getters.selectedPlanDetails.text;
 
-export const selectedPlanPrice = (state, getters) =>
-  getters.selectedPlanDetails.pricePerUserPerYear;
-
 export const selectedPlanDetails = (state) =>
   state.availablePlans.find((plan) => plan.value === state.selectedPlan);
+
+export const maximumSeatLimit = (state, getters) => {
+  return getters.selectedPlanDetails?.maximumSeatLimit || 0;
+};
 
 export const confirmOrderParams = (state, getters) => ({
   setup_for_company: state.isSetupForCompany,
@@ -27,24 +28,41 @@ export const confirmOrderParams = (state, getters) => ({
     payment_method_id: state.paymentMethodId,
     quantity: state.numberOfUsers,
     source: state.source,
+    ...(state.promoCode ? { promo_code: state.promoCode } : {}),
   },
 });
 
 export const endDate = (state) =>
   new Date(state.startDate).setFullYear(state.startDate.getFullYear() + 1);
 
-export const totalExVat = (state, getters) => state.numberOfUsers * getters.selectedPlanPrice;
+export const totalExVat = (state, getters) => {
+  if (!getters.showAmount) {
+    return 0;
+  }
+
+  return getters.chargeItem?.chargeAmount ?? 0;
+};
 
 export const vat = (state, getters) => state.taxRate * getters.totalExVat;
 
-export const totalAmount = (_, getters) => getters.totalExVat + getters.vat;
+export const totalAmount = (state, getters) => {
+  if (!getters.showAmount) {
+    return 0;
+  }
+
+  const amountWithoutTax = state.invoicePreview?.invoice?.amountWithoutTax ?? 0;
+
+  return amountWithoutTax + getters.vat;
+};
 
 export const name = (state, getters) => {
   if (state.isSetupForCompany && state.organizationName) {
     return state.organizationName;
-  } else if (getters.isGroupSelected && getters.isSelectedGroupPresent) {
+  }
+  if (getters.isGroupSelected && getters.isSelectedGroupPresent) {
     return getters.selectedGroupName;
-  } else if (state.isSetupForCompany) {
+  }
+  if (state.isSetupForCompany) {
     return s__('Checkout|Your organization');
   }
 
@@ -56,26 +74,50 @@ export const usersPresent = (state) => state.numberOfUsers > 0;
 export const isGroupSelected = (state) =>
   state.selectedGroup !== null && state.selectedGroup !== NEW_GROUP;
 
-export const isSelectedGroupPresent = (state, getters) => {
-  return (
-    getters.isGroupSelected && state.groupData.some((group) => group.value === state.selectedGroup)
-  );
-};
+export const isSelectedGroupPresent = (state, getters) => Boolean(getters.selectedGroupData);
 
-export const selectedGroupUsers = (state, getters) => {
+export const isEligibleToUsePromoCode = (_, getters) =>
+  getters.selectedPlanDetails?.isEligibleToUsePromoCode;
+
+export const showPromotionalOfferText = (state) =>
+  !state.isInvoicePreviewLoading &&
+  Boolean(state.invoicePreview?.metaData?.showPromotionalOfferText);
+
+export const selectedGroupData = (state, getters) => {
   if (!getters.isGroupSelected) {
-    return 1;
-  } else if (getters.isSelectedGroupPresent) {
-    return state.groupData.find((group) => group.value === state.selectedGroup).numberOfUsers;
+    return null;
   }
 
-  return null;
+  return state.groupData.find((group) => group.value === state.selectedGroup);
 };
 
 export const selectedGroupName = (state, getters) => {
-  if (!getters.isGroupSelected) return null;
-  return state.groupData.find((group) => group.value === state.selectedGroup).text;
+  return getters.selectedGroupData?.text;
 };
 
 export const selectedGroupId = (state, getters) =>
   getters.isGroupSelected ? state.selectedGroup : null;
+
+export const showAmount = (state, getters) => {
+  if (state.isInvoicePreviewLoading || !getters.hasValidPriceDetails || !getters.usersPresent) {
+    return false;
+  }
+
+  return true;
+};
+
+export const hasValidPriceDetails = (state) => Boolean(state.invoicePreview);
+
+export const chargeItem = (state) =>
+  state.invoicePreview?.invoiceItem?.find((item) => item.processingType === CHARGE_PROCESSING_TYPE);
+
+export const unitPrice = (state, getters) => {
+  return getters.chargeItem?.unitPrice ?? 0;
+};
+
+export const discountItem = (state) =>
+  state.invoicePreview?.invoiceItem?.find(
+    (item) => item.processingType === DISCOUNT_PROCESSING_TYPE,
+  );
+
+export const discount = (_, getters) => getters.discountItem?.chargeAmount ?? 0;

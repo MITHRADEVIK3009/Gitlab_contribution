@@ -2,15 +2,19 @@
 
 require 'spec_helper'
 
-RSpec.describe BulkImports::Groups::Graphql::GetGroupQuery do
+RSpec.describe BulkImports::Groups::Graphql::GetGroupQuery, feature_category: :importers do
+  let_it_be(:tracker) { create(:bulk_import_tracker) }
+  let_it_be(:context) { BulkImports::Pipeline::Context.new(tracker) }
+
+  subject(:query) { described_class.new(context: context) }
+
+  it_behaves_like 'a valid Direct Transfer GraphQL query'
+
   describe '#variables' do
     it 'returns query variables based on entity information' do
-      entity = double(source_full_path: 'test', bulk_import: nil)
-      tracker = double(entity: entity)
-      context = BulkImports::Pipeline::Context.new(tracker)
-      expected = { full_path: entity.source_full_path }
+      expected = { full_path: tracker.entity.source_full_path }
 
-      expect(described_class.variables(context)).to eq(expected)
+      expect(subject.variables).to eq(expected)
     end
   end
 
@@ -18,7 +22,7 @@ RSpec.describe BulkImports::Groups::Graphql::GetGroupQuery do
     it 'returns data path' do
       expected = %w[data group]
 
-      expect(described_class.data_path).to eq(expected)
+      expect(subject.data_path).to eq(expected)
     end
   end
 
@@ -26,7 +30,7 @@ RSpec.describe BulkImports::Groups::Graphql::GetGroupQuery do
     it 'returns pagination information path' do
       expected = %w[data group page_info]
 
-      expect(described_class.page_info_path).to eq(expected)
+      expect(subject.page_info_path).to eq(expected)
     end
   end
 end

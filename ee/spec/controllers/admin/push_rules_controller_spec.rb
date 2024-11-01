@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Admin::PushRulesController do
+RSpec.describe Admin::PushRulesController, feature_category: :source_code_management do
   include StubENV
 
   let(:admin) { create(:admin) }
@@ -14,19 +14,29 @@ RSpec.describe Admin::PushRulesController do
   describe '#update' do
     let(:params) do
       {
-        deny_delete_tag: "true", delete_branch_regex: "any", commit_message_regex: "any", branch_name_regex: "any",
-        force_push_regex: "any", author_email_regex: "any", member_check: "true", file_name_regex: "any",
-        max_file_size: "0", prevent_secrets: "true"
+        deny_delete_tag: "true", commit_message_regex: "any", branch_name_regex: "any",
+        author_email_regex: "any", member_check: "true", file_name_regex: "any",
+        max_file_size: "0", prevent_secrets: "true", commit_committer_check: "true", reject_unsigned_commits: "true",
+        reject_non_dco_commits: "true", commit_committer_name_check: "true"
       }
     end
 
     before do
       stub_env('IN_MEMORY_APPLICATION_SETTINGS', 'false')
+      stub_licensed_features(
+        commit_committer_check: true,
+        reject_unsigned_commits: true,
+        reject_non_dco_commits: true,
+        commit_committer_name_check: true)
     end
 
     it 'updates sample push rule' do
       expect_next_instance_of(PushRule) do |instance|
-        expect(instance).to receive(:update).with(ActionController::Parameters.new(params).permit!)
+        expect(instance).to receive(:update).with(
+          ActionController::Parameters.new(
+            params.merge(organization_id: Organizations::Organization::DEFAULT_ORGANIZATION_ID)
+          ).permit!
+        ).and_call_original
       end
 
       patch :update, params: { push_rule: params }

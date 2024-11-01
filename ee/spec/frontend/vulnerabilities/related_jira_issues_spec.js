@@ -7,7 +7,7 @@ import createJiraIssue from 'ee/vue_shared/security_reports/components/create_ji
 import RelatedJiraIssues, { i18n } from 'ee/vulnerabilities/components/related_jira_issues.vue';
 import { extendedWrapper } from 'helpers/vue_test_utils_helper';
 import axios from '~/lib/utils/axios_utils';
-import httpStatusCodes from '~/lib/utils/http_status';
+import { HTTP_STATUS_BAD_REQUEST, HTTP_STATUS_OK } from '~/lib/utils/http_status';
 import { sprintf } from '~/locale';
 
 const mockAxios = new MockAdapter(axios);
@@ -35,15 +35,12 @@ describe('EE RelatedJiraIssues Component', () => {
     },
   ];
 
-  const createWrapper = (mountFn, { createVulnerabilityJiraIssueViaGraphql = true } = {}) => () => {
+  const createWrapper = (mountFn) => () => {
     return extendedWrapper(
       mountFn(RelatedJiraIssues, {
         provide: {
           ...defaultProvide,
           ...{ vulnerabilityId: 1 },
-          glFeatures: {
-            createVulnerabilityJiraIssueViaGraphql,
-          },
         },
       }),
     );
@@ -53,7 +50,7 @@ describe('EE RelatedJiraIssues Component', () => {
 
   const withResponse = async (
     createWrapperFn,
-    { statusCode = httpStatusCodes.OK, data, waitForRequestsToFinish = true },
+    { statusCode = HTTP_STATUS_OK, data, waitForRequestsToFinish = true } = {},
   ) => {
     mockAxios.onGet(defaultProvide.relatedJiraIssuesPath).replyOnce(statusCode, data);
     const wrapperWithResponse = createWrapperFn();
@@ -68,15 +65,12 @@ describe('EE RelatedJiraIssues Component', () => {
   const withinComponent = () => within(wrapper.element);
   const findAlert = () => wrapper.findComponent(GlAlert);
   const findRelatedJiraIssuesCount = () => wrapper.findByTestId('related-jira-issues-count');
-  const findCreateJiraIssueLink = () => wrapper.findByTestId('create-new-jira-issue-link');
   const findRelatedJiraIssuesSection = () => wrapper.findByTestId('related-jira-issues-section');
   const withinRelatedJiraIssuesSection = () => within(findRelatedJiraIssuesSection().element);
   const findShowCreateJiraIssueErrorAlert = () =>
     wrapper.findByTestId('create-jira-issue-error-alert');
   const findCreateJiraIssueComponent = () => wrapper.findComponent(createJiraIssue);
   afterEach(() => {
-    wrapper.destroy();
-    wrapper = null;
     mockAxios.reset();
   });
 
@@ -89,7 +83,7 @@ describe('EE RelatedJiraIssues Component', () => {
 
     describe('with error while fetching related Jira issues', () => {
       beforeEach(async () => {
-        wrapper = await withResponse(createFullWrapper, { statusCode: httpStatusCodes });
+        wrapper = await withResponse(createFullWrapper, { statusCode: HTTP_STATUS_BAD_REQUEST });
       });
 
       it('shows when there is an error while fetching the related jira issues', () => {
@@ -136,33 +130,8 @@ describe('EE RelatedJiraIssues Component', () => {
         ).not.toBe(undefined);
       });
 
-      describe('when createVulnerabilityJiraIssueViaGraphql Flag is on', () => {
-        it('shows createJiraIssue Component when createVulnerabilityJiraIssueViaGraphql Flag is true', () => {
-          expect(findCreateJiraIssueComponent().exists()).toBe(true);
-        });
-
-        it('does not show CreateJiraIssueButton when createVulnerabilityJiraIssueViaGraphql Flag is true ', () => {
-          expect(findCreateJiraIssueLink().exists()).toBe(false);
-        });
-      });
-
-      describe('when createVulnerabilityJiraIssueViaGraphql Flag is off', () => {
-        beforeEach(async () => {
-          wrapper = await withResponse(
-            createWrapper(mount, { createVulnerabilityJiraIssueViaGraphql: false }),
-            {
-              statusCode: httpStatusCodes,
-            },
-          );
-        });
-
-        it('does not show createJiraIssue Component when createVulnerabilityJiraIssueViaGraphql Flag is false ', () => {
-          expect(findCreateJiraIssueComponent().exists()).toBe(false);
-        });
-
-        it('shows CreateJiraIssueButton when createVulnerabilityJiraIssueViaGraphql Flag is true', () => {
-          expect(findCreateJiraIssueLink().exists()).toBe(true);
-        });
+      it('shows createJiraIssue Component', () => {
+        expect(findCreateJiraIssueComponent().exists()).toBe(true);
       });
 
       it('should not show showCreateJiraIssueErrorAlert Banner', () => {

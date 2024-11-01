@@ -8,7 +8,7 @@ export default {
       id: 1,
       value: 'satisfied',
       text: __('Satisfied'),
-      icon: 'status_success',
+      icon: 'status-success',
       iconClass: 'gl-text-green-700',
       containerClass: 'gl-bg-green-100 gl-text-gray-900',
     },
@@ -16,7 +16,7 @@ export default {
       id: 2,
       value: 'failed',
       text: __('Failed'),
-      icon: 'status_failed',
+      icon: 'status-failed',
       iconClass: 'gl-text-red-700',
       containerClass: 'gl-bg-red-100 gl-text-gray-900',
     },
@@ -59,7 +59,7 @@ export default {
       <gl-token
         v-if="activeStatus"
         variant="search-value"
-        :class="['gl-display-flex', activeStatus.containerClass]"
+        :class="['gl-flex', activeStatus.containerClass]"
       >
         <gl-icon :name="activeStatus.icon" :class="activeStatus.iconClass" />
         <div class="gl-ml-2">{{ activeStatus.text }}</div>
@@ -71,7 +71,7 @@ export default {
         :key="status.id"
         :value="status.value"
       >
-        <div class="gl-display-flex">
+        <div class="gl-flex">
           <gl-icon :name="status.icon" :class="status.iconClass" />
           <div class="gl-ml-2">{{ status.text }}</div>
         </div>

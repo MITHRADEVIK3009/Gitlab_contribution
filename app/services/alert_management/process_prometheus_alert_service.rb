@@ -4,10 +4,12 @@ module AlertManagement
   class ProcessPrometheusAlertService
     extend ::Gitlab::Utils::Override
     include ::AlertManagement::AlertProcessing
+    include ::AlertManagement::Responses
 
-    def initialize(project, payload)
+    def initialize(project, payload, integration: nil)
       @project = project
       @payload = payload
+      @integration = integration
     end
 
     def execute
@@ -18,12 +20,12 @@ module AlertManagement
 
       complete_post_processing_tasks
 
-      ServiceResponse.success
+      success(alert)
     end
 
     private
 
-    attr_reader :project, :payload
+    attr_reader :project, :payload, :integration
 
     override :incoming_payload
     def incoming_payload
@@ -31,18 +33,10 @@ module AlertManagement
         Gitlab::AlertManagement::Payload.parse(
           project,
           payload,
+          integration: integration,
           monitoring_tool: Gitlab::AlertManagement::Payload::MONITORING_TOOLS[:prometheus]
         )
       end
-    end
-
-    override :resolving_alert?
-    def resolving_alert?
-      incoming_payload.resolved?
-    end
-
-    def bad_request
-      ServiceResponse.error(message: 'Bad Request', http_status: :bad_request)
     end
   end
 end

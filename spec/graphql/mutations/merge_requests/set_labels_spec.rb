@@ -2,11 +2,15 @@
 
 require 'spec_helper'
 
-RSpec.describe Mutations::MergeRequests::SetLabels do
+RSpec.describe Mutations::MergeRequests::SetLabels, feature_category: :api do
+  include GraphqlHelpers
+
   let(:merge_request) { create(:merge_request) }
   let(:user) { create(:user) }
+  let(:query) { GraphQL::Query.new(empty_schema, document: nil, context: {}, variables: {}) }
+  let(:context) { GraphQL::Query::Context.new(query: query, values: { current_user: user }) }
 
-  subject(:mutation) { described_class.new(object: nil, context: { current_user: user }, field: nil) }
+  subject(:mutation) { described_class.new(object: nil, context: context, field: nil) }
 
   specify { expect(described_class).to require_graphql_authorizations(:update_merge_request) }
 
@@ -64,7 +68,7 @@ RSpec.describe Mutations::MergeRequests::SetLabels do
       end
 
       context 'when passing operation_mode as REMOVE' do
-        subject { mutation.resolve(project_path: merge_request.project.full_path, iid: merge_request.iid, label_ids: label_ids, operation_mode: Types::MutationOperationModeEnum.enum[:remove])}
+        subject { mutation.resolve(project_path: merge_request.project.full_path, iid: merge_request.iid, label_ids: label_ids, operation_mode: Types::MutationOperationModeEnum.enum[:remove]) }
 
         it 'removes the labels, without removing others' do
           merge_request.update!(labels: [label, label2])

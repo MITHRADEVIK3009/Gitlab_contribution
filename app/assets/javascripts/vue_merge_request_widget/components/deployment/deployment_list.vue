@@ -2,10 +2,11 @@
 import { GlSprintf } from '@gitlab/ui';
 import { n__ } from '~/locale';
 import MrCollapsibleExtension from '../mr_collapsible_extension.vue';
+import Deployment from './deployment.vue';
 
 export default {
   components: {
-    Deployment: () => import('./deployment.vue'),
+    Deployment,
     GlSprintf,
     MrCollapsibleExtension,
   },
@@ -21,21 +22,6 @@ export default {
     hasDeploymentMetrics: {
       type: Boolean,
       required: true,
-    },
-    visualReviewAppMeta: {
-      type: Object,
-      required: false,
-      default: () => ({
-        sourceProjectId: '',
-        sourceProjectPath: '',
-        mergeRequestId: '',
-        appUrl: '',
-      }),
-    },
-    showVisualReviewAppLink: {
-      type: Boolean,
-      required: false,
-      default: false,
     },
   },
   computed: {
@@ -53,16 +39,12 @@ export default {
 };
 </script>
 <template>
-  <mr-collapsible-extension
-    v-if="showCollapsedDeployments"
-    :title="__('View all environments.')"
-    data-testid="mr-collapsed-deployments"
-  >
+  <mr-collapsible-extension v-if="showCollapsedDeployments" :title="__('View all environments.')">
     <template #header>
-      <div class="gl-mr-3 gl-line-height-normal">
+      <div class="gl-mr-3 gl-leading-normal">
         <gl-sprintf :message="multipleDeploymentsTitle">
           <template #deployments>
-            <span class="gl-font-weight-bold gl-mr-2">{{ deployments.length }}</span>
+            <span class="gl-mr-2 gl-font-bold">{{ deployments.length }}</span>
           </template>
         </gl-sprintf>
       </div>
@@ -71,11 +53,8 @@ export default {
       v-for="deployment in deployments"
       :key="deployment.id"
       :class="deploymentClass"
-      class="gl-bg-gray-50"
       :deployment="deployment"
       :show-metrics="hasDeploymentMetrics"
-      :show-visual-review-app="showVisualReviewAppLink"
-      :visual-review-app-meta="visualReviewAppMeta"
     />
   </mr-collapsible-extension>
   <div v-else class="mr-widget-extension">
@@ -85,8 +64,6 @@ export default {
       :class="deploymentClass"
       :deployment="deployment"
       :show-metrics="hasDeploymentMetrics"
-      :show-visual-review-app="showVisualReviewAppLink"
-      :visual-review-app-meta="visualReviewAppMeta"
     />
   </div>
 </template>

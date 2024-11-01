@@ -1,6 +1,7 @@
 import { GlDropdownItem, GlTokenSelector, GlFormGroup, GlToggle } from '@gitlab/ui';
 import { shallowMount } from '@vue/test-utils';
 import { cloneDeep, merge } from 'lodash';
+import { nextTick } from 'vue';
 import AddEditRotationForm from 'ee/oncall_schedules/components/rotations/components/add_edit_rotation_form.vue';
 import { formEmptyState } from 'ee/oncall_schedules/components/rotations/components/add_edit_rotation_modal.vue';
 import { LENGTH_ENUM } from 'ee/oncall_schedules/constants';
@@ -40,18 +41,12 @@ describe('AddEditRotationForm', () => {
     });
   };
 
-  afterEach(() => {
-    if (wrapper) {
-      wrapper.destroy();
-    }
-  });
-
   const findRotationLength = () => wrapper.find('[id="rotation-length"]');
   const findRotationStartTime = () => wrapper.find('[data-testid="rotation-start-time"]');
   const findRotationEndsContainer = () => wrapper.find('[data-testid="rotation-ends-on"]');
-  const findEndDateToggle = () => wrapper.find(GlToggle);
+  const findEndDateToggle = () => wrapper.findComponent(GlToggle);
   const findRotationEndTime = () => wrapper.find('[data-testid="rotation-end-time"]');
-  const findUserSelector = () => wrapper.find(GlTokenSelector);
+  const findUserSelector = () => wrapper.findComponent(GlTokenSelector);
   const findRotationFormGroups = () => wrapper.findAllComponents(GlFormGroup);
   const findStartsOnTimeOptions = () => findRotationStartTime().findAllComponents(GlDropdownItem);
   const findEndsOnTimeOptions = () => findRotationEndTime().findAllComponents(GlDropdownItem);
@@ -68,10 +63,11 @@ describe('AddEditRotationForm', () => {
     });
 
     it.each`
-      index | type              | validationState | value
-      ${0}  | ${'name'}         | ${true}         | ${'true'}
-      ${1}  | ${'participants'} | ${false}        | ${undefined}
-      ${3}  | ${'startsAt'}     | ${false}        | ${undefined}
+      index | type                | validationState | value
+      ${0}  | ${'name'}           | ${true}         | ${'true'}
+      ${1}  | ${'participants'}   | ${false}        | ${undefined}
+      ${2}  | ${'rotationLength'} | ${false}        | ${undefined}
+      ${3}  | ${'startsAt'}       | ${false}        | ${undefined}
     `(
       'form validation for $type returns $value when passed validate state of $validationState',
       ({ index, value }) => {
@@ -82,14 +78,14 @@ describe('AddEditRotationForm', () => {
   });
 
   describe('Rotation length and start time', () => {
-    it('renders the rotation length value', async () => {
+    it('renders the rotation length value', () => {
       createComponent();
       const rotationLength = findRotationLength();
       expect(rotationLength.exists()).toBe(true);
       expect(rotationLength.attributes('value')).toBe('1');
     });
 
-    it('renders the rotation starts on datepicker', async () => {
+    it('renders the rotation starts on datepicker', () => {
       createComponent();
       const startsOn = findRotationStartTime();
       expect(startsOn.exists()).toBe(true);
@@ -97,7 +93,7 @@ describe('AddEditRotationForm', () => {
       expect(startsOn.attributes('headertext')).toBe('');
     });
 
-    it('should emit an event with selected value on time selection', async () => {
+    it('should emit an event with selected value on time selection', () => {
       const option = 3;
       createComponent();
       findStartsOnTimeOptions().at(option).vm.$emit('click');
@@ -121,13 +117,13 @@ describe('AddEditRotationForm', () => {
           },
         },
       });
-      await wrapper.vm.$nextTick();
+      await nextTick();
       expect(findStartsOnTimeOptions().at(time).props('isChecked')).toBe(true);
     });
   });
 
   describe('Rotation end time', () => {
-    it('toggle state depends on isEndDateEnabled', async () => {
+    it('toggle state depends on isEndDateEnabled', () => {
       createComponent();
       expect(findEndDateToggle().props('value')).toBe(false);
       expect(findRotationEndsContainer().exists()).toBe(false);
@@ -136,7 +132,7 @@ describe('AddEditRotationForm', () => {
       expect(findRotationEndsContainer().exists()).toBe(true);
     });
 
-    it('toggles end time visibility on', async () => {
+    it('toggles end time visibility on', () => {
       createComponent();
       const toggle = findEndDateToggle().vm;
       toggle.$emit('change', true);
@@ -145,7 +141,7 @@ describe('AddEditRotationForm', () => {
       expect(emittedEvent[0][0]).toEqual({ type: 'isEndDateEnabled', value: true });
     });
 
-    it('toggles end time visibility off', async () => {
+    it('toggles end time visibility off', () => {
       createComponent({ props: { form: { isEndDateEnabled: true } } });
       const toggle = findEndDateToggle().vm;
       toggle.$emit('change', false);
@@ -154,7 +150,7 @@ describe('AddEditRotationForm', () => {
       expect(emittedEvent[0][0]).toEqual({ type: 'isEndDateEnabled', value: false });
     });
 
-    it('should emit an event with selected value on time selection', async () => {
+    it('should emit an event with selected value on time selection', () => {
       createComponent({ props: { form: { isEndDateEnabled: true } } });
       const option = 3;
       findEndsOnTimeOptions().at(option).vm.$emit('click');
@@ -183,13 +179,13 @@ describe('AddEditRotationForm', () => {
         },
       });
       findEndDateToggle().vm.$emit('change', true);
-      await wrapper.vm.$nextTick();
+      await nextTick();
       expect(findEndsOnTimeOptions().at(time).props('isChecked')).toBe(true);
     });
   });
 
   describe('Rotation restricted to time', () => {
-    it('toggle state depends on isRestrictedToTime', async () => {
+    it('toggle state depends on isRestrictedToTime', () => {
       createComponent();
       expect(findRestrictedToToggle().props('value')).toBe(false);
       expect(findRestrictedToContainer().exists()).toBe(false);
@@ -199,7 +195,7 @@ describe('AddEditRotationForm', () => {
       expect(findRestrictedToContainer().exists()).toBe(true);
     });
 
-    it('toggles end time visibility on', async () => {
+    it('toggles end time visibility on', () => {
       createComponent();
       const toggle = findRestrictedToToggle().vm;
       toggle.$emit('change', true);
@@ -208,7 +204,7 @@ describe('AddEditRotationForm', () => {
       expect(emittedEvent[0][0]).toEqual({ type: 'isRestrictedToTime', value: true });
     });
 
-    it('toggles end time visibility off', async () => {
+    it('toggles end time visibility off', () => {
       createComponent({ props: { form: { ...formEmptyState, isRestrictedToTime: true } } });
       const toggle = findRestrictedToToggle().vm;
       toggle.$emit('change', false);
@@ -221,7 +217,7 @@ describe('AddEditRotationForm', () => {
       const timeFrom = 5;
       const timeTo = 22;
 
-      it('should emit an event with selected value on restricted FROM time selection', async () => {
+      it('should emit an event with selected value on restricted FROM time selection', () => {
         createComponent({ props: { form: { ...formEmptyState, isRestrictedToTime: true } } });
         findRestrictedFromOptions().at(timeFrom).vm.$emit('click');
         findRestrictedToOptions().at(timeTo).vm.$emit('click');
@@ -231,7 +227,7 @@ describe('AddEditRotationForm', () => {
         expect(emittedEvent[1][0]).toEqual({ type: 'restrictedTo.endTime', value: timeTo });
       });
 
-      it('should add a checkmark to a selected restricted FROM time', async () => {
+      it('should add a checkmark to a selected restricted FROM time', () => {
         createComponent({
           props: {
             form: {
@@ -256,7 +252,7 @@ describe('AddEditRotationForm', () => {
       expect(findUserSelector().props('dropdownItems')).toHaveLength(participants.length);
     });
 
-    it('calls the API and sets dropdown items as request result', async () => {
+    it('calls the API and sets dropdown items as request result', () => {
       const tokenSelector = findUserSelector();
 
       tokenSelector.vm.$emit('focus');
@@ -273,7 +269,7 @@ describe('AddEditRotationForm', () => {
       expect(findUserSelector().emitted().input[0][0]).toEqual(participants);
     });
 
-    it('when text input is blurred the text input clears', async () => {
+    it('when text input is blurred the text input clears', () => {
       const tokenSelector = findUserSelector();
       tokenSelector.vm.$emit('blur');
 

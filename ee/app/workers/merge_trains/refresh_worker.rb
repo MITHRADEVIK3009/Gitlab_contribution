@@ -9,15 +9,19 @@ module MergeTrains
     sidekiq_options retry: 3
 
     queue_namespace :auto_merge
-    feature_category :continuous_integration
+    feature_category :merge_trains
     worker_resource_boundary :cpu
-    deduplicate :until_executing
+
+    # Required, since `MergeTrains::RefreshService#execute` is concurrent-unsafe
+    deduplicate :until_executed, if_deduplicated: :reschedule_once
     idempotent!
 
     def perform(target_project_id, target_branch)
+      Gitlab::QueryLimiting.disable!('https://gitlab.com/gitlab-org/gitlab/-/issues/464678')
+
       ::MergeTrains::RefreshService
-        .new(nil, nil)
-        .execute(target_project_id, target_branch)
+        .new(target_project_id, target_branch)
+        .execute
     end
   end
 end

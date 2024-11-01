@@ -10,7 +10,7 @@ class ZoomMeeting < ApplicationRecord
   validates :project, presence: true, unless: :importing?
   validates :issue, presence: true, unless: :importing?
 
-  validates :url, presence: true, length: { maximum: 255 }, 'gitlab/utils/zoom_url': true
+  validates :url, presence: true, length: { maximum: 255 }, 'gitlab/zoom_url': true
   validates :issue, same_project_association: true, unless: :importing?
 
   enum issue_status: {
@@ -20,7 +20,7 @@ class ZoomMeeting < ApplicationRecord
 
   scope :added_to_issue, -> { where(issue_status: :added) }
   scope :removed_from_issue, -> { where(issue_status: :removed) }
-  scope :canonical, -> (issue) { where(issue: issue).added_to_issue }
+  scope :canonical, ->(issue) { where(issue: issue).added_to_issue }
 
   def self.canonical_meeting(issue)
     canonical(issue)&.take

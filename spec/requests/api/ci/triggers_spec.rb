@@ -2,21 +2,20 @@
 
 require 'spec_helper'
 
-RSpec.describe API::Ci::Triggers do
+RSpec.describe API::Ci::Triggers, feature_category: :pipeline_composition do
   let_it_be(:user) { create(:user) }
   let_it_be(:user2) { create(:user) }
-
-  let!(:trigger_token) { 'secure_token' }
-  let!(:trigger_token_2) { 'secure_token_2' }
-  let!(:project) { create(:project, :repository, creator: user) }
-  let!(:maintainer) { create(:project_member, :maintainer, user: user, project: project) }
-  let!(:developer) { create(:project_member, :developer, user: user2, project: project) }
-  let!(:trigger) { create(:ci_trigger, project: project, token: trigger_token, owner: user) }
-  let!(:trigger2) { create(:ci_trigger, project: project, token: trigger_token_2, owner: user2) }
-  let!(:trigger_request) { create(:ci_trigger_request, trigger: trigger, created_at: '2015-01-01 12:13:14') }
+  let_it_be_with_reload(:project) { create(:project, :repository, creator: user) }
+  let_it_be_with_reload(:project2) { create(:project, :repository) }
+  let_it_be(:trigger_token) { 'secure_token' }
+  let_it_be(:trigger_token_2) { 'secure_token_2' }
+  let_it_be(:maintainer) { create(:project_member, :maintainer, user: user, project: project) }
+  let_it_be(:developer) { create(:project_member, :developer, user: user2, project: project) }
+  let_it_be(:trigger) { create(:ci_trigger, project: project, token: trigger_token, owner: user) }
+  let_it_be(:trigger2) { create(:ci_trigger, project: project, token: trigger_token_2, owner: user2) }
+  let_it_be(:trigger_request) { create(:ci_trigger_request, trigger: trigger, created_at: '2015-01-01 12:13:14') }
 
   describe 'POST /projects/:project_id/trigger/pipeline' do
-    let!(:project2) { create(:project, :repository) }
     let(:options) do
       {
         token: trigger_token
@@ -81,7 +80,7 @@ RSpec.describe API::Ci::Triggers do
         end
 
         it 'validates variables needs to be a map of key-valued strings' do
-          post api("/projects/#{project.id}/trigger/pipeline"), params: options.merge(variables: { key: %w(1 2) }, ref: 'master')
+          post api("/projects/#{project.id}/trigger/pipeline"), params: options.merge(variables: { 'TRIGGER_KEY' => %w[1 2] }, ref: 'master')
 
           expect(response).to have_gitlab_http_status(:bad_request)
           expect(json_response['message']).to eq('variables needs to be a map of key-valued strings')
@@ -124,6 +123,16 @@ RSpec.describe API::Ci::Triggers do
       end
     end
 
+    it_behaves_like 'logs inbound authorizations via job token', :created, :not_found do
+      let(:accessed_project) { project }
+      let(:origin_project) { project2 }
+
+      let(:perform_request) do
+        post api("/projects/#{accessed_project.id}/ref/master/trigger/pipeline?token=#{job_token}"),
+          params: { ref: 'master' }
+      end
+    end
+
     describe 'adding arguments to the application context' do
       subject { subject_proc.call }
 
@@ -131,18 +140,18 @@ RSpec.describe API::Ci::Triggers do
       let(:subject_proc) { proc { post api("/projects/#{project.id}/ref/master/trigger/pipeline?token=#{trigger_token}"), params: { ref: 'refs/heads/other-branch' } } }
 
       context 'when triggering a pipeline from a trigger token' do
-        it_behaves_like 'storing arguments in the application context'
+        it_behaves_like 'storing arguments in the application context for the API'
         it_behaves_like 'not executing any extra queries for the application context'
       end
 
       context 'when triggered from another running job' do
-        let!(:trigger) { }
-        let!(:trigger_request) { }
+        let!(:trigger) {}
+        let!(:trigger_request) {}
 
         context 'when other job is triggered by a user' do
           let(:trigger_token) { create(:ci_build, :running, project: project, user: user).token }
 
-          it_behaves_like 'storing arguments in the application context'
+          it_behaves_like 'storing arguments in the application context for the API'
           it_behaves_like 'not executing any extra queries for the application context'
         end
 
@@ -151,7 +160,7 @@ RSpec.describe API::Ci::Triggers do
           let(:runner) { create(:ci_runner) }
           let(:expected_params) { { client_id: "runner/#{runner.id}", project: project.full_path } }
 
-          it_behaves_like 'storing arguments in the application context'
+          it_behaves_like 'storing arguments in the application context for the API'
           it_behaves_like 'not executing any extra queries for the application context', 1
         end
       end
@@ -162,7 +171,7 @@ RSpec.describe API::Ci::Triggers do
         expect do
           post api("/projects/#{project.id}/ref/master/trigger/pipeline?token=#{trigger_token}"),
             params: { ref: 'refs/heads/other-branch' },
-            headers: { WebHookService::GITLAB_EVENT_HEADER => 'Pipeline Hook' }
+            headers: { ::Gitlab::WebHooks::GITLAB_EVENT_HEADER => 'Pipeline Hook' }
         end.not_to change(Ci::Pipeline, :count)
 
         expect(response).to have_gitlab_http_status(:forbidden)
@@ -242,7 +251,7 @@ RSpec.describe API::Ci::Triggers do
           expect do
             post api("/projects/#{project.id}/triggers", user),
               params: { description: 'trigger' }
-          end.to change {project.triggers.count}.by(1)
+          end.to change { project.triggers.count }.by(1)
 
           expect(response).to have_gitlab_http_status(:created)
           expect(json_response).to include('description' => 'trigger')
@@ -251,9 +260,49 @@ RSpec.describe API::Ci::Triggers do
 
       context 'without required parameters' do
         it 'does not create trigger' do
-          post api("/projects/#{project.id}/triggers", user)
+          expect do
+            post api("/projects/#{project.id}/triggers", user)
+          end.not_to change { project.triggers.count }
 
           expect(response).to have_gitlab_http_status(:bad_request)
+        end
+      end
+
+      context 'when the CreateService returns a permissions error' do
+        before do
+          failure_response = instance_double(ServiceResponse, success?: false, reason: :forbidden, message: "Permissions error message")
+
+          allow_next_instance_of(::Ci::PipelineTriggers::CreateService) do |instance|
+            allow(instance).to receive(:execute)
+                      .and_return(failure_response)
+          end
+        end
+
+        it 'returns forbidden' do
+          post api("/projects/#{project.id}/triggers", user),
+            params: { description: 'trigger' }
+
+          expect(response).to have_gitlab_http_status(:forbidden)
+          expect(json_response['message']).to eq('403 Forbidden - Permissions error message')
+        end
+      end
+
+      context 'when trigger fails to save' do
+        before do
+          failure_response = instance_double(ServiceResponse, success?: false, reason: :validation_error, message: "Unexpected Ci::Trigger creation failure")
+
+          allow_next_instance_of(::Ci::PipelineTriggers::CreateService) do |instance|
+            allow(instance).to receive(:execute)
+                      .and_return(failure_response)
+          end
+        end
+
+        it 'returns bad request' do
+          post api("/projects/#{project.id}/triggers", user),
+            params: { description: 'trigger' }
+
+          expect(response).to have_gitlab_http_status(:bad_request)
+          expect(json_response['message']).to eq('400 Bad request - Unexpected Ci::Trigger creation failure')
         end
       end
     end
@@ -326,6 +375,44 @@ RSpec.describe API::Ci::Triggers do
         expect(response).to have_gitlab_http_status(:unauthorized)
       end
     end
+
+    context 'when the UpdateService returns a permissions error' do
+      before do
+        failure_response = instance_double(ServiceResponse, success?: false, reason: :forbidden, message: "Permissions error message")
+
+        allow_next_instance_of(::Ci::PipelineTriggers::UpdateService) do |instance|
+          allow(instance).to receive(:execute)
+                    .and_return(failure_response)
+        end
+      end
+
+      it 'returns forbidden' do
+        put api("/projects/#{project.id}/triggers/#{trigger.id}", user),
+          params: { description: 'updated trigger' }
+
+        expect(response).to have_gitlab_http_status(:forbidden)
+        expect(json_response['message']).to eq('403 Forbidden - Permissions error message')
+      end
+    end
+
+    context 'when trigger fails to update' do
+      before do
+        failure_response = instance_double(ServiceResponse, success?: false, reason: :validation_error, message: "Unexpected Ci::Trigger update failure")
+
+        allow_next_instance_of(::Ci::PipelineTriggers::UpdateService) do |instance|
+          allow(instance).to receive(:execute)
+                    .and_return(failure_response)
+        end
+      end
+
+      it 'returns bad request' do
+        put api("/projects/#{project.id}/triggers/#{trigger.id}", user),
+          params: { description: 'updated trigger' }
+
+        expect(response).to have_gitlab_http_status(:bad_request)
+        expect(json_response['message']).to eq('400 Bad request - Unexpected Ci::Trigger update failure')
+      end
+    end
   end
 
   describe 'DELETE /projects/:id/triggers/:trigger_id' do
@@ -335,7 +422,7 @@ RSpec.describe API::Ci::Triggers do
           delete api("/projects/#{project.id}/triggers/#{trigger.id}", user)
 
           expect(response).to have_gitlab_http_status(:no_content)
-        end.to change {project.triggers.count}.by(-1)
+        end.to change { project.triggers.count }.by(-1)
       end
 
       it 'responds with 404 Not Found if requesting non-existing trigger' do

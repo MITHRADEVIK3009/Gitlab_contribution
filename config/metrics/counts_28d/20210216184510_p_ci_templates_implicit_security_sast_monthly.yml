@@ -1,17 +1,26 @@
 ---
-data_category: Optional
+data_category: optional
 key_path: redis_hll_counters.ci_templates.p_ci_templates_implicit_security_sast_monthly
-description: ''
-product_section: ''
-product_stage: ''
-product_group: ''
-product_category: ''
+description: Count of pipelines with implicit SAST runs
+product_group: "static_analysis"
 value_type: number
-status: data_available
+status: active
+milestone: "<13.9"
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/54332
 time_frame: 28d
 data_source: redis_hll
+instrumentation_class: RedisHLLMetric
+options:
+  events:
+  - p_ci_templates_implicit_security_sast
 distribution:
 - ce
+- ee
 tier:
 - free
-skip_validation: true
+- premium
+- ultimate
+tiers:
+- free
+- premium
+- ultimate

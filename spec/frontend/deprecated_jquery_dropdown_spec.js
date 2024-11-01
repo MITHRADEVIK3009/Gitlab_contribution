@@ -1,6 +1,9 @@
 /* eslint-disable no-param-reassign */
 
 import $ from 'jquery';
+import htmlDeprecatedJqueryDropdown from 'test_fixtures_static/deprecated_jquery_dropdown.html';
+import mockProjects from 'test_fixtures_static/projects.json';
+import { setHTMLFixture, resetHTMLFixture } from 'helpers/fixtures';
 import initDeprecatedJQueryDropdown from '~/deprecated_jquery_dropdown';
 import '~/lib/utils/common_utils';
 import { visitUrl } from '~/lib/utils/url_utility';
@@ -26,6 +29,7 @@ describe('deprecatedJQueryDropdown', () => {
 
   const test = {};
 
+  // eslint-disable-next-line max-params
   const navigateWithKeys = (direction, steps, cb, i) => {
     i = i || 0;
     if (!i) direction = direction.toUpperCase();
@@ -63,15 +67,17 @@ describe('deprecatedJQueryDropdown', () => {
   }
 
   beforeEach(() => {
-    loadFixtures('static/deprecated_jquery_dropdown.html');
-    test.dropdownContainerElement = $('.dropdown.inline');
+    setHTMLFixture(htmlDeprecatedJqueryDropdown);
+    test.dropdownContainerElement = $('.dropdown');
     test.$dropdownMenuElement = $('.dropdown-menu', test.dropdownContainerElement);
-    test.projectsData = getJSONFixture('static/projects.json');
+    test.projectsData = JSON.parse(JSON.stringify(mockProjects));
   });
 
   afterEach(() => {
     $('body').off('keydown');
     test.dropdownContainerElement.off('keyup');
+
+    resetHTMLFixture();
   });
 
   it('should open on click', () => {
@@ -189,16 +195,18 @@ describe('deprecatedJQueryDropdown', () => {
     });
 
     it('should not focus search input while remote task is not complete', () => {
-      expect($(document.activeElement)).not.toEqual($(SEARCH_INPUT_SELECTOR));
+      expect(document.activeElement).toBeDefined();
+      expect(document.activeElement).not.toEqual(document.querySelector(SEARCH_INPUT_SELECTOR));
       remoteCallback();
 
-      expect($(document.activeElement)).toEqual($(SEARCH_INPUT_SELECTOR));
+      expect(document.activeElement).toEqual(document.querySelector(SEARCH_INPUT_SELECTOR));
     });
 
     it('should focus search input after remote task is complete', () => {
       remoteCallback();
 
-      expect($(document.activeElement)).toEqual($(SEARCH_INPUT_SELECTOR));
+      expect(document.activeElement).toBeDefined();
+      expect(document.activeElement).toEqual(document.querySelector(SEARCH_INPUT_SELECTOR));
     });
 
     it('should focus on input when opening for the second time after transition', () => {
@@ -211,7 +219,8 @@ describe('deprecatedJQueryDropdown', () => {
       test.dropdownButtonElement.click();
       test.dropdownContainerElement.trigger('transitionend');
 
-      expect($(document.activeElement)).toEqual($(SEARCH_INPUT_SELECTOR));
+      expect(document.activeElement).toBeDefined();
+      expect(document.activeElement).toEqual(document.querySelector(SEARCH_INPUT_SELECTOR));
     });
   });
 
@@ -221,7 +230,8 @@ describe('deprecatedJQueryDropdown', () => {
       test.dropdownButtonElement.click();
       test.dropdownContainerElement.trigger('transitionend');
 
-      expect($(document.activeElement)).toEqual($(SEARCH_INPUT_SELECTOR));
+      expect(document.activeElement).toBeDefined();
+      expect(document.activeElement).toEqual(document.querySelector(SEARCH_INPUT_SELECTOR));
     });
   });
 
@@ -310,7 +320,7 @@ describe('deprecatedJQueryDropdown', () => {
     });
 
     describe('with a trackSuggestionsClickedLabel', () => {
-      it('it includes data-track attributes', () => {
+      it('includes data-track attributes', () => {
         const dropdown = dropdownWithOptions({
           trackSuggestionClickedLabel: 'some_value_for_label',
         });
@@ -323,13 +333,13 @@ describe('deprecatedJQueryDropdown', () => {
         const li = dropdown.renderItem(item, null, 3);
         const link = li.querySelector('a');
 
-        expect(link).toHaveAttr('data-track-event', 'click_text');
+        expect(link).toHaveAttr('data-track-action', 'click_text');
         expect(link).toHaveAttr('data-track-label', 'some_value_for_label');
         expect(link).toHaveAttr('data-track-value', '3');
         expect(link).toHaveAttr('data-track-property', 'suggestion-category');
       });
 
-      it('it defaults property to no_category when category not provided', () => {
+      it('defaults property to no_category when category not provided', () => {
         const dropdown = dropdownWithOptions({
           trackSuggestionClickedLabel: 'some_value_for_label',
         });

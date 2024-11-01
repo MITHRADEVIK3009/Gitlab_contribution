@@ -1,14 +1,16 @@
 <script>
 import { GlButton } from '@gitlab/ui';
-import createFlash from '~/flash';
-import IssuableCreate from '~/issuable_create/components/issuable_create_root.vue';
-import { redirectTo } from '~/lib/utils/url_utility';
+import { createAlert } from '~/alert';
+import IssuableCreate from '~/vue_shared/issuable/create/components/issuable_create_root.vue';
+import { visitUrl } from '~/lib/utils/url_utility';
+import { TYPE_TEST_CASE } from '~/issues/constants';
 
 import { s__ } from '~/locale';
 
 import createTestCase from '../queries/create_test_case.mutation.graphql';
 
 export default {
+  TYPE_TEST_CASE,
   components: {
     GlButton,
     IssuableCreate,
@@ -27,7 +29,12 @@ export default {
     };
   },
   methods: {
-    handleTestCaseSubmitClick({ issuableTitle, issuableDescription, selectedLabels }) {
+    handleTestCaseSubmitClick({
+      issuableTitle,
+      issuableDescription,
+      issuableConfidential,
+      selectedLabels,
+    }) {
       this.createTestCaseRequestActive = true;
       return this.$apollo
         .mutate({
@@ -37,6 +44,7 @@ export default {
               projectPath: this.projectFullPath,
               title: issuableTitle,
               description: issuableDescription,
+              confidential: issuableConfidential,
               labelIds: selectedLabels.map((label) => label.id),
             },
           },
@@ -44,12 +52,18 @@ export default {
         .then(({ data = {} }) => {
           const errors = data.createTestCase?.errors;
           if (errors?.length) {
-            throw new Error(`Error creating a test case. Error message: ${errors[0].message}`);
+            const error = errors[0];
+            createAlert({
+              message: error,
+              captureError: true,
+              error,
+            });
+            return;
           }
-          redirectTo(this.projectTestCasesPath);
+          visitUrl(this.projectTestCasesPath);
         })
         .catch((error) => {
-          createFlash({
+          createAlert({
             message: s__('TestCases|Something went wrong while creating a test case.'),
             captureError: true,
             error,
@@ -69,22 +83,22 @@ export default {
     :description-help-path="descriptionHelpPath"
     :labels-fetch-path="labelsFetchPath"
     :labels-manage-path="labelsManagePath"
+    :issuable-type="$options.TYPE_TEST_CASE"
   >
     <template #title>
-      <h3 class="page-title">{{ s__('TestCases|New Test Case') }}</h3>
+      <h1 class="page-title gl-text-size-h-display">{{ s__('TestCases|New test case') }}</h1>
     </template>
     <template #actions="issuableMeta">
-      <div class="gl-flex-grow-1">
-        <gl-button
-          data-testid="submit-test-case"
-          category="primary"
-          variant="success"
-          :loading="createTestCaseRequestActive"
-          :disabled="!issuableMeta.issuableTitle.length"
-          @click="handleTestCaseSubmitClick(issuableMeta)"
-          >{{ s__('TestCases|Submit test case') }}</gl-button
-        >
-      </div>
+      <gl-button
+        data-testid="submit-test-case"
+        category="primary"
+        variant="confirm"
+        :loading="createTestCaseRequestActive"
+        :disabled="!issuableMeta.issuableTitle.length"
+        class="gl-mr-2"
+        @click="handleTestCaseSubmitClick(issuableMeta)"
+        >{{ s__('TestCases|Submit test case') }}</gl-button
+      >
       <gl-button
         data-testid="cancel-test-case"
         :disabled="createTestCaseRequestActive"

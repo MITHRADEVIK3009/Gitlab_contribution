@@ -8,31 +8,44 @@ RSpec.describe LabelsHelper do
   let(:scoped_label) { build_stubbed(:label, name: 'key::value', project: project).present(issuable_subject: nil) }
 
   describe '#render_label' do
-    context 'with scoped labels enabled' do
-      before do
-        stub_licensed_features(scoped_labels: true)
-      end
-
-      it 'right text span does not have .gl-label-text-dark class if label color is dark' do
-        scoped_label.color = '#D10069'
-
-        expect(render_label(scoped_label)).not_to match(%r(<span.*gl-label-text-dark.*>#{scoped_label.scoped_label_value}</span>)m)
-      end
-
-      it 'right text span has .gl-label-text-dark class if label color is light' do
-        scoped_label.color = '#FFECDB'
-
-        expect(render_label(scoped_label)).to match(%r(<span.*gl-label-text-dark.*>#{scoped_label.scoped_label_value}</span>)m)
-      end
-    end
-
     context 'with scoped labels disabled' do
       before do
         stub_licensed_features(scoped_labels: false)
       end
 
       it 'does not include link to scoped documentation' do
-        expect(render_label(scoped_label)).to match(%r(<span.+><span.+>#{scoped_label.name}</span></span>$)m)
+        expect(render_label(scoped_label)).to match(%r{<span.+><span.+>#{scoped_label.name}</span></span>$}m)
+      end
+    end
+  end
+
+  describe '#wrap_label_html' do
+    context 'when label is scoped label' do
+      before do
+        stub_licensed_features(scoped_labels: true)
+      end
+
+      let(:xss_label) do
+        build_stubbed(:label, name: 'xss::label', project: project, color: '"><img src=x onerror=prompt(1)>')
+      end
+
+      it 'html-escapes the label color' do
+        expect(wrap_label_html('xss', label: xss_label)).to include(html_escape(xss_label.color))
+          .and include('color:')
+      end
+    end
+
+    context 'when label is not scoped label' do
+      before do
+        stub_licensed_features(scoped_labels: false)
+      end
+
+      let(:xss_label) do
+        build_stubbed(:label, name: 'xsslabel', project: project, color: '"><img src=x onerror=prompt(1)>')
+      end
+
+      it 'does not include the color' do
+        expect(wrap_label_html('xss', label: xss_label)).not_to include('color:')
       end
     end
   end
@@ -76,6 +89,38 @@ RSpec.describe LabelsHelper do
       end
 
       it { is_expected.to eq(data) }
+    end
+  end
+
+  describe '#labels_function_introduction' do
+    subject { helper.labels_function_introduction }
+
+    let(:group) { instance_double(Group) }
+
+    context 'when epics is unavailable' do
+      before do
+        allow(group).to receive(:feature_available?).with(:epics).and_return(false)
+        assign(:group, group)
+      end
+
+      it {
+        expect_text = _('Labels can be applied to issues and merge requests. '\
+          'Group labels are available for any project within the group.')
+        is_expected.to eq(expect_text)
+      }
+    end
+
+    context 'when epics is available' do
+      before do
+        allow(group).to receive(:feature_available?).with(:epics).and_return(true)
+        assign(:group, group)
+      end
+
+      it {
+        expect_text = _('Labels can be applied to issues, merge requests, and epics. '\
+          'Group labels are available for any project within the group.')
+        is_expected.to eq(expect_text)
+      }
     end
   end
 end

@@ -37,11 +37,12 @@ export default {
     aria-expanded="false"
   >
     <gl-loading-icon v-show="isLoading" size="sm" :inline="true" />
+    <!-- eslint-disable-next-line @gitlab/vue-prefer-dollar-scopedslots -->
     <slot v-if="$slots.default"></slot>
     <span v-else class="dropdown-toggle-text"> {{ toggleText }} </span>
     <gl-icon
       v-show="!isLoading"
-      class="gl-absolute gl-top-3 gl-right-3 gl-text-gray-500"
+      class="gl-absolute gl-right-3 gl-top-3 gl-text-gray-500"
       name="chevron-down"
     />
   </button>

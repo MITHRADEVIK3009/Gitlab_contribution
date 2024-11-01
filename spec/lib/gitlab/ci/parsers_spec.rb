@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require 'spec_helper'
+require 'fast_spec_helper'
 
 RSpec.describe Gitlab::Ci::Parsers do
   describe '.fabricate!' do
@@ -19,6 +19,14 @@ RSpec.describe Gitlab::Ci::Parsers do
 
       it 'fabricates the class' do
         is_expected.to be_a(described_class::Coverage::Cobertura)
+      end
+    end
+
+    context 'when file_type is jacoco' do
+      let(:file_type) { 'jacoco' }
+
+      it 'fabricates the class' do
+        is_expected.to be_a(described_class::Coverage::Jacoco)
       end
     end
 

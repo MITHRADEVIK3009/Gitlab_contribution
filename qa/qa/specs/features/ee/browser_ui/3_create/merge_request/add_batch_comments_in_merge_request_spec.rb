@@ -2,22 +2,13 @@
 
 module QA
   RSpec.describe 'Create' do
-    describe 'batch comments in merge request' do
-      let(:project) do
-        Resource::Project.fabricate_via_api! do |project|
-          project.name = 'project-with-merge-request'
-        end
-      end
-
+    describe 'Batch comments in merge request', :smoke, product_group: :code_review do
+      let(:project) { create(:project, name: 'project-with-merge-request') }
       let(:merge_request) do
-        Resource::MergeRequest.fabricate_via_api! do |merge_request|
-          merge_request.title = 'This is a merge request'
-          merge_request.description = 'Great feature'
-          merge_request.project = project
-        end
+        create(:merge_request, title: 'This is a merge request', description: 'Great feature', project: project)
       end
 
-      it 'user submits a non-diff review', testcase: 'https://gitlab.com/gitlab-org/quality/testcases/-/issues/637' do
+      it 'user submits a non-diff review', testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347777' do
         Flow::Login.sign_in
 
         merge_request.visit!
@@ -38,7 +29,7 @@ module QA
         end
       end
 
-      it 'user submits a diff review', testcase: 'https://gitlab.com/gitlab-org/quality/testcases/-/issues/1776' do
+      it 'user submits a diff review', testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347778' do
         Flow::Login.sign_in
 
         merge_request.visit!
@@ -53,19 +44,12 @@ module QA
         # Overwrite the added file to create a system note as required to
         # trigger the bug described here: https://gitlab.com/gitlab-org/gitlab/issues/32157
         commit_message = 'Update file'
-        Resource::Repository::Commit.fabricate_via_api! do |commit|
-          commit.project = project
-          commit.commit_message = commit_message
-          commit.branch = merge_request.source_branch
-          commit.update_files(
-            [
-              {
-                file_path: merge_request.file_name,
-                content: "File updated"
-              }
-            ]
-          )
-        end
+        create(:commit,
+          project: project,
+          commit_message: commit_message,
+          branch: merge_request.source_branch, actions: [
+            { action: 'update', file_path: merge_request.file_name, content: "File updated" }
+          ])
         project.wait_for_push(commit_message)
 
         Page::MergeRequest::Show.perform do |show|

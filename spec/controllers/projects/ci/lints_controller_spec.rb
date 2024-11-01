@@ -143,17 +143,20 @@ RSpec.describe Projects::Ci::LintsController do
       it_behaves_like 'returns a successful validation'
 
       it 'assigns result with errors' do
-        expect(parsed_body['errors']).to match_array([
-          'jobs rubocop config should implement a script: or a trigger: keyword',
-          'jobs config should contain at least one visible job'
-        ])
+        expect(parsed_body['errors']).to match_array(
+          [
+            'jobs rubocop config should implement the script:, run:, or trigger: keyword',
+            'jobs config should contain at least one visible job'
+          ])
       end
 
       context 'with dry_run mode' do
         subject { post :create, params: params.merge(dry_run: 'true') }
 
         it 'assigns result with errors' do
-          expect(parsed_body['errors']).to eq(['jobs rubocop config should implement a script: or a trigger: keyword'])
+          expect(
+            parsed_body['errors']
+          ).to match_array(['jobs rubocop config should implement the script:, run:, or trigger: keyword'])
         end
 
         it_behaves_like 'returns a successful validation'

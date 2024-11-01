@@ -20,7 +20,7 @@ module EE
             options = {
               base: config.group_base,
               filter: Net::LDAP::Filter.eq("cn", cn),
-              attributes: %w(dn cn memberuid member submember uniquemember memberof)
+              attributes: %w[dn cn memberuid member submember uniquemember memberof]
             }
 
             options[:size] = size if size
@@ -30,8 +30,8 @@ module EE
             end
           end
 
-          def group(*args)
-            groups(*args).first
+          def group(...)
+            groups(...).first
           end
 
           def group_members_in_range(dn, range_start)

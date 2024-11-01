@@ -5,48 +5,30 @@ class Groups::BoardsController < Groups::ApplicationController
   include RecordUserLastActivity
   include Gitlab::Utils::StrongMemoize
 
-  before_action :assign_endpoint_vars
   before_action do
-    push_frontend_feature_flag(:graphql_board_lists, group, default_enabled: :yaml)
-    push_frontend_feature_flag(:issue_boards_filtered_search, group, default_enabled: :yaml)
-    push_frontend_feature_flag(:board_multi_select, group, default_enabled: :yaml)
-    push_frontend_feature_flag(:swimlanes_buffered_rendering, group, default_enabled: :yaml)
-    push_frontend_feature_flag(:iteration_cadences, group, default_enabled: :yaml)
+    push_frontend_feature_flag(:board_multi_select, group)
+    push_frontend_feature_flag(:issues_list_drawer, group)
+    push_force_frontend_feature_flag(:work_items_beta, group&.work_items_beta_feature_flag_enabled?)
   end
 
-  feature_category :boards
+  feature_category :team_planning
+  urgency :low
 
   private
 
-  def board_klass
-    Board
-  end
-
-  def boards_finder
-    strong_memoize :boards_finder do
-      Boards::BoardsFinder.new(parent, current_user)
-    end
-  end
-
   def board_finder
-    strong_memoize :board_finder do
-      Boards::BoardsFinder.new(parent, current_user, board_id: params[:id])
-    end
+    Boards::BoardsFinder.new(parent, current_user, board_id: params[:id])
   end
+  strong_memoize_attr :board_finder
 
   def board_create_service
-    strong_memoize :board_create_service do
-      Boards::CreateService.new(parent, current_user)
-    end
+    Boards::CreateService.new(parent, current_user)
   end
-
-  def assign_endpoint_vars
-    @boards_endpoint = group_boards_path(group)
-    @namespace_path = group.to_param
-    @labels_endpoint = group_labels_path(group)
-  end
+  strong_memoize_attr :board_create_service
 
   def authorize_read_board!
     access_denied! unless can?(current_user, :read_issue_board, group)
   end
 end
+
+Groups::BoardsController.prepend_mod

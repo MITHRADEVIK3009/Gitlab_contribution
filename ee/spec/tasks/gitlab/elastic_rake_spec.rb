@@ -1,248 +1,155 @@
 # frozen_string_literal: true
 
-require 'rake_helper'
+require 'spec_helper'
 
-RSpec.describe 'gitlab:elastic namespace rake tasks', :elastic, :silence_stdout do
+RSpec.describe 'gitlab:elastic namespace rake tasks', :silence_stdout, feature_category: :global_search do
   before do
     Rake.application.rake_require 'tasks/gitlab/elastic'
   end
 
-  describe 'create_empty_index' do
-    subject { run_rake_task('gitlab:elastic:create_empty_index') }
+  shared_examples 'rake task executor task' do |task|
+    it 'calls rake task executor' do
+      expect_next_instance_of(Search::RakeTaskExecutorService) do |instance|
+        expect(instance).to receive(:execute).with(task)
+      end
+
+      run_rake_task("gitlab:elastic:#{task}")
+    end
+  end
+
+  describe 'gitlab:elastic:index_group_entities' do
+    include_examples 'rake task executor task', :index_group_entities
+  end
+
+  describe 'gitlab:elastic:enable_search_with_elasticsearch' do
+    include_examples 'rake task executor task', :enable_search_with_elasticsearch
+  end
+
+  describe 'gitlab:elastic:disable_search_with_elasticsearch' do
+    include_examples 'rake task executor task', :disable_search_with_elasticsearch
+  end
+
+  describe 'gitlab:elastic:index_projects' do
+    include_examples 'rake task executor task', :index_projects
+  end
+
+  describe 'gitlab:elastic:index_projects_status' do
+    include_examples 'rake task executor task', :index_projects_status
+  end
+
+  describe 'gitlab:elastic:index_snippets' do
+    include_examples 'rake task executor task', :index_snippets
+  end
+
+  describe 'gitlab:elastic:index_users' do
+    include_examples 'rake task executor task', :index_users
+  end
+
+  describe 'gitlab:elastic:index_epics' do
+    include_examples 'rake task executor task', :index_epics
+  end
+
+  describe 'gitlab:elastic:index_group_wikis' do
+    include_examples 'rake task executor task', :index_group_wikis
+  end
+
+  describe 'gitlab:elastic:create_empty_index' do
+    include_examples 'rake task executor task', :create_empty_index
+  end
+
+  describe 'gitlab:elastic:delete_index' do
+    include_examples 'rake task executor task', :delete_index
+  end
+
+  describe 'gitlab:elastic:recreate_index' do
+    include_examples 'rake task executor task', :recreate_index
+  end
+
+  describe 'gitlab:elastic:reindex_cluster' do
+    include_examples 'rake task executor task', :reindex_cluster
+  end
+
+  describe 'gitlab:elastic:clear_index_status' do
+    include_examples 'rake task executor task', :clear_index_status
+  end
+
+  describe 'gitlab:elastic:projects_not_indexed' do
+    include_examples 'rake task executor task', :projects_not_indexed
+  end
+
+  describe 'gitlab:elastic:mark_reindex_failed' do
+    include_examples 'rake task executor task', :mark_reindex_failed
+  end
+
+  describe 'gitlab:elastic:list_pending_migrations' do
+    include_examples 'rake task executor task', :list_pending_migrations
+  end
+
+  describe 'gitlab:elastic:estimate_cluster_size' do
+    include_examples 'rake task executor task', :estimate_cluster_size
+  end
+
+  describe 'gitlab:elastic:estimate_shard_sizes' do
+    include_examples 'rake task executor task', :estimate_shard_sizes
+  end
+
+  describe 'gitlab:elastic:pause_indexing' do
+    include_examples 'rake task executor task', :pause_indexing
+  end
+
+  describe 'gitlab:elastic:resume_indexing' do
+    include_examples 'rake task executor task', :resume_indexing
+  end
+
+  describe 'gitlab:elastic:info' do
+    include_examples 'rake task executor task', :info
+  end
+
+  describe 'gitlab:elastic:index' do
+    let(:logger) { Logger.new(StringIO.new) }
+
+    subject(:task) { run_rake_task('gitlab:elastic:index') }
 
     before do
-      es_helper.delete_index
-      es_helper.delete_standalone_indices
-      es_helper.delete_migrations_index
+      allow(main_object).to receive(:stdout_logger).and_return(logger)
+      allow(logger).to receive(:info)
     end
 
-    it 'creates the default index' do
-      expect { subject }.to change { es_helper.index_exists? }.from(false).to(true)
+    context 'with elasticsearch_indexing is disabled' do
+      it 'does not enable `elasticsearch_indexing`' do
+        expect { run_rake_task 'gitlab:elastic:index' }.not_to change {
+          Gitlab::CurrentSettings.elasticsearch_indexing?
+        }
+      end
     end
 
-    context 'when SKIP_ALIAS environment variable is set' do
+    context 'with elasticsearch_indexing enabled' do
       before do
-        stub_env('SKIP_ALIAS', '1')
+        stub_ee_application_setting(elasticsearch_indexing: true)
       end
 
-      after do
-        es_helper.client.indices.delete(index: "#{es_helper.target_name}*")
-      end
-
-      it 'does not alias the new index' do
-        expect { subject }.not_to change { es_helper.alias_exists?(name: es_helper.target_name) }
-      end
-
-      it 'does not create the migrations index if it does not exist' do
-        migration_index_name = es_helper.migrations_index_name
-        es_helper.delete_index(index_name: migration_index_name)
-
-        expect { subject }.not_to change { es_helper.index_exists?(index_name: migration_index_name) }
-      end
-
-      Gitlab::Elastic::Helper::ES_SEPARATE_CLASSES.each do |class_name|
-        describe "#{class_name}" do
-          it "does not create a standalone index" do
-            proxy = ::Elastic::Latest::ApplicationClassProxy.new(class_name, use_separate_indices: true)
-
-            expect { subject }.not_to change { es_helper.alias_exists?(name: proxy.index_name) }
-          end
-        end
-      end
-    end
-
-    it 'creates the migrations index if it does not exist' do
-      migration_index_name = es_helper.migrations_index_name
-      es_helper.delete_index(index_name: migration_index_name)
-
-      expect { subject }.to change { es_helper.index_exists?(index_name: migration_index_name) }.from(false).to(true)
-    end
-
-    Gitlab::Elastic::Helper::ES_SEPARATE_CLASSES.each do |class_name|
-      describe "#{class_name}" do
-        it "creates a standalone index" do
-          proxy = ::Elastic::Latest::ApplicationClassProxy.new(class_name, use_separate_indices: true)
-          expect { subject }.to change { es_helper.index_exists?(index_name: proxy.index_name) }.from(false).to(true)
-        end
-      end
-    end
-
-    it 'marks all migrations as completed' do
-      expect(Elastic::DataMigrationService).to receive(:mark_all_as_completed!).and_call_original
-      expect(Elastic::MigrationRecord.load_versions(completed: true)).to eq([])
-
-      subject
-      refresh_index!
-
-      migrations = Elastic::DataMigrationService.migrations.map(&:version)
-      expect(Elastic::MigrationRecord.load_versions(completed: true)).to eq(migrations)
-    end
-  end
-
-  describe 'delete_index' do
-    subject { run_rake_task('gitlab:elastic:delete_index') }
-
-    it 'removes the index' do
-      expect { subject }.to change { es_helper.index_exists? }.from(true).to(false)
-    end
-
-    it_behaves_like 'deletes all standalone indices' do
-      let(:helper) { es_helper }
-    end
-
-    it 'removes the migrations index' do
-      expect { subject }.to change { es_helper.migrations_index_exists? }.from(true).to(false)
-    end
-
-    context 'when the index does not exist' do
-      it 'does not error' do
-        run_rake_task('gitlab:elastic:delete_index')
-        run_rake_task('gitlab:elastic:delete_index')
-      end
-    end
-  end
-
-  context "with elasticsearch_indexing enabled" do
-    before do
-      stub_ee_application_setting(elasticsearch_indexing: true)
-    end
-
-    describe 'index' do
-      it 'calls all indexing tasks in order' do
-        expect(Rake::Task['gitlab:elastic:recreate_index']).to receive(:invoke).ordered
-        expect(Rake::Task['gitlab:elastic:clear_index_status']).to receive(:invoke).ordered
-        expect(Rake::Task['gitlab:elastic:index_projects']).to receive(:invoke).ordered
-        expect(Rake::Task['gitlab:elastic:index_snippets']).to receive(:invoke).ordered
-
-        run_rake_task 'gitlab:elastic:index'
-      end
-    end
-
-    describe 'index_projects' do
-      let(:project1) { create :project }
-      let(:project2) { create :project }
-      let(:project3) { create :project }
-
-      before do
-        Sidekiq::Testing.disable! do
-          project1
-          project2
+      context 'when on GitLab.com', :saas do
+        it 'raises an error' do
+          expect { task }.to raise_error('This task cannot be run on GitLab.com')
         end
       end
 
-      it 'queues jobs for each project batch' do
-        expect(Elastic::ProcessInitialBookkeepingService).to receive(:backfill_projects!).with(project1, project2)
+      it 'schedules Search::Elastic::TriggerIndexingWorker asynchronously' do
+        expect(::Search::Elastic::TriggerIndexingWorker).to receive(:perform_in)
+          .with(1.minute, Search::Elastic::TriggerIndexingWorker::INITIAL_TASK, { 'skip' => ['projects'] })
 
-        run_rake_task 'gitlab:elastic:index_projects'
+        task
       end
 
-      context 'with limited indexing enabled' do
-        before do
-          Sidekiq::Testing.disable! do
-            project1
-            project2
-            project3
+      it 'outputs warning if indexing is paused' do
+        stub_ee_application_setting(elasticsearch_pause_indexing: true)
 
-            create :elasticsearch_indexed_project, project: project1
-            create :elasticsearch_indexed_namespace, namespace: project3.namespace
-          end
+        expect(::Search::Elastic::TriggerIndexingWorker).to receive(:perform_in)
+          .with(1.minute, Search::Elastic::TriggerIndexingWorker::INITIAL_TASK, { 'skip' => ['projects'] })
+        expect(logger).to receive(:warn).with(/WARNING: `elasticsearch_pause_indexing` is enabled/)
 
-          stub_ee_application_setting(elasticsearch_limit_indexing: true)
-        end
-
-        it 'does not queue jobs for projects that should not be indexed' do
-          expect(Elastic::ProcessInitialBookkeepingService).to receive(:backfill_projects!).with(project1, project3)
-
-          run_rake_task 'gitlab:elastic:index_projects'
-        end
+        task
       end
-    end
-
-    describe 'index_snippets' do
-      it 'indexes snippets' do
-        expect(Snippet).to receive(:es_import)
-
-        run_rake_task 'gitlab:elastic:index_snippets'
-      end
-    end
-
-    describe 'recreate_index' do
-      it 'calls all related subtasks in order' do
-        expect(Rake::Task['gitlab:elastic:delete_index']).to receive(:invoke).ordered
-        expect(Rake::Task['gitlab:elastic:create_empty_index']).to receive(:invoke).ordered
-
-        run_rake_task 'gitlab:elastic:recreate_index'
-      end
-    end
-  end
-
-  context "with elasticsearch_indexing is disabled" do
-    it 'enables `elasticsearch_indexing`' do
-      expect { run_rake_task 'gitlab:elastic:index' }.to change {
-        Gitlab::CurrentSettings.elasticsearch_indexing?
-      }.from(false).to(true)
-    end
-  end
-
-  describe 'mark_reindex_failed' do
-    subject { run_rake_task('gitlab:elastic:mark_reindex_failed') }
-
-    context 'when there is a running reindex job' do
-      before do
-        Elastic::ReindexingTask.create!
-      end
-
-      it 'marks the current reindex job as failed' do
-        expect { subject }.to change {Elastic::ReindexingTask.running?}.from(true).to(false)
-      end
-
-      it 'prints a message after marking it as failed' do
-        expect { subject }.to output("Marked the current reindexing job as failed.\n").to_stdout
-      end
-    end
-
-    context 'when no running reindex job' do
-      it 'just prints a message' do
-        expect { subject }.to output("Did not find the current running reindexing job.\n").to_stdout
-      end
-    end
-  end
-
-  describe 'list_pending_migrations' do
-    subject { run_rake_task('gitlab:elastic:list_pending_migrations') }
-
-    context 'when there are pending migrations' do
-      let(:pending_migration1) { ::Elastic::DataMigrationService.migrations[1] }
-      let(:pending_migration2) { ::Elastic::DataMigrationService.migrations[2] }
-
-      before do
-        pending_migration1.save!(completed: false)
-        pending_migration2.save!(completed: false)
-      end
-
-      it 'outputs pending migrations' do
-        expect { subject }.to output(/#{pending_migration1.name}\n#{pending_migration2.name}/).to_stdout
-      end
-    end
-
-    context 'when there is no pending migrations' do
-      it 'outputs message there are no pending migrations' do
-        expect { subject }.to output(/There are no pending migrations./).to_stdout
-      end
-    end
-  end
-
-  describe 'estimate_cluster_size' do
-    subject { run_rake_task('gitlab:elastic:estimate_cluster_size') }
-
-    before do
-      create(:namespace_root_storage_statistics, repository_size: 1.megabyte)
-      create(:namespace_root_storage_statistics, repository_size: 10.megabyte)
-      create(:namespace_root_storage_statistics, repository_size: 30.megabyte)
-    end
-
-    it 'outputs estimates' do
-      expect { subject }.to output(/your cluster size should be at least 20.5 MB/).to_stdout
     end
   end
 end

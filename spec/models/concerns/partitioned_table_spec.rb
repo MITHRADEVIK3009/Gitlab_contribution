@@ -2,18 +2,20 @@
 
 require 'spec_helper'
 
-RSpec.describe PartitionedTable do
-  describe '.partitioned_by' do
-    subject { my_class.partitioned_by(key, strategy: :monthly) }
+RSpec.describe PartitionedTable, feature_category: :database do
+  subject { my_class.partitioned_by(key, strategy: :monthly) }
 
-    let(:key) { :foo }
+  let(:key) { :foo }
 
-    let(:my_class) do
-      Class.new do
-        include PartitionedTable
-      end
+  let(:my_class) do
+    Class.new(ActiveRecord::Base) do
+      self.table_name = :p_ci_builds
+
+      include PartitionedTable
     end
+  end
 
+  describe '.partitioned_by' do
     context 'with keyword arguments passed to the strategy' do
       subject { my_class.partitioned_by(key, strategy: :monthly, retain_for: 3.months) }
 
@@ -35,11 +37,15 @@ RSpec.describe PartitionedTable do
 
       expect(my_class.partitioning_strategy.partitioning_key).to eq(key)
     end
+  end
 
-    it 'registers itself with the PartitionCreator' do
-      expect(Gitlab::Database::Partitioning::PartitionManager).to receive(:register).with(my_class)
+  describe 'self._returning_columns_for_insert' do
+    it 'identifies the columns that are returned on insert' do
+      expect(my_class._returning_columns_for_insert).to eq(Array.wrap(my_class.primary_key))
+    end
 
-      subject
+    it 'allows creating a partitionable record' do
+      expect { create(:ci_build) }.not_to raise_error
     end
   end
 end

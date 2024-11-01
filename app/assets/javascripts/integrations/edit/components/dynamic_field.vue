@@ -1,9 +1,9 @@
 <script>
-/* eslint-disable vue/no-v-html */
 import { GlFormGroup, GlFormCheckbox, GlFormInput, GlFormSelect, GlFormTextarea } from '@gitlab/ui';
 import { capitalize, lowerCase, isEmpty } from 'lodash';
+// eslint-disable-next-line no-restricted-imports
 import { mapGetters } from 'vuex';
-import eventHub from '../event_hub';
+import SafeHtml from '~/vue_shared/directives/safe_html';
 
 export default {
   name: 'DynamicField',
@@ -14,13 +14,26 @@ export default {
     GlFormSelect,
     GlFormTextarea,
   },
+  directives: {
+    SafeHtml,
+  },
   props: {
+    fieldClass: {
+      type: String,
+      required: false,
+      default: null,
+    },
     choices: {
       type: Array,
       required: false,
       default: null,
     },
     help: {
+      type: String,
+      required: false,
+      default: null,
+    },
+    labelDescription: {
       type: String,
       required: false,
       default: null,
@@ -52,15 +65,27 @@ export default {
       required: false,
       default: null,
     },
+    /**
+     * The label that is displayed inline with the checkbox.
+     */
+    checkboxLabel: {
+      type: String,
+      required: false,
+      default: null,
+    },
+    isValidated: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
   },
   data() {
     return {
       model: this.value,
-      validated: false,
     };
   },
   computed: {
-    ...mapGetters(['isInheriting']),
+    ...mapGetters(['isInheriting', 'propsSource']),
     isCheckbox() {
       return this.type === 'checkbox';
     },
@@ -83,7 +108,7 @@ export default {
       return isEmpty(this.value) && this.required;
     },
     options() {
-      return this.choices.map((choice) => {
+      return this.choices?.map((choice) => {
         return {
           value: choice[1],
           text: choice[0],
@@ -91,7 +116,7 @@ export default {
       });
     },
     fieldId() {
-      return `service_${this.name}`;
+      return `service-${this.name}`;
     },
     fieldName() {
       return `service[${this.name}]`;
@@ -102,25 +127,28 @@ export default {
         name: this.fieldName,
         state: this.valid,
         readonly: this.isInheriting,
+        disabled: this.isDisabled,
       };
     },
     valid() {
-      return !this.required || !isEmpty(this.model) || this.isNonEmptyPassword || !this.validated;
+      return !this.required || !isEmpty(this.model) || this.isNonEmptyPassword || !this.isValidated;
+    },
+    isInheritingOrDisabled() {
+      return this.isInheriting || this.isDisabled;
+    },
+    isDisabled() {
+      return !this.propsSource.editable;
+    },
+  },
+  watch: {
+    model(newValue) {
+      this.$emit('update', newValue);
     },
   },
   created() {
     if (this.isNonEmptyPassword) {
       this.model = null;
     }
-    eventHub.$on('validateForm', this.validateForm);
-  },
-  beforeDestroy() {
-    eventHub.$off('validateForm', this.validateForm);
-  },
-  methods: {
-    validateForm() {
-      this.validated = true;
-    },
   },
 };
 </script>
@@ -128,28 +156,39 @@ export default {
 <template>
   <gl-form-group
     :label="humanizedTitle"
+    :label-description="labelDescription"
     :label-for="fieldId"
     :invalid-feedback="__('This field is required.')"
     :state="valid"
+    :class="fieldClass"
   >
-    <template #description>
-      <span v-html="help"></span>
+    <template v-if="!isCheckbox" #description>
+      <span v-safe-html="help"></span>
     </template>
 
     <template v-if="isCheckbox">
       <input :name="fieldName" type="hidden" :value="model || false" />
-      <gl-form-checkbox :id="fieldId" v-model="model" :disabled="isInheriting">
-        {{ humanizedTitle }}
+      <gl-form-checkbox :id="fieldId" v-model="model" :disabled="isInheritingOrDisabled">
+        {{ checkboxLabel || humanizedTitle }}
+        <template #help>
+          <span v-safe-html="help"></span>
+        </template>
       </gl-form-checkbox>
     </template>
     <template v-else-if="isSelect">
       <input type="hidden" :name="fieldName" :value="model" />
-      <gl-form-select :id="fieldId" v-model="model" :options="options" :disabled="isInheriting" />
+      <gl-form-select
+        :id="fieldId"
+        v-model="model"
+        :options="options"
+        :disabled="isInheritingOrDisabled"
+      />
     </template>
     <gl-form-textarea
       v-else-if="isTextarea"
       v-model="model"
       v-bind="sharedProps"
+      no-resize
       :placeholder="placeholder"
       :required="required"
     />
@@ -161,7 +200,7 @@ export default {
       autocomplete="new-password"
       :placeholder="placeholder"
       :required="passwordRequired"
-      :data-qa-selector="`${fieldId}_field`"
+      :data-testid="`${fieldId}-field`"
     />
     <gl-form-input
       v-else
@@ -170,7 +209,7 @@ export default {
       :type="type"
       :placeholder="placeholder"
       :required="required"
-      :data-qa-selector="`${fieldId}_field`"
+      :data-testid="`${fieldId}-field`"
     />
   </gl-form-group>
 </template>

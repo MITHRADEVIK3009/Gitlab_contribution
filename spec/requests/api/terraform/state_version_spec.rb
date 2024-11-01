@@ -2,15 +2,15 @@
 
 require 'spec_helper'
 
-RSpec.describe API::Terraform::StateVersion do
+RSpec.describe API::Terraform::StateVersion, feature_category: :infrastructure_as_code do
   include HttpBasicAuthHelpers
 
   let_it_be(:project) { create(:project) }
-  let_it_be(:developer) { create(:user, developer_projects: [project]) }
-  let_it_be(:maintainer) { create(:user, maintainer_projects: [project]) }
+  let_it_be(:developer) { create(:user, developer_of: project) }
+  let_it_be(:maintainer) { create(:user, maintainer_of: project) }
   let_it_be(:user_without_access) { create(:user) }
 
-  let_it_be(:state) { create(:terraform_state, project: project) }
+  let_it_be_with_reload(:state) { create(:terraform_state, project: project) }
 
   let!(:versions) { create_list(:terraform_state_version, 3, terraform_state: state) }
 
@@ -22,8 +22,14 @@ RSpec.describe API::Terraform::StateVersion do
   let(:version_serial) { version.version }
   let(:state_version_path) { "/projects/#{project_id}/terraform/state/#{state_name}/versions/#{version_serial}" }
 
+  before do
+    stub_config(terraform_state: { enabled: true })
+  end
+
   describe 'GET /projects/:id/terraform/state/:name/versions/:serial' do
     subject(:request) { get api(state_version_path), headers: auth_header }
+
+    it_behaves_like 'it depends on value of the `terraform_state.enabled` config'
 
     context 'with invalid authentication' do
       let(:auth_header) { basic_auth_header('bad', 'token') }
@@ -135,10 +141,10 @@ RSpec.describe API::Terraform::StateVersion do
         let(:current_user) { user_without_access }
         let(:job) { create(:ci_build, status: :running, user: current_user) }
 
-        it 'returns not found status' do
+        it 'returns forbidden status' do
           request
 
-          expect(response).to have_gitlab_http_status(:not_found)
+          expect(response).to have_gitlab_http_status(:forbidden)
         end
       end
     end
@@ -146,6 +152,8 @@ RSpec.describe API::Terraform::StateVersion do
 
   describe 'DELETE /projects/:id/terraform/state/:name/versions/:serial' do
     subject(:request) { delete api(state_version_path), headers: auth_header }
+
+    it_behaves_like 'it depends on value of the `terraform_state.enabled` config', { success_status: :no_content }
 
     context 'with invalid authentication' do
       let(:auth_header) { basic_auth_header('bad', 'token') }

@@ -2,8 +2,9 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Edit group settings', :js do
-  include Select2Helper
+RSpec.describe 'Edit group settings', :js, feature_category: :system_access do
+  include LdapHelpers
+  include ListboxHelpers
 
   let(:user) { create(:user) }
   let(:group) { create(:group, path: 'foo') }
@@ -16,6 +17,12 @@ RSpec.describe 'Edit group settings', :js do
   context 'LDAP sync method' do
     before do
       allow(Gitlab.config.ldap).to receive(:enabled).and_return(true)
+
+      groups = [instance_double(EE::Gitlab::Auth::Ldap::Group, cn: 'my-group-cn')]
+
+      adapter = ldap_adapter
+      allow(Gitlab::Auth::Ldap::Adapter).to receive(:new).and_return(adapter)
+      allow(adapter).to receive_messages(groups: groups)
     end
 
     context 'when the LDAP group sync filter feature is available' do
@@ -29,8 +36,8 @@ RSpec.describe 'Edit group settings', :js do
         page.within('form#new_ldap_group_link') do
           choose('sync_method_group')
 
-          select2 'my-group-cn', from: '#ldap_group_link_cn'
-          select 'Developer', from: 'ldap_group_link_group_access'
+          select_from_listbox('my-group-cn', from: 'Select a LDAP group')
+          select_from_listbox('Developer', from: 'Select a role')
 
           click_button 'Add synchronization'
         end
@@ -51,6 +58,30 @@ RSpec.describe 'Edit group settings', :js do
 
         expect(page).to have_content("Synchronize #{group.name}'s members with this LDAP group")
         expect(page).not_to have_content('This query must use valid LDAP Search Filter Syntax')
+      end
+
+      context 'when custom roles are enabled' do
+        before do
+          stub_licensed_features(ldap_group_sync_filter: true, custom_roles: true)
+
+          create(:member_role, :instance, name: 'Custom role')
+
+          visit group_ldap_group_links_path(group)
+        end
+
+        it 'adds new LDAP group link with a custom role', :js do
+          page.within('form#new_ldap_group_link') do
+            choose('sync_method_group')
+
+            select_from_listbox('my-group-cn', from: 'Select a LDAP group')
+            select_from_listbox('Custom role', from: 'Select a role')
+
+            click_button 'Add synchronization'
+          end
+
+          expect(page).not_to have_content('No LDAP synchronizations')
+          expect(page).to have_content('As Custom role on ldap server')
+        end
       end
     end
 

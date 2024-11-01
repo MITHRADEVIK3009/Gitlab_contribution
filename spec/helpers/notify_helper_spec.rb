@@ -2,8 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe NotifyHelper do
-  include ActionView::Helpers::UrlHelper
+RSpec.describe NotifyHelper, feature_category: :shared do
   using RSpec::Parameterized::TableSyntax
 
   describe 'merge_request_reference_link' do
@@ -28,27 +27,58 @@ RSpec.describe NotifyHelper do
     end
   end
 
-  describe '#invited_to_description' do
-    where(:source, :description) do
-      build(:project, description: nil) | /Projects are/
-      build(:group, description: nil) | /Groups assemble/
-      build(:project, description: '_description_') | '_description_'
-      build(:group, description: '_description_') | '_description_'
+  describe '#merge_request_hash_param' do
+    let(:merge_request) { create(:merge_request) }
+    let(:reviewer) { create(:user) }
+    let(:avatar_icon_for_user) { 'avatar_icon_for_user' }
+
+    before do
+      allow(helper).to receive(:avatar_icon_for_user).and_return(avatar_icon_for_user)
+    end
+
+    it 'returns MR approved description' do
+      mr_link_style = "font-weight: 600;color:#3777b0;text-decoration:none"
+      reviewer_avatar_style = "border-radius:12px;margin-left:3px;vertical-align:bottom;"
+      mr_link = link_to(merge_request.to_reference, merge_request_url(merge_request), style: mr_link_style).html_safe
+      reviewer_avatar = content_tag(
+        :img,
+        nil,
+        height: "24",
+        src: avatar_icon_for_user,
+        style: reviewer_avatar_style,
+        width: "24",
+        alt: "Avatar",
+        class: "avatar"
+      ).html_safe
+      reviewer_link = link_to(
+        reviewer.name, user_url(reviewer), style: "color:#333333;text-decoration:none;", class: "muted"
+      ).html_safe
+      result = helper.merge_request_hash_param(merge_request, reviewer)
+      expect(result[:mr_highlight]).to eq '<span style="font-weight: 600;color:#333333;">'.html_safe
+      expect(result[:highlight_end]).to eq '</span>'.html_safe
+      expect(result[:mr_link]).to eq mr_link
+      expect(result[:reviewer_highlight]).to eq '<span>'.html_safe
+      expect(result[:reviewer_avatar]).to eq reviewer_avatar
+      expect(result[:reviewer_link]).to eq reviewer_link
+    end
+  end
+
+  describe '#work_item_type_for' do
+    where(:work_item, :expected_type) do
+      build(:issue)              | 'issue'
+      build(:issue, :task)       | 'issue'
+      build(:issue, :test_case)  | 'issue'
+      build(:issue, :key_result) | 'issue'
+      build(:issue, :objective)  | 'issue'
+      build(:issue, :ticket)     | 'issue'
+      build(:incident)           | 'issue'
+      build(:issue, :epic)       | 'epic'
     end
 
     with_them do
-      specify do
-        expect(helper.invited_to_description(source)).to match description
+      it do
+        expect(helper.work_item_type_for(work_item)).to eq(expected_type)
       end
-    end
-
-    it 'truncates long descriptions', :aggregate_failures do
-      description = '_description_ ' * 30
-      project = build(:project, description: description)
-
-      result = helper.invited_to_description(project)
-      expect(result).not_to match description
-      expect(result.length).to be <= 200
     end
   end
 

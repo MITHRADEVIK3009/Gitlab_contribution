@@ -1,3 +1,5 @@
+import { GRAY_500 } from '@gitlab/ui/src/tokens/build/js/tokens';
+
 export const LENGTH_ENUM = {
   hours: 'HOURS',
   days: 'DAYS',
@@ -17,16 +19,10 @@ export const LIGHT_TO_DARK_MODE_SHADE_MAPPING = {
   950: 50,
 };
 
-/**
- * an Array of Objects that represent the 30 possible
- * color combinations for assignees
- * @type {{colorWeight: string, colorPalette: string}[]}
- */
-export const ASSIGNEE_COLORS_COMBO = CHEVRON_SKIPPING_SHADE_ENUM.map((shade) =>
+export const ASSIGNEE_COLORS_COMBO = CHEVRON_SKIPPING_SHADE_ENUM.map((weight) =>
   CHEVRON_SKIPPING_PALETTE_ENUM.map((color) => ({
-    // eslint-disable-next-line @gitlab/require-i18n-strings
-    colorWeight: `WEIGHT_${shade.toUpperCase()}`,
-    colorPalette: color.toUpperCase(),
+    colorWeight: weight,
+    colorPalette: color,
   })),
 ).flat();
 
@@ -55,5 +51,9 @@ export const oneHourOffsetDayView = 100 / HOURS_IN_DAY;
 export const oneDayOffsetWeekView = 100 / DAYS_IN_WEEK;
 export const oneHourOffsetWeekView = oneDayOffsetWeekView / HOURS_IN_DAY;
 
-// TODO: Replace with href to documentation once https://gitlab.com/groups/gitlab-org/-/epics/4638 is completed
-export const escalationPolicyUrl = 'https://gitlab.com/groups/gitlab-org/-/epics/4638';
+export const NON_ACTIVE_PARTICIPANT_STYLE = {
+  colorWeight: '500',
+  colorPalette: 'gray',
+  textClass: 'gl-text-white',
+  backgroundStyle: { backgroundColor: GRAY_500 },
+};

@@ -13,7 +13,7 @@ module EE
           override :awardables
           def awardables
             super.concat([
-              { type: 'epic', resource: :groups, find_by: :iid, feature_category: :epics }
+              { type: 'epic', resource: :groups, find_by: :iid, feature_category: :portfolio_management }
             ])
           end
 
@@ -29,10 +29,8 @@ module EE
           super
 
           @awardable ||= # rubocop:disable Gitlab/ModuleWithInstanceVariables
-            begin
-              if params.include?(:epic_iid)
-                user_group.epics.find_by!(iid: params[:epic_iid])
-              end
+            if params.include?(:epic_iid)
+              user_group.epics.find_by!(iid: params[:epic_iid])
             end
         end
         # rubocop: enable CodeReuse/ActiveRecord

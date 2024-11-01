@@ -1,8 +1,6 @@
 # frozen_string_literal: true
 
-FastGettext.add_text_domain 'gitlab',
-                            path: File.join(Rails.root, 'locale'),
-                            type: :po,
-                            ignore_fuzzy: true
-FastGettext.default_text_domain = 'gitlab'
-FastGettext.default_locale = :en
+require_relative '../../lib/gitlab/i18n'
+require_relative '../../lib/gitlab/i18n/pluralization'
+
+Gitlab::I18n.setup(domain: 'gitlab', default_locale: :en)

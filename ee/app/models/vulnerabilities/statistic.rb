@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 module Vulnerabilities
-  class Statistic < ApplicationRecord
+  class Statistic < Gitlab::Database::SecApplicationRecord
+    include EachBatch
     self.table_name = 'vulnerability_statistics'
 
     belongs_to :project, optional: false
@@ -20,6 +21,8 @@ module Vulnerabilities
     before_save :assign_letter_grade
 
     scope :for_project, ->(project) { where(project_id: project) }
+    scope :by_projects, ->(values) { where(project_id: values) }
+    scope :by_grade, ->(grade) { where(letter_grade: grade) }
 
     class << self
       # Takes an object which responds to `#[]` method call
@@ -37,6 +40,28 @@ module Vulnerabilities
         else
           letter_grades[:a]
         end
+      end
+
+      def letter_grade_sql_for(target_values, excluded_values)
+        <<~SQL
+          SELECT (
+            CASE
+            WHEN TARGET.critical + EXCLUDED.critical > 0 THEN
+              #{Vulnerabilities::Statistic.letter_grades[:f]}
+            WHEN TARGET.high + TARGET.unknown + EXCLUDED.high + EXCLUDED.unknown > 0 THEN
+              #{Vulnerabilities::Statistic.letter_grades[:d]}
+            WHEN TARGET.medium + EXCLUDED.medium > 0 THEN
+              #{Vulnerabilities::Statistic.letter_grades[:c]}
+            WHEN TARGET.low + EXCLUDED.low > 0 THEN
+              #{Vulnerabilities::Statistic.letter_grades[:b]}
+            ELSE
+              #{Vulnerabilities::Statistic.letter_grades[:a]}
+            END
+          ) as letter_grade
+          FROM
+            (values #{target_values}) as TARGET (critical, unknown, high, medium, low),
+            (values #{excluded_values}) as EXCLUDED (critical, unknown, high, medium, low)
+        SQL
       end
 
       def set_latest_pipeline_with(pipeline)
@@ -58,11 +83,13 @@ module Vulnerabilities
       private_constant :UPSERT_LATEST_PIPELINE_ID_SQL_TEMPLATE
 
       def upsert_latest_pipeline_id_sql(pipeline)
-        format(UPSERT_LATEST_PIPELINE_ID_SQL_TEMPLATE,
-               table_name: table_name,
-               project_id: pipeline.project.id,
-               latest_pipeline_id: pipeline.id,
-               letter_grade: letter_grades[:a])
+        format(
+          UPSERT_LATEST_PIPELINE_ID_SQL_TEMPLATE,
+          table_name: table_name,
+          project_id: pipeline.project.id,
+          latest_pipeline_id: pipeline.id,
+          letter_grade: letter_grades[:a]
+        )
       end
     end
 

@@ -1,5 +1,10 @@
 import * as constants from 'ee/subscriptions/new/constants';
 import * as getters from 'ee/subscriptions/new/store/getters';
+import {
+  mockChargeItem,
+  mockDiscountItem,
+  mockInvoicePreviewBronze,
+} from 'ee_jest/subscriptions/mock_data';
 
 const state = {
   isSetupForCompany: true,
@@ -41,6 +46,14 @@ describe('Subscriptions Getters', () => {
     });
   });
 
+  describe('maximumSeatLimit', () => {
+    it('returns the maximumSeatLimit for the selected plan', () => {
+      expect(
+        getters.maximumSeatLimit(state, { selectedPlanDetails: { maximumSeatLimit: 12345 } }),
+      ).toBe(12345);
+    });
+  });
+
   describe('endDate', () => {
     it('returns a date 1 year after the startDate', () => {
       expect(getters.endDate({ startDate: new Date('2020-01-07') })).toBe(
@@ -50,8 +63,20 @@ describe('Subscriptions Getters', () => {
   });
 
   describe('totalExVat', () => {
-    it('returns the number of users times the selected plan price', () => {
-      expect(getters.totalExVat({ numberOfUsers: 5 }, { selectedPlanPrice: 10 })).toBe(50);
+    it('returns the total value excluding vat', () => {
+      expect(
+        getters.totalExVat({ numberOfUsers: 5 }, { chargeItem: mockChargeItem, showAmount: true }),
+      ).toBe(48);
+    });
+
+    it('returns 0 if showAmount is false', () => {
+      expect(
+        getters.totalExVat({ numberOfUsers: 5 }, { chargeItem: mockChargeItem, showAmount: false }),
+      ).toBe(0);
+    });
+
+    it(`returns 0 if charge item doesn't exist`, () => {
+      expect(getters.totalExVat({ numberOfUsers: 5 }, { showAmount: true })).toBe(0);
     });
   });
 
@@ -63,7 +88,101 @@ describe('Subscriptions Getters', () => {
 
   describe('totalAmount', () => {
     it('returns the total ex vat plus the vat', () => {
-      expect(getters.totalAmount({}, { totalExVat: 100, vat: 8 })).toBe(108);
+      expect(
+        getters.totalAmount(
+          { invoicePreview: mockInvoicePreviewBronze.data.invoicePreview },
+          { showAmount: true, vat: 8 },
+        ),
+      ).toBe(56);
+    });
+
+    it('returns 0 if showAmount is false', () => {
+      expect(
+        getters.totalExVat(
+          { invoicePreview: mockInvoicePreviewBronze.data.invoicePreview },
+          { showAmount: false, vat: 8 },
+        ),
+      ).toBe(0);
+    });
+  });
+
+  describe('showAmount', () => {
+    it('returns false if no users are present', () => {
+      expect(getters.showAmount({}, { usersPresent: false })).toBe(false);
+    });
+
+    it('returns false if users are present and when loading invoice preview', () => {
+      expect(getters.showAmount({ isInvoicePreviewLoading: true }, { usersPresent: true })).toBe(
+        false,
+      );
+    });
+
+    it('returns false if users are present when invoice preview is not valid', () => {
+      expect(getters.showAmount({}, { usersPresent: true, hasValidPriceDetails: false })).toBe(
+        false,
+      );
+    });
+
+    it('returns true if users are present and has valid price details', () => {
+      expect(getters.showAmount({}, { usersPresent: true, hasValidPriceDetails: true })).toBe(true);
+    });
+  });
+
+  describe('hasValidPriceDetails', () => {
+    it('returns true if invoice preview data exists', () => {
+      expect(
+        getters.hasValidPriceDetails({
+          invoicePreview: mockInvoicePreviewBronze.data.invoicePreview,
+        }),
+      ).toBe(true);
+    });
+
+    it(`returns false if invoice preview data doesn't exist`, () => {
+      expect(getters.hasValidPriceDetails({ invoicePreview: null })).toBe(false);
+    });
+  });
+
+  describe('chargeItem', () => {
+    it('returns charge item when present', () => {
+      const invoicePreview = { invoiceItem: [mockChargeItem] };
+      expect(getters.chargeItem({ invoicePreview })).toBe(mockChargeItem);
+    });
+
+    it(`returns false if invoice preview data doesn't exist`, () => {
+      expect(getters.chargeItem({ invoicePreview: null })).toBe(undefined);
+    });
+  });
+
+  describe('unitPrice', () => {
+    it('returns unit price when present', () => {
+      expect(getters.unitPrice({}, { chargeItem: mockChargeItem })).toBe(48);
+    });
+
+    it(`returns zero if invoice preview data doesn't exist`, () => {
+      expect(getters.unitPrice({}, { chargeItem: undefined })).toBe(0);
+    });
+  });
+
+  describe('discountItem', () => {
+    it('returns discount item when present', () => {
+      const invoicePreview = { invoiceItem: [mockDiscountItem] };
+      expect(getters.discountItem({ invoicePreview })).toBe(mockDiscountItem);
+    });
+
+    it(`returns false if invoice preview data doesn't exist`, () => {
+      expect(getters.discountItem({ invoicePreview: null })).toBe(undefined);
+    });
+  });
+
+  describe('discount', () => {
+    it('returns discount value when present', () => {
+      expect(getters.discount({}, { discountItem: mockDiscountItem })).toBe(
+        mockDiscountItem.chargeAmount,
+      );
+    });
+
+    it(`returns false if invoice preview data doesn't exist`, () => {
+      expect(getters.discount({}, { discountItem: undefined })).toBe(0);
     });
   });
 
@@ -137,81 +256,56 @@ describe('Subscriptions Getters', () => {
     });
   });
 
-  describe('selectedGroupUsers', () => {
-    it('returns 1 when no group is selected', () => {
-      expect(
-        getters.selectedGroupUsers(
-          { groupData: [{ numberOfUsers: 3, value: 123 }], selectedGroup: 123 },
-          { isGroupSelected: false },
-        ),
-      ).toBe(1);
+  describe('isSelectedGroupPresent', () => {
+    it('returns true when known group is selected', () => {
+      expect(getters.isSelectedGroupPresent({}, { selectedGroupData: {} })).toBe(true);
     });
 
-    it('returns `null` when a group is selected, but not present', () => {
+    it('returns false when no group is selected', () => {
+      expect(getters.isSelectedGroupPresent({}, { selectedGroupData: undefined })).toBe(false);
+    });
+  });
+
+  describe('selectedGroupData', () => {
+    it('returns null when no group is selected', () => {
       expect(
-        getters.selectedGroupUsers(
-          { groupData: [{ numberOfUsers: 3, value: 123 }], selectedGroup: 123 },
-          { isGroupSelected: true, isSelectedGroupPresent: false },
+        getters.selectedGroupData(
+          {
+            groupData: [
+              { text: 'Not selected group', value: 'not-selected-group' },
+              { text: 'Selected group', value: 'selected-group' },
+            ],
+          },
+          { isGroupSelected: false },
         ),
       ).toBe(null);
     });
 
-    it('returns the number of users of the selected group when a group is selected', () => {
+    it('returns the selected group when a group is selected', () => {
       expect(
-        getters.selectedGroupUsers(
-          { groupData: [{ numberOfUsers: 3, value: 123 }], selectedGroup: 123 },
-          { isGroupSelected: true, isSelectedGroupPresent: true },
-        ),
-      ).toBe(3);
-    });
-  });
-
-  describe('isSelectedGroupPresent', () => {
-    it('returns false when group is not selected', () => {
-      expect(
-        getters.isSelectedGroupPresent(
-          { groupData: [{ numberOfUsers: 3, value: 123 }], selectedGroup: null },
-          { isGroupSelected: false },
-        ),
-      ).toBe(false);
-    });
-
-    it('returns false when group is selected, but not present', () => {
-      expect(
-        getters.isSelectedGroupPresent(
-          { groupData: [{ numberOfUsers: 3, value: 123 }], selectedGroup: 321 },
+        getters.selectedGroupData(
+          {
+            selectedGroup: 'selected-group',
+            groupData: [
+              { text: 'Not selected group', value: 'not-selected-group' },
+              { text: 'Selected group', value: 'selected-group' },
+            ],
+          },
           { isGroupSelected: true },
         ),
-      ).toBe(false);
-    });
-
-    it('returns true when group is selected and is present', () => {
-      expect(
-        getters.isSelectedGroupPresent(
-          { groupData: [{ numberOfUsers: 3, value: 123 }], selectedGroup: 123 },
-          { isGroupSelected: true },
-        ),
-      ).toBe(true);
+      ).toEqual({ text: 'Selected group', value: 'selected-group' });
     });
   });
 
   describe('selectedGroupName', () => {
     it('returns null when no group is selected', () => {
-      expect(
-        getters.selectedGroupName(
-          { groupData: [{ text: 'Selected group', value: 123 }], selectedGroup: 123 },
-          { isGroupSelected: false },
-        ),
-      ).toBe(null);
+      expect(getters.selectedGroupName({}, { selectedGroupData: undefined })).toBe(undefined);
     });
 
     it('returns the text attribute of the selected group when a group is selected', () => {
-      expect(
-        getters.selectedGroupName(
-          { groupData: [{ text: 'Selected group', value: 123 }], selectedGroup: 123 },
-          { isGroupSelected: true },
-        ),
-      ).toBe('Selected group');
+      expect(getters.selectedGroupName({}, { selectedGroupData: { text: 'Selected group' } })).toBe(
+        'Selected group',
+      );
     });
   });
 
@@ -249,6 +343,91 @@ describe('Subscriptions Getters', () => {
           source: 'some_source',
         },
       });
+    });
+
+    it('returns the params to confirm the order with promoCode', () => {
+      expect(
+        getters.confirmOrderParams(
+          { ...state, promoCode: 'SamplePromoCode' },
+          { selectedGroupId: 11 },
+        ),
+      ).toEqual({
+        setup_for_company: true,
+        selected_group: 11,
+        new_user: true,
+        customer: {
+          country: 'Country',
+          address_1: 'Street address line 1',
+          address_2: 'Street address line 2',
+          city: 'City',
+          state: 'State',
+          zip_code: 'Zip code',
+          company: 'Organization name',
+        },
+        subscription: {
+          plan_id: 'firstPlan',
+          payment_method_id: 'Payment method ID',
+          quantity: 1,
+          source: 'some_source',
+          promo_code: 'SamplePromoCode',
+        },
+      });
+    });
+  });
+
+  describe('showPromotionalOfferText', () => {
+    it('returns true when showPromotionalOfferText is true and preview is not loading', () => {
+      expect(
+        getters.showPromotionalOfferText({
+          invoicePreview: { metaData: { showPromotionalOfferText: true } },
+          isInvoicePreviewLoading: false,
+        }),
+      ).toBe(true);
+    });
+
+    it('returns false when showPromotionalOfferText is true and preview is loading', () => {
+      expect(
+        getters.showPromotionalOfferText({
+          invoicePreview: { metaData: { showPromotionalOfferText: true } },
+          isInvoicePreviewLoading: true,
+        }),
+      ).toBe(false);
+    });
+
+    it('returns false when showPromotionalOfferText is false', () => {
+      expect(
+        getters.showPromotionalOfferText({
+          invoicePreview: { metaData: { showPromotionalOfferText: false } },
+          isInvoicePreviewLoading: false,
+        }),
+      ).toBe(false);
+    });
+
+    it('returns false when invoice preview is not present', () => {
+      expect(
+        getters.showPromotionalOfferText({
+          invoicePreview: {},
+          isInvoicePreviewLoading: false,
+        }),
+      ).toBe(false);
+    });
+  });
+
+  describe('isEligibleToUsePromoCode', () => {
+    it('returns true if plan is eligible to use promo code', () => {
+      expect(
+        getters.isEligibleToUsePromoCode(state, {
+          selectedPlanDetails: { isEligibleToUsePromoCode: true },
+        }),
+      ).toBe(true);
+    });
+
+    it('returns false if plan is not eligible to use promo code', () => {
+      expect(
+        getters.isEligibleToUsePromoCode(state, {
+          selectedPlanDetails: { isEligibleToUsePromoCode: false },
+        }),
+      ).toBe(false);
     });
   });
 });

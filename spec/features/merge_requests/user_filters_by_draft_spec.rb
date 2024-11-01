@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Merge Requests > User filters by draft', :js do
+RSpec.describe 'Merge Requests > User filters by draft', :js, feature_category: :code_review_workflow do
   include FilteredSearchHelpers
 
   let(:project) { create(:project, :public, :repository) }
@@ -16,16 +16,8 @@ RSpec.describe 'Merge Requests > User filters by draft', :js do
   end
 
   it 'filters results' do
-    input_filtered_search_keys('draft:=yes')
+    select_tokens 'Draft', 'Yes', submit: true
 
     expect(page).to have_content('Draft: Bugfix')
-  end
-
-  it 'does not allow filtering by is not equal' do
-    find('#filtered-search-merge_requests').click
-
-    click_button 'Draft'
-
-    expect(page).not_to have_content('!=')
   end
 end

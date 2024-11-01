@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe IncidentManagement::Incidents::UploadMetricService do
+RSpec.describe IncidentManagement::Incidents::UploadMetricService, feature_category: :incident_management do
   subject(:service) { described_class.new(issuable, current_user, params) }
 
   let_it_be_with_refind(:project) { create(:project) }
@@ -84,7 +84,7 @@ RSpec.describe IncidentManagement::Incidents::UploadMetricService do
           context 'guest is author of issuable' do
             let(:issuable) { create(:incident, project: project, author: current_user) }
 
-            it_behaves_like 'uploads the metric'
+            it_behaves_like 'no metric saved, an error given', 'Not allowed!'
           end
         end
       end

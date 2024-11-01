@@ -2,12 +2,14 @@
 
 require 'spec_helper'
 
-RSpec.describe 'epic boards', :js do
-  let_it_be(:user) { create(:user) }
-  let_it_be(:group) { create(:group, :public) }
-
-  let_it_be(:epic_board) { create(:epic_board, group: group) }
-  let_it_be(:epic_board2) { create(:epic_board, group: group) }
+RSpec.describe 'epic boards', :js, feature_category: :portfolio_management do
+  include ListboxHelpers
+  # please do not switch below `let!` to `let_it_be` due to potential flakiness.
+  # see https://gitlab.com/gitlab-org/gitlab/-/merge_requests/122712#note_1420351482
+  let!(:user)        { create(:user) }
+  let!(:group)       { create(:group, :public) }
+  let!(:epic_board)  { create(:epic_board, group: group, name: "EPIC BOARD 1") }
+  let!(:epic_board2) { create(:epic_board, group: group, name: "EPIC BOARD 2") }
 
   context 'multiple epic boards' do
     before do
@@ -33,7 +35,7 @@ RSpec.describe 'epic boards', :js do
 
     it 'switches current epic board' do
       in_boards_switcher_dropdown do
-        click_link epic_board2.name
+        select_listbox_item(epic_board2.name)
       end
 
       wait_for_requests
@@ -61,11 +63,12 @@ RSpec.describe 'epic boards', :js do
           expect(page).to have_content(epic_board.name)
           expect(page).to have_content(epic_board2.name)
         end
-
-        click_button 'Delete board'
       end
 
-      click_button 'Delete'
+      find_by_testid('boards-config-button').click
+      find_by_testid('delete-board-button').click
+      find_by_testid('save-changes-button').click
+
       wait_for_requests
 
       in_boards_switcher_dropdown do
@@ -87,7 +90,7 @@ RSpec.describe 'epic boards', :js do
 
     wait_for_requests
 
-    dropdown_selector = '.js-boards-selector .dropdown-menu'
+    dropdown_selector = '[data-testid="boards-selector"] .gl-new-dropdown'
     page.within(dropdown_selector) do
       yield
     end

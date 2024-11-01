@@ -32,7 +32,7 @@ RSpec.describe Gitlab::IncidentManagement do
 
     it { is_expected.to be_truthy }
 
-    context 'when escalation policies not avaialble' do
+    context 'when escalation policies not available' do
       before do
         stub_licensed_features(escalation_policies: false)
       end
@@ -43,6 +43,24 @@ RSpec.describe Gitlab::IncidentManagement do
     context 'when on-call schedules not available' do
       before do
         stub_licensed_features(oncall_schedules: false)
+      end
+
+      it { is_expected.to be_falsey }
+    end
+  end
+
+  describe '.issuable_resource_links_available?' do
+    subject { described_class.issuable_resource_links_available?(project) }
+
+    before do
+      stub_licensed_features(issuable_resource_links: true)
+    end
+
+    it { is_expected.to be_truthy }
+
+    context 'when feature is not avaiable' do
+      before do
+        stub_licensed_features(issuable_resource_links: false)
       end
 
       it { is_expected.to be_falsey }

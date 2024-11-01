@@ -1,0 +1,28 @@
+#import "../fragments/cluster_agent.fragment.graphql"
+
+query getAgents($projectPath: ID!) {
+  project(fullPath: $projectPath) {
+    id
+    clusterAgents {
+      nodes {
+        ...ClusterAgentFragment
+      }
+    }
+
+    ciAccessAuthorizedAgents {
+      nodes {
+        agent {
+          ...ClusterAgentFragment
+        }
+      }
+    }
+
+    userAccessAuthorizedAgents {
+      nodes {
+        agent {
+          ...ClusterAgentFragment
+        }
+      }
+    }
+  }
+}

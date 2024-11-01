@@ -2,50 +2,76 @@
 
 module Security
   class OrchestrationPolicyConfiguration < ApplicationRecord
+    include Gitlab::Git::WrapsGitalyErrors
+    include Security::ScanExecutionPolicy
+    include Security::ScanResultPolicy
+    include Security::PipelineExecutionPolicy
+    include Security::CiComponentPublishingPolicy
+    include Security::VulnerabilityManagementPolicy
     include EachBatch
     include Gitlab::Utils::StrongMemoize
+    include FromUnion
 
     self.table_name = 'security_orchestration_policy_configurations'
 
+    ignore_column :bot_user_id, remove_with: '16.7', remove_after: '2023-11-22'
+
+    CACHE_DURATION = 1.hour
     POLICY_PATH = '.gitlab/security-policies/policy.yml'
     POLICY_SCHEMA_PATH = 'ee/app/validators/json_schemas/security_orchestration_policy.json'
-    POLICY_LIMIT = 5
+    POLICY_SCHEMA = JSONSchemer.schema(Rails.root.join(POLICY_SCHEMA_PATH))
+    # json_schemer computes an $id fallback property for schemas lacking one.
+    # But this schema is kept anonymous on purpose, so the $id is stripped.
+    POLICY_SCHEMA_JSON = POLICY_SCHEMA.value.except('$id')
+    AVAILABLE_POLICY_TYPES = (%i[scan_execution_policy pipeline_execution_policy vulnerability_management_policy] +
+      Security::ScanResultPolicy::SCAN_RESULT_POLICY_TYPES).freeze
+    JSON_SCHEMA_VALIDATION_TIMEOUT = 5.seconds
 
-    RULE_TYPES = {
-      pipeline: 'pipeline',
-      schedule: 'schedule'
-    }.freeze
-
-    ON_DEMAND_SCANS = %w[dast].freeze
-    AVAILABLE_POLICY_TYPES = %i{scan_execution_policy}.freeze
-
-    belongs_to :project, inverse_of: :security_orchestration_policy_configuration
+    belongs_to :project, inverse_of: :security_orchestration_policy_configuration, optional: true
+    belongs_to :namespace, inverse_of: :security_orchestration_policy_configuration, optional: true
     belongs_to :security_policy_management_project, class_name: 'Project', foreign_key: 'security_policy_management_project_id'
+    has_many :security_policies, class_name: 'Security::Policy', foreign_key: 'security_orchestration_policy_configuration_id'
 
-    has_many :rule_schedules,
-              class_name: 'Security::OrchestrationPolicyRuleSchedule',
-              foreign_key: :security_orchestration_policy_configuration_id,
-              inverse_of: :security_orchestration_policy_configuration
+    has_many :compliance_framework_security_policies,
+      class_name: 'ComplianceManagement::ComplianceFramework::SecurityPolicy',
+      foreign_key: :policy_configuration_id
 
-    validates :project, presence: true, uniqueness: true
+    validates :project, uniqueness: true, if: :project
+    validates :project, presence: true, unless: :namespace
+    validates :namespace, uniqueness: true, if: :namespace
+    validates :namespace, presence: true, unless: :project
     validates :security_policy_management_project, presence: true
 
-    scope :for_project, -> (project_id) { where(project_id: project_id) }
+    scope :for_project, ->(project_id) { where(project_id: project_id) }
+    scope :for_namespace, ->(namespace_id) { where(namespace_id: namespace_id) }
+    scope :with_project_and_namespace, -> { includes(:project, :namespace) }
+    scope :for_management_project, ->(management_project_id) { where(security_policy_management_project_id: management_project_id) }
     scope :with_outdated_configuration, -> do
       joins(:security_policy_management_project)
         .where(arel_table[:configured_at].lt(Project.arel_table[:last_repository_updated_at]).or(arel_table[:configured_at].eq(nil)))
     end
+    scope :for_management_project_within_descendants, ->(management_project_id, group) do
+      groups = group.descendants
+      projects = group.all_projects
 
-    def enabled?
-      ::Feature.enabled?(:security_orchestration_policies_configuration, project)
+      from_union([for_namespace(groups.select(:id)), for_project(projects.select(:id))])
+        .merge(for_management_project(management_project_id))
+    end
+
+    delegate :actual_limits, :actual_plan_name, :actual_plan, to: :source
+
+    def self.policy_management_project?(project_id)
+      self.exists?(security_policy_management_project_id: project_id)
     end
 
     def policy_hash
-      strong_memoize(:policy_hash) do
-        next if policy_blob.blank?
-
-        Gitlab::Config::Loader::Yaml.new(policy_blob).load!
+      Rails.cache.fetch(policy_cache_key, expires_in: CACHE_DURATION) do
+        policy_yaml
       end
+    end
+
+    def invalidate_policy_yaml_cache
+      Rails.cache.delete(policy_cache_key)
     end
 
     def policy_configuration_exists?
@@ -53,91 +79,154 @@ module Security
     end
 
     def policy_configuration_valid?(policy = policy_hash)
-      JSONSchemer
-        .schema(Rails.root.join(POLICY_SCHEMA_PATH))
-        .valid?(policy.to_h.deep_stringify_keys)
+      Timeout.timeout(JSON_SCHEMA_VALIDATION_TIMEOUT) do
+        POLICY_SCHEMA.valid?(policy.to_h.deep_stringify_keys)
+      end
     end
 
-    def active_policies
-      return [] unless enabled?
-
-      scan_execution_policy.select { |config| config[:enabled] }.first(POLICY_LIMIT)
-    end
-
-    def on_demand_scan_actions(branch)
-      active_policies
-        .select { |policy| applicable_for_branch?(policy, branch) }
-        .flat_map { |policy| policy[:actions] }
-        .select { |action| action[:scan].in?(ON_DEMAND_SCANS) }
-    end
-
-    def active_policy_names_with_dast_site_profile(profile_name)
-      active_policy_names_with_dast_profiles.dig(:site_profiles, profile_name)
-    end
-
-    def active_policy_names_with_dast_scanner_profile(profile_name)
-      active_policy_names_with_dast_profiles.dig(:scanner_profiles, profile_name)
+    def policy_configuration_validation_errors(policy = policy_hash)
+      Timeout.timeout(JSON_SCHEMA_VALIDATION_TIMEOUT) do
+        POLICY_SCHEMA
+          .validate(policy.to_h.deep_stringify_keys)
+          .map { |error| JSONSchemer::Errors.pretty(error) }
+      end
     end
 
     def policy_last_updated_by
       strong_memoize(:policy_last_updated_by) do
-        policy_repo.last_commit_for_path(default_branch_or_main, POLICY_PATH)&.author
+        last_merge_request&.author
       end
     end
 
     def policy_last_updated_at
       strong_memoize(:policy_last_updated_at) do
-        policy_repo.last_commit_for_path(default_branch_or_main, POLICY_PATH)&.committed_date
+        capture_git_error(:last_commit_for_path) do
+          policy_repo.last_commit_for_path(default_branch_or_main, POLICY_PATH)&.committed_date
+        end
       end
     end
 
-    def delete_all_schedules
-      rule_schedules.delete_all(:delete_all)
-    end
-
-    def scan_execution_policy
+    def policy_by_type(type_or_types)
       return [] if policy_hash.blank?
 
-      policy_hash.fetch(:scan_execution_policy, [])
+      policy_hash.values_at(*Array.wrap(type_or_types).map(&:to_sym)).flatten.compact
     end
 
     def default_branch_or_main
       security_policy_management_project.default_branch_or_main
     end
 
+    def project?
+      !namespace?
+    end
+
+    def namespace?
+      namespace_id.present?
+    end
+
+    def source
+      project || namespace
+    end
+
+    def compliance_framework_ids_with_policy_index
+      return [] if project?
+
+      (scan_result_policies + scan_execution_policy + pipeline_execution_policy).map.with_index do |policy, index|
+        framework_ids = policy.dig(:policy_scope, :compliance_frameworks)&.pluck(:id)
+        { framework_ids: framework_ids, policy_index: index } if framework_ids
+      end.compact
+    end
+
+    def persist_policies?
+      if project?
+        ::Feature.enabled?(:security_policies_sync, project)
+      else
+        ::Feature.enabled?(:security_policies_sync_group, namespace)
+      end
+    end
+
+    def policies_changed?
+      approval_policies_changed? || scan_execution_policies_changed? || pipeline_execution_policy_changed?
+    end
+
+    def policy_changes(db_policies, yaml_policies)
+      db_policies_with_checksums = db_policies.index_by(&:checksum)
+      db_policies_with_names = db_policies.index_by(&:name)
+
+      deleted_policies = db_policies_with_checksums.values
+      new_policies = []
+      policies_changes = []
+      rearranged_policies = []
+
+      yaml_policies.each_with_index do |policy_hash, index|
+        checksum = Security::Policy.checksum(policy_hash)
+        db_policy = db_policies_with_checksums[checksum] || db_policies_with_names[policy_hash[:name]]
+
+        next new_policies << [policy_hash, index] unless db_policy
+
+        deleted_policies.delete(db_policy)
+
+        if db_policy.checksum != checksum
+          policies_changes << Security::SecurityOrchestrationPolicies::PolicyComparer.new(
+            db_policy: db_policy, yaml_policy: policy_hash, policy_index: index
+          )
+        end
+
+        rearranged_policies << [db_policy, index] if db_policy.policy_index != index
+      end
+
+      [new_policies, deleted_policies, policies_changes, rearranged_policies]
+    end
+
     private
+
+    def approval_policies_changed?
+      policy_changes(security_policies.type_approval_policy.undeleted, scan_result_policies).any?(&:present?)
+    end
+
+    def scan_execution_policies_changed?
+      policy_changes(security_policies.type_scan_execution_policy.undeleted, scan_execution_policy).any?(&:present?)
+    end
+
+    def pipeline_execution_policy_changed?
+      policy_changes(security_policies.type_pipeline_execution_policy.undeleted, pipeline_execution_policy).any?(&:present?)
+    end
+
+    def policy_cache_key
+      "security_orchestration_policy_configurations:#{id}:policy_yaml"
+    end
+
+    def policy_yaml
+      return if policy_blob.blank?
+
+      Gitlab::Config::Loader::Yaml.new(policy_blob).load!
+    rescue Gitlab::Config::Loader::FormatError
+      nil
+    end
 
     def policy_repo
       security_policy_management_project.repository
     end
 
-    def active_policy_names_with_dast_profiles
-      strong_memoize(:active_policy_names_with_dast_profiles) do
-        profiles = { site_profiles: Hash.new { Set.new }, scanner_profiles: Hash.new { Set.new } }
-
-        active_policies.each do |policy|
-          policy[:actions].each do |action|
-            next unless action[:scan].in?(ON_DEMAND_SCANS)
-
-            profiles[:site_profiles][action[:site_profile]] += [policy[:name]]
-            profiles[:scanner_profiles][action[:scanner_profile]] += [policy[:name]] if action[:scanner_profile].present?
-          end
-        end
-
-        profiles
-      end
-    end
-
     def policy_blob
       strong_memoize(:policy_blob) do
-        policy_repo.blob_data_at(default_branch_or_main, POLICY_PATH)
+        capture_git_error(:blob_data_at) do
+          policy_repo.blob_data_at(default_branch_or_main, POLICY_PATH)
+        end
       end
     end
 
-    def applicable_for_branch?(policy, ref)
-      policy[:rules].any? do |rule|
-        rule[:type] == RULE_TYPES[:pipeline] && rule[:branches].any? { |branch| RefMatcher.new(branch).matches?(ref) }
-      end
+    def last_merge_request
+      security_policy_management_project.merge_requests.merged.order_merged_at_desc.first
+    end
+
+    def capture_git_error(action, &block)
+      wrapped_gitaly_errors(&block)
+    rescue Gitlab::Git::BaseError => e
+
+      Gitlab::ErrorTracking.log_exception(e, action: action, security_orchestration_policy_configuration_id: id)
+
+      nil
     end
   end
 end

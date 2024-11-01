@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Update of an existing issue' do
+RSpec.describe 'Update of an existing issue', feature_category: :team_planning do
   include GraphqlHelpers
 
   let_it_be(:group) { create(:group) }
@@ -23,7 +23,7 @@ RSpec.describe 'Update of an existing issue' do
 
   before do
     stub_licensed_features(issuable_health_status: true)
-    project.add_developer(current_user)
+    project.add_reporter(current_user)
   end
 
   it 'updates the issue' do
@@ -42,7 +42,7 @@ RSpec.describe 'Update of an existing issue' do
 
     before do
       stub_licensed_features(epics: true)
-      group.add_developer(current_user)
+      group.add_guest(current_user)
     end
 
     it 'sets the epic' do
@@ -51,18 +51,20 @@ RSpec.describe 'Update of an existing issue' do
       expect(response).to have_gitlab_http_status(:success)
       expect(graphql_errors).to be_blank
       expect(mutated_issue).to include(
-        'epic' => include('id' => global_id_of(epic))
+        'epic' => a_graphql_entity_for(epic)
       )
     end
 
     context 'the epic is not readable to the current user' do
-      let(:epic) { create(:epic) }
+      let(:epic) { create(:epic, :confidential, group: group) }
 
       it 'does not set the epic' do
         post_graphql_mutation(mutation, current_user: current_user)
 
         expect(response).to have_gitlab_http_status(:success)
-        expect(graphql_errors).not_to be_blank
+        expect(graphql_errors).to contain_exactly(
+          a_hash_including('message' => /The resource that you are attempting to access does not exist/)
+        )
       end
     end
 
@@ -76,36 +78,6 @@ RSpec.describe 'Update of an existing issue' do
         expect(graphql_errors).not_to be_blank
       end
     end
-
-    # TODO: remove when the global-ID compatibility layer is removed,
-    # at which point this error becomes unreachable because the query will
-    # be rejected as ill-typed.
-    context 'the epic is not an epic, using the ID type' do
-      let(:mutation) do
-        query = <<~GQL
-        mutation($epic: ID!, $path: ID!, $iid: String!) {
-          updateIssue(input: { epicId: $epic, projectPath: $path, iid: $iid }) {
-            errors
-          }
-        }
-        GQL
-
-        ::GraphqlHelpers::MutationDefinition.new(query, {
-          epic: global_id_of(create(:user)),
-          iid: issue.iid.to_s,
-          path: project.full_path
-        })
-      end
-
-      it 'does not set the epic' do
-        post_graphql_mutation(mutation, current_user: current_user)
-
-        expect(response).to have_gitlab_http_status(:success)
-        expect(graphql_errors).to contain_exactly(
-          a_hash_including('message' => /No object found/)
-        )
-      end
-    end
   end
 
   context 'removing epic' do
@@ -117,7 +89,7 @@ RSpec.describe 'Update of an existing issue' do
 
     before do
       stub_licensed_features(epics: true)
-      group.add_developer(current_user)
+      group.add_guest(current_user)
       issue.update!(epic: epic)
     end
 

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Projects::Analytics::CodeReviewsController, type: :request do
+RSpec.describe Projects::Analytics::CodeReviewsController, type: :request, feature_category: :value_stream_management do
   let(:user) { create :user }
   let(:project) { create(:project) }
 
@@ -63,5 +63,16 @@ RSpec.describe Projects::Analytics::CodeReviewsController, type: :controller do
   it_behaves_like 'tracking unique visits', :index do
     let(:request_params) { { namespace_id: project.namespace, project_id: project } }
     let(:target_id) { 'p_analytics_code_reviews' }
+  end
+
+  it_behaves_like 'Snowplow event tracking with RedisHLL context' do
+    subject { get :index, params: request_params, format: :html }
+
+    let(:request_params) { { namespace_id: project.namespace, project_id: project } }
+    let(:category) { described_class.name }
+    let(:action) { 'perform_analytics_usage_action' }
+    let(:namespace) { project.namespace }
+    let(:label) { 'redis_hll_counters.analytics.analytics_total_unique_counts_monthly' }
+    let(:property) { 'p_analytics_code_reviews' }
   end
 end

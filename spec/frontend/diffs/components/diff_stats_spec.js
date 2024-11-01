@@ -3,7 +3,7 @@ import { shallowMount } from '@vue/test-utils';
 import { extendedWrapper } from 'helpers/vue_test_utils_helper';
 
 import DiffStats from '~/diffs/components/diff_stats.vue';
-import mockDiffFile from '../mock_data/diff_file';
+import { getDiffFileMock } from '../mock_data/diff_file';
 
 const TEST_ADDED_LINES = 100;
 const TEST_REMOVED_LINES = 200;
@@ -28,15 +28,15 @@ describe('diff_stats', () => {
   describe('diff stats group', () => {
     const findDiffStatsGroup = () => wrapper.findAll('.diff-stats-group');
 
-    it('is not rendered if diffFilesCountText is empty', () => {
+    it('is not rendered if diffsCount is empty', () => {
       createComponent();
 
       expect(findDiffStatsGroup().length).toBe(2);
     });
 
-    it('is not rendered if diffFilesCountText is not a number', () => {
+    it('is not rendered if diffsCount is not a number', () => {
       createComponent({
-        diffFilesCountText: null,
+        diffsCount: null,
       });
 
       expect(findDiffStatsGroup().length).toBe(2);
@@ -48,6 +48,7 @@ describe('diff_stats', () => {
     const getBytesContainer = () => wrapper.find('.diff-stats > div:first-child');
 
     beforeEach(() => {
+      const mockDiffFile = getDiffFileMock();
       file = {
         ...mockDiffFile,
         viewer: {
@@ -86,7 +87,7 @@ describe('diff_stats', () => {
   describe('files changes', () => {
     const findIcon = (name) =>
       wrapper
-        .findAll(GlIcon)
+        .findAllComponents(GlIcon)
         .filter((c) => c.attributes('name') === name)
         .at(0).element.parentNode;
 
@@ -94,7 +95,7 @@ describe('diff_stats', () => {
       const oneFileChanged = '0';
 
       createComponent({
-        diffFilesCountText: oneFileChanged,
+        diffsCount: oneFileChanged,
       });
 
       expect(findIcon('doc-code').textContent.trim()).toBe(`${oneFileChanged} files`);
@@ -104,7 +105,7 @@ describe('diff_stats', () => {
       const oneFileChanged = '1';
 
       createComponent({
-        diffFilesCountText: oneFileChanged,
+        diffsCount: oneFileChanged,
       });
 
       expect(findIcon('doc-code').textContent.trim()).toBe(`${oneFileChanged} file`);
@@ -112,7 +113,7 @@ describe('diff_stats', () => {
 
     it('shows amount of files change with plural "files" when multiple files are changed', () => {
       createComponent({
-        diffFilesCountText: DIFF_FILES_COUNT,
+        diffsCount: DIFF_FILES_COUNT,
       });
 
       expect(findIcon('doc-code').textContent.trim()).toContain(`${DIFF_FILES_COUNT} files`);
@@ -120,7 +121,7 @@ describe('diff_stats', () => {
 
     it('shows amount of files change with plural "files" when files changed is truncated', () => {
       createComponent({
-        diffFilesCountText: DIFF_FILES_COUNT_TRUNCATED,
+        diffsCount: DIFF_FILES_COUNT_TRUNCATED,
       });
 
       expect(findIcon('doc-code').textContent.trim()).toContain(

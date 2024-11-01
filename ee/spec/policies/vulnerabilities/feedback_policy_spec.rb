@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Vulnerabilities::FeedbackPolicy do
+RSpec.describe Vulnerabilities::FeedbackPolicy, feature_category: :vulnerability_management do
   include ExternalAuthorizationServiceHelpers
 
   let(:current_user) { create(:user) }
@@ -11,6 +11,16 @@ RSpec.describe Vulnerabilities::FeedbackPolicy do
   subject { described_class.new(current_user, vulnerability_feedback) }
 
   describe 'create_vulnerability_feedback' do
+    context 'when the user is able to create issues in the project' do
+      let(:vulnerability_feedback) { Vulnerabilities::Feedback.new(project: project, feedback_type: :issue) }
+
+      before do
+        project.add_developer(current_user)
+      end
+
+      it { is_expected.to be_allowed(:create_vulnerability_feedback) }
+    end
+
     context 'when issue cannot be created' do
       let(:vulnerability_feedback) { Vulnerabilities::Feedback.new(project: project, feedback_type: :issue) }
 
@@ -74,28 +84,18 @@ RSpec.describe Vulnerabilities::FeedbackPolicy do
 
       context 'with security bot' do
         let(:current_user) { create(:user, :security_bot) }
+        let_it_be_with_reload(:project) { create(:project, :public) }
 
-        before do
-          stub_licensed_features(vulnerability_auto_fix: true)
-        end
-
-        context 'when auto-fix is enabled' do
-          it { is_expected.to be_allowed(:create_vulnerability_feedback) }
-        end
-
-        context 'when auto-fix is disabled' do
-          before do
-            project.security_setting.update!(auto_fix_dependency_scanning: false,
-                                             auto_fix_container_scanning: false)
-          end
-
-          it { is_expected.to be_disallowed(:create_vulnerability_feedback) }
-        end
+        it { is_expected.to be_disallowed(:create_vulnerability_feedback) }
       end
     end
   end
 
   describe 'update_vulnerability_feedback' do
+    before do
+      stub_licensed_features(security_dashboard: true)
+    end
+
     context 'when feedback type is issue' do
       let(:vulnerability_feedback) { Vulnerabilities::Feedback.new(project: project, feedback_type: :issue) }
 
@@ -122,6 +122,10 @@ RSpec.describe Vulnerabilities::FeedbackPolicy do
   end
 
   describe 'destroy_vulnerability_feedback' do
+    before do
+      stub_licensed_features(security_dashboard: true)
+    end
+
     context 'when feedback type is issue' do
       let(:vulnerability_feedback) { Vulnerabilities::Feedback.new(project: project, feedback_type: :issue) }
 

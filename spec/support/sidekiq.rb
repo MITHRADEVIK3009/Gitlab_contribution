@@ -1,13 +1,30 @@
 # frozen_string_literal: true
 
 RSpec.configure do |config|
-  def gitlab_sidekiq_inline(&block)
+  def gitlab_sidekiq_inline
     # We need to cleanup the queues before running jobs in specs because the
     # middleware might have written to redis
     redis_queues_cleanup!
-    Sidekiq::Testing.inline!(&block)
+    redis_queues_metadata_cleanup!
+
+    # Scoped inline! is thread-safe which breaks capybara specs
+    # see https://github.com/sidekiq/sidekiq/issues/6069
+    Sidekiq::Testing.inline!
+
+    # Set a thread-local sidekiq capsule as it may be accessed in the
+    # Gitlab::SidekiqMiddleware::ConcurrencyLimit::WorkerExecutionTracker
+    Thread.current[:sidekiq_capsule] = Sidekiq::Capsule.new('test', Sidekiq.default_configuration)
+
+    yield
   ensure
+    Thread.current[:sidekiq_capsule] = nil
+    Sidekiq::Testing.fake! # fake is the default so we reset it to that
     redis_queues_cleanup!
+    redis_queues_metadata_cleanup!
+  end
+
+  def with_sidekiq_context
+    allow(Sidekiq).to receive(:server?).and_return(true)
   end
 
   # As we'll review the examples with this tag, we should either:
@@ -19,6 +36,18 @@ RSpec.configure do |config|
 
   config.around(:example, :sidekiq_inline) do |example|
     gitlab_sidekiq_inline { example.run }
+  end
+
+  config.before(:example, :sidekiq_inline) do
+    with_sidekiq_context
+  end
+
+  config.before(:example, :sidekiq_might_not_need_inline) do
+    with_sidekiq_context
+  end
+
+  config.before(:example, :with_sidekiq_context) do
+    with_sidekiq_context
   end
 
   # Some specs need to run mailers through Sidekiq explicitly, rather

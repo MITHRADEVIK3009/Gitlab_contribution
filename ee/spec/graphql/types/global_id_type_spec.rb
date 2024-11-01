@@ -5,7 +5,7 @@ require 'spec_helper'
 RSpec.describe Types::GlobalIDType do
   context 'where we declare an argument as GlobalIDType[a] where a is prepended in EE' do
     def query(doc, vars)
-      GraphQL::Query.new(GitlabSchema.graphql_definition, document: doc, context: {}, variables: vars)
+      GraphQL::Query.new(GitlabSchema, document: doc, context: {}, variables: vars)
     end
 
     def run_query(gql_query, vars)
@@ -15,7 +15,7 @@ RSpec.describe Types::GlobalIDType do
     let_it_be(:iteration) { create(:iteration) }
 
     shared_examples 'a working query' do
-      it 'works' do
+      it 'returns a successful response' do
         res = run_query(document, 'iterationId' => iteration.to_global_id.to_s)
 
         expect(res['errors']).to be_blank

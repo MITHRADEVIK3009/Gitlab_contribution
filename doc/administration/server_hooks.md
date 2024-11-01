@@ -1,180 +1,246 @@
 ---
-stage: Create
+stage: Systems
 group: Gitaly
-info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://about.gitlab.com/handbook/engineering/ux/technical-writing/#assignments
-type: reference, howto
-disqus_identifier: 'https://docs.gitlab.com/ee/administration/custom_hooks.html'
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
 
-# Server hooks **(FREE SELF)**
+# Git server hooks
 
-> [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/196051) in GitLab 12.8 replacing Custom Hooks.
+DETAILS:
+**Tier:** Free, Premium, Ultimate
+**Offering:** Self-managed
 
-Git supports hooks that are executed on different actions. These hooks run on the server and can be
-used to enforce specific commit policies or perform other tasks based on the state of the
-repository.
+> - [Renamed](https://gitlab.com/gitlab-org/gitlab/-/issues/372991) from server hooks to Git server hooks in GitLab 15.6.
 
-Git supports the following hooks:
+Git server hooks (not to be confused with [system hooks](system_hooks.md) or [file hooks](file_hooks.md)) run custom logic
+on the GitLab server. You can use them to run Git-related tasks such as:
 
-- `pre-receive`
-- `post-receive`
-- `update`
+- Enforcing specific commit policies.
+- Performing tasks based on the state of the repository.
 
-See [the Git documentation](https://git-scm.com/book/en/v2/Customizing-Git-Git-Hooks#_server_side_hooks)
-for more information about each hook type.
+Git server hooks use `pre-receive`, `post-receive`, and `update`
+[Git server-side hooks](https://git-scm.com/book/en/v2/Customizing-Git-Git-Hooks#_server_side_hooks).
 
-Server-side Git hooks can be configured for:
+GitLab administrators configure server hooks using the `gitaly` command, which also:
 
-- [A single repository](#create-a-server-hook-for-a-repository).
-- [All repositories](#create-a-global-server-hook-for-all-repositories).
+- Is used to launch a Gitaly server.
+- Provides several subcommands.
+- Connects to the Gitaly gRPC API.
 
-Note the following about server hooks:
+If you don't have access to the `gitaly` command, alternatives to server hooks include:
 
-- Server hooks must be configured on the file system of the GitLab server. Only GitLab server
-  administrators are able to complete these tasks. If you don't have file system access, see
-  possible alternatives such as:
-  - [Webhooks](../user/project/integrations/webhooks.md).
-  - [GitLab CI/CD](../ci/index.md).
-  - [Push Rules](../push_rules/push_rules.md), for a user-configurable Git hook
-    interface.
-- Server hooks aren't replicated to [Geo](geo/index.md) secondary nodes.
+- [Webhooks](../user/project/integrations/webhooks.md).
+- [GitLab CI/CD](../ci/index.md).
+- [Push rules](../user/project/repository/push_rules.md), for a user-configurable Git hook interface.
 
-## Create a server hook for a repository
+[Geo](geo/index.md) doesn't replicate server hooks to secondary nodes.
 
-If you are not using [hashed storage](repository_storage_types.md#hashed-storage), the project's
-repository directory might not exactly match the instructions below. In that case:
+## Set server hooks for a repository
 
-- For an installation from source, the path is usually
-  `/home/git/repositories/<group>/<project>.git`.
-- For Omnibus GitLab installs, the path is usually
-  `/var/opt/gitlab/git-data/repositories/<group>/<project>.git`.
+::Tabs
 
-Follow the steps below to set up a server-side hook for a repository:
+:::TabTitle GitLab 15.11 and later
 
-1. Go to **Admin area > Projects** and select the project you want to add a server hook to.
-1. Locate the **Gitaly relative path** on the page that appears. This is where the server hook
-   must be implemented. For information on interpreting the relative path, see
-   [Translate hashed storage paths](repository_storage_types.md#translate-hashed-storage-paths).
-1. On the file system, create a new directory in this location called `custom_hooks`.
-1. Inside the new `custom_hooks` directory, create a file with a name matching the hook type. For
-   example, for a pre-receive hook the filename should be `pre-receive` with no extension.
-1. Make the hook file executable and ensure that it's owned by the Git user.
-1. Write the code to make the server hook function as expected. Hooks can be in any language. Ensure
-   the ["shebang"](https://en.wikipedia.org/wiki/Shebang_(Unix)) at the top properly reflects the
-   language type. For example, if the script is in Ruby the shebang is probably
-   `#!/usr/bin/env ruby`.
+> - [Introduced](https://gitlab.com/gitlab-org/gitaly/-/issues/4629) in GitLab 15.11, `hooks set` command replaces direct file system access. Existing Git hooks don't need migrating for the `hooks set` command.
 
-Assuming the hook code is properly implemented, the hook code is executed as appropriate.
+Prerequisites:
 
-## Create a global server hook for all repositories
+- The [storage name](gitaly/configure_gitaly.md#gitlab-requires-a-default-repository-storage), path to the Gitaly configuration file
+  (default is `/var/opt/gitlab/gitaly/config.toml` on Linux package instances), and the
+  [repository relative path](repository_storage_paths.md#from-project-name-to-hashed-path) for the repository.
+- Any language runtimes and utilities that are required by the hooks must be installed on each of the servers that run Gitaly.
 
-To create a Git hook that applies to all of the repositories in your instance, set a global server
-hook. The default global server hook directory is in the GitLab Shell directory. Any
-hook added there applies to all repositories, including:
+To set server hooks for a repository:
 
-- [Project and group wiki](../user/project/wiki/index.md) repositories,
-  whose storage directory names are in the format `<id>.wiki.git`.
-- [Design management](../user/project/issues/design_management.md) repositories under a
-  project, whose storage directory names are in the format `<id>.design.git`.
+1. Create tarball containing custom hooks:
+   1. Write the code to make the server hook function as expected. Git server hooks can be in any programming language.
+      Ensure the [shebang](https://en.wikipedia.org/wiki/Shebang_(Unix)) at the top reflects the language type. For
+      example, if the script is in Ruby the shebang is probably `#!/usr/bin/env ruby`.
 
-The default directory:
+      - To create a single server hook, create a file with a name that matches the hook type. For example, for a
+        `pre-receive` server hook, the filename should be `pre-receive` with no extension.
+      - To create many server hooks, create a directory for the hooks that matches the hook type. For example, for a
+        `pre-receive` server hook, the directory name should be `pre-receive.d`. Put the files for the hook in that
+        directory.
 
-- For an installation from source is usually `/home/git/gitlab-shell/hooks`.
-- For Omnibus GitLab installs is usually `/opt/gitlab/embedded/service/gitlab-shell/hooks`.
+   1. Ensure the server hook files are executable and do not match the backup file pattern (`*~`). The server hooks be
+      in a `custom_hooks` directory that is at the root of the tarball.
+   1. Create the custom hooks archive with the tar command. For example, `tar -cf custom_hooks.tar custom_hooks`.
+1. Run the `hooks set` subcommand with required options to set the Git hooks for the repository. For example,
+   `cat custom_hooks.tar | sudo -u git -- /opt/gitlab/embedded/bin/gitaly hooks set --storage <storage> --repository <relative path> --config <config path>`.
 
-To use a different directory for global server hooks, set `custom_hooks_dir` in Gitaly
-configuration:
+   - A path to a valid Gitaly configuration for the node is required to connect to the node and provided to the `--config` flag.
+   - Custom hooks tarball must be passed via `stdin`. For example, `cat custom_hooks.tar | sudo -u git -- /opt/gitlab/embedded/bin/gitaly hooks set --storage <storage> --repository <relative path> --config <config path>`.
+1. If you are using Gitaly Cluster, you must run `hooks set` subcommand on all Gitaly nodes. For more information, see
+   [Server hooks on a Gitaly Cluster](#server-hooks-on-a-gitaly-cluster).
 
-- For Omnibus installations, this is set in `gitlab.rb`.
-- For source installations, the configuration location depends on the GitLab version. For:
-  - GitLab 13.0 and earlier, this is set in `gitlab-shell/config.yml`.
-  - GitLab 13.1 and later, this is set in `gitaly/config.toml` under the `[hooks]` section.
+If you implemented the server hook code correctly, it should execute when the Git hook is next triggered.
 
-NOTE:
-The `custom_hooks_dir` value in `gitlab-shell/config.yml` is still honored in GitLab 13.1 and later
-if the value in `gitaly/config.toml` is blank or non-existent.
+:::TabTitle GitLab 15.10 and earlier
 
-Follow the steps below to set up a global server hook for all repositories:
+To create server hooks for a repository:
 
-1. On the GitLab server, navigate to the configured global server hook directory.
-1. Create a new directory in this location. Depending on the type of hook, it can be either a
-   `pre-receive.d`, `post-receive.d`, or `update.d` directory.
-1. Inside this new directory, add your hook. Hooks can be in any language. Ensure the
-   ["shebang"](https://en.wikipedia.org/wiki/Shebang_(Unix)) at the top properly reflects the
-   language type. For example, if the script is in Ruby the shebang is probably
-   `#!/usr/bin/env ruby`.
-1. Make the hook file executable and ensure that it's owned by the Git user.
+1. On the left sidebar, at the bottom, select **Admin**.
+1. Go to **Overview > Projects** and select the project you want to add a server hook to.
+1. On the page that appears, locate the value of **Relative path**. This path is where server
+   hooks must be located.
+   - If you are using [hashed storage](repository_storage_paths.md#hashed-storage), see
+     [Translate hashed storage paths](repository_storage_paths.md#translate-hashed-storage-paths) for information on
+     interpreting the relative path.
+   - If you are not using [hashed storage](repository_storage_paths.md#hashed-storage):
+     - For Linux package installations, the path is usually `/var/opt/gitlab/git-data/repositories/<group>/<project>.git`.
+     - For self-compiled installations, the path is usually `/home/git/repositories/<group>/<project>.git`.
+1. On the file system, create a new directory in the correct location called `custom_hooks`.
+1. In the new `custom_hooks` directory:
+   - To create a single server hook, create a file with a name that matches the hook type. For example, for a
+     `pre-receive` server hook, the filename should be `pre-receive` with no extension.
+   - To create many server hooks, create a directory for the hooks that matches the hook type. For example, for a
+     `pre-receive` server hook, the directory name should be `pre-receive.d`. Put the files for the hook in that directory.
+1. **Make the server hook files executable** and ensure that they are owned by the Git user.
+1. Write the code to make the server hook function as expected. Git server hooks can be in any programming language. Ensure
+   the [shebang](https://en.wikipedia.org/wiki/Shebang_(Unix)) at the top reflects the language type. For
+   example, if the script is in Ruby the shebang is probably `#!/usr/bin/env ruby`.
+1. Ensure the hook file does not match the backup file
+   pattern (`*~`).
+1. If you are using Gitaly Cluster, you must repeat this process on all Gitaly nodes. For more information, see
+   [Server hooks on a Gitaly Cluster](#server-hooks-on-a-gitaly-cluster).
 
-Now test the hook to check whether it is functioning properly.
+If the server hook code is properly implemented, it should execute when the Git hook is next triggered.
 
-## Chained hooks
+::EndTabs
 
-Server hooks set [per project](#create-a-server-hook-for-a-repository) or
-[globally](#create-a-global-server-hook-for-all-repositories) can be executed in a chain.
+### Server hooks on a Gitaly Cluster
 
-Server hooks are searched for and executed in the following order of priority:
+If you use [Gitaly Cluster](gitaly/index.md), an individual repository may be replicated to multiple Gitaly storages in Praefect.
+Consequentially, the hook scripts must be copied to every Gitaly node that has a replica of the repository.
+To accomplish this, follow the same steps for setting custom repository hooks for the applicable version and repeat for each storage.
 
-- Built-in GitLab server hooks. These are not user-customizable.
-- `<project>.git/custom_hooks/<hook_name>`: Per-project hooks. This was kept for backwards
-  compatibility.
+The location to copy the scripts to depends on where repositories are stored:
+
+- In GitLab 15.2 and earlier, Gitaly Cluster uses the [hashed storage path](repository_storage_paths.md#hashed-storage)
+  reported by the GitLab application.
+- In GitLab 15.3 and later, new repositories are created using
+  [Praefect-generated replica paths](gitaly/index.md#praefect-generated-replica-paths),
+  which are not the hashed storage path. The replica path can be identified by
+  [querying the Praefect repository metadata](../administration/gitaly/troubleshooting_gitaly_cluster.md#view-repository-metadata)
+  using `-relative-path` to specify the expected GitLab hashed storage path.
+
+## Create global server hooks for all repositories
+
+To create a Git hook that applies to all repositories, set a global server hook. Global server hooks also apply to:
+
+- [Project and group wiki](../user/project/wiki/index.md) repositories. Their storage directory names are in the format
+  `<id>.wiki.git`.
+- [Design management](../user/project/issues/design_management.md) repositories under a project. Their storage directory
+  names are in the format `<id>.design.git`.
+
+### Choose a server hook directory
+
+Before creating a global server hook, you must choose a directory for it.
+
+For Linux package installations, the directory is set in `gitlab.rb` under `gitaly['configuration'][:hooks][:custom_hooks_dir]`. You can either:
+
+- Use the default suggestion of the `/var/opt/gitlab/gitaly/custom_hooks` directory by uncommenting it.
+- Add your own setting.
+
+For self-compiled installations:
+
+- The directory is set in `gitaly/config.toml` under the `[hooks]` section. However,
+  GitLab honors the `custom_hooks_dir` value in `gitlab-shell/config.yml` if the value in `gitaly/config.toml` is blank
+  or non-existent.
+- The default directory is `/home/git/gitlab-shell/hooks`.
+
+### Create the global server hook
+
+To create a global server hook for all repositories:
+
+1. On the GitLab server, go to the configured global server hook directory.
+1. In the configured global server hook directory, create a directory for the hooks that matches the hook type. For example, for a `pre-receive` server hook, the directory name should be `pre-receive.d`.
+1. Inside this new directory, add your server hooks. Git server hooks can be in any programming language. Ensure the
+   [shebang](https://en.wikipedia.org/wiki/Shebang_(Unix)) at the top reflects the language type. For example, if the
+   script is in Ruby the shebang is probably `#!/usr/bin/env ruby`.
+1. Make the hook file executable, ensure that it's owned by the Git user, and ensure it does not match the backup file
+   pattern (`*~`).
+
+If the server hook code is properly implemented, it should execute when the Git hook is next triggered. Hooks are executed in alphabetical order by filename in the hook type
+subdirectories.
+
+## Remove server hooks for a repository
+
+::Tabs
+
+:::TabTitle GitLab 15.11 and later
+
+> - [Introduced](https://gitlab.com/gitlab-org/gitaly/-/issues/4629) in GitLab 15.11, `hooks set` command replaces direct file system access.
+
+Prerequisites:
+
+- The [storage name and relative path](repository_storage_paths.md#from-project-name-to-hashed-path) for the repository.
+
+To remove server hooks, pass an empty tarball to `hook set` to indicate that the repository should contain no hooks. For example:
+
+```shell
+cat empty_hooks.tar | sudo -u git -- /opt/gitlab/embedded/bin/gitaly hooks set --storage <storage> --repository <relative path> --config <config path>
+```
+
+:::TabTitle GitLab 15.10 and earlier
+
+To remove server hooks:
+
+1. Go to the location of the repository on disk.
+1. Delete the server hooks in the `custom_hooks` directory.
+
+::EndTabs
+
+## Chained server hooks
+
+GitLab can execute server hooks in a chain. GitLab searches for and executes server hooks in the following order:
+
+- Built-in GitLab server hooks. These server hooks are not customizable by users.
+- `<project>.git/custom_hooks/<hook_name>`: Per-project hooks. This location is kept for backwards compatibility.
 - `<project>.git/custom_hooks/<hook_name>.d/*`: Location for per-project hooks.
-- `<custom_hooks_dir>/<hook_name>.d/*`: Location for all executable global hook files
-  except editor backup files.
+- `<custom_hooks_dir>/<hook_name>.d/*`: Location for all executable global hook files except editor backup files.
 
-Within a directory, server hooks:
+Within a server hooks directory, hooks:
 
 - Are executed in alphabetical order.
 - Stop executing when a hook exits with a non-zero value.
 
-`<hook_name>.d` must be either `pre-receive.d`, `post-receive.d`, or `update.d` to work properly.
-Any other names are ignored.
+## Environment variables available to server hooks
 
-Files in `.d` directories must be executable and not match the backup file pattern (`*~`).
+You can pass any environment variable to server hooks, but you should only rely on supported environment variables.
 
-For `<project>.git` you need to [translate](repository_storage_types.md#translate-hashed-storage-paths)
-your project name into the hashed storage format that GitLab uses.
+The following GitLab environment variables are supported for all server hooks:
 
-## Environment Variables
+| Environment variable | Description                                                                                                                                                |
+|:---------------------|:-----------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `GL_ID`              | GitLab identifier of user or SSH key that initiated the push. For example, `user-2234` or `key-4`.                                                         |
+| `GL_PROJECT_PATH`    | GitLab project path.                                                                                                               |
+| `GL_PROTOCOL`        | Protocol used for this change. One of: `http` (Git `push` using HTTP), `ssh` (Git `push` using SSH), or `web` (all other actions). |
+| `GL_REPOSITORY`      | `project-<id>` where `id` is the ID of the project.                                                                                                        |
+| `GL_USERNAME`        | GitLab username of the user that initiated the push.                                                                                                       |
 
-The following set of environment variables are available to server hooks.
-
-| Environment variable | Description                                                                 |
-|:---------------------|:----------------------------------------------------------------------------|
-| `GL_ID`              | GitLab identifier of user that initiated the push. For example, `user-2234` |
-| `GL_PROJECT_PATH`    | (GitLab 13.2 and later) GitLab project path                                 |
-| `GL_PROTOCOL`        | (GitLab 13.2 and later) Protocol used for this change. One of: `http` (Git Push using HTTP), `ssh` (Git Push using SSH), or `web` (all other actions). |
-| `GL_REPOSITORY`      | `project-<id>` where `id` is the ID of the project                          |
-| `GL_USERNAME`        | GitLab username of the user that initiated the push                         |
-
-Pre-receive and post-receive server hooks can also access the following Git environment variables.
+The following Git environment variables are supported for `pre-receive` and `post-receive` server hooks:
 
 | Environment variable               | Description                                                                                                                                                            |
 |:-----------------------------------|:-----------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `GIT_ALTERNATE_OBJECT_DIRECTORIES` | Alternate object directories in the quarantine environment. See [Git `receive-pack` documentation](https://git-scm.com/docs/git-receive-pack#_quarantine_environment). |
 | `GIT_OBJECT_DIRECTORY`             | GitLab project path in the quarantine environment. See [Git `receive-pack` documentation](https://git-scm.com/docs/git-receive-pack#_quarantine_environment).          |
-| `GIT_PUSH_OPTION_COUNT`            | Number of push options. See [Git `pre-receive` documentation](https://git-scm.com/docs/githooks#pre-receive).                                                          |
-| `GIT_PUSH_OPTION_<i>`              | Value of push options where `i` is from `0` to `GIT_PUSH_OPTION_COUNT - 1`. See [Git `pre-receive` documentation](https://git-scm.com/docs/githooks#pre-receive).      |
-
-NOTE:
-While other environment variables can be passed to server hooks, your application should not rely on
-them as they can change.
+| `GIT_PUSH_OPTION_COUNT`            | Number of [push options](../topics/git/commit.md#push-options). See [Git `pre-receive` documentation](https://git-scm.com/docs/githooks#pre-receive).                                                          |
+| `GIT_PUSH_OPTION_<i>`              | Value of [push options](../topics/git/commit.md#push-options) where `i` is from `0` to `GIT_PUSH_OPTION_COUNT - 1`. See [Git `pre-receive` documentation](https://git-scm.com/docs/githooks#pre-receive).      |
 
 ## Custom error messages
 
-To have custom error messages appear in the GitLab UI when a commit is declined or an error occurs
-during the Git hook, your script should:
+You can have custom error messages appear in the GitLab UI when a commit is declined or an error occurs during the Git
+hook. To display a custom error message, your script must:
 
 - Send the custom error messages to either the script's `stdout` or `stderr`.
 - Prefix each message with `GL-HOOK-ERR:` with no characters appearing before the prefix.
 
-### Example custom error message
-
-This hook script written in Bash generates the following message in the GitLab UI:
+For example:
 
 ```shell
 #!/bin/sh
 echo "GL-HOOK-ERR: My custom error message.";
 exit 1
 ```
-
-![Custom message from custom Git hook](img/custom_hooks_error_msg.png)

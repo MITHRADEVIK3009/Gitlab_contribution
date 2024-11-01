@@ -18,10 +18,22 @@ module StubGitlabCalls
     stub_ci_pipeline_yaml_file(gitlab_ci_yaml)
   end
 
+  def gitlab_ci_yaml
+    File.read(Rails.root.join('spec/support/gitlab_stubs/gitlab_ci.yml'))
+  end
+
   def stub_ci_pipeline_yaml_file(ci_yaml_content)
+    blob = instance_double(Blob, empty?: ci_yaml_content.blank?, data: ci_yaml_content)
+    allow(blob).to receive(:load_all_data!)
+
     allow_any_instance_of(Repository)
-      .to receive(:gitlab_ci_yml_for)
-      .and_return(ci_yaml_content)
+      .to receive(:blob_at)
+      .and_call_original
+
+    allow_any_instance_of(Repository)
+      .to receive(:blob_at)
+      .with(String, '.gitlab-ci.yml')
+      .and_return(blob)
 
     # Ensure we don't hit auto-devops when config not found in repository
     unless ci_yaml_content
@@ -75,10 +87,32 @@ module StubGitlabCalls
     end
   end
 
+  def stub_container_registry_info(info: {})
+    allow(ContainerRegistry::Client)
+      .to receive(:registry_info)
+      .and_return(info)
+  end
+
+  def stub_container_registry_network_error(client_method:)
+    allow_next_instance_of(ContainerRegistry::Client) do |client|
+      allow(client).to receive(client_method).and_raise(::Faraday::Error, nil, nil)
+    end
+  end
+
   def stub_commonmark_sourcepos_disabled
-    allow_any_instance_of(Banzai::Filter::MarkdownEngines::CommonMark)
-      .to receive(:render_options)
-      .and_return(Banzai::Filter::MarkdownEngines::CommonMark::RENDER_OPTIONS)
+    engine = Banzai::Filter::MarkdownFilter.new('foo', {}).render_engine
+
+    allow_next_instance_of(engine) do |instance|
+      allow(instance).to receive(:sourcepos_disabled?).and_return(true)
+    end
+  end
+
+  def stub_commonmark_sourcepos_enabled
+    engine = Banzai::Filter::MarkdownFilter.new('foo', {}).render_engine
+
+    allow_next_instance_of(engine) do |instance|
+      allow(instance).to receive(:sourcepos_disabled?).and_return(false)
+    end
   end
 
   private

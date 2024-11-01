@@ -19,8 +19,6 @@ module Gitlab
         FORWARD_DIRECTION = 'n'
         BACKWARD_DIRECTION = 'p'
 
-        UnsupportedScopeOrder = Class.new(StandardError)
-
         # scope                  - ActiveRecord::Relation object with order by clause
         # cursor                 - Encoded cursor attributes as String. Empty value will requests the first page.
         # per_page               - Number of items per page.
@@ -41,26 +39,33 @@ module Gitlab
           set_pagination_helper_flags!
         end
 
-        # rubocop: disable CodeReuse/ActiveRecord
         def records
           @records ||= begin
-            items = if paginate_backward?
-                      reversed_order
-                        .apply_cursor_conditions(keyset_scope, cursor_attributes, keyset_order_options)
-                        .reorder(reversed_order)
-                        .limit(per_page_plus_one)
-                        .to_a
-                    else
-                      order
-                        .apply_cursor_conditions(keyset_scope, cursor_attributes, keyset_order_options)
-                        .limit(per_page_plus_one)
-                        .to_a
-                    end
+            items = keyset_relation.to_a
 
             @has_another_page = items.size == per_page_plus_one
             items.pop if @has_another_page
             items.reverse! if paginate_backward?
             items
+          end
+        end
+
+        def to_sql
+          keyset_relation.to_sql
+        end
+
+        # rubocop: disable CodeReuse/ActiveRecord -- This is a reusable module.
+        # Defining these scopes on the model would encourage duplication.
+        def keyset_relation
+          if paginate_backward?
+            reversed_order
+              .apply_cursor_conditions(keyset_scope, cursor_attributes, keyset_order_options)
+              .reorder(reversed_order)
+              .limit(per_page_plus_one)
+          else
+            order
+              .apply_cursor_conditions(keyset_scope, cursor_attributes, keyset_order_options)
+              .limit(per_page_plus_one)
           end
         end
         # rubocop: enable CodeReuse/ActiveRecord
@@ -96,8 +101,6 @@ module Gitlab
             data = order.cursor_attributes_for_node(records.last)
             data[direction_key] = FORWARD_DIRECTION
             cursor_converter.dump(data)
-          else
-            nil
           end
         end
 
@@ -167,7 +170,7 @@ module Gitlab
         def build_scope(scope)
           keyset_aware_scope, success = Gitlab::Pagination::Keyset::SimpleOrderBuilder.build(scope)
 
-          raise(UnsupportedScopeOrder, 'The order on the scope does not support keyset pagination') unless success
+          raise(UnsupportedScopeOrder) unless success
 
           keyset_aware_scope
         end

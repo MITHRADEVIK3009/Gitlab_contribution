@@ -1,49 +1,66 @@
 import { shallowMount } from '@vue/test-utils';
-import Vue from 'vue';
+import Vue, { nextTick } from 'vue';
 import Tracking from '~/tracking';
 import TrackEvent from '~/vue_shared/directives/track_event';
 
 jest.mock('~/tracking');
 
-const Component = Vue.component('DummyElement', {
-  directives: {
-    TrackEvent,
-  },
-  data() {
-    return {
-      trackingOptions: null,
-    };
-  },
-  template: '<button id="trackable" v-track-event="trackingOptions"></button>',
-});
+describe('TrackEvent directive', () => {
+  let wrapper;
 
-let wrapper;
-let button;
+  const clickButton = () => wrapper.find('button').trigger('click');
 
-describe('Error Tracking directive', () => {
-  beforeEach(() => {
-    wrapper = shallowMount(Component);
-    button = wrapper.find('#trackable');
+  const DummyTrackComponent = Vue.component('DummyTrackComponent', {
+    directives: {
+      TrackEvent,
+    },
+    props: {
+      category: {
+        type: String,
+        required: false,
+        default: '',
+      },
+      action: {
+        type: String,
+        required: false,
+        default: '',
+      },
+      label: {
+        type: String,
+        required: false,
+        default: '',
+      },
+    },
+    template: '<button v-track-event="{ category, action, label }"></button>',
   });
 
-  it('should not track the event if required arguments are not provided', () => {
-    button.trigger('click');
+  const mountComponent = ({ propsData = {} } = {}) => {
+    wrapper = shallowMount(DummyTrackComponent, {
+      propsData,
+    });
+  };
+
+  it('does not track the event if required arguments are not provided', () => {
+    mountComponent();
+    clickButton();
+
     expect(Tracking.event).not.toHaveBeenCalled();
   });
 
-  it('should track event on click if tracking info provided', () => {
-    const trackingOptions = {
-      category: 'Tracking',
-      action: 'click_trackable_btn',
+  it('tracks event on click if tracking info provided', async () => {
+    mountComponent({
+      propsData: {
+        category: 'Tracking',
+        action: 'click_trackable_btn',
+        label: 'Trackable Info',
+      },
+    });
+
+    await nextTick();
+    clickButton();
+
+    expect(Tracking.event).toHaveBeenCalledWith('Tracking', 'click_trackable_btn', {
       label: 'Trackable Info',
-    };
-
-    wrapper.setData({ trackingOptions });
-    const { category, action, label, property, value } = trackingOptions;
-
-    return wrapper.vm.$nextTick(() => {
-      button.trigger('click');
-      expect(Tracking.event).toHaveBeenCalledWith(category, action, { label, property, value });
     });
   });
 });

@@ -1,31 +1,33 @@
-import { shallowMount, createLocalVue } from '@vue/test-utils';
-import Vuex from 'vuex';
+import { shallowMount } from '@vue/test-utils';
+import Vue, { nextTick } from 'vue';
+import VueApollo from 'vue-apollo';
 
+import createMockApollo from 'helpers/mock_apollo_helper';
+import waitForPromises from 'helpers/wait_for_promises';
 import BoardNewEpic from 'ee/boards/components/board_new_epic.vue';
+import GroupSelect from 'ee/boards/components/group_select.vue';
+import epicBoardQuery from 'ee/boards/graphql/epic_board.query.graphql';
 import { mockList } from 'jest/boards/mock_data';
 
 import BoardNewItem from '~/boards/components/board_new_item.vue';
-import eventHub from '~/boards/eventhub';
 
-const localVue = createLocalVue();
+import { mockEpicBoardResponse } from '../mock_data';
 
-localVue.use(Vuex);
+Vue.use(VueApollo);
 
-const addListNewEpicSpy = jest.fn().mockResolvedValue();
-const mockActions = { addListNewEpic: addListNewEpicSpy };
+const epicBoardQueryHandlerSuccess = jest.fn().mockResolvedValue(mockEpicBoardResponse);
+const mockApollo = createMockApollo([[epicBoardQuery, epicBoardQueryHandlerSuccess]]);
 
-const createComponent = ({ actions = mockActions, getters = { isGroupBoard: () => true } } = {}) =>
+const createComponent = () =>
   shallowMount(BoardNewEpic, {
-    localVue,
-    store: new Vuex.Store({
-      actions,
-      getters,
-    }),
+    apolloProvider: mockApollo,
     propsData: {
       list: mockList,
+      boardId: 'gid://gitlab/Board::EpicBoard/1',
     },
     provide: {
-      boardId: 1,
+      boardType: 'group',
+      fullPath: 'gitlab-org',
     },
     stubs: {
       BoardNewItem,
@@ -41,17 +43,21 @@ describe('Epic boards new epic form', () => {
 
     boardNewItem.vm.$emit('form-submit', { title: 'Foo' });
 
-    await wrapper.vm.$nextTick();
+    await nextTick();
   };
 
   beforeEach(async () => {
     wrapper = createComponent();
 
-    await wrapper.vm.$nextTick();
+    await nextTick();
   });
 
-  afterEach(() => {
-    wrapper.destroy();
+  it('fetches board when creating epic and emits addNewEpic event', async () => {
+    await submitForm(wrapper);
+    await waitForPromises();
+
+    expect(epicBoardQueryHandlerSuccess).toHaveBeenCalled();
+    expect(wrapper.emitted('addNewEpic')[0][0]).toMatchObject({ title: 'Foo' });
   });
 
   it('renders board-new-item component', () => {
@@ -59,30 +65,22 @@ describe('Epic boards new epic form', () => {
     expect(boardNewItem.exists()).toBe(true);
     expect(boardNewItem.props()).toEqual({
       list: mockList,
-      formEventPrefix: 'toggle-epic-form-',
       submitButtonTitle: 'Create epic',
       disableSubmit: false,
     });
   });
 
-  it('calls action `addListNewEpic` when "Create epic" button is clicked', async () => {
-    await submitForm(wrapper);
+  it('renders group-select dropdown within board-new-item', () => {
+    const boardNewItem = findBoardNewItem();
+    const groupSelect = boardNewItem.findComponent(GroupSelect);
 
-    expect(addListNewEpicSpy).toHaveBeenCalledWith(expect.any(Object), {
-      list: expect.any(Object),
-      epicInput: {
-        title: 'Foo',
-        boardId: 'gid://gitlab/Boards::EpicBoard/1',
-        listId: 'gid://gitlab/List/1',
-      },
-    });
+    expect(groupSelect.exists()).toBe(true);
   });
 
-  it('emits event `toggle-epic-form` with current list Id suffix on eventHub when `board-new-item` emits form-cancel event', async () => {
-    jest.spyOn(eventHub, '$emit').mockImplementation();
+  it('emits event `toggleNewForm` when `board-new-item` emits form-cancel event', async () => {
     findBoardNewItem().vm.$emit('form-cancel');
 
-    await wrapper.vm.$nextTick();
-    expect(eventHub.$emit).toHaveBeenCalledWith(`toggle-epic-form-${mockList.id}`);
+    await nextTick();
+    expect(wrapper.emitted('toggleNewForm')).toHaveLength(1);
   });
 });

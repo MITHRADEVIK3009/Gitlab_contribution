@@ -1,7 +1,8 @@
 # frozen_string_literal: true
-require 'set'
 
 namespace :gitlab do
+  require 'set' # -- Ruby 3.1 and earlier needs this. Drop this line after Ruby 3.2+ is only supported.
+
   namespace :cleanup do
     desc "GitLab | Cleanup | Block users that have been removed in LDAP"
     task block_removed_ldap_users: :gitlab_environment do
@@ -14,19 +15,17 @@ namespace :gitlab do
         print "#{user.name} (#{user.ldap_identity.extern_uid}) ..."
 
         if Gitlab::Auth::Ldap::Access.allowed?(user)
-          puts " [OK]".color(:green)
+          puts Rainbow(" [OK]").green
+        elsif block_flag
+          user.block! unless user.blocked?
+          puts Rainbow(" [BLOCKED]").red
         else
-          if block_flag
-            user.block! unless user.blocked?
-            puts " [BLOCKED]".color(:red)
-          else
-            puts " [NOT IN LDAP]".color(:yellow)
-          end
+          puts Rainbow(" [NOT IN LDAP]").yellow
         end
       end
 
       unless block_flag
-        puts "To block these users run this command with BLOCK=true".color(:yellow)
+        puts Rainbow("To block these users run this command with BLOCK=true").yellow
       end
     end
 
@@ -38,7 +37,7 @@ namespace :gitlab do
       cleaner.run!(dry_run: dry_run?)
 
       if dry_run?
-        logger.info "To clean up these files run this command with DRY_RUN=false".color(:yellow)
+        logger.info Rainbow("To clean up these files run this command with DRY_RUN=false").yellow
       end
     end
 
@@ -48,11 +47,11 @@ namespace :gitlab do
       cleaner.run!(dry_run: dry_run?)
 
       if dry_run?
-        logger.info "To cleanup these files run this command with DRY_RUN=false".color(:yellow)
+        logger.info Rainbow("To cleanup these files run this command with DRY_RUN=false").yellow
       end
     end
 
-    desc 'GitLab | Cleanup | Clean orphan job artifact files'
+    desc 'GitLab | Cleanup | Clean orphan job artifact files in local storage'
     task orphan_job_artifact_files: :gitlab_environment do
       warn_user_is_not_gitlab
 
@@ -60,8 +59,66 @@ namespace :gitlab do
       cleaner.run!
 
       if dry_run?
-        logger.info "To clean up these files run this command with DRY_RUN=false".color(:yellow)
+        logger.info Rainbow("To clean up these files run this command with DRY_RUN=false").yellow
       end
+    end
+
+    desc 'GitLab | Cleanup | Generate a CSV file of orphan job artifact objects stored in the @final directory'
+    task :list_orphan_job_artifact_final_objects, [:provider] => :gitlab_environment do |_, args|
+      warn_user_is_not_gitlab
+
+      force_restart = ENV['FORCE_RESTART'].present?
+      filename = ENV['FILENAME']
+
+      begin
+        generator = Gitlab::Cleanup::OrphanJobArtifactFinalObjects::GenerateList.new(
+          provider: args.provider,
+          force_restart: force_restart,
+          filename: filename,
+          logger: logger
+        )
+
+        generator.run!
+
+        logger.info(
+          Rainbow("To delete these objects run gitlab:cleanup:delete_orphan_job_artifact_final_objects").yellow
+        )
+      rescue Gitlab::Cleanup::OrphanJobArtifactFinalObjects::GenerateList::UnsupportedProviderError => e
+        abort %(#{e.message}
+Usage: rake "gitlab:cleanup:list_orphan_job_artifact_final_objects[provider]")
+      end
+    end
+
+    desc 'GitLab | Cleanup | Delete orphan job artifact objects stored in the @final directory based on the CSV file'
+    task delete_orphan_job_artifact_final_objects: :gitlab_environment do
+      warn_user_is_not_gitlab
+
+      force_restart = ENV['FORCE_RESTART'].present?
+      filename = ENV['FILENAME']
+
+      processor = Gitlab::Cleanup::OrphanJobArtifactFinalObjects::ProcessList.new(
+        force_restart: force_restart,
+        filename: filename,
+        logger: logger
+      )
+
+      processor.run!
+    end
+
+    desc 'GitLab | Cleanup | Rollback deleted final orphan job artifact objects (GCP only)'
+    task rollback_deleted_orphan_job_artifact_final_objects: :gitlab_environment do
+      warn_user_is_not_gitlab
+
+      force_restart = ENV['FORCE_RESTART'].present?
+      filename = ENV['FILENAME']
+
+      processor = Gitlab::Cleanup::OrphanJobArtifactFinalObjects::RollbackDeletedObjects.new(
+        force_restart: force_restart,
+        filename: filename,
+        logger: logger
+      )
+
+      processor.run!
     end
 
     desc 'GitLab | Cleanup | Clean orphan LFS file references'
@@ -71,7 +128,7 @@ namespace :gitlab do
       project = find_project
 
       unless project
-        logger.info "Specify the project with PROJECT_ID={number} or PROJECT_PATH={namespace/project-name}".color(:red)
+        logger.info Rainbow("Specify the project with PROJECT_ID={number} or PROJECT_PATH={namespace/project-name}").red
         exit
       end
 
@@ -84,8 +141,76 @@ namespace :gitlab do
       cleaner.run!
 
       if dry_run?
-        logger.info "To clean up these files run this command with DRY_RUN=false".color(:yellow)
+        logger.info Rainbow("To clean up these files run this command with DRY_RUN=false").yellow
       end
+    end
+
+    desc "GitLab | Cleanup | Clean missed source branches to be deleted"
+    task remove_missed_source_branches: :gitlab_environment do
+      warn_user_is_not_gitlab
+
+      logger.info("Gitlab|Cleanup|Clean up missed source branches|Executed by #{gitlab_user}")
+
+      if ENV['LIMIT_TO_DELETE'].present? && !ENV['LIMIT_TO_DELETE'].to_i.between?(1, 10000)
+        logger.info("Please specify a limit between 1 and 10000")
+        next
+      end
+
+      if ENV['BATCH_SIZE'].present? && !ENV['BATCH_SIZE'].to_i.between?(1, 1000)
+        logger.info("Please specify a batch size between 1 and 1000")
+        next
+      end
+
+      batch_size = ENV['BATCH_SIZE'].present? ? ENV['BATCH_SIZE'].to_i : 1000
+      limit = ENV['LIMIT_TO_DELETE'].present? ? ENV['LIMIT_TO_DELETE'].to_i : 10000
+
+      project = find_project
+      user = User.find_by_id(ENV['USER_ID']&.to_i)
+
+      number_deleted = 0
+
+      # rubocop: disable Layout/LineLength
+      MergeRequest
+        .merged
+        .where(project: project)
+        .each_batch(of: batch_size) do |mrs|
+          matching_mrs = mrs.where(
+            "merge_params LIKE '%force_remove_source_branch: ''1''%' OR merge_params LIKE '%should_remove_source_branch: ''1''%'"
+          )
+
+          branches_to_delete = []
+
+          # rubocop: enable Layout/LineLength
+          matching_mrs.each do |mr|
+            next unless mr.source_branch_exists? && mr.can_remove_source_branch?(user)
+
+            # Ensuring that only this MR exists for the source branch
+            if MergeRequest.where(project: project).where.not(id: mr.id).where(source_branch: mr.source_branch).exists?
+              next
+            end
+
+            latest_diff_sha = mr.latest_merge_request_diff.head_commit_sha
+
+            next unless latest_diff_sha
+
+            branches_to_delete << { reference: mr.source_branch_ref, old_sha: latest_diff_sha,
+new_sha: Gitlab::Git::SHA1_BLANK_SHA }
+
+            break if number_deleted + branches_to_delete.size >= limit
+          end
+
+          if dry_run?
+            logger.info "DRY RUN: Branches to be deleted in batch #{branches_to_delete.join(',')}"
+            logger.info "DRY RUN: Count: #{branches_to_delete.size}"
+          else
+            project.repository.raw.update_refs(branches_to_delete)
+            logger.info "Branches deleted #{branches_to_delete.join(',')}"
+          end
+
+          number_deleted += branches_to_delete.size
+
+          break if number_deleted >= limit
+        end
     end
 
     desc 'GitLab | Cleanup | Clean orphan LFS files'
@@ -94,19 +219,19 @@ namespace :gitlab do
 
       number_of_removed_files = RemoveUnreferencedLfsObjectsWorker.new.perform
 
-      logger.info "Removed unreferenced LFS files: #{number_of_removed_files}".color(:green)
+      logger.info Rainbow("Removed unreferenced LFS files: #{number_of_removed_files}").green
     end
 
     namespace :sessions do
       desc "GitLab | Cleanup | Sessions | Clean ActiveSession lookup keys"
       task active_sessions_lookup_keys: :gitlab_environment do
-        session_key_pattern = "#{Gitlab::Redis::SharedState::USER_SESSIONS_LOOKUP_NAMESPACE}:*"
+        session_key_pattern = "#{Gitlab::Redis::Sessions::USER_SESSIONS_LOOKUP_NAMESPACE}:*"
         last_save_check = Time.at(0)
         wait_time = 10.seconds
         cursor = 0
         total_users_scanned = 0
 
-        Gitlab::Redis::SharedState.with do |redis|
+        Gitlab::Redis::Sessions.with do |redis|
           begin
             cursor, keys = redis.scan(cursor, match: session_key_pattern)
             total_users_scanned += keys.count
@@ -119,27 +244,16 @@ namespace :gitlab do
               last_save_check = Time.now
             end
 
+            user = Struct.new(:id)
+
             keys.each do |key|
               user_id = key.split(':').last
 
-              lookup_key_count = redis.scard(key)
+              removed = []
+              active = ActiveSession.cleaned_up_lookup_entries(redis, user.new(user_id), removed)
 
-              session_ids = ActiveSession.session_ids_for_user(user_id)
-              entries = ActiveSession.raw_active_session_entries(redis, session_ids, user_id)
-              session_ids_and_entries = session_ids.zip(entries)
-
-              inactive_session_ids = session_ids_and_entries.map do |session_id, session|
-                session_id if session.nil?
-              end.compact
-
-              redis.pipelined do |conn|
-                inactive_session_ids.each do |session_id|
-                  conn.srem(key, session_id)
-                end
-              end
-
-              if inactive_session_ids
-                puts "deleted #{inactive_session_ids.count} out of #{lookup_key_count} lookup keys for User ##{user_id}"
+              if removed.any?
+                puts "deleted #{removed.count} out of #{active.count + removed.count} lookup keys for User ##{user_id}"
               end
             end
           end while cursor.to_i != 0
@@ -173,19 +287,22 @@ namespace :gitlab do
       end
     end
 
-    # rubocop:disable Gitlab/RailsLogger
     def logger
       return @logger if defined?(@logger)
 
       @logger = if Rails.env.development? || Rails.env.production?
                   Logger.new($stdout).tap do |stdout_logger|
-                    stdout_logger.extend(ActiveSupport::Logger.broadcast(Rails.logger))
                     stdout_logger.level = debug? ? Logger::DEBUG : Logger::INFO
+
+                    if ::Gitlab.next_rails?
+                      ActiveSupport::BroadcastLogger.new(stdout_logger, Rails.logger, Rails.logger)
+                    else
+                      stdout_logger.extend(ActiveSupport::Logger.broadcast(Rails.logger))
+                    end
                   end
                 else
                   Rails.logger
                 end
     end
-    # rubocop:enable Gitlab/RailsLogger
   end
 end

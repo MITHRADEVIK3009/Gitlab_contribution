@@ -5,17 +5,15 @@ module Gitlab
     class Entry
       include ::Gitlab::Utils::StrongMemoize
 
-      DEFAULT_SECTION = "codeowners"
-
-      Data = Struct.new(:pattern, :owner_line, :section, :optional)
+      Data = Struct.new(:pattern, :owner_line, :section, :optional, :approvals_required)
 
       attr_reader :data
       protected :data
 
-      delegate :pattern, :hash, :owner_line, :section, to: :data
+      delegate :pattern, :hash, :owner_line, :section, :approvals_required, to: :data
 
-      def initialize(pattern, owner_line, section = DEFAULT_SECTION, optional = false)
-        @data = Data.new(pattern, owner_line, section, optional)
+      def initialize(pattern, owner_line, section = Section::DEFAULT, optional = false, approvals_required = 0)
+        @data = Data.new(pattern, owner_line, section, optional, approvals_required)
       end
 
       def all_users
@@ -92,7 +90,7 @@ module Gitlab
       def matching_emails?(user)
         raise "Emails not loaded for #{user}" unless user.emails.loaded?
 
-        emails.any? { |email| user.any_email?(email) }
+        emails.any? { |email| user.verified_email?(email) }
       end
     end
   end

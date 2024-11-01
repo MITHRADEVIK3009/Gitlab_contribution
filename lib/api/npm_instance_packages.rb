@@ -1,16 +1,21 @@
 # frozen_string_literal: true
 module API
   class NpmInstancePackages < ::API::Base
-    helpers ::API::Helpers::Packages::Npm
-
     feature_category :package_registry
+    urgency :low
 
-    rescue_from ActiveRecord::RecordInvalid do |e|
-      render_api_error!(e.message, 400)
+    helpers do
+      def group_or_namespace
+        namespace_path = ::Packages::Npm.scope_of(params[:package_name])
+        return unless namespace_path
+
+        Namespace.top_level.by_path(namespace_path)
+      end
     end
 
     namespace 'packages/npm' do
       include ::API::Concerns::Packages::NpmEndpoints
+      include ::API::Concerns::Packages::NpmNamespaceEndpoints
     end
   end
 end

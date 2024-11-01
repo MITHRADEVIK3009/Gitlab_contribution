@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Ci::CompareSecurityReportsService do
+RSpec.describe Ci::CompareSecurityReportsService, feature_category: :vulnerability_management do
   let_it_be(:project) { create(:project, :repository) }
 
   let(:current_user) { project.owner }
@@ -11,15 +11,25 @@ RSpec.describe Ci::CompareSecurityReportsService do
     collection.map { |t| t['identifiers'].first['external_id'] }
   end
 
-  where(vulnerability_finding_tracking_signatures_enabled: [true, false])
+  where(vulnerability_finding_signatures: [true, false])
   with_them do
     before do
-      stub_feature_flags(vulnerability_finding_tracking_signatures: vulnerability_finding_tracking_signatures_enabled)
+      stub_licensed_features(vulnerability_finding_signatures: vulnerability_finding_signatures)
+    end
+
+    shared_examples_for 'serializes `found_by_pipeline` attribute' do
+      let(:first_added_finding) { subject.dig(:data, 'added').first }
+      let(:first_fixed_finding) { subject.dig(:data, 'fixed').first }
+
+      it 'sets correct `found_by_pipeline` attribute' do
+        expect(first_added_finding.dig('found_by_pipeline', 'iid')).to eq(head_pipeline.iid)
+        expect(first_fixed_finding.dig('found_by_pipeline', 'iid')).to eq(base_pipeline.iid)
+      end
     end
 
     describe '#execute DS' do
       before do
-        stub_licensed_features(dependency_scanning: true)
+        stub_licensed_features(security_dashboard: true, dependency_scanning: true)
       end
 
       let(:service) { described_class.new(project, current_user, report_type: 'dependency_scanning') }
@@ -63,14 +73,16 @@ RSpec.describe Ci::CompareSecurityReportsService do
         it 'reports fixed dependency scanning vulnerabilities' do
           expect(subject[:data]['fixed'].count).to eq(1)
           compare_keys = collect_ids(subject[:data]['fixed'])
-          expected_keys = %w(06565b64-486d-4326-b906-890d9915804d)
+          expected_keys = %w[06565b64-486d-4326-b906-890d9915804d]
           expect(compare_keys).to match_array(expected_keys)
         end
+
+        it_behaves_like 'serializes `found_by_pipeline` attribute'
       end
 
       context 'when head pipeline has corrupted dependency scanning vulnerability reports' do
-        let_it_be(:base_pipeline) { build(:ee_ci_pipeline, :with_corrupted_dependency_scanning_report, project: project) }
-        let_it_be(:head_pipeline) { build(:ee_ci_pipeline, :with_corrupted_dependency_scanning_report, project: project) }
+        let_it_be(:base_pipeline) { create(:ee_ci_pipeline, :with_corrupted_dependency_scanning_report, project: project) }
+        let_it_be(:head_pipeline) { create(:ee_ci_pipeline, :with_corrupted_dependency_scanning_report, project: project) }
 
         it 'returns status and error message' do
           expect(subject[:status]).to eq(:error)
@@ -88,7 +100,7 @@ RSpec.describe Ci::CompareSecurityReportsService do
 
     describe '#execute CS' do
       before do
-        stub_licensed_features(container_scanning: true)
+        stub_licensed_features(security_dashboard: true, container_scanning: true)
       end
 
       let(:service) { described_class.new(project, current_user, report_type: 'container_scanning') }
@@ -127,15 +139,17 @@ RSpec.describe Ci::CompareSecurityReportsService do
         it 'reports fixed container scanning vulnerabilities' do
           expect(subject[:data]['fixed'].count).to eq(8)
           compare_keys = collect_ids(subject[:data]['fixed'])
-          expected_keys = %w(CVE-2017-16997 CVE-2017-18269 CVE-2018-1000001 CVE-2016-10228 CVE-2010-4052 CVE-2018-18520 CVE-2018-16869 CVE-2018-18311)
+          expected_keys = %w[CVE-2017-16997 CVE-2017-18269 CVE-2018-1000001 CVE-2016-10228 CVE-2010-4052 CVE-2018-18520 CVE-2018-16869 CVE-2018-18311]
           expect(compare_keys).to match_array(expected_keys)
         end
+
+        it_behaves_like 'serializes `found_by_pipeline` attribute'
       end
     end
 
     describe '#execute DAST' do
       before do
-        stub_licensed_features(dast: true)
+        stub_licensed_features(security_dashboard: true, dast: true)
       end
 
       let(:service) { described_class.new(project, current_user, report_type: 'dast') }
@@ -186,12 +200,14 @@ RSpec.describe Ci::CompareSecurityReportsService do
               })
           )
         end
+
+        it_behaves_like 'serializes `found_by_pipeline` attribute'
       end
     end
 
     describe '#execute SAST' do
       before do
-        stub_licensed_features(sast: true)
+        stub_licensed_features(security_dashboard: true, sast: true)
       end
 
       let(:service) { described_class.new(project, current_user, report_type: 'sast') }
@@ -231,15 +247,17 @@ RSpec.describe Ci::CompareSecurityReportsService do
         it 'reports fixed sast vulnerabilities' do
           expect(subject[:data]['fixed'].count).to eq(1)
           compare_keys = collect_ids(subject[:data]['fixed'])
-          expected_keys = %w(CIPHER_INTEGRITY)
+          expected_keys = %w[CIPHER_INTEGRITY]
           expect(compare_keys - expected_keys).to eq([])
         end
+
+        it_behaves_like 'serializes `found_by_pipeline` attribute'
       end
     end
 
     describe '#execute SECRET DETECTION' do
       before do
-        stub_licensed_features(secret_detection: true)
+        stub_licensed_features(security_dashboard: true, secret_detection: true)
       end
 
       let(:service) { described_class.new(project, current_user, report_type: 'secret_detection') }
@@ -274,7 +292,7 @@ RSpec.describe Ci::CompareSecurityReportsService do
         it 'reports fixed secret_detection vulnerabilities' do
           expect(subject[:data]['fixed'].count).to eq(1)
           compare_keys = collect_ids(subject[:data]['fixed'])
-          expected_keys = %w(AWS)
+          expected_keys = %w[AWS]
           expect(compare_keys).to match_array(expected_keys)
         end
       end

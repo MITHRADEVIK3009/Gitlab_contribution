@@ -1,22 +1,24 @@
 <script>
 import {
   GlLoadingIcon,
-  GlDropdown,
-  GlDropdownDivider,
-  GlDropdownItem,
   GlButton,
   GlSprintf,
   GlLink,
   GlAlert,
+  GlDisclosureDropdown,
+  GlDisclosureDropdownGroup,
+  GlDisclosureDropdownItem,
 } from '@gitlab/ui';
 
+import { STATUS_OPEN, WORKSPACE_PROJECT } from '~/issues/constants';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
-import IssuableShow from '~/issuable_show/components/issuable_show_root.vue';
-import IssuableEventHub from '~/issuable_show/event_hub';
+import IssuableShow from '~/vue_shared/issuable/show/components/issuable_show_root.vue';
+import IssuableEventHub from '~/vue_shared/issuable/show/event_hub';
 import { s__, __ } from '~/locale';
 
 import TestCaseGraphQL from '../mixins/test_case_graphql';
 import TestCaseSidebar from './test_case_sidebar.vue';
+import TestCaseSidebarTodo from './test_case_sidebar_todo.vue';
 
 const stateEvent = {
   Close: 'CLOSE',
@@ -24,17 +26,19 @@ const stateEvent = {
 };
 
 export default {
+  WORKSPACE_PROJECT,
   components: {
     GlLoadingIcon,
-    GlDropdown,
-    GlDropdownDivider,
-    GlDropdownItem,
     GlButton,
     GlSprintf,
     GlLink,
     GlAlert,
     IssuableShow,
     TestCaseSidebar,
+    TestCaseSidebarTodo,
+    GlDisclosureDropdown,
+    GlDisclosureDropdownGroup,
+    GlDisclosureDropdownItem,
   },
   mixins: [TestCaseGraphQL],
   inject: [
@@ -50,6 +54,7 @@ export default {
   data() {
     return {
       testCase: {},
+      taskCompletionStatus: {},
       editTestCaseFormVisible: false,
       testCaseSaveInProgress: false,
       testCaseStateChangeInProgress: false,
@@ -58,10 +63,7 @@ export default {
   },
   computed: {
     isTestCaseOpen() {
-      return this.testCase.state === 'opened';
-    },
-    statusBadgeClass() {
-      return this.isTestCaseOpen ? 'status-box-open' : 'status-box-issue-closed';
+      return this.testCase.state === STATUS_OPEN;
     },
     statusIcon() {
       return this.isTestCaseOpen ? 'issue-open-m' : 'mobile-issue-close';
@@ -69,11 +71,14 @@ export default {
     statusBadgeText() {
       return this.isTestCaseOpen ? __('Open') : __('Archived');
     },
-    testCaseActionButtonVariant() {
-      return this.isTestCaseOpen ? 'warning' : 'default';
-    },
     testCaseActionTitle() {
-      return this.isTestCaseOpen ? __('Archive test case') : __('Reopen test case');
+      return this.isTestCaseOpen ? __('Archive') : __('Reopen');
+    },
+    editCaseActionTitle() {
+      return __('Edit');
+    },
+    editCaseActionAriaLabel() {
+      return __('Edit title and description');
     },
     todo() {
       const todos = this.testCase.currentUserTodos.nodes;
@@ -85,6 +90,21 @@ export default {
         ...label,
         id: getIdFromGraphQLId(label.id),
       }));
+    },
+    editTestCaseItem() {
+      return {
+        text: this.editCaseActionTitle,
+        action: this.handleEditTestCase,
+        extraAttrs: {
+          'data-testid': 'edit-test-case',
+        },
+      };
+    },
+    toggleTestCaseStateItem() {
+      return { text: this.testCaseActionTitle, action: this.handleTestCaseStateChange };
+    },
+    newTestCaseItem() {
+      return { text: __('New test case'), href: this.testCaseNewPath };
     },
   },
   methods: {
@@ -102,6 +122,9 @@ export default {
         .finally(() => {
           this.testCaseStateChangeInProgress = false;
         });
+    },
+    handleTaskListUpdateSuccess() {
+      this.$apollo.queries.taskCompletionStatus.refetch();
     },
     handleTaskListUpdateFailure() {
       this.taskListUpdateFailed = true;
@@ -147,22 +170,24 @@ export default {
         )
       }}
     </gl-alert>
-    <gl-loading-icon v-if="testCaseLoading" size="md" class="gl-mt-3" />
+    <gl-loading-icon v-if="testCaseLoading" size="lg" class="gl-mt-3" />
     <issuable-show
       v-if="!testCaseLoading && !testCaseLoadFailed"
       :issuable="testCase"
-      :status-badge-class="statusBadgeClass"
       :status-icon="statusIcon"
       :enable-edit="canEditTestCase"
+      hide-edit-button
       :enable-autocomplete="true"
       :enable-task-list="true"
       :edit-form-visible="editTestCaseFormVisible"
       :description-preview-path="descriptionPreviewPath"
       :description-help-path="descriptionHelpPath"
-      :task-completion-status="testCase.taskCompletionStatus"
+      :task-completion-status="taskCompletionStatus"
       :task-list-update-path="updatePath"
       :task-list-lock-version="lockVersion"
-      @edit-issuable="handleEditTestCase"
+      :workspace-type="$options.WORKSPACE_PROJECT"
+      show-work-item-type-icon
+      @task-list-update-success="handleTaskListUpdateSuccess"
       @task-list-update-failure="handleTaskListUpdateFailure"
     >
       <template #status-badge>
@@ -179,23 +204,37 @@ export default {
         <span v-else>{{ statusBadgeText }}</span>
       </template>
       <template #header-actions>
-        <gl-dropdown
+        <gl-disclosure-dropdown
           v-if="canEditTestCase"
           data-testid="actions-dropdown"
-          :text="__('Options')"
-          :right="true"
-          class="d-md-none gl-flex-grow-1"
+          class="gl-ml-auto md:gl-hidden"
+          placement="bottom-end"
+          category="secondary"
+          :toggle-text="__('Options')"
         >
-          <gl-dropdown-item>{{ testCaseActionTitle }}</gl-dropdown-item>
-          <gl-dropdown-divider />
-          <gl-dropdown-item :href="testCaseNewPath">{{ __('New test case') }}</gl-dropdown-item>
-        </gl-dropdown>
+          <gl-disclosure-dropdown-item :item="editTestCaseItem" />
+          <gl-disclosure-dropdown-item
+            :item="toggleTestCaseStateItem"
+            data-testid="toggle-state-dropdown-item"
+          />
+          <gl-disclosure-dropdown-group bordered>
+            <gl-disclosure-dropdown-item :item="newTestCaseItem" />
+          </gl-disclosure-dropdown-group>
+        </gl-disclosure-dropdown>
+        <gl-button
+          v-if="canEditTestCase"
+          data-testid="edit-test-case"
+          class="gl-hidden md:gl-inline-block"
+          :loading="testCaseStateChangeInProgress"
+          :title="editCaseActionAriaLabel"
+          :aria-label="editCaseActionAriaLabel"
+          @click="handleEditTestCase"
+          >{{ editCaseActionTitle }}</gl-button
+        >
         <gl-button
           v-if="canEditTestCase"
           data-testid="archive-test-case"
-          category="secondary"
-          class="d-none d-md-inline-block gl-mr-2"
-          :variant="testCaseActionButtonVariant"
+          class="gl-hidden md:gl-inline-block"
           :loading="testCaseStateChangeInProgress"
           @click="handleTestCaseStateChange"
           >{{ testCaseActionTitle }}</gl-button
@@ -203,9 +242,9 @@ export default {
         <gl-button
           data-testid="new-test-case"
           category="secondary"
-          variant="success"
-          class="d-md-inline-block"
-          :class="{ 'd-none': canEditTestCase, 'gl-flex-grow-1': !canEditTestCase }"
+          variant="confirm"
+          class="md:gl-inline-block"
+          :class="{ 'gl-hidden': canEditTestCase, 'gl-grow': !canEditTestCase }"
           :href="testCaseNewPath"
           >{{ __('New test case') }}</gl-button
         >
@@ -216,24 +255,27 @@ export default {
           :disable="testCaseSaveInProgress || !issuableMeta.issuableTitle.length"
           :loading="testCaseSaveInProgress"
           category="primary"
-          variant="success"
-          class="float-left qa-save-button"
+          variant="confirm"
+          class="gl-float-left"
           @click.prevent="handleSaveTestCase(issuableMeta)"
           >{{ __('Save changes') }}</gl-button
         >
-        <gl-button
-          data-testid="cancel-test-case-edit"
-          class="float-right"
-          @click="handleCancelClick"
-        >
+        <gl-button data-testid="cancel-test-case-edit" @click="handleCancelClick">
           {{ __('Cancel') }}
         </gl-button>
+      </template>
+      <template #right-sidebar-top-items="{ sidebarExpanded, toggleSidebar }">
+        <test-case-sidebar-todo
+          :sidebar-expanded="sidebarExpanded"
+          :todo="todo"
+          @test-case-updated="handleTestCaseUpdated"
+          @sidebar-toggle="toggleSidebar"
+        />
       </template>
       <template #right-sidebar-items="{ sidebarExpanded, toggleSidebar }">
         <test-case-sidebar
           :sidebar-expanded="sidebarExpanded"
           :selected-labels="selectedLabels"
-          :todo="todo"
           :moved="testCase.moved"
           @test-case-updated="handleTestCaseUpdated"
           @sidebar-toggle="toggleSidebar"

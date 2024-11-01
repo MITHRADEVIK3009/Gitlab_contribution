@@ -7,8 +7,8 @@ RSpec.describe Gitlab::Ci::Config::Entry::Jobs do
 
   let(:config) do
     {
-      '.hidden_job'.to_sym => { script: 'something' },
-      '.hidden_bridge'.to_sym => { trigger: 'my/project' },
+      ".hidden_job": { script: 'something' },
+      ".hidden_bridge": { trigger: 'my/project' },
       regular_job: { script: 'something' },
       my_trigger: { trigger: 'my/project' }
     }
@@ -68,12 +68,20 @@ RSpec.describe Gitlab::Ci::Config::Entry::Jobs do
           let(:config) { { rspec: nil } }
 
           it 'reports error' do
-            expect(entry.errors).to include 'jobs rspec config should implement a script: or a trigger: keyword'
+            expect(entry.errors).to include 'jobs rspec config should implement the script:, run:, or trigger: keyword'
+          end
+
+          context 'when the job name cannot be cast directly to a symbol' do
+            let(:config) { { true => nil } }
+
+            it 'properly parses the job name without raising a NoMethodError' do
+              expect(entry.errors).to include 'jobs true config should implement the script:, run:, or trigger: keyword'
+            end
           end
         end
 
         context 'when no visible jobs present' do
-          let(:config) { { '.hidden'.to_sym => { script: [] } } }
+          let(:config) { { ".hidden": { script: [] } } }
 
           it 'returns error about no visible jobs defined' do
             expect(entry.errors)
@@ -99,7 +107,6 @@ RSpec.describe Gitlab::Ci::Config::Entry::Jobs do
               only: { refs: %w[branches tags] },
               stage: 'test',
               trigger: { project: 'my/project' },
-              variables: {},
               job_variables: {},
               root_variables_inheritance: true,
               scheduling_type: :stage
@@ -110,7 +117,6 @@ RSpec.describe Gitlab::Ci::Config::Entry::Jobs do
               only: { refs: %w[branches tags] },
               script: ['something'],
               stage: 'test',
-              variables: {},
               job_variables: {},
               root_variables_inheritance: true,
               scheduling_type: :stage

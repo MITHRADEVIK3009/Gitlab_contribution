@@ -1,12 +1,14 @@
 # frozen_string_literal: true
 require 'spec_helper'
 
-RSpec.describe 'Multiple value streams', :js do
+RSpec.describe 'Multiple value streams', :js, feature_category: :value_stream_management do
   include CycleAnalyticsHelpers
 
-  let_it_be(:group) { create(:group, name: 'CA-test-group') }
-  let_it_be(:project) { create(:project, :repository, namespace: group, group: group, name: 'Cool fun project') }
-  let_it_be(:sub_group) { create(:group, name: 'CA-sub-group', parent: group) }
+  let_it_be(:group) { create(:group, :with_organization, name: 'CA-test-group') }
+  let_it_be(:project) { create(:project, :repository, namespace: group, name: 'Cool fun project') }
+  let_it_be(:sub_group) { create(:group, name: 'CA-sub-group', parent: group, organization_id: group.organization_id) }
+  let_it_be(:group_label1) { create(:group_label, group: group) }
+  let_it_be(:group_label2) { create(:group_label, group: group) }
   let_it_be(:user) do
     create(:user).tap do |u|
       group.add_owner(u)
@@ -16,7 +18,7 @@ RSpec.describe 'Multiple value streams', :js do
 
   let(:extended_form_fields_selector) { '[data-testid="extended-form-fields"]' }
   let(:preset_selector) { '[data-testid="vsa-preset-selector"]' }
-  let!(:default_value_stream) { create(:cycle_analytics_group_value_stream, group: group, name: 'default') }
+  let(:empty_state_selector) { '[data-testid="vsa-empty-state"]' }
 
   3.times do |i|
     let_it_be("issue_#{i}".to_sym) { create(:issue, title: "New Issue #{i}", project: project, created_at: 2.days.ago) }
@@ -28,25 +30,71 @@ RSpec.describe 'Multiple value streams', :js do
     sign_in(user)
   end
 
-  def select_value_stream(value_stream_name)
-    toggle_value_stream_dropdown
-
-    page.find('[data-testid="dropdown-value-streams"]').all('li button').find { |item| item.text == value_stream_name.to_s }.click
-    wait_for_requests
-  end
-
   def path_nav_elem
-    page.find('[data-testid="gl-path-nav"]')
+    find_by_testid('vsa-path-navigation')
   end
 
   def click_action_button(action, index)
-    page.find("[data-testid='stage-action-#{action}-#{index}']").click
+    find_by_testid("stage-action-#{action}-#{index}").click
   end
 
-  shared_examples 'create a value stream' do |custom_value_stream_name|
+  def click_edit_button
+    click_link_or_button _('Edit')
+    wait_for_requests
+  end
+
+  def click_cancel_button
+    click_link _('Cancel')
+    wait_for_requests
+  end
+
+  def reload_value_stream
+    click_button _('Reload page')
+  end
+
+  def create_and_select_value_stream(name, with_aggregation = true, on_settings_page = true)
+    create_custom_value_stream(name, on_settings_page)
+
+    return unless with_aggregation && !on_settings_page
+
+    reload_value_stream
+
+    select_value_stream(name)
+  end
+
+  def expect_successful_save(value_stream_name, expect_redirect)
+    if expect_redirect
+      expect(find_by_testid('dropdown-value-streams')).to have_text(value_stream_name)
+      expect(page).to have_text(_("'%{name}' Value Stream has been successfully created.") % { name: value_stream_name })
+    else
+      expect(page).to have_text(_("'%{name}' Value Stream created") % { name: value_stream_name })
+    end
+  end
+
+  def expect_successful_update(value_stream_name, expect_redirect)
+    if expect_redirect
+      expect(page).to have_text(_("'%{name}' Value Stream has been successfully saved.") % { name: value_stream_name })
+    else
+      expect(page).to have_text(_("'%{name}' Value Stream saved") % { name: value_stream_name })
+    end
+  end
+
+  shared_examples 'goes back to Value Streams page when `Cancel` link button is selected' do |value_stream_name, on_settings_page = false|
+    before do
+      skip '`Cancel` link button only available on settings pages' unless on_settings_page
+    end
+
+    it 'goes back to Value Streams page when `Cancel` link button is selected' do
+      click_cancel_button
+
+      expect(page).to have_text(value_stream_name)
+    end
+  end
+
+  shared_examples 'create a value stream' do |custom_value_stream_name, on_settings_page|
     before do
       toggle_value_stream_dropdown
-      page.find_button(_('Create new Value Stream')).click
+      find_by_testid('create-value-stream-option').click
     end
 
     it 'includes additional form fields' do
@@ -56,7 +104,7 @@ RSpec.describe 'Multiple value streams', :js do
     it 'can create a value stream' do
       save_value_stream(custom_value_stream_name)
 
-      expect(page).to have_text(_("'%{name}' Value Stream created") % { name: custom_value_stream_name })
+      expect_successful_save(custom_value_stream_name, on_settings_page)
     end
 
     it 'can create a value stream with only custom stages' do
@@ -65,11 +113,12 @@ RSpec.describe 'Multiple value streams', :js do
       fill_in_custom_stage_fields
       save_value_stream(custom_value_stream_name)
 
-      expect(page).to have_text(_("'%{name}' Value Stream created") % { name: custom_value_stream_name })
+      expect_successful_save(custom_value_stream_name, on_settings_page)
     end
 
     it 'can create a value stream with a custom stage and hidden defaults' do
-      add_custom_stage_to_form
+      add_custom_stage_to_form(on_settings_page)
+      add_custom_label_stage_to_form(on_settings_page)
 
       # Hide some default stages
       click_action_button('hide', 5)
@@ -78,27 +127,48 @@ RSpec.describe 'Multiple value streams', :js do
 
       save_value_stream(custom_value_stream_name)
 
-      expect(page).to have_text(_("'%{name}' Value Stream created") % { name: custom_value_stream_name })
+      expect_successful_save(custom_value_stream_name, on_settings_page)
+
       expect(path_nav_elem).to have_text("Cool custom stage - name")
     end
+
+    it 'does not allow duplicate stage names' do
+      add_custom_stage_to_form(on_settings_page)
+      fill_in_custom_stage_fields "Stage 1"
+
+      add_custom_stage_to_form(on_settings_page)
+      fill_in_custom_stage_fields "Stage 1"
+
+      save_value_stream(custom_value_stream_name)
+
+      expect(page).to have_text _("Stage name already exists")
+
+      # Remove the duplicate stage and add a new one
+      click_action_button('remove', 7)
+      add_custom_stage_to_form(on_settings_page)
+      fill_in_custom_stage_fields "Stage 2"
+      save_value_stream(custom_value_stream_name)
+
+      expect_successful_save(custom_value_stream_name, on_settings_page)
+    end
+
+    it_behaves_like 'goes back to Value Streams page when `Cancel` link button is selected', 'default', on_settings_page
   end
 
-  shared_examples 'update a value stream' do |custom_value_stream_name|
+  shared_examples 'update a value stream' do |custom_value_stream_name, with_aggregation, on_settings_page|
     before do
-      select_group(group)
-
-      create_custom_value_stream(custom_value_stream_name)
+      create_and_select_value_stream(custom_value_stream_name, with_aggregation, on_settings_page)
     end
 
     it 'can reorder stages' do
       expect(path_nav_stage_names_without_median).to eq(["Overview", "Issue", "Plan", "Code", "Test", "Review", "Staging", "Cool custom stage - name 7"])
 
-      page.find_button(_('Edit')).click
+      click_edit_button
       # Re-arrange a few stages
       page.all("[data-testid*='stage-action-move-down-']").first.click
       page.all("[data-testid*='stage-action-move-up-']").last.click
 
-      page.find_button(_('Save Value Stream')).click
+      click_save_value_stream_button
       wait_for_requests
 
       expect(path_nav_stage_names_without_median).to eq(["Overview", "Plan", "Issue", "Code", "Test", "Review", "Cool custom stage - name 7", "Staging"])
@@ -106,39 +176,44 @@ RSpec.describe 'Multiple value streams', :js do
 
     context 'updating' do
       before do
-        page.find_button(_('Edit')).click
+        click_edit_button
       end
 
       it 'includes additional form fields' do
         expect(page).to have_selector(extended_form_fields_selector)
-        expect(page).to have_button("Save Value Stream")
+        expect(page).to have_button("Save value stream")
       end
 
       it 'can update the value stream name' do
         edited_name = "Edit new value stream"
         fill_in 'create-value-stream-name', with: edited_name
 
-        page.find_button(_('Save Value Stream')).click
-        wait_for_requests
+        click_save_value_stream_button
+        wait_for_all_requests
 
-        expect(page).to have_text(_("'%{name}' Value Stream saved") % { name: edited_name })
+        expect_successful_update(edited_name, on_settings_page)
       end
 
       it 'can add and remove custom stages' do
-        add_custom_stage_to_form
+        add_custom_stage_to_form(on_settings_page)
+        add_custom_label_stage_to_form(on_settings_page)
 
-        page.find_button(_('Save Value Stream')).click
-        wait_for_requests
+        click_save_value_stream_button
+        wait_for_all_requests
 
         expect(path_nav_elem).to have_text("Cool custom stage - name")
 
-        page.find_button(_('Edit')).click
+        click_edit_button
 
         # Delete the custom stages, delete the last one first since the list gets reordered after a deletion
         click_action_button('remove', 7)
         click_action_button('remove', 6)
 
-        page.find_button(_('Save Value Stream')).click
+        # re-order some stages
+        page.all("[data-testid*='stage-action-move-down-']").first.click
+        page.all("[data-testid*='stage-action-move-up-']").last.click
+
+        click_save_value_stream_button
         wait_for_requests
 
         expect(path_nav_elem).not_to have_text("Cool custom stage - name")
@@ -149,30 +224,49 @@ RSpec.describe 'Multiple value streams', :js do
         click_action_button('hide', 4)
         click_action_button('hide', 3)
 
-        click_button(_('Save Value Stream'))
+        click_save_value_stream_button
         wait_for_requests
 
-        expect(page).to have_text(_("'%{name}' Value Stream saved") % { name: custom_value_stream_name })
+        expect_successful_update(custom_value_stream_name, on_settings_page)
+
         expect(path_nav_elem).not_to have_text("Staging")
         expect(path_nav_elem).not_to have_text("Review")
         expect(path_nav_elem).not_to have_text("Test")
 
-        click_button(_('Edit'))
+        click_edit_button
+
         click_action_button('restore', 0)
 
-        click_button(_('Save Value Stream'))
+        click_save_value_stream_button
         wait_for_requests
 
-        expect(page).to have_text(_("'%{name}' Value Stream saved") % { name: custom_value_stream_name })
+        expect_successful_update(custom_value_stream_name, on_settings_page)
         expect(path_nav_elem).to have_text("Test")
       end
+
+      it 'does not allow duplicate stage names' do
+        add_custom_stage_to_form(on_settings_page)
+        fill_in_custom_stage_fields "Staging"
+
+        click_save_value_stream_button
+
+        expect(page).to have_text _("Stage name already exists")
+
+        fill_in_custom_stage_fields " Staging "
+
+        click_save_value_stream_button
+
+        expect(page).to have_text _("Stage name already exists")
+      end
+
+      it_behaves_like 'goes back to Value Streams page when `Cancel` link button is selected', custom_value_stream_name, on_settings_page
     end
   end
 
   shared_examples 'delete a value stream' do |custom_value_stream_name|
     before do
-      value_stream = create(:cycle_analytics_group_value_stream, name: custom_value_stream_name, group: group)
-      create(:cycle_analytics_group_stage, value_stream: value_stream)
+      value_stream = create(:cycle_analytics_value_stream, name: custom_value_stream_name, namespace: group)
+      create(:cycle_analytics_stage, value_stream: value_stream)
 
       select_group(group)
     end
@@ -190,27 +284,128 @@ RSpec.describe 'Multiple value streams', :js do
     end
   end
 
-  describe 'With a group' do
+  shared_examples 'create group value streams' do |with_aggregation, on_settings_page|
     name = 'group value stream'
 
     before do
       select_group(group)
     end
 
-    it_behaves_like 'create a value stream', name
-    it_behaves_like 'update a value stream', name
+    it_behaves_like 'create a value stream', name, on_settings_page
+    it_behaves_like 'update a value stream', name, with_aggregation, on_settings_page
     it_behaves_like 'delete a value stream', name
   end
 
-  describe 'With a sub group' do
+  shared_examples 'create sub group value streams' do |with_aggregation, on_settings_page|
     name = 'sub group value stream'
 
     before do
       select_group(sub_group)
     end
 
-    it_behaves_like 'create a value stream', name
-    it_behaves_like 'update a value stream', name
+    it_behaves_like 'create a value stream', name, on_settings_page
+    it_behaves_like 'update a value stream', name, with_aggregation, on_settings_page
     it_behaves_like 'delete a value stream', name
+  end
+
+  shared_examples 'empty state' do
+    it 'renders the empty state' do
+      expect(page).to have_text(s_('CycleAnalytics|Custom value streams to measure your DevSecOps lifecycle'))
+    end
+  end
+
+  context 'without a value stream' do
+    before do
+      select_group(group, empty_state_selector)
+    end
+
+    it_behaves_like 'empty state'
+
+    context 'when `New value stream...` button is selected' do
+      before do
+        find_by_testid('create-value-stream-button').click
+      end
+
+      it 'navigates to the `New value stream` settings page' do
+        expect(page).to have_current_path(new_group_analytics_cycle_analytics_value_stream_path(group))
+        expect(page).to have_text('New value stream')
+      end
+
+      context '`Cancel` link button is selected' do
+        before do
+          click_cancel_button
+        end
+
+        it_behaves_like 'empty state'
+      end
+    end
+
+    context 'when `vsa_standalone_settings_page` feature flag is disabled' do
+      before do
+        stub_feature_flags(vsa_standalone_settings_page: false)
+        select_group(group, empty_state_selector)
+      end
+
+      it_behaves_like 'empty state'
+
+      context '`New value stream...` button is selected' do
+        before do
+          find_by_testid('create-value-stream-button').click
+        end
+
+        it 'opens the create value stream form modal' do
+          expect(page).to have_selector('[data-testid="value-stream-form-modal"]')
+        end
+
+        it 'does not navigate to the new value stream settings page' do
+          expect(page).to have_current_path(group_analytics_cycle_analytics_path(group), ignore_query: true)
+        end
+      end
+    end
+  end
+
+  context 'with a value stream' do
+    context 'without an aggregation created' do
+      before do
+        create(:cycle_analytics_value_stream, namespace: group, name: 'default')
+        select_group(group)
+      end
+
+      it 'renders the aggregating status banner' do
+        expect(page).to have_text(s_('CycleAnalytics|Data is collecting and loading.'))
+      end
+
+      it 'displays the value stream once an aggregation is run' do
+        create_value_stream_aggregation(group)
+
+        reload_value_stream
+
+        expect(page).not_to have_button(_('Reload page'))
+        expect(page).to have_text('Last updated less than a minute ago')
+      end
+    end
+
+    context 'with an aggregation created' do
+      before do
+        create_value_stream_aggregation(group)
+        create_value_stream_aggregation(sub_group)
+
+        # ensure we have a value stream already available
+        create(:cycle_analytics_value_stream, namespace: group, name: 'default')
+        create(:cycle_analytics_value_stream, namespace: sub_group, name: 'default')
+      end
+
+      it_behaves_like 'create group value streams', true, true
+      it_behaves_like 'create sub group value streams', true, true
+
+      context 'when `vsa_standalone_settings_page` feature flag is disabled' do
+        before do
+          stub_feature_flags(vsa_standalone_settings_page: false)
+        end
+
+        it_behaves_like 'create group value streams', true
+        it_behaves_like 'create sub group value streams', true
+      end
+    end
   end
 end

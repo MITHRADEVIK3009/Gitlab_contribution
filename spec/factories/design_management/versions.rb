@@ -18,12 +18,6 @@ FactoryBot.define do
 
       designs_count { 0 }
       importing { true }
-      imported { false }
-    end
-
-    trait :imported do
-      importing { false }
-      imported { true }
     end
 
     after(:build) do |version, evaluator|
@@ -52,9 +46,9 @@ FactoryBot.define do
         .where(design_id: evaluator.deleted_designs.map(&:id))
         .update_all(event: events[:deletion])
 
-      version.designs.reload
       # Ensure version.issue == design.issue for all version.designs
       version.designs.update_all(issue_id: version.issue_id)
+      version.designs.reload
 
       needed = evaluator.designs_count
       have = version.designs.size
@@ -102,7 +96,7 @@ FactoryBot.define do
         end
 
         if actions.present?
-          repository.multi_action(
+          repository.commit_files(
             evaluator.author,
             branch_name: 'master',
             message: "created #{actions.size} files",
@@ -123,7 +117,7 @@ FactoryBot.define do
           end
         end
 
-        sha = repository.multi_action(
+        sha = repository.commit_files(
           evaluator.author,
           branch_name: 'master',
           message: "edited #{version_actions.size} files",

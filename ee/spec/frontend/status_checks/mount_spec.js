@@ -2,10 +2,10 @@ import { createWrapper } from '@vue/test-utils';
 import mountStatusChecks from 'ee/status_checks/mount';
 import createStore from 'ee/status_checks/store';
 import waitForPromises from 'helpers/wait_for_promises';
-import createFlash from '~/flash';
+import { createAlert } from '~/alert';
 
 jest.mock('ee/status_checks/store');
-jest.mock('~/flash');
+jest.mock('~/alert');
 
 describe('mountStatusChecks', () => {
   const projectId = '12345';
@@ -15,8 +15,8 @@ describe('mountStatusChecks', () => {
 
   const setUpDocument = () => {
     el = document.createElement('div');
-    el.setAttribute('data-project-id', projectId);
-    el.setAttribute('data-status-checks-path', statusChecksPath);
+    el.dataset.projectId = projectId;
+    el.dataset.statusChecksPath = statusChecksPath;
 
     document.body.appendChild(el);
 
@@ -37,7 +37,7 @@ describe('mountStatusChecks', () => {
     expect(mountStatusChecks()).toBeNull();
   });
 
-  it('returns the Vue component', async () => {
+  it('returns the Vue component', () => {
     dispatch.mockResolvedValue({});
     const wrapper = createWrapper(mountStatusChecks(el));
 
@@ -54,7 +54,7 @@ describe('mountStatusChecks', () => {
     const wrapper = createWrapper(mountStatusChecks(el));
     await waitForPromises();
 
-    expect(createFlash).toHaveBeenCalledWith({
+    expect(createAlert).toHaveBeenCalledWith({
       message: 'An error occurred fetching the status checks.',
       captureError: true,
       error,

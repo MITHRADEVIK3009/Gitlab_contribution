@@ -2,8 +2,6 @@
 
 module Gitlab
   module Profiler
-    extend WithRequestStore
-
     FILTERED_STRING = '[FILTERED]'
 
     IGNORE_BACKTRACES = %w[
@@ -16,7 +14,6 @@ module Gitlab
       lib/gitlab/middleware/
       ee/lib/gitlab/middleware/
       lib/gitlab/performance_bar/
-      lib/gitlab/request_profiler/
       lib/gitlab/query_limiting/
       lib/gitlab/tracing/
       lib/gitlab/profiler.rb
@@ -28,7 +25,7 @@ module Gitlab
     ].freeze
 
     # Takes a URL to profile (can be a fully-qualified URL, or an absolute path)
-    # and returns the ruby-prof profile result. Formatting that result is the
+    # and returns the profiler result. Formatting that result is the
     # caller's responsibility. Requests are GET requests unless post_data is
     # passed.
     #
@@ -43,7 +40,10 @@ module Gitlab
     #
     # - private_token: instead of providing a user instance, the token can be
     #   given as a string. Takes precedence over the user option.
-    def self.profile(url, logger: nil, post_data: nil, user: nil, private_token: nil)
+    #
+    # - profiler_options: A keyword Hash of arguments passed to the profiler. Defaults:
+    #   { mode: :wall, out: <some temporary file>, interval: 1000, raw: true }
+    def self.profile(url, logger: nil, post_data: nil, user: nil, private_token: nil, profiler_options: {})
       app = ActionDispatch::Integration::Session.new(Rails.application)
       verb = :get
       headers = {}
@@ -60,7 +60,7 @@ module Gitlab
 
       logger = create_custom_logger(logger, private_token: private_token)
 
-      result = with_request_store do
+      result = ::Gitlab::SafeRequestStore.ensure_request_store do
         # Make an initial call for an asset path in development mode to avoid
         # sprockets dominating the profiler output.
         ActionController::Base.helpers.asset_path('katex.css') if Rails.env.development?
@@ -75,7 +75,9 @@ module Gitlab
 
         with_custom_logger(logger) do
           with_user(user) do
-            RubyProf.profile { app.public_send(verb, url, params: post_data, headers: headers) } # rubocop:disable GitlabSecurity/PublicSend
+            with_profiler(profiler_options) do
+              app.public_send(verb, url, params: post_data, headers: headers) # rubocop:disable GitlabSecurity/PublicSend
+            end
           end
         end
       end
@@ -139,7 +141,7 @@ module Gitlab
       if user
         API::Helpers::CommonHelpers.send(:define_method, :find_current_user!) { user } # rubocop:disable GitlabSecurity/PublicSend
         ApplicationController.send(:define_method, :current_user) { user } # rubocop:disable GitlabSecurity/PublicSend
-        ApplicationController.send(:define_method, :authenticate_user!) { } # rubocop:disable GitlabSecurity/PublicSend
+        ApplicationController.send(:define_method, :authenticate_user!) {} # rubocop:disable GitlabSecurity/PublicSend
       end
 
       yield.tap do
@@ -153,7 +155,6 @@ module Gitlab
       klass.send(:remove_method, meth) if klass.instance_methods(false).include?(meth) # rubocop:disable GitlabSecurity/PublicSend
     end
 
-    # rubocop: disable CodeReuse/ActiveRecord
     def self.log_load_times_by_model(logger)
       return unless logger.respond_to?(:load_times_by_model)
 
@@ -165,12 +166,12 @@ module Gitlab
         logger.info("#{model} total (#{query_count}): #{time.round(2)}ms")
       end
     end
-    # rubocop: enable CodeReuse/ActiveRecord
 
-    def self.print_by_total_time(result, options = {})
-      default_options = { sort_method: :total_time, filter_by: :total_time }
-
-      RubyProf::FlatPrinter.new(result).print($stdout, default_options.merge(options))
+    def self.with_profiler(profiler_options)
+      require 'stackprof'
+      args = { mode: :wall, interval: 1000, raw: true }.merge!(profiler_options)
+      args[:out] ||= ::Tempfile.new(["profile-#{Time.now.to_i}-", ".dump"]).path
+      ::StackProf.run(**args) { yield }
     end
   end
 end

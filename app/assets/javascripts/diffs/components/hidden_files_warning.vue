@@ -1,6 +1,20 @@
 <script>
-/* eslint-disable @gitlab/vue-require-i18n-strings */
+import { GlAlert, GlButton, GlSprintf } from '@gitlab/ui';
+import { __ } from '~/locale';
+
+export const i18n = {
+  title: __('Some changes are not shown.'),
+  plainDiff: __('Plain diff'),
+  emailPatch: __('Patches'),
+};
+
 export default {
+  i18n,
+  components: {
+    GlAlert,
+    GlButton,
+    GlSprintf,
+  },
   props: {
     total: {
       type: String,
@@ -23,17 +37,28 @@ export default {
 </script>
 
 <template>
-  <div class="alert alert-warning">
-    <h4>
-      {{ __('Too many changes to show.') }}
-      <div class="float-right">
-        <a :href="plainDiffPath" class="btn btn-sm"> {{ __('Plain diff') }} </a>
-        <a :href="emailPatchPath" class="btn btn-sm"> {{ __('Email patch') }} </a>
-      </div>
-    </h4>
-    <p>
-      To preserve performance only <strong> {{ visible }} of {{ total }} </strong> files are
-      displayed.
-    </p>
-  </div>
+  <gl-alert variant="warning" class="gl-mb-5" :title="$options.i18n.title" :dismissible="false">
+    <gl-sprintf
+      :message="
+        sprintf(
+          __(
+            'For a faster browsing experience, only %{strongStart}%{visible} of %{total}%{strongEnd} files are shown. Download one of the files below to see all changes.',
+          ),
+          { visible, total } /* eslint-disable-line @gitlab/vue-no-new-non-primitive-in-template */,
+        )
+      "
+    >
+      <template #strong="{ content }">
+        <strong>{{ content }}</strong>
+      </template>
+    </gl-sprintf>
+    <template #actions>
+      <gl-button :href="plainDiffPath" class="gl-alert-action gl-mr-3">
+        {{ $options.i18n.plainDiff }}
+      </gl-button>
+      <gl-button :href="emailPatchPath" class="gl-alert-action">
+        {{ $options.i18n.emailPatch }}
+      </gl-button>
+    </template>
+  </gl-alert>
 </template>

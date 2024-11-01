@@ -25,6 +25,8 @@ RSpec.describe AppSec::Dast::Profiles::Audit::UpdateService do
       expect(audit_event.target_details).to eq(dast_profile.name)
       expect(audit_event.details).to eq({
         author_name: user.name,
+        author_class: user.class.name,
+        event_name: 'dast_profile_update',
         custom_message: 'Changed DAST profile name from Old name to New name',
         target_id: dast_profile.id,
         target_type: 'Dast::Profile',
@@ -83,7 +85,7 @@ RSpec.describe AppSec::Dast::Profiles::Audit::UpdateService do
         auditor.execute
       end
 
-      expect(recorder.count).to be <= 18
+      expect(recorder.count).to be <= 35
     end
   end
 end

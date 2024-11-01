@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-RSpec.shared_examples 'search notes shared examples' do
+RSpec.shared_examples 'search confidential notes shared examples' do
   context 'notes confidentiality', :elastic, :sidekiq_inline do
     let_it_be(:user) { create(:user) }
 
@@ -42,7 +42,7 @@ RSpec.shared_examples 'search notes shared examples' do
       end
     end
 
-    # For now only issues can be confidential and have confidential notes,
+    # For now only issues and epics can be confidential and have confidential notes,
     # these specs are here to make sure not confidential notes on confidential issues
     # does not get leaked when mixed with other issuable notes.
     context 'with additional notes on a confidential issue' do
@@ -65,7 +65,7 @@ RSpec.shared_examples 'search notes shared examples' do
 
       context 'when user can read confidential' do
         context 'when user is project reporter' do
-          let(:confidential_issue) { create :issue, confidential: true, project: noteable.project}
+          let(:confidential_issue) { create :issue, confidential: true, project: noteable.project }
 
           it 'does not filter confidential issue notes' do
             confidential_issue.project.add_reporter(user)
@@ -73,8 +73,8 @@ RSpec.shared_examples 'search notes shared examples' do
             ensure_elasticsearch_index!
 
             expected_objects = [
-                not_confidential_note, nil_confidential_note, confidential_note,
-                not_confidential_note_on_confidential_issue, confidential_note_on_confidential_issue
+              not_confidential_note, nil_confidential_note, confidential_note,
+              not_confidential_note_on_confidential_issue, confidential_note_on_confidential_issue
             ]
             expect_search_results(user, 'notes', expected_objects: expected_objects) do |user|
               described_class.new(user, search: 'note').execute
@@ -86,15 +86,14 @@ RSpec.shared_examples 'search notes shared examples' do
           let(:expected_objects) do
             [
               not_confidential_note, nil_confidential_note,
-              not_confidential_note_on_confidential_issue,
-              confidential_note_on_confidential_issue
+              not_confidential_note_on_confidential_issue
             ]
           end
 
           context 'as issue author' do
             let(:confidential_issue) { create :issue, confidential: true, project: noteable.project, author: user }
 
-            it 'does not filter confidential issue notes' do
+            it 'filters confidential issue notes' do
               ensure_elasticsearch_index!
 
               expect_search_results(user, 'notes', expected_objects: expected_objects) do |user|
@@ -106,7 +105,7 @@ RSpec.shared_examples 'search notes shared examples' do
           context 'as issue assignee' do
             let(:confidential_issue) { create :issue, confidential: true, project: noteable.project, assignees: [user] }
 
-            it 'does not filter confidential issue notes' do
+            it 'filters confidential issue notes' do
               ensure_elasticsearch_index!
 
               expect_search_results(user, 'notes', expected_objects: expected_objects) do |user|

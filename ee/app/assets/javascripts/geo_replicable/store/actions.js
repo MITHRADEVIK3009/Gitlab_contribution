@@ -1,15 +1,11 @@
-import Api from 'ee/api';
-import createFlash from '~/flash';
-import {
-  parseIntPagination,
-  normalizeHeaders,
-  convertObjectPropsToCamelCase,
-} from '~/lib/utils/common_utils';
-import { __, sprintf } from '~/locale';
+import { createAlert } from '~/alert';
+import { s__, __, sprintf } from '~/locale';
 import toast from '~/vue_shared/plugins/global_toast';
-import { FILTER_STATES, PREV, NEXT, DEFAULT_PAGE_SIZE } from '../constants';
+import { PREV, NEXT, DEFAULT_PAGE_SIZE } from '../constants';
 import buildReplicableTypeQuery from '../graphql/replicable_type_query_builder';
-import { gqClient } from '../utils';
+import replicableTypeUpdateMutation from '../graphql/replicable_type_update_mutation.graphql';
+import replicableTypeBulkUpdateMutation from '../graphql/replicable_type_bulk_update_mutation.graphql';
+import { getGraphqlClient } from '../utils';
 import * as types from './mutation_types';
 
 // Fetch Replicable Items
@@ -17,7 +13,7 @@ export const requestReplicableItems = ({ commit }) => commit(types.REQUEST_REPLI
 export const receiveReplicableItemsSuccess = ({ commit }, data) =>
   commit(types.RECEIVE_REPLICABLE_ITEMS_SUCCESS, data);
 export const receiveReplicableItemsError = ({ state, commit }) => {
-  createFlash({
+  createAlert({
     message: sprintf(__('There was an error fetching the %{replicableType}'), {
       replicableType: state.replicableType,
     }),
@@ -28,12 +24,6 @@ export const receiveReplicableItemsError = ({ state, commit }) => {
 export const fetchReplicableItems = ({ state, dispatch }, direction) => {
   dispatch('requestReplicableItems');
 
-  return state.useGraphQl
-    ? dispatch('fetchReplicableItemsGraphQl', direction)
-    : dispatch('fetchReplicableItemsRestful');
-};
-
-export const fetchReplicableItemsGraphQl = ({ state, dispatch }, direction) => {
   let before = '';
   let after = '';
 
@@ -49,12 +39,17 @@ export const fetchReplicableItemsGraphQl = ({ state, dispatch }, direction) => {
     after = state.paginationData.endCursor;
   }
 
-  gqClient
+  const replicationState = state.statusFilter ? state.statusFilter.toUpperCase() : null;
+
+  const client = getGraphqlClient(state.geoCurrentSiteId, state.geoTargetSiteId);
+
+  client
     .query({
-      query: buildReplicableTypeQuery(state.graphqlFieldName),
-      variables: { first, last, before, after },
+      query: buildReplicableTypeQuery(state.graphqlFieldName, state.verificationEnabled),
+      variables: { first, last, before, after, replicationState },
     })
     .then((res) => {
+      // Query.geoNode to be renamed to Query.geoSite => https://gitlab.com/gitlab-org/gitlab/-/issues/396739
       if (!res.data.geoNode || !(state.graphqlFieldName in res.data.geoNode)) {
         dispatch('receiveReplicableItemsSuccess', { data: [], pagination: null });
         return;
@@ -74,99 +69,94 @@ export const fetchReplicableItemsGraphQl = ({ state, dispatch }, direction) => {
     });
 };
 
-export const fetchReplicableItemsRestful = ({ state, dispatch }) => {
-  const { filterOptions, currentFilterIndex, searchFilter, paginationData } = state;
-
-  const statusFilter = currentFilterIndex ? filterOptions[currentFilterIndex] : filterOptions[0];
-
-  const query = {
-    page: paginationData.page,
-    search: searchFilter || null,
-    sync_status: statusFilter.value === FILTER_STATES.ALL.value ? null : statusFilter.value,
-  };
-
-  Api.getGeoReplicableItems(state.replicableType, query)
-    .then((res) => {
-      const normalizedHeaders = normalizeHeaders(res.headers);
-      const pagination = parseIntPagination(normalizedHeaders);
-      const data = convertObjectPropsToCamelCase(res.data, { deep: true });
-
-      dispatch('receiveReplicableItemsSuccess', { data, pagination });
-    })
-    .catch(() => {
-      dispatch('receiveReplicableItemsError');
-    });
-};
-
-// Initiate All Replicable Syncs
-export const requestInitiateAllReplicableSyncs = ({ commit }) =>
-  commit(types.REQUEST_INITIATE_ALL_REPLICABLE_SYNCS);
-export const receiveInitiateAllReplicableSyncsSuccess = (
-  { state, commit, dispatch },
+// Initiate All Replicable Action
+export const requestInitiateAllReplicableAction = ({ commit }) =>
+  commit(types.REQUEST_INITIATE_ALL_REPLICABLE_ACTION);
+export const receiveInitiateAllReplicableActionSuccess = (
+  { getters, commit, dispatch },
   { action },
 ) => {
   toast(
-    sprintf(__('All %{replicableType} are being scheduled for %{action}'), {
-      replicableType: state.replicableType,
-      action,
+    sprintf(s__('Geo|All %{replicableType} are being scheduled for %{action}'), {
+      replicableType: getters.replicableTypeName,
+      action: action.replace('_', ' '),
     }),
   );
-  commit(types.RECEIVE_INITIATE_ALL_REPLICABLE_SYNCS_SUCCESS);
+  commit(types.RECEIVE_INITIATE_ALL_REPLICABLE_ACTION_SUCCESS);
   dispatch('fetchReplicableItems');
 };
-export const receiveInitiateAllReplicableSyncsError = ({ state, commit }) => {
-  createFlash({
-    message: sprintf(__('There was an error syncing the %{replicableType}'), {
-      replicableType: state.replicableType,
-    }),
+export const receiveInitiateAllReplicableActionError = ({ getters, commit }, { action }) => {
+  createAlert({
+    message: sprintf(
+      s__('Geo|There was an error scheduling action %{action} for %{replicableType}'),
+      {
+        replicableType: getters.replicableTypeName,
+        action: action.replace('_', ' '),
+      },
+    ),
   });
-  commit(types.RECEIVE_INITIATE_ALL_REPLICABLE_SYNCS_ERROR);
+  commit(types.RECEIVE_INITIATE_ALL_REPLICABLE_ACTION_ERROR);
 };
 
-export const initiateAllReplicableSyncs = ({ state, dispatch }, action) => {
-  dispatch('requestInitiateAllReplicableSyncs');
+export const initiateAllReplicableAction = ({ state, dispatch }, { action }) => {
+  dispatch('requestInitiateAllReplicableAction');
 
-  Api.initiateAllGeoReplicableSyncs(state.replicableType, action)
-    .then(() => dispatch('receiveInitiateAllReplicableSyncsSuccess', { action }))
+  const client = getGraphqlClient(state.geoCurrentSiteId, state.geoTargetSiteId);
+
+  client
+    .mutate({
+      mutation: replicableTypeBulkUpdateMutation,
+      variables: {
+        action: action.toUpperCase(),
+        registryClass: state.graphqlMutationRegistryClass,
+      },
+    })
+    .then(() => dispatch('receiveInitiateAllReplicableActionSuccess', { action }))
     .catch(() => {
-      dispatch('receiveInitiateAllReplicableSyncsError');
+      dispatch('receiveInitiateAllReplicableActionError', { action });
     });
 };
 
-// Initiate Replicable Sync
-export const requestInitiateReplicableSync = ({ commit }) =>
-  commit(types.REQUEST_INITIATE_REPLICABLE_SYNC);
-export const receiveInitiateReplicableSyncSuccess = ({ commit, dispatch }, { name, action }) => {
+// Initiate Replicable Action
+export const requestInitiateReplicableAction = ({ commit }) =>
+  commit(types.REQUEST_INITIATE_REPLICABLE_ACTION);
+export const receiveInitiateReplicableActionSuccess = ({ commit, dispatch }, { name, action }) => {
   toast(sprintf(__('%{name} is scheduled for %{action}'), { name, action }));
-  commit(types.RECEIVE_INITIATE_REPLICABLE_SYNC_SUCCESS);
+  commit(types.RECEIVE_INITIATE_REPLICABLE_ACTION_SUCCESS);
   dispatch('fetchReplicableItems');
 };
-export const receiveInitiateReplicableSyncError = ({ commit }, { name }) => {
-  createFlash({
+export const receiveInitiateReplicableActionError = ({ commit }, { name }) => {
+  createAlert({
     message: sprintf(__('There was an error syncing project %{name}'), { name }),
   });
-  commit(types.RECEIVE_INITIATE_REPLICABLE_SYNC_ERROR);
+  commit(types.RECEIVE_INITIATE_REPLICABLE_ACTION_ERROR);
 };
 
-export const initiateReplicableSync = ({ state, dispatch }, { projectId, name, action }) => {
-  dispatch('requestInitiateReplicableSync');
+export const initiateReplicableAction = ({ state, dispatch }, { registryId, name, action }) => {
+  dispatch('requestInitiateReplicableAction');
 
-  Api.initiateGeoReplicableSync(state.replicableType, { projectId, action })
-    .then(() => dispatch('receiveInitiateReplicableSyncSuccess', { name, action }))
+  const client = getGraphqlClient(state.geoCurrentSiteId, state.geoTargetSiteId);
+
+  client
+    .mutate({
+      mutation: replicableTypeUpdateMutation,
+      variables: {
+        action: action.toUpperCase(),
+        registryId,
+        registryClass: state.graphqlMutationRegistryClass,
+      },
+    })
+    .then(() => dispatch('receiveInitiateReplicableActionSuccess', { name, action }))
     .catch(() => {
-      dispatch('receiveInitiateReplicableSyncError', { name });
+      dispatch('receiveInitiateReplicableActionError', { name });
     });
 };
 
 // Filtering/Pagination
-export const setFilter = ({ commit }, filterIndex) => {
-  commit(types.SET_FILTER, filterIndex);
+export const setStatusFilter = ({ commit }, filter) => {
+  commit(types.SET_STATUS_FILTER, filter);
 };
 
 export const setSearch = ({ commit }, search) => {
   commit(types.SET_SEARCH, search);
-};
-
-export const setPage = ({ commit }, page) => {
-  commit(types.SET_PAGE, page);
 };

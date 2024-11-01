@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Plan', :reliable do
-    describe 'Editing scoped labels on issues' do
+  RSpec.describe 'Plan' do
+    describe 'Editing scoped labels on issues', product_group: :project_management do
       let(:initial_label) { 'animal::fox' }
       let(:new_label_same_scope) { 'animal::dolphin' }
       let(:new_label_different_scope) { 'plant::orchid' }
@@ -11,12 +11,10 @@ module QA
       let(:new_label_same_scope_multi_colon) { 'group::car::porsche' }
       let(:new_label_different_scope_multi_colon) { 'group::truck::mercedes-bens' }
 
+      let!(:issue) { create(:issue, labels: [initial_label, initial_label_multi_colon]) }
+
       before do
         Flow::Login.sign_in
-
-        issue = Resource::Issue.fabricate_via_api! do |issue|
-          issue.labels = [initial_label, initial_label_multi_colon]
-        end
 
         [
           new_label_same_scope,
@@ -24,21 +22,18 @@ module QA
           new_label_same_scope_multi_colon,
           new_label_different_scope_multi_colon
         ].each do |label|
-          Resource::ProjectLabel.fabricate_via_api! do |l|
-            l.project = issue.project
-            l.title = label
-          end
+          create(:project_label, project: issue.project, title: label)
         end
 
         issue.visit!
       end
 
       it(
-        'correctly applies simple and multiple colon scoped pairs labels',
-        testcase: 'https://gitlab.com/gitlab-org/quality/testcases/-/issues/1171'
+        'correctly applies simple and multiple colon scoped pairs labels', :blocking,
+        testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347993'
       ) do
         Page::Project::Issue::Show.perform do |show|
-          show.select_labels_and_refresh(
+          show.select_labels(
             [
               new_label_same_scope,
               new_label_different_scope,

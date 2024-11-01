@@ -2,15 +2,15 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Blocking issues count' do
+RSpec.describe 'Blocking issues count', feature_category: :team_planning do
+  include Features::SortingHelpers
+
   let_it_be(:project) { build(:project, :public) }
   let_it_be(:blocked_issue) { build(:issue, project: project, created_at: 1.day.ago) }
   let_it_be(:issue1) { build(:issue, project: project, created_at: 2.days.ago, title: 'blocks one issue') }
   let_it_be(:issue2) { build(:issue, project: project, created_at: 3.days.ago, title: 'blocks two issues') }
 
   before do
-    stub_feature_flags(vue_issuables_list: false)
-
     visit project_issues_path(project)
   end
 
@@ -21,18 +21,17 @@ RSpec.describe 'Blocking issues count' do
   end
 
   it 'sorts by blocking', :js do
-    click_button 'Created date'
-    click_on 'Blocking'
+    pajamas_sort_by 'Blocking', from: 'Created date'
 
     page.within(".issues-list") do
       page.within("li.issue:nth-child(1)") do
         expect(page).to have_content('blocks two issues')
-        expect(page.find('[data-testid="blocking-issues"]')).to have_content('2')
+        expect(find_by_testid('blocking-issues')).to have_content('2')
       end
 
       page.within("li.issue:nth-child(2)") do
         expect(page).to have_content('blocks one issue')
-        expect(page.find('[data-testid="blocking-issues"]')).to have_content('1')
+        expect(find_by_testid('blocking-issues')).to have_content('1')
       end
     end
   end

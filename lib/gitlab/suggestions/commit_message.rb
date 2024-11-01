@@ -4,7 +4,7 @@ module Gitlab
   module Suggestions
     class CommitMessage
       DEFAULT_SUGGESTION_COMMIT_MESSAGE =
-        'Apply %{suggestions_count} suggestion(s) to %{files_count} file(s)'
+        "Apply %{suggestions_count} suggestion(s) to %{files_count} file(s)\n\n%{co_authored_by}"
 
       def initialize(user, suggestion_set, custom_message = nil)
         @user = user
@@ -13,7 +13,7 @@ module Gitlab
       end
 
       def message
-        project = suggestion_set.project
+        project = suggestion_set.target_project
         user_defined_message = @custom_message.presence || project.suggestion_commit_message.presence
         message = user_defined_message || DEFAULT_SUGGESTION_COMMIT_MESSAGE
 
@@ -37,11 +37,16 @@ module Gitlab
         'branch_name' => ->(user, suggestion_set) { suggestion_set.branch },
         'files_count' => ->(user, suggestion_set) { suggestion_set.file_paths.length },
         'file_paths' => ->(user, suggestion_set) { format_paths(suggestion_set.file_paths) },
-        'project_name' => ->(user, suggestion_set) { suggestion_set.project.name },
-        'project_path' => ->(user, suggestion_set) { suggestion_set.project.path },
+        'project_name' => ->(user, suggestion_set) { suggestion_set.target_project.name },
+        'project_path' => ->(user, suggestion_set) { suggestion_set.target_project.path },
         'user_full_name' => ->(user, suggestion_set) { user.name },
         'username' => ->(user, suggestion_set) { user.username },
-        'suggestions_count' => ->(user, suggestion_set) { suggestion_set.suggestions.size }
+        'suggestions_count' => ->(user, suggestion_set) { suggestion_set.suggestions.size },
+        'co_authored_by' => ->(user, suggestions_set) {
+          suggestions_set.authors.without(user).map do |author|
+            "#{Commit::CO_AUTHORED_TRAILER}: #{author.name} <#{author.commit_email_or_default}>"
+          end.join("\n")
+        }
       }.freeze
 
       # This regex is built dynamically using the keys from the PLACEHOLDER struct.

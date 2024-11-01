@@ -2,14 +2,14 @@
 
 require 'spec_helper'
 
-RSpec.describe Groups::VariablesController do
+RSpec.describe Groups::VariablesController, feature_category: :secrets_management do
   let_it_be(:group) { create(:group) }
   let_it_be(:user) { create(:user) }
   let_it_be(:variable) { create(:ci_group_variable, group: group, environment_scope: '*') }
 
   before do
     sign_in(user)
-    group.add_user(user, :owner)
+    group.add_member(user, :owner)
   end
 
   describe 'PATCH #update' do

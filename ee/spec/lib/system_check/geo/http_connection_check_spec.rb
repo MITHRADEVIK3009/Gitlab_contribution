@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 require 'spec_helper'
 
-RSpec.describe SystemCheck::Geo::HttpConnectionCheck do
+RSpec.describe SystemCheck::Geo::HttpConnectionCheck, feature_category: :geo_replication do
   include EE::GeoHelpers
 
   let_it_be(:primary_node) { create(:geo_node, :primary) }
@@ -69,7 +69,7 @@ RSpec.describe SystemCheck::Geo::HttpConnectionCheck do
 
           expect do
             subject.multi_check
-          end.to output("\n* Can connect to the primary node ... no\n  Reason:\n  Gitlab::HTTP::RedirectionTooDeep\n").to_stdout
+          end.to output("\n* Can connect to the primary node ... no\n  Reason:\n  Gitlab::HTTP_V2::RedirectionTooDeep\n").to_stdout
         end
       end
     end

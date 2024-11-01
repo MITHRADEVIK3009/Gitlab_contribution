@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Environments page', :js do
+RSpec.describe 'Environments page', :js, feature_category: :environment_management do
   let(:project) { create(:project, :repository) }
   let!(:environment) { create(:environment, name: 'production', project: project) }
   let(:user) { create(:user) }
@@ -25,26 +25,36 @@ RSpec.describe 'Environments page', :js do
 
   context 'when an environment is protected and user has access to it' do
     before do
-      create(:protected_environment,
-             project: project, name: 'production',
-             authorize_user_to_deploy: user)
+      create(
+        :protected_environment,
+        project: project,
+        name: 'production',
+        authorize_user_to_deploy: user
+      )
     end
 
     context 'when environment has manual actions' do
       let!(:pipeline) { create(:ci_pipeline, project: project) }
-      let!(:build) { create(:ci_build, pipeline: pipeline) }
+      let!(:build) { create(:ci_build, pipeline: pipeline, environment: 'production') }
 
       let!(:deployment) do
-        create(:deployment,
-               :success,
-               environment: environment, deployable: build,
-               sha: project.commit.id)
+        create(
+          :deployment,
+          :success,
+          environment: environment,
+          deployable: build,
+          sha: project.commit.id
+        )
       end
 
       let!(:action) do
-        create(:ci_build, :manual,
-               pipeline: pipeline, name: 'deploy to production',
-               environment: 'production')
+        create(
+          :ci_build,
+          :manual,
+          pipeline: pipeline,
+          name: 'deploy to production',
+          environment: 'production'
+        )
       end
 
       before do
@@ -59,7 +69,7 @@ RSpec.describe 'Environments page', :js do
       end
 
       it 'shows a stop button' do
-        stop_button_selector = %q{button[title="Stop environment"]}
+        stop_button_selector = %q(button[title="Stop environment"])
 
         expect(page).to have_selector(stop_button_selector)
       end
@@ -77,7 +87,8 @@ RSpec.describe 'Environments page', :js do
         let(:project) { cluster.project }
 
         it 'shows a terminal button' do
-          expect(page).to have_link(nil, href: terminal_project_environment_path(project, environment))
+          click_button(_('More actions'))
+          expect(page).to have_link(_('Terminal'), href: terminal_project_environment_path(project, environment))
         end
       end
     end
@@ -87,10 +98,13 @@ RSpec.describe 'Environments page', :js do
       let!(:build) { create(:ci_build, :success, pipeline: pipeline, environment: 'production') }
 
       let!(:deployment) do
-        create(:deployment,
-               :success,
-               environment: environment, deployable: build,
-               sha: project.commit.id)
+        create(
+          :deployment,
+          :success,
+          environment: environment,
+          deployable: build,
+          sha: project.commit.id
+        )
       end
 
       before do
@@ -99,18 +113,20 @@ RSpec.describe 'Environments page', :js do
       end
 
       it 'shows re deploy button' do
-        redeploy_button_selector = %q{button[title="Re-deploy to environment"]}
-
-        expect(page).to have_selector(redeploy_button_selector)
+        click_button(_('More actions'))
+        expect(page).to have_button(s_('Environments|Re-deploy to environment'))
       end
     end
   end
 
   context 'when environment is protected and user does not have access to it' do
     before do
-      create(:protected_environment,
-             project: project, name: 'production',
-             authorize_user_to_deploy: create(:user))
+      create(
+        :protected_environment,
+        project: project,
+        name: 'production',
+        authorize_user_to_deploy: create(:user)
+      )
     end
 
     context 'when environment has manual actions' do
@@ -118,16 +134,23 @@ RSpec.describe 'Environments page', :js do
       let!(:build) { create(:ci_build, pipeline: pipeline, environment: 'production') }
 
       let!(:deployment) do
-        create(:deployment,
-               :success,
-               environment: environment, deployable: build,
-               sha: project.commit.id)
+        create(
+          :deployment,
+          :success,
+          environment: environment,
+          deployable: build,
+          sha: project.commit.id
+        )
       end
 
       let!(:action) do
-        create(:ci_build, :manual,
-               pipeline: pipeline, name: 'deploy to production',
-               environment: 'production')
+        create(
+          :ci_build,
+          :manual,
+          pipeline: pipeline,
+          name: 'deploy to production',
+          environment: 'production'
+        )
       end
 
       before do
@@ -137,13 +160,13 @@ RSpec.describe 'Environments page', :js do
 
       it 'show a disabled play button' do
         find(actions_button_selector).click
-        disabled_play_button = %Q{#{action_link_selector}[disabled="disabled"]}
+        disabled_play_button = page.find('button[disabled="disabled"]')
 
-        expect(page).to have_selector(disabled_play_button)
+        expect(disabled_play_button.text).to eq('deploy to production')
       end
 
       it 'does not show a stop button' do
-        stop_button_selector = %q{button[title="Stop environment"]}
+        stop_button_selector = %q(button[title="Stop environment"])
 
         expect(page).not_to have_selector(stop_button_selector)
       end
@@ -161,6 +184,7 @@ RSpec.describe 'Environments page', :js do
         let(:project) { cluster.project }
 
         it 'does not shows a terminal button' do
+          expect(page).not_to have_button(_('More actions'))
           expect(page).not_to have_link(nil, href: terminal_project_environment_path(project, environment))
         end
       end
@@ -171,10 +195,13 @@ RSpec.describe 'Environments page', :js do
       let!(:build) { create(:ci_build, :success, pipeline: pipeline, environment: 'production') }
 
       let!(:deployment) do
-        create(:deployment,
-               :success,
-               environment: environment, deployable: build,
-               sha: project.commit.id)
+        create(
+          :deployment,
+          :success,
+          environment: environment,
+          deployable: build,
+          sha: project.commit.id
+        )
       end
 
       before do
@@ -183,8 +210,9 @@ RSpec.describe 'Environments page', :js do
       end
 
       it 'does not show a re deploy button' do
-        redeploy_button_selector = %q{button[title="Re-deploy to environment"]}
+        redeploy_button_selector = %q(button[title="Re-deploy to environment"])
 
+        expect(page).not_to have_button(_('More actions'))
         expect(page).not_to have_selector(redeploy_button_selector)
       end
     end
@@ -194,16 +222,7 @@ RSpec.describe 'Environments page', :js do
     let!(:alert) do
       create(:alert_management_alert, :triggered, :prometheus,
         title: 'HTTP Error Rate', project: project,
-        environment: environment, prometheus_alert: prometheus_alert)
-    end
-
-    let!(:prometheus_alert) do
-      create(:prometheus_alert, project: project, environment: environment,
-        prometheus_metric: prometheus_metric)
-    end
-
-    let!(:prometheus_metric) do
-      create(:prometheus_metric, project: project, unit: '%')
+        environment: environment)
     end
 
     before do
@@ -213,9 +232,11 @@ RSpec.describe 'Environments page', :js do
     it 'shows the open alert for the environment row' do
       visit project_environments_path(project)
 
+      page.click_button _('Expand')
+
       within(find('div[data-testid="alert"]')) do
         expect(page).to have_content('Critical')
-        expect(page).to have_content('HTTP Error Rate exceeded 1.0%')
+        expect(page).to have_content(alert.title)
         expect(page).to have_link('View Details', href: alert.present.details_url)
       end
 

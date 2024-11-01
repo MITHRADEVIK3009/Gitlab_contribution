@@ -1,11 +1,15 @@
 # frozen_string_literal: true
 
+require 'digest'
+
 module QA
   module Service
     class PraefectManager
       include Service::Shellout
 
       attr_accessor :gitlab
+
+      attr_reader :primary_node, :secondary_node, :tertiary_node, :postgres
 
       PrometheusQueryError = Class.new(StandardError)
 
@@ -19,6 +23,10 @@ module QA
         @virtual_storage = 'default'
       end
 
+      def gitaly_nodes
+        [primary_node, secondary_node, tertiary_node]
+      end
+
       # Executes the praefect `dataloss` command.
       #
       # @return [Boolean] whether dataloss has occurred
@@ -26,7 +34,7 @@ module QA
         wait_until_shell_command_matches(dataloss_command, /Outdated repositories/)
       end
 
-      def replicated?(project_id)
+      def replicated?(project_id, project_name_prefix = 'gitaly_cluster')
         Support::Retrier.retry_until(raise_on_failure: false) do
           replicas = wait_until_shell_command(%(docker exec #{@gitlab} bash -c 'gitlab-rake "gitlab:praefect:replicas[#{project_id}]"')) do |line|
             QA::Runtime::Logger.debug(line.chomp)
@@ -36,7 +44,7 @@ module QA
             # ----------------------------------------------------------------------------------------------------------------------------------------------------------------
             # gitaly_cluster-3aff1f2bd14e6c98 | 23c4422629234d62b62adacafd0a33a8364e8619 | 23c4422629234d62b62adacafd0a33a8364e8619 | 23c4422629234d62b62adacafd0a33a8364e8619
             #
-            break line if line.start_with?('gitaly_cluster')
+            break line if line.start_with?(project_name_prefix)
             break nil if line.include?('Something went wrong when getting replicas')
           end
           next false unless replicas
@@ -46,47 +54,67 @@ module QA
         end
       end
 
-      def start_primary_node
-        start_node(@primary_node)
-      end
-
       def start_praefect
         start_node(@praefect)
+        QA::Runtime::Logger.info("Waiting for health check on praefect")
+        Support::Waiter.wait_until(max_duration: 120, sleep_interval: 1, raise_on_failure: true) do
+          wait_until_shell_command("docker exec #{@praefect} gitlab-ctl status praefect") do |line|
+            break true if line.include?('run: praefect: ')
+
+            QA::Runtime::Logger.debug(line.chomp)
+          end
+        end
       end
 
       def stop_praefect
         stop_node(@praefect)
       end
 
-      def stop_secondary_node
-        stop_node(@secondary_node)
-      end
-
-      def start_secondary_node
-        start_node(@secondary_node)
-      end
-
       def start_node(name)
-        shell "docker start #{name}"
+        state = node_state(name)
+        return if state == "running"
+
+        if state == "paused"
+          shell "docker unpause #{name}"
+        end
+
+        if state == "stopped"
+          shell "docker start #{name}"
+        end
+
+        wait_until_shell_command_matches(
+          "docker inspect -f {{.State.Running}} #{name}",
+          /true/,
+          sleep_interval: 1,
+          max_duration: 180,
+          retry_on_exception: true
+        )
       end
 
       def stop_node(name)
-        shell "docker stop #{name}"
+        return if node_state(name) == 'paused'
+
+        shell "docker pause #{name}"
+
+        wait_until_node_is_removed_from_healthy_storages(name) if gitaly_nodes.include?(name)
       end
 
-      def trigger_failover_by_stopping_primary_node
-        QA::Runtime::Logger.info("Stopping node #{@primary_node} to trigger failover")
-        stop_node(@primary_node)
-        wait_for_new_primary
+      def node_state(name)
+        state = "stopped"
+        wait_until_shell_command("docker inspect -f {{.State.Status}} #{name}", stream_progress: false) do |line|
+          QA::Runtime::Logger.debug(line)
+          break state = "running" if line.include?("running")
+          break state = "paused" if line.include?("paused")
+        end
       end
 
       def clear_replication_queue
         QA::Runtime::Logger.info("Clearing the replication queue")
         shell sql_to_docker_exec_cmd(
           <<~SQL
-            delete from replication_queue_job_lock;
-            delete from replication_queue_lock;
-            delete from replication_queue;
+                  delete from replication_queue_job_lock;
+                  delete from replication_queue_lock;
+                  delete from replication_queue;
           SQL
         )
       end
@@ -95,40 +123,27 @@ module QA
         QA::Runtime::Logger.info("Setting jobs in replication queue to `in_progress` and acquiring locks")
         shell sql_to_docker_exec_cmd(
           <<~SQL
-            update replication_queue set state = 'in_progress';
-            insert into replication_queue_job_lock (job_id, lock_id, triggered_at)
-              select id, rq.lock_id, created_at from replication_queue rq
-                left join replication_queue_job_lock rqjl on rq.id = rqjl.job_id
-                where state = 'in_progress' and rqjl.job_id is null;
-            update replication_queue_lock set acquired = 't';
+                  update replication_queue set state = 'in_progress';
+                  insert into replication_queue_job_lock (job_id, lock_id, triggered_at)
+                    select id, rq.lock_id, created_at from replication_queue rq
+                      left join replication_queue_job_lock rqjl on rq.id = rqjl.job_id
+                      where state = 'in_progress' and rqjl.job_id is null;
+                  update replication_queue_lock set acquired = 't';
           SQL
         )
       end
 
-      # Reconciles the previous primary node with the current one
-      # I.e., it brings the previous primary node up-to-date
-      def reconcile_nodes
-        reconcile_node_with_node(@primary_node, current_primary_node)
-      end
-
-      def reconcile_node_with_node(target, reference)
-        QA::Runtime::Logger.info("Reconcile #{target} with #{reference} on #{@virtual_storage}")
-        wait_until_shell_command_matches(
-          "docker exec #{@praefect} bash -c '/opt/gitlab/embedded/bin/praefect -config /var/opt/gitlab/praefect/config.toml reconcile -virtual #{@virtual_storage} -target #{target} -reference #{reference} -f'",
-          /FINISHED: \d+ repos were checked for consistency/,
-          sleep_interval: 5,
-          retry_on_exception: true
-        )
-      end
-
       def query_read_distribution
-        output = shell "docker exec #{@gitlab} bash -c 'curl -s http://localhost:9090/api/v1/query?query=gitaly_praefect_read_distribution'" do |line|
+        cmd = "docker exec #{@gitlab} bash -c 'curl -s http://localhost:9090/api/v1/query?query=gitaly_praefect_read_distribution'"
+        output = shell(cmd, stream_progress: false) do |line|
           QA::Runtime::Logger.debug(line)
           break line
         end
         result = JSON.parse(output)
 
         raise PrometheusQueryError, "Unable to query read distribution metrics" unless result['status'] == 'success'
+
+        raise PrometheusQueryError, "No read distribution metrics found" if result['data']['result'].empty?
 
         result['data']['result'].map { |result| { node: result['metric']['storage'], value: result['value'][1].to_i } }
       end
@@ -157,27 +172,22 @@ module QA
         result[2].to_i
       end
 
-      # Makes the original primary (gitaly1) the primary again by
-      # stopping the other nodes, waiting for gitaly1 to be made the
-      # primary again, and then it starts the other nodes and enables
-      # writes
-      def reset_primary_to_original
-        QA::Runtime::Logger.info("Checking primary node...")
-
-        return if @primary_node == current_primary_node
-
-        QA::Runtime::Logger.info("Reset primary node to #{@primary_node}")
-        start_node(@primary_node)
-        stop_node(@secondary_node)
-        stop_node(@tertiary_node)
-
-        wait_for_new_primary_node(@primary_node)
-
-        start_node(@secondary_node)
-        start_node(@tertiary_node)
+      def start_all_nodes
+        start_postgres
+        gitaly_nodes.each { |node| start_node(node) }
+        start_praefect
 
         wait_for_health_check_all_nodes
-        wait_for_reliable_connection
+      end
+
+      def start_postgres
+        start_node(@postgres)
+
+        Support::Waiter.repeat_until(max_attempts: 60, sleep_interval: 1) do
+          shell(sql_to_docker_exec_cmd("SELECT 1 as healthy_database"), fail_on_exception: false) do |line|
+            break true if line.include?("healthy_database")
+          end
+        end
       end
 
       def verify_storage_move(source_storage, destination_storage, repo_type: :project)
@@ -188,143 +198,44 @@ module QA
         destination_storage[:type] == :praefect ? verify_storage_move_to_praefect(repo_path, destination_storage[:name]) : verify_storage_move_to_gitaly(repo_path, destination_storage[:name])
       end
 
-      def wait_for_praefect
-        QA::Runtime::Logger.info('Wait until Praefect starts and is listening')
-        wait_until_shell_command_matches(
-          "docker exec #{@praefect} bash -c 'cat /var/log/gitlab/praefect/current'",
-          /listening at tcp address/
-        )
-
-        # Praefect can fail to start if unable to dial one of the gitaly nodes
-        # See https://gitlab.com/gitlab-org/gitaly/-/issues/2847
-        # We tail the logs to allow us to confirm if that is the problem if tests fail
-
-        shell "docker exec #{@praefect} bash -c 'tail /var/log/gitlab/praefect/current'" do |line|
-          QA::Runtime::Logger.debug(line.chomp)
-        end
-      end
-
-      def wait_for_new_primary_node(node)
-        QA::Runtime::Logger.info("Wait until #{node} is the primary node")
-        with_praefect_log(max_duration: 120) do |log|
-          break true if log['msg'] == 'primary node changed' && log['newPrimary'] == node
-        end
-      end
-
-      def wait_for_new_primary
-        QA::Runtime::Logger.info("Wait until a new primary node is selected")
-        with_praefect_log(max_duration: 120) do |log|
-          break true if log['msg'] == 'primary node changed'
-        end
-      end
-
-      def wait_for_sql_ping
-        wait_until_shell_command_matches(
-          "docker exec #{@praefect} bash -c '/opt/gitlab/embedded/bin/praefect -config /var/opt/gitlab/praefect/config.toml sql-ping'",
-          /praefect sql-ping: OK/
-        )
-      end
-
-      def health_check_failure_message?(msg)
-        ['error when pinging healthcheck', 'failed checking node health'].include?(msg)
-      end
-
-      def wait_for_no_praefect_storage_error
-        # If a healthcheck error was the last message to be logged, we'll keep seeing that message even if it's no longer a problem
-        # That is, there's no message shown in the Praefect logs when the healthcheck succeeds
-        # To work around that we perform the gitaly check rake task, wait a few seconds, and then we confirm that no healthcheck errors appear
-
-        QA::Runtime::Logger.info("Checking that Praefect does not report healthcheck errors with its gitaly nodes")
-
-        Support::Waiter.wait_until(max_duration: 120) do
-          wait_for_gitaly_check
-
-          sleep 5
-
-          shell "docker exec #{@praefect} bash -c 'tail -n 1 /var/log/gitlab/praefect/current'" do |line|
-            QA::Runtime::Logger.debug(line.chomp)
-            log = JSON.parse(line)
-
-            break true unless health_check_failure_message?(log['msg'])
-          rescue JSON::ParserError
-            # Ignore lines that can't be parsed as JSON
-          end
-        end
-      end
-
-      def wait_for_storage_nodes
-        wait_for_no_praefect_storage_error
-
-        Support::Waiter.repeat_until(max_attempts: 3) do
-          nodes_confirmed = {
-            @primary_node => false,
-            @secondary_node => false,
-            @tertiary_node => false
-          }
-
-          wait_until_shell_command("docker exec #{@praefect} bash -c '/opt/gitlab/embedded/bin/praefect -config /var/opt/gitlab/praefect/config.toml dial-nodes'") do |line|
-            QA::Runtime::Logger.debug(line.chomp)
-
-            nodes_confirmed.each_key do |node|
-              nodes_confirmed[node] = true if line =~ /SUCCESS: confirmed Gitaly storage "#{node}" in virtual storages \[#{@virtual_storage}\] is served/
-            end
-
-            nodes_confirmed.values.all?
-          end
-        end
-      end
-
-      def wait_for_health_check_current_primary_node
-        wait_for_health_check(current_primary_node)
-      end
-
       def wait_for_health_check_all_nodes
-        wait_for_health_check(@primary_node)
-        wait_for_health_check(@secondary_node)
-        wait_for_health_check(@tertiary_node)
+        gitaly_nodes.each { |node| wait_for_gitaly_health_check(node) }
       end
 
-      def wait_for_health_check(node)
+      def wait_for_gitaly_health_check(node)
         QA::Runtime::Logger.info("Waiting for health check on #{node}")
-        wait_until_shell_command("docker exec #{node} bash -c 'cat /var/log/gitlab/gitaly/current'") do |line|
-          QA::Runtime::Logger.debug(line.chomp)
-          log = JSON.parse(line)
+        Support::Waiter.wait_until(max_duration: 120, sleep_interval: 1, raise_on_failure: true) do
+          wait_until_shell_command("docker exec #{node} gitlab-ctl status gitaly") do |line|
+            break true if line.include?('run: gitaly: ')
 
-          log['grpc.request.fullMethod'] == '/grpc.health.v1.Health/Check' && log['grpc.code'] == 'OK'
-        rescue JSON::ParserError
-          # Ignore lines that can't be parsed as JSON
+            QA::Runtime::Logger.debug(line.chomp)
+          end
         end
-      end
-
-      def wait_for_secondary_node_health_check_failure
-        wait_for_health_check_failure(@secondary_node)
+        wait_until_node_is_marked_as_healthy_storage(node)
       end
 
       def wait_for_health_check_failure(node)
-        QA::Runtime::Logger.info("Waiting for Praefect to record a health check failure on #{node}")
-        wait_until_shell_command("docker exec #{@praefect} bash -c 'tail -n 1 /var/log/gitlab/praefect/current'") do |line|
-          QA::Runtime::Logger.debug(line.chomp)
-          log = JSON.parse(line)
+        QA::Runtime::Logger.info("Waiting for health check failure on #{node}")
+        wait_until_node_is_removed_from_healthy_storages(node)
+      end
 
-          health_check_failure_message?(log['msg']) && log['storage'] == node
-        rescue JSON::ParserError
-          # Ignore lines that can't be parsed as JSON
+      def wait_until_node_is_removed_from_healthy_storages(node)
+        Support::Waiter.wait_until(max_duration: 120, sleep_interval: 1, raise_on_failure: true) do
+          result = []
+          shell sql_to_docker_exec_cmd("SELECT count(*) FROM healthy_storages WHERE storage = '#{node}';") do |line|
+            result << line
+          end
+          result[2].to_i == 0
         end
       end
 
-      def wait_for_gitaly_check
-        Support::Waiter.repeat_until(max_attempts: 3) do
-          storage_ok = false
-          check_finished = false
-
-          wait_until_shell_command("docker exec #{@gitlab} bash -c 'gitlab-rake gitlab:gitaly:check'") do |line|
-            QA::Runtime::Logger.debug(line.chomp)
-
-            storage_ok = true if line =~ /Gitaly: ... #{@virtual_storage} ... OK/
-            check_finished = true if line =~ /Checking Gitaly ... Finished/
-
-            storage_ok && check_finished
+      def wait_until_node_is_marked_as_healthy_storage(node)
+        Support::Waiter.wait_until(max_duration: 120, sleep_interval: 1, raise_on_failure: true) do
+          result = []
+          shell sql_to_docker_exec_cmd("SELECT count(*) FROM healthy_storages WHERE storage = '#{node}';") do |line|
+            result << line
           end
+          result[2].to_i == 1
         end
       end
 
@@ -333,7 +244,7 @@ module QA
       # has no pre-read data, consider it to have had zero reads.
       def wait_for_read_count_change(pre_read_data)
         diff_found = false
-        Support::Waiter.wait_until(sleep_interval: 5) do
+        Support::Waiter.wait_until(sleep_interval: 1, max_duration: 60) do
           query_read_distribution.each_with_index do |data, index|
             diff_found = true if data[:value] > value_for_node(pre_read_data, data[:node])
           end
@@ -342,15 +253,7 @@ module QA
       end
 
       def value_for_node(data, node)
-        data.find(-> {{ value: 0 }}) { |item| item[:node] == node }[:value]
-      end
-
-      def wait_for_reliable_connection
-        QA::Runtime::Logger.info('Wait until GitLab and Praefect can communicate reliably')
-        wait_for_praefect
-        wait_for_sql_ping
-        wait_for_storage_nodes
-        wait_for_gitaly_check
+        data.find(-> { { value: 0 } }) { |item| item[:node] == node }[:value]
       end
 
       def wait_for_replication(project_id)
@@ -361,11 +264,10 @@ module QA
         result = []
         shell sql_to_docker_exec_cmd(
           <<~SQL
-            select job from replication_queue
-            where state = 'ready'
-              and job ->> 'change' = 'update'
-              and job ->> 'source_node_storage' = '#{current_primary_node}'
-              and job ->> 'target_node_storage' = '#{@primary_node}';
+                  select job from replication_queue
+                  where state = 'ready'
+                    and job ->> 'change' = 'update'
+                    and job ->> 'target_node_storage' = '#{@primary_node}';
           SQL
         ) do |line|
           result << line
@@ -384,21 +286,14 @@ module QA
         result.size >= 5
       end
 
-      private
-
-      def current_primary_node
-        result = []
-        shell sql_to_docker_exec_cmd("select node_name from shard_primaries where shard_name = '#{@virtual_storage}';") do |line|
-          result << line
-        end
-        # The result looks like:
-        #  node_name
-        #  -----------
-        #   gitaly1
-        #  (1 row)
-
-        result[2].strip
+      def modify_repo_access_time(node, repo_path, update_time)
+        repo = "/var/opt/gitlab/git-data/repositories/#{repo_path}"
+        shell(%(
+          docker exec --user git #{node} bash -c 'find #{repo} -exec touch -d "#{update_time}" {} \\;'
+        ))
       end
+
+      private
 
       def dataloss_command
         "docker exec #{@praefect} bash -c '/opt/gitlab/embedded/bin/praefect -config /var/opt/gitlab/praefect/config.toml dataloss'"
@@ -439,13 +334,6 @@ module QA
           log['grpc.method'] == 'ReplicateRepository' && log['grpc.request.repoStorage'] == storage && log['grpc.request.repoPath'] == repo_path
         rescue JSON::ParserError
           # Ignore lines that can't be parsed as JSON
-        end
-      end
-
-      def with_praefect_log(**kwargs)
-        wait_until_shell_command("docker exec #{@praefect} bash -c 'tail -n 1 /var/log/gitlab/praefect/current'", **kwargs) do |line|
-          QA::Runtime::Logger.debug(line.chomp)
-          yield JSON.parse(line)
         end
       end
 

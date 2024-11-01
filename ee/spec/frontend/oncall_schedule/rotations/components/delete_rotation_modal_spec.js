@@ -1,6 +1,8 @@
 import { GlModal, GlAlert, GlSprintf } from '@gitlab/ui';
-import { shallowMount, createLocalVue } from '@vue/test-utils';
+import { shallowMount } from '@vue/test-utils';
 import VueApollo from 'vue-apollo';
+import Vue, { nextTick } from 'vue';
+import { RENDER_ALL_SLOTS_TEMPLATE, stubComponent } from 'helpers/stub_component';
 import DeleteRotationModal, {
   i18n,
 } from 'ee/oncall_schedules/components/rotations/components/delete_rotation_modal.vue';
@@ -16,63 +18,32 @@ import {
 } from '../../mocks/apollo_mock';
 import mockRotations from '../../mocks/mock_rotation.json';
 
-const localVue = createLocalVue();
-const projectPath = 'group/project';
-const mutate = jest.fn();
-const mockHideModal = jest.fn();
-const rotation = mockRotations[0];
-const schedule =
-  getOncallSchedulesQueryResponse.data.project.incidentManagementOncallSchedules.nodes[0];
-
 describe('DeleteRotationModal', () => {
   let wrapper;
-  let fakeApollo;
+  let mockApollo;
   let destroyRotationHandler;
+
+  const projectPath = 'group/project';
+  const mockHideModal = jest.fn(function hide() {
+    this.$emit('hide');
+  });
+  const rotation = mockRotations[0];
+  const schedule =
+    getOncallSchedulesQueryResponse.data.project.incidentManagementOncallSchedules.nodes[0];
 
   const findModal = () => wrapper.findComponent(GlModal);
   const findModalText = () => wrapper.findComponent(GlSprintf);
   const findAlert = () => wrapper.findComponent(GlAlert);
 
-  async function awaitApolloDomMock() {
-    await wrapper.vm.$nextTick(); // kick off the DOM update
-    await jest.runOnlyPendingTimers(); // kick off the mocked GQL stuff (promises)
-    await wrapper.vm.$nextTick(); // kick off the DOM update
+  function destroyRotation() {
+    wrapper.findComponent(GlModal).vm.$emit('primary', { preventDefault: jest.fn() });
   }
-
-  async function destroyRotation(localWrapper) {
-    localWrapper.findComponent(GlModal).vm.$emit('primary', { preventDefault: jest.fn() });
-  }
-
-  const createComponent = ({ data = {}, props = {} } = {}) => {
-    wrapper = shallowMount(DeleteRotationModal, {
-      data() {
-        return {
-          ...data,
-        };
-      },
-      propsData: {
-        modalId: deleteRotationModalId,
-        schedule,
-        rotation,
-        ...props,
-      },
-      provide: {
-        projectPath,
-      },
-      mocks: {
-        $apollo: {
-          mutate,
-        },
-      },
-      stubs: { GlSprintf: false },
-    });
-    wrapper.vm.$refs.deleteRotationModal.hide = mockHideModal;
-  };
 
   function createComponentWithApollo({
     destroyHandler = jest.fn().mockResolvedValue(destroyRotationResponse),
+    props = {},
   } = {}) {
-    localVue.use(VueApollo);
+    Vue.use(VueApollo);
     destroyRotationHandler = destroyHandler;
 
     const requestHandlers = [
@@ -80,107 +51,110 @@ describe('DeleteRotationModal', () => {
       [destroyOncallRotationMutation, destroyRotationHandler],
     ];
 
-    fakeApollo = createMockApollo(requestHandlers);
+    mockApollo = createMockApollo(requestHandlers);
 
-    fakeApollo.clients.defaultClient.cache.writeQuery({
+    mockApollo.clients.defaultClient.cache.writeQuery({
       query: getOncallSchedulesQuery,
       variables: {
-        projectPath: 'group/project',
+        projectPath,
       },
       data: getOncallSchedulesQueryResponse.data,
     });
 
     wrapper = shallowMount(DeleteRotationModal, {
-      localVue,
-      apolloProvider: fakeApollo,
+      apolloProvider: mockApollo,
       propsData: {
         rotation,
         modalId: deleteRotationModalId,
         schedule,
+        ...props,
       },
       provide: {
         projectPath,
       },
+      stubs: {
+        GlModal: stubComponent(GlModal, {
+          template: RENDER_ALL_SLOTS_TEMPLATE,
+          methods: {
+            hide: mockHideModal,
+          },
+        }),
+      },
     });
   }
 
-  beforeEach(() => {
-    createComponent();
-  });
-
-  afterEach(() => {
-    wrapper.destroy();
-  });
-
   it('renders delete rotation modal layout', () => {
+    createComponentWithApollo();
+
     expect(wrapper.element).toMatchSnapshot();
   });
 
   describe('renders delete modal with the correct rotation information', () => {
     it('renders name of rotation to destroy', () => {
+      createComponentWithApollo();
+
       expect(findModalText().attributes('message')).toBe(i18n.deleteRotationMessage);
+    });
+
+    it('renders correct buttons for actions', () => {
+      createComponentWithApollo();
+
+      expect(findModal().props('actionCancel').text).toBe(i18n.cancel);
+      expect(findModal().props('actionPrimary').text).toBe(i18n.deleteRotation);
+      expect(findModal().props('actionPrimary').attributes).toEqual({
+        category: 'primary',
+        variant: 'danger',
+        loading: false,
+      });
     });
   });
 
   describe('Rotation destroy apollo API call', () => {
-    it('makes a request with `oncallRotationDestroy` to delete a rotation', () => {
-      mutate.mockResolvedValueOnce({});
-      findModal().vm.$emit('primary', { preventDefault: jest.fn() });
-      expect(mutate).toHaveBeenCalledWith({
-        mutation: expect.any(Object),
-        update: expect.anything(),
-        variables: { id: rotation.id, projectPath, scheduleIid: schedule.iid },
-      });
-    });
-
-    it('hides the modal on successful rotation deletion', async () => {
-      mutate.mockResolvedValueOnce({ data: { oncallRotationDestroy: { errors: [] } } });
-      findModal().vm.$emit('primary', { preventDefault: jest.fn() });
-      await waitForPromises();
-      expect(mockHideModal).toHaveBeenCalled();
-    });
-
-    it('does not hide the modal on deletion fail and shows the error alert', async () => {
-      const error = 'some error';
-      mutate.mockResolvedValueOnce({ data: { oncallRotationDestroy: { errors: [error] } } });
-      findModal().vm.$emit('primary', { preventDefault: jest.fn() });
-      await waitForPromises();
-      const alert = findAlert();
-      expect(mockHideModal).not.toHaveBeenCalled();
-      expect(alert.exists()).toBe(true);
-      expect(alert.text()).toContain(error);
-    });
-  });
-
-  describe('with mocked Apollo client', () => {
     it('has the name of the rotation to delete based on getOncallSchedulesQuery', async () => {
       createComponentWithApollo();
 
-      await jest.runOnlyPendingTimers();
-      await wrapper.vm.$nextTick();
-
+      await waitForPromises();
       expect(findModal().attributes('data-testid')).toBe(`delete-rotation-modal-${rotation.id}`);
     });
 
     it('calls a mutation with correct parameters and destroys a rotation', async () => {
       createComponentWithApollo();
-
-      await destroyRotation(wrapper);
+      destroyRotation();
+      await waitForPromises();
 
       expect(destroyRotationHandler).toHaveBeenCalled();
+      expect(wrapper.emitted('rotation-deleted')).toBeDefined();
+      expect(mockHideModal).toHaveBeenCalled();
     });
 
-    it('displays alert if mutation had a recoverable error', async () => {
-      createComponentWithApollo({
-        destroyHandler: jest.fn().mockResolvedValue(destroyRotationResponseWithErrors),
+    describe('When Apollo mutation has a recoverable error', () => {
+      beforeEach(async () => {
+        createComponentWithApollo({
+          destroyHandler: jest.fn().mockResolvedValue(destroyRotationResponseWithErrors),
+        });
+        destroyRotation();
+        await waitForPromises();
       });
 
-      await destroyRotation(wrapper);
-      await awaitApolloDomMock();
+      it('does not hide the modal on fail and shows the alert if mutation had a recoverable error', () => {
+        const alert = findAlert();
+        expect(mockHideModal).not.toHaveBeenCalled();
+        expect(alert.exists()).toBe(true);
+        expect(alert.text()).toContain(
+          destroyRotationResponseWithErrors.data.oncallRotationDestroy.errors[0],
+        );
+      });
 
-      const alert = findAlert();
-      expect(alert.exists()).toBe(true);
-      expect(alert.text()).toContain('Houston, we have a problem');
+      it('the error is cleared on alert dismissal', async () => {
+        expect(wrapper.vm.error).toBe(
+          destroyRotationResponseWithErrors.data.oncallRotationDestroy.errors[0],
+        );
+
+        findAlert().vm.$emit('dismiss', { preventDefault: jest.fn() });
+        await nextTick();
+
+        expect(findAlert().exists()).toBe(false);
+      });
     });
   });
 });
